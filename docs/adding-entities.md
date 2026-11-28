@@ -61,7 +61,8 @@ Present what you inferred and get confirmation + category in a single step. Incl
 
 - Add one entry to `MODEL_REGISTRY`, keyed by the display name. Its position sets the overview row order within the category.
   - `dbKeys`: the DB buckets, oldest first. A point release of an existing model goes into that model's `dbKeys` instead of a new entry, with a `releaseNames` entry when it has its own name (`'kimik2.6': 'Kimi-K2.6'`).
-  - `label`: selector, chart and compare-page label, with the parameter count.
+  - `label`: selector and chart label, with the parameter count.
+  - `pageLabel`: only if compare pages, cards and model lists outside the dashboard should name the model differently from `label`.
   - `slug` and `seoName`: the URL segment and page-title name on `/inference`, `/compare`, `/model` and the per-model dashboard routes. `slugAliases` only if a family-level or older-version slug should redirect here.
   - `category`, `logo`, `openRouterModelId`.
   - `releaseDate`: the day the weights became public, with its source in a comment. Leave it out if it cannot be sourced.
