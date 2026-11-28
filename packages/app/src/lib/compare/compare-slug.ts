@@ -1,7 +1,7 @@
 import { GPU_KEYS, HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import { fitMetaTitle } from '../seo/meta-text';
-import { isModelVisible, MODEL_OPTIONS } from '../catalog/data-mappings';
+import { isModelVisible, Model, MODEL_OPTIONS } from '../catalog/data-mappings';
 
 const SEPARATOR = '-vs-';
 
@@ -13,8 +13,38 @@ export interface CompareModelSlug {
   seoName: string;
 }
 
-/** Every selectable model, in selector order. */
-export const COMPARE_MODEL_SLUGS: CompareModelSlug[] = MODEL_OPTIONS.map((displayName) => {
+// Order on the compare, rankings, run and model indexes; other models follow in selector order.
+const COMPARE_INDEX_ORDER: readonly Model[] = [
+  Model.GLM_5_3_Flash,
+  Model.Muse_Spark_Open,
+  Model.DeepSeek_V4_Pro,
+  Model.DeepSeek_V4_1_Flash,
+  Model.DeepSeek_R1,
+  Model.Kimi_K3_1_Pro,
+  Model.Kimi_K3,
+  Model.Kimi_K2_5,
+  Model.GLM_5,
+  Model.GLM_5_2,
+  Model.MiniMax_M3,
+  Model.MiniMax_M3_1_Flash,
+  Model.MiniMax_M2_5,
+  Model.Qwen3_8_Flash_Next,
+  Model.Qwen3_8_27B,
+  Model.Qwen3_8_27B_Eager,
+  Model.Qwen3_5,
+  Model.GptOss,
+  Model.Llama3_3_70B,
+];
+
+const indexRank = (model: Model) => {
+  const index = COMPARE_INDEX_ORDER.indexOf(model);
+  return index === -1 ? COMPARE_INDEX_ORDER.length : index;
+};
+
+/** Every selectable model, in index order. */
+export const COMPARE_MODEL_SLUGS: CompareModelSlug[] = MODEL_OPTIONS.toSorted(
+  (a, b) => indexRank(a) - indexRank(b),
+).map((displayName) => {
   const entry = MODEL_REGISTRY[displayName];
   return {
     slug: entry.slug,

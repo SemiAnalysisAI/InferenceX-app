@@ -75,6 +75,10 @@ Present what you inferred and get confirmation + category in a single step. Incl
 - `Model` enum: add the member, with the registry key as its value.
 - `MODEL_SELECTOR_ORDER`: add it only if it should rank among the first models in selectors and model lists. Other models follow in registry order.
 
+**`packages/app/src/lib/compare/compare-slug.ts`**:
+
+- `COMPARE_INDEX_ORDER`: add it only to place it among the listed models on the compare, rankings, run and model indexes. Other models follow in selector order.
+
 Everything else is derived from the entry: selector options and labels, category sets, the DB key maps, `/compare` and `/compare-per-dollar` slugs and aliases, the inference and per-model routes, the sitemap, `llms.txt`, API model names, the `/about` model list and release dates.
 
 **`packages/app/src/app/compare/page.tsx`** and **`packages/app/src/app/compare-per-dollar/page.tsx`**, plus their `packages/app/src/app/zh/` copies:
