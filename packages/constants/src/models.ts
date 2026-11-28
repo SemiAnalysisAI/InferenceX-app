@@ -133,6 +133,7 @@ const MODELS = {
     dbKeys: ['kimik2.5', 'kimik2.6', 'kimik2.7-code'],
     releaseNames: { 'kimik2.6': 'Kimi-K2.6', 'kimik2.7-code': 'Kimi-K2.7-Code' },
     label: 'Kimi K2.5/2.6/2.7-Code 1T',
+    pageLabel: 'Kimi K2.5/K2.6/K2.7-Code 1T',
     slug: 'kimi-k26',
     slugAliases: ['kimi', 'kimi-k25'],
     seoName: 'Kimi K2.6',
@@ -177,6 +178,7 @@ const MODELS = {
   'DeepSeek-R1-0528': {
     dbKeys: ['dsr1'],
     label: 'DeepSeek R1 0528 671B',
+    pageLabel: 'DeepSeek R1',
     slug: 'deepseek-r1',
     slugAliases: ['deepseek'],
     seoName: 'DeepSeek R1',
@@ -192,6 +194,7 @@ const MODELS = {
     dbKeys: ['glm5', 'glm5.1'],
     releaseNames: { 'glm5.1': 'GLM-5.1' },
     label: 'GLM5/5.1 744B',
+    pageLabel: 'GLM 5/5.1',
     slug: 'glm-5-1',
     slugAliases: ['glm', 'glm-5'],
     seoName: 'GLM-5',
@@ -233,6 +236,7 @@ const MODELS = {
     // The display name has a hyphen after Qwen; the model card does not.
     aliases: ['Qwen3.5-397B-A17B'],
     label: 'Qwen3.5 397B',
+    pageLabel: 'Qwen 3.5 397B-A17B',
     slug: 'qwen-3-5',
     slugAliases: ['qwen'],
     seoName: 'Qwen3.5',
@@ -261,6 +265,7 @@ const MODELS = {
     // Qwen Sparse Attention, 512 experts), so it gets its own display bucket.
     dbKeys: ['qwen3.8next'],
     label: 'Qwen3.8 Flash Next 176B',
+    pageLabel: 'Qwen 3.8 Flash Next 176B-A6B',
     slug: 'qwen-3-8-flash-next',
     seoName: 'Qwen3.8-Flash-Next',
     category: 'default',
@@ -279,6 +284,7 @@ const MODELS = {
     // attention, 48 of 64 layers), served bf16 with the RadixArk DSpark drafter.
     dbKeys: ['qwen3.827b'],
     label: 'Qwen3.8 27B',
+    pageLabel: 'Qwen 3.8 27B',
     slug: 'qwen-3-8-27b',
     seoName: 'Qwen3.8-27B',
     category: 'experimental',
@@ -295,6 +301,7 @@ const MODELS = {
     // two serving modes never collapse onto one chart point.
     dbKeys: ['qwen3.827beager'],
     label: 'Qwen3.8 27B (eager)',
+    pageLabel: 'Qwen 3.8 27B (eager)',
     slug: 'qwen-3-8-27b-eager',
     seoName: 'Qwen3.8-27B Eager',
     category: 'experimental',
@@ -321,6 +328,7 @@ const MODELS = {
     dbKeys: ['minimaxm2.5', 'minimaxm2.7'],
     releaseNames: { 'minimaxm2.7': 'MiniMax-M2.7' },
     label: 'MiniMax M2.5/2.7 230B',
+    pageLabel: 'MiniMax M2.5/M2.7',
     slug: 'minimax-m27',
     slugAliases: ['minimax', 'minimax-m25'],
     seoName: 'MiniMax M2.7',
@@ -336,6 +344,7 @@ const MODELS = {
     dbKeys: ['llama70b'],
     aliases: ['Llama-3.3-70B-Instruct'],
     label: 'Llama 3.3 70B Instruct',
+    pageLabel: 'Llama 3.3 70B',
     slug: 'llama-3-3-70b',
     slugAliases: ['llama'],
     seoName: 'Llama 3.3 70B',
