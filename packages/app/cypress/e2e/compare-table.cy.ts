@@ -128,7 +128,7 @@ describe('Compare table with a shared sequence', () => {
   const SHARED_SCENARIO_ROWS = {
     method: 'GET',
     pathname: '/api/v1/benchmarks',
-    query: { view: 'calculator', sequence: '1k/1k' },
+    query: { view: 'calculator', scenario: '1k/1k' },
   };
 
   beforeEach(() => {
