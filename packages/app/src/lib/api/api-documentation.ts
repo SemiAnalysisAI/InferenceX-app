@@ -900,7 +900,7 @@ export const apiOperations: readonly ApiOperation[] = [
         true,
         'enum',
         'Exact workload scenario. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
-        '精确的工作负载场景。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
+        '精确匹配的工作负载场景。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
         { type: 'string', enum: SCENARIO_KEYS },
         '1k/1k',
       ),

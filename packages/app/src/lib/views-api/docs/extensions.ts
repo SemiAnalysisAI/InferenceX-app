@@ -160,7 +160,7 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   sequence: [
     'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
-    'scenario 的旧参数名，仍可使用。同时传入时以 scenario 为准，params 中以两个名称返回解析后的值。',
+    'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
   ],
   date: [
     'Snapshot cutoff date, YYYY-MM-DD. runId selects an exact logical run snapshot instead.',
