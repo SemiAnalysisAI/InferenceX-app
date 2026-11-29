@@ -561,7 +561,7 @@ export default function ChartControls({
       };
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
         <ControlPanel legend={t.benchmarkControls} className={spans.benchmark}>
           <div

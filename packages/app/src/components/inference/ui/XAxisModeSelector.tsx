@@ -66,7 +66,7 @@ export function XAxisModeSelector({ className }: { className?: string } = {}) {
   );
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <div className="flex w-full flex-wrap gap-3">
         <div className={cn('flex min-w-36 flex-1 flex-col space-y-1.5', className)}>
           <LabelWithTooltip htmlFor="x-axis-mode-select" label={t.label} tooltip={t.help} />

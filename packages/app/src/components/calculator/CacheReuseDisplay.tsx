@@ -577,7 +577,7 @@ function CacheReuseInner() {
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <ControlPanel
                 legend={t.benchmarkGroup}
                 data-testid="cache-reuse-benchmark-panel"

@@ -1378,7 +1378,7 @@ export default function FleetLifecycle({
   };
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <section data-testid="calculator-lifecycle-section">
         <Card className="gap-4">
           <DashboardSectionHeader level="card" title={t.title} description={t.description} />

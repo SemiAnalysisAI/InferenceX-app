@@ -273,7 +273,7 @@ export default function CostTargetPanel({
   const hasRows = costCap !== null && costCapRows.length > 0;
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <section data-testid="calculator-costcap-section">
         <Card>
           <Heading as="h2" level="card" className="mb-2">

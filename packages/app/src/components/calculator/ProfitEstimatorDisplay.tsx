@@ -1633,7 +1633,7 @@ function ProfitEstimatorInner({
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <div className="grid min-w-0 items-stretch gap-x-6 gap-y-4 xl:grid-cols-12">
                 <ControlPanel
                   legend={t.benchmarkGroup}

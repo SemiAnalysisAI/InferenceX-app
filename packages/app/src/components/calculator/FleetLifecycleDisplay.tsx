@@ -374,7 +374,7 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <ControlPanel
                 legend={t.benchmarkGroup}
                 data-testid="fleet-benchmark-panel"
