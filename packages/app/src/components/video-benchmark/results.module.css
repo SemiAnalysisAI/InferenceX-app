@@ -55,10 +55,14 @@
   .controls {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  /* Benchmark config stacks over Compare history, so the model picker adds no row above the chart. */
+  /* Benchmark config stacks over Compare history, and the precision picker sits beside the model
+     picker, so neither adds a row above the chart. A lone model picker keeps the full width. */
   .benchmarkConfig {
     grid-column: 1;
     grid-row: 1;
+    grid-auto-flow: column;
+    grid-template-columns: minmax(0, 3fr);
+    grid-auto-columns: minmax(0, 2fr);
   }
   .compareHistory {
     grid-column: 1;
