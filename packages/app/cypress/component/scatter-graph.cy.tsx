@@ -27,6 +27,7 @@ import {
   createMockUnofficialRunContext,
 } from '../support/mock-data';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
+import { TOOLTIP_DELAY_MS } from '@/components/ui/tooltip';
 import { buildExclusion, resolveExclusionGroups } from '@/lib/benchmarks/exclusion';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
@@ -639,9 +640,11 @@ describe('ScatterGraph', () => {
           unofficial: {},
         },
       );
+      cy.clock(Date.now(), ['setTimeout', 'clearTimeout']);
       cy.get('label[for="checkbox-gb300_dynamo-trt"]')
         .parent()
         .trigger('pointermove', { pointerType: 'mouse' });
+      cy.tick(TOOLTIP_DELAY_MS);
       cy.contains('[role="tooltip"]', description).should(mixedRuns ? 'not.exist' : 'exist');
     });
   }

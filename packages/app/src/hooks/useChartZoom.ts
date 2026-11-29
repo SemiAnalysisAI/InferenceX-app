@@ -61,6 +61,9 @@ export function zoomEventFilter(event: {
 /** How far (px) the pointer may move between press and release and still count as a click. */
 export const ZOOM_CLICK_DISTANCE_PX = 4;
 
+/** Same length as the chart's coordinate transitions. */
+const ZOOM_RESET_MS = 300;
+
 export function useChartZoom(options: UseChartZoomOptions): UseChartZoomResult {
   const { resetEventName, defaultZoomK = 1, scaleExtent = [1, 100], onReset, svgRef } = options;
 
@@ -94,7 +97,7 @@ export function useChartZoom(options: UseChartZoomOptions): UseChartZoomResult {
         const transition = d3
           .select(svgRef.current)
           .transition('zoom')
-          .duration(750)
+          .duration(ZOOM_RESET_MS)
           .call(zoomRef.current.transform as any, defaultZoomTransform);
 
         if (onReset) {
@@ -173,7 +176,7 @@ export function useChartZoom(options: UseChartZoomOptions): UseChartZoomResult {
       svg.on('dblclick.zoom', () => {
         svg
           .transition('zoom')
-          .duration(750)
+          .duration(ZOOM_RESET_MS)
           .call(zoom.transform as any, defaultZoomTransform);
         zoomTransformRef.current = defaultZoomTransform;
       });

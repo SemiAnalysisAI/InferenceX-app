@@ -802,7 +802,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <ControlPanel
                 legend={t.benchmarkGroup}
                 data-testid="first-token-benchmark-panel"

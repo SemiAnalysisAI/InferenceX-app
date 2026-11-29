@@ -270,7 +270,7 @@ export function CurrentImageContent() {
         <DashboardSectionHeader headingAs="h1" title={t.title} description={t.description} />
 
         {options && (
-          <TooltipProvider delayDuration={0}>
+          <TooltipProvider>
             <div
               className="grid min-w-0 gap-4 lg:grid-cols-2 xl:grid-cols-[1.4fr_1fr]"
               data-testid="current-image-filters"

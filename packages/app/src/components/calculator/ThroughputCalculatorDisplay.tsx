@@ -1069,7 +1069,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <ControlPanel
                 legend={t.benchmarkGroup}
                 className="md:grid-cols-2 lg:flex lg:flex-wrap lg:items-start"
