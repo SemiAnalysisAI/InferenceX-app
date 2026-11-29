@@ -106,7 +106,7 @@
     "/ubx/mem-bw": 1165312,
     "/ubx/sm-l2-distance": 668672,
     "/ubx/tpc-skyline": 894976,
-    "/vgx": 1540096,
+    "/vgx": 1563648,
     "/vgx/quality": 926720,
     "/whitepaper": 672768,
     "/whitepaper/[slug]": 677888,
@@ -214,7 +214,7 @@
     "/zh/ubx/mem-bw": 1165312,
     "/zh/ubx/sm-l2-distance": 668672,
     "/zh/ubx/tpc-skyline": 896000,
-    "/zh/vgx": 1540096,
+    "/zh/vgx": 1563648,
     "/zh/vgx/quality": 926720,
     "/zh/whitepaper": 672768,
     "/zh/whitepaper/[slug]": 678912
