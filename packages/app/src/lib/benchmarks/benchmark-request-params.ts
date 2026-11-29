@@ -1,3 +1,5 @@
+import { isScenarioKey } from '@semianalysisai/inferencex-constants';
+
 import {
   parsePowerValidityFilter,
   type PowerValidityFilter,
@@ -11,8 +13,6 @@ export const UNKNOWN_MODEL_DETAIL: PublicApiErrorDetail = {
   allowed: MODEL_DISPLAY_NAMES,
 };
 
-export const CALCULATOR_SEQUENCES = ['1k/1k', '1k/8k', '8k/1k', 'agentic-traces'] as const;
-
 /** Every 400 message `/api/v1/benchmarks` can return, in the order the route checks them. */
 export const BENCHMARK_REQUEST_ERRORS = {
   unknownModel: PUBLIC_API_ERRORS.unknownModel,
@@ -22,6 +22,7 @@ export const BENCHMARK_REQUEST_ERRORS = {
   invalidExactRun: 'exactRun must be true or false',
   exactRunWithoutRunId: 'exactRun=true requires runId',
   unknownView: 'Unknown view',
+  unknownScenario: 'Unknown calculator scenario',
   unknownSequence: 'Unknown calculator sequence',
   unknownPowerValid: 'Unknown powerValid filter',
   powerValidWithCalculator: 'powerValid cannot be combined with view=calculator',
@@ -36,7 +37,7 @@ export interface BenchmarkRequestParams {
   exactRun: boolean;
   view: 'calculator' | undefined;
   /** Set only for view=calculator. */
-  sequence: string;
+  scenario: string;
   powerValid: PowerValidityFilter | null;
 }
 
@@ -112,9 +113,13 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
   }
   const view = viewParam ?? undefined;
 
-  const sequence = search.get('sequence') ?? '';
-  if (view === 'calculator' && !(CALCULATOR_SEQUENCES as readonly string[]).includes(sequence)) {
-    return fail(BENCHMARK_REQUEST_ERRORS.unknownSequence);
+  const scenario = search.get('scenario') ?? search.get('sequence') ?? '';
+  if (view === 'calculator' && !isScenarioKey(scenario)) {
+    return fail(
+      search.has('sequence') && !search.has('scenario')
+        ? BENCHMARK_REQUEST_ERRORS.unknownSequence
+        : BENCHMARK_REQUEST_ERRORS.unknownScenario,
+    );
   }
 
   const powerValid = parsePowerValidityFilter(search.get('powerValid'));
@@ -134,7 +139,7 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
       runId,
       exactRun,
       view,
-      sequence: view === 'calculator' ? sequence : '',
+      scenario: view === 'calculator' ? scenario : '',
       powerValid,
     },
   };
