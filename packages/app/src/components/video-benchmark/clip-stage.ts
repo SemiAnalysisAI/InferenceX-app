@@ -1,5 +1,5 @@
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
-import { deploymentKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
+import { deploymentKey, isQueueing, losslessTwin, runtimeKey, servingKey } from './deployment';
 import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
@@ -269,8 +269,9 @@ export const configId = (p: VideoPoint, namedRun?: string) =>
 
 /**
  * The configs the Compare row plays: each hardware's opening deployment, then each drawn config
- * that may have clips and is lossy or in another precision than its channel's opening, at its
- * lower-median latency deployment as a lead's opening is.
+ * that may have clips and is lossy or its channel's opening runtime in another precision, at its
+ * lower-median latency deployment as a lead's opening is. Another engine's or a lossless twin's
+ * precision is not offered, because the row's label names neither the engine nor the twin.
  */
 export function compareConfigs(
   openings: readonly VideoPoint[],
@@ -278,10 +279,14 @@ export function compareConfigs(
   namedRun?: string,
 ): VideoPoint[] {
   const offered = new Set(openings.map((p) => configId(p, namedRun)));
-  const opened = new Map(openings.map((p) => [channelId(p, namedRun), precisionOf(p)]));
+  const opened = new Map(openings.map((p) => [channelId(p, namedRun), p]));
   const otherPrecision = (p: VideoPoint) => {
     const opening = opened.get(channelId(p, namedRun));
-    return opening !== undefined && precisionOf(p) !== opening;
+    return (
+      opening !== undefined &&
+      servingKey(p) === servingKey(opening) &&
+      precisionOf(p) !== precisionOf(opening)
+    );
   };
   const extra = Map.groupBy(
     drawn.filter(

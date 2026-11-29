@@ -8,15 +8,17 @@ type Layout = Pick<VideoPoint, 'participating' | 'server' | 'replicas'>;
 type Deployment = Pick<VideoPoint, 'participating' | 'server' | 'results'>;
 type HardwareDeployment = Deployment & Pick<VideoPoint, 'hardwareKey'>;
 
+/** "sglang", or "sol-engine+first-block-cache+sol-attn" when the run declared optimizations. */
+export const servingKey = (p: Pick<VideoPoint, 'results'>): string =>
+  [p.results?.engine ?? 'na', ...optimizationsOf(p)].join('+');
+
 /**
- * "sglang", "sol-engine+first-block-cache+sol-attn" when the run declared optimizations, and
- * "vllm-omni@fp8" when it served another precision than BF16. BF16 keeps the bare key it had
- * before precision was recorded, so shared Chip config links still resolve.
+ * The serving key, plus "@fp8" when the run served another precision than BF16. BF16 keeps the
+ * bare key it had before precision was recorded, so shared Chip config links still resolve.
  */
 export function runtimeKey(p: Pick<VideoPoint, 'results'>): string {
   const precision = precisionOf(p);
-  const runtime = [p.results?.engine ?? 'na', ...optimizationsOf(p)].join('+');
-  return precision === REFERENCE_PRECISION ? runtime : `${runtime}@${precision}`;
+  return precision === REFERENCE_PRECISION ? servingKey(p) : `${servingKey(p)}@${precision}`;
 }
 
 /**
