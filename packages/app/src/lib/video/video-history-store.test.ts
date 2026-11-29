@@ -393,8 +393,9 @@ describe('history projection version', () => {
       // approved under a receipt without one must be projected again. The walk skips type-only
       // imports, so the pin covers only the video sources that run plus gpu-keys. Re-pinned after
       // A100's unpublished power and rental rate became null and the Trn3 label became Trainium3 PDS
-      // in gpu-keys; no video entry reads either, so entries are unchanged.
-      sources: 'd2f919119c53080bfc3707d4ddf0ce45607feea2e94d8b9b01fcdf4fcb8c58c2',
+      // in gpu-keys; no video entry reads either, so entries are unchanged. Re-pinned again after
+      // runtimeKey's engine-and-optimizations part moved into servingKey; every key is unchanged.
+      sources: '1ba687104422503141c11949a883e2a7e3b309bfb90e46a9f84e582f695009d6',
     });
   });
 });
