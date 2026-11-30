@@ -392,14 +392,13 @@ describe('history projection version', () => {
     for (const file of [...seen].toSorted())
       hash.update(relative(root, file)).update(readFileSync(file));
     expect({ projection: VIDEO_HISTORY_PROJECTION, sources: hash.digest('hex') }).toEqual({
-      projection: 7,
+      projection: 9,
       // Projection 7: a receipt approves only when it names a merge run, so an entry recorded as
       // approved under a receipt without one must be projected again. The walk skips type-only
       // imports, so the pin covers only the video sources that run plus gpu-keys. Re-pinned after
-      // the publish endpoint took over merge provenance and reads stopped recomputing receipts (a
-      // recorded entry was approved by a receipt that still approves it), and after Trn3/TPU7x
-      // all-in power changed in gpu-keys (video entries read no power), so entries are unchanged.
-      sources: 'bc5f36cc4214c7400596773f489113162e51770a802ea8e80930da8d25ccf9d1',
+      // the publish endpoint took over merge provenance. Projection 9: reads stopped recomputing
+      // receipts and bind each receipt source to its stored bundle, so approvals can differ from 8.
+      sources: '635bb10100b1414e9564fcc3e9bf0eb44fc3ce2d2705784acf1dfa4bf3a72f9b',
     });
   });
 });

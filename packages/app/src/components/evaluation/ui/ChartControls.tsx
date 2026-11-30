@@ -68,7 +68,7 @@ export default function EvaluationChartControls() {
   const secondaryCount = selectedRunDate === availableDates.at(-1) ? 0 : 1;
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <ControlPanel legend={t.benchmarkGroup}>
           <div

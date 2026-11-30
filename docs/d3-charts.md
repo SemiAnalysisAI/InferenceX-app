@@ -409,7 +409,8 @@ Opacity animates via inline CSS `transition: opacity 150ms ease` (set on dots, r
 Official coordinate transitions use one 300ms D3 tween for visible points and rooflines. Hidden
 official marks snap directly to their final geometry and are excluded from the transition snapshot,
 avoiding frame-by-frame writes for data the user cannot see. Unofficial overlays retain their
-existing snap behavior. Replay passes a zero duration and remains frame-driven.
+existing snap behavior. Replay passes a zero duration and remains frame-driven. Resetting the zoom,
+with the button or a double-click, animates over the same 300ms (`ZOOM_RESET_MS` in `useChartZoom`).
 
 ## Batched Label Measurement
 

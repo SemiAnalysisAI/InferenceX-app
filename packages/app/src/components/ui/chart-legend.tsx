@@ -582,5 +582,5 @@ export default function ChartLegend({
     </div>
   );
 
-  return enableTooltips ? <TooltipProvider delayDuration={0}>{content}</TooltipProvider> : content;
+  return enableTooltips ? <TooltipProvider>{content}</TooltipProvider> : content;
 }
