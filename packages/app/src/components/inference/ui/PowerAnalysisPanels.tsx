@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
@@ -186,11 +186,11 @@ export default function PowerAnalysisPanels({
   );
   const [pinned, setPinned] = useState<{ key: string; nearest: string | null } | null>(null);
   const [collapsed, setCollapsed] = useState(false);
-  const expandedKey = collapsed
-    ? null
-    : pinned !== null && pinned.nearest === nearestKey
-      ? pinned.key
-      : nearestKey;
+  // Deferred: mounting the drill-down under another chip is the costly part of a slider step,
+  // so the slider and the bars update first and the drill-down follows when the thread is free.
+  const expandedKey = useDeferredValue(
+    collapsed ? null : pinned !== null && pinned.nearest === nearestKey ? pinned.key : nearestKey,
+  );
   const openDrilldown = useCallback(
     (key: string) => {
       setCompareKey(key);
@@ -213,12 +213,13 @@ export default function PowerAnalysisPanels({
   const clearComparedPoints = useCallback(() => {
     setComparedPoints((current) => (Object.keys(current).length === 0 ? current : {}));
   }, []);
-  const lastTarget = useRef(sharedTarget);
-  useEffect(() => {
-    if (lastTarget.current === sharedTarget) return;
-    lastTarget.current = sharedTarget;
+  // Adjusted while rendering: from an effect, the clear is one more scheduled update per slider
+  // step, and with the drill-down deferred it stays pending under a burst of steps.
+  const [pinsTarget, setPinsTarget] = useState(sharedTarget);
+  if (pinsTarget !== sharedTarget) {
+    setPinsTarget(sharedTarget);
     clearComparedPoints();
-  }, [sharedTarget, clearComparedPoints]);
+  }
   const pinComparedPoint = useCallback(
     (series: PowerBreakdownSeries, entry: PowerBreakdownPoint) => {
       setComparedPoints((current) => ({ ...current, [series.key]: entry.concurrency }));
