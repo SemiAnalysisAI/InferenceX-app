@@ -21,6 +21,11 @@ import {
 } from '@/components/video-benchmark/stored';
 import { servingCells } from '@/components/video-benchmark/serving';
 import {
+  QUALITY_ARTIFACTS,
+  qualityFamily,
+  type QualityArtifact,
+} from '@/components/video-benchmark/quality-family';
+import {
   isMediaProfile,
   MEDIA_PROFILES,
   type DerivedMedia,
@@ -32,8 +37,9 @@ export const videoStorageEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOK
 const runPrefix = (runId: string) => `${PREFIX}/runs/${runId}/`;
 export const approvalPath = (runId: string, artifact: CIArtifact) =>
   `${PREFIX}/approvals/${runId}/${artifact.name}_${artifact.id}.json`;
-const qualityPath = (runId: string, artifact: CIArtifact) =>
-  `${PREFIX}/quality/${runId}/${artifact.name}_${artifact.id}.json`;
+/** Stored quality is keyed by artifact and family; h3-quality has no family suffix. */
+const qualityPath = (runId: string, artifact: CIArtifact, family: QualityArtifact) =>
+  `${PREFIX}/quality/${runId}/${artifact.name}_${artifact.id}${family === 'h3-quality' ? '' : `.${family}`}.json`;
 const renditionsPrefix = `${PREFIX}/renditions/`;
 /** Content-addressed by the derived output, like every other stored object. */
 export const derivedMediaPath = (profile: MediaProfile, outputSha256: string) =>
@@ -165,15 +171,16 @@ export async function readStoredArtifact(
     throw error;
   }
 }
-/** The artifact's separately stored quality attachment, or null before one is published. */
+/** The artifact's stored attachment from this quality family, or null before one is published. */
 export async function readStoredQuality(
   runId: string,
   artifact: CIArtifact,
+  family: QualityArtifact,
 ): Promise<StoredQuality | null> {
   if (!videoStorageEnabled()) return null;
   let metadata: Awaited<ReturnType<typeof head>>;
   try {
-    metadata = await head(qualityPath(runId, artifact));
+    metadata = await head(qualityPath(runId, artifact, family));
   } catch (error) {
     if (error instanceof BlobNotFoundError) return null;
     throw error;
@@ -195,10 +202,16 @@ export async function readPublishedArtifact(
   runId: string,
   artifact: CIArtifact,
 ): Promise<{ saved: StoredArtifact | null; complete: boolean }> {
-  const [saved, quality] = await Promise.all([
+  const [saved, shared] = await Promise.all([
     readStoredArtifact(runId, artifact),
-    readStoredQuality(runId, artifact).catch(() => undefined),
+    readStoredQuality(runId, artifact, 'h3-quality').catch(() => undefined),
   ]);
+  // Only a result of another family waits for its index to pick its attachment.
+  const family = saved ? qualityFamily(saved) : 'h3-quality';
+  const quality =
+    family === 'h3-quality'
+      ? shared
+      : family && (await readStoredQuality(runId, artifact, family).catch(() => undefined));
   return {
     saved: saved && quality ? withQuality(saved, quality) : saved,
     complete: quality !== undefined,
@@ -211,13 +224,15 @@ export async function storeVideoQuality(
   quality: StoredQuality,
   signal: AbortSignal,
 ): Promise<StoredQuality> {
+  const family = QUALITY_ARTIFACTS.find((prefix) => quality.source.name.startsWith(`${prefix}-`));
+  if (!family) throw new Error('Unknown quality artifact family');
   await immutable(
-    qualityPath(quality.runId, artifact),
+    qualityPath(quality.runId, artifact, family),
     JSON.stringify(quality),
     'application/json',
     signal,
   );
-  const written = await readStoredQuality(quality.runId, artifact);
+  const written = await readStoredQuality(quality.runId, artifact, family);
   if (!written) throw new Error('Stored quality readback failed');
   return written;
 }

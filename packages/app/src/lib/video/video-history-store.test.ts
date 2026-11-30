@@ -395,7 +395,9 @@ describe('history projection version', () => {
       // A100's unpublished power and rental rate became null and the Trn3 label became Trainium3 PDS
       // in gpu-keys; no video entry reads either, so entries are unchanged. Re-pinned again after
       // runtimeKey's engine-and-optimizations part moved into servingKey; every key is unchanged.
-      sources: '1ba687104422503141c11949a883e2a7e3b309bfb90e46a9f84e582f695009d6',
+      // Re-pinned after stored quality was keyed by the quality family of each result's model and,
+      // for Wan2.2, GPU generation; entries do not read quality, so they are unchanged.
+      sources: '41e4dce019d3865d30cb4563ff5507b94fa19b4e902fb94abc128d525767bb74',
     });
   });
 });

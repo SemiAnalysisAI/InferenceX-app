@@ -117,3 +117,49 @@ export function referenceQualityFixture(
   };
   return { stored, descriptor, attachment, plan };
 }
+
+/**
+ * The same fixture under the Wan2.2 Hopper descriptor: no fairness, the identity in a reference
+ * block, and the hardware keys it covers.
+ */
+export function wan22QualityFixture(hardware = 'NVIDIA H200') {
+  const f = referenceQualityFixture(4, '123', 7, 'a'.repeat(64), hardware);
+  const model = 'Wan-AI/Wan2.2-T2V-A14B-Diffusers';
+  const plans = [
+    f.plan,
+    ...f.stored.sources[0].documents.map(([path, document]) =>
+      at(document, path === 'manifest.json' ? 'workload_plan' : 'plan'),
+    ),
+  ];
+  for (const plan of plans)
+    if (plan && typeof plan === 'object' && !Array.isArray(plan)) {
+      delete plan.fairness;
+      plan.model_id = model;
+    }
+  const release = {
+    repository: 'SemiAnalysisAI/InferenceX',
+    tag: 'wan22-release-v1-hopper-references',
+  };
+  const reference = {
+    implementation: 'official-diffusers-t2v',
+    diffusers_revision: 'd'.repeat(40),
+    model_revision: f.descriptor.model_revision,
+    schedule: { sigma_points: 51, denoising_updates: 50 },
+  };
+  const descriptor = Object.assign(f.descriptor, {
+    model_id: model,
+    release,
+    hardware: ['h100', 'h200'],
+    fairness: null,
+    reference,
+  });
+  // Wan2.2 clips are silent, so the scorer marks the audio presence check not_applicable.
+  for (const pair of f.attachment.pairs)
+    pair.comparison.checks.push({ name: 'pair.audio.presence', status: 'not_applicable' });
+  f.attachment.references = {
+    descriptor: 'wan22-hopper.json',
+    descriptor_sha256: '1'.repeat(64),
+    release,
+  };
+  return { ...f, descriptor };
+}

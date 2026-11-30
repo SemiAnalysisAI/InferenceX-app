@@ -81,11 +81,22 @@ Native matrix artifacts use `h3-results-<run>-<attempt>-<recipe-fingerprint>` wh
 ### Per-clip reference quality
 
 After approval and History, the authorized POST attaches per-clip PSNR from InferenceX's
-Video Quality workflow. That workflow runs after every Run Sweep and uploads
-`h3-quality-<run>-<attempt>` (`quality.json`, the reference descriptor and `SHA256SUMS`)
-to its own run. The POST looks up that name with GitHub's repository-wide artifact filter,
-starting at the result artifact's attempt and continuing to the run's latest attempt, because a
-later attempt's artifact also scores earlier bundles that were not rerun. It trusts the newest
+Video Quality workflow. That workflow runs after every Run Sweep and uploads one artifact per
+reference descriptor to its own run, each holding `quality.json`, the descriptor and
+`SHA256SUMS`, and only when it lists a bundle: `h3-quality-<run>-<attempt>` (MiniMax-H3,
+`h3-v2.json`), `wan22-hopper-quality-<run>-<attempt>` (Wan2.2 on H100 and H200,
+`wan22-hopper.json`) and later `wan22-blackwell-quality-<run>-<attempt>` (Wan2.2 on B200 and B300,
+`wan22-blackwell.json`). Wan2.2 references are per GPU generation: the official Diffusers
+pipeline runs on that generation with the engines' CUDA-generator noise, which differs between
+Hopper and Blackwell. A Wan2.2 descriptor lists the hardware keys it covers in `hardware`, and its
+scorer lists only bundles whose runner SKU is among them. The POST looks up
+those names with GitHub's repository-wide artifact filter, starting at the result artifact's
+attempt and continuing to the run's latest attempt, because a later attempt's artifact also
+scores earlier bundles that were not rerun. The bundle's model and hardware pick the name: a
+bundle whose manifest `workload_plan.model_id` is `Wan-AI/Wan2.2-T2V-A14B-Diffusers` reads only
+`wan22-hopper-quality` on `h100` or `h200`, only `wan22-blackwell-quality` on `b200` or `b300`,
+and nothing on other hardware; every other bundle reads only `h3-quality`. The hardware key is
+the one its observations project. It trusts the newest
 unexpired copy whose workflow run is `.github/workflows/video-quality.yml`, started by
 `workflow_run` or `workflow_dispatch` on `main` at a commit that is on `main`, with
 SemiAnalysisAI/InferenceX as both repository and head repository, so a fork pull request or
@@ -95,14 +106,22 @@ and the descriptor, and `references.descriptor_sha256` must match the descriptor
 bind to the stored artifact by run, artifact, source, manifest SHA, cell, slot, case, prompt,
 seed, media path and media SHA. Its reference must be the descriptor case with the same prompt,
 seed and settings, at `<case_id>.mp4` with the listed SHA256. One failed check rejects the
-whole attachment.
+whole attachment. The H3 descriptor pins the reference implementation
+(`official-diffusers-t2va`) and schedule in its `fairness` block. The Wan2.2 spec has no fairness
+(schema 1), so its descriptor and plans have `fairness: null`, and the descriptor pins
+`official-diffusers-t2v` and the schedule in a top-level `reference` block. An attachment that
+lists the artifact is rejected when its descriptor has `hardware` without the artifact's hardware
+key; the pair's reference carries those keys as `hardware`.
 
 Reference MP4s come from the descriptor's release, which must be in SemiAnalysisAI/InferenceX.
 Each is checked against the listed SHA256 and size and stored once at
 `objects/<sha256>/<case_id>.mp4`, the same content-addressed path as candidate clips, so
 playback and the Difference canvas read Blob media with cross-origin pixel access. The
 attachment then goes once to `quality/<run>/<artifact name>_<artifact id>.json`, apart from the
-immutable index. It holds the pairs and the unscored clips with their reason. Published media reads merge it into the artifact. A share that only
+immutable index. It holds the pairs and the unscored clips with their reason. Attachments are
+stored per family: for example a `wan22-hopper-quality` attachment goes to
+`quality/<run>/<artifact name>_<artifact id>.wan22-hopper-quality.json`, and an artifact reads
+only its own family's path, so a Wan2.2 artifact never reads an `h3-quality` attachment. Published media reads merge the attachment into the artifact. A share that only
 marks the artifact unreadable is not stored, so a later successful score can still attach. A
 missing, untrusted or failing quality artifact leaves the publication as it is, and the POST still
 succeeds; its response reports `quality` as the attached pair count, null when none is available
@@ -114,14 +133,15 @@ with the same `run_id`. Either reuses the approved receipts, attaches any newly 
 for those bundles, and runs the renditions job for the stored reference clips. The manual dispatch
 needs no selection because it cannot approve: a superseded attempt or an unvalidated run stays
 unapproved. The POST still reads each artifact's GitHub metadata, so an expired artifact cannot be
-republished; record which approved bundles still lack quality for source recovery.
+republished; record which approved bundles still lack quality for source recovery. A published run without a quality artifact for its model first needs a manual InferenceX Video Quality dispatch on `main` with its
+`run_id` and latest `run_attempt`; then start the manual h3-media dispatch.
 
 An unstored `?unofficialrun=` artifact is read with `format=live&run=<run>&artifact=<id>`: its
 documents plus the same verified pairs and unscored clips, without media URLs. Its clips show
 PSNR or the unscored reason over an empty media tile. Each artifact's live quality lookup, found or
 not, is reused for 5 minutes.
 
-中文：授权 POST 在批准和写入 History 之后，从 InferenceX 的 Video Quality 工作流附加逐条视频 PSNR。该工作流在每次 Run Sweep 完成后运行，把 `h3-quality-<run>-<attempt>`（`quality.json`、参考描述文件和 `SHA256SUMS`）上传到自己的运行中。POST 用 GitHub 仓库级产物名称筛选查找该产物，从结果产物所属的 attempt 开始，一直查到运行的最新 attempt，因为后续 attempt 的质量产物也会为未重跑的早期结果包评分。它只信任最新且未过期、由 `.github/workflows/video-quality.yml` 以 `workflow_run` 或 `workflow_dispatch` 方式在 `main` 分支上、且基于 `main` 已有提交运行后上传的副本（仓库和 head 仓库都必须是 SemiAnalysisAI/InferenceX，因此 fork PR 或其他分支不会被采信）。`quality.json` 中的评分器 revision 只作溯源，不作为信任依据。`SHA256SUMS` 必须封存 `quality.json` 与描述文件，`references.descriptor_sha256` 必须与描述文件一致。每个配对须按运行、产物、来源、manifest SHA、测量单元、slot、用例、prompt、seed、媒体路径和媒体 SHA 绑定到已存产物；参考视频必须是描述文件中 prompt、seed 和配置都一致的用例，路径为 `<case_id>.mp4`，SHA256 与描述文件一致。任一检查失败即拒绝整个附件。参考 MP4 从描述文件指定的 release 下载（只接受 SemiAnalysisAI/InferenceX），核对 SHA256 和大小后存入 `objects/<sha256>/<case_id>.mp4`，与候选视频使用相同的内容寻址路径，因此播放和“差异”画布都读取允许跨域像素访问的 Blob 媒体。随后把附件一次性写入 `quality/<run>/<产物名>_<产物 ID>.json`，与不可变索引分开存放；附件包含配对，以及未评分视频及其原因。读取已发布媒体时会把它合并到产物中。只标记该产物无法读取的结果不会存储，因此之后评分成功时仍可附加。质量产物缺失、不可信或校验失败时发布结果不变，POST 照常成功，响应中的 `quality` 为已附加的配对数量；暂无结果时为 null，附加失败时为 `failed`。质量评分通常晚于发布。在清单和源产物仍可用期间重新运行 App 原来的 **Publish H3 media** 工作流，或以相同 `run_id` 手动触发 h3-media，都会沿用已有的批准回执，为同一批已批准结果补附质量数据，并为参考视频生成网页转码版本。手动触发不需要清单，因为它不能批准：被替换的旧 attempt 和未经校验的运行仍是未批准状态。POST 仍会读取每个产物的 GitHub 元数据，因此已过期的产物无法重新发布；此时应记下哪些已批准的结果包仍缺质量附件，以便之后恢复源产物。未存储的 `?unofficialrun=` 产物通过 `format=live&run=<run>&artifact=<id>` 读取，返回其文档以及同样校验过的配对和未评分视频，不含媒体 URL；这些视频显示 PSNR 或未评分原因，媒体位置留空。每个产物的 live 质量查找结果无论有无都复用 5 分钟。
+中文：授权 POST 在批准和写入 History 之后，从 InferenceX 的 Video Quality 工作流附加逐条视频 PSNR。该工作流在每次 Run Sweep 完成后运行，按参考描述文件各上传一个产物到自己的运行中，内含 `quality.json`、描述文件和 `SHA256SUMS`，且只在列出了结果包时上传：`h3-quality-<run>-<attempt>`（MiniMax-H3，`h3-v2.json`）、`wan22-hopper-quality-<run>-<attempt>`（H100 和 H200 上的 Wan2.2，`wan22-hopper.json`），以及之后的 `wan22-blackwell-quality-<run>-<attempt>`（B200 和 B300 上的 Wan2.2，`wan22-blackwell.json`）。Wan2.2 参考视频按 GPU 代际区分：官方 Diffusers pipeline 在该代 GPU 上运行，使用与引擎相同的 CUDA generator 噪声，而这一噪声在 Hopper 与 Blackwell 上不同。Wan2.2 描述文件在 `hardware` 中列出所覆盖的硬件 key，评分器只列出 runner SKU 在其中的结果包。POST 用 GitHub 仓库级产物名称筛选查找这些产物，从结果产物所属的 attempt 开始，一直查到运行的最新 attempt，因为后续 attempt 的质量产物也会为未重跑的早期结果包评分；查找哪个名称由结果包的模型和硬件决定：manifest 中 `workload_plan.model_id` 为 `Wan-AI/Wan2.2-T2V-A14B-Diffusers` 的结果包在 `h100` 或 `h200` 上只读取 `wan22-hopper-quality`，在 `b200` 或 `b300` 上只读取 `wan22-blackwell-quality`，在其他硬件上不读取；其余结果包只读取 `h3-quality`。硬件 key 取自其观测点投影出的硬件。它只信任最新且未过期、由 `.github/workflows/video-quality.yml` 以 `workflow_run` 或 `workflow_dispatch` 方式在 `main` 分支上、且基于 `main` 已有提交运行后上传的副本（仓库和 head 仓库都必须是 SemiAnalysisAI/InferenceX，因此 fork PR 或其他分支不会被采信）。`quality.json` 中的评分器 revision 只作溯源，不作为信任依据。`SHA256SUMS` 必须封存 `quality.json` 与描述文件，`references.descriptor_sha256` 必须与描述文件一致。每个配对须按运行、产物、来源、manifest SHA、测量单元、slot、用例、prompt、seed、媒体路径和媒体 SHA 绑定到已存产物；参考视频必须是描述文件中 prompt、seed 和配置都一致的用例，路径为 `<case_id>.mp4`，SHA256 与描述文件一致。任一检查失败即拒绝整个附件。H3 描述文件在 `fairness` 块中固定参考实现（`official-diffusers-t2va`）和调度；Wan2.2 的 spec 没有 fairness（schema 1），因此其描述文件和计划的 `fairness` 均为 null，描述文件在顶层 `reference` 块中固定 `official-diffusers-t2v` 和调度。附件列出该产物、而描述文件的 `hardware` 不含该产物的硬件 key 时，整个附件被拒绝；配对中的参考信息以 `hardware` 记录这些 key。参考 MP4 从描述文件指定的 release 下载（只接受 SemiAnalysisAI/InferenceX），核对 SHA256 和大小后存入 `objects/<sha256>/<case_id>.mp4`，与候选视频使用相同的内容寻址路径，因此播放和“差异”画布都读取允许跨域像素访问的 Blob 媒体。随后把附件一次性写入 `quality/<run>/<产物名>_<产物 ID>.json`，与不可变索引分开存放；附件包含配对，以及未评分视频及其原因。附件按产物类别分别存放：例如 `wan22-hopper-quality` 附件写入 `quality/<run>/<产物名>_<产物 ID>.wan22-hopper-quality.json`，每个产物只读取自己类别的路径。因此 Wan2.2 产物不会读取 `h3-quality` 附件。读取已发布媒体时会把它合并到产物中。只标记该产物无法读取的结果不会存储，因此之后评分成功时仍可附加。质量产物缺失、不可信或校验失败时发布结果不变，POST 照常成功，响应中的 `quality` 为已附加的配对数量；暂无结果时为 null，附加失败时为 `failed`。质量评分通常晚于发布。在清单和源产物仍可用期间重新运行 App 原来的 **Publish H3 media** 工作流，或以相同 `run_id` 手动触发 h3-media，都会沿用已有的批准回执，为同一批已批准结果补附质量数据，并为参考视频生成网页转码版本。手动触发不需要清单，因为它不能批准：被替换的旧 attempt 和未经校验的运行仍是未批准状态。POST 仍会读取每个产物的 GitHub 元数据，因此已过期的产物无法重新发布；此时应记下哪些已批准的结果包仍缺质量附件，以便之后恢复源产物。已发布但缺少对应模型质量产物的运行，需先在 `main` 上以该 `run_id` 和最新 `run_attempt` 手动触发 InferenceX 的 Video Quality 工作流，再手动触发 h3-media。未存储的 `?unofficialrun=` 产物通过 `format=live&run=<run>&artifact=<id>` 读取，返回其文档以及同样校验过的配对和未评分视频，不含媒体 URL；这些视频显示 PSNR 或未评分原因，媒体位置留空。每个产物的 live 质量查找结果无论有无都复用 5 分钟。
 
 ### Web playback renditions
 
@@ -212,7 +232,8 @@ from that run compare only when their canonical workloads match.
 
 The replay manifest may also contain
 `quality: { path: "/absolute/h3-quality-dir", references: "/absolute/reference-dir" }`:
-a downloaded `h3-quality-<run>-<attempt>` artifact and the reference release MP4s. The
+a downloaded `h3-quality-<run>-<attempt>` or `wan22-*-quality-<run>-<attempt>` artifact and the
+reference release MP4s. The
 reader uses the same seal and pair checks as publication (see Per-clip reference quality)
 and verifies each referenced MP4 against the descriptor's SHA256 and size before exposing
 scores or reference URLs. Private paths and free-text decoder errors never enter the JSON
@@ -228,7 +249,7 @@ difference canvas. Exact equality and incompatible media have distinct statuses
 with null PSNR. Original plan hashes, unjudged quality and releaseQualified=false
 remain visible.
 
-中文：回放配置可额外提供 `quality: { path, references }`，分别指向已下载的 `h3-quality-<run>-<attempt>` 产物目录和参考 release 的 MP4 目录。读取器使用与发布相同的封印与配对校验，并按描述文件核对所引用 MP4 的 SHA256 和大小，精确绑定候选运行、产物、来源、manifest、测量单元、slot、用例、prompt、seed 和媒体 SHA。本机路径和解码器自由文本错误不进入 API；公开检查仅保留允许的名称、状态及数值或布尔观察值，完整诊断留在本地封存附件。重复配对、身份替换、不安全路径或封印失效均拒绝读取。参考视频按参考 SHA256 和候选 run/artifact 隔离，只提供该产物实际绑定的用例，不授予发布批准，也不修改原始 ZIP。
+中文：回放配置可额外提供 `quality: { path, references }`，分别指向已下载的 `h3-quality-<run>-<attempt>` 或 `wan22-*-quality-<run>-<attempt>` 产物目录和参考 release 的 MP4 目录。读取器使用与发布相同的封印与配对校验，并按描述文件核对所引用 MP4 的 SHA256 和大小，精确绑定候选运行、产物、来源、manifest、测量单元、slot、用例、prompt、seed 和媒体 SHA。本机路径和解码器自由文本错误不进入 API；公开检查仅保留允许的名称、状态及数值或布尔观察值，完整诊断留在本地封存附件。重复配对、身份替换、不安全路径或封印失效均拒绝读取。参考视频按参考 SHA256 和候选 run/artifact 隔离，只提供该产物实际绑定的用例，不授予发布批准，也不修改原始 ZIP。
 
 ### Matched-noise diagnostic replay
 
