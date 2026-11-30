@@ -390,12 +390,14 @@ describe('history projection version', () => {
     for (const file of [...seen].toSorted())
       hash.update(relative(root, file)).update(readFileSync(file));
     expect({ projection: VIDEO_HISTORY_PROJECTION, sources: hash.digest('hex') }).toEqual({
-      projection: 10,
+      projection: 11,
       // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
       // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
       // power document whose verdict is true, and entries no longer carry clipsGpuHour, so entries
-      // recorded under 9 must be projected again.
-      sources: 'ef90b37f2cc64e1b42a096a14f2fc0be744ca6654023b0d888d67f8fa316a429',
+      // recorded under 9 must be projected again. Projection 11: observations carry the plan's clip
+      // count and the workload key keeps repetitions; an entry recorded under 10 has neither, so
+      // none of its cells would be admitted.
+      sources: '41d1acd80480da289bcb50b4c1137b2f0a3186f1c54b8c10730f071b6bce3941',
     });
   });
 });

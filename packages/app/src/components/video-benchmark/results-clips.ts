@@ -2,7 +2,7 @@ import { at, text } from './bundle';
 import { compareSide, type CaseRecord, type CompareSide } from './compare';
 import type { MetricOptions, VideoPoint } from './metrics';
 import { leadCell } from './deployment';
-import { RESULTS_HARDWARE } from './points';
+import { HARDWARE_KEYS } from './hardware';
 import type { ResultCell } from './results';
 import { servingCells } from './serving';
 import { storedBundle, type StoredArtifact } from './stored';
@@ -17,7 +17,7 @@ export function resultsClipPoints(
   cells: readonly Pick<ResultCell, 'point' | 'overlay'>[],
   options: MetricOptions,
 ): VideoPoint[] {
-  return RESULTS_HARDWARE.flatMap((key) => {
+  return HARDWARE_KEYS.flatMap((key) => {
     const choices = cells.filter((cell) => cell.point.hardwareKey === key);
     const namedPoints = choices.filter((cell) => cell.overlay).map((cell) => cell.point);
     const named =

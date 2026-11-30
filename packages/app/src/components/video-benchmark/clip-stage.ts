@@ -1,8 +1,8 @@
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { deploymentKey, isQueueing, losslessTwin, runtimeKey, servingKey } from './deployment';
+import { HARDWARE_KEYS } from './hardware';
 import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
-import { RESULTS_HARDWARE } from './points';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { resultsPointKey } from './results-chart';
 import { resultsClipGroups, type ResultsClipGroup, type ResultsClipSide } from './results-clips';
@@ -116,8 +116,8 @@ export interface StageSubject {
   pending: boolean;
 }
 
-/** Hardware the stage prefers, in order: B200 first, then the roster. */
-export const SUBJECT_ORDER = ['b200', ...RESULTS_HARDWARE.filter((key) => key !== 'b200')];
+/** Hardware the stage prefers, in order: B200 first, then the registry's chart order. */
+export const SUBJECT_ORDER = ['b200', ...HARDWARE_KEYS.filter((key) => key !== 'b200')];
 
 export const stagePointKey = (point: VideoPoint) => resultsPointKey({ point });
 

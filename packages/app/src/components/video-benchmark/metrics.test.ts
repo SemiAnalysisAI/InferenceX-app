@@ -20,6 +20,7 @@ const h200: VideoPoint = {
   valid: 20,
   completed: 20,
   scheduled: 20,
+  planned: 20,
   failed: 0,
   samples: 20,
   p50: 150.61379817902343,

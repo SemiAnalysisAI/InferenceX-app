@@ -133,6 +133,7 @@ describe('native srt-slurm H3 bundle', () => {
       valid: 4,
       completed: 4,
       scheduled: 4,
+      planned: 4,
       failed: 0,
       samples: 4,
       p50: 119,

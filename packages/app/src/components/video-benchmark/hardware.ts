@@ -4,10 +4,13 @@ import { at, text, type Json } from './bundle';
 /** `h` = Owning at large hyperscaler volume, `r` = Rent – 3-year commit (HW_REGISTRY costh/costr). */
 export type CostTier = 'h' | 'r';
 
-/** Registry keys that can appear as a whole token in an artifact GPU name, longest first. */
-const TOKENS = Object.keys(HW_REGISTRY)
-  .filter((key) => /^(?:a|h|b|gb|mi)\d/u.test(key))
-  .toSorted((a, b) => b.length - a.length);
+/** Every registered hardware key, in the registry's chart order. */
+export const HARDWARE_KEYS: readonly string[] = Object.keys(HW_REGISTRY).toSorted(
+  (a, b) => HW_REGISTRY[a].sort - HW_REGISTRY[b].sort,
+);
+
+/** The same keys as whole tokens of an artifact GPU name, longest first. */
+const TOKENS = HARDWARE_KEYS.toSorted((a, b) => b.length - a.length);
 
 /** Map a raw device name (`NVIDIA H100 80GB HBM3`, `MI355X`) to a HW_REGISTRY key. */
 export function hardwareKey(name: string): string | null {

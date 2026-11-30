@@ -182,14 +182,19 @@ describe('H3 tradeoff metrics (synthetic result-contract fixtures)', () => {
       }),
     ).toBeNull();
   });
-  it('groups workload identity independently of plan names and repetition counts', () => {
+  it('groups workload identity independently of plan names, and apart by repetition count', () => {
     const a = fixture();
     const b = fixture();
     const result = b.bundle.result as { workload: { plan: Record<string, Json> } };
     result.workload.plan.plan_id = 'renamed';
-    result.workload.plan.repetitions = 20;
     expect(tradeoffPoints(a)[0].group).toBe(tradeoffPoints(b)[0].group);
     expect(tradeoffPoints(a)[0].workloadLabel).toBe(tradeoffPoints(b)[0].workloadLabel);
+    result.workload.plan.repetitions = 2;
+    expect(tradeoffPoints(a)[0].group).not.toBe(tradeoffPoints(b)[0].group);
+    result.workload.plan.cases = [1, 2, 3].map((seed) => ({ prompt: 'Synthetic fixture', seed }));
+    expect(tradeoffPoints(b)[0].planned).toBe(6);
+    result.workload.plan.repetitions = 10;
+    result.workload.plan.cases = [{ prompt: 'Synthetic fixture', seed: 1 }];
     result.workload.plan.model_revision = 'changed';
     expect(tradeoffPoints(a)[0].group).not.toBe(tradeoffPoints(b)[0].group);
   });

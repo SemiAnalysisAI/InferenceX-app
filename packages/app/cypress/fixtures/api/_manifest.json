@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-17T05:15:55.279Z",
+  "generatedAt": "2026-11-30T21:17:30.645Z",
   "fixtures": {
     "agentic-catalog": {
       "bytes": 10027,
@@ -108,9 +108,9 @@
       "topLevel": "object"
     },
     "video-history": {
-      "bytes": 108159,
-      "capturedAt": "2026-10-17T05:15:55.279Z",
-      "sha256": "79593e777e5935e6f5807a5f0a78291f8860434f056601a0eaa8f1f93a3f2d77",
+      "bytes": 108720,
+      "capturedAt": "2026-11-30T21:17:30.645Z",
+      "sha256": "9200fec45b11fc331323d54855c53f97304a6e06c5e18ce02a3a27bbc55244d7",
       "source": "Retained public H3 metadata replay; fixture-only synthetic approval flags exercise chart layout and do not record an actual publication. No new benchmark or production publication.",
       "topLevel": "object"
     }

@@ -16,15 +16,17 @@ publishes a run or generates a clip. The read-only
 `GET /api/v1/views/video?view=overview` returns the same selectors and calculations.
 It is the API's default view; the legacy results, tradeoff and discovery modes remain.
 
-Comparisons require one complete canonical workload identity, C1, exactly 20
-scheduled clips and at least ten valid samples on every hardware. Model revision,
-all generation settings, prompts, seeds and measurement semantics remain in the
-identity. The default selects the cohort covering the most target hardware.
-Smoke, incomplete and unmatched evidence stays out of the comparison. MI355X is
-listed before its first matched run, without invented results. GB200, H200 and H100
-join the roster when qualified approved evidence or the exact named diagnostic run
-is available, with the same workload and sample requirements. Its label and costs use the hardware registry. These are
-comparison targets, not claims that all models run on all hardware.
+Comparisons require one complete canonical workload identity, C1, every clip of
+the run's own plan scheduled (cases × repetitions) and at least ten valid samples
+on every hardware. Model revision, all generation settings, prompts, seeds, the
+repetition count and measurement semantics remain in the identity. The default
+selects the cohort covering the most target hardware. Smoke, incomplete and
+unmatched evidence stays out of the comparison. MI355X is listed before its first
+matched run, without invented results. Any other hardware in the registry joins
+the roster when qualified approved evidence or the exact named diagnostic run is
+available, with the same workload and sample requirements. Its label, order and
+costs use the hardware registry, so a newly registered GPU needs no dashboard
+change. These are comparison targets, not claims that all models run on all hardware.
 
 Latest observations are selected separately by workload, hardware, deployment
 and runtime: the engine plus the optimizations its run configuration declares
@@ -84,8 +86,8 @@ only; query IDs and API projection values remain unchanged.
 ## X-axis metric
 
 Chart config's X-axis metric (`r_x`) is median latency per clip (`p50`, default) or GPUs
-per deployment (`gpus`). A deployment records 20 clips at concurrency 1, too few for a
-tail percentile, so the dashboard shows the median and the per-clip range instead of P90 or
+per deployment (`gpus`). A deployment records only its plan's clips at concurrency 1 (20 in
+today's release plans), too few for a tail percentile, so the dashboard shows the median and the per-clip range instead of P90 or
 P95. An old `r_x=p90` link opens on the median. The GPU axis plots participating
 GPUs on a log scale, ticked at the measured counts. A GPU count describes a deployment
 rather than measuring it, so its registry entry sets `rankOn: 'p50'`: each series keeps
@@ -99,7 +101,7 @@ GPU count, so it offers only the latency axis and plots median latency while
 memory appear under "Not measured yet" and cannot be selected until that data exists.
 Named-run overlays use the same series and axes.
 
-中文：图表配置中的 X 轴指标（`r_x`）可选单条视频中位延迟（`p50`，默认）或每个部署的 GPU 数（`gpus`）。每个部署只在并发 1 下记录 20 条视频，样本太少，无法估计尾部分位数，因此仪表板显示中位延迟和单条视频的延迟范围，不显示 P90 或 P95。旧的 `r_x=p90` 链接会打开中位延迟视图。GPU 坐标轴按对数刻度绘制参与计算的 GPU 数，刻度只标在实测的数量上。GPU 数是部署的属性而不是测量值，因此注册表为它设置 `rankOn: 'p50'`：每组曲线沿用中位延迟下的 Pareto 前沿，「仅最优」和「最优」引擎与中位延迟视图一致。未记录 GPU 数的部署无法放到该坐标轴上，因此也不参与该坐标轴上的排名。数据点标签本来就写着 GPU 数，所以该坐标轴不显示标签；悬停卡片改为显示中位延迟，详情面板列出中位延迟。芯片配置历史中每个部署的 GPU 数固定不变，因此只提供延迟坐标轴并绘制中位延迟，URL 中仍保留 `r_x=gpus`。相对无损输出的质量损失（LPIPS）和 GPU 峰值显存列在“尚未测量”下，有数据之前不能选择。叠加运行使用同一套曲线和坐标轴。
+中文：图表配置中的 X 轴指标（`r_x`）可选单条视频中位延迟（`p50`，默认）或每个部署的 GPU 数（`gpus`）。每个部署只在并发 1 下记录计划内的视频（目前的发布计划为 20 条），样本太少，无法估计尾部分位数，因此仪表板显示中位延迟和单条视频的延迟范围，不显示 P90 或 P95。旧的 `r_x=p90` 链接会打开中位延迟视图。GPU 坐标轴按对数刻度绘制参与计算的 GPU 数，刻度只标在实测的数量上。GPU 数是部署的属性而不是测量值，因此注册表为它设置 `rankOn: 'p50'`：每组曲线沿用中位延迟下的 Pareto 前沿，「仅最优」和「最优」引擎与中位延迟视图一致。未记录 GPU 数的部署无法放到该坐标轴上，因此也不参与该坐标轴上的排名。数据点标签本来就写着 GPU 数，所以该坐标轴不显示标签；悬停卡片改为显示中位延迟，详情面板列出中位延迟。芯片配置历史中每个部署的 GPU 数固定不变，因此只提供延迟坐标轴并绘制中位延迟，URL 中仍保留 `r_x=gpus`。相对无损输出的质量损失（LPIPS）和 GPU 峰值显存列在“尚未测量”下，有数据之前不能选择。叠加运行使用同一套曲线和坐标轴。
 
 ## Precision
 
@@ -613,8 +615,8 @@ browser playback and difference failure, bilingual layout and 390px overflow.
 
 `/vgx` 与 `/zh/vgx` 共用结果页，沿用现有路由、功能开关、History 和封存媒体读取器。
 未记录服务端布局（TP、Ulysses）的早期数据点无法与同一 GPU 数量下已记录布局的数据点区分，因此会被同一硬件、GPU 数量和并发数下更新的数据点取代；通过运行信息选择更早的运行时仍会显示。
-比较要求固定的 20 条视频 C1 工作负载，每种硬件至少 10 个有效样本；完整身份包含模型版本、
-生成参数、prompt、seed 和测量语义。较短 smoke、未完成及未匹配结果不混入比较。
+比较要求同一份 C1 工作负载、计划内的视频（cases × repetitions）全部调度，且每种硬件至少 10 个有效样本；完整身份包含模型版本、
+生成参数、prompt、seed、repetitions 和测量语义。硬件注册表中的任何硬件有合格结果时都会显示，标签、顺序和成本取自注册表。较短 smoke、未完成及未匹配结果不混入比较。
 历史记录保留尚无发布批准的存储结果；默认图表仅接纳发布回执与原始来源及 checkout 匹配的记录。
 发布批准与 full-sweep 或发布资格验收分开。
 页面沿用推理与 AgentX 的两级布局。概览页首将筛选分为基准测试配置（模型、工作负载、引擎）、图表配置（X 与 Y 指标）、对比历史趋势和运行信息。对比历史趋势中的芯片配置最多可选 4 个部署，并可限定日期范围；图表随即按时间顺序绘制各部署的每次运行并标注运行日期，指定的叠加运行中匹配的部署单独成一组，表格、视频和成本说明仍按所选运行显示。运行信息沿用推理页的运行日期和运行选择器：每个正式部署显示其在所选运行或之前的最新运行，运行链接打开对应的 GitHub Actions 运行。图表绘制所选工作负载的全部实测部署：X 轴可选单条视频延迟或每个部署的 GPU 数（见 X-axis metric 一节），所有部署生成的视频时长和帧率相同时，延迟坐标轴的标题会注明这两项；

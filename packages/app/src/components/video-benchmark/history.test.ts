@@ -37,7 +37,7 @@ function changePlans(artifact: StoredArtifact, change: (plan: Json) => void) {
 }
 
 describe('video history projection', () => {
-  it('preserves case and generation identity independently of the display label', () => {
+  it('preserves case, repetition and generation identity independently of the display label', () => {
     const artifact = saved();
     const prefix = 'A drummer taps a snare drum. '.repeat(4);
     changePlans(artifact, (plan) => {
@@ -49,6 +49,7 @@ describe('video history projection', () => {
       (plan: Json) => Object.assign(at(plan, 'cases', 0)!, { prompt: `${prefix}Other ending.` }),
       (plan: Json) => Object.assign(at(plan, 'cases', 0)!, { seed: 999 }),
       (plan: Json) => Object.assign(at(plan, 'generation')!, { flow_shift: 7 }),
+      (plan: Json) => Object.assign(plan!, { repetitions: 8 }),
     ]) {
       const changed = structuredClone(artifact);
       changePlans(changed, change);
@@ -64,16 +65,6 @@ describe('video history projection', () => {
     expect(changedSemantics.error).toBeNull();
     expect(changedSemantics.observations[0].workload).toBe(baseline.workload);
     expect(changedSemantics.observations[0].workloadKey).not.toBe(baseline.workloadKey);
-    // Repetition counts do not change the workload that was requested.
-    const repeated = structuredClone(artifact);
-    changePlans(repeated, (plan) => Object.assign(plan!, { repetitions: 8 }));
-    const repeats = videoHistoryEntry(repeated, null).sources[0];
-    expect(repeats.error).toBeNull();
-    expect(repeats.observations.map((p) => p.workloadKey)).toEqual([
-      baseline.workloadKey,
-      baseline.workloadKey,
-      baseline.workloadKey,
-    ]);
   });
 
   it('keys frame-count plans that request no nominal duration (Wan-style specs)', () => {

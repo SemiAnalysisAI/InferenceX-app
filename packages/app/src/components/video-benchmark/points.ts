@@ -87,6 +87,7 @@ function toPoint(
     valid: num(o.valid),
     completed: num(o.completed),
     scheduled: num(o.scheduled),
+    planned: num(o.planned),
     failed: num(o.failed),
     samples: num(o.samples) ?? 0,
     p50: num(o.p50),
@@ -139,29 +140,21 @@ export function latestVideoCells(points: VideoPoint[]): VideoPoint[] {
   });
 }
 
-export const RESULTS_HARDWARE = [
-  'gb200',
-  'b300',
-  'b200',
-  'mi355x',
-  'h200',
-  'h100',
-  'a100',
-] as const;
-
 /** Valid clips a cell needs before the dashboard counts it, so a smoke run of a few clips stays in History only. */
 export const DASHBOARD_SAMPLE_FLOOR = 10;
 
 /**
- * The one admission rule of /vgx, its API and the History carry: a complete 20-clip run at
- * concurrency 1 of a known workload on listed hardware, with at least the sample floor.
+ * The one admission rule of /vgx, its API and the History carry: a run that scheduled every clip
+ * of its own plan at concurrency 1, of a known workload on registered hardware, with at least the
+ * sample floor.
  */
 export function qualifies(p: VideoPoint): boolean {
   return Boolean(
-    RESULTS_HARDWARE.some((key) => key === p.hardwareKey) &&
+    p.hardwareKey !== null &&
     p.workloadKey &&
     p.concurrency === 1 &&
-    p.scheduled === 20 &&
+    p.planned !== null &&
+    p.scheduled === p.planned &&
     p.samples >= DASHBOARD_SAMPLE_FLOOR &&
     p.status === 'complete',
   );

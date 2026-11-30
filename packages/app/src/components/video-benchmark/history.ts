@@ -25,6 +25,8 @@ export interface VideoHistoryObservation {
   valid: number | null;
   completed: number | null;
   scheduled: number | null;
+  /** Clips the run's plan schedules (cases × repetitions); absent in older projections. */
+  planned?: number | null;
   failed: number | null;
   samples: number;
   p50: number | null;
@@ -156,6 +158,7 @@ export function videoHistoryEntry(
             valid: point.valid,
             completed: point.completed,
             scheduled: point.scheduled ?? number(at(cell?.cell, 'completion', 'scheduled')),
+            planned: point.planned,
             failed: point.failed ?? number(at(cell?.cell, 'completion', 'failed')),
             samples: point.samples,
             p50: latencyValue(point, 'median'),

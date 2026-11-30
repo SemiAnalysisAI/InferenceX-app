@@ -53,7 +53,6 @@ import {
   type ResultsClipGroup,
   type ResultsClipSide,
 } from './results-clips';
-import { RESULTS_HARDWARE } from './points';
 import { precisionTag, resultMetadata, type ResultCell } from './results';
 import { videoClipSourceKey as sourceKey, type VideoInitialData } from './initial-data';
 import QualityMethod from './QualityMethod';
@@ -77,8 +76,8 @@ const STRINGS = {
     artifact: 'Artifact',
     receipt: 'Receipt',
     diagnostic: 'Matched-noise rerun',
-    diagnosticNote:
-      'Single-clip rerun with fixed noise and parallelism. Charts below use the original 20-clip run.',
+    diagnosticNote: (clips: number | null) =>
+      `Single-clip rerun with fixed noise and parallelism. Charts below use the original ${clips === null ? '' : `${clips}-clip `}run.`,
     media: 'Media',
     webEncode:
       'Playback and Difference use a web encode; PSNR and the media link use the original.',
@@ -141,8 +140,8 @@ const STRINGS = {
     artifact: '产物',
     receipt: '回执',
     diagnostic: '相同初始噪声重跑',
-    diagnosticNote:
-      '单条视频重跑，使用固定的初始噪声和并行配置。下方图表仍展示原始 20 条视频的测试结果。',
+    diagnosticNote: (clips: number | null) =>
+      `单条视频重跑，使用固定的初始噪声和并行配置。下方图表仍展示原始${clips === null ? '' : ` ${clips} 条视频的`}测试结果。`,
     media: '视频文件',
     webEncode: '播放和“差异”视图使用网页转码版本；PSNR 和视频文件链接仍使用原始视频。',
     seed: 'seed',
@@ -250,7 +249,6 @@ const REST_BOTTOM_BLOCK = `min-w-0 ${PHONE_CARD} max-md:-mt-4 max-md:rounded-b-x
 /** Whether a read side has a clip the stage can play. */
 const playable = (side: ResultsClipSide) =>
   resultsClipGroups([side]).some((group) => [...group.clips.values()].some((clip) => clip.url));
-const onRoster = (p: VideoPoint) => RESULTS_HARDWARE.some((key) => p.hardwareKey === key);
 /** Strip geometry in px: a 92 px tile, the 40 px "+N" tile and the 8 px gap between them. */
 const TILE = 92;
 const MORE = 40;
@@ -318,8 +316,7 @@ export default function VideoResultsClips({
     swap: useStageValue('swap'),
   };
   // Callers pick one clip per hardware, which may be a lossy named run's.
-  const selected = useMemo(() => points.filter(onRoster), [points]);
-  const opening = useMemo(() => (openings ?? points).filter(onRoster), [openings, points]);
+  const opening = openings ?? points;
   const cache = useRef(new Map<string, ResultsClipSide | null>(Object.entries(initialSides)));
   const [revision, setRevision] = useState(0);
   /** Sources whose last read failed; a source added since is still pending, not missing. */
@@ -378,7 +375,7 @@ export default function VideoResultsClips({
       revision,
       failedKeys,
       unofficialRun,
-      selected,
+      points,
       deployments,
       officialOpenings,
       stage.clip,
@@ -475,7 +472,7 @@ export default function VideoResultsClips({
       revision,
       failedKeys,
       unofficialRun,
-      selected,
+      points,
       deployments,
       officialOpenings,
     ],
@@ -491,7 +488,7 @@ export default function VideoResultsClips({
   const shownPrompt = holding && held ? held.prompt : stage.prompt;
   const wantedPoints = [
     ...new Set([
-      ...selected,
+      ...points,
       ...opening,
       ...(next.picked ? [next.picked] : []),
       ...(next.other ? [next.other] : []),
@@ -768,7 +765,11 @@ export default function VideoResultsClips({
               >
                 {/* Hover titles never show on touch, so the shown view's gestures lead the help. */}
                 {touch && <p>{viewHelp[stage.view]}</p>}
-                <p>{diagnostic ? s.diagnosticNote : s.metricsHelp(touch)}</p>
+                <p>
+                  {diagnostic
+                    ? s.diagnosticNote(subject?.point.scheduled ?? null)
+                    : s.metricsHelp(touch)}
+                </p>
               </InfoHelp>
             </div>
             <div
@@ -904,7 +905,7 @@ export default function VideoResultsClips({
               />
             </div>
             <QualityMethod
-              leads={selected.map((lead) => ({ point: lead, side: sideOf(lead) }))}
+              leads={points.map((lead) => ({ point: lead, side: sideOf(lead) }))}
               namedRun={unofficialRun}
               onShowMe={(target) => onShow(target, 'reference')}
             />

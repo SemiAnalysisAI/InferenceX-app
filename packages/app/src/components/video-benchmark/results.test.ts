@@ -49,8 +49,9 @@ const run = (id: string, runId: string, observedAt: string, hardwareKey = 'h200'
 });
 
 describe('VideoGenX results contract', () => {
-  it('uses one complete 20-clip C1 workload, the same ten-sample floor and the requested hardware roster', () => {
+  it('uses one complete C1 workload, the same ten-sample floor and the requested hardware roster', () => {
     const result = resultProjection(points, state());
+    expect(result.scheduledClips).toBe(20);
     expect(result.cells.map((c) => c.point.hardwareKey).sort()).toEqual(['b200', 'h100', 'h200']);
     expect(new Set(result.cells.map((c) => c.point.workloadKey)).size).toBe(1);
     expect(result.cells.every((c) => c.point.scheduled === 20 && c.point.concurrency === 1)).toBe(

@@ -44,11 +44,17 @@ const positive = (value: Json) => {
 
 function workloadInfo(plan: Json, identity: string, semantics: Json) {
   const workload = Object.fromEntries(
-    entries(plan).filter(([key]) => !['plan_id', 'repetitions', 'warmup_runs'].includes(key)),
+    entries(plan).filter(([key]) => !['plan_id', 'warmup_runs'].includes(key)),
   );
   const generation = at(plan, 'generation');
   const cases = rows(at(plan, 'cases'));
+  const repetitions = number(at(plan, 'repetitions'));
+  const planned =
+    repetitions !== null && Number.isInteger(repetitions) && repetitions > 0
+      ? cases.length * repetitions
+      : null;
   const completeWorkload =
+    planned !== null &&
     text(at(plan, 'model_id')) &&
     text(at(plan, 'model_revision')) &&
     ['width', 'height', 'fps', 'num_inference_steps'].every(
@@ -71,6 +77,8 @@ function workloadInfo(plan: Json, identity: string, semantics: Json) {
     group,
     workloadLabel,
     workload,
+    /** Clips the plan schedules: every case once per repetition. Null when the plan states no repetitions. */
+    planned,
     completeWorkload: Boolean(completeWorkload),
     model: text(at(plan, 'model_id')),
     modelRevision: text(at(plan, 'model_revision')),

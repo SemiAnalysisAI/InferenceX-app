@@ -10,6 +10,8 @@ describe('video hardware mapping', () => {
     expect(hardwareKey('AMD Instinct MI355X OAM')).toBe('mi355x');
     expect(hardwareKey('NVIDIA GB200')).toBe('gb200');
     expect(hardwareKey('A100')).toBe('a100');
+    // Any registry key is a token, whatever its shape, so a newly registered GPU needs no edit here.
+    expect(hardwareKey('rtx6000pro-exo_0')).toBe('rtx6000pro');
     expect(hardwareKey('')).toBeNull();
     expect(hardwareKey('Synthetic GPU')).toBeNull();
   });

@@ -102,8 +102,8 @@ import styles from './results.module.css';
 const STRINGS = {
   en: {
     title: 'VideoGenX',
-    description: (touch: boolean) =>
-      `Serving latency, cost and energy for one matched 20-clip video workload across hardware. ${touch ? 'Tap a point to see its clip and measurements' : 'Click a point to pin its measurements and play its clips below'}; hollow points have no clips. View telemetry opens that deployment.`,
+    description: (touch: boolean, clips: number | null) =>
+      `Serving latency, cost and energy for one matched ${clips === null ? '' : `${clips}-clip `}video workload across hardware. ${touch ? 'Tap a point to see its clip and measurements' : 'Click a point to pin its measurements and play its clips below'}; hollow points have no clips. View telemetry opens that deployment.`,
     // A phone shows the cohort line right above this and names View telemetry on its button.
     descriptionPhone:
       'Serving latency, cost and energy across hardware. Tap a point for its clip and measurements; hollow points have no clips.',
@@ -142,14 +142,15 @@ const STRINGS = {
     loading: 'Loading video results…',
     error: 'Could not load video results',
     retry: 'Retry',
-    cohort: '20-clip C1 cohort · ≥10 valid per hardware',
-    cohortHelp:
-      'One canonical 20-clip C1 workload; at least 10 valid samples on every hardware. A fixture replay reads retained evidence and is not a new measurement.',
+    cohort: (clips: number | null) =>
+      `${clips === null ? '' : `${clips}-clip `}C1 cohort · ≥10 valid per hardware`,
+    cohortHelp: (clips: number | null) =>
+      `One canonical ${clips === null ? '' : `${clips}-clip `}C1 workload; at least 10 valid samples on every hardware. A fixture replay reads retained evidence and is not a new measurement.`,
     replay: 'Local replay · unpublished',
     vs: 'vs.',
     howToRead: 'How to Read These Results',
-    howToReadItems: [
-      'One cohort is 20 scheduled clips at concurrency 1 (C1) per hardware. A hardware appears only with at least 10 valid clips of the same workload.',
+    howToReadItems: (clips: number | null) => [
+      `One cohort is ${clips ?? 'all'} scheduled clips at concurrency 1 (C1) per hardware. A hardware appears only with at least 10 valid clips of the same workload.`,
       'Latency runs from request submit to downloaded media.',
       'Power is GPU-board power of the participating GPUs only. Host, chassis and facility power are excluded.',
       'TCO is modelled from registry $/GPU-hr and measured output, for both participating and allocated GPUs. It is not a measurement or an API bill.',
@@ -167,8 +168,8 @@ const STRINGS = {
   },
   zh: {
     title: 'VideoGenX',
-    description: (touch: boolean) =>
-      `在同一组匹配的 20 条视频工作负载上，比较各硬件的服务延迟、成本与能耗。${touch ? '轻点数据点可查看其视频和测量值' : '点击数据点可固定显示其测量值，并在下方播放其视频'}；空心点没有视频。${touch ? '轻点' : '点击'}“查看遥测”可打开对应部署。`,
+    description: (touch: boolean, clips: number | null) =>
+      `在同一组匹配的${clips === null ? '' : ` ${clips} 条`}视频工作负载上，比较各硬件的服务延迟、成本与能耗。${touch ? '轻点数据点可查看其视频和测量值' : '点击数据点可固定显示其测量值，并在下方播放其视频'}；空心点没有视频。${touch ? '轻点' : '点击'}“查看遥测”可打开对应部署。`,
     descriptionPhone:
       '比较各硬件的服务延迟、成本与能耗。轻点数据点可查看其视频和测量值；空心点没有视频。',
     benchmarkConfig: '基准测试配置',
@@ -204,14 +205,15 @@ const STRINGS = {
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
     retry: '重试',
-    cohort: '20 条视频的 C1 工作负载 · 每种硬件至少 10 个有效样本',
-    cohortHelp:
-      '所有硬件共用一个固定的 20 条视频 C1 工作负载，至少需要 10 个有效样本。Fixture 回放只读取已保留的证据，不是新测量。',
+    cohort: (clips: number | null) =>
+      `${clips === null ? '' : `${clips} 条视频的 `}C1 工作负载 · 每种硬件至少 10 个有效样本`,
+    cohortHelp: (clips: number | null) =>
+      `所有硬件共用一个固定的 ${clips === null ? '' : `${clips} 条视频 `}C1 工作负载，至少需要 10 个有效样本。Fixture 回放只读取已保留的证据，不是新测量。`,
     replay: '本地回放 · 未发布',
     vs: 'vs',
     howToRead: '如何解读这些结果',
-    howToReadItems: [
-      '每种硬件的一组结果为并发 1（C1）下计划生成的 20 条视频；同一工作负载至少有 10 条有效视频时，该硬件才会显示。',
+    howToReadItems: (clips: number | null) => [
+      `每种硬件的一组结果为并发 1（C1）下计划生成的${clips === null ? '全部' : ` ${clips} 条`}视频；同一工作负载至少有 10 条有效视频时，该硬件才会显示。`,
       '延迟从提交请求开始计算，到下载完生成的媒体为止。',
       '功率仅统计参与计算的 GPU 板卡，不含主机、机箱和设施功耗。',
       'TCO 根据硬件注册表中的 $/GPU-hr 和实测产出估算，同时给出参与计算和分配的 GPU 两种口径；它不是实测值，也不是 API 账单。',
@@ -417,7 +419,7 @@ export default function VideoDashboard({
     () => resultProjection(points, { ...state, hidden: [] }, namedPoints),
     [points, state, namedPoints],
   );
-  const { options, roster } = projection;
+  const { options, roster, scheduledClips: clips } = projection;
   // A link that names a run but no workload opens on the workload that run measured, as the
   // inference charts open on an unofficial run's model. Decided once per run, so a later pick stays.
   const openedRun = useRef<string | null>(null);
@@ -688,7 +690,7 @@ export default function VideoDashboard({
                 className={styles.intro}
                 description={
                   <>
-                    {phone ? s.descriptionPhone : s.description(touch)}
+                    {phone ? s.descriptionPhone : s.description(touch, clips)}
                     {workloadLine && (
                       <span
                         className="mt-1 block text-xs font-medium max-md:hidden"
@@ -701,15 +703,15 @@ export default function VideoDashboard({
                 }
                 actions={
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>{s.cohort}</span>
+                    <span>{s.cohort(clips)}</span>
                     <InfoHelp
-                      label={s.cohort}
+                      label={s.cohort(clips)}
                       value="cohort"
                       triggerTestId="results-cohort-help"
                       // Clear of Share beside it.
                       triggerClassName="[--hit-x:-2px]"
                     >
-                      {s.cohortHelp}
+                      {s.cohortHelp(clips)}
                     </InfoHelp>
                     {replay && <span data-testid="results-replay">{s.replay}</span>}
                     <ShareButton className="max-md:hidden" />
@@ -1134,7 +1136,7 @@ export default function VideoDashboard({
                 <h2>{s.howToRead}</h2>
               </summary>
               <ul className="list-disc space-y-1.5 rounded-b-lg border border-t-0 border-border/30 bg-card p-3.5 pl-8 leading-relaxed text-muted-foreground">
-                {s.howToReadItems.map((item) => (
+                {s.howToReadItems(clips).map((item) => (
                   <li key={item}>{item}</li>
                 ))}
                 <li data-testid="results-not-measured">{s.notMeasured}</li>
@@ -1151,7 +1153,7 @@ export default function VideoDashboard({
                   {s.howToRead}
                 </Heading>
                 <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
-                  {s.howToReadItems.map((item) => (
+                  {s.howToReadItems(clips).map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                   <li data-testid="results-not-measured">{s.notMeasured}</li>

@@ -1,10 +1,10 @@
 import { at, generationDuration, number, text, type Json } from './bundle';
-import { costPerGpuHour, type CostTier } from './hardware';
+import { costPerGpuHour, HARDWARE_KEYS, type CostTier } from './hardware';
 import { metricValue, type VideoPoint } from './metrics';
 import { chipConfigKey, compareDeployments } from './deployment';
 import { engineSort } from './engines';
 import { optimizationsOf } from './optimizations';
-import { DASHBOARD_SAMPLE_FLOOR, latestVideoCells, qualifies, RESULTS_HARDWARE } from './points';
+import { DASHBOARD_SAMPLE_FLOOR, latestVideoCells, qualifies } from './points';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import type { ResultsEvidence } from './results-evidence';
 import {
@@ -25,7 +25,7 @@ import {
 const PLANNED_HARDWARE: readonly string[] = ['mi355x'];
 
 export function resultsHardwareRoster(points: readonly Pick<VideoPoint, 'hardwareKey'>[]) {
-  return RESULTS_HARDWARE.filter(
+  return HARDWARE_KEYS.filter(
     (key) => PLANNED_HARDWARE.includes(key) || points.some((point) => point.hardwareKey === key),
   );
 }
@@ -610,7 +610,8 @@ export function resultProjection(
     },
     excludedCount: points.length - qualified.length,
     sampleFloor: DASHBOARD_SAMPLE_FLOOR,
-    scheduledClips: 20,
+    /** Clips the selected workload's plan schedules; null when no workload is selected. */
+    scheduledClips: workloadCells[0]?.planned ?? null,
     roster: resultsHardwareRoster(available),
   };
 }

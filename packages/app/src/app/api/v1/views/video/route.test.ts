@@ -41,6 +41,7 @@ const observation: VideoHistoryObservation = {
   valid: 20,
   completed: 20,
   scheduled: 20,
+  planned: 20,
   failed: 0,
   samples: 20,
   p50: 100,
@@ -543,7 +544,7 @@ describe('VideoGenX qualification', () => {
       ['h100:c1'],
     ],
     [
-      'a 12-clip plan on two chips and a 20-clip plan on one',
+      'a plan cut short at 12 clips on two chips and a complete plan on one',
       [
         entry('1', [
           { ...h100, ...twelve, id: 'a:h100', workloadKey: workloadKey(12) },
@@ -559,6 +560,31 @@ describe('VideoGenX qualification', () => {
       ],
       [],
       ['b:b200'],
+    ],
+    [
+      'a complete 12-clip plan and the same plan one clip short',
+      [
+        entry('1', [
+          { ...h100, ...twelve, planned: 12, id: 'whole', workloadKey: workloadKey(12) },
+          {
+            ...h100,
+            ...twelve,
+            planned: 12,
+            scheduled: 11,
+            id: 'short',
+            hardware: 'NVIDIA H200',
+            workloadKey: workloadKey(12),
+          },
+        ]),
+      ],
+      [],
+      ['whole'],
+    ],
+    [
+      'a GB300 cell',
+      [entry('1', [{ ...h100, id: 'gb300', hardware: 'NVIDIA GB300' }])],
+      [],
+      ['gb300'],
     ],
     [
       'a 12-clip rerun in the window and its 20-clip cell past it',

@@ -8,6 +8,7 @@ export interface VideoPoint {
   runId: string;
   artifactId: number;
   cell: string | null;
+  /** HW_REGISTRY key of `hardwareName`; null for hardware the registry does not list. */
   hardwareKey: string | null;
   hardwareName: string;
   runtime: string;
@@ -26,6 +27,8 @@ export interface VideoPoint {
   valid: number | null;
   completed: number | null;
   scheduled: number | null;
+  /** Clips the run's plan schedules (cases × repetitions); null when the source does not record them. */
+  planned: number | null;
   failed: number | null;
   samples: number;
   p50: number | null;
