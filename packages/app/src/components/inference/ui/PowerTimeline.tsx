@@ -33,7 +33,13 @@ import { ApiRequestError } from '@/lib/api/api-request-error';
 import { computeToggle } from '@/lib/shared/toggle-set';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
-import type { LayerConfig, RenderContext, ZoomContext } from '@/lib/d3-chart/D3Chart/types';
+import type {
+  LayerConfig,
+  RenderContext,
+  ScaleConfig,
+  TooltipConfig,
+  ZoomContext,
+} from '@/lib/d3-chart/D3Chart/types';
 import { lttbDownsample } from '@/lib/d3-chart/downsample';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_FONT_SANS, CHART_TYPE, px } from '@/lib/d3-chart/typography';
@@ -1109,6 +1115,10 @@ export default function PowerTimeline({
       resolveColor,
     ],
   );
+  const traceColor = useCallback(
+    (trace: PowerTimelineTrace) => colorForTrace(trace).color,
+    [colorForTrace],
+  );
   const handleToggleHwType = useCallback(
     (key: string) => {
       if (!overlayData) {
@@ -1139,6 +1149,10 @@ export default function PowerTimeline({
   const focusedTrace = useMemo(
     () => visibleTraces.find((trace) => trace.key === focusKey) ?? null,
     [visibleTraces, focusKey],
+  );
+  const loadSwingTraces = useMemo(
+    () => (focusedTrace ? [focusedTrace] : visibleTraces),
+    [focusedTrace, visibleTraces],
   );
   const activeHighlight = highlight ?? focusedTrace?.key ?? null;
   const visibleRunCount = useMemo(
@@ -1356,6 +1370,19 @@ export default function PowerTimeline({
     return [0, max > 0 ? max * 1.06 : 100];
   }, [model.paths, referenceLines]);
 
+  // Stable scale and tooltip objects: D3Chart redraws the whole plot when one changes identity.
+  const xScale = useMemo<ScaleConfig>(
+    () =>
+      xMode === 'wall'
+        ? { type: 'time', domain: [new Date(xDomain[0]), new Date(xDomain[1])] }
+        : { type: 'linear', domain: xDomain },
+    [xMode, xDomain],
+  );
+  const yScale = useMemo<ScaleConfig>(
+    () => ({ type: 'linear', domain: yDomain, nice: true }),
+    [yDomain],
+  );
+
   const xTickFormat = useMemo(() => {
     if (xMode === 'elapsed') return (value: d3.AxisDomain) => formatElapsed(Number(value));
     if (xMode === 'serving') return (value: d3.AxisDomain) => d3.format('~g')(Number(value));
@@ -1563,6 +1590,28 @@ export default function PowerTimeline({
       );
     },
     [describeSample, t],
+  );
+
+  const tooltip = useMemo<TooltipConfig<TimelineSample>>(
+    () => ({
+      rulerType: 'crosshair',
+      content: tooltipContent,
+      details: tooltipDetails,
+      getRulerX: (sample, scale) => (scale as AnyContinuousScale)(sample.x),
+      getRulerY: (sample, scale) => scale(sample.drawnY ?? sample.y),
+      onHoverStart: (selection) => {
+        selection
+          .attr('r', 5)
+          .attr('stroke', 'white')
+          .attr('stroke-width', 1)
+          .style('fill-opacity', 1);
+      },
+      onHoverEnd: (selection) => {
+        selection.attr('r', 2).attr('stroke', 'none').style('fill-opacity', null);
+      },
+      attachToLayer: 2,
+    }),
+    [tooltipContent, tooltipDetails],
   );
 
   const legendItems = useMemo(() => {
@@ -1842,11 +1891,7 @@ export default function PowerTimeline({
   );
 
   const loadSwings = powerXSurface && loadingRuns === 0 && visibleTraces.length > 0 && (
-    <PowerLoadSwings
-      traces={focusedTrace ? [focusedTrace] : visibleTraces}
-      colorOf={(trace) => colorForTrace(trace).color}
-      labelOf={seriesLabel}
-    />
+    <PowerLoadSwings traces={loadSwingTraces} colorOf={traceColor} labelOf={seriesLabel} />
   );
 
   const status = powerTimelineStatus({
@@ -1881,12 +1926,8 @@ export default function PowerTimeline({
         testId="power-timeline-chart-svg"
         grabCursor
         instructions={powerXSurface || blocked ? '' : t.instructions}
-        xScale={
-          xMode === 'wall'
-            ? { type: 'time', domain: [new Date(xDomain[0]), new Date(xDomain[1])] }
-            : { type: 'linear', domain: xDomain }
-        }
-        yScale={{ type: 'linear', domain: yDomain, nice: true }}
+        xScale={xScale}
+        yScale={yScale}
         xAxis={{
           label: xMode === 'wall' ? t.xWall : xMode === 'serving' ? t.xServing : t.xElapsed,
           tickValues: (scale) => {
@@ -1912,24 +1953,7 @@ export default function PowerTimeline({
           scaleExtent: [1, 60],
           resetEventName: `power_timeline_zoom_reset_${chartId}`,
         }}
-        tooltip={{
-          rulerType: 'crosshair',
-          content: tooltipContent,
-          details: tooltipDetails,
-          getRulerX: (sample, xScale) => (xScale as AnyContinuousScale)(sample.x),
-          getRulerY: (sample, yScale) => yScale(sample.drawnY ?? sample.y),
-          onHoverStart: (selection) => {
-            selection
-              .attr('r', 5)
-              .attr('stroke', 'white')
-              .attr('stroke-width', 1)
-              .style('fill-opacity', 1);
-          },
-          onHoverEnd: (selection) => {
-            selection.attr('r', 2).attr('stroke', 'none').style('fill-opacity', null);
-          },
-          attachToLayer: 2,
-        }}
+        tooltip={tooltip}
         legendElement={legendElement}
         footer={footer}
         caption={
@@ -2033,7 +2057,7 @@ export default function PowerTimeline({
         <PowerTimelineSummary
           traces={visibleTraces}
           responses={responses}
-          colorOf={(trace) => colorForTrace(trace).color}
+          colorOf={traceColor}
           hardwareLabel={seriesLabel}
           isOverlay={(point) => overlayPointSet.has(point)}
         />
