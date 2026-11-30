@@ -970,17 +970,17 @@ export default function PowerTimeline({
   );
   // PowerX tab: first view compares chips at one shared load rather than every concurrency.
   // A shared or requested focus keeps every load so the focused trace stays drawn.
-  const autoConcurrencyRef = useRef(
-    !powerXSurface ||
-      initialView.concurrency !== null ||
-      Boolean(initialView.focus) ||
-      Boolean(requestedFocusRef.current),
+  // Picked while rendering: an effect would first commit every load and send its requests.
+  const [autoConcurrencyPending, setAutoConcurrencyPending] = useState(
+    powerXSurface &&
+      initialView.concurrency === null &&
+      !initialView.focus &&
+      !requestedFocusRef.current,
   );
-  useEffect(() => {
-    if (autoConcurrencyRef.current || measuredData.length === 0) return;
-    autoConcurrencyRef.current = true;
+  if (autoConcurrencyPending && measuredData.length > 0) {
+    setAutoConcurrencyPending(false);
     setConcurrency(mostCoveredConcurrency(measuredData));
-  }, [measuredData]);
+  }
   const allPoints = useMemo(
     () =>
       [...measuredData, ...overlayPoints].filter(
