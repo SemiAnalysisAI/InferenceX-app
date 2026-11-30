@@ -10,7 +10,8 @@ import {
   videoPoints,
 } from '@/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
-import { chartedCells } from '@/components/video-benchmark/results-chart';
+import { chartedCells, resultsPlotSeries } from '@/components/video-benchmark/results-chart';
+import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
 import { servingFixture } from '@/components/video-benchmark/serving.fixture';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
@@ -279,6 +280,89 @@ describe('VideoGenX view API', () => {
     expect(clips).toEqual([source0.observations[0].id]);
   });
 
+  it('returns the series the chart plots, with the Best engine the y metric picks and the named run on its own', async () => {
+    const history = structuredClone(retainedHistory) as unknown as VideoHistoryPage;
+    history.nextPage = null;
+    const sources = history.entries.flatMap((entry) => entry.sources);
+    for (const item of sources)
+      for (const o of item.observations) o.videoSecondsPerHour = 3600 / o.p50!;
+    // On B200, vLLM-Omni takes 10 s longer per clip at the same cost per video-second, yet its
+    // shorter measurement window rates more videos per GPU-hour.
+    const b200 = sources.find((item) => item.hardware.includes('B200'))!;
+    b200.observations = b200.observations.flatMap((o) => [
+      { ...o, results: { engine: 'sglang' } as ResultsEvidence },
+      {
+        ...o,
+        id: `${o.id}-vllm`,
+        p50: o.p50! + 10,
+        wallSeconds: o.wallSeconds! / 100,
+        results: { engine: 'vllm-omni' } as ResultsEvidence,
+      },
+    ]);
+    const namedEntry = history.entries.find((entry) =>
+      entry.sources.some((item) => item.hardware.includes('H200')),
+    )!;
+    const named = namedEntry.runId;
+    const namedCell = namedEntry.sources[0].observations.find((o) => o.concurrency === 1)!;
+    source.mockImplementation(() => Response.json(history));
+    interface Series {
+      key: string;
+      hardwareKey: string;
+      engine: string | null;
+      best: boolean;
+      overlay: boolean;
+      points: { key: string; x: number }[];
+    }
+    const plotted = async (
+      query: string,
+    ): Promise<{ series: Series[]; params: { xMetric: string } }> => {
+      const response = await GET(request(`view=overview&unofficialrun=${named}&${query}`));
+      const body = await response.json();
+      const state = parseResultsState(`unofficialrun=${named}&${query}`);
+      // What /vgx draws for the same History and URL: VideoDashboard projects without the hidden
+      // hardware filter and hands the chart its runs only while chip configs are compared, and
+      // VideoResultsChart ranks the series before dropping hidden hardware.
+      const projection = resultProjection(
+        videoPoints([history]),
+        { ...state, hidden: [] },
+        namedRunPoints([history], named),
+      );
+      const chart = resultsPlotSeries(
+        [...projection.deploymentCells, ...projection.overlayDeploymentCells],
+        projection.state.configs.length > 0 ? projection.history : null,
+        state,
+      ).filter((item) => !state.hidden.includes(item.hardwareKey));
+      expect(body.series).toEqual(
+        chart.map(({ twin, best, points, frontier, ...item }) => ({
+          ...item,
+          best: best === true,
+          twin: twin === true,
+          points: points.map(({ key, x, y, optimal }) => ({ key, x, y, optimal })),
+          frontier: frontier.map((point) => point.key),
+        })),
+      );
+      return body;
+    };
+    const best = (series: Series[]) =>
+      series.filter((item) => item.hardwareKey === 'b200' && item.best).map((item) => item.engine);
+    const perDollar = await plotted('');
+    expect(best(perDollar.series)).toEqual(['sglang']);
+    expect(
+      perDollar.series
+        .filter((item) => item.overlay)
+        .map((item) => [item.hardwareKey, item.points[0].key]),
+    ).toEqual([['h200', `${named}:${namedCell.id}`]]);
+    const perGpuHour = await plotted('r_y=videosPerGpuHour&r_hidden=h100');
+    expect(best(perGpuHour.series)).toEqual(['vllm-omni']);
+    expect(perGpuHour.series.map((item) => item.hardwareKey)).toEqual(['b200', 'h200']);
+    // Chip config history plots median latency whichever x metric the link names.
+    const overTime = await plotted('r_x=gpus&r_configs=b200:sglang:4g:tp2:u2');
+    expect(overTime.params.xMetric).toBe('p50');
+    expect(overTime.series.map((item) => [item.key, item.best, item.points[0].x])).toEqual([
+      ['b200:sglang:4g:tp2:u2', false, b200.observations[0].p50],
+    ]);
+  });
+
   it('overlays an unstored named run from its live artifact read without approving it', async () => {
     const official = referenceQualityFixture(20, '124', 8, '4'.repeat(64)).stored;
     const history: VideoHistoryPage = {
@@ -328,8 +412,9 @@ describe('VideoGenX view API', () => {
     const history = structuredClone(retainedHistory) as unknown as VideoHistoryPage;
     history.nextPage = null;
     source.mockImplementation(() => Response.json(history));
+    // A /vgx URL also carries the clip stage's page state, which selects no data.
     const query =
-      'view=overview&r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123&r_gpus=999&r_basis=allocated&r_x=p90';
+      'view=overview&r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123&r_gpus=999&r_basis=allocated&r_x=p90&r_prompt=drum-taps&r_view=diff&r_clip=123%3Aa%3Ac1&r_vs=reference&r_swap=1&r_sheet=123%3Aa%3Ac1';
     const response = await GET(request(query));
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -483,6 +568,26 @@ describe('VideoGenX view API', () => {
     const response = await GET(request());
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'Source data unavailable' });
+  });
+
+  it('answers 400 for a selector value it cannot read, before reading History', async () => {
+    for (const [param, value] of [
+      ['r_prec', 'fp4x'],
+      ['r_tier', 'rent'],
+      ['r_y', 'toString'],
+      ['r_lossy', 'yes'],
+      ['r_duration', 'long'],
+      // Dates compare as strings, so this one would select the workload's first run.
+      ['r_date', '11/30/2026'],
+    ]) {
+      const response = await GET(request(`${param}=${value}`));
+      const body = await response.json();
+      expect([response.status, body.param]).toEqual([400, param]);
+    }
+    expect(source).not.toHaveBeenCalled();
+    const precision = await GET(request('r_prec=bf16,fp4x'));
+    const { allowed } = await precision.json();
+    expect(allowed).toEqual(expect.arrayContaining(['bf16', 'fp8']));
   });
 
   it('answers 502 when the History read is incomplete', async () => {

@@ -6,6 +6,7 @@ import type {
 } from '@/lib/api/api-documentation';
 import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
 import { VIDEO_HISTORY_MAX_PAGES } from '@/components/video-benchmark/history';
+import { STAGE_QUERY_PARAMS } from '@/components/video-benchmark/results';
 import { RESULT_CSV_COLUMNS } from '@/components/video-benchmark/results-csv';
 import { text } from '@/lib/api/api-documentation-helpers';
 import { VIEW_QUERY_PARAMS, type ReadonlyView } from '../registry';
@@ -137,6 +138,95 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
     },
   },
   required: ['status', 'groups'],
+};
+const videoSeries: ApiSchema & { 'x-description-zh': string } = {
+  type: 'array',
+  description:
+    'The lines the /vgx chart draws for the resolved selection, computed by the function the page calls. Without r_configs: one per hardware, runtime (engine plus optimizations), precision and run channel, each with its own Pareto frontier. With r_configs: one per selected chip config, its runs in measurement order. Hidden hardware is left out.',
+  'x-description-zh':
+    '/vgx 图表按解析后的筛选条件绘制的曲线，与页面调用同一个函数计算。未指定 r_configs 时，每种硬件、runtime（引擎加优化项）、精度和运行通道各一条，各自计算 Pareto 前沿；指定 r_configs 时，每个所选芯片配置一条，各次运行按测量时间先后排列。已隐藏的硬件不返回。',
+  items: {
+    type: 'object',
+    properties: {
+      key: {
+        type: 'string',
+        description:
+          'Unique per hardware, runtime, precision and run channel, or per chip config; a named-run series ends in -overlay.',
+      },
+      hardwareKey: { type: 'string' },
+      engine: { type: ['string', 'null'] },
+      optimizations: strings,
+      precision: { type: 'string' },
+      lossy: {
+        type: 'boolean',
+        description:
+          'A declared optimization changes the generated video, so the series never ranks for Best.',
+      },
+      overlay: {
+        type: 'boolean',
+        description: 'Cells of the unofficialrun run, ranked apart from the official cells.',
+      },
+      best: {
+        type: 'boolean',
+        description:
+          'The Best pick of its hardware and run channel: of the lossless runtimes the selection keeps, the one whose Pareto frontier of the y metric against median latency covers the largest area. A Best runtime shown in two precisions is two series. False for a lossy series, a twin and every chip config series, which are not ranked.',
+      },
+      twin: {
+        type: 'boolean',
+        description:
+          'Drawn only as the lossless line a lossy series is compared with; another runtime is Best on this hardware.',
+      },
+      measured: {
+        type: 'integer',
+        minimum: 0,
+        description: 'Deployments with both axis values, before r_optimal.',
+      },
+      points: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            key: {
+              type: 'string',
+              description:
+                'runId:pointId, the r_point format, of a cell in deploymentCells, overlayDeploymentCells or, with r_configs, history.',
+            },
+            x: {
+              type: 'number',
+              description:
+                'The params.xMetric value: p50 in seconds, or gpus as participating GPUs.',
+            },
+            y: {
+              type: 'number',
+              description:
+                'The params.yMetric value: video-seconds per $1 TCO at the r_tier rate or videos per GPU-hour, both on participating GPUs, or GPU kJ per valid clip.',
+            },
+            optimal: { type: 'boolean', description: 'Whether frontier holds the point.' },
+          },
+          required: ['key', 'x', 'y', 'optimal'],
+        },
+      },
+      frontier: {
+        ...strings,
+        description:
+          'Keys of the points the line joins, in order: the Pareto frontier in ascending x, or every run of a chip config in measurement order. A line needs two or more.',
+      },
+    },
+    required: [
+      'key',
+      'hardwareKey',
+      'engine',
+      'optimizations',
+      'precision',
+      'lossy',
+      'overlay',
+      'best',
+      'twin',
+      'measured',
+      'points',
+      'frontier',
+    ],
+  },
 };
 const imageAgePoint: ApiSchema = {
   type: 'object',
@@ -492,14 +582,17 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '封印计划中的完整宽×高，例如 1344×768。',
   ],
   r_duration: [
-    'Positive requested clip duration from the plan, in seconds: duration_seconds, or frame_count ÷ fps for plans that request frames; not decoded output duration.',
-    '计划中的请求视频时长，单位秒，必须为正数：取 duration_seconds，按帧数请求的计划取 frame_count ÷ fps；不是解码输出时长。',
+    'Positive requested clip duration from the plan, in seconds: duration_seconds, or frame_count ÷ fps for plans that request frames; not decoded output duration. A value that is not a positive number returns 400.',
+    '计划中的请求视频时长，单位秒，必须为正数：取 duration_seconds，按帧数请求的计划取 frame_count ÷ fps；不是解码输出时长。取值不是正数时返回 400。',
   ],
   r_mode: [
     'Explicit generation mode; unknown modes are never inferred from model names.',
     '明确记录的生成模式；不从模型名称推断缺失模式。',
   ],
-  r_steps: ['Recorded denoising step count.', '记录的去噪步数。'],
+  r_steps: [
+    'Recorded denoising step count. A value that is not a positive number returns 400.',
+    '记录的去噪步数。取值不是正数时返回 400。',
+  ],
   r_gpus: [
     'Deprecated overview control, accepted but ignored. All GPU counts are included; params.gpuCount is null.',
     '已弃用的概览控件参数，仍可传入但会被忽略。始终包含全部 GPU 数量，params.gpuCount 返回 null。',
@@ -509,48 +602,48 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '记录的引擎名称（如 sglang 或 vllm-omni），与 runtime revision 分开。将数据点、运行和芯片配置限定为该引擎，不会改变所选的工作负载。',
   ],
   r_prec: [
-    'Comma-separated weight precisions, such as bf16 or bf16,fp8, matching the inference view’s precisions and the AgentX i_prec selector. Omitted, it resolves to bf16, the Diffusers reference’s precision, plus any precision of the unofficialrun cells. Unknown values are dropped; when no picked precision has cells, the first available one is used. Narrows cells, runs, chip configs and the workload mix, never which workload is selected. params.precisions returns the resolved list and options.precisions the selected workload’s precisions. Each precision is its own deployment and chart line; Best ranks an engine on its points in every shown precision.',
-    '以逗号分隔的权重精度，如 bf16 或 bf16,fp8，与 inference 视图的 precisions 及 AgentX 的 i_prec 选择器一致。省略时解析为 bf16（Diffusers 参考视频的精度），再加上 unofficialrun 数据点的精度。未知取值会被忽略；所选精度都没有数据点时使用第一个可用精度。只筛选数据点、运行、芯片配置和工作负载构成，不会改变所选的工作负载。params.precisions 返回解析后的列表，options.precisions 返回所选工作负载已有的精度。每种精度都是独立的部署和图表曲线；「最优」按引擎在所有已显示精度下的数据点评选。',
+    'Comma-separated weight precisions, such as bf16 or bf16,fp8, matching the inference view’s precisions and the AgentX i_prec selector. Omitted, it resolves to bf16, the Diffusers reference’s precision, plus any precision of the unofficialrun cells. An unknown value returns 400 with the allowed precisions; when no picked precision has cells, the first available one is used. Narrows cells, runs, chip configs and the workload mix, never which workload is selected. params.precisions returns the resolved list and options.precisions the selected workload’s precisions. Each precision is its own deployment and chart line; Best ranks an engine on its points in every shown precision.',
+    '以逗号分隔的权重精度，如 bf16 或 bf16,fp8，与 inference 视图的 precisions 及 AgentX 的 i_prec 选择器一致。省略时解析为 bf16（Diffusers 参考视频的精度），再加上 unofficialrun 数据点的精度。未知取值返回 400，并列出可用的精度；所选精度都没有数据点时使用第一个可用精度。只筛选数据点、运行、芯片配置和工作负载构成，不会改变所选的工作负载。params.precisions 返回解析后的列表，options.precisions 返回所选工作负载已有的精度。每种精度都是独立的部署和图表曲线；「最优」按引擎在所有已显示精度下的数据点评选。',
   ],
   r_compare: [
     'Retired engine comparison, accepted but ignored. Each hardware plots the lossless series with the largest Pareto frontier area, or the r_engine series.',
     '已停用的引擎对比参数，仍可传入但会被忽略。每种硬件只绘制 Pareto 前沿面积最大的无损曲线，或 r_engine 指定引擎的曲线。',
   ],
   r_lossy: [
-    'Lossy optimizations: 1 also plots series whose declared optimizations skip or approximate computation, such as cross-step caching or sparse attention. They never compete for a hardware’s default series. Presentation only.',
-    '有损优化：为 1 时同时绘制声明了跳过或近似部分计算的优化（例如跨步 cache 或稀疏注意力）的曲线。这些曲线不参与每种硬件默认曲线的评选。仅影响展示。',
+    'Lossy optimizations: 1 adds to series the lines whose declared optimizations skip or approximate computation, such as cross-step caching or sparse attention, and the lossless line each is compared with (twin=true) where that line is not already Best. A lossy series never competes for a hardware’s Best series, and cells carry lossy cells either way. 0 or omitted leaves these lines out; any other value returns 400.',
+    '有损优化：为 1 时，series 还会返回有损优化的曲线（其声明的优化项会跳过或近似部分计算，例如跨步 cache 或稀疏注意力），以及与每条有损曲线对照的无损曲线（twin=true；该曲线已是「最优」时不重复列出）。有损曲线不参与每种硬件「最优」曲线的评选；无论取值如何，cells 都包含有损数据点。为 0 或省略时不返回这些曲线；其他取值返回 400。',
   ],
   r_date: [
-    'As-of execution date, YYYY-MM-DD; never publication date. Each official deployment shows its latest run measured on or before this date; named-run overlays are not filtered. runs lists every official run of the workload and run names the selected one.',
-    '截至该执行日期查看结果，格式 YYYY-MM-DD；不以发布日期替代。每个正式部署显示其在该日期或之前测得的最新运行；指定运行叠加不受此筛选。runs 列出该工作负载的全部正式运行，run 为当前选中的运行。',
+    'As-of execution date, YYYY-MM-DD; never publication date. Each official deployment shows its latest run measured on or before this date; named-run overlays are not filtered. runs lists every official run of the workload and run names the selected one. A value that is not a YYYY-MM-DD calendar date returns 400.',
+    '截至该执行日期查看结果，格式 YYYY-MM-DD；不以发布日期替代。每个正式部署显示其在该日期或之前测得的最新运行；指定运行叠加不受此筛选。runs 列出该工作负载的全部正式运行，run 为当前选中的运行。取值不是有效的 YYYY-MM-DD 日期时返回 400。',
   ],
   r_run: [
-    'GitHub Actions run ID on the r_date day to view as of; default is that day’s last run.',
-    'r_date 当天要查看截至哪一次运行的 GitHub Actions 运行 ID；默认为当天最后一次运行。',
+    'GitHub Actions run ID on the r_date day to view as of; default is that day’s last run, and an ID that is not one of that day’s runs resolves to it too. A value that is not a positive integer returns 400.',
+    'r_date 当天要查看截至哪一次运行的 GitHub Actions 运行 ID；默认为当天最后一次运行，不属于当天运行的 ID 也解析为该运行。取值不是正整数时返回 400。',
   ],
   r_configs: [
-    'Comma-separated chip configs (hardware:runtime:GPUs:tp:ulysses keys from chipConfigs, at most 4) whose official runs history returns for the Compare history chart. A key the selected workload does not offer, such as one written before engines were part of the key, is ignored and left out of state.configs.',
-    '以逗号分隔的芯片配置（chipConfigs 中的 hardware:runtime:GPU 数:tp:ulysses 键，最多 4 个）；history 返回这些配置的正式运行，用于对比历史趋势图。所选工作负载不提供的键（例如引擎加入键之前生成的旧键）会被忽略，也不出现在 state.configs 中。',
+    'Comma-separated chip configs (hardware:runtime:GPUs:tp:ulysses keys from chipConfigs, at most 4) whose official runs history returns for the Compare history chart. A key the selected workload does not offer, such as one written before engines were part of the key, is ignored and left out of state.configs. While state.configs is not empty, series holds one line per chip config, its runs in measurement order, in place of the deployment lines.',
+    '以逗号分隔的芯片配置（chipConfigs 中的 hardware:runtime:GPU 数:tp:ulysses 键，最多 4 个）；history 返回这些配置的正式运行，用于对比历史趋势图。所选工作负载不提供的键（例如引擎加入键之前生成的旧键）会被忽略，也不出现在 state.configs 中。state.configs 非空时，series 不再返回部署曲线，改为每个芯片配置一条曲线，各次运行按测量时间先后排列。',
   ],
   r_from: [
-    'Earliest execution date, YYYY-MM-DD, of the runs history returns; default unbounded.',
-    'history 返回的运行的最早执行日期，格式 YYYY-MM-DD；默认不限。',
+    'Earliest execution date, YYYY-MM-DD, of the runs history returns; default unbounded. A value that is not a YYYY-MM-DD calendar date returns 400.',
+    'history 返回的运行的最早执行日期，格式 YYYY-MM-DD；默认不限。取值不是有效的 YYYY-MM-DD 日期时返回 400。',
   ],
   r_to: [
-    'Latest execution date, YYYY-MM-DD, of the runs history returns; default unbounded.',
-    'history 返回的运行的最晚执行日期，格式 YYYY-MM-DD；默认不限。',
+    'Latest execution date, YYYY-MM-DD, of the runs history returns; default unbounded. A value that is not a YYYY-MM-DD calendar date returns 400.',
+    'history 返回的运行的最晚执行日期，格式 YYYY-MM-DD；默认不限。取值不是有效的 YYYY-MM-DD 日期时返回 400。',
   ],
   r_hidden: [
     'Comma-separated hardware keys hidden from the overview chart, table, deployment detail and clips.',
     '以逗号分隔的隐藏硬件键，作用于概览图表、表格、部署详情和视频。',
   ],
   r_deadline: [
-    'Delivery deadline seconds, default 120. Attainment divides on-time valid clips by valid clips; goodput divides by measured wall time.',
-    '交付 deadline，单位秒，默认 120。达标率为按时交付的有效视频占比；goodput 为按时交付的有效视频数除以测量窗口时长。',
+    'Delivery deadline seconds, default 120; a value that is not a positive number returns 400. Attainment divides on-time valid clips by valid clips; goodput divides by measured wall time.',
+    '交付 deadline，单位秒，默认 120；取值不是正数时返回 400。达标率为按时交付的有效视频占比；goodput 为按时交付的有效视频数除以测量窗口时长。',
   ],
   r_tier: [
-    'Hardware registry TCO tier h (owning, default) or r (renting). Both GPU cost bases are returned.',
-    '硬件注册表 TCO 档位 h（自有，默认）或 r（租赁），同时返回两种 GPU 成本口径。',
+    'Hardware registry TCO tier h (owning, default) or r (renting); any other value returns 400. Both GPU cost bases are returned.',
+    '硬件注册表 TCO 档位 h（自有，默认）或 r（租赁），其他取值返回 400。同时返回两种 GPU 成本口径。',
   ],
   r_api: [
     'Retired profit-estimator input, accepted but ignored.',
@@ -573,33 +666,42 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '已移除的利润估算器参数，仍可传入但会被忽略。',
   ],
   r_x: [
-    'Chart x metric: p50 per-clip latency (default) or gpus (participating GPUs per deployment). Presentation only; echoed in params without changing returned cells. Invalid values, including the retired p90, use the default.',
-    '图表 X 轴指标：单条视频 p50 延迟（默认）或 gpus（每个部署参与计算的 GPU 数）。仅影响展示，在 params 中返回，不改变返回的 cells；无效值（包括已停用的 p90）使用默认值。',
+    'Chart x metric: p50, the median latency per clip (default), or gpus, the participating GPUs per deployment. Sets series[].points[].x. Both rank on median latency, but gpus leaves a deployment without a recorded GPU count out of the ranking, which can change a hardware’s Best series and the clips in clipQuality. With r_configs the chart plots median latency whichever is requested; params.xMetric returns the plotted metric. cells are unchanged. Any other value returns 400, except the retired p90, which reads as the default.',
+    '图表 X 轴指标：p50（单条视频中位延迟，默认）或 gpus（每个部署参与计算的 GPU 数），决定 series[].points[].x。两者都按中位延迟排名，但选择 gpus 时未记录 GPU 数的部署不参与排名，因此可能改变某种硬件的「最优」曲线及 clipQuality 中的视频。指定 r_configs 时，无论请求哪个指标，图表都绘制中位延迟；params.xMetric 返回实际绘制的指标。cells 不受影响。其他取值返回 400；已停用的 p90 除外，按默认值处理。',
   ],
   r_y: [
-    'Chart y metric: videoSecondsPerDollar (default), videosPerGpuHour or kjPerClip. Presentation only; invalid values use the default.',
-    '图表 Y 轴指标：videoSecondsPerDollar（默认）、videosPerGpuHour 或 kjPerClip。仅影响展示；无效值使用默认值。',
+    'Chart y metric: videoSecondsPerDollar (default), videosPerGpuHour or kjPerClip. Sets series[].points[].y and each series’ frontier, and so each hardware’s Best series and the clips in clipQuality. cells are unchanged. Any other value returns 400.',
+    '图表 Y 轴指标：videoSecondsPerDollar（默认）、videosPerGpuHour 或 kjPerClip，决定 series[].points[].y 和每条曲线的前沿，进而决定每种硬件的「最优」曲线及 clipQuality 中的视频。cells 不受影响。其他取值返回 400。',
   ],
   r_basis: [
     'Deprecated overview control, accepted but ignored. The chart always uses participating GPUs; params.costBasis is participating. Both cost bases remain in the evidence and CSV.',
     '已弃用的概览控件参数，仍可传入但会被忽略。图表始终采用参与计算的 GPU 口径，params.costBasis 返回 participating。证据数据和 CSV 仍保留两种成本口径。',
   ],
   r_optimal: [
-    'Optimal Only: 0 also plots dominated deployments; any other value plots each hardware frontier only. Presentation only.',
-    'Optimal Only：为 0 时同时绘制被支配的部署，其他值只绘制各硬件的前沿部署。仅影响展示。',
+    'Optimal Only: 1 or omitted returns only each series’ frontier deployments in series[].points; 0 also returns the dominated ones, with optimal=false. series[].frontier and Best are the same either way. Any other value returns 400.',
+    'Optimal Only：为 1 或省略时，series[].points 只返回每条曲线的前沿部署；为 0 时同时返回被支配的部署，并标记 optimal=false。两种情况下 series[].frontier 和「最优」曲线都相同。其他取值返回 400。',
   ],
   r_point: [
     'Open deployment detail as runId:pointId. Unknown or filtered-out keys show the overview. Presentation only.',
     '打开的部署详情，格式为 runId:pointId。未知或已被筛除的键回退到概览页。仅影响展示。',
   ],
+  ...Object.fromEntries(
+    STAGE_QUERY_PARAMS.map((name): [string, [string, string]] => [
+      name,
+      [
+        'Page state of the /vgx clip stage: the shown prompt, the view, the subject, its pair, Swap and the open point sheet. Accepted so a /vgx URL is a valid query, then ignored: it selects no data and params does not return it.',
+        '/vgx 对比区的页面状态：当前 prompt、视图、对比对象、配对视频、是否互换两侧，以及打开的数据点面板。可以传入，以便 /vgx 链接直接用作查询，但会被忽略：不筛选任何数据，params 中也不返回。',
+      ],
+    ]),
+  ),
 };
 
 export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
   const note: readonly [string, string] =
     view === 'video' && name === 'format'
       ? [
-          'JSON by default. CSV is available only with view=overview and flattens its selected official and named cells with source identities, both GPU cost bases and units. duration_s is the requested plan duration; video_seconds_per_s is validated decoded output seconds per wall second. Empty CSV cells represent missing values.',
-          '默认返回 JSON。CSV 仅适用于 view=overview，按当前选择导出正式及指定运行的数据点，包含来源标识、两种 GPU 成本口径和单位。duration_s 为计划请求时长，video_seconds_per_s 为每测量秒生成的有效解码视频秒数。CSV 空单元格表示数据缺失。',
+          'JSON by default. CSV is available only with view=overview and flattens its selected official and named cells with source identities, both GPU cost bases and units. p50_s is the median latency per clip the chart plots; client_p50_s is the client-ready latency P50 the run itself recorded. duration_s is the requested plan duration; video_seconds_per_s is validated decoded output seconds per wall second. Empty CSV cells represent missing values.',
+          '默认返回 JSON。CSV 仅适用于 view=overview，按当前选择导出正式及指定运行的数据点，包含来源标识、两种 GPU 成本口径和单位。p50_s 为图表绘制的单条视频中位延迟，client_p50_s 为运行自身记录的 client-ready 延迟 P50。duration_s 为计划请求时长，video_seconds_per_s 为每测量秒生成的有效解码视频秒数。CSV 空单元格表示数据缺失。',
         ]
       : view === 'video' && (name === 'unofficialrun' || name === 'unofficialruns')
         ? [
@@ -739,6 +841,7 @@ const NEW_VIEWS = {
       workloadMix: objects,
       overlayCells: objects,
       overlayDeploymentCells: objects,
+      series: videoSeries,
       clipQuality,
       options: object,
       state: object,
@@ -777,9 +880,9 @@ const NEW_VIEWS = {
       roster: {
         ...strings,
         description:
-          'Default GB200, B200, MI355X and H200 slots, plus H100, B300 or A100 when qualified approved or exact named diagnostic evidence is available.',
+          'Hardware keys the legend lists, in display order. MI355X is always listed, even before its first matched run. Every other hardware, such as GB200, B300, B200, H200, H100 or A100, joins once it has a qualified approved cell, or a qualified cell of the named run, in any workload.',
         'x-description-zh':
-          '默认包含 GB200、B200、MI355X 和 H200；存在符合门槛的已批准 H100、B300 或 A100 结果或明确指定的诊断运行时增加相应硬件。',
+          '图例中列出的硬件键，按显示顺序排列。MI355X 始终列出，即使尚无匹配的运行；其他硬件（如 GB200、B300、B200、H200、H100 或 A100）只有在任一工作负载下有符合门槛的已批准数据点，或有指定运行中符合门槛的数据点时才加入。',
       },
       coverage: {
         type: 'object',
@@ -814,8 +917,8 @@ const NEW_VIEWS = {
 } as const;
 
 const RESULTS_OVERVIEW_NOTES = {
-  en: 'view=overview shares resultProjection with the /vgx results UI, admits one canonical 20-clip C1 workload with ten valid samples per hardware, and returns measured metrics plus separately labelled participating/allocated cost. Deployment cells are keyed by hardware, runtime (serving engine plus the optimizations its run configuration declared), weight precision, participating GPUs, TP × Ulysses split and concurrency, so cells of two engines, of one engine with and without an optimization, or of one engine in two precisions never replace each other. metadata.precision is the precision the cell’s InferenceX aggregate records; runs recorded before the field read bf16. metadata.optimizations lists the declared optimization keys; runs recorded before the field existed list none. Missing allocation remains null. point.videoSecondsPerHour carries validated decoded output seconds per measurement wall hour from valid measured requests, excluding warmup. Video-second throughput and both per-video-second cost bases use this output rate. Missing valid output durations or older History without this optional field leave these metrics null; requested durationSeconds remains workload/filter metadata and is never a fallback. Default points require publication approval. unofficialrun selects only the exact run into overlayCells (selected GPU count) and overlayDeploymentCells (all matching GPU counts), excluding it from official cells, deployments and workload mix. A stored run keeps its actual approval; a run absent from History is read live from its public h3-results artifact documents, unapproved and without media; its clips still carry PSNR and unscored reasons from a trusted h3-quality artifact of the same run attempt. Approved cohorts retain default preference; named-only workloads require explicit selection or no matching approved cohort. Clearing never promotes unapproved evidence. Dismissal retains a workload selector only if it remains in the approved choices. The overview returns JSON by default; format=csv returns selected official and named cells with source identities, units and both GPU cost bases as a private no-store download. duration_s is the requested plan duration; video_seconds_per_s beside clips_per_s is validated decoded output seconds per wall second. Missing values are empty CSV cells. Missing quality, stage timing, memory and startup evidence stays null. Play/pause, scrub, difference rendering, theme and expand controls are presentation-only; media uses the published-only read path. ',
-  zh: 'view=overview 与 /vgx 结果页共用 resultProjection，只准入同一份计划 20 条视频的 C1 工作负载，各硬件统一至少 10 个有效样本。响应包含实测指标及分别标注的参与/已分配 GPU 成本；分配证据缺失时保留 null。部署数据点按硬件、runtime（引擎加上运行配置声明的优化项）、权重精度、参与计算的 GPU 数、TP × Ulysses 并行配置和并发数区分，不同引擎、同一引擎开与不开某项优化、或同一引擎的两种精度的数据点互不覆盖。metadata.precision 为该数据点 InferenceX aggregate 记录的精度；该字段出现之前记录的运行按 bf16 处理。metadata.optimizations 列出声明的优化项 key；该字段出现之前记录的运行为空列表。point.videoSecondsPerHour 表示有效测量请求每小时生成的实际解码视频秒数，排除 warmup；视频秒吞吐量和两种 GPU 口径的每视频秒成本共用此输出速率。有效输出时长不完整或旧 History 缺少此可选字段时，这些指标均为 null；durationSeconds 保留计划请求时长，仅用于工作负载身份与筛选，不作替代。默认数据点须有发布批准。unofficialrun 只把指定运行放入 overlayCells（所选 GPU 数）和 overlayDeploymentCells（所有匹配的 GPU 数），并将其排除在正式结果、部署和工作负载构成之外。已存储的运行保留实际批准状态；不在 History 中的运行从其公开的 h3-results 产物实时读取文档，视为未批准，且不附带媒体；其视频仍会附上同一运行尝试的可信 h3-quality 产物中的 PSNR 与未评分原因。默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，或在没有匹配的已批准结果时作为回退。清除叠加运行后也不会把未批准数据转为正式结果。移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；format=csv 导出当前筛选的正式及指定运行数据点，包含来源标识、单位和两种 GPU 成本口径。duration_s 保留计划请求时长；紧邻 clips_per_s 的 video_seconds_per_s 为每测量秒生成的有效解码视频秒数。CSV 响应设置 Cache-Control: private, no-store；缺失值以空单元格表示。质量、阶段计时、内存和启动证据缺失时保留 null。播放、拖动、差异显示、主题和展开控件只影响展示；媒体使用只读已发布路径。',
+  en: 'view=overview shares resultProjection with the /vgx results UI, admits one canonical 20-clip C1 workload with ten valid samples per hardware, and returns measured metrics plus separately labelled participating/allocated cost. series holds the lines the chart draws for the resolved selection, computed by the function the page calls: each names its hardware, runtime and precision, says whether it is its hardware’s Best pick, and lists its points with their x and y values and frontier membership. cells keep every engine’s cells, so series, not cells, shows which engine the chart draws. A selector value the API cannot read returns 400: an r_prec, r_tier, r_x, r_y, r_lossy or r_optimal value outside its allowed list, which the error returns, an r_duration, r_steps or r_deadline that is not a positive number, an r_run that is not a positive integer, or an r_date, r_from or r_to that is not a YYYY-MM-DD calendar date. The clip stage keys a /vgx URL carries (r_prompt, r_view, r_clip, r_vs, r_swap and r_sheet) are accepted and ignored. Deployment cells are keyed by hardware, runtime (serving engine plus the optimizations its run configuration declared), weight precision, participating GPUs, TP × Ulysses split and concurrency, so cells of two engines, of one engine with and without an optimization, or of one engine in two precisions never replace each other. metadata.precision is the precision the cell’s InferenceX aggregate records; runs recorded before the field read bf16. metadata.optimizations lists the declared optimization keys; runs recorded before the field existed list none. Missing allocation remains null. point.videoSecondsPerHour carries validated decoded output seconds per measurement wall hour from valid measured requests, excluding warmup. Video-second throughput and both per-video-second cost bases use this output rate. Missing valid output durations or older History without this optional field leave these metrics null; requested durationSeconds remains workload/filter metadata and is never a fallback. Default points require publication approval. unofficialrun selects only the exact run into overlayCells (selected GPU count) and overlayDeploymentCells (all matching GPU counts), excluding it from official cells, deployments and workload mix. A stored run keeps its actual approval; a run absent from History is read live from its public h3-results artifact documents, unapproved and without media; its clips still carry PSNR and unscored reasons from a trusted h3-quality artifact of the same run attempt. Approved cohorts retain default preference; named-only workloads require explicit selection or no matching approved cohort. Clearing never promotes unapproved evidence. Dismissal retains a workload selector only if it remains in the approved choices. The overview returns JSON by default; format=csv returns selected official and named cells with source identities, units and both GPU cost bases as a private no-store download. The CSV lists every selected cell, whether or not the chart draws it. p50_s is the median latency per clip the chart plots; client_p50_s is the client-ready latency P50 the run itself recorded and can differ from it. duration_s is the requested plan duration; video_seconds_per_s beside clips_per_s is validated decoded output seconds per wall second. Missing values are empty CSV cells. Missing quality, stage timing, memory and startup evidence stays null. Play/pause, scrub, difference rendering, theme and expand controls are presentation-only; media uses the published-only read path. ',
+  zh: 'view=overview 与 /vgx 结果页共用 resultProjection，只准入同一份计划 20 条视频的 C1 工作负载，各硬件统一至少 10 个有效样本。响应包含实测指标及分别标注的参与/已分配 GPU 成本；分配证据缺失时保留 null。series 返回图表按解析后的筛选条件绘制的曲线，与页面调用同一个函数计算：每条曲线给出硬件、runtime 和精度，标明是否为该硬件的「最优」曲线，并列出各数据点的 x、y 值及是否位于前沿。cells 保留所有引擎的数据点，因此图表绘制哪个引擎应以 series 为准，而不是 cells。API 无法读取的参数取值返回 400：r_prec、r_tier、r_x、r_y、r_lossy 或 r_optimal 的取值不在允许列表内（错误响应会列出允许的取值），r_duration、r_steps 或 r_deadline 不是正数，r_run 不是正整数，或 r_date、r_from、r_to 不是有效的 YYYY-MM-DD 日期。/vgx 链接中对比区的参数（r_prompt、r_view、r_clip、r_vs、r_swap 和 r_sheet）可以传入，但会被忽略。部署数据点按硬件、runtime（引擎加上运行配置声明的优化项）、权重精度、参与计算的 GPU 数、TP × Ulysses 并行配置和并发数区分，不同引擎、同一引擎开与不开某项优化、或同一引擎的两种精度的数据点互不覆盖。metadata.precision 为该数据点 InferenceX aggregate 记录的精度；该字段出现之前记录的运行按 bf16 处理。metadata.optimizations 列出声明的优化项 key；该字段出现之前记录的运行为空列表。point.videoSecondsPerHour 表示有效测量请求每小时生成的实际解码视频秒数，排除 warmup；视频秒吞吐量和两种 GPU 口径的每视频秒成本共用此输出速率。有效输出时长不完整或旧 History 缺少此可选字段时，这些指标均为 null；durationSeconds 保留计划请求时长，仅用于工作负载身份与筛选，不作替代。默认数据点须有发布批准。unofficialrun 只把指定运行放入 overlayCells（所选 GPU 数）和 overlayDeploymentCells（所有匹配的 GPU 数），并将其排除在正式结果、部署和工作负载构成之外。已存储的运行保留实际批准状态；不在 History 中的运行从其公开的 h3-results 产物实时读取文档，视为未批准，且不附带媒体；其视频仍会附上同一运行尝试的可信 h3-quality 产物中的 PSNR 与未评分原因。默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，或在没有匹配的已批准结果时作为回退。清除叠加运行后也不会把未批准数据转为正式结果。移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；format=csv 导出当前筛选的正式及指定运行数据点，包含来源标识、单位和两种 GPU 成本口径。CSV 列出所选的全部数据点，无论图表是否绘制。p50_s 为图表绘制的单条视频中位延迟；client_p50_s 为运行自身记录的 client-ready 延迟 P50，两者可能不同。duration_s 保留计划请求时长；紧邻 clips_per_s 的 video_seconds_per_s 为每测量秒生成的有效解码视频秒数。CSV 响应设置 Cache-Control: private, no-store；缺失值以空单元格表示。质量、阶段计时、内存和启动证据缺失时保留 null。播放、拖动、差异显示、主题和展开控件只影响展示；媒体使用只读已发布路径。',
 };
 
 export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(

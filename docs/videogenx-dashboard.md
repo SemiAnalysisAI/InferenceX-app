@@ -39,8 +39,10 @@ cohort separately rather than averaging across resolutions, durations or modes.
 `r_*` URL parameters record filters, hidden hardware, the X and Y metrics (`r_x`, `r_y`),
 Optimal only (`r_optimal`), the open deployment
 (`r_point`), deadline and cost tier. The clip stage's
-`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet` stay in the page URL and are not API
-parameters; the overview API rejects them as unknown.
+`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet` are page state. The overview API accepts
+them, so a `/vgx` URL is a valid query, and ignores them. The page opens a link on the default of
+any value it cannot read. The overview API answers 400 for that value, which `parseResultsState`
+reports through its `reject` argument, and for a date that is not `YYYY-MM-DD`.
 The retired `r_gpus` and `r_basis` parameters are accepted but ignored by the
 UI and overview API: all GPU counts and participating GPUs
 are fixed. The removed profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`
@@ -74,7 +76,7 @@ Approved evidence determines the preferred cohort. A workload available only in
 the named run requires explicit selection, or becomes the fallback when no approved
 cohort matches. The browser retains one bounded History read and rederives both
 lists when the URL changes.
-The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. Missing values remain empty cells; CSV is private and no-store.
+The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `p50_s` is the median latency the chart plots; `client_p50_s` is the client-ready latency P50 the run itself recorded, which can differ. The JSON also returns `series`, the lines the chart draws. `resultsPlot` (`results-chart.ts`) builds them for the page and the API alike, so each series names its hardware, runtime and precision, flags the Best pick and a lossy line's twin, and lists its points' axis values and frontier. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. Missing values remain empty cells; CSV is private and no-store.
 
 The Workload menu shows compact summaries derived from recorded model and generation
 metadata. Its existing help control shows the full source label, exact source
@@ -584,23 +586,25 @@ official/unofficial source membership remain unchanged.
 中描述的共享标签缓存，只有发布后的首次读取需要等待存储。这只是加载方式的调整，
 不改变只读 API 的选择项、默认值、计算或正式／指定运行的来源归属。
 
-| Control                                                                      | Read-only API coverage                                                                                         |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Model, workload, resolution, duration, mode, steps, engine, date             | `r_*` selection fields                                                                                         |
-| Hardware visibility, named run (stored or read live)                         | `r_hidden`, `unofficialrun`, separate overlay cells preserving approval                                        |
-| Deadline, cost tier                                                          | Same pure calculations in `resultProjection`                                                                   |
-| X and Y metrics, Optimal only, open deployment                               | `r_x`, `r_y`, `r_optimal`, `r_point`; every axis value is in each cell                                         |
-| Engine comparison, Lossy optimizations                                       | `r_lossy` (`r_compare` is retired and ignored); presentation only, every cell carries `metadata.optimizations` |
-| Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`                             |
-| Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; resolved params are participating and null                           |
-| Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                     |
-| Deployment labels, detail tab, pinned point                                  | Presentation only                                                                                              |
-| Clip transport, audio source, Difference, case navigation, theme, Share      | Presentation only; published media metadata uses the existing read-only media contract                         |
-| Clip subject, its pair and Swap                                              | Presentation only; `r_clip`, `r_vs` and `r_swap` are page state                                                |
-| Phone order, opening pair, stage sentence, prompt strip, point sheet         | Presentation only; `r_sheet` is page state and every figure shown is already in the point's cell               |
-| Number format, readout comparison lines, compact legend, phone label default | Presentation only; rounding and wording of values every cell already carries, no new selector or calculation   |
-| How we score quality, Show me, See what changes                              | Presentation only; the PSNR range comes from the existing published media reads                                |
-| Cohort help, prompt/source and hash disclosures, media link                  | Presentation only; existing history and published media reads provide their data                               |
+| Control                                                                      | Read-only API coverage                                                                                                                                                              |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model, workload, resolution, duration, mode, steps, engine, date             | `r_*` selection fields; a duration or step count that is not a positive number, or a date that is not `YYYY-MM-DD`, returns 400                                                     |
+| Run context, Compare history                                                 | `r_run` with `runs` and `run`; `r_configs`, `r_from`, `r_to` with `chipConfigs`, `history` and one `series` line per chip config                                                    |
+| Hardware visibility, named run (stored or read live)                         | `r_hidden`, `unofficialrun`, separate overlay cells preserving approval                                                                                                             |
+| Deadline, cost tier                                                          | Same pure calculations in `resultProjection`; an unreadable value returns 400                                                                                                       |
+| X and Y metrics, Optimal only                                                | `r_x`, `r_y`, `r_optimal`; `series` returns the drawn lines from `resultsPlot`: each point's x and y, the frontier, and the Best pick the axes select. An unknown value returns 400 |
+| Open deployment                                                              | `r_point`; presentation only                                                                                                                                                        |
+| Engine comparison, Lossy optimizations                                       | `r_lossy` (`r_compare` is retired and ignored) adds the lossy lines and their lossless twins to `series`; every cell carries `metadata.optimizations`                               |
+| Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`; an unknown precision returns 400                                                                |
+| Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; resolved params are participating and null                                                                                                |
+| Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                                                                                          |
+| Deployment labels, detail tab, pinned point                                  | Presentation only                                                                                                                                                                   |
+| Clip transport, audio source, Difference, case navigation, theme, Share      | Presentation only; published media metadata uses the existing read-only media contract                                                                                              |
+| Clip subject, its pair and Swap                                              | Presentation only; `r_clip`, `r_vs` and `r_swap` are page state the API accepts and ignores                                                                                         |
+| Phone order, opening pair, stage sentence, prompt strip, point sheet         | Presentation only; `r_prompt`, `r_view` and `r_sheet` are page state the API accepts and ignores, and every figure shown is already in the point's cell                             |
+| Number format, readout comparison lines, compact legend, phone label default | Presentation only; rounding and wording of values every cell already carries, no new selector or calculation                                                                        |
+| How we score quality, Show me, See what changes                              | Presentation only; the PSNR range comes from the existing published media reads                                                                                                     |
+| Cohort help, prompt/source and hash disclosures, media link                  | Presentation only; existing history and published media reads provide their data                                                                                                    |
 
 Admin/publication handlers, private artifacts and credentials are excluded.
 Video results controls and the new disclosures/media link record `video_results_*`
@@ -639,7 +643,7 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 
 成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis` 以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
 任何有效测量请求缺少视频时长，或旧 History 投影没有 `videoSecondsPerHour` 时，上述指标保持为空，不以请求时长代替。每条视频成本仍可在证据充分时计算。
-页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板）只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
+页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板）只是页面状态：overview API 接受这些参数（因此 `/vgx` 链接可以直接用作查询），但会忽略。页面无法读取的参数取值会改用默认值，overview API 则对该取值返回 400，日期不是 `YYYY-MM-DD` 时同样返回 400；`?unofficialrun=` 只读取指定运行。
 已存储的运行保留其发布批准状态；不在 History 中的运行，通过 `/api/video-runs?run=<id>&format=live` 从其 GitHub 产物实时读取：
 只取每个原生 `h3-results` 配置的最新一次尝试，按显式字节区间读取 JSON 文档，并用 `SHA256SUMS` 和 manifest 身份校验。
 这类条目未经批准，没有 `publishedAt`，也不附带媒体，因此视频面板不显示它们，横幅会注明该运行尚未发布。
@@ -648,6 +652,6 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
 或在没有匹配的已批准结果时作为回退。
 支持隐藏硬件及移除；清除叠加运行后不会将未批准数据转为正式结果。
-移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。缺失值保留为空单元格，CSV 不缓存。
+移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`p50_s` 为图表绘制的单条视频中位延迟，`client_p50_s` 为运行自身记录的 client-ready 延迟 P50，两者可能不同。JSON 还返回 `series`，即图表绘制的曲线：页面和 API 都由 `resultsPlot`（`results-chart.ts`）生成，每条曲线给出硬件、runtime 和精度，标明是否为「最优」曲线或有损曲线的无损对照，并列出各数据点的坐标值和前沿。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。缺失值保留为空单元格，CSV 不缓存。
 读取不会启动 GPU、写入 Blob 或发布媒体。测试覆盖 API 一致性、样本门槛、
 两种成本口径、缺失证据、图表中的正式与叠加数据点、图例筛选、部署详情历史记录、同步视频与中英文 390px 布局。

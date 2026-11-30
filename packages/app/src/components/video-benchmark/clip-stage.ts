@@ -4,6 +4,7 @@ import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
 import { RESULTS_HARDWARE } from './points';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
+import { STAGE_QUERY_PARAMS } from './results';
 import { resultsPointKey } from './results-chart';
 import { resultsClipGroups, type ResultsClipGroup, type ResultsClipSide } from './results-clips';
 
@@ -29,15 +30,8 @@ export interface StageState {
 }
 
 /** The stage's own URL keys. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
-const STAGE_PARAMS: readonly string[] = [
-  'r_prompt',
-  'r_view',
-  'r_clip',
-  'r_vs',
-  'r_swap',
-  'r_sheet',
-];
-export const isStageParam = (key: string) => STAGE_PARAMS.includes(key);
+export const isStageParam = (key: string) =>
+  (STAGE_QUERY_PARAMS as readonly string[]).includes(key);
 
 export function parseStage(search: string): StageState {
   const params = new URLSearchParams(search);

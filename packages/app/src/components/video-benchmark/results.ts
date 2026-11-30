@@ -14,8 +14,8 @@ import {
 } from '@/lib/benchmarks/default-precisions';
 import { getPrecisionLabel, PRECISION_OPTIONS, type Precision } from '@/lib/catalog/data-mappings';
 import {
-  isResultsXMetric,
-  isResultsYMetric,
+  RESULTS_X_METRIC_KEYS,
+  RESULTS_Y_METRIC_KEYS,
   type CostBasis,
   type ResultsXMetric,
   type ResultsYMetric,
@@ -95,6 +95,15 @@ export const DEFAULT_RESULTS_STATE: ResultsState = {
 };
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const positive = (n: unknown): n is number => finite(n) && n > 0;
+/** The clip stage's page state (`clip-stage.ts`); it selects no data. */
+export const STAGE_QUERY_PARAMS = [
+  'r_prompt',
+  'r_view',
+  'r_clip',
+  'r_vs',
+  'r_swap',
+  'r_sheet',
+] as const;
 export const RESULTS_QUERY_PARAMS = [
   'r_model',
   'r_workload',
@@ -127,6 +136,8 @@ export const RESULTS_QUERY_PARAMS = [
   'r_basis',
   'r_optimal',
   'r_point',
+  // Accepted so a /vgx URL is a valid API query, then ignored.
+  ...STAGE_QUERY_PARAMS,
   'unofficialrun',
   'unofficialruns',
 ] as const;
@@ -134,20 +145,63 @@ export const RESULTS_QUERY_PARAMS = [
 /** Matches the overlay param in any case, as the other dashboards do (`?unofficialRun=` in PR links). */
 export const isUnofficialRunParam = (key: string) => /^unofficialruns?$/iu.test(key);
 
-export function parseResultsState(search: string | URLSearchParams): ResultsState {
+/** Called with each value `parseResultsState` cannot read, and with the values its key takes when that set is closed. */
+export type RejectResultsParam = (
+  param: string,
+  value: string,
+  allowed?: readonly string[],
+) => void;
+
+const COST_TIERS = ['h', 'r'] as const satisfies readonly CostTier[];
+/** What an on/off control writes to the URL. */
+const SWITCH = ['0', '1'] as const;
+/** P90 left the X axis; a link that still names it opens on the default. */
+const RETIRED_X_METRICS: readonly string[] = ['p90'];
+const RUN_ID = /^[1-9]\d*$/u;
+
+/**
+ * The results state a URL names. A value this cannot read gives way to the default, so /vgx opens
+ * on any link. `reject` is called with each such value first: the overview API answers 400 from it.
+ */
+export function parseResultsState(
+  search: string | URLSearchParams,
+  reject: RejectResultsParam = () => {},
+): ResultsState {
   const s = typeof search === 'string' ? new URLSearchParams(search) : search;
   const overlay =
     s.get('unofficialruns') ??
     s.get('unofficialrun') ??
     [...s].find(([key, value]) => isUnofficialRunParam(key) && value)?.[1] ??
     null;
-  const x = s.get('r_x'),
-    y = s.get('r_y');
-  const numeric = (key: string, fallback: number | null) => {
-    if (!s.has(key) || s.get(key)?.trim() === '') return fallback;
-    const n = Number(s.get(key));
-    return Number.isFinite(n) && n > 0 ? n : fallback;
+  const oneOf = <T extends string>(
+    key: string,
+    allowed: readonly T[],
+    fallback: T,
+    retired: readonly string[] = [],
+  ): T => {
+    const value = s.get(key);
+    if (!value || retired.includes(value)) return fallback;
+    if ((allowed as readonly string[]).includes(value)) return value as T;
+    reject(key, value, allowed);
+    return fallback;
   };
+  const numeric = (key: string, fallback: number | null) => {
+    const value = s.get(key)?.trim();
+    if (!value) return fallback;
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return n;
+    reject(key, value);
+    return fallback;
+  };
+  const precisions = new Set<string>();
+  for (const item of (s.get('r_prec') ?? '').split(',')) {
+    const precision = item.trim().toLowerCase();
+    if ((PRECISION_OPTIONS as readonly string[]).includes(precision)) precisions.add(precision);
+    else if (precision) reject('r_prec', precision, PRECISION_OPTIONS);
+  }
+  const run = s.get('r_run') || null;
+  const runReads = run !== null && RUN_ID.test(run);
+  if (run !== null && !runReads) reject('r_run', run);
   return {
     model: s.get('r_model') || null,
     workload: s.get('r_workload') || null,
@@ -158,17 +212,10 @@ export function parseResultsState(search: string | URLSearchParams): ResultsStat
     // Retired overview controls cannot be restored by an old shared link.
     gpuCount: null,
     engine: s.get('r_engine') || null,
-    lossy: s.get('r_lossy') === '1',
-    precisions: [
-      ...new Set(
-        (s.get('r_prec') ?? '')
-          .split(',')
-          .map((precision) => precision.trim().toLowerCase())
-          .filter((precision) => (PRECISION_OPTIONS as readonly string[]).includes(precision)),
-      ),
-    ],
+    lossy: oneOf('r_lossy', SWITCH, '0') === '1',
+    precisions: [...precisions],
     date: s.get('r_date') || null,
-    run: /^[1-9]\d*$/u.test(s.get('r_run') ?? '') ? s.get('r_run') : null,
+    run: runReads ? run : null,
     configs: [...new Set((s.get('r_configs') ?? '').split(',').filter(Boolean))].slice(
       0,
       MAX_CHIP_CONFIGS,
@@ -176,13 +223,13 @@ export function parseResultsState(search: string | URLSearchParams): ResultsStat
     compareFrom: s.get('r_from') || null,
     compareTo: s.get('r_to') || null,
     hidden: [...new Set((s.get('r_hidden') ?? '').split(',').filter(Boolean))],
-    deadlineSeconds: numeric('r_deadline', 120)!,
-    costTier: s.get('r_tier') === 'r' ? 'r' : 'h',
-    unofficialRun: /^[1-9]\d*$/u.test(overlay ?? '') ? overlay : null,
-    xMetric: isResultsXMetric(x) ? x : DEFAULT_RESULTS_STATE.xMetric,
-    yMetric: isResultsYMetric(y) ? y : DEFAULT_RESULTS_STATE.yMetric,
+    deadlineSeconds: numeric('r_deadline', DEFAULT_RESULTS_STATE.deadlineSeconds)!,
+    costTier: oneOf('r_tier', COST_TIERS, DEFAULT_RESULTS_STATE.costTier),
+    unofficialRun: RUN_ID.test(overlay ?? '') ? overlay : null,
+    xMetric: oneOf('r_x', RESULTS_X_METRIC_KEYS, DEFAULT_RESULTS_STATE.xMetric, RETIRED_X_METRICS),
+    yMetric: oneOf('r_y', RESULTS_Y_METRIC_KEYS, DEFAULT_RESULTS_STATE.yMetric),
     costBasis: 'participating',
-    optimal: s.get('r_optimal') !== '0',
+    optimal: oneOf('r_optimal', SWITCH, '1') === '1',
     point: s.get('r_point') || null,
   };
 }

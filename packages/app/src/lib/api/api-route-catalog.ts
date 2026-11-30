@@ -213,7 +213,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '7872f14ea3a5a0ce31245d6e6513ab7266e02f57f257c2eb71d6f49d668d88c4',
+    sourceSha256: 'aa93856d0e63b0fb9ac9486e2c8d376f46f137d310a0480a56f216d22cbb07d7',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1592,26 +1592,26 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: 'ed66713ae1fb22784b3711491fb43d404bbf31cdc76082d80f686d913bc37837',
+    sourceSha256: 'e6e5f191e4801eddd3b3ee25490106aade4d5af16fb84fdd7d0264c1a119a228',
     reviewArea: {
-      en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
-      zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
+      en: 'Shared VideoGenX results selectors, the selector values the overview API answers 400 for, sample admission and dual GPU cost bases.',
+      zh: 'VideoGenX 结果页共用的筛选、overview API 返回 400 的参数取值、样本准入及两种 GPU 成本口径。',
     },
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: 'ff5050340943e8f0ce009687b3bc2985f2e54aa3e638c3ad4591d38e78a1a951',
+    sourceSha256: '45228eea403b189324c9fe8b753c01a67968132980e3b24b64fb6062f43f4ac0',
     reviewArea: {
-      en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
-      zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
+      en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, the series and Best pick the overview returns, GPU basis and deployment detail key.',
+      zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、overview 返回的曲线和「最优」曲线、GPU 口径及部署详情键。',
     },
   },
   {
     source: 'src/components/video-benchmark/results-csv.ts',
-    sourceSha256: '530f8c80dc71d3f823197748b58635529177fd003115cb71dd6cca0b03031b49',
+    sourceSha256: 'e23aa86726c875fd7c3b5a6da9ba46935d136d3b78d20b038c959fe49afa0843',
     reviewArea: {
-      en: 'VideoGenX overview CSV identities, selected cells, units, missing values and dual GPU cost bases.',
-      zh: 'VideoGenX overview CSV 的身份、所选数据点、单位、缺失值与两种 GPU 成本口径。',
+      en: 'VideoGenX overview CSV identities, selected cells, the plotted median latency, units, missing values and dual GPU cost bases.',
+      zh: 'VideoGenX overview CSV 的身份、所选数据点、图表绘制的中位延迟、单位、缺失值与两种 GPU 成本口径。',
     },
   },
   {

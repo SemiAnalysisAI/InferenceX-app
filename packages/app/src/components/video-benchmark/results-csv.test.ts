@@ -3,7 +3,9 @@ import retainedHistory from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import { namedRunPoints, videoPoints } from './points';
 import { DEFAULT_RESULTS_STATE, resultProjection } from './results';
+import { resultsChartSeries, resultsSelection } from './results-chart';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from './results-csv';
+import type { ResultsEvidence } from './results-evidence';
 
 describe('VideoGenX overview CSV rows', () => {
   it('keeps exact named provenance, both GPU bases, units, and unknown values', () => {
@@ -46,5 +48,28 @@ describe('VideoGenX overview CSV rows', () => {
       participating_cost_usd_per_video_s: cell.cost.participating!.perHour / 240,
       allocated_cost_usd_per_video_s: cell.cost.allocated!.perHour / 240,
     });
+  });
+
+  it('exports the median latency the chart plots, beside the client-ready P50 the run recorded', () => {
+    const b200 = videoPoints([retainedHistory as unknown as VideoHistoryPage]).find(
+      (point) => point.hardwareKey === 'b200' && point.concurrency === 1,
+    )!;
+    // The run recorded a client-ready P50 of 118 s; its measured requests have a 119 s median.
+    const projection = resultProjection(
+      [
+        {
+          ...b200,
+          p50: 119,
+          videoSecondsPerHour: 240,
+          results: { clientP50: 118 } as ResultsEvidence,
+        },
+      ],
+      DEFAULT_RESULTS_STATE,
+    );
+    const [series] = resultsChartSeries(projection.cells, resultsSelection(projection.state));
+    expect(series.points.map((point) => point.x)).toEqual([119]);
+    expect(resultCsvRows(projection).map((row) => [row.p50_s, row.client_p50_s])).toEqual([
+      [119, 118],
+    ]);
   });
 });

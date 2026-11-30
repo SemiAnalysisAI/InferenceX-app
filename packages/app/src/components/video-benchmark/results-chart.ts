@@ -7,7 +7,7 @@ import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
 import { precisionOf } from './precision';
 import type { VideoPoint } from './metrics';
-import type { ResultCell, ResultsState } from './results';
+import type { resultProjection, ResultCell, ResultsState } from './results';
 
 export type CostBasis = 'participating' | 'allocated';
 export const COST_BASES: readonly CostBasis[] = ['participating', 'allocated'];
@@ -104,11 +104,6 @@ export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
   },
 };
 
-export const isResultsXMetric = (value: string | null): value is ResultsXMetric =>
-  value !== null && Object.hasOwn(RESULTS_X_METRICS, value);
-export const isResultsYMetric = (value: string | null): value is ResultsYMetric =>
-  value !== null && Object.hasOwn(RESULTS_Y_METRICS, value);
-
 export const plottedXMetric = (x: ResultsXMetric, history: boolean): ResultsXMetric =>
   (history && RESULTS_X_METRICS[x].rankOn) || x;
 
@@ -164,6 +159,8 @@ export interface ResultsChartSeries {
   frontier: ResultsChartPoint[];
   /** Deployments with both axis values, before Optimal Only. */
   measured: number;
+  /** The Best pick: the lossless runtime that is its hardware's default line in its run channel. */
+  best?: boolean;
   /** Drawn only as a drawn lossy line's lossless twin, so it never stands for its hardware. */
   twin?: boolean;
 }
@@ -342,7 +339,8 @@ export function resultsChartSeries(
   const twins = lossless
     .filter((item) => twinKeys.has(item.key) && !shown.includes(item))
     .map((item) => ({ ...item, twin: true }));
-  return [...shown, ...twins, ...lossy].toSorted(seriesOrder);
+  const best = shown.map((item) => ({ ...item, best: true }));
+  return [...best, ...twins, ...lossy].toSorted(seriesOrder);
 }
 
 /**
@@ -359,6 +357,31 @@ export const resultsPlotSeries = (
     x: plottedXMetric(state.xMetric, history !== null),
     hidden: [],
   });
+
+/**
+ * What the results chart draws for a projection. `history` holds the runs Chip config compares, or
+ * null while the chart plots deployments; `x` is the metric on the x axis; `series` leaves out the
+ * hardware `state` hides, which the page's projection keeps for the legend. The page and the
+ * overview API both read it, so the API returns the drawn lines.
+ */
+export function resultsPlot(
+  projection: Pick<
+    ReturnType<typeof resultProjection>,
+    'state' | 'history' | 'deploymentCells' | 'overlayDeploymentCells'
+  >,
+  state: ResultsState,
+) {
+  const history = projection.state.configs.length > 0 ? projection.history : null;
+  return {
+    history,
+    x: plottedXMetric(state.xMetric, history !== null),
+    series: resultsPlotSeries(
+      [...projection.deploymentCells, ...projection.overlayDeploymentCells],
+      history,
+      state,
+    ).filter((item) => !state.hidden.includes(item.hardwareKey)),
+  };
+}
 
 /**
  * Ranks the cells the axis can place on `rankOn`, then moves each point to its

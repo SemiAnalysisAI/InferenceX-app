@@ -19,6 +19,7 @@ test('VideoGenX skill example uses documented selectors and preserves partial co
   const data = {
     params: { view: 'overview', costTier: 'r', deadlineSeconds: 120, hidden: ['mi355x'] },
     coverage: { pagesRead: 5, maxPages: 5, nextPage: 6, truncated: true },
+    series: [{ hardwareKey: 'b200', engine: 'sglang', best: true, frontier: ['1:source:c1'] }],
     cells: [{ point: { id: 'source:c1' }, joulesPerClip: null }],
     clipQuality: { status: 'partial', groups: [] },
   };

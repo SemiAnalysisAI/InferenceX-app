@@ -379,7 +379,7 @@ describe('VideoGenX results contract', () => {
     expect(parseResultsState('r_compare=1&r_lossy=1')).toEqual({ ...state(), lossy: true });
     expect(
       parseResultsState(
-        'r_api=NaN&r_deadline=-2&r_utilization=Infinity&r_x=p95&r_y=toString&r_basis=both&r_optimal=no&r_point=',
+        'r_api=NaN&r_deadline=-2&r_utilization=Infinity&r_x=p95&r_y=toString&r_basis=both&r_optimal=no&r_point=&r_prec=fp4x&r_tier=rent',
       ),
     ).toMatchObject({
       deadlineSeconds: 120,
@@ -388,6 +388,8 @@ describe('VideoGenX results contract', () => {
       costBasis: 'participating',
       optimal: true,
       point: null,
+      precisions: [],
+      costTier: 'h',
     });
   });
   it('keeps engines and workload-mix cohorts distinct rather than overwriting or pooling them', () => {

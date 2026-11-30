@@ -71,7 +71,7 @@ import {
   RESULTS_Y_METRICS,
   resultsChartSeries,
   resultsMetricLabel,
-  resultsPlotSeries,
+  resultsPlot,
   resultsPointKey,
   resultsSelection,
   stageOpenings,
@@ -580,15 +580,13 @@ export default function VideoDashboard({
       ),
     [projection, state, charted],
   );
-  const chipHistory = compareConfigs.length > 0;
-  const xMetric = plottedXMetric(state.xMetric, chipHistory);
+  const plot = useMemo(() => resultsPlot(projection, state), [projection, state]);
+  const chipHistory = plot.history !== null;
+  const xMetric = plot.x;
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
-    () =>
-      resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state)
-        .filter((item) => !hidden.has(item.hardwareKey))
-        .flatMap((item) => item.points.map(({ cell }) => cell.point)),
-    [deploymentCells, chipHistory, projection.history, state, hidden],
+    () => plot.series.flatMap((item) => item.points.map(({ cell }) => cell.point)),
+    [plot],
   );
   const deploymentPoints = useMemo(
     () => [...deploymentCells, ...projection.history].map((cell) => cell.point),
@@ -1044,7 +1042,7 @@ export default function VideoDashboard({
             >
               <VideoResultsChart
                 cells={deploymentCells}
-                history={chipHistory ? projection.history : null}
+                history={plot.history}
                 roster={roster}
                 state={state}
                 colorFor={colorFor}

@@ -11,8 +11,16 @@ import {
 } from '@/components/video-benchmark/history';
 import { servingCells } from '@/components/video-benchmark/serving';
 import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
-import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
-import { chartedCells } from '@/components/video-benchmark/results-chart';
+import {
+  parseResultsState,
+  resultProjection,
+  type ResultsState,
+} from '@/components/video-benchmark/results';
+import {
+  chartedCells,
+  resultsPlot,
+  type ResultsChartSeries,
+} from '@/components/video-benchmark/results-chart';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
 import { storedBundle, type StoredArtifact } from '@/components/video-benchmark/stored';
 import {
@@ -25,6 +33,7 @@ import {
 import { selectVideoEvidence } from '@/components/video-benchmark/view-selection';
 import { runViewsRoute, ViewsApiParamError, ViewsUpstreamError } from '@/lib/views-api/errors';
 import {
+  parseDateParam,
   parseEnumParam,
   parseNumberParam,
   parseRunIdParam,
@@ -39,7 +48,16 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'private, no-store' };
 
-async function overviewResponse(request: NextRequest) {
+/** A drawn series as JSON. A point names its cell by `runId:pointId`, as `r_point` does, instead of repeating it. */
+const seriesBody = ({ points, frontier, best, twin, ...series }: ResultsChartSeries) => ({
+  ...series,
+  best: best === true,
+  twin: twin === true,
+  points: points.map(({ key, x, y, optimal }) => ({ key, x, y, optimal })),
+  frontier: frontier.map((point) => point.key),
+});
+
+async function overviewResponse(request: NextRequest, state: ResultsState) {
   const historyRead = await videoRuns(
     sourceRequest(request, '/api/video-runs', {
       format: 'history',
@@ -56,7 +74,6 @@ async function overviewResponse(request: NextRequest) {
     nextPage === null
       ? Math.max(1, Math.ceil(history.entries.length / VIDEO_HISTORY_PAGE_SIZE))
       : nextPage - 1;
-  const state = parseResultsState(request.nextUrl.search);
   let named = namedRunPoints([history], state.unofficialRun);
   if (named.length === 0 && state.unofficialRun)
     // Like the UI, an unstored run is read live from its artifacts.
@@ -116,13 +133,20 @@ async function overviewResponse(request: NextRequest) {
       sides.length === selected.length ? 'ready' : sides.length > 0 ? 'partial' : 'unavailable',
     groups: resultsClipEvidence(sides),
   };
+  const plot = resultsPlot(projection, state);
   return NextResponse.json(
     {
       view: 'video',
       apiVersion: 'v1',
       ...projection,
+      series: plot.series.map(seriesBody),
       clipQuality,
-      params: { ...projection.state, precisions: projection.precisions, view: 'overview' },
+      params: {
+        ...projection.state,
+        xMetric: plot.x,
+        precisions: projection.precisions,
+        view: 'overview',
+      },
       coverage: {
         pagesRead,
         maxPages: VIDEO_HISTORY_MAX_PAGES,
@@ -177,7 +201,17 @@ export function GET(request: NextRequest) {
             key,
             'Results overview accepts r_ selectors and one unofficialrun/unofficialruns ID',
           );
-      return overviewResponse(request);
+      // The projection compares dates as strings, so a malformed one would select the wrong runs.
+      for (const key of ['r_date', 'r_from', 'r_to']) parseDateParam(s.get(key), key);
+      // /vgx opens a link on its defaults; an API caller is told which value it could not read.
+      const state = parseResultsState(s, (param, value, allowed) => {
+        throw new ViewsApiParamError(
+          param,
+          `${allowed ? 'Unknown' : 'Invalid'} ${param}: ${value}`,
+          allowed,
+        );
+      });
+      return overviewResponse(request, state);
     }
     if (s.has('format')) throw new ViewsApiParamError('format', 'CSV requires view=overview');
     for (const key of s.keys())

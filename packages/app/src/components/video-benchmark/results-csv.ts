@@ -1,7 +1,9 @@
 import type { resultProjection, ResultCell } from './results';
+import { RESULTS_X_METRICS, resultsSelection } from './results-chart';
 
 /** One row per selected official or named cell. Values come from the overview projection. */
 export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
+  const selection = resultsSelection(projection.state);
   const row = (cell: ResultCell) => {
     const { point, metadata, evidence } = cell;
     return {
@@ -35,6 +37,8 @@ export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
       failed_clips: point.failed,
       attempted_clips: evidence?.attempted ?? null,
       warmup_s: evidence?.warmupSeconds ?? null,
+      // The value the chart's latency axis plots, which the run's own client-ready P50 can differ from.
+      p50_s: RESULTS_X_METRICS.p50.value(cell, selection),
       client_p50_s: cell.deliveryP50,
       p95_s: cell.p95,
       clips_per_s: cell.clipsPerSecond,
@@ -90,6 +94,7 @@ export const RESULT_CSV_COLUMNS = [
   'failed_clips',
   'attempted_clips',
   'warmup_s',
+  'p50_s',
   'client_p50_s',
   'p95_s',
   'clips_per_s',
