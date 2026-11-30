@@ -30,6 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Check required secrets
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          : "${SLACK_WEBHOOK_URL:?SLACK_WEBHOOK_URL secret is not set}"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -45,6 +50,49 @@ jobs:
           INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
           VERCEL_PROTECTION_BYPASS_SECRET: ${{ secrets.VERCEL_PROTECTION_BYPASS_SECRET }}
         run: bun packages/app/scripts/warm-video-results.ts
+
+      - name: Notify Slack on failure
+        if: failure()
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            {
+              "text": ":rotating_light: *Publish H3 media workflow failed*\nSource run ID: ${{ inputs.run_id || github.event.client_payload.source_run_id }}\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View run>"
+            }
+
+      # Merge Ingest succeeds once it has dispatched this publication, so the merged PR learns the
+      # outcome only from this report. A manual run has no merged PR to report to.
+      - name: Report publication to InferenceX
+        if: always() && github.event_name == 'repository_dispatch'
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MERGE_RUN_ID: ${{ github.event.client_payload.merge_run_id }}
+          SOURCE_RUN_ID: ${{ github.event.client_payload.source_run_id }}
+          PUBLICATION_SUCCEEDED: ${{ job.status == 'success' }}
+          BENCHMARK_REPO: ${{ vars.BENCHMARK_REPO }}
+        with:
+          github-token: ${{ secrets.PAT }}
+          script: |
+            if (!process.env.BENCHMARK_REPO) {
+              throw new Error('BENCHMARK_REPO repository variable is not set');
+            }
+            const [owner, repo] = process.env.BENCHMARK_REPO.split('/');
+            await github.rest.repos.createDispatchEvent({
+              owner,
+              repo,
+              event_type: 'video-publication-completed',
+              client_payload: {
+                'source-repository': `${context.repo.owner}/${context.repo.repo}`,
+                'merge-run-id': process.env.MERGE_RUN_ID,
+                'source-run-id': process.env.SOURCE_RUN_ID,
+                'app-run-id': String(context.runId),
+                'app-run-attempt': String(context.runAttempt),
+                'publication-succeeded': process.env.PUBLICATION_SUCCEEDED,
+              },
+            });
 
   renditions:
     name: 'Encode web playback renditions'
