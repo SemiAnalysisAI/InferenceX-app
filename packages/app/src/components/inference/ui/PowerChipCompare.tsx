@@ -151,7 +151,6 @@ export default function PowerChipCompare({
   onSelectKey,
   expandedKey,
   renderExpanded,
-  onNearestKeyChange,
   layerHighlight,
   onLayerHighlight,
   comparedPoints = {},
@@ -166,8 +165,6 @@ export default function PowerChipCompare({
   /** Series whose drill-down renders inline under its bar. */
   expandedKey: string | null;
   renderExpanded: (key: string) => React.ReactNode;
-  /** Reports the chip whose point sits nearest the slider; the drill-down opens under it. */
-  onNearestKeyChange: (key: string | null) => void;
   /** Shared with the drill-down's plot on the Where view. */
   layerHighlight: PowerLayerHighlight | null;
   onLayerHighlight: (next: PowerLayerHighlight | null) => void;
@@ -218,23 +215,6 @@ export default function PowerChipCompare({
         : { rows: [], outOfRange: [] },
     [series, value, comparedPoints],
   );
-  // The compared chip: the one whose point is closest to the slider interactivity. A
-  // pinned chip counts by its slider-nearest point, not its pin, so pinning never moves
-  // the drill-down to another chip.
-  const nearestKey = useMemo(() => {
-    if (value === null) return null;
-    let best: string | null = null;
-    let bestDistance = Infinity;
-    for (const row of compareBreakdownsAt(series, value).rows) {
-      const distance = Math.abs(Math.log(row.entry.interactivity / value));
-      if (distance < bestDistance) {
-        best = row.series.key;
-        bestDistance = distance;
-      }
-    }
-    return best;
-  }, [series, value]);
-  useEffect(() => onNearestKeyChange(nearestKey), [nearestKey, onNearestKeyChange]);
   const maxTotal = Math.max(1, ...rows.map((row) => row.entry.totalWattsPerGpu));
   const bands = POWER_BANDS.filter((band) =>
     rows.some((row) => bandWattsPerGpu(row.entry, band) > 0),

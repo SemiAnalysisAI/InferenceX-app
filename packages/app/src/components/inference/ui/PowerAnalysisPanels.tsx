@@ -21,6 +21,8 @@ import PowerChipCompare from './PowerChipCompare';
 import {
   breakdownSeriesAtBoundary,
   buildPowerBreakdownsWithOverlays,
+  compareBreakdownsAt,
+  defaultComparisonInteractivity,
   parseComparedPoints,
   powerBreakdownInteractivity,
   serializeComparedPoints,
@@ -59,6 +61,27 @@ function sourceHwKey(key: string): string {
   } catch {
     return key;
   }
+}
+
+/**
+ * The series whose compared point is closest to `target` on a log scale: the chip the
+ * drill-down opens under. Pins are ignored, so pinning a point never moves it to another chip.
+ */
+function nearestComparedSeriesKey(
+  series: readonly PowerBreakdownSeries[],
+  target: number | null,
+): string | null {
+  if (target === null) return null;
+  let best: string | null = null;
+  let bestDistance = Infinity;
+  for (const row of compareBreakdownsAt(series, target).rows) {
+    const distance = Math.abs(Math.log(row.entry.interactivity / target));
+    if (distance < bestDistance) {
+      best = row.series.key;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }
 
 export default function PowerAnalysisPanels({
@@ -129,12 +152,38 @@ export default function PowerAnalysisPanels({
           ),
     [overlaySourceKeys, runIndexByUrl, resolveColor, sourceShade],
   );
+  // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
+  const includeFacility = usePowerXIncludeFacility();
+  // Built once here: the chip comparison and its drill-down read the same series.
+  const breakdownSeries = useMemo(
+    () =>
+      buildPowerBreakdownsWithOverlays(
+        data,
+        overlayData.length > 0
+          ? { points: overlayData, runIndexByUrl, runInfos: unofficialRunInfos ?? [] }
+          : undefined,
+        locale,
+        powerBreakdownInteractivity(xField),
+      ).map((entry): PowerBreakdownDisplaySeries => ({
+        ...breakdownSeriesAtBoundary(entry, includeFacility),
+        overlayRunIndex: entry.overlayRunIndex,
+      })),
+    [data, overlayData, runIndexByUrl, unofficialRunInfos, locale, xField, includeFacility],
+  );
+  const sharedTarget = usePowerXCompareTarget();
   const [compareKey, setCompareKey] = useState<string | null>(null);
   // The drill-down is open under the compared chip (the one nearest the slider) from the
   // first render and follows the slider to another chip. A clicked bar or the Hardware
   // select pins it to a chip until the slider moves on; Collapse hides it for the rest of
   // the session (clicking a bar opens it again).
-  const [nearestKey, setNearestKey] = useState<string | null>(null);
+  const nearestKey = useMemo(
+    () =>
+      nearestComparedSeriesKey(
+        breakdownSeries,
+        sharedTarget ?? defaultComparisonInteractivity(breakdownSeries),
+      ),
+    [breakdownSeries, sharedTarget],
+  );
   const [pinned, setPinned] = useState<{ key: string; nearest: string | null } | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const expandedKey = collapsed
@@ -164,7 +213,6 @@ export default function PowerAnalysisPanels({
   const clearComparedPoints = useCallback(() => {
     setComparedPoints((current) => (Object.keys(current).length === 0 ? current : {}));
   }, []);
-  const sharedTarget = usePowerXCompareTarget();
   const lastTarget = useRef(sharedTarget);
   useEffect(() => {
     if (lastTarget.current === sharedTarget) return;
@@ -193,24 +241,6 @@ export default function PowerAnalysisPanels({
       track('powerx_breakdown_point_unpinned', { gpu: series.hwKey, concurrency });
     },
     [comparedPoints],
-  );
-  // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
-  const includeFacility = usePowerXIncludeFacility();
-  // Built once here: the chip comparison and its drill-down read the same series.
-  const breakdownSeries = useMemo(
-    () =>
-      buildPowerBreakdownsWithOverlays(
-        data,
-        overlayData.length > 0
-          ? { points: overlayData, runIndexByUrl, runInfos: unofficialRunInfos ?? [] }
-          : undefined,
-        locale,
-        powerBreakdownInteractivity(xField),
-      ).map((entry): PowerBreakdownDisplaySeries => ({
-        ...breakdownSeriesAtBoundary(entry, includeFacility),
-        overlayRunIndex: entry.overlayRunIndex,
-      })),
-    [data, overlayData, runIndexByUrl, unofficialRunInfos, locale, xField, includeFacility],
   );
   // The part being told apart, shared by the comparison legend and the drill-down plot.
   const [layerHighlight, setLayerHighlight] = useState<PowerLayerHighlight | null>(null);
@@ -244,7 +274,6 @@ export default function PowerAnalysisPanels({
           onLayerHighlight={setLayerHighlight}
           selectedKey={drillSeries?.key ?? null}
           expandedKey={expandedKey}
-          onNearestKeyChange={setNearestKey}
           comparedPoints={comparedPoints}
           onUnpinComparedPoint={unpinComparedPoint}
           onTargetChange={clearComparedPoints}
