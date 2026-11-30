@@ -158,6 +158,12 @@ const drawnChip = (point: HTMLElement) =>
     : point.dataset.hardware;
 const tableRows = (table: Element) => $$<HTMLTableRowElement>('tbody tr', table);
 const rowChip = (row: HTMLTableRowElement) => row.cells[0].textContent.toLowerCase();
+/** The Y axis ticks from the bottom up: each one's value and its distance from the plot's top. */
+const yTicks = () =>
+  $$('[data-testid="video-results-chart"] .y-axis .tick').map((tick) => ({
+    value: Number(tick.textContent),
+    top: Number(/,(?<top>[\d.]+)\)/u.exec(tick.getAttribute('transform')!)!.groups!.top),
+  }));
 const chooseEngine = (label: string) =>
   click(contains('button', label, get('[data-testid="results-engine"]')));
 const plottedY = (hardware: string) =>
@@ -1035,5 +1041,19 @@ describe('VideoGenX Results', () => {
     click(get('[data-testid="video-results-table-telemetry"]', dialog));
     await eventually(() => expect($('[data-testid="results-legend-points-dialog"]')).toBeNull());
     expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
+  });
+
+  it('plots the Y axis on a log scale from the legend switch', async () => {
+    await mount();
+    // A linear axis starts at zero.
+    await eventually(() => expect(yTicks()[0].value).toBe(0));
+    click(get('label[for="video-results-log-scale"]'));
+    // A log axis has no zero, and the same step takes less room the higher it sits.
+    await eventually(() => {
+      const [first, second, third] = yTicks();
+      expect(first.value).toBeGreaterThan(0);
+      expect(second.value - first.value).toBe(third.value - second.value);
+      expect(first.top - second.top).toBeGreaterThan(second.top - third.top);
+    });
   });
 });

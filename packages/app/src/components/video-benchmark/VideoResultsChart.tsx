@@ -81,6 +81,7 @@ export const STRINGS = {
     optimalHelp:
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
     labels: 'Deployment Labels',
+    logScale: 'Log Scale',
     singleDeployment:
       'Each hardware has one measured deployment for this workload so far. Frontier curves appear once more GPU counts are measured.',
     noData:
@@ -140,6 +141,7 @@ export const STRINGS = {
     optimal: '仅最优',
     optimalHelp: '开启时只显示各硬件的 Pareto 最优部署；关闭时以淡色显示被支配的部署。',
     labels: '部署标签',
+    logScale: '对数缩放',
     singleDeployment:
       '目前该工作负载在每种硬件上只测得一种部署。测得更多 GPU 数量的部署后，将显示前沿曲线。',
     noData: '当前工作负载下，没有可见硬件同时具备所选的两项指标。请更换坐标轴指标或显示更多硬件。',
@@ -691,6 +693,8 @@ function ResultsChart({
   colorFor,
   labels,
   onLabelsChange,
+  logScale,
+  onLogScaleChange,
   legendExpanded,
   onLegendExpandedChange,
   onUpdate,
@@ -711,6 +715,9 @@ function ResultsChart({
   colorFor: (hardwareKey: string) => string;
   labels: boolean;
   onLabelsChange: (labels: boolean) => void;
+  /** Plots the Y axis on a log scale, as the inference chart's switch does. */
+  logScale: boolean;
+  onLogScaleChange: (logScale: boolean) => void;
   legendExpanded: boolean;
   onLegendExpandedChange: (expanded: boolean) => void;
   onUpdate: (patch: Partial<ResultsState>) => void;
@@ -1369,17 +1376,13 @@ function ResultsChart({
           },
     [x.scale, plotted],
   );
-  const yScale = useMemo<ScaleConfig>(
-    () => ({
-      type: 'linear',
-      domain: zeroAnchoredDomain(
-        plotted.map((point) => point.y),
-        1.15,
-      ),
-      nice: true,
-    }),
-    [plotted],
-  );
+  const yScale = useMemo<ScaleConfig>(() => {
+    const values = plotted.map((point) => point.y);
+    // A log axis cannot place a value at or below zero.
+    return logScale && values.every((value) => value > 0)
+      ? { type: 'log', domain: logDomain(values, 1.15), nice: false }
+      : { type: 'linear', domain: zeroAnchoredDomain(values, 1.15), nice: true };
+  }, [plotted, logScale]);
   const single = !history && series.length > 0 && series.every((item) => item.measured <= 1);
   const engines = byEngine
     ? [...new Set(series.map((item) => item.engine))].toSorted(
@@ -1560,6 +1563,15 @@ function ResultsChart({
               },
             }}
             switches={[
+              {
+                id: 'video-results-log-scale',
+                label: s.logScale,
+                checked: logScale,
+                onCheckedChange: (enabled) => {
+                  onLogScaleChange(enabled);
+                  track('video_results_log_scale_toggled', { enabled });
+                },
+              },
               {
                 id: 'video-results-optimal',
                 label: s.optimal,
