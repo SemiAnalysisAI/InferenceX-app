@@ -361,4 +361,32 @@ describe('series=power&bucketSeconds projection', () => {
     });
     expect(readPrecomputed).not.toHaveBeenCalled();
   });
+
+  it('answers 304 only while a fresh read yields the same bytes', async () => {
+    const first = await POST(request(WINDOWED, bucketed));
+    const etag = first.headers.get('ETag')!;
+    expect(etag).toMatch(/^"[\w-]+"$/u);
+
+    for (const held of [etag, `W/${etag}`]) {
+      const unchanged = await POST(request(WINDOWED, bucketed, { 'If-None-Match': held }));
+      expect(unchanged.status).toBe(304);
+      expect(await unchanged.text()).toBe('');
+      expect(unchanged.headers.get('Cache-Control')).toBe('no-store');
+    }
+    // Another window is another answer, so the tag of the first does not match it.
+    const otherWindow = await POST(request(SOURCES, bucketed, { 'If-None-Match': etag }));
+    expect(otherWindow.status).toBe(200);
+
+    // A re-ingest that changes one reading inside a bucket.
+    readPrecomputed.mockResolvedValue({
+      workflowRun,
+      series: [{ ...EDGE, power: [EDGE.power[0].with(1, 101), EDGE.power[1]] }],
+    });
+    const reingested = await POST(request(WINDOWED, bucketed, { 'If-None-Match': etag }));
+    expect(reingested.headers.get('ETag')).not.toBe(etag);
+    const [series] = await seriesOf(reingested);
+    expect(series.power[0][0]).toBe(260.2);
+    // Every conditional request read the stored series again.
+    expect(readPrecomputed).toHaveBeenCalledTimes(5);
+  });
 });

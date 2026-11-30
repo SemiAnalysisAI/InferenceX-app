@@ -45,7 +45,9 @@
  * (`lib/power/power-series-projection.ts`): N-second buckets, the one-second
  * range inside each and statistics computed before bucketing, for the serving
  * windows a POST names in `windows`. Without `bucketSeconds` the response is
- * the one-second series, unchanged.
+ * the one-second series, unchanged. The projection carries an ETag of its own
+ * bytes and answers a matching If-None-Match with 304. Every request still
+ * reads its source, so the tag cannot outlive a re-ingest.
  */
 import { type NextRequest, NextResponse } from 'next/server';
 
@@ -67,6 +69,7 @@ import {
   parsePowerSeriesWindow,
   type PowerSeriesWindow,
 } from '@/components/inference/utils/powerTimeline';
+import { cachedJson } from '@/lib/cache/api-cache';
 import {
   MAX_POWER_BUCKET_SECONDS,
   parseBucketSeconds,
@@ -149,6 +152,7 @@ function sourceCoverage(series: GpuPowerSeries[], sources: string[] | null) {
 
 /** What a `series=power` request asked for beyond the run and prefix. */
 interface PowerSeriesQuery {
+  request: NextRequest;
   sources: string[] | null;
   /** Null serves the one-second series; a width serves its projection. */
   bucketSeconds: number | null;
@@ -159,28 +163,29 @@ function powerSeriesResponse(
   source: GpuMetricsSource,
   runInfo: GpuPowerRunInfo,
   allSeries: GpuPowerSeries[],
-  { sources, bucketSeconds, windows }: PowerSeriesQuery,
+  { request, sources, bucketSeconds, windows }: PowerSeriesQuery,
 ) {
   const series = allSeries.filter(
     (entry) => sources === null || sources.includes(seriesSource(entry) ?? ''),
   );
-  return NextResponse.json(
+  const coverage = sourceCoverage(series, sources);
+  if (bucketSeconds === null) {
+    return NextResponse.json(
+      { source, runInfo, series, sourceCoverage: coverage },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  return cachedJson(
+    request,
     {
       source,
       runInfo,
-      series:
-        bucketSeconds === null
-          ? series
-          : series.map((entry) =>
-              projectPowerSeries(
-                entry,
-                bucketSeconds,
-                windows.get(seriesSource(entry) ?? '') ?? null,
-              ),
-            ),
-      sourceCoverage: sourceCoverage(series, sources),
+      series: series.map((entry) =>
+        projectPowerSeries(entry, bucketSeconds, windows.get(seriesSource(entry) ?? '') ?? null),
+      ),
+      sourceCoverage: coverage,
     },
-    { headers: { 'Cache-Control': 'no-store' } },
+    { cacheControl: 'no-store' },
   );
 }
 
@@ -341,7 +346,7 @@ async function readGpuMetrics(
       { status: 400 },
     );
   }
-  const query: PowerSeriesQuery = { sources, bucketSeconds, windows };
+  const query: PowerSeriesQuery = { request, sources, bucketSeconds, windows };
 
   const selection: GpuMetricsRunSelection = {
     prefix,
