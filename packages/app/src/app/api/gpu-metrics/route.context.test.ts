@@ -12,7 +12,9 @@ mock.module('@semianalysisai/inferencex-db/queries/gpu-power-series', () => ({
   getPrecomputedPowerSeries: () => Promise.resolve(null),
 }));
 
-import { GET } from './route';
+import { loadSwingStatsFromSeries } from '@/lib/power/load-swing-stats';
+
+import { GET, POST } from './route';
 
 const HEADER =
   'timestamp, index, power.draw [W], temperature.gpu, clocks.current.sm [MHz], clocks.current.memory [MHz], utilization.gpu [%], utilization.memory [%]';
@@ -109,5 +111,47 @@ describe('GET /api/gpu-metrics collector context', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('POST /api/gpu-metrics for a run read from GitHub', () => {
+  // The path an `?unofficialrun=` overlay takes: nothing stored, artifacts read live.
+  const SOURCE = 'power_validation_probe_live.json';
+  const WINDOW_START = Date.parse('2026-09-21T00:00:00.500Z') / 1000;
+
+  async function timeline(query: Record<string, string>, body: object) {
+    const params = new URLSearchParams({ runId: '12345', series: 'power', ...query });
+    const response = await POST(
+      new NextRequest(`http://localhost/api/gpu-metrics?${params}`, {
+        method: 'POST',
+        body: JSON.stringify({ sources: [SOURCE], ...body }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  it('projects live artifacts with the statistics of their one-second series', async () => {
+    liveArtifact({ 'gpu_metrics.csv': CSV });
+    const window = [WINDOW_START, WINDOW_START + 10];
+    const full = await timeline({}, {});
+    const bucketed = await timeline({ bucketSeconds: '5' }, { windows: { [SOURCE]: window } });
+    expect(bucketed.source).toBe('github');
+    expect(bucketed.sourceCoverage).toEqual(full.sourceCoverage);
+    expect(bucketed.series).toMatchObject([
+      {
+        bucketSeconds: 5,
+        t: [0],
+        power: [[150]],
+        range: { all: { min: [100], max: [200] } },
+        stats: {
+          window,
+          // Only the 200 W second lies inside the window.
+          pools: [{ role: 'all', gpuCount: 1, peakWatts: 200 }],
+          loadSwing: loadSwingStatsFromSeries(full.series[0], window[0] * 1000, window[1] * 1000),
+        },
+      },
+    ]);
+    expect(full.series[0].power).toEqual([[100, 200]]);
   });
 });

@@ -53,6 +53,22 @@ export function longestCommonPrefix(values: readonly string[]): string {
   return prefix;
 }
 
+/** Validated serving window in Unix seconds, as `power_audit` records it. */
+export type PowerSeriesWindow = readonly [startUnix: number, endUnix: number];
+
+/** `[startUnix, endUnix]` with finite bounds and a positive length, else null. */
+export function parsePowerSeriesWindow(value: unknown): PowerSeriesWindow | null {
+  if (!Array.isArray(value) || value.length !== 2) return null;
+  const [start, end]: unknown[] = value;
+  return typeof start === 'number' &&
+    typeof end === 'number' &&
+    Number.isFinite(start) &&
+    Number.isFinite(end) &&
+    end > start
+    ? [start, end]
+    : null;
+}
+
 export interface PowerTimelineRequest {
   runId: string;
   prefix: string;
@@ -117,6 +133,8 @@ export interface PowerTimelineTrace {
   windowEndMs: number | null;
 }
 
+type TraceWindow = Pick<PowerTimelineTrace, 'windowStartMs' | 'windowEndMs'>;
+
 export type PowerTimelineAxis = 'wall' | 'elapsed' | 'serving';
 export type PowerTimelineLines = 'mean' | 'gpu' | 'pool';
 
@@ -145,7 +163,7 @@ export function parsePowerTimelineParams(params: {
   };
 }
 
-export function hasPowerTimelineWindow(trace: PowerTimelineTrace): boolean {
+export function hasPowerTimelineWindow(trace: TraceWindow): boolean {
   return (
     trace.windowStartMs !== null &&
     trace.windowEndMs !== null &&
@@ -231,7 +249,7 @@ function unixSecondsToMs(seconds: number | undefined): number | null {
 
 export type WindowPhase = 'before' | 'window' | 'after' | 'unknown';
 
-export function windowPhase(trace: PowerTimelineTrace, timeMs: number): WindowPhase {
+export function windowPhase(trace: TraceWindow, timeMs: number): WindowPhase {
   if (!hasPowerTimelineWindow(trace)) return 'unknown';
   if (timeMs < trace.windowStartMs!) return 'before';
   if (timeMs > trace.windowEndMs!) return 'after';
@@ -386,7 +404,7 @@ export interface TraceWindowSummary {
 }
 
 export function summarizeTraceWindow(
-  trace: PowerTimelineTrace,
+  trace: Pick<PowerTimelineTrace, 'series' | 'windowStartMs' | 'windowEndMs'>,
   pools: readonly PowerPool[],
 ): TraceWindowSummary {
   const hasWindow = hasPowerTimelineWindow(trace);

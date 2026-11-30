@@ -41,6 +41,11 @@
  * Timeline POSTs sorted validation basenames in `{ sources: [...] }` to read
  * only the windows its points need. `sourceCoverage` describes those requested
  * identities, not full-run completeness.
+ * `series=power&bucketSeconds=N` is a projection of that series for drawing
+ * (`lib/power/power-series-projection.ts`): N-second buckets, the one-second
+ * range inside each and statistics computed before bucketing, for the serving
+ * windows a POST names in `windows`. Without `bucketSeconds` the response is
+ * the one-second series, unchanged.
  */
 import { type NextRequest, NextResponse } from 'next/server';
 
@@ -58,6 +63,15 @@ import {
 
 import type { GpuPowerRunInfo, GpuPowerApiResponse } from '@/components/gpu-power/types';
 import { bucketPowerFiles, type GpuPowerSeries } from '@/components/gpu-power/power-series';
+import {
+  parsePowerSeriesWindow,
+  type PowerSeriesWindow,
+} from '@/components/inference/utils/powerTimeline';
+import {
+  MAX_POWER_BUCKET_SECONDS,
+  parseBucketSeconds,
+  projectPowerSeries,
+} from '@/lib/power/power-series-projection';
 import { ARTIFACT_PREFIX } from './artifact-selection';
 import { fetchGpuMetricsFromGithub, GpuTelemetryError } from './github-telemetry';
 
@@ -133,17 +147,39 @@ function sourceCoverage(series: GpuPowerSeries[], sources: string[] | null) {
   };
 }
 
+/** What a `series=power` request asked for beyond the run and prefix. */
+interface PowerSeriesQuery {
+  sources: string[] | null;
+  /** Null serves the one-second series; a width serves its projection. */
+  bucketSeconds: number | null;
+  windows: ReadonlyMap<string, PowerSeriesWindow>;
+}
+
 function powerSeriesResponse(
   source: GpuMetricsSource,
   runInfo: GpuPowerRunInfo,
   allSeries: GpuPowerSeries[],
-  sources: string[] | null,
+  { sources, bucketSeconds, windows }: PowerSeriesQuery,
 ) {
   const series = allSeries.filter(
     (entry) => sources === null || sources.includes(seriesSource(entry) ?? ''),
   );
   return NextResponse.json(
-    { source, runInfo, series, sourceCoverage: sourceCoverage(series, sources) },
+    {
+      source,
+      runInfo,
+      series:
+        bucketSeconds === null
+          ? series
+          : series.map((entry) =>
+              projectPowerSeries(
+                entry,
+                bucketSeconds,
+                windows.get(seriesSource(entry) ?? '') ?? null,
+              ),
+            ),
+      sourceCoverage: sourceCoverage(series, sources),
+    },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }
@@ -165,31 +201,43 @@ async function fetchGpuMetricsFromDatabase(
 async function fetchPrecomputedPowerSeries(
   runId: number,
   selection: GpuMetricsRunSelection,
-  sources: string[] | null,
+  query: PowerSeriesQuery,
 ) {
   if (!process.env.DATABASE_READONLY_URL) return null;
   try {
     const stored = await getPrecomputedPowerSeries(await getRunDb(runId), runId, selection);
     if (!stored) return null;
-    return powerSeriesResponse(
-      'database',
-      storedRunInfo(stored.workflowRun),
-      stored.series,
-      sources,
-    );
+    return powerSeriesResponse('database', storedRunInfo(stored.workflowRun), stored.series, query);
   } catch (error) {
     console.error(`gpu-metrics: precomputed power series unavailable for run ${runId}:`, error);
     return null;
   }
 }
 
+/** `windows` of a Timeline body: the serving window per requested source, or null when malformed. */
+function requestedWindows(
+  body: unknown,
+  sources: readonly string[],
+): Map<string, PowerSeriesWindow> | null {
+  const windows = new Map<string, PowerSeriesWindow>();
+  if (!body || typeof body !== 'object' || !('windows' in body)) return windows;
+  const requested: unknown = body.windows;
+  if (!requested || typeof requested !== 'object' || Array.isArray(requested)) return null;
+  for (const [source, value] of Object.entries(requested)) {
+    const window = sources.includes(source) ? parsePowerSeriesWindow(value) : null;
+    if (!window) return null;
+    windows.set(source, window);
+  }
+  return windows;
+}
+
 export function GET(request: NextRequest) {
-  return readGpuMetrics(request, null);
+  return readGpuMetrics(request, null, new Map());
 }
 
 /** Selecting a host must not discard the view's sibling artifact choices. */
 export function readGpuMetricsForView(request: NextRequest, artifact: string | null) {
-  return readGpuMetrics(request, null, artifact);
+  return readGpuMetrics(request, null, new Map(), artifact);
 }
 
 /** Read-only Timeline transport; the body avoids URL limits for a run's point identities. */
@@ -238,7 +286,20 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json({ error: 'Every source must match prefix' }, { status: 400 });
     }
-    return readGpuMetrics(request, [...new Set(sources)].sort());
+    const windows = requestedWindows(body, sources);
+    if (
+      windows === null ||
+      (windows.size > 0 && !request.nextUrl.searchParams.has('bucketSeconds'))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'windows requires bucketSeconds and must map requested sources to [startUnix, endUnix] with endUnix after startUnix',
+        },
+        { status: 400 },
+      );
+    }
+    return readGpuMetrics(request, [...new Set(sources)].sort(), windows);
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON' }, { status: 400 });
   } finally {
@@ -249,6 +310,7 @@ export async function POST(request: NextRequest) {
 async function readGpuMetrics(
   request: NextRequest,
   sources: string[] | null,
+  windows: ReadonlyMap<string, PowerSeriesWindow>,
   selectedArtifact?: string | null,
 ) {
   const params = request.nextUrl.searchParams;
@@ -269,6 +331,17 @@ async function readGpuMetrics(
   if (series !== null && series !== 'power') {
     return NextResponse.json({ error: 'series must be "power" when present' }, { status: 400 });
   }
+  const requestedBucket = params.get('bucketSeconds');
+  const bucketSeconds = requestedBucket === null ? null : parseBucketSeconds(requestedBucket);
+  if (requestedBucket !== null && (bucketSeconds === null || series !== 'power')) {
+    return NextResponse.json(
+      {
+        error: `bucketSeconds must be an integer from 1 to ${MAX_POWER_BUCKET_SECONDS} and requires series=power`,
+      },
+      { status: 400 },
+    );
+  }
+  const query: PowerSeriesQuery = { sources, bucketSeconds, windows };
 
   const selection: GpuMetricsRunSelection = {
     prefix,
@@ -277,7 +350,7 @@ async function readGpuMetrics(
     ...(selectedArtifact === undefined ? {} : { artifact: selectedArtifact }),
   };
   if (series === 'power') {
-    const precomputed = await fetchPrecomputedPowerSeries(numericRunId, selection, sources);
+    const precomputed = await fetchPrecomputedPowerSeries(numericRunId, selection, query);
     if (precomputed) return precomputed;
   }
 
@@ -307,7 +380,7 @@ async function readGpuMetrics(
           artifact.series ? [{ ...artifact.series, data: artifact.data }] : [],
         ),
       );
-      return powerSeriesResponse('database', stored.runInfo, storedSeries, sources);
+      return powerSeriesResponse('database', stored.runInfo, storedSeries, query);
     }
     if (series === 'power') {
       const { runInfo, artifacts, bundleSeries } = await fetchGpuMetricsFromGithub(
@@ -327,7 +400,7 @@ async function readGpuMetrics(
         liveSeries.push(entry);
         if (source !== null) seenSources.add(source);
       }
-      return powerSeriesResponse('github', runInfo, liveSeries, sources);
+      return powerSeriesResponse('github', runInfo, liveSeries, query);
     }
     const live = await fetchGpuMetricsFromGithub(runId, prefix, false);
     return NextResponse.json(

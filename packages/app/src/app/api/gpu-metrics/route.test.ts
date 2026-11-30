@@ -371,19 +371,22 @@ describe('GET /api/gpu-metrics', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
 
-  it('returns 404 when GitHub has no such workflow run', async () => {
-    globalThis.fetch = vi.fn().mockResolvedValueOnce({
-      ok: false,
-      status: 404,
-    });
+  it.each(['', '&series=power&bucketSeconds=5'])(
+    'returns 404 when GitHub has no such workflow run (%s)',
+    async (query) => {
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+      });
 
-    const res = await GET(req('/api/gpu-metrics?runId=99999'));
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({
-      error: 'Workflow run 99999 was not found',
-      code: 'RUN_NOT_FOUND',
-    });
-  });
+      const res = await GET(req(`/api/gpu-metrics?runId=99999${query}`));
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        error: 'Workflow run 99999 was not found',
+        code: 'RUN_NOT_FOUND',
+      });
+    },
+  );
 
   it('returns 500 when GITHUB_TOKEN is not set', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
