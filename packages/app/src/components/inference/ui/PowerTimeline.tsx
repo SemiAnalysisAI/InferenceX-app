@@ -1039,14 +1039,18 @@ export default function PowerTimeline({
         const error = results[index]?.error;
         return error instanceof Error ? [{ request, error }] : [];
       }),
-      resolved: fetchedRequests.flatMap((request, index) => {
-        const response = results[index]?.data;
-        return response ? [[request.runId, response] as const] : [];
-      }),
+      // A Map: React Query structurally shares what `combine` returns, and it would walk a plain
+      // array to deep-compare and copy every run's series each time one run changes.
+      responses: new Map(
+        fetchedRequests.flatMap((request, index) => {
+          const response = results[index]?.data;
+          return response ? [[request.runId, response] as const] : [];
+        }),
+      ),
     }),
     [fetchedRequests],
   );
-  const { loadingRuns, errors, resolved } = useQueries({
+  const { loadingRuns, errors, responses } = useQueries({
     queries: fetchedRequests.map((request) => ({
       queryKey: ['power-timeline', request.runId, request.prefix, request.sources] as const,
       queryFn: ({ signal }: { signal: AbortSignal }) => fetchPowerSeries(request, signal),
@@ -1056,8 +1060,6 @@ export default function PowerTimeline({
     })),
     combine: combineQueries,
   });
-  const responses = useMemo(() => new Map<string, GpuPowerSeriesResponse>(resolved), [resolved]);
-
   const { traces, missing } = useMemo(
     () => joinPowerTimeline(allPoints, responses),
     [allPoints, responses],
