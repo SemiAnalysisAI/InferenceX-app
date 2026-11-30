@@ -328,6 +328,7 @@ export default function VideoDashboard({
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
   const [logScale, setLogScale] = useState(false);
+  const [highContrast, setHighContrast] = useState(false);
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [view, setView] = useState<'chart' | 'table'>('chart');
   /** The legend row whose deployments a dialog lists. */
@@ -558,7 +559,7 @@ export default function VideoDashboard({
     }
   }, [detailHardware]);
   const { resolveColor, getCssColor } = useThemeColors({
-    highContrast: false,
+    highContrast,
     activeKeys: roster,
   });
   const mounted = useSyncExternalStore(
@@ -1119,6 +1120,8 @@ export default function VideoDashboard({
                   onLabelsChange={setLabels}
                   logScale={logScale}
                   onLogScaleChange={setLogScale}
+                  highContrast={highContrast}
+                  onHighContrastChange={setHighContrast}
                   legendExpanded={legendExpanded}
                   onLegendExpandedChange={setLegendExpanded}
                   onUpdate={updateSeries}

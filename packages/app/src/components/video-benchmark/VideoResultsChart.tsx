@@ -82,6 +82,7 @@ export const STRINGS = {
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
     labels: 'Deployment Labels',
     logScale: 'Log Scale',
+    highContrast: 'High Contrast',
     singleDeployment:
       'Each hardware has one measured deployment for this workload so far. Frontier curves appear once more GPU counts are measured.',
     noData:
@@ -142,6 +143,7 @@ export const STRINGS = {
     optimalHelp: '开启时只显示各硬件的 Pareto 最优部署；关闭时以淡色显示被支配的部署。',
     labels: '部署标签',
     logScale: '对数缩放',
+    highContrast: '高对比度',
     singleDeployment:
       '目前该工作负载在每种硬件上只测得一种部署。测得更多 GPU 数量的部署后，将显示前沿曲线。',
     noData: '当前工作负载下，没有可见硬件同时具备所选的两项指标。请更换坐标轴指标或显示更多硬件。',
@@ -695,6 +697,8 @@ function ResultsChart({
   onLabelsChange,
   logScale,
   onLogScaleChange,
+  highContrast,
+  onHighContrastChange,
   legendExpanded,
   onLegendExpandedChange,
   onUpdate,
@@ -718,6 +722,8 @@ function ResultsChart({
   /** Plots the Y axis on a log scale, as the inference chart's switch does. */
   logScale: boolean;
   onLogScaleChange: (logScale: boolean) => void;
+  highContrast: boolean;
+  onHighContrastChange: (highContrast: boolean) => void;
   legendExpanded: boolean;
   onLegendExpandedChange: (expanded: boolean) => void;
   onUpdate: (patch: Partial<ResultsState>) => void;
@@ -1605,7 +1611,20 @@ function ResultsChart({
                     },
                   ]
                 : []),
+              {
+                id: 'video-results-high-contrast',
+                label: s.highContrast,
+                advanced: true,
+                checked: highContrast,
+                onCheckedChange: (enabled) => {
+                  onHighContrastChange(enabled);
+                  track('video_results_high_contrast_toggled', { enabled });
+                },
+              },
             ]}
+            onAdvancedExpandedChange={(enabled) =>
+              track('video_results_advanced_controls_toggled', { enabled })
+            }
             keyIndicators={
               engines.length > 1 ||
               shapedPrecisions.length > 1 ||

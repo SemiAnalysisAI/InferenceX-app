@@ -164,6 +164,10 @@ const yTicks = () =>
     value: Number(tick.textContent),
     top: Number(/,(?<top>[\d.]+)\)/u.exec(tick.getAttribute('transform')!)!.groups!.top),
   }));
+const fillOf = (hardware: string) =>
+  get(
+    `[data-testid="video-results-chart"] .dot-group[data-hardware="${hardware}"] .visible-shape`,
+  ).getAttribute('fill');
 const chooseEngine = (label: string) =>
   click(contains('button', label, get('[data-testid="results-engine"]')));
 const plottedY = (hardware: string) =>
@@ -1055,5 +1059,13 @@ describe('VideoGenX Results', () => {
       expect(second.value - first.value).toBe(third.value - second.value);
       expect(first.top - second.top).toBeGreaterThan(second.top - third.top);
     });
+  });
+
+  it('recolours the hardware from High Contrast under the legend’s Advanced controls', async () => {
+    await mount();
+    const standard = await eventually(() => fillOf('b200'));
+    click(contains('button', 'Advanced'));
+    click(await eventually(() => get('label[for="video-results-high-contrast"]')));
+    await eventually(() => expect(fillOf('b200')).not.toBe(standard));
   });
 });
