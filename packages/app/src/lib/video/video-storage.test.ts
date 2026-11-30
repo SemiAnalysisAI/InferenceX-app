@@ -13,7 +13,8 @@ import {
   storeVideoArtifact,
 } from './video-storage';
 import { publishedVideoHistory } from './video-history-store';
-import { storedBundle } from '@/components/video-benchmark/stored';
+import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
+import { storedBundle, storedFidelityBundle } from '@/components/video-benchmark/stored';
 
 const actual = { ...(await import('@vercel/blob')) };
 mock.module('@vercel/blob', () => ({
@@ -207,6 +208,25 @@ describe('persistent H3 media', () => {
     const current = { ...identity, version: 2, selected, sources };
     fetcher.mockImplementation(() => Promise.resolve(Response.json(current)));
     expect(await readVideoPublication('10', artifact, saved)).toEqual(current);
+    // A version 1 receipt lists every source sorted by id, so not in the index's order, and seals
+    // a fidelity source by its comparison.json rather than a manifest.
+    const { published: fidelity } = await fidelityFixture();
+    const mixed = { ...saved, sources: [fidelity, ...saved.sources] };
+    const sealed = {
+      id: fidelity.id,
+      kind: 'fidelity',
+      sha256: storedFidelityBundle(fidelity).comparisonSha256,
+      checkoutSha: 'b'.repeat(40),
+    };
+    const both = { ...legacy, sources: [...legacy.sources, sealed] };
+    fetcher.mockImplementation(() => Promise.resolve(Response.json(both)));
+    expect(await readVideoPublication('10', artifact, mixed)).toEqual(both);
+    const forged = {
+      ...legacy,
+      sources: [...legacy.sources, { ...sealed, sha256: '0'.repeat(64) }],
+    };
+    fetcher.mockImplementation(() => Promise.resolve(Response.json(forged)));
+    await expect(readVideoPublication('10', artifact, mixed)).rejects.toThrow('does not match');
     expect(mocked(put).mock.calls.some(([path]) => path.includes('/approvals/'))).toBe(false);
   });
 

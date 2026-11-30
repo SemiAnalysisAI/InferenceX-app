@@ -4,6 +4,7 @@ import { archiveSources, type CIArtifact } from '@/components/video-benchmark/ar
 import { at, loadBundle, sha256, text } from '@/components/video-benchmark/bundle';
 import {
   storedBundle,
+  storedFidelityBundle,
   withQuality,
   type StoredArtifact,
   type StoredQuality,
@@ -229,10 +230,25 @@ async function receiptText(runId: string, artifact: CIArtifact): Promise<string 
   return response.text();
 }
 
+/** Whether `source` names a stored source of the same id and kind, sealed as the receipt says. */
+function sealsStoredSource(source: PublicationSource, saved: StoredArtifact) {
+  const stored = saved.sources.find(
+    (item) => item.id === source.id && (item.kind ?? 'observation') === source.kind,
+  );
+  if (!stored) return false;
+  return (
+    source.sha256 ===
+    (source.kind === 'fidelity'
+      ? storedFidelityBundle(stored).comparisonSha256
+      : storedBundle(stored).manifestSha256)
+  );
+}
+
 /**
  * The receipt that approves `saved`, or null without one. The index and the receipt are both
- * immutable, so a read only binds them by the manifest SHA256; the receipt was verified in full
- * when it was written.
+ * immutable, so a read only binds each receipt source to the stored source of the same id and kind
+ * by its seal: the manifest SHA256, or a version 1 fidelity source's comparison SHA256. The
+ * receipt was verified in full when it was written.
  */
 export async function readVideoPublication(
   runId: string,
@@ -252,7 +268,8 @@ export async function readVideoPublication(
     return null;
   if (
     (receipt.version !== 1 && receipt.version !== 2) ||
-    receipt.sources[0]?.sha256 !== storedBundle(saved.sources[0]).manifestSha256
+    receipt.sources.length !== saved.sources.length ||
+    !receipt.sources.every((source) => sealsStoredSource(source, saved))
   )
     throw new Error('Video publication receipt does not match its stored source');
   return receipt;
