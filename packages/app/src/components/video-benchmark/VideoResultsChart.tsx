@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
 import { placeLineLabels, renderLineLabels } from '@/components/inference/ui/line-label-layer';
@@ -15,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartCardSkeleton } from '@/components/ui/skeleton';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type {
   LayerConfig,
@@ -279,6 +280,8 @@ function drawHollow(root: Element) {
 /** Opacity of the hardware a hovered legend row does not name, as on the inference chart. */
 const DIMMED = 0.15;
 const pointOpacity = (point: PlotPoint) => (point.optimal ? 1 : 0.35);
+/** The plot's height, which the loading skeleton keeps. */
+const PLOT_HEIGHT = 440;
 /** How long points and lines glide to new data, as on the inference scatter chart. */
 const TRANSITION_MS = 300;
 /** One display frame, so the marks' last redraw lands after the points' last step. */
@@ -680,7 +683,7 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function VideoResultsChart({
+function ResultsChart({
   cells,
   history,
   roster,
@@ -696,7 +699,6 @@ export default function VideoResultsChart({
   heading,
   footer,
   lossyNote,
-  loading = false,
   phone = false,
 }: {
   /** Official and named-run deployment cells across every GPU count, hidden hardware included. */
@@ -719,8 +721,6 @@ export default function VideoResultsChart({
   footer?: ReactNode;
   /** Under the legend's lossy line key, shown while a lossy line is charted. */
   lossyNote?: ReactNode;
-  /** The cohort is still loading: an empty plot shows a skeleton, not the no-data note. */
-  loading?: boolean;
   /** The phone layout drops the line of zoom gestures. */
   phone?: boolean;
 }) {
@@ -1474,7 +1474,7 @@ export default function VideoResultsChart({
       chartId={VIDEO_RESULTS_CHART_ID}
       testId="video-results-chart"
       data={plotted}
-      height={440}
+      height={PLOT_HEIGHT}
       // The x title centres on the plot, so a wide left margin pushes the zh title past the
       // right edge at 320 px in DM Sans.
       margin={{ top: 24, right: 28, bottom: 64, left: 72 }}
@@ -1511,16 +1511,9 @@ export default function VideoResultsChart({
       instructions={phone ? '' : s.controls}
       noDataOverlay={
         plotted.length === 0 ? (
-          loading ? (
-            <Skeleton
-              data-testid="video-results-chart-skeleton"
-              className="pointer-events-none absolute inset-0"
-            />
-          ) : (
-            <EmptyState bare role="status" className="pointer-events-none absolute inset-0 p-8">
-              {s.noData}
-            </EmptyState>
-          )
+          <EmptyState bare role="status" className="pointer-events-none absolute inset-0 p-8">
+            {s.noData}
+          </EmptyState>
         ) : undefined
       }
       caption={heading}
@@ -1695,5 +1688,19 @@ export default function VideoResultsChart({
       {sheet}
       {figure}
     </>
+  );
+}
+
+/** The results chart, or the inference page's skeleton while the cohort's first read is out. */
+export default function VideoResultsChart({
+  loading,
+  ...props
+}: ComponentProps<typeof ResultsChart> & { loading: boolean }) {
+  return loading ? (
+    <div data-testid="video-results-chart-skeleton">
+      <ChartCardSkeleton plotHeight={PLOT_HEIGHT} />
+    </div>
+  ) : (
+    <ResultsChart {...props} />
   );
 }

@@ -484,6 +484,8 @@ export default function VideoDashboard({
     () => [...projection.deploymentCells, ...projection.overlayDeploymentCells],
     [projection],
   );
+  /** The cohort's first read is out: the chart card is a skeleton, with no plot to export. */
+  const firstLoad = loading && deploymentCells.length === 0;
   // Clips pick among the runtimes the chart draws, so they name its engine.
   const allCharted = useMemo(() => chartedCells(projection, state), [projection, state]);
   // Memoized: a render that changes none of these must not make the stage work its pairs out again.
@@ -1021,6 +1023,7 @@ export default function VideoDashboard({
             analyticsPrefix="video_results"
             setIsLegendExpanded={setLegendExpanded}
             exportFileName="videogenx-results"
+            hideImageExport={firstLoad}
             onExportCsv={() => {
               const link = document.createElement('a');
               link.href = csvUrl;
@@ -1031,7 +1034,7 @@ export default function VideoDashboard({
             <div
               className="motion-stale flex min-w-0 flex-col gap-6"
               data-testid="video-results-chart-card"
-              data-stale={(loading && deploymentCells.length > 0) || undefined}
+              data-stale={(loading && !firstLoad) || undefined}
             >
               <VideoResultsChart
                 cells={deploymentCells}
@@ -1046,7 +1049,7 @@ export default function VideoDashboard({
                 onUpdate={updateSeries}
                 onOpen={openPoint}
                 clipLink={clipLink}
-                loading={loading}
+                loading={firstLoad}
                 phone={phone}
                 heading={heading}
                 lossyNote={

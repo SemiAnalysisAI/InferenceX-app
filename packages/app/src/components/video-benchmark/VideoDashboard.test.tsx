@@ -262,9 +262,9 @@ describe('VideoGenX Results', () => {
       ),
     );
     expect(get('[role="status"]').textContent).toContain('Loading video results');
-    // The plot waits under a skeleton, never under the note for an empty selection.
+    // The chart card waits as a skeleton, never as an empty chart.
     expect(isVisible(get('[data-testid="video-results-chart-skeleton"]'))).toBe(true);
-    expect(text('[data-testid="video-results-chart"]')).not.toContain('No visible hardware');
+    expect(document.querySelector('[data-testid="video-results-chart"]')).toBeNull();
     expect(isVisible(get('[data-testid="video-results"]'))).toBe(true);
     expect(history.calls).toHaveLength(0);
     focusFirstControl(false);
