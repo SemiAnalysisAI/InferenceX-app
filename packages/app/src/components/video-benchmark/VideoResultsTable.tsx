@@ -42,12 +42,14 @@ export default function VideoResultsTable({
   series,
   state,
   history,
+  searchable,
   onOpen,
 }: {
   series: readonly ResultsChartSeries[];
   state: ResultsState;
   /** Chip config runs over time, which only their run date tells apart. */
   history: boolean;
+  searchable?: boolean;
   onOpen: (pointKey: string) => void;
 }) {
   const locale = useLocale();
@@ -156,6 +158,7 @@ export default function VideoResultsTable({
     <DataTable
       data={rows}
       columns={columns}
+      searchable={searchable}
       testId="video-results-table"
       analyticsPrefix="video_results_table"
     />

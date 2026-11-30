@@ -1019,4 +1019,21 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(searchParam('r_point')).toBe(named));
     expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
   });
+
+  it('lists one hardware’s deployments, a named run’s included, from its legend row', async () => {
+    await mount({
+      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
+      editPage: addNamedRun,
+    });
+    await eventually(() => expect(points('[data-overlay="true"]')).toHaveLength(1));
+    const drawn = hardwarePoints('b200').map(drawnChip).toSorted();
+    click(get('[data-testid="legend-points-b200"]'));
+    const dialog = await eventually(() => get('[data-testid="results-legend-points-dialog"]'));
+    expect(text('[data-testid="results-legend-points-dialog"] h2')).toBe('B200');
+    expect(tableRows(dialog).map(rowChip).toSorted()).toEqual(drawn);
+    expect(drawn).toContain('b200 · unofficial');
+    click(get('[data-testid="video-results-table-telemetry"]', dialog));
+    await eventually(() => expect($('[data-testid="results-legend-points-dialog"]')).toBeNull());
+    expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
+  });
 });

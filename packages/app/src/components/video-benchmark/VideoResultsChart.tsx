@@ -695,6 +695,7 @@ function ResultsChart({
   onLegendExpandedChange,
   onUpdate,
   onOpen,
+  onShowPoints,
   clipLink,
   heading,
   footer,
@@ -714,6 +715,8 @@ function ResultsChart({
   onLegendExpandedChange: (expanded: boolean) => void;
   onUpdate: (patch: Partial<ResultsState>) => void;
   onOpen: (pointKey: string, source: 'popover') => void;
+  /** Opens the table of one legend row's deployments. */
+  onShowPoints: (hardwareKey: string) => void;
   clipLink?: ClipLink;
   /** Chart title; it sits in the chart caption so image exports carry it. */
   heading?: ReactNode;
@@ -1331,6 +1334,7 @@ function ResultsChart({
             lineDasharray: 'none',
             isActive: !hidden.has(key),
             onClick: toggle,
+            onShowPoints,
           }
         : {
             name: key,

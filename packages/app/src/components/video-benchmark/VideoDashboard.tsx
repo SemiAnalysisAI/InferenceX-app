@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
+import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { cn } from '@/lib/shared/utils';
 import { pushClientSearch, replaceClientSearch } from '@/lib/routing/client-navigation';
 import { MOBILE_VIEWPORT_QUERY, useIsCoarsePointer, useMediaQuery } from '@/hooks/useMediaQuery';
@@ -27,6 +28,7 @@ import { ShareButton } from '@/components/ui/share-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { PrecisionSelector } from '@/components/ui/chart-selectors';
 import { InfoHelp } from '@/components/ui/option-info';
@@ -327,6 +329,9 @@ export default function VideoDashboard({
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [view, setView] = useState<'chart' | 'table'>('chart');
+  /** The legend row whose deployments a dialog lists. */
+  const [pointsHardware, setPointsHardware] = useState<string | null>(null);
+  useDialogCloseTracking(pointsHardware !== null, 'video_results_legend_points_table_closed');
   /** The chart points the clip stage plays, which the chart badges. */
   const [stagePair, setStagePair] = useState<StagePair>({
     playing: null,
@@ -406,7 +411,7 @@ export default function VideoDashboard({
     [commit],
   );
   const openPoint = useCallback(
-    (key: string, source: 'popover' | 'table') => {
+    (key: string, source: 'popover' | 'table' | 'legend_table') => {
       overviewScroll.current = window.scrollY;
       commit({ ...latest.current, point: key }, 'push');
       track('video_results_detail_opened', { source });
@@ -589,12 +594,13 @@ export default function VideoDashboard({
   );
   const chipHistory = compareConfigs.length > 0;
   const xMetric = plottedXMetric(state.xMetric, chipHistory);
+  const plotSeries = useMemo(
+    () => resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state),
+    [deploymentCells, chipHistory, projection.history, state],
+  );
   const drawnSeries = useMemo(
-    () =>
-      resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state).filter(
-        (item) => !hidden.has(item.hardwareKey),
-      ),
-    [deploymentCells, chipHistory, projection.history, state, hidden],
+    () => plotSeries.filter((item) => !hidden.has(item.hardwareKey)),
+    [plotSeries, hidden],
   );
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
@@ -1114,6 +1120,10 @@ export default function VideoDashboard({
                   onLegendExpandedChange={setLegendExpanded}
                   onUpdate={updateSeries}
                   onOpen={openPoint}
+                  onShowPoints={(gpu) => {
+                    setPointsHardware(gpu);
+                    track('video_results_legend_points_table_opened', { gpu });
+                  }}
                   clipLink={clipLink}
                   loading={firstLoad}
                   phone={phone}
@@ -1228,6 +1238,38 @@ export default function VideoDashboard({
           </footer>
         </div>
       </Activity>
+      {pointsHardware !== null && (
+        <Dialog open onOpenChange={(open) => !open && setPointsHardware(null)}>
+          <DialogContent
+            aria-describedby={undefined}
+            data-testid="results-legend-points-dialog"
+            className="flex max-h-[80vh] flex-col gap-3 sm:max-w-5xl"
+          >
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <span
+                  aria-hidden="true"
+                  className="size-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: colorFor(pointsHardware) }}
+                />
+                {hardwareLabel(pointsHardware)}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="min-h-0 overflow-y-auto">
+              <VideoResultsTable
+                series={plotSeries.filter((item) => item.hardwareKey === pointsHardware)}
+                state={state}
+                history={chipHistory}
+                searchable={false}
+                onOpen={(key) => {
+                  setPointsHardware(null);
+                  openPoint(key, 'legend_table');
+                }}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       <EngineComparisonConfirmation
         copy={s.engineComparison}
         open={consent.open}
