@@ -93,7 +93,11 @@ function loadSwingRows(
   labelOf: (point: InferenceData) => string,
 ): LoadSwingTraceRow[] {
   return traces.flatMap((trace) => {
-    const stats = loadSwingStatsFromSeries(trace.series, trace.windowStartMs, trace.windowEndMs);
+    // A bucketed series carries the statistics the server computed from its one-second columns.
+    const stats =
+      'stats' in trace.series
+        ? trace.series.stats.loadSwing
+        : loadSwingStatsFromSeries(trace.series, trace.windowStartMs, trace.windowEndMs);
     if (!stats) return [];
     return [
       {

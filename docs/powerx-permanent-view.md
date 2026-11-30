@@ -312,6 +312,13 @@ config is `display: 'timeline'`.
   (`components/gpu-power/power-series.ts`, ~1 MB for a 25-config run instead of ~27 MB of
   raw rows). Ingest precomputes those buckets per artifact (`gpu_power_series`), so stored runs
   skip reading samples. Missing stored telemetry falls back to artifacts; database failures are explicit errors.
+  Unless Raw 1-s samples is on, the timeline asks for `bucketSeconds=5`
+  (`POWER_TIMELINE_BUCKET_SECONDS`, about a fifth of the columns). The 30-second rolling mean
+  then spans six buckets, so the smoothed line passes through the values the one-second series
+  gives at each bucket start; tooltips read the bucket mean with the one-second min / max; and
+  the summary and load-swing tables read `stats`, which the server computes from the one-second
+  columns for the serving window the request names. A revisit sends the response's ETag back
+  and keeps the drawn data on a 304.
   See [PowerX telemetry storage](./data-pipeline.md#powerx-telemetry-storage-gpu_metric_-migration-016)
   for cache freshness, coverage and targeted repair.
   Runner timestamps are UTC wall clock and are parsed as such

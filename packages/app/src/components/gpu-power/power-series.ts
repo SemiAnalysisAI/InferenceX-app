@@ -1,5 +1,7 @@
 import type { GpuPowerSeries } from '@semianalysisai/inferencex-db/power-series/power-series';
 
+import type { GpuPowerSeriesProjection } from '@/lib/power/power-series-projection';
+
 import type { GpuPowerRunInfo } from './types';
 
 // The bucketing transform lives in the db package so ingest can precompute the
@@ -19,7 +21,8 @@ export {
 export interface GpuPowerSeriesResponse {
   source?: 'database' | 'github';
   runInfo: GpuPowerRunInfo;
-  series: GpuPowerSeries[];
+  /** One-second series, or their projection when the request names `bucketSeconds`. */
+  series: (GpuPowerSeries | GpuPowerSeriesProjection)[];
   sourceCoverage?: {
     status: 'complete' | 'incomplete' | 'unknown';
     missingSources: string[];

@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'bun:test';
 
-import { bucketPowerSeries, bucketTimeMs } from '@/components/gpu-power/power-series';
+import {
+  bucketPowerSeries,
+  bucketTimeMs,
+  meanPowerAt,
+  type GpuPowerSeries,
+} from '@/components/gpu-power/power-series';
 import type { InferenceData } from '@/components/inference/types';
+import { projectPowerSeries } from '@/lib/power/power-series-projection';
 
 import {
+  planPowerTimelineRequests,
+  POWER_TIMELINE_BUCKET_SECONDS,
+  POWER_TIMELINE_SMOOTH_SECONDS,
   powerTimelineStatus,
   prioritizeRuns,
+  rollingMean,
   summarizeTraceWindow,
   tracePools,
   windowPhase,
@@ -68,6 +78,79 @@ describe('summarizeTraceWindow', () => {
       { role: 'decode', gpuCount: 2, peakWatts: 840 },
     ]);
   });
+
+  it('reads a bucketed series’ peaks from its one-second statistics, not its bucket means', () => {
+    const window = [pooled.windowStartMs! / 1000, pooled.windowEndMs! / 1000] as const;
+    const bucketed = { ...pooled, series: projectPowerSeries(pooled.series, 5, window) };
+    expect(bucketed.series.t).toHaveLength(1);
+    expect(summarizeTraceWindow(bucketed, tracePools(bucketed.series)).pools).toEqual(
+      summarizeTraceWindow(pooled, tracePools(pooled.series)).pools,
+    );
+  });
+});
+
+const smoothedMeanLine = (series: GpuPowerSeries) =>
+  rollingMean(
+    series.t.map((_, column) => meanPowerAt(series, column)),
+    POWER_TIMELINE_SMOOTH_SECONDS / series.bucketSeconds,
+  );
+
+const audited = (name: string, bounds: object) =>
+  point({ power_audit: { source: `power_validation_${name}.json`, ...bounds } });
+
+describe('POWER_TIMELINE_BUCKET_SECONDS', () => {
+  // 20 minutes of two GPUs with a load step, a one-second spike and a one-second dip.
+  const seconds = Array.from({ length: 1200 }, (_, second) => second);
+  const full: GpuPowerSeries = {
+    artifact: 'gpu_metrics_trace',
+    startMs: 1_000_000,
+    bucketSeconds: 1,
+    gpus: [0, 1],
+    t: seconds.map((second) => second + 0.537),
+    power: [0, 1].map((gpu) =>
+      seconds.map((second) => {
+        if (second === 400 + gpu) return 1180.25;
+        if (second === 800 + gpu) return 61.5;
+        const load = second > 300 ? 520 : 210;
+        return Math.round((load + 35 * Math.sin(second / (7 + gpu)) + (second % 3)) * 100) / 100;
+      }),
+    ),
+  };
+  it('draws the smoothed line through the values the one-second series gives it', () => {
+    const bucketed = projectPowerSeries(full, POWER_TIMELINE_BUCKET_SECONDS, null);
+    const fullLine = smoothedMeanLine(full);
+    const bucketedLine = smoothedMeanLine(bucketed);
+    expect(bucketed.t).toHaveLength(1200 / POWER_TIMELINE_BUCKET_SECONDS);
+    bucketed.t.forEach((time, bucket) => {
+      // Same x as the one-second column the bucket starts at, same smoothed y.
+      const column = bucket * POWER_TIMELINE_BUCKET_SECONDS;
+      expect(time).toBe(full.t[column]);
+      expect(bucketedLine[bucket]).toBeCloseTo(fullLine[column]!, 9);
+    });
+  });
+
+  it('keeps the spike and the dip in the range of their bucket', () => {
+    const bucketed = projectPowerSeries(full, POWER_TIMELINE_BUCKET_SECONDS, null);
+    expect(bucketed.range.all.max[400 / POWER_TIMELINE_BUCKET_SECONDS]).toBe(1180.25);
+    expect(bucketed.range.all.min[800 / POWER_TIMELINE_BUCKET_SECONDS]).toBe(61.5);
+    expect(Math.max(...bucketed.power.flat().map(Number))).toBeLessThan(700);
+  });
+});
+
+describe('planPowerTimelineRequests', () => {
+  it('sends each source’s serving window and none for a point without valid bounds', () => {
+    const [request] = planPowerTimelineRequests([
+      audited('m_conc8', { window_start_unix: 100.25, window_end_unix: 3700.5 }),
+      audited('m_conc4', { window_start_unix: 100.25 }),
+      audited('m_conc2', { window_start_unix: 50, window_end_unix: 50 }),
+    ]);
+    expect(request.sources).toEqual([
+      'power_validation_m_conc2.json',
+      'power_validation_m_conc4.json',
+      'power_validation_m_conc8.json',
+    ]);
+    expect(request.windows).toEqual({ 'power_validation_m_conc8.json': [100.25, 3700.5] });
+  });
 });
 
 describe('windowPhase', () => {
@@ -108,6 +191,7 @@ describe('prioritizeRuns', () => {
     runId,
     prefix: '',
     sources: [],
+    windows: {},
   }));
 
   it('moves overlay runs ahead of official runs and keeps both orders', () => {

@@ -1,3 +1,4 @@
+import type { CyHttpMessages } from 'cypress/types/net-stubbing';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { useState } from 'react';
 
@@ -9,6 +10,7 @@ import type { InferenceData } from '@/components/inference/types';
 import { traceKeyForPoint } from '@/components/inference/utils/powerTimeline';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
+import { projectPowerSeries } from '@/lib/power/power-series-projection';
 import { computeToggle } from '@/lib/shared/toggle-set';
 
 import {
@@ -287,6 +289,72 @@ describe('PowerTimeline', () => {
       .first()
       .should('have.attr', 'style')
       .and('contain', overlayRunColor(0));
+  });
+
+  it('asks for bucketed series with each serving window, and for one-second series when raw', () => {
+    const overlayPoint = measuredPoint('h200', 16, 500, { run_url: OVERLAY_RUN_URL });
+    // One second of 1500 W inside the 40-60 s window; its 5-second mean is 860 W.
+    const spiky = series('b200', 16, 700);
+    spiky.power[0][45] = 1500;
+    const window: [number, number] = [WINDOW.window_start_unix, WINDOW.window_end_unix];
+    const serve = (full: GpuPowerSeries) => (request: CyHttpMessages.IncomingHttpRequest) => {
+      const bucket = new URL(request.url).searchParams.get('bucketSeconds');
+      if (bucket) expect(Object.values(request.body.windows)).to.deep.equal([window]);
+      else expect(request.body).not.to.have.property('windows');
+      if (request.headers['if-none-match'] === '"v1"') {
+        request.reply({ statusCode: 304 });
+        return;
+      }
+      request.reply({
+        headers: { ETag: '"v1"' },
+        body: {
+          ...response,
+          series: [bucket ? projectPowerSeries(full, Number(bucket), window) : full],
+        },
+      });
+    };
+    cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, serve(spiky)).as('official');
+    cy.intercept(
+      'POST',
+      `/api/gpu-metrics?runId=${OVERLAY_RUN_ID}*`,
+      serve(series('h200', 16, 500)),
+    ).as('overlay');
+    mountTimeline([measuredPoint('b200', 16, 700)], {
+      overlay: overlayData([overlayPoint]),
+      unofficial: createMockUnofficialRunContext(overlayRun('h200')),
+    });
+    cy.wait(['@official', '@overlay']).then((calls) => {
+      for (const { request } of calls) {
+        expect(new URL(request.url).searchParams.get('bucketSeconds')).to.equal('5');
+      }
+    });
+    const peak = () =>
+      cy.get(
+        `[data-testid="power-timeline-summary-trace"][data-trace="${traceKeyForPoint(measuredPoint('b200', 16, 700))}"]`,
+      );
+    // The spike second: 1500 W + 710 W. Bucket means alone would peak at 860 W + 710 W.
+    peak().should('contain.text', '2,210');
+    const overlayLine = 'path.power-trace[data-run-index="0"][data-segment="window"]';
+    svg().find(overlayLine).should('exist');
+
+    // Coming back to the tab sends each tag back; a 304 keeps what is drawn.
+    cy.window().then((win) => win.dispatchEvent(new Event('visibilitychange')));
+    cy.wait(['@official', '@overlay']).then((calls) => {
+      for (const { request, response: reply } of calls) {
+        expect(request.headers['if-none-match']).to.equal('"v1"');
+        expect(reply?.statusCode).to.equal(304);
+      }
+    });
+    peak().should('contain.text', '2,210');
+    svg().find(overlayLine).should('exist');
+
+    cy.get('[data-testid="power-timeline-raw"]').click();
+    cy.wait(['@official', '@overlay']).then((calls) => {
+      for (const { request } of calls) {
+        expect(new URL(request.url).searchParams.has('bucketSeconds')).to.equal(false);
+      }
+    });
+    peak().should('contain.text', '2,210');
   });
 
   it('follows the date comparison series: colours, legend toggles and labels', () => {

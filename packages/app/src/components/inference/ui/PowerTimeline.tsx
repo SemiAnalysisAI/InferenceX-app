@@ -1,7 +1,7 @@
 'use client';
 
 import * as d3 from 'd3';
-import { useQueries, type UseQueryResult } from '@tanstack/react-query';
+import { useQueries, type QueryFunctionContext, type UseQueryResult } from '@tanstack/react-query';
 import { ChartNoAxesCombined, ChevronDown, Loader2, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
@@ -68,6 +68,7 @@ import {
   planPowerTimelineRequests,
   prioritizeRun,
   prioritizeRuns,
+  POWER_TIMELINE_BUCKET_SECONDS,
   POWER_TIMELINE_SMOOTH_SECONDS,
   powerTimelineStatus,
   rollingMean,
@@ -125,7 +126,7 @@ const STRINGS = {
     perGpu: 'One line per GPU',
     perGpuHelp: 'Draw every GPU of a config instead of the mean across its GPUs.',
     raw: 'Raw 1-s samples',
-    rawHelp: `Draw the one-second buckets as recorded. Off by default: lines show a centered ${POWER_TIMELINE_SMOOTH_SECONDS}-second rolling mean so overlapping configs stay readable. Tooltips and the summary table always use recorded values.`,
+    rawHelp: `Draw the one-second buckets as recorded. Off by default: lines show a centered ${POWER_TIMELINE_SMOOTH_SECONDS}-second rolling mean so overlapping configs stay readable, and tooltips show the mean of a ${POWER_TIMELINE_BUCKET_SECONDS}-second bucket with the min / max of its one-second readings. The summary and load-swing tables always use the one-second readings.`,
     pools: 'Prefill / decode pools',
     poolsHelp:
       'One line per worker-role pool: the summed board power of the prefill GPUs and of the decode GPUs of a config. Dashed references are pool size × rated TDP.',
@@ -201,7 +202,7 @@ const STRINGS = {
     perGpu: '每个 GPU 一条线',
     perGpuHelp: '绘制配置中每个 GPU 的曲线，而不是各 GPU 的平均值。',
     raw: '原始 1 秒采样',
-    rawHelp: `按记录值绘制 1 秒采样桶。默认关闭：曲线显示以每点为中心的 ${POWER_TIMELINE_SMOOTH_SECONDS} 秒滚动平均，以便多条配置重叠时仍可辨认。提示框和汇总表始终使用记录值。`,
+    rawHelp: `按记录值绘制 1 秒采样桶。默认关闭：曲线显示以每点为中心的 ${POWER_TIMELINE_SMOOTH_SECONDS} 秒滚动平均，以便多条配置重叠时仍可辨认；提示框显示 ${POWER_TIMELINE_BUCKET_SECONDS} 秒采样桶的均值，以及其中 1 秒读数的最小 / 最大值。汇总表和负载波动表始终使用 1 秒读数。`,
     pools: '预填充 / 解码 GPU 池',
     poolsHelp:
       '按 worker 角色分池绘制：每条线是同一配置中预填充 GPU 或解码 GPU 的板卡功耗之和。虚线参考为池内 GPU 数量 × 额定 TDP。',
@@ -470,20 +471,40 @@ function PowerTimelineStatusPanel({
   );
 }
 
+/** ETag of each response held in the query cache, to ask the server whether it still stands. */
+const responseEtags = new WeakMap<GpuPowerSeriesResponse, string>();
+
+/**
+ * `bucketSeconds` null reads the one-second series; a width reads its bucketed projection with
+ * the statistics of each source's serving window. `held` is the response already in the query
+ * cache for the same request: the server answers 304 while it is still current.
+ */
 async function fetchPowerSeries(
   request: PowerTimelineRequest,
+  bucketSeconds: number | null,
   signal: AbortSignal,
+  held: GpuPowerSeriesResponse | undefined,
 ): Promise<GpuPowerSeriesResponse> {
   const params = new URLSearchParams({ runId: request.runId, series: 'power' });
   if (request.prefix) params.set('prefix', request.prefix);
+  if (bucketSeconds !== null) params.set('bucketSeconds', String(bucketSeconds));
   const url = `/api/gpu-metrics?${params.toString()}`;
+  const heldEtag = held && responseEtags.get(held);
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sources: request.sources }),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(heldEtag ? { 'If-None-Match': heldEtag } : {}),
+    },
+    body: JSON.stringify(
+      bucketSeconds === null
+        ? { sources: request.sources }
+        : { sources: request.sources, windows: request.windows },
+    ),
     cache: 'no-store',
     signal,
   });
+  if (response.status === 304 && held) return held;
   const body = (await response.json()) as GpuPowerSeriesResponse | { error: string };
   if (!response.ok) {
     throw new ApiRequestError(
@@ -492,6 +513,8 @@ async function fetchPowerSeries(
       url,
     );
   }
+  const etag = response.headers.get('ETag');
+  if (etag) responseEtags.set(body as GpuPowerSeriesResponse, etag);
   return body as GpuPowerSeriesResponse;
 }
 
@@ -658,6 +681,8 @@ function sampleRows(
   smoothY = false,
 ): TimelineSample[] {
   const { series } = trace;
+  // A bucketed series carries the one-second range its bucket means would hide.
+  const range = 'range' in series ? series.range[pool?.role ?? 'all'] : undefined;
   const samples: TimelineSample[] = [];
   for (let column = 0; column < series.t.length; column++) {
     const x = powerTimelineSampleX(trace, column, xMode, windowOnly);
@@ -684,8 +709,8 @@ function sampleRows(
       timeMs,
       x,
       y: pool ? sum : sum / count,
-      min,
-      max,
+      min: range?.min[column] ?? min,
+      max: range?.max[column] ?? max,
       gpuCount: count,
       phase: windowPhase(trace, timeMs),
       pool,
@@ -1056,10 +1081,20 @@ export default function PowerTimeline({
     }),
     [fetchedRequests],
   );
+  // Raw lines draw every recorded second, so they read the one-second series.
+  const bucketSeconds = raw ? null : POWER_TIMELINE_BUCKET_SECONDS;
   const { loadingRuns, errors, responses } = useQueries({
     queries: fetchedRequests.map((request) => ({
-      queryKey: ['power-timeline', request.runId, request.prefix, request.sources] as const,
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchPowerSeries(request, signal),
+      queryKey: [
+        'power-timeline',
+        request.runId,
+        request.prefix,
+        request.sources,
+        request.windows,
+        bucketSeconds,
+      ] as const,
+      queryFn: ({ signal, client, queryKey }: QueryFunctionContext) =>
+        fetchPowerSeries(request, bucketSeconds, signal, client.getQueryData(queryKey)),
       staleTime: 0,
       refetchOnWindowFocus: true,
       retry: 1,

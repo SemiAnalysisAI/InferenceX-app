@@ -6,6 +6,7 @@ import {
   type GpuPowerSeriesResponse,
 } from '@/components/gpu-power/power-series';
 import type { InferenceData } from '@/components/inference/types';
+import type { GpuPowerSeriesProjection } from '@/lib/power/power-series-projection';
 
 export const POWER_TIMELINE_METRIC_KEY = 'y_measuredPowerTimeline';
 const ARTIFACT_PREFIX = 'gpu_metrics_';
@@ -73,27 +74,41 @@ export interface PowerTimelineRequest {
   runId: string;
   prefix: string;
   sources: string[];
+  /** Serving window of each source that records one; the server computes window statistics from it. */
+  windows: Record<string, PowerSeriesWindow>;
 }
 
 export function planPowerTimelineRequests(
   points: readonly InferenceData[],
 ): PowerTimelineRequest[] {
-  const byRun = new Map<string, Set<string>>();
+  const byRun = new Map<string, Map<string, PowerSeriesWindow | null>>();
   for (const point of points) {
     const runId = runIdFromUrl(point.run_url);
     const artifact = telemetryArtifactForPoint(point);
     if (!runId || !artifact) continue;
-    if (!byRun.has(runId)) byRun.set(runId, new Set());
-    byRun.get(runId)!.add(artifact);
+    if (!byRun.has(runId)) byRun.set(runId, new Map());
+    const audit = point.power_audit;
+    byRun
+      .get(runId)!
+      .set(artifact, parsePowerSeriesWindow([audit?.window_start_unix, audit?.window_end_unix]));
   }
   return [...byRun.entries()]
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([runId, artifacts]) => {
-      const names = [...artifacts].toSorted();
+      const names = [...artifacts.keys()].toSorted();
+      const sources = names.map(
+        (name) => `power_validation_${name.slice(ARTIFACT_PREFIX.length)}.json`,
+      );
       return {
         runId,
         prefix: longestCommonPrefix(names.map((name) => name.slice(ARTIFACT_PREFIX.length))),
-        sources: names.map((name) => `power_validation_${name.slice(ARTIFACT_PREFIX.length)}.json`),
+        sources,
+        windows: Object.fromEntries(
+          names.flatMap((name, index) => {
+            const window = artifacts.get(name);
+            return window ? [[sources[index], window]] : [];
+          }),
+        ),
       };
     });
 }
@@ -128,7 +143,7 @@ export interface PowerTimelineTrace {
   key: string;
   point: InferenceData;
   runId: string;
-  series: GpuPowerSeries;
+  series: GpuPowerSeries | GpuPowerSeriesProjection;
   windowStartMs: number | null;
   windowEndMs: number | null;
 }
@@ -311,6 +326,13 @@ export function groupPoolsBySize(
 export const POWER_TIMELINE_SMOOTH_SECONDS = 30;
 
 /**
+ * Bucket width the timeline requests for those smoothed lines. The rolling mean then spans
+ * 30 / 5 = 6 buckets, an even count, so it averages the same 30 seconds around each bucket start
+ * as it does over one-second samples and the line passes through the same values.
+ */
+export const POWER_TIMELINE_BUCKET_SECONDS = 5;
+
+/**
  * Centered rolling mean over `window` samples. Nulls are skipped inside a window and stay null
  * in the output, so gaps in telemetry are never bridged with invented values.
  */
@@ -403,22 +425,32 @@ export interface TraceWindowSummary {
   pools: TracePoolSummary[];
 }
 
+/**
+ * Peak pool power inside the validated window, read from one-second columns. A bucketed series
+ * cannot give it, so it carries the figures the server computed before bucketing.
+ */
 export function summarizeTraceWindow(
   trace: Pick<PowerTimelineTrace, 'series' | 'windowStartMs' | 'windowEndMs'>,
   pools: readonly PowerPool[],
 ): TraceWindowSummary {
+  const { series } = trace;
   const hasWindow = hasPowerTimelineWindow(trace);
   const columns = hasWindow
-    ? trace.series.t
+    ? series.t
         .map((_, column) => column)
-        .filter((column) => windowPhase(trace, bucketTimeMs(trace.series, column)) === 'window')
+        .filter((column) => windowPhase(trace, bucketTimeMs(series, column)) === 'window')
     : [];
   return {
     windowSeconds: hasWindow ? (trace.windowEndMs! - trace.windowStartMs!) / 1000 : null,
-    bucketSeconds: trace.series.bucketSeconds,
+    bucketSeconds: series.bucketSeconds,
     pools: pools.map((pool) => {
+      if ('stats' in series) {
+        const stored = series.stats.pools.find((entry) => entry.role === pool.role);
+        if (!stored) throw new Error(`Power series statistics lack the ${pool.role} pool`);
+        return stored;
+      }
       const sums = columns
-        .map((column) => sumPowerAt(trace.series, pool.rows, column))
+        .map((column) => sumPowerAt(series, pool.rows, column))
         .filter((value): value is number => value !== null);
       return {
         role: pool.role,
