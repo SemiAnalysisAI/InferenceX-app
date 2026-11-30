@@ -19,17 +19,23 @@ import {
 import PowerBreakdownPanel from './PowerBreakdownPanel';
 import PowerChipCompare from './PowerChipCompare';
 import {
+  breakdownSeriesAtBoundary,
   buildPowerBreakdownsWithOverlays,
   parseComparedPoints,
   powerBreakdownInteractivity,
   serializeComparedPoints,
+  type PowerBreakdownDisplaySeries,
   type PowerBreakdownPoint,
   type PowerBreakdownSeries,
   type PowerComparedPoints,
   type PowerLayerHighlight,
 } from '../utils/power-breakdown';
 import PowerRoleGroup from './PowerRoleGroup';
-import { usePowerXCompareTarget, usePowerXSurface } from './powerx-surface';
+import {
+  usePowerXCompareTarget,
+  usePowerXIncludeFacility,
+  usePowerXSurface,
+} from './powerx-surface';
 
 const STRINGS = {
   en: {
@@ -188,6 +194,9 @@ export default function PowerAnalysisPanels({
     },
     [comparedPoints],
   );
+  // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
+  const includeFacility = usePowerXIncludeFacility();
+  // Built once here: the chip comparison and its drill-down read the same series.
   const breakdownSeries = useMemo(
     () =>
       buildPowerBreakdownsWithOverlays(
@@ -197,8 +206,11 @@ export default function PowerAnalysisPanels({
           : undefined,
         locale,
         powerBreakdownInteractivity(xField),
-      ),
-    [data, overlayData, runIndexByUrl, unofficialRunInfos, locale, xField],
+      ).map((entry): PowerBreakdownDisplaySeries => ({
+        ...breakdownSeriesAtBoundary(entry, includeFacility),
+        overlayRunIndex: entry.overlayRunIndex,
+      })),
+    [data, overlayData, runIndexByUrl, unofficialRunInfos, locale, xField, includeFacility],
   );
   // The part being told apart, shared by the comparison legend and the drill-down plot.
   const [layerHighlight, setLayerHighlight] = useState<PowerLayerHighlight | null>(null);
@@ -227,8 +239,7 @@ export default function PowerAnalysisPanels({
       ) : (
         <PowerChipCompare
           data={data}
-          overlayData={overlayData}
-          xField={xField}
+          series={breakdownSeries}
           layerHighlight={layerHighlight}
           onLayerHighlight={setLayerHighlight}
           selectedKey={drillSeries?.key ?? null}
@@ -252,7 +263,7 @@ export default function PowerAnalysisPanels({
               <PowerBreakdownPanel
                 chartId={chartId}
                 data={data}
-                overlayData={overlayData}
+                breakdowns={breakdownSeries}
                 contextLabel={contextLabel}
                 xField={xField}
                 xLabel={xLabel}

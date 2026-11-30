@@ -41,7 +41,6 @@ import {
   SYSTEM_POWER_CATEGORIES,
   SYSTEM_POWER_MODEL_REVISION,
 } from '@/lib/power/system-power-categories';
-import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { escapeHtml } from '@/lib/shared/utils';
 import type { AggDataEntry, InferenceData } from '../types';
 import { formatInteractivity, interactivityAxisTicks } from '../utils/interactivity-format';
@@ -50,8 +49,6 @@ import {
   bandPartsAt,
   bandTarget,
   breakdownPointAtConcurrency,
-  breakdownSeriesAtBoundary,
-  buildPowerBreakdownsWithOverlays,
   compareBreakdownsAt,
   defaultComparisonInteractivity,
   HATCH_ANGLE,
@@ -1392,7 +1389,7 @@ function BreakdownChart({
 export default function PowerBreakdownPanel({
   chartId,
   data,
-  overlayData = [],
+  breakdowns,
   contextLabel,
   xField,
   xLabel,
@@ -1408,8 +1405,8 @@ export default function PowerBreakdownPanel({
 }: {
   chartId: string;
   data: InferenceData[];
-  /** Unofficial-run overlay points within `data`: their series take the run's colour. */
-  overlayData?: readonly InferenceData[];
+  /** The breakdown series of `data` at the boundary shown; overlay series take the run's colour. */
+  breakdowns: readonly PowerBreakdownDisplaySeries[];
   contextLabel?: string;
   /**
    * Inline drill-down under a chip-compare bar: the compare legend above the bars already
@@ -1450,22 +1447,6 @@ export default function PowerBreakdownPanel({
   }, [view, setUrlParams]);
   // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
   const includeFacility = usePowerXIncludeFacility();
-  const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
-  const breakdowns = useMemo(
-    () =>
-      buildPowerBreakdownsWithOverlays(
-        data,
-        overlayData.length > 0
-          ? { points: overlayData, runIndexByUrl, runInfos: unofficialRunInfos ?? [] }
-          : undefined,
-        locale,
-        interactivity,
-      ).map((entry): PowerBreakdownDisplaySeries => ({
-        ...breakdownSeriesAtBoundary(entry, includeFacility),
-        overlayRunIndex: entry.overlayRunIndex,
-      })),
-    [data, overlayData, runIndexByUrl, unofficialRunInfos, locale, interactivity, includeFacility],
-  );
   const series = breakdowns.find((entry) => entry.key === selectedKey) ?? breakdowns[0] ?? null;
   // The point the chip comparison reads for this chip: its pinned point, else the one
   // nearest the shared slider. Outlined in the plot; a click pins another.

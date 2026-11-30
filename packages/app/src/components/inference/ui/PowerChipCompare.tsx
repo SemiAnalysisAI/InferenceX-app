@@ -14,8 +14,7 @@ import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
 import { rangeProgressStyle } from '@/components/ui/control-styles';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
-import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import type { AggDataEntry, InferenceData } from '../types';
+import type { InferenceData } from '../types';
 import { swatchStyle } from './power-layer-style';
 import { usePowerLayerHighlight } from './power-layer-highlight';
 import {
@@ -23,13 +22,10 @@ import {
   bandTarget,
   bandWattsPerGpu,
   breakdownItWattsPerGpu,
-  breakdownSeriesAtBoundary,
-  buildPowerBreakdownsWithOverlays,
   compareBreakdownsAt,
   defaultComparisonInteractivity,
   MEASURED_POWER_BANDS,
   POWER_BANDS,
-  powerBreakdownInteractivity,
   powerLayerEmphasis,
   type PowerBand,
   type PowerBreakdownDisplaySeries,
@@ -150,8 +146,7 @@ export const PIN_ACCENT_CLASS = 'text-secondary dark:text-primary';
 
 export default function PowerChipCompare({
   data,
-  overlayData = [],
-  xField,
+  series,
   selectedKey,
   onSelectKey,
   expandedKey,
@@ -164,9 +159,8 @@ export default function PowerChipCompare({
   onTargetChange,
 }: {
   data: InferenceData[];
-  /** Unofficial-run overlay points within `data`: their bars take the run's colour. */
-  overlayData?: readonly InferenceData[];
-  xField?: keyof AggDataEntry;
+  /** The breakdown series of `data` at the boundary shown; overlay series take the run's colour. */
+  series: readonly PowerBreakdownDisplaySeries[];
   selectedKey: string | null;
   onSelectKey: (key: string) => void;
   /** Series whose drill-down renders inline under its bar. */
@@ -187,7 +181,6 @@ export default function PowerChipCompare({
   const locale = useLocale();
   const analyticsContext = useInferenceAnalyticsContext();
   const t = STRINGS[locale];
-  const interactivity = useMemo(() => powerBreakdownInteractivity(xField), [xField]);
   // PowerX phones: 44 px legend and chip rows, a 28 px slider thumb (globals.css).
   const powerX = usePowerXSurface();
   // PowerX under `md`: 56 px chip cards with an 8 px bar and no in-bar watt labels (the
@@ -196,22 +189,6 @@ export default function PowerChipCompare({
   const compactRows = powerX && mobile;
   // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
   const includeFacility = usePowerXIncludeFacility();
-  const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
-  const series = useMemo(
-    () =>
-      buildPowerBreakdownsWithOverlays(
-        data,
-        overlayData.length > 0
-          ? { points: overlayData, runIndexByUrl, runInfos: unofficialRunInfos ?? [] }
-          : undefined,
-        locale,
-        interactivity,
-      ).map((entry): PowerBreakdownDisplaySeries => ({
-        ...breakdownSeriesAtBoundary(entry, includeFacility),
-        overlayRunIndex: entry.overlayRunIndex,
-      })),
-    [data, overlayData, runIndexByUrl, unofficialRunInfos, locale, interactivity, includeFacility],
-  );
   const layers = usePowerLayerHighlight(layerHighlight, onLayerHighlight);
   const unmodeled = useMemo(() => chipsWithoutSystemModel(data, series), [data, series]);
   const hwKeys = useMemo(() => [...new Set(series.map((entry) => entry.hwKey))], [series]);
