@@ -54,14 +54,16 @@ export interface SelectedArtifact extends VideoPublicationSelection {
 
 /**
  * The bundles a Merge Ingest push to main selected from source run `runId`, or null when that
- * merge run does not authorize publishing the run. Names and digests come from the run's newest
- * unexpired `video-publication-selection` artifact, because a rerun of Merge Ingest uploads
- * another one, and each name must be exactly one unexpired artifact of `catalog`. Merge Ingest
- * dispatches publication from its own last step, so a run still in progress qualifies; a failed
- * or cancelled one does not.
+ * merge run does not authorize publishing the run. Names and digests come from
+ * `selectionArtifactId`, the `video-publication-selection` artifact that dispatched this
+ * publication, so a request is bound to that one selection even after a Merge Ingest rerun uploads
+ * another. The artifact must belong to `mergeRunId`, and each name it lists must be exactly one
+ * unexpired artifact of `catalog`. Merge Ingest dispatches publication from its own last step, so
+ * a run still in progress qualifies; a failed or cancelled one does not.
  */
 export async function mergeSelection(
   mergeRunId: string,
+  selectionArtifactId: string,
   runId: string,
   catalog: CIArtifact[],
   github: GithubRead,
@@ -69,15 +71,22 @@ export async function mergeSelection(
 ): Promise<SelectedArtifact[] | null> {
   const run = await trustedMainRun(mergeRunId, MERGE_WORKFLOW, ['push'], github, signal);
   if (!run || (run.status !== 'in_progress' && run.conclusion !== 'success')) return null;
-  const listing = await github(
-    `/actions/runs/${mergeRunId}/artifacts?name=${SELECTION}&per_page=100`,
+  const response = await github(`/actions/artifacts/${selectionArtifactId}`, signal);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Merge selection artifact unavailable');
+  const selectionArtifact: CIArtifact = await response.json();
+  if (
+    selectionArtifact.name !== SELECTION ||
+    selectionArtifact.expired ||
+    selectionArtifact.workflow_run?.id !== Number(mergeRunId)
+  )
+    return null;
+  const files = await artifactFiles(
+    selectionArtifact,
+    github,
     signal,
+    (path) => path === `${SELECTION}.json`,
   );
-  if (!listing.ok) throw new Error('Merge run artifact listing unavailable');
-  const { artifacts }: { artifacts: CIArtifact[] } = await listing.json();
-  const [newest] = newestFirst(artifacts, SELECTION);
-  if (!newest) return null;
-  const files = await artifactFiles(newest, github, signal, (path) => path === `${SELECTION}.json`);
   const selection: Json = JSON.parse(new TextDecoder().decode(files.get(`${SELECTION}.json`)));
   if (at(selection, 'version') !== 1 || at(selection, 'source_run_id') !== runId) return null;
   const selected: SelectedArtifact[] = [];

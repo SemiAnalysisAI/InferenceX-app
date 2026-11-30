@@ -40,6 +40,7 @@ jobs:
         env:
           H3_RUN_ID: ${{ inputs.run_id || github.event.client_payload.source_run_id }}
           H3_MERGE_RUN_ID: ${{ github.event.client_payload.merge_run_id }}
+          H3_SELECTION_ARTIFACT_ID: ${{ github.event.client_payload.selection_artifact_id }}
           INFERENCEX_APP_URL: ${{ vars.APP_URL }}
           INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
           VERCEL_PROTECTION_BYPASS_SECRET: ${{ secrets.VERCEL_PROTECTION_BYPASS_SECRET }}

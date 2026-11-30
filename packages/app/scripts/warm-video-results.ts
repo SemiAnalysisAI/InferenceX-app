@@ -6,6 +6,8 @@ import {
 if (!env.INFERENCEX_APP_URL) throw new Error('INFERENCEX_APP_URL is not set');
 if (!env.INVALIDATE_SECRET) throw new Error('INVALIDATE_SECRET is not set');
 if (!env.H3_RUN_ID) throw new Error('H3_RUN_ID is not set');
+if (env.H3_MERGE_RUN_ID && !env.H3_SELECTION_ARTIFACT_ID)
+  throw new Error('H3_SELECTION_ARTIFACT_ID is not set');
 const origin = new URL(env.INFERENCEX_APP_URL).origin;
 const bypassSecret = env.VERCEL_PROTECTION_BYPASS_SECRET;
 const headers = bypassSecret ? { 'x-vercel-protection-bypass': bypassSecret } : undefined;
@@ -41,7 +43,9 @@ await publishVideoResults({
   post,
   runId: env.H3_RUN_ID,
   // A manual run names no merge run, so the App only republishes what it already approved.
-  mergeRunId: env.H3_MERGE_RUN_ID || null,
+  merge: env.H3_MERGE_RUN_ID
+    ? { mergeRunId: env.H3_MERGE_RUN_ID, selectionArtifactId: env.H3_SELECTION_ARTIFACT_ID! }
+    : { mergeRunId: null, selectionArtifactId: null },
   onStored: (run, artifact, sources, quality) => {
     const pairs =
       quality === null

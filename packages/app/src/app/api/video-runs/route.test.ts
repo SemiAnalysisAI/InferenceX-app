@@ -512,7 +512,7 @@ describe('explicit H3 publication', () => {
     manifest_sha256: selected.manifestSha256,
     sha256sums_sha256: selected.sha256sumsSha256,
   });
-  const mergeBody = { runId: '10', mergeRunId: '99', artifactId: '20' };
+  const mergeBody = { runId: '10', mergeRunId: '99', selectionArtifactId: '7', artifactId: '20' };
   const receipt = {
     version: 2,
     runId: '10',
@@ -538,13 +538,15 @@ describe('explicit H3 publication', () => {
   /**
    * GitHub as a merge approval reads it: source run 10 with both artifacts, Merge Ingest run 99
    * still in progress on main, and its selection artifact 7, which names artifact 20. `older` adds
-   * selection artifact 6, as an earlier attempt of run 99 would have uploaded it.
+   * selection artifact 6, as an earlier attempt of run 99 would have uploaded it. `meta` overrides
+   * the metadata GitHub reports for each selection artifact.
    */
   function mockGithub({
     run = {},
     selection = {},
     older,
-  }: { run?: object; selection?: object; older?: object } = {}) {
+    meta = {},
+  }: { run?: object; selection?: object; older?: object; meta?: object } = {}) {
     const zips: Record<string, Uint8Array> = {
       ...(older && { 6: selectionZip(older) }),
       7: selectionZip(selection),
@@ -590,14 +592,19 @@ describe('explicit H3 publication', () => {
           ...run,
         },
         [`/compare/${'c'.repeat(40)}...main`]: { status: 'identical' },
-        '/actions/runs/99/artifacts?name=video-publication-selection&per_page=100': {
-          artifacts: Object.entries(zips).map(([id, zip]) => ({
-            id: Number(id),
-            name: 'video-publication-selection',
-            expired: false,
-            size_in_bytes: zip.length,
-          })),
-        },
+        ...Object.fromEntries(
+          Object.entries(zips).map(([id, zip]) => [
+            `/actions/artifacts/${id}`,
+            {
+              id: Number(id),
+              name: 'video-publication-selection',
+              expired: false,
+              size_in_bytes: zip.length,
+              workflow_run: { id: 99, head_sha: 'c'.repeat(40) },
+              ...meta,
+            },
+          ]),
+        ),
       };
       if (!(path in answers)) throw new Error(`Unexpected GitHub read: ${path}`);
       return Promise.resolve(response(answers[path]));
@@ -625,8 +632,10 @@ describe('explicit H3 publication', () => {
       { runId: '10', artifactId: '../20', mergeRunId: null },
       { runId: '10', artifactId: '9007199254740993', mergeRunId: null },
       { runId: '10', artifactId: '20' },
-      { runId: '10', artifactId: '20', mergeRunId: '0' },
-      { runId: '10', mergeRunId: '99' },
+      { runId: '10', artifactId: '20', mergeRunId: '0', selectionArtifactId: '7' },
+      { runId: '10', artifactId: '20', mergeRunId: '99' },
+      { runId: '10', artifactId: '20', mergeRunId: null, selectionArtifactId: '7' },
+      { runId: '10', mergeRunId: '99', selectionArtifactId: '7' },
     ]) {
       const result = await POST(post(body));
       expect(result.status).toBe(400);
@@ -670,6 +679,12 @@ describe('explicit H3 publication', () => {
     ['a cancelled run', { run: { status: 'completed', conclusion: 'cancelled' } }, 403],
     ['a selection made for another source run', { selection: { source_run_id: '11' } }, 403],
     [
+      "another merge run's selection artifact",
+      { meta: { workflow_run: { id: 98, head_sha: 'c'.repeat(40) } } },
+      403,
+    ],
+    ['an artifact that is not a selection', { meta: { name: 'h3-video-10-1' } }, 403],
+    [
       'a selection that does not list the artifact',
       { selection: { artifacts: [entry(unselected.name)] } },
       409,
@@ -687,15 +702,16 @@ describe('explicit H3 publication', () => {
     expect(recordVideoHistory).not.toHaveBeenCalled();
   });
 
-  it('reads the newest selection after a Merge Ingest rerun uploaded a second one', async () => {
+  it('reads the selection that dispatched the request, not a newer one from a rerun', async () => {
     stubEnv('INVALIDATE_SECRET', 'test-secret');
     mocked(videoStorageEnabled).mockReturnValue(true);
     mocked(readStoredArtifact).mockResolvedValue(saved as never);
     mocked(approveVideoPublication).mockResolvedValue(receipt as never);
     mockGithub({
-      older: { artifacts: [{ ...entry(artifact.name), manifest_sha256: '0'.repeat(64) }] },
+      older: {},
+      selection: { artifacts: [{ ...entry(artifact.name), manifest_sha256: '0'.repeat(64) }] },
     });
-    const result = await POST(post(mergeBody));
+    const result = await POST(post({ ...mergeBody, selectionArtifactId: '6' }));
     expect(result.status).toBe(200);
     expect(approveVideoPublication).toHaveBeenCalledWith(
       saved,

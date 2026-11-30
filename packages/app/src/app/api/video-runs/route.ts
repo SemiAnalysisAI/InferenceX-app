@@ -326,7 +326,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid publication request' }, { status: 400, headers });
   }
   const body = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  const { runId, artifactId, mergeRunId, history } = body as Record<string, unknown>;
+  const { runId, artifactId, mergeRunId, selectionArtifactId, history } = body as Record<
+    string,
+    unknown
+  >;
   if (history === 'backfill' && Object.keys(body).length === 1) {
     try {
       return NextResponse.json(await recordVideoHistory(null, null), { headers });
@@ -340,21 +343,31 @@ export async function POST(request: Request) {
       purgeVideo();
     }
   }
-  // A merge run approves the artifact when its selection names it. Without a merge run nothing is
-  // approved: the request republishes an artifact that already holds an approval.
+  // A merge run approves the artifact when the selection it uploaded, and that dispatched this
+  // request, names it. Without a merge run nothing is approved: the request republishes an
+  // artifact that already holds an approval.
+  const merge =
+    mergeRunId === null && (selectionArtifactId ?? null) === null
+      ? null
+      : typeof mergeRunId === 'string' &&
+          id(mergeRunId) &&
+          typeof selectionArtifactId === 'string' &&
+          id(selectionArtifactId)
+        ? { mergeRunId, selectionArtifactId }
+        : undefined;
   if (
     typeof runId !== 'string' ||
     !id(runId) ||
     typeof artifactId !== 'string' ||
     !id(artifactId) ||
-    (mergeRunId !== null && (typeof mergeRunId !== 'string' || !id(mergeRunId)))
+    merge === undefined
   )
     return NextResponse.json({ error: 'Invalid publication identity' }, { status: 400, headers });
   const deadline = AbortSignal.timeout(270000);
   try {
     let saved: StoredArtifact | null;
     let receipt: VideoPublicationReceipt | null;
-    if (mergeRunId === null) {
+    if (merge === null) {
       // A republish reads storage alone, so it outlives the GitHub copy of the artifact.
       const stored = await storedArtifacts(runId);
       const artifact = stored.find((item) => item.id === Number(artifactId));
@@ -369,7 +382,14 @@ export async function POST(request: Request) {
       const catalog = await runArtifacts(runId, await firstArtifactPage(runId));
       if (!catalog)
         return NextResponse.json({ error: 'Cannot list CI artifacts' }, { status: 502, headers });
-      const selection = await mergeSelection(mergeRunId, runId, catalog, github, deadline);
+      const selection = await mergeSelection(
+        merge.mergeRunId,
+        merge.selectionArtifactId,
+        runId,
+        catalog,
+        github,
+        deadline,
+      );
       if (!selection)
         return NextResponse.json(
           { error: 'Merge run does not authorize publishing this run' },
@@ -404,7 +424,7 @@ export async function POST(request: Request) {
           selected,
         );
       }
-      receipt = await approveVideoPublication(saved, mergeRunId, selected, deadline);
+      receipt = await approveVideoPublication(saved, merge.mergeRunId, selected, deadline);
     }
     await recordVideoHistory(saved, receipt);
     // Quality arrives from a separate workflow, often after publication; it never blocks it.

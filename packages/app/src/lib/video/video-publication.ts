@@ -1,27 +1,28 @@
 import { at, number, rows, type Json } from '@/components/video-benchmark/bundle';
 
 /**
- * With a merge run the App approves the artifact when that run's selection names it. Without one
- * it only republishes an artifact that is already approved.
+ * The Merge Ingest run and the selection artifact it uploaded to dispatch this publication. The App
+ * approves an artifact that selection names. Both are null for a republish, which only republishes
+ * an artifact that is already approved.
  */
-export interface VideoPublicationRequest {
-  runId: string;
-  mergeRunId: string | null;
-  artifactId: string;
-}
+export type VideoPublicationMerge =
+  | { mergeRunId: string; selectionArtifactId: string }
+  | { mergeRunId: null; selectionArtifactId: null };
+
+export type VideoPublicationRequest = { runId: string; artifactId: string } & VideoPublicationMerge;
 
 export async function publishVideoResults({
   get,
   post,
   runId,
-  mergeRunId,
+  merge,
   onStored,
 }: {
   get: (query: string) => Promise<Json>;
   /** Answers null when the App holds no approval for the artifact and the merge run gives none. */
   post: (body: VideoPublicationRequest) => Promise<Json>;
   runId: string;
-  mergeRunId: string | null;
+  merge: VideoPublicationMerge;
   /** `quality` counts the attached reference pairs; null when no trusted quality exists yet. */
   onStored: (
     run: string,
@@ -40,7 +41,7 @@ export async function publishVideoResults({
     if (seen.has(artifactId) || at(artifact, 'expired') === true) continue;
     seen.add(artifactId);
     try {
-      const receipt = await post({ runId, mergeRunId, artifactId });
+      const receipt = await post({ runId, artifactId, ...merge });
       if (receipt === null) continue;
       published += 1;
       onStored(
