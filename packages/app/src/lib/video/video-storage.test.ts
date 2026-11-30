@@ -14,7 +14,11 @@ import {
 } from './video-storage';
 import { publishedVideoHistory } from './video-history-store';
 import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
-import { storedBundle, storedFidelityBundle } from '@/components/video-benchmark/stored';
+import {
+  storedBundle,
+  storedFidelityBundle,
+  type StoredArtifact,
+} from '@/components/video-benchmark/stored';
 
 const actual = { ...(await import('@vercel/blob')) };
 mock.module('@vercel/blob', () => ({
@@ -228,6 +232,29 @@ describe('persistent H3 media', () => {
     fetcher.mockImplementation(() => Promise.resolve(Response.json(forged)));
     await expect(readVideoPublication('10', artifact, mixed)).rejects.toThrow('does not match');
     expect(mocked(put).mock.calls.some(([path]) => path.includes('/approvals/'))).toBe(false);
+  });
+
+  it('stores and approves nothing for a bundle whose serving evidence is invalid', async () => {
+    const rejectedMatrix = { schema_version: '0' };
+    const zip = archive(false, { 'serving-smoke.json': JSON.stringify(rejectedMatrix) });
+    const { published, selected } = await uploaded(zip);
+    const signal = new AbortController().signal;
+    await expect(storeVideoArtifact('10', published, zip, signal, selected)).rejects.toThrow(
+      'Invalid H3 serving matrix',
+    );
+    expect(put).not.toHaveBeenCalled();
+    // An index that an earlier attempt stored is refused the same way, before its approval.
+    const earlier = await stored();
+    const source = earlier.saved.sources[0];
+    const saved: StoredArtifact = {
+      ...earlier.saved,
+      sources: [
+        { ...source, documents: [...source.documents, ['serving-smoke.json', rejectedMatrix]] },
+      ],
+    };
+    expect(() => requireSelectedSource(saved, earlier.selected)).toThrow(
+      'Invalid H3 serving matrix',
+    );
   });
 
   it('reads the trusted listed index URL without a redundant HEAD request', async () => {

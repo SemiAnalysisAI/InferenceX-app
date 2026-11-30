@@ -276,8 +276,8 @@ export async function readVideoPublication(
 }
 
 /**
- * The one check of an already stored copy against a merge selection: its manifest, and its
- * SHA256SUMS by the content address it is stored under.
+ * The one check of an already stored copy before its approval: its manifest and its SHA256SUMS, by
+ * the content address it is stored under, against the merge selection, then its serving evidence.
  */
 export function requireSelectedSource(saved: StoredArtifact, selected: VideoPublicationSelection) {
   const seal = `/${PREFIX}/objects/${selected.sha256sumsSha256}/SHA256SUMS`;
@@ -287,13 +287,15 @@ export function requireSelectedSource(saved: StoredArtifact, selected: VideoPubl
     !saved.sources[0].assets.some(([path, { url }]) => path === 'SHA256SUMS' && url.endsWith(seal))
   )
     throw new Error('Stored source differs from the merge selection');
+  servingCells(storedBundle(saved.sources[0]));
 }
 
 /**
  * The only writer of an approval: a merge run approves the stored bundle that its selection
- * names, which the caller has checked against that selection. Serving evidence is validated here,
- * once. The first receipt wins: a repeat with the same merge run and selection reuses it, and any
- * other stored receipt refuses the approval.
+ * names. The caller has checked that bundle against the selection and validated its serving
+ * evidence, in `storeVideoArtifact` or `requireSelectedSource`. The first receipt wins: a repeat
+ * with the same merge run and selection reuses it, and any other stored receipt refuses the
+ * approval.
  */
 export async function approveVideoPublication(
   saved: StoredArtifact,
@@ -303,7 +305,6 @@ export async function approveVideoPublication(
 ): Promise<VideoPublicationReceipt> {
   const { runId, artifact } = saved;
   const bundle = storedBundle(saved.sources[0]);
-  servingCells(bundle);
   const receipt: VideoPublicationReceipt = {
     version: 2,
     runId,
@@ -335,7 +336,7 @@ export async function approveVideoPublication(
 
 /**
  * Stores the one observation bundle a merge selection names. The ZIP is checked against the
- * selection here, before the first write.
+ * selection and its serving evidence is validated here, before the first write.
  */
 export async function storeVideoArtifact(
   runId: string,
@@ -353,6 +354,7 @@ export async function storeVideoArtifact(
     (await sha256(bundle.files.get('SHA256SUMS')!)) !== selected.sha256sumsSha256
   )
     throw new Error('Bundle differs from the merge selection');
+  servingCells(bundle);
   const uploads = new Map<string, Promise<{ url: string; downloadUrl: string }>>();
   const assets: StoredSource['assets'] = [];
   const files = [...bundle.files];
