@@ -12,14 +12,21 @@ const subscribeNoop = () => () => {};
  * Only the server HTML and its hydration render the preloads and the script. A client navigation
  * renders nothing, so it never preloads data the route prefetch already holds.
  */
-export function InferenceEarlyFetch({ routeModel }: { routeModel: Model | null }) {
+export function InferenceEarlyFetch({
+  routeModel,
+  featureGated,
+}: {
+  routeModel: Model | null;
+  /** The page sits behind the feature gate; see `inferenceEarlyFetch`. */
+  featureGated?: boolean;
+}) {
   const documentRender = useSyncExternalStore(
     subscribeNoop,
     () => false,
     () => true,
   );
   if (!documentRender) return null;
-  const { preloads, script } = inferenceEarlyFetch(routeModel);
+  const { preloads, script } = inferenceEarlyFetch(routeModel, featureGated);
   return (
     <>
       {preloads.map((href) => (

@@ -7,6 +7,8 @@ import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import { type EarlyFetchRegistry } from '@/lib/api/early-response';
 import { Model } from '@/lib/catalog/data-mappings';
 import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
+import { FEATURE_GATE_KEY } from '@/lib/runtime/use-feature-gate';
+import { initialRequestedModel } from '@/providers/GlobalFilterContext';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import { inferenceEarlyFetch } from './inference-early-fetch';
@@ -20,19 +22,28 @@ afterEach(() => {
 });
 
 /** Runs the document script as a browser would, returning what it requested and registered. */
-function runScript(routeModel: Model | null, search = '', fetchImpl?: (url: string) => unknown) {
+function runScript(
+  routeModel: Model | null,
+  search = '',
+  fetchImpl?: (url: string) => unknown,
+  /** Runs the feature-gated script against this stored gate value. */
+  gate?: { stored: string | null },
+) {
   const requested: string[] = [];
   const window: { __infxEarlyFetch?: EarlyFetchRegistry } = {};
   const fetch = (url: string) => {
     requested.push(url);
     return fetchImpl ? fetchImpl(url) : Promise.resolve(new Response('[]'));
   };
-  runInNewContext(inferenceEarlyFetch(routeModel).script, {
+  runInNewContext(inferenceEarlyFetch(routeModel, gate !== undefined).script, {
     window,
     fetch,
     location: { search },
     performance: { now: () => 5 },
     URLSearchParams,
+    localStorage: {
+      getItem: (key: string) => (key === FEATURE_GATE_KEY ? (gate?.stored ?? null) : null),
+    },
   });
   return { requested, registry: window.__infxEarlyFetch ?? {} };
 }
@@ -115,6 +126,58 @@ describe('inference early fetch script', () => {
         throw new TypeError('fetch is not a function');
       }),
     ).not.toThrow();
+  });
+});
+
+describe('feature-gated early fetch script', () => {
+  const unlocked = { stored: '1' };
+  const fallback = initialRequestedModel(undefined, '/pwx');
+
+  it('puts no preload in the HTML, where a locked visitor would fetch it', () => {
+    expect(inferenceEarlyFetch(null, true).preloads).toEqual([]);
+  });
+
+  it.each([
+    ['no stored gate', null],
+    ['a stored value other than the unlock', 'true'],
+  ])('requests nothing with %s', (_case, stored) => {
+    const { requested, registry } = runScript(null, '?g_model=DeepSeek-R1-0528', undefined, {
+      stored,
+    });
+    expect(requested).toEqual([]);
+    expect(registry).toEqual({});
+  });
+
+  it('requests nothing when storage is unavailable', () => {
+    const requested: string[] = [];
+    runInNewContext(inferenceEarlyFetch(null, true).script, {
+      window: {},
+      fetch: (url: string) => requested.push(url),
+      location: { search: '' },
+    });
+    expect(requested).toEqual([]);
+  });
+
+  it('requests the provider fallback model without a g_model', () => {
+    expect(runScript(null, '?i_metric=y_measuredAvgPower', undefined, unlocked).requested).toEqual([
+      AVAILABILITY,
+      latest(fallback),
+    ]);
+  });
+
+  it('requests an explicit g_model instead of the fallback', () => {
+    expect(runScript(null, '?g_model=DeepSeek-R1-0528', undefined, unlocked).requested).toEqual([
+      AVAILABILITY,
+      latest('DeepSeek-R1-0528'),
+    ]);
+  });
+
+  it.each([
+    ['an unknown model', '?g_model=Not-A-Model'],
+    ['a pinned run date', '?g_rundate=2026-05-20'],
+    ['a favorite preset', '?preset=gb200-vs-b200'],
+  ])('requests only availability for %s', (_case, search) => {
+    expect(runScript(null, search, undefined, unlocked).requested).toEqual([AVAILABILITY]);
   });
 });
 

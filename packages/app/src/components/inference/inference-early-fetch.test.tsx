@@ -20,6 +20,12 @@ describe('InferenceEarlyFetch', () => {
     expect(html).toContain('<script id="inference-early-fetch">');
   });
 
+  it('puts only the script in the server HTML of a feature-gated page', () => {
+    const html = renderToString(<InferenceEarlyFetch routeModel={null} featureGated />);
+    expect(html).not.toContain('rel="preload"');
+    expect(html).toContain('<script id="inference-early-fetch">');
+  });
+
   it('renders nothing on a client navigation', () => {
     const container = document.createElement('div');
     document.body.append(container);
