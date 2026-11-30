@@ -80,7 +80,7 @@ const STRINGS = {
     optimal: 'Optimal Only',
     optimalHelp:
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
-    labels: 'Deployment labels',
+    labels: 'Deployment Labels',
     singleDeployment:
       'Each hardware has one measured deployment for this workload so far. Frontier curves appear once more GPU counts are measured.',
     noData:
