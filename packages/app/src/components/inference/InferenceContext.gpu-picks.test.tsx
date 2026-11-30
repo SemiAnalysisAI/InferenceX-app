@@ -67,10 +67,13 @@ const fetchMock = vi.fn((input: string) => {
 let actions: InferenceActionsContextType | null = null;
 let selectedGPUs: string[] = [];
 let availableGPUs: string[] = [];
+const comparisonDateValues = new Set<unknown>();
 
 function Probe() {
   actions = useInferenceActions();
-  selectedGPUs = useInferenceFilters().selectedGPUs;
+  const filters = useInferenceFilters();
+  selectedGPUs = filters.selectedGPUs;
+  comparisonDateValues.add(filters.selectedDates).add(filters.selectedDateRange);
   availableGPUs = useInferenceData().availableGPUs.map((gpu) => gpu.value);
   return null;
 }
@@ -126,6 +129,15 @@ afterEach(() => {
   container.remove();
   client.clear();
   unstubAllGlobals();
+});
+
+describe('comparison dates without a GPU selection', () => {
+  // A replaced empty value reruns the row transform and redraws the chart right after mount.
+  it('keep one empty list and one empty range while the page mounts', async () => {
+    comparisonDateValues.clear();
+    await mount(Scenario.EightK_OneK);
+    expect(comparisonDateValues.size).toBe(2);
+  });
 });
 
 // A false result keeps the GPU select from showing picks the app does not commit as given.

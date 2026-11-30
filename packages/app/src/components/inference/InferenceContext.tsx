@@ -1539,8 +1539,11 @@ export function InferenceProvider({
   useEffect(() => {
     if (!gpuUrlHydrated) return;
     if (selectedGPUs.length === 0) {
-      setSelectedDateRange({ startDate: '', endDate: '' });
-      setSelectedDates([]);
+      // Empty values keep their identity: a new one reruns the row transform and the chart.
+      setSelectedDateRange((range) =>
+        range.startDate || range.endDate ? { startDate: '', endDate: '' } : range,
+      );
+      setSelectedDates((dates) => (dates.length > 0 ? [] : dates));
       setUserCosts(null);
     }
   }, [gpuUrlHydrated, selectedGPUs]);
