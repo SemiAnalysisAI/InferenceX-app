@@ -309,6 +309,7 @@ export async function POST(request: Request) {
   try {
     let saved: StoredArtifact | null;
     let receipt: VideoPublicationReceipt | null;
+    let selectedArtifactIds: number[] | null = null;
     if (merge === null) {
       // A republish reads storage alone, so it outlives the GitHub copy of the artifact.
       const stored = await storedArtifacts(runId);
@@ -337,6 +338,7 @@ export async function POST(request: Request) {
           { error: 'Merge run does not authorize publishing this run' },
           { status: 403, headers },
         );
+      selectedArtifactIds = selection.map((item) => item.artifact.id);
       const selected = selection.find((item) => item.artifact.id === Number(artifactId));
       if (!selected)
         return NextResponse.json(
@@ -374,7 +376,8 @@ export async function POST(request: Request) {
       (stored) => stored?.pairs.length ?? null,
       () => 'failed' as const,
     );
-    return NextResponse.json({ ...receipt, quality }, { headers });
+    // The publication job checks that it published every artifact the selection names.
+    return NextResponse.json({ ...receipt, quality, selectedArtifactIds }, { headers });
   } catch {
     return NextResponse.json(
       { error: 'Video publication failed; retry the exact source artifact' },

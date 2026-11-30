@@ -550,7 +550,7 @@ describe('explicit H3 publication', () => {
     mocked(readVideoPublication).mockResolvedValue(receipt as never);
     const result = await republish();
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: null });
+    expect(await result.json()).toEqual({ ...receipt, quality: null, selectedArtifactIds: null });
     expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
     expect(storeVideoArtifact).not.toHaveBeenCalled();
     expect(approveVideoPublication).not.toHaveBeenCalled();
@@ -562,10 +562,15 @@ describe('explicit H3 publication', () => {
     mocked(readStoredArtifact).mockResolvedValue(saved as never);
     mocked(approveVideoPublication).mockResolvedValue(receipt as never);
     mocked(publishVideoQuality).mockRejectedValueOnce(new Error('quality listing failed'));
-    mockGithub();
+    mockGithub({ selection: { artifacts: [entry(artifact.name), entry(unselected.name)] } });
     const result = await POST(post(mergeBody));
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: 'failed' });
+    // Every artifact of the selection is named, so the job can tell a partial publication.
+    expect(await result.json()).toEqual({
+      ...receipt,
+      quality: 'failed',
+      selectedArtifactIds: [artifact.id, unselected.id],
+    });
     expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
   });
 
