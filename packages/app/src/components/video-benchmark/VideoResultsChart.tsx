@@ -917,7 +917,9 @@ export default function VideoResultsChart({
           getColor: (key) => lineColors.get(key) ?? 'var(--foreground)',
           getStrokeDasharray: (key) => lineDashes.get(key) ?? 'none',
           strokeWidth: 2,
-          curve: curveLinear,
+          // A history line joins runs in time order, so x can turn back; a frontier keeps the
+          // layer's monotone curve, as on the inference chart.
+          curve: history ? curveLinear : undefined,
         },
       },
       {
