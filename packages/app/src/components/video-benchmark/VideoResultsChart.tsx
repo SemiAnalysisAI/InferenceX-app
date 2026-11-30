@@ -72,7 +72,7 @@ import { resultsNumber as n } from './VideoResultsCharts';
 
 export const VIDEO_RESULTS_CHART_ID = 'video-results-chart';
 
-const STRINGS = {
+export const STRINGS = {
   en: {
     gpus: (count: number | null) => (count === null ? 'GPU count not recorded' : `${count} GPU`),
     noMatchedRun: 'no matched run',

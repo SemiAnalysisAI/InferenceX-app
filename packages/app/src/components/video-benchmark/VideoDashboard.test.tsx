@@ -151,6 +151,13 @@ const openPoint = async (hardware: string, overlay = false) => {
   );
 };
 const toggleHardware = (hardware: string) => click(get(`label[for="checkbox-${hardware}"]`));
+/** A chart point as its table row names it: "b200", or "b200 · unofficial" for a named run. */
+const drawnChip = (point: HTMLElement) =>
+  point.dataset.overlay === 'true'
+    ? `${point.dataset.hardware} · unofficial`
+    : point.dataset.hardware;
+const tableRows = (table: Element) => $$<HTMLTableRowElement>('tbody tr', table);
+const rowChip = (row: HTMLTableRowElement) => row.cells[0].textContent.toLowerCase();
 const chooseEngine = (label: string) =>
   click(contains('button', label, get('[data-testid="results-engine"]')));
 const plottedY = (hardware: string) =>
@@ -989,5 +996,27 @@ describe('VideoGenX Results', () => {
     toggleHardware('b200');
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect($('[data-testid="video-results-detail"]')).toBeNull();
+  });
+
+  it('lists the plotted deployments, a named run’s included, in the Table view', async () => {
+    await mount({
+      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
+      editPage: addNamedRun,
+    });
+    await eventually(() => expect(points('[data-overlay="true"]')).toHaveLength(1));
+    const drawn = points().map(drawnChip).toSorted();
+    const named = datum<{ key: string }>(points('[data-overlay="true"]')[0]).key;
+    click(get('[data-testid="results-table-view-btn"]'));
+    const rows = await eventually(() => tableRows(get('[data-testid="video-results-table"]')));
+    expect($('[data-testid="video-results-chart"]')).toBeNull();
+    expect(rows.map(rowChip).toSorted()).toEqual(drawn);
+    click(
+      get(
+        '[data-testid="video-results-table-telemetry"]',
+        rows.find((row) => rowChip(row) === 'b200 · unofficial'),
+      ),
+    );
+    await eventually(() => expect(searchParam('r_point')).toBe(named));
+    expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
+import { BarChart3, ChevronRight, Table2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import {
   Activity,
   Children,
@@ -23,6 +24,7 @@ import { useThemeColors } from '@/hooks/useThemeColors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { Button } from '@/components/ui/button';
 import { ShareButton } from '@/components/ui/share-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { ControlPanel } from '@/components/ui/control-panel';
@@ -161,6 +163,9 @@ const STRINGS = {
     sources: 'Read-only data',
     api: 'View API',
     csv: 'Download CSV',
+    viewMode: 'View mode',
+    chart: 'Chart',
+    table: 'Table',
   },
   zh: {
     title: 'VideoGenX',
@@ -222,9 +227,16 @@ const STRINGS = {
     sources: '只读数据',
     api: '视图 API',
     csv: '下载 CSV',
+    viewMode: '视图模式',
+    chart: '图表',
+    table: '表格',
   },
 };
 const subscribe = () => () => {};
+/** Read on first use, as the inference page reads its table, so the page's first load does not carry it. */
+const VideoResultsTable = dynamic(() => import('./VideoResultsTable'), {
+  loading: () => <Skeleton className="mt-3 h-64 w-full" />,
+});
 
 function MetricSelect({
   id,
@@ -314,6 +326,7 @@ export default function VideoDashboard({
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const [view, setView] = useState<'chart' | 'table'>('chart');
   /** The chart points the clip stage plays, which the chart badges. */
   const [stagePair, setStagePair] = useState<StagePair>({
     playing: null,
@@ -400,6 +413,7 @@ export default function VideoDashboard({
     },
     [commit],
   );
+  const openFromTable = useCallback((key: string) => openPoint(key, 'table'), [openPoint]);
   const closeDetail = useCallback(
     (anchor: string | null = null) => {
       pendingAnchor.current = anchor;
@@ -575,13 +589,17 @@ export default function VideoDashboard({
   );
   const chipHistory = compareConfigs.length > 0;
   const xMetric = plottedXMetric(state.xMetric, chipHistory);
+  const drawnSeries = useMemo(
+    () =>
+      resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state).filter(
+        (item) => !hidden.has(item.hardwareKey),
+      ),
+    [deploymentCells, chipHistory, projection.history, state, hidden],
+  );
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
-    () =>
-      resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state)
-        .filter((item) => !hidden.has(item.hardwareKey))
-        .flatMap((item) => item.points.map(({ cell }) => cell.point)),
-    [deploymentCells, chipHistory, projection.history, state, hidden],
+    () => drawnSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
+    [drawnSeries],
   );
   const deploymentPoints = useMemo(
     () => [...deploymentCells, ...projection.history].map((cell) => cell.point),
@@ -629,7 +647,7 @@ export default function VideoDashboard({
   const model = deploymentCells[0]?.metadata.model ?? state.model ?? s.title;
   const csvUrl = `${apiUrl}&format=csv`;
   const heading = (
-    <div className="min-w-0 pr-0 md:pr-56">
+    <div className="min-w-0 pr-0 md:pr-64">
       <Heading as="h2" level="card" id="video-results-chart-title">
         {model} · {RESULTS_Y_METRICS[state.yMetric].label[locale]}
         {/* A phone leaves the x metric to the axis title right under the plot. */}
@@ -642,6 +660,16 @@ export default function VideoDashboard({
     </div>
   );
 
+  const costContext = (
+    <VideoCostContext
+      state={state}
+      onUpdate={update}
+      hardwareKeys={roster.filter(
+        (key) => !hidden.has(key) && deploymentCells.some((cell) => cell.point.hardwareKey === key),
+      )}
+      date={projection.run?.date ?? null}
+    />
+  );
   const workloadLine = workloadLabel && [workloadLabel, ...engines.map(engineLabel)].join(' · ');
 
   return (
@@ -1023,7 +1051,32 @@ export default function VideoDashboard({
             analyticsPrefix="video_results"
             setIsLegendExpanded={setLegendExpanded}
             exportFileName="videogenx-results"
-            hideImageExport={firstLoad}
+            hideImageExport={firstLoad || view === 'table'}
+            leadingControls={
+              <SegmentedToggle
+                value={view}
+                options={[
+                  {
+                    value: 'chart',
+                    label: s.chart,
+                    icon: <BarChart3 className="size-3.5" />,
+                    testId: 'results-chart-view-btn',
+                  },
+                  {
+                    value: 'table',
+                    label: s.table,
+                    icon: <Table2 className="size-3.5" />,
+                    testId: 'results-table-view-btn',
+                  },
+                ]}
+                onValueChange={(next) => {
+                  setView(next);
+                  track('video_results_view_changed', { view: next });
+                }}
+                ariaLabel={s.viewMode}
+                testId="results-view-toggle"
+              />
+            }
             onExportCsv={() => {
               const link = document.createElement('a');
               link.href = csvUrl;
@@ -1036,41 +1089,44 @@ export default function VideoDashboard({
               data-testid="video-results-chart-card"
               data-stale={(loading && !firstLoad) || undefined}
             >
-              <VideoResultsChart
-                cells={deploymentCells}
-                history={chipHistory ? projection.history : null}
-                roster={roster}
-                state={state}
-                colorFor={colorFor}
-                labels={labels}
-                onLabelsChange={setLabels}
-                legendExpanded={legendExpanded}
-                onLegendExpandedChange={setLegendExpanded}
-                onUpdate={updateSeries}
-                onOpen={openPoint}
-                clipLink={clipLink}
-                loading={firstLoad}
-                phone={phone}
-                heading={heading}
-                lossyNote={
-                  <LossyQualityHint
-                    pair={lossyPair}
-                    onSeeChanges={({ lossy }) => showOnStage(lossy, 'twin')}
-                  />
-                }
-                footer={
-                  <VideoCostContext
+              {view === 'table' && !firstLoad ? (
+                <div>
+                  {/* As the chart's caption, so a phone's chart buttons stay under the title. */}
+                  <figcaption>{heading}</figcaption>
+                  <VideoResultsTable
+                    series={drawnSeries}
                     state={state}
-                    onUpdate={update}
-                    hardwareKeys={roster.filter(
-                      (key) =>
-                        !hidden.has(key) &&
-                        deploymentCells.some((cell) => cell.point.hardwareKey === key),
-                    )}
-                    date={projection.run?.date ?? null}
+                    history={chipHistory}
+                    onOpen={openFromTable}
                   />
-                }
-              />
+                  <div className="mt-3">{costContext}</div>
+                </div>
+              ) : (
+                <VideoResultsChart
+                  cells={deploymentCells}
+                  history={chipHistory ? projection.history : null}
+                  roster={roster}
+                  state={state}
+                  colorFor={colorFor}
+                  labels={labels}
+                  onLabelsChange={setLabels}
+                  legendExpanded={legendExpanded}
+                  onLegendExpandedChange={setLegendExpanded}
+                  onUpdate={updateSeries}
+                  onOpen={openPoint}
+                  clipLink={clipLink}
+                  loading={firstLoad}
+                  phone={phone}
+                  heading={heading}
+                  lossyNote={
+                    <LossyQualityHint
+                      pair={lossyPair}
+                      onSeeChanges={({ lossy }) => showOnStage(lossy, 'twin')}
+                    />
+                  }
+                  footer={costContext}
+                />
+              )}
             </div>
             <hr className="my-6 border-border-alt max-md:hidden" />
             <VideoResultsClips
