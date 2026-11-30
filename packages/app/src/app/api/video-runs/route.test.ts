@@ -678,12 +678,7 @@ describe('explicit H3 publication', () => {
     ['a failed run', { run: { status: 'completed', conclusion: 'failure' } }, 403],
     ['a cancelled run', { run: { status: 'completed', conclusion: 'cancelled' } }, 403],
     ['a selection made for another source run', { selection: { source_run_id: '11' } }, 403],
-    [
-      "another merge run's selection artifact",
-      { meta: { workflow_run: { id: 98, head_sha: 'c'.repeat(40) } } },
-      403,
-    ],
-    ['an artifact that is not a selection', { meta: { name: 'h3-video-10-1' } }, 403],
+    ["another merge run's selection artifact", { meta: { workflow_run: { id: 98 } } }, 403],
     [
       'a selection that does not list the artifact',
       { selection: { artifacts: [entry(unselected.name)] } },

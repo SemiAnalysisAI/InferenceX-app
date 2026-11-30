@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'bun:test';
 import { publishVideoResults, type VideoPublicationRequest } from './video-publication';
 
+const republish = { mergeRunId: null, selectionArtifactId: null };
+
 describe('explicit video publication job', () => {
   it('submits only unique artifacts from the selected source run, including an existing index', async () => {
     const get = vi.fn().mockResolvedValue({
@@ -45,12 +47,12 @@ describe('explicit video publication job', () => {
     // Null is the App's answer for an artifact it never approved: nothing is published.
     const post = vi.fn().mockResolvedValue(null);
     const input = { get, post, runId: '10', onStored: vi.fn() };
-    await expect(
-      publishVideoResults({ ...input, merge: { mergeRunId: null, selectionArtifactId: null } }),
-    ).rejects.toThrow('The App published no H3 artifact of the source run');
+    await expect(publishVideoResults({ ...input, merge: republish })).rejects.toThrow(
+      'The App published no H3 artifact of the source run',
+    );
     expect(post.mock.calls.map(([body]) => body)).toEqual([
-      { runId: '10', artifactId: '20', mergeRunId: null, selectionArtifactId: null },
-      { runId: '10', artifactId: '21', mergeRunId: null, selectionArtifactId: null },
+      { runId: '10', artifactId: '20', ...republish },
+      { runId: '10', artifactId: '21', ...republish },
     ]);
     expect(input.onStored).not.toHaveBeenCalled();
   });
@@ -77,13 +79,7 @@ describe('explicit video publication job', () => {
       });
     const onStored = vi.fn();
     await expect(
-      publishVideoResults({
-        get,
-        post,
-        runId: '10',
-        merge: { mergeRunId: null, selectionArtifactId: null },
-        onStored,
-      }),
+      publishVideoResults({ get, post, runId: '10', merge: republish, onStored }),
     ).rejects.toThrow('1 video publications failed');
     expect(onStored).toHaveBeenCalledExactlyOnceWith('10', '21', 1, 'failed');
   });
@@ -92,13 +88,7 @@ describe('explicit video publication job', () => {
     const get = vi.fn().mockResolvedValue({ artifacts: [] });
     const post = vi.fn();
     await expect(
-      publishVideoResults({
-        get,
-        post,
-        runId: '10',
-        merge: { mergeRunId: null, selectionArtifactId: null },
-        onStored: vi.fn(),
-      }),
+      publishVideoResults({ get, post, runId: '10', merge: republish, onStored: vi.fn() }),
     ).rejects.toThrow('No H3 artifact');
     expect(post).not.toHaveBeenCalled();
   });
