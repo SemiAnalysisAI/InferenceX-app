@@ -651,10 +651,15 @@ describe('explicit H3 publication', () => {
     mocked(approveVideoPublication).mockResolvedValue(receipt as never);
     mocked(publishVideoQuality).mockResolvedValueOnce({ pairs: [{}, {}] } as never);
     await GET(request('?format=history'));
-    mockGithub();
+    mockGithub({ selection: { artifacts: [entry(artifact.name), entry(unselected.name)] } });
     const result = await POST(post(mergeBody));
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: 2 });
+    // Every artifact of the selection is named, so the job can tell a partial publication.
+    expect(await result.json()).toEqual({
+      ...receipt,
+      quality: 2,
+      selectedArtifactIds: [artifact.id, unselected.id],
+    });
     expect(readStoredArtifact).toHaveBeenCalledWith('10', artifact);
     // The digests come from the selection the merge run uploaded; the request carries none.
     expect(approveVideoPublication).toHaveBeenCalledWith(
@@ -747,7 +752,7 @@ describe('explicit H3 publication', () => {
     mocked(readVideoPublication).mockResolvedValue(receipt as never);
     const result = await republish();
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: null });
+    expect(await result.json()).toEqual({ ...receipt, quality: null, selectedArtifactIds: null });
     expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
     expect(storeVideoArtifact).not.toHaveBeenCalled();
     expect(approveVideoPublication).not.toHaveBeenCalled();
@@ -782,7 +787,11 @@ describe('explicit H3 publication', () => {
     mockGithub();
     const result = await POST(post(mergeBody));
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: 'failed' });
+    expect(await result.json()).toEqual({
+      ...receipt,
+      quality: 'failed',
+      selectedArtifactIds: [artifact.id],
+    });
     expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
   });
 
