@@ -47,6 +47,14 @@ export const RUN_FRAMEWORK_OVERRIDES: readonly RunFrameworkOverride[] = [
     from: 'dynamo-vllm',
     to: 'vllm',
   },
+  {
+    id: 'run-45958041926-glm52-mi355x-infera-sglang',
+    reason:
+      'InferenceX PR #5138 ran every GLM-5.2 MXFP4 MI355X AgentX point on stock SGLang: the PD points start sglang.launch_server workers through the Infera registering launcher behind infera-router, and the aggregated points serve SGLang directly. The sweep declared framework infera-sglang; before merge the PR relabeled both config keys framework sglang (router infera-router) under the one-curve-per-engine naming rule and reused this run.',
+    githubRunId: 45958041926,
+    from: 'infera-sglang',
+    to: 'sglang',
+  },
 ];
 
 /**

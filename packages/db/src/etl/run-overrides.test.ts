@@ -989,6 +989,44 @@ describe('RUN_FRAMEWORK_OVERRIDES', () => {
     expect(() => validateRunBackfills()).not.toThrow();
   });
 
+  it('reassigns the GLM-5.2 MI355X Infera run from infera-sglang to sglang', () => {
+    const run = 45958041926;
+    expect(resolveRunFramework(run, 'infera-sglang')).toEqual({
+      framework: 'sglang',
+      overrideId: 'run-45958041926-glm52-mi355x-infera-sglang',
+    });
+    expect(resolveRunFramework(run, 'sglang')).toEqual({ framework: 'sglang', overrideId: null });
+    expect(resolveRunFramework(run + 1, 'infera-sglang')).toEqual({
+      framework: 'infera-sglang',
+      overrideId: null,
+    });
+    const changelogs = [
+      {
+        baseRef: 'a',
+        headRef: 'b',
+        entries: [
+          {
+            configKeys: [
+              'glm5.2-fp4-mi355x-infera-sglang-agentic',
+              'glm5.2-fp4-mi355x-infera-sglang-agentic-disagg',
+            ],
+            description: 'x',
+            prLink: null,
+            evalsOnly: false,
+            appendOnly: false,
+          },
+        ],
+      },
+    ];
+    const result = applyRunFrameworkOverridesToChangelogs(run, changelogs);
+    expect(result.overrideIds).toEqual(['run-45958041926-glm52-mi355x-infera-sglang']);
+    expect(result.changelogs[0].entries[0].configKeys).toEqual([
+      'glm5.2-fp4-mi355x-sglang-agentic',
+      'glm5.2-fp4-mi355x-sglang-agentic-disagg',
+    ]);
+    expect(() => validateRunBackfills()).not.toThrow();
+  });
+
   it('rewrites only the framework segment of a changelog config key', () => {
     expect(
       rewriteConfigKeyFramework('qwen3.5-fp8-tpuv7-vllm-agentic-xpyd-mtp', 'vllm', 'llmd-vllm'),
