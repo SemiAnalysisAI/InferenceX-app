@@ -24,5 +24,7 @@ describe('video hardware mapping', () => {
     expect(costPerGpuHour('h200', 'h')).toBe(1.22);
     expect(costPerGpuHour('h200', 'r')).toBe(2.9);
     expect(costPerGpuHour('unknown', 'h')).toBeNull();
+    expect(costPerGpuHour('a100', 'h')).toBe(0.78);
+    expect(costPerGpuHour('a100', 'r')).toBeNull();
   });
 });

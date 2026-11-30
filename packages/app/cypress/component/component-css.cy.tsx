@@ -16,7 +16,13 @@ import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header
 import { Button } from '@/components/ui/button';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import {
+  TOOLTIP_DELAY_MS,
+  TooltipContent,
+  TooltipProvider,
+  TooltipRoot,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { CopyableCodeBlock } from '@/components/ui/copyable-code-block';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
@@ -388,6 +394,35 @@ describe('component CSS harness', () => {
     cy.contains('label', 'Benchmark date').click();
     cy.focused().should('have.id', 'help-example');
     cy.get('@submit').should('not.have.been.called');
+  });
+
+  it('holds the first tooltip back and opens its neighbour at once', () => {
+    cy.mount(
+      <TooltipProvider>
+        <TooltipRoot>
+          <TooltipTrigger asChild>
+            <button type="button">Throughput</button>
+          </TooltipTrigger>
+          <TooltipContent>Output tokens per second per chip</TooltipContent>
+        </TooltipRoot>
+        <TooltipRoot>
+          <TooltipTrigger asChild>
+            <button type="button">Cost</button>
+          </TooltipTrigger>
+          <TooltipContent>Dollars per million output tokens</TooltipContent>
+        </TooltipRoot>
+      </TooltipProvider>,
+    );
+    cy.clock(Date.now(), ['setTimeout', 'clearTimeout']);
+    cy.contains('button', 'Throughput').trigger('pointermove', { pointerType: 'mouse' });
+    cy.tick(TOOLTIP_DELAY_MS - 1);
+    cy.get('[role="tooltip"]').should('not.exist');
+    cy.tick(1);
+    cy.contains('[role="tooltip"]', 'Output tokens per second per chip').should('exist');
+
+    cy.contains('button', 'Cost').trigger('pointermove', { pointerType: 'mouse' });
+    cy.contains('[role="tooltip"]', 'Dollars per million output tokens').should('exist');
+    cy.contains('[role="tooltip"]', 'Output tokens per second per chip').should('not.exist');
   });
 
   it('keeps tapped help readable inside a narrow viewport', () => {

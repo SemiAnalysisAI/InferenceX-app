@@ -122,7 +122,7 @@ async function overviewResponse(request: NextRequest) {
       apiVersion: 'v1',
       ...projection,
       clipQuality,
-      params: { ...projection.state, view: 'overview' },
+      params: { ...projection.state, precisions: projection.precisions, view: 'overview' },
       coverage: {
         pagesRead,
         maxPages: VIDEO_HISTORY_MAX_PAGES,

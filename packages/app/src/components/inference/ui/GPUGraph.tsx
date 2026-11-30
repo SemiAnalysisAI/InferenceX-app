@@ -22,11 +22,14 @@ import { InlineNudgeSlot } from '@/components/nudges/inline-nudge-slot';
 import { EngineComparisonConflictNotice } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import { NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
 import { Button } from '@/components/ui/button';
-import { OFFICIAL_PREVIEW_SERIES } from '@/components/ui/official-preview-notice';
+import {
+  OFFICIAL_PREVIEW_SERIES,
+  selectPreviewSeries,
+} from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import { getHardwareConfig, hardwareKeyMatchesAnyBase } from '@/lib/catalog/constants';
+import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getInferenceHardwareConfig, getOverlayLineLabel } from '@/lib/benchmarks/inference-labels';
-import { getChartWatermark, Sequence } from '@/lib/catalog/data-mappings';
+import { getChartWatermark, Scenario } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { formatNumber, getDisplayLabel, updateRepoUrl } from '@/lib/shared/utils';
 import { perfRulerAxisMetricKey, usePerfRulerAxisReset } from '@/hooks/usePerfRulerAxisReset';
@@ -120,6 +123,7 @@ import {
 import {
   keepPointLabelsInPlot,
   parallelismLabelBoxes,
+  pillObstacles,
   placeLineLabels,
   renderLineLabels,
   updateRenderedLineLabels,
@@ -252,7 +256,7 @@ const GPUGraph = React.memo(
       selectedGPUs,
       selectedDateRange,
       selectedDates,
-      selectedSequence,
+      selectedScenario,
       quickFilters,
       activeDates,
       lockedFrameworks,
@@ -320,7 +324,7 @@ const GPUGraph = React.memo(
       quickFilters.deployment.length +
       quickFilters.power.length +
       (quickFilters.topologies?.length ?? 0) +
-      (selectedSequence === Sequence.AgenticTraces ? 0 : quickFilters.spec.length);
+      (selectedScenario === Scenario.AgenticTraces ? 0 : quickFilters.spec.length);
     const clearQuickFilters = useCallback(() => {
       setQuickFilterVendors([]);
       setQuickFilterFrameworks([]);
@@ -492,12 +496,10 @@ const GPUGraph = React.memo(
         };
       });
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewPoints = officialPoints.filter((point) =>
-          hardwareKeyMatchesAnyBase(String(point.hwKey), previewConfig.baseGpuKeys),
-        );
-        if (previewPoints.length === 0) continue;
+        const previewSeries = selectPreviewSeries(officialPoints, previewConfig.baseGpuKeys);
+        if (previewSeries === null) continue;
 
-        const hwKey = String(previewPoints[0]!.hwKey);
+        const { hwKey, points: previewPoints } = previewSeries;
         const colorEntry = allGraphs.find(
           (entry) => entry.hwKey === hwKey && activeDates.has(entry.id),
         );
@@ -733,7 +735,7 @@ const GPUGraph = React.memo(
             seriesAttribute: 'data-graph-id',
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
-            labelEverySeries: ctx.surface === 'export',
+            labelEverySeries: true,
           });
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
@@ -747,6 +749,7 @@ const GPUGraph = React.memo(
             seriesAttribute: 'data-graph-id',
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
+            labelEverySeries: true,
           });
           zoomGroup.selectAll('.line-label').raise();
         },
@@ -759,6 +762,7 @@ const GPUGraph = React.memo(
           updateRenderedLineLabels(zoomGroup, labels, {
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
+            labelEverySeries: true,
           });
         },
       };
@@ -1006,6 +1010,7 @@ const GPUGraph = React.memo(
           const layouts = computePerfRulerLabelLayouts(geometries, {
             chartWidth: width,
             chartHeight: height,
+            obstacles: pillObstacles(zoomGroup),
           });
           for (const [index, ruler] of state.rulers.entries()) {
             const geometry = geometries[index];
@@ -1085,6 +1090,8 @@ const GPUGraph = React.memo(
       getDisplaySelection,
       perfRulerMode,
       perfRulerState,
+      showLineLabels,
+      showFrameworkLabel,
       drawPerfRuler,
       dataIdentity,
       rooflines,
@@ -1290,6 +1297,7 @@ const GPUGraph = React.memo(
               },
               hide: () => zoomGroup.select('.ruler-group').style('display', 'none'),
             },
+            shouldPinPoint: () => !perfRulerRef.current.mode,
             onClick: (point) => {
               const ruler = perfRulerRef.current;
               if (ruler.mode) {
@@ -1575,6 +1583,7 @@ const GPUGraph = React.memo(
               sel.select('.visible-shape') as any,
               getShapeKeyForPrecision(d.precision, selectedPrecisions),
             ),
+          shouldPinPoint: () => !perfRulerRef.current.mode,
           onPointClick: (d: InferenceData) => {
             const ruler = perfRulerRef.current;
             if (ruler.mode) {

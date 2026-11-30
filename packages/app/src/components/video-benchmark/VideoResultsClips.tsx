@@ -54,7 +54,7 @@ import {
   type ResultsClipSide,
 } from './results-clips';
 import { RESULTS_HARDWARE } from './points';
-import { resultMetadata, type ResultCell } from './results';
+import { precisionTag, resultMetadata, type ResultCell } from './results';
 import { videoClipSourceKey as sourceKey, type VideoInitialData } from './initial-data';
 import QualityMethod from './QualityMethod';
 import { cost as dollarsOf, reading as figuresOf } from './format';
@@ -266,8 +266,12 @@ interface Selection {
   prompt: string | null;
 }
 
-/** "FirstBlockCache + Sol-Attn" for a lossy side, so it never reads as its lossless twin. */
-const lossyVariant = (p: VideoPoint) => (isLossy(p) ? (lossyLabel(optimizationsOf(p)) ?? '') : '');
+/**
+ * "FirstBlockCache + Sol-Attn" for a lossy side, so it never reads as its lossless twin, and
+ * "FP8" for a side that is not at the BF16 reference's precision.
+ */
+const variantLabel = (p: VideoPoint) =>
+  [precisionTag(p), isLossy(p) ? lossyLabel(optimizationsOf(p)) : null].filter(Boolean).join(' · ');
 
 /** A point's published clips; null when its run stored none. Throws when the read fails. */
 async function readSide(
@@ -634,7 +638,7 @@ export default function VideoResultsClips({
     };
   };
   const a: StageClip | null = point
-    ? pointSide(point, clip, subject.pending, lossyVariant(point))
+    ? pointSide(point, clip, subject.pending, variantLabel(point))
     : null;
   const b: StageClip =
     !option || option.kind === 'reference'
@@ -654,7 +658,9 @@ export default function VideoResultsClips({
             other,
             otherClip,
             otherSide === undefined,
-            option.kind === 'twin' ? s.lossless : lossyVariant(other),
+            option.kind === 'twin'
+              ? [precisionTag(other), s.lossless].filter(Boolean).join(' · ')
+              : variantLabel(other),
           )
         : {
             source: 'twin',
@@ -672,7 +678,7 @@ export default function VideoResultsClips({
   const configLabel = (p: VideoPoint) =>
     [
       hardwareLabel(p.hardwareKey ?? ''),
-      lossyVariant(p),
+      variantLabel(p),
       !diagnostic && unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
     ]
       .filter(Boolean)
@@ -684,14 +690,14 @@ export default function VideoResultsClips({
     });
     onSubjectChange(stagePointKey(p));
   };
-  const optionLabel = (item: StageOption) =>
-    item.kind === 'reference'
-      ? s.referenceShort
-      : item.kind === 'twin'
-        ? s.twin(hardwareLabel(nextHardware))
-        : item.value === nextHardware
-          ? `${hardwareLabel(item.value)} ${s.official}`
-          : hardwareLabel(item.value);
+  const optionLabel = (item: StageOption) => {
+    if (item.kind === 'reference') return s.referenceShort;
+    if (item.kind === 'twin') return s.twin(hardwareLabel(nextHardware));
+    const name = [hardwareLabel(item.value), item.point && precisionTag(item.point)]
+      .filter(Boolean)
+      .join(' · ');
+    return item.value === nextHardware ? `${name} ${s.official}` : name;
+  };
   return (
     <section
       id="comparison-clips"

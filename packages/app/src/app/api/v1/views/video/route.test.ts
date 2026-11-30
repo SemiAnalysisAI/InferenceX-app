@@ -341,6 +341,8 @@ describe('VideoGenX view API', () => {
       gpuCount: null,
       xMetric: 'p50',
       costBasis: 'participating',
+      // The resolved default, as the inference view returns its precisions.
+      precisions: ['bf16'],
     });
     const defaults = resultProjection(
       videoPoints([history]),
