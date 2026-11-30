@@ -6,6 +6,7 @@ import {
   type GpuPowerSeriesResponse,
 } from '@/components/gpu-power/power-series';
 import type { InferenceData } from '@/components/inference/types';
+import { matchesQuickFilters, type QuickFilters } from '@/components/inference/utils/quickFilters';
 import type { GpuPowerSeriesProjection } from '@/lib/power/power-series-projection';
 
 export const POWER_TIMELINE_METRIC_KEY = 'y_measuredPowerTimeline';
@@ -139,6 +140,55 @@ export function prioritizeRuns(
   return moved ? [...first, ...rest] : requests;
 }
 
+/** The most runs one timeline requests. */
+export const POWER_TIMELINE_MAX_RUNS = 4;
+
+export function runIdsOf(points: readonly InferenceData[]): Set<string> {
+  const ids = new Set<string>();
+  for (const point of points) {
+    const runId = runIdFromUrl(point.run_url);
+    if (runId) ids.add(runId);
+  }
+  return ids;
+}
+
+/**
+ * The runs the timeline requests, in sending order: overlay runs, then runs with a visible line,
+ * the focused run ahead of both, up to `POWER_TIMELINE_MAX_RUNS`.
+ */
+export function fetchedPowerTimelineRequests(
+  requests: PowerTimelineRequest[],
+  overlayRunIds: ReadonlySet<string>,
+  shownRunIds: ReadonlySet<string>,
+  focusRunId: string | null,
+): PowerTimelineRequest[] {
+  return prioritizeRun(
+    prioritizeRuns(prioritizeRuns(requests, overlayRunIds), shownRunIds),
+    focusRunId,
+  ).slice(0, POWER_TIMELINE_MAX_RUNS);
+}
+
+/** Whether the timeline plots `point` under the page's precision and quick filters. */
+export function plotsOnPowerTimeline(
+  point: InferenceData,
+  precisions: readonly string[],
+  quickFilters: QuickFilters,
+): boolean {
+  return (
+    point.measuredPowerTimeline !== undefined &&
+    precisions.includes(point.precision) &&
+    matchesQuickFilters(point, quickFilters)
+  );
+}
+
+/** The points drawn at `concurrency`; null keeps every load. */
+export function powerTimelinePointsAt<T extends { conc: number }>(
+  points: readonly T[],
+  concurrency: number | null,
+): T[] {
+  return points.filter((point) => concurrency === null || point.conc === concurrency);
+}
+
 export interface PowerTimelineTrace {
   key: string;
   point: InferenceData;
@@ -175,6 +225,54 @@ export function parsePowerTimelineParams(params: {
     utility: params.i_ptutility === '1',
     raw: params.i_ptraw === '1',
     concurrency: /^[1-9]\d{0,5}$/u.test(params.i_ptconc ?? '') ? Number(params.i_ptconc) : null,
+  };
+}
+
+type PowerTimelineParams = ReturnType<typeof parsePowerTimelineParams>;
+
+/**
+ * True when the PowerX timeline opens on the load most hardware shares: the URL names no load and
+ * no trace is focused, by the URL or by a point's "View power trace".
+ */
+export function opensOnSharedLoad(
+  view: Pick<PowerTimelineParams, 'concurrency' | 'focus'>,
+  requestedFocus: string | null,
+): boolean {
+  return view.concurrency === null && !view.focus && !requestedFocus;
+}
+
+/**
+ * The requests the PowerX timeline sends when it opens on `rows` with no unofficial-run overlay
+ * and no date comparison: the same rules the view applies, without its own state. `focus` is the
+ * trace a point's "View power trace" would open it on.
+ */
+export function planPowerTimelineOpening({
+  rows,
+  precisions,
+  quickFilters,
+  shownHwTypes,
+  view,
+  focus,
+}: {
+  rows: readonly InferenceData[];
+  precisions: readonly string[];
+  quickFilters: QuickFilters;
+  shownHwTypes: ReadonlySet<string>;
+  view: Pick<PowerTimelineParams, 'concurrency' | 'focus' | 'raw'>;
+  focus: string | null;
+}): { requests: PowerTimelineRequest[]; bucketSeconds: number | null } {
+  const plotted = rows.filter((point) => plotsOnPowerTimeline(point, precisions, quickFilters));
+  let concurrency = focus ? null : view.concurrency;
+  if (opensOnSharedLoad(view, focus)) concurrency = mostCoveredConcurrency(plotted);
+  const points = powerTimelinePointsAt(plotted, concurrency);
+  return {
+    requests: fetchedPowerTimelineRequests(
+      planPowerTimelineRequests(points),
+      new Set(),
+      runIdsOf(points.filter((point) => shownHwTypes.has(point.hwKey))),
+      traceKeyRunId(focus ?? view.focus),
+    ),
+    bucketSeconds: view.raw ? null : POWER_TIMELINE_BUCKET_SECONDS,
   };
 }
 

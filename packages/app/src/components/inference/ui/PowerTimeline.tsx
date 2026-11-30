@@ -1,7 +1,7 @@
 'use client';
 
 import * as d3 from 'd3';
-import { useQueries, type QueryFunctionContext, type UseQueryResult } from '@tanstack/react-query';
+import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import { ChartNoAxesCombined, ChevronDown, Loader2, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
@@ -23,13 +23,12 @@ import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { CONTROL_HEIGHT, SELECT_TRIGGER_STYLE } from '@/components/ui/control-styles';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useThemeColors } from '@/hooks/useThemeColors';
+import { powerSeriesQueryOptions } from '@/hooks/api/use-power-series';
 import { useUrlState } from '@/hooks/useUrlState';
 import { usePowerXSurface } from '@/components/inference/ui/powerx-surface';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
-import { ApiRequestError } from '@/lib/api/api-request-error';
 import { computeToggle } from '@/lib/shared/toggle-set';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
@@ -60,20 +59,23 @@ import PowerTimelineSummary from './PowerTimelineSummary';
 import {
   allGpuPool,
   consumePowerTraceFocus,
+  fetchedPowerTimelineRequests,
   groupPoolsBySize,
   hasPowerTimelineWindow,
   parsePowerTimelineParams,
   powerTimelineSampleX,
   joinPowerTimeline,
+  opensOnSharedLoad,
   planPowerTimelineRequests,
-  prioritizeRun,
-  prioritizeRuns,
+  plotsOnPowerTimeline,
   POWER_TIMELINE_BUCKET_SECONDS,
+  POWER_TIMELINE_MAX_RUNS,
   POWER_TIMELINE_SMOOTH_SECONDS,
+  powerTimelinePointsAt,
   powerTimelineStatus,
   rollingMean,
   spreadLabelYs,
-  runIdFromUrl,
+  runIdsOf,
   traceConfigLabel,
   traceKeyRunId,
   tracePools,
@@ -83,14 +85,12 @@ import {
   type PowerPoolRole,
   type PowerTimelineAxis,
   type PowerTimelineLines,
-  type PowerTimelineRequest,
   type PowerTimelineStatus,
   type PowerTimelineTrace,
   type WindowPhase,
   mostCoveredConcurrency,
 } from '../utils/powerTimeline';
 
-export const POWER_TIMELINE_MAX_RUNS = 4;
 const HIT_POINTS_PER_TRACE = 200;
 const MAX_LABELED_TRACES = 40;
 const CHART_HEIGHT = 600;
@@ -471,53 +471,6 @@ function PowerTimelineStatusPanel({
   );
 }
 
-/** ETag of each response held in the query cache, to ask the server whether it still stands. */
-const responseEtags = new WeakMap<GpuPowerSeriesResponse, string>();
-
-/**
- * `bucketSeconds` null reads the one-second series; a width reads its bucketed projection with
- * the statistics of each source's serving window. `held` is the response already in the query
- * cache for the same request: the server answers 304 while it is still current.
- */
-async function fetchPowerSeries(
-  request: PowerTimelineRequest,
-  bucketSeconds: number | null,
-  signal: AbortSignal,
-  held: GpuPowerSeriesResponse | undefined,
-): Promise<GpuPowerSeriesResponse> {
-  const params = new URLSearchParams({ runId: request.runId, series: 'power' });
-  if (request.prefix) params.set('prefix', request.prefix);
-  if (bucketSeconds !== null) params.set('bucketSeconds', String(bucketSeconds));
-  const url = `/api/gpu-metrics?${params.toString()}`;
-  const heldEtag = held && responseEtags.get(held);
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(heldEtag ? { 'If-None-Match': heldEtag } : {}),
-    },
-    body: JSON.stringify(
-      bucketSeconds === null
-        ? { sources: request.sources }
-        : { sources: request.sources, windows: request.windows },
-    ),
-    cache: 'no-store',
-    signal,
-  });
-  if (response.status === 304 && held) return held;
-  const body = (await response.json()) as GpuPowerSeriesResponse | { error: string };
-  if (!response.ok) {
-    throw new ApiRequestError(
-      'error' in body ? body.error : `HTTP ${response.status}`,
-      response.status,
-      url,
-    );
-  }
-  const etag = response.headers.get('ETag');
-  if (etag) responseEtags.set(body as GpuPowerSeriesResponse, etag);
-  return body as GpuPowerSeriesResponse;
-}
-
 function formatElapsed(totalSeconds: number): string {
   const seconds = Math.max(0, Math.round(totalSeconds));
   const h = Math.floor(seconds / 3600);
@@ -535,14 +488,6 @@ const LABEL_CHAR_WIDTH = 6.5;
 
 function baseHardware(hwKey: string): string {
   return hwKey.split('_')[0];
-}
-
-function runIdsOf(points: readonly InferenceData[]): Set<string> {
-  return new Set(
-    points
-      .map((point) => runIdFromUrl(point.run_url))
-      .filter((runId): runId is string => runId !== null),
-  );
 }
 
 function drawnPools(series: GpuPowerSeries): PowerPool[] {
@@ -980,10 +925,7 @@ export default function PowerTimeline({
   );
 
   const plotsHere = useCallback(
-    (point: InferenceData) =>
-      point.measuredPowerTimeline !== undefined &&
-      selectedPrecisions.includes(point.precision) &&
-      matchesQuickFilters(point, quickFilters),
+    (point: InferenceData) => plotsOnPowerTimeline(point, selectedPrecisions, quickFilters),
     [selectedPrecisions, quickFilters],
   );
   const measuredData = useMemo(() => data.filter(plotsHere), [data, plotsHere]);
@@ -1003,20 +945,14 @@ export default function PowerTimeline({
   // A shared or requested focus keeps every load so the focused trace stays drawn.
   // Picked while rendering: an effect would first commit every load and send its requests.
   const [autoConcurrencyPending, setAutoConcurrencyPending] = useState(
-    powerXSurface &&
-      initialView.concurrency === null &&
-      !initialView.focus &&
-      !requestedFocusRef.current,
+    powerXSurface && opensOnSharedLoad(initialView, requestedFocusRef.current),
   );
   if (autoConcurrencyPending && measuredData.length > 0) {
     setAutoConcurrencyPending(false);
     setConcurrency(mostCoveredConcurrency(measuredData));
   }
   const allPoints = useMemo(
-    () =>
-      [...measuredData, ...overlayPoints].filter(
-        (point) => concurrency === null || point.conc === concurrency,
-      ),
+    () => powerTimelinePointsAt([...measuredData, ...overlayPoints], concurrency),
     [measuredData, overlayPoints, concurrency],
   );
 
@@ -1055,11 +991,7 @@ export default function PowerTimeline({
   const overlayRunIds = useMemo(() => runIdsOf(overlayPoints), [overlayPoints]);
   const shownRunIds = useMemo(() => runIdsOf(allPoints.filter(isShown)), [allPoints, isShown]);
   const fetchedRequests = useMemo(
-    () =>
-      prioritizeRun(
-        prioritizeRuns(prioritizeRuns(requests, overlayRunIds), shownRunIds),
-        focusRun,
-      ).slice(0, POWER_TIMELINE_MAX_RUNS),
+    () => fetchedPowerTimelineRequests(requests, overlayRunIds, shownRunIds, focusRun),
     [requests, overlayRunIds, shownRunIds, focusRun],
   );
   const droppedRuns = requests.length - fetchedRequests.length;
@@ -1084,21 +1016,7 @@ export default function PowerTimeline({
   // Raw lines draw every recorded second, so they read the one-second series.
   const bucketSeconds = raw ? null : POWER_TIMELINE_BUCKET_SECONDS;
   const { loadingRuns, errors, responses } = useQueries({
-    queries: fetchedRequests.map((request) => ({
-      queryKey: [
-        'power-timeline',
-        request.runId,
-        request.prefix,
-        request.sources,
-        request.windows,
-        bucketSeconds,
-      ] as const,
-      queryFn: ({ signal, client, queryKey }: QueryFunctionContext) =>
-        fetchPowerSeries(request, bucketSeconds, signal, client.getQueryData(queryKey)),
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-      retry: 1,
-    })),
+    queries: fetchedRequests.map((request) => powerSeriesQueryOptions(request, bucketSeconds)),
     combine: combineQueries,
   });
   const { traces, missing } = useMemo(

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import {
   FLIP_MAP,
   applyAgenticPercentileToXLabel,
@@ -372,15 +372,15 @@ export function useChartData(
     [chartData, selectedPrecisions],
   );
 
-  const stableChartDefinitions = useMemo(
-    () =>
+  const chartDefinitionsFor = useCallback(
+    (metric: string) =>
       (chartDefinitions as ChartDefinition[]).map((chartDef) => {
-        const metricKey = selectedYAxisMetric.replace('y_', '') as YAxisMetricKey;
+        const metricKey = metric.replace('y_', '') as YAxisMetricKey;
 
         const isAgentic = selectedScenario === Scenario.AgenticTraces;
         const effectiveXMetric =
           chartDef.chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric;
-        const resolved = resolveXAxisField(chartDef, selectedYAxisMetric, effectiveXMetric, {
+        const resolved = resolveXAxisField(chartDef, metric, effectiveXMetric, {
           isAgentic,
           percentile: selectedPercentile,
           xAxisMode: selectedXAxisMode,
@@ -399,9 +399,9 @@ export function useChartData(
         let xAxisLabel = chartDef.x_label;
         let xAxisLabelZh = chartDef.x_labelZh;
         if (resolved.branch === 'user-input-override') {
-          const labelKey = `${selectedYAxisMetric}_x_label` as keyof ChartDefinition;
-          const labelZhKey = `${selectedYAxisMetric}_x_labelZh` as keyof ChartDefinition;
-          if (effectiveXMetric === chartDef[`${selectedYAxisMetric}_x` as keyof ChartDefinition]) {
+          const labelKey = `${metric}_x_label` as keyof ChartDefinition;
+          const labelZhKey = `${metric}_x_labelZh` as keyof ChartDefinition;
+          if (effectiveXMetric === chartDef[`${metric}_x` as keyof ChartDefinition]) {
             xAxisLabel = (chartDef[labelKey] as string) || chartDef.x_label;
             xAxisLabelZh = (chartDef[labelZhKey] as string) || chartDef.x_labelZh;
           } else {
@@ -409,8 +409,8 @@ export function useChartData(
             xAxisLabelZh = isTtftOverride ? ttftLabelZh : chartDef.x_labelZh;
           }
         } else if (resolved.branch === 'config-input-override') {
-          const xLabelOverrideKey = `${selectedYAxisMetric}_x_label` as keyof ChartDefinition;
-          const xLabelZhOverrideKey = `${selectedYAxisMetric}_x_labelZh` as keyof ChartDefinition;
+          const xLabelOverrideKey = `${metric}_x_label` as keyof ChartDefinition;
+          const xLabelZhOverrideKey = `${metric}_x_labelZh` as keyof ChartDefinition;
           xAxisLabel = (chartDef[xLabelOverrideKey] as string) || chartDef.x_label;
           xAxisLabelZh = (chartDef[xLabelZhOverrideKey] as string) || chartDef.x_labelZh;
         } else if (resolved.branch === 'e2e-ttft-override') {
@@ -418,7 +418,7 @@ export function useChartData(
           xAxisLabelZh = ttftLabelZh;
         }
 
-        const headingKey = `${selectedYAxisMetric}_heading` as keyof ChartDefinition;
+        const headingKey = `${metric}_heading` as keyof ChartDefinition;
         let chartHeading = isTtftOverride
           ? `vs. ${ttftPctlWord} Time To First Token`
           : selectedXAxisMode === undefined
@@ -467,7 +467,7 @@ export function useChartData(
 
         const usesOpenRouterPricing = tokenRevenuePriceSource === 'openrouter';
         const revenueLabels: Partial<ChartDefinition> =
-          selectedYAxisMetric === 'y_tokenRevenuePerGpuHour'
+          metric === 'y_tokenRevenuePerGpuHour'
             ? usesOpenRouterPricing
               ? {
                   y_tokenRevenuePerGpuHour_label:
@@ -497,20 +497,20 @@ export function useChartData(
                 }
             : {};
         const tokenBasisLabels: Partial<ChartDefinition> =
-          tokenBasis === 'uncached' && countsInputTokens(selectedYAxisMetric)
+          tokenBasis === 'uncached' && countsInputTokens(metric)
             ? Object.fromEntries(
                 (['label', 'title', 'chartTitle'] as const).flatMap((field) => [
                   [
-                    `${selectedYAxisMetric}_${field}`,
+                    `${metric}_${field}`,
                     withUncachedQualifier(
-                      chartDef[`${selectedYAxisMetric}_${field}` as keyof ChartDefinition],
+                      chartDef[`${metric}_${field}` as keyof ChartDefinition],
                       'en',
                     ),
                   ],
                   [
-                    `${selectedYAxisMetric}_${field}Zh`,
+                    `${metric}_${field}Zh`,
                     withUncachedQualifier(
-                      chartDef[`${selectedYAxisMetric}_${field}Zh` as keyof ChartDefinition],
+                      chartDef[`${metric}_${field}Zh` as keyof ChartDefinition],
                       'zh',
                     ),
                   ],
@@ -524,21 +524,21 @@ export function useChartData(
         // Disaggregated rows change with the chip basis; name the denominator so a
         // chart, its PNG export and a share-link viewer can't mistake one for the other.
         const chipBasisLabels: Partial<ChartDefinition> =
-          chipBasis === 'total' && CHIP_BASIS_METRICS.has(selectedYAxisMetric)
+          chipBasis === 'total' && CHIP_BASIS_METRICS.has(metric)
             ? Object.fromEntries(
                 (['label', 'title', 'chartTitle'] as const).flatMap((field) => [
                   [
-                    `${selectedYAxisMetric}_${field}`,
-                    withTotalChipQualifier(labelled[`${selectedYAxisMetric}_${field}`], 'en'),
+                    `${metric}_${field}`,
+                    withTotalChipQualifier(labelled[`${metric}_${field}`], 'en'),
                   ],
                   [
-                    `${selectedYAxisMetric}_${field}Zh`,
-                    withTotalChipQualifier(labelled[`${selectedYAxisMetric}_${field}Zh`], 'zh'),
+                    `${metric}_${field}Zh`,
+                    withTotalChipQualifier(labelled[`${metric}_${field}Zh`], 'zh'),
                   ],
                 ]),
               )
             : {};
-        const yLabelKey = `${selectedYAxisMetric}_label` as keyof ChartDefinition;
+        const yLabelKey = `${metric}_label` as keyof ChartDefinition;
         const dynamicYLabel = { ...labelled, ...chipBasisLabels }[yLabelKey];
 
         return {
@@ -559,7 +559,6 @@ export function useChartData(
         };
       }),
     [
-      selectedYAxisMetric,
       selectedXAxisMode,
       selectedXAxisMetric,
       selectedE2eXAxisMetric,
@@ -571,33 +570,35 @@ export function useChartData(
       chipBasis,
     ],
   );
+  const stableChartDefinitions = useMemo(
+    () => chartDefinitionsFor(selectedYAxisMetric),
+    [chartDefinitionsFor, selectedYAxisMetric],
+  );
 
-  const graphs: RenderableGraph[] = useMemo(() => {
-    if (chartData.length === 0 && loading) return [];
-    if (
-      usesTokenSalePricing(selectedYAxisMetric) &&
-      tokenRevenuePriceSource === 'openrouter' &&
-      !tokenRevenuePricing
-    ) {
-      return [];
-    }
+  type Definitions = typeof stableChartDefinitions;
+  const graphsFor = useCallback(
+    (metric: string, compare: PowerCompare, definitions: Definitions) => {
+      if (chartData.length === 0 && loading) return [];
+      if (
+        usesTokenSalePricing(metric) &&
+        tokenRevenuePriceSource === 'openrouter' &&
+        !tokenRevenuePricing
+      ) {
+        return [];
+      }
 
-    let dataSource: InferenceData[][] = chartData;
-    if (
-      (selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser') &&
-      userCosts
-    ) {
-      dataSource = chartData.map((d) => calculateCostsForGpus(d, userCosts));
-    }
-    if (selectedYAxisMetric === 'y_powerUser' && userPowers) {
-      dataSource = chartData.map((d) => calculatePowerForGpus(d, userPowers));
-    }
-    if (usesTokenSalePricing(selectedYAxisMetric)) {
-      dataSource = chartData.map((d) => applyTokenRevenuePricing(d, tokenRevenuePricing));
-    }
+      let dataSource: InferenceData[][] = chartData;
+      if ((metric === 'y_costUser' || metric === 'y_tokensPerDollarUser') && userCosts) {
+        dataSource = chartData.map((d) => calculateCostsForGpus(d, userCosts));
+      }
+      if (metric === 'y_powerUser' && userPowers) {
+        dataSource = chartData.map((d) => calculatePowerForGpus(d, userPowers));
+      }
+      if (usesTokenSalePricing(metric)) {
+        dataSource = chartData.map((d) => applyTokenRevenuePricing(d, tokenRevenuePricing));
+      }
 
-    const result = stableChartDefinitions.map(
-      ({ chartDefinition, metricKey, xAxisField }, index) => {
+      const result = definitions.map(({ chartDefinition, metricKey, xAxisField }, index) => {
         const filteredData = applyScopeFilters(
           dataSource[index] || [],
           selectedGPUs,
@@ -605,7 +606,7 @@ export function useChartData(
           compareGpuPair,
         );
 
-        const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
+        const tokenType = tokenMetricTypeForConfigKey(metric);
         const metricData = filteredData.filter(
           (d) => metricKey in d && supportsPointTokenMetric(d, tokenType),
         );
@@ -614,8 +615,8 @@ export function useChartData(
         const mappedData = hasMetric
           ? expandPowerCompareSeries(
               metricData.map((d) => remapInferencePoint(d, metricKey, xAxisField)),
-              selectedYAxisMetric,
-              powerCompare,
+              metric,
+              compare,
             )
           : [];
 
@@ -624,7 +625,7 @@ export function useChartData(
         const { data: processedData, clippedData } = partitionChartDataByLimits(
           mappedData,
           chartDefinition,
-          selectedYAxisMetric,
+          metric,
           { isTtftX, isAgentic },
         );
 
@@ -634,36 +635,44 @@ export function useChartData(
           chartDefinition,
           data: processedData,
           clippedData,
-          ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
+          ...(isAllInMeasuredConfigKey(metric)
             ? {
                 tableData: expandPowerCompareSeries(
                   allInMeasuredTableData(filteredData, metricKey, xAxisField),
-                  selectedYAxisMetric,
-                  powerCompare,
+                  metric,
+                  compare,
                 ),
               }
             : {}),
         };
-      },
-    );
-    return result;
-  }, [
-    chartData,
-    loading,
-    selectedModel,
-    selectedScenario,
-    selectedYAxisMetric,
-    selectedGPUs,
-    userCosts,
-    userPowers,
-    tokenRevenuePricing,
-    tokenRevenuePriceSource,
-    stableChartDefinitions,
-    compareGpuPair,
-    selectedPercentile,
-    quickFilters,
-    powerCompare,
-  ]);
+      });
+      return result;
+    },
+    [
+      chartData,
+      loading,
+      selectedModel,
+      selectedScenario,
+      selectedGPUs,
+      userCosts,
+      userPowers,
+      tokenRevenuePricing,
+      tokenRevenuePriceSource,
+      compareGpuPair,
+      selectedPercentile,
+      quickFilters,
+    ],
+  );
+  const graphs: RenderableGraph[] = useMemo(
+    () => graphsFor(selectedYAxisMetric, powerCompare, stableChartDefinitions),
+    [graphsFor, selectedYAxisMetric, powerCompare, stableChartDefinitions],
+  );
+  /** The graphs another metric would draw over the loaded rows, built as `graphs` is. */
+  const graphsForMetric = useCallback(
+    (metric: string, compare: PowerCompare): RenderableGraph[] =>
+      graphsFor(metric, compare, chartDefinitionsFor(metric)),
+    [graphsFor, chartDefinitionsFor],
+  );
 
   const selectionPoints = useMemo(
     () => applyScopeFilters(chartData[0] ?? [], selectedGPUs, quickFilters, compareGpuPair),
@@ -672,6 +681,7 @@ export function useChartData(
 
   return {
     graphs,
+    graphsForMetric,
     selectionPoints,
     loading,
     refreshing,

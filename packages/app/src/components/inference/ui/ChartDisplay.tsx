@@ -49,6 +49,7 @@ import type {
   HardwareConfig,
   InferenceData,
   OverlayData,
+  PowerCompare,
 } from '@/components/inference/types';
 import { processOverlayChartDataWithClipping } from '@/components/inference/utils';
 import {
@@ -152,6 +153,8 @@ import { CostTierSelector } from './CostTierSelector';
 import { TcoBasisCaption } from './TcoBasisCaption';
 import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
+import { POWERX_VIEW_CHUNKS, usePowerXViewWarmup } from '../powerx/use-powerx-view-warmup';
+import { POWER_TIMELINE_METRIC_KEY } from '../utils/powerTimeline';
 import CustomPowers from './CustomPowers';
 import ReplayLauncher, { type ReplayLauncherHandle } from '../replay/ReplayLauncher';
 
@@ -165,12 +168,8 @@ const InferenceTable = dynamic(() => import('@/components/inference/ui/Inference
   loading: chartViewSkeleton,
 });
 const GPUGraph = dynamic(() => import('./GPUGraph'), { loading: chartViewSkeleton });
-const PowerTimeline = dynamic(() => import('@/components/inference/ui/PowerTimeline'), {
-  loading: chartViewSkeleton,
-});
-const PowerAnalysisPanels = dynamic(() => import('@/components/inference/ui/PowerAnalysisPanels'), {
-  loading: chartViewSkeleton,
-});
+const PowerTimeline = dynamic(POWERX_VIEW_CHUNKS.time, { loading: chartViewSkeleton });
+const PowerAnalysisPanels = dynamic(POWERX_VIEW_CHUNKS.where, { loading: chartViewSkeleton });
 const PowerXHeadroomTable = dynamic(() =>
   import('@/components/inference/powerx/PowerXHeadroomTable').then(
     (module) => module.PowerXHeadroomTable,
@@ -304,6 +303,16 @@ const VIEW_MODE_OPTIONS: SegmentedToggleOption<InferenceViewMode>[] = [
   },
 ];
 
+/** The graphs an x-axis mode draws: those of its chart type, or all of them when none matches. */
+function graphsForXAxisMode<Graph extends { chartDefinition: { chartType: string } }>(
+  graphs: Graph[],
+  mode: XAxisMode,
+): Graph[] {
+  const wantedType = mode === 'interactivity' ? 'interactivity' : 'e2e';
+  const filtered = graphs.filter((graph) => graph.chartDefinition.chartType === wantedType);
+  return filtered.length > 0 ? filtered : graphs;
+}
+
 export function formatTokenLength(value: number): string {
   const rounded = Math.round(value);
   if (rounded < 1_000) return String(rounded);
@@ -327,7 +336,8 @@ export default function ChartDisplay({
     return noteInferenceChartLeft;
   }, []);
   const queryClient = useQueryClient();
-  const { graphs, loading, refreshing, error, dateRangeAvailableDates } = useInferenceData();
+  const { graphs, graphsForMetric, loading, refreshing, error, dateRangeAvailableDates } =
+    useInferenceData();
   const {
     selectedGPUs,
     selectedPrecisions,
@@ -863,11 +873,10 @@ export default function ChartDisplay({
     }));
   }, [graphs, overlayDataByChartType, selectedModel, selectedScenario]);
 
-  const visibleGraphs = useMemo(() => {
-    const wantedType = selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e';
-    const filtered = effectiveGraphs.filter((g) => g.chartDefinition.chartType === wantedType);
-    return filtered.length > 0 ? filtered : effectiveGraphs;
-  }, [effectiveGraphs, selectedXAxisMode]);
+  const visibleGraphs = useMemo(
+    () => graphsForXAxisMode(effectiveGraphs, selectedXAxisMode),
+    [effectiveGraphs, selectedXAxisMode],
+  );
 
   const isAgenticScenario = scenarioKind(selectedScenario) === 'agentic';
   const residentPointIds = useMemo(() => {
@@ -990,6 +999,43 @@ export default function ChartDisplay({
     selectedYAxisMetric,
     selectedPercentile,
   ]);
+
+  // PowerX: what Over time would plot and show after a switch to it, so the traces it requests
+  // can be loaded before the click. An overlay, a date comparison and a derived x-axis reshape
+  // the rows in ways only the open view sees.
+  const powerTimelineInput = useCallback(
+    (compare: PowerCompare) => {
+      if (isUnofficialRunRequested || useDerivedXAxis) return null;
+      if (selectedGPUs.length > 0 && (selectedDates.length > 0 || selectedDateRange.startDate))
+        return null;
+      const graph = graphsForXAxisMode(
+        graphsForMetric(POWER_TIMELINE_METRIC_KEY, compare) ?? [],
+        selectedXAxisMode,
+      ).at(0);
+      if (!graph) return null;
+      return {
+        rows: [...graph.data, ...(graph.clippedData ?? []).map((entry) => entry.point)],
+        shownHwTypes: localOfficialOverride ?? activeHwTypes,
+      };
+    },
+    [
+      isUnofficialRunRequested,
+      useDerivedXAxis,
+      selectedGPUs.length,
+      selectedDates.length,
+      selectedDateRange.startDate,
+      graphsForMetric,
+      selectedXAxisMode,
+      localOfficialOverride,
+      activeHwTypes,
+    ],
+  );
+  const warmPowerXView = usePowerXViewWarmup({
+    ready: powerXLayout && renderableGraphs.some((graph) => graph.data.length > 0),
+    timeline: powerTimelineInput,
+    precisions: selectedPrecisions,
+    quickFilters,
+  });
 
   // PowerX: only offer the prefill/decode split when the loaded results carry it.
   // Reads the same visible rows the prefill/decode panel would plot.
@@ -1735,6 +1781,7 @@ export default function ChartDisplay({
                     <PowerXViewTabs
                       selection={powerXSelection}
                       onSelectionChange={setPowerXSelection}
+                      warmView={warmPowerXView}
                     />
                   )}
                   <ChartControls

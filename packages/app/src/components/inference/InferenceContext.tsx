@@ -747,6 +747,7 @@ export function InferenceProvider({
 
   const {
     graphs,
+    graphsForMetric: loadedGraphsForMetric,
     selectionPoints,
     loading: chartDataLoading,
     refreshing: chartDataRefreshing,
@@ -790,6 +791,15 @@ export function InferenceProvider({
     tokenBasisForMetric(selectedYAxisMetric, tokenBasis),
     isActive && !scenarioResolved && !effectiveRunDate && !seedRows,
     chipBasis,
+  );
+
+  const graphsForMetric = useCallback(
+    (metric: string, compare: PowerCompare) =>
+      tokenBasisForMetric(metric, tokenBasis) ===
+      tokenBasisForMetric(selectedYAxisMetric, tokenBasis)
+        ? loadedGraphsForMetric(metric, compare)
+        : null,
+    [loadedGraphsForMetric, tokenBasis, selectedYAxisMetric],
   );
 
   const dbModelKeys = useMemo<string[]>(
@@ -1866,6 +1876,7 @@ export function InferenceProvider({
       hwTypesWithData,
       hardwareConfig,
       graphs,
+      graphsForMetric,
       selectionPoints,
       loading,
       refreshing,
@@ -1884,6 +1895,7 @@ export function InferenceProvider({
       hwTypesWithData,
       hardwareConfig,
       graphs,
+      graphsForMetric,
       selectionPoints,
       loading,
       refreshing,

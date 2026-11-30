@@ -375,6 +375,11 @@ export interface InferenceDataContextType {
   hwTypesWithData: Set<string>;
   hardwareConfig: HardwareConfig;
   graphs: RenderableGraph[];
+  /**
+   * The graphs another metric would draw from the loaded rows, built as `graphs` is. Null when
+   * that metric reads rows on a different token basis than the loaded ones.
+   */
+  graphsForMetric: (metric: string, compare: PowerCompare) => RenderableGraph[] | null;
   selectionPoints: InferenceData[];
   loading: boolean;
   refreshing: boolean;

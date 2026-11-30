@@ -29,6 +29,7 @@ import {
 } from '@/components/inference/ui/powerx-surface';
 
 import { PowerBasisPill } from './PowerBasisPill';
+import { powerXViewIntent, type WarmPowerXView } from './use-powerx-view-warmup';
 import { cn, getDisplayLabel } from '@/lib/shared/utils';
 
 import {
@@ -216,9 +217,12 @@ export function usePowerXStrings() {
 export function PowerXViewTabs({
   selection,
   onSelectionChange,
+  warmView,
 }: {
   selection: PowerXSelection;
   onSelectionChange: (next: PowerXSelection) => void;
+  /** Loads a lazily loaded view ahead of the click, on hover, focus or touch of its tab. */
+  warmView?: WarmPowerXView;
 }) {
   const t = usePowerXStrings();
   const analyticsContext = useInferenceAnalyticsContext();
@@ -240,6 +244,7 @@ export function PowerXViewTabs({
             aria-selected={selected}
             title={t.hints[value]}
             data-testid={`powerx-tab-${value}`}
+            {...powerXViewIntent(warmView, value)}
             onClick={() => {
               if (selected) return;
               track('inference_powerx_tab_selected', { ...analyticsContext, tab: value });

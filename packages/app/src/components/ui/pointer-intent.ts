@@ -88,8 +88,11 @@ export function saveDataRequested(): boolean {
   return connectionHints()?.saveData === true;
 }
 
-/** Prediction speculates further ahead than hover, so it also stands down on slow links. */
-function predictionAllowed(): boolean {
+/**
+ * Speculation with no user action behind it (pointer prediction, idle warm-ups) goes further
+ * than hover, so it also stands down on slow links and in background tabs.
+ */
+export function speculationAllowed(): boolean {
   const hints = connectionHints();
   return (
     document.visibilityState === 'visible' &&
@@ -101,7 +104,7 @@ function predictionAllowed(): boolean {
 
 function predict() {
   frame = 0;
-  if (!predictionAllowed()) return;
+  if (!speculationAllowed()) return;
   const last = samples.at(-1);
   const end = projectPointer(samples);
   if (!last || !end) return;

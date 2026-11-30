@@ -7,9 +7,11 @@ import {
   type GpuPowerSeries,
 } from '@/components/gpu-power/power-series';
 import type { InferenceData } from '@/components/inference/types';
+import { EMPTY_QUICK_FILTERS } from '@/components/inference/utils/quickFilters';
 import { projectPowerSeries } from '@/lib/power/power-series-projection';
 
 import {
+  planPowerTimelineOpening,
   planPowerTimelineRequests,
   POWER_TIMELINE_BUCKET_SECONDS,
   POWER_TIMELINE_SMOOTH_SECONDS,
@@ -202,6 +204,74 @@ describe('prioritizeRuns', () => {
       '2',
       '4',
     ]);
+  });
+});
+
+const runUrl = (id: number) => `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${id}`;
+
+describe('planPowerTimelineOpening', () => {
+  const traced = (id: number, hwKey: string, conc: number) =>
+    point({
+      run_url: runUrl(id),
+      hwKey,
+      conc,
+      measuredPowerTimeline: { y: 1, roof: false },
+      power_audit: { source: `power_validation_${hwKey}_conc${conc}.json` },
+    } as Partial<InferenceData>);
+  // Five runs share conc 8; run 1 also ran conc 64, and h200 is not on the legend.
+  const rows = [
+    traced(1, 'b200', 8),
+    traced(1, 'b200', 64),
+    traced(2, 'h200', 8),
+    traced(3, 'mi355x', 8),
+    traced(4, 'gb200', 8),
+    traced(5, 'vr200', 8),
+    point({ run_url: runUrl(6), hwKey: 'b300', conc: 8 }),
+  ];
+  const opening = (overrides: Partial<Parameters<typeof planPowerTimelineOpening>[0]>) =>
+    planPowerTimelineOpening({
+      rows,
+      precisions: ['fp8'],
+      quickFilters: EMPTY_QUICK_FILTERS,
+      shownHwTypes: new Set(['b200', 'mi355x', 'gb200', 'vr200']),
+      view: { concurrency: null, focus: null, raw: false },
+      focus: null,
+      ...overrides,
+    });
+  const sent = (plan: ReturnType<typeof opening>) =>
+    plan.requests.map((request) => [request.runId, request.sources.length]);
+
+  it('opens on the shared load: runs with a visible line first, four at most, bucketed', () => {
+    const plan = opening({});
+    expect(sent(plan)).toEqual([
+      ['1', 1],
+      ['3', 1],
+      ['4', 1],
+      ['5', 1],
+    ]);
+    expect(plan.bucketSeconds).toBe(POWER_TIMELINE_BUCKET_SECONDS);
+  });
+
+  it('keeps every load and puts the focused run first for a point’s power trace', () => {
+    expect(sent(opening({ focus: '5:vr200_conc8' }))).toEqual([
+      ['5', 1],
+      ['1', 2],
+      ['3', 1],
+      ['4', 1],
+    ]);
+  });
+
+  it('follows the load, the focus and the raw samples the URL asks for', () => {
+    const plan = opening({ view: { concurrency: 64, focus: null, raw: true } });
+    expect(sent(plan)).toEqual([['1', 1]]);
+    expect(plan.bucketSeconds).toBeNull();
+    expect(
+      sent(opening({ view: { concurrency: null, focus: '2:h200_conc8', raw: false } }))[0],
+    ).toEqual(['2', 1]);
+  });
+
+  it('plots only the selected precisions', () => {
+    expect(opening({ precisions: ['fp4'] }).requests).toEqual([]);
   });
 });
 

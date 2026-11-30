@@ -1,6 +1,7 @@
 // @test-environment jsdom
 
-import React from 'react';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi, mock } from 'bun:test';
 
@@ -31,6 +32,7 @@ import {
   PowerXCountControls,
   PowerXReadout,
   PowerXSplitBy,
+  PowerXViewTabs,
 } from './PowerXLayout';
 
 const render = (node: React.ReactNode, locale: 'en' | 'zh' = 'en') => {
@@ -42,6 +44,43 @@ const render = (node: React.ReactNode, locale: 'en' | 'zh' = 'en') => {
 const noop = () => {};
 
 const where: PowerXSelection = { metric: 'y_measuredAvgPower', compare: 'breakdown' };
+
+describe('PowerXViewTabs', () => {
+  it('warms a lazily loaded view on intent and opens the pressed one', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const onSelectionChange = vi.fn();
+    const warmView = vi.fn();
+    act(() =>
+      root.render(
+        <PowerXViewTabs
+          selection={{ metric: 'y_measuredJPerTotalToken', compare: 'none' }}
+          onSelectionChange={onSelectionChange}
+          warmView={warmView}
+        />,
+      ),
+    );
+    const tab = (view: string) =>
+      container.querySelector<HTMLButtonElement>(`[data-testid="powerx-tab-${view}"]`)!;
+    act(() => {
+      tab('draw').focus();
+      tab('where').focus();
+      tab('time').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(warmView.mock.calls).toEqual([['where'], ['time']]);
+    expect(mocks.track).not.toHaveBeenCalled();
+    act(() => tab('time').click());
+    expect(onSelectionChange.mock.calls).toEqual([
+      [{ metric: 'y_measuredPowerTimeline', compare: 'none' }],
+    ]);
+    expect(mocks.track.mock.calls.map(([event, properties]) => [event, properties.tab])).toEqual([
+      ['inference_powerx_tab_selected', 'time'],
+    ]);
+    act(() => root.unmount());
+    container.remove();
+  });
+});
 
 describe('PowerXCountControls', () => {
   it('disables the IT and facility Counts unless energy is per output token', () => {
