@@ -14,7 +14,11 @@ import {
 } from './video-storage';
 import { publishedVideoHistory } from './video-history-store';
 import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
-import { storedBundle, storedFidelityBundle } from '@/components/video-benchmark/stored';
+import {
+  storedBundle,
+  storedFidelityBundle,
+  type StoredArtifact,
+} from '@/components/video-benchmark/stored';
 
 const actual = { ...(await import('@vercel/blob')) };
 mock.module('@vercel/blob', () => ({
@@ -80,6 +84,17 @@ async function stored(zip = archive()) {
   const saved = await storeVideoArtifact('10', published, zip, signal, selected);
   return { saved, published, selected };
 }
+/** A serving matrix the reader rejects, and a stored index that carries it. */
+const rejectedMatrix = { schema_version: '0' };
+const withRejectedMatrix = (saved: StoredArtifact): StoredArtifact => ({
+  ...saved,
+  sources: [
+    {
+      ...saved.sources[0],
+      documents: [...saved.sources[0].documents, ['serving-smoke.json', rejectedMatrix]],
+    },
+  ],
+});
 beforeEach(() => {
   mocked(put).mockClear();
   mocked(head).mockClear();
@@ -248,13 +263,26 @@ describe('persistent H3 media', () => {
     expect(await readVideoPublication('10', artifact, saved)).toBeNull();
   });
 
+  it('stores and approves nothing for a bundle whose serving evidence is invalid', async () => {
+    const zip = archive(false, { 'serving-smoke.json': JSON.stringify(rejectedMatrix) });
+    const { published, selected } = await uploaded(zip);
+    const signal = new AbortController().signal;
+    await expect(storeVideoArtifact('10', published, zip, signal, selected)).rejects.toThrow(
+      'Invalid H3 serving matrix',
+    );
+    expect(put).not.toHaveBeenCalled();
+    // An index that an earlier attempt stored is refused the same way, before its approval.
+    const earlier = await stored();
+    expect(() =>
+      requireSelectedSource(withRejectedMatrix(earlier.saved), earlier.selected),
+    ).toThrow('Invalid H3 serving matrix');
+  });
+
   it('still reads a receipt as approved when its bundle no longer passes serving validation', async () => {
     stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
     // Stands for a serving reader that changed after the approval: it rejects this matrix today.
-    const matrix = JSON.stringify({ schema_version: '0' });
-    const { saved, published, selected } = await stored(
-      archive(false, { 'serving-smoke.json': matrix }),
-    );
+    const { saved: valid, published, selected } = await stored();
+    const saved = withRejectedMatrix(valid);
     const receipt = {
       version: 2,
       runId: '10',
