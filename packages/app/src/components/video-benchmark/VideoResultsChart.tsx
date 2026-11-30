@@ -226,6 +226,8 @@ interface MarkInputs {
   link: ClipLink | undefined;
   /** The hovered point's series. */
   hover: string | null;
+  /** The hovered legend row's hardware, which dims every other hardware. */
+  spotlight: string | null;
   pills: readonly SeriesPill[];
   /** The point whose sheet a touch screen has open. */
   sheet: string | null;
@@ -277,6 +279,9 @@ function drawHollow(root: Element) {
 }
 
 const PILLS = 'series-pills';
+/** Opacity of the hardware a hovered legend row does not name, as on the inference chart. */
+const DIMMED = 0.15;
+const pointOpacity = (point: PlotPoint) => (point.optimal ? 1 : 0.35);
 /** How long points and lines glide to new data, as on the inference scatter chart. */
 const TRANSITION_MS = 300;
 /** One display frame, so the marks' last redraw lands after the points' last step. */
@@ -336,15 +341,21 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       .attr('stroke', 'var(--foreground)')
       .attr('stroke-width', 2)
       .attr('pointer-events', 'none');
-  const { link, hover } = inputs;
+  const { link, hover, spotlight } = inputs;
   const nodes = new Map<string, SVGGElement>();
   const focus = new Set<string>(hover === null ? [] : [hover]);
+  const dimmed = new Set<string>();
   for (const node of points) {
     const point = select<SVGGElement, PlotPoint>(node).datum();
     nodes.set(point.key, node);
+    const dim = spotlight !== null && point.hardwareKey !== spotlight;
+    if (dim) dimmed.add(point.series);
+    node.style.opacity = String(dim ? DIMMED : pointOpacity(point));
     if (link && (point.key === link.playing || point.key === link.baseline))
       focus.add(point.series);
   }
+  for (const path of root.querySelectorAll<SVGPathElement>('.line-path'))
+    path.style.opacity = dimmed.has(path.dataset.lineKey ?? '') ? String(DIMMED) : '';
 
   // Badges on the two points the stage plays go first, so labels and pills keep clear of them;
   // their layer is raised over the pills at the end.
@@ -373,6 +384,7 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       .append('g')
       .attr('data-clip-badge', role)
       .attr('data-point', point.key)
+      .attr('opacity', dimmed.has(point.series) ? DIMMED : null)
       .attr('transform', node.getAttribute('transform'));
     badge
       .append('circle')
@@ -464,7 +476,8 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     const group = pillLayer
       .append('g')
       .attr('data-series-pill', pill.key)
-      .attr('data-lossy', String(pill.lossy));
+      .attr('data-lossy', String(pill.lossy))
+      .attr('opacity', dimmed.has(pill.key) ? DIMMED : null);
     const rect = group
       .append('rect')
       .attr('height', PILL_HEIGHT)
@@ -726,7 +739,6 @@ export default function VideoResultsChart({
   // Kept out of `layers` and `tooltip`: a new one rebuilds the plot, which closes a pinned panel.
   const link = useRef(clipLink);
   link.current = clipLink;
-  const hover = useRef<string | null>(null);
   /** The point under the pointer, whose hover card may still wait for its first frame. */
   const hovered = useRef<string | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -822,8 +834,14 @@ export default function VideoResultsChart({
   }, []);
   /** The last point a tap opened, which a tap on the same spot steps past. */
   const lastTapped = useRef<string | null>(null);
-  const marks = useRef<MarkInputs>({ link: clipLink, hover: null, pills, sheet: null });
-  marks.current = { link: clipLink, hover: hover.current, pills, sheet: sheetPoint?.key ?? null };
+  const marks = useRef<MarkInputs>({
+    link: clipLink,
+    hover: null,
+    spotlight: null,
+    pills,
+    sheet: null,
+  });
+  marks.current = { ...marks.current, link: clipLink, pills, sheet: sheetPoint?.key ?? null };
   // On a touch screen a tap opens the sheet of the point `tapTarget` picks; the plot's own
   // handlers, which pin the panel a mouse uses, never see it.
   const openAt = useCallback((clientX: number, clientY: number) => {
@@ -933,7 +951,7 @@ export default function VideoResultsChart({
             byEngine
               ? engineShape(point.engine)
               : getShapeKeyForPrecision(point.precision, precisions),
-          getOpacity: (point) => (point.optimal ? 1 : 0.35),
+          getOpacity: pointOpacity,
           getLabelText: (point) =>
             history ? (point.cell.metadata.date ?? '') : s.gpus(point.cell.point.participating),
           foreground: 'var(--foreground)',
@@ -983,6 +1001,13 @@ export default function VideoResultsChart({
     if (svg) drawMarks(svg, size.current, marks.current, s);
   }, [s]);
   useLayoutEffect(redraw, [playing, baseline, pulse, pills, sheetPoint?.key, redraw]);
+  const spotlightHardware = useCallback(
+    (key: string | null) => {
+      marks.current = { ...marks.current, spotlight: key };
+      redraw();
+    },
+    [redraw],
+  );
   // A first frame read after its card opened fills the box the card reserved for it.
   useEffect(() => {
     const key = hovered.current;
@@ -1232,7 +1257,6 @@ export default function VideoResultsChart({
       // The shared default dims the hovered point; a custom handler replaces it, so it keeps that.
       onHoverStart: (target, point) => {
         target.attr('opacity', 0.8);
-        hover.current = point.series;
         hovered.current = point.key;
         clearTimeout(peekTimer.current);
         const pair = link.current;
@@ -1243,7 +1267,6 @@ export default function VideoResultsChart({
       },
       onHoverEnd: (target) => {
         target.attr('opacity', 1);
-        hover.current = null;
         hovered.current = null;
         clearTimeout(peekTimer.current);
         marks.current = { ...marks.current, hover: null };
@@ -1277,6 +1300,8 @@ export default function VideoResultsChart({
     const next = new Set(hidden);
     if (next.has(key)) next.delete(key);
     else next.add(key);
+    // A hidden row no longer reports the pointer leaving it.
+    spotlightHardware(null);
     onUpdate({ hidden: [...next] });
     track('video_results_hardware_toggled', { gpu: key, enabled: !next.has(key) });
   };
@@ -1522,6 +1547,8 @@ export default function VideoResultsChart({
             variant="sidebar"
             legendItems={legendItems}
             onItemRemove={toggle}
+            onItemHover={spotlightHardware}
+            onItemHoverEnd={() => spotlightHardware(null)}
             isLegendExpanded={legendExpanded}
             onExpandedChange={(expanded) => {
               onLegendExpandedChange(expanded);
