@@ -1164,7 +1164,9 @@ export default function VideoResultsChart({
       );
     };
     const config: TooltipConfig<PlotPoint> = {
-      rulerType: 'none',
+      rulerType: 'crosshair',
+      getRulerX: (point, scale) => (scale as ScaleContinuousNumeric<number, number>)(point.x),
+      getRulerY: (point, scale) => scale(point.y),
       attachToLayer: 1,
       content: (plot) => {
         const { point } = plot.cell;
