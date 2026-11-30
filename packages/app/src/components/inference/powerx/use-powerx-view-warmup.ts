@@ -26,6 +26,19 @@ export type WarmablePowerXView = keyof typeof POWERX_VIEW_CHUNKS;
 
 const isLazilyLoaded = (view: PowerXView): view is WarmablePowerXView => view in POWERX_VIEW_CHUNKS;
 
+const openedViews = new Set<PowerXView>();
+/**
+ * True the first time a lazily loaded view opens, and the caller then switches as a transition:
+ * rendered at once, the view would first show its loading placeholder, which React keeps on
+ * screen for 300 ms even when the chunk is loaded. Later opens render at once; time-slicing them
+ * would only let the frames in between delay the switch.
+ */
+export function opensForTheFirstTime(view: PowerXView): boolean {
+  if (!isLazilyLoaded(view) || openedViews.has(view)) return false;
+  openedViews.add(view);
+  return true;
+}
+
 export type WarmPowerXView = (view: WarmablePowerXView) => void;
 
 const IDLE_TIMEOUT_MS = 2000;

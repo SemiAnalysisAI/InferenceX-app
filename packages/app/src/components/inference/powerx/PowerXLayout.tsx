@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, startTransition, useId, useOptimistic, useState } from 'react';
 
 import { MeasuredMetricControls } from '@/components/inference/ui/MeasuredMetricControls';
 import { powerCompareAvailable } from '@/components/inference/utils/power-compare';
@@ -29,7 +29,11 @@ import {
 } from '@/components/inference/ui/powerx-surface';
 
 import { PowerBasisPill } from './PowerBasisPill';
-import { powerXViewIntent, type WarmPowerXView } from './use-powerx-view-warmup';
+import {
+  opensForTheFirstTime,
+  powerXViewIntent,
+  type WarmPowerXView,
+} from './use-powerx-view-warmup';
 import { cn, getDisplayLabel } from '@/lib/shared/utils';
 
 import {
@@ -226,7 +230,8 @@ export function PowerXViewTabs({
 }) {
   const t = usePowerXStrings();
   const analyticsContext = useInferenceAnalyticsContext();
-  const view = powerXViewFor(selection.metric, selection.compare);
+  // Shows the pressed tab at once while a view opens as a transition.
+  const [view, showView] = useOptimistic(powerXViewFor(selection.metric, selection.compare));
   return (
     <div
       role="tablist"
@@ -248,7 +253,13 @@ export function PowerXViewTabs({
             onClick={() => {
               if (selected) return;
               track('inference_powerx_tab_selected', { ...analyticsContext, tab: value });
-              onSelectionChange(selectPowerXView(value, selection));
+              const select = () => onSelectionChange(selectPowerXView(value, selection));
+              if (opensForTheFirstTime(value)) {
+                startTransition(() => {
+                  showView(value);
+                  select();
+                });
+              } else select();
             }}
             className={cn(
               '-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground md:min-h-9',
