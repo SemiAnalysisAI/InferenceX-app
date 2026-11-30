@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { placeLineLabels, renderLineLabels } from '@/components/inference/ui/line-label-layer';
 import { Button } from '@/components/ui/button';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
@@ -31,16 +32,14 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { getShapeKeyForPrecision, type ShapeKey } from '@/lib/charts/chart-rendering';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
+import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
 import {
   BADGE_HEIGHT,
-  PILL_HEIGHT,
   badgeBox,
   boxesOverlap,
   labelShift,
-  placePill,
-  spreadPills,
   tapTarget,
   type Box,
 } from './chart-marks';
@@ -215,9 +214,8 @@ interface SeriesPill {
   color: string;
   lossy: boolean;
   overlay: boolean;
-  /** The point it sits beside: the last frontier point, or the best point without a frontier. */
-  end: string;
-  /** The points its line joins, in order, which no pill should cover. */
+  hardwareKey: string;
+  /** The points its line joins, in order: its frontier, or its best point without one. */
   line: readonly string[];
 }
 
@@ -278,7 +276,6 @@ function drawHollow(root: Element) {
     });
 }
 
-const PILLS = 'series-pills';
 /** Opacity of the hardware a hovered legend row does not name, as on the inference chart. */
 const DIMMED = 0.15;
 const pointOpacity = (point: PlotPoint) => (point.optimal ? 1 : 0.35);
@@ -322,11 +319,13 @@ function textWidth(node: SVGTextElement, size: number, estimate = 0.6): number {
  */
 function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings) {
   root.querySelector(`.${BADGES}`)?.remove();
-  root.querySelector(`.${PILLS}`)?.remove();
   root.querySelector(`.${SHEET_RING}`)?.remove();
   const points = [...root.querySelectorAll<SVGGElement>('.dot-group')];
   const host = points[0]?.parentNode;
-  if (!host) return;
+  if (!host) {
+    for (const label of root.querySelectorAll('.line-label')) label.remove();
+    return;
+  }
   // The point a sheet describes keeps a ring in the ink color.
   const chosen = points.find(
     (node) => select<SVGGElement, PlotPoint>(node).datum().key === inputs.sheet,
@@ -459,64 +458,63 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     node.toggleAttribute('data-labelled', shown);
   }
 
-  // Series pills, beside each line's last point inside the plot, spread apart vertically.
-  const pillLayer = select(host as SVGGElement)
-    .append('g')
-    .attr('class', PILLS)
-    .attr('pointer-events', 'none');
-  // Each shown label covers its point too, so a pill keeps clear of both.
-  const covered = placed.map((label) => ({ ...label, y1: label.y1 + 11 }));
+  // Line labels: the inference chart's pills, clear of the badges and the shown point labels.
   const narrow = size.width < NARROW_PLOT;
-  const taken: Box[] = [];
-  const boxes = inputs.pills.flatMap((pill) => {
-    // A narrow plot has no room to name every overlay line; it names the focus ones.
-    if (pill.overlay && narrow && !focus.has(pill.key)) return [];
-    const at = places.get(nodes.get(pill.end)!);
-    if (!at || at.x < 0 || at.x > size.width || at.y < 0 || at.y > size.height) return [];
-    const group = pillLayer
-      .append('g')
-      .attr('data-series-pill', pill.key)
-      .attr('data-lossy', String(pill.lossy))
-      .attr('opacity', dimmed.has(pill.key) ? DIMMED : null);
-    const rect = group
-      .append('rect')
-      .attr('height', PILL_HEIGHT)
-      .attr('rx', 4)
-      .attr('fill', pill.lossy ? 'var(--card)' : pill.color)
-      .attr('stroke', pill.color)
-      .attr('stroke-width', 1)
-      .attr('stroke-dasharray', pill.lossy ? '3 2' : null);
-    const text = group
-      .append('text')
-      .attr('x', 6)
-      .attr('y', PILL_HEIGHT / 2)
-      .attr('dominant-baseline', 'central')
-      .attr('font-size', px(CHART_TYPE.annotation))
-      .attr('font-weight', 600)
-      .attr('fill', pill.lossy ? 'var(--foreground)' : readableTextColor(pill.color))
-      // A narrow plot names the hardware alone; the legend under it names the engine.
-      .text(narrow ? pill.short : pill.text);
-    const width = textWidth(text.node()!, CHART_TYPE.annotation) + 12;
-    rect.attr('width', width);
-    const box = placePill(
-      pill.key,
-      at,
-      width,
-      size,
-      { boxes: [...badges, ...taken], points: spots, lines },
-      covered,
-    );
-    taken.push({ x0: box.x, x1: box.x + width, y0: box.y, y1: box.y + PILL_HEIGHT });
-    return [{ box, group }];
-  });
-  const spread = spreadPills(
-    boxes.map(({ box }) => box),
-    size.height,
-    covered,
+  const pills = new Map(inputs.pills.map((pill) => [pill.key, pill]));
+  const labelled = select(host as SVGGElement);
+  renderLineLabels(
+    labelled,
+    placeLineLabels(
+      inputs.pills.flatMap((pill, index) =>
+        // A narrow plot has no room to name every overlay line; it names the focus ones.
+        pill.overlay && narrow && !focus.has(pill.key)
+          ? []
+          : {
+              key: pill.key,
+              seriesId: pill.key,
+              // A narrow plot names the hardware alone; the legend under it names the engine.
+              label: narrow ? pill.short : pill.text,
+              color: pill.color,
+              points: lines[index],
+            },
+      ),
+      (x) => x,
+      (y) => y,
+      { collisionWidth: 120 },
+    ),
+    {
+      seriesAttribute: 'data-series-pill',
+      bounds: { left: 0, top: 0, right: size.width, bottom: size.height },
+      obstacles: placed.map((box) => ({
+        left: box.x0,
+        right: box.x1,
+        top: box.y0,
+        bottom: box.y1,
+      })),
+      occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
+      labelEverySeries: true,
+      iconFor: (label) => getLineLabelVendorIcon(pills.get(label.key)!.hardwareKey),
+      configureGroup: (group, label) => {
+        const { lossy } = pills.get(label.key)!;
+        if (dimmed.has(label.key)) group.style('opacity', DIMMED);
+        group
+          .attr('data-lossy', String(lossy))
+          .select('.ll-bg')
+          .attr('stroke', lossy ? 'var(--foreground)' : null)
+          .attr('stroke-dasharray', lossy ? '3 2' : null);
+      },
+      configureText: (text, label) => {
+        const name = hardwareLabel(pills.get(label.key)!.hardwareKey);
+        text
+          .selectAll('tspan')
+          .data([name, label.label.slice(name.length)])
+          .join('tspan')
+          .attr('font-weight', (_, index) => (index === 0 ? 700 : 400))
+          .text(String);
+      },
+    },
   );
-  boxes.forEach(({ group }, index) =>
-    group.attr('transform', `translate(${spread[index].x},${spread[index].y})`),
-  );
+  labelled.selectAll('.line-label').raise();
 
   // Pulses live inside each point, so a redraw on hover or zoom does not restart them.
   for (const node of points) {
@@ -807,8 +805,8 @@ export default function VideoResultsChart({
                 color: item.overlay ? overlayRunColor(0) : colorFor(item.hardwareKey),
                 lossy: item.lossy,
                 overlay: item.overlay,
-                end: end.key,
-                line: item.frontier.map((point) => point.key),
+                hardwareKey: item.hardwareKey,
+                line: (item.frontier.length > 0 ? item.frontier : [end]).map((point) => point.key),
               },
             ]
           : [];

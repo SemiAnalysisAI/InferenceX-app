@@ -766,13 +766,12 @@ describe('VideoGenX Results', () => {
     expect(text('[data-testid="results-lossy-key"]')).toContain(
       'B200 (NVIDIA Sol Engine · FirstBlockCache + Sol-Attn)',
     );
-    // A lossy line's pill is a dashed outline, named by its optimisations.
+    // A lossy line's pill has a dashed outline and is named by its optimisations.
     const lossyPills = $$('[data-series-pill][data-lossy="true"]');
     expect(lossyPills.length).toBeGreaterThanOrEqual(1);
     expect(lossyPills[0].textContent).toContain('B200 · ');
     const outline = get('rect', lossyPills[0]);
     expect(outline.getAttribute('stroke-dasharray')).toBe('3 2');
-    expect(outline.getAttribute('fill')).toBe('var(--card)');
   });
 
   it('plays the config picked in the Compare row against its default pairing', async () => {

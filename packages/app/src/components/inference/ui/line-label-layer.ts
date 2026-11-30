@@ -665,6 +665,8 @@ export function renderLineLabels(
     /** Show a pill for every visible curve instead of hiding pills that find no clear spot. */
     labelEverySeries?: boolean;
     occluders?: readonly PillOccluder[];
+    /** Boxes no pill may cover, besides the parallelism labels. */
+    obstacles?: readonly RectBounds[];
   },
 ): void {
   const opacity = options.opacity ?? 1;
@@ -752,7 +754,7 @@ export function renderLineLabels(
     offsetX,
     offsetY,
     bounds,
-    bounds ? pillObstacles(group, '.parallelism-label') : [],
+    bounds ? [...pillObstacles(group, '.parallelism-label'), ...(options.obstacles ?? [])] : [],
     options.occluders ?? [],
     options.labelEverySeries ?? false,
   );

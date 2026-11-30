@@ -8,7 +8,7 @@ import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
 import { ThemeProvider } from '@/components/ui/theme-provider';
-import { generateVendorColors } from '@/lib/charts/dynamic-colors';
+import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
@@ -529,7 +529,7 @@ describe('VideoGenX Results', () => {
     });
   });
 
-  it('names each drawn line with one pill at its end, apart and in the line colour', () => {
+  it('names each drawn line with one pill, apart and in the line colour', () => {
     cy.viewport(1440, 900);
     mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
@@ -548,7 +548,8 @@ describe('VideoGenX Results', () => {
         'H100 (SGLang)',
         'B200 (SGLang) · unofficial',
       ]);
-      const boxes = [...$pills].map((pill) => pill.getBoundingClientRect());
+      // The pill itself: a moved pill's group also holds the leader line back to its curve.
+      const boxes = [...$pills].map((pill) => pill.querySelector('rect')!.getBoundingClientRect());
       const zoom = $pills[0].closest<SVGGElement>('.zoom-group')!;
       const ctm = zoom.getScreenCTM()!;
       const width = Number(
@@ -569,7 +570,7 @@ describe('VideoGenX Results', () => {
     });
     cy.contains('[data-series-pill]', 'unofficial')
       .find('rect')
-      .should('have.attr', 'fill', overlayRunColor(0));
+      .should('have.attr', 'fill', whiteTextFill(overlayRunColor(0)));
     cy.contains('[data-series-pill]', 'H200 (SGLang)')
       .find('rect')
       .then(($h200) =>
@@ -586,11 +587,11 @@ describe('VideoGenX Results', () => {
     cy.get('label[for="checkbox-h200"]').trigger('mouseover');
     hardwarePoints('h200').should('have.css', 'opacity', '1');
     hardwarePoints('b200').each(($point) => expect($point).to.have.css('opacity', '0.15'));
-    cy.contains('[data-series-pill]', 'unofficial').should('have.attr', 'opacity', '0.15');
+    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '0.15');
     cy.get('label[for="checkbox-h200"]').trigger('mouseout');
     cy.get('label[for="checkbox-b200"]').trigger('mouseover');
     hardwarePoints('h200').should('have.css', 'opacity', '0.15');
-    cy.contains('[data-series-pill]', 'unofficial').should('not.have.attr', 'opacity');
+    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '1');
     cy.get('label[for="checkbox-b200"]').trigger('mouseout');
     points().each(($point) => expect($point).to.have.css('opacity', '1'));
   });
