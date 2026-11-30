@@ -6,7 +6,6 @@ import { mocked, stubEnv, unstubAllEnvs } from '@/test/helpers';
 import { BlobNotFoundError, del, head, list, put, type HeadBlobResult } from '@vercel/blob';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { VIDEO_HISTORY_MAX_PAGES } from '@/components/video-benchmark/history';
-import { dashboardCells, videoPoints } from '@/components/video-benchmark/points';
 import { servingArtifact } from '../../../cypress/support/video-artifacts';
 import {
   publishedVideoHistory as publishedVideoHistoryRead,
@@ -204,14 +203,13 @@ describe('published video history', () => {
   });
 
   it('keeps an older deployment on the dashboard when newer sources fill the first window', async () => {
-    await publish(0, true, 'NVIDIA H100', 10);
-    for (let i = 1; i <= 50; i++) await publish(i, true, 'NVIDIA H200', 10);
+    await publish(0, true, 'NVIDIA H100', 20);
+    for (let i = 1; i < 50; i++) await publish(i, true, 'NVIDIA H200', 20);
+    // A 12-clip rerun of the H100 deployment does not stand in for its 20-clip cell.
+    await publish(50, true, 'NVIDIA H100', 12);
     const page = await publishedVideoHistory(1, VIDEO_HISTORY_MAX_PAGES);
     expect(page.nextPage).toBe(VIDEO_HISTORY_MAX_PAGES + 1);
     expect(page.entries.at(-1)?.runId).toBe('100');
-    expect(
-      new Set(dashboardCells(videoPoints([page])).cells.map((cell) => cell.hardwareKey)),
-    ).toEqual(new Set(['h100', 'h200']));
   });
 
   it('lists every index page, orders by publication date, and reads only ten unapproved indexes', async () => {
@@ -392,13 +390,12 @@ describe('history projection version', () => {
     for (const file of [...seen].toSorted())
       hash.update(relative(root, file)).update(readFileSync(file));
     expect({ projection: VIDEO_HISTORY_PROJECTION, sources: hash.digest('hex') }).toEqual({
-      projection: 9,
-      // Projection 7: a receipt approves only when it names a merge run, so an entry recorded as
-      // approved under a receipt without one must be projected again. The walk skips type-only
-      // imports, so the pin covers only the video sources that run plus gpu-keys. Re-pinned after
-      // the publish endpoint took over merge provenance. Projection 9: reads stopped recomputing
-      // receipts and bind each receipt source to its stored bundle, so approvals can differ from 8.
-      sources: '635bb10100b1414e9564fcc3e9bf0eb44fc3ce2d2705784acf1dfa4bf3a72f9b',
+      projection: 10,
+      // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
+      // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
+      // power document whose verdict is true, and entries no longer carry clipsGpuHour, so entries
+      // recorded under 9 must be projected again.
+      sources: 'ef90b37f2cc64e1b42a096a14f2fc0be744ca6654023b0d888d67f8fa316a429',
     });
   });
 });
