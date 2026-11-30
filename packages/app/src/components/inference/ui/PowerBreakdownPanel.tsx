@@ -519,9 +519,23 @@ function BreakdownChart({
     const b = interactivities[right];
     return right - 1 + (b > a ? Math.log(guideAt / a) / Math.log(b / a) : 0);
   };
+  // The plot is drawn once per series and view (`plotIdentity` below); its event handlers
+  // outlive a slider step, so they read the compared point, the pin and the callbacks from here.
+  const liveProps = {
+    markedIndex,
+    pinned,
+    guideNearestIndex,
+    onColumnClick,
+    onGuideClick,
+    onHover,
+    onTogglePin,
+    onUnpin,
+  };
+  const live = useRef(liveProps);
+  live.current = liveProps;
   const hintFor = (column: Column): string | null =>
-    onColumnClick
-      ? Number(column.key) === markedIndex
+    live.current.onColumnClick
+      ? Number(column.key) === live.current.markedIndex
         ? t.comparedHere
         : t.clickToCompare(column.label)
       : null;
@@ -1094,7 +1108,7 @@ function BreakdownChart({
       if (next?.band !== liveHighlight.current?.band || liveHighlight.current?.category) {
         liveHighlight.current = next;
         applyEmphasis(group, next);
-        onHover(next ? bandTarget(next.band) : null);
+        live.current.onHover(next ? bandTarget(next.band) : null);
       }
       showLabel(found);
     };
@@ -1127,7 +1141,7 @@ function BreakdownChart({
         if (liveHighlight.current !== null) {
           liveHighlight.current = null;
           applyEmphasis(group, null);
-          onHover(null);
+          live.current.onHover(null);
         }
       })
       // One listener for the compared point and the layer: a state update in the
@@ -1137,8 +1151,12 @@ function BreakdownChart({
       // compared-point pin that way).
       .on('click.layer', (event: MouseEvent, d) => {
         // While pinned, the column under the slider's guide is the way back to the slider.
-        if (pinned && onGuideClick && Number(d.key) === guideNearestIndex) onGuideClick();
-        else onColumnClick?.(d.entry);
+        const now = live.current;
+        if (now.pinned && now.onGuideClick && Number(d.key) === now.guideNearestIndex) {
+          now.onGuideClick();
+        } else {
+          now.onColumnClick?.(d.entry);
+        }
         // Under a scrub a tap only holds the column: isolating a layer on touch is the
         // readout's chips, so the chart does not dim the moment the user taps to hold.
         if (scrubbing) return;
@@ -1148,9 +1166,9 @@ function BreakdownChart({
         const found = coarsePointer ? bandAt(ctx, d, mx, my) : null;
         if (found) {
           showLabel(found);
-          onTogglePin(bandTarget(found.band));
+          live.current.onTogglePin(bandTarget(found.band));
         } else {
-          onUnpin();
+          live.current.onUnpin();
         }
       });
     // Touch scrub: a finger anywhere on the plot reads the nearest column; its moves
@@ -1200,6 +1218,12 @@ function BreakdownChart({
       })
       .on('pointerup.scrub', (event: PointerEvent) => endScrub(event, false))
       .on('pointercancel.scrub', (event: PointerEvent) => endScrub(event, true));
+    drawSliderHits(group, ctx);
+    return hits;
+  };
+
+  /** The marks on the hit layer that follow the slider and the scrub rather than the series. */
+  const drawSliderHits: NonNullable<CustomLayerConfig['onDisplayUpdate']> = (group, ctx) => {
     drawScrubRule(group, ctx, scrub?.index ?? null);
     const guides: number[] = guidePosition() === null ? [] : [guidePosition()!];
     group
@@ -1216,9 +1240,8 @@ function BreakdownChart({
       // Only a pinned chip has somewhere to go back to; otherwise the column takes the click.
       .attr('pointer-events', pinned && onGuideClick ? 'all' : 'none')
       .style('cursor', 'pointer')
-      .on('click.guide', () => onGuideClick?.())
+      .on('click.guide', () => live.current.onGuideClick?.())
       .raise();
-    return hits;
   };
 
   const drawMarker: NonNullable<CustomLayerConfig['render']> = (group, ctx) => {
@@ -1332,18 +1355,57 @@ function BreakdownChart({
       .text(guideText);
   };
 
+  // Redrawing the axes and the stack on every slider step forced a layout per step. The plot
+  // is redrawn when what it shows changes; a step redraws only the layers whose
+  // `displayIdentity` moved (the compared outline, the guide, the scrub rule, the emphasis).
+  const plotRevision = useRef(0);
+  const plotIdentity = useMemo(
+    () => String((plotRevision.current += 1)),
+    [
+      series,
+      view,
+      color,
+      xLabel,
+      t,
+      totalLabel,
+      sectionId,
+      coarsePointer,
+      scrub !== undefined,
+      onColumnClick !== undefined,
+    ],
+  );
+  const sliderIdentity = `${markedIndex}:${guideAt}:${pinned}:${onGuideClick !== undefined}`;
   const layers: LayerConfig<Column>[] = [
     { type: 'custom', key: 'defs', render: drawDefs },
-    { type: 'custom', key: `stack-${view}`, render: drawStack },
+    {
+      type: 'custom',
+      key: `stack-${view}`,
+      render: drawStack,
+      displayIdentity: `${highlight?.band}:${highlight?.category}:${highlight?.pinned}`,
+      onDisplayUpdate: (group) => applyEmphasis(group, liveHighlight.current),
+    },
     { type: 'custom', key: 'references', render: drawReferences },
-    { type: 'custom', key: 'marker', render: drawMarker },
-    { type: 'custom', key: 'hit', render: drawHitAreas },
+    {
+      type: 'custom',
+      key: 'marker',
+      render: drawMarker,
+      displayIdentity: sliderIdentity,
+      onDisplayUpdate: drawMarker,
+    },
+    {
+      type: 'custom',
+      key: 'hit',
+      render: drawHitAreas,
+      displayIdentity: `${sliderIdentity}:${scrub?.index}`,
+      onDisplayUpdate: drawSliderHits,
+    },
   ];
 
   return (
     <D3Chart<Column>
       chartId={`${sectionId}-plot`}
       data={columns}
+      dataIdentity={plotIdentity}
       height={plotHeight}
       testId={`${sectionId}-plot`}
       watermark="logo"

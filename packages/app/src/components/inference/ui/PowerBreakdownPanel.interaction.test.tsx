@@ -22,15 +22,17 @@ mock.module('@/hooks/useUrlState', () => ({
 mock.module('@/hooks/useThemeColors', () => ({
   useThemeColors: () => ({ resolveColor: (key: string) => `var(--${key})` }),
 }));
+// One object, like the provider's memoized context value.
+const UNOFFICIAL_RUN = {
+  runIndexByUrl: { [RUN_URL]: 2 },
+  unofficialRunInfos: [
+    { id: 1, branch: 'main', url: 'u1' },
+    { id: 2, branch: 'powerx', url: 'u2' },
+    { id: 777, branch: 'single-hue', url: RUN_URL },
+  ],
+};
 mock.module('@/providers/unofficial-run-provider', () => ({
-  useUnofficialRun: () => ({
-    runIndexByUrl: { [RUN_URL]: 2 },
-    unofficialRunInfos: [
-      { id: 1, branch: 'main', url: 'u1' },
-      { id: 2, branch: 'powerx', url: 'u2' },
-      { id: 777, branch: 'single-hue', url: RUN_URL },
-    ],
-  }),
+  useUnofficialRun: () => UNOFFICIAL_RUN,
 }));
 mock.module('@/components/ui/chart-buttons', () => ({
   ChartButtons: () => <div data-testid="chart-buttons" />,
@@ -43,11 +45,17 @@ mock.module('@/lib/d3-chart/D3Chart', async () => {
   const PLOT_WIDTH = 600;
   function D3Chart(props: {
     data: unknown[];
+    dataIdentity?: string;
     height: number;
     margin: { top: number; right: number; bottom: number; left: number };
     xScale: { domain: [number, number] };
     yScale: { domain: [number, number] };
-    layers: { render?: (group: unknown, ctx: unknown) => unknown }[];
+    layers: {
+      key: string;
+      render?: (group: unknown, ctx: unknown) => unknown;
+      displayIdentity?: string;
+      onDisplayUpdate?: (group: unknown, ctx: unknown) => void;
+    }[];
     tooltip?: { content: (d: unknown, pinned: boolean) => string };
     xAxis?: {
       tickValues?: (scale: unknown) => number[];
@@ -56,6 +64,9 @@ mock.module('@/lib/d3-chart/D3Chart', async () => {
   }) {
     const svgRef = ReactModule.useRef<SVGSVGElement>(null);
     const tooltipRef = ReactModule.useRef<HTMLDivElement>(null);
+    const drawn = ReactModule.useRef<{ data?: string; display: Map<string, string | undefined> }>({
+      display: new Map(),
+    });
     ReactModule.useLayoutEffect(() => {
       const svg = d3.select(svgRef.current!);
       let g = svg.select<SVGGElement>('g.root');
@@ -76,7 +87,17 @@ mock.module('@/lib/d3-chart/D3Chart', async () => {
         width,
         height,
       };
-      for (const layer of props.layers) layer.render?.(zoomGroup, ctx);
+      // D3Chart's phases: every layer is drawn when `dataIdentity` changes; otherwise only a
+      // layer whose `displayIdentity` changed is updated.
+      const redraw = props.dataIdentity === undefined || props.dataIdentity !== drawn.current.data;
+      for (const layer of props.layers) {
+        if (redraw) layer.render?.(zoomGroup, ctx);
+        else if (layer.displayIdentity !== drawn.current.display.get(layer.key)) {
+          layer.onDisplayUpdate?.(zoomGroup, ctx);
+        }
+        drawn.current.display.set(layer.key, layer.displayIdentity);
+      }
+      drawn.current.data = props.dataIdentity;
       // The x axis as D3Chart draws it: the tick values for this scale, then their format.
       const ticks = props.xAxis?.tickValues?.(xScale) ?? [];
       g.selectAll('g.x-axis-stub')
@@ -381,6 +402,25 @@ describe('PowerAnalysisPanels per-chip compared point', () => {
     expect(
       chipRows().map((row) => row.querySelector('span span span.truncate')?.textContent),
     ).toEqual(order);
+  });
+
+  it('moves the slider guide on a slider step without redrawing the stack', () => {
+    renderPanelInline([...sglang, ...vllm]);
+    const slider = container.querySelector<HTMLInputElement>(
+      '[data-testid="power-chip-compare-target"]',
+    )!;
+    const guideX = () =>
+      container.querySelector('[data-testid="power-breakdown-guide"]')!.getAttribute('x1');
+    const before = guideX();
+    const stack = new MutationObserver(() => {});
+    stack.observe(area('gpu'), { attributes: true });
+    moveSlider(Number(slider.value) + 2);
+    expect(drilldownTitle()).toBe('B200 (vLLM) FP8 across load');
+    expect(guideX()).not.toBe(before);
+    expect(stack.takeRecords()).toHaveLength(0);
+    // The plot's click handler was attached before the step and still pins the clicked column.
+    mouse(drilldownHits()[0], 'click');
+    expect(rowPoint(chipRow('B200 (vLLM) FP8'))).toBe('c64 · 30 tok/s/user');
   });
 
   it('pins a point of an unofficial-run series by its own key', () => {
