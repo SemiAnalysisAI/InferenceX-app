@@ -155,12 +155,16 @@ export interface ChartData {
   promptTokenTotals: PromptTokenTotals;
 }
 
-async function parseMetrics(buffer: Buffer): Promise<MetricsMap> {
-  const { metrics, warmupMetrics } = await collectMetricPhases<RawMetric>(
-    buffer,
-    CHART_METRIC_KEYS,
-  );
-  return mergePhaseMetrics(metrics, warmupMetrics);
+/** Earliest timeslice start across ``metrics``, or undefined when none has one. */
+function earliestStartNs(metrics: MetricsMap): number | undefined {
+  let start = Number.POSITIVE_INFINITY;
+  for (const metricMeta of Object.values(metrics)) {
+    for (const s of metricMeta?.series ?? []) {
+      const first = s.timeslices?.[0]?.start_ns;
+      if (typeof first === 'number' && first < start) start = first;
+    }
+  }
+  return Number.isFinite(start) ? start : undefined;
 }
 
 export async function computeChartData(
@@ -168,13 +172,13 @@ export async function computeChartData(
   context: ServerMetricsContext = {},
 ): Promise<ChartData | null> {
   if (!blob) return null;
-  let metrics: MetricsMap;
+  let phases: { metrics: MetricsMap; warmupMetrics: MetricsMap };
   try {
-    metrics = await parseMetrics(blob);
+    phases = await collectMetricPhases<RawMetric>(blob, CHART_METRIC_KEYS);
   } catch {
     return null;
   }
-  return buildChartData(metrics, context);
+  return computeChartDataFromMetricPhases(phases.metrics, phases.warmupMetrics, context);
 }
 
 export async function computeChartSeries(
@@ -190,7 +194,16 @@ export function computeChartDataFromMetricPhases(
   warmup: MetricsMap,
   context: ServerMetricsContext = {},
 ): ChartData {
-  return buildChartData(mergePhaseMetrics(profiling, warmup), context);
+  // Warmup slices stay in the chart series but not in the run's token totals,
+  // which must match the profiling window the run reports its rates over.
+  const totalsFromNs = Object.keys(warmup).length > 0 ? earliestStartNs(profiling) : undefined;
+  return buildChartData(
+    mergePhaseMetrics(profiling, warmup),
+    context,
+    true,
+    undefined,
+    totalsFromNs,
+  );
 }
 
 const INTRA_ENGINE_SHARD_LABELS = new Set(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank']);
@@ -712,6 +725,7 @@ function buildChartData(
   context: ServerMetricsContext,
   includeMetricSources = true,
   originStartNs?: number,
+  totalsFromNs?: number,
 ): ChartData {
   const { metrics: sourceMetrics, pd: atomPd } = scopeAtomPdToPrefill(rawMetrics);
   const { metrics, rolesUnidentified } = includeMetricSources
@@ -833,11 +847,14 @@ function buildChartData(
   const countTotal = (
     series: readonly RawSeries[] | undefined,
     field: 'total' | 'sum' = 'total',
-  ): number =>
-    resolveComponents(series, tOf, field).reduce(
-      (sum, component) => sum + component.points.reduce((s, p) => s + p.value, 0),
+  ): number => {
+    const fromT = totalsFromNs === undefined ? Number.NEGATIVE_INFINITY : tOf(totalsFromNs);
+    return resolveComponents(series, tOf, field).reduce(
+      (sum, component) =>
+        sum + component.points.reduce((s, p) => (p.t >= fromT ? s + p.value : s), 0),
       0,
     );
+  };
   const promptCounters = [
     'vllm:prompt_tokens',
     'sglang:prompt_tokens',
