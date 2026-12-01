@@ -703,39 +703,40 @@ describe('Overview page', () => {
       cy.visit(href);
       // Qwen3.5 carries the fixture's comparable rows and is deprecated, so this runs under
       // models=all and counts rows from the rendered matrix.
-      cy.get('[data-testid="overview-desktop-model"]')
-        .its('length')
-        .then((totalRows) => {
-          cy.get(`a[${attribute}]`)
-            .should('contain.text', 'Hide ')
-            .invoke('text')
-            .then((label) => {
-              const hidden = Number(/\d+/.exec(label)?.[0]);
-              expect(hidden, `hidden row count in "${label}"`).to.be.greaterThan(0);
+      cy.get('[data-testid="overview-page"] [aria-busy]').should('have.attr', 'aria-busy', 'false');
+      cy.get(`a[${attribute}]`).should('contain.text', 'Hide ');
+      cy.get('[data-testid="overview-desktop-model"]').then(($rows) => {
+        const totalRows = $rows.length;
+        cy.get(`a[${attribute}]`)
+          .should('contain.text', 'Hide ')
+          .invoke('text')
+          .then((label) => {
+            const hidden = Number(/\d+/.exec(label)?.[0]);
+            expect(hidden, `hidden row count in "${label}"`).to.be.greaterThan(0);
 
-              cy.get(`a[${attribute}]`).click();
-              cy.location('search').should('contain', key);
-              cy.get('[data-testid="overview-desktop-model"]').should(
-                'have.length',
-                totalRows - hidden,
-              );
-              cy.get(`a[${attribute}]`)
-                .should('contain.text', 'Show all rows')
-                .and('contain.text', String(hidden))
-                .and(
-                  'have.attr',
-                  'aria-label',
-                  `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
-                );
-              cy.get(`a[${attribute}]`).click();
-              cy.get('[data-testid="overview-desktop-model"]').should('have.length', totalRows);
-              cy.get(`a[${attribute}]`).should(
+            cy.get(`a[${attribute}]`).click();
+            cy.location('search').should('contain', key);
+            cy.get('[data-testid="overview-desktop-model"]').should(
+              'have.length',
+              totalRows - hidden,
+            );
+            cy.get(`a[${attribute}]`)
+              .should('contain.text', 'Show all rows')
+              .and('contain.text', String(hidden))
+              .and(
                 'have.attr',
                 'aria-label',
-                `${hideChip} ${hidden}. Hide ${hidden} rows with ${sentence}`,
+                `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
               );
-            });
-        });
+            cy.get(`a[${attribute}]`).click();
+            cy.get('[data-testid="overview-desktop-model"]').should('have.length', totalRows);
+            cy.get(`a[${attribute}]`).should(
+              'have.attr',
+              'aria-label',
+              `${hideChip} ${hidden}. Hide ${hidden} rows with ${sentence}`,
+            );
+          });
+      });
     }
   });
 
