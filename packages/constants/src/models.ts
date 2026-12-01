@@ -240,7 +240,7 @@ const MODELS = {
     slug: 'qwen-3-5',
     slugAliases: ['qwen'],
     seoName: 'Qwen3.5',
-    category: 'default',
+    category: 'deprecated',
     // Apache 2.0 weights, plus official FP8 and GPTQ-Int4 quants, published at
     // Qwen/Qwen3.5-397B-A17B on 2026-02-16 — the same day InferenceX first swept
     // it. sweep: 2026-02-16 — day zero.

@@ -159,8 +159,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '200',
     description: text(
-      'Every option domain the views endpoints accept, plus dashboard-parity defaults. Each model includes deprecatedScenarios, combining global and model-specific scenario retirements. Qwen3.5 8K/1K is deprecated; Qwen3.5 AgentX and explicit historical selections remain available. scenarios, deprecatedScenarios and defaults.scenario are also returned under their older names sequences, deprecatedSequences and defaults.sequence.',
-      '各 views 端点接受的全部选项域，以及与仪表盘一致的默认值。每个模型的 deprecatedScenarios 包含全局弃用和该模型单独弃用的场景。Qwen3.5 的 8K/1K 已弃用；Qwen3.5 AgentX 保持启用，仍可显式选择历史结果。scenarios、deprecatedScenarios 和 defaults.scenario 同时以旧名称 sequences、deprecatedSequences 和 defaults.sequence 返回。',
+      'Every option domain the views endpoints accept, plus dashboard-parity defaults. Each model includes deprecatedScenarios, combining global and model-specific scenario retirements. Qwen3.5 is deprecated, including AgentX; explicit historical selections remain available. scenarios, deprecatedScenarios and defaults.scenario are also returned under their older names sequences, deprecatedSequences and defaults.sequence.',
+      '各 views 端点接受的全部选项域，以及与仪表盘一致的默认值。每个模型的 deprecatedScenarios 包含全局弃用和该模型单独弃用的场景。Qwen3.5 已弃用（包括 AgentX）；仍可显式选择历史结果。scenarios、deprecatedScenarios 和 defaults.scenario 同时以旧名称 sequences、deprecatedSequences 和 defaults.sequence 返回。',
     ),
     schema: responseSchema,
     example: responseExample,

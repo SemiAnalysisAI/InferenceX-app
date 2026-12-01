@@ -97,7 +97,6 @@ const MODEL_SELECTOR_ORDER: readonly Model[] = [
   Model.GLM_5_3_Flash,
   Model.MiniMax_M3_1_Flash,
   Model.Muse_Spark_Open,
-  Model.Qwen3_5,
   Model.Qwen3_8_Flash_Next,
 ];
 

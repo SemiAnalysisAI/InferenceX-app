@@ -310,16 +310,15 @@ describe('isActiveImageRow', () => {
     expect(imageRowModel(qwenNext)).toBe(Model.Qwen3_8_Flash_Next);
     expect(isActiveImageRow(qwenNext)).toBe(true);
     expect(isActiveImageRow(imageRow('dsv41flash', 'agentic'))).toBe(true);
-    expect(isActiveImageRow(imageRow('qwen3.5', 'agentic'))).toBe(true);
     expect(isActiveImageRow(imageRow('minimaxm31flash', 'agentic'))).toBe(true);
     expect(isActiveImageRow(imageRow('dsr1', '8k/1k'))).toBe(true);
   });
 
-  it('drops retired 8K/1K sweeps while keeping active 8K/1K and Qwen3.5 AgentX', () => {
+  it('drops retired sweeps, including Qwen3.5 AgentX, while keeping active 8K/1K', () => {
     expect(isActiveImageRow(imageRow('minimaxm3', '8k/1k'))).toBe(false);
     expect(isActiveImageRow(imageRow('dsv4', '8k/1k'))).toBe(false);
     expect(isActiveImageRow(imageRow('qwen3.5', '8k/1k'))).toBe(false);
-    expect(isActiveImageRow(imageRow('qwen3.5', 'agentic'))).toBe(true);
+    expect(isActiveImageRow(imageRow('qwen3.5', 'agentic'))).toBe(false);
     expect(isActiveImageRow(imageRow('dsr1', '8k/1k'))).toBe(true);
   });
 
