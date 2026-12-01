@@ -1365,7 +1365,8 @@ export default function ChartDisplay({
                               )}
                               <HeadingQualifier>
                                 {(() => {
-                                  if (isPowerTimeline) return null;
+                                  // Neither the trace nor the Breakdown bars plot against x.
+                                  if (isPowerTimeline || powerXWherePanelsOnly) return null;
                                   if (!isAgenticSequence) {
                                     const heading = String(graph.chartDefinition.heading);
                                     return locale === 'zh' ? zhHeading(heading) : heading;
@@ -1713,7 +1714,8 @@ export default function ChartDisplay({
                         // the other tabs (run context and one ATOM note).
                         return (
                           <>
-                            <div className="order-first">{chartCaption}</div>
+                            {/* One title line is shorter than the Chart/Table toolbar beside it. */}
+                            <div className="order-first md:min-h-12">{chartCaption}</div>
                             {renderBreakdownPanels()}
                             {chartFooter}
                           </>
