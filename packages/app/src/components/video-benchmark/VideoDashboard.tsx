@@ -99,6 +99,7 @@ import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
 import { resultsClipPoints } from './results-clips';
 import styles from './results.module.css';
+import { WorkloadSizeInfo } from './WorkloadSizeInfo';
 
 const STRINGS = {
   en: {
@@ -498,6 +499,20 @@ export default function VideoDashboard({
           : model,
     }));
   }, [options.workloads, points, namedPoints, s]);
+  // Each listed workload's DiT work per clip, named as in the workload menu, so the selected one
+  // can be stated against the others.
+  const workloadSizes = useMemo(() => {
+    const byId = new Map([...points, ...namedPoints].map((p) => [p.id, p]));
+    const sized = workloadOptions.flatMap(({ value, label }) => {
+      const point = byId.get(value);
+      const size = point ? resultMetadata(point).size : null;
+      return size ? [{ value, label, size }] : [];
+    });
+    const selected = sized.find((workload) => workload.value === projection.state.workload);
+    return selected
+      ? { size: selected.size, others: sized.filter((workload) => workload !== selected) }
+      : null;
+  }, [workloadOptions, points, namedPoints, projection.state.workload]);
   const allCells = [...projection.cells, ...projection.overlayCells];
   const deploymentCells = useMemo(
     () => [...projection.deploymentCells, ...projection.overlayDeploymentCells],
@@ -722,6 +737,9 @@ export default function VideoDashboard({
                         data-testid="results-workload-summary"
                       >
                         {workloadLine}
+                        {workloadSizes && (
+                          <WorkloadSizeInfo {...workloadSizes} testId="results-workload-size" />
+                        )}
                       </span>
                     )}
                   </>
@@ -1154,6 +1172,9 @@ export default function VideoDashboard({
                     {/* Two lines are held before the workload is known, so nothing shifts when it lands. */}
                     <p className="mt-0.5 min-h-8 text-xs font-medium text-muted-foreground">
                       {workloadLine}
+                      {workloadLine && workloadSizes && (
+                        <WorkloadSizeInfo {...workloadSizes} testId="results-phone-workload-size" />
+                      )}
                     </p>
                   </div>
                   <ShareButton />

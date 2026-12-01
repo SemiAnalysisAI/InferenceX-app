@@ -6,6 +6,7 @@ import { videoPoints } from './points';
 import {
   DEFAULT_RESULTS_STATE,
   parseResultsState,
+  resultMetadata,
   resultProjection,
   resultsSearch,
   type ResultCell,
@@ -294,6 +295,7 @@ describe('VideoGenX results contract', () => {
     expect(workloadSummary(wan, 'steps')).toContain(
       'Wan-AI/Wan2.2-T2V-A14B-Diffusers · 832×480 · 5.06 s · 16 fps',
     );
+    expect(resultMetadata(wan).size?.latentTokens).toBe(32_760);
   });
 
   it('shows each deployment as of the selected run date and run', () => {

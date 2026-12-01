@@ -7,6 +7,7 @@ import { optimizationsOf } from './optimizations';
 import { DASHBOARD_SAMPLE_FLOOR, latestVideoCells, qualifies, RESULTS_HARDWARE } from './points';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import type { ResultsEvidence } from './results-evidence';
+import { workloadSize } from './workload-size';
 import {
   comparePrecisions,
   countCurvesByPrecision,
@@ -259,6 +260,7 @@ export function resultMetadata(point: VideoPoint) {
     duration: generationDuration(generation) ?? point.durationSeconds,
     steps: number(at(generation, 'num_inference_steps')),
     fps: number(at(generation, 'fps')),
+    size: workloadSize(plan),
     measurementBoundary: text(at(identity, 'semantics', 'boundary')) || null,
     mode: point.results?.mode ?? (text(at(generation, 'mode')) || text(at(plan, 'mode')) || null),
     engine: point.results?.engine ?? null,

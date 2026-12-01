@@ -1592,7 +1592,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: 'ed66713ae1fb22784b3711491fb43d404bbf31cdc76082d80f686d913bc37837',
+    sourceSha256: 'eb458b586c40112c41162af297e62faf877e362805bd5bcd431d605a3a2f4869',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1608,10 +1608,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-csv.ts',
-    sourceSha256: '530f8c80dc71d3f823197748b58635529177fd003115cb71dd6cca0b03031b49',
+    sourceSha256: '67a8f9333ac21e183723647c985360091a028d504aebae1b8c05268abfa0e6f5',
     reviewArea: {
       en: 'VideoGenX overview CSV identities, selected cells, units, missing values and dual GPU cost bases.',
       zh: 'VideoGenX overview CSV 的身份、所选数据点、单位、缺失值与两种 GPU 成本口径。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/workload-size.ts',
+    sourceSha256: '5d3270083d2b9cca8799f5b5b25d2ecb65fdd571d732b3883523ed00029d0305',
+    reviewArea: {
+      en: 'VideoGenX per-clip workload size: latent tokens, DiT forwards and estimated DiT FLOPs per model.',
+      zh: 'VideoGenX 每条视频的 workload 规模：各模型的 latent token 数、DiT 前向次数与估算 DiT 计算量。',
     },
   },
   {
