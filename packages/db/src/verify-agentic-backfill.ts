@@ -27,7 +27,13 @@ async function states(ids: string[]): Promise<BackfillState[]> {
   for (const id of ids) {
     const result = await sql<BackfillState[]>`
       select br.id::text, a.id::text as trace_id,
-        md5(row_to_json(br)::text) as benchmark_hash,
+        -- The chart-series backfill rewrites these two rates from the stored server metrics;
+        -- every other benchmark column must stay byte-identical.
+        md5(
+          (to_jsonb(br)
+            #- '{metrics,server_gpu_cache_hit_rate}'
+            #- '{metrics,server_cpu_cache_hit_rate}')::text
+        ) as benchmark_hash,
         case when a.profile_export_chunk_count > 0 then (select md5(string_agg(md5(p.data), '' order by p.part)) from agentic_trace_profile_chunks p where p.trace_replay_id = a.id) else md5(a.profile_export_jsonl_gz) end as profile_hash,
         md5(a.server_metrics_json_gz) as server_hash,
         case
