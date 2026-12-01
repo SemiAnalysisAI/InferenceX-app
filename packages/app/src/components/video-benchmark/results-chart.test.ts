@@ -189,12 +189,11 @@ describe('resultsChartSeries', () => {
       resultProjection(rated, DEFAULT_RESULTS_STATE),
       DEFAULT_RESULTS_STATE,
     );
-    expect(leadCell(rated, 'b200', { tier: 'h' })?.id).toBe('vllm:c1');
+    expect(leadCell(rated, 'b200')?.id).toBe('vllm:c1');
     expect(
       leadCell(
         charted.map((c) => c.point),
         'b200',
-        { tier: 'h' },
       )?.id,
     ).toBe('sglang:c1');
   });
@@ -215,8 +214,8 @@ describe('resultsChartSeries', () => {
       ['vllm-omni', 'fp8', ['vllm-fp8:c1']],
     ]);
     const charted = chartedCells(resultProjection(points, state), state).map((c) => c.point);
-    expect(leadCell(charted, 'b200', { tier: 'h' })?.id).toBe('sglang:c1');
-    expect(leadCell([points[2]], 'b200', { tier: 'h' })?.id).toBe('vllm-fp8:c1');
+    expect(leadCell(charted, 'b200')?.id).toBe('sglang:c1');
+    expect(leadCell([points[2]], 'b200')?.id).toBe('vllm-fp8:c1');
   });
 
   it('keeps the latency frontier and Best engine on the GPU axis', () => {

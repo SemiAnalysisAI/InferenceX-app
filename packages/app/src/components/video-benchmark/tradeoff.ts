@@ -14,6 +14,7 @@ import { isNativeH3, servingCells } from './serving';
 import { allocatedGpus } from './allocation';
 import { nativeHardware } from './hardware';
 import { powerLimitComparison } from './power-limit';
+import { perGpu } from './metrics';
 import { cellPower } from './results-evidence';
 import { serverTimingSummary } from './server-timing';
 
@@ -374,22 +375,9 @@ export function efficiencyValue(
     axis === 'clipsAllocatedGpu' || axis === 'secondsAllocatedGpu'
       ? point.allocated
       : point.participating;
-  if (
-    (axis === 'clipsGpu' || axis === 'clipsAllocatedGpu') &&
-    point.rate !== null &&
-    gpuCount !== null &&
-    Number.isSafeInteger(gpuCount) &&
-    gpuCount > 0
-  )
-    value = point.rate / gpuCount;
-  if (
-    (axis === 'secondsGpu' || axis === 'secondsAllocatedGpu') &&
-    point.secondsRate !== null &&
-    gpuCount !== null &&
-    Number.isSafeInteger(gpuCount) &&
-    gpuCount > 0
-  )
-    value = point.secondsRate / gpuCount;
+  if (axis === 'clipsGpu' || axis === 'clipsAllocatedGpu') value = perGpu(point.rate, gpuCount);
+  if (axis === 'secondsGpu' || axis === 'secondsAllocatedGpu')
+    value = perGpu(point.secondsRate, gpuCount);
   if (axis === 'energy' && point.energy !== null) value = 3600000 / point.energy;
   return value !== null && Number.isFinite(value) ? value : null;
 }

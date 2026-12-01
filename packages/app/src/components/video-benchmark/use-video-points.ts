@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { VIDEO_HISTORY_MAX_PAGES, type VideoHistoryPage } from './history';
+import { historyIncomplete, VIDEO_HISTORY_MAX_PAGES, type VideoHistoryPage } from './history';
 import { namedRunPoints, videoPoints } from './points';
 import type { VideoHistoryData } from './initial-data';
 
@@ -46,8 +46,7 @@ export function useVideoPoints(
       setReplay(response.headers.get('x-videogenx-replay') === '1');
       // Entries whose index or approval read failed are missing or unapproved; keep what
       // arrived and leave the retry offered.
-      if (response.headers.get('x-videogenx-incomplete') === '1')
-        throw new Error('Published history incomplete');
+      if (historyIncomplete(response)) throw new Error('Published history incomplete');
     })()
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;

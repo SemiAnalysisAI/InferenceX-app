@@ -6,7 +6,7 @@ import { engineSort } from './engines';
 import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
 import { precisionOf } from './precision';
-import type { VideoPoint } from './metrics';
+import { videosPerGpuHour, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
 
 export type CostBasis = 'participating' | 'allocated';
@@ -88,12 +88,7 @@ export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
     unit: '',
     better: 'higher',
     digits: 2,
-    value: (cell, { basis }) => {
-      const gpus = cell.point[basis];
-      return cell.clipsPerSecond !== null && gpus !== null && Number.isSafeInteger(gpus) && gpus > 0
-        ? (cell.clipsPerSecond * 3600) / gpus
-        : null;
-    },
+    value: (cell, { basis }) => videosPerGpuHour(cell.clipsPerSecond, cell.point[basis]),
   },
   kjPerClip: {
     label: { en: 'GPU energy per valid clip', zh: '每条有效视频的 GPU 能耗' },

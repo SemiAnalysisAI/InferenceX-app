@@ -12,6 +12,7 @@ import { loadFixture } from '@/lib/testing/test-fixtures';
 import { localVideoReplayResponse } from '@/lib/video/video-replay';
 import { bearerMatches } from '@/lib/api/bearer-auth';
 import {
+  HISTORY_INCOMPLETE_HEADER,
   VIDEO_HISTORY_MAX_PAGES,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
@@ -190,7 +191,7 @@ export async function GET(request: NextRequest) {
     if (history) {
       const read = await cachedVideoHistory(Number(page), Number(pages));
       return NextResponse.json(read.page, {
-        headers: read.complete ? headers : { ...headers, 'X-VideoGenX-Incomplete': '1' },
+        headers: read.complete ? headers : { ...headers, [HISTORY_INCOMPLETE_HEADER]: '1' },
       });
     }
     if (live && runId) {

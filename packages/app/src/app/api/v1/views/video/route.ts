@@ -23,7 +23,7 @@ import {
   type DeploymentCost,
 } from '@/components/video-benchmark/tradeoff';
 import { selectVideoEvidence } from '@/components/video-benchmark/view-selection';
-import { runViewsRoute, ViewsApiParamError, ViewsUpstreamError } from '@/lib/views-api/errors';
+import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
   parseEnumParam,
   parseNumberParam,
@@ -33,6 +33,7 @@ import {
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import { readResponse, sourceRequest } from '@/lib/views-api/source';
 import { toCsv } from '@/lib/views-api/csv';
+import { publishedHistoryPage } from '@/lib/video/video-runs-read';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -47,10 +48,7 @@ async function overviewResponse(request: NextRequest) {
       pages: String(VIDEO_HISTORY_MAX_PAGES),
     }),
   );
-  // Entries whose index or approval read failed are missing or unapproved, which the UI reports too.
-  if (historyRead.headers.get('x-videogenx-incomplete') === '1')
-    throw new ViewsUpstreamError(502, 'Published history incomplete');
-  const history = await readResponse<VideoHistoryPage>(historyRead);
+  const history = await publishedHistoryPage(historyRead);
   const { nextPage } = history;
   const pagesRead =
     nextPage === null
@@ -80,7 +78,7 @@ async function overviewResponse(request: NextRequest) {
         'Content-Disposition': 'attachment; filename="videogenx-results.csv"',
       },
     });
-  const selected = resultsClipPoints(chartedCells(projection, state), { tier: state.costTier });
+  const selected = resultsClipPoints(chartedCells(projection, state));
   const stored = new Map<string, Promise<StoredArtifact | null>>();
   const reads = await Promise.allSettled(
     selected.map(async (point) => {

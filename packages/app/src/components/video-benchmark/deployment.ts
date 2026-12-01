@@ -1,6 +1,6 @@
 import { engineSort } from './engines';
 import { hardwareSort } from './hardware';
-import { metricValue, type MetricOptions, type VideoPoint } from './metrics';
+import { leadVideosPerGpuHour, type VideoPoint } from './metrics';
 import { isLossy, optimizationsOf } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 
@@ -124,7 +124,6 @@ export function losslessTwin<T extends VideoPoint>(
 export function leadCell(
   cells: VideoPoint[],
   hardwareKey: string,
-  options: MetricOptions,
   { lossy = false }: { lossy?: boolean } = {},
 ): VideoPoint | undefined {
   const eligible = cells.filter(
@@ -134,7 +133,7 @@ export function leadCell(
   let best: VideoPoint | undefined;
   let bestRate = Number.NEGATIVE_INFINITY;
   for (const p of bf16.length > 0 ? bf16 : eligible) {
-    const rate = metricValue(p, 'videosPerGpuHour', options) ?? Number.NEGATIVE_INFINITY;
+    const rate = leadVideosPerGpuHour(p) ?? Number.NEGATIVE_INFINITY;
     const faster = rate === bestRate && (p.p50 ?? Infinity) < (best?.p50 ?? Infinity);
     if (best === undefined || rate > bestRate || faster) {
       best = p;

@@ -1,10 +1,4 @@
-import { NextRequest } from 'next/server';
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
-import { GET as videoRuns } from '@/app/api/video-runs/route';
-import {
-  VIDEO_HISTORY_MAX_PAGES,
-  type VideoHistoryPage,
-} from '@/components/video-benchmark/history';
+import { VIDEO_HISTORY_MAX_PAGES } from '@/components/video-benchmark/history';
 import {
   videoClipSourceKey,
   type VideoInitialData,
@@ -17,15 +11,10 @@ import {
   resultsClipPoints,
 } from '@/components/video-benchmark/results-clips';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
+import { publishedHistoryPage, videoRunsRead } from './video-runs-read';
 import { videoStorageEnabled } from './video-storage';
 
 export type VideoPageSearchParams = Record<string, string | string[] | undefined>;
-
-function request(params: Record<string, string>) {
-  const url = new URL('/api/video-runs', SITE_URL);
-  url.search = new URLSearchParams(params).toString();
-  return videoRuns(new NextRequest(url));
-}
 
 /** The URL-selected results state, which the shell can render before any data is read. */
 export function videoPageState(params: VideoPageSearchParams) {
@@ -45,17 +34,14 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
   if (!videoStorageEnabled()) return initial;
 
   try {
-    const historyResponse = await request({
+    const historyResponse = await videoRunsRead({
       format: 'history',
       page: '1',
       pages: String(VIDEO_HISTORY_MAX_PAGES),
     });
-    if (!historyResponse.ok) throw new Error('Published history unavailable');
     // The shared cache serves a degraded read without retaining it; a seed would retain it
     // for this document and stop the browser's own read.
-    if (historyResponse.headers.get('x-videogenx-incomplete') === '1')
-      throw new Error('Published history incomplete');
-    const data: VideoHistoryPage = await historyResponse.json();
+    const data = await publishedHistoryPage(historyResponse);
     const pages = [data];
     initial.history = { pages, replay: historyResponse.headers.get('x-videogenx-replay') === '1' };
     const projection = resultProjection(
@@ -63,7 +49,7 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
       state,
       namedRunPoints(pages, state.unofficialRun),
     );
-    const leads = resultsClipPoints(chartedCells(projection, state), { tier: state.costTier });
+    const leads = resultsClipPoints(chartedCells(projection, state));
     // The stage opens on its own deployment, which the first render must not fetch again.
     const points = [...new Set([...leads, ...stageOpenings(projection, state, leads)])];
     const artifacts = new Map<string, Promise<StoredArtifact | null>>();
@@ -72,7 +58,7 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
         const key = `${point.runId}:${point.artifactId}`;
         let artifact = artifacts.get(key);
         if (!artifact) {
-          artifact = request({
+          artifact = videoRunsRead({
             format: 'published',
             run: point.runId,
             artifact: String(point.artifactId),
