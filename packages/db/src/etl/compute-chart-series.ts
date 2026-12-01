@@ -6,7 +6,7 @@ import {
   type ServerMetricsContext,
 } from './server-metrics-adapters';
 
-export const CHART_SERIES_VERSION = 22;
+export const CHART_SERIES_VERSION = 23;
 
 export interface TimeSeriesPoint {
   t: number;
