@@ -78,7 +78,7 @@ const STRINGS = {
     tabHints: {
       energy: 'Joules per token or Wh per query vs interactivity',
       power: 'Watts per GPU vs interactivity',
-      breakdown: 'GPU, server and facility at Compare at',
+      breakdown: 'GPU, server and facility at Compare At',
       time: 'Power trace through a run',
     } satisfies Record<PowerXView, string>,
     role: POWERX_VOCAB.en.role,
@@ -143,10 +143,10 @@ const STRINGS = {
     reasons: {
       count:
         'Boundary is GPU: IT and facility are modeled for the whole deployment, not per GPU pool.',
-      per: 'Energy per is Output: it is the one denominator prefill and decode share.',
+      per: 'Energy Per is Output: it is the one denominator prefill and decode share.',
       perPrefill:
         'Prefill GPUs: Output is reconstructed so it adds up with decode; Input is role-local.',
-      rated: 'Provisioned bound is off: the all-in provisioned bound is per deployment.',
+      rated: 'Provisioned Bound is off: the all-in provisioned bound is per deployment.',
       statistic:
         'Statistic is Avg: P75 and P90 are time-weighted percentiles of the whole fleet, so they need All GPUs.',
       headroom:

@@ -37,10 +37,10 @@ const STRINGS = {
     share: (part: string) => `${part} of this point's W/GPU`,
     source: {
       scrub: 'Drag to read · tap to hold',
-      pinned: 'Held here, off Compare at',
-      compared: 'Nearest Compare at · drag across the chart to read other points',
+      pinned: 'Held here, off Compare At',
+      compared: 'Nearest Compare At · drag across the chart to read other points',
     } satisfies Record<PowerBreakdownReadoutSource, string>,
-    followSlider: 'Follow Compare at',
+    followSlider: 'Follow Compare At',
     parts: 'Power layers at this point',
     bands: {
       gpu: 'GPU',

@@ -709,7 +709,7 @@ describe('PowerAnalysisPanels on a single-digit tok/s/user sweep', () => {
     const follow = drilldown().querySelector<HTMLButtonElement>(
       '[data-testid="power-breakdown-readout-follow"]',
     );
-    expect(follow?.textContent).toBe('Follow Compare at');
+    expect(follow?.textContent).toBe('Follow Compare At');
     act(() => follow!.click());
     expect(drilldownReadout()?.dataset.source).toBe('compared');
     expect(drilldown().querySelector('[data-testid="power-breakdown-readout-follow"]')).toBeNull();
