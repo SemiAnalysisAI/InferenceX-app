@@ -13,10 +13,8 @@ export interface HorizontalBarConfig<T> {
   strokeWidth?: number;
   rx?: number;
   opacity?: number;
-  /** Per-bar overrides of `stroke`, `opacity` and the dash pattern. */
-  getStroke?: (d: T) => string;
+  /** Per-bar dash pattern for the stroke. */
   getStrokeDasharray?: (d: T) => string | null;
-  getOpacity?: (d: T) => number;
   /** Extra attributes per bar (data-*, aria-*). */
   getAttrs?: (d: T) => Record<string, string | number | undefined>;
   keyFn?: (d: T) => string;
@@ -61,7 +59,7 @@ export function renderHorizontalBars<T>(
   config: HorizontalBarConfig<T>,
 ): d3.Selection<SVGRectElement, T, SVGGElement, unknown> {
   const bars = group.selectAll<SVGRectElement, T>('.bar').data(data, config.keyFn).join('rect');
-  const { getStroke, getOpacity, getX0 } = config;
+  const { getX0 } = config;
   const result = writeAttrs(bars, {
     class: 'bar',
     x: getX0 ? (d) => barX(xScale, getX0, d) : 0,
@@ -69,10 +67,10 @@ export function renderHorizontalBars<T>(
     width: (d) => barWidth(xScale, config.getX, getX0, d),
     height: yScale.bandwidth(),
     fill: (d) => config.getColor(d),
-    stroke: getStroke ? (d) => getStroke(d) : (config.stroke ?? 'none'),
+    stroke: config.stroke ?? 'none',
     'stroke-width': config.strokeWidth ?? 0,
     rx: config.rx ?? 2,
-    opacity: getOpacity ? (d) => getOpacity(d) : (config.opacity ?? 0.85),
+    opacity: config.opacity ?? 0.85,
     cursor: 'pointer',
   });
   writeExtraAttrs(result, config);
@@ -102,13 +100,11 @@ export function updateHorizontalBarsForDisplay<T>(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   config: HorizontalBarConfig<T>,
 ): void {
-  const { getStroke, getOpacity } = config;
   const bars = group.selectAll<SVGRectElement, T>('.bar');
   writeAttrs(bars, {
     fill: (d) => config.getColor(d),
-    stroke: getStroke ? (d) => getStroke(d) : (config.stroke ?? 'none'),
+    stroke: config.stroke ?? 'none',
     'stroke-width': config.strokeWidth ?? 0,
   });
-  if (getOpacity) writeAttrs(bars, { opacity: (d) => getOpacity(d) });
   writeExtraAttrs(bars, config);
 }
