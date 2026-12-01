@@ -1090,6 +1090,19 @@ identity and filters and never fills missing output duration.
 
 中文：`point.videoSecondsPerHour` 按有效测量请求的实际解码视频总时长除以测量窗口时长，再乘以 3600，且排除 warmup。视频秒吞吐量和两种 GPU 口径的每视频秒成本共用这一输出速率。任何有效测量请求缺少正的视频时长，或旧 History 未提供此可选字段时，这些指标均为 null。`durationSeconds` 保留计划请求时长，仅用于工作负载身份与筛选，不补齐缺失的输出时长。
 
+`cells[].metadata.size` is the workload's per-clip DiT work, computed from the plan
+and the model's DiT shape (VideoGenX standard rule 19): `latentTokens` (video plus
+jointly generated audio latent tokens, prompt text excluded), `ditForwards` (steps ×
+guidance branches) and `ditFlops` (forwards × (2 × per-token weights × tokens + 4 ×
+tokens² × attention width × layers)). MiniMax-H3 at 1344×768, 124 frames and 49
+steps is 37,710 tokens, 49 forwards and 1.711e17 FLOPs; Wan2.2-T2V-A14B at 832×480,
+81 frames and 40 CFG steps is 32,760 tokens, 80 forwards and 1.330e17 FLOPs. It
+describes the workload and never ranks results. A model without a recorded DiT shape
+gives `null`. CSV repeats the values as `latent_tokens`, `dit_forwards` and
+`dit_flops`.
+
+中文：`cells[].metadata.size` 根据计划和模型的 DiT 结构，给出该工作负载每条视频的 DiT 计算量（VideoGenX 标准第 19 条）：`latentTokens`（视频及联合生成音频的 latent token 数，不含提示词文本）、`ditForwards`（步数 × guidance 分支数）和 `ditFlops`（前向次数 × (2 × 每个 token 经过的参数量 × token 数 + 4 × token 数² × attention 宽度 × 层数)）。MiniMax-H3 在 1344×768、124 帧、49 步时为 37,710 个 token、49 次前向、1.711e17 FLOPs；Wan2.2-T2V-A14B 在 832×480、81 帧、40 步且使用 CFG 时为 32,760 个 token、80 次前向、1.330e17 FLOPs。该字段只描述工作负载，不用于给结果排名。模型没有记录 DiT 结构时为 `null`。CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。
+
 `view=overview` returns `clipQuality: { status, groups }`. The status describes
 artifact-read coverage (`ready`, `partial`, `unavailable`), not quality. Every group
 retains scope, prompt, seed and nullable take; each clip retains hardware, point/slot/case/media
