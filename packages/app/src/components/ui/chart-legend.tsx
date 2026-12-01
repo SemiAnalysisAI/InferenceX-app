@@ -544,7 +544,7 @@ export default function ChartLegend({
             <React.Fragment key={`section:${section}`}>
               <li
                 className={cn(
-                  'mt-1.5 border-t border-border/60 pt-1.5 text-xs font-medium text-muted-foreground',
+                  'mt-1.5 border-t border-border/60 pt-1.5 text-xs font-medium text-muted-foreground first:mt-0 first:border-t-0 first:pt-0',
                   itemsExpanded && 'md:w-full md:block',
                 )}
                 data-testid="legend-section-heading"

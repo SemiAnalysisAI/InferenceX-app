@@ -377,12 +377,20 @@ describe('PowerChipCompare legend highlight', () => {
     // PowerX counts the facility overhead by default: the PUE layer tops the stack.
     expect(legend.map(bandOf)).toEqual(['gpu', 'server', 'fansPsu', 'network', 'facility']);
     expect(legend.map((item) => item.textContent)).toEqual([
-      'GPU · Measured',
-      'Server parts · Modeled (hatched)',
-      'Fans + PSU loss · Modeled (hatched)',
-      'Network share · Modeled (hatched)',
-      'Facility (PUE) · Modeled (hatched)',
+      'GPU',
+      'Server parts',
+      'Fans + PSU loss',
+      'Network share',
+      'Facility (PUE)',
     ]);
+    // Measured or modeled is said once, as the heading of each group.
+    expect(
+      [
+        ...container.querySelectorAll(
+          '[data-testid="power-chip-compare-legend"] [data-testid="legend-section-heading"]',
+        ),
+      ].map((heading) => heading.textContent),
+    ).toEqual(['Measured', 'Modeled (hatched)']);
     // Each key swatch draws its segment's fill: solid GPU, a hatch pattern per modeled layer.
     expect(swatchFill(legend[0])).toBe('var(--muted-foreground)');
     for (const label of legend.slice(1)) expect(swatchFill(label)).toMatch(/^url\(#.+\)$/u);

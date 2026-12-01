@@ -843,7 +843,8 @@ export default function PowerChipCompare({
         : [{ key: band, pool: null }];
     return items.map(({ key, pool }) => ({
       name: key,
-      label: `${pool ? t.pools[pool] : t.bands[band]} · ${basis}`,
+      label: pool ? t.pools[pool] : t.bands[band],
+      section: basis,
       title: basis,
       color: LEGEND_COLOR,
       swatch: <BandSwatch id={`${chartId}-key-${key}`} band={band} pool={pool} />,
