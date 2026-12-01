@@ -329,7 +329,7 @@ describe('VideoGenX view API', () => {
     history.nextPage = null;
     source.mockImplementation(() => Response.json(history));
     const query =
-      'view=overview&r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123&r_gpus=999&r_basis=allocated&r_x=p90';
+      'view=overview&r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123&r_gpus=999&r_basis=allocated&r_x=p90&r_optimal=0';
     const response = await GET(request(query));
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -340,7 +340,7 @@ describe('VideoGenX view API', () => {
     const removed = ['deploymentCells', 'overlayDeploymentCells', 'allCells', 'params.gpuCount'];
     for (const key of removed) expect(body).not.toHaveProperty(key);
     expect(body.params).toMatchObject({
-      xMetric: 'p50',
+      xMetric: 'gpus',
       costBasis: 'participating',
       // The resolved default, as the inference view returns its precisions.
       precisions: ['bf16'],
@@ -380,10 +380,9 @@ describe('VideoGenX view API', () => {
     expect(body.cells).toEqual([]);
   });
 
-  it('keeps CSV headers when hardware selection removes every cell', async () => {
-    const response = await GET(
-      request('view=overview&format=csv&r_hidden=gb200,b200,mi355x,h200,h100'),
-    );
+  it('keeps CSV headers when the selection removes every cell', async () => {
+    // No fixture cell records an engine.
+    const response = await GET(request('view=overview&format=csv&r_engine=sglang'));
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.text()).toMatch(

@@ -42,18 +42,24 @@ const STRINGS = {
   },
 } as const;
 
-/** The chart footer: cost tier, GPU basis and the $/GPU/hr rates behind the chart, as on /infx/inference. */
+/**
+ * The chart footer: when the chart ranks cost, the cost tier, GPU basis and the $/GPU/hr rates
+ * behind it, as on /infx/inference; always the run date and source.
+ */
 export default function VideoCostContext({
   state,
   onUpdate,
   hardwareKeys,
   date,
+  prices,
 }: {
   state: ResultsState;
   onUpdate: (patch: Partial<ResultsState>) => void;
   /** Hardware plotted on the chart; only their rates are listed. */
   hardwareKeys: readonly string[];
   date: string | null;
+  /** Show the price table and its tier; only the cost metric uses them. */
+  prices: boolean;
 }) {
   const locale = useLocale();
   const s = STRINGS[locale];
@@ -66,7 +72,14 @@ export default function VideoCostContext({
   }));
   // The shared price table scrolls sideways once its GPU columns outgrow a phone.
   const context = useRef<HTMLDivElement>(null);
-  useScrollFade(context, `[data-testid="${TCO_TABLE}"]`, rates.length);
+  useScrollFade(context, `[data-testid="${TCO_TABLE}"]`, prices ? rates.length : 0);
+  const source = state.unofficialRun ? s.overlay : s.official;
+  if (!prices)
+    return (
+      <div ref={context} data-testid="results-cost-context">
+        <ResultContext locale={locale} layout="footer" date={date ?? undefined} source={source} />
+      </div>
+    );
   return (
     <div ref={context} data-testid="results-cost-context">
       <ResultContext
@@ -141,7 +154,7 @@ export default function VideoCostContext({
           ) : undefined
         }
         date={date ?? undefined}
-        source={state.unofficialRun ? s.overlay : s.official}
+        source={source}
         metaEnd={<PricesSourceLink />}
       />
     </div>

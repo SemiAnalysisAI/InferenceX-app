@@ -17,7 +17,6 @@ import {
 } from 'react';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
-import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { cn } from '@/lib/shared/utils';
 import { pushClientSearch, replaceClientSearch } from '@/lib/routing/client-navigation';
 import { MOBILE_VIEWPORT_QUERY, useIsCoarsePointer, useMediaQuery } from '@/hooks/useMediaQuery';
@@ -28,7 +27,6 @@ import { ShareButton } from '@/components/ui/share-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { PrecisionSelector } from '@/components/ui/chart-selectors';
 import { InfoHelp } from '@/components/ui/option-info';
@@ -323,9 +321,6 @@ export default function VideoDashboard({
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [view, setView] = useState<'chart' | 'table'>('chart');
-  /** The legend row whose deployments a dialog lists. */
-  const [pointsHardware, setPointsHardware] = useState<string | null>(null);
-  useDialogCloseTracking(pointsHardware !== null, 'video_results_legend_points_table_closed');
   /** The chart points the clip stage plays, which the chart badges. */
   const [stagePair, setStagePair] = useState<StagePair>({
     playing: null,
@@ -405,7 +400,7 @@ export default function VideoDashboard({
     [commit],
   );
   const openPoint = useCallback(
-    (key: string, source: 'popover' | 'table' | 'legend_table') => {
+    (key: string, source: 'popover' | 'table') => {
       overviewScroll.current = window.scrollY;
       commit({ ...latest.current, point: key }, 'push');
       track('video_results_detail_opened', { source });
@@ -422,9 +417,8 @@ export default function VideoDashboard({
     },
     [commit],
   );
-  // Hidden hardware is filtered here, not in the projection, so the legend can still re-show it.
   const projection = useMemo(
-    () => resultProjection(points, { ...state, hidden: [] }, namedPoints),
+    () => resultProjection(points, state, namedPoints),
     [points, state, namedPoints],
   );
   const { options, roster } = projection;
@@ -440,15 +434,13 @@ export default function VideoDashboard({
     let best: { workload: string; hardware: number } | null = null;
     for (const { key, slug } of options.workloads) {
       const workload = slug ?? key;
-      const drawn = resultProjection(points, { ...state, hidden: [], workload }, namedPoints);
+      const drawn = resultProjection(points, { ...state, workload }, namedPoints);
       const hardware = new Set(drawn.overlayCells.map((cell) => cell.point.hardwareKey)).size;
       if (hardware > (best?.hardware ?? 0)) best = { workload, hardware };
     }
     if (best) commit({ ...latest.current, workload: best.workload }, 'replace');
   }, [state, namedSource, projection, options, points, namedPoints, commit]);
   const dayRuns = projection.runs.filter((run) => run.date === projection.run?.date);
-  const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
-  const shown = (cell: ResultCell) => !hidden.has(cell.point.hardwareKey ?? '');
   const workloadLabel = useMemo(() => {
     const point = [...namedPoints, ...points].find((p) => p.id === projection.state.workload);
     return point ? workloadSummary(point, s.stepsUnit) : null;
@@ -475,13 +467,9 @@ export default function VideoDashboard({
   );
   /** The cohort's first read is out: the chart card is a skeleton, with no plot to export. */
   const firstLoad = loading && deploymentCells.length === 0;
-  // Clips pick among the runtimes the chart draws, so they name its engine.
-  const allCharted = useMemo(() => chartedCells(projection, state), [projection, state]);
-  // Memoized: a render that changes none of these must not make the stage work its pairs out again.
-  const charted = useMemo(
-    () => allCharted.filter((cell) => !hidden.has(cell.point.hardwareKey ?? '')),
-    [allCharted, hidden],
-  );
+  // Clips pick among the runtimes the chart draws, so they name its engine. Memoized: a render
+  // that changes none of these must not make the stage work its pairs out again.
+  const charted = useMemo(() => chartedCells(projection, state), [projection, state]);
   const engines = [
     ...new Set(
       deploymentCells.flatMap(({ metadata }) => (metadata.engine ? [metadata.engine] : [])),
@@ -494,7 +482,7 @@ export default function VideoDashboard({
   const detailCell =
     state.point === null
       ? undefined
-      : detailPool.find((cell) => shown(cell) && resultsPointKey(cell) === state.point);
+      : detailPool.find((cell) => resultsPointKey(cell) === state.point);
   const detailSiblings =
     detailCell === undefined
       ? []
@@ -509,7 +497,7 @@ export default function VideoDashboard({
               cell.overlay === detailCell.overlay,
           )
           .toSorted((a, b) => compareDeployments(a.point, b.point));
-  // Left in the URL, a dead key would reopen its detail once its hardware is shown again.
+  // Left in the URL, a dead key would reopen its detail once its deployment returns.
   const deadPoint = state.point !== null && !loading && !error && detailCell === undefined;
   useEffect(() => {
     if (deadPoint) commit({ ...latest.current, point: null }, 'replace');
@@ -570,14 +558,10 @@ export default function VideoDashboard({
     () => resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state),
     [deploymentCells, chipHistory, projection.history, state],
   );
-  const drawnSeries = useMemo(
-    () => plotSeries.filter((item) => !hidden.has(item.hardwareKey)),
-    [plotSeries, hidden],
-  );
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
-    () => drawnSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
-    [drawnSeries],
+    () => plotSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
+    [plotSeries],
   );
   const deploymentPoints = useMemo(
     () => [...deploymentCells, ...projection.history].map((cell) => cell.point),
@@ -646,10 +630,11 @@ export default function VideoDashboard({
     <VideoCostContext
       state={state}
       onUpdate={update}
-      hardwareKeys={roster.filter(
-        (key) => !hidden.has(key) && deploymentCells.some((cell) => cell.point.hardwareKey === key),
+      hardwareKeys={roster.filter((key) =>
+        deploymentCells.some((cell) => cell.point.hardwareKey === key),
       )}
       date={projection.run?.date ?? null}
+      prices={state.yMetric === 'centsPerVideoSecond'}
     />
   );
   const workloadLine = workloadLabel && [workloadLabel, ...engines.map(engineLabel)].join(' · ');
@@ -1116,7 +1101,7 @@ export default function VideoDashboard({
                   {/* As the chart's caption, so a phone's chart buttons stay under the title. */}
                   <figcaption>{heading}</figcaption>
                   <VideoResultsTable
-                    series={drawnSeries}
+                    series={plotSeries}
                     state={state}
                     history={chipHistory}
                     onOpen={openFromTable}
@@ -1127,7 +1112,6 @@ export default function VideoDashboard({
                 <VideoResultsChart
                   cells={deploymentCells}
                   history={chipHistory ? projection.history : null}
-                  roster={roster}
                   state={state}
                   colorFor={colorFor}
                   labels={labels}
@@ -1136,10 +1120,6 @@ export default function VideoDashboard({
                   onLegendExpandedChange={setLegendExpanded}
                   onUpdate={update}
                   onOpen={openPoint}
-                  onShowPoints={(gpu) => {
-                    setPointsHardware(gpu);
-                    track('video_results_legend_points_table_opened', { gpu });
-                  }}
                   clipLink={clipLink}
                   loading={firstLoad}
                   phone={phone}
@@ -1255,38 +1235,6 @@ export default function VideoDashboard({
           </footer>
         </div>
       </Activity>
-      {pointsHardware !== null && (
-        <Dialog open onOpenChange={(open) => !open && setPointsHardware(null)}>
-          <DialogContent
-            aria-describedby={undefined}
-            data-testid="results-legend-points-dialog"
-            className="flex max-h-[80vh] flex-col gap-3 sm:max-w-5xl"
-          >
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base">
-                <span
-                  aria-hidden="true"
-                  className="size-3 shrink-0 rounded-full"
-                  style={{ backgroundColor: colorFor(pointsHardware) }}
-                />
-                {hardwareLabel(pointsHardware)}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="min-h-0 overflow-y-auto">
-              <VideoResultsTable
-                series={plotSeries.filter((item) => item.hardwareKey === pointsHardware)}
-                state={state}
-                history={chipHistory}
-                searchable={false}
-                onOpen={(key) => {
-                  setPointsHardware(null);
-                  openPoint(key, 'legend_table');
-                }}
-              />
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
     </div>
   );
 }

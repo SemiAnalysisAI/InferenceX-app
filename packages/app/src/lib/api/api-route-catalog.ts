@@ -1352,10 +1352,18 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/catalog/gpu-specs.ts',
-    sourceSha256: 'fb9dc719f347fb5b73ea73cf35a19d12c640b34a284f31cd70a8b9b2df76b4fd',
+    sourceSha256: '834bab33425bfaf5bf98b40e84a8ac5dce96f57e28a8b997fcf5d6fd49ca4756',
     reviewArea: {
       en: 'GPU specifications shared by chip pages, GPU charts and the public GPU specs view; review NIC rates, unknown topology, ranking values and units.',
       zh: '芯片页、GPU 图表及公开 GPU 规格视图共用的数据；审核网卡速率、未指定的拓扑、排名数值及单位。',
+    },
+  },
+  {
+    source: 'src/lib/catalog/dense-bf16.ts',
+    sourceSha256: '71d3fbdc0034f9b018f0e290ca61be9c98490261e504ba8868a81e7db436c0c4',
+    reviewArea: {
+      en: 'Dense BF16 tensor-core peaks per GPU, which the public GPU specs view returns as its bf16 values; review the TFLOP/s values, their units and the specs SKU each VideoGenX hardware key maps to.',
+      zh: '单卡 BF16 稠密张量核心峰值，即公开 GPU 规格视图返回的 bf16 数值；审核 TFLOP/s 数值、单位，以及各 VideoGenX 硬件键对应的规格页 SKU。',
     },
   },
   {
@@ -1593,7 +1601,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: 'b6fdead42375af62260fc6ab6533fffd7e3d0bbdb3ef2c1ee3a45539451be2c1',
+    sourceSha256: '847ee9e9364d495e07290770fc31d42368efc51c6aaf5757fa2edc85447eec64',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1601,7 +1609,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: 'ef2b89ff63ac4aead236947f240bc87c9a91465a3b37bfa1289279e832a7b5f3',
+    sourceSha256: '9ad708c09fca7a9696e6ffc58a644822a800757a35a7de1fc24fbc249053f9e4',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',

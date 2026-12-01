@@ -11,7 +11,12 @@ export function resultHistory(
     const page = structuredClone(retained);
     for (const entry of page.entries)
       for (const source of entry.sources)
-        for (const observation of source.observations) edit?.(observation);
+        for (const observation of source.observations) {
+          // The retained page predates decoded durations, which every board metric divides by.
+          observation.videoSecondsPerHour ??=
+            (observation.valid! * observation.durationSeconds! * 3600) / observation.wallSeconds!;
+          edit?.(observation);
+        }
     return page;
   });
 }

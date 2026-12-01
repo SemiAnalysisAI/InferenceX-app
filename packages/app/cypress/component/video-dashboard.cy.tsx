@@ -114,7 +114,6 @@ const stageInView = () =>
       $stage[0].ownerDocument.defaultView!.innerHeight + 1,
     );
   });
-const toggleHardware = (hardware: string) => cy.get(`label[for="checkbox-${hardware}"]`).click();
 const searchParam = (key: string) =>
   cy.location('search').then((search) => new URLSearchParams(search).get(key));
 
@@ -342,13 +341,7 @@ describe('VideoGenX Results', () => {
     searchParam('r_clip').should('match', /^34342452354:/u);
     // The stage switch redraws the chart without closing the panel the click pinned.
     cy.get('[data-testid="point-details-panel"]').should('contain', 'H200');
-    // Hidden hardware stops playing; the stage falls back to the named run until it returns.
     cy.get('[data-testid="point-details-close"]').click();
-    toggleHardware('h200');
-    stagePill('a').should('contain', 'B200').and('contain', 'Unofficial run');
-    playing().should('have.attr', 'data-hardware', 'b200').and('have.attr', 'data-overlay', 'true');
-    toggleHardware('h200');
-    playing().should('have.attr', 'data-hardware', 'h200');
 
     hardwarePoints('h100').should('have.attr', 'data-clips', 'false');
     hardwarePoints('h100').find('.visible-shape').should('have.css', 'stroke-width', '1.5px');
@@ -521,8 +514,9 @@ describe('VideoGenX Results', () => {
       };
       win.requestAnimationFrame(tick);
     });
-    // Hiding H100 rescales the plot, so the B200 point moves.
-    toggleHardware('h100');
+    // Another Y metric moves every point.
+    cy.get('[data-testid="results-y-metric"]').click();
+    cy.contains('[data-select-option]', 'Cents per video-second').click();
     cy.wait(1600).then(() => {
       expect(new Set(frames.map(([point]) => point)).size, 'positions').to.be.greaterThan(3);
       for (const [point, badge] of frames) expect(badge).to.equal(point);
@@ -581,21 +575,6 @@ describe('VideoGenX Results', () => {
       );
   });
 
-  it('dims the other hardware while a legend row is hovered, also for an unofficial run', () => {
-    cy.viewport(1440, 900);
-    mount({ search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`, editPage: addNamedRun });
-    cy.get('label[for="checkbox-h200"]').trigger('mouseover');
-    hardwarePoints('h200').should('have.css', 'opacity', '1');
-    hardwarePoints('b200').each(($point) => expect($point).to.have.css('opacity', '0.15'));
-    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '0.15');
-    cy.get('label[for="checkbox-h200"]').trigger('mouseout');
-    cy.get('label[for="checkbox-b200"]').trigger('mouseover');
-    hardwarePoints('h200').should('have.css', 'opacity', '0.15');
-    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '1');
-    cy.get('label[for="checkbox-b200"]').trigger('mouseout');
-    points().each(($point) => expect($point).to.have.css('opacity', '1'));
-  });
-
   it('names only the focus overlay lines on a narrow plot', () => {
     cy.viewport(375, 844);
     mount({
@@ -635,7 +614,8 @@ describe('VideoGenX Results', () => {
 
   it('labels deployments only on the playing, baseline and hovered lines', () => {
     mount({
-      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour&r_optimal=0`,
+      // Labels show on the latency axis; on the GPU axis they would repeat the ticks.
+      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour&r_x=p50`,
       editPage: (page) => {
         // Every line gets a second deployment, so each has a label to show or hide.
         for (const entry of page.entries)
@@ -732,7 +712,7 @@ describe('VideoGenX Results', () => {
       cy.get('[data-testid="video-results"] h1').should('contain', 'VideoGenX');
       cy.get('#video-results-chart-title').should(
         'contain',
-        pathname.startsWith('/zh') ? '每 GPU 小时生成视频数' : 'Videos per GPU-hour',
+        pathname.startsWith('/zh') ? '每 GPU 小时生成的视频秒数' : 'Video-seconds per GPU-hour',
       );
       assertResultsFit();
       cy.get('[data-testid="video-results-chart"]').then(($chart) => {

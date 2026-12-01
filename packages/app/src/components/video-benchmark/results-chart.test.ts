@@ -41,7 +41,6 @@ const deployment = (
   ...change,
 });
 
-// Video-s per $ is videoSecondsPerHour / (gpus × $/GPU-hr): fast 100/h, mid 200/h, slow 150/h.
 const fast = deployment('fast', 4, 30, 400, 200);
 const mid = deployment('mid', 1, 60, 200, 100);
 const slow = deployment('slow', 2, 70, 300, 50);
@@ -56,11 +55,9 @@ const cells = (
 };
 const selection = (change: Partial<ResultsChartSelection> = {}): ResultsChartSelection => ({
   x: 'p50',
-  y: 'videoSecondsPerDollar',
+  y: 'centsPerVideoSecond',
   basis: 'participating',
   tier: 'h',
-  optimal: false,
-  hidden: [],
   lossy: false,
   ...change,
 });
@@ -103,24 +100,19 @@ const b200Deployment = (name: string, engine: string, gpus: number, p50: number,
   });
 
 describe('resultsChartSeries', () => {
-  it('selects each frontier with the declared direction of both axes', () => {
-    const deployments = cells([fast, mid, slow]);
-    const [perDollar] = resultsChartSeries(deployments, selection());
-    expect(ids(perDollar.frontier)).toEqual(['fast:c1', 'mid:c1']);
-    const [energy] = resultsChartSeries(deployments, selection({ y: 'kjPerClip' }));
-    expect(ids(energy.frontier)).toEqual(['fast:c1', 'mid:c1', 'slow:c1']);
-    expect(energy.frontier.map((p) => p.y)).toEqual([200, 100, 50]);
-  });
-
-  it('keeps dominated deployments faded unless Optimal Only removes them', () => {
-    const deployments = cells([fast, mid, slow]);
-    const [all] = resultsChartSeries(deployments, selection());
-    expect(ids(all.points).toSorted()).toEqual(['fast:c1', 'mid:c1', 'slow:c1']);
-    expect(all.points.find((p) => p.cell.point.id === 'slow:c1')!.optimal).toBe(false);
-    expect(all.measured).toBe(3);
-    const [optimal] = resultsChartSeries(deployments, selection({ optimal: true }));
-    expect(ids(optimal.points)).toEqual(['fast:c1', 'mid:c1']);
-    expect(optimal.measured).toBe(3);
+  it('keeps each GPU count’s ranked deployment in the metric’s direction', () => {
+    const rows = cells([
+      layout('two', 2, 100, 50, 2),
+      layout('tp4', 4, 40, 120, 4),
+      layout('u4', 4, 60, 80, 1),
+      layout('eight', 8, 20, 200, 8),
+    ]);
+    const line = (y: ResultsChartSelection['y']) =>
+      resultsChartSeries(rows, selection({ x: 'gpus', y }))[0];
+    // At 4 GPUs the Ulysses layout uses less energy and the TP layout is faster.
+    expect(ids(line('kjPerVideoSecond').points)).toEqual(['two:c1', 'u4:c1', 'eight:c1']);
+    expect(ids(line('interactivity').points)).toEqual(['two:c1', 'tp4:c1', 'eight:c1']);
+    expect(line('interactivity').measured).toBe(4);
   });
 
   it('plots the selected GPU cost basis and omits a deployment without that basis', () => {
@@ -129,39 +121,36 @@ describe('resultsChartSeries', () => {
     const deployments = cells([reserved, unknown]);
     const [participating] = resultsChartSeries(deployments, selection());
     const [allocated] = resultsChartSeries(deployments, selection({ basis: 'allocated' }));
-    expect(value(allocated, 'reserved:c1')).toBeCloseTo(value(participating, 'reserved:c1')! / 2);
+    expect(value(allocated, 'reserved:c1')).toBeCloseTo(value(participating, 'reserved:c1')! * 2);
     expect(value(participating, 'unknown:c1')).toBeGreaterThan(0);
     expect(value(allocated, 'unknown:c1')).toBeUndefined();
   });
 
-  it('divides videos per GPU-hour by the GPU count of the selected basis', () => {
+  it('divides video-seconds per GPU-hour by the GPU count of the selected basis', () => {
     const b200 = deployment('b200', 4, 30, 400, 200, { hardwareKey: 'b200', allocated: 8 });
     const unknown = deployment('unknown', 1, 60, 200, 100, { allocated: null });
     const deployments = cells([b200, unknown]);
-    const videosPerHour = (eligible.valid! * 3600) / eligible.wallSeconds!;
     const plot = (basis: 'participating' | 'allocated') =>
-      resultsChartSeries(deployments, selection({ y: 'videosPerGpuHour', basis }));
+      resultsChartSeries(deployments, selection({ y: 'videoSecondsPerGpuHour', basis }));
     const series = (basis: 'participating' | 'allocated', key: string) =>
       plot(basis).find((s) => s.hardwareKey === key)!;
-    expect(value(series('participating', 'b200'), 'b200:c1')).toBeCloseTo(videosPerHour / 4);
-    expect(value(series('allocated', 'b200'), 'b200:c1')).toBeCloseTo(videosPerHour / 8);
-    expect(value(series('participating', 'h200'), 'unknown:c1')).toBeCloseTo(videosPerHour);
+    expect(value(series('participating', 'b200'), 'b200:c1')).toBeCloseTo(400 / 4);
+    expect(value(series('allocated', 'b200'), 'b200:c1')).toBeCloseTo(400 / 8);
+    expect(value(series('participating', 'h200'), 'unknown:c1')).toBeCloseTo(200);
     expect(plot('allocated').some((s) => s.hardwareKey === 'h200')).toBe(false);
   });
 
-  it('excludes hidden hardware and keeps a named run as its own series', () => {
+  it('keeps a named run as its own series', () => {
     const b200 = deployment('b200', 4, 40, 300, 150, { hardwareKey: 'b200' });
     const named = deployment('named', 2, 20, 50, 400, { runId: '200', approved: false });
     const deployments = cells([fast, mid, b200], { unofficialRun: '200' }, [named]);
-    const series = resultsChartSeries(deployments, selection({ optimal: true }));
+    const series = resultsChartSeries(deployments, selection());
     expect(series.map((s) => s.key)).toEqual(['b200:na', 'h200:na', 'h200:na-overlay']);
     const [, official, overlay] = series;
     expect(overlay.hardwareKey).toBe('h200');
     expect(ids(overlay.points)).toEqual(['named:c1']);
     expect(ids(official.points)).toEqual(['fast:c1', 'mid:c1']);
     expect(overlay.points[0].key).toBe('200:named:c1');
-    const hidden = resultsChartSeries(deployments, selection({ hidden: ['h200'] }));
-    expect(hidden.map((s) => s.key)).toEqual(['b200:na']);
   });
 
   it('plots each GPU’s best engine, ranking a named run on its own', () => {
@@ -170,9 +159,7 @@ describe('resultsChartSeries', () => {
       { unofficialRun: '200' },
       [b200Point('named', 'vllm-omni', 50, { runId: '200', approved: false })],
     );
-    const plotted = (change: Partial<ResultsChartSelection>) =>
-      resultsChartSeries(deployments, selection({ optimal: true, ...change }));
-    const best = plotted({});
+    const best = resultsChartSeries(deployments, selection());
     expect(best.map((s) => [s.engine, s.overlay, ids(s.points)])).toEqual([
       ['sglang', false, ['sglang:c1']],
       ['vllm-omni', true, ['named:c1']],
@@ -230,7 +217,7 @@ describe('resultsChartSeries', () => {
     expect(leadCell([points[2]], 'b200')?.id).toBe('vllm-fp8:c1');
   });
 
-  it('keeps the latency frontier and Best engine on the GPU axis', () => {
+  it('picks Best engine on latency on the GPU axis too', () => {
     // Ranked on GPU count, the 1-GPU vLLM-Omni deployment would win B200 and hide SGLang's 4-GPU one.
     const deployments = cells([
       b200Deployment('wide', 'sglang', 4, 30, 400),
@@ -238,35 +225,19 @@ describe('resultsChartSeries', () => {
       b200Deployment('vllm', 'vllm-omni', 1, 60, 200),
     ]);
     const plotted = (x: ResultsChartSelection['x']) =>
-      resultsChartSeries(deployments, selection({ x, optimal: true })).map((s) => [
+      resultsChartSeries(deployments, selection({ x })).map((s) => [
         s.key,
-        s.points.map((p) => `${p.cell.point.id} ${p.optimal}`).toSorted(),
+        ids(s.points).toSorted(),
       ]);
     expect(plotted('gpus')).toEqual(plotted('p50'));
     const [gpus] = resultsChartSeries(deployments, selection({ x: 'gpus' }));
-    expect(gpus.frontier.map((p) => p.x)).toEqual([1, 4]);
-  });
-
-  it('joins deployments that share a GPU count in latency order, whatever the row order', () => {
-    const rows = [
-      layout('two', 2, 100, 50, 2),
-      layout('tp4', 4, 40, 120, 4),
-      layout('u4', 4, 60, 80, 1),
-      layout('eight', 8, 20, 200, 8),
-    ];
-    for (const order of [rows, rows.toReversed()]) {
-      const [gpus] = resultsChartSeries(cells(order), selection({ x: 'gpus', y: 'kjPerClip' }));
-      expect(ids(gpus.frontier)).toEqual(['two:c1', 'u4:c1', 'tp4:c1', 'eight:c1']);
-    }
+    expect(gpus.points.map((p) => p.x)).toEqual([1, 4]);
   });
 
   it('ranks the GPU axis only among deployments with a recorded GPU count', () => {
     const unplaced = deployment('unplaced', 1, 30, 400, 50, { participating: null });
     const deployments = cells([unplaced, fast, mid]);
-    const [gpus] = resultsChartSeries(
-      deployments,
-      selection({ x: 'gpus', y: 'kjPerClip', optimal: true }),
-    );
+    const [gpus] = resultsChartSeries(deployments, selection({ x: 'gpus', y: 'kjPerVideoSecond' }));
     expect(ids(gpus.points)).toEqual(['mid:c1', 'fast:c1']);
   });
 

@@ -1,9 +1,17 @@
 import { videoPoints } from '../../src/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '../../src/components/video-benchmark/results';
+import {
+  RESULTS_Y_METRICS,
+  resultsPointKey,
+} from '../../src/components/video-benchmark/results-chart';
 import { readOnlyVideoRequests, resultHistory } from '../support/video-results';
 
 const hardwarePoints = (hardware: string) =>
   cy.get(`[data-testid="video-results-chart"] .dot-group[data-hardware="${hardware}"]`);
+const chooseYMetric = (label: string) => {
+  cy.get('[data-testid="results-y-metric"]').click();
+  cy.contains('[data-select-option]', label).click();
+};
 
 describe('VideoGenX results routes', () => {
   beforeEach(() => {
@@ -17,46 +25,41 @@ describe('VideoGenX results routes', () => {
   });
 
   it('moves old /video links to /vgx with the query intact', () => {
-    cy.visit('/zh/video?r_hidden=b200');
+    cy.visit('/zh/video?r_y=kjPerVideoSecond');
     cy.location().should((location) => {
       expect(location.pathname).to.eq('/zh/vgx');
-      expect(location.search).to.eq('?r_hidden=b200');
+      expect(location.search).to.eq('?r_y=kjPerVideoSecond');
     });
-    cy.get('#checkbox-b200').should('not.be.checked');
+    cy.get('#video-results-chart-title').should('contain', '每视频秒 GPU 能耗');
   });
 
   it('keeps the shared fixture projection across reload, language changes and detail history', () => {
+    // Old links: r_hidden is ignored, and the old Y metric opens its per-video-second twin.
     const search =
       'r_hidden=b200&r_tier=r&r_y=videosPerGpuHour&r_gpus=999&r_x=p90&r_basis=allocated';
     resultHistory().then((page) => {
       const projection = resultProjection(videoPoints([page]), parseResultsState(search));
-      const h200 = projection.cells.find((cell) => cell.point.hardwareKey === 'h200');
-      expect(h200, 'H200 remains admitted').not.to.equal(undefined);
-      expect(projection.cells.map((cell) => cell.point.hardwareKey).sort()).to.deep.equal([
-        'h100',
-        'h200',
-      ]);
       cy.visit(`/vgx?${search}`);
       cy.wait('@history');
       hardwarePoints('h200').then(($points) => {
-        const point = ($points[0] as unknown as { __data__: { x: number; y: number } }).__data__;
+        const point = ($points[0] as unknown as { __data__: { key: string; x: number; y: number } })
+          .__data__;
+        const cell = projection.cells.find((c) => resultsPointKey(c) === point.key)!;
+        const context = { basis: 'participating', tier: 'r' } as const;
         expect(point.y, 'UI matches the shared projection for the intercepted fixture').to.equal(
-          (h200!.clipsPerSecond! * 3600) / h200!.point.participating!,
+          RESULTS_Y_METRICS.videoSecondsPerGpuHour.value(cell, context),
         );
-        expect(point.x).to.equal(h200!.point.p50);
+        expect(point.x, 'the GPU axis is the default').to.equal(cell.point.participating);
       });
       for (const id of ['results-table', 'results-gpus', 'results-cost-basis'])
         cy.get(`[data-testid="${id}"]`).should('not.exist');
     });
-    cy.get('#checkbox-b200').should('not.be.checked');
     cy.reload();
-    cy.get('#checkbox-b200').should('not.be.checked');
     cy.location('search').then((sharedSearch) => cy.visit(`/zh/vgx${sharedSearch}`));
-    cy.get('#checkbox-b200').should('not.be.checked');
-    cy.get('#video-results-chart-title').should('contain', '每 GPU 小时生成视频数');
+    cy.get('#video-results-chart-title').should('contain', '每 GPU 小时生成的视频秒数');
     hardwarePoints('h200').should('exist');
-    cy.get('label[for="checkbox-b200"]').click();
     hardwarePoints('b200').should('exist');
+    chooseYMetric('每视频秒 GPU 能耗');
     cy.location('search').should('not.contain', 'r_hidden=');
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     cy.get('[data-testid="point-details-panel"] [data-action="view-telemetry"]').click();
@@ -84,28 +87,21 @@ describe('VideoGenX results routes', () => {
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'H200');
   });
 
-  it('preserves the selected published overlay through filtering and dismisses it explicitly', () => {
+  it('keeps the selected published overlay through metric changes and dismisses it explicitly', () => {
     cy.visit('/vgx?unofficialrun=34342452354&other=1&r_y=videosPerGpuHour');
     cy.get('[data-testid="results-overlay"]').should('contain', '34342452354');
     cy.get('[data-testid="results-overlay-dismiss"]').should('be.visible');
     hardwarePoints('h200').should('exist');
-    cy.get('[data-testid="video-results-chart"] .dot-group[data-hardware="h200"]').should('exist');
-    cy.get('label[for="checkbox-h200"]').click();
-    hardwarePoints('h200').should('not.exist');
-    cy.get('[data-testid="video-results-chart"] .dot-group[data-hardware="h200"]').should(
-      'not.exist',
-    );
+    chooseYMetric('GPU energy per video-second');
     cy.location('search').should((search) => {
       const params = new URLSearchParams(search);
       expect(params.get('unofficialruns')).to.equal('34342452354');
       expect(params.has('unofficialrun')).to.equal(false);
     });
-    cy.get('label[for="checkbox-h200"]').click();
-    hardwarePoints('h200').should('exist');
     cy.get('[data-testid="results-overlay-dismiss"]').click();
     cy.location('search').should((search) => {
       const params = new URLSearchParams(search);
-      expect(params.get('r_y')).to.equal('videosPerGpuHour');
+      expect(params.get('r_y')).to.equal('kjPerVideoSecond');
       expect(params.get('other')).to.equal('1');
       expect(params.has('unofficialrun')).to.equal(false);
       expect(params.has('unofficialruns')).to.equal(false);

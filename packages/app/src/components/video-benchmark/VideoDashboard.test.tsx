@@ -59,7 +59,12 @@ function resultHistory(edit?: (observation: VideoHistoryObservation) => void): V
   const page = structuredClone(retainedHistory) as unknown as VideoHistoryPage;
   for (const entry of page.entries)
     for (const source of entry.sources)
-      for (const observation of source.observations) edit?.(observation);
+      for (const observation of source.observations) {
+        // The retained page predates decoded durations, which every board metric divides by.
+        observation.videoSecondsPerHour ??=
+          (observation.valid! * observation.durationSeconds! * 3600) / observation.wallSeconds!;
+        edit?.(observation);
+      }
   return page;
 }
 
@@ -126,6 +131,10 @@ const focusFirstControl = (focusable: boolean) => {
 };
 /** d3 keeps each point's datum on its node. */
 const datum = <T,>(node: Element) => (node as unknown as { __data__: T }).__data__;
+const officialB200 = () =>
+  datum<{ y: number; cell: { point: VideoPoint } }>(
+    points('[data-hardware="b200"][data-overlay="false"]')[0],
+  );
 const gpusOf = (node: Element) =>
   datum<{ cell: { point: VideoPoint } }>(node).cell.point.participating;
 const config = () => get<HTMLSelectElement>('[data-testid="video-results-config"]');
@@ -150,7 +159,6 @@ const openPoint = async (hardware: string, overlay = false) => {
     ),
   );
 };
-const toggleHardware = (hardware: string) => click(get(`label[for="checkbox-${hardware}"]`));
 /** A chart point as its table row names it: "b200", or "b200 · unofficial" for a named run. */
 const drawnChip = (point: HTMLElement) =>
   point.dataset.overlay === 'true'
@@ -170,8 +178,6 @@ const fillOf = (hardware: string) =>
   ).getAttribute('fill');
 const chooseEngine = (label: string) =>
   click(contains('button', label, get('[data-testid="results-engine"]')));
-const plottedY = (hardware: string) =>
-  datum<{ y: number }>(points(`[data-hardware="${hardware}"][data-overlay="false"]`)[0]).y;
 const chooseOption = async (selector: string, option: string) => {
   click(get(selector));
   click(await eventually(() => contains('[data-select-option]', option)));
@@ -299,7 +305,7 @@ describe('VideoGenX Results', () => {
   it('ignores retired controls and plots every named-run GPU count on either X axis', async () => {
     await mount({
       search:
-        '?unofficialrun=34341996789&r_gpus=3&r_basis=allocated&r_x=p90&r_y=videosPerGpuHour&r_optimal=0',
+        '?unofficialrun=34341996789&r_gpus=3&r_basis=allocated&r_x=p50&r_y=videosPerGpuHour&r_optimal=0',
       editPage: (page) => {
         const entry = page.entries.find((item) => item.runId === '34341996789')!;
         entry.approved = false;
@@ -322,8 +328,7 @@ describe('VideoGenX Results', () => {
       expect(text('[data-testid="video-results-chart"] .x-axis-label')).toContain('Median latency'),
     );
     await eventually(() => expect(points(overlay)).toHaveLength(2));
-    // Same latency on half the boards doubles videos per GPU-hour, so the 4-GPU cell is dominated.
-    expect(points(`${overlay}[data-optimal="false"]`)).toHaveLength(1);
+    // Same latency on half the boards doubles video-seconds per GPU-hour.
     const values = points(overlay)
       .map((point) => datum<{ y: number }>(point).y)
       .toSorted((a, b) => a - b);
@@ -333,10 +338,7 @@ describe('VideoGenX Results', () => {
     expect(unmeasured).toContain('Quality loss vs lossless (LPIPS)');
     expect(unmeasured).toContain('Peak GPU memory');
     click(contains('[data-select-option]', 'GPUs per deployment'));
-    await eventually(() => expect(searchParam('r_x')).toBe('gpus'));
-    await eventually(() =>
-      expect(text('#video-results-chart-title')).toContain('vs. GPUs per deployment'),
-    );
+    await eventually(() => expect(searchParam('r_x')).toBeNull());
     await eventually(() =>
       expect(text('[data-testid="video-results-chart"] .x-axis-label')).toBe('GPUs per deployment'),
     );
@@ -347,16 +349,10 @@ describe('VideoGenX Results', () => {
           .toSorted(),
       ).toEqual([2, 4]),
     );
-    expect(points(`${overlay}[data-optimal="false"]`)).toHaveLength(1);
     expect($('[data-testid="video-results-chart"] .dot-group .point-label')).toBeNull();
     expect(
       consoleError.mock.calls.some((args) => /Cannot update a component/u.test(String(args[0]))),
     ).toBe(false);
-    click(get('label[for="video-results-optimal"]'));
-    await eventually(() => {
-      expect(points(overlay)).toHaveLength(1);
-      expect(points(overlay)[0].dataset.optimal).toBe('true');
-    });
     expect(searchParam('r_optimal')).toBeNull();
     for (const key of ['r_gpus', 'r_basis']) expect(searchParam(key)).toBeNull();
     enter(points(overlay)[0]);
@@ -366,10 +362,6 @@ describe('VideoGenX Results', () => {
       ),
     );
     expect(text('[data-chart-tooltip="video-results-chart"]')).toContain('Median s');
-    leave(points(overlay)[0]);
-    toggleHardware('b200');
-    await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
-    expect(points(overlay)).toHaveLength(0);
   });
 
   it('names the latency in the zh hover card, where the GPU axis title does not', async () => {
@@ -595,12 +587,8 @@ describe('VideoGenX Results', () => {
     });
     click(get('[data-testid="results-detail-back"]'));
     // Back is a history traversal whose popstate lands tasks later, restoring the overview's URL;
-    // a legend toggle made before then would be undone, so wait for the detail to close.
+    // a dismissal made before then would be undone, so wait for the detail to close.
     await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
-    toggleHardware('b200');
-    await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
-    toggleHardware('b200');
-    await eventually(() => expect(hardwarePoints('b200')).toHaveLength(2));
     click(get('[data-testid="results-overlay-dismiss"]'));
     await eventually(() => expect(clipVideo()).not.toBeNull());
     expect(approvedMedia.calls).toHaveLength(1);
@@ -612,6 +600,7 @@ describe('VideoGenX Results', () => {
 
   it('applies the sample floor, preserves unknown allocation and drops every planned placeholder', async () => {
     await mount({
+      search: '?r_y=centsPerVideoSecond',
       edit: (observation) => {
         if (observation.hardware.includes('H100')) {
           observation.samples = 9;
@@ -626,7 +615,6 @@ describe('VideoGenX Results', () => {
     expect($('[data-testid="results-empty"][data-state="planned"]')).toBeNull();
     await eventually(() => expect(points()).toHaveLength(2));
     expect(hardwarePoints('h100')).toHaveLength(0);
-    expect($('#checkbox-h100')).toBeNull();
     click(
       get('[data-testid="video-results-chart"] .dot-group[data-hardware="h200"] .visible-shape'),
     );
@@ -697,15 +685,11 @@ describe('VideoGenX Results', () => {
     expect(searchParam('r_point')).toMatch(/^34341996789:/u);
   });
 
-  it('plots the selected Y metric with participating GPUs and median latency', async () => {
-    await mount({
-      search: '?r_basis=allocated',
-      edit: (observation) => {
-        observation.videoSecondsPerHour = 400;
-      },
-    });
+  it('plots the selected Y metric per video-second with participating GPUs', async () => {
+    await mount({ search: '?r_basis=allocated&r_x=p50&r_y=videoSecondsPerDollar' });
+    // An old per-dollar link opens on cents per video-second, under the model's logo and name.
     expect(text('#video-results-chart-title')).toBe(
-      'MiniMax H3 Video-seconds per $1 TCO vs. Median latency per clip',
+      'MiniMax H3 Cents per video-second vs. Median latency per clip',
     );
     expect(get('#video-results-chart-title img').getAttribute('src')).toBe(
       '/logos/minimax-color.svg',
@@ -717,14 +701,18 @@ describe('VideoGenX Results', () => {
     );
     // B200 reserves eight boards, but only the four participating boards are charged.
     await eventually(() =>
-      expect(Math.abs(plottedY('b200') - 400 / (4 * 1.73))).toBeLessThan(1e-9),
+      expect(officialB200().y).toBeCloseTo(
+        (100 * 4 * 1.73) / officialB200().cell.point.videoSecondsPerHour!,
+        9,
+      ),
     );
-    await chooseOption('[data-testid="results-y-metric"]', 'GPU energy per valid clip (kJ)');
-    await eventually(() => expect(searchParam('r_y')).toBe('kjPerClip'));
+    await chooseOption('[data-testid="results-y-metric"]', 'GPU energy per video-second (kJ)');
+    await eventually(() => expect(searchParam('r_y')).toBe('kjPerVideoSecond'));
     await eventually(() =>
-      expect(text('#video-results-chart-title')).toContain('GPU energy per valid clip'),
+      expect(text('#video-results-chart-title')).toContain('GPU energy per video-second'),
     );
-    await eventually(() => expect(Math.abs(plottedY('b200') - 301.1)).toBeLessThanOrEqual(0.1));
+    // 301.1 kJ per 8 s clip.
+    await eventually(() => expect(officialB200().y).toBeCloseTo(301.08754501100987 / 8, 9));
   });
 
   it('plots each GPU’s best lossless engine or one engine, never two on one GPU', async () => {
@@ -754,7 +742,6 @@ describe('VideoGenX Results', () => {
     });
     // A tie keeps the engine listed first; the cached Sol run never competes.
     await eventually(() => expect(engines()).toEqual(['sglang']));
-    expect(text('label[for="checkbox-b200"]')).toContain('B200 (SGLang)');
     // Best or one engine: no option draws every engine at once.
     expect(findContaining('button', /^All$/u, get('[data-testid="results-engine"]'))).toBeNull();
     chooseEngine('vLLM-Omni');
@@ -923,6 +910,7 @@ describe('VideoGenX Results', () => {
   it('shows a point’s first frame in its hover card, reading clips the pointer rests on', async () => {
     let frontier!: FrontierRead;
     await mount({
+      search: '?r_y=videosPerGpuHour&r_x=p50',
       edit: (observation) => {
         observation.results = evidence(observation);
       },
@@ -1005,11 +993,12 @@ describe('VideoGenX Results', () => {
     await eventually(() =>
       expect(text('[data-testid="video-results-detail"] h1')).toContain('B200'),
     );
-    popstate(`?r_point=${encodeURIComponent(point)}&r_hidden=b200&r_y=videosPerGpuHour`);
+    // No fixture cell records an engine, so this engine hides every deployment.
+    popstate(`?r_point=${encodeURIComponent(point)}&r_engine=sglang&r_y=videosPerGpuHour`);
     await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
     await eventually(() => expect(searchParam('r_point')).toBeNull());
-    toggleHardware('b200');
+    popstate('?r_y=videosPerGpuHour');
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect($('[data-testid="video-results-detail"]')).toBeNull();
   });
@@ -1036,23 +1025,6 @@ describe('VideoGenX Results', () => {
     expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
   });
 
-  it('lists one hardware’s deployments, a named run’s included, from its legend row', async () => {
-    await mount({
-      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
-      editPage: addNamedRun,
-    });
-    await eventually(() => expect(points('[data-overlay="true"]')).toHaveLength(1));
-    const drawn = hardwarePoints('b200').map(drawnChip).toSorted();
-    click(get('[data-testid="legend-points-b200"]'));
-    const dialog = await eventually(() => get('[data-testid="results-legend-points-dialog"]'));
-    expect(text('[data-testid="results-legend-points-dialog"] h2')).toBe('B200');
-    expect(tableRows(dialog).map(rowChip).toSorted()).toEqual(drawn);
-    expect(drawn).toContain('b200 · unofficial');
-    click(get('[data-testid="video-results-table-telemetry"]', dialog));
-    await eventually(() => expect($('[data-testid="results-legend-points-dialog"]')).toBeNull());
-    expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
-  });
-
   it('plots the Y axis on a log scale from the legend switch', async () => {
     await mount();
     // A linear axis starts at zero.
@@ -1069,6 +1041,12 @@ describe('VideoGenX Results', () => {
     expect(searchParam('r_log')).toBe('1');
     popstate('?r_y=videosPerGpuHour');
     await eventually(() => expect(yTicks()[0].value).toBe(0));
+    // Interactivity's axis is always log and always reaches real time, so it has no switch.
+    popstate('?r_y=interactivity');
+    await eventually(() =>
+      expect(text('[data-testid="video-results-chart"] .y-axis')).toContain('1×'),
+    );
+    expect($('label[for="video-results-log-scale"]')).toBeNull();
   });
 
   it('recolours the hardware from High Contrast under the legend’s Advanced controls', async () => {

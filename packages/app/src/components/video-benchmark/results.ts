@@ -17,6 +17,7 @@ import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   isResultsXMetric,
   isResultsYMetric,
+  LEGACY_Y_METRICS,
   type CostBasis,
   type ResultsXMetric,
   type ResultsYMetric,
@@ -56,16 +57,17 @@ export interface ResultsState {
   configs: string[];
   compareFrom: string | null;
   compareTo: string | null;
-  hidden: string[];
   deadlineSeconds: number;
   costTier: CostTier;
   unofficialRun: string | null;
   xMetric: ResultsXMetric;
+  /** The race board metric, which the chart's y axis plots. */
   yMetric: ResultsYMetric;
   costBasis: CostBasis;
-  optimal: boolean;
   /** `resultsPointKey` of the deployment whose detail view is open. */
   point: string | null;
+  /** GPUs per deployment the race board ranks at; null, or a count without official cells, is Best. */
+  raceGpus: number | null;
 }
 export const DEFAULT_RESULTS_STATE: ResultsState = {
   model: null,
@@ -82,15 +84,14 @@ export const DEFAULT_RESULTS_STATE: ResultsState = {
   configs: [],
   compareFrom: null,
   compareTo: null,
-  hidden: [],
   deadlineSeconds: 120,
   costTier: 'h',
   unofficialRun: null,
-  xMetric: 'p50',
-  yMetric: 'videoSecondsPerDollar',
+  xMetric: 'gpus',
+  yMetric: 'interactivity',
   costBasis: 'participating',
-  optimal: true,
   point: null,
+  raceGpus: null,
 };
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const positive = (n: unknown): n is number => finite(n) && n > 0;
@@ -113,6 +114,8 @@ export const RESULTS_QUERY_PARAMS = [
   'r_configs',
   'r_from',
   'r_to',
+  // Retired with the chart legend's hardware toggles: accepted so old links and API calls still
+  // work, then ignored, so a shared link cannot drop a chip from the race board unseen.
   'r_hidden',
   'r_deadline',
   'r_tier',
@@ -125,8 +128,10 @@ export const RESULTS_QUERY_PARAMS = [
   'r_x',
   'r_y',
   'r_basis',
+  // Retired Optimal Only: the chart draws each GPU count's ranked deployment. Accepted, then ignored.
   'r_optimal',
   'r_point',
+  'r_race_gpus',
   'unofficialrun',
   'unofficialruns',
 ] as const;
@@ -139,7 +144,8 @@ export function parseResultsState(search: string | URLSearchParams): ResultsStat
     [...s].find(([key, value]) => isUnofficialRunParam(key) && value)?.[1] ??
     null;
   const x = s.get('r_x'),
-    y = s.get('r_y');
+    y = s.get('r_y'),
+    raceGpus = s.get('r_race_gpus') ?? '';
   const numeric = (key: string, fallback: number | null) => {
     if (!s.has(key) || s.get(key)?.trim() === '') return fallback;
     const n = Number(s.get(key));
@@ -170,15 +176,21 @@ export function parseResultsState(search: string | URLSearchParams): ResultsStat
     ),
     compareFrom: s.get('r_from') || null,
     compareTo: s.get('r_to') || null,
-    hidden: [...new Set((s.get('r_hidden') ?? '').split(',').filter(Boolean))],
     deadlineSeconds: numeric('r_deadline', 120)!,
     costTier: s.get('r_tier') === 'r' ? 'r' : 'h',
     unofficialRun: /^[1-9]\d*$/u.test(overlay ?? '') ? overlay : null,
     xMetric: isResultsXMetric(x) ? x : DEFAULT_RESULTS_STATE.xMetric,
-    yMetric: isResultsYMetric(y) ? y : DEFAULT_RESULTS_STATE.yMetric,
+    yMetric: isResultsYMetric(y)
+      ? y
+      : y !== null && Object.hasOwn(LEGACY_Y_METRICS, y)
+        ? LEGACY_Y_METRICS[y]
+        : DEFAULT_RESULTS_STATE.yMetric,
     costBasis: 'participating',
-    optimal: s.get('r_optimal') !== '0',
     point: s.get('r_point') || null,
+    raceGpus:
+      /^[1-9]\d*$/u.test(raceGpus) && Number.isSafeInteger(Number(raceGpus))
+        ? Number(raceGpus)
+        : null,
   };
 }
 
@@ -202,13 +214,12 @@ export function resultsSearch(state: ResultsState): string {
     r_configs: state.configs.join(',') || null,
     r_from: state.compareFrom,
     r_to: state.compareTo,
-    r_hidden: state.hidden.join(',') || null,
     r_deadline: changed('deadlineSeconds'),
     r_tier: changed('costTier'),
     r_x: changed('xMetric'),
     r_y: changed('yMetric'),
-    r_optimal: state.optimal ? null : 0,
     r_point: state.point,
+    r_race_gpus: state.raceGpus,
     unofficialruns: state.unofficialRun,
   };
   for (const [key, value] of Object.entries(fields)) if (value !== null) s.set(key, String(value));
@@ -538,19 +549,13 @@ export function resultProjection(
     (p) =>
       p.workloadKey === workloadKey &&
       matchesPrecision(p) &&
-      !state.hidden.includes(p.hardwareKey ?? '') &&
       (p.runId === state.unofficialRun || shownRuns.has(p.runId)),
   );
   const cells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
     resultCell(p, state),
   );
   const overlayCells = latest(
-    namedMatches.filter(
-      (p) =>
-        p.workloadKey === workloadKey &&
-        matchesPrecision(p) &&
-        !state.hidden.includes(p.hardwareKey ?? ''),
-    ),
+    namedMatches.filter((p) => p.workloadKey === workloadKey && matchesPrecision(p)),
   ).map((p) => resultCell(p, state));
   const workloadMix = latest(
     qualified.filter((point) => {
@@ -562,7 +567,6 @@ export function resultProjection(
         (point.workloadKey === workloadKey
           ? shownRuns.has(point.runId)
           : state.date === null || day === null || (m.date !== null && m.date <= day)) &&
-        !state.hidden.includes(point.hardwareKey ?? '') &&
         point.runId !== state.unofficialRun
       );
     }),

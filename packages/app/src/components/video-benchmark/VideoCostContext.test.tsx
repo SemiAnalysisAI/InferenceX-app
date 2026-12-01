@@ -15,6 +15,7 @@ function rentalRates(hardwareKeys: string[]): string[] {
         onUpdate={() => {}}
         hardwareKeys={hardwareKeys}
         date={null}
+        prices
       />,
     ),
   );

@@ -143,9 +143,6 @@ describe('VideoGenX results contract', () => {
       1,
     );
     expect(resultProjection([official], selection).overlayCells).toEqual([]);
-    expect(resultProjection([official, overlay], { ...selection, hidden: ['h200'] }).cells).toEqual(
-      [],
-    );
     expect(resultProjection([official], { ...state(), engine: 'different' }).cells).toEqual([]);
     expect(resultProjection([official], { ...state(), mode: 'i2v' }).cells).toEqual([]);
   });
@@ -171,7 +168,6 @@ describe('VideoGenX results contract', () => {
     expect(result.overlayCells[0].cost.allocated).toBeNull();
     expect(JSON.stringify(result)).not.toContain('other:c1');
     for (const filter of [
-      { hidden: ['b200'] },
       { engine: 'other' },
       { model: 'other' },
       { resolution: '1×1' },
@@ -207,7 +203,6 @@ describe('VideoGenX results contract', () => {
     expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.options.gpuCounts.toSorted()).toEqual([2, 4]);
     for (const change of [
-      { hidden: ['b200'] },
       { unofficialRun: null },
       { engine: 'different' },
       { workload: 'missing' },
@@ -362,19 +357,18 @@ describe('VideoGenX results contract', () => {
       configs: ['b200:4g:tp2:u2'],
       compareFrom: '2026-09-01',
       compareTo: '2026-10-18',
-      hidden: ['mi355x'],
       deadlineSeconds: 60,
       costTier: 'r',
       unofficialRun: '123',
-      xMetric: 'gpus',
-      yMetric: 'kjPerClip',
+      xMetric: 'p50',
+      yMetric: 'kjPerVideoSecond',
       costBasis: 'participating',
-      optimal: false,
       point: '123:selected-source:c1',
+      raceGpus: 4,
     };
     expect(
       parseResultsState(
-        'r_model=MiniMaxAI%2FMiniMax-H3&r_workload=selected-source%3Ac1&r_resolution=1344%C3%97768&r_duration=8&r_mode=t2v&r_steps=50&r_gpus=4&r_engine=sglang&r_date=2026-10-18&r_run=456&r_configs=b200%3A4g%3Atp2%3Au2&r_from=2026-09-01&r_to=2026-10-18&r_hidden=mi355x&r_deadline=60&r_tier=r&r_api=0.02&r_price_t2v=0&r_price_i2v=0.1&r_utilization=0.5&unofficialrun=123&r_x=gpus&r_y=kjPerClip&r_basis=allocated&r_optimal=0&r_point=123%3Aselected-source%3Ac1',
+        'r_model=MiniMaxAI%2FMiniMax-H3&r_workload=selected-source%3Ac1&r_resolution=1344%C3%97768&r_duration=8&r_mode=t2v&r_steps=50&r_gpus=4&r_engine=sglang&r_date=2026-10-18&r_run=456&r_configs=b200%3A4g%3Atp2%3Au2&r_from=2026-09-01&r_to=2026-10-18&r_hidden=mi355x&r_deadline=60&r_tier=r&r_api=0.02&r_price_t2v=0&r_price_i2v=0.1&r_utilization=0.5&unofficialrun=123&r_x=p50&r_y=kjPerClip&r_basis=allocated&r_optimal=0&r_point=123%3Aselected-source%3Ac1&r_race_gpus=4',
       ),
     ).toEqual(selection);
     expect(parseResultsState(resultsSearch(selection))).toEqual(selection);
@@ -393,14 +387,10 @@ describe('VideoGenX results contract', () => {
       parseResultsState(
         'r_api=NaN&r_deadline=-2&r_utilization=Infinity&r_x=p95&r_y=toString&r_basis=both&r_optimal=no&r_point=',
       ),
-    ).toMatchObject({
-      deadlineSeconds: 120,
-      xMetric: 'p50',
-      yMetric: 'videoSecondsPerDollar',
-      costBasis: 'participating',
-      optimal: true,
-      point: null,
-    });
+    ).toEqual(state());
+    // A GPU count is a positive whole number, or Best.
+    for (const gpus of ['2.5', '1e3', '0', '-4', '0x8', '', '99999999999999999'])
+      expect(parseResultsState(`r_race_gpus=${gpus}`).raceGpus).toBeNull();
   });
   it('keeps engines and workload-mix cohorts distinct rather than overwriting or pooling them', () => {
     const a = {

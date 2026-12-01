@@ -1,6 +1,5 @@
 import { frontierArea } from '@/components/inference/utils/best-series-per-sku';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
-import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
 import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
 import { engineSort } from './engines';
 import { hardwareSort, type CostTier } from './hardware';
@@ -39,13 +38,23 @@ export interface ResultsChartMetric {
 }
 
 export const RESULTS_X_METRIC_KEYS = ['p50', 'gpus'] as const;
+/** The race board's four metrics, one per-video-second family; the chart's y axis plots the selected one. */
 export const RESULTS_Y_METRIC_KEYS = [
-  'videoSecondsPerDollar',
-  'videosPerGpuHour',
-  'kjPerClip',
+  'interactivity',
+  'videoSecondsPerGpuHour',
+  'centsPerVideoSecond',
+  'kjPerVideoSecond',
 ] as const;
 export type ResultsXMetric = (typeof RESULTS_X_METRIC_KEYS)[number];
 export type ResultsYMetric = (typeof RESULTS_Y_METRIC_KEYS)[number];
+
+/** A y metric names its race board tab, and the unit line under the chart title. */
+export interface ResultsYMetricDef extends ResultsChartMetric {
+  tab: { en: string; zh: string };
+  caption: { en: string; zh: string };
+  /** Written after a value: "0.265×", "2.69¢", "25.7 kJ". */
+  suffix: string;
+}
 
 export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
   p50: {
@@ -72,31 +81,87 @@ export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
   },
 };
 
-export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
-  videoSecondsPerDollar: {
-    label: { en: 'Video-seconds per $1 TCO', zh: '每 1 美元 TCO 生成的视频秒数' },
+/**
+ * Decoded output seconds per valid clip, the video-seconds every metric below divides by.
+ * Requested duration is never a fallback, so a cell without decoded durations has none.
+ */
+export function clipSeconds(cell: ResultCell): number | null {
+  return cell.videoSecondsPerSecond === null || cell.clipsPerSecond === null
+    ? null
+    : cell.videoSecondsPerSecond / cell.clipsPerSecond;
+}
+
+export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsYMetricDef> = {
+  interactivity: {
+    label: { en: 'Interactivity (× real time)', zh: '交互性（实时速度的倍数）' },
+    tab: { en: 'Interactivity', zh: '交互性' },
+    caption: { en: '× real time', zh: '实时速度的倍数' },
     unit: '',
-    better: 'higher',
-    digits: 1,
-    value: (cell, { basis }) => {
-      const cost = cell.cost[basis]?.perVideoSecond ?? null;
-      return cost === null || cost <= 0 ? null : 1 / cost;
-    },
-  },
-  videosPerGpuHour: {
-    label: { en: 'Videos per GPU-hour', zh: '每 GPU 小时生成视频数' },
-    unit: '',
+    suffix: '×',
     better: 'higher',
     digits: 2,
-    value: (cell, { basis }) => videosPerGpuHour(cell.clipsPerSecond, cell.point[basis]),
+    scale: 'log',
+    value: (cell) => {
+      const seconds = clipSeconds(cell),
+        p50 = cell.point.p50;
+      return seconds === null || p50 === null || p50 <= 0 ? null : seconds / p50;
+    },
   },
-  kjPerClip: {
-    label: { en: 'GPU energy per valid clip', zh: '每条有效视频的 GPU 能耗' },
+  videoSecondsPerGpuHour: {
+    label: { en: 'Video-seconds per GPU-hour', zh: '每 GPU 小时生成的视频秒数' },
+    tab: { en: 'Throughput', zh: '吞吐量' },
+    caption: { en: 'Video-seconds per GPU-hour', zh: '每 GPU 小时生成的视频秒数' },
+    unit: '',
+    suffix: '',
+    better: 'higher',
+    digits: 0,
+    value: (cell, { basis }) => {
+      const videos = videosPerGpuHour(cell.clipsPerSecond, cell.point[basis]),
+        seconds = clipSeconds(cell);
+      return videos === null || seconds === null ? null : videos * seconds;
+    },
+  },
+  centsPerVideoSecond: {
+    label: { en: 'Cents per video-second', zh: '每视频秒成本（美分）' },
+    tab: { en: 'Cost', zh: '成本' },
+    caption: { en: '¢ per video-second', zh: '每视频秒成本（美分）' },
+    unit: '',
+    suffix: '¢',
+    better: 'lower',
+    digits: 2,
+    value: (cell, { basis }) => {
+      const dollars = cell.cost[basis]?.perVideoSecond ?? null;
+      return dollars === null ? null : dollars * 100;
+    },
+  },
+  kjPerVideoSecond: {
+    label: { en: 'GPU energy per video-second', zh: '每视频秒 GPU 能耗' },
+    tab: { en: 'Energy', zh: '能耗' },
+    caption: {
+      en: 'kJ per video-second, GPU board power',
+      zh: '每视频秒能耗（kJ），仅计 GPU 板卡',
+    },
     unit: 'kJ',
+    suffix: ' kJ',
     better: 'lower',
     digits: 1,
-    value: (cell) => (cell.joulesPerClip === null ? null : cell.joulesPerClip / 1000),
+    value: (cell) => {
+      const seconds = clipSeconds(cell);
+      return cell.joulesPerClip === null || seconds === null
+        ? null
+        : cell.joulesPerClip / 1000 / seconds;
+    },
   },
+};
+
+/**
+ * Old share links name the y metrics the chart plotted before the race board; each opens on
+ * the board metric that measures the same thing per video-second.
+ */
+export const LEGACY_Y_METRICS: Readonly<Record<string, ResultsYMetric>> = {
+  videosPerGpuHour: 'videoSecondsPerGpuHour',
+  videoSecondsPerDollar: 'centsPerVideoSecond',
+  kjPerClip: 'kjPerVideoSecond',
 };
 
 export const isResultsXMetric = (value: string | null): value is ResultsXMetric =>
@@ -136,8 +201,6 @@ export interface ResultsChartPoint {
   cell: ResultCell;
   x: number;
   y: number;
-  /** On its series' Pareto frontier for the selected axes, or for `rankOn` when the x axis has one. */
-  optimal: boolean;
 }
 
 export interface ResultsChartSeries {
@@ -153,11 +216,12 @@ export interface ResultsChartSeries {
   /** Any optimization changes the generated video, so the series never ranks against exact ones. */
   lossy: boolean;
   overlay: boolean;
-  /** Plotted points: the frontier only when Optimal Only is on. */
+  /**
+   * The line: at each GPU count the deployment the race board ranks there, by ascending x. A Chip
+   * config history line is every run of one deployment, in measurement order.
+   */
   points: ResultsChartPoint[];
-  /** Ascending x; a curve needs two or more. */
-  frontier: ResultsChartPoint[];
-  /** Deployments with both axis values, before Optimal Only. */
+  /** Deployments with both axis values, before one is kept per GPU count. */
   measured: number;
   /** Drawn only as a drawn lossy line's lossless twin, so it never stands for its hardware. */
   twin?: boolean;
@@ -166,8 +230,6 @@ export interface ResultsChartSeries {
 export interface ResultsChartSelection extends ResultsMetricContext {
   x: ResultsXMetric;
   y: ResultsYMetric;
-  optimal: boolean;
-  hidden: readonly string[];
   lossy: boolean;
 }
 
@@ -176,8 +238,6 @@ export const resultsSelection = (state: ResultsState): ResultsChartSelection => 
   y: state.yMetric,
   basis: state.costBasis,
   tier: state.costTier,
-  optimal: state.optimal,
-  hidden: state.hidden,
   lossy: state.lossy,
 });
 
@@ -196,7 +256,33 @@ const seriesRuntime = (cell: ResultCell) => ({
   lossy: isLossy(cell.point),
 });
 
-/** Points the chart can place: visible hardware with finite values on both axes. */
+/** Values this close, as a fraction of the larger, tie: one GPU time split two ways can differ in its last bits. */
+const TIE = 1e-9;
+
+/** How far `a` is ahead of `b` on a metric with this direction; 0 when they tie. */
+export function aheadBy(better: ResultsChartMetric['better'], a: number, b: number): number {
+  const gap = better === 'higher' ? a - b : b - a;
+  return Math.abs(gap) > TIE * Math.max(Math.abs(a), Math.abs(b)) ? gap : 0;
+}
+
+/**
+ * Which of two deployments the race board ranks ahead on a metric: the better value, then fewer
+ * GPUs, then the earlier run. Callers break a remaining tie on their own keys.
+ */
+export const boardOrder =
+  (better: ResultsChartMetric['better']) =>
+  (a: { cell: ResultCell; value: number }, b: { cell: ResultCell; value: number }): number => {
+    const dateA = a.cell.metadata.date,
+      dateB = b.cell.metadata.date;
+    return (
+      aheadBy(better, b.value, a.value) ||
+      (a.cell.point.participating ?? 0) - (b.cell.point.participating ?? 0) ||
+      Number(dateA === null) - Number(dateB === null) ||
+      (dateA ?? '').localeCompare(dateB ?? '')
+    );
+  };
+
+/** Points the chart can place: finite values on both axes. */
 function plottedPoints(
   cells: readonly ResultCell[],
   selection: ResultsChartSelection,
@@ -205,17 +291,12 @@ function plottedPoints(
     y = RESULTS_Y_METRICS[selection.y];
   return cells.flatMap((cell) => {
     const hardwareKey = cell.point.hardwareKey;
-    if (hardwareKey === null || selection.hidden.includes(hardwareKey)) return [];
+    if (hardwareKey === null) return [];
     const xValue = x.value(cell, selection),
       yValue = y.value(cell, selection);
     if (xValue === null || yValue === null || !Number.isFinite(xValue) || !Number.isFinite(yValue))
       return [];
-    return [
-      {
-        hardwareKey,
-        point: { key: resultsPointKey(cell), cell, x: xValue, y: yValue, optimal: false },
-      },
-    ];
+    return [{ hardwareKey, point: { key: resultsPointKey(cell), cell, x: xValue, y: yValue } }];
   });
 }
 
@@ -228,11 +309,10 @@ export function resultsHistorySeries(
   cells: readonly ResultCell[],
   selection: ResultsChartSelection,
 ): ResultsChartSeries[] {
-  const groups = new Map<string, ResultsChartPoint[]>();
-  for (const { point } of plottedPoints(cells, selection)) {
-    const key = `${chipConfigKey(point.cell.point)}${point.cell.overlay ? '-overlay' : ''}`;
-    groups.set(key, [...(groups.get(key) ?? []), { ...point, optimal: true }]);
-  }
+  const groups = Map.groupBy(
+    plottedPoints(cells, selection).map(({ point }) => point),
+    (point) => `${chipConfigKey(point.cell.point)}${point.cell.overlay ? '-overlay' : ''}`,
+  );
   return [...groups]
     .map(([key, points]) => {
       const ordered = points.toSorted((a, b) =>
@@ -244,7 +324,6 @@ export function resultsHistorySeries(
         ...seriesRuntime(ordered[0].cell),
         overlay: ordered[0].cell.overlay,
         points: ordered,
-        frontier: ordered,
         measured: ordered.length,
       };
     })
@@ -255,20 +334,21 @@ export function resultsHistorySeries(
 const channelKey = (hardwareKey: string | null, overlay: boolean) =>
   `${hardwareKey}${overlay ? '-overlay' : ''}`;
 
-const seriesKey = ({ point, overlay }: Pick<ResultCell, 'point' | 'overlay'>) =>
+export const seriesKey = ({ point, overlay }: Pick<ResultCell, 'point' | 'overlay'>) =>
   `${point.hardwareKey}:${runtimeKey(point)}${overlay ? '-overlay' : ''}`;
 
 /**
- * Each hardware's lossless series with the largest frontier area, per run channel and
- * precision: InferenceX's best-series rule. Precisions never rank against each other,
- * because no score yet compares an FP8 clip with its BF16 twin, so FP8 points never
- * decide the BF16 winner. A GPU never shows two engines: the BF16 winner (else the first
- * precision's) picks the channel's engine, and every other precision draws that engine's
+ * Each hardware's lossless series with the largest Pareto frontier area over all its
+ * deployments, per run channel and precision: InferenceX's best-series rule. Precisions never
+ * rank against each other, because no score yet compares an FP8 clip with its BF16 twin, so FP8
+ * points never decide the BF16 winner. A GPU never shows two engines: the BF16 winner (else the
+ * first precision's) picks the channel's engine, and every other precision draws that engine's
  * own best line, or none. Ties keep the earlier series in display order.
  */
 function bestPerHardware(
   series: readonly ResultsChartSeries[],
   selection: ResultsChartSelection,
+  measured: ReadonlyMap<string, readonly ResultsChartPoint[]>,
 ): ResultsChartSeries[] {
   const maximizeX = RESULTS_X_METRICS[selection.x].better === 'higher',
     maximizeY = RESULTS_Y_METRICS[selection.y].better === 'higher';
@@ -276,7 +356,7 @@ function bestPerHardware(
     const best = new Map<string, { item: ResultsChartSeries; area: number }>();
     for (const item of pool.toSorted(seriesOrder)) {
       const scope = `${channelKey(item.hardwareKey, item.overlay)}:${item.precision}`;
-      const area = frontierArea(item.frontier, maximizeX, maximizeY);
+      const area = frontierArea(measured.get(item.key) ?? [], maximizeX, maximizeY);
       if (area > (best.get(scope)?.area ?? -1)) best.set(scope, { item, area });
     }
     return [...best.values()].map(({ item }) => item);
@@ -308,10 +388,10 @@ function oneEnginePerChannel(
 }
 
 /**
- * Series to plot, one per hardware, runtime and run channel, each with its own
- * deployment frontier so Optimal Only never lets one runtime hide another's.
- * Lossless series compete for each hardware's default line. Lossy series never
- * compete and appear only when requested, for the engine that GPU draws.
+ * Series to plot, one per hardware, runtime and run channel, each joining the deployment the race
+ * board ranks at each GPU count. Lossless runtimes compete for each hardware's line on the area
+ * under their latency frontier. Lossy series never compete and appear only when requested, for
+ * the engine that GPU draws, each with the lossless line it is compared with.
  */
 export function resultsChartSeries(
   cells: readonly ResultCell[],
@@ -320,23 +400,33 @@ export function resultsChartSeries(
   const x = RESULTS_X_METRICS[selection.x],
     y = RESULTS_Y_METRICS[selection.y];
   if (x.rankOn) return onAttributeAxis(cells, selection, x.rankOn);
+  const order = boardOrder(y.better);
+  const deployments = new Map<string, ResultsChartPoint[]>();
   const groups = Map.groupBy(plottedPoints(cells, selection), ({ point }) => seriesKey(point.cell));
   const series = [...groups].map(([key, plotted]): ResultsChartSeries => {
-    const points = plotted.map(({ point }) => point);
-    const frontier = globalParetoFrontier(points, x.better === 'higher', y.better === 'higher');
-    for (const point of frontier) point.optimal = true;
+    const measured = plotted.map(({ point }) => point);
+    deployments.set(key, measured);
+    const points = [...Map.groupBy(measured, (point) => point.cell.point.participating).values()]
+      .map(
+        (atCount) =>
+          atCount.toSorted(
+            (a, b) =>
+              order({ cell: a.cell, value: a.y }, { cell: b.cell, value: b.y }) ||
+              a.key.localeCompare(b.key),
+          )[0],
+      )
+      .toSorted((a, b) => a.x - b.x);
     return {
       key,
       hardwareKey: plotted[0].hardwareKey,
-      ...seriesRuntime(points[0].cell),
-      overlay: points[0].cell.overlay,
-      points: selection.optimal ? frontier : points,
-      frontier,
-      measured: points.length,
+      ...seriesRuntime(measured[0].cell),
+      overlay: measured[0].cell.overlay,
+      points,
+      measured: measured.length,
     };
   });
   const lossless = series.filter((item) => !item.lossy);
-  const shown = bestPerHardware(lossless, selection);
+  const shown = bestPerHardware(lossless, selection, deployments);
   // Lossy lines show only for the engine a GPU's Best line draws, or its first engine without one.
   const lossy = selection.lossy
     ? oneEnginePerChannel(
@@ -362,7 +452,7 @@ export function resultsChartSeries(
 
 /**
  * The series the results chart plots: Chip config runs when `history` is set, else the
- * deployments. Hidden hardware stays in, so the legend can still name its engines.
+ * deployments.
  */
 export const resultsPlotSeries = (
   cells: readonly ResultCell[],
@@ -372,13 +462,12 @@ export const resultsPlotSeries = (
   (history ? resultsHistorySeries : resultsChartSeries)(history ?? cells, {
     ...resultsSelection(state),
     x: plottedXMetric(state.xMetric, history !== null),
-    hidden: [],
   });
 
 /**
- * Ranks the cells the axis can place on `rankOn`, then moves each point to its
- * attribute value. A deployment the axis cannot place never ranks, so it cannot
- * dominate a sibling and then vanish.
+ * Picks the engine and each GPU count's deployment on `rankOn`, then moves each point to its
+ * attribute value. A deployment the axis cannot place never ranks, so it cannot win a
+ * hardware's line and then vanish.
  */
 function onAttributeAxis(
   cells: readonly ResultCell[],
@@ -387,23 +476,12 @@ function onAttributeAxis(
 ): ResultsChartSeries[] {
   const x = RESULTS_X_METRICS[selection.x];
   const placed = cells.filter((cell) => x.value(cell, selection) !== null);
-  const ranked = resultsChartSeries(placed, { ...selection, x: rankOn, optimal: false });
-  // More GPUs usually buy lower latency, so within one GPU count the slower
-  // deployment comes first and the line keeps the latency frontier's order.
-  const worseFirst = RESULTS_X_METRICS[rankOn].better === 'lower' ? -1 : 1;
-  return ranked.map((item) => {
-    const points = item.points
-      .toSorted((a, b) => worseFirst * (a.x - b.x))
+  return resultsChartSeries(placed, { ...selection, x: rankOn }).map((item) => ({
+    ...item,
+    points: item.points
       .map((point) => ({ ...point, x: x.value(point.cell, selection)! }))
-      .toSorted((a, b) => a.x - b.x);
-    const frontier = points.filter((point) => point.optimal);
-    return {
-      ...item,
-      points: selection.optimal ? frontier : points,
-      frontier,
-      measured: points.length,
-    };
-  });
+      .toSorted((a, b) => a.x - b.x),
+  }));
 }
 
 /**
@@ -418,9 +496,7 @@ export function chartedCells(
   state: ResultsState,
 ): ResultCell[] {
   const cells = [...projection.cells, ...projection.overlayCells];
-  const series = resultsChartSeries(cells, { ...resultsSelection(state), hidden: [] }).filter(
-    (item) => !item.twin,
-  );
+  const series = resultsChartSeries(cells, resultsSelection(state)).filter((item) => !item.twin);
   const drawn = new Set(series.map((item) => item.key));
   const channels = new Set(series.map((item) => channelKey(item.hardwareKey, item.overlay)));
   return cells.filter(
@@ -431,25 +507,25 @@ export function chartedCells(
 
 /**
  * The deployment the clip stage opens on in place of each clip lead: the lower-median latency
- * point of the lead's frontier, so the stage starts mid-curve (B200's 4 GPUs among 1, 2, 4 and 8)
- * instead of at the efficient end `leadCell` picks for cards, or at the costliest
- * fastest end. A lead whose series the chart does not draw opens as itself.
+ * deployment of the lead's chart line, so the stage starts mid-line (B200's 4 GPUs among 1, 2, 4
+ * and 8) instead of at the efficient end `leadCell` picks for cards, or at the costliest fastest
+ * end. A lead whose series the chart does not draw opens as itself.
  */
 export function stageOpenings(
   projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
   state: ResultsState,
   leads: readonly VideoPoint[],
 ): VideoPoint[] {
-  const series = resultsChartSeries([...projection.cells, ...projection.overlayCells], {
-    ...resultsSelection(state),
-    hidden: [],
-  });
+  const series = resultsChartSeries(
+    [...projection.cells, ...projection.overlayCells],
+    resultsSelection(state),
+  );
   return leads.map((lead) => {
     const key = seriesKey({ point: lead, overlay: lead.runId === state.unofficialRun });
-    const frontier = (series.find((item) => !item.twin && item.key === key)?.frontier ?? [])
+    const line = (series.find((item) => !item.twin && item.key === key)?.points ?? [])
       .map(({ cell }) => cell.point)
       .filter((point) => point.p50 !== null && !isQueueing(point))
       .toSorted((a, b) => a.p50! - b.p50!);
-    return frontier[Math.floor((frontier.length - 1) / 2)] ?? lead;
+    return line[Math.floor((line.length - 1) / 2)] ?? lead;
   });
 }
