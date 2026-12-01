@@ -319,6 +319,17 @@ config is `display: 'timeline'`.
   the summary and load-swing tables read `stats`, which the server computes from the one-second
   columns for the serving window the request names. A revisit sends the response's ETag back
   and keeps the drawn data on a 304.
+- **Opening a view.** Once the PowerX chart has painted and the browser is idle,
+  `usePowerXViewWarmup` loads the Where and Over time chunks and requests the traces Over time
+  asks for when it opens (`planPowerTimelineOpening`, built from the rule functions the view
+  applies itself). Hover, focus or touch on a view tab warms the same way, and pinning a point
+  warms the traces its "View power trace" opens. The first open of either view is a transition
+  with the pressed tab shown at once, so a warmed view renders without its loading placeholder;
+  later switches render at once. The provider applies the next view's hardware defaults in the
+  same update (`hwSelectionAfter`), so a view renders once. It still revalidates its traces when
+  it opens. The idle warm-up stands down with Save-Data, on 2g and in a background tab. With an
+  unofficial-run overlay, a date comparison or a derived x-axis only the chunks are warmed,
+  because the open view alone knows its rows.
   See [PowerX telemetry storage](./data-pipeline.md#powerx-telemetry-storage-gpu_metric_-migration-016)
   for cache freshness, coverage and targeted repair.
   Runner timestamps are UTC wall clock and are parsed as such

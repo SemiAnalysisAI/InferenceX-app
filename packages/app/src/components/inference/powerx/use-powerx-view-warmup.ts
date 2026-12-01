@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import type { PowerXView } from '@/components/inference/powerx/powerx-views';
 import type { InferenceData, PowerCompare } from '@/components/inference/types';
+import { usePowerXActivePoint } from '@/components/inference/ui/powerx-surface';
 import {
   parsePowerTimelineParams,
   planPowerTimelineOpening,
+  traceKeyForPoint,
 } from '@/components/inference/utils/powerTimeline';
 import type { QuickFilters } from '@/components/inference/utils/quickFilters';
 import { saveDataRequested, speculationAllowed } from '@/components/ui/pointer-intent';
@@ -39,7 +41,8 @@ export function opensForTheFirstTime(view: PowerXView): boolean {
   return true;
 }
 
-export type WarmPowerXView = (view: WarmablePowerXView) => void;
+/** Warms a view; `focus` is the trace a point's "View power trace" would open Over time on. */
+export type WarmPowerXView = (view: WarmablePowerXView, focus?: string) => void;
 
 const IDLE_TIMEOUT_MS = 2000;
 
@@ -87,8 +90,23 @@ export interface PowerXViewWarmupInput {
     rows: readonly InferenceData[];
     shownHwTypes: ReadonlySet<string>;
   } | null;
+  /** The power comparison on screen: "View power trace" keeps it, the Over time tab clears it. */
+  compare: PowerCompare;
   precisions: readonly string[];
   quickFilters: QuickFilters;
+}
+
+/**
+ * Warms the traces "View power trace" opens Over time on, once a point is pinned and its details
+ * offer the action. Like pointer prediction, it stands down with Save-Data on and on slow links.
+ */
+export function PinnedPowerTraceWarmup({ warm }: { warm: WarmPowerXView }): null {
+  const active = usePowerXActivePoint();
+  const traceKey = active?.source === 'pinned' ? traceKeyForPoint(active.point) : null;
+  useEffect(() => {
+    if (traceKey && speculationAllowed()) warm('time', traceKey);
+  }, [traceKey, warm]);
+  return null;
 }
 
 /**
@@ -97,27 +115,29 @@ export interface PowerXViewWarmupInput {
  * is idle, and on intent through the returned callback. The view still revalidates what it reads
  * when it opens.
  *
- * Warmed traces that no view reads are dropped when a later plan no longer includes them, and
- * requests still in flight are aborted as soon as a change of rows or filters takes them out of
- * the plan. The cache so holds at most one unread plan.
+ * Warmed traces that no view reads are dropped when a later plan of the same kind (the tab's, or
+ * a focused trace's) no longer includes them, and requests still in flight are aborted as soon as
+ * a change of rows or filters takes them out of the plan. The cache so holds at most one unread
+ * plan of each kind.
  */
 export function usePowerXViewWarmup({
   ready,
   timeline,
+  compare,
   precisions,
   quickFilters,
 }: PowerXViewWarmupInput): WarmPowerXView {
   const queryClient = useQueryClient();
-  const warmed = useRef(new Map<string, QueryKey>());
+  const warmed = useRef(new Map<string, { queryKey: QueryKey; focused: boolean }>());
 
   /** Drops the warmed traces `stale` picks, unless a view is reading them. */
   const dropUnread = useCallback(
-    (stale: (hash: string, loading: boolean) => boolean) => {
+    (stale: (hash: string, focused: boolean, loading: boolean) => boolean) => {
       const cache = queryClient.getQueryCache();
-      for (const [hash, queryKey] of warmed.current) {
+      for (const [hash, { queryKey, focused }] of warmed.current) {
         const query = cache.find({ queryKey });
         if (query?.isActive()) continue;
-        if (!stale(hash, query?.state.fetchStatus === 'fetching')) continue;
+        if (!stale(hash, focused, query?.state.fetchStatus === 'fetching')) continue;
         warmed.current.delete(hash);
         void queryClient.cancelQueries({ queryKey, exact: true });
         queryClient.removeQueries({ queryKey, exact: true });
@@ -127,35 +147,38 @@ export function usePowerXViewWarmup({
   );
 
   /** The requests Over time sends when it opens, by query hash; null when only the view can tell. */
-  const openingPlan = useCallback(() => {
-    // The Over time tab clears the power comparison.
-    const opened = ready ? timeline('none') : null;
-    if (!opened) return null;
-    const { requests, bucketSeconds } = planPowerTimelineOpening({
-      ...opened,
-      precisions,
-      quickFilters,
-      view: parsePowerTimelineParams(readUrlParams()),
-      focus: null,
-    });
-    return new Map(
-      requests.map((request) => {
-        const options = powerSeriesQueryOptions(request, bucketSeconds);
-        return [hashKey(options.queryKey), options] as const;
-      }),
-    );
-  }, [ready, timeline, precisions, quickFilters]);
+  const openingPlan = useCallback(
+    (focus?: string) => {
+      const opened = ready ? timeline(focus ? compare : 'none') : null;
+      if (!opened) return null;
+      const { requests, bucketSeconds } = planPowerTimelineOpening({
+        ...opened,
+        precisions,
+        quickFilters,
+        view: parsePowerTimelineParams(readUrlParams()),
+        focus: focus ?? null,
+      });
+      return new Map(
+        requests.map((request) => {
+          const options = powerSeriesQueryOptions(request, bucketSeconds);
+          return [hashKey(options.queryKey), options] as const;
+        }),
+      );
+    },
+    [ready, timeline, compare, precisions, quickFilters],
+  );
 
   const warm = useCallback<WarmPowerXView>(
-    (view) => {
+    (view, focus) => {
       if (!ready) return;
       POWERX_VIEW_CHUNKS[view]().catch(() => {});
-      const plan = view === 'time' ? openingPlan() : null;
+      const plan = view === 'time' ? openingPlan(focus) : null;
       if (!plan) return;
-      dropUnread((hash) => !plan.has(hash));
+      const focused = focus !== undefined;
+      dropUnread((hash, ofFocus) => ofFocus === focused && !plan.has(hash));
       for (const [hash, options] of plan) {
         if (queryClient.getQueryState(options.queryKey)) continue;
-        warmed.current.set(hash, options.queryKey);
+        warmed.current.set(hash, { queryKey: options.queryKey, focused });
         // A failed warm-up leaves nothing behind: the view requests it again and shows the error.
         queryClient.fetchQuery(options).catch(() => dropUnread((failed) => failed === hash));
       }
@@ -167,7 +190,7 @@ export function usePowerXViewWarmup({
     // The rows or filters changed: requests still in flight that Over time no longer sends are
     // aborted. A view switch leaves them in its plan, and the view takes them over as it opens.
     let plan: ReturnType<typeof openingPlan> | undefined;
-    dropUnread((hash, loading) => {
+    dropUnread((hash, _focused, loading) => {
       if (!loading) return false;
       if (plan === undefined) plan = openingPlan();
       return !plan?.has(hash);

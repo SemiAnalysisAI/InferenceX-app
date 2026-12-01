@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, type MouseEvent, type RefObject } from 'react';
+import { startTransition, useCallback, type MouseEvent, type RefObject } from 'react';
 
 import { useInferenceActions } from '@/components/inference/InferenceContext';
+import { opensForTheFirstTime } from '@/components/inference/powerx/use-powerx-view-warmup';
 import type { InferenceData } from '@/components/inference/types';
 import {
   POWER_TIMELINE_METRIC_KEY,
@@ -23,8 +24,12 @@ export function usePowerTraceAction(chartRef: RefObject<D3ChartHandle | null>) {
       }
       event.preventDefault();
       requestPowerTraceFocus(traceKey);
-      chartRef.current?.dismissTooltip();
-      setSelectedYAxisMetric(POWER_TIMELINE_METRIC_KEY);
+      const open = () => {
+        chartRef.current?.dismissTooltip();
+        setSelectedYAxisMetric(POWER_TIMELINE_METRIC_KEY);
+      };
+      if (opensForTheFirstTime('time')) startTransition(open);
+      else open();
       track('inference_power_trace_opened', {
         gpu: String(d.hwKey),
         conc: d.conc,

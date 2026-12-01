@@ -153,7 +153,11 @@ import { CostTierSelector } from './CostTierSelector';
 import { TcoBasisCaption } from './TcoBasisCaption';
 import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
-import { POWERX_VIEW_CHUNKS, usePowerXViewWarmup } from '../powerx/use-powerx-view-warmup';
+import {
+  PinnedPowerTraceWarmup,
+  POWERX_VIEW_CHUNKS,
+  usePowerXViewWarmup,
+} from '../powerx/use-powerx-view-warmup';
 import { POWER_TIMELINE_METRIC_KEY } from '../utils/powerTimeline';
 import CustomPowers from './CustomPowers';
 import ReplayLauncher, { type ReplayLauncherHandle } from '../replay/ReplayLauncher';
@@ -1044,6 +1048,7 @@ export default function ChartDisplay({
   const warmPowerXView = usePowerXViewWarmup({
     ready: powerXLayout && renderableGraphs.some((graph) => graph.data.length > 0),
     timeline: powerTimelineInput,
+    compare: powerCompare,
     precisions: selectedPrecisions,
     quickFilters,
   });
@@ -1858,6 +1863,7 @@ export default function ChartDisplay({
         </section>
       )}
       {!minimalChrome && <ActiveQuickFilters />}
+      {powerXLayout && <PinnedPowerTraceWarmup warm={warmPowerXView} />}
       <div
         className="motion-stale flex flex-col gap-4"
         data-stale={isRefetching || undefined}
