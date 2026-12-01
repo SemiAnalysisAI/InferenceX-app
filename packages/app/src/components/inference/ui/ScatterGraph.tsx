@@ -1900,6 +1900,7 @@ const ScatterGraph = React.memo(
                 : 'GPU role',
           color: 'var(--foreground)',
           lineDasharray: isBase ? '1 0' : powerVariantDash(variant) || '1 0',
+          forceLineSwatch: true,
           isActive: !hiddenPowerVariants.has(isBase ? '' : id),
           isRemovable: false,
           onClick: () => {
