@@ -16,7 +16,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import type { AggDataEntry, InferenceData } from '../types';
-import { swatchStyle } from './power-layer-style';
+import { layerStyle, swatchStyle } from './power-layer-style';
 import { usePowerLayerHighlight } from './power-layer-highlight';
 import {
   bandPartsAt,
@@ -629,7 +629,10 @@ export default function PowerChipCompare({
                             width: `${(w / point.totalWattsPerGpu) * 100}%`,
                             ...swatchStyle(band, color, highlight),
                             ...(pool && poolOutline(pool.pool)),
-                            ...(dimmed && { opacity: GPU_POOL_DIMMED_OPACITY }),
+                            ...(dimmed && {
+                              opacity:
+                                layerStyle(band, highlight).opacity * GPU_POOL_DIMMED_OPACITY,
+                            }),
                           }}
                         >
                           {!compactRows && !dimmed && w / maxTotal >= MIN_LABEL_SHARE && (

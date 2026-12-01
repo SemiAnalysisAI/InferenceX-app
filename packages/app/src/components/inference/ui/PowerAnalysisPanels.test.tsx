@@ -371,6 +371,13 @@ describe('PowerAnalysisPanels under a GPU role', () => {
       expect(pools).toEqual(['prefill:dimmed', 'decode:shown']);
     }
     expect(segmentsOf(official).filter((s) => s.dataset.band === 'server')).toHaveLength(1);
+    // Highlighting another layer fades both pools, the one decode leaves out still fainter.
+    const serverKey = container.querySelector(
+      '[data-testid="power-chip-compare-legend-item"][data-band="server"]',
+    )!;
+    act(() => serverKey.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    expect(poolSegments(official).map((s) => s.style.opacity)).toEqual(['0.075', '0.25']);
+    act(() => serverKey.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
     for (const segment of poolSegments(pdRun))
       expect(segment.getAttribute('style')).toContain('--overlay-run-0');
     // Aggregated chips and runs stay listed, never split into 0 W pools.
