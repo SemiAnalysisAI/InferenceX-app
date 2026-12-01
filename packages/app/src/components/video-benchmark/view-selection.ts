@@ -1,7 +1,9 @@
 import { allocatedGpus } from './allocation';
-import { at, ROLES, rows, text, type Json } from './bundle';
-import { participatingGpuCount, perGpuHour, selectServingRecord, servingCells } from './serving';
+import { at, number, ROLES, rows, text } from './bundle';
+import { perGpuHour } from './metrics';
+import { participatingGpuCount, selectServingRecord, servingCells } from './serving';
 import { storedBundle, storedFidelityBundle, type StoredSource } from './stored';
+import { validVideoSeconds } from './tradeoff';
 
 /** Data behind the public result panels, without browser-only media state. */
 export function selectVideoEvidence(
@@ -36,7 +38,7 @@ export function selectVideoEvidence(
     const participating = participatingGpuCount(current.spec);
     const allocated = allocatedGpus(bundle);
     const gpuCount = selection.gpuBasis === 'participating' ? participating : allocated;
-    const rate = (value: Json) => perGpuHour(value, gpuCount);
+    const wall = number(at(metrics, 'measurement', 'wall_seconds'));
     const phase = at(current.power, 'phases', selection.phase);
     return {
       kind: 'serving',
@@ -50,8 +52,12 @@ export function selectVideoEvidence(
       participating,
       allocated,
       gpuCount,
-      clipsPerGpuHour: rate(at(metrics, 'valid_clips_per_second')),
-      videoSecondsPerGpuHour: rate(at(metrics, 'serving', 'valid_video_seconds_per_second')),
+      clipsPerGpuHour: perGpuHour(number(at(current.cell, 'completion', 'valid')), wall, gpuCount),
+      videoSecondsPerGpuHour: perGpuHour(
+        validVideoSeconds(at(current.run, 'records')),
+        wall,
+        gpuCount,
+      ),
       power: verified && at(phase, 'valid') === true ? phase : null,
     };
   }

@@ -69,28 +69,21 @@ const positive = (n: number | null | undefined): n is number => finite(n) && n >
 export const wholeGpus = (n: number | null | undefined): n is number =>
   positive(n) && Number.isSafeInteger(n);
 
-/** An hourly rate per GPU; null, never 0, without a finite rate and a whole GPU count. */
-export function perGpu(perHour: number | null, gpus: number | null | undefined): number | null {
-  if (perHour === null || !wholeGpus(gpus)) return null;
-  const value = perHour / gpus;
-  return finite(value) ? value : null;
-}
-
 /** Valid clips per measurement wall-second; null when either count is missing. */
 export const clipsPerSecond = ({ valid, wallSeconds }: Pick<VideoPoint, 'valid' | 'wallSeconds'>) =>
   positive(valid) && positive(wallSeconds) ? valid / wallSeconds : null;
 
-/** Videos per GPU-hour of clips generated at `perSecond` on `gpus` boards. */
-export const videosPerGpuHour = (perSecond: number | null, gpus: number | null | undefined) =>
-  perGpu(perSecond === null ? null : perSecond * 3600, gpus);
-
-/** Rank raw measurements by total GPU-seconds so equal work and GPU time tie on P50. */
-export function leadVideosPerGpuHour({
-  valid,
-  wallSeconds,
-  participating,
-}: VideoPoint): number | null {
-  if (!positive(valid) || !positive(wallSeconds) || !wholeGpus(participating)) return null;
-  const rate = (valid * 3600) / (wallSeconds * participating);
+/**
+ * `count` valid videos, or their decoded seconds, per GPU-hour of `wallSeconds` on `gpus` boards;
+ * null, never 0, without a positive count and wall time and a whole GPU count. The ranking, the
+ * chart and the API all divide raw counts this one way, so equal work and GPU time tie exactly.
+ */
+export function perGpuHour(
+  count: number | null | undefined,
+  wallSeconds: number | null | undefined,
+  gpus: number | null | undefined,
+): number | null {
+  if (!positive(count) || !positive(wallSeconds) || !wholeGpus(gpus)) return null;
+  const rate = (count * 3600) / (wallSeconds * gpus);
   return finite(rate) ? rate : null;
 }

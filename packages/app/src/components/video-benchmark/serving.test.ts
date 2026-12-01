@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { at, loadBundle, type Json } from './bundle';
 import { servingFixture as fixture } from './serving.fixture';
-import { participatingGpuCount, perGpuHour, selectServingRecord, servingCells } from './serving';
+import { participatingGpuCount, selectServingRecord, servingCells } from './serving';
 
 function set(value: Json, key: string, replacement: Json) {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -124,13 +124,6 @@ describe('serving selection helpers', () => {
     expect(participatingGpuCount({ gpu_uuids: ['a', ''] })).toBeNull();
     expect(participatingGpuCount({ gpu_uuids: [] })).toBeNull();
     expect(participatingGpuCount(null)).toBeNull();
-  });
-
-  it('converts per-second rates to per GPU-hour for a usable GPU count', () => {
-    expect(perGpuHour(0.5, 4)).toBeCloseTo(450);
-    expect(perGpuHour(0.5, null)).toBeNull();
-    expect(perGpuHour(0.5, 0)).toBeNull();
-    expect(perGpuHour('0.5', 4)).toBeNull();
   });
 });
 

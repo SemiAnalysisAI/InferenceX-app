@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { clipsPerSecond, videosPerGpuHour, type VideoPoint } from './metrics';
+import { clipsPerSecond, perGpuHour, type VideoPoint } from './metrics';
 
 // H200, H100 and B200 C1 cells from the retained 2026-09-09 serving-smoke artifacts
 // (cypress/fixtures/api/video-history.json).
@@ -64,16 +64,16 @@ const b200: VideoPoint = {
 describe('video metrics', () => {
   it('derives videos per GPU-hour from valid clips, wall time and GPUs', () => {
     // 20 clips × 3600 s / (wall s × 4 boards).
-    expect(videosPerGpuHour(clipsPerSecond(h200), 4)).toBeCloseTo(5.9732, 3);
-    expect(videosPerGpuHour(clipsPerSecond(h100), 4)).toBeCloseTo(5.3741, 3);
-    expect(videosPerGpuHour(clipsPerSecond(b200), 4)).toBeCloseTo(11.526, 3);
-    expect(videosPerGpuHour(clipsPerSecond(h100), 8)).toBeCloseTo(2.687, 3);
+    expect(perGpuHour(h200.valid, h200.wallSeconds, 4)).toBeCloseTo(5.9732, 3);
+    expect(perGpuHour(h100.valid, h100.wallSeconds, 4)).toBeCloseTo(5.3741, 3);
+    expect(perGpuHour(b200.valid, b200.wallSeconds, 4)).toBeCloseTo(11.526, 3);
+    expect(perGpuHour(h100.valid, h100.wallSeconds, 8)).toBeCloseTo(2.687, 3);
   });
   it('returns null instead of zero for missing inputs', () => {
     expect(clipsPerSecond({ valid: 0, wallSeconds: h200.wallSeconds })).toBeNull();
     expect(clipsPerSecond({ valid: 20, wallSeconds: null })).toBeNull();
-    for (const gpus of [null, 0, 2.5])
-      expect(videosPerGpuHour(clipsPerSecond(h200), gpus)).toBeNull();
-    expect(videosPerGpuHour(null, 4)).toBeNull();
+    for (const gpus of [null, 0, 2.5]) expect(perGpuHour(20, h200.wallSeconds, gpus)).toBeNull();
+    expect(perGpuHour(0, h200.wallSeconds, 4)).toBeNull();
+    expect(perGpuHour(20, null, 4)).toBeNull();
   });
 });

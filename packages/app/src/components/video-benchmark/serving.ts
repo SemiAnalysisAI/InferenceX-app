@@ -1,4 +1,4 @@
-import { at, canonical, number, rows, safePath, text, type Bundle, type Json } from './bundle';
+import { at, canonical, rows, safePath, text, type Bundle, type Json } from './bundle';
 
 export interface ServingCell {
   id: string;
@@ -250,9 +250,4 @@ export function participatingGpuCount(spec: Json): number | null {
   return uuids.length > 0 && uuids.every(Boolean) && new Set(uuids).size === uuids.length
     ? uuids.length
     : null;
-}
-
-export function perGpuHour(value: Json, gpuCount: number | null): number | null {
-  const n = number(value);
-  return n !== null && gpuCount !== null && gpuCount > 0 ? n * (3600 / gpuCount) : null;
 }

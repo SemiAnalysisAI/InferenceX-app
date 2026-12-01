@@ -1,3 +1,4 @@
+import { perGpuHour } from '../../src/components/video-benchmark/metrics';
 import { videoPoints } from '../../src/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '../../src/components/video-benchmark/results';
 import { readOnlyVideoRequests, resultHistory } from '../support/video-results';
@@ -40,8 +41,9 @@ describe('VideoGenX results routes', () => {
       cy.wait('@history');
       hardwarePoints('h200').then(($points) => {
         const point = ($points[0] as unknown as { __data__: { x: number; y: number } }).__data__;
+        const { valid, wallSeconds, allocated } = h200!.point;
         expect(point.y, 'UI matches the shared projection for the intercepted fixture').to.equal(
-          (h200!.clipsPerSecond! * 3600) / h200!.point.participating!,
+          perGpuHour(valid, wallSeconds, allocated),
         );
         expect(point.x).to.equal(h200!.point.p50);
       });

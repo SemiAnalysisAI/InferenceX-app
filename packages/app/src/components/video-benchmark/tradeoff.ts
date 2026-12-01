@@ -14,7 +14,7 @@ import { isNativeH3, servingCells } from './serving';
 import { allocatedGpus } from './allocation';
 import { nativeHardware } from './hardware';
 import { powerLimitComparison } from './power-limit';
-import { perGpu } from './metrics';
+import { perGpuHour } from './metrics';
 import { cellPower } from './results-evidence';
 import { serverTimingSummary } from './server-timing';
 
@@ -78,16 +78,32 @@ function workloadInfo(plan: Json, identity: string, semantics: Json) {
   };
 }
 
+/** A run's measurement requests that delivered a valid clip. */
+const validClips = (records: Json) =>
+  rows(records).filter(
+    (r) =>
+      at(r, 'phase') === 'measurement' &&
+      at(r, 'status') === 'succeeded' &&
+      at(r, 'media', 'valid') === true,
+  );
+
+/** Decoded seconds of a run's valid measurement clips; null when one lacks its duration. */
+export function validVideoSeconds(records: Json): number | null {
+  const durations = validClips(records).map((r) =>
+    positive(at(r, 'media', 'video', 'duration_seconds')),
+  );
+  return durations.every((n): n is number => n !== null)
+    ? durations.reduce((sum, n) => sum + n, 0)
+    : null;
+}
+
 function measurementInfo(
   recordsInput: Json,
   completion: Json,
   measurement: Json,
   validStatus: boolean,
 ) {
-  const records = rows(recordsInput).filter((r) => at(r, 'phase') === 'measurement');
-  const valid = records.filter(
-    (r) => at(r, 'status') === 'succeeded' && at(r, 'media', 'valid') === true,
-  );
+  const valid = validClips(recordsInput);
   const count = number(at(completion, 'valid'));
   const scheduled = number(at(completion, 'scheduled'));
   const accounted =
@@ -95,17 +111,16 @@ function measurementInfo(
   const times = valid.map((r) => positive(at(r, 'submit_to_media_seconds')));
   const latencies =
     accounted && times.every((n): n is number => n !== null) ? times.sort((a, z) => a - z) : [];
-  const durations = valid.map((r) => positive(at(r, 'media', 'video', 'duration_seconds')));
   const wall = positive(at(measurement, 'wall_seconds'));
   const rate = accounted && wall !== null && validStatus ? (count! * 3600) / wall : null;
-  const secondsRate =
-    rate !== null && wall !== null && durations.every((n): n is number => n !== null)
-      ? (durations.reduce((sum, n) => sum + n, 0) * 3600) / wall
-      : null;
+  // The count behind `secondsRate`, kept so per-GPU rates divide raw counts.
+  const videoSeconds = rate === null ? null : validVideoSeconds(recordsInput);
+  const secondsRate = videoSeconds === null || wall === null ? null : (videoSeconds * 3600) / wall;
   return {
     latencies,
     wall,
     rate,
+    videoSeconds,
     secondsRate,
     scheduled,
     valid: count,
@@ -375,9 +390,11 @@ export function efficiencyValue(
     axis === 'clipsAllocatedGpu' || axis === 'secondsAllocatedGpu'
       ? point.allocated
       : point.participating;
-  if (axis === 'clipsGpu' || axis === 'clipsAllocatedGpu') value = perGpu(point.rate, gpuCount);
+  // A point without a rate has none per GPU.
+  if ((axis === 'clipsGpu' || axis === 'clipsAllocatedGpu') && point.rate !== null)
+    value = perGpuHour(point.valid, point.wall, gpuCount);
   if (axis === 'secondsGpu' || axis === 'secondsAllocatedGpu')
-    value = perGpu(point.secondsRate, gpuCount);
+    value = perGpuHour(point.videoSeconds, point.wall, gpuCount);
   if (axis === 'energy' && point.energy !== null) value = 3600000 / point.energy;
   return value !== null && Number.isFinite(value) ? value : null;
 }
