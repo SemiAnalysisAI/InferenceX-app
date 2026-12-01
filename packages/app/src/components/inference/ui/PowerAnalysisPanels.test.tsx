@@ -211,14 +211,13 @@ const drilldowns = () => container.querySelectorAll('[data-testid="power-chip-co
 const drilldownTitle = () =>
   container.querySelector('[data-testid="power-chip-compare-drilldown"] h3')?.textContent;
 const expandedRow = () =>
-  container.querySelector<SVGGElement>(
+  container.querySelector<HTMLButtonElement>(
     '[data-testid="power-chip-compare-row"][aria-expanded="true"]',
   );
-// Chip rows are SVG groups (role=button): the full name is on the name text's data-label.
 const cardName = (row: Element) =>
-  row.querySelector<SVGTextElement>('[data-testid="power-chip-compare-name"]')?.dataset.label;
+  row.querySelector('[data-testid="power-chip-compare-name"]')?.textContent;
 const rowFor = (title: string) =>
-  [...container.querySelectorAll<SVGGElement>('[data-testid="power-chip-compare-row"]')].find(
+  [...container.querySelectorAll<HTMLButtonElement>('[data-testid="power-chip-compare-row"]')].find(
     (row) => title.startsWith(cardName(row) ?? '\0'),
   );
 const clickRow = (row: Element) =>
@@ -269,18 +268,16 @@ describe('PowerAnalysisPanels inline drill-down', () => {
 });
 
 const rows = () => [
-  ...container.querySelectorAll<SVGGElement>('[data-testid="power-chip-compare-row"]'),
+  ...container.querySelectorAll<HTMLButtonElement>('[data-testid="power-chip-compare-row"]'),
 ];
 const partRows = () => [
   ...container.querySelectorAll<HTMLButtonElement>('[data-testid="power-part-row"]'),
 ];
 const partsToggle = () =>
   container.querySelector<HTMLButtonElement>('[data-testid="power-parts-toggle"]');
-// Segments sit in the chart's bar layer; data-row names their row's data-key.
-const segmentsOf = (row: SVGElement) =>
-  [
-    ...container.querySelectorAll<SVGRectElement>('[data-testid="power-chip-compare-segment"]'),
-  ].filter((segment) => segment.dataset.row === row.dataset.key);
+const segmentsOf = (row: HTMLElement) => [
+  ...row.querySelectorAll<HTMLElement>('[data-testid="power-chip-compare-segment"]'),
+];
 
 const phone = (data = [...sglang, ...vllm], overlayData: InferenceData[] = []) => {
   unmount();
@@ -305,20 +302,15 @@ describe('PowerAnalysisPanels on a PowerX phone (compact chip cards, folded part
     expect(cards).toHaveLength(3);
     const card = cards[2];
     expect(card.dataset.layout).toBe('compact');
-    // On a phone the label lines sit above a bar that starts at the plot's left edge.
-    const [firstSegment] = segmentsOf(card);
-    const nameY = Number(
-      card.querySelector('[data-testid="power-chip-compare-name"]')?.getAttribute('y'),
-    );
-    expect(nameY).toBeLessThan(Number(firstSegment.getAttribute('y')));
-    expect(Number(firstSegment.getAttribute('x'))).toBe(0);
     expect(cardName(card)).toContain('phone-rows');
     expect(
-      card.querySelector('[data-testid="power-chip-compare-swatch"]')?.getAttribute('fill'),
+      card.querySelector<HTMLElement>('[data-testid="power-chip-compare-swatch"]')?.style
+        .backgroundColor,
     ).toBe(overlayRunColor(0));
     expect(segmentsOf(card).length).toBeGreaterThan(0);
+    // The thin phone bar carries no in-bar watt labels.
     for (const segment of segmentsOf(card)) {
-      expect(segment.getAttribute('stroke')).toContain('--overlay-run-0');
+      expect(segment.getAttribute('style')).toContain('--overlay-run-0');
       expect(segment.textContent).toBe('');
     }
     // Its drill-down lists the run's parts in the run colour, folded like an official chip's.
@@ -347,7 +339,7 @@ const disaggregated = (p: InferenceData): InferenceData =>
     measuredPrefillAvgPower: metric(971),
     measuredDecodeAvgPower: metric(914),
   }) as InferenceData;
-const poolSegments = (row: SVGElement) =>
+const poolSegments = (row: HTMLElement) =>
   segmentsOf(row).filter((segment) => segment.dataset.pool !== undefined);
 const runRow = (branch: string) => rows().find((row) => cardName(row)?.includes(branch))!;
 
@@ -378,7 +370,7 @@ describe('PowerAnalysisPanels under a GPU role', () => {
     }
     expect(segmentsOf(official).filter((s) => s.dataset.band === 'server')).toHaveLength(1);
     for (const segment of poolSegments(pdRun))
-      expect(segment.getAttribute('stroke')).toContain('--overlay-run-0');
+      expect(segment.getAttribute('style')).toContain('--overlay-run-0');
     // Aggregated chips and runs stay listed, never split into 0 W pools.
     for (const row of [rowFor(VLLM_TITLE)!, runRow('agg-run')]) {
       expect(row.dataset.roleSplit).toBe('whole');

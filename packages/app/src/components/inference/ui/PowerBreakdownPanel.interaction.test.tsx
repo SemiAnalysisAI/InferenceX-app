@@ -229,7 +229,7 @@ const swatchFill = (label: HTMLLabelElement) =>
   label.querySelector('[data-testid="legend-custom-swatch"] rect[rx]')?.getAttribute('fill');
 const bandOf = (label: HTMLLabelElement) => label.htmlFor.split('-').at(-1);
 const chipName = (row: Element) =>
-  row.querySelector<SVGTextElement>('[data-testid="power-chip-compare-name"]')?.dataset.label;
+  row.querySelector('[data-testid="power-chip-compare-name"]')?.textContent;
 
 const chipRow = (name: string) => chipRows().find((row) => chipName(row) === name)!;
 
@@ -267,8 +267,9 @@ describe('PowerAnalysisPanels per-chip compared point', () => {
     expect(rowPoint(chipRow('B200 (vLLM) FP8'))).toBe('c64 · 30 tok/s/user');
     expect(chipRow('B200 (vLLM) FP8').dataset.pinned).toBe('true');
     expect(
-      chipRow('B200 (vLLM) FP8').querySelector('[data-testid="power-chip-compare-unpin"] title')
-        ?.textContent,
+      chipRow('B200 (vLLM) FP8')
+        .querySelector('[data-testid="power-chip-compare-unpin"]')
+        ?.getAttribute('title'),
     ).toBe('Pinned to c64 · click to follow Compare at');
     expect(rowPoint(chipRow('B200 (SGLang) FP8'))).toBe(sglangBefore);
     expect(chipRow('B200 (SGLang) FP8').dataset.pinned).toBeUndefined();
@@ -397,37 +398,30 @@ describe('PowerChipCompare legend highlight', () => {
     expect(new Set(legend.slice(1).map(swatchFill)).size).toBe(4);
     const item = legend[1];
     const segments = (band: string) => [
-      ...container.querySelectorAll<SVGRectElement>(
+      ...container.querySelectorAll<HTMLElement>(
         `[data-testid="power-chip-compare-segment"][data-band="${band}"]`,
       ),
     ];
     expect(segments('server')).toHaveLength(2);
     expect(segments('facility')).toHaveLength(2);
-    // Segments stack left to right inside each chip's bar.
-    const [gpuA] = segments('gpu');
-    const [serverA] = segments('server');
-    expect(Number(serverA.getAttribute('x'))).toBeCloseTo(
-      Number(gpuA.getAttribute('x')) + Number(gpuA.getAttribute('width')),
-    );
     // Each chip's segments repeat the plot in that chip's colour; a layer made of several
     // parts lists them in its hover card.
-    const hoverCard = (segment: SVGRectElement) => {
-      mouse(segment, 'mouseenter');
+    const hoverCard = (segment: HTMLElement) => {
+      mouse(segment, 'mouseover');
       const text =
         document.querySelector('[data-testid="power-chip-compare-hover-card"]')?.textContent ?? '';
-      mouse(segment, 'mouseleave');
+      mouse(segment, 'mouseout');
       return text;
     };
     const gpuSegment = segments('gpu')[0];
-    expect(gpuSegment.getAttribute('fill')).toContain('var(--b200_');
-    expect(gpuSegment.getAttribute('fill-opacity')).toBe('0.9');
+    expect(gpuSegment.style.backgroundColor).toContain('90%');
+    expect(gpuSegment.style.backgroundColor).toContain('var(--b200_');
+    expect(gpuSegment.style.backgroundImage).toBe('');
     expect(hoverCard(gpuSegment)).toMatch(/GPU · Measured[\d,]+W\/GPU/u);
     const serverSegment = segments('server')[0];
-    // Modeled layers fill with a hatch pattern in the chip's colour.
-    const hatch = /^url\(#(?<id>.+)\)$/u.exec(serverSegment.getAttribute('fill') ?? '')?.groups?.id;
-    const pattern = container.querySelector(`pattern[id="${hatch}"]`)!;
-    expect(pattern.getAttribute('patternTransform')).toBe('rotate(45)');
-    expect(pattern.querySelector('line')?.getAttribute('stroke')).toContain('var(--b200_');
+    // Modeled layers are striped in the chip's colour.
+    expect(serverSegment.style.backgroundImage).toContain('repeating-linear-gradient(135deg');
+    expect(serverSegment.style.backgroundImage).toContain('var(--b200_');
     const serverCard = hoverCard(serverSegment);
     expect(serverCard).toMatch(/Server parts · Modeled \(hatched\)[\d,]+W\/GPU/u);
     expect(serverCard).toContain('NICs');
@@ -441,11 +435,11 @@ describe('PowerChipCompare legend highlight', () => {
     mouse(item, 'mouseover');
     for (const segment of segments('server')) {
       expect(segment.dataset.emphasis).toBe('highlighted');
-      expect(segment.getAttribute('opacity')).toBe('1');
+      expect(segment.style.opacity).toBe('1');
     }
     for (const segment of segments('gpu')) {
       expect(segment.dataset.emphasis).toBe('faded');
-      expect(segment.getAttribute('opacity')).toBe('0.25');
+      expect(segment.style.opacity).toBe('0.25');
     }
     expect(area('server').dataset.emphasis).toBe('highlighted');
     expect(area('gpu').dataset.emphasis).toBe('faded');
@@ -461,9 +455,9 @@ describe('PowerChipCompare legend highlight', () => {
     mouse(item, 'mouseout');
     expect(area('server').dataset.emphasis).toBe('highlighted');
     // Hovering a segment itself does not steal a pin; unpinning restores every layer.
-    mouse(segments('gpu')[0], 'mouseenter');
+    mouse(segments('gpu')[0], 'mouseover');
     expect(segments('gpu')[0].dataset.emphasis).toBe('faded');
-    mouse(segments('gpu')[0], 'mouseleave');
+    mouse(segments('gpu')[0], 'mouseout');
     act(() => checkbox(item).click());
     expect(legend.every((label) => checkbox(label).checked)).toBe(true);
     for (const segment of segments('gpu')) expect(segment.dataset.emphasis).toBe('plain');
