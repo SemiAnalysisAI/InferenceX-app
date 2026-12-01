@@ -112,20 +112,22 @@ no pick, `resolveEffectivePrecisions` shows BF16, the Diffusers reference's prec
 precisions of a `?unofficialrun=` run's cells, so an FP8 named run still overlays. Precision
 narrows the selected workload's cells, runs, chip configs and workload mix, never which workload
 is selected. A precision other than BF16 joins the runtime key (`vllm-omni@fp8`), so FP8 and BF16
-cells of one deployment never replace each other and a lossy FP8 cell pairs only with a lossless
-FP8 twin; BF16 keys stay as they were, so shared Chip config links resolve. Best ranks each
-engine on its points in every shown precision and the winner draws one line per precision, as
-AgentX's Best per SKU does. Once two precisions are shown, each takes the next point shape
-(`getShapeKeyForPrecision`) unless engines are compared, a Precisions key appears under the legend,
-and pills and hover cards name the precision ("B200 FP8 (vLLM-Omni)"); a non-BF16 precision is
-also named alone. The clip stage, readout, Chip config options and deployment detail name a
-non-BF16 precision ("FP8") beside its layout. Precision is not a lossy optimization: FP8 lines
-are solid and rank. The quality method's reference PSNR range and Show me use only lossless BF16
-leads, because an FP8 clip's gap to the BF16 reference also holds its quantization. The overview
-API returns the resolved list in `params.precisions`, the workload's precisions in
-`options.precisions`, and each cell's `metadata.precision`; the CSV has a `precision` column.
+cells of one deployment never replace each other and an FP8 cell with a lossy optimization pairs
+only with an FP8 twin that has none; BF16 keys stay as they were, so shared Chip config links
+resolve. Best ranks each engine on its points in every shown precision and the winner draws one
+line per precision, as AgentX's Best per SKU does. Once two precisions are shown, each takes the
+next point shape (`getShapeKeyForPrecision`) unless engines are compared, a Precisions key appears
+under the legend, and pills and hover cards name the precision ("B200 FP8 (vLLM-Omni)"); a non-BF16
+precision is also named alone. The clip stage, readout, Chip config options and deployment detail
+name a non-BF16 precision ("FP8") beside its layout. FP8 is a precision tier, not a lossy
+optimization: FP8 lines are solid and compete for Best, and each precision keeps its own line, so
+the two tiers never merge into one curve. The quality method's reference PSNR range and Show me use
+only lossless BF16 leads, because an FP8 clip's gap to the BF16 reference also holds its
+quantization. The overview API returns the resolved list in `params.precisions`, the workload's
+precisions in `options.precisions`, and each cell's `metadata.precision`; the CSV has a `precision`
+column.
 
-中文：精度沿用 AgentX 的精度控件。每个数据点的权重精度取自 InferenceX `aggregate.json`（已封存在结果包中）的 `precision` 字段；该字段出现之前记录的运行都使用 BF16，按 BF16 处理（`precision.ts`）。基准测试配置中的“精度”控件是共享的 `PrecisionSelector`，`r_prec` 与 AgentX 的 `i_prec` 一样只记录明确的选择。未选择时，`resolveEffectivePrecisions` 显示 BF16（Diffusers 参考视频的精度），再加上 `?unofficialrun=` 运行数据点的精度，因此 FP8 的指定运行仍会叠加显示。精度只筛选所选工作负载的数据点、运行、芯片配置和工作负载构成，不改变所选的工作负载。BF16 以外的精度会写入 runtime 键（`vllm-omni@fp8`），因此同一部署的 FP8 与 BF16 数据点互不覆盖，有损的 FP8 数据点也只与 FP8 的无损对照配对；BF16 的键保持不变，已分享的芯片配置链接仍可解析。「最优」按每个引擎在所有已显示精度下的数据点评选，胜出的引擎每种精度各画一条线，与 AgentX 的 Best per SKU 一致。显示两种及以上精度时，除非正在对比引擎，每种精度依次使用下一个点形（`getShapeKeyForPrecision`），图例下方出现精度说明，系列标签和悬停卡片写明精度（如 “B200 FP8 (vLLM-Omni)”）；只显示一种非 BF16 精度时同样写明。对比区、读数区、芯片配置选项和部署详情会在布局旁写明非 BF16 精度（“FP8”）。精度不是有损优化：FP8 曲线为实线并参与评选。质量评分方法中的参考 PSNR 范围和“播放示例”只使用无损的 BF16 代表部署，因为 FP8 视频与 BF16 参考视频的差距还包含量化误差。overview API 在 `params.precisions` 返回解析后的精度列表，在 `options.precisions` 返回该工作负载已有的精度，每个数据点带有 `metadata.precision`；CSV 增加 `precision` 列。
+中文：精度沿用 AgentX 的精度控件。每个数据点的权重精度取自 InferenceX `aggregate.json`（已封存在结果包中）的 `precision` 字段；该字段出现之前记录的运行都使用 BF16，按 BF16 处理（`precision.ts`）。基准测试配置中的“精度”控件是共享的 `PrecisionSelector`，`r_prec` 与 AgentX 的 `i_prec` 一样只记录明确的选择。未选择时，`resolveEffectivePrecisions` 显示 BF16（Diffusers 参考视频的精度），再加上 `?unofficialrun=` 运行数据点的精度，因此 FP8 的指定运行仍会叠加显示。精度只筛选所选工作负载的数据点、运行、芯片配置和工作负载构成，不改变所选的工作负载。BF16 以外的精度会写入 runtime 键（`vllm-omni@fp8`），因此同一部署的 FP8 与 BF16 数据点互不覆盖，带有损优化的 FP8 数据点也只与不带有损优化的 FP8 对照配对；BF16 的键保持不变，已分享的芯片配置链接仍可解析。「最优」按每个引擎在所有已显示精度下的数据点评选，胜出的引擎每种精度各画一条线，与 AgentX 的 Best per SKU 一致。显示两种及以上精度时，除非正在对比引擎，每种精度依次使用下一个点形（`getShapeKeyForPrecision`），图例下方出现精度说明，系列标签和悬停卡片写明精度（如 “B200 FP8 (vLLM-Omni)”）；只显示一种非 BF16 精度时同样写明。对比区、读数区、芯片配置选项和部署详情会在布局旁写明非 BF16 精度（“FP8”）。FP8 是一个精度档，不是有损优化：FP8 曲线为实线并参与「最优」评选，每种精度各自成线，两个精度档不会并入同一条曲线。质量评分方法中的参考 PSNR 范围和“播放示例”只使用无损的 BF16 代表部署，因为 FP8 视频与 BF16 参考视频的差距还包含量化误差。overview API 在 `params.precisions` 返回解析后的精度列表，在 `options.precisions` 返回该工作负载已有的精度，每个数据点带有 `metadata.precision`；CSV 增加 `precision` 列。
 
 ## Layout
 
