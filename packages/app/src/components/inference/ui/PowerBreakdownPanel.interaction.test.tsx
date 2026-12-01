@@ -36,6 +36,7 @@ mock.module('@/providers/unofficial-run-provider', () => ({
       { id: 2, branch: 'powerx', url: 'u2' },
       { id: 777, branch: 'single-hue', url: RUN_URL },
     ],
+    isUnofficialRun: true,
   }),
 }));
 mock.module('@/components/ui/chart-buttons', () => ({
@@ -347,6 +348,12 @@ describe('PowerAnalysisPanels per-chip compared point', () => {
     );
     expect(drilldownTitle()).toContain('single-hue');
     expect(drilldownWatermark()).toBe('unofficial');
+    // The chip rows are stamped whenever an unofficial run is loaded.
+    expect(
+      container.querySelector(
+        '[data-testid="power-chip-compare-watermark"] .unofficial-watermark-image',
+      ),
+    ).not.toBeNull();
   });
 });
 

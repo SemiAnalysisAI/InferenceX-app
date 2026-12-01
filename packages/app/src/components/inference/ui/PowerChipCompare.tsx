@@ -10,9 +10,16 @@ import { useInferenceAnalyticsContext } from '@/components/inference/InferenceCo
 import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { track } from '@/lib/analytics/analytics';
+import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
+import {
+  createLogoWatermark,
+  createUnofficialWatermark,
+  positionUnofficialWatermarkImage,
+} from '@/lib/d3-chart/watermark';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { getDomainAwareChartWatermark } from '@/lib/runtime/unofficial-domain';
 import { cn } from '@/lib/shared/utils';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import type { AggDataEntry, InferenceData } from '../types';
@@ -210,6 +217,58 @@ const ROW_LAYOUT = {
   },
 } as const;
 
+/** The plot side whose logo is the tables' 192 px: the chart logo is 0.6 of the shorter side. */
+const LOGO_PLOT = 320;
+
+/**
+ * The chart watermark on the rows, drawn by the charts' own functions at their opacity. It lies
+ * over the rows, as the bars would hide all but a strip of it. The logo (and the unofficial
+ * stamp's figure) is centred on the taller run of rows beside the open drill-down, which sits
+ * above it and carries its plot's own mark; the unofficial stamp repeats across every row.
+ */
+function RowsWatermark({ unofficial, openKey }: { unofficial: boolean; openKey: string | null }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const id = `power-chip-compare-${useId().replaceAll(/\W/gu, '')}`;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const draw = () => {
+      const svg = d3.select(node);
+      svg.selectAll('*').remove();
+      const { width, height } = node.getBoundingClientRect();
+      const open = node
+        .closest('ol')
+        ?.querySelector<HTMLElement>('[data-testid="power-chip-compare-drilldown"]');
+      const above = open ? open.offsetTop : height;
+      const below = open ? height - open.offsetTop - open.offsetHeight : 0;
+      const rows = { top: below > above ? height - below : 0, height: Math.max(above, below) };
+      const edges = { right: 0, bottom: 0, left: 0 };
+      const kind = getDomainAwareChartWatermark(getChartWatermark(unofficial), location.hostname);
+      if (kind === 'logo') {
+        const margin = {
+          ...edges,
+          top: rows.top + (rows.height - LOGO_PLOT) / 2,
+          left: (width - LOGO_PLOT) / 2,
+        };
+        const defs = svg.append('defs');
+        createLogoWatermark(svg, defs, width, height, LOGO_PLOT, LOGO_PLOT, margin, id);
+      } else if (kind === 'unofficial') {
+        createUnofficialWatermark(svg, svg.append('defs'), width, height, { ...edges, top: 0 }, id);
+        positionUnofficialWatermarkImage(svg, width, rows.height, { ...edges, top: rows.top });
+      }
+    };
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [unofficial, openKey, id]);
+  return (
+    <li aria-hidden className="pointer-events-none absolute inset-0 z-10">
+      <svg ref={ref} className="size-full" data-testid="power-chip-compare-watermark" />
+    </li>
+  );
+}
+
 export default function PowerChipCompare({
   data,
   overlayData = [],
@@ -271,7 +330,7 @@ export default function PowerChipCompare({
   const showKey = !compactRows || keyOpen;
   // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
   const includeFacility = usePowerXIncludeFacility();
-  const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
+  const { runIndexByUrl, unofficialRunInfos, isUnofficialRun } = useUnofficialRun();
   const series = useMemo(
     () =>
       buildPowerBreakdownsWithOverlays(
@@ -458,11 +517,12 @@ export default function PowerChipCompare({
       ) : (
         <ol
           className={cn(
-            'grid gap-y-1.5',
+            'relative isolate grid gap-y-1.5',
             !compactRows && 'sm:grid-cols-[fit-content(16rem)_minmax(0,1fr)_max-content]',
           )}
           data-testid="power-chip-compare-rows"
         >
+          <RowsWatermark unofficial={isUnofficialRun} openKey={expandedKey} />
           {rows.map(({ series: entry, entry: point, pinned }) => {
             const color =
               entry.overlayRunIndex === undefined
@@ -672,7 +732,7 @@ export default function PowerChipCompare({
                 </button>
                 {expanded && (
                   <div
-                    className="col-span-full mt-1.5 mb-3 rounded-lg border border-border/30 p-3"
+                    className="relative z-20 col-span-full mt-1.5 mb-3 rounded-lg border border-border/30 bg-card p-3"
                     data-testid="power-chip-compare-drilldown"
                   >
                     {renderExpanded(entry.key)}
