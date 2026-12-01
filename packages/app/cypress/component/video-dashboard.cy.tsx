@@ -609,8 +609,10 @@ describe('VideoGenX Results', () => {
         for (const entry of page.entries) entry.publishedAt = '2026-11-01T00:00:00.000Z';
       },
     });
-    // The unofficial run plays, so its line keeps a pill beside the three official ones.
-    seriesPills().should('have.length', 4);
+    // The unofficial run plays, so its line keeps a visible pill beside the three official ones.
+    seriesPills()
+      .filter((_, pill) => getComputedStyle(pill).opacity === '1')
+      .should('have.length', 4);
     cy.contains('[data-series-pill]', 'unofficial').should('exist');
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     playing().should('have.attr', 'data-hardware', 'h200');

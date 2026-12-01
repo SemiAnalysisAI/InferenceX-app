@@ -500,6 +500,7 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       })),
       occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
       labelEverySeries: true,
+      narrowPillLimit: Infinity,
       iconFor: (label) => getLineLabelVendorIcon(pills.get(label.key)!.hardwareKey),
       configureGroup: (group, label) => {
         const { lossy } = pills.get(label.key)!;

@@ -314,10 +314,11 @@ function layoutPills(
   obstacles: readonly RectBounds[],
   occluders: readonly PillOccluder[],
   labelEverySeries: boolean,
+  narrowPillLimit = NARROW_PILL_LIMIT,
 ): void {
   const placed: RectBounds[] = [...obstacles];
   const narrow = bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH;
-  const limit = narrow ? NARROW_PILL_LIMIT : Infinity;
+  const limit = narrow ? narrowPillLimit : Infinity;
   const maxLeader = narrow ? NARROW_LEADER_MAX_LENGTH : LEADER_MAX_LENGTH;
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
   let shown = 0;
@@ -667,6 +668,8 @@ export function renderLineLabels(
     occluders?: readonly PillOccluder[];
     /** Boxes no pill may cover, besides the parallelism labels. */
     obstacles?: readonly RectBounds[];
+    /** Pill cap for a plot under 360 px wide: three, unless the chart has few enough lines to name all. */
+    narrowPillLimit?: number;
   },
 ): void {
   const opacity = options.opacity ?? 1;
@@ -757,6 +760,7 @@ export function renderLineLabels(
     bounds ? [...pillObstacles(group, '.parallelism-label'), ...(options.obstacles ?? [])] : [],
     options.occluders ?? [],
     options.labelEverySeries ?? false,
+    options.narrowPillLimit,
   );
 }
 
