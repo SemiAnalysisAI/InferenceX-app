@@ -35,7 +35,7 @@ describe('GLM-5.3-Flash registration without published observations', () => {
       cy.visit(`${locale}/infx/inference/kimi-k3`, {
         onBeforeLoad(win) {
           visitOptions.onBeforeLoad(win);
-          win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
+          win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
         },
       });
       cy.get('[data-testid="model-selector"]').click();
@@ -50,17 +50,11 @@ describe('GLM-5.3-Flash registration without published observations', () => {
       cy.get('[data-testid="model-selector"]').should('contain.text', 'GLM 5.3 Flash');
       cy.get('[data-testid="model-architecture-link"]').should('not.exist');
       cy.location('pathname').should('eq', `${locale}/infx/inference/glm-5-3-flash`);
-      cy.window().then((win) => {
-        win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
-        win.dispatchEvent(new win.Event('inferencex:feature-gate:locked'));
-      });
-      cy.get('[data-testid="model-selector"]').should('not.contain.text', 'GLM 5.3 Flash');
-      cy.location('pathname').should('not.contain', 'glm-5-3-flash');
     });
   }
 
   for (const locale of ['', '/zh']) {
-    it(`renders unlocked Flash 8K/1K MTP overlays and preserves the workload on reload in ${locale || 'en'}`, () => {
+    it(`renders Flash 8K/1K MTP overlays without the feature gate and preserves the workload on reload in ${locale || 'en'}`, () => {
       cy.fixture('api/muse-spark-unofficial-run.json').then((run) => {
         cy.intercept('GET', '/api/unofficial-run*', {
           body: {
@@ -90,7 +84,7 @@ describe('GLM-5.3-Flash registration without published observations', () => {
       cy.visit(`${locale}/infx/inference/glm-5-3-flash?unofficialrun=42434823430&i_seq=8k%2F1k`, {
         onBeforeLoad(win) {
           visitOptions.onBeforeLoad(win);
-          win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
+          win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
         },
       });
       cy.wait('@fixedFlashOverlay');
@@ -109,11 +103,10 @@ describe('GLM-5.3-Flash registration without published observations', () => {
       );
     });
 
-    for (const route of [
-      '/infx/inference/glm-5-3-flash',
-      '/infx/inference?g_model=GLM-5.3-Flash',
-    ]) {
-      it(`requests only Flash from the first unlocked ${locale}${route} render and reload`, () => {
+    // The proxy canonicalizes saved g_model selections only for gated models, so
+    // a public model's bare-route selection is not covered here.
+    for (const route of ['/infx/inference/glm-5-3-flash']) {
+      it(`requests only Flash from the first ${locale}${route} render and reload without the feature gate`, () => {
         const requestedModels: (string | null)[] = [];
         cy.intercept('GET', '/api/v1/availability/compact', { body: availabilityBody([]) });
         cy.intercept('GET', '/api/v1/benchmarks*', (request) => {
@@ -127,7 +120,7 @@ describe('GLM-5.3-Flash registration without published observations', () => {
         cy.visit(`${locale}${route}${route.includes('?') ? '&' : '?'}g_rundate=2026-10-01`, {
           onBeforeLoad(win) {
             visitOptions.onBeforeLoad(win);
-            win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
+            win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
           },
         });
         cy.wait('@initialFlashBenchmarks');
@@ -143,7 +136,7 @@ describe('GLM-5.3-Flash registration without published observations', () => {
       });
     }
 
-    it(`does not let an unofficial Flash run unlock ${locale || 'en'} selection`, () => {
+    it(`selects an unofficial Flash run without the feature gate in ${locale || 'en'}`, () => {
       cy.fixture('api/muse-spark-unofficial-run.json').then((run) => {
         cy.intercept('GET', '/api/unofficial-run*', {
           body: {
@@ -167,54 +160,11 @@ describe('GLM-5.3-Flash registration without published observations', () => {
         },
       });
       cy.wait('@flashOverlay');
-      cy.get('[data-testid="model-selector"]').should('not.contain.text', 'GLM 5.3 Flash');
-      cy.window().then((win) => {
-        win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
-        win.dispatchEvent(new win.Event('inferencex:feature-gate:unlocked'));
-      });
       cy.get('[data-testid="model-selector"]').should('contain.text', 'GLM 5.3 Flash');
       cy.get('[data-testid="scatter-graph"] .unofficial-overlay-pt').should(
         'have.length.greaterThan',
         0,
       );
-    });
-
-    it(`blocks a locked Flash route and saved selection in ${locale || 'en'}`, () => {
-      const sourceAvailability = modelSelectionAvailability.filter(
-        (row) => row.model === MODEL_SELECTION_DB_KEYS['DeepSeek-V4-Pro'],
-      );
-      expect(sourceAvailability.length, 'nonempty source availability fixture').to.be.greaterThan(
-        0,
-      );
-      const fallbackAvailability = sourceAvailability.map((row) => ({ ...row, model: 'kimik3.1' }));
-      expect([...new Set(fallbackAvailability.map((row) => row.model))]).to.deep.equal([
-        'kimik3.1',
-      ]);
-      cy.intercept('GET', '/api/v1/availability/compact', {
-        body: availabilityBody(fallbackAvailability),
-      });
-      cy.intercept('GET', '/api/v1/benchmarks*', (request) => {
-        expect(
-          new URL(request.url).searchParams.get('model'),
-          'first and later locked requests',
-        ).to.eq('Kimi-K3.1-Pro');
-        request.reply({ body: [] });
-      });
-      const locked = {
-        onBeforeLoad(win: Cypress.AUTWindow) {
-          visitOptions.onBeforeLoad(win);
-          win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
-        },
-      };
-      cy.visit(`${locale}/infx/inference/glm-5-3-flash`, locked);
-      cy.location('pathname').should('eq', `${locale}/infx/inference/kimi-k31-pro`);
-      cy.get('[data-testid="model-selector"]').should('contain.text', 'Kimi K3.1 Pro');
-      cy.get('[data-testid="model-selector"]').click();
-      cy.contains('[role="option"]', 'GLM 5.3 Flash').should('not.exist');
-      cy.get('body').type('{esc}');
-      cy.visit(`${locale}/infx/inference?g_model=GLM-5.3-Flash`, locked);
-      cy.location('pathname').should('eq', `${locale}/infx/inference/kimi-k31-pro`);
-      cy.get('[data-testid="model-selector"]').should('not.contain.text', 'GLM 5.3 Flash');
     });
   }
 });

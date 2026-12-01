@@ -20,7 +20,7 @@ const PLATFORM_HEADERS = [
 ];
 
 const SINGLE_TURN = 'single_turn_8k1k';
-const MATRIX_ROWS = 8;
+const MATRIX_ROWS = 9;
 const AGENTX = 'agentx';
 const AGENTX_LABEL = 'Long-Context Multi-Turn Realistic Agentic Scenario (AgentX)';
 const AGENTX_SHORT = 'AgentX';
@@ -200,7 +200,7 @@ describe('Overview page', () => {
   }
 
   for (const locale of ['', '/zh']) {
-    it(`gates the Flash matrix row through unlock, reload, and relock in ${locale || 'en'}`, () => {
+    it(`shows the Flash matrix row without the feature gate in ${locale || 'en'}`, () => {
       cy.viewport(1280, 900);
       cy.visit(`${locale}/overview?tier=50&compare=hardware`, {
         onBeforeLoad(win) {
@@ -208,12 +208,6 @@ describe('Overview page', () => {
         },
       });
       cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
-      desktopModel('GLM-5.3-Flash', AGENTX).should('not.exist');
-      cy.window().then((win) => {
-        win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
-        win.dispatchEvent(new win.Event('inferencex:feature-gate:unlocked'));
-      });
-      cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS + 1);
       desktopModel('GLM-5.3-Flash', AGENTX)
         .should('contain.text', 'GLM 5.3 Flash')
         .then(($row) => {
@@ -222,14 +216,8 @@ describe('Overview page', () => {
           expect(platforms === 5 || (platforms === 0 && blank === 1)).to.equal(true);
         });
       cy.reload();
-      cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS + 1);
-      desktopModel('GLM-5.3-Flash', AGENTX).scrollIntoView().should('be.visible');
-      cy.window().then((win) => {
-        win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
-        win.dispatchEvent(new win.Event('inferencex:feature-gate:locked'));
-      });
       cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
-      desktopModel('GLM-5.3-Flash', AGENTX).should('not.exist');
+      desktopModel('GLM-5.3-Flash', AGENTX).scrollIntoView().should('be.visible');
     });
   }
 
@@ -733,30 +721,7 @@ describe('Overview page', () => {
               'aria-label',
               `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
             );
-          cy.window().then((win) => {
-            win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
-            win.dispatchEvent(new win.Event('inferencex:feature-gate:unlocked'));
-          });
-          cy.get(`a[${attribute}]`).should(
-            'have.attr',
-            'aria-label',
-            `Show all rows ${hidden + 1}. Show ${hidden + 1} rows with ${sentence}`,
-          );
-          cy.get('[data-testid="overview-desktop-model"]').should(
-            'have.length',
-            MATRIX_ROWS - hidden,
-          );
-          cy.window().then((win) => {
-            win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
-            win.dispatchEvent(new win.Event('inferencex:feature-gate:locked'));
-          });
-          cy.get(`a[${attribute}]`)
-            .should(
-              'have.attr',
-              'aria-label',
-              `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
-            )
-            .click();
+          cy.get(`a[${attribute}]`).click();
           cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
           cy.get(`a[${attribute}]`).should(
             'have.attr',

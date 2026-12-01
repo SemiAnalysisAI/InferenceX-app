@@ -2086,7 +2086,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Kimi-K3.1-Pro addition (InferenceX#4803): one new DB key,
     // `kimik3.1`, with its own display name and release date. No endpoint or
     // parameter shape changes, so the docs stand.
-    sourceSha256: '9457af7abcdb34ab6fedbc28c9b971a54ef77892a7faa729e2425a1d35e6d6ee',
+    sourceSha256: '527125d4223302f8fc73ee0b18afd1a67e412fd11899b0be77fb9ebcd729f762',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

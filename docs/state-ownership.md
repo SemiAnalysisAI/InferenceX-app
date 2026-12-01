@@ -42,7 +42,8 @@ context value. Consumers subscribe through five independently memoized domains:
 `useGlobalFilterSelection`, `useGlobalFilterActions`, `useGlobalFilterRun`,
 `useGlobalFilterAvailability`, and `useGlobalFilterWorkflow`.
 
-GLM-5.3-Flash uses the existing Konami UI feature gate. The provider retains a
+A model registered with `featureGated: true` uses the existing Konami UI feature
+gate; no model is gated today. The provider retains a
 requested model but publishes a safe effective selection while locked, including
 on first render and after relock. It waits for gate hydration before synchronizing
 the URL, so an unlocked deep link survives reload. Unofficial availability cannot

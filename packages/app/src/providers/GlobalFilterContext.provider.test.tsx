@@ -8,6 +8,7 @@ import type { AvailabilityRow } from '@/lib/api/api';
 import { type AvailabilityIndex, indexAvailability } from '@/lib/benchmarks/availability-index';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
+import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
 
 const indexRows = (rows: readonly object[]) =>
   indexAvailability(compactAvailability(rows as AvailabilityRow[]));
@@ -204,6 +205,9 @@ afterEach(() => {
 });
 
 describe('GlobalFilterProvider context isolation', () => {
+  // The Flash cases below exercise the model gate.
+  useFeatureGatedModel(Model.GLM_5_3_Flash);
+
   it.each([false, true])(
     'never mounts fallback consumers while Flash hydrates (saved=%s)',
     (saved) => {

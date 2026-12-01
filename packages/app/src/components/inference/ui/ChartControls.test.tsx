@@ -22,6 +22,7 @@ import {
   tick,
   type,
 } from '@/test/dom';
+import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
 import { stubs, withProviders, type ProviderOverrides } from '@/test/mock-providers';
 
 import InferenceChartControls from './ChartControls';
@@ -71,22 +72,6 @@ afterEach(() => {
 describe('Inference ChartControls', () => {
   beforeEach(() => {
     mountControls();
-  });
-
-  it('offers pending Flash only while the shared feature gate is unlocked', async () => {
-    await openMenu('model-selector');
-    expect(findContaining('[role="option"]', 'GLM 5.3 Flash')).toBeNull();
-    press('Escape');
-    await eventually(() => expect($('[data-slot="select-content"]')).toBeNull());
-    localStorage.setItem(FEATURE_GATE, '1');
-    dispatch(window, new Event('inferencex:feature-gate:unlocked'));
-    await openMenu('model-selector');
-    click(await eventually(() => contains('[role="option"]', 'GLM 5.3 Flash')));
-    expect(stubs.setSelectedModel).toHaveBeenCalledWith(Model.GLM_5_3_Flash);
-    localStorage.removeItem(FEATURE_GATE);
-    dispatch(window, new Event('inferencex:feature-gate:locked'));
-    await openMenu('model-selector');
-    await eventually(() => expect(findContaining('[role="option"]', 'GLM 5.3 Flash')).toBeNull());
   });
 
   it('offers no measured power or energy metrics; they live on the PowerX tab', async () => {
@@ -165,6 +150,30 @@ const expectBasisSwitch = () => {
   expect(stubs.setTcoBasis_global).toHaveBeenCalledTimes(1);
   expect(stubs.setTcoBasis_global.mock.calls[0]).toEqual(['external']);
 };
+
+describe('Inference ChartControls with a feature-gated model', () => {
+  useFeatureGatedModel(Model.GLM_5_3_Flash);
+
+  beforeEach(() => {
+    mountControls();
+  });
+
+  it('offers a gated model only while the shared feature gate is unlocked', async () => {
+    await openMenu('model-selector');
+    expect(findContaining('[role="option"]', 'GLM 5.3 Flash')).toBeNull();
+    press('Escape');
+    await eventually(() => expect($('[data-slot="select-content"]')).toBeNull());
+    localStorage.setItem(FEATURE_GATE, '1');
+    dispatch(window, new Event('inferencex:feature-gate:unlocked'));
+    await openMenu('model-selector');
+    click(await eventually(() => contains('[role="option"]', 'GLM 5.3 Flash')));
+    expect(stubs.setSelectedModel).toHaveBeenCalledWith(Model.GLM_5_3_Flash);
+    localStorage.removeItem(FEATURE_GATE);
+    dispatch(window, new Event('inferencex:feature-gate:locked'));
+    await openMenu('model-selector');
+    await eventually(() => expect(findContaining('[role="option"]', 'GLM 5.3 Flash')).toBeNull());
+  });
+});
 
 describe('Inference ChartControls cost metrics', () => {
   beforeEach(() => {
