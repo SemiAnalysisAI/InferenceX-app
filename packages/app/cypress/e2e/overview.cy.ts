@@ -656,7 +656,7 @@ describe('Overview page', () => {
   it('keeps the historical comparison complete and non-scrolling across desktop, tablet and phone', () => {
     for (const width of [320, 390, 768, 1024, 1279, 1280, 1440]) {
       cy.viewport(width, 900);
-      cy.visit('/overview?tier=50');
+      cy.visit('/overview?tier=50&models=all');
 
       cy.get('[data-testid="overview-comparison-switcher"]')
         .should('be.visible')
@@ -686,14 +686,14 @@ describe('Overview page', () => {
 
     for (const [href, attribute, key, sentence, hideChip] of [
       [
-        '/overview?tier=50',
+        '/overview?tier=50&models=all',
         'data-overview-row-scope',
         'rows=changed',
         'no 30-day change',
         'Hide unchanged',
       ],
       [
-        '/overview?tier=50&compare=hardware',
+        '/overview?tier=50&compare=hardware&models=all',
         'data-overview-hardware-row-scope',
         'hwrows=priced',
         'no result on any platform',
@@ -701,36 +701,40 @@ describe('Overview page', () => {
       ],
     ] as const) {
       cy.visit(href);
-      cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
-
-      cy.get(`a[${attribute}]`)
-        .should('contain.text', 'Hide ')
-        .invoke('text')
-        .then((label) => {
-          const hidden = Number(/\d+/.exec(label)?.[0]);
-          expect(hidden, `hidden row count in "${label}"`).to.be.greaterThan(0);
-
-          cy.get(`a[${attribute}]`).click();
-          cy.location('search').should('contain', key);
-          cy.get('[data-testid="overview-desktop-model"]').should(
-            'have.length',
-            MATRIX_ROWS - hidden,
-          );
+      // Qwen3.5 carries the fixture's comparable rows and is deprecated, so this runs under
+      // models=all and counts rows from the rendered matrix.
+      cy.get('[data-testid="overview-desktop-model"]')
+        .its('length')
+        .then((totalRows) => {
           cy.get(`a[${attribute}]`)
-            .should('contain.text', 'Show all rows')
-            .and('contain.text', String(hidden))
-            .and(
-              'have.attr',
-              'aria-label',
-              `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
-            );
-          cy.get(`a[${attribute}]`).click();
-          cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
-          cy.get(`a[${attribute}]`).should(
-            'have.attr',
-            'aria-label',
-            `${hideChip} ${hidden}. Hide ${hidden} rows with ${sentence}`,
-          );
+            .should('contain.text', 'Hide ')
+            .invoke('text')
+            .then((label) => {
+              const hidden = Number(/\d+/.exec(label)?.[0]);
+              expect(hidden, `hidden row count in "${label}"`).to.be.greaterThan(0);
+
+              cy.get(`a[${attribute}]`).click();
+              cy.location('search').should('contain', key);
+              cy.get('[data-testid="overview-desktop-model"]').should(
+                'have.length',
+                totalRows - hidden,
+              );
+              cy.get(`a[${attribute}]`)
+                .should('contain.text', 'Show all rows')
+                .and('contain.text', String(hidden))
+                .and(
+                  'have.attr',
+                  'aria-label',
+                  `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
+                );
+              cy.get(`a[${attribute}]`).click();
+              cy.get('[data-testid="overview-desktop-model"]').should('have.length', totalRows);
+              cy.get(`a[${attribute}]`).should(
+                'have.attr',
+                'aria-label',
+                `${hideChip} ${hidden}. Hide ${hidden} rows with ${sentence}`,
+              );
+            });
         });
     }
   });
@@ -1384,7 +1388,7 @@ describe('Overview page', () => {
 
   it('adds an Official API reference column that ignores SLO and engine scope', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     cy.get('[data-testid="overview-desktop-matrix"] thead th')
       .last()
@@ -1435,7 +1439,7 @@ describe('Overview page', () => {
   it('fits the full matrix without overlap or clipping at desktop widths', () => {
     for (const width of [1280, 1440]) {
       cy.viewport(width, 900);
-      cy.visit('/overview?tier=50&compare=hardware');
+      cy.visit('/overview?tier=50&compare=hardware&models=all');
 
       cy.get('[data-testid="overview-desktop-matrix"]').should('be.visible');
       cy.get('[data-testid="overview-desktop-matrix"]').then(([table]) => {
