@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test';
 import { at, sha256, type Json } from './bundle';
-import { fidelityEvidence, fidelitySource } from './fidelity';
+import { fidelityEvidence } from './fidelity';
 import { fidelityFixture } from './fidelity.fixture';
 import { storedBundle, storedFidelityBundle } from './stored';
 import { servingCells } from './serving';
@@ -30,8 +30,6 @@ describe('native H3 fidelity evidence (synthetic fixtures)', () => {
     expect(loaded.comparisonSha256).toBe(fixture.checksums.get('comparison.json'));
     expect(at(loaded.comparison, 'summary', 'matched_valid_pairs')).toBe(2);
     expect(loaded.documents.has('manifest.json')).toBe(false);
-    expect(at(fidelitySource(loaded, 'baseline'), 'ci', 'databaseId')).toBe(101);
-    expect(at(fidelitySource(loaded, 'candidate'), 'ci', 'databaseId')).toBe(102);
     for (const original of fixture.originals)
       expect(servingCells(storedBundle(original.sources[0]))).toHaveLength(1);
   });

@@ -1,6 +1,6 @@
 import { at, generationDuration, number, text, type Json } from './bundle';
 import { costPerGpuHour, type CostTier } from './hardware';
-import { metricValue, type VideoPoint } from './metrics';
+import { clipsPerSecond, wholeGpus, type VideoPoint } from './metrics';
 import { chipConfigKey, compareDeployments } from './deployment';
 import { engineSort } from './engines';
 import { optimizationsOf } from './optimizations';
@@ -13,6 +13,7 @@ import {
   resolveEffectivePrecisions,
 } from '@/lib/benchmarks/default-precisions';
 import { getPrecisionLabel, PRECISION_OPTIONS, type Precision } from '@/lib/catalog/data-mappings';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   isResultsXMetric,
   isResultsYMetric,
@@ -38,7 +39,8 @@ export interface ResultsState {
   duration: number | null;
   mode: string | null;
   steps: number | null;
-  gpuCount: number | null;
+  /** Retired GPU-count filter: every GPU count shows, and the API still reports `gpuCount: null`. */
+  gpuCount: null;
   /** Limits cells to one engine; null keeps every engine. */
   engine: string | null;
   /** Also plot lossy-optimization series; they never compete for a hardware's default line. */
@@ -130,9 +132,6 @@ export const RESULTS_QUERY_PARAMS = [
   'unofficialrun',
   'unofficialruns',
 ] as const;
-
-/** Matches the overlay param in any case, as the other dashboards do (`?unofficialRun=` in PR links). */
-export const isUnofficialRunParam = (key: string) => /^unofficialruns?$/iu.test(key);
 
 export function parseResultsState(search: string | URLSearchParams): ResultsState {
   const s = typeof search === 'string' ? new URLSearchParams(search) : search;
@@ -310,25 +309,22 @@ export interface ResultCell {
 }
 function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
   const metadata = resultMetadata(point);
-  const clipsPerSecond =
-    positive(point.valid) && positive(point.wallSeconds) ? point.valid / point.wallSeconds : null;
+  const perSecond = clipsPerSecond(point);
   const videoSecondsPerSecond = positive(point.videoSecondsPerHour)
     ? point.videoSecondsPerHour / 3600
     : null;
-  const energy = metricValue(point, 'kjPerVideo', { tier: state.costTier });
-  const joulesPerClip = energy === null ? null : energy * 1000;
+  const joulesPerClip = positive(point.energyKj) ? point.energyKj * 1000 : null;
   const cost = (gpuCount: number | null): ResultCost | null => {
     const hourly = point.hardwareKey ? costPerGpuHour(point.hardwareKey, state.costTier) : null;
     if (
-      !positive(gpuCount) ||
-      !Number.isSafeInteger(gpuCount) ||
+      !wholeGpus(gpuCount) ||
       (positive(point.participating) && gpuCount < point.participating) ||
       hourly === null ||
-      clipsPerSecond === null
+      perSecond === null
     )
       return null;
     const perHour = gpuCount * hourly,
-      perVideo = perHour / (clipsPerSecond * 3600);
+      perVideo = perHour / (perSecond * 3600);
     return {
       perVideo,
       perVideoSecond: positive(point.videoSecondsPerHour)
@@ -348,7 +344,7 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
     overlay: point.runId === state.unofficialRun,
     point,
     metadata,
-    clipsPerSecond,
+    clipsPerSecond: perSecond,
     videoSecondsPerSecond,
     joulesPerClip,
     joulesPerFrame:
@@ -537,9 +533,6 @@ export function resultProjection(
   const deploymentCells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
     resultCell(p, state),
   );
-  const cells = deploymentCells.filter(
-    (p) => state.gpuCount === null || p.point.participating === state.gpuCount,
-  );
   const overlayDeploymentCells = latest(
     namedMatches.filter(
       (p) =>
@@ -548,9 +541,6 @@ export function resultProjection(
         !state.hidden.includes(p.hardwareKey ?? ''),
     ),
   ).map((p) => resultCell(p, state));
-  const overlayCells = overlayDeploymentCells.filter(
-    (cell) => state.gpuCount === null || cell.point.participating === state.gpuCount,
-  );
   const workloadMix = latest(
     qualified.filter((point) => {
       const m = resultMetadata(point);
@@ -561,7 +551,6 @@ export function resultProjection(
         (point.workloadKey === workloadKey
           ? shownRuns.has(point.runId)
           : state.date === null || day === null || (m.date !== null && m.date <= day)) &&
-        (state.gpuCount === null || point.participating === state.gpuCount) &&
         !state.hidden.includes(point.hardwareKey ?? '') &&
         point.runId !== state.unofficialRun
       );
@@ -573,8 +562,8 @@ export function resultProjection(
       workload: workloadKey === null ? state.workload : workloads.get(workloadKey)!.key,
       configs,
     },
-    cells,
-    overlayCells,
+    cells: deploymentCells,
+    overlayCells: overlayDeploymentCells,
     deploymentCells,
     overlayDeploymentCells,
     allCells: deploymentCells,

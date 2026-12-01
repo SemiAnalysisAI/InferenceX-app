@@ -36,7 +36,6 @@ const base: VideoPoint = {
   status: 'complete',
   observedAt: null,
 };
-const options = { tier: 'h' } as const;
 const results = (optimizations: string[]) =>
   ({ engine: 'sol-engine', optimizations }) as unknown as ResultsEvidence;
 
@@ -79,33 +78,26 @@ describe('deployment', () => {
     };
     const queued = { ...base, id: 'c', concurrency: 2, wallSeconds: 2900 }; // higher rate, but queued
     // base: 20 × 3600 / (3000 × 4) = 6.0 videos per GPU-hour
-    expect(leadCell([eightBoards, queued, base], 'h200', options)?.id).toBe('a');
-    expect(leadCell([eightBoards, queued, base], 'b200', options)).toBeUndefined();
-    const tie = {
-      ...eightBoards,
-      id: 'd',
-      participating: 4,
-      wallSeconds: 3000,
-      p50: 120,
-    };
-    expect(leadCell([base, tie], 'h200', options)?.id).toBe('d');
+    expect(leadCell([eightBoards, queued, base], 'h200')?.id).toBe('a');
+    expect(leadCell([eightBoards, queued, base], 'b200')).toBeUndefined();
+    // Both deployments use 2,424 GPU-seconds for 20 clips; lower P50 breaks the tie.
+    const threeBoards = { ...base, participating: 3, wallSeconds: 808, p50: 40 };
+    const fourBoards = { ...base, wallSeconds: 606, p50: 30 };
+    expect(leadCell([threeBoards, fourBoards], 'h200')).toBe(fourBoards);
     const noRate = { ...base, id: 'e', wallSeconds: null };
-    expect(leadCell([noRate], 'h200', options)?.id).toBe('e');
+    expect(leadCell([noRate], 'h200')?.id).toBe('e');
     const cached = {
       ...base,
       id: 'f',
       wallSeconds: 1000,
       results: { engine: 'sol-engine', optimizations: ['first-block-cache'] } as ResultsEvidence,
     };
-    expect(leadCell([base, cached], 'h200', options)?.id).toBe('a');
+    expect(leadCell([base, cached], 'h200')?.id).toBe('a');
     // A named run owns its hardware's clip even when its only deployment is lossy.
-    const clips = resultsClipPoints(
-      [
-        { point: base, overlay: false },
-        { point: cached, overlay: true },
-      ],
-      options,
-    );
+    const clips = resultsClipPoints([
+      { point: base, overlay: false },
+      { point: cached, overlay: true },
+    ]);
     expect(clips.map((p) => p.id)).toEqual(['f']);
   });
   it('pairs a lossy cell only with its own run’s lossless cell on the same workload, engine, precision and layout', () => {

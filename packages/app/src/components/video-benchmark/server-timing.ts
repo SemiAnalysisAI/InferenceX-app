@@ -8,49 +8,6 @@ export const SERVER_STAGES = [
   ['server_postprocess_seconds', 'postprocess_seconds'],
 ] as const;
 
-export const SERVER_TIMING_COPY = {
-  en: {
-    title: 'Server timing',
-    stages: [
-      'Received → media ready',
-      'Before queue admission',
-      'Queue delay',
-      'Execution',
-      'Postprocessing',
-    ],
-    coverage: 'Samples / valid clips / missing',
-    batch: 'Observed batch sizes',
-    replicas: 'Observed replica IDs',
-    note: 'Seconds on the server’s monotonic clock, separate from client delivery latency. Percentiles require timing coverage for every valid measured clip; warmup is excluded. P90 requires 10 samples and P95 requires 20.',
-    clock:
-      'Server stages use time.monotonic_ns within the same Linux boot and time namespace. They exclude client transfer and validation; execution includes server work, not just GPU kernels.',
-    status: 'Timing status',
-    complete: 'Complete',
-    partial: 'Partial',
-    unavailable: 'Unavailable',
-    identity: 'Request / instance / clock identity',
-    layoutNote:
-      'Observed batch sizes and replica IDs come from server records. Client concurrency does not establish batching or replica layout.',
-  },
-  zh: {
-    title: '服务端计时',
-    stages: ['接收请求 → 媒体就绪', '入队前耗时', '排队时长', '执行时长', '后处理时长'],
-    coverage: '计时样本 / 有效视频 / 缺失样本',
-    batch: '观测到的 batch size',
-    replicas: '观测到的副本 ID',
-    note: '单位为秒，使用服务端单调时钟，与客户端交付延迟分开统计。只有正式测量阶段的全部有效视频都有计时数据时才显示分位数；warmup 不计入。P90 至少需要 10 个样本，P95 至少需要 20 个。',
-    clock:
-      '服务端各阶段使用同一次 Linux 启动、同一时间命名空间内的 time.monotonic_ns 计时，不含客户端传输与校验；执行时长包含服务端工作，不仅是 GPU kernel 时间。',
-    status: '计时状态',
-    complete: '完整',
-    partial: '部分可用',
-    unavailable: '无数据',
-    identity: '请求 / 实例 / 时钟标识',
-    layoutNote:
-      '观测到的 batch size 和副本 ID 来自服务端记录，不能用客户端并发数推断 batch size 或副本布局。',
-  },
-};
-
 const nonnegative = (value: Json) => {
   const n = number(value);
   return n !== null && n >= 0 ? n : null;

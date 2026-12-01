@@ -189,12 +189,11 @@ describe('resultsChartSeries', () => {
       resultProjection(rated, DEFAULT_RESULTS_STATE),
       DEFAULT_RESULTS_STATE,
     );
-    expect(leadCell(rated, 'b200', { tier: 'h' })?.id).toBe('vllm:c1');
+    expect(leadCell(rated, 'b200')?.id).toBe('vllm:c1');
     expect(
       leadCell(
         charted.map((c) => c.point),
         'b200',
-        { tier: 'h' },
       )?.id,
     ).toBe('sglang:c1');
   });

@@ -14,6 +14,7 @@ import {
   profitRoutePathname,
   profitRouteSearch,
 } from '@/lib/routing/profit-estimator-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 
 const URL_STATE_KEYS = [
   'g_model',
@@ -325,7 +326,7 @@ function syncProfitRoute(): void {
     ...URL_STATE_KEYS,
     'percentile',
     ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
-      UNOFFICIAL_RUN_PARAM_RE.test(key),
+      isUnofficialRunParam(key),
     ),
   ]);
 }
@@ -349,8 +350,6 @@ function flushPendingParams(): void {
   pendingParams = {};
   writeTimer = null;
 }
-
-const UNOFFICIAL_RUN_PARAM_RE = /^unofficialruns?$/iu;
 
 function collectTabParams(): URLSearchParams {
   flushPendingParams();
@@ -401,7 +400,7 @@ function collectTabParams(): URLSearchParams {
   // `unofficialruns` key — the canonical form the app writes on dismiss/load
   // and the one we want shared links to use going forward.
   for (const [key, value] of liveParams) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key) && value) {
+    if (isUnofficialRunParam(key) && value) {
       filtered.set('unofficialruns', value);
       break;
     }
@@ -449,7 +448,7 @@ export function rememberChartStateInUrl(): string {
   for (const key of URL_STATE_KEYS) merged.delete(key);
   const unofficialKeys: string[] = [];
   for (const key of merged.keys()) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key)) unofficialKeys.push(key);
+    if (isUnofficialRunParam(key)) unofficialKeys.push(key);
   }
   for (const key of unofficialKeys) merged.delete(key);
   for (const [key, value] of chartParams) merged.set(key, value);
@@ -467,7 +466,7 @@ export function chartStateHref(overrides: Record<string, string>): string {
   const { origin, pathname, hash, search } = window.location;
   const merged = new URLSearchParams(search);
   for (const key of URL_STATE_KEYS) merged.delete(key);
-  const staleRunKeys = [...merged.keys()].filter((key) => UNOFFICIAL_RUN_PARAM_RE.test(key));
+  const staleRunKeys = [...merged.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of staleRunKeys) merged.delete(key);
   for (const [key, value] of collectTabParams()) merged.set(key, value);
   for (const [key, value] of Object.entries(overrides)) merged.set(key, value);

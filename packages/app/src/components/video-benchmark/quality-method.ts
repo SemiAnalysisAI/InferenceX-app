@@ -1,6 +1,6 @@
 import { mayHaveClips, SUBJECT_ORDER, type StageCandidate } from './clip-stage';
 import { leadCell, losslessTwin } from './deployment';
-import type { MetricOptions, VideoPoint } from './metrics';
+import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { resultsClipGroups, resultsClipReference } from './results-clips';
@@ -105,7 +105,6 @@ export interface LossyPair {
 export function seeChangesPair(
   drawn: readonly VideoPoint[],
   deployments: readonly VideoPoint[],
-  options: MetricOptions,
   namedRun?: string | null,
 ): LossyPair | null {
   const pairs = drawn.flatMap((lossy) => {
@@ -120,7 +119,6 @@ export function seeChangesPair(
     const lead = leadCell(
       own.map((pair) => pair.lossy),
       key,
-      options,
       { lossy: true },
     );
     const pick = own.find((pair) => pair.lossy === lead) ?? own[0];
