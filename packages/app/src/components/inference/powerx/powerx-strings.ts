@@ -9,12 +9,12 @@ import type { EnergyPer, PowerXCount, PowerXView } from './powerx-views';
 export const POWERX_VOCAB = {
   en: {
     tabs: {
-      energy: 'Energy per token',
-      power: 'Power draw',
+      energy: 'Energy per Token',
+      power: 'Power Draw',
       breakdown: 'Breakdown',
-      time: 'Over time',
+      time: 'Over Time',
     } satisfies Record<PowerXView, string>,
-    role: 'GPU role',
+    role: 'GPU Role',
     roles: {
       all: 'All GPUs',
       prefill: 'Prefill',
@@ -26,7 +26,7 @@ export const POWERX_VOCAB = {
       PowerXCount,
       string
     >,
-    energyPer: 'Energy per',
+    energyPer: 'Energy Per',
     pers: {
       total: 'All tokens',
       output: 'Output',
@@ -34,8 +34,8 @@ export const POWERX_VOCAB = {
       query: 'Query',
     } satisfies Record<EnergyPer, string>,
     wPerGpu: 'W per GPU',
-    provisioned: 'Provisioned bound',
-    compareAt: 'Compare at',
+    provisioned: 'Provisioned Bound',
+    compareAt: 'Compare At',
   },
   zh: {
     tabs: {

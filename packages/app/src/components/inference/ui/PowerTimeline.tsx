@@ -107,7 +107,7 @@ const X_TICK_SPACING = { phone: 48, desktop: 80 };
 
 const STRINGS = {
   en: {
-    timeAxis: 'Time axis',
+    timeAxis: 'Time Axis',
     concurrency: 'Concurrency',
     allConcurrencies: 'All',
     highlight: 'Highlight',
@@ -116,7 +116,7 @@ const STRINGS = {
     elapsed: 'Since telemetry start',
     serving: 'Since serving start',
     xServing: 'Time since serving-window start (s)',
-    windowOnly: 'Validated window only',
+    windowOnly: 'Validated Window Only',
     windowOnlyHelp:
       'Show only retained samples inside each recorded validated serving window. Traces without valid window bounds are omitted.',
     missingWindow: (count: number) =>
@@ -125,14 +125,14 @@ const STRINGS = {
       'The selected trace is unavailable for these filters or has no retained telemetry.',
     xWall: 'Time (UTC)',
     xElapsed: 'Time since telemetry start (m:ss)',
-    perGpu: 'One line per GPU',
+    perGpu: 'One Line per GPU',
     perGpuHelp: 'Draw every GPU of a config instead of the mean across its GPUs.',
-    raw: 'Raw 1-s samples',
+    raw: 'Raw 1-s Samples',
     rawHelp: `Draw the one-second buckets as recorded. Off by default: lines show a centered ${POWER_TIMELINE_SMOOTH_SECONDS}-second rolling mean so overlapping configs stay readable. Tooltips and the summary table always use recorded values.`,
-    pools: 'Prefill / decode pools',
+    pools: 'Prefill / Decode Pools',
     poolsHelp:
       'One line per worker-role pool: the summed board power of the prefill GPUs and of the decode GPUs of a config. Dashed references are pool size × rated TDP.',
-    utilityLines: 'All-in provisioned lines',
+    utilityLines: 'All-in Provisioned Lines',
     utilityHelp:
       'Dashed reference at the all-in provisioned utility power per GPU from the hardware registry (SemiAnalysis Datacenter Industry Model). Off by default because it compresses the traces.',
     loadingTitle: 'Loading GPU telemetry',
@@ -197,7 +197,7 @@ const STRINGS = {
     precision: 'Precision',
     runDate: 'Run date',
     viewWorkflow: 'View workflow run',
-    rack: `×${NVL72_GPUS_PER_RACK} per NVL72 rack`,
+    rack: `×${NVL72_GPUS_PER_RACK} per NVL72 Rack`,
     rackHelp: `Multiplies the per-GPU figures by ${NVL72_GPUS_PER_RACK} and shows kW per NVL72 rack. Assumes all ${NVL72_GPUS_PER_RACK} GPUs swing together, so it is an upper bound on rack-level swings.`,
     rackPoolNote: 'Pool lines stay in W: a pool is not a per-GPU figure.',
     yMeanRack: `Mean power per NVL72 rack (kW, ×${NVL72_GPUS_PER_RACK})`,

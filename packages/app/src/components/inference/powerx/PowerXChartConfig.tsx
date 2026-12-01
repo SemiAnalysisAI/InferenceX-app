@@ -74,7 +74,7 @@ const STRINGS = {
   en: {
     views: 'PowerX views',
     tabs: POWERX_VOCAB.en.tabs,
-    tabsShort: { energy: 'Energy', power: 'Power', breakdown: 'Breakdown', time: 'Over time' },
+    tabsShort: { energy: 'Energy', power: 'Power', breakdown: 'Breakdown', time: 'Over Time' },
     tabHints: {
       energy: 'Joules per token or Wh per query vs interactivity',
       power: 'Watts per GPU vs interactivity',
@@ -106,7 +106,7 @@ const STRINGS = {
     energyPerHelp:
       'What one unit of energy is charged to: every token including the prompt (the default), an output token, an input token, or one successful query in watt-hours.',
     pers: POWERX_VOCAB.en.pers,
-    showAs: 'Show as',
+    showAs: 'Show As',
     showAsHelp:
       'Watts per GPU, or the average as a percentage of the rated GPU TDP. Percent of TDP is a GPU-only reading.',
     showAsOptions: { watts: POWERX_VOCAB.en.wPerGpu, tdp: '% of TDP' } satisfies Record<
@@ -129,7 +129,7 @@ const STRINGS = {
     tokPerUser: 'tok/s/user',
     presets: 'Presets',
     facility: POWERX_VOCAB.en.boundaries.system,
-    chartStyle: 'Chart style',
+    chartStyle: 'Chart Style',
     chartStyleHelp: 'How the drill-down under the compared GPU draws its parts across load.',
     chartStyles: { bars: 'Stacked bars', area: 'Stacked area' } satisfies Record<
       PowerBreakdownView,

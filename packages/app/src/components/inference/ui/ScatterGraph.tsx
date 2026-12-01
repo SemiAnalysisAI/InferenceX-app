@@ -524,7 +524,7 @@ const SCATTER_STRINGS = {
     overflowLatency: (count: number, limit: number) => `${pointCountEn(count)} > ${limit}s TTFT`,
     noData: 'No data available',
     noDataHint: 'Please change the model, sequence, precision, date range or chip selection.',
-    lineStyleRole: 'Line style = GPU role',
+    lineStyleRole: 'Line Style = GPU Role',
     aggregatedTag: 'aggregated',
     aggregatedRoleReason: 'Not split: every GPU does both prefill and decode.',
     noRoleEnergyDataHint:
@@ -1897,7 +1897,7 @@ const ScatterGraph = React.memo(
                 : 'Boundary'
               : locale === 'zh'
                 ? 'GPU 角色'
-                : 'GPU role',
+                : 'GPU Role',
           color: 'var(--foreground)',
           lineDasharray: isBase ? '1 0' : powerVariantDash(variant) || '1 0',
           forceLineSwatch: true,
