@@ -102,7 +102,8 @@
   .page [data-slot='info-help']::after,
   .page [data-slot='switch']::after,
   .page summary::after,
-  .page [data-testid='legend-toolbar'] button::after {
+  .page [data-testid='legend-toolbar'] button::after,
+  .page [data-testid^='legend-points-']::after {
     content: '';
     position: absolute;
     top: calc(50% + var(--hit-y, 0px));
@@ -120,7 +121,8 @@
   .page [data-slot='info-help'],
   .page [data-slot='switch'],
   .page summary,
-  .page [data-testid='legend-toolbar'] button {
+  .page [data-testid='legend-toolbar'] button,
+  .page [data-testid^='legend-points-'] {
     position: relative;
   }
   /* The first legend row starts 4 px under the toolbar. */
@@ -162,6 +164,10 @@
   }
   .page :global(.sidebar-legend) [data-slot='info-help'] {
     --hit-x: 2px;
+  }
+  /* And where a row's table icon ends, so its area must not reach past it and scroll the legend. */
+  .page [data-testid^='legend-points-'] {
+    --hit-x: -12px;
   }
 }
 

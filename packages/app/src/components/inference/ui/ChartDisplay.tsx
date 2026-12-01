@@ -99,7 +99,7 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { inferenceChartToCsv } from '@/lib/export/csv-export-helpers';
 import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/known-issues';
 import { getDisplayLabel, getFrameworkLabel } from '@/lib/shared/utils';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartCardSkeleton, Skeleton } from '@/components/ui/skeleton';
 import {
   useOverlayScopeReconciliation,
   useUnofficialRun,
@@ -1151,9 +1151,7 @@ export default function ChartDisplay({
     isFirstLoad || isDerivedXAxisLoading
       ? [
           <Card key="skeleton-0">
-            <Skeleton className="h-7 w-2/4 mb-1" />
-            <Skeleton className="h-5 w-3/4 mb-2" />
-            <Skeleton className="h-[600px] w-full" />
+            <ChartCardSkeleton />
           </Card>,
         ]
       : renderableGraphs.length === 0
