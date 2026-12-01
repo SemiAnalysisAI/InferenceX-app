@@ -72,7 +72,7 @@ async function onMain(sha: unknown, github: GithubRead, signal: AbortSignal) {
 }
 
 /**
- * The newest unexpired artifact with this `<family>-quality-<run>-<attempt>` name uploaded by a
+ * The newest unexpired artifact with this `<family>-<run>-<attempt>` name uploaded by a
  * video-quality.yml workflow_run or dispatch of a main commit of the public repository. Trust
  * comes from the uploading workflow run, never from the scorer revision inside the attachment.
  */

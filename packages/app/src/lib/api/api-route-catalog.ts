@@ -1704,7 +1704,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-quality.ts',
-    sourceSha256: '440f3361593302e069da72b0e48de6fc53a8325590b6481c145e0162ac314730',
+    sourceSha256: '2def1e37c71a32c6103ef90e7af3c50fa50ae7a036566888b863a3e9f1b8c496',
     reviewArea: {
       en: 'Trusted quality artifact lookup by the model of the bundle and, for Wan2.2, its GPU generation (wan22-hopper-quality on H100/H200, wan22-blackwell-quality on B200/B300, none elsewhere, h3-quality otherwise; video-quality.yml from a main commit, across attempts), a 5-minute live lookup cache, one-time quality attachment per family with descriptor-verified reference MP4 storage, and development-only quality and diagnostic replay readers; private filesystem paths stay local.',
       zh: '按结果包模型及 Wan2.2 的 GPU 代际查找可信质量产物（H100/H200 为 wan22-hopper-quality，B200/B300 为 wan22-blackwell-quality，其他硬件没有，其余为 h3-quality；main 分支提交上的 video-quality.yml，可跨尝试）、5 分钟的 live 查找缓存、按产物类别一次性附加质量结果并存储经参考描述文件校验的参考 MP4，以及仅开发环境使用的质量与诊断回放读取器；本机路径仅保留在本地。',
