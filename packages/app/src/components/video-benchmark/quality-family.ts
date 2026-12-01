@@ -22,9 +22,12 @@ const WAN22_GENERATIONS = new Map<string, QualityArtifact>([
   ['b300', 'wan22-blackwell-quality'],
 ]);
 
-/** The one hardware key the stored result's points ran on, or null when it is not one key. */
+/**
+ * The one hardware key the stored result's points name, or null when they name none or several.
+ * A GPU name that maps to no key, such as an empty fallback, carries no hardware evidence.
+ */
 export function storedHardwareKey(saved: StoredArtifact): string | null {
-  const keys = new Set<string | null>();
+  const keys = new Set<string>();
   try {
     for (const source of saved.sources)
       if (!source.kind)
@@ -32,8 +35,10 @@ export function storedHardwareKey(saved: StoredArtifact): string | null {
           bundle: storedBundle(source),
           exportRun: saved.runId,
           artifact: String(saved.artifact.id),
-        }))
-          keys.add(hardwareKey(point.hardware));
+        })) {
+          const key = hardwareKey(point.hardware);
+          if (key) keys.add(key);
+        }
   } catch {
     return null;
   }

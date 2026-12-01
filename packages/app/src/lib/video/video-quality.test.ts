@@ -126,6 +126,13 @@ describe('quality family', () => {
       : referenceQualityFixture().stored;
     expect(qualityFamily(saved)).toBe(family);
   });
+  it('ignores a point whose GPU name maps to no hardware key', () => {
+    const { stored } = wan22QualityFixture('NVIDIA H100 80GB HBM3');
+    const unnamed = wan22QualityFixture('Unknown accelerator').stored.sources;
+    expect(qualityFamily({ ...stored, sources: [...stored.sources, ...unnamed] })).toBe(
+      'wan22-hopper-quality',
+    );
+  });
 });
 
 describe('quality publication', () => {

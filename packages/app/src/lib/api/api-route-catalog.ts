@@ -1704,7 +1704,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/quality-family.ts',
-    sourceSha256: '056542becde57e4ea058a8866418f37e4fa0b6432ece92a7e97428fb190a7b89',
+    sourceSha256: '1dcc4db52c4bf98bc0f61d90e67df663cf0da1ef3cf5ad13587682c8e448634b',
     reviewArea: {
       en: 'Which Video Quality artifact scores a stored result: h3-quality for H3, wan22-hopper-quality or wan22-blackwell-quality for Wan2.2 by the GPU generation of its hardware key, none for other Wan2.2 hardware.',
       zh: '决定由哪个 Video Quality 产物为已存结果评分：H3 为 h3-quality，Wan2.2 按其硬件 key 的 GPU 代际选择 wan22-hopper-quality 或 wan22-blackwell-quality，其他硬件上的 Wan2.2 没有。',
