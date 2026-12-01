@@ -63,7 +63,7 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
       state,
       namedRunPoints(pages, state.unofficialRun),
     );
-    const leads = resultsClipPoints(chartedCells(projection, state), { tier: state.costTier });
+    const leads = resultsClipPoints(chartedCells(projection, state));
     // The stage opens on its own deployment, which the first render must not fetch again.
     const points = [...new Set([...leads, ...stageOpenings(projection, state, leads)])];
     const artifacts = new Map<string, Promise<StoredArtifact | null>>();

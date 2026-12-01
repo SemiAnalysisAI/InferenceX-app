@@ -560,24 +560,13 @@ export default function VideoDashboard({
   const color = (cell: ResultCell) =>
     cell.overlay ? overlayRunColor(0) : colorFor(cell.point.hardwareKey ?? '');
   // A lossy named run owns its clip without leading a card.
-  const clipPoints = useMemo(
-    () => resultsClipPoints(charted, { tier: state.costTier }),
-    [charted, state.costTier],
-  );
+  const clipPoints = useMemo(() => resultsClipPoints(charted), [charted]);
   const stageClipPoints = useMemo(
     () => stageOpenings(projection, state, clipPoints),
     [projection, state, clipPoints],
   );
   const officialOpenings = useMemo(
-    () =>
-      stageOpenings(
-        projection,
-        state,
-        resultsClipPoints(
-          charted.filter((c) => !c.overlay),
-          { tier: state.costTier },
-        ),
-      ),
+    () => stageOpenings(projection, state, resultsClipPoints(charted.filter((c) => !c.overlay))),
     [projection, state, charted],
   );
   const chipHistory = compareConfigs.length > 0;
@@ -613,9 +602,8 @@ export default function VideoDashboard({
     requestReveal();
   };
   const lossyPair = useMemo(
-    () =>
-      seeChangesPair(drawnPoints, deploymentPoints, { tier: state.costTier }, state.unofficialRun),
-    [drawnPoints, deploymentPoints, state.costTier, state.unofficialRun],
+    () => seeChangesPair(drawnPoints, deploymentPoints, state.unofficialRun),
+    [drawnPoints, deploymentPoints, state.unofficialRun],
   );
   // A chart pick or a lossless twin may sit outside the cohort, so every cell lends its cost.
   const clipCosts = useMemo(

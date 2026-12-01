@@ -315,7 +315,7 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
   const videoSecondsPerSecond = positive(point.videoSecondsPerHour)
     ? point.videoSecondsPerHour / 3600
     : null;
-  const energy = metricValue(point, 'kjPerVideo', { tier: state.costTier });
+  const energy = metricValue(point, 'kjPerVideo');
   const joulesPerClip = energy === null ? null : energy * 1000;
   const cost = (gpuCount: number | null): ResultCost | null => {
     const hourly = point.hardwareKey ? costPerGpuHour(point.hardwareKey, state.costTier) : null;

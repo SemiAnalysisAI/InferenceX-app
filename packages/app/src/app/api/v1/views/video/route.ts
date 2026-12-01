@@ -80,7 +80,7 @@ async function overviewResponse(request: NextRequest) {
         'Content-Disposition': 'attachment; filename="videogenx-results.csv"',
       },
     });
-  const selected = resultsClipPoints(chartedCells(projection, state), { tier: state.costTier });
+  const selected = resultsClipPoints(chartedCells(projection, state));
   const stored = new Map<string, Promise<StoredArtifact | null>>();
   const reads = await Promise.allSettled(
     selected.map(async (point) => {

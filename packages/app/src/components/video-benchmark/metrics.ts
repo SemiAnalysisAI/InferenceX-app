@@ -1,4 +1,4 @@
-import { costPerGpuHour, type CostTier } from './hardware';
+import type { CostTier } from './hardware';
 import type { ResultsEvidence } from './results-evidence';
 
 /** One stored serving cell (hardware × client concurrency) flattened for the dashboard. */
@@ -50,11 +50,7 @@ export interface VideoPoint {
   approved?: boolean;
 }
 
-export type MetricId = 'videosPerDollar' | 'dollarsPerVideo' | 'videosPerGpuHour' | 'kjPerVideo';
-
-export interface MetricOptions {
-  tier: CostTier;
-}
+export type MetricId = 'videosPerGpuHour' | 'kjPerVideo';
 
 export const COST_TIERS: readonly CostTier[] = ['h', 'r'];
 
@@ -84,31 +80,12 @@ function videosPerGpuHour(point: VideoPoint): number | null {
   return (point.valid * 3600) / (point.wallSeconds * n);
 }
 
-function dollarsPerVideo(point: VideoPoint, options: MetricOptions): number | null {
-  const rate = videosPerGpuHour(point);
-  const cost = point.hardwareKey ? costPerGpuHour(point.hardwareKey, options.tier) : null;
-  return rate !== null && cost !== null ? cost / rate : null;
-}
-
 /** Every formula returns null (never 0) when an input is missing or invalid. */
-export function metricValue(
-  point: VideoPoint,
-  id: MetricId,
-  options: MetricOptions,
-): number | null {
+export function metricValue(point: VideoPoint, id: MetricId): number | null {
   let value: number | null = null;
   switch (id) {
     case 'videosPerGpuHour': {
       value = videosPerGpuHour(point);
-      break;
-    }
-    case 'videosPerDollar': {
-      const cost = dollarsPerVideo(point, options);
-      value = cost === null ? null : 1 / cost;
-      break;
-    }
-    case 'dollarsPerVideo': {
-      value = dollarsPerVideo(point, options);
       break;
     }
     case 'kjPerVideo': {

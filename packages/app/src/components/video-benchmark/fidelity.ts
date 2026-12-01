@@ -164,13 +164,3 @@ export function fidelityEvidence(
   }
   return { comparison, portable, comparisonSha256: checksums.get('comparison.json')! };
 }
-
-export function fidelitySource(bundle: FidelityBundle, role: (typeof ROLES)[number]) {
-  return (
-    rows(at(bundle.comparison, 'source_artifacts')).find(
-      (source) =>
-        bundle.checksums.get(`sources/${at(source, 'ci', 'databaseId')}/c1-run.json`) ===
-        at(bundle.comparison, role, 'run_bundle_sha256'),
-    ) ?? null
-  );
-}

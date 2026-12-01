@@ -235,7 +235,7 @@ describe('VideoGenX view API', () => {
       state,
       namedRunPoints([history], '123'),
     );
-    const uiPoints = resultsClipPoints(chartedCells(projection, state), { tier: 'h' });
+    const uiPoints = resultsClipPoints(chartedCells(projection, state));
     expect(uiPoints.map((point) => point.runId)).toEqual(['123']);
     expect(body.clipQuality.groups).toEqual(
       resultsClipEvidence(uiPoints.map((point) => publishedResultsSide(named.stored, point))),
