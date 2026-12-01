@@ -74,7 +74,7 @@ Approved evidence determines the preferred cohort. A workload available only in
 the named run requires explicit selection, or becomes the fallback when no approved
 cohort matches. The browser retains one bounded History read and rederives both
 lists when the URL changes.
-The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. Missing values remain empty cells; CSV is private and no-store.
+The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. The last four columns (`interactivity_x_real_time`, `video_seconds_per_gpu_hour`, `cost_cents_per_video_s`, `gpu_board_energy_kj_per_video_s`) are the board metrics the chart plots and the race board ranks, from the same `RESULTS_Y_METRICS` functions at the selected GPU basis and cost tier. Missing values remain empty cells; CSV is private and no-store.
 
 The Workload menu shows compact summaries derived from recorded model and generation
 metadata. Its existing help control shows the full source label, exact source
@@ -602,9 +602,10 @@ official/unofficial source membership remain unchanged.
 | Control                                                                      | Read-only API coverage                                                                                         |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Model, workload, resolution, duration, mode, steps, engine, date             | `r_*` selection fields                                                                                         |
-| Hardware visibility, named run (stored or read live)                         | `r_hidden`, `unofficialrun`, separate overlay cells preserving approval                                        |
+| Named run (stored or read live)                                              | `unofficialrun`, separate overlay cells preserving approval                                                    |
 | Deadline, cost tier                                                          | Same pure calculations in `resultProjection`                                                                   |
-| X and Y metrics, Optimal only, open deployment                               | `r_x`, `r_y`, `r_optimal`, `r_point`; every axis value is in each cell                                         |
+| X metric, open deployment                                                    | `r_x`, `r_point`; every axis value is in each cell                                                             |
+| Retired hardware toggles and Optimal only                                    | `r_hidden`, `r_optimal` accepted but ignored                                                                   |
 | Engine comparison, Lossy optimizations                                       | `r_lossy` (`r_compare` is retired and ignored); presentation only, every cell carries `metadata.optimizations` |
 | Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`                             |
 | Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; `params.costBasis` resolves to participating                         |
@@ -617,6 +618,7 @@ official/unofficial source membership remain unchanged.
 | Number format, readout comparison lines, compact legend, phone label default | Presentation only; rounding and wording of values every cell already carries, no new selector or calculation   |
 | How we score quality, Show me, See what changes                              | Presentation only; the PSNR range comes from the existing published media reads                                |
 | Cohort help, prompt/source and hash disclosures, media link                  | Presentation only; existing history and published media reads provide their data                               |
+| Rank by tabs (chart Y), GPUs per deployment                                  | `r_y`, `r_race_gpus`; `raceBoard` carries precision tiers, unranked reasons and resolved `metric` and `gpus`   |
 
 Admin/publication handlers, private artifacts and credentials are excluded.
 Video results controls and the new disclosures/media link record `video_results_*`
@@ -664,6 +666,6 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
 或在没有匹配的已批准结果时作为回退。
 支持隐藏硬件及移除；清除叠加运行后不会将未批准数据转为正式结果。
-移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。缺失值保留为空单元格，CSV 不缓存。
+移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。最后四列（`interactivity_x_real_time`、`video_seconds_per_gpu_hour`、`cost_cents_per_video_s`、`gpu_board_energy_kj_per_video_s`）是图表所绘、排行榜所排的四项指标，按所选 GPU 口径和成本层级、用同一组 `RESULTS_Y_METRICS` 函数计算。缺失值保留为空单元格，CSV 不缓存。
 读取不会启动 GPU、写入 Blob 或发布媒体。测试覆盖 API 一致性、样本门槛、
 两种成本口径、缺失证据、图表中的正式与叠加数据点、图例筛选、部署详情历史记录、同步视频与中英文 390px 布局。

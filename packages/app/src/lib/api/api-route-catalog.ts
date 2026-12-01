@@ -213,7 +213,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: 'a335218343c6fe15503ddbb36dc08900936ce7d819cd03bd1989dec98061dc4d',
+    sourceSha256: 'fc2b17ad1f72353467779934aeaeb7e16cbefd76fd497d0faf969f303de1778d',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1616,11 +1616,19 @@ export const apiContractSourceDigests = [
     },
   },
   {
-    source: 'src/components/video-benchmark/results-csv.ts',
-    sourceSha256: '530f8c80dc71d3f823197748b58635529177fd003115cb71dd6cca0b03031b49',
+    source: 'src/components/video-benchmark/race-board.ts',
+    sourceSha256: 'cf5ef644e61f6227858f01c91b02da72fe34474d70a21fbfce6e9636558104b1',
     reviewArea: {
-      en: 'VideoGenX overview CSV identities, selected cells, units, missing values and dual GPU cost bases.',
-      zh: 'VideoGenX overview CSV 的身份、所选数据点、单位、缺失值与两种 GPU 成本口径。',
+      en: 'VideoGenX race board: the r_y metric and r_race_gpus count it ranks at, each entry’s deployment choice, the precision tiers that rank apart, ranking and tie rules, each tier’s margin of #1 over #2, unranked reasons, the named run’s would-place rows, and the computed chip limit with its transformer FLOPs table.',
+      zh: 'VideoGenX 排行榜：排名所依据的 r_y 指标与 r_race_gpus GPU 数、各条目的部署选择、分别排名的各精度档、排名与并列规则、各精度档第 1 名对第 2 名的领先幅度、未排名原因、指定运行的预计名次，以及计算得出的算力上限及其 transformer FLOPs 表。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/results-csv.ts',
+    sourceSha256: '585a00e9988acc4ecb75fc36e7719548c9941368220cc848da45a5f432e17085',
+    reviewArea: {
+      en: 'VideoGenX overview CSV identities, selected cells, units, missing values, dual GPU cost bases, and the four board metrics the chart plots.',
+      zh: 'VideoGenX overview CSV 的身份、所选数据点、单位、缺失值、两种 GPU 成本口径，以及图表所绘的四项排行榜指标。',
     },
   },
   {

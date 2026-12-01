@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import retainedHistory from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import { namedRunPoints, videoPoints } from './points';
+import { raceRows, resultsRaceBoard } from './race-board';
 import { DEFAULT_RESULTS_STATE, resultProjection } from './results';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from './results-csv';
 
@@ -46,5 +47,15 @@ describe('VideoGenX overview CSV rows', () => {
       participating_cost_usd_per_video_s: cell.cost.participating!.perHour / 240,
       allocated_cost_usd_per_video_s: cell.cost.allocated!.perHour / 240,
     });
+    // The board columns carry the values the chart plots and the race board ranks.
+    for (const [column, yMetric] of [
+      ['interactivity_x_real_time', 'interactivity'],
+      ['video_seconds_per_gpu_hour', 'videoSecondsPerGpuHour'],
+      ['cost_cents_per_video_s', 'centsPerVideoSecond'],
+      ['gpu_board_energy_kj_per_video_s', 'kjPerVideoSecond'],
+    ] as const) {
+      const [named] = raceRows(resultsRaceBoard(projection, { ...projection.state, yMetric }));
+      expect([column, rows[0][column]]).toEqual([column, named!.value]);
+    }
   });
 });

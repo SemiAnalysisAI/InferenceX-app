@@ -17,10 +17,11 @@ test('VideoGenX skill example uses documented selectors and preserves partial co
   const requests = [];
   const output = [];
   const data = {
-    params: { view: 'overview', costTier: 'r', deadlineSeconds: 120, hidden: ['mi355x'] },
+    params: { view: 'overview', costTier: 'r', deadlineSeconds: 120 },
     coverage: { pagesRead: 5, maxPages: 5, nextPage: 6, truncated: true },
     cells: [{ point: { id: 'source:c1' }, joulesPerClip: null }],
     clipQuality: { status: 'partial', groups: [] },
+    raceBoard: { metric: 'centsPerVideoSecond', tiers: [], unranked: [] },
   };
   await example(
     (url) => {
@@ -36,7 +37,7 @@ test('VideoGenX skill example uses documented selectors and preserves partial co
     view: 'overview',
     r_tier: 'r',
     r_deadline: '120',
-    r_hidden: 'mi355x',
+    r_y: 'centsPerVideoSecond',
   });
   assert.deepEqual(output, [data]);
 });

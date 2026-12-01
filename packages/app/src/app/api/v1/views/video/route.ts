@@ -13,6 +13,7 @@ import { servingCells } from '@/components/video-benchmark/serving';
 import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
 import { chartedCells } from '@/components/video-benchmark/results-chart';
+import { resultsRaceBoard } from '@/components/video-benchmark/race-board';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
 import { storedBundle, type StoredArtifact } from '@/components/video-benchmark/stored';
 import {
@@ -119,6 +120,7 @@ async function overviewResponse(request: NextRequest) {
       view: 'video',
       apiVersion: 'v1',
       ...projection,
+      raceBoard: resultsRaceBoard(projection, state),
       clipQuality,
       params: { ...projection.state, precisions: projection.precisions, view: 'overview' },
       coverage: {

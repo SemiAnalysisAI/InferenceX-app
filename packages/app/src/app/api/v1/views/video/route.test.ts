@@ -11,6 +11,7 @@ import {
 } from '@/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
 import { chartedCells } from '@/components/video-benchmark/results-chart';
+import { raceRows } from '@/components/video-benchmark/race-board';
 import { servingFixture } from '@/components/video-benchmark/serving.fixture';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
@@ -137,6 +138,12 @@ const pages = [
   ),
 ];
 const request = (query = '') => new NextRequest(`https://example.test/api/v1/views/video?${query}`);
+/** The overview's race board for a query. */
+async function raceBoardOf(query: string) {
+  const response = await GET(request(`view=overview&${query}`));
+  const body = await response.json();
+  return body.raceBoard;
+}
 function historyResponse(req: NextRequest) {
   const first = Number(req.nextUrl.searchParams.get('page')) - 1;
   const read = pages.slice(first, first + Number(req.nextUrl.searchParams.get('pages') ?? 1));
@@ -362,6 +369,31 @@ describe('VideoGenX view API', () => {
     const aliases = await GET(request('view=overview&unofficialrun=123&unofficialruns=456'));
     expect(multiple.status).toBe(400);
     expect(aliases.status).toBe(400);
+  });
+
+  it('ranks the race board rows the page shows, at Best and at one GPU count', async () => {
+    const history = structuredClone(retainedHistory) as unknown as VideoHistoryPage;
+    history.nextPage = null;
+    // Decoded seconds the fixture does not record, as the page test adds them; B200 moves to 8 GPUs.
+    for (const cell of history.entries.flatMap((entry) => entry.sources[0].observations)) {
+      cell.videoSecondsPerHour = (cell.valid! * cell.durationSeconds! * 3600) / cell.wallSeconds!;
+      if (cell.hardware === 'NVIDIA B200') cell.participating = 8;
+    }
+    source.mockImplementation(() => Response.json(history));
+    // Interactivity is the 8 s clip over each C1 median: B200 77.94 s, H200 150.61 s, H100 167.33 s.
+    const best = await raceBoardOf('r_y=interactivity');
+    expect(best.gpuCounts).toEqual([4, 8]);
+    expect(
+      raceRows(best).map(
+        (row) => `${row.hardwareKey} ${row.gpus} #${row.rank} ${row.value.toFixed(4)}`,
+      ),
+    ).toEqual(['b200 8 #1 0.1026', 'h200 4 #2 0.0531', 'h100 4 #3 0.0478']);
+    const eight = await raceBoardOf('r_race_gpus=8&r_y=kjPerVideoSecond');
+    expect([eight.metric, eight.gpus, raceRows(eight).map((row) => row.hardwareKey)]).toEqual([
+      'kjPerVideoSecond',
+      8,
+      ['b200'],
+    ]);
   });
 
   it('keeps a stored legacy entry out of the default view', async () => {

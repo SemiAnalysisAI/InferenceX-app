@@ -1,7 +1,11 @@
 import type { resultProjection, ResultCell } from './results';
+import { RESULTS_Y_METRICS } from './results-chart';
 
 /** One row per selected official or named cell. Values come from the overview projection. */
 export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
+  const { costBasis: basis, costTier: tier } = projection.state;
+  const board = (cell: ResultCell, metric: keyof typeof RESULTS_Y_METRICS) =>
+    RESULTS_Y_METRICS[metric].value(cell, { basis, tier });
   const row = (cell: ResultCell) => {
     const { point, metadata, evidence } = cell;
     return {
@@ -53,6 +57,11 @@ export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
       allocated_cost_usd_per_video: cell.cost.allocated?.perVideo ?? null,
       allocated_cost_usd_per_video_s: cell.cost.allocated?.perVideoSecond ?? null,
       allocated_cost_usd_per_hour: cell.cost.allocated?.perHour ?? null,
+      // The chart's y values and the race board's, at the selected GPU basis and cost tier.
+      interactivity_x_real_time: board(cell, 'interactivity'),
+      video_seconds_per_gpu_hour: board(cell, 'videoSecondsPerGpuHour'),
+      cost_cents_per_video_s: board(cell, 'centsPerVideoSecond'),
+      gpu_board_energy_kj_per_video_s: board(cell, 'kjPerVideoSecond'),
     };
   };
   return [...projection.cells, ...projection.overlayCells].map(row);
@@ -108,4 +117,8 @@ export const RESULT_CSV_COLUMNS = [
   'allocated_cost_usd_per_video',
   'allocated_cost_usd_per_video_s',
   'allocated_cost_usd_per_hour',
+  'interactivity_x_real_time',
+  'video_seconds_per_gpu_hour',
+  'cost_cents_per_video_s',
+  'gpu_board_energy_kj_per_video_s',
 ] as const satisfies readonly (keyof ReturnType<typeof resultCsvRows>[number])[];
