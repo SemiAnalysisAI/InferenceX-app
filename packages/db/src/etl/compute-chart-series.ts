@@ -6,7 +6,7 @@ import {
   type ServerMetricsContext,
 } from './server-metrics-adapters';
 
-export const CHART_SERIES_VERSION = 22;
+export const CHART_SERIES_VERSION = 23;
 
 export interface TimeSeriesPoint {
   t: number;
@@ -68,6 +68,8 @@ interface RawSeries {
   labels?: Record<string, string>;
   stats?: { count?: number };
   timeslices?: RawSlice[];
+  /** Set on warmup-phase series merged into the chart; kept out of token totals. */
+  warmup?: true;
 }
 
 export interface RawMetric {
@@ -128,11 +130,13 @@ export const CHART_METRIC_KEYS = new Set([
 
 function mergePhaseMetrics(profiling: MetricsMap, warmup: MetricsMap): MetricsMap {
   if (Object.keys(warmup).length === 0) return profiling;
-  if (Object.keys(profiling).length === 0) return warmup;
   const out: MetricsMap = {};
   for (const name of new Set([...Object.keys(profiling), ...Object.keys(warmup)])) {
     out[name] = {
-      series: [...(profiling[name]?.series ?? []), ...(warmup[name]?.series ?? [])],
+      series: [
+        ...(profiling[name]?.series ?? []),
+        ...(warmup[name]?.series ?? []).map((s) => ({ ...s, warmup: true as const })),
+      ],
     };
   }
   return out;
@@ -155,26 +159,18 @@ export interface ChartData {
   promptTokenTotals: PromptTokenTotals;
 }
 
-async function parseMetrics(buffer: Buffer): Promise<MetricsMap> {
-  const { metrics, warmupMetrics } = await collectMetricPhases<RawMetric>(
-    buffer,
-    CHART_METRIC_KEYS,
-  );
-  return mergePhaseMetrics(metrics, warmupMetrics);
-}
-
 export async function computeChartData(
   blob: Buffer | null,
   context: ServerMetricsContext = {},
 ): Promise<ChartData | null> {
   if (!blob) return null;
-  let metrics: MetricsMap;
+  let phases: { metrics: MetricsMap; warmupMetrics: MetricsMap };
   try {
-    metrics = await parseMetrics(blob);
+    phases = await collectMetricPhases<RawMetric>(blob, CHART_METRIC_KEYS);
   } catch {
     return null;
   }
-  return buildChartData(metrics, context);
+  return computeChartDataFromMetricPhases(phases.metrics, phases.warmupMetrics, context);
 }
 
 export async function computeChartSeries(
@@ -190,6 +186,8 @@ export function computeChartDataFromMetricPhases(
   warmup: MetricsMap,
   context: ServerMetricsContext = {},
 ): ChartData {
+  // Warmup series stay in the chart but not in the run's token totals, which must
+  // match the profiling window the run reports its rates over.
   return buildChartData(mergePhaseMetrics(profiling, warmup), context);
 }
 
@@ -834,10 +832,11 @@ function buildChartData(
     series: readonly RawSeries[] | undefined,
     field: 'total' | 'sum' = 'total',
   ): number =>
-    resolveComponents(series, tOf, field).reduce(
-      (sum, component) => sum + component.points.reduce((s, p) => s + p.value, 0),
-      0,
-    );
+    resolveComponents(
+      series?.filter((s) => !s.warmup),
+      tOf,
+      field,
+    ).reduce((sum, component) => sum + component.points.reduce((s, p) => s + p.value, 0), 0);
   const promptCounters = [
     'vllm:prompt_tokens',
     'sglang:prompt_tokens',
