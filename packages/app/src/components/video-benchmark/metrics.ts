@@ -83,3 +83,14 @@ export const clipsPerSecond = ({ valid, wallSeconds }: Pick<VideoPoint, 'valid' 
 /** Videos per GPU-hour of clips generated at `perSecond` on `gpus` boards. */
 export const videosPerGpuHour = (perSecond: number | null, gpus: number | null | undefined) =>
   perGpu(perSecond === null ? null : perSecond * 3600, gpus);
+
+/** Rank raw measurements by total GPU-seconds so equal work and GPU time tie on P50. */
+export function leadVideosPerGpuHour({
+  valid,
+  wallSeconds,
+  participating,
+}: VideoPoint): number | null {
+  if (!positive(valid) || !positive(wallSeconds) || !wholeGpus(participating)) return null;
+  const rate = (valid * 3600) / (wallSeconds * participating);
+  return finite(rate) ? rate : null;
+}
