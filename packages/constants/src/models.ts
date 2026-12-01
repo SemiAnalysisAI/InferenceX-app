@@ -249,7 +249,7 @@ const MODELS = {
     openRouterModelId: 'qwen/qwen3.5-397b-a17b',
   },
   'GLM-5.3-Flash': {
-    // Experimental AgentX producer identity (InferenceX#4718 / #4714), not
+    // AgentX producer identity (InferenceX#4718 / #4714), not
     // the historical non-Flash glm5.3 bucket under GLM-5.2.
     dbKeys: ['glm5.3flash'],
     label: 'GLM 5.3 Flash',
@@ -258,7 +258,6 @@ const MODELS = {
     category: 'default',
     logo: 'zai-color.svg',
     requiresObservations: true,
-    featureGated: true,
   },
   'Qwen3.8-Flash-Next': {
     // Qwen4-architecture preview, not a Qwen3.5 point release (GatedDeltaNet plus

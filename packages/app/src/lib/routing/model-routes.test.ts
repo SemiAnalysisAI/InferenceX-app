@@ -226,7 +226,7 @@ describe('modelRoutesForTab', () => {
         MODEL_ROUTES.filter((route) => isModelVisible(route.model)),
       );
       expect(modelRoutesForTab(tab).some((route) => route.model === Model.GLM_5_3_Flash)).toBe(
-        false,
+        true,
       );
       expect(modelRouteAvailableForTab(tab, Model.DeepSeek_V4_Pro)).toBe(true);
     }

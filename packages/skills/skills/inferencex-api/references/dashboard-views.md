@@ -263,16 +263,10 @@ Qwen3.5 workload-retirement coverage:
    or the overview's model order.
    GLM-5.3-Flash supports `8k/1k` and `agentic-traces` with raw key `glm5.3flash`,
    distinct from the historical GLM-5.2/5.3 bucket. The inference model selector
-   permits selecting it only after the existing UI feature gate is enabled,
-   placing it after GLM5.2/GLM5.3. It can be selected before published observations exist and preserves an
+   lists it after GLM5.2/GLM5.3. It can be selected before published observations exist and preserves an
    empty chart; shared calculator/TCO choices require its own observations.
    Static `options.models` membership does not establish measured availability,
    hardware qualification, prices or a verified weights-publication date.
-   This is a presentation-only exception, matching PowerX: the UI gate is not
-   authorization. Read-only API model parameters, `options.models`, raw model
-   identities and returned data are unchanged. Do not interpret API registration
-   as default UI visibility. Locked direct routes, saved selections and unofficial
-   overlays cannot enable Flash; relocking removes it from the UI.
    Use `i_seq=8k%2F1k` for fixed-sequence dashboard links, including
    `unofficialruns=42434823430`; the read-only inference view uses
    `model=GLM-5.3-Flash&scenario=8k%2F1k`.
