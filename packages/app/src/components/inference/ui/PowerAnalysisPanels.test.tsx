@@ -235,6 +235,8 @@ describe('PowerAnalysisPanels inline drill-down', () => {
     expect(compareAt.value).toBe(20);
     expect(drilldowns()).toHaveLength(1);
     expect(drilldownTitle()).toBe(SGLANG_TITLE);
+    // The drill-down opens right under its chip's row, not after the list.
+    expect(expandedRow()!.nextElementSibling).toBe(drilldowns()[0]);
     // The list re-reads the new chip at its c64 point: GPU 640 W, the heaviest row first.
     expect(heading()).toBe(`${label('b200_sglang')} FP8 · c64 · 20 tok/s/user`);
     const rows = [...container.querySelectorAll<HTMLElement>('[data-testid="power-part-row"]')];

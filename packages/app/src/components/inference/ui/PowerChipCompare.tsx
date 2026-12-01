@@ -288,7 +288,7 @@ export default function PowerChipCompare({
   xField?: keyof AggDataEntry;
   selectedKey: string | null;
   onSelectKey: (key: string) => void;
-  /** Series whose drill-down renders under the rows. */
+  /** Series whose drill-down renders inline under its bar. */
   expandedKey: string | null;
   renderExpanded: (key: string) => React.ReactNode;
   /** Reports the chip whose point sits nearest Compare at; the drill-down opens on it. */
@@ -700,6 +700,14 @@ export default function PowerChipCompare({
                       : t.gpuShare(pct(point.wattsPerGpu.gpu / point.totalWattsPerGpu))}
                   </span>
                 </button>
+                {expanded && (
+                  <div
+                    className="col-span-full mt-1.5 mb-3 rounded-lg border border-border/30 p-3"
+                    data-testid="power-chip-compare-drilldown"
+                  >
+                    {renderExpanded(entry.key)}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -738,9 +746,9 @@ export default function PowerChipCompare({
           />
         </FloatingTooltip>
       )}
-      {/* The open drill-down sits right under the rows; a chip picked in its Hardware
-          select may have no bar near this interactivity and still keeps it. */}
-      {expandedKey !== null && (
+      {/* A chip picked in the drill-down's Hardware select may have no bar near this
+          interactivity; its drill-down then follows the list instead of vanishing. */}
+      {expandedKey !== null && !rows.some((row) => row.series.key === expandedKey) && (
         <div
           className="rounded-lg border border-border/30 p-3"
           data-testid="power-chip-compare-drilldown"
