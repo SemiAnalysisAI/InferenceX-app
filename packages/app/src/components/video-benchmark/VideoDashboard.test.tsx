@@ -1059,6 +1059,10 @@ describe('VideoGenX Results', () => {
       expect(second.value - first.value).toBe(third.value - second.value);
       expect(first.top - second.top).toBeGreaterThan(second.top - third.top);
     });
+    // The switch lives in the page URL, so a shared link carries it and Back undoes it.
+    expect(searchParam('r_log')).toBe('1');
+    popstate('?r_y=videosPerGpuHour');
+    await eventually(() => expect(yTicks()[0].value).toBe(0));
   });
 
   it('recolours the hardware from High Contrast under the legend’s Advanced controls', async () => {
@@ -1067,5 +1071,6 @@ describe('VideoGenX Results', () => {
     click(contains('button', 'Advanced'));
     click(await eventually(() => get('label[for="video-results-high-contrast"]')));
     await eventually(() => expect(fillOf('b200')).not.toBe(standard));
+    expect(searchParam('r_hc')).toBe('1');
   });
 });

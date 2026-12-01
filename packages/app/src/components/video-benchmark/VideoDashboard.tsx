@@ -327,8 +327,6 @@ export default function VideoDashboard({
   // Until the reader sets the switch, a phone's narrow plot leaves the GPU-count labels off.
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
-  const [logScale, setLogScale] = useState(false);
-  const [highContrast, setHighContrast] = useState(false);
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [view, setView] = useState<'chart' | 'table'>('chart');
   /** The legend row whose deployments a dialog lists. */
@@ -559,7 +557,7 @@ export default function VideoDashboard({
     }
   }, [detailHardware]);
   const { resolveColor, getCssColor } = useThemeColors({
-    highContrast,
+    highContrast: useStageValue('hc'),
     activeKeys: roster,
   });
   const mounted = useSyncExternalStore(
@@ -1118,10 +1116,6 @@ export default function VideoDashboard({
                   colorFor={colorFor}
                   labels={labels}
                   onLabelsChange={setLabels}
-                  logScale={logScale}
-                  onLogScaleChange={setLogScale}
-                  highContrast={highContrast}
-                  onHighContrastChange={setHighContrast}
                   legendExpanded={legendExpanded}
                   onLegendExpandedChange={setLegendExpanded}
                   onUpdate={updateSeries}

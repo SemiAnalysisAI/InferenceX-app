@@ -39,7 +39,8 @@ cohort separately rather than averaging across resolutions, durations or modes.
 `r_*` URL parameters record filters, hidden hardware, the X and Y metrics (`r_x`, `r_y`),
 Optimal only (`r_optimal`), the open deployment
 (`r_point`), deadline and cost tier. The clip stage's
-`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet` stay in the page URL and are not API
+`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet`, and the chart's Log Scale and High
+Contrast switches (`r_log`, `r_hc`, as the inference page's `i_log` and `i_hc`), stay in the page URL and are not API
 parameters; the overview API rejects them as unknown.
 The retired `r_gpus` and `r_basis` parameters are accepted but ignored by the
 UI and overview API: all GPU counts and participating GPUs
@@ -600,7 +601,7 @@ official/unofficial source membership remain unchanged.
 | Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; resolved params are participating and null                           |
 | Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                     |
 | Deployment labels, legend-row highlight, detail tab, pinned point            | Presentation only                                                                                              |
-| Chart/Table view, legend points table, Log Scale, High Contrast              | Presentation only; the table lists the plotted cells with values every cell already carries                    |
+| Chart/Table view, legend points table, Log Scale, High Contrast              | Presentation only; `r_log` and `r_hc` are page state, and the table lists cells the API already returns        |
 | Clip transport, audio source, Difference, case navigation, theme, Share      | Presentation only; published media metadata uses the existing read-only media contract                         |
 | Clip subject, its pair and Swap                                              | Presentation only; `r_clip`, `r_vs` and `r_swap` are page state                                                |
 | Phone order, opening pair, stage sentence, prompt strip, point sheet         | Presentation only; `r_sheet` is page state and every figure shown is already in the point's cell               |
@@ -645,7 +646,7 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 
 成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis` 以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
 任何有效测量请求缺少视频时长，或旧 History 投影没有 `videoSecondsPerHour` 时，上述指标保持为空，不以请求时长代替。每条视频成本仍可在证据充分时计算。
-页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板）只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
+页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板），以及图表“对数缩放”和“高对比度”开关的 `r_log`、`r_hc`（对应推理页的 `i_log`、`i_hc`），只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
 已存储的运行保留其发布批准状态；不在 History 中的运行，通过 `/api/video-runs?run=<id>&format=live` 从其 GitHub 产物实时读取：
 只取每个原生 `h3-results` 配置的最新一次尝试，按显式字节区间读取 JSON 文档，并用 `SHA256SUMS` 和 manifest 身份校验。
 这类条目未经批准，没有 `publishedAt`，也不附带媒体，因此视频面板不显示它们，横幅会注明该运行尚未发布。

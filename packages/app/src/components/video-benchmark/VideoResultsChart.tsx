@@ -695,10 +695,6 @@ function ResultsChart({
   colorFor,
   labels,
   onLabelsChange,
-  logScale,
-  onLogScaleChange,
-  highContrast,
-  onHighContrastChange,
   legendExpanded,
   onLegendExpandedChange,
   onUpdate,
@@ -719,11 +715,6 @@ function ResultsChart({
   colorFor: (hardwareKey: string) => string;
   labels: boolean;
   onLabelsChange: (labels: boolean) => void;
-  /** Plots the Y axis on a log scale, as the inference chart's switch does. */
-  logScale: boolean;
-  onLogScaleChange: (logScale: boolean) => void;
-  highContrast: boolean;
-  onHighContrastChange: (highContrast: boolean) => void;
   legendExpanded: boolean;
   onLegendExpandedChange: (expanded: boolean) => void;
   onUpdate: (patch: Partial<ResultsState>) => void;
@@ -829,6 +820,8 @@ function ResultsChart({
       }),
     [series, s, history, colorFor, better, byEngine, precisions],
   );
+  const logScale = useStageValue('log'),
+    highContrast = useStageValue('hc');
   // A touch screen opens a point in a sheet (`r_sheet`); a mouse keeps the pinned panel.
   const touch = useIsCoarsePointer();
   const sheetKey = useStageValue('sheet');
@@ -1574,7 +1567,7 @@ function ResultsChart({
                 label: s.logScale,
                 checked: logScale,
                 onCheckedChange: (enabled) => {
-                  onLogScaleChange(enabled);
+                  writeStage({ ...parseStage(location.search), log: enabled });
                   track('video_results_log_scale_toggled', { enabled });
                 },
               },
@@ -1617,7 +1610,7 @@ function ResultsChart({
                 advanced: true,
                 checked: highContrast,
                 onCheckedChange: (enabled) => {
-                  onHighContrastChange(enabled);
+                  writeStage({ ...parseStage(location.search), hc: enabled });
                   track('video_results_high_contrast_toggled', { enabled });
                 },
               },
