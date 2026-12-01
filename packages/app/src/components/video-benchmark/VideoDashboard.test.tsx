@@ -842,12 +842,12 @@ describe('VideoGenX Results', () => {
           for (const source of entry.sources)
             source.observations = source.observations.flatMap((observation) => [
               { ...observation, results: evidence(observation) },
-              // Twice as fast, yet BF16 still opens each GPU.
+              // Twice as fast on another engine, yet BF16 still opens each GPU.
               {
                 ...observation,
                 id: `${observation.id}-fp8`,
                 wallSeconds: observation.wallSeconds === null ? null : observation.wallSeconds / 2,
-                results: { ...evidence(observation), precision: 'fp8' },
+                results: { ...evidence(observation), engine: 'vllm-omni', precision: 'fp8' },
               },
             ]);
         }
@@ -855,7 +855,7 @@ describe('VideoGenX Results', () => {
     });
     await eventually(() =>
       expect([...config().options].map((option) => option.textContent)).toEqual(
-        expect.arrayContaining(['B200 · FP8', 'B200']),
+        expect.arrayContaining(['B200 · FP8 · vLLM-Omni', 'B200']),
       ),
     );
     // Precisions never rank against each other, so the other GPUs open on BF16 too.
@@ -864,13 +864,12 @@ describe('VideoGenX Results', () => {
       'H200',
       'H100',
     ]);
-    // Picking FP8 plays it, and the row names its precision.
-    select(
-      config(),
-      get<HTMLOptionElement>('option[value^="b200+"][value$="@fp8"]', config()).value,
-    );
+    // FP8 ranks apart, so its own Best plays, and the row names its precision and engine.
+    select(config(), 'b200+vllm-omni@fp8');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));
-    await eventually(() => expect(config().selectedOptions[0]?.textContent).toBe('B200 · FP8'));
+    await eventually(() =>
+      expect(config().selectedOptions[0]?.textContent).toBe('B200 · FP8 · vLLM-Omni'),
+    );
   });
 
   it('pairs an unofficial run with the official cell of the same deployment', async () => {

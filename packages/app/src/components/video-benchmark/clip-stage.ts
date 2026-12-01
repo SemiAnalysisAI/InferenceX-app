@@ -1,5 +1,5 @@
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
-import { deploymentKey, isQueueing, losslessTwin, runtimeKey, servingKey } from './deployment';
+import { deploymentKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
 import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
 import { RESULTS_HARDWARE } from './points';
@@ -279,44 +279,48 @@ export const configId = (p: VideoPoint, namedRun?: string) =>
     : channelId(p, namedRun);
 
 /**
- * The configs the Compare row plays: each hardware's opening deployment, then each drawn config
- * that may have clips and is lossy or its channel's opening runtime in another precision, at its
- * lower-median latency deployment as a lead's opening is. Another engine's or a lossless twin's
- * precision is not offered, because the row's label names neither the engine nor the twin.
+ * The configs the Compare row plays: each hardware's opening deployment, then the opening of each
+ * other precision's own Best line in the same run channel (`precisionOpenings`), whatever engine
+ * wins it, then each drawn lossy config at its lower-median latency deployment as a lead's opening
+ * is. Each must be able to have clips.
  */
 export function compareConfigs(
   openings: readonly VideoPoint[],
   drawn: readonly VideoPoint[],
   namedRun?: string,
+  precisionOpenings: readonly VideoPoint[] = [],
 ): VideoPoint[] {
   const offered = new Set(openings.map((p) => configId(p, namedRun)));
   const opened = new Map(openings.map((p) => [channelId(p, namedRun), p]));
-  const otherPrecision = (p: VideoPoint) => {
+  const playable = (p: VideoPoint) =>
+    mayHaveClips(p) && p.p50 !== null && !isQueueing(p) && !offered.has(configId(p, namedRun));
+  const otherPrecisions = precisionOpenings.filter((p) => {
     const opening = opened.get(channelId(p, namedRun));
-    return (
-      opening !== undefined &&
-      servingKey(p) === servingKey(opening) &&
-      precisionOf(p) !== precisionOf(opening)
-    );
-  };
-  const extra = Map.groupBy(
-    drawn.filter(
-      (p) =>
-        (isLossy(p) || otherPrecision(p)) &&
-        mayHaveClips(p) &&
-        p.p50 !== null &&
-        !isQueueing(p) &&
-        !offered.has(configId(p, namedRun)),
-    ),
+    return opening !== undefined && precisionOf(p) !== precisionOf(opening) && playable(p);
+  });
+  const lossy = Map.groupBy(
+    drawn.filter((p) => isLossy(p) && playable(p)),
     (p) => configId(p, namedRun),
   );
   return [
     ...openings,
-    ...[...extra.values()].map((config) => {
+    ...otherPrecisions,
+    ...[...lossy.values()].map((config) => {
       const byLatency = config.toSorted((a, b) => a.p50! - b.p50!);
       return byLatency[Math.floor((byLatency.length - 1) / 2)];
     }),
   ];
+}
+
+/** The engine a config names in the Compare row: its own, when it differs from its hardware's opening's. */
+export function configEngine(
+  p: VideoPoint,
+  openings: readonly VideoPoint[],
+  namedRun?: string,
+): string | null {
+  const opening = openings.find((o) => channelId(o, namedRun) === channelId(p, namedRun));
+  const engine = p.results?.engine ?? null;
+  return opening && engine !== (opening.results?.engine ?? null) ? engine : null;
 }
 
 /** The subject's speed against its pair, rounded to the two decimals the readout shows. */
