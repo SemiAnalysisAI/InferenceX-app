@@ -41,6 +41,7 @@ import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { RUN_CONTEXT_GRID, RunField } from '@/components/inference/ui/WorkflowInfoDisplay';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { hardwareLabel } from './hardware';
 import { videoHardwareColor } from './hardware-colors';
 import { compareDeployments, layoutLabel, runtimeKey } from './deployment';
@@ -50,7 +51,6 @@ import type { VideoPoint } from './metrics';
 import type { VideoInitialData } from './initial-data';
 import {
   DEFAULT_RESULTS_STATE,
-  isUnofficialRunParam,
   MAX_CHIP_CONFIGS,
   parseResultsState,
   precisionTag,

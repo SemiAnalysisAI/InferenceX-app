@@ -13,6 +13,7 @@ import {
   resolveEffectivePrecisions,
 } from '@/lib/benchmarks/default-precisions';
 import { getPrecisionLabel, PRECISION_OPTIONS, type Precision } from '@/lib/catalog/data-mappings';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   isResultsXMetric,
   isResultsYMetric,
@@ -131,9 +132,6 @@ export const RESULTS_QUERY_PARAMS = [
   'unofficialrun',
   'unofficialruns',
 ] as const;
-
-/** Matches the overlay param in any case, as the other dashboards do (`?unofficialRun=` in PR links). */
-export const isUnofficialRunParam = (key: string) => /^unofficialruns?$/iu.test(key);
 
 export function parseResultsState(search: string | URLSearchParams): ResultsState {
   const s = typeof search === 'string' ? new URLSearchParams(search) : search;

@@ -6,6 +6,7 @@ import {
   parseModelRoutePathname,
   resolveModelRouteSlug,
 } from './model-routes';
+import { isUnofficialRunParam } from './unofficial-run-param';
 
 export type ProfitRouteTab = 'profit-estimator' | 'profit-estimator-per-gigawatt';
 
@@ -99,12 +100,12 @@ export function profitRouteForTab(pathname: string, tab: ProfitRouteTab): string
 
 export function setProfitRouteUnofficialRuns(url: URL, runIds: readonly string[]): void {
   const params = profitRouteSearch(url.pathname, url.search);
-  const oldKeys = [...params.keys()].filter((key) => /^unofficialruns?$/iu.test(key));
+  const oldKeys = [...params.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of oldKeys) params.delete(key);
   if (runIds.length > 0) params.set('unofficialruns', runIds.join(','));
   const pathname = profitRoutePathname(url.pathname, params);
   if (pathname === null) return;
   url.pathname = pathname;
-  const queryKeys = [...url.searchParams.keys()].filter((key) => /^unofficialruns?$/iu.test(key));
+  const queryKeys = [...url.searchParams.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of queryKeys) url.searchParams.delete(key);
 }

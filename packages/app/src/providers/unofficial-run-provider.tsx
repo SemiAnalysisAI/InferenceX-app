@@ -23,6 +23,7 @@ import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis'
 import { normalizeEvalHardwareKey } from '@/lib/charts/chart-utils';
 import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
 import { setProfitRouteUnofficialRuns } from '@/lib/routing/profit-estimator-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { ApiRequestError } from '@/lib/api/api-request-error';
@@ -55,11 +56,10 @@ interface UnofficialRunResponse {
 
 const EMPTY_UNOFFICIAL_RUN_INFOS: UnofficialRunInfo[] = [];
 
-const UNOFFICIAL_RUN_PARAM_RE = /^unofficialruns?$/iu;
 function deleteUnofficialRunParams(searchParams: URLSearchParams): void {
   const keysToDelete: string[] = [];
   for (const key of searchParams.keys()) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key)) keysToDelete.push(key);
+    if (isUnofficialRunParam(key)) keysToDelete.push(key);
   }
   for (const key of keysToDelete) searchParams.delete(key);
 }
@@ -172,7 +172,7 @@ export function parseAvailableModelsAndScenarios(
 export function parseUnofficialRunIds(search: string): string[] {
   const params = new URLSearchParams(search);
   for (const [key, value] of params) {
-    if (!UNOFFICIAL_RUN_PARAM_RE.test(key) || !value) continue;
+    if (!isUnofficialRunParam(key) || !value) continue;
     return [
       ...new Set(
         value
