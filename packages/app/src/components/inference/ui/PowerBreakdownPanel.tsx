@@ -107,9 +107,9 @@ const STRINGS = {
     clickToCompare: (label: string) => `Click to compare at ${label}`,
     comparedHere: 'Compared here',
     compareAt: (x: string) => `Compare GPUs at ${x} tok/s/user`,
-    sliderAt: (x: string) => `Compare at ${x} tok/s/user`,
-    sliderAbove: (x: string) => `Compare at ${x} tok/s/user →`,
-    sliderBelow: (x: string) => `← Compare at ${x} tok/s/user`,
+    sliderAt: (x: string) => `Compare At ${x} tok/s/user`,
+    sliderAbove: (x: string) => `Compare At ${x} tok/s/user →`,
+    sliderBelow: (x: string) => `← Compare At ${x} tok/s/user`,
     note: (revision: string) =>
       `Power model revision ${revision}. Every part is the deployment's share divided by its allocated GPUs, so the stack equals the chart's All in Measured W/GPU. TDP and All in Provisioned are rated references, not measurements.`,
     empty:

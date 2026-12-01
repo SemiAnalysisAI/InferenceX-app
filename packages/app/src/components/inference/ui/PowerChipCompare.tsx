@@ -63,12 +63,12 @@ const STRINGS = {
     measured: 'Measured',
     modeled: 'Modeled (hatched)',
     pinned: 'Pinned',
-    pinnedPoint: (conc: number) => `Pinned to c${conc} · click to follow Compare at`,
+    pinnedPoint: (conc: number) => `Pinned to c${conc} · click to follow Compare At`,
     comparedAt: (x: string, at: string) =>
-      `Pinned point at ${x} tok/s/user · Compare at ${at} tok/s/user`,
+      `Pinned point at ${x} tok/s/user · Compare At ${at} tok/s/user`,
     legend: 'Power layers',
     key: 'Key',
-    unpin: 'Follow Compare at again',
+    unpin: 'Follow Compare At again',
     ofTotal: 'of total',
     bands: {
       gpu: 'GPU',
@@ -91,7 +91,7 @@ const STRINGS = {
     perGpu: 'W per GPU, all-in',
     perGpuIt: 'W per GPU, IT (no PUE)',
     itSubtotal: (watts: string) => `IT ${watts} W`,
-    empty: 'No GPU has a benchmark point near Compare at',
+    empty: 'No GPU has a benchmark point near Compare At',
     noModel: (labels: string) =>
       `Not shown: ${labels}. Its GPU power is measured, but there is no whole-system model for this setup yet.`,
     categories: {

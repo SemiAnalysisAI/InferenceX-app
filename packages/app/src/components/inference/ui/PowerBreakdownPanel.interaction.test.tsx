@@ -266,7 +266,7 @@ describe('PowerAnalysisPanels per-chip compared point', () => {
       chipRow('B200 (vLLM) FP8')
         .querySelector('[data-testid="power-chip-compare-unpin"]')
         ?.getAttribute('title'),
-    ).toBe('Pinned to c64 · click to follow Compare at');
+    ).toBe('Pinned to c64 · click to follow Compare At');
     expect(rowPoint(chipRow('B200 (SGLang) FP8'))).toBe(sglangBefore);
     expect(chipRow('B200 (SGLang) FP8').dataset.pinned).toBeUndefined();
     expect(compareAt.value).toBe(60);
@@ -645,7 +645,7 @@ describe('PowerAnalysisPanels on a single-digit tok/s/user sweep', () => {
       '[data-testid="power-breakdown-guide-label"]',
     );
     expect(label).not.toBeNull();
-    expect(label!.textContent).toMatch(/^Compare at \d+\.\d tok\/s\/user$/);
+    expect(label!.textContent).toMatch(/^Compare At \d+\.\d tok\/s\/user$/);
     expect(label!.dataset.range).toBe('within');
     // In the margin above the plot, outside the clipped plot group the reference labels use.
     expect(Number(label!.getAttribute('y'))).toBeLessThan(0);
