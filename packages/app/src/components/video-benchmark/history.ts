@@ -10,6 +10,13 @@ import { resultsEvidence, type ResultsEvidence } from './results-evidence';
 export const VIDEO_HISTORY_MAX_PAGES = 5;
 export const VIDEO_HISTORY_PAGE_SIZE = 10;
 
+/** Marks a History page whose index or approval reads failed: its entries are partial. */
+export const HISTORY_INCOMPLETE_HEADER = 'X-VideoGenX-Incomplete';
+
+/** A partial History page, which every reader treats as a failed read. */
+export const historyIncomplete = (response: Pick<Response, 'headers'>): boolean =>
+  response.headers.get(HISTORY_INCOMPLETE_HEADER) === '1';
+
 export interface VideoHistoryObservation {
   results?: ResultsEvidence | null;
   id: string;
