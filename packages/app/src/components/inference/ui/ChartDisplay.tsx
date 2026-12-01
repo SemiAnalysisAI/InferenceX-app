@@ -1328,7 +1328,14 @@ export default function ChartDisplay({
             return (
               <section key={graphIndex}>
                 <figure data-testid="chart-figure" className="relative min-w-0">
-                  <Card data-coach-mark-root="" className="relative">
+                  {/* Breakdown has no chart to export: Download PNG captures the card, at the
+                      width its rows have on screen. */}
+                  <Card
+                    data-coach-mark-root=""
+                    className="relative"
+                    id={powerXWherePanelsOnly ? `chart-${graphIndex}` : undefined}
+                    data-export-width={powerXWherePanelsOnly ? 'live' : undefined}
+                  >
                     {!minimalChrome && renderChartButtons(graph, graphIndex)}
                     {(() => {
                       const chartHeading = (
@@ -1718,6 +1725,9 @@ export default function ChartDisplay({
                             <div className="order-first md:min-h-12">{chartCaption}</div>
                             {renderBreakdownPanels()}
                             {chartFooter}
+                            <div className="max-h-0 overflow-hidden">
+                              <div id={`chart-${graphIndex}-export`} className="p-4" />
+                            </div>
                           </>
                         );
                       }

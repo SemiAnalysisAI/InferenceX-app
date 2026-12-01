@@ -466,7 +466,7 @@ export default function PowerChipCompare({
         data-testid="power-chip-compare-legend"
       >
         {keyGroups.map((group) => (
-          <li key={group.basis} className="flex flex-wrap items-center gap-x-1">
+          <li key={group.basis} className="flex flex-wrap items-center gap-x-1 md:flex-nowrap">
             <span className="mr-1">{group.basis}</span>
             {group.bands.flatMap((band) => {
               const pinned =

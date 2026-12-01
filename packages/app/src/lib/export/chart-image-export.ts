@@ -250,6 +250,10 @@ export async function exportChartImage(
       select.value = liveSelects[i].value;
     });
     clone.removeAttribute('id');
+    // A card of HTML rows has no chart to size it: keep the width it has on screen.
+    if (clone.dataset.exportWidth === 'live') {
+      clone.style.width = `${(element as HTMLElement).offsetWidth}px`;
+    }
     const nestedExport = clone.querySelector(`[id="${chartId}-export"]`);
     if (nestedExport) nestedExport.remove();
     if (hideLegend) {
