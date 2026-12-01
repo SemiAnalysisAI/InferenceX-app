@@ -96,29 +96,29 @@ unchanged; the flag hides PowerX, it does not secure its data. An AgentX `?view=
 link still opens that view for locked visitors.
 
 - Header card (`DashboardSectionHeader` + `ChartControls`, as on `/infx/inference`): title and
-  description, then the four views as a tab strip (`PowerXViewTabs`: Energy per token, Power
-  draw, Breakdown, Over time; `powerx-views.ts` maps each tab onto a metric +
+  description, then the four views as a tab strip (`PowerXViewTabs`: Energy per Token, Power
+  Draw, Breakdown, Over Time; `powerx-views.ts` maps each tab onto a metric +
   compare pair, see `selectPowerXView`), then the **Benchmark Config** fieldset (Model,
   Scenario, Precision through the shared selectors), the **Chart Config** fieldset
-  (`PowerXChartConfig`, in place of the Y-axis metric pick: the X-Axis Metric on Energy per token
-  and Power draw, the GPU role on every view, with its lock, "Set by …" and "Why?" when a role
-  pins a control, then the view's own controls: Boundary, Energy per and the Provisioned bound
-  toggle where rated lines exist on Energy per token (the view opens on Energy per: All tokens,
+  (`PowerXChartConfig`, in place of the Y-axis metric pick: the X-Axis Metric on Energy per Token
+  and Power Draw, the GPU Role on every view, with its lock, "Set by …" and "Why?" when a role
+  pins a control, then the view's own controls: Boundary, Energy Per and the Provisioned Bound
+  toggle where rated lines exist on Energy per Token (the view opens on Energy Per: All tokens,
   J per input + output token, because aggregated serving shares GPUs between prefill and decode
   and cannot split their energy by phase; only All tokens and Output carry the IT, Facility and
-  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`); Boundary, Show as and Statistic on
-  Power draw; Compare at, Facility and Chart style on Breakdown; nothing more on Over time, whose
-  Concurrency, Highlight and Time axis controls stay in the chart card), each a labelled
+  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`); Boundary, Show As and Statistic on
+  Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
+  Concurrency, Highlight and Time Axis controls stay in the chart card), each a labelled
   `SegmentedToggle` with an info icon, then the **Run context** (`WorkflowInfoDisplay`) and
   **Compare history** fieldsets. On phones the title row holds "PowerX" and an icon-only Share
   at its right edge, with the "How we measure power" card under the description, and
   Benchmark Config keeps Model, Scenario and Precision in view; Chart Config, Run context and
   Compare history fold into "More chart controls" exactly as on `/infx/inference`. Under `md`
-  the view tabs stay one underline row with short names (Energy, Power, Breakdown, Over time)
+  the view tabs stay one underline row with short names (Energy, Power, Breakdown, Over Time)
   that fits 390 px without scrolling, and each Chart Config cell is a full-width select whose
   trigger shows only the short option label; the option's hover hint is the muted second line
   of its dropdown item. On Run context, Changelog sits at the far right as on `/infx/inference`.
-- Over time end labels and Load swings rows name the GPU and concurrency. When two drawn
+- Over Time end labels and Load swings rows name the GPU and concurrency. When two drawn
   traces would still read the same, they add the framework, then the parallelism, then the
   GPU count, only where those differ (`traceDistinctions`): H200 vLLM at TP8 and TP4 read
   "H200 TP8 c16" and "H200 TP4 c16".
@@ -126,20 +126,20 @@ link still opens that view for locked visitors.
   with Chart/Table, Export and Reset at its top right, the shared legend (no PowerX controls in
   the rail) or a clicked point's details beside the plot in one 276 px column, and the footer
   notes. On phones the plot height is capped at 55 % of the viewport.
-- Over time is the base trace chart: the Concurrency select (`i_ptconc`, the most covered
-  concurrency by default), Highlight and Time axis sit in the card, lines draw a centered 30 s
-  rolling mean (Raw 1-s samples, `i_ptraw`, is off by default; tooltips and the summary table
+- Over Time is the base trace chart: the Concurrency select (`i_ptconc`, the most covered
+  concurrency by default), Highlight and Time Axis sit in the card, lines draw a centered 30 s
+  rolling mean (Raw 1-s Samples, `i_ptraw`, is off by default; tooltips and the summary table
   always read recorded values), Prefill vs decode labels its lanes inside the plot, and the
-  legend beside the chart carries the × 72 per NVL72 rack switch.
+  legend beside the chart carries the × 72 per NVL72 Rack switch.
 - Breakdown (`i_pcompare=breakdown`): the caption stays at the top of the card and
   the chip comparison is the visual. The compared chip's drill-down (the "across load"
-  stacked bars / stacked area, with its Hardware select, drawn in the Chart style Chart Config
+  stacked bars / stacked area, with its Hardware select, drawn in the Chart Style Chart Config
   sets (`i_pbview`), TDP and All in Provisioned reference lines and PNG/CSV buttons) is open
   inline under that chip's bar from the first render and follows the slider to whichever
   chip is nearest; clicking a bar or picking another chip in the Hardware select moves it,
   Collapse hides it for the session (`PowerAnalysisPanels`). The stack
   legend above the bars is the only one. There is no boundary line chart on this view: the
-  three measured boundaries are compared on Power draw under Count: All.
+  three measured boundaries are compared on Power Draw under Count: All.
 - Chip rows keep a fixed order: official lines in `HW_REGISTRY` order (the chart legend's,
   `orderBreakdownSeriesForDisplay`), unofficial-run lines after them in run order. A row
   never changes place when the slider moves or a chip is pinned; a chip with no point
@@ -181,7 +181,7 @@ link still opens that view for locked visitors.
   a row where it is; when the list folds, a pinned part that sits in the remainder stays
   among the visible rows (`foldPowerPartRows`). The CSV export keeps every part. With the touch readout above the plot the drill-down plot is
   260 px high instead of 380 (`PHONE_PLOT_HEIGHT`). From `md` up nothing changes.
-- A pinned point's "View power trace" action opens the Over time view focused on that trace.
+- A pinned point's "View power trace" action opens the Over Time view focused on that trace.
 - The footer carries no PowerX-specific note: the former collapsed "How we measure" details
   is gone, and only the shared /infx/inference footer notes remain. The meaning of the GPU /
   IT / Facility tags lives in each pill's `title` (`POWER_BASIS_TAG_TITLES`), not in prose.
@@ -195,17 +195,17 @@ link still opens that view for locked visitors.
   through `i_metric` like the other bases (no new URL parameter; old links are unchanged).
   `POWER_COUNT_LABELS` names the three measured boundaries GPU only / IT (no PUE) / Facility
   on PowerX (legend rows, line labels, pills, table series column, CSV); the registry label is
-  "All in Measured IT (no PUE)". Boundary: All on Power draw (and on Energy per token or per output token)
+  "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per token or per output token)
   sets `i_pcompare=boundaries`, which draws all three per chip on the one scatter
   (`COUNT_COMPARE_BASES`: GPU only solid, IT dashed, Facility dash-dot) with the Boundary
-  legend section; the X-Axis Metric and Show as controls apply as on any Power draw chart.
-  The **Provisioned bound** toggle in Chart Config (Off | All-in provisioned) sets
+  legend section; the X-Axis Metric and Show As controls apply as on any Power Draw chart.
+  The **Provisioned Bound** toggle in Chart Config (Off | All-in provisioned) sets
   `i_pcompare=provisioned` on the GPU-only metric, which draws exactly two lines per chip
   (`PROVISIONED_COMPARE_BASES`: GPU Level Measured solid, All in Provisioned dashed; no IT,
   Facility or GPU-level TDP line, to keep the chart readable); turning it off returns to the
   single GPU-only series. The five-line `all` is reachable from share links only; turning
   the toggle off there returns to the measured three.
-- **Readout row** (`PowerXReadout`, under the caption on Energy and Power draw, in the TCO
+- **Readout row** (`PowerXReadout`, under the caption on Energy and Power Draw, in the TCO
   badge row's outline-badge style): IT W/GPU,
   GPUs per MW (`1e6 ÷ IT W`), Facility W/GPU at PUE and measured GPU W for the hovered or
   pinned point (`PowerXSurfaceProvider` active-point context, fed by `ScatterGraph`), or the
@@ -222,7 +222,7 @@ link still opens that view for locked visitors.
   comparison, the drill-down and the tooltips agree; `FACILITY_PUE_NOTE` ("Facility =
   measured IT power × assumed PUE") stays under the switch and the bars. Storage and
   out-of-rack networking are not listed as out of scope because they round to 0 %.
-- **Headroom** (Power draw shown as % of TDP, no comparison): `ScatterGraph` adds a
+- **Headroom** (Power Draw shown as % of TDP, no comparison): `ScatterGraph` adds a
   `powerx-headroom` layer, beneath the lines, that shades between each chip's P90 line (P90
   W × the point's own % TDP ÷ avg W) and 100 %; the y-axis reaches the rating so the band
   ends at the dashed 100 % TDP line. Unofficial-run overlay lines get their own band in the
@@ -234,11 +234,11 @@ link still opens that view for locked visitors.
   in the label), with a CSV button (`source` column: official / unofficial) and one example
   sentence read from the official points. The views API serves the official rows with
   `headroom=true`.
-- **Load swings** (Over time, PowerX only): `PowerLoadSwings` computes
+- **Load swings** (Over Time, PowerX only): `PowerLoadSwings` computes
   `lib/power/load-swing-stats.ts` per visible trace (peak, min, idle floor = P5 before the
   window, window mean, P5/P95, max Δ1s / Δ5s in W and % TDP, ramp up/down W/s, volatility =
   std ÷ mean; telemetry gaps are counted, never bridged) in a table under the chart, scaled by
-  the legend's × 72 per NVL72 rack switch (which also rescales the y-axis), and
+  the legend's × 72 per NVL72 Rack switch (which also rescales the y-axis), and
   per-point CSV / JSON links to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
   [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the same stored buckets
   (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s DCGM samples ·
@@ -252,7 +252,7 @@ link still opens that view for locked visitors.
 Base: `/pwx?g_model=<model>&i_seq=8k/1k&i_prec=<precision>` plus the hardware legend
 selection. Old `/infx/inference` links that carry a measured `i_metric`, or a power-tier filter (`i_power`)
 with no metric, are redirected to `/pwx` with the same query by `src/proxy.ts`
-(`lib/routing/powerx-redirect.ts`; the no-metric case lands on the Power draw scatter,
+(`lib/routing/powerx-redirect.ts`; the no-metric case lands on the Power Draw scatter,
 `i_metric=y_measuredAvgPower`, as such links used to chart power); Inference Performance
 no longer offers power metrics. Append:
 
@@ -279,7 +279,7 @@ resolves their run/audit provenance automatically.
 
 `i_pcompare=boundaries|provisioned|all` (default `''`, "Off"; legacy `roles` is rewritten to `i_role=split`, below) overlays sibling series on the selected
 metric without changing it. `boundaries` draws GPU Level Measured, All in Measured IT (no PUE)
-and All in Measured; `provisioned` (the PowerX Provisioned bound toggle) draws GPU Level
+and All in Measured; `provisioned` (the PowerX Provisioned Bound toggle) draws GPU Level
 Measured and All in Provisioned only; `all` (share links only) adds both provisioned bounds
 to the measured three. `i_pcompare=breakdown` is the PowerX
 Breakdown view (per-chip stacks at one interactivity) and overlays nothing. `utils/power-compare.ts` is the single source: `useChartData` and
@@ -290,14 +290,14 @@ untouched, so a chart without a comparison is byte-identical to before. A point 
 sibling's value contributes nothing to that series (never a 0), so each boundary's and
 role's availability rules carry through unchanged.
 
-## GPU role (`i_role`)
+## GPU Role (`i_role`)
 
-`i_role=all|prefill|decode|split` (default `all`, omitted from the URL) is the one GPU role
+`i_role=all|prefill|decode|split` (default `all`, omitted from the URL) is the one GPU Role
 control on every PowerX view (All GPUs · Prefill · Decode · Prefill vs decode; zh 全部 GPU ·
 预填充 · 解码 · 预填充 vs 解码). It replaces the old Scope control, Where's Split by and the
 legend role filter. `resolvePowerXRole({ metric, compare }, role)` (`powerx/powerx-role.ts`)
 pins the selection a role needs: Energy becomes GPU-only J per output token (prefill may keep
-J per input token, role-local), Power draw becomes average W per GPU or % of TDP, both with
+J per input token, role-local), Power Draw becomes average W per GPU or % of TDP, both with
 `compare: 'roles'`. `expandPowerCompareSeries` then clones each disaggregated point into its
 prefill and decode pools, and the role keeps only its pools (`split` keeps both). Rows with no
 pool telemetry (aggregated serving: every GPU does both) are listed as aggregated chips
@@ -306,8 +306,8 @@ pool telemetry (aggregated serving: every GPU does both) are listed as aggregate
 The views API takes the same control as `role` on `GET /api/v1/views/inference`
 (`lib/views-api/power-role.ts`: `resolvePowerRoleParams`, `powerRolePoints`), echoes
 `params.role` and the pinned `params.metric`, tags `series[].powerRole`, and lists aggregated
-rows in `roleAggregated`; a role on a metric with no pools (non-power, Over time) is a 400.
-Over time load swings take `role` on `GET /api/v1/gpu-metrics-point/stats`, which computes the
+rows in `roleAggregated`; a role on a metric with no pools (non-power, Over Time) is a 400.
+Over Time load swings take `role` on `GET /api/v1/gpu-metrics-point/stats`, which computes the
 stats over only that pool's GPU rows (`poolSubsetSeries`) and returns 404 for an aggregated
 trace.
 
