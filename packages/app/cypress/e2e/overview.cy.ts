@@ -6,7 +6,6 @@ const MODEL_LABELS = [
   'Kimi K3.1 Pro 2.8T',
   'MiniMax M3.1 Flash 428B',
   'GLM5.2/GLM5.3',
-  'Qwen3.5 397B',
 ];
 
 const PLATFORM_HEADERS = [
@@ -20,7 +19,7 @@ const PLATFORM_HEADERS = [
 ];
 
 const SINGLE_TURN = 'single_turn_8k1k';
-const MATRIX_ROWS = 9;
+const MATRIX_ROWS = 7;
 const AGENTX = 'agentx';
 const AGENTX_LABEL = 'Long-Context Multi-Turn Realistic Agentic Scenario (AgentX)';
 const AGENTX_SHORT = 'AgentX';
@@ -358,11 +357,11 @@ describe('Overview page', () => {
 
   it('uses a selectable hardware reference and preserves it across overview controls', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     cy.get('[data-testid="overview-reference-select"]').click();
     cy.get('[data-overview-reference="b300"]').click();
-    cy.location('search').should('eq', '?tier=50&ref=b300&compare=hardware');
+    cy.location('search').should('eq', '?tier=50&ref=b300&compare=hardware&models=all');
 
     cy.get('[data-overview-comparison="hardware"]')
       .should('have.attr', 'aria-current', 'true')
@@ -377,16 +376,20 @@ describe('Overview page', () => {
     });
 
     selectOverviewTier(100);
-    cy.location('search').should('eq', '?ref=b300&compare=hardware');
+    cy.location('search').should('eq', '?ref=b300&compare=hardware&models=all');
     cy.get('[data-testid="overview-engine-scope-switcher"]')
       .find('[data-overview-engine-scope="all"]')
-      .should('have.attr', 'href', '/overview?engine=all&ref=b300&compare=hardware');
-    cy.get('[data-overview-comparison="30d"]').should('have.attr', 'href', '/overview?ref=b300');
+      .should('have.attr', 'href', '/overview?engine=all&ref=b300&compare=hardware&models=all');
+    cy.get('[data-overview-comparison="30d"]').should(
+      'have.attr',
+      'href',
+      '/overview?ref=b300&models=all',
+    );
     cy.get('[data-testid="language-toggle"]')
-      .should('have.attr', 'href', '/zh/overview?ref=b300&compare=hardware')
+      .should('have.attr', 'href', '/zh/overview?ref=b300&compare=hardware&models=all')
       .click();
     cy.location('pathname').should('eq', '/zh/overview');
-    cy.location('search').should('eq', '?ref=b300&compare=hardware');
+    cy.location('search').should('eq', '?ref=b300&compare=hardware&models=all');
     cy.get('[data-overview-comparison="hardware"]').should('contain.text', '对比 B300');
   });
 
@@ -585,7 +588,7 @@ describe('Overview page', () => {
 
   it('releases the exact history pair after a model change', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50');
+    cy.visit('/overview?tier=50&models=all');
 
     desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN)
       .find('[data-testid="overview-history-detail-link"]')
@@ -613,7 +616,7 @@ describe('Overview page', () => {
 
   it('keeps a benchmark result usable without comparison dates', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN)
       .find(
@@ -636,7 +639,7 @@ describe('Overview page', () => {
 
   it('does not require comparison dates when opening AgentX details', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     desktopModel('Qwen-3.5-397B-A17B', AGENTX)
       .contains('a', 'View details')
@@ -958,9 +961,6 @@ describe('Overview page', () => {
         expectAgentxScenario(AGENTX_LABEL);
       });
     }
-    desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN)
-      .find('[data-testid="overview-model-scenario"]')
-      .should('have.text', '8K/1K');
   });
 
   it('gives a model benchmarked on both scenarios one row each, priced independently', () => {
@@ -1171,6 +1171,7 @@ describe('Overview page', () => {
     selectOverviewTier(100);
     cy.location('search').should('eq', '?compare=hardware');
 
+    cy.visit('/overview?compare=hardware&models=all');
     desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN).within(() => {
       platform('b200').should('contain.text', '$0.124').and('contain.text', 'FP8');
       platform('mi355x').within(() => {
@@ -1310,7 +1311,7 @@ describe('Overview page', () => {
   it('keeps percentage badges beside the value and typographically aligned below desktop', () => {
     for (const width of [320, 390, 768, 1024, 1279]) {
       cy.viewport(width, 900);
-      cy.visit('/overview?tier=50&compare=hardware');
+      cy.visit('/overview?tier=50&compare=hardware&models=all');
 
       mobileModel('Qwen-3.5-397B-A17B', SINGLE_TURN).within(() => {
         platform('mi355x').within(() => {
@@ -1335,7 +1336,7 @@ describe('Overview page', () => {
     }
 
     cy.viewport(390, 844);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     mobileModel('Qwen-3.5-397B-A17B', SINGLE_TURN).within(() => {
       platform('mi355x').within(() => {

@@ -91,7 +91,7 @@ describe('Chart Selectors', () => {
       await openSelect('model-selector');
       expect(
         options()
-          .slice(0, 8)
+          .slice(0, 7)
           .map((option) => option.textContent?.trim()),
       ).toEqual([
         'Kimi K3.1 Pro 2.8T',
@@ -100,7 +100,6 @@ describe('Chart Selectors', () => {
         'GLM 5.3 Flash',
         'MiniMax M3.1 Flash 428B',
         'Muse Spark 1.3/Open 816B',
-        'Qwen3.5 397B',
         'Qwen3.8 Flash Next 176B',
       ]);
       click(contains('[role="option"]', 'Kimi K3 2.8T'));

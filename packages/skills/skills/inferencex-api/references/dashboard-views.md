@@ -242,13 +242,13 @@ Qwen3.5 workload-retirement coverage:
    for static model, hardware, scenario and metric registries; use each specialized
    view's `options`, `configurations`, `workloads`, or raw run-list operation for
    data-dependent choices.
-   Kimi K3, MiniMax M3 and DeepSeek V4 Pro have `category=deprecated` in `options.models`.
+   Kimi K3, MiniMax M3, DeepSeek V4 Pro and Qwen3.5 have `category=deprecated` in `options.models`.
    They remain selectable through explicit model parameters and overview
    `modelScope=all`. MiniMax M3.1 Flash and DeepSeek V4.1 Flash remain in the default
    model group. Historical data and unofficial-run overlays remain available;
    current-image views exclude these retired models. Kimi K3's existing links,
    profit-estimator defaults, model metadata and raw API identities remain unchanged.
-   Qwen3.5 remains active for AgentX; only its 8K/1K workload is retired.
+   Qwen3.5 is fully retired, including AgentX; its 8K/1K workload was retired first.
    Read `options.models[].deprecatedScenarios` for each model's deprecated
    scenario keys, including global retirements. The global
    `options.scenarios[].deprecated` flag alone does not capture per-model
@@ -258,7 +258,7 @@ Qwen3.5 workload-retirement coverage:
    latest-image APIs keep historical rows; no data is deleted.
    Preserve `options.models` order within each category when rendering model
    selectors. The default group is DeepSeek V4.1 Flash, GLM5.2/GLM5.3,
-   MiniMax M3.1 Flash, Muse Spark 1.3/Open, Qwen3.5, then
+   MiniMax M3.1 Flash, Muse Spark 1.3/Open, then
    Qwen3.8 Flash Next. This presentation order does not change `defaults.model`
    or the overview's model order.
    GLM-5.3-Flash supports `8k/1k` and `agentic-traces` with raw key `glm5.3flash`,
