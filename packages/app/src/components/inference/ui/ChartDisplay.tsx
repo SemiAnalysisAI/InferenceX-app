@@ -346,7 +346,8 @@ export default function ChartDisplay({
     return noteInferenceChartLeft;
   }, []);
   const queryClient = useQueryClient();
-  const { graphs, loading, refreshing, error, dateRangeAvailableDates } = useInferenceData();
+  const { graphs, loading, refreshing, error, dateRangeAvailableDates, hwTypesWithData } =
+    useInferenceData();
   const {
     selectedGPUs,
     selectedPrecisions,
@@ -379,7 +380,13 @@ export default function ChartDisplay({
     storedPowerCompare,
     powerRole,
     tokenBasis,
+    highContrast,
   } = useInferenceDisplay();
+  // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
+  const highContrastKeys = useMemo(
+    () => (highContrast ? [...hwTypesWithData] : undefined),
+    [highContrast, hwTypesWithData],
+  );
   const {
     setSelectedDates,
     setSelectedDatesFromRunExpansion,
@@ -1314,6 +1321,7 @@ export default function ChartDisplay({
                   role={powerRole}
                   placement="before"
                   breakdownView={powerXLayout ? powerXBreakdownView : undefined}
+                  highContrastKeys={highContrastKeys}
                 />
               );
             };
@@ -1723,6 +1731,7 @@ export default function ChartDisplay({
                             <PowerXRoleSplitBars
                               points={officialRows}
                               overlayPoints={overlayRows}
+                              highContrastKeys={highContrastKeys}
                             />
                             {chartFooter}
                           </>

@@ -295,6 +295,7 @@ export default function PowerChipCompare({
   onUnpinComparedPoint,
   onTargetChange,
   role = 'all',
+  highContrastKeys,
 }: {
   data: InferenceData[];
   /** Unofficial-run overlay points within `data`: their bars take the run's colour. */
@@ -322,6 +323,8 @@ export default function PowerChipCompare({
    * chips stay listed with their GPU layer whole and dimmed.
    */
   role?: PowerXRole;
+  /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
+  highContrastKeys?: string[];
 }) {
   const locale = useLocale();
   const analyticsContext = useInferenceAnalyticsContext();
@@ -366,9 +369,10 @@ export default function PowerChipCompare({
   const unmodeled = useMemo(() => chipsWithoutSystemModel(data, series), [data, series]);
   const hwKeys = useMemo(() => [...new Set(series.map((entry) => entry.hwKey))], [series]);
   const { resolveColor } = useThemeColors({
-    highContrast: false,
+    highContrast: highContrastKeys !== undefined,
     identifiers: hwKeys,
     activeKeys: hwKeys,
+    hcKeys: highContrastKeys,
   });
 
   const fallback = useMemo(() => defaultComparisonInteractivity(series), [series]);

@@ -47,6 +47,7 @@ export default function PowerAnalysisPanels({
   role = 'all',
   placement = 'after',
   breakdownView,
+  highContrastKeys,
 }: {
   data: InferenceData[];
   overlayData?: readonly InferenceData[];
@@ -67,6 +68,8 @@ export default function PowerAnalysisPanels({
    * and the boundary line chart follows as supporting detail.
    */
   placement?: 'before' | 'after';
+  /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
+  highContrastKeys?: string[];
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -182,6 +185,7 @@ export default function PowerAnalysisPanels({
     >
       <PowerChipCompare
         role={role}
+        highContrastKeys={highContrastKeys}
         data={data}
         overlayData={overlayData}
         xField={xField}
@@ -222,6 +226,7 @@ export default function PowerAnalysisPanels({
               onCollapse={() => setCollapsed(true)}
               role={role}
               view={breakdownView}
+              highContrastKeys={highContrastKeys}
               heading={
                 series
                   ? {

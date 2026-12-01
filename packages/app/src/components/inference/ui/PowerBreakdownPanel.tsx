@@ -1574,6 +1574,7 @@ export default function PowerBreakdownPanel({
   onUnpinComparedPoint,
   role = 'all',
   view: controlledView,
+  highContrastKeys,
 }: {
   chartId: string;
   data: InferenceData[];
@@ -1610,6 +1611,8 @@ export default function PowerBreakdownPanel({
    * drill-down drops its own Stacked bars | Stacked area toggle.
    */
   view?: PowerBreakdownView;
+  /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
+  highContrastKeys?: string[];
 }) {
   const pools = powerXRolePools(role);
   const locale = useLocale();
@@ -1677,9 +1680,10 @@ export default function PowerBreakdownPanel({
   // their run colour.
   const hwKeys = useMemo(() => [...new Set(data.map((point) => point.hwKey))], [data]);
   const { resolveColor } = useThemeColors({
-    highContrast: false,
+    highContrast: highContrastKeys !== undefined,
     identifiers: hwKeys,
     activeKeys: hwKeys,
+    hcKeys: highContrastKeys,
   });
   const colorOf = (entry: PowerBreakdownDisplaySeries) =>
     entry.overlayRunIndex === undefined

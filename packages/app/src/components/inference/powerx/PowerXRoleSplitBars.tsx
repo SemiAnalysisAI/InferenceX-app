@@ -186,6 +186,8 @@ export interface PowerXRoleSplitBarsProps {
   xUnit?: string;
   /** Chip name for a group. Defaults to the hardware display label (e.g. "MI355X (SGLang)"). */
   hardwareLabel?: (point: InferenceData) => string;
+  /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
+  highContrastKeys?: string[];
 }
 
 export default function PowerXRoleSplitBars({
@@ -193,6 +195,7 @@ export default function PowerXRoleSplitBars({
   overlayPoints = [],
   xUnit = 'tok/s/user',
   hardwareLabel = defaultHardwareLabel,
+  highContrastKeys,
 }: PowerXRoleSplitBarsProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -205,9 +208,10 @@ export default function PowerXRoleSplitBars({
   );
   const hwKeys = useMemo(() => [...new Set(groups.map((group) => group.hwKey))], [groups]);
   const { resolveColor } = useThemeColors({
-    highContrast: false,
+    highContrast: highContrastKeys !== undefined,
     identifiers: hwKeys,
     activeKeys: hwKeys,
+    hcKeys: highContrastKeys,
   });
   const colorOf = (overlay: boolean, hwKey: string, runUrl?: string) =>
     overlay ? overlayRunColor(overlayRunIndex(runUrl, runIndexByUrl)) : resolveColor(hwKey);
