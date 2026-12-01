@@ -6,7 +6,6 @@ const MODEL_LABELS = [
   'Kimi K3.1 Pro 2.8T',
   'MiniMax M3.1 Flash 428B',
   'GLM5.2/GLM5.3',
-  'Qwen3.5 397B',
 ];
 
 const PLATFORM_HEADERS = [
@@ -20,7 +19,7 @@ const PLATFORM_HEADERS = [
 ];
 
 const SINGLE_TURN = 'single_turn_8k1k';
-const MATRIX_ROWS = 8;
+const MATRIX_ROWS = 7;
 const AGENTX = 'agentx';
 const AGENTX_LABEL = 'Long-Context Multi-Turn Realistic Agentic Scenario (AgentX)';
 const AGENTX_SHORT = 'AgentX';
@@ -200,7 +199,7 @@ describe('Overview page', () => {
   }
 
   for (const locale of ['', '/zh']) {
-    it(`gates the Flash matrix row through unlock, reload, and relock in ${locale || 'en'}`, () => {
+    it(`shows the Flash matrix row without the feature gate in ${locale || 'en'}`, () => {
       cy.viewport(1280, 900);
       cy.visit(`${locale}/overview?tier=50&compare=hardware`, {
         onBeforeLoad(win) {
@@ -208,12 +207,6 @@ describe('Overview page', () => {
         },
       });
       cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
-      desktopModel('GLM-5.3-Flash', AGENTX).should('not.exist');
-      cy.window().then((win) => {
-        win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
-        win.dispatchEvent(new win.Event('inferencex:feature-gate:unlocked'));
-      });
-      cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS + 1);
       desktopModel('GLM-5.3-Flash', AGENTX)
         .should('contain.text', 'GLM 5.3 Flash')
         .then(($row) => {
@@ -222,14 +215,8 @@ describe('Overview page', () => {
           expect(platforms === 5 || (platforms === 0 && blank === 1)).to.equal(true);
         });
       cy.reload();
-      cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS + 1);
-      desktopModel('GLM-5.3-Flash', AGENTX).scrollIntoView().should('be.visible');
-      cy.window().then((win) => {
-        win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
-        win.dispatchEvent(new win.Event('inferencex:feature-gate:locked'));
-      });
       cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
-      desktopModel('GLM-5.3-Flash', AGENTX).should('not.exist');
+      desktopModel('GLM-5.3-Flash', AGENTX).scrollIntoView().should('be.visible');
     });
   }
 
@@ -370,11 +357,11 @@ describe('Overview page', () => {
 
   it('uses a selectable hardware reference and preserves it across overview controls', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     cy.get('[data-testid="overview-reference-select"]').click();
     cy.get('[data-overview-reference="b300"]').click();
-    cy.location('search').should('eq', '?tier=50&ref=b300&compare=hardware');
+    cy.location('search').should('eq', '?tier=50&ref=b300&compare=hardware&models=all');
 
     cy.get('[data-overview-comparison="hardware"]')
       .should('have.attr', 'aria-current', 'true')
@@ -389,16 +376,20 @@ describe('Overview page', () => {
     });
 
     selectOverviewTier(100);
-    cy.location('search').should('eq', '?ref=b300&compare=hardware');
+    cy.location('search').should('eq', '?ref=b300&compare=hardware&models=all');
     cy.get('[data-testid="overview-engine-scope-switcher"]')
       .find('[data-overview-engine-scope="all"]')
-      .should('have.attr', 'href', '/overview?engine=all&ref=b300&compare=hardware');
-    cy.get('[data-overview-comparison="30d"]').should('have.attr', 'href', '/overview?ref=b300');
+      .should('have.attr', 'href', '/overview?engine=all&ref=b300&compare=hardware&models=all');
+    cy.get('[data-overview-comparison="30d"]').should(
+      'have.attr',
+      'href',
+      '/overview?ref=b300&models=all',
+    );
     cy.get('[data-testid="language-toggle"]')
-      .should('have.attr', 'href', '/zh/overview?ref=b300&compare=hardware')
+      .should('have.attr', 'href', '/zh/overview?ref=b300&compare=hardware&models=all')
       .click();
     cy.location('pathname').should('eq', '/zh/overview');
-    cy.location('search').should('eq', '?ref=b300&compare=hardware');
+    cy.location('search').should('eq', '?ref=b300&compare=hardware&models=all');
     cy.get('[data-overview-comparison="hardware"]').should('contain.text', '对比 B300');
   });
 
@@ -597,7 +588,7 @@ describe('Overview page', () => {
 
   it('releases the exact history pair after a model change', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50');
+    cy.visit('/overview?tier=50&models=all');
 
     desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN)
       .find('[data-testid="overview-history-detail-link"]')
@@ -625,7 +616,7 @@ describe('Overview page', () => {
 
   it('keeps a benchmark result usable without comparison dates', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN)
       .find(
@@ -648,7 +639,7 @@ describe('Overview page', () => {
 
   it('does not require comparison dates when opening AgentX details', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     desktopModel('Qwen-3.5-397B-A17B', AGENTX)
       .contains('a', 'View details')
@@ -665,7 +656,7 @@ describe('Overview page', () => {
   it('keeps the historical comparison complete and non-scrolling across desktop, tablet and phone', () => {
     for (const width of [320, 390, 768, 1024, 1279, 1280, 1440]) {
       cy.viewport(width, 900);
-      cy.visit('/overview?tier=50');
+      cy.visit('/overview?tier=50&models=all');
 
       cy.get('[data-testid="overview-comparison-switcher"]')
         .should('be.visible')
@@ -695,14 +686,14 @@ describe('Overview page', () => {
 
     for (const [href, attribute, key, sentence, hideChip] of [
       [
-        '/overview?tier=50',
+        '/overview?tier=50&models=all',
         'data-overview-row-scope',
         'rows=changed',
         'no 30-day change',
         'Hide unchanged',
       ],
       [
-        '/overview?tier=50&compare=hardware',
+        '/overview?tier=50&compare=hardware&models=all',
         'data-overview-hardware-row-scope',
         'hwrows=priced',
         'no result on any platform',
@@ -710,60 +701,42 @@ describe('Overview page', () => {
       ],
     ] as const) {
       cy.visit(href);
-      cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
+      // Qwen3.5 carries the fixture's comparable rows and is deprecated, so this runs under
+      // models=all and counts rows from the rendered matrix.
+      cy.get('[data-testid="overview-page"] [aria-busy]').should('have.attr', 'aria-busy', 'false');
+      cy.get(`a[${attribute}]`).should('contain.text', 'Hide ');
+      cy.get('[data-testid="overview-desktop-model"]').then(($rows) => {
+        const totalRows = $rows.length;
+        cy.get(`a[${attribute}]`)
+          .should('contain.text', 'Hide ')
+          .invoke('text')
+          .then((label) => {
+            const hidden = Number(/\d+/.exec(label)?.[0]);
+            expect(hidden, `hidden row count in "${label}"`).to.be.greaterThan(0);
 
-      cy.get(`a[${attribute}]`)
-        .should('contain.text', 'Hide ')
-        .invoke('text')
-        .then((label) => {
-          const hidden = Number(/\d+/.exec(label)?.[0]);
-          expect(hidden, `hidden row count in "${label}"`).to.be.greaterThan(0);
-
-          cy.get(`a[${attribute}]`).click();
-          cy.location('search').should('contain', key);
-          cy.get('[data-testid="overview-desktop-model"]').should(
-            'have.length',
-            MATRIX_ROWS - hidden,
-          );
-          cy.get(`a[${attribute}]`)
-            .should('contain.text', 'Show all rows')
-            .and('contain.text', String(hidden))
-            .and(
-              'have.attr',
-              'aria-label',
-              `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
+            cy.get(`a[${attribute}]`).click();
+            cy.location('search').should('contain', key);
+            cy.get('[data-testid="overview-desktop-model"]').should(
+              'have.length',
+              totalRows - hidden,
             );
-          cy.window().then((win) => {
-            win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
-            win.dispatchEvent(new win.Event('inferencex:feature-gate:unlocked'));
-          });
-          cy.get(`a[${attribute}]`).should(
-            'have.attr',
-            'aria-label',
-            `Show all rows ${hidden + 1}. Show ${hidden + 1} rows with ${sentence}`,
-          );
-          cy.get('[data-testid="overview-desktop-model"]').should(
-            'have.length',
-            MATRIX_ROWS - hidden,
-          );
-          cy.window().then((win) => {
-            win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
-            win.dispatchEvent(new win.Event('inferencex:feature-gate:locked'));
-          });
-          cy.get(`a[${attribute}]`)
-            .should(
+            cy.get(`a[${attribute}]`)
+              .should('contain.text', 'Show all rows')
+              .and('contain.text', String(hidden))
+              .and(
+                'have.attr',
+                'aria-label',
+                `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
+              );
+            cy.get(`a[${attribute}]`).click();
+            cy.get('[data-testid="overview-desktop-model"]').should('have.length', totalRows);
+            cy.get(`a[${attribute}]`).should(
               'have.attr',
               'aria-label',
-              `Show all rows ${hidden}. Show ${hidden} rows with ${sentence}`,
-            )
-            .click();
-          cy.get('[data-testid="overview-desktop-model"]').should('have.length', MATRIX_ROWS);
-          cy.get(`a[${attribute}]`).should(
-            'have.attr',
-            'aria-label',
-            `${hideChip} ${hidden}. Hide ${hidden} rows with ${sentence}`,
-          );
-        });
+              `${hideChip} ${hidden}. Hide ${hidden} rows with ${sentence}`,
+            );
+          });
+      });
     }
   });
 
@@ -993,9 +966,6 @@ describe('Overview page', () => {
         expectAgentxScenario(AGENTX_LABEL);
       });
     }
-    desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN)
-      .find('[data-testid="overview-model-scenario"]')
-      .should('have.text', '8K/1K');
   });
 
   it('gives a model benchmarked on both scenarios one row each, priced independently', () => {
@@ -1206,6 +1176,7 @@ describe('Overview page', () => {
     selectOverviewTier(100);
     cy.location('search').should('eq', '?compare=hardware');
 
+    cy.visit('/overview?compare=hardware&models=all');
     desktopModel('Qwen-3.5-397B-A17B', SINGLE_TURN).within(() => {
       platform('b200').should('contain.text', '$0.124').and('contain.text', 'FP8');
       platform('mi355x').within(() => {
@@ -1345,7 +1316,7 @@ describe('Overview page', () => {
   it('keeps percentage badges beside the value and typographically aligned below desktop', () => {
     for (const width of [320, 390, 768, 1024, 1279]) {
       cy.viewport(width, 900);
-      cy.visit('/overview?tier=50&compare=hardware');
+      cy.visit('/overview?tier=50&compare=hardware&models=all');
 
       mobileModel('Qwen-3.5-397B-A17B', SINGLE_TURN).within(() => {
         platform('mi355x').within(() => {
@@ -1370,7 +1341,7 @@ describe('Overview page', () => {
     }
 
     cy.viewport(390, 844);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     mobileModel('Qwen-3.5-397B-A17B', SINGLE_TURN).within(() => {
       platform('mi355x').within(() => {
@@ -1418,7 +1389,7 @@ describe('Overview page', () => {
 
   it('adds an Official API reference column that ignores SLO and engine scope', () => {
     cy.viewport(1280, 900);
-    cy.visit('/overview?tier=50&compare=hardware');
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
 
     cy.get('[data-testid="overview-desktop-matrix"] thead th')
       .last()
@@ -1469,7 +1440,7 @@ describe('Overview page', () => {
   it('fits the full matrix without overlap or clipping at desktop widths', () => {
     for (const width of [1280, 1440]) {
       cy.viewport(width, 900);
-      cy.visit('/overview?tier=50&compare=hardware');
+      cy.visit('/overview?tier=50&compare=hardware&models=all');
 
       cy.get('[data-testid="overview-desktop-matrix"]').should('be.visible');
       cy.get('[data-testid="overview-desktop-matrix"]').then(([table]) => {

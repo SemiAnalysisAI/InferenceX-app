@@ -2,8 +2,8 @@ import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { deploymentKey, isQueueing, losslessTwin, runtimeKey, servingKey } from './deployment';
 import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
+import { RESULTS_HARDWARE } from './points';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
-import { RESULTS_HARDWARE } from './results';
 import { resultsPointKey } from './results-chart';
 import { resultsClipGroups, type ResultsClipGroup, type ResultsClipSide } from './results-clips';
 
@@ -26,9 +26,12 @@ export interface StageState {
   swap: boolean;
   /** `resultsPointKey` of the chart point whose sheet a touch screen has open; null with none. */
   sheet: string | null;
+  /** The chart's Log Scale and High Contrast switches, kept as the inference page keeps `i_log` and `i_hc`. */
+  log: boolean;
+  hc: boolean;
 }
 
-/** The stage's own URL keys. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
+/** The stage's own URL keys and the chart's two display switches. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
 const STAGE_PARAMS: readonly string[] = [
   'r_prompt',
   'r_view',
@@ -36,6 +39,8 @@ const STAGE_PARAMS: readonly string[] = [
   'r_vs',
   'r_swap',
   'r_sheet',
+  'r_log',
+  'r_hc',
 ];
 export const isStageParam = (key: string) => STAGE_PARAMS.includes(key);
 
@@ -49,6 +54,8 @@ export function parseStage(search: string): StageState {
     vs: params.get('r_vs') || null,
     swap: params.get('r_swap') === '1',
     sheet: params.get('r_sheet') || null,
+    log: params.get('r_log') === '1',
+    hc: params.get('r_hc') === '1',
   };
 }
 
@@ -67,6 +74,10 @@ export function stageSearch(state: StageState, search: string): URLSearchParams 
   else params.delete('r_swap');
   if (state.sheet) params.set('r_sheet', state.sheet);
   else params.delete('r_sheet');
+  if (state.log) params.set('r_log', '1');
+  else params.delete('r_log');
+  if (state.hc) params.set('r_hc', '1');
+  else params.delete('r_hc');
   return params;
 }
 

@@ -134,7 +134,6 @@ describe('GET /api/v1/views/options', () => {
       'GLM-5.3-Flash',
       'MiniMax-M3.1-Flash',
       'Muse-Spark-Open',
-      'Qwen-3.5-397B-A17B',
       'Qwen3.8-Flash-Next',
     ]);
     expect(body.defaults.model).toBe('DeepSeek-V4-Pro');
@@ -143,11 +142,11 @@ describe('GET /api/v1/views/options', () => {
     );
   });
 
-  it('exposes model-specific sequence retirement without retiring Qwen3.5 or global 8K/1K', async () => {
+  it('exposes Qwen3.5 as deprecated without retiring global 8K/1K', async () => {
     const res = await GET(request('/api/v1/views/options'));
     const body = await res.json();
     const qwen = body.models.find((model: { name: string }) => model.name === 'Qwen-3.5-397B-A17B');
-    expect(qwen.category).toBe('default');
+    expect(qwen.category).toBe('deprecated');
     expect(qwen.deprecatedSequences).toContain('8k/1k');
     expect(qwen.deprecatedSequences).toContain('1k/1k');
     expect(qwen.deprecatedSequences).not.toContain('agentic-traces');

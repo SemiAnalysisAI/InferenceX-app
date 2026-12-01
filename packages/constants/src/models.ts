@@ -240,7 +240,7 @@ const MODELS = {
     slug: 'qwen-3-5',
     slugAliases: ['qwen'],
     seoName: 'Qwen3.5',
-    category: 'default',
+    category: 'deprecated',
     // Apache 2.0 weights, plus official FP8 and GPTQ-Int4 quants, published at
     // Qwen/Qwen3.5-397B-A17B on 2026-02-16 — the same day InferenceX first swept
     // it. sweep: 2026-02-16 — day zero.
@@ -249,7 +249,7 @@ const MODELS = {
     openRouterModelId: 'qwen/qwen3.5-397b-a17b',
   },
   'GLM-5.3-Flash': {
-    // Experimental AgentX producer identity (InferenceX#4718 / #4714), not
+    // AgentX producer identity (InferenceX#4718 / #4714), not
     // the historical non-Flash glm5.3 bucket under GLM-5.2.
     dbKeys: ['glm5.3flash'],
     label: 'GLM 5.3 Flash',
@@ -258,7 +258,6 @@ const MODELS = {
     category: 'default',
     logo: 'zai-color.svg',
     requiresObservations: true,
-    featureGated: true,
   },
   'Qwen3.8-Flash-Next': {
     // Qwen4-architecture preview, not a Qwen3.5 point release (GatedDeltaNet plus

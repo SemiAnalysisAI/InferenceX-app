@@ -7,13 +7,13 @@ import { WidgetFrame, type WidgetProps } from '@/components/tutorial/widget-chro
 import { Stat } from '@/components/ui/stat';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
+import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import { cn } from '@/lib/shared/utils';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
 
 import { hardwareLabel } from '../hardware';
-import { videoHardwareColor } from '../hardware-colors';
 import type { ReferencePsnrScore } from '../quality-method';
 
 const STRINGS = {
@@ -87,11 +87,14 @@ function swarm(scores: readonly ReferencePsnrScore[], gap: number): Dot[] {
   return placed;
 }
 
-/** The hardware hue for both themes, resolved in CSS so the server render matches either. */
-function hueStyle(hardwareKey: string): CSSProperties {
+type Hardware = NonNullable<ReferencePsnrEvidence['hardware']>;
+
+/** A GPU's site-palette colour for both themes, resolved in CSS so the server render matches either. */
+function hueStyle(hardware: Hardware, hardwareKey: string): CSSProperties {
+  const keys = hardware.map((lead) => lead.hardwareKey);
   return {
-    '--hw-light': videoHardwareColor(hardwareKey, 'light') ?? 'var(--foreground)',
-    '--hw-dark': videoHardwareColor(hardwareKey, 'dark') ?? 'var(--foreground)',
+    '--hw-light': generateVendorColors(keys, 'light')[hardwareKey],
+    '--hw-dark': generateVendorColors(keys, 'dark')[hardwareKey],
   } as CSSProperties;
 }
 const HUE_CLASS = '[--hw:var(--hw-light)] dark:[--hw:var(--hw-dark)]';
@@ -195,7 +198,7 @@ function Strip({
   onActive,
 }: {
   locale: WidgetProps['locale'];
-  hardware: NonNullable<ReferencePsnrEvidence['hardware']>;
+  hardware: Hardware;
   active: Active | null;
   onActive: (next: Active | null) => void;
 }) {
@@ -274,7 +277,7 @@ function Strip({
       {rows.map((row) => (
         <Fragment key={row.hardwareKey}>
           <div
-            style={hueStyle(row.hardwareKey)}
+            style={hueStyle(hardware, row.hardwareKey)}
             className={cn(HUE_CLASS, 'flex flex-col justify-center pr-3 text-right')}
           >
             <span className="text-sm font-semibold text-(--hw)">{row.label}</span>
@@ -286,7 +289,7 @@ function Strip({
             aria-hidden="true"
             width="100%"
             height={ROW_HEIGHT}
-            style={hueStyle(row.hardwareKey)}
+            style={hueStyle(hardware, row.hardwareKey)}
             className={cn(HUE_CLASS, 'block')}
             data-testid="video-quality-guide-psnr-row"
           >
@@ -367,13 +370,7 @@ function Strip({
   );
 }
 
-function PsnrTooltip({
-  active,
-  hardware,
-}: {
-  active: Active;
-  hardware: NonNullable<ReferencePsnrEvidence['hardware']>;
-}) {
+function PsnrTooltip({ active, hardware }: { active: Active; hardware: Hardware }) {
   const matches = hardware.flatMap((lead) => {
     const score = lead.scores.find((item) => item.prompt === active.prompt);
     return score ? [{ hardwareKey: lead.hardwareKey, score }] : [];
@@ -393,7 +390,7 @@ function PsnrTooltip({
         {matches.map(({ hardwareKey, score }) => (
           <Fragment key={hardwareKey}>
             <dt
-              style={hueStyle(hardwareKey)}
+              style={hueStyle(hardware, hardwareKey)}
               className={cn(HUE_CLASS, 'font-semibold text-(--hw)')}
             >
               {hardwareLabel(hardwareKey)}
@@ -409,13 +406,7 @@ function PsnrTooltip({
 }
 
 /** The stat tiles and the full score table, both computed from the published scores. */
-function Scores({
-  locale,
-  hardware,
-}: {
-  locale: WidgetProps['locale'];
-  hardware: NonNullable<ReferencePsnrEvidence['hardware']>;
-}) {
+function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware: Hardware }) {
   const t = STRINGS[locale];
   const all = hardware.flatMap((lead) => lead.scores);
   const values = all.map((score) => score.psnrDb);
@@ -440,7 +431,7 @@ function Scores({
             boxed
             valueFirst
             size="lg"
-            style={hueStyle(lead.hardwareKey)}
+            style={hueStyle(hardware, lead.hardwareKey)}
             className={HUE_CLASS}
             valueClassName="text-(--hw)"
             label={t.below(hardwareLabel(lead.hardwareKey), EXAMPLE_BAND.to)}

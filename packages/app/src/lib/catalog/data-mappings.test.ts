@@ -39,7 +39,6 @@ describe('model selector ordering', () => {
       Model.GLM_5_3_Flash,
       Model.MiniMax_M3_1_Flash,
       Model.Muse_Spark_Open,
-      Model.Qwen3_5,
       Model.Qwen3_8_Flash_Next,
     ]);
   });
@@ -52,6 +51,7 @@ describe('model selector ordering', () => {
       Model.MiniMax_M3,
       Model.DeepSeek_R1,
       Model.GLM_5,
+      Model.Qwen3_5,
       Model.Qwen3_8_27B,
       Model.Qwen3_8_27B_Eager,
       Model.GptOss,
@@ -322,12 +322,11 @@ describe('isScenarioDeprecatedForModel / getScenarioCategoryForModel', () => {
     );
   });
 
-  it('deprecates Qwen3.5 8K/1K without hiding history or retiring AgentX', () => {
+  it('deprecates Qwen3.5 and its 8K/1K without hiding history', () => {
     expect(isScenarioDeprecatedForModel(Model.Qwen3_5, Scenario.EightK_OneK)).toBe(true);
     expect(getScenarioCategoryForModel(Scenario.EightK_OneK, Model.Qwen3_5)).toBe('deprecated');
     expect(isScenarioHiddenForModel(Model.Qwen3_5, Scenario.EightK_OneK)).toBe(false);
-    expect(isModelDeprecated(Model.Qwen3_5)).toBe(false);
-    expect(getScenarioCategoryForModel(Scenario.AgenticTraces, Model.Qwen3_5)).toBe('default');
+    expect(isModelDeprecated(Model.Qwen3_5)).toBe(true);
   });
 
   it('keeps 8K/1K default for models still sweeping it', () => {

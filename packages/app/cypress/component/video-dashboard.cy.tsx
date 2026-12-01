@@ -8,6 +8,7 @@ import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
 import { ThemeProvider } from '@/components/ui/theme-provider';
+import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
@@ -94,6 +95,8 @@ const lineColor = (hardware: string) =>
     .filter('[data-overlay="false"]')
     .find('.visible-shape')
     .then(($shape) => getComputedStyle($shape[0]).stroke);
+/** A colour's numbers, so a computed `oklch(0.55 0.15 145)` matches the palette's `oklch(0.550 0.15 145.0)`. */
+const colourNumbers = (colour: string) => colour.match(/[\d.]+/gu)?.map(Number);
 const playing = () => points('[data-clip-role="playing"]');
 const gpusOf = (node: Element) =>
   (node as unknown as { __data__: { cell: { point: VideoPoint } } }).__data__.cell.point
@@ -526,7 +529,7 @@ describe('VideoGenX Results', () => {
     });
   });
 
-  it('names each drawn line with one pill at its end, apart and in the line colour', () => {
+  it('names each drawn line with one pill, apart and in the line colour', () => {
     cy.viewport(1440, 900);
     mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
@@ -545,7 +548,8 @@ describe('VideoGenX Results', () => {
         'H100 (SGLang)',
         'B200 (SGLang) · unofficial',
       ]);
-      const boxes = [...$pills].map((pill) => pill.getBoundingClientRect());
+      // The pill itself: a moved pill's group also holds the leader line back to its curve.
+      const boxes = [...$pills].map((pill) => pill.querySelector('rect')!.getBoundingClientRect());
       const zoom = $pills[0].closest<SVGGElement>('.zoom-group')!;
       const ctm = zoom.getScreenCTM()!;
       const width = Number(
@@ -566,7 +570,7 @@ describe('VideoGenX Results', () => {
     });
     cy.contains('[data-series-pill]', 'unofficial')
       .find('rect')
-      .should('have.attr', 'fill', overlayRunColor(0));
+      .should('have.attr', 'fill', whiteTextFill(overlayRunColor(0)));
     cy.contains('[data-series-pill]', 'H200 (SGLang)')
       .find('rect')
       .then(($h200) =>
@@ -575,6 +579,21 @@ describe('VideoGenX Results', () => {
           .find('rect')
           .should('not.have.attr', 'fill', $h200.attr('fill')),
       );
+  });
+
+  it('dims the other hardware while a legend row is hovered, also for an unofficial run', () => {
+    cy.viewport(1440, 900);
+    mount({ search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`, editPage: addNamedRun });
+    cy.get('label[for="checkbox-h200"]').trigger('mouseover');
+    hardwarePoints('h200').should('have.css', 'opacity', '1');
+    hardwarePoints('b200').each(($point) => expect($point).to.have.css('opacity', '0.15'));
+    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '0.15');
+    cy.get('label[for="checkbox-h200"]').trigger('mouseout');
+    cy.get('label[for="checkbox-b200"]').trigger('mouseover');
+    hardwarePoints('h200').should('have.css', 'opacity', '0.15');
+    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '1');
+    cy.get('label[for="checkbox-b200"]').trigger('mouseout');
+    points().each(($point) => expect($point).to.have.css('opacity', '1'));
   });
 
   it('names only the focus overlay lines on a narrow plot', () => {
@@ -590,8 +609,10 @@ describe('VideoGenX Results', () => {
         for (const entry of page.entries) entry.publishedAt = '2026-11-01T00:00:00.000Z';
       },
     });
-    // The unofficial run plays, so its line keeps a pill beside the three official ones.
-    seriesPills().should('have.length', 4);
+    // The unofficial run plays, so its line keeps a visible pill beside the three official ones.
+    seriesPills()
+      .filter((_, pill) => getComputedStyle(pill).opacity === '1')
+      .should('have.length', 4);
     cy.contains('[data-series-pill]', 'unofficial').should('exist');
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     playing().should('have.attr', 'data-hardware', 'h200');
@@ -600,14 +621,15 @@ describe('VideoGenX Results', () => {
     assertResultsFit();
   });
 
-  it('gives H100 and H200 distinct VideoGenX colours in light and dark themes', () => {
-    mount({ theme: 'light' });
-    lineColor('b200').should('equal', 'rgb(95, 158, 69)');
-    lineColor('h200').should('equal', 'rgb(29, 111, 184)');
-    lineColor('h100').should('equal', 'rgb(11, 92, 60)');
-    mount({ theme: 'dark' });
-    lineColor('h200').should('equal', 'rgb(90, 169, 236)');
-    lineColor('h100').should('equal', 'rgb(47, 181, 138)');
+  it('colours hardware with the site palette in light and dark themes', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      mount({ theme });
+      const site = generateVendorColors(['b200', 'mi355x', 'h200', 'h100'], theme);
+      for (const key of ['b200', 'h200', 'h100'])
+        lineColor(key).should((stroke) =>
+          expect(colourNumbers(stroke)).to.deep.equal(colourNumbers(site[key])),
+        );
+    }
     cy.document().then((document) => document.documentElement.classList.remove('dark'));
   });
 

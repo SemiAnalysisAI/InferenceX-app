@@ -213,7 +213,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '44f5414c560f12412bd868d6606b67c8319421b8fef9d78f99181b43571e9957',
+    sourceSha256: '7872f14ea3a5a0ce31245d6e6513ab7266e02f57f257c2eb71d6f49d668d88c4',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -636,7 +636,7 @@ export const apiRouteCatalog = [
       en: 'Hidden H3 viewer transport for public CI runs, checksum-verified artifact ZIPs and stored History. Every GET is read-only, including format=media on a cache miss (204). History can return up to five pages in one response and serves entries from the newest History snapshot only while each record matches its index and receipt upload times. Synthetic History replay and explicit original-artifact replay with private MP4 ranges are development-only. History retains legacy indexes but labels only source-bound approval receipts as approved; default charts use those approved entries. Published History pages (keyed by first page and page count) and media payloads are cached across instances under the video tag, without a GitHub read; pages whose index or approval reads failed (served with X-VideoGenX-Incomplete: 1, which the page shell and browser treat as a failed read), missing media, and media whose quality attachment could not be read (served without it) are not retained. Publication and History backfill (also when they fail after a write) and ?scope=video expire that cache at once; entries also refresh in the background after 5 minutes, and pages past the end are not retained. Published media assets may carry an optional previewUrl, a web playback rendition, and an optional posterUrl, a JPEG of the first decoded frame, each matched by the sealed SHA256 of that asset from a shared listing of rendition and poster receipts; both are encoded after publication, so that listing refreshes in the background after 60 seconds. A missing receipt leaves its field absent. url stays the sealed original, and a failed listing serves originals only, without posters. Published media also carry the separately stored quality of the artifact: verified per-clip PSNR pairs whose reference url is a stored copy of the public reference MP4 (with its own optional previewUrl and posterUrl), and unscored clips with their reason. format=live with run reads an unstored run: for the newest attempt of each native h3-results configuration it range-reads only the JSON documents and SHA256SUMS from the GitHub artifact ZIP, verifies them against SHA256SUMS and the manifest identity, and returns a History-shaped page whose entries are never stored, approved or given media. A failed artifact read becomes an entry error. format=live with run and artifact returns the verified documents of that current result artifact, plus the pairs and unscored clips (or qualityUnreadable when the scorer could not read it) of the trusted quality artifact of the model of the bundle and, for Wan2.2, its GPU generation: wan22-hopper-quality-<run>-<attempt> on H100/H200, wan22-blackwell-quality-<run>-<attempt> on B200/B300, none on other hardware, and h3-quality-<run>-<attempt> otherwise; a descriptor hardware list must include the hardware of the artifact (uploaded by a video-quality.yml workflow_run or dispatch of a main commit of SemiAnalysisAI/InferenceX, verified against its SHA256SUMS and reference descriptor, and looked up from the attempt of the artifact up to the latest attempt of the run) without media URLs, or 204 when the artifact is not a current result of the run. Successful artifact reads are reused per artifact ID and digest in a process cache of 32 entries, and its quality lookup, found or not, for 5 minutes; live responses are not cached under the video tag. HTTP stays private, no-store. Metadata-only development fixtures return 204 for media and live artifacts and an empty live page. This UI contract is not a public data API.',
       zh: '供隐藏的 H3 查看器读取公开 CI 运行、校验和已验证的产物 ZIP 与已存历史。所有 GET 都只读，包括 format=media 未命中时返回 204。历史可在一次响应中返回最多五页，只有记录仍与索引和回执上传时间一致时才使用最新历史快照中的条目。合成历史回放及读取原始产物 MP4 字节区间的显式回放仅用于开发环境。历史保留旧索引，但只有与来源绑定的批准回执才标为 approved；默认图表只使用这些条目。已发布 History 页（按起始页与页数）与媒体载荷以 video 标签跨实例缓存，读取时不调用 GitHub；索引或批准回执读取失败的页（返回时带 X-VideoGenX-Incomplete: 1，页面骨架和浏览器按读取失败处理）、缺失媒体，以及质量附件读取失败的媒体（此时不附带质量结果直接返回）都不保留。发布、历史补建（包括写入后失败的情况）或 ?scope=video 会立即使缓存失效；条目在 5 分钟后也会在后台刷新，超出末页的页不保留。已发布媒体可附带 previewUrl（网页播放用的转码版本）和 posterUrl（首个解码帧的 JPEG 封面），均由共享缓存的转码与封面回执列表按媒体封存的 SHA256 匹配得到；两者都在发布之后才生成，因此该列表 60 秒后会在后台刷新。没有回执时对应字段不出现。url 仍指向封存的原始视频，列表读取失败时只返回原始视频，不带封面。已发布媒体还附带该产物单独存储的质量结果：经校验的逐条 PSNR 配对（参考视频 url 指向公开参考 MP4 的已存副本，并可附带自己的 previewUrl 和 posterUrl），以及未评分视频及原因。format=live 需同时提供 run，用于读取尚未存储的运行：对每个原生 h3-results 配置的最新一次尝试，只按字节区间读取 GitHub 产物 ZIP 中的 JSON 文档和 SHA256SUMS，经 SHA256SUMS 与 manifest 身份校验后，返回与 History 结构相同的页面；这些条目不会被存储或批准，也不附带媒体。单个产物读取失败时，对应条目记录错误。format=live 同时提供 run 与 artifact 时，返回该当前结果产物经校验的文档，并附上与结果包模型对应的可信质量产物（Wan2.2 在 H100/H200 上为 wan22-hopper-quality-<run>-<attempt>，在 B200/B300 上为 wan22-blackwell-quality-<run>-<attempt>，其他硬件没有；其余为 h3-quality-<run>-<attempt>；描述文件列出 hardware 时须包含该产物的硬件；由 SemiAnalysisAI/InferenceX 的 video-quality.yml 以 workflow_run 或手动触发方式在 main 分支提交上运行后上传，经其 SHA256SUMS 与参考描述文件校验，并从该产物所属尝试起查找到运行的最新尝试）中的配对和未评分视频（评分器无法读取该产物时为 qualityUnreadable），不含媒体 URL；该产物不是此运行的当前结果时返回 204。读取成功的产物按产物 ID 和摘要在服务进程内复用，最多 32 项；其质量查找结果无论有无都复用 5 分钟；live 响应不进入 video 标签缓存。HTTP 仍为 private, no-store。开发环境的纯元数据 fixture 对媒体和 live 产物请求返回 204，对 live 页面请求返回空页面。此界面契约不是公开数据 API。',
     },
-    sourceSha256: '578eb6574d884aeff91949ee4e664ae75f1498657d917e42d2d2df6d207c5542',
+    sourceSha256: '74695b7cf74cb7a42a1fa61277ec31d543100e2197f0351c495c769e802488e2',
   },
   {
     source: 'src/app/api/video-runs/route.ts',
@@ -644,10 +644,10 @@ export const apiRouteCatalog = [
     method: 'POST',
     classification: 'admin',
     exclusionReason: {
-      en: 'Bearer-protected mutation for one explicit H3 source/artifact. A request with a merge run ID must send selectedArtifact with id, manifestSha256 and sha256sumsSha256; the manifest and SHA256SUMS of the bundle must match both before it is stored, and the stored copies again before approval. It stores verified media, an immutable version 2 publication receipt carrying the merge run and selection, and a new History snapshot; authorization does not assert benchmark qualification. A request without a merge run ID sends artifactId and never stores or approves: it republishes an artifact that is already approved, so a manual run can attach quality later, and answers 409 otherwise. It then attaches the trusted quality of the artifact once, storing each reference MP4 content-addressed after matching the SHA256 and size in the descriptor; a missing or unverifiable quality artifact never fails publication, a share that only marks the artifact unreadable is not stored, a stored attachment is never rewritten (attachments are stored per quality family, and a Wan2.2 artifact reads only its wan22-hopper-quality or wan22-blackwell-quality attachment, never an h3-quality one), and the response adds quality: the attached pair count, null when none is available yet, or failed. The body {"history":"backfill"} rebuilds missing History snapshot records from already stored indexes. This operator path is outside the public read API.',
-      zh: '受 Bearer 密钥保护的单个 H3 来源与产物写操作。带 merge 运行 ID 的请求必须通过 selectedArtifact 指定 id、manifestSha256 和 sha256sumsSha256，存储前核对结果包的 manifest 和 SHA256SUMS，批准前再核对已存副本。它存储已校验媒体、记录 merge 运行与清单的不可变 version 2 发布回执和新的历史快照；授权不代表 benchmark 质量验收。不带 merge 运行 ID 的请求使用 artifactId，既不存储也不批准：产物已批准时只重新发布，手动运行因此可以在之后补附质量结果；产物未批准时返回 409。随后对该产物的可信质量结果只附加一次：按参考描述文件中的 SHA256 与大小核对每个参考 MP4 后按内容地址存储；缺失或无法校验的质量产物不会导致发布失败，只标记该产物无法读取的结果不会存储，已存储的质量附件不会被改写（附件按质量产物类别分别存放，Wan2.2 产物只读取自己的 wan22-hopper-quality 或 wan22-blackwell-quality 附件，不读取 h3-quality 附件），响应额外返回 quality：已附加的配对数量，暂无结果时为 null，附加失败时为 failed。请求体 {"history":"backfill"} 会根据已存索引补建缺失的历史快照记录。此运维入口不属于公开只读 API。',
+      en: 'Bearer-protected mutation for one explicit H3 source/artifact, sent as runId, artifactId, mergeRunId and selectionArtifactId (both null for a republish). With a merge run ID the endpoint verifies provenance itself before the first write: the run must be a push run of merge-ingest.yml on main of public SemiAnalysisAI/InferenceX, which must also be its head repository, in progress or successful. selectionArtifactId must name an unexpired video-publication-selection artifact of that run, the one that dispatched the request, so a later rerun of Merge Ingest that uploads another selection does not change what the request is checked against; its version must be 1 and its source_run_id the requested run. Bundle names and digests come from that selection, never from the request. A run or selection that fails any of these answers 403, an artifact the selection does not name answers 409 and a failed GitHub read answers 502; none of them approves. The manifest and SHA256SUMS digests are checked once, against the downloaded ZIP before it is stored or against the copy that is already stored. It stores verified media, an immutable version 2 publication receipt carrying the merge run and selection, and a new History snapshot; authorization does not assert benchmark qualification. A request whose mergeRunId is null never stores or approves: it republishes an artifact that is already approved from storage alone, so a manual run can attach quality later, also after the GitHub copy expired, and answers 409 otherwise. It then attaches the trusted quality of the artifact once, storing each reference MP4 content-addressed after matching the SHA256 and size in the descriptor; a missing or unverifiable quality artifact never fails publication, a share that only marks the artifact unreadable is not stored, a stored attachment is never rewritten (attachments are stored per quality family, and a Wan2.2 artifact reads only its wan22-hopper-quality or wan22-blackwell-quality attachment, never an h3-quality one), and the response adds quality: the attached pair count, null when none is available yet, or failed. The body {"history":"backfill"} rebuilds missing History snapshot records from already stored indexes. This operator path is outside the public read API.',
+      zh: '受 Bearer 密钥保护的单个 H3 来源与产物写操作，请求体包含 runId、artifactId、mergeRunId 和 selectionArtifactId（重新发布时两者都为 null）。带 merge 运行 ID 时，接口在首次写入前自行核验来源：该运行必须是公开仓库 SemiAnalysisAI/InferenceX 的 main 分支上 merge-ingest.yml 的 push 运行，head 仓库也必须是该仓库，运行仍在进行或已经成功。selectionArtifactId 必须指向该运行中未过期的 video-publication-selection 产物，即发出该请求的那份清单，因此之后重跑 Merge Ingest 再上传的清单不会改变请求的核对对象；其 version 必须为 1，source_run_id 必须为请求的运行。结果包名称和摘要都取自这份清单，不取自请求。运行或清单不满足任一条件时返回 403，清单没有列出该产物时返回 409，GitHub 读取失败时返回 502，这些情况都不批准。manifest 与 SHA256SUMS 的摘要只核对一次：存储前与下载的 ZIP 核对，或与已存副本核对。它存储已校验媒体、记录 merge 运行与清单的不可变 version 2 发布回执和新的历史快照；授权不代表 benchmark 质量验收。mergeRunId 为 null 的请求既不存储也不批准：产物已批准时只读取存储并重新发布，手动运行因此可以在之后补附质量结果，GitHub 副本过期后也可以；产物未批准时返回 409。随后对该产物的可信质量结果只附加一次：按参考描述文件中的 SHA256 与大小核对每个参考 MP4 后按内容地址存储；缺失或无法校验的质量产物不会导致发布失败，只标记该产物无法读取的结果不会存储，已存储的质量附件不会被改写（附件按质量产物类别分别存放，Wan2.2 产物只读取自己的 wan22-hopper-quality 或 wan22-blackwell-quality 附件，不读取 h3-quality 附件），响应额外返回 quality：已附加的配对数量，暂无结果时为 null，附加失败时为 failed。请求体 {"history":"backfill"} 会根据已存索引补建缺失的历史快照记录。此运维入口不属于公开只读 API。',
     },
-    sourceSha256: '578eb6574d884aeff91949ee4e664ae75f1498657d917e42d2d2df6d207c5542',
+    sourceSha256: '74695b7cf74cb7a42a1fa61277ec31d543100e2197f0351c495c769e802488e2',
   },
   {
     source: 'src/app/api/unofficial-run/route.ts',
@@ -1591,16 +1591,8 @@ export const apiContractSourceDigests = [
     },
   },
   {
-    source: 'src/lib/views-api/video-dashboard.ts',
-    sourceSha256: '62bbf123e8fd9fb8ceff3724558fc99b52e842433f96266b1be4d3ed5f438036',
-    reviewArea: {
-      en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
-      zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
-    },
-  },
-  {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: '51b0864dfcb6021984bdc43fb0977284ff182aca29b69fd7e3832df2e32f1401',
+    sourceSha256: 'ed66713ae1fb22784b3711491fb43d404bbf31cdc76082d80f686d913bc37837',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1664,7 +1656,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-evidence.ts',
-    sourceSha256: '5c5f443084acf4e94735e7d54f748b709d436e1e55e2818db9c77d1755b08305',
+    sourceSha256: '70e6b207db3f13a16938e1f9b7fcaa8c904d69eaf02417224147d8cbb78f8214',
     reviewArea: {
       en: 'Sealed video completion, client timing and valid power metadata; absent measurements remain null.',
       zh: '封印视频的完成数、客户端计时及有效功率元数据；缺失测量保留 null。',
@@ -1688,7 +1680,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-clips.ts',
-    sourceSha256: '44b73c173855fda20c9b2e95b92776bdc14070dd1d190835f2285effc4db7773',
+    sourceSha256: '5c866cd0f67a0146fcdc925887502ad21cc9bdd157788d7d55c9ccb54f3cf274',
     reviewArea: {
       en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview API, including PSNR without media for an unstored named run.',
       zh: 'Results 与 overview API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR。',
@@ -1704,7 +1696,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-quality.ts',
-    sourceSha256: '2def1e37c71a32c6103ef90e7af3c50fa50ae7a036566888b863a3e9f1b8c496',
+    sourceSha256: '537928981577a076003282c9c0ec2c8faeb7f6981c18f18c1d354ae75524f3a7',
     reviewArea: {
       en: 'Trusted quality artifact lookup by the model of the bundle and, for Wan2.2, its GPU generation (wan22-hopper-quality on H100/H200, wan22-blackwell-quality on B200/B300, none elsewhere, h3-quality otherwise; video-quality.yml from a main commit, across attempts), a 5-minute live lookup cache, one-time quality attachment per family with descriptor-verified reference MP4 storage, and development-only quality and diagnostic replay readers; private filesystem paths stay local.',
       zh: '按结果包模型及 Wan2.2 的 GPU 代际查找可信质量产物（H100/H200 为 wan22-hopper-quality，B200/B300 为 wan22-blackwell-quality，其他硬件没有，其余为 h3-quality；main 分支提交上的 video-quality.yml，可跨尝试）、5 分钟的 live 查找缓存、按产物类别一次性附加质量结果并存储经参考描述文件校验的参考 MP4，以及仅开发环境使用的质量与诊断回放读取器；本机路径仅保留在本地。',
@@ -1720,7 +1712,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/tradeoff.ts',
-    sourceSha256: '7d8ea4904eae396109f64644beea847f49166dac202019d95e9559761ffb57f7',
+    sourceSha256: 'ecd16b53ebbc15b61a9f62e2eb897d1c3849b8f40f919c27e3f1c06d71adb4fa',
     reviewArea: {
       en: 'Video source metrics and GPU allocation evidence shared by history and API projections.',
       zh: '历史与 API 投影共用的视频来源指标及 GPU 分配证据。',
@@ -1728,7 +1720,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/history.ts',
-    sourceSha256: '6d066cf0c77a15452141c1801b7a9680d3077d0d09fc7b211e2bbf15d774d953',
+    sourceSha256: '4d6f31a74de72f31e11e6c676c1ff36dae467fd5a6e39c20c49326380144d25e',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1736,7 +1728,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/metrics.ts',
-    sourceSha256: 'c0da1a791472990c81b2346b3e2e47114978e6cabc711051e40c0c362a3fbbfb',
+    sourceSha256: '442a1813fac098b9b683ca5b49abc75384635e4dc0e79903a2a7e1c3f38d88e7',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1744,15 +1736,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/points.ts',
-    sourceSha256: 'b26cfe2969eed64b408540c15e020fca124deacb351b95f11236a0eb271cf8b8',
-    reviewArea: {
-      en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
-      zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
-    },
-  },
-  {
-    source: 'src/components/video-benchmark/plot.ts',
-    sourceSha256: '0b8b0433ca48b74007f6b301607fbb9a100b8703318b22886c55e2414607e739',
+    sourceSha256: 'a6b42abd72476b327928e78a3f9bdaa9d6b50078165153de1956e3ef3a5620e3',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1760,15 +1744,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/deployment.ts',
-    sourceSha256: 'e19f9f0a10bf46ecbf430d4e7675fe51279933ba519f894afe4566d19f883751',
-    reviewArea: {
-      en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
-      zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
-    },
-  },
-  {
-    source: 'src/components/video-benchmark/evidence.ts',
-    sourceSha256: 'ca0a142887e0490130ba5ef5f29d42befb4c20eaba56784ff11146e8ac2ba123',
+    sourceSha256: '1dd96962924b836e329674763e6032db8279c9ee7ffb56fbcd9da8721dc5a7e7',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1776,23 +1752,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/compare.ts',
-    sourceSha256: '2031501278a03b6888885cfff2b8f66a45be33f745db4ccfe01ca34728ea2fd9',
-    reviewArea: {
-      en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
-      zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
-    },
-  },
-  {
-    source: 'src/components/video-benchmark/compare-url-state.ts',
-    sourceSha256: 'be0f4c64d85afe8d62fc651b328045ce0336054d9deae51d846aa6b2c40836cd',
-    reviewArea: {
-      en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
-      zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
-    },
-  },
-  {
-    source: 'src/components/video-benchmark/video-url-state.ts',
-    sourceSha256: 'e926e74ff90b65ec1e8e993e9730cda8767eb9681e4c341d02095a96e87ee109',
+    sourceSha256: 'fce48f6f55b57a3bcc85807b1e12c7870fa221cf337c5e16d4f876f1f9edb88e',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1927,7 +1887,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'd26ee3fa0f22d85cfb56b36fa06229419c26225bc9a01ff4e29f3e4421d819da',
+    sourceSha256: '8ff7f3fb2a6fbe3c4a69209b6350e22fd6d8347fad9e41b92a8e3df6a5c4eefd',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2134,7 +2094,10 @@ export const apiContractSourceDigests = [
     // Reviewed for the Kimi-K3.1-Pro addition (InferenceX#4803): one new DB key,
     // `kimik3.1`, with its own display name and release date. No endpoint or
     // parameter shape changes, so the docs stand.
-    sourceSha256: '9457af7abcdb34ab6fedbc28c9b971a54ef77892a7faa729e2425a1d35e6d6ee',
+    // Reviewed for the Qwen3.5 deprecation (InferenceX#5316): category only. The
+    // options API description and skill reference describe the retirement; names,
+    // aliases and parameter enums are unchanged.
+    sourceSha256: '29e89ac10f279664ce2b2948761579f28a37fde6585f50bffec235d7d4f21d57',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
@@ -2185,10 +2148,11 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/etl/compute-chart-series.ts',
-    // Reviewed for log-style sanitization of served source ids, endpoint URLs and engine labels
-    // (documented on /api/v1/trace-server-metrics). Same CHART_SERIES_VERSION: every stored
-    // endpoint is private, so stored rows would not change.
-    sourceSha256: '17dd1c8cbfb966240fcc53aef43e34fc1df489dc634007fb9f898a87ebb52c58',
+    // Reviewed for version 23: warmup series stay in the chart series, but the prompt-token totals
+    // behind the stored cache hit rates count only the profiling window. Served source ids,
+    // endpoint URLs and engine labels stay log-style sanitized (documented on
+    // /api/v1/trace-server-metrics); the response fields and their semantics are unchanged.
+    sourceSha256: '6233be5909a4f60b6b0a128b9a392004cff7eadc91bad494892fe198733356e0',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',

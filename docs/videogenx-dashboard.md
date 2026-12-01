@@ -14,7 +14,7 @@ entries with an approval receipt matching their original source and checkout.
 Approval is separate from full-sweep or release qualification. The browser never
 publishes a run or generates a clip. The read-only
 `GET /api/v1/views/video?view=overview` returns the same selectors and calculations.
-Legacy dashboard, compare, results, tradeoff and discovery API modes remain.
+It is the API's default view; the legacy results, tradeoff and discovery modes remain.
 
 Comparisons require one complete canonical workload identity, C1, exactly 20
 scheduled clips and at least ten valid samples on every hardware. Model revision,
@@ -39,7 +39,8 @@ cohort separately rather than averaging across resolutions, durations or modes.
 `r_*` URL parameters record filters, hidden hardware, the X and Y metrics (`r_x`, `r_y`),
 Optimal only (`r_optimal`), the open deployment
 (`r_point`), deadline and cost tier. The clip stage's
-`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet` stay in the page URL and are not API
+`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet`, and the chart's Log Scale and High
+Contrast switches (`r_log`, `r_hc`, as the inference page's `i_log` and `i_hc`), stay in the page URL and are not API
 parameters; the overview API rejects them as unknown.
 The retired `r_gpus` and `r_basis` parameters are accepted but ignored by the
 UI and overview API: all GPU counts and participating GPUs
@@ -66,13 +67,14 @@ unapproved source. Dismissal clears a workload selection absent from the approve
 choices and preserves valid approved selections. A link that names a run but no `r_workload` opens the page on
 the workload that run measured when the run has no cell in the default one, once per run and written to
 `r_workload` like a manual pick (`VideoDashboard.tsx`); the overview API keeps the default workload. All comparison filters and sample requirements still apply.
-Unknown runs and runs without readable native artifacts remain unavailable; the URL
-cannot trigger publication, storage writes or GPU work.
+Unknown runs and runs without readable native artifacts remain unavailable: a failed live
+read shows the failed-read notice with its retry, and the overview API answers with the source
+status. The URL cannot trigger publication, storage writes or GPU work.
 
 Approved evidence determines the preferred cohort. A workload available only in
 the named run requires explicit selection, or becomes the fallback when no approved
 cohort matches. The browser retains one bounded History read and rederives both
-lists when the URL changes. Legacy dashboard/compare APIs remain approved-only.
+lists when the URL changes.
 The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. Missing values remain empty cells; CSV is private and no-store.
 
 The Workload menu shows compact summaries derived from recorded model and generation
@@ -143,7 +145,10 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
    selects its workload. The replay label appears only when fixture
    replay is active.
 2. The chart card is a `ChartSection` with the shared chart buttons (PNG export, CSV of
-   the overview API's `format=csv`, legend toggle and zoom reset). The chart title sits in
+   the overview API's `format=csv`, legend toggle and zoom reset). Beside them, the inference
+   card's Chart/Table toggle swaps the plot for `VideoResultsTable`: the shared `DataTable` with
+   one row per plotted deployment, a named run's included, in the chart's values and wording,
+   each opening its telemetry. PNG export and zoom reset are off in the Table view. The chart title sits in
    the chart caption so PNG exports carry it. The chart plots every measured deployment
    of the selected workload. X is a latency per clip or GPUs per deployment, described
    in X-axis metric; when every plotted deployment generates clips of one length and
@@ -174,8 +179,11 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
    engine-comparison confirmation, and engine point shapes appear only then. Legend
    entries name each GPU's lossless engines, such as "H100 (SGLang)". Lossy deployments
    never lead a hardware in cards, clips or evidence comparisons. The sidebar legend toggles hardware,
-   greys out roster hardware without a matched run, holds the deployment-label switch
-   and a Reset filter action. Under the chart, a `ResultContext` footer like the
+   greys out roster hardware without a matched run, holds the Log Scale switch (a log Y axis), the deployment-label switch
+   and a Reset filter action. High Contrast, under the legend's Advanced controls, recolours the
+   hardware as it does on the inference chart. With a mouse, resting on a legend row dims the other hardware's
+   lines, points and pills, as on the inference chart. A row's table icon, the inference
+   legend's, lists that hardware's deployments in a dialog with the Table view's table. Under the chart, a `ResultContext` footer like the
    inference one selects the cost tier, states the fixed participating-GPU basis, names the
    update date and source, lists each plotted hardware's TCO $/chip/hr rate in a
    `TcoPriceTable` and links the price source. Hovering a point shows the shared
@@ -205,23 +213,22 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
    PNG export leaves it out. Points and lines glide to new data over 300 ms, as on the
    inference scatter chart, and jump under `prefers-reduced-motion`; the badges, series pills
    and labels are redrawn on every frame of the glide, so they stay on their points. While
-   the cohort loads, the plot shows a `Skeleton` instead of the note for an empty selection,
+   the cohort loads, the chart card shows the inference page's `ChartCardSkeleton` at the plot's height instead of an empty chart,
    and the loading status is announced to screen readers only; a reload with points on the
    plot dims the chart card with `motion-stale`. The badges and hollow points are a custom layer
    that reads the selection from a ref and redraws through the `D3ChartHandle`; the
    selection never reaches the plot's data, layers, tooltip or scale configs, because a new
    one rebuilds the plot and closes the panel the click just pinned. The same layer names
-   each drawn series with a pill at its last frontier point, in the series colour and with
-   the legend's wording ("B200 (SGLang)"; lossy series as a dashed outline, the named overlay
-   run in `overlayRunColor`). A pill steps past or drops below a shown point label, pills that
-   would overlap are pushed down 21 px at a time, and all stay inside the plot, follow zoom
-   and pan, and appear in the PNG export. A plot narrower than 480 px names only the focus
+   each drawn series with the inference chart's line label (`renderLineLabels`): the vendor
+   logo and the legend's wording ("B200 (SGLang)") on the series colour, a lossy series with
+   a dashed outline, the named overlay run in `overlayRunColor`. The shared layout keeps the
+   labels off each other, the badges and the shown point labels; they stay inside the plot,
+   follow zoom and pan, and appear in the PNG export. A plot narrower than 480 px names only the focus
    overlay lines, so a phone is not covered in unofficial pills. With deployment
    labels on, GPU-count labels show only on the focus series: the playing, baseline and
    hovered ones; a label is shifted inside the plot edge and skipped when it would overprint
    another. Chart lines, points, legend, pills and the stage, compare row and readout dots use
-   a VideoGenX-only palette (`hardware-colors.ts`) with a light and a dark value per GPU, so
-   H100 and H200 no longer share the site's NVIDIA green; other dashboards keep theirs. The representative
+   the site hardware palette (`useThemeColors`), as the inference chart does. The representative
    deployments table and its deadline input have been removed; the overview API
    retains representative cells and deadline calculations for data consumers.
 3. The clip comparison card described in Synchronized clips.
@@ -597,7 +604,8 @@ official/unofficial source membership remain unchanged.
 | Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`                             |
 | Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; resolved params are participating and null                           |
 | Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                     |
-| Deployment labels, detail tab, pinned point                                  | Presentation only                                                                                              |
+| Deployment labels, legend-row highlight, detail tab, pinned point            | Presentation only                                                                                              |
+| Chart/Table view, legend points table, Log Scale, High Contrast              | Presentation only; `r_log` and `r_hc` are page state, and the table lists cells the API already returns        |
 | Clip transport, audio source, Difference, case navigation, theme, Share      | Presentation only; published media metadata uses the existing read-only media contract                         |
 | Clip subject, its pair and Swap                                              | Presentation only; `r_clip`, `r_vs` and `r_swap` are page state                                                |
 | Phone order, opening pair, stage sentence, prompt strip, point sheet         | Presentation only; `r_sheet` is page state and every figure shown is already in the point's cell               |
@@ -622,8 +630,8 @@ browser playback and difference failure, bilingual layout and 390px overflow.
 发布批准与 full-sweep 或发布资格验收分开。
 页面沿用推理与 AgentX 的两级布局。概览页首将筛选分为基准测试配置（模型、工作负载、引擎）、图表配置（X 与 Y 指标）、对比历史趋势和运行信息。对比历史趋势中的芯片配置最多可选 4 个部署，并可限定日期范围；图表随即按时间顺序绘制各部署的每次运行并标注运行日期，指定的叠加运行中匹配的部署单独成一组，表格、视频和成本说明仍按所选运行显示。运行信息沿用推理页的运行日期和运行选择器：每个正式部署显示其在所选运行或之前的最新运行，运行链接打开对应的 GitHub Actions 运行。图表绘制所选工作负载的全部实测部署：X 轴可选单条视频延迟或每个部署的 GPU 数（见 X-axis metric 一节），所有部署生成的视频时长和帧率相同时，延迟坐标轴的标题会注明这两项；
 Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时生成视频数或每条有效视频的 GPU 能耗；每种硬件及每个叠加运行
-各自绘制 Pareto 前沿。右侧图例可隐藏硬件，没有匹配运行的硬件显示为灰色，并提供部署标签开关和“重置筛选”。图表卡片使用 `ChartSection`，带有共享的图表按钮（PNG 导出、overview API `format=csv` 的 CSV、图例开关和缩放重置），图表标题放在图表说明中，导出的 PNG 也会带上标题。图表下方的 `ResultContext` 页脚与推理页一致，可切换成本层级，并标明固定使用的参与计算 GPU 口径，同时列出更新时间、来源、各硬件 TCO $/chip/hr 价格表（`TcoPriceTable`）及价格来源链接。
-每种硬件、runtime 和运行通道各为一组，各自计算 Pareto 前沿。默认每种硬件只绘制一条无损曲线，即前沿面积最大的一条（`frontierArea`，与推理页每个 SKU 选最优曲线的 hypervolume 规则相同），指定运行单独评选。数据中有两个引擎时，图表配置里的引擎选择器可选「最优」（默认）或单个引擎；曾用于绘制全部引擎的 `r_compare` 仍可传入，但会被忽略。`optimizations.ts` 判定声明的优化项是否有损，未登记的优化项按有损处理；有损曲线不参与评选，存在时图例中的「有损优化」开关可以把它们以虚线加入，并在图例下方列出，例如 “H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)”。每条有损曲线都会带上它的无损对照曲线，即使该引擎不是「最优」：`losslessTwin`（`deployment.ts`）只把有损数据点与同一运行、硬件、引擎、GPU 数量和服务器布局的无损数据点配对，并优先选择相同并发数。无损对照曲线只用于对比，不会作为硬件的代表出现在卡片或视频中。有损曲线下方的说明指出，有损配置以部分画质换取速度，以各配置自身无损运行为基准的评分尚在计划中；其中的“查看画面变化”（`seeChangesPair`，`quality-method.ts`）以卷帘视图播放一个已绘制的有损数据点及其无损对照，并像“在下方对比”一样把对比区滚入视野。指定运行的有损数据点优先，且只与同一运行配对；其次按 B200 和名单顺序，取各硬件的有损代表部署。两个数据点都可能有视频时才显示该操作。目前生产数据没有有损测量单元，因此这部分用 fixture 验证。任何操作第一次让同一 GPU 出现两个引擎时，先弹出共享的引擎对比确认框，此后才按引擎区分点形。图例写明每张 GPU 的无损引擎，例如 “H100 (SGLang)”。有损部署不会作为硬件的代表出现在卡片、视频或证据对比中。悬停数据点时显示共享的精简悬停卡片（`chartHoverCard`）：硬件与引擎、两个坐标轴的数值、GPU、部署和并发数。已存储数据点的卡片顶部显示它在当前 prompt 下的封面。对比区尚未读取该数据点的视频时，卡片先保留封面的位置，并像 `Skeleton` 一样闪动；指针在该数据点上停留 250 ms 后，发起与点击相同的读取，读取完成后封面填入该位置，若该数据点没有封面或读取失败，则收起这一位置；点击该数据点会重新读取。停留到其他数据点上会中止这次读取，它也不计入对比区的加载状态。实时读取的指定运行数据点没有媒体，卡片只显示文字。点击后打开共享的数据点详情面板（`ChartPointDetails`）：日期、两个坐标轴的数值，随后先列能耗、功率和功率上限，再列并发数、参与和分配的 GPU、有效视频数、部署、不在 X 轴上的各项延迟、成本和 Runtime；非官方运行的数据点在两处都会标出运行编号。GitHub Actions 运行链接和“查看遥测”位于面板固定的操作行，无需滚动即可看到；点击“查看遥测”进入部署详情（`r_point`）。同一次点击还会在下方对比区播放该部署的视频（`r_clip`），面板中的“在下方对比”会等对比区所需的视频读取全部完成后，再用 `scrollIntoView({ block: 'nearest' })` 把对比区及其播放控件滚入视野，并让焦点落在对比区上，这样随读取结果出现的 prompt 行不会把对比区挤出视野；仅点击数据点不会滚动页面。只有已存储的数据点（有 `publishedAt`）可能有视频：实时读取的指定运行的数据点画成空心，点击只固定其详情；已存储但没有视频的数据点仍由对比区显示空状态。对比区两侧播放的数据点分别标有“播放中”和“基线”。在读者第一次选择视频之前（点击数据点、“对比”一行、“在下方对比”或“查看画面变化”），其余已存储的数据点会以系列颜色向外扩散的圆环闪动；开启 `prefers-reduced-motion` 时圆环保持静止。圆环位于数据点内部，悬停和缩放引起的重绘不会让它重新开始，PNG 导出也不包含它。数据点和曲线切换到新数据时，与推理页散点图一样用 300 ms 平滑移动；开启 `prefers-reduced-motion` 时直接跳到新位置。移动过程中每一帧都会重绘标记、系列标签和数据点标签，使它们始终贴着数据点。样本组加载时，绘图区显示 `Skeleton`，而不是选择为空时的提示；加载状态只向屏幕阅读器播报。图上已有数据点时重新加载，图表卡片以 `motion-stale` 变暗。这些标记和空心点由自定义图层绘制，它从 ref 读取选择并通过 `D3ChartHandle` 重绘；选择不会进入图表的数据、图层、悬停配置或坐标轴配置，因为其中任何一项变化都会重建图表，并关闭刚刚固定的详情面板。同一图层在每条曲线最后一个前沿点旁绘制系列标签，颜色与曲线一致，文字与图例相同（如“B200 (SGLang)”；有损曲线为虚线描边，指定叠加运行使用 `overlayRunColor`）。系列标签会避开已显示的数据点标签（向右让开或移到其下方），彼此会重叠的每次下移 21 px，并始终留在绘图区内，跟随缩放和平移，也会出现在 PNG 导出中。绘图区窄于 480 px 时，叠加运行只为焦点曲线绘制系列标签，避免手机画面被非官方标签覆盖。开启部署标签时，GPU 数标签只显示在焦点系列上，即播放中、基线和悬停的系列；靠近边缘的标签会移回绘图区内，会与其他标签重叠的则不显示。曲线、数据点、图例、系列标签以及对比区、“对比”一行和读数中的色点使用 VideoGenX 专用配色（`hardware-colors.ts`），每种 GPU 各有浅色和深色主题取值，H100 与 H200 不再共用站点的 NVIDIA 绿色；其他仪表板保持原有配色。详情页页首使用 `DashboardSectionHeader` 并带分享按钮。详情入口在 `history.state` 中做标记，
+各自绘制 Pareto 前沿。右侧图例可隐藏硬件，没有匹配运行的硬件显示为灰色，并提供“对数缩放”开关（Y 轴改用对数刻度）、部署标签开关和“重置筛选”。图例“高级”中的“高对比度”开关与推理页图表一样，为各硬件换用高对比度配色。使用鼠标时，悬停在某一图例项上会让其他硬件的曲线、数据点和系列标签变淡，与推理页图表一致。点击图例项的表格图标（与推理页图例相同），会在对话框中用表格视图的同一张表格列出该硬件的各个部署。图表卡片使用 `ChartSection`，带有共享的图表按钮（PNG 导出、overview API `format=csv` 的 CSV、图例开关和缩放重置）；按钮旁是与推理页相同的“图表/表格”切换，表格视图用共享的 `DataTable`（`VideoResultsTable`）逐行列出图表绘制的部署（含指定运行），数值和写法与图表一致，每行可打开遥测详情，此时不提供 PNG 导出和缩放重置。图表标题放在图表说明中，导出的 PNG 也会带上标题。图表下方的 `ResultContext` 页脚与推理页一致，可切换成本层级，并标明固定使用的参与计算 GPU 口径，同时列出更新时间、来源、各硬件 TCO $/chip/hr 价格表（`TcoPriceTable`）及价格来源链接。
+每种硬件、runtime 和运行通道各为一组，各自计算 Pareto 前沿。默认每种硬件只绘制一条无损曲线，即前沿面积最大的一条（`frontierArea`，与推理页每个 SKU 选最优曲线的 hypervolume 规则相同），指定运行单独评选。数据中有两个引擎时，图表配置里的引擎选择器可选「最优」（默认）或单个引擎；曾用于绘制全部引擎的 `r_compare` 仍可传入，但会被忽略。`optimizations.ts` 判定声明的优化项是否有损，未登记的优化项按有损处理；有损曲线不参与评选，存在时图例中的「有损优化」开关可以把它们以虚线加入，并在图例下方列出，例如 “H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)”。每条有损曲线都会带上它的无损对照曲线，即使该引擎不是「最优」：`losslessTwin`（`deployment.ts`）只把有损数据点与同一运行、硬件、引擎、GPU 数量和服务器布局的无损数据点配对，并优先选择相同并发数。无损对照曲线只用于对比，不会作为硬件的代表出现在卡片或视频中。有损曲线下方的说明指出，有损配置以部分画质换取速度，以各配置自身无损运行为基准的评分尚在计划中；其中的“查看画面变化”（`seeChangesPair`，`quality-method.ts`）以卷帘视图播放一个已绘制的有损数据点及其无损对照，并像“在下方对比”一样把对比区滚入视野。指定运行的有损数据点优先，且只与同一运行配对；其次按 B200 和名单顺序，取各硬件的有损代表部署。两个数据点都可能有视频时才显示该操作。目前生产数据没有有损测量单元，因此这部分用 fixture 验证。任何操作第一次让同一 GPU 出现两个引擎时，先弹出共享的引擎对比确认框，此后才按引擎区分点形。图例写明每张 GPU 的无损引擎，例如 “H100 (SGLang)”。有损部署不会作为硬件的代表出现在卡片、视频或证据对比中。悬停数据点时显示共享的精简悬停卡片（`chartHoverCard`）：硬件与引擎、两个坐标轴的数值、GPU、部署和并发数。已存储数据点的卡片顶部显示它在当前 prompt 下的封面。对比区尚未读取该数据点的视频时，卡片先保留封面的位置，并像 `Skeleton` 一样闪动；指针在该数据点上停留 250 ms 后，发起与点击相同的读取，读取完成后封面填入该位置，若该数据点没有封面或读取失败，则收起这一位置；点击该数据点会重新读取。停留到其他数据点上会中止这次读取，它也不计入对比区的加载状态。实时读取的指定运行数据点没有媒体，卡片只显示文字。点击后打开共享的数据点详情面板（`ChartPointDetails`）：日期、两个坐标轴的数值，随后先列能耗、功率和功率上限，再列并发数、参与和分配的 GPU、有效视频数、部署、不在 X 轴上的各项延迟、成本和 Runtime；非官方运行的数据点在两处都会标出运行编号。GitHub Actions 运行链接和“查看遥测”位于面板固定的操作行，无需滚动即可看到；点击“查看遥测”进入部署详情（`r_point`）。同一次点击还会在下方对比区播放该部署的视频（`r_clip`），面板中的“在下方对比”会等对比区所需的视频读取全部完成后，再用 `scrollIntoView({ block: 'nearest' })` 把对比区及其播放控件滚入视野，并让焦点落在对比区上，这样随读取结果出现的 prompt 行不会把对比区挤出视野；仅点击数据点不会滚动页面。只有已存储的数据点（有 `publishedAt`）可能有视频：实时读取的指定运行的数据点画成空心，点击只固定其详情；已存储但没有视频的数据点仍由对比区显示空状态。对比区两侧播放的数据点分别标有“播放中”和“基线”。在读者第一次选择视频之前（点击数据点、“对比”一行、“在下方对比”或“查看画面变化”），其余已存储的数据点会以系列颜色向外扩散的圆环闪动；开启 `prefers-reduced-motion` 时圆环保持静止。圆环位于数据点内部，悬停和缩放引起的重绘不会让它重新开始，PNG 导出也不包含它。数据点和曲线切换到新数据时，与推理页散点图一样用 300 ms 平滑移动；开启 `prefers-reduced-motion` 时直接跳到新位置。移动过程中每一帧都会重绘标记、系列标签和数据点标签，使它们始终贴着数据点。样本组加载时，图表卡片显示推理页的 `ChartCardSkeleton`（绘图区高度与图表相同），而不是空图表；加载状态只向屏幕阅读器播报。图上已有数据点时重新加载，图表卡片以 `motion-stale` 变暗。这些标记和空心点由自定义图层绘制，它从 ref 读取选择并通过 `D3ChartHandle` 重绘；选择不会进入图表的数据、图层、悬停配置或坐标轴配置，因为其中任何一项变化都会重建图表，并关闭刚刚固定的详情面板。同一图层用推理页图表的曲线标签（`renderLineLabels`）为每条曲线命名：厂商 logo 加与图例相同的文字（如“B200 (SGLang)”），底色为曲线颜色；有损曲线带虚线描边，指定叠加运行使用 `overlayRunColor`。共享的布局让标签彼此不重叠，并避开视频标记和已显示的数据点标签；标签始终留在绘图区内，跟随缩放和平移，也会出现在 PNG 导出中。绘图区窄于 480 px 时，叠加运行只为焦点曲线绘制系列标签，避免手机画面被非官方标签覆盖。开启部署标签时，GPU 数标签只显示在焦点系列上，即播放中、基线和悬停的系列；靠近边缘的标签会移回绘图区内，会与其他标签重叠的则不显示。曲线、数据点、图例、系列标签以及对比区、“对比”一行和读数中的色点使用站点的硬件配色（`useThemeColors`），与推理页图表一致。详情页页首使用 `DashboardSectionHeader` 并带分享按钮。详情入口在 `history.state` 中做标记，
 刷新或前进后页内返回仍会弹出该条目，浏览器后退也会回到原滚动位置；概览在后台保持挂载，视频和图表状态不会丢失。
 详情页分为遥测、有效性、来源三个标签页。功率时间序列不在 History 中：详情页打开时从该部署的产物读取（`use-power-trace.ts`；`format=published`，尚未存储的指定运行用 `format=live`），读取期间以 `Skeleton` 占位；History 记录的有效采样点数量为 0 时不发起读取。未知、已筛除或已隐藏的 `r_point` 回到概览，结果加载后会从 URL 中移除，重新显示该硬件或分享时不会再打开它。“如何解读这些结果”在宽度不小于 768 px 时始终展开，在手机上收成一行默认折叠的说明。尚未采集的指标在“如何解读”中列出，
 不使用占位图表或示意数值。功率无效时不展示功率或能耗结论。
@@ -642,10 +650,11 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 
 成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis` 以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
 任何有效测量请求缺少视频时长，或旧 History 投影没有 `videoSecondsPerHour` 时，上述指标保持为空，不以请求时长代替。每条视频成本仍可在证据充分时计算。
-页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板）只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
+页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板），以及图表“对数缩放”和“高对比度”开关的 `r_log`、`r_hc`（对应推理页的 `i_log`、`i_hc`），只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
 已存储的运行保留其发布批准状态；不在 History 中的运行，通过 `/api/video-runs?run=<id>&format=live` 从其 GitHub 产物实时读取：
 只取每个原生 `h3-results` 配置的最新一次尝试，按显式字节区间读取 JSON 文档，并用 `SHA256SUMS` 和 manifest 身份校验。
 这类条目未经批准，没有 `publishedAt`，也不附带媒体，因此视频面板不显示它们，横幅会注明该运行尚未发布。
+实时读取失败时，页面显示读取失败提示和重试按钮，overview API 返回上游状态码。
 `?unofficialrun=` 参数名不区分大小写，PR 可视化评论中的 `?unofficialRun=` 链接同样有效。指定运行单独放入 overlayCells 和 overlayDeploymentCells；选中期间，即使已批准也不进入正式结果、部署或工作负载构成。两者均保留所有匹配的 GPU 数，不再按 GPU 数量筛选。链接指定了运行但没有 `r_workload` 时，如果该运行在默认工作负载下没有数据点，页面会切换到该运行所测的工作负载（每个运行只切换一次，并像手动选择一样写入 `r_workload`）；overview API 仍使用默认工作负载。
 投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
 或在没有匹配的已批准结果时作为回退。

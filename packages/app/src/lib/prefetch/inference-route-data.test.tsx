@@ -233,6 +233,14 @@ describe('resolveInferenceRoute', () => {
     ).toBe('/infx/inference');
   });
 
+  it('stays on the bare Inference path for unofficial run links', () => {
+    for (const key of ['unofficialRun', 'unofficialrun', 'unofficialRuns', 'unofficialruns']) {
+      expect(
+        resolveInferenceRoute('/infx/inference', new URLSearchParams({ [key]: '46469440686' })),
+      ).toEqual({ page: 'inference', pathname: null, search: `${key}=46469440686` });
+    }
+  });
+
   it.each([
     '/infx/gpu-specs',
     '/infx/submissions',

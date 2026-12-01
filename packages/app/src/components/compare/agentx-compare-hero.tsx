@@ -676,14 +676,10 @@ export function AgentXCompareHero({
                           ))}
                         </svg>
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium leading-tight text-foreground">
+                          <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
                             {locale === 'zh' ? result.titleZh : result.title}
                             {'isNew' in result && result.isNew && (
-                              <NewBadge
-                                data-new-badge={`landing-${result.id}`}
-                                flashing
-                                className="ml-2 align-[-0.125em]"
-                              >
+                              <NewBadge data-new-badge={`landing-${result.id}`} flashing>
                                 {t.newModel}
                               </NewBadge>
                             )}
@@ -733,15 +729,10 @@ export function AgentXCompareHero({
                       />
                     )}
                     <span className="min-w-0">
-                      <span className="block text-sm font-medium leading-tight text-foreground">
+                      <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
                         {ledgerTitle(model.label)}
                         {isNewAgentxModel(model) && (
-                          <NewBadge
-                            data-new-badge="agentx-ledger"
-                            className="ml-2 align-[-0.125em]"
-                          >
-                            {t.newModel}
-                          </NewBadge>
+                          <NewBadge data-new-badge="agentx-ledger">{t.newModel}</NewBadge>
                         )}
                       </span>
                       <span className="mt-1 block text-xs text-muted-foreground">
