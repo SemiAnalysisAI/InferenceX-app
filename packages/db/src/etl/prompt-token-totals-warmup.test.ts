@@ -63,6 +63,19 @@ describe('prompt token totals with a warmup phase', () => {
     });
   });
 
+  it('excludes warmup slices that overlap the start of profiling', () => {
+    // A profiling boundary scrape can start before warmup's last scrape ends.
+    const overlapping = sglangPhase([100, 100, 100], [20, 30, 40], [10, 10, 10], -3);
+    const early = sglangPhase([100, 100], [80, 90], [10, 5], -2);
+    const { promptTokenTotals } = computeChartDataFromMetricPhases(early, overlapping, {
+      framework: 'sglang',
+    });
+    expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({
+      gpu: 0.85,
+      cpu: 0.075,
+    });
+  });
+
   it('matches the totals of the profiling phase alone', () => {
     const withWarmup = computeChartDataFromMetricPhases(profiling, warmup, { framework: 'sglang' });
     const alone = computeChartDataFromMetricPhases(profiling, {}, { framework: 'sglang' });

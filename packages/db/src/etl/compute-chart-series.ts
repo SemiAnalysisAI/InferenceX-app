@@ -68,6 +68,8 @@ interface RawSeries {
   labels?: Record<string, string>;
   stats?: { count?: number };
   timeslices?: RawSlice[];
+  /** Set on warmup-phase series merged into the chart; kept out of token totals. */
+  warmup?: true;
 }
 
 export interface RawMetric {
@@ -128,11 +130,13 @@ export const CHART_METRIC_KEYS = new Set([
 
 function mergePhaseMetrics(profiling: MetricsMap, warmup: MetricsMap): MetricsMap {
   if (Object.keys(warmup).length === 0) return profiling;
-  if (Object.keys(profiling).length === 0) return warmup;
   const out: MetricsMap = {};
   for (const name of new Set([...Object.keys(profiling), ...Object.keys(warmup)])) {
     out[name] = {
-      series: [...(profiling[name]?.series ?? []), ...(warmup[name]?.series ?? [])],
+      series: [
+        ...(profiling[name]?.series ?? []),
+        ...(warmup[name]?.series ?? []).map((s) => ({ ...s, warmup: true as const })),
+      ],
     };
   }
   return out;
@@ -153,18 +157,6 @@ export interface PromptTokenTotals {
 export interface ChartData {
   series: ChartSeries;
   promptTokenTotals: PromptTokenTotals;
-}
-
-/** Earliest timeslice start across ``metrics``, or undefined when none has one. */
-function earliestStartNs(metrics: MetricsMap): number | undefined {
-  let start = Number.POSITIVE_INFINITY;
-  for (const metricMeta of Object.values(metrics)) {
-    for (const s of metricMeta?.series ?? []) {
-      const first = s.timeslices?.[0]?.start_ns;
-      if (typeof first === 'number' && first < start) start = first;
-    }
-  }
-  return Number.isFinite(start) ? start : undefined;
 }
 
 export async function computeChartData(
@@ -194,16 +186,9 @@ export function computeChartDataFromMetricPhases(
   warmup: MetricsMap,
   context: ServerMetricsContext = {},
 ): ChartData {
-  // Warmup slices stay in the chart series but not in the run's token totals,
-  // which must match the profiling window the run reports its rates over.
-  const totalsFromNs = Object.keys(warmup).length > 0 ? earliestStartNs(profiling) : undefined;
-  return buildChartData(
-    mergePhaseMetrics(profiling, warmup),
-    context,
-    true,
-    undefined,
-    totalsFromNs,
-  );
+  // Warmup series stay in the chart but not in the run's token totals, which must
+  // match the profiling window the run reports its rates over.
+  return buildChartData(mergePhaseMetrics(profiling, warmup), context);
 }
 
 const INTRA_ENGINE_SHARD_LABELS = new Set(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank']);
@@ -725,7 +710,6 @@ function buildChartData(
   context: ServerMetricsContext,
   includeMetricSources = true,
   originStartNs?: number,
-  totalsFromNs?: number,
 ): ChartData {
   const { metrics: sourceMetrics, pd: atomPd } = scopeAtomPdToPrefill(rawMetrics);
   const { metrics, rolesUnidentified } = includeMetricSources
@@ -847,14 +831,12 @@ function buildChartData(
   const countTotal = (
     series: readonly RawSeries[] | undefined,
     field: 'total' | 'sum' = 'total',
-  ): number => {
-    const fromT = totalsFromNs === undefined ? Number.NEGATIVE_INFINITY : tOf(totalsFromNs);
-    return resolveComponents(series, tOf, field).reduce(
-      (sum, component) =>
-        sum + component.points.reduce((s, p) => (p.t >= fromT ? s + p.value : s), 0),
-      0,
-    );
-  };
+  ): number =>
+    resolveComponents(
+      series?.filter((s) => !s.warmup),
+      tOf,
+      field,
+    ).reduce((sum, component) => sum + component.points.reduce((s, p) => s + p.value, 0), 0);
   const promptCounters = [
     'vllm:prompt_tokens',
     'sglang:prompt_tokens',

@@ -2137,11 +2137,11 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/etl/compute-chart-series.ts',
-    // Reviewed for version 23: warmup slices stay in the chart series, but the prompt-token totals
+    // Reviewed for version 23: warmup series stay in the chart series, but the prompt-token totals
     // behind the stored cache hit rates count only the profiling window. Served source ids,
     // endpoint URLs and engine labels stay log-style sanitized (documented on
     // /api/v1/trace-server-metrics); the response fields and their semantics are unchanged.
-    sourceSha256: '0aa4e7f53108756761e48670db6b7091677280a94b988e6e4846873145e26f50',
+    sourceSha256: '6233be5909a4f60b6b0a128b9a392004cff7eadc91bad494892fe198733356e0',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
