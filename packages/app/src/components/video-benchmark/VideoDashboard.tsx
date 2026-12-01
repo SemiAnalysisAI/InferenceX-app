@@ -99,7 +99,7 @@ import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
 import { resultsClipPoints } from './results-clips';
 import styles from './results.module.css';
-import { workloadSizeSummary } from './workload-size';
+import { WorkloadSizeInfo } from './WorkloadSizeInfo';
 
 const STRINGS = {
   en: {
@@ -141,13 +141,6 @@ const STRINGS = {
     xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Peak GPU memory'],
     yAxis: 'Y-Axis Metric',
     stepsUnit: 'steps',
-    workloadSize: {
-      tokens: 'latent tokens',
-      forwards: 'DiT forwards',
-      flops: (pflop: number) => `≈${pflop} PFLOP per clip`,
-    },
-    workloadSizeHelp:
-      'Estimated DiT work per clip from the model’s DiT shape: each forward costs 2 × per-token weights × tokens plus 4 × tokens² × attention width × layers. It describes the workload and never ranks results.',
     loading: 'Loading video results…',
     error: 'Could not load video results',
     retry: 'Retry',
@@ -213,13 +206,6 @@ const STRINGS = {
     xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
     yAxis: 'Y 轴指标',
     stepsUnit: '步',
-    workloadSize: {
-      tokens: '个 latent token',
-      forwards: '次 DiT 前向',
-      flops: (pflop: number) => `每条视频约 ${pflop} PFLOP`,
-    },
-    workloadSizeHelp:
-      '按模型的 DiT 结构估算每条视频的 DiT 计算量：每次前向为 2 × 每个 token 经过的参数量 × token 数，再加 4 × token 数² × attention 宽度 × 层数。该数值只描述工作负载，不用于给结果排名。',
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
     retry: '重试',
@@ -494,13 +480,9 @@ export default function VideoDashboard({
   const dayRuns = projection.runs.filter((run) => run.date === projection.run?.date);
   const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
   const shown = (cell: ResultCell) => !hidden.has(cell.point.hardwareKey ?? '');
-  const [workloadLabel, workloadSizeLine] = useMemo(() => {
+  const workloadLabel = useMemo(() => {
     const point = [...namedPoints, ...points].find((p) => p.id === projection.state.workload);
-    const size = point ? resultMetadata(point).size : null;
-    return [
-      point ? workloadSummary(point, s.stepsUnit) : null,
-      size ? workloadSizeSummary(size, s.workloadSize) : null,
-    ];
+    return point ? workloadSummary(point, s.stepsUnit) : null;
   }, [projection.state.workload, points, namedPoints, s]);
   const workloadOptions = useMemo(() => {
     const byId = new Map([...points, ...namedPoints].map((p) => [p.id, p]));
@@ -517,6 +499,20 @@ export default function VideoDashboard({
           : model,
     }));
   }, [options.workloads, points, namedPoints, s]);
+  // Each listed workload's DiT work per clip, named as in the workload menu, so the selected one
+  // can be stated against the others.
+  const workloadSizes = useMemo(() => {
+    const byId = new Map([...points, ...namedPoints].map((p) => [p.id, p]));
+    const sized = workloadOptions.flatMap(({ value, label }) => {
+      const point = byId.get(value);
+      const size = point ? resultMetadata(point).size : null;
+      return size ? [{ value, label, size }] : [];
+    });
+    const selected = sized.find((workload) => workload.value === projection.state.workload);
+    return selected
+      ? { size: selected.size, others: sized.filter((workload) => workload !== selected) }
+      : null;
+  }, [workloadOptions, points, namedPoints, projection.state.workload]);
   const allCells = [...projection.cells, ...projection.overlayCells];
   const deploymentCells = useMemo(
     () => [...projection.deploymentCells, ...projection.overlayDeploymentCells],
@@ -741,15 +737,9 @@ export default function VideoDashboard({
                         data-testid="results-workload-summary"
                       >
                         {workloadLine}
-                      </span>
-                    )}
-                    {workloadLine && workloadSizeLine && (
-                      <span
-                        className="block text-xs max-md:hidden"
-                        data-testid="results-workload-size"
-                        title={s.workloadSizeHelp}
-                      >
-                        {workloadSizeLine}
+                        {workloadSizes && (
+                          <WorkloadSizeInfo {...workloadSizes} testId="results-workload-size" />
+                        )}
                       </span>
                     )}
                   </>
@@ -1182,6 +1172,9 @@ export default function VideoDashboard({
                     {/* Two lines are held before the workload is known, so nothing shifts when it lands. */}
                     <p className="mt-0.5 min-h-8 text-xs font-medium text-muted-foreground">
                       {workloadLine}
+                      {workloadLine && workloadSizes && (
+                        <WorkloadSizeInfo {...workloadSizes} testId="results-phone-workload-size" />
+                      )}
                     </p>
                   </div>
                   <ShareButton />

@@ -80,16 +80,12 @@ export function workloadSize(plan: Json): WorkloadSize | null {
   return { latentTokens: tokens, ditForwards: forwards, ditFlops: forwards * perForward };
 }
 
-export interface WorkloadSizeUnits {
-  tokens: string;
-  forwards: string;
-  flops: (pflop: number) => string;
+/** DiT FLOPs per clip in PFLOP, to three significant digits. */
+export function pflop(size: WorkloadSize): number {
+  return Number((size.ditFlops / 1e15).toPrecision(3));
 }
-/** Tokens, forwards and FLOPs in one line, FLOPs as PFLOP to three significant digits. */
-export function workloadSizeSummary(size: WorkloadSize, units: WorkloadSizeUnits): string {
-  return [
-    `${size.latentTokens.toLocaleString('en-US')} ${units.tokens}`,
-    `${size.ditForwards} ${units.forwards}`,
-    units.flops(Number((size.ditFlops / 1e15).toPrecision(3))),
-  ].join(' · ');
+
+/** How many times `other`'s DiT FLOPs one clip of `size` takes, to two decimals. */
+export function timesOther(size: WorkloadSize, other: WorkloadSize): number {
+  return Number((size.ditFlops / other.ditFlops).toFixed(2));
 }

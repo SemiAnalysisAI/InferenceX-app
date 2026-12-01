@@ -3026,6 +3026,25 @@
           "attempts": 1
         }
       ]
+    },
+    {
+      "spec": "cypress/component/video-workload-size.cy.tsx",
+      "duration": 281,
+      "tests": [
+        {
+          "title": [
+            "WorkloadSizeInfo",
+            "states the selected workload’s DiT work and how it compares with another workload"
+          ],
+          "duration": 147,
+          "attempts": 1
+        },
+        {
+          "title": ["WorkloadSizeInfo", "reads in Chinese on a /zh page"],
+          "duration": 119,
+          "attempts": 1
+        }
+      ]
     }
   ]
 }

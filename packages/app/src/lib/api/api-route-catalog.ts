@@ -1616,7 +1616,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/workload-size.ts',
-    sourceSha256: 'd827700e2b7aa197fc97b6bd6c10405b3b3a9afa92a68c07635570ef6c5c9a52',
+    sourceSha256: '5d3270083d2b9cca8799f5b5b25d2ecb65fdd571d732b3883523ed00029d0305',
     reviewArea: {
       en: 'VideoGenX per-clip workload size: latent tokens, DiT forwards and estimated DiT FLOPs per model.',
       zh: 'VideoGenX 每条视频的 workload 规模：各模型的 latent token 数、DiT 前向次数与估算 DiT 计算量。',

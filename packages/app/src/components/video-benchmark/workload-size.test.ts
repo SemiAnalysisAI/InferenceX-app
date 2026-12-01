@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { workloadSize, workloadSizeSummary } from './workload-size';
+import { pflop, timesOther, workloadSize } from './workload-size';
 
 // Expected values are derived by hand from SGLang's latent shapes and the checkpoints' weight shapes.
 const H3 = {
@@ -42,12 +42,12 @@ describe('workloadSize', () => {
       ditFlops: 132_991_250_595_840_000,
     });
     expect(workloadSize({ ...H3, model_id: 'example/unknown' })).toBeNull();
-    expect(
-      workloadSizeSummary(workloadSize(H3)!, {
-        tokens: 'tokens',
-        forwards: 'forwards',
-        flops: (pflop) => `${pflop} PFLOP`,
-      }),
-    ).toBe('37,710 tokens · 49 forwards · 171 PFLOP');
+  });
+
+  it('states one clip as PFLOP and as a multiple of another workload', () => {
+    const h3 = workloadSize(H3)!;
+    const wan = workloadSize(WAN)!;
+    expect([pflop(h3), pflop(wan)]).toEqual([171, 133]);
+    expect([timesOther(h3, wan), timesOther(wan, h3)]).toEqual([1.29, 0.78]);
   });
 });

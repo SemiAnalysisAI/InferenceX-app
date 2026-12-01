@@ -82,18 +82,19 @@ metadata. Its existing help control shows the full source label, exact source
 point ID. Matching summaries get distinct source-ID suffixes. This is presentation
 only; query IDs and API projection values remain unchanged.
 
-On desktop, the line under the workload summary gives its per-clip DiT work, rule 19 of the
-VideoGenX standard: latent tokens, DiT forwards and estimated PFLOP per clip
-(`workload-size.ts`). Latency alone hides workload size: MiniMax-H3 and Wan2.2 run in 5.17 s and
+An info button at the end of the workload summary opens its per-clip DiT work, rule 19 of the
+VideoGenX standard: latent tokens, DiT forwards and estimated PFLOP per clip, and the PFLOP
+multiple of every other listed workload (`WorkloadSizeInfo.tsx`, `workload-size.ts`). Latency alone hides workload size: MiniMax-H3 and Wan2.2 run in 5.17 s and
 5.06 s, but H3 needs about 1.29× the DiT FLOPs (1.71e17 against 1.33e17). Tokens count video
 plus jointly generated audio latents and exclude prompt text; forwards are steps × guidance
 branches. `ARCHITECTURES` records each model's latent compression, patch, layers, attention width
 and per-token weights from the SGLang revision the published runs used. A model it does not list
-shows no line and returns `metadata.size: null`. Every cell carries `metadata.size`, and the CSV
-repeats it as `latent_tokens`, `dit_forwards` and `dit_flops`. The line is hidden below md, like
-the workload summary.
+shows no button and returns `metadata.size: null`. Every cell carries `metadata.size`, and the CSV
+repeats it as `latent_tokens`, `dit_forwards` and `dit_flops`. The button sits on the desktop
+workload summary and on the phone title's workload line; hover opens it with a mouse, a tap on
+touch.
 
-中文：桌面端在工作负载摘要下方显示该工作负载每条视频的 DiT 计算量（VideoGenX 标准第 19 条）：latent token 数、DiT 前向次数和估算的 PFLOP（`workload-size.ts`）。只看延迟无法看出工作负载的大小：MiniMax-H3 和 Wan2.2 的延迟分别为 5.17 s 和 5.06 s，但 H3 的 DiT 计算量约是 Wan2.2 的 1.29 倍（1.71e17 对 1.33e17）。token 数包括视频和联合生成音频的 latent，不含提示词文本；前向次数为步数 × guidance 分支数。`ARCHITECTURES` 按已发布运行所用的 SGLang 版本，记录每个模型的 latent 压缩倍数、patch、层数、attention 宽度和每个 token 经过的参数量。未列出的模型不显示这一行，`metadata.size` 为 null。每个数据点都带有 `metadata.size`，CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。与工作负载摘要一样，这一行在手机宽度下隐藏。
+中文：工作负载摘要末尾的 ⓘ 按钮展示该工作负载每条视频的 DiT 计算量（VideoGenX 标准第 19 条）：latent token 数、DiT 前向次数和估算的 PFLOP，以及相当于其他已列出工作负载的倍数（`WorkloadSizeInfo.tsx`、`workload-size.ts`）。只看延迟无法看出工作负载的大小：MiniMax-H3 和 Wan2.2 的延迟分别为 5.17 s 和 5.06 s，但 H3 的 DiT 计算量约是 Wan2.2 的 1.29 倍（1.71e17 对 1.33e17）。token 数包括视频和联合生成音频的 latent，不含提示词文本；前向次数为步数 × guidance 分支数。`ARCHITECTURES` 按已发布运行所用的 SGLang 版本，记录每个模型的 latent 压缩倍数、patch、层数、attention 宽度和每个 token 经过的参数量。未列出的模型不显示该按钮，`metadata.size` 为 null。每个数据点都带有 `metadata.size`，CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。按钮位于桌面端的工作负载摘要和手机标题区的工作负载行末尾，鼠标悬停或触屏点按即可打开。
 
 ## X-axis metric
 
@@ -611,7 +612,7 @@ official/unofficial source membership remain unchanged.
 | X and Y metrics, Optimal only, open deployment                               | `r_x`, `r_y`, `r_optimal`, `r_point`; every axis value is in each cell                                         |
 | Engine comparison, Lossy optimizations                                       | `r_lossy` (`r_compare` is retired and ignored); presentation only, every cell carries `metadata.optimizations` |
 | Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`                             |
-| Workload size line                                                           | `metadata.size` in each cell; CSV `latent_tokens`, `dit_forwards`, `dit_flops`                                 |
+| Workload size info button                                                    | `metadata.size` in each cell; CSV `latent_tokens`, `dit_forwards`, `dit_flops`                                 |
 | Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; resolved params are participating and null                           |
 | Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                     |
 | Deployment labels, legend-row highlight, detail tab, pinned point            | Presentation only                                                                                              |
