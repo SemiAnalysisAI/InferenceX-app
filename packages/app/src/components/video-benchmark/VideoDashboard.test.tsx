@@ -151,6 +151,23 @@ const openPoint = async (hardware: string, overlay = false) => {
   );
 };
 const toggleHardware = (hardware: string) => click(get(`label[for="checkbox-${hardware}"]`));
+/** A chart point as its table row names it: "b200", or "b200 · unofficial" for a named run. */
+const drawnChip = (point: HTMLElement) =>
+  point.dataset.overlay === 'true'
+    ? `${point.dataset.hardware} · unofficial`
+    : point.dataset.hardware;
+const tableRows = (table: Element) => $$<HTMLTableRowElement>('tbody tr', table);
+const rowChip = (row: HTMLTableRowElement) => row.cells[0].textContent.toLowerCase();
+/** The Y axis ticks from the bottom up: each one's value and its distance from the plot's top. */
+const yTicks = () =>
+  $$('[data-testid="video-results-chart"] .y-axis .tick').map((tick) => ({
+    value: Number(tick.textContent),
+    top: Number(/,(?<top>[\d.]+)\)/u.exec(tick.getAttribute('transform')!)!.groups!.top),
+  }));
+const fillOf = (hardware: string) =>
+  get(
+    `[data-testid="video-results-chart"] .dot-group[data-hardware="${hardware}"] .visible-shape`,
+  ).getAttribute('fill');
 const chooseEngine = (label: string) =>
   click(contains('button', label, get('[data-testid="results-engine"]')));
 const plottedY = (hardware: string) =>
@@ -262,9 +279,9 @@ describe('VideoGenX Results', () => {
       ),
     );
     expect(get('[role="status"]').textContent).toContain('Loading video results');
-    // The plot waits under a skeleton, never under the note for an empty selection.
+    // The chart card waits as a skeleton, never as an empty chart.
     expect(isVisible(get('[data-testid="video-results-chart-skeleton"]'))).toBe(true);
-    expect(text('[data-testid="video-results-chart"]')).not.toContain('No visible hardware');
+    expect(document.querySelector('[data-testid="video-results-chart"]')).toBeNull();
     expect(isVisible(get('[data-testid="video-results"]'))).toBe(true);
     expect(history.calls).toHaveLength(0);
     focusFirstControl(false);
@@ -766,13 +783,12 @@ describe('VideoGenX Results', () => {
     expect(text('[data-testid="results-lossy-key"]')).toContain(
       'B200 (NVIDIA Sol Engine · FirstBlockCache + Sol-Attn)',
     );
-    // A lossy line's pill is a dashed outline, named by its optimisations.
+    // A lossy line's pill has a dashed outline and is named by its optimisations.
     const lossyPills = $$('[data-series-pill][data-lossy="true"]');
     expect(lossyPills.length).toBeGreaterThanOrEqual(1);
     expect(lossyPills[0].textContent).toContain('B200 · ');
     const outline = get('rect', lossyPills[0]);
     expect(outline.getAttribute('stroke-dasharray')).toBe('3 2');
-    expect(outline.getAttribute('fill')).toBe('var(--card)');
   });
 
   it('plays the config picked in the Compare row against its default pairing', async () => {
@@ -990,5 +1006,71 @@ describe('VideoGenX Results', () => {
     toggleHardware('b200');
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect($('[data-testid="video-results-detail"]')).toBeNull();
+  });
+
+  it('lists the plotted deployments, a named run’s included, in the Table view', async () => {
+    await mount({
+      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
+      editPage: addNamedRun,
+    });
+    await eventually(() => expect(points('[data-overlay="true"]')).toHaveLength(1));
+    const drawn = points().map(drawnChip).toSorted();
+    const named = datum<{ key: string }>(points('[data-overlay="true"]')[0]).key;
+    click(get('[data-testid="results-table-view-btn"]'));
+    const rows = await eventually(() => tableRows(get('[data-testid="video-results-table"]')));
+    expect($('[data-testid="video-results-chart"]')).toBeNull();
+    expect(rows.map(rowChip).toSorted()).toEqual(drawn);
+    click(
+      get(
+        '[data-testid="video-results-table-telemetry"]',
+        rows.find((row) => rowChip(row) === 'b200 · unofficial'),
+      ),
+    );
+    await eventually(() => expect(searchParam('r_point')).toBe(named));
+    expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
+  });
+
+  it('lists one hardware’s deployments, a named run’s included, from its legend row', async () => {
+    await mount({
+      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
+      editPage: addNamedRun,
+    });
+    await eventually(() => expect(points('[data-overlay="true"]')).toHaveLength(1));
+    const drawn = hardwarePoints('b200').map(drawnChip).toSorted();
+    click(get('[data-testid="legend-points-b200"]'));
+    const dialog = await eventually(() => get('[data-testid="results-legend-points-dialog"]'));
+    expect(text('[data-testid="results-legend-points-dialog"] h2')).toBe('B200');
+    expect(tableRows(dialog).map(rowChip).toSorted()).toEqual(drawn);
+    expect(drawn).toContain('b200 · unofficial');
+    click(get('[data-testid="video-results-table-telemetry"]', dialog));
+    await eventually(() => expect($('[data-testid="results-legend-points-dialog"]')).toBeNull());
+    expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
+  });
+
+  it('plots the Y axis on a log scale from the legend switch', async () => {
+    await mount();
+    // A linear axis starts at zero.
+    await eventually(() => expect(yTicks()[0].value).toBe(0));
+    click(get('label[for="video-results-log-scale"]'));
+    // A log axis has no zero, and the same step takes less room the higher it sits.
+    await eventually(() => {
+      const [first, second, third] = yTicks();
+      expect(first.value).toBeGreaterThan(0);
+      expect(second.value - first.value).toBe(third.value - second.value);
+      expect(first.top - second.top).toBeGreaterThan(second.top - third.top);
+    });
+    // The switch lives in the page URL, so a shared link carries it and Back undoes it.
+    expect(searchParam('r_log')).toBe('1');
+    popstate('?r_y=videosPerGpuHour');
+    await eventually(() => expect(yTicks()[0].value).toBe(0));
+  });
+
+  it('recolours the hardware from High Contrast under the legend’s Advanced controls', async () => {
+    await mount();
+    const standard = await eventually(() => fillOf('b200'));
+    click(contains('button', 'Advanced'));
+    click(await eventually(() => get('label[for="video-results-high-contrast"]')));
+    await eventually(() => expect(fillOf('b200')).not.toBe(standard));
+    expect(searchParam('r_hc')).toBe('1');
   });
 });

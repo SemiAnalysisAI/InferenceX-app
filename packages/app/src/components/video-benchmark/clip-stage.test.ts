@@ -54,8 +54,17 @@ const b200Cell = (precision: string, runId: string, p50: number, engine = 'vllm-
 describe('clip stage', () => {
   it('rewrites only its own URL keys and reads an unknown view as Wipe', () => {
     const search = stageSearch(
-      { prompt: 'crane', view: 'wipe', clip: null, vs: null, swap: false, sheet: null },
-      '?r_y=videosPerGpuHour&r_view=side&r_clip=1:old&r_vs=h200&r_swap=1',
+      {
+        prompt: 'crane',
+        view: 'wipe',
+        clip: null,
+        vs: null,
+        swap: false,
+        sheet: null,
+        log: false,
+        hc: false,
+      },
+      '?r_y=videosPerGpuHour&r_view=side&r_clip=1:old&r_vs=h200&r_swap=1&r_log=1&r_hc=1',
     );
     expect(Object.fromEntries(search)).toEqual({ r_y: 'videosPerGpuHour', r_prompt: 'crane' });
     expect(parseStage('?r_view=zoom&r_prompt=')).toEqual({
@@ -65,6 +74,8 @@ describe('clip stage', () => {
       vs: null,
       swap: false,
       sheet: null,
+      log: false,
+      hc: false,
     });
     const clip = stageSearch(
       {
@@ -74,6 +85,8 @@ describe('clip stage', () => {
         vs: null,
         swap: false,
         sheet: null,
+        log: true,
+        hc: true,
       },
       '',
     );
@@ -84,6 +97,8 @@ describe('clip stage', () => {
       vs: null,
       swap: false,
       sheet: null,
+      log: true,
+      hc: true,
     });
   });
 
