@@ -38,7 +38,8 @@ export interface ResultsState {
   duration: number | null;
   mode: string | null;
   steps: number | null;
-  gpuCount: number | null;
+  /** Retired GPU-count filter: every GPU count shows, and the API still reports `gpuCount: null`. */
+  gpuCount: null;
   /** Limits cells to one engine; null keeps every engine. */
   engine: string | null;
   /** Also plot lossy-optimization series; they never compete for a hardware's default line. */
@@ -537,9 +538,6 @@ export function resultProjection(
   const deploymentCells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
     resultCell(p, state),
   );
-  const cells = deploymentCells.filter(
-    (p) => state.gpuCount === null || p.point.participating === state.gpuCount,
-  );
   const overlayDeploymentCells = latest(
     namedMatches.filter(
       (p) =>
@@ -548,9 +546,6 @@ export function resultProjection(
         !state.hidden.includes(p.hardwareKey ?? ''),
     ),
   ).map((p) => resultCell(p, state));
-  const overlayCells = overlayDeploymentCells.filter(
-    (cell) => state.gpuCount === null || cell.point.participating === state.gpuCount,
-  );
   const workloadMix = latest(
     qualified.filter((point) => {
       const m = resultMetadata(point);
@@ -561,7 +556,6 @@ export function resultProjection(
         (point.workloadKey === workloadKey
           ? shownRuns.has(point.runId)
           : state.date === null || day === null || (m.date !== null && m.date <= day)) &&
-        (state.gpuCount === null || point.participating === state.gpuCount) &&
         !state.hidden.includes(point.hardwareKey ?? '') &&
         point.runId !== state.unofficialRun
       );
@@ -573,8 +567,8 @@ export function resultProjection(
       workload: workloadKey === null ? state.workload : workloads.get(workloadKey)!.key,
       configs,
     },
-    cells,
-    overlayCells,
+    cells: deploymentCells,
+    overlayCells: overlayDeploymentCells,
     deploymentCells,
     overlayDeploymentCells,
     allCells: deploymentCells,

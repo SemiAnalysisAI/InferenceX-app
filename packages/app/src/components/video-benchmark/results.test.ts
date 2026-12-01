@@ -140,9 +140,6 @@ describe('VideoGenX results contract', () => {
     );
     expect(resultProjection([official], { ...state(), engine: 'different' }).cells).toEqual([]);
     expect(resultProjection([official], { ...state(), mode: 'i2v' }).cells).toEqual([]);
-    expect(
-      resultProjection([official, overlay], { ...state(), gpuCount: 2 }).deploymentCells,
-    ).toHaveLength(2);
   });
 
   it('keeps an exact unapproved overlay out of official cells, options for other runs and aggregates', () => {
@@ -168,7 +165,6 @@ describe('VideoGenX results contract', () => {
     expect(JSON.stringify(result)).not.toContain('other:c1');
     for (const filter of [
       { hidden: ['b200'] },
-      { gpuCount: 2 },
       { engine: 'other' },
       { model: 'other' },
       { resolution: '1×1' },
@@ -186,7 +182,7 @@ describe('VideoGenX results contract', () => {
     expect(cleared.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
   });
 
-  it('retains every named-run GPU count for deployment charts while filtering cards and tables', () => {
+  it('retains every named-run GPU count for deployment charts', () => {
     const official = { ...eligible, id: 'official:c1', runId: '100', results: evidence() };
     const named = [2, 4].map((participating) => ({
       ...official,
@@ -196,12 +192,8 @@ describe('VideoGenX results contract', () => {
       approved: false,
       participating,
     }));
-    const selection = { ...state(), unofficialRun: '200', gpuCount: 4 };
+    const selection = { ...state(), unofficialRun: '200' };
     const result = resultProjection([official], selection, named);
-    expect(result.overlayCells.map((cell) => cell.point.id)).toEqual(['named:4g']);
-    expect(result.overlayDeploymentCells).toEqual(
-      resultProjection([official], { ...selection, gpuCount: null }, named).overlayCells,
-    );
     expect(result.overlayDeploymentCells.map((cell) => cell.point.participating)).toEqual([2, 4]);
     expect(result.overlayDeploymentCells.every((cell) => cell.overlay)).toBe(true);
     expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
