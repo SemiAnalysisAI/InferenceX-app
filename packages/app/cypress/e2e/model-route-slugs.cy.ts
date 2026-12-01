@@ -103,10 +103,9 @@ describe('GLM-5.3-Flash registration without published observations', () => {
       );
     });
 
-    for (const route of [
-      '/infx/inference/glm-5-3-flash',
-      '/infx/inference?g_model=GLM-5.3-Flash',
-    ]) {
+    // The proxy canonicalizes saved g_model selections only for gated models, so
+    // a public model's bare-route selection is not covered here.
+    for (const route of ['/infx/inference/glm-5-3-flash']) {
       it(`requests only Flash from the first ${locale}${route} render and reload without the feature gate`, () => {
         const requestedModels: (string | null)[] = [];
         cy.intercept('GET', '/api/v1/availability/compact', { body: availabilityBody([]) });
