@@ -51,6 +51,7 @@ import type {
   InferenceDisplayContextType,
   InferenceFiltersContextType,
   PowerCompare,
+  RenderableGraph,
   TokenRevenuePriceSource,
 } from '@/components/inference/types';
 import {
@@ -961,13 +962,6 @@ export function InferenceProvider({
     },
     [activeTab, selectedModel, markScopePick, setSelectedPrecisions, clearScopedSelectionOnChange],
   );
-  const setSelectedYAxisMetricAndClear = useCallback(
-    (v: string) => {
-      setSelectedYAxisMetric(v);
-      clearPresetOnChange();
-    },
-    [setSelectedYAxisMetric, clearPresetOnChange],
-  );
   const setSelectedGPUsAndClear = useCallback(
     (next: string[]): boolean => {
       gpuSelectionChosenRef.current = true;
@@ -1088,13 +1082,14 @@ export function InferenceProvider({
     remove: removeDateRaw,
   } = useChartToggleSet();
 
-  const hwFilteredPoints = useMemo(
-    () =>
-      graphs.flatMap((graph) =>
+  const hwPointsOf = useCallback(
+    (charted: RenderableGraph[]) =>
+      charted.flatMap((graph) =>
         graph.data.filter((point) => effectivePrecisions.includes(point.precision)),
       ),
-    [graphs, effectivePrecisions],
+    [effectivePrecisions],
   );
+  const hwFilteredPoints = useMemo(() => hwPointsOf(graphs), [hwPointsOf, graphs]);
   const hwSelectablePoints = useMemo(
     () => selectionPoints.filter((point) => effectivePrecisions.includes(point.precision)),
     [selectionPoints, effectivePrecisions],
@@ -1225,39 +1220,37 @@ export function InferenceProvider({
     [activeHwTypes, selectableHwTypes, comparisonExclusion, consentSupported],
   );
 
-  const bestHwTypes = useMemo(() => {
-    const wantedType = selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e';
-    const graph = graphs.find((candidate) => candidate.chartDefinition.chartType === wantedType);
-    if (!graph) return hwTypesWithData;
-    const tableCandidates = graph.tableData?.filter((point) =>
-      effectivePrecisions.includes(point.precision),
-    );
-    const unrankedHwTypes = tableCandidates
-      ? new Set(tableCandidates.map(extractHwKey))
-      : hwTypesWithData;
-    const direction =
-      graph.chartDefinition[
-        `${selectedYAxisMetric}_roofline` as keyof typeof graph.chartDefinition
-      ];
-    if (
-      direction !== 'upper_right' &&
-      direction !== 'upper_left' &&
-      direction !== 'lower_left' &&
-      direction !== 'lower_right'
-    ) {
-      return unrankedHwTypes;
-    }
-    const best = bestSeriesPerSku(skuColumns(graph.data), direction, effectivePrecisions);
-    if (best.size === 0) return unrankedHwTypes;
-    return tableCandidates ? withUnrankedSkus(best, graph.data, tableCandidates) : best;
-  }, [
-    graphs,
-    hwTypesWithData,
-    selectedXAxisMode,
-    selectedYAxisMetric,
-    effectivePrecisions,
-    extractHwKey,
-  ]);
+  const bestHwTypesOf = useCallback(
+    (charted: RenderableGraph[], metric: string, withData: Set<string>): Set<string> => {
+      const wantedType = selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e';
+      const graph = charted.find((candidate) => candidate.chartDefinition.chartType === wantedType);
+      if (!graph) return withData;
+      const tableCandidates = graph.tableData?.filter((point) =>
+        effectivePrecisions.includes(point.precision),
+      );
+      const unrankedHwTypes = tableCandidates
+        ? new Set(tableCandidates.map(extractHwKey))
+        : withData;
+      const direction =
+        graph.chartDefinition[`${metric}_roofline` as keyof typeof graph.chartDefinition];
+      if (
+        direction !== 'upper_right' &&
+        direction !== 'upper_left' &&
+        direction !== 'lower_left' &&
+        direction !== 'lower_right'
+      ) {
+        return unrankedHwTypes;
+      }
+      const best = bestSeriesPerSku(skuColumns(graph.data), direction, effectivePrecisions);
+      if (best.size === 0) return unrankedHwTypes;
+      return tableCandidates ? withUnrankedSkus(best, graph.data, tableCandidates) : best;
+    },
+    [selectedXAxisMode, effectivePrecisions, extractHwKey],
+  );
+  const bestHwTypes = useMemo(
+    () => bestHwTypesOf(graphs, selectedYAxisMetric, hwTypesWithData),
+    [bestHwTypesOf, graphs, selectedYAxisMetric, hwTypesWithData],
+  );
 
   const setBestPerSkuAndApply = useCallback(
     (enabled: boolean, options?: { applySelection?: boolean }) => {
@@ -1411,16 +1404,29 @@ export function InferenceProvider({
   const lastHwResetModelRef = useRef(selectedModel);
   // PowerX Energy per token opens without H200: its joules per token flatten every other chip.
   const powerXSurface = usePowerXSurface();
-  const hideH200 = powerXSurface && powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
+  const hidesH200 = useCallback(
+    (metric: string, compare: PowerCompare) =>
+      powerXSurface && powerXViewFor(metric, compare) === 'energy',
+    [powerXSurface],
+  );
+  const hideH200 = hidesH200(selectedYAxisMetric, powerCompare);
   const lastHideH200Ref = useRef(hideH200);
   const automaticHardware = useCallback(
-    (hardware: Set<string>) => {
+    (hardware: Set<string>, withoutH200 = hideH200) => {
       const defaults = defaultInferenceHardware(selectedModel, hardware);
-      if (!hideH200) return defaults;
+      if (!withoutH200) return defaults;
       const shown = new Set([...defaults].filter((key) => !hardwareKeyMatchesBase(key, 'h200')));
       return shown.size > 0 ? shown : defaults;
     },
     [selectedModel, hideH200],
+  );
+  /** What the hardware defaults select from `candidates`, before engine exclusions. */
+  const defaultHwSelection = useCallback(
+    (candidates: Set<string>, withoutH200: boolean) =>
+      activeTab === 'inference' && !hardwareDefaultsOverridden
+        ? automaticHardware(candidates, withoutH200)
+        : candidates,
+    [activeTab, hardwareDefaultsOverridden, automaticHardware],
   );
 
   // Other effects may rebuild the same selection as a new Set; the request holds while keys match.
@@ -1506,11 +1512,10 @@ export function InferenceProvider({
         return;
       }
     }
-    const candidates = bestPerSku ? bestHwTypes : selectableHwTypes;
-    const automaticSelection =
-      activeTab === 'inference' && !hardwareDefaultsOverridden
-        ? automaticHardware(candidates)
-        : candidates;
+    const automaticSelection = defaultHwSelection(
+      bestPerSku ? bestHwTypes : selectableHwTypes,
+      hideH200,
+    );
     if (exclusion) {
       const { result, droppedGroups } = resolveHwSelection(automaticSelection, previousSelection);
       setActiveHwTypes(result);
@@ -1534,10 +1539,61 @@ export function InferenceProvider({
     exclusion,
     pendingActiveHwTypes,
     resolveHwSelection,
-    activeTab,
     hardwareDefaultsOverridden,
-    automaticHardware,
+    defaultHwSelection,
   ]);
+
+  /**
+   * The hardware the effect above settles on once the chart shows `metric` and `compare`. A view
+   * switch applies it in the same update, so the new view renders once with its own hardware
+   * instead of first with the previous view's. Null when the switch keeps the selection, or when
+   * the effect decides from state only it tracks; the effect still runs and has the last word.
+   */
+  const hwSelectionAfter = useCallback(
+    (metric: string, compare: PowerCompare): Set<string> | null => {
+      if (pendingHwFilterRef.current || pendingActiveHwTypes || selectableHwTypes.size === 0)
+        return null;
+      if (presetHwFilterRef.current || lastHwResetKeyRef.current !== hwResetKey) return null;
+      if (requestedHwKeysRef.current && requestedHwActiveRef.current && !bestPerSku) return null;
+      const withoutH200 = hidesH200(metric, compare);
+      if (!bestPerSku && (hardwareDefaultsOverridden || lastHideH200Ref.current === withoutH200))
+        return null;
+      const charted = graphsForMetric(metric, compare);
+      if (!charted) return null;
+      const selection = defaultHwSelection(
+        bestPerSku
+          ? bestHwTypesOf(charted, metric, new Set(hwPointsOf(charted).map(extractHwKey)))
+          : selectableHwTypes,
+        withoutH200,
+      );
+      return exclusion ? resolveHwSelection(selection).result : selection;
+    },
+    [
+      pendingActiveHwTypes,
+      selectableHwTypes,
+      hwResetKey,
+      bestPerSku,
+      hidesH200,
+      hardwareDefaultsOverridden,
+      graphsForMetric,
+      defaultHwSelection,
+      bestHwTypesOf,
+      hwPointsOf,
+      extractHwKey,
+      exclusion,
+      resolveHwSelection,
+    ],
+  );
+  const setSelectedYAxisMetricAndClear = useCallback(
+    (metric: string, compare: PowerCompare = powerCompare) => {
+      setSelectedYAxisMetric(metric);
+      setPowerCompare(compare);
+      clearPresetOnChange();
+      const hardware = hwSelectionAfter(metric, compare);
+      if (hardware) setActiveHwTypes(hardware);
+    },
+    [powerCompare, clearPresetOnChange, hwSelectionAfter, setActiveHwTypes],
+  );
 
   useEffect(() => {
     if (!availabilitySettled || !scenarioResolved || selectedGPUs.length === 0) return;
@@ -1877,6 +1933,7 @@ export function InferenceProvider({
       hardwareConfig,
       graphs,
       graphsForMetric,
+      hwSelectionAfter,
       selectionPoints,
       loading,
       refreshing,
@@ -1896,6 +1953,7 @@ export function InferenceProvider({
       hardwareConfig,
       graphs,
       graphsForMetric,
+      hwSelectionAfter,
       selectionPoints,
       loading,
       refreshing,

@@ -5,6 +5,26 @@ import {
   reconcileRememberingHidden,
   resolveAvailableSelection,
 } from '@/hooks/useChartContext';
+import { nextSelection } from '@/hooks/useTogglableSet';
+
+describe('nextSelection', () => {
+  it('keeps the current Set for an update that holds the same items', () => {
+    const current = new Set(['h100', 'b200']);
+    expect(nextSelection(current, new Set(['b200', 'h100']))).toBe(current);
+    expect(nextSelection(current, (prev) => new Set(prev))).toBe(current);
+  });
+
+  it('takes an update whose items differ', () => {
+    const current = new Set(['h100', 'b200']);
+    const next = new Set(['h100']);
+    expect(nextSelection(current, next)).toBe(next);
+    expect([...nextSelection(current, (prev) => new Set([...prev, 'a100']))]).toEqual([
+      'h100',
+      'b200',
+      'a100',
+    ]);
+  });
+});
 
 describe('reconcileActiveSet', () => {
   it('initializes with all available items when no previous selection', () => {

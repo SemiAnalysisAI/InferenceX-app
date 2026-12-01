@@ -110,6 +110,32 @@ export function withUncachedQualifier(text: unknown, locale: 'en' | 'zh'): strin
 }
 
 /**
+ * Remembers the latest value computed from each `source` object, for as long as that object lives.
+ * A page that mounts a fresh provider over rows the query cache still holds (Inference to PowerX
+ * and back) reads the chart points built before instead of transforming the rows again. The
+ * values are shared between mounts, so nothing may change them in place.
+ */
+function sharedBySource<Source extends object, Value>() {
+  const latest = new WeakMap<Source, { inputs: readonly unknown[]; value: Value }>();
+  return (source: Source, inputs: readonly unknown[], compute: () => Value): Value => {
+    const held = latest.get(source);
+    if (held && held.inputs.every((input, index) => input === inputs[index])) return held.value;
+    const value = compute();
+    latest.set(source, { inputs, value });
+    return value;
+  };
+}
+/** A row as charted: under the date its curve is drawn at, next to the date it ran. */
+type ChartRow = BenchmarkRow & { actualDate: string };
+const sharedChartRows = sharedBySource<BenchmarkRow[], ChartRow[]>();
+const sharedChartData = sharedBySource<ChartRow[], ReturnType<typeof transformBenchmarkRows>>();
+/**
+ * The graphs last built by each builder. A view switch asks for the next view's graphs before it
+ * renders, to pick its hardware; the render then reads them here instead of building them again.
+ */
+const sharedGraphs = sharedBySource<object, RenderableGraph[]>();
+
+/**
  * The benchmarks queries `useChartData` runs. `base` reads the chart rows, `latest` starts the
  * latest rows while the sequence resolves and `run` reads a contested run's own rows.
  */
@@ -301,7 +327,13 @@ export function useChartData(
       date: selectedRunDate ?? benchmarkCurveDate(r),
       actualDate: r.date,
     }));
-    if (comparisonDates.length === 0) return mainRows;
+    if (comparisonDates.length === 0) {
+      return sharedChartRows(
+        allRows,
+        [selectedScenario, selectedRunDate, overviewHistoryPair?.currentConfigKey],
+        () => mainRows,
+      );
+    }
     const extraRows = comparisonQueries.flatMap((q, i) => {
       const filtered = filterOverviewHistoryRows(
         (q.data ?? []).filter(seqFilter),
@@ -332,13 +364,18 @@ export function useChartData(
         chartData: [] as InferenceData[][],
         hardwareConfig: {} as HardwareConfig,
       };
-    return transformBenchmarkRows(
+    return sharedChartData(
       rows,
-      selectedPercentile,
-      tcoBasis,
-      tokenBasis,
-      chipBasis,
-      modelSystemPower,
+      [selectedPercentile, tcoBasis, tokenBasis, chipBasis, modelSystemPower],
+      () =>
+        transformBenchmarkRows(
+          rows,
+          selectedPercentile,
+          tcoBasis,
+          tokenBasis,
+          chipBasis,
+          modelSystemPower,
+        ),
     );
   }, [rows, selectedPercentile, tcoBasis, tokenBasis, chipBasis, modelSystemPower]);
 
@@ -570,12 +607,8 @@ export function useChartData(
       chipBasis,
     ],
   );
-  const stableChartDefinitions = useMemo(
-    () => chartDefinitionsFor(selectedYAxisMetric),
-    [chartDefinitionsFor, selectedYAxisMetric],
-  );
 
-  type Definitions = typeof stableChartDefinitions;
+  type Definitions = ReturnType<typeof chartDefinitionsFor>;
   const graphsFor = useCallback(
     (metric: string, compare: PowerCompare, definitions: Definitions) => {
       if (chartData.length === 0 && loading) return [];
@@ -663,15 +696,17 @@ export function useChartData(
       quickFilters,
     ],
   );
-  const graphs: RenderableGraph[] = useMemo(
-    () => graphsFor(selectedYAxisMetric, powerCompare, stableChartDefinitions),
-    [graphsFor, selectedYAxisMetric, powerCompare, stableChartDefinitions],
-  );
-  /** The graphs another metric would draw over the loaded rows, built as `graphs` is. */
+  /** The graphs a metric draws over the loaded rows. */
   const graphsForMetric = useCallback(
     (metric: string, compare: PowerCompare): RenderableGraph[] =>
-      graphsFor(metric, compare, chartDefinitionsFor(metric)),
+      sharedGraphs(graphsFor, [metric, compare, chartDefinitionsFor], () =>
+        graphsFor(metric, compare, chartDefinitionsFor(metric)),
+      ),
     [graphsFor, chartDefinitionsFor],
+  );
+  const graphs = useMemo(
+    () => graphsForMetric(selectedYAxisMetric, powerCompare),
+    [graphsForMetric, selectedYAxisMetric, powerCompare],
   );
 
   const selectionPoints = useMemo(

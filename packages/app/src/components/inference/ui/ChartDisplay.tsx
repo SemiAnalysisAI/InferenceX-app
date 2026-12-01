@@ -336,8 +336,15 @@ export default function ChartDisplay({
     return noteInferenceChartLeft;
   }, []);
   const queryClient = useQueryClient();
-  const { graphs, graphsForMetric, loading, refreshing, error, dateRangeAvailableDates } =
-    useInferenceData();
+  const {
+    graphs,
+    graphsForMetric,
+    hwSelectionAfter,
+    loading,
+    refreshing,
+    error,
+    dateRangeAvailableDates,
+  } = useInferenceData();
   const {
     selectedGPUs,
     selectedPrecisions,
@@ -396,8 +403,8 @@ export default function ChartDisplay({
   const setPowerXActivePoint = useSetPowerXActivePoint();
   const setPowerXSelection = useCallback(
     (next: PowerXSelection) => {
-      if (next.metric !== selectedYAxisMetric) setSelectedYAxisMetric(next.metric);
-      if (next.compare !== powerCompare) setPowerCompare(next.compare);
+      if (next.metric !== selectedYAxisMetric) setSelectedYAxisMetric(next.metric, next.compare);
+      else if (next.compare !== powerCompare) setPowerCompare(next.compare);
       // A new view or boundary drops the pinned readout point.
       setPowerXActivePoint?.('clear');
     },
@@ -1015,7 +1022,10 @@ export default function ChartDisplay({
       if (!graph) return null;
       return {
         rows: [...graph.data, ...(graph.clippedData ?? []).map((entry) => entry.point)],
-        shownHwTypes: localOfficialOverride ?? activeHwTypes,
+        shownHwTypes:
+          hwSelectionAfter(POWER_TIMELINE_METRIC_KEY, compare) ??
+          localOfficialOverride ??
+          activeHwTypes,
       };
     },
     [
@@ -1026,6 +1036,7 @@ export default function ChartDisplay({
       selectedDateRange.startDate,
       graphsForMetric,
       selectedXAxisMode,
+      hwSelectionAfter,
       localOfficialOverride,
       activeHwTypes,
     ],

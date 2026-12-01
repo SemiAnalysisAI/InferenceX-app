@@ -166,6 +166,7 @@ export function createMockInferenceContextValues(
   const hwConfig = createMockHardwareConfig();
   return {
     graphsForMetric: () => null,
+    hwSelectionAfter: () => null,
     selectionPoints: [],
     activeHwTypes: new Set(['h100', 'b200', 'b200_trt', 'mi300x', 'h200']),
     hwTypesWithData: new Set(['h100', 'b200', 'b200_trt', 'mi300x', 'h200']),

@@ -380,6 +380,11 @@ export interface InferenceDataContextType {
    * that metric reads rows on a different token basis than the loaded ones.
    */
   graphsForMetric: (metric: string, compare: PowerCompare) => RenderableGraph[] | null;
+  /**
+   * The hardware a switch to `metric` and `compare` selects, applied with the switch itself.
+   * Null when the switch keeps the current selection.
+   */
+  hwSelectionAfter: (metric: string, compare: PowerCompare) => Set<string> | null;
   selectionPoints: InferenceData[];
   loading: boolean;
   refreshing: boolean;
@@ -480,7 +485,8 @@ export interface InferenceActionsContextType {
   setSelectedModel: (model: Model) => void;
   setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;
-  setSelectedYAxisMetric: (metric: string) => void;
+  /** `compare` switches the power comparison in the same update; omitted, it stays as it is. */
+  setSelectedYAxisMetric: (metric: string, compare?: PowerCompare) => void;
   setTokenRevenuePriceSource: (source: TokenRevenuePriceSource) => void;
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
