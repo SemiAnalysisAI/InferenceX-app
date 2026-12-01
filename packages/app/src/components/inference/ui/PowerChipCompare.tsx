@@ -62,7 +62,6 @@ const STRINGS = {
     outOfRange: (labels: string) => `Not benchmarked near this interactivity: ${labels}`,
     measured: 'Measured',
     modeled: 'Modeled (hatched)',
-    pinned: 'Pinned',
     pinnedPoint: (conc: number) => `Pinned to c${conc} · click to follow Compare At`,
     comparedAt: (x: string, at: string) =>
       `Pinned point at ${x} tok/s/user · Compare At ${at} tok/s/user`,
@@ -115,7 +114,6 @@ const STRINGS = {
     outOfRange: (labels: string) => `未在该交互性附近测试：${labels}`,
     measured: '实测',
     modeled: '建模（斜线）',
-    pinned: '已固定',
     pinnedPoint: (conc: number) => `已固定在 c${conc} · 点击后跟随对比点`,
     comparedAt: (x: string, at: string) => `固定点 ${x} tok/s/user · 对比点 ${at} tok/s/user`,
     legend: '功耗分层',
