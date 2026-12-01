@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { GITHUB_REPO_FULL } from '@semianalysisai/inferencex-constants';
 import { videoArtifactIdentity } from '@/components/video-benchmark/artifact-identity';
 import type { CIArtifact } from '@/components/video-benchmark/archive';
+import { qualityFamily } from '@/components/video-benchmark/quality-family';
 import { at, rows, safePath, sha256, text, type Json } from '@/components/video-benchmark/bundle';
 import { verifiedDiagnosticPairs } from '@/components/video-benchmark/diagnostic-quality';
 import {
@@ -62,17 +63,15 @@ async function verifiedReference(
 }
 
 /**
- * The newest unexpired `h3-quality-<run>-<attempt>` artifact uploaded by a video-quality.yml
- * workflow_run or dispatch of a main commit of the public repository. Trust comes from the
- * uploading workflow run, never from the scorer revision recorded inside the attachment.
+ * The newest unexpired artifact with this `<family>-<run>-<attempt>` name uploaded by a
+ * video-quality.yml workflow_run or dispatch of a main commit of the public repository. Trust
+ * comes from the uploading workflow run, never from the scorer revision inside the attachment.
  */
 export async function trustedQualityArtifact(
-  runId: string,
-  attempt: string,
+  name: string,
   github: GithubRead,
   signal: AbortSignal,
 ): Promise<CIArtifact | null> {
-  const name = `h3-quality-${runId}-${attempt}`;
   const listing = await github(`/actions/artifacts?name=${name}&per_page=100`, signal);
   if (!listing.ok) throw new Error('Quality artifact listing unavailable');
   const { artifacts = [] }: { artifacts?: CIArtifact[] } = await listing.json();
@@ -95,9 +94,9 @@ const judged = (quality: ArtifactQuality) =>
   quality.pairs.length > 0 || quality.unscored.length > 0;
 
 /**
- * One result artifact's verified share of a trusted quality artifact. Its own attempt comes
- * first; a later attempt's artifact also scores earlier bundles that were not rerun, which a
- * backfill dispatched only for the run's latest attempt relies on.
+ * One result artifact's verified share of a trusted quality artifact of its model's family. Its
+ * own attempt comes first; a later attempt's artifact also scores earlier bundles that were not
+ * rerun, which a backfill dispatched only for the run's latest attempt relies on.
  */
 export async function readTrustedQuality(
   saved: StoredArtifact,
@@ -105,11 +104,17 @@ export async function readTrustedQuality(
   signal: AbortSignal,
 ): Promise<{ quality: StoredQuality; descriptor: Json } | null> {
   const own = Number(videoArtifactIdentity(saved.artifact.name)?.attempt);
-  if (!Number.isSafeInteger(own) || own < 1) return null;
+  const family = qualityFamily(saved);
+  if (!Number.isSafeInteger(own) || own < 1 || !family) return null;
   let latest = own;
   let unreadable: Awaited<ReturnType<typeof attemptQuality>> = null;
   for (let attempt = own; attempt <= latest; attempt += 1) {
-    const found = await attemptQuality(saved, String(attempt), github, signal);
+    const found = await attemptQuality(
+      saved,
+      `${family}-${saved.runId}-${attempt}`,
+      github,
+      signal,
+    );
     if (found && judged(found.quality)) return found;
     unreadable ??= found;
     if (attempt === own) {
@@ -124,15 +129,15 @@ export async function readTrustedQuality(
 
 async function attemptQuality(
   saved: StoredArtifact,
-  attempt: string,
+  name: string,
   github: GithubRead,
   signal: AbortSignal,
 ): Promise<{ quality: StoredQuality; descriptor: Json } | null> {
-  const artifact = await trustedQualityArtifact(saved.runId, attempt, github, signal);
+  const artifact = await trustedQualityArtifact(name, github, signal);
   if (!artifact) return null;
   const files = await artifactFiles(artifact, github, signal, qualityFile);
-  const { attachment, descriptor, attachmentSha256 } = await verifiedQualityFiles((name) => {
-    const bytes = files.get(name);
+  const { attachment, descriptor, attachmentSha256 } = await verifiedQualityFiles((file) => {
+    const bytes = files.get(file);
     return bytes && new Blob([new Uint8Array(bytes)]);
   });
   const quality = verifiedQuality(attachment, descriptor, saved, attachmentSha256);
@@ -165,14 +170,16 @@ export async function publishVideoQuality(
   github: GithubRead,
   signal: AbortSignal,
 ): Promise<StoredQuality | null> {
-  const existing = await readStoredQuality(saved.runId, saved.artifact);
+  const family = qualityFamily(saved);
+  if (!family) return null;
+  const existing = await readStoredQuality(saved.runId, saved.artifact, family);
   if (existing) return existing;
   const found = await readTrustedQuality(saved, github, signal);
   if (!found || !judged(found.quality)) return null;
   const repository = text(at(found.descriptor, 'release', 'repository'));
   const tag = text(at(found.descriptor, 'release', 'tag'));
   if (repository !== GITHUB_REPO_FULL || !/^[\w.-]+$/u.test(tag))
-    throw new Error('Reference release is not in the public H3 repository');
+    throw new Error('Reference release is not in the public InferenceX repository');
   const urls = new Map<string, string>();
   for (const { reference } of found.quality.pairs) {
     if (urls.has(reference.media_sha256)) continue;
@@ -232,7 +239,7 @@ export function liveTrustedQuality(
 }
 
 /**
- * Development replay of a downloaded h3-quality directory and the reference release MP4s,
+ * Development replay of a downloaded Video Quality directory and the reference release MP4s,
  * verified like publication. Private local paths stop here.
  */
 export async function readLocalVideoQuality(config: Json, artifacts: StoredArtifact[]) {
