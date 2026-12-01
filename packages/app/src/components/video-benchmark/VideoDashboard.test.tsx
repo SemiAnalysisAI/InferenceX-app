@@ -842,7 +842,7 @@ describe('VideoGenX Results', () => {
           for (const source of entry.sources)
             source.observations = source.observations.flatMap((observation) => [
               { ...observation, results: evidence(observation) },
-              // Twice as fast, so FP8 opens each GPU.
+              // Twice as fast, yet BF16 still opens each GPU.
               {
                 ...observation,
                 id: `${observation.id}-fp8`,
@@ -858,12 +858,19 @@ describe('VideoGenX Results', () => {
         expect.arrayContaining(['B200 · FP8', 'B200']),
       ),
     );
-    // Picking BF16 plays it, and the row names it rather than the FP8 opening.
-    select(config(), 'b200');
-    await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:(?!.*-fp8$)/u));
-    await eventually(() => expect(config().selectedOptions[0]?.textContent).toBe('B200'));
-    // The other GPUs open on FP8, and the second select says so.
-    expect([...against().options].map((option) => option.textContent)).toContain('H200 · FP8');
+    // Precisions never rank against each other, so the other GPUs open on BF16 too.
+    expect([...against().options].map((option) => option.textContent)).toEqual([
+      'Diffusers reference',
+      'H200',
+      'H100',
+    ]);
+    // Picking FP8 plays it, and the row names its precision.
+    select(
+      config(),
+      get<HTMLOptionElement>('option[value^="b200+"][value$="@fp8"]', config()).value,
+    );
+    await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));
+    await eventually(() => expect(config().selectedOptions[0]?.textContent).toBe('B200 · FP8'));
   });
 
   it('pairs an unofficial run with the official cell of the same deployment', async () => {

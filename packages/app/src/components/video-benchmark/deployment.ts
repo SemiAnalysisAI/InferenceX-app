@@ -115,10 +115,11 @@ export function losslessTwin<T extends VideoPoint>(
 /**
  * The cell that stands for a hardware in cards and comparisons: its most
  * efficient deployment (highest videos per participating
- * GPU-hour), lowest P50 on ties. Queued cells never lead, and lossy cells lead
- * only when `lossy` admits them, so by default a hardware with only lossy cells
- * has no lead; one whose cells all lack the rate falls back to its first such
- * deployment cell.
+ * GPU-hour), lowest P50 on ties. Precisions never rank against each other, so a
+ * hardware with BF16 cells, the lossless tier, picks among those only. Queued cells
+ * never lead, and lossy cells lead only when `lossy` admits them, so by default a
+ * hardware with only lossy cells has no lead; one whose cells all lack the rate
+ * falls back to its first such deployment cell.
  */
 export function leadCell(
   cells: VideoPoint[],
@@ -126,10 +127,13 @@ export function leadCell(
   options: MetricOptions,
   { lossy = false }: { lossy?: boolean } = {},
 ): VideoPoint | undefined {
+  const eligible = cells.filter(
+    (p) => p.hardwareKey === hardwareKey && !isQueueing(p) && (lossy || !isLossy(p)),
+  );
+  const bf16 = eligible.filter((p) => precisionOf(p) === REFERENCE_PRECISION);
   let best: VideoPoint | undefined;
   let bestRate = Number.NEGATIVE_INFINITY;
-  for (const p of cells) {
-    if (p.hardwareKey !== hardwareKey || isQueueing(p) || (!lossy && isLossy(p))) continue;
+  for (const p of bf16.length > 0 ? bf16 : eligible) {
     const rate = metricValue(p, 'videosPerGpuHour', options) ?? Number.NEGATIVE_INFINITY;
     const faster = rate === bestRate && (p.p50 ?? Infinity) < (best?.p50 ?? Infinity);
     if (best === undefined || rate > bestRate || faster) {

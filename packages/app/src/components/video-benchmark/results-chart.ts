@@ -264,11 +264,11 @@ const seriesKey = ({ point, overlay }: Pick<ResultCell, 'point' | 'overlay'>) =>
   `${point.hardwareKey}:${runtimeKey(point)}${overlay ? '-overlay' : ''}`;
 
 /**
- * Each hardware's lossless runtime with the largest frontier area, per run channel:
- * InferenceX's best-series rule, so one engine is the default line per hardware.
- * As AgentX's Best per SKU, a runtime is scored on the frontier of its points in every
- * shown precision, and the winner draws one line per precision. Ties keep the earlier
- * runtime in display order.
+ * Each hardware's lossless series with the largest frontier area, per run channel and
+ * precision: InferenceX's best-series rule, so one engine is the default line per hardware
+ * and precision. Precisions never rank against each other, because no score yet compares an
+ * FP8 clip with its BF16 twin, so FP8 points never decide the BF16 winner. Ties keep the
+ * earlier series in display order.
  */
 function bestPerHardware(
   series: readonly ResultsChartSeries[],
@@ -276,26 +276,13 @@ function bestPerHardware(
 ): ResultsChartSeries[] {
   const maximizeX = RESULTS_X_METRICS[selection.x].better === 'higher',
     maximizeY = RESULTS_Y_METRICS[selection.y].better === 'higher';
-  const runtimes = Map.groupBy(
-    series.toSorted(seriesOrder),
-    (item) =>
-      `${channelKey(item.hardwareKey, item.overlay)}:${[item.engine, ...item.optimizations].join('+')}`,
-  );
-  const best = new Map<string, { items: ResultsChartSeries[]; area: number }>();
-  for (const items of runtimes.values()) {
-    const channel = channelKey(items[0].hardwareKey, items[0].overlay);
-    const frontier =
-      items.length === 1
-        ? items[0].frontier
-        : globalParetoFrontier(
-            items.flatMap((item) => item.frontier),
-            maximizeX,
-            maximizeY,
-          );
-    const area = frontierArea(frontier, maximizeX, maximizeY);
-    if (area > (best.get(channel)?.area ?? -1)) best.set(channel, { items, area });
+  const best = new Map<string, { item: ResultsChartSeries; area: number }>();
+  for (const item of series.toSorted(seriesOrder)) {
+    const scope = `${channelKey(item.hardwareKey, item.overlay)}:${item.precision}`;
+    const area = frontierArea(item.frontier, maximizeX, maximizeY);
+    if (area > (best.get(scope)?.area ?? -1)) best.set(scope, { item, area });
   }
-  return [...best.values()].flatMap(({ items }) => items);
+  return [...best.values()].map(({ item }) => item);
 }
 
 /**
