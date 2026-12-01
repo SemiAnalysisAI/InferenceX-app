@@ -77,6 +77,9 @@ describe('VideoGenX results contract', () => {
     expect(row.cost.participating).not.toBeNull();
     expect(row.cost.allocated).toBeNull();
     expect(row.joulesPerClip).toBeNull();
+    expect(
+      resultProjection([{ ...point, energyKj: 0 }], state()).cells[0].joulesPerClip,
+    ).toBeNull();
     expect(row.p95).toBeNull();
     expect(row.deadlineAttainment).toBeNull();
     expect(row.metadata.mode).toBeNull();

@@ -1,6 +1,6 @@
 import { at, generationDuration, number, text, type Json } from './bundle';
 import { costPerGpuHour, type CostTier } from './hardware';
-import { metricValue, type VideoPoint } from './metrics';
+import { clipsPerSecond, wholeGpus, type VideoPoint } from './metrics';
 import { chipConfigKey, compareDeployments } from './deployment';
 import { engineSort } from './engines';
 import { optimizationsOf } from './optimizations';
@@ -309,25 +309,22 @@ export interface ResultCell {
 }
 function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
   const metadata = resultMetadata(point);
-  const clipsPerSecond =
-    positive(point.valid) && positive(point.wallSeconds) ? point.valid / point.wallSeconds : null;
+  const perSecond = clipsPerSecond(point);
   const videoSecondsPerSecond = positive(point.videoSecondsPerHour)
     ? point.videoSecondsPerHour / 3600
     : null;
-  const energy = metricValue(point, 'kjPerVideo');
-  const joulesPerClip = energy === null ? null : energy * 1000;
+  const joulesPerClip = positive(point.energyKj) ? point.energyKj * 1000 : null;
   const cost = (gpuCount: number | null): ResultCost | null => {
     const hourly = point.hardwareKey ? costPerGpuHour(point.hardwareKey, state.costTier) : null;
     if (
-      !positive(gpuCount) ||
-      !Number.isSafeInteger(gpuCount) ||
+      !wholeGpus(gpuCount) ||
       (positive(point.participating) && gpuCount < point.participating) ||
       hourly === null ||
-      clipsPerSecond === null
+      perSecond === null
     )
       return null;
     const perHour = gpuCount * hourly,
-      perVideo = perHour / (clipsPerSecond * 3600);
+      perVideo = perHour / (perSecond * 3600);
     return {
       perVideo,
       perVideoSecond: positive(point.videoSecondsPerHour)
@@ -347,7 +344,7 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
     overlay: point.runId === state.unofficialRun,
     point,
     metadata,
-    clipsPerSecond,
+    clipsPerSecond: perSecond,
     videoSecondsPerSecond,
     joulesPerClip,
     joulesPerFrame:

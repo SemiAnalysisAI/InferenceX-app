@@ -50,8 +50,6 @@ export interface VideoPoint {
   approved?: boolean;
 }
 
-export type MetricId = 'videosPerGpuHour' | 'kjPerVideo';
-
 export const COST_TIERS: readonly CostTier[] = ['h', 'r'];
 
 /** Same tier names the inference calculator uses for HW_REGISTRY costh/costr. */
@@ -65,33 +63,23 @@ const finite = (n: number | null | undefined): n is number =>
 const positive = (n: number | null | undefined): n is number => finite(n) && n > 0;
 
 /**
- * Per-GPU metrics divide by the boards that generated the clip. The retained
- * H100 and B200 jobs reserved eight boards and used four; the idle ones are
- * stated beside the numbers (KPI header, chart note) rather than billed.
+ * The only GPU count a per-GPU metric divides by: a whole, positive number of boards, either
+ * those that generated the clips or those the job reserved.
  */
-function gpus(point: VideoPoint): number | null {
-  const n = point.participating;
-  return positive(n) && Number.isSafeInteger(n) ? n : null;
-}
+export const wholeGpus = (n: number | null | undefined): n is number =>
+  positive(n) && Number.isSafeInteger(n);
 
-function videosPerGpuHour(point: VideoPoint): number | null {
-  const n = gpus(point);
-  if (!positive(point.valid) || !positive(point.wallSeconds) || n === null) return null;
-  return (point.valid * 3600) / (point.wallSeconds * n);
-}
-
-/** Every formula returns null (never 0) when an input is missing or invalid. */
-export function metricValue(point: VideoPoint, id: MetricId): number | null {
-  let value: number | null = null;
-  switch (id) {
-    case 'videosPerGpuHour': {
-      value = videosPerGpuHour(point);
-      break;
-    }
-    case 'kjPerVideo': {
-      value = positive(point.energyKj) ? point.energyKj : null;
-      break;
-    }
-  }
+/** An hourly rate per GPU; null, never 0, without a finite rate and a whole GPU count. */
+export function perGpu(perHour: number | null, gpus: number | null | undefined): number | null {
+  if (perHour === null || !wholeGpus(gpus)) return null;
+  const value = perHour / gpus;
   return finite(value) ? value : null;
 }
+
+/** Valid clips per measurement wall-second; null when either count is missing. */
+export const clipsPerSecond = ({ valid, wallSeconds }: Pick<VideoPoint, 'valid' | 'wallSeconds'>) =>
+  positive(valid) && positive(wallSeconds) ? valid / wallSeconds : null;
+
+/** Videos per GPU-hour of clips generated at `perSecond` on `gpus` boards. */
+export const videosPerGpuHour = (perSecond: number | null, gpus: number | null | undefined) =>
+  perGpu(perSecond === null ? null : perSecond * 3600, gpus);

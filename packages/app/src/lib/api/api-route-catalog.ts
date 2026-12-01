@@ -1592,7 +1592,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: '31847b860e097665cf0a442bdb27e4decc1c83e734dd3add18ca994a059742b9',
+    sourceSha256: '4dace72ad520600b3cac03e2cced3743d11c2fe22ee477ac2f2d35826f89e8fe',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1600,7 +1600,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: 'ff5050340943e8f0ce009687b3bc2985f2e54aa3e638c3ad4591d38e78a1a951',
+    sourceSha256: '0e51fcdad98933c425d70ed406a65c33d1a0581fb3ef9e6779e99f590d25c4c8',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
@@ -1704,7 +1704,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/tradeoff.ts',
-    sourceSha256: 'ecd16b53ebbc15b61a9f62e2eb897d1c3849b8f40f919c27e3f1c06d71adb4fa',
+    sourceSha256: 'ea87666d24df74f2026e0f12ef31e4cc35854b4c73548db639a13350469d8180',
     reviewArea: {
       en: 'Video source metrics and GPU allocation evidence shared by history and API projections.',
       zh: '历史与 API 投影共用的视频来源指标及 GPU 分配证据。',
@@ -1720,7 +1720,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/metrics.ts',
-    sourceSha256: '99661404d36b0bbabe215d4ddb1ff47d39b1721224dc66eab249a6ea7529136c',
+    sourceSha256: '369937b7ad6930b3446e3e495e3fb31ef148feb5c83d5a0cf2f1582a8162666f',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1736,7 +1736,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/deployment.ts',
-    sourceSha256: 'b56907c2c6416af10d7740e0e9a822e596a7cb356198b603e4f542e97f2c261b',
+    sourceSha256: '25794c05b9bdd46e75c888431ef3fbc336a9e92225d74994e721423bd427fc47',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
