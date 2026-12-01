@@ -8,8 +8,6 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useInferenceAnalyticsContext } from '@/components/inference/InferenceContext';
 import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
-import ChartLegend from '@/components/ui/chart-legend';
-import type { CommonLegendItemProps } from '@/components/ui/chart-legend-item';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { track } from '@/lib/analytics/analytics';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -18,7 +16,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import type { AggDataEntry, InferenceData } from '../types';
-import { layerStyle, swatchStyle } from './power-layer-style';
+import { swatchStyle } from './power-layer-style';
 import { usePowerLayerHighlight } from './power-layer-highlight';
 import {
   bandPartsAt,
@@ -35,11 +33,8 @@ import {
   gpuPoolSegments,
   type GpuPool,
   type GpuPoolSegment,
-  HATCH_ANGLE,
-  isHatchedBand,
   MEASURED_POWER_BANDS,
   POWER_BANDS,
-  powerBandFillOpacity,
   powerBreakdownInteractivity,
   powerLayerEmphasis,
   type PowerBand,
@@ -176,8 +171,6 @@ const LEGEND_COLOR = 'var(--muted-foreground)';
 /** The pin accent, on the pin glyph and the pinned row's point so both read as "off Compare at". */
 export const PIN_ACCENT_CLASS = 'text-secondary dark:text-primary';
 
-/** The key's pool swatches: prefill dashed, decode dotted. */
-const POOL_DASH: Record<GpuPool, string> = { prefill: '4 2', decode: '1.5 1.5' };
 /** A GPU pool's outline: prefill dashed, decode dotted, like the chart's role lines. */
 const poolOutline = (pool: GpuPool): React.CSSProperties => ({
   borderStyle: pool === 'prefill' ? 'dashed' : 'dotted',
@@ -218,52 +211,6 @@ const ROW_LAYOUT = {
     share: 'col-start-2 row-start-2',
   },
 } as const;
-
-const safeId = (value: string) => value.replaceAll(/[^a-zA-Z0-9_-]/g, '_');
-
-/** The key's swatch: the segment's own fill (solid GPU, each layer's hatch, pool dash). */
-function BandSwatch({ id, band, pool }: { id: string; band: PowerBand; pool: GpuPool | null }) {
-  const hatched = isHatchedBand(band);
-  const style = layerStyle(band, null);
-  return (
-    <svg width="24" height="12" viewBox="0 0 24 12" data-band={band} data-pool={pool ?? undefined}>
-      {hatched ? (
-        <defs>
-          <pattern
-            id={id}
-            patternUnits="userSpaceOnUse"
-            width="6"
-            height="6"
-            patternTransform={`rotate(${HATCH_ANGLE[band]})`}
-          >
-            <rect
-              width="6"
-              height="6"
-              fill={LEGEND_COLOR}
-              fillOpacity={powerBandFillOpacity(band)}
-            />
-            <line x1="0" y1="0" x2="0" y2="6" stroke={LEGEND_COLOR} strokeWidth="2" />
-          </pattern>
-        </defs>
-      ) : null}
-      <rect
-        x="1"
-        y="1"
-        width="22"
-        height="10"
-        rx="2"
-        fill={hatched ? `url(#${id})` : LEGEND_COLOR}
-        fillOpacity={style.fillOpacity}
-        stroke={LEGEND_COLOR}
-        strokeWidth={pool ? 1.5 : 1}
-        strokeDasharray={pool ? POOL_DASH[pool] : undefined}
-      />
-    </svg>
-  );
-}
-
-/** Legend item id → band (the GPU pools share the GPU band). */
-const bandOfItem = (id: string): PowerBand => (id.startsWith('gpu') ? 'gpu' : (id as PowerBand));
 
 export default function PowerChipCompare({
   data,
@@ -323,7 +270,6 @@ export default function PowerChipCompare({
   // PowerX phones fold the layer key behind one toggle, closed by default, so the bars come first.
   const [keyOpen, setKeyOpen] = useState(false);
   const keyId = useId();
-  const chartId = `power-chip-compare-${safeId(useId())}`;
   const showKey = !compactRows || keyOpen;
   // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
   const includeFacility = usePowerXIncludeFacility();
@@ -413,40 +359,11 @@ export default function PowerChipCompare({
     point: ComparePoint;
   } | null>(null);
 
-  const legendItems: CommonLegendItemProps[] = bands.flatMap((band) => {
-    const basis = MEASURED_POWER_BANDS.has(band) ? t.measured : t.modeled;
-    const pinnedBand = highlight?.pinned === true && highlight.category === null;
-    const items: { key: string; pool: GpuPool | null }[] =
-      band === 'gpu' && splitByRole
-        ? GPU_POOLS.map((pool) => ({ key: `gpu-${pool}`, pool }))
-        : [{ key: band, pool: null }];
-    return items.map(({ key, pool }) => ({
-      name: key,
-      label: pool ? t.pools[pool] : t.bands[band],
-      section: basis,
-      title: basis,
-      color: LEGEND_COLOR,
-      swatch: <BandSwatch id={`${chartId}-key-${key}`} band={band} pool={pool} />,
-      // A pinned layer leaves the others unchecked; a click pins or unpins that layer.
-      isActive: !pinnedBand || highlight.band === band,
-      onClick: () => layers.togglePin(bandTarget(band)),
-    }));
-  });
-  const legend = (
-    <div id={keyId} hidden={!showKey} aria-label={t.legend} data-testid="power-chip-compare-legend">
-      <ChartLegend
-        variant="sidebar"
-        collapsible={false}
-        disableActiveSort
-        hideAtomFootnote
-        legendItems={legendItems.map((item) => ({ ...item, idScope: chartId }))}
-        isLegendExpanded
-        onExpandedChange={() => {}}
-        onItemHover={(id) => layers.hover(bandTarget(bandOfItem(id)))}
-        onItemHoverEnd={() => layers.hover(null)}
-      />
-    </div>
-  );
+  // The key, in stack order: the measured layers, then the modeled (hatched) ones.
+  const keyGroups = [
+    { basis: t.measured, bands: bands.filter((band) => MEASURED_POWER_BANDS.has(band)) },
+    { basis: t.modeled, bands: bands.filter((band) => !MEASURED_POWER_BANDS.has(band)) },
+  ].filter((group) => group.bands.length > 0);
 
   const hoveredParts =
     segmentHover && !segmentHover.pool ? bandPartsAt(segmentHover.point, segmentHover.band) : [];
@@ -484,7 +401,59 @@ export default function PowerChipCompare({
           {t.key}
         </DisclosureToggle>
       )}
-      {legend}
+      <ul
+        id={keyId}
+        hidden={!showKey}
+        className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground"
+        aria-label={t.legend}
+        data-testid="power-chip-compare-legend"
+      >
+        {keyGroups.map((group) => (
+          <li key={group.basis} className="flex flex-wrap items-center gap-x-1">
+            <span className="mr-1">{group.basis}</span>
+            {group.bands.flatMap((band) => {
+              const pinned =
+                highlight?.pinned === true &&
+                highlight.band === band &&
+                highlight.category === null;
+              const emphasis = powerLayerEmphasis(band, highlight);
+              // Under a GPU role the GPU entry is the two pools.
+              return (band === 'gpu' && splitByRole ? GPU_POOLS : [null]).map((pool) => (
+                <button
+                  key={pool ?? band}
+                  type="button"
+                  data-testid="power-chip-compare-legend-item"
+                  data-band={band}
+                  data-pool={pool ?? undefined}
+                  data-emphasis={emphasis}
+                  aria-pressed={pinned}
+                  onMouseEnter={() => layers.hover(bandTarget(band))}
+                  onMouseLeave={() => layers.hover(null)}
+                  onFocus={() => layers.hover(bandTarget(band))}
+                  onBlur={() => layers.hover(null)}
+                  onClick={() => layers.togglePin(bandTarget(band))}
+                  className={cn(
+                    'flex min-h-7 items-center gap-1.5 rounded-md px-1.5 py-0.5 whitespace-nowrap hover:bg-muted/60',
+                    powerX && 'max-md:min-h-11',
+                    pinned && 'bg-muted ring-1 ring-border',
+                    emphasis !== 'faded' && 'font-medium text-foreground',
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className="inline-block h-3 w-5 shrink-0 rounded-[2px]"
+                    style={{
+                      ...swatchStyle(band, LEGEND_COLOR, highlight),
+                      ...(pool && poolOutline(pool)),
+                    }}
+                  />
+                  {pool ? t.pools[pool] : t.bands[band]}
+                </button>
+              ));
+            })}
+          </li>
+        ))}
+      </ul>
 
       {rows.length === 0 ? (
         <p className="py-4 text-sm text-muted-foreground">{t.empty}</p>

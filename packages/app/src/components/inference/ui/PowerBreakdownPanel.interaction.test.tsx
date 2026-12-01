@@ -224,10 +224,6 @@ const chipRows = () => [
   ...container.querySelectorAll<HTMLButtonElement>('[data-testid="power-chip-compare-row"]'),
 ];
 
-// A key swatch's fill, as its segment draws it.
-const swatchFill = (label: HTMLLabelElement) =>
-  label.querySelector('[data-testid="legend-custom-swatch"] rect[rx]')?.getAttribute('fill');
-const bandOf = (label: HTMLLabelElement) => label.htmlFor.split('-').at(-1);
 const chipName = (row: Element) =>
   row.querySelector('[data-testid="power-chip-compare-name"]')?.textContent;
 
@@ -367,35 +363,30 @@ describe('PowerChipCompare legend highlight', () => {
         />
       </PowerXSurfaceProvider>,
     );
-    // The band key is the shared ChartLegend: one checkbox + label per layer.
     const legend = [
-      ...container.querySelectorAll<HTMLLabelElement>(
-        '[data-testid="power-chip-compare-legend"] label',
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="power-chip-compare-legend-item"]',
       ),
     ];
-    const checkbox = (label: HTMLLabelElement) =>
-      container.querySelector<HTMLInputElement>(`input[id="${label.htmlFor}"]`)!;
     // PowerX counts the facility overhead by default: the PUE layer tops the stack.
-    expect(legend.map(bandOf)).toEqual(['gpu', 'server', 'fansPsu', 'network', 'facility']);
-    expect(legend.map((item) => item.textContent)).toEqual([
-      'GPU',
-      'Server parts',
-      'Fans + PSU loss',
-      'Network share',
-      'Facility (PUE)',
+    expect(legend.map((item) => item.dataset.band)).toEqual([
+      'gpu',
+      'server',
+      'fansPsu',
+      'network',
+      'facility',
     ]);
-    // Measured or modeled is said once, as the heading of each group.
-    expect(
-      [
-        ...container.querySelectorAll(
-          '[data-testid="power-chip-compare-legend"] [data-testid="legend-section-heading"]',
-        ),
-      ].map((heading) => heading.textContent),
-    ).toEqual(['Measured', 'Modeled (hatched)']);
-    // Each key swatch draws its segment's fill: solid GPU, a hatch pattern per modeled layer.
-    expect(swatchFill(legend[0])).toBe('var(--muted-foreground)');
-    for (const label of legend.slice(1)) expect(swatchFill(label)).toMatch(/^url\(#.+\)$/u);
-    expect(new Set(legend.slice(1).map(swatchFill)).size).toBe(4);
+    // Measured or modeled is said once, ahead of the first layer of each group.
+    expect(container.querySelector('[data-testid="power-chip-compare-legend"]')?.textContent).toBe(
+      'MeasuredGPUModeled (hatched)Server partsFans + PSU lossNetwork shareFacility (PUE)',
+    );
+    // The key's swatches are the stack's steps and hatches on the muted foreground.
+    const legendSwatch = (index: number) => legend[index].querySelector('span') as HTMLElement;
+    expect(legendSwatch(0).style.backgroundColor).toBe(
+      'color-mix(in oklab, var(--muted-foreground) 90%, transparent)',
+    );
+    expect(legendSwatch(1).style.backgroundImage).toContain('repeating-linear-gradient(135deg');
+    expect(legendSwatch(2).style.backgroundImage).toContain('repeating-linear-gradient(225deg');
     const item = legend[1];
     const segments = (band: string) => [
       ...container.querySelectorAll<HTMLElement>(
@@ -443,14 +434,14 @@ describe('PowerChipCompare legend highlight', () => {
     }
     expect(area('server').dataset.emphasis).toBe('highlighted');
     expect(area('gpu').dataset.emphasis).toBe('faded');
-    // A click pins the layer: the others read unchecked.
-    act(() => checkbox(item).click());
-    expect(legend.map((label) => checkbox(label).checked)).toEqual([
-      false,
-      true,
-      false,
-      false,
-      false,
+    // A click pins the layer.
+    mouse(item, 'click');
+    expect(legend.map((entry) => entry.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+      'false',
     ]);
     mouse(item, 'mouseout');
     expect(area('server').dataset.emphasis).toBe('highlighted');
@@ -458,8 +449,8 @@ describe('PowerChipCompare legend highlight', () => {
     mouse(segments('gpu')[0], 'mouseover');
     expect(segments('gpu')[0].dataset.emphasis).toBe('faded');
     mouse(segments('gpu')[0], 'mouseout');
-    act(() => checkbox(item).click());
-    expect(legend.every((label) => checkbox(label).checked)).toBe(true);
+    mouse(item, 'click');
+    expect(item.getAttribute('aria-pressed')).toBe('false');
     for (const segment of segments('gpu')) expect(segment.dataset.emphasis).toBe('plain');
     expect(area('gpu').dataset.emphasis).toBe('plain');
     // The drill-down's list follows Compare at's chip and point: SGLang c4 at 80 tok/s/user.
