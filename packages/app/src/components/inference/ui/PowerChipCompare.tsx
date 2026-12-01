@@ -787,6 +787,11 @@ export default function PowerChipCompare({
         .attr('font-size', 10)
         .attr('font-weight', 500)
         .attr('fill', 'var(--foreground)')
+        // The drill-down's halo, so a number stays readable over a layer's hatch.
+        .attr('stroke', 'var(--background)')
+        .attr('stroke-width', 3)
+        .attr('stroke-opacity', 0.75)
+        .attr('paint-order', 'stroke')
         .style('pointer-events', 'none')
         .text((d) => watts(d.watts))
         .raise();
