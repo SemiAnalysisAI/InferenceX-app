@@ -19,6 +19,7 @@ import type {
   TooltipConfig,
 } from '@/lib/d3-chart/D3Chart/types';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
+import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import type { Locale } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { getDisplayLabel } from '@/lib/shared/utils';
@@ -421,7 +422,7 @@ function RoleSplitChart({
             labelG
               .append('text')
               .attr('y', firstY + index * LINE_HEIGHT)
-              .attr('font-size', 11)
+              .attr('font-size', px(CHART_TYPE.annotation))
               .attr('fill', 'var(--muted-foreground)')
               .text(line);
           });
@@ -430,7 +431,7 @@ function RoleSplitChart({
             .attr('x', ctx.width)
             .attr('y', firstY)
             .attr('text-anchor', 'end')
-            .attr('font-size', 11)
+            .attr('font-size', px(CHART_TYPE.annotation))
             .attr('font-weight', 500)
             .attr('fill', 'var(--foreground)')
             .text(d.totals);
@@ -446,7 +447,7 @@ function RoleSplitChart({
             .attr('data-share-role', 'prefill')
             .attr('x', xScale(0))
             .attr('y', below)
-            .attr('font-size', 10)
+            .attr('font-size', px(CHART_TYPE.annotationSub))
             .attr('fill', 'var(--muted-foreground)')
             .text(d.prefillLabel);
           g.append('text')
@@ -454,7 +455,7 @@ function RoleSplitChart({
             .attr('x', endAligned ? ctx.width : decodeX)
             .attr('y', below)
             .attr('text-anchor', endAligned ? 'end' : 'start')
-            .attr('font-size', 10)
+            .attr('font-size', px(CHART_TYPE.annotationSub))
             .attr('fill', 'var(--muted-foreground)')
             .text(d.decodeLabel);
         });
