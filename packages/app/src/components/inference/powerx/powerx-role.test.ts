@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 
+import type { InferenceData } from '../types';
+import { EMPTY_QUICK_FILTERS } from '../utils/quickFilters';
 import {
+  hasPowerRoleRows,
   powerRoleTableRows,
   powerXRoleTitle,
   resolvePowerXRole,
@@ -58,6 +61,24 @@ describe('powerRoleTableRows', () => {
     expect(powerRoleTableRows(rows, 'decode')).toEqual([aggregated, decode]);
     expect(powerRoleTableRows(rows, 'split')).toEqual([aggregated, prefill, decode]);
     expect(powerRoleTableRows(rows, 'all')).toEqual([aggregated, base]);
+  });
+});
+
+describe('hasPowerRoleRows', () => {
+  it('ignores an unofficial-run row a quick filter keeps off the charts', () => {
+    const overlay = [
+      {
+        hwKey: 'gb200_dynamo',
+        precision: 'fp8',
+        framework: 'dynamo',
+        disagg: true,
+        measuredDecodeAvgPower: { y: 800 },
+      } as InferenceData,
+    ];
+    expect(hasPowerRoleRows([], overlay, ['fp8'], EMPTY_QUICK_FILTERS)).toBe(true);
+    expect(
+      hasPowerRoleRows([], overlay, ['fp8'], { ...EMPTY_QUICK_FILTERS, frameworks: ['vllm'] }),
+    ).toBe(false);
   });
 });
 

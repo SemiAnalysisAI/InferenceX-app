@@ -75,7 +75,7 @@ import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
 import {
-  hasPowerRoleData,
+  hasPowerRoleRows,
   parsePowerXRole,
   resolvePowerXRole,
   rewriteLegacyPowerRoleParams,
@@ -1114,11 +1114,11 @@ export function InferenceProvider({
   const rowsSplitByRole = useMemo(
     () =>
       !powerXSurface ||
-      hwSelectablePoints.some(hasPowerRoleData) ||
-      Boolean(
-        getOverlayData?.(selectedModel, effectiveSequence, 'interactivity')?.data.some(
-          (point) => effectivePrecisions.includes(point.precision) && hasPowerRoleData(point),
-        ),
+      hasPowerRoleRows(
+        hwSelectablePoints,
+        getOverlayData?.(selectedModel, effectiveSequence, 'interactivity')?.data ?? [],
+        effectivePrecisions,
+        quickFilters,
       ),
     [
       powerXSurface,
@@ -1127,6 +1127,7 @@ export function InferenceProvider({
       selectedModel,
       effectiveSequence,
       effectivePrecisions,
+      quickFilters,
     ],
   );
   // The rows come from a hook the drawn role feeds, so this is adjusted during render.

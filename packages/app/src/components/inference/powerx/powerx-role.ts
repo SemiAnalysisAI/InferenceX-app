@@ -1,5 +1,7 @@
 import type { Locale } from '@/lib/i18n/i18n';
 
+import type { InferenceData, QuickFilters } from '../types';
+import { matchesQuickFilters } from '../utils/quickFilters';
 import {
   energyPerFor,
   POWER_PERCENT_TDP_METRIC,
@@ -152,6 +154,27 @@ export function hasPowerRoleData(point: PowerXRolePoint): boolean {
     point.disagg &&
     (Number.isFinite(point.measuredPrefillAvgPower?.y) ||
       Number.isFinite(point.measuredDecodeAvgPower?.y)),
+  );
+}
+
+/**
+ * Whether a GPU role has pool telemetry to draw: a scoped official row, or an unofficial-run
+ * row the charts keep (their precision and quick-filter rule).
+ */
+export function hasPowerRoleRows(
+  officialRows: readonly PowerXRolePoint[],
+  overlayRows: readonly InferenceData[],
+  precisions: readonly string[],
+  quickFilters: QuickFilters,
+): boolean {
+  return (
+    officialRows.some(hasPowerRoleData) ||
+    overlayRows.some(
+      (point) =>
+        precisions.includes(point.precision) &&
+        matchesQuickFilters(point, quickFilters) &&
+        hasPowerRoleData(point),
+    )
   );
 }
 
