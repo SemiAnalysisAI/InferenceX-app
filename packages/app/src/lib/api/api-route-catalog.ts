@@ -1689,7 +1689,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-clips.ts',
-    sourceSha256: '83e35ae13ca4ee807e18d9d593e76a8c6894fde0245571f0027d9d4f95fcc304',
+    sourceSha256: '6ff0aaed7b245df84d68ca2a3afb62b62114b157338c0f028c0bcb3d3feb4a42',
     reviewArea: {
       en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview API, including PSNR without media for an unstored named run.',
       zh: 'Results 与 overview API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR。',
@@ -1753,7 +1753,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/compare.ts',
-    sourceSha256: 'fce48f6f55b57a3bcc85807b1e12c7870fa221cf337c5e16d4f876f1f9edb88e',
+    sourceSha256: '3ef1229998dfec7b3f49bb804695f05ba849da4a42bc55157995ad4e3c1958d2',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',

@@ -5,6 +5,7 @@ import { leadCell } from './deployment';
 import { RESULTS_HARDWARE } from './points';
 import type { ResultCell } from './results';
 import { servingCells } from './serving';
+import { deploymentSettings, type DeploymentSetting } from './settings';
 import { storedBundle, type StoredArtifact } from './stored';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
 import type { DiagnosticPair } from './diagnostic-quality';
@@ -44,6 +45,8 @@ export interface ResultsClipSide extends CompareSide {
   quality: Map<string, ClipQuality>;
   unscored: Map<string, ClipUnscored>;
   diagnostics?: DiagnosticPair[];
+  /** The cell's deployment settings as its artifact records them. */
+  settings?: DeploymentSetting[];
 }
 
 export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
@@ -57,7 +60,8 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
   const exact = { ...saved, sources };
   const side = compareSide(exact, point);
   const cellId = point.cell ?? `c${point.concurrency ?? 1}`;
-  const cell = servingCells(storedBundle(sources[0])).find((item) => item.id === cellId);
+  const bundle = storedBundle(sources[0]);
+  const cell = servingCells(bundle).find((item) => item.id === cellId);
   if (!cell) throw new Error('Selected cell is not published');
   const plan = at(cell.run, 'plan');
   const model = text(at(plan, 'model_id'));
@@ -107,6 +111,7 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
     generationKey: identified ? (point.workloadKey ?? '') : '',
     quality,
     unscored,
+    settings: deploymentSettings(bundle, cell, point),
     diagnostics: (saved.diagnostics ?? []).filter((pair) => {
       const origin = pair.origin;
       return (

@@ -910,17 +910,21 @@ export default function VideoResultsClips({
                 kind={option?.kind ?? 'reference'}
                 a={{
                   name: a.label,
+                  label: configLabel(point),
                   pill: a,
                   point,
                   clip: subject?.pending ? undefined : clip,
                   cost: costs?.[point.id],
+                  side: subject?.pending ? undefined : subject?.side,
                 }}
                 b={{
                   name: option?.kind === 'twin' ? s.twin(hardwareLabel(hardware)) : b.label,
+                  label: other ? configLabel(other) : undefined,
                   pill: b,
                   point: other,
                   clip: other && otherSide === undefined ? undefined : otherClip,
                   cost: other ? costs?.[other.id] : undefined,
+                  side: otherSide,
                 }}
                 diagnostic={diagnostic}
               />

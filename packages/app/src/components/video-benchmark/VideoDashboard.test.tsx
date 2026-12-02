@@ -690,6 +690,10 @@ describe('VideoGenX Results', () => {
         /^\$\d/u,
       ),
     );
+    // Against the reference the readout still says how many requests stand behind the subject.
+    expect(text('[data-testid="video-results-readout-population"]')).toBe(
+      '20 of 20 valid clips · concurrency 1',
+    );
     click(get('[data-testid="point-details-panel"] [data-action="view-telemetry"]'));
     await eventually(() =>
       expect(text('[data-testid="video-results-detail"] h1')).toContain('B200'),
@@ -937,6 +941,81 @@ describe('VideoGenX Results', () => {
     });
     // The baseline the reader picked is the one the URL keeps for the new subject.
     expect(searchParam('r_vs')).toBe(against().value);
+    const readout = '[data-testid="video-results-readout"]';
+    // The readout follows once the held pair lets go.
+    await eventually(() =>
+      expect(text(`${readout} [data-metric="speed"] dt`)).toBe('Speed vs B200 · 2 GPU'),
+    );
+    expect(get(readout).dataset.pair).toBe('deployment');
+    // The fixture's GPU counts share one wall time, so four times the GPUs is a quarter as efficient.
+    expect(text(`${readout} [data-metric="speed"]`)).toContain(
+      '25% scaling efficiency, 2 → 8 GPUs · 625 vs 156 GPU-s per clip',
+    );
+    expect(text(`${readout} [data-metric="speed"]`)).toContain('By total time: same speed');
+    expect(text('[data-testid="video-results-readout-population"]')).toBe(
+      '20 of 20 valid clips on each side · concurrency 1',
+    );
+    // Both points come from one stored cell here, so no setting differs and the list stays closed.
+    const diff = await eventually(() =>
+      get<HTMLDetailsElement>('[data-testid="video-results-settings-diff"]'),
+    );
+    expect(diff.open).toBe(false);
+    expect(
+      text('[data-testid="video-results-settings-diff"] [data-settings="unrecorded"]'),
+    ).toContain('VAE precision');
+  });
+
+  it('says what differs between two deployments, what limits the pair and which requests failed', async () => {
+    await mount({
+      edit: (observation) => {
+        // No precision recorded.
+        observation.results = evidence(observation);
+      },
+      editPage: (page) => {
+        b200Frontier(page);
+        // H200's own artifact: another server split, and a fourth take that timed out.
+        const h200 = videoPoints([page]).find((item) => item.hardwareKey === 'h200')!;
+        const saved = servingArtifact(Number(h200.runId), h200.artifactId, 'NVIDIA H200');
+        const [source] = saved.sources;
+        source.checksums = source.checksums.map(([path, sha]) => [
+          path,
+          path === 'manifest.json' ? h200.id.split(':')[0] : sha,
+        ]);
+        const documents = new Map(source.documents) as Map<string, Record<string, never>>;
+        Object.assign(documents.get('gpu/c1/spec.json')!.server, { tp_size: 2 });
+        Object.assign(documents.get('gpu/c1/baseline/run.json')!.records[4], {
+          status: 'failed',
+          outcome: 'timed_out',
+          latency_seconds: 300,
+          submit_to_media_seconds: null,
+        });
+        intercept(
+          'GET',
+          `/api/video-runs?run=${h200.runId}&artifact=${h200.artifactId}&format=published`,
+          { body: saved },
+        );
+      },
+    });
+    select(await eventually(() => against()), 'H200 · 4 GPU');
+    const diff = await eventually(() =>
+      get<HTMLDetailsElement>('[data-testid="video-results-settings-diff"]'),
+    );
+    // A changed setting opens the list: the baseline's value, then the playing deployment's.
+    expect(diff.open).toBe(true);
+    expect($$('th', diff).map((cell) => cell.textContent)).toEqual([
+      'Setting',
+      'H200 · 4 GPU',
+      'B200 · 4 GPU',
+    ]);
+    expect($$('[data-setting="tensor_parallel"] td', diff).map((cell) => cell.textContent)).toEqual(
+      ['Tensor parallel (TP)', '2', '1'],
+    );
+    expect(text('[data-testid="video-results-readout-not-valid"]')).toBe(
+      'Not valid (H200 · 4 GPU): drum-taps (seed 11): timed_out, 300 s',
+    );
+    expect(text('[data-testid="video-results-readout-limits"]')).toBe(
+      'Measured in different runs, on the same day (Sep 9); Precision not recorded for H200 · 4 GPU; Precision not recorded for B200 · 4 GPU',
+    );
   });
 
   it('shows a point’s first frame in its hover card, reading clips the pointer rests on', async () => {
