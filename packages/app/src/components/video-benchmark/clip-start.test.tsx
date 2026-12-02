@@ -74,6 +74,12 @@ it('plays a clip without data from the tap, and keeps playing when that play() i
       </QueryClientProvider>,
     ),
   );
+  // The run has no sealed reference clip, so there is no pair to judge blind.
+  const blind = container.querySelector<HTMLButtonElement>('[data-testid="video-blind-toggle"]')!;
+  expect(blind.getAttribute('aria-disabled')).toBe('true');
+  expect(blind.title).toBe('A blind comparison needs a clip on both sides.');
+  act(() => blind.click());
+  expect(container.querySelector('[data-testid="video-blind-bar"]')).toBeNull();
   const video = container.querySelector<HTMLVideoElement>(
     `[data-hardware="${point.hardwareKey}"] video`,
   )!;

@@ -40,6 +40,15 @@ import {
   type StagePair,
 } from './clip-stage';
 import { useStageValue } from './use-stage-value';
+import {
+  blindRole,
+  blindSides,
+  blindSwapped,
+  blindTally,
+  nextUnanswered,
+  startBlind,
+  type BlindRun,
+} from './blind-ab';
 import { layoutLabel } from './deployment';
 import { engineLabel } from './engines';
 import { hardwareLabel } from './hardware';
@@ -61,6 +70,7 @@ import QualityMethod from './QualityMethod';
 import { cost as dollarsOf, reading as figuresOf } from './format';
 import styles from './results.module.css';
 import { ScrollFade } from './use-scroll-fade';
+import { BlindAnswer, BlindBar, BlindButton } from './VideoClipBlind';
 import VideoClipIntegrity from './VideoClipIntegrity';
 import VideoClipReadout from './VideoClipReadout';
 import VideoClipStage, { STAGE_FIT_WIDTH, type StageClip } from './VideoClipStage';
@@ -713,6 +723,52 @@ export default function VideoResultsClips({
     const name = configLabel(item.point);
     return item.point === next.own ? `${name} ${s.official}` : name;
   };
+  const [blind, setBlind] = useState<BlindRun | null>(null);
+  const pairId = a ? JSON.stringify([a.source, b.source]) : null;
+  // Another pairing is another question: its run starts over with a new shuffle and an empty tally.
+  if (blind && pairId && blind.pair !== pairId) setBlind(startBlind(pairId));
+  /** Prompts both sides have a clip of, which a blind run can ask about. */
+  const judgeable = useMemo(() => {
+    const own = subject?.side;
+    const pairs = otherSide ? resultsClipGroups([otherSide]) : [];
+    return (subject?.groups ?? [])
+      .filter((item) => {
+        const paired =
+          !option || option.kind === 'reference'
+            ? resultsClipReference(item, NO_HIDDEN)
+            : otherSide && pairedGroup(pairs, item)?.clips.get(otherSide.hardwareKey);
+        return Boolean(own && item.clips.get(own.hardwareKey)?.url && paired?.url);
+      })
+      .map(promptKey);
+  }, [subject, option, otherSide]);
+  const shownKey = group ? promptKey(group) : null;
+  const vote = blind && shownKey ? blind.votes[shownKey] : undefined;
+  /** A blind run names neither side of a prompt until the viewer has answered it. */
+  const concealed = blind !== null && vote === undefined;
+  const swapped = blind ? blindSwapped(blind.seed, shownKey ?? '') : stage.swap;
+  // Difference shows what the eye cannot see, so an unanswered blind prompt plays in Wipe instead.
+  const shownView = concealed && stage.view === 'diff' ? 'wipe' : stage.view;
+  const masked = concealed && a ? blindSides(a, b, swapped, s.missing) : null;
+  const fit = { maxWidth: shownView === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay };
+  const answer = (side: 'left' | 'right' | null) => {
+    if (!blind || !a || !group || !shownKey) return;
+    const picked = side ? blindRole(side, swapped) : 'none';
+    track('video_results_blind_vote', {
+      playing: a.source,
+      baseline: b.source,
+      case: caseOf(group),
+      seed: group.seed,
+      preferred: picked === 'none' ? null : { a, b }[picked].source,
+      side,
+    });
+    setBlind({ ...blind, votes: { ...blind.votes, [shownKey]: picked } });
+  };
+  const unanswered = blind ? nextUnanswered(blind.votes, judgeable, shownKey) : null;
+  /** Each side's configuration as the Compare row names it, for the tally and the viewer's pick. */
+  const sideNames = {
+    a: point ? configLabel(point) : '',
+    b: other ? configLabel(other) : b.label,
+  };
   return (
     <section
       id="comparison-clips"
@@ -759,7 +815,7 @@ export default function VideoResultsClips({
               <SegmentedToggle
                 role="group"
                 ariaLabel={s.view}
-                value={stage.view}
+                value={shownView}
                 size="sm"
                 // Four modes and the help button fit the card from a 320 px screen up.
                 buttonClassName="max-[400px]:px-1 max-[374px]:text-xs max-[343px]:px-0.5 max-[343px]:tracking-tight"
@@ -767,6 +823,7 @@ export default function VideoResultsClips({
                   value: mode,
                   label: s.views[mode],
                   title: viewHelp[mode],
+                  disabled: concealed && mode === 'diff',
                   testId: `video-results-view-${mode}`,
                 }))}
                 onValueChange={(view) => {
@@ -782,7 +839,7 @@ export default function VideoResultsClips({
                 triggerClassName="[--hit-x:4px]"
               >
                 {/* Hover titles never show on touch, so the shown view's gestures lead the help. */}
-                {touch && <p>{viewHelp[stage.view]}</p>}
+                {touch && <p>{viewHelp[shownView]}</p>}
                 <p>{s.metricsHelp(touch)}</p>
               </InfoHelp>
             </div>
@@ -794,13 +851,25 @@ export default function VideoResultsClips({
           </PromptRow>
           <div className={LEAD_BLOCK} data-testid="video-results-lead">
             {titleRow}
+            {blind && (
+              <BlindBar
+                tally={blindTally(blind.votes, judgeable)}
+                names={sideNames}
+                onLeave={() => {
+                  track('video_results_blind_toggled', { enabled: false });
+                  setBlind(null);
+                }}
+                style={fit}
+              />
+            )}
             {/* Capped like the stage below, so the row starts at the picture's left edge. */}
             <div
-              className="mx-auto flex w-full flex-wrap items-center gap-2 max-md:order-1 max-md:flex-nowrap"
+              className="mx-auto flex w-full flex-wrap items-center gap-2 max-md:order-1"
               style={{
                 maxWidth: stage.view === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay,
               }}
               data-testid="video-results-compare"
+              hidden={blind !== null}
             >
               <SegmentedToggle
                 variant="select"
@@ -845,6 +914,16 @@ export default function VideoResultsClips({
                   }}
                 />
               )}
+              {/* A phone gives the two selects the whole line, so the button takes the next. */}
+              <div className="ml-auto max-md:ml-0 max-md:basis-full">
+                <BlindButton
+                  available={judgeable.length > 0}
+                  onToggle={() => {
+                    track('video_results_blind_toggled', { enabled: true });
+                    setBlind(pairId ? startBlind(pairId) : null);
+                  }}
+                />
+              </div>
             </div>
             <div
               className="motion-stale"
@@ -854,10 +933,10 @@ export default function VideoResultsClips({
             >
               <VideoClipStage
                 ref={stageRef}
-                a={a}
-                b={b}
-                view={stage.view}
-                selection={JSON.stringify([a.source, b.source, group?.key ?? null])}
+                a={masked?.a ?? a}
+                b={masked?.b ?? b}
+                view={shownView}
+                selection={JSON.stringify([a.source, b.source, group?.key ?? null, blind?.seed])}
                 prompt={group?.prompt}
                 fps={resultMetadata(point).fps}
                 frames={point.frameCount}
@@ -865,9 +944,11 @@ export default function VideoResultsClips({
                   setFailedPreviews((previous) => new Set([...previous, url]))
                 }
                 loadedFrames={loadedFrames}
-                swapped={stage.swap}
+                swapped={swapped}
+                blind={blind !== null}
                 onSwappedChange={(swap) => writeStage({ ...parseStage(location.search), swap })}
                 caption={
+                  !concealed &&
                   other &&
                   option?.kind === 'deployment' && (
                     <StageSentence
@@ -882,6 +963,23 @@ export default function VideoResultsClips({
                 inspectSlot={inspectSlot}
               />
             </div>
+            {blind && (
+              <BlindAnswer
+                vote={vote}
+                judgeable={shownKey !== null && judgeable.includes(shownKey)}
+                names={sideNames}
+                onAnswer={answer}
+                onNext={
+                  unanswered === null
+                    ? undefined
+                    : () => {
+                        track('video_results_blind_next');
+                        writeStage({ ...parseStage(location.search), prompt: unanswered });
+                      }
+                }
+                style={fit}
+              />
+            )}
             {groups.length > 1 && (
               <PromptStrip
                 groups={groups}
@@ -900,7 +998,7 @@ export default function VideoResultsClips({
             )}
           </div>
           <div className={REST_BLOCK}>
-            <div className="motion-stale" data-stale={stale || undefined}>
+            <div className="motion-stale" data-stale={stale || undefined} hidden={concealed}>
               <VideoClipReadout
                 kind={option?.kind ?? 'reference'}
                 a={{
@@ -937,7 +1035,7 @@ export default function VideoResultsClips({
           </div>
           <details
             data-testid="video-results-sources"
-            className={`group/sources text-xs ${REST_BOTTOM_BLOCK}`}
+            className={cn(`group/sources text-xs ${REST_BOTTOM_BLOCK}`, concealed && '*:hidden')}
             onToggle={(event) =>
               track('video_results_sources_toggled', { enabled: event.currentTarget.open })
             }
