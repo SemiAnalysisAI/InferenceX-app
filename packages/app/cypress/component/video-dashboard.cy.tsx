@@ -363,7 +363,7 @@ describe('VideoGenX Results', () => {
     hardwarePoints('h100').find('.visible-shape').click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
       .should('contain', 'H100')
-      .find('[data-action="compare-below"]')
+      .find('[data-action="compare-above"]')
       .should('not.exist');
     playing().should('have.attr', 'data-hardware', 'h200');
     searchParam('r_clip').should('match', /^34342452354:/u);

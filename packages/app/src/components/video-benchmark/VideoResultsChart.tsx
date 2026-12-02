@@ -140,11 +140,11 @@ export const STRINGS = {
     lossySeries: 'Lossy optimization lines',
     playing: 'Playing',
     baseline: 'Baseline',
-    tipPlaying: 'Playing below',
-    tipBaseline: 'Baseline below',
-    tipClick: 'Click to compare below',
+    tipPlaying: 'Playing above',
+    tipBaseline: 'Baseline above',
+    tipClick: 'Click to compare above',
     tipHollow: 'Only filled points have clips',
-    compareBelow: 'Compare below ↓',
+    compareAbove: 'Compare above ↑',
     perClip: '$ per clip',
   },
   zh: {
@@ -203,11 +203,11 @@ export const STRINGS = {
     lossySeries: '有损优化线',
     playing: '播放中',
     baseline: '基线',
-    tipPlaying: '正在下方播放',
-    tipBaseline: '在下方作为基线播放',
-    tipClick: '点击即可在下方对比',
+    tipPlaying: '正在上方播放',
+    tipBaseline: '在上方作为基线播放',
+    tipClick: '点击即可在上方对比',
     tipHollow: '只有实心点有视频',
-    compareBelow: '在下方对比 ↓',
+    compareAbove: '在上方对比 ↑',
     perClip: '每条视频成本',
   },
 };
@@ -1279,7 +1279,7 @@ function ResultsChart({
                 type="button"
                 variant="outline"
                 size="xs"
-                data-action="compare-below"
+                data-action="compare-above"
                 className="mt-3 w-full"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -1287,7 +1287,7 @@ function ResultsChart({
                   link.current?.onReveal();
                 }}
               >
-                {s.compareBelow}
+                {s.compareAbove}
               </Button>
             )}
           </ChartPointDetails>
