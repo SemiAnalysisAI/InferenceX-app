@@ -996,7 +996,15 @@ describe('VideoGenX Results', () => {
         );
       },
     });
-    select(await eventually(() => against()), 'H200 · 4 GPU');
+    // B200's clips have no sealed reference, so the stage opens against the other GPU with clips
+    // of its GPU count instead of an empty pane, and the link stays as it was.
+    const baseline = () => against().selectedOptions[0]?.textContent;
+    await eventually(() => expect(baseline()).toBe('H200 · 4 GPU'));
+    expect(searchParam('r_vs')).toBeNull();
+    // The reference is still one pick away.
+    select(against(), 'Diffusers reference');
+    await eventually(() => expect(searchParam('r_vs')).toBe('reference'));
+    select(against(), 'H200 · 4 GPU');
     const diff = await eventually(() =>
       get<HTMLDetailsElement>('[data-testid="video-results-settings-diff"]'),
     );
