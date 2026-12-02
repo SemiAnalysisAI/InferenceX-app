@@ -1,6 +1,7 @@
 import type { Locale } from '@/lib/i18n/i18n';
 
 import type { InferenceData, QuickFilters } from '../types';
+import { powerCompareVariants } from '../utils/power-compare';
 import { matchesQuickFilters } from '../utils/quickFilters';
 import {
   energyPerFor,
@@ -189,16 +190,23 @@ export function powerRoleHiddenVariants(role: PowerXRole): ReadonlySet<string> {
 }
 
 /**
- * The rows a table or export lists under a role: each disaggregated row once per pool the
- * role reads, and aggregated rows once (they cannot split, so they read "aggregated").
+ * The rows a table or export lists under a role: each row once per pool the role draws on
+ * the metric, and a row it draws no pool of (aggregated, or no telemetry for that pool)
+ * once, as it is.
  */
-export function powerRoleTableRows<
-  T extends { powerVariant?: { kind: string; id: string } } & PowerXRolePoint,
->(rows: readonly T[], role: PowerXRole): T[] {
+export function powerRoleTableRows<T extends InferenceData>(
+  rows: readonly T[],
+  role: PowerXRole,
+  metric: string,
+): T[] {
   if (role === 'all') return rows.filter((row) => row.powerVariant?.kind !== 'role');
   const hidden = powerRoleHiddenVariants(role);
-  return rows.filter((row) => {
-    if (row.powerVariant?.kind === 'role') return !hidden.has(row.powerVariant.id);
-    return !row.powerVariant && !hasPowerRoleData(row);
-  });
+  const pools = powerCompareVariants(metric, 'roles').filter(
+    ({ variant }) => !hidden.has(variant.id),
+  );
+  return rows.filter((row) =>
+    row.powerVariant
+      ? row.powerVariant.kind === 'role' && !hidden.has(row.powerVariant.id)
+      : !pools.some((pool) => Number.isFinite(pool.value(row)?.y)),
+  );
 }

@@ -1119,7 +1119,7 @@ export default function ChartDisplay({
               ? visibleDateComparisonRows(exportData, exportOverlay)
               : visibleComparisonRows(exportData, exportOverlay);
           const roleRows = <T extends InferenceData>(rows: T[]) =>
-            powerXSurface ? powerRoleTableRows(rows, powerRole) : rows;
+            powerXSurface ? powerRoleTableRows(rows, powerRole, selectedYAxisMetric) : rows;
           const { headers, rows } = inferenceChartToCsv(
             roleRows(visibleData),
             graph.model,
@@ -1631,7 +1631,11 @@ export default function ChartDisplay({
                             <InferenceTable
                               data={
                                 powerXSurface
-                                  ? powerRoleTableRows([...officialRows, ...overlayRows], powerRole)
+                                  ? powerRoleTableRows(
+                                      [...officialRows, ...overlayRows],
+                                      powerRole,
+                                      selectedYAxisMetric,
+                                    )
                                   : [...officialRows, ...overlayRows]
                               }
                               chartDefinition={graph.chartDefinition}

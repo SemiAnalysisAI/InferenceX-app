@@ -8,6 +8,7 @@ import {
   powerXRoleTitle,
   resolvePowerXRole,
   rewriteLegacyPowerRoleParams,
+  type PowerXRole,
 } from './powerx-role';
 
 describe('rewriteLegacyPowerRoleParams', () => {
@@ -50,17 +51,36 @@ describe('resolvePowerXRole', () => {
   });
 });
 
-describe('powerRoleTableRows', () => {
-  const aggregated = { hwKey: 'h200_sglang', disagg: false };
-  const base = { hwKey: 'gb200_dynamo', disagg: true, measuredDecodeAvgPower: { y: 800 } };
-  const prefill = { ...base, powerVariant: { kind: 'role', id: 'prefill' } };
-  const decode = { ...base, powerVariant: { kind: 'role', id: 'decode' } };
-  const rows = [aggregated, base, prefill, decode];
+const watts = (y: number) => ({ y, roof: false });
 
-  it('lists each pool the role reads and aggregated rows once, never the base of a split row', () => {
-    expect(powerRoleTableRows(rows, 'decode')).toEqual([aggregated, decode]);
-    expect(powerRoleTableRows(rows, 'split')).toEqual([aggregated, prefill, decode]);
-    expect(powerRoleTableRows(rows, 'all')).toEqual([aggregated, base]);
+describe('powerRoleTableRows', () => {
+  const aggregated = { hwKey: 'h200_sglang', disagg: false } as InferenceData;
+  const base = {
+    hwKey: 'gb200_dynamo',
+    disagg: true,
+    measuredPrefillAvgPower: watts(500),
+    measuredDecodeAvgPower: watts(800),
+  } as InferenceData;
+  const prefill = { ...base, powerVariant: { kind: 'role', id: 'prefill' } } as InferenceData;
+  const decode = { ...base, powerVariant: { kind: 'role', id: 'decode' } } as InferenceData;
+  // Decode telemetry only: the prefill role has no pool of this row to draw.
+  const decodeOnly = {
+    hwKey: 'b300_dynamo',
+    disagg: true,
+    measuredDecodeAvgPower: watts(700),
+  } as InferenceData;
+  const itsDecode = {
+    ...decodeOnly,
+    powerVariant: { kind: 'role', id: 'decode' },
+  } as InferenceData;
+  const rows = [aggregated, base, prefill, decode, decodeOnly, itsDecode];
+  const list = (role: PowerXRole) => powerRoleTableRows(rows, role, 'y_measuredAvgPower');
+
+  it('lists each pool the role draws, and a row it draws no pool of once', () => {
+    expect(list('decode')).toEqual([aggregated, decode, itsDecode]);
+    expect(list('prefill')).toEqual([aggregated, prefill, decodeOnly]);
+    expect(list('split')).toEqual([aggregated, prefill, decode, itsDecode]);
+    expect(list('all')).toEqual([aggregated, base, decodeOnly]);
   });
 });
 
