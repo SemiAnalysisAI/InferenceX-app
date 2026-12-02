@@ -6,6 +6,13 @@ import type { ResultsEvidence } from './results-evidence';
 const positive = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n) && n > 0;
 
+/**
+ * How far the total-time speedup may sit from the median's before the two are said to disagree.
+ * Requests of one deployment differ by well under 1% in production; a few slow or failed requests
+ * move the total-time ratio far more.
+ */
+const SPEEDUP_TOLERANCE = 0.05;
+
 /** Baseline over candidate; null unless both are measured and positive. */
 const over = (baseline: number | null | undefined, candidate: number | null | undefined) =>
   positive(baseline) && positive(candidate) ? baseline / candidate : null;
@@ -164,7 +171,7 @@ export function comparePoints(baseline: ComparedCell, candidate: ComparedCell): 
     if (typeof server?.tp !== 'number' || typeof server.ulysses !== 'number')
       limits.push({ kind: 'layout_unrecorded', side });
   }
-  if (median !== null && mean !== null && median.toFixed(2) !== mean.toFixed(2))
+  if (median !== null && mean !== null && Math.abs(median / mean - 1) > SPEEDUP_TOLERANCE)
     limits.push({ kind: 'median_mean_disagree', medianSpeedup: median, meanSpeedup: mean });
   for (const side of ['baseline', 'candidate'] as const)
     if (sides[side].point.results?.powerValid !== true)
