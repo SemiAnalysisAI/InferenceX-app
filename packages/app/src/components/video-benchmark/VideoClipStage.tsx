@@ -483,6 +483,15 @@ export default function VideoClipStage({
     if (drag.current) drag.current.from = null;
     if (wipe.current) wipe.current.id = null;
   };
+  /**
+   * A press still within WIPE_SLOP holds no capture, so it can leave the stage. Capturing it then
+   * lets it come back and drag, and brings its release here from wherever that happens.
+   */
+  const onPointerLeave = (event: PointerEvent<HTMLDivElement>) => {
+    if (wipe.current?.id === event.pointerId)
+      event.currentTarget.setPointerCapture(event.pointerId);
+    else release();
+  };
   const zoomTo = (zoom: number) => {
     // A drag still held would otherwise restore its starting zoom on the next move.
     release();
@@ -631,7 +640,7 @@ export default function VideoClipStage({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={release}
-        onPointerLeave={release}
+        onPointerLeave={onPointerLeave}
         onPointerCancel={release}
         onClick={(event) => {
           // Picture layers pass the pointer through, so only a click on the picture targets the

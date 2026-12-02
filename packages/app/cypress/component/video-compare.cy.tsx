@@ -510,6 +510,17 @@ describe('Video results clip stage', () => {
       .trigger('pointerup', { pointerId: 1 })
       .trigger('click');
     cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
+    // A press that slips off the clips before it has dragged still drags once it comes back.
+    cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
+    cy.get('[data-testid="video-results-stage"]').trigger('pointerout', { pointerId: 1 });
+    pointAt(0.6, { pointerId: 1 });
+    cy.get(WIPE_MEDIA).should(($media) =>
+      expect(splitOf($media), 'split after the press left and returned').to.be.closeTo(60, 0.5),
+    );
+    cy.get('[data-testid="video-results-stage"]')
+      .trigger('pointerup', { pointerId: 1 })
+      .trigger('click');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
     // A click unlocks it to follow the pointer, and the next click locks it again.
     cy.get('[data-testid="video-results-stage"]').click('right');
     cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'false');
