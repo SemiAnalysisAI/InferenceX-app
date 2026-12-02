@@ -145,6 +145,29 @@ describe('clip stage', () => {
       'official:h100-8-bf16',
     ]);
     expect(options[1]).toEqual({ value: 'official:b200-2-bf16', kind: 'deployment', point: b2 });
+    // At one GPU count BF16 comes before FP8, and a lossless config before a lossy one.
+    const lossy = {
+      ...deployment('b200', 8),
+      id: 'b200-8-bf16-lossy',
+      results: { engine: 'vllm-omni', optimizations: ['teacache'], precision: 'bf16' },
+    } as VideoPoint;
+    const mixed = [
+      deployment('b200', 8, 'fp8'),
+      lossy,
+      deployment('b200', 1, 'fp8'),
+      deployment('b200', 8),
+      deployment('b200', 1),
+      fp8,
+    ];
+    expect(stageOptions(b4, mixed, []).map((option) => option.value)).toEqual([
+      'reference',
+      'official:b200-1-bf16',
+      'official:b200-1-fp8',
+      'official:b200-4-fp8',
+      'official:b200-8-bf16',
+      'official:b200-8-bf16-lossy',
+      'official:b200-8-fp8',
+    ]);
     // An unofficial subject's official counterpart is offered even when the chart does not draw it.
     const named = { ...b4, runId: 'named' };
     expect(stageOptions(named, [named, h8], [], b4).map((option) => option.point)).toEqual([

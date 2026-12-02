@@ -684,7 +684,10 @@ function SettingText({ id, value, s }: { id: SettingId; value: SettingValue; s: 
   if (HASHES.includes(id))
     return <span title={full}>{full.replace(/^sha256:/u, '').slice(0, 12)}</span>;
   if (id === 'engine') return engineLabel(full);
-  return id === 'weight_precision' ? getPrecisionLabel(full as Precision) : full;
+  // The quantization flag names a precision ("fp8"), which reads as the precision above it does.
+  return id === 'weight_precision' || id === 'quantization'
+    ? getPrecisionLabel(full as Precision)
+    : full;
 }
 
 /** The settings that differ between the two published cells, then what matches and what neither records. */
@@ -714,19 +717,19 @@ function SettingsDiff({ a, b, s }: { a: ReadoutSide; b: ReadoutSide; s: Strings 
         {s.differs}
       </summary>
       {diff.changed.length > 0 && (
-        <table className="mt-3 w-full text-left">
+        <table className="mt-3 w-auto max-w-full text-left">
           <thead className="text-muted-foreground">
             <tr>
-              <th className="pr-3 font-medium">{s.setting}</th>
-              <th className="pr-3 font-medium">{b.label ?? b.name}</th>
+              <th className="pr-6 font-medium">{s.setting}</th>
+              <th className="pr-6 font-medium">{b.label ?? b.name}</th>
               <th className="font-medium">{a.label ?? a.name}</th>
             </tr>
           </thead>
           <tbody>
             {diff.changed.map(({ id, baseline, candidate }) => (
               <tr key={id} data-setting={id} className="border-t align-top">
-                <td className="pr-3 text-muted-foreground">{s.settings[id]}</td>
-                <td className="pr-3 break-words">
+                <td className="pr-6 text-muted-foreground">{s.settings[id]}</td>
+                <td className="pr-6 break-words">
                   <SettingText id={id} value={baseline} s={s} />
                 </td>
                 <td className="break-words">
@@ -744,7 +747,10 @@ function SettingsDiff({ a, b, s }: { a: ReadoutSide; b: ReadoutSide; s: Strings 
           {diff.same.map(({ id, value }, index) => (
             <span key={id}>
               {index > 0 && ' · '}
-              {s.settings[id]} <SettingText id={id} value={value} s={s} />
+              {s.settings[id]}
+              {/* A full-width closing bracket already carries its own space. */}
+              {s.settings[id].endsWith('）') ? '' : ' '}
+              <SettingText id={id} value={value} s={s} />
             </span>
           ))}
         </p>

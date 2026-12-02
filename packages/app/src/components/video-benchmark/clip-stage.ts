@@ -1,8 +1,10 @@
+import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { compareDeployments, deploymentKey, losslessTwin, runtimeKey } from './deployment';
 import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
 import { RESULTS_HARDWARE } from './points';
+import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { resultsPointKey } from './results-chart';
 import { resultsClipGroups, type ResultsClipGroup, type ResultsClipSide } from './results-clips';
 
@@ -172,6 +174,18 @@ export function stageSubject(
   return pool.find((subject) => subject.groups.length > 0) ?? pool[0] ?? null;
 }
 
+/** BF16, which labels leave untagged, leads the other precisions in their catalog order. */
+const precisionOrder = (a: VideoPoint, b: VideoPoint) =>
+  Number(precisionOf(a) !== REFERENCE_PRECISION) - Number(precisionOf(b) !== REFERENCE_PRECISION) ||
+  comparePrecisions(precisionOf(a), precisionOf(b));
+
+/**
+ * The order both Compare row selects list deployments in: `compareDeployments`, then precision,
+ * then a lossless config before a lossy one.
+ */
+export const compareOffered = (a: VideoPoint, b: VideoPoint): number =>
+  compareDeployments(a, b) || precisionOrder(a, b) || Number(isLossy(a)) - Number(isLossy(b));
+
 /** What the stage's second side shows, and the point it plays; null for the reference. */
 export interface StageOption {
   /** `reference`, `twin`, or the `stagePointKey` of the deployment it plays. */
@@ -202,7 +216,7 @@ export function stageOptions(
       ? [{ value: 'twin', kind: 'twin' as const, point: losslessTwin(subject, deployments) }]
       : []),
     ...[...others]
-      .toSorted(([, a], [, b]) => compareDeployments(a, b))
+      .toSorted(([, a], [, b]) => compareOffered(a, b))
       .map(([value, point]) => ({ value, kind: 'deployment' as const, point })),
   ];
 }
