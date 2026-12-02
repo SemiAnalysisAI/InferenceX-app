@@ -644,14 +644,20 @@ export default function VideoDashboard({
         id="video-results-chart-title"
         logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
       >
-        {modelLabel(model)}{' '}
-        {resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier)}
-        {/* A phone leaves the x metric to the axis title right under the plot. */}
-        <span className="max-md:hidden">
-          <HeadingQualifier>
-            {s.vs} {RESULTS_X_METRICS[xMetric].label[locale]}
-          </HeadingQualifier>
-        </span>
+        {modelLabel(model)}
+        {/* The axes title the chart; the table's columns name themselves. */}
+        {view === 'chart' && (
+          <>
+            {' '}
+            {resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier)}
+            {/* A phone leaves the x metric to the axis title right under the plot. */}
+            <span className="max-md:hidden">
+              <HeadingQualifier>
+                {s.vs} {RESULTS_X_METRICS[xMetric].label[locale]}
+              </HeadingQualifier>
+            </span>
+          </>
+        )}
       </Heading>
     </div>
   );

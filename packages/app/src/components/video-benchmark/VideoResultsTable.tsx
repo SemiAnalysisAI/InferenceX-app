@@ -6,19 +6,12 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { layoutLabel } from './deployment';
-import { reading } from './format';
+import { cost, figures, reading } from './format';
 import { hardwareLabel } from './hardware';
 import { runtimeLabel } from './optimizations';
-import type { ResultsState } from './results';
-import {
-  RESULTS_X_METRICS,
-  RESULTS_Y_METRIC_KEYS,
-  RESULTS_Y_METRICS,
-  resultsMetricLabel,
-  type ResultsChartMetric,
-  type ResultsChartPoint,
-  type ResultsChartSeries,
-} from './results-chart';
+import type { ResultCell, ResultsState } from './results';
+import { costTierName, type ResultsChartPoint, type ResultsChartSeries } from './results-chart';
+import { gpuSecondsPerClip, latencyRange } from './results-table';
 import { STRINGS as CHART_STRINGS } from './VideoResultsChart';
 
 const STRINGS = {
@@ -27,17 +20,34 @@ const STRINGS = {
     chip: 'Chip',
     engine: 'Engine',
     precision: 'Precision',
+    seconds: 'Median s per clip · min–max',
+    perVideoSecond: '$ per video-second',
+    gpuSeconds: 'GPU-seconds per clip',
+    wattHours: 'GPU Wh per clip',
     date: 'Run date',
   },
-  zh: { ...CHART_STRINGS.zh, chip: '芯片', engine: '引擎', precision: '精度', date: '运行日期' },
+  zh: {
+    ...CHART_STRINGS.zh,
+    chip: '芯片',
+    engine: '引擎',
+    precision: '精度',
+    seconds: '单条视频中位延迟 (s) · 最小–最大',
+    perVideoSecond: '每视频秒成本',
+    gpuSeconds: '每条视频 GPU 秒数',
+    wattHours: '每条视频 GPU 能耗 (Wh)',
+    date: '运行日期',
+  },
 };
+
+/** The columns ahead of the two costs: chip, engine, precision, deployment and seconds per clip. */
+const COST_COLUMN = 5;
 
 interface Row {
   series: ResultsChartSeries;
   point: ResultsChartPoint;
 }
 
-/** The deployments the chart plots, one row each, with the chart's values and wording. */
+/** The deployments the chart plots, one row each, fastest first: what ran, the wait and the cost of a clip. */
 export default function VideoResultsTable({
   series,
   state,
@@ -55,21 +65,27 @@ export default function VideoResultsTable({
   const locale = useLocale();
   const s = STRINGS[locale];
   const rows = useMemo(
-    () => series.flatMap((item) => item.points.map((point) => ({ series: item, point }))),
+    () =>
+      series
+        .flatMap((item) => item.points.map((point) => ({ series: item, point })))
+        .toSorted(
+          (a, b) => (a.point.cell.point.p50 ?? Infinity) - (b.point.cell.point.p50 ?? Infinity),
+        ),
     [series],
   );
   const columns = useMemo<DataTableColumn<Row>[]>(() => {
-    const selection = { basis: state.costBasis, tier: state.costTier };
-    const metric = (
-      m: ResultsChartMetric,
-      importance: 'key' | 'secondary',
+    const number = (
+      header: string,
+      value: (cell: ResultCell) => number | null | undefined,
+      format = reading,
     ): DataTableColumn<Row> => ({
-      header: resultsMetricLabel(m, locale, null, state.costTier),
+      header,
       align: 'right',
-      cell: ({ point }) => reading(m.value(point.cell, selection)) ?? '—',
-      sortValue: ({ point }) => m.value(point.cell, selection) ?? '',
-      importance,
+      cell: ({ point }) => format(value(point.cell)) ?? '—',
+      sortValue: ({ point }) => value(point.cell) ?? '',
+      importance: 'key',
     });
+    const seconds = number(s.seconds, (cell) => cell.point.p50);
     const chip = (row: Row) =>
       [hardwareLabel(row.series.hardwareKey), row.series.overlay ? s.unofficialPill : null]
         .filter(Boolean)
@@ -107,12 +123,28 @@ export default function VideoResultsTable({
         importance: 'key',
       },
       {
-        header: s.concurrency,
-        align: 'right',
-        cell: ({ point }) => point.cell.point.concurrency ?? '—',
-        sortValue: ({ point }) => point.cell.point.concurrency ?? '',
-        importance: 'secondary',
+        ...seconds,
+        cell: (row, index) => {
+          // Twenty clips give a range, not a tail percentile.
+          const range = latencyRange(row.point.cell.point.results?.latencies);
+          return (
+            <>
+              {seconds.cell(row, index)}
+              {range && (
+                <span className="block text-xs text-muted-foreground">
+                  {figures(range[0])}–{figures(range[1])}
+                </span>
+              )}
+            </>
+          );
+        },
       },
+      number(s.perClip, (cell) => cell.cost[state.costBasis]?.perVideo, cost),
+      number(s.perVideoSecond, (cell) => cell.cost[state.costBasis]?.perVideoSecond, cost),
+      number(s.gpuSeconds, (cell) => gpuSecondsPerClip(cell.point)),
+      number(s.wattHours, (cell) =>
+        cell.joulesPerClip === null ? null : cell.joulesPerClip / 3600,
+      ),
       {
         header: s.valid,
         align: 'right',
@@ -122,11 +154,6 @@ export default function VideoResultsTable({
         className: 'whitespace-nowrap',
         importance: 'secondary',
       },
-      metric(RESULTS_Y_METRICS[state.yMetric], 'key'),
-      metric(RESULTS_X_METRICS.p50, 'key'),
-      ...RESULTS_Y_METRIC_KEYS.filter((key) => key !== state.yMetric).map((key) =>
-        metric(RESULTS_Y_METRICS[key], 'secondary'),
-      ),
       {
         header: s.date,
         cell: ({ point }) => point.cell.metadata.date ?? '—',
@@ -152,12 +179,17 @@ export default function VideoResultsTable({
         importance: 'key',
       },
     ];
-  }, [state.costBasis, state.costTier, state.yMetric, history, locale, s, onOpen]);
+  }, [state.costBasis, history, locale, s, onOpen]);
 
   return (
     <DataTable
       data={rows}
       columns={columns}
+      // The $/GPU/hr basis of both costs, named as the cost tier select names it.
+      headerGroups={[
+        { header: '', colSpan: COST_COLUMN },
+        { header: costTierName(state.costTier, locale), colSpan: 2 },
+      ]}
       searchable={searchable}
       testId="video-results-table"
       analyticsPrefix="video_results_table"

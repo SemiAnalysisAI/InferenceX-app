@@ -1360,6 +1360,48 @@ describe('VideoGenX Results', () => {
     expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
   });
 
+  it('ranks the Table view fastest first with each clip’s wait, cost, GPU time and energy', async () => {
+    await mount({
+      edit: (observation) => {
+        observation.results = evidence(observation);
+        observation.videoSecondsPerHour = 400;
+      },
+    });
+    await eventually(() => expect(points()).toHaveLength(3));
+    click(get('[data-testid="results-table-view-btn"]'));
+    const table = await eventually(() => get('[data-testid="video-results-table"]'));
+    const cells = () =>
+      tableRows(table).map((row) => [...row.cells].slice(0, -1).map((cell) => cell.textContent));
+    // The chart's axes are not the table's columns, so its title names the model alone.
+    expect(text('#video-results-chart-title')).toBe('MiniMax H3');
+    expect($$('thead th', table).map((th) => th.textContent)).toEqual([
+      '',
+      'Owning at Large Hyperscaler Volume',
+      'Chip',
+      'Engine',
+      'Precision',
+      'Deployment',
+      'Median s per clip · min–max',
+      '$ per clip',
+      '$ per video-second',
+      'GPU-seconds per clip',
+      'GPU Wh per clip',
+      'View telemetry',
+    ]);
+    const layout = '4 GPU · TP2 × Ulysses 2';
+    expect(cells()).toEqual([
+      ['B200', 'SGLang', 'BF16', layout, '77.970–79.5', '$0.150', '$0.017', '312', '83.6'],
+      ['H200', 'SGLang', 'BF16', layout, '15170–79.5', '$0.204', '$0.012', '603', '114'],
+      ['H100', 'SGLang', 'BF16', layout, '16770–79.5', '$0.218', '$0.012', '670', '120'],
+    ]);
+    // Both costs follow the tier their shared header names.
+    popstate('?r_y=videosPerGpuHour&r_tier=r');
+    await eventually(() =>
+      expect(get('thead th[colspan="2"]', table).textContent).toBe('Rent – 3-Year Commit'),
+    );
+    expect(cells()[0].slice(5, 7)).toEqual(['$0.321', '$0.037']);
+  });
+
   it('lists one hardware’s deployments, a named run’s included, from its legend row', async () => {
     await mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
