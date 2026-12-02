@@ -751,7 +751,13 @@ export function PowerXChartConfig({
             testId="powerx-unit"
             onValueChange={(next) => {
               if (next === showAs) return;
-              onSelectionChange({ metric: selectPowerXShowAs(next), compare: 'none' });
+              const metric = selectPowerXShowAs(next);
+              track('inference_powerx_measured_metric_selected', {
+                ...analyticsContext,
+                metric,
+                previous_metric: selection.metric,
+              });
+              onSelectionChange({ metric, compare: 'none' });
             }}
             options={(['watts', 'tdp'] as const).map((value) => ({
               value,
@@ -829,7 +835,7 @@ export function PowerXChartConfig({
           onValueChange={(next) => {
             if (next === breakdown.view) return;
             breakdown.onViewChange(next);
-            track('powerx_breakdown_view_changed', { view: next });
+            track('inference_power_breakdown_view_changed', { view: next });
           }}
           options={(['bars', 'area'] as const).map((value) => ({
             value,
