@@ -78,6 +78,13 @@ import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
 import {
+  hasPowerRoleRows,
+  parsePowerXRole,
+  resolvePowerXRole,
+  rewriteLegacyPowerRoleParams,
+  type PowerXRole,
+} from '@/components/inference/powerx/powerx-role';
+import {
   PERSISTED_PERF_RULER_CHART_ID,
   PerfRulerStoreContext,
   persistedPerfRulerAxisKey,
@@ -361,7 +368,7 @@ export function InferenceProvider({
   const { availableRuns, workflowError } = useGlobalFilterWorkflow();
   // The requested flag is known on the first render. Waiting for overlay data would start the
   // page on official-only rules and flip them (resetting the GPU selection) when it lands.
-  const { isUnofficialRunRequested } = useUnofficialRun();
+  const { isUnofficialRunRequested, getOverlayData } = useUnofficialRun();
   const featureGateUnlocked = useFeatureGate();
   const engineGuardLifted = isEngineGuardLifted(isUnofficialRunRequested);
   const engineConsent = useEngineComparisonConsent(
@@ -496,9 +503,39 @@ export function InferenceProvider({
       });
     }
   }, [selectedGpuResolution]);
-  const [selectedYAxisMetric, setSelectedYAxisMetric] = useState<string>(() =>
-    resolveMetricConfigKey(getUrlParam('i_metric'), initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC),
+  const powerXSurface = usePowerXSurface();
+  // Old PowerX share links encoded a GPU role in i_metric or i_pcompare; read them onto i_role
+  // once. Outside PowerX the role metrics are still Scope choices, so their links stay as they are.
+  const [initialRoleParams] = useState(() => {
+    const params = {
+      metric: getUrlParam('i_metric'),
+      compare: getUrlParam('i_pcompare'),
+      role: getUrlParam('i_role'),
+    };
+    return powerXSurface ? rewriteLegacyPowerRoleParams(params) : params;
+  });
+  const [storedYAxisMetric, setStoredYAxisMetric] = useState<string>(() =>
+    resolveMetricConfigKey(initialRoleParams.metric, initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC),
   );
+  const [storedPowerCompare, setPowerCompare] = useState<PowerCompare>(() =>
+    parsePowerCompare(initialRoleParams.compare),
+  );
+  const [powerRoleState, setPowerRole] = useState<PowerXRole>(() =>
+    parsePowerXRole(initialRoleParams.role),
+  );
+  // False once the loaded rows have no per-pool telemetry: the charts then draw All GPUs and
+  // the stored role waits for a model or scenario that splits.
+  const [powerRoleSplit, setPowerRoleSplit] = useState(true);
+  // The GPU role only exists on PowerX; elsewhere every chart reads all GPUs.
+  const storedPowerRole: PowerXRole = powerXSurface ? powerRoleState : 'all';
+  const powerRole: PowerXRole = powerRoleSplit ? storedPowerRole : 'all';
+  const effectivePowerSelection = useMemo(
+    () => resolvePowerXRole({ metric: storedYAxisMetric, compare: storedPowerCompare }, powerRole),
+    [storedYAxisMetric, storedPowerCompare, powerRole],
+  );
+  // What the charts draw: the stored choice, or the metric + compare a GPU role pins.
+  const selectedYAxisMetric = effectivePowerSelection.metric;
+  const powerCompare = effectivePowerSelection.compare;
   const [tokenRevenuePriceSource, setTokenRevenuePriceSource] = useState<TokenRevenuePriceSource>(
     () => (getUrlParam('i_revenue') === 'openrouter' ? 'openrouter' : 'normalized'),
   );
@@ -571,9 +608,6 @@ export function InferenceProvider({
   );
   const [scaleType, setScaleType] = useState<'auto' | 'linear' | 'log'>(
     () => (getUrlParam('i_scale') as 'auto' | 'linear' | 'log') || 'auto',
-  );
-  const [powerCompare, setPowerCompare] = useState<PowerCompare>(() =>
-    parsePowerCompare(getUrlParam('i_pcompare')),
   );
 
   const [quickFilterVendors, setQuickFilterVendors] = useState<string[]>([]);
@@ -959,10 +993,10 @@ export function InferenceProvider({
   );
   const setSelectedYAxisMetricAndClear = useCallback(
     (v: string) => {
-      setSelectedYAxisMetric(v);
+      setStoredYAxisMetric(v);
       clearPresetOnChange();
     },
-    [setSelectedYAxisMetric, clearPresetOnChange],
+    [setStoredYAxisMetric, clearPresetOnChange],
   );
   const setSelectedGPUsAndClear = useCallback(
     (next: string[]): boolean => {
@@ -1095,6 +1129,29 @@ export function InferenceProvider({
     () => selectionPoints.filter((point) => effectivePrecisions.includes(point.precision)),
     [selectionPoints, effectivePrecisions],
   );
+  // Whether an official or unofficial-run row of the PowerX selection has pool telemetry,
+  // whatever metric the chart draws.
+  const rowsSplitByRole = useMemo(
+    () =>
+      !powerXSurface ||
+      hasPowerRoleRows(
+        hwSelectablePoints,
+        getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? [],
+        effectivePrecisions,
+        quickFilters,
+      ),
+    [
+      powerXSurface,
+      hwSelectablePoints,
+      getOverlayData,
+      selectedModel,
+      effectiveScenario,
+      effectivePrecisions,
+      quickFilters,
+    ],
+  );
+  // The rows come from a hook the drawn role feeds, so this is adjusted during render.
+  if (!chartDataLoading && rowsSplitByRole !== powerRoleSplit) setPowerRoleSplit(rowsSplitByRole);
   const extractHwKey = useCallback((point: InferenceData) => point.hwKey as string, []);
 
   const comparisonExclusion = useMemo(() => overlayAwareExclusion(exclusion), [exclusion]);
@@ -1393,7 +1450,6 @@ export function InferenceProvider({
   const lastHwResetKeyRef = useRef('');
   const lastHwResetModelRef = useRef(selectedModel);
   // PowerX Energy per token opens without H200: its joules per token flatten every other chip.
-  const powerXSurface = usePowerXSurface();
   const hideH200 = powerXSurface && powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
   const lastHideH200Ref = useRef(hideH200);
   const automaticHardware = useCallback(
@@ -1669,9 +1725,9 @@ export function InferenceProvider({
   useUrlStateSync(
     {
       i_metric:
-        selectedYAxisMetric === (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC)
+        storedYAxisMetric === (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC)
           ? ''
-          : selectedYAxisMetric,
+          : storedYAxisMetric,
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
@@ -1709,9 +1765,12 @@ export function InferenceProvider({
       i_power: quickFilterPower.join(','),
       i_topology: quickFilterTopologies.join(','),
       i_rulers: iRulersStr,
-      i_pcompare: powerCompare === 'none' ? '' : powerCompare,
+      i_pcompare: storedPowerCompare === 'none' ? '' : storedPowerCompare,
+      i_role: storedPowerRole === 'all' ? '' : storedPowerRole,
     },
     [
+      storedYAxisMetric,
+      storedPowerRole,
       selectedYAxisMetric,
       initialYAxisMetric,
       tokenRevenuePriceSource,
@@ -1748,7 +1807,7 @@ export function InferenceProvider({
       quickFilterPower,
       quickFilterTopologies,
       iRulersStr,
-      powerCompare,
+      storedPowerCompare,
     ],
   );
 
@@ -1783,7 +1842,7 @@ export function InferenceProvider({
       setSelectedModel(config.model, { userSelection: false });
       setSelectedScenario(config.sequence);
       setSelectedPrecisions(config.precisions);
-      setSelectedYAxisMetric(config.yAxisMetric);
+      setStoredYAxisMetric(config.yAxisMetric);
       setPendingHwFilter(config.hwFilter ?? null);
       presetHwFilterRef.current = config.hwFilter ?? null;
       setActivePresetId(preset.id);
@@ -1815,7 +1874,7 @@ export function InferenceProvider({
       setSelectedModel,
       setSelectedScenario,
       setSelectedPrecisions,
-      setSelectedYAxisMetric,
+      setStoredYAxisMetric,
       setSelectedGpuState,
       setSelectedDates,
       setSelectedDateRange,
@@ -1959,6 +2018,11 @@ export function InferenceProvider({
       defaultXAxisMode,
       scaleType,
       powerCompare,
+      storedYAxisMetric,
+      storedPowerCompare,
+      powerRole,
+      storedPowerRole,
+      powerRoleSplit,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -1989,6 +2053,11 @@ export function InferenceProvider({
       defaultXAxisMode,
       scaleType,
       powerCompare,
+      storedYAxisMetric,
+      storedPowerCompare,
+      powerRole,
+      storedPowerRole,
+      powerRoleSplit,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -2026,6 +2095,7 @@ export function InferenceProvider({
     setSelectedXAxisMode: handleSetXAxisMode,
     setScaleType,
     setPowerCompare,
+    setPowerRole,
     setQuickFilterVendors,
     setQuickFilterFrameworks,
     setQuickFilterDeployment,
