@@ -11,7 +11,7 @@ import {
   EngineComparisonConflictProvider,
 } from './engine-comparison-conflict-notice';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { setBottomRightNudgeHeight } from '@/lib/ui/bottom-right-toast-stack';
+import { setBottomRightToastClearance } from '@/lib/ui/bottom-right-toast-stack';
 
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: vi.fn(() => 'en') }));
 mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
@@ -70,7 +70,8 @@ describe('EngineComparisonConflictNotice stacking', () => {
     mocked(useLocale).mockReturnValue('en');
     const container = document.createElement('div');
     const root = createRoot(container);
-    act(() => setBottomRightNudgeHeight(200));
+    const nudge = Symbol('nudge');
+    act(() => setBottomRightToastClearance(nudge, 200));
     act(() =>
       root.render(
         createElement(EngineComparisonConflictProvider, {
@@ -80,8 +81,8 @@ describe('EngineComparisonConflictNotice stacking', () => {
         }),
       ),
     );
-    expect(stackedToast()?.style.bottom).toContain('212px');
-    act(() => setBottomRightNudgeHeight(0));
+    expect(stackedToast()?.style.bottom).toBe('212px');
+    act(() => setBottomRightToastClearance(nudge, null));
     expect(stackedToast()?.style.bottom).toBe('');
     act(() => root.unmount());
   });

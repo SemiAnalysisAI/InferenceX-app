@@ -135,6 +135,7 @@ import {
   comparisonExclusionPolicy,
   comparisonExclusion as resolveComparisonExclusion,
   isEngineGuardLifted,
+  overlayAwareExclusion,
 } from './utils/comparison-exclusion';
 import { resolveLabelState, serializeLabelState } from './utils/label-defaults';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './utils/model-defaults';
@@ -1096,20 +1097,7 @@ export function InferenceProvider({
   );
   const extractHwKey = useCallback((point: InferenceData) => point.hwKey as string, []);
 
-  const comparisonExclusion = useMemo(
-    () =>
-      exclusion
-        ? {
-            familyOf: (key: string) =>
-              exclusion.familyOf(key.startsWith('overlay:') ? key.slice('overlay:'.length) : key),
-            groupOf: (key: string) =>
-              exclusion.groupOf(key.startsWith('overlay:') ? key.slice('overlay:'.length) : key),
-            scopesOf: (key: string) =>
-              exclusion.scopesOf(key.startsWith('overlay:') ? key.slice('overlay:'.length) : key),
-          }
-        : null,
-    [exclusion],
-  );
+  const comparisonExclusion = useMemo(() => overlayAwareExclusion(exclusion), [exclusion]);
   const activeHwTypesRef = useRef(activeHwTypes);
   activeHwTypesRef.current = activeHwTypes;
   const preferredHwTypesRef = useRef(activeHwTypes);

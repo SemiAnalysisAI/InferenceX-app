@@ -5,9 +5,9 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
 
 import {
-  getBottomRightNudgeHeight,
+  getBottomRightToastClearance,
   stackedToastBottom,
-  subscribeBottomRightNudgeHeight,
+  subscribeBottomRightToastClearance,
 } from '@/lib/ui/bottom-right-toast-stack';
 import {
   createContext,
@@ -178,8 +178,8 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
   const state = useContext(ConflictContext);
   const isFirst = useIsFirstNotice();
   const nudgeHeight = useSyncExternalStore(
-    subscribeBottomRightNudgeHeight,
-    getBottomRightNudgeHeight,
+    subscribeBottomRightToastClearance,
+    getBottomRightToastClearance,
     () => 0,
   );
   if (!state?.detail || !isFirst || typeof document === 'undefined') return null;

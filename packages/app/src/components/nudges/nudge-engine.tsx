@@ -26,7 +26,7 @@ import {
   setInlineNudge,
 } from '@/lib/nudges/inline-slot';
 import { BottomToast } from '@/components/ui/bottom-toast';
-import { setBottomRightNudgeHeight } from '@/lib/ui/bottom-right-toast-stack';
+import { trackBottomRightToast } from '@/lib/ui/bottom-right-toast-stack';
 import { CoachMark } from '@/components/ui/coach-mark';
 import { Button } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
@@ -609,14 +609,7 @@ function ModalRenderer({
   useEffect(() => {
     const el = dialogRef.current;
     if (centered || !el) return;
-    const publish = () => setBottomRightNudgeHeight(el.getBoundingClientRect().height);
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      setBottomRightNudgeHeight(0);
-    };
+    return trackBottomRightToast(el);
   }, [centered]);
 
   const dialog = (
