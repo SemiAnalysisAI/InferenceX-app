@@ -16,16 +16,16 @@ import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
 const STRINGS = {
   en: {
-    reproTitle: 'Every Result comes from a Public GitHub Actions run',
+    reproTitle: 'Every Result Comes from a Public GitHub Actions Run',
     reproP1:
       'Every data point on the dashboard is produced by a public GitHub Actions workflow run. The recipe lives in the repo, the run executes on the actual target hardware, and the full logs and artifacts are publicly viewable. Click any point on a chart to jump straight to the run that produced it. All reproducible, auditable, and open source.',
     reproStatPrefix: '',
     reproStatSuffix: '+ new benchmark datapoints added per week on average.',
     reproStatTail: 'Browse every new model, chip, framework, and configuration as it lands.',
-    actionsRunsTitle: 'Public Actions runs',
+    actionsRunsTitle: 'Public Actions Runs',
     actionsRunsDesc:
       'Every benchmark executes on GitHub Actions with full logs visible while the run is in progress.',
-    openRecipesTitle: 'Open recipes',
+    openRecipesTitle: 'Open Recipes',
     openRecipesDesc:
       'Every model, framework, precision, and parallelism setting is committed to the public repo as a shell script.',
     browseSubmissions: 'Browse submissions',
@@ -104,7 +104,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
                 data-testid="landing-submissions-link"
                 analyticsEvent="landing_submissions_clicked"
                 appNavigation
-                className={cn(buttonVariants({ variant: 'brand' }), 'group motion-press')}
+                className={cn(buttonVariants({ variant: 'brand' }), 'group')}
               >
                 {t.browseSubmissions}
                 <ArrowRight className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5" />
@@ -114,14 +114,14 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
                 target="_blank"
                 rel="noopener noreferrer"
                 analyticsEvent="landing_reproducibility_actions_clicked"
-                className={cn(buttonVariants({ variant: 'outline' }), 'motion-press')}
+                className={buttonVariants({ variant: 'outline' })}
               >
                 {t.viewRuns}
               </LandingTrackedLink>
               <LandingTrackedLink
                 href={`${prefix}/about#reproducibility`}
                 analyticsEvent="landing_reproducibility_about_clicked"
-                className={cn(buttonVariants({ variant: 'outline' }), 'motion-press')}
+                className={buttonVariants({ variant: 'outline' })}
               >
                 {t.howItWorks}
               </LandingTrackedLink>

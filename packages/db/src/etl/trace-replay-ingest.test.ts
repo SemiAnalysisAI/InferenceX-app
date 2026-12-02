@@ -5,9 +5,9 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 import type { PGlite } from '@electric-sql/pglite';
 import type postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
-import { migratedPglite, pgliteSql, type PgliteSql } from '../lib/test-pglite';
+import { migratedPglite, pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
 import { PROFILE_INLINE_BYTES, readTraceProfileGz } from '../lib/trace-profile-storage';
 import {
   SEQUENCE_LENGTH_SKETCHES_VERSION,
@@ -77,6 +77,7 @@ function preparedFixture(): PreparedTraceReplay {
       median_itl: 0.005,
       median_intvty: 200,
     },
+    warnings: [],
   };
 }
 
@@ -102,11 +103,9 @@ function mockSqlWithTransaction(
     return Promise.resolve([]);
   };
   const tx = Object.assign(execute, {
-    array: (values: unknown[]) => values,
     json: (value: unknown) => value,
   });
   const sql = Object.assign(execute, {
-    array: (values: unknown[]) => values,
     begin: (operation: (transaction: typeof tx) => Promise<void>) => operation(tx),
   }) as unknown as Parameters<typeof persistPreparedTraceReplay>[0];
   return { sql, calls };
@@ -154,7 +153,8 @@ describe('cacheHitRatesFromPromptTokenTotals sanity', () => {
 
   it('never exceeds 100% when a phase-boundary slice is shorter than a tick', async () => {
     const result = await rates(prompts, boundaryHits, [slice(2, 3, 30)]);
-    expect(result).toEqual({ gpu: 3700 / 4000, cpu: 30 / 4000 });
+    // Totals cover the profiling window only; warmup slices stay in the chart series.
+    expect(result).toEqual({ gpu: 1900 / 2000, cpu: 30 / 2000 });
     expect(result!.gpu + result!.cpu!).toBeLessThanOrEqual(1);
   });
 
@@ -169,7 +169,7 @@ describe('cacheHitRatesFromPromptTokenTotals sanity', () => {
       prompts,
       hits.map(([a, b, n]) => slice(a, b, n, false)),
     );
-    expect(result?.gpu).toBeCloseTo(3700 / 4000, 12);
+    expect(result?.gpu).toBeCloseTo(1900 / 2000, 12);
   });
 
   it('keeps every random phase-boundary split within [0, 1]', async () => {
@@ -185,6 +185,12 @@ describe('cacheHitRatesFromPromptTokenTotals sanity', () => {
       expect(result!.gpu).toBeGreaterThanOrEqual(0);
       expect(result!.gpu).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('keeps the run rate when disaggregated endpoint roles are unidentified', () => {
+    const totals = { prompt: 2000, prefixCacheHits: 970, bySource: { 'cache hit (HBM)': 970 } };
+    expect(cacheHitRatesFromPromptTokenTotals(totals)?.gpu).toBeCloseTo(0.485, 12);
+    expect(cacheHitRatesFromPromptTokenTotals({ ...totals, rolesUnidentified: true })).toBeNull();
   });
 
   it('refuses rates above 100% instead of writing them', () => {
@@ -434,7 +440,7 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
 
   beforeAll(async () => {
     db = await migratedPglite();
-    pg = pgliteSql(db);
+    pg = await pgliteDriverSql(db);
     await db.exec(`
       INSERT INTO workflow_runs (id, github_run_id, run_attempt, name, status, conclusion, created_at, date)
       VALUES (1, 29181694248, 1, 'Run Sweep', 'completed', 'success', '2026-10-01T04:19:00Z', '2026-10-01');
@@ -449,6 +455,7 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
   }, 30_000);
 
   afterAll(async () => {
+    await pg?.end();
     await db?.close();
   });
 

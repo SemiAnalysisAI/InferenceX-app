@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 import { buildScale, isBandScale, isContinuousScale } from './scale-builders';
 
@@ -18,6 +18,19 @@ describe('buildScale', () => {
     if (isBandScale(scale)) {
       expect(scale.padding()).toBeCloseTo(0.1);
     }
+  });
+
+  it('applies optional outer padding and alignment to a band scale', () => {
+    const scale = buildScale(
+      { type: 'band', domain: ['a', 'b'], padding: 0.75, paddingOuter: 0.5, align: 1 },
+      [0, 100],
+    );
+    if (!isBandScale(scale)) throw new Error('expected a band scale');
+    expect(scale.paddingInner()).toBeCloseTo(0.75);
+    expect(scale.paddingOuter()).toBeCloseTo(0.5);
+    // align 1 puts all the outer padding before the first band.
+    expect(scale.align()).toBe(1);
+    expect(scale('b')! + scale.bandwidth()).toBeCloseTo(100);
   });
 
   it('builds a linear scale with nice by default', () => {

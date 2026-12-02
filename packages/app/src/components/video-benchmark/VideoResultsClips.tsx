@@ -53,7 +53,8 @@ import {
   type ResultsClipGroup,
   type ResultsClipSide,
 } from './results-clips';
-import { RESULTS_HARDWARE, resultMetadata, type ResultCell } from './results';
+import { RESULTS_HARDWARE } from './points';
+import { precisionTag, resultMetadata, type ResultCell } from './results';
 import { videoClipSourceKey as sourceKey, type VideoInitialData } from './initial-data';
 import QualityMethod from './QualityMethod';
 import { cost as dollarsOf, reading as figuresOf } from './format';
@@ -74,10 +75,6 @@ const STRINGS = {
     run: 'Run',
     runtime: 'Runtime',
     artifact: 'Artifact',
-    receipt: 'Receipt',
-    diagnostic: 'Matched-noise rerun',
-    diagnosticNote:
-      'Single-clip rerun with fixed noise and parallelism. Charts below use the original 20-clip run.',
     media: 'Media',
     webEncode:
       'Playback and Difference use a web encode; PSNR and the media link use the original.',
@@ -95,7 +92,7 @@ const STRINGS = {
     view: 'Clip view',
     views: { wipe: 'Wipe', side: 'Side by side', toggle: 'Toggle', diff: 'Difference' },
     viewHelp: {
-      wipe: 'Move the pointer over the clips to slide the split; click to lock it.',
+      wipe: 'Drag the handle to move the split. Click the clips to have it follow the pointer; click again to lock it.',
       side: 'Both clips next to each other.',
       toggle: 'Click the clips or press T to flip; hold Space to peek at the other clip.',
       diff: 'RGB difference ×4 between the two clips.',
@@ -138,10 +135,6 @@ const STRINGS = {
     run: '运行',
     runtime: 'Runtime',
     artifact: '产物',
-    receipt: '回执',
-    diagnostic: '相同初始噪声重跑',
-    diagnosticNote:
-      '单条视频重跑，使用固定的初始噪声和并行配置。下方图表仍展示原始 20 条视频的测试结果。',
     media: '视频文件',
     webEncode: '播放和“差异”视图使用网页转码版本；PSNR 和视频文件链接仍使用原始视频。',
     seed: 'seed',
@@ -158,7 +151,7 @@ const STRINGS = {
     view: '视频视图',
     views: { wipe: '卷帘', side: '并排', toggle: '切换', diff: '差异' },
     viewHelp: {
-      wipe: '在视频上移动指针，分界线随之移动；点击可锁定。',
+      wipe: '拖动分界线按钮可移动分界线。点击画面后分界线跟随指针，再次点击可锁定。',
       side: '两段视频并排显示。',
       toggle: '点击画面或按 T 切换，按住空格键可临时查看另一段视频。',
       diff: '两段视频的 RGB 差异 ×4。',
@@ -199,6 +192,8 @@ export interface VideoResultsClipsProps {
   openings?: readonly VideoPoint[];
   /** Points the chart draws; `r_clip` plays one of them. */
   drawn?: readonly VideoPoint[];
+  /** Each shown precision's own opening per hardware, which the Compare row also offers. */
+  precisionOpenings?: readonly VideoPoint[];
   /** Every deployment of the workload, where a lossy subject finds its lossless twin. */
   deployments?: readonly VideoPoint[];
   /** Each hardware's official stage opening, which a subject from `unofficialRun` falls back to. */
@@ -265,8 +260,12 @@ interface Selection {
   prompt: string | null;
 }
 
-/** "FirstBlockCache + Sol-Attn" for a lossy side, so it never reads as its lossless twin. */
-const lossyVariant = (p: VideoPoint) => (isLossy(p) ? (lossyLabel(optimizationsOf(p)) ?? '') : '');
+/**
+ * "FirstBlockCache + Sol-Attn" for a lossy side, so it never reads as its lossless twin, and
+ * "FP8" for a side that is not at the BF16 reference's precision.
+ */
+const variantLabel = (p: VideoPoint) =>
+  [precisionTag(p), isLossy(p) ? lossyLabel(optimizationsOf(p)) : null].filter(Boolean).join(' · ');
 
 /** A point's published clips; null when its run stored none. Throws when the read fails. */
 async function readSide(
@@ -282,6 +281,7 @@ export default function VideoResultsClips({
   points,
   openings,
   drawn = NO_POINTS,
+  precisionOpenings = NO_POINTS,
   deployments = NO_POINTS,
   officialOpenings = NO_POINTS,
   colorFor,
@@ -558,7 +558,6 @@ export default function VideoResultsClips({
   const [failedPreviews, setFailedPreviews] = useState<ReadonlySet<string>>(new Set());
   const groups = subject?.groups ?? [];
   const group = stagePrompt(groups, shownPrompt);
-  const diagnostic = group?.scope === 'matched-noise-diagnostic';
   const playing = next.subject ? stagePointKey(next.subject.point) : null;
   const baseline = next.other ? stagePointKey(next.other) : null;
   // Each read point lends its first frame of the shown prompt, or null when it has none.
@@ -596,15 +595,12 @@ export default function VideoResultsClips({
   const reference = resultsClipReference(group, new Set());
   const point = subject?.point;
   const hardware = point?.hardwareKey ?? '';
-  const native = clip?.quality && 'scope' in clip.quality ? clip.quality.candidate : null;
   const otherSide = other ? sideOf(other) : null;
   // The other side plays its clip of the subject's prompt, seed and take.
   const otherClip = useMemo(() => {
     const match = otherSide && pairedGroup(resultsClipGroups([otherSide]), group);
     return match ? (match.clips.get(otherSide.hardwareKey) ?? null) : null;
   }, [otherSide, group]);
-  const otherNative =
-    otherClip?.quality && 'scope' in otherClip.quality ? otherClip.quality.candidate : null;
   const preview = (url: string | undefined) => (url && !failedPreviews.has(url) ? url : undefined);
   const colorOf = (p: VideoPoint) =>
     p.runId === unofficialRun ? overlayRunColor(0) : colorFor(p.hardwareKey ?? '');
@@ -615,25 +611,25 @@ export default function VideoResultsClips({
     pending: boolean,
     variant: string,
   ): StageClip => {
-    const rerun = found?.quality && 'scope' in found.quality ? found.quality.candidate : null;
-    const gpus = rerun?.gpu_count ?? p.participating;
-    const engine = rerun?.runtime_name ?? resultMetadata(p).engine;
+    const { engine } = resultMetadata(p);
     return {
       source: stagePointKey(p),
       id: p.hardwareKey ?? '',
       label: hardwareLabel(p.hardwareKey ?? ''),
       engine: engine ? engineLabel(engine) : undefined,
-      meta: [typeof gpus === 'number' ? s.gpu(gpus) : '', variant].filter(Boolean).join(' · '),
+      meta: [typeof p.participating === 'number' ? s.gpu(p.participating) : '', variant]
+        .filter(Boolean)
+        .join(' · '),
       color: colorOf(p),
       url: found?.url ?? '',
       previewUrl: preview(found?.previewUrl),
       posterUrl: found?.posterUrl,
       empty: found ? s.unpublishedMedia : pending ? s.loading : s.missing,
-      unofficial: !diagnostic && unofficialRun !== undefined && p.runId === unofficialRun,
+      unofficial: unofficialRun !== undefined && p.runId === unofficialRun,
     };
   };
   const a: StageClip | null = point
-    ? pointSide(point, clip, subject.pending, lossyVariant(point))
+    ? pointSide(point, clip, subject.pending, variantLabel(point))
     : null;
   const b: StageClip =
     !option || option.kind === 'reference'
@@ -653,7 +649,9 @@ export default function VideoResultsClips({
             other,
             otherClip,
             otherSide === undefined,
-            option.kind === 'twin' ? s.lossless : lossyVariant(other),
+            option.kind === 'twin'
+              ? [precisionTag(other), s.lossless].filter(Boolean).join(' · ')
+              : variantLabel(other),
           )
         : {
             source: 'twin',
@@ -665,14 +663,14 @@ export default function VideoResultsClips({
             empty: s.noTwin,
           };
   // The Compare row and its pairing follow the reader's pick at once, not the held pair.
-  const configs = compareConfigs(opening, drawn, unofficialRun);
+  const configs = compareConfigs(opening, drawn, unofficialRun, precisionOpenings);
   const nextHardware = next.subject?.point.hardwareKey ?? '';
   const active = next.subject && configId(next.subject.point, unofficialRun);
   const configLabel = (p: VideoPoint) =>
     [
       hardwareLabel(p.hardwareKey ?? ''),
-      lossyVariant(p),
-      !diagnostic && unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
+      variantLabel(p),
+      unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -683,14 +681,14 @@ export default function VideoResultsClips({
     });
     onSubjectChange(stagePointKey(p));
   };
-  const optionLabel = (item: StageOption) =>
-    item.kind === 'reference'
-      ? s.referenceShort
-      : item.kind === 'twin'
-        ? s.twin(hardwareLabel(nextHardware))
-        : item.value === nextHardware
-          ? `${hardwareLabel(item.value)} ${s.official}`
-          : hardwareLabel(item.value);
+  const optionLabel = (item: StageOption) => {
+    if (item.kind === 'reference') return s.referenceShort;
+    if (item.kind === 'twin') return s.twin(hardwareLabel(nextHardware));
+    const name = [hardwareLabel(item.value), item.point && precisionTag(item.point)]
+      .filter(Boolean)
+      .join(' · ');
+    return item.value === nextHardware ? `${name} ${s.official}` : name;
+  };
   return (
     <section
       id="comparison-clips"
@@ -761,7 +759,7 @@ export default function VideoResultsClips({
               >
                 {/* Hover titles never show on touch, so the shown view's gestures lead the help. */}
                 {touch && <p>{viewHelp[stage.view]}</p>}
-                <p>{diagnostic ? s.diagnosticNote : s.metricsHelp(touch)}</p>
+                <p>{s.metricsHelp(touch)}</p>
               </InfoHelp>
             </div>
             <div
@@ -844,8 +842,7 @@ export default function VideoResultsClips({
                 onSwappedChange={(swap) => writeStage({ ...parseStage(location.search), swap })}
                 caption={
                   other &&
-                  option?.kind === 'hardware' &&
-                  !diagnostic && (
+                  option?.kind === 'hardware' && (
                     <StageSentence
                       template={s.sentence}
                       sides={[
@@ -893,7 +890,6 @@ export default function VideoResultsClips({
                   clip: other && otherSide === undefined ? undefined : otherClip,
                   cost: other ? costs?.[other.id] : undefined,
                 }}
-                diagnostic={diagnostic}
               />
             </div>
             <QualityMethod
@@ -928,31 +924,15 @@ export default function VideoResultsClips({
                   <tr>
                     <th className="pr-3 font-medium">{s.source}</th>
                     <th className="pr-3 font-medium">{s.run}</th>
-                    <th className="pr-3 font-medium">{diagnostic ? s.receipt : s.artifact}</th>
+                    <th className="pr-3 font-medium">{s.artifact}</th>
                     <th className="pr-3 font-medium">{s.runtime}</th>
                     <th className="pr-3 font-medium">{s.approval}</th>
                     <th className="font-medium">{s.media}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <SourceRow
-                    label={a.label}
-                    point={point}
-                    native={native}
-                    diagnostic={diagnostic}
-                    url={clip?.url}
-                    s={s}
-                  />
-                  {other && (
-                    <SourceRow
-                      label={b.label}
-                      point={other}
-                      native={otherNative}
-                      diagnostic={diagnostic}
-                      url={otherClip?.url}
-                      s={s}
-                    />
-                  )}
+                  <SourceRow label={a.label} point={point} url={clip?.url} s={s} />
+                  {other && <SourceRow label={b.label} point={other} url={otherClip?.url} s={s} />}
                   {reference && b.source === 'reference' && (
                     <tr className="border-t align-top">
                       <td className="pr-3 whitespace-nowrap">
@@ -1078,39 +1058,26 @@ function ClipsSkeleton({ className }: { className?: string }) {
   );
 }
 
-type RerunCandidate = Extract<ResultsClip['quality'], { scope: unknown }>['candidate'];
-
 /** Run, artifact, runtime, approval and media link of one side's chart point. */
 function SourceRow({
   label,
   point,
-  native,
-  diagnostic,
   url,
   s,
 }: {
   label: string;
   point: VideoPoint;
-  /** The matched-noise rerun's own run, receipt and runtime, which replace the point's. */
-  native: RerunCandidate | null;
-  diagnostic: boolean;
   url?: string;
   s: Strings;
 }) {
   return (
     <tr className="border-t align-top">
       <td className="pr-3 whitespace-nowrap">{label}</td>
-      <td className="pr-3 break-all">{native?.run_id ?? (diagnostic ? '—' : point.runId)}</td>
-      <td className="pr-3 break-all" title={native?.receipt_sha256}>
-        {native ? native.receipt_sha256.slice(0, 12) : diagnostic ? '—' : point.artifactId}
-      </td>
-      <td className="pr-3 break-all">
-        {native
-          ? `${native.runtime_name} ${native.runtime_revision.slice(0, 12)}`
-          : (!diagnostic && point.runtime) || '—'}
-      </td>
+      <td className="pr-3 break-all">{point.runId}</td>
+      <td className="pr-3 break-all">{point.artifactId}</td>
+      <td className="pr-3 break-all">{point.runtime || '—'}</td>
       <td className="pr-3 whitespace-nowrap">
-        {diagnostic ? '—' : point.approved === true ? s.approved : s.unapproved}
+        {point.approved === true ? s.approved : s.unapproved}
       </td>
       <td className="whitespace-nowrap">
         <MediaLink
@@ -1138,10 +1105,8 @@ const caseOf = (group: ResultsClipGroup) =>
 
 /** "take N" tells a group apart only when another loaded take shares its prompt and seed. */
 const namesTake = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup) =>
-  !group.scope &&
   groups.some(
-    (other) =>
-      other !== group && !other.scope && other.prompt === group.prompt && other.seed === group.seed,
+    (other) => other !== group && other.prompt === group.prompt && other.seed === group.seed,
   );
 
 const NO_HIDDEN: ReadonlySet<string> = new Set();
@@ -1278,13 +1243,7 @@ function PromptTiles({
         key={item.key}
         prompt={promptKey(item)}
         caseId={caseOf(item)}
-        label={
-          item.scope
-            ? s.diagnostic
-            : poster
-              ? take
-              : [`${s.seed} ${item.seed}`, take].filter(Boolean).join(' · ')
-        }
+        label={poster ? take : [`${s.seed} ${item.seed}`, take].filter(Boolean).join(' · ')}
         poster={poster}
         preview={face?.previewUrl}
         pressed={item === group}
@@ -1364,7 +1323,7 @@ function PromptTile({
 }: {
   prompt: string;
   caseId: string;
-  /** Seed, take or the diagnostic label; a poster tile shows only what tells it apart. */
+  /** Seed and take; a poster tile shows only what tells it apart. */
   label: string | null;
   poster: string | undefined;
   /** The poster clip's web rendition; fetched only once the tile is hovered. */
@@ -1504,9 +1463,7 @@ function PromptLine({ group, take, s }: { group: ResultsClipGroup; take: boolean
       className="flex min-w-0 flex-1 basis-56 items-baseline gap-2 max-[820px]:basis-full"
     >
       <span className="shrink-0 font-mono text-xs font-semibold text-foreground">
-        {[`${s.seed} ${group.seed}`, group.scope ? s.diagnostic : take ? s.take(group.take) : null]
-          .filter(Boolean)
-          .join(' · ')}
+        {[`${s.seed} ${group.seed}`, take ? s.take(group.take) : null].filter(Boolean).join(' · ')}
       </span>
       <p
         ref={text}

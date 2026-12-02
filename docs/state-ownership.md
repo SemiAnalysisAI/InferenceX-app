@@ -16,6 +16,20 @@ entry redirect does not reset a user's selection.
 `inference-navigation-state.ts` store. Tab navigation subscribes to that value,
 including selections omitted from share URLs because they match an older default.
 The store survives provider remounts but resets on a full page load.
+
+Inference and the two profit estimators mount separate filter providers, so a tab
+switch between them would otherwise rebuild the destination from route defaults.
+`cross-tab-selection.ts` carries selections across that switch, and `TabNav`
+builds the destination at click time because filter edits do not update the
+rendered tab hrefs. Inference is the source of truth: leaving it records its full
+share state and hands its model (when the profit estimator offers it), explicit
+precision, explicit run date and explicit `i_active` hardware to the profit
+estimator. The profit estimator may correct its model or precision to one with
+agentic data, so leaving it restores the recorded inference view and applies only
+the model, precision and legend picks the reader made there. Profit legend
+visibility has no URL parameter, so the hardware travels as a client-only seed
+that applies only to the same model. This is navigation state only: no URL
+parameter, API contract or `inferencex-skills` behavior changes.
 Share links from the bare inference route explicitly include this model, even
 when it matches the legacy URL-state default.
 
@@ -28,7 +42,8 @@ context value. Consumers subscribe through five independently memoized domains:
 `useGlobalFilterSelection`, `useGlobalFilterActions`, `useGlobalFilterRun`,
 `useGlobalFilterAvailability`, and `useGlobalFilterWorkflow`.
 
-GLM-5.3-Flash uses the existing Konami UI feature gate. The provider retains a
+A model registered with `featureGated: true` uses the existing Konami UI feature
+gate; no model is gated today. The provider retains a
 requested model but publishes a safe effective selection while locked, including
 on first render and after relock. It waits for gate hydration before synchronizing
 the URL, so an unlocked deep link survives reload. Unofficial availability cannot
@@ -60,7 +75,7 @@ and returned benchmark data are unchanged.
 
 Availability owns explicit settled and error states. Consumers must distinguish an
 unresolved request from a settled empty result. Inference fetches are gated on
-`sequenceResolved` and render `availabilityError` rather than an indefinite skeleton.
+`scenarioResolved` and render `availabilityError` rather than an indefinite skeleton.
 
 The availability domain publishes the decoded `AvailabilityIndex` (`availability`), not
 raw rows. Consumers filter its lines with `linesForModels` and read dates with
@@ -68,7 +83,7 @@ raw rows. Consumers filter its lines with `linesForModels` and read dates with
 
 **Why here, not InferenceProvider**: Model, sequence, and precision are cross-tab. EvaluationContext consumes `selectedModel` and `availableModels` directly. If these lived in InferenceProvider, EvaluationProvider would need an indirect coupling or duplicate state.
 
-**"Effective" values and auto-correction**: When a previously valid user selection becomes invalid after a model or sequence change, `effectiveSequence` / `effectivePrecisions` silently switch to the nearest valid option. Components always consume `effectiveSequence` / `effectivePrecisions`, never `selectedSequence` / `selectedPrecisions` directly. This prevents empty-chart states on filter transitions.
+**"Effective" values and auto-correction**: When a previously valid user selection becomes invalid after a model or scenario change, `effectiveScenario` / `effectivePrecisions` silently switch to the nearest valid option. Components always consume `effectiveScenario` / `effectivePrecisions`, never `selectedScenario` / `selectedPrecisions` directly. This prevents empty-chart states on filter transitions.
 
 ---
 
@@ -84,6 +99,19 @@ four independently memoized domains: `useInferenceData`, `useInferenceFilters`,
 `useInferenceDisplay`, and `useInferenceActions`. Consumers must subscribe only to the
 domains they read. Display changes stay in `useInferenceDisplay`, so a contrast or label
 toggle does not notify filter-only or data-only consumers.
+
+A model, sequence or precision pick gives the legend the new scope's default hardware
+once it lands. The selectors show the pick at once and render the chart for it as a
+transition, so until then the legend still shows the old scope. A click there would
+commit first, and the reset would then undo it. So while a pick is pending,
+`scopePickPending` (in `useInferenceFilters`) is true. Hardware actions (legend toggle,
+remove, select all, best per SKU) do nothing, a `?preset=` link waits for the pick to
+land, and the legends render `aria-busy` and `inert` with no layout change. The flag is
+`useOptimistic` state, so React clears it when the pick's transition ends, including a
+pick that lands on the scope already shown. The trade-off is that a click in that brief
+window does nothing, instead of being applied and then undone. Tests that act on the
+chart after a model pick wait for `inference-page-heading`, which renders from the
+committed model, rather than for the selector label.
 
 GPU-count (`i_label`), parallelism (`i_advlabel`), and concurrency (`i_conclabel`)
 annotations are independent. Agentic and fixed-sequence charts default to curve
@@ -210,7 +238,10 @@ once to `popstate`, `CLIENT_SEARCH_CHANGE_EVENT`, and `CLIENT_PATHNAME_CHANGE_EV
 components do not mirror search strings through independent effects.
 
 `writeUrlParams` batches state serialization for 150 ms. `useUrlStateSync` and explicit
-state actions write requested/user state, not derived fallbacks.
+state actions write requested/user state, not derived fallbacks. A page that calls
+`setLiveAddressBar(true)` (PowerX, from `ChartDisplay` while its layout is mounted) also gets
+every flush written to the location through `rememberChartStateInUrl()` (`replaceState`, no
+history entry), so its tab and options survive a reload or a copied address.
 
 The mutable remount snapshot and explicit URL intent are separate. Debounced
 filter writes update the remount snapshot so providers preserve current state,
@@ -295,13 +326,14 @@ detour through another setting. Which comparison rows a reader hid from the lege
 [PowerX Permanent View](./powerx-permanent-view.md#comparison-series-i_pcompare).
 
 `i_pbpoint` (inference scope, default `''`) is the set of per-chip compared points on the
-Where the power goes view: `seriesKey:concurrency` pairs joined by commas, one per chip
+Breakdown view: `seriesKey:concurrency` pairs joined by commas, one per chip
 pinned by a column click in its drill-down, owned by `PowerAnalysisPanels` component state
 (`comparedPoints`) and written through `useUrlState` whenever it changes (`''` when no chip
 is pinned, so the parameter leaves the link). It is read once on mount; a pair naming a chip
 or a concurrency the current view lacks is carried but applies to nothing. The comparison
-interactivity itself (the slider) is `PowerXSurfaceProvider` context, not a URL parameter,
-and moving it clears every pin. See
+interactivity itself (Compare At) is `i_at` (inference scope, default `''` for 80
+tok/s/user), owned by `PowerXSurfaceProvider` context: read once on mount, written through
+`writeUrlParams` on an explicit pick, and moving it clears every pin. See
 [PowerX Permanent View](./powerx-permanent-view.md#powerx-layout).
 
 ### Staged-result chart links

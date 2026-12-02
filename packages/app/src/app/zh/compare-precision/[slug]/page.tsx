@@ -6,9 +6,9 @@ import { HW_REGISTRY, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-con
 import { JsonLd } from '@/components/seo/json-ld';
 import { AGENTIC_SCENARIO_INTRO_ZH } from '@/lib/compare/compare-ssr-zh';
 import {
-  isAgenticSequence,
+  isAgenticScenario,
   type ScenarioSegment,
-  sequenceForScenarioSegment,
+  scenarioForSegment,
 } from '@/lib/compare/compare-scenario-route';
 import { getCachedBenchmarks } from '@/lib/compare/compare-ssr';
 import {
@@ -125,7 +125,7 @@ export async function renderPrecisionPageZh(slug: string, { scenarioSegment }: S
   const sideA = { precision: parsed.precA };
   const sideB = { precision: parsed.precB };
 
-  const { sequence: pickedSequence } = pickVariantPairDefaults(
+  const { sequence: pickedScenario } = pickVariantPairDefaults(
     'precision',
     rows,
     parsed.gpu,
@@ -133,13 +133,13 @@ export async function renderPrecisionPageZh(slug: string, { scenarioSegment }: S
     sideB,
   );
 
-  const pathSequence = scenarioSegment ? sequenceForScenarioSegment(scenarioSegment) : null;
-  const effectiveSequence = pathSequence ?? pickedSequence;
+  const pathScenario = scenarioSegment ? scenarioForSegment(scenarioSegment) : null;
+  const effectiveScenario = pathScenario ?? pickedScenario;
 
   const { defaultTargets, ssrRows, interactivityRange } = computeVariantCompareTableData(
     rows,
     parsed.gpu,
-    effectiveSequence,
+    effectiveScenario,
     sideA,
     sideB,
   );
@@ -153,7 +153,7 @@ export async function renderPrecisionPageZh(slug: string, { scenarioSegment }: S
   const bLabel = precisionDisplayLabel(parsed.precB);
 
   const url = `${SITE_URL}${scenarioPath(canonical, scenarioSegment)}`;
-  const imageUrl = `${SITE_URL}/compare-precision/${canonical}/precision-comparison.png?lang=zh`;
+  const imageUrl = `${SITE_URL}/zh/compare-precision/${canonical}/precision-comparison.png`;
   const { oldest, newest } = dateRangeForVariantPair(rows, parsed.gpu, sideA, sideB);
   const jsonLd = buildVariantJsonLdZh(
     'precision',
@@ -190,18 +190,18 @@ export async function renderPrecisionPageZh(slug: string, { scenarioSegment }: S
         slug={canonical}
         modelLabel={parsed.model.label}
         defaultModel={parsed.model.displayName}
-        defaultSequence={effectiveSequence}
+        defaultScenario={effectiveScenario}
         precA={parsed.precA}
         precB={parsed.precB}
         ssrTableData={{ defaultTargets, ssrRows, interactivityRange }}
         narrative={narrative}
-        agenticIntro={isAgenticSequence(effectiveSequence) ? AGENTIC_SCENARIO_INTRO_ZH : null}
+        agenticIntro={isAgenticScenario(effectiveScenario) ? AGENTIC_SCENARIO_INTRO_ZH : null}
         gpuLabel={gpuLabel}
         gpuVendor={gpuMeta?.vendor ?? ''}
         gpuArch={gpuMeta?.arch ?? ''}
         aLabel={aLabel}
         bLabel={bLabel}
-        heroImageSrc={`/compare-precision/${canonical}/precision-comparison.png?lang=zh`}
+        heroImageSrc={`/zh/compare-precision/${canonical}/precision-comparison.png`}
         locale="zh"
       />
     </>

@@ -26,6 +26,7 @@ import {
   setInlineNudge,
 } from '@/lib/nudges/inline-slot';
 import { BottomToast } from '@/components/ui/bottom-toast';
+import { trackBottomRightToast } from '@/lib/ui/bottom-right-toast-stack';
 import { CoachMark } from '@/components/ui/coach-mark';
 import { Button } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
@@ -474,6 +475,9 @@ function setupTrigger(
       }
     };
     document.addEventListener(trigger.event, handler);
+    // A reader can scroll before this trigger is armed; that scroll still counts.
+    if (trigger.event === 'scroll' && !trigger.selector && window.scrollY > 0)
+      handler(new Event('scroll'));
     return () => {
       document.removeEventListener(trigger.event, handler);
       for (const t of delayTimers) window.clearTimeout(t);
@@ -599,6 +603,13 @@ function ModalRenderer({
       document.removeEventListener('keydown', onKeyDown);
       previouslyFocused?.focus();
     };
+  }, [centered]);
+
+  // Let other bottom-right toasts (the engine conflict notice) stack above this one.
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (centered || !el) return;
+    return trackBottomRightToast(el);
   }, [centered]);
 
   const dialog = (

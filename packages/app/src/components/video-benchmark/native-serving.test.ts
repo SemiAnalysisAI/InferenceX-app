@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { at, loadBundle, type Bundle, type Json } from './bundle';
 import { nativeHardware } from './hardware';
 import { videoHistoryEntry } from './history';
 import { servingFixture } from './serving.fixture';
 import { isNativeH3, servingCells } from './serving';
 import type { StoredArtifact } from './stored';
-import { efficiencyValue, latencyValue, tradeoffPoints } from './tradeoff';
+import { latencyValue, tradeoffPoints } from './tradeoff';
 
 // Trimmed copy of the InferenceX #2916 native srt-slurm sample bundle: JSON only, the
 // placeholder clips and their SHA256SUMS lines dropped. Synthetic values, never evidence.
@@ -15,7 +15,6 @@ const FIXTURE = join(import.meta.dirname, 'fixtures', 'native-serving-bundle');
 const RUN_ID = '123456789';
 
 const bundle = () => loadBundle(async (path) => new Blob([await readFile(join(FIXTURE, path))]));
-const points = (b: Bundle) => tradeoffPoints({ bundle: b, exportRun: RUN_ID, artifact: '9' });
 const stored = (b: Bundle): StoredArtifact => ({
   storageVersion: 1,
   runId: RUN_ID,
@@ -88,11 +87,11 @@ describe('native srt-slurm H3 bundle', () => {
 
   it('projects latency, throughput, GPU counts, power and energy per concurrency', async () => {
     const b = await bundle();
-    const all = points(b);
-    expect(all.map((p) => [p.cellId, p.concurrency, p.role])).toEqual([
-      ['c1', 1, 'serving'],
-      ['c2', 2, 'serving'],
-      ['c4', 4, 'serving'],
+    const all = tradeoffPoints(b);
+    expect(all.map((p) => [p.cellId, p.concurrency])).toEqual([
+      ['c1', 1],
+      ['c2', 2],
+      ['c4', 4],
     ]);
     for (const p of all) {
       // The sample's srt-client records carry no per-request timing: the harness median stands in.
@@ -100,13 +99,11 @@ describe('native srt-slurm H3 bundle', () => {
       expect(latencyValue(p, 'median')).toBe(119);
       expect(latencyValue(p, 'p90')).toBeNull();
       expect(p.samples).toBe(4);
-      expect(p.rate).toBeCloseTo(240);
-      expect(efficiencyValue(p, 'clipsGpu')).toBeCloseTo(120);
+      expect([p.valid, p.wall]).toEqual([4, 60]);
       expect(p.participating).toBe(2);
       expect(p.allocated).toBeNull();
       expect(p.power).toBe(1201);
       expect(p.energy).toBe(18000.25);
-      expect(p.powerWindow).toBe(60);
       expect(p.powerLimit).toBeNull();
       expect(p.revision).toBe('71de97b264b04dcd514cf904003028aefe9775c8');
       expect(p.completeWorkload).toBe(true);
@@ -137,7 +134,6 @@ describe('native srt-slurm H3 bundle', () => {
       samples: 4,
       p50: 119,
       p90: null,
-      clipsGpuHour: 120,
       energyKj: 18.00025,
       avgPowerW: 1201,
       enforcedLimitW: null,
@@ -159,12 +155,10 @@ describe('native srt-slurm H3 bundle', () => {
       expect(at(b.ci, 'slurm_job')).toEqual({ job_id: '77', state: 'COMPLETED' });
       if (allocated !== null)
         set(at(b.ci, 'slurm_job'), 'AllocTRES', `cpu=128,mem=512G,node=1,gres/gpu=${allocated}`);
-      for (const p of points(b)) {
+      for (const p of tradeoffPoints(b)) {
         expect(p.allocated).toBe(allocated);
         expect(p.participating).toBe(2);
         expect(p.power).toBe(1201);
-        expect(efficiencyValue(p, 'clipsGpu')).toBeCloseTo(120);
-        expect(efficiencyValue(p, 'clipsAllocatedGpu')).toBe(allocated === null ? null : 30);
       }
       const source = videoHistoryEntry(stored(b), null).sources[0];
       expect(source.powerVerified).toBe(true);
@@ -186,6 +180,9 @@ describe('native srt-slurm H3 bundle', () => {
     expect(nativeHardware({ ci: { runner_name: 'h200-dgxc-gha-01' } }, 'b200-nscale')).toBe('B200');
     expect(nativeHardware({ ci: { runner_name: 'gb200-nvl72-02' } })).toBe('GB200 NVL72');
     expect(nativeHardware({ ci: { runner_name: 'a100-cw_00' } }, 'a100-cw')).toBe('A100');
+    expect(nativeHardware({ ci: { runner_name: 'rtx5090-exo8_00' } }, 'rtx5090-exo8')).toBe(
+      'RTX 5090',
+    );
     expect(nativeHardware({ ci: { runner_name: 'runner-07' } })).toBe('');
     expect(nativeHardware({ ci: { runner_name: null } })).toBe('');
     expect(nativeHardware(null)).toBe('');
@@ -204,11 +201,10 @@ describe('native srt-slurm H3 bundle', () => {
   it('renders invalid power as not measured and withholds the unverified cell', async () => {
     const b = await bundle();
     invalidatePower(b, 2);
-    const all = points(b);
+    const all = tradeoffPoints(b);
     expect(all).toHaveLength(3);
-    expect(all[1]).toMatchObject({ power: null, energy: null, powerWindow: null, samples: 0 });
+    expect(all[1]).toMatchObject({ power: null, energy: null, samples: 0 });
     expect(latencyValue(all[1], 'median')).toBeNull();
-    expect(all[1].rate).toBeNull();
     expect(all[2]).toMatchObject({ power: 1201, energy: 18000.25 });
     const source = videoHistoryEntry(stored(b), null).sources[0];
     expect(source.error).toBeNull();
@@ -272,7 +268,7 @@ describe('native srt-slurm H3 bundle', () => {
     const b = await bundle();
     set(b.documents.get('gpu/c4/benchmark_concurrency_4.json')!, 'energy_normalization', 'tokens');
     set(b.documents.get('gpu/c2/aggregate.json')!, 'power_valid', 0);
-    const all = points(b);
+    const all = tradeoffPoints(b);
     expect(all[2]).toMatchObject({ power: 1201, energy: null });
     expect(all[1]).toMatchObject({ power: null, energy: null });
     expect(latencyValue(all[1], 'median')).toBe(119);

@@ -1,11 +1,20 @@
-// @vitest-environment jsdom
+// @test-environment jsdom
 
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+import {
+  advanceTimersByTime,
+  stubGlobal,
+  unstubAllGlobals,
+  useFakeTimers,
+  useRealTimers,
+} from '@/test/helpers';
 
-vi.mock('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
-vi.mock('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
+mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
+mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
+
+import { getBottomRightToastClearance } from '@/lib/ui/bottom-right-toast-stack';
 
 import { BottomToast } from './bottom-toast';
 
@@ -18,7 +27,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  useFakeTimers();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -27,7 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  vi.useRealTimers();
+  useRealTimers();
 });
 
 function touch(type: 'touchstart' | 'touchend', x: number, y: number) {
@@ -63,7 +72,7 @@ describe('BottomToast swipe to dismiss', () => {
       toast.dispatchEvent(touch('touchstart', 200, 700));
       toast.dispatchEvent(touch('touchend', 320, 705));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => advanceTimersByTime(400));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
@@ -74,7 +83,7 @@ describe('BottomToast swipe to dismiss', () => {
       toast.dispatchEvent(touch('touchstart', 200, 700));
       toast.dispatchEvent(touch('touchend', 210, 702));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => advanceTimersByTime(400));
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
@@ -85,13 +94,13 @@ describe('BottomToast swipe to dismiss', () => {
       toast.dispatchEvent(touch('touchstart', 200, 600));
       toast.dispatchEvent(touch('touchend', 230, 760));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => advanceTimersByTime(400));
     expect(onDismiss).not.toHaveBeenCalled();
   });
 });
 
 function stubViewport(isPhone: boolean, height: number) {
-  vi.stubGlobal(
+  stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
       matches: isPhone,
@@ -100,7 +109,7 @@ function stubViewport(isPhone: boolean, height: number) {
       removeEventListener: vi.fn(),
     })),
   );
-  vi.stubGlobal(
+  stubGlobal(
     'ResizeObserver',
     class {
       observe() {}
@@ -114,7 +123,7 @@ function stubViewport(isPhone: boolean, height: number) {
 
 describe('BottomToast phone layout', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
     vi.restoreAllMocks();
     document.body.style.paddingBottom = '';
   });
@@ -127,7 +136,7 @@ describe('BottomToast phone layout', () => {
     act(() => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click();
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => advanceTimersByTime(400));
     expect(document.body.style.paddingBottom).toBe('');
   });
 
@@ -144,14 +153,14 @@ describe('BottomToast phone layout', () => {
       ),
     );
     // The outgoing toast finishes its exit animation after the replacement mounted.
-    act(() => vi.advanceTimersByTime(400));
+    act(() => advanceTimersByTime(400));
     expect(container.querySelector('[data-testid="toast"]')).toBeNull();
     expect(document.body.style.paddingBottom).toBe('56px');
 
     act(() => {
       nextContainer.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click();
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => advanceTimersByTime(400));
     expect(document.body.style.paddingBottom).toBe('');
 
     act(() => nextRoot.unmount());
@@ -162,5 +171,18 @@ describe('BottomToast phone layout', () => {
     stubViewport(false, 120);
     renderToast(vi.fn());
     expect(document.body.style.paddingBottom).toBe('');
+  });
+});
+
+describe('BottomToast stacking clearance', () => {
+  it('publishes its top edge for the engine conflict popup and clears it on unmount', () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: window.innerHeight - 160, height: 136 } as DOMRect);
+    renderToast(() => {});
+    expect(getBottomRightToastClearance()).toBe(160);
+    act(() => root.render(null));
+    expect(getBottomRightToastClearance()).toBe(0);
+    rect.mockRestore();
   });
 });

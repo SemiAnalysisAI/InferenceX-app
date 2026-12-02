@@ -4,10 +4,10 @@ import { useState } from 'react';
 import type { GpuPowerSeries, GpuPowerSeriesResponse } from '@/components/gpu-power/power-series';
 import { InferenceContextsProvider } from '@/components/inference/InferenceContext';
 import PowerTimeline from '@/components/inference/ui/PowerTimeline';
-import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface';
+import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import type { InferenceData } from '@/components/inference/types';
 import { traceKeyForPoint } from '@/components/inference/utils/powerTimeline';
-import { Model, Precision, Sequence } from '@/lib/catalog/data-mappings';
+import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { computeToggle } from '@/lib/shared/toggle-set';
 
@@ -93,7 +93,7 @@ function providerOverrides(
   return {
     inference: {
       selectedModel: Model.DeepSeek_V4_Pro,
-      selectedSequence: Sequence.EightK_OneK,
+      selectedScenario: Scenario.EightK_OneK,
       selectedYAxisMetric: 'y_measuredPowerTimeline',
       hardwareConfig: hwConfig,
       activeHwTypes: new Set(activeHwTypes ?? HW_TYPES),
@@ -283,7 +283,7 @@ describe('PowerTimeline', () => {
       `[data-testid="power-timeline-summary-trace"][data-trace="${traceKeyForPoint(overlayPoint)}"]`,
     )
       .should('contain.text', 'unofficial')
-      .find('th > span')
+      .find('td > span')
       .first()
       .should('have.attr', 'style')
       .and('contain', overlayRunColor(0));
@@ -312,7 +312,7 @@ describe('PowerTimeline', () => {
       const [activeDates, setActiveDates] = useState(new Set(ALL_SERIES));
       const value = createMockInferenceContextValues({
         selectedModel: Model.DeepSeek_V4_Pro,
-        selectedSequence: Sequence.EightK_OneK,
+        selectedScenario: Scenario.EightK_OneK,
         selectedYAxisMetric: 'y_measuredPowerTimeline',
         hardwareConfig: hwConfig,
         activeHwTypes: new Set(HW_TYPES),
@@ -351,17 +351,18 @@ describe('PowerTimeline', () => {
     cy.wait(['@earlier', '@later']);
 
     cy.get('[data-testid="chart-legend"] .gpu-legend-title').should('have.text', 'B200');
-    cy.get('[data-testid="chart-legend"] label').then(($labels) => {
+    cy.get('[data-testid="chart-legend"] label').should(($labels) => {
       const rows = $labels.toArray().map((label) => label.textContent?.trim());
       expect(rows).to.include.members(DATES);
     });
     svg().within(() => {
-      cy.get('path.power-trace[data-segment="window"]').then(($paths) => {
+      // Each date's trace draws when its own telemetry response lands, so wait for both.
+      cy.get('path.power-trace[data-segment="window"]').should(($paths) => {
         expect($paths).to.have.length(2);
         const strokes = new Set($paths.toArray().map((path) => path.getAttribute('stroke')));
         expect(strokes.size, 'each date has its own colour').to.equal(2);
       });
-      cy.get('text.power-trace-label').then(($labels) => {
+      cy.get('text.power-trace-label').should(($labels) => {
         expect($labels.toArray().map((label) => label.textContent)).to.have.members(
           DATES.map((date) => `${date} c16`),
         );
@@ -394,7 +395,7 @@ describe('PowerTimeline', () => {
       const [activeDates, setActiveDates] = useState(new Set(ALL_SERIES));
       const value = createMockInferenceContextValues({
         selectedModel: Model.DeepSeek_V4_Pro,
-        selectedSequence: Sequence.EightK_OneK,
+        selectedScenario: Scenario.EightK_OneK,
         selectedYAxisMetric: 'y_measuredPowerTimeline',
         hardwareConfig: hwConfig,
         activeHwTypes: new Set(HW_TYPES),
@@ -429,14 +430,14 @@ describe('PowerTimeline', () => {
     );
     cy.wait(['@range-earlier', '@range-later']);
 
-    cy.get('[data-testid="chart-legend"] label').then(($labels) => {
+    cy.get('[data-testid="chart-legend"] label').should(($labels) => {
       const rows = $labels.toArray().map((label) => label.textContent?.trim());
       expect(rows).to.include.members([...DATES]);
       expect(rows.join(' ')).not.to.match(/#\d/u);
     });
     svg().within(() => {
       cy.get('path.power-trace[data-segment="window"]').should('have.length', 2);
-      cy.get('text.power-trace-label').then(($labels) => {
+      cy.get('text.power-trace-label').should(($labels) => {
         expect($labels.toArray().map((label) => label.textContent)).to.have.members([
           `${DATES[0]} c16`,
           `${DATES[1]} c16`,
@@ -562,7 +563,7 @@ describe('PowerTimeline', () => {
       status().should('have.attr', 'data-status', 'empty').and('contain.text', 'predate');
       plotSvg().should('have.css', 'visibility', 'hidden');
     });
-    it('gives the plot the card width on a phone and names traces in a key above it', () => {
+    it('gives the plot the card width on a phone and names traces in the legend', () => {
       cy.viewport(PHONE, 800);
       cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, {
         body: { ...response, series: [series('b200', 16, 700), series('h100', 16, 500)] },
@@ -571,8 +572,17 @@ describe('PowerTimeline', () => {
         width: '100%',
       });
       cy.wait('@series');
-      cy.get('[data-testid="power-timeline-key"] li').should('have.length', 2);
-      cy.get('[data-testid="power-timeline-key"] li[data-hw="b200"]').should('be.visible');
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-section-heading"]').should(
+        'have.text',
+        'Traces',
+      );
+      cy.get('[data-testid="chart-legend"] input[id^="checkbox-power-trace-key:"]').should(
+        'have.length',
+        2,
+      );
+      cy.get('[data-testid="chart-legend"] label[for^="checkbox-power-trace-key:"]')
+        .contains('B200')
+        .should('be.visible');
       cy.get('text.power-trace-label').should('not.exist');
       cy.get('[data-testid="power-timeline-chart-svg"] svg[data-testid="d3-chart-svg"]').then(
         ($svg) => {
@@ -638,7 +648,7 @@ describe('PowerTimeline', () => {
       mountTimeline([measuredPoint('b200', 16, 700)]);
       cy.wait('@series');
       cy.get('text.power-trace-label').should('have.length', 1);
-      cy.get('[data-testid="power-timeline-key"]').should('not.exist');
+      cy.get('[data-testid="legend-section-heading"]').should('not.exist');
     });
 
     it('lays the PowerX stats out as cards on a phone, below the chart, without clipping', () => {
@@ -675,6 +685,21 @@ describe('PowerTimeline', () => {
       cy.get('[data-testid="powerx-load-swings-table"] td').each(($cell) => {
         expect($cell.css('white-space')).to.equal('nowrap');
       });
+    });
+
+    it('scales the y axis and the load swings to kW per NVL72 rack from the legend switch', () => {
+      cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, { body: response }).as('series');
+      mountTimeline([measuredPoint('b200', 16, 1237)], { powerx: true });
+      cy.wait('@series');
+      cy.get('[data-testid="powerx-load-swings-table"]').should('contain.text', ' W');
+      cy.get('[data-testid="power-timeline-rack"]').click();
+      cy.get('[data-testid="power-timeline-rack"]').should('have.attr', 'aria-checked', 'true');
+      cy.get('[data-testid="power-timeline-chart-svg"]').should(
+        'contain.text',
+        'Power per GPU × 72 (kW)',
+      );
+      cy.get('[data-testid="powerx-load-swings-table"]').should('contain.text', ' kW');
+      cy.get('[data-testid="powerx-load-swings"]').should('contain.text', 'kW per NVL72 rack');
     });
   });
 });

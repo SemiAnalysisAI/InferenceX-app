@@ -1,17 +1,17 @@
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
+import { mocked, stubEnv, stubGlobal, unstubAllEnvs } from '@/test/helpers';
 import { readVideoReplay } from '@/components/video-benchmark/replay';
 import { GET } from '@/app/api/video-runs/route';
 import { sha256 } from '@/components/video-benchmark/bundle';
-import { diagnosticQualityFixture } from '@/components/video-benchmark/diagnostic-quality.fixture';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 
-vi.mock('@/components/video-benchmark/replay', () => ({ readVideoReplay: vi.fn() }));
+mock.module('@/components/video-benchmark/replay', () => ({ readVideoReplay: vi.fn() }));
 const fetchMock = vi.fn<typeof fetch>();
-vi.stubGlobal('fetch', fetchMock);
+stubGlobal('fetch', fetchMock);
 const dirs: string[] = [];
 const mediaPath = 'gpu/c1/baseline/artifacts/clip.mp4';
 const assetUrl = `http://localhost/api/video-runs?run=123&artifact=7&format=replay-asset&source=123&path=${encodeURIComponent(mediaPath)}`;
@@ -32,9 +32,9 @@ async function configure() {
       expectedPlanSha256: 'f'.repeat(64),
     }),
   );
-  vi.stubEnv('NODE_ENV', 'development');
-  vi.stubEnv('E2E_FIXTURES', '1');
-  vi.stubEnv('E2E_VIDEO_REPLAY_MANIFEST', manifest);
+  stubEnv('NODE_ENV', 'development');
+  stubEnv('E2E_FIXTURES', '1');
+  stubEnv('E2E_VIDEO_REPLAY_MANIFEST', manifest);
   const source = {
     id: '123',
     documents: [
@@ -55,7 +55,7 @@ async function configure() {
     },
     media: new Map([['123', new Map([[mediaPath, new Blob(['0123456789'])]])]]),
   } as unknown as Awaited<ReturnType<typeof readVideoReplay>>;
-  vi.mocked(readVideoReplay).mockResolvedValue(replay);
+  mocked(readVideoReplay).mockResolvedValue(replay);
   return replay;
 }
 
@@ -74,7 +74,7 @@ async function configureCollection(artifactIds: number[], invalidArtifact?: numb
     }),
   );
   await writeFile(manifest, JSON.stringify({ artifacts }));
-  vi.mocked(readVideoReplay).mockImplementation(async (zip, metadata, expectedPlanSha256) => {
+  mocked(readVideoReplay).mockImplementation(async (zip, metadata, expectedPlanSha256) => {
     if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata))
       throw new Error('Expected artifact metadata');
     const id = Number(metadata.id);
@@ -97,69 +97,14 @@ async function configureCollection(artifactIds: number[], invalidArtifact?: numb
   });
 }
 
-async function configureDiagnostic() {
-  const replay = await configure();
-  const f = diagnosticQualityFixture();
-  Object.assign(replay.stored, f.original.stored);
-  const dir = await mkdtemp(join(tmpdir(), 'replay-diagnostic-'));
-  dirs.push(dir);
-  const pair = f.attachment.pairs[0];
-  for (const role of ['candidate', 'reference'] as const) {
-    const root = join(dir, role);
-    const receipt = f[role];
-    await mkdir(join(root, 'drum-taps'), { recursive: true });
-    const bytes = `new-${role}-video`;
-    receipt.media.sha256 = await sha256(new Blob([bytes]));
-    const evidence = 'private native receipt';
-    receipt.evidence[0].sha256 = await sha256(new Blob([evidence]));
-    const receiptText = JSON.stringify(receipt);
-    const receiptSha = await sha256(new Blob([receiptText]));
-    const sums = `${receiptSha}  diagnostic.json\n${receipt.media.sha256}  ${receipt.media.path}\n${receipt.evidence[0].sha256}  native.json\n`;
-    pair[role] = {
-      receipt_path: join(root, 'diagnostic.json'),
-      receipt_sha256: receiptSha,
-      checksums_sha256: await sha256(new Blob([sums])),
-    };
-    await Promise.all([
-      writeFile(pair[role].receipt_path, receiptText),
-      writeFile(join(root, 'SHA256SUMS'), sums),
-      writeFile(join(root, receipt.media.path), bytes),
-      writeFile(join(root, 'native.json'), evidence),
-    ]);
-  }
-  const text = JSON.stringify(f.attachment),
-    path = join(dir, 'diagnostics.json');
-  await writeFile(path, text);
-  const manifest = process.env.E2E_VIDEO_REPLAY_MANIFEST!;
-  const config = JSON.parse(await readFile(manifest, 'utf8'));
-  await writeFile(
-    manifest,
-    JSON.stringify({ ...config, diagnostics: { path, sha256: await sha256(new Blob([text])) } }),
-  );
-  return { dir };
-}
-
 afterEach(async () => {
-  vi.unstubAllEnvs();
-  vi.mocked(readVideoReplay).mockReset();
+  unstubAllEnvs();
+  mocked(readVideoReplay).mockReset();
   fetchMock.mockReset();
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
 describe('original-artifact development replay', () => {
-  it.each([null, 'candidate/drum-taps/candidate.mp4', 'candidate/native.json', 'diagnostics.json'])(
-    'verifies the diagnostic attachment with %s tampered, without private paths',
-    async (member) => {
-      const { dir } = await configureDiagnostic();
-      if (member !== null) await appendFile(join(dir, member), '\n');
-      const response = await GET(new NextRequest('http://localhost/api/video-runs?format=history'));
-      const body = await response.text();
-      expect(response.status, body).toBe(member === null ? 200 : 503);
-      expect(body.includes('Diagnostic attachment failed verification')).toBe(member !== null);
-      expect(body).not.toContain(dir);
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
   it('attaches sealed quality without approval and isolates reference byte-range URLs', async () => {
     const replay = await configure();
     const f = referenceQualityFixture();
@@ -268,15 +213,15 @@ describe('original-artifact development replay', () => {
 
   it('requires development fixture mode and fails closed on an unreadable replay manifest', async () => {
     await configure();
-    vi.stubEnv('NODE_ENV', 'production');
+    stubEnv('NODE_ENV', 'production');
     const production = await GET(new NextRequest(assetUrl));
     expect(production.status).toBe(404);
-    vi.stubEnv('NODE_ENV', 'development');
-    vi.stubEnv('E2E_FIXTURES', '0');
+    stubEnv('NODE_ENV', 'development');
+    stubEnv('E2E_FIXTURES', '0');
     const disabled = await GET(new NextRequest(assetUrl));
     expect(disabled.status).toBe(404);
-    vi.stubEnv('E2E_FIXTURES', '1');
-    vi.stubEnv('E2E_VIDEO_REPLAY_MANIFEST', '/missing/replay-manifest.json');
+    stubEnv('E2E_FIXTURES', '1');
+    stubEnv('E2E_VIDEO_REPLAY_MANIFEST', '/missing/replay-manifest.json');
     const failed = await GET(new NextRequest('http://localhost/api/video-runs?format=history'));
     expect(failed.status).toBe(503);
     const failure = await failed.json();

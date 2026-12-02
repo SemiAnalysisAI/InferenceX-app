@@ -19,8 +19,14 @@ import { Card } from '@/components/ui/card';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
-import { toModel, toPrecisions, toSequence } from '@/lib/compare/compare-enum-coerce';
+import { toModel, toPrecisions, toScenario } from '@/lib/compare/compare-enum-coerce';
 import type { CompareChipPageLink } from '@/lib/compare/compare-chip-link';
+import {
+  HERO_IMAGE_HEIGHT,
+  HERO_IMAGE_SIZES,
+  HERO_IMAGE_WIDTH,
+  heroImageSrcSet,
+} from '@/lib/compare/hero-image';
 import type { AgenticScenarioIntro } from '@/lib/compare/compare-ssr';
 import type { CompareTableData } from '@/lib/compare/compare-table-view';
 
@@ -71,7 +77,7 @@ interface ComparePerDollarPageClientProps {
   label: string;
   modelLabel: string;
   defaultModel: string;
-  defaultSequence: string | null;
+  defaultScenario: string | null;
   defaultPrecision: string | null;
   ssrTableData: CompareTableData;
   initialBenchmarkRows?: BenchmarkRow[];
@@ -86,6 +92,8 @@ interface ComparePerDollarPageClientProps {
   aCostPerGpuHr: number;
   bCostPerGpuHr: number;
   heroImageSrc: string;
+  /** `perDollarPngVersion()` of the PNG, so the optimized srcSet URLs change with its data. */
+  heroImageVersion: string;
   chipPageLink?: CompareChipPageLink | null;
   locale?: 'en' | 'zh';
 }
@@ -97,7 +105,7 @@ export default function ComparePerDollarPageClient({
   label,
   modelLabel,
   defaultModel,
-  defaultSequence,
+  defaultScenario,
   defaultPrecision,
   ssrTableData,
   initialBenchmarkRows,
@@ -112,6 +120,7 @@ export default function ComparePerDollarPageClient({
   aCostPerGpuHr,
   bCostPerGpuHr,
   heroImageSrc,
+  heroImageVersion,
   chipPageLink = null,
   locale = 'en',
 }: ComparePerDollarPageClientProps) {
@@ -125,23 +134,26 @@ export default function ComparePerDollarPageClient({
 
   const compareGpuPair = useMemo(() => [a, b] as const, [a, b]);
   const initialModel = toModel(defaultModel);
-  const initialSequence = toSequence(defaultSequence);
+  const initialScenario = toScenario(defaultScenario);
   const initialPrecisions = toPrecisions(defaultPrecision);
   const benchmarkQueryScope = `compare-pair:${a}:${b}`;
   const initialCalculatorRows = useMemo(
     () =>
-      initialBenchmarkRows && defaultSequence
-        ? toCalculatorBenchmarkRows(initialBenchmarkRows, defaultSequence)
+      initialBenchmarkRows && defaultScenario
+        ? toCalculatorBenchmarkRows(initialBenchmarkRows, defaultScenario)
         : undefined,
-    [defaultSequence, initialBenchmarkRows],
+    [defaultScenario, initialBenchmarkRows],
   );
   const t = STRINGS[locale];
+  const heroSrcSet = heroImageSrcSet(heroImageSrc, heroImageVersion);
   const isZh = locale === 'zh';
 
   return (
     <GlobalFilterProvider
+      // Compare pages chart every engine together, so their options cover every row.
+      engineSplit={false}
       initialModel={initialModel}
-      initialSequence={initialSequence}
+      initialScenario={initialScenario}
       initialPrecisions={initialPrecisions}
     >
       <div className="flex flex-col gap-4">
@@ -207,8 +219,8 @@ export default function ComparePerDollarPageClient({
                         {' '}
                         <span className="text-muted-foreground">
                           {isZh
-                            ? `（以上数据基于此 URL 对应的默认 ${defaultSequence ?? t.caveatSeqFallback} · ${defaultPrecision ?? t.caveatPrecFallback} 配置；在控件中切换序列长度、精度或模型后，下方表格和图表会同步更新。）`
-                            : `(Numbers reflect the default ${defaultSequence ?? t.caveatSeqFallback} · ${defaultPrecision ?? t.caveatPrecFallback} selection for this URL — table and chart below update if you change sequence, precision, or model in the controls.)`}
+                            ? `（以上数据基于此 URL 对应的默认 ${defaultScenario ?? t.caveatSeqFallback} · ${defaultPrecision ?? t.caveatPrecFallback} 配置；在控件中切换序列长度、精度或模型后，下方表格和图表会同步更新。）`
+                            : `(Numbers reflect the default ${defaultScenario ?? t.caveatSeqFallback} · ${defaultPrecision ?? t.caveatPrecFallback} selection for this URL — table and chart below update if you change sequence, precision, or model in the controls.)`}
                         </span>
                       </>
                     )}
@@ -270,10 +282,10 @@ export default function ComparePerDollarPageClient({
             aLabel={aLabel}
             bLabel={bLabel}
             ssrTableData={ssrTableData}
-            ssrSequence={defaultSequence}
+            ssrScenario={defaultScenario}
             ssrPrecisions={initialPrecisions}
             initialModel={initialModel}
-            initialSequence={initialSequence}
+            initialScenario={initialScenario}
             initialCalculatorRows={initialCalculatorRows}
             emptyStateText={t.emptyState}
             isZh={isZh}
@@ -283,16 +295,21 @@ export default function ComparePerDollarPageClient({
             data-testid="compare-per-dollar-indexed-image"
           >
             <a href={heroImageSrc} target="_blank" rel="noopener noreferrer">
+              {/* Often the page's LCP image, so it loads eagerly. The PNG URL stays the src
+                  so search engines index the image itself, while browsers pick a webp sized
+                  for the 24rem figure from srcSet instead of the 1200px PNG. */}
               <img
                 src={heroImageSrc}
+                srcSet={heroSrcSet}
+                sizes={HERO_IMAGE_SIZES}
                 alt={
                   isZh
                     ? `${modelLabel}：${aLabel} 与 ${bLabel} 在相同交互性水平下的每百万 token 成本`
                     : `${modelLabel}: ${aLabel} versus ${bLabel} cost per million tokens at matched interactivity levels`
                 }
-                width={1200}
-                height={675}
-                loading="lazy"
+                width={HERO_IMAGE_WIDTH}
+                height={HERO_IMAGE_HEIGHT}
+                decoding="async"
                 className="w-full rounded-lg"
               />
             </a>
@@ -319,7 +336,7 @@ export default function ComparePerDollarPageClient({
           benchmarkQueryScope={benchmarkQueryScope}
           initialBenchmarkModel={initialModel}
           initialBenchmarkRows={initialBenchmarkRows}
-          initialBenchmarkSequence={defaultSequence ?? undefined}
+          initialBenchmarkScenario={defaultScenario ?? undefined}
         />
       </div>
     </GlobalFilterProvider>
@@ -332,9 +349,9 @@ function CompareTableSection({
   aLabel,
   bLabel,
   ssrTableData,
-  ssrSequence,
+  ssrScenario,
   initialModel,
-  initialSequence,
+  initialScenario,
   initialCalculatorRows,
   ssrPrecisions,
   emptyStateText,
@@ -345,21 +362,21 @@ function CompareTableSection({
   aLabel: string;
   bLabel: string;
   ssrTableData: CompareTableData;
-  ssrSequence: string | null;
+  ssrScenario: string | null;
   ssrPrecisions: string[] | undefined;
   initialModel: ReturnType<typeof toModel>;
-  initialSequence: ReturnType<typeof toSequence>;
+  initialScenario: ReturnType<typeof toScenario>;
   initialCalculatorRows?: BenchmarkRow[];
   emptyStateText: string;
   isZh: boolean;
 }) {
   const {
-    selectedSequence,
-    effectiveSequence,
+    selectedScenario,
+    effectiveScenario,
     effectivePrecisions,
     selectedModel,
     selectedPrecisions,
-    sequenceResolved,
+    scenarioResolved,
   } = useGlobalFilterSelection();
   const { availableDates } = useGlobalFilterAvailability();
   const { selectedRunDate } = useGlobalFilterRun();
@@ -368,22 +385,22 @@ function CompareTableSection({
     selectedRunDate && selectedRunDate === latestAvailableDate ? '' : selectedRunDate;
   const initialRows =
     initialCalculatorRows &&
-    sequenceResolved &&
+    scenarioResolved &&
     selectedModel === initialModel &&
-    effectiveSequence === initialSequence &&
+    effectiveScenario === initialScenario &&
     calculatorRunDate === ''
       ? initialCalculatorRows
       : undefined;
 
   const { gpuDataByGroupKey, ranges, hasData, loading, error } = useThroughputData(
     selectedModel,
-    effectiveSequence,
+    effectiveScenario,
     effectivePrecisions,
     calculatorRunDate,
     undefined,
     undefined,
     initialRows,
-    sequenceResolved,
+    scenarioResolved,
   );
 
   const { pointsA, pointsB } = useMemo(() => {
@@ -402,12 +419,12 @@ function CompareTableSection({
       aLabel={aLabel}
       bLabel={bLabel}
       ssrTableData={ssrTableData}
-      ssrSequence={ssrSequence}
+      ssrScenario={ssrScenario}
       ssrModel={initialModel}
       ssrPrecisions={ssrPrecisions ?? []}
-      selectedSequence={selectedSequence}
-      effectiveSequence={effectiveSequence}
-      sequenceResolved={sequenceResolved}
+      selectedScenario={selectedScenario}
+      effectiveScenario={effectiveScenario}
+      scenarioResolved={scenarioResolved}
       selectedModel={selectedModel}
       selectedPrecisions={selectedPrecisions}
       effectivePrecisions={effectivePrecisions}

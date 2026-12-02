@@ -4,7 +4,7 @@ import {
   chartSvg,
   chipTrigger,
   openFormulaNotes,
-  OPENROUTER_MODELS,
+  interceptOpenRouterPricing,
   pickChip,
   revenueLabels,
   stubOpenRouter,
@@ -204,7 +204,7 @@ describe('Profit Estimator per GW', () => {
 
   it('explains a missing OpenRouter listing instead of drawing an unpriced chart', () => {
     interceptProfitData();
-    cy.intercept('GET', 'https://openrouter.ai/api/v1/models', { data: [] }).as('openrouter-empty');
+    interceptOpenRouterPricing({ data: [] }).as('openrouter-empty');
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });
     chart().should('exist');
     cy.get('[data-testid="profit-pricing-notice"]').should('not.exist');
@@ -225,6 +225,7 @@ const waitForChart = () => {
   chart().should('exist');
   bars().should('have.length.greaterThan', 0);
 };
+const PINNED_RUN_URL = `/infx/profit-estimator-per-gigawatt?i_gpus=gb300_sglang&i_dstart=${PROFIT_HISTORY_DATE}&i_dend=${PROFIT_DATE}&i_dates=${PROFIT_RUN_DATE}~r${PROFIT_RUNS[1].runId}`;
 
 describe('Profit Estimator per GW — compare history', () => {
   beforeEach(stubOpenRouter);
@@ -368,10 +369,7 @@ describe('Profit Estimator per GW — compare history', () => {
   });
 
   it('hydrates pinned runs from the URL and locks the range endpoints as "On chart"', () => {
-    cy.visit(
-      `/infx/profit-estimator-per-gigawatt?i_gpus=gb300_sglang&i_dstart=${PROFIT_HISTORY_DATE}&i_dend=${PROFIT_DATE}&i_dates=${PROFIT_RUN_DATE}~r${PROFIT_RUNS[1].runId}`,
-      { onBeforeLoad: suppressNudges },
-    );
+    cy.visit(PINNED_RUN_URL, { onBeforeLoad: suppressNudges });
     chart().should('exist');
     chart().find('rect.bar-tco').should('have.length', 3);
     axisLabels()
@@ -385,6 +383,18 @@ describe('Profit Estimator per GW — compare history', () => {
       .parent()
       .contains('button', 'Add to chart')
       .should('exist');
+  });
+
+  it('numbers a pinned run on the axis when the changelog arrives after the bars', () => {
+    const releaseChangelogs = interceptProfitData({ holdChangelogs: true });
+    cy.visit(PINNED_RUN_URL, { onBeforeLoad: suppressNudges });
+    chart().find('rect.bar-tco').should('have.length', 3);
+    axisLabels()
+      .should('contain.text', PROFIT_RUN_DATE)
+      .and('not.contain.text', `${PROFIT_RUN_DATE} #`);
+    cy.then(releaseChangelogs);
+    changelog().should('contain.text', `${PROFIT_RUN_DATE} #2`);
+    axisLabels().should('contain.text', `${PROFIT_RUN_DATE} #2`);
   });
 });
 
@@ -407,7 +417,7 @@ describe('VR publication economics', () => {
   for (const basis of ['chip-hour', 'gw-year']) {
     it(`prices cached-input TRTLLM data per ${basis} under /en`, () => {
       interceptVrPublicationData();
-      cy.intercept('GET', 'https://openrouter.ai/api/v1/models', OPENROUTER_MODELS);
+      interceptOpenRouterPricing();
       const page = basis === 'chip-hour' ? 'profit-estimator' : 'profit-estimator-per-gigawatt';
       cy.visit(`/infx/${page}/deepseek-v4`, {
         onBeforeLoad: suppressNudges,
@@ -457,7 +467,7 @@ describe('VR publication economics', () => {
 
 it('keeps the latest VR snapshot in the profit estimator, matching the private preference scope', () => {
   interceptVrPublicationData(true);
-  cy.intercept('GET', 'https://openrouter.ai/api/v1/models', OPENROUTER_MODELS);
+  interceptOpenRouterPricing();
   cy.visit('/infx/profit-estimator/deepseek-v4/cache-hit-mode/actual', {
     onBeforeLoad: suppressNudges,
   });

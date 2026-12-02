@@ -2,13 +2,15 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 
 import ScatterGraph from '@/components/inference/ui/ScatterGraph';
 import type { InferenceData } from '@/components/inference/types';
+import type { PowerXRole } from '@/components/inference/powerx/powerx-role';
+import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
 import { Precision } from '@/lib/catalog/data-mappings';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import {
   SYSTEM_POWER_MODEL_REVISION,
   SYSTEM_POWER_MODEL_SOURCE_URL,
-} from '@/lib/power/system-power-model';
+} from '@/lib/power/system-power-categories';
 
 import {
   createMockChartDefinition,
@@ -53,9 +55,13 @@ function measuredCurve(hwKey: string, run_url?: string): InferenceData[] {
 function mountCompare(
   data: InferenceData[],
   overlay: InferenceData[],
-  { locale = 'en', width = 1000 }: { locale?: 'en' | 'zh'; width?: number } = {},
+  {
+    locale = 'en',
+    width = 1000,
+    powerRole,
+  }: { locale?: 'en' | 'zh'; width?: number; powerRole?: PowerXRole } = {},
 ) {
-  mountWithProviders(
+  const graph = (
     <PathnameContext.Provider value={locale === 'zh' ? '/zh/infx/inference' : '/infx/inference'}>
       <div style={{ width, height: 640 }}>
         <ScatterGraph
@@ -73,7 +79,11 @@ function mountCompare(
           }}
         />
       </div>
-    </PathnameContext.Provider>,
+    </PathnameContext.Provider>
+  );
+  mountWithProviders(
+    // The GPU role only applies on the PowerX surface.
+    powerRole ? <PowerXSurfaceProvider>{graph}</PowerXSurfaceProvider> : graph,
     {
       inference: {
         selectedYAxisMetric: 'y_measuredAvgPower',
@@ -82,7 +92,8 @@ function mountCompare(
         hwTypesWithData: new Set(['b200', 'h100']),
         selectedPrecisions: [Precision.FP4],
         hideNonOptimal: false,
-        showLineLabels: false,
+        showLineLabels: powerRole !== undefined,
+        ...(powerRole && { powerRole }),
       },
       unofficial: {
         isUnofficialRun: true,
@@ -175,6 +186,27 @@ describe('ScatterGraph power comparison series', () => {
       'have.css',
       'opacity',
       '1',
+    );
+  });
+
+  it('names each chip once, on its prefill line, under the PowerX Prefill vs decode role', () => {
+    const official = expandPowerCompareSeries(measuredCurve('b200'), 'y_measuredAvgPower', 'roles');
+    const overlay = expandPowerCompareSeries(
+      measuredCurve('h100', OVERLAY_RUN_URL),
+      'y_measuredAvgPower',
+      'roles',
+    );
+    mountCompare(official, overlay, { powerRole: 'split' });
+
+    cy.get(`${svg} .roofline-path[data-power-variant="decode"]`).should('have.css', 'opacity', '1');
+    cy.get(`${svg} .line-label[data-visible="1"]`).should(($pills) => {
+      const lines = [...$pills].map((pill) => `${pill.dataset.hwKey}:${pill.dataset.powerVariant}`);
+      expect(lines.toSorted()).to.deep.equal(['b200:prefill', 'h100:prefill']);
+    });
+    cy.get(`${svg} .line-label[data-line-key^="overlay-"] .ll-bg`).should(
+      'have.attr',
+      'fill',
+      overlayRunColor(0),
     );
   });
 });

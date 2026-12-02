@@ -1,6 +1,7 @@
 import { rgb } from 'd3';
 
 import {
+  AWS_ORANGE,
   GOOGLE_BLUE,
   HUAWEI_CHART_COLORS,
   GPU_VENDORS,
@@ -8,18 +9,26 @@ import {
 } from '@semianalysisai/inferencex-constants';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 
-export type Vendor = 'nvidia' | 'amd' | 'openai' | 'google' | 'huawei' | 'unknown';
+export type Vendor = 'nvidia' | 'amd' | 'openai' | 'google' | 'aws' | 'huawei' | 'unknown';
 
 export function getVendor(hwKey: string): Vendor {
   const normalized = hwKey.trim().toLowerCase();
   if (/^(?:huawei|ascend)(?=\d|[\s_-]|$)/u.test(normalized)) return 'huawei';
   const base = normalized.split('_')[0];
-  if (base === 'nvidia' || base === 'amd' || base === 'openai' || base === 'google') return base;
+  if (
+    base === 'nvidia' ||
+    base === 'amd' ||
+    base === 'openai' ||
+    base === 'google' ||
+    base === 'aws'
+  )
+    return base;
   const vendor = GPU_VENDORS[base];
   if (vendor === 'NVIDIA') return 'nvidia';
   if (vendor === 'AMD') return 'amd';
   if (vendor === 'OpenAI') return 'openai';
   if (vendor === 'Google') return 'google';
+  if (vendor === 'AWS') return 'aws';
   return 'unknown';
 }
 
@@ -82,6 +91,10 @@ export function generateVendorColors(
       result[keys[0]] = GOOGLE_BLUE;
       continue;
     }
+    if (vendor === 'aws' && count === 1) {
+      result[keys[0]] = AWS_ORANGE;
+      continue;
+    }
 
     for (let i = 0; i < count; i++) {
       const hue =
@@ -102,6 +115,7 @@ export const VENDOR_LABELS: Record<Vendor, string> = {
   amd: 'AMD',
   openai: 'OpenAI',
   google: 'Google',
+  aws: 'AWS',
   huawei: 'Huawei',
   unknown: 'Unknown',
 };
@@ -145,9 +159,11 @@ export function generateGpuDateColors(
       gpuCount === 1
         ? vendor === 'google'
           ? GOOGLE_BLUE
-          : vendor === 'huawei'
-            ? HUAWEI_CHART_COLORS[theme]
-            : null
+          : vendor === 'aws'
+            ? AWS_ORANGE
+            : vendor === 'huawei'
+              ? HUAWEI_CHART_COLORS[theme]
+              : null
         : null;
     const fixedBase = fixedColor ? hexToOklch(fixedColor) : null;
 
@@ -243,20 +259,6 @@ export function generateHighContrastGpuDateColors(
 }
 
 const OKLCH_PATTERN = /^oklch\(\s*(?<l>[\d.]+)\s+(?<c>[\d.]+)\s+(?<h>[\d.]+)\s*\)$/u;
-
-/**
- * Lighter/darker variant of an `oklch(L C H)` color for the nth series that shares one
- * hardware color: 0 keeps the base, then alternates darker/lighter in widening steps.
- * Non-oklch colors are returned unchanged.
- */
-export function shadeOklch(color: string, index: number): string {
-  if (index <= 0) return color;
-  const groups = OKLCH_PATTERN.exec(color)?.groups;
-  if (!groups) return color;
-  const step = Math.ceil(index / 2) * 0.09 * (index % 2 === 1 ? -1 : 1);
-  const lightness = Math.min(0.92, Math.max(0.3, Number(groups.l) + step));
-  return `oklch(${lightness.toFixed(3)} ${groups.c} ${groups.h})`;
-}
 
 function oklchToLinearSrgb(l: number, c: number, h: number): [number, number, number] {
   const a = c * Math.cos((h * Math.PI) / 180);

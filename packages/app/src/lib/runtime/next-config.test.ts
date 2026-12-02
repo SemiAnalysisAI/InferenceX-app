@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { convertRedirects } from '@vercel/routing-utils/dist/superstatic';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
+import { hasLocalMatch } from 'next/dist/shared/lib/match-local-pattern';
 
 import nextConfig from '../../../next.config';
 
@@ -22,15 +23,28 @@ describe('next.config custom routes', () => {
   it.each(['/infx/inference', '/zh/infx/inference'])(
     'temporarily redirects %s to Kimi K3.1 Pro and preserves query filters',
     async (path) => {
-      for (const query of [
-        '',
-        '?i_seq=agentic-traces&i_prec=fp4&unofficialrun=123&utm_source=test',
-      ]) {
+      for (const query of ['', '?i_seq=agentic-traces&i_prec=fp4&utm_source=test']) {
         const response = await respond(`${path}${query}`);
         expect(response.status).toBe(307);
         expect(getRedirectUrl(response)).toBe(
           `https://inferencex.semianalysis.com${path}/kimi-k31-pro${query}`,
         );
+      }
+    },
+  );
+
+  it.each(['/infx/inference', '/zh/infx/inference'])(
+    'keeps unofficial run links on %s so the run picks its own model',
+    async (path) => {
+      for (const query of [
+        '?unofficialRun=46469440686',
+        '?unofficialrun=123&i_seq=agentic-traces',
+        '?unofficialRuns=123,456',
+        '?unofficialruns=123',
+      ]) {
+        const response = await respond(`${path}${query}`);
+        expect(response.status).toBe(200);
+        expect(getRedirectUrl(response)).toBeNull();
       }
     },
   );
@@ -84,6 +98,18 @@ describe('next.config custom routes', () => {
     ],
     ['/media', '/quotes'],
     ['/zh/media', '/zh/quotes'],
+    [
+      '/compare-per-dollar/deepseek-r1-b200-vs-h100/performance-per-dollar.png?lang=zh',
+      '/zh/compare-per-dollar/deepseek-r1-b200-vs-h100/performance-per-dollar.png?lang=zh',
+    ],
+    [
+      '/compare-precision/deepseek-r1-b200-fp4-vs-fp8/precision-comparison.png?lang=zh',
+      '/zh/compare-precision/deepseek-r1-b200-fp4-vs-fp8/precision-comparison.png?lang=zh',
+    ],
+    [
+      '/compare-spec-decode/glm-5-1-h200-fp8-mtp-vs-none/spec-decode-comparison.png?lang=zh',
+      '/zh/compare-spec-decode/glm-5-1-h200-fp8-mtp-vs-none/spec-decode-comparison.png?lang=zh',
+    ],
   ])('permanently redirects %s to %s in one hop', async (from, to) => {
     const response = await respond(from);
     expect(response.status).toBe(308);
@@ -189,4 +215,20 @@ it('loads the production config through Next’s transpiler without Vitest alias
     },
   );
   expect(output).toContain('config-loaded');
+});
+
+it('keeps Next’s no-query image default, which takes the versioned per-dollar hero path', () => {
+  // Unset, Next applies `[{ pathname: '**', search: '' }]` (see next/dist/server/config.js).
+  expect(nextConfig.images?.localPatterns).toBeUndefined();
+  const nextDefault = [{ pathname: '**', search: '' }];
+  for (const locale of ['', '/zh']) {
+    const src = `${locale}/compare-per-dollar/deepseek-r1-b200-vs-h100/performance-per-dollar/0123456789ab.png`;
+    expect(hasLocalMatch(nextDefault, src), src).toBe(true);
+  }
+  expect(
+    hasLocalMatch(
+      nextDefault,
+      '/compare-per-dollar/deepseek-r1-b200-vs-h100/performance-per-dollar.png?v=1',
+    ),
+  ).toBe(false);
 });

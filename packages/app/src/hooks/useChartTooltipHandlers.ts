@@ -44,6 +44,7 @@ export interface ChartTooltipConfig<TData> {
 
   onHoverEnd?: (selection: d3.Selection<any, TData, any, any>, data: TData) => void;
 
+  shouldPinPoint?: (data: TData) => boolean;
   onPointClick?: (data: TData) => void;
 
   panel?: boolean;
@@ -238,13 +239,17 @@ export function useChartTooltipHandlers<TData>(): ChartTooltipHandlers<TData> {
       ) => {
         event.stopPropagation();
 
+        if (config.shouldPinPoint?.(d) === false) {
+          config.onPointClick?.(d);
+          return;
+        }
+
         if (config.panel) {
+          // The details panel closes from its own button, Escape or an empty-plot click. A second
+          // click on the pinned point keeps it open rather than closing it with no visible cue.
+          if (pinnedPointRef.current === d) return;
           tooltipElement.style('opacity', 0).style('display', 'none');
           rulerGroup.style('display', 'none');
-          if (pinnedPointRef.current === d) {
-            dismissTooltip();
-            return;
-          }
           const { xScale: curX, yScale: curY } = zoomedScales();
           const x = markerPosition?.x ?? config.getRulerX?.(d, curX);
           const y = markerPosition?.y ?? (curY ? config.getRulerY?.(d, curY) : undefined);

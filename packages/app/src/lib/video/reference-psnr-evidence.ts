@@ -1,7 +1,4 @@
-import { NextRequest } from 'next/server';
 import { unstable_rethrow } from 'next/navigation';
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
-import { GET as videoRuns } from '@/app/api/video-runs/route';
 import {
   VIDEO_HISTORY_MAX_PAGES,
   type VideoHistoryPage,
@@ -14,6 +11,7 @@ import {
 } from '@/components/video-benchmark/quality-method';
 import { publishedResultsSide } from '@/components/video-benchmark/results-clips';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
+import { publishedHistoryPage, videoRunsRead } from './video-runs-read';
 
 /** The run the quality guide plots: lossless SGLang on B200 and H100, four GPUs each. */
 export const REFERENCE_PSNR_RUN_ID = '41280191475';
@@ -24,13 +22,6 @@ export interface ReferencePsnrEvidence {
   hardware: ReferencePsnrScores[] | null;
 }
 
-/** The same read-only transport the dashboard uses, in process. */
-function videoRunsRead(params: Record<string, string>) {
-  const url = new URL('/api/video-runs', SITE_URL);
-  url.search = new URLSearchParams(params).toString();
-  return videoRuns(new NextRequest(url));
-}
-
 /**
  * Every History page, read until `nextPage` runs out, keeping only `runId`'s entries. The pinned
  * run ages out of the dashboard's newest-first window, so the guide cannot read just that window.
@@ -38,13 +29,13 @@ function videoRunsRead(params: Record<string, string>) {
 async function runHistory(runId: string): Promise<VideoHistoryPage | null> {
   const entries: VideoHistoryPage['entries'] = [];
   for (let page: number | null = 1; page !== null;) {
-    const response = await videoRunsRead({
-      format: 'history',
-      page: String(page),
-      pages: String(VIDEO_HISTORY_MAX_PAGES),
-    });
-    if (!response.ok || response.headers.get('x-videogenx-incomplete') === '1') return null;
-    const history: VideoHistoryPage = await response.json();
+    const history = await publishedHistoryPage(
+      await videoRunsRead({
+        format: 'history',
+        page: String(page),
+        pages: String(VIDEO_HISTORY_MAX_PAGES),
+      }),
+    );
     if (history.schemaVersion !== 1 || !Array.isArray(history.entries)) return null;
     entries.push(...history.entries.filter((entry) => entry.runId === runId));
     page = history.nextPage !== null && history.nextPage > page ? history.nextPage : null;

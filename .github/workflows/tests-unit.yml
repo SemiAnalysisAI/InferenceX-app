@@ -15,7 +15,7 @@ concurrency:
 jobs:
   changes:
     name: Changed files
-    timeout-minutes: 2
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read # List the pull request's changed files.
@@ -24,24 +24,12 @@ jobs:
     steps:
       # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
       - id: match
-        name: Match changed files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          PATTERN: '^(\.github/workflows/tests-unit\.yml$|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
-            echo run=true >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
-          if (( $(wc -l <<< "$files") >= 3000 )) || grep -qE "$PATTERN" <<< "$files"; then
-            echo run=true >> "$GITHUB_OUTPUT"
-          else
-            echo run=false >> "$GITHUB_OUTPUT"
-          fi
+        uses: $/.github/actions/changed-files
+        with:
+          token: ${{ github.token }}
+          pattern: '^(\.github/workflows/tests-unit\.yml$|\.github/actions/|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
 
-  vitest:
+  unit:
     name: Unit tests (${{ matrix.name }})
     needs: changes
     if: ${{ needs.changes.outputs.run == 'true' && !github.event.pull_request.draft }}
@@ -61,38 +49,10 @@ jobs:
           - name: constants and mcp
             workspaces: packages/constants packages/mcp
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           persist-credentials: false
-      - name: Setup Bun
-        id: setup-bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '24'
-      - name: Cache Bun packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ runner.arch }}-${{
-            steps.setup-bun.outputs.bun-version }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-${{ runner.arch }}-${{ steps.setup-bun.outputs.bun-version }}-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-        env:
-          CYPRESS_INSTALL_BINARY: '0'
-      # Only the app suite restores Vitest's fsModuleCache.
-      - name: Cache Vitest module transforms
-        if: ${{ matrix.name == 'app' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules/.vitest-cache
-          key: ${{ runner.os }}-vitest-modules-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-vitest-modules-${{ hashFiles('bun.lock') }}-
+      - uses: $/.github/actions/setup-workspace
       - name: Unit tests
         env:
           WORKSPACES: ${{ matrix.workspaces }}
@@ -100,9 +60,9 @@ jobs:
 
   result:
     name: Unit tests
-    needs: [changes, vitest]
+    needs: [changes, unit]
     if: ${{ always() }}
-    timeout-minutes: 2
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions: {}
     steps:

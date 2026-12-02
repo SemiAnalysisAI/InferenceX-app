@@ -1,6 +1,7 @@
 import type { AvailabilityRow } from '@/lib/api/api';
 import { buildStagedChartLinks } from '../../src/lib/benchmarks/staged-chart-links';
 import type { InferenceData } from '@/components/inference/types';
+import { interceptOpenRouterPricing } from '../support/profit-estimator';
 import {
   interceptVrPublicationData,
   VR_FIXTURE_DATE,
@@ -10,6 +11,7 @@ import {
 import {
   availabilityBody,
   expectNoPageOverflow,
+  fastForwardQueryRetry,
   unlockAgenticGate,
   interceptBenchmarkPresence,
   interceptDerivedAgenticMetrics,
@@ -191,20 +193,17 @@ describe('Inference Chart', () => {
   });
 
   it('plots OpenRouter-priced token revenue for official and unofficial runs', () => {
-    cy.intercept('GET', 'https://openrouter.ai/api/v1/models', {
-      statusCode: 200,
-      body: {
-        data: [
-          {
-            id: 'deepseek/deepseek-v4-pro-0813',
-            pricing: {
-              prompt: '0.000001122',
-              input_cache_read: '0.00000008',
-              completion: '0.000003366',
-            },
+    interceptOpenRouterPricing({
+      data: [
+        {
+          id: 'deepseek/deepseek-v4-pro-0813',
+          pricing: {
+            prompt: '0.000001122',
+            input_cache_read: '0.00000008',
+            completion: '0.000003366',
           },
-        ],
-      },
+        },
+      ],
     }).as('openRouterPricing');
     interceptOverlayRun();
     cy.visit(
@@ -322,13 +321,22 @@ describe('Inference Chart', () => {
       .and('contain.text', 'all-in cost per chip-hour');
   });
 
-  it('surfaces the error instead of an endless skeleton when availability fails', () => {
-    cy.intercept('GET', '/api/v1/availability/compact', { statusCode: 500, body: {} }).as(
+  it('shows an inline retryable error instead of the error page when availability fails', () => {
+    cy.intercept('GET', '/api/v1/availability/compact', { statusCode: 403, body: {} }).as(
       'availabilityFailure',
     );
-    cy.visit('/infx/inference');
+    fastForwardQueryRetry('[data-testid="inference-query-error"]', () => {
+      cy.visit('/infx/inference');
+    });
     cy.wait('@availabilityFailure');
-    cy.contains('h2', 'Something went wrong').should('be.visible');
+    cy.get('[data-testid="inference-query-error"]')
+      .should('be.visible')
+      .and('contain.text', 'Failed to load benchmark data');
+    cy.contains('h2', /something went wrong/i).should('not.exist');
+    cy.intercept('GET', '/api/v1/availability/compact').as('availabilityRetry');
+    cy.get('[data-testid="inference-query-error"]').contains('button', 'Retry').click();
+    cy.wait('@availabilityRetry');
+    cy.get('[data-testid="inference-query-error"]').should('not.exist');
   });
 });
 
@@ -615,8 +623,6 @@ it('opens an old Inference power link on PowerX with the same metric', () => {
     'aria-pressed',
     'true',
   );
-  // Scope and Power statistic are plain Chart Config controls; no second control layer.
-  cy.get('[data-testid="powerx-advanced"]').should('not.exist');
   cy.get('[data-testid="powerx-more-views-toggle"]').should('not.exist');
   cy.get('[data-testid="measured-power-display"]').should('not.exist');
   cy.get('[data-testid="measured-power-statistic-average"]').should(
@@ -639,7 +645,7 @@ it('replots measured settings for official and unofficial data and preserves ove
     if ($toggle.attr('data-state') === 'checked') cy.wrap($toggle).click();
   });
   cy.get('[data-testid="measured-power-statistic-p75"]').click();
-  cy.get('[data-testid="chart-figure"] h2').should('contain', 'Measured P75 Fleet Power per Chip');
+  cy.get('[data-testid="chart-figure"] h2').should('contain', 'Measured P75 Fleet Power per GPU');
   assertMeasuredValues('scatter', [500, 510, 520, 530]);
   assertMeasuredValues('.unofficial-overlay-pt', [550, 560, 570, 580]);
   cy.get('[data-testid="powerx-tab-energy"]').click();
@@ -651,7 +657,7 @@ it('replots measured settings for official and unofficial data and preserves ove
   assertMeasuredValues('scatter', [2, 3, 4, 5]);
 });
 
-it('says when chosen chip configs report no measured power, and plots them on other metrics', () => {
+it('says when chosen GPU configs report no measured power, and plots them on other metrics', () => {
   interceptMeasuredComparison(singleTurnRows(null), []);
   cy.viewport(1440, 900);
   cy.visit(

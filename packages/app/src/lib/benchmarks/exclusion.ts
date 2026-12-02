@@ -8,12 +8,19 @@ export interface ExclusionSpec {
   groupAliases?: Record<string, string>;
   participatingFamilies?: readonly string[];
   scope?: 'hardware';
+  /**
+   * Read any framework naming vLLM or SGLang (`vllm-disagg`, `infera-sglang`) as that engine, so
+   * engine guards cannot be sidestepped by a wrapper.
+   */
+  byEngineFamily?: boolean;
 }
 
 export interface Exclusion {
   familyOf: (hwKey: string) => string | null;
   groupOf: (hwKey: string) => string | null;
   scopesOf: (hwKey: string) => readonly string[];
+  /** Once the selection holds a single group, block every other group on any SKU. */
+  lockSingleGroup?: boolean;
 }
 
 const ACTIVE_SPEC_SUFFIXES = [...SPEC_METHOD_KEYS]
@@ -45,12 +52,17 @@ function familyForSpec(hwKey: string, spec: ExclusionSpec): string | null {
     }
   }
   if (!framework) return null;
+  if (spec.byEngineFamily) {
+    if (framework.includes('vllm')) framework = 'vllm';
+    else if (framework.includes('sglang')) framework = 'sglang';
+  }
   if (spec.participatingFamilies && !spec.participatingFamilies.includes(framework)) return null;
   return framework;
 }
 
 export function buildExclusion(specs: readonly ExclusionSpec[]): Exclusion {
   return {
+    lockSingleGroup: specs.some((spec) => spec.byEngineFamily),
     familyOf(hwKey: string): string | null {
       for (const spec of specs) {
         const fam = familyForSpec(hwKey, spec);
@@ -321,6 +333,19 @@ export function resolveExclusionToggle(
       if (!existingGroup) continue;
       const existing = activeFamilyInGroup(prev, existingGroup, newScope, ex) ?? existingGroup;
       return { kind: 'block', attempted: newFamily ?? newGroup, existing };
+    }
+    // A mixed default may span engines, but once the reader narrows to one engine the other stays out.
+    if (ex.lockSingleGroup) {
+      const activeGroups = new Set(
+        [...prev].map((key) => ex.groupOf(key)).filter((group) => group !== null),
+      );
+      if (activeGroups.size === 1 && !activeGroups.has(newGroup)) {
+        const [existingGroup] = activeGroups;
+        const existing =
+          [...prev].map((key) => ex.familyOf(key)).find((family) => family !== null) ??
+          existingGroup;
+        return { kind: 'block', attempted: newFamily ?? newGroup, existing };
+      }
     }
   }
 

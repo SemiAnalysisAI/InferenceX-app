@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'bun:test';
+import { stubGlobal } from '@/test/helpers';
 
 import {
   fetchBenchmarks,
@@ -15,7 +16,7 @@ import { buildRunSummary } from '@semianalysisai/inferencex-db/collectivex/reade
 import { makeCollectiveXDataset } from '@/components/collectivex/test-fixture';
 
 const mockFetch = vi.fn();
-vi.stubGlobal('fetch', mockFetch);
+stubGlobal('fetch', mockFetch);
 
 beforeEach(() => {
   mockFetch.mockReset();
@@ -76,7 +77,7 @@ describe('fetchBenchmarks', () => {
     );
   });
 
-  it('requests the compact calculator view for one sequence', async () => {
+  it('requests the compact calculator view for one scenario', async () => {
     mockOk([]);
     await fetchBenchmarks(
       'DeepSeek-R1-0528',
@@ -91,7 +92,7 @@ describe('fetchBenchmarks', () => {
       },
     );
     expect(mockFetch).toHaveBeenCalledWith(
-      '/api/v1/benchmarks?model=DeepSeek-R1-0528&view=calculator&sequence=agentic-traces',
+      '/api/v1/benchmarks?model=DeepSeek-R1-0528&view=calculator&scenario=agentic-traces',
       expect.objectContaining({}),
     );
   });

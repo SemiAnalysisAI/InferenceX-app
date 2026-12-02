@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 import type { HardwareConfig } from '@/components/inference/types';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
@@ -618,6 +618,16 @@ describe('phone row layout', () => {
       { text: 'GB300 NVL72', sub: false },
       { text: '(Dynamo vLLM)', sub: true },
       { text: '(FP4)', sub: true },
+    ]);
+  });
+
+  it('wraps the chip name short of the vendor mark placed before it', () => {
+    const name = 'GB300 NVL72';
+    const fits = Math.ceil(estimateTextWidth(name, 12));
+    expect(wrapRowLabel(`${name} (FP4)`, fits)[0]).toEqual({ text: name, sub: false });
+    expect(wrapRowLabel(`${name} (FP4)`, fits, 20).slice(0, 2)).toEqual([
+      { text: 'GB300', sub: false },
+      { text: 'NVL72', sub: false },
     ]);
   });
 

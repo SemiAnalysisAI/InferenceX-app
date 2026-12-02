@@ -43,20 +43,6 @@ function expectLowCls() {
 }
 
 describe('Landing page performance', () => {
-  it('labels Jensen as Ex-NVIDIA and preserves the localized quote destination', () => {
-    for (const prefix of ['', '/zh']) {
-      cy.visit(prefix || '/');
-      cy.get('[data-testid="intro-section"]').within(() => {
-        cy.get(`a[href="${prefix}/quotes#quote-nvidia"]`)
-          .should('have.text', 'Ex-NVIDIA Jensen')
-          .click();
-      });
-      cy.location('pathname').should('eq', `${prefix}/quotes`);
-      cy.location('hash').should('eq', '#quote-nvidia');
-      cy.get('#quote-nvidia').should('be.visible').and('contain.text', 'Jensen Huang');
-    }
-  });
-
   it('features Google instead of Anyscale and links to its localized quote without loading a logo', () => {
     for (const prefix of ['', '/zh']) {
       cy.visit(prefix || '/');
@@ -95,7 +81,7 @@ describe('Landing page performance', () => {
 
     cy.visit(pageUnderTest, {
       onBeforeLoad(win) {
-        win.localStorage.removeItem('inferencex-huawei-ascend-950pr-ubenchx-banner-dismissed');
+        win.localStorage.removeItem('inferencex-trainium3-glm-5-2-banner-dismissed');
         win.localStorage.setItem('inferencex-landing-banner-variant', 'operatorx');
         observeLayoutShifts(win);
       },
@@ -106,7 +92,7 @@ describe('Landing page performance', () => {
     cy.get('[data-banner-variant="ubenchx"]:visible').should('not.exist');
     cy.get('[data-testid="launch-banner"]:visible')
       .should('have.length', 1)
-      .and('have.attr', 'href', '/opx');
+      .and('have.attr', 'href', '/infx/inference/glm-5-3');
     cy.get('[data-testid="intro-section"]').should('contain.text', 'All quotes and supporters');
     cy.get('[data-testid="compare-agentx-primary"]').should('be.visible');
     cy.get('[data-testid="supporters-more-row"]')
@@ -119,7 +105,7 @@ describe('Landing page performance', () => {
     cy.viewport(412, 823);
     cy.visit('/', {
       onBeforeLoad(win) {
-        win.localStorage.setItem('inferencex-huawei-ascend-950pr-ubenchx-banner-dismissed', '1');
+        win.localStorage.setItem('inferencex-trainium3-glm-5-2-banner-dismissed', '1');
         observeLayoutShifts(win);
       },
     });

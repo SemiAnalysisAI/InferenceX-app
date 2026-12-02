@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import sweep from '../../../../db/src/etl/fixtures/tpu-manual-sweep.json';
 import { normalizeArtifactRows, normalizeEvalArtifactRows } from '@/app/api/unofficial-run/route';
 import { buildChartData } from '@/providers/unofficial-chart-data';
@@ -16,7 +16,7 @@ import { calculatePowerForGpus } from '../shared/utils';
 import { getVendor } from '../charts/dynamic-colors';
 import { rowToLightweightPoint } from '@/components/inference/hooks/useInterpolatedTrendData';
 import { buildGpuGroups } from '@/components/calculator/useThroughputData';
-import { Sequence } from '../catalog/data-mappings';
+import { Scenario } from '../catalog/data-mappings';
 
 const url = 'https://github.com/SemiAnalysisAI/InferenceX-Private-TPU/actions/runs/30864013158';
 const rows = normalizeArtifactRows(sweep.benchmarks, '2026-08-03', url);
@@ -35,8 +35,8 @@ describe('TPU publication paths', () => {
       expect(pointLabelText(point, true, false, false)).toBe('4');
       expect(pointLabelText(point, false, true, false)).toBe('TP1/DP8');
       expect(point.tput_per_gpu).toBeCloseTo(3674.8418266267754);
-      expect(point.tpPerMw!.y).toBeCloseTo((3674.8418266267754 * 1000) / 1.207);
-      expect(point.jTotal!.y).toBeCloseTo(1207 / 3674.8418266267754);
+      expect(point.tpPerMw!.y).toBeCloseTo((3674.8418266267754 * 1000) / 1.5);
+      expect(point.jTotal!.y).toBeCloseTo(1500 / 3674.8418266267754);
       expect(calculatePowerForGpus([point], { tpuv7: 1.5 })[0].powerUser!.y).toBeGreaterThan(0);
     }
     const evals = normalizeEvalArtifactRows(
@@ -78,13 +78,13 @@ describe('TPU publication paths', () => {
     );
     expect(seriesPoints[0].costh.y).toBe(external.costh.y);
     const groups = buildGpuGroups([row], {
-      sequence: Sequence.EightK_OneK,
+      sequence: Scenario.EightK_OneK,
       precisions: ['fp8'],
       tcoBasis: 'internal',
       classify: (hwKey) => ({ key: hwKey, meta: { hwKey } }),
     });
     expect(Object.values(groups.grouped)[0][0].costh).toBeCloseTo(internal.costh.y);
     expect(getGpuSpecs('h100_vllm', 'internal')).toEqual(getGpuSpecs('h100_vllm'));
-    expect(getGpuSpecs('tpuv7_vllm').power).toBe(1.207);
+    expect(getGpuSpecs('tpuv7_vllm').power).toBe(1.5);
   });
 });

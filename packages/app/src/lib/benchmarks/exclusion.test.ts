@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 
 import { computeToggle } from '@/hooks/useTogglableSet';
 
@@ -675,5 +675,49 @@ describe('resolveExclusionToggle', () => {
     const prev = new Set(['h100_vllm_mtp', 'h100_vllm']);
     const all = new Set(['h100_vllm_mtp', 'h100_vllm']);
     expect(resolveExclusionToggle(prev, 'h100_vllm_mtp', all, ex)).toEqual({ kind: 'fallthrough' });
+  });
+});
+
+describe('engine lock once the selection holds one engine', () => {
+  const engineEx = buildExclusion([
+    {
+      suffix: null,
+      stripPrefixes: ['dynamo-'],
+      scope: 'hardware',
+      byEngineFamily: true,
+      participatingFamilies: ['vllm', 'sglang'],
+    },
+  ]);
+  const all = new Set(['b200_sglang', 'b300_sglang', 'gb300_dynamo-vllm', 'gb300_dynamo-sglang']);
+
+  it('allows another engine on a different SKU while the selection is mixed', () => {
+    const prev = new Set(['b200_sglang', 'gb300_dynamo-vllm']);
+    expect(resolveExclusionToggle(prev, 'b300_sglang', all, engineEx).kind).not.toBe('block');
+  });
+
+  it('blocks SGLang on any SKU once only vLLM is left', () => {
+    const prev = new Set(['gb300_dynamo-vllm']);
+    expect(resolveExclusionToggle(prev, 'b200_sglang', all, engineEx)).toEqual({
+      kind: 'block',
+      attempted: 'sglang',
+      existing: 'vllm',
+    });
+  });
+
+  it('ignores engines outside the guard when deciding the selection is single-engine', () => {
+    const prev = new Set(['gb300_dynamo-sglang', 'mi355x_tilert']);
+    const items = new Set([...prev, 'vr-nvl72_dynamo-vllm']);
+    expect(resolveExclusionToggle(prev, 'vr-nvl72_dynamo-vllm', items, engineEx).kind).toBe(
+      'block',
+    );
+  });
+
+  it('does not lock exclusions that are not engine guards', () => {
+    const plain = buildExclusion([{ suffix: null, scope: 'hardware' }]);
+    const prev = new Set(['gb300_vllm']);
+    expect(
+      resolveExclusionToggle(prev, 'b200_sglang', new Set(['gb300_vllm', 'b200_sglang']), plain)
+        .kind,
+    ).not.toBe('block');
   });
 });

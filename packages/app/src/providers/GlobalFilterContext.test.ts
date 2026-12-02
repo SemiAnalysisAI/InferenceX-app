@@ -1,7 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
+import { resolveDrafterVariant } from '@semianalysisai/inferencex-constants';
+
+import { compactAvailability } from '@/lib/benchmarks/compact-availability';
+import { indexAvailability, linesForModels } from '@/lib/benchmarks/availability-index';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
 import {
+  applyFilterChange,
   buildRunInfo,
+  drafterLines,
+  resolveFilterSelection,
+  overlayFrameworksKey,
+  overlayOnlyDrafter,
+  resolveMountedFilterRequest,
   getRequestedRunUrlParams,
   latestRunId,
   resolveEffectiveRunDate,
@@ -188,5 +199,148 @@ describe('global filter requested and effective selectors', () => {
       g_rundate: requestedDate,
       g_runid: requestedRunId,
     });
+  });
+});
+
+const availabilityRow = (
+  framework: string,
+  spec_method: string,
+  precision: string,
+  hardware: string,
+  date: string,
+) => ({
+  model: 'kimik3.1',
+  isl: null,
+  osl: null,
+  precision,
+  hardware,
+  framework,
+  spec_method,
+  disagg: false,
+  benchmark_type: 'agentic_traces',
+  date,
+});
+
+const filterRequest = (drafter: string | null) => ({
+  model: Model.Kimi_K3_1_Pro,
+  drafter,
+  selectedScenario: Scenario.AgenticTraces,
+  scenarioExplicit: true,
+  selectedPrecisions: [],
+  precisionExplicit: false,
+  requestedRunDate: '',
+  requestedRunDateExplicit: false,
+  requestedRunId: '',
+});
+
+describe('engine-scoped availability', () => {
+  const availability = indexAvailability(
+    compactAvailability([
+      availabilityRow('vllm', 'mtp', 'fp4', 'b300', '2026-11-20'),
+      availabilityRow('dynamo-sglang', 'draft_model', 'fp8', 'mi355x', '2026-11-25'),
+      availabilityRow('vllm', 'none', 'fp4', 'h200', '2026-11-22'),
+      availabilityRow('tokenspeed', 'mtp', 'fp8', 'mi355x', '2026-11-26'),
+    ]),
+  );
+
+  it('keeps the engine’s lines plus other engines’ lines', () => {
+    const lines = linesForModels(availability, ['kimik3.1']);
+    const sglang = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'sglang');
+    const vllm = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'vllm');
+    expect(drafterLines(lines, sglang).map((line) => line.framework)).toEqual([
+      'dynamo-sglang',
+      'tokenspeed',
+    ]);
+    expect(drafterLines(lines, vllm).map((line) => line.framework)).toEqual([
+      'vllm',
+      'vllm',
+      'tokenspeed',
+    ]);
+    expect(drafterLines(lines, null)).toHaveLength(4);
+  });
+
+  it('resolves precisions and dates from the selected engine’s graph only', () => {
+    const sglang = resolveFilterSelection(availability, filterRequest(null));
+    expect(sglang.effectivePrecisions).toEqual(['fp8']);
+    expect(sglang.availableDates).toEqual(['2026-11-25', '2026-11-26']);
+    const vllm = resolveFilterSelection(availability, filterRequest('vllm'));
+    expect(vllm.availableDates).toEqual(['2026-11-20', '2026-11-22', '2026-11-26']);
+  });
+});
+
+const mounted = (params: Record<string, string>) =>
+  resolveMountedFilterRequest({
+    pathname: '/infx/inference',
+    initialModel: Model.Kimi_K3_1_Pro,
+    getUrlParam: (key) => params[key],
+    hasExplicitUrlParam: (key) => key in params,
+    featureGateUnlocked: false,
+  });
+
+describe('mounted filter request engine', () => {
+  it('carries a shared g_engine so SSR and warming resolve the same graph', () => {
+    const request = mounted({ g_engine: 'vllm' });
+    expect(request.drafter).toBe('vllm');
+    expect(resolveDrafterVariant(request.model, request.drafter)?.id).toBe('vllm');
+  });
+
+  it('leaves the engine to the model default without g_engine', () => {
+    expect(mounted({}).drafter).toBeNull();
+  });
+});
+
+const overlayEntry = (frameworks: string[], model = Model.Kimi_K3_1_Pro) => ({
+  model,
+  sequence: Scenario.AgenticTraces,
+  precisions: ['fp4'],
+  frameworks,
+});
+
+describe('overlayOnlyDrafter', () => {
+  it('opens the engine graph of an overlay that ran only that engine', () => {
+    expect(overlayOnlyDrafter([overlayEntry(['vllm'])], Model.Kimi_K3_1_Pro)).toBe('vllm');
+    expect(
+      overlayOnlyDrafter([overlayEntry(['infera-sglang', 'tokenspeed'])], Model.Kimi_K3_1_Pro),
+    ).toBe('sglang');
+  });
+
+  it('leaves the default when the overlay ran both engines, neither, or another model', () => {
+    expect(
+      overlayOnlyDrafter([overlayEntry(['vllm', 'dynamo-sglang'])], Model.Kimi_K3_1_Pro),
+    ).toBeNull();
+    expect(overlayOnlyDrafter([overlayEntry(['tokenspeed'])], Model.Kimi_K3_1_Pro)).toBeNull();
+    expect(
+      overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3_1_Pro),
+    ).toBeNull();
+    expect(overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3)).toBeNull();
+  });
+});
+
+describe('overlayFrameworksKey', () => {
+  it('changes when a different overlay is loaded, so the engine pick re-runs', () => {
+    const vllmRun = overlayFrameworksKey([overlayEntry(['vllm'])], Model.Kimi_K3_1_Pro);
+    const sglangRun = overlayFrameworksKey([overlayEntry(['dynamo-sglang'])], Model.Kimi_K3_1_Pro);
+    expect(vllmRun).not.toBe(sglangRun);
+    expect(overlayFrameworksKey([overlayEntry(['vllm', 'tokenspeed'])], Model.Kimi_K3_1_Pro)).toBe(
+      overlayFrameworksKey([overlayEntry(['tokenspeed', 'vllm'])], Model.Kimi_K3_1_Pro),
+    );
+  });
+});
+
+describe('filter previews carry the engine', () => {
+  const base = filterRequest(null);
+  const options = { featureGateUnlocked: false, initialPrecisions: [] };
+
+  it('applies an engine from the change itself', () => {
+    expect(applyFilterChange(base, { drafter: 'vllm' }, options)?.drafter).toBe('vllm');
+  });
+
+  it('applies g_engine from the navigation search', () => {
+    const next = applyFilterChange(
+      base,
+      { navigation: { pathname: '/infx/inference/kimi-k31-pro', search: 'g_engine=vllm' } },
+      options,
+    );
+    expect(next?.drafter).toBe('vllm');
   });
 });

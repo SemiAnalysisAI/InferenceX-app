@@ -1,7 +1,15 @@
 'use client';
 
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
-import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  startTransition,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+} from 'react';
 
 import { filterAndSortLegendItems } from '@/lib/charts/legend-utils';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -51,6 +59,24 @@ export interface LegendSwitchConfig {
   advanced?: boolean;
 }
 
+/** Flips at once; the chart redraw the flip starts runs as a transition behind that paint. */
+function LegendSwitch({ config }: { config: LegendSwitchConfig }) {
+  const [checked, setChecked] = useOptimistic(config.checked);
+  return (
+    <Switch
+      id={config.id}
+      data-testid={config.id}
+      checked={checked}
+      onCheckedChange={(next) =>
+        startTransition(() => {
+          setChecked(next);
+          config.onCheckedChange(next);
+        })
+      }
+    />
+  );
+}
+
 export interface LegendActionConfig {
   id: string;
   label: string;
@@ -85,6 +111,8 @@ export interface ChartLegendProps {
   readOnly?: boolean;
   /** An enclosing panel can own expansion instead of the legend itself. */
   collapsible?: boolean;
+  /** The chart behind the legend is about to change, so the legend takes no input until it has. */
+  busy?: boolean;
 }
 
 export default function ChartLegend({
@@ -108,6 +136,7 @@ export default function ChartLegend({
   hideAtomFootnote = false,
   readOnly = false,
   collapsible = true,
+  busy = false,
 }: ChartLegendProps) {
   const isLegendExpanded = collapsible ? expandedProp : true;
   const locale = useLocale();
@@ -175,12 +204,19 @@ export default function ChartLegend({
       }
       setStripHeight(el.scrollHeight > room + 0.5 && lastRowBottom > 0 ? lastRowBottom : null);
     };
-    const observer = new ResizeObserver(update);
+    // Measuring in the observer callback resizes the observed strip in the same frame,
+    // which raises "ResizeObserver loop completed with undelivered notifications".
+    let frame: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    });
     observer.observe(el);
     if (panel) observer.observe(panel);
     el.addEventListener('scroll', updateScroll, { passive: true });
     return () => {
       observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
       el.removeEventListener('scroll', updateScroll);
     };
   }, [items, isLegendExpanded, isSidebar]);
@@ -318,12 +354,7 @@ export default function ChartLegend({
       >
         {list.map((sw) => (
           <div key={sw.id} className="mt-2 flex items-center gap-2">
-            <Switch
-              id={sw.id}
-              data-testid={sw.id}
-              checked={sw.checked}
-              onCheckedChange={sw.onCheckedChange}
-            />
+            <LegendSwitch config={sw} />
             <Label
               htmlFor={sw.id}
               className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
@@ -399,6 +430,8 @@ export default function ChartLegend({
         label={item.label}
         color={item.color}
         lineDasharray={item.lineDasharray}
+        forceLineSwatch={item.forceLineSwatch}
+        swatch={item.swatch}
         title={item.title}
         isHighlighted={item.isHighlighted}
         hw={item.hw}
@@ -540,6 +573,8 @@ export default function ChartLegend({
         data-testid={!isSidebar || isLegendExpanded ? 'chart-legend' : undefined}
         className={outerClasses}
         style={outerStyle}
+        aria-busy={busy || undefined}
+        inert={busy}
       >
         {panelHeader}
         {(!isSidebar || isLegendExpanded) && scrollContent}
@@ -549,5 +584,5 @@ export default function ChartLegend({
     </div>
   );
 
-  return enableTooltips ? <TooltipProvider delayDuration={0}>{content}</TooltipProvider> : content;
+  return enableTooltips ? <TooltipProvider>{content}</TooltipProvider> : content;
 }

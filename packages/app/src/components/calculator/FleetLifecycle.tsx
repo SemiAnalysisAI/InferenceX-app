@@ -17,9 +17,11 @@ import {
   includesJalapenoResult,
   includesVeraRubinResult,
   includesTpuv7Result,
+  includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -40,8 +42,8 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { getGpuSpecs, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
 import {
   getModelLabel,
-  getSequenceLabel,
-  Sequence,
+  getScenarioLabel,
+  Scenario,
   type Model,
   type Percentile,
 } from '@/lib/catalog/data-mappings';
@@ -79,7 +81,7 @@ interface FleetLifecycleProps {
   mode: CalculatorMode;
   visibleHwKeys: Set<string>;
   selectedModel: Model;
-  selectedSequence: Sequence;
+  selectedScenario: Scenario;
   selectedPrecisions: string[];
   selectedPercentile?: Percentile;
   mwInput: string;
@@ -193,7 +195,7 @@ const STRINGS = {
     colAvailability: 'Availability',
     never: 'Never',
     monthsSuffix: 'mo',
-    unmeasuredTitle: 'Not measured at this interactivity',
+    unmeasuredTitle: 'Not Measured at This Interactivity',
     unmeasuredIntro:
       'These chips have run history for this scenario but no single run date was measured across the target interactivity, so no honest number exists for them. The nearest interactivity each one actually reached:',
     unmeasuredRange: (below: number | null, above: number | null, dates: number) => {
@@ -468,14 +470,14 @@ export default function FleetLifecycle({
   mode,
   visibleHwKeys,
   selectedModel,
-  selectedSequence,
+  selectedScenario,
   selectedPrecisions,
   selectedPercentile,
   mwInput,
   onMwInputChange,
   colorResolver,
 }: FleetLifecycleProps) {
-  const { tcoBasis } = useGlobalFilterSelection();
+  const { tcoBasis, selectedDrafter } = useGlobalFilterSelection();
   const locale = useLocale();
   const t = STRINGS[locale];
   const mw = useMemo(() => fleetMegawatts(mwInput), [mwInput]);
@@ -483,13 +485,14 @@ export default function FleetLifecycle({
   const historical = useHistoricalBest({
     tcoBasis,
     model: selectedModel,
-    sequence: selectedSequence,
+    sequence: selectedScenario,
     precisions: selectedPrecisions,
     targetValue,
     mode,
     costProvider,
     costType,
     percentile: selectedPercentile,
+    drafter: selectedDrafter,
     enabled: Boolean(mw),
   });
 
@@ -505,7 +508,7 @@ export default function FleetLifecycle({
   const [cacheInput, setCacheInput] = useState(
     () => readUrlParams().c_cache ?? String(DEFAULTS.cachedInputPct),
   );
-  const isAgentic = selectedSequence === Sequence.AgenticTraces;
+  const isAgentic = selectedScenario === Scenario.AgenticTraces;
   const cacheReadRatio = isAgentic
     ? Math.min(1, (parseNonNegative(cacheInput) ?? DEFAULTS.cachedInputPct) / 100)
     : 1;
@@ -548,6 +551,9 @@ export default function FleetLifecycle({
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
   const showsTpuv7Preview = includesTpuv7Result(
+    visibleHistoricalProgressions.map((progression) => progression.hwKey),
+  );
+  const showsTrainium3Preview = includesTrainium3Result(
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
 
@@ -891,13 +897,14 @@ export default function FleetLifecycle({
         {t.title}
       </Heading>
       <p className="text-sm text-muted-foreground mb-2">
-        {getModelLabel(selectedModel)} · {getSequenceLabel(selectedSequence, locale)} ·{' '}
+        {getModelLabel(selectedModel)} · {getScenarioLabel(selectedScenario, locale)} ·{' '}
         {t.captionTarget(targetValue)}
         {mw ? ` · ${mw} MW` : ''}
       </p>
       {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
+      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
     </>
   );
 
@@ -1226,7 +1233,7 @@ export default function FleetLifecycle({
               analyticsPrefix="calculator_lifecycle"
               analyticsContext={selectionAnalyticsContext({
                 model: selectedModel,
-                sequence: selectedSequence,
+                sequence: selectedScenario,
                 precisions: selectedPrecisions,
                 gpuCount: visibleHwKeys.size,
               })}
@@ -1372,7 +1379,7 @@ export default function FleetLifecycle({
   };
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <section data-testid="calculator-lifecycle-section">
         <Card className="gap-4">
           <DashboardSectionHeader level="card" title={t.title} description={t.description} />

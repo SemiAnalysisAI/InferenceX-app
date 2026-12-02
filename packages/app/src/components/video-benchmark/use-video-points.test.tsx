@@ -1,7 +1,8 @@
-// @vitest-environment jsdom
+// @test-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
+import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import { liveHistoryEntry, type VideoHistoryPage } from './history';
 import { referenceQualityFixture } from './reference-quality.fixture';
@@ -16,23 +17,23 @@ const live: VideoHistoryPage = {
 const initial = { pages: [empty], replay: false };
 
 function Probe({ runId }: { runId: string | null }) {
-  const { namedSource } = useVideoPoints(runId, initial);
-  return createElement('output', null, namedSource);
+  const { namedSource, error } = useVideoPoints(runId, initial);
+  return createElement('output', null, error === null ? namedSource : 'failed');
 }
 
 let root: Root;
 afterEach(() => {
   act(() => root.unmount());
-  vi.unstubAllGlobals();
+  unstubAllGlobals();
 });
 
 describe('useVideoPoints live overlay', () => {
-  it('reads a dismissed run again after a failed live read', async () => {
+  it('reports a failed live read and reads a dismissed run again', async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 502 }))
       .mockResolvedValueOnce(Response.json(live));
-    vi.stubGlobal('fetch', fetch);
+    stubGlobal('fetch', fetch);
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const container = document.createElement('div');
     root = createRoot(container);
@@ -44,7 +45,7 @@ describe('useVideoPoints live overlay', () => {
     };
 
     await render('123');
-    expect(container.textContent).toBe('none');
+    expect(container.textContent).toBe('failed');
     await render(null);
     await render('123');
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -68,7 +69,7 @@ describe('useVideoPoints History read', () => {
       entries: [{ ...live.entries[0], approved: true }],
       nextPage: null,
     };
-    vi.stubGlobal(
+    stubGlobal(
       'fetch',
       vi
         .fn()

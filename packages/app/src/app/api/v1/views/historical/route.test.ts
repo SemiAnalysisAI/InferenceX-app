@@ -1,23 +1,26 @@
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+import { setSystemTime, useFakeTimers, useRealTimers } from '@/test/helpers';
+
+import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 
 import type { BenchmarkRow } from '@/lib/api/api';
 
-const { mockGetAllBenchmarksForHistory, mockGetDb } = vi.hoisted(() => ({
+const { mockGetAllBenchmarksForHistory, mockGetDb } = {
   mockGetAllBenchmarksForHistory: vi.fn(),
   mockGetDb: vi.fn(() => 'mock-sql'),
-}));
+};
 
-vi.mock('@semianalysisai/inferencex-db/connection', () => ({
+mock.module('@semianalysisai/inferencex-db/connection', () => ({
   getDb: mockGetDb,
   FIXTURES_MODE: false,
 }));
 
-vi.mock('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
+mock.module('@semianalysisai/inferencex-db/queries/benchmarks', () => ({
   getAllBenchmarksForHistory: mockGetAllBenchmarksForHistory,
 }));
 
-vi.mock('@/lib/cache/api-cache', () => ({
+mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: (fn: (...args: unknown[]) => unknown) => fn,
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
   cachedText: (data: string, contentType: string) =>
@@ -143,8 +146,8 @@ function curve(date: string, hardware: string, framework: string, scale = 1): Be
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-03-15T00:30:00Z'));
+  useFakeTimers();
+  setSystemTime(new Date('2026-03-15T00:30:00Z'));
   mockGetAllBenchmarksForHistory.mockResolvedValue([
     ...curve('2026-02-01', 'h200', 'trt'),
     ...curve('2026-03-01', 'h200', 'trt', 1.2),
@@ -152,7 +155,7 @@ beforeEach(() => {
   ]);
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => useRealTimers());
 
 // Median and P90 disagree on purpose: at target 35, the P90 axis reads
 // 300 → 360 (+60) while the median axis would read ~397 → 476.
@@ -178,6 +181,45 @@ const agenticCurve = (date: string, scale: number) =>
       },
     }),
   );
+
+// Kimi K3.1 Pro history on three engines: SGLang (b300), vLLM (h200) and TRT-LLM (b200).
+const kimiHistoryRows = (): BenchmarkRow[] =>
+  [
+    { framework: 'dynamo-sglang', hardware: 'b300', spec_method: 'draft_model' },
+    { framework: 'vllm', hardware: 'h200', spec_method: 'mtp' },
+    { framework: 'trt', hardware: 'b200', spec_method: 'none' },
+  ].flatMap((engine) =>
+    curve('2026-02-01', engine.hardware, engine.framework).map((row) => ({
+      ...row,
+      model: 'kimik3.1',
+      spec_method: engine.spec_method,
+    })),
+  );
+
+async function kimiTrendHardware(query: string): Promise<{ engine: unknown; hardware: string[] }> {
+  const response = await GET(
+    request(
+      `/api/v1/views/historical?model=Kimi-K3.1-Pro&metric=tpPerGpu&target=35&extendToDate=2026-03-01${query}`,
+    ),
+  );
+  const body = await response.json();
+  return {
+    engine: body.params.engine,
+    hardware: body.series.map((series: { hwKey: string }) => series.hwKey.split('_')[0]).toSorted(),
+  };
+}
+
+/** The hardware the dashboard's Historical Trends plots for that engine: the shared predicate. */
+function uiTrendHardware(engine: string): string[] {
+  const variant = resolveDrafterVariant('Kimi-K3.1-Pro', engine);
+  return [
+    ...new Set(
+      kimiHistoryRows()
+        .filter((row) => rowInDrafterVariant(variant, row.spec_method, row.framework))
+        .map((row) => row.hardware),
+    ),
+  ].toSorted();
+}
 
 describe('GET /api/v1/views/historical', () => {
   it('matches dashboard history at P90 and rejects the median-only reachable range', async () => {
@@ -391,6 +433,7 @@ describe('GET /api/v1/views/historical', () => {
     );
     const resBody = await res.json();
     expect(resBody.params.sequence).toBe('agentic-traces');
+    expect(resBody.params.scenario).toBe('agentic-traces');
   });
 
   it('interpolates AgentX trends and waterfall steps at P90 interactivity', async () => {
@@ -582,5 +625,39 @@ describe('GET /api/v1/views/historical?chart=frontier', () => {
       'series,label,date,interactivity,value,concurrency,precision,measured,runUrl,config,image',
     );
     expect(text).toContain('h200,H200');
+  });
+
+  describe('engine', () => {
+    beforeEach(() => mockGetAllBenchmarksForHistory.mockResolvedValue(kimiHistoryRows()));
+
+    it('defaults Kimi K3.1 Pro to the SGLang graph, keeping other engines and dropping vLLM', async () => {
+      expect(await kimiTrendHardware('')).toEqual({ engine: 'sglang', hardware: ['b200', 'b300'] });
+    });
+
+    it('returns the vLLM graph for engine=vllm', async () => {
+      expect(await kimiTrendHardware('&engine=vllm')).toEqual({
+        engine: 'vllm',
+        hardware: ['b200', 'h200'],
+      });
+    });
+
+    it('matches the hardware the dashboard plots for each engine', async () => {
+      for (const engine of ['sglang', 'vllm']) {
+        const { hardware } = await kimiTrendHardware(`&engine=${engine}`);
+        expect(hardware).toEqual(uiTrendHardware(engine));
+      }
+    });
+
+    it('rejects an unknown engine, and any engine for a model without engine variants', async () => {
+      for (const url of [
+        '/api/v1/views/historical?model=Kimi-K3.1-Pro&engine=trt',
+        '/api/v1/views/historical?model=DeepSeek-R1-0528&engine=vllm',
+      ]) {
+        const response = await GET(request(url));
+        expect(response.status).toBe(400);
+        const body = await response.json();
+        expect(body.param).toBe('engine');
+      }
+    });
   });
 });

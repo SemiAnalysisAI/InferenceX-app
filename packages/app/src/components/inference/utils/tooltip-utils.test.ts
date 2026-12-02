@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+// @test-environment jsdom
+import { describe, it, expect } from 'bun:test';
 
 import type { HardwareConfig, InferenceData } from '@/components/inference/types';
 import { powerBasisPillHtml } from '@/components/inference/powerx/PowerBasisPill';
@@ -8,7 +8,7 @@ import { gb300DisaggRow } from '@/lib/power/nvl72-power.fixture';
 import {
   SYSTEM_POWER_MODEL_REVISION,
   SYSTEM_POWER_MODEL_SOURCE_URL,
-} from '@/lib/power/system-power-model';
+} from '@/lib/power/system-power-categories';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import {
   buildPointDetails,

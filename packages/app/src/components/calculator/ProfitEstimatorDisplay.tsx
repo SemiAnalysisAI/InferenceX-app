@@ -2,7 +2,7 @@
 
 import { TcoBasisToggle, useShowsTcoBasisSelector } from '@/components/ui/tco-basis-toggle';
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { DISPLAY_MODEL_TO_DB, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { useTheme } from 'next-themes';
@@ -16,7 +16,7 @@ import {
   resolveCalculatorVisibility,
   type CalculatorVisibilityIntent,
 } from '@/components/calculator/ThroughputCalculatorDisplay';
-import { profitTargetUrlValue } from '@/components/calculator/url-seed';
+import { profitTargetUrlValue, type ProfitUrlSeed } from '@/components/calculator/url-seed';
 import { CalculatorUrlSeedBoundary } from '@/components/calculator/url-seed-boundary';
 import {
   GlobalFilterProvider,
@@ -42,7 +42,7 @@ import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
 import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
-import { ModelSelector } from '@/components/ui/chart-selectors';
+import { ModelSelector, PrecisionSelector } from '@/components/ui/chart-selectors';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
@@ -75,6 +75,7 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useUrlState } from '@/hooks/useUrlState';
+import { useDraftNumberInput } from '@/hooks/useDraftNumberInput';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
@@ -82,13 +83,19 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import {
   getModelLabel,
   getOpenRouterModelId,
-  getSequenceLabel,
+  getScenarioLabel,
   Percentile,
-  Sequence,
+  Scenario,
   Model,
 } from '@/lib/catalog/data-mappings';
 import { profitRouteForTab, type ProfitRouteTab } from '@/lib/routing/profit-estimator-routes';
 import { rememberChartStateInUrl } from '@/lib/routing/url-state';
+import {
+  getProfitHardwareSeed,
+  recordProfitPick,
+  seededHardwareVisibility,
+  setProfitHardwareSeed,
+} from '@/lib/routing/cross-tab-selection';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn, getDisplayLabel } from '@/lib/shared/utils';
@@ -483,6 +490,11 @@ function blurOnWheel(event: React.WheelEvent<HTMLInputElement>): void {
   event.currentTarget.blur();
 }
 
+function parsePositiveTarget(raw: string): number | null {
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export const PROFIT_BASIS_TAB: Record<ProfitBasis, ProfitRouteTab> = {
   'chip-hour': 'profit-estimator',
   'gw-year': 'profit-estimator-per-gigawatt',
@@ -500,11 +512,16 @@ export default function ProfitEstimatorDisplay({
       {(urlSeed) => (
         <GlobalFilterProvider
           initialModel={urlSeed.model}
-          initialSequence={Sequence.AgenticTraces}
+          initialScenario={Scenario.AgenticTraces}
+          initialPrecisions={urlSeed.precisions}
           initialRunDate={urlSeed.runDate}
           initialRunId={urlSeed.runId}
         >
-          <ProfitEstimatorInner initialTarget={urlSeed.profitTarget} basis={basis} />
+          <ProfitEstimatorInner
+            initialTarget={urlSeed.profitTarget}
+            profitSeed={urlSeed.profit}
+            basis={basis}
+          />
         </GlobalFilterProvider>
       )}
     </CalculatorUrlSeedBoundary>
@@ -538,15 +555,17 @@ function usePercentField(defaultValue: number, eventName: string) {
 
 function ProfitEstimatorInner({
   initialTarget,
+  profitSeed,
   basis,
 }: {
   initialTarget?: number;
+  profitSeed?: ProfitUrlSeed;
   basis: ProfitBasis;
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const chartStrings = profitEstimatorChartStrings(locale);
-  const { setUrlParam, getUrlParam } = useUrlState();
+  const { setUrlParam } = useUrlState();
   const router = useRouter();
   const { openDropdown, handleDropdownOpenChange } = useOpenDropdown();
   const { resolvedTheme } = useTheme();
@@ -556,15 +575,18 @@ function ProfitEstimatorInner({
   const {
     tcoBasis,
     selectedModel,
-    effectiveSequence,
-    sequenceResolved,
+    effectiveScenario,
+    scenarioResolved,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedSequence } = useGlobalFilterActions();
+  const { setSelectedModel, setSelectedModelDrafter, setSelectedScenario, setSelectedPrecisions } =
+    useGlobalFilterActions();
   const { selectedRunDate } = useGlobalFilterRun();
-  const { availableModels, availability } = useGlobalFilterAvailability();
-  const selectedSequence = Sequence.AgenticTraces;
+  const { availableModels, availablePrecisions, availability, availabilitySettled } =
+    useGlobalFilterAvailability();
+  const selectedScenario = Scenario.AgenticTraces;
   const agenticModels = useMemo(
     () => profitAgenticModels(PROFIT_BASIS_TAB[basis], availableModels, availability?.lines),
     [availableModels, availability, basis],
@@ -576,10 +598,10 @@ function ProfitEstimatorInner({
     }
   }, [modelAllowed, agenticModels, setSelectedModel]);
   useEffect(() => {
-    if (sequenceResolved && effectiveSequence !== Sequence.AgenticTraces) {
-      setSelectedSequence(Sequence.AgenticTraces);
+    if (scenarioResolved && effectiveScenario !== Scenario.AgenticTraces) {
+      setSelectedScenario(Scenario.AgenticTraces);
     }
-  }, [sequenceResolved, effectiveSequence, setSelectedSequence]);
+  }, [scenarioResolved, effectiveScenario, setSelectedScenario]);
   const mode = 'interactivity_to_throughput' as const;
 
   const [costProvider, setCostProvider] = useState<ProfitCostProvider>(
@@ -594,23 +616,18 @@ function ProfitEstimatorInner({
   const [targetValue, setTargetValue] = useState<number>(
     () => initialTarget ?? profitModelDefaults(selectedModel).interactivity,
   );
-  const [targetRaw, setTargetRaw] = useState<string>(() => String(targetValue));
   useEffect(() => {
     setUrlParam('c_ivtarget', profitTargetUrlValue(selectedModel, targetValue));
   }, [selectedModel, targetValue, setUrlParam]);
   const featureGateUnlocked = useFeatureGate();
   const powerControlsEnabled = basis === 'gw-year' && featureGateUnlocked;
-  const [requestedPowerBasis, setPowerBasis] = useState<ProfitPowerBasis>('provisioned');
+  const [requestedPowerBasis, setPowerBasis] = useState<ProfitPowerBasis>(
+    profitSeed?.powerBasis ?? 'provisioned',
+  );
   const powerBasis = powerControlsEnabled ? requestedPowerBasis : 'provisioned';
-  useEffect(() => {
-    const value = getUrlParam('c_power');
-    setPowerBasis(value === 'modeled' || value === 'compare' ? value : 'provisioned');
-  }, [getUrlParam]);
-  const [cacheHitMode, setCacheHitMode] = useState<CacheHitMode>(DEFAULT_CACHE_HIT_MODE);
-  useEffect(() => {
-    const value = getUrlParam('c_chmode');
-    setCacheHitMode(value === 'actual' ? 'actual' : DEFAULT_CACHE_HIT_MODE);
-  }, [getUrlParam]);
+  const [cacheHitMode, setCacheHitMode] = useState<CacheHitMode>(
+    profitSeed?.cacheHitMode ?? DEFAULT_CACHE_HIT_MODE,
+  );
   const isMobile = useIsMobileViewport();
   const utilization = usePercentField(DEFAULT_UTILIZATION_PCT, 'profit_utilization_set');
   const labCut = usePercentField(
@@ -624,7 +641,6 @@ function ProfitEstimatorInner({
     defaultsAppliedFor.current = selectedModel;
     const defaults = profitModelDefaults(selectedModel);
     setTargetValue(defaults.interactivity);
-    setTargetRaw(String(defaults.interactivity));
     setPriceSource(defaultPriceSource(selectedModel));
     resetLabCut(defaults.labCutPct);
   }, [selectedModel, resetLabCut]);
@@ -635,7 +651,7 @@ function ProfitEstimatorInner({
   const [visibilityIntent, setVisibilityIntent] = useState<CalculatorVisibilityIntent | null>(null);
   const includePower = basis === 'gw-year' && powerBasis !== 'provisioned';
   const warmThroughputChange = useWarmThroughputChange({
-    sequence: selectedSequence,
+    sequence: selectedScenario,
     includePower,
   });
 
@@ -649,7 +665,7 @@ function ProfitEstimatorInner({
     availableHwKeys,
   } = useThroughputData(
     selectedModel,
-    selectedSequence,
+    selectedScenario,
     selectedPrecisions,
     selectedRunDate,
     undefined,
@@ -659,36 +675,38 @@ function ProfitEstimatorInner({
     'total',
     tcoBasis,
     includePower,
+    undefined,
+    selectedDrafter,
   );
 
-  const [selectedGPUs, setSelectedGPUs] = useState<string[]>([]);
-  const [selectedDateRange, setSelectedDateRange] = useState({
-    startDate: '',
-    endDate: '',
-  });
-  const [selectedDates, setSelectedDates] = useState<string[]>([]);
-  const [historyHydrated, setHistoryHydrated] = useState(false);
+  // Seeded from the route so a shared link renders its history controls on the server.
+  const [selectedGPUs, setSelectedGPUs] = useState<string[]>(
+    () => profitSeed?.historyGpus.slice(0, PROFIT_HISTORY_MAX_GPUS) ?? [],
+  );
+  const [selectedDateRange, setSelectedDateRange] = useState(
+    () => profitSeed?.historyDateRange ?? { startDate: '', endDate: '' },
+  );
+  const [selectedDates, setSelectedDates] = useState<string[]>(
+    () => profitSeed?.historyDates ?? [],
+  );
   useEffect(() => {
-    const gpus = getUrlParam('i_gpus');
-    if (gpus) setSelectedGPUs(gpus.split(',').filter(Boolean).slice(0, PROFIT_HISTORY_MAX_GPUS));
-    const startDate = getUrlParam('i_dstart') || '';
-    const endDate = getUrlParam('i_dend') || '';
-    if (startDate && endDate) setSelectedDateRange({ startDate, endDate });
-    const dates = getUrlParam('i_dates');
-    if (dates) setSelectedDates(dates.split(',').filter(Boolean));
-    setHistoryHydrated(true);
-  }, [getUrlParam]);
-  useEffect(() => {
-    if (historyHydrated) setUrlParam('i_dates', selectedDates.join(','));
-  }, [historyHydrated, selectedDates, setUrlParam]);
+    setUrlParam('i_dates', selectedDates.join(','));
+  }, [selectedDates, setUrlParam]);
 
   const dbModelKeys = useMemo<string[]>(
     () => DISPLAY_MODEL_TO_DB[selectedModel] ?? [selectedModel],
     [selectedModel],
   );
   const historyChipOptions = useMemo(
-    () => profitHistoryChipOptions(availability, dbModelKeys, selectedPrecisions, selectedModel),
-    [availability, dbModelKeys, selectedPrecisions, selectedModel],
+    () =>
+      profitHistoryChipOptions(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedModel,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedModel, selectedDrafter],
   );
   useEffect(() => {
     if (!availability || selectedGPUs.length === 0 || historyChipOptions.length === 0) return;
@@ -705,11 +723,18 @@ function ProfitEstimatorInner({
     }
   }, [availability, historyChipOptions, selectedGPUs, setUrlParam]);
   const historyAvailableDates = useMemo(
-    () => profitHistoryAvailableDates(availability, dbModelKeys, selectedPrecisions, selectedGPUs),
-    [availability, dbModelKeys, selectedPrecisions, selectedGPUs],
+    () =>
+      profitHistoryAvailableDates(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedGPUs,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedGPUs, selectedDrafter],
   );
   useEffect(() => {
-    if (!historyHydrated || !availability || selectedGPUs.length === 0) return;
+    if (!availability || selectedGPUs.length === 0) return;
     const { startDate, endDate } = selectedDateRange;
     if (!startDate || !endDate) return;
     const available = new Set(historyAvailableDates);
@@ -718,14 +743,7 @@ function ProfitEstimatorInner({
     setSelectedDates([]);
     setUrlParam('i_dstart', '');
     setUrlParam('i_dend', '');
-  }, [
-    historyHydrated,
-    availability,
-    selectedGPUs.length,
-    selectedDateRange,
-    historyAvailableDates,
-    setUrlParam,
-  ]);
+  }, [availability, selectedGPUs.length, selectedDateRange, historyAvailableDates, setUrlParam]);
 
   const handleHistoryGpuChange = useCallback(
     (next: string[]) => {
@@ -786,7 +804,7 @@ function ProfitEstimatorInner({
 
   const history = useProfitHistory({
     model: selectedModel,
-    sequence: selectedSequence,
+    sequence: selectedScenario,
     selectedGPUs,
     selectedDates,
     dateRange: selectedDateRange,
@@ -794,6 +812,7 @@ function ProfitEstimatorInner({
     currentRunIds: historyCurrentRunIds,
     enabled: hasData,
     includePower,
+    drafter: selectedDrafter,
   });
   const historyActive = history.comparisonDates.length > 0;
   const historyRunNumbering = useMemo(() => {
@@ -883,7 +902,7 @@ function ProfitEstimatorInner({
   }, [costProvider, customCostBases, tcoBasis]);
   const handleCostProviderChange = useCallback(
     (next: string) => {
-      if (interceptLockedTier(next)) return;
+      if (interceptLockedTier(next)) return false;
       if (next === 'custom') enterCustomCosts();
       else setCostProvider(next as ProfitCostProvider);
       track('profit_cost_provider_changed', { provider: next });
@@ -964,12 +983,14 @@ function ProfitEstimatorInner({
     }),
     [utilization.value, labCut.value, basis, powerBasis],
   );
+  // The slider and input repaint at once; the estimate and chart follow in the background.
+  const chartTarget = useDeferredValue(targetValue);
 
   const fullEstimate = useMemo(() => {
     if (!hasData || !pricing) return { rows: [], skipped: [] };
     const curvePowerBasis = basis === 'gw-year' ? powerBasis : 'provisioned';
     const current = getResults(
-      targetValue,
+      chartTarget,
       mode,
       interpolationCostProvider,
       undefined,
@@ -983,7 +1004,7 @@ function ProfitEstimatorInner({
             selectedGPUs,
             precisions: selectedPrecisions,
             percentile: selectedPercentile,
-            targetValue,
+            targetValue: chartTarget,
             mode,
             costProvider: interpolationCostProvider,
             powerBasis: curvePowerBasis,
@@ -1001,7 +1022,7 @@ function ProfitEstimatorInner({
       pricing,
       assumptions,
       powerBasis,
-      targetValue,
+      chartTarget,
       t.powerBarLabels,
     );
     if (!historyActive) return estimated;
@@ -1019,7 +1040,7 @@ function ProfitEstimatorInner({
     cacheHitMode,
     powerBasis,
     t.powerBarLabels,
-    targetValue,
+    chartTarget,
     mode,
     interpolationCostProvider,
     costPerGpuHourFor,
@@ -1038,13 +1059,27 @@ function ProfitEstimatorInner({
     [fullEstimate.rows, availableHwKeys, historyActive],
   );
 
-  const selectionKey = `${selectedModel}|${selectedSequence}|${[...selectedPrecisions]
+  const selectionKey = `${selectedModel}|${selectedScenario}|${[...selectedPrecisions]
     .toSorted()
     .join(',')}|${selectedRunDate}|${[...legendHwKeys].toSorted().join(',')}`;
 
+  // Hardware the reader picked on the inference chart, or on the other profit estimator.
+  const [hardwareSeed, setHardwareSeed] = useState(getProfitHardwareSeed);
   const visibleHwKeys = useMemo(
-    () => resolveCalculatorVisibility(visibilityIntent, selectionKey, legendHwKeys),
-    [visibilityIntent, selectionKey, legendHwKeys],
+    () =>
+      (visibilityIntent === null &&
+        seededHardwareVisibility(hardwareSeed, selectedModel, legendHwKeys)) ||
+      resolveCalculatorVisibility(visibilityIntent, selectionKey, legendHwKeys),
+    [visibilityIntent, hardwareSeed, selectedModel, selectionKey, legendHwKeys],
+  );
+  const pickHardware = useCallback(
+    (visible: Set<string>) => {
+      const all = legendHwKeys.every((key) => visible.has(key));
+      const keys = all ? [] : legendHwKeys.filter((key) => visible.has(key));
+      recordProfitPick('i_active', keys.join(','));
+      setProfitHardwareSeed({ model: selectedModel, keys });
+    },
+    [legendHwKeys, selectedModel],
   );
   const visibleKeysArray = useMemo(() => [...visibleHwKeys], [visibleHwKeys]);
   const [highContrast, setHighContrast] = useState(false);
@@ -1080,32 +1115,41 @@ function ProfitEstimatorInner({
     [fullEstimate, visibleHwKeys],
   );
 
-  const handleTargetChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setTargetRaw(e.target.value);
-    const parsed = Number.parseFloat(e.target.value);
-    if (Number.isFinite(parsed) && parsed > 0) setTargetValue(parsed);
-  }, []);
-
-  const handleTargetSlide = useCallback((value: number) => {
-    setTargetValue(value);
-    setTargetRaw(String(value));
-  }, []);
-
-  const handleTargetBlur = useCallback(() => {
-    const parsed = Number.parseFloat(targetRaw);
-    const next = Number.isFinite(parsed) && parsed > 0 ? parsed : targetValue;
+  const targetInput = useDraftNumberInput(targetValue, parsePositiveTarget, (next, source) => {
     setTargetValue(next);
-    setTargetRaw(String(next));
-    track('profit_target_set', { mode, value: next });
-  }, [targetRaw, targetValue, mode]);
+    if (source === 'blur') track('profit_target_set', { mode, value: next });
+  });
 
   const handleModelChange = useCallback(
     (value: string) => {
       setVisibilityIntent(null);
+      setHardwareSeed(null);
+      setProfitHardwareSeed(null);
+      recordProfitPick('g_model', value);
       setSelectedModel(value as Model);
       track('profit_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
+  );
+
+  const handlePrecisionChange = useCallback(
+    (value: string[]) => {
+      setVisibilityIntent(null);
+      setHardwareSeed(null);
+      setProfitHardwareSeed(null);
+      recordProfitPick('i_prec', value.join(','));
+      setSelectedPrecisions(value);
+      track('profit_precision_selected', { precision: value.join(',') });
+    },
+    [setSelectedPrecisions],
   );
 
   const handleBasisChange = useCallback(
@@ -1140,9 +1184,10 @@ function ProfitEstimatorInner({
         visible: next,
         known: new Set(legendHwKeys),
       });
+      pickHardware(next);
       track('profit_gpu_toggled', { gpu: hwKey });
     },
-    [legendHwKeys, visibleHwKeys, selectionKey],
+    [legendHwKeys, visibleHwKeys, selectionKey, pickHardware],
   );
 
   const handleResetGpus = useCallback(() => {
@@ -1151,8 +1196,9 @@ function ProfitEstimatorInner({
       visible: new Set(legendHwKeys),
       known: new Set(legendHwKeys),
     });
+    pickHardware(new Set(legendHwKeys));
     track('profit_gpu_reset', { gpu_count: legendHwKeys.length });
-  }, [legendHwKeys, selectionKey]);
+  }, [legendHwKeys, selectionKey, pickHardware]);
 
   const legendItems = useMemo(
     () =>
@@ -1347,10 +1393,10 @@ function ProfitEstimatorInner({
             locale,
             basis,
             getModelLabel(selectedModel),
-            getSequenceLabel(Sequence.AgenticTraces, locale),
+            getScenarioLabel(Scenario.AgenticTraces, locale),
           )}
           <HeadingQualifier>
-            {profitChartQualifier(locale, percentileLabel, targetValue)}
+            {profitChartQualifier(locale, percentileLabel, chartTarget)}
           </HeadingQualifier>
         </Heading>
         {powerControlsEnabled && (
@@ -1375,7 +1421,7 @@ function ProfitEstimatorInner({
     selectedModel,
     locale,
     percentileLabel,
-    targetValue,
+    chartTarget,
     basis,
     t,
     historyActive,
@@ -1614,7 +1660,7 @@ function ProfitEstimatorInner({
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <div className="grid min-w-0 items-stretch gap-x-6 gap-y-4 xl:grid-cols-12">
                 <ControlPanel
                   legend={t.benchmarkGroup}
@@ -1629,6 +1675,8 @@ function ProfitEstimatorInner({
                 >
                   <div className="min-w-0">
                     <ModelSelector
+                      drafter={selectedDrafter?.id ?? null}
+                      onDrafterChange={handleModelDrafterChange}
                       id="profit-model"
                       data-testid="profit-model-selector"
                       value={selectedModel}
@@ -1649,8 +1697,11 @@ function ProfitEstimatorInner({
                       label={t.targetAgenticLabel(percentileLabel)}
                       min={ranges.interactivity.min}
                       max={ranges.interactivity.max}
-                      value={targetValue}
-                      onSliderChange={handleTargetSlide}
+                      value={targetInput.sliderValue}
+                      onSliderChange={(next) => {
+                        targetInput.discardDraft();
+                        setTargetValue(next);
+                      }}
                       onSliderCommit={() =>
                         track('profit_target_set', { mode, value: targetValue })
                       }
@@ -1661,9 +1712,7 @@ function ProfitEstimatorInner({
                         onWheel: blurOnWheel,
                         inputMode: 'decimal',
                         min: 1,
-                        value: targetRaw,
-                        onChange: handleTargetChange,
-                        onBlur: handleTargetBlur,
+                        ...targetInput.input,
                       }}
                     />
                   </div>
@@ -1805,8 +1854,8 @@ function ProfitEstimatorInner({
                           label={locale === 'zh' ? 'TCO 口径' : 'TCO basis'}
                           tooltip={
                             locale === 'zh'
-                              ? '外部客户价格或内部持有成本；目前仅影响 TPUv7。'
-                              : 'External customer pricing or internal owner cost; currently affects only TPUv7.'
+                              ? '外部客户价格或内部持有成本；目前仅影响 TPUv7 和 Trainium3。'
+                              : 'External customer pricing or internal owner cost; currently affects only TPUv7 and Trainium3.'
                           }
                         />
                         <TcoBasisToggle source="profit" className="md:h-9" />
@@ -1817,8 +1866,18 @@ function ProfitEstimatorInner({
                     <ControlPanel
                       legend={t.chartGroup}
                       data-testid="profit-chart-panel"
-                      className="xl:w-fit xl:shrink-0"
+                      className="grid-cols-1 gap-x-4 sm:grid-cols-[minmax(10rem,auto)_auto] xl:w-fit xl:shrink-0"
                     >
+                      <PrecisionSelector
+                        id="profit-precision"
+                        data-testid="profit-precision-selector"
+                        value={selectedPrecisions}
+                        onChange={handlePrecisionChange}
+                        open={openDropdown === 'precision'}
+                        onOpenChange={handleDropdownOpenChange('precision')}
+                        onOptionIntent={(precisions) => warmThroughputChange({ precisions })}
+                        availablePrecisions={availablePrecisions}
+                      />
                       <div className="flex min-w-0 flex-col space-y-1.5">
                         <LabelWithTooltip label={t.basisLabel} tooltip={t.basisTooltip} />
                         <SegmentedToggle<ProfitBasis>
@@ -1904,8 +1963,10 @@ function ProfitEstimatorInner({
                   selectedGPUs={selectedGPUs}
                   selectedPrecisions={selectedPrecisions}
                   modelDbKeys={dbModelKeys}
-                  selectedSequence={selectedSequence}
-                  loading={historyChangelogs.loading}
+                  selectedScenario={selectedScenario}
+                  // Reserve the loading height until availability says which dates to query, so
+                  // the list doesn't grow under the chart after hydration.
+                  loading={historyChangelogs.loading || !availabilitySettled}
                   totalDatesQueried={historyChangelogs.totalDatesQueried}
                   selectedDates={selectedDates}
                   selectedDateRange={selectedDateRange}
@@ -1923,7 +1984,7 @@ function ProfitEstimatorInner({
 
       {loading && (
         <Card>
-          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-200 w-full" />
         </Card>
       )}
 
@@ -1944,7 +2005,7 @@ function ProfitEstimatorInner({
                 analyticsPrefix="profit_estimator"
                 analyticsContext={selectionAnalyticsContext({
                   model: selectedModel,
-                  sequence: selectedSequence,
+                  sequence: selectedScenario,
                   precisions: selectedPrecisions,
                   gpuCount: selectedGPUs.length,
                 })}

@@ -1,20 +1,23 @@
-// @vitest-environment jsdom
+// @test-environment jsdom
 import React, { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
 import {
   includesJalapenoResult,
   includesTpuv7Result,
+  includesTrainium3Result,
   includesVeraRubinResult,
   JalapenoOfficialPreviewNotice,
+  selectPreviewSeries,
   Tpuv7OfficialPreviewNotice,
+  Trainium3OfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 
-const localeState = vi.hoisted(() => ({ pathname: '/infx/inference' }));
+const localeState = { pathname: '/infx/inference' };
 
-vi.mock('next/navigation', () => ({
+mock.module('next/navigation', () => ({
   usePathname: () => localeState.pathname,
 }));
 
@@ -51,6 +54,10 @@ describe('official preview notices', () => {
     expect(includesTpuv7Result(['b200_vllm', 'tpuv7_vllm'])).toBe(true);
     expect(includesTpuv7Result(['tpuv7_fp8'])).toBe(true);
     expect(includesTpuv7Result(['h100_vllm', 'jalapeno_teacup'])).toBe(false);
+
+    expect(includesTrainium3Result(['b300_vllm', 'trn3_vllm'])).toBe(true);
+    expect(includesTrainium3Result(['trn3'])).toBe(true);
+    expect(includesTrainium3Result(['tpuv7_vllm', 'h100_vllm'])).toBe(false);
   });
 
   it('identifies TPU7x data as an official preview in both locales', () => {
@@ -62,6 +69,23 @@ describe('official preview notices', () => {
     localeState.pathname = '/zh/infx/inference';
     const zhNotice = renderNotice(<Tpuv7OfficialPreviewNotice />, 'tpuv7-official-preview-notice');
     expect(zhNotice?.textContent).toContain('TPU7x 结果为官方预览');
+  });
+
+  it('identifies Trainium3 data as an official preview in both locales', () => {
+    const notice = renderNotice(
+      <Trainium3OfficialPreviewNotice />,
+      'trainium3-official-preview-notice',
+    );
+    expect(notice?.getAttribute('role')).toBe('note');
+    expect(notice?.getAttribute('aria-label')).toBe('InferenceX Official Preview');
+    expect(notice?.textContent).toContain('Trainium3 results are an official preview');
+
+    localeState.pathname = '/zh/infx/inference';
+    const zhNotice = renderNotice(
+      <Trainium3OfficialPreviewNotice />,
+      'trainium3-official-preview-notice',
+    );
+    expect(zhNotice?.textContent).toContain('Trainium3 结果为官方预览');
   });
 
   it('identifies Jalapeño and Vera Rubin data as official previews in English', () => {
@@ -102,5 +126,31 @@ describe('official preview notices', () => {
     expect(notice?.getAttribute('role')).toBe('note');
     expect(notice?.textContent).toContain('InferenceX Official Preview');
     expect(notice?.textContent).toContain('Vera Rubin NVL72 results are an official preview');
+  });
+});
+
+describe('selectPreviewSeries', () => {
+  const points = [
+    { hwKey: 'gb300_sglang', x: 1, y: 1 },
+    { hwKey: 'vr200_dynamo-sglang', x: 2, y: 2 },
+    { hwKey: 'vr200_tokenspeed', x: 3, y: 3 },
+    { hwKey: 'vr200_dynamo-sglang', x: 4, y: 4 },
+  ];
+
+  it('keeps only the labelled series so the arrow cannot point at another framework', () => {
+    const series = selectPreviewSeries(points, ['vr200']);
+    expect(series?.hwKey).toBe('vr200_dynamo-sglang');
+    expect(series?.points.map((point) => point.x)).toEqual([2, 4]);
+  });
+
+  it('follows the plotted series when the first framework is hidden', () => {
+    const visible = points.filter((point) => point.hwKey !== 'vr200_dynamo-sglang');
+    const series = selectPreviewSeries(visible, ['vr200']);
+    expect(series?.hwKey).toBe('vr200_tokenspeed');
+    expect(series?.points.map((point) => point.x)).toEqual([3]);
+  });
+
+  it('returns null when no preview hardware is plotted', () => {
+    expect(selectPreviewSeries(points, ['tpuv7'])).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import matter from 'gray-matter';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 import { Model, getModelLogo } from '@/lib/catalog/data-mappings';
 import {
@@ -48,7 +48,7 @@ describe('model developer logos', () => {
     }
   });
 
-  it('points every MODEL_CONFIG logo at an existing file under public/logos', () => {
+  it('points every model logo at an existing file under public/logos', () => {
     for (const model of Object.values(Model)) {
       const logo = getModelLogo(model);
       if (!logo) continue;

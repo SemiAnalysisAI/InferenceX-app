@@ -3,6 +3,7 @@
 import { ControlPanel } from '@/components/ui/control-panel';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { useSelectedDrafter, useSetSelectedModelDrafter } from '@/providers/GlobalFilterContext';
 import { track } from '@/lib/analytics/analytics';
 import { replaceRouterPathname } from '@/lib/routing/client-navigation';
 import { AGENTX_NEW_MODEL_DISPLAY_NAMES } from '@/lib/compare/compare-agentx';
@@ -33,6 +34,7 @@ import {
 } from '@/components/ui/select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { cn } from '@/lib/shared/utils';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import {
   METRIC_CONTROL_GROUPS,
@@ -60,8 +62,9 @@ import { ModelArchitectureInfoLink } from './ModelArchitectureInfoLink';
 import { MetricExplanation } from './MetricExplanation';
 import { MeasuredMetricControls } from './MeasuredMetricControls';
 import { usePowerXSurface } from './powerx-surface';
+import { usePowerXModelBadges } from '../powerx/PowerXModelBadges';
 import { powerXChangedCount } from '../powerx/powerx-views';
-import type { PowerXChartConfigSlots } from '../powerx/PowerXLayout';
+import type { PowerXChartConfigSlots } from '../powerx/PowerXChartConfig';
 import {
   changeMeasuredMetricConfig,
   getMeasuredMetricConfig,
@@ -71,7 +74,7 @@ import {
 import { XAxisModeSelector } from './XAxisModeSelector';
 import { TokenBasisToggle } from './TokenBasisToggle';
 import {
-  Sequence,
+  Scenario,
   type Model,
   MODEL_OPTIONS,
   isModelVisible,
@@ -193,8 +196,7 @@ interface ChartControlsProps {
   showXAxisMode?: boolean;
   runContext?: ReactNode;
   trailingPanel?: ReactNode;
-  /** PowerX: the Count / Per / Show as controls that stand in for the Y-axis metric pick. */
-  /** PowerX's Chart Config cells; receives the X-Axis Metric cell so it can place it. */
+  /** PowerX's Chart Config cells (GPU role and the tab's options); receives the X-Axis Metric cell. */
   powerXControls?: (slots: PowerXChartConfigSlots) => ReactNode;
   /** Extra details on each model's row in the model dropdown, e.g. its benchmark history. */
   modelDetails?: ReadonlyMap<string, ReactNode>;
@@ -217,15 +219,17 @@ export default function ChartControls({
   useEffect(() => setMounted(true), []);
 
   const { openDropdown, handleDropdownOpenChange } = useOpenDropdown<string>();
-  const { selectedModel, selectedSequence, selectedPrecisions, selectedGPUs, selectedDateRange } =
+  const { selectedModel, selectedScenario, selectedPrecisions, selectedGPUs, selectedDateRange } =
     useInferenceFilters();
+  const selectedDrafter = useSelectedDrafter();
+  const setSelectedModelDrafter = useSetSelectedModelDrafter();
   const {
     graphs,
     availableGPUs,
     dateRangeAvailableDates,
     isCheckingAvailableDates,
     availablePrecisions,
-    availableSequences,
+    availableScenarios,
     availableModels,
   } = useInferenceData();
   const {
@@ -240,10 +244,11 @@ export default function ChartControls({
     defaultXAxisMode,
     scaleType,
     powerCompare,
+    powerRole,
   } = useInferenceDisplay();
   const {
     setSelectedModel,
-    setSelectedSequence,
+    setSelectedScenario,
     setSelectedPrecisions,
     setSelectedYAxisMetric,
     setTokenRevenuePriceSource,
@@ -272,6 +277,7 @@ export default function ChartControls({
         : availableModels,
     [availableModels, powerXSurface, tcoSource, featureGateUnlocked],
   );
+  const powerXModelBadges = usePowerXModelBadges(powerXSurface, selectableModels);
   const analyticsContext = useInferenceAnalyticsContext();
 
   const visibleGroups = useMemo(
@@ -383,16 +389,25 @@ export default function ChartControls({
   }, [pickerYAxisOptions, selectedYAxisMetric, t]);
 
   const trackCombinedFilters = () => {
-    if (selectedModel && selectedSequence && selectedPrecisions.length > 0 && selectedYAxisMetric) {
+    if (selectedModel && selectedScenario && selectedPrecisions.length > 0 && selectedYAxisMetric) {
       track('inference_filters_changed', {
         model: selectedModel,
-        sequence: selectedSequence,
+        sequence: selectedScenario,
         precision: selectedPrecisions.join(','),
         metric: selectedYAxisMetric,
         metric_label: METRIC_TITLE_MAP.get(selectedYAxisMetric) ?? selectedYAxisMetric,
         metric_group: metricGroupMap.get(selectedYAxisMetric) ?? 'Unknown',
       });
     }
+  };
+
+  const handleModelDrafterChange = (value: Model, drafter: string | null) => {
+    setSelectedModelDrafter?.(value, drafter);
+    if (value === selectedModel) {
+      track('inference_drafter_selected', { ...analyticsContext, model: value, drafter });
+      return;
+    }
+    handleModelChange(value);
   };
 
   const handleModelChange = (value: Model) => {
@@ -412,12 +427,16 @@ export default function ChartControls({
   };
 
   // The provider re-applies route selections when the pick moves the page to another path.
-  const handleModelIntent = (value: Model) => {
+  const handleModelIntent = (value: Model, drafter: string | null) => {
     const target = inferenceModelRouteForSelection(window.location.pathname, value);
     const search = new URLSearchParams(window.location.search);
     for (const param of MODEL_ROUTE_DROPPED_PARAMS) search.delete(param);
+    // The hovered engine replaces the current one in the warmed URL.
+    if (drafter) search.delete('g_engine');
     warmFilterChange({
       model: value,
+      // A Kimi K3.1 Pro engine entry warms that engine's graph, not the default one.
+      ...(drafter ? { drafter } : {}),
       navigation:
         target === null || target === window.location.pathname
           ? undefined
@@ -425,8 +444,8 @@ export default function ChartControls({
     });
   };
 
-  const handleSequenceChange = (value: Sequence) => {
-    setSelectedSequence(value);
+  const handleScenarioChange = (value: Scenario) => {
+    setSelectedScenario(value);
     track('inference_sequence_selected', {
       ...analyticsContext,
       sequence: value,
@@ -455,12 +474,13 @@ export default function ChartControls({
   };
 
   const handleGPUChange = (value: string[]) => {
-    setSelectedGPUs(value);
+    const applied = setSelectedGPUs(value);
     track('inference_gpu_selected', {
       ...analyticsContext,
       gpus: value.join(','),
     });
     setTimeout(trackCombinedFilters, 0);
+    return applied;
   };
 
   const handleXAxisMetricChange = (value: string) => {
@@ -490,13 +510,13 @@ export default function ChartControls({
   };
 
   const secondaryCount =
-    // PowerX picks the metric through its tabs; its Count, Per, Show as, Scope,
-    // Power statistic and Rated boundaries controls count instead.
+    // PowerX picks the metric through its tabs; its GPU role and the tab's Boundary,
+    // Energy per, Show as, Statistic and Provisioned bound controls count instead.
     (powerXSurface
       ? powerXChangedCount({
           metric: selectedYAxisMetric,
           compare: powerCompare,
-        })
+        }) + (powerRole === 'all' ? 0 : 1)
       : selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC
         ? 0
         : 1) +
@@ -509,29 +529,25 @@ export default function ChartControls({
     mounted &&
     featureGateUnlocked &&
     tcoSource === 'inference' &&
-    selectedSequence === Sequence.AgenticTraces &&
+    selectedScenario === Scenario.AgenticTraces &&
     countsInputTokens(selectedYAxisMetric);
-  // Chart Config columns: PowerX keeps an X-Axis Metric column of 11rem, or 18rem on agentic
-  // traces where its options are longer, and splits the rest in two, so its Count toggle (two
-  // cells) and then Per or Show as, Scope, Power statistic and Rated boundaries (one cell
-  // each) flow left to right in rows of three. Elsewhere the X and Y pickers share the row
-  // evenly. Below sm every cell is a row.
-  const xAxisWide = selectedSequence === Sequence.AgenticTraces;
+  // Chart Config cells: the X and Y pickers share the row evenly. PowerX's cells (X-Axis
+  // Metric, GPU role, then the tab's options) are segmented toggles of different widths, so
+  // they flow left to right at their natural width and wrap. Below sm every cell is a
+  // full-width row, as on Infx.
   const chartConfigGridClass = powerXSurface
-    ? xAxisWide
-      ? 'sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,1fr)]'
-      : 'sm:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]'
-    : 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
+    ? 'flex flex-col max-sm:items-stretch sm:flex-row sm:flex-wrap sm:gap-x-6 sm:gap-y-3'
+    : 'grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
 
   const scenarioSelector = !scenarioInFooter && (
     <div className="min-w-0">
       <ScenarioSelector
-        value={selectedSequence}
-        onChange={handleSequenceChange}
+        value={selectedScenario}
+        onChange={handleScenarioChange}
         open={openDropdown === 'sequence'}
         onOpenChange={handleDropdownOpenChange('sequence')}
-        onOptionIntent={(sequence) => warmFilterChange({ sequence })}
-        availableSequences={availableSequences}
+        onOptionIntent={(scenario) => warmFilterChange({ sequence: scenario })}
+        availableScenarios={availableScenarios}
         model={selectedModel}
         data-testid="scenario-selector"
       />
@@ -560,7 +576,7 @@ export default function ChartControls({
       };
 
   return (
-    <TooltipProvider delayDuration={0}>
+    <TooltipProvider>
       <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
         <ControlPanel legend={t.benchmarkControls} className={spans.benchmark}>
           <div
@@ -570,6 +586,8 @@ export default function ChartControls({
               <ModelSelector
                 value={selectedModel}
                 onChange={handleModelChange}
+                drafter={selectedDrafter?.id ?? null}
+                onDrafterChange={setSelectedModelDrafter && handleModelDrafterChange}
                 open={openDropdown === 'model'}
                 onOpenChange={handleDropdownOpenChange('model')}
                 onOptionIntent={handleModelIntent}
@@ -578,9 +596,16 @@ export default function ChartControls({
                 trailing={<ModelArchitectureInfoLink model={selectedModel} locale={locale} />}
                 newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
                 modelDetails={modelDetails}
+                modelBadges={powerXModelBadges}
               />
             </div>
-            {!isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
+            {/* PowerX keeps Scenario in Benchmark Config on phones too, so the fold opens on
+                Chart Config as on Infx. */}
+            {powerXSurface
+              ? scenarioSelector && (
+                  <div className="col-span-2 min-w-0 md:col-span-1">{scenarioSelector}</div>
+                )
+              : !isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
             <div className="min-w-0 col-span-2 md:col-span-1">
               <PrecisionSelector
                 value={selectedPrecisions}
@@ -601,7 +626,7 @@ export default function ChartControls({
           countLabel={t.changed}
           testId="inference-secondary-controls"
         >
-          {isMobile && scenarioSelector && (
+          {isMobile && !powerXSurface && scenarioSelector && (
             <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:hidden">
               {scenarioSelector}
             </div>
@@ -611,11 +636,10 @@ export default function ChartControls({
             data-testid="inference-chart-configuration"
             className={spans.chart}
           >
-            <div className={`grid min-w-0 items-start gap-3 ${chartConfigGridClass}`}>
+            <div className={`min-w-0 items-start gap-3 ${chartConfigGridClass}`}>
               {powerXSurface && powerXControls
                 ? powerXControls({
                     xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
-                    xAxisChanged: showXAxisMode && selectedXAxisMode !== defaultXAxisMode,
                   })
                 : showXAxisMode && <XAxisModeSelector />}
               <div
@@ -704,7 +728,7 @@ export default function ChartControls({
                           ? t.openRouterUnavailable
                           : t.openRouterSummary(
                               formatTokenPriceLabel(tokenRevenuePricing.inputPerMillion),
-                              selectedSequence === Sequence.AgenticTraces
+                              selectedScenario === Scenario.AgenticTraces
                                 ? formatTokenPriceLabel(
                                     cachedInputPricePerMillion(tokenRevenuePricing),
                                   )
@@ -736,7 +760,7 @@ export default function ChartControls({
               {!showXAxisMode &&
                 graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
                 selectedIsInputMetric &&
-                selectedSequence !== Sequence.AgenticTraces && (
+                selectedScenario !== Scenario.AgenticTraces && (
                   <div className="flex flex-col space-y-1.5 lg:col-span-1">
                     <LabelWithTooltip
                       htmlFor="x-axis-select"
@@ -788,7 +812,20 @@ export default function ChartControls({
             </div>
           </ControlPanel>
 
-          {runContext && <div className={`min-w-0 ${spans.run}`}>{runContext}</div>}
+          {runContext && (
+            <div
+              className={cn(
+                'min-w-0',
+                spans.run,
+                // PowerX's run context shares its row with Compare history, so the date and run
+                // fields share the width and Changelog keeps the far right, as on Infx.
+                powerXSurface &&
+                  'lg:[&_[data-testid=inference-run-context]>div]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]',
+              )}
+            >
+              {runContext}
+            </div>
+          )}
           {!hideGpuComparison && (
             <ControlPanel legend={t.compareHistory} className={spans.history}>
               <div className="grid min-w-0 gap-3">

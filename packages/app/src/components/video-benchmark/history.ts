@@ -3,12 +3,19 @@ import type { CIArtifact } from './archive';
 import { nativeHardware } from './hardware';
 import { storedBundle, storedFidelityBundle, type StoredArtifact } from './stored';
 import { isNativeH3, servingCells } from './serving';
-import { efficiencyValue, latencyValue, tradeoffPoints } from './tradeoff';
+import { latencyValue, tradeoffPoints } from './tradeoff';
 import { resultsEvidence, type ResultsEvidence } from './results-evidence';
 
 /** Shared bound for dashboard history reads in the browser and view API. */
 export const VIDEO_HISTORY_MAX_PAGES = 5;
 export const VIDEO_HISTORY_PAGE_SIZE = 10;
+
+/** Marks a History page whose index or approval reads failed: its entries are partial. */
+export const HISTORY_INCOMPLETE_HEADER = 'X-VideoGenX-Incomplete';
+
+/** A partial History page, which every reader treats as a failed read. */
+export const historyIncomplete = (response: Pick<Response, 'headers'>): boolean =>
+  response.headers.get(HISTORY_INCOMPLETE_HEADER) === '1';
 
 export interface VideoHistoryObservation {
   results?: ResultsEvidence | null;
@@ -29,7 +36,6 @@ export interface VideoHistoryObservation {
   samples: number;
   p50: number | null;
   p90: number | null;
-  clipsGpuHour: number | null;
   energyKj: number | null;
   /** GPU boards that generated the clips (distinct bound UUIDs); null when the binding is ambiguous. */
   participating: number | null;
@@ -137,11 +143,7 @@ export function videoHistoryEntry(
         const verified = at(bundle.documents.get('serving-smoke.json') ?? null, 'power_verified');
         result.powerVerified = typeof verified === 'boolean' ? verified : null;
         const cells = servingCells(bundle);
-        result.observations = tradeoffPoints({
-          bundle,
-          exportRun: saved.runId,
-          artifact: String(saved.artifact.id),
-        }).map((point) => {
+        result.observations = tradeoffPoints(bundle).map((point) => {
           const cell = cells.find((item) => item.id === point.cellId);
           return {
             results: cell ? resultsEvidence(bundle, cell) : null,
@@ -161,7 +163,6 @@ export function videoHistoryEntry(
             samples: point.samples,
             p50: latencyValue(point, 'median'),
             p90: latencyValue(point, 'p90'),
-            clipsGpuHour: efficiencyValue(point, 'clipsGpu'),
             energyKj: point.energy === null ? null : point.energy / 1000,
             participating: point.participating,
             allocated: point.allocated,

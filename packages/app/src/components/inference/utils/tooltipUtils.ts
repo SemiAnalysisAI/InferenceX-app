@@ -17,10 +17,8 @@ import type {
   SystemPowerUnit,
   SystemPowerUnsupportedReason,
 } from '@/lib/power/modeled-system-power';
-import {
-  SYSTEM_POWER_MODEL_SOURCE_URL,
-  type SystemPowerWorkload,
-} from '@/lib/power/system-power-model';
+import { SYSTEM_POWER_MODEL_SOURCE_URL } from '@/lib/power/system-power-categories';
+import type { SystemPowerWorkload } from '@/lib/power/system-power-model';
 
 import type { HardwareConfig, InferenceData, OverlayData } from '@/components/inference/types';
 import { powerBasisPillHtml } from '@/components/inference/powerx/PowerBasisPill';
@@ -775,6 +773,19 @@ export const showsPowerTraceAction = (
   getMeasuredMetricConfig(selectedYAxisMetric) !== undefined &&
   traceKeyForPoint(point) !== null;
 
+/**
+ * The View power trace link: Over time focused on the point's trace. It keeps the current
+ * chart state (the GPU role among it) and drops a stale trace concurrency.
+ */
+const powerTraceHref = (point: Pick<InferenceData, 'power_audit' | 'run_url'>): string =>
+  typeof window === 'undefined'
+    ? '#'
+    : chartStateHref({
+        i_metric: POWER_TIMELINE_METRIC_KEY,
+        i_ptfocus: traceKeyForPoint(point) ?? '',
+        i_ptconc: '',
+      });
+
 interface PointLinksInput {
   point: InferenceData;
   runUrl?: string;
@@ -789,10 +800,11 @@ interface PointLinksInput {
 export function pointLogHref(
   pointId: number,
   benchmarkType: string | undefined,
+  model: string | undefined,
   locale: Locale,
 ): string {
   if (benchmarkType === 'agentic_traces') {
-    const agenticHref = agenticDetailHref(pointId, locale);
+    const agenticHref = agenticDetailHref(pointId, model, locale);
     return `${agenticHref}${agenticHref.includes('?') ? '&' : '?'}view=logs`;
   }
   return `${locale === 'zh' ? '/zh' : ''}${getDashboardRoute('inference').path}/logs/${pointId}`;
@@ -820,14 +832,14 @@ const pointLinks = ({
       links.push({
         action: 'view-charts',
         label: t.charts,
-        href: agenticDetailHref(pointId, locale),
+        href: agenticDetailHref(pointId, point.model, locale),
       });
     }
     if (hasLogData) {
       links.push({
         action: 'view-logs',
         label: t.logs,
-        href: pointLogHref(pointId, point.benchmark_type, locale),
+        href: pointLogHref(pointId, point.benchmark_type, point.model, locale),
       });
     }
   }
@@ -838,10 +850,7 @@ const pointLinks = ({
     links.push({
       action: 'view-power-trace',
       label: t.powerTrace,
-      href:
-        typeof window === 'undefined'
-          ? '#'
-          : chartStateHref({ i_metric: POWER_TIMELINE_METRIC_KEY }),
+      href: powerTraceHref(point),
     });
   }
   links.push({ action: 'reproduce', label: t.reproduce });
@@ -893,35 +902,46 @@ const PARALLELISM_STRINGS = {
   },
 } as const;
 
-const known = (v: number | null | undefined) => (v === null || v === undefined ? '?' : v);
+const width = (label: string, v: number | null | undefined) =>
+  v !== null && v !== undefined && `${label} ${v}`;
 
 const configLinesHTML = (d: InferenceData, locale: Locale): string => {
   const t = PARALLELISM_STRINGS[locale];
   const dpa = (v: boolean | string | undefined) =>
-    `DPA ${v === undefined ? '?' : asBool(v) ? t.on : t.off}`;
+    v !== undefined && `DPA ${asBool(v) ? t.on : t.off}`;
   if (!d.disagg) {
     const dwdp = d.prefill_dwdp_size ?? 1;
     return factsLineHTML('', [
-      `TP ${known(d.decode_tp)}`,
-      `EP ${known(d.ep)}`,
-      `DP ${known(d.dp)}`,
+      width('TP', d.decode_tp),
+      width('EP', d.ep),
+      width('DP', d.dp),
       dpa(d.dp_attention),
-      `PP ${known(d.pp)}`,
-      `DCP ${known(meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size) ?? d.decode_dcp_size ?? d.prefill_dcp_size)}`,
-      `PCP ${known(meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size) ?? d.prefill_pcp_size ?? d.decode_pcp_size)}`,
+      width('PP', d.pp),
+      width(
+        'DCP',
+        meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size) ??
+          d.decode_dcp_size ??
+          d.prefill_dcp_size,
+      ),
+      width(
+        'PCP',
+        meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size) ??
+          d.prefill_pcp_size ??
+          d.decode_pcp_size,
+      ),
       `DWDP ${dwdp}`,
-      dwdp > 1 && `${t.workers} ${known(d.prefill_num_workers)}`,
+      dwdp > 1 && width(t.workers, d.prefill_num_workers),
     ]);
   }
   return [true, false]
     .map((prefill) =>
       factsLineHTML(prefill ? t.prefill : t.decode, [
-        `TP ${known(prefill ? d.prefill_tp : d.decode_tp)}`,
-        `EP ${known((prefill ? d.prefill_ep : d.decode_ep) ?? d.ep)}`,
+        width('TP', prefill ? d.prefill_tp : d.decode_tp),
+        width('EP', (prefill ? d.prefill_ep : d.decode_ep) ?? d.ep),
         dpa((prefill ? d.prefill_dp_attention : d.decode_dp_attention) ?? d.dp_attention),
-        `PP ${known((prefill ? d.prefill_pp : d.decode_pp) ?? d.pp)}`,
-        `DCP ${known(prefill ? d.prefill_dcp_size : d.decode_dcp_size)}`,
-        `PCP ${known(prefill ? d.prefill_pcp_size : d.decode_pcp_size)}`,
+        width('PP', (prefill ? d.prefill_pp : d.decode_pp) ?? d.pp),
+        width('DCP', prefill ? d.prefill_dcp_size : d.decode_dcp_size),
+        width('PCP', prefill ? d.prefill_pcp_size : d.decode_pcp_size),
         prefill && `DWDP ${d.prefill_dwdp_size ?? 1}`,
       ]),
     )
@@ -1182,6 +1202,9 @@ export const formatHoverValue = (value: number, metric?: string): string => {
   if (abs >= 1e4) return `${(value / 1e3).toFixed(1)}K`;
   if (abs >= 100) return value.toFixed(0);
   if (abs >= 10) return value.toFixed(1);
+  // Energy below 1 keeps two significant figures: two decimals read 0.005 J/tok as 0.
+  if (abs < 1 && metric && getMeasuredMetricConfig(metric)?.family === 'energy')
+    return String(parseFloat(value.toPrecision(2)));
   return String(parseFloat(value.toFixed(2)));
 };
 

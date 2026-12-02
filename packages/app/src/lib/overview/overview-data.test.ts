@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 import overviewRowsFixture from '../../../cypress/fixtures/api/overview-rows.json';
 
@@ -382,6 +382,9 @@ describe('overview engine scope and scenario selection', () => {
         ],
       },
       50,
+      undefined,
+      undefined,
+      'all',
     );
 
     expect(page.models.some((model) => model.platforms.some((p) => p.read.config !== null))).toBe(
@@ -889,6 +892,8 @@ describe('assembleOverviewHistoricalPageData', () => {
       window,
       50,
       'community',
+      undefined,
+      'all',
     );
     const platform = platformFor(page, Model.Qwen3_5, 'single_turn_8k1k', 'mi355x');
 
@@ -906,6 +911,8 @@ describe('assembleOverviewHistoricalPageData', () => {
       window,
       50,
       'community',
+      undefined,
+      'all',
     );
     const comparison = platformFor(
       page,
@@ -930,6 +937,8 @@ describe('assembleOverviewHistoricalPageData', () => {
       window,
       50,
       'community',
+      undefined,
+      'all',
     );
     const comparison = platformFor(
       page,
@@ -949,6 +958,8 @@ describe('assembleOverviewHistoricalPageData', () => {
       window,
       50,
       'community',
+      undefined,
+      'all',
     );
     const current = platformFor(page, Model.Qwen3_5, 'single_turn_8k1k', 'mi355x');
     const baseline = buildOverviewModelSummary(
@@ -1282,6 +1293,9 @@ const overviewPage = (tier?: 30 | 50 | 75 | 100) =>
       ],
     },
     tier,
+    undefined,
+    undefined,
+    'all',
   ).models.find((m) => m.model === Model.Qwen3_5 && m.scenario === 'single_turn_8k1k')!;
 
 describe('tier-parameterized overview', () => {
@@ -1310,6 +1324,9 @@ describe('tier-parameterized overview', () => {
         ],
       },
       100,
+      undefined,
+      undefined,
+      'all',
     );
 
     const pair = headlinePairOf(
@@ -1335,17 +1352,25 @@ describe('tier-parameterized overview', () => {
     ];
 
     const at50 = headlinePairOf(
-      assembleOverviewPageData({ [Model.Qwen3_5]: rows }).models.find(
-        (m) => m.model === Model.Qwen3_5 && m.scenario === 'single_turn_8k1k',
-      )!,
+      assembleOverviewPageData(
+        { [Model.Qwen3_5]: rows },
+        50,
+        undefined,
+        undefined,
+        'all',
+      ).models.find((m) => m.model === Model.Qwen3_5 && m.scenario === 'single_turn_8k1k')!,
       'mi355x-vs-b200',
     );
     expect(at50?.baseline.missingReason).toBe('cannot_reach_at_tier');
 
     const at30 = headlinePairOf(
-      assembleOverviewPageData({ [Model.Qwen3_5]: rows }, 30).models.find(
-        (m) => m.model === Model.Qwen3_5 && m.scenario === 'single_turn_8k1k',
-      )!,
+      assembleOverviewPageData(
+        { [Model.Qwen3_5]: rows },
+        30,
+        undefined,
+        undefined,
+        'all',
+      ).models.find((m) => m.model === Model.Qwen3_5 && m.scenario === 'single_turn_8k1k')!,
       'mi355x-vs-b200',
     );
     expect(at30?.baseline.read).toMatchObject({ tier: 30, value: 4050 });
@@ -1380,12 +1405,10 @@ describe('assembleOverviewPageData over the overview-rows fixture', () => {
       `${Model.Kimi_K3_1_Pro}/agentx`,
       `${Model.MiniMax_M3_1_Flash}/agentx`,
       `${Model.GLM_5_2}/agentx`,
-      `${Model.Qwen3_5}/agentx`,
       `${Model.GLM_5_3_Flash}/agentx`,
       `${Model.Qwen3_8_Flash_Next}/agentx`,
-      `${Model.Qwen3_5}/single_turn_8k1k`,
     ]);
-    expect(page.models.length).toBeGreaterThan(DEFAULT_MODELS.size);
+    expect(page.models).toHaveLength(DEFAULT_MODELS.size);
     expect(page).not.toHaveProperty('datasetThroughDate');
     expect(page.tier).toBe(50);
 
@@ -1441,7 +1464,7 @@ describe('assembleOverviewPageData over the overview-rows fixture', () => {
     );
     expect(mmGb300.candidate.costVsReferencePct).toBeNull();
 
-    const qwen = page.models.find(
+    const qwen = allModelsPage.models.find(
       (m) => m.model === Model.Qwen3_5 && m.scenario === 'single_turn_8k1k',
     )!;
     const qwenMi = headlinePairOf(qwen, 'mi355x-vs-b200')!;
@@ -1520,9 +1543,13 @@ describe('overview model scope', () => {
       Model.DeepSeek_V4_Pro,
       Model.Kimi_K3,
       Model.MiniMax_M3,
+      Model.Qwen3_5,
       ...[...DEPRECATED_MODELS].filter(
         (model) =>
-          model !== Model.MiniMax_M3 && model !== Model.DeepSeek_V4_Pro && model !== Model.Kimi_K3,
+          model !== Model.MiniMax_M3 &&
+          model !== Model.DeepSeek_V4_Pro &&
+          model !== Model.Kimi_K3 &&
+          model !== Model.Qwen3_5,
       ),
     ]);
     expect(page.modelScope).toBe('all');
@@ -1549,9 +1576,13 @@ describe('overview model scope', () => {
       Model.DeepSeek_V4_Pro,
       Model.Kimi_K3,
       Model.MiniMax_M3,
+      Model.Qwen3_5,
       ...[...DEPRECATED_MODELS].filter(
         (model) =>
-          model !== Model.MiniMax_M3 && model !== Model.DeepSeek_V4_Pro && model !== Model.Kimi_K3,
+          model !== Model.MiniMax_M3 &&
+          model !== Model.DeepSeek_V4_Pro &&
+          model !== Model.Kimi_K3 &&
+          model !== Model.Qwen3_5,
       ),
     ]);
     expect(page.modelScope).toBe('all');
@@ -1583,7 +1614,15 @@ describe('overview row scope', () => {
   };
 
   function historyPage() {
-    return assembleOverviewHistoricalPageData(currentRows, baselineRows, window, 50, 'community');
+    return assembleOverviewHistoricalPageData(
+      currentRows,
+      baselineRows,
+      window,
+      50,
+      'community',
+      undefined,
+      'all',
+    );
   }
 
   it("resolves 'changed' as opt-in and defaults everything else to all rows", () => {
@@ -1665,7 +1704,7 @@ describe('overview hardware row scope', () => {
   };
 
   function hardwarePage() {
-    return assembleOverviewPageData(currentRows, 50, 'community');
+    return assembleOverviewPageData(currentRows, 50, 'community', undefined, 'all');
   }
 
   it("resolves 'priced' as opt-in and defaults everything else to all rows", () => {

@@ -1,13 +1,13 @@
-// @vitest-environment jsdom
+// @test-environment jsdom
 import { act, createElement, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
 
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 
 import ComparisonChangelog from './ComparisonChangelog';
 
-vi.mock('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
+mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
 
 type Props = ComponentProps<typeof ComparisonChangelog>;
 
@@ -16,7 +16,7 @@ const BASE: Props = {
   selectedGPUs: ['h200_sglang'],
   selectedPrecisions: ['fp8'],
   modelDbKeys: ['dsr1'],
-  selectedSequence: Sequence.EightK_OneK,
+  selectedScenario: Scenario.EightK_OneK,
   totalDatesQueried: 0,
   selectedDates: [],
   selectedDateRange: { startDate: '', endDate: '' },
@@ -56,6 +56,15 @@ describe('ComparisonChangelog', () => {
   it('shows the empty verdict once loading finishes without matches', () => {
     const container = render({ totalDatesQueried: 3 });
     expect(container.textContent).toContain('No config changelog data');
+  });
+
+  it('holds the bounded list height while loading so the chart below does not jump', () => {
+    const container = render({ loading: true });
+    const list = container.querySelector('[data-testid="comparison-changelog-list"]')!;
+    expect(list.classList.contains('h-72')).toBe(true);
+    act(() => root!.render(createElement(ComparisonChangelog, { ...BASE, totalDatesQueried: 3 })));
+    expect(list.classList.contains('h-72')).toBe(false);
+    expect(list.classList.contains('max-h-72')).toBe(true);
   });
 
   it('reports each toggle so the parent can start the deferred fetch', () => {

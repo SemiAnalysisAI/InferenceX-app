@@ -16,27 +16,7 @@ import {
   type OverviewRowScope,
   type OverviewTier,
 } from './overview-data';
-
-export type OverviewSearchKey =
-  | 'tier'
-  | 'engine'
-  | 'ref'
-  | 'compare'
-  | 'models'
-  | 'rows'
-  | 'hwrows'
-  | 'present';
-
-export const OVERVIEW_SEARCH_ORDER: readonly OverviewSearchKey[] = [
-  'tier',
-  'engine',
-  'ref',
-  'compare',
-  'models',
-  'rows',
-  'hwrows',
-  'present',
-];
+import { OVERVIEW_SEARCH_ORDER, type OverviewSearchKey } from './overview-search-keys';
 
 export const OVERVIEW_CLIENT_ONLY_KEYS = ['ref', 'present'] as const;
 
@@ -74,7 +54,7 @@ export function mergeOverviewControlHref(
 import type { UrlStateParams } from '../routing/url-state';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
-function overviewSequence(model: OverviewModelSummary): '8k/1k' | 'agentic-traces' {
+function overviewScenario(model: OverviewModelSummary): '8k/1k' | 'agentic-traces' {
   return model.scenario === 'agentx' ? 'agentic-traces' : '8k/1k';
 }
 
@@ -105,7 +85,7 @@ export function buildOverviewDashboardHref(
     g_model: model.model,
     g_rundate: config.latestDate,
     g_runid: soleSourceRun(config)?.id,
-    i_seq: overviewSequence(model),
+    i_seq: overviewScenario(model),
     i_prec: config.precision,
     i_metric: 'y_costh',
     i_gpus: config.hwKey,
@@ -138,7 +118,7 @@ export function buildOverviewHistoryDashboardHref(
     g_model: model.model,
     g_rundate: current.latestDate,
     g_runid: currentRun?.id,
-    i_seq: overviewSequence(model),
+    i_seq: overviewScenario(model),
     i_prec: uniqueValues([current.precision, baseline.precision]),
     i_metric: 'y_costh',
     i_xmode: 'interactivity',
@@ -163,7 +143,7 @@ export function buildOverviewHistoryDashboardHref(
 export function detailHref(locale: 'en' | 'zh', model: OverviewModelSummary): string {
   const query = new URLSearchParams({
     g_model: model.model,
-    i_seq: overviewSequence(model),
+    i_seq: overviewScenario(model),
     i_metric: 'y_costh',
     i_optimal: '1',
   });

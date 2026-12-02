@@ -1,17 +1,20 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { getPrerenderedCompareParams } from '@/lib/compare/compare-availability';
 import {
+  prerenderedScenarioParams,
   type ScenarioSegment,
-  sequenceForScenarioSegment,
+  scenarioForSegment,
 } from '@/lib/compare/compare-scenario-route';
 
 import { buildPerDollarMetadataZh, renderPerDollarPageZh } from '../page';
 
 export const revalidate = 86400;
 
-export function generateStaticParams(): { scenario: string }[] {
-  return [];
+// The slugs the parent page builds, each with its most visited scenarios.
+export function generateStaticParams(): Promise<{ slug: string; scenario: string }[]> {
+  return getPrerenderedCompareParams().then(prerenderedScenarioParams);
 }
 
 interface Props {
@@ -19,7 +22,7 @@ interface Props {
 }
 
 function assertScenario(scenario: string): ScenarioSegment {
-  if (!sequenceForScenarioSegment(scenario)) notFound();
+  if (!scenarioForSegment(scenario)) notFound();
   return scenario.toLowerCase() as ScenarioSegment;
 }
 

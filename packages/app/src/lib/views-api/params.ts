@@ -1,4 +1,4 @@
-import { DISPLAY_MODEL_TO_DB, GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
 
 import type { CalculatorMode, CostProvider, CostType } from '@/components/calculator/types';
 import {
@@ -13,15 +13,21 @@ import {
   type DeploymentMode,
   type SpecMode,
 } from '@/components/inference/utils/quickFilters';
-import { COMPARE_MODEL_ALIASES, COMPARE_MODEL_SLUGS } from '@/lib/compare/compare-slug';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
 import {
   Percentile,
   PRECISION_OPTIONS,
-  Sequence,
+  Scenario,
+  SCENARIO_OPTIONS,
   type Precision,
 } from '@/lib/catalog/data-mappings';
+import {
+  MODEL_DISPLAY_NAMES,
+  resolveModelName,
+  type ResolvedModel,
+} from '@/lib/catalog/model-name-resolver';
+import { SCENARIO_BY_SEGMENT } from '@/lib/compare/compare-scenario-route';
 
 import { ViewsApiParamError } from './errors';
 
@@ -33,74 +39,52 @@ import { ViewsApiParamError } from './errors';
  *   never a silent fallback — API consumers must find typos immediately.
  * - List parameters are comma-separated, trimmed, deduplicated, and returned in
  *   a canonical (sorted) order so logically identical requests share cache keys.
- * - Model accepts the dashboard display name (case-insensitive) plus the
- *   public compare-page slugs and their aliases (e.g. `deepseek-v4`).
+ * - Model accepts what `resolveModelName` does: the display name, legacy names,
+ *   DB model keys, and dashboard slugs and their aliases (e.g. `deepseek-v4`).
  */
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 
-export interface ResolvedModel {
-  /** Canonical display name, e.g. `DeepSeek-V4-Pro`. */
-  readonly displayName: string;
-  /** DB model keys behind the display name. */
-  readonly dbModelKeys: readonly string[];
-}
-
-const DISPLAY_NAMES = Object.keys(DISPLAY_MODEL_TO_DB);
-const LOWERCASE_DISPLAY_TO_CANONICAL = new Map(
-  DISPLAY_NAMES.map((name) => [name.toLowerCase(), name]),
-);
-const SLUG_TO_DISPLAY = new Map(
-  COMPARE_MODEL_SLUGS.map((entry) => [entry.slug, entry.displayName]),
-);
-
-/** Canonical model-name vocabulary accepted by `model=` (display names). */
-export const VIEWS_MODEL_NAMES: readonly string[] = DISPLAY_NAMES.toSorted();
-
 export function resolveModelParam(value: string | null, param = 'model'): ResolvedModel {
   if (!value) {
-    throw new ViewsApiParamError(param, `${param} is required`, VIEWS_MODEL_NAMES);
+    throw new ViewsApiParamError(param, `${param} is required`, MODEL_DISPLAY_NAMES);
   }
-  const displayFromName = LOWERCASE_DISPLAY_TO_CANONICAL.get(value.toLowerCase());
-  const slug = COMPARE_MODEL_ALIASES[value.toLowerCase()] ?? value.toLowerCase();
-  const displayName = displayFromName ?? SLUG_TO_DISPLAY.get(slug);
-  const dbModelKeys = displayName ? DISPLAY_MODEL_TO_DB[displayName] : undefined;
-  if (!displayName || !dbModelKeys || dbModelKeys.length === 0) {
-    throw new ViewsApiParamError(param, `Unknown model: ${value}`, VIEWS_MODEL_NAMES);
-  }
-  return { displayName, dbModelKeys };
+  // The views API has always resolved compare-page family aliases such as `deepseek`.
+  const resolved = resolveModelName(value, { familyAliases: true });
+  if (!resolved)
+    throw new ViewsApiParamError(param, `Unknown model: ${value}`, MODEL_DISPLAY_NAMES);
+  return resolved;
 }
 
-const SEQUENCE_ALIASES: Readonly<Record<string, Sequence>> = {
-  '1k/1k': Sequence.OneK_OneK,
-  '1k-1k': Sequence.OneK_OneK,
-  '1k/8k': Sequence.OneK_EightK,
-  '1k-8k': Sequence.OneK_EightK,
-  '8k/1k': Sequence.EightK_OneK,
-  '8k-1k': Sequence.EightK_OneK,
-  'agentic-traces': Sequence.AgenticTraces,
-  agentic_traces: Sequence.AgenticTraces,
-  agentic: Sequence.AgenticTraces,
+const SCENARIO_ALIASES: Readonly<Record<string, Scenario>> = {
+  ...Object.fromEntries(SCENARIO_OPTIONS.map((scenario) => [scenario, scenario])),
+  ...SCENARIO_BY_SEGMENT,
+  // The benchmark_type that agentic rows are stored under.
+  agentic_traces: Scenario.AgenticTraces,
 };
 
-export const VIEWS_SEQUENCE_VALUES: readonly string[] = [
-  '1k/1k',
-  '1k/8k',
-  '8k/1k',
-  'agentic-traces',
-];
+/** The key a request names its scenario with: `scenario`, or the older `sequence`. */
+export function scenarioParamName(search: URLSearchParams): 'scenario' | 'sequence' {
+  return search.has('sequence') && !search.has('scenario') ? 'sequence' : 'scenario';
+}
 
-export function parseSequenceParam(
+export function parseScenarioValue(
   value: string | null,
-  fallback: Sequence,
-  param = 'sequence',
-): Sequence {
+  fallback: Scenario,
+  param: string,
+): Scenario {
   if (!value) return fallback;
   const alias = value.toLowerCase();
-  if (!Object.hasOwn(SEQUENCE_ALIASES, alias)) {
-    throw new ViewsApiParamError(param, `Unknown sequence: ${value}`, VIEWS_SEQUENCE_VALUES);
+  if (!Object.hasOwn(SCENARIO_ALIASES, alias)) {
+    throw new ViewsApiParamError(param, `Unknown ${param}: ${value}`, SCENARIO_OPTIONS);
   }
-  return SEQUENCE_ALIASES[alias];
+  return SCENARIO_ALIASES[alias];
+}
+
+/** Reads `scenario`, or `sequence` when a client still sends the older name. */
+export function parseScenarioParam(search: URLSearchParams, fallback: Scenario): Scenario {
+  const param = scenarioParamName(search);
+  return parseScenarioValue(search.get(param), fallback, param);
 }
 
 export function parseEnumParam<T extends string>(

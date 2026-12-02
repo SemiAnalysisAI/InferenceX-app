@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 import {
   CHART_SERIES_VERSION,
@@ -761,6 +761,53 @@ describe('computeChartSeries', () => {
     expect(result?.metricSources[1]?.generationTps).toEqual([{ t: 0, value: 50 }]);
   });
 
+  it('serves public endpoint addresses sanitized and keeps private ones', async () => {
+    const publicA = 'http://198.51.100.7:7500/metrics';
+    const publicB = 'http://198.51.100.8:7500/metrics';
+    const privateUrl = 'http://10.3.10.21:7501/metrics';
+    const json = JSON.stringify({
+      metrics: {
+        trtllm_kv_cache_utilization: {
+          series: [
+            buildTrtllmSeries(publicA, 'prefill', 0.3, 'avg'),
+            buildTrtllmSeries(publicB, 'prefill', 0.5, 'avg'),
+            buildTrtllmSeries(privateUrl, 'backend', 0.7, 'avg'),
+          ],
+        },
+      },
+    });
+
+    const result = await computeChartSeries(gzipSync(Buffer.from(json)), {
+      framework: 'trtllm',
+      disagg: true,
+    });
+
+    expect(
+      result?.metricSources.map(({ source, kvCacheUsage }) => [
+        source.id,
+        source.endpointUrl,
+        kvCacheUsage,
+      ]),
+    ).toEqual([
+      [
+        'trtllm|prefill|http://***REDACTED***:7500/metrics',
+        'http://***REDACTED***:7500/metrics',
+        [{ t: 0, value: 0.3 }],
+      ],
+      [
+        'trtllm|prefill|http://***REDACTED***:7500/metrics#2',
+        'http://***REDACTED***:7500/metrics',
+        [{ t: 0, value: 0.5 }],
+      ],
+      [
+        'trtllm|decode|http://10.3.10.21:7501/metrics',
+        'http://10.3.10.21:7501/metrics',
+        [{ t: 0, value: 0.7 }],
+      ],
+    ]);
+    expect(JSON.stringify(result)).not.toContain('198.51.100');
+  });
+
   it('keeps Dynamo TRT ranks within each worker and falls back to native-only endpoints', async () => {
     const prefillUrls = ['http://prefill-a:7500/metrics', 'http://prefill-b:7500/metrics'];
     const decodeUrl = 'http://decode:7500/metrics';
@@ -1111,6 +1158,15 @@ const trtllmCounter = (
   })),
 });
 
+function unlabelled(metrics: MetricsMap): MetricsMap {
+  return Object.fromEntries(
+    Object.entries(metrics).map(([name, metric]) => [
+      name,
+      { series: metric.series!.map(({ labels: _labels, ...series }) => series) },
+    ]),
+  );
+}
+
 describe('TRT-LLM disaggregated prompt-token totals', () => {
   const prefillUrl = 'http://prefill:7500/metrics';
   const decodeUrls = ['http://decode-a:7501/metrics', 'http://decode-b:7502/metrics'];
@@ -1208,6 +1264,52 @@ describe('TRT-LLM disaggregated prompt-token totals', () => {
     expect(series.prefixCacheHitRate).toEqual([]);
     expect(series.prefillTps).toEqual([]);
     expect(series.metricSources[0]?.promptTps).toEqual([{ t: 0, value: 500 }]);
+  });
+
+  it('reads roles from OpenEngine phase labels when counters have no Dynamo role', () => {
+    // Dynamo sidecar mode scrapes TRT-LLM's own OpenEngine endpoint, which names no
+    // Dynamo component; its RPC outcomes carry the phase the engine serves.
+    const metrics: MetricsMap = {
+      ...unlabelled(disaggMetrics(0)),
+      trtllm_openengine_rpc_outcomes: {
+        series: [
+          { endpoint_url: prefillUrl, labels: { phase: 'prefill', outcome: 'completed' } },
+          ...decodeUrls.map((url) => ({
+            endpoint_url: url,
+            labels: { phase: 'decode', outcome: 'completed' },
+          })),
+        ],
+      },
+    };
+    const { promptTokenTotals, series } = computeChartDataFromMetricPhases(
+      metrics,
+      {},
+      { framework: 'dynamo-trt', disagg: true },
+    );
+    expect(promptTokenTotals.prompt).toBe(1000);
+    expect(promptTokenTotals.prefixCacheHits).toBe(970);
+    expect(promptTokenTotals.rolesUnidentified).toBeUndefined();
+    expect(series.metricSources.map(({ source }) => source.role).toSorted()).toEqual([
+      'decode',
+      'decode',
+      'prefill',
+    ]);
+  });
+
+  it('flags disaggregated totals when no endpoint has a role', () => {
+    const metrics = unlabelled(disaggMetrics(0));
+    const disagg = computeChartDataFromMetricPhases(
+      metrics,
+      {},
+      { framework: 'dynamo-trt', disagg: true },
+    );
+    const aggregated = computeChartDataFromMetricPhases(
+      metrics,
+      {},
+      { framework: 'dynamo-trt', disagg: false },
+    );
+    expect(disagg.promptTokenTotals.rolesUnidentified).toBe(true);
+    expect(aggregated.promptTokenTotals.rolesUnidentified).toBeUndefined();
   });
 
   it('still sums every endpoint of an aggregated deployment', () => {

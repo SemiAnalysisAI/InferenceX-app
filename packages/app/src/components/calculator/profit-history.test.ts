@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
+
+import { resolveDrafterVariant } from '@semianalysisai/inferencex-constants';
 
 import type { AvailabilityRow, BenchmarkRow, RunConfigRow } from '@/lib/api/api';
 import { indexAvailability } from '@/lib/benchmarks/availability-index';
@@ -89,6 +91,8 @@ function agenticRow(
 
 const KIMI_KEYS = ['kimik3'];
 
+const hardwareOf = (values: string[]) => values.map((v) => v.split('_')[0]).toSorted();
+
 describe('historyResultKey', () => {
   it('round-trips a base key and date, including a precision-suffixed base', () => {
     expect(parseHistoryResultKey(historyResultKey('b200_sglang__fp4', '2026-06-14'))).toEqual({
@@ -169,6 +173,55 @@ describe('profitHistoryAvailableDates', () => {
 
   it('is empty with no chip selected', () => {
     expect(profitHistoryAvailableDates(rows, KIMI_KEYS, ['fp4'], [])).toEqual([]);
+  });
+});
+
+describe('profit history availability by drafter', () => {
+  const k31 = ['kimik3.1'];
+  const vllm = resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm');
+  const sglang = resolveDrafterVariant('Kimi-K3.1-Pro', 'sglang');
+  const rows = indexAvailability(
+    compactAvailability([
+      availability({
+        model: 'kimik3.1',
+        hardware: 'b200',
+        framework: 'vllm',
+        spec_method: 'mtp',
+        date: '2026-11-10',
+      }),
+      availability({
+        model: 'kimik3.1',
+        hardware: 'gb300',
+        framework: 'sglang',
+        spec_method: 'draft_model',
+        date: '2026-11-12',
+      }),
+      availability({
+        model: 'kimik3.1',
+        hardware: 'mi355x',
+        framework: 'atom',
+        spec_method: 'none',
+        date: '2026-11-14',
+      }),
+    ]),
+  );
+
+  it("offers only the engine's chips plus other engines' chips", () => {
+    const chips = (d: typeof vllm) =>
+      hardwareOf(
+        profitHistoryChipOptions(rows, k31, ['fp4'], 'Kimi-K3.1-Pro', d).map((o) => o.value),
+      );
+    expect(chips(vllm)).toEqual(['b200', 'mi355x']);
+    expect(chips(sglang)).toEqual(['gb300', 'mi355x']);
+    expect(chips(null)).toEqual(['b200', 'gb300', 'mi355x']);
+  });
+
+  it("lists dates only from the engine's lines", () => {
+    const all = profitHistoryChipOptions(rows, k31, ['fp4']).map((o) => o.value);
+    expect(profitHistoryAvailableDates(rows, k31, ['fp4'], all, sglang)).toEqual([
+      '2026-11-12',
+      '2026-11-14',
+    ]);
   });
 });
 

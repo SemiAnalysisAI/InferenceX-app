@@ -412,6 +412,10 @@ All text keys (model, hardware, framework, precision) have `CHECK (field = lower
 
 Never rewrite an applied migration; add a new numbered file. `runMigrations` (`packages/db/src/lib/migration-runner.ts`) keys `schema_migrations` on the filename only, so an edited file is skipped on every database that already ran it.
 
+Migrations are applied by hand, so a database can fall behind the repository. `bun run admin:db:check-migrations` lists every file in `packages/db/migrations` that `schema_migrations` does not record (all of them when the table is missing) and exits nonzero. The ingest workflow and Apply Run Overrides run it before any database write, so a database that is behind aborts the job with nothing written and a `Pending database migrations` annotation. The post-write `admin:db:verify` reports the same list without failing, so it never turns a committed ingest red or skips cache invalidation.
+
+If a listed file's schema is already in the database, record it with `insert into schema_migrations (filename) values ('<file>')`. Otherwise run `bun run admin:db:migrate`, which applies every file still unrecorded.
+
 ## ETL Design
 
 ### Config Cache
@@ -462,8 +466,14 @@ towards `(h + 1) / 2` or `h / 2`, where `h` is the prefill prefix hit rate.
 For disaggregated TRT-LLM, aggregate prompt, cached-prompt, prefill-batch and
 hit-rate metrics prefer identified prefill endpoints; without those, they exclude endpoints labelled decode (`disaggregation_mode=decode`
 or `dynamo_component=backend`). Role labels can come from another metric on the
-same endpoint. Per-worker sources retain their own counters, including decode
+same endpoint. Dynamo's sidecar mode scrapes TRT-LLM's own OpenEngine endpoint,
+which carries neither label; there the `phase` label on `trtllm_openengine_*`
+series names the endpoint's role (both phases on one endpoint mean an aggregated
+engine). Per-worker sources retain their own counters, including decode
 measurements. Decode-only scrapes do not supply aggregate prefill measurements.
+When a disaggregated run's endpoints carry no role at all, the totals still
+count every endpoint, so ingest keeps the run's reported hit rate and records a
+warning instead of writing the doubled-denominator rate.
 
 The same scoped token totals produce chart data and the ingested
 `server_gpu_cache_hit_rate`. `db:backfill-chart-series` refreshes stored chart
@@ -644,6 +654,77 @@ existing files, reading each file's text in ranges of 64 blocks. `--concurrency 
 once on N connections; each file is its own transaction, so an interrupted run resumes by rerunning.
 Point `DATABASE_WRITE_URL` at the direct endpoint (no `-pooler` in the host): the pooler closed
 connections at 16 and above. Each connection holds up to about 1 GB while it compacts a large file.
+
+#### Log sanitization
+
+Ingest and `sync-public-db` sanitize server-log text with `etl/log-redaction.ts`, and
+`sync-public-db` also sanitizes runs from repositories that are not public. The rules replace
+these with `***REDACTED***`:
+
+- access tokens: `hf_`, GitHub, AWS `AKIA`/`ASIA` key IDs, Slack, `sk-` and `nvapi-` API keys, and
+  JWTs;
+- `Authorization: Bearer|Basic|Token` values, and a bare `Bearer` with a long token unless it is a
+  slash path without digits (`bearer src/auth/…`);
+- values of upper-case `*_TOKEN`, `*_API_KEY`, `*_SECRET`, `*_ACCESS_KEY` and `*_PASSWORD`
+  assignments, also with JSON-escaped quotes (`\"MY_SECRET_TOKEN\":\"…\"`), unless the value is a
+  placeholder (`$VAR`, `<…>`, `***`, a number, `none`…);
+- values of lower-case `*_token`, `*api_key`, `*_secret` and `*_password` assignments and of
+  `--*-token`, `--api-key`, `--*-secret` and `--*-password` flags, when the value mixes letters
+  and digits (so `initial-cluster-token: etcd-cluster` and `bytes_per_full_token=13125.54` stay);
+- URL passwords, with any scheme case and JSON-escaped `:\/\/`;
+- email addresses with a public TLD;
+- public IPv4 and IPv6 addresses and `*.oraclevcn.com` host suffixes.
+
+Tokens are found after ANSI CSI sequences (colour `\x1b[0m`, erase `\x1b[2K`, cursor `\x1b[1A`),
+their escaped spellings (`\x1b[`, `\u001b[`, `\033[`) and escaped `\n`, `\r` or `\t` too. Private,
+loopback, link-local and CGNAT addresses, internal node names, short usernames such as `/home/cam`,
+`user@host` without a TLD or with an internal one (`.internal`, `.local`, `.lan`), scp-style
+remotes (`git@github.com:org/repo`), URL userinfo without a password, `q@k.transpose(…)`,
+`pkg@1.2.3`, image digests, and package versions (`==9.19.0.56`, pip's `(9.19.0.56)`, and the
+version column of `pip list`, `conda list` and torch's `[conda]` dump, when the package name has a
+lower-case letter and no address-like word such as `addr`, `ip` or `node`) stay. For runs from a
+repository that is not public, `owner/repo`, `owner%2Frepo` and the name with `-` or `_` in either
+place are removed wherever no letter or digit continues them. The InferenceX uploader applies the
+same rules, and both sides test against `etl/log-redaction.vectors.json`, so change the two
+together. The patterns are ASCII-only; the Python port compiles with `re.ASCII` and needs the
+`regex` module for the variable-length lookbehinds.
+
+Trace-replay server metrics (`/api/v1/trace-server-metrics` and
+`/api/v1/trace-server-metric-source`) apply the same rules to source endpoint URLs, source ids and
+engine labels when `computeChartSeries` builds them. Every endpoint URL stored before this change
+is private, so `CHART_SERIES_VERSION` stayed the same.
+
+The log routes serve stored text as is and do not sanitize at read time. Rows stored before
+this change stay exposed until the backfill runs.
+`bun run admin:db:backfill-log-redaction` applies it to rows stored earlier in the public database
+(point `DATABASE_WRITE_URL` at it). It is a dry run by default. `--write` applies it, `--run-id`
+scopes it to one run, and `--concurrency N` sanitizes N files at once. Each file is its own
+transaction under the file's advisory lock, which `compact-server-logs` also takes, and its
+blocks are rebuilt from the sanitized text. So are blocks that no longer describe already-sanitized
+text: a different character count gives them away, and for text holding `***REDACTED***` the
+blocks are decoded and compared. Rerunning is safe because sanitized text is a fixed point. The
+backfill exits 1 whenever a file failed, `--downstream` included.
+
+Besides log text, it clears `workflow_runs.html_url` for runs from repositories that are not
+public, once every file succeeded. Each cleared URL is first appended to an operator-only JSONL
+file (`--url-map <path>`, default `~/.inferencex/redacted-run-urls/`, mode 600 even for an existing
+file) whose path is printed; `sync-public-db` records the URLs it does not copy the same way. Keep
+that file out of git and CI logs: it is the only record of those runs' repositories. Admin
+backfills that read artifacts (`backfill-server-log-files`, `backfill-gpu-metrics`,
+`backfill-runtime-metadata`) read every map in `~/.inferencex/redacted-run-urls/` and use a cleared
+run's recorded repository; any other run without a URL falls back to `INGEST_REPO`, as before.
+GitHub run IDs are unique across repositories, so a cleared run missing from the maps reads as not
+found there rather than as another run. On a downstream deployment's own database, pass
+`--downstream`: it applies the shared rules but keeps that deployment's private repository names
+and run URLs, and never asks GitHub. Visibility checks use `GITHUB_TOKEN` when it is set.
+
+After a write, purge the log cache with `bun run admin:cache:invalidate -- <app-url> --immediate`.
+Log responses carry `s-maxage=31536000`, so the CDN keeps the old text until that purge; browsers
+may keep it for up to an hour (`max-age=3600`). A downstream deployment that reads the public
+database through `PUBLIC_DATABASE_READONLY_URL` caches log responses in its own CDN and blob
+store and needs its own purge, and one that synced runs holds its own copies and needs its own
+backfill. Neon child and preview branches created before the backfill, and point-in-time history,
+keep the raw text.
 
 ### Agentic Dataset Provenance
 
@@ -850,6 +931,18 @@ current summary, or with one over 32 MiB, are derived from `chart_series` as
 before. A change to the overlay or the payload's series fields bumps
 `SUMMARY_FORMAT`.
 
+`chart_series` must be a jsonb object. Through postgres.js (v3 and v4), JSON text
+bound straight to a jsonb parameter is encoded again and stored as a jsonb
+string, so writers either pass the object (`sql.json`, `jsonbParam`) or cast the
+text first (`${json}::text::jsonb`). Neon's HTTP driver sends the text as-is, so
+the bug only shows on the postgres.js path. Rows written that way before the fix
+(the route's self-heal under postgres.js, and `db:backfill-chart-series` from
+#1649 until #1763) read as stale. The metadata read still serves their summary
+when it is current. Otherwise it recomputes from the blob, as the source read
+always does for them, and the self-heal rewrites the row as an object.
+`db:backfill-chart-series` also selects them, since their `version` reads as
+null.
+
 ### Schema Version Detection
 
 `mapBenchmarkRow()`, `mapEvalRow()`, and `mapAggEvalRow()` all use
@@ -962,10 +1055,10 @@ semantics change so cached point payloads are refreshed.
 
 #### Migration and targeted recovery
 
-No workflow or Vercel deploy applies main-database migrations; apply them by hand before deploying code
+No workflow or Vercel deploy applies main-database migrations. Apply them by hand before deploying code
 that needs them, or readers fail until the migration runs. From the
 repository root, with credentials for the reviewed target database, run
-`bun run admin:db:migrate --yes` after checking pending migrations. The app and ingest
+`bun run admin:db:check-migrations` to list unrecorded migrations, record any whose schema is already present (see Append-Only Migrations), then run `bun run admin:db:migrate --yes`. The app and ingest
 process must use the same database.
 
 For a repair, retain the original artifact bytes, sidecars and receipt, and snapshot
@@ -1073,7 +1166,10 @@ postgres.js client code. The workflow step "Check database writes" runs even aft
 an earlier step fails, annotates each entry on the run page, fails on errors, and
 adds a short summary to the Slack failure message. Known failures listed in
 `DB_WRITE_WARNING_RULES` (`etl/skip-tracker.ts`) are warnings instead: they are
-annotated but not counted or fatal.
+annotated but not counted or fatal. A trace replay whose profile or server metrics
+export cannot be read is still written, with the stats or chart series derived from
+that input left empty. Each such input adds a `trace_replay` warning naming the
+agentic config (and concurrency) and the parse error.
 
 After ingestion and cache invalidation, `bun packages/db/src/verify-power-publication.ts
 power-publication.json` compares every expected point against the exact database

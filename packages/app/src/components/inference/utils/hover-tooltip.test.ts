@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+// @test-environment jsdom
+import { describe, expect, it } from 'bun:test';
 
 import type { HardwareConfig, InferenceData, OverlayData } from '@/components/inference/types';
 import {
@@ -78,6 +78,8 @@ const hover = (c: TooltipConfig) => {
   };
 };
 
+const energy = (value: number) => formatHoverValue(value, 'y_measuredJPerOutputToken');
+
 describe('formatHoverValue', () => {
   it('abbreviates large values and trims small ones', () => {
     expect(formatHoverValue(31_264_799.83)).toBe('31.26M');
@@ -86,6 +88,16 @@ describe('formatHoverValue', () => {
     expect(formatHoverValue(144.092)).toBe('144');
     expect(formatHoverValue(39.308)).toBe('39.3');
     expect(formatHoverValue(0.8512)).toBe('0.85');
+    expect(formatHoverValue(0.0456)).toBe('0.05');
+  });
+
+  it('keeps two significant figures of energy below 1, so small J/tok never reads 0', () => {
+    expect(energy(0.005_12)).toBe('0.0051');
+    expect(energy(0.002)).toBe('0.002');
+    expect(energy(0.0456)).toBe('0.046');
+    expect(energy(-0.004_37)).toBe('-0.0044');
+    expect(energy(0)).toBe('0');
+    expect(energy(2.004)).toBe('2');
   });
 
   it('keeps watt metrics as whole watts', () => {

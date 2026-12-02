@@ -4,7 +4,9 @@ import { pointNearestX } from '@/components/inference/ui/line-label-anchor';
 import { whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { setAttrIfChanged, setStyleIfChanged } from '@/lib/d3-chart/chart-update';
 import { POINT_LABEL_ANCHOR_CLASS } from '@/lib/d3-chart/layers/canvas-point-registry';
+import { childPointLabel } from '@/lib/d3-chart/layers/scatter-points';
 import { plotClipSize } from '@/lib/d3-chart/plot-bounds';
+import { svgBBox } from '@/lib/d3-chart/svg-measure';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 
 export interface CartesianPoint {
@@ -311,10 +313,12 @@ function layoutPills(
   bounds: RectBounds | null,
   obstacles: readonly RectBounds[],
   occluders: readonly PillOccluder[],
+  labelEverySeries: boolean,
+  narrowPillLimit = NARROW_PILL_LIMIT,
 ): void {
   const placed: RectBounds[] = [...obstacles];
   const narrow = bounds !== null && bounds.right - bounds.left < NARROW_PLOT_WIDTH;
-  const limit = narrow ? NARROW_PILL_LIMIT : Infinity;
+  const limit = narrow ? narrowPillLimit : Infinity;
   const maxLeader = narrow ? NARROW_LEADER_MAX_LENGTH : LEADER_MAX_LENGTH;
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
   let shown = 0;
@@ -337,7 +341,7 @@ function layoutPills(
       const ty = cy + shift.y;
       return { tx, ty, box: pillBoxAt(local, tx, ty) };
     };
-    const placeNear = (anchor: CartesianPoint) => {
+    const placeNear = (anchor: CartesianPoint, avoidLines = true, reach = maxLeader) => {
       const ax = anchor.x + offsetX;
       const ay = anchor.y + offsetY;
       const mirrorX = 2 * anchor.x - ax - local.left - local.right;
@@ -355,8 +359,8 @@ function layoutPills(
       }
       const farSlots = () => {
         const columnStep = (local.right - local.left) / 2;
-        const colReach = Math.ceil((maxLeader + local.right - local.left) / columnStep);
-        const rowReach = Math.ceil((maxLeader + local.bottom - local.top) / rowHeight);
+        const colReach = Math.ceil((reach + local.right - local.left) / columnStep);
+        const rowReach = Math.ceil((reach + local.bottom - local.top) / rowHeight);
         const colMin = Math.max(
           -colReach,
           Math.floor((bounds.left - ax - local.left) / columnStep),
@@ -390,11 +394,12 @@ function layoutPills(
             y: Math.min(Math.max(anchor.y, box.top), box.bottom),
           };
           const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
-          if (length > maxLeader) continue;
+          if (length > reach) continue;
           if (placed.some((other) => rectsStrictlyOverlap(box, other))) continue;
-          if (coversOtherPath(box, label.key, lines)) continue;
+          if (avoidLines && coversOtherPath(box, label.key, lines)) continue;
           const moved = Math.hypot(candidate.tx - ax, candidate.ty - ay) > LEADER_MIN_SHIFT;
           if (
+            avoidLines &&
             moved &&
             length >= LEADER_MIN_GAP &&
             leaderCrossesOtherPath(anchor, end, label.key, lines)
@@ -414,6 +419,24 @@ function layoutPills(
         chosen = placeNear(anchor);
         if (chosen) break;
       }
+    }
+    // Naming every curve: reach anywhere in the plot on a leader line, then let the
+    // pill cross other lines, and only as a last resort overlap another pill. Curves
+    // anchored outside the plot (zoomed out of view) are left unlabeled.
+    const primaryInside =
+      primary.x >= bounds.left &&
+      primary.x <= bounds.right &&
+      primary.y >= bounds.top &&
+      primary.y <= bounds.bottom;
+    if (shown < limit && !chosen && labelEverySeries && primaryInside) {
+      const plotReach = bounds.right - bounds.left + bounds.bottom - bounds.top;
+      chosen = placeNear(primary, true, plotReach);
+      for (const anchor of [primary, ...alternateAnchors(label.key, primary, lines, bounds)]) {
+        if (chosen) break;
+        chosen = placeNear(anchor, false);
+      }
+      chosen ??= placeNear(primary, false, plotReach);
+      chosen ??= { ...clampAt([tx0, ty0]), anchor: primary, moved: false };
     }
     if (!chosen) {
       const fallback = clampAt([tx0, ty0]);
@@ -468,13 +491,13 @@ export function parallelismLabelBoxes(root: SVGGElement | null): PlacedBox[] {
   return boxes;
 }
 
-function pillObstacles(
+export function pillObstacles(
   zoomGroup: d3.Selection<SVGGElement, unknown, null, undefined>,
   selector = '.line-label, .parallelism-label',
 ): RectBounds[] {
   const boxes: RectBounds[] = [];
   zoomGroup.selectAll<SVGGElement, unknown>(selector).each(function () {
-    if (this.style.opacity === '0') return;
+    if (this.style.opacity === '0' || this.style.display === 'none') return;
     const match = /translate\((?<tx>[^,]+),(?<ty>[^)]+)\)/u.exec(
       this.getAttribute('transform') ?? '',
     );
@@ -640,7 +663,13 @@ export function renderLineLabels(
       label: LineLabelPlacement,
     ) => void;
     bounds?: RectBounds | null;
+    /** Show a pill for every visible curve instead of hiding pills that find no clear spot. */
+    labelEverySeries?: boolean;
     occluders?: readonly PillOccluder[];
+    /** Boxes no pill may cover, besides the parallelism labels. */
+    obstacles?: readonly RectBounds[];
+    /** Pill cap for a plot under 360 px wide: three, unless the chart has few enough lines to name all. */
+    narrowPillLimit?: number;
   },
 ): void {
   const opacity = options.opacity ?? 1;
@@ -685,7 +714,7 @@ export function renderLineLabels(
   selection.each(function (label) {
     const labelGroup = d3.select<SVGGElement, LineLabelPlacement>(this);
     options.configureGroup?.(labelGroup, label);
-    const text = labelGroup.select<SVGTextElement>('.ll-text');
+    const text = labelGroup.select<SVGTextElement>(':scope > text.ll-text');
     const space = iconSpace(options.iconFor?.(label));
     if (space > 0) text.attr('x', space);
     else text.attr('x', null);
@@ -695,8 +724,8 @@ export function renderLineLabels(
 
   const measured: { node: SVGGElement; label: LineLabelPlacement; bbox: DOMRect }[] = [];
   selection.each(function (label) {
-    const text = this.querySelector<SVGTextElement>('.ll-text');
-    if (text) measured.push({ node: this, label, bbox: text.getBBox() });
+    const bbox = svgBBox(this.querySelector(':scope > text.ll-text'));
+    if (bbox) measured.push({ node: this, label, bbox });
   });
   for (const { node, label, bbox } of measured) {
     const labelGroup = d3.select(node);
@@ -728,8 +757,10 @@ export function renderLineLabels(
     offsetX,
     offsetY,
     bounds,
-    bounds ? pillObstacles(group, '.parallelism-label') : [],
+    bounds ? [...pillObstacles(group, '.parallelism-label'), ...(options.obstacles ?? [])] : [],
     options.occluders ?? [],
+    options.labelEverySeries ?? false,
+    options.narrowPillLimit,
   );
 }
 
@@ -742,6 +773,7 @@ export function updateRenderedLineLabels(
     offsetY?: number;
     bounds?: RectBounds | null;
     occluders?: readonly PillOccluder[];
+    labelEverySeries?: boolean;
   } = {},
 ): void {
   const byKey = new Map(labels.map((label) => [label.key, label]));
@@ -769,6 +801,7 @@ export function updateRenderedLineLabels(
     bounds,
     bounds ? pillObstacles(group, '.parallelism-label') : [],
     options.occluders ?? [],
+    options.labelEverySeries ?? false,
   );
 }
 
@@ -804,7 +837,7 @@ export function placePointLabels(
   const padding = 2;
 
   zoomGroup.selectAll<SVGGElement, unknown>(POINT_LABEL_HOSTS).each(function () {
-    const label = this.querySelector<SVGTextElement>('.point-label');
+    const label = childPointLabel(this);
     if (!label) return;
     const placementHidden = label.hasAttribute(PLACEMENT_HIDDEN_ATTR);
     const release = () => {
@@ -843,10 +876,11 @@ export function placePointLabels(
     });
   });
 
-  const labels: LabelInfo[] = pending.map((label) => ({
-    ...label,
-    width: label.element.getBBox().width,
-  }));
+  const labels: LabelInfo[] = [];
+  for (const label of pending) {
+    const bbox = svgBBox(label.element);
+    if (bbox) labels.push({ ...label, width: bbox.width });
+  }
   labels.sort((a, b) => a.centerX - b.centerX);
   const placed: RectBounds[] = avoidCollisions ? pillObstacles(zoomGroup) : [];
 

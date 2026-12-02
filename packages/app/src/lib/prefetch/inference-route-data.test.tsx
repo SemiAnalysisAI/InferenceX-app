@@ -1,11 +1,11 @@
-// @vitest-environment jsdom
-import { DISPLAY_MODEL_TO_DB, sequenceToIslOsl } from '@semianalysisai/inferencex-constants';
+// @test-environment jsdom
+import { DISPLAY_MODEL_TO_DB, scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
 import { hashKey, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type * as NextNavigation from 'next/navigation';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+import { stubGlobal, unstubAllGlobals, waitFor } from '@/test/helpers';
 
 import { calculatorUrlSeed } from '@/components/calculator/url-seed';
 import {
@@ -21,8 +21,8 @@ import { workflowInfoQueryOptions } from '@/hooks/api/use-workflow-info';
 import { EphemeralUrlStateContext } from '@/hooks/useUrlState';
 import type { AvailabilityRow } from '@/lib/api/api';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
-import { Model, Sequence } from '@/lib/catalog/data-mappings';
-import { DEFAULT_INFERENCE_MODEL_SLUG } from '@/lib/routing/inference-model-redirects';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
+import { DEFAULT_INFERENCE_MODEL_SLUG } from '@/lib/routing/dashboard-routes';
 import {
   getInferenceModelBySlug,
   inferenceModelSlugForModel,
@@ -36,25 +36,26 @@ import {
 } from '@/providers/GlobalFilterContext';
 
 import { prefetchInferenceRouteData, resolveInferenceRoute } from './inference-route-data';
-import type * as UnofficialRunProvider from '@/providers/unofficial-run-provider';
 import { warmInferenceRoute } from './inference-route-warm';
 
-const mocks = vi.hoisted(() => ({ pathname: '/' }));
+const mocks = { pathname: '/' };
 
-vi.mock('next/navigation', async (importOriginal) => ({
-  ...(await importOriginal<typeof NextNavigation>()),
+const actual = { ...(await import('next/navigation')) };
+mock.module('next/navigation', () => ({
+  ...actual,
   usePathname: () => mocks.pathname,
 }));
-vi.mock('@/providers/unofficial-run-provider', async (importOriginal) => ({
-  ...(await importOriginal<typeof UnofficialRunProvider>()),
-  useUnofficialRun: () => ({ availableModelsAndSequences: [] }),
+const actual2 = { ...(await import('@/providers/unofficial-run-provider')) };
+mock.module('@/providers/unofficial-run-provider', () => ({
+  ...actual2,
+  useUnofficialRun: () => ({ availableModelsAndScenarios: [] }),
 }));
 
 // In the fixture, DeepSeek-V4-Pro runs 8k/1k on two dates and Kimi-K3 runs agentic traces.
 const EARLIER_DATE = '2026-06-10';
 const LATEST_DATE = '2026-06-12';
 const AGENTIC_DATE = '2026-10-23';
-const FIXED = sequenceToIslOsl(Sequence.EightK_OneK)!;
+const FIXED = scenarioToIslOsl(Scenario.EightK_OneK)!;
 
 function availabilityRow(
   model: Model,
@@ -125,7 +126,7 @@ async function warm(path: string): Promise<QueryClient> {
   expect(route).not.toBeNull();
   const client = freshClient();
   await warmInferenceRoute(client, route!);
-  await vi.waitFor(() => expect(client.isFetching()).toBe(0));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
   return client;
 }
 
@@ -183,14 +184,14 @@ function EvaluationProbe() {
 
 /** Calls `useThroughputData` with the selection `ThroughputCalculatorInner` passes it. */
 function ThroughputProbe() {
-  const { selectedModel, effectiveSequence, effectivePrecisions } = useGlobalFilterSelection();
+  const { selectedModel, effectiveScenario, effectivePrecisions } = useGlobalFilterSelection();
   const { selectedRunDate } = useGlobalFilterRun();
-  useThroughputData(selectedModel, effectiveSequence, effectivePrecisions, selectedRunDate);
+  useThroughputData(selectedModel, effectiveScenario, effectivePrecisions, selectedRunDate);
   return null;
 }
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
+  stubGlobal('fetch', fetchMock);
   fetchMock.mockClear();
   window.history.replaceState(null, '', '/');
 });
@@ -198,7 +199,7 @@ beforeEach(() => {
 afterEach(() => {
   if (root) act(() => root!.unmount());
   root = null;
-  vi.unstubAllGlobals();
+  unstubAllGlobals();
   setInferenceNavigationModel(undefined);
   writeUrlParams({ g_model: undefined });
   readUrlParams();
@@ -230,6 +231,14 @@ describe('resolveInferenceRoute', () => {
       resolveInferenceRoute('/infx/inference', new URLSearchParams({ g_model: Model.Kimi_K3 }))
         ?.pathname,
     ).toBe('/infx/inference');
+  });
+
+  it('stays on the bare Inference path for unofficial run links', () => {
+    for (const key of ['unofficialRun', 'unofficialrun', 'unofficialRuns', 'unofficialruns']) {
+      expect(
+        resolveInferenceRoute('/infx/inference', new URLSearchParams({ [key]: '46469440686' })),
+      ).toEqual({ page: 'inference', pathname: null, search: `${key}=46469440686` });
+    }
   });
 
   it.each([
@@ -278,7 +287,7 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
       '/infx/calculator',
       <GlobalFilterProvider
         initialModel={seed.model}
-        initialSequence={seed.sequence}
+        initialScenario={seed.sequence}
         initialPrecisions={seed.precisions}
         initialRunDate={seed.runDate}
         initialRunId={seed.runId}
@@ -292,7 +301,7 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
     expect(cachedHashes(warmed)).toEqual(
       hashes(
         availabilityKey,
-        throughputQueryOptions(Model.DeepSeek_V4_Pro, Sequence.EightK_OneK, LATEST_DATE).queryKey,
+        throughputQueryOptions(Model.DeepSeek_V4_Pro, Scenario.EightK_OneK, LATEST_DATE).queryKey,
         workflowInfoQueryOptions(LATEST_DATE).queryKey,
       ),
     );
@@ -346,7 +355,7 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
     expect(cachedHashes(warmed)).toEqual(
       hashes(
         availabilityKey,
-        throughputQueryOptions(Model.DeepSeek_V4_Pro, Sequence.EightK_OneK, LATEST_DATE).queryKey,
+        throughputQueryOptions(Model.DeepSeek_V4_Pro, Scenario.EightK_OneK, LATEST_DATE).queryKey,
         workflowInfoQueryOptions(LATEST_DATE).queryKey,
         benchmarkHistoryQueryOptions(Model.DeepSeek_V4_Pro, FIXED.isl, FIXED.osl, {
           view: 'calculator',
@@ -360,7 +369,7 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
     expect(cachedHashes(warmed)).toEqual(
       hashes(
         availabilityKey,
-        throughputQueryOptions(Model.Kimi_K3, Sequence.AgenticTraces, AGENTIC_DATE).queryKey,
+        throughputQueryOptions(Model.Kimi_K3, Scenario.AgenticTraces, AGENTIC_DATE).queryKey,
         workflowInfoQueryOptions(AGENTIC_DATE).queryKey,
       ),
     );
@@ -379,7 +388,7 @@ describe('warmInferenceRoute on a fresh dashboard mount', () => {
     // Profit routes drop remembered params, so the estimator keeps its route default.
     const profit = await warm('/infx/profit-estimator');
     expect(cachedHashes(profit)).toContain(
-      hashKey(throughputQueryOptions(Model.Kimi_K3, Sequence.AgenticTraces, AGENTIC_DATE).queryKey),
+      hashKey(throughputQueryOptions(Model.Kimi_K3, Scenario.AgenticTraces, AGENTIC_DATE).queryKey),
     );
   });
 
@@ -418,6 +427,6 @@ describe('prefetchInferenceRouteData', () => {
     expect(prefetchInferenceRouteData(client, '/infx/calculator', new URLSearchParams())).toBe(
       true,
     );
-    await vi.waitFor(() => expect(client.getQueryState(availabilityKey)?.status).toBe('error'));
+    await waitFor(() => expect(client.getQueryState(availabilityKey)?.status).toBe('error'));
   });
 });

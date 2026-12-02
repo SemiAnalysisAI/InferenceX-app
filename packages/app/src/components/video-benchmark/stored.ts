@@ -2,7 +2,6 @@ import { at, type Bundle, type Json } from './bundle';
 import type { CIArtifact } from './archive';
 import { fidelityEvidence, type FidelityBundle } from './fidelity';
 import type { ArtifactQuality, ClipQuality, UnscoredClip } from './reference-quality';
-import type { DiagnosticPair } from './diagnostic-quality';
 
 export interface StoredMedia {
   /** The sealed original. */
@@ -46,8 +45,6 @@ export interface StoredArtifact {
   unscored?: UnscoredClip[];
   /** The quality scorer could not read this artifact, so none of its clips were compared. */
   qualityUnreadable?: true;
-  /** Native single-case diagnostics retain separate media and never become performance points. */
-  diagnostics?: DiagnosticPair[];
 }
 /**
  * A verified quality attachment for one published artifact, stored apart from its immutable

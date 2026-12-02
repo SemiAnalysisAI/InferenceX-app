@@ -1,6 +1,6 @@
 import { NORMALIZED_TOKEN_REVENUE_PRICING } from '@/components/inference/token-revenue';
-import { fetchOpenRouterPricing } from '@/hooks/api/use-openrouter-pricing';
-import { getOpenRouterModelId, type Model, Sequence } from '@/lib/catalog/data-mappings';
+import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
+import { getOpenRouterModelId, type Model, Scenario } from '@/lib/catalog/data-mappings';
 import {
   validateParams as validateViewParams,
   matchesHardware,
@@ -13,7 +13,7 @@ import {
   parseMetricParam,
   parseNumberParam,
   parsePrecisionsParam,
-  parseSequenceParam,
+  parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
   parseVendorsParam,
@@ -22,7 +22,12 @@ import {
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import type { NextRequest } from 'next/server';
 
-import { rowToSequence, sequenceToIslOsl } from '@semianalysisai/inferencex-constants';
+import {
+  resolveDrafterVariant,
+  rowInDrafterVariant,
+  rowToScenario,
+  scenarioToIslOsl,
+} from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
@@ -78,7 +83,7 @@ import {
   vendorsAtOtherPrecisions,
 } from '@/components/trends/frontier-history-core';
 import { GET as getWorkflowInfo } from '@/app/api/v1/workflow-info/route';
-import { readResponse, sourceRequest } from '@/lib/views-api/source';
+import { parseDrafterParam, readResponse, sourceRequest } from '@/lib/views-api/source';
 import type { WorkflowInfoResponse } from '@/lib/api/api';
 import {
   buildImprovementWaterfall,
@@ -114,7 +119,8 @@ export function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
-    const sequence = parseSequenceParam(search.get('sequence'), Sequence.EightK_OneK);
+    const engine = parseDrafterParam(displayName, search.get('engine'));
+    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const metricConfigKey = parseMetricParam(search.get('metric'));
     const target = parseNumberParam(search.get('target'), 'target', DEFAULT_TARGET_INTERACTIVITY, {
       min: 1,
@@ -167,17 +173,22 @@ export function GET(request: NextRequest) {
       throw new ViewsApiParamError('priceSource', 'No OpenRouter price configured');
     const pricing =
       priceSource === 'openrouter'
-        ? await fetchOpenRouterPricing(pricingId!, AbortSignal.timeout(15000))
+        ? await fetchOpenRouterPricing(pricingId!)
         : NORMALIZED_TOKEN_REVENUE_PRICING;
 
-    const isAgentic = sequence === Sequence.AgenticTraces;
+    const isAgentic = scenario === Scenario.AgenticTraces;
     const interactivity = historicalInteractivityAxis(isAgentic);
-    const islOsl = sequenceToIslOsl(sequence);
-    const allRows: BenchmarkRow[] = FIXTURES_MODE
-      ? loadFixture<BenchmarkRow[]>('benchmarks').filter((row) => rowToSequence(row) === sequence)
+    const islOsl = scenarioToIslOsl(scenario);
+    const modelRows: BenchmarkRow[] = FIXTURES_MODE
+      ? loadFixture<BenchmarkRow[]>('benchmarks').filter((row) => rowToScenario(row) === scenario)
       : isAgentic
         ? await getCachedAgenticBenchmarkHistory([...dbModelKeys])
         : await getCachedBenchmarkHistory([...dbModelKeys], islOsl?.isl ?? 0, islOsl?.osl ?? 0);
+    // Same engine graph as the dashboard's Historical Trends.
+    const variant = resolveDrafterVariant(displayName, engine);
+    const allRows = modelRows.filter((row) =>
+      rowInDrafterVariant(variant, row.spec_method, row.framework),
+    );
 
     // Precision auto-resolution mirrors the dashboard's densest-precision default.
     const availablePrecisions = [...new Set(allRows.map((row) => row.precision))].toSorted();
@@ -215,7 +226,7 @@ export function GET(request: NextRequest) {
             if (!family || !familySet.has(family)) return false;
           }
           if (gpus.length > 0 || vendorSet.size > 0) {
-            const hwKey = getHardwareKey(rowToAggDataEntry(row, { modelPower: false }));
+            const hwKey = getHardwareKey(rowToAggDataEntry(row));
             if (!matchesHardware(hwKey, gpus)) return false;
             if (vendorSet.size > 0) {
               const vendor = pointVendor(hwKey);
@@ -250,7 +261,8 @@ export function GET(request: NextRequest) {
       };
       const params = {
         model: displayName,
-        sequence: sequence as string,
+        scenario: scenario as string,
+        sequence: scenario as string,
         metric: metricConfigKey,
         precisions: resolvedPrecisions,
         gpus,
@@ -452,7 +464,9 @@ export function GET(request: NextRequest) {
 
     const resolvedParams = {
       model: displayName,
-      sequence: sequence as string,
+      engine,
+      scenario: scenario as string,
+      sequence: scenario as string,
       metric: metricConfigKey,
       target,
       precisions: resolvedPrecisions,

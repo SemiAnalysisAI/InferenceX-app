@@ -13,7 +13,11 @@ import {
   type XAxisMode,
 } from './chart-data-core';
 
-import { rowToSequence } from '@semianalysisai/inferencex-constants';
+import {
+  type DrafterVariant,
+  rowToScenario,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { useQueries, useQuery } from '@tanstack/react-query';
 
 import chartDefinitions, {
@@ -68,8 +72,9 @@ import {
   type ChipBasis,
 } from '@/lib/benchmarks/chip-basis';
 import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catalog/constants';
-import { Sequence, type Model } from '@/lib/catalog/data-mappings';
+import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
+import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
 import { isPreferredVrLine, preferVrDefaultRun, VR_DEFAULT_RUN } from '../default-run-preference';
 
 export {
@@ -162,7 +167,7 @@ export function chartBenchmarkQueries({
 
 export function useChartData(
   selectedModel: Model,
-  selectedSequence: Sequence,
+  selectedScenario: Scenario,
   selectedPrecisions: string[],
   selectedYAxisMetric: string,
   selectedXAxisMetric: string | null,
@@ -196,6 +201,7 @@ export function useChartData(
   tokenBasis: TokenBasis = 'total',
   prefetchLatestRows = false,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
+  drafter: DrafterVariant | null = null,
 ) {
   const queryDate = chartBenchmarkQueryDate(selectedRunDate, latestAvailableDate, asOfRunId);
   const queries = chartBenchmarkQueries({
@@ -228,7 +234,7 @@ export function useChartData(
     allowDefaultRunPreference &&
     VR_DEFAULT_RUN.enabled &&
     selectedModel === VR_DEFAULT_RUN.model &&
-    selectedSequence === VR_DEFAULT_RUN.sequence &&
+    selectedScenario === VR_DEFAULT_RUN.sequence &&
     !queryDate &&
     !asOfRunId &&
     !compareGpuPair &&
@@ -272,7 +278,13 @@ export function useChartData(
 
   const comparisonLoading = comparisonQueries.some((q) => q.isLoading);
 
-  const loading = queryLoading || !allRows || (comparisonDates.length > 0 && comparisonLoading);
+  // Points carry modeled system power, so the chart waits for the lazily loaded model too.
+  const modelSystemPower = useSystemPowerModeler();
+  const loading =
+    queryLoading ||
+    !allRows ||
+    !modelSystemPower ||
+    (comparisonDates.length > 0 && comparisonLoading);
   const refreshing = !loading && (basePlaceholder || baseFetching);
   const error = queryError ? queryError.message : null;
 
@@ -280,8 +292,15 @@ export function useChartData(
 
   const rows = useMemo(() => {
     if (!allRows) return [];
-    const seqFilter = (r: { isl: number | null; osl: number | null; benchmark_type: string }) =>
-      rowToSequence(r) === selectedSequence;
+    const seqFilter = (r: {
+      isl: number | null;
+      osl: number | null;
+      benchmark_type: string;
+      spec_method: string;
+      framework: string;
+    }) =>
+      rowToScenario(r) === selectedScenario &&
+      rowInDrafterVariant(drafter, r.spec_method, r.framework);
     const seqFiltered = filterOverviewHistoryRows(
       allRows.filter(seqFilter),
       overviewHistoryPair?.currentConfigKey,
@@ -301,7 +320,7 @@ export function useChartData(
         overviewHistoryPair?.baselineConfigKey,
       );
       const selected =
-        selectedSequence === Sequence.AgenticTraces ? dedupeAgenticHistoryRuns(filtered) : filtered;
+        selectedScenario === Scenario.AgenticTraces ? dedupeAgenticHistoryRuns(filtered) : filtered;
       return selected.map((r) => ({
         ...r,
         date: comparisonDates[i],
@@ -311,7 +330,8 @@ export function useChartData(
     return [...mainRows, ...extraRows];
   }, [
     allRows,
-    selectedSequence,
+    selectedScenario,
+    drafter,
     comparisonDates,
     comparisonDataKey,
     selectedRunDate,
@@ -320,13 +340,20 @@ export function useChartData(
   ]);
 
   const { chartData, hardwareConfig: rawHardwareConfig } = useMemo(() => {
-    if (rows.length === 0)
+    if (rows.length === 0 || !modelSystemPower)
       return {
         chartData: [] as InferenceData[][],
         hardwareConfig: {} as HardwareConfig,
       };
-    return transformBenchmarkRows(rows, selectedPercentile, tcoBasis, tokenBasis, chipBasis);
-  }, [rows, selectedPercentile, tcoBasis, tokenBasis, chipBasis]);
+    return transformBenchmarkRows(
+      rows,
+      selectedPercentile,
+      tcoBasis,
+      tokenBasis,
+      chipBasis,
+      modelSystemPower,
+    );
+  }, [rows, selectedPercentile, tcoBasis, tokenBasis, chipBasis, modelSystemPower]);
 
   const prevHardwareConfigRef = useRef<{ key: string; config: HardwareConfig }>({
     key: '',
@@ -363,7 +390,7 @@ export function useChartData(
       (chartDefinitions as ChartDefinition[]).map((chartDef) => {
         const metricKey = selectedYAxisMetric.replace('y_', '') as YAxisMetricKey;
 
-        const isAgentic = selectedSequence === Sequence.AgenticTraces;
+        const isAgentic = selectedScenario === Scenario.AgenticTraces;
         const effectiveXMetric =
           chartDef.chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric;
         const resolved = resolveXAxisField(chartDef, selectedYAxisMetric, effectiveXMetric, {
@@ -551,7 +578,7 @@ export function useChartData(
       selectedE2eXAxisMetric,
       selectedPercentile,
       fixedSequenceStatistic,
-      selectedSequence,
+      selectedScenario,
       tokenRevenuePriceSource,
       tokenBasis,
       chipBasis,
@@ -605,7 +632,7 @@ export function useChartData(
             )
           : [];
 
-        const isAgentic = selectedSequence === Sequence.AgenticTraces;
+        const isAgentic = selectedScenario === Scenario.AgenticTraces;
 
         const { data: processedData, clippedData } = partitionChartDataByLimits(
           mappedData,
@@ -616,7 +643,7 @@ export function useChartData(
 
         return {
           model: selectedModel,
-          sequence: selectedSequence,
+          sequence: selectedScenario,
           chartDefinition,
           data: processedData,
           clippedData,
@@ -637,7 +664,7 @@ export function useChartData(
     chartData,
     loading,
     selectedModel,
-    selectedSequence,
+    selectedScenario,
     selectedYAxisMetric,
     selectedGPUs,
     userCosts,

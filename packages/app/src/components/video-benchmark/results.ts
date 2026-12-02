@@ -1,11 +1,19 @@
-import { at, generationDuration, number, rows, text, type Json } from './bundle';
+import { at, generationDuration, number, text, type Json } from './bundle';
 import { costPerGpuHour, type CostTier } from './hardware';
-import { metricValue, type VideoPoint } from './metrics';
+import { clipsPerSecond, wholeGpus, type VideoPoint } from './metrics';
 import { chipConfigKey, compareDeployments } from './deployment';
 import { engineSort } from './engines';
 import { optimizationsOf } from './optimizations';
-import { DASHBOARD_SAMPLE_FLOOR, latestVideoCells } from './points';
+import { DASHBOARD_SAMPLE_FLOOR, latestVideoCells, qualifies, RESULTS_HARDWARE } from './points';
+import { precisionOf, REFERENCE_PRECISION } from './precision';
 import type { ResultsEvidence } from './results-evidence';
+import {
+  comparePrecisions,
+  countCurvesByPrecision,
+  resolveEffectivePrecisions,
+} from '@/lib/benchmarks/default-precisions';
+import { getPrecisionLabel, PRECISION_OPTIONS, type Precision } from '@/lib/catalog/data-mappings';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   isResultsXMetric,
   isResultsYMetric,
@@ -13,16 +21,6 @@ import {
   type ResultsXMetric,
   type ResultsYMetric,
 } from './results-chart';
-
-export const RESULTS_HARDWARE = [
-  'gb200',
-  'b300',
-  'b200',
-  'mi355x',
-  'h200',
-  'h100',
-  'a100',
-] as const;
 
 /** Listed before its first matched run so readers see it is coming; other hardware appears with data. */
 const PLANNED_HARDWARE: readonly string[] = ['mi355x'];
@@ -41,11 +39,15 @@ export interface ResultsState {
   duration: number | null;
   mode: string | null;
   steps: number | null;
-  gpuCount: number | null;
   /** Limits cells to one engine; null keeps every engine. */
   engine: string | null;
   /** Also plot lossy-optimization series; they never compete for a hardware's default line. */
   lossy: boolean;
+  /**
+   * Weight precisions the reader picked, as AgentX's `i_prec`. Empty is the default: BF16 plus
+   * the named run's precisions, resolved by AgentX's `resolveEffectivePrecisions`.
+   */
+  precisions: string[];
   /** As-of execution date: each deployment's latest run measured on or before it. */
   date: string | null;
   /** Run on the selected date to view as of; null is that date's last run. */
@@ -72,9 +74,9 @@ export const DEFAULT_RESULTS_STATE: ResultsState = {
   duration: null,
   mode: null,
   steps: null,
-  gpuCount: null,
   engine: null,
   lossy: false,
+  precisions: [],
   date: null,
   run: null,
   configs: [],
@@ -99,8 +101,10 @@ export const RESULTS_QUERY_PARAMS = [
   'r_duration',
   'r_mode',
   'r_steps',
+  // Retired GPU-count filter: accepted so old links and API calls still work, then ignored.
   'r_gpus',
   'r_engine',
+  'r_prec',
   // Retired engine comparison: accepted so old links and API calls still work, then ignored.
   'r_compare',
   'r_lossy',
@@ -127,9 +131,6 @@ export const RESULTS_QUERY_PARAMS = [
   'unofficialruns',
 ] as const;
 
-/** Matches the overlay param in any case, as the other dashboards do (`?unofficialRun=` in PR links). */
-export const isUnofficialRunParam = (key: string) => /^unofficialruns?$/iu.test(key);
-
 export function parseResultsState(search: string | URLSearchParams): ResultsState {
   const s = typeof search === 'string' ? new URLSearchParams(search) : search;
   const overlay =
@@ -151,10 +152,16 @@ export function parseResultsState(search: string | URLSearchParams): ResultsStat
     duration: numeric('r_duration', null),
     mode: s.get('r_mode') || null,
     steps: numeric('r_steps', null),
-    // Retired overview controls cannot be restored by an old shared link.
-    gpuCount: null,
     engine: s.get('r_engine') || null,
     lossy: s.get('r_lossy') === '1',
+    precisions: [
+      ...new Set(
+        (s.get('r_prec') ?? '')
+          .split(',')
+          .map((precision) => precision.trim().toLowerCase())
+          .filter((precision) => (PRECISION_OPTIONS as readonly string[]).includes(precision)),
+      ),
+    ],
     date: s.get('r_date') || null,
     run: /^[1-9]\d*$/u.test(s.get('r_run') ?? '') ? s.get('r_run') : null,
     configs: [...new Set((s.get('r_configs') ?? '').split(',').filter(Boolean))].slice(
@@ -189,6 +196,7 @@ export function resultsSearch(state: ResultsState): string {
     r_steps: state.steps,
     r_engine: state.engine,
     r_lossy: state.lossy ? 1 : null,
+    r_prec: state.precisions.join(',') || null,
     r_date: state.date,
     r_run: state.run,
     r_configs: state.configs.join(',') || null,
@@ -218,7 +226,8 @@ const modelSlug = (model: string) =>
 /** Workload keys already parsed: every point of a workload shares its key, and a render reads them all. */
 const parsedWorkloads = new Map<string, Json>();
 
-function workloadIdentity(key: string | null | undefined): Json {
+/** The canonical identity a workload key encodes, { plan, semantics }; null for a key without one. */
+export function workloadIdentity(key: string | null | undefined): Json {
   if (!key) return null;
   const kept = parsedWorkloads.get(key);
   if (kept !== undefined) return kept;
@@ -241,19 +250,6 @@ export function resultMetadata(point: VideoPoint) {
   const width = number(at(generation, 'width')),
     height = number(at(generation, 'height'));
   return {
-    canonicalWorkload: Boolean(
-      text(at(plan, 'model_id')) &&
-      text(at(plan, 'model_revision')) &&
-      positive(width) &&
-      positive(height) &&
-      positive(generationDuration(generation)) &&
-      positive(number(at(generation, 'fps'))) &&
-      positive(number(at(generation, 'num_inference_steps'))) &&
-      rows(at(plan, 'cases')).length > 0 &&
-      rows(at(plan, 'cases')).every(
-        (c) => text(at(c, 'prompt')) && Number.isInteger(number(at(c, 'seed'))),
-      ),
-    ),
     model: text(at(plan, 'model_id')) || point.model,
     resolution: positive(width) && positive(height) ? `${width}×${height}` : null,
     duration: generationDuration(generation) ?? point.durationSeconds,
@@ -263,9 +259,17 @@ export function resultMetadata(point: VideoPoint) {
     mode: point.results?.mode ?? (text(at(generation, 'mode')) || text(at(plan, 'mode')) || null),
     engine: point.results?.engine ?? null,
     optimizations: optimizationsOf(point),
+    precision: precisionOf(point),
     date: point.observedAt?.slice(0, 10) ?? null,
   };
 }
+
+/** "FP8" beside a cell served in another precision than the BF16 reference; null for BF16. */
+export function precisionTag(point: Pick<VideoPoint, 'results'>): string | null {
+  const precision = precisionOf(point);
+  return precision === REFERENCE_PRECISION ? null : getPrecisionLabel(precision as Precision);
+}
+
 /** The selected workload in one line: model, resolution, duration, fps, steps and mode. */
 export function workloadSummary(point: VideoPoint, stepsUnit: string): string {
   const metadata = resultMetadata(point);
@@ -302,25 +306,22 @@ export interface ResultCell {
 }
 function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
   const metadata = resultMetadata(point);
-  const clipsPerSecond =
-    positive(point.valid) && positive(point.wallSeconds) ? point.valid / point.wallSeconds : null;
+  const perSecond = clipsPerSecond(point);
   const videoSecondsPerSecond = positive(point.videoSecondsPerHour)
     ? point.videoSecondsPerHour / 3600
     : null;
-  const energy = metricValue(point, 'kjPerVideo', { tier: state.costTier });
-  const joulesPerClip = energy === null ? null : energy * 1000;
+  const joulesPerClip = positive(point.energyKj) ? point.energyKj * 1000 : null;
   const cost = (gpuCount: number | null): ResultCost | null => {
     const hourly = point.hardwareKey ? costPerGpuHour(point.hardwareKey, state.costTier) : null;
     if (
-      !positive(gpuCount) ||
-      !Number.isSafeInteger(gpuCount) ||
+      !wholeGpus(gpuCount) ||
       (positive(point.participating) && gpuCount < point.participating) ||
       hourly === null ||
-      clipsPerSecond === null
+      perSecond === null
     )
       return null;
     const perHour = gpuCount * hourly,
-      perVideo = perHour / (clipsPerSecond * 3600);
+      perVideo = perHour / (perSecond * 3600);
     return {
       perVideo,
       perVideoSecond: positive(point.videoSecondsPerHour)
@@ -340,7 +341,7 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
     overlay: point.runId === state.unofficialRun,
     point,
     metadata,
-    clipsPerSecond,
+    clipsPerSecond: perSecond,
     videoSecondsPerSecond,
     joulesPerClip,
     joulesPerFrame:
@@ -368,6 +369,19 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
 const values = <T extends string | number>(items: (T | null)[]) => [
   ...new Set(items.filter((x): x is T => x !== null)),
 ];
+/**
+ * Chip configs in selection order, keeping only the first selected engine on each GPU, so
+ * Chip config history never puts two serving engines on one GPU.
+ */
+export function oneEnginePerGpu<T extends { point: VideoPoint }>(configs: readonly T[]): T[] {
+  const engines = new Map<string | null, string | null>();
+  return configs.filter(({ point }) => {
+    const engine = point.results?.engine ?? null;
+    if (!engines.has(point.hardwareKey)) engines.set(point.hardwareKey, engine);
+    return engines.get(point.hardwareKey) === engine;
+  });
+}
+
 /** Newest cell per workload, hardware, deployment and concurrency; engines never replace each other. */
 const latest = (input: VideoPoint[]) =>
   [...Map.groupBy(input, (point) => point.workloadKey).values()].flatMap(latestVideoCells);
@@ -390,20 +404,6 @@ function workloadRuns(points: readonly VideoPoint[]): ResultsRun[] {
   return [...first]
     .toSorted(([a, aAt], [b, bAt]) => aAt.localeCompare(bAt) || Number(a) - Number(b))
     .map(([id, observed]) => ({ id, date: observed.slice(0, 10) }));
-}
-
-function qualifies(p: VideoPoint): boolean {
-  return Boolean(
-    RESULTS_HARDWARE.some((key) => key === p.hardwareKey) &&
-    p.workloadKey &&
-    resultMetadata(p).canonicalWorkload &&
-    p.concurrency === 1 &&
-    p.scheduled === 20 &&
-    p.samples >= DASHBOARD_SAMPLE_FLOOR &&
-    positive(p.valid) &&
-    p.valid >= DASHBOARD_SAMPLE_FLOOR &&
-    p.status === 'complete',
-  );
 }
 
 /** Workload keys, the one most hardware types cover first. */
@@ -445,20 +445,25 @@ export function resultProjection(
         // The plan's model, as the workload selector names it.
         slug: modelSlug(resultMetadata(point).model),
       });
-  const matchesFilters = (p: VideoPoint) => {
+  const matchesWorkload = (p: VideoPoint) => {
     const m = resultMetadata(p);
     return (
       (!state.model || m.model === state.model) &&
       (!state.resolution || m.resolution === state.resolution) &&
       (state.duration === null || m.duration === state.duration) &&
       (!state.mode || m.mode === state.mode) &&
-      (state.steps === null || m.steps === state.steps) &&
-      (!state.engine || m.engine === state.engine)
+      (state.steps === null || m.steps === state.steps)
     );
   };
-  const matches = qualified.filter(matchesFilters);
-  const namedMatches = named.filter(matchesFilters);
-  const preferred = byCoverage(matches.length > 0 ? matches : namedMatches)[0] ?? null;
+  const matchesEngine = (p: VideoPoint) =>
+    !state.engine || resultMetadata(p).engine === state.engine;
+  // The engine has no say in which workload is selected; it only narrows that workload's
+  // cells. Otherwise picking an engine could move the page to a workload that lacks the others.
+  const candidates = qualified.filter(matchesWorkload);
+  const namedCandidates = named.filter(matchesWorkload);
+  const preferred = byCoverage(candidates.length > 0 ? candidates : namedCandidates)[0] ?? null;
+  const matches = candidates.filter(matchesEngine);
+  const namedMatches = namedCandidates.filter(matchesEngine);
   // A model slug is the readable selector of that model's best-covered official workload. It
   // ignores the filters, so a link keeps its workload when they change. Every other workload,
   // including one only a named run publishes, shares a point ID.
@@ -469,15 +474,38 @@ export function resultProjection(
       ? preferred
       : (available.find((point) => point.id === state.workload)?.workloadKey ??
         slugged(state.workload));
+  // Precision narrows the workload's cells as AgentX's selector does, never which workload is
+  // selected: BF16 unless the reader picks, plus a named run's own precisions so it still shows.
+  const workloadCells = available.filter((p) => p.workloadKey === workloadKey);
+  const availablePrecisions = values(workloadCells.map(precisionOf)).toSorted(comparePrecisions);
+  const precisions = resolveEffectivePrecisions({
+    selectedPrecisions: state.precisions,
+    availablePrecisions,
+    curveCounts: countCurvesByPrecision(
+      workloadCells.map((p) => ({
+        precision: precisionOf(p),
+        hardware: p.hardwareKey ?? '',
+        framework: resultMetadata(p).engine ?? '',
+        spec_method: '',
+        disagg: false,
+      })),
+    ),
+    unofficialPrecisions: named.filter((p) => p.workloadKey === workloadKey).map(precisionOf),
+    explicit: state.precisions.length > 0,
+    modelDefaultPrecisions: [REFERENCE_PRECISION],
+  });
+  const matchesPrecision = (p: VideoPoint) => precisions.includes(precisionOf(p));
   const official = matches.filter(
-    (p) => p.workloadKey === workloadKey && p.runId !== state.unofficialRun,
+    (p) => p.workloadKey === workloadKey && p.runId !== state.unofficialRun && matchesPrecision(p),
   );
   const runs = workloadRuns(official);
   const chipConfigs = [...new Map(official.map((p) => [chipConfigKey(p), p]))]
     .map(([key, point]) => ({ key, point }))
     .toSorted((a, b) => compareDeployments(a.point, b.point) || a.key.localeCompare(b.key));
   // A key this workload does not offer (an old share link) compares nothing, so the run shows.
-  const configs = state.configs.filter((key) => chipConfigs.some((config) => config.key === key));
+  const configs = oneEnginePerGpu(
+    state.configs.flatMap((key) => chipConfigs.filter((config) => config.key === key)),
+  ).map(({ key }) => key);
   const comparedRuns = Map.groupBy(
     official.filter((p) => {
       const date = p.observedAt?.slice(0, 10) ?? '';
@@ -493,7 +521,10 @@ export function resultProjection(
     ...[...comparedRuns.values()].flatMap(latest),
     ...latest(
       namedMatches.filter(
-        (p) => p.workloadKey === workloadKey && configs.includes(chipConfigKey(p)),
+        (p) =>
+          p.workloadKey === workloadKey &&
+          configs.includes(chipConfigKey(p)) &&
+          matchesPrecision(p),
       ),
     ),
   ].map((p) => resultCell(p, state));
@@ -507,33 +538,31 @@ export function resultProjection(
   const common = matches.filter(
     (p) =>
       p.workloadKey === workloadKey &&
+      matchesPrecision(p) &&
       !state.hidden.includes(p.hardwareKey ?? '') &&
       (p.runId === state.unofficialRun || shownRuns.has(p.runId)),
   );
-  const deploymentCells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
+  const cells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
     resultCell(p, state),
   );
-  const cells = deploymentCells.filter(
-    (p) => state.gpuCount === null || p.point.participating === state.gpuCount,
-  );
-  const overlayDeploymentCells = latest(
+  const overlayCells = latest(
     namedMatches.filter(
-      (p) => p.workloadKey === workloadKey && !state.hidden.includes(p.hardwareKey ?? ''),
+      (p) =>
+        p.workloadKey === workloadKey &&
+        matchesPrecision(p) &&
+        !state.hidden.includes(p.hardwareKey ?? ''),
     ),
   ).map((p) => resultCell(p, state));
-  const overlayCells = overlayDeploymentCells.filter(
-    (cell) => state.gpuCount === null || cell.point.participating === state.gpuCount,
-  );
+  // The other workloads' cells; the selected workload's are `cells`.
   const workloadMix = latest(
     qualified.filter((point) => {
       const m = resultMetadata(point);
       return (
+        point.workloadKey !== workloadKey &&
         (!state.model || m.model === state.model) &&
         (!state.engine || m.engine === state.engine) &&
-        (point.workloadKey === workloadKey
-          ? shownRuns.has(point.runId)
-          : state.date === null || day === null || (m.date !== null && m.date <= day)) &&
-        (state.gpuCount === null || point.participating === state.gpuCount) &&
+        matchesPrecision(point) &&
+        (state.date === null || day === null || (m.date !== null && m.date <= day)) &&
         !state.hidden.includes(point.hardwareKey ?? '') &&
         point.runId !== state.unofficialRun
       );
@@ -547,11 +576,12 @@ export function resultProjection(
     },
     cells,
     overlayCells,
-    deploymentCells,
-    overlayDeploymentCells,
-    allCells: deploymentCells,
     workloadMix,
     workloadKey,
+    /** Each available workload's compact key (its options.workloads key), by canonical key. */
+    compactWorkloadKeys: new Map([...workloads].map(([canonical, { key }]) => [canonical, key])),
+    /** The precisions shown: the reader's valid picks, else the resolved default. */
+    precisions,
     runs,
     run,
     chipConfigs,
@@ -568,6 +598,7 @@ export function resultProjection(
       engines: values(
         available.filter((p) => p.workloadKey === workloadKey).map((p) => resultMetadata(p).engine),
       ).toSorted((a, b) => engineSort(a) - engineSort(b)),
+      precisions: availablePrecisions,
       dates: values(runs.map((r) => r.date)),
       workloads: [...workloads]
         .filter(([, w]) => !state.model || w.model === state.model)

@@ -1,6 +1,6 @@
-// @vitest-environment jsdom
+// @test-environment jsdom
 import * as d3 from 'd3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import {
   fitPillSegments,
@@ -576,6 +576,73 @@ describe('pills keep clear of other series', () => {
     const node = zoomGroup.select<SVGGElement>('.line-label').node()!;
     expect(node.style.opacity).toBe('0');
     expect(node.dataset.visible).toBe('0');
+  });
+});
+
+const curves = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    placement(`hw${index}`, 30 + index * 30, 150, `HW${index}`),
+  );
+
+describe('labelEverySeries names every curve', () => {
+  it('shows a pill for each of many crowded curves, inside the plot', () => {
+    const labels = curves(10);
+    const { zoomGroup } = renderChart();
+    renderLineLabels(zoomGroup, labels, {
+      seriesAttribute: 'data-hw-key',
+      occluders: stripes(0, 300),
+      labelEverySeries: true,
+    });
+
+    const nodes = zoomGroup.selectAll<SVGGElement, unknown>('.line-label').nodes();
+    expect(nodes).toHaveLength(10);
+    for (const node of nodes) {
+      expect(node.style.opacity).not.toBe('0');
+      expect(Object.hasOwn(node.dataset, 'placementHidden')).toBe(false);
+    }
+    for (const { key } of labels) expectInsidePlot(pillBox(zoomGroup, key));
+  });
+
+  it('keeps every pill after a zoom update', () => {
+    const labels = curves(10);
+    const { zoomGroup } = renderChart();
+    const options = {
+      seriesAttribute: 'data-hw-key',
+      occluders: stripes(0, 300),
+      labelEverySeries: true,
+    };
+    renderLineLabels(zoomGroup, labels, options);
+    updateRenderedLineLabels(zoomGroup, labels, options);
+    const hidden = zoomGroup
+      .selectAll<SVGGElement, unknown>('.line-label')
+      .nodes()
+      .filter((node) => node.style.opacity === '0');
+    expect(hidden).toHaveLength(0);
+  });
+
+  it('leaves a curve anchored outside the plot unlabeled', () => {
+    const { zoomGroup } = renderChart();
+    renderLineLabels(zoomGroup, [placement('offscreen', 600, 150, 'Off')], {
+      seriesAttribute: 'data-hw-key',
+      occluders: stripes(0, 300),
+      labelEverySeries: true,
+    });
+    const node = zoomGroup.select<SVGGElement>('.line-label').node()!;
+    expect(node.style.opacity).toBe('0');
+  });
+
+  it('still hides blocked pills without the option', () => {
+    const labels = curves(8);
+    const { zoomGroup } = renderChart();
+    renderLineLabels(zoomGroup, labels, {
+      seriesAttribute: 'data-hw-key',
+      occluders: stripes(0, 300),
+    });
+    const hidden = zoomGroup
+      .selectAll<SVGGElement, unknown>('.line-label')
+      .nodes()
+      .filter((node) => node.style.opacity === '0');
+    expect(hidden).toHaveLength(labels.length);
   });
 });
 

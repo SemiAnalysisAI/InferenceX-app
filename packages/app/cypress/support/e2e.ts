@@ -1,11 +1,18 @@
-import 'cypress-axe';
-
 import type { AvailabilityRow } from '@/lib/api/api';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 
 import { registerScatterPointsQuery } from './scatter-points';
 
 registerScatterPointsQuery();
+
+// Chromium reports "ResizeObserver loop completed with undelivered notifications" when a
+// ResizeObserver callback (Floating UI's autoUpdate, under every Radix popover) changes layout
+// that is observed in the same frame. It is a benign notice, not a page error, and it fires
+// nondeterministically when a select opens inside another popover. Ignore only that message.
+Cypress.on('uncaught:exception', (error) => {
+  if (/ResizeObserver loop/.test(error.message)) return false;
+  return undefined;
+});
 
 let suppressLaunchModal = true;
 let suppressTelemetryTutorial = true;
@@ -42,7 +49,7 @@ Cypress.on('window:before:load', (win) => {
   try {
     if (suppressLaunchModal) {
       win.localStorage.setItem(
-        'inferencex-tpuv7-agentx-multiple-model-modal-dismissed',
+        'inferencex-trainium3-agentx-modal-dismissed',
         String(win.Date.now()),
       );
     }
@@ -51,6 +58,27 @@ Cypress.on('window:before:load', (win) => {
     }
   } catch {}
 });
+
+/**
+ * The app's queries retry a failure once, after a 1s `setTimeout`, before rendering their error.
+ * Fakes the page's timeouts while `trigger` runs and advances them until `errorSelector` shows,
+ * then fires the timeouts due within another second and returns the page to real timers.
+ */
+export function fastForwardQueryRetry(errorSelector: string, trigger: () => void): void {
+  cy.clock(Date.now(), ['setTimeout', 'clearTimeout']).then((clock) => {
+    trigger();
+    cy.get('body').should(($body) => {
+      clock.tick(200);
+      expect($body.find(errorSelector).filter(':visible'), errorSelector).to.have.length.at.least(
+        1,
+      );
+    });
+    cy.then(() => {
+      clock.tick(1000);
+      clock.restore();
+    });
+  });
+}
 
 export function unlockAgenticGate(win: Window): void {
   try {

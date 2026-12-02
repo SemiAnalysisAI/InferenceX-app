@@ -7,9 +7,9 @@ import { compareChipPageLink } from '@/lib/compare/compare-chip-link';
 import { JsonLd } from '@/components/seo/json-ld';
 import { comparisonScenarioForModel } from '@/lib/compare/compare-agentx';
 import {
-  isAgenticSequence,
+  isAgenticScenario,
   type ScenarioSegment,
-  sequenceForScenarioSegment,
+  scenarioForSegment,
 } from '@/lib/compare/compare-scenario-route';
 import { languageAlternates } from '@/lib/i18n/i18n';
 import {
@@ -35,13 +35,15 @@ import {
   getComparePageDerivedData,
   initialCompareBenchmarkRows,
 } from '@/lib/compare/compare-page-data.server';
+import { getPrerenderedCompareParams } from '@/lib/compare/compare-availability';
+import { perDollarPngVersion } from '@/lib/compare/per-dollar-png';
 
 import ComparePerDollarPageClient from './page-client';
 
 export const revalidate = 86400;
 
-export function generateStaticParams(): { slug: string }[] {
-  return [];
+export function generateStaticParams(): Promise<{ slug: string }[]> {
+  return getPrerenderedCompareParams();
 }
 
 export interface ScenarioOptions {
@@ -109,9 +111,9 @@ export async function renderPerDollarPage(slug: string, { scenarioSegment }: Sce
     permanentRedirect(scenarioPath(canonical, scenarioSegment));
   }
 
-  const pathSequence = scenarioSegment ? sequenceForScenarioSegment(scenarioSegment) : null;
+  const pathScenario = scenarioSegment ? scenarioForSegment(scenarioSegment) : null;
   const {
-    sequence: effectiveSequence,
+    sequence: effectiveScenario,
     precision: effectivePrecision,
     summaryA,
     summaryB,
@@ -125,14 +127,16 @@ export async function renderPerDollarPage(slug: string, { scenarioSegment }: Sce
     parsed.model.dbKeys,
     parsed.a,
     parsed.b,
-    pathSequence,
+    pathScenario,
     null,
     comparisonScenarioForModel(parsed.model).sequence,
   );
+  // Reuses the cached pair read above (the scenario pages read the default scenario once more).
+  const heroImageVersion = await perDollarPngVersion(parsed);
 
   const routePath = scenarioPath(canonical, scenarioSegment);
   const url = `${SITE_URL}${routePath}`;
-  const imageUrl = `${url}/performance-per-dollar.png`;
+  const imageUrl = `${SITE_URL}/compare-per-dollar/${canonical}/performance-per-dollar.png`;
   const jsonLd = buildJsonLd(
     'per-dollar',
     parsed.model,
@@ -179,15 +183,15 @@ export async function renderPerDollarPage(slug: string, { scenarioSegment }: Sce
         label={label}
         modelLabel={parsed.model.label}
         defaultModel={parsed.model.displayName}
-        defaultSequence={effectiveSequence}
+        defaultScenario={effectiveScenario}
         defaultPrecision={effectivePrecision}
         ssrTableData={{ defaultTargets, ssrRows, interactivityRange }}
         initialBenchmarkRows={initialCompareBenchmarkRows(
           initialPairBenchmarkRows,
-          effectiveSequence,
+          effectiveScenario,
         )}
         narrative={narrative}
-        agenticIntro={isAgenticSequence(effectiveSequence) ? AGENTIC_SCENARIO_INTRO : null}
+        agenticIntro={isAgenticScenario(effectiveScenario) ? AGENTIC_SCENARIO_INTRO : null}
         aLabel={aLabel}
         bLabel={bLabel}
         aVendor={aMeta?.vendor ?? ''}
@@ -198,6 +202,7 @@ export async function renderPerDollarPage(slug: string, { scenarioSegment }: Sce
         aCostPerGpuHr={aCostPerGpuHr}
         bCostPerGpuHr={bCostPerGpuHr}
         heroImageSrc={`/compare-per-dollar/${canonical}/performance-per-dollar.png`}
+        heroImageVersion={heroImageVersion}
       />
     </>
   );

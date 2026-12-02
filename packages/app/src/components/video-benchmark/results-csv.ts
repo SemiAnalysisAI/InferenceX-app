@@ -1,7 +1,9 @@
 import type { resultProjection, ResultCell } from './results';
 
 /** One row per selected official or named cell. Values come from the overview projection. */
-export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
+export function resultCsvRows(
+  projection: Pick<ReturnType<typeof resultProjection>, 'cells' | 'overlayCells' | 'state'>,
+) {
   const row = (cell: ResultCell) => {
     const { point, metadata, evidence } = cell;
     return {
@@ -20,6 +22,7 @@ export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
       hardware_name: point.hardwareName,
       engine: metadata.engine,
       optimizations: metadata.optimizations.join('+') || null,
+      precision: metadata.precision,
       mode: metadata.mode,
       resolution: metadata.resolution,
       duration_s: metadata.duration,
@@ -74,6 +77,7 @@ export const RESULT_CSV_COLUMNS = [
   'hardware_name',
   'engine',
   'optimizations',
+  'precision',
   'mode',
   'resolution',
   'duration_s',

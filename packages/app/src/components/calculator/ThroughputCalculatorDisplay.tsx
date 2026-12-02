@@ -44,9 +44,11 @@ import {
   includesJalapenoResult,
   includesVeraRubinResult,
   includesTpuv7Result,
+  includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -67,18 +69,24 @@ import { ModelLogo } from '@/components/ui/model-logo';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Percentile,
-  Sequence,
+  Scenario,
   type Model,
   type Precision,
   getModelLabel,
   getPrecisionLabel,
-  getSequenceLabel,
+  getScenarioLabel,
 } from '@/lib/catalog/data-mappings';
-import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
+import {
+  getGpuSpecs,
+  getHardwareConfig,
+  getModelSortIndex,
+  hasInternalOwnerCost,
+} from '@/lib/catalog/constants';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useUrlState } from '@/hooks/useUrlState';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
+import { useDraftNumberInput } from '@/hooks/useDraftNumberInput';
 
 import { exportToCsv } from '@/lib/export/csv-export';
 import { calculatorChartToCsv } from '@/lib/export/csv-export-helpers';
@@ -163,6 +171,11 @@ export function resolveCalculatorTargetInputValue(
   return isEditing ? editingValue : String(effectiveTarget);
 }
 
+function parseCalculatorTarget(raw: string): number | null {
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 export function resolveCalculatorBarSelection(
   intent: { resultsKey: string; selected: Set<string> } | null,
   resultsKey: string,
@@ -208,7 +221,7 @@ const STRINGS = {
     tokenTypePlaceholder: 'Token type',
     tcoBasisLabel: 'TCO Basis',
     tcoBasisTooltip:
-      'Choose External customer pricing or Internal owner cost. Internal only changes hardware with a separate owner cost, currently TPUv7.',
+      'Choose External customer pricing or Internal owner cost. Internal only changes hardware with a separate owner cost, currently TPUv7 and Trainium3.',
     metricLabel: 'Metric',
     metricTooltip:
       'The comparison metric shown in the chart. Throughput (tok/s/chip), power efficiency (tok/s/MW), or cost per million tokens.',
@@ -272,7 +285,7 @@ const STRINGS = {
     tokenTypePlaceholder: 'token 类型',
     tcoBasisLabel: 'TCO 口径',
     tcoBasisTooltip:
-      '选择按外部客户价格还是内部持有成本计算 TCO。只有另有内部持有成本的硬件才会受影响，目前仅 TPUv7。',
+      '选择按外部客户价格还是内部持有成本计算 TCO。只有另有内部持有成本的硬件才会受影响，目前仅 TPUv7 和 Trainium3。',
     metricLabel: '指标',
     metricTooltip:
       '图表中显示的比较指标。吞吐量（tok/s/chip）、能效（tok/s/MW）或每百万 token 成本。',
@@ -371,7 +384,7 @@ export default function ThroughputCalculatorDisplay({ routeModel }: { routeModel
       {(urlSeed) => (
         <GlobalFilterProvider
           initialModel={urlSeed.model}
-          initialSequence={urlSeed.sequence}
+          initialScenario={urlSeed.sequence}
           initialPrecisions={urlSeed.precisions}
           initialRunDate={urlSeed.runDate}
           initialRunId={urlSeed.runId}
@@ -394,14 +407,20 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
   const {
     selectedModel,
-    effectiveSequence: selectedSequence,
+    effectiveScenario: selectedScenario,
     effectivePrecisions: selectedPrecisions,
     tcoBasis,
     chipBasis,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const scenarioShowsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedSequence, setSelectedPrecisions, setChipBasis } =
-    useGlobalFilterActions();
+  const {
+    setSelectedModel,
+    setSelectedModelDrafter,
+    setSelectedScenario,
+    setSelectedPrecisions,
+    setChipBasis,
+  } = useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'calculator' }),
@@ -412,15 +431,13 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     [chipBasisControl],
   );
   const { selectedRunDate, selectedRunId } = useGlobalFilterRun();
-  const { availablePrecisions, availableSequences, availableModels } =
+  const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
     useGlobalFilterAvailability();
   const { availableRuns } = useGlobalFilterWorkflow();
   const mode = 'interactivity_to_throughput' as const;
   const [costProvider, setCostProvider] = useState<CostProvider>('costh');
   const [costType, setCostType] = useState<CostType>('total');
   const [requestedTargetValue, setRequestedTargetValue] = useState<number>(35);
-  const [inputValue, setInputValue] = useState<string>('35');
-  const [isTargetInputFocused, setIsTargetInputFocused] = useState(false);
   const [barMetric, setBarMetric] = useState<BarMetric>('throughput');
   const [selectedPercentile, setSelectedPercentile] = useState<Percentile>(initialPercentile);
   const [mwInput, setMwInput] = useState<string>(() => readUrlParams().c_mw ?? DEFAULT_FLEET_MW);
@@ -467,7 +484,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     ranges,
     getResults,
     getOverlayResults,
-    loading,
+    loading: throughputLoading,
     error: throughputError,
     hasData,
     hasOverlayData,
@@ -475,7 +492,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     overlayAvailableHwKeys,
   } = useThroughputData(
     selectedModel,
-    selectedSequence,
+    selectedScenario,
     selectedPrecisions,
     selectedRunDate,
     overlayInput,
@@ -486,10 +503,14 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     tcoBasis,
     false,
     chipBasis,
+    selectedDrafter,
   );
   const error = throughputError;
+  // Until availability settles the precision/sequence may still change, so rows that match the
+  // provisional selection would flash an empty chart and collapse the cost panel for a frame.
+  const loading = throughputLoading || !availabilitySettled;
 
-  const isAgenticSequence = selectedSequence === Sequence.AgenticTraces;
+  const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
   const featureGateUnlocked = useFeatureGate();
   const percentileLabel = selectedPercentile.toUpperCase();
 
@@ -509,7 +530,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   }, [mwInput]);
 
-  const selectionKey = `${selectedModel}|${selectedSequence}|${[...selectedPrecisions]
+  const selectionKey = `${selectedModel}|${selectedScenario}|${[...selectedPrecisions]
     .toSorted()
     .join(',')}|${selectedRunDate}|${[...availableHwKeys].toSorted().join(',')}`;
 
@@ -573,10 +594,12 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
   const barResults = useMemo(
     () =>
-      [...results, ...overlayResults].filter(
-        (result) => barMetric !== 'power' || getGpuSpecs(result.hwKey).power > 0,
-      ),
-    [results, overlayResults, barMetric],
+      [...results, ...overlayResults].filter((result) => {
+        if (barMetric === 'power') return getGpuSpecs(result.hwKey).power > 0;
+        if (barMetric === 'cost') return getGpuSpecs(result.hwKey, tcoBasis)[costProvider] > 0;
+        return true;
+      }),
+    [results, overlayResults, barMetric, costProvider, tcoBasis],
   );
   const showsJalapenoPreview = useMemo(
     () => includesJalapenoResult(results.map((result) => result.hwKey)),
@@ -588,6 +611,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   );
   const showsTpuv7Preview = useMemo(
     () => includesTpuv7Result(results.map((result) => result.hwKey)),
+    [results],
+  );
+  const showsTrainium3Preview = useMemo(
+    () => includesTrainium3Result(results.map((result) => result.hwKey)),
     [results],
   );
   const barResultsKey = useMemo(
@@ -612,37 +639,11 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
   const currentRange = ranges.interactivity;
 
-  const handleSliderChange = useCallback((value: number) => {
-    setRequestedTargetValue(value);
-    setInputValue(String(value));
-  }, []);
-
-  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(e.target.value);
-    const parsed = parseFloat(e.target.value);
-    if (!isNaN(parsed) && parsed >= 0) {
-      setRequestedTargetValue(parsed);
-    }
-  }, []);
-
-  const handleInputFocus = useCallback(() => {
-    setInputValue(String(targetValue));
-    setIsTargetInputFocused(true);
-  }, [targetValue]);
-
-  const handleInputBlur = useCallback(() => {
-    const parsed = parseFloat(inputValue);
-    if (isNaN(parsed) || parsed < 0) {
-      setInputValue(String(targetValue));
-    } else {
-      const { min, max } = ranges.interactivity;
-      const clamped = Math.max(min, Math.min(max, parsed));
-      setRequestedTargetValue(clamped);
-      setInputValue(String(clamped));
-    }
-    setIsTargetInputFocused(false);
-    track('calculator_target_set', { mode, value: targetValue });
-  }, [inputValue, targetValue, mode, ranges.interactivity]);
+  const targetInput = useDraftNumberInput(targetValue, parseCalculatorTarget, (next, source) => {
+    const clamped = Math.max(currentRange.min, Math.min(currentRange.max, next));
+    setRequestedTargetValue(clamped);
+    if (source === 'blur') track('calculator_target_set', { mode, value: clamped });
+  });
 
   const handleCostProviderChange = useCallback((value: string) => {
     setCostProvider(value as CostProvider);
@@ -662,14 +663,22 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     },
     [setSelectedModel],
   );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
+  );
 
-  const handleSequenceChange = useCallback(
+  const handleScenarioChange = useCallback(
     (value: string) => {
       setVisibilityIntent(null);
-      setSelectedSequence(value as Sequence);
+      setSelectedScenario(value as Scenario);
       track('calculator_sequence_selected', { sequence: value });
     },
-    [setSelectedSequence],
+    [setSelectedScenario],
   );
 
   const handlePrecisionChange = useCallback(
@@ -914,7 +923,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
           targetValue,
           costType,
           costProvider,
-          isAgenticSequence ? selectedPercentile : undefined,
+          isAgenticScenario ? selectedPercentile : undefined,
         )
       : getChartTitle(
           barMetric,
@@ -922,7 +931,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
           targetValue,
           costType,
           costProvider,
-          isAgenticSequence ? selectedPercentile : undefined,
+          isAgenticScenario ? selectedPercentile : undefined,
         );
   const chartTitle = totalChipBasis
     ? (withTotalChipQualifier(baseChartTitle.title, locale) ?? baseChartTitle.title)
@@ -950,22 +959,22 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   }
 
   const showsTcoBasis =
-    scenarioShowsTcoBasis && barResults.some((r) => r.hwKey.split('_')[0] === 'tpuv7');
+    scenarioShowsTcoBasis && barResults.some((r) => hasInternalOwnerCost(r.hwKey));
 
   const secondaryConfig = (
     <>
       <ScenarioSelector
         id="calc-sequence"
         data-testid="calc-sequence-selector"
-        value={selectedSequence}
-        onChange={handleSequenceChange}
+        value={selectedScenario}
+        onChange={handleScenarioChange}
         open={openDropdown === 'sequence'}
         onOpenChange={handleDropdownOpenChange('sequence')}
-        onOptionIntent={(sequence) => warmThroughputChange({ sequence })}
-        availableSequences={availableSequences}
+        onOptionIntent={(scenario) => warmThroughputChange({ sequence: scenario })}
+        availableScenarios={availableScenarios}
         model={selectedModel}
       />
-      {isAgenticSequence && featureGateUnlocked && (
+      {isAgenticScenario && featureGateUnlocked && (
         <PercentileSelector
           id="calc-percentile"
           data-testid="calc-percentile-selector"
@@ -1008,7 +1017,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
             onChange={(values) => {
               const next = values[0];
               if (!next) return;
-              if (interceptLockedTier(next)) return;
+              if (interceptLockedTier(next)) return false;
               handleCostProviderChange(next);
             }}
             open={openDropdown === 'costProvider'}
@@ -1075,13 +1084,15 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <ControlPanel
                 legend={t.benchmarkGroup}
                 className="md:grid-cols-2 lg:flex lg:flex-wrap lg:items-start"
               >
                 <div className="min-w-0 lg:grow">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="calc-model"
                     data-testid="calc-model-selector"
                     value={selectedModel}
@@ -1143,12 +1154,12 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           <LabelWithTooltip
                             htmlFor="calc-target"
                             label={
-                              isAgenticSequence
+                              isAgenticScenario
                                 ? t.targetAgenticLabel(percentileLabel)
                                 : t.targetLabel
                             }
                             tooltip={
-                              isAgenticSequence
+                              isAgenticScenario
                                 ? t.targetAgenticTooltip(percentileLabel)
                                 : t.targetTooltip
                             }
@@ -1172,27 +1183,23 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                         </div>
                         <RangeField
                           label={
-                            isAgenticSequence
+                            isAgenticScenario
                               ? t.targetAgenticLabel(percentileLabel)
                               : t.targetLabel
                           }
                           min={currentRange.min}
                           max={currentRange.max}
-                          value={targetValue}
-                          onSliderChange={handleSliderChange}
+                          value={targetInput.sliderValue}
+                          onSliderChange={(next) => {
+                            targetInput.discardDraft();
+                            setRequestedTargetValue(next);
+                          }}
                           onSliderCommit={() =>
                             track('calculator_target_slider_set', { mode, value: targetValue })
                           }
                           input={{
                             id: 'calc-target',
-                            value: resolveCalculatorTargetInputValue(
-                              inputValue,
-                              targetValue,
-                              isTargetInputFocused,
-                            ),
-                            onFocus: handleInputFocus,
-                            onChange: handleInputChange,
-                            onBlur: handleInputBlur,
+                            ...targetInput.input,
                           }}
                         />
                       </div>
@@ -1207,7 +1214,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
       {loading && (
         <section aria-hidden="true">
-          <Card className="h-56 lg:h-55">
+          <Card className="h-51.5 md:h-48.5 lg:h-43.5">
             <Skeleton className="size-full" />
           </Card>
         </section>
@@ -1238,7 +1245,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
               analyticsPrefix="calculator"
               analyticsContext={selectionAnalyticsContext({
                 model: selectedModel,
-                sequence: selectedSequence,
+                sequence: selectedScenario,
                 precisions: selectedPrecisions,
                 gpuCount: visibleHwKeys.size,
               })}
@@ -1265,7 +1272,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                   const captionContent = (
                     <>
                       {chartHeading}
-                      {(showsJalapenoPreview || showsVeraRubinPreview || showsTpuv7Preview) && (
+                      {(showsJalapenoPreview ||
+                        showsVeraRubinPreview ||
+                        showsTpuv7Preview ||
+                        showsTrainium3Preview) && (
                         <div className="mt-3 space-y-1">
                           {showsJalapenoPreview && (
                             <JalapenoOfficialPreviewNotice variant="inline" />
@@ -1274,6 +1284,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                             <VeraRubinOfficialPreviewNotice variant="inline" />
                           )}
                           {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice variant="inline" />}
+                          {showsTrainium3Preview && (
+                            <Trainium3OfficialPreviewNotice variant="inline" />
+                          )}
                         </div>
                       )}
                     </>
@@ -1320,7 +1333,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           .map((p) => getPrecisionLabel(p as Precision))
                           .join(
                             ', ',
-                          )} · ${getSequenceLabel(selectedSequence, locale)} · SemiAnalysis InferenceX™`}
+                          )} · ${getScenarioLabel(selectedScenario, locale)} · SemiAnalysis InferenceX™`}
                         metaEnd={
                           barMetric === 'cost' && plottedBases.length > 0 ? (
                             <PricesSourceLink />

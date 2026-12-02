@@ -8,13 +8,15 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
+import { placeLineLabels, renderLineLabels } from '@/components/inference/ui/line-label-layer';
 import { Button } from '@/components/ui/button';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartCardSkeleton } from '@/components/ui/skeleton';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type {
   LayerConfig,
@@ -28,17 +30,17 @@ import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
-import type { ShapeKey } from '@/lib/charts/chart-rendering';
+import { getShapeKeyForPrecision, type ShapeKey } from '@/lib/charts/chart-rendering';
+import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
+import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
+import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
 import {
   BADGE_HEIGHT,
-  PILL_HEIGHT,
   badgeBox,
   boxesOverlap,
   labelShift,
-  placePill,
-  spreadPills,
   tapTarget,
   type Box,
 } from './chart-marks';
@@ -47,16 +49,16 @@ import { useStageValue } from './use-stage-value';
 import type { VideoPoint } from './metrics';
 import VideoPointSheet from './VideoPointSheet';
 import { serverSplit } from './deployment';
-import { engineLabel, engineShape, engineSort } from './engines';
+import { engineLabel } from './engines';
 import { figures, kilojoules, reading, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
+import { REFERENCE_PRECISION } from './precision';
 import { hardwareLabel, hardwareSort } from './hardware';
 import type { ResultCell, ResultsState } from './results';
 import {
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
-  comparesEngines,
   plottedXMetric,
   resultsClip,
   resultsMetricLabel,
@@ -69,7 +71,7 @@ import { resultsNumber as n } from './VideoResultsCharts';
 
 export const VIDEO_RESULTS_CHART_ID = 'video-results-chart';
 
-const STRINGS = {
+export const STRINGS = {
   en: {
     gpus: (count: number | null) => (count === null ? 'GPU count not recorded' : `${count} GPU`),
     noMatchedRun: 'no matched run',
@@ -77,7 +79,9 @@ const STRINGS = {
     optimal: 'Optimal Only',
     optimalHelp:
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
-    labels: 'Deployment labels',
+    labels: 'Deployment Labels',
+    logScale: 'Log Scale',
+    highContrast: 'High Contrast',
     singleDeployment:
       'Each hardware has one measured deployment for this workload so far. Frontier curves appear once more GPU counts are measured.',
     noData:
@@ -94,7 +98,7 @@ const STRINGS = {
     latency: 'Latency per clip',
     latencyClip: (seconds: number, fps: number) => `Latency per ${seconds} s clip at ${fps} fps`,
     median: 'Median',
-    throughputCost: 'Throughput and cost',
+    throughputCost: 'Throughput and Cost',
     powerSection: 'Power',
     deployment: 'Deployment',
     replicas: (count: number) => `${count} ${count === 1 ? 'replica' : 'replicas'}`,
@@ -114,7 +118,7 @@ const STRINGS = {
     runtime: 'Runtime',
     runLink: 'GitHub Actions Run',
     viewTelemetry: 'View telemetry',
-    engines: 'Engines',
+    precisions: 'Precisions',
     engineNotRecorded: 'Engine not recorded',
     lossy: 'Lossy optimizations',
     lossyHelp:
@@ -136,6 +140,8 @@ const STRINGS = {
     optimal: '仅最优',
     optimalHelp: '开启时只显示各硬件的 Pareto 最优部署；关闭时以淡色显示被支配的部署。',
     labels: '部署标签',
+    logScale: '对数缩放',
+    highContrast: '高对比度',
     singleDeployment:
       '目前该工作负载在每种硬件上只测得一种部署。测得更多 GPU 数量的部署后，将显示前沿曲线。',
     noData: '当前工作负载下，没有可见硬件同时具备所选的两项指标。请更换坐标轴指标或显示更多硬件。',
@@ -171,7 +177,7 @@ const STRINGS = {
     runtime: 'Runtime',
     runLink: 'GitHub Actions 运行记录',
     viewTelemetry: '查看遥测',
-    engines: '引擎',
+    precisions: '精度',
     engineNotRecorded: '未记录引擎',
     lossy: '有损优化',
     lossyHelp:
@@ -189,8 +195,8 @@ const STRINGS = {
 };
 
 interface PlotPoint extends ResultsChartPoint {
-  /** Required by the shared scatter layer; the engine, not a precision, sets the shape. */
-  precision: '';
+  /** Its series' weight precision, which sets the shape. */
+  precision: string;
   hardwareKey: string;
   engine: string | null;
   overlay: boolean;
@@ -210,9 +216,8 @@ interface SeriesPill {
   color: string;
   lossy: boolean;
   overlay: boolean;
-  /** The point it sits beside: the last frontier point, or the best point without a frontier. */
-  end: string;
-  /** The points its line joins, in order, which no pill should cover. */
+  hardwareKey: string;
+  /** The points its line joins, in order: its frontier, or its best point without one. */
   line: readonly string[];
 }
 
@@ -221,6 +226,8 @@ interface MarkInputs {
   link: ClipLink | undefined;
   /** The hovered point's series. */
   hover: string | null;
+  /** The hovered legend row's hardware, which dims every other hardware. */
+  spotlight: string | null;
   pills: readonly SeriesPill[];
   /** The point whose sheet a touch screen has open. */
   sheet: string | null;
@@ -271,7 +278,11 @@ function drawHollow(root: Element) {
     });
 }
 
-const PILLS = 'series-pills';
+/** Opacity of the hardware a hovered legend row does not name, as on the inference chart. */
+const DIMMED = 0.15;
+const pointOpacity = (point: PlotPoint) => (point.optimal ? 1 : 0.35);
+/** The plot's height, which the loading skeleton keeps. */
+const PLOT_HEIGHT = 440;
 /** How long points and lines glide to new data, as on the inference scatter chart. */
 const TRANSITION_MS = 300;
 /** One display frame, so the marks' last redraw lands after the points' last step. */
@@ -312,11 +323,13 @@ function textWidth(node: SVGTextElement, size: number, estimate = 0.6): number {
  */
 function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings) {
   root.querySelector(`.${BADGES}`)?.remove();
-  root.querySelector(`.${PILLS}`)?.remove();
   root.querySelector(`.${SHEET_RING}`)?.remove();
   const points = [...root.querySelectorAll<SVGGElement>('.dot-group')];
   const host = points[0]?.parentNode;
-  if (!host) return;
+  if (!host) {
+    for (const label of root.querySelectorAll('.line-label')) label.remove();
+    return;
+  }
   // The point a sheet describes keeps a ring in the ink color.
   const chosen = points.find(
     (node) => select<SVGGElement, PlotPoint>(node).datum().key === inputs.sheet,
@@ -331,15 +344,21 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       .attr('stroke', 'var(--foreground)')
       .attr('stroke-width', 2)
       .attr('pointer-events', 'none');
-  const { link, hover } = inputs;
+  const { link, hover, spotlight } = inputs;
   const nodes = new Map<string, SVGGElement>();
   const focus = new Set<string>(hover === null ? [] : [hover]);
+  const dimmed = new Set<string>();
   for (const node of points) {
     const point = select<SVGGElement, PlotPoint>(node).datum();
     nodes.set(point.key, node);
+    const dim = spotlight !== null && point.hardwareKey !== spotlight;
+    if (dim) dimmed.add(point.series);
+    node.style.opacity = String(dim ? DIMMED : pointOpacity(point));
     if (link && (point.key === link.playing || point.key === link.baseline))
       focus.add(point.series);
   }
+  for (const path of root.querySelectorAll<SVGPathElement>('.line-path'))
+    path.style.opacity = dimmed.has(path.dataset.lineKey ?? '') ? String(DIMMED) : '';
 
   // Badges on the two points the stage plays go first, so labels and pills keep clear of them;
   // their layer is raised over the pills at the end.
@@ -368,6 +387,7 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       .append('g')
       .attr('data-clip-badge', role)
       .attr('data-point', point.key)
+      .attr('opacity', dimmed.has(point.series) ? DIMMED : null)
       .attr('transform', node.getAttribute('transform'));
     badge
       .append('circle')
@@ -442,63 +462,64 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     node.toggleAttribute('data-labelled', shown);
   }
 
-  // Series pills, beside each line's last point inside the plot, spread apart vertically.
-  const pillLayer = select(host as SVGGElement)
-    .append('g')
-    .attr('class', PILLS)
-    .attr('pointer-events', 'none');
-  // Each shown label covers its point too, so a pill keeps clear of both.
-  const covered = placed.map((label) => ({ ...label, y1: label.y1 + 11 }));
+  // Line labels: the inference chart's pills, clear of the badges and the shown point labels.
   const narrow = size.width < NARROW_PLOT;
-  const taken: Box[] = [];
-  const boxes = inputs.pills.flatMap((pill) => {
-    // A narrow plot has no room to name every overlay line; it names the focus ones.
-    if (pill.overlay && narrow && !focus.has(pill.key)) return [];
-    const at = places.get(nodes.get(pill.end)!);
-    if (!at || at.x < 0 || at.x > size.width || at.y < 0 || at.y > size.height) return [];
-    const group = pillLayer
-      .append('g')
-      .attr('data-series-pill', pill.key)
-      .attr('data-lossy', String(pill.lossy));
-    const rect = group
-      .append('rect')
-      .attr('height', PILL_HEIGHT)
-      .attr('rx', 4)
-      .attr('fill', pill.lossy ? 'var(--card)' : pill.color)
-      .attr('stroke', pill.color)
-      .attr('stroke-width', 1)
-      .attr('stroke-dasharray', pill.lossy ? '3 2' : null);
-    const text = group
-      .append('text')
-      .attr('x', 6)
-      .attr('y', PILL_HEIGHT / 2)
-      .attr('dominant-baseline', 'central')
-      .attr('font-size', px(CHART_TYPE.annotation))
-      .attr('font-weight', 600)
-      .attr('fill', pill.lossy ? 'var(--foreground)' : readableTextColor(pill.color))
-      // A narrow plot names the hardware alone; the legend under it names the engine.
-      .text(narrow ? pill.short : pill.text);
-    const width = textWidth(text.node()!, CHART_TYPE.annotation) + 12;
-    rect.attr('width', width);
-    const box = placePill(
-      pill.key,
-      at,
-      width,
-      size,
-      { boxes: [...badges, ...taken], points: spots, lines },
-      covered,
-    );
-    taken.push({ x0: box.x, x1: box.x + width, y0: box.y, y1: box.y + PILL_HEIGHT });
-    return [{ box, group }];
-  });
-  const spread = spreadPills(
-    boxes.map(({ box }) => box),
-    size.height,
-    covered,
+  const pills = new Map(inputs.pills.map((pill) => [pill.key, pill]));
+  const labelled = select(host as SVGGElement);
+  renderLineLabels(
+    labelled,
+    placeLineLabels(
+      inputs.pills.flatMap((pill, index) =>
+        // A narrow plot has no room to name every overlay line; it names the focus ones.
+        pill.overlay && narrow && !focus.has(pill.key)
+          ? []
+          : {
+              key: pill.key,
+              seriesId: pill.key,
+              // A narrow plot names the hardware alone; the legend under it names the engine.
+              label: narrow ? pill.short : pill.text,
+              color: pill.color,
+              points: lines[index],
+            },
+      ),
+      (x) => x,
+      (y) => y,
+      { collisionWidth: 120 },
+    ),
+    {
+      seriesAttribute: 'data-series-pill',
+      bounds: { left: 0, top: 0, right: size.width, bottom: size.height },
+      obstacles: placed.map((box) => ({
+        left: box.x0,
+        right: box.x1,
+        top: box.y0,
+        bottom: box.y1,
+      })),
+      occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
+      labelEverySeries: true,
+      narrowPillLimit: Infinity,
+      iconFor: (label) => getLineLabelVendorIcon(pills.get(label.key)!.hardwareKey),
+      configureGroup: (group, label) => {
+        const { lossy } = pills.get(label.key)!;
+        if (dimmed.has(label.key)) group.style('opacity', DIMMED);
+        group
+          .attr('data-lossy', String(lossy))
+          .select('.ll-bg')
+          .attr('stroke', lossy ? 'var(--foreground)' : null)
+          .attr('stroke-dasharray', lossy ? '3 2' : null);
+      },
+      configureText: (text, label) => {
+        const name = hardwareLabel(pills.get(label.key)!.hardwareKey);
+        text
+          .selectAll('tspan')
+          .data([name, label.label.slice(name.length)])
+          .join('tspan')
+          .attr('font-weight', (_, index) => (index === 0 ? 700 : 400))
+          .text(String);
+      },
+    },
   );
-  boxes.forEach(({ group }, index) =>
-    group.attr('transform', `translate(${spread[index].x},${spread[index].y})`),
-  );
+  labelled.selectAll('.line-label').raise();
 
   // Pulses live inside each point, so a redraw on hover or zoom does not restart them.
   for (const node of points) {
@@ -525,9 +546,20 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
   badgeLayer?.raise();
 }
 
+/** As AgentX's line labels: a precision is named once two are shown, or when the one shown is not BF16. */
+const namedPrecision = (precision: string, shown: readonly string[]): string | null =>
+  shown.length > 1 || precision !== REFERENCE_PRECISION
+    ? getPrecisionLabel(precision as Precision)
+    : null;
+
 /** "B200 (SGLang)" for a lossless line, "B200 · FirstBlockCache" for a lossy one, as the legend names them. */
-function pillText(item: ResultsChartSeries, s: Strings, history: boolean): string {
-  const hardware = hardwareLabel(item.hardwareKey);
+function pillText(
+  item: ResultsChartSeries,
+  s: Strings,
+  history: boolean,
+  precision: string | null,
+): string {
+  const hardware = [hardwareLabel(item.hardwareKey), precision].filter(Boolean).join(' ');
   const lossy = item.lossy ? lossyLabel(item.optimizations) : null;
   const name = lossy
     ? `${hardware} · ${lossy}`
@@ -653,7 +685,7 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function VideoResultsChart({
+function ResultsChart({
   cells,
   history,
   roster,
@@ -665,11 +697,11 @@ export default function VideoResultsChart({
   onLegendExpandedChange,
   onUpdate,
   onOpen,
+  onShowPoints,
   clipLink,
   heading,
   footer,
   lossyNote,
-  loading = false,
   phone = false,
 }: {
   /** Official and named-run deployment cells across every GPU count, hidden hardware included. */
@@ -685,6 +717,8 @@ export default function VideoResultsChart({
   onLegendExpandedChange: (expanded: boolean) => void;
   onUpdate: (patch: Partial<ResultsState>) => void;
   onOpen: (pointKey: string, source: 'popover') => void;
+  /** Opens the table of one legend row's deployments. */
+  onShowPoints: (hardwareKey: string) => void;
   clipLink?: ClipLink;
   /** Chart title; it sits in the chart caption so image exports carry it. */
   heading?: ReactNode;
@@ -692,8 +726,6 @@ export default function VideoResultsChart({
   footer?: ReactNode;
   /** Under the legend's lossy line key, shown while a lossy line is charted. */
   lossyNote?: ReactNode;
-  /** The cohort is still loading: an empty plot shows a skeleton, not the no-data note. */
-  loading?: boolean;
   /** The phone layout drops the line of zoom gestures. */
   phone?: boolean;
 }) {
@@ -710,7 +742,6 @@ export default function VideoResultsChart({
   // Kept out of `layers` and `tooltip`: a new one rebuilds the plot, which closes a pinned panel.
   const link = useRef(clipLink);
   link.current = clipLink;
-  const hover = useRef<string | null>(null);
   /** The point under the pointer, whose hover card may still wait for its first frame. */
   const hovered = useRef<string | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -730,14 +761,18 @@ export default function VideoResultsChart({
     () => ranked.filter((item) => !state.hidden.includes(item.hardwareKey)),
     [ranked, state.hidden],
   );
-  // Engine shapes appear only once two engines share a GPU, which the dashboard confirms first.
-  const byEngine = comparesEngines(series);
+  // As AgentX: each shown precision takes the next point shape. Hidden hardware still counts, so
+  // toggling a GPU never reshapes the others.
+  const precisions = useMemo(
+    () => [...new Set(ranked.map((item) => item.precision))].toSorted(comparePrecisions),
+    [ranked],
+  );
   const plotted = useMemo<PlotPoint[]>(
     () =>
       series.flatMap((item) =>
         item.points.map((point) => ({
           ...point,
-          precision: '',
+          precision: item.precision,
           hardwareKey: item.hardwareKey,
           engine: item.engine,
           overlay: item.overlay,
@@ -758,7 +793,8 @@ export default function VideoResultsChart({
             (best, point) => (!best || better * (point.y - best.y) > 0 ? point : best),
             undefined,
           );
-        const text = pillText(item, s, history !== null);
+        const precision = namedPrecision(item.precision, precisions);
+        const text = pillText(item, s, history !== null, precision);
         return end
           ? [
               {
@@ -766,20 +802,22 @@ export default function VideoResultsChart({
                 text,
                 // One lossless line per GPU: the hardware names it, and the legend names its engine.
                 short:
-                  byEngine || item.lossy || item.overlay || history
+                  item.lossy || item.overlay || history
                     ? text
-                    : hardwareLabel(item.hardwareKey),
+                    : [hardwareLabel(item.hardwareKey), precision].filter(Boolean).join(' '),
                 color: item.overlay ? overlayRunColor(0) : colorFor(item.hardwareKey),
                 lossy: item.lossy,
                 overlay: item.overlay,
-                end: end.key,
-                line: item.frontier.map((point) => point.key),
+                hardwareKey: item.hardwareKey,
+                line: (item.frontier.length > 0 ? item.frontier : [end]).map((point) => point.key),
               },
             ]
           : [];
       }),
-    [series, s, history, colorFor, better, byEngine],
+    [series, s, history, colorFor, better, precisions],
   );
+  const logScale = useStageValue('log'),
+    highContrast = useStageValue('hc');
   // A touch screen opens a point in a sheet (`r_sheet`); a mouse keeps the pinned panel.
   const touch = useIsCoarsePointer();
   const sheetKey = useStageValue('sheet');
@@ -799,8 +837,14 @@ export default function VideoResultsChart({
   }, []);
   /** The last point a tap opened, which a tap on the same spot steps past. */
   const lastTapped = useRef<string | null>(null);
-  const marks = useRef<MarkInputs>({ link: clipLink, hover: null, pills, sheet: null });
-  marks.current = { link: clipLink, hover: hover.current, pills, sheet: sheetPoint?.key ?? null };
+  const marks = useRef<MarkInputs>({
+    link: clipLink,
+    hover: null,
+    spotlight: null,
+    pills,
+    sheet: null,
+  });
+  marks.current = { ...marks.current, link: clipLink, pills, sheet: sheetPoint?.key ?? null };
   // On a touch screen a tap opens the sheet of the point `tapTarget` picks; the plot's own
   // handlers, which pin the panel a mouse uses, never see it.
   const openAt = useCallback((clientX: number, clientY: number) => {
@@ -893,8 +937,10 @@ export default function VideoResultsChart({
         config: {
           getColor: (key) => lineColors.get(key) ?? 'var(--foreground)',
           getStrokeDasharray: (key) => lineDashes.get(key) ?? 'none',
-          strokeWidth: 2,
-          curve: curveLinear,
+          strokeWidth: 2.5,
+          // A history line joins runs in time order, so x can turn back; a frontier keeps the
+          // layer's monotone curve, as on the inference chart.
+          curve: history ? curveLinear : undefined,
         },
       },
       {
@@ -904,8 +950,8 @@ export default function VideoResultsChart({
         keyFn: (point) => point.key,
         config: {
           getColor: (point) => point.color,
-          getShapeKey: (point) => (byEngine ? engineShape(point.engine) : 'circle'),
-          getOpacity: (point) => (point.optimal ? 1 : 0.35),
+          getShapeKey: (point) => getShapeKeyForPrecision(point.precision, precisions),
+          getOpacity: pointOpacity,
           getLabelText: (point) =>
             history ? (point.cell.metadata.date ?? '') : s.gpus(point.cell.point.participating),
           foreground: 'var(--foreground)',
@@ -933,7 +979,7 @@ export default function VideoResultsChart({
         },
       },
     ],
-    [lines, lineColors, lineDashes, plotted, labels, s, history, byEngine, labelsRepeatX],
+    [lines, lineColors, lineDashes, plotted, labels, s, history, precisions, labelsRepeatX],
   );
   const playing = clipLink?.playing ?? null,
     baseline = clipLink?.baseline ?? null,
@@ -944,6 +990,13 @@ export default function VideoResultsChart({
     if (svg) drawMarks(svg, size.current, marks.current, s);
   }, [s]);
   useLayoutEffect(redraw, [playing, baseline, pulse, pills, sheetPoint?.key, redraw]);
+  const spotlightHardware = useCallback(
+    (key: string | null) => {
+      marks.current = { ...marks.current, spotlight: key };
+      redraw();
+    },
+    [redraw],
+  );
   // A first frame read after its card opened fills the box the card reserved for it.
   useEffect(() => {
     const key = hovered.current;
@@ -999,7 +1052,13 @@ export default function VideoResultsChart({
       const { point } = cell;
       return {
         title: hardwareLabel(point.hardwareKey ?? ''),
-        subtitle: runtimeLabel(cell.metadata.engine, cell.metadata.optimizations) ?? undefined,
+        subtitle:
+          [
+            namedPrecision(cell.metadata.precision, precisions),
+            runtimeLabel(cell.metadata.engine, cell.metadata.optimizations),
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined,
         date: point.observedAt?.slice(0, 10) ?? '—',
         strategy: serverSplit(point),
         replicas: point.replicas === null ? null : s.replicas(point.replicas),
@@ -1094,7 +1153,9 @@ export default function VideoResultsChart({
       );
     };
     const config: TooltipConfig<PlotPoint> = {
-      rulerType: 'none',
+      rulerType: 'crosshair',
+      getRulerX: (point, scale) => (scale as ScaleContinuousNumeric<number, number>)(point.x),
+      getRulerY: (point, scale) => scale(point.y),
       attachToLayer: 1,
       content: (plot) => {
         const { point } = plot.cell;
@@ -1187,7 +1248,6 @@ export default function VideoResultsChart({
       // The shared default dims the hovered point; a custom handler replaces it, so it keeps that.
       onHoverStart: (target, point) => {
         target.attr('opacity', 0.8);
-        hover.current = point.series;
         hovered.current = point.key;
         clearTimeout(peekTimer.current);
         const pair = link.current;
@@ -1198,7 +1258,6 @@ export default function VideoResultsChart({
       },
       onHoverEnd: (target) => {
         target.attr('opacity', 1);
-        hover.current = null;
         hovered.current = null;
         clearTimeout(peekTimer.current);
         marks.current = { ...marks.current, hover: null };
@@ -1224,7 +1283,7 @@ export default function VideoResultsChart({
       },
     };
     return { tooltip: config, panel: { describe, links, sections } };
-  }, [locale, s, state, x, xKey, y, xLabel, yLabel, clip, history, onOpen, redraw]);
+  }, [locale, s, state, x, xKey, y, xLabel, yLabel, clip, history, onOpen, redraw, precisions]);
 
   const hidden = new Set(state.hidden);
   const measured = new Set(cells.map((cell) => cell.point.hardwareKey));
@@ -1232,6 +1291,8 @@ export default function VideoResultsChart({
     const next = new Set(hidden);
     if (next.has(key)) next.delete(key);
     else next.add(key);
+    // A hidden row no longer reports the pointer leaving it.
+    spotlightHardware(null);
     onUpdate({ hidden: [...next] });
     track('video_results_hardware_toggled', { gpu: key, enabled: !next.has(key) });
   };
@@ -1261,6 +1322,7 @@ export default function VideoResultsChart({
             lineDasharray: 'none',
             isActive: !hidden.has(key),
             onClick: toggle,
+            onShowPoints,
           }
         : {
             name: key,
@@ -1295,23 +1357,14 @@ export default function VideoResultsChart({
           },
     [x.scale, plotted],
   );
-  const yScale = useMemo<ScaleConfig>(
-    () => ({
-      type: 'linear',
-      domain: zeroAnchoredDomain(
-        plotted.map((point) => point.y),
-        1.15,
-      ),
-      nice: true,
-    }),
-    [plotted],
-  );
+  const yScale = useMemo<ScaleConfig>(() => {
+    const values = plotted.map((point) => point.y);
+    // A log axis cannot place a value at or below zero.
+    return logScale && values.every((value) => value > 0)
+      ? { type: 'log', domain: logDomain(values, 1.15), nice: false }
+      : { type: 'linear', domain: zeroAnchoredDomain(values, 1.15), nice: true };
+  }, [plotted, logScale]);
   const single = !history && series.length > 0 && series.every((item) => item.measured <= 1);
-  const engines = byEngine
-    ? [...new Set(series.map((item) => item.engine))].toSorted(
-        (a, b) => engineSort(a) - engineSort(b),
-      )
-    : [];
 
   let sheet: ReactNode = null;
   if (sheetPoint) {
@@ -1402,7 +1455,7 @@ export default function VideoResultsChart({
       chartId={VIDEO_RESULTS_CHART_ID}
       testId="video-results-chart"
       data={plotted}
-      height={440}
+      height={PLOT_HEIGHT}
       // The x title centres on the plot, so a wide left margin pushes the zh title past the
       // right edge at 320 px in DM Sans.
       margin={{ top: 24, right: 28, bottom: 64, left: 72 }}
@@ -1439,16 +1492,9 @@ export default function VideoResultsChart({
       instructions={phone ? '' : s.controls}
       noDataOverlay={
         plotted.length === 0 ? (
-          loading ? (
-            <Skeleton
-              data-testid="video-results-chart-skeleton"
-              className="pointer-events-none absolute inset-0"
-            />
-          ) : (
-            <EmptyState bare role="status" className="pointer-events-none absolute inset-0 p-8">
-              {s.noData}
-            </EmptyState>
-          )
+          <EmptyState bare role="status" className="pointer-events-none absolute inset-0 p-8">
+            {s.noData}
+          </EmptyState>
         ) : undefined
       }
       caption={heading}
@@ -1475,6 +1521,8 @@ export default function VideoResultsChart({
             variant="sidebar"
             legendItems={legendItems}
             onItemRemove={toggle}
+            onItemHover={spotlightHardware}
+            onItemHoverEnd={() => spotlightHardware(null)}
             isLegendExpanded={legendExpanded}
             onExpandedChange={(expanded) => {
               onLegendExpandedChange(expanded);
@@ -1489,6 +1537,15 @@ export default function VideoResultsChart({
               },
             }}
             switches={[
+              {
+                id: 'video-results-log-scale',
+                label: s.logScale,
+                checked: logScale,
+                onCheckedChange: (enabled) => {
+                  writeStage({ ...parseStage(location.search), log: enabled });
+                  track('video_results_log_scale_toggled', { enabled });
+                },
+              },
               {
                 id: 'video-results-optimal',
                 label: s.optimal,
@@ -1522,24 +1579,40 @@ export default function VideoResultsChart({
                     },
                   ]
                 : []),
+              {
+                id: 'video-results-high-contrast',
+                label: s.highContrast,
+                advanced: true,
+                checked: highContrast,
+                onCheckedChange: (enabled) => {
+                  writeStage({ ...parseStage(location.search), hc: enabled });
+                  track('video_results_high_contrast_toggled', { enabled });
+                },
+              },
             ]}
+            onAdvancedExpandedChange={(enabled) =>
+              track('video_results_advanced_controls_toggled', { enabled })
+            }
             keyIndicators={
-              engines.length > 1 || lossySeries.length > 0 || state.unofficialRun ? (
+              precisions.length > 1 || lossySeries.length > 0 || state.unofficialRun ? (
                 <>
-                  {engines.length > 1 && (
+                  {precisions.length > 1 && (
                     <ul
                       className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
-                      aria-label={s.engines}
-                      data-testid="results-engine-key"
+                      aria-label={s.precisions}
+                      data-testid="results-precision-key"
                     >
-                      {engines.map((engine) => (
+                      {precisions.map((precision) => (
                         <li
-                          key={engine ?? 'na'}
+                          key={precision}
                           className="flex items-center gap-2"
-                          data-engine={engine ?? 'na'}
+                          data-precision={precision}
                         >
-                          <SeriesSwatch shape={engineShape(engine)} dashed={false} />
-                          {engine === null ? s.engineNotRecorded : engineLabel(engine)}
+                          <SeriesSwatch
+                            shape={getShapeKeyForPrecision(precision, precisions)}
+                            dashed={false}
+                          />
+                          {getPrecisionLabel(precision as Precision)}
                         </li>
                       ))}
                     </ul>
@@ -1560,11 +1633,11 @@ export default function VideoResultsChart({
                           }}
                         >
                           <SeriesSwatch
-                            shape={byEngine ? engineShape(item.engine) : 'circle'}
+                            shape={getShapeKeyForPrecision(item.precision, precisions)}
                             dashed
                           />
                           <span className="text-muted-foreground">
-                            {`${hardwareLabel(item.hardwareKey)} (${runtimeLabel(item.engine, item.optimizations)})`}
+                            {`${[hardwareLabel(item.hardwareKey), namedPrecision(item.precision, precisions)].filter(Boolean).join(' ')} (${runtimeLabel(item.engine, item.optimizations)})`}
                           </span>
                         </li>
                       ))}
@@ -1593,5 +1666,19 @@ export default function VideoResultsChart({
       {sheet}
       {figure}
     </>
+  );
+}
+
+/** The results chart, or the inference page's skeleton while the cohort's first read is out. */
+export default function VideoResultsChart({
+  loading,
+  ...props
+}: ComponentProps<typeof ResultsChart> & { loading: boolean }) {
+  return loading ? (
+    <div data-testid="video-results-chart-skeleton">
+      <ChartCardSkeleton plotHeight={PLOT_HEIGHT} />
+    </div>
+  ) : (
+    <ResultsChart {...props} />
   );
 }

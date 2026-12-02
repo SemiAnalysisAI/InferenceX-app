@@ -2,7 +2,8 @@ import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { deploymentKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
 import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
-import { RESULTS_HARDWARE } from './results';
+import { RESULTS_HARDWARE } from './points';
+import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { resultsPointKey } from './results-chart';
 import { resultsClipGroups, type ResultsClipGroup, type ResultsClipSide } from './results-clips';
 
@@ -25,9 +26,12 @@ export interface StageState {
   swap: boolean;
   /** `resultsPointKey` of the chart point whose sheet a touch screen has open; null with none. */
   sheet: string | null;
+  /** The chart's Log Scale and High Contrast switches, kept as the inference page keeps `i_log` and `i_hc`. */
+  log: boolean;
+  hc: boolean;
 }
 
-/** The stage's own URL keys. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
+/** The stage's own URL keys and the chart's two display switches. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
 const STAGE_PARAMS: readonly string[] = [
   'r_prompt',
   'r_view',
@@ -35,6 +39,8 @@ const STAGE_PARAMS: readonly string[] = [
   'r_vs',
   'r_swap',
   'r_sheet',
+  'r_log',
+  'r_hc',
 ];
 export const isStageParam = (key: string) => STAGE_PARAMS.includes(key);
 
@@ -48,6 +54,8 @@ export function parseStage(search: string): StageState {
     vs: params.get('r_vs') || null,
     swap: params.get('r_swap') === '1',
     sheet: params.get('r_sheet') || null,
+    log: params.get('r_log') === '1',
+    hc: params.get('r_hc') === '1',
   };
 }
 
@@ -66,6 +74,10 @@ export function stageSearch(state: StageState, search: string): URLSearchParams 
   else params.delete('r_swap');
   if (state.sheet) params.set('r_sheet', state.sheet);
   else params.delete('r_sheet');
+  if (state.log) params.set('r_log', '1');
+  else params.delete('r_log');
+  if (state.hc) params.set('r_hc', '1');
+  else params.delete('r_hc');
   return params;
 }
 
@@ -76,31 +88,18 @@ export function writeStage(state: StageState) {
 /** Element id of the stage and its transport, which a reveal scrolls into view. */
 export const STAGE_ID = 'comparison-stage';
 
-/** A prompt's URL id: its case id, `~take` after the first take, `diag:` for the matched-noise rerun. */
+/** A prompt's URL id: its case id, with `~take` after the first take. */
 export function promptKey(group: ResultsClipGroup): string {
   const caseId = [...group.clips.values()][0]?.record.caseId ?? '';
-  if (group.scope === 'matched-noise-diagnostic') return `diag:${caseId}`;
   return group.take > 1 ? `${caseId}~${group.take}` : caseId;
 }
 
 export const stagePrompt = (groups: readonly ResultsClipGroup[], key: string | null) =>
   groups.find((group) => promptKey(group) === key) ?? groups[0] ?? null;
 
-/**
- * The other side's group for the subject's prompt: the same generation, prompt, seed and take. A
- * matched-noise rerun's key carries its own attachment, so reruns pair by case, prompt and seed.
- */
+/** The other side's group for the subject's prompt: the same generation, prompt, seed and take. */
 export const pairedGroup = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup | null) =>
-  group
-    ? groups.find((g) =>
-        group.scope
-          ? g.scope === group.scope &&
-            promptKey(g) === promptKey(group) &&
-            g.prompt === group.prompt &&
-            g.seed === group.seed
-          : g.key === group.key,
-      )
-    : undefined;
+  group ? groups.find((g) => g.key === group.key) : undefined;
 
 export interface StageCandidate {
   point: VideoPoint;
@@ -253,33 +252,46 @@ export function phonePairing(
   return slowest?.hardwareKey ?? null;
 }
 
-/** A config's Compare-row id: its hardware, its runtime when lossy, and whether it is `namedRun`'s. */
-export const configId = (p: VideoPoint, namedRun?: string) =>
-  `${p.hardwareKey ?? ''}${isLossy(p) ? `+${runtimeKey(p)}` : ''}${p.runId === namedRun ? '-overlay' : ''}`;
+/** A config's run channel: its hardware, and whether it is `namedRun`'s. */
+const channelId = (p: VideoPoint, namedRun?: string) =>
+  `${p.hardwareKey ?? ''}${p.runId === namedRun ? '-overlay' : ''}`;
 
 /**
- * The configs the Compare row plays: each hardware's opening deployment, then each drawn lossy
- * config that may have clips, at its lower-median latency deployment as a lead's opening is.
+ * A config's Compare-row id: its hardware, its runtime when lossy or not BF16, and whether it is
+ * `namedRun`'s.
+ */
+export const configId = (p: VideoPoint, namedRun?: string) =>
+  isLossy(p) || precisionOf(p) !== REFERENCE_PRECISION
+    ? `${p.hardwareKey ?? ''}+${runtimeKey(p)}${p.runId === namedRun ? '-overlay' : ''}`
+    : channelId(p, namedRun);
+
+/**
+ * The configs the Compare row plays: each hardware's opening deployment, then the opening of each
+ * other precision's own Best line in the same run channel (`precisionOpenings`), which draws that
+ * GPU's one engine, then each drawn lossy config at its lower-median latency deployment as a lead's opening
+ * is. Each must be able to have clips.
  */
 export function compareConfigs(
   openings: readonly VideoPoint[],
   drawn: readonly VideoPoint[],
   namedRun?: string,
+  precisionOpenings: readonly VideoPoint[] = [],
 ): VideoPoint[] {
   const offered = new Set(openings.map((p) => configId(p, namedRun)));
+  const opened = new Map(openings.map((p) => [channelId(p, namedRun), p]));
+  const playable = (p: VideoPoint) =>
+    mayHaveClips(p) && p.p50 !== null && !isQueueing(p) && !offered.has(configId(p, namedRun));
+  const otherPrecisions = precisionOpenings.filter((p) => {
+    const opening = opened.get(channelId(p, namedRun));
+    return opening !== undefined && precisionOf(p) !== precisionOf(opening) && playable(p);
+  });
   const lossy = Map.groupBy(
-    drawn.filter(
-      (p) =>
-        isLossy(p) &&
-        mayHaveClips(p) &&
-        p.p50 !== null &&
-        !isQueueing(p) &&
-        !offered.has(configId(p, namedRun)),
-    ),
+    drawn.filter((p) => isLossy(p) && playable(p)),
     (p) => configId(p, namedRun),
   );
   return [
     ...openings,
+    ...otherPrecisions,
     ...[...lossy.values()].map((config) => {
       const byLatency = config.toSorted((a, b) => a.p50! - b.p50!);
       return byLatency[Math.floor((byLatency.length - 1) / 2)];

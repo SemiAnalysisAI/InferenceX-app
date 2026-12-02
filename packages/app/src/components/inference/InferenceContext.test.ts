@@ -1,16 +1,22 @@
-// @vitest-environment jsdom
+// @test-environment jsdom
 import { act, createElement, memo, useMemo, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import {
   InferenceContextsProvider,
+  matchRequestedHw,
+  openedUrlNamesParam,
+  requestedHwConflict,
   resolveE2eXAxisMetric,
   resolveEffectiveXAxisMode,
   useInferenceActions,
   useInferenceFilters,
 } from '@/components/inference/InferenceContext';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { comparisonExclusion } from '@/components/inference/utils/comparison-exclusion';
+import { resolveExclusionGroups } from '@/lib/benchmarks/exclusion';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
+import { refreshUrlParams } from '@/lib/routing/url-state';
 import type {
   InferenceActionsContextType,
   InferenceDataContextType,
@@ -21,34 +27,34 @@ import type {
 describe('inference requested and effective axis selectors', () => {
   it('preserves URL mode while sequence availability is unresolved', () => {
     expect(
-      resolveEffectiveXAxisMode('e2e-normalized-interactivity', Sequence.EightK_OneK, false),
+      resolveEffectiveXAxisMode('e2e-normalized-interactivity', Scenario.EightK_OneK, false),
     ).toBe('e2e-normalized-interactivity');
   });
 
   it('falls back from an agentic-only mode for a resolved fixed sequence', () => {
     expect(
-      resolveEffectiveXAxisMode('e2e-normalized-interactivity', Sequence.EightK_OneK, true),
+      resolveEffectiveXAxisMode('e2e-normalized-interactivity', Scenario.EightK_OneK, true),
     ).toBe('interactivity');
   });
 
   it('restores the requested mode when the effective sequence supports it', () => {
     expect(
-      resolveEffectiveXAxisMode('e2e-normalized-interactivity', Sequence.AgenticTraces, true),
+      resolveEffectiveXAxisMode('e2e-normalized-interactivity', Scenario.AgenticTraces, true),
     ).toBe('e2e-normalized-interactivity');
   });
 
   it('derives TTFT metric from sequence kind and percentile', () => {
-    expect(resolveE2eXAxisMetric('p90_ttft', 'ttft', Sequence.AgenticTraces, 'p75')).toBe(
+    expect(resolveE2eXAxisMetric('p90_ttft', 'ttft', Scenario.AgenticTraces, 'p75')).toBe(
       'p75_ttft',
     );
-    expect(resolveE2eXAxisMetric('p90_ttft', 'ttft', Sequence.EightK_OneK, 'p75')).toBe(
+    expect(resolveE2eXAxisMetric('p90_ttft', 'ttft', Scenario.EightK_OneK, 'p75')).toBe(
       'median_ttft',
     );
   });
 
   it('uses natural E2E x-axis and preserves inactive requested metric', () => {
-    expect(resolveE2eXAxisMetric('p90_ttft', 'e2e', Sequence.AgenticTraces, 'p75')).toBeNull();
-    expect(resolveE2eXAxisMetric('p90_ttft', 'interactivity', Sequence.AgenticTraces, 'p75')).toBe(
+    expect(resolveE2eXAxisMetric('p90_ttft', 'e2e', Scenario.AgenticTraces, 'p75')).toBeNull();
+    expect(resolveE2eXAxisMetric('p90_ttft', 'interactivity', Scenario.AgenticTraces, 'p75')).toBe(
       'p90_ttft',
     );
   });
@@ -143,5 +149,46 @@ describe('inference domain providers', () => {
 
     seenSetters[0](true);
     expect(invokedRevisions).toEqual([1]);
+  });
+});
+
+describe('requested hardware engine conflicts', () => {
+  const exclusion = comparisonExclusion(Model.Kimi_K3_1_Pro, Scenario.AgenticTraces, false)!;
+  const selectable = new Set(['b300_vllm', 'b300_sglang', 'gb300_vllm', 'gb300_dynamo-sglang']);
+  const resolve = (request: Set<string>) => {
+    const proposed = matchRequestedHw(request, selectable);
+    const { result } = resolveExclusionGroups(
+      proposed,
+      new Set(),
+      exclusion,
+      'keep-sticky',
+      'vllm',
+    );
+    return { result, conflict: requestedHwConflict(request, proposed, result, exclusion) };
+  };
+
+  it('opens a compare page on one engine family per SKU without a notice', () => {
+    const { result, conflict } = resolve(new Set(['b300', 'gb300']));
+    expect([...result].toSorted()).toEqual(['b300_vllm', 'gb300_vllm']);
+    expect(conflict).toBeNull();
+  });
+
+  it('explains the drop when a shared URL names both engines on one SKU', () => {
+    expect(resolve(new Set(['b300_vllm', 'b300_sglang'])).conflict).toEqual({
+      kept: ['vllm'],
+      dropped: ['sglang'],
+      partial: [],
+    });
+  });
+});
+
+describe('openedUrlNamesParam', () => {
+  it('ignores the previous page URL while a client navigation renders the next page', () => {
+    window.history.replaceState(null, '', '/infx/inference?i_active=b200_sglang,b200_vllm');
+    refreshUrlParams();
+    expect(openedUrlNamesParam('i_active', '/infx/inference')).toBe(true);
+    expect(openedUrlNamesParam('i_active', '/compare/b200-vs-b300')).toBe(false);
+    window.history.replaceState(null, '', '/');
+    refreshUrlParams();
   });
 });
