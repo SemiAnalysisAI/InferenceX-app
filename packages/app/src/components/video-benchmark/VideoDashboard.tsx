@@ -108,6 +108,8 @@ const STRINGS = {
     benchmarkConfig: 'Benchmark Config',
     model: 'Model',
     modelHelp: 'The video generation model being benchmarked.',
+    precisionHelp:
+      "Numerical precision the model weights are served in. BF16 is the default and the Diffusers reference's precision; FP8 runs serve the diffusion transformer quantized to 8-bit floats and are drawn as separate lines.",
     chartConfig: 'Chart Config',
     runContext: 'Run context',
     compareHistory: 'Compare history',
@@ -173,6 +175,8 @@ const STRINGS = {
     benchmarkConfig: '基准测试配置',
     model: '模型',
     modelHelp: '正在进行基准测试的视频生成模型。',
+    precisionHelp:
+      '模型权重在推理时使用的数值精度。默认为 BF16，与 Diffusers 参考的精度一致；FP8 运行将扩散 Transformer 量化为 8 位浮点，在图表中单独成线。',
     chartConfig: '图表配置',
     runContext: '运行信息',
     compareHistory: '对比历史趋势',
@@ -772,6 +776,7 @@ export default function VideoDashboard({
                         data-testid="results-precision"
                         value={projection.precisions}
                         availablePrecisions={options.precisions}
+                        tooltip={s.precisionHelp}
                         onChange={(precisions) => {
                           track('video_results_precision_selected', {
                             precision: precisions.join(','),

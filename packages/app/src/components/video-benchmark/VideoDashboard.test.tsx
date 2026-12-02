@@ -1139,6 +1139,16 @@ describe('VideoGenX Results', () => {
     expect(legendRows()).toEqual(order);
   });
 
+  it('explains precision as this page uses it, not with the LLM chart’s help', async () => {
+    await mount();
+    click(get('[data-testid="option-help-results-precision"]'));
+    const help = await eventually(() =>
+      text('[data-testid="option-help-content-results-precision"]'),
+    );
+    expect(help).toContain('BF16 is the default');
+    expect(help).not.toContain('FP4');
+  });
+
   it('pulses playable points until the first clip is picked', async () => {
     await mount({
       editPage: (page) => {
