@@ -82,8 +82,12 @@ const STRINGS = {
     level: 'Level with #2',
     margin: (percent: number, metric: ResultsYMetric) =>
       `${percent}% ${MARGIN_BEAT[metric]} than #2`,
-    notRanked: (parts: string[]) => `Not ranked: ${parts.join(' · ')}`,
-    entryReason: (name: string, reason: string) => `${name}, ${reason}`,
+    notRanked: (entries: ReactNode): ReactNode => <>Not ranked: {entries}</>,
+    entryReason: (name: ReactNode, reason: ReactNode): ReactNode => (
+      <>
+        {name}, {reason}
+      </>
+    ),
     unofficialName: (name: string) => `${name} (unofficial)`,
     reason: (reason: UnrankedReason, tier: CostTier, gpus: number | null) =>
       ({
@@ -138,8 +142,12 @@ const STRINGS = {
         centsPerVideoSecond: `比第 2 名便宜 ${percent}%`,
         kjPerVideoSecond: `能耗比第 2 名低 ${percent}%`,
       })[metric],
-    notRanked: (parts: string[]) => `未排名：${parts.join(' · ')}`,
-    entryReason: (name: string, reason: string) => `${name}，${reason}`,
+    notRanked: (entries: ReactNode): ReactNode => <>未排名：{entries}</>,
+    entryReason: (name: ReactNode, reason: ReactNode): ReactNode => (
+      <>
+        {name}，{reason}
+      </>
+    ),
     unofficialName: (name: string) => `${name}（非官方）`,
     reason: (reason: UnrankedReason, tier: CostTier, gpus: number | null) =>
       ({
@@ -536,7 +544,7 @@ export function VideoRaceRail({
   const higher = RESULTS_Y_METRICS[metric].better === 'higher';
   const clip = board.clipSeconds === null ? '' : boardFigures(board.clipSeconds);
   const headingId = useId();
-  const unranked = board.unranked.map((entry) => {
+  const unranked = board.unranked.map((entry, index) => {
     const name = [
       hardwareLabel(entry.hardwareKey),
       entry.precision === null ? null : namedPrecision(entry.precision, precisions),
@@ -544,9 +552,15 @@ export function VideoRaceRail({
     ]
       .filter(Boolean)
       .join(' ');
-    return s.entryReason(
-      entry.overlay ? s.unofficialName(name) : name,
-      s.reason(entry.reason, costTier, board.gpus),
+    return (
+      <Fragment key={entry.key}>
+        {index > 0 && ' · '}
+        {s.entryReason(
+          keepHyphens(entry.overlay ? s.unofficialName(name) : name),
+          // A narrow line breaks before a reason, never inside it or its "1 张 GPU".
+          <span className="whitespace-nowrap">{s.reason(entry.reason, costTier, board.gpus)}</span>,
+        )}
+      </Fragment>
     );
   });
   /** A row with its value and lane; `margin` is its tier's, which its note states when it leads. */
