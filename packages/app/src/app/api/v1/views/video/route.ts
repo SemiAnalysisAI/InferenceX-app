@@ -9,8 +9,14 @@ import {
   VIDEO_HISTORY_PAGE_SIZE,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
+import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
-import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
+import {
+  parseResultsState,
+  resultProjection,
+  workloadIdentity,
+  type ResultCell,
+} from '@/components/video-benchmark/results';
 import { chartedCells } from '@/components/video-benchmark/results-chart';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
@@ -29,6 +35,43 @@ import { type NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'private, no-store' };
+
+type Projection = ReturnType<typeof resultProjection>;
+
+const compactPoint = (keys: Projection['compactWorkloadKeys'], point: VideoPoint): VideoPoint => ({
+  ...point,
+  workloadKey: point.workloadKey ? (keys.get(point.workloadKey) ?? null) : null,
+});
+
+/**
+ * Names each workload by its compact key, the options.workloads key, and carries its canonical
+ * identity once, on that option. /vgx keeps canonical keys on its points: cell metadata and clip
+ * pairing are read from them.
+ */
+function compactOverview({ compactWorkloadKeys: keys, ...projection }: Projection) {
+  const cells = (list: ResultCell[]) =>
+    list.map((cell) => ({ ...cell, point: compactPoint(keys, cell.point) }));
+  const canonicalKeys = new Map([...keys].map(([canonical, key]) => [key, canonical]));
+  return {
+    ...projection,
+    cells: cells(projection.cells),
+    overlayCells: cells(projection.overlayCells),
+    workloadMix: cells(projection.workloadMix),
+    history: cells(projection.history),
+    chipConfigs: projection.chipConfigs.map(({ key, point }) => ({
+      key,
+      point: compactPoint(keys, point),
+    })),
+    workloadKey: projection.workloadKey && (keys.get(projection.workloadKey) ?? null),
+    options: {
+      ...projection.options,
+      workloads: projection.options.workloads.map((workload) => ({
+        ...workload,
+        identity: workloadIdentity(canonicalKeys.get(workload.key)),
+      })),
+    },
+  };
+}
 
 async function overviewResponse(request: NextRequest) {
   const historyRead = await videoRuns(
@@ -60,8 +103,9 @@ async function overviewResponse(request: NextRequest) {
       state.unofficialRun,
     );
   const projection = resultProjection(videoPoints([history]), state, named);
+  const overview = compactOverview(projection);
   if (request.nextUrl.searchParams.get('format') === 'csv')
-    return new Response(toCsv(resultCsvRows(projection), RESULT_CSV_COLUMNS), {
+    return new Response(toCsv(resultCsvRows(overview), RESULT_CSV_COLUMNS), {
       headers: {
         ...headers,
         'Content-Type': 'text/csv; charset=utf-8',
@@ -93,7 +137,9 @@ async function overviewResponse(request: NextRequest) {
           })(),
         );
       const artifact = await stored.get(key)!;
-      return artifact === null ? null : publishedResultsSide(artifact, point);
+      return artifact === null
+        ? null
+        : publishedResultsSide(artifact, compactPoint(projection.compactWorkloadKeys, point));
     }),
   );
   const sides = reads.flatMap((read) =>
@@ -108,9 +154,9 @@ async function overviewResponse(request: NextRequest) {
     {
       view: 'video',
       apiVersion: 'v1',
-      ...projection,
+      ...overview,
       clipQuality,
-      params: { ...projection.state, precisions: projection.precisions, view: 'overview' },
+      params: { ...overview.state, precisions: overview.precisions, view: 'overview' },
       coverage: {
         pagesRead,
         maxPages: VIDEO_HISTORY_MAX_PAGES,

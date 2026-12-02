@@ -213,7 +213,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '00c8b87bc8da2a2c91c2a4a27657ed920bca8f2c865915e0cc5e45b82b66e9ee',
+    sourceSha256: 'bc7e5b828c429d1c96989e3184f32a4bced941efdd833e3488b762a014234940',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1593,7 +1593,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: 'b6fdead42375af62260fc6ab6533fffd7e3d0bbdb3ef2c1ee3a45539451be2c1',
+    sourceSha256: '5f504550f9b3bad9e6ccf36c811838908ae6ba7b320a2347f424725754b8d6ea',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1609,7 +1609,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-csv.ts',
-    sourceSha256: '530f8c80dc71d3f823197748b58635529177fd003115cb71dd6cca0b03031b49',
+    sourceSha256: '71c16fd52e47a73f031f5fade23d55185652da948ed8154cb6204d5a9f90feb2',
     reviewArea: {
       en: 'VideoGenX overview CSV identities, selected cells, units, missing values and dual GPU cost bases.',
       zh: 'VideoGenX overview CSV 的身份、所选数据点、单位、缺失值与两种 GPU 成本口径。',

@@ -1,3 +1,4 @@
+import { canonical, type Json } from '@/components/video-benchmark/bundle';
 import {
   liveHistoryEntry,
   videoHistoryEntry,
@@ -136,6 +137,37 @@ const pages = [
   ),
 ];
 const request = (query = '') => new NextRequest(`https://example.test/api/v1/views/video?${query}`);
+
+interface CompactCell {
+  point: { workloadKey: string | null };
+}
+interface CompactOverview {
+  cells: CompactCell[];
+  overlayCells: CompactCell[];
+  workloadMix: CompactCell[];
+  history: CompactCell[];
+  chipConfigs: CompactCell[];
+  workloadKey: string | null;
+  options: { workloads: { key: string; identity: Json }[] };
+}
+
+/** What a reader rebuilds: every compact workload key replaced by its option's canonical identity. */
+function withCanonicalKeys(body: CompactOverview) {
+  const keys = new Map(body.options.workloads.map((w) => [w.key, canonical(w.identity)]));
+  const expand = <T extends CompactCell>(item: T) => ({
+    ...item,
+    point: { ...item.point, workloadKey: keys.get(item.point.workloadKey!) },
+  });
+  return {
+    ...body,
+    cells: body.cells.map(expand),
+    overlayCells: body.overlayCells.map(expand),
+    workloadMix: body.workloadMix.map(expand),
+    history: body.history.map(expand),
+    chipConfigs: body.chipConfigs.map(expand),
+    workloadKey: body.workloadKey && keys.get(body.workloadKey),
+  };
+}
 function historyResponse(req: NextRequest) {
   const first = Number(req.nextUrl.searchParams.get('page')) - 1;
   const read = pages.slice(first, first + Number(req.nextUrl.searchParams.get('pages') ?? 1));
@@ -207,8 +239,13 @@ describe('VideoGenX view API', () => {
     );
     const uiPoints = resultsClipPoints(chartedCells(projection, state));
     expect(uiPoints.map((point) => point.runId)).toEqual(['123']);
+    // The clips /vgx pairs, grouped under the compact workload key.
     expect(body.clipQuality.groups).toEqual(
-      resultsClipEvidence(uiPoints.map((point) => publishedResultsSide(named.stored, point))),
+      resultsClipEvidence(
+        uiPoints.map((point) =>
+          publishedResultsSide(named.stored, { ...point, workloadKey: body.workloadKey }),
+        ),
+      ),
     );
     const clearedResponse = await GET(request('view=overview'));
     const cleared = await clearedResponse.json();
@@ -297,15 +334,35 @@ describe('VideoGenX view API', () => {
   it('returns the same results-page selection and economics with read-only stored media metadata', async () => {
     const history = structuredClone(retainedHistory) as unknown as VideoHistoryPage;
     history.nextPage = null;
+    // The H200 run again under a wider plan puts a second workload in the workload mix.
+    const other = structuredClone(history.entries.find((entry) => entry.runId === '34342452354')!);
+    for (const widened of other.sources.flatMap((item) => item.observations)) {
+      const identity = JSON.parse(widened.workloadKey!);
+      identity.plan.generation.width = 1920;
+      widened.workloadKey = canonical(identity);
+      widened.id = `other-${widened.id}`;
+    }
+    history.entries.push(other);
     source.mockImplementation(() => Response.json(history));
     const query =
       'view=overview&r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123&r_gpus=999&r_basis=allocated&r_x=p90';
     const response = await GET(request(query));
     expect(response.status).toBe(200);
     const body = await response.json();
-    const expected = resultProjection(videoPoints([history]), parseResultsState(query));
-    expect(body).toMatchObject(expected);
+    const { compactWorkloadKeys: _keys, ...expected } = resultProjection(
+      videoPoints([history]),
+      parseResultsState(query),
+    );
+    expect(withCanonicalKeys(body)).toMatchObject(expected);
     expect(body.cells.length).toBeGreaterThan(0);
+    expect(body.workloadMix.length).toBeGreaterThan(0);
+    // Each canonical identity travels once, on its option; nothing else in the response embeds it.
+    expect(JSON.stringify(body)).not.toContain(String.raw`{\"plan\":`);
+    const csvResponse = await GET(request(`${query}&format=csv`));
+    const csv = await csvResponse.text();
+    const [header, ...rows] = csv.trim().split('\r\n');
+    const column = header.split(',').indexOf('workload_key');
+    expect(new Set(rows.map((row) => row.split(',')[column]))).toEqual(new Set([body.workloadKey]));
     expect(body.params.view).toBe('overview');
     const removed = ['deploymentCells', 'overlayDeploymentCells', 'allCells', 'params.gpuCount'];
     for (const key of removed) expect(body).not.toHaveProperty(key);
@@ -321,7 +378,7 @@ describe('VideoGenX view API', () => {
         'r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123',
       ),
     );
-    expect(body.cells).toEqual(defaults.cells);
+    expect(withCanonicalKeys(body).cells).toEqual(defaults.cells);
     expect(body.coverage.pagesRead).toBe(1);
     expect(
       source.mock.calls.every(([req]) =>

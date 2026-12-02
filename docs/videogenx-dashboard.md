@@ -49,7 +49,9 @@ and `r_utilization` are accepted and ignored the same way. New share/export URLs
 remain available as evidence, not selectable chart settings.
 `r_workload` is a model slug such as `minimax-h3`, which selects that model's best-covered
 workload under any filter. Any other workload uses a compact source point identifier, and
-old links with one still resolve. Canonical workload JSON stays inside the projection. Share includes the `r_`
+old links with one still resolve. The overview API names every workload by its compact key from
+`options.workloads` and carries its canonical identity once, as `options.workloads[].identity`; its
+`workloadMix` holds only the other workloads' cells. Share includes the `r_`
 registry scope. `?unofficialrun=<id>` (the key matches in any case, so the PR visualizer's
 `?unofficialRun=` link works) reads only that run through
 `namedRunPoints`. A stored run keeps its actual approval status. A run absent from
@@ -653,7 +655,7 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 运行、产物、Runtime 和媒体来源一起放在“Prompt 与来源”中。
 触屏和手机：行为以 `useIsCoarsePointer` 为准，布局以 767 px 的手机断点为准，鼠标和键盘的行为不变，这些都只是展示层的变化。宽度小于 768 px 时页面先展示视频：标题行、对比区、一句话写出两侧的延迟中位数和每条视频成本、播放控件、“对比”一行和列出全部 prompt 的横向滚动条，随后才是简介、图表和其余部分；顺序只由 CSS 调整。URL 中没有 `r_vs` 时，手机上的配对视频是工作负载、引擎和 GPU 数量相同的另一种 GPU（`phonePairing`），服务端根据 User-Agent 判断是否为手机，手机会把这一配对写入 `r_vs`。轻点图表会选中 22 px 内最近的数据点（`tapTarget`），并打开 `VideoPointSheet` 代替固定面板：该数据点的视频、四个数值、“对比”“分享”和“查看遥测”，以及固定面板的其余内容；打开的数据点记录在 `r_sheet` 中。在对比区横向拖动可移动卷帘分界线，轻点画面播放或暂停，只有分界线按钮可以锁定。较小的控件有 44 px 的点按区域，图例改为紧凑布局，部署标签默认关闭，“如何解读这些结果”默认折叠，宽表格在被截断的一侧渐隐。`format.ts` 统一延迟、成本和能耗的写法（约三位有效数字），API 和 CSV 仍保留完整精度。
 
-成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis` 以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
+成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis` 以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。overview API 以 `options.workloads` 中的短 key（数据点 ID）标识每个工作负载，canonical 工作负载身份只在 `options.workloads[].identity` 中给出一次；`workloadMix` 只包含其他工作负载的数据点。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
 任何有效测量请求缺少视频时长，或旧 History 投影没有 `videoSecondsPerHour` 时，上述指标保持为空，不以请求时长代替。每条视频成本仍可在证据充分时计算。
 页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板），以及图表“对数缩放”和“高对比度”开关的 `r_log`、`r_hc`（对应推理页的 `i_log`、`i_hc`），只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
 已存储的运行保留其发布批准状态；不在 History 中的运行，通过 `/api/video-runs?run=<id>&format=live` 从其 GitHub 产物实时读取：
