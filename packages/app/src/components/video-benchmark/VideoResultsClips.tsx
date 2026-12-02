@@ -20,6 +20,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { cn } from '@/lib/shared/utils';
 import {
+  compareOffered,
   defaultPairing,
   mayHaveClips,
   officialCounterpart,
@@ -39,7 +40,7 @@ import {
   type StagePair,
 } from './clip-stage';
 import { useStageValue } from './use-stage-value';
-import { compareDeployments, layoutLabel } from './deployment';
+import { layoutLabel } from './deployment';
 import { engineLabel } from './engines';
 import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
@@ -316,7 +317,7 @@ export default function VideoResultsClips({
   const offered = useMemo(
     () =>
       [...new Map([...opening, ...drawn].map((p) => [stagePointKey(p), p])).values()].toSorted(
-        compareDeployments,
+        compareOffered,
       ),
     [opening, drawn],
   );

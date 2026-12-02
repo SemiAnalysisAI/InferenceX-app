@@ -867,9 +867,14 @@ describe('VideoGenX Results', () => {
       },
     });
     await eventually(() =>
-      expect([...config().options].map((option) => option.textContent)).toEqual(
-        expect.arrayContaining(['B200 · 4 GPU · FP8', 'B200 · 4 GPU']),
-      ),
+      expect([...config().options].map((option) => option.textContent)).toEqual([
+        'B200 · 4 GPU',
+        'B200 · 4 GPU · FP8',
+        'H200 · 4 GPU',
+        'H200 · 4 GPU · FP8',
+        'H100 · 4 GPU',
+        'H100 · 4 GPU · FP8',
+      ]),
     );
     expect([...config().options].map((option) => option.textContent).join('|')).not.toContain(
       'vLLM-Omni',
@@ -960,6 +965,9 @@ describe('VideoGenX Results', () => {
       get<HTMLDetailsElement>('[data-testid="video-results-settings-diff"]'),
     );
     expect(diff.open).toBe(false);
+    expect(text('[data-testid="video-results-settings-diff"] [data-settings="same"]')).toContain(
+      'Tensor parallel (TP) 1 · ',
+    );
     expect(
       text('[data-testid="video-results-settings-diff"] [data-settings="unrecorded"]'),
     ).toContain('VAE precision');
@@ -982,7 +990,11 @@ describe('VideoGenX Results', () => {
           path === 'manifest.json' ? h200.id.split(':')[0] : sha,
         ]);
         const documents = new Map(source.documents) as Map<string, Record<string, never>>;
-        Object.assign(documents.get('gpu/c1/spec.json')!.server, { tp_size: 2 });
+        // The matrix seals one launch for every cell.
+        const argv = ['serve', '--tp-size', '2', '--quantization', 'fp8'];
+        Object.assign(documents.get('serving-smoke.json')!.runtime, { argv });
+        for (const [path, document] of documents)
+          if (path.endsWith('/spec.json')) Object.assign(document.baseline, { argv });
         Object.assign(documents.get('gpu/c1/baseline/run.json')!.records[4], {
           status: 'failed',
           outcome: 'timed_out',
@@ -1018,6 +1030,12 @@ describe('VideoGenX Results', () => {
     expect($$('[data-setting="tensor_parallel"] td', diff).map((cell) => cell.textContent)).toEqual(
       ['Tensor parallel (TP)', '2', '1'],
     );
+    // The flag's value reads as the precision it names.
+    expect($$('[data-setting="quantization"] td', diff).map((cell) => cell.textContent)).toEqual([
+      'Quantization flag',
+      'FP8',
+      'Not recorded',
+    ]);
     expect(text('[data-testid="video-results-readout-not-valid"]')).toBe(
       'Not valid (H200 · 4 GPU): drum-taps (seed 11): timed_out, 300 s',
     );
