@@ -630,8 +630,9 @@ round-number scale across tiers.
 The chart stays quiet: only each tier's #1 line carries a pill, and other lines fade while a
 row is hovered or selected. Hovering a row brings its line forward and rings the deployment
 it ranks at; no line label covers the ring. Clicking a row or a point selects the row
-(`r_race_row`, page state like the clip stage's keys; a key without a row selects nothing),
-and the chart point's click still pins its details panel and plays its clips. On
+(`r_race_row`, page state like the clip stage's keys; a key without a row selects nothing
+but stays in the link, so a key naming a named run's row selects it once the run loads), and
+the chart point's click still pins its details panel and plays its clips. On
 Interactivity the hovered or selected official row also draws its compute limit as a dashed
 line in its colour, labelled "Compute limit 0.539× (computed)". On a phone a tap opens the
 row's numbers under it instead of hovering.
@@ -662,7 +663,23 @@ clones the page, and 16:9 and 1:1 redraw the chart. The race is presentation onl
 `video_results_race_metric_changed`, `video_results_race_gpus_changed` (`gpu_count`, null
 for Best), `video_results_race_started` (`gpu_count`) and `video_results_race_row_selected`.
 
-中文：排行榜回答「当前指标谁领先、领先多少」。`resultsRaceBoard`（`race-board.ts`）为图表中的无损曲线排名，每种硬件、精度和运行通道一条，因此「最优」引擎下每种芯片的每种已显示精度一行，筛选引擎时显示该引擎的各行。仪表板和 overview API 用同一份投影和状态调用它，API 返回的 `raceBoard` 就是页面绘制的内容。有损曲线及其无损对照仍画在图表上，但不参与排名。图表标题下方是一行控件，图表视图和表格视图都显示。「排名依据」（`r_y`）决定排行榜排名和图表绘制的指标，默认为交互性：交互性为解码视频秒数 ÷ p50，以实时速度的倍数表示，1× 表示生成速度与播放速度相同；吞吐量为每 GPU 小时生成的视频秒数，每次只处理一个请求；成本为数据点按成本层级计算的每视频秒成本 × 100，单位为美分，每行带有对应的 GPU 小时单价，显示在悬停卡片和手机上展开的行详情中；能耗为每视频秒 GPU 能耗，仅统计 GPU 板卡。带有已停用图表指标 `videosPerGpuHour`、`videoSecondsPerDollar` 和 `kjPerClip` 的旧链接分别打开吞吐量、成本和能耗。每条视频的解码秒数与每视频秒成本一样取自 `videoSecondsPerHour`，从不回退到请求时长，因此没有解码时长的数据点（例如仓库 fixture 中的全部数据点）在四项指标上都不排名。「每个部署的 GPU 数」（`r_race_gpus`）默认为「最优」：每个条目按该指标下自身表现最好的 GPU 数排名。选择具体数字时，每个条目取其曲线在该 GPU 数下连接的部署，GPU 坐标轴也会标出该 GPU 数。排序依次比较数值优劣、GPU 数（少者在前）、运行时间（早者在前），最后按硬件和引擎顺序；相对差距在 1e-9 以内的数值视为相同，浮点误差不会决定两行的先后。`r_race_gpus` 须为正整数；没有正式部署的 GPU 数按「最优」处理，结果加载后页面会把它从 URL 中移除；选择「最优」也会清除它。芯片配置历史按时间绘制各次运行，因此不显示该控件和排行榜。各行跟随「精度」控件，每种已显示的精度各成一个精度档，单独排名。目前还没有评分能比较 FP8 视频和对应的 BF16 视频，因此更快的 FP8 行不会占用 BF16 的名次：FP8 在 BF16 旁边另行排名，名次从 1 开始，有自己的第 1 名和领先幅度。BF16 排在最前，其余精度档按「精度」控件的顺序排列。其他精度的 `?unofficialrun=` 运行会让该精度的精度档显示出来，但不会在其他精度档中新增或改变任何行。排行榜在图表的图例位置取代图例中的硬件行，位于图例的开关和说明上方。每个精度档自成一个列表；图表的系列标签写明精度时，列表以该精度为标题（如「FP8」），因此只显示 BF16 时仍是一个没有标题的列表。每行列出名次、颜色、硬件、引擎和 GPU 数、数值和一条进度条；每个精度档的第 1 名以底色突出，并另起一行写明它对本档第 2 名的领先幅度（如「比第 2 名快 43%」，不足 1% 时为「与第 2 名持平」）。图表在每种硬件、精度和运行通道下只画一条无损曲线，因此第 2 名总是另一种芯片。`?unofficialrun=` 指定运行的行标为非官方，只写出它在本精度档正式行中可排第几名，不改变正式排名。没有排名的条目以浅色列为未排名，像系列标签一样写明精度，并注明原因：该成本层级没有公开价格、所选 GPU 数下没有运行、没有有效测量（例如功率无效时的能耗），或没有匹配的运行；缺失的数值不会按 0 参与排名。交互性的进度条从 0 到实时速度，其他指标在各精度档间共用一个取整的刻度。图表保持简洁：只有每个精度档第 1 名的曲线带有系列标签，悬停或选中某一行时其他曲线变淡。悬停某行会突出其曲线，并圈出它排名所用的部署，系列标签不会遮住这个圆圈。点击某行或某个数据点即选中该行（`r_race_row`，与对比区的参数一样只是页面状态；找不到对应行的值不选中任何行），点击数据点仍会固定其详情面板并播放其视频。在交互性下，被悬停或选中的正式行还会以本行颜色画出算力上限虚线，并标注「算力上限 0.539×（计算值）」。手机上轻点一行会在其下方展开该行的数值，而不是悬停。算力上限是计算值而非测量值：解码视频秒数 × 参与计算的 GPU 数 × 该 GPU 的 BF16 稠密峰值算力（`lib/catalog/dense-bf16.ts` 中的 `DENSE_BF16_TFLOPS`，GPU 规格页也读取这份数据）÷（该工作负载每条视频的 transformer PFLOP × 1000）。`TRANSFORMER_PFLOP` 目前只有一项：MiniMax-H3，1344×768、124 帧、49 步，172.5 PFLOP。它按每个去噪步一次 transformer 前向计算，不含 classifier-free guidance、文本编码器和 VAE，因此跳过这部分计算的部署可能超过上限，此时悬停卡片写「超过其 0.539× 算力上限（计算值）」，而不显示超过 100% 的比例。只有 BF16 的行有上限，因为其他精度的峰值算力不同。其他工作负载以及 GPU 规格页未列出的硬件（如 A100）没有上限，指定运行的行也不带上限。「竞速一段视频」仅在交互性下的图表视图中提供：以 4 倍速按各行实测 p50 在每个精度档的每条赛道上回放一段视频的生成过程，并在各精度档上方附一条实时赛道；开始后显示竞速计时。每条曲线在对应行完成前保持变淡，竞速期间所有曲线都不带系列标签。每个精度档的正式第 1 名都以胜出者的颜色显示，即使非官方行先完成也是如此。更换指标、GPU 数或参与排名的行，或切换到表格视图，都会结束竞速：曲线不再变淡，各精度档第 1 名的系列标签恢复显示。开启减少动态效果时（每次开始时读取）直接显示结果。导出的 PNG 不带竞速时的变淡效果。竞速只影响展示。控件记录 `video_results_race_metric_changed`、`video_results_race_gpus_changed`（`gpu_count`，「最优」时为 null）、`video_results_race_started`（`gpu_count`）和 `video_results_race_row_selected` 事件。
+中文：排行榜回答「当前指标谁领先、领先多少」。`resultsRaceBoard`（`race-board.ts`）为图表中的无损曲线排名，每种硬件、精度和运行通道一条，因此「最优」引擎下每种芯片的每种已显示精度一行，筛选引擎时显示该引擎的各行。仪表板和 overview API 用同一份投影和状态调用它，API 返回的 `raceBoard` 就是页面绘制的内容。有损曲线及其无损对照仍画在图表上，但不参与排名。
+
+图表标题下方是一行控件。「排名依据」（`r_y`）在图表视图和表格视图中都显示，决定排行榜排名和图表绘制的指标，默认为交互性：交互性为解码视频秒数 ÷ p50，以实时速度的倍数表示，1× 表示生成速度与播放速度相同；吞吐量为每 GPU 小时生成的视频秒数，每次只处理一个请求；成本为数据点按成本层级计算的每视频秒成本 × 100，单位为美分，每行带有对应的 GPU 小时单价，显示在悬停卡片和手机上展开的行详情中；能耗为每视频秒 GPU 能耗，仅统计 GPU 板卡。
+
+带有已停用图表指标 `videosPerGpuHour`、`videoSecondsPerDollar` 和 `kjPerClip` 的旧链接分别打开吞吐量、成本和能耗。每条视频的解码秒数与每视频秒成本一样取自 `videoSecondsPerHour`，从不回退到请求时长，因此没有解码时长的数据点（例如仓库 fixture 中的全部数据点）在四项指标上都不排名。
+
+「每个部署的 GPU 数」（`r_race_gpus`）默认为「最优」：每个条目按该指标下自身表现最好的 GPU 数排名。选择具体数字时，每个条目取其曲线在该 GPU 数下连接的部署，GPU 坐标轴也会标出该 GPU 数。排序依次比较数值优劣、GPU 数（少者在前）、运行时间（早者在前），最后按硬件和引擎顺序；相对差距在 1e-9 以内的数值视为相同，浮点误差不会决定两行的先后。`r_race_gpus` 须为正整数；没有正式部署的 GPU 数按「最优」处理。页面要等结果和指定运行（如有）都加载完成后，才把它从 URL 中移除，因为指定运行可能带来另一种精度，而该精度的正式部署恰好有这个 GPU 数。选择「最优」也会清除它。该控件只在图表视图中显示：表格视图逐行列出图表绘制的全部部署，没有排行榜，GPU 数在那里不起作用。芯片配置历史按时间绘制各次运行，因此不显示该控件和排行榜。
+
+各行跟随「精度」控件，每种已显示的精度各成一个精度档，单独排名。目前还没有评分能比较 FP8 视频和对应的 BF16 视频，因此更快的 FP8 行不会占用 BF16 的名次：FP8 在 BF16 旁边另行排名，名次从 1 开始，有自己的第 1 名和领先幅度。BF16 排在最前，其余精度档按「精度」控件的顺序排列。其他精度的 `?unofficialrun=` 运行会让该精度的精度档显示出来，但不会在其他精度档中新增或改变任何行。
+
+排行榜在图表的图例位置取代图例中的硬件行，位于图例的开关和说明上方。宽度不小于 1024 px 时，共享的图表容器把这一栏固定为绘图区的高度，超出部分在栏内滚动；在 /vgx 上这一栏改为随内容增高（`results.module.css`，作用于容器中 `data-slot="chart-legend-frame"` 的节点），各行和开关全部可见，排行榜比绘图区高时图表所在的一行随之增高。固定数据点后，详情面板取代这一栏，高度仍与绘图区一致。每个精度档自成一个列表；图表的系列标签写明精度时，列表以该精度为标题（如「FP8」），因此只显示 BF16 时仍是一个没有标题的列表。每行列出名次、颜色、硬件、引擎和 GPU 数、数值和一条进度条；每个精度档的第 1 名以底色突出，并另起一行写明它对本档第 2 名的领先幅度（如「比第 2 名快 43%」，不足 1% 时为「与第 2 名持平」）。引擎、GPU 数和非官方标记放得下时与硬件名同行，栏宽不够时折到硬件名下方，只在各项之间换行，手机上也不会被截断。图表在每种硬件、精度和运行通道下只画一条无损曲线，因此第 2 名总是另一种芯片。`?unofficialrun=` 指定运行的行保留 GPU 数并标为非官方（如「SGLang · 16 张 GPU · 非官方」，只有「非官方」使用叠加运行的颜色），因为「最优」下它排名所用的 GPU 数可能多于正式第 1 名；它只写出自己在本精度档正式行中可排第几名，不改变正式排名。没有排名的条目以浅色列为未排名，每种硬件、精度和运行通道一条，像系列标签一样写明精度，并注明原因：该成本层级没有公开价格、所选 GPU 数下没有运行、没有有效测量（例如功率无效时的能耗），或没有匹配的运行。在 BF16 下有名次的芯片，如果其 FP8 部署没有数值，仍会在 FP8 下列为未排名。缺失的数值不会按 0 参与排名。交互性的进度条从 0 到实时速度，其他指标在各精度档间共用一个取整的刻度。
+
+图表保持简洁：只有每个精度档第 1 名的曲线带有系列标签，悬停或选中某一行时其他曲线变淡。悬停某行会突出其曲线，并圈出它排名所用的部署，系列标签不会遮住这个圆圈。点击某行或某个数据点即选中该行（`r_race_row`，与对比区的参数一样只是页面状态；找不到对应行的值不选中任何行，但会保留在链接中，因此当它指向指定运行的行时，该行会在运行加载完成后被选中），点击数据点仍会固定其详情面板并播放其视频。在交互性下，被悬停或选中的正式行还会以本行颜色画出算力上限虚线，并标注「算力上限 0.539×（计算值）」。手机上轻点一行会在其下方展开该行的数值，而不是悬停。
+
+算力上限是计算值而非测量值：解码视频秒数 × 参与计算的 GPU 数 × 该 GPU 的 BF16 稠密峰值算力（`lib/catalog/dense-bf16.ts` 中的 `DENSE_BF16_TFLOPS`，GPU 规格页也读取这份数据）÷（该工作负载每条视频的 transformer PFLOP × 1000）。`TRANSFORMER_PFLOP` 目前只有一项：MiniMax-H3，1344×768、124 帧、49 步，172.5 PFLOP。它按每个去噪步一次 transformer 前向计算，不含 classifier-free guidance、文本编码器和 VAE；部署若跳过了已计入的那部分 transformer 计算，就可能超过上限，此时悬停卡片写「超过其 0.539× 算力上限（计算值）」，而不显示超过 100% 的比例。只有 BF16 的行有上限，因为其他精度的峰值算力不同。其他工作负载以及 GPU 规格页未列出的硬件（如 A100）没有上限，指定运行的行也不带上限。
+
+「竞速生成一段视频」仅在交互性下的图表视图中提供：以 4 倍速按各行实测 p50 在每个精度档的每条赛道上回放一段视频的生成过程，并在各精度档上方附一条实时赛道；开始后显示竞速计时。每条曲线在对应行完成前保持变淡，竞速期间所有曲线都不带系列标签。每个精度档的正式第 1 名都以胜出者的颜色显示，即使非官方行先完成也是如此。更换指标、GPU 数或参与排名的行，切换到表格视图，导出 PNG，点击某一行或点击能选中某一行的数据点，都会结束竞速，无论竞速正在进行还是已经跑完：曲线不再变淡，各精度档第 1 名的系列标签恢复显示。竞速期间或跑完后点击某一行总是选中该行，不会取消选中，因此它的圆圈、算力上限以及手机上的行详情随即显示。竞速期间悬停不会突出任何曲线。开启减少动态效果时（每次开始时读取）直接显示结果。导出会先结束竞速再生成图片，因此各种比例的 PNG 都显示排名后的排行榜：「自动」比例复制页面，16:9 和 1:1 重新绘制图表。竞速只影响展示。控件记录 `video_results_race_metric_changed`、`video_results_race_gpus_changed`（`gpu_count`，「最优」时为 null）、`video_results_race_started`（`gpu_count`）和 `video_results_race_row_selected` 事件。
 
 ## Touch screens and phones
 
@@ -741,7 +758,8 @@ official/unofficial source membership remain unchanged.
 | How we score quality, Show me, See what changes                              | Presentation only; the PSNR range comes from the existing published media reads                                |
 | Cohort help, prompt/source and hash disclosures, media link                  | Presentation only; existing history and published media reads provide their data                               |
 | Rank by tabs (chart Y), GPUs per deployment                                  | `r_y`, `r_race_gpus`; `raceBoard` carries precision tiers, unranked reasons and resolved `metric` and `gpus`   |
-| Race one clip, row hover and selection, chart focus marks                    | Presentation only; they replay or highlight each row's `p50`, `pointKey` and `limit` from `raceBoard`          |
+| Race one clip, chart focus marks                                             | Presentation only; they replay or highlight each row's `p50`, `pointKey` and `limit` from `raceBoard`          |
+| Race board row selection and hover                                           | Presentation only; `r_race_row` is page state naming a `raceBoard.tiers[].rows[].key`; the API rejects it      |
 
 Admin/publication handlers, private artifacts and credentials are excluded.
 Video results controls and the new disclosures/media link record `video_results_*`
@@ -788,7 +806,7 @@ Y 轴为「排名依据」所选的排行榜指标（见 Race board 一节）：
 `?unofficialrun=` 参数名不区分大小写，PR 可视化评论中的 `?unofficialRun=` 链接同样有效。指定运行单独放入 overlayCells；选中期间，即使已批准也不进入正式结果或工作负载构成。overlayCells 保留所有匹配的 GPU 数，不再按 GPU 数量筛选。链接指定了运行但没有 `r_workload` 时，如果该运行在默认工作负载下没有数据点，页面会切换到该运行所测的工作负载（每个运行只切换一次，并像手动选择一样写入 `r_workload`）；overview API 仍使用默认工作负载。
 投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
 或在没有匹配的已批准结果时作为回退。
-支持移除；清除叠加运行后不会将未批准数据转为正式结果。
+指定运行可以移除；清除叠加运行后不会将未批准数据转为正式结果。
 移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。最后四列（`interactivity_x_real_time`、`video_seconds_per_gpu_hour`、`cost_cents_per_video_s`、`gpu_board_energy_kj_per_video_s`）是图表所绘、排行榜所排的四项指标，按所选 GPU 口径和成本层级、用同一组 `RESULTS_Y_METRICS` 函数计算。缺失值保留为空单元格，CSV 不缓存。
 读取不会启动 GPU、写入 Blob 或发布媒体。测试覆盖 API 一致性、样本门槛、
 两种成本口径、缺失证据、图表中的正式与叠加数据点、排行榜排名与预计名次、部署详情历史记录、同步视频与中英文 390px 布局。

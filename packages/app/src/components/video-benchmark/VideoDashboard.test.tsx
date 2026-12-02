@@ -140,6 +140,7 @@ const stagePill = (side: 'a' | 'b') =>
   get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 const text = (selector: string) => get(selector).textContent ?? '';
 const raceOrder = () => $$('[data-testid="results-race-row"]').map((row) => row.dataset.hardware);
+const pressed = () => $('[data-testid="results-race-row"][aria-pressed="true"]');
 const rings = () =>
   $$('[data-testid="video-results-chart"] [data-ring]').map((ring) => ring.dataset.ring);
 const pills = () => $$('[data-series-pill]').map((pill) => pill.textContent);
@@ -792,6 +793,50 @@ describe('VideoGenX Results', () => {
     click(get('[data-testid="results-overlay-dismiss"]'));
     await eventually(() => expect(pills()).toEqual(['B200']));
     vi.restoreAllMocks();
+  });
+
+  it('keeps the selected race board row in the page URL, never in the API or CSV link', async () => {
+    await mount({
+      search: `?unofficialrun=${NAMED_RUN}&r_race_row=b200:sglang@fp8-overlay&r_race_gpus=8`,
+      editPage: (page) => {
+        addNamedRun(page);
+        // The run served FP8 on 8 GPUs, as did the official B200 run: a tier and a GPU count the
+        // board shows only once the named run brings FP8 into view.
+        const [named] = page.entries.splice(0, 1);
+        const official = page.entries.find((entry) => entry.runId === B200_RUN)!.sources[0];
+        // One engine serves both precisions, since a GPU never draws two.
+        for (const item of official.observations) item.results = evidence(item);
+        const copies = official.observations.map((item) => ({ ...item, id: `${item.id}-fp8` }));
+        official.observations.push(...copies);
+        for (const item of [...named.sources[0].observations, ...copies])
+          Object.assign(item, {
+            participating: 8,
+            results: { ...evidence(item), precision: 'fp8' },
+          });
+        // Absent from History, the run is read live, after the official rows are drawn.
+        intercept('GET', `/api/video-runs?run=${NAMED_RUN}&format=live`, {
+          body: { ...page, entries: [named] },
+          delay: 200,
+        });
+      },
+    });
+    await eventually(() => expect(pressed()?.dataset.overlay).toBe('true'));
+    // The GPU count waited for the run, and the ring marks the deployment the row ranks at.
+    expect(searchParam('r_race_gpus')).toBe('8');
+    expect(rings()).toEqual([datum<{ key: string }>(points('[data-overlay="true"]')[0]).key]);
+    // A new metric rewrites the results keys and keeps the row, as it keeps the clip stage's keys.
+    click(get('[data-testid="results-race-row"]:not([data-overlay])'));
+    await eventually(() => expect(searchParam('r_race_row')).toBe('b200:sglang@fp8'));
+    click(get('[data-testid="results-race-tab-kjPerVideoSecond"]'));
+    await eventually(() => expect(searchParam('r_y')).toBe('kjPerVideoSecond'));
+    expect(searchParam('r_race_row')).toBe('b200:sglang@fp8');
+    // The overview API rejects page-only keys, so a data link carrying the row would fail.
+    for (const label of ['Download CSV', 'View API'])
+      expect(contains('a', label).getAttribute('href')).not.toContain('r_race_row');
+    // A key no row has selects nothing and, unlike `r_point`, stays; a count no official cell has goes.
+    popstate(`?unofficialrun=${NAMED_RUN}&r_race_row=gb200:na&r_race_gpus=2`);
+    await eventually(() => expect(searchParam('r_race_gpus')).toBeNull());
+    expect([pressed(), rings(), searchParam('r_race_row')]).toEqual([null, [], 'gb200:na']);
   });
 
   it('plots each GPU’s best lossless engine or one engine, never two on one GPU', async () => {
