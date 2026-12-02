@@ -2,7 +2,9 @@ import type { resultProjection, ResultCell } from './results';
 import { RESULTS_Y_METRICS } from './results-chart';
 
 /** One row per selected official or named cell. Values come from the overview projection. */
-export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
+export function resultCsvRows(
+  projection: Pick<ReturnType<typeof resultProjection>, 'cells' | 'overlayCells' | 'state'>,
+) {
   const { costBasis: basis, costTier: tier } = projection.state;
   const board = (cell: ResultCell, metric: keyof typeof RESULTS_Y_METRICS) =>
     RESULTS_Y_METRICS[metric].value(cell, { basis, tier });

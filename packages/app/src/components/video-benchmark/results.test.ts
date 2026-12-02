@@ -138,7 +138,16 @@ describe('VideoGenX results contract', () => {
     expect(result.cells.map((c) => c.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells.map((c) => c.point.id)).toEqual(['overlay:c1']);
     expect(result.overlayCells[0].overlay).toBe(true);
-    expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
+    // The named run's cells of another workload stay out of the workload mix too.
+    const plan = JSON.parse(eligible.workloadKey!);
+    plan.plan.generation.height = 512;
+    const elsewhere = { ...overlay, id: 'overlay:512', workloadKey: JSON.stringify(plan) };
+    expect(ids(resultProjection([official, overlay, elsewhere], selection).workloadMix)).toEqual(
+      [],
+    );
+    expect(ids(resultProjection([official, overlay, elsewhere], state()).workloadMix)).toEqual([
+      'overlay:512',
+    ]);
     expect(resultProjection([official, overlay], selection, [overlay]).overlayCells).toHaveLength(
       1,
     );
@@ -161,7 +170,6 @@ describe('VideoGenX results contract', () => {
     const selection = { ...state(), unofficialRun: '200' };
     const result = resultProjection([official], selection, [named, other]);
     expect(result.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells).toHaveLength(1);
     expect(result.overlayCells[0].point).toMatchObject({ id: 'named:c1', approved: false });
     expect(result.overlayCells[0].cost.participating).not.toBeNull();
@@ -200,7 +208,6 @@ describe('VideoGenX results contract', () => {
     expect(result.overlayCells.map((cell) => cell.point.participating)).toEqual([2, 4]);
     expect(result.overlayCells.every((cell) => cell.overlay)).toBe(true);
     expect(result.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.options.gpuCounts.toSorted()).toEqual([2, 4]);
     for (const change of [
       { unofficialRun: null },
@@ -298,19 +305,15 @@ describe('VideoGenX results contract', () => {
     const input = [rerun, republished, b200, first];
     const shown = (selection: Partial<ResultsState>) => {
       const result = resultProjection(input, { ...state(), ...selection });
-      return [result.run?.id, ids(result.cells), ids(result.workloadMix)];
+      return [result.run?.id, ids(result.cells)];
     };
     const latest = resultProjection(input, state());
     expect(latest.runs.map((r) => r.id)).toEqual(['100', '200', '300']);
     expect(latest.options.dates).toEqual(['2026-11-01', '2026-11-03']);
-    expect(shown({})).toEqual(['300', ['b200', 'h200:new'], ['b200', 'h200:new']]);
-    expect(shown({ date: '2026-11-03', run: '200' })).toEqual([
-      '200',
-      ['b200', 'h200:old'],
-      ['b200', 'h200:old'],
-    ]);
-    expect(shown({ date: '2026-11-01' })).toEqual(['100', ['h200:old'], ['h200:old']]);
-    expect(shown({ date: '2026-11-02', run: '300' })).toEqual(['100', ['h200:old'], ['h200:old']]);
+    expect(shown({})).toEqual(['300', ['b200', 'h200:new']]);
+    expect(shown({ date: '2026-11-03', run: '200' })).toEqual(['200', ['b200', 'h200:old']]);
+    expect(shown({ date: '2026-11-01' })).toEqual(['100', ['h200:old']]);
+    expect(shown({ date: '2026-11-02', run: '300' })).toEqual(['100', ['h200:old']]);
     const h200 = latest.chipConfigs.find(({ point }) => point.hardwareKey === 'h200')!.key;
     expect(latest.chipConfigs.map(({ point }) => point.hardwareKey)).toEqual(['b200', 'h200']);
     const history = (selection: Partial<ResultsState>) =>
@@ -404,9 +407,9 @@ describe('VideoGenX results contract', () => {
     plan.plan.generation.height = 512;
     const c = { ...a, id: 'third:c1', workloadKey: JSON.stringify(plan) };
     const result = resultProjection([a, b, c], state());
-    expect(result.cells).toHaveLength(2);
-    expect(result.workloadMix).toHaveLength(3);
-    expect(new Set(result.workloadMix.map((row) => row.point.workloadKey)).size).toBe(2);
+    expect(ids(result.cells)).toEqual(['first:c1', 'second:c1']);
+    // The mix carries only the other workload; the selected one's cells are `cells`.
+    expect(ids(result.workloadMix)).toEqual(['third:c1']);
     // An engine only another workload measured is no choice for this cohort.
     const sol = { ...c, id: 'fourth:c1', results: evidence({ engine: 'sol-engine' }) };
     expect(resultProjection([a, b, c, sol], state()).options.engines).toEqual([
@@ -492,10 +495,6 @@ describe('VideoGenX results contract', () => {
     const recorded = { ...newest, id: 'recorded:c1', results: evidence({ engine: 'sglang' }) };
     const projection = resultProjection([newest, previous, recorded], state());
     expect(projection.cells.map((cell) => cell.point.id)).toEqual(['newest:c1', 'recorded:c1']);
-    expect(projection.workloadMix.map((cell) => cell.point.id)).toEqual([
-      'newest:c1',
-      'recorded:c1',
-    ]);
     expect(projection.cells[0].metadata.engine).toBeNull();
     expect(projection.options.engines).toEqual(['sglang']);
     expect(

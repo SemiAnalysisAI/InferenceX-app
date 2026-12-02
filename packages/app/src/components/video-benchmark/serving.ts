@@ -1,4 +1,4 @@
-import { at, canonical, number, rows, safePath, text, type Bundle, type Json } from './bundle';
+import { at, canonical, rows, safePath, text, type Bundle, type Json } from './bundle';
 
 export interface ServingCell {
   id: string;
@@ -233,26 +233,4 @@ export function servingCells(
     linked('aggregate', `${root}/aggregate.json`);
     return { id, concurrency, cell, run, job, power, spec, runPath, jobPath, powerPath, specPath };
   });
-}
-
-export function selectServingRecord(run: Json, slot: string | null): Json | null {
-  const records = rows(at(run, 'records'));
-  return (
-    (slot ? records.find((row) => text(at(row, 'slot_id')) === slot) : undefined) ??
-    records.find((row) => at(row, 'phase') === 'measurement') ??
-    records[0] ??
-    null
-  );
-}
-
-export function participatingGpuCount(spec: Json): number | null {
-  const uuids = rows(at(spec, 'gpu_uuids')).map(text);
-  return uuids.length > 0 && uuids.every(Boolean) && new Set(uuids).size === uuids.length
-    ? uuids.length
-    : null;
-}
-
-export function perGpuHour(value: Json, gpuCount: number | null): number | null {
-  const n = number(value);
-  return n !== null && gpuCount !== null && gpuCount > 0 ? n * (3600 / gpuCount) : null;
 }

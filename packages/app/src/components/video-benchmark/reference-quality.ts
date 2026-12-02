@@ -99,7 +99,7 @@ function publicCheck(check: Json): Json {
   };
 }
 
-export function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
+function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
   const run = text(at(c, 'run_id')),
     artifact = number(at(c, 'artifact_id'));
   const candidates = artifacts.filter(
@@ -156,7 +156,7 @@ export function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
   };
 }
 
-export function pairedMediaMetrics(
+function pairedMediaMetrics(
   comparison: Json,
   expectedFrames: Json,
 ): Pick<

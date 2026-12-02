@@ -1184,7 +1184,7 @@ export default function ChartDisplay({
     visibleDateComparisonRows,
     visibleComparisonRows,
   ]);
-  // The default Compare at clamps into the interactivity range the visible GPUs cover.
+  // Compare at and its slider stay inside the interactivity range the visible GPUs cover.
   const setPowerXCompareRange = useSetPowerXCompareRange();
   const powerXCoveredInteractivity = useMemo(
     () =>

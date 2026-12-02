@@ -237,7 +237,8 @@ const modelSlug = (model: string) =>
 /** Workload keys already parsed: every point of a workload shares its key, and a render reads them all. */
 const parsedWorkloads = new Map<string, Json>();
 
-function workloadIdentity(key: string | null | undefined): Json {
+/** The canonical identity a workload key encodes, { plan, semantics }; null for a key without one. */
+export function workloadIdentity(key: string | null | undefined): Json {
   if (!key) return null;
   const kept = parsedWorkloads.get(key);
   if (kept !== undefined) return kept;
@@ -557,16 +558,16 @@ export function resultProjection(
   const overlayCells = latest(
     namedMatches.filter((p) => p.workloadKey === workloadKey && matchesPrecision(p)),
   ).map((p) => resultCell(p, state));
+  // The other workloads' cells; the selected workload's are `cells`.
   const workloadMix = latest(
     qualified.filter((point) => {
       const m = resultMetadata(point);
       return (
+        point.workloadKey !== workloadKey &&
         (!state.model || m.model === state.model) &&
         (!state.engine || m.engine === state.engine) &&
         matchesPrecision(point) &&
-        (point.workloadKey === workloadKey
-          ? shownRuns.has(point.runId)
-          : state.date === null || day === null || (m.date !== null && m.date <= day)) &&
+        (state.date === null || day === null || (m.date !== null && m.date <= day)) &&
         point.runId !== state.unofficialRun
       );
     }),
@@ -581,6 +582,8 @@ export function resultProjection(
     overlayCells,
     workloadMix,
     workloadKey,
+    /** Each available workload's compact key (its options.workloads key), by canonical key. */
+    compactWorkloadKeys: new Map([...workloads].map(([canonical, { key }]) => [canonical, key])),
     /** The precisions shown: the reader's valid picks, else the resolved default. */
     precisions,
     runs,

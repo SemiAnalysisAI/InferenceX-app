@@ -94,31 +94,18 @@ export function writeStage(state: StageState) {
 /** Element id of the stage and its transport, which a reveal scrolls into view. */
 export const STAGE_ID = 'comparison-stage';
 
-/** A prompt's URL id: its case id, `~take` after the first take, `diag:` for the matched-noise rerun. */
+/** A prompt's URL id: its case id, with `~take` after the first take. */
 export function promptKey(group: ResultsClipGroup): string {
   const caseId = [...group.clips.values()][0]?.record.caseId ?? '';
-  if (group.scope === 'matched-noise-diagnostic') return `diag:${caseId}`;
   return group.take > 1 ? `${caseId}~${group.take}` : caseId;
 }
 
 export const stagePrompt = (groups: readonly ResultsClipGroup[], key: string | null) =>
   groups.find((group) => promptKey(group) === key) ?? groups[0] ?? null;
 
-/**
- * The other side's group for the subject's prompt: the same generation, prompt, seed and take. A
- * matched-noise rerun's key carries its own attachment, so reruns pair by case, prompt and seed.
- */
+/** The other side's group for the subject's prompt: the same generation, prompt, seed and take. */
 export const pairedGroup = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup | null) =>
-  group
-    ? groups.find((g) =>
-        group.scope
-          ? g.scope === group.scope &&
-            promptKey(g) === promptKey(group) &&
-            g.prompt === group.prompt &&
-            g.seed === group.seed
-          : g.key === group.key,
-      )
-    : undefined;
+  group ? groups.find((g) => g.key === group.key) : undefined;
 
 export interface StageCandidate {
   point: VideoPoint;

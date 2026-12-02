@@ -1,7 +1,5 @@
 import { buildCorrelationData, buildGroupedData } from '@/components/gpu-power/chart-data';
 import { profitModelDefaults } from '@/components/calculator/profit-estimator';
-import { servingFixture } from '@/components/video-benchmark/serving.fixture';
-import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import type { BenchmarkRow } from '@/lib/api/api';
 import type { BenchmarkRequestParams } from '@/lib/benchmarks/benchmark-request-params';
 import { Model } from '@/lib/catalog/data-mappings';
@@ -14,17 +12,14 @@ import { GET as gpu } from './gpu-metrics/route';
 import { GET as gw } from './profit-estimator-per-gigawatt/route';
 import { GET as profit } from './profit-estimator/route';
 import { GET as submissions } from './submissions/route';
-import { GET as video } from './video/route';
 
 const mocks = {
   metrics: vi.fn(),
-  video: vi.fn(),
   benchmarks: vi.fn(),
   unofficial: vi.fn(),
   submissions: vi.fn(),
 };
 mock.module('@/app/api/gpu-metrics/route', () => ({ readGpuMetricsForView: mocks.metrics }));
-mock.module('@/app/api/video-runs/route', () => ({ GET: mocks.video }));
 const benchmarksEndpoint = { ...(await import('@/lib/benchmarks/benchmarks-endpoint.server')) };
 mock.module('@/lib/benchmarks/benchmarks-endpoint.server', () => ({
   ...benchmarksEndpoint,
@@ -282,48 +277,6 @@ describe('new dashboard projections', () => {
     const explicit = await correlation('&corrYMetric=temperature');
     expect(explicit.params.corrYMetric).toBe('temperature');
     expect(explicit.chart).toEqual([]);
-  });
-  it('reads published video evidence without triggering artifact publication', async () => {
-    mocks.video.mockImplementation(() => new Response(null, { status: 204 }));
-    const result = await video(req('video', 'run=123&artifact=456'));
-    expect(result.status).toBe(204);
-    expect(mocks.video.mock.calls[0][0].nextUrl.searchParams.get('format')).toBe('published');
-    expect(result.headers.get('cache-control')).toContain('no-store');
-  });
-  it('applies video source, cell, slot, power phase, denominator and axes', async () => {
-    const fixture = servingFixture();
-    fixture.documents.set('manifest.json', fixture.manifest);
-    fixture.documents.set('ci.json', fixture.ci);
-    fixture.checksums.set('manifest.json', 'a'.repeat(64));
-    const payload = {
-      storageVersion: 1,
-      runId: '123',
-      artifact: { id: 456, name: 'test', expired: false, size_in_bytes: 100 },
-      sources: [
-        {
-          id: '123',
-          documents: [...fixture.documents],
-          checksums: [...fixture.checksums],
-          texts: [],
-          assets: [],
-        },
-      ],
-    } as StoredArtifact;
-    mocks.video.mockImplementation(() => Response.json(payload));
-    const result = await video(
-      req('video', 'run=123&artifact=456&source=123&cell=c2&phase=warmup&gpuBasis=allocated'),
-    );
-    const body = await result.json();
-    expect(result.status).toBe(200);
-    expect(body.evidence.cell).toBe('c2');
-    expect(body.evidence.kind).toBe('serving');
-    expect(body.evidence.power).toBeNull();
-    expect(body.params.gpuBasis).toBe('allocated');
-    expect(body.params.xAxis).toBe('median');
-    expect(body.points.length).toBeGreaterThan(0);
-    expect(body.points[0].run).not.toHaveProperty('bundle');
-    const invalidSource = await video(req('video', 'run=123&artifact=456&source=unknown'));
-    expect(invalidSource.status).toBe(400);
   });
   it('empty calculator extension evidence remains empty, with resolved assumptions', async () => {
     for (const [view, handler] of [

@@ -1,3 +1,4 @@
+import { canonical, type Json } from '@/components/video-benchmark/bundle';
 import {
   liveHistoryEntry,
   videoHistoryEntry,
@@ -12,7 +13,6 @@ import {
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
 import { chartedCells } from '@/components/video-benchmark/results-chart';
 import { raceRows } from '@/components/video-benchmark/race-board';
-import { servingFixture } from '@/components/video-benchmark/serving.fixture';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import {
@@ -20,7 +20,7 @@ import {
   resultsClipEvidence,
   resultsClipPoints,
 } from '@/components/video-benchmark/results-clips';
-import { withQuality, type StoredArtifact } from '@/components/video-benchmark/stored';
+import { withQuality } from '@/components/video-benchmark/stored';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { GET } from './route';
@@ -144,6 +144,37 @@ async function raceBoardOf(query: string) {
   const body = await response.json();
   return body.raceBoard;
 }
+
+interface CompactCell {
+  point: { workloadKey: string | null };
+}
+interface CompactOverview {
+  cells: CompactCell[];
+  overlayCells: CompactCell[];
+  workloadMix: CompactCell[];
+  history: CompactCell[];
+  chipConfigs: CompactCell[];
+  workloadKey: string | null;
+  options: { workloads: { key: string; identity: Json }[] };
+}
+
+/** What a reader rebuilds: every compact workload key replaced by its option's canonical identity. */
+function withCanonicalKeys(body: CompactOverview) {
+  const keys = new Map(body.options.workloads.map((w) => [w.key, canonical(w.identity)]));
+  const expand = <T extends CompactCell>(item: T) => ({
+    ...item,
+    point: { ...item.point, workloadKey: keys.get(item.point.workloadKey!) },
+  });
+  return {
+    ...body,
+    cells: body.cells.map(expand),
+    overlayCells: body.overlayCells.map(expand),
+    workloadMix: body.workloadMix.map(expand),
+    history: body.history.map(expand),
+    chipConfigs: body.chipConfigs.map(expand),
+    workloadKey: body.workloadKey && keys.get(body.workloadKey),
+  };
+}
 function historyResponse(req: NextRequest) {
   const first = Number(req.nextUrl.searchParams.get('page')) - 1;
   const read = pages.slice(first, first + Number(req.nextUrl.searchParams.get('pages') ?? 1));
@@ -152,35 +183,6 @@ function historyResponse(req: NextRequest) {
     entries: read.flatMap((item) => item.entries),
     nextPage: read.at(-1)!.nextPage,
   });
-}
-
-function storedServingArtifact(): StoredArtifact {
-  const fixture = servingFixture();
-  fixture.documents.set('manifest.json', fixture.manifest);
-  fixture.documents.set('ci.json', fixture.ci);
-  fixture.checksums.set('manifest.json', 'a'.repeat(64));
-  return {
-    storageVersion: 1,
-    runId: '123',
-    artifact: { id: 456, name: 'published', expired: false, size_in_bytes: 1 },
-    sources: [
-      {
-        id: '123',
-        documents: [...fixture.documents],
-        checksums: [...fixture.checksums],
-        texts: [],
-        assets: [
-          [
-            'gpu/c1/baseline/artifacts/measurement-r001-c001.mp4',
-            {
-              url: 'https://private.test/secret-token',
-              downloadUrl: 'https://private.test/download',
-            },
-          ],
-        ],
-      },
-    ],
-  };
 }
 
 beforeEach(() => {
@@ -244,8 +246,13 @@ describe('VideoGenX view API', () => {
     );
     const uiPoints = resultsClipPoints(chartedCells(projection, state));
     expect(uiPoints.map((point) => point.runId)).toEqual(['123']);
+    // The clips /vgx pairs, grouped under the compact workload key.
     expect(body.clipQuality.groups).toEqual(
-      resultsClipEvidence(uiPoints.map((point) => publishedResultsSide(named.stored, point))),
+      resultsClipEvidence(
+        uiPoints.map((point) =>
+          publishedResultsSide(named.stored, { ...point, workloadKey: body.workloadKey }),
+        ),
+      ),
     );
     const clearedResponse = await GET(request('view=overview'));
     const cleared = await clearedResponse.json();
@@ -334,15 +341,35 @@ describe('VideoGenX view API', () => {
   it('returns the same results-page selection and economics with read-only stored media metadata', async () => {
     const history = structuredClone(retainedHistory) as unknown as VideoHistoryPage;
     history.nextPage = null;
+    // The H200 run again under a wider plan puts a second workload in the workload mix.
+    const other = structuredClone(history.entries.find((entry) => entry.runId === '34342452354')!);
+    for (const widened of other.sources.flatMap((item) => item.observations)) {
+      const identity = JSON.parse(widened.workloadKey!);
+      identity.plan.generation.width = 1920;
+      widened.workloadKey = canonical(identity);
+      widened.id = `other-${widened.id}`;
+    }
+    history.entries.push(other);
     source.mockImplementation(() => Response.json(history));
     const query =
       'view=overview&r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123&r_gpus=999&r_basis=allocated&r_x=p90&r_optimal=0';
     const response = await GET(request(query));
     expect(response.status).toBe(200);
     const body = await response.json();
-    const expected = resultProjection(videoPoints([history]), parseResultsState(query));
-    expect(body).toMatchObject(expected);
+    const { compactWorkloadKeys: _keys, ...expected } = resultProjection(
+      videoPoints([history]),
+      parseResultsState(query),
+    );
+    expect(withCanonicalKeys(body)).toMatchObject(expected);
     expect(body.cells.length).toBeGreaterThan(0);
+    expect(body.workloadMix.length).toBeGreaterThan(0);
+    // Each canonical identity travels once, on its option; nothing else in the response embeds it.
+    expect(JSON.stringify(body)).not.toContain(String.raw`{\"plan\":`);
+    const csvResponse = await GET(request(`${query}&format=csv`));
+    const csv = await csvResponse.text();
+    const [header, ...rows] = csv.trim().split('\r\n');
+    const column = header.split(',').indexOf('workload_key');
+    expect(new Set(rows.map((row) => row.split(',')[column]))).toEqual(new Set([body.workloadKey]));
     expect(body.params.view).toBe('overview');
     const removed = ['deploymentCells', 'overlayDeploymentCells', 'allCells', 'params.gpuCount'];
     for (const key of removed) expect(body).not.toHaveProperty(key);
@@ -358,7 +385,7 @@ describe('VideoGenX view API', () => {
         'r_tier=r&r_deadline=60&r_utilization=0.5&r_hidden=mi355x&unofficialrun=123',
       ),
     );
-    expect(body.cells).toEqual(defaults.cells);
+    expect(withCanonicalKeys(body).cells).toEqual(defaults.cells);
     expect(body.coverage.pagesRead).toBe(1);
     expect(
       source.mock.calls.every(([req]) =>
@@ -463,28 +490,7 @@ describe('VideoGenX view API', () => {
     expect(body.coverage).toEqual({ pagesRead, maxPages: 5, nextPage: null, truncated: false });
   });
 
-  it('keeps the primary legacy artifact and lists an unpublished compare ref', async () => {
-    const saved = storedServingArtifact();
-    source.mockImplementation((req: NextRequest) =>
-      req.nextUrl.searchParams.get('run') === '123'
-        ? Response.json(saved)
-        : new Response(null, { status: 204 }),
-    );
-    const response = await GET(request('run=123&artifact=456&view=tradeoff&compare=789:1011'));
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.params.compare).toEqual(['789:1011']);
-    expect(body.unpublishedCompare).toEqual(['789:1011']);
-    expect(body.serving.map((item: { run: string }) => item.run)).toEqual(['123']);
-    expect(body.points.length).toBeGreaterThan(0);
-  });
-
-  it('retains explicit discovery and reports a media read failure as unavailable', async () => {
-    source.mockImplementation(() => Response.json({ runs: [] }));
-    const discoveryResponse = await GET(request('view=discovery&page=2'));
-    const discovery = await discoveryResponse.json();
-    expect(discovery.discovery).toEqual({ runs: [] });
-    expect(source.mock.calls[0][0].nextUrl.searchParams.get('page')).toBe('2');
+  it('reports a media read failure as unavailable', async () => {
     source.mockImplementation((req: NextRequest) =>
       req.nextUrl.searchParams.get('format') === 'published'
         ? Response.json({ error: 'secret-token' }, { status: 503 })
@@ -497,18 +503,23 @@ describe('VideoGenX view API', () => {
     expect(JSON.stringify(body)).not.toContain('secret-token');
   });
 
-  it('rejects removed views, mixed modes and strips source errors instead of leaking private details', async () => {
+  it('rejects removed views and parameters and strips source errors instead of leaking private details', async () => {
     for (const query of [
       'view=dashboard',
       'view=compare',
+      'view=discovery',
+      'view=results',
+      'view=tradeoff',
+      'run=123',
+      'run=123&artifact=456',
       'v_x=p50Latency',
       'page=2',
-      'run=123&r_tier=h',
       'r_hidden=h100&r_hidden=h200',
     ]) {
       const response = await GET(request(query));
       expect(response.status).toBe(400);
     }
+    expect(source).not.toHaveBeenCalled();
     source.mockImplementation(() =>
       Response.json({ error: 'secret-token https://private.test' }, { status: 503 }),
     );

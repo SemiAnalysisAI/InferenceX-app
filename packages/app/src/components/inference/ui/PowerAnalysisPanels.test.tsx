@@ -218,6 +218,8 @@ const rowFor = (title: string) =>
   );
 const clickRow = (row: Element) =>
   act(() => row.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const mouse = (target: Element, type: 'mouseover' | 'mouseout') =>
+  act(() => target.dispatchEvent(new MouseEvent(type, { bubbles: true })));
 describe('PowerAnalysisPanels inline drill-down', () => {
   it('follows Compare at to the chip nearest the new interactivity, parts list included', () => {
     const heading = () =>
@@ -261,6 +263,27 @@ describe('PowerAnalysisPanels inline drill-down', () => {
     // Clicking the open bar closes it again.
     clickRow(rowFor(VLLM_TITLE)!);
     expect(drilldowns()).toHaveLength(0);
+  });
+
+  it('lights a layer hovered on a bar on that chip only, official or overlay', () => {
+    const RUN_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/780/attempts/1';
+    const overlay = [
+      point(61, 'h200_sglang', 64, 25, 300, RUN_URL),
+      point(62, 'h200_sglang', 16, 50, 250, RUN_URL),
+      point(63, 'h200_sglang', 4, 90, 200, RUN_URL),
+    ];
+    unofficial.runIndexByUrl = { [RUN_URL]: 0 };
+    unofficial.unofficialRunInfos = [{ id: 780, branch: 'hover-run' }];
+    unmount();
+    mount([...sglang, ...vllm, ...overlay], overlay);
+    // The rows: SGLang, vLLM, the overlay run.
+    const lit = () =>
+      rows().map((row) => segmentsOf(row).some((s) => s.dataset.emphasis === 'highlighted'));
+    mouse(segmentsOf(runRow('hover-run'))[0], 'mouseover');
+    expect(lit()).toEqual([false, false, true]);
+    mouse(segmentsOf(runRow('hover-run'))[0], 'mouseout');
+    mouse(segmentsOf(rowFor(VLLM_TITLE)!)[0], 'mouseover');
+    expect(lit()).toEqual([false, true, false]);
   });
 });
 
