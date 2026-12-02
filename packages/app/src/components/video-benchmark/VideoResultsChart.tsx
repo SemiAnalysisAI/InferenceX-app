@@ -592,13 +592,13 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
 }
 
 /** As AgentX's line labels: a precision is named once two are shown, or when the one shown is not BF16. */
-const namedPrecision = (precision: string, shown: readonly string[]): string | null =>
+export const namedPrecision = (precision: string, shown: readonly string[]): string | null =>
   shown.length > 1 || precision !== REFERENCE_PRECISION
     ? getPrecisionLabel(precision as Precision)
     : null;
 
 /** "B200 (SGLang)" for a lossless line, "B200 · FirstBlockCache" for a lossy one, as the legend names them. */
-function pillText(
+export function pillText(
   item: ResultsChartSeries,
   s: Strings,
   history: boolean,

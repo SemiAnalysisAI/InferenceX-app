@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, ChevronRight, Table2 } from 'lucide-react';
+import { BarChart3, ChevronRight, Table2, TrendingUp } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   Activity,
@@ -76,6 +76,7 @@ import {
   stageOpenings,
 } from './results-chart';
 import { optimizationsOf, runtimeLabel } from './optimizations';
+import { scalingLine } from './scaling';
 import VideoDeploymentDetail from './VideoDeploymentDetail';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
@@ -183,6 +184,9 @@ const STRINGS = {
     viewMode: 'View mode',
     chart: 'Chart',
     table: 'Table',
+    scaling: 'Scaling',
+    scalingTitle: 'Multi-GPU Scaling',
+    scalingBasis: 'one request, vs. each chip’s fewest measured GPUs',
   },
   zh: {
     title: 'VideoGenX',
@@ -265,11 +269,17 @@ const STRINGS = {
     viewMode: '视图模式',
     chart: '图表',
     table: '表格',
+    scaling: '扩展性',
+    scalingTitle: '多 GPU 扩展性',
+    scalingBasis: '单个请求，对比各芯片实测的最少 GPU 数',
   },
 };
 const subscribe = () => () => {};
 /** Read on first use, as the inference page reads its table, so the page's first load does not carry it. */
 const VideoResultsTable = dynamic(() => import('./VideoResultsTable'), {
+  loading: () => <Skeleton className="mt-3 h-64 w-full" />,
+});
+const VideoScalingTable = dynamic(() => import('./VideoScalingTable'), {
   loading: () => <Skeleton className="mt-3 h-64 w-full" />,
 });
 
@@ -342,7 +352,7 @@ export default function VideoDashboard({
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const [view, setView] = useState<'chart' | 'table'>('chart');
+  const [pickedView, setView] = useState<'chart' | 'table' | 'scaling'>('chart');
   /** The legend row whose deployments a dialog lists. */
   const [pointsHardware, setPointsHardware] = useState<string | null>(null);
   useDialogCloseTracking(pointsHardware !== null, 'video_results_legend_points_table_closed');
@@ -586,6 +596,25 @@ export default function VideoDashboard({
     () => plotSeries.filter((item) => !hidden.has(item.hardwareKey)),
     [plotSeries, hidden],
   );
+  // Scaling reads every GPU count a drawn line measured, which Optimal Only thins on the chart.
+  // Chip Config lines are runs of one deployment over time, so they have no GPU counts to compare.
+  const scaling = useMemo(
+    () =>
+      chipHistory
+        ? []
+        : resultsPlotSeries(deploymentCells, null, { ...state, optimal: false }).flatMap(
+            (series) => {
+              const line = scalingLine(
+                series.points.map(({ cell }) => cell),
+                state.costBasis,
+              );
+              return line ? [{ series, line }] : [];
+            },
+          ),
+    [deploymentCells, chipHistory, state],
+  );
+  // Offered only while a line has two GPU counts, so the view is never empty.
+  const view = pickedView === 'scaling' && scaling.length === 0 ? 'chart' : pickedView;
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
     () => drawnSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
@@ -636,8 +665,9 @@ export default function VideoDashboard({
   ].filter(Boolean).length;
   const model = deploymentCells[0]?.metadata.model ?? state.model ?? s.title;
   const csvUrl = `${apiUrl}&format=csv`;
-  const heading = (
-    <div className="min-w-0 pr-0 md:pr-64">
+  /** The card's title: the model, then what the view shows. */
+  const cardHeading = (title?: string, qualifier?: string) => (
+    <div className="min-w-0 pr-0 md:pr-88">
       <Heading
         as="h2"
         level="card"
@@ -645,22 +675,24 @@ export default function VideoDashboard({
         logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
       >
         {modelLabel(model)}
-        {/* The axes title the chart; the table's columns name themselves. */}
-        {view === 'chart' && (
-          <>
-            {' '}
-            {resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier)}
-            {/* A phone leaves the x metric to the axis title right under the plot. */}
-            <span className="max-md:hidden">
-              <HeadingQualifier>
-                {s.vs} {RESULTS_X_METRICS[xMetric].label[locale]}
-              </HeadingQualifier>
-            </span>
-          </>
+        {title && ` ${title}`}
+        {/* A phone leaves the x metric to the axis title right under the plot. */}
+        {qualifier && (
+          <span className="max-md:hidden">
+            <HeadingQualifier>{qualifier}</HeadingQualifier>
+          </span>
         )}
       </Heading>
     </div>
   );
+  // The axes title the chart; the table's columns name themselves.
+  const heading =
+    view === 'table'
+      ? cardHeading()
+      : cardHeading(
+          resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
+          `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
+        );
 
   const costContext = (
     <VideoCostContext
@@ -1185,7 +1217,7 @@ export default function VideoDashboard({
             analyticsPrefix="video_results"
             setIsLegendExpanded={setLegendExpanded}
             exportFileName="videogenx-results"
-            hideImageExport={firstLoad || view === 'table'}
+            hideImageExport={firstLoad || view !== 'chart'}
             leadingControls={
               <SegmentedToggle
                 value={view}
@@ -1202,6 +1234,16 @@ export default function VideoDashboard({
                     icon: <Table2 className="size-3.5" />,
                     testId: 'results-table-view-btn',
                   },
+                  ...(scaling.length > 0
+                    ? [
+                        {
+                          value: 'scaling' as const,
+                          label: s.scaling,
+                          icon: <TrendingUp className="size-3.5" />,
+                          testId: 'results-scaling-view-btn',
+                        },
+                      ]
+                    : []),
                 ]}
                 onValueChange={(next) => {
                   setView(next);
@@ -1223,7 +1265,16 @@ export default function VideoDashboard({
               data-testid="video-results-chart-card"
               data-stale={(loading && !firstLoad) || undefined}
             >
-              {view === 'table' && !firstLoad ? (
+              {view === 'scaling' ? (
+                <div>
+                  <figcaption>{cardHeading(s.scalingTitle, s.scalingBasis)}</figcaption>
+                  <VideoScalingTable
+                    lines={scaling.filter(({ series }) => !hidden.has(series.hardwareKey))}
+                    basis={state.costBasis}
+                    colorFor={colorFor}
+                  />
+                </div>
+              ) : view === 'table' && !firstLoad ? (
                 <div>
                   {/* As the chart's caption, so a phone's chart buttons stay under the title. */}
                   <figcaption>{heading}</figcaption>
