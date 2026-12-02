@@ -1133,8 +1133,10 @@ rental rate, so their cost metrics are null and they plot only on non-cost metri
 
 中文：概览固定包含全部 GPU 数量，图表使用参与计算的 GPU 口径。`r_x` 可选单条视频 `p50` 延迟（默认）或 `gpus`（每个部署参与计算的 GPU 数，对数坐标），已停用的 `p90` 按 `p50` 处理；GPU 坐标轴沿用中位延迟的前沿和最优引擎，芯片配置历史对 `gpus` 改为绘制中位延迟。`r_engine` 只筛选所选工作负载的数据点，不会改变所选的工作负载。`r_prec` 按 AgentX `i_prec` 的规则筛选权重精度（如 `bf16`、`fp8`，以逗号分隔）；省略时为 `bf16`（Diffusers 参考视频的精度）加上指定运行的精度，`params.precisions` 返回解析后的列表，`options.precisions` 列出该工作负载已有的精度。每种精度各自成为独立的部署和曲线，「最优」按引擎在所有已显示精度下的数据点评选。旧 `r_gpus`、`r_basis` 参数仍接受但会被忽略；新分享和导出链接不再携带这些参数。代表性部署表和利润估算器已移除；旧的 `r_api`、`r_price_*`、`r_utilization` 参数仍接受但会被忽略。只读证据仍保留代表性数据点、deadline 指标及两种 GPU 成本口径。
 
-`cells` carries the source point, per-clip/frame energy, P95 only with 20 complete
-request samples, deadline metrics and both cost bases.
+`cells` carries the source point, per-clip/frame energy, the fastest and slowest valid
+clip (`deliveryMin`, `deliveryMax`; `client_min_s`, `client_max_s` in CSV; null unless
+every valid request recorded its time), deadline metrics and both cost bases. 20 clips
+do not support a tail percentile, so no P95 is published.
 `evidence` includes recorded validity, hashes, completion counts and valid power
 samples. Missing quality, stage timing, memory and startup data remains null.
 Per-clip PSNR requires separately sealed pairs against the pinned official Diffusers

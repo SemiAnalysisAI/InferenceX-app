@@ -76,7 +76,7 @@ Approved evidence determines the preferred cohort. A workload available only in
 the named run requires explicit selection, or becomes the fallback when no approved
 cohort matches. The browser retains one bounded History read and rederives both
 lists when the URL changes.
-The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. Missing values remain empty cells; CSV is private and no-store.
+The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. `client_min_s` and `client_max_s` (`deliveryMin`, `deliveryMax` in JSON) are the fastest and slowest valid clip of a cell; no tail percentile is exported. Missing values remain empty cells; CSV is private and no-store.
 
 The Workload menu shows compact summaries derived from recorded model and generation
 metadata. Its existing help control shows the full source label, exact source
@@ -684,6 +684,6 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
 或在没有匹配的已批准结果时作为回退。
 支持隐藏硬件及移除；清除叠加运行后不会将未批准数据转为正式结果。
-移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。缺失值保留为空单元格，CSV 不缓存。
+移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。`client_min_s` 与 `client_max_s`（JSON 中为 `deliveryMin`、`deliveryMax`）是该数据点最快和最慢的有效视频用时，不导出尾部分位数。缺失值保留为空单元格，CSV 不缓存。
 读取不会启动 GPU、写入 Blob 或发布媒体。测试覆盖 API 一致性、样本门槛、
 两种成本口径、缺失证据、图表中的正式与叠加数据点、图例筛选、部署详情历史记录、同步视频与中英文 390px 布局。

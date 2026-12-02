@@ -413,9 +413,10 @@ describe('VideoGenX view API', () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(await response.text()).toMatch(
-      /^channel,approved,published_at,run_id,artifact_id,.*\r\n$/u,
-    );
+    const header = await response.text();
+    expect(header).toMatch(/^channel,approved,published_at,run_id,artifact_id,.*\r\n$/u);
+    // A 20-clip cell publishes its fastest and slowest clip, never a tail percentile.
+    expect(header).toContain(',client_p50_s,client_min_s,client_max_s,clips_per_s,');
   });
   it('defaults to the overview and reads the first five History pages in one call', async () => {
     const response = await GET(request());

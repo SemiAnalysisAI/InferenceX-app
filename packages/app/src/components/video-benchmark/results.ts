@@ -317,8 +317,10 @@ export interface ResultCell {
   videoSecondsPerSecond: number | null;
   joulesPerClip: number | null;
   joulesPerFrame: number | null;
-  p95: number | null;
   deliveryP50: number | null;
+  /** Fastest and slowest valid clip; 20 clips support a range, not a tail percentile. */
+  deliveryMin: number | null;
+  deliveryMax: number | null;
   deadlineAttainment: number | null;
   deadlineGoodput: number | null;
   cost: Record<'participating' | 'allocated', ResultCost | null>;
@@ -368,11 +370,8 @@ export function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
   };
   const participating = cost(point.participating),
     allocated = cost(point.allocated);
-  const times = point.results?.latencies;
-  const delivered =
-    times && times.length === point.valid
-      ? times.filter((t) => t <= state.deadlineSeconds).length
-      : null;
+  const times = point.results?.latencies?.length === point.valid ? point.results.latencies : null;
+  const delivered = times ? times.filter((t) => t <= state.deadlineSeconds).length : null;
   return {
     overlay: point.runId === state.unofficialRun,
     point,
@@ -384,15 +383,13 @@ export function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
       joulesPerClip !== null && positive(point.frameCount)
         ? joulesPerClip / point.frameCount
         : null,
-    p95:
-      times && times.length === point.valid && times.length >= 20
-        ? times[Math.ceil(times.length * 0.95) - 1]
-        : null,
     deliveryP50: point.results
       ? (point.results.clientP50 ?? null)
       : metadata.measurementBoundary === 'submit_to_downloaded_media'
         ? point.p50
         : null,
+    deliveryMin: times?.[0] ?? null,
+    deliveryMax: times?.at(-1) ?? null,
     deadlineAttainment:
       delivered !== null && positive(point.valid) ? delivered / point.valid : null,
     deadlineGoodput:

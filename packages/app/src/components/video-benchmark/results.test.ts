@@ -86,7 +86,7 @@ describe('VideoGenX results contract', () => {
     expect(
       resultProjection([{ ...point, energyKj: 0 }], state()).cells[0].joulesPerClip,
     ).toBeNull();
-    expect(row.p95).toBeNull();
+    expect([row.deliveryMin, row.deliveryMax]).toEqual([null, null]);
     expect(row.deadlineAttainment).toBeNull();
     expect(row.metadata.mode).toBeNull();
     expect(row.videoSecondsPerSecond).toBeNull();
@@ -148,16 +148,17 @@ describe('VideoGenX results contract', () => {
     expect(cost({ costTier: 'e' }, { participating: 4 })).toMatchObject({ allocated: null });
   });
 
-  it('uses complete per-request populations for P95 and deadline metrics without treating late clips as failures', () => {
+  it('uses complete per-request populations for the clip-time range and deadline metrics without treating late clips as failures', () => {
     const point = { ...eligible, valid: 20, scheduled: 20, wallSeconds: 200, results: evidence() };
     const row = resultProjection([point], { ...state(), deadlineSeconds: 10 }).cells[0];
-    expect(row.p95).toBe(19);
+    expect([row.deliveryMin, row.deliveryMax]).toEqual([1, 20]);
+    expect(row).not.toHaveProperty('p95');
     expect(row.deadlineAttainment).toBe(0.5);
     expect(row.deadlineGoodput).toBe(0.05);
     expect(row.point.failed).toBe(point.failed);
     const partial = { ...point, results: evidence({ latencies: [1, 2] }) };
     expect(resultProjection([partial], state()).cells[0].deadlineAttainment).toBeNull();
-    expect(resultProjection([partial], state()).cells[0].p95).toBeNull();
+    expect(resultProjection([partial], state()).cells[0].deliveryMax).toBeNull();
   });
 
   it('keeps official and already-published overlay rows separate and respects every data selector', () => {
