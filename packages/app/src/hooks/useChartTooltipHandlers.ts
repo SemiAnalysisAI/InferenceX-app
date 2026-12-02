@@ -4,6 +4,7 @@ import {
   computeTooltipPosition,
   getTooltipContainerGeometry,
   invalidateTooltipGeometry,
+  nearestPoint,
 } from '@/lib/d3-chart/layers/scatter-points';
 import { installTouchInputTracking, isTouchCompatMouseEvent } from '@/lib/d3-chart/touch-input';
 import { useStickyTooltip } from './useStickyTooltip';
@@ -48,6 +49,9 @@ export interface ChartTooltipConfig<TData> {
   onPointClick?: (data: TData) => void;
 
   panel?: boolean;
+
+  /** The marks are scatter points, whose hit circles overlap: the nearest centre takes the pointer. */
+  nearestPoint?: boolean;
 }
 
 export interface ChartTooltipHandlers<TData> {
@@ -299,17 +303,51 @@ export function useChartTooltipHandlers<TData>(): ChartTooltipHandlers<TData> {
         return;
       }
 
+      const nodes: Element[] = selection.nodes();
+      const datumOf = (node: Element) => d3.select<Element, TData>(node).datum();
+      /**
+       * The mark the pointer belongs to. Close scatter points overlap and the browser reports the
+       * one drawn last, so among them the nearest centre takes it, as on the canvas layer.
+       */
+      const pointAt = (event: MouseEvent, under: Element): Element => {
+        if (!config.nearestPoint) return under;
+        const [x, y] = d3.pointer(event, under.parentNode);
+        return nodes[nearestPoint(nodes.map(overlayMarkerPosition), x, y)] ?? under;
+      };
+      let hovered: Element | null = null;
+      const leave = () => {
+        if (hovered) hoverEnd(d3.select(hovered), datumOf(hovered));
+        hovered = null;
+      };
+      const enter = (event: MouseEvent, under: Element) => {
+        const node = pointAt(event, under);
+        if (node === hovered) return;
+        leave();
+        hovered = node;
+        hoverStart(event, d3.select(node), datumOf(node), overlayMarkerPosition(node));
+      };
+
       selection
-        .on('mouseenter', function (event, d) {
-          const markerPosition = this instanceof Element ? overlayMarkerPosition(this) : null;
-          hoverStart(event, d3.select(this), d, markerPosition);
+        .on('mouseenter', function (event) {
+          enter(event, this);
         })
-        .on('mousemove', hoverMove)
-        .on('mouseleave', function (_event, d) {
-          hoverEnd(d3.select(this), d);
+        .on('mousemove', function (event) {
+          enter(event, this);
+          hoverMove(event);
         })
-        .on('click', function (event, d) {
-          pointClick(event, d, this instanceof Element ? overlayMarkerPosition(this) : null, this);
+        .on('mouseleave', (event: MouseEvent) => {
+          const left = event.currentTarget as Element;
+          // A redraw rebinds these handlers mid-hover; the mark left still ends the hover it began.
+          hovered ??= left;
+          // Moving onto an overlapping mark is not leaving: that mark's mouseenter settles the hover.
+          const next = event.relatedTarget;
+          if (next instanceof Node && nodes.some((node) => node !== left && node.contains(next)))
+            return;
+          leave();
+        })
+        .on('click', function (event) {
+          const node = pointAt(event, this);
+          pointClick(event, datumOf(node), overlayMarkerPosition(node), node);
         });
     },
     [isPinned, pinTooltip, pinnedPointRef, dismissTooltip],

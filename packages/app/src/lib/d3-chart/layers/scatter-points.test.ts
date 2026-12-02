@@ -13,6 +13,7 @@ import {
 import {
   computeTooltipPosition,
   invalidateTooltipGeometry,
+  nearestPoint,
   renderScatterPoints,
   syncPointLabel,
   syncPointShape,
@@ -510,4 +511,19 @@ describe('normalStateAttrs', () => {
       expect(normalStateAttrs(shapeKey)).toEqual(written);
     },
   );
+});
+
+describe('nearestPoint', () => {
+  // Two points 4 px apart, the second drawn on top, and a third far away.
+  const centres = [{ x: 100, y: 50 }, { x: 104, y: 50 }, null, { x: 300, y: 50 }];
+
+  it('gives the pointer to the nearest centre, not the point drawn last', () => {
+    expect(nearestPoint(centres, 100, 50)).toBe(0);
+    expect(nearestPoint(centres, 103, 50)).toBe(1);
+  });
+
+  it('gives a tie to the point drawn on top, and nothing beyond the hit radius', () => {
+    expect(nearestPoint(centres, 102, 50)).toBe(1);
+    expect(nearestPoint(centres, 100, 63)).toBe(-1);
+  });
 });
