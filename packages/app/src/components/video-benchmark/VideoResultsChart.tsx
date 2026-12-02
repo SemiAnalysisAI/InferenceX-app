@@ -59,6 +59,7 @@ import { engineLabel } from './engines';
 import { figures, kilojoules, reading, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { REFERENCE_PRECISION } from './precision';
+import { repeatability, repeatabilityRows } from './repeatability';
 import { hardwareLabel, hardwareSort } from './hardware';
 import type { ResultCell, ResultsState } from './results';
 import {
@@ -760,6 +761,7 @@ const blockedRow = (key: string, note: string, blockedReason: string): CommonLeg
 
 function ResultsChart({
   cells,
+  published,
   history,
   roster,
   state,
@@ -779,6 +781,8 @@ function ResultsChart({
 }: {
   /** Official and named-run deployment cells across every GPU count, hidden hardware included. */
   cells: ResultCell[];
+  /** Every published point, for a point's repeatability; null until the whole History is read. */
+  published: readonly VideoPoint[] | null;
   /** Chip config runs to compare over time; null plots the selected run's deployments. */
   history: ResultCell[] | null;
   roster: readonly string[];
@@ -1196,6 +1200,7 @@ function ResultsChart({
       const { point } = cell;
       const d = describe(plot);
       const sample = sampleLine(point, s);
+      const repeat = published && repeatability(point, published);
       return (
         <>
           <PanelSetup
@@ -1217,6 +1222,7 @@ function ResultsChart({
             rows={[
               { label: s.median, value: unit(reading(point.p50) ?? '—', 's') },
               ...(sample ? [{ label: s.minToMax, value: sample }] : []),
+              ...(repeat ? repeatabilityRows(repeat, locale) : []),
               {
                 label: s.meets(n(state.deadlineSeconds)),
                 value:
@@ -1401,7 +1407,22 @@ function ResultsChart({
       },
     };
     return { tooltip: config, panel: { describe, links, sections } };
-  }, [locale, s, state, x, xKey, y, xLabel, yLabel, clip, history, onOpen, redraw, precisions]);
+  }, [
+    locale,
+    s,
+    state,
+    x,
+    xKey,
+    y,
+    xLabel,
+    yLabel,
+    clip,
+    history,
+    onOpen,
+    redraw,
+    precisions,
+    published,
+  ]);
 
   const hidden = new Set(state.hidden);
   const measured = new Set(cells.map((cell) => cell.point.hardwareKey));

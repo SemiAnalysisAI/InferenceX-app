@@ -17,7 +17,9 @@ import { layoutLabel } from './deployment';
 import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
+import type { VideoPoint } from './metrics';
 import { cardMemoryGb } from './peak-memory';
+import { repeatability, repeatabilityRows } from './repeatability';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
 import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
 import type { TimeSplit } from './time-split';
@@ -445,6 +447,7 @@ function TimeSplitBody({
 
 export default function VideoDeploymentDetail({
   cell,
+  published,
   siblings,
   gpuCounts,
   workloadLabel,
@@ -456,6 +459,8 @@ export default function VideoDeploymentDetail({
   onPsnr,
 }: {
   cell: ResultCell;
+  /** Every published point, for the cell's repeatability; null until the whole History is read. */
+  published: readonly VideoPoint[] | null;
   /** Deployments of the same hardware, runtime and run channel across every GPU count. */
   siblings: ResultCell[];
   gpuCounts: number[];
@@ -508,6 +513,7 @@ export default function VideoDeploymentDetail({
   );
   const phone = useIsMobileViewport();
   const median = reading(point.p50);
+  const repeat = published && repeatability(point, published);
   const code = (value: string | null | undefined) => (
     <span className="break-all font-mono text-xs">{value || s.notRecorded}</span>
   );
@@ -661,6 +667,13 @@ export default function VideoDeploymentDetail({
                 <p className="text-xs" data-testid="results-detail-latency">
                   {s.recorded(median === null ? '—' : `${median} s`)}
                 </p>
+                {repeat && (
+                  <p className="text-xs" data-testid="results-detail-repeatability">
+                    {repeatabilityRows(repeat, locale)
+                      .map((row) => `${row.label} · ${row.value}`)
+                      .join(' · ')}
+                  </p>
+                )}
                 <p className="text-xs">
                   {s.deadline(
                     n(state.deadlineSeconds),

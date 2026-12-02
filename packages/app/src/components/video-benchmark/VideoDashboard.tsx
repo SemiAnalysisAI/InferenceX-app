@@ -356,11 +356,8 @@ export default function VideoDashboard({
   const phone = useMediaQuery(MOBILE_VIEWPORT_QUERY, phoneGuess);
   const [state, setState] = useState<ResultsState>(initialData?.state ?? DEFAULT_RESULTS_STATE);
   const latest = useRef(state);
-  const { points, namedPoints, namedSource, loading, error, replay, retry } = useVideoPoints(
-    state.unofficialRun,
-    initialData?.history,
-    pending,
-  );
+  const { points, published, namedPoints, namedSource, loading, error, replay, retry } =
+    useVideoPoints(state.unofficialRun, initialData?.history, pending);
   // Until the reader sets the switch, a phone's narrow plot leaves the GPU-count labels off.
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
@@ -748,6 +745,7 @@ export default function VideoDashboard({
       {detailCell && (
         <VideoDeploymentDetail
           cell={detailCell}
+          published={published}
           siblings={detailSiblings}
           gpuCounts={options.gpuCounts}
           workloadLabel={workloadLabel ?? detailCell.point.workload}
@@ -1341,6 +1339,7 @@ export default function VideoDashboard({
               ) : (
                 <VideoResultsChart
                   cells={deploymentCells}
+                  published={published}
                   history={chipHistory ? projection.history : null}
                   roster={roster}
                   state={state}
