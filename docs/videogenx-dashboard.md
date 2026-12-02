@@ -59,9 +59,8 @@ the History pages is read live from its GitHub artifacts through
 verified against `SHA256SUMS` and the manifest identity. Its entries are unapproved,
 have no `publishedAt` and no media, so the clip panel shows nothing for them and the
 banner says the run is unpublished. While selected, that run
-appears only in `overlayCells` and `overlayDeploymentCells`, even if approved; it
-leaves official cells, deployment cells and workload mix. `overlayCells` and
-`overlayDeploymentCells` retain all
+appears only in `overlayCells`, even if approved; it
+leaves official cells and workload mix. `overlayCells` retains all
 matching GPU counts for the chart and deployment detail. Clearing the selection cannot promote an
 unapproved source. Dismissal clears a workload selection absent from the approved
 choices and preserves valid approved selections. A link that names a run but no `r_workload` opens the page on
@@ -608,7 +607,7 @@ official/unofficial source membership remain unchanged.
 | X and Y metrics, Optimal only, open deployment                               | `r_x`, `r_y`, `r_optimal`, `r_point`; every axis value is in each cell                                         |
 | Engine comparison, Lossy optimizations                                       | `r_lossy` (`r_compare` is retired and ignored); presentation only, every cell carries `metadata.optimizations` |
 | Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`                             |
-| Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; resolved params are participating and null                           |
+| Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; `params.costBasis` resolves to participating                         |
 | Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                     |
 | Deployment labels, legend-row highlight, detail tab, pinned point            | Presentation only                                                                                              |
 | Chart/Table view, legend points table, Log Scale, High Contrast              | Presentation only; `r_log` and `r_hc` are page state, and the table lists cells the API already returns        |
@@ -661,7 +660,7 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 只取每个原生 `h3-results` 配置的最新一次尝试，按显式字节区间读取 JSON 文档，并用 `SHA256SUMS` 和 manifest 身份校验。
 这类条目未经批准，没有 `publishedAt`，也不附带媒体，因此视频面板不显示它们，横幅会注明该运行尚未发布。
 实时读取失败时，页面显示读取失败提示和重试按钮，overview API 返回上游状态码。
-`?unofficialrun=` 参数名不区分大小写，PR 可视化评论中的 `?unofficialRun=` 链接同样有效。指定运行单独放入 overlayCells 和 overlayDeploymentCells；选中期间，即使已批准也不进入正式结果、部署或工作负载构成。两者均保留所有匹配的 GPU 数，不再按 GPU 数量筛选。链接指定了运行但没有 `r_workload` 时，如果该运行在默认工作负载下没有数据点，页面会切换到该运行所测的工作负载（每个运行只切换一次，并像手动选择一样写入 `r_workload`）；overview API 仍使用默认工作负载。
+`?unofficialrun=` 参数名不区分大小写，PR 可视化评论中的 `?unofficialRun=` 链接同样有效。指定运行单独放入 overlayCells；选中期间，即使已批准也不进入正式结果或工作负载构成。overlayCells 保留所有匹配的 GPU 数，不再按 GPU 数量筛选。链接指定了运行但没有 `r_workload` 时，如果该运行在默认工作负载下没有数据点，页面会切换到该运行所测的工作负载（每个运行只切换一次，并像手动选择一样写入 `r_workload`）；overview API 仍使用默认工作负载。
 投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
 或在没有匹配的已批准结果时作为回退。
 支持隐藏硬件及移除；清除叠加运行后不会将未批准数据转为正式结果。

@@ -414,19 +414,16 @@ function onAttributeAxis(
  * from these cells.
  */
 export function chartedCells(
-  projection: Record<
-    'cells' | 'overlayCells' | 'deploymentCells' | 'overlayDeploymentCells',
-    readonly ResultCell[]
-  >,
+  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
   state: ResultsState,
 ): ResultCell[] {
-  const series = resultsChartSeries(
-    [...projection.deploymentCells, ...projection.overlayDeploymentCells],
-    { ...resultsSelection(state), hidden: [] },
-  ).filter((item) => !item.twin);
+  const cells = [...projection.cells, ...projection.overlayCells];
+  const series = resultsChartSeries(cells, { ...resultsSelection(state), hidden: [] }).filter(
+    (item) => !item.twin,
+  );
   const drawn = new Set(series.map((item) => item.key));
   const channels = new Set(series.map((item) => channelKey(item.hardwareKey, item.overlay)));
-  return [...projection.cells, ...projection.overlayCells].filter(
+  return cells.filter(
     (cell) =>
       !channels.has(channelKey(cell.point.hardwareKey, cell.overlay)) || drawn.has(seriesKey(cell)),
   );
@@ -439,14 +436,14 @@ export function chartedCells(
  * fastest end. A lead whose series the chart does not draw opens as itself.
  */
 export function stageOpenings(
-  projection: Record<'deploymentCells' | 'overlayDeploymentCells', readonly ResultCell[]>,
+  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
   state: ResultsState,
   leads: readonly VideoPoint[],
 ): VideoPoint[] {
-  const series = resultsChartSeries(
-    [...projection.deploymentCells, ...projection.overlayDeploymentCells],
-    { ...resultsSelection(state), hidden: [] },
-  );
+  const series = resultsChartSeries([...projection.cells, ...projection.overlayCells], {
+    ...resultsSelection(state),
+    hidden: [],
+  });
   return leads.map((lead) => {
     const key = seriesKey({ point: lead, overlay: lead.runId === state.unofficialRun });
     const frontier = (series.find((item) => !item.twin && item.key === key)?.frontier ?? [])
