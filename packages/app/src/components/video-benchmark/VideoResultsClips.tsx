@@ -96,7 +96,7 @@ const STRINGS = {
     view: 'Clip view',
     views: { wipe: 'Wipe', side: 'Side by side', toggle: 'Toggle', diff: 'Difference' },
     viewHelp: {
-      wipe: 'Move the pointer over the clips to slide the split; click to lock it.',
+      wipe: 'Drag the handle to move the split. Click the clips to have it follow the pointer; click again to lock it.',
       side: 'Both clips next to each other.',
       toggle: 'Click the clips or press T to flip; hold Space to peek at the other clip.',
       diff: 'RGB difference ×4 between the two clips.',
@@ -159,7 +159,7 @@ const STRINGS = {
     view: '视频视图',
     views: { wipe: '卷帘', side: '并排', toggle: '切换', diff: '差异' },
     viewHelp: {
-      wipe: '在视频上移动指针，分界线随之移动；点击可锁定。',
+      wipe: '拖动分界线按钮可移动分界线。点击画面后分界线跟随指针，再次点击可锁定。',
       side: '两段视频并排显示。',
       toggle: '点击画面或按 T 切换，按住空格键可临时查看另一段视频。',
       diff: '两段视频的 RGB 差异 ×4。',
