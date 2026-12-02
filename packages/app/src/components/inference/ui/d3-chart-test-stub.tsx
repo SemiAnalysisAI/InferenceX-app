@@ -29,6 +29,7 @@ interface StubProps {
   legendElement?: ReactNode;
   watermark?: string;
   xAxis?: { tickValues?: (scale: unknown) => number[]; tickFormat?: (d: number) => string };
+  tooltip?: { attachToLayer?: number; onPointClick?: (d: unknown) => void };
 }
 
 export function D3Chart(props: StubProps) {
@@ -68,7 +69,8 @@ export function D3Chart(props: StubProps) {
       width,
       height,
     };
-    for (const layer of props.layers) {
+    const { attachToLayer, onPointClick } = props.tooltip ?? {};
+    for (const [index, layer] of props.layers.entries()) {
       if (layer.type === 'horizontalBar') {
         renderHorizontalBars(
           zoomGroup,
@@ -77,7 +79,15 @@ export function D3Chart(props: StubProps) {
           xScale,
           layer.config as never,
         );
-      } else layer.render?.(zoomGroup, ctx);
+      } else {
+        const drawn = layer.render?.(zoomGroup, ctx);
+        // D3Chart's tooltip listener hands a click on its layer to the chart.
+        if (index === attachToLayer && onPointClick) {
+          (drawn as d3.Selection<Element, unknown, null, undefined>).on('click', (_event, d) =>
+            onPointClick(d),
+          );
+        }
+      }
     }
     // The x axis as D3Chart draws it: the tick values for this scale, then their format.
     const ticks = props.xAxis?.tickValues?.(xScale) ?? [];

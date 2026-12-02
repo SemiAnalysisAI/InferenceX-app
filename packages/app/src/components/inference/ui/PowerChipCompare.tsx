@@ -40,6 +40,7 @@ import {
   gpuPoolSegments,
   type GpuPool,
   type GpuPoolSegment,
+  layerHighlightOn,
   MEASURED_POWER_BANDS,
   POWER_BANDS,
   powerBreakdownInteractivity,
@@ -521,6 +522,8 @@ export default function PowerChipCompare({
               entry.overlayRunIndex === undefined
                 ? resolveColor(entry.hwKey)
                 : overlayRunColor(entry.overlayRunIndex);
+            // A hover on another chip's bar or drill-down leaves this bar as it is.
+            const lit = layerHighlightOn(highlight, entry.key);
             const expanded = entry.key === expandedKey;
             // The bar whose drill-down is open is the active one.
             const active = entry.key === (expandedKey ?? selectedKey);
@@ -650,9 +653,9 @@ export default function PowerChipCompare({
                           data-band={band}
                           data-pool={pool?.pool}
                           data-pool-emphasis={pool ? (dimmed ? 'dimmed' : 'shown') : undefined}
-                          data-emphasis={powerLayerEmphasis(band, highlight)}
+                          data-emphasis={powerLayerEmphasis(band, lit)}
                           onMouseEnter={(event) => {
-                            layers.hover(bandTarget(band));
+                            layers.hover(bandTarget(band), entry.key);
                             setSegmentHover({
                               x: event.clientX,
                               y: event.clientY,
@@ -680,11 +683,10 @@ export default function PowerChipCompare({
                           className="flex h-full items-center justify-center text-xs font-medium tabular-nums text-foreground"
                           style={{
                             width: `${(w / point.totalWattsPerGpu) * 100}%`,
-                            ...swatchStyle(band, color, highlight),
+                            ...swatchStyle(band, color, lit),
                             ...(pool && poolOutline(pool.pool)),
                             ...(dimmed && {
-                              opacity:
-                                layerStyle(band, highlight).opacity * GPU_POOL_DIMMED_OPACITY,
+                              opacity: layerStyle(band, lit).opacity * GPU_POOL_DIMMED_OPACITY,
                             }),
                           }}
                         >

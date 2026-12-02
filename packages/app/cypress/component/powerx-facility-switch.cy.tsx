@@ -139,3 +139,40 @@ describe('PowerX Include facility switch (mobile)', () => {
     );
   });
 });
+
+const column = (index: number) => cy.get('[data-testid="power-breakdown-hit"]').eq(index);
+const tooltip = () => cy.get('[data-chart-tooltip$="-plot"]');
+
+describe('PowerX Breakdown drill-down tooltip', () => {
+  it('pins on the clicked column, holds while the mouse moves on, and releases on a second click', () => {
+    cy.viewport(1280, 900);
+    mountWithProviders(
+      <PathnameContext.Provider value="/pwx">
+        <PowerXSurfaceProvider>
+          <PowerAnalysisPanels
+            breakdownView="area"
+            data={points}
+            xField="mean_tpot_intvty"
+            xLabel="Interactivity (output tok/s/user)"
+            chartId="powerx-pin-test"
+            placement="before"
+          />
+        </PowerXSurfaceProvider>
+      </PathnameContext.Provider>,
+      { inference: {}, unofficial: {} },
+    );
+    column(0).trigger('mouseenter').trigger('mousemove').click();
+    tooltip()
+      .should('be.visible')
+      .then(($pinned) => {
+        const { left, top } = $pinned[0].getBoundingClientRect();
+        column(2).trigger('mouseenter').trigger('mousemove');
+        tooltip().should(($held) => {
+          expect($held[0].getBoundingClientRect()).to.include({ left, top });
+          expect($held.text()).to.contain('c64');
+        });
+      });
+    column(0).click();
+    tooltip().should('not.be.visible');
+  });
+});

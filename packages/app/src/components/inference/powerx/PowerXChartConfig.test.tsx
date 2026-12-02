@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi, mock } from 'bun:test';
 
 import { blur, click, dispatch, get, render, type } from '@/test/dom';
-import { CompareAtProbe, resetCompareAt } from '@/test/powerx-compare-at-probe';
+import { CompareAtProbe, compareAt, resetCompareAt } from '@/test/powerx-compare-at-probe';
 
 import { POWER_PERCENT_TDP_METRIC, type PowerXSelection } from './powerx-views';
 
@@ -173,21 +173,26 @@ describe('PowerXCompareAtPicker', () => {
     resetCompareAt();
   });
 
-  it('holds a preset outside the covered range through a retype and a drag in and back out', () => {
+  it('keeps the covered range as its bounds and shows the value the rows read', () => {
     render(
       <PowerXSurfaceProvider>
         <CompareAtProbe range={[20, 110]} />
         <PowerXCompareAtPicker />
       </PowerXSurfaceProvider>,
     );
+    const shown = () => {
+      const slider = get<HTMLInputElement>('[data-testid="powerx-compare-at-slider"]');
+      return [slider.min, slider.max, slider.value, field().value, compareAt.value];
+    };
     click(get('[data-testid="powerx-compare-at-preset-200"]'));
-    expect(get<HTMLInputElement>('[data-testid="powerx-compare-at-slider"]').value).toBe('200');
-    type(field(), '{selectall}200');
+    expect(shown()).toEqual(['20', '110', '110', '110', 110]);
+    slide(60);
+    expect(shown()).toEqual(['20', '110', '60', '60', 60]);
+    slide(110);
+    expect(shown()).toEqual(['20', '110', '110', '110', 110]);
+    type(field(), '{selectall}300');
     blur(field());
-    expect(field().value).toBe('200');
-    slide(150);
-    slide(200);
-    expect(field().value).toBe('200');
+    expect(shown()).toEqual(['20', '110', '110', '110', 110]);
     resetCompareAt();
   });
 });

@@ -18,10 +18,12 @@ export const PowerXSurfaceContext = createContext(false);
  */
 export const CompareTargetContext = createContext<number | null>(null);
 export const SetCompareTargetContext = createContext<((value: number | null) => void) | null>(null);
-/** The page publishes the interactivity range its visible GPUs cover (see the default clamp). */
+/** The page publishes the interactivity range its visible GPUs cover. */
 export const SetCompareRangeContext = createContext<
   ((range: readonly [number, number] | null) => void) | null
 >(null);
+/** The span Compare at is read inside, and the one its slider shows. */
+export const CompareBoundsContext = createContext<readonly [number, number] | null>(null);
 
 /**
  * Whether the Breakdown view counts the facility (PUE) overhead. On by default so
@@ -50,11 +52,16 @@ export function useSetPowerXCompareTarget(): ((value: number | null) => void) | 
   return useContext(SetCompareTargetContext);
 }
 
-/** Publishes the covered interactivity range the default Compare at clamps into. */
+/** Publishes the covered interactivity range Compare at clamps into. */
 export function useSetPowerXCompareRange():
   | ((range: readonly [number, number] | null) => void)
   | null {
   return useContext(SetCompareRangeContext);
+}
+
+/** The whole tok/s/user span of the Compare at slider; null outside PowerX. */
+export function usePowerXCompareBounds(): readonly [number, number] | null {
+  return useContext(CompareBoundsContext);
 }
 
 /** Whether breakdown stacks include the facility (PUE) part; always true outside PowerX. */

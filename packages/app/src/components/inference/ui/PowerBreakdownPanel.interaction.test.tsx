@@ -466,10 +466,11 @@ describe('PowerChipCompare legend highlight', () => {
     expect(container.querySelector('[data-testid="power-parts-heading"]')?.textContent).toBe(
       'B200 (SGLang) FP8 · c4 · 80 tok/s/user',
     );
-    // A part row hovered in the list raises its layer on every chip bar too.
+    // A part row hovered in the list raises its layer on that chip's bar, not on the others.
     mouse(partRow('fans'), 'mouseover');
-    for (const segment of segments('fansPsu')) expect(segment.dataset.emphasis).toBe('highlighted');
-    for (const segment of segments('server')) expect(segment.dataset.emphasis).toBe('faded');
+    const emphasis = (band: string) => segments(band).map((segment) => segment.dataset.emphasis);
+    expect(emphasis('fansPsu')).toEqual(['highlighted', 'plain']);
+    expect(emphasis('server')).toEqual(['faded', 'plain']);
     expect(partRow('fans').dataset.emphasis).toBe('highlighted');
     mouse(partRow('fans'), 'mouseout');
   });

@@ -8,7 +8,7 @@ import { isPositive } from '@/lib/power/power-basis';
  */
 export const POWERX_COMPARE_AT_DEFAULT = 80;
 export const POWERX_COMPARE_AT_PRESETS = [50, 80, 130, 200] as const;
-/** The limits `i_at`, the number field and the slider share. */
+/** The `i_at` limits; the slider and number field span them while no covered range is known. */
 export const POWERX_COMPARE_AT_MIN = 1;
 export const POWERX_COMPARE_AT_MAX = 400;
 
@@ -55,16 +55,13 @@ export function powerXCoveredRangeOfRows(
 }
 
 /**
- * The Compare at every tab reads. An explicit pick (from `i_at` or a control) is kept as is;
- * the default (80) clamps into the range the visible GPUs cover, so a model whose sweep
- * never reaches 80 tok/s/user still reads at a real point.
+ * The whole tok/s/user span of the Compare at slider and number field: the covered range, or
+ * the `i_at` limits while none is known. It depends on the data alone, never on the value
+ * held, and Compare at is always read inside it, so no pick leaves every GPU without a bar.
  */
-export function resolvePowerXCompareAt(
-  value: number,
-  explicit: boolean,
+export function powerXCompareAtBounds(
   range: readonly [number, number] | null,
-): number {
-  if (explicit || !range) return value;
-  const [lo, hi] = range;
-  return clampPowerXCompareAt(Math.min(Math.max(value, lo), hi));
+): readonly [number, number] {
+  if (!range) return [POWERX_COMPARE_AT_MIN, POWERX_COMPARE_AT_MAX];
+  return [clampPowerXCompareAt(range[0]), clampPowerXCompareAt(range[1])];
 }
