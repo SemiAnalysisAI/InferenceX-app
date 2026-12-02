@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi, mock } from 'bun:test';
 
 import { blur, click, dispatch, get, render, type } from '@/test/dom';
-import { resetCompareAt } from '@/test/powerx-compare-at-probe';
+import { CompareAtProbe, resetCompareAt } from '@/test/powerx-compare-at-probe';
 
 import { POWER_PERCENT_TDP_METRIC, type PowerXSelection } from './powerx-views';
 
@@ -147,6 +147,18 @@ describe('powerXPinFor', () => {
   });
 });
 
+const field = () => get<HTMLInputElement>('[data-testid="powerx-compare-at-input"]');
+const slide = (value: number) => {
+  const slider = get<HTMLInputElement>('[data-testid="powerx-compare-at-slider"]');
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      slider,
+      String(value),
+    );
+  });
+  dispatch(slider, new Event('input', { bubbles: true }));
+};
+
 describe('PowerXCompareAtPicker', () => {
   it('keeps a slider move made before the input blurs instead of the typed draft', () => {
     render(
@@ -154,33 +166,28 @@ describe('PowerXCompareAtPicker', () => {
         <PowerXCompareAtPicker />
       </PowerXSurfaceProvider>,
     );
-    const field = get<HTMLInputElement>('[data-testid="powerx-compare-at-input"]');
-    const slider = get<HTMLInputElement>('[data-testid="powerx-compare-at-slider"]');
-    type(field, '{selectall}60');
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-        slider,
-        '120',
-      );
-    });
-    dispatch(slider, new Event('input', { bubbles: true }));
-    blur(field);
-    expect(field.value).toBe('120');
+    type(field(), '{selectall}60');
+    slide(120);
+    blur(field());
+    expect(field().value).toBe('120');
     resetCompareAt();
   });
 
-  it('holds a preset outside the covered range on the slider and through a retyped field', () => {
+  it('holds a preset outside the covered range through a retype and a drag in and back out', () => {
     render(
       <PowerXSurfaceProvider>
-        <PowerXCompareAtPicker range={[20, 110]} />
+        <CompareAtProbe range={[20, 110]} />
+        <PowerXCompareAtPicker />
       </PowerXSurfaceProvider>,
     );
     click(get('[data-testid="powerx-compare-at-preset-200"]'));
-    const field = get<HTMLInputElement>('[data-testid="powerx-compare-at-input"]');
     expect(get<HTMLInputElement>('[data-testid="powerx-compare-at-slider"]').value).toBe('200');
-    type(field, '{selectall}200');
-    blur(field);
-    expect(field.value).toBe('200');
+    type(field(), '{selectall}200');
+    blur(field());
+    expect(field().value).toBe('200');
+    slide(150);
+    slide(200);
+    expect(field().value).toBe('200');
     resetCompareAt();
   });
 });

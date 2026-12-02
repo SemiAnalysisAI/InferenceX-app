@@ -1861,7 +1861,6 @@ export default function ChartDisplay({
                                 view: powerXBreakdownView,
                                 onViewChange: changePowerXBreakdownView,
                                 pues: powerXBreakdownPues,
-                                range: powerXCoveredInteractivity,
                               }}
                             />
                           )

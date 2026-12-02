@@ -8,8 +8,8 @@ import { isPositive } from '@/lib/power/power-basis';
  */
 export const POWERX_COMPARE_AT_DEFAULT = 80;
 export const POWERX_COMPARE_AT_PRESETS = [50, 80, 130, 200] as const;
-/** The slider's bounds when no data range is known yet. */
-export const POWERX_COMPARE_AT_MIN = 5;
+/** The limits `i_at`, the number field and the slider share. */
+export const POWERX_COMPARE_AT_MIN = 1;
 export const POWERX_COMPARE_AT_MAX = 400;
 
 /** `i_at` → tok/s/user. Missing, malformed or non-positive values read as the default. */
@@ -20,9 +20,9 @@ export function parsePowerXCompareAt(raw: string | null | undefined): number {
   return clampPowerXCompareAt(value);
 }
 
-/** Whole tok/s/user inside the slider bounds. */
+/** Whole tok/s/user inside the limits. */
 export function clampPowerXCompareAt(value: number): number {
-  return Math.min(POWERX_COMPARE_AT_MAX, Math.max(1, Math.round(value)));
+  return Math.min(POWERX_COMPARE_AT_MAX, Math.max(POWERX_COMPARE_AT_MIN, Math.round(value)));
 }
 
 /**
