@@ -136,7 +136,7 @@ const STRINGS = {
     xAxisHelp:
       "The metric displayed on the chart's X-axis. Time to generate is the median over a deployment's valid clips at concurrency 1, from request submit to downloaded media.",
     xUnmeasured: 'Not measured yet',
-    xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Peak GPU memory'],
+    xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Per-GPU peak memory'],
     yAxis: 'Y-Axis Metric',
     yAxisHelp:
       "The metric displayed on the chart's Y-axis. Cost metrics divide by the dollar picked under Cost Tier; energy is GPU-board energy only.",
@@ -171,9 +171,10 @@ const STRINGS = {
       'Latency runs from request submit to downloaded media.',
       'Power is GPU-board power of the participating GPUs only. Host, chassis and facility power are excluded.',
       'TCO is modelled from registry $/GPU-hr and measured output, for both participating and allocated GPUs. It is not a measurement or an API bill.',
+      "GPU memory is the peak one engine process reports, shown under View telemetry against one card's memory for runs whose engine reported it. It is not a per-GPU maximum and not independently measured.",
     ],
     notMeasured:
-      'Not measured yet: server-side stage timing, host memory and GPU memory where not recorded, SSIM, VBench, CLIP and VLM quality, sustained load, model load, first-request latency, LoRA switch time and best topology per GPU count.',
+      'Not measured yet: server-side stage timing, host memory, per-GPU peak memory, SSIM, VBench, CLIP and VLM quality, sustained load, model load, first-request latency, LoRA switch time and best topology per GPU count.',
     overlay: 'Unofficial run',
     overlayMissing:
       'No matching stored observation for this run. Loading it does not publish or generate media.',
@@ -225,7 +226,7 @@ const STRINGS = {
     xAxisHelp:
       '图表 X 轴显示的指标。生成耗时取每个部署在并发 1 下有效视频的中位数，从提交请求算到下载完媒体。',
     xUnmeasured: '尚未测量',
-    xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
+    xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', '各 GPU 的峰值显存'],
     yAxis: 'Y 轴指标',
     yAxisHelp:
       '图表 Y 轴显示的指标。成本类指标按“成本层级”所选的美元口径计算；能耗只统计 GPU 板卡。',
@@ -260,9 +261,10 @@ const STRINGS = {
       '延迟从提交请求开始计算，到下载完生成的媒体为止。',
       '功率仅统计参与计算的 GPU 板卡，不含主机、机箱和设施功耗。',
       'TCO 根据硬件注册表中的 $/GPU-hr 和实测产出估算，同时给出参与计算和分配的 GPU 两种口径；它不是实测值，也不是 API 账单。',
+      'GPU 显存是引擎单个进程上报的峰值；引擎上报了该值的运行，可在“查看遥测”中对照单张 GPU 的显存容量查看。它不是各 GPU 中的最大值，也未经独立测量。',
     ],
     notMeasured:
-      '尚未测量：服务端阶段耗时、主机内存及未记录的 GPU 显存、SSIM、VBench、CLIP 与 VLM 质量评估、持续负载、模型加载、首次请求延迟、LoRA 切换时间，以及各 GPU 数量下的最优拓扑。',
+      '尚未测量：服务端阶段耗时、主机内存、各 GPU 的峰值显存、SSIM、VBench、CLIP 与 VLM 质量评估、持续负载、模型加载、首次请求延迟、LoRA 切换时间，以及各 GPU 数量下的最优拓扑。',
     overlay: '非官方运行',
     overlayMissing: '这个运行没有匹配的已存储观测；加载不会发布或生成媒体。',
     overlayLive: '该运行尚未发布，数据直接从其 GitHub 产物实时读取；不显示媒体。',

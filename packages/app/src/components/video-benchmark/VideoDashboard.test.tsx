@@ -346,7 +346,7 @@ describe('VideoGenX Results', () => {
     click(get('[data-testid="results-x-metric"]'));
     const unmeasured = await eventually(() => text('[data-testid="results-x-unmeasured"]'));
     expect(unmeasured).toContain('Quality loss vs lossless (LPIPS)');
-    expect(unmeasured).toContain('Peak GPU memory');
+    expect(unmeasured).toContain('Per-GPU peak memory');
     click(contains('[data-select-option]', 'GPUs per deployment'));
     await eventually(() => expect(searchParam('r_x')).toBe('gpus'));
     await eventually(() =>
