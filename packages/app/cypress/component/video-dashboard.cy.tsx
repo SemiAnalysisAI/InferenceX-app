@@ -597,6 +597,11 @@ describe('VideoGenX Results', () => {
       editPage: addNamedRun,
     });
     seriesPills().should('have.length', 1);
+    // Every row leaves its name the same room: each value's column is as wide as the widest value.
+    cy.get('[data-testid="results-race-value"]').should(($values) => {
+      const widths = [...$values].map((value) => value.getBoundingClientRect().width);
+      expect(Math.max(...widths) - Math.min(...widths), `value columns ${widths}`).to.be.below(0.5);
+    });
     // A tap selects the row, names its line and opens the row's numbers under it.
     boardRow('[data-overlay="true"]').click().should('have.attr', 'aria-pressed', 'true');
     cy.contains('[data-series-pill]', 'unofficial').should('exist');

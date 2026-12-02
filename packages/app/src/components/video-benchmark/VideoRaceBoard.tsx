@@ -315,6 +315,17 @@ const LANE =
 const BAR =
   'absolute inset-y-0 left-0 rounded-full shadow-[inset_0_0_0_1px_var(--edge)] [--edge:color-mix(in_oklab,var(--bar)_70%,var(--foreground))] dark:[--edge:var(--bar)]';
 
+/**
+ * On a phone a row's value column is as wide as its content, and the site font has no tabular
+ * figures ("0.314×" is 5 px narrower than "0.349×"), so each row would leave its name a different
+ * room: one name would wrap in one row and fit in the next. Every value therefore also holds the
+ * rail's other values unseen, `data-leaders` at the leaders' size and `data-rest` at the rest's,
+ * and all rows share the widest value's column. From `md` the column is fixed and they change
+ * nothing.
+ */
+const SHARED_VALUE_COLUMN =
+  'before:invisible before:block before:h-0 before:overflow-hidden before:text-base before:whitespace-pre before:content-[attr(data-leaders)] after:invisible after:block after:h-0 after:overflow-hidden after:text-sm after:whitespace-pre after:content-[attr(data-rest)]';
+
 /** Solid, or dashed for a named run; a bar still racing is a tint inside its edge. */
 function barPaint(dashed: boolean, running: boolean): string {
   const paint = running ? 'color-mix(in oklab, var(--bar) 35%, transparent)' : 'var(--bar)';
@@ -563,12 +574,25 @@ export function VideoRaceRail({
       </Fragment>
     );
   });
+  /** What a row's value prints: its time in a race, else its value, larger for a tier's #1. */
+  const printed = (row: RaceRow) => ({
+    large: row.rank === 1 && !racing,
+    text: racing ? seconds(done.has(row.key) ? row.p50! : elapsed) : boardValue(metric, row.value),
+  });
+  const values = rows.map(printed);
+  const printedAt = (large: boolean) =>
+    values
+      .filter((value) => value.large === large)
+      .map((value) => value.text)
+      .join('\n');
+  const valueColumn = { 'data-leaders': printedAt(true), 'data-rest': printedAt(false) };
   /** A row with its value and lane; `margin` is its tier's, which its note states when it leads. */
   const item = (row: RaceRow, margin: number | null) => {
     const color = rowColor(row, colorFor);
     const leads = row.rank === 1;
     const focused = focus === row.key;
     const finished = done.has(row.key);
+    const value = printed(row);
     // A race shows times, so the row's numbers fold away until it ends.
     const cell = phone && focused && !racing ? cellOf(row.pointKey) : undefined;
     // Its facts already say a named run's row is unofficial.
@@ -660,13 +684,15 @@ export function VideoRaceRail({
           <span
             className={cn(
               'text-right font-semibold tabular-nums',
-              leads && !racing ? 'text-base' : 'text-sm',
+              SHARED_VALUE_COLUMN,
+              value.large ? 'text-base' : 'text-sm',
               // Each tier's official #1 wins its race, even when an unofficial row finishes first.
               racing && !finished ? 'text-muted-foreground' : leads && 'text-success',
             )}
             data-testid="results-race-value"
+            {...valueColumn}
           >
-            {racing ? seconds(finished ? row.p50! : elapsed) : boardValue(metric, row.value)}
+            {value.text}
           </span>
           <span />
           <span className={LANE}>
