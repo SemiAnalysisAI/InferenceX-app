@@ -51,7 +51,6 @@ function mountEnergy({ strict = false } = {}) {
           yLabel="Energy per token (J)"
           chartDefinition={createMockChartDefinition()}
           transitionDuration={0}
-          powerXDirectLabels
         />
         <ActivePointProbe />
       </div>

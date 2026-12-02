@@ -1703,12 +1703,6 @@ export default function ChartDisplay({
                               overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
                             }
                             plotHeight={powerXChartHeight}
-                            powerXDirectLabels={
-                              powerXLayout &&
-                              powerXMounted &&
-                              (powerXTab === 'energy' || powerXTab === 'power') &&
-                              selectedXAxisMode === 'interactivity'
-                            }
                           />
                         </div>
                       );

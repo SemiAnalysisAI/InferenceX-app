@@ -6,11 +6,11 @@ import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useEphemeralUrlState } from '@/hooks/useUrlState';
-import { useIsCoarsePointer, useIsMobileViewport } from '@/hooks/useMediaQuery';
+import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { rememberChartStateInUrl } from '@/lib/routing/url-state';
 import * as d3 from 'd3';
 import { chartFont, measureTextWidth, useFontsVersion } from '@/lib/d3-chart/dynamic-margins';
-import { CHART_TYPE, px as typePx } from '@/lib/d3-chart/typography';
+import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import { svgBBox } from '@/lib/d3-chart/svg-measure';
 import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -226,11 +226,6 @@ import {
   useSetPowerXActivePoint,
   type PowerXActivePointUpdate,
 } from '@/components/inference/ui/powerx-surface';
-import {
-  nudgePowerXLabels,
-  powerXDirectLabelTexts,
-  powerXFrameworkTag,
-} from '@/components/inference/powerx/powerx-ranking';
 import { POWER_PERCENT_TDP_METRIC } from '@/components/inference/powerx/powerx-views';
 import {
   buildFrontierContinuations,
@@ -613,7 +608,6 @@ const ScatterGraph = React.memo(
     xExtentOverride,
     yExtentOverride,
     plotHeight,
-    powerXDirectLabels = false,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
@@ -1945,8 +1939,6 @@ const ScatterGraph = React.memo(
       );
     }, [powerXSurface, powerRole, pointsData, processedOverlayData]);
 
-    const phone = useIsMobileViewport();
-
     const isRooflineVisible = useCallback(
       (el: SVGElement) => {
         const hw = el.dataset.hwKey;
@@ -2571,8 +2563,6 @@ const ScatterGraph = React.memo(
       };
     }, [pointDetails, pointColor, hoverCard, openPowerTrace, powerXSurface]);
 
-    // PowerX Energy and Power: the lines carry short direct labels instead of the label pills.
-    const pillLineLabels = showLineLabels && !powerXDirectLabels;
     const layers = useMemo((): LayerConfig<InferenceData>[] => {
       const wattsAxis = metricPlotsWatts(selectedYAxisMetric);
       const lineLabelIdentity = (hw: string, points: readonly InferenceData[]) => {
@@ -2639,7 +2629,7 @@ const ScatterGraph = React.memo(
       const rooflineLayer: CustomLayerConfig = {
         type: 'custom',
         key: 'rooflines',
-        displayIdentity: `${showGradientLabels}:${pillLineLabels}:${showFrameworkLabel}`,
+        displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}`,
         render: (zoomGroup, ctx) => {
           const ir = interactionRef.current;
           const xScale = ctx.xScale as ContinuousScale;
@@ -2879,7 +2869,7 @@ const ScatterGraph = React.memo(
             string,
             { variantId: string; suffix: string; runTag: string }
           >();
-          if (pillLineLabels) {
+          if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const officialByGroup = new Map<string, (typeof entries)[number]>();
             for (const entry of entries) {
@@ -2992,7 +2982,7 @@ const ScatterGraph = React.memo(
 
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
-            occluders: pillLineLabels ? pillOccluders(xScale, yScale) : [],
+            occluders: showLineLabels ? pillOccluders(xScale, yScale) : [],
             iconFor: (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
             configureGroup: (labelGroup, label) => {
               labelGroup
@@ -3186,7 +3176,7 @@ const ScatterGraph = React.memo(
             });
           }
 
-          if (pillLineLabels) {
+          if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const bestByGroup = new Map<
               string,
@@ -3978,7 +3968,6 @@ const ScatterGraph = React.memo(
       allPointLabelsByKey,
       showGradientLabels,
       showLineLabels,
-      pillLineLabels,
       pinLineLabels,
       gradientColorByPoint,
       overlayGradientLabelPoints,
@@ -4027,127 +4016,6 @@ const ScatterGraph = React.memo(
     const layersRef = useRef(layers);
     layersRef.current = layers;
 
-    // PowerX Energy and Power: short direct labels at the line ends (no pill).
-    const powerXLayers = useMemo((): LayerConfig<InferenceData>[] => {
-      if (!powerXDirectLabels) return [];
-      const split = powerRole === 'split';
-      const drawDirectLabels = (
-        zoomGroup: d3.Selection<SVGGElement, unknown, null, undefined>,
-        xScale: ContinuousScale,
-        yScale: ContinuousScale,
-        width: number,
-        height: number,
-      ) => {
-        let group = zoomGroup.select<SVGGElement>('g.powerx-direct-labels');
-        if (group.empty()) {
-          group = zoomGroup
-            .append('g')
-            .attr('class', 'powerx-direct-labels')
-            .attr('pointer-events', 'none');
-        }
-        group.raise();
-        if (!showLineLabels) {
-          group.selectAll('*').remove();
-          return;
-        }
-        const ir = interactionRef.current;
-        const ends = new Map<string, { hwKey: string; poolTag: string; end: InferenceData }>();
-        const lengths = new Map<string, number>();
-        for (const [key, points] of Object.entries(displayedRooflines)) {
-          const { hw, precision, variant } = parseScatterSeriesKey(key);
-          if (
-            !ir.effectiveActiveHwTypes.has(hw) ||
-            !ir.selectedPrecisions.includes(precision) ||
-            ir.hiddenPowerVariants.has(variant ?? '') ||
-            points.length === 0
-          ) {
-            continue;
-          }
-          const kind = points[0].powerVariant;
-          const pool =
-            kind === undefined
-              ? ''
-              : kind.kind === 'role' && (kind.id === 'prefill' || kind.id === 'decode')
-                ? kind.id
-                : null;
-          if (pool === null) continue;
-          const drawn = [...groupDisplayedPoints(points).values()].flat();
-          const end = drawn.reduce<InferenceData | null>(
-            (best, point) => (best === null || point.x > best.x ? point : best),
-            null,
-          );
-          if (!end) continue;
-          const id = `${hw}|${pool}`;
-          if ((lengths.get(id) ?? 0) >= drawn.length) continue;
-          lengths.set(id, drawn.length);
-          const poolTag = split && pool ? (phone ? ` ${pool[0].toUpperCase()}` : ` ${pool}`) : '';
-          ends.set(id, { hwKey: hw, poolTag, end });
-        }
-        const texts = powerXDirectLabelTexts(
-          [...ends].map(([key, entry]) => ({
-            key,
-            hwKey: entry.hwKey,
-            poolTag: entry.poolTag,
-            frameworkTag: powerXFrameworkTag(hardwareConfig[entry.hwKey]?.suffix ?? ''),
-          })),
-        );
-        const font = chartFont(CHART_TYPE.axisLabel, 600);
-        const boxes = [...ends].flatMap(([key, entry]) => {
-          const cx = xScale(entry.end.x);
-          const cy = yScale(entry.end.y);
-          if (!(cx >= 0 && cx <= width && cy >= 0 && cy <= height)) return [];
-          const text = texts.get(key) ?? '';
-          const textWidth = measureTextWidth(text, font);
-          const flip = cx + 8 + textWidth > width;
-          const color = ir.getCssColor(ir.resolveColor(entry.hwKey));
-          return [
-            {
-              key,
-              text,
-              x: flip ? cx - 8 - textWidth : cx + 8,
-              y: flip ? cy - 8 : cy + 4,
-              width: textWidth,
-              fill: `color-mix(in oklab, ${color} 74%, var(--foreground))`,
-            },
-          ];
-        });
-        const placed = nudgePowerXLabels(boxes, { gap: 15, minY: 12, maxY: height - 4 });
-        group
-          .selectAll<SVGTextElement, (typeof placed)[number]>('text')
-          .data(placed, (d) => d.key)
-          .join('text')
-          .attr('data-testid', 'powerx-direct-label')
-          .attr('data-series', (d) => d.key)
-          .attr('x', (d) => d.x)
-          .attr('y', (d) => d.y)
-          .attr('fill', (d) => d.fill)
-          .attr('stroke', 'var(--background)')
-          .attr('stroke-width', 4)
-          .attr('stroke-linejoin', 'round')
-          .attr('paint-order', 'stroke')
-          .style('font-size', typePx(CHART_TYPE.axisLabel))
-          .style('font-weight', 600)
-          .text((d) => d.text);
-      };
-      return [zoomRedrawLayer('powerx-direct-labels', drawDirectLabels)];
-    }, [
-      powerXDirectLabels,
-      powerRole,
-      phone,
-      showLineLabels,
-      displayedRooflines,
-      groupDisplayedPoints,
-      hardwareConfig,
-      effectiveActiveHwTypes,
-      selectedPrecisions,
-      hiddenPowerVariants,
-      getCssColor,
-      resolveColor,
-    ]);
-    const chartLayers = useMemo(
-      () => (powerXLayers.length === 0 ? layers : [...layers, ...powerXLayers]),
-      [layers, powerXLayers],
-    );
     const syncOffloadHalos = useCallback(
       (zoomGroup: RenderContext['layout']['zoomGroup']) => {
         zoomGroup.selectAll<SVGGElement, InferenceData>('.dot-group').each(function (point) {
@@ -4656,21 +4524,16 @@ const ScatterGraph = React.memo(
           track('latency_line_labels_toggled', { enabled: checked });
         },
       },
-      // PowerX direct labels name the framework on their own when two lines share a GPU.
-      ...(powerXDirectLabels
-        ? []
-        : [
-            {
-              id: 'scatter-framework-label',
-              label: legendT.frameworkLabel,
-              advanced: true,
-              checked: showFrameworkLabel,
-              onCheckedChange: (checked: boolean) => {
-                setShowFrameworkLabel(checked);
-                track('latency_framework_label_toggled', { enabled: checked });
-              },
-            },
-          ]),
+      {
+        id: 'scatter-framework-label',
+        label: legendT.frameworkLabel,
+        advanced: true,
+        checked: showFrameworkLabel,
+        onCheckedChange: (checked: boolean) => {
+          setShowFrameworkLabel(checked);
+          track('latency_framework_label_toggled', { enabled: checked });
+        },
+      },
       {
         id: 'scatter-offloading-label',
         label: legendT.offloadingLabel,
@@ -4735,7 +4598,7 @@ const ScatterGraph = React.memo(
           yScale={yScaleConfig}
           xAxis={xAxisConfig}
           yAxis={yAxisConfig}
-          layers={chartLayers}
+          layers={layers}
           zoom={zoomConfig}
           tooltip={tooltipConfig}
           transitionDuration={transitionDuration}

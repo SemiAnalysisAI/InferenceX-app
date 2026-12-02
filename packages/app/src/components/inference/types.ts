@@ -339,8 +339,6 @@ export interface ScatterGraphProps {
   runNumbering?: Map<string, number>;
   /** Plot height in px; the default is the shared 600 px chart height. */
   plotHeight?: number;
-  /** PowerX Energy and Power: short direct labels at the line ends instead of label pills. */
-  powerXDirectLabels?: boolean;
 }
 
 export interface LegendItemProps {
