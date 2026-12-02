@@ -510,13 +510,14 @@ describe('Video results clip stage', () => {
       .trigger('pointerup', { pointerId: 1 })
       .trigger('click');
     cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
-    // A press that slips off the clips before it has dragged still drags once it comes back.
-    cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
-    cy.get('[data-testid="video-results-stage"]').trigger('pointerout', { pointerId: 1 });
-    pointAt(0.6, { pointerId: 1 });
-    cy.get(WIPE_MEDIA).should(($media) =>
-      expect(splitOf($media), 'split after the press left and returned').to.be.closeTo(60, 0.5),
+    // The stage holds a mouse from its press on the handle, so the press can leave the clips and
+    // still drag. One that ends off the handle without a sideways drag is no click on it.
+    cy.get('[data-testid="video-results-stage"]').then(($stage) =>
+      cy.spy($stage[0], 'setPointerCapture').as('held'),
     );
+    cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
+    cy.get('@held').should('have.been.calledOnceWith', 1);
+    pointAt(0.4, { pointerId: 1, clientY: 0 });
     cy.get('[data-testid="video-results-stage"]')
       .trigger('pointerup', { pointerId: 1 })
       .trigger('click');

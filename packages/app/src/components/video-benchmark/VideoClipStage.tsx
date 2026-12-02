@@ -286,7 +286,7 @@ export default function VideoClipStage({
    * One drag of the split: a finger's across the clips, or any pointer's on the handle. `id` is
    * null once released; `moved` outlives the release, so the click that ends a drag does nothing.
    */
-  const wipe = useRef<{ id: number | null; x: number; moved: boolean }>(null);
+  const wipe = useRef<{ id: number | null; x: number; y: number; moved: boolean }>(null);
   const handle = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pendingSplit = useRef<number | null>(null);
@@ -483,15 +483,6 @@ export default function VideoClipStage({
     if (drag.current) drag.current.from = null;
     if (wipe.current) wipe.current.id = null;
   };
-  /**
-   * A press still within WIPE_SLOP holds no capture, so it can leave the stage. Capturing it then
-   * lets it come back and drag, and brings its release here from wherever that happens.
-   */
-  const onPointerLeave = (event: PointerEvent<HTMLDivElement>) => {
-    if (wipe.current?.id === event.pointerId)
-      event.currentTarget.setPointerCapture(event.pointerId);
-    else release();
-  };
   const zoomTo = (zoom: number) => {
     // A drag still held would otherwise restore its starting zoom on the next move.
     release();
@@ -504,8 +495,12 @@ export default function VideoClipStage({
     const onPicture = event.target === event.currentTarget;
     const onHandle = handle.current?.contains(event.target as Node);
     // The handle drags a mouse's split locked or not; a finger drags an unlocked split anywhere.
-    if (wiping && lens.zoom === 1 && (touch ? !locked && (onPicture || onHandle) : onHandle))
-      wipe.current = { id: event.pointerId, x: event.clientX, moved: false };
+    if (wiping && lens.zoom === 1 && (touch ? !locked && (onPicture || onHandle) : onHandle)) {
+      wipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      // A mouse on the handle is held from the press, so it can leave the clips and its release
+      // still arrives. A finger is held once it drags sideways.
+      if (!touch) event.currentTarget.setPointerCapture(event.pointerId);
+    }
     // Only the picture pans; a press on a pill or control keeps its own action.
     if (lens.zoom === 1 || !onPicture) return;
     // Pan is a share of one side, which is the whole stage except in Side by side.
@@ -542,9 +537,12 @@ export default function VideoClipStage({
     const press = wipe.current;
     if (press && press.id === event.pointerId) {
       if (!press.moved) {
-        if (Math.abs(event.clientX - press.x) <= WIPE_SLOP) return;
+        // A finger's vertical travel scrolls the page. A mouse's travel either way is a drag, not
+        // a click on the handle.
+        const rise = touch ? 0 : Math.abs(event.clientY - press.y);
+        if (Math.abs(event.clientX - press.x) + rise <= WIPE_SLOP) return;
         press.moved = true;
-        // The drag keeps the split after the pointer leaves the picture.
+        // A finger's drag keeps the split after it leaves the picture.
         event.currentTarget.setPointerCapture(event.pointerId);
       }
     } else if (touch || locked) return;
@@ -640,7 +638,7 @@ export default function VideoClipStage({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={release}
-        onPointerLeave={onPointerLeave}
+        onPointerLeave={release}
         onPointerCancel={release}
         onClick={(event) => {
           // Picture layers pass the pointer through, so only a click on the picture targets the
