@@ -108,10 +108,6 @@
   .page [data-testid='legend-toolbar'] button {
     position: relative;
   }
-  /* The first switch starts 4 px under the toolbar. */
-  .page [data-testid='legend-toolbar'] button {
-    --hit-y: -2px;
-  }
   /* Where controls sit closer than a finger above and below, the row itself makes the room. */
   .roomy {
     margin-block: 10px;

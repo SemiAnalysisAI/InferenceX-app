@@ -610,6 +610,22 @@ describe('VideoGenX Results', () => {
     cy.get('[data-rank="1"] + [data-testid="results-race-details"]').should('be.visible');
   });
 
+  it('keeps the leader’s name off every deployment on both x axes', () => {
+    cy.viewport(1440, 900);
+    for (const x of ['gpus', 'p50']) {
+      mount({ search: `?r_x=${x}`, editPage: (page) => b200Frontier(page) });
+      seriesPills().should('have.length', 1);
+      cy.get('[data-testid="video-results-chart"]').should(($chart) => {
+        const pill = $chart[0].querySelector('[data-series-pill] rect')!.getBoundingClientRect();
+        for (const shape of $chart[0].querySelectorAll('.dot-group .visible-shape'))
+          expect(
+            clear(pill, shape.getBoundingClientRect()),
+            `the pill clears a ${gpusOf(shape.parentElement!)}-GPU point on ${x}`,
+          ).to.equal(true);
+      });
+    }
+  });
+
   it('colours hardware with the site palette in light and dark themes', () => {
     for (const theme of ['light', 'dark'] as const) {
       mount({ theme });

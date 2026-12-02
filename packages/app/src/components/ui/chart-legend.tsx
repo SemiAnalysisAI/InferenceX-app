@@ -90,7 +90,11 @@ export interface LegendResetConfig {
 }
 
 export interface ChartLegendProps {
-  legendItems: CommonLegendItemProps[];
+  /**
+   * Omitted where something beside the chart already names its series: the panel then holds its
+   * switches and keys alone, with no list or rule above them.
+   */
+  legendItems?: CommonLegendItemProps[];
   isLegendExpanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   switches?: LegendSwitchConfig[];
@@ -149,16 +153,17 @@ export default function ChartLegend({
     onItemRemove = undefined;
     enableTooltips = false;
   }
+  const listed = legendItems !== undefined;
   const items = useMemo(
     () =>
-      readOnly
-        ? legendItems.map((item) => ({
+      (readOnly
+        ? legendItems?.map((item) => ({
             ...item,
             onShowPoints: undefined,
             tooltip: null,
             isHighlighted: false,
           }))
-        : legendItems,
+        : legendItems) ?? [],
     [legendItems, readOnly],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -481,7 +486,8 @@ export default function ChartLegend({
       className={cn(
         'shrink-0 grow-0',
         isSidebar &&
-          'min-w-0 border-t border-border/50 [contain:inline-size] custom-scrollbar overflow-y-auto max-h-72 lg:max-h-[479px] max-md:pb-2.5 max-md:-mb-2.5',
+          'min-w-0 [contain:inline-size] custom-scrollbar overflow-y-auto max-h-72 lg:max-h-[479px] max-md:pb-2.5 max-md:-mb-2.5',
+        isSidebar && listed && 'border-t border-border/50',
       )}
     >
       {!isSidebar && actionElements}
@@ -576,10 +582,20 @@ export default function ChartLegend({
         aria-busy={busy || undefined}
         inert={busy}
       >
-        {panelHeader}
-        {(!isSidebar || isLegendExpanded) && scrollContent}
-        {(!isSidebar || isLegendExpanded) && overflowStrip}
-        {(!isSidebar || isLegendExpanded) && bottomControls}
+        {isSidebar && !listed && isLegendExpanded ? (
+          // Without a list, the toolbar shares the first line with the switches.
+          <div className="flex min-h-0 items-start gap-1">
+            <div className="min-w-0 flex-1">{bottomControls}</div>
+            {panelHeader}
+          </div>
+        ) : (
+          <>
+            {panelHeader}
+            {(!isSidebar || isLegendExpanded) && listed && scrollContent}
+            {(!isSidebar || isLegendExpanded) && overflowStrip}
+            {(!isSidebar || isLegendExpanded) && bottomControls}
+          </>
+        )}
       </div>
     </div>
   );

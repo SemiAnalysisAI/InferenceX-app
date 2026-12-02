@@ -31,7 +31,7 @@ import { track } from '@/lib/analytics/analytics';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
-import { getShapeKeyForPrecision, type ShapeKey } from '@/lib/charts/chart-rendering';
+import { getShapeKeyForPrecision, POINT_SIZE, type ShapeKey } from '@/lib/charts/chart-rendering';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
@@ -41,6 +41,7 @@ import {
   clearBoardMarks,
   drawFocus,
   drawGuides,
+  markerBoxes,
   pillShown,
   QUIET,
   seriesOpacity,
@@ -545,6 +546,7 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
           bottom: box.y1,
         })),
         ...rings,
+        ...markerBoxes(spots, POINT_SIZE),
       ],
       occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
       labelEverySeries: true,
@@ -1699,9 +1701,9 @@ function ResultsChart({
               phone={phone}
             />
           )}
+          {/* The rail and the line-end pills name the lines, so the legend lists none. */}
           <ChartLegend
             variant="sidebar"
-            legendItems={[]}
             isLegendExpanded={legendExpanded}
             onExpandedChange={(expanded) => {
               onLegendExpandedChange(expanded);

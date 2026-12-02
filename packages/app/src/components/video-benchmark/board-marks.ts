@@ -62,6 +62,15 @@ export const pillShown = (marks: FocusMarks, series: string): boolean =>
   marks.finished === null &&
   (marks.named === null || marks.named.has(series) || marks.asked.has(series));
 
+/** The plot box of each point's marker, which no line label may cover. */
+export const markerBoxes = (points: readonly { x: number; y: number }[], radius: number) =>
+  points.map(({ x, y }) => ({
+    left: x - radius,
+    right: x + radius,
+    top: y - radius,
+    bottom: y + radius,
+  }));
+
 /** Drops the guides and focus marks of the last draw, wherever the plot left them. */
 export function clearBoardMarks(root: Element) {
   for (const layer of root.querySelectorAll(`.${GUIDES}, .${FOCUS}`)) layer.remove();
