@@ -11,6 +11,7 @@ import {
   resetCompareAt,
   setCompareAt,
 } from '@/test/powerx-compare-at-probe';
+import { readUrlParams } from '@/lib/routing/url-state';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -42,13 +43,14 @@ const reload = () => {
 };
 
 describe('PowerX Compare at', () => {
-  it('keeps an explicit 80 through a reload, where the untouched default is clamped', () => {
+  it('reads a pick outside the covered range at its edge, and leaves i_at as picked', () => {
     resetCompareAt();
     reload();
     expect(compareAt.value).toBe(9);
-    setCompareAt(80);
+    setCompareAt(300);
     reload();
-    expect(compareAt.value).toBe(80);
+    expect(compareAt.value).toBe(9);
+    expect(readUrlParams().i_at).toBe('300');
     resetCompareAt();
   });
 });

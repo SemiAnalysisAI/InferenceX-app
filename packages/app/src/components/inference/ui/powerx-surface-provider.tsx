@@ -9,10 +9,11 @@ import type { InferenceData } from '../types';
 import {
   parsePowerXCompareAt,
   POWERX_COMPARE_AT_DEFAULT,
-  resolvePowerXCompareAt,
+  powerXCompareAtBounds,
 } from '../powerx/powerx-compare-at';
 import {
   ActivePointContext,
+  CompareBoundsContext,
   CompareTargetContext,
   IncludeFacilityContext,
   PowerXSurfaceContext,
@@ -23,10 +24,7 @@ import {
 } from './powerx-surface';
 
 export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
-  const [stored, setStored] = useState<{ value: number; explicit: boolean }>(() => {
-    const raw = readUrlParams().i_at;
-    return { value: parsePowerXCompareAt(raw), explicit: Boolean(raw) };
-  });
+  const [stored, setStored] = useState(() => parsePowerXCompareAt(readUrlParams().i_at));
   const [range, setRangeState] = useState<readonly [number, number] | null>(null);
   const setRange = useMemo(
     () => (next: readonly [number, number] | null) =>
@@ -35,14 +33,17 @@ export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
       ),
     [],
   );
-  const target = resolvePowerXCompareAt(stored.value, stored.explicit, range);
-  // A pick is explicit and lands in `i_at`; `null` returns to the (clamped) default.
+  // One value for the slider, the field and every tab: `i_at` inside the slider's span. The
+  // clamp is never written back, so the pick returns when the covered range reaches it.
+  const bounds = useMemo(() => powerXCompareAtBounds(range), [range]);
+  const target = Math.min(bounds[1], Math.max(bounds[0], stored));
+  // A pick lands in `i_at`; `null` returns to the default.
   const setTarget = useMemo(
     () => (value: number | null) => {
       const next = parsePowerXCompareAt(
         value === null ? String(POWERX_COMPARE_AT_DEFAULT) : String(value),
       );
-      setStored({ value: next, explicit: value !== null });
+      setStored(next);
       writeUrlParams({ i_at: value === null ? '' : String(next) });
     },
     [],
@@ -58,7 +59,9 @@ export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
               <IncludeFacilityContext.Provider value={includeFacility}>
                 <SetActivePointContext.Provider value={setActivePoint}>
                   <ActivePointContext.Provider value={activePoint}>
-                    {children}
+                    <CompareBoundsContext.Provider value={bounds}>
+                      {children}
+                    </CompareBoundsContext.Provider>
                   </ActivePointContext.Provider>
                 </SetActivePointContext.Provider>
               </IncludeFacilityContext.Provider>

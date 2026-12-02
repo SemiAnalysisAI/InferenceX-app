@@ -10,6 +10,7 @@ import {
 } from '@/components/inference/measured-metric-config';
 import type { PowerBreakdownView } from '@/components/inference/ui/PowerBreakdownPanel';
 import {
+  usePowerXCompareBounds,
   usePowerXCompareTarget,
   useSetPowerXCompareTarget,
 } from '@/components/inference/ui/powerx-surface';
@@ -29,10 +30,8 @@ import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
 import { cn } from '@/lib/shared/utils';
 
 import {
-  clampPowerXCompareAt,
   POWERX_COMPARE_AT_DEFAULT,
-  POWERX_COMPARE_AT_MAX,
-  POWERX_COMPARE_AT_MIN,
+  powerXCompareAtBounds,
   POWERX_COMPARE_AT_PRESETS,
 } from './powerx-compare-at';
 import { PowerXFacilitySwitch } from './PowerXFacilitySwitch';
@@ -461,15 +460,15 @@ function PowerXPinLine({ pin }: { pin: PowerXPin }) {
 }
 
 /**
- * Presets and a slider for Compare at. The slider and field span the fixed `i_at` limits,
- * not the covered range or the value, so every pick sits where it was made and a drag can
- * always go back.
+ * Presets and a slider for Compare at. The slider and field span the covered range, which
+ * the value never widens, so a drag cannot move the bounds or leave every GPU without a bar.
  */
 export function PowerXCompareAtPicker() {
   const t = STRINGS[useLocale()];
   const analyticsContext = useInferenceAnalyticsContext();
   const value = usePowerXCompareTarget() ?? POWERX_COMPARE_AT_DEFAULT;
   const setValue = useSetPowerXCompareTarget();
+  const [lo, hi] = usePowerXCompareBounds() ?? powerXCompareAtBounds(null);
   const [draft, setDraft] = useState<string | null>(null);
   const trackChange = (at: number, how: 'preset' | 'slider' | 'input') =>
     track('powerx_compare_at_changed', { ...analyticsContext, at, how, source: 'config' });
@@ -480,9 +479,9 @@ export function PowerXCompareAtPicker() {
   const commitDraft = () => {
     if (draft === null) return;
     setDraft(null);
-    const parsed = Number(draft);
+    const parsed = Math.round(Number(draft));
     if (draft.trim() === '' || !Number.isFinite(parsed)) return;
-    const next = clampPowerXCompareAt(parsed);
+    const next = Math.min(hi, Math.max(lo, parsed));
     if (next !== value) change(next, 'input');
   };
   const preset = POWERX_COMPARE_AT_PRESETS.find((option) => option === value);
@@ -505,8 +504,8 @@ export function PowerXCompareAtPicker() {
       />
       <RangeField
         label={`${t.compareAt} (${t.tokPerUser})`}
-        min={POWERX_COMPARE_AT_MIN}
-        max={POWERX_COMPARE_AT_MAX}
+        min={lo}
+        max={hi}
         value={value}
         onSliderChange={(next) => {
           // The slider is a new choice: a typed draft must not land on top of it.
@@ -519,8 +518,8 @@ export function PowerXCompareAtPicker() {
         compact
         input={{
           value: draft ?? String(value),
-          min: POWERX_COMPARE_AT_MIN,
-          max: POWERX_COMPARE_AT_MAX,
+          min: lo,
+          max: hi,
           onChange: (event) => setDraft(event.target.value),
           onBlur: commitDraft,
           onKeyDown: (event) => {
