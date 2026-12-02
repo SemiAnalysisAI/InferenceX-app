@@ -32,7 +32,7 @@ import { useInferenceAnalyticsContext } from '@/components/inference/InferenceCo
 import { track } from '@/lib/analytics/analytics';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
-import type { CustomLayerConfig, LayerConfig } from '@/lib/d3-chart/D3Chart/types';
+import type { CustomLayerConfig, D3ChartHandle, LayerConfig } from '@/lib/d3-chart/D3Chart/types';
 import { axisLabelUnit, chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import type { ContinuousScale } from '@/lib/d3-chart/types';
@@ -526,9 +526,7 @@ function BreakdownChart({
   totalLabel,
   highlight,
   onHover,
-  onTogglePin,
   onUnpin,
-  coarsePointer,
   scrub,
   plotHeight = PLOT_HEIGHT,
   pools,
@@ -559,10 +557,7 @@ function BreakdownChart({
   /** The layer being told apart (legend, plot or parts list), hovered or pinned. */
   highlight: PowerLayerHighlight | null;
   onHover: (target: PowerLayerTarget | null) => void;
-  onTogglePin: (target: PowerLayerTarget) => void;
   onUnpin: () => void;
-  /** Touch: a tap on a layer hovers and pins it in one go. */
-  coarsePointer: boolean;
   /**
    * PowerX on touch: a drag across the plot scrubs columns into the readout above
    * the chart instead of the hover label and the tooltip; a tap still clicks.
@@ -621,6 +616,15 @@ function BreakdownChart({
     const b = interactivities[right];
     return right - 1 + (b > a ? Math.log(guideAt / a) / Math.log(b / a) : 0);
   };
+  /** A click on a column: its point is compared, or, on the guide's column of a pinned chip, the slider's. */
+  const clickColumn = (column: Column) => {
+    if (pinned && onGuideClick && Number(column.key) === guideNearestIndex) onGuideClick();
+    else onColumnClick?.(column.entry);
+  };
+  // The column the tooltip is pinned on, by key: the columns are rebuilt on every render.
+  const chart = useRef<D3ChartHandle>(null);
+  const tooltipPinnedOn = (column: Column) =>
+    (chart.current?.getPinnedPoint() as Column | null)?.key === column.key;
   const hintFor = (column: Column): string | null =>
     onColumnClick
       ? Number(column.key) === markedIndex
@@ -1269,7 +1273,8 @@ function BreakdownChart({
       // Touch scrub: the readout above the plot replaces the hover label, so the
       // compat mouse events a tap synthesises must not draw it.
       .on('mousemove.layer', (event: MouseEvent, d) => {
-        if (scrubbing) return;
+        // While the tooltip is pinned nothing follows the pointer.
+        if (scrubbing || chart.current?.isPinned()) return;
         hoverBand(event, d);
       })
       .on('mouseleave.layer', (event: MouseEvent) => {
@@ -1285,28 +1290,14 @@ function BreakdownChart({
           onHover(null);
         }
       })
-      // One listener for the compared point and the layer: a state update in the
-      // first of two listeners can flush synchronously inside a trusted click, and
-      // the re-render re-registers the second one mid-dispatch, which the browser
-      // then skips (a touch tap, whose layer pin always changes state, lost its
-      // compared-point pin that way).
-      .on('click.layer', (event: MouseEvent, d) => {
-        // While pinned, the column under the slider's guide is the way back to the slider.
-        if (pinned && onGuideClick && Number(d.key) === guideNearestIndex) onGuideClick();
-        else onColumnClick?.(d.entry);
-        // Under a scrub a tap only holds the column: isolating a layer on touch is the
-        // readout's chips, so the chart does not dim the moment the user taps to hold.
-        if (scrubbing) return;
-        // Touch (off the scrub): a tap on a layer hovers and pins it; a tap above the
-        // stack, or any mouse click on the plot, drops a pinned layer.
-        const [mx, my] = d3.pointer(event, group.node());
-        const found = coarsePointer ? bandAt(ctx, d, mx, my) : null;
-        if (found) {
-          showLabel(found);
-          onTogglePin(bandTarget(found.band));
-        } else {
-          onUnpin();
-        }
+      // Under a scrub a tap only holds the column. With a mouse the click belongs to the
+      // tooltip's listener (`onPointClick` below), registered after this one: a state update
+      // here can flush synchronously inside a trusted click, and the re-render re-registers
+      // that listener mid-dispatch, which the browser then skips (the tooltip never pinned).
+      // Only the pointer's label goes here.
+      .on('click.layer', (_event: MouseEvent, d) => {
+        if (scrubbing) clickColumn(d);
+        else showLabel(null);
       });
     // Touch scrub: a finger anywhere on the plot reads the nearest column; its moves
     // arrive here through the pointer capture a touch gets on its target. A tap keeps
@@ -1497,6 +1488,7 @@ function BreakdownChart({
 
   return (
     <D3Chart<Column>
+      ref={chart}
       chartId={`${sectionId}-plot`}
       data={columns}
       height={plotHeight}
@@ -1544,6 +1536,18 @@ function BreakdownChart({
               attachToLayer: 4,
               onHoverStart: (selection) => selection.attr('fill-opacity', 0.05),
               onHoverEnd: (selection) => selection.attr('fill-opacity', 0),
+              // A click pins the tooltip on its column, as on the scatter chart; a click on
+              // the pinned column releases it instead.
+              shouldPinPoint: (column) => {
+                if (!tooltipPinnedOn(column)) return true;
+                chart.current?.dismissTooltip();
+                return false;
+              },
+              // Any mouse click on the plot also drops a pinned layer.
+              onPointClick: (column) => {
+                clickColumn(column);
+                onUnpin();
+              },
             }
       }
     />
@@ -1886,9 +1890,7 @@ export default function PowerBreakdownPanel({
                 onGuideClick={onUnpinComparedPoint ? () => onUnpinComparedPoint(series) : undefined}
                 highlight={layers.highlight}
                 onHover={layers.hover}
-                onTogglePin={layers.togglePin}
                 onUnpin={layers.unpin}
-                coarsePointer={coarsePointer}
                 scrub={touchScrub ? { index: scrubIndex, onScrub } : undefined}
                 plotHeight={touchScrub && phone ? PHONE_PLOT_HEIGHT : PLOT_HEIGHT}
                 pools={pools}
