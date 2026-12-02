@@ -1617,7 +1617,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/race-board.ts',
-    sourceSha256: '8f0a4859f9aa5cf169f1361b5dd476f12b5adca4b44357b6a496e166ba8103f6',
+    sourceSha256: 'ce10c9831f1ea859f22d2c7bb481802e7535bbe3b6b7e1a1b66809cb2d73d46c',
     reviewArea: {
       en: 'VideoGenX race board: the r_y metric and r_race_gpus count it ranks at, each entry’s deployment choice, the precision tiers that rank apart, ranking and tie rules, each tier’s margin of #1 over #2, unranked reasons, the named run’s would-place rows, and the computed chip limit with its transformer FLOPs table.',
       zh: 'VideoGenX 排行榜：排名所依据的 r_y 指标与 r_race_gpus GPU 数、各条目的部署选择、分别排名的各精度档、排名与并列规则、各精度档第 1 名对第 2 名的领先幅度、未排名原因、指定运行的预计名次，以及计算得出的算力上限及其 transformer FLOPs 表。',

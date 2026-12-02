@@ -88,8 +88,8 @@ export interface RaceRow extends RaceEntry {
   /** 1-based among the official rows of its tier; null on the named run's rows. */
   rank: number | null;
   /**
-   * A named run's row only: 1 + the official rows of its tier that rank ahead of it, in the order
-   * official rows rank each other. An official row it ties in full stays ahead.
+   * A named run's row only: 1 + the official rows of its tier ahead of it on value, then GPU
+   * count, then run date. An official row level on all three stays ahead, whatever its hardware.
    */
   wouldPlace: number | null;
   value: number;
@@ -264,8 +264,8 @@ export function resultsRaceBoard(
         .toSorted(byRank)
         .map((candidate) => ({
           ...row(candidate),
-          // The rank the run would take as an official one: `byRank` also orders a tied value,
-          // and puts the official row first when nothing else does.
+          // `byRank` breaks a tied value on GPU count and run date, then puts the official row
+          // first, before any hardware or engine order.
           wouldPlace: 1 + ranked.filter((placed) => byRank(placed, candidate) < 0).length,
         }));
       // Best first, so each goes after the named rows already placed ahead of it.
