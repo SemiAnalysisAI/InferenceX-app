@@ -1131,7 +1131,7 @@ export default function ChartDisplay({
               yPath: (graph.chartDefinition as ChartDefinition)[selectedYAxisMetric] as string,
               xHeader: resolvedXLabel,
             },
-            { role: powerXSurface ? powerRole : 'all' },
+            { role: powerRole },
           );
           const issueNotes = matchKnownConfigIssues(graph.model, [
             ...visibleData,
@@ -1366,7 +1366,7 @@ export default function ChartDisplay({
                                   powerXSurface,
                                   locale,
                                 ),
-                                powerXSurface ? powerRole : 'all',
+                                powerRole,
                                 locale,
                               )}
                               <HeadingQualifier>
@@ -1637,7 +1637,7 @@ export default function ChartDisplay({
                               }
                               chartDefinition={graph.chartDefinition}
                               selectedYAxisMetric={selectedYAxisMetric}
-                              role={powerXSurface ? powerRole : 'all'}
+                              role={powerRole}
                             />
                             {chartFooter}
                           </>
@@ -1648,7 +1648,7 @@ export default function ChartDisplay({
                         return (
                           <div className="relative">
                             <PowerTimeline
-                              role={powerXSurface ? powerRole : 'all'}
+                              role={powerRole}
                               chartId={`chart-${graphIndex}`}
                               data={[
                                 ...graph.data,
