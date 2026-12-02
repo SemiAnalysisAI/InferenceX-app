@@ -8,7 +8,6 @@ import type { ResultsEvidence } from './results-evidence';
 import { leadCell } from './deployment';
 import {
   chartedCells,
-  comparesEngines,
   RESULTS_X_METRICS,
   resultsChartSeries,
   resultsClip,
@@ -53,7 +52,7 @@ const cells = (
   named: VideoPoint[] = [],
 ) => {
   const projection = resultProjection(points, { ...DEFAULT_RESULTS_STATE, ...state }, named);
-  return [...projection.deploymentCells, ...projection.overlayDeploymentCells];
+  return [...projection.cells, ...projection.overlayCells];
 };
 const selection = (change: Partial<ResultsChartSelection> = {}): ResultsChartSelection => ({
   x: 'p50',
@@ -165,7 +164,7 @@ describe('resultsChartSeries', () => {
     expect(hidden.map((s) => s.key)).toEqual(['b200:na']);
   });
 
-  it('plots each GPU’s best engine unless engines are compared, ranking a named run on its own', () => {
+  it('plots each GPU’s best engine, ranking a named run on its own', () => {
     const deployments = cells(
       [b200Point('sglang', 'sglang', 30), b200Point('vllm', 'vllm-omni', 40)],
       { unofficialRun: '200' },
@@ -178,7 +177,6 @@ describe('resultsChartSeries', () => {
       ['sglang', false, ['sglang:c1']],
       ['vllm-omni', true, ['named:c1']],
     ]);
-    expect(comparesEngines(best)).toBe(false);
     // Cards and clips stand for a GPU with the engine the chart draws, even when
     // another engine rates more videos per GPU-hour.
     const rated = [
@@ -198,8 +196,8 @@ describe('resultsChartSeries', () => {
     ).toBe('sglang:c1');
   });
 
-  it('ranks each precision on its own, so FP8 points never pick the BF16 engine or the lead', () => {
-    // vLLM-Omni's FP8 point is the fastest, yet SGLang still wins BF16 and leads B200.
+  it('never draws two engines on one GPU: BF16 picks the engine and FP8 follows it', () => {
+    // vLLM-Omni's FP8 point is the fastest, yet SGLang wins BF16, so B200 draws only SGLang.
     const points = [
       b200Point('sglang', 'sglang', 30),
       b200Point('vllm', 'vllm-omni', 40),
@@ -208,9 +206,23 @@ describe('resultsChartSeries', () => {
       }),
     ];
     const state = { ...DEFAULT_RESULTS_STATE, precisions: ['bf16', 'fp8'] };
-    const drawn = resultsChartSeries(cells(points, state), selection());
-    expect(drawn.map((s) => [s.engine, s.precision, ids(s.points)])).toEqual([
+    const drawn = (input: VideoPoint[]) =>
+      resultsChartSeries(cells(input, state), selection()).map((s) => [
+        s.engine,
+        s.precision,
+        ids(s.points),
+      ]);
+    expect(drawn(points)).toEqual([['sglang', 'bf16', ['sglang:c1']]]);
+    // SGLang's own FP8 line is drawn, though vLLM-Omni's FP8 is faster.
+    const sglangFp8 = b200Point('sglang-fp8', 'sglang', 20, {
+      results: { engine: 'sglang', precision: 'fp8' } as ResultsEvidence,
+    });
+    expect(drawn([...points, sglangFp8])).toEqual([
+      ['sglang', 'fp8', ['sglang-fp8:c1']],
       ['sglang', 'bf16', ['sglang:c1']],
+    ]);
+    // A GPU with only FP8 still ranks its engines in FP8.
+    expect(drawn([points[2], { ...sglangFp8, id: 'sglang-fp8-only' }])).toEqual([
       ['vllm-omni', 'fp8', ['vllm-fp8:c1']],
     ]);
     const charted = chartedCells(resultProjection(points, state), state).map((c) => c.point);
@@ -276,21 +288,29 @@ describe('resultsChartSeries', () => {
     ]);
   });
 
-  it('draws a lossy line’s lossless twin under Best engines, which never stands for its GPU', () => {
+  it('shows lossy lines only for the engine a GPU draws, with their lossless twin', () => {
     const points = [
       laidOutRun('stock', 'sglang', 20, []),
       laidOutRun('fused', 'sol-engine', 30, ['cuda-graph']),
       laidOutRun('cached', 'sol-engine', 10, ['cuda-graph', 'first-block-cache']),
     ];
     const state = { ...DEFAULT_RESULTS_STATE, lossy: true };
-    const drawn = resultsChartSeries(cells(points, state), selection({ lossy: true }));
-    expect(drawn.map((s) => [s.engine, s.lossy, Boolean(s.twin)])).toEqual([
-      ['sglang', false, false],
-      ['sol-engine', false, true],
+    const drawn = (input: VideoPoint[]) =>
+      resultsChartSeries(cells(input, state), selection({ lossy: true })).map((s) => [
+        s.engine,
+        s.lossy,
+        Boolean(s.twin),
+      ]);
+    // SGLang wins B200, so the Sol Engine's lossy line would put a second engine there.
+    expect(drawn(points)).toEqual([['sglang', false, false]]);
+    const charted = chartedCells(resultProjection(points, state), state);
+    expect(charted.map((c) => c.point.id).toSorted()).toEqual(['stock:c1']);
+    // Where the Sol Engine wins, its lossy line shows; SGLang never joins it.
+    const solFirst = [laidOutRun('stock', 'sglang', 50, []), points[1], points[2]];
+    expect(drawn(solFirst)).toEqual([
+      ['sol-engine', false, false],
       ['sol-engine', true, false],
     ]);
-    const charted = chartedCells(resultProjection(points, state), state);
-    expect(charted.map((c) => c.point.id).toSorted()).toEqual(['cached:c1', 'stock:c1']);
   });
 });
 

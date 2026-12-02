@@ -39,8 +39,6 @@ export interface ResultsState {
   duration: number | null;
   mode: string | null;
   steps: number | null;
-  /** Retired GPU-count filter: every GPU count shows, and the API still reports `gpuCount: null`. */
-  gpuCount: null;
   /** Limits cells to one engine; null keeps every engine. */
   engine: string | null;
   /** Also plot lossy-optimization series; they never compete for a hardware's default line. */
@@ -76,7 +74,6 @@ export const DEFAULT_RESULTS_STATE: ResultsState = {
   duration: null,
   mode: null,
   steps: null,
-  gpuCount: null,
   engine: null,
   lossy: false,
   precisions: [],
@@ -104,6 +101,7 @@ export const RESULTS_QUERY_PARAMS = [
   'r_duration',
   'r_mode',
   'r_steps',
+  // Retired GPU-count filter: accepted so old links and API calls still work, then ignored.
   'r_gpus',
   'r_engine',
   'r_prec',
@@ -154,8 +152,6 @@ export function parseResultsState(search: string | URLSearchParams): ResultsStat
     duration: numeric('r_duration', null),
     mode: s.get('r_mode') || null,
     steps: numeric('r_steps', null),
-    // Retired overview controls cannot be restored by an old shared link.
-    gpuCount: null,
     engine: s.get('r_engine') || null,
     lossy: s.get('r_lossy') === '1',
     precisions: [
@@ -372,6 +368,19 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
 const values = <T extends string | number>(items: (T | null)[]) => [
   ...new Set(items.filter((x): x is T => x !== null)),
 ];
+/**
+ * Chip configs in selection order, keeping only the first selected engine on each GPU, so
+ * Chip config history never puts two serving engines on one GPU.
+ */
+export function oneEnginePerGpu<T extends { point: VideoPoint }>(configs: readonly T[]): T[] {
+  const engines = new Map<string | null, string | null>();
+  return configs.filter(({ point }) => {
+    const engine = point.results?.engine ?? null;
+    if (!engines.has(point.hardwareKey)) engines.set(point.hardwareKey, engine);
+    return engines.get(point.hardwareKey) === engine;
+  });
+}
+
 /** Newest cell per workload, hardware, deployment and concurrency; engines never replace each other. */
 const latest = (input: VideoPoint[]) =>
   [...Map.groupBy(input, (point) => point.workloadKey).values()].flatMap(latestVideoCells);
@@ -493,7 +502,9 @@ export function resultProjection(
     .map(([key, point]) => ({ key, point }))
     .toSorted((a, b) => compareDeployments(a.point, b.point) || a.key.localeCompare(b.key));
   // A key this workload does not offer (an old share link) compares nothing, so the run shows.
-  const configs = state.configs.filter((key) => chipConfigs.some((config) => config.key === key));
+  const configs = oneEnginePerGpu(
+    state.configs.flatMap((key) => chipConfigs.filter((config) => config.key === key)),
+  ).map(({ key }) => key);
   const comparedRuns = Map.groupBy(
     official.filter((p) => {
       const date = p.observedAt?.slice(0, 10) ?? '';
@@ -530,10 +541,10 @@ export function resultProjection(
       !state.hidden.includes(p.hardwareKey ?? '') &&
       (p.runId === state.unofficialRun || shownRuns.has(p.runId)),
   );
-  const deploymentCells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
+  const cells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
     resultCell(p, state),
   );
-  const overlayDeploymentCells = latest(
+  const overlayCells = latest(
     namedMatches.filter(
       (p) =>
         p.workloadKey === workloadKey &&
@@ -562,11 +573,8 @@ export function resultProjection(
       workload: workloadKey === null ? state.workload : workloads.get(workloadKey)!.key,
       configs,
     },
-    cells: deploymentCells,
-    overlayCells: overlayDeploymentCells,
-    deploymentCells,
-    overlayDeploymentCells,
-    allCells: deploymentCells,
+    cells,
+    overlayCells,
     workloadMix,
     workloadKey,
     /** The precisions shown: the reader's valid picks, else the resolved default. */

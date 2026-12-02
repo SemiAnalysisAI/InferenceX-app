@@ -65,22 +65,17 @@ import {
 } from './results';
 import {
   chartedCells,
-  comparesEngines,
   plottedXMetric,
   RESULTS_X_METRIC_KEYS,
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
-  resultsChartSeries,
   resultsMetricLabel,
   resultsPlotSeries,
   resultsPointKey,
-  resultsSelection,
   stageOpenings,
 } from './results-chart';
 import { optimizationsOf, runtimeLabel } from './optimizations';
-import { EngineComparisonConfirmation } from '@/components/inference/ui/engine-comparison-confirmation';
-import { useEngineComparisonConsent } from '@/components/inference/hooks/use-engine-comparison-consent';
 import VideoDeploymentDetail from './VideoDeploymentDetail';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
@@ -130,13 +125,6 @@ const STRINGS = {
     bestEngine: 'Best',
     engineHelp:
       'Best shows the lossless engine with the largest Pareto frontier area on each GPU. Lossy optimizations are never ranked.',
-    engineComparison: {
-      title: 'Show Two Engines on the Same GPU?',
-      description:
-        'By continuing to display two serving engines on the same GPU, I agree not to use this comparison to start engine drama on Twitter, XHS or other forums.',
-      cancel: 'Cancel',
-      confirm: 'I agree, show both',
-    },
     date: 'Run date',
     xAxis: 'X-Axis Metric',
     xAxisHelp:
@@ -200,13 +188,6 @@ const STRINGS = {
     engine: '引擎',
     bestEngine: '最优',
     engineHelp: '「最优」显示每张 GPU 上 Pareto 前沿面积最大的无损引擎。有损优化不参与评选。',
-    engineComparison: {
-      title: '在同一 GPU 上显示两个引擎？',
-      description:
-        '继续在同一 GPU 上显示两个引擎，即表示我同意不利用这组对比在 Twitter、小红书或其他论坛上挑起引擎之间的争论。',
-      cancel: '取消',
-      confirm: '我同意，同时显示',
-    },
     date: '运行日期',
     xAxis: 'X 轴指标',
     xAxisHelp:
@@ -455,40 +436,16 @@ export default function VideoDashboard({
     if (run === null || openedRun.current === run) return;
     if (namedSource !== 'history' && namedSource !== 'live') return;
     openedRun.current = run;
-    if (state.workload !== null || projection.overlayDeploymentCells.length > 0) return;
+    if (state.workload !== null || projection.overlayCells.length > 0) return;
     let best: { workload: string; hardware: number } | null = null;
     for (const { key, slug } of options.workloads) {
       const workload = slug ?? key;
       const drawn = resultProjection(points, { ...state, hidden: [], workload }, namedPoints);
-      const hardware = new Set(drawn.overlayDeploymentCells.map((cell) => cell.point.hardwareKey))
-        .size;
+      const hardware = new Set(drawn.overlayCells.map((cell) => cell.point.hardwareKey)).size;
       if (hardware > (best?.hardware ?? 0)) best = { workload, hardware };
     }
     if (best) commit({ ...latest.current, workload: best.workload }, 'replace');
   }, [state, namedSource, projection, options, points, namedPoints, commit]);
-  const consent = useEngineComparisonConsent('video-results');
-  const plotted = (next: ResultsState) => {
-    const p = resultProjection(points, { ...next, hidden: [] }, namedPoints);
-    return resultsChartSeries(
-      [...p.deploymentCells, ...p.overlayDeploymentCells],
-      resultsSelection(next),
-    );
-  };
-
-  /** Asks before a change first puts two engines on one GPU, as the InferenceX charts do. */
-  const updateSeries = (patch: Partial<ResultsState>) => {
-    const current = latest.current;
-    if (
-      consent.accepted ||
-      comparesEngines(plotted(current)) ||
-      !comparesEngines(plotted({ ...current, ...patch }))
-    ) {
-      update(patch);
-      return;
-    }
-    consent.request(() => update(patch));
-    track('video_results_engine_comparison_opened');
-  };
   const dayRuns = projection.runs.filter((run) => run.date === projection.run?.date);
   const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
   const shown = (cell: ResultCell) => !hidden.has(cell.point.hardwareKey ?? '');
@@ -512,9 +469,8 @@ export default function VideoDashboard({
       icon: <LogoImage logo={modelLogo(model)} />,
     }));
   }, [options.workloads, points, namedPoints, s]);
-  const allCells = [...projection.cells, ...projection.overlayCells];
   const deploymentCells = useMemo(
-    () => [...projection.deploymentCells, ...projection.overlayDeploymentCells],
+    () => [...projection.cells, ...projection.overlayCells],
     [projection],
   );
   /** The cohort's first read is out: the chart card is a skeleton, with no plot to export. */
@@ -596,7 +552,7 @@ export default function VideoDashboard({
     () => stageOpenings(projection, state, resultsClipPoints(charted.filter((c) => !c.overlay))),
     [projection, state, charted],
   );
-  // Precisions rank apart, so each one opens its own Best line, whatever engine wins it.
+  // Precisions rank apart, so each one opens its own Best line, drawn with its GPU's one engine.
   const precisionOpenings = useMemo(
     () =>
       projection.precisions.flatMap((precision) =>
@@ -828,7 +784,7 @@ export default function VideoDashboard({
                           track('video_results_precision_selected', {
                             precision: precisions.join(','),
                           });
-                          updateSeries({ precisions });
+                          update({ precisions });
                         }}
                       />
                     </div>
@@ -920,7 +876,7 @@ export default function VideoDashboard({
                             ]}
                             onValueChange={(value) => {
                               track('video_results_engine_selected', { engine: value });
-                              updateSeries({ engine: value === 'best' ? null : value });
+                              update({ engine: value === 'best' ? null : value });
                             }}
                             ariaLabel={s.engine}
                             testId="results-engine"
@@ -946,6 +902,14 @@ export default function VideoDashboard({
                           triggerTestId="results-chip-config"
                           options={projection.chipConfigs.map(({ key, point }) => ({
                             value: key,
+                            // One engine per GPU: another engine's config on a picked GPU is off.
+                            disabled: projection.chipConfigs.some(
+                              (other) =>
+                                compareConfigs.includes(other.key) &&
+                                other.point.hardwareKey === point.hardwareKey &&
+                                (other.point.results?.engine ?? null) !==
+                                  (point.results?.engine ?? null),
+                            ),
                             label: [
                               hardwareLabel(point.hardwareKey ?? ''),
                               runtimeLabel(point.results?.engine ?? null, optimizationsOf(point)),
@@ -1081,7 +1045,7 @@ export default function VideoDashboard({
               ) : namedSource === 'live' ? (
                 <span className="text-muted-foreground">{s.overlayLive}</span>
               ) : (
-                !allCells.some((c) => c.point.runId === state.unofficialRun) && (
+                !deploymentCells.some((c) => c.point.runId === state.unofficialRun) && (
                   <span className="text-muted-foreground">{s.overlayMissing}</span>
                 )
               )}
@@ -1170,7 +1134,7 @@ export default function VideoDashboard({
                   onLabelsChange={setLabels}
                   legendExpanded={legendExpanded}
                   onLegendExpandedChange={setLegendExpanded}
-                  onUpdate={updateSeries}
+                  onUpdate={update}
                   onOpen={openPoint}
                   onShowPoints={(gpu) => {
                     setPointsHardware(gpu);
@@ -1323,18 +1287,6 @@ export default function VideoDashboard({
           </DialogContent>
         </Dialog>
       )}
-      <EngineComparisonConfirmation
-        copy={s.engineComparison}
-        open={consent.open}
-        onCancel={() => {
-          consent.cancel();
-          track('video_results_engine_comparison_cancelled');
-        }}
-        onConfirm={() => {
-          consent.confirm();
-          track('video_results_engine_comparison_accepted');
-        }}
-      />
     </div>
   );
 }

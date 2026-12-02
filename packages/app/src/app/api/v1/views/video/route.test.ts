@@ -337,8 +337,9 @@ describe('VideoGenX view API', () => {
     expect(body).toMatchObject(expected);
     expect(body.cells.length).toBeGreaterThan(0);
     expect(body.params.view).toBe('overview');
+    const removed = ['deploymentCells', 'overlayDeploymentCells', 'allCells', 'params.gpuCount'];
+    for (const key of removed) expect(body).not.toHaveProperty(key);
     expect(body.params).toMatchObject({
-      gpuCount: null,
       xMetric: 'p50',
       costBasis: 'participating',
       // The resolved default, as the inference view returns its precisions.

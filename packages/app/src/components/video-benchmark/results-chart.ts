@@ -5,7 +5,7 @@ import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deploymen
 import { engineSort } from './engines';
 import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
-import { precisionOf } from './precision';
+import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { videosPerGpuHour, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
 
@@ -260,10 +260,11 @@ const seriesKey = ({ point, overlay }: Pick<ResultCell, 'point' | 'overlay'>) =>
 
 /**
  * Each hardware's lossless series with the largest frontier area, per run channel and
- * precision: InferenceX's best-series rule, so one engine is the default line per hardware
- * and precision. Precisions never rank against each other, because no score yet compares an
- * FP8 clip with its BF16 twin, so FP8 points never decide the BF16 winner. Ties keep the
- * earlier series in display order.
+ * precision: InferenceX's best-series rule. Precisions never rank against each other,
+ * because no score yet compares an FP8 clip with its BF16 twin, so FP8 points never
+ * decide the BF16 winner. A GPU never shows two engines: the BF16 winner (else the first
+ * precision's) picks the channel's engine, and every other precision draws that engine's
+ * own best line, or none. Ties keep the earlier series in display order.
  */
 function bestPerHardware(
   series: readonly ResultsChartSeries[],
@@ -271,20 +272,46 @@ function bestPerHardware(
 ): ResultsChartSeries[] {
   const maximizeX = RESULTS_X_METRICS[selection.x].better === 'higher',
     maximizeY = RESULTS_Y_METRICS[selection.y].better === 'higher';
-  const best = new Map<string, { item: ResultsChartSeries; area: number }>();
-  for (const item of series.toSorted(seriesOrder)) {
-    const scope = `${channelKey(item.hardwareKey, item.overlay)}:${item.precision}`;
-    const area = frontierArea(item.frontier, maximizeX, maximizeY);
-    if (area > (best.get(scope)?.area ?? -1)) best.set(scope, { item, area });
+  const rank = (pool: readonly ResultsChartSeries[]) => {
+    const best = new Map<string, { item: ResultsChartSeries; area: number }>();
+    for (const item of pool.toSorted(seriesOrder)) {
+      const scope = `${channelKey(item.hardwareKey, item.overlay)}:${item.precision}`;
+      const area = frontierArea(item.frontier, maximizeX, maximizeY);
+      if (area > (best.get(scope)?.area ?? -1)) best.set(scope, { item, area });
+    }
+    return [...best.values()].map(({ item }) => item);
+  };
+  const leadFirst = (a: ResultsChartSeries, b: ResultsChartSeries) =>
+    Number(b.precision === REFERENCE_PRECISION) - Number(a.precision === REFERENCE_PRECISION) ||
+    comparePrecisions(a.precision, b.precision);
+  return rank(oneEnginePerChannel(rank(series).toSorted(leadFirst), series));
+}
+
+/**
+ * The series of `pool` whose engine is the one `ordered` names first for their hardware and
+ * run channel, so no GPU ever shows two serving engines. A named run is ranked on its own,
+ * so its engine differing from the official one is not a second engine.
+ */
+function oneEnginePerChannel(
+  ordered: readonly ResultsChartSeries[],
+  pool: readonly ResultsChartSeries[],
+): ResultsChartSeries[] {
+  const engines = new Map<string, string | null>();
+  for (const item of ordered) {
+    const channel = channelKey(item.hardwareKey, item.overlay);
+    if (!engines.has(channel)) engines.set(channel, item.engine);
   }
-  return [...best.values()].map(({ item }) => item);
+  return pool.filter((item) => {
+    const channel = channelKey(item.hardwareKey, item.overlay);
+    return !engines.has(channel) || engines.get(channel) === item.engine;
+  });
 }
 
 /**
  * Series to plot, one per hardware, runtime and run channel, each with its own
  * deployment frontier so Optimal Only never lets one runtime hide another's.
- * Lossless series compete for each hardware's default line; comparing engines
- * keeps all of them. Lossy series never compete and appear only when requested.
+ * Lossless series compete for each hardware's default line. Lossy series never
+ * compete and appear only when requested, for the engine that GPU draws.
  */
 export function resultsChartSeries(
   cells: readonly ResultCell[],
@@ -309,8 +336,14 @@ export function resultsChartSeries(
     };
   });
   const lossless = series.filter((item) => !item.lossy);
-  const lossy = selection.lossy ? series.filter((item) => item.lossy) : [];
   const shown = bestPerHardware(lossless, selection);
+  // Lossy lines show only for the engine a GPU's Best line draws, or its first engine without one.
+  const lossy = selection.lossy
+    ? oneEnginePerChannel(
+        [...shown, ...series.filter((item) => item.lossy).toSorted(seriesOrder)],
+        series.filter((item) => item.lossy),
+      )
+    : [];
   // A lossy line keeps the lossless line it is compared with, even where another engine leads.
   const pool = cells.map((cell) => cell.point);
   const twinKeys = new Set(
@@ -374,22 +407,6 @@ function onAttributeAxis(
 }
 
 /**
- * Some hardware shows two engines in one run channel, which asks for the
- * engine-comparison consent first. A named run is ranked on its own, so its
- * engine differing from the official one is not a comparison.
- */
-export function comparesEngines(series: readonly ResultsChartSeries[]): boolean {
-  const engines = new Map<string, Set<string | null>>();
-  for (const { hardwareKey, overlay, engine } of series) {
-    const channel = channelKey(hardwareKey, overlay);
-    const seen = engines.get(channel) ?? new Set();
-    if (seen.add(engine).size > 1) return true;
-    engines.set(channel, seen);
-  }
-  return false;
-}
-
-/**
  * Cells that may stand for their hardware in cards and clips: those of
  * a runtime the chart draws for that hardware and run channel, other than a lossy
  * line's twin, so they name the chart's engine. A channel the chart draws nothing for
@@ -397,19 +414,16 @@ export function comparesEngines(series: readonly ResultsChartSeries[]): boolean 
  * from these cells.
  */
 export function chartedCells(
-  projection: Record<
-    'cells' | 'overlayCells' | 'deploymentCells' | 'overlayDeploymentCells',
-    readonly ResultCell[]
-  >,
+  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
   state: ResultsState,
 ): ResultCell[] {
-  const series = resultsChartSeries(
-    [...projection.deploymentCells, ...projection.overlayDeploymentCells],
-    { ...resultsSelection(state), hidden: [] },
-  ).filter((item) => !item.twin);
+  const cells = [...projection.cells, ...projection.overlayCells];
+  const series = resultsChartSeries(cells, { ...resultsSelection(state), hidden: [] }).filter(
+    (item) => !item.twin,
+  );
   const drawn = new Set(series.map((item) => item.key));
   const channels = new Set(series.map((item) => channelKey(item.hardwareKey, item.overlay)));
-  return [...projection.cells, ...projection.overlayCells].filter(
+  return cells.filter(
     (cell) =>
       !channels.has(channelKey(cell.point.hardwareKey, cell.overlay)) || drawn.has(seriesKey(cell)),
   );
@@ -422,14 +436,14 @@ export function chartedCells(
  * fastest end. A lead whose series the chart does not draw opens as itself.
  */
 export function stageOpenings(
-  projection: Record<'deploymentCells' | 'overlayDeploymentCells', readonly ResultCell[]>,
+  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
   state: ResultsState,
   leads: readonly VideoPoint[],
 ): VideoPoint[] {
-  const series = resultsChartSeries(
-    [...projection.deploymentCells, ...projection.overlayDeploymentCells],
-    { ...resultsSelection(state), hidden: [] },
-  );
+  const series = resultsChartSeries([...projection.cells, ...projection.overlayCells], {
+    ...resultsSelection(state),
+    hidden: [],
+  });
   return leads.map((lead) => {
     const key = seriesKey({ point: lead, overlay: lead.runId === state.unofficialRun });
     const frontier = (series.find((item) => !item.twin && item.key === key)?.frontier ?? [])
