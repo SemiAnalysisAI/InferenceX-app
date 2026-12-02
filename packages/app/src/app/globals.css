@@ -575,6 +575,431 @@ html[data-inferencex-embed] .autumn-leaves {
   --radius: 0.5rem;
 }
 
+/* south-park theme tokens: begin */
+.south-park {
+  color-scheme: light;
+  --background: #e9e9da;
+  --foreground: #21382e;
+  --card: #fffdf2;
+  --card-foreground: #23392f;
+  --popover: #fffbee;
+  --popover-foreground: #263a30;
+  --primary: #245b46;
+  --primary-foreground: #fff9e6;
+  --secondary: #dfe9da;
+  --secondary-foreground: #234a37;
+  --brand: var(--primary);
+  --brand-fill: var(--brand);
+  --muted: #e5eadc;
+  --muted-foreground: #4e5c4d;
+  --accent: #efce76;
+  --accent-foreground: #2c382c;
+  --border: #86917d;
+  --border-alt: #415b48;
+  --input: #7c8876;
+  --ring: #a6402d;
+  --sidebar: #fffbea;
+  --sidebar-foreground: #23392f;
+  --sidebar-primary: #245b46;
+  --sidebar-primary-foreground: #fffbea;
+  --sidebar-accent: #f4d788;
+  --sidebar-accent-foreground: #26392e;
+  --sidebar-border: #677a66;
+  --sidebar-ring: #a6402d;
+  --radius: 0.2rem;
+}
+/* Chrome that the town adds above the page is reserved from the first frame: the postcard (a clamp of the width) plus the rows under it (--sp-e, by width, the taller of the English and Chinese copy). The reserved box paints the same pass scenery and a loading line, and the real banner is given the same minimum height, so the page below keeps its place when the banner takes over. */
+.south-park {
+  --sp-pc: clamp(208px, 16.9vw, 247px);
+  --sp-pad: clamp(16px, 2.22vw, 32px);
+  --sp-gt: 16px;
+  --sp-gb: 20px;
+}
+@media (max-width: 700px) {
+  .south-park {
+    --sp-pc: 192px;
+    --sp-pad: 12px;
+    --sp-gt: 11px;
+    --sp-gb: 16px;
+  }
+}
+.south-park {
+  --sp-e: 128px;
+}
+@media (min-width: 328px) {
+  .south-park {
+    --sp-e: 117px;
+  }
+}
+@media (min-width: 420px) {
+  .south-park {
+    --sp-e: 107px;
+  }
+}
+@media (min-width: 700px) {
+  .south-park {
+    --sp-e: 110px;
+  }
+}
+@media (min-width: 736px) {
+  .south-park {
+    --sp-e: 91px;
+  }
+}
+@media (min-width: 868px) {
+  .south-park {
+    --sp-e: 79px;
+  }
+}
+@media (min-width: 1232px) {
+  .south-park {
+    --sp-e: 80px;
+  }
+}
+@media (min-width: 1488px) {
+  .south-park {
+    --sp-e: 79px;
+  }
+}
+.south-park body > .grow:has(h1.max-w-2xl),
+.south-park .sp-banner-wrap[data-tall] {
+  --sp-e: 188px;
+}
+@media (min-width: 328px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 177px;
+  }
+}
+@media (min-width: 372px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 160px;
+  }
+}
+@media (min-width: 420px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 150px;
+  }
+}
+@media (min-width: 692px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 180px;
+  }
+}
+@media (min-width: 724px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 149px;
+  }
+}
+@media (min-width: 756px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 124px;
+  }
+}
+@media (min-width: 800px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 107px;
+  }
+}
+@media (min-width: 840px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 89px;
+  }
+}
+@media (min-width: 884px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 81px;
+  }
+}
+@media (min-width: 1232px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 82px;
+  }
+}
+@media (min-width: 1488px) {
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-e: 81px;
+  }
+}
+/* Firefox sets the bold Body text a little wider than the other engines, so the rows under the postcard wrap onto more lines at some widths; there the reserve carries the extra height (--sp-x). Other engines keep the reserve above. */
+.south-park {
+  --sp-x: 0px;
+}
+@supports (-moz-appearance: none) {
+  @media (min-width: 328px) and (max-width: 337px) {
+    .south-park {
+      --sp-x: 11px;
+    }
+  }
+  @media (min-width: 420px) and (max-width: 425px) {
+    .south-park {
+      --sp-x: 10px;
+    }
+  }
+  @media (min-width: 736px) and (max-width: 753px) {
+    .south-park {
+      --sp-x: 7px;
+    }
+  }
+  @media (min-width: 868px) and (max-width: 891px) {
+    .south-park {
+      --sp-x: 12px;
+    }
+  }
+  .south-park body > .grow:has(h1.max-w-2xl),
+  .south-park .sp-banner-wrap[data-tall] {
+    --sp-x: 0px;
+  }
+  @media (min-width: 328px) and (max-width: 337px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 12px;
+    }
+  }
+  @media (min-width: 372px) and (max-width: 373px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 18px;
+    }
+  }
+  @media (min-width: 420px) and (max-width: 425px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 10px;
+    }
+  }
+  @media (min-width: 724px) and (max-width: 735px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 31px;
+    }
+  }
+  @media (min-width: 736px) and (max-width: 739px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 16px;
+    }
+  }
+  @media (min-width: 756px) and (max-width: 763px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 25px;
+    }
+  }
+  @media (min-width: 764px) and (max-width: 769px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 10px;
+    }
+  }
+  @media (min-width: 800px) and (max-width: 819px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 17px;
+    }
+  }
+  @media (min-width: 840px) and (max-width: 863px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 18px;
+    }
+  }
+  @media (min-width: 864px) and (max-width: 883px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 2px;
+    }
+  }
+  @media (min-width: 884px) and (max-width: 905px) {
+    .south-park body > .grow:has(h1.max-w-2xl),
+    .south-park .sp-banner-wrap[data-tall] {
+      --sp-x: 10px;
+    }
+  }
+}
+.south-park .sp-banner-wrap {
+  min-height: calc(var(--sp-pc) + var(--sp-e) + var(--sp-x) - 1px);
+}
+.south-park body:not([data-sp-banner]) > .grow {
+  position: relative;
+  margin-top: calc(var(--sp-pc) + var(--sp-e) + var(--sp-x) + var(--sp-bump, 0px));
+}
+.south-park body:not([data-sp-banner]) > .grow::before {
+  content: 'South Park County \00b7 the town is loading \A \5357\65b9\516c\56ed\00b7\5c0f\9547\52a0\8f7d\4e2d' /
+    '';
+  display: block;
+  position: absolute;
+  top: calc(var(--sp-gt) - var(--sp-pc) - var(--sp-e) - var(--sp-x));
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  width: min(calc(100% - 2 * var(--sp-pad)), calc(1536px - 2 * var(--sp-pad)));
+  height: calc(var(--sp-pc) + var(--sp-e) + var(--sp-x) - var(--sp-gt) - var(--sp-gb));
+  margin: 0 auto;
+  padding-top: calc(var(--sp-pc) + 6px);
+  overflow: hidden;
+  border: 2px solid #2a4035;
+  border-radius: 4px 7px 3px 3px;
+  background:
+    linear-gradient(#b7d5ec 0, #e3effa 64%, #f8fbff 64%, #f8fbff 100%) top / 100% var(--sp-pc)
+      no-repeat,
+    #fffbed;
+  box-shadow: 4px 4px 0 #53654e82;
+  color: #283b32;
+  font: 700 12px/1.3 var(--font-dm-sans, system-ui, sans-serif);
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: pre;
+}
+.south-park [data-testid='inference-chart-display']:not([data-sp-railed]) > .motion-stale {
+  padding-top: 94px;
+}
+@media (max-width: 700px) {
+  .south-park [data-testid='inference-chart-display']:not([data-sp-railed]) > .motion-stale {
+    padding-top: 118px;
+  }
+}
+/* The wire desk is inserted under the chart title; its height is held until it arrives. */
+.south-park
+  [data-testid='inference-chart-display']
+  [data-testid='scatter-graph']:not([data-sp-desk])
+  > figcaption {
+  margin-bottom: 108px;
+}
+@media (max-width: 767px) {
+  .south-park
+    [data-testid='inference-chart-display']
+    [data-testid='scatter-graph']:not([data-sp-desk])
+    > figcaption {
+    margin-bottom: 113px;
+  }
+}
+@media (max-width: 570px) {
+  .south-park
+    [data-testid='inference-chart-display']
+    [data-testid='scatter-graph']:not([data-sp-desk])
+    > figcaption {
+    margin-bottom: 120px;
+  }
+}
+/* The theme's two header sound buttons arrive with the theme chunk; the header slot that receives them keeps their width from the first paint so the stock header items do not slide left when they land. Below 800px the header has no room for them beside the stock items (the page would scroll sideways), so they sit in the navigation menu, the slot the stock header already uses on phones. */
+@media (min-width: 800px) {
+  .south-park [data-testid='header'] .ml-auto > [data-theme-toggles] {
+    min-width: 192px;
+  }
+  .south-park
+    [data-testid='header']:has([data-testid='header-brand'][href='/zh'])
+    .ml-auto
+    > [data-theme-toggles] {
+    min-width: 181px;
+  }
+}
+@media (min-width: 640px) and (max-width: 799px) {
+  .south-park [data-testid='header'] .ml-auto > [data-theme-toggles] {
+    display: none;
+  }
+  .south-park [data-testid='header'] div [data-theme-toggles].border-t:not(:empty) {
+    display: flex;
+  }
+}
+/* With the two sound buttons beside them, the six stock header links do not fit in one row between 1120px and 1339px in English (and up to 1179px in Chinese): the last link slid under the star count. In that band the links sit in the stock navigation menu, the same menu the header uses below 1120px, so each link stays whole and reachable. */
+@media (min-width: 1120px) and (max-width: 1339px) {
+  .south-park
+    [data-testid='header']:not(:has([data-testid='header-brand'][href='/zh']))
+    nav[data-analytics-placement='header_desktop'] {
+    display: none;
+  }
+  .south-park
+    [data-testid='header']:not(:has([data-testid='header-brand'][href='/zh']))
+    .ml-auto
+    > div:has(> [data-testid='mobile-menu-toggle']) {
+    display: block;
+  }
+}
+@media (min-width: 1120px) and (max-width: 1179px) {
+  .south-park
+    [data-testid='header']:has([data-testid='header-brand'][href='/zh'])
+    nav[data-analytics-placement='header_desktop'] {
+    display: none;
+  }
+  .south-park
+    [data-testid='header']:has([data-testid='header-brand'][href='/zh'])
+    .ml-auto
+    > div:has(> [data-testid='mobile-menu-toggle']) {
+    display: block;
+  }
+}
+/* The stock filled buttons (the first-visit popup's call-to-action among them) set their label in the page text colour, which is dark; on the theme's dark green fill that read at 1.6 to 1. The label takes the theme's light on-primary colour instead, in every state but disabled. */
+.south-park :is(button, a).bg-primary.text-foreground:not(:disabled, [aria-disabled='true']) {
+  color: var(--primary-foreground);
+}
+/* The header wordmark takes the size it has once the theme sheet and fonts are in from the first paint, so the header items beside it stay put. */
+.south-park [data-testid='inferencex-wordmark'] {
+  box-sizing: border-box;
+  width: 109px;
+  height: 48px;
+  white-space: nowrap;
+}
+/* The theme draws a frame around the tab strip, the tab lists and the control panels. The frame takes up room, so the room is held from the first paint with a clear border and the theme sheet only colours it. */
+.south-park
+  :where([data-slot='tabs-list'], [data-slot='dashboard-navigation'], [data-slot='control-panel']) {
+  border: 1px solid transparent;
+  border-top: 3px solid transparent;
+}
+/* The theme sheet adds a rule on top of the chart card; the room for it is held from the first paint. */
+.south-park figure[data-testid='chart-figure'] {
+  border-top: 3px solid transparent;
+}
+@media (max-width: 700px) {
+  .south-park [data-testid='inference-chart-display'] figure > [data-slot='card'] {
+    padding: 10px;
+  }
+}
+/* The 404 page gets its Kenny scene after the page is up. Its place (stage, note and gap: 128px) is held from the first frame under the stock "404" label and drawn as a bare sign on the ground, so the stock heading below never moves when the scene arrives. */
+@media (forced-colors: none) {
+  .south-park
+    div.items-center.justify-center.text-center
+    > [data-slot='eyebrow'].tabular-nums:first-child:not([data-sp-scene])::after {
+    content: '' / '';
+    display: block;
+    box-sizing: border-box;
+    height: 128px;
+    --sp-ink: color-mix(in srgb, var(--muted-foreground, #6b6a55) 45%, transparent);
+    background:
+      linear-gradient(var(--sp-ink), var(--sp-ink)) 50% 96px / 130px 2px no-repeat,
+      linear-gradient(var(--sp-ink), var(--sp-ink)) 50% 52px / 4px 44px no-repeat,
+      linear-gradient(var(--sp-ink), var(--sp-ink)) 50% 30px / 44px 26px no-repeat;
+  }
+}
+/* The frames the theme draws on the home cards and links take up room, so the room is there from the first paint and the theme sheet only colours it. */
+.south-park [data-testid='compare-agentx-primary'] > [data-slot='card'] {
+  border-width: 2px;
+}
+.south-park
+  :where(
+    [data-testid='compare-agentx-revenue-calculator-link'],
+    [data-testid='compare-agentx-dashboard-link']
+  ) {
+  border-width: 1.5px;
+}
+.south-park [data-testid='chart-legend'] label > span.relative.inline-flex {
+  min-width: 19px;
+  justify-content: center;
+}
+/* south-park theme tokens: end */
+
 .minecraft .shiki,
 .minecraft .shiki span,
 .csgo .shiki,
