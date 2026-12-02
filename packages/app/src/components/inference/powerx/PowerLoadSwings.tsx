@@ -2,22 +2,28 @@
 
 import { Download } from 'lucide-react';
 import { useMemo } from 'react';
-import type { PowerPoolRole, PowerTimelineTrace } from '@/components/inference/utils/powerTimeline';
+import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+
+import {
+  poolSubsetSeries,
+  traceLanes,
+  type PowerLaneKind,
+  type PowerPoolRole,
+  type PowerTimelineTrace,
+} from '@/components/inference/utils/powerTimeline';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Stat } from '@/components/ui/stat';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { NVL72_GPUS_PER_RACK } from '@/lib/power/load-swing-stats';
+import {
+  loadSwingStatsFromSeries,
+  NVL72_GPUS_PER_RACK,
+  type LoadSwingStats,
+} from '@/lib/power/load-swing-stats';
 import { cn } from '@/lib/shared/utils';
 
-import {
-  formatLoadSwingWatts,
-  loadSwingPercentTdp,
-  loadSwingRows,
-  type LoadSwingRow,
-} from './load-swing-rows';
 import { PowerBasisPill } from './PowerBasisPill';
 import type { PowerXRole } from './powerx-role';
 
@@ -90,7 +96,14 @@ const STRINGS = {
   },
 } as const;
 
-interface LoadSwingTraceRow extends LoadSwingRow {
+interface LoadSwingTraceRow {
+  key: string;
+  trace: PowerTimelineTrace;
+  /** Under a GPU role: the lane this row reads; absent under All GPUs. */
+  lane?: { role: PowerPoolRole; kind: PowerLaneKind; gpuCount: number };
+  stats: LoadSwingStats;
+  /** The chip's TDP in W, or 0 when unknown. */
+  tdpWatts: number;
   color: string;
   label: string;
 }
@@ -129,21 +142,46 @@ export function PowerLoadSwings({
   const locale = useLocale();
   const t = STRINGS[locale];
   const isPhone = useIsMobileViewport();
+  // One row per trace, or per lane under a GPU role (the pool subset via `poolSubsetSeries`,
+  // the same function the stats API uses); rows without samples are left out.
   const rows = useMemo<LoadSwingTraceRow[]>(
     () =>
-      loadSwingRows(traces, role).map((row) => ({
-        ...row,
-        color: colorOf(row.trace),
-        label: labelOf(row.trace),
-      })),
+      traces.flatMap((trace) =>
+        traceLanes(trace.series, role).flatMap((lane) => {
+          const series =
+            lane.role === 'all' ? trace.series : poolSubsetSeries(trace.series, lane.role);
+          const stats =
+            series && loadSwingStatsFromSeries(series, trace.windowStartMs, trace.windowEndMs);
+          if (!stats) return [];
+          return [
+            {
+              key: role === 'all' ? trace.key : `${trace.key}:${lane.kind}:${lane.role}`,
+              trace,
+              lane:
+                role === 'all'
+                  ? undefined
+                  : { role: lane.role, kind: lane.kind, gpuCount: lane.rows.length },
+              stats,
+              tdpWatts: HW_REGISTRY[trace.point.hwKey.split('_')[0]]?.tdp ?? 0,
+              color: colorOf(trace),
+              label: labelOf(trace),
+            },
+          ];
+        }),
+      ),
     [traces, colorOf, labelOf, role],
   );
   if (rows.length === 0) return null;
-  const value = (watts: number | null) => formatLoadSwingWatts(watts, rack);
-  const pctTdp = (watts: number, tdp: number) => {
-    const pct = loadSwingPercentTdp(watts, tdp);
-    return pct === null ? '' : ` · ${pct}% ${t.tdp}`;
+  // W per GPU, or kW per NVL72 rack (× 72).
+  const value = (watts: number | null) => {
+    if (watts === null) return '—';
+    if (!rack) return `${Math.round(watts).toLocaleString('en-US')} W`;
+    const kw = (watts * NVL72_GPUS_PER_RACK) / 1000;
+    return `${Number(kw.toPrecision(3)).toLocaleString('en-US')} kW`;
   };
+  // A per-GPU swing as a whole-number % of the chip's TDP; nothing when the TDP is unknown.
+  const pctTdp = (watts: number, tdp: number) =>
+    tdp > 0 ? ` · ${Math.round((watts / tdp) * 100)}% ${t.tdp}` : '';
   // One column list feeds both the desktop table and the phone cards, so they cannot drift.
   const statCells = ({ stats, tdpWatts }: LoadSwingTraceRow) => [
     { key: 'peak', label: t.peak, value: value(stats.peak) },
