@@ -61,6 +61,7 @@ import QualityMethod from './QualityMethod';
 import { cost as dollarsOf, reading as figuresOf } from './format';
 import styles from './results.module.css';
 import { ScrollFade } from './use-scroll-fade';
+import VideoClipIntegrity from './VideoClipIntegrity';
 import VideoClipReadout from './VideoClipReadout';
 import VideoClipStage, { STAGE_FIT_WIDTH, type StageClip } from './VideoClipStage';
 
@@ -920,6 +921,12 @@ export default function VideoResultsClips({
                   cost: other ? costs?.[other.id] : undefined,
                   side: otherSide,
                 }}
+              />
+              <VideoClipIntegrity
+                sides={[
+                  { pill: a, clip },
+                  { pill: b, clip: otherClip },
+                ]}
               />
             </div>
             <QualityMethod
