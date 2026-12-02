@@ -1,0 +1,942 @@
+.simpsons .sp-family-plot {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  overflow: hidden;
+  contain: layout paint style;
+  isolation: isolate;
+  user-select: none;
+}
+@media screen and (min-width: 1024px) {
+  .simpsons .sp-family-plot[data-in-view='yes'] {
+    will-change: transform;
+  }
+  .simpsons [data-testid='point-details-panel'],
+  .simpsons
+    figure:not([id$='-export'])
+    :is(svg[data-testid='d3-chart-svg'], [data-testid='chart-legend']):not([id$='-export'] *) {
+    contain: layout style;
+  }
+}
+@media (max-width: 550px) {
+  .simpsons [data-testid='mobile-chart-select'] {
+    gap: 12px;
+    scroll-snap-type: x proximity;
+  }
+  .simpsons [data-testid='mobile-chart-select'] > a {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    display: block;
+    line-height: 44px;
+    overflow: visible;
+    text-align: center;
+    text-overflow: clip;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+}
+.simpsons .sp-flight-paper {
+  position: fixed;
+  inset: 0;
+  contain: paint;
+  overflow: clip;
+  z-index: 12;
+  pointer-events: none;
+}
+.simpsons .sp-transfer-guest {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 12;
+  pointer-events: none;
+  object-fit: contain;
+}
+.simpsons .sp-compare-traveller {
+  position: absolute;
+  transform-origin: center bottom;
+  z-index: 16;
+}
+.simpsons .sp-compare-traveller > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+.simpsons .sp-compare-ticket:not([hidden]) {
+  position: absolute;
+  left: 96%;
+  bottom: 64%;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: 146px;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 2px dashed #805131;
+  background: #fff4cd;
+  color: #442039;
+  font: 700 12px/1.2 var(--font-dm-sans);
+}
+.simpsons .sp-compare-ticket[data-left='true'] {
+  left: auto;
+  right: 96%;
+}
+.simpsons .sp-compare-ticket img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.simpsons .sp-sibling-stunt {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+}
+.simpsons .sp-family-cel[data-sibling-cel] {
+  transform: var(--sp-scene-pose) !important;
+  width: var(--sp-scene-w) !important;
+  height: var(--sp-scene-h) !important;
+  opacity: 1 !important;
+  z-index: 13;
+}
+.simpsons .sp-family-plot .sp-family-cel[data-rail-audience] {
+  transform: var(--sp-scene-pose) !important;
+}
+.simpsons .sp-family-plot .sp-family-cel[data-label-rail] {
+  transform: var(--sp-label-rail) !important;
+}
+.simpsons .sp-family-cel[data-sibling-cel] > img {
+  transform: scaleX(var(--sp-scene-flip)) !important;
+  opacity: 1 !important;
+  image-rendering: pixelated;
+}
+.simpsons .sp-family-cel[data-sibling-cel] .sp-sax-notes {
+  visibility: hidden;
+}
+.simpsons .sp-family-cel[data-sibling-cel='lisa-sax'] .sp-sax-notes {
+  visibility: visible;
+  opacity: 1;
+  left: 78%;
+  top: -4px;
+}
+.simpsons .sp-sibling-stunt [hidden] {
+  display: none;
+}
+.simpsons :is(.sp-stunt-prop, .sp-loose-board, .sp-toll-gate) {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.simpsons .sp-stunt-prop img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.simpsons [data-stunt='chalk-toll'] .sp-stunt-prop {
+  border: 2px dashed #7a3f26;
+  border-radius: 3px;
+  background: #fff4b6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #38263f;
+  font:
+    900 8px/1 Arial,
+    sans-serif;
+}
+.simpsons [data-stunt='chalk-toll'] .sp-stunt-prop::after {
+  content: '1';
+}
+.simpsons [data-stunt='chalk-toll'] .sp-stunt-prop img {
+  width: 15px;
+  height: 13px;
+}
+.simpsons .sp-toll-gate {
+  width: 5px;
+  height: 23px;
+  margin-top: -22px;
+  border: 1px solid #3d2732;
+  background: #ffc12c;
+  transform: scaleX(var(--sp-gate-side));
+}
+.simpsons .sp-toll-gate::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 48px;
+  height: 7px;
+  border: 1px solid #462635;
+  border-radius: 4px;
+  background: repeating-linear-gradient(120deg, #ffe996 0 8px, #c83d38 8px 15px);
+  transform-origin: 2px center;
+  transform: rotate(var(--sp-gate-angle));
+}
+.simpsons .sp-loose-board {
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px #fef9dc) drop-shadow(0 1px #4c2e43);
+}
+.simpsons .sp-sibling-stunt b,
+.simpsons .sp-reading-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  border: 1px solid #432e42;
+  border-radius: 4px;
+  padding: 2px 4px;
+  background: #fff4cd;
+  color: #342339;
+  font: 700 14px/1.2 var(--font-dm-sans);
+}
+.simpsons .sp-reading-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 17;
+  pointer-events: none;
+}
+.simpsons .sp-family-plot [data-sp-number] {
+  z-index: 2;
+  isolation: isolate;
+}
+.simpsons .sp-reading-scene [data-picture] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.simpsons .sp-visitor-edition {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+.simpsons .sp-visitor-edition > img {
+  position: absolute;
+  inset: 0 auto auto 0;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.simpsons .sp-visitor-mark {
+  width: 14px;
+  height: 14px;
+}
+.simpsons .sp-visitor-paper {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  max-width: min(185px, 57%);
+  gap: 1px;
+  padding: 3px 6px;
+  border: 1px solid #493035;
+  border-left: 4px solid #c84935;
+  border-radius: 2px 6px 6px 2px;
+  background: #fff6cf;
+  color: #362634;
+  font:
+    700 12px/1.15 system-ui,
+    sans-serif;
+}
+.simpsons .sp-visitor-paper strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.simpsons .sp-visitor-paper small {
+  font:
+    500 11px/1.15 system-ui,
+    sans-serif;
+}
+.simpsons .sp-reading-scene [data-pixel] {
+  image-rendering: pixelated;
+}
+.simpsons .sp-story-ink {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  stroke: #b33a63;
+  stroke-width: 3;
+  stroke-linecap: round;
+  fill: none;
+}
+.simpsons [data-story='aurora'] .sp-story-ink polyline {
+  stroke: #239b82;
+  stroke-width: 6;
+  filter: drop-shadow(0 -4px 1px #a27ae0) drop-shadow(0 2px 1px #e5ce64);
+}
+.simpsons .sp-episode-frame {
+  object-fit: cover;
+  border: 2px solid #34283c;
+  border-radius: 4px;
+  box-shadow: 2px 3px #fff7d2;
+}
+.simpsons .sp-episode-scene :is(.sp-red-cap, .sp-water-bomb, .sp-departure) {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+.simpsons .sp-red-cap {
+  width: 25px;
+  height: 26px;
+  border-radius: 65% 70% 10% 5%;
+  border: 2px solid #462537;
+  background: #ed3534;
+  box-shadow: 7px 3px 0 -2px #8a1d2d;
+}
+.simpsons .sp-water-bomb {
+  width: 33px;
+  height: 38px;
+  border-radius: 48% 51% 51% 53%;
+  border: 2px solid #173c68;
+  background: radial-gradient(circle at 30% 25%, #e8fbff 8%, #5bd8ee 14%, #327abe 68%);
+}
+.simpsons .sp-splash {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 45px;
+  height: 48px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 49% 50%, #e6fdff 7%, #60d7fb 31%, #247eb4 58%);
+  clip-path: polygon(
+    51% 9%,
+    63% 44%,
+    91% 22%,
+    75% 51%,
+    100% 64%,
+    71% 68%,
+    83% 96%,
+    54% 75%,
+    38% 99%,
+    32% 68%,
+    2% 83%,
+    19% 53%,
+    0 34%,
+    36% 45%,
+    28% 11%,
+    46% 37%
+  );
+}
+.simpsons .sp-eaten-marker {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+  z-index: 3;
+}
+.simpsons .sp-eaten-marker[hidden] {
+  display: none;
+}
+.simpsons .sp-water-bomb::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 5px;
+  border: 4px solid transparent;
+  border-top-color: #386aa6;
+}
+.simpsons .sp-departure {
+  background: #fff8cb;
+  color: #362a40;
+  border: 1px solid #453549;
+  border-radius: 5px;
+  padding: 1px 4px;
+  white-space: nowrap;
+}
+.simpsons .sp-gorge-inset {
+  position: absolute;
+  inset: 0 auto auto 0;
+  object-fit: cover;
+  border: 2px solid #452922;
+  border-radius: 54% 26% 41% 23%;
+  opacity: 0.84;
+}
+.simpsons [data-reading='gorge'] > .sp-family-hedge {
+  visibility: hidden;
+}
+@media (max-width: 600px) {
+  .simpsons .sp-family-plot .sp-dispatch-card[data-compact] {
+    min-width: 0;
+    max-width: 47%;
+    grid-template-columns: 27px auto;
+    gap: 4px;
+    align-items: center;
+    padding: 2px 5px 2px 2px;
+  }
+  .simpsons .sp-family-plot .sp-dispatch-card[data-compact] img {
+    width: 27px;
+    height: 26px;
+    grid-row: 1;
+  }
+  .simpsons .sp-dispatch-card[data-compact] :is(span, small) {
+    display: none;
+  }
+}
+.simpsons .sp-reading-target {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #b92330;
+  box-shadow: 0 0 0 2px #fff4cd;
+  border-radius: 50%;
+}
+.simpsons [data-testid='point-details-panel'] {
+  position: relative;
+}
+.simpsons .sp-phone-portrait {
+  position: absolute;
+  width: 30px;
+  height: 24px;
+  object-fit: cover;
+  pointer-events: none;
+  border-radius: 3px;
+}
+.simpsons .sp-family-cel[data-reading-actor] {
+  width: var(--sp-read-w) !important;
+  height: var(--sp-read-h) !important;
+  z-index: 13;
+  opacity: 1 !important;
+}
+.simpsons .sp-family-cel[data-reading-actor] > img {
+  transform: none !important;
+  opacity: 1 !important;
+}
+.simpsons .sp-family-cel[data-reading-actor] {
+  transform: none !important;
+}
+.simpsons [data-reading-actor='crossing'] > img,
+.simpsons [data-reading-actor='sling'] > img {
+  image-rendering: pixelated;
+}
+.simpsons .sp-sling-stone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #411b28;
+  border-radius: 50%;
+  background: #ee4a30;
+  box-shadow: -3px -1px #ffd955;
+}
+.simpsons .sp-chalk-cord {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 3px;
+  border-block-start: 2px dashed #514354;
+  transform-origin: left center;
+}
+.simpsons .sp-field-shift {
+  display: flex;
+  align-items: end;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: max-content;
+  z-index: 7;
+  pointer-events: none;
+}
+.simpsons .sp-field-shift[hidden] {
+  display: none;
+}
+.simpsons .sp-family-plot[data-chalk-writer] .sp-family-bart > img,
+.simpsons .sp-family-plot[data-chalk-writer] .sp-dispatch-player[data-shot='moe'] > img {
+  visibility: hidden;
+}
+.simpsons .sp-field-shift[data-film='detention'] b {
+  width: 112px;
+  white-space: normal;
+  padding: 5px 7px;
+  border: 3px solid #a5683e;
+  border-radius: 2px;
+  background: #25463e;
+  color: #fff9d4;
+  box-shadow: 0 2px 0 #55392d;
+}
+.simpsons .sp-field-shift img {
+  width: clamp(38px, 4vw, 58px);
+  height: clamp(46px, 5vw, 68px);
+  object-fit: contain;
+  object-position: bottom;
+}
+.simpsons .sp-field-shift b {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  padding: 1px 4px;
+  white-space: nowrap;
+  background: #fff4cd;
+  color: #382144;
+  border: 1px solid #452743;
+  border-radius: 4px;
+  font: 700 11px/1.2 var(--font-dm-sans);
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active), print {
+  .simpsons .sp-transfer-guest {
+    display: none;
+  }
+}
+.simpsons .sp-family-plot,
+.simpsons .sp-family-plot *,
+.simpsons .sp-matrix-cast,
+.simpsons .sp-matrix-cast * {
+  pointer-events: none !important;
+}
+.simpsons .sp-family-plot:not([data-ready]),
+.simpsons .sp-family-plot[hidden] {
+  display: none;
+}
+.simpsons .sp-family-cel,
+.simpsons .sp-family-prop,
+.simpsons .sp-family-hedge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+}
+.simpsons .sp-matrix-cast {
+  position: relative;
+  height: 56px;
+  overflow: hidden;
+  contain: layout paint;
+}
+@media (max-width: 600px) {
+  .simpsons .sp-matrix-cast {
+    height: 39px;
+  }
+}
+.simpsons .sp-family-cel {
+  transition: opacity 120ms linear;
+  transform-origin: 50% 90%;
+}
+.simpsons .sp-family-homer[data-knee] {
+  z-index: 5;
+  transform: var(--sp-knee-pose) !important;
+  filter: drop-shadow(0 1px 1px #33203c);
+}
+.simpsons .sp-family-homer[data-knee]::after {
+  content: var(--sp-knee-value);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  border: 2px solid #663044;
+  border-radius: 1em;
+  padding: 1px 6px 1px 21px;
+  background: url('/decorative/simpsons/art/donut.webp') 2px center / 16px no-repeat #fff4c6;
+  color: #33203c;
+  font:
+    bold 11px/1.25 system-ui,
+    sans-serif;
+}
+.simpsons .sp-dispatch-card {
+  position: absolute;
+  z-index: 8;
+  inset: 0 auto auto 0;
+  width: max-content;
+  max-width: min(230px, 46%);
+  min-width: min(150px, 43%);
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 3px 6px;
+  padding: 5px 7px;
+  border: 2px solid #33223b;
+  border-radius: 12px 13px 10px 3px;
+  box-shadow: 2px 3px #33223b;
+  background: #fff7ce;
+  color: #292038;
+  font: 700 12px/1.2 var(--font-dm-sans);
+  overflow-wrap: anywhere;
+}
+.simpsons .sp-dispatch-player {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 9;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  --sp-actor: clamp(34px, 4.5vw, 57px);
+}
+.simpsons .sp-dispatch-player img {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--sp-actor) * -0.5);
+  width: var(--sp-actor);
+  height: var(--sp-actor);
+  max-width: none;
+  object-fit: contain;
+  object-position: bottom;
+  transform-origin: 40% 90%;
+  filter: drop-shadow(1px 1px 0 #542d43);
+}
+.simpsons .sp-dispatch-player i {
+  position: absolute;
+  transform-origin: left bottom;
+  left: 2px;
+  bottom: 0;
+}
+.simpsons .sp-dispatch-player[data-shot='rake'] i {
+  width: 4px;
+  height: 32px;
+  background: #945121;
+  border: 1px solid #452c24;
+  transform: rotate(30deg);
+}
+.simpsons .sp-dispatch-player[data-shot='rake'] i::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -5px;
+  width: 13px;
+  height: 7px;
+  border-top: 2px solid #463746;
+  background: repeating-linear-gradient(90deg, #453846 0 2px, transparent 2px 4px);
+}
+.simpsons .sp-dispatch-player[data-shot='hounds'] i,
+.simpsons .sp-dispatch-player[data-shot='grampa'] i {
+  bottom: 12px;
+  width: 22px;
+  height: 15px;
+  border: 2px solid #483448;
+  background: repeating-linear-gradient(#574635 0 1px, #fff4d2 1px 4px);
+  transform: rotate(-12deg);
+}
+.simpsons .sp-dispatch-player[data-shot='hounds'] i {
+  background: #eac14d;
+  box-shadow: -3px 5px 0 -2px #42312a;
+}
+.simpsons .sp-dispatch-player[data-shot='hounds'] i::after {
+  content: '$';
+  display: block;
+  text-align: center;
+  color: #392732;
+  font: bold 12px/12px sans-serif;
+}
+.simpsons .sp-dispatch-player[data-shot='solo'] i::after {
+  content: '♫';
+  color: #972854;
+  font: bold 22px/1 serif;
+}
+.simpsons .sp-dispatch-player[data-shot='moe'] i {
+  bottom: 15px;
+  width: 17px;
+  height: 12px;
+  border: 4px solid #25513e;
+  border-top: 0;
+  border-radius: 0 0 9px 9px;
+  transform: rotate(52deg);
+}
+.simpsons .sp-dispatch-player[data-shot='doh'] i {
+  left: -5px;
+  bottom: 28px;
+  width: 21px;
+  height: 21px;
+  background: #ffe660;
+  clip-path: polygon(
+    0 40%,
+    37% 44%,
+    24% 0,
+    61% 35%,
+    90% 5%,
+    76% 49%,
+    100% 72%,
+    64% 70%,
+    48% 100%,
+    38% 68%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .simpsons .sp-dispatch-player:not([hidden]) img {
+    animation: sp-sample-step 1.1s ease-in-out 3;
+  }
+  .simpsons .sp-dispatch-player:not([hidden]) i {
+    animation: sp-prop-action 1.1s ease-out 3;
+  }
+}
+@keyframes sp-sample-step {
+  32% {
+    transform: translateY(-4px) rotate(-8deg);
+  }
+  56% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes sp-prop-action {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  35% {
+    rotate: 28deg;
+  }
+  54% {
+    rotate: -32deg;
+  }
+}
+.simpsons .sp-dispatch-card[hidden],
+.simpsons .sp-dispatch-card small[hidden] {
+  display: none;
+}
+.simpsons .sp-dispatch-card img {
+  width: 42px;
+  height: 48px;
+  object-fit: contain;
+  grid-row: 1 / span 2;
+}
+.simpsons .sp-dispatch-card b {
+  font: 700 15px/1.02 var(--sp-letter);
+  color: #8b2146;
+}
+.simpsons .sp-dispatch-card small {
+  grid-column: 1 / -1;
+  padding: 3px 5px;
+  background: #26493e;
+  color: #fff9d3;
+  border: 2px solid #ba9562;
+  font: 700 12px/1.1 var(--sp-letter);
+}
+.simpsons .sp-dispatch-card[data-shot='moe'] img,
+.simpsons .sp-dispatch-card[data-shot='grampa'] img {
+  object-fit: cover;
+  border-radius: 4px;
+}
+.simpsons .sp-dispatch-card[data-shot='rake'] {
+  border-bottom: 6px double #8e5734;
+}
+.simpsons .sp-dispatch-card[data-shot='hounds'] {
+  border-color: #345452;
+  background: #e7f6d8;
+  grid-template-columns: 68px minmax(0, 1fr);
+}
+.simpsons .sp-dispatch-card[data-docked] {
+  position: fixed;
+  inset: auto 10px max(10px, env(safe-area-inset-bottom)) auto;
+  z-index: 48;
+  width: min(350px, calc(100vw - 20px));
+  max-width: none;
+}
+.simpsons .sp-dispatch-card[data-docked='top'] {
+  inset: max(80px, calc(env(safe-area-inset-top) + 65px)) 10px auto auto;
+}
+.simpsons .sp-smithers {
+  display: none;
+}
+.simpsons :is(.sp-dispatch-card, .sp-dispatch-player)[data-shot='hounds'] .sp-smithers {
+  display: block;
+  position: absolute;
+  top: 6px;
+  left: 38px;
+  background: url('/decorative/simpsons/art/smithers.webp') center bottom / contain no-repeat;
+  width: 39px;
+  height: 57px;
+}
+.simpsons .sp-dispatch-player[data-shot='hounds'] .sp-smithers {
+  top: auto;
+  bottom: 0;
+  left: 12px;
+}
+.simpsons .sp-dispatch-player[data-shot='grampa'] img {
+  /* The station paper carries Abe's actual pointing portrait in its left column. */
+  width: calc(var(--sp-actor) * 3.2);
+  height: calc(var(--sp-actor) * 1.8);
+  left: calc(var(--sp-actor) * -1.3);
+  bottom: calc(var(--sp-actor) * -0.32);
+  object-fit: fill;
+  clip-path: polygon(24% 37%, 54% 34%, 58% 77%, 26% 84%);
+  transform-origin: 41% 78%;
+}
+@media (max-width: 600px) {
+  .simpsons .sp-dispatch-card {
+    grid-template-columns: 31px minmax(0, 1fr);
+    gap: 2px 4px;
+    padding: 4px;
+    max-width: 50%;
+    font-size: 11px;
+  }
+  .simpsons .sp-dispatch-card img {
+    width: 31px;
+    height: 41px;
+  }
+  .simpsons .sp-dispatch-card b {
+    font-size: 13px;
+  }
+  .simpsons .sp-dispatch-card[data-shot='hounds'] .sp-smithers {
+    left: 34px;
+    top: 5px;
+  }
+}
+.simpsons .sp-family-homer[data-tucked] {
+  opacity: 0.8;
+}
+.simpsons .sp-waterfall-frame {
+  position: relative;
+}
+.simpsons .sp-family-cel > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: none;
+}
+.simpsons .sp-family-bart {
+  transform-origin: 42.9% 87.2%;
+  z-index: 2;
+}
+.simpsons .sp-family-cel.sp-step-aside {
+  filter: drop-shadow(0 1px 1px #ac7825);
+}
+.simpsons .sp-sax-notes {
+  position: absolute;
+  top: -2px;
+  left: 77%;
+  white-space: nowrap;
+  color: #6a4052;
+  font: 700 11px/1 sans-serif;
+  transform: rotate(-14deg);
+}
+.simpsons .sp-family-plot[data-act='sax-switch'] .sp-sax-notes {
+  animation: sp-family-notes 1.1s ease-out 2;
+}
+@keyframes sp-family-notes {
+  from {
+    transform: translate(0, 0) rotate(-14deg);
+    opacity: 0.95;
+  }
+  to {
+    transform: translate(9px, -16px) rotate(-8deg);
+    opacity: 0;
+  }
+}
+.simpsons .sp-hair-extension {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 33%;
+  background: url('/decorative/simpsons/art/marge-ruler.webp') center top / 100% 303% no-repeat;
+  transform-origin: center bottom;
+}
+.simpsons .sp-family-marge > img {
+  position: relative;
+}
+.simpsons .sp-family-hedge {
+  display: none;
+}
+.simpsons .sp-family-hedge[data-on] {
+  display: block;
+  border-radius: 40% 33% 1px 1px;
+  border: 1px solid #335c30;
+  background: #477e36 url('/decorative/simpsons/art/hedge-leaves.webp') center/cover;
+  transform-origin: center bottom;
+  z-index: 1;
+}
+.simpsons .sp-family-prop {
+  opacity: 0;
+}
+.simpsons .sp-family-prop:is([data-gag='quiz'], [data-gag='units']) {
+  width: max-content;
+  min-width: 30px;
+  min-height: 30px;
+  text-align: center;
+  padding: 1px 4px;
+  color: #813027;
+  background: #fff7d8;
+  border: 1px solid #502738;
+  font:
+    800 13px/25px system-ui,
+    sans-serif;
+}
+.simpsons .sp-family-prop[data-gag='nelson'] {
+  width: 42px;
+  height: 48px;
+  background: url('/decorative/simpsons/art/nelson.webp') center/contain no-repeat;
+}
+.simpsons .sp-family-prop[data-gag='donut'] {
+  width: 30px;
+  height: 30px;
+  background: url('/decorative/simpsons/art/donut.webp') center/contain no-repeat;
+}
+.simpsons .sp-family-prop[data-gag='flag'] {
+  width: 30px;
+  height: 26px;
+  padding-left: 3px;
+  border-left: 3px solid #292037;
+  color: #261b35;
+  background: #ffdf29;
+  clip-path: polygon(0 0, 100% 1%, 75% 25%, 100% 49%, 12% 58%, 12% 100%, 0 100%);
+  font:
+    900 12px/14px system-ui,
+    sans-serif;
+}
+.simpsons [data-chart-cast='bart'] > .sp-family-prop[data-gag='flag'] {
+  top: 38%;
+  left: 88%;
+  opacity: 1;
+  z-index: 2;
+  transform: translateY(-100%) rotate(6deg) scaleX(var(--sp-pennant-facing, 1));
+  transform-origin: left bottom;
+}
+.simpsons .sp-family-prop[data-gag='balloon'] {
+  width: 30px;
+  height: 30px;
+  background: radial-gradient(circle at 30% 28%, #f9fffa 0 10%, #65d8d3 14% 62%, #2d999b 70%);
+  border: 1px solid #2a484a;
+  border-radius: 50% 48% 47% 50%;
+}
+.simpsons .sp-family-prop[data-gag='balloon']::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  bottom: -3px;
+  border-inline: 2px solid transparent;
+  border-bottom: 3px solid #348e92;
+}
+.simpsons .sp-family-plot[data-in-view='no'] * {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .simpsons .sp-family-plot * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (forced-colors: active), print {
+  .simpsons .sp-family-plot,
+  .simpsons .sp-matrix-cast {
+    display: none !important;
+  }
+}
+@font-face {
+  font-family: 'SpringfieldChartCopy';
+  src: url('./springfield-chart-copy.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@media (max-width: 680px) {
+  .simpsons body [data-testid='inference-chart-display'] p.basis-full {
+    font-family: 'SpringfieldChartCopy', Arial, sans-serif;
+  }
+}
+.simpsons .sp-broadcast-runway > .sp-story-caption {
+  position: absolute;
+  inset: auto 5px 5px;
+  z-index: 2;
+  pointer-events: none;
+}
+.simpsons
+  figure
+  .sp-broadcast-runway:has(> .sp-story-caption):has(
+    > :is(.sp-fan-caption, .sp-guest-caption):not([data-story-copy], :empty)
+  ) {
+  flex-flow: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 5px;
+  padding-block-start: 5px;
+}
+.simpsons
+  .sp-broadcast-runway:has(> :is(.sp-fan-caption, .sp-guest-caption):not([data-story-copy], :empty))
+  > .sp-story-caption {
+  position: static;
+}
