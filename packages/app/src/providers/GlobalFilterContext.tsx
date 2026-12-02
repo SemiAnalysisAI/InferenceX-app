@@ -421,6 +421,22 @@ export function resolveMountedFilterRequest({
   };
 }
 
+/** A stable key of the overlay frameworks loaded for `model`. */
+export function overlayFrameworksKey(
+  unofficialAvailable: readonly AvailableModelScenario[],
+  model: string,
+): string {
+  return [
+    ...new Set(
+      unofficialAvailable
+        .filter((entry) => entry.model === model)
+        .flatMap((entry) => entry.frameworks ?? []),
+    ),
+  ]
+    .toSorted()
+    .join(',');
+}
+
 /**
  * The engine variant an unofficial run's overlay belongs to when every one of its points for
  * `model` runs a single variant's engine; null otherwise.
@@ -852,13 +868,19 @@ export function GlobalFilterProvider({
 
   // An unofficial run that only ran one engine of a model split by engine opens that engine's
   // graph, unless the link names one; otherwise its overlay would be filtered out of view.
-  const overlayEngineAppliedRef = useRef(false);
+  // Re-evaluated whenever the model or the loaded overlays change, so a later or replaced run
+  // opens its own engine's graph; a reader's pick for the same overlay is left alone.
+  const overlayEngineKeyRef = useRef('');
   useEffect(() => {
-    if (overlayEngineAppliedRef.current || hasExplicitUrlParam('g_engine')) return;
+    if (hasExplicitUrlParam('g_engine')) return;
     const variant = overlayOnlyDrafter(unofficialAvailable, selectedModel);
-    if (variant === null) return;
-    overlayEngineAppliedRef.current = true;
-    setRequestedDrafter(variant);
+    const key =
+      variant === null
+        ? ''
+        : `${selectedModel}|${variant}|${overlayFrameworksKey(unofficialAvailable, selectedModel)}`;
+    if (key === overlayEngineKeyRef.current) return;
+    overlayEngineKeyRef.current = key;
+    if (variant !== null) setRequestedDrafter(variant);
   }, [unofficialAvailable, selectedModel]);
 
   const availableModels = useMemo(

@@ -9,6 +9,7 @@ import {
   buildRunInfo,
   drafterLines,
   resolveFilterSelection,
+  overlayFrameworksKey,
   overlayOnlyDrafter,
   resolveMountedFilterRequest,
   getRequestedRunUrlParams,
@@ -311,5 +312,16 @@ describe('overlayOnlyDrafter', () => {
       overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3_1_Pro),
     ).toBeNull();
     expect(overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3)).toBeNull();
+  });
+});
+
+describe('overlayFrameworksKey', () => {
+  it('changes when a different overlay is loaded, so the engine pick re-runs', () => {
+    const vllmRun = overlayFrameworksKey([overlayEntry(['vllm'])], Model.Kimi_K3_1_Pro);
+    const sglangRun = overlayFrameworksKey([overlayEntry(['dynamo-sglang'])], Model.Kimi_K3_1_Pro);
+    expect(vllmRun).not.toBe(sglangRun);
+    expect(overlayFrameworksKey([overlayEntry(['vllm', 'tokenspeed'])], Model.Kimi_K3_1_Pro)).toBe(
+      overlayFrameworksKey([overlayEntry(['tokenspeed', 'vllm'])], Model.Kimi_K3_1_Pro),
+    );
   });
 });
