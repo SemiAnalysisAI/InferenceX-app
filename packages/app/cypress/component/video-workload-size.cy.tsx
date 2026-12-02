@@ -34,24 +34,22 @@ function mountInfo(pathname: string) {
   cy.get('[data-testid="size"]').click();
 }
 
-/** The value beside a row's label in the open card. */
-const row = (label: string) => cy.contains('[data-testid="size-content"] dt', label).next('dd');
-
 describe('WorkloadSizeInfo', () => {
   it('states the selected workload’s DiT work and how it compares with another workload', () => {
     mountInfo('/vgx');
     cy.get('[data-testid="size-content"]')
       .should('contain', 'DiT work per clip')
       .and('contain', '37,710')
-      .and('contain', '≈171 PFLOP');
-    row('Wan2.2-T2V-A14B-Diffusers (≈133 PFLOP)').should('have.text', '1.29×');
+      .and('contain', '≈171 PFLOP')
+      .and('contain', '37,710 latent tokens × 49 forwards')
+      .and('contain', '1.29× Wan2.2-T2V-A14B-Diffusers');
   });
 
   it('reads in Chinese on a /zh page', () => {
     mountInfo('/zh/vgx');
     cy.get('[data-testid="size-content"]')
       .should('contain', '每条视频的 DiT 计算量')
-      .and('contain', '约 171 PFLOP');
-    row('Wan2.2-T2V-A14B-Diffusers (≈133 PFLOP)').should('have.text', '1.29 倍');
+      .and('contain', '约 171 PFLOP')
+      .and('contain', '的 1.29 倍');
   });
 });
