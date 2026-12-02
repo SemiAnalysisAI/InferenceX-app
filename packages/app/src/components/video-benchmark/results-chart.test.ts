@@ -52,7 +52,7 @@ const cells = (
   named: VideoPoint[] = [],
 ) => {
   const projection = resultProjection(points, { ...DEFAULT_RESULTS_STATE, ...state }, named);
-  return [...projection.deploymentCells, ...projection.overlayDeploymentCells];
+  return [...projection.cells, ...projection.overlayCells];
 };
 const selection = (change: Partial<ResultsChartSelection> = {}): ResultsChartSelection => ({
   x: 'p50',

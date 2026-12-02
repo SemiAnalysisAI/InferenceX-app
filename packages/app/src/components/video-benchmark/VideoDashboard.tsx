@@ -436,13 +436,12 @@ export default function VideoDashboard({
     if (run === null || openedRun.current === run) return;
     if (namedSource !== 'history' && namedSource !== 'live') return;
     openedRun.current = run;
-    if (state.workload !== null || projection.overlayDeploymentCells.length > 0) return;
+    if (state.workload !== null || projection.overlayCells.length > 0) return;
     let best: { workload: string; hardware: number } | null = null;
     for (const { key, slug } of options.workloads) {
       const workload = slug ?? key;
       const drawn = resultProjection(points, { ...state, hidden: [], workload }, namedPoints);
-      const hardware = new Set(drawn.overlayDeploymentCells.map((cell) => cell.point.hardwareKey))
-        .size;
+      const hardware = new Set(drawn.overlayCells.map((cell) => cell.point.hardwareKey)).size;
       if (hardware > (best?.hardware ?? 0)) best = { workload, hardware };
     }
     if (best) commit({ ...latest.current, workload: best.workload }, 'replace');
@@ -470,9 +469,8 @@ export default function VideoDashboard({
       icon: <LogoImage logo={modelLogo(model)} />,
     }));
   }, [options.workloads, points, namedPoints, s]);
-  const allCells = [...projection.cells, ...projection.overlayCells];
   const deploymentCells = useMemo(
-    () => [...projection.deploymentCells, ...projection.overlayDeploymentCells],
+    () => [...projection.cells, ...projection.overlayCells],
     [projection],
   );
   /** The cohort's first read is out: the chart card is a skeleton, with no plot to export. */
@@ -1047,7 +1045,7 @@ export default function VideoDashboard({
               ) : namedSource === 'live' ? (
                 <span className="text-muted-foreground">{s.overlayLive}</span>
               ) : (
-                !allCells.some((c) => c.point.runId === state.unofficialRun) && (
+                !deploymentCells.some((c) => c.point.runId === state.unofficialRun) && (
                   <span className="text-muted-foreground">{s.overlayMissing}</span>
                 )
               )}
