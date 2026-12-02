@@ -149,6 +149,18 @@ describe('native srt-slurm H3 bundle', () => {
       server: { tp: 1, ulysses: 2, attention: null },
     });
     expect(source.observations[0].workloadKey).toEqual(expect.any(String));
+
+    // The harness rate stands in per GPU as well, whatever wall time the run recorded.
+    for (const concurrency of [1, 2, 4]) {
+      const run = b.documents.get(`gpu/c${concurrency}/baseline/run.json`)!;
+      const cell = at(cellOf(b, concurrency), 'metrics');
+      for (const measurement of [at(run, 'measurement'), at(cell, 'measurement')])
+        set(measurement, 'wall_seconds', 120);
+    }
+    for (const p of points(b)) {
+      expect(p.rate).toBeCloseTo(240);
+      expect(efficiencyValue(p, 'clipsGpu')).toBeCloseTo(120);
+    }
   });
 
   it.each([null, 8])(

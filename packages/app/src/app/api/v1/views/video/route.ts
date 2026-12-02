@@ -132,10 +132,10 @@ async function overviewResponse(request: NextRequest) {
   );
 }
 
-/** `videoSeconds` stays internal: `secondsRate` already publishes it per hour. */
+/** `throughput` stays internal: `rate` and `secondsRate` publish it per hour. */
 function serializePoint({
   run: evidenceRun,
-  videoSeconds: _videoSeconds,
+  throughput: _throughput,
   ...point
 }: ReturnType<typeof tradeoffPoints>[number] & { x: number | null; y: number | null }) {
   return {

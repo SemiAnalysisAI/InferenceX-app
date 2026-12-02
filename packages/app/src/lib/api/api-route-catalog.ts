@@ -213,7 +213,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '9ec92deea57a1bdc539c168fb1d0198e42296d902d87a57553b2a543ecb24e9a',
+    sourceSha256: '6033e5351ed7f0e05104ee50dd29eabfce4994ab69b21b0911e6c21f74da59d5',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1712,7 +1712,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/tradeoff.ts',
-    sourceSha256: '3c4c6a5ab81f1d7dc0b614d3f226ede85db670ecfefda1e56f3f0b2e3f3d36af',
+    sourceSha256: 'cb44adb876534c83cb6a17c6dd0ed4cf8869435dbee427287e6c3714d0f34f50',
     reviewArea: {
       en: 'Video source metrics and GPU allocation evidence shared by history and API projections.',
       zh: '历史与 API 投影共用的视频来源指标及 GPU 分配证据。',

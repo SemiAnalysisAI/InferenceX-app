@@ -97,6 +97,25 @@ export function validVideoSeconds(records: Json): number | null {
     : null;
 }
 
+/**
+ * Valid clips, and their decoded seconds when every clip recorded one, over the seconds that
+ * produced them. The hourly rates and every per-GPU rate divide these same counts.
+ */
+interface Throughput {
+  clips: number;
+  videoSeconds: number | null;
+  seconds: number;
+}
+
+/** `throughput` per hour: valid clips (`rate`) and decoded video seconds (`secondsRate`). */
+const perHour = (throughput: Throughput | null) => ({
+  rate: throughput === null ? null : (throughput.clips * 3600) / throughput.seconds,
+  secondsRate:
+    throughput === null || throughput.videoSeconds === null
+      ? null
+      : (throughput.videoSeconds * 3600) / throughput.seconds,
+});
+
 function measurementInfo(
   recordsInput: Json,
   completion: Json,
@@ -112,16 +131,15 @@ function measurementInfo(
   const latencies =
     accounted && times.every((n): n is number => n !== null) ? times.sort((a, z) => a - z) : [];
   const wall = positive(at(measurement, 'wall_seconds'));
-  const rate = accounted && wall !== null && validStatus ? (count! * 3600) / wall : null;
-  // The count behind `secondsRate`, kept so per-GPU rates divide raw counts.
-  const videoSeconds = rate === null ? null : validVideoSeconds(recordsInput);
-  const secondsRate = videoSeconds === null || wall === null ? null : (videoSeconds * 3600) / wall;
+  const throughput: Throughput | null =
+    accounted && wall !== null && validStatus
+      ? { clips: count!, videoSeconds: validVideoSeconds(recordsInput), seconds: wall }
+      : null;
   return {
     latencies,
     wall,
-    rate,
-    videoSeconds,
-    secondsRate,
+    throughput,
+    ...perHour(throughput),
     scheduled,
     valid: count,
     completed: number(at(completion, 'completed')),
@@ -143,10 +161,10 @@ function summaryMetrics(run: Json, complete: boolean) {
   )
     return null;
   const perSecond = positive(at(run, 'summary', 'valid_clips_per_second'));
-  return {
-    median: positive(at(run, 'summary', 'latency_median_seconds')),
-    rate: perSecond === null ? null : perSecond * 3600,
-  };
+  // The summary records a rate, not counts: its clips per second are clips over one second.
+  const throughput: Throughput | null =
+    perSecond === null ? null : { clips: perSecond, videoSeconds: null, seconds: 1 };
+  return { median: positive(at(run, 'summary', 'latency_median_seconds')), throughput };
 }
 
 const energyPerClip = (document: Json) => {
@@ -243,6 +261,7 @@ function servingTradeoffPoints(run: TradeoffRun) {
       complete,
     );
     const summary = native ? summaryMetrics(item.run, complete) : null;
+    const throughput = metrics.throughput ?? summary?.throughput ?? null;
     const latencies = complete ? metrics.latencies : [];
     const median = summary?.median ?? null;
     const phase = cellPower({ documents }, item);
@@ -282,7 +301,8 @@ function servingTradeoffPoints(run: TradeoffRun) {
       ...metrics,
       latencies,
       medianSeconds: median,
-      rate: metrics.rate ?? summary?.rate ?? null,
+      throughput,
+      ...perHour(throughput),
       // The summary median describes every valid clip, so that count is its sample size.
       samples: latencies.length > 0 ? latencies.length : median === null ? 0 : (metrics.valid ?? 0),
       completeWorkload:
@@ -390,11 +410,11 @@ export function efficiencyValue(
     axis === 'clipsAllocatedGpu' || axis === 'secondsAllocatedGpu'
       ? point.allocated
       : point.participating;
-  // A point without a rate has none per GPU.
-  if ((axis === 'clipsGpu' || axis === 'clipsAllocatedGpu') && point.rate !== null)
-    value = perGpuHour(point.valid, point.wall, gpuCount);
+  const { throughput } = point;
+  if (axis === 'clipsGpu' || axis === 'clipsAllocatedGpu')
+    value = perGpuHour(throughput?.clips, throughput?.seconds, gpuCount);
   if (axis === 'secondsGpu' || axis === 'secondsAllocatedGpu')
-    value = perGpuHour(point.videoSeconds, point.wall, gpuCount);
+    value = perGpuHour(throughput?.videoSeconds, throughput?.seconds, gpuCount);
   if (axis === 'energy' && point.energy !== null) value = 3600000 / point.energy;
   return value !== null && Number.isFinite(value) ? value : null;
 }
