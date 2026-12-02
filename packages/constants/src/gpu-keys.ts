@@ -142,6 +142,28 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costh: 0.68,
     costr: 0.52,
   },
+  rtx5090: {
+    vendor: 'NVIDIA',
+    arch: 'Blackwell',
+    label: 'RTX 5090',
+    sort: 9.1,
+    tdp: 575,
+    // No published all-in power or cost tier yet.
+    power: null,
+    costh: null,
+    costr: null,
+  },
+  rtx4090: {
+    vendor: 'NVIDIA',
+    arch: 'Ada Lovelace',
+    label: 'RTX 4090',
+    sort: 9.2,
+    tdp: 450,
+    // No published all-in power or cost tier yet.
+    power: null,
+    costh: null,
+    costr: null,
+  },
   jalapeno: {
     vendor: 'OpenAI',
     arch: 'Jalapeño',

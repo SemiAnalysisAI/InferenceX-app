@@ -68,11 +68,12 @@ describe('VideoGenX results contract', () => {
       { workloadKey: null },
     ])
       expect(resultProjection([{ ...eligible, ...change }], state()).cells).toEqual([]);
-    expect(
-      resultProjection([{ ...eligible, hardwareKey: 'a100' }], state()).cells.map(
-        (c) => c.point.hardwareKey,
-      ),
-    ).toEqual(['a100']);
+    for (const hardwareKey of ['a100', 'rtx5090', 'rtx4090'])
+      expect(
+        resultProjection([{ ...eligible, hardwareKey }], state()).cells.map(
+          (c) => c.point.hardwareKey,
+        ),
+      ).toEqual([hardwareKey]);
     expect(resultProjection([], state()).cells).toEqual([]);
   });
 

@@ -4,16 +4,22 @@ import { at, text, type Json } from './bundle';
 /** `h` = Owning at large hyperscaler volume, `r` = Rent – 3-year commit (HW_REGISTRY costh/costr). */
 export type CostTier = 'h' | 'r';
 
-/** Registry keys that can appear as a whole token in an artifact GPU name, longest first. */
-const TOKENS = Object.keys(HW_REGISTRY)
-  .filter((key) => /^(?:a|h|b|gb|mi)\d/u.test(key))
-  .toSorted((a, b) => b.length - a.length);
+/**
+ * Whole-token spellings of the registry keys an artifact GPU name can carry, longest first:
+ * the key, as in a cluster (`rtx5090-exo8`), and the label `nativeHardware` records (`RTX 5090`).
+ */
+const TOKENS = Object.entries(HW_REGISTRY)
+  .filter(([key]) => /^(?:a|h|b|gb|mi|rtx)\d/u.test(key))
+  .flatMap(([key, { label }]) =>
+    [...new Set([key, label.toLowerCase()])].map((token) => ({ key, token })),
+  )
+  .toSorted((a, b) => b.token.length - a.token.length);
 
-/** Map a raw device name (`NVIDIA H100 80GB HBM3`, `MI355X`) to a HW_REGISTRY key. */
+/** Map a device name, cluster or label (`NVIDIA H100 80GB HBM3`, `RTX 5090`) to a registry key. */
 export function hardwareKey(name: string): string | null {
   const lower = name.toLowerCase();
-  for (const key of TOKENS) {
-    if (new RegExp(`(?:^|[^a-z0-9])${key}(?![a-z0-9])`, 'u').test(lower)) return key;
+  for (const { key, token } of TOKENS) {
+    if (new RegExp(`(?:^|[^a-z0-9])${token}(?![a-z0-9])`, 'u').test(lower)) return key;
   }
   return null;
 }

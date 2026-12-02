@@ -21,9 +21,9 @@ scheduled clips and at least ten valid samples on every hardware. Model revision
 all generation settings, prompts, seeds and measurement semantics remain in the
 identity. The default selects the cohort covering the most target hardware.
 Smoke, incomplete and unmatched evidence stays out of the comparison. MI355X is
-listed before its first matched run, without invented results. GB200, H200 and H100
-join the roster when qualified approved evidence or the exact named diagnostic run
-is available, with the same workload and sample requirements. Its label and costs use the hardware registry. These are
+listed before its first matched run, without invented results. GB200, H200, H100,
+B300, A100, RTX 5090 and RTX 4090 join the roster when qualified approved evidence
+or the exact named diagnostic run is available, with the same workload and sample requirements. Its label and costs use the hardware registry. These are
 comparison targets, not claims that all models run on all hardware.
 
 Latest observations are selected separately by workload, hardware, deployment

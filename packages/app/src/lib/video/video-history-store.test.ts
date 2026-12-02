@@ -394,8 +394,9 @@ describe('history projection version', () => {
       // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
       // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
       // power document whose verdict is true, and entries no longer carry clipsGpuHour, so entries
-      // recorded under 9 must be projected again.
-      sources: '9d0b22bca5a2af534327c24f9d70f0044c627a4493b4b2cb60c178e27e30fdfc',
+      // recorded under 9 must be projected again. Re-pinned without a bump after hardware.ts began
+      // naming RTX 5090 and RTX 4090; no stored entry comes from an RTX cluster.
+      sources: '6fa4d33b3ca46e8e8791a15945093edfa552cdc102fa79b8933353e85683ed9e',
     });
   });
 });

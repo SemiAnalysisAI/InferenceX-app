@@ -88,7 +88,7 @@ const responseSchema = objectSchema(
         costPerHour: {
           ...objectSchema({ h: nullableNumberSchema, r: nullableNumberSchema }),
           description:
-            'USD per chip-hour: h is hyperscaler ownership, r is committed rental. null means no published rate; A100 has no published rental rate yet.',
+            'USD per chip-hour: h is hyperscaler ownership, r is committed rental. null means no published rate; A100 has no published rental rate, and RTX 5090 and RTX 4090 have neither rate yet.',
         },
       }),
     ),
