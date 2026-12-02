@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { trackBottomRightToast } from '@/lib/ui/bottom-right-toast-stack';
 
 const DISMISS_EVENT = 'inferencex:dismiss-toast';
 
@@ -93,6 +94,12 @@ export function BottomToast({
   onDismissRef.current = onDismiss;
   const toastRef = useRef<HTMLDivElement>(null);
   useReserveBottomSpace(toastRef, visible);
+  // Let the engine conflict popup stack above this toast instead of covering it.
+  useEffect(() => {
+    const el = toastRef.current;
+    if (!visible || !el) return;
+    return trackBottomRightToast(el);
+  }, [visible]);
 
   const dismiss = useCallback(() => {
     setAnimate(false);

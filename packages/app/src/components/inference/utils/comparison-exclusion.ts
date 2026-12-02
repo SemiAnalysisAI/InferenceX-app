@@ -86,3 +86,21 @@ export function blockedComparisonToggles(
   }
   return blocked;
 }
+
+const OVERLAY_PREFIX = 'overlay:';
+const officialKey = (key: string) =>
+  key.startsWith(OVERLAY_PREFIX) ? key.slice(OVERLAY_PREFIX.length) : key;
+
+/**
+ * The exclusion the chart legend applies: overlay keys (`overlay:<hwKey>`) are judged as their
+ * official key, and every rule flag (such as the single-engine lock) carries over.
+ */
+export function overlayAwareExclusion(exclusion: Exclusion | null): Exclusion | null {
+  if (!exclusion) return null;
+  return {
+    ...exclusion,
+    familyOf: (key) => exclusion.familyOf(officialKey(key)),
+    groupOf: (key) => exclusion.groupOf(officialKey(key)),
+    scopesOf: (key) => exclusion.scopesOf(officialKey(key)),
+  };
+}

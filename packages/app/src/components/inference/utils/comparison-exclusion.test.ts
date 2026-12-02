@@ -11,6 +11,7 @@ import {
   blockedComparisonToggles,
   comparisonDefaultGroup,
   comparisonExclusion,
+  overlayAwareExclusion,
   comparisonExclusionPolicy,
   isEngineGuardLifted,
 } from './comparison-exclusion';
@@ -269,10 +270,11 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows Agentic STP engines on different SKUs',
+      name: 'allows Agentic STP engines on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
@@ -290,10 +292,11 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows Agentic STP and MTP engines on different SKUs',
+      name: 'allows Agentic STP and MTP engines on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
@@ -388,10 +391,11 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'allows 8K/1K cross-engine MTP on different SKUs',
+      name: 'allows 8K/1K cross-engine MTP on different SKUs while the selection is mixed',
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
@@ -472,24 +476,27 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows Agentic cross-engine MTP on different SKUs',
+      name: 'allows Agentic cross-engine MTP on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
-      name: 'allows Agentic vLLM and SGLang on different SKUs',
+      name: 'allows Agentic vLLM and SGLang on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
-      name: 'allows 8K/1K STP engines on different SKUs',
+      name: 'allows 8K/1K STP engines on different SKUs while the selection is mixed',
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
@@ -535,18 +542,34 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows fixed-sequence cross-engine MTP on different SKUs',
+      name: 'allows fixed-sequence cross-engine MTP on different SKUs while the selection is mixed',
       sequence: Scenario.OneK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
-  ] as const)('$name', ({ sequence: scenario, active, candidate, expected }) => {
+    {
+      name: 'blocks Agentic vLLM on another SKU once only SGLang is selected',
+      sequence: Scenario.AgenticTraces,
+      active: 'b200_sglang',
+      candidate: 'mi355x_vllm',
+      expected: 'block',
+    },
+  ] as {
+    name: string;
+    sequence: Scenario;
+    active: string;
+    candidate: string;
+    mixedWith?: string;
+    expected: string;
+  }[])('$name', ({ sequence: scenario, active, candidate, mixedWith, expected }) => {
     const exclusion = comparisonExclusion(Model.DeepSeek_V4_Pro, scenario, false)!;
+    const prev = mixedWith ? [active, mixedWith] : [active];
     const decision = resolveExclusionToggle(
-      new Set([active]),
+      new Set(prev),
       candidate,
-      new Set([active, candidate]),
+      new Set([...prev, candidate]),
       exclusion,
       'keep-sticky',
     );
@@ -615,5 +638,45 @@ describe('blockedComparisonToggles', () => {
     expect(blockedComparisonToggles(new Set(['b300_sglang']), candidates, null, false).size).toBe(
       0,
     );
+  });
+});
+
+const legendExclusion = () =>
+  overlayAwareExclusion(comparisonExclusion(Model.DeepSeek_V4_Pro, Scenario.AgenticTraces, false))!;
+
+describe('overlayAwareExclusion — the legend path', () => {
+  it('carries the single-engine lock, so narrowing to SGLang blocks vLLM on another SKU', () => {
+    const active = new Set(['b200_sglang']);
+    const items = new Set(['b200_sglang', 'mi355x_vllm', 'overlay:mi355x_vllm']);
+    expect(
+      resolveExclusionToggle(active, 'mi355x_vllm', items, legendExclusion(), 'keep-sticky'),
+    ).toMatchObject({ kind: 'block', attempted: 'vllm', existing: 'sglang' });
+    expect(
+      resolveExclusionToggle(active, 'overlay:mi355x_vllm', items, legendExclusion()).kind,
+    ).toBe('block');
+  });
+
+  it('greys the other engine on every SKU once one engine is left', () => {
+    const blocked = blockedComparisonToggles(
+      new Set(['b200_sglang']),
+      new Set(['b200_sglang', 'mi355x_vllm', 'h100_vllm', 'h100_sglang']),
+      legendExclusion(),
+      false,
+    );
+    expect([...blocked.keys()].toSorted()).toEqual(['h100_vllm', 'mi355x_vllm']);
+  });
+
+  it('does not grey across SKUs while the selection is mixed', () => {
+    const blocked = blockedComparisonToggles(
+      new Set(['b200_sglang', 'h100_vllm']),
+      new Set(['b200_sglang', 'h100_vllm', 'mi355x_vllm', 'b200_vllm']),
+      legendExclusion(),
+      false,
+    );
+    expect([...blocked.keys()]).toEqual(['b200_vllm']);
+  });
+
+  it('returns null without an exclusion', () => {
+    expect(overlayAwareExclusion(null)).toBeNull();
   });
 });

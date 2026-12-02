@@ -14,6 +14,8 @@ import {
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
 mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
 
+import { getBottomRightToastClearance } from '@/lib/ui/bottom-right-toast-stack';
+
 import { BottomToast } from './bottom-toast';
 
 declare global {
@@ -169,5 +171,18 @@ describe('BottomToast phone layout', () => {
     stubViewport(false, 120);
     renderToast(vi.fn());
     expect(document.body.style.paddingBottom).toBe('');
+  });
+});
+
+describe('BottomToast stacking clearance', () => {
+  it('publishes its top edge for the engine conflict popup and clears it on unmount', () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: window.innerHeight - 160, height: 136 } as DOMRect);
+    renderToast(() => {});
+    expect(getBottomRightToastClearance()).toBe(160);
+    act(() => root.render(null));
+    expect(getBottomRightToastClearance()).toBe(0);
+    rect.mockRestore();
   });
 });
