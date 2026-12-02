@@ -944,8 +944,9 @@ GPU power but no supported system model are named as not shown, not dropped sile
 On that tab the Boundary control names three measured boundaries, GPU (`gpu-measured`),
 IT (`it-modeled`, no PUE) and Facility (`utility-modeled`), plus All; All
 (`i_pcompare=boundaries`) draws those three per chip on the Power Draw or Energy per Token scatter
-(GPU only solid, IT dashed, Facility dash-dot), and the legend, line labels, tooltips, table
-and CSV call them GPU only, IT (no PUE) and Facility; the page has no further control layer.
+(GPU only solid, IT dashed, Facility dash-dot), and the legend, tooltips, table
+and CSV call them GPU only, IT (no PUE) and Facility; line labels are the inference chart's
+label pills, one per chip; the page has no further control layer.
 Every power number on the tab carries a GPU, IT or Facility tag, explained in the tag's own
 tooltip. The four
 views are tabs above the plot; Boundary, Energy Per and Show As, then Statistic and
@@ -953,8 +954,10 @@ Provisioned Bound (Off | All-in provisioned, `i_pcompare=provisioned`: GPU Level
 solid and All in Provisioned dashed per chip, nothing else) are plain Chart
 Config controls, each shown only on the views where it applies. One GPU Role control
 (All GPUs · Prefill · Decode · Prefill vs decode, `i_role=all|prefill|decode|split`, API
-`role`, see above) applies to every view; it replaces the old Scope control, Where's Split by
-and the legend role filter.
+`role`, see above) applies to every view, under an Advanced section of Chart Config; it
+replaces the old Scope control, Where's Split by and the legend role filter. When no row of
+the selection has prefill/decode pool telemetry, the three role options are disabled, every
+view draws All GPUs, and `i_role` keeps the picked role for a selection that splits.
 Power Draw shown as % of TDP shades each chip's headroom between its P90 draw and 100 % and
 adds the headroom table (`headroom=true`) with a CSV download. On Breakdown the
 chip comparison stacks IT plus the facility (PUE) part by default; an Include facility switch
@@ -982,7 +985,7 @@ measured `metric`, or with a power-tier filter and no `metric`, opens `/pwx` wit
 filters (the latter on the Power Draw scatter, `i_metric=y_measuredAvgPower`, as it used to chart power). Historical Trends keeps its measured power and energy metrics.
 PowerX 仪表板标签页（`/pwx`、`/zh/pwx`）是 `inference` 视图的另一种呈现，不新增选择项；
 芯片对比与单芯片下钻读取 `powerBreakdowns`；下钻图与对比横条把十二个部件合并为六层带斜线填充的分层（`gpu`；`measuredCpu`；服务器部件 `cpu` + `memory` + `nic` + `nvswitch` + `storage` + `other`；`fans` + `psuLoss`；`network`；`facility`），图旁的部件列表逐项列出对比点的各部件，API 仍返回十二个部件。没有受支持系统功耗模型的芯片会标注为未显示。
-“功耗边界”控件列出三个实测边界：GPU（`gpu-measured`）、IT（`it-modeled`，不含 PUE）与数据中心（`utility-modeled`），外加“全部”；“全部”（`i_pcompare=boundaries`）在“功耗”或“每 Token 能耗”散点图上按芯片绘制这三条（仅 GPU 实线、IT 虚线、数据中心点划线），图例、曲线标签、提示框、表格与 CSV 也沿用这一叫法；页面不再有第二层控件。页面上每个功耗数值都带有 GPU / IT / 数据中心标签，含义见标签自身的提示框。四个视图为图表上方的标签页；“功耗边界”“能耗计量”与“显示为”，以及“统计量”和“预配上限”（关闭 | 整体预配，`i_pcompare=provisioned`：每芯片仅绘制 GPU 实测功耗实线与整体预配功耗虚线两条线）都是图表配置中的普通控件，仅在适用的视图上显示。一个 GPU 角色控件（全部 GPU · 预填充 · 解码 · 预填充 vs 解码，`i_role=all|prefill|decode|split`，API 参数 `role`，见上文）作用于所有视图，取代原先的 GPU 范围控件、“功耗构成”中的拆分方式以及图例中的角色筛选。“功耗”视图按 TDP 占比显示时，会在各芯片 P90 功耗与 100% 之间填充余量，并附带余量表（`headroom=true`）与 CSV 下载。“功耗构成”中芯片对比默认堆叠 IT 部分与数据中心开销（PUE）部分；关闭“计入数据中心开销”开关（仅为展示，不新增 API 选择项）后只显示 IT 部分；所对比芯片的“随负载变化”下钻图（堆叠柱状图或堆叠面积图，`i_pbview`）默认即在其横条下方内联展开，并随“对比点”滑块切换芯片（`i_at`，单位 tok/s/user，默认 80，并限制在可见芯片共同覆盖的范围内；每个芯片的行取其 `powerBreakdowns` 中按对数距离最接近该值的数据点，1.5 倍以内没有数据点的芯片会标注为未在该交互性附近测试；仅为展示，不新增 API 选择项），该视图本身为 `i_pcompare=breakdown`（不再有功耗边界曲线图；边界对比位于“功耗”视图的“功耗边界：全部”）。芯片行的顺序固定（按硬件注册表顺序，非官方运行的曲线排在其后），不随滑块变化。点击已展开下钻图中的某一列，会把该芯片的对比点固定在该列（`i_pbpoint`，以逗号分隔的 `seriesKey:concurrency`，仅包含已固定的芯片）；滑块不会移动，其他芯片仍按滑块取点，移动滑块会清除所有固定点，行上的 `×` 标记可单独取消该芯片的固定。这只是对 API 已返回的 `powerBreakdowns` 数据的展示方式，并非新的选择项。“随时间变化”新增每条曲线的负载波动表（峰值、最小值、空闲底线、均值、P5/P95、最大 1 秒与 5 秒变化、上升/下降速率、波动率）、“×72（每 NVL72 机架）”开关，以及由 `/api/v1/gpu-metrics-point/stats`（`format=csv|json`、`scale=gpu|nvl72`、`role=all|prefill|decode|split`）提供的逐点 CSV / JSON 下载，该接口用同一函数基于同一已存数据桶计算统计；选择 GPU 角色时每条通道只取该池的 GPU 行（`devices[].role`）。这些都不新增 `inference` 视图的选择项。分享链接带 `i_pcompare=all`（界面不提供）时，会在三个实测边界之上加入两个额定边界。
+“功耗边界”控件列出三个实测边界：GPU（`gpu-measured`）、IT（`it-modeled`，不含 PUE）与数据中心（`utility-modeled`），外加“全部”；“全部”（`i_pcompare=boundaries`）在“功耗”或“每 Token 能耗”散点图上按芯片绘制这三条（仅 GPU 实线、IT 虚线、数据中心点划线），图例、提示框、表格与 CSV 也沿用这一叫法；曲线标签沿用推理图表的标签样式，每个芯片一个；页面不再有第二层控件。页面上每个功耗数值都带有 GPU / IT / 数据中心标签，含义见标签自身的提示框。四个视图为图表上方的标签页；“功耗边界”“能耗计量”与“显示为”，以及“统计量”和“预配上限”（关闭 | 整体预配，`i_pcompare=provisioned`：每芯片仅绘制 GPU 实测功耗实线与整体预配功耗虚线两条线）都是图表配置中的普通控件，仅在适用的视图上显示。一个 GPU 角色控件（全部 GPU · 预填充 · 解码 · 预填充 vs 解码，`i_role=all|prefill|decode|split`，API 参数 `role`，见上文）作用于所有视图，位于图表配置的“高级”区域，取代原先的 GPU 范围控件、“功耗构成”中的拆分方式以及图例中的角色筛选。所选范围内没有任何数据行带有预填充/解码分池遥测时，三个角色选项会被禁用，所有视图都绘制全部 GPU；已选角色仍保留在 `i_role` 中，换到有拆分数据的选择后重新生效。“功耗”视图按 TDP 占比显示时，会在各芯片 P90 功耗与 100% 之间填充余量，并附带余量表（`headroom=true`）与 CSV 下载。“功耗构成”中芯片对比默认堆叠 IT 部分与数据中心开销（PUE）部分；关闭“计入数据中心开销”开关（仅为展示，不新增 API 选择项）后只显示 IT 部分；所对比芯片的“随负载变化”下钻图（堆叠柱状图或堆叠面积图，`i_pbview`）默认即在其横条下方内联展开，并随“对比点”滑块切换芯片（`i_at`，单位 tok/s/user，默认 80，并限制在可见芯片共同覆盖的范围内；每个芯片的行取其 `powerBreakdowns` 中按对数距离最接近该值的数据点，1.5 倍以内没有数据点的芯片会标注为未在该交互性附近测试；仅为展示，不新增 API 选择项），该视图本身为 `i_pcompare=breakdown`（不再有功耗边界曲线图；边界对比位于“功耗”视图的“功耗边界：全部”）。芯片行的顺序固定（按硬件注册表顺序，非官方运行的曲线排在其后），不随滑块变化。点击已展开下钻图中的某一列，会把该芯片的对比点固定在该列（`i_pbpoint`，以逗号分隔的 `seriesKey:concurrency`，仅包含已固定的芯片）；滑块不会移动，其他芯片仍按滑块取点，移动滑块会清除所有固定点，行上的 `×` 标记可单独取消该芯片的固定。这只是对 API 已返回的 `powerBreakdowns` 数据的展示方式，并非新的选择项。“随时间变化”新增每条曲线的负载波动表（峰值、最小值、空闲底线、均值、P5/P95、最大 1 秒与 5 秒变化、上升/下降速率、波动率）、“×72（每 NVL72 机架）”开关，以及由 `/api/v1/gpu-metrics-point/stats`（`format=csv|json`、`scale=gpu|nvl72`、`role=all|prefill|decode|split`）提供的逐点 CSV / JSON 下载，该接口用同一函数基于同一已存数据桶计算统计；选择 GPU 角色时每条通道只取该池的 GPU 行（`devices[].role`）。这些都不新增 `inference` 视图的选择项。分享链接带 `i_pcompare=all`（界面不提供）时，会在三个实测边界之上加入两个额定边界。
 Inference Performance 不再提供功耗指标：带实测 `metric`，或带功耗等级筛选但未指定 `metric` 的 `/infx/inference` 链接会以相同筛选条件打开 `/pwx`（后者落在“功耗”散点图上，即 `i_metric=y_measuredAvgPower`，与其原先绘制功耗的行为一致）。Historical Trends 仍保留实测功耗与能耗指标。
 
 These analytical results (`serviceCompare`, `roleShare`, `powerFit`, `powerBreakdown`, `headroom`) require JSON; enabling any with CSV returns 400. CSV exports plotted points except for All in Measured and its IT boundary, which export `tableRows`.

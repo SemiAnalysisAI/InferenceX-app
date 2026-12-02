@@ -200,7 +200,8 @@ link still opens that view for locked visitors.
   point. Metric keys `y_itModeledWatts` / `y_itModeledJPerOutputToken` carry the boundary
   through `i_metric` like the other bases (no new URL parameter; old links are unchanged).
   `POWER_COUNT_LABELS` names the three measured boundaries GPU only / IT (no PUE) / Facility
-  on PowerX (legend rows, line labels, pills, table series column, CSV); the registry label is
+  on PowerX (legend rows, pills, table series column, CSV; the scatter's line labels are the
+  inference chart's label pills, one per GPU); the registry label is
   "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per Token under Energy Per: All tokens or Output)
   sets `i_pcompare=boundaries`, which draws all three per chip on the one scatter
   (`COUNT_COMPARE_BASES`: GPU only solid, IT dashed, Facility dash-dot) with the Boundary
