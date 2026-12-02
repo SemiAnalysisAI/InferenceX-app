@@ -1196,6 +1196,28 @@ Play/pause, scrub time, clip/difference rendering, theme, and expand controls ar
 presentation-only exclusions. Media is read through the existing published-only
 route; source identities, pairing and unavailable states must remain visible.
 
+The Compare row's two selects (the deployment that plays and the baseline it is read
+against, any drawn deployment, also of the same hardware) are presentation only: `r_clip`
+and `r_vs` are page state and no API selector. The readout's baseline/candidate lines
+(sample population, limiting conditions, scaling efficiency, speedup by total time) are
+derived from fields both cells already carry: `point.valid`, `scheduled`, `failed`,
+`wallSeconds`, `participating`, `p50`, `runId`, `observedAt`, `server` and
+`evidence.precision`, `failures`, `powerValid`. Form a ratio only between cells of one
+`workloadKey`; scaling efficiency (GPU-seconds per valid clip, wall seconds × participating
+GPUs ÷ valid clips, baseline over candidate) applies only when the two cells differ in GPU
+count alone. The settings diff and the failed-request list read each side's published
+artifact; `run` + `artifact` returns each cell's `spec` (launch argv, server record, GPU
+IDs) and `run` (configuration and request records with `outcome`). A flag the launch did
+not pass is "not set", never a default value; an absent field is "not recorded".
+
+中文：“对比”一行的两个下拉框（播放的部署及其对比基线，可选任一已绘制的部署，包括同一硬件的其他部署）
+只影响展示：`r_clip` 和 `r_vs` 是页面状态，不是 API 选择项。读数区的基线/候选说明（样本总体、限制条件、
+扩展效率、按总耗时计算的加速比）由两个测量单元已有的字段得出。只在 `workloadKey` 相同的单元之间计算比值；
+扩展效率（每条有效视频的 GPU 秒数 = 墙钟秒数 × 参与 GPU 数 ÷ 有效视频数，基线除以候选）仅适用于两个单元
+只有 GPU 数量不同的情况。配置差异和失败请求列表读取两侧各自的已发布产物；`run` + `artifact` 返回每个单元的
+`spec`（启动参数、server 记录、GPU ID）和 `run`（配置及带 `outcome` 的请求记录）。启动时未传入的参数应表述为
+“未设置”，不得替换为默认值；缺失的字段应表述为“未记录”。
+
 Example: `/api/v1/views/video?view=overview&r_tier=r&r_deadline=120`.
 
 `workloadMix` carries the other workloads' cells; the selected workload's are `cells`. It keeps separate eligible resolution/duration/mode cohorts under the model, engine, execution-date and hardware filters and never pools their measurements. Engine deployments remain distinct. Every cell names its workload by compact key (`point.workloadKey`, an `options.workloads[].key`, repeated by the CSV `workload_key` column and at the start of each CI clip group key). Each workload's canonical plan and semantics appear once per response, as `options.workloads[].identity`; its canonical JSON (sorted keys) is the full workload key that `r_workload` resolves to. Client-ready P50 uses its recorded field; legacy P50 is reused only when the canonical identity explicitly names the submit-to-downloaded-media boundary.
