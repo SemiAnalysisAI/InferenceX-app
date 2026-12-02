@@ -477,8 +477,9 @@ export function PowerXCompareAtPicker({ range }: { range?: readonly [number, num
   const analyticsContext = useInferenceAnalyticsContext();
   const value = usePowerXCompareTarget() ?? POWERX_COMPARE_AT_DEFAULT;
   const setValue = useSetPowerXCompareTarget();
-  const lo = Math.max(1, Math.floor(range?.[0] ?? POWERX_COMPARE_AT_MIN));
-  const hi = Math.max(lo + 1, Math.ceil(range?.[1] ?? POWERX_COMPARE_AT_MAX));
+  // The covered range, widened to hold a pick outside it.
+  const lo = Math.max(1, Math.floor(Math.min(value, range?.[0] ?? POWERX_COMPARE_AT_MIN)));
+  const hi = Math.max(lo + 1, Math.ceil(Math.max(value, range?.[1] ?? POWERX_COMPARE_AT_MAX)));
   const [draft, setDraft] = useState<string | null>(null);
   const trackChange = (at: number, how: 'preset' | 'slider' | 'input') =>
     track('powerx_compare_at_changed', { ...analyticsContext, at, how, source: 'config' });
@@ -516,7 +517,7 @@ export function PowerXCompareAtPicker({ range }: { range?: readonly [number, num
         label={`${t.compareAt} (${t.tokPerUser})`}
         min={lo}
         max={hi}
-        value={Math.min(hi, Math.max(lo, value))}
+        value={value}
         onSliderChange={(next) => {
           // The slider is a new choice: a typed draft must not land on top of it.
           setDraft(null);
