@@ -34,7 +34,7 @@ import {
   POWERX_COMPARE_AT_MIN,
   POWERX_COMPARE_AT_PRESETS,
 } from './powerx-compare-at';
-import { PowerXFacilitySwitch } from './PowerXLayout';
+import { PowerXFacilitySwitch } from './PowerXFacilitySwitch';
 import { PowerXRoleNoData } from './PowerXRoleNoData';
 import {
   POWERX_ROLES,

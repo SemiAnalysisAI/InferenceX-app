@@ -1,7 +1,7 @@
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
 import type { InferenceData } from '@/components/inference/types';
-import { PowerXFacilitySwitch } from '@/components/inference/powerx/PowerXLayout';
+import { PowerXFacilitySwitch } from '@/components/inference/powerx/PowerXFacilitySwitch';
 import PowerAnalysisPanels from '@/components/inference/ui/PowerAnalysisPanels';
 import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import type { BenchmarkRow } from '@/lib/api/api';

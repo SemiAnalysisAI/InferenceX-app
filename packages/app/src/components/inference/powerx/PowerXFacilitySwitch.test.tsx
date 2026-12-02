@@ -9,7 +9,7 @@ mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
 
 import { usePowerXIncludeFacility } from '../ui/powerx-surface';
 import { PowerXSurfaceProvider } from '../ui/powerx-surface-provider';
-import { PowerXFacilitySwitch } from './PowerXLayout';
+import { PowerXFacilitySwitch } from './PowerXFacilitySwitch';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;

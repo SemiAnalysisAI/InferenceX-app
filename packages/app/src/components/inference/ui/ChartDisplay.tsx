@@ -64,7 +64,7 @@ import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
 import { bestSeriesPerSku, skuColumns } from '@/components/inference/utils/best-series-per-sku';
 import ScatterGraph from '@/components/inference/ui/ScatterGraph';
-import { usePowerXStrings } from '@/components/inference/powerx/PowerXLayout';
+import { POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
 import type { PowerBreakdownView } from './PowerBreakdownPanel';
 import {
   POWERX_DEFAULT_METRIC,
@@ -393,7 +393,6 @@ export default function ChartDisplay({
     setPowerRole,
   } = useInferenceActions();
   const powerXSurface = usePowerXSurface();
-  const powerXT = usePowerXStrings();
   // URL-driven metric state differs between server and client; render PowerX chrome after mount.
   const [powerXMounted, setPowerXMounted] = useState(false);
   // Breakdown's chart style (`i_pbview`): set in Chart Config on the PowerX layout, in the
@@ -1193,7 +1192,7 @@ export default function ChartDisplay({
     setPowerXCompareRange?.(powerXCoveredInteractivity);
   }, [setPowerXCompareRange, powerXCoveredInteractivity]);
   // The PUEs Breakdown's Facility switch names: one per visible system with a modeled stack.
-  const powerXWherePues = useMemo(
+  const powerXBreakdownPues = useMemo(
     () =>
       powerXTab === 'breakdown'
         ? (renderableGraphs[0]?.data ?? []).flatMap((point) =>
@@ -1230,7 +1229,7 @@ export default function ChartDisplay({
               selectedGPUs.length > 0 &&
               ((selectedDateRange.startDate && selectedDateRange.endDate) ||
                 selectedDates.length > 0);
-            const powerXWherePanelsOnly =
+            const powerXBreakdownOnly =
               powerXLayout && powerXTab === 'breakdown' && !isGpuComparison;
             const footerOverlay = overlayDataByChartType[graph.chartDefinition.chartType];
             const footerPoints = [
@@ -1303,7 +1302,7 @@ export default function ChartDisplay({
                 )
               : [];
             // Breakdown's chip comparison and parts from the plotted rows (official and overlay),
-            // drawn in place of the chart (powerXWherePanelsOnly) or under it.
+            // drawn in place of the chart (powerXBreakdownOnly) or under it.
             const renderBreakdownPanels = () => {
               const { officialRows, overlayRows } = isGpuComparison
                 ? visibleDateComparisonRows(graph.data, footerOverlay)
@@ -1332,8 +1331,8 @@ export default function ChartDisplay({
                   <Card
                     data-coach-mark-root=""
                     className="relative"
-                    id={powerXWherePanelsOnly ? `chart-${graphIndex}` : undefined}
-                    data-export-width={powerXWherePanelsOnly ? 'live' : undefined}
+                    id={powerXBreakdownOnly ? `chart-${graphIndex}` : undefined}
+                    data-export-width={powerXBreakdownOnly ? 'live' : undefined}
                   >
                     {!minimalChrome && renderChartButtons(graph, graphIndex)}
                     {(() => {
@@ -1372,7 +1371,7 @@ export default function ChartDisplay({
                               <HeadingQualifier>
                                 {(() => {
                                   // Neither the trace nor the Breakdown bars plot against x.
-                                  if (isPowerTimeline || powerXWherePanelsOnly) return null;
+                                  if (isPowerTimeline || powerXBreakdownOnly) return null;
                                   if (!isAgenticSequence) {
                                     const heading = String(graph.chartDefinition.heading);
                                     return locale === 'zh' ? zhHeading(heading) : heading;
@@ -1706,7 +1705,7 @@ export default function ChartDisplay({
                       // Breakdown view: the caption stays at the top of the card and the GPU
                       // comparison is the visual; the boundary curves live on Power draw
                       // under Boundary: All.
-                      if (powerXWherePanelsOnly) {
+                      if (powerXBreakdownOnly) {
                         // Breakdown: the caption, the chip comparison, then the same footer as
                         // the other tabs (run context and one ATOM note).
                         return (
@@ -1758,7 +1757,7 @@ export default function ChartDisplay({
                     })()}
                     {powerXSurface &&
                       powerXTab === 'breakdown' &&
-                      !powerXWherePanelsOnly &&
+                      !powerXBreakdownOnly &&
                       getViewMode(graphIndex) !== 'table' &&
                       renderBreakdownPanels()}
                     <ChartNotices chartId={`chart-${graphIndex}`} notices={footerNotices} />
@@ -1800,9 +1799,11 @@ export default function ChartDisplay({
                 <>
                   <DashboardSectionHeader
                     headingAs={powerXSurface ? 'h1' : 'h2'}
-                    title={powerXSurface ? powerXT.title : t.inferencePerformance}
+                    title={powerXSurface ? POWERX_VOCAB[locale].title : t.inferencePerformance}
                     level={headerLevel}
-                    description={powerXSurface ? powerXT.description : t.inferencePerformanceDesc}
+                    description={
+                      powerXSurface ? POWERX_VOCAB[locale].description : t.inferencePerformanceDesc
+                    }
                     actions={
                       powerXSurface ? (
                         // Phones keep Share on the title row, as Inference Performance does;
@@ -1842,7 +1843,7 @@ export default function ChartDisplay({
                               breakdown={{
                                 view: powerXBreakdownView,
                                 onViewChange: changePowerXBreakdownView,
-                                pues: powerXWherePues,
+                                pues: powerXBreakdownPues,
                                 range: powerXCoveredInteractivity,
                               }}
                             />

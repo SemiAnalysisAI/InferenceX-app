@@ -509,7 +509,7 @@ export function InferenceProvider({
     };
     return powerXSurface ? rewriteLegacyPowerRoleParams(params) : params;
   });
-  const [storedYAxisMetric, setSelectedYAxisMetric] = useState<string>(() =>
+  const [storedYAxisMetric, setStoredYAxisMetric] = useState<string>(() =>
     resolveMetricConfigKey(initialRoleParams.metric, initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC),
   );
   const [storedPowerCompare, setPowerCompare] = useState<PowerCompare>(() =>
@@ -973,10 +973,10 @@ export function InferenceProvider({
   );
   const setSelectedYAxisMetricAndClear = useCallback(
     (v: string) => {
-      setSelectedYAxisMetric(v);
+      setStoredYAxisMetric(v);
       clearPresetOnChange();
     },
-    [setSelectedYAxisMetric, clearPresetOnChange],
+    [setStoredYAxisMetric, clearPresetOnChange],
   );
   const setSelectedGPUsAndClear = useCallback(
     (next: string[]): boolean => {
@@ -1822,7 +1822,7 @@ export function InferenceProvider({
       setSelectedModel(config.model, { userSelection: false });
       setSelectedSequence(config.sequence);
       setSelectedPrecisions(config.precisions);
-      setSelectedYAxisMetric(config.yAxisMetric);
+      setStoredYAxisMetric(config.yAxisMetric);
       setPendingHwFilter(config.hwFilter ?? null);
       presetHwFilterRef.current = config.hwFilter ?? null;
       setActivePresetId(preset.id);
@@ -1854,7 +1854,7 @@ export function InferenceProvider({
       setSelectedModel,
       setSelectedSequence,
       setSelectedPrecisions,
-      setSelectedYAxisMetric,
+      setStoredYAxisMetric,
       setSelectedGpuState,
       setSelectedDates,
       setSelectedDateRange,

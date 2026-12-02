@@ -2,12 +2,15 @@ import type { PowerXRole } from './powerx-role';
 import type { EnergyPer, PowerXCount, PowerXView } from './powerx-views';
 
 /**
- * The PowerX words more than one surface says: tab names, GPU roles and the control
- * names. The view tabs, Chart Config and pin line read them from here, so a rename lands
+ * The PowerX words more than one surface says: the page title, tab names, GPU roles and
+ * the control names. The view tabs, Chart Config and pin line read them from here, so a rename lands
  * everywhere at once and en and zh stay paired.
  */
 export const POWERX_VOCAB = {
   en: {
+    title: 'PowerX',
+    description:
+      'Measured GPU power and energy per token for every benchmark point, with a modeled IT and facility breakdown.',
     tabs: {
       energy: 'Energy per Token',
       power: 'Power Draw',
@@ -38,6 +41,9 @@ export const POWERX_VOCAB = {
     compareAt: 'Compare At',
   },
   zh: {
+    title: 'PowerX 功耗',
+    description:
+      '每个基准测试点的实测 GPU 功耗与每 Token 能耗，并附模型估算的 IT 与数据中心功耗构成。',
     tabs: {
       energy: '每 Token 能耗',
       power: '功耗',

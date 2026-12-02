@@ -5,7 +5,7 @@ import {
   POWER_PERCENT_TDP_METRIC,
   powerXShowAsFor,
   powerXViewFor,
-  WHERE_COMPARE,
+  BREAKDOWN_COMPARE,
   type PowerXSelection,
   type PowerXView,
 } from './powerx-views';
@@ -60,7 +60,7 @@ export function rewriteLegacyPowerRoleParams(params: PowerXRoleParams): PowerXRo
     role ||= legacy.role;
   }
   if (compare === 'roles') {
-    compare = WHERE_COMPARE;
+    compare = BREAKDOWN_COMPARE;
     role ||= 'split';
   }
   return { metric, compare, role };

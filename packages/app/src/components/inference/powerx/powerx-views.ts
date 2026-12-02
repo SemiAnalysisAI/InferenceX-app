@@ -85,7 +85,7 @@ function boundaryEnergyPer(metric: string): EnergyPer {
 }
 
 /** The compare mode behind the Breakdown view (`i_pcompare=breakdown`). */
-export const WHERE_COMPARE = 'breakdown' satisfies PowerCompare;
+export const BREAKDOWN_COMPARE = 'breakdown' satisfies PowerCompare;
 
 const POWER_TIMELINE_METRIC = 'y_measuredPowerTimeline';
 export const POWER_PERCENT_TDP_METRIC = 'y_measuredPowerPercentTdp';
@@ -125,7 +125,8 @@ export function selectPowerXView(next: PowerXView, current: PowerXSelection): Po
   if (next === view) return current;
   if (next === 'time') return { metric: POWER_TIMELINE_METRIC, compare: 'none' };
   const boundary = powerXBoundaryFor(current.metric);
-  if (next === 'breakdown') return { metric: VIEW_METRICS.breakdown.gpu, compare: WHERE_COMPARE };
+  if (next === 'breakdown')
+    return { metric: VIEW_METRICS.breakdown.gpu, compare: BREAKDOWN_COMPARE };
   return { metric: VIEW_METRICS[next][boundary], compare: 'none' };
 }
 
