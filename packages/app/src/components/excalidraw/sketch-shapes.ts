@@ -1,4 +1,4 @@
-// Hand-drawn shapes pre-generated with rough.js (MIT) so the theme ships no runtime
+// Hand-drawn shapes pre-generated offline so the theme ships no runtime
 // dependency. Each entry is a list of SVG paths: fill (hachure) first, then outline.
 
 export interface SketchPath {
