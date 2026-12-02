@@ -4,7 +4,6 @@ import { BarChart3, ChevronRight, Table2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   Activity,
-  Children,
   startTransition,
   useCallback,
   useEffect,
@@ -12,7 +11,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentProps,
   type ReactNode,
 } from 'react';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -27,7 +25,7 @@ import { Button } from '@/components/ui/button';
 import { ShareButton } from '@/components/ui/share-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
-import { ChartButtons } from '@/components/ui/chart-buttons';
+import { ChartSection } from '@/components/ui/chart-section';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { PrecisionSelector } from '@/components/ui/chart-selectors';
@@ -306,35 +304,14 @@ function MetricSelect({
   );
 }
 
-/** Marks a history entry this page pushed for a detail, so in-page Back pops it even after reload or Forward. */
-/**
- * `ChartSection`'s markup with wrappers a phone dissolves (results.module.css), so the chart and
- * the clip blocks join the page column and each draws its own card. The first child, the chart,
- * shares a phone card with the buttons.
- */
-function LiftedChartSection({
-  children,
-  ...buttons
-}: ComponentProps<typeof ChartButtons> & { children: ReactNode }) {
-  const [chart, ...rest] = Children.toArray(children);
-  return (
-    <section className={styles.lifted}>
-      <figure className={cn('relative min-w-0', styles.lifted)}>
-        <Card className={cn('relative', styles.lifted)}>
-          <div className="max-md:flex max-md:min-w-0 max-md:flex-col max-md:rounded-xl max-md:border max-md:border-border/30 max-md:bg-card max-md:p-4 md:contents">
-            <ChartButtons
-              {...buttons}
-              className="md:absolute md:top-6 md:right-6 md:z-10 md:mb-0"
-            />
-            {chart}
-          </div>
-          {rest}
-        </Card>
-      </figure>
-    </section>
-  );
-}
+// A phone's page column leads with the stage block and ends with the other clip blocks, so the
+// blocks from the intro to the chart take `max-md:-order-1`; there the intro and the controls,
+// two cards from a tablet up, close into the one card they draw on a phone.
+const PHONE_INTRO =
+  'max-md:-order-1 max-md:rounded-t-xl max-md:border max-md:border-b-0 max-md:border-border/30 max-md:bg-card max-md:p-4 max-md:pb-0';
+const PHONE_CONTROLS = 'max-md:-order-1 max-md:-mt-4 max-md:rounded-t-none max-md:border-t-0';
 
+/** Marks a history entry this page pushed for a detail, so in-page Back pops it even after reload or Forward. */
 const DETAIL_ENTRY = 'videoResultsDetail';
 const onDetailEntry = () =>
   (window.history.state as Record<string, unknown> | null)?.[DETAIL_ENTRY] === true;
@@ -722,42 +699,81 @@ export default function VideoDashboard({
       {/* Hidden, not unmounted: clip media, the selected clip group and chart state survive a detail visit. */}
       <Activity mode={detailCell ? 'hidden' : 'visible'}>
         <div className="flex flex-col gap-4">
-          <Card>
-            <div className="flex flex-col gap-4">
-              <DashboardSectionHeader
-                title={s.title}
-                className={styles.intro}
-                description={
-                  <>
-                    {phone ? s.descriptionPhone : s.description(touch)}
-                    {workloadLine && (
-                      <span
-                        className="mt-1 block text-xs font-medium max-md:hidden"
-                        data-testid="results-workload-summary"
-                      >
-                        {workloadLine}
-                      </span>
-                    )}
-                  </>
-                }
-                actions={
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>{s.cohort}</span>
-                    <InfoHelp
-                      label={s.cohort}
-                      value="cohort"
-                      triggerTestId="results-cohort-help"
-                      // Clear of Share beside it.
-                      triggerClassName="[--hit-x:-2px]"
+          <Card className={cn('gap-4', styles.lifted)}>
+            <DashboardSectionHeader
+              title={s.title}
+              className={cn(styles.intro, PHONE_INTRO)}
+              description={
+                <>
+                  {phone ? s.descriptionPhone : s.description(touch)}
+                  {workloadLine && (
+                    <span
+                      className="mt-1 block text-xs font-medium max-md:hidden"
+                      data-testid="results-workload-summary"
                     >
-                      {s.cohortHelp}
-                    </InfoHelp>
-                    {replay && <span data-testid="results-replay">{s.replay}</span>}
-                    <ShareButton className="max-md:hidden" />
+                      {workloadLine}
+                    </span>
+                  )}
+                </>
+              }
+              actions={
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{s.cohort}</span>
+                  <InfoHelp
+                    label={s.cohort}
+                    value="cohort"
+                    triggerTestId="results-cohort-help"
+                    // Clear of Share beside it.
+                    triggerClassName="[--hit-x:-2px]"
+                  >
+                    {s.cohortHelp}
+                  </InfoHelp>
+                  {replay && <span data-testid="results-replay">{s.replay}</span>}
+                  <ShareButton className="max-md:hidden" />
+                </div>
+              }
+              headingAs="h1"
+            />
+            <VideoResultsClips
+              phone={phone}
+              cohortLoading={pending || loading}
+              titleRow={
+                <div
+                  className="flex items-start justify-between gap-3 md:hidden"
+                  data-testid="results-phone-title"
+                >
+                  <div className="min-w-0">
+                    <Heading as="h1" level="title">
+                      {s.title}
+                    </Heading>
+                    {/* Two lines are held before the workload is known, so nothing shifts when it lands. */}
+                    <p className="mt-0.5 min-h-8 text-xs font-medium text-muted-foreground">
+                      {workloadLine}
+                    </p>
                   </div>
-                }
-                headingAs="h1"
-              />
+                  <ShareButton />
+                </div>
+              }
+              initialSides={initialData?.sides}
+              points={clipPoints}
+              openings={stageClipPoints}
+              drawn={drawnPoints}
+              deployments={deploymentPoints}
+              officialOpenings={officialOpenings}
+              onPairChange={onStagePair}
+              against={against}
+              onAgainstChange={pickAgainst}
+              onSubjectChange={pickClip}
+              onShow={showOnStage}
+              peek={peek}
+              reveal={reveal}
+              colorFor={colorFor}
+              costs={clipCosts}
+              unofficialRun={state.unofficialRun ?? undefined}
+            />
+          </Card>
+          <Card className={PHONE_CONTROLS}>
+            <div className="flex flex-col gap-4">
               {/* The inference card's rows: Benchmark Config, Chart Config beside Compare history, Run context. */}
               <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
                 <ControlPanel
@@ -1102,7 +1118,7 @@ export default function VideoDashboard({
             {loading ? s.loading : ''}
           </p>
           {error && (
-            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm max-md:-order-1">
               <span>{s.error}</span>
               <Button
                 variant="outline"
@@ -1118,7 +1134,7 @@ export default function VideoDashboard({
           )}
           {state.unofficialRun && (
             <div
-              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-destructive/60 bg-destructive/15 px-4 py-3 text-xs md:px-6"
+              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-destructive/60 bg-destructive/15 px-4 py-3 text-xs max-md:-order-1 md:px-6"
               data-testid="results-overlay"
             >
               <span className="inline-flex items-center gap-2 font-medium">
@@ -1157,7 +1173,8 @@ export default function VideoDashboard({
               </Button>
             </div>
           )}
-          <LiftedChartSection
+          <ChartSection
+            className="max-md:-order-1"
             chartId={VIDEO_RESULTS_CHART_ID}
             analyticsPrefix="video_results"
             setIsLegendExpanded={setLegendExpanded}
@@ -1243,45 +1260,7 @@ export default function VideoDashboard({
                 />
               )}
             </div>
-            <hr className="my-6 border-border-alt max-md:hidden" />
-            <VideoResultsClips
-              phone={phone}
-              cohortLoading={pending || loading}
-              titleRow={
-                <div
-                  className="flex items-start justify-between gap-3 md:hidden"
-                  data-testid="results-phone-title"
-                >
-                  <div className="min-w-0">
-                    <Heading as="h1" level="title">
-                      {s.title}
-                    </Heading>
-                    {/* Two lines are held before the workload is known, so nothing shifts when it lands. */}
-                    <p className="mt-0.5 min-h-8 text-xs font-medium text-muted-foreground">
-                      {workloadLine}
-                    </p>
-                  </div>
-                  <ShareButton />
-                </div>
-              }
-              initialSides={initialData?.sides}
-              points={clipPoints}
-              openings={stageClipPoints}
-              drawn={drawnPoints}
-              deployments={deploymentPoints}
-              officialOpenings={officialOpenings}
-              onPairChange={onStagePair}
-              against={against}
-              onAgainstChange={pickAgainst}
-              onSubjectChange={pickClip}
-              onShow={showOnStage}
-              peek={peek}
-              reveal={reveal}
-              colorFor={colorFor}
-              costs={clipCosts}
-              unofficialRun={state.unofficialRun ?? undefined}
-            />
-          </LiftedChartSection>
+          </ChartSection>
           {phone ? (
             // A phone folds the notes into one closed row, in the style of "How we score quality".
             <details

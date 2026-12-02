@@ -287,7 +287,10 @@ describe('VideoGenX Results', () => {
         </PathnameContext.Provider>,
       ),
     );
-    expect(get('[role="status"]').textContent).toContain('Loading video results');
+    // The clips lead the page with a status of their own.
+    expect(get('[role="status"]:not(#comparison-clips *)').textContent).toContain(
+      'Loading video results',
+    );
     // The chart card waits as a skeleton, never as an empty chart.
     expect(isVisible(get('[data-testid="video-results-chart-skeleton"]'))).toBe(true);
     expect(document.querySelector('[data-testid="video-results-chart"]')).toBeNull();

@@ -193,9 +193,11 @@
   }
 }
 
-/* The phone layout, clip first. The chart card's wrappers leave no box, so the chart and the clip
-   blocks join the page column, where the stage block leads by `order` (LEAD_BLOCK in
-   VideoResultsClips.tsx). The page's title row moves into that block. */
+/* The phone layout, clip first. The card of the page header and the clips leaves no box, so its
+   blocks join the page column: the stage block leads by `order` (LEAD_BLOCK in
+   VideoResultsClips.tsx), the blocks from the intro to the chart follow (`max-md:-order-1` in
+   VideoDashboard.tsx) and the other clip blocks come after the chart. The page's title row moves
+   into the stage block. */
 @media (max-width: 767px) {
   .lifted {
     display: contents;
