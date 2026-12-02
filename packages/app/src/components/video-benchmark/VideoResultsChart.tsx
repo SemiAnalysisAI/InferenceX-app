@@ -64,7 +64,7 @@ import type { VideoPoint } from './metrics';
 import VideoPointSheet from './VideoPointSheet';
 import { serverSplit } from './deployment';
 import { engineLabel } from './engines';
-import { figures, kilojoules, reading, usd } from './format';
+import { figures, kilojoules, reading, tickFigures, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
 import { chipLimit, raceRows, type RaceBoard, type RaceRow } from './race-board';
@@ -1225,7 +1225,8 @@ function ResultsChart({
         replicas: point.replicas === null ? null : s.replicas(point.replicas),
         warning: overlay ? `✕ #${point.runId}` : undefined,
         yValue: `${figures(yValue)}${y.suffix}`,
-        xValue: figures(xValue),
+        // A GPU count is whole; a latency reads as the rail and the card read it.
+        xValue: x.digits === 0 ? n(xValue, 0) : figures(xValue),
       };
     };
     /**
@@ -1639,7 +1640,7 @@ function ResultsChart({
                 // Zoomed in between two of them, the axis takes the scale's own ticks.
                 return fixed.length < 2 ? log.ticks(6) : fixed;
               },
-              tickFormat: (value) => `${figures(Number(value))}×`,
+              tickFormat: (value) => `${tickFigures(Number(value))}×`,
             }
           : { label: yLabel, tickCount: 6 }
       }

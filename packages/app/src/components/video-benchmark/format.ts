@@ -6,12 +6,22 @@
 const finite = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
-/** About three significant figures ("35.4", "0.0132"); from 100 up, every whole digit ("1,118"). */
-export const figures = (value: number): string =>
+const significant = (value: number, keepZeros: boolean): string =>
   value.toLocaleString(
     'en-US',
-    Math.abs(value) >= 100 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 },
+    Math.abs(value) >= 100
+      ? { maximumFractionDigits: 0 }
+      : { minimumSignificantDigits: keepZeros ? 3 : 1, maximumSignificantDigits: 3 },
   );
+
+/**
+ * Three significant figures, trailing zeros kept so a column of values shares its precision
+ * ("35.4", "5.20", "0.0130"); from 100 up, every whole digit ("1,118").
+ */
+export const figures = (value: number): string => significant(value, true);
+
+/** An axis tick: `figures` without trailing zeros, so a round tick reads "0.5", not "0.500". */
+export const tickFigures = (value: number): string => significant(value, false);
 
 /** `figures`, or null for a value that was not measured. */
 export const reading = (value: number | null | undefined): string | null =>

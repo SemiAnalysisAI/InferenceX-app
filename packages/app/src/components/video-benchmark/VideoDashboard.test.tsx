@@ -760,6 +760,13 @@ describe('VideoGenX Results', () => {
     frame(50_000);
     await eventually(() => expect(faded()).toEqual([]));
     expect(replay().textContent).toBe('Race again');
+    // The real-time lane stops at the clip's length, printed as the heading prints it.
+    const { clip } = /(?<clip>[\d.]+) s clip/u.exec(
+      get('#results-race-head').textContent!,
+    )!.groups!;
+    expect(get('[data-testid="results-race-real-time"]').textContent).toBe(
+      `Real time${clip} s of video${clip} s`,
+    );
     // The official B200 wins its race though the unofficial row finished first.
     expect(
       $$('[data-testid="results-race-value"]').map((value) =>

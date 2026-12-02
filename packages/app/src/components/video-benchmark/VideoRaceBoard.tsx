@@ -258,8 +258,7 @@ function finishers(board: RaceBoard, elapsed: number | null): Set<string> {
 export const runningFinishers = (board: RaceBoard, elapsed: number | null): Set<string> | null =>
   elapsed === null || elapsed >= raceTotal(board) ? null : finishers(board, elapsed);
 
-const seconds = (value: number) =>
-  value >= 100 ? `${Math.round(value)} s` : `${value.toFixed(1)} s`;
+const seconds = (value: number) => `${figures(value)} s`;
 
 /** "0.265×", "2.69¢", "25.7 kJ". */
 export const boardValue = (metric: ResultsYMetric, value: number): string =>
@@ -525,7 +524,7 @@ export function VideoRaceRail({
   // Every tier shares one scale, as every precision shares the chart's axis.
   const end = laneEnd(metric, rows);
   const higher = RESULTS_Y_METRICS[metric].better === 'higher';
-  const clip = board.clipSeconds === null ? '' : board.clipSeconds.toFixed(2);
+  const clip = board.clipSeconds === null ? '' : figures(board.clipSeconds);
   const headingId = useId();
   const unranked = board.unranked.map((entry) => {
     const name = [
