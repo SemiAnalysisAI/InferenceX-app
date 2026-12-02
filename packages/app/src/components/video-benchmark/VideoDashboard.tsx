@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, ChevronRight, Table2, TrendingUp } from 'lucide-react';
+import { BarChart3, ChevronRight, Columns2, Table2, TrendingUp } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   Activity,
@@ -44,6 +44,7 @@ import { RUN_CONTEXT_GRID, RunField } from '@/components/inference/ui/WorkflowIn
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { costPerGpuHour, hardwareLabel } from './hardware';
 import { compareDeployments, layoutLabel, runtimeKey } from './deployment';
+import { engineRows } from './engine-rows';
 import { engineLabel, engineSort } from './engines';
 import { modelLabel, modelLogo } from './models';
 import { useVideoPoints } from './use-video-points';
@@ -187,6 +188,9 @@ const STRINGS = {
     scaling: 'Scaling',
     scalingTitle: 'Multi-GPU Scaling',
     scalingBasis: 'one request, vs. each chip’s fewest measured GPUs',
+    engines: 'Engines',
+    enginesTitle: 'Engines Side by Side',
+    enginesBasis: 'same chip, GPU count and precision',
   },
   zh: {
     title: 'VideoGenX',
@@ -272,6 +276,9 @@ const STRINGS = {
     scaling: '扩展性',
     scalingTitle: '多 GPU 扩展性',
     scalingBasis: '单个请求，对比各芯片实测的最少 GPU 数',
+    engines: '引擎',
+    enginesTitle: '引擎并排对比',
+    enginesBasis: '相同芯片、GPU 数与精度',
   },
 };
 const subscribe = () => () => {};
@@ -280,6 +287,9 @@ const VideoResultsTable = dynamic(() => import('./VideoResultsTable'), {
   loading: () => <Skeleton className="mt-3 h-64 w-full" />,
 });
 const VideoScalingTable = dynamic(() => import('./VideoScalingTable'), {
+  loading: () => <Skeleton className="mt-3 h-64 w-full" />,
+});
+const VideoEnginesTable = dynamic(() => import('./VideoEnginesTable'), {
   loading: () => <Skeleton className="mt-3 h-64 w-full" />,
 });
 
@@ -352,7 +362,7 @@ export default function VideoDashboard({
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const [pickedView, setView] = useState<'chart' | 'table' | 'scaling'>('chart');
+  const [pickedView, setView] = useState<'chart' | 'table' | 'scaling' | 'engines'>('chart');
   /** The legend row whose deployments a dialog lists. */
   const [pointsHardware, setPointsHardware] = useState<string | null>(null);
   useDialogCloseTracking(pointsHardware !== null, 'video_results_legend_points_table_closed');
@@ -613,8 +623,26 @@ export default function VideoDashboard({
           ),
     [deploymentCells, chipHistory, state],
   );
-  // Offered only while a line has two GPU counts, so the view is never empty.
-  const view = pickedView === 'scaling' && scaling.length === 0 ? 'chart' : pickedView;
+  // Engines sets every engine side by side whichever one the Engine control narrows the chart
+  // to, and names the engine Best draws per chip. Only official cells: a named run is one engine.
+  const engineTable = useMemo(() => {
+    if (chipHistory) return null;
+    const cells =
+      state.engine === null
+        ? projection.cells
+        : resultProjection(points, { ...state, hidden: [], engine: null }, namedPoints).cells;
+    const best = resultsPlotSeries(cells, null, { ...state, lossy: false });
+    const table = engineRows(
+      cells,
+      new Map(best.flatMap(({ hardwareKey, engine }) => (engine ? [[hardwareKey, engine]] : []))),
+    );
+    return table.rows.some((row) => row.speedup !== null) ? table : null;
+  }, [chipHistory, projection.cells, points, namedPoints, state]);
+  // Each is offered only while it has something to compare, so a view is never empty.
+  const view =
+    (pickedView === 'scaling' && scaling.length === 0) || (pickedView === 'engines' && !engineTable)
+      ? 'chart'
+      : pickedView;
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
     () => drawnSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
@@ -1244,6 +1272,16 @@ export default function VideoDashboard({
                         },
                       ]
                     : []),
+                  ...(engineTable
+                    ? [
+                        {
+                          value: 'engines' as const,
+                          label: s.engines,
+                          icon: <Columns2 className="size-3.5" />,
+                          testId: 'results-engines-view-btn',
+                        },
+                      ]
+                    : []),
                 ]}
                 onValueChange={(next) => {
                   setView(next);
@@ -1265,7 +1303,18 @@ export default function VideoDashboard({
               data-testid="video-results-chart-card"
               data-stale={(loading && !firstLoad) || undefined}
             >
-              {view === 'scaling' ? (
+              {view === 'engines' && engineTable ? (
+                <div>
+                  <figcaption>{cardHeading(s.enginesTitle, s.enginesBasis)}</figcaption>
+                  <VideoEnginesTable
+                    engines={engineTable.engines}
+                    rows={engineTable.rows.filter((row) => !hidden.has(row.hardwareKey))}
+                    basis={state.costBasis}
+                    colorFor={colorFor}
+                  />
+                  <div className="mt-3">{costContext}</div>
+                </div>
+              ) : view === 'scaling' ? (
                 <div>
                   <figcaption>{cardHeading(s.scalingTitle, s.scalingBasis)}</figcaption>
                   <VideoScalingTable
