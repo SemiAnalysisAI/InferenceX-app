@@ -1,12 +1,6 @@
 .page {
   --results-rule: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 }
-.controls {
-  display: grid;
-  gap: 12px;
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr);
-}
 .scroll {
   max-width: 100%;
   overflow: auto;
@@ -38,43 +32,6 @@
   display: inline-block;
   flex-shrink: 0;
 }
-@media (min-width: 768px) {
-  .controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* Compare history fills the half row beside Benchmark config. */
-    grid-auto-flow: row dense;
-  }
-  .chartConfig {
-    grid-column: 1 / -1;
-  }
-  .runContext {
-    grid-column: 1 / -1;
-  }
-}
-@media (min-width: 1024px) {
-  .controls {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  /* Benchmark config fills the first column with the model picker over the precision picker, and
-     Compare history sits under Run context, so neither adds a row above the chart. */
-  .benchmarkConfig {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-  .compareHistory {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .chartConfig {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .runContext {
-    grid-column: 3 / span 2;
-    grid-row: 1;
-  }
-}
-
 /* A cut-off edge of a sideways-scrolling table fades; `useScrollFade` names the edges with more
    content. A table that hides none gets no mask, which would redraw its rounded corners. */
 .page [data-scroll-more]:not([data-scroll-more='']) {

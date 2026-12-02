@@ -507,7 +507,7 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(hardwarePoints('h200').length).toBeGreaterThan(0));
     expect(hardwarePoints('b200')).toHaveLength(0);
     expect(isVisible(get('[data-testid="results-benchmark-config"]'))).toBe(true);
-    expect(text('#results-workload')).toContain('MiniMaxAI/MiniMax-H3');
+    expect(text('#results-workload')).toContain('MiniMax H3');
     click(get('#results-workload'));
     click(await eventually(() => contains('[role="option"]', 'Wan-AI/Wan2.2-T2V-A14B-Diffusers')));
     await eventually(() => {
