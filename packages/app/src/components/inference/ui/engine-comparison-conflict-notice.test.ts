@@ -53,10 +53,10 @@ describe('describeEngineComparisonConflict', () => {
     ['sglang', 'vllm'],
   ])('uses the requested copy when %s conflicts with %s', (attempted, existing) => {
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'en')).toBe(
-      'vLLM & SGLang take different approaches to inference and so they aren’t directly comparable. Also, we don’t want to start vLLM vs SGLang drama LMFAO',
+      'vLLM & SGLang take different approaches to inference and so they aren’t directly comparable. Also, we don’t want to start vLLM vs SGLang drama.',
     );
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'zh')).toBe(
-      'vLLM 和 SGLang 采用不同的推理方式，因此无法直接比较。另外，我们也不想引发 vLLM 和 SGLang 之间的争论，笑死。',
+      'vLLM 和 SGLang 采用不同的推理方式，因此无法直接比较。另外，我们也不想引发 vLLM 和 SGLang 之间的争论。',
     );
   });
 

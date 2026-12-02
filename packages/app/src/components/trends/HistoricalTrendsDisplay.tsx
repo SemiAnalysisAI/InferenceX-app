@@ -596,7 +596,7 @@ export default function HistoricalTrendsDisplay() {
 
   const legend = (
     <>
-      <EngineComparisonConflictNotice className="mb-2" />
+      <EngineComparisonConflictNotice />
       <ChartLegend
         variant="sidebar"
         busy={scopePickPending}
