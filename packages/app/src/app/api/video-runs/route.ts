@@ -290,8 +290,7 @@ export async function GET(request: NextRequest) {
           (run: { name: string; display_title: string; path: string }) =>
             (run.path === '.github/workflows/e2e-tests.yml' && /\bh3\b/iu.test(run.name)) ||
             run.path === '.github/workflows/run-sweep.yml' ||
-            run.path === '.github/workflows/h3-video.yml' ||
-            run.path === '.github/workflows/h3-fidelity.yml',
+            run.path === '.github/workflows/h3-video.yml',
         ),
         nextPage: runs.length === 100 ? Number(page) + 1 : null,
       },

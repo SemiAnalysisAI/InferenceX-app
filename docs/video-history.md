@@ -154,8 +154,7 @@ to `objects/<output sha256>/poster-f0-w672-q4.jpg`, then writes the receipt
 the ffmpeg version and the arguments. The plan is per original and profile: each original
 is downloaded and verified once, the poster encodes first, then the rendition, and a
 profile with a receipt is skipped. A backfill after renditions exist therefore encodes
-posters only. Changed poster arguments need a new profile id. Diagnostic media are not
-planned and get no poster.
+posters only. Changed poster arguments need a new profile id.
 
 Published media reads add `previewUrl` and `posterUrl` to each asset and stored reference
 whose sealed SHA256 has the matching receipt, from one listing shared across instances. A
@@ -166,7 +165,7 @@ stays the sealed original, and metrics, PSNR and the media link never read a
 rendition or poster. A failed listing serves the originals only. Indexes, approvals and History are
 unchanged.
 
-中文：封存的 CI MP4 码率约 10 Mbit/s，且 `moov` 位于文件末尾，浏览器须先下载大部分文件才能播放。发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`；该 job 失败不影响发布结果和原始视频。手动触发并勾选 `backfill_renditions` 时跳过发布，处理全部已存储索引。只有 `publish` 占用 `h3-media-publication` 并发组：发布 job 使用有界队列，长时间转码单独排队。每个转码 job 按来源运行使用独立并发组（补转共用一个），不同运行的转码可以并行，上传从不覆盖已有文件。无法读取的索引会记录日志，并在其余视频转码完成后让 job 失败。脚本对每个尚无回执的封存 MP4 下载原始文件、核对记录的 SHA256，并按固定的 `web-h264-crf23` 配置转码（libx264 High、CRF 23、preset slow、yuv420p、音频直接复制、faststart）。无法解码、不是 faststart 或时长与原始视频相差超过 0.05 秒的输出会被拒绝。脚本先上传 MP4，再写入记录 ffmpeg 版本和参数的回执；回执存在即表示完成，中断后重跑只处理未完成的视频；回执路径包含输出文件的 SHA256，因此读取端只需列出一次回执，就能得到全部转码版本的地址。`--dry-run` 只列出待处理项，`--out-dir` 在本地转码，均不写入 Blob；`--limit` 限制单次处理数量。同一 job 还为每个封存 MP4 生成封面：`poster-f0-w672-q4` 配置不做 seek，直接解码第一帧，使封面与开始播放时的画面一致；按原始宽高比缩放到最宽 672 px（1344x768 的视频为 672x384），以 `-q:v 4` 输出单张 JPEG 并去除元数据。只有原始视频与记录的 SHA256 一致，且 ffprobe 显示输出为单帧 `mjpeg`、宽度不超过 672 px、宽高比与原始视频相差不超过 1% 时，封面才会被接受。脚本先把 JPEG 上传到 `objects/<output sha256>/poster-f0-w672-q4.jpg`，再写入回执 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json`，记录字节数、尺寸、ffmpeg 版本和参数。处理计划按原始视频和配置分别计算：每个原始视频只下载并校验一次，先生成封面再转码，已有回执的配置直接跳过，因此转码版本已存在时补转只生成封面。封面参数变化时须使用新的配置 ID。诊断视频不在计划内，没有封面。读取已发布媒体和已存参考视频时，封存 SHA256 有对应回执的媒体会附加 `previewUrl` 和 `posterUrl`；没有回执时对应字段不出现。回执列表跨实例共享缓存。转码和封面都在发布清除缓存之后才生成，因此该列表 60 秒后在后台刷新，而不是等到下一次发布；其缓存键随值结构升级版本。`url` 仍是封存的原始视频，指标、PSNR 和视频文件链接都不读取转码版本或封面；列表读取失败时只返回原始视频。索引、发布批准和 History 不变。
+中文：封存的 CI MP4 码率约 10 Mbit/s，且 `moov` 位于文件末尾，浏览器须先下载大部分文件才能播放。发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`；该 job 失败不影响发布结果和原始视频。手动触发并勾选 `backfill_renditions` 时跳过发布，处理全部已存储索引。只有 `publish` 占用 `h3-media-publication` 并发组：发布 job 使用有界队列，长时间转码单独排队。每个转码 job 按来源运行使用独立并发组（补转共用一个），不同运行的转码可以并行，上传从不覆盖已有文件。无法读取的索引会记录日志，并在其余视频转码完成后让 job 失败。脚本对每个尚无回执的封存 MP4 下载原始文件、核对记录的 SHA256，并按固定的 `web-h264-crf23` 配置转码（libx264 High、CRF 23、preset slow、yuv420p、音频直接复制、faststart）。无法解码、不是 faststart 或时长与原始视频相差超过 0.05 秒的输出会被拒绝。脚本先上传 MP4，再写入记录 ffmpeg 版本和参数的回执；回执存在即表示完成，中断后重跑只处理未完成的视频；回执路径包含输出文件的 SHA256，因此读取端只需列出一次回执，就能得到全部转码版本的地址。`--dry-run` 只列出待处理项，`--out-dir` 在本地转码，均不写入 Blob；`--limit` 限制单次处理数量。同一 job 还为每个封存 MP4 生成封面：`poster-f0-w672-q4` 配置不做 seek，直接解码第一帧，使封面与开始播放时的画面一致；按原始宽高比缩放到最宽 672 px（1344x768 的视频为 672x384），以 `-q:v 4` 输出单张 JPEG 并去除元数据。只有原始视频与记录的 SHA256 一致，且 ffprobe 显示输出为单帧 `mjpeg`、宽度不超过 672 px、宽高比与原始视频相差不超过 1% 时，封面才会被接受。脚本先把 JPEG 上传到 `objects/<output sha256>/poster-f0-w672-q4.jpg`，再写入回执 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json`，记录字节数、尺寸、ffmpeg 版本和参数。处理计划按原始视频和配置分别计算：每个原始视频只下载并校验一次，先生成封面再转码，已有回执的配置直接跳过，因此转码版本已存在时补转只生成封面。封面参数变化时须使用新的配置 ID。读取已发布媒体和已存参考视频时，封存 SHA256 有对应回执的媒体会附加 `previewUrl` 和 `posterUrl`；没有回执时对应字段不出现。回执列表跨实例共享缓存。转码和封面都在发布清除缓存之后才生成，因此该列表 60 秒后在后台刷新，而不是等到下一次发布；其缓存键随值结构升级版本。`url` 仍是封存的原始视频，指标、PSNR 和视频文件链接都不读取转码版本或封面；列表读取失败时只返回原始视频。索引、发布批准和 History 不变。
 
 ## Evidence boundaries
 
@@ -227,31 +226,6 @@ with null PSNR. Original plan hashes, unjudged quality and releaseQualified=fals
 remain visible.
 
 中文：回放配置可额外提供 `quality: { path, references }`，分别指向已下载的 `h3-quality-<run>-<attempt>` 产物目录和参考 release 的 MP4 目录。读取器使用与发布相同的封印与配对校验，并按描述文件核对所引用 MP4 的 SHA256 和大小，精确绑定候选运行、产物、来源、manifest、测量单元、slot、用例、prompt、seed 和媒体 SHA。本机路径和解码器自由文本错误不进入 API；公开检查仅保留允许的名称、状态及数值或布尔观察值，完整诊断留在本地封存附件。重复配对、身份替换、不安全路径或封印失效均拒绝读取。参考视频按参考 SHA256 和候选 run/artifact 隔离，只提供该产物实际绑定的用例，不授予发布批准，也不修改原始 ZIP。
-
-### Matched-noise diagnostic replay
-
-The same local gate accepts a separate
-`diagnostics: { path: "/absolute/diagnostics.json", sha256: "<digest>" }`.
-This attachment binds new native candidate and reference receipts and MP4s to an
-exact original CI candidate as context. It never replaces that candidate's bytes,
-score, or identity. Each descriptor seals `diagnostic.json`, its adjacent
-`SHA256SUMS`, and the referenced MP4. Private receipt paths remain local.
-
-The verifier checks selected workload identity, captured video/audio noise hashes,
-shapes and dtypes, each rank's consumed-noise record, and full schedules. The two
-candidate receipts must agree on the required four-GPU Ulysses 2 / TP 2 topology,
-runtime/source/image, harness hash and effective-settings identities. The reference retains its
-own runtime and topology. These are checks of sealed receipt claims; the App does
-not fetch or verify remote tensor files.
-
-Diagnostic clips appear as a separate comparison choice and carry their native
-run/receipt/media identities. They add no History entries or performance points,
-do not count toward the sample floor, and inherit no latency, energy or cost.
-Original CI clips and scores remain available. Missing candidates remain absent;
-an incompatible comparison has no numeric PSNR. Publication and release status
-remain unchanged.
-
-中文：现有本地回放开关可额外读取独立的 `diagnostics: { path, sha256 }` 附件。新候选和参考视频使用各自封存的 native 回执与 MP4；原始 CI 身份仅作为上下文，不替换其媒体、得分或性能结果。读取器校验回执和媒体封印，并核对工作负载、视频与音频初始噪声的摘要、shape、dtype、各 rank 的消费记录及完整 schedule。两个候选必须使用相同的四卡 Ulysses 2 / TP 2 拓扑、runtime、源码、镜像、harness 摘要和有效配置；参考保留自身执行配置。App 校验的是封存回执中的记录，不读取远端张量文件。诊断作为独立选项展示，不新增 History 或性能点、不计入样本下限，也不沿用原 CI 的延迟、能耗和成本。缺失候选保持为空，发布状态不变。
 
 From `packages/app`, replay an unmodified native H3 CI ZIP with its original GitHub
 artifact-object JSON and the expected sealed plan SHA256:

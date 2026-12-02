@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test';
 import type { CaseRecord } from './compare';
-import type { DiagnosticPair } from './diagnostic-quality';
 import type { VideoPoint } from './metrics';
 import {
   referencePsnrRange,
@@ -29,11 +28,7 @@ const pair = (
   referenceUrl = '/reference.mp4',
 ): ClipQuality => ({ status, psnrDb, reference: { url: referenceUrl } }) as unknown as ClipQuality;
 /** One clip per case; a case without a pair is listed unscored. */
-const side = (
-  hardwareKey: string,
-  cases: [CaseRecord, ClipQuality | null][],
-  diagnostics: DiagnosticPair[] = [],
-): ResultsClipSide => ({
+const side = (hardwareKey: string, cases: [CaseRecord, ClipQuality | null][]): ResultsClipSide => ({
   pointId: hardwareKey,
   hardwareKey,
   generationKey: 'same-workload',
@@ -45,7 +40,6 @@ const side = (
       q ? [] : [[r.slotId, { reason: 'no_reference' as const, fields: [] }] as const],
     ),
   ),
-  diagnostics,
 });
 const crane = (psnrDb: number) => ({ caseId: 'crane', prompt: 'crane prompt', psnrDb });
 const lossyResults = { engine: 'sglang', optimizations: ['first-block-cache'] };
@@ -77,23 +71,13 @@ const cell = (id: string, runId: string, lossy: boolean, publishedAt: string | n
 
 describe('quality method', () => {
   it('scores and ranges reference PSNR over lossless BF16 CI clips with a finite score only', () => {
-    const rerun = {
-      ...pair('measured', 50),
-      scope: 'matched-noise-diagnostic',
-      attachmentSha256: 'a'.repeat(64),
-      candidate: { url: '/rerun.mp4', case_id: 'crane', prompt: 'crane prompt', seed: 11 },
-    } as unknown as DiagnosticPair;
-    const b200 = side(
-      'b200',
-      [
-        [record('crane'), pair('measured', 20.04)],
-        [record('dock'), pair('identical', null)],
-        [record('fog'), pair('incompatible', null)],
-        [record('gate'), null],
-        [record('hill', false), pair('measured', 40)],
-      ],
-      [rerun],
-    );
+    const b200 = side('b200', [
+      [record('crane'), pair('measured', 20.04)],
+      [record('dock'), pair('identical', null)],
+      [record('fog'), pair('incompatible', null)],
+      [record('gate'), null],
+      [record('hill', false), pair('measured', 40)],
+    ]);
     const leads = [
       { point: point('b200'), side: b200 },
       { point: point('h100', true), side: side('h100', [[record('crane'), pair('measured', 5)]]) },
