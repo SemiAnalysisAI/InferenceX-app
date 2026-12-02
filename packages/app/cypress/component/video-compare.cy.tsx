@@ -101,12 +101,13 @@ const nextFrames = () =>
       }),
   );
 /** Moves the pointer to a share of the stage width. */
-const pointAt = (share: number) =>
+const pointAt = (share: number, pointer: Partial<PointerEventInit> = {}) =>
   cy.get('[data-testid="video-results-stage"]').then(($stage) => {
     const rect = $stage[0].getBoundingClientRect();
     cy.wrap($stage).trigger('pointermove', {
       clientX: rect.left + rect.width * share,
       clientY: rect.top + rect.height / 2,
+      ...pointer,
     });
   });
 /** Play, then pause at once: the media is requested and the scrubber learns the duration. */
@@ -472,7 +473,7 @@ describe('Video results clip stage', () => {
     cy.get('[data-testid="video-results-stage"]').click('right');
     load('[data-testid="video-results-start"]');
     cy.get('[data-side="b"] [data-testid="video-results-pill"] b').click();
-    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'false');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
     cy.get('[data-testid="video-results-stage"] video').each(($video) =>
       cy.wrap($video).should(($element) => {
         const video = $element[0] as HTMLVideoElement;
@@ -498,6 +499,32 @@ describe('Video results clip stage', () => {
         .should(($element) => expect(($element[0] as HTMLVideoElement).paused).to.equal(true)),
     );
 
+    // A mouse's split starts locked: crossing the clips leaves it, dragging the handle moves it.
+    pointAt(0.25);
+    nextFrames();
+    cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.equal(50));
+    cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
+    pointAt(0.4, { pointerId: 1 });
+    cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.be.closeTo(40, 0.5));
+    cy.get('[data-testid="video-results-stage"]')
+      .trigger('pointerup', { pointerId: 1 })
+      .trigger('click');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
+    // The stage holds a mouse from its press on the handle, so the press can leave the clips and
+    // still drag. One that ends off the handle without a sideways drag is no click on it.
+    cy.get('[data-testid="video-results-stage"]').then(($stage) =>
+      cy.spy($stage[0], 'setPointerCapture').as('held'),
+    );
+    cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
+    cy.get('@held').should('have.been.calledOnceWith', 1);
+    pointAt(0.4, { pointerId: 1, clientY: 0 });
+    cy.get('[data-testid="video-results-stage"]')
+      .trigger('pointerup', { pointerId: 1 })
+      .trigger('click');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
+    // A click unlocks it to follow the pointer, and the next click locks it again.
+    cy.get('[data-testid="video-results-stage"]').click('right');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'false');
     pointAt(0.25);
     cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.be.closeTo(25, 0.5));
     cy.get('[data-testid="video-results-stage"]').click('right');
@@ -569,6 +596,7 @@ describe('Video results clip stage', () => {
     );
     // Both frames are there to compare, so the split works before Play and no idle frame covers it.
     cy.get('[data-testid="video-results-start"]').should('not.exist');
+    cy.get('[data-testid="video-results-stage"]').click('right');
     pointAt(0.25);
     cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.be.closeTo(25, 0.5));
     // Difference hides both frames behind its empty canvas, so Play comes back.
@@ -754,7 +782,7 @@ describe('Video results clip stage', () => {
         .trigger('pointerup', ...at(width * 0.5))
         .trigger('click', ...at(width * 0.5));
     });
-    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'false');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
 
     // The baseline plays on the left and the subject on the right, as in board E; Swap flips them.
     expectBaselineLeft(true);

@@ -698,6 +698,8 @@ describe('VideoGenX Results', () => {
     cy.viewport(1440, 900);
     mount();
     hardwarePoints('b200').find('.visible-shape').click({ force: true });
+    // The controls card takes the inference card's three rows, so the chart starts lower.
+    cy.get('[data-testid="video-results-chart-card"]').scrollIntoView();
     cy.get('[data-testid="point-details-panel"]').then(($panel) => {
       const body = $panel[0].querySelector('[data-slot="point-details-body"]')!;
       const bounds = body.getBoundingClientRect();

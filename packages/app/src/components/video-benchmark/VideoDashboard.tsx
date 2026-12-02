@@ -34,10 +34,10 @@ import { PrecisionSelector } from '@/components/ui/chart-selectors';
 import { InfoHelp } from '@/components/ui/option-info';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { Label } from '@/components/ui/label';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { SearchableSelect, type SearchableSelectGroup } from '@/components/ui/searchable-select';
+import { LogoImage } from '@/components/ui/model-logo';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -47,6 +47,7 @@ import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { hardwareLabel } from './hardware';
 import { compareDeployments, layoutLabel, runtimeKey } from './deployment';
 import { engineLabel, engineSort } from './engines';
+import { modelLabel, modelLogo } from './models';
 import { useVideoPoints } from './use-video-points';
 import type { VideoPoint } from './metrics';
 import type { VideoInitialData } from './initial-data';
@@ -111,6 +112,7 @@ const STRINGS = {
       'Serving latency, cost and energy across hardware. Tap a point for its clip and measurements; hollow points have no clips.',
     benchmarkConfig: 'Benchmark Config',
     model: 'Model',
+    modelHelp: 'The video generation model being benchmarked.',
     chartConfig: 'Chart Config',
     runContext: 'Run context',
     compareHistory: 'Compare history',
@@ -137,9 +139,13 @@ const STRINGS = {
     },
     date: 'Run date',
     xAxis: 'X-Axis Metric',
+    xAxisHelp:
+      "The metric displayed on the chart's X-axis. Latency is the median over a deployment's valid clips at concurrency 1, from request submit to downloaded media.",
     xUnmeasured: 'Not measured yet',
     xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Peak GPU memory'],
     yAxis: 'Y-Axis Metric',
+    yAxisHelp:
+      "The metric displayed on the chart's Y-axis. Cost metrics use modeled TCO on the participating GPUs; energy is GPU-board energy only.",
     stepsUnit: 'steps',
     loading: 'Loading video results…',
     error: 'Could not load video results',
@@ -178,6 +184,7 @@ const STRINGS = {
       '比较各硬件的服务延迟、成本与能耗。轻点数据点可查看其视频和测量值；空心点没有视频。',
     benchmarkConfig: '基准测试配置',
     model: '模型',
+    modelHelp: '正在进行基准测试的视频生成模型。',
     chartConfig: '图表配置',
     runContext: '运行信息',
     compareHistory: '对比历史趋势',
@@ -202,9 +209,12 @@ const STRINGS = {
     },
     date: '运行日期',
     xAxis: 'X 轴指标',
+    xAxisHelp:
+      '图表 X 轴显示的指标。延迟取每个部署在并发 1 下有效视频的中位数，从提交请求算到下载完媒体。',
     xUnmeasured: '尚未测量',
     xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
     yAxis: 'Y 轴指标',
+    yAxisHelp: '图表 Y 轴显示的指标。成本类指标按参与计算的 GPU 估算 TCO；能耗只统计 GPU 板卡。',
     stepsUnit: '步',
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
@@ -244,19 +254,21 @@ const VideoResultsTable = dynamic(() => import('./VideoResultsTable'), {
 function MetricSelect({
   id,
   label,
+  tooltip,
   value,
   groups,
   onValueChange,
 }: {
   id: string;
   label: string;
+  tooltip: string;
   value: string;
   groups: SearchableSelectGroup[];
   onValueChange: (value: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <div className="flex min-w-0 flex-col space-y-1.5">
+      <LabelWithTooltip htmlFor={id} label={label} tooltip={tooltip} />
       <SearchableSelect
         triggerId={id}
         triggerTestId={id}
@@ -496,7 +508,8 @@ export default function VideoDashboard({
       label:
         listed.filter((other) => other.model === model).length > 1
           ? workloadSummary(point, s.stepsUnit)
-          : model,
+          : modelLabel(model),
+      icon: <LogoImage logo={modelLogo(model)} />,
     }));
   }, [options.workloads, points, namedPoints, s]);
   const allCells = [...projection.cells, ...projection.overlayCells];
@@ -518,6 +531,7 @@ export default function VideoDashboard({
       deploymentCells.flatMap(({ metadata }) => (metadata.engine ? [metadata.engine] : [])),
     ),
   ].toSorted((a, b) => engineSort(a) - engineSort(b));
+  const engineControl = options.engines.length > 1 || state.engine !== null;
   const compareConfigs = projection.state.configs;
   // Chip Config plots earlier runs, so their popovers open cells outside the as-of set.
   const detailPool = [...deploymentCells, ...projection.history];
@@ -655,8 +669,13 @@ export default function VideoDashboard({
   const csvUrl = `${apiUrl}&format=csv`;
   const heading = (
     <div className="min-w-0 pr-0 md:pr-64">
-      <Heading as="h2" level="card" id="video-results-chart-title">
-        {model} · {RESULTS_Y_METRICS[state.yMetric].label[locale]}
+      <Heading
+        as="h2"
+        level="card"
+        id="video-results-chart-title"
+        logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
+      >
+        {modelLabel(model)} {RESULTS_Y_METRICS[state.yMetric].label[locale]}
         {/* A phone leaves the x metric to the axis title right under the plot. */}
         <span className="max-md:hidden">
           <HeadingQualifier>
@@ -745,54 +764,75 @@ export default function VideoDashboard({
                 }
                 headingAs="h1"
               />
-              <div className={styles.controls}>
+              {/* The inference card's rows: Benchmark Config, Chart Config beside Compare history, Run context. */}
+              <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
                 <ControlPanel
                   legend={s.benchmarkConfig}
-                  className={styles.benchmarkConfig}
+                  className="lg:col-span-12"
                   data-testid="results-benchmark-config"
                 >
-                  <MetricSelect
-                    id="results-workload"
-                    label={s.model}
-                    value={projection.state.workload ?? ''}
-                    groups={[{ label: '', options: workloadOptions }]}
-                    onValueChange={(workload) => {
-                      if (workload === projection.state.workload) return;
-                      track('video_results_workload_selected', { workload });
-                      // Run, pinned point, chip configs and workload filters (including
-                      // retired URL filters) belong to the previous workload.
-                      update({
-                        // The readable slug when it selects this workload, else its point ID.
-                        workload:
-                          options.workloads.find((option) => option.key === workload)?.slug ??
-                          workload,
-                        model: null,
-                        resolution: null,
-                        duration: null,
-                        mode: null,
-                        steps: null,
-                        engine: null,
-                        date: null,
-                        run: null,
-                        point: null,
-                        configs: [],
-                        compareFrom: null,
-                        compareTo: null,
-                      });
-                    }}
-                  />
-                  <PrecisionSelector
-                    id="results-precision"
-                    data-testid="results-precision"
-                    value={projection.precisions}
-                    availablePrecisions={options.precisions}
-                    onChange={(precisions) => {
-                      track('video_results_precision_selected', {
-                        precision: precisions.join(','),
-                      });
-                      updateSeries({ precisions });
-                    }}
-                  />
+                  <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:grid-cols-3">
+                    <div className="col-span-2 flex min-w-0 flex-col space-y-1.5">
+                      <LabelWithTooltip
+                        htmlFor="results-workload"
+                        label={s.model}
+                        tooltip={s.modelHelp}
+                      />
+                      <MultiSelect
+                        triggerId="results-workload"
+                        triggerTestId="results-workload"
+                        options={workloadOptions}
+                        value={
+                          projection.state.workload === null ? [] : [projection.state.workload]
+                        }
+                        placeholder={s.model}
+                        minSelections={1}
+                        maxSelections={1}
+                        showClearAll={false}
+                        searchable={false}
+                        plainSelectedText
+                        showSelectionSummary={false}
+                        onChange={([workload]) => {
+                          if (!workload || workload === projection.state.workload) return;
+                          track('video_results_workload_selected', { workload });
+                          // Run, pinned point, chip configs and workload filters (including
+                          // retired URL filters) belong to the previous workload.
+                          update({
+                            // The readable slug when it selects this workload, else its point ID.
+                            workload:
+                              options.workloads.find((option) => option.key === workload)?.slug ??
+                              workload,
+                            model: null,
+                            resolution: null,
+                            duration: null,
+                            mode: null,
+                            steps: null,
+                            engine: null,
+                            date: null,
+                            run: null,
+                            point: null,
+                            configs: [],
+                            compareFrom: null,
+                            compareTo: null,
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="col-span-2 min-w-0 md:col-span-1">
+                      <PrecisionSelector
+                        id="results-precision"
+                        data-testid="results-precision"
+                        value={projection.precisions}
+                        availablePrecisions={options.precisions}
+                        onChange={(precisions) => {
+                          track('video_results_precision_selected', {
+                            precision: precisions.join(','),
+                          });
+                          updateSeries({ precisions });
+                        }}
+                      />
+                    </div>
+                  </div>
                 </ControlPanel>
                 <MobileControlSection
                   label={s.secondaryControls}
@@ -802,85 +842,96 @@ export default function VideoDashboard({
                 >
                   <ControlPanel
                     legend={s.chartConfig}
-                    className={styles.chartConfig}
+                    className="lg:col-span-8"
                     data-testid="results-chart-config"
                   >
-                    <MetricSelect
-                      id="results-x-metric"
-                      label={s.xAxis}
-                      value={xMetric}
-                      groups={[
-                        {
-                          label: '',
-                          options: RESULTS_X_METRIC_KEYS.filter(
-                            (metric) => plottedXMetric(metric, chipHistory) === metric,
-                          ).map((metric) => ({
-                            value: metric,
-                            label: resultsMetricLabel(RESULTS_X_METRICS[metric], locale),
-                          })),
-                        },
-                        {
-                          label: s.xUnmeasured,
-                          heading: (
-                            <span data-testid="results-x-unmeasured">
-                              {s.xUnmeasured}
-                              {s.xUnmeasuredMetrics.map((metric) => (
-                                <span key={metric} className="mt-1 block font-normal opacity-70">
-                                  {metric}
-                                </span>
-                              ))}
-                            </span>
-                          ),
-                          options: [],
-                        },
-                      ]}
-                      onValueChange={(value) =>
-                        update({ xMetric: value as ResultsState['xMetric'] })
-                      }
-                    />
-                    <MetricSelect
-                      id="results-y-metric"
-                      label={s.yAxis}
-                      value={state.yMetric}
-                      groups={[
-                        {
-                          label: '',
-                          options: RESULTS_Y_METRIC_KEYS.map((metric) => ({
-                            value: metric,
-                            label: resultsMetricLabel(RESULTS_Y_METRICS[metric], locale),
-                          })),
-                        },
-                      ]}
-                      onValueChange={(value) =>
-                        update({ yMetric: value as ResultsState['yMetric'] })
-                      }
-                    />
-                    {(options.engines.length > 1 || state.engine !== null) && (
-                      <div className="flex min-w-0 flex-col gap-1.5">
-                        <LabelWithTooltip label={s.engine} tooltip={s.engineHelp} />
-                        <SegmentedToggle
-                          role="group"
-                          value={state.engine ?? 'best'}
-                          options={[
-                            { value: 'best', label: s.bestEngine },
-                            ...options.engines.map((engine) => ({
-                              value: engine,
-                              label: engineLabel(engine),
+                    <div
+                      className={cn(
+                        'grid min-w-0 items-start gap-3',
+                        engineControl
+                          ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
+                          : 'sm:grid-cols-2',
+                      )}
+                    >
+                      <MetricSelect
+                        id="results-x-metric"
+                        label={s.xAxis}
+                        tooltip={s.xAxisHelp}
+                        value={xMetric}
+                        groups={[
+                          {
+                            label: '',
+                            options: RESULTS_X_METRIC_KEYS.filter(
+                              (metric) => plottedXMetric(metric, chipHistory) === metric,
+                            ).map((metric) => ({
+                              value: metric,
+                              label: resultsMetricLabel(RESULTS_X_METRICS[metric], locale),
                             })),
-                          ]}
-                          onValueChange={(value) => {
-                            track('video_results_engine_selected', { engine: value });
-                            updateSeries({ engine: value === 'best' ? null : value });
-                          }}
-                          ariaLabel={s.engine}
-                          testId="results-engine"
-                        />
-                      </div>
-                    )}
+                          },
+                          {
+                            label: s.xUnmeasured,
+                            heading: (
+                              <span data-testid="results-x-unmeasured">
+                                {s.xUnmeasured}
+                                {s.xUnmeasuredMetrics.map((metric) => (
+                                  <span key={metric} className="mt-1 block font-normal opacity-70">
+                                    {metric}
+                                  </span>
+                                ))}
+                              </span>
+                            ),
+                            options: [],
+                          },
+                        ]}
+                        onValueChange={(value) =>
+                          update({ xMetric: value as ResultsState['xMetric'] })
+                        }
+                      />
+                      <MetricSelect
+                        id="results-y-metric"
+                        label={s.yAxis}
+                        tooltip={s.yAxisHelp}
+                        value={state.yMetric}
+                        groups={[
+                          {
+                            label: '',
+                            options: RESULTS_Y_METRIC_KEYS.map((metric) => ({
+                              value: metric,
+                              label: resultsMetricLabel(RESULTS_Y_METRICS[metric], locale),
+                            })),
+                          },
+                        ]}
+                        onValueChange={(value) =>
+                          update({ yMetric: value as ResultsState['yMetric'] })
+                        }
+                      />
+                      {engineControl && (
+                        <div className="flex min-w-0 flex-col space-y-1.5">
+                          <LabelWithTooltip label={s.engine} tooltip={s.engineHelp} />
+                          <SegmentedToggle
+                            role="group"
+                            value={state.engine ?? 'best'}
+                            options={[
+                              { value: 'best', label: s.bestEngine },
+                              ...options.engines.map((engine) => ({
+                                value: engine,
+                                label: engineLabel(engine),
+                              })),
+                            ]}
+                            onValueChange={(value) => {
+                              track('video_results_engine_selected', { engine: value });
+                              updateSeries({ engine: value === 'best' ? null : value });
+                            }}
+                            ariaLabel={s.engine}
+                            testId="results-engine"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </ControlPanel>
                   <ControlPanel
                     legend={s.compareHistory}
-                    className={styles.compareHistory}
+                    className="lg:col-span-4"
                     data-testid="results-compare-history"
                   >
                     <div className="grid min-w-0 gap-3">
@@ -955,7 +1006,7 @@ export default function VideoDashboard({
                   </ControlPanel>
                   <ControlPanel
                     legend={s.runContext}
-                    className={styles.runContext}
+                    className="lg:col-span-12"
                     data-testid="results-run-context"
                   >
                     <div className={RUN_CONTEXT_GRID}>

@@ -507,7 +507,7 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(hardwarePoints('h200').length).toBeGreaterThan(0));
     expect(hardwarePoints('b200')).toHaveLength(0);
     expect(isVisible(get('[data-testid="results-benchmark-config"]'))).toBe(true);
-    expect(text('#results-workload')).toContain('MiniMaxAI/MiniMax-H3');
+    expect(text('#results-workload')).toContain('MiniMax H3');
     click(get('#results-workload'));
     click(await eventually(() => contains('[role="option"]', 'Wan-AI/Wan2.2-T2V-A14B-Diffusers')));
     await eventually(() => {
@@ -704,8 +704,11 @@ describe('VideoGenX Results', () => {
         observation.videoSecondsPerHour = 400;
       },
     });
-    expect(text('#video-results-chart-title')).toContain(
-      'Video-seconds per $1 TCO vs. Median latency per clip',
+    expect(text('#video-results-chart-title')).toBe(
+      'MiniMax H3 Video-seconds per $1 TCO vs. Median latency per clip',
+    );
+    expect(get('#video-results-chart-title img').getAttribute('src')).toBe(
+      '/logos/minimax-color.svg',
     );
     await eventually(() =>
       expect(text('[data-testid="video-results-chart"] .x-axis-label')).toBe(
