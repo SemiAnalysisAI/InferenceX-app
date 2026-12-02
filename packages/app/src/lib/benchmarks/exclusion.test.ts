@@ -678,7 +678,7 @@ describe('resolveExclusionToggle', () => {
   });
 });
 
-describe('engine lock once the selection holds one engine', () => {
+describe('engine guard applies per SKU only', () => {
   const engineEx = buildExclusion([
     {
       suffix: null,
@@ -688,36 +688,21 @@ describe('engine lock once the selection holds one engine', () => {
       participatingFamilies: ['vllm', 'sglang'],
     },
   ]);
-  const all = new Set(['b200_sglang', 'b300_sglang', 'gb300_dynamo-vllm', 'gb300_dynamo-sglang']);
+  const all = new Set(['gb200_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_dynamo-sglang']);
 
-  it('allows another engine on a different SKU while the selection is mixed', () => {
-    const prev = new Set(['b200_sglang', 'gb300_dynamo-vllm']);
-    expect(resolveExclusionToggle(prev, 'b300_sglang', all, engineEx).kind).not.toBe('block');
-  });
-
-  it('blocks SGLang on any SKU once only vLLM is left', () => {
+  it('blocks SGLang on the SKU that already shows vLLM', () => {
     const prev = new Set(['gb300_dynamo-vllm']);
-    expect(resolveExclusionToggle(prev, 'b200_sglang', all, engineEx)).toEqual({
+    expect(resolveExclusionToggle(prev, 'gb300_dynamo-sglang', all, engineEx)).toEqual({
       kind: 'block',
       attempted: 'sglang',
       existing: 'vllm',
     });
   });
 
-  it('ignores engines outside the guard when deciding the selection is single-engine', () => {
-    const prev = new Set(['gb300_dynamo-sglang', 'mi355x_tilert']);
-    const items = new Set([...prev, 'vr-nvl72_dynamo-vllm']);
-    expect(resolveExclusionToggle(prev, 'vr-nvl72_dynamo-vllm', items, engineEx).kind).toBe(
+  it('allows SGLang on another SKU when only vLLM is selected', () => {
+    const prev = new Set(['gb300_dynamo-vllm']);
+    expect(resolveExclusionToggle(prev, 'gb200_dynamo-sglang', all, engineEx).kind).not.toBe(
       'block',
     );
-  });
-
-  it('does not lock exclusions that are not engine guards', () => {
-    const plain = buildExclusion([{ suffix: null, scope: 'hardware' }]);
-    const prev = new Set(['gb300_vllm']);
-    expect(
-      resolveExclusionToggle(prev, 'b200_sglang', new Set(['gb300_vllm', 'b200_sglang']), plain)
-        .kind,
-    ).not.toBe('block');
   });
 });

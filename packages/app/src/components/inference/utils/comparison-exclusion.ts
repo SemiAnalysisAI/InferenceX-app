@@ -93,7 +93,7 @@ const officialKey = (key: string) =>
 
 /**
  * The exclusion the chart legend applies: overlay keys (`overlay:<hwKey>`) are judged as their
- * official key, and every rule flag (such as the single-engine lock) carries over.
+ * official key.
  */
 export function overlayAwareExclusion(exclusion: Exclusion | null): Exclusion | null {
   if (!exclusion) return null;
