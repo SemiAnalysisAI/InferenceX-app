@@ -18,12 +18,14 @@ import {
   fakeLayout,
   findContaining,
   get,
+  hover,
   intercept,
   isVisible,
   observeRequests,
   render,
   searchParam,
   select,
+  unhover,
   type FetchRoute,
   type InterceptedRequest,
 } from '@/test/dom';
@@ -764,16 +766,23 @@ describe('VideoGenX Results', () => {
         value.classList.contains('text-success'),
       ),
     ).toEqual([false, true, false, false]);
-    // A row clicked after the finish ends the race, so the ring on its deployment shows.
-    click(get('[data-testid="results-race-row"][data-hardware="h200"]'));
-    await eventually(() =>
-      expect(rings()).toEqual([datum<{ key: string }>(hardwarePoints('h200')[0]).key]),
-    );
-    click(get('[data-testid="results-race-row"][data-hardware="h200"]'));
+    // With every lane finished the chart draws its usual marks again while the rail keeps the
+    // times: the leader's line is named, and a hovered row's deployment is ringed.
+    const h200 = get('[data-testid="results-race-row"][data-hardware="h200"]');
+    const h200Ring = [datum<{ key: string }>(hardwarePoints('h200')[0]).key];
+    await eventually(() => expect(pills()).toEqual(['B200']));
+    hover(h200);
+    await eventually(() => expect(rings()).toEqual(h200Ring));
+    unhover(h200);
     const race = async () => {
       click(replay());
       await eventually(() => expect(pills()).toEqual([]));
     };
+    // A row clicked mid-race ends the race, so the ring on its deployment shows.
+    await race();
+    click(h200);
+    await eventually(() => expect(rings()).toEqual(h200Ring));
+    click(h200);
     await race();
     click(contains('button', '4', get('[data-testid="results-race-gpus"]')));
     await eventually(() => expect(pills()).toEqual(['B200']));

@@ -241,13 +241,22 @@ const raceTotal = (board: RaceBoard): number =>
   Math.max(board.clipSeconds ?? 0, ...raceRows(board).map((row) => row.p50 ?? 0));
 
 /** Keys of the rows done by `elapsed`, in every tier. */
-export function finishers(board: RaceBoard, elapsed: number | null): Set<string> {
+function finishers(board: RaceBoard, elapsed: number | null): Set<string> {
   return new Set(
     raceRows(board).flatMap((row) =>
       elapsed !== null && row.p50 !== null && row.p50 <= elapsed ? [row.key] : [],
     ),
   );
 }
+
+/**
+ * What a running race tells the chart: the rows done by `elapsed`, whose lines show while the rest
+ * wait faded. Null before a race and once its last lane has finished, when the race is over for
+ * the chart: it draws its usual marks again, while the rail keeps every finish time until the
+ * clock is reset.
+ */
+export const runningFinishers = (board: RaceBoard, elapsed: number | null): Set<string> | null =>
+  elapsed === null || elapsed >= raceTotal(board) ? null : finishers(board, elapsed);
 
 const seconds = (value: number) =>
   value >= 100 ? `${Math.round(value)} s` : `${value.toFixed(1)} s`;

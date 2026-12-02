@@ -81,8 +81,8 @@ import {
   type ResultsChartSeries,
 } from './results-chart';
 import {
-  finishers,
   namedPrecision,
+  runningFinishers,
   TIER_PHRASES,
   VideoRaceRail,
   type RaceClock,
@@ -882,7 +882,8 @@ function ResultsChart({
   const focus = selected !== null && rows.has(selected) ? selected : null;
   const selectRow = useCallback(
     (key: string | null) => {
-      // A row picked during or after a race ends it: a race shows no ring, limit or row numbers.
+      // A row picked during or after a race ends it: a running race shows no ring or limit, and
+      // the rail no row numbers while it shows times.
       clock.reset();
       writeStage({ ...parseStage(location.search), raceRow: key });
     },
@@ -1124,11 +1125,12 @@ function ResultsChart({
     },
     [redraw],
   );
-  // A race fades each line until its row finishes, which redraws a few times a race, not per frame.
+  // A running race fades each line until its row finishes, which redraws a few times a race, not
+  // per frame. The chart leaves the race when its last lane finishes, with no reset to wait for.
   useEffect(() => {
     const sync = () => {
       const elapsed = board.metric === 'interactivity' ? clock.read() : null;
-      const done = elapsed === null ? null : finishers(board, elapsed);
+      const done = runningFinishers(board, elapsed);
       // Rows only ever finish during a race, so a count that holds means nothing changed.
       if ((done?.size ?? -1) === (finished.current?.size ?? -1)) return;
       finished.current = done;

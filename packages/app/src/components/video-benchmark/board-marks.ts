@@ -32,7 +32,7 @@ export interface FocusMarks {
   asked: ReadonlySet<string>;
   /** Series named while nothing is asked, each tier leader's; null names every series. */
   named: ReadonlySet<string> | null;
-  /** During a race, the series whose row has finished; the others wait faded. */
+  /** While a race runs, the series whose row has finished; the others wait faded. */
   finished: ReadonlySet<string> | null;
   /** The deployment each asked row is ranked at. */
   rings: readonly { point: string; color: string; dashed: boolean }[];

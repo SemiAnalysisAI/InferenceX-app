@@ -653,12 +653,14 @@ one.
 Race one clip (Interactivity, Chart view) replays one clip in every lane of every tier at its
 measured p50 at 4× speed, with one real-time lane above the tiers; the race clock appears once
 it starts. Each chart line stays faded until its row finishes, and no line carries a pill
-during a race. Each tier's official #1 takes the winner's colour, even when an unofficial row
-finishes first. A new metric, GPU count or set of rows, the Table view, a PNG export, and a
-click on a row or on a chart point that selects one, end the race, running or finished: no
-line stays faded and the leaders' pills return. A row clicked during or after a race is
+while a race runs. Each tier's official #1 takes the winner's colour, even when an unofficial row
+finishes first. Once the last lane has finished, the chart draws its usual marks again (the
+leaders' pills, and the ring and compute limit of a hovered or selected row), while the rail
+keeps every finish time and offers Race again. A new metric, GPU count or set of rows, the Table view, a PNG export, and a
+click on a row or on a chart point that selects one, end the race, running or finished: the
+rail shows its values again, no line stays faded and the leaders' pills return. A row clicked during or after a race is
 always selected, never cleared, so its ring, its compute limit and, on a phone, its numbers
-show. Hovering during a race brings no line forward. Reduced motion, read when the race starts, jumps to the finish. The
+show. Hovering while a race runs brings no line forward. Reduced motion, read when the race starts, jumps to the finish. The
 export ends the race before the image is made, so every ratio shows the ranked board: Auto
 clones the page, and 16:9 and 1:1 redraw the chart. The race is presentation only. The controls record
 `video_results_race_metric_changed`, `video_results_race_gpus_changed` (`gpu_count`, null
@@ -680,7 +682,7 @@ for Best), `video_results_race_started` (`gpu_count`) and `video_results_race_ro
 
 算力上限是计算值而非测量值：解码视频秒数 × 参与计算的 GPU 数 × 该 GPU 的 BF16 稠密峰值算力（`lib/catalog/dense-bf16.ts` 中的 `DENSE_BF16_TFLOPS`，GPU 规格页也读取这份数据）÷（该工作负载每条视频的 transformer PFLOP × 1000）。`TRANSFORMER_PFLOP` 目前只有一项：MiniMax-H3，1344×768、124 帧、49 步，172.5 PFLOP。它按每个去噪步一次 transformer 前向计算，不含 classifier-free guidance、文本编码器和 VAE；部署若跳过了已计入的那部分 transformer 计算，就可能超过上限，此时悬停卡片写「超过其 0.539× 算力上限（计算值）」，而不显示超过 100% 的比例。只有 BF16 的行有上限，因为其他精度的峰值算力不同。其他工作负载以及 GPU 规格页未列出的硬件（如 A100）没有上限，指定运行的行也不带上限。
 
-「竞速生成一段视频」仅在交互性下的图表视图中提供：以 4 倍速按各行实测 p50 在每个精度档的每条赛道上回放一段视频的生成过程，并在各精度档上方附一条实时赛道；开始后显示竞速计时。每条曲线在对应行完成前保持变淡，竞速期间所有曲线都不带系列标签。每个精度档的正式第 1 名都以胜出者的颜色显示，即使非官方行先完成也是如此。更换指标、GPU 数或参与排名的行，切换到表格视图，导出 PNG，点击某一行或点击能选中某一行的数据点，都会结束竞速，无论竞速正在进行还是已经跑完：曲线不再变淡，各精度档第 1 名的系列标签恢复显示。竞速期间或跑完后点击某一行总是选中该行，不会取消选中，因此它的圆圈、算力上限以及手机上的行详情随即显示。竞速期间悬停不会突出任何曲线。开启减少动态效果时（每次开始时读取）直接显示结果。导出会先结束竞速再生成图片，因此各种比例的 PNG 都显示排名后的排行榜：「自动」比例复制页面，16:9 和 1:1 重新绘制图表。竞速只影响展示。控件记录 `video_results_race_metric_changed`、`video_results_race_gpus_changed`（`gpu_count`，「最优」时为 null）、`video_results_race_started`（`gpu_count`）和 `video_results_race_row_selected` 事件。
+「竞速生成一段视频」仅在交互性下的图表视图中提供：以 4 倍速按各行实测 p50 在每个精度档的每条赛道上回放一段视频的生成过程，并在各精度档上方附一条实时赛道；开始后显示竞速计时。每条曲线在对应行完成前保持变淡，竞速进行期间所有曲线都不带系列标签。每个精度档的正式第 1 名都以胜出者的颜色显示，即使非官方行先完成也是如此。最后一条赛道跑完后，图表恢复平时的标记（各精度档第 1 名的系列标签，以及悬停或选中行的圆圈和算力上限），排行榜仍保留各行的完成用时，并提供「再赛一次」。更换指标、GPU 数或参与排名的行，切换到表格视图，导出 PNG，点击某一行或点击能选中某一行的数据点，都会结束竞速，无论竞速正在进行还是已经跑完：排行榜恢复显示数值，曲线不再变淡，各精度档第 1 名的系列标签恢复显示。竞速期间或跑完后点击某一行总是选中该行，不会取消选中，因此它的圆圈、算力上限以及手机上的行详情随即显示。竞速进行期间悬停不会突出任何曲线。开启减少动态效果时（每次开始时读取）直接显示结果。导出会先结束竞速再生成图片，因此各种比例的 PNG 都显示排名后的排行榜：「自动」比例复制页面，16:9 和 1:1 重新绘制图表。竞速只影响展示。控件记录 `video_results_race_metric_changed`、`video_results_race_gpus_changed`（`gpu_count`，「最优」时为 null）、`video_results_race_started`（`gpu_count`）和 `video_results_race_row_selected` 事件。
 
 ## Touch screens and phones
 
