@@ -54,19 +54,33 @@ export function isQueueing(p: Pick<VideoPoint, 'concurrency' | 'replicas'>): boo
   return (p.concurrency ?? 1) > (p.replicas ?? 1);
 }
 
-/** "TP2 × Ulysses 2"; null unless both splits were recorded. */
-export function serverSplit(p: Pick<VideoPoint, 'server'>): string | null {
+/**
+ * "TP1 × CFG 2 × Ulysses 4"; null unless both splits were recorded. A point carries no
+ * CFG-parallel factor, so `cfg` comes from a reader of the cell's artifact. Factors of one replica
+ * that do not multiply to its GPUs end in "× …": the split is not the whole layout.
+ */
+export function serverSplit(p: Layout, cfg: number | null = null): string | null {
   const tp = p.server?.tp ?? null;
   const ulysses = p.server?.ulysses ?? null;
-  return tp !== null && ulysses !== null ? `TP${tp} × Ulysses ${ulysses}` : null;
+  if (tp === null || ulysses === null) return null;
+  const partial =
+    p.participating !== null &&
+    (p.replicas ?? 1) === 1 &&
+    tp * (cfg ?? 1) * ulysses !== p.participating;
+  return [
+    `TP${tp}`,
+    ...(cfg === null ? [] : [`CFG ${cfg}`]),
+    `Ulysses ${ulysses}`,
+    ...(partial ? ['…'] : []),
+  ].join(' × ');
 }
 
 /** "4 GPU · TP2 × Ulysses 2", plus the replica count when more than one. */
-export function layoutLabel(p: Layout, locale: 'en' | 'zh'): string {
+export function layoutLabel(p: Layout, locale: 'en' | 'zh', cfg: number | null = null): string {
   const parts: string[] = [];
   if (p.participating !== null)
     parts.push(locale === 'zh' ? `${p.participating} 张 GPU` : `${p.participating} GPU`);
-  const split = serverSplit(p);
+  const split = serverSplit(p, cfg);
   if (split !== null) parts.push(split);
   if (p.replicas !== null && p.replicas > 1)
     parts.push(locale === 'zh' ? `${p.replicas} 个副本` : `${p.replicas} replicas`);

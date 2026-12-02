@@ -669,12 +669,14 @@ const unit = (value: string, suffix: string): string =>
 
 /** Only recorded parts are listed; a "?" placeholder reads as broken data. */
 function deploymentText(point: DetailPoint, replicas: string | null, s: Strings): string {
-  const split = [
-    typeof point.server?.tp === 'number' ? `TP${point.server.tp}` : null,
-    typeof point.server?.ulysses === 'number' ? `Ulysses ${point.server.ulysses}` : null,
-  ]
-    .filter(Boolean)
-    .join(' × ');
+  const split =
+    serverSplit(point) ??
+    [
+      typeof point.server?.tp === 'number' ? `TP${point.server.tp}` : null,
+      typeof point.server?.ulysses === 'number' ? `Ulysses ${point.server.ulysses}` : null,
+    ]
+      .filter(Boolean)
+      .join(' × ');
   return (
     [split, replicas, point.server?.attention ? s.attention(point.server.attention) : null]
       .filter(Boolean)
