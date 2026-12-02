@@ -395,7 +395,7 @@ describe('history projection version', () => {
       // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
       // power document whose verdict is true, and entries no longer carry clipsGpuHour, so entries
       // recorded under 9 must be projected again.
-      sources: '83213855f2e7ebb21b0354c6bc1970bf59856bbd4cdde9e638ce43bf395a241c',
+      sources: '9d0b22bca5a2af534327c24f9d70f0044c627a4493b4b2cb60c178e27e30fdfc',
     });
   });
 });

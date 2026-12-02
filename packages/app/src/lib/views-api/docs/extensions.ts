@@ -509,16 +509,16 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '记录的引擎名称（如 sglang 或 vllm-omni），与 runtime revision 分开。将数据点、运行和芯片配置限定为该引擎，不会改变所选的工作负载。',
   ],
   r_prec: [
-    'Comma-separated weight precisions, such as bf16 or bf16,fp8, matching the inference view’s precisions and the AgentX i_prec selector. Omitted, it resolves to bf16, the Diffusers reference’s precision, plus any precision of the unofficialrun cells. Unknown values are dropped; when no picked precision has cells, the first available one is used. Narrows cells, runs, chip configs and the workload mix, never which workload is selected. params.precisions returns the resolved list and options.precisions the selected workload’s precisions. Each precision is its own deployment and chart line. Best ranks engines within each shown precision, never across precisions, and a hardware with BF16 cells takes its clip from them.',
-    '以逗号分隔的权重精度，如 bf16 或 bf16,fp8，与 inference 视图的 precisions 及 AgentX 的 i_prec 选择器一致。省略时解析为 bf16（Diffusers 参考视频的精度），再加上 unofficialrun 数据点的精度。未知取值会被忽略；所选精度都没有数据点时使用第一个可用精度。只筛选数据点、运行、芯片配置和工作负载构成，不会改变所选的工作负载。params.precisions 返回解析后的列表，options.precisions 返回所选工作负载已有的精度。每种精度都是独立的部署和图表曲线。「最优」在每种已显示精度内分别评选引擎，不跨精度比较；有 BF16 数据点的硬件从中选取代表视频。',
+    'Comma-separated weight precisions, such as bf16 or bf16,fp8, matching the inference view’s precisions and the AgentX i_prec selector. Omitted, it resolves to bf16, the Diffusers reference’s precision, plus any precision of the unofficialrun cells. Unknown values are dropped; when no picked precision has cells, the first available one is used. Narrows cells, runs, chip configs and the workload mix, never which workload is selected. params.precisions returns the resolved list and options.precisions the selected workload’s precisions. Each precision is its own deployment and chart line. Best ranks engines within each shown precision, never across precisions. A hardware never plots two engines: its BF16 winner, else its first precision’s, sets the engine every precision draws. A hardware with BF16 cells takes its clip from them.',
+    '以逗号分隔的权重精度，如 bf16 或 bf16,fp8，与 inference 视图的 precisions 及 AgentX 的 i_prec 选择器一致。省略时解析为 bf16（Diffusers 参考视频的精度），再加上 unofficialrun 数据点的精度。未知取值会被忽略；所选精度都没有数据点时使用第一个可用精度。只筛选数据点、运行、芯片配置和工作负载构成，不会改变所选的工作负载。params.precisions 返回解析后的列表，options.precisions 返回所选工作负载已有的精度。每种精度都是独立的部署和图表曲线。「最优」在每种已显示精度内分别评选引擎，不跨精度比较。同一硬件不会绘制两个引擎：BF16 的胜者（没有 BF16 时为第一种精度的胜者）决定各精度所画的引擎。有 BF16 数据点的硬件从中选取代表视频。',
   ],
   r_compare: [
     'Retired engine comparison, accepted but ignored. Each hardware plots the lossless series with the largest Pareto frontier area, or the r_engine series.',
     '已停用的引擎对比参数，仍可传入但会被忽略。每种硬件只绘制 Pareto 前沿面积最大的无损曲线，或 r_engine 指定引擎的曲线。',
   ],
   r_lossy: [
-    'Lossy optimizations: 1 also plots series whose declared optimizations skip or approximate computation, such as cross-step caching or sparse attention. They never compete for a hardware’s default series. Presentation only.',
-    '有损优化：为 1 时同时绘制声明了跳过或近似部分计算的优化（例如跨步 cache 或稀疏注意力）的曲线。这些曲线不参与每种硬件默认曲线的评选。仅影响展示。',
+    'Lossy optimizations: 1 also plots series whose declared optimizations skip or approximate computation, such as cross-step caching or sparse attention. They never compete for a hardware’s default series and show only for the engine that hardware plots. Presentation only.',
+    '有损优化：为 1 时同时绘制声明了跳过或近似部分计算的优化（例如跨步 cache 或稀疏注意力）的曲线。这些曲线不参与每种硬件默认曲线的评选，且只显示该硬件所画引擎的曲线。仅影响展示。',
   ],
   r_date: [
     'As-of execution date, YYYY-MM-DD; never publication date. Each official deployment shows its latest run measured on or before this date; named-run overlays are not filtered. runs lists every official run of the workload and run names the selected one.',

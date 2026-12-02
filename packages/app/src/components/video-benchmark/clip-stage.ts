@@ -280,8 +280,8 @@ export const configId = (p: VideoPoint, namedRun?: string) =>
 
 /**
  * The configs the Compare row plays: each hardware's opening deployment, then the opening of each
- * other precision's own Best line in the same run channel (`precisionOpenings`), whatever engine
- * wins it, then each drawn lossy config at its lower-median latency deployment as a lead's opening
+ * other precision's own Best line in the same run channel (`precisionOpenings`), which draws that
+ * GPU's one engine, then each drawn lossy config at its lower-median latency deployment as a lead's opening
  * is. Each must be able to have clips.
  */
 export function compareConfigs(
@@ -310,17 +310,6 @@ export function compareConfigs(
       return byLatency[Math.floor((byLatency.length - 1) / 2)];
     }),
   ];
-}
-
-/** The engine a config names in the Compare row: its own, when it differs from its hardware's opening's. */
-export function configEngine(
-  p: VideoPoint,
-  openings: readonly VideoPoint[],
-  namedRun?: string,
-): string | null {
-  const opening = openings.find((o) => channelId(o, namedRun) === channelId(p, namedRun));
-  const engine = p.results?.engine ?? null;
-  return opening && engine !== (opening.results?.engine ?? null) ? engine : null;
 }
 
 /** The subject's speed against its pair, rounded to the two decimals the readout shows. */

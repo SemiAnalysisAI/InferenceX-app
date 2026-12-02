@@ -372,6 +372,19 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
 const values = <T extends string | number>(items: (T | null)[]) => [
   ...new Set(items.filter((x): x is T => x !== null)),
 ];
+/**
+ * Chip configs in selection order, keeping only the first selected engine on each GPU, so
+ * Chip config history never puts two serving engines on one GPU.
+ */
+export function oneEnginePerGpu<T extends { point: VideoPoint }>(configs: readonly T[]): T[] {
+  const engines = new Map<string | null, string | null>();
+  return configs.filter(({ point }) => {
+    const engine = point.results?.engine ?? null;
+    if (!engines.has(point.hardwareKey)) engines.set(point.hardwareKey, engine);
+    return engines.get(point.hardwareKey) === engine;
+  });
+}
+
 /** Newest cell per workload, hardware, deployment and concurrency; engines never replace each other. */
 const latest = (input: VideoPoint[]) =>
   [...Map.groupBy(input, (point) => point.workloadKey).values()].flatMap(latestVideoCells);
@@ -493,7 +506,9 @@ export function resultProjection(
     .map(([key, point]) => ({ key, point }))
     .toSorted((a, b) => compareDeployments(a.point, b.point) || a.key.localeCompare(b.key));
   // A key this workload does not offer (an old share link) compares nothing, so the run shows.
-  const configs = state.configs.filter((key) => chipConfigs.some((config) => config.key === key));
+  const configs = oneEnginePerGpu(
+    state.configs.flatMap((key) => chipConfigs.filter((config) => config.key === key)),
+  ).map(({ key }) => key);
   const comparedRuns = Map.groupBy(
     official.filter((p) => {
       const date = p.observedAt?.slice(0, 10) ?? '';

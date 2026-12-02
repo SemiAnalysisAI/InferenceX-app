@@ -21,7 +21,6 @@ import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { cn } from '@/lib/shared/utils';
 import {
   compareConfigs,
-  configEngine,
   configId,
   defaultPairing,
   mayHaveClips,
@@ -679,17 +678,14 @@ export default function VideoResultsClips({
   const configs = compareConfigs(opening, drawn, unofficialRun, precisionOpenings);
   const nextHardware = next.subject?.point.hardwareKey ?? '';
   const active = next.subject && configId(next.subject.point, unofficialRun);
-  const configLabel = (p: VideoPoint) => {
-    const engine = configEngine(p, opening, unofficialRun);
-    return [
+  const configLabel = (p: VideoPoint) =>
+    [
       hardwareLabel(p.hardwareKey ?? ''),
       variantLabel(p),
-      engine && engineLabel(engine),
       !diagnostic && unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
     ]
       .filter(Boolean)
       .join(' · ');
-  };
   const pickConfig = (p: VideoPoint) => {
     track('video_results_compare_selected', {
       subject: configId(p, unofficialRun),

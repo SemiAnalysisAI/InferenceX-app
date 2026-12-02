@@ -48,6 +48,11 @@ const run = (id: string, runId: string, observedAt: string, hardwareKey = 'h200'
   hardwareKey,
 });
 
+const engineRun = (id: string, engine: string, hardwareKey = 'h200') => ({
+  ...run(id, '300', '2026-11-03T05:00:00Z', hardwareKey),
+  results: { ...eligible.results!, engine },
+});
+
 describe('VideoGenX results contract', () => {
   it('uses one complete 20-clip C1 workload, the same ten-sample floor and the requested hardware roster', () => {
     const result = resultProjection(points, state());
@@ -327,6 +332,21 @@ describe('VideoGenX results contract', () => {
       [named],
     ).history;
     expect(overlaid.filter((c) => c.overlay).map((c) => c.point.id)).toEqual(['h200:named']);
+  });
+
+  it('keeps Chip config history to one engine per GPU', () => {
+    const input = [
+      engineRun('h200:sglang', 'sglang'),
+      engineRun('h200:vllm', 'vllm-omni'),
+      engineRun('b200:vllm', 'vllm-omni', 'b200'),
+    ];
+    const { chipConfigs } = resultProjection(input, state());
+    const key = (id: string) => chipConfigs.find(({ point }) => point.id === id)!.key;
+    // The second engine picked on H200 is dropped; another GPU's engine stays.
+    const picked = [key('h200:vllm'), key('h200:sglang'), key('b200:vllm')];
+    const projection = resultProjection(input, { ...state(), configs: picked });
+    expect(projection.state.configs).toEqual([key('h200:vllm'), key('b200:vllm')]);
+    expect(ids(projection.history).toSorted()).toEqual(['b200:vllm', 'h200:vllm']);
   });
 
   it('parses public control keys and preserves explicit zero prices', () => {
