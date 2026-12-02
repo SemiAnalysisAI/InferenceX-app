@@ -59,10 +59,17 @@ function segmentCrosses(a: Spot, b: Spot, box: Box): boolean {
 
 /** Height of the Playing and Baseline badges. */
 export const BADGE_HEIGHT = 16;
-/** Gap between a point's centre and its badge. */
-const BADGE_OFFSET = 12;
 
-/** What a badge should not cover: earlier badges, the points, and the lines. */
+/** A mark's height and the gap between its point's centre and it. */
+interface MarkShape {
+  height: number;
+  offset: number;
+}
+const BADGE: MarkShape = { height: BADGE_HEIGHT, offset: 12 };
+/** One line of data-label text. */
+export const POINT_LABEL: MarkShape = { height: 12, offset: 6 };
+
+/** What a mark should not cover: earlier marks, the points, and the lines. */
 interface MarkObstacles {
   boxes: readonly Box[];
   points: readonly Spot[];
@@ -92,24 +99,20 @@ function covered(box: Box, obstacles: MarkObstacles): number {
 }
 
 /**
- * A badge for the point at `at`: centred above it and shifted sideways to stay inside the plot.
- * It goes below the point instead when the plot's top edge is in the way, or when it would cover
- * less of `obstacles` there: an earlier badge, another point or a line.
+ * A badge, or a point label, for the point at `at`: centred above it and shifted sideways to stay
+ * inside the plot. It goes below the point instead when the plot's top edge is in the way, or when
+ * it would cover less of `obstacles` there: an earlier mark, another point or a line.
  */
-export function badgeBox(
+export function markBox(
   at: Spot,
   width: number,
   plot: { width: number; height: number },
   obstacles: MarkObstacles,
+  { height, offset }: MarkShape = BADGE,
 ): Box {
   const x0 = at.x - width / 2 + labelShift(at.x, width, plot.width);
-  const above = {
-    x0,
-    x1: x0 + width,
-    y0: at.y - BADGE_OFFSET - BADGE_HEIGHT,
-    y1: at.y - BADGE_OFFSET,
-  };
-  const below = { ...above, y0: at.y + BADGE_OFFSET, y1: at.y + BADGE_OFFSET + BADGE_HEIGHT };
+  const above = { x0, x1: x0 + width, y0: at.y - offset - height, y1: at.y - offset };
+  const below = { ...above, y0: at.y + offset, y1: at.y + offset + height };
   if (above.y0 < EDGE) return below;
   if (below.y1 > plot.height - EDGE) return above;
   return covered(below, obstacles) < covered(above, obstacles) ? below : above;
