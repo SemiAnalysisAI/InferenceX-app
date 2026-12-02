@@ -143,11 +143,7 @@ export function videoHistoryEntry(
         const verified = at(bundle.documents.get('serving-smoke.json') ?? null, 'power_verified');
         result.powerVerified = typeof verified === 'boolean' ? verified : null;
         const cells = servingCells(bundle);
-        result.observations = tradeoffPoints({
-          bundle,
-          exportRun: saved.runId,
-          artifact: String(saved.artifact.id),
-        }).map((point) => {
+        result.observations = tradeoffPoints(bundle).map((point) => {
           const cell = cells.find((item) => item.id === point.cellId);
           return {
             results: cell ? resultsEvidence(bundle, cell) : null,

@@ -11,7 +11,6 @@ import {
 } from '@/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
 import { chartedCells } from '@/components/video-benchmark/results-chart';
-import { servingFixture } from '@/components/video-benchmark/serving.fixture';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import {
@@ -19,7 +18,7 @@ import {
   resultsClipEvidence,
   resultsClipPoints,
 } from '@/components/video-benchmark/results-clips';
-import { withQuality, type StoredArtifact } from '@/components/video-benchmark/stored';
+import { withQuality } from '@/components/video-benchmark/stored';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { GET } from './route';
@@ -145,35 +144,6 @@ function historyResponse(req: NextRequest) {
     entries: read.flatMap((item) => item.entries),
     nextPage: read.at(-1)!.nextPage,
   });
-}
-
-function storedServingArtifact(): StoredArtifact {
-  const fixture = servingFixture();
-  fixture.documents.set('manifest.json', fixture.manifest);
-  fixture.documents.set('ci.json', fixture.ci);
-  fixture.checksums.set('manifest.json', 'a'.repeat(64));
-  return {
-    storageVersion: 1,
-    runId: '123',
-    artifact: { id: 456, name: 'published', expired: false, size_in_bytes: 1 },
-    sources: [
-      {
-        id: '123',
-        documents: [...fixture.documents],
-        checksums: [...fixture.checksums],
-        texts: [],
-        assets: [
-          [
-            'gpu/c1/baseline/artifacts/measurement-r001-c001.mp4',
-            {
-              url: 'https://private.test/secret-token',
-              downloadUrl: 'https://private.test/download',
-            },
-          ],
-        ],
-      },
-    ],
-  };
 }
 
 beforeEach(() => {
@@ -432,28 +402,7 @@ describe('VideoGenX view API', () => {
     expect(body.coverage).toEqual({ pagesRead, maxPages: 5, nextPage: null, truncated: false });
   });
 
-  it('keeps the primary legacy artifact and lists an unpublished compare ref', async () => {
-    const saved = storedServingArtifact();
-    source.mockImplementation((req: NextRequest) =>
-      req.nextUrl.searchParams.get('run') === '123'
-        ? Response.json(saved)
-        : new Response(null, { status: 204 }),
-    );
-    const response = await GET(request('run=123&artifact=456&view=tradeoff&compare=789:1011'));
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.params.compare).toEqual(['789:1011']);
-    expect(body.unpublishedCompare).toEqual(['789:1011']);
-    expect(body.serving.map((item: { run: string }) => item.run)).toEqual(['123']);
-    expect(body.points.length).toBeGreaterThan(0);
-  });
-
-  it('retains explicit discovery and reports a media read failure as unavailable', async () => {
-    source.mockImplementation(() => Response.json({ runs: [] }));
-    const discoveryResponse = await GET(request('view=discovery&page=2'));
-    const discovery = await discoveryResponse.json();
-    expect(discovery.discovery).toEqual({ runs: [] });
-    expect(source.mock.calls[0][0].nextUrl.searchParams.get('page')).toBe('2');
+  it('reports a media read failure as unavailable', async () => {
     source.mockImplementation((req: NextRequest) =>
       req.nextUrl.searchParams.get('format') === 'published'
         ? Response.json({ error: 'secret-token' }, { status: 503 })
@@ -466,18 +415,23 @@ describe('VideoGenX view API', () => {
     expect(JSON.stringify(body)).not.toContain('secret-token');
   });
 
-  it('rejects removed views, mixed modes and strips source errors instead of leaking private details', async () => {
+  it('rejects removed views and parameters and strips source errors instead of leaking private details', async () => {
     for (const query of [
       'view=dashboard',
       'view=compare',
+      'view=discovery',
+      'view=results',
+      'view=tradeoff',
+      'run=123',
+      'run=123&artifact=456',
       'v_x=p50Latency',
       'page=2',
-      'run=123&r_tier=h',
       'r_hidden=h100&r_hidden=h200',
     ]) {
       const response = await GET(request(query));
       expect(response.status).toBe(400);
     }
+    expect(source).not.toHaveBeenCalled();
     source.mockImplementation(() =>
       Response.json({ error: 'secret-token https://private.test' }, { status: 503 }),
     );

@@ -14,7 +14,7 @@ entries with an approval receipt matching their original source and checkout.
 Approval is separate from full-sweep or release qualification. The browser never
 publishes a run or generates a clip. The read-only
 `GET /api/v1/views/video?view=overview` returns the same selectors and calculations.
-It is the API's default view; the legacy results, tradeoff and discovery modes remain.
+It is the API's only view.
 
 Comparisons require one complete canonical workload identity, C1, exactly 20
 scheduled clips and at least ten valid samples on every hardware. Model revision,

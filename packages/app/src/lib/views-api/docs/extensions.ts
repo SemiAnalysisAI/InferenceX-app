@@ -323,10 +323,7 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'EP size, default 8 when available, otherwise the first available size.',
     'EP 大小，有 8 时默认选 8，否则选首个可用值。',
   ],
-  phase: [
-    'CollectiveX phase, default decode; video phase: measurement, startup or warmup.',
-    'CollectiveX 阶段，默认 decode；视频阶段为 measurement、startup 或 warmup。',
-  ],
+  phase: ['CollectiveX phase, default decode.', 'CollectiveX 阶段，默认 decode。'],
   modes: [
     'Comma-separated EP mode keys, default every available mode.',
     '以逗号分隔的 EP 模式键，默认选择全部可用模式。',
@@ -340,8 +337,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'EP 操作：pair_period（运行包含该指标时为默认，否则为 roundtrip；连续成对的稳态周期）、roundtrip（单次）、dispatch 或 combine。',
   ],
   yAxis: [
-    'CollectiveX: latency, tokens-per-second, activation-rate or payload-rate. Video: dollar, clipsGpu, secondsGpu, clipsAllocatedGpu, secondsAllocatedGpu or energy.',
-    'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate；视频支持 dollar、clipsGpu、secondsGpu、clipsAllocatedGpu、secondsAllocatedGpu、energy。',
+    'CollectiveX: latency, tokens-per-second, activation-rate or payload-rate.',
+    'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate。',
   ],
   activeSeries: [
     'Comma-separated run-namespaced EP series IDs. Omit for all.',
@@ -361,17 +358,13 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   backend: ['Backend filter; omit for all.', '后端筛选；省略时选择全部。'],
   sku: ['CollectiveX chip SKU filter; default all.', 'CollectiveX 芯片 SKU 筛选，默认 all。'],
-  page: [
-    'Video one-based CI discovery page (view=discovery). The video overview reads the first five published history pages plus the latest source of every older deployment.',
-    '视频 CI 发现页码从 1 开始（view=discovery）。视频 overview 读取前五页已发布历史，并补充更早部署各自的最新来源。',
-  ],
   metric: [
     'View-specific metric key. GPU metrics: power, temperature, clocks, utilization or available AMD metrics.',
     '各视图对应的指标键。GPU 指标支持功耗、温度、时钟、利用率及可用 AMD 指标。',
   ],
   artifact: [
-    'GPU metric artifact name, or <artifact>/<file> for multi-file artifacts, as returned in artifacts[]. For video, a numeric artifact ID paired with run.',
-    'GPU 指标使用 artifacts[] 返回的产物名称；一个产物含多个文件时，格式为 <artifact>/<file>。视频使用数字产物 ID，需配合 run。',
+    'GPU metric artifact name, or <artifact>/<file> for multi-file artifacts, as returned in artifacts[].',
+    'GPU 指标使用 artifacts[] 返回的产物名称；一个产物含多个文件时，格式为 <artifact>/<file>。',
   ],
   chartView: [
     'chart (default) or correlation. Both return unsampled source rows.',
@@ -434,43 +427,6 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'Speculative decoding filter; the image view trims whitespace and ignores case for a single value, default all. Inference uses a comma-separated list.',
     '投机解码筛选；镜像视图使用单个值，去除首尾空白、不区分大小写，默认 all。推理视图使用逗号分隔列表。',
   ],
-  run: [
-    'Public video CI run ID; retains legacy run/artifact selection. Omit for the overview, or use view=discovery to list runs.',
-    '公开视频 CI 运行 ID；保留原有运行/产物选择方式。省略时读取 overview；使用 view=discovery 列出运行。',
-  ],
-  compare: [
-    'Video: up to eight comma-separated run:artifact pairs of already published evidence.',
-    '视频：最多八组已发布证据的 run:artifact，以逗号分隔。',
-  ],
-  source: [
-    'Published video source ID; defaults to first source.',
-    '已发布视频来源 ID，默认首个来源。',
-  ],
-  cell: [
-    'Serving cell ID. Unknown IDs fall back to the first cell, matching the UI; evidence.cell records the resolved choice.',
-    'serving cell ID。未知 ID 与界面一致，回退到首个 cell；evidence.cell 记录解析后的选择。',
-  ],
-  slot: [
-    'Media/fidelity slot ID. Unknown IDs fall back to the UI default; evidence.slot records the resolved choice.',
-    '媒体或保真度 slot ID。未知 ID 回退到界面默认值；evidence.slot 记录解析后的选择。',
-  ],
-  gpuBasis: [
-    'Video denominator: participating (default) or allocated GPUs.',
-    '视频分母：participating（默认）或 allocated GPU。',
-  ],
-  workload: [
-    'Exact workload-group key from video workloads. Comparisons never pool unequal workloads.',
-    '视频 workloads 中的工作负载分组键。不同工作负载不合并比较。',
-  ],
-  xAxis: [
-    'Video latency: p90 or median. Serving defaults to median only when p90 is unavailable.',
-    '视频延迟：p90 或 median。serving 仅在 p90 不可用时默认 median。',
-  ],
-  selected: ['Selected video tradeoff point ID.', '选中的视频权衡图数据点 ID。'],
-  costs: [
-    'JSON object mapping video point IDs to {hourly,source,date} strings; hourly is nonnegative USD/deployment-hour.',
-    'JSON 对象，将视频数据点 ID 映射为 {hourly,source,date} 字符串；hourly 为非负 USD/deployment-hour。',
-  ],
   gpu: [
     'Accelerator key, e.g. "H100 SXM", "Huawei 950PR", "B200 SXM" or "Ascend 950PR_9579". core-memory-profiles and tpc-skyline default to "all"; other tests default to the first available device. "all" returns all devices; unavailable tests retain an empty gpus array for an explicitly selected device.',
     '加速器键，如 "H100 SXM"、"Huawei 950PR"、"B200 SXM" 或 "Ascend 950PR_9579"。core-memory-profiles 和 tpc-skyline 默认 "all"，其他测试默认首个可用设备。"all" 返回全部设备；显式选择设备时，没有数据的测试保留空 gpus 数组。',
@@ -480,8 +436,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'uBenchX 测试选择：mem-bw、sm-l2-distance、tpc-skyline、core-memory-profiles 或 all（默认），决定返回哪种基准测试数据。',
   ],
   view: [
-    'Video overview (default without run/artifact: chart, results table, deployment detail; r_* selectors), or legacy discovery/results/tradeoff. run/artifact defaults to results. Selector families cannot be mixed.',
-    '视频 overview（未指定 run/artifact 时默认；图表、结果表格和部署详情，使用 r_* 参数），或原有 discovery/results/tradeoff。指定 run/artifact 时默认 results。不同视图的参数不能混用。',
+    'Video view: overview, the only and default view (chart, results table and deployment detail, selected with r_* parameters).',
+    '视频视图：overview，也是唯一且默认的视图（图表、结果表格和部署详情，使用 r_* 参数选择）。',
   ],
   r_model: [
     'Exact model identifier; omitted selects the best-covered eligible workload.',
@@ -602,8 +558,8 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
   const note: readonly [string, string] =
     view === 'video' && name === 'format'
       ? [
-          'JSON by default. CSV is available only with view=overview and flattens its selected official and named cells with source identities, both GPU cost bases and units. duration_s is the requested plan duration; video_seconds_per_s is validated decoded output seconds per wall second. Empty CSV cells represent missing values.',
-          '默认返回 JSON。CSV 仅适用于 view=overview，按当前选择导出正式及指定运行的数据点，包含来源标识、两种 GPU 成本口径和单位。duration_s 为计划请求时长，video_seconds_per_s 为每测量秒生成的有效解码视频秒数。CSV 空单元格表示数据缺失。',
+          'JSON by default. CSV flattens the selected official and named cells with source identities, both GPU cost bases and units. duration_s is the requested plan duration; video_seconds_per_s is validated decoded output seconds per wall second. Empty CSV cells represent missing values.',
+          '默认返回 JSON。CSV 按当前选择导出正式及指定运行的数据点，包含来源标识、两种 GPU 成本口径和单位。duration_s 为计划请求时长，video_seconds_per_s 为每测量秒生成的有效解码视频秒数。CSV 空单元格表示数据缺失。',
         ]
       : view === 'video' && (name === 'unofficialrun' || name === 'unofficialruns')
         ? [
@@ -735,8 +691,8 @@ const NEW_VIEWS = {
     },
   ],
   video: [
-    'VideoGenX results overview and published run evidence',
-    'VideoGenX 结果概览与已发布运行证据',
+    'VideoGenX results overview',
+    'VideoGenX 结果概览',
     {
       cells: objects,
       workloadMix: objects,
@@ -793,11 +749,6 @@ const NEW_VIEWS = {
         },
         required: ['pagesRead', 'maxPages', 'nextPage', 'truncated'],
       },
-      sources: objects,
-      points: objects,
-      curves: object,
-      evidence: { type: ['object', 'null'], additionalProperties: true },
-      discovery: object,
     },
   ],
   ubenchx: [
@@ -832,7 +783,7 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
       description: text(
         `${view === 'video' ? RESULTS_OVERVIEW_NOTES.en : ''}Read-only ${en.toLowerCase()} using the dashboard's source handlers and calculation helpers. Unknown and repeated query keys return 400. The response includes resolved params and preserves missing evidence. Renderer-only styling is not an API parameter.${view === 'ubenchx' ? ' tpc-skyline also returns skuConfigurations separately from measured NVIDIA gpus. gpu=all (default) or Huawei 950PR includes all nine supplied 950PR configurations; an exact Ascend 950PR_<suffix> selects one. Rows preserve Cube/Vector/AICPU counts, MHz clocks, GiB memory, MiB L2, virtualisationOptions and raw ddrRate values with unit=null. Source metadata links the supplied screenshot and marks vendorSourceVerified=false; these are not topology measurements. test=all includes the same array inside tpcSkyline, honoring explicit gpu filters. core-memory-profiles defaults to gpu=all and returns Ascend 950PR_9579 first, followed by B200 SXM; gpu selects either device. B200 retains orderedSms, smInfo, gpcBounds, matrix, stats and metadata, with unit=clock64 cycles and its own colorLimits. The legacy sm-l2-distance API remains available with its original shape. Ascend returns panels with actual coreIds, dieGroups, full matrices, raw SYS_CNT tick units and unique-pair within/between-group statistics; a missing pair class is null. Shared colorLimits and limitations preserve the interpretation. These are profile differences, not core-to-core latency or a floorplan. mem-bw includes Huawei rotating-pool FP16 graph results. timeMs is amortized per copy for metadata.protocol=rotating-pool-npu-graph. peakBandwidthSource documents the per-run normalization reference; optional rows retain observations, bandwidthP10Gbps, bandwidthP90Gbps, processBandwidthGbps, slots and combinedPoolBytes. Missing sizes are listed in metadata.missingSizesBytes. Huawei now covers 8 B through 16 GiB. metadata.smallMessageExtension identifies the separate CANN 9.2.1 run for 8 B–2 KiB, its 4096-byte slot stride, archive digest and cache qualification; the original run metadata applies from 4 KiB upward.' : ''}${
           view === 'video'
-            ? ' view=overview is the default without run/artifact. Like the UI, it reads the first five history pages plus the latest source of every deployment older than them, and reports coverage/truncation of the history pages. A History read whose index or approval receipt could not be read returns 502 instead of presenting fewer cells as complete; a failed live read of an unstored unofficialrun returns the source status instead of omitting the overlay. run/artifact or explicit discovery/results/tradeoff preserve the legacy contract. Discovery includes standard run-sweep runs; these may have no video artifacts. Run artifact listings cover all GitHub pages and retain legacy and unique native matrix names. Allocated GPU counts require retained scheduler allocation evidence; native power device counts cannot substitute for it. Missing allocation and allocation-normalized metrics remain null. No date range, full-catalog completeness, power/quality qualification or causal bottleneck claim is implied. Local bundles and arbitrary URLs are excluded. HTTP responses remain private, no-store. Published History and media metadata are cached across instances under the video tag, without a GitHub read. Errors, History pages whose index or approval reads failed and missing media are not retained; publication, History backfill or ?scope=video expires that cache at once. Server page seeding and first-frame preloading are presentation-only and change no selectors, metrics or source membership.'
+            ? ' view=overview is the only view and the default. Like the UI, it reads the first five history pages plus the latest source of every deployment older than them, and reports coverage/truncation of the history pages. A History read whose index or approval receipt could not be read returns 502 instead of presenting fewer cells as complete; a failed live read of an unstored unofficialrun returns the source status instead of omitting the overlay. Allocated GPU counts require retained scheduler allocation evidence; native power device counts cannot substitute for it. Missing allocation and allocation-normalized metrics remain null. No date range, full-catalog completeness, power/quality qualification or causal bottleneck claim is implied. Local bundles and arbitrary URLs are excluded. HTTP responses remain private, no-store. Published History and media metadata are cached across instances under the video tag, without a GitHub read. Errors, History pages whose index or approval reads failed and missing media are not retained; publication, History backfill or ?scope=video expires that cache at once. Server page seeding and first-frame preloading are presentation-only and change no selectors, metrics or source membership.'
             : view === 'current-inferencex-image'
               ? " ageSummary is the nearest-rank p90 of current filtered row submission ages at asOf (future-dated rows excluded). includeHistory=true adds 90 daily ageHistory points reconstructed from the successful image-bearing submissions of those same configurations, so the last point equals ageSummary. Configurations absent from the current table, such as speculation or node-type variants replaced by a newer run, are excluded. Each displayed configuration has one vote; repeated submissions reset its age even if the image tag is unchanged. Neither metric measures container build age. A row is outdated when its tag version is below the base engine's latest vLLM or SGLang release. A nightly whose commit GitHub resolves is outdated only when that commit is an ancestor of the release. Other nightlies compare their build date with the release's publish date: the tag's date, else the build's earliest submission in the catalog. Other tags, and engines without a release stream, are not flagged."
               : view === 'gpu-metrics'
@@ -841,7 +792,7 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
         }`,
         `${view === 'video' ? RESULTS_OVERVIEW_NOTES.zh : ''}只读${zh}，使用仪表板的数据读取和计算函数。未知或重复查询键返回 400；响应包含解析后的参数，保留缺失数据。仅影响样式的控件不作为 API 参数。${view === 'ubenchx' ? ' tpc-skyline 另外返回 skuConfigurations，与 NVIDIA 实测的 gpus 分开列出。gpu=all（默认）或 Huawei 950PR 时返回所提供的全部九种 950PR 配置；指定完整的 Ascend 950PR_<suffix> 时只返回该 SKU。每行保留 Cube/Vector/AICPU 数量、频率（MHz）、内存（GiB）、L2（MiB）、virtualisationOptions，以及原始 ddrRate 数值（unit=null）。来源元数据链接到所提供的截图，并标记 vendorSourceVerified=false；这些配置数据不是拓扑实测结果。test=all 时，tpcSkyline 中返回同一数组，并遵循显式指定的 gpu 筛选。 core-memory-profiles 默认 gpu=all，先返回 Ascend 950PR_9579，再返回 B200 SXM；gpu 可单独选择设备。B200 保留 orderedSms、smInfo、gpcBounds、matrix、stats 和 metadata，单位为 clock64 cycles，使用独立 colorLimits。旧版 sm-l2-distance API 仍可使用，响应结构不变。Ascend 返回各面板的实际 coreIds、dieGroups、完整矩阵、原始 SYS_CNT tick 单位及去重核心对的组内和组间统计；没有对应核心对时为 null。colorLimits 和 limitations 保留统一色标及解释限制。这些数据是访存特征差异，不是核心间通信延迟或物理布局图。 mem-bw 包含 Huawei FP16 轮转缓冲池图执行结果。metadata.protocol=rotating-pool-npu-graph 时，timeMs 为每次拷贝的摊销时间。peakBandwidthSource 说明该次测量采用的归一化参考值；行数据可保留 observations、bandwidthP10Gbps、bandwidthP90Gbps、processBandwidthGbps、slots 和 combinedPoolBytes。缺失大小列在 metadata.missingSizesBytes。Huawei 现覆盖 8 B 至 16 GiB。metadata.smallMessageExtension 记录 8 B–2 KiB 的独立 CANN 9.2.1 测量、4096 字节槽间距、归档摘要及缓存影响说明；原测量元数据适用于 4 KiB 及以上。' : ''}${
           view === 'video'
-            ? ' 未指定 run/artifact 时默认为 view=overview。与界面一样读取前五页历史，并补充更早部署各自的最新来源，返回历史分页的覆盖范围和截断状态。History 的索引或批准回执读取失败时返回 502，而不是把数据点不全的结果当作完整结果返回；未存储的 unofficialrun 实时读取失败时返回上游状态码，而不是返回不含叠加数据的结果。run/artifact 或显式 discovery/results/tradeoff 保留原有契约。发现列表包括标准 run-sweep 运行，其中可能没有视频产物。单次运行的产物列表读取 GitHub 全部分页，兼容旧名称和原生矩阵的唯一名称。已分配 GPU 数须有保留的调度器分配证据，原生功率设备数不能替代；缺失的分配数量及按其归一化的指标保持 null。不代表日期区间、完整历史、功率/质量验收或瓶颈因果判断。不读取本地数据包或任意 URL。HTTP 响应仍为 private, no-store。已发布 History 和媒体元数据以 video 标签跨实例缓存，读取时不调用 GitHub；错误、索引或批准回执读取失败的 History 页和缺失媒体不保留，发布、History 补建或 ?scope=video 会立即使缓存失效。页面首屏数据和真实首帧预读仅影响展示，不改变选择项、指标或来源归属。'
+            ? ' view=overview 是唯一且默认的视图。与界面一样读取前五页历史，并补充更早部署各自的最新来源，返回历史分页的覆盖范围和截断状态。History 的索引或批准回执读取失败时返回 502，而不是把数据点不全的结果当作完整结果返回；未存储的 unofficialrun 实时读取失败时返回上游状态码，而不是返回不含叠加数据的结果。已分配 GPU 数须有保留的调度器分配证据，原生功率设备数不能替代；缺失的分配数量及按其归一化的指标保持 null。不代表日期区间、完整历史、功率/质量验收或瓶颈因果判断。不读取本地数据包或任意 URL。HTTP 响应仍为 private, no-store。已发布 History 和媒体元数据以 video 标签跨实例缓存，读取时不调用 GitHub；错误、索引或批准回执读取失败的 History 页和缺失媒体不保留，发布、History 补建或 ?scope=video 会立即使缓存失效。页面首屏数据和真实首帧预读仅影响展示，不改变选择项、指标或来源归属。'
             : view === 'current-inferencex-image'
               ? ' ageSummary 按最近秩法计算当前筛选行在 asOf 的提交年龄 P90（排除未来日期行）。includeHistory=true 基于同一批配置的带镜像成功提交，重建 90 个每日 ageHistory 点，因此最后一个点与 ageSummary 一致。当前表格中没有的配置（例如已被更新 run 取代的投机解码或节点类型变体）不计入。每个展示配置计一次；即使镜像标签未变，重新提交仍会重置年龄。两项指标均不代表镜像构建年龄。镜像标签中的版本号低于对应基础引擎（vLLM 或 SGLang）的最新 release 时，该行标记为 outdated。nightly 镜像的 commit 若能在 GitHub 上解析，则仅当该 commit 是此 release 的祖先提交时才标记；其余 nightly 镜像比较构建日期与 release 发布日期，构建日期取标签中的日期，标签无日期时取该构建在镜像目录中最早的提交日期。其他标签以及没有 release 来源的引擎不作标记。'
               : view === 'gpu-metrics'
@@ -886,15 +837,6 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
         },
         ...(view === 'video'
           ? [
-              {
-                status: '204',
-                description: text(
-                  'No published video artifact is available. The response has no body.',
-                  '暂无已发布的视频产物，响应不含正文。',
-                ),
-                schema: { type: 'null' },
-                example: null,
-              } satisfies ApiResponse,
               {
                 status: '502',
                 description: text(
