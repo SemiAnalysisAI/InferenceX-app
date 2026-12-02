@@ -5453,3 +5453,533 @@ html.csgo a[hreflang='en'][data-testid='language-toggle'] {
 html.csgo [data-testid='unofficial-domain-notice'] {
   min-height: var(--csgo-nm);
 }
+
+/* The restaurant's space belongs to the route, not to its lazy chunk. */
+html.orange-chicken:not([data-inferencex-embed]) {
+  --oc-strip-space: 114px;
+  --oc-home-space: clamp(845px, calc(391px + 35.42vw), 935px);
+  --oc-stock-stack: 1396px;
+  --oc-chart-body: calc(var(--oc-stock-stack) + var(--oc-road-space) + var(--oc-kitchen-space));
+  --oc-caption-space: 6px;
+  --oc-road-space: clamp(406px, calc(1000px - 41.25vw), 472px);
+  --oc-counter-floor: 500px;
+  @media (min-width: 1400px) {
+    /* The native active-filter summary is a 32px row and a 16px section gap. */
+    [data-testid='inference-chart-display']
+      > .motion-stale:not([data-testid='active-quick-filters'] + *) {
+      padding-block-start: 48px;
+    }
+  }
+  --oc-kitchen-space: 350px;
+  --oc-banner-space: var(--oc-strip-space);
+  [data-testid='inference-chart-display'] > section > [data-slot='card'],
+  [data-testid='inference-chart-display'] > section [data-slot='control-panel'] {
+    border-width: 2px;
+  }
+  /* Native chart code reads computed body metrics while inserting its marks.
+     Put route-specific space on the unmounted banner's sibling or the real
+     banner, never on body: its inherited style must stay clean on that draw. */
+  body
+    > .grow:has(
+      > main > div > div > [data-testid='compare-agentx-primary'],
+      > .contents > main > div > div > [data-testid='compare-agentx-primary']
+    ):not([data-testid='orange-chicken-theme-banner'] ~ *),
+  [data-testid='orange-chicken-theme-banner']:has(> [data-compact='false']) {
+    --oc-banner-space: var(--oc-home-space);
+  }
+  @media (max-width: 640px) {
+    body
+      > .grow:has(
+        > main > div > div > [data-testid='compare-agentx-primary'],
+        > .contents > main > div > div > [data-testid='compare-agentx-primary']
+      ):not([data-testid='orange-chicken-theme-banner'] ~ *),
+    [data-testid='orange-chicken-theme-banner']:has(> [data-compact='false']) {
+      --oc-banner-space: calc(var(--oc-home-space) + 148px);
+      --oc-arrival-padding: 148px;
+      --oc-station-display: flex;
+    }
+  }
+  @media (max-width: 859px) {
+    body
+      > .grow:has(
+        > main > div > section > h1 + .leading-reading,
+        > .contents > main > div > section > h1 + .leading-reading
+      ):not([data-testid='orange-chicken-theme-banner'] ~ *),
+    [data-testid='orange-chicken-theme-banner']:has(
+      ~ .grow > main > div > section > h1 + .leading-reading,
+      ~ .grow > .contents > main > div > section > h1 + .leading-reading
+    ) {
+      --oc-banner-space: calc(var(--oc-strip-space) + 148px);
+      --oc-arrival-padding: 148px;
+      --oc-station-display: flex;
+    }
+  }
+  :is(h1, h2, h3, [data-slot='card-title']) {
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+  @media (max-width: 374px) {
+    &:lang(zh) [data-testid='unofficial-domain-notice'] > [role='note'] {
+      min-block-size: 148px;
+    }
+  }
+  [data-testid='header'] {
+    min-height: 59px;
+  }
+  [data-slot='dashboard-navigation'] nav {
+    gap: 4px;
+  }
+  [data-slot='dashboard-navigation'] nav a {
+    font-weight: 700;
+  }
+  /* The seal, Star count and kitchen controls arrive at different times.
+     Allocate their actual boxes before any of them fills the stock slots. */
+  [data-testid='header-brand'] {
+    inline-size: 140px;
+    white-space: nowrap;
+  }
+  [data-testid='header'] [data-testid='language-toggle'] {
+    inline-size: 44px;
+  }
+  [data-testid='header-star-button'] {
+    inline-size: 127px;
+  }
+  @media (max-width: 359px) {
+    [data-testid='header'] > .container {
+      padding-inline: 4px;
+    }
+    [data-testid='header'] .h-14 {
+      gap: 2px;
+    }
+    [data-testid='header-brand'] {
+      inline-size: 126px;
+    }
+    [data-testid='header-brand'] [data-testid='inferencex-wordmark'] {
+      transform: scale(0.9);
+      transform-origin: left center;
+    }
+  }
+  @media (min-width: 640px) {
+    [data-testid='header-brand'] {
+      inline-size: 258px;
+    }
+  }
+  @media (min-width: 1024px) {
+    [data-testid='header-brand'] {
+      inline-size: 280px;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 899px) {
+    [data-testid='header'] .ml-auto > [data-theme-toggles] {
+      display: none;
+    }
+    [data-testid='header'] [data-testid='mobile-menu'] > [data-theme-toggles]:not(:empty) {
+      display: flex;
+    }
+    [data-testid='header'] .h-14 {
+      column-gap: 4px;
+    }
+    [data-testid='header'] .ml-auto {
+      gap: 4px;
+    }
+  }
+  @media (min-width: 900px) {
+    [data-testid='header'] .ml-auto > [data-theme-toggles] {
+      inline-size: 208px;
+      justify-content: flex-end;
+    }
+  }
+  /* The stock desktop links appear together. Keep their hit boxes steady while
+     the sign lettering loads, including the last link beside the Star control. */
+  @media (min-width: 1120px) {
+    [data-testid='header'] nav > a {
+      flex: none;
+      justify-content: center;
+      white-space: nowrap;
+      &[data-testid='nav-link-home'] {
+        inline-size: 4rem;
+      }
+      &[data-testid='nav-link-overview'] {
+        inline-size: 5.5rem;
+      }
+      &[data-testid='nav-link-dashboard'] {
+        inline-size: 6rem;
+      }
+      &[data-testid='nav-link-agentx'] {
+        inline-size: 4.625rem;
+      }
+      &[data-testid='nav-link-ubenchx'] {
+        inline-size: 5.25rem;
+      }
+      &[data-testid='nav-link-about'] {
+        inline-size: 4.125rem;
+      }
+    }
+  }
+  @media (min-width: 1120px) and (max-width: 1399px) {
+    [data-testid='header'] {
+      border-bottom-width: 3px;
+      padding-block-end: 48px;
+      > .container {
+        padding-inline: 16px;
+      }
+      .h-14 {
+        column-gap: 8px;
+      }
+      .ml-auto > [data-theme-toggles] {
+        position: absolute;
+        inset-inline-end: 16px;
+        inset-block-end: 3px;
+        block-size: 44px;
+      }
+    }
+  }
+  @media (min-width: 768px) and (max-width: 839px) {
+    [data-slot='dashboard-navigation'] nav a {
+      align-content: center;
+      justify-content: center;
+      &[data-testid='mobile-tab-inference'] {
+        min-inline-size: 152px;
+      }
+      &[data-testid='mobile-tab-profit-estimator'] {
+        min-inline-size: 110px;
+      }
+      &[data-testid='mobile-tab-evaluation'] {
+        min-inline-size: 104px;
+      }
+      &[data-testid='mobile-tab-submissions'] {
+        min-inline-size: 88px;
+      }
+    }
+  }
+  [data-testid='unofficial-domain-notice'] > [role='note'] {
+    border-width: 2px;
+  }
+  /* Keep the room needed by the stock lettering before the optional CSS arrives. */
+  @media (min-width: 1024px) and (width < 1200px) {
+    [data-testid='unofficial-domain-notice'] > [role='note'] {
+      min-block-size: 68px;
+    }
+  }
+  @media (min-width: 400px) and (max-width: 449px) {
+    [data-testid='unofficial-domain-notice'] > [role='note'] {
+      min-block-size: 148px;
+    }
+  }
+  @media (min-width: 641px) and (max-width: 799px) {
+    [data-testid='unofficial-domain-notice'] > [role='note'] {
+      min-block-size: 88px;
+    }
+    [data-testid='scatter-graph'] [data-slot='heading'] {
+      min-block-size: 3lh;
+    }
+  }
+  @media (min-width: 641px) {
+    section:has(> h1 + .leading-reading) > h1 {
+      min-block-size: 4lh;
+    }
+  }
+  /* Phone article copy sizes itself; reserve the title, notice and footer sign-off.
+     The article test hangs off the domain notice, a small sibling ahead of the
+     page shell. On .grow or <body> it restyled the whole page per DOM change. */
+  @media (max-width: 449px) {
+    body
+      > [data-testid='unofficial-domain-notice']:has(
+        ~ :where(.grow) > main > div > section > h1 + .leading-reading,
+        ~ :where(.grow) > .contents > main > div > section > h1 + .leading-reading
+      )
+      ~ footer[data-testid='footer'] {
+      border-top-width: 4px;
+      > .container::after {
+        content: '';
+        display: block;
+        margin-top: 14px;
+        min-block-size: 29px;
+      }
+    }
+    body
+      > [data-testid='unofficial-domain-notice']:has(
+        ~ .grow > main > div > section > h1 + .leading-reading,
+        ~ .grow > .contents > main > div > section > h1 + .leading-reading
+      )
+      > [role='note'] {
+      min-block-size: 148px;
+    }
+    section:has(> h1 + .leading-reading) {
+      > h1 {
+        min-block-size: 7lh;
+      }
+      @media (min-width: 410px) {
+        > h1 {
+          min-block-size: 6lh;
+        }
+      }
+    }
+  }
+  @media (min-width: 1024px) {
+    section:has(> h1 + .leading-reading) > h1 {
+      min-block-size: 5lh;
+    }
+  }
+  footer[data-testid='footer'] {
+    margin-top: 28px;
+  }
+  @media (min-width: 641px) and (max-width: 859px), (min-width: 1120px) {
+    [data-testid='inference-chart-display'] [data-slot='card'],
+    [data-testid='inference-chart-display']
+      [data-slot='button']:is(.border, .bg-card, .bg-secondary):not(:disabled) {
+      border-width: 2px;
+    }
+  }
+  @media (min-width: 1120px) {
+    /* Keep the stock plot column fixed as the series key and photographs load. */
+    [data-testid='scatter-graph'] [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+      flex: 0 0 19.375rem;
+      min-inline-size: 19.375rem;
+      max-inline-size: 19.375rem;
+    }
+    /* The stock hint starts below the SVG until D3 can measure the corner.
+       On a desktop Panda chart that jumps up 601px and right 742px. Before
+       the counter mounts, give it its actual plot corner on the first paint.
+       A measured hint, or a real below-plot fallback after mount, wins.
+       The counter marks the chart itself: :has() here made the chart an
+       ancestor anchor, so each plot mutation restyled what sits below it. */
+    [data-testid='scatter-graph']:not([data-oc-counter]) [data-testid='chart-instructions'].mt-2 {
+      position: absolute;
+      top: 7px;
+      right: 10px;
+      margin: 0;
+      max-width: 100%;
+      font-size: var(--text-2xs);
+      line-height: 1rem;
+      text-align: right;
+      white-space: nowrap;
+    }
+    [data-testid='inference-chart-display'] > section:first-of-type {
+      min-block-size: 28rem;
+    }
+    --oc-caption-space: 0px;
+    [data-testid='header'] [data-testid='inferencex-wordmark'] {
+      font-size: 1.2rem;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      padding-right: 0.5rem;
+      &::after {
+        content: '鸡';
+        display: inline-block;
+        width: 1.15em;
+        margin-left: 6px;
+      }
+    }
+    [data-slot='dashboard-navigation'] [data-testid='chart-section-tabs'] > a {
+      min-inline-size: 8rem;
+      justify-content: center;
+    }
+  }
+  [data-testid='compare-agentx-primary'] [data-slot='card'] {
+    border-width: 2px;
+  }
+  [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+    justify-content: flex-start;
+    padding-block-start: 70px;
+  }
+  /* The banner renders ahead of the page shell, so "no banner yet" is a
+     sibling test. body:not(:has()) made <body> an ancestor anchor and every
+     DOM change under it restyled inputs and copy across the page. */
+  body > .grow:not([data-testid='orange-chicken-theme-banner'] ~ *),
+  body > main:not([data-testid='orange-chicken-theme-banner'] ~ *) {
+    margin-block-start: var(--oc-banner-space);
+    position: relative;
+    &::before {
+      position: absolute;
+      box-sizing: border-box;
+      pointer-events: none;
+      content: 'PANDA EXPRESS  ·  WOK FIRED';
+      display: grid;
+      place-items: center;
+      inset-inline: max(1rem, calc((100% - 92rem) / 2));
+      bottom: calc(100% + 10px);
+      height: calc(var(--oc-banner-space) - 16px);
+      color: #7c2114;
+      font-weight: 800;
+      font-size: clamp(1rem, 3.5vw, 3.6rem);
+      line-height: 1.2;
+      letter-spacing: 0.06em;
+      text-align: center;
+      background:
+        repeating-linear-gradient(90deg, #a52218 0 6%, #f2ac37 6% 6.5%, #bc2c20 6.5% 15%) center
+          bottom / 100% 17% no-repeat,
+        repeating-linear-gradient(45deg, transparent 0 18px, #e5b77c3b 18px 19px),
+        radial-gradient(ellipse at 70% 25%, #ffefd3, #f8d294);
+      border: 3px solid #972b1e;
+      outline: 2px dashed #ce8f29;
+      outline-offset: -9px;
+      border-radius: 16px;
+      box-shadow: 4px 5px 0 #d4a069;
+    }
+  }
+  &:lang(zh) body > :is(.grow, main):not([data-testid='orange-chicken-theme-banner'] ~ *)::before {
+    content: '熊猫快餐  ·  大火开炒';
+  }
+  [data-testid='orange-chicken-theme-banner'] {
+    position: relative;
+    display: flow-root;
+    padding-block-start: var(--oc-arrival-padding, 0px);
+    flex: none;
+    block-size: var(--oc-banner-space);
+  }
+  body > .grow:not([data-testid='orange-chicken-theme-banner'] ~ *)::after {
+    content: 'PANDA EXPRESS   /   PICKUP WINDOW';
+    display: var(--oc-station-display, none);
+    position: absolute;
+    top: calc(-1 * var(--oc-banner-space) + 6px);
+    inset-inline: 1rem;
+    height: 136px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: #fff8db;
+    background:
+      repeating-linear-gradient(90deg, #fff0ce 0 18px, transparent 18px 32px) center 85% / 100% 3px
+        no-repeat,
+      linear-gradient(#982d1a 0 12%, #5d3023 12% 85%, #a34b27 85%);
+    border: 3px solid #733521;
+  }
+  &:lang(zh) body > .grow:not([data-testid='orange-chicken-theme-banner'] ~ *)::after {
+    content: '熊猫快餐   /   得来速取餐窗口';
+  }
+  [data-testid='orange-chicken-theme-banner']:has(.oc-drawer) {
+    block-size: auto;
+    min-block-size: var(--oc-banner-space);
+  }
+  main:has(> div > [data-testid='inference-chart-display']) {
+    position: relative;
+    min-block-size: var(--oc-chart-body);
+  }
+  [data-testid='scatter-graph'] > figcaption {
+    padding-block-end: var(--oc-loaded-chrome, var(--oc-caption-space));
+  }
+  /* In the middle-width layout the plot title has a little space beneath
+     it. Keep that space when the optional sheet arrives, rather than moving
+     the already-painted plot up by three pixels. */
+  @media (min-width: 641px) and (max-width: 1099px) {
+    [data-testid='scatter-graph'] > figcaption {
+      padding-block-end: var(--oc-caption-space);
+    }
+  }
+  @media (min-width: 1024px) and (max-width: 1119px) {
+    [data-testid='scatter-graph'] [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+      flex: 0 0 24rem;
+      min-inline-size: 24rem;
+      max-inline-size: 24rem;
+    }
+  }
+  @media (min-width: 1100px) and (max-width: 1119px) {
+    --oc-caption-space: 0px;
+  }
+  @media (max-width: 1119px) {
+    [data-testid='chart-figure'] > [data-slot='card'] {
+      border-width: 2px;
+    }
+  }
+  @media (min-width: 641px) and (max-width: 799px) {
+    [data-testid='header'] > .container {
+      padding-inline: 4px;
+    }
+    [data-testid='header'] > .container > .flex {
+      column-gap: 4px;
+    }
+  }
+  /* A receipt clone has no live counter to reserve space for. */
+  main:has(> div > [data-testid='inference-chart-display']):not(:has(> .oc-chart-kitchen))::after,
+  [data-testid='scatter-graph']:not([id$='-export'] > *):has(
+      > div > div > div > [data-testid='d3-chart-svg']
+    ):not(:has(> div > div > .ocx-counter))::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset-inline: 1rem;
+    bottom: 0;
+    height: calc(var(--oc-kitchen-space) - 14px);
+    border: 2px dashed #be803c;
+    border-radius: 12px;
+    background:
+      repeating-linear-gradient(90deg, #f7d99e 0 9%, #e1b16f 9% 9.4%, #f8d59a 9.4% 18%) center
+        bottom / 100% 28% no-repeat,
+      #fff1d5;
+  }
+  [data-testid='scatter-graph']:not([id$='-export'] > *):has(
+      > div > div > div > [data-testid='d3-chart-svg']
+    ):not(:has(> div > div > .ocx-counter)) {
+    position: relative;
+    padding-block-end: var(--oc-road-space);
+    &:not(:has(> .ocx-counter)) {
+      padding-block-end: max(var(--oc-road-space), var(--oc-counter-floor));
+    }
+    &::after {
+      height: calc(var(--oc-road-space) - 10px);
+    }
+  }
+  @media (max-width: 1099px) and (min-width: 641px) {
+    --oc-home-space: 1208px;
+    --oc-stock-stack: 1515px;
+    --oc-road-space: 562px;
+    --oc-kitchen-space: 431px;
+  }
+  @media (min-width: 1100px) and (max-width: 1359px) {
+    --oc-kitchen-space: 431px;
+  }
+  @media (min-width: 860px) and (max-width: 1099px) {
+    --oc-caption-space: 3px;
+  }
+  @media (min-width: 641px) and (max-width: 859px) {
+    --oc-strip-space: 142px;
+    --oc-caption-space: 3px;
+    --oc-stock-stack: 1933px;
+    --oc-road-space: 487px;
+    --oc-kitchen-space: 589px;
+  }
+  @media (max-width: 640px) {
+    --oc-strip-space: 176px;
+    --oc-counter-floor: 740px;
+    --oc-home-space: 745px;
+    --oc-stock-stack: clamp(1797px, calc(1700px + 25vw), 1807px);
+    --oc-caption-space: 0px;
+    --oc-road-space: max(calc(2172px - 400vw), calc(1207px - 152.5vw));
+    --oc-kitchen-space: max(1029px, calc(824px + 52.5vw));
+    [data-testid='inference-chart-display'] > section p.basis-full {
+      min-block-size: 4lh;
+    }
+    [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+      padding-block-start: 24px;
+    }
+    .oc-banner.oc-home-counter {
+      min-block-size: 997px;
+      margin-top: 16px;
+    }
+    /* :where() names the stock link row first, so :has() is not run on every div. */
+    [data-testid='compare-agentx-primary']
+      div:where(.flex-wrap):has(> [data-testid='compare-agentx-revenue-calculator-link']):not(
+        :has(+ .oc-home-counter)
+      ) {
+      position: relative;
+      margin-block-end: 1013px;
+      &::after {
+        position: absolute;
+        pointer-events: none;
+        content: '';
+        inset-inline: 0;
+        top: calc(100% + 16px);
+        height: 997px;
+        border: 2px dashed #c28341;
+        border-radius: 12px;
+        background: repeating-linear-gradient(0deg, #fff1d5 0 40px, #f4dbad 40px 42px);
+      }
+    }
+    [data-testid='orange-chicken-theme-banner']
+      .oc-banner[data-compact='false']
+      > :is(.oc-b-line, .oc-b-plate) {
+      display: none;
+    }
+  }
+}
