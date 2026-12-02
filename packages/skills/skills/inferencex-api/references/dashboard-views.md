@@ -134,8 +134,9 @@ reject the parameter). `/api/v1/benchmarks` and `/api/v1/pareto` accept the same
 `engine` but return every row when it is omitted. The dashboard stores the
 choice as `g_engine=vllm` in share URLs.
 
-Separately, on every model's official data the dashboard asks for confirmation
-before showing vLLM and SGLang configurations of the same SKU together.
+On every other model's official data, the dashboard never shows vLLM and
+SGLang configurations of the same SKU together; selecting one engine removes the
+other on that SKU.
 
 ## Disaggregated chip basis
 
