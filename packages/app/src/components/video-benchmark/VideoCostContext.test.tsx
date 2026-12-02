@@ -12,7 +12,6 @@ function rentalRates(hardwareKeys: string[]): string[] {
     withProviders(
       <VideoCostContext
         state={{ ...DEFAULT_RESULTS_STATE, costTier: 'r' }}
-        onUpdate={() => {}}
         hardwareKeys={hardwareKeys}
         date={null}
       />,
@@ -25,5 +24,8 @@ function rentalRates(hardwareKeys: string[]): string[] {
 describe('VideoCostContext', () => {
   it('lists plotted hardware without a published rental rate as n/a, not a number', () => {
     expect(rentalRates(['h200', 'a100'])).toEqual(['2.90', 'n/a']);
+    // The tier is picked in Chart Config; the footer names it beside its rates.
+    expect($('[data-testid="result-context-cost-tier"]')?.textContent).toBe('Rent – 3-Year Commit');
+    expect($('[data-testid="results-cost-tier"]')).toBeNull();
   });
 });

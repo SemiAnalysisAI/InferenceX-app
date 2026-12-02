@@ -44,12 +44,12 @@ import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { RUN_CONTEXT_GRID, RunField } from '@/components/inference/ui/WorkflowInfoDisplay';
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
-import { hardwareLabel } from './hardware';
+import { costPerGpuHour, hardwareLabel } from './hardware';
 import { compareDeployments, layoutLabel, runtimeKey } from './deployment';
 import { engineLabel, engineSort } from './engines';
 import { modelLabel, modelLogo } from './models';
 import { useVideoPoints } from './use-video-points';
-import type { VideoPoint } from './metrics';
+import { COST_TIERS, type VideoPoint } from './metrics';
 import type { VideoInitialData } from './initial-data';
 import {
   DEFAULT_RESULTS_STATE,
@@ -65,12 +65,14 @@ import {
 } from './results';
 import {
   chartedCells,
+  costTierName,
   plottedXMetric,
   RESULTS_X_METRIC_KEYS,
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
   resultsMetricLabel,
+  resultsMetricName,
   resultsPlotSeries,
   resultsPointKey,
   stageOpenings,
@@ -138,6 +140,15 @@ const STRINGS = {
     yAxis: 'Y-Axis Metric',
     yAxisHelp:
       "The metric displayed on the chart's Y-axis. Cost metrics use modeled TCO on the participating GPUs; energy is GPU-board energy only.",
+    tier: 'Cost Tier',
+    tierHelp:
+      'The $/GPU/hr pricing basis behind every cost and per-dollar value on this page, from the SemiAnalysis AI Cloud TCO Model. Every cost assumes:',
+    costAssumptions: [
+      'Only the GPUs that served the request are charged.',
+      'They run at 100% utilization, one request at a time.',
+      'The $/GPU/hr rate is the whole cost; nothing else is added.',
+      'A video-second is a decoded second of output, not the requested clip length.',
+    ],
     stepsUnit: 'steps',
     loading: 'Loading video results…',
     error: 'Could not load video results',
@@ -204,6 +215,15 @@ const STRINGS = {
     xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
     yAxis: 'Y 轴指标',
     yAxisHelp: '图表 Y 轴显示的指标。成本类指标按参与计算的 GPU 估算 TCO；能耗只统计 GPU 板卡。',
+    tier: '成本层级',
+    tierHelp:
+      '本页所有成本和每美元指标所依据的 $/GPU/小时价格口径，数据来自 SemiAnalysis AI Cloud TCO 模型。成本估算基于以下假设：',
+    costAssumptions: [
+      '只计入处理请求的 GPU。',
+      '这些 GPU 的利用率为 100%，每次只处理一个请求。',
+      '成本只按 $/GPU/小时价格计算，不另加其他费用。',
+      '视频秒数按实际解码出的输出时长计算，而非请求的视频时长。',
+    ],
     stepsUnit: '步',
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
@@ -250,7 +270,7 @@ function MetricSelect({
 }: {
   id: string;
   label: string;
-  tooltip: string;
+  tooltip: ReactNode;
   value: string;
   groups: SearchableSelectGroup[];
   onValueChange: (value: string) => void;
@@ -617,6 +637,7 @@ export default function VideoDashboard({
   const secondaryChanged = [
     state.xMetric !== DEFAULT_RESULTS_STATE.xMetric,
     state.yMetric !== DEFAULT_RESULTS_STATE.yMetric,
+    state.costTier !== DEFAULT_RESULTS_STATE.costTier,
     state.engine !== null,
     state.date !== null || state.run !== null,
     chipHistory,
@@ -631,7 +652,8 @@ export default function VideoDashboard({
         id="video-results-chart-title"
         logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
       >
-        {modelLabel(model)} {RESULTS_Y_METRICS[state.yMetric].label[locale]}
+        {modelLabel(model)}{' '}
+        {resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier)}
         {/* A phone leaves the x metric to the axis title right under the plot. */}
         <span className="max-md:hidden">
           <HeadingQualifier>
@@ -645,7 +667,6 @@ export default function VideoDashboard({
   const costContext = (
     <VideoCostContext
       state={state}
-      onUpdate={update}
       hardwareKeys={roster.filter(
         (key) => !hidden.has(key) && deploymentCells.some((cell) => cell.point.hardwareKey === key),
       )}
@@ -802,14 +823,7 @@ export default function VideoDashboard({
                     className="lg:col-span-8"
                     data-testid="results-chart-config"
                   >
-                    <div
-                      className={cn(
-                        'grid min-w-0 items-start gap-3',
-                        engineControl
-                          ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
-                          : 'sm:grid-cols-2',
-                      )}
-                    >
+                    <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                       <MetricSelect
                         id="results-x-metric"
                         label={s.xAxis}
@@ -854,7 +868,12 @@ export default function VideoDashboard({
                             label: '',
                             options: RESULTS_Y_METRIC_KEYS.map((metric) => ({
                               value: metric,
-                              label: resultsMetricLabel(RESULTS_Y_METRICS[metric], locale),
+                              label: resultsMetricLabel(
+                                RESULTS_Y_METRICS[metric],
+                                locale,
+                                null,
+                                state.costTier,
+                              ),
                             })),
                           },
                         ]}
@@ -862,8 +881,47 @@ export default function VideoDashboard({
                           update({ yMetric: value as ResultsState['yMetric'] })
                         }
                       />
+                      {/* Under the Y-axis metric, whose dollar it sets; a phone lists it right after. */}
+                      <div className="min-w-0 sm:col-start-2 sm:row-start-2">
+                        <MetricSelect
+                          id="results-cost-tier"
+                          label={s.tier}
+                          tooltip={
+                            <>
+                              {s.tierHelp}
+                              <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                                {s.costAssumptions.map((item) => (
+                                  <li key={item}>{item}</li>
+                                ))}
+                              </ul>
+                            </>
+                          }
+                          value={state.costTier}
+                          groups={[
+                            {
+                              label: '',
+                              // A tier with no rate for any measured GPU would leave the chart empty.
+                              options: COST_TIERS.filter(
+                                (tier) =>
+                                  tier === state.costTier ||
+                                  deploymentCells.some(
+                                    (cell) =>
+                                      costPerGpuHour(cell.point.hardwareKey ?? '', tier) !== null,
+                                  ),
+                              ).map((tier) => ({
+                                value: tier,
+                                label: costTierName(tier, locale),
+                              })),
+                            },
+                          ]}
+                          onValueChange={(value) => {
+                            track('video_results_cost_tier_selected', { cost_tier: value });
+                            update({ costTier: value as ResultsState['costTier'] });
+                          }}
+                        />
+                      </div>
                       {engineControl && (
-                        <div className="flex min-w-0 flex-col space-y-1.5">
+                        <div className="flex min-w-0 flex-col items-start space-y-1.5 sm:col-start-1 sm:row-start-2">
                           <LabelWithTooltip label={s.engine} tooltip={s.engineHelp} />
                           <SegmentedToggle
                             role="group"

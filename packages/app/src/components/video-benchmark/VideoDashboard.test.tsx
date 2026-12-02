@@ -648,7 +648,10 @@ describe('VideoGenX Results', () => {
     expect(tco).toContain('B200');
     expect(tco).not.toContain('MI355X');
     expect(text('[data-testid="results-tco-rate"]')).toBe('1.73');
-    await chooseOption('[data-testid="results-cost-tier"]', 'Rent – 3-Year Commit');
+    await chooseOption(
+      '[data-testid="results-chart-config"] [data-testid="results-cost-tier"]',
+      'Rent – 3-Year Commit',
+    );
     await eventually(() => expect(searchParam('r_tier')).toBe('r'));
     await eventually(() => expect(text('[data-testid="results-tco-rate"]')).toBe('3.70'));
   });
@@ -717,7 +720,7 @@ describe('VideoGenX Results', () => {
       },
     });
     expect(text('#video-results-chart-title')).toBe(
-      'MiniMax H3 Video-seconds per $1 TCO vs. Median latency per clip',
+      'MiniMax H3 Video-seconds per $1 of owned-GPU TCO vs. Median latency per clip',
     );
     expect(get('#video-results-chart-title img').getAttribute('src')).toBe(
       '/logos/minimax-color.svg',
@@ -737,6 +740,48 @@ describe('VideoGenX Results', () => {
       expect(text('#video-results-chart-title')).toContain('GPU energy per valid clip'),
     );
     await eventually(() => expect(Math.abs(plottedY('b200') - 301.1)).toBeLessThanOrEqual(0.1));
+  });
+
+  it('names the rented dollar and keeps a GPU without a rental rate on the legend', async () => {
+    await mount({
+      search: '?r_tier=r',
+      edit: (observation) => {
+        observation.videoSecondsPerHour = 400;
+        if (observation.hardware.includes('H100')) observation.hardware = 'NVIDIA A100';
+      },
+    });
+    await eventually(() =>
+      expect(text('[data-testid="video-results-chart"] .y-axis-label')).toBe(
+        'Video-seconds per $1 of GPU rental',
+      ),
+    );
+    expect(text('#video-results-chart-title')).toBe(
+      'MiniMax H3 Video-seconds per $1 of GPU rental vs. Median latency per clip',
+    );
+    await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
+    expect(hardwarePoints('a100')).toHaveLength(0);
+    expect(text('label[for="checkbox-a100"]')).toBe('A100 · no rental rate');
+    // Owning has a rate for it, so its line and its plain legend row return.
+    await chooseOption('[data-testid="results-cost-tier"]', 'Owning at Large Hyperscaler Volume');
+    await eventually(() => expect(hardwarePoints('a100').length).toBeGreaterThan(0));
+    expect(text('label[for="checkbox-a100"]')).not.toContain('no rental rate');
+  });
+
+  it('offers no cost tier that would leave every measured GPU without a rate', async () => {
+    await mount({
+      search: '',
+      edit: (observation) => {
+        observation.videoSecondsPerHour = 400;
+        observation.hardware = 'NVIDIA A100';
+      },
+    });
+    await eventually(() => expect(hardwarePoints('a100').length).toBeGreaterThan(0));
+    click(get('[data-testid="results-cost-tier"]'));
+    await eventually(() =>
+      expect($$('[data-select-option]').map((option) => option.textContent)).toEqual([
+        'Owning at Large Hyperscaler Volume',
+      ]),
+    );
   });
 
   it('plots each GPU’s best lossless engine or one engine, never two on one GPU', async () => {
