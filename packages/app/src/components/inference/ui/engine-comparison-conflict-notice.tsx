@@ -178,6 +178,7 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
     <div
       className="fixed right-4 bottom-4 z-50 w-[min(28rem,calc(100vw-2rem))] shadow-lg"
       data-testid="engine-comparison-conflict-toast"
+      data-chart-floating-notice=""
     >
       <InlineNotice
         testId="engine-comparison-conflict-notice"

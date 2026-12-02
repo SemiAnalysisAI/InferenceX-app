@@ -24,27 +24,41 @@ describe('EngineComparisonConflictNotice', () => {
   it.each([
     ['en', 'vLLM & SGLang on same SKU can’t share a graph'],
     ['zh', '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示'],
-  ] as const)('renders the %s title once inline across legends', (locale, title) => {
-    mocked(useLocale).mockReturnValue(locale);
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    act(() =>
-      root.render(
-        createElement(EngineComparisonConflictProvider, {
-          detail: { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
-          onDismiss: () => {},
-          children: [
-            createElement(EngineComparisonConflictNotice, { key: 'first' }),
-            createElement(EngineComparisonConflictNotice, { key: 'second' }),
-          ],
-        }),
-      ),
-    );
-    const notices = container.querySelectorAll('[data-testid="engine-comparison-conflict-notice"]');
-    expect(notices).toHaveLength(1);
-    expect(notices[0].textContent).toContain(title);
-    act(() => root.unmount());
-  });
+  ] as const)(
+    'renders the %s title once, floating bottom right, across legends',
+    (locale, title) => {
+      mocked(useLocale).mockReturnValue(locale);
+      const container = document.createElement('div');
+      const root = createRoot(container);
+      act(() =>
+        root.render(
+          createElement(EngineComparisonConflictProvider, {
+            detail: { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
+            onDismiss: () => {},
+            children: [
+              createElement(EngineComparisonConflictNotice, { key: 'first' }),
+              createElement(EngineComparisonConflictNotice, { key: 'second' }),
+            ],
+          }),
+        ),
+      );
+      // The notice is portaled to the page, not rendered inside the chart.
+      expect(
+        container.querySelector('[data-testid="engine-comparison-conflict-notice"]'),
+      ).toBeNull();
+      const notices = document.body.querySelectorAll(
+        '[data-testid="engine-comparison-conflict-notice"]',
+      );
+      expect(notices).toHaveLength(1);
+      expect(notices[0].textContent).toContain(title);
+      const toast = document.body.querySelector('[data-testid="engine-comparison-conflict-toast"]');
+      expect(toast?.className).toContain('fixed');
+      expect(toast?.className).toContain('bottom-4');
+      expect(toast?.className).toContain('right-4');
+      expect((toast as HTMLElement | null)?.dataset.chartFloatingNotice).toBe('');
+      act(() => root.unmount());
+    },
+  );
 });
 
 describe('describeEngineComparisonConflict', () => {
