@@ -656,8 +656,13 @@ export default function VideoDashboard({
   const csvUrl = `${apiUrl}&format=csv`;
   const heading = (
     <div className="min-w-0 pr-0 md:pr-64">
-      <Heading as="h2" level="card" id="video-results-chart-title">
-        {model} · {RESULTS_Y_METRICS[state.yMetric].label[locale]}
+      <Heading
+        as="h2"
+        level="card"
+        id="video-results-chart-title"
+        logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
+      >
+        {modelLabel(model)} {RESULTS_Y_METRICS[state.yMetric].label[locale]}
         {/* A phone leaves the x metric to the axis title right under the plot. */}
         <span className="max-md:hidden">
           <HeadingQualifier>
