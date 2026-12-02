@@ -1617,7 +1617,7 @@ const GPUGraph = React.memo(
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
-            <EngineComparisonConflictNotice className="mb-2" />
+            <EngineComparisonConflictNotice />
             <ChartLegend
               variant="sidebar"
               grouped={true}

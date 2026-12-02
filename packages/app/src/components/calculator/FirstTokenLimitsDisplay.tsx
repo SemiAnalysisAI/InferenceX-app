@@ -277,10 +277,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     selectedModel,
     effectiveScenario: selectedScenario,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions, setChipBasis } =
-    useGlobalFilterActions();
+  const {
+    setSelectedModel,
+    setSelectedModelDrafter,
+    setSelectedScenario,
+    setSelectedPrecisions,
+    setChipBasis,
+  } = useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'first_token' }),
@@ -337,6 +343,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     tcoBasis,
     false,
     chipBasis,
+    selectedDrafter,
   );
 
   const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
@@ -423,6 +430,14 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
       track('first_token_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
   );
   const handleScenarioChange = useCallback(
     (value: string) => {
@@ -812,6 +827,8 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
               >
                 <div className="min-w-0 md:col-span-2">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="first-token-model"
                     data-testid="first-token-model-selector"
                     value={selectedModel}

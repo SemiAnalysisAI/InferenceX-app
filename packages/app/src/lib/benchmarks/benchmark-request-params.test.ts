@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { MODEL_DISPLAY_NAMES } from '@/lib/catalog/model-name-resolver';
 
 import {
+  BENCHMARK_REQUEST_ERRORS,
   isCalendarDate,
   parseBenchmarkRequest,
   UNKNOWN_MODEL_DETAIL,
@@ -45,6 +46,7 @@ describe('parseBenchmarkRequest', () => {
         view: undefined,
         scenario: '',
         powerValid: null,
+        drafter: null,
       },
     });
   });
@@ -96,7 +98,10 @@ describe('parseBenchmarkRequest', () => {
       error: 'Unknown model',
       detail: UNKNOWN_MODEL_DETAIL,
     });
-    expect(UNKNOWN_MODEL_DETAIL).toEqual({ param: 'model', allowed: MODEL_DISPLAY_NAMES });
+    expect(UNKNOWN_MODEL_DETAIL).toEqual({
+      param: 'model',
+      allowed: MODEL_DISPLAY_NAMES,
+    });
   });
 
   it('accepts the model forms the views API accepts', () => {
@@ -107,6 +112,26 @@ describe('parseBenchmarkRequest', () => {
     expect(parse('model=GLM-5.3')).toMatchObject({
       ok: true,
       params: { dbModelKeys: ['glm5.2', 'glm5.3'] },
+    });
+  });
+
+  it('accepts an engine the model is split by and leaves it null when omitted', () => {
+    const vllm = parse('model=Kimi-K3.1-Pro&engine=vllm');
+    expect(vllm.ok && vllm.params.drafter?.id).toBe('vllm');
+    const omitted = parse('model=Kimi-K3.1-Pro');
+    expect(omitted.ok && omitted.params.drafter).toBeNull();
+  });
+
+  it('rejects an engine the model is not split by and names the allowed ids', () => {
+    expect(parse('model=Kimi-K3.1-Pro&engine=trt')).toEqual({
+      ok: false,
+      error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
+      detail: { param: 'engine', allowed: ['sglang', 'vllm'] },
+    });
+    expect(parse('model=Kimi-K3&engine=vllm')).toEqual({
+      ok: false,
+      error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
+      detail: { param: 'engine', allowed: [] },
     });
   });
 });

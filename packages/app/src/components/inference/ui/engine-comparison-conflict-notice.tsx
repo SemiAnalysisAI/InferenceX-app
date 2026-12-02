@@ -1,5 +1,7 @@
 'use client';
 
+import { createPortal } from 'react-dom';
+
 import { AlertTriangle } from 'lucide-react';
 import {
   createContext,
@@ -49,8 +51,8 @@ export function describeEngineComparisonConflict(
       (detail.attempted === 'sglang' && detail.existing === 'vllm'))
   ) {
     return locale === 'zh'
-      ? 'vLLM 和 SGLang 采用不同的推理方式，因此无法直接比较。另外，我们也不想引发 vLLM 和 SGLang 之间的争论，笑死。'
-      : 'vLLM & SGLang take different approaches to inference and so they aren’t directly comparable. Also, we don’t want to start vLLM vs SGLang drama LMFAO';
+      ? 'vLLM 和 SGLang 采用不同的推理方式，因此无法直接比较。另外，我们也不想引发 vLLM 和 SGLang 之间的争论。'
+      : 'vLLM & SGLang take different approaches to inference and so they aren’t directly comparable. Also, we don’t want to start vLLM vs SGLang drama.';
   }
   if (locale === 'zh') return describeZh(detail);
   if (detail.kind === 'blocked') {
@@ -161,37 +163,48 @@ function useIsFirstNotice(): boolean {
   );
 }
 
+/**
+ * The notice floats at the bottom-right of the viewport, above the page, so it never shifts the
+ * chart. `className` styles the notice itself, not its position.
+ */
 export function EngineComparisonConflictNotice({ className }: { className?: string }) {
   const locale = useLocale();
   const state = useContext(ConflictContext);
   const isFirst = useIsFirstNotice();
-  if (!state?.detail || !isFirst) return null;
+  if (!state?.detail || !isFirst || typeof document === 'undefined') return null;
   const { detail, onDismiss, onCompare } = state;
 
-  return (
-    <InlineNotice
-      testId="engine-comparison-conflict-notice"
-      tone="warning"
-      collapsible
-      icon={AlertTriangle}
-      title={
-        onCompare
-          ? locale === 'zh'
-            ? '同时显示前需确认'
-            : 'Confirm before showing both engines'
-          : TITLES[locale]
-      }
-      description={describeEngineComparisonConflict(detail, locale)}
-      onDismiss={onDismiss}
-      action={
-        onCompare
-          ? {
-              label: locale === 'zh' ? '查看对比提示' : 'Review comparison warning',
-              onClick: onCompare,
-            }
-          : undefined
-      }
-      className={className}
-    />
+  return createPortal(
+    <div
+      className="fixed right-4 bottom-4 z-50 w-[min(28rem,calc(100vw-2rem))] shadow-lg"
+      data-testid="engine-comparison-conflict-toast"
+      data-chart-floating-notice=""
+    >
+      <InlineNotice
+        testId="engine-comparison-conflict-notice"
+        tone="warning"
+        collapsible
+        icon={AlertTriangle}
+        title={
+          onCompare
+            ? locale === 'zh'
+              ? '同时显示前需确认'
+              : 'Confirm before showing both engines'
+            : TITLES[locale]
+        }
+        description={describeEngineComparisonConflict(detail, locale)}
+        onDismiss={onDismiss}
+        action={
+          onCompare
+            ? {
+                label: locale === 'zh' ? '查看对比提示' : 'Review comparison warning',
+                onClick: onCompare,
+              }
+            : undefined
+        }
+        className={className}
+      />
+    </div>,
+    document.body,
   );
 }

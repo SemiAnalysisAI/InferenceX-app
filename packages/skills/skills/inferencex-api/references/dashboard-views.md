@@ -116,6 +116,29 @@ below the graph, including eligible unofficial overlays. PNG captions retain the
 selected basis as text. This placement is presentation-only; it adds no API
 parameter and changes no defaults, returned values or visibility rules.
 
+## Engine split
+
+Kimi-K3.1-Pro's vLLM results (Inferact's DSpark drafter) and SGLang results
+(RadixArk's DFlash drafter) have different golden acceptance lengths, so the
+dashboard lists the model once per engine and never plots them on one graph.
+SGLang is the default. A row belongs to its framework's engine family, with
+wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their engine, and
+whatever its speculative method. Rows from other engines (TokenSpeed, ATOM,
+TRT-LLM) appear on both graphs.
+
+The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
+`profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`
+(`sglang` or `vllm`),
+default to `sglang` as the dashboard does, apply it to unofficial-run overlays
+too, and echo the resolved `params.engine` (`null` for other models, which
+reject the parameter). `/api/v1/benchmarks` and `/api/v1/pareto` accept the same
+`engine` but return every row when it is omitted. The dashboard stores the
+choice as `g_engine=vllm` in share URLs.
+
+On every other model's official data, the dashboard never shows vLLM and
+SGLang configurations of the same SKU together; selecting one engine removes the
+other on that SKU.
+
 ## Disaggregated chip basis
 
 `chipBasis` chooses which chips divide a disaggregated configuration's input and

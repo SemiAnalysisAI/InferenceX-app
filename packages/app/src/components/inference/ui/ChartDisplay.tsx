@@ -1,6 +1,6 @@
 'use client';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -208,6 +208,8 @@ const STRINGS = {
     updated: 'Updated:',
     e2eNormIntvtyDisclaimer:
       'E2E Normalized Interactivity requires persisted per-request traces, so unofficial-run overlays are unavailable for this experimental view.',
+    engineSplitDisclaimer:
+      'Kimi K3.1 Pro’s vLLM results (Inferact DSpark) and SGLang results (RadixArk DFlash) use different speculative drafters with different acceptance lengths, so the two graphs are not comparable with each other.',
     completedSequenceLengths: (count: string) =>
       `Completed requests across all resident points (n=${count})`,
     viewMode: 'View mode',
@@ -242,6 +244,8 @@ const STRINGS = {
     updated: '更新时间：',
     e2eNormIntvtyDisclaimer:
       '端到端归一化交互性需要持久化的逐请求 trace 数据，因此该实验性视图不支持非官方运行覆盖。',
+    engineSplitDisclaimer:
+      'Kimi K3.1 Pro 的 vLLM 结果（Inferact DSpark）与 SGLang 结果（RadixArk DFlash）使用不同的推测解码 drafter，acceptance length 不同，因此两个图表之间不可直接比较。',
     completedSequenceLengths: (count: string) => `当前所有数据点的已完成请求（n=${count}）`,
     viewMode: '视图模式',
     noChartData: '当前模型、场景与筛选条件下没有匹配的基准测试数据。请调整上方筛选条件查看结果。',
@@ -587,7 +591,7 @@ export default function ChartDisplay({
     activeOverlayHwTypes,
     localOfficialOverride,
   } = useUnofficialRun();
-  const { tcoBasis, chipBasis } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, selectedDrafter } = useGlobalFilterSelection();
   const { setChipBasis } = useGlobalFilterActions();
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
@@ -643,9 +647,13 @@ export default function ChartDisplay({
       const effectiveXMetric = chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric;
       const isAgentic = scenarioKind(selectedScenario) === 'agentic';
       const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
+      // Overlay points follow the selected drafter's graph like official points do.
+      const drafterData = rawData.data.filter((point) =>
+        rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework),
+      );
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
-        ? applyTokenRevenuePricing(rawData.data, tokenRevenuePricing)
-        : rawData.data;
+        ? applyTokenRevenuePricing(drafterData, tokenRevenuePricing)
+        : drafterData;
       const capableData = pricedData.filter((point) => supportsPointTokenMetric(point, tokenType));
       const processed = processOverlayChartDataWithClipping(
         capableData,
@@ -713,6 +721,7 @@ export default function ChartDisplay({
     runIndexByUrl,
     getOverlayData,
     selectedModel,
+    selectedDrafter,
     selectedScenario,
     selectedYAxisMetric,
     selectedXAxisMetric,
@@ -1578,6 +1587,14 @@ export default function ChartDisplay({
                                   </p>
                                 )}
                             </>
+                          )}
+                          {selectedDrafter && (
+                            <p
+                              className="mb-2 text-xs text-muted-foreground"
+                              data-testid="engine-split-disclaimer"
+                            >
+                              {t.engineSplitDisclaimer}
+                            </p>
                           )}
                           {isUnofficialRun &&
                             selectedXAxisMode === 'e2e-normalized-interactivity' && (

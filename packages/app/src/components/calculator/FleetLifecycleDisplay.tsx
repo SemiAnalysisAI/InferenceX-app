@@ -161,9 +161,11 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
     selectedModel,
     effectiveScenario: selectedScenario,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions } = useGlobalFilterActions();
+  const { setSelectedModel, setSelectedModelDrafter, setSelectedScenario, setSelectedPrecisions } =
+    useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
   const { availablePrecisions, availableScenarios, availableModels } =
@@ -190,6 +192,9 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
     true,
     costType,
     tcoBasis,
+    false,
+    undefined,
+    selectedDrafter,
   );
 
   const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
@@ -261,6 +266,14 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
       track('fleet_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
   );
 
   const handleScenarioChange = useCallback(
@@ -384,6 +397,8 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
               >
                 <div className="min-w-0 md:col-span-2">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="fleet-model"
                     data-testid="fleet-model-selector"
                     value={selectedModel}

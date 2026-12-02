@@ -41,6 +41,26 @@ export interface ModelEntry {
   requiresObservations?: boolean;
   /** UI visibility only; raw benchmark/API identities remain available. */
   featureGated?: boolean;
+  /**
+   * Serving engines whose results never share a graph for this model (their speculative drafters
+   * have different golden acceptance lengths). The first entry is the default. See `DrafterVariant`.
+   */
+  drafterVariants?: readonly DrafterVariant[];
+}
+
+/**
+ * One engine's graph for a model whose vLLM and SGLang results are kept apart. A row belongs to
+ * the variant of its framework's engine family; a row from an engine no variant names (TokenSpeed,
+ * ATOM, TRT-LLM) belongs to every variant.
+ */
+export interface DrafterVariant {
+  /** URL and API value: the engine family. */
+  id: string;
+  /** Selector suffix, e.g. `SGLang (RadixArk DFlash)`. */
+  label: string;
+  labelZh: string;
+  /** Engine family of this variant's rows, as `engineFamilyOf` returns it. */
+  engineFamily: string;
 }
 
 /**
@@ -112,6 +132,22 @@ const MODELS = {
     releaseDate: '2026-11-04',
     logo: 'kimi-color.svg',
     openRouterModelId: 'moonshotai/kimi-k3.1-pro',
+    // Its vLLM results (Inferact's DSpark drafter) and SGLang results (RadixArk's DFlash drafter)
+    // never share a graph. SGLang is the default.
+    drafterVariants: [
+      {
+        id: 'sglang',
+        label: 'SGLang (RadixArk DFlash)',
+        labelZh: 'SGLang（RadixArk DFlash）',
+        engineFamily: 'sglang',
+      },
+      {
+        id: 'vllm',
+        label: 'vLLM (Inferact DSpark)',
+        labelZh: 'vLLM（Inferact DSpark）',
+        engineFamily: 'vllm',
+      },
+    ],
   },
   'Kimi-K3': {
     // K3 is a new architecture (Kimi Delta Attention + Attention Residuals, 2.8T),
@@ -464,3 +500,52 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4': 'musespark',
   'meta-models/Muse-Spark-Open-816B-A42B-NVFP4': 'musespark',
 };
+
+/** The model's drafter variants, or an empty list for a model served with one drafter. */
+export function modelDrafterVariants(model: string): readonly DrafterVariant[] {
+  return (MODEL_REGISTRY as Record<string, ModelEntry>)[model]?.drafterVariants ?? [];
+}
+
+/**
+ * The variant a request names, the model's default when it names none or an unknown one, or
+ * `null` for a model with a single drafter.
+ */
+export function resolveDrafterVariant(
+  model: string,
+  requested: string | null | undefined,
+): DrafterVariant | null {
+  const variants = modelDrafterVariants(model);
+  if (variants.length === 0) return null;
+  return variants.find((v) => v.id === requested) ?? variants[0]!;
+}
+
+/**
+ * The engine family of a framework key. Any key naming vLLM or SGLang belongs to that engine, so
+ * wrappers (`dynamo-sglang`, `infera-sglang`, `llmd-vllm`, `sglang-disagg`) never escape the split.
+ * Matches the app's `frameworkFamily`.
+ */
+export function engineFamilyOf(framework: string | null | undefined): string | null {
+  if (!framework) return null;
+  const normalized = framework.toLowerCase();
+  if (normalized.includes('vllm')) return 'vllm';
+  if (normalized.includes('sglang')) return 'sglang';
+  return normalized;
+}
+
+/**
+ * Whether a row belongs on the variant's graph: rows of the variant's engine do, rows of another
+ * variant's engine do not, and rows of any other engine belong to every variant.
+ */
+export function rowInDrafterVariant(
+  variant: DrafterVariant | null,
+  _specMethod: string | null | undefined,
+  framework?: string | null,
+): boolean {
+  if (variant === null) return true;
+  const family = engineFamilyOf(framework);
+  if (family === null || family === variant.engineFamily) return true;
+  const splitEngines = Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
+    .flatMap((entry) => entry.drafterVariants ?? [])
+    .map((v) => v.engineFamily);
+  return !splitEngines.includes(family);
+}
