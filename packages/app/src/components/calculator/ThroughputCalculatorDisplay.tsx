@@ -411,10 +411,16 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     effectivePrecisions: selectedPrecisions,
     tcoBasis,
     chipBasis,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const scenarioShowsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions, setChipBasis } =
-    useGlobalFilterActions();
+  const {
+    setSelectedModel,
+    setSelectedModelDrafter,
+    setSelectedScenario,
+    setSelectedPrecisions,
+    setChipBasis,
+  } = useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'calculator' }),
@@ -497,6 +503,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     tcoBasis,
     false,
     chipBasis,
+    selectedDrafter,
   );
   const error = throughputError;
   // Until availability settles the precision/sequence may still change, so rows that match the
@@ -655,6 +662,14 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
       track('calculator_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
   );
 
   const handleScenarioChange = useCallback(
@@ -1076,6 +1091,8 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
               >
                 <div className="min-w-0 lg:grow">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="calc-model"
                     data-testid="calc-model-selector"
                     value={selectedModel}

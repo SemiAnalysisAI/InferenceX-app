@@ -59,3 +59,27 @@ describe('internal published GET response decoding', () => {
     );
   });
 });
+
+const kimiSelection = (engine?: string) =>
+  selection(
+    new URLSearchParams({
+      model: Model.Kimi_K3_1_Pro,
+      sequence: 'agentic',
+      ...(engine ? { engine } : {}),
+    }),
+  );
+
+describe('engine selection', () => {
+  it('defaults Kimi K3.1 Pro to the dashboard’s SGLang graph and echoes the choice', () => {
+    expect(kimiSelection().engine).toBe('sglang');
+    expect(kimiSelection('vllm').engine).toBe('vllm');
+  });
+
+  it('rejects an unknown engine, and any engine for a model without engine variants', () => {
+    expect(() => kimiSelection('trt')).toThrow('Unknown engine: trt');
+    expect(() => selection(new URLSearchParams({ model: Model.Kimi_K3, engine: 'vllm' }))).toThrow(
+      'Unknown engine: vllm',
+    );
+    expect(selection(new URLSearchParams({ model: Model.Kimi_K3 })).engine).toBeNull();
+  });
+});

@@ -112,6 +112,8 @@ export default function CompareSpecDecodePageClient({
 
   return (
     <GlobalFilterProvider
+      // Compare pages chart every engine together, so their options cover every row.
+      engineSplit={false}
       initialModel={initialModel}
       initialScenario={initialScenario}
       initialPrecisions={initialPrecisions}

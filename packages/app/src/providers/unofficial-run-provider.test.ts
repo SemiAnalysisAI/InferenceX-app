@@ -698,3 +698,20 @@ describe('unofficial URL and overlay selection state', () => {
     ).toBe(dismissed);
   });
 });
+
+const overlayPoint = (framework: string) => ({ precision: 'fp4', framework }) as never;
+const overlayGroup = (frameworks: string[]) => ({
+  e2e: { data: frameworks.map(overlayPoint), gpus: {} },
+  interactivity: { data: [], gpus: {} },
+});
+
+describe('parseAvailableModelsAndScenarios engine frameworks', () => {
+  it('records frameworks only for a model split by engine', () => {
+    const parsed = parseAvailableModelsAndScenarios({
+      'Kimi-K3.1-Pro_agentic-traces': overlayGroup(['vllm', 'vllm']),
+      'Kimi-K3_agentic-traces': overlayGroup(['vllm']),
+    } as never);
+    expect(parsed.find((e) => e.model === 'Kimi-K3.1-Pro')?.frameworks).toEqual(['vllm']);
+    expect(parsed.find((e) => e.model === 'Kimi-K3')).not.toHaveProperty('frameworks');
+  });
+});

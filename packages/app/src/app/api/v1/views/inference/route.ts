@@ -74,11 +74,17 @@ import {
   comparisonSelections,
   readResponse,
   sourceRequest,
+  parseDrafterParam,
   unofficialRows,
 } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
-import { HW_REGISTRY, rowToScenario } from '@semianalysisai/inferencex-constants';
+import {
+  HW_REGISTRY,
+  resolveDrafterVariant,
+  rowToScenario,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
@@ -126,6 +132,8 @@ const XMETRIC_VALUES = ['median_ttft', 'p75_ttft', 'p90_ttft', 'p95_ttft', 'p99_
 
 interface InferenceViewParams {
   readonly model: string;
+  /** The drafter whose graph to reproduce; null for a model served with one drafter. */
+  readonly drafter: string | null;
   readonly dbModelKeys: readonly string[];
   readonly sequence: Scenario;
   readonly precisions: readonly string[];
@@ -160,7 +168,15 @@ interface InferenceViewData {
   readonly result: InferenceSeriesResult;
 }
 
-function fetchRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
+async function fetchRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
+  const variant = resolveDrafterVariant(params.model, params.drafter);
+  const rows = await fetchModelRows(params);
+  return variant === null
+    ? rows
+    : rows.filter((row) => rowInDrafterVariant(variant, row.spec_method, row.framework));
+}
+
+function fetchModelRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
   if (FIXTURES_MODE) return Promise.resolve(loadFixture<BenchmarkRow[]>('benchmarks'));
   if (params.runId) {
     return getCachedBenchmarksForRun([...params.dbModelKeys], params.runId);
@@ -315,6 +331,7 @@ export function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
+    const drafter = parseDrafterParam(displayName, search.get('engine'));
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const precisions = parsePrecisionsParam(search.get('precisions'));
     const metric = parseMetricParam(search.get('metric'));
@@ -403,6 +420,7 @@ export function GET(request: NextRequest) {
 
     const params: InferenceViewParams = {
       model: displayName,
+      drafter,
       dbModelKeys,
       sequence: scenario,
       precisions,
@@ -485,7 +503,11 @@ export function GET(request: NextRequest) {
         return { entry: scope.entry, ...collectObserved(comparison.result) };
       }),
     );
-    const overlayRows = await unofficialRows(request);
+    const drafterVariant = resolveDrafterVariant(displayName, drafter);
+    const allOverlayRows = await unofficialRows(request);
+    const overlayRows = allOverlayRows.filter((row) =>
+      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework),
+    );
     const overlays = await Promise.all(
       [...new Set(overlayRows.map((row) => row.run_url))].map(async (url) => {
         const overlay = await project(
@@ -589,6 +611,7 @@ export function GET(request: NextRequest) {
 
     const resolvedParams = {
       model: displayName,
+      engine: drafter,
       scenario: scenario as string,
       sequence: scenario as string,
       precisions: data.resolvedPrecisions,

@@ -346,7 +346,9 @@ describe('Default scenario', () => {
     it(`keeps the labeled scenario field discoverable at ${width}px and recovers from empty data`, () => {
       interceptAgenticData();
       interceptDerivedAgenticMetrics();
-      cy.visit('/infx/inference', {
+      // The bare route opens Kimi K3.1 Pro, whose default graph is SGLang; the fixture rows run
+      // vLLM, so open the vLLM graph.
+      cy.visit('/infx/inference?g_engine=vllm', {
         onBeforeLoad(win) {
           win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
         },
@@ -359,7 +361,7 @@ describe('Default scenario', () => {
       cy.viewport(width, 800);
       interceptAgenticData();
       interceptDerivedAgenticMetrics();
-      cy.visit('/infx/inference');
+      cy.visit('/infx/inference?g_engine=vllm');
       cy.get('fieldset [data-testid="scenario-selector"]').should('not.exist');
       cy.get('#chart-0').should(($chart) => {
         const plot = $chart[0]!.querySelector('[data-testid="d3-chart-svg"]')!;

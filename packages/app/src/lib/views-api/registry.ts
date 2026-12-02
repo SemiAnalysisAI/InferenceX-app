@@ -6,6 +6,7 @@ import { RESULTS_QUERY_PARAMS } from '@/components/video-benchmark/results';
  */
 export const VIEW_QUERY_PARAMS = {
   'cache-reuse': [
+    'engine',
     'config',
     'date',
     'gpus',
@@ -20,6 +21,7 @@ export const VIEW_QUERY_PARAMS = {
     'unofficialrun',
   ],
   calculator: [
+    'engine',
     'chipBasis',
     'costProvider',
     'costType',
@@ -76,6 +78,7 @@ export const VIEW_QUERY_PARAMS = {
   ],
   evaluation: ['unofficialrun', 'benchmark', 'date', 'format', 'gpus', 'model', 'precisions'],
   'first-token': [
+    'engine',
     'chipBasis',
     'caps',
     'costProvider',
@@ -93,6 +96,7 @@ export const VIEW_QUERY_PARAMS = {
     'unofficialrun',
   ],
   fleet: [
+    'engine',
     'cache',
     'costProvider',
     'costType',
@@ -128,6 +132,7 @@ export const VIEW_QUERY_PARAMS = {
   ],
   'gpu-specs': ['format', 'metric'],
   historical: [
+    'engine',
     'chipBasis',
     'chart',
     'deployment',
@@ -150,6 +155,7 @@ export const VIEW_QUERY_PARAMS = {
     'vendors',
   ],
   inference: [
+    'engine',
     'chipBasis',
     'topologies',
     'allPoints',
@@ -206,6 +212,7 @@ export const VIEW_QUERY_PARAMS = {
   options: ['format'],
   overview: ['compare', 'engine', 'format', 'hwrows', 'models', 'ref', 'rows', 'tier'],
   'profit-estimator': [
+    'engine',
     'cacheHitMode',
     'cachedInputPrice',
     'costProvider',
@@ -232,6 +239,7 @@ export const VIEW_QUERY_PARAMS = {
     'utilization',
   ],
   'profit-estimator-per-gigawatt': [
+    'engine',
     'cacheHitMode',
     'cachedInputPrice',
     'costProvider',

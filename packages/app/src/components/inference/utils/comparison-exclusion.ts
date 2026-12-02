@@ -13,11 +13,12 @@ import {
 } from '@/lib/benchmarks/exclusion';
 import { needsEngineComparisonConsent } from '@/components/inference/hooks/use-engine-comparison-consent';
 
-export function isEngineGuardLifted(
-  isUnofficialRun: boolean,
-  featureGateUnlocked: boolean,
-): boolean {
-  return isUnofficialRun || featureGateUnlocked;
+/**
+ * Only an unofficial preview lifts the vLLM/SGLang guard. The feature gate no longer does: their
+ * results never share a SKU's graph on official data without the reader's consent.
+ */
+export function isEngineGuardLifted(isUnofficialRun: boolean): boolean {
+  return isUnofficialRun;
 }
 
 export function comparisonDefaultGroup(

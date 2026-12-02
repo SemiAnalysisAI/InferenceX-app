@@ -5,6 +5,10 @@ import {
   DISPLAY_MODEL_TO_DB,
   MODEL_REGISTRY,
   getModelReleaseDate,
+  engineFamilyOf,
+  modelDrafterVariants,
+  resolveDrafterVariant,
+  rowInDrafterVariant,
 } from './models';
 
 describe('DB_MODEL_TO_DISPLAY / DISPLAY_MODEL_TO_DB consistency', () => {
@@ -112,5 +116,49 @@ describe('MODEL_REGISTRY', () => {
   it('returns null rather than throwing for a model with no sourced date', () => {
     expect(getModelReleaseDate('not-a-model')).toBeNull();
     expect(getModelReleaseDate('')).toBeNull();
+  });
+});
+
+describe('engine variants', () => {
+  const sglang = resolveDrafterVariant('Kimi-K3.1-Pro', 'sglang');
+  const vllm = resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm');
+
+  it('splits only Kimi-K3.1-Pro, SGLang (RadixArk DFlash) first as the default', () => {
+    const withVariants = Object.keys(MODEL_REGISTRY).filter(
+      (name) => modelDrafterVariants(name).length > 0,
+    );
+    expect(withVariants).toEqual(['Kimi-K3.1-Pro']);
+    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual(['sglang', 'vllm']);
+  });
+
+  it('resolves a missing or unknown request to the default and other models to null', () => {
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', null)?.id).toBe('sglang');
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'trt')?.id).toBe('sglang');
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm')?.id).toBe('vllm');
+    expect(resolveDrafterVariant('Kimi-K3', 'vllm')).toBeNull();
+  });
+
+  it('keeps vLLM and SGLang rows apart whatever their speculative method or wrapper', () => {
+    expect(rowInDrafterVariant(sglang, 'draft_model', 'dynamo-sglang')).toBe(true);
+    expect(rowInDrafterVariant(sglang, 'none', 'sglang-disagg')).toBe(true);
+    expect(rowInDrafterVariant(sglang, 'none', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(sglang, 'mtp', 'llmd-vllm')).toBe(false);
+    expect(rowInDrafterVariant(vllm, 'mtp', 'vllm')).toBe(true);
+    expect(rowInDrafterVariant(vllm, 'draft_model', 'sglang')).toBe(false);
+  });
+
+  it('puts rows from other engines on both graphs', () => {
+    for (const variant of [sglang, vllm]) {
+      expect(rowInDrafterVariant(variant, 'mtp', 'tokenspeed')).toBe(true);
+      expect(rowInDrafterVariant(variant, 'none', 'atom')).toBe(true);
+    }
+  });
+
+  it('filters nothing for a model without engine variants', () => {
+    expect(rowInDrafterVariant(null, 'draft_model', 'vllm')).toBe(true);
+    expect(engineFamilyOf('mooncake-sglang')).toBe('sglang');
+    expect(engineFamilyOf('infera-sglang')).toBe('sglang');
+    expect(engineFamilyOf('tokenspeed')).toBe('tokenspeed');
+    expect(engineFamilyOf(null)).toBeNull();
   });
 });

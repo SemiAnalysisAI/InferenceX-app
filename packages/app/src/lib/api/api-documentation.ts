@@ -1000,6 +1000,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
       ),
+      parameter(
+        'engine',
+        'query',
+        false,
+        'enum',
+        'Kimi-K3.1-Pro only: sglang or vllm. Keeps that engine’s rows plus rows from engines other than vLLM and SGLang before selection and counting, so the boundary matches the dashboard’s graph for that engine. Omit it to use every row; other models reject any value.',
+        '仅适用于 Kimi-K3.1-Pro：sglang 或 vllm。在选择和计数前仅保留该引擎的数据行以及 vLLM、SGLang 之外引擎的数据行，使边界与仪表板中该引擎的图表一致。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
+        { type: 'string', enum: ['sglang', 'vllm'] },
+        'sglang',
+      ),
     ],
     responses: [
       success(
@@ -1183,6 +1193,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
       ),
+      parameter(
+        'engine',
+        'query',
+        false,
+        'enum',
+        'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM rows (wrappers such as dynamo-, llmd- and -disagg count as their engine), and both keep rows from other engines, the rows the dashboard plots on that engine’s graph. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
+        '适用于 Kimi-K3.1-Pro：其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 vLLM 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），两者都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
+        { type: 'string', enum: ['sglang', 'vllm'] },
+        'sglang',
+      ),
     ],
     responses: [
       success(
@@ -1193,8 +1213,8 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '400',
-        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, or powerValid=strictV2 is combined with view=calculator. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
-        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2，或 powerValid=strictV2 与 view=calculator 组合使用。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
+        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, powerValid=strictV2 is combined with view=calculator, or engine names an engine the model is not split by. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
+        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2、powerValid=strictV2 与 view=calculator 组合使用，或 engine 不是该模型提供的取值。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
         PUBLIC_API_ERRORS.unknownModel,
         UNKNOWN_MODEL_EXAMPLE,
       ),

@@ -3,6 +3,7 @@
 import { ControlPanel } from '@/components/ui/control-panel';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { useSelectedDrafter, useSetSelectedModelDrafter } from '@/providers/GlobalFilterContext';
 import { track } from '@/lib/analytics/analytics';
 import { replaceRouterPathname } from '@/lib/routing/client-navigation';
 import { AGENTX_NEW_MODEL_DISPLAY_NAMES } from '@/lib/compare/compare-agentx';
@@ -219,6 +220,8 @@ export default function ChartControls({
   const { openDropdown, handleDropdownOpenChange } = useOpenDropdown<string>();
   const { selectedModel, selectedScenario, selectedPrecisions, selectedGPUs, selectedDateRange } =
     useInferenceFilters();
+  const selectedDrafter = useSelectedDrafter();
+  const setSelectedModelDrafter = useSetSelectedModelDrafter();
   const {
     graphs,
     availableGPUs,
@@ -395,6 +398,15 @@ export default function ChartControls({
     }
   };
 
+  const handleModelDrafterChange = (value: Model, drafter: string | null) => {
+    setSelectedModelDrafter?.(value, drafter);
+    if (value === selectedModel) {
+      track('inference_drafter_selected', { ...analyticsContext, model: value, drafter });
+      return;
+    }
+    handleModelChange(value);
+  };
+
   const handleModelChange = (value: Model) => {
     setSelectedModel(value);
     const target = inferenceModelRouteForSelection(window.location.pathname, value);
@@ -412,12 +424,16 @@ export default function ChartControls({
   };
 
   // The provider re-applies route selections when the pick moves the page to another path.
-  const handleModelIntent = (value: Model) => {
+  const handleModelIntent = (value: Model, drafter: string | null) => {
     const target = inferenceModelRouteForSelection(window.location.pathname, value);
     const search = new URLSearchParams(window.location.search);
     for (const param of MODEL_ROUTE_DROPPED_PARAMS) search.delete(param);
+    // The hovered engine replaces the current one in the warmed URL.
+    if (drafter) search.delete('g_engine');
     warmFilterChange({
       model: value,
+      // A Kimi K3.1 Pro engine entry warms that engine's graph, not the default one.
+      ...(drafter ? { drafter } : {}),
       navigation:
         target === null || target === window.location.pathname
           ? undefined
@@ -571,6 +587,8 @@ export default function ChartControls({
               <ModelSelector
                 value={selectedModel}
                 onChange={handleModelChange}
+                drafter={selectedDrafter?.id ?? null}
+                onDrafterChange={setSelectedModelDrafter && handleModelDrafterChange}
                 open={openDropdown === 'model'}
                 onOpenChange={handleDropdownOpenChange('model')}
                 onOptionIntent={handleModelIntent}

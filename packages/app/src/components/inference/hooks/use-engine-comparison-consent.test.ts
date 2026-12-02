@@ -30,8 +30,9 @@ describe('same-SKU engine consent', () => {
     expect(needsEngineComparisonConsent(['b200_vllm', 'b200_sglang'], null)).toBe(false);
     expect(supportsEngineComparisonConsent(Scenario.OneK_OneK)).toBe(false);
     expect(supportsEngineComparisonConsent(Scenario.OneK_EightK)).toBe(false);
-    expect(supportsEngineComparisonConsent(Scenario.EightK_OneK)).toBe(true);
-    expect(supportsEngineComparisonConsent(Scenario.AgenticTraces)).toBe(true);
+    // vLLM and SGLang can never be shown together on one SKU, so no scenario offers consent.
+    expect(supportsEngineComparisonConsent(Scenario.EightK_OneK)).toBe(false);
+    expect(supportsEngineComparisonConsent(Scenario.AgenticTraces)).toBe(false);
   });
 
   it('applies only on confirmation, discards cancelled work and resets on scope changes', () => {

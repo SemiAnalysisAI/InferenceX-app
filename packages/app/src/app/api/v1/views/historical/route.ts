@@ -22,7 +22,12 @@ import {
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import type { NextRequest } from 'next/server';
 
-import { rowToScenario, scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import {
+  resolveDrafterVariant,
+  rowInDrafterVariant,
+  rowToScenario,
+  scenarioToIslOsl,
+} from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
@@ -78,7 +83,7 @@ import {
   vendorsAtOtherPrecisions,
 } from '@/components/trends/frontier-history-core';
 import { GET as getWorkflowInfo } from '@/app/api/v1/workflow-info/route';
-import { readResponse, sourceRequest } from '@/lib/views-api/source';
+import { parseDrafterParam, readResponse, sourceRequest } from '@/lib/views-api/source';
 import type { WorkflowInfoResponse } from '@/lib/api/api';
 import {
   buildImprovementWaterfall,
@@ -114,6 +119,7 @@ export function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
+    const engine = parseDrafterParam(displayName, search.get('engine'));
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const metricConfigKey = parseMetricParam(search.get('metric'));
     const target = parseNumberParam(search.get('target'), 'target', DEFAULT_TARGET_INTERACTIVITY, {
@@ -173,11 +179,16 @@ export function GET(request: NextRequest) {
     const isAgentic = scenario === Scenario.AgenticTraces;
     const interactivity = historicalInteractivityAxis(isAgentic);
     const islOsl = scenarioToIslOsl(scenario);
-    const allRows: BenchmarkRow[] = FIXTURES_MODE
+    const modelRows: BenchmarkRow[] = FIXTURES_MODE
       ? loadFixture<BenchmarkRow[]>('benchmarks').filter((row) => rowToScenario(row) === scenario)
       : isAgentic
         ? await getCachedAgenticBenchmarkHistory([...dbModelKeys])
         : await getCachedBenchmarkHistory([...dbModelKeys], islOsl?.isl ?? 0, islOsl?.osl ?? 0);
+    // Same engine graph as the dashboard's Historical Trends.
+    const variant = resolveDrafterVariant(displayName, engine);
+    const allRows = modelRows.filter((row) =>
+      rowInDrafterVariant(variant, row.spec_method, row.framework),
+    );
 
     // Precision auto-resolution mirrors the dashboard's densest-precision default.
     const availablePrecisions = [...new Set(allRows.map((row) => row.precision))].toSorted();
@@ -453,6 +464,7 @@ export function GET(request: NextRequest) {
 
     const resolvedParams = {
       model: displayName,
+      engine,
       scenario: scenario as string,
       sequence: scenario as string,
       metric: metricConfigKey,

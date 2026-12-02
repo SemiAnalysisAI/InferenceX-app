@@ -1,5 +1,6 @@
 'use client';
 
+import { modelDrafterVariants } from '@semianalysisai/inferencex-constants';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
@@ -68,6 +69,8 @@ export interface AvailableModelScenario {
   model: Model;
   sequence: Scenario;
   precisions: string[];
+  /** Frameworks of the overlay's points, so a model split by engine can open the right graph. */
+  frameworks?: string[];
 }
 
 export interface OverlayScopeInput {
@@ -155,15 +158,23 @@ export function parseAvailableModelsAndScenarios(
     );
     if (!model || !scenario) continue;
     const group = chartData[key];
-    const precisions = [
-      ...new Set(
-        [...(group?.e2e.data ?? []), ...(group?.interactivity.data ?? [])].map(
-          (point) => point.precision,
-        ),
-      ),
-    ];
+    const points = [...(group?.e2e.data ?? []), ...(group?.interactivity.data ?? [])];
+    const precisions = [...new Set(points.map((point) => point.precision))];
     if (!result.some((entry) => entry.model === model && entry.sequence === scenario)) {
-      result.push({ model, sequence: scenario, precisions });
+      // Only a model split by engine needs the overlay's frameworks to pick its graph.
+      const frameworks =
+        modelDrafterVariants(model).length > 0
+          ? [
+              ...new Set(
+                points.map((point) => point.framework).filter((fw): fw is string => Boolean(fw)),
+              ),
+            ]
+          : undefined;
+      result.push(
+        frameworks
+          ? { model, sequence: scenario, precisions, frameworks }
+          : { model, sequence: scenario, precisions },
+      );
     }
   }
   return result;

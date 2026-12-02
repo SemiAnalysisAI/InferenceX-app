@@ -14,7 +14,14 @@ import {
   useState,
 } from 'react';
 
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import {
+  DISPLAY_MODEL_TO_DB,
+  type DrafterVariant,
+  engineFamilyOf,
+  modelDrafterVariants,
+  resolveDrafterVariant,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -77,6 +84,10 @@ const APP_DEFAULT_SCENARIO = Scenario.EightK_OneK;
 
 export interface GlobalFilterSelectionContextType {
   selectedModel: Model;
+  /** The selected model's drafter, or null for a model served with one drafter. */
+  selectedDrafter: DrafterVariant | null;
+  /** False where every engine shares one graph (compare pages); the selector lists models once. */
+  engineSplit: boolean;
   selectedScenario: Scenario;
   selectedPrecisions: string[];
   tcoBasis: TcoBasis;
@@ -99,6 +110,8 @@ export interface GlobalFilterActionsContextType {
   setTcoBasis: (basis: TcoBasis) => void;
   setChipBasis: (basis: ChipBasis) => void;
   setSelectedModel: (model: Model, options?: ModelSelectionOptions) => void;
+  /** Select a model together with one of its drafters (`null` for its default). */
+  setSelectedModelDrafter: (model: Model, drafter: string | null) => void;
   setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;
   setSelectedRunDate: (date: string) => void;
@@ -266,6 +279,8 @@ export interface FilterNavigationOverrides {
   runId?: string;
   tcoBasis: TcoBasis;
   chipBasis?: ChipBasis;
+  /** An explicit `g_engine`: the engine graph of a model split by engine. */
+  drafter?: string;
 }
 
 /**
@@ -331,6 +346,10 @@ export function resolveFilterNavigationOverrides({
   if (initialChipBasis === undefined && isExplicit('g_chips')) {
     overrides.chipBasis = getUrlParam('g_chips') === 'total' ? 'total' : DEFAULT_CHIP_BASIS;
   }
+  if (isExplicit('g_engine')) {
+    const urlEngine = getUrlParam('g_engine');
+    if (urlEngine) overrides.drafter = urlEngine;
+  }
   return overrides;
 }
 
@@ -344,6 +363,8 @@ export interface FilterRequest {
   requestedRunDate: string;
   requestedRunDateExplicit: boolean;
   requestedRunId: string;
+  /** The requested drafter id; resolves to the model's default when absent or unknown. */
+  drafter?: string | null;
 }
 
 /**
@@ -397,11 +418,60 @@ export function resolveMountedFilterRequest({
     requestedRunDateExplicit:
       overrides.runDate !== undefined || initialRunDate !== undefined || isExplicit('g_rundate'),
     requestedRunId: overrides.runId ?? initialRunId ?? '',
+    // Share links name the engine graph; route warming must resolve the same one.
+    drafter: overrides.drafter ?? null,
   };
+}
+
+/** A stable key of the overlay frameworks loaded for `model`. */
+export function overlayFrameworksKey(
+  unofficialAvailable: readonly AvailableModelScenario[],
+  model: string,
+): string {
+  return [
+    ...new Set(
+      unofficialAvailable
+        .filter((entry) => entry.model === model)
+        .flatMap((entry) => entry.frameworks ?? []),
+    ),
+  ]
+    .toSorted()
+    .join(',');
+}
+
+/**
+ * The engine variant an unofficial run's overlay belongs to when every one of its points for
+ * `model` runs a single variant's engine; null otherwise.
+ */
+export function overlayOnlyDrafter(
+  unofficialAvailable: readonly AvailableModelScenario[],
+  model: string,
+): string | null {
+  const variants = modelDrafterVariants(model);
+  if (variants.length === 0) return null;
+  const frameworks = unofficialAvailable
+    .filter((entry) => entry.model === model)
+    .flatMap((entry) => entry.frameworks ?? []);
+  const matched = new Set(
+    variants
+      .filter((v) => frameworks.some((fw) => engineFamilyOf(fw) === v.engineFamily))
+      .map((v) => v.id),
+  );
+  return matched.size === 1 ? [...matched][0]! : null;
 }
 
 export function modelDbKeys(model: string): string[] {
   return DISPLAY_MODEL_TO_DB[model] ?? [model];
+}
+
+/** Availability lines on the engine variant's graph: its engine's and other engines' lines. */
+export function drafterLines<T extends { spec_method: string; framework: string }>(
+  lines: readonly T[],
+  drafter: DrafterVariant | null,
+): readonly T[] {
+  return drafter === null
+    ? lines
+    : lines.filter((line) => rowInDrafterVariant(drafter, line.spec_method, line.framework));
 }
 
 export function resolveAvailableModels(
@@ -520,6 +590,8 @@ export interface FilterChange {
   model?: Model;
   sequence?: Scenario;
   precisions?: string[];
+  /** The engine graph of a model split by engine; `null` for the model's default. */
+  drafter?: string | null;
   /** The URL the page moves to along with the change. The new route's selections apply on top. */
   navigation?: { pathname: string; search: string };
 }
@@ -550,6 +622,7 @@ export function applyFilterChange(
   }
   const next: FilterRequest = { ...request };
   if (change.model !== undefined) next.model = change.model;
+  if (change.drafter !== undefined) next.drafter = change.drafter;
   if (change.sequence !== undefined) {
     next.selectedScenario = change.sequence;
     next.scenarioExplicit = true;
@@ -585,6 +658,7 @@ export function applyFilterChange(
     next.requestedRunDateExplicit = true;
   }
   if (overrides.runId !== undefined) next.requestedRunId = overrides.runId;
+  if (overrides.drafter !== undefined) next.drafter = overrides.drafter;
   return next;
 }
 
@@ -598,7 +672,12 @@ export function resolveFilterSelection(
   unofficialAvailable: readonly AvailableModelScenario[] = [],
 ): FilterSelection {
   const { model } = request;
-  const modelLines = availability ? linesForModels(availability, modelDbKeys(model)) : [];
+  const modelLines = availability
+    ? drafterLines(
+        linesForModels(availability, modelDbKeys(model)),
+        resolveDrafterVariant(model, request.drafter),
+      )
+    : [];
   const resolvedScenario = resolveEffectiveScenario({
     selectedScenario: request.selectedScenario,
     availableScenarios: resolveAvailableScenarios(modelLines, unofficialAvailable, model),
@@ -647,8 +726,14 @@ export function GlobalFilterProvider({
   initialRunDate,
   initialRunId,
   initialChipBasis,
+  engineSplit = true,
 }: {
   children: ReactNode;
+  /**
+   * Whether a model split by engine shows one engine's graph. Surfaces that chart every engine
+   * together (the compare pages) pass false so their dates and options cover every row.
+   */
+  engineSplit?: boolean;
   initialModel?: Model;
   initialScenario?: Scenario;
   initialPrecisions?: string[];
@@ -671,6 +756,13 @@ export function GlobalFilterProvider({
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
+  // Server renders carry no URL params, so a shared g_engine is applied in the navigation layout
+  // pass below, before paint, like the other filters; reading it here would mismatch on hydration.
+  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(null);
+  const selectedDrafter = useMemo(
+    () => (engineSplit ? resolveDrafterVariant(selectedModel, requestedDrafter) : null),
+    [engineSplit, selectedModel, requestedDrafter],
+  );
   useIsomorphicLayoutEffect(() => {
     if (!modelGatePending) setInferenceNavigationModel(selectedModel);
   }, [selectedModel, modelGatePending]);
@@ -683,6 +775,14 @@ export function GlobalFilterProvider({
       setSelectedModel(model);
     },
     [featureGateUnlocked],
+  );
+  const selectModelDrafter = useCallback(
+    (model: Model, drafter: string | null) => {
+      if (!isModelVisible(model, featureGateUnlocked)) return;
+      setRequestedDrafter(drafter);
+      selectModel(model);
+    },
+    [featureGateUnlocked, selectModel],
   );
 
   const [selectedScenario, setSelectedScenarioRaw] = useState<Scenario>(() =>
@@ -746,6 +846,7 @@ export function GlobalFilterProvider({
     if (overrides.runId !== undefined) setRequestedRunId(overrides.runId);
     setTcoBasis(overrides.tcoBasis);
     if (overrides.chipBasis !== undefined) setChipBasis(overrides.chipBasis);
+    if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
@@ -766,9 +867,27 @@ export function GlobalFilterProvider({
   const dbModelKeys = useMemo<string[]>(() => modelDbKeys(selectedModel), [selectedModel]);
 
   const modelLines = useMemo(
-    () => (availability ? linesForModels(availability, dbModelKeys) : []),
-    [availability, dbModelKeys],
+    () =>
+      availability ? drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter) : [],
+    [availability, dbModelKeys, selectedDrafter],
   );
+
+  // An unofficial run that only ran one engine of a model split by engine opens that engine's
+  // graph, unless the link names one; otherwise its overlay would be filtered out of view.
+  // Re-evaluated whenever the model or the loaded overlays change, so a later or replaced run
+  // opens its own engine's graph; a reader's pick for the same overlay is left alone.
+  const overlayEngineKeyRef = useRef('');
+  useEffect(() => {
+    if (hasExplicitUrlParam('g_engine')) return;
+    const variant = overlayOnlyDrafter(unofficialAvailable, selectedModel);
+    const key =
+      variant === null
+        ? ''
+        : `${selectedModel}|${variant}|${overlayFrameworksKey(unofficialAvailable, selectedModel)}`;
+    if (key === overlayEngineKeyRef.current) return;
+    overlayEngineKeyRef.current = key;
+    if (variant !== null) setRequestedDrafter(variant);
+  }, [unofficialAvailable, selectedModel]);
 
   const availableModels = useMemo(
     () => resolveAvailableModels(availability, unofficialAvailable, featureGateUnlocked),
@@ -912,6 +1031,7 @@ export function GlobalFilterProvider({
       ...getRequestedRunUrlParams(requestedRunDate, requestedRunId),
       g_tco: tcoBasis,
       g_chips: chipBasis,
+      g_engine: selectedDrafter?.id,
       i_seq: scenarioResolved ? effectiveScenario : undefined,
       i_prec: precisionExplicit ? effectivePrecisions.join(',') : undefined,
     });
@@ -928,6 +1048,7 @@ export function GlobalFilterProvider({
     requestedRunId,
     tcoBasis,
     chipBasis,
+    selectedDrafter,
     effectiveScenario,
     scenarioResolved,
     effectivePrecisions,
@@ -938,6 +1059,8 @@ export function GlobalFilterProvider({
   const selectionValue = useMemo<GlobalFilterSelectionContextType>(
     () => ({
       selectedModel,
+      selectedDrafter,
+      engineSplit,
       selectedScenario,
       selectedPrecisions,
       tcoBasis,
@@ -948,6 +1071,8 @@ export function GlobalFilterProvider({
     }),
     [
       selectedModel,
+      selectedDrafter,
+      engineSplit,
       selectedScenario,
       selectedPrecisions,
       tcoBasis,
@@ -961,6 +1086,7 @@ export function GlobalFilterProvider({
   const previewInputs = {
     request: {
       model: selectedModel,
+      drafter: requestedDrafter,
       selectedScenario,
       scenarioExplicit,
       selectedPrecisions,
@@ -995,6 +1121,7 @@ export function GlobalFilterProvider({
       setTcoBasis,
       setChipBasis,
       setSelectedModel: selectModel,
+      setSelectedModelDrafter: selectModelDrafter,
       setSelectedScenario,
       setSelectedPrecisions,
       setSelectedRunDate: setSelectedRunDateManual,
@@ -1003,6 +1130,7 @@ export function GlobalFilterProvider({
     }),
     [
       selectModel,
+      selectModelDrafter,
       setSelectedScenario,
       setSelectedPrecisions,
       setSelectedRunDateManual,
@@ -1077,6 +1205,20 @@ export function useGlobalFilterSelection() {
     throw new Error('useGlobalFilterSelection must be used within a GlobalFilterProvider');
   }
   return context;
+}
+
+/** The selected drafter, or null outside a provider (e.g. a chart embedded on its own). */
+export function useSelectedDrafter(): DrafterVariant | null {
+  return useContext(GlobalFilterSelectionContext)?.selectedDrafter ?? null;
+}
+
+/** The drafter setter, or undefined outside a provider, where the selector keeps one entry per model. */
+export function useSetSelectedModelDrafter():
+  | GlobalFilterActionsContextType['setSelectedModelDrafter']
+  | undefined {
+  const splitsByEngine = useContext(GlobalFilterSelectionContext)?.engineSplit ?? true;
+  const setter = useContext(GlobalFilterActionsContext)?.setSelectedModelDrafter;
+  return splitsByEngine ? setter : undefined;
 }
 
 export function useGlobalFilterActions() {
