@@ -137,7 +137,6 @@ describe('VideoGenX results contract', () => {
     expect(result.cells.map((c) => c.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells.map((c) => c.point.id)).toEqual(['overlay:c1']);
     expect(result.overlayCells[0].overlay).toBe(true);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(resultProjection([official, overlay], selection, [overlay]).overlayCells).toHaveLength(
       1,
@@ -164,7 +163,6 @@ describe('VideoGenX results contract', () => {
     const selection = { ...state(), unofficialRun: '200' };
     const result = resultProjection([official], selection, [named, other]);
     expect(result.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells).toHaveLength(1);
     expect(result.overlayCells[0].point).toMatchObject({ id: 'named:c1', approved: false });
@@ -202,9 +200,9 @@ describe('VideoGenX results contract', () => {
     }));
     const selection = { ...state(), unofficialRun: '200' };
     const result = resultProjection([official], selection, named);
-    expect(result.overlayDeploymentCells.map((cell) => cell.point.participating)).toEqual([2, 4]);
-    expect(result.overlayDeploymentCells.every((cell) => cell.overlay)).toBe(true);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
+    expect(result.overlayCells.map((cell) => cell.point.participating)).toEqual([2, 4]);
+    expect(result.overlayCells.every((cell) => cell.overlay)).toBe(true);
+    expect(result.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.options.gpuCounts.toSorted()).toEqual([2, 4]);
     for (const change of [
@@ -213,9 +211,9 @@ describe('VideoGenX results contract', () => {
       { engine: 'different' },
       { workload: 'missing' },
     ])
-      expect(
-        resultProjection([official], { ...selection, ...change }, named).overlayDeploymentCells,
-      ).toEqual([]);
+      expect(resultProjection([official], { ...selection, ...change }, named).overlayCells).toEqual(
+        [],
+      );
   });
 
   it('prefers an approved cohort but permits explicit or fallback diagnostic-only selection', () => {
@@ -257,7 +255,6 @@ describe('VideoGenX results contract', () => {
     expect(explicit.workloadMix.every((cell) => cell.point.approved === true)).toBe(true);
     const fallback = resultProjection([], selection, [named]);
     expect(fallback.cells).toEqual([]);
-    expect(fallback.deploymentCells).toEqual([]);
     expect(fallback.workloadMix).toEqual([]);
     expect(fallback.overlayCells[0].point.id).toBe(named.id);
     expect(fallback.state.workload).toBe(named.id);
@@ -358,7 +355,6 @@ describe('VideoGenX results contract', () => {
       duration: 8,
       mode: 't2v',
       steps: 50,
-      gpuCount: null,
       engine: 'sglang',
       date: '2026-10-18',
       run: '456',
