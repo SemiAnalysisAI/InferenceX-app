@@ -301,7 +301,9 @@ J per input token, role-local), Power Draw becomes average W per GPU or % of TDP
 `compare: 'roles'`. `expandPowerCompareSeries` then clones each disaggregated point into its
 prefill and decode pools, and the role keeps only its pools (`split` keeps both). Rows with no
 pool telemetry (aggregated serving: every GPU does both) are listed as aggregated chips
-(聚合), never drawn and never 0.
+(聚合), never drawn and never 0. A role hides the all-GPU line, so its first pool's line
+carries the GPU's label pill: Prefill vs decode shows one pill per GPU on the prefill line,
+and the dashed and dotted line styles in the legend name the pools.
 
 The views API takes the same control as `role` on `GET /api/v1/views/inference`
 (`lib/views-api/power-role.ts`: `resolvePowerRoleParams`, `powerRolePoints`), echoes

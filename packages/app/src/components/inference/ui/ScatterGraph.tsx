@@ -2565,10 +2565,12 @@ const ScatterGraph = React.memo(
 
     const layers = useMemo((): LayerConfig<InferenceData>[] => {
       const wattsAxis = metricPlotsWatts(selectedYAxisMetric);
+      // A PowerX GPU role hides the all-GPU line, so its first pool's line carries the chip's pill.
+      const pillVariantId = (powerXSurface && powerXRolePools(powerRole)[0]) || powerCompareBaseId;
       const lineLabelIdentity = (hw: string, points: readonly InferenceData[]) => {
         const variant = points[0]?.powerVariant;
         const variantId = powerVariantId(variant);
-        const isBase = !variant || variantId === powerCompareBaseId;
+        const isBase = !variant || variantId === pillVariantId;
         return { variant, variantId, isBase, seriesId: lineLabelSeriesId(hw, variant, isBase) };
       };
       const lineLabelSuffix = (
@@ -3994,6 +3996,8 @@ const ScatterGraph = React.memo(
       yLabel,
       selectedYAxisMetric,
       powerCompareBaseId,
+      powerRole,
+      powerXSurface,
       headroomShading,
       groupedData,
       overlayGroups,
