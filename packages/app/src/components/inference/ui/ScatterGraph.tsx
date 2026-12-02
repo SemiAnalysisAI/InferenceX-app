@@ -2114,7 +2114,7 @@ const ScatterGraph = React.memo(
       [runIndexByUrl, clampPerfRulerIsoXToOverlap],
     );
 
-    // PowerX: the readout row under the caption follows the hovered or pinned point.
+    // PowerX: the surface records the hovered, scrubbed or pinned point.
     const setActivePoint = useSetPowerXActivePoint();
     const activePointRef = useRef<((update: PowerXActivePointUpdate) => void) | null>(null);
     activePointRef.current = setActivePoint;
@@ -3840,17 +3840,17 @@ const ScatterGraph = React.memo(
 
       // PowerX on a coarse pointer: there is no hover tooltip, so a finger dragged across
       // the plot snaps to the nearest visible point (official or overlay, under the current
-      // zoom) and the readout above the chart reads it; a tap on a point still opens its
-      // sheet through the point's own click. One-finger touches never reach d3-zoom
-      // (zoomEventFilter), the svg keeps touch-action pan-y so a vertical pan scrolls the
-      // page, and it is none only while a scrub is in progress.
+      // zoom); a tap on a point still opens its sheet through the point's own click.
+      // One-finger touches never reach d3-zoom (zoomEventFilter), the svg keeps touch-action
+      // pan-y so a vertical pan scrolls the page, and it is none only while a scrub is in
+      // progress.
       const scrubLayer: CustomLayerConfig | null = touchScrub
         ? {
             type: 'custom',
             key: 'powerx-scrub',
             render: (zoomGroup, ctx) => {
-              // A re-render (the readout's own update re-renders the chart) keeps the mark
-              // where the finger last was; the next finger, or a zoom, moves or drops it.
+              // A re-render keeps the mark where the finger last was; the next finger, or a
+              // zoom, moves or drops it.
               zoomGroup.select('g.powerx-scrub').raise();
               const svg = ctx.layout.svg;
               const svgNode = svg.node();

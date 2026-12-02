@@ -329,7 +329,7 @@ export default function PowerChipCompare({
   const [keyOpen, setKeyOpen] = useState(false);
   const keyId = useId();
   const showKey = !compactRows || keyOpen;
-  // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
+  // PowerX drops the facility part while Include facility is off; elsewhere it always counts.
   const includeFacility = usePowerXIncludeFacility();
   const { runIndexByUrl, unofficialRunInfos, isUnofficialRun } = useUnofficialRun();
   const series = useMemo(

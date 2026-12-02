@@ -1619,7 +1619,7 @@ export default function PowerBreakdownPanel({
   const t = STRINGS[locale];
   const interactivity = useMemo(() => powerBreakdownInteractivity(xField), [xField]);
   const interactivityLabel = interactivity.fromChart && xLabel ? xLabel : t.xAxis;
-  // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
+  // PowerX drops the facility part while Include facility is off; elsewhere it always counts.
   const includeFacility = usePowerXIncludeFacility();
   const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
   const breakdowns = useMemo(

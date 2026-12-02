@@ -52,7 +52,7 @@ export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
   const [activePoint, setActivePointState] = useState<PowerXActivePoint | null>(null);
   // A hover never replaces a pinned point; hover end only clears a hover. A scrub
   // (the finger on the chart) replaces anything, and a hover end leaves it: the
-  // compat mouse events a tap synthesises must not blank the readout.
+  // compat mouse events a tap synthesises must not drop it.
   const setActivePoint = useMemo(
     () => (next: PowerXActivePointUpdate) =>
       setActivePointState((current) => {

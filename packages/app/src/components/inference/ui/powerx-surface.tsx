@@ -12,8 +12,8 @@ import type { InferenceData } from '../types';
 export const PowerXSurfaceContext = createContext(false);
 
 /**
- * Compare at: the interactivity every PowerX tab reads at (`i_at`, default 80 tok/s/user).
- * The context strip and the Breakdown drill-down move it.
+ * Compare at: the interactivity Breakdown reads at (`i_at`, default 80 tok/s/user).
+ * Chart Config and the Breakdown drill-down move it.
  * Split into value and setter so charts that only write it do not re-render when it changes.
  */
 export const CompareTargetContext = createContext<number | null>(null);
@@ -31,13 +31,13 @@ export const IncludeFacilityContext = createContext(true);
 export const SetIncludeFacilityContext = createContext<((value: boolean) => void) | null>(null);
 
 /**
- * The point the readout row under the caption describes: hovered, scrubbed (a
- * finger on the chart, PowerX on a coarse pointer), pinned, or none.
+ * The chart's active point: hovered, scrubbed (a finger on the chart, PowerX on a
+ * coarse pointer), pinned, or none.
  */
 export interface PowerXActivePoint {
   point: InferenceData;
   source: 'hover' | 'scrub' | 'pinned';
-  /** The point's series colour, so a readout's dot matches the chart. */
+  /** The point's series colour. */
   color?: string;
 }
 export const ActivePointContext = createContext<PowerXActivePoint | null>(null);
@@ -78,12 +78,12 @@ export function useSetPowerXIncludeFacility(): ((value: boolean) => void) | null
   return useContext(SetIncludeFacilityContext);
 }
 
-/** The hovered or pinned chart point the PowerX readout describes; null outside PowerX. */
+/** The hovered, scrubbed or pinned chart point; null outside PowerX. */
 export function usePowerXActivePoint(): PowerXActivePoint | null {
   return useContext(ActivePointContext);
 }
 
-/** Setter for the readout point; null outside PowerX. */
+/** Setter for the active point; null outside PowerX. */
 export function useSetPowerXActivePoint(): ((value: PowerXActivePointUpdate) => void) | null {
   return useContext(SetActivePointContext);
 }

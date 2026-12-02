@@ -424,7 +424,7 @@ export default function ChartDisplay({
     (next: PowerXSelection) => {
       if (next.metric !== storedYAxisMetric) setSelectedYAxisMetric(next.metric);
       if (next.compare !== storedPowerCompare) setPowerCompare(next.compare);
-      // A new view or boundary drops the pinned readout point.
+      // A new view or boundary drops the pinned point.
       setPowerXActivePoint?.('clear');
     },
     [
@@ -1151,7 +1151,7 @@ export default function ChartDisplay({
     );
   };
 
-  // PowerX readout row: the visible plotted points the hovered/pinned readout reads from.
+  // PowerX: the visible plotted points.
   const powerXVisibleRows = useMemo(() => {
     const graph = renderableGraphs[0];
     if (!powerXLayout || !graph) return null;
