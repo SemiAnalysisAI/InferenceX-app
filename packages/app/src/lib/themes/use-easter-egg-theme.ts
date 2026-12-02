@@ -14,7 +14,8 @@ export type EasterEggTheme =
   | 'excalidraw'
   | 'lego'
   | 'ghibli'
-  | 'simpsons';
+  | 'simpsons'
+  | 'south-park';
 const themes = APP_THEMES.filter(
   (theme) => theme !== 'light' && theme !== 'dark',
 ) as EasterEggTheme[];

@@ -6,6 +6,7 @@ import {
   Crosshair,
   Donut,
   Moon,
+  MountainSnow,
   PencilLine,
   Pickaxe,
   Shield,
@@ -37,6 +38,7 @@ const THEME_ICONS: Record<string, LucideIcon> = {
   lego: ToyBrick,
   ghibli: Sprout,
   simpsons: Donut,
+  'south-park': MountainSnow,
 };
 
 const ZH_THEME_NAMES: Record<string, string> = {
@@ -45,6 +47,7 @@ const ZH_THEME_NAMES: Record<string, string> = {
   lego: '乐高',
   ghibli: '吉卜力',
   simpsons: '辛普森一家',
+  'south-park': '南方公园',
 };
 
 const STRINGS = {

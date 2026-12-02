@@ -15,6 +15,7 @@ const themes = {
   lego: lazy(() => import('../lego/lego-theme')),
   ghibli: lazy(() => import('../ghibli/ghibli-theme')),
   simpsons: lazy(() => import('../simpsons/simpsons-theme')),
+  'south-park': lazy(() => import('../south-park/south-park-theme')),
 };
 
 export function EasterEggThemeLazy() {
