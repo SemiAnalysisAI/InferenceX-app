@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { Distribution } from '@/components/inference/agentic-point/distribution';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -20,6 +20,7 @@ import { costPerGpuHour, hardwareLabel } from './hardware';
 import { cardMemoryGb } from './peak-memory';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
 import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
+import type { TimeSplit } from './time-split';
 import { usePointReceipt } from './use-point-receipt';
 import { ScrollFade } from './use-scroll-fade';
 import { cost, kwhText, reading } from './format';
@@ -74,8 +75,26 @@ const STRINGS = {
     participating: 'Participating',
     allocated: 'Allocated',
     perHour: '$ / hr',
-    startup: 'Warmup and Failures',
-    warmup: 'Recorded warmup request duration',
+    split: 'Where the Time Goes',
+    timeFirst: 'first clip after load',
+    timeFirstMissing: 'No warmup clip recorded',
+    timeVsSteady: (seconds: string) => `against the steady median of ${seconds} s`,
+    timeClient: 'Steady median clip · measured by the client',
+    timeAccepted: 'Request accepted',
+    timeEngine: 'Waiting on the engine',
+    timeDownload: 'Download',
+    timeStages: 'Inside the engine wait · reported by the engine',
+    timeMinorStages: (count: number) => `Stages under 0.01 s, not listed: ${count}`,
+    timeUnstaged: 'In no stage',
+    timeStagesMissing: (reason: string | null) =>
+      reason === null
+        ? 'Stage timing not recorded for this run'
+        : `Stage timing not recorded for this run (${reason})`,
+    timeStartup: (seconds: string, minutes: string) =>
+      `Server start to ready: ${seconds} s (${minutes} min)`,
+    timeStartupNote:
+      "From the server's entry point to the launcher's ready marker. Container start comes before it and is not counted; the marker is written a few seconds after the server first answers, on another clock.",
+    startup: 'Failures',
     failures: 'Failed measured requests',
     timeout: 'Timeout',
     oom: 'OOM',
@@ -163,8 +182,24 @@ const STRINGS = {
     participating: '参与计算',
     allocated: '分配',
     perHour: '$ / hr',
-    startup: 'warmup 与失败',
-    warmup: '已记录的 warmup 请求时长',
+    split: '时间花在哪里',
+    timeFirst: '加载后首条视频',
+    timeFirstMissing: '未记录 warmup 视频',
+    timeVsSteady: (seconds: string) => `相对于稳态中位数 ${seconds} s`,
+    timeClient: '稳态视频的中位耗时 · 客户端测量',
+    timeAccepted: '请求受理',
+    timeEngine: '等待引擎',
+    timeDownload: '下载',
+    timeStages: '等待引擎期间 · 引擎上报',
+    timeMinorStages: (count: number) => `未列出的不足 0.01 s 的阶段：${count} 个`,
+    timeUnstaged: '未计入任何阶段',
+    timeStagesMissing: (reason: string | null) =>
+      reason === null ? '本次运行未记录阶段耗时' : `本次运行未记录阶段耗时（${reason}）`,
+    timeStartup: (seconds: string, minutes: string) =>
+      `服务启动到就绪：${seconds} s（${minutes} min）`,
+    timeStartupNote:
+      '从服务入口启动算起，到启动器写下就绪标记为止。此前的容器启动不计入；就绪标记在服务首次响应数秒后才写下，且取自另一个时钟。',
+    startup: '失败',
     failures: '失败的测量请求',
     timeout: '超时',
     oom: 'OOM',
@@ -246,6 +281,164 @@ function Stat({ value, label }: { value: string; label: string }) {
     <div className="min-w-0">
       <div className="text-xl font-semibold tabular-nums">{value}</div>
       <div className="text-xs text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
+interface TimePart {
+  label: string;
+  seconds: number;
+  /** The fill of its bar segment and of its swatch. */
+  className?: string;
+  style?: CSSProperties;
+}
+
+/**
+ * One thin bar drawn to scale with each part's seconds and share of the clip beside it. `lead` and
+ * `trail` are seconds left empty at either end, which places a bar under one segment of another.
+ */
+function TimeParts({
+  caption,
+  parts,
+  clip,
+  lead = 0,
+  trail = 0,
+}: {
+  caption: string;
+  parts: TimePart[];
+  clip: number;
+  lead?: number;
+  trail?: number;
+}) {
+  const drawn = parts.reduce((sum, part) => sum + part.seconds, lead + trail);
+  const width = (seconds: number) => ({ width: `${(seconds / drawn) * 100}%` });
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-xs text-muted-foreground">{caption}</p>
+      <div className="flex h-2 overflow-hidden rounded-sm" aria-hidden="true">
+        <span style={width(lead)} />
+        {parts.map((part) => (
+          <span
+            key={part.label}
+            className={part.className}
+            style={{ ...part.style, ...width(part.seconds) }}
+          />
+        ))}
+      </div>
+      <dl className="grid grid-cols-[auto_1fr_4.5rem_3rem] items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+        {parts.map((part) => (
+          <div key={part.label} className="contents">
+            <dt className="contents">
+              <span
+                className={`size-2.5 rounded-sm ${part.className ?? ''}`}
+                style={part.style}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 break-words">{part.label}</span>
+            </dt>
+            <dd className="text-right">{reading(part.seconds)} s</dd>
+            <dd className="text-right">{n((part.seconds / clip) * 100)}%</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** Engine-reported stages share the engine segment's hue, fading by rank. */
+const STAGE_OPACITY = [1, 0.6, 0.35, 0.2];
+
+function TimeSplitBody({
+  time,
+  color,
+  s,
+}: {
+  time: TimeSplit;
+  color: string;
+  s: (typeof STRINGS)['en'];
+}) {
+  const { client, stages, steadySeconds: clip } = time;
+  const shown = stages?.filter((stage) => stage.seconds >= 0.01) ?? [];
+  return (
+    <div className="flex flex-col gap-3" data-testid="results-detail-time">
+      <div className={time.firstSeconds === null ? undefined : 'grid grid-cols-2 gap-4'}>
+        <Stat
+          value={
+            time.firstSeconds === null ? s.timeFirstMissing : `${reading(time.firstSeconds)} s`
+          }
+          label={s.timeFirst}
+        />
+        {time.firstOverSteady !== null && (
+          <Stat
+            value={`${time.firstOverSteady < 0 ? '−' : '+'}${n(Math.abs(time.firstOverSteady) * 100, 1)}%`}
+            label={s.timeVsSteady(reading(clip) ?? '—')}
+          />
+        )}
+      </div>
+      {client && clip !== null ? (
+        <TimeParts
+          caption={s.timeClient}
+          clip={clip}
+          parts={[
+            {
+              label: s.timeAccepted,
+              seconds: client.accepted,
+              className: 'bg-muted-foreground/40',
+            },
+            { label: s.timeEngine, seconds: client.engine, style: { background: color } },
+            { label: s.timeDownload, seconds: client.download, className: 'bg-foreground' },
+          ]}
+        />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {s.timeClient}: {s.notRecorded}
+        </p>
+      )}
+      {client && clip !== null && stages ? (
+        <>
+          <TimeParts
+            caption={s.timeStages}
+            clip={clip}
+            lead={client.accepted}
+            trail={client.download}
+            parts={[
+              ...shown.map((stage, index) => ({
+                label: stage.name,
+                seconds: stage.seconds,
+                className: styles.reported,
+                style: {
+                  backgroundColor: color,
+                  opacity: STAGE_OPACITY[Math.min(index, STAGE_OPACITY.length - 1)],
+                },
+              })),
+              ...(time.unstagedSeconds === null
+                ? []
+                : [
+                    {
+                      label: s.timeUnstaged,
+                      seconds: time.unstagedSeconds,
+                      className: 'border border-dashed border-muted-foreground/60',
+                    },
+                  ]),
+            ]}
+          />
+          {shown.length < stages.length && (
+            <p className="text-xs text-muted-foreground">
+              {s.timeMinorStages(stages.length - shown.length)}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {s.timeStagesMissing(time.stagesUnavailable)}
+        </p>
+      )}
+      {time.startupSeconds !== null && (
+        <div className="flex flex-col gap-1 text-xs">
+          <p>{s.timeStartup(n(time.startupSeconds, 0), n(time.startupSeconds / 60, 1))}</p>
+          <p className="text-muted-foreground">{s.timeStartupNote}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -563,15 +756,18 @@ export default function VideoDeploymentDetail({
                   </table>
                 </ScrollFade>
               </Panel>
+              <Panel title={s.split} note={s.latencyBoundary}>
+                {receipt.status === 'loading' ? (
+                  <Skeleton className="h-11 w-32" />
+                ) : receipt.status === 'ready' && receipt.time ? (
+                  <TimeSplitBody time={receipt.time} color={color} s={s} />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {receipt.status === 'failed' ? s.memoryFailed : s.notRecorded}
+                  </p>
+                )}
+              </Panel>
               <Panel title={s.startup}>
-                <Stat
-                  value={
-                    evidence?.warmupSeconds === null || evidence?.warmupSeconds === undefined
-                      ? s.notRecorded
-                      : `${n(evidence.warmupSeconds, 1)} s`
-                  }
-                  label={s.warmup}
-                />
                 <dl
                   className="grid grid-cols-3 gap-x-4 gap-y-2 text-xs sm:grid-cols-5"
                   data-testid="results-detail-failures"

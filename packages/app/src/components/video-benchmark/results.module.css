@@ -25,6 +25,10 @@
 .table th:last-child {
   padding-right: 0;
 }
+/* Time the engine reported about itself: hatched, so it never reads as a client-measured segment. */
+.reported {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--card) 3px 5px);
+}
 .dot {
   width: 10px;
   height: 10px;

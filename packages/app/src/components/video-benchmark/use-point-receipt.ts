@@ -7,6 +7,7 @@ import { readPointArtifact } from './point-artifact';
 import { powerTrace, type PowerSample } from './results-evidence';
 import { servingCells } from './serving';
 import { storedBundle, type StoredArtifact } from './stored';
+import { timeSplit, type TimeSplit } from './time-split';
 
 type ReceiptPoint = Pick<VideoPoint, 'id' | 'cell' | 'runId' | 'artifactId'>;
 
@@ -14,12 +15,13 @@ type ReceiptPoint = Pick<VideoPoint, 'id' | 'cell' | 'runId' | 'artifactId'>;
 interface PointReceipt {
   samples: PowerSample[];
   peakMemoryMb: number | null;
+  time: TimeSplit | null;
 }
-const UNPUBLISHED: PointReceipt = { samples: [], peakMemoryMb: null };
+const UNPUBLISHED: PointReceipt = { samples: [], peakMemoryMb: null, time: null };
 
 /**
- * The power trace and engine-reported peak memory of one dashboard point inside its stored
- * artifact: the source whose manifest SHA the point id names. Empty when the artifact does not
+ * The power trace, engine-reported peak memory and time split of one dashboard point inside its
+ * stored artifact: the source whose manifest SHA the point id names. Empty when the artifact does not
  * publish that cell.
  */
 export function publishedReceipt(
@@ -36,7 +38,11 @@ export function publishedReceipt(
   const bundle = storedBundle(source);
   const cell = servingCells(bundle).find((item) => item.id === point.cell);
   return cell
-    ? { samples: powerTrace(bundle, cell), peakMemoryMb: enginePeakMemoryMb(bundle, cell) }
+    ? {
+        samples: powerTrace(bundle, cell),
+        peakMemoryMb: enginePeakMemoryMb(bundle, cell),
+        time: timeSplit(cell),
+      }
     : UNPUBLISHED;
 }
 

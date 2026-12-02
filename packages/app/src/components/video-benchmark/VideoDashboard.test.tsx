@@ -274,6 +274,29 @@ const evidence = (observation: VideoHistoryObservation): ResultsEvidence => ({
 
 const engines = () => [...new Set(hardwarePoints('b200').map((group) => group.dataset.engine))];
 
+/** Mounts with the approved B200 C1 point's receipt stored, where its detail view reads it. */
+async function mountWithReceipt() {
+  let read = '';
+  let saved!: ReturnType<typeof servingArtifact>;
+  await mount({
+    editPage: (page) => {
+      const point = videoPoints([page]).find(
+        (item) => item.hardwareKey === 'b200' && item.concurrency === 1,
+      )!;
+      saved = servingArtifact(Number(point.runId), point.artifactId, 'NVIDIA B200');
+      saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
+        path,
+        path === 'manifest.json' ? point.id.split(':')[0] : sha,
+      ]);
+      read = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
+      intercept('GET', read, { body: saved });
+    },
+  });
+  const document = (path: string) =>
+    saved.sources[0].documents.find(([name]) => name === path)![1] as unknown;
+  return { document, restore: () => intercept('GET', read, { body: saved }) };
+}
+
 describe('VideoGenX Results', () => {
   it('shows the loading state without reading History while the server streams the cohort', async () => {
     readOnlyVideoRequests();
@@ -678,22 +701,7 @@ describe('VideoGenX Results', () => {
   });
 
   it('shows the engine-reported peak memory against one card, or says the run recorded none', async () => {
-    let read = '';
-    let saved!: ReturnType<typeof servingArtifact>;
-    await mount({
-      editPage: (page) => {
-        const point = videoPoints([page]).find(
-          (item) => item.hardwareKey === 'b200' && item.concurrency === 1,
-        )!;
-        saved = servingArtifact(Number(point.runId), point.artifactId, 'NVIDIA B200');
-        saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
-          path,
-          path === 'manifest.json' ? point.id.split(':')[0] : sha,
-        ]);
-        read = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
-        intercept('GET', read, { body: saved });
-      },
-    });
+    const { document, restore } = await mountWithReceipt();
     const memory = '[data-testid="results-detail-memory"]';
     await openPoint('b200');
     await eventually(() =>
@@ -702,12 +710,12 @@ describe('VideoGenX Results', () => {
     click(get('[data-testid="results-detail-back"]'));
     await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
     // The warmup and first four clips of a Wan2.2 B200 receipt (run 43669876970), in MB.
-    const run = saved.sources[0].documents.find(
-      ([path]) => path === 'gpu/c1/baseline/run.json',
-    )![1] as unknown as { records: { provider_metrics: { peak_memory_mb: number } }[] };
+    const run = document('gpu/c1/baseline/run.json') as {
+      records: { provider_metrics: { peak_memory_mb: number } }[];
+    };
     for (const [index, peak] of [68072, 68312, 68292, 68290, 68290].entries())
       run.records[index].provider_metrics = { peak_memory_mb: peak };
-    intercept('GET', read, { body: saved });
+    restore();
     await openPoint('b200');
     await eventually(() =>
       expect(text(memory)).toBe("68.3 GBpeak reported by the engine38%of one B200's 180 GB"),
@@ -755,6 +763,59 @@ describe('VideoGenX Results', () => {
         'RTX 5090 · 32 GBNot run · predicted not to fitneeds about 70.4 GB, as measured on B200 (4 GPU)',
         'RTX 4090 · 24 GBNot run · predicted not to fitneeds about 70.4 GB, as measured on B200 (4 GPU)',
       ]),
+    );
+  });
+
+  it('shows the first clip and where the time goes, with engine stages only for a run that recorded them', async () => {
+    const { document, restore } = await mountWithReceipt();
+    const time = '[data-testid="results-detail-time"]';
+    await openPoint('b200');
+    // The fixture's receipt: a 120 s warmup, 120 s clips, no accepted or terminal boundary, no block.
+    await eventually(() =>
+      expect(text(time)).toBe(
+        '120 sfirst clip after load+0%against the steady median of 120 s' +
+          'Steady median clip · measured by the client: Not recorded' +
+          'Stage timing not recorded for this run',
+      ),
+    );
+    click(get('[data-testid="results-detail-back"]'));
+    await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
+    // The block a future bundle carries, with Wan2.2 on SGLang's figures (run 44198185716).
+    (
+      document('serving-smoke.json') as { cells: { metrics: Record<string, unknown> }[] }
+    ).cells[0].metrics.time_breakdown = {
+      client_measured: {
+        submit_to_accepted_median_seconds: 0.00526,
+        accepted_to_terminal_median_seconds: 28.23,
+        terminal_to_media_median_seconds: 0.0395,
+      },
+      cold_start: {
+        first_request_submit_to_media_seconds: 28.68,
+        steady_submit_to_media_median_seconds: 28.274,
+        server_entry_started_at: '2026-11-17T23:22:44.000000Z',
+        launcher_ready_at: '2026-11-17T23:51:46.989871Z',
+      },
+      engine_reported: {
+        stage_median_seconds: {
+          DecodingStage: 0.9675,
+          DenoisingStage: 27.0787,
+          TimestepPreparationStage: 0.0002,
+        },
+        unavailable_reason: null,
+      },
+    };
+    restore();
+    await openPoint('b200');
+    await eventually(() =>
+      expect(text(time)).toStartWith(
+        '28.7 sfirst clip after load+1.4%against the steady median of 28.3 s' +
+          'Steady median clip · measured by the client' +
+          'Request accepted0.00526 s0.02%Waiting on the engine28.2 s99.84%Download0.0395 s0.14%' +
+          'Inside the engine wait · reported by the engine' +
+          'DenoisingStage27.1 s95.77%DecodingStage0.968 s3.42%In no stage0.184 s0.65%' +
+          'Stages under 0.01 s, not listed: 1' +
+          'Server start to ready: 1,743 s (29 min)',
+      ),
     );
   });
 
