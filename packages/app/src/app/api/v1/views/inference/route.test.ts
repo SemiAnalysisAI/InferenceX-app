@@ -457,6 +457,10 @@ describe('GET /api/v1/views/inference', () => {
         ['gb200_dynamo-sglang', 'prefill', 1.6],
         ['gb200_dynamo-sglang', 'decode', 2.4],
       ]);
+      // Two pool series, one chip.
+      expect(body.hardware.map((entry: { key: string }) => entry.key)).toEqual([
+        'gb200_dynamo-sglang',
+      ]);
       expect(drawn(body.overlays[0])).toEqual(drawn(body));
       expect(body.overlays[0].roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
 

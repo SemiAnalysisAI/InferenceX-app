@@ -554,11 +554,14 @@ export function buildInferenceSeries(
     series,
     ...(roleAggregated ? { roleAggregated } : {}),
     ...(tableRows === undefined ? {} : { tableRows }),
-    hardware: series.map((entry) => ({
-      key: entry.hwKey,
-      label: entry.label,
-      ...(entry.vendor ? { vendor: entry.vendor } : {}),
-    })),
+    // One entry per chip: its pool series under a role sit next to each other.
+    hardware: series
+      .filter((entry, index) => entry.hwKey !== series[index - 1]?.hwKey)
+      .map((entry) => ({
+        key: entry.hwKey,
+        label: entry.label,
+        ...(entry.vendor ? { vendor: entry.vendor } : {}),
+      })),
     frontier: { direction: frontierDirection, points: frontierPoints.size },
     metric: {
       key: metricKey,
