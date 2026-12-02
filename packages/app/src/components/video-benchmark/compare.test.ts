@@ -73,6 +73,19 @@ describe('caseRecords', () => {
       valid: true,
       seconds: 120,
       mediaPath: 'gpu/c1/baseline/artifacts/measurement-r001-c001.mp4',
+      // The fixture's media block carries no checks or frame statistics.
+      integrity: {
+        frames: null,
+        width: null,
+        height: null,
+        fps: null,
+        asRequested: false,
+        blank: null,
+        frozen: null,
+        duplicate: null,
+        passed: 0,
+        failed: [],
+      },
     });
     expect(records.map((r) => r.slotId)).not.toContain('warmup-001');
   });
