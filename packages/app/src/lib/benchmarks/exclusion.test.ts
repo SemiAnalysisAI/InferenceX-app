@@ -680,7 +680,13 @@ describe('resolveExclusionToggle', () => {
 
 describe('engine lock once the selection holds one engine', () => {
   const engineEx = buildExclusion([
-    { suffix: null, stripPrefixes: ['dynamo-'], scope: 'hardware', byEngineFamily: true },
+    {
+      suffix: null,
+      stripPrefixes: ['dynamo-'],
+      scope: 'hardware',
+      byEngineFamily: true,
+      participatingFamilies: ['vllm', 'sglang'],
+    },
   ]);
   const all = new Set(['b200_sglang', 'b300_sglang', 'gb300_dynamo-vllm', 'gb300_dynamo-sglang']);
 
@@ -696,6 +702,14 @@ describe('engine lock once the selection holds one engine', () => {
       attempted: 'sglang',
       existing: 'vllm',
     });
+  });
+
+  it('ignores engines outside the guard when deciding the selection is single-engine', () => {
+    const prev = new Set(['gb300_dynamo-sglang', 'mi355x_tilert']);
+    const items = new Set([...prev, 'vr-nvl72_dynamo-vllm']);
+    expect(resolveExclusionToggle(prev, 'vr-nvl72_dynamo-vllm', items, engineEx).kind).toBe(
+      'block',
+    );
   });
 
   it('does not lock exclusions that are not engine guards', () => {

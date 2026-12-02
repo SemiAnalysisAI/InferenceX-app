@@ -3,6 +3,12 @@
 import { createPortal } from 'react-dom';
 
 import { AlertTriangle } from 'lucide-react';
+
+import {
+  getBottomRightNudgeHeight,
+  stackedToastBottom,
+  subscribeBottomRightNudgeHeight,
+} from '@/lib/ui/bottom-right-toast-stack';
 import {
   createContext,
   type ReactNode,
@@ -171,12 +177,18 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
   const locale = useLocale();
   const state = useContext(ConflictContext);
   const isFirst = useIsFirstNotice();
+  const nudgeHeight = useSyncExternalStore(
+    subscribeBottomRightNudgeHeight,
+    getBottomRightNudgeHeight,
+    () => 0,
+  );
   if (!state?.detail || !isFirst || typeof document === 'undefined') return null;
   const { detail, onDismiss, onCompare } = state;
 
   return createPortal(
     <div
       className="fixed right-4 bottom-4 z-50 w-[min(28rem,calc(100vw-2rem))] shadow-lg"
+      style={{ bottom: stackedToastBottom(nudgeHeight) }}
       data-testid="engine-comparison-conflict-toast"
       data-chart-floating-notice=""
     >

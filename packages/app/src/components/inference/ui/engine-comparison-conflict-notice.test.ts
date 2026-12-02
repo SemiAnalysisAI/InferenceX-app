@@ -11,6 +11,7 @@ import {
   EngineComparisonConflictProvider,
 } from './engine-comparison-conflict-notice';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { setBottomRightNudgeHeight } from '@/lib/ui/bottom-right-toast-stack';
 
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: vi.fn(() => 'en') }));
 mock.module('@/lib/analytics/analytics', () => ({ track: vi.fn() }));
@@ -59,6 +60,31 @@ describe('EngineComparisonConflictNotice', () => {
       act(() => root.unmount());
     },
   );
+});
+
+const stackedToast = () =>
+  document.body.querySelector<HTMLElement>('[data-testid="engine-comparison-conflict-toast"]');
+
+describe('EngineComparisonConflictNotice stacking', () => {
+  it('sits above the bottom-right page nudge and drops back when it closes', () => {
+    mocked(useLocale).mockReturnValue('en');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => setBottomRightNudgeHeight(200));
+    act(() =>
+      root.render(
+        createElement(EngineComparisonConflictProvider, {
+          detail: { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
+          onDismiss: () => {},
+          children: createElement(EngineComparisonConflictNotice),
+        }),
+      ),
+    );
+    expect(stackedToast()?.style.bottom).toContain('212px');
+    act(() => setBottomRightNudgeHeight(0));
+    expect(stackedToast()?.style.bottom).toBe('');
+    act(() => root.unmount());
+  });
 });
 
 describe('describeEngineComparisonConflict', () => {
