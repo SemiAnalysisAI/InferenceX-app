@@ -51,6 +51,13 @@
 .page [data-scroll-more~='end'] {
   --fade-end: 24px;
 }
+/* A pinned point lists more than the plot is tall, and the shared frame holds its panel to the
+   plot's height, scrolling the last rows out of sight. Here the panel takes the height of what it
+   lists, so the page scrolls, not the panel. */
+.page [data-slot='chart-details-frame'] {
+  height: auto;
+  max-height: none;
+}
 
 /* Touch screens: the same query as `useIsCoarsePointer`. A control keeps its size and gets a
    44 px hit area around it; `--hit-x` and `--hit-y` slide that area off a neighbouring control. */
