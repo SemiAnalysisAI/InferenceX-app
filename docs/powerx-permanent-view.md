@@ -78,9 +78,9 @@ the selection has no measured GPU power (`noMeasuredDataHint`) instead of the ge
 ## PowerX layout
 
 `/pwx` and `/zh/pwx` render the shared `ChartDisplay` data pipeline and the same page
-chrome as `/infx/inference`, so the two tabs read as one dashboard. Nothing in the data layer
-changes: PowerX writes the same `i_metric` and `i_pcompare` state (plus its own `i_role`), so share links,
-`?unofficialrun=` overlays and the views API are untouched.
+chrome as `/infx/inference`, so the two tabs read as one dashboard. PowerX writes the shared
+`i_metric` and `i_pcompare` state plus its own `i_role` ([GPU Role](#gpu-role-i_role)), so share
+links and `?unofficialrun=` overlays work as on `/infx/inference`.
 
 PowerX sits behind the ↑↑↓↓←→←→BA feature gate (uppercase `B` and `A`, no Enter):
 the letters are case-sensitive; use Caps Lock or Shift. Previously saved four-arrow
@@ -107,8 +107,7 @@ link still opens that view for locked visitors.
   and cannot split their energy by phase; only All tokens and Output carry the IT, Facility and
   rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`); Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
-  Concurrency, Highlight and Time Axis controls stay in the chart card), each a labelled
-  `SegmentedToggle` with an info icon, then the GPU Role on every view under an **Advanced**
+  Concurrency, Highlight and Time Axis controls stay in the chart card), then the GPU Role on every view under an **Advanced**
   disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a
   role), with its lock, "Set by …" and "Why?" when a role pins a control (they move to the
   Advanced header while it is closed), then the **Run context** (`WorkflowInfoDisplay`) and
@@ -120,19 +119,14 @@ link still opens that view for locked visitors.
   that fits 390 px without scrolling, and each Chart Config cell is the shared full-width
   native select (`SegmentedToggle variant="select"`), whose options read "label — hint"
   (`segmentedSelectOptionLabel`). On Run context, Changelog sits at the far right as on `/infx/inference`.
-- Over Time end labels and Load swings rows name the GPU and concurrency. When two drawn
-  traces would still read the same, they add the framework, then the parallelism, then the
-  GPU count, only where those differ (`traceDistinctions`): H200 vLLM at TP8 and TP4 read
-  "H200 TP8 c16" and "H200 TP4 c16".
 - The chart card is AgentX's: the h2 caption (model logo + title) and the Updated / Source line,
   with Chart/Table, Export and Reset at its top right, the shared legend (no PowerX controls in
   the rail) or a clicked point's details beside the plot in one 276 px column, and the footer
   notes. On phones the plot height is capped at 55 % of the viewport.
-- Over Time is the base trace chart: the Concurrency select (`i_ptconc`, the most covered
-  concurrency by default), Highlight and Time Axis sit in the card, lines draw a centered 30 s
-  rolling mean (Raw 1-s Samples, `i_ptraw`, is off by default; tooltips and the summary table
-  always read recorded values), Prefill vs decode labels its lanes inside the plot, and the
-  legend beside the chart carries the × 72 per NVL72 Rack switch.
+- Over Time is the base trace chart: Concurrency (`i_ptconc`, the most covered concurrency by
+  default), Highlight and Time Axis sit in the card; lines draw a centered 30 s rolling mean
+  unless Raw 1-s Samples (`i_ptraw`) is on, and trace labels add the framework, parallelism or
+  GPU count only where two drawn traces would read the same (`traceDistinctions`).
 - Breakdown (`i_pcompare=breakdown`): the caption stays at the top of the card and
   the chip comparison is the visual. The compared chip's drill-down (the "across load"
   stacked bars / stacked area, with its Hardware select, drawn in the Chart Style Chart Config
@@ -140,10 +134,8 @@ link still opens that view for locked visitors.
   inline under that chip's bar from the first render and follows the slider to whichever
   chip is nearest; clicking a bar or picking another chip in the Hardware select moves it,
   Collapse hides it for the session (`PowerAnalysisPanels`). The slider is Compare At
-  (`i_at`, tok/s/user; `powerx/powerx-compare-at.ts`): until a value is picked the parameter
-  stays out and the default 80 is clamped into the range the visible GPUs cover; an explicit
-  pick, 80 included, is written and kept as is, and each chip's row reads its point nearest
-  that value. It is presentation-only like
+  (`i_at`, tok/s/user; default 80 clamped into the range the visible GPUs cover,
+  `powerx/powerx-compare-at.ts`). It is presentation-only like
   `i_pbpoint` below, so the views API has no matching parameter. The stack
   legend above the bars is the only one. There is no boundary line chart on this view: the
   three measured boundaries are compared on Power Draw under Boundary: All.
@@ -213,10 +205,8 @@ link still opens that view for locked visitors.
   Facility or GPU-level TDP line, to keep the chart readable); turning it off returns to the
   single GPU-only series. The five-line `all` is reachable from share links only; turning
   the toggle off there returns to the measured three.
-- **Touch** (Energy per Token and Power Draw on a coarse pointer): as on the inference
-  chart, a tap on a point pins it and opens its details. `PowerXSurfaceProvider`'s
-  active-point context records the hovered or pinned point and releases the chart's pin
-  when the view or GPU Role changes (`PowerXChartPinSync`).
+- **Pinned point**: changing the view or GPU Role releases the chart's pin
+  (`PowerXChartPinSync`).
 - **Breakdown** stacks IT plus the facility (PUE) part by default; the Include facility
   switch in Chart Config's Facility cell (`PowerXFacilitySwitch`, context state, not a URL
   parameter) turns the PUE part off for IT only. `breakdownSeriesAtBoundary` derives the IT
@@ -264,7 +254,7 @@ no longer offers power metrics. Append:
 | 3      | H200 J/output token, all four boundaries      | `&i_metric=y_measuredJPerOutputToken&i_pcompare=all` (single boundary: the matching `…JPerOutputToken` key)                                                                                                  |
 | 3b     | H200 J/total token, all four boundaries       | `&i_metric=y_measuredJPerTotalToken&i_pcompare=all` (single boundary: the matching `…JPerTotalToken` key)                                                                                                    |
 | 4 / 5  | B200 vs B300, GB200 vs GB300 at fixed X       | `&i_metric=<measured key>&i_rulers=<x>` (Perf Ruler, T1)                                                                                                                                                     |
-| 6      | Prefill vs decode W/GPU with the whole deploy | `&i_metric=y_measuredAvgPower&i_role=split`                                                                                                                                                                  |
+| 6      | Prefill vs decode W/GPU                       | `&i_metric=y_measuredAvgPower&i_role=split`                                                                                                                                                                  |
 | 7      | Reconstructed request energy, prefill share   | `&i_metric=y_measuredJPerOutputToken&i_role=split` (prefill share in the clone's tooltip)                                                                                                                    |
 | 1      | Measured power over the benchmark job         | `&i_metric=y_measuredPowerTimeline` (Display → Timeline, see below)                                                                                                                                          |
 
@@ -295,17 +285,15 @@ role's availability rules carry through unchanged.
 ## GPU Role (`i_role`)
 
 `i_role=all|prefill|decode|split` (default `all`, omitted from the URL) is the one GPU Role
-control on every PowerX view (All GPUs · Prefill · Decode · Prefill vs decode; zh 全部 GPU ·
-预填充 · 解码 · 预填充 vs 解码). It replaces the old Scope control, Where's Split by and the
-legend role filter. `resolvePowerXRole({ metric, compare }, role)` (`powerx/powerx-role.ts`)
+control on every PowerX view (All GPUs · Prefill · Decode · Prefill vs decode).
+`resolvePowerXRole({ metric, compare }, role)` (`powerx/powerx-role.ts`)
 pins the selection a role needs: Energy becomes GPU-only J per output token (prefill may keep
 J per input token, role-local), Power Draw becomes average W per GPU or % of TDP, both with
 `compare: 'roles'`. `expandPowerCompareSeries` then clones each disaggregated point into its
 prefill and decode pools, and the role keeps only its pools (`split` keeps both). Rows with no
 pool telemetry (aggregated serving: every GPU does both) are listed as aggregated chips
 (聚合), never drawn and never 0. A role hides the all-GPU line, so its first pool's line
-carries the GPU's label pill: Prefill vs decode shows one pill per GPU on the prefill line,
-and the dashed and dotted line styles in the legend name the pools.
+carries the GPU's label pill; the dashed and dotted line styles in the legend name the pools.
 
 When no row of the selection has pool telemetry (`powerRoleSplit` in `InferenceContext`,
 `hasPowerRoleData` over the official and unofficial-run rows), the three role options are
@@ -315,15 +303,9 @@ prefill/decode results. A role picked earlier or carried by a link stays in `i_r
 splits.
 
 The views API takes the same control as `role` on `GET /api/v1/views/inference`
-(`lib/views-api/power-role.ts`: `resolvePowerRoleParams`, `powerRolePoints`), echoes
-`params.role` and the pinned `params.metric`, tags `series[].powerRole`, and lists aggregated
-rows in `roleAggregated`; a role on a metric with no pools (non-power, Over Time) is a 400.
-When no official or overlay scope has a row with pool telemetry (`roleSplit` on each scope's
-series result, the page's `hasPowerRoleData` rule), the route builds every scope again under
-All GPUs and the requested metric and echoes `params.role: "all"`, as the page draws.
-Over Time load swings take `role` on `GET /api/v1/gpu-metrics-point/stats`, which computes the
-stats over only that pool's GPU rows (`poolSubsetSeries`) and returns 404 for an aggregated
-trace.
+(`lib/views-api/power-role.ts`) and, for Over Time load swings, on
+`GET /api/v1/gpu-metrics-point/stats` (`poolSubsetSeries`); the contract is in the
+[dashboard views reference](../packages/skills/skills/inferencex-api/references/dashboard-views.md).
 
 `rewriteLegacyPowerRoleParams` rewrites old role-specific links, both in the page state and in
 the `/infx/inference` → `/pwx` redirect (`lib/routing/powerx-redirect.ts`); an explicit

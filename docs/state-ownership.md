@@ -241,8 +241,7 @@ components do not mirror search strings through independent effects.
 state actions write requested/user state, not derived fallbacks. A page that calls
 `setLiveAddressBar(true)` (PowerX, from `ChartDisplay` while its layout is mounted) also gets
 every flush written to the location through `rememberChartStateInUrl()` (`replaceState`, no
-history entry), so its tab and options survive a reload or a copied address; every other
-page keeps the loaded address bar until Share.
+history entry), so its tab and options survive a reload or a copied address.
 
 The mutable remount snapshot and explicit URL intent are separate. Debounced
 filter writes update the remount snapshot so providers preserve current state,
@@ -334,9 +333,7 @@ is pinned, so the parameter leaves the link). It is read once on mount; a pair n
 or a concurrency the current view lacks is carried but applies to nothing. The comparison
 interactivity itself (Compare At) is `i_at` (inference scope, default `''` for 80
 tok/s/user), owned by `PowerXSurfaceProvider` context: read once on mount, written through
-`writeUrlParams` on an explicit pick, and moving it clears every pin. Both are
-presentation-only: they choose which of the `powerBreakdowns` points the views API already
-returns a chip's row reads, so the API has no matching parameter. See
+`writeUrlParams` on an explicit pick, and moving it clears every pin. See
 [PowerX Permanent View](./powerx-permanent-view.md#powerx-layout).
 
 ### Staged-result chart links
