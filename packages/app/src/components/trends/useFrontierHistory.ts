@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
 
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
-import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import {
+  type DrafterVariant,
+  scenarioToIslOsl,
+  specMethodInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 
 import { trendMetricDependencies } from '@/components/inference/hooks/interpolated-trend-core';
 import { resolveMetricConfigKey } from '@/components/inference/metric-registry';
@@ -31,6 +35,8 @@ interface UseFrontierHistoryParams {
   activeHwKeys: ReadonlySet<string>;
   groupBy: FrontierGroupBy;
   enabled: boolean;
+  /** Keeps rows from the model's other drafters off the frontier. */
+  drafter?: DrafterVariant | null;
 }
 
 /** Frontier history for the dashboard's current selection; shares the history query cache. */
@@ -46,6 +52,7 @@ export function useFrontierHistory({
   activeHwKeys,
   groupBy,
   enabled,
+  drafter = null,
 }: UseFrontierHistoryParams): {
   history: FrontierHistory | null;
   /** Vendors with data only at unselected precisions. */
@@ -54,11 +61,19 @@ export function useFrontierHistory({
   error: Error | null;
 } {
   const islOsl = useMemo(() => scenarioToIslOsl(selectedScenario), [selectedScenario]);
-  const { data, isLoading, error } = useBenchmarkHistory(
+  const {
+    data: allData,
+    isLoading,
+    error,
+  } = useBenchmarkHistory(
     enabled ? selectedModel : '',
     islOsl?.isl ?? 0,
     islOsl?.osl ?? 0,
     selectedScenario === Scenario.AgenticTraces ? { benchmarkType: 'agentic_traces' } : undefined,
+  );
+  const data = useMemo(
+    () => allData?.filter((row) => specMethodInDrafterVariant(drafter, row.spec_method)),
+    [allData, drafter],
   );
   const metricKey = resolveMetricConfigKey(selectedYAxisMetric).slice(2) as YAxisMetricKey;
 

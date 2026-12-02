@@ -4,7 +4,11 @@ import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis'
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 
-import { DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
+import {
+  DB_MODEL_TO_DISPLAY,
+  type DrafterVariant,
+  specMethodInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 
 import type { HardwareConfig } from '@/components/inference/types';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
@@ -119,6 +123,8 @@ export function useThroughputData(
   tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
   includePower = false,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
+  /** The selected drafter; rows from the model's other drafters stay off this graph. */
+  drafter: DrafterVariant | null = null,
 ) {
   const initialCacheScope = useMemo(
     () =>
@@ -176,7 +182,9 @@ export function useThroughputData(
       chipBasis,
     };
 
-    const official = buildGpuGroups<GroupMeta>(allRows, {
+    const onDrafterGraph = (row: BenchmarkRow) =>
+      specMethodInDrafterVariant(drafter, row.spec_method);
+    const official = buildGpuGroups<GroupMeta>(allRows.filter(onDrafterGraph), {
       ...shared,
       classify: (hwKey, row) => ({
         key: multiPrecision ? `${hwKey}__${row.precision}` : hwKey,
@@ -185,7 +193,8 @@ export function useThroughputData(
     });
 
     const overlayForModel = (overlayRows ?? []).filter(
-      (row) => (DB_MODEL_TO_DISPLAY[row.model] ?? row.model) === selectedModel,
+      (row) =>
+        (DB_MODEL_TO_DISPLAY[row.model] ?? row.model) === selectedModel && onDrafterGraph(row),
     );
     const overlayGroups = buildGpuGroups<OverlayGroupMeta>(overlayForModel, {
       ...shared,
@@ -220,6 +229,7 @@ export function useThroughputData(
   }, [
     allRows,
     selectedModel,
+    drafter,
     selectedScenario,
     selectedPrecisions,
     selectedPercentile,

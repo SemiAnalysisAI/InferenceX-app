@@ -2,7 +2,11 @@
 
 import { useMemo } from 'react';
 
-import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import {
+  type DrafterVariant,
+  scenarioToIslOsl,
+  specMethodInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 
 import { useBenchmarkHistory } from '@/hooks/api/use-benchmark-history';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
@@ -31,6 +35,8 @@ export interface UseHistoricalBestOptions {
   costType: CostType;
   percentile?: Percentile;
   tcoBasis?: TcoBasis;
+  /** Keeps rows from the model's other drafters out of the history. */
+  drafter?: DrafterVariant | null;
   enabled: boolean;
 }
 
@@ -50,6 +56,7 @@ export function useHistoricalBest(options: UseHistoricalBestOptions): UseHistori
     costType,
     percentile = Percentile.P90,
     tcoBasis = DEFAULT_TCO_BASIS,
+    drafter = null,
     enabled,
   } = options;
 
@@ -73,14 +80,14 @@ export function useHistoricalBest(options: UseHistoricalBestOptions): UseHistori
   const groups = useMemo(() => {
     if (!rows) return null;
     return groupHistoryByHwKeyAndDate({
-      rows,
+      rows: rows.filter((row) => specMethodInDrafterVariant(drafter, row.spec_method)),
       sequence: scenario,
       precisions,
       percentile,
       tokenType: costType,
       tcoBasis,
     });
-  }, [rows, scenario, precisions, percentile, costType, tcoBasis]);
+  }, [rows, drafter, scenario, precisions, percentile, costType, tcoBasis]);
 
   const selection = useMemo(() => {
     if (!groups) return { outcome: EMPTY, progressions: [] as HistoricalProgression[] };

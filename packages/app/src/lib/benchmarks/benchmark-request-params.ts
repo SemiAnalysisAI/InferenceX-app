@@ -1,4 +1,8 @@
-import { isScenarioKey } from '@semianalysisai/inferencex-constants';
+import {
+  type DrafterVariant,
+  isScenarioKey,
+  modelDrafterVariants,
+} from '@semianalysisai/inferencex-constants';
 
 import {
   parsePowerValidityFilter,
@@ -26,6 +30,7 @@ export const BENCHMARK_REQUEST_ERRORS = {
   unknownSequence: 'Unknown calculator sequence',
   unknownPowerValid: 'Unknown powerValid filter',
   powerValidWithCalculator: 'powerValid cannot be combined with view=calculator',
+  unknownDrafter: 'Unknown drafter for this model',
 } as const;
 
 export interface BenchmarkRequestParams {
@@ -39,6 +44,8 @@ export interface BenchmarkRequestParams {
   /** Set only for view=calculator. */
   scenario: string;
   powerValid: PowerValidityFilter | null;
+  /** The drafter whose rows to keep, or null for every row. */
+  drafter: DrafterVariant | null;
 }
 
 export type BenchmarkRequestParseResult =
@@ -130,6 +137,21 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
     return fail(BENCHMARK_REQUEST_ERRORS.powerValidWithCalculator);
   }
 
+  // Without `drafter` the route returns every row, as it does for any model.
+  const drafterParam = search.get('drafter');
+  let drafter: DrafterVariant | null = null;
+  if (drafterParam !== null) {
+    const variants = modelDrafterVariants(model.displayName);
+    drafter = variants.find((v) => v.id === drafterParam) ?? null;
+    if (!drafter) {
+      return {
+        ok: false,
+        error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
+        detail: { param: 'drafter', allowed: variants.map((v) => v.id) },
+      };
+    }
+  }
+
   return {
     ok: true,
     params: {
@@ -141,6 +163,7 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
       view,
       scenario: view === 'calculator' ? scenario : '',
       powerValid,
+      drafter,
     },
   };
 }

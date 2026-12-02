@@ -59,3 +59,27 @@ describe('internal published GET response decoding', () => {
     );
   });
 });
+
+const kimiSelection = (drafter?: string) =>
+  selection(
+    new URLSearchParams({
+      model: Model.Kimi_K3_1_Pro,
+      sequence: 'agentic',
+      ...(drafter ? { drafter } : {}),
+    }),
+  );
+
+describe('drafter selection', () => {
+  it('defaults Kimi K3.1 Pro to the dashboard’s DSpark graph and echoes the choice', () => {
+    expect(kimiSelection().drafter).toBe('dspark');
+    expect(kimiSelection('dflash').drafter).toBe('dflash');
+  });
+
+  it('rejects an unknown drafter, and any drafter for a single-drafter model', () => {
+    expect(() => kimiSelection('eagle3')).toThrow('Unknown drafter: eagle3');
+    expect(() =>
+      selection(new URLSearchParams({ model: Model.Kimi_K3, drafter: 'dspark' })),
+    ).toThrow('Unknown drafter: dspark');
+    expect(selection(new URLSearchParams({ model: Model.Kimi_K3 })).drafter).toBeNull();
+  });
+});

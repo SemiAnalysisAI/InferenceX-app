@@ -6,6 +6,7 @@ import { RESULTS_QUERY_PARAMS } from '@/components/video-benchmark/results';
  */
 export const VIEW_QUERY_PARAMS = {
   'cache-reuse': [
+    'drafter',
     'config',
     'date',
     'gpus',
@@ -20,6 +21,7 @@ export const VIEW_QUERY_PARAMS = {
     'unofficialrun',
   ],
   calculator: [
+    'drafter',
     'chipBasis',
     'costProvider',
     'costType',
@@ -76,6 +78,7 @@ export const VIEW_QUERY_PARAMS = {
   ],
   evaluation: ['unofficialrun', 'benchmark', 'date', 'format', 'gpus', 'model', 'precisions'],
   'first-token': [
+    'drafter',
     'chipBasis',
     'caps',
     'costProvider',
@@ -150,6 +153,7 @@ export const VIEW_QUERY_PARAMS = {
     'vendors',
   ],
   inference: [
+    'drafter',
     'chipBasis',
     'topologies',
     'allPoints',
@@ -206,6 +210,7 @@ export const VIEW_QUERY_PARAMS = {
   options: ['format'],
   overview: ['compare', 'engine', 'format', 'hwrows', 'models', 'ref', 'rows', 'tier'],
   'profit-estimator': [
+    'drafter',
     'cacheHitMode',
     'cachedInputPrice',
     'costProvider',
@@ -232,6 +237,7 @@ export const VIEW_QUERY_PARAMS = {
     'utilization',
   ],
   'profit-estimator-per-gigawatt': [
+    'drafter',
     'cacheHitMode',
     'cachedInputPrice',
     'costProvider',

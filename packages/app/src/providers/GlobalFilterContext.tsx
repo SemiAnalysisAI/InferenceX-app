@@ -14,7 +14,12 @@ import {
   useState,
 } from 'react';
 
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import {
+  DISPLAY_MODEL_TO_DB,
+  type DrafterVariant,
+  resolveDrafterVariant,
+  specMethodInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -77,6 +82,8 @@ const APP_DEFAULT_SCENARIO = Scenario.EightK_OneK;
 
 export interface GlobalFilterSelectionContextType {
   selectedModel: Model;
+  /** The selected model's drafter, or null for a model served with one drafter. */
+  selectedDrafter: DrafterVariant | null;
   selectedScenario: Scenario;
   selectedPrecisions: string[];
   tcoBasis: TcoBasis;
@@ -99,6 +106,8 @@ export interface GlobalFilterActionsContextType {
   setTcoBasis: (basis: TcoBasis) => void;
   setChipBasis: (basis: ChipBasis) => void;
   setSelectedModel: (model: Model, options?: ModelSelectionOptions) => void;
+  /** Select a model together with one of its drafters (`null` for its default). */
+  setSelectedModelDrafter: (model: Model, drafter: string | null) => void;
   setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;
   setSelectedRunDate: (date: string) => void;
@@ -344,6 +353,8 @@ export interface FilterRequest {
   requestedRunDate: string;
   requestedRunDateExplicit: boolean;
   requestedRunId: string;
+  /** The requested drafter id; resolves to the model's default when absent or unknown. */
+  drafter?: string | null;
 }
 
 /**
@@ -402,6 +413,16 @@ export function resolveMountedFilterRequest({
 
 export function modelDbKeys(model: string): string[] {
   return DISPLAY_MODEL_TO_DB[model] ?? [model];
+}
+
+/** Availability lines on the drafter's graph: its own and those without speculative decoding. */
+export function drafterLines<T extends { spec_method: string }>(
+  lines: readonly T[],
+  drafter: DrafterVariant | null,
+): readonly T[] {
+  return drafter === null
+    ? lines
+    : lines.filter((line) => specMethodInDrafterVariant(drafter, line.spec_method));
 }
 
 export function resolveAvailableModels(
@@ -598,7 +619,12 @@ export function resolveFilterSelection(
   unofficialAvailable: readonly AvailableModelScenario[] = [],
 ): FilterSelection {
   const { model } = request;
-  const modelLines = availability ? linesForModels(availability, modelDbKeys(model)) : [];
+  const modelLines = availability
+    ? drafterLines(
+        linesForModels(availability, modelDbKeys(model)),
+        resolveDrafterVariant(model, request.drafter),
+      )
+    : [];
   const resolvedScenario = resolveEffectiveScenario({
     selectedScenario: request.selectedScenario,
     availableScenarios: resolveAvailableScenarios(modelLines, unofficialAvailable, model),
@@ -671,6 +697,13 @@ export function GlobalFilterProvider({
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
+  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(() =>
+    hasExplicitUrlParam('g_drafter') ? getUrlParam('g_drafter') || null : null,
+  );
+  const selectedDrafter = useMemo(
+    () => resolveDrafterVariant(selectedModel, requestedDrafter),
+    [selectedModel, requestedDrafter],
+  );
   useIsomorphicLayoutEffect(() => {
     if (!modelGatePending) setInferenceNavigationModel(selectedModel);
   }, [selectedModel, modelGatePending]);
@@ -683,6 +716,14 @@ export function GlobalFilterProvider({
       setSelectedModel(model);
     },
     [featureGateUnlocked],
+  );
+  const selectModelDrafter = useCallback(
+    (model: Model, drafter: string | null) => {
+      if (!isModelVisible(model, featureGateUnlocked)) return;
+      setRequestedDrafter(drafter);
+      selectModel(model);
+    },
+    [featureGateUnlocked, selectModel],
   );
 
   const [selectedScenario, setSelectedScenarioRaw] = useState<Scenario>(() =>
@@ -766,8 +807,9 @@ export function GlobalFilterProvider({
   const dbModelKeys = useMemo<string[]>(() => modelDbKeys(selectedModel), [selectedModel]);
 
   const modelLines = useMemo(
-    () => (availability ? linesForModels(availability, dbModelKeys) : []),
-    [availability, dbModelKeys],
+    () =>
+      availability ? drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter) : [],
+    [availability, dbModelKeys, selectedDrafter],
   );
 
   const availableModels = useMemo(
@@ -912,6 +954,7 @@ export function GlobalFilterProvider({
       ...getRequestedRunUrlParams(requestedRunDate, requestedRunId),
       g_tco: tcoBasis,
       g_chips: chipBasis,
+      g_drafter: selectedDrafter?.id,
       i_seq: scenarioResolved ? effectiveScenario : undefined,
       i_prec: precisionExplicit ? effectivePrecisions.join(',') : undefined,
     });
@@ -928,6 +971,7 @@ export function GlobalFilterProvider({
     requestedRunId,
     tcoBasis,
     chipBasis,
+    selectedDrafter,
     effectiveScenario,
     scenarioResolved,
     effectivePrecisions,
@@ -938,6 +982,7 @@ export function GlobalFilterProvider({
   const selectionValue = useMemo<GlobalFilterSelectionContextType>(
     () => ({
       selectedModel,
+      selectedDrafter,
       selectedScenario,
       selectedPrecisions,
       tcoBasis,
@@ -948,6 +993,7 @@ export function GlobalFilterProvider({
     }),
     [
       selectedModel,
+      selectedDrafter,
       selectedScenario,
       selectedPrecisions,
       tcoBasis,
@@ -961,6 +1007,7 @@ export function GlobalFilterProvider({
   const previewInputs = {
     request: {
       model: selectedModel,
+      drafter: requestedDrafter,
       selectedScenario,
       scenarioExplicit,
       selectedPrecisions,
@@ -995,6 +1042,7 @@ export function GlobalFilterProvider({
       setTcoBasis,
       setChipBasis,
       setSelectedModel: selectModel,
+      setSelectedModelDrafter: selectModelDrafter,
       setSelectedScenario,
       setSelectedPrecisions,
       setSelectedRunDate: setSelectedRunDateManual,
@@ -1003,6 +1051,7 @@ export function GlobalFilterProvider({
     }),
     [
       selectModel,
+      selectModelDrafter,
       setSelectedScenario,
       setSelectedPrecisions,
       setSelectedRunDateManual,

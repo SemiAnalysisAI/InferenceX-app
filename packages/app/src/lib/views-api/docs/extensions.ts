@@ -182,6 +182,10 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'AgentX latency percentile p75 or p90; CollectiveX supports p50, p95, p99.',
     'AgentX 延迟分位数为 p75 或 p90；CollectiveX 支持 p50、p95、p99。',
   ],
+  drafter: [
+    'For Kimi-K3.1-Pro, which is served with two speculative drafters whose golden acceptance lengths differ: dspark (default, Inferact DSpark) or dflash (RadixArk DFlash). Keeps that drafter’s rows plus rows without speculative decoding, the dashboard’s graph for that drafter. Other models reject any value.',
+    '适用于 Kimi-K3.1-Pro，该模型使用两个 golden acceptance length 不同的推测解码 drafter：dspark（默认，Inferact DSpark）或 dflash（RadixArk DFlash）。仅保留该 drafter 的数据行以及未使用推测解码的数据行，与仪表板中该 drafter 的图表一致。其他模型传入任何取值都会被拒绝。',
+  ],
   tcoBasis: [
     'internal (default) or external. Applies the same configured owning/rental cost basis as the UI.',
     'internal（默认）或 external，使用与界面相同的自有或租赁成本口径。',

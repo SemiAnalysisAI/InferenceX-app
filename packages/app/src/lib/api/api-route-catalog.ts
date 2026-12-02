@@ -67,7 +67,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: '360f18a82c4cdeee979324cae3e18bd1326825988070d5a471b88c51ad815155',
+    sourceSha256: '02015129e78c5e15c36092d36ecd9783285c25d118eadf00b20b9accf03eb5cb',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -147,7 +147,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '52e09c51d4e639b615ddf3d499e20a6eb8eafd5e6d314339f15a8299339e9266',
+    sourceSha256: '7d357f528a23434a946fca417a4e0cebbe632b75d48bdf67ea1bb274f02e44dd',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -1147,6 +1147,7 @@ export const stablePublicApiContracts = [
       'scenario',
       'sequence',
       'powerValid',
+      'drafter',
     ],
     statuses: ['200', '400', '500'],
     auth: 'none',
@@ -1860,7 +1861,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/source.ts',
-    sourceSha256: '8a2ecff9c7118e38fe988e9d3f179b0835a1da70e84bc93c2b3c9c242865d838',
+    sourceSha256: 'acb8ab951f729c3a050dc4d13b38874217d7c5d214950d5b3bee977e4a2d5b45',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1887,7 +1888,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '8ff7f3fb2a6fbe3c4a69209b6350e22fd6d8347fad9e41b92a8e3df6a5c4eefd',
+    sourceSha256: 'fb95c3b60a133c203fcbb7741bcd6218845eac8bf047280cc188f594abf7d9f7',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1905,7 +1906,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/api/pareto-api.ts',
-    sourceSha256: 'a7214bb7d50123f3b58867cc377d38e25584d9d5f86cd07bf75c30cd02010b07',
+    sourceSha256: '5b23c30ccf42a569cb606b1e829d59912a56ecf58b7d578107161aa952837fe1',
     reviewArea: {
       en: 'Pareto selectors, validation, source scope, missing-axis counts and boundary observations.',
       zh: 'Pareto 选择条件、验证、来源范围、缺失坐标计数和边界观测值。',
@@ -1929,7 +1930,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-request-params.ts',
-    sourceSha256: '4d9103b48e73fa8d927de46e920ba33b7221cb3cf0167c3de1403a2135bdb2b2',
+    sourceSha256: 'f7ebbccd618c2b0e693b31869af5bf2663943aad9cc07de50003b492dd4b99b6',
     reviewArea: {
       en: '/api/v1/benchmarks query validation and 400 messages.',
       zh: '/api/v1/benchmarks 查询参数校验与 400 错误信息。',
@@ -1945,7 +1946,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmarks-endpoint.server.ts',
-    sourceSha256: 'e43e958dd9ae08549f0dace005346dad54caf86d6a727a11f7e053f8e0426a6d',
+    sourceSha256: 'd5b15406e59ff2a5bd7c9f7093d36b61aaf3c3aed0dec348ed2cae69d52ea5c7',
     reviewArea: {
       en: 'Benchmarks endpoint parameter validation, date/run/view selection, calculator trimming, power validity filtering and cache keys shared by the route, views and pareto.',
       zh: '基准端点的参数校验、日期/运行/视图选择、计算器裁剪、功耗有效性过滤，以及路由、视图和 pareto 共用的缓存键。',
@@ -2097,7 +2098,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Qwen3.5 deprecation (InferenceX#5316): category only. The
     // options API description and skill reference describe the retirement; names,
     // aliases and parameter enums are unchanged.
-    sourceSha256: '29e89ac10f279664ce2b2948761579f28a37fde6585f50bffec235d7d4f21d57',
+    sourceSha256: 'be3d150f884065cdf9259db7f9102008ec7b5cfaa5790d05ee9003e6a43eafd3',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

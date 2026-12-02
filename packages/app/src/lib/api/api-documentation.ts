@@ -1000,6 +1000,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
       ),
+      parameter(
+        'drafter',
+        'query',
+        false,
+        'enum',
+        'Kimi-K3.1-Pro only: dspark (Inferact DSpark) or dflash (RadixArk DFlash). Keeps that drafter’s rows plus rows without speculative decoding before selection and counting, so the boundary matches the dashboard’s graph for that drafter. Omit it to use every row; other models reject any value.',
+        '仅适用于 Kimi-K3.1-Pro：dspark（Inferact DSpark）或 dflash（RadixArk DFlash）。在选择和计数前仅保留该 drafter 的数据行以及未使用推测解码的数据行，使边界与仪表板中该 drafter 的图表一致。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
+        { type: 'string', enum: ['dspark', 'dflash'] },
+        'dflash',
+      ),
     ],
     responses: [
       success(
@@ -1183,6 +1193,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
       ),
+      parameter(
+        'drafter',
+        'query',
+        false,
+        'enum',
+        'For a model served with several speculative drafters whose golden acceptance lengths differ (Kimi-K3.1-Pro: dspark, Inferact DSpark; dflash, RadixArk DFlash), keeps that drafter’s rows plus rows without speculative decoding, the rows the dashboard plots on that drafter’s graph. Rows are matched by spec_method (dspark: mtp; dflash: draft_model). Omit it to return every row. A value the model does not offer, including any value for a model with one drafter, yields 400 Unknown drafter for this model with param: "drafter" and the allowed ids.',
+        '适用于使用多个推测解码 drafter 且各自 golden acceptance length 不同的模型（Kimi-K3.1-Pro：dspark 为 Inferact DSpark，dflash 为 RadixArk DFlash）。仅保留该 drafter 的数据行以及未使用推测解码的数据行，与仪表板在该 drafter 图表中绘制的数据一致。按 spec_method 匹配（dspark：mtp；dflash：draft_model）。省略则返回全部数据行。模型不提供的取值（包括只有一个 drafter 的模型传入的任何取值）返回 400 Unknown drafter for this model，并附带 param: "drafter" 和允许的取值。',
+        { type: 'string', enum: ['dspark', 'dflash'] },
+        'dflash',
+      ),
     ],
     responses: [
       success(
@@ -1193,8 +1213,8 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '400',
-        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, or powerValid=strictV2 is combined with view=calculator. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
-        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2，或 powerValid=strictV2 与 view=calculator 组合使用。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
+        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, powerValid=strictV2 is combined with view=calculator, or drafter names a drafter the model does not offer. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
+        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2、powerValid=strictV2 与 view=calculator 组合使用，或 drafter 不是该模型提供的取值。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
         PUBLIC_API_ERRORS.unknownModel,
         UNKNOWN_MODEL_EXAMPLE,
       ),

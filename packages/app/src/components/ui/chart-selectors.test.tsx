@@ -3,7 +3,12 @@
 import { renderToString } from 'react-dom/server';
 import { expect, it, mock } from 'bun:test';
 
-import { ModelSelector, ScenarioSelector } from './chart-selectors';
+import {
+  drafterOptionValue,
+  ModelSelector,
+  parseDrafterOptionValue,
+  ScenarioSelector,
+} from './chart-selectors';
 import { TooltipProvider } from './tooltip';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
 
@@ -79,4 +84,14 @@ it.each([
   );
 
   expect(container.innerHTML).toBe('');
+});
+
+it('round-trips drafter option values and leaves plain models unchanged', () => {
+  expect(drafterOptionValue(Model.Kimi_K3_1_Pro, 'dflash')).toBe('Kimi-K3.1-Pro::dflash');
+  expect(parseDrafterOptionValue('Kimi-K3.1-Pro::dflash')).toEqual({
+    model: Model.Kimi_K3_1_Pro,
+    drafter: 'dflash',
+  });
+  expect(drafterOptionValue(Model.Kimi_K3, null)).toBe(Model.Kimi_K3);
+  expect(parseDrafterOptionValue(Model.Kimi_K3)).toEqual({ model: Model.Kimi_K3, drafter: null });
 });

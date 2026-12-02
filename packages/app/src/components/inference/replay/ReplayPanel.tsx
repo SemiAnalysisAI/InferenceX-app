@@ -12,7 +12,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
+import { scenarioToIslOsl, specMethodInDrafterVariant } from '@semianalysisai/inferencex-constants';
 
 import { useInferenceDisplay, useInferenceFilters } from '@/components/inference/InferenceContext';
 import ScatterGraph from '@/components/inference/ui/ScatterGraph';
@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useBenchmarkHistory } from '@/hooks/api/use-benchmark-history';
+import { useGlobalFilterSelection } from '@/providers/GlobalFilterContext';
 import { track, trackOncePerSession } from '@/lib/analytics/analytics';
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { cn } from '@/lib/shared/utils';
@@ -187,19 +188,26 @@ export default function ReplayPanel({
     selectedScenario === Scenario.AgenticTraces ? { benchmarkType: 'agentic_traces' } : undefined,
   );
 
+  const { selectedDrafter } = useGlobalFilterSelection();
+  const drafterRows = useMemo(
+    () =>
+      history.data?.filter((row) => specMethodInDrafterVariant(selectedDrafter, row.spec_method)),
+    [history.data, selectedDrafter],
+  );
+
   const effectiveX =
     chartDefinition.chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric;
 
   const timeline = useMemo(() => {
-    if (!history.data) return null;
+    if (!drafterRows) return null;
     return buildReplayTimeline(
-      history.data,
+      drafterRows,
       chartDefinition,
       selectedYAxisMetric,
       effectiveX ?? null,
       selectedPrecisions,
     );
-  }, [history.data, chartDefinition, selectedYAxisMetric, effectiveX, selectedPrecisions]);
+  }, [drafterRows, chartDefinition, selectedYAxisMetric, effectiveX, selectedPrecisions]);
 
   const fixedExtent = useMemo(
     () => (timeline ? computeFullRunDomain(timeline, (hw) => activeHwTypes.has(hw)) : null),

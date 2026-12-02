@@ -184,8 +184,10 @@ function CacheReuseInner() {
     selectedModel,
     effectiveScenario: selectedScenario,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions } = useGlobalFilterActions();
+  const { setSelectedModel, setSelectedModelDrafter, setSelectedScenario, setSelectedPrecisions } =
+    useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
   const { availablePrecisions, availableScenarios, availableModels } =
@@ -226,6 +228,9 @@ function CacheReuseInner() {
     true,
     'total',
     tcoBasis,
+    false,
+    undefined,
+    selectedDrafter,
   );
 
   const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
@@ -319,6 +324,13 @@ function CacheReuseInner() {
       track('cache_reuse_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange],
   );
   const handleScenarioChange = useCallback(
     (value: string) => {
@@ -585,6 +597,8 @@ function CacheReuseInner() {
               >
                 <div className="min-w-0 md:col-span-2">
                   <ModelSelector
+                    drafter={selectedDrafter?.id ?? null}
+                    onDrafterChange={handleModelDrafterChange}
                     id="cache-reuse-model"
                     data-testid="cache-reuse-model-selector"
                     value={selectedModel}

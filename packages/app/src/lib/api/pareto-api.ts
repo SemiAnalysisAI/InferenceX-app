@@ -26,8 +26,17 @@ export const PARETO_PARAMETERS = [
   'runId',
   'exactRun',
   'powerValid',
+  'drafter',
 ] as const;
-const SOURCE_PARAMETERS = ['model', 'date', 'exact', 'runId', 'exactRun', 'powerValid'] as const;
+const SOURCE_PARAMETERS = [
+  'model',
+  'date',
+  'exact',
+  'runId',
+  'exactRun',
+  'powerValid',
+  'drafter',
+] as const;
 const metricPattern = /^[a-z][a-z0-9_.]{0,99}$/u;
 
 export interface ParetoSelection {

@@ -116,6 +116,23 @@ below the graph, including eligible unofficial overlays. PNG captions retain the
 selected basis as text. This placement is presentation-only; it adds no API
 parameter and changes no defaults, returned values or visibility rules.
 
+## Speculative drafters
+
+Kimi-K3.1-Pro is served with two speculative drafters whose golden acceptance
+lengths differ: Inferact's DSpark (`drafter=dspark`, rows with
+`spec_method: mtp`) and RadixArk's DFlash (`drafter=dflash`, rows with
+`spec_method: draft_model`). Their throughput is not comparable, so the dashboard
+lists the model once per drafter and never plots them on one graph. Rows without
+speculative decoding (`spec_method: none`) appear on both graphs.
+
+The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`
+and `profit-estimator-per-gigawatt` views take `drafter`, default to `dspark` as
+the dashboard does, apply it to unofficial-run overlays too, and echo the
+resolved `params.drafter` (`null` for other models, which reject the parameter).
+`/api/v1/benchmarks` and `/api/v1/pareto` accept the same `drafter` but return
+every row when it is omitted. The dashboard stores the choice as
+`g_drafter=dflash` in share URLs.
+
 ## Disaggregated chip basis
 
 `chipBasis` chooses which chips divide a disaggregated configuration's input and

@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import {
+  type DrafterVariant,
+  specMethodInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
+
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
 
 import { resolveMetricConfigKey } from '@/components/inference/metric-registry';
@@ -38,6 +43,8 @@ interface UseInterpolatedTrendDataParams {
   enabled: boolean;
   tcoBasis?: TcoBasis;
   chipBasis?: ChipBasis;
+  /** Keeps rows from the model's other drafters off the trend lines. */
+  drafter?: DrafterVariant | null;
 }
 
 interface UseInterpolatedTrendDataResult {
@@ -59,6 +66,7 @@ export function useInterpolatedTrendData({
   enabled,
   tcoBasis = DEFAULT_TCO_BASIS,
   chipBasis = DEFAULT_CHIP_BASIS,
+  drafter = null,
 }: UseInterpolatedTrendDataParams): UseInterpolatedTrendDataResult {
   const {
     data: allRows,
@@ -69,7 +77,14 @@ export function useInterpolatedTrendData({
   const trendMetricKey = resolveMetricConfigKey(selectedYAxisMetric).slice(2) as YAxisMetricKey;
   const requestedMetrics = useMemo(() => trendMetricDependencies(trendMetricKey), [trendMetricKey]);
 
-  const trendRows = useMemo(() => prepareTrendRows(allRows ?? [], chipBasis), [allRows, chipBasis]);
+  const trendRows = useMemo(
+    () =>
+      prepareTrendRows(
+        (allRows ?? []).filter((row) => specMethodInDrafterVariant(drafter, row.spec_method)),
+        chipBasis,
+      ),
+    [allRows, chipBasis, drafter],
+  );
 
   const dateGroupedData = useMemo(
     () =>

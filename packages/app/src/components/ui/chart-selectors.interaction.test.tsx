@@ -106,6 +106,36 @@ describe('Chart Selectors', () => {
       expect(selectModel).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3);
     });
 
+    it('lists Kimi K3.1 Pro once per drafter and reports the picked drafter', async () => {
+      const selectModel = vi.fn();
+      const selectDrafter = vi.fn();
+      render(
+        <PathnameContext.Provider value="/infx/inference">
+          <TooltipProvider>
+            <ModelSelector
+              value={Model.Kimi_K3_1_Pro}
+              onChange={selectModel}
+              drafter="dspark"
+              onDrafterChange={selectDrafter}
+              availableModels={[Model.Kimi_K3_1_Pro, Model.Kimi_K3]}
+              data-testid="model-selector"
+            />
+          </TooltipProvider>
+        </PathnameContext.Provider>,
+      );
+      expect(get('[data-testid="model-selector"]').textContent).toContain(
+        'Kimi K3.1 Pro 2.8T · DSpark (Inferact)',
+      );
+      await openSelect('model-selector');
+      const labels = options().map((option) => option.textContent?.trim());
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · DSpark (Inferact)');
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · DFlash (RadixArk)');
+      expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(2);
+      click(contains('[role="option"]', 'DFlash (RadixArk)'));
+      expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'dflash');
+      expect(selectModel).not.toHaveBeenCalled();
+    });
+
     for (const locale of ['en', 'zh']) {
       it(`searches across model groups, recovers from no results, and selects by keyboard (${locale})`, async () => {
         render(

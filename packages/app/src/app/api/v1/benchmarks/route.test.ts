@@ -38,6 +38,12 @@ function req(url: string): NextRequest {
   return new NextRequest(new URL(url, 'http://localhost'));
 }
 
+async function rowIds(url: string): Promise<number[]> {
+  const res = await GET(req(url));
+  const body: { id: number }[] = await res.json();
+  return body.map((row) => row.id);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -451,6 +457,37 @@ describe('GET /api/v1/benchmarks', () => {
           metrics: { power_valid: 1, power_metric_schema_version: 2 },
         },
       ]);
+    });
+  });
+
+  describe('drafter', () => {
+    const rows = [
+      { id: 1, model: 'kimik3.1', spec_method: 'mtp' },
+      { id: 2, model: 'kimik3.1', spec_method: 'draft_model' },
+      { id: 3, model: 'kimik3.1', spec_method: 'none' },
+    ];
+
+    it('keeps the drafter’s rows plus rows without speculative decoding', async () => {
+      mockGetLatestBenchmarks.mockResolvedValue(rows);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&drafter=dspark')).toEqual([1, 3]);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&drafter=dflash')).toEqual([2, 3]);
+    });
+
+    it('returns every row when drafter is omitted', async () => {
+      mockGetLatestBenchmarks.mockResolvedValue(rows);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro')).toEqual([1, 2, 3]);
+    });
+
+    it('rejects a drafter the model does not offer before reading the database', async () => {
+      const res = await GET(req('/api/v1/benchmarks?model=Kimi-K3&drafter=dspark'));
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body).toEqual({
+        error: 'Unknown drafter for this model',
+        param: 'drafter',
+        allowed: [],
+      });
+      expect(mockGetLatestBenchmarks).not.toHaveBeenCalled();
     });
   });
 });

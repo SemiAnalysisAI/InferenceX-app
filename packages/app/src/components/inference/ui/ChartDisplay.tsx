@@ -1,6 +1,9 @@
 'use client';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import {
+  DISPLAY_MODEL_TO_DB,
+  specMethodInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -527,7 +530,7 @@ export default function ChartDisplay({
     activeOverlayHwTypes,
     localOfficialOverride,
   } = useUnofficialRun();
-  const { tcoBasis, chipBasis } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, selectedDrafter } = useGlobalFilterSelection();
   const { setChipBasis } = useGlobalFilterActions();
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
@@ -583,9 +586,13 @@ export default function ChartDisplay({
       const effectiveXMetric = chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric;
       const isAgentic = scenarioKind(selectedScenario) === 'agentic';
       const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
+      // Overlay points follow the selected drafter's graph like official points do.
+      const drafterData = rawData.data.filter((point) =>
+        specMethodInDrafterVariant(selectedDrafter, point.spec_decoding),
+      );
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
-        ? applyTokenRevenuePricing(rawData.data, tokenRevenuePricing)
-        : rawData.data;
+        ? applyTokenRevenuePricing(drafterData, tokenRevenuePricing)
+        : drafterData;
       const capableData = pricedData.filter((point) => supportsPointTokenMetric(point, tokenType));
       const processed = processOverlayChartDataWithClipping(
         capableData,
@@ -653,6 +660,7 @@ export default function ChartDisplay({
     runIndexByUrl,
     getOverlayData,
     selectedModel,
+    selectedDrafter,
     selectedScenario,
     selectedYAxisMetric,
     selectedXAxisMetric,

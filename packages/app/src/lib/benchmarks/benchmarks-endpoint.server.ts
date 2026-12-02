@@ -1,3 +1,4 @@
+import { specMethodInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
@@ -22,6 +23,14 @@ export function parseBenchmarksQuery(params: URLSearchParams): BenchmarkRequestP
 }
 
 export async function loadBenchmarks(query: BenchmarkRequestParams): Promise<BenchmarkRow[]> {
+  const rows = await loadModelBenchmarks(query);
+  const { drafter } = query;
+  return drafter === null
+    ? rows
+    : rows.filter((row) => specMethodInDrafterVariant(drafter, row.spec_method));
+}
+
+async function loadModelBenchmarks(query: BenchmarkRequestParams): Promise<BenchmarkRow[]> {
   const { dbModelKeys, date, runId, scenario, powerValid } = query;
   if (FIXTURES_MODE) {
     const fixture = loadFixture<BenchmarkRow[]>('benchmarks');

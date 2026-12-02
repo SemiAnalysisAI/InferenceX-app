@@ -41,6 +41,27 @@ export interface ModelEntry {
   requiresObservations?: boolean;
   /** UI visibility only; raw benchmark/API identities remain available. */
   featureGated?: boolean;
+  /**
+   * Speculative drafters whose golden acceptance lengths differ, so their results never share a
+   * graph. The first entry is the default. See `DrafterVariant`.
+   */
+  drafterVariants?: readonly DrafterVariant[];
+}
+
+/**
+ * One drafter of a model served with more than one. Each drafter has its own golden AL curve, so
+ * throughput measured with one is not comparable with the other. Rows are assigned by
+ * `spec_method`, which every row, availability line and overlay carries; a row without
+ * speculative decoding (`none`) belongs to every variant.
+ */
+export interface DrafterVariant {
+  /** URL and API value, the golden AL algorithm name. */
+  id: string;
+  /** Selector suffix, e.g. `DSpark (Inferact)`. */
+  label: string;
+  labelZh: string;
+  /** The `spec_method` values this drafter's rows carry. */
+  specMethods: readonly string[];
 }
 
 /**
@@ -112,6 +133,22 @@ const MODELS = {
     releaseDate: '2026-11-04',
     logo: 'kimi-color.svg',
     openRouterModelId: 'moonshotai/kimi-k3.1-pro',
+    // Inferact's DSpark drafter and RadixArk's DFlash drafter have separate golden AL curves.
+    // In `kimik3.1`, every `mtp` row ran DSpark and every `draft_model` row ran DFlash.
+    drafterVariants: [
+      {
+        id: 'dspark',
+        label: 'DSpark (Inferact)',
+        labelZh: 'DSpark（Inferact）',
+        specMethods: ['mtp'],
+      },
+      {
+        id: 'dflash',
+        label: 'DFlash (RadixArk)',
+        labelZh: 'DFlash（RadixArk）',
+        specMethods: ['draft_model'],
+      },
+    ],
   },
   'Kimi-K3': {
     // K3 is a new architecture (Kimi Delta Attention + Attention Residuals, 2.8T),
@@ -464,3 +501,34 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4': 'musespark',
   'meta-models/Muse-Spark-Open-816B-A42B-NVFP4': 'musespark',
 };
+
+/** The model's drafter variants, or an empty list for a model served with one drafter. */
+export function modelDrafterVariants(model: string): readonly DrafterVariant[] {
+  return (MODEL_REGISTRY as Record<string, ModelEntry>)[model]?.drafterVariants ?? [];
+}
+
+/**
+ * The variant a request names, the model's default when it names none or an unknown one, or
+ * `null` for a model with a single drafter.
+ */
+export function resolveDrafterVariant(
+  model: string,
+  requested: string | null | undefined,
+): DrafterVariant | null {
+  const variants = modelDrafterVariants(model);
+  if (variants.length === 0) return null;
+  return variants.find((v) => v.id === requested) ?? variants[0]!;
+}
+
+/**
+ * Whether a row with this `spec_method` belongs on the variant's graph. Rows without speculative
+ * decoding belong to every variant; a speculative row that matches none of them is hidden.
+ */
+export function specMethodInDrafterVariant(
+  variant: DrafterVariant | null,
+  specMethod: string | null | undefined,
+): boolean {
+  if (variant === null) return true;
+  if (!specMethod || specMethod === 'none') return true;
+  return variant.specMethods.includes(specMethod);
+}

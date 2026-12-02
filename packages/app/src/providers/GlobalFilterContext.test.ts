@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 
+import { resolveDrafterVariant } from '@semianalysisai/inferencex-constants';
+
+import { compactAvailability } from '@/lib/benchmarks/compact-availability';
+import { indexAvailability, linesForModels } from '@/lib/benchmarks/availability-index';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
 import {
   buildRunInfo,
+  drafterLines,
+  resolveFilterSelection,
   getRequestedRunUrlParams,
   latestRunId,
   resolveEffectiveRunDate,
@@ -188,5 +195,64 @@ describe('global filter requested and effective selectors', () => {
       g_rundate: requestedDate,
       g_runid: requestedRunId,
     });
+  });
+});
+
+const availabilityRow = (
+  spec_method: string,
+  precision: string,
+  hardware: string,
+  date: string,
+) => ({
+  model: 'kimik3.1',
+  isl: null,
+  osl: null,
+  precision,
+  hardware,
+  framework: spec_method === 'draft_model' ? 'sglang' : 'vllm',
+  spec_method,
+  disagg: false,
+  benchmark_type: 'agentic_traces',
+  date,
+});
+
+const filterRequest = (drafter: string | null) => ({
+  model: Model.Kimi_K3_1_Pro,
+  drafter,
+  selectedScenario: Scenario.AgenticTraces,
+  scenarioExplicit: true,
+  selectedPrecisions: [],
+  precisionExplicit: false,
+  requestedRunDate: '',
+  requestedRunDateExplicit: false,
+  requestedRunId: '',
+});
+
+describe('drafter-scoped availability', () => {
+  const availability = indexAvailability(
+    compactAvailability([
+      availabilityRow('mtp', 'fp4', 'b300', '2026-11-20'),
+      availabilityRow('draft_model', 'fp8', 'mi355x', '2026-11-25'),
+      availabilityRow('none', 'fp4', 'h200', '2026-11-22'),
+    ]),
+  );
+
+  it('keeps each drafter’s lines plus lines without speculative decoding', () => {
+    const lines = linesForModels(availability, ['kimik3.1']);
+    const dflash = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'dflash');
+    expect(drafterLines(lines, dflash).map((line) => line.spec_method)).toEqual([
+      'draft_model',
+      'none',
+    ]);
+    expect(drafterLines(lines, null)).toHaveLength(3);
+  });
+
+  it('resolves precisions and dates from the selected drafter’s graph only', () => {
+    const dspark = resolveFilterSelection(availability, filterRequest(null));
+    expect(dspark.effectivePrecisions).toEqual(['fp4']);
+    expect(dspark.availableDates).toEqual(['2026-11-20', '2026-11-22']);
+    const dflash = resolveFilterSelection(availability, filterRequest('dflash'));
+    expect(dflash.availableDates).toEqual(['2026-11-22', '2026-11-25']);
+    expect(dflash.effectivePrecisions).toEqual(['fp4', 'fp8']);
   });
 });

@@ -5,6 +5,9 @@ import {
   DISPLAY_MODEL_TO_DB,
   MODEL_REGISTRY,
   getModelReleaseDate,
+  modelDrafterVariants,
+  resolveDrafterVariant,
+  specMethodInDrafterVariant,
 } from './models';
 
 describe('DB_MODEL_TO_DISPLAY / DISPLAY_MODEL_TO_DB consistency', () => {
@@ -112,5 +115,47 @@ describe('MODEL_REGISTRY', () => {
   it('returns null rather than throwing for a model with no sourced date', () => {
     expect(getModelReleaseDate('not-a-model')).toBeNull();
     expect(getModelReleaseDate('')).toBeNull();
+  });
+});
+
+describe('drafter variants', () => {
+  it('splits only Kimi-K3.1-Pro, DSpark first as the default', () => {
+    const withVariants = Object.keys(MODEL_REGISTRY).filter(
+      (name) => modelDrafterVariants(name).length > 0,
+    );
+    expect(withVariants).toEqual(['Kimi-K3.1-Pro']);
+    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual(['dspark', 'dflash']);
+  });
+
+  it('resolves a missing or unknown request to the default and a single-drafter model to null', () => {
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', null)?.id).toBe('dspark');
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'eagle3')?.id).toBe('dspark');
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'dflash')?.id).toBe('dflash');
+    expect(resolveDrafterVariant('Kimi-K3', 'dflash')).toBeNull();
+  });
+
+  it('keeps each drafter on its own graph and puts non-speculative rows on both', () => {
+    const dspark = resolveDrafterVariant('Kimi-K3.1-Pro', 'dspark');
+    const dflash = resolveDrafterVariant('Kimi-K3.1-Pro', 'dflash');
+    expect(specMethodInDrafterVariant(dspark, 'mtp')).toBe(true);
+    expect(specMethodInDrafterVariant(dspark, 'draft_model')).toBe(false);
+    expect(specMethodInDrafterVariant(dflash, 'draft_model')).toBe(true);
+    expect(specMethodInDrafterVariant(dflash, 'mtp')).toBe(false);
+    for (const variant of [dspark, dflash]) {
+      expect(specMethodInDrafterVariant(variant, 'none')).toBe(true);
+      expect(specMethodInDrafterVariant(variant, null)).toBe(true);
+    }
+  });
+
+  it('hides a speculative row that matches no drafter instead of showing it twice', () => {
+    for (const id of ['dspark', 'dflash']) {
+      expect(specMethodInDrafterVariant(resolveDrafterVariant('Kimi-K3.1-Pro', id), 'eagle')).toBe(
+        false,
+      );
+    }
+  });
+
+  it('filters nothing for a model served with one drafter', () => {
+    expect(specMethodInDrafterVariant(null, 'draft_model')).toBe(true);
   });
 });

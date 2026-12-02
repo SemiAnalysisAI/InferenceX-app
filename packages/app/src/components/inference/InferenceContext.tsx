@@ -38,6 +38,7 @@ import {
   useGlobalFilterActions,
   useGlobalFilterAvailability,
   useGlobalFilterRun,
+  drafterLines,
   useGlobalFilterSelection,
   useGlobalFilterWorkflow,
   useWarmFilterChange,
@@ -331,6 +332,7 @@ export function InferenceProvider({
 
   const {
     selectedModel,
+    selectedDrafter,
     effectiveScenario,
     scenarioResolved,
     effectivePrecisions,
@@ -790,6 +792,7 @@ export function InferenceProvider({
     tokenBasisForMetric(selectedYAxisMetric, tokenBasis),
     isActive && !scenarioResolved && !effectiveRunDate && !seedRows,
     chipBasis,
+    selectedDrafter,
   );
 
   const dbModelKeys = useMemo<string[]>(
@@ -800,7 +803,7 @@ export function InferenceProvider({
   const dateRangeAvailableDates = useMemo(() => {
     if (selectedGPUs.length === 0) return availableDates;
     if (!availability) return availableDates;
-    const lines = linesForModels(availability, dbModelKeys).filter(
+    const lines = drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter).filter(
       (line) =>
         line.sequence === effectiveScenario &&
         effectivePrecisions.includes(line.precision) &&
@@ -812,6 +815,7 @@ export function InferenceProvider({
   }, [
     availability,
     dbModelKeys,
+    selectedDrafter,
     effectiveScenario,
     effectivePrecisions,
     selectedGPUs,
@@ -821,7 +825,7 @@ export function InferenceProvider({
   const availableGPUs = useMemo(() => {
     if (!availability) return [];
     const hwKeys = new Set<string>();
-    for (const line of linesForModels(availability, dbModelKeys)) {
+    for (const line of drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter)) {
       if (line.sequence !== effectiveScenario) continue;
       if (!effectivePrecisions.includes(line.precision)) continue;
       if (line.hwKey === null) continue;
@@ -840,6 +844,7 @@ export function InferenceProvider({
   }, [
     availability,
     dbModelKeys,
+    selectedDrafter,
     effectiveScenario,
     effectivePrecisions,
     selectedModel,

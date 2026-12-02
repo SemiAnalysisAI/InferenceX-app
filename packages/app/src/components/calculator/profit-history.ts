@@ -1,4 +1,9 @@
 import {
+  type DrafterVariant,
+  specMethodInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
+
+import {
   comparisonEntryDate,
   comparisonEntryLabel,
   comparisonEntrySortValue,
@@ -55,10 +60,12 @@ export function profitHistoryChipOptions(
   dbModelKeys: readonly string[],
   precisions: readonly string[],
   displayModel?: string,
+  drafter: DrafterVariant | null = null,
 ): { value: string; label: string }[] {
   if (!availability) return [];
   const hwKeys = new Set<string>();
   for (const line of linesForModels(availability, dbModelKeys)) {
+    if (!specMethodInDrafterVariant(drafter, line.spec_method)) continue;
     if (line.sequence !== Scenario.AgenticTraces) continue;
     if (!precisions.includes(line.precision)) continue;
     if (line.hwKey !== null && isKnownGpu(line.hwKey)) hwKeys.add(line.hwKey);
@@ -74,12 +81,14 @@ export function profitHistoryAvailableDates(
   dbModelKeys: readonly string[],
   precisions: readonly string[],
   selectedGPUs: readonly string[],
+  drafter: DrafterVariant | null = null,
 ): string[] {
   if (!availability || selectedGPUs.length === 0) return [];
   return datesOfLines(
     availability,
     linesForModels(availability, dbModelKeys).filter(
       (line) =>
+        specMethodInDrafterVariant(drafter, line.spec_method) &&
         line.sequence === Scenario.AgenticTraces &&
         precisions.includes(line.precision) &&
         line.hwKey !== null &&

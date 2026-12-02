@@ -100,6 +100,12 @@ beforeEach(() => {
   mockUnofficialRun.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
 
+const kimiRow = (spec_method: string, hardware: string) =>
+  makeRow({ model: 'kimik3.1', spec_method, hardware, framework: 'vllm' });
+
+const seriesHardware = (series: { hwKey: string }[]) =>
+  series.map((s) => s.hwKey.split('_')[0]).toSorted();
+
 describe('GET /api/v1/views/inference', () => {
   it('filters A100 overlays and uses the dashboard ownership rate', async () => {
     const a100 = makeRow({
@@ -385,6 +391,54 @@ describe('GET /api/v1/views/inference', () => {
     expect(invalid.status).toBe(400);
     const invalidBody = await invalid.json();
     expect(invalidBody.param).toBe('chipBasis');
+  });
+
+  it('plots only the selected drafter’s rows plus non-speculative rows, for official and overlay data', async () => {
+    const rows = [
+      kimiRow('mtp', 'b300'),
+      kimiRow('draft_model', 'mi355x'),
+      kimiRow('none', 'h200'),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(rows);
+    mockUnofficialRun.mockImplementation(() =>
+      Response.json({
+        benchmarks: rows.map((row) => ({
+          ...row,
+          id: row.id + 1000,
+          run_url: 'https://github.com/org/repo/actions/runs/999',
+        })),
+        evaluations: [],
+      }),
+    );
+    const hardware = async (query: string) => {
+      const response = await GET(
+        request(
+          `/api/v1/views/inference?model=Kimi-K3.1-Pro&sequence=8k/1k&unofficialrun=999${query}`,
+        ),
+      );
+      const body = await response.json();
+      return {
+        drafter: body.params.drafter,
+        official: seriesHardware(body.series),
+        overlay: seriesHardware(body.overlays[0].series),
+      };
+    };
+    expect(await hardware('')).toEqual({
+      drafter: 'dspark',
+      official: ['b300', 'h200'],
+      overlay: ['b300', 'h200'],
+    });
+    expect(await hardware('&drafter=dflash')).toEqual({
+      drafter: 'dflash',
+      official: ['h200', 'mi355x'],
+      overlay: ['h200', 'mi355x'],
+    });
+    const invalid = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&drafter=dspark'),
+    );
+    expect(invalid.status).toBe(400);
+    const invalidBody = await invalid.json();
+    expect(invalidBody.param).toBe('drafter');
   });
 
   it('resolves the fixed-sequence statistic and rejects unknown values', async () => {
