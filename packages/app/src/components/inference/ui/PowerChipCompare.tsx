@@ -9,6 +9,7 @@ import { useThemeColors } from '@/hooks/useThemeColors';
 import { useInferenceAnalyticsContext } from '@/components/inference/InferenceContext';
 import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
+import { EmptyState } from '@/components/ui/empty-state';
 import { track } from '@/lib/analytics/analytics';
 import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -431,7 +432,9 @@ export default function PowerChipCompare({
   if (series.length === 0 || value === null) {
     return (
       <section className="min-w-0 space-y-3" data-testid="power-chip-compare">
-        <p className="py-4 text-sm text-muted-foreground">{t.empty}</p>
+        <EmptyState bare className="py-4">
+          {t.empty}
+        </EmptyState>
         {unmodeled.length > 0 && (
           <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-unmodeled">
             {t.noModel(unmodeled.join(', '))}
@@ -513,7 +516,9 @@ export default function PowerChipCompare({
       </ul>
 
       {rows.length === 0 ? (
-        <p className="py-4 text-sm text-muted-foreground">{t.empty}</p>
+        <EmptyState bare className="py-4">
+          {t.empty}
+        </EmptyState>
       ) : (
         <ol
           className={cn(

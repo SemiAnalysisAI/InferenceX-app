@@ -4,6 +4,7 @@ import { Download } from 'lucide-react';
 import { useMemo } from 'react';
 import type { PowerPoolRole, PowerTimelineTrace } from '@/components/inference/utils/powerTimeline';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { Stat } from '@/components/ui/stat';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
@@ -307,10 +308,13 @@ export function PowerLoadSwings({
               <p className="text-sm">{traceName(row)}</p>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
                 {statCells(row).map((cell) => (
-                  <div key={cell.key} className="min-w-0" data-stat={cell.key}>
-                    <dt className="text-muted-foreground">{cell.label}</dt>
-                    <dd className="font-medium whitespace-nowrap">{cell.value}</dd>
-                  </div>
+                  <Stat
+                    key={cell.key}
+                    data-stat={cell.key}
+                    label={cell.label}
+                    value={cell.value}
+                    valueClassName="text-xs"
+                  />
                 ))}
               </dl>
               <p className="no-export mt-2 text-muted-foreground">{downloads(row)}</p>

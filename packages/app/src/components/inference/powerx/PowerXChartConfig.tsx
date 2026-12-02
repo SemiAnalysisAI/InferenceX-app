@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { RangeField } from '@/components/ui/range-field';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { HELP_CONTENT_CLASS_NAME } from '@/components/ui/tooltip';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -451,15 +452,19 @@ function PowerXPinLine({ pin }: { pin: PowerXPin }) {
             {t.why}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-80 text-sm" data-testid="powerx-pin-reasons">
-          <h3 className="mb-2 font-semibold">{t.whyTitle}</h3>
-          {pin.what && <p className="mb-2">{t.pinned(pin.by, pin.what)}</p>}
-          <ul className="flex list-disc flex-col gap-1.5 pl-4 text-muted-foreground">
+        <PopoverContent
+          align="start"
+          className={cn(HELP_CONTENT_CLASS_NAME, 'w-80 space-y-2')}
+          data-testid="powerx-pin-reasons"
+        >
+          <p className="font-medium text-foreground">{t.whyTitle}</p>
+          {pin.what && <p>{t.pinned(pin.by, pin.what)}</p>}
+          <ul className="list-disc space-y-1.5 pl-4 text-muted-foreground">
             {pin.reasons.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">{t.picksReturn}</p>
+          <p className="text-muted-foreground">{t.picksReturn}</p>
         </PopoverContent>
       </Popover>
     </span>
