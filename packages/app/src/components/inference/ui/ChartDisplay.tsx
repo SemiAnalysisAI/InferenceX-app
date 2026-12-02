@@ -194,6 +194,8 @@ const STRINGS = {
     updated: 'Updated:',
     e2eNormIntvtyDisclaimer:
       'E2E Normalized Interactivity requires persisted per-request traces, so unofficial-run overlays are unavailable for this experimental view.',
+    engineSplitDisclaimer:
+      'Kimi K3.1 Pro’s vLLM results (Inferact DSpark) and SGLang results (RadixArk DFlash) use different speculative drafters with different acceptance lengths, so the two graphs are not comparable with each other.',
     completedSequenceLengths: (count: string) =>
       `Completed requests across all resident points (n=${count})`,
     viewMode: 'View mode',
@@ -228,6 +230,8 @@ const STRINGS = {
     updated: '更新时间：',
     e2eNormIntvtyDisclaimer:
       '端到端归一化交互性需要持久化的逐请求 trace 数据，因此该实验性视图不支持非官方运行覆盖。',
+    engineSplitDisclaimer:
+      'Kimi K3.1 Pro 的 vLLM 结果（Inferact DSpark）与 SGLang 结果（RadixArk DFlash）使用不同的推测解码 drafter，acceptance length 不同，因此两个图表之间不可直接比较。',
     completedSequenceLengths: (count: string) => `当前所有数据点的已完成请求（n=${count}）`,
     viewMode: '视图模式',
     noChartData: '当前模型、场景与筛选条件下没有匹配的基准测试数据。请调整上方筛选条件查看结果。',
@@ -1502,6 +1506,14 @@ export default function ChartDisplay({
                                   </p>
                                 )}
                             </>
+                          )}
+                          {selectedDrafter && (
+                            <p
+                              className="mb-2 text-xs text-muted-foreground"
+                              data-testid="engine-split-disclaimer"
+                            >
+                              {t.engineSplitDisclaimer}
+                            </p>
                           )}
                           {isUnofficialRun &&
                             selectedXAxisMode === 'e2e-normalized-interactivity' && (
