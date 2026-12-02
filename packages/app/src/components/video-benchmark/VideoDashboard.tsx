@@ -175,7 +175,7 @@ const STRINGS = {
       "GPU memory is the peak one engine process reports, shown under View telemetry against one card's memory for runs whose engine reported it. It is not a per-GPU maximum and not independently measured.",
     ],
     notMeasured:
-      'Not measured yet: server-side stage timing, host memory, per-GPU peak memory, SSIM, VBench, CLIP and VLM quality, sustained load, model load, first-request latency, LoRA switch time and best topology per GPU count.',
+      "Not measured yet: host memory, per-GPU peak memory, SSIM, VBench, CLIP and VLM quality, sustained load, LoRA switch time and best topology per GPU count. A deployment's telemetry shows its first clip after load, and server start time and engine-reported stage timing only for runs that recorded them.",
     overlay: 'Unofficial run',
     overlayMissing:
       'No matching stored observation for this run. Loading it does not publish or generate media.',
@@ -265,7 +265,7 @@ const STRINGS = {
       'GPU 显存是引擎单个进程上报的峰值；引擎上报了该值的运行，可在“查看遥测”中对照单张 GPU 的显存容量查看。它不是各 GPU 中的最大值，也未经独立测量。',
     ],
     notMeasured:
-      '尚未测量：服务端阶段耗时、主机内存、各 GPU 的峰值显存、SSIM、VBench、CLIP 与 VLM 质量评估、持续负载、模型加载、首次请求延迟、LoRA 切换时间，以及各 GPU 数量下的最优拓扑。',
+      '尚未测量：主机内存、各 GPU 的峰值显存、SSIM、VBench、CLIP 与 VLM 质量评估、持续负载、LoRA 切换时间，以及各 GPU 数量下的最优拓扑。部署的遥测中会显示加载后首条视频的耗时；服务启动耗时和引擎上报的阶段耗时仅在记录了这些数据的运行中显示。',
     overlay: '非官方运行',
     overlayMissing: '这个运行没有匹配的已存储观测；加载不会发布或生成媒体。',
     overlayLive: '该运行尚未发布，数据直接从其 GitHub 产物实时读取；不显示媒体。',
