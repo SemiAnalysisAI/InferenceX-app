@@ -6,6 +6,7 @@ import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { indexAvailability, linesForModels } from '@/lib/benchmarks/availability-index';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
 import {
+  applyFilterChange,
   buildRunInfo,
   drafterLines,
   resolveFilterSelection,
@@ -323,5 +324,23 @@ describe('overlayFrameworksKey', () => {
     expect(overlayFrameworksKey([overlayEntry(['vllm', 'tokenspeed'])], Model.Kimi_K3_1_Pro)).toBe(
       overlayFrameworksKey([overlayEntry(['tokenspeed', 'vllm'])], Model.Kimi_K3_1_Pro),
     );
+  });
+});
+
+describe('filter previews carry the engine', () => {
+  const base = filterRequest(null);
+  const options = { featureGateUnlocked: false, initialPrecisions: [] };
+
+  it('applies an engine from the change itself', () => {
+    expect(applyFilterChange(base, { drafter: 'vllm' }, options)?.drafter).toBe('vllm');
+  });
+
+  it('applies g_engine from the navigation search', () => {
+    const next = applyFilterChange(
+      base,
+      { navigation: { pathname: '/infx/inference/kimi-k31-pro', search: 'g_engine=vllm' } },
+      options,
+    );
+    expect(next?.drafter).toBe('vllm');
   });
 });

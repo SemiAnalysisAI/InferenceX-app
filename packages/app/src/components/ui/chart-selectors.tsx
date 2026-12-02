@@ -164,7 +164,7 @@ interface ModelSelectorProps {
    */
   modelDetails?: ReadonlyMap<string, ReactNode>;
   /** Called with a model once the user shows intent toward its option. */
-  onOptionIntent?: (value: Model) => void;
+  onOptionIntent?: (value: Model, drafter: string | null) => void;
   /**
    * The selected drafter. When set together with `onDrafterChange`, a model served with several
    * drafters is listed once per drafter, because their results never share a graph.
@@ -310,7 +310,10 @@ export function ModelSelector({
             onOpenChange={onOpenChange}
             onOptionIntent={
               onOptionIntent &&
-              ((values) => onOptionIntent(parseDrafterOptionValue(values[0] ?? '').model as Model))
+              ((values) => {
+                const parsed = parseDrafterOptionValue(values[0] ?? '');
+                onOptionIntent(parsed.model as Model, parsed.drafter);
+              })
             }
             triggerId={id}
             triggerTestId={testId}

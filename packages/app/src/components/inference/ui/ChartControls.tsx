@@ -424,12 +424,14 @@ export default function ChartControls({
   };
 
   // The provider re-applies route selections when the pick moves the page to another path.
-  const handleModelIntent = (value: Model) => {
+  const handleModelIntent = (value: Model, drafter: string | null) => {
     const target = inferenceModelRouteForSelection(window.location.pathname, value);
     const search = new URLSearchParams(window.location.search);
     for (const param of MODEL_ROUTE_DROPPED_PARAMS) search.delete(param);
     warmFilterChange({
       model: value,
+      // A Kimi K3.1 Pro engine entry warms that engine's graph, not the default one.
+      ...(drafter ? { drafter } : {}),
       navigation:
         target === null || target === window.location.pathname
           ? undefined

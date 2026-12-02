@@ -588,6 +588,8 @@ export interface FilterChange {
   model?: Model;
   sequence?: Scenario;
   precisions?: string[];
+  /** The engine graph of a model split by engine; `null` for the model's default. */
+  drafter?: string | null;
   /** The URL the page moves to along with the change. The new route's selections apply on top. */
   navigation?: { pathname: string; search: string };
 }
@@ -618,6 +620,7 @@ export function applyFilterChange(
   }
   const next: FilterRequest = { ...request };
   if (change.model !== undefined) next.model = change.model;
+  if (change.drafter !== undefined) next.drafter = change.drafter;
   if (change.sequence !== undefined) {
     next.selectedScenario = change.sequence;
     next.scenarioExplicit = true;
@@ -653,6 +656,7 @@ export function applyFilterChange(
     next.requestedRunDateExplicit = true;
   }
   if (overrides.runId !== undefined) next.requestedRunId = overrides.runId;
+  if (overrides.drafter !== undefined) next.drafter = overrides.drafter;
   return next;
 }
 
