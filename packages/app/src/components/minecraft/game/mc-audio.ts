@@ -1,4 +1,5 @@
 import { SOUND_VARIANTS, type SoundKey } from './mc-atlas';
+import { minecraftAudioActivated } from '../minecraft-activation';
 
 const SOUND_BASE = '/decorative/minecraft/game/sounds/';
 
@@ -24,6 +25,7 @@ export class Audio {
   volume = 0.8;
 
   private context() {
+    if (!minecraftAudioActivated()) return null;
     if (!this.ctx) {
       const Ctor =
         window.AudioContext ??
@@ -82,7 +84,7 @@ export class Audio {
     const url = soundUrl(key, Math.floor(Math.random() * variants));
     const gainValue = Math.min(1, volume) * (1 - distance / range);
     const start = (buffer: AudioBuffer | null) => {
-      if (!buffer || !this.master || !this.ctx) return;
+      if (!buffer || !this.master || !this.ctx || !minecraftAudioActivated()) return;
       const source = this.ctx.createBufferSource();
       source.buffer = buffer;
       source.playbackRate.value = Math.max(0.5, Math.min(2, pitch));
