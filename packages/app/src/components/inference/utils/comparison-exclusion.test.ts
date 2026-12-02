@@ -269,10 +269,11 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows Agentic STP engines on different SKUs',
+      name: 'allows Agentic STP engines on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
@@ -290,10 +291,11 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows Agentic STP and MTP engines on different SKUs',
+      name: 'allows Agentic STP and MTP engines on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
@@ -388,10 +390,11 @@ describe('comparisonExclusion', () => {
       expected: 'fallthrough',
     },
     {
-      name: 'allows 8K/1K cross-engine MTP on different SKUs',
+      name: 'allows 8K/1K cross-engine MTP on different SKUs while the selection is mixed',
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
@@ -472,24 +475,27 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows Agentic cross-engine MTP on different SKUs',
+      name: 'allows Agentic cross-engine MTP on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
     {
-      name: 'allows Agentic vLLM and SGLang on different SKUs',
+      name: 'allows Agentic vLLM and SGLang on different SKUs while the selection is mixed',
       sequence: Scenario.AgenticTraces,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
-      name: 'allows 8K/1K STP engines on different SKUs',
+      name: 'allows 8K/1K STP engines on different SKUs while the selection is mixed',
       sequence: Scenario.EightK_OneK,
       active: 'b200_sglang',
       candidate: 'mi355x_vllm',
+      mixedWith: 'h100_vllm',
       expected: 'fallthrough',
     },
     {
@@ -535,18 +541,34 @@ describe('comparisonExclusion', () => {
       expected: 'block',
     },
     {
-      name: 'allows fixed-sequence cross-engine MTP on different SKUs',
+      name: 'allows fixed-sequence cross-engine MTP on different SKUs while the selection is mixed',
       sequence: Scenario.OneK_OneK,
       active: 'b200_sglang_mtp',
       candidate: 'mi355x_vllm_mtp',
+      mixedWith: 'h100_vllm_mtp',
       expected: 'fallthrough',
     },
-  ] as const)('$name', ({ sequence: scenario, active, candidate, expected }) => {
+    {
+      name: 'blocks Agentic vLLM on another SKU once only SGLang is selected',
+      sequence: Scenario.AgenticTraces,
+      active: 'b200_sglang',
+      candidate: 'mi355x_vllm',
+      expected: 'block',
+    },
+  ] as {
+    name: string;
+    sequence: Scenario;
+    active: string;
+    candidate: string;
+    mixedWith?: string;
+    expected: string;
+  }[])('$name', ({ sequence: scenario, active, candidate, mixedWith, expected }) => {
     const exclusion = comparisonExclusion(Model.DeepSeek_V4_Pro, scenario, false)!;
+    const prev = mixedWith ? [active, mixedWith] : [active];
     const decision = resolveExclusionToggle(
-      new Set([active]),
+      new Set(prev),
       candidate,
-      new Set([active, candidate]),
+      new Set([...prev, candidate]),
       exclusion,
       'keep-sticky',
     );
