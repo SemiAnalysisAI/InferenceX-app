@@ -517,7 +517,11 @@ export function PowerXCompareAtPicker({ range }: { range?: readonly [number, num
         min={lo}
         max={hi}
         value={Math.min(hi, Math.max(lo, value))}
-        onSliderChange={(next) => setValue?.(next)}
+        onSliderChange={(next) => {
+          // The slider is a new choice: a typed draft must not land on top of it.
+          setDraft(null);
+          setValue?.(next);
+        }}
         // One event per drag, as the other RangeField callers do.
         onSliderCommit={() => trackChange(value, 'slider')}
         sliderTestId="powerx-compare-at-slider"

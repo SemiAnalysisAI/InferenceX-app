@@ -1,7 +1,11 @@
 // @test-environment jsdom
 
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi, mock } from 'bun:test';
+
+import { blur, dispatch, get, render, type } from '@/test/dom';
+import { resetCompareAt } from '@/test/powerx-compare-at-probe';
 
 import { POWER_PERCENT_TDP_METRIC, type PowerXSelection } from './powerx-views';
 
@@ -26,7 +30,8 @@ mock.module('@/hooks/api/use-availability', () => ({ useAvailability: () => ({})
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-import { PowerXChartConfig, powerXPinFor } from './PowerXChartConfig';
+import { PowerXSurfaceProvider } from '../ui/powerx-surface-provider';
+import { PowerXChartConfig, PowerXCompareAtPicker, powerXPinFor } from './PowerXChartConfig';
 
 const noop = () => {};
 const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all', roleSplit = true) => {
@@ -135,5 +140,28 @@ describe('powerXPinFor', () => {
     expect(pin.reasons.some((reason) => reason.includes('Headroom'))).toBe(true);
     const watts = powerXPinFor({ metric: 'y_measuredAvgPower', compare: 'none' }, 'split', 'en')!;
     expect(watts.reasons.some((reason) => reason.includes('Headroom'))).toBe(false);
+  });
+});
+
+describe('PowerXCompareAtPicker', () => {
+  it('keeps a slider move made before the input blurs instead of the typed draft', () => {
+    render(
+      <PowerXSurfaceProvider>
+        <PowerXCompareAtPicker />
+      </PowerXSurfaceProvider>,
+    );
+    const field = get<HTMLInputElement>('[data-testid="powerx-compare-at-input"]');
+    const slider = get<HTMLInputElement>('[data-testid="powerx-compare-at-slider"]');
+    type(field, '{selectall}60');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        slider,
+        '120',
+      );
+    });
+    dispatch(slider, new Event('input', { bubbles: true }));
+    blur(field);
+    expect(field.value).toBe('120');
+    resetCompareAt();
   });
 });
