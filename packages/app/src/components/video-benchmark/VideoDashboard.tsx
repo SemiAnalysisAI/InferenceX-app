@@ -83,6 +83,7 @@ import VideoResultsClips from './VideoResultsClips';
 import {
   defaultPairing,
   isStageParam,
+  nextPairing,
   officialCounterpart,
   parseStage,
   stagePointKey,
@@ -93,7 +94,6 @@ import { useStageValue } from './use-stage-value';
 import { seeChangesPair } from './quality-method';
 import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
-import { precisionOf } from './precision';
 import { resultsClipPoints } from './results-clips';
 import styles from './results.module.css';
 
@@ -347,14 +347,18 @@ export default function VideoDashboard({
   /** Counts requests to bring the stage into view; the stage answers once its reads land. */
   const [reveal, setReveal] = useState(0);
   const requestReveal = useCallback(() => setReveal((count) => count + 1), []);
-  /** Plays the chart point with this key; a new subject returns to its default pairing. */
+  /** Plays the chart point with this key, against the baseline the reader picked, if any (`nextPairing`). */
   const pickClip = useCallback(
     (key: string) => {
       setPicked(true);
       const stage = parseStage(location.search);
-      writeStage({ ...stage, clip: key, vs: key === stagePair.playing ? stage.vs : null });
+      writeStage({
+        ...stage,
+        clip: key,
+        vs: key === stagePair.playing ? stage.vs : nextPairing(stage.vs, stagePair.baseline, key),
+      });
     },
-    [stagePair.playing],
+    [stagePair.playing, stagePair.baseline],
   );
   const onStagePair = useCallback(
     (pair: StagePair) =>
@@ -550,18 +554,6 @@ export default function VideoDashboard({
   );
   const officialOpenings = useMemo(
     () => stageOpenings(projection, state, resultsClipPoints(charted.filter((c) => !c.overlay))),
-    [projection, state, charted],
-  );
-  // Precisions rank apart, so each one opens its own Best line, drawn with its GPU's one engine.
-  const precisionOpenings = useMemo(
-    () =>
-      projection.precisions.flatMap((precision) =>
-        stageOpenings(
-          projection,
-          state,
-          resultsClipPoints(charted.filter((c) => precisionOf(c.point) === precision)),
-        ),
-      ),
     [projection, state, charted],
   );
   const chipHistory = compareConfigs.length > 0;
@@ -1179,7 +1171,6 @@ export default function VideoDashboard({
               points={clipPoints}
               openings={stageClipPoints}
               drawn={drawnPoints}
-              precisionOpenings={precisionOpenings}
               deployments={deploymentPoints}
               officialOpenings={officialOpenings}
               onPairChange={onStagePair}
