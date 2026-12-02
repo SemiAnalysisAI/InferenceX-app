@@ -154,9 +154,18 @@ export interface PowerLayerHighlight {
   band: PowerBand;
   category: SystemPowerCategory | null;
   pinned: boolean;
+  /** The chip a hover is on: only its bar and drill-down light. Unset lights every chip. */
+  chip?: string;
 }
 
 export type PowerLayerTarget = Pick<PowerLayerHighlight, 'band' | 'category'>;
+
+/** The highlight as one chip shows it: a hover on that chip, a legend hover or a pin. */
+export const layerHighlightOn = (
+  highlight: PowerLayerHighlight | null,
+  chip: string | undefined,
+): PowerLayerHighlight | null =>
+  highlight?.chip === undefined || highlight.chip === chip ? highlight : null;
 
 export const bandTarget = (band: PowerBand): PowerLayerTarget => ({ band, category: null });
 

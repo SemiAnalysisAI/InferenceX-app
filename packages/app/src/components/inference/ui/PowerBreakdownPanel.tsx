@@ -1675,7 +1675,7 @@ export default function PowerBreakdownPanel({
       ? resolveColor(entry.hwKey)
       : overlayRunColor(entry.overlayRunIndex);
   const color = series ? colorOf(series) : 'currentColor';
-  const layers = usePowerLayerHighlight(layerHighlight, onLayerHighlight);
+  const layers = usePowerLayerHighlight(layerHighlight, onLayerHighlight, series?.key);
   const coarsePointer = useIsCoarsePointer();
   const phone = useIsMobileViewport();
   // On a touch-primary device: a drag across the plot scrubs the readout above
