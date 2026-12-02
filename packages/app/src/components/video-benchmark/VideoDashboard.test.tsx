@@ -669,11 +669,49 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(2));
     click(get('[data-testid="results-overlay-dismiss"]'));
     await eventually(() => expect(clipVideo()).not.toBeNull());
-    expect(approvedMedia.calls).toHaveLength(1);
+    // One read for the stage and one for the approved cell's detail; dismissing adds none.
+    expect(approvedMedia.calls).toHaveLength(2);
     await eventually(() => {
       expect(hardwarePoints('b200')).toHaveLength(1);
       expect(hardwarePoints('b200')[0].dataset.overlay).toBe('false');
     });
+  });
+
+  it('shows the engine-reported peak memory against one card, or says the run recorded none', async () => {
+    let read = '';
+    let saved!: ReturnType<typeof servingArtifact>;
+    await mount({
+      editPage: (page) => {
+        const point = videoPoints([page]).find(
+          (item) => item.hardwareKey === 'b200' && item.concurrency === 1,
+        )!;
+        saved = servingArtifact(Number(point.runId), point.artifactId, 'NVIDIA B200');
+        saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
+          path,
+          path === 'manifest.json' ? point.id.split(':')[0] : sha,
+        ]);
+        read = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
+        intercept('GET', read, { body: saved });
+      },
+    });
+    const memory = '[data-testid="results-detail-memory"]';
+    await openPoint('b200');
+    await eventually(() =>
+      expect(text(memory)).toBe('Not recorded for this runpeak reported by the engine'),
+    );
+    click(get('[data-testid="results-detail-back"]'));
+    await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
+    // The warmup and first four clips of a Wan2.2 B200 receipt (run 43669876970), in MB.
+    const run = saved.sources[0].documents.find(
+      ([path]) => path === 'gpu/c1/baseline/run.json',
+    )![1] as unknown as { records: { provider_metrics: { peak_memory_mb: number } }[] };
+    for (const [index, peak] of [68072, 68312, 68292, 68290, 68290].entries())
+      run.records[index].provider_metrics = { peak_memory_mb: peak };
+    intercept('GET', read, { body: saved });
+    await openPoint('b200');
+    await eventually(() =>
+      expect(text(memory)).toBe("68.3 GBpeak reported by the engine38%of one B200's 180 GB"),
+    );
   });
 
   it('applies the sample floor, preserves unknown allocation and drops every planned placeholder', async () => {

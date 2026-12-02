@@ -17,9 +17,10 @@ import { layoutLabel } from './deployment';
 import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
+import { cardMemoryGb } from './peak-memory';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
 import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
-import { usePowerTrace } from './use-power-trace';
+import { usePointReceipt } from './use-point-receipt';
 import { ScrollFade } from './use-scroll-fade';
 import { cost, kwhText, reading } from './format';
 import { ResultsLines, resultsNumber as n } from './VideoResultsCharts';
@@ -82,6 +83,12 @@ const STRINGS = {
     transport: 'Transport error',
     other: 'Unclassified',
     memory: 'GPU Memory',
+    memoryPeak: 'peak reported by the engine',
+    memoryShare: (hardware: string, gb: string) => `of one ${hardware}'s ${gb} GB`,
+    memoryNote:
+      "One engine process's high-water mark, the highest of the valid clips. Not a per-GPU maximum and not independently measured.",
+    memoryMissing: 'Not recorded for this run',
+    memoryFailed: 'Could not be loaded',
     identity: 'Workload Identity',
     workloadHash: 'Workload hash',
     manifestHash: 'Manifest hash',
@@ -165,6 +172,12 @@ const STRINGS = {
     transport: '传输错误',
     other: '未分类',
     memory: 'GPU 显存',
+    memoryPeak: '引擎上报的峰值',
+    memoryShare: (hardware: string, gb: string) => `占单张 ${hardware}（${gb} GB）显存`,
+    memoryNote:
+      '引擎单个进程的显存峰值，取各条有效视频中的最大值。不是各 GPU 中的最大值，也未经独立测量。',
+    memoryMissing: '本次运行未记录',
+    memoryFailed: '无法加载',
     identity: '工作负载身份',
     workloadHash: '工作负载哈希',
     manifestHash: 'Manifest 哈希',
@@ -277,12 +290,14 @@ export default function VideoDeploymentDetail({
         : s.notRecorded;
   const measuredCounts = new Set(siblings.map((sibling) => sibling.point.participating));
   const failures = evidence?.failures ?? null;
-  // Older History has no sample count, so only a recorded zero skips the artifact read.
-  const trace = usePowerTrace(
-    point,
-    state.unofficialRun,
-    evidence?.powerValid === true && evidence.powerSamples !== 0,
-  );
+  const receipt = usePointReceipt(point, state.unofficialRun);
+  // Older History has no sample count, so only a recorded zero rules a trace out before the read.
+  const trace =
+    evidence?.powerValid === true && evidence.powerSamples !== 0
+      ? receipt
+      : ({ status: 'ready', samples: [] } as const);
+  const peakMb = receipt.status === 'ready' ? receipt.peakMemoryMb : null;
+  const cardGb = cardMemoryGb(point.hardwareKey ?? '');
   const actionLabel = {
     run: s.actionRun,
     artifact: s.actionArtifact,
@@ -580,11 +595,34 @@ export default function VideoDeploymentDetail({
                   {s.failures}: {n(point.failed, 0)}
                 </p>
               </Panel>
-              {typeof evidence?.gpuMemoryMiB === 'number' && (
-                <Panel title={s.memory}>
-                  <Stat value={`${n(evidence.gpuMemoryMiB, 0)} MiB`} label={s.memory} />
-                </Panel>
-              )}
+              <Panel title={s.memory}>
+                {receipt.status === 'loading' ? (
+                  <Skeleton className="h-11 w-32" />
+                ) : (
+                  <div
+                    className={peakMb === null ? undefined : 'grid grid-cols-2 gap-4'}
+                    data-testid="results-detail-memory"
+                  >
+                    <Stat
+                      value={
+                        receipt.status === 'failed'
+                          ? s.memoryFailed
+                          : peakMb === null
+                            ? s.memoryMissing
+                            : `${reading(peakMb / 1000)} GB`
+                      }
+                      label={s.memoryPeak}
+                    />
+                    {peakMb !== null && cardGb !== null && (
+                      <Stat
+                        value={`${n((peakMb / 1000 / cardGb) * 100, 0)}%`}
+                        label={s.memoryShare(hardware, n(cardGb, 0))}
+                      />
+                    )}
+                  </div>
+                )}
+                {peakMb !== null && <p className="text-xs text-muted-foreground">{s.memoryNote}</p>}
+              </Panel>
             </div>
             <p className="text-xs text-muted-foreground">{notMeasured}</p>
           </TabsContent>
