@@ -22,11 +22,14 @@ import { InlineNudgeSlot } from '@/components/nudges/inline-nudge-slot';
 import { EngineComparisonConflictNotice } from '@/components/inference/ui/engine-comparison-conflict-notice';
 import { NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
 import { Button } from '@/components/ui/button';
-import { OFFICIAL_PREVIEW_SERIES } from '@/components/ui/official-preview-notice';
+import {
+  OFFICIAL_PREVIEW_SERIES,
+  selectPreviewSeries,
+} from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import { getHardwareConfig, hardwareKeyMatchesAnyBase } from '@/lib/catalog/constants';
+import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getInferenceHardwareConfig, getOverlayLineLabel } from '@/lib/benchmarks/inference-labels';
-import { getChartWatermark, Sequence } from '@/lib/catalog/data-mappings';
+import { getChartWatermark, Scenario } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { formatNumber, getDisplayLabel, updateRepoUrl } from '@/lib/shared/utils';
 import { perfRulerAxisMetricKey, usePerfRulerAxisReset } from '@/hooks/usePerfRulerAxisReset';
@@ -49,6 +52,7 @@ import {
   logTickFormat,
 } from '@/lib/charts/chart-rendering';
 import { computeTooltipPosition, syncPointLabel } from '@/lib/d3-chart/layers/scatter-points';
+import { zoomRedrawLayer } from '@/lib/d3-chart/layers/zoom-redraw-layer';
 import {
   attachOverlayXMarkerHandlers,
   overlayMarkerPosition,
@@ -79,6 +83,7 @@ import {
   generateHoverTooltipContent,
 } from '@/components/inference/utils/tooltipUtils';
 import { PointDetailsPanel } from '@/components/inference/ui/PointDetailsPanel';
+import { usePowerXSurface } from '@/components/inference/ui/powerx-surface';
 import { useComparisonSeries } from '@/components/inference/hooks/useComparisonSeries';
 import { usePowerTraceAction } from '@/components/inference/hooks/usePowerTraceAction';
 import { pointLabelText } from '@/components/inference/ui/point-label';
@@ -120,6 +125,7 @@ import {
 import {
   keepPointLabelsInPlot,
   parallelismLabelBoxes,
+  pillObstacles,
   placeLineLabels,
   renderLineLabels,
   updateRenderedLineLabels,
@@ -203,7 +209,7 @@ const GPU_STRINGS = {
     noRoleEnergyDataHint:
       'This dataset does not report role-level prefill/decode energy. Choose a different model, scenario, precision, date, or measured-energy metric.',
     noMeasuredDataHint:
-      'No measured GPU power is reported for this selection. Choose other chip configs, or a different model, scenario, precision or date.',
+      'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
   },
   zh: {
@@ -228,7 +234,7 @@ const GPU_STRINGS = {
     noRoleEnergyDataHint:
       '当前数据集未提供 Prefill/Decode 各角色的能耗数据。请选择其他模型、场景、精度、日期或实测能耗指标。',
     noMeasuredDataHint:
-      '当前选择没有实测 GPU 功耗数据。请选择其他芯片配置，或更换模型、场景、精度或日期。',
+      '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
     unofficialTitle: (branch: string) => `非官方：${branch}`,
   },
 } as const;
@@ -252,7 +258,7 @@ const GPUGraph = React.memo(
       selectedGPUs,
       selectedDateRange,
       selectedDates,
-      selectedSequence,
+      selectedScenario,
       quickFilters,
       activeDates,
       lockedFrameworks,
@@ -296,8 +302,11 @@ const GPUGraph = React.memo(
     } = useInferenceActions();
     const locale = useLocale();
     const featureGateUnlocked = useFeatureGate();
+    // View PowerX opens the PowerX telemetry dialog; on PowerX itself the page is already that.
+    const powerXSurface = usePowerXSurface();
     const showPowerTelemetry =
-      featureGateUnlocked || getMeasuredMetricConfig(selectedYAxisMetric) !== undefined;
+      !powerXSurface &&
+      (featureGateUnlocked || getMeasuredMetricConfig(selectedYAxisMetric) !== undefined);
     const showPowerTelemetryRef = useRef(showPowerTelemetry);
     showPowerTelemetryRef.current = showPowerTelemetry;
     const legendT = GPU_STRINGS[locale];
@@ -320,7 +329,7 @@ const GPUGraph = React.memo(
       quickFilters.deployment.length +
       quickFilters.power.length +
       (quickFilters.topologies?.length ?? 0) +
-      (selectedSequence === Sequence.AgenticTraces ? 0 : quickFilters.spec.length);
+      (selectedScenario === Scenario.AgenticTraces ? 0 : quickFilters.spec.length);
     const clearQuickFilters = useCallback(() => {
       setQuickFilterVendors([]);
       setQuickFilterFrameworks([]);
@@ -492,12 +501,10 @@ const GPUGraph = React.memo(
         };
       });
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewPoints = officialPoints.filter((point) =>
-          hardwareKeyMatchesAnyBase(String(point.hwKey), previewConfig.baseGpuKeys),
-        );
-        if (previewPoints.length === 0) continue;
+        const previewSeries = selectPreviewSeries(officialPoints, previewConfig.baseGpuKeys);
+        if (previewSeries === null) continue;
 
-        const hwKey = String(previewPoints[0]!.hwKey);
+        const { hwKey, points: previewPoints } = previewSeries;
         const colorEntry = allGraphs.find(
           (entry) => entry.hwKey === hwKey && activeDates.has(entry.id),
         );
@@ -733,6 +740,7 @@ const GPUGraph = React.memo(
             seriesAttribute: 'data-graph-id',
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
+            labelEverySeries: true,
           });
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
@@ -746,6 +754,7 @@ const GPUGraph = React.memo(
             seriesAttribute: 'data-graph-id',
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
+            labelEverySeries: true,
           });
           zoomGroup.selectAll('.line-label').raise();
         },
@@ -758,6 +767,7 @@ const GPUGraph = React.memo(
           updateRenderedLineLabels(zoomGroup, labels, {
             opacity: showLineLabels ? 0.95 : 0,
             occluders,
+            labelEverySeries: true,
           });
         },
       };
@@ -1005,6 +1015,7 @@ const GPUGraph = React.memo(
           const layouts = computePerfRulerLabelLayouts(geometries, {
             chartWidth: width,
             chartHeight: height,
+            obstacles: pillObstacles(zoomGroup),
           });
           for (const [index, ruler] of state.rulers.entries()) {
             const geometry = geometries[index];
@@ -1029,27 +1040,8 @@ const GPUGraph = React.memo(
     );
     drawPerfRulerRef.current = drawPerfRuler;
 
-    const perfRulerLayer: CustomLayerConfig = useMemo(
-      () => ({
-        type: 'custom',
-        key: 'perf-ruler',
-        render: (zoomGroup, ctx) =>
-          drawPerfRuler(
-            zoomGroup,
-            (ctx.renderedXScale ?? ctx.xScale) as ContinuousScale,
-            (ctx.renderedYScale ?? ctx.yScale) as ContinuousScale,
-            ctx.width,
-            ctx.height,
-          ),
-        onZoom: (zoomGroup, ctx) =>
-          drawPerfRuler(
-            zoomGroup,
-            ctx.newXScale as ContinuousScale,
-            ctx.newYScale as ContinuousScale,
-            ctx.width,
-            ctx.height,
-          ),
-      }),
+    const perfRulerLayer = useMemo(
+      () => zoomRedrawLayer('perf-ruler', drawPerfRuler),
       [drawPerfRuler],
     );
 
@@ -1084,6 +1076,8 @@ const GPUGraph = React.memo(
       getDisplaySelection,
       perfRulerMode,
       perfRulerState,
+      showLineLabels,
+      showFrameworkLabel,
       drawPerfRuler,
       dataIdentity,
       rooflines,
@@ -1289,6 +1283,7 @@ const GPUGraph = React.memo(
               },
               hide: () => zoomGroup.select('.ruler-group').style('display', 'none'),
             },
+            shouldPinPoint: () => !perfRulerRef.current.mode,
             onClick: (point) => {
               const ruler = perfRulerRef.current;
               if (ruler.mode) {
@@ -1574,6 +1569,7 @@ const GPUGraph = React.memo(
               sel.select('.visible-shape') as any,
               getShapeKeyForPrecision(d.precision, selectedPrecisions),
             ),
+          shouldPinPoint: () => !perfRulerRef.current.mode,
           onPointClick: (d: InferenceData) => {
             const ruler = perfRulerRef.current;
             if (ruler.mode) {
@@ -1621,7 +1617,7 @@ const GPUGraph = React.memo(
         legendElement={
           <>
             <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
-            <EngineComparisonConflictNotice className="mb-2" />
+            <EngineComparisonConflictNotice />
             <ChartLegend
               variant="sidebar"
               grouped={true}

@@ -7,11 +7,44 @@ export interface HorizontalBarConfig<T> {
   getY: (d: T) => string;
   getX: (d: T) => number;
   getColor: (d: T) => string;
+  /** Stack start in data units (default 0), for stacked segments. */
+  getX0?: (d: T) => number;
   stroke?: string;
   strokeWidth?: number;
   rx?: number;
   opacity?: number;
+  /** Per-bar dash pattern for the stroke. */
+  getStrokeDasharray?: (d: T) => string | null;
+  /** Extra attributes per bar (data-*, aria-*). */
+  getAttrs?: (d: T) => Record<string, string | number | undefined>;
   keyFn?: (d: T) => string;
+}
+
+function barWidth<T>(
+  xScale: ContinuousScale,
+  getX: (d: T) => number,
+  getX0: ((d: T) => number) | undefined,
+  d: T,
+): number {
+  if (!getX0) return Math.max(0, xScale(getX(d)));
+  const x0 = getX0(d);
+  return Math.max(0, xScale(x0 + getX(d)) - xScale(x0));
+}
+
+function writeExtraAttrs<T>(
+  bars: d3.Selection<SVGRectElement, T, SVGGElement, unknown>,
+  config: HorizontalBarConfig<T>,
+): void {
+  const { getStrokeDasharray, getAttrs } = config;
+  if (getStrokeDasharray) writeAttrs(bars, { 'stroke-dasharray': (d) => getStrokeDasharray(d) });
+  if (getAttrs) {
+    bars.each(function (d) {
+      for (const [name, value] of Object.entries(getAttrs(d))) {
+        if (value === undefined) this.removeAttribute(name);
+        else if (this.getAttribute(name) !== String(value)) this.setAttribute(name, String(value));
+      }
+    });
+  }
 }
 
 export function renderHorizontalBars<T>(
@@ -22,11 +55,12 @@ export function renderHorizontalBars<T>(
   config: HorizontalBarConfig<T>,
 ): d3.Selection<SVGRectElement, T, SVGGElement, unknown> {
   const bars = group.selectAll<SVGRectElement, T>('.bar').data(data, config.keyFn).join('rect');
-  return writeAttrs(bars, {
+  const { getX0 } = config;
+  const result = writeAttrs(bars, {
     class: 'bar',
-    x: 0,
+    x: getX0 ? (d) => xScale(getX0(d)) : 0,
     y: (d) => yScale(config.getY(d)) || 0,
-    width: (d) => Math.max(0, xScale(config.getX(d))),
+    width: (d) => barWidth(xScale, config.getX, getX0, d),
     height: yScale.bandwidth(),
     fill: (d) => config.getColor(d),
     stroke: config.stroke ?? 'none',
@@ -35,15 +69,19 @@ export function renderHorizontalBars<T>(
     opacity: config.opacity ?? 0.85,
     cursor: 'pointer',
   });
+  writeExtraAttrs(result, config);
+  return result;
 }
 
 export function updateHorizontalBarsOnZoom<T>(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   xScale: ContinuousScale,
   getX: (d: T) => number,
+  getX0?: (d: T) => number,
 ): void {
   writeAttrs(group.selectAll<SVGRectElement, T>('.bar'), {
-    width: (d) => Math.max(0, xScale(getX(d))),
+    ...(getX0 && { x: (d: T) => xScale(getX0(d)) }),
+    width: (d) => barWidth(xScale, getX, getX0, d),
   });
 }
 
@@ -51,9 +89,11 @@ export function updateHorizontalBarsForDisplay<T>(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   config: HorizontalBarConfig<T>,
 ): void {
-  writeAttrs(group.selectAll<SVGRectElement, T>('.bar'), {
+  const bars = group.selectAll<SVGRectElement, T>('.bar');
+  writeAttrs(bars, {
     fill: (d) => config.getColor(d),
     stroke: config.stroke ?? 'none',
     'stroke-width': config.strokeWidth ?? 0,
   });
+  writeExtraAttrs(bars, config);
 }

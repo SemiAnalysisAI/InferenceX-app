@@ -34,8 +34,7 @@ its first window, which the pinned run leaves as newer runs publish, so the load
 `nextPage` to the end. It keeps approved observations of the pinned run,
 builds each side with `publishedResultsSide`, and extracts scores with `referencePsnrScores`
 (`quality-method.ts`). `referencePsnrRange`, which the dashboard panel shows, derives from the same
-function, so lossy leads, the matched-noise rerun and identical or unscored pairs are excluded in
-both places.
+function, so lossy leads and identical or unscored pairs are excluded in both places.
 
 The run is pinned (`REFERENCE_PSNR_RUN_ID`) because the argument needs one engine across GPUs.
 Hardware labels come from the data. Any failed or incomplete read returns `hardware: null`, and the

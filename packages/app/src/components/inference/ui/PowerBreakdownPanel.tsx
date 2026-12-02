@@ -2,7 +2,7 @@
 
 import * as d3 from 'd3';
 import { ChevronUp } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import {
   usePowerXCompareTarget,
@@ -10,11 +10,13 @@ import {
   useSetPowerXCompareTarget,
 } from './powerx-surface';
 import { usePowerLayerHighlight } from './power-layer-highlight';
-import { LAYER_STROKE_OPACITY, layerStyle } from './power-layer-style';
+import { joinHatchPatterns, LAYER_STROKE_OPACITY, layerStyle } from './power-layer-style';
 import PowerBreakdownReadout, { type PowerBreakdownReadoutSource } from './PowerBreakdownReadout';
 import PowerPartsList from './PowerPartsList';
 
+import { Button } from '@/components/ui/button';
 import { ChartButtons } from '@/components/ui/chart-buttons';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Heading } from '@/components/ui/heading';
 import {
   Select,
@@ -26,7 +28,6 @@ import {
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { useIsCoarsePointer, useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useThemeColors } from '@/hooks/useThemeColors';
-import { useUrlState } from '@/hooks/useUrlState';
 import { useInferenceAnalyticsContext } from '@/components/inference/InferenceContext';
 import { track } from '@/lib/analytics/analytics';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -41,6 +42,7 @@ import {
   SYSTEM_POWER_CATEGORIES,
   SYSTEM_POWER_MODEL_REVISION,
 } from '@/lib/power/system-power-categories';
+import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { escapeHtml } from '@/lib/shared/utils';
 import type { AggDataEntry, InferenceData } from '../types';
@@ -54,15 +56,13 @@ import {
   buildPowerBreakdownsWithOverlays,
   compareBreakdownsAt,
   defaultComparisonInteractivity,
-  GPU_POOL_DASH,
   GPU_POOL_DIMMED_OPACITY,
+  GPU_POOLS,
   gpuPoolSegments,
-  HATCH_ANGLE,
   isHatchedBand,
   MEASURED_POWER_BANDS,
   nearestBreakdownPoint,
   POWER_BAND_OPACITY,
-  powerBandFillOpacity,
   powerBandsOf,
   powerBreakdownInteractivity,
   powerBreakdownPointLabels,
@@ -79,9 +79,11 @@ import {
   type PowerLayerTarget,
   type SystemPowerCategory,
 } from '../utils/power-breakdown';
+import { powerVariantDash } from '../utils/power-compare';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
+import { POWERX_VOCAB } from '../powerx/powerx-strings';
 
-type PowerBreakdownView = 'bars' | 'area';
+export type PowerBreakdownView = 'bars' | 'area';
 
 const STRINGS = {
   en: {
@@ -105,10 +107,10 @@ const STRINGS = {
     graceModeled: 'Grace sockets are modeled (no validated socket telemetry).',
     clickToCompare: (label: string) => `Click to compare at ${label}`,
     comparedHere: 'Compared here',
-    compareAt: (x: string) => `Compare chips at ${x} tok/s/user`,
-    sliderAt: (x: string) => `Slider ${x} tok/s/user`,
-    sliderAbove: (x: string) => `Slider ${x} tok/s/user →`,
-    sliderBelow: (x: string) => `← Slider ${x} tok/s/user`,
+    compareAt: (x: string) => `Compare GPUs at ${x} tok/s/user`,
+    sliderAt: (x: string) => `Compare At ${x} tok/s/user`,
+    sliderAbove: (x: string) => `Compare At ${x} tok/s/user →`,
+    sliderBelow: (x: string) => `← Compare At ${x} tok/s/user`,
     note: (revision: string) =>
       `Power model revision ${revision}. Every part is the deployment's share divided by its allocated GPUs, so the stack equals the chart's All in Measured W/GPU. TDP and All in Provisioned are rated references, not measurements.`,
     empty:
@@ -121,7 +123,7 @@ const STRINGS = {
       network: 'Network share',
       facility: 'Facility overhead',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: 'Prefill GPUs', decode: 'Decode GPUs' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.en.pools,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     categories: {
       gpu: 'GPU',
@@ -159,10 +161,10 @@ const STRINGS = {
     graceModeled: 'Grace 插槽功耗为建模值（无有效插槽遥测）。',
     clickToCompare: (label: string) => `点击以在 ${label} 处对比`,
     comparedHere: '当前对比点',
-    compareAt: (x: string) => `在 ${x} tok/s/user 处对比各芯片`,
-    sliderAt: (x: string) => `滑块 ${x} tok/s/user`,
-    sliderAbove: (x: string) => `滑块 ${x} tok/s/user →`,
-    sliderBelow: (x: string) => `← 滑块 ${x} tok/s/user`,
+    compareAt: (x: string) => `在 ${x} tok/s/user 处对比各 GPU`,
+    sliderAt: (x: string) => `对比点 ${x} tok/s/user`,
+    sliderAbove: (x: string) => `对比点 ${x} tok/s/user →`,
+    sliderBelow: (x: string) => `← 对比点 ${x} tok/s/user`,
     note: (revision: string) =>
       `功耗模型版本 ${revision}。各部分均为部署分摊值除以已分配 GPU 数，因此堆叠总和等于图表中的 All in Measured W/GPU。TDP 和 All in Provisioned 为额定参考值，并非实测。`,
     empty: '当前视图中没有同时具备有效 GPU 遥测和受支持系统功耗模型的数据点',
@@ -174,7 +176,7 @@ const STRINGS = {
       network: '网络分摊',
       facility: '机房开销',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: '预填充 GPU', decode: '解码 GPU' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.zh.pools,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     categories: {
       gpu: 'GPU',
@@ -529,9 +531,12 @@ function BreakdownChart({
   coarsePointer,
   scrub,
   plotHeight = PLOT_HEIGHT,
-  pools = [],
+  pools,
+  unofficial,
 }: {
   sectionId: string;
+  /** An overlay (unofficial) run's series: stamped with the unofficial watermark. */
+  unofficial: boolean;
   series: PowerBreakdownSeries;
   color: string;
   view: PowerBreakdownView;
@@ -568,7 +573,7 @@ function BreakdownChart({
    * prefill and decode pools (outlined dashed / dotted), the pool left out dimmed. A
    * column that cannot split keeps its GPU segment whole, dimmed.
    */
-  pools?: readonly GpuPool[];
+  pools: readonly GpuPool[];
 }) {
   const labels = powerBreakdownPointLabels(series.points);
   const splitByRole = pools.length > 0;
@@ -767,35 +772,11 @@ function BreakdownChart({
   };
 
   const drawDefs: NonNullable<CustomLayerConfig['render']> = (group) => {
-    const pattern = group
-      .selectAll<SVGPatternElement, PowerBand>('pattern.breakdown-hatch')
-      .data(hatchedBands)
-      .join((enter) => {
-        const created = enter
-          .append('pattern')
-          .attr('class', 'breakdown-hatch')
-          .attr('patternUnits', 'userSpaceOnUse')
-          .attr('width', 6)
-          .attr('height', 6);
-        created.append('rect').attr('class', 'hatch-bg').attr('width', 6).attr('height', 6);
-        created
-          .append('line')
-          .attr('class', 'hatch-line')
-          .attr('x1', 0)
-          .attr('y1', 0)
-          .attr('x2', 0)
-          .attr('y2', 6)
-          .attr('stroke-width', 2);
-        return created;
-      })
-      .attr('id', (band) => hatchId(sectionId, band))
-      .attr('data-band', (band) => band)
-      .attr('patternTransform', (band) => `rotate(${HATCH_ANGLE[band]})`);
-    pattern
-      .select('.hatch-bg')
-      .attr('fill', color)
-      .attr('fill-opacity', (band) => powerBandFillOpacity(band));
-    pattern.select('.hatch-line').attr('stroke', color);
+    joinHatchPatterns(group, 'breakdown-hatch', hatchedBands, {
+      id: (band) => hatchId(sectionId, band),
+      band: (band) => band,
+      color: () => color,
+    }).attr('data-band', (band) => band);
   };
 
   /** Concurrency + total labels for a column, unless they would sit under a reference label. */
@@ -869,7 +850,9 @@ function BreakdownChart({
         (d) => layerStyle(d.key, null).fillOpacity * (d.key === 'gpu' ? gpuFillScale(d.pool) : 1),
       )
       .attr('stroke', color)
-      .attr('stroke-dasharray', (d) => (d.pool ? GPU_POOL_DASH[d.pool] : null));
+      .attr('stroke-dasharray', (d) =>
+        d.pool ? powerVariantDash({ kind: 'role', id: d.pool }) : null,
+      );
 
     // Under a GPU role the GPU band is drawn as its pools where a column splits, and
     // whole (dimmed) where it cannot; each piece is undefined on the other columns.
@@ -901,18 +884,7 @@ function BreakdownChart({
       }
       const pieces: AreaPiece[] = [
         { key, pool: null, whole: true, values: valuesFor(null, true) },
-        {
-          key,
-          pool: 'prefill',
-          whole: false,
-          values: valuesFor('prefill', false),
-        },
-        {
-          key,
-          pool: 'decode',
-          whole: false,
-          values: valuesFor('decode', false),
-        },
+        ...GPU_POOLS.map((pool) => ({ key, pool, whole: false, values: valuesFor(pool, false) })),
       ];
       return pieces.filter((piece) => piece.values.some((value) => value.defined));
     });
@@ -955,7 +927,9 @@ function BreakdownChart({
       .attr('d', (d) => edge(d.values))
       .attr('fill', 'none')
       .attr('stroke', color)
-      .attr('stroke-dasharray', (d) => (d.pool ? GPU_POOL_DASH[d.pool] : null))
+      .attr('stroke-dasharray', (d) =>
+        d.pool ? powerVariantDash({ kind: 'role', id: d.pool }) : null,
+      )
       .attr('pointer-events', 'none');
     group
       .selectAll<SVGCircleElement, Column>('circle.breakdown-total-dot')
@@ -1527,7 +1501,7 @@ function BreakdownChart({
       data={columns}
       height={plotHeight}
       testId={`${sectionId}-plot`}
-      watermark="logo"
+      watermark={getChartWatermark(unofficial)}
       zoom={{ enabled: false }}
       grabCursor={false}
       instructions=""
@@ -1593,6 +1567,9 @@ export default function PowerBreakdownPanel({
   onPinComparedPoint,
   onUnpinComparedPoint,
   role = 'all',
+  view,
+  onViewChange,
+  highContrastKeys,
 }: {
   chartId: string;
   data: InferenceData[];
@@ -1613,7 +1590,7 @@ export default function PowerBreakdownPanel({
   /** The main chart's x field; the breakdown uses it when it is an interactivity axis. */
   xField?: keyof AggDataEntry;
   xLabel?: string;
-  /** Shared with the chip comparison's legend on the Where view. */
+  /** Shared with the chip comparison's legend on the Breakdown view. */
   layerHighlight: PowerLayerHighlight | null;
   onLayerHighlight: (next: PowerLayerHighlight | null) => void;
   /** Chips compared at a pinned point (series key → concurrency) instead of the slider's. */
@@ -1624,6 +1601,12 @@ export default function PowerBreakdownPanel({
   onUnpinComparedPoint?: (series: PowerBreakdownDisplaySeries) => void;
   /** The PowerX GPU role: off All GPUs each column's GPU segment splits by pool. */
   role?: PowerXRole;
+  /** The chart style (`i_pbview`), owned by ChartDisplay. */
+  view: PowerBreakdownView;
+  /** Off the PowerX layout, whose Chart Config sets it: the drill-down draws the toggle. */
+  onViewChange?: (next: PowerBreakdownView) => void;
+  /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
+  highContrastKeys?: string[];
 }) {
   const pools = powerXRolePools(role);
   const locale = useLocale();
@@ -1631,15 +1614,7 @@ export default function PowerBreakdownPanel({
   const t = STRINGS[locale];
   const interactivity = useMemo(() => powerBreakdownInteractivity(xField), [xField]);
   const interactivityLabel = interactivity.fromChart && xLabel ? xLabel : t.xAxis;
-  const { getUrlParam, setUrlParams } = useUrlState();
-  // Stacked area by default: one chip's layers read as bands across load.
-  const [view, setView] = useState<PowerBreakdownView>(() =>
-    getUrlParam('i_pbview') === 'bars' ? 'bars' : 'area',
-  );
-  useEffect(() => {
-    setUrlParams({ i_pbview: view });
-  }, [view, setUrlParams]);
-  // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
+  // PowerX drops the facility part while Include facility is off; elsewhere it always counts.
   const includeFacility = usePowerXIncludeFacility();
   const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
   const breakdowns = useMemo(
@@ -1690,9 +1665,10 @@ export default function PowerBreakdownPanel({
   // their run colour.
   const hwKeys = useMemo(() => [...new Set(data.map((point) => point.hwKey))], [data]);
   const { resolveColor } = useThemeColors({
-    highContrast: false,
+    highContrast: highContrastKeys !== undefined,
     identifiers: hwKeys,
     activeKeys: hwKeys,
+    hcKeys: highContrastKeys,
   });
   const colorOf = (entry: PowerBreakdownDisplaySeries) =>
     entry.overlayRunIndex === undefined
@@ -1788,21 +1764,25 @@ export default function PowerBreakdownPanel({
           </Heading>
           <p className="text-xs text-muted-foreground">{heading?.subtitle ?? t.subtitle}</p>
         </div>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={onCollapse}
           data-testid="power-breakdown-collapse"
           aria-label={t.collapse}
           title={t.collapse}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-border/60 text-xs font-medium text-muted-foreground hover:text-foreground md:h-8 md:w-auto md:px-3"
+          className="max-md:w-11 max-md:px-0"
         >
           <ChevronUp className="size-4 md:hidden" aria-hidden />
           <span className="hidden md:inline">{t.collapse}</span>
-        </button>
+        </Button>
       </div>
       <p className="export-only hidden text-sm text-muted-foreground">{contextLabel}</p>
       {series === null ? (
-        <p className="py-6 text-sm text-muted-foreground">{t.empty}</p>
+        <EmptyState bare className="py-6">
+          {t.empty}
+        </EmptyState>
       ) : (
         <>
           <div className="no-export flex min-w-0 flex-wrap items-end gap-3">
@@ -1845,28 +1825,30 @@ export default function PowerBreakdownPanel({
                 </SelectContent>
               </Select>
             </div>
-            <SegmentedToggle<PowerBreakdownView>
-              value={view}
-              ariaLabel={t.view}
-              testId="power-breakdown-view"
-              role="group"
-              onValueChange={(next) => {
-                setView(next);
-                track('inference_power_breakdown_view_changed', { view: next });
-              }}
-              options={[
-                {
-                  value: 'bars',
-                  label: t.bars,
-                  testId: 'power-breakdown-view-bars',
-                },
-                {
-                  value: 'area',
-                  label: t.area,
-                  testId: 'power-breakdown-view-area',
-                },
-              ]}
-            />
+            {onViewChange && (
+              <SegmentedToggle<PowerBreakdownView>
+                value={view}
+                ariaLabel={t.view}
+                testId="power-breakdown-view"
+                role="group"
+                onValueChange={(next) => {
+                  onViewChange(next);
+                  track('inference_power_breakdown_view_changed', { view: next });
+                }}
+                options={[
+                  {
+                    value: 'bars',
+                    label: t.bars,
+                    testId: 'power-breakdown-view-bars',
+                  },
+                  {
+                    value: 'area',
+                    label: t.area,
+                    testId: 'power-breakdown-view-area',
+                  },
+                ]}
+              />
+            )}
           </div>
           {/* Overview left, detail right from `lg`; the list stacks under the plot below. */}
           <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
@@ -1889,6 +1871,7 @@ export default function PowerBreakdownPanel({
                 key={`${series.key}-${view}-${role}`}
                 sectionId={sectionId}
                 series={series}
+                unofficial={series.overlayRunIndex !== undefined}
                 color={color}
                 view={view}
                 xLabel={interactivityLabel}
@@ -1911,15 +1894,17 @@ export default function PowerBreakdownPanel({
                 pools={pools}
               />
               {touchScrub && readoutEntry && setCompareTarget && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   data-testid="power-breakdown-compare-at"
                   disabled={comparedAt !== null && readoutEntry.interactivity === comparedAt}
                   onClick={compareAtScrub}
-                  className="no-export mt-2 flex min-h-11 w-full items-center justify-center rounded-md border border-border bg-muted/30 px-3 text-sm font-medium text-foreground disabled:opacity-50"
+                  // Touch-only, so it keeps a 44px target from md up too.
+                  className="no-export mt-2 w-full md:h-11"
                 >
                   {t.compareAt(formatInteractivity(readoutEntry.interactivity))}
-                </button>
+                </Button>
               )}
             </div>
             {listEntry && (

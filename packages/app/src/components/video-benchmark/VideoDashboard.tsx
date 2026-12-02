@@ -1,6 +1,7 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
+import { BarChart3, ChevronRight, Table2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import {
   Activity,
   Children,
@@ -16,42 +17,45 @@ import {
 } from 'react';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
+import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { cn } from '@/lib/shared/utils';
 import { pushClientSearch, replaceClientSearch } from '@/lib/routing/client-navigation';
 import { MOBILE_VIEWPORT_QUERY, useIsCoarsePointer, useMediaQuery } from '@/hooks/useMediaQuery';
-import { useTheme } from 'next-themes';
 import { useThemeColors } from '@/hooks/useThemeColors';
-import { isDarkTheme } from '@/lib/themes/themes';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { Button } from '@/components/ui/button';
 import { ShareButton } from '@/components/ui/share-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ControlPanel } from '@/components/ui/control-panel';
+import { PrecisionSelector } from '@/components/ui/chart-selectors';
 import { InfoHelp } from '@/components/ui/option-info';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { Label } from '@/components/ui/label';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { SearchableSelect, type SearchableSelectGroup } from '@/components/ui/searchable-select';
+import { LogoImage } from '@/components/ui/model-logo';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { RUN_CONTEXT_GRID, RunField } from '@/components/inference/ui/WorkflowInfoDisplay';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { hardwareLabel } from './hardware';
-import { videoHardwareColor } from './hardware-colors';
 import { compareDeployments, layoutLabel, runtimeKey } from './deployment';
 import { engineLabel, engineSort } from './engines';
+import { modelLabel, modelLogo } from './models';
 import { useVideoPoints } from './use-video-points';
 import type { VideoPoint } from './metrics';
 import type { VideoInitialData } from './initial-data';
 import {
   DEFAULT_RESULTS_STATE,
-  isUnofficialRunParam,
   MAX_CHIP_CONFIGS,
   parseResultsState,
+  precisionTag,
   resultProjection,
   resultsSearch,
   resultMetadata,
@@ -61,22 +65,17 @@ import {
 } from './results';
 import {
   chartedCells,
-  comparesEngines,
   plottedXMetric,
   RESULTS_X_METRIC_KEYS,
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
-  resultsChartSeries,
   resultsMetricLabel,
   resultsPlotSeries,
   resultsPointKey,
-  resultsSelection,
   stageOpenings,
 } from './results-chart';
 import { optimizationsOf, runtimeLabel } from './optimizations';
-import { EngineComparisonConfirmation } from '@/components/inference/ui/engine-comparison-confirmation';
-import { useEngineComparisonConsent } from '@/components/inference/hooks/use-engine-comparison-consent';
 import VideoDeploymentDetail from './VideoDeploymentDetail';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
@@ -94,6 +93,7 @@ import { useStageValue } from './use-stage-value';
 import { seeChangesPair } from './quality-method';
 import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
+import { precisionOf } from './precision';
 import { resultsClipPoints } from './results-clips';
 import styles from './results.module.css';
 
@@ -107,7 +107,8 @@ const STRINGS = {
       'Serving latency, cost and energy across hardware. Tap a point for its clip and measurements; hollow points have no clips.',
     benchmarkConfig: 'Benchmark Config',
     model: 'Model',
-    chartConfig: 'Chart config',
+    modelHelp: 'The video generation model being benchmarked.',
+    chartConfig: 'Chart Config',
     runContext: 'Run context',
     compareHistory: 'Compare history',
     chipConfig: 'Chip Config',
@@ -124,18 +125,15 @@ const STRINGS = {
     bestEngine: 'Best',
     engineHelp:
       'Best shows the lossless engine with the largest Pareto frontier area on each GPU. Lossy optimizations are never ranked.',
-    engineComparison: {
-      title: 'Show Two Engines on the Same GPU?',
-      description:
-        'By continuing to display two serving engines on the same GPU, I agree not to use this comparison to start engine drama on Twitter, XHS or other forums.',
-      cancel: 'Cancel',
-      confirm: 'I agree, show both',
-    },
     date: 'Run date',
-    xAxis: 'X-axis metric',
+    xAxis: 'X-Axis Metric',
+    xAxisHelp:
+      "The metric displayed on the chart's X-axis. Latency is the median over a deployment's valid clips at concurrency 1, from request submit to downloaded media.",
     xUnmeasured: 'Not measured yet',
     xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Peak GPU memory'],
-    yAxis: 'Y-axis metric',
+    yAxis: 'Y-Axis Metric',
+    yAxisHelp:
+      "The metric displayed on the chart's Y-axis. Cost metrics use modeled TCO on the participating GPUs; energy is GPU-board energy only.",
     stepsUnit: 'steps',
     loading: 'Loading video results…',
     error: 'Could not load video results',
@@ -162,6 +160,9 @@ const STRINGS = {
     sources: 'Read-only data',
     api: 'View API',
     csv: 'Download CSV',
+    viewMode: 'View mode',
+    chart: 'Chart',
+    table: 'Table',
   },
   zh: {
     title: 'VideoGenX',
@@ -171,6 +172,7 @@ const STRINGS = {
       '比较各硬件的服务延迟、成本与能耗。轻点数据点可查看其视频和测量值；空心点没有视频。',
     benchmarkConfig: '基准测试配置',
     model: '模型',
+    modelHelp: '正在进行基准测试的视频生成模型。',
     chartConfig: '图表配置',
     runContext: '运行信息',
     compareHistory: '对比历史趋势',
@@ -186,18 +188,14 @@ const STRINGS = {
     engine: '引擎',
     bestEngine: '最优',
     engineHelp: '「最优」显示每张 GPU 上 Pareto 前沿面积最大的无损引擎。有损优化不参与评选。',
-    engineComparison: {
-      title: '在同一 GPU 上显示两个引擎？',
-      description:
-        '继续在同一 GPU 上显示两个引擎，即表示我同意不利用这组对比在 Twitter、小红书或其他论坛上挑起引擎之间的争论。',
-      cancel: '取消',
-      confirm: '我同意，同时显示',
-    },
     date: '运行日期',
     xAxis: 'X 轴指标',
+    xAxisHelp:
+      '图表 X 轴显示的指标。延迟取每个部署在并发 1 下有效视频的中位数，从提交请求算到下载完媒体。',
     xUnmeasured: '尚未测量',
     xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
     yAxis: 'Y 轴指标',
+    yAxisHelp: '图表 Y 轴显示的指标。成本类指标按参与计算的 GPU 估算 TCO；能耗只统计 GPU 板卡。',
     stepsUnit: '步',
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
@@ -223,26 +221,35 @@ const STRINGS = {
     sources: '只读数据',
     api: '视图 API',
     csv: '下载 CSV',
+    viewMode: '视图模式',
+    chart: '图表',
+    table: '表格',
   },
 };
 const subscribe = () => () => {};
+/** Read on first use, as the inference page reads its table, so the page's first load does not carry it. */
+const VideoResultsTable = dynamic(() => import('./VideoResultsTable'), {
+  loading: () => <Skeleton className="mt-3 h-64 w-full" />,
+});
 
 function MetricSelect({
   id,
   label,
+  tooltip,
   value,
   groups,
   onValueChange,
 }: {
   id: string;
   label: string;
+  tooltip: string;
   value: string;
   groups: SearchableSelectGroup[];
   onValueChange: (value: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <div className="flex min-w-0 flex-col space-y-1.5">
+      <LabelWithTooltip htmlFor={id} label={label} tooltip={tooltip} />
       <SearchableSelect
         triggerId={id}
         triggerTestId={id}
@@ -315,6 +322,10 @@ export default function VideoDashboard({
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const [view, setView] = useState<'chart' | 'table'>('chart');
+  /** The legend row whose deployments a dialog lists. */
+  const [pointsHardware, setPointsHardware] = useState<string | null>(null);
+  useDialogCloseTracking(pointsHardware !== null, 'video_results_legend_points_table_closed');
   /** The chart points the clip stage plays, which the chart badges. */
   const [stagePair, setStagePair] = useState<StagePair>({
     playing: null,
@@ -394,13 +405,14 @@ export default function VideoDashboard({
     [commit],
   );
   const openPoint = useCallback(
-    (key: string, source: 'popover' | 'table') => {
+    (key: string, source: 'popover' | 'table' | 'legend_table') => {
       overviewScroll.current = window.scrollY;
       commit({ ...latest.current, point: key }, 'push');
       track('video_results_detail_opened', { source });
     },
     [commit],
   );
+  const openFromTable = useCallback((key: string) => openPoint(key, 'table'), [openPoint]);
   const closeDetail = useCallback(
     (anchor: string | null = null) => {
       pendingAnchor.current = anchor;
@@ -424,40 +436,16 @@ export default function VideoDashboard({
     if (run === null || openedRun.current === run) return;
     if (namedSource !== 'history' && namedSource !== 'live') return;
     openedRun.current = run;
-    if (state.workload !== null || projection.overlayDeploymentCells.length > 0) return;
+    if (state.workload !== null || projection.overlayCells.length > 0) return;
     let best: { workload: string; hardware: number } | null = null;
     for (const { key, slug } of options.workloads) {
       const workload = slug ?? key;
       const drawn = resultProjection(points, { ...state, hidden: [], workload }, namedPoints);
-      const hardware = new Set(drawn.overlayDeploymentCells.map((cell) => cell.point.hardwareKey))
-        .size;
+      const hardware = new Set(drawn.overlayCells.map((cell) => cell.point.hardwareKey)).size;
       if (hardware > (best?.hardware ?? 0)) best = { workload, hardware };
     }
     if (best) commit({ ...latest.current, workload: best.workload }, 'replace');
   }, [state, namedSource, projection, options, points, namedPoints, commit]);
-  const consent = useEngineComparisonConsent('video-results');
-  const plotted = (next: ResultsState) => {
-    const p = resultProjection(points, { ...next, hidden: [] }, namedPoints);
-    return resultsChartSeries(
-      [...p.deploymentCells, ...p.overlayDeploymentCells],
-      resultsSelection(next),
-    );
-  };
-
-  /** Asks before a change first puts two engines on one GPU, as the InferenceX charts do. */
-  const updateSeries = (patch: Partial<ResultsState>) => {
-    const current = latest.current;
-    if (
-      consent.accepted ||
-      comparesEngines(plotted(current)) ||
-      !comparesEngines(plotted({ ...current, ...patch }))
-    ) {
-      update(patch);
-      return;
-    }
-    consent.request(() => update(patch));
-    track('video_results_engine_comparison_opened');
-  };
   const dayRuns = projection.runs.filter((run) => run.date === projection.run?.date);
   const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
   const shown = (cell: ResultCell) => !hidden.has(cell.point.hardwareKey ?? '');
@@ -477,14 +465,16 @@ export default function VideoDashboard({
       label:
         listed.filter((other) => other.model === model).length > 1
           ? workloadSummary(point, s.stepsUnit)
-          : model,
+          : modelLabel(model),
+      icon: <LogoImage logo={modelLogo(model)} />,
     }));
   }, [options.workloads, points, namedPoints, s]);
-  const allCells = [...projection.cells, ...projection.overlayCells];
   const deploymentCells = useMemo(
-    () => [...projection.deploymentCells, ...projection.overlayDeploymentCells],
+    () => [...projection.cells, ...projection.overlayCells],
     [projection],
   );
+  /** The cohort's first read is out: the chart card is a skeleton, with no plot to export. */
+  const firstLoad = loading && deploymentCells.length === 0;
   // Clips pick among the runtimes the chart draws, so they name its engine.
   const allCharted = useMemo(() => chartedCells(projection, state), [projection, state]);
   // Memoized: a render that changes none of these must not make the stage work its pairs out again.
@@ -497,6 +487,7 @@ export default function VideoDashboard({
       deploymentCells.flatMap(({ metadata }) => (metadata.engine ? [metadata.engine] : [])),
     ),
   ].toSorted((a, b) => engineSort(a) - engineSort(b));
+  const engineControl = options.engines.length > 1 || state.engine !== null;
   const compareConfigs = projection.state.configs;
   // Chip Config plots earlier runs, so their popovers open cells outside the as-of set.
   const detailPool = [...deploymentCells, ...projection.history];
@@ -537,7 +528,7 @@ export default function VideoDashboard({
     }
   }, [detailHardware]);
   const { resolveColor, getCssColor } = useThemeColors({
-    highContrast: false,
+    highContrast: useStageValue('hc'),
     activeKeys: roster,
   });
   const mounted = useSyncExternalStore(
@@ -545,48 +536,48 @@ export default function VideoDashboard({
     () => true,
     () => false,
   );
-  const { resolvedTheme } = useTheme();
-  const paletteTheme = isDarkTheme(resolvedTheme) ? 'dark' : 'light';
-  // VideoGenX's own hues first, so H100 and H200 never share the site's NVIDIA green.
   const colorFor = useCallback(
-    (key: string) =>
-      mounted
-        ? (videoHardwareColor(key, paletteTheme) ?? getCssColor(resolveColor(key)))
-        : 'var(--muted-foreground)',
-    [mounted, paletteTheme, getCssColor, resolveColor],
+    (key: string) => (mounted ? getCssColor(resolveColor(key)) : 'var(--muted-foreground)'),
+    [mounted, getCssColor, resolveColor],
   );
   const color = (cell: ResultCell) =>
     cell.overlay ? overlayRunColor(0) : colorFor(cell.point.hardwareKey ?? '');
   // A lossy named run owns its clip without leading a card.
-  const clipPoints = useMemo(
-    () => resultsClipPoints(charted, { tier: state.costTier }),
-    [charted, state.costTier],
-  );
+  const clipPoints = useMemo(() => resultsClipPoints(charted), [charted]);
   const stageClipPoints = useMemo(
     () => stageOpenings(projection, state, clipPoints),
     [projection, state, clipPoints],
   );
   const officialOpenings = useMemo(
+    () => stageOpenings(projection, state, resultsClipPoints(charted.filter((c) => !c.overlay))),
+    [projection, state, charted],
+  );
+  // Precisions rank apart, so each one opens its own Best line, drawn with its GPU's one engine.
+  const precisionOpenings = useMemo(
     () =>
-      stageOpenings(
-        projection,
-        state,
-        resultsClipPoints(
-          charted.filter((c) => !c.overlay),
-          { tier: state.costTier },
+      projection.precisions.flatMap((precision) =>
+        stageOpenings(
+          projection,
+          state,
+          resultsClipPoints(charted.filter((c) => precisionOf(c.point) === precision)),
         ),
       ),
     [projection, state, charted],
   );
   const chipHistory = compareConfigs.length > 0;
   const xMetric = plottedXMetric(state.xMetric, chipHistory);
+  const plotSeries = useMemo(
+    () => resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state),
+    [deploymentCells, chipHistory, projection.history, state],
+  );
+  const drawnSeries = useMemo(
+    () => plotSeries.filter((item) => !hidden.has(item.hardwareKey)),
+    [plotSeries, hidden],
+  );
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
-    () =>
-      resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state)
-        .filter((item) => !hidden.has(item.hardwareKey))
-        .flatMap((item) => item.points.map(({ cell }) => cell.point)),
-    [deploymentCells, chipHistory, projection.history, state, hidden],
+    () => drawnSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
+    [drawnSeries],
   );
   const deploymentPoints = useMemo(
     () => [...deploymentCells, ...projection.history].map((cell) => cell.point),
@@ -611,9 +602,8 @@ export default function VideoDashboard({
     requestReveal();
   };
   const lossyPair = useMemo(
-    () =>
-      seeChangesPair(drawnPoints, deploymentPoints, { tier: state.costTier }, state.unofficialRun),
-    [drawnPoints, deploymentPoints, state.costTier, state.unofficialRun],
+    () => seeChangesPair(drawnPoints, deploymentPoints, state.unofficialRun),
+    [drawnPoints, deploymentPoints, state.unofficialRun],
   );
   // A chart pick or a lossless twin may sit outside the cohort, so every cell lends its cost.
   const clipCosts = useMemo(
@@ -634,9 +624,14 @@ export default function VideoDashboard({
   const model = deploymentCells[0]?.metadata.model ?? state.model ?? s.title;
   const csvUrl = `${apiUrl}&format=csv`;
   const heading = (
-    <div className="min-w-0 pr-0 md:pr-56">
-      <Heading as="h2" level="card" id="video-results-chart-title">
-        {model} · {RESULTS_Y_METRICS[state.yMetric].label[locale]}
+    <div className="min-w-0 pr-0 md:pr-64">
+      <Heading
+        as="h2"
+        level="card"
+        id="video-results-chart-title"
+        logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
+      >
+        {modelLabel(model)} {RESULTS_Y_METRICS[state.yMetric].label[locale]}
         {/* A phone leaves the x metric to the axis title right under the plot. */}
         <span className="max-md:hidden">
           <HeadingQualifier>
@@ -647,6 +642,16 @@ export default function VideoDashboard({
     </div>
   );
 
+  const costContext = (
+    <VideoCostContext
+      state={state}
+      onUpdate={update}
+      hardwareKeys={roster.filter(
+        (key) => !hidden.has(key) && deploymentCells.some((cell) => cell.point.hardwareKey === key),
+      )}
+      date={projection.run?.date ?? null}
+    />
+  );
   const workloadLine = workloadLabel && [workloadLabel, ...engines.map(engineLabel)].join(' · ');
 
   return (
@@ -715,42 +720,75 @@ export default function VideoDashboard({
                 }
                 headingAs="h1"
               />
-              <div className={styles.controls}>
+              {/* The inference card's rows: Benchmark Config, Chart Config beside Compare history, Run context. */}
+              <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
                 <ControlPanel
                   legend={s.benchmarkConfig}
-                  className={styles.benchmarkConfig}
+                  className="lg:col-span-12"
                   data-testid="results-benchmark-config"
                 >
-                  <MetricSelect
-                    id="results-workload"
-                    label={s.model}
-                    value={projection.state.workload ?? ''}
-                    groups={[{ label: '', options: workloadOptions }]}
-                    onValueChange={(workload) => {
-                      if (workload === projection.state.workload) return;
-                      track('video_results_workload_selected', { workload });
-                      // Run, pinned point, chip configs and workload filters (including
-                      // retired URL filters) belong to the previous workload.
-                      update({
-                        // The readable slug when it selects this workload, else its point ID.
-                        workload:
-                          options.workloads.find((option) => option.key === workload)?.slug ??
-                          workload,
-                        model: null,
-                        resolution: null,
-                        duration: null,
-                        mode: null,
-                        steps: null,
-                        engine: null,
-                        date: null,
-                        run: null,
-                        point: null,
-                        configs: [],
-                        compareFrom: null,
-                        compareTo: null,
-                      });
-                    }}
-                  />
+                  <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:grid-cols-3">
+                    <div className="col-span-2 flex min-w-0 flex-col space-y-1.5">
+                      <LabelWithTooltip
+                        htmlFor="results-workload"
+                        label={s.model}
+                        tooltip={s.modelHelp}
+                      />
+                      <MultiSelect
+                        triggerId="results-workload"
+                        triggerTestId="results-workload"
+                        options={workloadOptions}
+                        value={
+                          projection.state.workload === null ? [] : [projection.state.workload]
+                        }
+                        placeholder={s.model}
+                        minSelections={1}
+                        maxSelections={1}
+                        showClearAll={false}
+                        searchable={false}
+                        plainSelectedText
+                        showSelectionSummary={false}
+                        onChange={([workload]) => {
+                          if (!workload || workload === projection.state.workload) return;
+                          track('video_results_workload_selected', { workload });
+                          // Run, pinned point, chip configs and workload filters (including
+                          // retired URL filters) belong to the previous workload.
+                          update({
+                            // The readable slug when it selects this workload, else its point ID.
+                            workload:
+                              options.workloads.find((option) => option.key === workload)?.slug ??
+                              workload,
+                            model: null,
+                            resolution: null,
+                            duration: null,
+                            mode: null,
+                            steps: null,
+                            engine: null,
+                            date: null,
+                            run: null,
+                            point: null,
+                            configs: [],
+                            compareFrom: null,
+                            compareTo: null,
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="col-span-2 min-w-0 md:col-span-1">
+                      <PrecisionSelector
+                        id="results-precision"
+                        data-testid="results-precision"
+                        value={projection.precisions}
+                        availablePrecisions={options.precisions}
+                        onChange={(precisions) => {
+                          track('video_results_precision_selected', {
+                            precision: precisions.join(','),
+                          });
+                          update({ precisions });
+                        }}
+                      />
+                    </div>
+                  </div>
                 </ControlPanel>
                 <MobileControlSection
                   label={s.secondaryControls}
@@ -760,85 +798,96 @@ export default function VideoDashboard({
                 >
                   <ControlPanel
                     legend={s.chartConfig}
-                    className={styles.chartConfig}
+                    className="lg:col-span-8"
                     data-testid="results-chart-config"
                   >
-                    <MetricSelect
-                      id="results-x-metric"
-                      label={s.xAxis}
-                      value={xMetric}
-                      groups={[
-                        {
-                          label: '',
-                          options: RESULTS_X_METRIC_KEYS.filter(
-                            (metric) => plottedXMetric(metric, chipHistory) === metric,
-                          ).map((metric) => ({
-                            value: metric,
-                            label: resultsMetricLabel(RESULTS_X_METRICS[metric], locale),
-                          })),
-                        },
-                        {
-                          label: s.xUnmeasured,
-                          heading: (
-                            <span data-testid="results-x-unmeasured">
-                              {s.xUnmeasured}
-                              {s.xUnmeasuredMetrics.map((metric) => (
-                                <span key={metric} className="mt-1 block font-normal opacity-70">
-                                  {metric}
-                                </span>
-                              ))}
-                            </span>
-                          ),
-                          options: [],
-                        },
-                      ]}
-                      onValueChange={(value) =>
-                        update({ xMetric: value as ResultsState['xMetric'] })
-                      }
-                    />
-                    <MetricSelect
-                      id="results-y-metric"
-                      label={s.yAxis}
-                      value={state.yMetric}
-                      groups={[
-                        {
-                          label: '',
-                          options: RESULTS_Y_METRIC_KEYS.map((metric) => ({
-                            value: metric,
-                            label: resultsMetricLabel(RESULTS_Y_METRICS[metric], locale),
-                          })),
-                        },
-                      ]}
-                      onValueChange={(value) =>
-                        update({ yMetric: value as ResultsState['yMetric'] })
-                      }
-                    />
-                    {(options.engines.length > 1 || state.engine !== null) && (
-                      <div className="flex min-w-0 flex-col gap-1.5">
-                        <LabelWithTooltip label={s.engine} tooltip={s.engineHelp} />
-                        <SegmentedToggle
-                          role="group"
-                          value={state.engine ?? 'best'}
-                          options={[
-                            { value: 'best', label: s.bestEngine },
-                            ...options.engines.map((engine) => ({
-                              value: engine,
-                              label: engineLabel(engine),
+                    <div
+                      className={cn(
+                        'grid min-w-0 items-start gap-3',
+                        engineControl
+                          ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
+                          : 'sm:grid-cols-2',
+                      )}
+                    >
+                      <MetricSelect
+                        id="results-x-metric"
+                        label={s.xAxis}
+                        tooltip={s.xAxisHelp}
+                        value={xMetric}
+                        groups={[
+                          {
+                            label: '',
+                            options: RESULTS_X_METRIC_KEYS.filter(
+                              (metric) => plottedXMetric(metric, chipHistory) === metric,
+                            ).map((metric) => ({
+                              value: metric,
+                              label: resultsMetricLabel(RESULTS_X_METRICS[metric], locale),
                             })),
-                          ]}
-                          onValueChange={(value) => {
-                            track('video_results_engine_selected', { engine: value });
-                            updateSeries({ engine: value === 'best' ? null : value });
-                          }}
-                          ariaLabel={s.engine}
-                          testId="results-engine"
-                        />
-                      </div>
-                    )}
+                          },
+                          {
+                            label: s.xUnmeasured,
+                            heading: (
+                              <span data-testid="results-x-unmeasured">
+                                {s.xUnmeasured}
+                                {s.xUnmeasuredMetrics.map((metric) => (
+                                  <span key={metric} className="mt-1 block font-normal opacity-70">
+                                    {metric}
+                                  </span>
+                                ))}
+                              </span>
+                            ),
+                            options: [],
+                          },
+                        ]}
+                        onValueChange={(value) =>
+                          update({ xMetric: value as ResultsState['xMetric'] })
+                        }
+                      />
+                      <MetricSelect
+                        id="results-y-metric"
+                        label={s.yAxis}
+                        tooltip={s.yAxisHelp}
+                        value={state.yMetric}
+                        groups={[
+                          {
+                            label: '',
+                            options: RESULTS_Y_METRIC_KEYS.map((metric) => ({
+                              value: metric,
+                              label: resultsMetricLabel(RESULTS_Y_METRICS[metric], locale),
+                            })),
+                          },
+                        ]}
+                        onValueChange={(value) =>
+                          update({ yMetric: value as ResultsState['yMetric'] })
+                        }
+                      />
+                      {engineControl && (
+                        <div className="flex min-w-0 flex-col space-y-1.5">
+                          <LabelWithTooltip label={s.engine} tooltip={s.engineHelp} />
+                          <SegmentedToggle
+                            role="group"
+                            value={state.engine ?? 'best'}
+                            options={[
+                              { value: 'best', label: s.bestEngine },
+                              ...options.engines.map((engine) => ({
+                                value: engine,
+                                label: engineLabel(engine),
+                              })),
+                            ]}
+                            onValueChange={(value) => {
+                              track('video_results_engine_selected', { engine: value });
+                              update({ engine: value === 'best' ? null : value });
+                            }}
+                            ariaLabel={s.engine}
+                            testId="results-engine"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </ControlPanel>
                   <ControlPanel
                     legend={s.compareHistory}
-                    className={styles.compareHistory}
+                    className="lg:col-span-4"
                     data-testid="results-compare-history"
                   >
                     <div className="grid min-w-0 gap-3">
@@ -853,9 +902,18 @@ export default function VideoDashboard({
                           triggerTestId="results-chip-config"
                           options={projection.chipConfigs.map(({ key, point }) => ({
                             value: key,
+                            // One engine per GPU: another engine's config on a picked GPU is off.
+                            disabled: projection.chipConfigs.some(
+                              (other) =>
+                                compareConfigs.includes(other.key) &&
+                                other.point.hardwareKey === point.hardwareKey &&
+                                (other.point.results?.engine ?? null) !==
+                                  (point.results?.engine ?? null),
+                            ),
                             label: [
                               hardwareLabel(point.hardwareKey ?? ''),
                               runtimeLabel(point.results?.engine ?? null, optimizationsOf(point)),
+                              precisionTag(point),
                               layoutLabel(point, locale),
                             ]
                               .filter(Boolean)
@@ -912,7 +970,7 @@ export default function VideoDashboard({
                   </ControlPanel>
                   <ControlPanel
                     legend={s.runContext}
-                    className={styles.runContext}
+                    className="lg:col-span-12"
                     data-testid="results-run-context"
                   >
                     <div className={RUN_CONTEXT_GRID}>
@@ -987,7 +1045,7 @@ export default function VideoDashboard({
               ) : namedSource === 'live' ? (
                 <span className="text-muted-foreground">{s.overlayLive}</span>
               ) : (
-                !allCells.some((c) => c.point.runId === state.unofficialRun) && (
+                !deploymentCells.some((c) => c.point.runId === state.unofficialRun) && (
                   <span className="text-muted-foreground">{s.overlayMissing}</span>
                 )
               )}
@@ -1015,6 +1073,32 @@ export default function VideoDashboard({
             analyticsPrefix="video_results"
             setIsLegendExpanded={setLegendExpanded}
             exportFileName="videogenx-results"
+            hideImageExport={firstLoad || view === 'table'}
+            leadingControls={
+              <SegmentedToggle
+                value={view}
+                options={[
+                  {
+                    value: 'chart',
+                    label: s.chart,
+                    icon: <BarChart3 className="size-3.5" />,
+                    testId: 'results-chart-view-btn',
+                  },
+                  {
+                    value: 'table',
+                    label: s.table,
+                    icon: <Table2 className="size-3.5" />,
+                    testId: 'results-table-view-btn',
+                  },
+                ]}
+                onValueChange={(next) => {
+                  setView(next);
+                  track('video_results_view_changed', { view: next });
+                }}
+                ariaLabel={s.viewMode}
+                testId="results-view-toggle"
+              />
+            }
             onExportCsv={() => {
               const link = document.createElement('a');
               link.href = csvUrl;
@@ -1025,43 +1109,50 @@ export default function VideoDashboard({
             <div
               className="motion-stale flex min-w-0 flex-col gap-6"
               data-testid="video-results-chart-card"
-              data-stale={(loading && deploymentCells.length > 0) || undefined}
+              data-stale={(loading && !firstLoad) || undefined}
             >
-              <VideoResultsChart
-                cells={deploymentCells}
-                history={chipHistory ? projection.history : null}
-                roster={roster}
-                state={state}
-                colorFor={colorFor}
-                labels={labels}
-                onLabelsChange={setLabels}
-                legendExpanded={legendExpanded}
-                onLegendExpandedChange={setLegendExpanded}
-                onUpdate={updateSeries}
-                onOpen={openPoint}
-                clipLink={clipLink}
-                loading={loading}
-                phone={phone}
-                heading={heading}
-                lossyNote={
-                  <LossyQualityHint
-                    pair={lossyPair}
-                    onSeeChanges={({ lossy }) => showOnStage(lossy, 'twin')}
-                  />
-                }
-                footer={
-                  <VideoCostContext
+              {view === 'table' && !firstLoad ? (
+                <div>
+                  {/* As the chart's caption, so a phone's chart buttons stay under the title. */}
+                  <figcaption>{heading}</figcaption>
+                  <VideoResultsTable
+                    series={drawnSeries}
                     state={state}
-                    onUpdate={update}
-                    hardwareKeys={roster.filter(
-                      (key) =>
-                        !hidden.has(key) &&
-                        deploymentCells.some((cell) => cell.point.hardwareKey === key),
-                    )}
-                    date={projection.run?.date ?? null}
+                    history={chipHistory}
+                    onOpen={openFromTable}
                   />
-                }
-              />
+                  <div className="mt-3">{costContext}</div>
+                </div>
+              ) : (
+                <VideoResultsChart
+                  cells={deploymentCells}
+                  history={chipHistory ? projection.history : null}
+                  roster={roster}
+                  state={state}
+                  colorFor={colorFor}
+                  labels={labels}
+                  onLabelsChange={setLabels}
+                  legendExpanded={legendExpanded}
+                  onLegendExpandedChange={setLegendExpanded}
+                  onUpdate={update}
+                  onOpen={openPoint}
+                  onShowPoints={(gpu) => {
+                    setPointsHardware(gpu);
+                    track('video_results_legend_points_table_opened', { gpu });
+                  }}
+                  clipLink={clipLink}
+                  loading={firstLoad}
+                  phone={phone}
+                  heading={heading}
+                  lossyNote={
+                    <LossyQualityHint
+                      pair={lossyPair}
+                      onSeeChanges={({ lossy }) => showOnStage(lossy, 'twin')}
+                    />
+                  }
+                  footer={costContext}
+                />
+              )}
             </div>
             <hr className="my-6 border-border-alt max-md:hidden" />
             <VideoResultsClips
@@ -1088,6 +1179,7 @@ export default function VideoDashboard({
               points={clipPoints}
               openings={stageClipPoints}
               drawn={drawnPoints}
+              precisionOpenings={precisionOpenings}
               deployments={deploymentPoints}
               officialOpenings={officialOpenings}
               onPairChange={onStagePair}
@@ -1163,18 +1255,38 @@ export default function VideoDashboard({
           </footer>
         </div>
       </Activity>
-      <EngineComparisonConfirmation
-        copy={s.engineComparison}
-        open={consent.open}
-        onCancel={() => {
-          consent.cancel();
-          track('video_results_engine_comparison_cancelled');
-        }}
-        onConfirm={() => {
-          consent.confirm();
-          track('video_results_engine_comparison_accepted');
-        }}
-      />
+      {pointsHardware !== null && (
+        <Dialog open onOpenChange={(open) => !open && setPointsHardware(null)}>
+          <DialogContent
+            aria-describedby={undefined}
+            data-testid="results-legend-points-dialog"
+            className="flex max-h-[80vh] flex-col gap-3 sm:max-w-5xl"
+          >
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <span
+                  aria-hidden="true"
+                  className="size-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: colorFor(pointsHardware) }}
+                />
+                {hardwareLabel(pointsHardware)}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="min-h-0 overflow-y-auto">
+              <VideoResultsTable
+                series={plotSeries.filter((item) => item.hardwareKey === pointsHardware)}
+                state={state}
+                history={chipHistory}
+                searchable={false}
+                onOpen={(key) => {
+                  setPointsHardware(null);
+                  openPoint(key, 'legend_table');
+                }}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -13,7 +13,7 @@ import {
 } from '@/components/inference/powerx/powerx-role-split';
 import type { SubmissionVolumeRow } from '@/lib/submissions/submissions-types';
 
-import { sequenceToIslOsl } from '@semianalysisai/inferencex-constants';
+import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
 
 interface CsvData {
   headers: string[];
@@ -53,14 +53,14 @@ export function inferenceChartToCsv(
   sequence: string,
   overlayData: InferenceData[] = [],
   displayedMetrics?: InferenceCsvDisplayedMetrics,
-  options: { role?: PowerXRole } = {},
+  role: PowerXRole = 'all',
 ): CsvData {
-  const islOsl = sequenceToIslOsl(sequence);
+  const islOsl = scenarioToIslOsl(sequence);
   const allPoints = [...data, ...overlayData];
   const powerCompare = inferPowerCompare(allPoints);
   const showPowerSeries = powerCompare !== 'none';
   // PowerX GPU roles: pool sizes per row; aggregated rows read "aggregated", never 0.
-  const showRoleGpus = showRoleGpuColumns(options.role, powerCompare);
+  const showRoleGpus = showRoleGpuColumns(role, powerCompare);
   const plottedMetric = displayedMetrics ? `y_${displayedMetrics.yPath.split('.')[0]}` : '';
   const showAllInMeasured = isAllInMeasuredConfigKey(plottedMetric);
   const headers = [

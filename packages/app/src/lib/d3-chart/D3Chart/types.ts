@@ -4,6 +4,7 @@ import type { ChartHeight } from '@/hooks/useResponsiveChartDimensions';
 import type { ChartLayout, ChartMargin, ContinuousScale } from '../types';
 import type { AnyScale } from '../chart-update';
 import type { BuiltScale } from './scale-builders';
+import type { LayerSurface } from './layer-renderer';
 import type { BarConfig } from '../layers/bars';
 import type { HorizontalBarConfig } from '../layers/horizontal-bars';
 import type { PointConfig } from '../layers/points';
@@ -16,7 +17,15 @@ import type { CanvasPointLayer } from '../layers/canvas-points';
 import type { RadarConfig } from '../layers/radar';
 
 export type ScaleConfig =
-  | { type: 'band'; domain: string[]; padding?: number }
+  | {
+      type: 'band';
+      domain: string[];
+      padding?: number;
+      /** Outer padding in steps; defaults to `padding`. */
+      paddingOuter?: number;
+      /** Where the outer padding goes: 0 all after, 1 all before; default 0.5. */
+      align?: number;
+    }
   | { type: 'linear'; domain: [number, number]; nice?: boolean }
   | { type: 'log'; domain: [number, number]; nice?: boolean }
   /** Square-root axis: compresses the low end less than log, spreading out the top. */
@@ -157,6 +166,7 @@ export interface TooltipConfig<T = any> {
   ) => number;
   onHoverStart?: (sel: d3.Selection<any, T, any, any>, d: T) => void;
   onHoverEnd?: (sel: d3.Selection<any, T, any, any>, d: T) => void;
+  shouldPinPoint?: (d: T) => boolean;
   onPointClick?: (d: T) => void;
   attachToLayer?: number;
   proximityHover?: boolean;
@@ -164,6 +174,11 @@ export interface TooltipConfig<T = any> {
   /** With proximityHover, lock onto a point only within the scatter hit radius instead of by x alone. */
   getDataY?: (d: T) => number;
   details?: (d: T, isOverlay: boolean, close: () => void) => React.ReactNode;
+  /**
+   * Called when the pinned details go away (close, Escape, an outside or empty-plot click).
+   * Switching points keeps the details open, and a Strict Mode remount does not count.
+   */
+  onDetailsClose?: () => void;
 }
 
 export interface RenderContext {
@@ -176,6 +191,8 @@ export interface RenderContext {
   width: number;
   height: number;
   transitionDuration?: number;
+  /** `export` when drawing the PNG clone; absent on screen. */
+  surface?: LayerSurface;
 }
 
 export interface ZoomContext extends RenderContext {

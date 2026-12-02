@@ -12,7 +12,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { sequenceToIslOsl } from '@semianalysisai/inferencex-constants';
+import { scenarioToIslOsl, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 
 import { useInferenceDisplay, useInferenceFilters } from '@/components/inference/InferenceContext';
 import ScatterGraph from '@/components/inference/ui/ScatterGraph';
@@ -29,8 +29,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useBenchmarkHistory } from '@/hooks/api/use-benchmark-history';
+import { useGlobalFilterSelection } from '@/providers/GlobalFilterContext';
 import { track, trackOncePerSession } from '@/lib/analytics/analytics';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import { cn } from '@/lib/shared/utils';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -174,32 +175,41 @@ export default function ReplayPanel({
   yLabel,
   xLabel,
 }: ReplayPanelProps) {
-  const { selectedModel, selectedSequence, selectedPrecisions, activeHwTypes } =
+  const { selectedModel, selectedScenario, selectedPrecisions, activeHwTypes } =
     useInferenceFilters();
   const { selectedE2eXAxisMetric, selectedXAxisMetric, selectedYAxisMetric } =
     useInferenceDisplay();
 
-  const { isl = 0, osl = 0 } = sequenceToIslOsl(selectedSequence) ?? {};
+  const { isl = 0, osl = 0 } = scenarioToIslOsl(selectedScenario) ?? {};
   const history = useBenchmarkHistory(
     selectedModel,
     isl,
     osl,
-    selectedSequence === Sequence.AgenticTraces ? { benchmarkType: 'agentic_traces' } : undefined,
+    selectedScenario === Scenario.AgenticTraces ? { benchmarkType: 'agentic_traces' } : undefined,
+  );
+
+  const { selectedDrafter } = useGlobalFilterSelection();
+  const drafterRows = useMemo(
+    () =>
+      history.data?.filter((row) =>
+        rowInDrafterVariant(selectedDrafter, row.spec_method, row.framework),
+      ),
+    [history.data, selectedDrafter],
   );
 
   const effectiveX =
     chartDefinition.chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric;
 
   const timeline = useMemo(() => {
-    if (!history.data) return null;
+    if (!drafterRows) return null;
     return buildReplayTimeline(
-      history.data,
+      drafterRows,
       chartDefinition,
       selectedYAxisMetric,
       effectiveX ?? null,
       selectedPrecisions,
     );
-  }, [history.data, chartDefinition, selectedYAxisMetric, effectiveX, selectedPrecisions]);
+  }, [drafterRows, chartDefinition, selectedYAxisMetric, effectiveX, selectedPrecisions]);
 
   const fixedExtent = useMemo(
     () => (timeline ? computeFullRunDomain(timeline, (hw) => activeHwTypes.has(hw)) : null),

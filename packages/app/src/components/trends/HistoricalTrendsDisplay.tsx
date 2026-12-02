@@ -51,10 +51,10 @@ import { getModelSortIndex } from '@/lib/catalog/constants';
 import {
   type Model,
   type Precision,
-  Sequence,
+  Scenario,
   getModelLabel,
   getPrecisionLabel,
-  getSequenceLabel,
+  getScenarioLabel,
 } from '@/lib/catalog/data-mappings';
 import { cn, getDisplayLabel } from '@/lib/shared/utils';
 import { useThemeColors } from '@/hooks/useThemeColors';
@@ -62,9 +62,11 @@ import {
   includesJalapenoResult,
   includesVeraRubinResult,
   includesTpuv7Result,
+  includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { metricChartTitle, metricLabel } from '@/lib/charts/chart-utils';
 import { frameworkDasharray } from '@/lib/charts/framework-dash';
@@ -197,7 +199,7 @@ export default function HistoricalTrendsDisplay() {
   // A vendor narrows every chip view to that company's chips; null shows all vendors.
   const [frontierVendorFilter, setFrontierVendorFilter] = useState<string | null>(null);
   const PerformanceChart = chartView === 'waterfall' ? ImprovementWaterfallChart : TrendChart;
-  const { tcoBasis, chipBasis, sequenceResolved } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, scenarioResolved, selectedDrafter } = useGlobalFilterSelection();
   const modelDetails = useModelHistoryDetails();
   const { setChipBasis } = useGlobalFilterActions();
   const chipBasisControl = useMemo(
@@ -212,9 +214,15 @@ export default function HistoricalTrendsDisplay() {
   const t = STRINGS[locale];
   const { graphs, loading, error, hardwareConfig, hwTypesWithData, availableDates } =
     useInferenceData();
-  const { selectedModel, selectedSequence, selectedPrecisions, activeHwTypes, selectedRunDate } =
-    useInferenceFilters();
-  const isAgentic = selectedSequence === Sequence.AgenticTraces;
+  const {
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+    activeHwTypes,
+    selectedRunDate,
+    scopePickPending,
+  } = useInferenceFilters();
+  const isAgentic = selectedScenario === Scenario.AgenticTraces;
   const targetLabel = isAgentic ? t.agenticTargetLabel : t.targetLabel;
   const { selectedYAxisMetric, tokenRevenuePricing, logScale, isLegendExpanded, highContrast } =
     useInferenceDisplay();
@@ -285,19 +293,20 @@ export default function HistoricalTrendsDisplay() {
     refetch: refetchTrendData,
   } = useInterpolatedTrendData({
     selectedModel: selectedModel as Model,
-    selectedSequence: selectedSequence as Sequence,
+    selectedScenario: selectedScenario as Scenario,
     selectedPrecisions,
     selectedYAxisMetric,
     targetInteractivity,
     availableDates,
     tokenRevenuePricing,
     enabled: shouldRequestTrendHistory({
-      sequenceResolved,
+      scenarioResolved,
       chartDataLoading: loading,
       hasInteractivityChart,
     }),
     tcoBasis,
     chipBasis,
+    drafter: selectedDrafter,
   });
 
   const higherIsBetter =
@@ -309,7 +318,7 @@ export default function HistoricalTrendsDisplay() {
     error: frontierError,
   } = useFrontierHistory({
     selectedModel: selectedModel as Model,
-    selectedSequence: selectedSequence as Sequence,
+    selectedScenario: selectedScenario as Scenario,
     selectedPrecisions,
     selectedYAxisMetric,
     higherIsBetter,
@@ -319,6 +328,7 @@ export default function HistoricalTrendsDisplay() {
     activeHwKeys: activeHwTypes,
     groupBy: frontierGrouping,
     enabled: frontierSection !== null && hasInteractivityChart,
+    drafter: selectedDrafter,
   });
 
   const activeHwKeys = useMemo(() => [...activeHwTypes], [activeHwTypes]);
@@ -438,6 +448,7 @@ export default function HistoricalTrendsDisplay() {
   const showsJalapenoPreview = includesJalapenoResult(lineConfigs.map((config) => config.hwKey));
   const showsVeraRubinPreview = includesVeraRubinResult(lineConfigs.map((config) => config.hwKey));
   const showsTpuv7Preview = includesTpuv7Result(lineConfigs.map((config) => config.hwKey));
+  const showsTrainium3Preview = includesTrainium3Result(lineConfigs.map((config) => config.hwKey));
 
   // Chart heading: model, workload and the view's title, with the result's preview notices.
   const caption = (title: string, qualifier: string | null) => (
@@ -449,13 +460,14 @@ export default function HistoricalTrendsDisplay() {
           logo={<ModelLogo model={selectedModel as Model} className="size-6" />}
         >
           {getModelLabel(selectedModel as Model)}{' '}
-          {getSequenceLabel(selectedSequence as Sequence, locale)} {title}
+          {getScenarioLabel(selectedScenario as Scenario, locale)} {title}
           {qualifier && <HeadingQualifier>{qualifier}</HeadingQualifier>}
         </Heading>
       </div>
       {showsJalapenoPreview && <JalapenoOfficialPreviewNotice />}
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
+      {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
     </>
   );
 
@@ -485,7 +497,7 @@ export default function HistoricalTrendsDisplay() {
       analyticsPrefix="historical"
       analyticsContext={selectionAnalyticsContext({
         model: selectedModel,
-        sequence: selectedSequence,
+        sequence: selectedScenario,
         precisions: selectedPrecisions,
         gpuCount: activeHwTypes.size,
       })}
@@ -584,9 +596,10 @@ export default function HistoricalTrendsDisplay() {
 
   const legend = (
     <>
-      <EngineComparisonConflictNotice className="mb-2" />
+      <EngineComparisonConflictNotice />
       <ChartLegend
         variant="sidebar"
+        busy={scopePickPending}
         hideAtomFootnote
         collapsible={chartView !== 'waterfall'}
         onItemRemove={removeHwType}

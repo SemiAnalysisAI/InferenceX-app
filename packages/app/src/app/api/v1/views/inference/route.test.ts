@@ -16,7 +16,7 @@ import { expandPowerCompareSeries } from '@/components/inference/utils/power-com
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { buildInferenceSeries } from '@/lib/views-api/series';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import type { BenchmarkRow } from '@/lib/api/api';
 
 const { mockGetLatestBenchmarks, mockGetBenchmarksForRun, mockUnofficialRun, mockGetDb } = {
@@ -125,6 +125,12 @@ beforeEach(() => {
   mockGetBenchmarksForRun.mockResolvedValue(ROWS);
   mockUnofficialRun.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
+
+const kimiRow = (framework: string, spec_method: string, hardware: string) =>
+  makeRow({ model: 'kimik3.1', framework, spec_method, hardware });
+
+const seriesHardware = (series: { hwKey: string }[]) =>
+  series.map((s) => s.hwKey.split('_')[0]).toSorted();
 
 describe('GET /api/v1/views/inference', () => {
   it('filters A100 overlays and uses the dashboard ownership rate', async () => {
@@ -252,7 +258,7 @@ describe('GET /api/v1/views/inference', () => {
     );
     mockGetLatestBenchmarks.mockResolvedValue(rows);
     const projected = buildInferenceSeries(rows, {
-      sequence: Sequence.EightK_OneK,
+      sequence: Scenario.EightK_OneK,
       percentile: 'p90',
       precisions: ['fp8'],
       metricConfigKey: 'y_measuredAvgPower',
@@ -451,6 +457,10 @@ describe('GET /api/v1/views/inference', () => {
         ['gb200_dynamo-sglang', 'prefill', 1.6],
         ['gb200_dynamo-sglang', 'decode', 2.4],
       ]);
+      // Two pool series, one chip.
+      expect(body.hardware.map((entry: { key: string }) => entry.key)).toEqual([
+        'gb200_dynamo-sglang',
+      ]);
       expect(drawn(body.overlays[0])).toEqual(drawn(body));
       expect(body.overlays[0].roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
 
@@ -471,6 +481,35 @@ describe('GET /api/v1/views/inference', () => {
         const error = await invalid.json();
         expect(error.param).toBe('role');
       }
+    });
+
+    it('draws All GPUs under the requested metric when no official or overlay row has pool telemetry', async () => {
+      mockGetLatestBenchmarks.mockResolvedValue([aggregated]);
+      const url = viewsUrl('metric=y_measuredJPerTotalToken&role=decode');
+      const body = await getResponse(url);
+      expect(body.params).toMatchObject({ role: 'all', metric: 'y_measuredJPerTotalToken' });
+      expect(drawn(body).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['mi355x_sglang', null, 0.45],
+      ]);
+      expect(body).not.toHaveProperty('roleAggregated');
+
+      // One unofficial-run row that splits keeps the role for every scope, as on the page.
+      mockUnofficialRun.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            { ...disagg, id: 991, run_url: 'https://github.com/org/repo/actions/runs/991' },
+          ],
+          evaluations: [],
+        }),
+      );
+      const split = await getResponse(`${url}&unofficialrun=991`);
+      expect(split.params).toMatchObject({ role: 'decode', metric: 'y_measuredJPerOutputToken' });
+      expect(drawn(split)).toEqual([]);
+      expect(split.roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
+      expect(drawn(split.overlays[0]).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['gb200_dynamo-sglang', 'decode', 2.4],
+      ]);
+      expect(split.overlays[0]).not.toHaveProperty('roleSplit');
     });
   });
 
@@ -522,6 +561,55 @@ describe('GET /api/v1/views/inference', () => {
     expect(invalid.status).toBe(400);
     const invalidBody = await invalid.json();
     expect(invalidBody.param).toBe('chipBasis');
+  });
+
+  it('plots only the selected engine’s rows plus other engines’ rows, for official and overlay data', async () => {
+    const rows = [
+      kimiRow('vllm', 'mtp', 'b300'),
+      kimiRow('dynamo-sglang', 'draft_model', 'mi355x'),
+      kimiRow('vllm', 'none', 'h200'),
+      kimiRow('atom', 'none', 'h100'),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(rows);
+    mockUnofficialRun.mockImplementation(() =>
+      Response.json({
+        benchmarks: rows.map((row) => ({
+          ...row,
+          id: row.id + 1000,
+          run_url: 'https://github.com/org/repo/actions/runs/999',
+        })),
+        evaluations: [],
+      }),
+    );
+    const hardware = async (query: string) => {
+      const response = await GET(
+        request(
+          `/api/v1/views/inference?model=Kimi-K3.1-Pro&sequence=8k/1k&unofficialrun=999${query}`,
+        ),
+      );
+      const body = await response.json();
+      return {
+        engine: body.params.engine,
+        official: seriesHardware(body.series),
+        overlay: seriesHardware(body.overlays[0].series),
+      };
+    };
+    expect(await hardware('')).toEqual({
+      engine: 'sglang',
+      official: ['h100', 'mi355x'],
+      overlay: ['h100', 'mi355x'],
+    });
+    expect(await hardware('&engine=vllm')).toEqual({
+      engine: 'vllm',
+      official: ['b300', 'h100', 'h200'],
+      overlay: ['b300', 'h100', 'h200'],
+    });
+    const invalid = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&engine=vllm'),
+    );
+    expect(invalid.status).toBe(400);
+    const invalidBody = await invalid.json();
+    expect(invalidBody.param).toBe('engine');
   });
 
   it('resolves the fixed-sequence statistic and rejects unknown values', async () => {
@@ -653,12 +741,13 @@ describe('GET /api/v1/views/inference', () => {
   ])('accepts %s without fabricating published results', async (model, dbKey) => {
     mockGetLatestBenchmarks.mockResolvedValue([]);
     const res = await GET(
-      request(`/api/v1/views/inference?model=${model}&sequence=agentic-traces`),
+      request(`/api/v1/views/inference?model=${model}&scenario=agentic-traces`),
     );
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.params.model).toBe(model);
     expect(body.params.sequence).toBe('agentic-traces');
+    expect(body.params.scenario).toBe('agentic-traces');
     expect(body.series).toEqual([]);
     expect(body.count).toBe(0);
     expect(mockGetLatestBenchmarks.mock.calls[0][1]).toEqual([dbKey]);

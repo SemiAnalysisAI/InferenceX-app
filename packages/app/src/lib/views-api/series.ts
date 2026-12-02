@@ -1,4 +1,4 @@
-import { GPU_VENDORS, rowToSequence } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDORS, rowToScenario } from '@semianalysisai/inferencex-constants';
 
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import {
@@ -25,6 +25,7 @@ import type {
   InferenceData,
   TokenRevenuePricing,
 } from '@/components/inference/types';
+import { hasPowerRoleData } from '@/components/inference/powerx/powerx-role';
 import { partitionChartDataByLimits } from '@/components/inference/utils';
 import {
   bestSeriesPerSkuOnce,
@@ -59,7 +60,7 @@ import {
   hardwareKeyMatchesBase,
 } from '@/lib/catalog/constants';
 
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { hardwareLegendLabel, unitFromLabel } from '@/lib/views-api/legend';
@@ -81,7 +82,7 @@ import {
 export type SeriesXMode = 'interactivity' | 'ttft' | 'e2e' | 'e2e-normalized-interactivity';
 
 export interface InferenceSeriesOptions {
-  readonly sequence: Sequence;
+  readonly sequence: Scenario;
   /** Latency percentile for agentic x fields (`p75` | `p90`). */
   readonly percentile: string;
   /** Resolved precisions (already defaulted by the route). */
@@ -193,6 +194,8 @@ export interface InferenceSeriesResult {
   readonly xAxis: { mode: SeriesXMode; field: string; label: string; statistic: string };
   /** Scoped observed points before frontier/best-only pruning; not a public raw-row payload. */
   readonly observedPoints: readonly InferenceData[];
+  /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
+  readonly roleSplit: boolean;
   readonly count: number;
 }
 
@@ -257,7 +260,7 @@ export function buildInferenceSeries(
   options: InferenceSeriesOptions,
 ): InferenceSeriesResult {
   const {
-    sequence,
+    sequence: scenario,
     percentile,
     precisions,
     metricConfigKey,
@@ -271,10 +274,10 @@ export function buildInferenceSeries(
 
   const metricKey = metricConfigKey.slice(2) as MetricKey;
   const registryEntry = METRIC_REGISTRY[metricKey];
-  const isAgentic = sequence === Sequence.AgenticTraces;
+  const isAgentic = scenario === Scenario.AgenticTraces;
 
   // 1. Scope rows to the sequence and keep only each series' newest run.
-  const seqRows = rows.filter((row) => rowToSequence(row) === sequence);
+  const seqRows = rows.filter((row) => rowToScenario(row) === scenario);
   const deduped = dedupeRowsToLatestPerConfig([...seqRows]);
 
   // 3. Pick the chart definition for the x mode (index order matches
@@ -464,7 +467,7 @@ export function buildInferenceSeries(
         }),
       ),
       bestPerSku: seriesIsBest,
-      ...(powerRole && pool ? { powerRole: pool } : {}),
+      ...(pool ? { powerRole: pool } : {}),
       points: kept
         .toSorted((a, b) => a.x - b.x)
         .map((point) => {
@@ -551,11 +554,14 @@ export function buildInferenceSeries(
     series,
     ...(roleAggregated ? { roleAggregated } : {}),
     ...(tableRows === undefined ? {} : { tableRows }),
-    hardware: series.map((entry) => ({
-      key: entry.hwKey,
-      label: entry.label,
-      ...(entry.vendor ? { vendor: entry.vendor } : {}),
-    })),
+    // One entry per chip: its pool series under a role sit next to each other.
+    hardware: series
+      .filter((entry, index) => entry.hwKey !== series[index - 1]?.hwKey)
+      .map((entry) => ({
+        key: entry.hwKey,
+        label: entry.label,
+        ...(entry.vendor ? { vendor: entry.vendor } : {}),
+      })),
     frontier: { direction: frontierDirection, points: frontierPoints.size },
     metric: {
       key: metricKey,
@@ -586,6 +592,7 @@ export function buildInferenceSeries(
             ),
     },
     observedPoints: observed,
+    roleSplit: scoped.some(hasPowerRoleData),
     count,
   };
 }
@@ -596,13 +603,10 @@ function aggregatedEntries(
   best: boolean,
   bestHwKeys: ReadonlySet<string>,
 ): InferenceRoleAggregatedEntry[] {
-  const byHwKey = new Map<string, InferenceData[]>();
-  for (const point of points) {
-    if (best && bestHwKeys.size > 0 && !bestHwKeys.has(point.hwKey)) continue;
-    const bucket = byHwKey.get(point.hwKey);
-    if (bucket) bucket.push(point);
-    else byHwKey.set(point.hwKey, [point]);
-  }
+  const byHwKey = Map.groupBy(
+    best && bestHwKeys.size > 0 ? points.filter((point) => bestHwKeys.has(point.hwKey)) : points,
+    (point) => point.hwKey,
+  );
   return [...byHwKey.entries()]
     .toSorted(([a], [b]) => getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b))
     .map(([hwKey, rows]) => ({

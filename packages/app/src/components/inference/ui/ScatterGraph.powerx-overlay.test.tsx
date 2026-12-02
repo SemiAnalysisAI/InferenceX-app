@@ -139,6 +139,22 @@ const rolePoint = (x: number, run_url?: string): InferenceData[] => {
 const variantOf = (d: InferenceData) => d.powerVariant?.id ?? '';
 
 describe('PowerX GPU role on the main chart', () => {
+  it('shades no headroom under a role: a pool has no P90 of its own', () => {
+    inferenceState.current = {
+      ...baseInferenceState(),
+      selectedYAxisMetric: 'y_measuredPowerPercentTdp',
+      powerCompare: 'roles',
+      powerRole: 'decode',
+    };
+    overlayState.current = baseOverlayState();
+    const { container, unmount } = mountChart({
+      chartDefinition: chartDefinitions[0],
+      data: [tdpPoint(10, 600, 650), tdpPoint(20, 500, 560), tdpPoint(40, 400, 450)],
+    });
+    expect(container.querySelectorAll('[data-testid="headroom-band"]')).toHaveLength(0);
+    unmount();
+  });
+
   it('draws only the pool the role reads and lists aggregated chips dimmed, keyed by that pool', () => {
     const runUrl = 'https://github.com/o/r/actions/runs/123';
     inferenceState.current = {

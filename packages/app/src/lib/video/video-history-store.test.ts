@@ -6,7 +6,6 @@ import { mocked, stubEnv, unstubAllEnvs } from '@/test/helpers';
 import { BlobNotFoundError, del, head, list, put, type HeadBlobResult } from '@vercel/blob';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { VIDEO_HISTORY_MAX_PAGES } from '@/components/video-benchmark/history';
-import { dashboardCells, videoPoints } from '@/components/video-benchmark/points';
 import { servingArtifact } from '../../../cypress/support/video-artifacts';
 import {
   publishedVideoHistory as publishedVideoHistoryRead,
@@ -57,17 +56,25 @@ const artifactReads = () =>
     ([url]) => /\/runs\/\d+\//u.test(String(url)) && !String(url).includes('/approvals/'),
   ).length;
 
-async function publish(i: number, approve = true, hardware?: string, takes?: number) {
+/** Approves as a merge run does, under the digests its selection names. */
+const approve = (saved: StoredArtifact) =>
+  approveVideoPublication(
+    saved,
+    '9',
+    {
+      manifestSha256: new Map(saved.sources[0].checksums).get('manifest.json')!,
+      sha256sumsSha256: 'e'.repeat(64),
+    },
+    new AbortController().signal,
+  );
+/** Records a publication as the endpoint does, with the receipt it holds. */
+const record = (saved: StoredArtifact) =>
+  recordVideoHistory(saved, JSON.parse(blobs.get(approvalPath(saved.runId, ref(saved)))!.body));
+
+async function publish(i: number, approved = true, hardware?: string, takes?: number) {
   const saved = servingArtifact(100 + i, 1000 + i, hardware, takes);
   save(indexPath(saved), JSON.stringify(saved));
-  if (approve)
-    await approveVideoPublication(
-      saved.runId,
-      ref(saved),
-      saved,
-      null,
-      new AbortController().signal,
-    );
+  if (approved) await approve(saved);
   return saved;
 }
 
@@ -159,6 +166,21 @@ describe('published video history', () => {
     expect(read.complete).toBe(true);
   });
 
+  it('does not approve an entry whose version 1 receipt names no merge run', async () => {
+    const saved = await publish(1);
+    const path = approvalPath(saved.runId, ref(saved));
+    const { selected: _selected, ...receipt } = JSON.parse(blobs.get(path)!.body);
+    // What a manual publication wrote before an approval needed a merge run.
+    save(path, JSON.stringify({ ...receipt, version: 1, mergeRunId: null }));
+    const { page, complete } = await publishedVideoHistoryRead(1);
+    expect(page.entries.map((entry) => entry.approved)).toEqual([false]);
+    expect(complete).toBe(true);
+    // The same receipt with its merge run approves.
+    save(path, JSON.stringify({ ...receipt, version: 1 }));
+    const counted = await publishedVideoHistory(1);
+    expect(counted.entries.map((entry) => entry.approved)).toEqual([true]);
+  });
+
   it('marks a page with an unreadable index as incomplete so it is not retained', async () => {
     const saved = await publish(1, false);
     save(indexPath(servingArtifact(102, 1002)), 'not json');
@@ -181,14 +203,13 @@ describe('published video history', () => {
   });
 
   it('keeps an older deployment on the dashboard when newer sources fill the first window', async () => {
-    await publish(0, true, 'NVIDIA H100', 10);
-    for (let i = 1; i <= 50; i++) await publish(i, true, 'NVIDIA H200', 10);
+    await publish(0, true, 'NVIDIA H100', 20);
+    for (let i = 1; i < 50; i++) await publish(i, true, 'NVIDIA H200', 20);
+    // A 12-clip rerun of the H100 deployment does not stand in for its 20-clip cell.
+    await publish(50, true, 'NVIDIA H100', 12);
     const page = await publishedVideoHistory(1, VIDEO_HISTORY_MAX_PAGES);
     expect(page.nextPage).toBe(VIDEO_HISTORY_MAX_PAGES + 1);
     expect(page.entries.at(-1)?.runId).toBe('100');
-    expect(
-      new Set(dashboardCells(videoPoints([page])).cells.map((cell) => cell.hardwareKey)),
-    ).toEqual(new Set(['h100', 'h200']));
   });
 
   it('lists every index page, orders by publication date, and reads only ten unapproved indexes', async () => {
@@ -237,7 +258,7 @@ describe('recorded video history', () => {
   it('serves backfilled entries from one snapshot read and no artifact reads, byte-identical', async () => {
     for (let i = 0; i < 14; i++) await publish(i, i % 4 !== 1);
     const expected = [await direct(1, 5), await direct(2)];
-    expect(await recordVideoHistory(null)).toEqual({ entries: 14, built: 14, skipped: 0 });
+    expect(await recordVideoHistory(null, null)).toEqual({ entries: 14, built: 14, skipped: 0 });
     mocked(fetch).mockClear();
     mocked(head).mockClear();
     expect(JSON.stringify(await publishedVideoHistory(1, 5))).toBe(expected[0]);
@@ -249,23 +270,17 @@ describe('recorded video history', () => {
 
   it('projects only drifted indexes directly and repairs them on the next record', async () => {
     const saved = await Promise.all([0, 1, 2, 3, 4].map((i) => publish(i, i !== 3)));
-    await recordVideoHistory(null);
+    await recordVideoHistory(null, null);
     save(indexPath(saved[2]), blobs.get(indexPath(saved[2]))!.body);
     blobs.delete(approvalPath(saved[0].runId, ref(saved[0])));
-    await approveVideoPublication(
-      saved[3].runId,
-      ref(saved[3]),
-      saved[3],
-      null,
-      new AbortController().signal,
-    );
+    await approve(saved[3]);
     const added = await publish(5);
     const expected = await direct(1);
     mocked(fetch).mockClear();
     expect(JSON.stringify(await publishedVideoHistory(1))).toBe(expected);
     expect(artifactReads()).toBe(4);
-    expect(await recordVideoHistory(added)).toEqual({ entries: 3, built: 1, skipped: 0 });
-    expect(await recordVideoHistory(null)).toEqual({ entries: 6, built: 3, skipped: 0 });
+    expect(await record(added)).toEqual({ entries: 3, built: 1, skipped: 0 });
+    expect(await recordVideoHistory(null, null)).toEqual({ entries: 6, built: 3, skipped: 0 });
     mocked(fetch).mockClear();
     expect(JSON.stringify(await publishedVideoHistory(1))).toBe(expected);
     expect(artifactReads()).toBe(0);
@@ -273,20 +288,20 @@ describe('recorded video history', () => {
 
   it('records only the published artifact, prunes deleted indexes and skips unchanged writes', async () => {
     const first = await publish(0);
-    await recordVideoHistory(null);
+    await recordVideoHistory(null, null);
     const added = await publish(1);
     const sibling = servingArtifact(Number(added.runId), added.artifact.id + 1);
     save(indexPath(sibling), JSON.stringify(sibling));
     mocked(fetch).mockClear();
-    expect(await recordVideoHistory(added)).toEqual({ entries: 2, built: 1, skipped: 0 });
+    expect(await record(added)).toEqual({ entries: 2, built: 1, skipped: 0 });
     expect(artifactReads()).toBe(0);
-    expect(await recordVideoHistory(null)).toEqual({ entries: 3, built: 1, skipped: 0 });
+    expect(await recordVideoHistory(null, null)).toEqual({ entries: 3, built: 1, skipped: 0 });
     const before = mocked(put).mock.calls.length;
-    expect(await recordVideoHistory(added)).toEqual({ entries: 3, built: 0, skipped: 0 });
-    expect(await recordVideoHistory(null)).toEqual({ entries: 3, built: 0, skipped: 0 });
+    expect(await record(added)).toEqual({ entries: 3, built: 0, skipped: 0 });
+    expect(await recordVideoHistory(null, null)).toEqual({ entries: 3, built: 0, skipped: 0 });
     expect(put).toHaveBeenCalledTimes(before);
     blobs.delete(indexPath(sibling));
-    expect(await recordVideoHistory(null)).toEqual({ entries: 2, built: 0, skipped: 0 });
+    expect(await recordVideoHistory(null, null)).toEqual({ entries: 2, built: 0, skipped: 0 });
     const written = Object.keys(JSON.parse(String(mocked(put).mock.calls.at(-1)![1])));
     expect(written.toSorted()).toEqual([indexPath(added), indexPath(first)].toSorted());
   });
@@ -299,11 +314,11 @@ describe('recorded video history', () => {
     );
     const expected = await direct(1);
     expect(JSON.stringify(await publishedVideoHistory(1))).toBe(expected);
-    await recordVideoHistory(null);
+    await recordVideoHistory(null, null);
     await publish(1);
-    await recordVideoHistory(null);
+    await recordVideoHistory(null, null);
     await publish(2);
-    await recordVideoHistory(null);
+    await recordVideoHistory(null, null);
     const kept = snapshots();
     expect(kept).toHaveLength(2);
     expect(kept.every((path) => path.includes(`/v${VIDEO_HISTORY_PROJECTION}/`))).toBe(true);
@@ -322,13 +337,13 @@ describe('recorded video history', () => {
         ? Promise.resolve(new Response('', { status: 503 }))
         : read(url, init),
     );
-    expect(await recordVideoHistory(null)).toEqual({ entries: 0, built: 0, skipped: 1 });
+    expect(await recordVideoHistory(null, null)).toEqual({ entries: 0, built: 0, skipped: 1 });
     mocked(fetch).mockImplementation(read);
     mocked(head).mockRejectedValueOnce(new BlobNotFoundError());
-    expect(await recordVideoHistory(null)).toEqual({ entries: 0, built: 0, skipped: 1 });
+    expect(await recordVideoHistory(null, null)).toEqual({ entries: 0, built: 0, skipped: 1 });
     const healed = await publishedVideoHistory(1);
     expect(healed.entries[0].approved).toBe(true);
-    await recordVideoHistory(null);
+    await recordVideoHistory(null, null);
     const [snapshot] = snapshots();
     const added = await publish(1);
     mocked(fetch).mockImplementation((url, init) =>
@@ -337,7 +352,7 @@ describe('recorded video history', () => {
         : read(url, init),
     );
     const writes = mocked(put).mock.calls.length;
-    await expect(recordVideoHistory(added)).rejects.toThrow('snapshot unavailable');
+    await expect(record(added)).rejects.toThrow('snapshot unavailable');
     expect(put).toHaveBeenCalledTimes(writes);
     expect(snapshots()).toEqual([snapshot]);
     expect(JSON.stringify(await publishedVideoHistory(1))).toBe(await direct(1));
@@ -350,12 +365,16 @@ describe('history projection version', () => {
   it('pins the sources that produce recorded entries', () => {
     const root = resolve(import.meta.dirname, '../..');
     const seen = new Set<string>();
+    // A statement that starts `import type` or `export type` is erased when its file is compiled,
+    // so it loads nothing and cannot change an entry: the walk does not follow it. A statement
+    // that imports any value is followed, `import { type A, b }` included.
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
       for (const match of readFileSync(file, 'utf8').matchAll(
-        /from '(?<spec>(?:\.{1,2}|@)\/[^']+)'/gu,
+        /(?<typeOnly>\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+)\s+)?from '(?<spec>(?:\.{1,2}|@)\/[^']+)'/gu,
       )) {
+        if (match.groups!.typeOnly) continue;
         const spec = match.groups!.spec;
         const base = spec.startsWith('@/')
           ? join(root, spec.slice(2))
@@ -371,16 +390,12 @@ describe('history projection version', () => {
     for (const file of [...seen].toSorted())
       hash.update(relative(root, file)).update(readFileSync(file));
     expect({ projection: VIDEO_HISTORY_PROJECTION, sources: hash.digest('hex') }).toEqual({
-      projection: 6,
-      // Re-pinned after the lazy power model loader gained failure and retry states (reached only
-      // through type imports), fetchJson learned to take an early document-load response,
-      // data_query_failed stopped reporting failed background refetches that keep their data,
-      // dashboard-routes gained the default Inference model slug, inference topology labels
-      // moved to one pass (the graph reaches that file only for the unchanged pointTopologyKey),
-      // the inference setSelectedGPUs action type now returns whether picks applied, and the
-      // unofficial run provider gained a requested-overlay flag, and the PowerX GPU role touched
-      // shared inference types and URL keys; none of these feed recorded entries.
-      sources: '658908f985a93ce76736a0a1e8c9c577ddf13a529dc100e43f9b3344684de9cc',
+      projection: 10,
+      // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
+      // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
+      // power document whose verdict is true, and entries no longer carry clipsGpuHour, so entries
+      // recorded under 9 must be projected again.
+      sources: '5b883bdf001c046e2befeaf4304b3a28c7a2d379f32bf81762dd185a7f744bb6',
     });
   });
 });

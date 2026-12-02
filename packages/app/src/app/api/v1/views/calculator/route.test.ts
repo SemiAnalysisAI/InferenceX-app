@@ -31,7 +31,7 @@ import { interpolateForGPU } from '@/components/calculator/interpolation';
 import { buildGpuGroups } from '@/components/calculator/throughput-data';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
-import { Percentile, Sequence } from '@/lib/catalog/data-mappings';
+import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 
 import { GET } from './route';
 
@@ -96,6 +96,36 @@ beforeEach(() => {
   mockUnofficial.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
 
+const kimiCalculatorRows = (
+  hardware: string,
+  framework: string,
+  extra: Partial<BenchmarkRow> = {},
+) =>
+  FIXTURE_ROWS.map((row) => ({
+    ...row,
+    model: 'kimik3.1',
+    hardware,
+    framework,
+    ...extra,
+  }));
+const ENGINE_RUN_URL = 'https://github.com/org/repo/actions/runs/999';
+const engineHardwareFor = async (query: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/calculator?model=Kimi-K3.1-Pro&sequence=1k/1k&unofficialrun=999${query}`,
+    ),
+  );
+  const body = await response.json();
+  return {
+    status: response.status,
+    engine: body.params?.engine,
+    param: body.param,
+    hardware: [
+      ...new Set((body.hardware ?? []).map((entry: { hwKey: string }) => entry.hwKey)),
+    ].toSorted(),
+  };
+};
+
 describe('GET /api/v1/views/calculator', () => {
   it('rejects an unknown mode with the allowed values', async () => {
     const response = await GET(
@@ -114,6 +144,33 @@ describe('GET /api/v1/views/calculator', () => {
     const responseBody = await response.json();
     expect(responseBody.param).toBe('model');
   });
+
+  it('answers scenario and the older sequence parameter identically, echoing both names', async () => {
+    const [fromScenario, fromSequence, fromBoth] = await Promise.all(
+      ['scenario=1k/1k', 'sequence=1k/1k', 'scenario=1k-1k&sequence=agentic'].map(async (query) => {
+        const response = await GET(
+          request(`/api/v1/views/calculator?model=DeepSeek-V4-Pro&${query}`),
+        );
+        return response.json();
+      }),
+    );
+    expect(fromScenario.params).toMatchObject({ scenario: '1k/1k', sequence: '1k/1k' });
+    expect(fromScenario.hardware.length).toBeGreaterThan(0);
+    expect(fromSequence).toEqual(fromScenario);
+    expect(fromBoth).toEqual(fromScenario);
+  });
+
+  it.each(['scenario', 'sequence'])(
+    'names %s in the error when that parameter carries an unknown workload',
+    async (param) => {
+      const response = await GET(
+        request(`/api/v1/views/calculator?model=DeepSeek-V4-Pro&${param}=16k/1k`),
+      );
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.param).toBe(param);
+    },
+  );
 
   it('interpolates each hardware group at the target (parity with interpolateForGPU)', async () => {
     const response = await GET(
@@ -147,7 +204,7 @@ describe('GET /api/v1/views/calculator', () => {
     expect(entry.fleet).toBeUndefined();
 
     const { grouped } = buildGpuGroups(toCalculatorBenchmarkRows(FIXTURE_ROWS, '1k/1k'), {
-      sequence: Sequence.OneK_OneK,
+      sequence: Scenario.OneK_OneK,
       precisions: ['fp4'],
       percentile: Percentile.P90,
       tokenType: 'total',
@@ -164,6 +221,53 @@ describe('GET /api/v1/views/calculator', () => {
     expect(entry.cost.total).toBeCloseTo(expected!.cost, 10);
     expect(entry.tpPerMw).toBeCloseTo(expected!.tpPerMw, 10);
     expect(entry.concurrency).toBe(expected!.concurrency);
+  });
+
+  describe('engine', () => {
+    beforeEach(() => {
+      mockGetLatestBenchmarks.mockResolvedValue([
+        ...kimiCalculatorRows('b200', 'vllm', { spec_method: 'mtp' }),
+        ...kimiCalculatorRows('h200', 'dynamo-sglang', { spec_method: 'draft_model' }),
+        ...kimiCalculatorRows('mi355x', 'tokenspeed', { spec_method: 'mtp' }),
+      ]);
+      mockUnofficial.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            ...kimiCalculatorRows('b300', 'vllm', { run_url: ENGINE_RUN_URL }),
+            ...kimiCalculatorRows('gb200', 'infera-sglang', { run_url: ENGINE_RUN_URL }),
+          ],
+          evaluations: [],
+        }),
+      );
+    });
+
+    it('defaults Kimi K3.1 Pro to the SGLang graph, official and overlay rows alike', async () => {
+      expect(await engineHardwareFor('')).toEqual({
+        status: 200,
+        engine: 'sglang',
+        param: undefined,
+        hardware: [
+          'gb200_infera-sglang',
+          'h200_dynamo-sglang_draft_model',
+          'mi355x_tokenspeed_mtp',
+        ],
+      });
+    });
+
+    it('keeps only vLLM and other engines for engine=vllm', async () => {
+      expect(await engineHardwareFor('&engine=vllm')).toEqual({
+        status: 200,
+        engine: 'vllm',
+        param: undefined,
+        hardware: ['b200_vllm_mtp', 'b300_vllm', 'mi355x_tokenspeed_mtp'],
+      });
+    });
+
+    it('rejects an unknown engine', async () => {
+      const result = await engineHardwareFor('&engine=trt');
+      expect(result.status).toBe(400);
+      expect(result.param).toBe('engine');
+    });
   });
 
   describe('chipBasis', () => {
@@ -212,7 +316,7 @@ describe('GET /api/v1/views/calculator', () => {
         expect(body.params.chipBasis).toBe(chipBasis);
         const [entry] = body.hardware;
         const { grouped } = buildGpuGroups(toCalculatorBenchmarkRows(DISAGG_ROWS, '1k/1k'), {
-          sequence: Sequence.OneK_OneK,
+          sequence: Scenario.OneK_OneK,
           precisions: ['fp4'],
           percentile: Percentile.P90,
           tokenType: 'output',

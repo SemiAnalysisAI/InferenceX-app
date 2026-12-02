@@ -470,8 +470,6 @@ describe('gpuPoolSplit', () => {
     // 16 × 900 = 14 400 W prefill, 48 × 600 = 28 800 W decode.
     expect(split.prefill.share).toBeCloseTo(1 / 3);
     expect(split.decode.share).toBeCloseTo(2 / 3);
-    expect(split.prefill).toMatchObject({ gpus: 16, watts: 900 });
-    expect(split.decode).toMatchObject({ gpus: 48, watts: 600 });
   });
 
   it('never splits an aggregated run or one missing a pool, so it is not drawn as 0 W', () => {

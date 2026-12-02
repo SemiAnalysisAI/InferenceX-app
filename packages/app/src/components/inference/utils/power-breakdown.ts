@@ -158,10 +158,7 @@ export interface PowerLayerHighlight {
 
 export type PowerLayerTarget = Pick<PowerLayerHighlight, 'band' | 'category'>;
 
-export const bandTarget = (band: PowerBand): PowerLayerTarget => ({
-  band,
-  category: null,
-});
+export const bandTarget = (band: PowerBand): PowerLayerTarget => ({ band, category: null });
 
 export const partTarget = (category: SystemPowerCategory): PowerLayerTarget => ({
   band: powerBandOf(category),
@@ -262,11 +259,7 @@ export function powerBreakdownInteractivity(
       value: (point) => point[field as keyof InferenceData] as number | undefined,
     };
   }
-  return {
-    field: 'median_intvty',
-    fromChart: false,
-    value: (point) => point.median_intvty,
-  };
+  return { field: 'median_intvty', fromChart: false, value: (point) => point.median_intvty };
 }
 
 function powerBreakdownForPoint(
@@ -317,10 +310,7 @@ export function buildPowerBreakdowns(
   for (const point of observedPoints(points)) {
     const breakdown = powerBreakdownForPoint(
       point,
-      configs.get(equalServiceSourceKey(point)) ?? {
-        key: equalServiceSourceKey(point),
-        label: '',
-      },
+      configs.get(equalServiceSourceKey(point)) ?? { key: equalServiceSourceKey(point), label: '' },
       interactivity,
     );
     if (!breakdown) continue;
@@ -877,21 +867,8 @@ export function gpuPoolSegments(
   });
 }
 
-/** How a role other than All draws a pool: its own pool shown, the other dimmed. */
-export type GpuPoolEmphasis = 'shown' | 'dimmed';
-
-export function gpuPoolEmphasis(pools: readonly GpuPool[], pool: GpuPool): GpuPoolEmphasis {
-  return pools.includes(pool) ? 'shown' : 'dimmed';
-}
-
 /** A dimmed pool keeps this share of its layer's fill. */
 export const GPU_POOL_DIMMED_OPACITY = 0.3;
-
-/** Pool outlines match the chart's role dashes: prefill dashed, decode dotted. */
-export const GPU_POOL_DASH: Record<GpuPool, string> = {
-  prefill: '7 3',
-  decode: '2 3',
-};
 
 /**
  * The parts list under a GPU role: the GPU row becomes one row per pool (prefill, then

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: 'InferenceX CI source run ID to publish explicitly'
+        description: 'InferenceX CI source run ID whose already approved artifacts are republished (quality, renditions). A manual run never approves.'
         type: string
         required: false
       backfill_renditions:
@@ -20,11 +20,12 @@ permissions:
 jobs:
   publish:
     name: 'Publish H3 media'
-    if: github.repository == 'SemiAnalysisAI/InferenceX-app' && !inputs.backfill_renditions && (github.event_name == 'workflow_dispatch' || (github.event.client_payload.source_run_id && github.event.client_payload.merge_run_id))
-    # Only publication is serialized. A group keeps one pending run and cancels older ones, so
-    # encodes must stay outside it; immutable uploads make concurrent rendition jobs safe.
+    # A dispatch that names no source run is never skipped: it fails in the step below.
+    if: github.repository == 'SemiAnalysisAI/InferenceX-app' && !inputs.backfill_renditions
+    # Keep distinct publication dispatches queued while the shared History snapshot is written.
     concurrency:
       group: h3-media-publication
+      queue: max
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -39,14 +40,11 @@ jobs:
         env:
           H3_RUN_ID: ${{ inputs.run_id || github.event.client_payload.source_run_id }}
           H3_MERGE_RUN_ID: ${{ github.event.client_payload.merge_run_id }}
-          H3_PUBLICATION_EVENT: ${{ github.event_name }}
+          H3_SELECTION_ARTIFACT_ID: ${{ github.event.client_payload.selection_artifact_id }}
           INFERENCEX_APP_URL: ${{ vars.APP_URL }}
           INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
           VERCEL_PROTECTION_BYPASS_SECRET: ${{ secrets.VERCEL_PROTECTION_BYPASS_SECRET }}
-        run: |
-          : "${INFERENCEX_APP_URL:?APP_URL repository variable is not set}"
-          : "${INVALIDATE_SECRET:?VERCEL_INVALIDATE_SECRET is not set}"
-          bun packages/app/scripts/warm-video-results.ts
+        run: bun packages/app/scripts/warm-video-results.ts
 
   renditions:
     name: 'Encode web playback renditions'

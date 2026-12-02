@@ -11,6 +11,7 @@ import {
 } from '@/lib/power/power-basis';
 
 import { getMeasuredMetricConfig } from '../measured-metric-config';
+import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import type { InferenceData, PowerCompare, PowerRole, PowerVariant } from '../types';
 
 export const POWER_COMPARE_MODES = [
@@ -55,7 +56,7 @@ function fieldSeries(variant: PowerVariant, field: PowerSeriesField): PowerCompa
  * % of TDP of one GPU pool, from the pool's average draw: the row's whole-deployment
  * % of TDP scaled by the pool's W over the all-GPU W (TDP is per GPU, so the ratio holds).
  */
-export function poolPercentTdp(
+function poolPercentTdp(
   point: Pick<InferenceData, 'measuredPowerPercentTdp' | 'measuredAvgPower'>,
   poolWatts: { y: number; roof: boolean } | undefined,
 ): { y: number; roof: boolean } | undefined {
@@ -76,12 +77,6 @@ const ROLE_ENERGY_FIELDS: Record<PowerRole, PowerSeriesField> = {
   all: 'measuredJPerOutputToken',
   prefill: 'reconstructedPrefillJPerOutputToken',
   decode: 'measuredDecodeJPerOutputToken',
-};
-
-const ROLE_LABELS: Record<PowerRole, { en: string; zh: string }> = {
-  all: { en: 'All GPUs', zh: '全部 GPU' },
-  prefill: { en: 'Prefill GPUs', zh: '预填充 GPU' },
-  decode: { en: 'Decode GPUs', zh: '解码 GPU' },
 };
 
 const VARIANT_DASH: Record<string, string> = {
@@ -106,7 +101,7 @@ function boundaryQuantity(metric: string, basis: PowerBasis): PowerQuantity | nu
 
 export function powerCompareBase(metric: string, mode: PowerCompare): PowerVariant | null {
   const config = getMeasuredMetricConfig(metric);
-  // The Where view's breakdown stacks are panels, not sibling series on the chart.
+  // The Breakdown view's breakdown stacks are panels, not sibling series on the chart.
   if (!config || mode === 'none' || mode === 'breakdown') return null;
   if (mode === 'boundaries' || mode === 'provisioned' || mode === 'all') {
     return boundaryQuantity(metric, config.basis) ? { kind: 'basis', id: config.basis } : null;
@@ -240,7 +235,9 @@ export function powerVariantLabel(
 ): string {
   return variant.kind === 'basis'
     ? powerBasisLabel(variant.id, locale, style)
-    : ROLE_LABELS[variant.id][locale];
+    : variant.id === 'all'
+      ? POWERX_VOCAB[locale].roles.all
+      : POWERX_VOCAB[locale].pools[variant.id];
 }
 
 // Same names as the boundary control and legend; only the TDP boundary is abbreviated.

@@ -2,21 +2,29 @@
 
 import * as d3 from 'd3';
 import { Pin } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useInferenceAnalyticsContext } from '@/components/inference/InferenceContext';
+import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
+import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
+import { EmptyState } from '@/components/ui/empty-state';
 import { track } from '@/lib/analytics/analytics';
+import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
-import { ChartHoverCardBody } from '@/components/ui/chart-hover-card';
-import { rangeProgressStyle } from '@/components/ui/control-styles';
+import {
+  createLogoWatermark,
+  createUnofficialWatermark,
+  positionUnofficialWatermarkImage,
+} from '@/lib/d3-chart/watermark';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { getDomainAwareChartWatermark } from '@/lib/runtime/unofficial-domain';
 import { cn } from '@/lib/shared/utils';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import type { AggDataEntry, InferenceData } from '../types';
-import { swatchStyle } from './power-layer-style';
+import { layerStyle, swatchStyle } from './power-layer-style';
 import { usePowerLayerHighlight } from './power-layer-highlight';
 import {
   bandPartsAt,
@@ -29,7 +37,6 @@ import {
   defaultComparisonInteractivity,
   GPU_POOL_DIMMED_OPACITY,
   GPU_POOLS,
-  gpuPoolEmphasis,
   gpuPoolSegments,
   type GpuPool,
   type GpuPoolSegment,
@@ -39,6 +46,7 @@ import {
   powerLayerEmphasis,
   type PowerBand,
   type PowerBreakdownDisplaySeries,
+  type PowerBreakdownPoint,
   type PowerComparedPoints,
   type PowerLayerHighlight,
   type SystemPowerCategory,
@@ -48,27 +56,26 @@ import { formatInteractivity } from '../utils/interactivity-format';
 import { PowerBasisPill } from '../powerx/PowerBasisPill';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
+import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import {
   usePowerXCompareTarget,
   usePowerXIncludeFacility,
   usePowerXSurface,
-  useSetPowerXCompareTarget,
 } from './powerx-surface';
 
 const STRINGS = {
   en: {
-    target: 'Interactivity',
-    unit: 'tok/s/user',
     at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     gpuShare: (pct: string) => `GPU ${pct}`,
     outOfRange: (labels: string) => `Not benchmarked near this interactivity: ${labels}`,
     measured: 'Measured',
     modeled: 'Modeled (hatched)',
-    pinned: 'Pinned',
-    pinnedPoint: (conc: number) => `Pinned to c${conc} · click to follow the slider`,
-    comparedAt: (x: string, slider: string) =>
-      `Compared at ${x} tok/s/user · slider at ${slider} tok/s/user`,
+    pinnedPoint: (conc: number) => `Pinned to c${conc} · click to follow Compare At`,
+    comparedAt: (x: string, at: string) =>
+      `Pinned point at ${x} tok/s/user · Compare At ${at} tok/s/user`,
     legend: 'Power layers',
+    key: 'Key',
+    unpin: 'Follow Compare At again',
     ofTotal: 'of total',
     bands: {
       gpu: 'GPU',
@@ -78,7 +85,7 @@ const STRINGS = {
       network: 'Network share',
       facility: 'Facility (PUE)',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: 'Prefill GPUs', decode: 'Decode GPUs' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.en.pools,
     poolShare: (prefill: string, decode: string) => `Prefill ${prefill} · Decode ${decode}`,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     aggregated: 'Aggregated',
@@ -91,7 +98,7 @@ const STRINGS = {
     perGpu: 'W per GPU, all-in',
     perGpuIt: 'W per GPU, IT (no PUE)',
     itSubtotal: (watts: string) => `IT ${watts} W`,
-    empty: 'No chip has a benchmark point near this interactivity',
+    empty: 'No GPU has a benchmark point near Compare At',
     noModel: (labels: string) =>
       `Not shown: ${labels}. Its GPU power is measured, but there is no whole-system model for this setup yet.`,
     categories: {
@@ -110,18 +117,16 @@ const STRINGS = {
     } satisfies Record<SystemPowerCategory, string>,
   },
   zh: {
-    target: '交互性',
-    unit: 'tok/s/user',
     at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     gpuShare: (pct: string) => `GPU ${pct}`,
     outOfRange: (labels: string) => `未在该交互性附近测试：${labels}`,
     measured: '实测',
     modeled: '建模（斜线）',
-    pinned: '已固定',
-    pinnedPoint: (conc: number) => `已固定在 c${conc} · 点击后跟随滑块`,
-    comparedAt: (x: string, slider: string) =>
-      `对比点 ${x} tok/s/user · 滑块位于 ${slider} tok/s/user`,
+    pinnedPoint: (conc: number) => `已固定在 c${conc} · 点击后跟随对比点`,
+    comparedAt: (x: string, at: string) => `固定点 ${x} tok/s/user · 对比点 ${at} tok/s/user`,
     legend: '功耗分层',
+    key: '图例',
+    unpin: '重新跟随对比点',
     ofTotal: '占总功耗',
     bands: {
       gpu: 'GPU',
@@ -131,7 +136,7 @@ const STRINGS = {
       network: '网络分摊',
       facility: '机房开销（PUE）',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: '预填充 GPU', decode: '解码 GPU' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.zh.pools,
     poolShare: (prefill: string, decode: string) => `预填充 ${prefill} · 解码 ${decode}`,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     aggregated: '聚合',
@@ -142,7 +147,7 @@ const STRINGS = {
     perGpu: '每 GPU 整体功耗（W）',
     perGpuIt: '每 GPU IT 功耗（W，不含 PUE）',
     itSubtotal: (watts: string) => `IT ${watts} W`,
-    empty: '没有芯片在该交互性附近有基准测试点',
+    empty: '没有 GPU 在对比点附近有基准测试点',
     noModel: (labels: string) => `未显示：${labels}。其 GPU 功耗为实测，但该配置暂无整机功耗模型。`,
     categories: {
       gpu: 'GPU',
@@ -163,32 +168,104 @@ const STRINGS = {
 
 const watts = d3.format(',.0f');
 const pct = d3.format('.0%');
-/** The slider, the rows and the drill-down print interactivity alike. */
+/** The rows and the drill-down print interactivity alike. */
 const rate = formatInteractivity;
-const SLIDER_STEPS = 200;
 const MIN_LABEL_SHARE = 0.08;
 
-/** One hue for the shared legend: the stack's steps and hatches on the muted foreground. */
+/** One hue for the shared legend: the layers are told apart by name, not by chip colour. */
 const LEGEND_COLOR = 'var(--muted-foreground)';
-/** The slider's accent, on the pin glyph and the pinned row's point so both read as "off the slider". */
+/** The pin accent, on the pin glyph and the pinned row's point so both read as "off Compare at". */
 export const PIN_ACCENT_CLASS = 'text-secondary dark:text-primary';
 
+/** A GPU pool's outline: prefill dashed, decode dotted, like the chart's role lines. */
+const poolOutline = (pool: GpuPool): React.CSSProperties => ({
+  borderStyle: pool === 'prefill' ? 'dashed' : 'dotted',
+  // Keep the fill out from under the border, or the gaps would not show.
+  backgroundClip: 'padding-box',
+});
+/** A tight background glow, so an in-bar number stays readable over a layer's hatch. */
+const LABEL_HALO = {
+  textShadow: Array.from({ length: 8 }, () => '0 0 2px var(--background)').join(', '),
+};
+
+/** One stacked segment: a layer (or a GPU pool) of one chip's bar. */
+interface Segment {
+  band: PowerBand;
+  pool: GpuPoolSegment | null;
+  watts: number;
+  dimmed: boolean;
+}
+
+/** Where a row's five parts sit: one line on desktop, a two-line card over its bar on phones. */
+const ROW_LAYOUT = {
+  desktop: {
+    row: 'grid-cols-subgrid gap-x-4 gap-y-1 py-1.5 sm:gap-y-0',
+    name: 'sm:col-start-1 sm:row-start-1',
+    point: 'sm:col-start-1 sm:row-start-2',
+    bar: 'h-7 sm:col-start-2 sm:row-span-2 sm:row-start-1',
+    total: 'sm:col-start-3 sm:row-start-1',
+    share: 'sm:col-start-3 sm:row-start-2',
+  },
+  compact: {
+    row: 'min-h-14 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-1',
+    name: 'col-start-1 row-start-1',
+    point: 'col-start-1 row-start-2',
+    bar: 'col-span-2 row-start-3 h-2',
+    total: 'col-start-2 row-start-1',
+    share: 'col-start-2 row-start-2',
+  },
+} as const;
+
+/** The plot side whose logo is the tables' 192 px: the chart logo is 0.6 of the shorter side. */
+const LOGO_PLOT = 320;
+
 /**
- * A GPU pool as a CSS box: the GPU layer's solid step, outlined dashed (prefill) or
- * dotted (decode) like the chart's role lines, and faded when the role leaves it out.
+ * The chart watermark on the rows, drawn by the charts' own functions at their opacity. It lies
+ * over the rows, as the bars would hide all but a strip of it. The logo (and the unofficial
+ * stamp's figure) is centred on the taller run of rows beside the open drill-down, which sits
+ * above it and carries its plot's own mark; the unofficial stamp repeats across every row.
  */
-export function gpuPoolSwatchStyle(
-  pool: GpuPool,
-  color: string,
-  dimmed: boolean,
-  highlight: PowerLayerHighlight | null = null,
-): React.CSSProperties {
-  const base = swatchStyle('gpu', color, highlight);
-  return {
-    ...base,
-    border: `1px ${pool === 'prefill' ? 'dashed' : 'dotted'} ${color}`,
-    opacity: Number(base.opacity ?? 1) * (dimmed ? GPU_POOL_DIMMED_OPACITY : 1),
-  };
+function RowsWatermark({ unofficial, openKey }: { unofficial: boolean; openKey: string | null }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const id = `power-chip-compare-${useId().replaceAll(/\W/gu, '')}`;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const draw = () => {
+      const svg = d3.select(node);
+      svg.selectAll('*').remove();
+      const { width, height } = node.getBoundingClientRect();
+      const open = node
+        .closest('ol')
+        ?.querySelector<HTMLElement>('[data-testid="power-chip-compare-drilldown"]');
+      const above = open ? open.offsetTop : height;
+      const below = open ? height - open.offsetTop - open.offsetHeight : 0;
+      const rows = { top: below > above ? height - below : 0, height: Math.max(above, below) };
+      const edges = { right: 0, bottom: 0, left: 0 };
+      const kind = getDomainAwareChartWatermark(getChartWatermark(unofficial), location.hostname);
+      if (kind === 'logo') {
+        const margin = {
+          ...edges,
+          top: rows.top + (rows.height - LOGO_PLOT) / 2,
+          left: (width - LOGO_PLOT) / 2,
+        };
+        const defs = svg.append('defs');
+        createLogoWatermark(svg, defs, width, height, LOGO_PLOT, LOGO_PLOT, margin, id);
+      } else if (kind === 'unofficial') {
+        createUnofficialWatermark(svg, svg.append('defs'), width, height, { ...edges, top: 0 }, id);
+        positionUnofficialWatermarkImage(svg, width, rows.height, { ...edges, top: rows.top });
+      }
+    };
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [unofficial, openKey, id]);
+  return (
+    <li aria-hidden className="pointer-events-none absolute inset-0 z-10">
+      <svg ref={ref} className="size-full" data-testid="power-chip-compare-watermark" />
+    </li>
+  );
 }
 
 export default function PowerChipCompare({
@@ -204,8 +281,8 @@ export default function PowerChipCompare({
   onLayerHighlight,
   comparedPoints = {},
   onUnpinComparedPoint,
-  onTargetChange,
   role = 'all',
+  highContrastKeys,
 }: {
   data: InferenceData[];
   /** Unofficial-run overlay points within `data`: their bars take the run's colour. */
@@ -216,37 +293,40 @@ export default function PowerChipCompare({
   /** Series whose drill-down renders inline under its bar. */
   expandedKey: string | null;
   renderExpanded: (key: string) => React.ReactNode;
-  /** Reports the chip whose point sits nearest the slider; the drill-down opens under it. */
+  /** Reports the chip whose point sits nearest Compare at; the drill-down opens on it. */
   onNearestKeyChange: (key: string | null) => void;
-  /** Shared with the drill-down's plot on the Where view. */
+  /** Shared with the drill-down's plot on the Breakdown view. */
   layerHighlight: PowerLayerHighlight | null;
   onLayerHighlight: (next: PowerLayerHighlight | null) => void;
-  /** Chips compared at a pinned point (series key → concurrency) instead of the slider's. */
+  /** Chips compared at a pinned point (series key → concurrency) instead of Compare at. */
   comparedPoints?: PowerComparedPoints;
-  /** The row's pin marker was clicked: that chip follows the slider again. */
+  /** The row's pin marker was clicked: that chip follows Compare at again. */
   onUnpinComparedPoint?: (series: PowerBreakdownDisplaySeries) => void;
-  /** The slider moved (the global control): the owner drops every pinned point. */
-  onTargetChange?: () => void;
   /**
    * The PowerX GPU role. Off All GPUs, each disaggregated chip's measured GPU layer splits
    * into its prefill and decode pools (the pool the role leaves out dimmed); aggregated
    * chips stay listed with their GPU layer whole and dimmed.
    */
   role?: PowerXRole;
+  /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
+  highContrastKeys?: string[];
 }) {
   const locale = useLocale();
   const analyticsContext = useInferenceAnalyticsContext();
   const t = STRINGS[locale];
   const interactivity = useMemo(() => powerBreakdownInteractivity(xField), [xField]);
-  // PowerX phones: 44 px legend and chip rows, a 28 px slider thumb (globals.css).
   const powerX = usePowerXSurface();
-  // PowerX under `md`: 56 px chip cards with an 8 px bar and no in-bar watt labels (the
-  // readout and the parts rows carry the numbers); from `md` up the rows are unchanged.
+  // PowerX under `md`: each chip is a two-line card over a thin bar with no in-bar watt
+  // labels (the readout and the parts rows carry the numbers).
   const mobile = useIsMobileViewport();
   const compactRows = powerX && mobile;
-  // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
+  // PowerX phones fold the layer key behind one toggle, closed by default, so the bars come first.
+  const [keyOpen, setKeyOpen] = useState(false);
+  const keyId = useId();
+  const showKey = !compactRows || keyOpen;
+  // PowerX drops the facility part while Include facility is off; elsewhere it always counts.
   const includeFacility = usePowerXIncludeFacility();
-  const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
+  const { runIndexByUrl, unofficialRunInfos, isUnofficialRun } = useUnofficialRun();
   const series = useMemo(
     () =>
       buildPowerBreakdownsWithOverlays(
@@ -272,24 +352,19 @@ export default function PowerChipCompare({
   const unmodeled = useMemo(() => chipsWithoutSystemModel(data, series), [data, series]);
   const hwKeys = useMemo(() => [...new Set(series.map((entry) => entry.hwKey))], [series]);
   const { resolveColor } = useThemeColors({
-    highContrast: false,
+    highContrast: highContrastKeys !== undefined,
     identifiers: hwKeys,
     activeKeys: hwKeys,
+    hcKeys: highContrastKeys,
   });
 
-  const [lo, hi] = useMemo(() => {
-    const xs = series.flatMap((entry) => entry.points.map((point) => point.interactivity));
-    return xs.length > 0 ? [Math.min(...xs), Math.max(...xs)] : [1, 1];
-  }, [series]);
   const fallback = useMemo(() => defaultComparisonInteractivity(series), [series]);
-  // The target is shared with the drill-down and the main chart.
+  // Compare at (a Chart Config control) is shared with the drill-down and the other tabs; the
+  // geometric middle is only a fallback outside PowerX.
   const target = usePowerXCompareTarget();
-  const setTarget = useSetPowerXCompareTarget();
-  // A new model or scenario changes the range; return to the shared middle.
-  useEffect(() => setTarget?.(null), [lo, hi, setTarget]);
   const value = target ?? fallback;
 
-  // Rows keep the series order (registry order, overlays last) whatever the slider reads.
+  // Rows keep the series order (registry order, overlays last) whatever Compare at reads.
   const { rows, outOfRange } = useMemo(
     () =>
       value
@@ -297,8 +372,8 @@ export default function PowerChipCompare({
         : { rows: [], outOfRange: [] },
     [series, value, comparedPoints],
   );
-  // The compared chip: the one whose point is closest to the slider interactivity. A
-  // pinned chip counts by its slider-nearest point, not its pin, so pinning never moves
+  // The compared chip: the one whose point is closest to Compare at. A
+  // pinned chip counts by its point nearest Compare at, not its pin, so pinning never moves
   // the drill-down to another chip.
   const nearestKey = useMemo(() => {
     if (value === null) return null;
@@ -318,21 +393,36 @@ export default function PowerChipCompare({
   const bands = POWER_BANDS.filter((band) =>
     rows.some((row) => bandWattsPerGpu(row.entry, band) > 0),
   );
+  const highlight = layers.highlight;
+  const layout = compactRows ? ROW_LAYOUT.compact : ROW_LAYOUT.desktop;
   const [segmentHover, setSegmentHover] = useState<{
     x: number;
     y: number;
     label: string;
     color: string;
     band: PowerBand;
-    point: (typeof rows)[number]['entry'];
-    pool?: GpuPoolSegment;
+    pool: GpuPoolSegment | null;
+    point: PowerBreakdownPoint;
   } | null>(null);
-  const hoveredParts = segmentHover ? bandPartsAt(segmentHover.point, segmentHover.band) : [];
+
+  // The key, in stack order: the measured layers, then the modeled (hatched) ones.
+  const keyGroups = [
+    { basis: t.measured, bands: bands.filter((band) => MEASURED_POWER_BANDS.has(band)) },
+    { basis: t.modeled, bands: bands.filter((band) => !MEASURED_POWER_BANDS.has(band)) },
+  ].filter((group) => group.bands.length > 0);
+
+  const hoveredParts =
+    segmentHover && !segmentHover.pool ? bandPartsAt(segmentHover.point, segmentHover.band) : [];
+  const hoveredWatts = segmentHover
+    ? (segmentHover.pool?.layerWatts ?? bandWattsPerGpu(segmentHover.point, segmentHover.band))
+    : 0;
   // No chip in this selection has a whole-system model: say so instead of leaving a gap.
   if (series.length === 0 || value === null) {
     return (
       <section className="min-w-0 space-y-3" data-testid="power-chip-compare">
-        <p className="py-4 text-sm text-muted-foreground">{t.empty}</p>
+        <EmptyState bare className="py-4">
+          {t.empty}
+        </EmptyState>
         {unmodeled.length > 0 && (
           <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-unmodeled">
             {t.noModel(unmodeled.join(', '))}
@@ -342,258 +432,123 @@ export default function PowerChipCompare({
     );
   }
 
-  const toStep = (x: number) =>
-    hi > lo ? Math.round((Math.log(x / lo) / Math.log(hi / lo)) * SLIDER_STEPS) : 0;
-  const fromStep = (step: number) => lo * (hi / lo) ** (step / SLIDER_STEPS);
-
   return (
     <section className="min-w-0 space-y-3" data-testid="power-chip-compare">
-      <div className="no-export flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex min-w-0 flex-1 basis-72 items-center gap-3 text-sm">
-          <span className="shrink-0 font-medium text-muted-foreground">{t.target}</span>
-          <input
-            type="range"
-            min={0}
-            max={SLIDER_STEPS}
-            value={toStep(value)}
-            onChange={(event) => {
-              setTarget?.(fromStep(Number(event.target.value)));
-              onTargetChange?.();
-            }}
-            onPointerUp={() => track('inference_power_compare_target_changed')}
-            className={cn('range-slider h-4 min-w-0 flex-1', powerX && 'powerx-range text-brand')}
-            style={rangeProgressStyle(toStep(value), 0, SLIDER_STEPS)}
-            data-testid="power-chip-compare-target"
-            aria-valuetext={`${rate(value)} ${t.unit}`}
-          />
-          <span
-            className="shrink-0 tabular-nums font-medium"
-            data-testid="power-chip-compare-value"
-          >
-            {rate(value)} {t.unit}
-          </span>
-        </label>
-      </div>
-
+      {compactRows && (
+        <DisclosureToggle
+          open={keyOpen}
+          aria-controls={keyId}
+          data-testid="power-chip-compare-key-toggle"
+          onClick={() => {
+            const open = !keyOpen;
+            setKeyOpen(open);
+            track('powerx_breakdown_key_toggled', { enabled: open });
+          }}
+          className="min-h-11 text-xs"
+        >
+          {t.key}
+        </DisclosureToggle>
+      )}
       <ul
-        className="flex flex-wrap gap-x-1 gap-y-0.5 text-xs text-muted-foreground"
+        id={keyId}
+        hidden={!showKey}
+        className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground"
         aria-label={t.legend}
         data-testid="power-chip-compare-legend"
       >
-        {bands.flatMap((band) => {
-          const pinned =
-            layers.highlight?.pinned === true &&
-            layers.highlight.band === band &&
-            layers.highlight.category === null;
-          const emphasis = powerLayerEmphasis(band, layers.highlight);
-          const basis = MEASURED_POWER_BANDS.has(band) ? t.measured : t.modeled;
-          const items: { key: string; pool: GpuPool | null }[] =
-            band === 'gpu' && splitByRole
-              ? GPU_POOLS.map((pool) => ({ key: `gpu-${pool}`, pool }))
-              : [{ key: band, pool: null }];
-          return items.map(({ key, pool }) => (
-            <li key={key} className="flex min-w-0">
-              <button
-                type="button"
-                data-testid="power-chip-compare-legend-item"
-                data-band={band}
-                data-pool={pool ?? undefined}
-                data-emphasis={emphasis}
-                aria-pressed={pinned}
-                onMouseEnter={() => layers.hover(bandTarget(band))}
-                onMouseLeave={() => layers.hover(null)}
-                onFocus={() => layers.hover(bandTarget(band))}
-                onBlur={() => layers.hover(null)}
-                onClick={() => layers.togglePin(bandTarget(band))}
-                className={cn(
-                  'flex min-h-7 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left hover:bg-muted/60',
-                  powerX && 'max-md:min-h-11',
-                  pinned && 'bg-muted ring-1 ring-border',
-                )}
-              >
-                <span
-                  aria-hidden
-                  className="inline-block size-3 shrink-0 rounded-[2px]"
-                  title={`${basis}${pinned ? ` · ${t.pinned}` : ''}`}
-                  style={
-                    pool
-                      ? gpuPoolSwatchStyle(
-                          pool,
-                          LEGEND_COLOR,
-                          gpuPoolEmphasis(pools, pool) === 'dimmed',
-                          layers.highlight,
-                        )
-                      : swatchStyle(band, LEGEND_COLOR, layers.highlight)
-                  }
-                />
-                <span
-                  className={`whitespace-nowrap ${
-                    emphasis === 'faded' || (pool && gpuPoolEmphasis(pools, pool) === 'dimmed')
-                      ? ''
-                      : 'font-medium text-foreground'
-                  }`}
+        {keyGroups.map((group) => (
+          <li key={group.basis} className="flex flex-wrap items-center gap-x-1 md:flex-nowrap">
+            <span className="mr-1">{group.basis}</span>
+            {group.bands.flatMap((band) => {
+              const pinned =
+                highlight?.pinned === true &&
+                highlight.band === band &&
+                highlight.category === null;
+              const emphasis = powerLayerEmphasis(band, highlight);
+              // Under a GPU role the GPU entry is the two pools.
+              return (band === 'gpu' && splitByRole ? GPU_POOLS : [null]).map((pool) => (
+                <button
+                  key={pool ?? band}
+                  type="button"
+                  data-testid="power-chip-compare-legend-item"
+                  data-band={band}
+                  data-pool={pool ?? undefined}
+                  data-emphasis={emphasis}
+                  aria-pressed={pinned}
+                  onMouseEnter={() => layers.hover(bandTarget(band))}
+                  onMouseLeave={() => layers.hover(null)}
+                  onFocus={() => layers.hover(bandTarget(band))}
+                  onBlur={() => layers.hover(null)}
+                  onClick={() => layers.togglePin(bandTarget(band))}
+                  className={cn(
+                    'flex min-h-7 items-center gap-1.5 rounded-md px-1.5 py-0.5 whitespace-nowrap hover:bg-muted/60',
+                    powerX && 'max-md:min-h-11',
+                    pinned && 'bg-muted ring-1 ring-border',
+                    emphasis !== 'faded' && 'font-medium text-foreground',
+                  )}
                 >
+                  <span
+                    aria-hidden
+                    className="inline-block h-3 w-5 shrink-0 rounded-[2px]"
+                    style={{
+                      ...swatchStyle(band, LEGEND_COLOR, highlight),
+                      ...(pool && poolOutline(pool)),
+                    }}
+                  />
                   {pool ? t.pools[pool] : t.bands[band]}
-                </span>
-                <span className="whitespace-nowrap opacity-70">· {basis}</span>
-              </button>
-            </li>
-          ));
-        })}
+                </button>
+              ));
+            })}
+          </li>
+        ))}
       </ul>
 
       {rows.length === 0 ? (
-        <p className="py-4 text-sm text-muted-foreground">{t.empty}</p>
+        <EmptyState bare className="py-4">
+          {t.empty}
+        </EmptyState>
       ) : (
-        <ol className="space-y-1.5" data-testid="power-chip-compare-rows">
-          {rows.map(({ series: entry, entry: point, pinned: pinnedPoint }) => {
+        <ol
+          className={cn(
+            'relative isolate grid gap-y-1.5',
+            !compactRows && 'sm:grid-cols-[fit-content(16rem)_minmax(0,1fr)_max-content]',
+          )}
+          data-testid="power-chip-compare-rows"
+        >
+          <RowsWatermark unofficial={isUnofficialRun} openKey={expandedKey} />
+          {rows.map(({ series: entry, entry: point, pinned }) => {
             const color =
               entry.overlayRunIndex === undefined
                 ? resolveColor(entry.hwKey)
                 : overlayRunColor(entry.overlayRunIndex);
-            const rowBands = bands.filter((band) => bandWattsPerGpu(point, band) > 0);
             const expanded = entry.key === expandedKey;
             // The bar whose drill-down is open is the active one.
             const active = entry.key === (expandedKey ?? selectedKey);
-            const gpuShare = point.wattsPerGpu.gpu / point.totalWattsPerGpu;
-            // Off All GPUs the GPU layer splits by pool; a chip that cannot split (aggregated,
-            // or no per-pool telemetry) stays listed with its layer whole, dimmed.
             const poolSegments = splitByRole ? gpuPoolSegments(point) : null;
             const unsplit = splitByRole && poolSegments === null;
-            const shareLine = poolSegments
-              ? t.poolShare(
-                  pct(poolSegments[0].layerWatts / point.totalWattsPerGpu),
-                  pct(poolSegments[1].layerWatts / point.totalWattsPerGpu),
-                )
-              : t.gpuShare(pct(gpuShare));
-            const chipName = (
-              <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                <span
-                  aria-hidden
-                  className="size-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: color }}
-                />
-                <span className="truncate">{entry.label}</span>
-              </span>
-            );
-            // A pinned row is off the slider: its point reads in the pin's accent and
-            // its title says where the slider is.
-            const pointLine = (
-              <span
-                className={`flex items-center gap-1 pl-4.5 text-xs ${
-                  pinnedPoint ? PIN_ACCENT_CLASS : 'text-muted-foreground'
-                }`}
-              >
-                {pinnedPoint && onUnpinComparedPoint && (
-                  <span
-                    data-testid="power-chip-compare-unpin"
-                    title={t.pinnedPoint(point.concurrency)}
-                    className={cn(
-                      'inline-flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted hover:text-foreground',
-                      powerX && 'max-md:-m-2 max-md:size-8',
-                    )}
-                  >
-                    <Pin className="size-3" fill="currentColor" aria-hidden />
-                  </span>
-                )}
-                <span
-                  data-testid="power-chip-compare-point"
-                  title={
-                    pinnedPoint ? t.comparedAt(rate(point.interactivity), rate(value)) : undefined
-                  }
-                >
-                  {t.at(point.concurrency, rate(point.interactivity))}
-                </span>
-                {unsplit && (
-                  <span
-                    data-testid="power-chip-compare-unsplit"
-                    data-reason={point.point.disagg ? 'no-pool-telemetry' : 'aggregated'}
-                    title={point.point.disagg ? t.noPoolTelemetryNote : t.aggregatedNote}
-                    className="rounded-sm border border-border/70 px-1 text-2xs text-muted-foreground"
-                  >
-                    {point.point.disagg ? t.noPoolTelemetry : t.aggregated}
-                  </span>
-                )}
-              </span>
-            );
-            // Every segment, pool or band, opens the same hover card and follows the pointer.
-            const segmentHoverProps = (band: PowerBand, pool?: GpuPoolSegment) => ({
-              onMouseEnter: (event: React.MouseEvent) => {
-                layers.hover(bandTarget(band));
-                setSegmentHover({
-                  x: event.clientX,
-                  y: event.clientY,
-                  label: entry.label,
-                  color,
-                  band,
-                  point,
-                  pool,
-                });
-              },
-              onMouseMove: (event: React.MouseEvent) =>
-                setSegmentHover((prev) => prev && { ...prev, x: event.clientX, y: event.clientY }),
-              onMouseLeave: () => {
-                layers.hover(null);
-                setSegmentHover(null);
-              },
+            // The stack: each layer, the GPU layer cut into its pools under a GPU role (the
+            // pool the role leaves out dimmed; a GPU layer that cannot split dimmed whole).
+            const segments = bands.flatMap((band): Segment[] => {
+              const w = bandWattsPerGpu(point, band);
+              if (w <= 0) return [];
+              return band === 'gpu' && poolSegments
+                ? poolSegments.map((pool) => ({
+                    band,
+                    pool,
+                    watts: pool.layerWatts,
+                    dimmed: !pools.includes(pool.pool),
+                  }))
+                : [{ band, pool: null, watts: w, dimmed: band === 'gpu' && unsplit }];
             });
-            // The stacked bar's segments: the layer steps and hatches; the watt labels only
-            // in the 28 px desktop bar, never in the 8 px phone bar.
-            const poolSpans = (labels: boolean) =>
-              (poolSegments ?? []).map((segment) => {
-                const dimmed = gpuPoolEmphasis(pools, segment.pool) === 'dimmed';
-                return (
-                  <span
-                    key={`gpu-${segment.pool}`}
-                    data-testid="power-chip-compare-segment"
-                    data-band="gpu"
-                    data-pool={segment.pool}
-                    data-pool-emphasis={dimmed ? 'dimmed' : 'shown'}
-                    data-emphasis={powerLayerEmphasis('gpu', layers.highlight)}
-                    {...segmentHoverProps('gpu', segment)}
-                    className="flex h-full items-center justify-center text-2xs font-medium tabular-nums text-foreground"
-                    style={{
-                      width: `${(segment.layerWatts / point.totalWattsPerGpu) * 100}%`,
-                      ...gpuPoolSwatchStyle(segment.pool, color, dimmed, layers.highlight),
-                    }}
-                  >
-                    {labels && !dimmed && segment.layerWatts / maxTotal >= MIN_LABEL_SHARE
-                      ? watts(segment.layerWatts)
-                      : ''}
-                  </span>
-                );
-              });
-            const segments = (labels: boolean) =>
-              rowBands.flatMap((band) => {
-                if (band === 'gpu' && poolSegments) return poolSpans(labels);
-                const w = bandWattsPerGpu(point, band);
-                const share = w / maxTotal;
-                return (
-                  <span
-                    key={band}
-                    data-testid="power-chip-compare-segment"
-                    data-band={band}
-                    data-emphasis={powerLayerEmphasis(band, layers.highlight)}
-                    {...segmentHoverProps(band)}
-                    className="flex h-full items-center justify-center border-r border-background/70 text-2xs font-medium tabular-nums text-foreground last:border-r-0"
-                    style={{
-                      width: `${(w / point.totalWattsPerGpu) * 100}%`,
-                      ...swatchStyle(band, color, layers.highlight),
-                      ...(unsplit && band === 'gpu' ? { opacity: GPU_POOL_DIMMED_OPACITY } : {}),
-                    }}
-                  >
-                    {labels && share >= MIN_LABEL_SHARE ? watts(w) : ''}
-                  </span>
-                );
-              });
             return (
-              <li key={entry.key}>
+              <li key={entry.key} className="col-span-full grid grid-cols-subgrid">
                 <button
                   type="button"
                   onClick={(event) => {
+                    setSegmentHover(null);
                     // The pin marker sits inside the row: a click on it unpins, nothing else.
                     if (
-                      pinnedPoint &&
+                      pinned &&
                       onUnpinComparedPoint &&
                       event.target instanceof Element &&
                       event.target.closest('[data-testid="power-chip-compare-unpin"]')
@@ -609,76 +564,168 @@ export default function PowerChipCompare({
                   aria-pressed={active}
                   aria-expanded={expanded}
                   data-testid="power-chip-compare-row"
-                  data-pinned={pinnedPoint ? 'true' : undefined}
+                  data-pinned={pinned ? 'true' : undefined}
                   data-role-split={splitByRole ? (poolSegments ? 'split' : 'whole') : undefined}
                   data-layout={compactRows ? 'compact' : undefined}
                   className={cn(
-                    compactRows
-                      ? 'grid min-h-14 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-2 py-1 text-left transition-colors'
-                      : 'grid w-full grid-cols-1 items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 text-left transition-colors sm:grid-cols-[12rem_minmax(0,1fr)_5.5rem]',
+                    'col-span-full grid items-center rounded-md px-2 text-left transition-colors',
+                    layout.row,
                     powerX && !compactRows && 'max-md:min-h-11',
                     active ? 'bg-muted/60 ring-1 ring-border' : 'hover:bg-muted/40',
                   )}
                 >
-                  {compactRows ? (
-                    <>
-                      {chipName}
-                      <span className="text-right text-sm font-semibold tabular-nums">
-                        {watts(point.totalWattsPerGpu)} W
-                        <PowerBasisPill tag={includeFacility ? 'facility' : 'it'} />
+                  <span
+                    className={cn(
+                      'flex min-w-0 items-center gap-2 text-sm font-medium',
+                      layout.name,
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      data-testid="power-chip-compare-swatch"
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span
+                      className="truncate"
+                      title={entry.label}
+                      data-testid="power-chip-compare-name"
+                    >
+                      {entry.label}
+                    </span>
+                  </span>
+                  {/* A pinned row is off Compare at: its point reads in the pin's accent and
+                      its title says where Compare at is. */}
+                  <span
+                    className={cn(
+                      'flex min-w-0 items-center gap-1 pl-4.5 text-xs',
+                      pinned ? PIN_ACCENT_CLASS : 'text-muted-foreground',
+                      layout.point,
+                    )}
+                  >
+                    {pinned && onUnpinComparedPoint && (
+                      <span
+                        data-testid="power-chip-compare-unpin"
+                        title={t.pinnedPoint(point.concurrency)}
+                        aria-label={t.unpin}
+                        className={cn(
+                          'inline-flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted hover:text-foreground',
+                          powerX && 'max-md:-m-2 max-md:size-8',
+                        )}
+                      >
+                        <Pin className="size-3" fill="currentColor" aria-hidden />
                       </span>
-                      {pointLine}
-                      <span className="text-right text-xs tabular-nums text-muted-foreground">
-                        {includeFacility
-                          ? `${t.itSubtotal(watts(breakdownItWattsPerGpu(point)))} · `
-                          : ''}
-                        {shareLine}
+                    )}
+                    <span
+                      className="truncate"
+                      data-testid="power-chip-compare-point"
+                      title={
+                        pinned ? t.comparedAt(rate(point.interactivity), rate(value)) : undefined
+                      }
+                    >
+                      {t.at(point.concurrency, rate(point.interactivity))}
+                    </span>
+                    {unsplit && (
+                      <span
+                        className="shrink-0 text-2xs text-muted-foreground"
+                        data-testid="power-chip-compare-unsplit"
+                        data-reason={point.point.disagg ? 'no-pool-telemetry' : 'aggregated'}
+                        title={point.point.disagg ? t.noPoolTelemetryNote : t.aggregatedNote}
+                      >
+                        {point.point.disagg ? t.noPoolTelemetry : t.aggregated}
                       </span>
-                      <span className="col-span-2 flex h-2 min-w-0 items-stretch overflow-hidden rounded-sm">
+                    )}
+                  </span>
+                  <span className={cn('flex min-w-0', layout.bar)}>
+                    <span
+                      className="flex h-full overflow-hidden rounded-sm"
+                      style={{
+                        width: `${(point.totalWattsPerGpu / maxTotal) * 100}%`,
+                      }}
+                    >
+                      {segments.map(({ band, pool, watts: w, dimmed }) => (
                         <span
-                          className="flex h-full"
+                          key={pool?.pool ?? band}
+                          data-testid="power-chip-compare-segment"
+                          data-band={band}
+                          data-pool={pool?.pool}
+                          data-pool-emphasis={pool ? (dimmed ? 'dimmed' : 'shown') : undefined}
+                          data-emphasis={powerLayerEmphasis(band, highlight)}
+                          onMouseEnter={(event) => {
+                            layers.hover(bandTarget(band));
+                            setSegmentHover({
+                              x: event.clientX,
+                              y: event.clientY,
+                              label: entry.label,
+                              color,
+                              band,
+                              pool,
+                              point,
+                            });
+                          }}
+                          onMouseMove={(event) =>
+                            setSegmentHover(
+                              (prev) =>
+                                prev && {
+                                  ...prev,
+                                  x: event.clientX,
+                                  y: event.clientY,
+                                },
+                            )
+                          }
+                          onMouseLeave={() => {
+                            layers.hover(null);
+                            setSegmentHover(null);
+                          }}
+                          className="flex h-full items-center justify-center text-xs font-medium tabular-nums text-foreground"
                           style={{
-                            width: `${(point.totalWattsPerGpu / maxTotal) * 100}%`,
+                            width: `${(w / point.totalWattsPerGpu) * 100}%`,
+                            ...swatchStyle(band, color, highlight),
+                            ...(pool && poolOutline(pool.pool)),
+                            ...(dimmed && {
+                              opacity:
+                                layerStyle(band, highlight).opacity * GPU_POOL_DIMMED_OPACITY,
+                            }),
                           }}
                         >
-                          {segments(false)}
+                          {!compactRows && !dimmed && w / maxTotal >= MIN_LABEL_SHARE && (
+                            <span style={LABEL_HALO}>{watts(w)}</span>
+                          )}
                         </span>
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="flex min-w-0 flex-col">
-                        {chipName}
-                        {pointLine}
-                      </span>
-                      <span className="flex h-7 min-w-0 items-stretch overflow-hidden rounded-sm">
-                        <span
-                          className="flex h-full"
-                          style={{
-                            width: `${(point.totalWattsPerGpu / maxTotal) * 100}%`,
-                          }}
-                        >
-                          {segments(true)}
-                        </span>
-                      </span>
-                      <span className="flex flex-col text-right sm:items-end">
-                        <span className="text-sm font-semibold tabular-nums">
-                          {watts(point.totalWattsPerGpu)} W
-                          <PowerBasisPill tag={includeFacility ? 'facility' : 'it'} />
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {includeFacility
-                            ? `${t.itSubtotal(watts(breakdownItWattsPerGpu(point)))} · `
-                            : ''}
-                          {shareLine}
-                        </span>
-                      </span>
-                    </>
-                  )}
+                      ))}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      'text-right text-sm font-semibold whitespace-nowrap tabular-nums',
+                      layout.total,
+                    )}
+                    data-testid="power-chip-compare-total"
+                  >
+                    {watts(point.totalWattsPerGpu)} W
+                    <PowerBasisPill tag={includeFacility ? 'facility' : 'it'} />
+                  </span>
+                  {/* IT subtotal (facility basis), then the GPU share, or the prefill and
+                      decode shares when the GPU layer splits by pool. */}
+                  <span
+                    className={cn(
+                      'text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums',
+                      layout.share,
+                    )}
+                    data-testid="power-chip-compare-share"
+                  >
+                    {includeFacility && `${t.itSubtotal(watts(breakdownItWattsPerGpu(point)))} · `}
+                    {poolSegments
+                      ? t.poolShare(
+                          pct(poolSegments[0].layerWatts / point.totalWattsPerGpu),
+                          pct(poolSegments[1].layerWatts / point.totalWattsPerGpu),
+                        )
+                      : t.gpuShare(pct(point.wattsPerGpu.gpu / point.totalWattsPerGpu))}
+                  </span>
                 </button>
                 {expanded && (
                   <div
-                    className="mt-1.5 mb-3 rounded-lg border border-border/30 p-3"
+                    className="relative z-20 col-span-full mt-1.5 mb-3 rounded-lg border border-border/30 bg-card p-3"
                     data-testid="power-chip-compare-drilldown"
                   >
                     {renderExpanded(entry.key)}
@@ -697,24 +744,14 @@ export default function PowerChipCompare({
         >
           <ChartHoverCardBody
             title={segmentHover.label}
-            subtitle={`${
-              segmentHover.pool ? t.pools[segmentHover.pool.pool] : t.bands[segmentHover.band]
-            } · ${MEASURED_POWER_BANDS.has(segmentHover.band) ? t.measured : t.modeled}`}
+            subtitle={`${segmentHover.pool ? t.pools[segmentHover.pool.pool] : t.bands[segmentHover.band]} · ${
+              MEASURED_POWER_BANDS.has(segmentHover.band) ? t.measured : t.modeled
+            }`}
             color={segmentHover.color}
             metrics={[
+              { value: watts(hoveredWatts), label: 'W/GPU' },
               {
-                value: watts(
-                  segmentHover.pool?.layerWatts ??
-                    bandWattsPerGpu(segmentHover.point, segmentHover.band),
-                ),
-                label: 'W/GPU',
-              },
-              {
-                value: pct(
-                  (segmentHover.pool?.layerWatts ??
-                    bandWattsPerGpu(segmentHover.point, segmentHover.band)) /
-                    segmentHover.point.totalWattsPerGpu,
-                ),
+                value: pct(hoveredWatts / segmentHover.point.totalWattsPerGpu),
                 label: t.ofTotal,
               },
             ]}
@@ -722,7 +759,7 @@ export default function PowerChipCompare({
               ...(segmentHover.pool
                 ? [t.poolCount(segmentHover.pool.gpus, watts(segmentHover.pool.watts))]
                 : []),
-              ...(!segmentHover.pool && hoveredParts.length > 1
+              ...(hoveredParts.length > 1
                 ? hoveredParts.map(
                     (part) => `${t.categories[part.category]} ${watts(part.watts)} W`,
                   )
@@ -742,7 +779,7 @@ export default function PowerChipCompare({
           {renderExpanded(expandedKey)}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-basis">
         {includeFacility ? t.perGpu : t.perGpuIt}
         {outOfRange.length > 0 &&
           ` · ${t.outOfRange(outOfRange.map((entry) => entry.label).join(', '))}`}

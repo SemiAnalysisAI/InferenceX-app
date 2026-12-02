@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'bun:test';
-import { publishVideoResults } from './video-publication';
+import { publishVideoResults, type VideoPublicationRequest } from './video-publication';
+
+const republish = { mergeRunId: null, selectionArtifactId: null };
 
 describe('explicit video publication job', () => {
   it('submits only unique artifacts from the selected source run, including an existing index', async () => {
@@ -11,7 +13,7 @@ describe('explicit video publication job', () => {
         { id: 22, name: 'h3-video-10-2' },
       ],
     });
-    const post = vi.fn((body: { runId: string; artifactId: string }) =>
+    const post = vi.fn((body: VideoPublicationRequest) =>
       Promise.resolve({
         version: 1,
         runId: body.runId,
@@ -23,16 +25,36 @@ describe('explicit video publication job', () => {
       }),
     );
     const onStored = vi.fn();
-    await publishVideoResults({ get, post, runId: '10', mergeRunId: '99', onStored });
+    const merge = { mergeRunId: '99', selectionArtifactId: '7' };
+    await publishVideoResults({ get, post, runId: '10', merge, onStored });
     expect(get).toHaveBeenCalledExactlyOnceWith('?run=10');
     expect(post.mock.calls.map(([body]) => body)).toEqual([
-      { runId: '10', artifactId: '20', mergeRunId: '99' },
-      { runId: '10', artifactId: '22', mergeRunId: '99' },
+      { runId: '10', artifactId: '20', ...merge },
+      { runId: '10', artifactId: '22', ...merge },
     ]);
     expect(onStored.mock.calls).toEqual([
       ['10', '20', 2, 20],
       ['10', '22', 2, null],
     ]);
+  });
+
+  it('never approves without a merge run', async () => {
+    const artifacts = [
+      { id: 20, name: 'h3-video-10-1', stored: true },
+      { id: 21, name: 'h3-video-10-2' },
+    ];
+    const get = vi.fn().mockResolvedValue({ artifacts });
+    // Null is the App's answer for an artifact it never approved: nothing is published.
+    const post = vi.fn().mockResolvedValue(null);
+    const input = { get, post, runId: '10', onStored: vi.fn() };
+    await expect(publishVideoResults({ ...input, merge: republish })).rejects.toThrow(
+      'The App published no H3 artifact of the source run',
+    );
+    expect(post.mock.calls.map(([body]) => body)).toEqual([
+      { runId: '10', artifactId: '20', ...republish },
+      { runId: '10', artifactId: '21', ...republish },
+    ]);
+    expect(input.onStored).not.toHaveBeenCalled();
   });
 
   it('reports one failed artifact while still publishing the later exact artifact', async () => {
@@ -57,21 +79,16 @@ describe('explicit video publication job', () => {
       });
     const onStored = vi.fn();
     await expect(
-      publishVideoResults({ get, post, runId: '10', mergeRunId: null, onStored }),
+      publishVideoResults({ get, post, runId: '10', merge: republish, onStored }),
     ).rejects.toThrow('1 video publications failed');
     expect(onStored).toHaveBeenCalledExactlyOnceWith('10', '21', 1, 'failed');
   });
 
-  it('requires an explicit source and rejects an empty artifact list', async () => {
+  it('rejects an empty artifact list', async () => {
     const get = vi.fn().mockResolvedValue({ artifacts: [] });
     const post = vi.fn();
-    for (const runId of ['', '0', '../all'])
-      await expect(
-        publishVideoResults({ get, post, runId, mergeRunId: null, onStored: vi.fn() }),
-      ).rejects.toThrow('Invalid H3_RUN_ID');
-    expect(get).not.toHaveBeenCalled();
     await expect(
-      publishVideoResults({ get, post, runId: '10', mergeRunId: null, onStored: vi.fn() }),
+      publishVideoResults({ get, post, runId: '10', merge: republish, onStored: vi.fn() }),
     ).rejects.toThrow('No H3 artifact');
     expect(post).not.toHaveBeenCalled();
   });

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'bun:test';
 
-import { powerRoleTableRows, resolvePowerXRole, rewriteLegacyPowerRoleParams } from './powerx-role';
+import type { InferenceData } from '../types';
+import { EMPTY_QUICK_FILTERS } from '../utils/quickFilters';
+import {
+  hasPowerRoleRows,
+  powerRoleTableRows,
+  powerXRoleTitle,
+  resolvePowerXRole,
+  rewriteLegacyPowerRoleParams,
+  type PowerXRole,
+} from './powerx-role';
 
 describe('rewriteLegacyPowerRoleParams', () => {
   it.each([
@@ -42,16 +51,73 @@ describe('resolvePowerXRole', () => {
   });
 });
 
-describe('powerRoleTableRows', () => {
-  const aggregated = { hwKey: 'h200_sglang', disagg: false };
-  const base = { hwKey: 'gb200_dynamo', disagg: true, measuredDecodeAvgPower: { y: 800 } };
-  const prefill = { ...base, powerVariant: { kind: 'role', id: 'prefill' } };
-  const decode = { ...base, powerVariant: { kind: 'role', id: 'decode' } };
-  const rows = [aggregated, base, prefill, decode];
+const watts = (y: number) => ({ y, roof: false });
 
-  it('lists each pool the role reads and aggregated rows once, never the base of a split row', () => {
-    expect(powerRoleTableRows(rows, 'decode')).toEqual([aggregated, decode]);
-    expect(powerRoleTableRows(rows, 'split')).toEqual([aggregated, prefill, decode]);
-    expect(powerRoleTableRows(rows, 'all')).toEqual([aggregated, base]);
+describe('powerRoleTableRows', () => {
+  const aggregated = { hwKey: 'h200_sglang', disagg: false } as InferenceData;
+  const base = {
+    hwKey: 'gb200_dynamo',
+    disagg: true,
+    measuredPrefillAvgPower: watts(500),
+    measuredDecodeAvgPower: watts(800),
+  } as InferenceData;
+  const prefill = { ...base, powerVariant: { kind: 'role', id: 'prefill' } } as InferenceData;
+  const decode = { ...base, powerVariant: { kind: 'role', id: 'decode' } } as InferenceData;
+  // Decode telemetry only: the prefill role has no pool of this row to draw.
+  const decodeOnly = {
+    hwKey: 'b300_dynamo',
+    disagg: true,
+    measuredDecodeAvgPower: watts(700),
+  } as InferenceData;
+  const itsDecode = {
+    ...decodeOnly,
+    powerVariant: { kind: 'role', id: 'decode' },
+  } as InferenceData;
+  const rows = [aggregated, base, prefill, decode, decodeOnly, itsDecode];
+  const list = (role: PowerXRole) => powerRoleTableRows(rows, role, 'y_measuredAvgPower');
+
+  it('lists each pool the role draws, and a row it draws no pool of once', () => {
+    expect(list('decode')).toEqual([aggregated, decode, itsDecode]);
+    expect(list('prefill')).toEqual([aggregated, prefill, decodeOnly]);
+    expect(list('split')).toEqual([aggregated, prefill, decode, itsDecode]);
+    expect(list('all')).toEqual([aggregated, base, decodeOnly]);
+  });
+});
+
+describe('hasPowerRoleRows', () => {
+  it('ignores an unofficial-run row a quick filter keeps off the charts', () => {
+    const overlay = [
+      {
+        hwKey: 'gb200_dynamo',
+        precision: 'fp8',
+        framework: 'dynamo',
+        disagg: true,
+        measuredDecodeAvgPower: { y: 800 },
+      } as InferenceData,
+    ];
+    expect(hasPowerRoleRows([], overlay, ['fp8'], EMPTY_QUICK_FILTERS)).toBe(true);
+    expect(
+      hasPowerRoleRows([], overlay, ['fp8'], { ...EMPTY_QUICK_FILTERS, frameworks: ['vllm'] }),
+    ).toBe(false);
+  });
+});
+
+describe('powerXRoleTitle', () => {
+  it('puts the pool in the title after Measured, prefixes it otherwise, and leaves All alone', () => {
+    expect(powerXRoleTitle('Measured J per Output Token (J/tok)', 'decode', 'en')).toBe(
+      'Measured Decode J per Output Token (J/tok)',
+    );
+    expect(powerXRoleTitle('每输入 token 实测焦耳能耗', 'prefill', 'zh')).toBe(
+      '每输入 token 实测 Prefill 焦耳能耗',
+    );
+    expect(powerXRoleTitle('Measured Joules per Output Token', 'split', 'en')).toBe(
+      'Measured Prefill vs Decode Joules per Output Token',
+    );
+    expect(powerXRoleTitle('Throughput per GPU', 'decode', 'en')).toBe(
+      'Decode · Throughput per GPU',
+    );
+    expect(powerXRoleTitle('Measured Joules per Output Token', 'all', 'en')).toBe(
+      'Measured Joules per Output Token',
+    );
   });
 });
