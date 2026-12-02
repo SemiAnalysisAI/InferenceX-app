@@ -190,7 +190,8 @@ const WIPE_SLOP = 6;
 // The Compare row, stage, transport and readout fit under the sticky header together: a picture is at
 // most the window's height less 18rem, and the block narrows to match, one 16:9 frame wide or two
 // side by side.
-// A phone on its side lowers the reserve (`--stage-reserve` in results.module.css).
+// `--stage-reserve` in results.module.css changes the reserve: a phone on its side lowers it, and
+// from a tablet up it also holds the page header above the stage.
 export const STAGE_FIT_WIDTH = {
   overlay: 'max(20rem, calc((100dvh - var(--stage-reserve, 18rem)) * 16 / 9))',
   side: 'max(20rem, calc((100dvh - var(--stage-reserve, 18rem)) * 32 / 9 + 0.75rem))',
@@ -617,7 +618,11 @@ export default function VideoClipStage({
   return (
     <div
       id={STAGE_ID}
-      className={cn(styles.stageColumn, 'mx-auto w-full min-w-0 scroll-mt-24 space-y-3')}
+      // A reveal from the chart below scrolls up, and the taller margin keeps the Compare row clear of the sticky header.
+      className={cn(
+        styles.stageColumn,
+        'mx-auto w-full min-w-0 scroll-mt-24 space-y-3 md:scroll-mt-28',
+      )}
       style={{ maxWidth: overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side }}
     >
       <div
