@@ -887,12 +887,6 @@ export function gpuPoolEmphasis(pools: readonly GpuPool[], pool: GpuPool): GpuPo
 /** A dimmed pool keeps this share of its layer's fill. */
 export const GPU_POOL_DIMMED_OPACITY = 0.3;
 
-/** Pool outlines match the chart's role dashes: prefill dashed, decode dotted. */
-export const GPU_POOL_DASH: Record<GpuPool, string> = {
-  prefill: '7 3',
-  decode: '2 3',
-};
-
 /**
  * The parts list under a GPU role: the GPU row becomes one row per pool (prefill, then
  * decode), each the pool's slice of the GPU layer with its GPU count and measured W/GPU;

@@ -56,7 +56,6 @@ import {
   buildPowerBreakdownsWithOverlays,
   compareBreakdownsAt,
   defaultComparisonInteractivity,
-  GPU_POOL_DASH,
   GPU_POOL_DIMMED_OPACITY,
   gpuPoolSegments,
   isHatchedBand,
@@ -79,6 +78,7 @@ import {
   type PowerLayerTarget,
   type SystemPowerCategory,
 } from '../utils/power-breakdown';
+import { powerVariantDash } from '../utils/power-compare';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
 
 export type PowerBreakdownView = 'bars' | 'area';
@@ -848,7 +848,9 @@ function BreakdownChart({
         (d) => layerStyle(d.key, null).fillOpacity * (d.key === 'gpu' ? gpuFillScale(d.pool) : 1),
       )
       .attr('stroke', color)
-      .attr('stroke-dasharray', (d) => (d.pool ? GPU_POOL_DASH[d.pool] : null));
+      .attr('stroke-dasharray', (d) =>
+        d.pool ? powerVariantDash({ kind: 'role', id: d.pool }) : null,
+      );
 
     // Under a GPU role the GPU band is drawn as its pools where a column splits, and
     // whole (dimmed) where it cannot; each piece is undefined on the other columns.
@@ -934,7 +936,9 @@ function BreakdownChart({
       .attr('d', (d) => edge(d.values))
       .attr('fill', 'none')
       .attr('stroke', color)
-      .attr('stroke-dasharray', (d) => (d.pool ? GPU_POOL_DASH[d.pool] : null))
+      .attr('stroke-dasharray', (d) =>
+        d.pool ? powerVariantDash({ kind: 'role', id: d.pool }) : null,
+      )
       .attr('pointer-events', 'none');
     group
       .selectAll<SVGCircleElement, Column>('circle.breakdown-total-dot')
