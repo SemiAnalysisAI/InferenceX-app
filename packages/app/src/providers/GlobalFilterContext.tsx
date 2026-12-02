@@ -275,6 +275,8 @@ export interface FilterNavigationOverrides {
   runId?: string;
   tcoBasis: TcoBasis;
   chipBasis?: ChipBasis;
+  /** An explicit `g_engine`: the engine graph of a model split by engine. */
+  drafter?: string;
 }
 
 /**
@@ -339,6 +341,10 @@ export function resolveFilterNavigationOverrides({
   // (`initialChipBasis`), and the URL must not override it on the client.
   if (initialChipBasis === undefined && isExplicit('g_chips')) {
     overrides.chipBasis = getUrlParam('g_chips') === 'total' ? 'total' : DEFAULT_CHIP_BASIS;
+  }
+  if (isExplicit('g_engine')) {
+    const urlEngine = getUrlParam('g_engine');
+    if (urlEngine) overrides.drafter = urlEngine;
   }
   return overrides;
 }
@@ -408,8 +414,8 @@ export function resolveMountedFilterRequest({
     requestedRunDateExplicit:
       overrides.runDate !== undefined || initialRunDate !== undefined || isExplicit('g_rundate'),
     requestedRunId: overrides.runId ?? initialRunId ?? '',
-    // Share links name the engine graph; SSR and route warming must resolve the same one.
-    drafter: isExplicit('g_engine') ? getUrlParam('g_engine') || null : null,
+    // Share links name the engine graph; route warming must resolve the same one.
+    drafter: overrides.drafter ?? null,
   };
 }
 
@@ -699,12 +705,9 @@ export function GlobalFilterProvider({
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
-  // Server renders carry no URL params, so a shared g_engine applies after mount, as the other
-  // navigation params do; reading it during the first render would mismatch on hydration.
+  // Server renders carry no URL params, so a shared g_engine is applied in the navigation layout
+  // pass below, before paint, like the other filters; reading it here would mismatch on hydration.
   const [requestedDrafter, setRequestedDrafter] = useState<string | null>(null);
-  useEffect(() => {
-    if (hasExplicitUrlParam('g_engine')) setRequestedDrafter(getUrlParam('g_engine') || null);
-  }, [getUrlParam]);
   const selectedDrafter = useMemo(
     () => resolveDrafterVariant(selectedModel, requestedDrafter),
     [selectedModel, requestedDrafter],
@@ -792,6 +795,7 @@ export function GlobalFilterProvider({
     if (overrides.runId !== undefined) setRequestedRunId(overrides.runId);
     setTcoBasis(overrides.tcoBasis);
     if (overrides.chipBasis !== undefined) setChipBasis(overrides.chipBasis);
+    if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
