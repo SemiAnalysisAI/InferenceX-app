@@ -4,6 +4,7 @@ import { track } from '@/lib/analytics/analytics';
 import {
   Car,
   Crosshair,
+  Donut,
   Moon,
   PencilLine,
   Pickaxe,
@@ -35,6 +36,7 @@ const THEME_ICONS: Record<string, LucideIcon> = {
   excalidraw: PencilLine,
   lego: ToyBrick,
   ghibli: Sprout,
+  simpsons: Donut,
 };
 
 const ZH_THEME_NAMES: Record<string, string> = {
@@ -42,6 +44,7 @@ const ZH_THEME_NAMES: Record<string, string> = {
   dark: '深色',
   lego: '乐高',
   ghibli: '吉卜力',
+  simpsons: '辛普森一家',
 };
 
 const STRINGS = {

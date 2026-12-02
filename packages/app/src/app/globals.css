@@ -1714,6 +1714,835 @@ html.lego
 }
 /* ghibli theme tokens: end */
 
+/* simpsons theme tokens: begin */
+.simpsons {
+  color-scheme: light;
+  --background: #b6e6fc;
+  --foreground: #212339;
+  --card: #fffdf6;
+  --card-foreground: #212339;
+  --popover: #fffdf6;
+  --popover-foreground: #212339;
+  --primary: #204e8f;
+  --primary-foreground: #ffffff;
+  --secondary: #324488;
+  --secondary-foreground: #ffffff;
+  --brand: var(--primary);
+  --brand-fill: var(--brand);
+  --muted: #e1e9eb;
+  --muted-foreground: #43516a;
+  --accent: #fed41d;
+  --accent-foreground: #1a1a1a;
+  --border: #25283a;
+  --border-alt: #47546a;
+  --input: #465267;
+  --ring: #24569e;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1a1a1a;
+  --sidebar-primary: #204e8f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fed41d;
+  --sidebar-accent-foreground: #1a1a1a;
+  --sidebar-border: #1a1a1a;
+  --sidebar-ring: #24569e;
+  --radius: 0.75rem;
+}
+.simpsons body {
+  --sp-letter: 'PingFang SC', 'Hiragino Maru Gothic ProN', 'Microsoft YaHei', sans-serif;
+  --font-dm-sans:
+    'PingFang SC', 'Hiragino Maru Gothic ProN', 'Microsoft YaHei', system-ui, sans-serif;
+  --sp-ink: #242433;
+  --sp-home-block: 568px;
+  --sp-article-block: 397px;
+  --sp-other-block: 188px;
+  --sp-chart-block: 34px;
+  --sp-recovery-block: 134px;
+  --sp-recovery-sign: 387px;
+  --sp-recovery-desk: 448px;
+  --sp-annex-block: 243px;
+  --sp-lead: var(--sp-article-block);
+  --sp-runway: 100px;
+  --sp-chart-news: 80px;
+  --sp-print-caption: 65px;
+  font-family: var(--font-dm-sans);
+}
+.simpsons
+  body:has(
+    [data-testid='intro-section'],
+    [data-testid='landing-quick-comparisons'],
+    main > .container > .contents [data-testid='compare-agentx-hero']
+  ) {
+  --sp-lead: var(--sp-home-block);
+}
+.simpsons:has(
+    link[rel='canonical'][href$='inferencex.semianalysis.com'],
+    link[rel='canonical'][href$='/zh']
+  )
+  body {
+  --sp-lead: var(--sp-home-block);
+}
+/* The canonical is in the first head chunk, before the streamed chart.
+   Otherwise the service/article reservation paints for one or more frames. */
+.simpsons:has(link[rel='canonical'][href$='/infx/inference']) body,
+.simpsons body:has([data-testid='inference-chart-display']) {
+  --sp-lead: var(--sp-chart-block);
+}
+.simpsons body:has([data-testid='overview-page']) {
+  --sp-lead: var(--sp-other-block);
+}
+.simpsons body:not(:has(main)):has(p[data-slot='eyebrow'] + h1) {
+  --sp-lead: var(--sp-recovery-block);
+}
+.simpsons div.grow:has(> p.tabular-nums[data-slot='eyebrow'] + h1) {
+  justify-content: flex-start;
+  padding-block: clamp(20px, 3vh, 38px);
+}
+.simpsons
+  div.grow:has(> p.tabular-nums[data-slot='eyebrow'] + h1):not(:has(> .sp-404-sign))::before {
+  content: '';
+  flex: none;
+  block-size: var(--sp-recovery-sign);
+}
+.simpsons
+  div.grow:has(> p.tabular-nums[data-slot='eyebrow'] + h1):not(:has(> .sp-studio-annex))::after {
+  content: '';
+  flex: none;
+  block-size: calc(var(--sp-recovery-desk) + 20px);
+}
+.simpsons .sp-studio-annex[data-studio='recovery'] {
+  min-block-size: var(--sp-recovery-desk);
+}
+.simpsons body:not(:has(> .simpsons-shell)) > .grow {
+  margin-block-start: var(--sp-lead);
+}
+.simpsons body > .simpsons-shell {
+  min-block-size: var(--sp-lead);
+}
+.simpsons [data-testid='header'] {
+  border-bottom: 2px solid var(--sp-ink);
+}
+.simpsons [data-testid='header'] nav a {
+  font-weight: 800;
+}
+@media (min-width: 640px) {
+  .simpsons header > div [data-theme-toggles]:first-of-type,
+  .simpsons header [data-theme-toggles].hidden {
+    min-inline-size: 115px;
+    min-block-size: 34px;
+  }
+  .simpsons header [data-theme-toggles].hidden {
+    display: none;
+  }
+  .simpsons header :has(> [data-theme-toggles].hidden):not(:has(> .sp-header-audio))::after,
+  .simpsons header .sp-header-audio {
+    content: '';
+    min-inline-size: 115px;
+    min-block-size: 34px;
+  }
+}
+.simpsons :is(h1, h2, h3, [data-slot='card-title']) {
+  font-family: var(--sp-letter);
+  font-weight: 700;
+}
+.simpsons :is([data-slot='card'], [data-testid='compare-agentx-hero']) {
+  border-width: 2px;
+}
+/* The landing comparison's right column receives its chart after the heading.
+   Reserve its two-column footprint so the vertically centred title stays put. */
+@media (min-width: 1024px) {
+  .simpsons [data-testid='compare-agentx-primary'] > [data-slot='card'] > .grid:has(h1) {
+    min-block-size: 442px;
+  }
+  /* Neither streamed chart height nor a still-loading vendor row should
+     re-center an already painted title. Keep the wide resting inset. */
+  .simpsons [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+    justify-content: flex-start;
+    padding-block-start: clamp(40px, 5vw, 72px);
+  }
+}
+.simpsons figure[data-testid='chart-figure'] {
+  border-top: 4px solid #694777;
+}
+.simpsons figure[data-testid='chart-figure'] > [data-slot='card'] {
+  border-width: 3px;
+}
+.simpsons :is([data-slot='tabs-list'], [data-slot='control-panel']) {
+  border-width: 1.5px;
+  border-style: solid;
+}
+.simpsons
+  :is(
+    [data-slot='button'],
+    [data-testid='compare-agentx-revenue-calculator-link'],
+    [data-testid='compare-agentx-dashboard-link']
+  )[class*='rounded'] {
+  border-width: 1.5px;
+  border-style: solid;
+}
+.simpsons main.relative > div.flex.flex-col.gap-12:has(> section h1) {
+  border: 2px solid var(--sp-ink);
+  padding: clamp(18px, 3vw, 44px);
+  margin-block: 18px;
+  width: calc(100% - 32px);
+}
+/* The wide English About title wraps to five lines on first paint.
+   Preserve its full reading box when the lettering finishes loading. */
+@media (min-width: 1280px) {
+  .simpsons main:has(#reproducibility) > div > section:first-of-type > h1:lang(en) {
+    min-block-size: 5lh;
+  }
+}
+.simpsons
+  [data-testid='inference-chart-display']
+  section:has(> figure[data-testid='chart-figure']):not(:has(> .simpsons-chart-mount))::before {
+  content: '';
+  display: block;
+  block-size: 65px;
+}
+.simpsons [data-testid='inference-chart-display'] .simpsons-chart-mount:has(+ figure) {
+  min-block-size: 54px;
+}
+@media (min-width: 641px) {
+  .simpsons [data-testid='inference-chart-display'] .simpsons-chart-mount:has(+ figure) {
+    display: flow-root;
+    block-size: 65px;
+    min-block-size: 65px !important;
+  }
+}
+/* Seat the first ticket above the controls, outside the variable-height
+   figure. Its control section has a full-size slot before hydration. */
+html.simpsons
+  [data-testid='inference-chart-display']:has(> section:first-child > [data-slot='card'])
+  > .motion-stale
+  > section:first-child:has(> figure[data-testid='chart-figure'])::before {
+  content: none;
+}
+.simpsons
+  [data-testid='inference-chart-display']
+  > section:first-child:has(> [data-slot='card']):not(:has(> .simpsons-chart-mount))::before {
+  content: '';
+  display: block;
+  block-size: 65px;
+}
+.simpsons [data-testid='inference-chart-display'] > section:first-child > .simpsons-chart-mount {
+  min-block-size: 54px;
+}
+@media (min-width: 641px) {
+  .simpsons [data-testid='inference-chart-display'] > section:first-child > .simpsons-chart-mount {
+    display: flow-root;
+    block-size: 65px;
+    min-block-size: 65px;
+  }
+}
+@media (max-width: 640px) {
+  .simpsons
+    [data-testid='inference-chart-display']
+    > section:first-child:has(> [data-slot='card']):not(:has(> .simpsons-chart-mount))::before {
+    block-size: 54px;
+  }
+}
+.simpsons figure[data-testid='chart-figure'] figcaption {
+  min-block-size: var(--sp-print-caption);
+  border-inline-start: 5px solid #e779aa;
+  padding-inline-start: 83px;
+}
+.simpsons [id$='-export'] figcaption {
+  min-block-size: 0;
+}
+.simpsons figure[data-testid='chart-figure'] figcaption:not(:has(.sp-print-and-key)) {
+  min-block-size: calc(var(--sp-print-caption) + 2px);
+}
+.simpsons
+  figure
+  div:has(> div > svg[data-testid='d3-chart-svg']):not(:has(> .sp-broadcast-runway))::before {
+  content: '';
+  display: block;
+  block-size: calc(var(--sp-runway) + var(--sp-chart-news));
+  pointer-events: none;
+}
+.simpsons [id$='-export'] div:has(> div > svg[data-testid='d3-chart-svg'])::before {
+  content: none !important;
+  display: none !important;
+}
+.simpsons .sp-network-crossing {
+  position: fixed;
+  block-size: var(--sp-runway);
+  pointer-events: none;
+}
+.simpsons .sp-studio-annex:not([data-studio='recovery']):has(.simpsons-banner:not([hidden])),
+.simpsons .sp-studio-annex:empty {
+  min-block-size: var(--sp-annex-block);
+}
+@media (max-width: 680px) {
+  .simpsons [data-testid='inference-chart-display'] p.basis-full {
+    font-family: Arial, sans-serif;
+  }
+  .simpsons body {
+    --sp-home-block: 804px;
+    --sp-article-block: 503px;
+    --sp-other-block: 166px;
+    --sp-chart-block: 28px;
+    --sp-recovery-block: 118px;
+    --sp-recovery-sign: 366px;
+    --sp-recovery-desk: 574px;
+    --sp-annex-block: 365px;
+    --sp-print-caption: 144px;
+  }
+  .simpsons figure[data-testid='chart-figure'] figcaption {
+    padding-inline-start: 43px;
+  }
+}
+@media (max-width: 640px) {
+  .simpsons
+    [data-testid='inference-chart-display']
+    section:has(> figure[data-testid='chart-figure']):not(:has(> .simpsons-chart-mount))::before {
+    block-size: 54px;
+  }
+}
+@media (max-width: 600px) {
+  .simpsons body {
+    --sp-runway: 90px;
+    --sp-chart-news: 165px;
+  }
+}
+@media (max-width: 550px) {
+  .simpsons [data-testid='mobile-chart-select'] {
+    gap: 6px;
+    scroll-snap-type: x proximity;
+  }
+  .simpsons [data-testid='mobile-chart-select'] > a {
+    box-sizing: border-box;
+    flex: 0 0 calc((100% - 12px)/3);
+    display: block;
+    line-height: 44px;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+  html.simpsons [data-testid='inference-chart-display'] > section [data-slot='card'] {
+    padding: 8px;
+  }
+  html.simpsons [data-testid='inference-chart-display'] > section [data-slot='card'] > .flex {
+    gap: 5px;
+  }
+  html.simpsons [data-testid='inference-chart-display'] > section [data-slot='control-panel'] {
+    padding: 0 6px 5px;
+    gap: 4px;
+  }
+  html.simpsons [data-testid='inference-chart-display'] > section .gap-y-4 {
+    row-gap: 5px;
+  }
+  html.simpsons [data-testid='inference-chart-display'],
+  html.simpsons main:has([data-testid='inference-chart-display']) > .container {
+    gap: 6px;
+  }
+  html.simpsons
+    [data-testid='inference-chart-display']
+    > section
+    fieldset:has([data-testid='model-selector'])
+    > .grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(90px, 1fr);
+    gap: 5px;
+  }
+  html.simpsons
+    [data-testid='inference-chart-display']
+    > section
+    fieldset:has([data-testid='model-selector'])
+    > .grid
+    > .col-span-2 {
+    grid-column: span 1 / span 1;
+  }
+}
+/* The console has three bays: the open-air rail, the programme ticket, and
+   the studio. Use the same dimensions for the unmounted and mounted bays. */
+.simpsons body {
+  --sp-shell-trim: 34px;
+  --sp-feature-ticket: 152px;
+  --sp-service-ticket: 54px;
+  --sp-feature-desk: clamp(282px, calc(368px - 6.7vw), 312px);
+  --sp-service-desk: clamp(209px, calc(242px - 2.55vw), 228px);
+  --sp-home-block: calc(
+    var(--sp-shell-trim) + var(--sp-runway) + var(--sp-feature-ticket) + var(--sp-feature-desk)
+  );
+  --sp-article-block: calc(
+    var(--sp-shell-trim) + var(--sp-runway) + var(--sp-service-ticket) + var(--sp-service-desk)
+  );
+  --sp-annex-block: calc(var(--sp-shell-trim) + var(--sp-service-desk));
+  --sp-air-sky:
+    radial-gradient(ellipse 85px 23px at 24% 21%, #fff9e8 78%, transparent 80%),
+    radial-gradient(ellipse 62px 33px at 19% 19%, #fff9e8 78%, transparent 80%),
+    radial-gradient(ellipse 95px 29px at 77% 37%, #fff9e8 78%, transparent 80%),
+    linear-gradient(
+      167deg,
+      transparent 69%,
+      #87ac78 69.3% 76%,
+      #5a8a60 76.3% 81%,
+      transparent 81.3%
+    ),
+    linear-gradient(7deg, #f3d68f 0 15%, #674455 15.2% 16%, #e8ae68 16.2% 26%, transparent 26.2%),
+    linear-gradient(#70bee8, #dbf5ff 64%, #fff4d4);
+}
+.simpsons body > .simpsons-shell > .sp-broadcast-ticket[data-home='true'] {
+  min-block-size: var(--sp-feature-ticket);
+}
+.simpsons body > .simpsons-shell > .sp-broadcast-ticket[data-home='false'] {
+  min-block-size: var(--sp-service-ticket);
+}
+.simpsons body > .simpsons-shell > .simpsons-banner {
+  min-block-size: var(--sp-service-desk);
+}
+.simpsons body > .simpsons-shell:has(> [data-home='true']) > .simpsons-banner {
+  min-block-size: var(--sp-feature-desk);
+}
+.simpsons body:not(:has(> .simpsons-shell, [data-testid='inference-chart-display'])) > .grow {
+  position: relative;
+}
+.simpsons
+  body:not(:has(> .simpsons-shell, [data-testid='inference-chart-display']))
+  > .grow::before {
+  content: 'CHANNEL 6  /  LIVE FROM SPRINGFIELD';
+  position: absolute;
+  inset: auto max(16px, calc((100% - 1472px) / 2)) calc(100% + 14px);
+  height: calc(var(--sp-lead) - var(--sp-shell-trim));
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 1.5rem;
+  border: 3px solid #362b43;
+  border-radius: 14px;
+  box-shadow: 3px 4px #49334a;
+  background: var(--sp-air-sky);
+  color: #3b2443;
+  text-shadow: 1px 2px #fff6d6;
+  text-align: center;
+  font:
+    900 clamp(22px, 4vw, 48px)/1.1 system-ui,
+    sans-serif;
+  pointer-events: none;
+}
+.simpsons:lang(zh)
+  body:not(:has(> .simpsons-shell, [data-testid='inference-chart-display']))
+  > .grow::before {
+  content: '第六频道 · 春田镇现场';
+}
+.simpsons:has(link[rel='canonical'][href$='/infx/inference'])
+  body:not(:has(> .simpsons-shell))
+  > .grow,
+.simpsons body:has([data-testid='inference-chart-display']):not(:has(> .simpsons-shell)) > .grow {
+  position: relative;
+}
+.simpsons:has(link[rel='canonical'][href$='/infx/inference'])
+  body:not(:has(> .simpsons-shell))
+  > .grow::before,
+.simpsons
+  body:has([data-testid='inference-chart-display']):not(:has(> .simpsons-shell))
+  > .grow::before {
+  content: 'CHANNEL 6  /  LIVE FROM SPRINGFIELD';
+  position: absolute;
+  inset: auto 16px 100%;
+  height: var(--sp-chart-block);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 2px solid #362b43;
+  border-radius: 8px;
+  color: #30213c;
+  background: var(--sp-air-sky);
+  font:
+    900 13px/1 system-ui,
+    sans-serif;
+  pointer-events: none;
+}
+.simpsons:lang(zh)
+  body:has([data-testid='inference-chart-display']):not(:has(> .simpsons-shell))
+  > .grow::before,
+.simpsons
+  body:has([lang|='zh'] [data-testid='inference-chart-display']):not(:has(> .simpsons-shell))
+  > .grow::before {
+  content: '第六频道 · 春田镇现场';
+}
+/* The absolutely positioned receiver covers the stock controls as well as
+   the loading bars. It never participates in chart geometry. Table-only,
+   empty and other non-scatter surfaces remain available. */
+.simpsons
+  [data-testid='inference-chart-display']:not([data-sp-received]):has(
+    [data-slot='skeleton'],
+    figure svg[data-testid='d3-chart-svg']
+  ) {
+  position: relative;
+  isolation: isolate;
+}
+.simpsons
+  [data-testid='inference-chart-display']:not([data-sp-received]):has(
+    [data-slot='skeleton'],
+    figure svg[data-testid='d3-chart-svg']
+  )::after {
+  content: 'CHANNEL 6  /  LIVE FROM SPRINGFIELD';
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  align-content: start;
+  justify-content: center;
+  padding-block-start: clamp(42px, 10vh, 100px);
+  border: 3px solid #362b43;
+  border-radius: 12px;
+  color: #30213c;
+  background: var(--sp-air-sky) #fff4d4;
+  text-shadow: 1px 2px #fff6d6;
+  pointer-events: none;
+}
+.simpsons:has(link[rel='canonical'][href*='/zh/infx/inference'])
+  [data-testid='inference-chart-display']:not([data-sp-received]):has(
+    [data-slot='skeleton'],
+    figure svg[data-testid='d3-chart-svg']
+  )::after {
+  content: '第六频道 · 春田镇现场';
+}
+.simpsons
+  div.grow:has(> p.tabular-nums[data-slot='eyebrow'] + h1):not(:has(> .sp-404-sign))::before,
+.simpsons
+  div.grow:has(> p.tabular-nums[data-slot='eyebrow'] + h1):not(:has(> .sp-studio-annex))::after {
+  width: min(100%, 900px);
+  background: var(--sp-air-sky);
+  border-radius: 12px;
+}
+@media (min-width: 641px) and (max-width: 850px) {
+  .simpsons body {
+    --sp-feature-ticket: clamp(161px, calc(503px - 44.4vw), 218px);
+    --sp-feature-desk: clamp(374px, calc(543px - 22vw), 406px);
+    --sp-service-ticket: 56px;
+    --sp-service-desk: clamp(270px, calc(448px - 23vw), 302px);
+    --sp-print-caption: 87px;
+  }
+  .simpsons [data-testid='unofficial-domain-notice'] p {
+    font-family: Arial, sans-serif;
+  }
+}
+@media (max-width: 680px) {
+  .simpsons body {
+    --sp-shell-trim: 28px;
+  }
+}
+@media (max-width: 640px) {
+  .simpsons body {
+    --sp-feature-ticket: clamp(182px, calc(334px - 27.5vw), 224px);
+    --sp-service-ticket: 48px;
+    --sp-program-wrap: 0px;
+    --sp-feature-desk: calc(462px + var(--sp-program-wrap));
+    --sp-service-desk: calc(337px + var(--sp-program-wrap));
+  }
+}
+@media (max-width: 375px) {
+  .simpsons body {
+    --sp-program-wrap: 32px;
+    --sp-print-caption: 215px;
+  }
+}
+@media (min-width: 530px) and (max-width: 640px) {
+  .simpsons body {
+    --sp-program-wrap: -32px;
+  }
+}
+/* The console reserves the same rows before its controls arrive. The tour
+   and arcade tickets need 345px together; all four controls need 531px.
+   The mobile frame and its strip use another 50px of the viewport. */
+@media (min-width: 376px) and (max-width: 394px) {
+  .simpsons body {
+    --sp-program-wrap: 32px;
+  }
+}
+@media (min-width: 530px) and (max-width: 580px) {
+  .simpsons body {
+    --sp-program-wrap: 0px;
+  }
+}
+/* The bulletin, episode synopsis and rotating board share the studio's
+   real rows. Reserve their longer readings in the streamed placeholder too,
+   so changing the programme cannot move the article or landing chart. */
+@media (max-width: 375px) {
+  .simpsons body {
+    --sp-feature-desk: calc(478px + var(--sp-program-wrap));
+  }
+}
+@media (max-width: 640px) {
+  .simpsons body {
+    --sp-feature-ticket: clamp(182px, calc(340px - 27.5vw), 226px);
+  }
+}
+@media (min-width: 641px) and (max-width: 850px) {
+  .simpsons body {
+    --sp-feature-ticket: clamp(161px, calc(593px - 54vw), 240px);
+    --sp-service-ticket: 57px;
+    --sp-feature-desk: clamp(374px, calc(547px - 22vw), 410px);
+    --sp-service-desk: clamp(270px, calc(518px - 30vw), 302px);
+  }
+}
+@media (min-width: 1024px) and (max-width: 1280px) {
+  .simpsons body {
+    --sp-feature-desk: 308px;
+    --sp-service-desk: 221px;
+  }
+}
+@media (min-width: 1281px) {
+  .simpsons body {
+    --sp-feature-desk: 285px;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .simpsons [data-testid='compare-agentx-primary'] .flex.flex-col.justify-center:has(h1) {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 550px) {
+  html.simpsons [data-testid='mobile-chart-select'] {
+    gap: 12px;
+  }
+  html.simpsons [data-testid='mobile-chart-select'] > a {
+    flex: 0 0 auto;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  html.simpsons
+    [data-testid='inference-chart-display']
+    > section
+    fieldset:has([data-testid='model-selector'])
+    > .grid
+    > .col-span-2 {
+    grid-column: span 2 / span 2;
+  }
+  html.simpsons main pre:has(> code) {
+    inline-size: calc(100vw - 42px);
+    max-inline-size: none;
+    margin-inline: calc((100% - 100vw + 42px) / 2);
+    overflow-x: auto;
+  }
+  html.simpsons main pre > code {
+    display: inline;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+  }
+}
+@media (max-width: 374px) {
+  html.simpsons:lang(zh) figure[data-testid='chart-figure'] figcaption {
+    min-block-size: calc(var(--sp-print-caption) + 2px);
+  }
+  html.simpsons:lang(en) figure[data-testid='chart-figure'] [data-testid='atom-engine-footnote'] {
+    min-block-size: 3lh;
+  }
+  html.simpsons:lang(en) figure[data-testid='chart-figure'] .sidebar-legend:has([id^='checkbox-']) {
+    min-block-size: 24rem;
+  }
+}
+@media screen and (max-width: 1023px) {
+  /* A long open stock list fills the 24rem panel on its first layout. Keep
+     that real seat while the browser skips its offscreen controls. Short,
+     grouped, collapsed and export panels still measure their own contents. */
+  html.simpsons figure .sidebar-legend:not([id$='-export'] *):has(> ul > li:nth-child(32)) {
+    min-block-size: 24rem;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 24rem;
+  }
+}
+/* When the stock hint finds a free plot corner it leaves its painted
+   single-line row (1rem plus its .5rem margin). Keep the legend in place. */
+html.simpsons
+  figure
+  .relative:not([id$='-export'] *):has(> [data-testid='chart-instructions'].absolute) {
+  margin-block-end: 1.5rem;
+}
+.simpsons [data-testid='inference-chart-display'] > section:first-child {
+  --sp-first-ticket-seat: 57px;
+}
+@media (max-width: 640px) {
+  .simpsons [data-testid='inference-chart-display'] > section:first-child {
+    --sp-first-ticket-seat: 51px;
+  }
+}
+html.simpsons
+  [data-testid='inference-chart-display']
+  > section:first-child:has(> [data-slot='card']):not(:has(> .simpsons-chart-mount))::before,
+html.simpsons
+  [data-testid='inference-chart-display']
+  > section:first-child
+  > .simpsons-chart-mount {
+  block-size: var(--sp-first-ticket-seat);
+  min-block-size: var(--sp-first-ticket-seat);
+}
+.simpsons
+  [data-testid='inference-chart-display']
+  > section:first-child
+  > .simpsons-chart-mount
+  > .simpsons-chart-strip {
+  margin-block: 0 3px;
+}
+.simpsons
+  [data-testid='inference-chart-display']:not([data-sp-received])
+  :is(svg[data-testid='d3-chart-svg'], .zoom-group, [data-testid='chart-legend']) {
+  /* The first stock draw alternates measuring axis text and emitting marks.
+     Isolate its layout work without clipping ink or supplying a fake size. */
+  contain: layout style;
+}
+/* Reserve the widest painted wordmark, partner byline and translated
+   navigation labels, before the optional theme bundle is requested. */
+.simpsons body:not(:has(> .simpsons-shell)) > .grow {
+  margin-block-start: calc(var(--sp-lead) + 1px);
+}
+.simpsons body > .simpsons-shell {
+  min-block-size: calc(var(--sp-lead) + 1px);
+}
+.simpsons [data-testid='header-brand'] {
+  box-sizing: border-box;
+  min-inline-size: 112px;
+}
+@media (max-width: 639px) {
+  .simpsons header [data-testid='language-toggle'][hreflang='en'] {
+    min-inline-size: 35px;
+  }
+}
+@media (min-width: 640px) {
+  .simpsons [data-testid='header-brand'] {
+    min-inline-size: 225px;
+  }
+  .simpsons [data-testid='header-brand'][href='/zh'] {
+    min-inline-size: 240px;
+  }
+  .simpsons [data-testid='header-star-button'] {
+    min-inline-size: 117px;
+  }
+}
+@media (min-width: 1024px) {
+  .simpsons [data-testid='header-brand'] {
+    min-inline-size: 247px;
+  }
+  .simpsons [data-testid='header-brand'][href='/zh'] {
+    min-inline-size: 262px;
+  }
+}
+@media (min-width: 1120px) {
+  .simpsons [data-testid='header'] nav {
+    --sp-nav-home: 68px;
+    --sp-nav-overview: 93px;
+    --sp-nav-dashboard: 104px;
+  }
+  .simpsons [data-testid='header']:has([data-testid='header-brand'][href='/zh']) nav {
+    --sp-nav-home: 52px;
+    --sp-nav-overview: 52px;
+    --sp-nav-dashboard: 66px;
+  }
+  .simpsons [data-testid='nav-link-home'],
+  .simpsons [data-testid='nav-link-about'] {
+    min-inline-size: var(--sp-nav-home);
+  }
+  .simpsons [data-testid='nav-link-overview'] {
+    min-inline-size: var(--sp-nav-overview);
+  }
+  .simpsons [data-testid='nav-link-dashboard'] {
+    min-inline-size: var(--sp-nav-dashboard);
+  }
+  .simpsons [data-testid='nav-link-agentx'] {
+    min-inline-size: 77px;
+  }
+  .simpsons [data-testid='nav-link-ubenchx'] {
+    min-inline-size: 89px;
+  }
+}
+@media (max-width: 600px) {
+  .simpsons
+    [data-testid='scatter-graph']
+    .relative.flex-1.min-w-0:not([id$='-export'] *):not(:has(> .sp-control-broadcast))::after,
+  .simpsons .sp-control-broadcast {
+    display: grid;
+    content: '';
+    block-size: 104px;
+    align-items: center;
+  }
+}
+@media (max-width: 550px) {
+  html.simpsons main pre:has(> code) {
+    inline-size: calc(100vw - 26px);
+    margin-inline: calc((100% - 100vw + 26px) / 2);
+  }
+}
+.simpsons [data-initial-banner] .text-sm.leading-snug:has([data-new-badge]) {
+  min-block-size: 22px;
+}
+.simpsons [data-initial-banner] .align-middle {
+  vertical-align: top;
+}
+@media (min-width: 640px) {
+  .simpsons [data-testid='language-toggle'][hreflang='en'] {
+    min-inline-size: 35px;
+  }
+  .simpsons [data-testid='inference-chart-display'] .grid:has(> p.basis-full) > .flex.min-w-0,
+  .simpsons [data-testid='inference-chart-display'] .flex-wrap:has(> p.basis-full) > .flex.min-w-0 {
+    min-inline-size: 74.25px;
+  }
+  .simpsons:has([data-testid='header-brand'][href='/zh'])
+    [data-testid='inference-chart-display']
+    .flex-wrap:has(> p.basis-full)
+    > .flex.min-w-0 {
+    min-inline-size: 66.03125px;
+  }
+}
+/* Keep the stock Share column's initial intrinsic width when the translated
+   popover finishes hydrating. The button itself keeps its native dimensions. */
+@media (min-width: 640px) {
+  .simpsons:lang(zh)
+    [data-testid='inference-chart-display']
+    > section:first-child
+    [data-slot='heading']
+    + .flex.min-w-0 {
+    min-inline-size: 74.25px;
+  }
+}
+.simpsons main.relative > div.flex.flex-col.gap-12:has(> section h1) {
+  background-color: #fffdf5;
+}
+@media (max-width: 550px) {
+  /* The stock scrollport belongs inside its framed wrapper. Expand the
+     wrapper to the stock gutters, not the code underneath its clipped edge. */
+  html.simpsons main .max-w-measure:has(> pre > code) {
+    inline-size: calc(100vw - 40px);
+    max-inline-size: none;
+    margin-inline: calc((100% - 100vw + 40px) / 2);
+  }
+  html.simpsons main .max-w-measure > pre:has(> code) {
+    inline-size: 100%;
+    margin-inline: 0;
+  }
+}
+@media (min-width: 640px) and (max-width: 719px) {
+  /* Keep the same buttons, focus rings and visual order. Only the empty
+     space between the three groups needs to contract at tablet widths. */
+  html.simpsons header > .container {
+    padding-inline: 6px;
+  }
+  html.simpsons header > .container > .flex {
+    gap: 4px;
+  }
+  html.simpsons header .ml-auto:has(> [data-theme-toggles].hidden) {
+    gap: 2px;
+  }
+  html.simpsons header .sp-header-audio,
+  html.simpsons header :has(> [data-theme-toggles].hidden):not(:has(> .sp-header-audio))::after {
+    min-inline-size: 91px;
+  }
+}
+@media (min-width: 1024px) {
+  /* Let long/custom legends grow naturally. The measured native sidebar
+     plus its printed legend key must already fit before the key is mounted. */
+  html.simpsons
+    [data-testid='scatter-graph']
+    .relative.mt-3.w-full:not([id$='-export'] *):has(.sidebar-legend) {
+    min-inline-size: 316.71875px;
+  }
+}
+/* simpsons theme tokens: end */
+
 .minecraft .shiki,
 .minecraft .shiki span,
 .csgo .shiki,
