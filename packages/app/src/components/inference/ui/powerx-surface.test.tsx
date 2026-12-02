@@ -46,7 +46,6 @@ const point = (conc: number, x: number): InferenceData =>
   }) as unknown as InferenceData;
 
 const hovered = point(16, 60);
-const scrubbed = point(32, 40);
 const pinned = point(8, 100);
 
 let setter: ((update: PowerXActivePointUpdate) => void) | null = null;
@@ -85,24 +84,17 @@ afterEach(() => {
 const update = (next: PowerXActivePointUpdate) => act(() => setter!(next));
 const active = () => container.querySelector('[data-testid="active"]')?.textContent;
 
-describe('PowerX active point: hover, scrub and pin', () => {
-  it('lets a scrub replace anything and survive a hover end, unlike a hover', () => {
+describe('PowerX active point: hover and pin', () => {
+  it('keeps a pinned point through a hover and its end, until it is cleared', () => {
     update({ point: hovered, source: 'hover' });
     expect(active()).toBe('hover:16');
     update(null);
     expect(active()).toBe('');
-    update({ point: scrubbed, source: 'scrub' });
-    expect(active()).toBe('scrub:32');
-    // The compat mouse events a tap synthesises end a hover; the scrub stays.
-    update(null);
-    expect(active()).toBe('scrub:32');
-    // A hover never replaces a pin; a scrub does (the sheet is closed by then).
     update({ point: pinned, source: 'pinned' });
-    expect(active()).toBe('pinned:8');
     update({ point: hovered, source: 'hover' });
     expect(active()).toBe('pinned:8');
-    update({ point: scrubbed, source: 'scrub' });
-    expect(active()).toBe('scrub:32');
+    update(null);
+    expect(active()).toBe('pinned:8');
     update('clear');
     expect(active()).toBe('');
   });

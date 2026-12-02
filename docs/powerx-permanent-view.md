@@ -212,15 +212,10 @@ link still opens that view for locked visitors.
   Facility or GPU-level TDP line, to keep the chart readable); turning it off returns to the
   single GPU-only series. The five-line `all` is reachable from share links only; turning
   the toggle off there returns to the measured three.
-- **Touch scrub** (Energy per Token and Power Draw on a coarse pointer): the chart has no
-  hover tooltip, so a finger dragged across the plot snaps to the nearest visible point,
-  official or `?unofficialrun=` overlay under the current zoom (`nearestScrubCandidate`, the
-  `powerx-scrub` layer: a rule plus a ring in the chip or run colour). No readout row
-  follows it; a tap on a point opens the point sheet.
-  `PowerXSurfaceProvider`'s active-point context records the hovered, scrubbed or pinned
-  point (`source: 'scrub'` replaces a pinned point and survives the compat hover end a tap
-  synthesises) and releases the chart's pin when the view or GPU Role changes
-  (`PowerXChartPinSync`).
+- **Touch** (Energy per Token and Power Draw on a coarse pointer): as on the inference
+  chart, a tap on a point pins it and opens its details. `PowerXSurfaceProvider`'s
+  active-point context records the hovered or pinned point and releases the chart's pin
+  when the view or GPU Role changes (`PowerXChartPinSync`).
 - **Breakdown** stacks IT plus the facility (PUE) part by default; the Include facility
   switch in Chart Config's Facility cell (`PowerXFacilitySwitch`, context state, not a URL
   parameter) turns the PUE part off for IT only. `breakdownSeriesAtBoundary` derives the IT

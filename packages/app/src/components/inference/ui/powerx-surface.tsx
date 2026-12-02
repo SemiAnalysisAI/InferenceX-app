@@ -30,13 +30,10 @@ export const SetCompareRangeContext = createContext<
 export const IncludeFacilityContext = createContext(true);
 export const SetIncludeFacilityContext = createContext<((value: boolean) => void) | null>(null);
 
-/**
- * The chart's active point: hovered, scrubbed (a finger on the chart, PowerX on a
- * coarse pointer), pinned, or none.
- */
+/** The chart's active point: hovered, pinned, or none. */
 export interface PowerXActivePoint {
   point: InferenceData;
-  source: 'hover' | 'scrub' | 'pinned';
+  source: 'hover' | 'pinned';
   /** The point's series colour. */
   color?: string;
 }
@@ -78,7 +75,7 @@ export function useSetPowerXIncludeFacility(): ((value: boolean) => void) | null
   return useContext(SetIncludeFacilityContext);
 }
 
-/** The hovered, scrubbed or pinned chart point; null outside PowerX. */
+/** The hovered or pinned chart point; null outside PowerX. */
 export function usePowerXActivePoint(): PowerXActivePoint | null {
   return useContext(ActivePointContext);
 }
