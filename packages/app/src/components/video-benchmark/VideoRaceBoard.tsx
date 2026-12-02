@@ -1,7 +1,7 @@
 'use client';
 
 import { Play } from 'lucide-react';
-import { Fragment, useId, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useId, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { track } from '@/lib/analytics/analytics';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
@@ -285,6 +285,24 @@ const rowColor = (
   row: { hardwareKey: string; overlay: boolean },
   colorFor: (key: string) => string,
 ) => (row.overlay ? overlayRunColor(0) : colorFor(row.hardwareKey));
+
+/** A lane: the rail's own background inside a border ring, which a dark theme shows too. */
+const LANE =
+  'relative col-span-2 h-1.5 rounded-full bg-background ring-1 ring-border ring-inset md:col-span-1';
+
+/**
+ * A row's bar, its `--bar` color edged at 3:1 or more against the lane. The palette's lightest
+ * greens show at only 2.4:1 on a light lane, so a light theme darkens the edge toward the ink; on
+ * a dark lane every hardware color clears 3:1 by itself.
+ */
+const BAR =
+  'absolute inset-y-0 left-0 rounded-full shadow-[inset_0_0_0_1px_var(--edge)] [--edge:color-mix(in_oklab,var(--bar)_70%,var(--foreground))] dark:[--edge:var(--bar)]';
+
+/** Solid, or dashed for a named run; a bar still racing is a tint inside its edge. */
+function barPaint(dashed: boolean, running: boolean): string {
+  const paint = running ? 'color-mix(in oklab, var(--bar) 35%, transparent)' : 'var(--bar)';
+  return dashed ? `repeating-linear-gradient(90deg, ${paint} 0 6px, transparent 6px 9px)` : paint;
+}
 
 /**
  * One control row above the chart: the metric the chart and the rail rank by, the GPU count they
@@ -629,18 +647,16 @@ export function VideoRaceRail({
             {racing ? seconds(finished ? row.p50! : elapsed) : boardValue(metric, row.value)}
           </span>
           <span />
-          <span className="relative col-span-2 h-1.5 rounded-full bg-muted md:col-span-1">
+          <span className={LANE}>
             <span
-              className={cn(
-                'absolute inset-y-0 left-0 rounded-full',
-                racing && !finished && 'opacity-55',
-              )}
-              style={{
-                width: `${fill * 100}%`,
-                background: row.overlay
-                  ? `repeating-linear-gradient(90deg, ${color} 0 6px, transparent 6px 9px)`
-                  : color,
-              }}
+              className={BAR}
+              style={
+                {
+                  '--bar': color,
+                  width: `${fill * 100}%`,
+                  background: barPaint(row.overlay, racing && !finished),
+                } as CSSProperties
+              }
             />
             {focused && !racing && row.limit !== null && (
               <span
@@ -719,7 +735,7 @@ export function VideoRaceRail({
                 {seconds(Math.min(elapsed, board.clipSeconds))}
               </span>
               <span />
-              <span className="relative col-span-2 h-1.5 rounded-full bg-muted md:col-span-1">
+              <span className={LANE}>
                 <span
                   className="absolute inset-y-0 left-0 rounded-full"
                   style={{
