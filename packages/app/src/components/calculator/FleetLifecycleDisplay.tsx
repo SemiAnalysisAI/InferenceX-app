@@ -270,9 +270,10 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
   const handleModelDrafterChange = useCallback(
     (value: Model, drafter: string | null) => {
       setSelectedModelDrafter(value, drafter);
-      handleModelChange(value);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
     },
-    [setSelectedModelDrafter, handleModelChange],
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
   );
 
   const handleScenarioChange = useCallback(

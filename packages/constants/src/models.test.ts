@@ -157,6 +157,8 @@ describe('engine variants', () => {
   it('filters nothing for a model without engine variants', () => {
     expect(rowInDrafterVariant(null, 'draft_model', 'vllm')).toBe(true);
     expect(engineFamilyOf('mooncake-sglang')).toBe('sglang');
+    expect(engineFamilyOf('infera-sglang')).toBe('sglang');
+    expect(engineFamilyOf('tokenspeed')).toBe('tokenspeed');
     expect(engineFamilyOf(null)).toBeNull();
   });
 });

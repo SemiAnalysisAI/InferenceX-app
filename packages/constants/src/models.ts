@@ -519,19 +519,17 @@ export function resolveDrafterVariant(
   return variants.find((v) => v.id === requested) ?? variants[0]!;
 }
 
-const ENGINE_WRAPPER_PREFIXES = ['dynamo-', 'llmd-', 'mori-', 'mooncake-'];
-
-/** The engine family of a framework key: `dynamo-sglang` and `sglang-disagg` are `sglang`. */
+/**
+ * The engine family of a framework key. Any key naming vLLM or SGLang belongs to that engine, so
+ * wrappers (`dynamo-sglang`, `infera-sglang`, `llmd-vllm`, `sglang-disagg`) never escape the split.
+ * Matches the app's `frameworkFamily`.
+ */
 export function engineFamilyOf(framework: string | null | undefined): string | null {
   if (!framework) return null;
-  let family = framework.replace(/-disagg$/u, '');
-  for (const prefix of ENGINE_WRAPPER_PREFIXES) {
-    if (family.startsWith(prefix)) {
-      family = family.slice(prefix.length);
-      break;
-    }
-  }
-  return family;
+  const normalized = framework.toLowerCase();
+  if (normalized.includes('vllm')) return 'vllm';
+  if (normalized.includes('sglang')) return 'sglang';
+  return normalized;
 }
 
 /**

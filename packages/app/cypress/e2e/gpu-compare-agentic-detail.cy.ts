@@ -305,7 +305,7 @@ describe('GPU comparison agentic point detail', () => {
     cy.get(checked).should('have.length', 1).and('have.attr', 'id', 'checkbox-b200_vllm');
   });
 
-  it('lets vLLM and SGLang share the graph when the feature gate is unlocked', () => {
+  it('keeps the vLLM/SGLang guard when the feature gate is unlocked', () => {
     cy.intercept('GET', '/api/v1/availability/compact', {
       body: availabilityBody(agenticAvailability),
     }).as('agenticAvailability');
@@ -319,10 +319,10 @@ describe('GPU comparison agentic point detail', () => {
       },
     });
 
-    cy.get('[data-testid="gpu-multiselect"] [data-slot="select-trigger"]')
-      .should('contain.text', 'vLLM')
-      .and('contain.text', 'SGLang');
-    cy.contains('button', 'Jun 12, 2026').should('be.visible');
-    cy.get('[data-testid="engine-comparison-conflict-notice"]').should('not.exist');
+    cy.get('[data-testid="engine-comparison-conflict-notice"]').should('be.visible');
+    cy.get('[data-testid="gpu-multiselect"] [data-slot="select-trigger"]').should(
+      'not.contain.text',
+      'SGLang',
+    );
   });
 });

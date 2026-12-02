@@ -408,6 +408,8 @@ export function resolveMountedFilterRequest({
     requestedRunDateExplicit:
       overrides.runDate !== undefined || initialRunDate !== undefined || isExplicit('g_rundate'),
     requestedRunId: overrides.runId ?? initialRunId ?? '',
+    // Share links name the engine graph; SSR and route warming must resolve the same one.
+    drafter: isExplicit('g_engine') ? getUrlParam('g_engine') || null : null,
   };
 }
 
@@ -415,7 +417,7 @@ export function modelDbKeys(model: string): string[] {
   return DISPLAY_MODEL_TO_DB[model] ?? [model];
 }
 
-/** Availability lines on the drafter's graph: its own and those without speculative decoding. */
+/** Availability lines on the engine variant's graph: its engine's and other engines' lines. */
 export function drafterLines<T extends { spec_method: string; framework: string }>(
   lines: readonly T[],
   drafter: DrafterVariant | null,

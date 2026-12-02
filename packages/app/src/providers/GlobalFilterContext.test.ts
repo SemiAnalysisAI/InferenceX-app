@@ -9,6 +9,7 @@ import {
   buildRunInfo,
   drafterLines,
   resolveFilterSelection,
+  resolveMountedFilterRequest,
   getRequestedRunUrlParams,
   latestRunId,
   resolveEffectiveRunDate,
@@ -261,5 +262,26 @@ describe('engine-scoped availability', () => {
     expect(sglang.availableDates).toEqual(['2026-11-25', '2026-11-26']);
     const vllm = resolveFilterSelection(availability, filterRequest('vllm'));
     expect(vllm.availableDates).toEqual(['2026-11-20', '2026-11-22', '2026-11-26']);
+  });
+});
+
+const mounted = (params: Record<string, string>) =>
+  resolveMountedFilterRequest({
+    pathname: '/infx/inference',
+    initialModel: Model.Kimi_K3_1_Pro,
+    getUrlParam: (key) => params[key],
+    hasExplicitUrlParam: (key) => key in params,
+    featureGateUnlocked: false,
+  });
+
+describe('mounted filter request engine', () => {
+  it('carries a shared g_engine so SSR and warming resolve the same graph', () => {
+    const request = mounted({ g_engine: 'vllm' });
+    expect(request.drafter).toBe('vllm');
+    expect(resolveDrafterVariant(request.model, request.drafter)?.id).toBe('vllm');
+  });
+
+  it('leaves the engine to the model default without g_engine', () => {
+    expect(mounted({}).drafter).toBeNull();
   });
 });
