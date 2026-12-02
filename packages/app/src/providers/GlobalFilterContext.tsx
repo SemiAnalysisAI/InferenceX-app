@@ -1128,6 +1128,18 @@ export function useGlobalFilterSelection() {
   return context;
 }
 
+/** The selected drafter, or null outside a provider (e.g. a chart embedded on its own). */
+export function useSelectedDrafter(): DrafterVariant | null {
+  return useContext(GlobalFilterSelectionContext)?.selectedDrafter ?? null;
+}
+
+/** The drafter setter, or undefined outside a provider, where the selector keeps one entry per model. */
+export function useSetSelectedModelDrafter():
+  | GlobalFilterActionsContextType['setSelectedModelDrafter']
+  | undefined {
+  return useContext(GlobalFilterActionsContext)?.setSelectedModelDrafter;
+}
+
 export function useGlobalFilterActions() {
   const context = useContext(GlobalFilterActionsContext);
   if (context === undefined) {

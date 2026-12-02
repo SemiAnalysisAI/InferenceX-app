@@ -3,7 +3,7 @@
 import { ControlPanel } from '@/components/ui/control-panel';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { useGlobalFilterActions, useGlobalFilterSelection } from '@/providers/GlobalFilterContext';
+import { useSelectedDrafter, useSetSelectedModelDrafter } from '@/providers/GlobalFilterContext';
 import { track } from '@/lib/analytics/analytics';
 import { replaceRouterPathname } from '@/lib/routing/client-navigation';
 import { AGENTX_NEW_MODEL_DISPLAY_NAMES } from '@/lib/compare/compare-agentx';
@@ -220,8 +220,8 @@ export default function ChartControls({
   const { openDropdown, handleDropdownOpenChange } = useOpenDropdown<string>();
   const { selectedModel, selectedScenario, selectedPrecisions, selectedGPUs, selectedDateRange } =
     useInferenceFilters();
-  const { selectedDrafter } = useGlobalFilterSelection();
-  const { setSelectedModelDrafter } = useGlobalFilterActions();
+  const selectedDrafter = useSelectedDrafter();
+  const setSelectedModelDrafter = useSetSelectedModelDrafter();
   const {
     graphs,
     availableGPUs,
@@ -399,7 +399,7 @@ export default function ChartControls({
   };
 
   const handleModelDrafterChange = (value: Model, drafter: string | null) => {
-    setSelectedModelDrafter(value, drafter);
+    setSelectedModelDrafter?.(value, drafter);
     if (value === selectedModel) {
       track('inference_drafter_selected', { ...analyticsContext, model: value, drafter });
       return;
@@ -584,7 +584,7 @@ export default function ChartControls({
                 value={selectedModel}
                 onChange={handleModelChange}
                 drafter={selectedDrafter?.id ?? null}
-                onDrafterChange={handleModelDrafterChange}
+                onDrafterChange={setSelectedModelDrafter && handleModelDrafterChange}
                 open={openDropdown === 'model'}
                 onOpenChange={handleDropdownOpenChange('model')}
                 onOptionIntent={handleModelIntent}
