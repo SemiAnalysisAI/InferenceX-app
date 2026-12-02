@@ -86,6 +86,8 @@ export interface GlobalFilterSelectionContextType {
   selectedModel: Model;
   /** The selected model's drafter, or null for a model served with one drafter. */
   selectedDrafter: DrafterVariant | null;
+  /** False where every engine shares one graph (compare pages); the selector lists models once. */
+  engineSplit: boolean;
   selectedScenario: Scenario;
   selectedPrecisions: string[];
   tcoBasis: TcoBasis;
@@ -1058,6 +1060,7 @@ export function GlobalFilterProvider({
     () => ({
       selectedModel,
       selectedDrafter,
+      engineSplit,
       selectedScenario,
       selectedPrecisions,
       tcoBasis,
@@ -1069,6 +1072,7 @@ export function GlobalFilterProvider({
     [
       selectedModel,
       selectedDrafter,
+      engineSplit,
       selectedScenario,
       selectedPrecisions,
       tcoBasis,
@@ -1212,7 +1216,9 @@ export function useSelectedDrafter(): DrafterVariant | null {
 export function useSetSelectedModelDrafter():
   | GlobalFilterActionsContextType['setSelectedModelDrafter']
   | undefined {
-  return useContext(GlobalFilterActionsContext)?.setSelectedModelDrafter;
+  const splitsByEngine = useContext(GlobalFilterSelectionContext)?.engineSplit ?? true;
+  const setter = useContext(GlobalFilterActionsContext)?.setSelectedModelDrafter;
+  return splitsByEngine ? setter : undefined;
 }
 
 export function useGlobalFilterActions() {

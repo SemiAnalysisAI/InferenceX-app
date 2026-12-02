@@ -412,6 +412,7 @@ export function createMockGlobalFilterContexts(
   const values = {
     selectedModel: Model.DeepSeek_R1,
     selectedDrafter: null as GlobalFilterSelectionContextType['selectedDrafter'],
+    engineSplit: true,
     setSelectedModelDrafter: namedStub('setSelectedModelDrafter_global'),
     setSelectedModel: namedStub('setSelectedModel_global'),
     selectedScenario: Scenario.EightK_OneK,
@@ -453,6 +454,7 @@ export function createMockGlobalFilterContexts(
       chipBasis: values.chipBasis,
       selectedModel: values.selectedModel,
       selectedDrafter: values.selectedDrafter,
+      engineSplit: values.engineSplit,
       selectedScenario: values.selectedScenario,
       selectedPrecisions: values.selectedPrecisions,
       effectiveScenario: values.effectiveScenario,

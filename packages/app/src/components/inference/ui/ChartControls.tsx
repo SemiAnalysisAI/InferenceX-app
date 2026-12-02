@@ -428,6 +428,8 @@ export default function ChartControls({
     const target = inferenceModelRouteForSelection(window.location.pathname, value);
     const search = new URLSearchParams(window.location.search);
     for (const param of MODEL_ROUTE_DROPPED_PARAMS) search.delete(param);
+    // The hovered engine replaces the current one in the warmed URL.
+    if (drafter) search.delete('g_engine');
     warmFilterChange({
       model: value,
       // A Kimi K3.1 Pro engine entry warms that engine's graph, not the default one.
