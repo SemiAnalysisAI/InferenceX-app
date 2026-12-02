@@ -1,3 +1,725 @@
+/* ------------------------------------------- styling moved out of the first-paint block
+   Paint only (colours, shadows, hover, focus, print) for the stock elements whose size and place
+   are set in app/globals.css. It comes first so the rules below keep winning where they did. */
+html.gta {
+  scrollbar-color: var(--gta-accent) #050505;
+}
+
+html.gta[data-gta-char='michael'] {
+  --gta-accent: #65b4d4;
+  --gta-accent-soft: #a9dcf0;
+  --gta-accent-ink: #04121a;
+  --gta-sky-top: #070d1c;
+  --gta-sky-mid: #1b2f5c;
+  --gta-sky-low: #c7628a;
+  --secondary: #f0c850;
+}
+
+html.gta[data-gta-char='trevor'] {
+  --gta-accent: #ffa357;
+  --gta-accent-soft: #ffd0a3;
+  --gta-accent-ink: #1c0d02;
+  --gta-sky-top: #160c08;
+  --gta-sky-mid: #5a2a14;
+  --gta-sky-low: #f0b24a;
+  --secondary: #e03232;
+}
+html.gta {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 2l16 9-7 2-3 7z' fill='%23fff' stroke='%23000' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E")
+      3 2,
+    auto;
+}
+
+.gta
+  :is(
+    a[href],
+    button:not(:disabled),
+    [role='button'],
+    [role='tab'],
+    [role='option'],
+    [role='switch'],
+    [role='combobox'],
+    summary,
+    label[for],
+    select
+  ) {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 2l16 9-7 2-3 7z' fill='%2372cc72' stroke='%23000' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='17' cy='18' r='3' fill='%23f0c850' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E")
+      3 2,
+    pointer;
+}
+
+.gta ::selection {
+  background: var(--gta-accent);
+  color: var(--gta-accent-ink);
+}
+
+.gta main h1 {
+  color: #fff;
+  -webkit-text-stroke: 5px #000;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #000;
+}
+
+.gta :is(h2, [data-slot='card-title']) {
+  color: #fff;
+}
+
+.gta main h2:not(:has(*))::before {
+  background: var(--gta-accent);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5);
+}
+
+.gta [data-slot='eyebrow'] {
+  color: var(--gta-accent);
+}
+
+.gta :is(kbd, :not(pre) > code) {
+  color: var(--gta-hud-yellow);
+  background: #000;
+  border-radius: 2px;
+}
+
+.gta main a:not([data-slot='button'], [class*='bg-']) {
+  text-decoration-color: var(--gta-accent);
+  text-underline-offset: 0.18em;
+}
+
+.gta main a:not([data-slot='button'], [class*='bg-']):hover {
+  color: var(--gta-accent-soft);
+}
+
+.gta .splash-text {
+  color: var(--gta-hud-yellow);
+  -webkit-text-stroke: 3px #000;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #000;
+  -webkit-font-smoothing: antialiased;
+}
+.gta header {
+  background: #000000eb;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.55);
+}
+
+.gta header nav a,
+.gta [data-testid='mobile-menu'] a {
+  border-radius: 0;
+  transition:
+    background-color 90ms,
+    color 90ms;
+}
+
+.gta header nav a:hover,
+.gta [data-testid='mobile-menu'] a:hover {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+.gta header nav a[aria-current='page'],
+.gta [data-testid='mobile-menu'] a[aria-current='page'] {
+  background: #f5f5f5;
+  color: #000;
+  box-shadow: inset 0 3px 0 var(--gta-accent);
+}
+
+.gta header :is([data-testid='theme-toggle'], .gta-toggle) {
+  border-radius: 0;
+}
+
+.gta header :is([data-testid='theme-toggle'], .gta-toggle):hover {
+  background: #f5f5f5;
+  color: #000;
+}
+.gta :is([data-slot='card'], [data-slot='select-trigger'], [data-slot='tabs-list']) {
+  border-radius: var(--radius);
+}
+.gta [data-slot='card'] {
+  background-color: #07090ad6;
+  border-color: #ffffff14;
+  box-shadow:
+    inset 0 3px 0 var(--gta-accent),
+    0 14px 30px rgb(0 0 0 / 0.45);
+}
+
+.gta [data-slot='card'] [data-slot='card'] {
+  background-color: rgb(255 255 255 / 0.04);
+  box-shadow: inset 3px 0 0 var(--gta-accent);
+}
+
+.gta [data-slot='control-panel'] {
+  background: var(--gta-panel);
+  border-color: var(--gta-line);
+  border-radius: 0;
+}
+
+.gta hr,
+.gta [data-orientation][role='separator'] {
+  border-color: var(--gta-line);
+}
+.gta .gta-phone-action {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid var(--gta-line);
+  border-radius: 0;
+  background-color: rgb(0 0 0 / 0.72);
+  color: #f5f5f5;
+  box-shadow: inset 3px 0 0 transparent;
+  transition:
+    background-color 90ms,
+    color 90ms,
+    box-shadow 90ms,
+    transform 70ms;
+}
+.gta
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary'],
+    [class~='bg-destructive'],
+    [class~='bg-card'],
+    [class~='border']
+  ) {
+  border-radius: 0;
+  background-color: rgb(0 0 0 / 0.72);
+  color: #f5f5f5;
+  box-shadow: inset 3px 0 0 transparent;
+  transition:
+    background-color 90ms,
+    color 90ms,
+    box-shadow 90ms,
+    transform 70ms;
+}
+
+.gta
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary']
+  ) {
+  background-color: var(--gta-accent);
+  border-color: #000;
+  color: var(--gta-accent-ink);
+}
+
+.gta [data-slot='button'][class~='bg-destructive'] {
+  background-color: var(--gta-hud-red);
+  border-color: #000;
+  color: #fff;
+}
+
+.gta
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary'],
+    [class~='bg-destructive'],
+    [class~='bg-card'],
+    [class~='border']
+  ):hover,
+.gta .gta-phone-action:hover {
+  background-color: #f5f5f5;
+  border-color: #f5f5f5;
+  color: #000;
+  box-shadow: inset 3px 0 0 var(--gta-accent);
+}
+
+.gta
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary'],
+    [class~='bg-destructive'],
+    [class~='bg-card'],
+    [class~='border']
+  ):is(:active, [aria-pressed='true'], [data-state='on'], [data-state='open']),
+.gta .gta-phone-action:active {
+  background-color: var(--gta-accent);
+  border-color: var(--gta-accent);
+  color: var(--gta-accent-ink);
+  transform: translateY(1px);
+}
+
+.gta .gta-phone-action:disabled {
+  opacity: 0.45;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+
+.gta [data-slot='button']:is(:disabled, [aria-disabled='true']) {
+  opacity: 0.45;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+.gta [data-slot='button']:not([class~='border'], [class*='bg-']):hover {
+  background-color: rgb(255 255 255 / 0.14);
+  color: #fff;
+}
+
+.gta
+  :is(
+    button,
+    [role='button'],
+    [role='combobox'],
+    [role='tab'],
+    input,
+    textarea,
+    a,
+    select
+  ):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.gta [data-slot='dashboard-navigation'] {
+  border-radius: 0;
+  background: #000000d9;
+}
+
+.gta [data-slot='dashboard-navigation'] nav :is(a, button) {
+  color: #fff;
+  border-radius: 0;
+  transition:
+    background-color 90ms,
+    color 90ms;
+}
+
+.gta [data-slot='dashboard-navigation'] nav :is(a, button):hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.gta [data-slot='dashboard-navigation'] nav [data-tab-active='true'] {
+  background: #f5f5f5;
+  color: #000;
+  box-shadow: inset 0 4px 0 var(--gta-accent);
+}
+
+.gta [data-slot='tabs-list'] {
+  background: transparent;
+}
+
+.gta [data-slot='tabs-trigger'] {
+  color: #d8d8d8;
+  background: rgb(0 0 0 / 0.72);
+  border-radius: 0;
+  box-shadow: inset 0 3px 0 transparent;
+  transition:
+    background-color 90ms,
+    color 90ms,
+    box-shadow 90ms;
+}
+
+.gta [data-slot='tabs-trigger']:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.18);
+}
+
+.gta [data-slot='tabs-trigger'][data-state='active'] {
+  color: #000;
+  background: #f5f5f5;
+  box-shadow: inset 0 3px 0 var(--gta-accent);
+}
+
+.gta [data-slot='tabs-trigger']:active {
+  background: var(--gta-accent);
+  color: var(--gta-accent-ink);
+}
+.gta [data-slot='input'],
+.gta [data-slot='textarea'],
+.gta [data-slot='select-trigger'],
+.gta [data-slot='input-group'],
+.gta main input[type='text'],
+.gta main input[type='search'],
+.gta main input[type='number'],
+.gta main textarea {
+  color: #f5f5f5;
+  background-color: rgb(0 0 0 / 0.72);
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 rgb(255 255 255 / 0.18);
+  transition:
+    background-color 90ms,
+    box-shadow 90ms,
+    border-color 90ms;
+}
+
+.gta :is([data-slot='input'], [data-slot='textarea'], main input, main textarea)::placeholder {
+  color: #9a9aa0;
+}
+
+.gta [data-slot='select-trigger']:hover,
+.gta [data-slot='input-group']:hover {
+  background-color: rgb(255 255 255 / 0.12);
+  border-color: rgb(255 255 255 / 0.4);
+}
+
+.gta
+  :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):is(
+    :focus,
+    :focus-visible,
+    [data-state='open']
+  ),
+.gta [data-slot='input-group']:focus-within {
+  border-color: var(--gta-accent);
+  box-shadow: inset 0 -2px 0 var(--gta-accent);
+}
+
+.gta [data-slot='select-content'],
+.gta [data-slot='popover-content'],
+.gta [data-slot='dropdown-menu-content'],
+.gta [role='menu'],
+.gta [role='listbox'] {
+  background-color: #000000f2;
+  border-radius: 0;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.7);
+}
+
+.gta [data-slot='select-label'] {
+  color: var(--gta-accent);
+}
+.gta [data-slot='select-item']:is(:hover, [data-highlighted]),
+.gta [role='option']:is(:hover, [data-highlighted]),
+.gta [role='menuitem']:is(:hover, [data-highlighted]) {
+  background: #f5f5f5;
+  color: #000;
+  border-radius: 0;
+}
+
+.gta [role='option'][aria-selected='true']:not(:hover, [data-highlighted]),
+.gta [data-slot='select-item'][data-state='checked']:not(:hover, [data-highlighted]) {
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 3px 0 0 var(--gta-accent);
+}
+.gta [data-slot='select-chip'],
+.gta [data-slot='badge'] {
+  border-radius: 0;
+  box-shadow: inset 3px 0 0 var(--gta-accent);
+}
+
+.gta [data-slot='select-chip'] {
+  background-color: #000;
+  color: #f5f5f5;
+}
+
+.gta [data-slot='switch'] {
+  border-radius: 0;
+  background: rgb(0 0 0 / 0.8);
+  transition: background-color 120ms;
+}
+
+.gta [data-slot='switch']:hover {
+  border-color: #fff;
+}
+
+.gta [data-slot='switch'][data-state='checked'] {
+  background: var(--gta-accent);
+  border-color: var(--gta-accent);
+}
+
+.gta [data-slot='switch-thumb'] {
+  border-radius: 0;
+  background: #f5f5f5;
+  box-shadow: 0 0 0 1px #000;
+}
+
+.gta :is(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
+  accent-color: var(--gta-accent);
+}
+
+.gta [role='checkbox'] {
+  border-radius: 0;
+  border-color: rgb(255 255 255 / 0.5);
+}
+
+.gta [role='checkbox'][data-state='checked'] {
+  background: var(--gta-accent);
+  border-color: var(--gta-accent);
+  color: var(--gta-accent-ink);
+}
+.gta :is([role='tooltip'], [data-slot='tooltip-content']) {
+  color: #f5f5f5;
+  background: #000000e6;
+  border-radius: 0;
+}
+
+.gta [role='dialog']:not(.heist-dialog, .gta-dialog) {
+  background: #050506f7;
+  border: 1px solid var(--gta-line);
+  border-top: 4px solid var(--gta-accent);
+  border-radius: 0;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.8);
+}
+/* A stock dialog shuts at once in the theme (a menu cut, no fade): with the 200 ms exit the page
+   lock let go after the visitor had already scrolled back to the chart, and the page then sprang
+   about 785 px up on phones, leaving the chart below the fold. */
+.gta [role='dialog'][data-state='closed']:not(.heist-dialog, .gta-dialog),
+.gta div.fixed.inset-0[data-state='closed'] {
+  animation: none !important;
+}
+
+.gta [data-slot='skeleton'] {
+  border-radius: 0;
+  background-color: rgb(255 255 255 / 0.07);
+  background-image: linear-gradient(
+    100deg,
+    transparent 0 35%,
+    color-mix(in srgb, var(--gta-accent) 55%, transparent) 50%,
+    transparent 65%
+  );
+  background-size: 250% 100%;
+  animation: gta-loading 1.5s linear infinite;
+}
+.gta
+  [data-slot='skeleton']:is(
+    [class~='h-64'],
+    [class~='h-100'],
+    [class~='h-125'],
+    [class~='h-154'],
+    [class~='h-200'],
+    [class~='h-[360px]'],
+    [class~='h-[430px]'],
+    [class~='h-[600px]'],
+    [class~='aspect-video']
+  ) {
+  opacity: 1;
+}
+
+.gta
+  [data-slot='skeleton']:is(
+    [class~='h-64'],
+    [class~='h-100'],
+    [class~='h-125'],
+    [class~='h-154'],
+    [class~='h-200'],
+    [class~='h-[360px]'],
+    [class~='h-[430px]'],
+    [class~='h-[600px]'],
+    [class~='aspect-video']
+  )::after {
+  color: #f5f5f5;
+  background: conic-gradient(from 0deg, var(--gta-accent) 0 70%, transparent 0) right center /
+    1.1rem 1.1rem no-repeat;
+}
+
+.gta svg[data-testid='d3-chart-svg'] .tick text {
+  fill: #e4e4e6;
+}
+
+.gta svg[data-testid='d3-chart-svg'] :is(.x-axis-label, .y-axis-label) {
+  fill: #fff;
+}
+
+.gta svg[data-testid='d3-chart-svg'] :is(.grid, .grid-h, .grid-v) line {
+  stroke: rgb(255 255 255 / 0.2);
+  stroke-width: 1px;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+
+.gta svg[data-testid='d3-chart-svg'] .domain {
+  stroke: rgb(255 255 255 / 0.7);
+  stroke-width: 2px;
+  stroke-linecap: square;
+}
+
+.gta svg[data-testid='d3-chart-svg'] .tick line {
+  stroke: rgb(255 255 255 / 0.7);
+  stroke-width: 1.5px;
+}
+.gta svg[data-testid='d3-chart-svg'] :is(.roofline-path, .overlay-roofline-path) {
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.gta svg[data-testid='d3-chart-svg'] .global-pareto-frontier {
+  stroke: var(--gta-hud-yellow);
+  stroke-width: 4px;
+  stroke-dasharray: 1 8;
+  stroke-linecap: round;
+}
+
+.gta svg[data-testid='d3-chart-svg'] rect.bar {
+  stroke: #000;
+  stroke-width: 1.5px;
+}
+
+.gta .legend-container label {
+  color: #f0f0f0;
+}
+.gta .legend-container label > span:first-child > span.rounded-full {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.55);
+}
+
+.gta .legend-container label > span:first-child > span.rounded-full::after {
+  color: #000;
+}
+.gta .canvas-point-surface {
+  box-shadow:
+    2px 0 0 rgb(255 255 255 / 0.34),
+    0 -2px 0 rgb(255 255 255 / 0.34),
+    2px -2px 0 rgb(255 255 255 / 0.34);
+}
+.gta [data-chart-tooltip] > div {
+  background: #000000f0 !important;
+  border-color: rgb(255 255 255 / 0.28) !important;
+  border-radius: 0 !important;
+  box-shadow:
+    inset 4px 0 0 var(--gta-accent),
+    0 14px 34px rgb(0 0 0 / 0.75) !important;
+  color: #f5f5f5;
+}
+
+.gta [data-chart-tooltip]:not([data-sheet])::before {
+  color: #000;
+  background: var(--gta-hud-yellow);
+}
+.gta main table.w-full thead th {
+  color: var(--gta-accent) !important;
+  background-color: #000 !important;
+}
+
+.gta main table.w-full tbody tr:nth-child(even) > :is(td, th):is(.bg-card, :not([class*='bg-'])) {
+  background-color: rgb(255 255 255 / 0.045);
+}
+
+.gta main table.w-full tbody tr:hover > :is(td, th):is(.bg-card, :not([class*='bg-'])) {
+  background-color: rgb(255 255 255 / 0.14);
+}
+
+.gta main table.w-full tbody tr:hover > :is(td, th):first-child {
+  box-shadow: inset 3px 0 0 var(--gta-accent);
+}
+.gta div.items-center.justify-center.text-center > [data-slot='eyebrow'].tabular-nums:first-child {
+  color: var(--gta-hud-red);
+  background: linear-gradient(90deg, transparent, #000000d9 18% 82%, transparent);
+  -webkit-text-stroke: 6px #000;
+  paint-order: stroke fill;
+  animation: gta-wasted 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.gta
+  div.items-center.justify-center.text-center
+  > [data-slot='eyebrow'].tabular-nums:first-child::after {
+  color: #f5f5f5;
+  -webkit-text-stroke: 4px #000;
+}
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state']) {
+  color: #e8e8ea;
+}
+
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+  color: var(--gta-hud-red);
+  background: linear-gradient(90deg, transparent, #000000cc 20% 80%, transparent);
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+}
+
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::after {
+  color: var(--gta-hud-yellow);
+}
+.gta [data-testid='scatter-empty-state'] > div:first-of-type::before {
+  color: transparent;
+  background: linear-gradient(90deg, #fff 0 var(--gta-empty-stars, 100%), #ffffff38 0);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+@media (forced-colors: active) {
+  .gta [data-testid='scatter-empty-state'] > div:first-of-type::before {
+    color: CanvasText;
+    background: none;
+  }
+}
+.gta footer {
+  background: linear-gradient(180deg, #000000e6, #00000099 55%, #00000040);
+}
+
+.gta footer a:hover {
+  color: var(--gta-accent-soft);
+}
+
+@media (forced-colors: active) {
+  .gta-title-card-main,
+  .gta-title-card-respect,
+  .gta-zone-name {
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+    color: CanvasText;
+  }
+
+  .gta main h1 {
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+    color: CanvasText;
+  }
+  .gta svg[data-testid='d3-chart-svg'] :is(.tick text, .x-axis-label, .y-axis-label) {
+    fill: CanvasText;
+    stroke: none;
+    text-shadow: none;
+  }
+
+  .gta svg[data-testid='d3-chart-svg'] :is(.domain, .tick line) {
+    stroke: CanvasText;
+    filter: none;
+  }
+
+  .gta svg[data-testid='d3-chart-svg'] :is(.grid, .grid-h, .grid-v) line {
+    stroke: GrayText;
+  }
+}
+
+html[data-inferencex-embed] .gta-site-hud {
+  display: none;
+}
+@media print {
+  .gta [data-testid='scatter-graph'] .relative:has(> svg[data-testid='d3-chart-svg'])::after,
+  .gta [data-testid='scatter-graph'] > div:has(svg[data-testid='d3-chart-svg'])::after {
+    display: none !important;
+  }
+}
+.gta [data-testid='point-details-panel'][data-gta-blip]:not([id$='-export'] *)::before {
+  content: var(--gta-blip-label, '');
+  display: block;
+  align-self: flex-start;
+  margin-bottom: 0.35rem;
+  padding: 2px 9px 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #000;
+  background: var(--gta-hud-yellow);
+  border: 1px solid #000;
+}
+@media (hover: hover) {
+  .gta [data-testid='point-details-panel'][data-gta-blip]::before {
+    display: none;
+  }
+}
+.gta :is(.parallelism-label, .line-label)[data-gta-ink='dark'] > text {
+  fill: #000;
+}
+html.gta [data-testid='gta-theme-banner'] > section.gta-theme-banner {
+  box-sizing: border-box;
+  min-height: var(--gta-band);
+}
+html.gta:not([data-inferencex-embed])
+  body
+  > div.grow:has(> .gta-band-slot > [data-testid='gta-theme-banner'])::before {
+  content: none;
+  display: none;
+}
+@media print {
+  html.gta body > div.grow::before {
+    content: none;
+    display: none;
+  }
+}
+
+/* Faces and font stacks of the theme. They live only in this lazily loaded sheet, so the default
+   page never registers them; the first-paint sheet reserves the sizes so the change of face
+   when this sheet arrives moves nothing below the boxes it touches. */
 @font-face {
   font-family: 'Pricedown';
   src: url('../../app/fonts/Pricedown.woff2') format('woff2');
@@ -16,42 +738,353 @@
   font-weight: 700;
   font-display: swap;
 }
+.gta {
+  --font-pricedown: 'Pricedown';
+  --font-chalet-comprime: 'ChaletComprime';
+  --gta-display: var(--font-pricedown), 'Pricedown', Impact, sans-serif;
+  --gta-menu:
+    var(--font-chalet-comprime), 'ChaletComprime', 'PingFang SC', 'Microsoft YaHei', 'Arial Narrow',
+    sans-serif;
+}
+/* Until the faces are in (the theme marks <html> data-gta-faces), text keeps the first-paint
+   face rather than a stand-in, so a heading or paragraph changes face once, not twice. */
+.gta:where(:not([data-gta-faces])) body {
+  --gta-menu: var(--font-dm-sans);
+  font-family:
+    'ChaletComprime', 'PingFang SC', 'Microsoft YaHei', 'Arial Narrow', system-ui, sans-serif;
+  font-size-adjust: 0.53;
+}
+/* The charts size their label pills from the face of <body> and are set in the theme's face from
+   their first frame; the rest of the page keeps the first-paint face until the mark. */
+.gta:where(:not([data-gta-faces])) body > * {
+  font-family: var(--font-dm-sans);
+  font-size-adjust: none;
+}
+.gta:where(:not([data-gta-faces])) body [data-testid='d3-chart-svg'] {
+  --font-dm-sans:
+    'ChaletComprime', 'PingFang SC', 'Microsoft YaHei', 'Arial Narrow', system-ui, sans-serif;
+  --font-mono:
+    'ChaletComprime', ui-monospace, 'SFMono-Regular', 'Menlo', 'Consolas', 'PingFang SC', monospace;
+  font-family: var(--font-dm-sans);
+  font-size-adjust: 0.53;
+}
+.gta:where([data-gta-faces]) body {
+  --font-dm-sans:
+    'ChaletComprime', 'PingFang SC', 'Microsoft YaHei', 'Arial Narrow', system-ui, sans-serif;
+  --font-mono:
+    'ChaletComprime', ui-monospace, 'SFMono-Regular', 'Menlo', 'Consolas', 'PingFang SC', monospace;
+  font-family: var(--font-dm-sans);
+  font-size-adjust: 0.53;
+}
+/* The site's launch banner above the Home heading keeps the first-paint face: its lines break
+   differently in the theme's face at many widths, so a change of face there would move the
+   heading and everything under it. */
+.gta [data-initial-banner] {
+  font-family: 'DM Sans', 'DM Sans Fallback';
+  font-size-adjust: none;
+}
+.gta :is(h1, h2, h3, [data-slot='card-title']) {
+  font-family: var(--gta-menu);
+}
+.gta main h1 {
+  font-family: var(--gta-display);
+  font-size-adjust: none;
+}
+.gta [data-slot='eyebrow'] {
+  font-family: var(--gta-menu);
+}
+.gta :is(code, kbd, pre, samp) {
+  font-family: var(--font-mono);
+  font-size-adjust: 0.53;
+}
+.gta .splash-text {
+  font-family: var(--gta-display) !important;
+  font-size-adjust: none;
+}
+.gta header nav a,
+.gta [data-testid='mobile-menu'] a {
+  font-family: var(--gta-menu);
+}
+.gta [data-testid='inferencex-wordmark'] {
+  font-family: var(--gta-display);
+  font-size-adjust: none;
+}
+/* Until the theme's faces are in, the header wordmark keeps the site face, narrowed to its
+   theme width by the header rules in globals.css. */
+html.gta:not([data-gta-faces]) header [data-testid='inferencex-wordmark'] {
+  font-family: var(--font-dm-sans);
+}
+.gta
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary'],
+    [class~='bg-destructive'],
+    [class~='bg-card'],
+    [class~='border']
+  ),
+.gta .gta-phone-action {
+  font-family: var(--gta-menu);
+}
+.gta [data-slot='dashboard-navigation'] nav :is(a, button) {
+  font-family: var(--gta-menu);
+}
+.gta [data-slot='tabs-trigger'] {
+  font-family: var(--gta-menu);
+}
+.gta [data-slot='input'],
+.gta [data-slot='textarea'],
+.gta [data-slot='select-trigger'],
+.gta [data-slot='input-group'],
+.gta main input[type='text'],
+.gta main input[type='search'],
+.gta main input[type='number'],
+.gta main textarea {
+  font-family: var(--font-dm-sans);
+}
+.gta [data-slot='select-label'] {
+  font-family: var(--gta-menu);
+}
+.gta [data-slot='select-chip'],
+.gta [data-slot='badge'] {
+  font-family: var(--gta-menu);
+}
+.gta :is([role='tooltip'], [data-slot='tooltip-content']) {
+  font-family: var(--font-dm-sans);
+}
+.gta
+  [data-slot='skeleton']:is(
+    [class~='h-64'],
+    [class~='h-100'],
+    [class~='h-125'],
+    [class~='h-154'],
+    [class~='h-200'],
+    [class~='h-[360px]'],
+    [class~='h-[430px]'],
+    [class~='h-[600px]'],
+    [class~='aspect-video']
+  )::after {
+  font-family: var(--gta-menu);
+}
+.gta svg[data-testid='d3-chart-svg'] text {
+  font-family: var(--font-dm-sans);
+}
+.gta .legend-container label > span:first-child > span.rounded-full::after {
+  font-family: var(--gta-menu);
+}
+.gta [data-chart-tooltip] > div {
+  font-family: var(--font-dm-sans);
+}
+.gta [data-chart-tooltip]:not([data-sheet])::before {
+  font-family: var(--gta-menu);
+}
+.gta main table.w-full thead th {
+  font-family: var(--gta-menu);
+}
+.gta div.items-center.justify-center.text-center > [data-slot='eyebrow'].tabular-nums:first-child {
+  font-family: var(--gta-display);
+  font-size-adjust: none;
+}
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state']) {
+  font-family: var(--font-dm-sans);
+}
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+  font-family: var(--gta-display);
+  font-size-adjust: none;
+}
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::after {
+  font-family: var(--gta-menu);
+}
+.gta [data-testid='point-details-panel'][data-gta-blip]:not([id$='-export'] *)::before {
+  font-family: var(--gta-menu);
+}
+html.gta:not([data-inferencex-embed]) body > div.grow::before {
+  font-family: var(--gta-menu);
+}
+/* The loading plate is in the theme's face from the start, so its bold line asks for the bold
+   face as soon as the theme's stylesheet is in, ahead of the charts sizing their labels. */
+html.gta:not([data-inferencex-embed]):where(:not([data-gta-faces])) body > div.grow::before {
+  font-family:
+    'ChaletComprime', 'PingFang SC', 'Microsoft YaHei', 'Arial Narrow', system-ui, sans-serif;
+  font-size-adjust: 0.53;
+}
 
-.gta-scene {
-  position: fixed;
-  inset: 0;
-  z-index: -10;
+/* Header toggles: the cash counter opens the phone, the radio and the interface sounds. */
+.gta-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  position: relative;
+  transition:
+    background-color 90ms,
+    color 90ms;
+}
+
+.gta-toggle[aria-pressed='true'] {
+  color: var(--gta-accent);
+}
+
+.gta-toggle[data-off]::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0.55rem auto;
+  height: 2px;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+
+.gta-cash-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0.1rem 0.7rem;
+  font-family: var(--gta-display);
+  font-size: 1.25rem;
+  font-size-adjust: none;
+  line-height: 1;
+  color: var(--gta-hud-green);
+  background: #000;
+  border: 1px solid var(--gta-line);
+  cursor: pointer;
+  -webkit-text-stroke: 3px #000;
+  paint-order: stroke fill;
+  transition:
+    border-color 90ms,
+    transform 70ms;
+}
+
+.gta-cash-pill:hover {
+  border-color: var(--gta-hud-green);
+}
+
+.gta-cash-pill:active {
+  transform: translateY(1px);
+}
+
+.gta-cash-value {
+  display: inline-block;
+  animation: gta-cash-tick 380ms ease-out;
+}
+
+.gta-cash-short {
+  display: none;
+}
+
+.gta-cash-found {
+  font-family: var(--gta-menu);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+  -webkit-text-stroke: 0;
+  opacity: 0.75;
+}
+
+.gta svg[data-testid='d3-chart-svg'] :is(.gta-bar-segments, .gta-blip-marker) {
   pointer-events: none;
-  overflow: hidden;
-  background: #0a0a0b;
 }
 
-.gta-scene-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 65% center;
+html[data-gta-char='michael'] {
+  --gta-mission-letter: 'M';
 }
 
-.gta-scene-shade {
+html[data-gta-char='trevor'] {
+  --gta-mission-letter: 'T';
+}
+
+.gta .gta-sweeping .canvas-point-surface {
+  animation: gta-radar-ping 900ms ease-out;
+}
+
+/* The radar sweep of a chart that just loaded or changed subject: a line crossing the plot
+   once with a fading trail, and the number of blips it found in a tab on the top edge. */
+.gta .gta-sweep-line {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.gta .gta-sweep-line > i {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #05070999, #050709c9 65%, #050709eb);
+  overflow: hidden;
 }
 
+.gta .gta-sweep-line > i::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 22%;
+  border-right: 2px solid #fff;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--gta-accent) 34%, transparent)
+  );
+  transform: translateX(-100%);
+  animation: gta-sweep-line var(--gta-sweep-ms, 900ms) linear forwards;
+}
+
+.gta .gta-sweep-line > span {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 0;
+  padding: 0.05rem 0.5rem 0.1rem;
+  border-left: 4px solid var(--gta-hud-yellow);
+  font-family: var(--gta-menu);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gta-hud-yellow);
+  background: #000000d9;
+}
+
+@keyframes gta-sweep-line {
+  to {
+    transform: translateX(455%);
+  }
+}
+
+@media (forced-colors: active) {
+  .gta .gta-sweep-line > i::before {
+    border-right-color: CanvasText;
+    background: none;
+  }
+
+  .gta .gta-sweep-line > span {
+    border: 1px solid CanvasText;
+    color: CanvasText;
+    background: Canvas;
+  }
+}
+
+/* ------------------------------------------------------------------- banner */
 .gta-theme-banner {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-height: 17rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title hud'
+    'radar heist'
+    'switch switch';
+  align-items: start;
+  gap: 0.75rem 1.5rem;
+  min-height: 19rem;
   margin-block: 0.5rem 1.5rem;
-  padding: 1.5rem 2rem;
-  border-bottom: 4px solid var(--primary);
+  padding: 1.25rem 1.5rem 0;
+  border-bottom: 4px solid var(--gta-accent);
   background: #10110f;
+  font-family: var(--gta-menu);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.5);
 }
 
 .gta-banner-art {
@@ -67,72 +1100,1790 @@
   object-position: center top;
 }
 
+/*
+ * The scene is one picture with Michael in it. When Franklin or Trevor is the character in
+ * play, his own artwork sits over that part of the scene as a cover-style panel, so the
+ * figure in the banner is the one the switch shows.
+ */
+html[data-gta-char='franklin'] .gta-banner-art::after,
+html[data-gta-char='trevor'] .gta-banner-art::after {
+  content: '';
+  position: absolute;
+  inset: 0 10% 0 42%;
+  border-inline: 4px solid #000;
+  background: #000 center 8% / cover no-repeat;
+}
+
+html[data-gta-char='franklin'] .gta-banner-art::after {
+  background-image: url('/decorative/gta/art/franklin.webp');
+}
+
+html[data-gta-char='trevor'] .gta-banner-art::after {
+  background-image: url('/decorative/gta/art/trevor.webp');
+}
+
+/* On inner pages the banner is short: the panel keeps the face clear of the cash and rank. */
+.gta-theme-banner[data-compact='true'] .gta-banner-art::after {
+  inset: 0 28% 0 40%;
+  background-position: center 6%;
+}
+
 .gta-banner-shade {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, #080a08 0%, #080a08eb 20%, #080a0840 47%, #080a0800 70%);
+  background:
+    linear-gradient(90deg, #080a08 0%, #080a08eb 20%, #080a0840 47%, #080a0800 70%),
+    linear-gradient(0deg, #080a08e6 0, #080a0800 38%),
+    linear-gradient(270deg, #080a08b3 0, #080a0800 26%);
+}
+
+.gta-banner-title {
+  grid-area: title;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
 }
 
 .gta-wordmark {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  padding: 0;
   font-family: var(--gta-display);
+  font-size: clamp(1.6rem, 3.2vw, 2.4rem);
+  font-size-adjust: none;
   font-weight: 700;
   line-height: 0.82;
+  text-align: left;
   color: #fff;
-  font-size: clamp(1.6rem, 3.2vw, 2.4rem);
+  background: none;
+  border: 0;
+  cursor: pointer;
   -webkit-text-stroke: 4px #000;
   paint-order: stroke fill;
   text-shadow: 0 3px 0 #000;
+  transition: transform 120ms;
+}
+
+.gta-wordmark:hover {
+  transform: rotate(-1.5deg) scale(1.02);
+}
+
+.gta-wordmark:active {
+  transform: scale(0.97);
 }
 
 .gta-wordmark-big {
   font-size: 1.55em;
+  color: var(--gta-accent-soft);
 }
 
-.gta-wanted {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  display: flex;
-  flex-shrink: 0;
-  gap: 0.15rem;
+/* The rotating line sits in a help-text box, as mission prompts do. */
+.gta-banner-splash {
+  max-width: 30rem;
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.25;
   color: #f5f5f5;
-  filter: drop-shadow(0 2px 2px #000);
+  background: #000000c7;
+  border-left: 3px solid var(--gta-hud-yellow);
+  animation: gta-help-in 420ms ease-out;
 }
 
-.gta-heist-launcher {
-  position: absolute;
-  right: 1.25rem;
-  bottom: 1.25rem;
+.gta-banner-hud {
+  grid-area: hud;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.5rem;
+  gap: 0.1rem;
 }
 
-.gta-heist-launcher span {
+.gta-wanted {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.15rem;
+  filter: drop-shadow(0 2px 2px #000);
+}
+
+.gta-wanted svg path {
+  fill: rgb(0 0 0 / 0.55);
+  stroke: rgb(255 255 255 / 0.4);
+  stroke-width: 1.4px;
+}
+
+.gta-wanted svg[data-lit='true'] path {
+  fill: #f5f5f5;
+  stroke: #000;
+  stroke-width: 1.8px;
+}
+
+.gta-wanted:not([data-wanted='0']) svg[data-lit='true'] {
+  animation: gta-star-flash 900ms steps(2, jump-none) infinite;
+}
+
+.gta-banner-cash {
+  padding: 0;
   font-family: var(--gta-display);
+  font-size: clamp(1.7rem, 3vw, 2.3rem);
+  font-size-adjust: none;
+  line-height: 1.05;
+  color: var(--gta-hud-green);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  -webkit-text-stroke: 5px #000;
+  paint-order: stroke fill;
+}
+
+.gta-banner-cash span {
+  display: inline-block;
+  animation: gta-cash-tick 380ms ease-out;
+}
+
+.gta-banner-cash:hover {
   color: #fff;
-  text-shadow: 2px 2px 2px #000;
+}
+
+.gta-banner-rank {
+  margin: 0;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #000000c7;
+}
+
+.gta-banner-rank span {
+  color: var(--gta-accent);
+}
+
+/* Radar and the three bars under it: page progress, secrets found, wanted heat. */
+.gta-banner-radar {
+  grid-area: radar;
+  align-self: end;
+  width: 11rem;
+}
+
+.gta-radar {
+  position: relative;
+  overflow: hidden;
+  height: 6.6rem;
+  border: 2px solid #000;
+  outline: 1px solid rgb(255 255 255 / 0.25);
+  /* The Los Santos map from San Andreas, darkened so the route and blips stay on top. */
+  background:
+    linear-gradient(rgb(8 18 12 / 0.38), rgb(8 18 12 / 0.38)),
+    #1c2226 url('/decorative/gta/art/map-los-santos.webp') 76% 72% / 30rem auto no-repeat;
+}
+
+.gta-radar svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.gta-radar-route {
+  fill: none;
+  stroke: var(--gta-hud-purple);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gta-radar-blip {
+  stroke: #000;
+  stroke-width: 1.5;
+  fill: var(--gta-hud-yellow);
+}
+
+.gta-radar-blip[data-blip='b'] {
+  fill: var(--gta-hud-blue);
+}
+
+.gta-radar-blip[data-blip='c'] {
+  fill: var(--gta-hud-red);
+}
+
+.gta-radar-blip[data-blip='a'] {
+  animation: gta-blip-pulse 1.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* The player arrow walks the route as the page scrolls. */
+.gta-radar-player {
+  position: absolute;
+  left: calc(14% + var(--gta-progress, 0) * 56%);
+  top: calc(8% + var(--gta-progress, 0) * 58%);
+  width: 0;
+  height: 0;
+  border: 6px solid transparent;
+  border-top-width: 0;
+  border-bottom: 12px solid #fff;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+  transform: translate(-50%, -50%) rotate(135deg);
+}
+
+.gta-radar-north,
+.gta-radar-count {
+  position: absolute;
+  top: 3px;
+  padding: 0 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+  background: #000000b3;
+}
+
+.gta-radar-north {
+  right: 3px;
+}
+
+.gta-radar-count {
+  left: 3px;
+  color: var(--gta-hud-yellow);
+}
+
+.gta-radar-bars {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 2px;
+  margin-top: 2px;
+  padding: 2px;
+  background: #000;
+}
+
+.gta-radar-bar {
+  height: 7px;
+  background: rgb(114 204 114 / 0.28);
+}
+
+.gta-radar-bar span {
+  display: block;
+  height: 100%;
+  background: var(--gta-hud-green);
+  transition: width 240ms;
+}
+
+.gta-radar-bar[data-bar='health'] span {
+  width: calc(var(--gta-progress, 0) * 100%);
+  min-width: 4%;
+  transition: none;
+}
+
+.gta-radar-bar[data-bar='armor'] {
+  background: rgb(93 182 229 / 0.28);
+}
+
+.gta-radar-bar[data-bar='armor'] span {
+  background: var(--gta-hud-blue);
+}
+
+.gta-radar-bar[data-bar='special'] {
+  background: rgb(240 200 80 / 0.28);
+}
+
+.gta-radar-bar[data-bar='special'] span {
+  background: var(--gta-hud-yellow);
+}
+
+/* The character switch: one chip per protagonist plus the phone. */
+.gta-switch {
+  grid-area: switch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-inline: -1.5rem;
+  padding: 0 1.5rem;
+  background: #000000d9;
+}
+
+.gta-switch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.9rem;
+  font-family: var(--gta-menu);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #f5f5f5;
+  background: none;
+  border: 0;
+  box-shadow: inset 0 3px 0 transparent;
+  cursor: pointer;
+  transition:
+    background-color 90ms,
+    color 90ms,
+    box-shadow 90ms;
+}
+
+.gta-switch-chip:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.gta-switch-chip:active {
+  background: var(--gta-accent);
+  color: var(--gta-accent-ink);
+}
+
+.gta-switch-chip[aria-pressed='true'] {
+  color: #000;
+  background: #f5f5f5;
+  box-shadow: inset 0 3px 0 var(--gta-accent);
+}
+
+/* The switch shows each character's portrait, ringed in his colour as on the switch wheel. */
+.gta-switch-dot,
+.gta-character-swatch {
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 2px solid #000;
+  border-radius: 50%;
+  outline: 2px solid #72cc72;
+  background: #72cc72 url('/decorative/gta/art/franklin-face.webp') center / cover;
+}
+
+:is(.gta-switch-chip, .gta-character)[data-char='michael']
+  :is(.gta-switch-dot, .gta-character-swatch) {
+  outline-color: #65b4d4;
+  background-color: #65b4d4;
+  background-image: url('/decorative/gta/art/michael-face.webp');
+}
+
+:is(.gta-switch-chip, .gta-character)[data-char='trevor']
+  :is(.gta-switch-dot, .gta-character-swatch) {
+  outline-color: #ffa357;
+  background-color: #ffa357;
+  background-image: url('/decorative/gta/art/trevor-face.webp');
+}
+
+.gta-phone-button {
+  margin-left: auto;
+}
+
+.gta-phone-count {
+  padding: 0 0.4rem;
+  font-size: 0.8rem;
+  color: #000;
+  background: var(--gta-hud-yellow);
+}
+
+.gta-heist-launcher {
+  grid-area: heist;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+  position: relative;
+}
+
+.gta-heist-launcher > span:not(.gta-heist-poster) {
+  font-family: var(--gta-display);
   font-size: 1.5rem;
+  font-size-adjust: none;
+  color: #fff;
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+}
+
+/* The game's poster is the box art: the black-bordered panel grid with the helicopter. It
+   stands to the left of the launcher, over banner artwork only. */
+.gta-heist-poster {
+  position: absolute;
+  right: calc(100% + 0.9rem);
+  bottom: 0;
+  width: 5.4rem;
+  aspect-ratio: 320 / 392;
+  border: 2px solid #000;
+  outline: 1px solid rgb(255 255 255 / 0.45);
+  background: #000 url('/decorative/gta/art/boxart-v.webp') center / cover no-repeat;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.6);
+}
+
+.gta-heist-record {
+  margin: 0;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f5f5f5;
+  background: #000000c7;
 }
 
 .gta-heist-launcher button {
   min-height: 44px;
   padding: 0.5rem 1rem;
-  border: 1px solid #c9e69d;
-  background: #b6db84;
-  color: #14200d;
+  font-family: var(--gta-menu);
+  font-size: 1.1rem;
   font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gta-accent-ink);
+  background: var(--gta-accent);
+  border: 1px solid #000;
   cursor: pointer;
+  transition:
+    background-color 90ms,
+    transform 70ms;
+}
+
+.gta-heist-launcher button:hover {
+  background: #f5f5f5;
+  color: #000;
+}
+
+.gta-heist-launcher button:active {
+  transform: translateY(1px);
+}
+
+/* Interior pages get one row: wordmark, prompt, HUD and the heist button. */
+.gta-theme-banner[data-compact='true'] {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'title title hud heist'
+    'switch switch switch switch';
+  align-items: center;
+  min-height: 0;
+  padding-top: 0.75rem;
+}
+
+.gta-theme-banner[data-compact='true'] .gta-banner-title {
+  flex-direction: row;
+  align-items: center;
+  gap: 1rem;
+}
+
+.gta-theme-banner[data-compact='true'] .gta-banner-art img {
+  object-position: center 14%;
+}
+
+.gta-theme-banner[data-compact='true'] .gta-wordmark {
+  font-size: 1.15rem;
+  flex: none;
+}
+
+.gta-theme-banner[data-compact='true'] .gta-banner-cash {
+  font-size: 1.5rem;
+}
+
+.gta-theme-banner[data-compact='true']
+  :is(.gta-banner-radar, .gta-heist-record, .gta-heist-launcher > span) {
+  display: none;
+}
+
+.gta-theme-banner[data-compact='true'] .gta-heist-launcher {
+  align-self: center;
+}
+
+.gta-theme-banner[data-compact='true'] .gta-switch-chip {
+  min-height: 2.25rem;
+  font-size: 0.95rem;
+}
+
+/* -------------------------------------------------------------------- scene */
+/* Fixed behind the page. Sky, sun, the key art, searchlights, two skyline planes, palms, a
+   blimp, weather and the wanted heat: every plane moves at its own rate with the scroll. */
+.gta-scene {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  pointer-events: none;
+  overflow: hidden;
+  background: #0a0a0b;
+}
+
+.gta-scene > * {
+  position: absolute;
+}
+
+.gta-scene-sky {
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    var(--gta-sky-top) 0%,
+    var(--gta-sky-mid) 48%,
+    var(--gta-sky-low) 100%
+  );
+  transition: opacity 600ms;
+}
+
+.gta-scene-sun {
+  left: 68%;
+  bottom: 12%;
+  width: 22rem;
+  height: 22rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--gta-sky-low) 0 18%, transparent 68%);
+  opacity: 0.55;
+  transform: translateY(calc(var(--gta-scroll, 0) * 0.05px));
+}
+
+.gta-scene picture {
+  inset: 0;
+}
+
+.gta-scene-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 65% center;
+  opacity: 0.5;
+  mix-blend-mode: luminosity;
+  transform: scale(1.06) translateY(calc(var(--gta-scroll, 0) * -0.012px));
+}
+
+.gta-scene-shade {
+  inset: 0;
+  background: linear-gradient(180deg, #05070999, #050709c9 65%, #050709eb);
+}
+
+.gta-scene-beams {
+  inset: 0;
+  opacity: 0;
+  transition: opacity 500ms;
+}
+
+.gta-scene-beams span {
+  position: absolute;
+  bottom: 8%;
+  left: 22%;
+  width: 7rem;
+  height: 120vh;
+  transform-origin: 50% 100%;
+  background: linear-gradient(0deg, rgb(255 255 255 / 0.3), transparent 85%);
+  clip-path: polygon(46% 100%, 54% 100%, 100% 0, 0 0);
+  animation: gta-beam 7s ease-in-out infinite alternate;
+}
+
+.gta-scene-beams span + span {
+  left: 70%;
+  animation-duration: 9s;
+  animation-direction: alternate-reverse;
+}
+
+.gta-scene-skyline {
+  left: 0;
+  bottom: 48px;
+  width: 100%;
+  height: clamp(9rem, 26vh, 16rem);
+}
+
+.gta-skyline-far {
+  fill: #0d1418;
+  opacity: 0.8;
+  transform: translateY(calc(var(--gta-scroll, 0) * 0.018px));
+}
+
+.gta-skyline-near {
+  fill: #040607;
+  transform: translateY(calc(var(--gta-scroll, 0) * 0.04px));
+}
+
+.gta-skyline-windows {
+  fill: var(--gta-hud-yellow);
+  opacity: 0.75;
+  transform: translateY(calc(var(--gta-scroll, 0) * 0.04px));
+  animation: gta-windows 6s steps(3, jump-none) infinite;
+}
+
+.gta-scene-palms {
+  bottom: -1rem;
+  left: -1.5rem;
+  width: clamp(7rem, 13vw, 13rem);
+  height: auto;
+  fill: #020303;
+  transform-origin: 40% 100%;
+  transform: translateY(calc(var(--gta-scroll, 0) * 0.07px));
+  animation: gta-palm 8s ease-in-out infinite alternate;
+}
+
+.gta-scene-palms[data-side='right'] {
+  left: auto;
+  right: -1rem;
+  width: clamp(5.5rem, 10vw, 10rem);
+  scale: -1 1;
+  animation-duration: 10s;
+}
+
+.gta-scene-traffic {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gta-scene-blimp {
+  top: 16%;
+  left: -12rem;
+  fill: #101619;
+  opacity: 0.85;
+  animation: gta-blimp 90s linear infinite;
+}
+
+.gta-scene-blimp svg path:first-child {
+  stroke: rgb(255 255 255 / 0.18);
+  stroke-width: 1.5px;
+}
+
+.gta-scene-weather {
+  inset: -20% 0 0;
+  opacity: 0;
+  transition: opacity 600ms;
+}
+
+html[data-gta-weather='rain'] .gta-scene-weather {
+  opacity: 0.55;
+  background-image:
+    repeating-linear-gradient(
+      104deg,
+      transparent 0 9px,
+      rgb(190 215 235 / 0.5) 9px 10px,
+      transparent 10px 23px
+    ),
+    repeating-linear-gradient(
+      104deg,
+      transparent 0 17px,
+      rgb(190 215 235 / 0.28) 17px 18px,
+      transparent 18px 41px
+    );
+  background-size:
+    120px 180px,
+    210px 260px;
+  mask-image: linear-gradient(180deg, #000 0 80%, transparent);
+  animation: gta-rain 620ms linear infinite;
+}
+
+html[data-gta-weather='rain'] .gta-scene-sun,
+html[data-gta-weather='smog'] .gta-scene-sun {
+  opacity: 0.2;
+}
+
+html[data-gta-weather='smog'] .gta-scene-weather {
+  opacity: 1;
+  background:
+    radial-gradient(60% 40% at 30% 70%, rgb(196 170 120 / 0.34), transparent),
+    radial-gradient(70% 50% at 75% 60%, rgb(170 150 110 / 0.3), transparent),
+    linear-gradient(0deg, rgb(150 130 96 / 0.32), transparent 70%);
+  animation: gta-smog 24s ease-in-out infinite alternate;
+}
+
+/* Wanted heat: searchlights from two stars, red and blue light along the edges from three. */
+html[data-gta-wanted]:not([data-gta-wanted='0'], [data-gta-wanted='1']) .gta-scene-beams {
+  opacity: 1;
+}
+
+.gta-scene-heat {
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, rgb(224 50 50 / 0.5), transparent 22%),
+    linear-gradient(270deg, rgb(93 182 229 / 0.5), transparent 22%);
+  transition: opacity 400ms;
+}
+
+html[data-gta-wanted]:is([data-gta-wanted='3'], [data-gta-wanted='4'], [data-gta-wanted='5'])
+  .gta-scene-heat {
+  opacity: 1;
+  animation: gta-heat 1.1s steps(2, jump-none) infinite;
+}
+
+.gta-scene-vignette {
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.62));
+}
+
+/* ------------------------------------------------------------- the HUD lane */
+/* Everything that comes and goes (the feed, the titles, the quoted lines, the district name,
+   the Buzzard) plays inside one bar that sits in the page flow above the page content and
+   scrolls with it. It has room of its own, so it is never drawn over a chart, a table, a
+   heading or a control; a long line makes the bar taller and moves the page down. */
+.gta-site-hud {
+  position: relative;
+  margin-bottom: 1rem;
+  pointer-events: none;
+  font-family: var(--gta-menu);
+}
+
+.gta-lane-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.9rem;
+  min-height: 3.5rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+  overflow: hidden;
+  color: #f5f5f5;
+  background: #000;
+  border-bottom: 3px solid var(--gta-accent);
+  box-shadow: none;
+}
+
+.gta-lane-bar:has(.gta-title-card:is([data-kind='wasted'], [data-kind='busted'])) {
+  border-bottom-color: var(--gta-hud-red);
+}
+
+/* The district the page is in, with its scene, as the game names one on arrival. */
+.gta-zone {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.gta-zone-art {
+  flex: none;
+  width: 6.875rem;
+  height: 3rem;
+  object-fit: cover;
+  border: 2px solid #000;
+  outline: 1px solid rgb(255 255 255 / 0.4);
+}
+
+.gta-zone-name {
+  font-family: var(--gta-display);
+  font-size: 1.35rem;
+  font-size-adjust: none;
+  line-height: 1.05;
+  color: #f5f5f5;
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+  animation: gta-feed-in 420ms ease-out both;
+}
+
+.gta-lane-live {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem 1rem;
+  min-width: 0;
+}
+
+.gta-feed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.3rem 1rem;
+  min-width: 0;
+}
+
+.gta-feed-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.6rem;
+  min-width: 0;
+  padding: 0.1rem 0 0.1rem 0.6rem;
+  border-left: 4px solid var(--gta-hud-blue);
+  animation: gta-feed-in 260ms ease-out;
+}
+
+.gta-feed-item[data-stay] {
+  animation: none;
+}
+
+html[data-inferencex-embed] .gta-scene {
+  display: none;
+}
+
+.gta-feed-item[data-tone='cash'] {
+  border-left-color: var(--gta-hud-green);
+}
+
+.gta-feed-item[data-tone='wanted'] {
+  border-left-color: var(--gta-hud-red);
+}
+
+.gta-feed-icon {
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid #000;
+  outline: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: 50%;
+  background: var(--gta-hud-blue);
+}
+
+.gta-feed-item[data-tone='cash'] .gta-feed-icon {
+  background: var(--gta-hud-green);
+}
+
+.gta-feed-item[data-tone='wanted'] .gta-feed-icon {
+  border-radius: 0;
+  background: var(--gta-hud-red);
+}
+
+.gta-feed-face {
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  object-fit: cover;
+  object-position: 50% 18%;
+  border: 2px solid #000;
+  outline: 1px solid rgb(255 255 255 / 0.5);
+}
+
+.gta-feed-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gta-hud-yellow);
+}
+
+.gta-feed-body {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* "Mission passed!" the San Andreas way: gold title, white "Respect +" beside it. */
+.gta-title-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.1rem 0.9rem;
+  min-width: 0;
+  margin-right: auto;
+  padding-left: 0.5rem;
+}
+
+.gta-title-card-main {
+  margin: 0;
+  font-family: var(--gta-display);
+  font-size: clamp(1.7rem, 3.4vw, 2.3rem);
+  font-size-adjust: none;
+  line-height: 1;
+  color: var(--gta-hud-yellow);
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+  animation: gta-card-pop 520ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.gta-title-card:is([data-kind='busted'], [data-kind='wasted']) .gta-title-card-main {
+  color: var(--gta-hud-red);
+}
+
+.gta-title-card[data-kind='passed'] .gta-title-card-main {
+  color: #e9a02a;
+}
+
+.gta-title-card-respect {
+  margin: 0;
+  font-family: var(--gta-display);
+  font-size: clamp(1.2rem, 2.4vw, 1.6rem);
+  font-size-adjust: none;
+  line-height: 1;
+  color: #f5f5f5;
+  -webkit-text-stroke: 4px #000;
+  paint-order: stroke fill;
+  animation: gta-card-pop 520ms 260ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.gta-title-card-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f5f5f5;
+}
+
+/* "Wasted": the scene behind the page drains to grey under the red title, then comes back. */
+html[data-gta-fx='wasted'] .gta-scene {
+  filter: grayscale(1) contrast(1.08) brightness(0.82);
+  transition: filter 500ms ease-out;
+}
+
+/* A quoted line: who is speaking, the line as it is said in the game, its translation where
+   the page is not in English, and the remix. */
+.gta-cutscene {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  margin-right: auto;
+  animation: gta-feed-in 260ms ease-out;
+}
+
+.gta-cut-art {
+  flex: none;
+  width: 4rem;
+  height: 3rem;
+  object-fit: cover;
+  object-position: 50% 18%;
+  border: 2px solid #000;
+  outline: 1px solid rgb(255 255 255 / 0.4);
+}
+
+.gta-cut-text {
+  min-width: 0;
+}
+
+.gta-cut-speaker {
+  margin-right: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gta-hud-yellow);
+}
+
+.gta-cut-quote {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.gta-cut-gloss {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  color: #d6d6d6;
+}
+
+.gta-cut-remix {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--gta-hud-blue);
+}
+
+/* A title or a line takes the middle of the bar; the district keeps its scene and gives up
+   its name, and the feed waits at the side where there is room. */
+.gta-site-hud:is([data-busy='title'], [data-busy='line']) .gta-zone-name {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .gta-feed[data-slot-side='true'] {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {
+  .gta-lane-bar {
+    column-gap: 0.6rem;
+    min-height: 3.25rem;
+  }
+
+  .gta-zone-art {
+    width: 4.5rem;
+    height: 2.6rem;
+  }
+
+  .gta-zone-name {
+    font-size: 1.15rem;
+  }
+
+  .gta-site-hud[data-busy='feed'] .gta-zone-name {
+    display: none;
+  }
+
+  .gta-cut-art {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+
+  .gta-lane-live,
+  .gta-feed {
+    justify-content: flex-start;
+  }
+}
+
+/* The two covers head the legend panel beside a chart, as a pause-menu header does: a strip of
+   the panel's own, above its toolbar, never inside the plot. Wide layouts only, and not in the
+   copy of a chart that is rendered for PNG export. */
+@media (min-width: 1024px) {
+  .gta .sidebar-legend:not([id$='-export'] *)::before {
+    content: '';
+    flex: none;
+    height: 5.75rem;
+    margin: -0.25rem 0 0.5rem;
+    background: #000 url('/decorative/gta/art/covers.webp') center / contain no-repeat;
+    border-bottom: 3px solid var(--gta-accent);
+  }
+}
+
+.gta-buzzard {
+  position: absolute;
+  top: 50%;
+  left: -7rem;
+  translate: 0 -50%;
+  animation: gta-buzzard 6.5s linear both;
+}
+
+.gta-buzzard svg {
+  fill: none;
+  stroke: #000;
+  stroke-width: 3;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.5));
+}
+
+.gta-buzzard-body {
+  fill: #0b0d0e;
+}
+
+.gta-buzzard-glass {
+  fill: var(--gta-hud-blue);
+  stroke-width: 1.5;
+}
+
+.gta-buzzard-rotor {
+  transform-origin: 54px 6px;
+  animation: gta-rotor 90ms linear infinite;
+}
+
+/* The character switch washes the bar in the new colour for a moment. */
+html[data-gta-fx='switch'] .gta-lane-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--gta-accent);
+  animation: gta-switch-flash 700ms ease-out both;
+}
+
+html[data-gta-fx='slowmo'] .gta-scene {
+  filter: sepia(0.55) saturate(1.5) contrast(1.08);
+}
+
+html[data-gta-fx='slowmo'] .gta-scene * {
+  animation-duration: 40s !important;
+}
+
+html[data-gta-fx='drunk'] main {
+  animation: gta-drunk 5.2s ease-in-out both;
+}
+
+html[data-gta-fx='drunk'] .gta-scene {
+  filter: blur(3px) saturate(1.6);
+}
+
+html[data-gta-fx='skyfall'] .gta-scene-sky {
+  animation: gta-skyfall 1.4s ease-out both;
+}
+
+html[data-gta-fx='vinewood'] .gta-wordmark span {
+  animation: gta-vinewood 2.6s steps(2, jump-none) both;
+}
+
+html[data-gta-fx='vinewood'] .gta-wordmark span:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+html[data-gta-fx='vinewood'] .gta-wordmark span:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+/* -------------------------------------------------------------------- phone */
+.gta-dialog-overlay {
+  background: rgb(0 0 0 / 0.66);
+}
+
+.gta-dialog.gta-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(24rem, calc(100vw - 1.5rem));
+  max-width: none;
+  height: min(42rem, calc(100dvh - 1.5rem));
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--gta-menu);
+  color: #f5f5f5;
+  background: #0a0b0c;
+  border: 3px solid #1d1f22;
+  border-radius: 1.6rem;
+  box-shadow:
+    0 0 0 2px #000,
+    0 30px 80px rgb(0 0 0 / 0.85);
+}
+
+.gta-dialog.gta-phone > button:last-child {
+  top: 0.55rem;
+  right: 0.7rem;
+  color: #fff;
+  border-radius: 0;
+}
+
+.gta-phone-head {
+  padding: 0.6rem 3rem 0.7rem 1rem;
+  background: var(--gta-accent);
+  color: var(--gta-accent-ink);
+}
+
+.gta-phone-clock {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.gta-phone-title {
+  font-family: var(--gta-menu);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: inherit;
+}
+
+.gta-phone-description {
+  margin-top: 0.15rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.gta-phone-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  background: #000;
+}
+
+.gta-phone-tab {
+  min-height: 2.75rem;
+  padding: 0.3rem 0.2rem;
+  font-family: var(--gta-menu);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #e4e4e6;
+  background: #17191b;
+  border: 0;
+  box-shadow: inset 0 3px 0 transparent;
+  cursor: pointer;
+  transition:
+    background-color 90ms,
+    color 90ms;
+}
+
+.gta-phone-tab:hover {
+  background: #2c2f33;
+  color: #fff;
+}
+
+.gta-phone-tab[aria-selected='true'] {
+  color: #000;
+  background: #f5f5f5;
+  box-shadow: inset 0 3px 0 var(--gta-accent);
+}
+
+.gta-phone-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.8rem 0.9rem 1rem;
+  scrollbar-width: thin;
+}
+
+.gta-phone-note {
+  margin: 0 0 0.7rem;
+  font-size: 0.92rem;
+  font-weight: 400;
+  line-height: 1.3;
+  color: #c9c9ce;
+}
+
+.gta-cheat-list,
+.gta-station-list,
+.gta-character-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  list-style: none;
+}
+
+.gta-cheat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--gta-row);
+}
+
+.gta-cheat-mark {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid rgb(255 255 255 / 0.4);
+}
+
+.gta-cheat[data-found='true'] .gta-cheat-mark {
+  background: var(--gta-hud-green);
+  border-color: #000;
+  outline: 1px solid var(--gta-hud-green);
+}
+
+.gta-cheat-name {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.gta-cheat[data-found='false'] .gta-cheat-name {
+  color: #c9c9ce;
+}
+
+.gta-cheat-hint {
+  margin: 0.1rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.25;
+  color: #b4b4ba;
+}
+
+.gta .gta-phone-action {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.gta-phone-switches {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 0.8rem;
+}
+
+.gta-phone-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  font-family: var(--gta-menu);
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: left;
+  color: #f5f5f5;
+  background: var(--gta-row);
+  border: 0;
+  cursor: pointer;
+}
+
+.gta-phone-switch:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.gta-phone-switch-track {
+  position: relative;
+  flex: none;
+  width: 2.4rem;
+  height: 1.2rem;
+  background: #000;
+  border: 1px solid rgb(255 255 255 / 0.45);
+}
+
+.gta-phone-switch-track::after {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 0.9rem;
+  background: #9a9aa0;
+  transition:
+    translate 120ms,
+    background-color 120ms;
+}
+
+.gta-phone-switch[aria-checked='true'] .gta-phone-switch-track {
+  border-color: var(--gta-accent);
+}
+
+.gta-phone-switch[aria-checked='true'] .gta-phone-switch-track::after {
+  translate: 1.1rem 0;
+  background: var(--gta-accent);
+}
+
+:is(.gta-station, .gta-character) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.7rem;
+  width: 100%;
+  min-height: 3.4rem;
+  padding: 0.45rem 0.6rem;
+  font-family: var(--gta-menu);
+  text-align: left;
+  color: #f5f5f5;
+  background: var(--gta-row);
+  border: 0;
+  cursor: pointer;
+  transition:
+    background-color 90ms,
+    color 90ms;
+}
+
+:is(.gta-station, .gta-character):hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+:is(.gta-station, .gta-character)[aria-pressed='true'] {
+  color: #000;
+  background: #f5f5f5;
+  box-shadow: inset 4px 0 0 var(--gta-accent);
+}
+
+.gta-station-logo,
+.gta-character-swatch {
+  grid-row: 1 / span 2;
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.gta-character-swatch {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+
+/* The two recorded stations wear the logo of the game their theme opens. */
+.gta-station[data-station='theme'] .gta-station-logo {
+  border-radius: 4px;
+  background: #0b0b0b url('/decorative/gta/art/logo-sa.webp') center / 86% no-repeat;
+}
+
+.gta-station[data-station='welcome'] .gta-station-logo {
+  border-radius: 4px;
+  background: #0b0b0b url('/decorative/gta/art/logo-v.webp') center / 86% no-repeat;
+}
+
+/* Station logos are drawn here: a sun disc, a neon bar stack and a desert badge. */
+.gta-station-logo {
+  border: 2px solid #000;
+  border-radius: 50%;
+  outline: 1px solid rgb(255 255 255 / 0.5);
+  background:
+    linear-gradient(0deg, #1c1208 0 34%, transparent 34%),
+    radial-gradient(circle at 50% 62%, #ffe08a 0 24%, #ff8f3d 25% 46%, #c2337a 47% 70%, #3b1560 71%);
+}
+
+.gta-station[data-station='nonstop'] .gta-station-logo {
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 7px),
+    linear-gradient(0deg, #29d3ff, #b04bff 55%, #ff3d9a);
+}
+
+.gta-station[data-station='blaine'] .gta-station-logo {
+  border-radius: 2px;
+  background: conic-gradient(
+    from 45deg at 50% 50%,
+    #5a2a14 0 25%,
+    #f0b24a 0 50%,
+    #5a2a14 0 75%,
+    #f0b24a 0
+  );
+  rotate: 45deg;
+  scale: 0.8;
+}
+
+:is(.gta-station-name, .gta-character-name) {
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+:is(.gta-station-genre, .gta-character-mood) {
+  font-size: 0.9rem;
+  line-height: 1.2;
+  opacity: 0.8;
+}
+
+/* The Jobs page: two squares of the flat city map and the five jobs under them. */
+.gta-jobs-maps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.gta-jobs-maps figure {
+  margin: 0;
+}
+
+.gta-jobs-maps canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  background: #1d3b53;
+  border: 2px solid #000;
+  outline: 1px solid rgb(255 255 255 / 0.4);
+}
+
+.gta-jobs-maps figcaption {
+  margin-top: 0.3rem;
+  font-family: var(--gta-display);
+  font-size: 1.05rem;
+  font-size-adjust: none;
+  line-height: 1.1;
+  color: #f5f5f5;
+}
+
+.gta-jobs-status {
+  min-height: 1.2rem;
+  margin: 0.3rem 0;
+  font-size: 0.875rem;
+  color: #d6d6d6;
+}
+
+.gta-jobs-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gta-jobs-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  font-family: var(--gta-menu);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f5f5f5;
+  background: var(--gta-row);
+}
+
+.gta-jobs-number {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  color: #000;
+  background: #d6d6d6;
+  border: 2px solid #000;
+  border-radius: 50%;
+}
+
+.gta-jobs-list li[data-state='next'] .gta-jobs-number {
+  background: var(--gta-hud-yellow);
+}
+
+.gta-jobs-list li[data-state='done'] .gta-jobs-number {
+  background: var(--gta-hud-green);
+}
+
+.gta-jobs-district {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #d6d6d6;
+}
+
+.gta-jobs-state {
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gta-hud-yellow);
+}
+
+.gta-jobs-list li[data-state='done'] .gta-jobs-state {
+  color: var(--gta-hud-green);
+}
+
+.gta-jobs-list li[data-state='locked'] .gta-jobs-state {
+  color: #d6d6d6;
+}
+
+.gta-stats {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.gta-stats > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.6rem;
+  background: var(--gta-row);
+}
+
+.gta-stats dt {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #c9c9ce;
+}
+
+.gta-stats dd {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.gta-stats dd[data-stat='cash'] {
+  font-family: var(--gta-display);
+  font-size: 1.5rem;
+  font-size-adjust: none;
+  color: var(--gta-hud-green);
+}
+
+.gta-stat-meter {
+  display: block;
+  width: 9rem;
+  height: 7px;
+  margin-top: 0.25rem;
+  background: rgb(93 182 229 / 0.28);
+}
+
+.gta-stat-meter span {
+  display: block;
+  height: 100%;
+  background: var(--gta-hud-blue);
+}
+
+/* ---------------------------------------------------------------- keyframes */
+@keyframes gta-cash-tick {
+  from {
+    transform: translateY(-0.25em);
+    color: #fff;
+  }
+}
+
+@keyframes gta-help-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(-0.6rem);
+  }
+}
+
+@keyframes gta-star-flash {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes gta-blip-pulse {
+  50% {
+    transform: scale(1.45);
+  }
+}
+
+@keyframes gta-loading {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@keyframes gta-radar-ping {
+  0% {
+    box-shadow:
+      2px 0 0 rgb(255 255 255 / 0.34),
+      0 -2px 0 rgb(255 255 255 / 0.34),
+      2px -2px 0 rgb(255 255 255 / 0.34),
+      inset 0 0 0 0 color-mix(in srgb, var(--gta-accent) 70%, transparent);
+  }
+  40% {
+    box-shadow:
+      2px 0 0 #fff,
+      0 -2px 0 #fff,
+      2px -2px 0 #fff,
+      inset 0 0 60px 0 color-mix(in srgb, var(--gta-accent) 30%, transparent);
+  }
+}
+
+@keyframes gta-wasted {
+  from {
+    opacity: 0;
+    transform: scale(1.5);
+    filter: blur(6px);
+  }
+}
+
+@keyframes gta-beam {
+  from {
+    transform: rotate(-24deg);
+  }
+  to {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes gta-windows {
+  33% {
+    opacity: 0.55;
+  }
+  66% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes gta-palm {
+  from {
+    rotate: -1.6deg;
+  }
+  to {
+    rotate: 1.8deg;
+  }
+}
+
+@keyframes gta-blimp {
+  to {
+    transform: translateX(calc(100vw + 24rem));
+  }
+}
+
+@keyframes gta-rain {
+  to {
+    background-position:
+      -52px 180px,
+      -76px 260px;
+  }
+}
+
+@keyframes gta-smog {
+  to {
+    transform: translateX(-4%) scale(1.08);
+  }
+}
+
+@keyframes gta-heat {
+  50% {
+    background:
+      linear-gradient(90deg, rgb(93 182 229 / 0.5), transparent 22%),
+      linear-gradient(270deg, rgb(224 50 50 / 0.5), transparent 22%);
+  }
+}
+
+@keyframes gta-feed-in {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+}
+
+@keyframes gta-card-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  82% {
+    opacity: 1;
+  }
+}
+
+/* Drawn as a transform only: the wide, tall start of the pop never moves the text beside it. */
+@keyframes gta-card-pop {
+  from {
+    transform: scale(1.9, 1.6);
+  }
+}
+
+@keyframes gta-buzzard {
+  to {
+    transform: translateX(calc(100vw + 14rem));
+  }
+}
+
+@keyframes gta-rotor {
+  50% {
+    transform: scaleX(0.15);
+  }
+}
+
+@keyframes gta-switch-flash {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes gta-drunk {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  20% {
+    transform: rotate(0.6deg) translateX(6px);
+    filter: blur(0.6px);
+  }
+  45% {
+    transform: rotate(-0.7deg) translateX(-8px);
+    filter: blur(1px);
+  }
+  70% {
+    transform: rotate(0.4deg) translateX(5px);
+    filter: blur(0.5px);
+  }
+}
+
+@keyframes gta-skyfall {
+  from {
+    filter: brightness(2.6);
+    transform: translateY(-12%);
+  }
+}
+
+@keyframes gta-vinewood {
+  0%,
+  40%,
+  80% {
+    color: var(--gta-hud-yellow);
+    text-shadow:
+      0 0 14px var(--gta-hud-yellow),
+      0 3px 0 #000;
+  }
+}
+
+/* ------------------------------------------------------------------- mobile */
+@media (max-width: 640px) {
   .gta-theme-banner {
-    min-height: 14rem;
-    padding: 1rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title hud'
+      'radar heist'
+      'switch switch';
+    gap: 0.6rem 0.75rem;
+    min-height: 15rem;
+    padding: 0.9rem 0.9rem 0;
   }
 
   .gta-banner-art {
@@ -143,17 +2894,30 @@
     object-position: 65% top;
   }
 
+  /* The face sits in the gap between the wordmark and the cash, where Michael's is. */
+  html[data-gta-char] .gta-theme-banner .gta-banner-art::after {
+    inset: 0 22% 0 38%;
+    border-inline-width: 3px;
+    background-size: auto 170%;
+    background-position: 45% 0;
+  }
+
+  html[data-gta-char='franklin'] .gta-theme-banner .gta-banner-art::after {
+    background-position: 35% 0;
+  }
+
   .gta-banner-shade {
-    background: linear-gradient(90deg, #080a08e6, #080a0840 55%, #080a0800);
+    background:
+      linear-gradient(90deg, #080a08e6, #080a0866 55%, #080a0833),
+      linear-gradient(0deg, #080a08f2 0, #080a0800 45%);
   }
 
   .gta-wordmark {
     font-size: 1.4rem;
   }
 
-  .gta-wanted {
-    top: 0.5rem;
-    right: 0.5rem;
+  .gta-banner-splash {
+    font-size: 0.95rem;
   }
 
   .gta-wanted svg {
@@ -161,93 +2925,3354 @@
     height: 18px;
   }
 
-  .gta-heist-launcher {
-    right: 0.75rem;
-    bottom: 0.75rem;
+  .gta-banner-cash {
+    font-size: 1.5rem;
   }
 
-  .gta-heist-launcher span {
-    font-size: 1rem;
+  .gta-banner-rank {
+    font-size: 0.8rem;
+  }
+
+  .gta-banner-radar {
+    width: 7.5rem;
+  }
+
+  .gta-radar {
+    height: 4.6rem;
+  }
+
+  .gta-heist-launcher > span {
+    font-size: 1.1rem;
+  }
+
+  .gta-heist-record {
+    max-width: 11rem;
+    font-size: 0.8rem;
+    text-align: right;
+  }
+
+  .gta-switch {
+    margin-inline: -0.9rem;
+    padding: 0 0.4rem;
+  }
+
+  .gta-switch-chip {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: 0.5rem;
+    font-size: 0.95rem;
+  }
+
+  .gta-phone-button {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .gta-theme-banner[data-compact='true'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title hud'
+      'title heist'
+      'switch switch';
+  }
+
+  .gta-theme-banner[data-compact='true'] .gta-banner-title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .gta-theme-banner[data-compact='true'] .gta-phone-button {
+    flex-basis: auto;
+  }
+
+  .gta-cash-pill {
+    font-size: 1.05rem;
+    padding-inline: 0.5rem;
+  }
+
+  .gta-cash-full {
+    display: none;
+  }
+
+  .gta-cash-short {
+    display: inline;
+  }
+
+  .gta-scene-sun {
+    width: 14rem;
+    height: 14rem;
+  }
+
+  .gta [data-slot='dashboard-navigation'] nav :is(a, button) {
+    font-size: 1.05rem;
+    padding: 0.5rem 0.6rem;
+  }
+
+  .gta
+    div.items-center.justify-center.text-center
+    > [data-slot='eyebrow'].tabular-nums:first-child {
+    padding-inline: 1.5rem;
+    font-size: 3.4rem;
   }
 }
 
-.gta header {
-  background: #000000eb;
-  border-bottom: 3px solid var(--primary);
-}
-
-.gta :is(h1, h2, h3, [data-slot='card-title']) {
+/* --------------------------------------------- phone: Lamar's text and the cover */
+.gta-phone-message {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.7rem;
+  margin-bottom: 0.6rem;
+  padding: 0.5rem 0.6rem;
   font-family: var(--gta-menu);
+  color: #f5f5f5;
+  background: var(--gta-row);
+  border-left: 4px solid var(--gta-hud-green);
+}
+
+.gta-phone-message img {
+  grid-row: 1 / span 4;
+  width: 2.6rem;
+  height: 2.6rem;
+  object-fit: cover;
+  border: 2px solid #000;
+  border-radius: 50%;
+  outline: 1px solid rgb(255 255 255 / 0.5);
+}
+
+.gta-phone-message p {
+  margin: 0;
+  line-height: 1.25;
+}
+
+.gta-phone-message-from {
+  font-size: 0.8rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gta-hud-yellow);
 }
 
-.gta header nav a,
-.gta [data-testid='mobile-menu'] a {
-  font-family: var(--gta-menu);
+.gta-phone-message-quote {
   font-size: 1rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  border-radius: 0;
 }
 
-.gta header nav a[aria-current='page'],
-.gta [data-testid='mobile-menu'] a[aria-current='page'] {
-  background: #f5f5f5;
-  color: #000;
+.gta-phone-message-gloss {
+  font-size: 0.9rem;
+  color: #d6d6d6;
 }
 
-.gta :is(button, [role='button'], [role='combobox'], input, textarea, a):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
-.gta :is([data-slot='card'], [data-slot='select-trigger'], [data-slot='tabs-list']) {
-  border-radius: var(--radius);
-}
-
-.gta [data-slot='card'] {
-  background-color: #080a0aeb;
-  border-color: #ffffff14;
-}
-
-.gta [data-slot='dashboard-navigation'] {
-  border-radius: 0;
-  background: #000000d9;
-}
-
-.gta [data-slot='dashboard-navigation'] nav :is(a, button) {
-  font-family: var(--gta-menu);
-  font-size: 1.25rem;
+.gta-phone-message-remix {
+  font-size: 0.9rem;
   font-weight: 700;
-  padding: 0.5rem 0.75rem;
+  color: var(--gta-hud-blue);
+}
+
+/* The stats page opens on a cover in the panel layout of the game's box art: the three
+   leads, the logo, and two benchmark panels where the helicopter and the dog would be. */
+.gta-cover {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  grid-template-rows: 5.2rem 5.2rem;
+  gap: 3px;
+  margin-bottom: 0.6rem;
+  padding: 3px;
+  background: #000;
+}
+
+.gta-cover span {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0.3rem;
+  font-family: var(--gta-menu);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-transform: uppercase;
+  color: #000;
+  background: var(--gta-hud-yellow) center 12% / cover no-repeat;
+}
+
+.gta-cover [data-panel='franklin'] {
+  background-color: #72cc72;
+  background-image: url('/decorative/gta/art/franklin.webp');
+}
+
+.gta-cover [data-panel='michael'] {
+  background-color: #65b4d4;
+  background-image: url('/decorative/gta/art/michael.webp');
+}
+
+.gta-cover [data-panel='trevor'] {
+  background-color: #ffa357;
+  background-image: url('/decorative/gta/art/trevor.webp');
+}
+
+.gta-cover [data-panel='logo'] {
+  background: #0b0b0b url('/decorative/gta/art/logo-v.webp') center / 78% no-repeat;
+}
+
+.gta-cover [data-panel='frontier'] {
+  color: #f5f5f5;
+  background: #1d3b53;
+}
+
+@media (max-width: 1100px) {
+  /* No room beside the launcher once the banner narrows: the box art stays in the phone. */
+  .gta-heist-poster {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .gta-cover {
+    grid-template-rows: 4.4rem 4.4rem;
+  }
+}
+
+/* -------------------------------------------------------------- preferences */
+@media (prefers-reduced-motion: reduce) {
+  .gta-scene *,
+  .gta-site-hud *,
+  .gta-lane-bar::after,
+  .gta-theme-banner *,
+  .gta-cash-value,
+  .gta .gta-sweeping .canvas-point-surface,
+  .gta .gta-sweep-line > i::before,
+  .gta [data-slot='skeleton'],
+  .gta div.items-center.justify-center.text-center > [data-slot='eyebrow'],
+  html[data-gta-fx] main {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .gta-scene-blimp {
+    left: 12%;
+  }
+
+  .gta-buzzard,
+  html[data-gta-fx='switch'] .gta-lane-bar::after {
+    display: none;
+  }
+
+  html[data-gta-fx='wasted'] .gta-scene {
+    transition: none;
+  }
+
+  .gta-wordmark:hover {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .gta-scene,
+  .gta-banner-art,
+  .gta-banner-shade {
+    display: none;
+  }
+
+  html[data-gta-fx='wasted'] .gta-scene {
+    filter: none;
+  }
+
+  .gta-cover,
+  .gta-heist-poster {
+    display: none;
+  }
+
+  .gta-theme-banner,
+  .gta-dialog.gta-phone,
+  .gta-lane-bar,
+  .gta-phone-message,
+  .gta-radar {
+    border: 2px solid CanvasText;
+    background: Canvas;
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+
+  .gta-theme-banner :is(button, p, span),
+  .gta-dialog.gta-phone :is(button, p, span, dt, dd, h2) {
+    color: CanvasText;
+    background: Canvas;
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+  }
+
+  .gta-theme-banner button,
+  .gta-dialog.gta-phone button,
+  .gta-cash-pill,
+  .gta-toggle {
+    border: 1px solid ButtonText;
+    color: ButtonText;
+    background: ButtonFace;
+    forced-color-adjust: none;
+  }
+
+  :is(.gta-switch-chip, .gta-station, .gta-character, .gta-phone-tab):is(
+    [aria-pressed='true'],
+    [aria-selected='true']
+  ) {
+    color: HighlightText;
+    background: Highlight;
+  }
+
+  .gta-wanted svg[data-lit='true'] path {
+    fill: CanvasText;
+  }
+
+  :is(.gta-lane-bar, .gta-phone-message) :is(p, span, strong, b) {
+    color: CanvasText;
+  }
+
+  .gta-cash-pill,
+  .gta-cash-pill span {
+    -webkit-text-stroke: 0;
+    color: ButtonText;
+    opacity: 1;
+  }
+}
+
+@media print {
+  .gta-scene,
+  .gta-site-hud,
+  [data-testid='gta-theme-banner'] {
+    display: none !important;
+  }
+}
+
+/* The garage on the phone's Jobs page: parts, the tune and what it does to the plan. */
+.gta-garage {
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.25);
+}
+
+.gta-garage-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0 0 0.3rem;
+  font-family: var(--gta-display);
+  font-size: 1.5rem;
+  font-size-adjust: none;
+  line-height: 1.1;
+  color: #f5f5f5;
+}
+
+.gta-garage-title span {
+  font-family: var(--gta-menu);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #7ddc6a;
+}
+
+.gta-garage-parts {
+  display: grid;
+  gap: 2px;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gta-garage-parts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  background: rgb(0 0 0 / 0.55);
+  border-left: 3px solid transparent;
+}
+
+.gta-garage-parts li[data-owned='true'] {
+  border-left-color: #7ddc6a;
+}
+
+.gta-garage-part {
+  display: grid;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  color: #d6d6d6;
+}
+
+.gta-garage-part b {
+  color: #f5f5f5;
+}
+
+.gta .gta-garage-buy,
+.gta .gta-garage-picks button {
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.gta-garage-receipt {
+  min-height: 1.2rem;
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: #ffd75e;
+}
+
+.gta-garage-picks {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.gta-garage-picks > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.gta-garage-picks > div > span {
+  flex: 1 1 6rem;
+  font-size: 0.875rem;
+  color: #f5f5f5;
+}
+
+.gta .gta-garage-picks button[aria-pressed='true'] {
+  background-color: var(--gta-accent);
+  border-color: var(--gta-accent);
+  color: var(--gta-accent-ink);
+}
+
+.gta-garage-plan {
+  width: 100%;
+  margin: 0.6rem 0 0.4rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: #f5f5f5;
+}
+
+.gta-garage-plan caption {
+  padding-bottom: 0.2rem;
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.gta-garage-plan th,
+.gta-garage-plan td {
+  padding: 0.2rem 0.4rem;
+  border-top: 1px solid rgb(255 255 255 / 0.18);
+  text-align: right;
+}
+
+.gta-garage-plan tbody th {
+  font-weight: 400;
+  text-align: left;
+  color: #d6d6d6;
+}
+
+.gta-garage-plan td[data-plan] {
+  font-weight: 700;
+  color: #ffd75e;
+}
+
+.gta-garage-owned {
+  padding: 0.25rem 0.6rem;
+  font-family: var(--gta-menu);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7ddc6a;
+}
+
+@media (forced-colors: active) {
+  .gta-garage-title,
+  .gta-garage-title span,
+  .gta-garage-part,
+  .gta-garage-part b,
+  .gta-garage-owned,
+  .gta-garage-receipt,
+  .gta-garage-picks > div > span,
+  .gta-garage-plan,
+  .gta-garage-plan tbody th,
+  .gta-garage-plan td[data-plan] {
+    color: CanvasText;
+  }
+
+  .gta-garage-parts li {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  .gta-garage-parts li[data-owned='true'] {
+    border-left: 4px solid Highlight;
+  }
+
+  .gta-garage-plan th,
+  .gta-garage-plan td {
+    border-color: CanvasText;
+  }
+
+  .gta .gta-garage-picks button[aria-pressed='true'] {
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* ------------------------------------------------------------ short banner */
+/* The banner is one short band on every page, so the page heading and the charts stay on the
+   first screen: title, radar, artwork, HUD and heist in one row, and under it one bar that
+   holds the three characters, the lane (district, feed, titles, lines) and the phone. */
+.gta-theme-banner {
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title radar heist . hud'
+    'switch switch switch switch switch';
+  align-items: center;
+  gap: 0.4rem 1.25rem;
+  min-height: 0;
+  margin-block: 0.25rem 0.75rem;
+  padding: 0.6rem 1.25rem 0;
+}
+
+.gta-theme-banner[data-compact='true'] {
+  padding-top: 0.5rem;
+}
+
+.gta-theme-banner .gta-banner-title {
+  gap: 0.35rem;
+}
+
+.gta-theme-banner[data-compact='false'] .gta-wordmark {
+  font-size: 1.5rem;
+}
+
+.gta-theme-banner .gta-banner-splash {
+  padding: 0.2rem 0.6rem;
+  font-size: 1rem;
+}
+
+.gta-theme-banner .gta-banner-art img {
+  object-position: center 14%;
+}
+
+.gta-theme-banner .gta-banner-art::after {
+  inset: 0 28% 0 40%;
+  background-position: center 6%;
+}
+
+.gta-theme-banner .gta-banner-radar {
+  align-self: center;
+  width: 9rem;
+}
+
+.gta-theme-banner .gta-radar {
+  height: 5rem;
+}
+
+.gta-theme-banner .gta-heist-launcher {
+  align-self: center;
+  gap: 0.2rem;
+}
+
+.gta-theme-banner .gta-heist-poster {
+  width: 4.4rem;
+}
+
+.gta-switch {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  margin-inline: -1.25rem;
+  padding: 0 1.25rem;
+}
+
+.gta-switch-chips {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.gta-banner-lane {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+}
+
+.gta-banner-lane .gta-site-hud {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.gta-banner-lane .gta-lane-bar {
+  min-height: 2.5rem;
+  padding: 0.1rem 0.75rem;
+  background: none;
+  border-bottom: 0;
+}
+
+.gta-banner-lane .gta-zone-art {
+  width: 5.5rem;
+  height: 2.25rem;
+}
+
+.gta-banner-lane .gta-zone-name {
+  font-size: 1.2rem;
+}
+
+/* The outline is cut for the display face; on Chinese glyphs at this size it fills them in. */
+.gta-banner-lane .gta-zone-name:lang(zh) {
+  font-weight: 700;
+  -webkit-text-stroke: 0;
+}
+
+.gta-banner-lane .gta-title-card {
+  gap: 0 0.7rem;
+  justify-content: flex-start;
+}
+
+.gta-banner-lane .gta-title-card-main {
+  font-size: 1.5rem;
+  transform-origin: left center;
+  animation-name: gta-lane-pop;
+}
+
+.gta-banner-lane .gta-title-card-respect {
+  font-size: 1.1rem;
+  transform-origin: left center;
+  animation-name: gta-lane-pop;
+}
+
+/* The title grows into place from the left, so no letter of it leaves the lane on the way. */
+@keyframes gta-lane-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+.gta-banner-lane .gta-title-card-sub {
+  font-size: 0.8rem;
+}
+
+.gta-banner-lane .gta-cut-art {
+  width: 3rem;
+  height: 2.25rem;
+}
+
+.gta-switch .gta-phone-button {
+  flex: none;
+  margin-left: 0;
+}
+
+/* The district the page is in is the backdrop of the banner, across its whole width: Grove
+   Street on the home page, Downtown on the dashboard, Sandy Shores on the overview, Del Perro
+   Pier on the glossary and the alley on a page that is not there. The other pages keep the
+   Vinewood sign. The lane under it names the district. */
+.gta-theme-banner:has(
+    .gta-zone:is(
+      [data-zone='home'],
+      [data-zone='inference'],
+      [data-zone='rankings'],
+      [data-zone='overview'],
+      [data-zone='glossary'],
+      [data-zone='notFound']
+    )
+  )
+  .gta-banner-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #10110f center 30% / cover no-repeat;
+}
+
+/* On the pages that keep the Vinewood picture the band is too short to reach the sign, so
+   the sign itself stands in the gap between the wordmark and the figure. */
+@media (min-width: 900px) {
+  .gta-theme-banner:has(.gta-zone:is([data-zone='quality'], [data-zone='about']))
+    .gta-banner-art::before {
+    content: '';
+    position: absolute;
+    inset: 0 60% 0 22%;
+    background: url('/decorative/gta/vinewood.webp') 8% 68% / 294% auto no-repeat;
+  }
+}
+
+.gta-theme-banner:has(.gta-zone[data-zone='home']) .gta-banner-art::before {
+  background-image: url('/decorative/gta/art/grove-street.webp');
+  background-position: center 34%;
+}
+
+.gta-theme-banner:has(.gta-zone:is([data-zone='inference'], [data-zone='rankings']))
+  .gta-banner-art::before {
+  /* The bridge side of the picture only: the three figures in it would stand behind the cash. */
+  inset: 0 60% 0 0;
+  background-image: url('/decorative/gta/trio.webp');
+  background-position: left 50%;
+  background-size: 250% auto;
+}
+
+.gta-theme-banner:has(.gta-zone[data-zone='overview']) .gta-banner-art::before {
+  background-image: url('/decorative/gta/art/scene-sandy.webp');
+  background-position: center 22%;
+}
+
+.gta-theme-banner:has(.gta-zone[data-zone='glossary']) .gta-banner-art::before {
+  background-image: url('/decorative/gta/art/scene-pier.webp');
+  background-position: center 88%;
+}
+
+.gta-theme-banner:has(.gta-zone[data-zone='notFound']) .gta-banner-art::before {
+  background-image: url('/decorative/gta/art/cj-alley.webp');
+  background-position: center 40%;
+}
+
+/* Michael is part of the Vinewood picture only, so over another district he has a panel of
+   his own, as the other two have. */
+html[data-gta-char='michael']
+  .gta-theme-banner:has(
+    .gta-zone:is(
+      [data-zone='home'],
+      [data-zone='inference'],
+      [data-zone='rankings'],
+      [data-zone='overview'],
+      [data-zone='glossary'],
+      [data-zone='notFound']
+    )
+  )
+  .gta-banner-art::after {
+  content: '';
+  position: absolute;
+  border-inline: 4px solid #000;
+  background: #000 url('/decorative/gta/art/michael.webp') center 6% / cover no-repeat;
+}
+
+/* Home, wide: room for the cover that stands to the left of the heist, and the character's
+   panel in the open stretch between the heist and the HUD, so the face is not behind either. */
+@media (min-width: 1101px) {
+  .gta-theme-banner[data-compact='false'] .gta-heist-launcher {
+    margin-left: 5rem;
+  }
+
+  .gta-theme-banner[data-compact='false'] .gta-banner-art::after {
+    inset: 0 21% 0 43%;
+  }
+}
+
+@media (max-width: 640px) {
+  .gta-theme-banner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title title hud'
+      'radar . heist'
+      'switch switch switch';
+    gap: 0.25rem 0.6rem;
+    margin-block: 0.25rem 0.5rem;
+    padding: 0.45rem 0.75rem 0;
+  }
+
+  /* Sub-routes on a phone: the wordmark on one line with the heist under it, beside the HUD.
+     The rotating line stays on the home banner and on wider screens. */
+  .gta-theme-banner[data-compact='true'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title hud'
+      'heist hud'
+      'switch switch';
+  }
+
+  .gta-theme-banner[data-compact='true'] .gta-wordmark {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.3rem;
+    font-size: 1rem;
+  }
+
+  .gta-theme-banner[data-compact='true'] .gta-banner-splash {
+    display: none;
+  }
+
+  .gta-theme-banner[data-compact='true'] .gta-heist-launcher {
+    justify-self: start;
+    align-items: flex-start;
+  }
+
+  .gta-theme-banner[data-compact='false'] .gta-wordmark {
+    font-size: 1.15rem;
+  }
+
+  /* The lane has the second row of the bar to itself, so a title or a line has the full width. */
+  .gta-banner-lane {
+    order: 3;
+    flex: 1 1 100%;
+  }
+
+  .gta-banner-lane .gta-cut-quote,
+  .gta-banner-lane .gta-cut-gloss,
+  .gta-banner-lane .gta-cut-remix {
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+
+  /* While a line is on, the speaker's picture stands where the district picture was, so the
+     words have the width and the bar stays short. The district comes back when the line ends. */
+  .gta-banner-lane .gta-site-hud[data-busy='line'] .gta-zone {
+    display: none;
+  }
+
+  .gta-theme-banner .gta-banner-splash {
+    font-size: 0.9rem;
+  }
+
+  .gta-theme-banner .gta-banner-radar {
+    align-self: end;
+    width: 6.5rem;
+  }
+
+  .gta-theme-banner .gta-radar {
+    height: 2.8rem;
+  }
+
+  .gta-theme-banner .gta-banner-title {
+    gap: 0.2rem;
+  }
+
+  .gta-theme-banner .gta-heist-record {
+    padding-block: 0;
+    font-size: 0.75rem;
+  }
+
+  .gta-banner-lane .gta-feed-title,
+  .gta-banner-lane .gta-feed-body {
+    font-size: 0.8rem;
+    line-height: 1.15;
+  }
+
+  .gta-banner-lane .gta-title-card-main {
+    font-size: 1.3rem;
+  }
+
+  .gta-theme-banner .gta-heist-launcher {
+    align-self: end;
+  }
+
+  .gta-theme-banner .gta-heist-launcher > span {
+    display: none;
+  }
+
+  html[data-gta-char] .gta-theme-banner .gta-banner-art::after {
+    inset: 0 22% 0 38%;
+  }
+
+  .gta-switch {
+    flex-wrap: wrap;
+    margin-inline: -0.75rem;
+    padding: 0 0.3rem;
+  }
+
+  .gta-switch-chips {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .gta-switch .gta-switch-chip {
+    gap: 0.25rem;
+    min-height: 2.5rem;
+    padding-inline: 0.25rem;
+    font-size: 0.85rem;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .gta-switch .gta-switch-dot {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .gta-switch .gta-phone-count {
+    padding-inline: 0.25rem;
+    font-size: 0.75rem;
+  }
+
+  .gta-theme-banner .gta-heist-launcher button {
+    min-height: 2.5rem;
+    padding-block: 0.3rem;
+  }
+
+  /* The phone button keeps its icon and the count; its name stays for assistive technology. */
+  .gta-phone-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .gta-banner-lane .gta-lane-bar {
+    padding-inline: 0.25rem;
+  }
+
+  .gta-banner-lane .gta-zone-art {
+    width: 5.5rem;
+    height: 2.25rem;
+  }
+
+  .gta-banner-lane .gta-zone-name {
+    font-size: 1.1rem;
+  }
+
+  .gta-switch .gta-phone-button {
+    order: 2;
+    flex: none;
+    min-height: 2.5rem;
+    padding-inline: 0.4rem;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+   The chart cast (gta-cast.ts). Everything here is pointer-transparent, moves by
+   transform and opacity only, and uses no filter. */
+.gta-cast {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  /* Everything in it is placed inside the chart; while the window is being resized, before
+     the chart redraws, what was placed for the old width is cut off at the chart's edge rather
+     than widening the page. */
+  overflow: clip;
+  pointer-events: none;
+  font-family: var(--gta-menu);
+}
+.gta-cast[data-empty='true'] {
+  display: none;
+}
+/* The back layer sits with the map under the chart's svg: the chart draws over it. */
+.gta-cast.gta-cast-back {
+  z-index: 0;
+}
+.gta-cast > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.gta-cast-fig {
+  --who: #d8d8d8;
+  transition:
+    transform 420ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    opacity 180ms linear;
+}
+.gta-cast-fig[data-who='franklin'] {
+  --who: #72cc72;
+}
+.gta-cast-fig[data-who='michael'] {
+  --who: #65b4d4;
+}
+.gta-cast-fig[data-who='trevor'] {
+  --who: #ffa357;
+}
+.gta-cast-fig img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  transform-origin: 50% 100%;
+  animation: gta-cast-idle 3.8s ease-in-out infinite;
+}
+.gta-cast-fig[data-who='michael'] img {
+  animation-delay: -1.3s;
+}
+.gta-cast-fig[data-who='trevor'] img {
+  animation-delay: -2.1s;
+}
+.gta-cast-fig[data-who='lamar'] img {
+  animation-delay: -0.6s;
+}
+/* The ring at a figure's feet is the colour of the series it stands on; the chip is its rank. */
+.gta-cast-ring {
+  position: absolute;
+  bottom: -4px;
+  left: 8%;
+  width: 84%;
+  height: 9px;
+  border: 2px solid var(--gta-cast-series, var(--who));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gta-cast-series, var(--who)) 30%, transparent);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7);
+}
+.gta-cast-fig[data-who='chop'] .gta-cast-ring {
+  display: none;
+}
+.gta-cast-fig[data-rank]::after {
+  content: attr(data-rank);
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #000;
+  background: var(--who);
+  border: 1.5px solid #000;
+  border-radius: 50%;
+}
+.gta-cast :is(.gta-cast-fig, .gta-cast-heli, .gta-cast-radar, .gta-cast-covers)[data-aside='true'] {
+  opacity: 0.3;
+}
+/* Under the chart's tooltip, hovered or pinned, a figure is not drawn at all. */
+.gta-cast
+  :is(
+    .gta-cast-fig,
+    .gta-cast-heli,
+    .gta-cast-radar,
+    .gta-cast-stars,
+    .gta-cast-covers
+  )[data-aside='hidden'] {
+  opacity: 0;
+}
+.gta-cast-fig[data-act='true'] img {
+  animation: gta-cast-hop 700ms ease-out 2;
+}
+.gta-cast[data-cheer='true'] .gta-cast-fig img {
+  animation: gta-cast-hop 600ms ease-out 4;
+}
+.gta-cast[data-switch='true'] .gta-cast-fig img {
+  animation: gta-cast-drop 900ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.gta-cast[data-switch='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgb(255 255 255 / 0.5), transparent 70%);
+  animation: gta-cast-wash 1100ms ease-out both;
+}
+.gta-cast[data-busted='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgb(255 40 40 / 0.3),
+    transparent 30%,
+    transparent 70%,
+    rgb(40 100 255 / 0.3)
+  );
+  animation: gta-cast-blink 520ms steps(1) 5 both;
+}
+.gta-cast-fig[data-who='chop'][data-running='true'] img {
+  animation: gta-cast-hop 260ms ease-out 2;
+}
+.gta-cast-fig[data-who='chop'][data-run='left'] img {
+  scale: -1 1;
+}
+.gta-cast-heli {
+  transition:
+    transform 700ms ease-out,
+    opacity 180ms linear;
+}
+.gta-cast-heli[data-off='true'] {
+  display: none;
+}
+.gta-cast-heli-body {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: gta-cast-hover 2.6s ease-in-out infinite;
+}
+.gta-cast-heli svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* The rotor is a box over the drawing (the blade's place in the 120 x 52 picture), so its
+   spin is a transform the compositor runs. */
+.gta-cast-rotor {
+  position: absolute;
+  top: 7.7%;
+  left: 6.67%;
+  width: 76.67%;
+  height: 7.7%;
+  background: #000;
+  animation: gta-cast-rotor 180ms linear infinite;
+}
+.gta-cast[data-shuffle='true'] :is(.gta-cast-fig, .gta-cast-route) {
+  opacity: 0;
+  transition: none;
+}
+.gta-cast-beam,
+.gta-cast-spot {
+  will-change: transform, opacity;
+}
+.gta-cast-beam {
+  width: 40px;
+  height: 100px;
+  margin-left: -20px;
+  opacity: 0;
+  background: linear-gradient(rgb(255 246 200 / 0.3), rgb(255 246 200 / 0.05));
+  clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%);
+  transform-origin: 50% 0;
+  transition: opacity 160ms linear;
+}
+.gta-cast-spot {
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    transparent 0 34%,
+    rgb(255 246 200 / 0.26) 37% 58%,
+    transparent 70%
+  );
+  border-radius: 50%;
+  transition: opacity 160ms linear;
+}
+.gta-cast :is(.gta-cast-beam, .gta-cast-spot)[data-on='true'] {
+  opacity: 1;
+}
+.gta-cast[data-wanted='3'] .gta-cast-beam,
+.gta-cast[data-wanted='4'] .gta-cast-beam,
+.gta-cast[data-wanted='5'] .gta-cast-beam {
+  background: linear-gradient(rgb(255 255 255 / 0.55), rgb(255 246 200 / 0.14));
+}
+.gta-cast-radar {
+  overflow: hidden;
+  background:
+    linear-gradient(rgb(8 14 20 / 0.72), rgb(8 14 20 / 0.72)),
+    #0b1218 url('/decorative/gta/art/map-los-santos.webp') 40% 60% / 260% auto no-repeat;
+  border: 2px solid #000;
+  border-radius: 10px;
+  outline: 1px solid rgb(255 255 255 / 0.35);
+  transition: opacity 180ms linear;
+}
+.gta-cast-radar[data-over='true'] {
+  opacity: 0.55;
+}
+.gta-cast-radar svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.gta-cast-radar b {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 9px;
+  line-height: 1;
+  color: #fff;
+}
+.gta-cast-radar-grid {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.16);
+  stroke-width: 1;
+}
+.gta-cast-radar-arm {
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  width: 1.5%;
+  min-width: 1px;
+  height: 44%;
+  margin-left: -0.75%;
+  background: rgb(120 255 160 / 0.75);
+  transform-origin: 50% 100%;
+  animation: gta-cast-arm 4s linear infinite;
+}
+.gta-cast-radar-lead {
+  position: absolute;
+  box-sizing: border-box;
+  width: 13%;
+  height: 13%;
+  margin: -6.5% 0 0 -6.5%;
+  border: 2.5px solid #fff;
+  border-radius: 50%;
+  animation: gta-cast-pulse 1.4s ease-in-out infinite;
+}
+.gta-cast-radar-franklin {
+  fill: #72cc72;
+  stroke: #000;
+}
+.gta-cast-radar-michael {
+  fill: #65b4d4;
+  stroke: #000;
+}
+.gta-cast-radar-trevor {
+  fill: #ffa357;
+  stroke: #000;
+}
+.gta-cast-radar-route {
+  fill: none;
+  stroke: #c56bff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.gta-cast-stars {
+  display: flex;
+  gap: 2px;
+}
+.gta-cast-star {
+  width: 16px;
+  height: 16px;
+  background: rgb(255 255 255 / 0.22);
+  clip-path: polygon(
+    50% 0,
+    62% 35%,
+    98% 35%,
+    69% 57%,
+    79% 92%,
+    50% 71%,
+    21% 92%,
+    31% 57%,
+    2% 35%,
+    38% 35%
+  );
+}
+.gta-cast[data-small='true'] .gta-cast-stars {
+  gap: 1px;
+}
+.gta-cast[data-small='true'] .gta-cast-star {
+  width: 10px;
+  height: 10px;
+}
+.gta-cast-star[data-lit] {
+  background: #fff;
+  animation: gta-cast-pulse 700ms ease-in-out 3;
+}
+/* Nothing pinned, nothing drawn: the empty route layer is not laid over the plot. */
+.gta-cast-route:empty {
+  display: none;
+}
+.gta-cast-route {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.gta-cast-route-glow {
+  fill: none;
+  stroke: #c56bff;
+  stroke-width: 11;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.28;
+}
+.gta-cast-route-core {
+  fill: none;
+  stroke: #c56bff;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: gta-cast-fade 420ms ease-out both;
+}
+.gta-cast-route-end {
+  fill: none;
+  stroke: #f0c850;
+  stroke-width: 2.5;
+  animation: gta-cast-pulse 1.1s ease-in-out infinite;
+}
+.gta-cast-route-start {
+  fill: #c56bff;
+  stroke: #000;
+  stroke-width: 1;
+}
+.gta-cast-scope {
+  width: 132px;
+  height: 132px;
+  margin: -66px 0 0 -66px;
+  opacity: 0;
+}
+.gta-cast-scope-reticle {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.9));
+}
+.gta-scope-rim {
+  fill: none;
+  stroke: #0b0b0b;
+  stroke-width: 6;
+}
+.gta-scope-post {
+  fill: none;
+  stroke: #0b0b0b;
+  stroke-width: 5;
+  stroke-linecap: butt;
+}
+.gta-scope-hair {
+  fill: none;
+  stroke: #f5f5f5;
+  stroke-width: 1.1;
+}
+.gta-scope-dot {
+  fill: #e33b2e;
+}
+.gta-cast-scope-range {
+  position: absolute;
+  top: calc(50% + 14%);
+  left: 50%;
+  translate: -50% 0;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f0c850;
+  white-space: nowrap;
+  background: rgb(0 0 0 / 0.78);
+}
+.gta-cast-scope-range:empty {
+  display: none;
+}
+/* The scope tube: the plot outside the lens goes dark while Michael is aiming. */
+.gta-cast-scope-shade {
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    transparent calc(var(--scope-r, 66px) - 1px),
+    rgb(0 0 0 / 0.5) var(--scope-r, 66px)
+  );
+}
+.gta-cast-scope[data-on='true'],
+.gta-cast-scope-shade[data-on='true'] {
+  animation: gta-cast-scope 2600ms ease-out both;
+}
+.gta-cast-car {
+  width: 52px;
+  height: 24px;
+  transform-origin: 50% 100%;
+  transition: opacity 400ms linear;
+}
+.gta-cast-car svg {
+  display: block;
+  overflow: visible;
+}
+.gta-cast-car[data-leaving='true'] {
+  opacity: 0;
+}
+.gta-cast-red {
+  fill: #ff2d2d;
+  animation: gta-cast-blink 400ms steps(1) infinite;
+}
+.gta-cast-blue {
+  fill: #2d6bff;
+  animation: gta-cast-blink 400ms -200ms steps(1) infinite;
+}
+.gta-cast-empty {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0;
+  width: 2.2rem;
+  height: 4.5rem;
+  pointer-events: none;
+}
+.gta-cast-empty img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+@keyframes gta-cast-idle {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.2deg) translateY(-1px);
+  }
+}
+@keyframes gta-cast-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-9px);
+  }
+}
+@keyframes gta-cast-drop {
+  0% {
+    opacity: 0;
+    transform: scale(2.6) translateY(-18px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes gta-cast-wash {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes gta-cast-hover {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(1deg);
+  }
+}
+@keyframes gta-cast-rotor {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.12);
+  }
+}
+@keyframes gta-cast-arm {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes gta-cast-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes gta-cast-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes gta-cast-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+.gta-cast-scope-shade[data-on='true'] {
+  animation-name: gta-cast-shade;
+}
+@keyframes gta-cast-shade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  14%,
+  86% {
+    opacity: 1;
+  }
+}
+@keyframes gta-cast-scope {
+  0% {
+    opacity: 0;
+    scale: 1.8;
+  }
+  14% {
+    opacity: 1;
+    scale: 1;
+  }
+  86% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gta-cast *,
+  .gta-cast::before,
+  .gta-cast::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .gta-cast::before,
+  .gta-cast::after {
+    display: none;
+  }
+  .gta-cast-scope[data-on='true'],
+  .gta-cast-scope-shade[data-on='true'] {
+    opacity: 1;
+  }
+}
+@media (forced-colors: active) {
+  .gta-cast,
+  .gta-cast-empty {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+   The HUD in the viewport (gta-site-hud.tsx). One fixed, pointer-transparent
+   layer; the district plate stays in the banner bar. */
+.gta-vp {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--gta-menu);
+  color: #f5f5f5;
+}
+.gta-vp * {
+  pointer-events: none;
+}
+.gta-vp-live {
+  position: absolute;
+  inset: 0;
+}
+/* "Wasted": the whole page drains to grey under the title. "Busted": it goes red. The one
+   filter is a backdrop filter on this layer's own element, for the length of the title. */
+.gta-vp-drain {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 700ms ease-out;
+}
+html[data-gta-fx='wasted'] .gta-vp-drain,
+.gta-vp[data-overlay='wasted'] .gta-vp-drain {
+  opacity: 1;
+  backdrop-filter: grayscale(1) contrast(1.08) brightness(0.82);
+}
+.gta-vp[data-overlay='busted'] .gta-vp-drain {
+  opacity: 1;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(255 40 40 / 0.34),
+      transparent 28%,
+      transparent 72%,
+      rgb(40 100 255 / 0.34)
+    ),
+    rgb(224 50 50 / 0.16);
+}
+html[data-gta-fx='switch'] .gta-vp::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.55), var(--gta-accent) 140%);
+  animation: gta-cast-wash 1300ms ease-out both;
+}
+.gta-vp .gta-title-card {
+  position: absolute;
+  top: 32%;
+  right: 0;
+  left: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 1.1rem 1rem 1.25rem;
+  text-align: center;
+  background: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.74) 16% 84%, transparent);
+  animation: gta-vp-band 4200ms ease-out both;
+}
+.gta-vp .gta-title-card-main {
+  font-size: clamp(2.4rem, 7vw, 4.6rem);
+  -webkit-text-stroke: 6px #000;
+}
+.gta-vp .gta-title-card-respect {
+  font-size: clamp(1.5rem, 4vw, 2.6rem);
+  -webkit-text-stroke: 5px #000;
+}
+.gta-vp .gta-title-card-sub {
+  font-size: clamp(0.85rem, 1.6vw, 1.05rem);
+}
+.gta-vp .gta-cutscene {
+  position: absolute;
+  bottom: 1.25rem;
+  left: 50%;
+  width: min(46rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  translate: -50% 0;
+  background: rgb(0 0 0 / 0.84);
+  border-bottom: 3px solid var(--gta-accent);
+  transition: opacity 160ms linear;
+}
+.gta-vp .gta-cut-art {
+  width: 6.5rem;
+  height: 4.9rem;
+}
+.gta-vp .gta-cut-quote {
+  font-size: 1.05rem;
+}
+.gta-vp .gta-feed {
+  position: absolute;
+  bottom: 1.25rem;
+  left: 1rem;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  width: min(19rem, calc(100vw - 2rem));
+  transition: opacity 160ms linear;
+}
+.gta-vp .gta-feed-item {
+  padding: 0.45rem 0.6rem;
+  background: rgb(0 0 0 / 0.84);
+}
+.gta-vp-zone {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  max-width: calc(100vw - 2.5rem);
+  margin: 0;
+  font-family: var(--gta-display);
+  font-size: clamp(1.4rem, 3.2vw, 2.1rem);
+  font-size-adjust: none;
+  line-height: 1.05;
+  text-align: right;
+  -webkit-text-stroke: 5px #000;
+  paint-order: stroke fill;
+  animation: gta-vp-zone 4600ms ease-out both;
+}
+.gta-vp :is(.gta-feed, .gta-cutscene, .gta-vp-zone)[data-aside='near'] {
+  opacity: 0.25;
+}
+.gta-vp :is(.gta-feed, .gta-cutscene, .gta-vp-zone)[data-aside='hidden'],
+.gta-vp :is(.gta-feed, .gta-cutscene, .gta-vp-zone)[data-crowd] {
+  visibility: hidden;
+}
+/* A line with no clear stretch on screen plays as a solid bar over the page beneath. */
+.gta-vp .gta-cutscene[data-bar] {
+  background: #000;
+}
+.gta-vp .gta-buzzard {
+  top: var(--gta-vp-top, 18%);
+  left: -14rem;
+  translate: none;
+  animation: gta-buzzard 6.5s linear both;
+}
+.gta-vp .gta-buzzard svg {
+  width: 8.5rem;
+  height: auto;
+  filter: none;
+}
+.gta-vp .gta-buzzard::after {
+  content: '';
+  position: absolute;
+  top: 78%;
+  left: calc(50% - 8rem);
+  width: 16rem;
+  height: var(--gta-vp-beam, 80vh);
+  background: linear-gradient(rgb(255 246 200 / 0.42), rgb(255 246 200 / 0.04));
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+  transform-origin: 50% 0;
+  animation: gta-vp-light 2.2s ease-in-out infinite alternate;
+}
+.gta-cast > .gta-cast-crossing {
+  overflow: hidden;
+}
+/* The three-star crossing over a chart: inside its plot, left edge to right edge. */
+.gta-cast-crossing .gta-buzzard {
+  top: var(--gta-lane-y);
+  left: 0;
+  translate: none;
+  animation: gta-cast-crossing 6.5s linear both;
+}
+.gta-cast-crossing .gta-buzzard svg {
+  display: block;
+  width: 8.5rem;
+  height: auto;
+  filter: none;
+}
+.gta-cast-crossing .gta-buzzard::after {
+  content: '';
+  position: absolute;
+  top: 78%;
+  left: calc(50% - 8rem);
+  width: 16rem;
+  height: var(--gta-beam-h);
+  background: linear-gradient(rgb(255 246 200 / 0.42), rgb(255 246 200 / 0.04));
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+  transform-origin: 50% 0;
+  animation: gta-vp-light 2.2s ease-in-out infinite alternate;
+}
+@keyframes gta-cast-crossing {
+  from {
+    transform: translateX(var(--gta-from));
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  95% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(var(--gta-to));
+    opacity: 0;
+  }
+}
+/* Lester's planning board: a cork board with a pinned note. Ron's range report: a radio slip. */
+.gta-cast .gta-cast-tag[data-chart-cast='lester-board'] {
+  color: #fff8e6;
+  background: #4a3220 radial-gradient(circle at 0.55rem 0.45rem, #e03a3a 0 3px, transparent 3.5px);
+  border: 2px solid #8a6a3e;
+  border-left: 3px solid #ffd75e;
+  padding-left: 1rem;
+}
+.gta-cast .gta-cast-tag[data-chart-cast='ron-report'] {
+  color: #e8ffe8;
+  background: rgb(10 28 14 / 0.92);
+  border: 1px solid #3f7d4a;
+  border-left: 3px solid #5aa9ff;
+}
+.gta-vp-switch {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(17rem, 56vw);
+  height: auto;
+  border: 4px solid #000;
+  outline: 2px solid var(--gta-accent);
+  animation: gta-vp-switch 1500ms ease-out both;
+}
+.gta-entrance {
+  position: absolute;
+  inset: 0;
+}
+.gta-entrance::before,
+.gta-entrance::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 9vh;
+  background: #000;
+  animation: gta-vp-bars 4800ms ease-in-out both;
+}
+.gta-entrance::before {
+  top: 0;
+  transform-origin: 50% 0;
+}
+.gta-entrance::after {
+  bottom: 0;
+  transform-origin: 50% 100%;
+}
+.gta-entrance[data-kind='cj'] img {
+  position: absolute;
+  bottom: 16vh;
+  left: 0;
+  width: min(36rem, 86vw);
+  height: auto;
+  border: 4px solid #000;
+  outline: 2px solid rgb(255 255 255 / 0.55);
+  animation: gta-vp-cj 4800ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+.gta-entrance .gta-buzzard {
+  top: 22%;
+  animation-duration: 4.8s;
+}
+.gta-entrance .gta-buzzard svg {
+  width: 13rem;
+}
+.gta-entrance-stars {
+  position: absolute;
+  top: 11vh;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+.gta-entrance-stars i {
+  width: clamp(2rem, 6vw, 3.4rem);
+  height: clamp(2rem, 6vw, 3.4rem);
+  background: #fff;
+  clip-path: polygon(
+    50% 0,
+    62% 35%,
+    98% 35%,
+    69% 57%,
+    79% 92%,
+    50% 71%,
+    21% 92%,
+    31% 57%,
+    2% 35%,
+    38% 35%
+  );
+  animation: gta-vp-star 4600ms ease-out both;
+}
+/* Five lit stars on arrival; they settle to the live level. */
+html[data-gta-arrival] .gta-wanted svg path {
+  fill: #f5f5f5;
+  stroke: #000;
+  stroke-width: 1.8px;
+}
+html[data-gta-arrival] .gta-wanted svg {
+  animation: gta-star-flash 900ms steps(2, jump-none) 3;
+}
+@keyframes gta-vp-band {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes gta-vp-zone {
+  0% {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+  12%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes gta-vp-light {
+  from {
+    transform: rotate(-13deg);
+  }
+  to {
+    transform: rotate(13deg);
+  }
+}
+@keyframes gta-vp-switch {
+  0% {
+    opacity: 0;
+    transform: translateX(105%);
+  }
+  22%,
+  78% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(105%);
+  }
+}
+@keyframes gta-vp-bars {
+  0%,
+  100% {
+    transform: scaleY(0);
+  }
+  12%,
+  88% {
+    transform: scaleY(1);
+  }
+}
+@keyframes gta-vp-cj {
+  0% {
+    transform: translateX(-105%);
+  }
+  22%,
+  72% {
+    transform: translateX(calc(50vw - 50%));
+  }
+  100% {
+    transform: translateX(105vw);
+  }
+}
+@keyframes gta-vp-star {
+  0% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gta-vp *,
+  .gta-vp::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .gta-vp-zone,
+  .gta-vp::after {
+    display: none;
+  }
+  html[data-gta-arrival] .gta-wanted svg {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .gta-vp {
+    display: none;
+  }
+}
+@media print {
+  .gta-vp {
+    display: none !important;
+  }
+}
+html[data-inferencex-embed] .gta-vp {
+  display: none;
+}
+
+/* ------------------------------------------------------------------------------------------
+   The home banner is tall, with the Vinewood sign and the crew at full size,
+   the larger wordmark, radar and heist poster. Chart pages keep the short band, so the chart's
+   top edge stays on the first screen. */
+@media (min-width: 640px) {
+  .gta-theme-banner[data-compact='false'] {
+    grid-template-rows: 1fr auto;
+    align-items: end;
+    min-height: 19rem;
+    padding-top: 1.25rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-wordmark {
+    font-size: clamp(1.6rem, 3.2vw, 2.4rem);
+  }
+  .gta-theme-banner[data-compact='false'] .gta-banner-radar {
+    width: 11rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-radar {
+    height: 6.6rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-heist-poster {
+    width: 5.4rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-banner-hud {
+    align-self: start;
+  }
+  .gta-theme-banner[data-compact='false']:has(.gta-zone[data-zone='home']) .gta-banner-art::before {
+    content: none;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-banner-art img {
+    object-position: center 40%;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-banner-art::after {
+    inset: 0 4% 0 44%;
+    background-position: center 12%;
+  }
+}
+@media (max-width: 639px) {
+  .gta-theme-banner[data-compact='false'] {
+    min-height: 13rem;
+    align-content: end;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-wordmark {
+    font-size: 1.5rem;
+  }
+  /* The names are back beside the icons on phones: the heist's on the home banner, where
+     there is room for it, and the phone's on every page. */
+  .gta-theme-banner[data-compact='false'] .gta-heist-launcher > span {
+    display: inline;
+  }
+  .gta-phone-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+
+/* The PNG export renders a clone of the chart: the cast never goes with it. */
+[id$='-export'] :is(.gta-cast, .gta-cast-empty, .gta-cast-under) {
+  display: none !important;
+}
+
+/* The street map lies under the plot, behind the grid, the lines and the markers: the svg is
+   lifted over it, and nothing here takes the pointer. */
+.gta-cast-under {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  background: url('/decorative/gta/art/map-los-santos.webp') center / cover no-repeat;
+  opacity: 0.13;
+}
+.gta :has(> .gta-cast-under) > svg[data-testid='d3-chart-svg'] {
+  position: relative;
+  z-index: 1;
+}
+.gta-cast-covers {
+  width: 86px;
+  height: 46px;
+  background: #000 url('/decorative/gta/art/covers.webp') center / contain no-repeat;
+  outline: 1px solid rgb(255 255 255 / 0.3);
+  opacity: 0.92;
+}
+.gta-cast-covers[data-off] {
+  display: none;
+}
+@media (forced-colors: active) {
+  .gta-cast-under {
+    display: none;
+  }
+}
+@media print {
+  .gta-cast-under {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+   Set pieces at full size and strength, and the radio wheel. Travel is by transform and
+   opacity; nothing here is a filter. */
+
+/* The key art behind the page is in full colour at full strength again, under the shade, as
+   it first shipped. The sky of the character on screen lies over it as a tint, not under it. */
+.gta-scene picture {
+  z-index: -1;
+}
+.gta-scene-image {
+  opacity: 1;
+  mix-blend-mode: normal;
+}
+.gta-scene-sky {
+  opacity: 0.3;
+}
+
+/* The home banner stands at least as tall as its full-size art, whatever the tip's length. */
+@media (min-width: 640px) {
+  .gta-theme-banner[data-compact='false'] {
+    min-height: 20rem;
+  }
+}
+
+/* The rotating tip keeps the help-text box at the size it had. */
+.gta-theme-banner .gta-banner-splash {
+  padding: 0.4rem 0.7rem;
+  font-size: 1.05rem;
+}
+.gta-banner-clue {
+  border-left-color: var(--gta-accent);
+  animation: none;
+}
+.gta-lane-tip {
+  display: none;
+}
+
+/* The district plate: full size on the home banner; on the short band as tall as the band
+   allows and wider, so the picture is no smaller than it was. */
+.gta-theme-banner[data-compact='false'] .gta-banner-lane .gta-lane-bar {
+  min-height: 3.5rem;
+}
+.gta-theme-banner[data-compact='false'] .gta-banner-lane .gta-zone-art {
+  width: 6.875rem;
+  height: 3rem;
+}
+.gta-banner-lane .gta-zone-name {
+  font-size: 1.35rem;
+}
+.gta-theme-banner[data-compact='true'] .gta-banner-lane .gta-zone-art {
+  width: 9.25rem;
+}
+.gta-theme-banner[data-compact='false'] .gta-switch-chip {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 640px) {
+  .gta-theme-banner .gta-banner-splash {
+    font-size: 0.95rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-banner-lane .gta-lane-bar {
+    min-height: 3.25rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-banner-lane .gta-zone-art {
+    width: 5.5rem;
+    height: 2.6rem;
+  }
+  .gta-theme-banner[data-compact='true'] .gta-banner-lane .gta-zone-art {
+    width: 5.5rem;
+  }
+  .gta-banner-lane .gta-zone-name {
+    font-size: 1.15rem;
+  }
+  .gta-switch .gta-phone-count,
+  .gta-theme-banner .gta-heist-record {
+    font-size: 0.8rem;
+  }
+  /* On a phone the phone button has a row of its own again, on home and on the sub-routes, so
+     the three names stand at full size beside their pictures. */
+  .gta-theme-banner .gta-switch .gta-switch-chip {
+    font-size: 0.95rem;
+  }
+  .gta-theme-banner .gta-switch .gta-switch-dot {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-heist-launcher button {
+    min-height: 44px;
+  }
+  .gta-theme-banner .gta-switch .gta-phone-button {
+    flex: 1 1 100%;
+  }
+  /* Sub-routes on a phone: the wordmark at the size it had; "inferenceX" takes a second line
+     where the column beside the stars is too narrow for one. */
+  .gta-theme-banner[data-compact='true'] .gta-wordmark {
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
+    font-size: 1.15rem;
+  }
+
+  /* Sub-routes on a phone: the rotating tip is back, on one line under the district name in
+     the bar the band already has, so the band is no taller for it. */
+  .gta-theme-banner[data-compact='true'] .gta-switch {
+    position: relative;
+  }
+  .gta-theme-banner[data-compact='true'] .gta-banner-lane .gta-lane-bar {
+    align-items: flex-start;
+  }
+  .gta-theme-banner[data-compact='true'] .gta-banner-lane .gta-zone {
+    align-items: flex-start;
+  }
+  .gta-theme-banner[data-compact='true'] .gta-lane-tip {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.05rem;
+    left: calc(5.5rem + 1.15rem);
+    display: block;
+    overflow: hidden;
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: #f5f5f5;
+    pointer-events: none;
+  }
+  .gta-lane-tip span {
+    display: inline-block;
+    padding-left: 0.4rem;
+    border-left: 3px solid var(--gta-hud-yellow);
+    animation: gta-help-in 420ms ease-out;
+  }
+  .gta-lane-tip[data-long='true'] span {
+    animation:
+      gta-help-in 420ms ease-out,
+      gta-tip-slide 6s ease-in-out 600ms both;
+  }
+}
+@media (max-width: 639px) {
+  .gta-theme-banner[data-compact='false'] {
+    min-height: 15rem;
+  }
+  /* The radar at the size it had; the cover beside the heist moves in to make room for it. */
+  .gta-theme-banner[data-compact='false'] .gta-banner-radar {
+    width: 7.5rem;
+    margin-left: -0.6rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-radar {
+    height: 4.6rem;
+  }
+  .gta-theme-banner[data-compact='false'] .gta-heist-poster {
+    right: calc(100% + 0.3rem);
+  }
+}
+@keyframes gta-tip-slide {
+  0%,
+  12% {
+    transform: translateX(0);
+  }
+  78%,
+  100% {
+    transform: translateX(var(--gta-tip-slide, 0));
+  }
+}
+
+/* The line, the feed and the district name each take a clear spot of the viewport, worked
+   out in gta-lanes.ts when they arrive and set as their top and left. */
+.gta-vp :is(.gta-feed, .gta-cutscene, .gta-vp-zone) {
+  top: 0;
+  right: auto;
+  bottom: auto;
+  left: 0;
+  translate: none;
+}
+.gta-vp .gta-feed[data-at='lane'] {
+  justify-content: flex-start;
+}
+/* On a phone the line is a letterbox bar across the screen, as in the cutscenes. */
+@media (max-width: 639px) {
+  .gta-vp .gta-cutscene {
+    width: 100vw;
+    padding: 0.55rem 0.9rem 0.65rem;
+    background: #000;
+    border-top: 3px solid var(--gta-accent);
+    border-bottom: 3px solid var(--gta-accent);
+  }
+}
+
+/* The radio wheel: hold Q, or press and hold the radio button. Not in the document while it
+   is closed; the name plate never takes the pointer. */
+.gta-toggle[data-testid='gta-music-toggle'] {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.gta-wheel-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  font-family: var(--gta-menu);
+  color: #f5f5f5;
+}
+.gta-wheel-layer[data-open='true'] {
+  pointer-events: auto;
+  touch-action: none;
+  background: rgb(0 0 0 / 0.62);
+}
+/* A long press on either button opens the wheel, not the browser's own menu or a selection. */
+:is(.gta-toggle[data-testid='gta-music-toggle'], .gta-phone-button) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.gta-wheel {
+  --gta-wheel-size: min(23rem, 84vw, 62vh);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--gta-wheel-size);
+  height: var(--gta-wheel-size);
+  translate: -50% -50%;
+  animation: gta-wheel-in 160ms ease-out both;
+}
+.gta-wheel[data-still='true'] {
+  animation: none;
+}
+.gta-wheel-ring {
+  position: absolute;
+  inset: 11%;
+  border: 2px solid rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(0 0 0 / 0.5) 0 38%, transparent 39%);
+}
+.gta-wheel-slot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26%;
+  aspect-ratio: 1;
+  margin: -13%;
+  display: grid;
+  place-items: center;
+  border: 3px solid #000;
+  border-radius: 50%;
+  outline: 2px solid rgb(255 255 255 / 0.35);
+  background: #0b0b0b;
+  cursor: pointer;
+  opacity: 0.72;
+  transform: rotate(var(--gta-wheel-turn)) translateY(-150%)
+    rotate(calc(var(--gta-wheel-turn) * -1));
+  transition:
+    transform 110ms ease-out,
+    opacity 110ms linear;
+}
+.gta-wheel-slot[aria-checked='true'] {
+  outline: 4px solid var(--gta-accent);
+  opacity: 1;
+  transform: rotate(var(--gta-wheel-turn)) translateY(-150%)
+    rotate(calc(var(--gta-wheel-turn) * -1)) scale(1.28);
+}
+.gta-wheel[data-still='true'] .gta-wheel-slot {
+  transition: none;
+}
+.gta-wheel-logo {
+  width: 74%;
+  height: 74%;
+  border-radius: 50%;
+  background:
+    linear-gradient(0deg, #1c1208 0 34%, transparent 34%),
+    radial-gradient(circle at 50% 62%, #ffe08a 0 24%, #ff8f3d 25% 46%, #c2337a 47% 70%, #3b1560 71%);
+}
+.gta-wheel-slot[data-station='theme'] .gta-wheel-logo {
+  border-radius: 0;
+  background: url('/decorative/gta/art/logo-sa.webp') center / contain no-repeat;
+}
+.gta-wheel-slot[data-station='welcome'] .gta-wheel-logo {
+  border-radius: 0;
+  background: url('/decorative/gta/art/logo-v.webp') center / contain no-repeat;
+}
+.gta-wheel-slot[data-station='nonstop'] .gta-wheel-logo {
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 7px),
+    linear-gradient(0deg, #29d3ff, #b04bff 55%, #ff3d9a);
+}
+.gta-wheel-slot[data-station='blaine'] .gta-wheel-logo {
+  width: 56%;
+  height: 56%;
+  border-radius: 2px;
+  background: conic-gradient(
+    from 45deg at 50% 50%,
+    #5a2a14 0 25%,
+    #f0b24a 0 50%,
+    #5a2a14 0 75%,
+    #f0b24a 0
+  );
+  rotate: 45deg;
+}
+/* Radio off: an empty dial with a bar across it. */
+.gta-wheel-slot[data-station='off'] .gta-wheel-logo {
+  border: 3px solid #f5f5f5;
+  background: linear-gradient(135deg, transparent 0 46%, #f5f5f5 46% 54%, transparent 54%);
+}
+.gta-wheel-hint {
+  position: absolute;
+  top: calc(100% + 2.2rem);
+  left: 50%;
+  width: max-content;
+  max-width: 92vw;
+  margin: 0;
+  translate: -50% 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: center;
+  color: #f5f5f5;
+  text-shadow: 0 1px 0 #000;
+}
+.gta-wheel-plate {
+  position: absolute;
+  top: 4.75rem;
+  left: 50%;
+  display: grid;
+  gap: 0.1rem;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.5rem 1.1rem 0.55rem;
+  translate: -50% 0;
+  text-align: center;
+  background: rgb(0 0 0 / 0.86);
+  border-bottom: 3px solid var(--gta-accent);
+  pointer-events: none;
+}
+.gta-wheel-layer[data-open='false'] .gta-wheel-plate {
+  animation: gta-wheel-plate 3500ms ease-out both;
+}
+.gta-wheel-plate-name {
+  font-family: var(--gta-display);
+  font-size: clamp(1.35rem, 3.4vw, 2rem);
+  font-size-adjust: none;
+  line-height: 1.05;
+  color: var(--gta-hud-yellow);
+}
+.gta-wheel-plate-genre {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+@keyframes gta-wheel-in {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+@keyframes gta-wheel-plate {
+  0%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gta-wheel,
+  .gta-lane-tip span,
+  .gta-lane-tip[data-long='true'] span {
+    animation: none;
+  }
+  .gta-wheel-slot {
+    transition: none;
+  }
+  .gta-lane-tip span {
+    display: inline;
+  }
+  .gta-theme-banner[data-compact='true'] .gta-lane-tip {
+    text-overflow: ellipsis;
+  }
+}
+@media (forced-colors: active) {
+  .gta-wheel-layer[data-open='true'] {
+    background: Canvas;
+  }
+  .gta-wheel-slot[aria-checked='true'] {
+    outline-color: Highlight;
+  }
+}
+@media print {
+  .gta-wheel-layer {
+    display: none;
+  }
+}
+
+/* The freight train's track: the chart's true frontier laid as a rail bed while the train
+   runs (gta-charts.ts). Drawn beside the chart's own lines and gone with the train. */
+.gta-train-bed {
+  fill: none;
+  stroke: rgb(28 20 12 / 0.82);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gta-train-ties {
+  fill: none;
+  stroke: rgb(226 205 160 / 0.8);
+  stroke-width: 10;
+  stroke-dasharray: 2 6;
+  stroke-linejoin: round;
+}
+.gta-vp .gta-feed[data-flow='row'] {
+  flex-direction: row;
+  align-items: flex-start;
+  width: auto;
+}
+.gta-vp .gta-feed[data-flow='row'] .gta-feed-item {
+  width: min(19rem, calc(50vw - 1.5rem));
+}
+[id$='-export'] .relative:has(> svg[data-testid='d3-chart-svg']),
+html[data-inferencex-embed]
+  .gta
+  [data-testid='scatter-graph']
+  .relative:has(> svg[data-testid='d3-chart-svg']) {
+  margin-bottom: 0 !important;
+}
+[id$='-export'] .gta-dock,
+html[data-inferencex-embed] .gta-dock {
+  display: none !important;
+}
+@media print {
+  .gta-dock {
+    display: none;
+  }
+}
+.gta-dock {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  gap: 0.5rem;
+  height: var(--gta-dock-h);
+  padding: 0.4rem 0 calc(0.35rem + var(--gta-dock-lane));
+  background: linear-gradient(to top, rgb(0 0 0 / 0.38) var(--gta-dock-lane), transparent 0);
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  font-family: var(--gta-menu);
+  color: #f5f5f5;
+}
+/* Under the whole stacked row (see globals.css): the bottom of the room kept there. */
+.gta-dock[data-home='row'] {
+  top: auto;
+  bottom: 0;
+}
+.gta-dock-card {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 15rem;
+  min-height: 0;
+  padding: 0.4rem 0.6rem;
+  overflow: hidden;
+  scroll-snap-align: start;
+  background: #0b0f14;
+  border: 2px solid #000;
+  border-top: 3px solid var(--gta-hud-yellow, #f2c84b);
+  outline: 1px solid rgb(255 255 255 / 0.18);
+}
+.gta-dock-cab {
+  flex: 2 1 26rem;
+}
+/* The fares keep a readable list at every width: the card's free height and never under
+   three rows, the rest scrolled inside it; the card scrolls on to the dispatcher's line and
+   the hint under it. */
+.gta-dock-cab {
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+}
+.gta-dock-cab .gta-dock-fares {
+  flex: 1 0 calc(3 * 1.15rem + 1.75rem);
+  overscroll-behavior-y: contain;
+}
+.gta-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.4rem;
+}
+.gta-dock-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffd75e;
+}
+.gta-dock-taxi svg {
+  display: block;
+}
+.gta-dock-wrench,
+.gta-dock-lens {
+  width: 1.1rem;
+  height: 1.1rem;
+  background: #ffd75e;
+  clip-path: polygon(
+    20% 0,
+    45% 25%,
+    45% 40%,
+    100% 85%,
+    85% 100%,
+    40% 45%,
+    25% 45%,
+    0 20%,
+    20% 30%,
+    30% 20%
+  );
+}
+.gta-dock-lens {
+  border-radius: 50%;
+  clip-path: none;
+  background: radial-gradient(circle, #0b0f14 0 30%, #ffd75e 32% 52%, #0b0f14 54% 64%, #ffd75e 66%);
+}
+.gta-dock-meter {
+  display: grid;
+  /* The reading wraps inside the card rather than run past its edge. */
+  grid-template-columns: auto minmax(6rem, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+.gta-dock-label {
+  white-space: nowrap;
+  font-weight: 700;
+  color: #d9dee5;
+}
+.gta-dock-range {
+  width: 100%;
+  min-height: 1.75rem;
+  accent-color: #ffd400;
+  touch-action: pan-y;
+}
+.gta-dock-readout {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #ffd75e;
+  overflow-wrap: anywhere;
+}
+.gta-dock-tol {
+  font-family: 'Arial Narrow', Arial, system-ui, sans-serif;
+  font-size: 0.72rem;
+  color: #c6ccd4;
+}
+.gta-dock-fares {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-auto-rows: max-content;
+  gap: 0 1rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+  font-size: 0.75rem;
+}
+.gta-dock-fare {
+  display: grid;
+  grid-template-columns: 0.6rem minmax(0, 1fr) 3.2rem 3.4rem 1.9rem;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.15rem;
+}
+.gta-dock-fare-head {
+  font-size: 0.62rem;
+  color: #c6ccd4;
+}
+/* A column head is the stock axis title in full. Each takes a line of its own across the empty
+   series column, its right edge over its column, and wraps onto more lines rather than cut; the
+   row is as tall as the heads, so no fare row sits under them. */
+.gta-dock-fare-head {
+  grid-template-rows: auto auto;
+  row-gap: 0.1rem;
+  padding-bottom: 0.15rem;
+}
+.gta-dock-fare-head span {
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+.gta-dock-fare-head .gta-dock-swatch,
+.gta-dock-fare-head .gta-dock-series {
+  grid-row: 1;
+}
+/* The head's swatch cell keeps the column; it has no series, so no ring. */
+.gta-dock-fare-head .gta-dock-swatch {
+  border-color: transparent;
+}
+.gta-dock-fare-head .gta-dock-x {
+  grid-row: 1;
+  grid-column: 2 / 4;
+}
+.gta-dock-fare-head .gta-dock-y {
+  grid-row: 2;
+  grid-column: 2 / 5;
+}
+.gta-dock-fare-head .gta-dock-rank {
+  grid-row: 1;
+  grid-column: 5;
+}
+.gta-dock-fare-head ~ .gta-dock-fare-head {
+  display: none;
+}
+.gta-dock-swatch {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 1px solid #000;
+  border-radius: 50%;
+}
+.gta-dock-series {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gta-dock-x,
+.gta-dock-y {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  text-align: right;
+}
+.gta-dock-rank {
+  color: #ffd75e;
+  text-align: right;
+}
+.gta-dock-nofare {
+  grid-column: 3 / span 3;
+  font-style: normal;
+  color: #c6ccd4;
+  text-align: right;
+}
+.gta-dock-call,
+.gta-dock-hint,
+.gta-dock-verdict,
+.gta-dock-run {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+.gta-dock-call {
+  color: #9fe0a8;
+}
+.gta-dock-hint {
+  color: #c6ccd4;
+}
+.gta-dock-verdict {
+  color: #ff9a8c;
+  font-weight: 700;
+}
+.gta-dock-run {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+.gta-dock-run span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gta-dock-slip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 0;
+  overflow: hidden auto;
+}
+.gta-dock-table {
+  border-collapse: collapse;
+  font-size: 0.72rem;
+}
+.gta-dock-table :is(th, td) {
+  padding: 0.05rem 0.35rem 0.05rem 0;
+  text-align: right;
+  white-space: nowrap;
+}
+/* Heads are the stock axis titles in full, on as many lines as they need. */
+.gta-dock-table th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+.gta-dock-table th:first-child {
+  max-width: 8rem;
+  text-align: left;
+  color: #c6ccd4;
+}
+.gta-dock-table td {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+.gta-dock-table td:last-child {
+  color: #ffd75e;
+}
+.gta-dock-sheet {
+  display: flex;
+  gap: 0.5rem;
+  min-height: 0;
+  overflow: hidden;
+}
+.gta-dock-sheet > .gta-dock-hint {
+  flex: 1 1 8rem;
+  margin: 0;
+}
+.gta-dock-photo {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: 0.4rem;
+  flex: 1 1 0;
+  min-width: 8rem;
+  padding: 0.3rem;
+  text-align: left;
+  color: #f5f5f5;
+  background: #f5f5f5;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  transform: rotate(-1.5deg);
+}
+.gta-dock-photo + .gta-dock-photo {
+  transform: rotate(1.5deg);
+}
+.gta-dock-photo:focus-visible {
+  outline: 3px solid #ffd400;
+  outline-offset: 2px;
+}
+.gta-dock-frame {
+  height: 100%;
+  min-height: 3rem;
+  background:
+    radial-gradient(
+      circle at 60% 40%,
+      var(--run-color, #fff) 0 0.32rem,
+      #000 0.34rem 0.44rem,
+      transparent 0.46rem
+    ),
+    #1b232c url('/decorative/gta/art/map-los-santos.webp') 50% 50% / 400% auto no-repeat;
+}
+.gta-dock-facts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.66rem;
+  line-height: 1.25;
+  color: #111;
+}
+/* A run card shows its whole name and every fact: a long one wraps inside the card. */
+.gta-dock-photo-name {
+  overflow-wrap: anywhere;
+  font-size: 0.72rem;
+}
+.gta-dock-fact {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.3rem;
+  min-width: 0;
+}
+.gta-dock-fact small {
+  font-size: inherit;
+  color: #3a3f45;
+}
+.gta-dock-fact span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The fare line: under the chart's points and lines, over the map. */
+.gta-dock-fareline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#ffd400, #ffd400) var(--fare-at, 0) 0 / 2px 100% no-repeat,
+    rgb(255 212 0 / 0.1);
+  transition: opacity 160ms linear;
+}
+.gta-dock-fareline[data-on='true'] {
+  opacity: 1;
+}
+@media (max-width: 639px) {
+  .gta-dock-card {
+    flex: 0 0 100%;
+    min-width: 100%;
+  }
+  /* The meter's reading takes its own row on a phone: the whole axis name stays readable. */
+  .gta-dock-meter {
+    grid-template-columns: auto minmax(6rem, 1fr);
+  }
+  .gta-dock-readout {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .gta-dock-fares {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The old leader walks off its line when a new one takes the lead, over the plot with the cast. */
+.gta-cast .gta-cast-walkoff {
+  transform: var(--walk-from);
+  animation: gta-cast-walkoff 3s ease-in both;
+}
+.gta-cast .gta-cast-walkoff[data-away='left'] img {
+  scale: -1 1;
+}
+.gta-cast .gta-cast-walkoff img {
+  animation: gta-cast-step 360ms ease-in-out infinite alternate;
+}
+@keyframes gta-cast-walkoff {
+  0% {
+    transform: var(--walk-from);
+    opacity: 1;
+  }
+  /* Seen in full for most of the walk; the fade is only the last few steps off the plot. */
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: var(--walk-to);
+    opacity: 0;
+  }
+}
+@keyframes gta-cast-step {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gta-cast .gta-cast-walkoff {
+    animation: gta-cast-walkoff 3s linear both;
+  }
+  .gta-cast .gta-cast-walkoff img {
+    animation: none;
+  }
+}
+/* Phones and narrow layouts: the cover strip heads the legend under the chart as well. */
+@media (max-width: 1023.98px) {
+  .gta .sidebar-legend:not([id$='-export'] *)::before {
+    content: '';
+    display: block;
+    flex: none;
+    height: 4.5rem;
+    margin: 0 0 0.5rem;
+    background: #000 url('/decorative/gta/art/covers.webp') center / contain no-repeat;
+    border-bottom: 3px solid var(--gta-accent);
+  }
+}
+
+/* What happens on the lines: tags, the five-star pursuit, Trevor's rampage, the spray, wasted. */
+.gta-cast .gta-cast-tag {
+  z-index: 6;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #fff;
+  background: rgb(0 0 0 / 0.86);
+  border-left: 3px solid #ffd75e;
+  animation: gta-cast-tag-in 220ms ease-out both;
+  transition: opacity 400ms linear;
+}
+.gta-cast .gta-cast-tag[data-tone='red'] {
+  border-left-color: #ff4d4d;
+}
+.gta-cast .gta-cast-tag[data-tone='blue'] {
+  border-left-color: #5aa9ff;
+}
+.gta-cast .gta-cast-tag[data-leaving='true'],
+.gta-cast .gta-cast-wasted[data-leaving='true'],
+.gta-cast .gta-cast-spot[data-leaving='true'],
+.gta-cast .gta-cast-rampage[data-leaving='true'],
+.gta-cast .gta-cast-spray[data-leaving='true'] {
+  opacity: 0;
+  transition: opacity 400ms linear;
+}
+@keyframes gta-cast-tag-in {
+  from {
+    opacity: 0;
+  }
+}
+/* A zoom window with no measured point: the crew waits on the x axis under this card. */
+.gta-cast .gta-cast-lost {
+  z-index: 6;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.45rem 0.65rem;
+  color: #fff;
+  background: rgb(0 0 0 / 0.86);
+  border-left: 3px solid #5aa9ff;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+.gta-cast .gta-cast-lost-title {
+  font-family: var(--gta-display);
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: #9fd4ff;
+}
+.gta-cast:not([data-lost='true']) .gta-cast-lost {
+  display: none;
+}
+/* A caption that had to move off a set piece, a figure or another caption: a thin line in its
+   tone back to the point it is about. */
+.gta-cast .gta-cast-leader {
+  z-index: 5;
+  height: 2px;
+  margin-top: -1px;
+  transform-origin: 0 50%;
+  background: #ffd75e;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7);
+  pointer-events: none;
+  animation: gta-cast-tag-in 220ms ease-out both;
+  transition: opacity 400ms linear;
+}
+.gta-cast .gta-cast-leader[data-tone='red'] {
+  background: #ff4d4d;
+}
+.gta-cast .gta-cast-leader[data-tone='blue'] {
+  background: #5aa9ff;
+}
+.gta-cast .gta-cast-leader[data-leaving='true'] {
+  opacity: 0;
+}
+/* Lamar at a pinned run: an incoming call, his face in a phone frame under his name, a frame
+   the resting cast never wears. */
+.gta-cast .gta-cast-call.gta-cast-cameo {
+  box-sizing: border-box;
+  padding: 16px 5px 7px;
+  border: 2px solid #0b0f14;
+  border-radius: 9px;
+  background: linear-gradient(#2a3442, #11161d);
+  box-shadow:
+    0 0 0 1px #5aa9ff,
+    0 4px 10px rgb(0 0 0 / 0.55);
+}
+.gta-cast .gta-cast-call.gta-cast-cameo img {
+  position: static;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid #72cc72;
+  animation: none;
+}
+.gta-cast-call-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  font: 700 10px/12px var(--gta-menu, system-ui, sans-serif);
+  letter-spacing: 0.08em;
+  text-align: center;
   text-transform: uppercase;
   color: #fff;
 }
-
-.gta [data-slot='dashboard-navigation'] nav [data-tab-active='true'] {
-  background: #f5f5f5;
-  color: #000;
+.gta-cast-call-ring {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 22px;
+  height: 8px;
+  margin-left: -11px;
+  border-radius: 4px;
+  background: #72cc72;
+  box-shadow: 0 0 0 1px #000;
 }
-
-.gta [data-slot='popover-content'] {
-  background-color: #000000eb;
-  border-color: #ffffff1f;
+@media (prefers-reduced-motion: no-preference) {
+  .gta-cast-call-ring {
+    animation: gta-cast-ring 900ms ease-in-out 3;
+  }
 }
-
-.gta .splash-text {
-  font-family: var(--gta-display) !important;
-  font-size: 1.15rem;
-  color: #f0c850;
-  -webkit-text-stroke: 3px #000;
+@keyframes gta-cast-ring {
+  50% {
+    opacity: 0.35;
+  }
+}
+.gta-cast .gta-cast-wasted {
+  z-index: 5;
+  width: 0;
+  height: 0;
+}
+.gta-cast-wasted-word {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+  font-family: var(--gta-display);
+  font-size: 2rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #e0262b;
+  white-space: nowrap;
+  -webkit-text-stroke: 4px #000;
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 #000;
-  -webkit-font-smoothing: antialiased;
+  animation: gta-cast-wasted-in 700ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes gta-cast-wasted-in {
+  from {
+    opacity: 0;
+    scale: 1.8;
+  }
+}
+.gta-cast .gta-cast-spot {
+  z-index: 1;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(255 250 220 / 0.42) 0 38%,
+    rgb(255 250 220 / 0.18) 56%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+}
+.gta-cast-car[data-pursuit='true'] {
+  z-index: 4;
+}
+.gta-cast .gta-cast-rampage {
+  z-index: 4;
+  transition: none;
+}
+.gta-cast .gta-cast-rampage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+  animation: gta-cast-rampage 260ms ease-in-out 6 alternate both;
+}
+.gta-cast-burst {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 70px;
+  height: 70px;
+  translate: -50% 35%;
+  border: 3px solid #ff4d4d;
+  border-radius: 50%;
+  animation: gta-cast-burst 900ms ease-out 2 both;
+}
+@keyframes gta-cast-rampage {
+  from {
+    rotate: -7deg;
+    translate: -3px 0;
+  }
+  to {
+    rotate: 7deg;
+    translate: 3px -6px;
+  }
+}
+@keyframes gta-cast-burst {
+  from {
+    opacity: 0.95;
+    scale: 0.2;
+  }
+  to {
+    opacity: 0;
+    scale: 1.4;
+  }
+}
+.gta-cast .gta-cast-spray {
+  z-index: 3;
+  width: 56px;
+  height: 40px;
+  background: linear-gradient(#3a3f47, #23272d);
+  border: 2px solid #000;
+  border-top: 5px solid #ff4fb4;
+}
+.gta-cast-spray-door {
+  position: absolute;
+  inset: 6px 6px 0;
+  background: repeating-linear-gradient(#9aa1aa 0 3px, #6c727b 3px 6px);
+  transform-origin: 50% 0;
+  animation: gta-cast-spray-door 3s ease-in-out both;
+}
+.gta-cast-spray-sign {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  translate: -50% -4px;
+  padding: 0 0.3rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fff;
+  white-space: nowrap;
+  background: #b0126c;
+}
+@keyframes gta-cast-spray-door {
+  0%,
+  100% {
+    scale: 1 0.15;
+  }
+  35%,
+  60% {
+    scale: 1 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gta-cast .gta-cast-rampage img,
+  .gta-cast-burst,
+  .gta-cast-spray-door,
+  .gta-cast-wasted-word,
+  .gta-cast .gta-cast-tag {
+    animation: none;
+  }
+}
+/* A pinned run's people: the tow truck with its hook, a cameo beside the point, the tail. */
+.gta-cast .gta-cast-tow {
+  z-index: 4;
+}
+.gta-cast-tow-hook {
+  position: absolute;
+  left: -12px;
+  top: 3px;
+  width: 15px;
+  height: 12px;
+  border: 2px solid #111;
+  border-right: 0;
+  border-top: 0;
+}
+.gta-cast .gta-cast-cameo img {
+  animation-iteration-count: 2;
+}
+.gta-cast .gta-cast-cameo[data-bust='true'] img {
+  object-fit: cover;
+  object-position: 50% 0;
+}
+/* A control moment's figure stands still where it is put. */
+.gta-cast .gta-cast-cameo[data-moment] img {
+  animation: none;
+}
+/* A moment's board is never shorter than a figure's least box. */
+.gta-cast .gta-cast-tag[data-moment] {
+  min-height: 24px;
+}
+/* Cut at the text's own box, with leading enough that no sliver of a third line (its brackets
+ * rise highest) shows in the bottom padding. */
+.gta-cast .gta-cast-tag[data-lines='2'] {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: content-box;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* The time trial's ghost: Franklin's own bike, in the ghost's cyan. */
+.gta-cast .gta-cast-ghost img {
+  filter: grayscale(1) sepia(1) hue-rotate(150deg) saturate(4) brightness(1.1);
+}
+.gta-cast .gta-cast-tail {
+  z-index: 3;
+  width: 3px;
+  background: linear-gradient(#ff4d4d, #ffd75e);
+  box-shadow: 0 0 0 1px #000;
+  transform-origin: 50% 100%;
+  animation: gta-cast-tail 700ms ease-out both;
+}
+.gta-cast .gta-cast-tail::before,
+.gta-cast .gta-cast-tail::after {
+  content: '';
+  position: absolute;
+  left: -5px;
+  width: 13px;
+  height: 3px;
+  background: #ff4d4d;
+  box-shadow: 0 0 0 1px #000;
+}
+.gta-cast .gta-cast-tail::before {
+  top: 0;
+}
+.gta-cast .gta-cast-tail::after {
+  bottom: 0;
+  background: #ffd75e;
+}
+.gta-cast .gta-cast-tail[data-leaving='true'] {
+  opacity: 0;
+  transition: opacity 400ms linear;
+}
+/* The tail grows up from the point: revealed from the bottom by a clip, so the box itself
+   never leaves where it was put (a scale would scale its translate with it). */
+@keyframes gta-cast-tail {
+  from {
+    clip-path: inset(100% -8px -2px -8px);
+  }
+  to {
+    clip-path: inset(-2px -8px -2px -8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gta-cast .gta-cast-tail {
+    animation: none;
+  }
+}
+[id$='-export']
+  :is(
+    .gta-cast-lost,
+    .gta-cast-leader,
+    .gta-cast-call,
+    .gta-cast-tag,
+    .gta-cast-spot,
+    .gta-cast-spray,
+    .gta-cast-wasted,
+    .gta-cast-rampage,
+    .gta-cast-tow,
+    .gta-cast-tail
+  ) {
+  display: none !important;
 }
 
-.gta .autumn-leaves,
-html[data-inferencex-embed] .gta-scene,
-html[data-inferencex-embed] [data-testid='gta-theme-banner'] {
-  display: none;
+/* Between the phone banner and the wide one: the lane (district, lines) takes the bar's second
+   row to itself, so the district name reads whole; on the home banner the wordmark and the
+   rotating lines have the width above the radar and the heist, not a narrow column. The
+   banner's room (globals.css) is the height this takes. */
+@media (min-width: 641px) and (max-width: 1199.98px) {
+  .gta-switch {
+    flex-wrap: wrap;
+  }
+  .gta-banner-lane {
+    order: 3;
+    flex: 1 1 100%;
+  }
+}
+@media (min-width: 641px) and (max-width: 1023.98px) {
+  .gta-theme-banner[data-compact='false'] {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      'title title title hud'
+      'radar heist . hud'
+      'switch switch switch switch';
+  }
+}
+
+/* Art of the loading screens. The first-paint sheet paints their backdrop, caption and spinner
+   from the first frame; the art itself comes with this sheet. */
+.gta [data-slot='skeleton'][class~='h-[600px]']::before {
+  background:
+    linear-gradient(90deg, transparent 0 14%, #0b0d0ff2 37%),
+    url('/decorative/gta/art/franklin.webp') 4% 100% / auto 94% no-repeat;
+}
+
+.gta[data-gta-char='michael'] [data-slot='skeleton'][class~='h-[600px]']::before {
+  background-image:
+    linear-gradient(90deg, transparent 0 14%, #0b0d0ff2 37%),
+    url('/decorative/gta/art/michael.webp');
+}
+
+.gta[data-gta-char='trevor'] [data-slot='skeleton'][class~='h-[600px]']::before {
+  background-image:
+    linear-gradient(90deg, transparent 0 14%, #0b0d0ff2 37%), url('/decorative/gta/art/trevor.webp');
+}
+
+html.gta:not([data-inferencex-embed]) body > div.grow::before {
+  background:
+    radial-gradient(circle, #000 0 8px, transparent 9px) right 1.4rem bottom 1.1rem / 26px 26px
+      no-repeat,
+    conic-gradient(#f5f5f5 0 290deg, transparent 0) right 1.4rem bottom 1.1rem / 26px 26px no-repeat,
+    linear-gradient(180deg, transparent 45%, rgb(0 0 0 / 0.88)),
+    url('/decorative/gta/trio.webp') center 22% / cover no-repeat,
+    #050505;
+}
+
+@media (max-width: 640px) {
+  html.gta:not([data-inferencex-embed]) body > div.grow::before {
+    background-image:
+      radial-gradient(circle, #000 0 8px, transparent 9px),
+      conic-gradient(#f5f5f5 0 290deg, transparent 0),
+      linear-gradient(180deg, transparent 45%, rgb(0 0 0 / 0.88)),
+      url('/decorative/gta/trio-mobile.webp');
+  }
+}
+
+/* About: the loading-screen plate under the heading (its box, panel and postcards) is drawn by the first-paint stylesheet so it
+   is there at first paint; the theme sets its tip in the menu face. */
+html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
+  font-family: var(--gta-menu);
+}
+/* With the theme in, the two district photos go over the first-paint postcards. */
+@media (min-width: 1024px) {
+  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
+    background:
+      url('/decorative/gta/art/zone-grove.webp') right calc(0.9rem + 220px) center / 212px 92px
+        no-repeat,
+      url('/decorative/gta/art/zone-vinewood.webp') right 0.9rem center / 212px 92px no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%23f6b04a'/%3E%3Cstop offset='1' stop-color='%23b83a5e'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='150' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
+        right calc(0.9rem + 220px) center / 212px 92px no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%235fc8d8'/%3E%3Cstop offset='1' stop-color='%236a3fa0'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='60' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
+        right 0.9rem center / 212px 92px no-repeat,
+      linear-gradient(90deg, #f0c850 0 4px, transparent 4px) var(--gta-plate-panel),
+      linear-gradient(rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.64)) var(--gta-plate-panel);
+  }
+}
+@media (max-width: 639.98px) {
+  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
+    background:
+      url('/decorative/gta/art/zone-grove.webp') left 1.1rem top 1.2rem / auto
+        min(60px, calc(100% - 4.4rem)) no-repeat,
+      url('/decorative/gta/art/zone-vinewood.webp') right 0.8rem top 1.2rem / auto
+        min(60px, calc(100% - 4.4rem)) no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%23f6b04a'/%3E%3Cstop offset='1' stop-color='%23b83a5e'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='150' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
+        left 1.1rem top 1.2rem / auto min(60px, calc(100% - 4.4rem)) no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%235fc8d8'/%3E%3Cstop offset='1' stop-color='%236a3fa0'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='60' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
+        right 0.8rem top 1.2rem / auto min(60px, calc(100% - 4.4rem)) no-repeat,
+      linear-gradient(90deg, #f0c850 0 4px, transparent 4px) var(--gta-plate-panel),
+      linear-gradient(rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.64)) var(--gta-plate-panel);
+  }
+}
+/* Export: a selector's label and its value stay on one line, as in the stock picture. */
+[id$='-export'] div.inline-flex:has(> dt) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }

@@ -3,6 +3,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { GtaGame } from './gta-game';
+import { CITY_NAME } from './gta-world';
 
 export default function GtaHeistDialog({ onClose }: { onClose: () => void }) {
   const locale = useLocale();
@@ -22,7 +23,9 @@ export default function GtaHeistDialog({ onClose }: { onClose: () => void }) {
         }}
       >
         <DialogTitle className="sr-only">
-          {locale === 'zh' ? 'Los Santos 夜行' : 'Los Santos After Hours'}
+          {locale === 'zh'
+            ? `Los Santos 3D：${CITY_NAME.zh} 夜行`
+            : `Los Santos 3D: ${CITY_NAME.en} After Hours`}
         </DialogTitle>
         <DialogDescription className="sr-only">
           {locale === 'zh'
@@ -30,6 +33,10 @@ export default function GtaHeistDialog({ onClose }: { onClose: () => void }) {
             : 'A 3D city sandbox using GTA V assets. Escape closes the game and returns to the dashboard.'}
         </DialogDescription>
         <GtaGame locale={locale} />
+        <p className="heist-leave-hint" data-testid="heist-leave-hint" aria-hidden="true">
+          <kbd>Esc</kbd>{' '}
+          {locale === 'zh' ? '或浏览器返回：离开劫案' : 'or browser Back: leave the heist'}
+        </p>
       </DialogContent>
     </Dialog>
   );
