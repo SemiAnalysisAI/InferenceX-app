@@ -1,7 +1,7 @@
 ---
 title: 'Every GPU. Every second. Every watt.'
 description: 'PowerX measures the power behind AI inference, in the open.'
-updated: '2026-10-27'
+updated: '2026-12-02'
 ---
 
 <Widget
@@ -50,7 +50,9 @@ Fans and PSU loss track the GPU; CPUs, memory, NICs and switches hold their leve
 
 Average, P75 and P90 power are time-weighted over the window across every GPU in the deployment; prefill and decode roles are averaged over the same window. Planners read **P90**, because dynamic power steering reacts to peaks; chip comparisons read **energy per token**.
 
-Energy is charged to every token, input plus output. Aggregated serving runs prefill and decode on the same GPUs, so their joules cannot be split by phase, and joules per output token would bill the prompt to the output. Disaggregated runs keep separate prefill and decode pools, and the **Breakdown** view splits their energy by role.
+Energy is charged to every token, input plus output. Aggregated serving runs prefill and decode on the same GPUs, so their joules cannot be split by phase, and joules per output token would bill the prompt to the output. Disaggregated runs keep separate prefill and decode pools. **GPU Role**, under **Advanced** in Chart Config, picks which of them every view reads: all GPUs, only the prefill pool, only the decode pool, or both side by side. When a model has no prefill/decode split in the selected scenario, the three role options are disabled and the charts show All GPUs.
+
+**Compare At**, in Chart Config on the **Breakdown** view, sets the interactivity the chips are compared at: each GPU's bar uses its benchmark point nearest that value. It starts at 80 tok/s/user, moved into the range the visible GPUs cover.
 
 A point is **Validated** only when the offline validator, re-run from the raw samples, passes all five checks. Anything else is **Historical**: throughput stays, energy and modeled power are dropped, and the audit record names the failing check.
 
