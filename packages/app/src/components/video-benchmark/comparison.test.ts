@@ -86,6 +86,15 @@ describe('baseline against candidate', () => {
     ]);
   });
 
+  it('takes a median and a total-time speedup within tolerance as agreeing', () => {
+    // B200 Wan2.2 BF16 at 2 and 4 GPUs as published (run 43669876970): 1.8245 against 1.8254.
+    const result = comparePoints(
+      cell({ participating: 2, p50: 57.7346, wallSeconds: 1156.18 }),
+      cell({ id: 'sha4:c1', participating: 4, p50: 31.6443, wallSeconds: 633.39 }),
+    );
+    expect(kinds(result)).toEqual([]);
+  });
+
   it('charges failed and invalid requests to the valid clips and reports who failed', () => {
     // Candidate: 18 valid clips at 100 s, a 300 s timeout and one invalid clip after 100 s.
     const candidate = cell({
