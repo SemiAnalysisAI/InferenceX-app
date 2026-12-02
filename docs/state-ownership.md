@@ -210,7 +210,11 @@ once to `popstate`, `CLIENT_SEARCH_CHANGE_EVENT`, and `CLIENT_PATHNAME_CHANGE_EV
 components do not mirror search strings through independent effects.
 
 `writeUrlParams` batches state serialization for 150 ms. `useUrlStateSync` and explicit
-state actions write requested/user state, not derived fallbacks.
+state actions write requested/user state, not derived fallbacks. A page that calls
+`setLiveAddressBar(true)` (PowerX, from `ChartDisplay` while its layout is mounted) also gets
+every flush written to the location through `rememberChartStateInUrl()` (`replaceState`, no
+history entry), so its tab and options survive a reload or a copied address; every other
+page keeps the loaded address bar until Share.
 
 The mutable remount snapshot and explicit URL intent are separate. Debounced
 filter writes update the remount snapshot so providers preserve current state,
