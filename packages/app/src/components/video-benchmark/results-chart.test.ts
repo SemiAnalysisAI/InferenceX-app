@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import fixture from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
-import { videoPoints } from './points';
+import { RESULTS_HARDWARE, videoPoints } from './points';
 import { DEFAULT_RESULTS_STATE, resultProjection, type ResultsState } from './results';
 import type { ResultsEvidence } from './results-evidence';
 import { leadCell } from './deployment';
@@ -167,7 +167,7 @@ describe('resultsChartSeries', () => {
 
   it('plots each GPU’s best engine unless engines are compared, ranking a named run on its own', () => {
     const deployments = cells(
-      [b200Point('sglang', 'sglang', 30), b200Point('vllm', 'vllm-omni', 40)],
+      [b200Point('sglang', 'sglang', 30), b200Point('vllm', 'vllm-omni', 40, { energyKj: 50 })],
       { unofficialRun: '200' },
       [b200Point('named', 'vllm-omni', 50, { runId: '200', approved: false })],
     );
@@ -178,7 +178,14 @@ describe('resultsChartSeries', () => {
       ['sglang', false, ['sglang:c1']],
       ['vllm-omni', true, ['named:c1']],
     ]);
+    // Lower kJ is better: vLLM-Omni's 50 kJ clip outranks SGLang's faster 200 kJ one.
+    expect(plotted({ y: 'kjPerClip' }).map((s) => [s.engine, s.overlay])).toEqual([
+      ['vllm-omni', false],
+      ['vllm-omni', true],
+    ]);
     expect(comparesEngines(best)).toBe(false);
+    // Best per SKU cuts a SKU at the first dash, so dashed keys sharing a prefix would rank as one GPU.
+    expect(RESULTS_HARDWARE.filter((key) => key.includes('-'))).toEqual([]);
     // Cards and clips stand for a GPU with the engine the chart draws, even when
     // another engine rates more videos per GPU-hour.
     const rated = [

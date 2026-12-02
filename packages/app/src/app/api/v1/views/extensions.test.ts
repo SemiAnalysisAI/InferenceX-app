@@ -1,5 +1,6 @@
 import { buildCorrelationData, buildGroupedData } from '@/components/gpu-power/chart-data';
 import { profitModelDefaults } from '@/components/calculator/profit-estimator';
+import { at } from '@/components/video-benchmark/bundle';
 import { servingFixture } from '@/components/video-benchmark/serving.fixture';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import type { BenchmarkRow } from '@/lib/api/api';
@@ -292,6 +293,13 @@ describe('new dashboard projections', () => {
   });
   it('applies video source, cell, slot, power phase, denominator and axes', async () => {
     const fixture = servingFixture();
+    // c2 scheduled a fifth clip that failed, on 2 of the 8 GPUs Slurm reserved.
+    for (const counts of [
+      at(fixture.documents.get('serving-smoke.json'), 'cells', 1, 'completion'),
+      at(fixture.documents.get('gpu/c2/baseline/run.json'), 'summary'),
+    ])
+      Object.assign(counts!, { scheduled: 5, attempted: 5, failed: 1 });
+    Object.assign(at(fixture.ci, 'slurm_job')!, { AllocTRES: 'cpu=32,mem=512G,node=1,gres/gpu=8' });
     fixture.documents.set('manifest.json', fixture.manifest);
     fixture.documents.set('ci.json', fixture.ci);
     fixture.checksums.set('manifest.json', 'a'.repeat(64));
@@ -322,6 +330,16 @@ describe('new dashboard projections', () => {
     expect(body.params.xAxis).toBe('median');
     expect(body.points.length).toBeGreaterThan(0);
     expect(body.points[0].run).not.toHaveProperty('bundle');
+    const participating = await video(req('video', 'run=123&artifact=456&source=123&cell=c2'));
+    const { evidence } = await participating.json();
+    // Four valid 107-frame, 24 fps clips in 480 s, per GPU-hour on the 8 reserved or 2 serving GPUs.
+    for (const [rates, gpus] of [
+      [body.evidence, 8],
+      [evidence, 2],
+    ]) {
+      expect(rates.clipsPerGpuHour).toBe((4 * 3600) / (480 * gpus));
+      expect(rates.videoSecondsPerGpuHour).toBeCloseTo((4 * (107 / 24) * 3600) / (480 * gpus));
+    }
     const invalidSource = await video(req('video', 'run=123&artifact=456&source=unknown'));
     expect(invalidSource.status).toBe(400);
   });
