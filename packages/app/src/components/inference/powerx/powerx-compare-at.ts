@@ -1,3 +1,7 @@
+import type { InferenceData } from '@/components/inference/types';
+import { powerBreakdownInteractivity } from '@/components/inference/utils/power-breakdown';
+import { isPositive } from '@/lib/power/power-basis';
+
 /**
  * Compare at: the interactivity (tok/s/user) the Breakdown bars read at. It lives in the
  * URL as `i_at`; the parameter stays out until a value is picked.
@@ -26,10 +30,10 @@ export function clampPowerXCompareAt(value: number): number {
  * the full span when they do not overlap. Null when no GPU has a positive value.
  */
 export function powerXCoveredRange(
-  perGpu: readonly (readonly number[])[],
+  perGpu: readonly (readonly (number | null | undefined)[])[],
 ): readonly [number, number] | null {
   const ranges = perGpu
-    .map((values) => values.filter((value) => Number.isFinite(value) && value > 0))
+    .map((values) => values.filter(isPositive))
     .filter((values) => values.length > 0)
     .map((values) => [Math.min(...values), Math.max(...values)] as const);
   if (ranges.length === 0) return null;
@@ -37,6 +41,17 @@ export function powerXCoveredRange(
   const hi = Math.min(...ranges.map(([, max]) => max));
   if (lo <= hi) return [lo, hi];
   return [Math.min(...ranges.map(([min]) => min)), Math.max(...ranges.map(([, max]) => max))];
+}
+
+/** The covered range of the plotted rows, at the interactivity the Breakdown reads them at. */
+export function powerXCoveredRangeOfRows(
+  rows: readonly InferenceData[],
+  xField: string | undefined,
+): readonly [number, number] | null {
+  const { value } = powerBreakdownInteractivity(xField);
+  return powerXCoveredRange(
+    [...Map.groupBy(rows, (row) => row.hwKey).values()].map((gpuRows) => gpuRows.map(value)),
+  );
 }
 
 /**

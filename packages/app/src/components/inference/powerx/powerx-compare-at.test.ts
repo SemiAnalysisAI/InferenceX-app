@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'bun:test';
 
+import type { InferenceData } from '@/components/inference/types';
+
 import {
   parsePowerXCompareAt,
   powerXCoveredRange,
+  powerXCoveredRangeOfRows,
   resolvePowerXCompareAt,
 } from './powerx-compare-at';
+
+const row = (hwKey: string, x: number, median_intvty: number) =>
+  ({ hwKey, x, median_intvty }) as InferenceData;
 
 describe('i_at', () => {
   it('reads a rounded, capped positive value, and anything else as the default 80', () => {
@@ -32,6 +38,16 @@ describe('default Compare at clamp', () => {
       ]),
     ).toEqual([1, 30]);
     expect(powerXCoveredRange([[], [0, -1]])).toBeNull();
+  });
+
+  it('covers the interactivity the Breakdown reads, also on a TTFT x-axis', () => {
+    const rows = [
+      row('h200', 2.5, 12),
+      row('h200', 0.4, 45),
+      row('b300', 1.8, 30),
+      row('b300', 0.3, 60),
+    ];
+    expect(powerXCoveredRangeOfRows(rows, 'median_ttft')).toEqual([30, 45]);
   });
 
   it('clamps only the default into the covered range, never an explicit pick', () => {
