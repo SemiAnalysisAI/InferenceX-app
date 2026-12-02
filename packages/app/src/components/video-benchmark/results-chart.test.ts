@@ -8,10 +8,13 @@ import type { ResultsEvidence } from './results-evidence';
 import { leadCell } from './deployment';
 import {
   chartedCells,
+  costTierName,
   RESULTS_X_METRICS,
+  RESULTS_Y_METRICS,
   resultsChartSeries,
   resultsClip,
   resultsMetricLabel,
+  unpriced,
   type ResultsChartSelection,
   type ResultsChartSeries,
 } from './results-chart';
@@ -328,5 +331,34 @@ describe('resultsMetricLabel', () => {
       i === 0 ? { ...cell, metadata: { ...cell.metadata, fps: 30 } } : cell,
     );
     expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe('Median latency per clip (s)');
+  });
+
+  it('names the dollar of the selected tier on a cost metric and leaves the others alone', () => {
+    const { videoSecondsPerDollar, kjPerClip } = RESULTS_Y_METRICS;
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'h')).toBe(
+      'Video-seconds per $1 of owned-GPU TCO',
+    );
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'r')).toBe(
+      'Video-seconds per $1 of GPU rental',
+    );
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'zh', null, 'r')).toBe(
+      '每 1 美元 GPU 租金生成的视频秒数',
+    );
+    expect(resultsMetricLabel(kjPerClip, 'en', null, 'r')).toBe('GPU energy per valid clip (kJ)');
+  });
+
+  it('names each tier as the inference chart does, in both languages', () => {
+    expect(costTierName('h', 'en')).toBe('Owning at Large Hyperscaler Volume');
+    expect(costTierName('h', 'zh')).toBe('自有 · 超大规模云厂商批量采购');
+    expect(costTierName('r', 'en')).toBe('Rent – 3-Year Commit');
+    expect(costTierName('r', 'zh')).toBe('租赁 - 3 年承诺');
+  });
+
+  it('flags hardware without a rate only for the tier and metric that need one', () => {
+    const { videoSecondsPerDollar, videosPerGpuHour } = RESULTS_Y_METRICS;
+    expect(unpriced(videoSecondsPerDollar, 'r', 'a100')).toBe(true);
+    expect(unpriced(videoSecondsPerDollar, 'h', 'a100')).toBe(false);
+    expect(unpriced(videoSecondsPerDollar, 'r', 'h100')).toBe(false);
+    expect(unpriced(videosPerGpuHour, 'r', 'a100')).toBe(false);
   });
 });

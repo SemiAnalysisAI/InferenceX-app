@@ -17,9 +17,8 @@ import { layoutLabel } from './deployment';
 import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
-import { TIER_LABELS } from './metrics';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
-import { COST_BASES, resultsPointKey } from './results-chart';
+import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
 import { usePowerTrace } from './use-power-trace';
 import { ScrollFade } from './use-scroll-fade';
 import { cost, reading } from './format';
@@ -389,7 +388,7 @@ export default function VideoDeploymentDetail({
               [s.valid, `${n(point.valid, 0)} / ${n(point.scheduled, 0)}`],
               [s.power, powerEvidence],
               [
-                s.rate(TIER_LABELS[state.costTier][locale]),
+                s.rate(costTierName(state.costTier, locale)),
                 n(costPerGpuHour(point.hardwareKey ?? '', state.costTier), 2),
               ],
             ]}
@@ -522,7 +521,7 @@ export default function VideoDeploymentDetail({
                   <Stat value={n(cell.deadlineGoodput, 4)} label={s.goodput} />
                 </div>
               </Panel>
-              <Panel title={s.cost} note={TIER_LABELS[state.costTier][locale]}>
+              <Panel title={s.cost} note={costTierName(state.costTier, locale)}>
                 <ScrollFade className={styles.scroll}>
                   <table className={`${styles.table} text-xs`} data-testid="results-detail-cost">
                     <thead>

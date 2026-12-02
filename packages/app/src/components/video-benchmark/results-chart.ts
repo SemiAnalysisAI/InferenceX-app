@@ -1,9 +1,10 @@
+import { costTierOptionLabel } from '@/components/inference/metric-registry';
 import { frontierArea } from '@/components/inference/utils/best-series-per-sku';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
 import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
 import { engineSort } from './engines';
-import { hardwareSort, type CostTier } from './hardware';
+import { costPerGpuHour, hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { videosPerGpuHour, type VideoPoint } from './metrics';
@@ -17,6 +18,18 @@ export interface ResultsMetricContext {
   tier: CostTier;
 }
 
+const INFERENCE_TIER = { h: 'hyperscaler', r: 'rental' } as const;
+
+/** A tier's name as the inference chart writes it, so the two charts agree. */
+export const costTierName = (tier: CostTier, locale: 'en' | 'zh'): string =>
+  costTierOptionLabel(INFERENCE_TIER[tier], locale);
+
+/** What a dollar pays for under each tier, named beside a cost that no metric name qualifies. */
+export const COST_BASIS: Record<CostTier, { en: string; zh: string }> = {
+  h: { en: 'owned-GPU TCO', zh: '自有 GPU TCO' },
+  r: { en: 'GPU rental', zh: 'GPU 租金' },
+};
+
 /** The clip length and frame rate every plotted deployment generates. */
 export interface ResultsClip {
   seconds: number;
@@ -27,6 +40,8 @@ export interface ResultsChartMetric {
   label: { en: string; zh: string };
   /** The axis title once the plotted clip is known, so a latency names the clip it measures. */
   clipLabel?: (clip: ResultsClip) => { en: string; zh: string };
+  /** A cost metric's name under each tier, so it names the dollar it divides by. */
+  tierLabel?: Record<CostTier, { en: string; zh: string }>;
   /** Its name under a hover-card value, which no axis title qualifies on the GPU axis. */
   hoverLabel?: { en: string; zh: string };
   /** Empty when the label already names the unit. */
@@ -75,6 +90,13 @@ export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
 export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
   videoSecondsPerDollar: {
     label: { en: 'Video-seconds per $1 TCO', zh: '每 1 美元 TCO 生成的视频秒数' },
+    tierLabel: {
+      h: {
+        en: 'Video-seconds per $1 of owned-GPU TCO',
+        zh: '每 1 美元自有 GPU TCO 生成的视频秒数',
+      },
+      r: { en: 'Video-seconds per $1 of GPU rental', zh: '每 1 美元 GPU 租金生成的视频秒数' },
+    },
     unit: '',
     better: 'higher',
     digits: 1,
@@ -107,14 +129,30 @@ export const isResultsYMetric = (value: string | null): value is ResultsYMetric 
 export const plottedXMetric = (x: ResultsXMetric, history: boolean): ResultsXMetric =>
   (history && RESULTS_X_METRICS[x].rankOn) || x;
 
+/** A metric's name without its unit: a cost names the dollar of `tier`, a latency the `clip` it measures. */
+export const resultsMetricName = (
+  metric: ResultsChartMetric,
+  locale: 'en' | 'zh',
+  tier: CostTier | null = null,
+  clip: ResultsClip | null = null,
+): string =>
+  ((clip && metric.clipLabel?.(clip)) ?? (tier && metric.tierLabel?.[tier]) ?? metric.label)[
+    locale
+  ];
+
 export function resultsMetricLabel(
   metric: ResultsChartMetric,
   locale: 'en' | 'zh',
   clip: ResultsClip | null = null,
+  tier: CostTier | null = null,
 ): string {
-  const label = (clip && metric.clipLabel?.(clip)) ?? metric.label;
-  return metric.unit ? `${label[locale]} (${metric.unit})` : label[locale];
+  const name = resultsMetricName(metric, locale, tier, clip);
+  return metric.unit ? `${name} (${metric.unit})` : name;
 }
+
+/** Hardware a cost metric cannot place because the tier publishes no rate for it. */
+export const unpriced = (metric: ResultsChartMetric, tier: CostTier, hardwareKey: string) =>
+  metric.tierLabel !== undefined && costPerGpuHour(hardwareKey, tier) === null;
 
 /** The clip every cell generates, or null when a cell lacks it or the cells disagree. */
 export function resultsClip(cells: readonly ResultCell[]): ResultsClip | null {

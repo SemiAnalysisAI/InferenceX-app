@@ -64,7 +64,7 @@ export default function VideoResultsTable({
       m: ResultsChartMetric,
       importance: 'key' | 'secondary',
     ): DataTableColumn<Row> => ({
-      header: resultsMetricLabel(m, locale),
+      header: resultsMetricLabel(m, locale, null, state.costTier),
       align: 'right',
       cell: ({ point }) => reading(m.value(point.cell, selection)) ?? '—',
       sortValue: ({ point }) => m.value(point.cell, selection) ?? '',

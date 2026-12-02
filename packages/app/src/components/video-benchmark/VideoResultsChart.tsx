@@ -60,10 +60,14 @@ import {
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
+  COST_BASIS,
+  costTierName,
   plottedXMetric,
   resultsClip,
   resultsMetricLabel,
+  resultsMetricName,
   resultsPlotSeries,
+  unpriced,
   type ResultsChartPoint,
   type ResultsChartSeries,
 } from './results-chart';
@@ -77,6 +81,9 @@ export const STRINGS = {
     gpus: (count: number | null) => (count === null ? 'GPU count not recorded' : `${count} GPU`),
     noMatchedRun: 'no matched run',
     noMatchedRunHelp: 'No qualifying run for this workload on this hardware.',
+    noRate: { h: 'no ownership rate', r: 'no rental rate' },
+    noRateHelp: (tier: string) =>
+      `No published “${tier}” rate for this GPU, so its cost cannot be plotted. Another Cost Tier or Y-axis metric shows its measurements.`,
     optimal: 'Optimal Only',
     optimalHelp:
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
@@ -109,7 +116,7 @@ export const STRINGS = {
     reproduceLink: 'Reproduce',
     attention: (backend: string) => `${backend} attention`,
     concurrency: 'Concurrency',
-    perVideo: 'Cost per video',
+    perVideo: (basis: string) => `Cost per video (${basis})`,
     energy: 'Energy per clip',
     power: 'Avg board power',
     valid: 'Valid clips',
@@ -138,6 +145,9 @@ export const STRINGS = {
     gpus: (count: number | null) => (count === null ? '未记录 GPU 数量' : `${count} 张 GPU`),
     noMatchedRun: '无匹配运行',
     noMatchedRunHelp: '该硬件在此工作负载下没有符合条件的运行。',
+    noRate: { h: '暂无自有成本价格', r: '暂无租赁价格' },
+    noRateHelp: (tier: string) =>
+      `该 GPU 没有公开的“${tier}”价格，因此无法绘制其成本。切换成本层级或 Y 轴指标即可查看其测量结果。`,
     optimal: '仅最优',
     optimalHelp: '开启时只显示各硬件的 Pareto 最优部署；关闭时以淡色显示被支配的部署。',
     labels: '部署标签',
@@ -168,7 +178,7 @@ export const STRINGS = {
     reproduceLink: '复现',
     attention: (backend: string) => `${backend} 注意力`,
     concurrency: '并发数',
-    perVideo: '每条视频成本',
+    perVideo: (basis: string) => `每条视频成本（${basis}）`,
     energy: '每条视频能耗',
     power: '板卡平均功率',
     valid: '有效视频',
@@ -686,6 +696,18 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A legend row for a GPU the chart draws no line for, naming why. */
+const blockedRow = (key: string, note: string, blockedReason: string): CommonLegendItemProps => ({
+  name: key,
+  hw: key,
+  label: `${hardwareLabel(key)} · ${note}`,
+  color: 'var(--muted-foreground)',
+  lineDasharray: 'none',
+  isActive: false,
+  blockedReason,
+  onClick: () => {},
+});
+
 function ResultsChart({
   cells,
   history,
@@ -738,7 +760,7 @@ function ResultsChart({
   const labelsRepeatX = xKey === 'gpus';
   const clip = useMemo(() => resultsClip(history ?? cells), [history, cells]);
   const xLabel = resultsMetricLabel(x, locale, clip),
-    yLabel = resultsMetricLabel(y, locale);
+    yLabel = resultsMetricLabel(y, locale, null, state.costTier);
   const chart = useRef<D3ChartHandle>(null);
   // Kept out of `layers` and `tooltip`: a new one rebuilds the plot, which closes a pinned panel.
   const link = useRef(clipLink);
@@ -1159,11 +1181,14 @@ function ResultsChart({
               ...RESULTS_Y_METRIC_KEYS.filter(
                 (key) => key !== state.yMetric && key !== 'kjPerClip',
               ).map((key) => ({
-                label: resultsMetricLabel(RESULTS_Y_METRICS[key], locale),
+                label: resultsMetricLabel(RESULTS_Y_METRICS[key], locale, null, state.costTier),
                 value: reading(RESULTS_Y_METRICS[key].value(cell, selection)) ?? '—',
               })),
               { label: s.videoSecondsPerHour, value: n(point.videoSecondsPerHour, 0) },
-              { label: s.perVideo, value: cost ? usd(cost.perVideo) : '—' },
+              {
+                label: s.perVideo(COST_BASIS[state.costTier][locale]),
+                value: cost ? usd(cost.perVideo) : '—',
+              },
             ]}
           />
           {point.runtime && <PanelRuntime label={s.runtime} value={point.runtime} />}
@@ -1230,7 +1255,10 @@ function ResultsChart({
             // Units ride with the values and the clip shape is named once, in the latency heading,
             // so the labels stay short.
             metrics={[
-              { value: unit(d.yValue, y.unit), label: y.label[locale] },
+              {
+                value: unit(d.yValue, y.unit),
+                label: resultsMetricName(y, locale, state.costTier),
+              },
               { value: unit(d.xValue, x.unit), label: x.label[locale] },
             ]}
             // View telemetry sits in the panel's fixed action row, so it never scrolls away.
@@ -1334,29 +1362,26 @@ function ResultsChart({
       (a, b) =>
         Number(measured.has(b)) - Number(measured.has(a)) || hardwareSort(a) - hardwareSort(b),
     )
-    .map((key) =>
-      measured.has(key)
-        ? {
-            name: key,
-            hw: key,
-            label: legendLabel(key),
-            color: colorFor(key),
-            lineDasharray: 'none',
-            isActive: !hidden.has(key),
-            onClick: toggle,
-            onShowPoints,
-          }
-        : {
-            name: key,
-            hw: key,
-            label: `${hardwareLabel(key)} · ${s.noMatchedRun}`,
-            color: 'var(--muted-foreground)',
-            lineDasharray: 'none',
-            isActive: false,
-            blockedReason: s.noMatchedRunHelp,
-            onClick: () => {},
-          },
-    );
+    .map((key) => {
+      if (!measured.has(key)) return blockedRow(key, s.noMatchedRun, s.noMatchedRunHelp);
+      // A GPU the tier has no rate for stays listed and says why, instead of losing its line unexplained.
+      if (unpriced(y, state.costTier, key))
+        return blockedRow(
+          key,
+          s.noRate[state.costTier],
+          s.noRateHelp(costTierName(state.costTier, locale)),
+        );
+      return {
+        name: key,
+        hw: key,
+        label: legendLabel(key),
+        color: colorFor(key),
+        lineDasharray: 'none',
+        isActive: !hidden.has(key),
+        onClick: toggle,
+        onShowPoints,
+      };
+    });
   // New scale objects rebuild the plot, which closes a pinned panel, so they change only with the data.
   const xScale = useMemo<ScaleConfig>(
     () =>
@@ -1422,7 +1447,10 @@ function ResultsChart({
             unit(reading(RESULTS_X_METRICS.p50.value(cell, selection)) ?? '—', 's'),
           ],
           [s.perClip, cost ? usd(cost.perVideo) : '—'],
-          [perDollar.label[locale], reading(perDollar.value(cell, selection)) ?? '—'],
+          [
+            resultsMetricName(perDollar, locale, state.costTier),
+            reading(perDollar.value(cell, selection)) ?? '—',
+          ],
           [s.energy, kilojoules(cell.joulesPerClip) ?? '—'],
         ]}
         onCompare={
