@@ -147,7 +147,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '48c75faa6a43267448dc5752eefd3f6732981675f2fe46a18dcedd1f7dc934c6',
+    sourceSha256: '717c96ce9efd0483770dfbcc2f950131f6bd526a5f5b4e36b9a5f18d79aa34f7',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -972,7 +972,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-metrics-point-stats',
-    sourceSha256: '2fc7e52dd60a3dcb19e73beebad561b9f989444267f72812c97a480bf2957415',
+    sourceSha256: '9b772fb24ac3f9f3993b98f4d1daf28f8582bc71b419c60d1eeb1b4cf9410777',
   },
   {
     source: 'src/app/api/v1/reproduce/route.ts',
@@ -1529,7 +1529,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: '56f74b5fd6d1bd4dc301834eb8dcd70c76f9973ea10d4d45977018f1da4d928c',
+    sourceSha256: '723235a603565cebf4542b77911200269e0b61be374c9999ed55520e4c447d2f',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and Grace parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 Grace 部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -1657,7 +1657,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-replay.ts',
-    sourceSha256: '8c52be64bd2abae1058ae53965a2a9cd7a9cdb001d5c16e2b9fec32ac4e99f8c',
+    sourceSha256: 'eaa91f55aa3370a55ba7e8f87450786f26bda815f03229f74bb7faa10576b36b',
     reviewArea: {
       en: 'Development-only original artifact replay, exact source media membership and private byte-range delivery.',
       zh: '仅开发环境使用的原始产物回放、精确来源媒体匹配及私有字节区间读取。',
@@ -1673,23 +1673,15 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/reference-quality.ts',
-    sourceSha256: '825b77e9a3ba1ad2a8bb20eff586407e4ebab123a009a34a10378bd0d28fecb0',
+    sourceSha256: '368d1a9b7b54450b6372508ebc21bcc780b240c36e280ea37175c0b53e4058ba',
     reviewArea: {
       en: 'Per-clip reference identity bound to the public reference descriptor, h3-quality SHA256SUMS and descriptor seals, decoded all-frame PSNR, exact equality, missing, incompatible, unscored and unreadable states, and safe public diagnostics.',
       zh: '绑定公开参考描述文件的逐条视频参考身份、h3-quality 的 SHA256SUMS 与描述文件封印、解码全帧 PSNR、完全一致、缺失、不兼容、未评分与无法读取状态，以及安全的公开诊断字段。',
     },
   },
   {
-    source: 'src/components/video-benchmark/diagnostic-quality.ts',
-    sourceSha256: 'e3da95c88795c677e46f5cdbdb2da8106980a7be37e47dd42b426493bd8da7ac',
-    reviewArea: {
-      en: 'Separate native diagnostic media and all-frame scores bound to original CI context, consumed-noise receipts and matching candidate controls; no performance or approval promotion.',
-      zh: '原生诊断视频与全帧评分独立保留，绑定原始 CI 上下文、实际使用的初始噪声回执及一致的候选配置；不提升性能证据或发布批准状态。',
-    },
-  },
-  {
     source: 'src/components/video-benchmark/results-clips.ts',
-    sourceSha256: '83e35ae13ca4ee807e18d9d593e76a8c6894fde0245571f0027d9d4f95fcc304',
+    sourceSha256: '0b251292a7fbdd18e916c43af325eebfc72ef201de861aa2e6f5ef7e352b89c5',
     reviewArea: {
       en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview API, including PSNR without media for an unstored named run.',
       zh: 'Results 与 overview API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR。',
@@ -1697,7 +1689,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/stored.ts',
-    sourceSha256: '7a3bdfbeecb6c4cb481d0b8a26515dda8fa386bcc8f69d7808d96e3aae5fb537',
+    sourceSha256: 'b4f6c029c5a49f272cd6289b1fc6093b0d917f84c16e8118796a5857c8039f16',
     reviewArea: {
       en: 'Original stored artifact identity, optional read-time playback previewUrl and first-frame posterUrl, and the separately stored, independently verified quality attachment (pairs, unscored clips, unreadable flag) merged at read time without approval promotion.',
       zh: '原始已存储产物身份、读取时附加的可选播放 previewUrl 与首帧封面 posterUrl，以及单独存储、独立校验并在读取时合并的质量附件（配对、未评分视频、无法读取标记），不提升发布批准状态。',
@@ -1705,10 +1697,10 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-quality.ts',
-    sourceSha256: 'b4dcd9f39149822f523494c1ca61eb47860745471fbc4b28816cbf87fc985eed',
+    sourceSha256: '483cab26b56a3c7886bb3597b2d947e184b400e2cd900e5c161d29adf8cb25ca',
     reviewArea: {
-      en: 'Trusted h3-quality artifact lookup (video-quality.yml from a main commit, across attempts), a 5-minute live lookup cache, one-time quality attachment with descriptor-verified reference MP4 storage, and development-only quality and diagnostic replay readers; private filesystem paths stay local.',
-      zh: '可信 h3-quality 产物查找（main 分支提交上的 video-quality.yml，可跨尝试）、5 分钟的 live 查找缓存、一次性附加质量结果并存储经参考描述文件校验的参考 MP4，以及仅开发环境使用的质量与诊断回放读取器；本机路径仅保留在本地。',
+      en: 'Trusted h3-quality artifact lookup (video-quality.yml from a main commit, across attempts), a 5-minute live lookup cache, one-time quality attachment with descriptor-verified reference MP4 storage, and a development-only quality replay reader; private filesystem paths stay local.',
+      zh: '可信 h3-quality 产物查找（main 分支提交上的 video-quality.yml，可跨尝试）、5 分钟的 live 查找缓存、一次性附加质量结果并存储经参考描述文件校验的参考 MP4，以及仅开发环境使用的质量回放读取器；本机路径仅保留在本地。',
     },
   },
   {
@@ -1870,7 +1862,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '5b3f87d8d35e913f5680bcc2788bc08a47c5542d43e8f3c97bed12e987a9cade',
+    sourceSha256: 'f286d705955af6df505dca4b9828f7e8207d2d341ca279647d751735b0784c16',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1879,7 +1871,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '8d2ffa83bde81e33a17dce51468087edebebcb92ef314c1e5372ab6d22e89de8',
+    sourceSha256: '3fad978c2fdacc0cc1d3ec71fe3c4ae35a4ffe54eebc7eb97a5df525ed8b4bc4',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

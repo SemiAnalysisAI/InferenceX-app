@@ -28,8 +28,8 @@ const referenceExact = (point: VideoPoint) =>
 
 /**
  * Each lead's lossless clips scored against the Diffusers reference, in lead order. A lossy or
- * FP8 lead, the matched-noise rerun, and an identical, incompatible or unscored pair carry no
- * finite score of a lossless CI clip, so none counts; a lead without one is left out.
+ * FP8 lead, and an identical, incompatible or unscored pair carry no finite score of a lossless
+ * CI clip, so none counts; a lead without one is left out.
  */
 export function referencePsnrScores(leads: readonly StageCandidate[]): ReferencePsnrScores[] {
   const scored: ReferencePsnrScores[] = [];
@@ -37,7 +37,6 @@ export function referencePsnrScores(leads: readonly StageCandidate[]): Reference
     if (!side || !referenceExact(point)) continue;
     const scores: ReferencePsnrScore[] = [];
     for (const group of resultsClipGroups([side])) {
-      if (group.scope) continue;
       const clip = group.clips.get(side.hardwareKey);
       // An identical or incompatible pair has no PSNR.
       const psnrDb = clip?.quality?.psnrDb;
@@ -86,7 +85,7 @@ export function showMeTarget(
   const named = ordered.filter(({ point }) => point.runId === namedRun);
   for (const lead of [...named, ...ordered.filter((item) => !named.includes(item))]) {
     if (!lead.side || !referenceExact(lead.point)) continue;
-    const groups = resultsClipGroups([lead.side]).filter((group) => !group.scope);
+    const groups = resultsClipGroups([lead.side]);
     if (groups.some((group) => resultsClipReference(group, new Set()) !== null)) return lead.point;
   }
   return null;

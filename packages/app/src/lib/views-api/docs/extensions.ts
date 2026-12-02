@@ -28,46 +28,28 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
         properties: {
           key: {
             type: 'string',
-            description:
-              'Group identity, a JSON array; a CI group starts with its compact workload key.',
+            description: 'Group identity, a JSON array that starts with its compact workload key.',
           },
-          scope: { type: 'string', enum: ['ci', 'matched-noise-diagnostic'] },
           prompt: { type: 'string' },
           seed: { type: 'number' },
-          take: { type: ['integer', 'null'] },
+          take: { type: 'integer' },
           clips: {
             type: 'array',
             items: {
               type: 'object',
               properties: {
                 hardware: { type: 'string' },
-                pointId: {
-                  type: ['string', 'null'],
-                  description:
-                    'Performance point identity for CI clips; null for diagnostic reruns.',
-                },
-                contextPointId: {
-                  type: ['string', 'null'],
-                  description:
-                    'Original CI context for a diagnostic, never its media or performance identity.',
-                },
-                slotId: { type: ['string', 'null'] },
+                pointId: { type: 'string', description: 'Performance point identity.' },
+                slotId: { type: 'string' },
                 caseId: { type: ['string', 'null'] },
                 mediaPath: { type: ['string', 'null'] },
                 quality: {
                   type: ['object', 'null'],
                   properties: {
                     attachmentSha256: { type: 'string' },
-                    scope: { type: 'string', enum: ['matched-noise-diagnostic'] },
-                    origin: {
-                      ...object,
-                      description:
-                        'Exact original CI candidate identity retained only as diagnostic context.',
-                    },
                     candidate: {
                       ...object,
-                      description:
-                        'Exact CI candidate identity, or the separately sealed native diagnostic run/receipt/media identity with captured-noise and topology metadata. Diagnostic clips do not inherit CI latency, energy or cost.',
+                      description: 'Exact CI candidate identity.',
                     },
                     reference: {
                       ...object,
@@ -136,7 +118,7 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
             },
           },
         },
-        required: ['key', 'scope', 'prompt', 'seed', 'take', 'clips'],
+        required: ['key', 'prompt', 'seed', 'take', 'clips'],
       },
     },
   },

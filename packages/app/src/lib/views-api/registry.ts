@@ -174,6 +174,7 @@ export const VIEW_QUERY_PARAMS = {
     'power',
     'precisions',
     'priceSource',
+    'role',
     'runId',
     'scenario',
     'sequence',

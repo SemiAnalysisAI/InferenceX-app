@@ -46,7 +46,6 @@ const STRINGS = {
     unofficial: 'Unofficial run',
     official: (name: string) => `${name} official`,
     notMeasured: 'Not measured yet',
-    diagnosticMetric: 'Not provided for this diagnostic.',
     speed: (name: string) => `Speed vs ${name}`,
     speedLossless: 'Speed vs lossless',
     speedRatio: {
@@ -110,7 +109,6 @@ const STRINGS = {
     unofficial: '非官方运行',
     official: (name: string) => `${name} 官方运行`,
     notMeasured: '尚未测量',
-    diagnosticMetric: '此次重跑未提供该指标。',
     speed: (name: string) => `速度（相对 ${name}）`,
     speedLossless: '速度（相对无损对照）',
     speedRatio: {
@@ -199,12 +197,6 @@ interface Reading {
   sub?: string;
 }
 
-interface SideRead {
-  /** The matched-noise rerun carries only its PSNR; every other value is not its own. */
-  rerunHasIt?: true;
-  read: (side: ReadoutSide, s: Strings) => Reading;
-}
-
 /**
  * The number behind a lower-is-better value, so its cell can say how the subject stands against
  * its pair. Wall time and PSNR have none: one prompt's times are never divided, and the readout
@@ -216,71 +208,57 @@ const AMOUNTS = {
 };
 const compared = (metric: SideMetric): metric is keyof typeof AMOUNTS => metric in AMOUNTS;
 
-const SIDE_METRICS: Record<SideMetric, SideRead> = {
-  wall: {
-    read: ({ clip }, s) => {
-      if (clip === undefined) return { value: PENDING };
-      const seconds = reading(clip?.record.seconds);
-      return { value: seconds === null ? s.notMeasured : `${seconds} s` };
-    },
+const SIDE_METRICS: Record<SideMetric, (side: ReadoutSide, s: Strings) => Reading> = {
+  wall: ({ clip }, s) => {
+    if (clip === undefined) return { value: PENDING };
+    const seconds = reading(clip?.record.seconds);
+    return { value: seconds === null ? s.notMeasured : `${seconds} s` };
   },
-  psnr: {
-    rerunHasIt: true,
-    read: ({ clip }, s) => {
-      if (clip === undefined) return { value: PENDING };
-      const quality = clip?.quality;
-      if (quality) {
-        const psnr = reading(quality.psnrDb);
-        return {
-          value:
-            quality.status === 'identical'
-              ? s.exactMatch
-              : quality.status === 'incompatible'
-                ? s.incompatibleShort
-                : psnr === null
-                  ? s.notMeasured
-                  : `${psnr} dB`,
-          help:
-            quality.status === 'incompatible'
-              ? s.incompatible
-              : s.psnrMeasured(quality.totalFrames),
-        };
-      }
-      if (clip?.unscored)
-        return {
-          value: s.unscored[clip.unscored.reason],
-          help: s.unscoredNote[clip.unscored.reason](clip.unscored.fields),
-        };
-      return { value: s.notMeasured, help: s.psnrNote };
-    },
+  psnr: ({ clip }, s) => {
+    if (clip === undefined) return { value: PENDING };
+    const quality = clip?.quality;
+    if (quality) {
+      const psnr = reading(quality.psnrDb);
+      return {
+        value:
+          quality.status === 'identical'
+            ? s.exactMatch
+            : quality.status === 'incompatible'
+              ? s.incompatibleShort
+              : psnr === null
+                ? s.notMeasured
+                : `${psnr} dB`,
+        help:
+          quality.status === 'incompatible' ? s.incompatible : s.psnrMeasured(quality.totalFrames),
+      };
+    }
+    if (clip?.unscored)
+      return {
+        value: s.unscored[clip.unscored.reason],
+        help: s.unscoredNote[clip.unscored.reason](clip.unscored.fields),
+      };
+    return { value: s.notMeasured, help: s.psnrNote };
   },
-  energy: {
-    read: ({ point }, s) => {
-      const kj = reading(point?.energyKj);
-      return { value: kj === null ? s.notMeasured : `${kj} kJ`, help: s.energyNote };
-    },
+  energy: ({ point }, s) => {
+    const kj = reading(point?.energyKj);
+    return { value: kj === null ? s.notMeasured : `${kj} kJ`, help: s.energyNote };
   },
   // The chart's basis is the participating GPUs; per video-second and the allocated basis sit in the help.
-  cost: {
-    read: ({ cost }, s) => ({
-      value: dollars(cost?.participating?.perVideo) ?? s.notMeasured,
-      help: s.costHelp(
-        dollars(cost?.participating?.perVideoSecond),
-        dollars(cost?.allocated?.perVideo),
-        dollars(cost?.allocated?.perVideoSecond),
-      ),
-    }),
-  },
+  cost: ({ cost }, s) => ({
+    value: dollars(cost?.participating?.perVideo) ?? s.notMeasured,
+    help: s.costHelp(
+      dollars(cost?.participating?.perVideoSecond),
+      dollars(cost?.allocated?.perVideo),
+      dollars(cost?.allocated?.perVideoSecond),
+    ),
+  }),
 };
 
 /** One side's value of a per-side metric. */
-function readSide(metric: SideMetric, side: ReadoutSide, diagnostic: boolean, s: Strings): Reading {
+function readSide(metric: SideMetric, side: ReadoutSide, s: Strings): Reading {
   // A missing twin has no cell, so none of its values will ever arrive.
   if (side.point === null) return { value: '—' };
-  const { rerunHasIt, read } = SIDE_METRICS[metric];
-  if (diagnostic && !rerunHasIt)
-    return { value: '—', help: s.diagnosticMetric, sub: s.diagnosticMetric };
-  return read(side, s);
+  return SIDE_METRICS[metric](side, s);
 }
 
 interface Cell extends Reading {
@@ -297,13 +275,11 @@ function cell(
   kind: StageOption['kind'],
   a: ReadoutSide,
   b: ReadoutSide,
-  diagnostic: boolean,
   s: Strings,
 ): Cell {
   if (metric === 'speed') {
     // Both pairs compare cell p50s, the deployment medians the chart plots; wall time is per prompt.
     const label = kind === 'twin' ? s.speedLossless : s.speed(b.name);
-    if (diagnostic) return { metric, label, value: '—', sub: s.diagnosticMetric };
     const speed = speedVs(a.point?.p50 ?? null, b.point?.p50 ?? null);
     // No ratio is coming without both p50s, so this is a dash, not "Not measured yet".
     if (speed === null) return { metric, label, value: '—' };
@@ -329,35 +305,23 @@ function cell(
           sub: s.pairedScores,
           help: s.pairedPending,
         };
-  const own = { metric, label: s[metric], ...readSide(metric, a, diagnostic, s) };
+  const own = { metric, label: s[metric], ...readSide(metric, a, s) };
   if (kind === 'reference') return own;
-  const theirs = readSide(metric, b, diagnostic, s).value;
-  // The rerun's cost and energy are not its own, so nothing is compared.
-  const comparison =
-    compared(metric) && !diagnostic ? compareLower(AMOUNTS[metric](a), AMOUNTS[metric](b)) : null;
+  const theirs = readSide(metric, b, s).value;
+  const comparison = compared(metric) ? compareLower(AMOUNTS[metric](a), AMOUNTS[metric](b)) : null;
   const words = comparison && compared(metric) ? s.versus[metric](comparison, b.name) : null;
   return { ...own, pair: words ? { words, value: theirs } : { value: `${b.name} ${theirs}` } };
 }
 
 /** The pill's name, the side's layout, precision and lossy optimizations, and its unofficial tag. */
-function PairSide({
-  side,
-  diagnostic,
-  locale,
-}: {
-  side: ReadoutSide;
-  diagnostic: boolean;
-  locale: 'en' | 'zh';
-}) {
+function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) {
   const s = STRINGS[locale];
   const { pill, point } = side;
-  // The matched-noise rerun has its own GPU count, which only the pill knows.
-  const meta =
-    point && !diagnostic
-      ? [layoutLabel(point, locale), precisionTag(point), lossyLabel(optimizationsOf(point))]
-          .filter(Boolean)
-          .join(' · ')
-      : pill.meta;
+  const meta = point
+    ? [layoutLabel(point, locale), precisionTag(point), lossyLabel(optimizationsOf(point))]
+        .filter(Boolean)
+        .join(' · ')
+    : pill.meta;
   return (
     <span
       className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"
@@ -386,11 +350,9 @@ export interface VideoClipReadoutProps {
   a: ReadoutSide;
   /** Its pair: the reference, another hardware's lead (or its own GPU's official lead), or the lossless twin. */
   b: ReadoutSide;
-  /** The matched-noise rerun carries PSNR only; the cell's time, energy and cost are not its own. */
-  diagnostic: boolean;
 }
 
-export default function VideoClipReadout({ kind, a, b: pair, diagnostic }: VideoClipReadoutProps) {
+export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutProps) {
   const locale = useLocale();
   const s = STRINGS[locale];
   const touch = useIsCoarsePointer();
@@ -399,7 +361,7 @@ export default function VideoClipReadout({ kind, a, b: pair, diagnostic }: Video
     a.pill.unofficial && !pair.pill.unofficial && pair.name === a.name
       ? { ...pair, name: s.official(pair.name) }
       : pair;
-  const cells = ROWS[kind].map((metric) => cell(metric, kind, a, b, diagnostic, s));
+  const cells = ROWS[kind].map((metric) => cell(metric, kind, a, b, s));
   return (
     <section
       id={READOUT_ID}
@@ -413,9 +375,9 @@ export default function VideoClipReadout({ kind, a, b: pair, diagnostic }: Video
         data-testid="video-results-readout-pair"
         className="flex flex-wrap items-center gap-x-2 gap-y-1"
       >
-        <PairSide side={a} diagnostic={diagnostic} locale={locale} />
+        <PairSide side={a} locale={locale} />
         <span className="text-muted-foreground">{s.against}</span>
-        <PairSide side={b} diagnostic={diagnostic} locale={locale} />
+        <PairSide side={b} locale={locale} />
       </p>
       {/* Auto columns keep every pair, four or five cells, on one row from lg. A phone lists the
           cells in one column, each a label over its value with the pair's line beside it. */}

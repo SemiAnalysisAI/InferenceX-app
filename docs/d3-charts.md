@@ -40,9 +40,10 @@ panel border and the toolbar plus at least one series row stay visible.
 
 Line swatches are behind `SERIES_LINE_PATTERNS` in
 `lib/charts/framework-dash.ts`, which is currently `false`. While it is off,
-`ChartLegendItem` ignores `lineDasharray` and every legend shows dot swatches.
-Only the swatch shape changes, so reset, toggling, hover ✕, hidden sorting and
-collapse behave the same.
+`ChartLegendItem` ignores `lineDasharray` and legends show dot swatches, except
+for items that pass `forceLineSwatch` because their dash is the meaning (the
+PowerX Boundary, GPU Role and trace keys). Only the swatch shape changes, so
+reset, toggling, hover ✕, hidden sorting and collapse behave the same.
 
 ## Framework line patterns
 

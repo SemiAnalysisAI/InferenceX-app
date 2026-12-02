@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
   compareConfigs,
-  pairedGroup,
   parseStage,
   promptKey,
   speedVs,
@@ -10,7 +9,6 @@ import {
   stageSubject,
 } from './clip-stage';
 import type { CaseRecord } from './compare';
-import type { DiagnosticPair } from './diagnostic-quality';
 import type { VideoPoint } from './metrics';
 import { resultsClipGroups, type ResultsClipSide } from './results-clips';
 
@@ -148,27 +146,5 @@ describe('clip stage', () => {
     expect(groups.map(promptKey)).toEqual(['crane', 'crane~2']);
     expect(stagePrompt(groups, 'crane~2')?.take).toBe(2);
     expect(stagePrompt(groups, 'gone')).toBe(groups[0]);
-  });
-
-  it('finds the other GPU’s clip of a matched-noise rerun, whose attachment differs per GPU', () => {
-    const rerun = (hardwareKey: string, attachmentSha256: string): ResultsClipSide => ({
-      ...side(hardwareKey, [record('crane')]),
-      diagnostics: [
-        {
-          attachmentSha256,
-          candidate: {
-            url: `/${hardwareKey}-rerun.mp4`,
-            case_id: 'crane',
-            prompt: 'crane prompt',
-            seed: 11,
-          },
-        } as unknown as DiagnosticPair,
-      ],
-    });
-    const [subject] = resultsClipGroups([rerun('b200', 'a'.repeat(64))]);
-    const other = resultsClipGroups([rerun('h200', 'b'.repeat(64))]);
-    expect(pairedGroup(other, subject)?.clips.get('h200')?.url).toBe('/h200-rerun.mp4');
-    const [ci] = resultsClipGroups([side('b200', [record('crane')])]);
-    expect(pairedGroup(other, ci)?.scope).toBeUndefined();
   });
 });

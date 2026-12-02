@@ -7,7 +7,6 @@ import type { ResultCell } from './results';
 import { servingCells } from './serving';
 import { storedBundle, type StoredArtifact } from './stored';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
-import type { DiagnosticPair } from './diagnostic-quality';
 
 /**
  * A named result owns its hardware's clip, even when the official result is newer,
@@ -43,7 +42,6 @@ export interface ResultsClipSide extends CompareSide {
   generationKey: string;
   quality: Map<string, ClipQuality>;
   unscored: Map<string, ClipUnscored>;
-  diagnostics?: DiagnosticPair[];
 }
 
 export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
@@ -107,28 +105,6 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
     generationKey: identified ? (point.workloadKey ?? '') : '',
     quality,
     unscored,
-    diagnostics: (saved.diagnostics ?? []).filter((pair) => {
-      const origin = pair.origin;
-      return (
-        origin.run_id === saved.runId &&
-        origin.artifact_id === saved.artifact.id &&
-        origin.source_id === sources[0].id &&
-        origin.manifest_sha256 === manifestSha &&
-        origin.cell_id === cellId &&
-        pair.candidate.hardware_key === point.hardwareKey &&
-        side.records.some(
-          (record) =>
-            record.slotId === origin.slot_id &&
-            record.caseId === origin.case_id &&
-            record.prompt === origin.prompt &&
-            record.seed === origin.seed &&
-            record.mediaPath === origin.media_path,
-        ) &&
-        sources[0].checksums.some(
-          ([path, sha]) => path === origin.media_path && sha === origin.media_sha256,
-        )
-      );
-    }),
   };
 }
 
@@ -141,11 +117,10 @@ export interface ResultsClip {
   previewUrl?: string;
   /** JPEG of the first decoded frame of `url`; presentation only. */
   posterUrl?: string;
-  quality: ClipQuality | DiagnosticPair | null;
+  quality: ClipQuality | null;
   unscored?: ClipUnscored;
 }
 export interface ResultsClipGroup {
-  scope?: 'matched-noise-diagnostic';
   key: string;
   prompt: string;
   seed: number;
@@ -208,49 +183,7 @@ function buildClipGroups(sides: ResultsClipSide[]): ResultsClipGroup[] {
       groups.set(key, group);
     }
   }
-  const diagnostics = new Map<string, ResultsClipGroup>();
-  for (const side of sides) {
-    for (const pair of side.diagnostics ?? []) {
-      if (!pair.candidate.url) continue;
-      const c = pair.candidate;
-      const key = JSON.stringify([
-        'matched-noise-diagnostic',
-        pair.attachmentSha256,
-        c.case_id,
-        c.prompt,
-        c.seed,
-      ]);
-      const group = diagnostics.get(key) ?? {
-        scope: 'matched-noise-diagnostic',
-        key,
-        prompt: c.prompt,
-        seed: c.seed,
-        take: 0,
-        clips: new Map<string, ResultsClip>(),
-      };
-      if (group.clips.has(side.hardwareKey)) continue;
-      group.clips.set(side.hardwareKey, {
-        side,
-        url: c.url,
-        quality: pair,
-        record: {
-          slotId: '',
-          caseId: c.case_id,
-          prompt: c.prompt,
-          seed: c.seed,
-          status: 'succeeded',
-          valid: true,
-          seconds: null,
-          mediaPath: c.media_path,
-        },
-      });
-      diagnostics.set(key, group);
-    }
-  }
-  return [
-    ...diagnostics.values(),
-    ...[...groups.values()].sort((a, b) => b.clips.size - a.clips.size || a.take - b.take),
-  ];
+  return [...groups.values()].sort((a, b) => b.clips.size - a.clips.size || a.take - b.take);
 }
 
 /** One explicit reference for the visible paired clips; hardware identity never selects it. */
@@ -276,16 +209,14 @@ export function resultsClipReference(group: ResultsClipGroup | null, hidden: Rea
 /** Same per-clip projection as the UI, including absent pairs; no per-cell PSNR aggregation. */
 export function resultsClipEvidence(sides: ResultsClipSide[]) {
   return resultsClipGroups(sides).map((group) => ({
-    scope: group.scope ?? 'ci',
     key: group.key,
     prompt: group.prompt,
     seed: group.seed,
-    take: group.scope ? null : group.take,
+    take: group.take,
     clips: [...group.clips].map(([hardware, clip]) => ({
       hardware,
-      pointId: group.scope ? null : clip.side.pointId,
-      ...(group.scope ? { contextPointId: clip.side.pointId } : {}),
-      slotId: group.scope ? null : clip.record.slotId,
+      pointId: clip.side.pointId,
+      slotId: clip.record.slotId,
       caseId: clip.record.caseId,
       mediaPath: clip.record.mediaPath,
       quality: clip.quality,

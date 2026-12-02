@@ -70,6 +70,8 @@ const URL_STATE_KEYS = [
   'i_ptconc',
   'i_rulers',
   'i_pcompare',
+  'i_role',
+  'i_at',
   'i_overview_current',
   'i_overview_baseline',
   'e_rundate',
@@ -164,6 +166,8 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_ptconc: '',
   i_rulers: '',
   i_pcompare: '',
+  i_role: '',
+  i_at: '',
   i_overview_current: '',
   i_overview_baseline: '',
   e_rundate: '',
@@ -305,6 +309,16 @@ export function hasAnyUrlParams(): boolean {
 
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingParams: UrlStateParams = {};
+let liveAddressBar = false;
+
+/**
+ * Opt a page into a live address bar: every URL-state write also lands in the location
+ * (replaceState, no history entry), so the active tab and options survive a reload or a
+ * copied address. Pages that never call this keep the address bar until Share.
+ */
+export function setLiveAddressBar(enabled: boolean): void {
+  liveAddressBar = enabled;
+}
 
 export function writeUrlParams(params: UrlStateParams): void {
   Object.assign(pendingParams, params);
@@ -315,7 +329,8 @@ export function writeUrlParams(params: UrlStateParams): void {
 
   writeTimer = setTimeout(() => {
     flushPendingParams();
-    syncProfitRoute();
+    if (liveAddressBar) rememberChartStateInUrl();
+    else syncProfitRoute();
   }, 150);
 }
 
@@ -471,7 +486,11 @@ export function chartStateHref(overrides: Record<string, string>): string {
   const staleRunKeys = [...merged.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of staleRunKeys) merged.delete(key);
   for (const [key, value] of collectTabParams()) merged.set(key, value);
-  for (const [key, value] of Object.entries(overrides)) merged.set(key, value);
+  // An empty override drops the key, as an empty URL-state value does.
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value) merged.set(key, value);
+    else merged.delete(key);
+  }
   const query = merged.toString();
   return `${origin}${pathname}${query ? `?${query}` : ''}${hash}`;
 }
