@@ -705,8 +705,8 @@ export function PowerXChartConfig({
           />
         </Field>,
       );
-      if (powerXRatedAvailable(selection.metric)) {
-        const ratedPinned = pinned.includes('rated');
+      const ratedPinned = pinned.includes('rated');
+      if (ratedPinned || powerXRatedAvailable(selection.metric)) {
         const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);
         cells.push(
           <Field

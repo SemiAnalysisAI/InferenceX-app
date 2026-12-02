@@ -86,6 +86,10 @@ describe('PowerXChartConfig', () => {
     expect(container.querySelector('[data-testid="powerx-pin-line"]')?.textContent).toContain(
       'Set by Decode GPUs',
     );
+    // Stored Input has no provisioned bound of its own; the role still shows it pinned off.
+    const input: PowerXSelection = { metric: 'y_measuredJPerInputToken', compare: 'none' };
+    expect(pressed(markup(input, 'decode'), 'powerx-compare-boundaries')).toEqual(['Off']);
+    expect(markup(input).querySelector('[data-testid="powerx-compare-boundaries"]')).toBeNull();
     const all = markup(facilityTotal);
     expect(pressed(all, 'powerx-boundary')).toEqual(['Facility']);
     expect(pressed(all, 'powerx-energy-per')).toEqual(['All tokens']);
