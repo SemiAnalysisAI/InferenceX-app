@@ -461,11 +461,7 @@ describe('GlobalFilterProvider context isolation', () => {
 function EngineSplitProbe() {
   const drafter = useSelectedDrafter();
   const setter = useSetSelectedModelDrafter();
-  return (
-    <span>
-      {drafter?.id ?? 'none'}|{setter ? 'split' : 'single'}
-    </span>
-  );
+  return <span>{`${drafter?.id ?? 'none'}|${setter ? 'split' : 'single'}`}</span>;
 }
 
 describe('GlobalFilterProvider engine split', () => {
