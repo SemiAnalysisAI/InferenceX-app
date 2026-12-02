@@ -241,13 +241,9 @@ describe('GPU comparison agentic point detail', () => {
       .should('contain.text', 'vLLM')
       .and('not.contain.text', 'SGLang');
     cy.contains('button', 'Jun 12, 2026').should('be.visible');
-    cy.get('[data-testid="engine-comparison-conflict-notice"] button[aria-expanded]')
-      .should('have.attr', 'aria-expanded', 'false')
-      .click();
+    // The popup is never collapsed: no expand toggle.
     cy.get('[data-testid="engine-comparison-conflict-notice"] button[aria-expanded]').should(
-      'have.attr',
-      'aria-expanded',
-      'true',
+      'not.exist',
     );
     // There is no way to show both engines on one SKU.
     cy.contains('button', 'Review comparison warning').should('not.exist');

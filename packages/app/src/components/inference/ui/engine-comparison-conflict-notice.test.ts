@@ -57,6 +57,15 @@ describe('EngineComparisonConflictNotice', () => {
       expect(toast?.className).toContain('bottom-4');
       expect(toast?.className).toContain('right-4');
       expect((toast as HTMLElement | null)?.dataset.chartFloatingNotice).toBe('');
+      // Opaque card like the other bottom-right toasts, always expanded.
+      expect(notices[0].className).toContain('bg-card');
+      expect(notices[0].querySelector('button[aria-expanded]')).toBeNull();
+      expect(notices[0].textContent).toContain(
+        describeEngineComparisonConflict(
+          { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
+          locale,
+        ),
+      );
       act(() => root.unmount());
     },
   );

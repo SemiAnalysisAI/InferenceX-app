@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom';
 
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 
 import {
   getBottomRightToastClearance,
@@ -23,7 +23,8 @@ import { FRAMEWORK_LABELS } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
-import { InlineNotice } from '@/components/ui/inline-notice';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/shared/utils';
 
 export type EngineComparisonConflictDetail =
   | { kind: 'blocked'; attempted: string; existing: string | null }
@@ -185,37 +186,68 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
   if (!state?.detail || !isFirst || typeof document === 'undefined') return null;
   const { detail, onDismiss, onCompare } = state;
 
+  const title = onCompare
+    ? locale === 'zh'
+      ? '同时显示前需确认'
+      : 'Confirm before showing both engines'
+    : TITLES[locale];
+  const action = onCompare
+    ? {
+        label: locale === 'zh' ? '查看对比提示' : 'Review comparison warning',
+        onClick: onCompare,
+      }
+    : undefined;
+
+  // Same card as the other bottom-right page toasts (BottomToast): opaque, always expanded.
   return createPortal(
     <div
-      className="fixed right-4 bottom-4 z-50 w-[min(28rem,calc(100vw-2rem))] shadow-lg"
+      className="fixed right-4 bottom-4 z-50 w-[min(24rem,calc(100vw-2rem))] sm:right-6 sm:bottom-6"
       style={{ bottom: stackedToastBottom(nudgeHeight) }}
       data-testid="engine-comparison-conflict-toast"
       data-chart-floating-notice=""
     >
-      <InlineNotice
-        testId="engine-comparison-conflict-notice"
-        tone="warning"
-        collapsible
-        icon={AlertTriangle}
-        title={
-          onCompare
-            ? locale === 'zh'
-              ? '同时显示前需确认'
-              : 'Confirm before showing both engines'
-            : TITLES[locale]
-        }
-        description={describeEngineComparisonConflict(detail, locale)}
-        onDismiss={onDismiss}
-        action={
-          onCompare
-            ? {
-                label: locale === 'zh' ? '查看对比提示' : 'Review comparison warning',
-                onClick: onCompare,
-              }
-            : undefined
-        }
-        className={className}
-      />
+      <div
+        data-testid="engine-comparison-conflict-notice"
+        role="status"
+        aria-live="polite"
+        className={cn(
+          'no-export relative flex items-start gap-2 rounded-xl border border-border/30 bg-card p-3 shadow-md',
+          className,
+        )}
+      >
+        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1 pr-6">
+          <p className="text-sm font-medium text-foreground">{title}</p>
+          <p className="text-xs text-muted-foreground">
+            {describeEngineComparisonConflict(detail, locale)}
+          </p>
+          {action && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              className="mt-1 self-end"
+              onClick={() => {
+                track('toast_action_clicked', { title, action_label: action.label });
+                action.onClick();
+              }}
+            >
+              {action.label}
+            </Button>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label={locale === 'zh' ? '关闭' : 'Dismiss'}
+          onClick={() => {
+            track('toast_dismissed', { title });
+            onDismiss();
+          }}
+          className="absolute top-1.5 right-1.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <X aria-hidden="true" className="size-3.5" />
+        </button>
+      </div>
     </div>,
     document.body,
   );
