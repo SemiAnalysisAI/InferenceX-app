@@ -59,6 +59,8 @@ export interface ResultsChartMetric {
 
 export const RESULTS_X_METRIC_KEYS = ['p50', 'gpus'] as const;
 export const RESULTS_Y_METRIC_KEYS = [
+  'usdPerClip',
+  'usdPerVideoSecond',
   'videoSecondsPerDollar',
   'videosPerGpuHour',
   'kjPerClip',
@@ -93,6 +95,36 @@ export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
 };
 
 export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
+  // The two units providers quote; `resultCell` models both, so the chart only reads them.
+  usdPerClip: {
+    label: { en: '$ per clip', zh: '每条视频成本 ($)' },
+    tierLabel: {
+      h: { en: '$ per clip (owned-GPU TCO)', zh: '每条视频的自有 GPU TCO 成本 ($)' },
+      r: { en: '$ per clip (GPU rental)', zh: '每条视频的 GPU 租金成本 ($)' },
+      u: { en: '$ per clip (your GPU rates)', zh: '按自定义 GPU 价格的每条视频成本 ($)' },
+      e: { en: '$ per clip (GPU electricity)', zh: '每条视频的 GPU 电费 ($)' },
+    },
+    unit: '',
+    better: 'lower',
+    digits: 3,
+    value: (cell, { basis }) => cell.cost[basis]?.perVideo ?? null,
+  },
+  usdPerVideoSecond: {
+    label: { en: '$ per second of video', zh: '每秒视频成本 ($)' },
+    tierLabel: {
+      h: { en: '$ per second of video (owned-GPU TCO)', zh: '每秒视频的自有 GPU TCO 成本 ($)' },
+      r: { en: '$ per second of video (GPU rental)', zh: '每秒视频的 GPU 租金成本 ($)' },
+      u: {
+        en: '$ per second of video (your GPU rates)',
+        zh: '按自定义 GPU 价格的每秒视频成本 ($)',
+      },
+      e: { en: '$ per second of video (GPU electricity)', zh: '每秒视频的 GPU 电费 ($)' },
+    },
+    unit: '',
+    better: 'lower',
+    digits: 4,
+    value: (cell, { basis }) => cell.cost[basis]?.perVideoSecond ?? null,
+  },
   videoSecondsPerDollar: {
     label: { en: 'Video-seconds per $1 TCO', zh: '每 1 美元 TCO 生成的视频秒数' },
     tierLabel: {

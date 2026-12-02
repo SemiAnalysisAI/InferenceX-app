@@ -115,6 +115,24 @@ describe('resultsChartSeries', () => {
     expect(energy.frontier.map((p) => p.y)).toEqual([200, 100, 50]);
   });
 
+  it('ranks $ per clip and $ per second of video with lower as better', () => {
+    const deployments = cells([fast, mid, slow]);
+    // H200 owns at $1.22 per GPU-hour: fast 4 × 1.22 / 400, mid 1.22 / 200, slow 2.44 / 300.
+    const [perSecond] = resultsChartSeries(deployments, selection({ y: 'usdPerVideoSecond' }));
+    expect(ids(perSecond.frontier)).toEqual(['fast:c1', 'mid:c1']);
+    expect(value(perSecond, 'fast:c1')).toBeCloseTo(0.0122, 9);
+    expect(value(perSecond, 'mid:c1')).toBeCloseTo(0.0061, 9);
+    expect(value(perSecond, 'slow:c1')).toBeCloseTo(0.008133, 6);
+    expect(perSecond.points.find((p) => p.cell.point.id === 'slow:c1')!.optimal).toBe(false);
+    // Every deployment makes the fixture's clips in the same wall time, so a clip costs its GPUs.
+    const [perClip] = resultsChartSeries(
+      deployments,
+      selection({ y: 'usdPerClip', optimal: true }),
+    );
+    expect(ids(perClip.points)).toEqual(['fast:c1', 'mid:c1']);
+    expect(value(perClip, 'fast:c1')! / value(perClip, 'mid:c1')!).toBeCloseTo(4, 9);
+  });
+
   it('keeps dominated deployments faded unless Optimal Only removes them', () => {
     const deployments = cells([fast, mid, slow]);
     const [all] = resultsChartSeries(deployments, selection());
@@ -186,10 +204,8 @@ describe('resultsChartSeries', () => {
       b200Point('sglang', 'sglang', 30),
       b200Point('vllm', 'vllm-omni', 40, { wallSeconds: 1 }),
     ];
-    const charted = chartedCells(
-      resultProjection(rated, DEFAULT_RESULTS_STATE),
-      DEFAULT_RESULTS_STATE,
-    );
+    const perDollar = { ...DEFAULT_RESULTS_STATE, yMetric: 'videoSecondsPerDollar' as const };
+    const charted = chartedCells(resultProjection(rated, perDollar), perDollar);
     expect(leadCell(rated, 'b200')?.id).toBe('vllm:c1');
     expect(
       leadCell(

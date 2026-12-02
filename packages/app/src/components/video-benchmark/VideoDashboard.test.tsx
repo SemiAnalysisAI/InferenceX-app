@@ -723,7 +723,7 @@ describe('VideoGenX Results', () => {
       },
     });
     expect(text('#video-results-chart-title')).toBe(
-      'MiniMax H3 Video-seconds per $1 of owned-GPU TCO vs. Median time to generate one clip',
+      'MiniMax H3 $ per clip (owned-GPU TCO) vs. Median time to generate one clip',
     );
     expect(get('#video-results-chart-title img').getAttribute('src')).toBe(
       '/logos/minimax-color.svg',
@@ -733,7 +733,11 @@ describe('VideoGenX Results', () => {
         'Median time to generate one 8 s clip at 24 fps (s)',
       ),
     );
-    // B200 reserves eight boards, but only the four participating boards are charged.
+    // B200 reserves eight boards, but only the four participating boards are charged: 20 clips
+    // in 1,561.7 s at 4 × $1.73 per hour.
+    await eventually(() => expect(Math.abs(plottedY('b200') - 0.1501)).toBeLessThan(5e-5));
+    await chooseOption('[data-testid="results-y-metric"]', 'Video-seconds per $1 of owned-GPU TCO');
+    await eventually(() => expect(searchParam('r_y')).toBe('videoSecondsPerDollar'));
     await eventually(() =>
       expect(Math.abs(plottedY('b200') - 400 / (4 * 1.73))).toBeLessThan(1e-9),
     );
@@ -755,11 +759,11 @@ describe('VideoGenX Results', () => {
     });
     await eventually(() =>
       expect(text('[data-testid="video-results-chart"] .y-axis-label')).toBe(
-        'Video-seconds per $1 of GPU rental',
+        '$ per clip (GPU rental)',
       ),
     );
     expect(text('#video-results-chart-title')).toBe(
-      'MiniMax H3 Video-seconds per $1 of GPU rental vs. Median latency per clip',
+      'MiniMax H3 $ per clip (GPU rental) vs. Median time to generate one clip',
     );
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect(hardwarePoints('a100')).toHaveLength(0);
@@ -780,17 +784,17 @@ describe('VideoGenX Results', () => {
     });
     await eventually(() =>
       expect(text('#video-results-chart-title')).toBe(
-        'MiniMax H3 Video-seconds per $1 of GPU electricity vs. Median latency per clip',
+        'MiniMax H3 $ per clip (GPU electricity) vs. Median time to generate one clip',
       ),
     );
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect(hardwarePoints('h100')).toHaveLength(0);
     expect(text('label[for="checkbox-h100"]')).toBe('H100 · no power measurement');
-    // Ten times the default $0.10 per kWh buys a tenth of the video.
+    // Ten times the default $0.10 per kWh makes each clip cost ten times as much.
     const atDefault = plottedY('b200');
     type(get('[data-testid="results-tco-kwh"]'), '{selectall}1');
     await eventually(() => expect(searchParam('r_kwh')).toBe('1'));
-    await eventually(() => expect(plottedY('b200')).toBeCloseTo(atDefault / 10, 6));
+    await eventually(() => expect(plottedY('b200')).toBeCloseTo(atDefault * 10, 6));
   });
 
   it('offers no cost tier that would leave every measured GPU without a rate', async () => {

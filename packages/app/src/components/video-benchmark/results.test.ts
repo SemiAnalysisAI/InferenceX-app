@@ -435,11 +435,15 @@ describe('VideoGenX results contract', () => {
     ).toMatchObject({
       deadlineSeconds: 120,
       xMetric: 'p50',
-      yMetric: 'videoSecondsPerDollar',
+      yMetric: 'usdPerClip',
       costBasis: 'participating',
       optimal: true,
       point: null,
     });
+    // The former default is now spelled out, so a link shared before the change still opens it.
+    const perDollar = { ...state(), yMetric: 'videoSecondsPerDollar' as const };
+    expect(parseResultsState('r_y=videoSecondsPerDollar')).toEqual(perDollar);
+    expect(resultsSearch(perDollar)).toBe('r_y=videoSecondsPerDollar');
   });
   it('shares the reader’s prices in the link and ignores one that is not a positive number', () => {
     const priced: ResultsState = {

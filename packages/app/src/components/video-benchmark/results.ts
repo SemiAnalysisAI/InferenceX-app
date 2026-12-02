@@ -93,7 +93,7 @@ export const DEFAULT_RESULTS_STATE: ResultsState = {
   kwhPrice: 0.1,
   unofficialRun: null,
   xMetric: 'p50',
-  yMetric: 'videoSecondsPerDollar',
+  yMetric: 'usdPerClip',
   costBasis: 'participating',
   optimal: true,
   point: null,

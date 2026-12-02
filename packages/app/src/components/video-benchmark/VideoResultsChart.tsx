@@ -60,7 +60,6 @@ import {
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
-  COST_BASIS,
   costTierName,
   plottedXMetric,
   resultsClip,
@@ -124,7 +123,6 @@ export const STRINGS = {
     reproduceLink: 'Reproduce',
     attention: (backend: string) => `${backend} attention`,
     concurrency: 'Concurrency',
-    perVideo: (basis: string) => `Cost per video (${basis})`,
     energy: 'Energy per clip',
     power: 'Avg board power',
     valid: 'Valid clips',
@@ -188,7 +186,6 @@ export const STRINGS = {
     reproduceLink: '复现',
     attention: (backend: string) => `${backend} 注意力`,
     concurrency: '并发数',
-    perVideo: (basis: string) => `每条视频成本（${basis}）`,
     energy: '每条视频能耗',
     power: '板卡平均功率',
     valid: '有效视频',
@@ -1139,7 +1136,6 @@ function ResultsChart({
       const { cell } = plot;
       const { point } = cell;
       const d = describe(plot);
-      const cost = cell.cost[state.costBasis];
       return (
         <>
           <PanelSetup
@@ -1195,10 +1191,6 @@ function ResultsChart({
                 value: reading(RESULTS_Y_METRICS[key].value(cell, selection)) ?? '—',
               })),
               { label: s.videoSecondsPerHour, value: n(point.videoSecondsPerHour, 0) },
-              {
-                label: s.perVideo(COST_BASIS[state.costTier][locale]),
-                value: cost ? usd(cost.perVideo) : '—',
-              },
             ]}
           />
           {point.runtime && <PanelRuntime label={s.runtime} value={point.runtime} />}
@@ -1431,7 +1423,7 @@ function ResultsChart({
     const d = panel.describe(sheetPoint);
     const cost = cell.cost[state.costBasis];
     const selection = { basis: state.costBasis, tier: state.costTier };
-    const perDollar = RESULTS_Y_METRICS.videoSecondsPerDollar;
+    const perSecond = RESULTS_Y_METRICS.usdPerVideoSecond;
     const playable = sheetPoint.clips && clipLink;
     const poster = clipLink?.posters[key];
     const src = clipLink?.media?.[key] ?? null;
@@ -1460,8 +1452,8 @@ function ResultsChart({
           ],
           [s.perClip, cost ? usd(cost.perVideo) : '—'],
           [
-            resultsMetricName(perDollar, locale, state.costTier),
-            reading(perDollar.value(cell, selection)) ?? '—',
+            resultsMetricName(perSecond, locale, state.costTier),
+            reading(perSecond.value(cell, selection)) ?? '—',
           ],
           [s.energy, kilojoules(cell.joulesPerClip) ?? '—'],
         ]}
@@ -1539,7 +1531,15 @@ function ResultsChart({
             }
           : { label: xLabel, tickCount: 6 }
       }
-      yAxis={{ label: yLabel, tickCount: 6 }}
+      yAxis={{
+        label: yLabel,
+        tickCount: 6,
+        // A log axis writes a tick below 1 with an SI prefix, and "60m" on a dollar axis reads as millions.
+        tickFormat:
+          yScale.type === 'log' && plotted.some((point) => point.y < 1)
+            ? (value) => figures(Number(value))
+            : undefined,
+      }}
       layers={layers}
       tooltip={tooltip}
       onRender={onRender}

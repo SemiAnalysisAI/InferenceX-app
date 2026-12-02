@@ -278,7 +278,7 @@ describe('VideoGenX view API', () => {
           : official.stored,
       ),
     );
-    const response = await GET(request('view=overview'));
+    const response = await GET(request('view=overview&r_y=videoSecondsPerDollar'));
     const body = await response.json();
     const clips = body.clipQuality.groups.flatMap((group: { clips: { pointId: string }[] }) =>
       group.clips.map((clip) => clip.pointId),
