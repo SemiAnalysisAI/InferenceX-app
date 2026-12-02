@@ -281,60 +281,36 @@ describe('PowerX tabs and share links', () => {
  * write-ups, including parameters the redesign replaced (`i_pcompare=all`, `i_pbpoint`).
  * Each one has to keep opening the chart it was copied from: the same tab, controls, series
  * and run. The rows are mocked, so the drawn lines are the mock's; the controls are the app's.
+ *
+ * One mocked run per row; a later row of the same day is a later run of that day.
  */
-interface Series {
-  model: 'dsv41flash' | 'glm5.3flash';
-  precision: 'fp4' | 'fp8';
-  hardware: string;
-  framework: string;
-  date: string;
-  runId: string;
-}
+const SERIES = (
+  [
+    ['dsv41flash', 'fp4', 'h100', 'vllm', '2026-11-06', '40457810253'],
+    ['dsv41flash', 'fp4', 'h200', 'vllm', '2026-11-09', '42341901521'],
+    ['dsv41flash', 'fp4', 'b200', 'vllm', '2026-11-05', '41894132869'],
+    ['dsv41flash', 'fp4', 'b300', 'vllm', '2026-11-10', '42108214901'],
+    ['dsv41flash', 'fp4', 'gb200', 'vllm', '2026-11-21', '44533350420'],
+    ['dsv41flash', 'fp4', 'gb300', 'vllm', '2026-11-10', '42241164555'],
+    ['dsv41flash', 'fp4', 'mi300x', 'vllm', '2026-11-20', '43350013915'],
+    ['dsv41flash', 'fp4', 'mi325x', 'vllm', '2026-11-20', '43067500375'],
+    ['dsv41flash', 'fp4', 'mi355x', 'vllm', '2026-11-21', '44689368479'],
+    ['dsv41flash', 'fp4', 'gb200', 'dynamo-vllm', '2026-11-13', '43142466340'],
+    ['glm5.3flash', 'fp8', 'h200', 'sglang', '2026-11-06', '42052004518'],
+    ['glm5.3flash', 'fp8', 'b200', 'sglang', '2026-11-06', '42051031914'],
+  ] as const
+).map(([model, precision, hardware, framework, date, runId]) => ({
+  model,
+  precision,
+  hardware,
+  framework,
+  date,
+  runId,
+}));
+type Series = (typeof SERIES)[number];
 
 const runUrl = (runId: string) =>
   `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${runId}/attempts/1`;
-
-const DSV41_VLLM: [hardware: string, date: string, runId: string][] = [
-  ['h100', '2026-11-06', '40457810253'],
-  ['h200', '2026-11-09', '42341901521'],
-  ['b200', '2026-11-05', '41894132869'],
-  ['b300', '2026-11-10', '42108214901'],
-  ['gb200', '2026-11-21', '44533350420'],
-  ['gb300', '2026-11-10', '42241164555'],
-  ['mi300x', '2026-11-20', '43350013915'],
-  ['mi325x', '2026-11-20', '43067500375'],
-  ['mi355x', '2026-11-21', '44689368479'],
-];
-const DISAGG: Series = {
-  model: 'dsv41flash',
-  precision: 'fp4',
-  hardware: 'gb200',
-  framework: 'dynamo-vllm',
-  date: '2026-11-13',
-  runId: '43142466340',
-};
-const GLM: Series = {
-  model: 'glm5.3flash',
-  precision: 'fp8',
-  hardware: 'h200',
-  framework: 'sglang',
-  date: '2026-11-06',
-  runId: '42052004518',
-};
-/** Listed oldest first within a day, so a later entry is a later run of that day. */
-const SERIES: Series[] = [
-  ...DSV41_VLLM.map(([hardware, date, runId]): Series => ({
-    model: 'dsv41flash',
-    precision: 'fp4',
-    hardware,
-    framework: 'vllm',
-    date,
-    runId,
-  })),
-  DISAGG,
-  GLM,
-  { ...GLM, hardware: 'b200', runId: '42051031914' },
-];
 
 /** [concurrency, P90 tok/s/user, W per GPU, output tok/s per GPU], from light to loaded. */
 const POINTS: [number, number, number, number][] = [
@@ -371,34 +347,21 @@ function pinnedRows(series: Series, gpus: number, disagg = false) {
     isl: null,
     osl: null,
     conc,
-    image: `${series.framework}:test`,
-    workers: null,
-    power_invalid_reasons: null,
     metrics: {
       pp: 1,
       dcp_size: 1,
       pcp_size: 1,
       p90_intvty: intvty * speed,
       p90_itl: 1 / (intvty * speed),
-      median_intvty: intvty * speed * 1.1,
-      median_itl: 1 / (intvty * speed * 1.1),
-      median_ttft: 0.4,
-      p90_ttft: 0.5,
-      median_e2el: 3,
       tput_per_gpu: outputTput * 100,
       output_tput_per_gpu: outputTput,
       input_tput_per_gpu: outputTput * 99,
       power_valid: 1,
       power_metric_schema_version: 2,
       avg_power_w: watts,
-      p75_power_w: watts * 1.2,
       p90_power_w: watts * 1.3,
       avg_total_gpu_power_w: watts * gpus * (disagg ? 2 : 1),
-      p90_total_gpu_power_w: watts * 1.3 * gpus * (disagg ? 2 : 1),
       joules_per_output_token: watts / outputTput,
-      joules_per_input_token: watts / (outputTput * 99),
-      joules_per_total_token: watts / (outputTput * 100),
-      joules_per_successful_query: (watts / outputTput) * 2000,
       ...(disagg
         ? {
             prefill_pp: 1,
@@ -414,7 +377,7 @@ function pinnedRows(series: Series, gpus: number, disagg = false) {
 }
 
 const ALL_ROWS = SERIES.flatMap((series) => {
-  if (series === DISAGG) return pinnedRows(series, 4, true);
+  if (series.framework === 'dynamo-vllm') return pinnedRows(series, 4, true);
   // An NVL72 tray holds four GPUs and a chassis eight; the H200 run also has a four-GPU topology.
   if (series.hardware.startsWith('gb')) return pinnedRows(series, 4);
   return series.hardware === 'h200' && series.framework === 'vllm'
@@ -429,20 +392,7 @@ const DB_MODEL: Record<string, Series['model']> = {
 
 function interceptPinnedRuns() {
   cy.intercept('GET', '/api/v1/availability/compact', {
-    body: availabilityBody(
-      ALL_ROWS.map((row) => ({
-        model: row.model,
-        isl: null,
-        osl: null,
-        precision: row.precision,
-        hardware: row.hardware,
-        framework: row.framework,
-        spec_method: row.spec_method,
-        disagg: row.disagg,
-        benchmark_type: row.benchmark_type,
-        date: row.date,
-      })),
-    ),
+    body: availabilityBody(ALL_ROWS),
   }).as('availability');
   // Like the API, a date returns each config's rows up to that day.
   cy.intercept('GET', '/api/v1/benchmarks*', (request) => {
@@ -468,8 +418,6 @@ function interceptPinnedRuns() {
       changelogs: runs.map((series) => ({
         workflow_run_id: series.runId,
         date: series.date,
-        base_ref: 'a'.repeat(40),
-        head_ref: 'b'.repeat(40),
         config_keys: [
           `${series.model}-${series.precision}-${series.hardware}-${series.framework}-agentic`,
         ],
@@ -487,7 +435,9 @@ function interceptPinnedRuns() {
 const DSV41 = 'g_model=DeepSeek-V4.1-Flash&i_seq=agentic-traces&i_prec=fp4';
 const EIGHT_GPU = 'Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=1|PCP=1|DPA=0|offload=off';
 const EIGHT_GPU_PARAM = encodeURIComponent(EIGHT_GPU);
-const NINE_VLLM = DSV41_VLLM.map(([hardware]) => `${hardware}_vllm`);
+const NINE_VLLM = SERIES.filter((series) => series.framework === 'vllm').map(
+  (series) => `${series.hardware}_vllm`,
+);
 const BOUNDARY_LINES = [
   '',
   '-v-gpu-provisioned',
