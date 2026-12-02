@@ -235,6 +235,7 @@ const renderPanelInline = (data: InferenceData[], overlayData: InferenceData[] =
     <PowerXSurfaceProvider>
       <CompareAtProbe />
       <PowerAnalysisPanels
+        breakdownView="area"
         data={data}
         overlayData={overlayData}
         xField="mean_tpot_intvty"
@@ -362,6 +363,7 @@ describe('PowerChipCompare legend highlight', () => {
     render(
       <PowerXSurfaceProvider>
         <PowerAnalysisPanels
+          breakdownView="area"
           data={[...sglang, ...vllm]}
           xField="mean_tpot_intvty"
           xLabel="Interactivity (output tok/s/user)"
@@ -514,6 +516,7 @@ const renderTouchInline = (data: InferenceData[], overlayData: InferenceData[] =
     <PowerXSurfaceProvider>
       <CompareAtProbe />
       <PowerAnalysisPanels
+        breakdownView="area"
         data={data}
         overlayData={overlayData}
         xField="mean_tpot_intvty"
@@ -618,6 +621,7 @@ describe('PowerAnalysisPanels on a single-digit tok/s/user sweep', () => {
         {/* ChartDisplay publishes the covered range: the default Compare at clamps into it. */}
         <CompareAtProbe range={[INTERACTIVITY[0], INTERACTIVITY.at(-1)!]} />
         <PowerAnalysisPanels
+          breakdownView="area"
           data={sweep}
           xField="mean_tpot_intvty"
           xLabel="Interactivity (output tok/s/user)"

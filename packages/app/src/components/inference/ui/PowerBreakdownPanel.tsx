@@ -2,7 +2,7 @@
 
 import * as d3 from 'd3';
 import { ChevronUp } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import {
   usePowerXCompareTarget,
@@ -28,7 +28,6 @@ import {
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { useIsCoarsePointer, useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useThemeColors } from '@/hooks/useThemeColors';
-import { useUrlState } from '@/hooks/useUrlState';
 import { useInferenceAnalyticsContext } from '@/components/inference/InferenceContext';
 import { track } from '@/lib/analytics/analytics';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -1573,7 +1572,8 @@ export default function PowerBreakdownPanel({
   onPinComparedPoint,
   onUnpinComparedPoint,
   role = 'all',
-  view: controlledView,
+  view,
+  onViewChange,
   highContrastKeys,
 }: {
   chartId: string;
@@ -1606,11 +1606,10 @@ export default function PowerBreakdownPanel({
   onUnpinComparedPoint?: (series: PowerBreakdownDisplaySeries) => void;
   /** The PowerX GPU role: off All GPUs each column's GPU segment splits by pool. */
   role?: PowerXRole;
-  /**
-   * PowerX layout: the chart style comes from the Breakdown toolbar's More, so the
-   * drill-down drops its own Stacked bars | Stacked area toggle.
-   */
-  view?: PowerBreakdownView;
+  /** The chart style (`i_pbview`), owned by ChartDisplay. */
+  view: PowerBreakdownView;
+  /** Off the PowerX layout, whose Chart Config sets it: the drill-down draws the toggle. */
+  onViewChange?: (next: PowerBreakdownView) => void;
   /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
   highContrastKeys?: string[];
 }) {
@@ -1620,15 +1619,6 @@ export default function PowerBreakdownPanel({
   const t = STRINGS[locale];
   const interactivity = useMemo(() => powerBreakdownInteractivity(xField), [xField]);
   const interactivityLabel = interactivity.fromChart && xLabel ? xLabel : t.xAxis;
-  const { getUrlParam, setUrlParams } = useUrlState();
-  // Stacked area by default: one chip's layers read as bands across load.
-  const [ownView, setView] = useState<PowerBreakdownView>(() =>
-    getUrlParam('i_pbview') === 'bars' ? 'bars' : 'area',
-  );
-  const view = controlledView ?? ownView;
-  useEffect(() => {
-    if (controlledView === undefined) setUrlParams({ i_pbview: ownView });
-  }, [controlledView, ownView, setUrlParams]);
   // PowerX counts IT only until Include facility is on; elsewhere the facility meter.
   const includeFacility = usePowerXIncludeFacility();
   const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
@@ -1840,14 +1830,14 @@ export default function PowerBreakdownPanel({
                 </SelectContent>
               </Select>
             </div>
-            {controlledView === undefined && (
+            {onViewChange && (
               <SegmentedToggle<PowerBreakdownView>
                 value={view}
                 ariaLabel={t.view}
                 testId="power-breakdown-view"
                 role="group"
                 onValueChange={(next) => {
-                  setView(next);
+                  onViewChange(next);
                   track('inference_power_breakdown_view_changed', { view: next });
                 }}
                 options={[

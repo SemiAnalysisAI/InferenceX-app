@@ -176,6 +176,7 @@ const mount = (
       <PowerXSurfaceProvider>
         <CompareAtProbe />
         <PowerAnalysisPanels
+          breakdownView="area"
           data={data}
           overlayData={overlayData}
           xField="mean_tpot_intvty"

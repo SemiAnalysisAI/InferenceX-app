@@ -47,6 +47,7 @@ export default function PowerAnalysisPanels({
   role = 'all',
   placement = 'after',
   breakdownView,
+  onBreakdownViewChange,
   highContrastKeys,
 }: {
   data: InferenceData[];
@@ -61,8 +62,9 @@ export default function PowerAnalysisPanels({
    * and decode pools; the modeled layers stay whole and aggregated chips stay listed.
    */
   role?: PowerXRole;
-  /** PowerX layout: the drill-down's chart style, chosen in the Breakdown toolbar's More. */
-  breakdownView?: PowerBreakdownView;
+  /** The drill-down's chart style, and its setter where the drill-down draws the toggle. */
+  breakdownView: PowerBreakdownView;
+  onBreakdownViewChange?: (next: PowerBreakdownView) => void;
   /**
    * `before`: the PowerX Where tab leads with the chip comparison (the answer),
    * and the boundary line chart follows as supporting detail.
@@ -226,6 +228,7 @@ export default function PowerAnalysisPanels({
               onCollapse={() => setCollapsed(true)}
               role={role}
               view={breakdownView}
+              onViewChange={onBreakdownViewChange}
               highContrastKeys={highContrastKeys}
               heading={
                 series

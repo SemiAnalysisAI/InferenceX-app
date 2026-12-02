@@ -105,6 +105,7 @@ describe('PowerX Include facility switch (mobile)', () => {
               <PowerXFacilitySwitch pues={pues} />
             </div>
             <PowerAnalysisPanels
+              breakdownView="area"
               data={points}
               xField="mean_tpot_intvty"
               xLabel="Interactivity (output tok/s/user)"

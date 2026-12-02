@@ -396,7 +396,8 @@ export default function ChartDisplay({
   const powerXT = usePowerXStrings();
   // URL-driven metric state differs between server and client; render PowerX chrome after mount.
   const [powerXMounted, setPowerXMounted] = useState(false);
-  // Breakdown's chart style (`i_pbview`), set in its Chart Config.
+  // Breakdown's chart style (`i_pbview`): set in Chart Config on the PowerX layout, in the
+  // drill-down elsewhere.
   const [powerXBreakdownView, setPowerXBreakdownView] = useState<PowerBreakdownView>(() =>
     readUrlParams().i_pbview === 'bars' ? 'bars' : 'area',
   );
@@ -1317,7 +1318,8 @@ export default function ChartDisplay({
                   xLabel={resolvedXLabel}
                   role={powerRole}
                   placement="before"
-                  breakdownView={powerXLayout ? powerXBreakdownView : undefined}
+                  breakdownView={powerXBreakdownView}
+                  onBreakdownViewChange={powerXLayout ? undefined : changePowerXBreakdownView}
                   highContrastKeys={highContrastKeys}
                 />
               );
