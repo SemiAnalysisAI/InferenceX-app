@@ -1,0 +1,65 @@
+.gta-street-scene {
+  position: absolute;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.gta-street-scene *,
+.gta-street-scene *::before,
+.gta-street-scene *::after {
+  pointer-events: none;
+}
+
+.gta-street-scene > img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  object-fit: contain;
+  filter: drop-shadow(1px 2px 2px #050908);
+}
+
+.gta-street-scene > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  visibility: hidden;
+  fill: none;
+  stroke: #ffe87e;
+  stroke-width: 1.5;
+}
+
+.gta-street-caption {
+  position: absolute;
+  width: max-content;
+  visibility: hidden;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid #e7c959;
+  border-inline-start-width: 3px;
+  border-radius: 4px;
+  background: #171612;
+  color: #fff9e8;
+  box-shadow: 0 2px 5px #0008;
+  font:
+    500 12px/1.3 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.gta-street-caption b {
+  display: block;
+  margin-block-end: 2px;
+  color: #ffe87e;
+  font-weight: 750;
+}
+
+.gta-street-scene[data-caption-ready='true'] > :is(svg, p) {
+  visibility: visible;
+}
+
+@media (forced-colors: active) {
+  .gta-street-scene {
+    display: none;
+  }
+}
