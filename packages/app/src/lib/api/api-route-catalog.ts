@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-fleet-view',
-    sourceSha256: '65baafc12ec4ca7fae242f5b3a8222a3037c3d91eff8f684bc1910e0f4993ffb',
+    sourceSha256: 'ec169649e6b5d96b4f535c221ca3b194d791b0276b497cb610bfc7e7452434dd',
   },
   {
     source: 'src/app/api/v1/views/gpu-metrics/route.ts',
@@ -139,7 +139,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: 'e0a3718b8b0b69e3cfd1fdfb6310a988d242236e290ab5a7a3219b555070e07b',
+    sourceSha256: '1efcb58b5f1fa8ca546291efd34aeb1dc23d1e23824c5ac21fb88be446f29360',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -1888,7 +1888,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '76b56239a53415f4e9c40e80dfcca7deaed35ed1d03e31ebe7bb097aa63ec50d',
+    sourceSha256: '6cd322f458188e140294c3228c374c40852cb052f21ee2d88c65ebd97455bbda',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

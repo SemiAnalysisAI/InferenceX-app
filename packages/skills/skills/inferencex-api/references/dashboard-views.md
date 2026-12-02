@@ -126,8 +126,9 @@ wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their engine, and
 whatever its speculative method. Rows from other engines (TokenSpeed, ATOM,
 TRT-LLM) appear on both graphs.
 
-The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`
-and `profit-estimator-per-gigawatt` views take `engine` (`sglang` or `vllm`),
+The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
+`profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`
+(`sglang` or `vllm`),
 default to `sglang` as the dashboard does, apply it to unofficial-run overlays
 too, and echo the resolved `params.engine` (`null` for other models, which
 reject the parameter). `/api/v1/benchmarks` and `/api/v1/pareto` accept the same

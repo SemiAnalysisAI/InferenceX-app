@@ -96,6 +96,36 @@ beforeEach(() => {
   mockUnofficial.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
 
+const kimiCalculatorRows = (
+  hardware: string,
+  framework: string,
+  extra: Partial<BenchmarkRow> = {},
+) =>
+  FIXTURE_ROWS.map((row) => ({
+    ...row,
+    model: 'kimik3.1',
+    hardware,
+    framework,
+    ...extra,
+  }));
+const ENGINE_RUN_URL = 'https://github.com/org/repo/actions/runs/999';
+const engineHardwareFor = async (query: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/calculator?model=Kimi-K3.1-Pro&sequence=1k/1k&unofficialrun=999${query}`,
+    ),
+  );
+  const body = await response.json();
+  return {
+    status: response.status,
+    engine: body.params?.engine,
+    param: body.param,
+    hardware: [
+      ...new Set((body.hardware ?? []).map((entry: { hwKey: string }) => entry.hwKey)),
+    ].toSorted(),
+  };
+};
+
 describe('GET /api/v1/views/calculator', () => {
   it('rejects an unknown mode with the allowed values', async () => {
     const response = await GET(
@@ -191,6 +221,53 @@ describe('GET /api/v1/views/calculator', () => {
     expect(entry.cost.total).toBeCloseTo(expected!.cost, 10);
     expect(entry.tpPerMw).toBeCloseTo(expected!.tpPerMw, 10);
     expect(entry.concurrency).toBe(expected!.concurrency);
+  });
+
+  describe('engine', () => {
+    beforeEach(() => {
+      mockGetLatestBenchmarks.mockResolvedValue([
+        ...kimiCalculatorRows('b200', 'vllm', { spec_method: 'mtp' }),
+        ...kimiCalculatorRows('h200', 'dynamo-sglang', { spec_method: 'draft_model' }),
+        ...kimiCalculatorRows('mi355x', 'tokenspeed', { spec_method: 'mtp' }),
+      ]);
+      mockUnofficial.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            ...kimiCalculatorRows('b300', 'vllm', { run_url: ENGINE_RUN_URL }),
+            ...kimiCalculatorRows('gb200', 'infera-sglang', { run_url: ENGINE_RUN_URL }),
+          ],
+          evaluations: [],
+        }),
+      );
+    });
+
+    it('defaults Kimi K3.1 Pro to the SGLang graph, official and overlay rows alike', async () => {
+      expect(await engineHardwareFor('')).toEqual({
+        status: 200,
+        engine: 'sglang',
+        param: undefined,
+        hardware: [
+          'gb200_infera-sglang',
+          'h200_dynamo-sglang_draft_model',
+          'mi355x_tokenspeed_mtp',
+        ],
+      });
+    });
+
+    it('keeps only vLLM and other engines for engine=vllm', async () => {
+      expect(await engineHardwareFor('&engine=vllm')).toEqual({
+        status: 200,
+        engine: 'vllm',
+        param: undefined,
+        hardware: ['b200_vllm_mtp', 'b300_vllm', 'mi355x_tokenspeed_mtp'],
+      });
+    });
+
+    it('rejects an unknown engine', async () => {
+      const result = await engineHardwareFor('&engine=trt');
+      expect(result.status).toBe(400);
+      expect(result.param).toBe('engine');
+    });
   });
 
   describe('chipBasis', () => {

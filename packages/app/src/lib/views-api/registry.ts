@@ -96,6 +96,7 @@ export const VIEW_QUERY_PARAMS = {
     'unofficialrun',
   ],
   fleet: [
+    'engine',
     'cache',
     'costProvider',
     'costType',
@@ -131,6 +132,7 @@ export const VIEW_QUERY_PARAMS = {
   ],
   'gpu-specs': ['format', 'metric'],
   historical: [
+    'engine',
     'chipBasis',
     'chart',
     'deployment',

@@ -183,8 +183,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'AgentX 延迟分位数为 p75 或 p90；CollectiveX 支持 p50、p95、p99。',
   ],
   engine: [
-    'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) never share a graph: sglang (default) or vllm. Keeps that engine’s rows plus rows from other engines, unofficial-run overlays included, and echoes the resolved params.engine (null for other models, which reject any value).',
-    '适用于 Kimi-K3.1-Pro，其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）不会出现在同一图表中：sglang（默认）或 vllm。保留该引擎的数据行以及其他引擎的数据行（包括非官方运行叠加数据），并在 params.engine 中返回解析后的取值（其他模型为 null，传入任何取值都会被拒绝）。',
+    'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) never share a graph: sglang (default) or vllm. Keeps that engine’s rows plus rows from other engines, unofficial-run overlays included, matching the dashboard graph for that engine (inference, calculators, Fleet Lifecycle and Historical Trends), and echoes the resolved params.engine (null for other models, which reject any value).',
+    '适用于 Kimi-K3.1-Pro，其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）不会出现在同一图表中：sglang（默认）或 vllm。保留该引擎的数据行以及其他引擎的数据行（包括非官方运行叠加数据），与仪表板中该引擎的图表一致（推理、计算器、Fleet Lifecycle 和 Historical Trends），并在 params.engine 中返回解析后的取值（其他模型为 null，传入任何取值都会被拒绝）。',
   ],
   tcoBasis: [
     'internal (default) or external. Applies the same configured owning/rental cost basis as the UI.',

@@ -9,6 +9,7 @@ import {
   buildRunInfo,
   drafterLines,
   resolveFilterSelection,
+  overlayOnlyDrafter,
   resolveMountedFilterRequest,
   getRequestedRunUrlParams,
   latestRunId,
@@ -283,5 +284,32 @@ describe('mounted filter request engine', () => {
 
   it('leaves the engine to the model default without g_engine', () => {
     expect(mounted({}).drafter).toBeNull();
+  });
+});
+
+const overlayEntry = (frameworks: string[], model = Model.Kimi_K3_1_Pro) => ({
+  model,
+  sequence: Scenario.AgenticTraces,
+  precisions: ['fp4'],
+  frameworks,
+});
+
+describe('overlayOnlyDrafter', () => {
+  it('opens the engine graph of an overlay that ran only that engine', () => {
+    expect(overlayOnlyDrafter([overlayEntry(['vllm'])], Model.Kimi_K3_1_Pro)).toBe('vllm');
+    expect(
+      overlayOnlyDrafter([overlayEntry(['infera-sglang', 'tokenspeed'])], Model.Kimi_K3_1_Pro),
+    ).toBe('sglang');
+  });
+
+  it('leaves the default when the overlay ran both engines, neither, or another model', () => {
+    expect(
+      overlayOnlyDrafter([overlayEntry(['vllm', 'dynamo-sglang'])], Model.Kimi_K3_1_Pro),
+    ).toBeNull();
+    expect(overlayOnlyDrafter([overlayEntry(['tokenspeed'])], Model.Kimi_K3_1_Pro)).toBeNull();
+    expect(
+      overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3_1_Pro),
+    ).toBeNull();
+    expect(overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3)).toBeNull();
   });
 });

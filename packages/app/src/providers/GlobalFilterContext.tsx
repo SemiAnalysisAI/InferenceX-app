@@ -17,6 +17,8 @@ import {
 import {
   DISPLAY_MODEL_TO_DB,
   type DrafterVariant,
+  engineFamilyOf,
+  modelDrafterVariants,
   resolveDrafterVariant,
   rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
@@ -419,6 +421,27 @@ export function resolveMountedFilterRequest({
   };
 }
 
+/**
+ * The engine variant an unofficial run's overlay belongs to when every one of its points for
+ * `model` runs a single variant's engine; null otherwise.
+ */
+export function overlayOnlyDrafter(
+  unofficialAvailable: readonly AvailableModelScenario[],
+  model: string,
+): string | null {
+  const variants = modelDrafterVariants(model);
+  if (variants.length === 0) return null;
+  const frameworks = unofficialAvailable
+    .filter((entry) => entry.model === model)
+    .flatMap((entry) => entry.frameworks ?? []);
+  const matched = new Set(
+    variants
+      .filter((v) => frameworks.some((fw) => engineFamilyOf(fw) === v.engineFamily))
+      .map((v) => v.id),
+  );
+  return matched.size === 1 ? [...matched][0]! : null;
+}
+
 export function modelDbKeys(model: string): string[] {
   return DISPLAY_MODEL_TO_DB[model] ?? [model];
 }
@@ -681,8 +704,14 @@ export function GlobalFilterProvider({
   initialRunDate,
   initialRunId,
   initialChipBasis,
+  engineSplit = true,
 }: {
   children: ReactNode;
+  /**
+   * Whether a model split by engine shows one engine's graph. Surfaces that chart every engine
+   * together (the compare pages) pass false so their dates and options cover every row.
+   */
+  engineSplit?: boolean;
   initialModel?: Model;
   initialScenario?: Scenario;
   initialPrecisions?: string[];
@@ -709,8 +738,8 @@ export function GlobalFilterProvider({
   // pass below, before paint, like the other filters; reading it here would mismatch on hydration.
   const [requestedDrafter, setRequestedDrafter] = useState<string | null>(null);
   const selectedDrafter = useMemo(
-    () => resolveDrafterVariant(selectedModel, requestedDrafter),
-    [selectedModel, requestedDrafter],
+    () => (engineSplit ? resolveDrafterVariant(selectedModel, requestedDrafter) : null),
+    [engineSplit, selectedModel, requestedDrafter],
   );
   useIsomorphicLayoutEffect(() => {
     if (!modelGatePending) setInferenceNavigationModel(selectedModel);
@@ -820,6 +849,17 @@ export function GlobalFilterProvider({
       availability ? drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter) : [],
     [availability, dbModelKeys, selectedDrafter],
   );
+
+  // An unofficial run that only ran one engine of a model split by engine opens that engine's
+  // graph, unless the link names one; otherwise its overlay would be filtered out of view.
+  const overlayEngineAppliedRef = useRef(false);
+  useEffect(() => {
+    if (overlayEngineAppliedRef.current || hasExplicitUrlParam('g_engine')) return;
+    const variant = overlayOnlyDrafter(unofficialAvailable, selectedModel);
+    if (variant === null) return;
+    overlayEngineAppliedRef.current = true;
+    setRequestedDrafter(variant);
+  }, [unofficialAvailable, selectedModel]);
 
   const availableModels = useMemo(
     () => resolveAvailableModels(availability, unofficialAvailable, featureGateUnlocked),

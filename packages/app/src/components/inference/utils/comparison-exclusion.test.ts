@@ -26,6 +26,14 @@ describe('isEngineGuardLifted', () => {
     expect(comparisonDefaultGroup(Scenario.AgenticTraces, true)).toBeNull();
   });
 
+  it('reads wrapped engines as vLLM or SGLang so the guard cannot be sidestepped', () => {
+    const exclusion = comparisonExclusion(Model.DeepSeek_V4_Pro, Scenario.AgenticTraces, false)!;
+    expect(exclusion.familyOf('b200_vllm-disagg')).toBe('vllm');
+    expect(exclusion.familyOf('b200_sglang-disagg_mtp')).toBe('sglang');
+    expect(exclusion.familyOf('b200_infera-sglang_mtp')).toBe('sglang');
+    expect(exclusion.groupOf('b200_vllm-disagg')).toBe(exclusion.groupOf('b200_vllm'));
+  });
+
   it('guards vLLM against SGLang on one SKU for speculative fixed-sequence keys too', () => {
     const exclusion = comparisonExclusion(Model.Kimi_K3_1_Pro, Scenario.EightK_OneK, false)!;
     expect(exclusion.familyOf('b300_vllm_mtp')).toBe('vllm');
