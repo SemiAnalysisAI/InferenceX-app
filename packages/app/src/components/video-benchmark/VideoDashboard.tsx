@@ -126,7 +126,7 @@ const STRINGS = {
     engine: 'Engine',
     bestEngine: 'Best',
     engineHelp:
-      'Best shows the lossless engine with the largest Pareto frontier area on each GPU. Lossy optimizations are never ranked.',
+      'Best shows the lossless engine with the largest Pareto frontier area on each GPU; a curve of two or more frontier points outranks a single point. Lossy optimizations are never ranked.',
     engineComparison: {
       title: 'Show Two Engines on the Same GPU?',
       description:
@@ -191,7 +191,8 @@ const STRINGS = {
     changed: '项已更改',
     engine: '引擎',
     bestEngine: '最优',
-    engineHelp: '「最优」显示每张 GPU 上 Pareto 前沿面积最大的无损引擎。有损优化不参与评选。',
+    engineHelp:
+      '「最优」显示每张 GPU 上 Pareto 前沿面积最大的无损引擎；前沿有两个及以上数据点的曲线优先于只有一个数据点的曲线。有损优化不参与评选。',
     engineComparison: {
       title: '在同一 GPU 上显示两个引擎？',
       description:

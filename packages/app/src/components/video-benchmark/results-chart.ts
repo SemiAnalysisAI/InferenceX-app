@@ -1,7 +1,8 @@
-import { frontierArea } from '@/components/inference/utils/best-series-per-sku';
+import { bestSeriesPerSkuOnce } from '@/components/inference/utils/best-series-per-sku';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
+import type { ParetoDirection } from '@/lib/charts/chart-utils';
 import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
-import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
+import { chipConfigKey, isQueueing, losslessTwin, runtimeKey, servingKey } from './deployment';
 import { engineSort } from './engines';
 import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
@@ -251,46 +252,51 @@ export function resultsHistorySeries(
     .toSorted(seriesOrder);
 }
 
-/** A hardware's official cells and a named run's cells are ranked apart. */
+/**
+ * A hardware's official cells and a named run's cells are ranked apart. Best per SKU cuts a
+ * point's SKU at the first dash of `hw`, so a channel never has one, as no hardware key does.
+ */
 const channelKey = (hardwareKey: string | null, overlay: boolean) =>
-  `${hardwareKey}${overlay ? '-overlay' : ''}`;
+  `${hardwareKey}${overlay ? '+overlay' : ''}`;
 
 const seriesKey = ({ point, overlay }: Pick<ResultCell, 'point' | 'overlay'>) =>
   `${point.hardwareKey}:${runtimeKey(point)}${overlay ? '-overlay' : ''}`;
 
+/** A runtime of one hardware and run channel in every precision. */
+const rankKey = ({ point, overlay }: Pick<ResultCell, 'point' | 'overlay'>) =>
+  `${channelKey(point.hardwareKey, overlay)}:${servingKey(point)}`;
+
+/** Best per SKU's direction for x's and y's better side: `upper_right` is low x, high y. */
+const PARETO_DIRECTIONS = {
+  lower: { higher: 'upper_right', lower: 'lower_left' },
+  higher: { higher: 'upper_left', lower: 'lower_right' },
+} as const satisfies Record<'lower' | 'higher', Record<'lower' | 'higher', ParetoDirection>>;
+
 /**
- * Each hardware's lossless runtime with the largest frontier area, per run channel:
- * InferenceX's best-series rule, so one engine is the default line per hardware.
- * As AgentX's Best per SKU, a runtime is scored on the frontier of its points in every
- * shown precision, and the winner draws one line per precision. Ties keep the earlier
- * runtime in display order.
+ * Each hardware's lossless runtime, per run channel, that AgentX's Best per SKU ranks first, so
+ * one engine is the default line per hardware. A runtime is scored on its points in every shown
+ * precision, and the winner draws one line per precision.
  */
-function bestPerHardware(
-  series: readonly ResultsChartSeries[],
-  selection: ResultsChartSelection,
-): ResultsChartSeries[] {
-  const maximizeX = RESULTS_X_METRICS[selection.x].better === 'higher',
-    maximizeY = RESULTS_Y_METRICS[selection.y].better === 'higher';
-  const runtimes = Map.groupBy(
-    series.toSorted(seriesOrder),
-    (item) =>
-      `${channelKey(item.hardwareKey, item.overlay)}:${[item.engine, ...item.optimizations].join('+')}`,
+function bestRuntimes(
+  plotted: readonly { point: ResultsChartPoint }[],
+  direction: ParetoDirection,
+): Set<string> {
+  return bestSeriesPerSkuOnce(
+    plotted.flatMap(({ point: { cell, x, y } }) =>
+      isLossy(cell.point)
+        ? []
+        : [
+            {
+              hw: channelKey(cell.point.hardwareKey, cell.overlay),
+              hwKey: rankKey(cell),
+              precision: precisionOf(cell.point),
+              x,
+              y,
+            },
+          ],
+    ),
+    direction,
   );
-  const best = new Map<string, { items: ResultsChartSeries[]; area: number }>();
-  for (const items of runtimes.values()) {
-    const channel = channelKey(items[0].hardwareKey, items[0].overlay);
-    const frontier =
-      items.length === 1
-        ? items[0].frontier
-        : globalParetoFrontier(
-            items.flatMap((item) => item.frontier),
-            maximizeX,
-            maximizeY,
-          );
-    const area = frontierArea(frontier, maximizeX, maximizeY);
-    if (area > (best.get(channel)?.area ?? -1)) best.set(channel, { items, area });
-  }
-  return [...best.values()].flatMap(({ items }) => items);
 }
 
 /**
@@ -306,14 +312,15 @@ export function resultsChartSeries(
   const x = RESULTS_X_METRICS[selection.x],
     y = RESULTS_Y_METRICS[selection.y];
   if (x.rankOn) return onAttributeAxis(cells, selection, x.rankOn);
-  const groups = Map.groupBy(plottedPoints(cells, selection), ({ point }) => seriesKey(point.cell));
-  const series = [...groups].map(([key, plotted]): ResultsChartSeries => {
-    const points = plotted.map(({ point }) => point);
+  const plotted = plottedPoints(cells, selection);
+  const groups = Map.groupBy(plotted, ({ point }) => seriesKey(point.cell));
+  const series = [...groups].map(([key, group]): ResultsChartSeries => {
+    const points = group.map(({ point }) => point);
     const frontier = globalParetoFrontier(points, x.better === 'higher', y.better === 'higher');
     for (const point of frontier) point.optimal = true;
     return {
       key,
-      hardwareKey: plotted[0].hardwareKey,
+      hardwareKey: group[0].hardwareKey,
       ...seriesRuntime(points[0].cell),
       overlay: points[0].cell.overlay,
       points: selection.optimal ? frontier : points,
@@ -323,7 +330,8 @@ export function resultsChartSeries(
   });
   const lossless = series.filter((item) => !item.lossy);
   const lossy = selection.lossy ? series.filter((item) => item.lossy) : [];
-  const shown = bestPerHardware(lossless, selection);
+  const best = bestRuntimes(plotted, PARETO_DIRECTIONS[x.better][y.better]);
+  const shown = lossless.filter((item) => best.has(rankKey(item.points[0].cell)));
   // A lossy line keeps the lossless line it is compared with, even where another engine leads.
   const pool = cells.map((cell) => cell.point);
   const twinKeys = new Set(

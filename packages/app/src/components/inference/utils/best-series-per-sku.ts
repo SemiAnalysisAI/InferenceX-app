@@ -3,6 +3,12 @@ import { isFrontierEligible, paretoMaximizesX } from '@/lib/charts/chart-utils';
 
 type Direction = 'upper_right' | 'upper_left' | 'lower_left' | 'lower_right';
 
+/** What ranking reads from a point. */
+type RankedPoint = Pick<
+  InferenceData,
+  'hw' | 'hwKey' | 'precision' | 'framework' | 'powerVariant' | 'x' | 'y'
+>;
+
 const MIN_CURVE_FRONTIER_POINTS = 2;
 
 export function baseSku(point: Pick<InferenceData, 'hw' | 'hwKey'>): string {
@@ -53,7 +59,7 @@ class SeriesIndex {
     return this.skuIds.size;
   }
 
-  of(point: InferenceData): number {
+  of(point: RankedPoint): number {
     const key = String(point.hwKey);
     let s = this.byKey.get(key);
     if (s === undefined) {
@@ -253,7 +259,7 @@ export function bestSeriesPerSku(
 }
 
 export function bestSeriesPerSkuOnce(
-  points: readonly InferenceData[],
+  points: readonly RankedPoint[],
   direction: Direction,
   precisions?: readonly string[],
 ): Set<string> {
