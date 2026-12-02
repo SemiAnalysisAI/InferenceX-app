@@ -14,10 +14,11 @@ import { figures } from './format';
 import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
 import { modelLabel } from './models';
+import { enginePeakMemoryMb } from './peak-memory';
 import { readPointArtifact } from './point-artifact';
 import { precisionOf } from './precision';
 import { resultMetadata } from './results';
-import { publishedReceipt } from './use-point-receipt';
+import { publishedCell } from './use-published-cell';
 
 const STRINGS = {
   en: {
@@ -126,7 +127,8 @@ function useFitPeaks(runs: readonly VideoPoint[], enabled: boolean) {
     Promise.all(
       missing.map(async (run) => {
         const saved = await readPointArtifact(run, null, controller.signal);
-        return [run.id, saved ? publishedReceipt(saved, run).peakMemoryMb : null] as const;
+        const stored = saved && publishedCell(saved, run);
+        return [run.id, stored ? enginePeakMemoryMb(stored.bundle, stored.cell) : null] as const;
       }),
     ).then(
       (read) => setPeaks((known) => new Map([...known, ...read])),

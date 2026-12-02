@@ -18,14 +18,17 @@ import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
-import { cardMemoryGb } from './peak-memory';
+import { cardMemoryGb, enginePeakMemoryMb } from './peak-memory';
 import { repeatability, repeatabilityRows } from './repeatability';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
 import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
-import type { TimeSplit } from './time-split';
-import { usePointReceipt } from './use-point-receipt';
+import { powerTrace } from './results-evidence';
+import { deploymentSettings, gpuLayout } from './settings';
+import { timeSplit, type TimeSplit } from './time-split';
+import { usePublishedCell } from './use-published-cell';
 import { ScrollFade } from './use-scroll-fade';
 import { cost, kwhText, reading } from './format';
+import VideoDeploymentConfig from './VideoDeploymentConfig';
 import { ResultsLines, resultsNumber as n } from './VideoResultsCharts';
 import styles from './results.module.css';
 
@@ -49,6 +52,7 @@ const STRINGS = {
     invalidPower: 'Invalid',
     notRecorded: 'Not recorded',
     telemetry: 'Telemetry',
+    configuration: 'Configuration',
     validity: 'Validity',
     sources: 'Sources',
     latency: 'Per-Clip Latency',
@@ -156,6 +160,7 @@ const STRINGS = {
     invalidPower: '无效',
     notRecorded: '未记录',
     telemetry: '遥测',
+    configuration: '配置',
     validity: '有效性',
     sources: '来源',
     latency: '单条视频延迟',
@@ -488,13 +493,25 @@ export default function VideoDeploymentDetail({
         : s.notRecorded;
   const measuredCounts = new Set(siblings.map((sibling) => sibling.point.participating));
   const failures = evidence?.failures ?? null;
-  const receipt = usePointReceipt(point, state.unofficialRun);
-  // Older History has no sample count, so only a recorded zero rules a trace out before the read.
-  const trace =
-    evidence?.powerValid === true && evidence.powerSamples !== 0
-      ? receipt
-      : ({ status: 'ready', samples: [] } as const);
-  const peakMb = receipt.status === 'ready' ? receipt.peakMemoryMb : null;
+  // History carries none of the power trace, the launch record, the peak memory and the time
+  // split: one artifact read supplies them all.
+  const read = usePublishedCell(point, state.unofficialRun);
+  const stored = read.status === 'ready' ? read.published : null;
+  const settings = useMemo(
+    () => stored && deploymentSettings(stored.bundle, stored.cell, point),
+    [stored, point],
+  );
+  // Older History has no sample count, so only a recorded zero rules a trace out.
+  const traced = evidence?.powerValid === true && evidence.powerSamples !== 0;
+  const samples = useMemo(
+    () => (traced && stored ? powerTrace(stored.bundle, stored.cell) : []),
+    [traced, stored],
+  );
+  const peakMb = useMemo(
+    () => (stored ? enginePeakMemoryMb(stored.bundle, stored.cell) : null),
+    [stored],
+  );
+  const time = useMemo(() => (stored ? timeSplit(stored.cell) : null), [stored]);
   const cardGb = cardMemoryGb(point.hardwareKey ?? '');
   const actionLabel = {
     run: s.actionRun,
@@ -573,8 +590,13 @@ export default function VideoDeploymentDetail({
                     if (!selected) onSelect(sibling);
                   }}
                 >
-                  {layoutLabel(sibling.point, locale)} · c={sibling.point.concurrency} ·{' '}
-                  {n(sibling.point.valid, 0)} {s.clips}
+                  {layoutLabel(
+                    sibling.point,
+                    locale,
+                    // Only the open cell's artifact is read, so only its CFG factor is known.
+                    selected && settings ? gpuLayout(settings).cfg : null,
+                  )}{' '}
+                  · c={sibling.point.concurrency} · {n(sibling.point.valid, 0)} {s.clips}
                 </Button>
               );
             })}
@@ -643,6 +665,9 @@ export default function VideoDeploymentDetail({
             <TabsTrigger value="telemetry" data-testid="results-detail-tab-telemetry">
               {s.telemetry}
             </TabsTrigger>
+            <TabsTrigger value="configuration" data-testid="results-detail-tab-configuration">
+              {s.configuration}
+            </TabsTrigger>
             <TabsTrigger value="validity" data-testid="results-detail-tab-validity">
               {s.validity}
             </TabsTrigger>
@@ -685,14 +710,14 @@ export default function VideoDeploymentDetail({
               </Panel>
               <Panel title={s.trace}>
                 <div data-testid="results-power-trace">
-                  {trace.status === 'ready' && trace.samples.length > 0 ? (
+                  {samples.length > 0 ? (
                     <ResultsLines
                       series={[
                         {
                           key: point.hardwareKey ?? '',
                           label: hardware,
                           color,
-                          points: trace.samples.map((sample) => ({
+                          points: samples.map((sample) => ({
                             x: sample.seconds,
                             y: sample.watts,
                           })),
@@ -703,7 +728,7 @@ export default function VideoDeploymentDetail({
                       yLabel="W"
                       width={phone ? 380 : 630}
                     />
-                  ) : trace.status === 'loading' ? (
+                  ) : traced && read.status === 'loading' ? (
                     // Holds the chart's canvas, so the panel does not grow when the trace arrives.
                     <Skeleton
                       className={phone ? 'aspect-[380/262] w-full' : 'aspect-[630/262] w-full'}
@@ -712,7 +737,7 @@ export default function VideoDeploymentDetail({
                     />
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      {trace.status === 'failed' ? s.traceFailed : s.notRecorded}
+                      {traced && read.status === 'failed' ? s.traceFailed : s.notRecorded}
                     </p>
                   )}
                 </div>
@@ -770,13 +795,13 @@ export default function VideoDeploymentDetail({
                 </ScrollFade>
               </Panel>
               <Panel title={s.split} note={s.latencyBoundary}>
-                {receipt.status === 'loading' ? (
+                {read.status === 'loading' ? (
                   <Skeleton className="h-11 w-32" />
-                ) : receipt.status === 'ready' && receipt.time ? (
-                  <TimeSplitBody time={receipt.time} color={color} s={s} />
+                ) : time ? (
+                  <TimeSplitBody time={time} color={color} s={s} />
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    {receipt.status === 'failed' ? s.memoryFailed : s.notRecorded}
+                    {read.status === 'failed' ? s.memoryFailed : s.notRecorded}
                   </p>
                 )}
               </Panel>
@@ -805,7 +830,7 @@ export default function VideoDeploymentDetail({
                 </p>
               </Panel>
               <Panel title={s.memory}>
-                {receipt.status === 'loading' ? (
+                {read.status === 'loading' ? (
                   <Skeleton className="h-11 w-32" />
                 ) : (
                   <div
@@ -814,7 +839,7 @@ export default function VideoDeploymentDetail({
                   >
                     <Stat
                       value={
-                        receipt.status === 'failed'
+                        read.status === 'failed'
                           ? s.memoryFailed
                           : peakMb === null
                             ? s.memoryMissing
@@ -834,6 +859,13 @@ export default function VideoDeploymentDetail({
               </Panel>
             </div>
             <p className="text-xs text-muted-foreground">{notMeasured}</p>
+          </TabsContent>
+          <TabsContent value="configuration" className="pt-2">
+            <VideoDeploymentConfig
+              status={read.status}
+              cell={stored?.cell ?? null}
+              settings={settings}
+            />
           </TabsContent>
           <TabsContent value="validity" className="flex flex-col gap-4 pt-2">
             <Panel title={s.identity}>
