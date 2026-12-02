@@ -145,6 +145,7 @@ const legendRows = () => $$('[data-testid="chart-legend"] li label').map((row) =
 const enter = (node: Element) => dispatch(node, new MouseEvent('mouseenter'));
 const leave = (node: Element) => dispatch(node, new MouseEvent('mouseleave'));
 const shape = (node: Element) => get('.visible-shape', node);
+const labelOf = (point: Element) => get<SVGTextElement>('.point-label', point);
 const openPoint = async (hardware: string, overlay = false) => {
   click(
     await eventually(() =>
@@ -386,8 +387,14 @@ describe('VideoGenX Results', () => {
     expect(points(overlay)).toHaveLength(0);
   });
 
-  it('names the latency in the zh hover card, where the GPU axis title does not', async () => {
-    await mount({ pathname: '/zh/vgx', search: '?r_x=gpus&r_y=videosPerGpuHour' });
+  it('names the latency and its sample in the zh hover card, where the GPU axis title does not', async () => {
+    await mount({
+      pathname: '/zh/vgx',
+      search: '?r_x=gpus&r_y=videosPerGpuHour',
+      edit: (observation) => {
+        observation.results = evidence(observation);
+      },
+    });
     enter(
       await eventually(() =>
         get('[data-testid="video-results-chart"] .dot-group[data-hardware="b200"]'),
@@ -395,6 +402,51 @@ describe('VideoGenX Results', () => {
     );
     await eventually(() =>
       expect(text('[data-chart-tooltip="video-results-chart"]')).toContain('中位耗时 (s)'),
+    );
+    expect(text('[data-chart-tooltip="video-results-chart"] [data-clip-sample]')).toBe(
+      '20 条视频：70.0–79.5 s',
+    );
+  });
+
+  it('labels every line’s points with their GPU counts and says what a median summarises', async () => {
+    await mount({
+      edit: (observation) => {
+        observation.results = evidence(observation);
+        // H100 lost two clips, so its median is of 18.
+        if (observation.hardware.includes('H100')) {
+          observation.valid = 18;
+          observation.failed = 2;
+          observation.results.latencies = observation.results.latencies!.slice(0, 18);
+        }
+      },
+      editPage: (page) => {
+        b200Frontier(page);
+      },
+    });
+    await eventually(() => expect(hardwarePoints('b200')).toHaveLength(4));
+    // The unit is named once per line, on its fewest GPUs.
+    expect(
+      hardwarePoints('b200')
+        .map((point) => labelOf(point).textContent)
+        .toSorted(),
+    ).toEqual(['1 GPU', '2', '4', '8']);
+    // A line nobody hovers or plays shows its label too.
+    const h200 = hardwarePoints('h200')[0];
+    expect(Object.hasOwn(h200.dataset, 'clipRole')).toBe(false);
+    await eventually(() => expect(labelOf(h200).style.display).toBe(''));
+    expect(labelOf(h200).textContent).toBe('4 GPU');
+    const h100 = hardwarePoints('h100')[0];
+    const sample = '[data-chart-tooltip="video-results-chart"] [data-clip-sample]';
+    enter(hardwarePoints('b200')[0]);
+    await eventually(() => expect(text(sample)).toBe('70.0 to 79.5 s across 20 clips'));
+    leave(hardwarePoints('b200')[0]);
+    enter(h100);
+    await eventually(() => expect(text(sample)).toBe('70.0 to 78.5 s across 18 valid clips of 20'));
+    click(shape(h100));
+    await eventually(() =>
+      expect(text('[data-testid="point-details-panel"]')).toContain(
+        'Min to max70.0 to 78.5 s across 18 valid clips of 20',
+      ),
     );
   });
 

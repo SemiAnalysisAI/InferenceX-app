@@ -118,6 +118,10 @@ export const STRINGS = {
     latencyClip: (seconds: number, fps: number) =>
       `Time to generate one ${seconds} s clip at ${fps} fps`,
     median: 'Median',
+    minToMax: 'Min to max',
+    clips: (valid: number, scheduled: number) =>
+      valid < scheduled ? `${valid} valid clips of ${scheduled}` : `${valid} clips`,
+    clipTimes: (min: string, max: string, clips: string) => `${min} to ${max} s across ${clips}`,
     throughputCost: 'Throughput and Cost',
     powerSection: 'Power',
     deployment: 'Deployment',
@@ -181,6 +185,10 @@ export const STRINGS = {
     latency: '生成一条视频的耗时',
     latencyClip: (seconds: number, fps: number) => `生成一段 ${seconds} 秒、${fps} fps 视频的耗时`,
     median: '中位',
+    minToMax: '最短至最长',
+    clips: (valid: number, scheduled: number) =>
+      valid < scheduled ? `${scheduled} 条视频中 ${valid} 条有效` : `${valid} 条视频`,
+    clipTimes: (min: string, max: string, clips: string) => `${clips}：${min}–${max} s`,
     throughputCost: '吞吐与成本',
     powerSection: '功耗',
     deployment: '部署',
@@ -664,6 +672,22 @@ function deploymentText(point: DetailPoint, replicas: string | null, s: Strings)
       .filter(Boolean)
       .join(' · ') || s.notRecorded
   );
+}
+
+/**
+ * What a point's median summarises: its fastest and slowest clip and how many were timed, with a
+ * shortfall from the scheduled clips said. Null when neither is known.
+ */
+function sampleLine(point: DetailPoint, s: Strings): string | null {
+  const { valid, scheduled } = point;
+  if (valid === null || scheduled === null) return null;
+  const times = point.results?.latencies;
+  const clips = s.clips(valid, scheduled);
+  return times?.length
+    ? s.clipTimes(times[0].toFixed(1), times.at(-1)!.toFixed(1), clips)
+    : valid < scheduled
+      ? clips
+      : null;
 }
 
 /** How the point ran: one row of short facts, then the deployment layout on its own line. */
@@ -1171,6 +1195,7 @@ function ResultsChart({
       const { cell } = plot;
       const { point } = cell;
       const d = describe(plot);
+      const sample = sampleLine(point, s);
       return (
         <>
           <PanelSetup
@@ -1191,6 +1216,7 @@ function ResultsChart({
             title={clip ? s.latencyClip(clip.seconds, clip.fps) : s.latency}
             rows={[
               { label: s.median, value: unit(reading(point.p50) ?? '—', 's') },
+              ...(sample ? [{ label: s.minToMax, value: sample }] : []),
               {
                 label: s.meets(n(state.deadlineSeconds)),
                 value:
@@ -1274,9 +1300,18 @@ function ResultsChart({
           ]
             .filter(Boolean)
             .join(' · '),
-          body: hint
-            ? `<div data-clip-hint style="font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${hint}</div>`
-            : undefined,
+          // The sample sits under the median it qualifies, ahead of the click hint.
+          body:
+            [
+              ['data-clip-sample', sampleLine(point, s)],
+              ['data-clip-hint', hint],
+            ]
+              .map(([slot, line]) =>
+                line
+                  ? `<div ${slot} style="font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${line}</div>`
+                  : '',
+              )
+              .join('') || undefined,
         });
       },
       details: (plot, _isOverlay, close) => {
