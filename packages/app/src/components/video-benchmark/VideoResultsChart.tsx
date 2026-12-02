@@ -1328,8 +1328,12 @@ function ResultsChart({
       : hardwareLabel(key);
   };
   const lossySeries = series.filter((item) => item.lossy);
+  // Hardware without a run comes last; a hidden GPU keeps its row, so no row moves under the pointer.
   const legendItems: CommonLegendItemProps[] = roster
-    .toSorted((a, b) => hardwareSort(a) - hardwareSort(b))
+    .toSorted(
+      (a, b) =>
+        Number(measured.has(b)) - Number(measured.has(a)) || hardwareSort(a) - hardwareSort(b),
+    )
     .map((key) =>
       measured.has(key)
         ? {
@@ -1538,6 +1542,7 @@ function ResultsChart({
           <ChartLegend
             variant="sidebar"
             legendItems={legendItems}
+            disableActiveSort
             onItemRemove={toggle}
             onItemHover={spotlightHardware}
             onItemHoverEnd={() => spotlightHardware(null)}

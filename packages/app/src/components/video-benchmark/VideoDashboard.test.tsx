@@ -140,6 +140,7 @@ const centre = (point: Element) => {
   )!.groups!;
   return { clientX: Number(x), clientY: Number(y) };
 };
+const legendRows = () => $$('[data-testid="chart-legend"] li label').map((row) => row.textContent);
 const enter = (node: Element) => dispatch(node, new MouseEvent('mouseenter'));
 const leave = (node: Element) => dispatch(node, new MouseEvent('mouseleave'));
 const shape = (node: Element) => get('.visible-shape', node);
@@ -1126,6 +1127,16 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(text(tooltip)).toContain('H100'));
     dispatch(h100, new MouseEvent('click', centre(h200)));
     await eventually(() => expect(text('[data-testid="point-details-panel"]')).toContain('H200'));
+  });
+
+  it('keeps every legend row in place when a GPU is hidden', async () => {
+    await mount();
+    const order = ['B200', 'H200', 'H100', 'MI355X · no matched run'];
+    await eventually(() => expect(legendRows()).toEqual(order));
+    toggleHardware('b200');
+    await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
+    // B200's row stays first, so the pointer that hid it does not land on H200's.
+    expect(legendRows()).toEqual(order);
   });
 
   it('pulses playable points until the first clip is picked', async () => {
