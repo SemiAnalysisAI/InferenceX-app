@@ -80,6 +80,7 @@ import { optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingLine } from './scaling';
 import VideoDeploymentDetail from './VideoDeploymentDetail';
 import VideoFitMatrix from './VideoFitMatrix';
+import VideoQuickAnswers from './VideoQuickAnswers';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
 import VideoResultsClips from './VideoResultsClips';
@@ -721,6 +722,22 @@ export default function VideoDashboard({
           resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
           `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
         );
+  // Chip config history plots one deployment's runs, which do not compete.
+  const caption = (
+    <>
+      {heading}
+      {!chipHistory && (
+        <VideoQuickAnswers
+          series={plotSeries}
+          hidden={hidden}
+          tier={state.costTier}
+          colorFor={colorFor}
+          playing={stagePair.playing}
+          onSelect={pickClip}
+        />
+      )}
+    </>
+  );
 
   const costContext = (
     <VideoCostContext
@@ -1327,7 +1344,7 @@ export default function VideoDashboard({
               ) : view === 'table' && !firstLoad ? (
                 <div>
                   {/* As the chart's caption, so a phone's chart buttons stay under the title. */}
-                  <figcaption>{heading}</figcaption>
+                  <figcaption>{caption}</figcaption>
                   <VideoResultsTable
                     series={drawnSeries}
                     state={state}
@@ -1357,7 +1374,7 @@ export default function VideoDashboard({
                   clipLink={clipLink}
                   loading={firstLoad}
                   phone={phone}
-                  heading={heading}
+                  heading={caption}
                   lossyNote={
                     <LossyQualityHint
                       pair={lossyPair}
