@@ -699,9 +699,12 @@ export function GlobalFilterProvider({
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
-  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(() =>
-    hasExplicitUrlParam('g_engine') ? getUrlParam('g_engine') || null : null,
-  );
+  // Server renders carry no URL params, so a shared g_engine applies after mount, as the other
+  // navigation params do; reading it during the first render would mismatch on hydration.
+  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasExplicitUrlParam('g_engine')) setRequestedDrafter(getUrlParam('g_engine') || null);
+  }, [getUrlParam]);
   const selectedDrafter = useMemo(
     () => resolveDrafterVariant(selectedModel, requestedDrafter),
     [selectedModel, requestedDrafter],
