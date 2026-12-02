@@ -171,7 +171,7 @@ describe('PowerX measured power timeline', () => {
     // Read the server redirect itself: once the page hydrates, the URL-state writer may drop
     // defaults such as g_model, so the address bar is not a stable place to check the query.
     cy.request({ url: `/powerx${query}`, followRedirect: false }).then((response) => {
-      expect(response.status).to.be.oneOf([301, 302, 307, 308]);
+      expect(response.status).to.eq(308);
       const target = new URL(String(response.headers.location), 'http://localhost');
       expect(target.pathname).to.eq('/pwx');
       expect(target.search).to.eq(query);

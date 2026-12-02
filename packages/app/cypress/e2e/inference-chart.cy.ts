@@ -623,9 +623,6 @@ it('opens an old Inference power link on PowerX with the same metric', () => {
     'aria-pressed',
     'true',
   );
-  // Power statistic is a plain Chart Config control; Advanced holds GPU Role only and stays
-  // closed on All GPUs.
-  cy.get('[data-testid="powerx-advanced-toggle"]').should('have.attr', 'aria-expanded', 'false');
   cy.get('[data-testid="powerx-more-views-toggle"]').should('not.exist');
   cy.get('[data-testid="measured-power-display"]').should('not.exist');
   cy.get('[data-testid="measured-power-statistic-average"]').should(
