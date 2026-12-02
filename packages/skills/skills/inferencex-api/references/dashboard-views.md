@@ -1143,7 +1143,7 @@ identity and filters and never fills missing output duration.
 
 `view=overview` returns `clipQuality: { status, groups }`. The status describes
 artifact-read coverage (`ready`, `partial`, `unavailable`), not quality. Every group
-retains scope, prompt, seed and nullable take; each clip retains hardware, point/slot/case/media
+retains prompt, seed and take; each clip retains hardware, point/slot/case/media
 identity, nullable `quality` and nullable `unscored`. The UI uses this same matching projection. All
 groups are returned, so the case picker is presentation-only.
 
@@ -1172,24 +1172,6 @@ sealed pairs under its existing gate, without publishing or approving them. Priv
 filesystem paths, raw decoder error text and reference arrays are excluded.
 
 中文：overview 的 `clipQuality` 与界面共用逐条视频匹配投影，返回全部用例组；status 仅表示产物读取覆盖情况，不是质量结论。缺失配对为 null；有证据时保留候选与参考各自的完整身份、原始计划哈希及 scorer 版本。评分器未比较的视频返回 `unscored: { reason, fields }`，原因为 invalid_candidate、checksum_mismatch、no_reference、settings_mismatch（附不一致的计划或用例字段），评分器无法读取产物时为 unreadable。已发布的配对来自 InferenceX Video Quality 工作流上传的可信 h3-quality 产物，在发布时一次性附加，参考视频 url 指向公开 release MP4 的已存副本。History 中没有的指定运行实时读取配对和未评分原因，不含媒体，因此视频与参考 url 为空。PSNR 使用全部解码 RGB24 像素和帧。measured 返回有限 dB 值；identical 表示完全一致、PSNR 为 null；incompatible 保留安全的检查字段并隐藏数值。质量仍为 unjudged、releaseQualified=false，不设合格阈值或样本组均值。参考视频独立同步播放，不冒充硬件 serving 结果。CSV 不包含逐条质量汇总；开发回放不会发布或批准附件，本机路径、原始解码错误及参考数组不对外返回。
-
-Groups use `scope: ci | matched-noise-diagnostic`. A local diagnostic attachment
-adds separately sealed native rerun videos and scores; it does not replace the
-original CI clips or quality attachment. Diagnostic `take`, `pointId` and `slotId`
-are null. `contextPointId` and quality `origin` identify the original CI context;
-quality `candidate` identifies the new native run, receipt, media, runtime, noise
-and topology. Never join the diagnostic media to the original CI performance
-point to fill latency, energy or cost. No diagnostic contributes to History,
-performance projections, sample-floor counts or publication approval.
-
-The case picker defaults to the labelled diagnostic when present and retains all
-CI choices; all groups remain in the API. Native receipt checks require matching
-captured video/audio noise, complete schedules and the required candidate topology
-and effective settings. The App verifies sealed receipt claims and MP4 bytes,
-not remote tensor files. Missing hardware remains absent. These descriptive PSNR
-scores do not establish a quality pass or isolate a hardware effect.
-
-中文：scope 区分原 CI 视频与 matched-noise-diagnostic。诊断使用独立封存的新 native 视频和得分，不替换原媒体或质量附件。诊断的 take、pointId、slotId 为 null；contextPointId 和 origin 仅记录原 CI 上下文，candidate 记录新运行、回执、媒体、runtime、噪声和拓扑身份。不得把诊断媒体关联到原性能点来补齐延迟、能耗或成本；诊断不计入 History、性能投影、样本下限或发布批准。存在诊断时，用例选择器默认展示该选项并保留全部 CI 选项，API 始终返回全部组。App 校验封存回执和 MP4 字节，不读取远端张量；缺失硬件保持为空，PSNR 不代表质量合格或单独的硬件因果结论。
 
 Play/pause, scrub time, clip/difference rendering, theme, and expand controls are
 presentation-only exclusions. Media is read through the existing published-only
