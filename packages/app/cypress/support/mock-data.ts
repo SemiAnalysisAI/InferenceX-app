@@ -232,6 +232,8 @@ export function createMockInferenceContextValues(
     storedYAxisMetric: 'y_tpPerGpu',
     storedPowerCompare: 'none' as const,
     powerRole: 'all' as const,
+    storedPowerRole: 'all' as const,
+    powerRoleSplit: true,
     setPowerRole: namedStub('setPowerRole'),
     quickFilters: { vendors: [], frameworks: [], deployment: [], spec: [], power: [] },
     availableQuickFilters: { vendors: [], frameworks: [], deployment: [], spec: [], power: [] },

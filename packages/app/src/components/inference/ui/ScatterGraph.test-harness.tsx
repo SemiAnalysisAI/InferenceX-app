@@ -136,6 +136,8 @@ export function baseInferenceState() {
     selectedPrecisions: ['fp8'],
     selectedYAxisMetric: 'y',
     powerRole: 'all' as const,
+    storedPowerRole: 'all' as const,
+    powerRoleSplit: true,
     tokenRevenuePriceSource: 'normalized' as const,
     tokenRevenuePricing: {
       source: 'normalized' as const,

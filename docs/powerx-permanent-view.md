@@ -307,6 +307,13 @@ pool telemetry (aggregated serving: every GPU does both) are listed as aggregate
 carries the GPU's label pill: Prefill vs decode shows one pill per GPU on the prefill line,
 and the dashed and dotted line styles in the legend name the pools.
 
+When no row of the selection has pool telemetry (`powerRoleSplit` in `InferenceContext`,
+`hasPowerRoleData` over the official and unofficial-run rows), the three role options are
+disabled and `PowerXRoleNoData` under the control says why and links the models with
+prefill/decode results. A role picked earlier or carried by a link stays in `i_role`
+(`storedPowerRole`) while every view draws All GPUs, and applies again on a selection that
+splits.
+
 The views API takes the same control as `role` on `GET /api/v1/views/inference`
 (`lib/views-api/power-role.ts`: `resolvePowerRoleParams`, `powerRolePoints`), echoes
 `params.role` and the pinned `params.metric`, tags `series[].powerRole`, and lists aggregated

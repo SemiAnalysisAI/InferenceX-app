@@ -247,11 +247,15 @@ describe('PowerX tabs and share links', () => {
   it('opens old GPU role links on the matching tab and role, and rewrites the address', () => {
     visitChart('&i_metric=y_measuredAvgPower&i_pcompare=roles');
     expectTab('breakdown');
-    cy.get('[data-testid="powerx-role-split"]').should('have.attr', 'aria-pressed', 'true');
     cy.location('search').should('contain', 'i_role=split').and('not.contain', 'roles');
     visitChart('&i_metric=y_measuredDecodeJPerOutputToken');
     expectTab('energy');
-    cy.get('[data-testid="powerx-role-decode"]').should('have.attr', 'aria-pressed', 'true');
+    cy.location('search').should('contain', 'i_role=decode');
+    // These rows run aggregated, so the role keeps its place in the link and All GPUs is drawn.
+    cy.get('[data-testid="powerx-role-all"]').should('have.attr', 'aria-pressed', 'true');
+    cy.get('[data-testid="powerx-role-decode"]').should('be.disabled');
+    cy.get('[data-testid="powerx-role-no-data"]').should('contain.text', 'Showing All GPUs.');
+    cy.get('[data-testid="scatter-graph"] path.roofline-path').should('exist');
   });
 
   it('reads Compare at from i_at on Breakdown, defaults to 80 and writes a preset back', () => {

@@ -191,11 +191,6 @@ const PowerXChartConfig = dynamic(() =>
 const PowerXViewTabs = dynamic(() =>
   import('@/components/inference/powerx/PowerXChartConfig').then((module) => module.PowerXViewTabs),
 );
-const PowerXRoleNoData = dynamic(() =>
-  import('@/components/inference/powerx/PowerXRoleNoData').then(
-    (module) => module.PowerXRoleNoData,
-  ),
-);
 
 type InferenceViewMode = 'chart' | 'table';
 
@@ -379,6 +374,8 @@ export default function ChartDisplay({
     storedYAxisMetric,
     storedPowerCompare,
     powerRole,
+    storedPowerRole,
+    powerRoleSplit,
     tokenBasis,
     highContrast,
   } = useInferenceDisplay();
@@ -1548,9 +1545,6 @@ export default function ChartDisplay({
                               chipBasis={readOnlyChipBasisControl}
                             />
                           )}
-                          {powerXLayout && powerXMounted && powerXVisibleRows && powerXTab && (
-                            <PowerXRoleNoData role={powerRole} points={powerXVisibleRows} />
-                          )}
                           {!powerXSurface && (
                             <>
                               {/* One caption line for the power method: boundary, then the modeled-
@@ -1839,7 +1833,8 @@ export default function ChartDisplay({
                             <PowerXChartConfig
                               selection={powerXSelection}
                               onSelectionChange={setPowerXSelection}
-                              role={powerRole}
+                              role={storedPowerRole}
+                              roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               slots={slots}
                               breakdown={{

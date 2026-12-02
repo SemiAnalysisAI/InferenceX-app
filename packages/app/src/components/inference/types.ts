@@ -440,8 +440,12 @@ export interface InferenceDisplayContextType {
   /** The user's own metric and compare, kept while a GPU role pins the drawn pair. */
   storedYAxisMetric: string;
   storedPowerCompare: PowerCompare;
-  /** PowerX GPU role (`i_role`); always `all` off PowerX. */
+  /** The PowerX GPU role the charts draw; always `all` off PowerX and when no row splits. */
   powerRole: PowerXRole;
+  /** The picked role (`i_role`), kept while the selection has no prefill/decode split. */
+  storedPowerRole: PowerXRole;
+  /** Whether a row of the selection carries per-pool telemetry, so a role can draw. */
+  powerRoleSplit: boolean;
   isLegendExpanded: boolean;
   hideNonOptimal: boolean;
   showPointLabels: boolean;

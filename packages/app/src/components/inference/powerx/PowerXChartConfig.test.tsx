@@ -14,14 +14,22 @@ mock.module('@/hooks/useMediaQuery', () => ({
 }));
 mock.module('@/components/inference/InferenceContext', () => ({
   useInferenceAnalyticsContext: () => ({}),
+  useInferenceFilters: () => ({
+    selectedModel: 'DeepSeek-V4-Pro',
+    selectedSequence: '8k/1k',
+    selectedPrecisions: ['fp4'],
+  }),
+  useInferenceData: () => ({ availableModels: [] }),
+  useInferenceActions: () => ({ setSelectedModel: vi.fn() }),
 }));
+mock.module('@/hooks/api/use-availability', () => ({ useAvailability: () => ({}) }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 import { PowerXChartConfig, powerXPinFor } from './PowerXChartConfig';
 
 const noop = () => {};
-const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all') => {
+const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all', roleSplit = true) => {
   const container = document.createElement('div');
   container.innerHTML = renderToStaticMarkup(
     <TooltipProvider>
@@ -29,6 +37,7 @@ const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all') => {
         selection={selection}
         onSelectionChange={noop}
         role={role}
+        roleSplit={roleSplit}
         onRoleChange={noop}
       />
     </TooltipProvider>,
@@ -95,6 +104,22 @@ describe('PowerXChartConfig', () => {
       decode.querySelector('[data-testid="powerx-advanced-toggle"][aria-expanded="true"]'),
     ).not.toBeNull();
     expect(pressed(decode, 'powerx-role-toggle')).toEqual(['Decode']);
+  });
+
+  it('draws All GPUs, pins nothing and turns the role options off when no result splits', () => {
+    const container = markup(facilityTotal, 'decode', false);
+    expect(pressed(container, 'powerx-role-toggle')).toEqual(['All GPUs']);
+    expect(buttons(container, 'powerx-role-toggle').map((button) => button.disabled)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+    expect(pressed(container, 'powerx-boundary')).toEqual(['Facility']);
+    expect(container.querySelector('[data-locked]')).toBeNull();
+    expect(container.querySelector('[data-testid="powerx-role-no-data"]')?.textContent).toContain(
+      'every result runs aggregated. Showing All GPUs.',
+    );
   });
 });
 

@@ -75,6 +75,7 @@ import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
 import {
+  hasPowerRoleData,
   parsePowerXRole,
   resolvePowerXRole,
   rewriteLegacyPowerRoleParams,
@@ -362,7 +363,7 @@ export function InferenceProvider({
   const { availableRuns, workflowError } = useGlobalFilterWorkflow();
   // The requested flag is known on the first render. Waiting for overlay data would start the
   // page on official-only rules and flip them (resetting the GPU selection) when it lands.
-  const { isUnofficialRunRequested } = useUnofficialRun();
+  const { isUnofficialRunRequested, getOverlayData } = useUnofficialRun();
   const featureGateUnlocked = useFeatureGate();
   const engineGuardLifted = isEngineGuardLifted(isUnofficialRunRequested, featureGateUnlocked);
   const engineConsent = useEngineComparisonConsent(
@@ -517,8 +518,12 @@ export function InferenceProvider({
   const [powerRoleState, setPowerRoleState] = useState<PowerXRole>(() =>
     parsePowerXRole(initialRoleParams.role),
   );
+  // False once the loaded rows have no per-pool telemetry: the charts then draw All GPUs and
+  // the stored role waits for a model or scenario that splits.
+  const [powerRoleSplit, setPowerRoleSplit] = useState(true);
   // The GPU role only exists on PowerX; elsewhere every chart reads all GPUs.
-  const powerRole: PowerXRole = powerXSurface ? powerRoleState : 'all';
+  const storedPowerRole: PowerXRole = powerXSurface ? powerRoleState : 'all';
+  const powerRole: PowerXRole = powerRoleSplit ? storedPowerRole : 'all';
   const effectivePowerSelection = useMemo(
     () => resolvePowerXRole({ metric: storedYAxisMetric, compare: storedPowerCompare }, powerRole),
     [storedYAxisMetric, storedPowerCompare, powerRole],
@@ -1104,6 +1109,28 @@ export function InferenceProvider({
     () => selectionPoints.filter((point) => effectivePrecisions.includes(point.precision)),
     [selectionPoints, effectivePrecisions],
   );
+  // Whether an official or unofficial-run row of the PowerX selection has pool telemetry,
+  // whatever metric the chart draws.
+  const rowsSplitByRole = useMemo(
+    () =>
+      !powerXSurface ||
+      hwSelectablePoints.some(hasPowerRoleData) ||
+      Boolean(
+        getOverlayData?.(selectedModel, effectiveSequence, 'interactivity')?.data.some(
+          (point) => effectivePrecisions.includes(point.precision) && hasPowerRoleData(point),
+        ),
+      ),
+    [
+      powerXSurface,
+      hwSelectablePoints,
+      getOverlayData,
+      selectedModel,
+      effectiveSequence,
+      effectivePrecisions,
+    ],
+  );
+  // The rows come from a hook the drawn role feeds, so this is adjusted during render.
+  if (!chartDataLoading && rowsSplitByRole !== powerRoleSplit) setPowerRoleSplit(rowsSplitByRole);
   const extractHwKey = useCallback((point: InferenceData) => point.hwKey as string, []);
 
   const comparisonExclusion = useMemo(
@@ -1972,6 +1999,8 @@ export function InferenceProvider({
       storedYAxisMetric,
       storedPowerCompare,
       powerRole,
+      storedPowerRole,
+      powerRoleSplit,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -2005,6 +2034,8 @@ export function InferenceProvider({
       storedYAxisMetric,
       storedPowerCompare,
       powerRole,
+      storedPowerRole,
+      powerRoleSplit,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,

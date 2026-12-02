@@ -34,6 +34,7 @@ import {
   POWERX_COMPARE_AT_PRESETS,
 } from './powerx-compare-at';
 import { PowerXFacilitySwitch } from './PowerXLayout';
+import { PowerXRoleNoData } from './PowerXRoleNoData';
 import {
   POWERX_ROLES,
   powerXPinnedControls,
@@ -543,7 +544,10 @@ export interface PowerXChartConfigSlots {
 interface PowerXChartConfigProps {
   selection: PowerXSelection;
   onSelectionChange: (next: PowerXSelection) => void;
+  /** The picked role; the panel shows All GPUs while `roleSplit` is false. */
   role: PowerXRole;
+  /** Whether the selection has prefill/decode data; without it the role options are off. */
+  roleSplit: boolean;
   onRoleChange: (role: PowerXRole) => void;
   slots?: PowerXChartConfigSlots;
   /** Breakdown's own cells: the drill-down style and the PUEs its facility switch names. */
@@ -566,7 +570,8 @@ interface PowerXChartConfigProps {
 export function PowerXChartConfig({
   selection,
   onSelectionChange,
-  role,
+  role: pickedRole,
+  roleSplit,
   onRoleChange,
   slots,
   breakdown,
@@ -574,8 +579,9 @@ export function PowerXChartConfig({
   const locale = useLocale();
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
+  const role: PowerXRole = roleSplit ? pickedRole : 'all';
   // A link that arrives with a role opens Advanced on it.
-  const [advancedOpen, setAdvancedOpen] = useState(role !== 'all');
+  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all');
   const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
@@ -603,8 +609,13 @@ export function PowerXChartConfig({
         ariaLabel={t.role}
         testId="powerx-role-toggle"
         onValueChange={(next) => {
-          if (next === role) return;
-          track('powerx_role_changed', { ...analyticsContext, role: next, previous_role: role });
+          // Without a split only All GPUs can be picked; it drops a role that was waiting.
+          if (next === pickedRole) return;
+          track('powerx_role_changed', {
+            ...analyticsContext,
+            role: next,
+            previous_role: pickedRole,
+          });
           onRoleChange(next);
         }}
         options={POWERX_ROLES.map((value) => ({
@@ -612,9 +623,11 @@ export function PowerXChartConfig({
           label: t.roles[value],
           title: t.roleHints[value],
           icon: <RoleSwatch role={value} />,
+          disabled: !roleSplit && value !== 'all',
           testId: `powerx-role-${value}`,
         }))}
       />
+      {!roleSplit && <PowerXRoleNoData role={pickedRole} />}
     </Field>
   );
 
