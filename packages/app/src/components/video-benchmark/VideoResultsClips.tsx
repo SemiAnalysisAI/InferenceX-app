@@ -354,9 +354,14 @@ export default function VideoResultsClips({
     const own = subject ? ownLead(subject.point) : null;
     const options = subject ? stageOptions(subject.point, offered, deployments, own) : [];
     const fallback = subject ? defaultPairing(subject.point, own) : 'reference';
-    /** What plays when the link names no pair: `fallback`, or on a phone another GPU. */
+    // Clips with no sealed reference for any prompt would open beside an empty pane.
+    const unreferenced =
+      subject !== null &&
+      subject.groups.length > 0 &&
+      subject.groups.every((group) => resultsClipReference(group, NO_HIDDEN) === null);
+    /** What plays when the link names no pair: `fallback`, or another GPU on a phone or without a reference. */
     const opened =
-      (phone && subject && fallback === 'reference'
+      (subject && fallback === 'reference' && (phone || unreferenced)
         ? phonePairing(subject.point, options, mayPlay)
         : null) ?? fallback;
     const named = subject ? pairingValue(value, subject.point, opening, own) : value;
@@ -398,7 +403,8 @@ export default function VideoResultsClips({
   );
   const nextReady = ready(next);
   // A phone's opening pair is not the link's default, so the URL names it once its clips are
-  // read, and a shared link reopens the same two clips on any screen.
+  // read, and a shared link reopens the same two clips on any screen. A wider screen that opens
+  // on another GPU for want of a reference leaves the link as it is.
   const openedPair =
     against === null &&
     nextReady &&

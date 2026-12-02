@@ -753,6 +753,8 @@ describe('Video results clip stage', () => {
       .find('video')
       .should('not.exist');
     readoutValue('psnr').should('have.text', '25 dB');
+    // Without a reference to show, the stage opens against H200; the reference is still offered.
+    cy.get('[data-testid="video-results-against"]').select('reference');
     cy.get('[data-side="b"]').should('contain', 'No sealed reference pair for this clip.');
     cy.get('[data-testid="video-results-play"]').should('be.disabled');
   });
