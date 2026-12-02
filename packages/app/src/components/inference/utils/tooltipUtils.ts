@@ -905,31 +905,33 @@ const PARALLELISM_STRINGS = {
 const width = (label: string, v: number | null | undefined) =>
   v !== null && v !== undefined && `${label} ${v}`;
 
+// Size 1 is the default for every axis except TP, so it adds no information.
+const extraWidth = (label: string, v: number | null | undefined) => v !== 1 && width(label, v);
+
 const configLinesHTML = (d: InferenceData, locale: Locale): string => {
   const t = PARALLELISM_STRINGS[locale];
-  const dpa = (v: boolean | string | undefined) =>
-    v !== undefined && `DPA ${asBool(v) ? t.on : t.off}`;
+  const dpa = (v: boolean | string | undefined) => v !== undefined && asBool(v) && `DPA ${t.on}`;
   if (!d.disagg) {
     const dwdp = d.prefill_dwdp_size ?? 1;
     return factsLineHTML('', [
       width('TP', d.decode_tp),
-      width('EP', d.ep),
-      width('DP', d.dp),
+      extraWidth('EP', d.ep),
+      extraWidth('DP', d.dp),
       dpa(d.dp_attention),
-      width('PP', d.pp),
-      width(
+      extraWidth('PP', d.pp),
+      extraWidth(
         'DCP',
         meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size) ??
           d.decode_dcp_size ??
           d.prefill_dcp_size,
       ),
-      width(
+      extraWidth(
         'PCP',
         meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size) ??
           d.prefill_pcp_size ??
           d.decode_pcp_size,
       ),
-      `DWDP ${dwdp}`,
+      extraWidth('DWDP', dwdp),
       dwdp > 1 && width(t.workers, d.prefill_num_workers),
     ]);
   }
@@ -937,12 +939,12 @@ const configLinesHTML = (d: InferenceData, locale: Locale): string => {
     .map((prefill) =>
       factsLineHTML(prefill ? t.prefill : t.decode, [
         width('TP', prefill ? d.prefill_tp : d.decode_tp),
-        width('EP', (prefill ? d.prefill_ep : d.decode_ep) ?? d.ep),
+        extraWidth('EP', (prefill ? d.prefill_ep : d.decode_ep) ?? d.ep),
         dpa((prefill ? d.prefill_dp_attention : d.decode_dp_attention) ?? d.dp_attention),
-        width('PP', (prefill ? d.prefill_pp : d.decode_pp) ?? d.pp),
-        width('DCP', prefill ? d.prefill_dcp_size : d.decode_dcp_size),
-        width('PCP', prefill ? d.prefill_pcp_size : d.decode_pcp_size),
-        prefill && `DWDP ${d.prefill_dwdp_size ?? 1}`,
+        extraWidth('PP', (prefill ? d.prefill_pp : d.decode_pp) ?? d.pp),
+        extraWidth('DCP', prefill ? d.prefill_dcp_size : d.decode_dcp_size),
+        extraWidth('PCP', prefill ? d.prefill_pcp_size : d.decode_pcp_size),
+        prefill && extraWidth('DWDP', d.prefill_dwdp_size),
       ]),
     )
     .join('');
