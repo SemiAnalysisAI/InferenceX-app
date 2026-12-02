@@ -68,12 +68,13 @@ export type ResultsYMetric = (typeof RESULTS_Y_METRIC_KEYS)[number];
 
 export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
   p50: {
-    label: { en: 'Median latency per clip', zh: '单条视频中位延迟' },
+    // "Time to generate", never "latency": the title also names the clip's own length in seconds.
+    label: { en: 'Median time to generate one clip', zh: '生成一条视频的中位耗时' },
     clipLabel: ({ seconds, fps }) => ({
-      en: `Median latency per ${seconds} s clip at ${fps} fps`,
-      zh: `生成一段 ${seconds} 秒、${fps} fps 视频的中位延迟`,
+      en: `Median time to generate one ${seconds} s clip at ${fps} fps`,
+      zh: `生成一段 ${seconds} 秒、${fps} fps 视频的中位耗时`,
     }),
-    hoverLabel: { en: 'Median s', zh: '中位延迟 (s)' },
+    hoverLabel: { en: 'Median s', zh: '中位耗时 (s)' },
     unit: 's',
     better: 'lower',
     digits: 1,
@@ -174,8 +175,9 @@ export function resultsClip(cells: readonly ResultCell[]): ResultsClip | null {
   const seconds = first?.duration ?? null,
     fps = first?.fps ?? null;
   if (seconds === null || fps === null || seconds <= 0 || fps <= 0) return null;
+  // 81 frames at 16 fps is 5.0625 s; a title reads "5.06 s", as the workload line does.
   return cells.every(({ metadata }) => metadata.duration === seconds && metadata.fps === fps)
-    ? { seconds, fps }
+    ? { seconds: Number(seconds.toFixed(2)), fps }
     : null;
 }
 

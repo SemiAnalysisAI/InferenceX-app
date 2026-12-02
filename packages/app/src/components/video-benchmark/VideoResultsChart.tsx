@@ -110,8 +110,9 @@ export const STRINGS = {
       used === null ? '—' : allocated === null ? String(used) : `${used} of ${allocated}`,
     validOf: (valid: number | null, scheduled: number | null, failed: number | null) =>
       `${valid ?? '—'} / ${scheduled ?? '—'}${failed ? ` (${failed} failed)` : ''}`,
-    latency: 'Latency per clip',
-    latencyClip: (seconds: number, fps: number) => `Latency per ${seconds} s clip at ${fps} fps`,
+    latency: 'Time to generate one clip',
+    latencyClip: (seconds: number, fps: number) =>
+      `Time to generate one ${seconds} s clip at ${fps} fps`,
     median: 'Median',
     throughputCost: 'Throughput and Cost',
     powerSection: 'Power',
@@ -174,8 +175,8 @@ export const STRINGS = {
       used === null ? '—' : allocated === null ? String(used) : `${used} / ${allocated}`,
     validOf: (valid: number | null, scheduled: number | null, failed: number | null) =>
       `${valid ?? '—'} / ${scheduled ?? '—'}${failed ? `（${failed} 失败）` : ''}`,
-    latency: '单条视频延迟',
-    latencyClip: (seconds: number, fps: number) => `生成一段 ${seconds} 秒、${fps} fps 视频的延迟`,
+    latency: '生成一条视频的耗时',
+    latencyClip: (seconds: number, fps: number) => `生成一段 ${seconds} 秒、${fps} fps 视频的耗时`,
     median: '中位',
     throughputCost: '吞吐与成本',
     powerSection: '功耗',

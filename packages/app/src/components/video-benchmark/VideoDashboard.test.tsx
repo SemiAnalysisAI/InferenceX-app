@@ -328,7 +328,9 @@ describe('VideoGenX Results', () => {
     expect($('[data-testid="results-gpus"]')).toBeNull();
     expect($('[data-testid="results-cost-basis"]')).toBeNull();
     await eventually(() =>
-      expect(text('[data-testid="video-results-chart"] .x-axis-label')).toContain('Median latency'),
+      expect(text('[data-testid="video-results-chart"] .x-axis-label')).toContain(
+        'Median time to generate',
+      ),
     );
     await eventually(() => expect(points(overlay)).toHaveLength(2));
     // Same latency on half the boards doubles videos per GPU-hour, so the 4-GPU cell is dominated.
@@ -389,7 +391,7 @@ describe('VideoGenX Results', () => {
       ),
     );
     await eventually(() =>
-      expect(text('[data-chart-tooltip="video-results-chart"]')).toContain('中位延迟 (s)'),
+      expect(text('[data-chart-tooltip="video-results-chart"]')).toContain('中位耗时 (s)'),
     );
   });
 
@@ -721,14 +723,14 @@ describe('VideoGenX Results', () => {
       },
     });
     expect(text('#video-results-chart-title')).toBe(
-      'MiniMax H3 Video-seconds per $1 of owned-GPU TCO vs. Median latency per clip',
+      'MiniMax H3 Video-seconds per $1 of owned-GPU TCO vs. Median time to generate one clip',
     );
     expect(get('#video-results-chart-title img').getAttribute('src')).toBe(
       '/logos/minimax-color.svg',
     );
     await eventually(() =>
       expect(text('[data-testid="video-results-chart"] .x-axis-label')).toBe(
-        'Median latency per 8 s clip at 24 fps (s)',
+        'Median time to generate one 8 s clip at 24 fps (s)',
       ),
     );
     // B200 reserves eight boards, but only the four participating boards are charged.

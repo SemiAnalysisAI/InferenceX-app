@@ -134,7 +134,7 @@ const STRINGS = {
     date: 'Run date',
     xAxis: 'X-Axis Metric',
     xAxisHelp:
-      "The metric displayed on the chart's X-axis. Latency is the median over a deployment's valid clips at concurrency 1, from request submit to downloaded media.",
+      "The metric displayed on the chart's X-axis. Time to generate is the median over a deployment's valid clips at concurrency 1, from request submit to downloaded media.",
     xUnmeasured: 'Not measured yet',
     xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Peak GPU memory'],
     yAxis: 'Y-Axis Metric',
@@ -217,7 +217,7 @@ const STRINGS = {
     date: '运行日期',
     xAxis: 'X 轴指标',
     xAxisHelp:
-      '图表 X 轴显示的指标。延迟取每个部署在并发 1 下有效视频的中位数，从提交请求算到下载完媒体。',
+      '图表 X 轴显示的指标。生成耗时取每个部署在并发 1 下有效视频的中位数，从提交请求算到下载完媒体。',
     xUnmeasured: '尚未测量',
     xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
     yAxis: 'Y 轴指标',

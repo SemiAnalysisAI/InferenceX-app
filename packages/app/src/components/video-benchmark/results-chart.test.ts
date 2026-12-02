@@ -322,15 +322,23 @@ describe('resultsMetricLabel', () => {
     const plotted = cells([fast, mid, slow]);
     const p50 = RESULTS_X_METRICS.p50;
     expect(resultsMetricLabel(p50, 'en', resultsClip(plotted))).toBe(
-      'Median latency per 8 s clip at 24 fps (s)',
+      'Median time to generate one 8 s clip at 24 fps (s)',
     );
     expect(resultsMetricLabel(p50, 'zh', resultsClip(plotted))).toBe(
-      '生成一段 8 秒、24 fps 视频的中位延迟 (s)',
+      '生成一段 8 秒、24 fps 视频的中位耗时 (s)',
     );
     const mixed = plotted.map((cell, i) =>
       i === 0 ? { ...cell, metadata: { ...cell.metadata, fps: 30 } } : cell,
     );
-    expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe('Median latency per clip (s)');
+    expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe(
+      'Median time to generate one clip (s)',
+    );
+    // Wan2.2 decodes 81 frames at 16 fps.
+    const wan = plotted.map((cell) => ({
+      ...cell,
+      metadata: { ...cell.metadata, duration: 5.0625, fps: 16 },
+    }));
+    expect(resultsClip(wan)).toEqual({ seconds: 5.06, fps: 16 });
   });
 
   it('names the dollar of the selected tier on a cost metric and leaves the others alone', () => {
