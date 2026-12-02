@@ -142,7 +142,7 @@ export const raceRows = (board: Pick<RaceBoard, 'tiers'>): RaceRow[] =>
   board.tiers.flatMap((tier) => tier.rows);
 
 /** BF16, the lossless reference, comes first; other tiers follow the precision selector's order. */
-const tierOrder = (a: string, b: string) =>
+export const tierOrder = (a: string, b: string) =>
   Number(b === REFERENCE_PRECISION) - Number(a === REFERENCE_PRECISION) || comparePrecisions(a, b);
 
 const entryOf = (item: ResultsChartSeries): RaceEntry & { precision: string } => ({

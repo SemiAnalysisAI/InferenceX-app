@@ -78,7 +78,6 @@ const STRINGS = {
     ofVideo: (clip: string) => `${clip} s of video`,
     gpuCount: (count: number) => `${count} GPU`,
     unofficial: 'unofficial',
-    unofficialRace: 'Unofficial',
     wouldPlace: (place: number) => `Would place #${place}`,
     level: 'Level with #2',
     margin: (percent: number, metric: ResultsYMetric) =>
@@ -130,7 +129,6 @@ const STRINGS = {
     ofVideo: (clip: string) => `${clip} 秒视频`,
     gpuCount: (count: number) => `${count} 张 GPU`,
     unofficial: '非官方',
-    unofficialRace: '非官方',
     wouldPlace: (place: number) => `可排第 ${place} 名`,
     level: '与第 2 名持平',
     margin: (percent: number, metric: ResultsYMetric) =>
@@ -260,6 +258,18 @@ export const runningFinishers = (board: RaceBoard, elapsed: number | null): Set<
 
 const seconds = (value: number) => `${figures(value)} s`;
 
+/** Text whose hyphenated words ("GPU-hour", "video-s", "3-year") never break at the hyphen. */
+export const keepHyphens = (text: string): ReactNode =>
+  text.split(/(?<word>\S+-\S+)/u).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={`${index}:${part}`} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
 /** "0.265×", "2.69¢", "25.7 kJ". */
 export const boardValue = (metric: ResultsYMetric, value: number): string =>
   `${figures(value)}${RESULTS_Y_METRICS[metric].suffix}`;
@@ -359,7 +369,7 @@ export function VideoRaceControls({
           testId="results-race-metric"
           // One row of tabs, each growing from its label's width, so the longest never spills over.
           className="w-full flex-nowrap md:w-auto"
-          buttonClassName="flex-auto px-2 max-[400px]:px-1 max-[374px]:text-xs md:flex-none md:px-3"
+          buttonClassName="flex-auto px-2 whitespace-nowrap max-[400px]:px-1 max-[374px]:text-xs md:flex-none md:px-3"
         />
       </div>
       {rail && (
@@ -444,9 +454,9 @@ function RowDetails({
   const facts: [string, ReactNode][] = [
     [s.detailGpus, layoutLabel(cell.point, locale)],
     [s.detailMedian, cell.point.p50 === null ? s.na : seconds(cell.point.p50)],
-    ...RESULTS_Y_METRIC_KEYS.map((metric): [string, string] => [
+    ...RESULTS_Y_METRIC_KEYS.map((metric): [string, ReactNode] => [
       RESULTS_Y_METRICS[metric].tab[locale],
-      value(metric),
+      keepHyphens(value(metric)),
     ]),
     [s.detailLimit, limit === null ? s.na : s.limitValue(figures(limit))],
     [
@@ -547,10 +557,9 @@ export function VideoRaceRail({
     const finished = done.has(row.key);
     // A race shows times, so the row's numbers fold away until it ends.
     const cell = phone && focused && !racing ? cellOf(row.pointKey) : undefined;
+    // Its facts already say a named run's row is unofficial.
     const note = racing
-      ? row.overlay
-        ? s.unofficialRace
-        : null
+      ? null
       : row.overlay
         ? s.wouldPlace(row.wouldPlace!)
         : !leads || margin === null

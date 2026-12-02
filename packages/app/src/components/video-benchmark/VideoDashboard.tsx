@@ -93,7 +93,7 @@ import { LossyQualityHint } from './QualityMethod';
 import { precisionOf } from './precision';
 import { resultsClipPoints } from './results-clips';
 import { raceRows, resultsRaceBoard } from './race-board';
-import { createRaceClock, TIER_PHRASES, VideoRaceControls } from './VideoRaceBoard';
+import { createRaceClock, keepHyphens, TIER_PHRASES, VideoRaceControls } from './VideoRaceBoard';
 import styles from './results.module.css';
 
 const STRINGS = {
@@ -638,12 +638,14 @@ export default function VideoDashboard({
           id="video-results-chart-title"
           logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
         >
-          {modelLabel(model)} {ranked.tab[locale]}
+          {modelLabel(model)} <span className="whitespace-nowrap">{ranked.tab[locale]}</span>
         </Heading>
         <p className="mt-1 text-sm text-muted-foreground" data-testid="results-chart-unit">
-          {state.yMetric === 'centsPerVideoSecond'
-            ? `${ranked.caption[locale]}${locale === 'zh' ? '，' : ', '}${s.atPrices(TIER_PHRASES[state.costTier][locale])}`
-            : ranked.caption[locale]}
+          {keepHyphens(
+            state.yMetric === 'centsPerVideoSecond'
+              ? `${ranked.caption[locale]}${locale === 'zh' ? '，' : ', '}${s.atPrices(TIER_PHRASES[state.costTier][locale])}`
+              : ranked.caption[locale],
+          )}
           {' · '}
           {s.oneAtATime}
         </p>

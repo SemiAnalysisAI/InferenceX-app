@@ -757,6 +757,12 @@ describe('VideoGenX Results', () => {
     frame(25_000);
     await eventually(() => expect(faded()).toEqual(['h200', 'h100']));
     expect(replay().textContent).toBe('Restart race');
+    // The named run's racing row says once that it is unofficial.
+    expect(
+      get('[data-testid="results-race-row"][data-overlay="true"]').textContent!.match(
+        /unofficial/giu,
+      ),
+    ).toHaveLength(1);
     frame(50_000);
     await eventually(() => expect(faded()).toEqual([]));
     expect(replay().textContent).toBe('Race again');
@@ -991,6 +997,12 @@ describe('VideoGenX Results', () => {
       'H200',
       'H100',
     ]);
+    // The precision key lists the precisions in the rail's tier order, BF16 first.
+    for (const list of [
+      '[data-testid="results-race-tier"]',
+      '[data-testid="results-precision-key"] li',
+    ])
+      expect($$(list).map((element) => element.dataset.precision)).toEqual(['bf16', 'fp8']);
     // FP8 follows the GPU's BF16 engine, and the row names its precision.
     select(config(), 'b200+sglang@fp8');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));

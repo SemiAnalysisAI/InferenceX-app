@@ -67,7 +67,7 @@ import { engineLabel } from './engines';
 import { figures, kilojoules, reading, tickFigures, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
-import { chipLimit, raceRows, type RaceBoard, type RaceRow } from './race-board';
+import { chipLimit, raceRows, tierOrder, type RaceBoard, type RaceRow } from './race-board';
 import type { ResultCell, ResultsState } from './results';
 import {
   RESULTS_X_METRICS,
@@ -1771,7 +1771,8 @@ function ResultsChart({
                       aria-label={s.precisions}
                       data-testid="results-precision-key"
                     >
-                      {precisions.map((precision) => (
+                      {/* In the rail's tier order; each keeps the shape its place in `precisions` gives it. */}
+                      {precisions.toSorted(tierOrder).map((precision) => (
                         <li
                           key={precision}
                           className="flex items-center gap-2"
