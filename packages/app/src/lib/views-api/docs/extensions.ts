@@ -513,8 +513,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '以逗号分隔的权重精度，如 bf16 或 bf16,fp8，与 inference 视图的 precisions 及 AgentX 的 i_prec 选择器一致。省略时解析为 bf16（Diffusers 参考视频的精度），再加上 unofficialrun 数据点的精度。未知取值会被忽略；所选精度都没有数据点时使用第一个可用精度。只筛选数据点、运行、芯片配置和工作负载构成，不会改变所选的工作负载。params.precisions 返回解析后的列表，options.precisions 返回所选工作负载已有的精度。每种精度都是独立的部署和图表曲线；「最优」按引擎在所有已显示精度下的数据点评选。',
   ],
   r_compare: [
-    'Retired engine comparison, accepted but ignored. Each hardware plots the lossless series with the largest Pareto frontier area, or the r_engine series. As in AgentX’s Best per SKU, a curve of two or more frontier points outranks a single point.',
-    '已停用的引擎对比参数，仍可传入但会被忽略。每种硬件只绘制 Pareto 前沿面积最大的无损曲线，或 r_engine 指定引擎的曲线。与 AgentX 的 Best per SKU 一致，前沿有两个及以上数据点的曲线优先于只有一个数据点的曲线。',
+    'Retired engine comparison, accepted but ignored. Each hardware plots the lossless series with the largest Pareto frontier area, or the r_engine series. As in AgentX’s Best per SKU, an engine’s frontier is built from its points in every shown precision, and an engine with two or more frontier points outranks one with a single point.',
+    '已停用的引擎对比参数，仍可传入但会被忽略。每种硬件只绘制 Pareto 前沿面积最大的无损曲线，或 r_engine 指定引擎的曲线。与 AgentX 的 Best per SKU 一致，引擎的前沿由它在所有已显示精度下的数据点共同构成；前沿上有两个及以上数据点的引擎，优先于前沿上只有一个数据点的引擎。',
   ],
   r_lossy: [
     'Lossy optimizations: 1 also plots series whose declared optimizations skip or approximate computation, such as cross-step caching or sparse attention. They never compete for a hardware’s default series. Presentation only.',
