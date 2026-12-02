@@ -4,6 +4,7 @@ import * as d3 from 'd3';
 import { useId, useMemo } from 'react';
 
 import type { InferenceData } from '@/components/inference/types';
+import { powerVariantDash } from '@/components/inference/utils/power-compare';
 import ChartLegend from '@/components/ui/chart-legend';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
@@ -65,9 +66,9 @@ const STRINGS = {
   },
 } satisfies Record<Locale, unknown>;
 
-/** Same dash language as the role lines: prefill dashed, decode dotted. */
-const ROLE_DASH = { prefill: '4 2', decode: '1.5 1.5' } as const;
-type Role = keyof typeof ROLE_DASH;
+type Role = 'prefill' | 'decode';
+/** The role lines' dashes: prefill dashed, decode dotted. */
+const roleDash = (role: Role) => powerVariantDash({ kind: 'role', id: role });
 
 /** Row geometry: label line(s) above a 16 px bar, the share line under it. */
 const BAR_HEIGHT = 16;
@@ -118,7 +119,7 @@ function RoleSwatch({ id, role, color }: { id: string; role: Role; color: string
         fill={role === 'prefill' ? `url(#${id})` : decodeTint(color)}
         stroke={color}
         strokeWidth="1.5"
-        strokeDasharray={ROLE_DASH[role]}
+        strokeDasharray={roleDash(role)}
       />
     </svg>
   );
@@ -473,7 +474,7 @@ function RoleSplitChart({
       getColor: (d) => (d.role === 'prefill' ? `url(#${hatchId})` : decodeTint(color)),
       stroke: color,
       strokeWidth: 2,
-      getStrokeDasharray: (d) => ROLE_DASH[d.role],
+      getStrokeDasharray: (d) => roleDash(d.role),
       opacity: 1,
       rx: 2,
       getAttrs: (d) => ({

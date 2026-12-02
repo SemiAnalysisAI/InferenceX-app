@@ -92,8 +92,8 @@ describe('PowerXRoleSplitBars', () => {
     const groups = container.querySelectorAll('[data-testid="powerx-role-split-group"]');
     // The overlay run draws in its own colour; prefill dashed, decode dotted.
     expect(segment(groups[1], 'prefill').getAttribute('stroke')).toBe('var(--overlay-run-3)');
-    expect(segment(groups[1], 'prefill').getAttribute('stroke-dasharray')).toBe('4 2');
-    expect(segment(groups[1], 'decode').getAttribute('stroke-dasharray')).toBe('1.5 1.5');
+    expect(segment(groups[1], 'prefill').getAttribute('stroke-dasharray')).toBe('7 3');
+    expect(segment(groups[1], 'decode').getAttribute('stroke-dasharray')).toBe('2 3');
 
     // Each share label starts under its own segment.
     const decodeShare = rows[0].querySelector('[data-share-role="decode"]')!;
