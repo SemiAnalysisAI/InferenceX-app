@@ -381,7 +381,7 @@ describe('history projection version', () => {
       // unofficial run provider gained a requested-overlay flag, and the PowerX GPU role and layout
       // touched shared inference types, URL keys (i_role, i_at), the live address bar and the shared
       // scatter props. None of these feed recorded entries, so they are unchanged.
-      sources: '119584f69d88321933b42d2bbef4481d9f22636236938dbaf29480262a644adc',
+      sources: '1de07ebda9a2da3af89153c6ac0987c7983e82ae45e94e8d68dcb635ddaa7063',
     });
   });
 });

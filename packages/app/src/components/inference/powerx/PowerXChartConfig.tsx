@@ -540,10 +540,9 @@ export function PowerXCompareAtPicker({ range }: { range?: readonly [number, num
   );
 }
 
-/** The X-Axis Metric cell ChartControls hands PowerX, with whether it is off its default. */
+/** The X-Axis Metric cell ChartControls hands PowerX. */
 export interface PowerXChartConfigSlots {
   xAxisSelector: ReactNode;
-  xAxisChanged: boolean;
 }
 
 interface PowerXChartConfigProps {

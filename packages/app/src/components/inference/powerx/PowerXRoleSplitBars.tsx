@@ -35,8 +35,8 @@ const STRINGS = {
       'Per output token is the one denominator both pools share, so prefill + decode adds up to the measured total.',
     prefill: 'Prefill',
     decode: 'Decode',
-    rowLabel: (x: string, unit: string, conc: number, p: number, d: number) =>
-      `${x} ${unit} / c${conc} · ${p} prefill + ${d} decode GPUs`,
+    rowLabel: (x: string, conc: number, p: number, d: number) =>
+      `${x} tok/s/user / c${conc} · ${p} prefill + ${d} decode GPUs`,
     share: (pct: number, role: 'prefill' | 'decode') => `${pct}% ${role}`,
     overlay: 'unofficial run',
     aggregated: (chip: string) =>
@@ -52,8 +52,8 @@ const STRINGS = {
     pinned: '每输出 token 是两个 GPU 池共用的唯一分母，因此预填充 + 解码等于实测总能耗。',
     prefill: '预填充',
     decode: '解码',
-    rowLabel: (x: string, unit: string, conc: number, p: number, d: number) =>
-      `${x} ${unit} / 并发 ${conc} · ${p} 个预填充 + ${d} 个解码 GPU`,
+    rowLabel: (x: string, conc: number, p: number, d: number) =>
+      `${x} tok/s/user / 并发 ${conc} · ${p} 个预填充 + ${d} 个解码 GPU`,
     share: (pct: number, role: 'prefill' | 'decode') =>
       `${role === 'prefill' ? '预填充' : '解码'} ${pct}%`,
     overlay: '非官方运行',
@@ -175,7 +175,7 @@ function formatX(value: number): string {
   return Math.abs(value) >= 10 ? String(Math.round(value)) : value.toFixed(1);
 }
 
-function defaultHardwareLabel(point: InferenceData): string {
+function hardwareLabel(point: InferenceData): string {
   return getDisplayLabel(getInferenceHardwareConfig(point.hwKey, point.model, [point]));
 }
 
@@ -184,10 +184,6 @@ export interface PowerXRoleSplitBarsProps {
   points: readonly InferenceData[];
   /** `?unofficialrun=` overlay rows, drawn in the run's overlay color. */
   overlayPoints?: readonly InferenceData[];
-  /** Unit after each point's `x` in the row label. Default `tok/s/user`. */
-  xUnit?: string;
-  /** Chip name for a group. Defaults to the hardware display label (e.g. "MI355X (SGLang)"). */
-  hardwareLabel?: (point: InferenceData) => string;
   /** High Contrast on: the hardware keys the shared palette is built over, as the charts use. */
   highContrastKeys?: string[];
 }
@@ -195,8 +191,6 @@ export interface PowerXRoleSplitBarsProps {
 export default function PowerXRoleSplitBars({
   points,
   overlayPoints = [],
-  xUnit = 'tok/s/user',
-  hardwareLabel = defaultHardwareLabel,
   highContrastKeys,
 }: PowerXRoleSplitBarsProps) {
   const locale = useLocale();
@@ -291,7 +285,6 @@ export default function PowerXRoleSplitBars({
                 row,
                 label: t.rowLabel(
                   formatX(row.point.x),
-                  xUnit,
                   row.point.conc,
                   row.prefillGpus,
                   row.decodeGpus,

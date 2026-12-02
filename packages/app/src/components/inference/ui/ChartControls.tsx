@@ -622,7 +622,6 @@ export default function ChartControls({
               {powerXSurface && powerXControls
                 ? powerXControls({
                     xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
-                    xAxisChanged: showXAxisMode && selectedXAxisMode !== defaultXAxisMode,
                   })
                 : showXAxisMode && <XAxisModeSelector />}
               <div

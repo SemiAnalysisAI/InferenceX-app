@@ -75,9 +75,6 @@ describe('PowerXRoleSplitBars', () => {
         <PowerXRoleSplitBars
           points={[split(), point({ hwKey: 'mi355x_sglang', disagg: false, num_decode_gpu: 0 })]}
           overlayPoints={[split({ run_url: 'https://github.com/o/r/actions/runs/9' })]}
-          hardwareLabel={(p) =>
-            p.hwKey === 'mi355x_sglang' ? 'MI355X (SGLang)' : 'GB300 (Dynamo TRT)'
-          }
         />,
       ),
     );
