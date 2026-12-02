@@ -1149,6 +1149,16 @@ describe('VideoGenX Results', () => {
     expect(help).not.toContain('FP4');
   });
 
+  it('explains TP and Ulysses in the Chip Config help', async () => {
+    await mount();
+    click(get('[data-testid="option-help-results-chip-config"]'));
+    const help = await eventually(() =>
+      text('[data-testid="option-help-content-results-chip-config"]'),
+    );
+    expect(help).toContain('TP is tensor parallelism');
+    expect(help).toContain('Ulysses is sequence parallelism');
+  });
+
   it('pulses playable points until the first clip is picked', async () => {
     await mount({
       editPage: (page) => {

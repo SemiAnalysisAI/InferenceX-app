@@ -116,6 +116,8 @@ const STRINGS = {
     chipConfig: 'Chip Config',
     chipConfigHelp:
       'Select up to 4 chip configurations to compare their runs over time. This shows how software updates affect a specific deployment.',
+    layoutHelp:
+      "In a layout such as “TP1 × Ulysses 4”, TP is tensor parallelism: the model's weights are split across that many GPUs, for a model that does not fit on one card. Ulysses is sequence parallelism: that many copies of the model each take a slice of one clip's token sequence.",
     chipConfigPlaceholder: 'Select Chip Config',
     compareRange: 'Comparison Date Range',
     compareRangeHelp:
@@ -183,6 +185,8 @@ const STRINGS = {
     chipConfig: '芯片配置',
     chipConfigHelp:
       '最多选择 4 个芯片配置以对比其各次运行的趋势。可用于追踪软件更新对特定部署的影响。',
+    layoutHelp:
+      '在“TP1 × Ulysses 4”这样的布局中，TP 指张量并行（tensor parallelism）：模型权重拆分到相应数量的 GPU 上，用于单卡放不下的模型。Ulysses 指序列并行（sequence parallelism）：相应数量的模型副本各处理同一条视频 token 序列的一段。',
     chipConfigPlaceholder: '选择芯片配置',
     compareRange: '对比日期范围',
     compareRangeHelp: '图表绘制的所选芯片配置各次运行的起止执行日期。',
@@ -892,7 +896,12 @@ export default function VideoDashboard({
                         <LabelWithTooltip
                           htmlFor="results-chip-config"
                           label={s.chipConfig}
-                          tooltip={s.chipConfigHelp}
+                          tooltip={
+                            <>
+                              <p>{s.chipConfigHelp}</p>
+                              <p>{s.layoutHelp}</p>
+                            </>
+                          }
                         />
                         <MultiSelect
                           triggerId="results-chip-config"
