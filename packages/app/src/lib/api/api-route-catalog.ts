@@ -67,7 +67,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: 'c09971ebe93258cc1c4fb56ddc1d279ff49e4896ffdc74f38aa553d2fe1a9888',
+    sourceSha256: '47d78d421c0739f0127d5c411794c4644cb91302753a5c6dd2586dd500cfaddf',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',

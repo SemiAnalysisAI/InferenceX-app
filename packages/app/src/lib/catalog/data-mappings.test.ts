@@ -414,9 +414,12 @@ describe('comparison exclusions', () => {
     expect(getModelExclusion(Model.DeepSeek_R1)).toEqual([]);
   });
 
-  it('applies the unsuffixed STP rule to Agentic Traces and 8K/1K only', () => {
-    expect(getScenarioExclusion(Scenario.AgenticTraces).map((spec) => spec.suffix)).toEqual([null]);
-    expect(getScenarioExclusion(Scenario.EightK_OneK).map((spec) => spec.suffix)).toEqual([null]);
+  it('applies the STP and speculative-suffix rules to Agentic Traces and 8K/1K only', () => {
+    const suffixes = ['_mtp', '_draft_model', null];
+    expect(getScenarioExclusion(Scenario.AgenticTraces).map((spec) => spec.suffix)).toEqual(
+      suffixes,
+    );
+    expect(getScenarioExclusion(Scenario.EightK_OneK).map((spec) => spec.suffix)).toEqual(suffixes);
     expect(getScenarioExclusion(Scenario.OneK_OneK)).toEqual([]);
     expect(getScenarioExclusion(Scenario.OneK_EightK)).toEqual([]);
   });
