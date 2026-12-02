@@ -1126,7 +1126,7 @@ export default function ChartDisplay({
             graph.sequence,
             roleRows(visibleOverlayRowsForExport),
             {
-              yHeader: metricLabel(graph.chartDefinition, selectedYAxisMetric, locale),
+              yHeader: yMetricLabel(graph.chartDefinition),
               yPath: (graph.chartDefinition as ChartDefinition)[selectedYAxisMetric] as string,
               xHeader: resolvedXLabel,
             },
