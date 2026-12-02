@@ -220,11 +220,12 @@ link still opens that view for locked visitors.
   point (`source: 'scrub'` replaces a pinned point and survives the compat hover end a tap
   synthesises) and releases the chart's pin when the view or GPU Role changes
   (`PowerXChartPinSync`).
-- **Breakdown** stacks IT only by default; the Include facility switch
-  (`PowerXFacilitySwitch`, context state, not a URL parameter) appends the PUE part after a
-  gap. `breakdownSeriesAtBoundary` derives the IT series from the breakdown so the chip
-  comparison, the drill-down and the tooltips agree; `FACILITY_PUE_NOTE` ("Facility =
-  measured IT power × assumed PUE") stays under the switch and the bars. Storage and
+- **Breakdown** stacks IT plus the facility (PUE) part by default; the Include facility
+  switch in Chart Config's Facility cell (`PowerXFacilitySwitch`, context state, not a URL
+  parameter) turns the PUE part off for IT only. `breakdownSeriesAtBoundary` derives the IT
+  series from the breakdown so the chip comparison, the drill-down and the tooltips agree;
+  `FACILITY_PUE_NOTE` ("Facility = measured IT power × assumed PUE") is the cell's tooltip
+  and stays under the bars. Storage and
   out-of-rack networking are not listed as out of scope because they round to 0 %.
 - **Headroom** (Power Draw shown as % of TDP, no comparison): `ScatterGraph` adds a
   `powerx-headroom` layer, beneath the lines, that shades between each chip's P90 line (P90
