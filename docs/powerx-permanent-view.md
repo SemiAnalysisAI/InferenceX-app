@@ -145,7 +145,7 @@ link still opens that view for locked visitors.
   and each chip's row reads its point nearest that value. It is presentation-only like
   `i_pbpoint` below, so the views API has no matching parameter. The stack
   legend above the bars is the only one. There is no boundary line chart on this view: the
-  three measured boundaries are compared on Power Draw under Count: All.
+  three measured boundaries are compared on Power Draw under Boundary: All.
 - Chip rows keep a fixed order: official lines in `HW_REGISTRY` order (the chart legend's,
   `orderBreakdownSeriesForDisplay`), unofficial-run lines after them in run order. A row
   never changes place when the slider moves or a chip is pinned; a chip with no point
@@ -201,7 +201,7 @@ link still opens that view for locked visitors.
   through `i_metric` like the other bases (no new URL parameter; old links are unchanged).
   `POWER_COUNT_LABELS` names the three measured boundaries GPU only / IT (no PUE) / Facility
   on PowerX (legend rows, line labels, pills, table series column, CSV); the registry label is
-  "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per token or per output token)
+  "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per Token under Energy Per: All tokens or Output)
   sets `i_pcompare=boundaries`, which draws all three per chip on the one scatter
   (`COUNT_COMPARE_BASES`: GPU only solid, IT dashed, Facility dash-dot) with the Boundary
   legend section; the X-Axis Metric and Show As controls apply as on any Power Draw chart.
