@@ -49,7 +49,7 @@ import { useStageValue } from './use-stage-value';
 import type { VideoPoint } from './metrics';
 import VideoPointSheet from './VideoPointSheet';
 import { serverSplit } from './deployment';
-import { engineLabel, engineShape, engineSort } from './engines';
+import { engineLabel } from './engines';
 import { figures, kilojoules, reading, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { REFERENCE_PRECISION } from './precision';
@@ -59,7 +59,6 @@ import {
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
-  comparesEngines,
   plottedXMetric,
   resultsClip,
   resultsMetricLabel,
@@ -119,7 +118,6 @@ export const STRINGS = {
     runtime: 'Runtime',
     runLink: 'GitHub Actions Run',
     viewTelemetry: 'View telemetry',
-    engines: 'Engines',
     precisions: 'Precisions',
     engineNotRecorded: 'Engine not recorded',
     lossy: 'Lossy optimizations',
@@ -179,7 +177,6 @@ export const STRINGS = {
     runtime: 'Runtime',
     runLink: 'GitHub Actions 运行记录',
     viewTelemetry: '查看遥测',
-    engines: '引擎',
     precisions: '精度',
     engineNotRecorded: '未记录引擎',
     lossy: '有损优化',
@@ -198,7 +195,7 @@ export const STRINGS = {
 };
 
 interface PlotPoint extends ResultsChartPoint {
-  /** Its series' weight precision, which sets the shape unless engines are compared. */
+  /** Its series' weight precision, which sets the shape. */
   precision: string;
   hardwareKey: string;
   engine: string | null;
@@ -764,8 +761,6 @@ function ResultsChart({
     () => ranked.filter((item) => !state.hidden.includes(item.hardwareKey)),
     [ranked, state.hidden],
   );
-  // Engine shapes appear only once two engines share a GPU, which the dashboard confirms first.
-  const byEngine = comparesEngines(series);
   // As AgentX: each shown precision takes the next point shape. Hidden hardware still counts, so
   // toggling a GPU never reshapes the others.
   const precisions = useMemo(
@@ -807,7 +802,7 @@ function ResultsChart({
                 text,
                 // One lossless line per GPU: the hardware names it, and the legend names its engine.
                 short:
-                  byEngine || item.lossy || item.overlay || history
+                  item.lossy || item.overlay || history
                     ? text
                     : [hardwareLabel(item.hardwareKey), precision].filter(Boolean).join(' '),
                 color: item.overlay ? overlayRunColor(0) : colorFor(item.hardwareKey),
@@ -819,7 +814,7 @@ function ResultsChart({
             ]
           : [];
       }),
-    [series, s, history, colorFor, better, byEngine, precisions],
+    [series, s, history, colorFor, better, precisions],
   );
   const logScale = useStageValue('log'),
     highContrast = useStageValue('hc');
@@ -955,10 +950,7 @@ function ResultsChart({
         keyFn: (point) => point.key,
         config: {
           getColor: (point) => point.color,
-          getShapeKey: (point) =>
-            byEngine
-              ? engineShape(point.engine)
-              : getShapeKeyForPrecision(point.precision, precisions),
+          getShapeKey: (point) => getShapeKeyForPrecision(point.precision, precisions),
           getOpacity: pointOpacity,
           getLabelText: (point) =>
             history ? (point.cell.metadata.date ?? '') : s.gpus(point.cell.point.participating),
@@ -987,18 +979,7 @@ function ResultsChart({
         },
       },
     ],
-    [
-      lines,
-      lineColors,
-      lineDashes,
-      plotted,
-      labels,
-      s,
-      history,
-      byEngine,
-      precisions,
-      labelsRepeatX,
-    ],
+    [lines, lineColors, lineDashes, plotted, labels, s, history, precisions, labelsRepeatX],
   );
   const playing = clipLink?.playing ?? null,
     baseline = clipLink?.baseline ?? null,
@@ -1384,13 +1365,6 @@ function ResultsChart({
       : { type: 'linear', domain: zeroAnchoredDomain(values, 1.15), nice: true };
   }, [plotted, logScale]);
   const single = !history && series.length > 0 && series.every((item) => item.measured <= 1);
-  const engines = byEngine
-    ? [...new Set(series.map((item) => item.engine))].toSorted(
-        (a, b) => engineSort(a) - engineSort(b),
-      )
-    : [];
-  // Engine shapes take over while engines are compared, so precisions then go unshaped.
-  const shapedPrecisions = byEngine ? [] : precisions;
 
   let sheet: ReactNode = null;
   if (sheetPoint) {
@@ -1620,46 +1594,25 @@ function ResultsChart({
               track('video_results_advanced_controls_toggled', { enabled })
             }
             keyIndicators={
-              engines.length > 1 ||
-              shapedPrecisions.length > 1 ||
-              lossySeries.length > 0 ||
-              state.unofficialRun ? (
+              precisions.length > 1 || lossySeries.length > 0 || state.unofficialRun ? (
                 <>
-                  {shapedPrecisions.length > 1 && (
+                  {precisions.length > 1 && (
                     <ul
                       className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
                       aria-label={s.precisions}
                       data-testid="results-precision-key"
                     >
-                      {shapedPrecisions.map((precision) => (
+                      {precisions.map((precision) => (
                         <li
                           key={precision}
                           className="flex items-center gap-2"
                           data-precision={precision}
                         >
                           <SeriesSwatch
-                            shape={getShapeKeyForPrecision(precision, shapedPrecisions)}
+                            shape={getShapeKeyForPrecision(precision, precisions)}
                             dashed={false}
                           />
                           {getPrecisionLabel(precision as Precision)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {engines.length > 1 && (
-                    <ul
-                      className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
-                      aria-label={s.engines}
-                      data-testid="results-engine-key"
-                    >
-                      {engines.map((engine) => (
-                        <li
-                          key={engine ?? 'na'}
-                          className="flex items-center gap-2"
-                          data-engine={engine ?? 'na'}
-                        >
-                          <SeriesSwatch shape={engineShape(engine)} dashed={false} />
-                          {engine === null ? s.engineNotRecorded : engineLabel(engine)}
                         </li>
                       ))}
                     </ul>
@@ -1680,11 +1633,7 @@ function ResultsChart({
                           }}
                         >
                           <SeriesSwatch
-                            shape={
-                              byEngine
-                                ? engineShape(item.engine)
-                                : getShapeKeyForPrecision(item.precision, precisions)
-                            }
+                            shape={getShapeKeyForPrecision(item.precision, precisions)}
                             dashed
                           />
                           <span className="text-muted-foreground">

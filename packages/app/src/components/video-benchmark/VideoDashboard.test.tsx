@@ -727,7 +727,7 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(Math.abs(plottedY('b200') - 301.1)).toBeLessThanOrEqual(0.1));
   });
 
-  it('plots each GPU’s best lossless engine or one engine, and asks before showing two', async () => {
+  it('plots each GPU’s best lossless engine or one engine, never two on one GPU', async () => {
     // Every deployment also ran on vLLM-Omni with identical numbers and on Sol with caching.
     await mount({
       editPage: (page) => {
@@ -763,26 +763,15 @@ describe('VideoGenX Results', () => {
     chooseEngine('Best');
     await eventually(() => expect(engines()).toEqual(['sglang']));
     expect($('[data-testid="results-lossy-key"]')).toBeNull();
-    // The lossy Sol line beside SGLang puts two engines on one GPU, so it asks first.
+    // The lossy Sol line would put a second engine beside SGLang, so it stays off, unasked.
     click(get('#video-results-lossy'));
-    click(
-      await eventually(() =>
-        contains('button', 'Cancel', get('[data-testid="engine-comparison-confirmation"]')),
-      ),
-    );
-    await eventually(() => expect(searchParam('r_lossy')).toBeNull());
-    click(get('#video-results-lossy'));
-    click(
-      await eventually(() =>
-        contains(
-          'button',
-          'I agree, show both',
-          get('[data-testid="engine-comparison-confirmation"]'),
-        ),
-      ),
-    );
     await eventually(() => expect(searchParam('r_lossy')).toBe('1'));
-    await eventually(() => expect(engines()).toEqual(['sglang', 'sol-engine']));
+    expect($('[data-testid="engine-comparison-confirmation"]')).toBeNull();
+    await eventually(() => expect(engines()).toEqual(['sglang']));
+    expect($('[data-testid="results-lossy-key"]')).toBeNull();
+    // Picking the Sol Engine draws its lossy line on its own.
+    chooseEngine('NVIDIA Sol Engine');
+    await eventually(() => expect(engines()).toEqual(['sol-engine']));
     expect(text('[data-testid="results-lossy-key"]')).toContain(
       'B200 (NVIDIA Sol Engine · FirstBlockCache + Sol-Attn)',
     );
@@ -845,11 +834,18 @@ describe('VideoGenX Results', () => {
           for (const source of entry.sources)
             source.observations = source.observations.flatMap((observation) => [
               { ...observation, results: evidence(observation) },
-              // Twice as fast on another engine, yet BF16 still opens each GPU.
+              // Twice as fast, yet BF16 still opens each GPU.
               {
                 ...observation,
                 id: `${observation.id}-fp8`,
                 wallSeconds: observation.wallSeconds === null ? null : observation.wallSeconds / 2,
+                results: { ...evidence(observation), precision: 'fp8' },
+              },
+              // Faster still on another engine, which never joins SGLang on one GPU.
+              {
+                ...observation,
+                id: `${observation.id}-vllm-fp8`,
+                wallSeconds: observation.wallSeconds === null ? null : observation.wallSeconds / 4,
                 results: { ...evidence(observation), engine: 'vllm-omni', precision: 'fp8' },
               },
             ]);
@@ -858,8 +854,11 @@ describe('VideoGenX Results', () => {
     });
     await eventually(() =>
       expect([...config().options].map((option) => option.textContent)).toEqual(
-        expect.arrayContaining(['B200 · FP8 · vLLM-Omni', 'B200']),
+        expect.arrayContaining(['B200 · FP8', 'B200']),
       ),
+    );
+    expect([...config().options].map((option) => option.textContent).join('|')).not.toContain(
+      'vLLM-Omni',
     );
     // Precisions never rank against each other, so the other GPUs open on BF16 too.
     expect([...against().options].map((option) => option.textContent)).toEqual([
@@ -867,12 +866,10 @@ describe('VideoGenX Results', () => {
       'H200',
       'H100',
     ]);
-    // FP8 ranks apart, so its own Best plays, and the row names its precision and engine.
-    select(config(), 'b200+vllm-omni@fp8');
+    // FP8 follows the GPU's BF16 engine, and the row names its precision.
+    select(config(), 'b200+sglang@fp8');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));
-    await eventually(() =>
-      expect(config().selectedOptions[0]?.textContent).toBe('B200 · FP8 · vLLM-Omni'),
-    );
+    await eventually(() => expect(config().selectedOptions[0]?.textContent).toBe('B200 · FP8'));
   });
 
   it('pairs an unofficial run with the official cell of the same deployment', async () => {
