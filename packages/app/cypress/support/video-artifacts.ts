@@ -16,7 +16,7 @@ export function servingArtifact(
     runId: String(id),
     artifact: {
       id: artifactId,
-      name: `h3-video-${id}-1`,
+      name: `h3-results-${id}-1`,
       expired: false,
       size_in_bytes: 100,
       stored: true,
@@ -26,7 +26,6 @@ export function servingArtifact(
         id: String(id),
         documents: [...fixture.documents],
         checksums: [...fixture.checksums],
-        texts: [],
         assets: [...fixture.checksums.keys()]
           .filter((path) => path.endsWith('.mp4'))
           .map((path) => [

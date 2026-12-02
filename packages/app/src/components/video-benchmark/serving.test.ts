@@ -1,7 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import { at, loadBundle, type Json } from './bundle';
+import { at, type Json } from './bundle';
 import { servingFixture as fixture } from './serving.fixture';
 import { servingCells } from './serving';
 
@@ -58,7 +56,6 @@ describe('H3 serving matrix', () => {
     'hardware',
     'concurrency',
     'job',
-    'fixture',
     'metrics',
     'p50',
   ])('rejects inconsistent %s identity or accounting', (defect) => {
@@ -75,7 +72,6 @@ describe('H3 serving matrix', () => {
     if (defect === 'hardware') set(spec, 'gpu_uuids', ['GPU-other']);
     if (defect === 'concurrency') set(at(run, 'measurement'), 'concurrency', 4);
     if (defect === 'job') set(job, 'job_id', 'github-999-1-c1');
-    if (defect === 'fixture') set(run, 'evidence_kind', 'fixture');
     if (defect === 'metrics') set(at(cell, 'completion'), 'valid', 3);
     if (defect === 'p50') set(at(cell, 'metrics'), 'client_ready_p50_seconds', 1);
     expect(() => servingCells(b)).toThrow('Invalid H3 serving matrix:');
@@ -97,17 +93,3 @@ describe('H3 serving matrix', () => {
     },
   );
 });
-
-it.skipIf(!process.env.H3_SERVING_ARTIFACT_DIR)(
-  'reads the original checksum-sealed concurrency CI artifact',
-  async () => {
-    const b = await loadBundle(
-      async (path) => new Blob([await readFile(join(process.env.H3_SERVING_ARTIFACT_DIR!, path))]),
-    );
-    const cells = servingCells(b);
-    expect(cells.map(({ concurrency }) => concurrency)).toEqual([1, 2, 4]);
-    expect(cells.map(({ cell }) => at(cell, 'completion', 'valid'))).toEqual([4, 4, 4]);
-    expect(at(cells[0].run, 'records', 1, 'media', 'audio', 'channels')).toBe(2);
-    expect(at(cells[2].cell, 'metrics', 'client_ready_p50_seconds')).toBeCloseTo(297.686668);
-  },
-);

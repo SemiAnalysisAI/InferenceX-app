@@ -18,10 +18,8 @@ function publishedPowerTrace(
   point: Pick<TracePoint, 'id' | 'cell'>,
 ): PowerSample[] {
   const manifestSha = point.id.split(':')[0];
-  const source = saved.sources.find(
-    (item) =>
-      !item.kind &&
-      item.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
+  const source = saved.sources.find((item) =>
+    item.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
   );
   if (!source || point.cell === null) return [];
   const bundle = storedBundle(source);

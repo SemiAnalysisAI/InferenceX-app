@@ -390,12 +390,13 @@ describe('history projection version', () => {
     for (const file of [...seen].toSorted())
       hash.update(relative(root, file)).update(readFileSync(file));
     expect({ projection: VIDEO_HISTORY_PROJECTION, sources: hash.digest('hex') }).toEqual({
-      projection: 10,
+      projection: 11,
       // Projection 9: reads stopped recomputing receipts and bind each receipt source to its stored
       // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
       // power document whose verdict is true, and entries no longer carry clipsGpuHour, so entries
-      // recorded under 9 must be projected again.
-      sources: 'c2d4ae1e9d5cf780474984afc20ece455771bcba39bfa39a6ff9b26a4bc31e50',
+      // recorded under 9 must be projected again. Projection 11: only native srt-slurm sources
+      // project, so retired controlled, paired and fidelity sources recorded under 10 lose theirs.
+      sources: '74a5f024ded6ae227760311d244f690dc6f38b03f9891a7c9c21ccff74a49cfe',
     });
   });
 });

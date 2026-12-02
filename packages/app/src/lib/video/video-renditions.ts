@@ -127,8 +127,8 @@ export interface PendingSource extends RenditionSource {
 
 /**
  * Every sealed MP4 of the stored sources and stored reference pairs, once per content hash,
- * with the profiles that have no receipt yet. Fidelity sources reuse their originals' objects
- * and dedupe here. `existing` counts receipted originals per profile.
+ * with the profiles that have no receipt yet. Sources that share an object dedupe here.
+ * `existing` counts receipted originals per profile.
  */
 export function renditionPlan(
   artifacts: readonly StoredArtifact[],

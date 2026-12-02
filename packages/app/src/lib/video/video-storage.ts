@@ -1,10 +1,9 @@
 import { videoArtifactIdentity } from '@/components/video-benchmark/artifact-identity';
 import { head, list, put, BlobNotFoundError } from '@vercel/blob';
-import { archiveSources, type CIArtifact } from '@/components/video-benchmark/archive';
+import { archiveSource, type CIArtifact } from '@/components/video-benchmark/archive';
 import { at, loadBundle, sha256, text } from '@/components/video-benchmark/bundle';
 import {
   storedBundle,
-  storedFidelityBundle,
   withQuality,
   type StoredArtifact,
   type StoredQuality,
@@ -35,9 +34,6 @@ export const derivedReceiptPath = (
   sourceSha256: string,
   outputSha256: string,
 ) => `${renditionsPrefix}${sourceSha256}/${profile}/${outputSha256}.json`;
-const sourceSeal = (path: string) => /^sources\/[1-9]\d*\/original-SHA256SUMS$/u.test(path);
-const legacyTelemetry = (path: string) =>
-  /^gpu\/supervisor\/(?:baseline|candidate)\/telemetry\.jsonl$/u.test(path);
 
 export async function storedArtifacts(runId: string): Promise<CIArtifact[]> {
   if (!videoStorageEnabled()) return [];
@@ -78,10 +74,13 @@ export async function readStoredArtifact(
     const result: StoredArtifact = await response.json();
     if (result.storageVersion !== 1 || result.runId !== runId || result.artifact.id !== artifact.id)
       throw new Error('Stored artifact identity mismatch');
-    for (const source of result.sources)
-      source.texts = source.texts.filter(
-        ([path]) => path === 'report/index.html' || legacyTelemetry(path) || sourceSeal(path),
-      );
+    // Older indexes also embedded text documents and marked fidelity sources; nothing reads either.
+    result.sources = result.sources.map(({ id, documents, checksums, assets }) => ({
+      id,
+      documents,
+      checksums,
+      assets,
+    }));
     return result;
   } catch (error) {
     if (error instanceof BlobNotFoundError) return null;
@@ -188,7 +187,7 @@ export async function immutable(
 
 interface PublicationSource {
   id: string;
-  kind: 'observation' | 'fidelity';
+  kind: 'observation';
   sha256: string;
   checkoutSha: string;
 }
@@ -230,25 +229,16 @@ async function receiptText(runId: string, artifact: CIArtifact): Promise<string 
   return response.text();
 }
 
-/** Whether `source` names a stored source of the same id and kind, sealed as the receipt says. */
+/** Whether `source` names a stored source of the same id whose manifest the receipt seals. */
 function sealsStoredSource(source: PublicationSource, saved: StoredArtifact) {
-  const stored = saved.sources.find(
-    (item) => item.id === source.id && (item.kind ?? 'observation') === source.kind,
-  );
-  if (!stored) return false;
-  return (
-    source.sha256 ===
-    (source.kind === 'fidelity'
-      ? storedFidelityBundle(stored).comparisonSha256
-      : storedBundle(stored).manifestSha256)
-  );
+  const stored = saved.sources.find((item) => item.id === source.id);
+  return stored !== undefined && storedBundle(stored).manifestSha256 === source.sha256;
 }
 
 /**
  * The receipt that approves `saved`, or null without one. The index and the receipt are both
- * immutable, so a read only binds each receipt source to the stored source of the same id and kind
- * by its seal: the manifest SHA256, or a version 1 fidelity source's comparison SHA256. The
- * receipt was verified in full when it was written.
+ * immutable, so a read only binds each receipt source to the stored source of the same id by its
+ * manifest SHA256. The receipt was verified in full when it was written.
  */
 export async function readVideoPublication(
   runId: string,
@@ -344,9 +334,7 @@ export async function storeVideoArtifact(
   signal: AbortSignal,
   selected: VideoPublicationSelection,
 ): Promise<StoredArtifact> {
-  const sources = await archiveSources(zip, artifact);
-  if (sources.length !== 1) throw new Error('A merge selection names one observation bundle');
-  const [source] = sources;
+  const source = await archiveSource(zip, artifact);
   const bundle = await loadBundle(source.read);
   if (
     bundle.checksums.get('manifest.json') !== selected.manifestSha256 ||
@@ -378,11 +366,6 @@ export async function storeVideoArtifact(
     const failed = batch.find((result) => result.status === 'rejected');
     if (failed) throw failed.reason;
   }
-  const texts: StoredSource['texts'] = [];
-  for (const [path, body] of bundle.files) {
-    if (path === 'report/index.html' || (!bundle.result && legacyTelemetry(path)))
-      texts.push([path, await body.text()]);
-  }
   const result: StoredArtifact = {
     storageVersion: 1,
     runId,
@@ -393,7 +376,6 @@ export async function storeVideoArtifact(
         documents: [...bundle.documents],
         checksums: [...bundle.checksums],
         assets,
-        texts,
       },
     ],
   };

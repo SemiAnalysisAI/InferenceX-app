@@ -24,17 +24,11 @@ const media = (name: string) => ({
   url: `https://store.test/h3-video-media/v1/objects/${name}`,
   downloadUrl: `https://store.test/h3-video-media/v1/objects/${name}?download=1`,
 });
-const source = (
-  id: string,
-  files: [path: string, sha256: string][],
-  kind?: 'fidelity',
-): StoredSource => ({
+const source = (id: string, files: [path: string, sha256: string][]): StoredSource => ({
   id,
-  ...(kind ? { kind } : {}),
   documents: [],
   checksums: files,
   assets: files.map(([file, hash]) => [file, media(`${hash}/${file.split('/').at(-1)}`)]),
-  texts: [],
 });
 const artifact = (runId: string, sources: StoredSource[]): StoredArtifact => ({
   storageVersion: 1,
@@ -58,8 +52,8 @@ describe('renditionPlan', () => {
         [clip(2), sha('b')],
       ]),
     ]),
-    // A fidelity source republishes the original C1 objects; each hash is encoded once.
-    artifact('41280200000', [source('41280200000', [[clip(1), sha('a')]], 'fidelity')]),
+    // Another source republishes the original C1 object; each hash is encoded once.
+    artifact('41280200000', [source('41280200000', [[clip(1), sha('a')]])]),
     artifact('41280300000', [
       source('41280300000', [
         [clip(1), sha('c')],

@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { at, generationDuration, loadBundle, safePath, sha256 } from './bundle';
 
@@ -31,11 +29,10 @@ async function fixture(extra: Record<string, string> = {}) {
   };
 }
 describe('H3 artifact contract', () => {
-  it('loads a partial failed attempt without inventing report/media or measurements', async () => {
+  it('loads a partial failed attempt without inventing media or measurements', async () => {
     const f = await fixture();
     const b = await loadBundle(f.read);
     expect(at(b.ci, 'phase')).toBe('failed');
-    expect(b.report).toBeNull();
     expect(b.files.size).toBe(3);
   });
   it.each(['', '{"interrupted":'])(
@@ -75,9 +72,7 @@ describe('H3 artifact contract', () => {
     });
     await expect(loadBundle(f.read)).rejects.toThrow('Manifest evidence mismatch');
   });
-  it('rejects fixture reports and unknown manifest versions', async () => {
-    const synthetic = await fixture({ 'report/evidence.json': '{"bundle_type":"synthetic"}' });
-    await expect(loadBundle(synthetic.read)).rejects.toThrow('Unsupported report');
+  it('rejects unknown manifest versions', async () => {
     const unknown = await fixture({ 'manifest.json': '{"schema_version":2}' });
     await expect(loadBundle(unknown.read)).rejects.toThrow('Unsupported H3');
   });
@@ -92,21 +87,6 @@ describe('H3 artifact contract', () => {
     'a\n',
   ])('rejects unsafe paths: %s', (path) => expect(() => safePath(path)).toThrow());
 });
-
-it.skipIf(!process.env.H3_ARTIFACT_DIR)(
-  'opens the real CI artifact with both roles and native audio',
-  async () => {
-    const b = await loadBundle(
-      async (path) => new Blob([await readFile(join(process.env.H3_ARTIFACT_DIR!, path))]),
-    );
-    expect(at(b.ci, 'phase')).toBe('complete');
-    expect(at(b.ci, 'regression_status')).toBe('inconclusive');
-    for (const role of ['baseline', 'candidate']) {
-      expect(at(b.report, 'roles', role, 'observations', 0, 'media', 'audio', 'channels')).toBe(2);
-      expect(at(b.report, 'roles', role, 'summary', 'valid')).toBe(1);
-    }
-  },
-);
 
 describe('generationDuration', () => {
   it('prefers the nominal duration and falls back to frame_count / fps', () => {

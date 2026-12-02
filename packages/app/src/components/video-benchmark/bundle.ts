@@ -1,5 +1,4 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-export const ROLES = ['baseline', 'candidate'] as const;
 export function at(value: Json | undefined, ...keys: (string | number)[]): Json {
   for (const key of keys) {
     if (value === null || typeof value !== 'object') return null;
@@ -62,11 +61,7 @@ export async function sha256(blob: Blob): Promise<string> {
 }
 export interface Bundle {
   manifest: Json;
-  result: Json;
-  report: Json;
-  job: Json;
   ci: Json;
-  comparison: Json;
   files: Map<string, Blob>;
   documents: Map<string, Json>;
   checksums: Map<string, string>;
@@ -76,9 +71,8 @@ export interface Bundle {
  * Reads and hashes every SHA256SUMS path that `include` accepts. Skipped paths keep their
  * sealed checksum, so manifest evidence and media identity checks still bind them.
  */
-export async function readVerifiedFiles(
+async function readVerifiedFiles(
   read: (path: string) => Promise<Blob>,
-  entryPoint: 'manifest.json' | 'comparison.json',
   include: (path: string) => boolean = () => true,
 ) {
   const sums = await read('SHA256SUMS');
@@ -91,7 +85,7 @@ export async function readVerifiedFiles(
       throw new Error('Malformed or duplicate SHA256SUMS entry');
     checksums.set(safePath(match.groups!.path), match.groups!.hash);
   }
-  if (!checksums.has(entryPoint) || checksums.size > 2000)
+  if (!checksums.has('manifest.json') || checksums.size > 2000)
     throw new Error('Missing artifact entry point or oversized inventory');
   const files = new Map<string, Blob>([['SHA256SUMS', sums]]);
   const documents = new Map<string, Json>();
@@ -114,7 +108,7 @@ export async function loadBundle(
   read: (path: string) => Promise<Blob>,
   include?: (path: string) => boolean,
 ): Promise<Bundle> {
-  const { files, documents, checksums } = await readVerifiedFiles(read, 'manifest.json', include);
+  const { files, documents, checksums } = await readVerifiedFiles(read, include);
   const manifest = documents.get('manifest.json') ?? null;
   if (
     at(manifest, 'schema_version') !== 1 ||
@@ -129,40 +123,9 @@ export async function loadBundle(
     if (checksums.get(safePath(path)) !== hash)
       throw new Error(`Manifest evidence mismatch: ${path}`);
   }
-  const report = documents.get('report/evidence.json') ?? null;
-  if (report && at(report, 'bundle_type') !== 'controlled_gpu_report')
-    throw new Error('Unsupported report; fixture/imported reports are not H3 CI results');
-  if (
-    report &&
-    at(report, 'job_id') !==
-      `github-${text(at(manifest, 'run_id'))}-${text(at(manifest, 'run_attempt'))}`
-  )
-    throw new Error('Report and CI manifest identify different runs');
-  for (const role of ROLES) {
-    for (const observation of [
-      ...rows(at(report, 'roles', role, 'observations')),
-      ...rows(at(report, 'roles', role, 'warmups')),
-    ]) {
-      const path = text(at(observation, 'artifact_path'));
-      if (path && checksums.get(`report/${safePath(path)}`) !== at(observation, 'sha256'))
-        throw new Error(`Media identity mismatch: ${role}`);
-    }
-  }
-  const result = documents.get('result.json') ?? null;
-  if (
-    result &&
-    (at(result, 'schema_version') !== '1.0.0' ||
-      at(result, 'bundle_type') !== 'h3_benchmark_result' ||
-      at(result, 'execution', 'ci', 'run_id') !== at(manifest, 'run_id'))
-  )
-    throw new Error('Unsupported or mismatched H3 result contract');
   return {
     manifest,
-    result,
-    report,
-    job: documents.get('gpu/gpu-job.json') ?? null,
     ci: documents.get('ci.json') ?? null,
-    comparison: documents.get('gpu/comparison.json') ?? null,
     files,
     documents,
     checksums,

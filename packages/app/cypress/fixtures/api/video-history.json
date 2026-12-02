@@ -6,7 +6,7 @@
       "runId": "34336635063",
       "artifact": {
         "id": 10103071687,
-        "name": "h3-video-34336635063-1",
+        "name": "h3-results-34336635063-1",
         "expired": false,
         "size_in_bytes": 118562850,
         "digest": "sha256:575c0016fa96f9fa080706285611509db6f2d72be5f8ffd0248cda3b91f2de42",
@@ -49,7 +49,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 2574.550733165641,
-              "enforcedLimitW": 2800,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -81,7 +81,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 2573.016825749808,
-              "enforcedLimitW": 2800,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -92,6 +92,7 @@
           "fidelity": null,
           "calibration": null,
           "releaseQualified": false,
+          "powerVerified": true,
           "error": null
         }
       ],
@@ -102,7 +103,7 @@
       "runId": "34344378350",
       "artifact": {
         "id": 10106004321,
-        "name": "h3-video-34344378350-1",
+        "name": "h3-results-34344378350-1",
         "expired": false,
         "size_in_bytes": 61499259,
         "digest": "sha256:a0bd28cc430c443c1be086bb33f16636a04e51acb0d92f554228e1f1b7409329",
@@ -145,7 +146,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 2569.709833308179,
-              "enforcedLimitW": 2800,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -156,6 +157,7 @@
           "fidelity": null,
           "calibration": null,
           "releaseQualified": false,
+          "powerVerified": true,
           "error": null
         }
       ],
@@ -166,7 +168,7 @@
       "runId": "34342452354",
       "artifact": {
         "id": 10107476604,
-        "name": "h3-video-34342452354-1",
+        "name": "h3-results-34342452354-1",
         "expired": false,
         "size_in_bytes": 175903798,
         "digest": "sha256:ac85510c000f69098db37149ae56b48964563c7a1dc4b26a31f71317b8b3599a",
@@ -209,7 +211,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 2727.484797810607,
-              "enforcedLimitW": 2800,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -241,7 +243,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 2731.4196931869433,
-              "enforcedLimitW": 2800,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -273,7 +275,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 2751.151140021047,
-              "enforcedLimitW": 2800,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -284,6 +286,7 @@
           "fidelity": null,
           "calibration": null,
           "releaseQualified": false,
+          "powerVerified": true,
           "error": null
         }
       ],
@@ -294,7 +297,7 @@
       "runId": "34341996789",
       "artifact": {
         "id": 10104690935,
-        "name": "h3-video-34341996789-1",
+        "name": "h3-results-34341996789-1",
         "expired": false,
         "size_in_bytes": 163563283,
         "digest": "sha256:6b05cafd4c014e02c904f65c0e0d2f3d9a5b541ddc4f030372ed08d4a588c002",
@@ -337,7 +340,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 3856.016973742528,
-              "enforcedLimitW": 4000,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -369,7 +372,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 3898.6355959505895,
-              "enforcedLimitW": 4000,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -401,7 +404,7 @@
               "durationSeconds": 8,
               "frameCount": 192,
               "avgPowerW": 3896.903348609339,
-              "enforcedLimitW": 4000,
+              "enforcedLimitW": null,
               "server": {
                 "tp": 2,
                 "ulysses": 2,
@@ -412,66 +415,7 @@
           "fidelity": null,
           "calibration": null,
           "releaseQualified": false,
-          "error": null
-        }
-      ],
-      "error": null
-    },
-    {
-      "id": "34410724145.10127189553",
-      "runId": "34410724145",
-      "artifact": {
-        "id": 10127189553,
-        "name": "h3-fidelity-34410724145-1",
-        "expired": false,
-        "size_in_bytes": 47838865,
-        "digest": "sha256:e8f364dae253274e954003fd06b177b17215381520bbc5924a10607839873479",
-        "stored": true
-      },
-      "publishedAt": null,
-      "sources": [
-        {
-          "id": "34410724145",
-          "sha256": "c40cc39acd26f046f84b307d7f771ed38f28d96ba21860d6679bba7ba3e7cf29",
-          "sourceSha": "df5e5cd434ef262cac029925d8782e4290ea6d16",
-          "hardware": "",
-          "execution": "",
-          "observedAt": null,
-          "kind": "fidelity",
-          "observations": [],
-          "fidelity": "fail",
-          "calibration": "uncalibrated",
-          "releaseQualified": false,
-          "error": null
-        }
-      ],
-      "error": null
-    },
-    {
-      "id": "34410729828.10127190894",
-      "runId": "34410729828",
-      "artifact": {
-        "id": 10127190894,
-        "name": "h3-fidelity-34410729828-1",
-        "expired": false,
-        "size_in_bytes": 47585397,
-        "digest": "sha256:bb701c77431bb999181d74cb99e4d957da13a6ff45ba927c3f89cf5add49ef69",
-        "stored": true
-      },
-      "publishedAt": null,
-      "sources": [
-        {
-          "id": "34410729828",
-          "sha256": "c2f6a036328e4b90fa1b364b16ca10353baa7eb2fef2d71571a1ab1465fc5382",
-          "sourceSha": "df5e5cd434ef262cac029925d8782e4290ea6d16",
-          "hardware": "",
-          "execution": "",
-          "observedAt": null,
-          "kind": "fidelity",
-          "observations": [],
-          "fidelity": "fail",
-          "calibration": "uncalibrated",
-          "releaseQualified": false,
+          "powerVerified": true,
           "error": null
         }
       ],

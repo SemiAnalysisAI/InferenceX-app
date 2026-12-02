@@ -16,14 +16,13 @@ function saved(): StoredArtifact {
   return {
     storageVersion: 1,
     runId: '123',
-    artifact: { id: 40, name: 'h3-video-123-1', expired: false, size_in_bytes: 100 },
+    artifact: { id: 40, name: 'h3-results-123-1', expired: false, size_in_bytes: 100 },
     sources: [
       {
         id: '123',
         documents: [...fixture.documents],
         checksums: [...fixture.checksums],
         assets: [],
-        texts: [],
       },
     ],
   };
@@ -64,9 +63,9 @@ describe('video history projection', () => {
     expect(changedSemantics.error).toBeNull();
     expect(changedSemantics.observations[0].workload).toBe(baseline.workload);
     expect(changedSemantics.observations[0].workloadKey).not.toBe(baseline.workloadKey);
-    // Repetition counts do not change the workload that was requested.
+    // Repetition counts and plan names do not change the workload that was requested.
     const repeated = structuredClone(artifact);
-    changePlans(repeated, (plan) => Object.assign(plan!, { repetitions: 8 }));
+    changePlans(repeated, (plan) => Object.assign(plan!, { repetitions: 8, plan_id: 'renamed' }));
     const repeats = videoHistoryEntry(repeated, null).sources[0];
     expect(repeats.error).toBeNull();
     expect(repeats.observations.map((p) => p.workloadKey)).toEqual([
@@ -119,13 +118,10 @@ describe('video history projection', () => {
     expect(c1).toMatchObject({
       participating: 2,
       allocated: 2,
-      replicas: null,
       wallSeconds: 480,
       durationSeconds: 4,
       frameCount: 107,
       avgPowerW: 1400,
-      // The synthetic bundle records no power-limit snapshots, so no limit is invented.
-      enforcedLimitW: null,
       server: { tp: 1, ulysses: 2, attention: null },
     });
     expect(c1.videoSecondsPerHour).toBeCloseTo(133.75, 10);
@@ -157,19 +153,10 @@ describe('video history projection', () => {
       energyKj: null,
       wallSeconds: null,
       avgPowerW: null,
-      enforcedLimitW: null,
       workloadKey: null,
     });
   });
-  it('reports no energy or board power for a legacy cell whose power document is invalid', () => {
-    const artifact = saved();
-    const power = new Map(artifact.sources[0].documents).get('gpu/c1/power.json');
-    Object.assign(power!, { valid: false });
-    const [c1, c2] = videoHistoryEntry(artifact, null).sources[0].observations;
-    expect([c1.energyKj, c1.avgPowerW, c1.results?.powerValid]).toEqual([null, null, false]);
-    expect([c2.energyKj, c2.avgPowerW, c2.results?.powerValid]).toEqual([168, 1400, true]);
-  });
-  it('retains source provenance and failure when a new artifact contract is unsupported', () => {
+  it('retains source provenance and failure when a contract is unsupported or retired', () => {
     const artifact = saved();
     const matrix = new Map(artifact.sources[0].documents).get('serving-smoke.json');
     Object.assign(matrix!, { schema_version: '9.0.0' });
@@ -178,5 +165,17 @@ describe('video history projection', () => {
     expect(source.observations).toEqual([]);
     expect(source.observedAt).toBe('2026-09-09T01:00:00Z');
     expect(source.sourceSha).toBe('c'.repeat(40));
+    // A stored bundle of a retired launcher stays listed with its error and no observations.
+    const retired = saved();
+    for (const [path, document] of retired.sources[0].documents)
+      if (['manifest.json', 'ci.json', 'serving-smoke.json'].includes(path))
+        Object.assign(document!, { evidence_kind: 'controlled_h3_gpu' });
+    const entry = videoHistoryEntry(retired, null);
+    expect(entry.error).toBeNull();
+    expect(entry.sources[0]).toMatchObject({
+      error: 'Invalid H3 serving matrix: not a native srt-slurm launcher bundle',
+      observations: [],
+      sourceSha: 'c'.repeat(40),
+    });
   });
 });

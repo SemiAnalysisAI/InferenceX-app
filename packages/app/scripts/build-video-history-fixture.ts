@@ -2,7 +2,7 @@
  * Rebuild cypress/fixtures/api/video-history.json from retained StoredArtifact
  * exports (frontend exports of the original CI artifacts; no new benchmark and
  * no new publication). Entries whose run has no local export are kept verbatim,
- * so fidelity-only entries survive a rebuild untouched.
+ * so a rebuild never drops an entry.
  *
  * Usage:
  *   bun scripts/build-video-history-fixture.ts <dir-with-<runId>.json>

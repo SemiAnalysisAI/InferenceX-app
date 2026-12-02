@@ -48,10 +48,8 @@ export interface ResultsClipSide extends CompareSide {
 
 export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
   const manifestSha = point.id.split(':')[0];
-  const sources = saved.sources.filter(
-    (source) =>
-      !source.kind &&
-      source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
+  const sources = saved.sources.filter((source) =>
+    source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
   );
   if (sources.length !== 1) throw new Error('Selected observation is not published');
   const exact = { ...saved, sources };

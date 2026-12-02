@@ -249,7 +249,6 @@ describe('H3 CI artifact access', () => {
             [clip(1), original(a)],
             [clip(2), original(b)],
           ] as [string, ReturnType<typeof original>][],
-          texts: [],
         },
       ],
     };
@@ -327,14 +326,8 @@ describe('H3 published results in development', () => {
   const saved = {
     storageVersion: 1,
     runId: '10',
-    artifact: { id: 20, name: 'h3-fidelity-10-1', stored: true },
-    sources: [
-      {
-        id: '10',
-        kind: 'fidelity',
-        assets: [['clip.mp4', { url: 'https://cdn.example/clip.mp4' }]],
-      },
-    ],
+    artifact: { id: 20, name: 'h3-results-10-1', stored: true },
+    sources: [{ id: '10', assets: [['clip.mp4', { url: 'https://cdn.example/clip.mp4' }]] }],
   };
 
   it('reuses the published result without forwarded credentials', async () => {

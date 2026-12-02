@@ -44,7 +44,6 @@ async function configure() {
     ],
     checksums: [['manifest.json', 'a'.repeat(64)]],
     assets: [],
-    texts: [],
   };
   const replay = {
     report: { ok: true, errors: [] },

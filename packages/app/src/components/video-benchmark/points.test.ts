@@ -29,7 +29,7 @@ const observation: VideoHistoryObservation = {
   durationSeconds: 8,
   frameCount: 192,
   avgPowerW: 2727.5,
-  enforcedLimitW: 2800,
+  enforcedLimitW: null,
   server: { tp: 2, ulysses: 2, attention: 'auto' },
 };
 const artifact = {
@@ -64,17 +64,7 @@ const page: VideoHistoryPage = {
       publishedAt: '2026-09-10T00:00:00Z',
       approved: true,
       error: null,
-      sources: [
-        source,
-        {
-          ...source,
-          id: '1',
-          kind: 'fidelity',
-          observations: [],
-          fidelity: 'fail',
-          calibration: 'uncalibrated',
-        },
-      ],
+      sources: [source],
     },
     {
       // An older re-export of the same source: same observation ids, stale numbers.
@@ -134,7 +124,6 @@ describe('videoPoints', () => {
       hardwareName: 'NVIDIA H200',
       workloadKey: 'formal-plan-and-semantics',
       p50: 150.6,
-      enforcedLimitW: 2800,
       server: { tp: 2, ulysses: 2, attention: 'auto' },
       observedAt: '2026-09-09T10:00:00Z',
     });

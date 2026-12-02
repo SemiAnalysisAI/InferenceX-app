@@ -111,7 +111,6 @@ export function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
   const sources = candidates[0].sources.filter(
     (source) =>
       source.id === sourceId &&
-      !source.kind &&
       source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
   );
   requireEvidence(sources.length === 1, 'candidate source/manifest');

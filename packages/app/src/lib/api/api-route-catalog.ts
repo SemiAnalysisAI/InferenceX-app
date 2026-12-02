@@ -1617,7 +1617,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/replay.ts',
-    sourceSha256: '2f895c22518ccdc442491b9088ed458e418a7cdf77ae847fc847a02ee341bb52',
+    sourceSha256: '021a433356795ec5ea41a20e658f4a03962782efc810298f77a8097fc5cc0a3a',
     reviewArea: {
       en: 'Verified offline VideoGenX ZIP reader shared with development replay, without publication approval.',
       zh: 'VideoGenX 离线 ZIP 校验读取器与开发回放共用，不授予发布批准。',
@@ -1641,7 +1641,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-renditions.ts',
-    sourceSha256: '90d79fd57bf930bf3f22bfd823dbccf538433a6cc490f0311d2ca538ba63e558',
+    sourceSha256: '2a069f15195d928254c9285846b7c69d1066e8f5b2c18f75512543853666dbfd',
     reviewArea: {
       en: 'VideoGenX derived media profiles (web playback rendition and first-frame poster), their receipts keyed by the sealed source SHA256, and the read-time previewUrl and posterUrl on published media and stored reference clips; url and PSNR keep the sealed original.',
       zh: 'VideoGenX 派生媒体配置（网页播放转码版本与首帧封面）、按封存原始视频 SHA256 记录的回执，以及读取时附加到已发布媒体和已存参考视频的 previewUrl 与 posterUrl；url 和 PSNR 仍使用封存的原始视频。',
@@ -1649,7 +1649,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-live-run.ts',
-    sourceSha256: '2b3fcbf7c234150551df0362a4b410d310aa1c48454d353fc43ab9f8dcdc5ced',
+    sourceSha256: '7e54c08e25f28acf62316eeb0c19ae254f1ec7b6a3e5594c5f01fe7c180df70f',
     reviewArea: {
       en: 'VideoGenX live read of an unstored run or one of its result artifacts: native result artifact selection, verified documents only, never stored, approved or given media.',
       zh: 'VideoGenX 实时读取未存储的运行或其中单个结果产物：选择原生结果产物，只读取经校验的文档，不存储、不批准，也不附带媒体。',
@@ -1673,7 +1673,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/reference-quality.ts',
-    sourceSha256: '825b77e9a3ba1ad2a8bb20eff586407e4ebab123a009a34a10378bd0d28fecb0',
+    sourceSha256: '738045ae74df18dc4c219c94dd8391d7207d7c6fb391f4fb10fdee6b494c40f0',
     reviewArea: {
       en: 'Per-clip reference identity bound to the public reference descriptor, h3-quality SHA256SUMS and descriptor seals, decoded all-frame PSNR, exact equality, missing, incompatible, unscored and unreadable states, and safe public diagnostics.',
       zh: '绑定公开参考描述文件的逐条视频参考身份、h3-quality 的 SHA256SUMS 与描述文件封印、解码全帧 PSNR、完全一致、缺失、不兼容、未评分与无法读取状态，以及安全的公开诊断字段。',
@@ -1689,7 +1689,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-clips.ts',
-    sourceSha256: '83e35ae13ca4ee807e18d9d593e76a8c6894fde0245571f0027d9d4f95fcc304',
+    sourceSha256: '4bad27ac91487a1897bc9751df74735b08e54dc077e745207601f4e49fdec119',
     reviewArea: {
       en: 'Exact candidate/reference pairing, unscored reasons and per-clip quality projection shared by Results and the overview API, including PSNR without media for an unstored named run.',
       zh: 'Results 与 overview API 共用的精确候选/参考配对、未评分原因及逐条质量投影，包括未存储的指定运行在无媒体时的 PSNR。',
@@ -1697,7 +1697,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/stored.ts',
-    sourceSha256: '7a3bdfbeecb6c4cb481d0b8a26515dda8fa386bcc8f69d7808d96e3aae5fb537',
+    sourceSha256: '6c221e4b55883afebfb2ce71606df8c7d9af8291d8e4401f2870882469f7f34a',
     reviewArea: {
       en: 'Original stored artifact identity, optional read-time playback previewUrl and first-frame posterUrl, and the separately stored, independently verified quality attachment (pairs, unscored clips, unreadable flag) merged at read time without approval promotion.',
       zh: '原始已存储产物身份、读取时附加的可选播放 previewUrl 与首帧封面 posterUrl，以及单独存储、独立校验并在读取时合并的质量附件（配对、未评分视频、无法读取标记），不提升发布批准状态。',
@@ -1713,7 +1713,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/tradeoff.ts',
-    sourceSha256: '9ea3811a506ab1ab6319ae88605fb911b7205acc02762058ad08382f7b11d5cd',
+    sourceSha256: 'c81d8c227a5066bb8ccac3e4eff4b75ebd0f6b0faf4d92276a18fc8ca4c41a78',
     reviewArea: {
       en: 'Video source metrics and GPU allocation evidence shared by history and API projections.',
       zh: '历史与 API 投影共用的视频来源指标及 GPU 分配证据。',
@@ -1721,7 +1721,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/history.ts',
-    sourceSha256: '897140d822f4b0ab888b2a4499cfbab582ccd569618be8d46aaff03231bb2794',
+    sourceSha256: '5a47a754bbce3015f3405d1b0ad3c9857fdb9b2bda85bbb70f11c46d0cbf50f9',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1737,7 +1737,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/points.ts',
-    sourceSha256: '154b3feb97a99aa222b6673d87115d1554af1649b644c96af05149477beb6cd2',
+    sourceSha256: 'a6ac2c004f177e22d1e326f624b121754ab373f6dd04677666ca441f34442e28',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
@@ -1753,7 +1753,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/compare.ts',
-    sourceSha256: 'fce48f6f55b57a3bcc85807b1e12c7870fa221cf337c5e16d4f876f1f9edb88e',
+    sourceSha256: '1312921a6fce77888702648489669e922577a9d15630423bdd3609d87a9286ff',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',

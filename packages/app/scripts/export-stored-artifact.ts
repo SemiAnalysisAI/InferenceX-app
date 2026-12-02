@@ -20,7 +20,6 @@ const stored: StoredArtifact = {
       documents: [...bundle.documents],
       checksums: [...bundle.checksums],
       assets: [],
-      texts: [],
     },
   ],
 };

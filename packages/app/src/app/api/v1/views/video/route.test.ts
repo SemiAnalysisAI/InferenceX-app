@@ -48,12 +48,12 @@ const observation: VideoHistoryObservation = {
   energyKj: 400,
   participating: 4,
   allocated: 8,
-  replicas: 1,
+  replicas: null,
   wallSeconds: 3600,
   durationSeconds: 8,
   frameCount: 192,
   avgPowerW: 2000,
-  enforcedLimitW: 2800,
+  enforcedLimitW: null,
   server: { tp: 2, ulysses: 2, attention: 'auto' },
 };
 

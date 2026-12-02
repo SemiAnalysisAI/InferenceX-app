@@ -102,7 +102,6 @@ export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSi
   let fallback: CompareSide | null = null;
   let sourceError: Error | null = null;
   for (const source of saved.sources) {
-    if (source.kind) continue;
     let found: ReturnType<typeof sourceSide>;
     try {
       found = sourceSide(source, cellId);

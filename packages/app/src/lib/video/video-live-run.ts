@@ -92,7 +92,6 @@ async function readArtifact(
   signal: AbortSignal,
 ): Promise<StoredArtifact> {
   const files = await artifactFiles(artifact, github, signal, isDocument);
-  if (files.has('index.json')) throw new Error('Exported archives are not read live');
   const bundle = await loadBundle((path) => {
     const bytes = files.get(path);
     if (!bytes) return Promise.reject(new Error(`Missing artifact file: ${path}`));
@@ -109,7 +108,6 @@ async function readArtifact(
         documents: [...bundle.documents],
         checksums: [...bundle.checksums],
         assets: [],
-        texts: [],
       },
     ],
   };

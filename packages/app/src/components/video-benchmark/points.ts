@@ -29,7 +29,6 @@ function historyPoints(entries: VideoHistoryEntry[]): VideoPoint[] {
   const points: VideoPoint[] = [];
   for (const entry of entries)
     for (const source of entry.sources) {
-      if (source.kind !== 'observation') continue;
       for (const observation of source.observations) {
         if (seen.has(observation.id)) continue;
         seen.add(observation.id);

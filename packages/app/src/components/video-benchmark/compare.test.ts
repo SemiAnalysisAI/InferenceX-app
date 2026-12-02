@@ -37,7 +37,7 @@ function stored(
     runId,
     artifact: {
       id: artifactId,
-      name: `h3-video-${runId}-1`,
+      name: `h3-results-${runId}-1`,
       expired: false,
       size_in_bytes: 1,
       stored: true,
@@ -47,7 +47,6 @@ function stored(
         id: runId,
         documents: [...fixture.documents],
         checksums: [...fixture.checksums],
-        texts: [],
         assets: [...fixture.checksums.keys()]
           .filter((path) => path.endsWith('.mp4'))
           .map((path) => [
@@ -135,9 +134,6 @@ describe('compareSide', () => {
         cell: 'c3',
       }),
     ).toThrow('Published artifact has no c3 cell');
-    const fidelityOnly = stored(h100.runId, h100.artifactId, 'NVIDIA H100 80GB HBM3');
-    fidelityOnly.sources[0].kind = 'fidelity';
-    expect(() => compareSide(fidelityOnly, h100)).toThrow('Published artifact has no c1 cell');
   });
   it('skips a malformed source so a readable sibling still resolves', () => {
     const sha = h100.id.split(':')[0];

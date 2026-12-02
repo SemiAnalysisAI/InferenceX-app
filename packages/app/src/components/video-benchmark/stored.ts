@@ -1,6 +1,5 @@
 import { at, type Bundle, type Json } from './bundle';
 import type { CIArtifact } from './archive';
-import { fidelityEvidence, type FidelityBundle } from './fidelity';
 import type { ArtifactQuality, ClipQuality, UnscoredClip } from './reference-quality';
 import type { DiagnosticPair } from './diagnostic-quality';
 
@@ -18,22 +17,9 @@ export interface StoredMedia {
 }
 export interface StoredSource {
   id: string;
-  kind?: 'fidelity';
   documents: [string, Json][];
   checksums: [string, string][];
   assets: [string, StoredMedia][];
-  texts: [string, string][];
-}
-export function storedFidelityBundle(source: StoredSource): FidelityBundle {
-  if (source.kind !== 'fidelity') throw new Error('Not a fidelity source');
-  const documents = new Map(source.documents);
-  const checksums = new Map(source.checksums);
-  return {
-    ...fidelityEvidence(documents, checksums, source.id, new Map(source.texts)),
-    documents,
-    checksums,
-    files: new Map(source.texts.map(([path, value]) => [path, new Blob([value])])),
-  };
 }
 export interface StoredArtifact {
   storageVersion: 1;
@@ -76,14 +62,11 @@ export function storedBundle(source: StoredSource): Bundle {
     throw new Error('Stored result identity mismatch');
   return {
     manifest,
-    result: documents.get('result.json') ?? null,
-    report: documents.get('report/evidence.json') ?? null,
-    job: documents.get('gpu/gpu-job.json') ?? null,
     ci: documents.get('ci.json') ?? null,
-    comparison: documents.get('gpu/comparison.json') ?? null,
     documents,
     checksums,
-    files: new Map(source.texts.map(([path, value]) => [path, new Blob([value])])),
+    // A stored source keeps parsed documents and media URLs, never file bytes.
+    files: new Map(),
     manifestSha256: checksums.get('manifest.json')!,
   };
 }

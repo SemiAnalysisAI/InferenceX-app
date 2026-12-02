@@ -41,7 +41,6 @@ export function referenceQualityFixture(
         documents: [...fixture.documents],
         checksums: [...fixture.checksums],
         assets: [],
-        texts: [],
       },
     ],
   };

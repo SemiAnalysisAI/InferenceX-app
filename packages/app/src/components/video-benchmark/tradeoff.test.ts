@@ -1,143 +1,10 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { tradeoffPoints, latencyValue, type TradeoffBundle } from './tradeoff';
-import { at, loadBundle, type Json } from './bundle';
+import { at, rows, type Json } from './bundle';
 import { servingFixture } from './serving.fixture';
 
-function fixture(
-  records: Json[] = Array.from({ length: 10 }, (_, i) => ({
-    phase: 'measurement',
-    status: 'succeeded',
-    submit_to_media_seconds: i + 1,
-    media: { valid: true, video: { duration_seconds: 8 } },
-  })),
-): TradeoffBundle {
-  return {
-    manifest: { run_id: '10' },
-    manifestSha256: 'synthetic',
-    result: {
-      schema_version: '1.0.0',
-      bundle_type: 'h3_benchmark_result',
-      workload: {
-        plan: {
-          model_id: 'synthetic-model',
-          model_revision: 'frozen',
-          plan_id: 'synthetic-plan',
-          generation: {
-            width: 1280,
-            height: 720,
-            duration_seconds: 8,
-            fps: 24,
-            num_inference_steps: 50,
-          },
-          cases: [{ prompt: 'Synthetic fixture', seed: 1 }],
-          repetitions: 10,
-          warmup_runs: 1,
-        },
-      },
-      hardware: {
-        reserved_gpu_count: 8,
-        selected_gpu_count: 4,
-        devices: [{ name: 'Synthetic GPU' }],
-      },
-      roles: {
-        baseline: {
-          records,
-          metrics: {
-            status: 'valid',
-            completion: {
-              valid: records.length,
-              completed: records.length,
-              scheduled: records.length + 1,
-              failed: 1,
-            },
-            measurement: {
-              wall_seconds: 3600,
-              concurrency: 1,
-              boundary: 'submit_to_validated_media',
-            },
-          },
-          power: {
-            phases: {
-              measurement: { valid: true, aggregate: { joules_per_valid_clip: 360000 } },
-            },
-          },
-        },
-      },
-    },
-  };
-}
-describe('H3 tradeoff metrics (synthetic result-contract fixtures)', () => {
-  it('uses nearest-rank P90 and excludes warmup while preserving failures', () => {
-    const run = fixture();
-    const data = run.result as { roles: { baseline: { records: Json[] } } };
-    data.roles.baseline.records.push({
-      phase: 'warmup',
-      status: 'succeeded',
-      submit_to_media_seconds: 1000,
-      media: { valid: true },
-    });
-    const p = tradeoffPoints(run)[0];
-    expect(latencyValue(p, 'p90')).toBe(9);
-    expect(latencyValue(p, 'median')).toBe(5.5);
-    expect(p.failed).toBe(1);
-  });
-  it('does not call a single measured request P90', () => {
-    const p = tradeoffPoints(
-      fixture([
-        {
-          phase: 'measurement',
-          status: 'succeeded',
-          submit_to_media_seconds: 149,
-          media: { valid: true, video: { duration_seconds: 8 } },
-        },
-      ]),
-    )[0];
-    expect(latencyValue(p, 'p90')).toBeNull();
-    expect(latencyValue(p, 'median')).toBe(149);
-  });
-  it('distinguishes participating and allocated GPUs with actual valid video durations', () => {
-    expect(tradeoffPoints(fixture())[0]).toMatchObject({
-      participating: 4,
-      allocated: 8,
-      secondsRate: 80,
-      energy: 360000,
-    });
-  });
-  it('rejects incomplete latency populations instead of reporting a fast subset', () => {
-    const run = fixture([{ phase: 'measurement', status: 'succeeded', media: { valid: true } }]);
-    expect(tradeoffPoints(run)[0].latencies).toEqual([]);
-  });
-  it('groups workload identity independently of plan names and repetition counts', () => {
-    const a = fixture();
-    const b = fixture();
-    const result = b.result as { workload: { plan: Record<string, Json> } };
-    result.workload.plan.plan_id = 'renamed';
-    result.workload.plan.repetitions = 20;
-    expect(tradeoffPoints(a)[0].group).toBe(tradeoffPoints(b)[0].group);
-    expect(tradeoffPoints(a)[0].workloadLabel).toBe(tradeoffPoints(b)[0].workloadLabel);
-    result.workload.plan.model_revision = 'changed';
-    expect(tradeoffPoints(a)[0].group).not.toBe(tradeoffPoints(b)[0].group);
-  });
-  it('does not mix shape or seed changes and rejects non-result input', () => {
-    const a = fixture(),
-      b = fixture();
-    const result = b.result as { workload: { plan: Record<string, Json> } };
-    result.workload.plan.cases = [{ prompt: 'Synthetic fixture', seed: 2 }];
-    expect(tradeoffPoints(a)[0].group).not.toBe(tradeoffPoints(b)[0].group);
-    expect(tradeoffPoints(a)[0].workloadLabel).not.toBe(tradeoffPoints(b)[0].workloadLabel);
-    result.workload.plan.cases = [{ prompt: 'Synthetic fixture', seed: 1 }];
-    result.workload.plan.generation = { width: 1920, height: 1080 };
-    expect(tradeoffPoints(a)[0].group).not.toBe(tradeoffPoints(b)[0].group);
-    expect(tradeoffPoints(b)[0].completeWorkload).toBe(false);
-    b.result = null;
-    expect(tradeoffPoints(b)).toEqual([]);
-  });
-});
-
-function matrixFixture(): TradeoffBundle {
-  return { ...servingFixture(), result: null, manifestSha256: 'synthetic-serving' };
+function matrixFixture(requests?: number): TradeoffBundle {
+  return { ...servingFixture('123', 'NVIDIA H200', requests), manifestSha256: 'synthetic-serving' };
 }
 function replace(value: Json, key: string, replacement: Json) {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -157,6 +24,15 @@ describe('Serving matrix tradeoff metrics (synthetic contract fixture)', () => {
     expect(points.map((p) => latencyValue(p, 'p90'))).toEqual([null, null, null]);
     expect(new Set(points.map((p) => p.group)).size).toBe(1);
     expect(points.every((p) => p.completeWorkload)).toBe(true);
+  });
+  it('uses nearest-rank P90 over measured requests and excludes warmup', () => {
+    const run = matrixFixture(10);
+    const records = rows(at(run.documents.get('gpu/c1/baseline/run.json') ?? null, 'records'));
+    for (const [i, record] of records.entries())
+      replace(record, 'submit_to_media_seconds', i === 0 ? 1000 : i);
+    const [c1] = tradeoffPoints(run);
+    expect(latencyValue(c1, 'p90')).toBe(9);
+    expect(latencyValue(c1, 'median')).toBe(5.5);
   });
   it('uses all allocated GPUs, actual durations and one shared power envelope', () => {
     const points = tradeoffPoints(matrixFixture());
@@ -251,28 +127,3 @@ describe('Serving matrix tradeoff metrics (synthetic contract fixture)', () => {
     expect(points[1].energy).toBe(168000);
   });
 });
-
-it.skipIf(!process.env.H3_SERVING_ARTIFACT_DIR)(
-  'extracts three measured points from the original serving CI artifact',
-  async () => {
-    const bundle = await loadBundle(
-      async (path) => new Blob([await readFile(join(process.env.H3_SERVING_ARTIFACT_DIR!, path))]),
-    );
-    const points = tradeoffPoints(bundle);
-    expect(points).toHaveLength(3);
-    const expected = [119.5026524469722, 237.67639482504455, 297.68666791851865];
-    for (const [index, p] of points.entries()) {
-      expect(latencyValue(p, 'median')).toBeCloseTo(expected[index]);
-      expect(latencyValue(p, 'p90')).toBeNull();
-      expect(p.valid).toBe(4);
-      expect(p.hardware).toBe('NVIDIA H200');
-      expect(p.allocated).toBe(2);
-      expect(p.participating).toBe(2);
-      expect(p.completeWorkload).toBe(true);
-    }
-    expect(new Set(points.map((p) => p.group)).size).toBe(1);
-    expect(points[0].energy).toBeCloseTo(164180.49905077327);
-    expect(points[0].powerLimit?.watts).toBe(1400);
-    expect(points[0].powerLimit?.percent).toBeCloseTo(98.133354354);
-  },
-);

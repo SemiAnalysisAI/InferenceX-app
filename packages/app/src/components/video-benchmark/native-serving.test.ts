@@ -4,8 +4,7 @@ import { describe, expect, it } from 'bun:test';
 import { at, loadBundle, type Bundle, type Json } from './bundle';
 import { nativeHardware } from './hardware';
 import { videoHistoryEntry } from './history';
-import { servingFixture } from './serving.fixture';
-import { isNativeH3, servingCells } from './serving';
+import { servingCells } from './serving';
 import type { StoredArtifact } from './stored';
 import { latencyValue, tradeoffPoints } from './tradeoff';
 
@@ -19,9 +18,7 @@ const stored = (b: Bundle): StoredArtifact => ({
   storageVersion: 1,
   runId: RUN_ID,
   artifact: { id: 9, name: `h3-results-${RUN_ID}-1`, expired: false, size_in_bytes: 0 },
-  sources: [
-    { id: RUN_ID, documents: [...b.documents], checksums: [...b.checksums], assets: [], texts: [] },
-  ],
+  sources: [{ id: RUN_ID, documents: [...b.documents], checksums: [...b.checksums], assets: [] }],
 });
 function set(value: Json, key: string, replacement: Json) {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -61,9 +58,6 @@ function invalidatePower(b: Bundle, concurrency: number) {
 describe('native srt-slurm H3 bundle', () => {
   it('accepts the native matrix, receipts and power documents as a first-class source', async () => {
     const b = await bundle();
-    expect(isNativeH3(b.manifest)).toBe(true);
-    expect(b.report).toBeNull();
-    expect(b.result).toBeNull();
     const cells = servingCells(b);
     expect(cells.map(({ id, concurrency }) => [id, concurrency])).toEqual([
       ['c1', 1],
@@ -76,7 +70,6 @@ describe('native srt-slurm H3 bundle', () => {
       expect(at(cell.power, 'valid')).toBe(true);
       expect(at(cell.cell, 'verified')).toBe(true);
     }
-    expect(isNativeH3(servingFixture().manifest)).toBe(false);
   });
 
   it('accepts AMD GPU serial identities', async () => {
@@ -104,7 +97,6 @@ describe('native srt-slurm H3 bundle', () => {
       expect(p.allocated).toBeNull();
       expect(p.power).toBe(1201);
       expect(p.energy).toBe(18000.25);
-      expect(p.powerLimit).toBeNull();
       expect(p.revision).toBe('71de97b264b04dcd514cf904003028aefe9775c8');
       expect(p.completeWorkload).toBe(true);
       expect(p.hardware).toBe('');
@@ -136,10 +128,8 @@ describe('native srt-slurm H3 bundle', () => {
       p90: null,
       energyKj: 18.00025,
       avgPowerW: 1201,
-      enforcedLimitW: null,
       participating: 2,
       allocated: null,
-      replicas: null,
       wallSeconds: 60,
       durationSeconds: 4,
       frameCount: 107,

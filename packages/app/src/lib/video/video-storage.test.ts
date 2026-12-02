@@ -13,8 +13,7 @@ import {
   storeVideoArtifact,
 } from './video-storage';
 import { publishedVideoHistory } from './video-history-store';
-import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
-import { storedBundle, storedFidelityBundle } from '@/components/video-benchmark/stored';
+import { storedBundle } from '@/components/video-benchmark/stored';
 
 const actual = { ...(await import('@vercel/blob')) };
 mock.module('@vercel/blob', () => ({
@@ -208,25 +207,6 @@ describe('persistent H3 media', () => {
     const current = { ...identity, version: 2, selected, sources };
     fetcher.mockImplementation(() => Promise.resolve(Response.json(current)));
     expect(await readVideoPublication('10', artifact, saved)).toEqual(current);
-    // A version 1 receipt lists every source sorted by id, so not in the index's order, and seals
-    // a fidelity source by its comparison.json rather than a manifest.
-    const { published: fidelity } = await fidelityFixture();
-    const mixed = { ...saved, sources: [fidelity, ...saved.sources] };
-    const sealed = {
-      id: fidelity.id,
-      kind: 'fidelity',
-      sha256: storedFidelityBundle(fidelity).comparisonSha256,
-      checkoutSha: 'b'.repeat(40),
-    };
-    const both = { ...legacy, sources: [...legacy.sources, sealed] };
-    fetcher.mockImplementation(() => Promise.resolve(Response.json(both)));
-    expect(await readVideoPublication('10', artifact, mixed)).toEqual(both);
-    const forged = {
-      ...legacy,
-      sources: [...legacy.sources, { ...sealed, sha256: '0'.repeat(64) }],
-    };
-    fetcher.mockImplementation(() => Promise.resolve(Response.json(forged)));
-    await expect(readVideoPublication('10', artifact, mixed)).rejects.toThrow('does not match');
     expect(mocked(put).mock.calls.some(([path]) => path.includes('/approvals/'))).toBe(false);
   });
 
@@ -323,15 +303,11 @@ describe('persistent H3 media', () => {
   });
   it('keeps serving telemetry downloadable without embedding it in the page data', async () => {
     const serving = 'gpu/c1/supervisor/baseline/telemetry.jsonl';
-    const legacy = 'gpu/supervisor/baseline/telemetry.jsonl';
-    const { saved: result } = await stored(
-      archive(false, { [serving]: 'synthetic serving log', [legacy]: 'synthetic legacy log' }),
-    );
-    expect(result.sources[0].texts).toEqual([[legacy, 'synthetic legacy log']]);
+    const { saved: result } = await stored(archive(false, { [serving]: 'synthetic serving log' }));
     expect(result.sources[0].assets.some(([path]) => path === serving)).toBe(true);
     expect(result.sources[0].checksums).toContainEqual([serving, digest('synthetic serving log')]);
   });
-  it('removes embedded serving logs from existing indexes while preserving downloads', async () => {
+  it('drops embedded texts and source kinds from existing indexes while preserving downloads', async () => {
     stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
     const path = 'gpu/c2/supervisor/baseline/telemetry.jsonl';
     const assets = [
@@ -345,6 +321,7 @@ describe('persistent H3 media', () => {
         sources: [
           {
             id: '10',
+            kind: 'observation',
             documents: [],
             checksums: [],
             assets,
@@ -357,8 +334,7 @@ describe('persistent H3 media', () => {
       }),
     );
     const result = await readStoredArtifact('10', artifact);
-    expect(result?.sources[0].texts).toEqual([['report/index.html', '<p>Report</p>']]);
-    expect(result?.sources[0].assets).toEqual(assets);
+    expect(result?.sources).toEqual([{ id: '10', documents: [], checksums: [], assets }]);
   });
   it('reuses an immutable object regardless of SDK conflict wording', async () => {
     mocked(put).mockRejectedValueOnce(new Error('Different SDK conflict wording'));

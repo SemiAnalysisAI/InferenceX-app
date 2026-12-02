@@ -4,20 +4,17 @@ import {
   entries,
   generationDuration,
   number,
-  ROLES,
   rows,
   text,
   type Bundle,
   type Json,
 } from './bundle';
-import { isNativeH3, servingCells } from './serving';
+import { servingCells } from './serving';
 import { allocatedGpus } from './allocation';
 import { nativeHardware } from './hardware';
-import { powerLimitComparison } from './power-limit';
 import { cellPower } from './results-evidence';
 
-export type TradeoffBundle = Pick<Bundle, 'manifest' | 'result' | 'manifestSha256'> &
-  Partial<Pick<Bundle, 'documents' | 'checksums' | 'ci'>>;
+export type TradeoffBundle = Omit<Bundle, 'files'>;
 export type LatencyAxis = 'p90' | 'median';
 
 const positive = (value: Json) => {
@@ -114,68 +111,9 @@ const energyPerClip = (document: Json) => {
   return normalization === null || normalization === 'clips';
 };
 
-function pairedTradeoffPoints(b: TradeoffBundle) {
-  const result = b.result;
-  if (
-    at(result, 'schema_version') !== '1.0.0' ||
-    at(result, 'bundle_type') !== 'h3_benchmark_result'
-  )
-    return [];
-  return ROLES.map((role) => {
-    const metrics = at(result, 'roles', role, 'metrics');
-    const phase = at(result, 'roles', role, 'power', 'phases', 'measurement');
-    const measurement = measurementInfo(
-      at(result, 'roles', role, 'records'),
-      at(metrics, 'completion'),
-      at(metrics, 'measurement'),
-      at(metrics, 'status') === 'valid',
-    );
-    const energy =
-      at(phase, 'valid') === true
-        ? positive(at(phase, 'aggregate', 'joules_per_valid_clip'))
-        : null;
-    const devices = rows(at(result, 'hardware', 'devices'));
-    const limits = at(result, 'hardware', 'configured_power_limits', 'by_role', role);
-    const powerLimit = powerLimitComparison(
-      phase,
-      at(limits, 'before'),
-      at(limits, 'after'),
-      at(result, 'hardware', 'gpu_uuids'),
-      at(result, 'definitions', 'gpu_power', 'unit'),
-    );
-    return {
-      id: `${b.manifestSha256}:${role}`,
-      cellId: undefined,
-      ...workloadInfo(at(result, 'workload', 'plan'), b.manifestSha256, {
-        boundary: at(metrics, 'measurement', 'boundary'),
-        mode: 'paired_serial',
-      }),
-      ...measurement,
-      medianSeconds: null,
-      samples: measurement.latencies.length,
-      hardware: [...new Set(devices.map((d) => text(at(d, 'name'))).filter(Boolean))].join(', '),
-      revision: text(at(result, 'execution', 'runtime', role, 'revision')),
-      concurrency: number(at(metrics, 'measurement', 'concurrency')),
-      allocated: positive(at(result, 'hardware', 'reserved_gpu_count')),
-      participating: positive(at(result, 'hardware', 'selected_gpu_count')),
-      replicas: positive(at(result, 'execution', 'deployment', 'replica_count')),
-      energy,
-      powerLimit,
-      power: at(phase, 'valid') === true ? number(at(phase, 'aggregate', 'avg_power_w')) : null,
-      server: at(result, 'workload', 'server'),
-    };
-  });
-}
-function servingTradeoffPoints(b: TradeoffBundle) {
-  if (!b.documents || !b.checksums) return [];
-  const documents = b.documents;
-  const cells = servingCells({
-    documents,
-    checksums: b.checksums,
-    manifest: b.manifest,
-    ci: b.ci ?? null,
-  });
-  const native = isNativeH3(b.manifest);
+export function tradeoffPoints(b: TradeoffBundle) {
+  const { documents } = b;
+  const cells = servingCells(b);
   const allocated = allocatedGpus(b);
   return cells.map((item) => {
     const measurement = at(item.run, 'measurement');
@@ -193,19 +131,12 @@ function servingTradeoffPoints(b: TradeoffBundle) {
       complete,
     );
     const latencies = complete ? metrics.latencies : [];
-    const median = native ? summaryMedian(item.run, complete) : null;
+    const median = summaryMedian(item.run, complete);
     const phase = cellPower({ documents }, item);
-    const aggregate = native ? (documents.get(`gpu/${item.id}/aggregate.json`) ?? null) : null;
-    const recordedHardware = native
-      ? nativeHardware(b.ci ?? null, text(at(aggregate, 'cluster')))
-      : '';
-    const window = native
-      ? (documents.get(`gpu/${item.id}/benchmark_concurrency_${item.concurrency}.json`) ?? null)
-      : null;
+    const aggregate = documents.get(`gpu/${item.id}/aggregate.json`) ?? null;
+    const window =
+      documents.get(`gpu/${item.id}/benchmark_concurrency_${item.concurrency}.json`) ?? null;
     const uuids = rows(at(item.spec, 'gpu_uuids')).map(text).filter(Boolean);
-    const devices = rows(at(item.job, 'roles', 'baseline', 'gpu_before', 'gpus')).filter((d) =>
-      uuids.includes(text(at(d, 'uuid'))),
-    );
     const info = workloadInfo(at(item.run, 'plan'), `${b.manifestSha256}:${item.id}`, {
       boundary,
       mode,
@@ -236,42 +167,25 @@ function servingTradeoffPoints(b: TradeoffBundle) {
         complete &&
         mode === 'closed_loop' &&
         boundary === 'submit_to_downloaded_media',
-      hardware:
-        [...new Set(devices.map((d) => text(at(d, 'name'))).filter(Boolean))].join(', ') ||
-        recordedHardware,
-      // The receipt's spec seals the served runtime; the client record names it only on the legacy path.
+      hardware: nativeHardware(b.ci, text(at(aggregate, 'cluster'))),
+      // The receipt's spec seals the served runtime; the client record may name it too.
       revision:
-        (native ? text(at(item.spec, 'baseline', 'revision')) : '') ||
+        text(at(item.spec, 'baseline', 'revision')) ||
         text(at(item.run, 'configuration', 'runtime_revision')),
       concurrency: item.concurrency,
       allocated,
       participating: uuids.length > 0 && new Set(uuids).size === uuids.length ? uuids.length : null,
-      replicas: positive(at(b.result, 'execution', 'deployment', 'replica_count')),
       energy:
         energyPerClip(aggregate) && energyPerClip(window)
           ? positive(at(phase, 'aggregate', 'joules_per_valid_clip'))
           : null,
       power: number(at(phase, 'aggregate', 'avg_power_w')),
-      powerLimit: powerLimitComparison(
-        phase,
-        at(item.job, 'roles', 'baseline', 'power_configuration_before'),
-        at(item.job, 'roles', 'baseline', 'power_configuration_after'),
-        at(item.spec, 'gpu_uuids'),
-        at(item.power, 'semantics', 'power_unit'),
-      ),
       server,
     };
   });
 }
 
-export type TradeoffPoint =
-  | ReturnType<typeof pairedTradeoffPoints>[number]
-  | ReturnType<typeof servingTradeoffPoints>[number];
-
-export function tradeoffPoints(bundle: TradeoffBundle): TradeoffPoint[] {
-  const serving = servingTradeoffPoints(bundle);
-  return serving.length > 0 ? serving : pairedTradeoffPoints(bundle);
-}
+export type TradeoffPoint = ReturnType<typeof tradeoffPoints>[number];
 
 export function latencyValue(point: TradeoffPoint, axis: LatencyAxis): number | null {
   const a = point.latencies;

@@ -1,4 +1,5 @@
 import type { Bundle, Json } from './bundle';
+import { NATIVE_EVIDENCE_KIND as evidence_kind } from './serving';
 
 const hash = (name: string) => name.padEnd(64, '0');
 
@@ -117,19 +118,12 @@ export function servingFixture(
       runPath,
       {
         bundle_type: 'mvp_run',
-        bundle_version: '0.1.0',
-        evidence_kind: 'operator_endpoint',
         status: 'complete',
         plan,
         plan_sha256: hash('f'),
         measurement,
         serving,
         records,
-        configuration: {
-          runtime_revision: runtime.revision,
-          model_revision: plan.model_revision,
-          serving,
-        },
         summary: { ...completion, valid_clips_per_second: 1 / 120 },
       },
       runHash,
@@ -155,28 +149,31 @@ export function servingFixture(
       `${root}/gpu-job.json`,
       {
         schema_version: '0.1.0',
-        bundle_type: 'controlled_serving_smoke',
+        bundle_type: 'srt_slurm_h3_service_receipt',
+        evidence_kind,
         job_id: `github-${runId}-1-c${concurrency}`,
         spec_sha256: specHash,
         plan_sha256: hash('f'),
         status: 'complete',
         measurement_verified: true,
-        cleanup_status: 'clean',
-        evidence_kind: 'controlled_h3_gpu',
-        roles: {
-          baseline: {
-            run_path: 'baseline/run.json',
-            run_sha256: runHash,
-            gpu_before: { gpus: devices.map((uuid) => ({ uuid, name: hardware })) },
-            telemetry_summary: {
-              gpu_identity: devices.map((uuid) => ({ uuid, name: hardware })),
-            },
-          },
-        },
+        power_verified: true,
+        cleanup_status: 'srt_slurm_job_teardown',
+        roles: { baseline: { run_path: 'baseline/run.json', run_sha256: runHash } },
+        power: { path: 'power.json', sha256: powerHash, valid: true },
       },
       jobHash,
     );
-    save(`${root}/power.json`, { schema_version: '1.0.0', valid: true, phases }, powerHash);
+    save(
+      `${root}/power.json`,
+      {
+        schema_version: '1.0.0',
+        bundle_type: 'h3_native_power',
+        evidence_kind,
+        valid: true,
+        phases,
+      },
+      powerHash,
+    );
     return {
       concurrency,
       status: 'complete',
@@ -198,7 +195,9 @@ export function servingFixture(
     {
       schema_version: '1.0.0',
       bundle_type: 'h3_serving_smoke_matrix',
+      evidence_kind,
       status: 'complete',
+      power_verified: true,
       plan,
       runtime,
       gpu_uuids: devices,
@@ -210,6 +209,7 @@ export function servingFixture(
     documents,
     checksums,
     manifest: {
+      evidence_kind,
       mode: 'serving-smoke',
       run_id: runId,
       run_attempt: '1',
@@ -218,10 +218,13 @@ export function servingFixture(
       evidence: { 'serving-smoke.json': hash('f1') },
     },
     ci: {
+      evidence_kind,
       mode: 'serving-smoke',
       run_id: runId,
       run_attempt: '1',
       source_sha: 'c'.repeat(40),
+      // The native launcher names no device, so the hardware comes from the site record.
+      site: { gpu_model: hardware },
       slurm_job: { AllocTRES: 'cpu=32,mem=512G,node=1,gres/gpu=2' },
     },
   });

@@ -1,4 +1,4 @@
-import { archiveSources, type CIArtifact } from './archive';
+import { archiveSource, type CIArtifact } from './archive';
 import { at, loadBundle, number, rows, text, type Json } from './bundle';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints, videoPoints } from './points';
@@ -44,7 +44,7 @@ export async function readVideoReplay(blob: Blob, metadata: Json, expectedPlanSh
   if (!/^[a-f0-9]{64}$/u.test(expectedPlanSha256))
     throw new Error('Expected plan SHA256 is required');
   const artifact = replayArtifact(metadata, blob.size);
-  const archive = await archiveSources(blob, artifact);
+  const archive = await archiveSource(blob, artifact);
   const sources: StoredSource[] = [];
   const media = new Map<string, Map<string, Blob>>();
   const errors: string[] = [];
@@ -61,43 +61,40 @@ export async function readVideoReplay(blob: Blob, metadata: Json, expectedPlanSh
     caseCount: number;
     distinctPrompts: number;
   }[] = [];
-  for (const source of archive) {
-    try {
-      const bundle = await loadBundle(source.read);
-      if (!isNativeH3(bundle.manifest)) throw new Error('Not a native H3 serving bundle');
-      const serving = servingCells(bundle);
-      if (serving.length === 0) throw new Error('No native serving cells');
-      for (const cell of serving) {
-        const plan = at(cell.run, 'plan');
-        const cases = rows(at(plan, 'cases'));
-        const planSha256 = at(cell.run, 'plan_sha256');
-        if (planSha256 !== expectedPlanSha256)
-          errors.push(`${source.id}/${cell.id}: missing or mismatched expected plan SHA256`);
-        cells.push({
-          source: source.id,
-          cell: cell.id,
-          concurrency: cell.concurrency,
-          status: at(cell.cell, 'status'),
-          completion: at(cell.cell, 'completion'),
-          verified: at(cell.cell, 'verified'),
-          powerValid: at(cell.power, 'valid'),
-          planSha256,
-          frameCount: at(plan, 'generation', 'frame_count'),
-          caseCount: cases.length,
-          distinctPrompts: new Set(cases.map((c) => text(at(c, 'prompt'))).filter(Boolean)).size,
-        });
-      }
-      sources.push({
-        id: source.id,
-        documents: [...bundle.documents],
-        checksums: [...bundle.checksums],
-        assets: [],
-        texts: [],
+  try {
+    const bundle = await loadBundle(archive.read);
+    if (!isNativeH3(bundle.manifest)) throw new Error('Not a native H3 serving bundle');
+    const serving = servingCells(bundle);
+    if (serving.length === 0) throw new Error('No native serving cells');
+    for (const cell of serving) {
+      const plan = at(cell.run, 'plan');
+      const cases = rows(at(plan, 'cases'));
+      const planSha256 = at(cell.run, 'plan_sha256');
+      if (planSha256 !== expectedPlanSha256)
+        errors.push(`${archive.id}/${cell.id}: missing or mismatched expected plan SHA256`);
+      cells.push({
+        source: archive.id,
+        cell: cell.id,
+        concurrency: cell.concurrency,
+        status: at(cell.cell, 'status'),
+        completion: at(cell.cell, 'completion'),
+        verified: at(cell.cell, 'verified'),
+        powerValid: at(cell.power, 'valid'),
+        planSha256,
+        frameCount: at(plan, 'generation', 'frame_count'),
+        caseCount: cases.length,
+        distinctPrompts: new Set(cases.map((c) => text(at(c, 'prompt'))).filter(Boolean)).size,
       });
-      media.set(source.id, new Map([...bundle.files].filter(([path]) => path.endsWith('.mp4'))));
-    } catch (error) {
-      errors.push(`${source.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
+    sources.push({
+      id: archive.id,
+      documents: [...bundle.documents],
+      checksums: [...bundle.checksums],
+      assets: [],
+    });
+    media.set(archive.id, new Map([...bundle.files].filter(([path]) => path.endsWith('.mp4'))));
+  } catch (error) {
+    errors.push(`${archive.id}: ${error instanceof Error ? error.message : String(error)}`);
   }
   const runId = String(artifact.workflow_run!.id);
   const stored: StoredArtifact = { storageVersion: 1, runId, artifact, sources };
