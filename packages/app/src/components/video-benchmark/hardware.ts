@@ -4,10 +4,7 @@ import { at, text, type Json } from './bundle';
 /** `h` = Owning at large hyperscaler volume, `r` = Rent – 3-year commit (HW_REGISTRY costh/costr). */
 export type CostTier = 'h' | 'r';
 
-/**
- * Whole-token spellings of the registry keys an artifact GPU name can carry, longest first:
- * the key, as in a cluster (`rtx5090-exo8`), and the label `nativeHardware` records (`RTX 5090`).
- */
+/** Registry keys and labels that can appear as a whole token in a GPU name, longest first. */
 const TOKENS = Object.entries(HW_REGISTRY)
   .filter(([key]) => /^(?:a|h|b|gb|mi|rtx)\d/u.test(key))
   .flatMap(([key, { label }]) =>
@@ -15,7 +12,7 @@ const TOKENS = Object.entries(HW_REGISTRY)
   )
   .toSorted((a, b) => b.token.length - a.token.length);
 
-/** Map a device name, cluster or label (`NVIDIA H100 80GB HBM3`, `RTX 5090`) to a registry key. */
+/** Map a device name, cluster or label (`NVIDIA H100 80GB HBM3`, `RTX 5090`) to a HW_REGISTRY key. */
 export function hardwareKey(name: string): string | null {
   const lower = name.toLowerCase();
   for (const { key, token } of TOKENS) {

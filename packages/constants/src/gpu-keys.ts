@@ -148,7 +148,6 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     label: 'RTX 5090',
     sort: 9.1,
     tdp: 575,
-    // No published all-in power or cost tier yet.
     power: null,
     costh: null,
     costr: null,
@@ -159,7 +158,6 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     label: 'RTX 4090',
     sort: 9.2,
     tdp: 450,
-    // No published all-in power or cost tier yet.
     power: null,
     costh: null,
     costr: null,

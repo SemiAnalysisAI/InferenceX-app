@@ -10,7 +10,6 @@ describe('video hardware mapping', () => {
     expect(hardwareKey('AMD Instinct MI355X OAM')).toBe('mi355x');
     expect(hardwareKey('NVIDIA GB200')).toBe('gb200');
     expect(hardwareKey('A100')).toBe('a100');
-    // nativeHardware records the label, which points.ts maps back to the key.
     expect(hardwareKey('RTX 5090')).toBe('rtx5090');
     expect(hardwareKey('rtx4090-exo')).toBe('rtx4090');
     expect(hardwareKey('')).toBeNull();
