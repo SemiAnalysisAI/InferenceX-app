@@ -21,7 +21,7 @@ import { precisionTag, type ResultCell, type ResultsState } from './results';
 import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
 import { usePowerTrace } from './use-power-trace';
 import { ScrollFade } from './use-scroll-fade';
-import { cost, reading } from './format';
+import { cost, kwhText, reading } from './format';
 import { ResultsLines, resultsNumber as n } from './VideoResultsCharts';
 import styles from './results.module.css';
 
@@ -41,7 +41,6 @@ const STRINGS = {
     workload: 'Workload',
     valid: 'Valid clips',
     power: 'Power evidence',
-    rate: (tier: string) => `$/GPU-hr · ${tier}`,
     validPower: 'Valid',
     invalidPower: 'Invalid',
     notRecorded: 'Not recorded',
@@ -125,7 +124,6 @@ const STRINGS = {
     workload: '工作负载',
     valid: '有效视频',
     power: '功率证据',
-    rate: (tier: string) => `$/GPU-hr · ${tier}`,
     validPower: '有效',
     invalidPower: '无效',
     notRecorded: '未记录',
@@ -387,10 +385,13 @@ export default function VideoDeploymentDetail({
               [s.workload, workloadLabel, { wide: true }],
               [s.valid, `${n(point.valid, 0)} / ${n(point.scheduled, 0)}`],
               [s.power, powerEvidence],
-              [
-                s.rate(costTierName(state.costTier, locale)),
-                n(costPerGpuHour(point.hardwareKey ?? '', state.costTier), 2),
-              ],
+              // The price behind the modelled cost: the reader's $/kWh, or the tier's $/GPU-hr.
+              state.costTier === 'e'
+                ? [`$/kWh · ${costTierName('e', locale)}`, kwhText(state.kwhPrice)]
+                : [
+                    `$/GPU-hr · ${costTierName(state.costTier, locale)}`,
+                    n(costPerGpuHour(point.hardwareKey ?? '', state.costTier, state.userRates), 2),
+                  ],
             ]}
           />
           <div

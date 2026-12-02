@@ -23,6 +23,7 @@ import {
   render,
   searchParam,
   select,
+  type,
   type FetchRoute,
   type InterceptedRequest,
 } from '@/test/dom';
@@ -765,6 +766,29 @@ describe('VideoGenX Results', () => {
     await chooseOption('[data-testid="results-cost-tier"]', 'Owning at Large Hyperscaler Volume');
     await eventually(() => expect(hardwarePoints('a100').length).toBeGreaterThan(0));
     expect(text('label[for="checkbox-a100"]')).not.toContain('no rental rate');
+  });
+
+  it('prices clips by measured electricity at the reader’s $/kWh and names a GPU without power', async () => {
+    await mount({
+      search: '?r_tier=e',
+      edit: (observation) => {
+        observation.videoSecondsPerHour = 400;
+        if (observation.hardware.includes('H100')) observation.energyKj = null;
+      },
+    });
+    await eventually(() =>
+      expect(text('#video-results-chart-title')).toBe(
+        'MiniMax H3 Video-seconds per $1 of GPU electricity vs. Median latency per clip',
+      ),
+    );
+    await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
+    expect(hardwarePoints('h100')).toHaveLength(0);
+    expect(text('label[for="checkbox-h100"]')).toBe('H100 · no power measurement');
+    // Ten times the default $0.10 per kWh buys a tenth of the video.
+    const atDefault = plottedY('b200');
+    type(get('[data-testid="results-tco-kwh"]'), '{selectall}1');
+    await eventually(() => expect(searchParam('r_kwh')).toBe('1'));
+    await eventually(() => expect(plottedY('b200')).toBeCloseTo(atDefault / 10, 6));
   });
 
   it('offers no cost tier that would leave every measured GPU without a rate', async () => {

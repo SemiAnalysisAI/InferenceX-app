@@ -686,6 +686,8 @@ export default function VideoDashboard({
         (key) => !hidden.has(key) && deploymentCells.some((cell) => cell.point.hardwareKey === key),
       )}
       date={projection.run?.date ?? null}
+      // Typing a price redraws the chart on every key, so it is not a tracked config change.
+      onPrices={(prices) => commit({ ...latest.current, ...prices }, 'replace')}
     />
   );
   const workloadLine = workloadLabel && [workloadLabel, ...engines.map(engineLabel)].join(' · ');

@@ -1601,7 +1601,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: '2a28cb29d585c2faf6d64029a0f88a3c297eccea1b0a701df0654a00d90c8745',
+    sourceSha256: 'a9c2cc9a91b902b55eafcf3089e7d9f65e3a405b1c1ef58f66557b7f89934f64',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1609,7 +1609,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: '445272e4e52b5374147e31e54b06bcd00f77ef5f0340506608c876091888739d',
+    sourceSha256: 'e25ddfdd8905dee5d4c99457d27452063a380afb04a3929b385b94792d3039ee',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
@@ -1729,7 +1729,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/metrics.ts',
-    sourceSha256: '1f91cb115f338468ad76314543cd8d75492c44d2a65818ea3b86ad6947d649ae',
+    sourceSha256: '25119964fd46655ff6216008307d7bc47ad405279c3845eafb5f2980299fc3c5',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
