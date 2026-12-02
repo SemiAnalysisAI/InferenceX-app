@@ -9,6 +9,7 @@ export const APP_THEMES = [
   'orange-chicken',
   'excalidraw',
   'lego',
+  'ghibli',
 ];
 
 export function nextTheme(theme: string | undefined): string {
@@ -19,7 +20,7 @@ const DARK_THEMES = new Set(['dark', 'minecraft', 'csgo', 'gta', 'doom', 'halo']
 
 const DARK_CHART_ALIASES = new Set(['csgo', 'gta', 'doom', 'halo']);
 
-const LIGHT_CHART_ALIASES = new Set(['excalidraw', 'orange-chicken', 'lego']);
+const LIGHT_CHART_ALIASES = new Set(['excalidraw', 'orange-chicken', 'lego', 'ghibli']);
 
 /** Themes that render on a light canvas, for pre-hydration checks that only see `<html>` classes. */
 export const LIGHT_THEMES = ['light', ...LIGHT_CHART_ALIASES];

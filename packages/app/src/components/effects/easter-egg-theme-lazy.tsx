@@ -13,6 +13,7 @@ const themes = {
   'orange-chicken': lazy(() => import('../orange-chicken/orange-chicken-theme')),
   excalidraw: lazy(() => import('../excalidraw/excalidraw-theme')),
   lego: lazy(() => import('../lego/lego-theme')),
+  ghibli: lazy(() => import('../ghibli/ghibli-theme')),
 };
 
 export function EasterEggThemeLazy() {
