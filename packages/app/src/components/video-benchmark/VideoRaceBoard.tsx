@@ -13,7 +13,7 @@ import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { layoutLabel } from './deployment';
 import { engineLabel } from './engines';
-import { figures, usd } from './format';
+import { boardFigures, usd } from './format';
 import { costPerGpuHour, hardwareLabel, type CostTier } from './hardware';
 import { REFERENCE_PRECISION } from './precision';
 import {
@@ -256,7 +256,7 @@ function finishers(board: RaceBoard, elapsed: number | null): Set<string> {
 export const runningFinishers = (board: RaceBoard, elapsed: number | null): Set<string> | null =>
   elapsed === null || elapsed >= raceTotal(board) ? null : finishers(board, elapsed);
 
-const seconds = (value: number) => `${figures(value)} s`;
+const seconds = (value: number) => `${boardFigures(value)} s`;
 
 /** Text whose hyphenated words ("GPU-hour", "video-s", "3-year") never break at the hyphen. */
 export const keepHyphens = (text: string): ReactNode =>
@@ -272,7 +272,7 @@ export const keepHyphens = (text: string): ReactNode =>
 
 /** "0.265×", "2.69¢", "25.7 kJ". */
 export const boardValue = (metric: ResultsYMetric, value: number): string =>
-  `${figures(value)}${RESULTS_Y_METRICS[metric].suffix}`;
+  `${boardFigures(value)}${RESULTS_Y_METRICS[metric].suffix}`;
 
 /** "1", "2", "5", "10", "20" … the smallest such step at or above `raw`. */
 function niceStep(raw: number): number {
@@ -447,8 +447,8 @@ function RowDetails({
     if (measured === null) return metric === 'centsPerVideoSecond' ? s.noPrice : s.na;
     const rate = costPerGpuHour(row.hardwareKey, tier);
     return metric === 'centsPerVideoSecond'
-      ? s.metricValue.centsPerVideoSecond(figures(measured), rate === null ? s.na : usd(rate))
-      : s.metricValue[metric](figures(measured));
+      ? s.metricValue.centsPerVideoSecond(boardFigures(measured), rate === null ? s.na : usd(rate))
+      : s.metricValue[metric](boardFigures(measured));
   };
   const limit = row.overlay ? null : chipLimit(cell, pflop);
   const facts: [string, ReactNode][] = [
@@ -458,7 +458,7 @@ function RowDetails({
       RESULTS_Y_METRICS[metric].tab[locale],
       keepHyphens(value(metric)),
     ]),
-    [s.detailLimit, limit === null ? s.na : s.limitValue(figures(limit))],
+    [s.detailLimit, limit === null ? s.na : s.limitValue(boardFigures(limit))],
     [
       s.detailRun,
       // A narrow line breaks between the run and its date, never inside the date.
@@ -534,7 +534,7 @@ export function VideoRaceRail({
   // Every tier shares one scale, as every precision shares the chart's axis.
   const end = laneEnd(metric, rows);
   const higher = RESULTS_Y_METRICS[metric].better === 'higher';
-  const clip = board.clipSeconds === null ? '' : figures(board.clipSeconds);
+  const clip = board.clipSeconds === null ? '' : boardFigures(board.clipSeconds);
   const headingId = useId();
   const unranked = board.unranked.map((entry) => {
     const name = [

@@ -64,7 +64,7 @@ import type { VideoPoint } from './metrics';
 import VideoPointSheet from './VideoPointSheet';
 import { serverSplit } from './deployment';
 import { engineLabel } from './engines';
-import { figures, kilojoules, reading, tickFigures, usd } from './format';
+import { boardFigures, figures, kilojoules, reading, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
 import { chipLimit, raceRows, tierOrder, type RaceBoard, type RaceRow } from './race-board';
@@ -918,7 +918,9 @@ function ResultsChart({
                 at: xKey === 'gpus' ? (gpus) => (row.limit! * gpus) / row.gpus : () => row.limit!,
                 span: xKey === 'gpus' ? [counts[0], counts.at(-1)!] : null,
                 label:
-                  row.key === (looked ?? focus) ? (value) => s.computeLimit(figures(value)) : null,
+                  row.key === (looked ?? focus)
+                    ? (value) => s.computeLimit(boardFigures(value))
+                    : null,
               },
             ];
       return {
@@ -1224,9 +1226,9 @@ function ResultsChart({
         strategy: serverSplit(point),
         replicas: point.replicas === null ? null : s.replicas(point.replicas),
         warning: overlay ? `✕ #${point.runId}` : undefined,
-        yValue: `${figures(yValue)}${y.suffix}`,
+        yValue: `${boardFigures(yValue)}${y.suffix}`,
         // A GPU count is whole; a latency reads as the rail and the card read it.
-        xValue: x.digits === 0 ? n(xValue, 0) : figures(xValue),
+        xValue: x.digits === 0 ? n(xValue, 0) : boardFigures(xValue),
       };
     };
     /**
@@ -1237,8 +1239,8 @@ function ResultsChart({
       const limit = state.yMetric === 'interactivity' && !overlay ? chipLimit(cell, pflop) : null;
       if (limit !== null)
         return value >= limit
-          ? s.pastLimit(figures(limit))
-          : s.ofLimit(Math.round((value / limit) * 100), figures(limit));
+          ? s.pastLimit(boardFigures(limit))
+          : s.ofLimit(Math.round((value / limit) * 100), boardFigures(limit));
       const rate =
         state.yMetric === 'centsPerVideoSecond' && cell.point.hardwareKey
           ? costPerGpuHour(cell.point.hardwareKey, state.costTier)
@@ -1287,7 +1289,7 @@ function ResultsChart({
           <PanelSection
             title={clip ? s.latencyClip(clip.seconds, clip.fps) : s.latency}
             rows={[
-              { label: s.median, value: unit(reading(point.p50) ?? '—', 's') },
+              { label: s.median, value: unit(reading(point.p50, boardFigures) ?? '—', 's') },
               {
                 label: s.meets(n(state.deadlineSeconds)),
                 value:
@@ -1300,7 +1302,7 @@ function ResultsChart({
           <PanelSection
             title={s.powerSection}
             rows={[
-              { label: s.energy, value: kilojoules(cell.joulesPerClip) ?? '—' },
+              { label: s.energy, value: kilojoules(cell.joulesPerClip, boardFigures) ?? '—' },
               {
                 label: s.power,
                 value: unit(point.avgPowerW === null ? '—' : n(point.avgPowerW, 0), 'W'),
@@ -1318,7 +1320,8 @@ function ResultsChart({
                 const value = RESULTS_Y_METRICS[key].value(cell, selection);
                 return {
                   label: RESULTS_Y_METRICS[key].label[locale],
-                  value: value === null ? '—' : `${figures(value)}${RESULTS_Y_METRICS[key].suffix}`,
+                  value:
+                    value === null ? '—' : `${boardFigures(value)}${RESULTS_Y_METRICS[key].suffix}`,
                 };
               }),
               { label: s.videoSecondsPerHour, value: n(point.videoSecondsPerHour, 0) },
@@ -1358,7 +1361,7 @@ function ResultsChart({
           metrics: [
             { value: d.yValue, label: y.tab[locale] },
             {
-              value: reading(hoverLatency.value(plot.cell, selection)) ?? '—',
+              value: reading(hoverLatency.value(plot.cell, selection), boardFigures) ?? '—',
               label:
                 hoverLatency.hoverLabel?.[locale] ??
                 axisLabelUnit(resultsMetricLabel(hoverLatency, locale, clip)),
@@ -1550,10 +1553,10 @@ function ResultsChart({
           [y.label[locale], d.yValue],
           [
             RESULTS_X_METRICS.p50.label[locale],
-            unit(reading(RESULTS_X_METRICS.p50.value(cell, selection)) ?? '—', 's'),
+            unit(reading(RESULTS_X_METRICS.p50.value(cell, selection), boardFigures) ?? '—', 's'),
           ],
           [s.perClip, cost ? usd(cost.perVideo) : '—'],
-          [s.energy, kilojoules(cell.joulesPerClip) ?? '—'],
+          [s.energy, kilojoules(cell.joulesPerClip, boardFigures) ?? '—'],
         ]}
         onCompare={
           playable
@@ -1640,7 +1643,7 @@ function ResultsChart({
                 // Zoomed in between two of them, the axis takes the scale's own ticks.
                 return fixed.length < 2 ? log.ticks(6) : fixed;
               },
-              tickFormat: (value) => `${tickFigures(Number(value))}×`,
+              tickFormat: (value) => `${figures(Number(value))}×`,
             }
           : { label: yLabel, tickCount: 6 }
       }

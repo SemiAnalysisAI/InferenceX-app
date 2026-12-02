@@ -6,7 +6,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { layoutLabel } from './deployment';
-import { reading } from './format';
+import { boardFigures, reading } from './format';
 import { hardwareLabel } from './hardware';
 import { runtimeLabel } from './optimizations';
 import type { ResultsState } from './results';
@@ -64,7 +64,7 @@ export default function VideoResultsTable({
     ): DataTableColumn<Row> => ({
       header: resultsMetricLabel(m, locale),
       align: 'right',
-      cell: ({ point }) => reading(m.value(point.cell, selection)) ?? '—',
+      cell: ({ point }) => reading(m.value(point.cell, selection), boardFigures) ?? '—',
       sortValue: ({ point }) => m.value(point.cell, selection) ?? '',
       importance,
     });
