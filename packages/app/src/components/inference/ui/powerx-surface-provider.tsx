@@ -8,7 +8,6 @@ import {
   parsePowerXCompareAt,
   POWERX_COMPARE_AT_DEFAULT,
   resolvePowerXCompareAt,
-  serializePowerXCompareAt,
 } from '../powerx/powerx-compare-at';
 import {
   ActivePointContext,
@@ -44,7 +43,7 @@ export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
         value === null ? String(POWERX_COMPARE_AT_DEFAULT) : String(value),
       );
       setStored({ value: next, explicit: value !== null });
-      writeUrlParams({ i_at: value === null ? '' : serializePowerXCompareAt(next) });
+      writeUrlParams({ i_at: value === null ? '' : String(next) });
     },
     [],
   );

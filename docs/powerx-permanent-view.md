@@ -140,9 +140,10 @@ link still opens that view for locked visitors.
   inline under that chip's bar from the first render and follows the slider to whichever
   chip is nearest; clicking a bar or picking another chip in the Hardware select moves it,
   Collapse hides it for the session (`PowerAnalysisPanels`). The slider is Compare At
-  (`i_at`, tok/s/user; `powerx/powerx-compare-at.ts`): the default 80 leaves the parameter
-  out and is clamped into the range the visible GPUs cover, an explicit pick is kept as is,
-  and each chip's row reads its point nearest that value. It is presentation-only like
+  (`i_at`, tok/s/user; `powerx/powerx-compare-at.ts`): until a value is picked the parameter
+  stays out and the default 80 is clamped into the range the visible GPUs cover; an explicit
+  pick, 80 included, is written and kept as is, and each chip's row reads its point nearest
+  that value. It is presentation-only like
   `i_pbpoint` below, so the views API has no matching parameter. The stack
   legend above the bars is the only one. There is no boundary line chart on this view: the
   three measured boundaries are compared on Power Draw under Boundary: All.

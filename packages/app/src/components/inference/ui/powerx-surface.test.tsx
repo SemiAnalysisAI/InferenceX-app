@@ -20,6 +20,12 @@ import {
   type PowerXActivePointUpdate,
 } from './powerx-surface';
 import { PowerXSurfaceProvider } from './powerx-surface-provider';
+import {
+  CompareAtProbe,
+  compareAt,
+  resetCompareAt,
+  setCompareAt,
+} from '@/test/powerx-compare-at-probe';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -97,5 +103,29 @@ describe('PowerX active point: hover and pin', () => {
     expect(active()).toBe('pinned:8');
     update('clear');
     expect(active()).toBe('');
+  });
+});
+
+// A fresh provider on a model whose sweep stops at 9 tok/s/user, below the default 80.
+const reload = () => {
+  act(() => root.render(null));
+  act(() =>
+    root.render(
+      <PowerXSurfaceProvider>
+        <CompareAtProbe range={[2, 9]} />
+      </PowerXSurfaceProvider>,
+    ),
+  );
+};
+
+describe('PowerX Compare at', () => {
+  it('keeps an explicit 80 through a reload, where the untouched default is clamped', () => {
+    resetCompareAt();
+    reload();
+    expect(compareAt.value).toBe(9);
+    setCompareAt(80);
+    reload();
+    expect(compareAt.value).toBe(80);
+    resetCompareAt();
   });
 });

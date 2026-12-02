@@ -1,6 +1,6 @@
 /**
  * Compare at: the interactivity (tok/s/user) the Breakdown bars read at. It lives in the
- * URL as `i_at`; the default (80) leaves the parameter out.
+ * URL as `i_at`; the parameter stays out until a value is picked.
  */
 export const POWERX_COMPARE_AT_DEFAULT = 80;
 export const POWERX_COMPARE_AT_PRESETS = [50, 80, 130, 200] as const;
@@ -19,12 +19,6 @@ export function parsePowerXCompareAt(raw: string | null | undefined): number {
 /** Whole tok/s/user inside the slider bounds. */
 export function clampPowerXCompareAt(value: number): number {
   return Math.min(POWERX_COMPARE_AT_MAX, Math.max(1, Math.round(value)));
-}
-
-/** tok/s/user → `i_at`; the default writes nothing. */
-export function serializePowerXCompareAt(value: number): string {
-  const clamped = clampPowerXCompareAt(value);
-  return clamped === POWERX_COMPARE_AT_DEFAULT ? '' : String(clamped);
 }
 
 /**
