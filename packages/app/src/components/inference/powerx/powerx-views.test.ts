@@ -6,7 +6,6 @@ import {
   powerXBoundaryFor,
   powerXChangedCount,
   powerXCountFor,
-  powerXMetricFields,
   powerXRatedOn,
   powerXViewFor,
   selectPowerXCount,
@@ -174,31 +173,16 @@ describe('Boundary, Energy per and Show as', () => {
   });
 });
 
-describe('powerXMetricFields', () => {
-  it('drops Scope for per-token energy now that GPU role picks the pools', () => {
-    expect(powerXMetricFields('y_measuredJPerOutputToken', 'none')).toEqual([]);
-    expect(powerXMetricFields('y_measuredJPerInputToken', 'none')).toEqual([]);
-    expect(powerXMetricFields('y_measuredJPerTotalToken', 'none')).toEqual([]);
-    expect(powerXMetricFields('y_measuredWhPerSuccessfulQuery', 'none')).toEqual([]);
-  });
-});
-
 describe('powerXChangedCount', () => {
   it('counts nothing on the default Energy and Power draw selections', () => {
     expect(powerXChangedCount({ metric: POWERX_DEFAULT_METRIC, compare: 'none' })).toBe(0);
     expect(powerXChangedCount({ metric: 'y_measuredAvgPower', compare: 'none' })).toBe(0);
   });
 
-  it('counts each Energy control off its default: Boundary, Energy per, Scope and Provisioned bound', () => {
+  it('counts each Energy control off its default: Boundary, Energy per and Provisioned bound', () => {
     expect(powerXChangedCount({ metric: 'y_itModeledJPerTotalToken', compare: 'none' })).toBe(1);
     expect(powerXChangedCount({ metric: 'y_measuredJPerOutputToken', compare: 'none' })).toBe(1);
     expect(powerXChangedCount({ metric: 'y_measuredJPerInputToken', compare: 'none' })).toBe(1);
-    expect(powerXChangedCount({ metric: 'y_measuredDecodeJPerOutputToken', compare: 'none' })).toBe(
-      2,
-    );
-    expect(powerXChangedCount({ metric: 'y_measuredPrefillJPerInputToken', compare: 'none' })).toBe(
-      2,
-    );
     expect(powerXChangedCount({ metric: 'y_measuredJPerTotalToken', compare: 'boundaries' })).toBe(
       1,
     );

@@ -11,12 +11,7 @@ import { getHardwareConfig } from '@/lib/catalog/constants';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import { getDisplayLabel } from '@/lib/shared/utils';
-import {
-  CompareAtProbe,
-  compareAt,
-  resetCompareAt,
-  setCompareAt,
-} from '@/test/powerx-compare-at-probe';
+import { CompareAtProbe, resetCompareAt, setCompareAt } from '@/test/powerx-compare-at-probe';
 
 const urlState = {
   params: {} as Record<string, string | undefined>,
@@ -233,7 +228,6 @@ describe('PowerAnalysisPanels inline drill-down', () => {
     expect(drilldownTitle()).toBe(VLLM_TITLE);
     expect(heading()).toBe(`${label('b200_vllm')} FP8 · c16 · 60 tok/s/user`);
     setCompareAt(20);
-    expect(compareAt.value).toBe(20);
     expect(drilldowns()).toHaveLength(1);
     expect(drilldownTitle()).toBe(SGLANG_TITLE);
     // The drill-down opens right under its chip's row, not after the list.

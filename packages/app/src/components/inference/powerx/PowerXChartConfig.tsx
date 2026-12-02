@@ -367,7 +367,6 @@ function Field({
   children,
   className,
   testId,
-  locked,
 }: {
   label: string;
   tooltip: string;
@@ -376,13 +375,11 @@ function Field({
   children: ReactNode;
   className?: string;
   testId?: string;
-  locked?: boolean;
 }) {
   return (
     <div
       className={cn('flex min-w-0 flex-col space-y-1.5 sm:max-w-full', className)}
       data-testid={testId}
-      data-locked={locked ? '' : undefined}
     >
       <div className="flex h-5 min-w-0 items-center gap-2 sm:w-0 sm:min-w-full">
         <LabelWithTooltip label={label} tooltip={tooltip} />
@@ -651,7 +648,7 @@ export function PowerXChartConfig({
     const energyPer = energyPerFor(effective.metric);
     const modeledDisabled = view === 'energy' && !energyPerHasBoundaries(energyPer);
     cells.push(
-      <Field key="boundary" label={t.boundary} tooltip={t.boundaryHelp} locked={countLocked}>
+      <Field key="boundary" label={t.boundary} tooltip={t.boundaryHelp}>
         <SegmentedToggle<PowerXCount>
           {...toggle}
           value={count}
@@ -684,7 +681,7 @@ export function PowerXChartConfig({
       const rolePers = powerXRoleEnergyPers(role);
       const perLocked = pinned.includes('per');
       cells.push(
-        <Field key="per" label={t.energyPer} tooltip={t.energyPerHelp} locked={perLocked}>
+        <Field key="per" label={t.energyPer} tooltip={t.energyPerHelp}>
           <SegmentedToggle<EnergyPer>
             {...toggle}
             value={energyPer}
@@ -714,12 +711,7 @@ export function PowerXChartConfig({
       if (ratedPinned || powerXRatedAvailable(selection.metric)) {
         const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);
         cells.push(
-          <Field
-            key="provisioned"
-            label={t.provisioned}
-            tooltip={t.provisionedHelp}
-            locked={ratedPinned}
-          >
+          <Field key="provisioned" label={t.provisioned} tooltip={t.provisionedHelp}>
             <SegmentedToggle<'none' | 'provisioned'>
               {...toggle}
               value={ratedOn ? 'provisioned' : 'none'}
@@ -785,12 +777,7 @@ export function PowerXChartConfig({
         powerXMetricFields(selection.metric, selection.compare).includes('statistic')
       ) {
         cells.push(
-          <Field
-            key="statistic"
-            label={t.statistic}
-            tooltip={t.statisticHelp}
-            locked={statisticLocked}
-          >
+          <Field key="statistic" label={t.statistic} tooltip={t.statisticHelp}>
             <SegmentedToggle<Statistic>
               {...toggle}
               value={statistic}

@@ -82,10 +82,14 @@ describe('PowerXChartConfig', () => {
     ]);
   });
 
-  it('shows the pinned values as locked under Decode GPUs without touching the stored pick', () => {
+  it('shows the pinned values and disables the other boundaries under Decode GPUs', () => {
     const container = markup(facilityTotal, 'decode');
-    const boundary = container.querySelector<HTMLElement>('[data-testid="powerx-boundary"]')!;
-    expect(boundary.closest<HTMLElement>('[data-locked]')).not.toBeNull();
+    expect(buttons(container, 'powerx-boundary').map((button) => button.disabled)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
     expect(pressed(container, 'powerx-boundary')).toEqual(['GPU']);
     expect(pressed(container, 'powerx-energy-per')).toEqual(['Output']);
     expect(container.querySelector('[data-testid="powerx-pin-line"]')?.textContent).toContain(
@@ -98,7 +102,7 @@ describe('PowerXChartConfig', () => {
     const all = markup(facilityTotal);
     expect(pressed(all, 'powerx-boundary')).toEqual(['Facility']);
     expect(pressed(all, 'powerx-energy-per')).toEqual(['All tokens']);
-    expect(all.querySelector('[data-locked]')).toBeNull();
+    expect(buttons(all, 'powerx-boundary').some((button) => button.disabled)).toBe(false);
     expect(all.querySelector('[data-testid="powerx-pin-line"]')).toBeNull();
   });
 
@@ -125,7 +129,7 @@ describe('PowerXChartConfig', () => {
       true,
     ]);
     expect(pressed(container, 'powerx-boundary')).toEqual(['Facility']);
-    expect(container.querySelector('[data-locked]')).toBeNull();
+    expect(buttons(container, 'powerx-boundary').some((button) => button.disabled)).toBe(false);
     expect(container.querySelector('[data-testid="powerx-role-no-data"]')?.textContent).toContain(
       'every result runs aggregated. Showing All GPUs.',
     );

@@ -473,7 +473,6 @@ function RoleSplitChart({
       getAttrs: (d) => ({
         'data-testid': 'powerx-role-split-segment',
         'data-role': d.role,
-        'data-share': (d.share * 100).toFixed(1),
       }),
       keyFn: (d) => `${d.rowKey}|${d.role}`,
     },

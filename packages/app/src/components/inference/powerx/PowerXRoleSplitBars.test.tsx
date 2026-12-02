@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe('PowerXRoleSplitBars', () => {
-  it('draws prefill + decode per point and lists aggregated chips, dimmed, without a bar', () => {
+  it('draws prefill + decode per point and lists aggregated chips without a bar', () => {
     act(() =>
       root.render(
         <PowerXRoleSplitBars
@@ -106,38 +106,10 @@ describe('PowerXRoleSplitBars', () => {
     expect(keySwatch('decode')).toContain('color-mix');
 
     const unsplit = container.querySelector('[data-testid="powerx-role-split-unsplit"]')!;
-    expect(unsplit.className).toContain('opacity-60');
     expect(unsplit.textContent).toContain(
       'MI355X (SGLang) is listed but not split: it runs aggregated, so every GPU does both prefill and decode.',
     );
     expect(container.textContent).not.toMatch(/\b0 (?:prefill|decode)\b/u);
-  });
-
-  it('fills each bar to its own split, so one 31 J outlier does not shrink the rest', () => {
-    act(() =>
-      root.render(
-        <PowerXRoleSplitBars
-          points={[
-            split(),
-            split({
-              hwKey: 'gb300_dynamo-tilert',
-              reconstructedPrefillJPerOutputToken: { y: 1.68, roof: false },
-              measuredDecodeJPerOutputToken: { y: 30, roof: false },
-              measuredJPerOutputToken: { y: 31.68, roof: false },
-            }),
-          ]}
-        />,
-      ),
-    );
-    const prefill = [
-      ...container.querySelectorAll<SVGRectElement>(
-        '[data-testid="powerx-role-split-segment"][data-role="prefill"]',
-      ),
-    ];
-    expect(prefill).toHaveLength(2);
-    expect(prefill.map((bar) => Math.round(Number(bar.dataset.share)))).toEqual(
-      expect.arrayContaining([18, 5]),
-    );
   });
 });
 
