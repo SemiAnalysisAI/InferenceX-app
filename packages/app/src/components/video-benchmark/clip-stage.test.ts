@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   compareConfigs,
+  configEngine,
   pairedGroup,
   parseStage,
   promptKey,
@@ -123,18 +124,20 @@ describe('clip stage', () => {
     expect(stageSubject([clipless])?.groups).toHaveLength(1);
   });
 
-  it('offers each drawn precision of a GPU as its own Compare-row config', () => {
+  it("offers each other precision's own opening on a GPU, naming its engine when it differs", () => {
     const fp8 = b200Cell('fp8', 'fp8-run', 29);
     const bf16 = b200Cell('bf16', 'bf16-run', 32);
     // Whichever precision opens B200, the other is still offered.
-    expect(compareConfigs([fp8], [fp8, bf16])).toEqual([fp8, bf16]);
-    expect(compareConfigs([bf16], [fp8, bf16])).toEqual([bf16, fp8]);
-    // Another engine's FP8 would read "B200 · FP8" too, so only the opening engine's is offered.
+    expect(compareConfigs([fp8], [], undefined, [fp8, bf16])).toEqual([fp8, bf16]);
+    expect(compareConfigs([bf16], [], undefined, [bf16, fp8])).toEqual([bf16, fp8]);
+    expect(configEngine(fp8, [bf16])).toBeNull();
+    // Precisions rank apart, so FP8 can open on another engine; the row then names it.
     const sglangFp8 = b200Cell('fp8', 'sglang-run', 27, 'sglang');
-    expect(compareConfigs([bf16], [fp8, bf16, sglangFp8])).toEqual([bf16, fp8]);
+    expect(compareConfigs([bf16], [], undefined, [bf16, sglangFp8])).toEqual([bf16, sglangFp8]);
+    expect(configEngine(sglangFp8, [bf16])).toBe('sglang');
     // A named run's own row still stands for its GPU; the official line it overlays is not added.
     const named = { ...fp8, runId: 'named' };
-    expect(compareConfigs([named], [named, bf16], 'named')).toEqual([named]);
+    expect(compareConfigs([named], [named, bf16], 'named', [named, bf16])).toEqual([named]);
   });
 
   it('reads speed from seconds per clip in the right direction and leaves a missing p50 unmeasured', () => {

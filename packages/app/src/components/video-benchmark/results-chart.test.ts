@@ -198,8 +198,8 @@ describe('resultsChartSeries', () => {
     ).toBe('sglang:c1');
   });
 
-  it('ranks an engine on its points in every shown precision and draws one line per precision, as AgentX does', () => {
-    // SGLang leads BF16, but vLLM-Omni's FP8 point widens its frontier past SGLang's.
+  it('ranks each precision on its own, so FP8 points never pick the BF16 engine or the lead', () => {
+    // vLLM-Omni's FP8 point is the fastest, yet SGLang still wins BF16 and leads B200.
     const points = [
       b200Point('sglang', 'sglang', 30),
       b200Point('vllm', 'vllm-omni', 40),
@@ -207,17 +207,15 @@ describe('resultsChartSeries', () => {
         results: { engine: 'vllm-omni', precision: 'fp8' } as ResultsEvidence,
       }),
     ];
-    const drawn = (precisions: string[]) =>
-      resultsChartSeries(cells(points, { precisions }), selection()).map((s) => [
-        s.engine,
-        s.precision,
-        ids(s.points),
-      ]);
-    expect(drawn([])).toEqual([['sglang', 'bf16', ['sglang:c1']]]);
-    expect(drawn(['bf16', 'fp8'])).toEqual([
+    const state = { ...DEFAULT_RESULTS_STATE, precisions: ['bf16', 'fp8'] };
+    const drawn = resultsChartSeries(cells(points, state), selection());
+    expect(drawn.map((s) => [s.engine, s.precision, ids(s.points)])).toEqual([
+      ['sglang', 'bf16', ['sglang:c1']],
       ['vllm-omni', 'fp8', ['vllm-fp8:c1']],
-      ['vllm-omni', 'bf16', ['vllm:c1']],
     ]);
+    const charted = chartedCells(resultProjection(points, state), state).map((c) => c.point);
+    expect(leadCell(charted, 'b200')?.id).toBe('sglang:c1');
+    expect(leadCell([points[2]], 'b200')?.id).toBe('vllm-fp8:c1');
   });
 
   it('keeps the latency frontier and Best engine on the GPU axis', () => {

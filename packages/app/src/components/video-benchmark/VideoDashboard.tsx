@@ -97,6 +97,7 @@ import { useStageValue } from './use-stage-value';
 import { seeChangesPair } from './quality-method';
 import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
+import { precisionOf } from './precision';
 import { resultsClipPoints } from './results-clips';
 import styles from './results.module.css';
 
@@ -579,6 +580,18 @@ export default function VideoDashboard({
   );
   const officialOpenings = useMemo(
     () => stageOpenings(projection, state, resultsClipPoints(charted.filter((c) => !c.overlay))),
+    [projection, state, charted],
+  );
+  // Precisions rank apart, so each one opens its own Best line, whatever engine wins it.
+  const precisionOpenings = useMemo(
+    () =>
+      projection.precisions.flatMap((precision) =>
+        stageOpenings(
+          projection,
+          state,
+          resultsClipPoints(charted.filter((c) => precisionOf(c.point) === precision)),
+        ),
+      ),
     [projection, state, charted],
   );
   const chipHistory = compareConfigs.length > 0;
@@ -1151,6 +1164,7 @@ export default function VideoDashboard({
               points={clipPoints}
               openings={stageClipPoints}
               drawn={drawnPoints}
+              precisionOpenings={precisionOpenings}
               deployments={deploymentPoints}
               officialOpenings={officialOpenings}
               onPairChange={onStagePair}

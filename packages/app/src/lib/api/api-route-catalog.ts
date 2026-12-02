@@ -1600,7 +1600,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: '0e51fcdad98933c425d70ed406a65c33d1a0581fb3ef9e6779e99f590d25c4c8',
+    sourceSha256: '2e4e2463fa9f1dd50190abf809d8a115504f9ba80870aba69c721843bc711f1b',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
@@ -1744,7 +1744,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/deployment.ts',
-    sourceSha256: 'ff82e988563d3931f4bcf373dd02400f62610c99f80c4ff603e5db3126133cd5',
+    sourceSha256: '905e1e2afd4137969c424bb7a535120958f73f07817b83b2d0c0c4c49c7e6bcd',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
