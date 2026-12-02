@@ -395,8 +395,9 @@ The role and system power breakdown panels on the PowerX tab's Breakdown view li
 API-only power fit (`powerFits`) and the API-only equal-service comparisons are described in the
 [dashboard views reference](../packages/skills/skills/inferencex-api/references/dashboard-views.md).
 
-The breakdown panel (`ui/PowerBreakdownPanel.tsx`, share parameter `i_pbview=area|bars`, stacked
-area by default) draws one hardware line at a time, grouped exactly like the scatter legend
+The breakdown panel (`ui/PowerBreakdownPanel.tsx`; its chart style, share parameter
+`i_pbview=area|bars`, stacked area by default, is owned by `ui/ChartDisplay.tsx` and passed in)
+draws one hardware line at a time, grouped exactly like the scatter legend
 (`hwKey` + precision); the vendor color marks the Hardware select dot, the area's top edge and its
 total dots. The x-axis is the chart's own interactivity
 axis (including the AgentX P90/P75 trace-derived axes), or median interactivity when the chart
