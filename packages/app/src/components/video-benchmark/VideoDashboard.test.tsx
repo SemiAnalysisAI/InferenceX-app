@@ -780,6 +780,8 @@ describe('VideoGenX Results', () => {
     await eventually(() =>
       expect($$('[data-select-option]').map((option) => option.textContent)).toEqual([
         'Owning at Large Hyperscaler Volume',
+        'Custom User Values',
+        'Electricity Only – GPUs You Already Own',
       ]),
     );
   });

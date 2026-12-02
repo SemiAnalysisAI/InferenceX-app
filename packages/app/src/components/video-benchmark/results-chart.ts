@@ -4,7 +4,7 @@ import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
 import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
 import { engineSort } from './engines';
-import { costPerGpuHour, hardwareSort, type CostTier } from './hardware';
+import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { videosPerGpuHour, type VideoPoint } from './metrics';
@@ -18,16 +18,20 @@ export interface ResultsMetricContext {
   tier: CostTier;
 }
 
-const INFERENCE_TIER = { h: 'hyperscaler', r: 'rental' } as const;
+const INFERENCE_TIER = { h: 'hyperscaler', r: 'rental', u: 'custom' } as const;
+/** The one tier the inference chart has no name for: it prices measured energy, not GPU-hours. */
+const ELECTRICITY = { en: 'Electricity Only – GPUs You Already Own', zh: '仅电费 - 已有 GPU' };
 
 /** A tier's name as the inference chart writes it, so the two charts agree. */
 export const costTierName = (tier: CostTier, locale: 'en' | 'zh'): string =>
-  costTierOptionLabel(INFERENCE_TIER[tier], locale);
+  tier === 'e' ? ELECTRICITY[locale] : costTierOptionLabel(INFERENCE_TIER[tier], locale);
 
 /** What a dollar pays for under each tier, named beside a cost that no metric name qualifies. */
 export const COST_BASIS: Record<CostTier, { en: string; zh: string }> = {
   h: { en: 'owned-GPU TCO', zh: '自有 GPU TCO' },
   r: { en: 'GPU rental', zh: 'GPU 租金' },
+  u: { en: 'your GPU rates', zh: '自定义 GPU 价格' },
+  e: { en: 'GPU electricity', zh: 'GPU 电费' },
 };
 
 /** The clip length and frame rate every plotted deployment generates. */
@@ -96,6 +100,11 @@ export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
         zh: '每 1 美元自有 GPU TCO 生成的视频秒数',
       },
       r: { en: 'Video-seconds per $1 of GPU rental', zh: '每 1 美元 GPU 租金生成的视频秒数' },
+      u: {
+        en: 'Video-seconds per $1 at your GPU rates',
+        zh: '按自定义 GPU 价格每 1 美元生成的视频秒数',
+      },
+      e: { en: 'Video-seconds per $1 of GPU electricity', zh: '每 1 美元 GPU 电费生成的视频秒数' },
     },
     unit: '',
     better: 'higher',
@@ -150,9 +159,14 @@ export function resultsMetricLabel(
   return metric.unit ? `${name} (${metric.unit})` : name;
 }
 
-/** Hardware a cost metric cannot place because the tier publishes no rate for it. */
-export const unpriced = (metric: ResultsChartMetric, tier: CostTier, hardwareKey: string) =>
-  metric.tierLabel !== undefined && costPerGpuHour(hardwareKey, tier) === null;
+/** Hardware a cost metric cannot place: no cell of it has a rate, or a valid power measurement, under the tier. */
+export const unpriced = (
+  metric: ResultsChartMetric,
+  cells: readonly ResultCell[],
+  hardwareKey: string,
+) =>
+  metric.tierLabel !== undefined &&
+  !cells.some((cell) => cell.point.hardwareKey === hardwareKey && cell.cost.participating !== null);
 
 /** The clip every cell generates, or null when a cell lacks it or the cells disagree. */
 export function resultsClip(cells: readonly ResultCell[]): ResultsClip | null {

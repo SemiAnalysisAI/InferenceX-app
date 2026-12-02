@@ -81,9 +81,16 @@ export const STRINGS = {
     gpus: (count: number | null) => (count === null ? 'GPU count not recorded' : `${count} GPU`),
     noMatchedRun: 'no matched run',
     noMatchedRunHelp: 'No qualifying run for this workload on this hardware.',
-    noRate: { h: 'no ownership rate', r: 'no rental rate' },
+    noRate: {
+      h: 'no ownership rate',
+      r: 'no rental rate',
+      u: 'no rate',
+      e: 'no power measurement',
+    },
     noRateHelp: (tier: string) =>
       `No published “${tier}” rate for this GPU, so its cost cannot be plotted. Another Cost Tier or Y-axis metric shows its measurements.`,
+    noPowerHelp:
+      'No valid GPU power measurement for this GPU, so its electricity cost cannot be plotted. Another Cost Tier or Y-axis metric shows its measurements.',
     optimal: 'Optimal Only',
     optimalHelp:
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
@@ -145,7 +152,9 @@ export const STRINGS = {
     gpus: (count: number | null) => (count === null ? '未记录 GPU 数量' : `${count} 张 GPU`),
     noMatchedRun: '无匹配运行',
     noMatchedRunHelp: '该硬件在此工作负载下没有符合条件的运行。',
-    noRate: { h: '暂无自有成本价格', r: '暂无租赁价格' },
+    noRate: { h: '暂无自有成本价格', r: '暂无租赁价格', u: '暂无价格', e: '暂无功率测量' },
+    noPowerHelp:
+      '该 GPU 没有有效的 GPU 功率测量，因此无法绘制其电费成本。切换成本层级或 Y 轴指标即可查看其测量结果。',
     noRateHelp: (tier: string) =>
       `该 GPU 没有公开的“${tier}”价格，因此无法绘制其成本。切换成本层级或 Y 轴指标即可查看其测量结果。`,
     optimal: '仅最优',
@@ -1365,11 +1374,13 @@ function ResultsChart({
     .map((key) => {
       if (!measured.has(key)) return blockedRow(key, s.noMatchedRun, s.noMatchedRunHelp);
       // A GPU the tier has no rate for stays listed and says why, instead of losing its line unexplained.
-      if (unpriced(y, state.costTier, key))
+      if (unpriced(y, cells, key))
         return blockedRow(
           key,
           s.noRate[state.costTier],
-          s.noRateHelp(costTierName(state.costTier, locale)),
+          state.costTier === 'e'
+            ? s.noPowerHelp
+            : s.noRateHelp(costTierName(state.costTier, locale)),
         );
       return {
         name: key,

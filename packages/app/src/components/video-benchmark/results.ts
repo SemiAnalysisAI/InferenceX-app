@@ -1,6 +1,6 @@
 import { at, generationDuration, number, text, type Json } from './bundle';
 import { costPerGpuHour, type CostTier } from './hardware';
-import { clipsPerSecond, wholeGpus, type VideoPoint } from './metrics';
+import { clipsPerSecond, COST_TIERS, wholeGpus, type VideoPoint } from './metrics';
 import { chipConfigKey, compareDeployments } from './deployment';
 import { engineSort } from './engines';
 import { optimizationsOf } from './optimizations';
@@ -59,6 +59,10 @@ export interface ResultsState {
   hidden: string[];
   deadlineSeconds: number;
   costTier: CostTier;
+  /** The reader's own $/GPU/hr by hardware key, replacing the ownership rate under tier `u`. */
+  userRates: Record<string, number>;
+  /** The reader's $/kWh for the electricity-only tier `e`. */
+  kwhPrice: number;
   unofficialRun: string | null;
   xMetric: ResultsXMetric;
   yMetric: ResultsYMetric;
@@ -85,6 +89,8 @@ export const DEFAULT_RESULTS_STATE: ResultsState = {
   hidden: [],
   deadlineSeconds: 120,
   costTier: 'h',
+  userRates: {},
+  kwhPrice: 0.1,
   unofficialRun: null,
   xMetric: 'p50',
   yMetric: 'videoSecondsPerDollar',
@@ -116,6 +122,8 @@ export const RESULTS_QUERY_PARAMS = [
   'r_hidden',
   'r_deadline',
   'r_tier',
+  'r_rates',
+  'r_kwh',
   // Retired profit estimator: accepted so old links and API calls still work, then ignored.
   'r_api',
   'r_price_t2v',
@@ -172,7 +180,14 @@ export function parseResultsState(search: string | URLSearchParams): ResultsStat
     compareTo: s.get('r_to') || null,
     hidden: [...new Set((s.get('r_hidden') ?? '').split(',').filter(Boolean))],
     deadlineSeconds: numeric('r_deadline', 120)!,
-    costTier: s.get('r_tier') === 'r' ? 'r' : 'h',
+    costTier: COST_TIERS.find((tier) => tier === s.get('r_tier')) ?? 'h',
+    userRates: Object.fromEntries(
+      (s.get('r_rates') ?? '')
+        .split(',')
+        .map((pair) => pair.split(':'))
+        .flatMap(([key, rate]) => (key && positive(Number(rate)) ? [[key, Number(rate)]] : [])),
+    ),
+    kwhPrice: numeric('r_kwh', DEFAULT_RESULTS_STATE.kwhPrice)!,
     unofficialRun: /^[1-9]\d*$/u.test(overlay ?? '') ? overlay : null,
     xMetric: isResultsXMetric(x) ? x : DEFAULT_RESULTS_STATE.xMetric,
     yMetric: isResultsYMetric(y) ? y : DEFAULT_RESULTS_STATE.yMetric,
@@ -205,6 +220,11 @@ export function resultsSearch(state: ResultsState): string {
     r_hidden: state.hidden.join(',') || null,
     r_deadline: changed('deadlineSeconds'),
     r_tier: changed('costTier'),
+    r_rates:
+      Object.entries(state.userRates)
+        .map(([key, rate]) => `${key}:${rate}`)
+        .join(',') || null,
+    r_kwh: changed('kwhPrice'),
     r_x: changed('xMetric'),
     r_y: changed('yMetric'),
     r_optimal: state.optimal ? null : 0,
@@ -312,14 +332,30 @@ export function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
     : null;
   const joulesPerClip = positive(point.energyKj) ? point.energyKj * 1000 : null;
   const cost = (gpuCount: number | null): ResultCost | null => {
-    const hourly = point.hardwareKey ? costPerGpuHour(point.hardwareKey, state.costTier) : null;
     if (
       !wholeGpus(gpuCount) ||
       (positive(point.participating) && gpuCount < point.participating) ||
-      hourly === null ||
       perSecond === null
     )
       return null;
+    if (state.costTier === 'e') {
+      // Metered on the boards that served the request: no GPU-count term, and reserved idle
+      // boards were not metered, so a larger allocation has no electricity cost to show.
+      if (gpuCount !== point.participating || joulesPerClip === null || !positive(point.avgPowerW))
+        return null;
+      const perVideo = (joulesPerClip / 3.6e6) * state.kwhPrice;
+      return {
+        perVideo,
+        perVideoSecond: positive(point.videoSecondsPerHour)
+          ? (perVideo * perSecond * 3600) / point.videoSecondsPerHour
+          : null,
+        perHour: (point.avgPowerW / 1000) * state.kwhPrice,
+      };
+    }
+    const hourly = point.hardwareKey
+      ? costPerGpuHour(point.hardwareKey, state.costTier, state.userRates)
+      : null;
+    if (hourly === null) return null;
     const perHour = gpuCount * hourly,
       perVideo = perHour / (perSecond * 3600);
     return {

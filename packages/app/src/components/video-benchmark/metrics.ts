@@ -50,13 +50,7 @@ export interface VideoPoint {
   approved?: boolean;
 }
 
-export const COST_TIERS: readonly CostTier[] = ['h', 'r'];
-
-/** Same tier names the inference calculator uses for HW_REGISTRY costh/costr. */
-export const TIER_LABELS: Record<CostTier, { en: string; zh: string }> = {
-  h: { en: 'Owning at Large Hyperscaler Volume', zh: 'Hyperscaler 自有设备' },
-  r: { en: 'Rent – 3-Year Commit', zh: '租赁 - 3 年承诺' },
-};
+export const COST_TIERS: readonly CostTier[] = ['h', 'r', 'u', 'e'];
 
 const finite = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n);

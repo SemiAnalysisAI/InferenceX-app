@@ -139,15 +139,22 @@ const STRINGS = {
     xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Peak GPU memory'],
     yAxis: 'Y-Axis Metric',
     yAxisHelp:
-      "The metric displayed on the chart's Y-axis. Cost metrics use modeled TCO on the participating GPUs; energy is GPU-board energy only.",
+      "The metric displayed on the chart's Y-axis. Cost metrics divide by the dollar picked under Cost Tier; energy is GPU-board energy only.",
     tier: 'Cost Tier',
     tierHelp:
-      'The $/GPU/hr pricing basis behind every cost and per-dollar value on this page, from the SemiAnalysis AI Cloud TCO Model. Every cost assumes:',
+      'The $/GPU/hr pricing basis behind every cost and per-dollar value on this page: rates from the SemiAnalysis AI Cloud TCO Model, or your own, typed into the table under the chart. Every cost assumes:',
     costAssumptions: [
       'Only the GPUs that served the request are charged.',
       'They run at 100% utilization, one request at a time.',
       'The $/GPU/hr rate is the whole cost; nothing else is added.',
       'A video-second is a decoded second of output, not the requested clip length.',
+    ],
+    electricityHelp:
+      'The marginal cost of running GPUs you already own: measured GPU-board energy per clip times your $/kWh, typed into the table under the chart. Every cost assumes:',
+    electricityAssumptions: [
+      'Only the GPU boards that served the request are metered: no host, cooling or idle GPUs.',
+      'No purchase, depreciation or rental cost is included.',
+      'They run one request at a time, with no idle time between requests.',
     ],
     stepsUnit: 'steps',
     loading: 'Loading video results…',
@@ -214,15 +221,23 @@ const STRINGS = {
     xUnmeasured: '尚未测量',
     xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
     yAxis: 'Y 轴指标',
-    yAxisHelp: '图表 Y 轴显示的指标。成本类指标按参与计算的 GPU 估算 TCO；能耗只统计 GPU 板卡。',
+    yAxisHelp:
+      '图表 Y 轴显示的指标。成本类指标按“成本层级”所选的美元口径计算；能耗只统计 GPU 板卡。',
     tier: '成本层级',
     tierHelp:
-      '本页所有成本和每美元指标所依据的 $/GPU/小时价格口径，数据来自 SemiAnalysis AI Cloud TCO 模型。成本估算基于以下假设：',
+      '本页所有成本和每美元指标所依据的 $/GPU/小时价格口径：价格来自 SemiAnalysis AI Cloud TCO 模型，也可以在图表下方的表格中填入自己的价格。成本估算基于以下假设：',
     costAssumptions: [
       '只计入处理请求的 GPU。',
       '这些 GPU 的利用率为 100%，每次只处理一个请求。',
       '成本只按 $/GPU/小时价格计算，不另加其他费用。',
       '视频秒数按实际解码出的输出时长计算，而非请求的视频时长。',
+    ],
+    electricityHelp:
+      '运行已有 GPU 的边际成本：实测的每条视频 GPU 板卡能耗乘以自填电价（$/kWh），电价在图表下方的表格中填写。成本估算基于以下假设：',
+    electricityAssumptions: [
+      '只计量处理请求的 GPU 板卡，不含主机、散热和闲置 GPU。',
+      '不含购置、折旧或租赁成本。',
+      '每次只处理一个请求，请求之间没有空闲时间。',
     ],
     stepsUnit: '步',
     loading: '正在加载视频结果…',
@@ -888,9 +903,12 @@ export default function VideoDashboard({
                           label={s.tier}
                           tooltip={
                             <>
-                              {s.tierHelp}
+                              {state.costTier === 'e' ? s.electricityHelp : s.tierHelp}
                               <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                                {s.costAssumptions.map((item) => (
+                                {(state.costTier === 'e'
+                                  ? [...s.electricityAssumptions, s.costAssumptions[3]]
+                                  : s.costAssumptions
+                                ).map((item) => (
                                   <li key={item}>{item}</li>
                                 ))}
                               </ul>
@@ -904,9 +922,14 @@ export default function VideoDashboard({
                               options: COST_TIERS.filter(
                                 (tier) =>
                                   tier === state.costTier ||
-                                  deploymentCells.some(
-                                    (cell) =>
-                                      costPerGpuHour(cell.point.hardwareKey ?? '', tier) !== null,
+                                  deploymentCells.some((cell) =>
+                                    tier === 'e'
+                                      ? cell.joulesPerClip !== null
+                                      : costPerGpuHour(
+                                          cell.point.hardwareKey ?? '',
+                                          tier,
+                                          state.userRates,
+                                        ) !== null,
                                   ),
                               ).map((tier) => ({
                                 value: tier,

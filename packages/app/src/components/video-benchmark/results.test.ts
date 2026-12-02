@@ -112,6 +112,42 @@ describe('VideoGenX results contract', () => {
     expect(row.metadata.duration).toBe(eligible.durationSeconds);
   });
 
+  it('prices a clip on the reader’s own rate and on measured electricity without moving the published tiers', () => {
+    // B200 on 8 GPUs: 20 valid clips in 390.865 s, 103.3333 decoded video-s, 150.78 kJ per clip.
+    const point = {
+      ...eligible,
+      hardwareKey: 'b200',
+      participating: 8,
+      allocated: 8,
+      valid: 20,
+      wallSeconds: 390.865,
+      videoSecondsPerHour: 951.735,
+      energyKj: 150.78,
+      avgPowerW: 7715,
+      results: evidence(),
+    };
+    const cost = (change: Partial<ResultsState>, measured: Partial<VideoPoint> = {}) =>
+      resultProjection([{ ...point, ...measured }], { ...state(), ...change }).cells[0].cost;
+    expect(cost({}).participating!.perVideo).toBeCloseTo(0.07513, 5);
+    expect(cost({ costTier: 'r' }).participating!.perVideo).toBeCloseTo(0.16069, 5);
+
+    // $2.00 × 8 GPUs; a GPU the reader has not priced keeps the ownership rate.
+    const custom = cost({ costTier: 'u', userRates: { b200: 2 } }).participating!;
+    expect(custom.perVideo).toBeCloseTo(0.08686, 5);
+    expect(custom.perHour).toBe(16);
+    expect(cost({ costTier: 'u' }).participating!.perVideo).toBeCloseTo(0.07513, 5);
+
+    // 150.78 kJ = 0.041883 kWh at the default $0.10; 7.715 kW of boards for an hour.
+    const electricity = cost({ costTier: 'e' }).participating!;
+    expect(electricity.perVideo).toBeCloseTo(0.004188, 6);
+    expect(electricity.perVideoSecond).toBeCloseTo(0.000811, 6);
+    expect(electricity.perHour).toBeCloseTo(0.7715, 6);
+    expect(cost({ costTier: 'e', kwhPrice: 0.2 }).participating!.perVideo).toBeCloseTo(0.008377, 6);
+    // No valid power measurement is no electricity cost, never $0; idle reserved boards were not metered.
+    expect(cost({ costTier: 'e' }, { energyKj: null }).participating).toBeNull();
+    expect(cost({ costTier: 'e' }, { participating: 4 })).toMatchObject({ allocated: null });
+  });
+
   it('uses complete per-request populations for P95 and deadline metrics without treating late clips as failures', () => {
     const point = { ...eligible, valid: 20, scheduled: 20, wallSeconds: 200, results: evidence() };
     const row = resultProjection([point], { ...state(), deadlineSeconds: 10 }).cells[0];
@@ -404,6 +440,21 @@ describe('VideoGenX results contract', () => {
       optimal: true,
       point: null,
     });
+  });
+  it('shares the reader’s prices in the link and ignores one that is not a positive number', () => {
+    const priced: ResultsState = {
+      ...state(),
+      costTier: 'u',
+      userRates: { b200: 2, h100: 1.5 },
+      kwhPrice: 0.17,
+    };
+    expect(resultsSearch(priced)).toBe('r_tier=u&r_rates=b200%3A2%2Ch100%3A1.5&r_kwh=0.17');
+    expect(parseResultsState(resultsSearch(priced))).toEqual(priced);
+    expect(parseResultsState('r_tier=e&r_rates=b200:0,h100:x,:3&r_kwh=-1')).toEqual({
+      ...state(),
+      costTier: 'e',
+    });
+    expect(parseResultsState('r_tier=x').costTier).toBe('h');
   });
   it('keeps engines and workload-mix cohorts distinct rather than overwriting or pooling them', () => {
     const a = {

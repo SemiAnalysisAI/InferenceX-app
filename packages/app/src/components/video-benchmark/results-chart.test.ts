@@ -344,6 +344,15 @@ describe('resultsMetricLabel', () => {
     expect(resultsMetricLabel(videoSecondsPerDollar, 'zh', null, 'r')).toBe(
       '每 1 美元 GPU 租金生成的视频秒数',
     );
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'u')).toBe(
+      'Video-seconds per $1 at your GPU rates',
+    );
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'e')).toBe(
+      'Video-seconds per $1 of GPU electricity',
+    );
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'zh', null, 'e')).toBe(
+      '每 1 美元 GPU 电费生成的视频秒数',
+    );
     expect(resultsMetricLabel(kjPerClip, 'en', null, 'r')).toBe('GPU energy per valid clip (kJ)');
   });
 
@@ -352,13 +361,24 @@ describe('resultsMetricLabel', () => {
     expect(costTierName('h', 'zh')).toBe('自有 · 超大规模云厂商批量采购');
     expect(costTierName('r', 'en')).toBe('Rent – 3-Year Commit');
     expect(costTierName('r', 'zh')).toBe('租赁 - 3 年承诺');
+    expect(costTierName('u', 'en')).toBe('Custom User Values');
+    expect(costTierName('u', 'zh')).toBe('自定义值');
+    // The inference chart has no electricity tier, so this name is the page's own.
+    expect(costTierName('e', 'en')).toBe('Electricity Only – GPUs You Already Own');
+    expect(costTierName('e', 'zh')).toBe('仅电费 - 已有 GPU');
   });
 
-  it('flags hardware without a rate only for the tier and metric that need one', () => {
+  it('flags hardware a cost metric cannot place: no rate for the tier, or no power for electricity', () => {
     const { videoSecondsPerDollar, videosPerGpuHour } = RESULTS_Y_METRICS;
-    expect(unpriced(videoSecondsPerDollar, 'r', 'a100')).toBe(true);
-    expect(unpriced(videoSecondsPerDollar, 'h', 'a100')).toBe(false);
-    expect(unpriced(videoSecondsPerDollar, 'r', 'h100')).toBe(false);
-    expect(unpriced(videosPerGpuHour, 'r', 'a100')).toBe(false);
+    const a100 = deployment('a100', 2, 60, 200, 100, { hardwareKey: 'a100' });
+    const rented = cells([a100, mid], { costTier: 'r' });
+    expect(unpriced(videoSecondsPerDollar, rented, 'a100')).toBe(true);
+    expect(unpriced(videoSecondsPerDollar, rented, 'h200')).toBe(false);
+    expect(unpriced(videosPerGpuHour, rented, 'a100')).toBe(false);
+    expect(unpriced(videoSecondsPerDollar, cells([a100, mid]), 'a100')).toBe(false);
+    const unmetered = deployment('unmetered', 1, 60, 200, 100, { energyKj: null });
+    const electricity = cells([a100, unmetered], { costTier: 'e' });
+    expect(unpriced(videoSecondsPerDollar, electricity, 'h200')).toBe(true);
+    expect(unpriced(videoSecondsPerDollar, electricity, 'a100')).toBe(false);
   });
 });

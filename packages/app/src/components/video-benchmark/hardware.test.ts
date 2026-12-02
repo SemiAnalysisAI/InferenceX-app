@@ -28,5 +28,9 @@ describe('video hardware mapping', () => {
     expect(costPerGpuHour('unknown', 'h')).toBeNull();
     expect(costPerGpuHour('a100', 'h')).toBe(0.78);
     expect(costPerGpuHour('a100', 'r')).toBeNull();
+    // The reader's own tier starts from the ownership rate; electricity is not a GPU-hour rate.
+    expect(costPerGpuHour('a100', 'u')).toBe(0.78);
+    expect(costPerGpuHour('a100', 'u', { a100: 0.5 })).toBe(0.5);
+    expect(costPerGpuHour('a100', 'e')).toBeNull();
   });
 });
