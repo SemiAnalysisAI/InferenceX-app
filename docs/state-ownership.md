@@ -300,8 +300,11 @@ pinned by a column click in its drill-down, owned by `PowerAnalysisPanels` compo
 (`comparedPoints`) and written through `useUrlState` whenever it changes (`''` when no chip
 is pinned, so the parameter leaves the link). It is read once on mount; a pair naming a chip
 or a concurrency the current view lacks is carried but applies to nothing. The comparison
-interactivity itself (the slider) is `PowerXSurfaceProvider` context, not a URL parameter,
-and moving it clears every pin. See
+interactivity itself (Compare At) is `i_at` (inference scope, default `''` for 80
+tok/s/user), owned by `PowerXSurfaceProvider` context: read once on mount, written through
+`writeUrlParams` on an explicit pick, and moving it clears every pin. Both are
+presentation-only: they choose which of the `powerBreakdowns` points the views API already
+returns a chip's row reads, so the API has no matching parameter. See
 [PowerX Permanent View](./powerx-permanent-view.md#powerx-layout).
 
 ### Staged-result chart links
