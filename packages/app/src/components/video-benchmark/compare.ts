@@ -14,6 +14,10 @@ export interface CaseRecord {
   valid: boolean | null;
   /** Submit-to-downloaded-media seconds for this request. */
   seconds: number | null;
+  /** How the attempt ended, as recorded (`completed`, `timed_out`, `invalid_media`, …). */
+  outcome?: string;
+  /** Seconds the whole attempt took, which a request that produced no media still records. */
+  attemptSeconds?: number;
   /** Bundle-relative media path (`gpu/c1/baseline/artifacts/….mp4`); null without a safe path. */
   mediaPath: string | null;
 }
@@ -33,6 +37,11 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
       const index = /-c(?<n>\d+)$/u.exec(slotId)?.groups?.n;
       const planCase = index === undefined ? null : (cases[Number(index) - 1] ?? null);
       const seconds = number(at(record, 'submit_to_media_seconds'));
+      const outcome =
+        text(at(record, 'outcome')) ||
+        text(at(record, 'failure_classification')) ||
+        text(at(record, 'error_type'));
+      const attempt = number(at(record, 'latency_seconds'));
       const valid = at(record, 'media', 'valid');
       let mediaPath: string | null = null;
       try {
@@ -49,6 +58,8 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
         status: text(at(record, 'status')),
         valid: typeof valid === 'boolean' ? valid : null,
         seconds: seconds !== null && seconds > 0 ? seconds : null,
+        ...(outcome ? { outcome } : {}),
+        ...(attempt !== null && attempt > 0 ? { attemptSeconds: attempt } : {}),
         mediaPath,
       };
     });
