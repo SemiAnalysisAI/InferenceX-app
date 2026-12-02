@@ -122,7 +122,8 @@ export const dynamic = 'force-dynamic';
  * (default p90), date, runId (exact workflow-run snapshot), gpus, vendors,
  * frameworks, deployment, spec, optimal, best, format (json|csv), role
  * (all|prefill|decode|split: the PowerX GPU role control, resolved by the same pure
- * transforms the page runs; old role-specific metric keys are rewritten onto it).
+ * transforms the page runs; old role-specific metric keys are rewritten onto it; a
+ * selection with no prefill/decode pool telemetry resolves to all, as the page draws).
  */
 
 const XMETRIC_VALUES = ['median_ttft', 'p75_ttft', 'p90_ttft', 'p95_ttft', 'p99_ttft'] as const;
@@ -315,6 +316,15 @@ function publicMatchedConcurrency(table: MatchedConcurrencyTable) {
   };
 }
 
+/** A comparison or overlay scope as the payload returns it, without the route's internal fields. */
+function publicScope<T extends InferenceSeriesResult>({
+  observedPoints: _observedPoints,
+  roleSplit: _roleSplit,
+  ...scope
+}: T) {
+  return scope;
+}
+
 export function GET(request: NextRequest) {
   return runViewsRoute('inference', async () => {
     validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['inference']);
@@ -324,10 +334,8 @@ export function GET(request: NextRequest) {
     const sequence = parseSequenceParam(search.get('sequence'), Sequence.EightK_OneK);
     const precisions = parsePrecisionsParam(search.get('precisions'));
     // The GPU role pins the metric the page pins and rewrites old role-specific metric keys.
-    const powerRole = resolvePowerRoleParams(
-      parseMetricParam(search.get('metric')),
-      search.get('role'),
-    );
+    const requestedMetric = parseMetricParam(search.get('metric'));
+    const powerRole = resolvePowerRoleParams(requestedMetric, search.get('role'));
     const metric = parseMetricParam(powerRole.metric);
     const requestedXMode = parseEnumParam<XAxisMode>(
       search.get('xmode'),
@@ -465,10 +473,6 @@ export function GET(request: NextRequest) {
       return buildView(rows, scope, metrics);
     }
     const dates = comparisonSelections(search);
-    const scopes = dates.map(({ entry, date: comparisonDate, runId: comparisonRunId }) => ({
-      entry,
-      params: { ...params, date: comparisonDate, runId: comparisonRunId, exact: true },
-    }));
     let rows = await fetchRows(params);
     if (
       !date &&
@@ -484,29 +488,60 @@ export function GET(request: NextRequest) {
         rows,
         await getCachedBenchmarks([...dbModelKeys], VR_DEFAULT_RUN.date, true),
       );
-    const data = await project(rows, params);
-    const observedPoints = [...data.result.observedPoints];
-    // Service/role panels pool every scope's observed points; the payload omits them.
-    const collectObserved = ({ observedPoints: points, ...result }: InferenceSeriesResult) => {
-      observedPoints.push(...points);
-      return result;
-    };
-    const comparisons = await Promise.all(
-      scopes.map(async (scope) => {
-        const comparison = await project(await fetchRows(scope.params), scope.params);
-        return { entry: scope.entry, ...collectObserved(comparison.result) };
-      }),
+    const comparisonScopes = dates.map(({ date: comparisonDate, runId: comparisonRunId }) => ({
+      date: comparisonDate,
+      runId: comparisonRunId,
+      exact: true,
+    }));
+    const comparisonRows = await Promise.all(
+      comparisonScopes.map((scope) => fetchRows({ ...params, ...scope })),
     );
     const overlayRows = await unofficialRows(request);
-    const overlays = await Promise.all(
-      [...new Set(overlayRows.map((row) => row.run_url))].map(async (url) => {
-        const overlay = await project(
-          overlayRows.filter((row) => row.run_url === url),
-          params,
-        );
-        return { runUrl: url, ...collectObserved(overlay.result) };
-      }),
+    const overlayUrls = [...new Set(overlayRows.map((row) => row.run_url))];
+    /** The official, comparison and overlay scopes under one metric and GPU role. */
+    const buildScopes = async (view: InferenceViewParams) => {
+      const data = await project(rows, view);
+      const comparisons = await Promise.all(
+        dates.map(async ({ entry }, index) => {
+          const comparison = await project(comparisonRows[index], {
+            ...view,
+            ...comparisonScopes[index],
+          });
+          return { entry, ...comparison.result };
+        }),
+      );
+      const overlays = await Promise.all(
+        overlayUrls.map(async (url) => {
+          const overlay = await project(
+            overlayRows.filter((row) => row.run_url === url),
+            view,
+          );
+          return { runUrl: url, ...overlay.result };
+        }),
+      );
+      return { view, data, comparisons, overlays };
+    };
+    let built = await buildScopes(params);
+    // The page's rule (`powerRoleSplit`): when no official or unofficial-run row of the
+    // selection has pool telemetry, it draws All GPUs under the requested metric.
+    if (
+      powerRole.role !== 'all' &&
+      ![built.data.result, ...built.overlays].some((scope) => scope.roleSplit)
+    ) {
+      const allGpus = resolvePowerRoleParams(requestedMetric, 'all');
+      built = await buildScopes({
+        ...params,
+        metric: parseMetricParam(allGpus.metric),
+        powerRole: allGpus,
+      });
+    }
+    const { data } = built;
+    // Service/role panels pool every scope's observed points; the payload omits them.
+    const observedPoints = [data.result, ...built.comparisons, ...built.overlays].flatMap(
+      (scope) => scope.observedPoints,
     );
+    const comparisons = built.comparisons.map(publicScope);
+    const overlays = built.overlays.map(publicScope);
 
     const serviceSources = serviceCompare ? getEqualServiceSources(observedPoints) : [];
     const serviceBaseline = requestedServiceBaseline ?? serviceSources[0]?.key ?? '';
@@ -603,8 +638,8 @@ export function GET(request: NextRequest) {
       model: displayName,
       sequence: sequence as string,
       precisions: data.resolvedPrecisions,
-      metric,
-      role: powerRole.role,
+      metric: built.view.metric,
+      role: built.view.powerRole.role,
       xmode,
       xstat: sequence === Sequence.AgenticTraces ? null : xstat,
       xmetric,

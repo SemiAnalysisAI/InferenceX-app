@@ -25,6 +25,7 @@ import type {
   InferenceData,
   TokenRevenuePricing,
 } from '@/components/inference/types';
+import { hasPowerRoleData } from '@/components/inference/powerx/powerx-role';
 import { partitionChartDataByLimits } from '@/components/inference/utils';
 import {
   bestSeriesPerSkuOnce,
@@ -193,6 +194,8 @@ export interface InferenceSeriesResult {
   readonly xAxis: { mode: SeriesXMode; field: string; label: string; statistic: string };
   /** Scoped observed points before frontier/best-only pruning; not a public raw-row payload. */
   readonly observedPoints: readonly InferenceData[];
+  /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
+  readonly roleSplit: boolean;
   readonly count: number;
 }
 
@@ -586,6 +589,7 @@ export function buildInferenceSeries(
             ),
     },
     observedPoints: observed,
+    roleSplit: scoped.some(hasPowerRoleData),
     count,
   };
 }

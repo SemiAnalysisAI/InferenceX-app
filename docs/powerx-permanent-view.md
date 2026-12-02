@@ -322,6 +322,9 @@ The views API takes the same control as `role` on `GET /api/v1/views/inference`
 (`lib/views-api/power-role.ts`: `resolvePowerRoleParams`, `powerRolePoints`), echoes
 `params.role` and the pinned `params.metric`, tags `series[].powerRole`, and lists aggregated
 rows in `roleAggregated`; a role on a metric with no pools (non-power, Over Time) is a 400.
+When no official or overlay scope has a row with pool telemetry (`roleSplit` on each scope's
+series result, the page's `hasPowerRoleData` rule), the route builds every scope again under
+All GPUs and the requested metric and echoes `params.role: "all"`, as the page draws.
 Over Time load swings take `role` on `GET /api/v1/gpu-metrics-point/stats`, which computes the
 stats over only that pool's GPU rows (`poolSubsetSeries`) and returns 404 for an aggregated
 trace.

@@ -472,6 +472,35 @@ describe('GET /api/v1/views/inference', () => {
         expect(error.param).toBe('role');
       }
     });
+
+    it('draws All GPUs under the requested metric when no official or overlay row has pool telemetry', async () => {
+      mockGetLatestBenchmarks.mockResolvedValue([aggregated]);
+      const url = viewsUrl('metric=y_measuredJPerTotalToken&role=decode');
+      const body = await getResponse(url);
+      expect(body.params).toMatchObject({ role: 'all', metric: 'y_measuredJPerTotalToken' });
+      expect(drawn(body).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['mi355x_sglang', null, 0.45],
+      ]);
+      expect(body).not.toHaveProperty('roleAggregated');
+
+      // One unofficial-run row that splits keeps the role for every scope, as on the page.
+      mockUnofficialRun.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            { ...disagg, id: 991, run_url: 'https://github.com/org/repo/actions/runs/991' },
+          ],
+          evaluations: [],
+        }),
+      );
+      const split = await getResponse(`${url}&unofficialrun=991`);
+      expect(split.params).toMatchObject({ role: 'decode', metric: 'y_measuredJPerOutputToken' });
+      expect(drawn(split)).toEqual([]);
+      expect(split.roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
+      expect(drawn(split.overlays[0]).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['gb200_dynamo-sglang', 'decode', 2.4],
+      ]);
+      expect(split.overlays[0]).not.toHaveProperty('roleSplit');
+    });
   });
 
   it('applies chipBasis to official and unofficial disaggregated rows and rejects unknown values', async () => {

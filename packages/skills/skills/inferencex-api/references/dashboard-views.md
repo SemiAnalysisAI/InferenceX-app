@@ -870,7 +870,9 @@ disaggregated row is then one point per pool: `series[]` entries carry `powerRol
 (`prefill` or `decode`) and `y` is that pool's value; prefill J per output token is
 reconstructed so prefill + decode = measured J per output token. Rows with no pool
 telemetry (aggregated serving: every GPU does both) are listed in `roleAggregated`
-(`reason: "aggregated"`, also per comparison and overlay), never drawn and never 0. Other
+(`reason: "aggregated"`, also per comparison and overlay), never drawn and never 0. When no
+official or unofficial-run row of the selection has pool telemetry, the view returns what
+the page draws: the `role=all` response for the requested metric, with `params.role: "all"`. Other
 metrics (non-power, Over Time) return 400 with `param: "role"`; Over Time load swings take
 `role` on `/api/v1/gpu-metrics-point/stats`. CSV adds a `powerRole` column. Old role-specific
 metric keys are rewritten onto `role` (an explicit `role` wins), as old share links are:
@@ -883,7 +885,7 @@ metric keys are rewritten onto `role` (an explicit `role` wins), as old share li
 | `i_metric=y_measuredPrefillJPerInputToken` | `i_metric=y_measuredJPerInputToken&i_role=prefill` |
 | `i_metric=y_measuredDecodeJPerOutputToken` | `i_metric=y_measuredJPerOutputToken&i_role=decode` |
 
-`role=all|prefill|decode|split`（默认 `all`）即 PowerX 的 GPU 角色控件（`i_role`），与页面使用同一组纯函数解析（`resolvePowerXRole`，再 `expandPowerCompareSeries`，只保留该角色的池）。非 `all` 角色会像页面一样固定指标，并在 `params.metric` 与 `params.role` 中回显：能耗指标改为仅 GPU 的每输出 token 焦耳（两个池共用的分母；预填充且按输入 token 计时保留每输入 token 焦耳，仅属本池，不与解码相加），功耗指标改为每 GPU 平均功耗或按池的 TDP 占比（P75/P90 是全集群百分位，IT/数据中心与额定边界描述整个部署）。随后每个分离式数据行按池各成一点：`series[]` 条目带 `powerRole`（`prefill` 或 `decode`），`y` 为该池的数值；预填充每输出 token 焦耳为重建值，预填充 + 解码 = 实测每输出 token 焦耳。没有分池遥测的行（聚合部署：每块 GPU 同时承担两者）列在 `roleAggregated` 中（`reason: "aggregated"`，比较与叠加数据中同样返回），不绘制，也绝不记为 0。其他指标（非功耗指标、随时间变化）返回 400，`param: "role"`；随时间变化的负载波动使用 `/api/v1/gpu-metrics-point/stats` 的 `role`。CSV 增加 `powerRole` 列。旧的按角色区分的指标键会改写为 `role`（显式 `role` 优先），与旧分享链接的改写一致（见上表）。
+`role=all|prefill|decode|split`（默认 `all`）即 PowerX 的 GPU 角色控件（`i_role`），与页面使用同一组纯函数解析（`resolvePowerXRole`，再 `expandPowerCompareSeries`，只保留该角色的池）。非 `all` 角色会像页面一样固定指标，并在 `params.metric` 与 `params.role` 中回显：能耗指标改为仅 GPU 的每输出 token 焦耳（两个池共用的分母；预填充且按输入 token 计时保留每输入 token 焦耳，仅属本池，不与解码相加），功耗指标改为每 GPU 平均功耗或按池的 TDP 占比（P75/P90 是全集群百分位，IT/数据中心与额定边界描述整个部署）。随后每个分离式数据行按池各成一点：`series[]` 条目带 `powerRole`（`prefill` 或 `decode`），`y` 为该池的数值；预填充每输出 token 焦耳为重建值，预填充 + 解码 = 实测每输出 token 焦耳。没有分池遥测的行（聚合部署：每块 GPU 同时承担两者）列在 `roleAggregated` 中（`reason: "aggregated"`，比较与叠加数据中同样返回），不绘制，也绝不记为 0。所选范围内的官方数据行和非官方运行数据行都没有分池遥测时，视图与页面一致：按请求的指标返回与 `role=all` 相同的响应，`params.role` 为 `"all"`。其他指标（非功耗指标、随时间变化）返回 400，`param: "role"`；随时间变化的负载波动使用 `/api/v1/gpu-metrics-point/stats` 的 `role`。CSV 增加 `powerRole` 列。旧的按角色区分的指标键会改写为 `role`（显式 `role` 优先），与旧分享链接的改写一致（见上表）。
 
 `roleShare=true` returns validated disaggregated prefill/decode J/output and their
 shares of reconstructed total energy. It converts prefill J/input using the
