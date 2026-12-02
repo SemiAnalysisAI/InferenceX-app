@@ -1,4 +1,5 @@
 import { LIFECYCLE_DEFAULTS } from '@/components/calculator/lifecycle';
+import { OVERVIEW_SEARCH_ORDER } from '@/lib/overview/overview-search-keys';
 import {
   dashboardRouteForPathname,
   getDashboardRoute,
@@ -13,6 +14,7 @@ import {
   profitRoutePathname,
   profitRouteSearch,
 } from '@/lib/routing/profit-estimator-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 
 const URL_STATE_KEYS = [
   'g_model',
@@ -239,11 +241,12 @@ function navigationUrlParams(pathname: string, search: string): NavigationUrlPar
 
 export function refreshUrlParams(): UrlStateParams {
   if (typeof window === 'undefined') return _initialParams;
+  return applyNavigationUrlParams(window.location.pathname, window.location.search);
+}
+
+function applyNavigationUrlParams(pathname: string, search: string): UrlStateParams {
   flushPendingParams();
-  const { explicit, cleared } = navigationUrlParams(
-    window.location.pathname,
-    window.location.search,
-  );
+  const { explicit, cleared } = navigationUrlParams(pathname, search);
   for (const key of URL_STATE_KEYS) delete explicitUrlParams[key];
   for (const key of cleared) {
     delete _initialParams[key];
@@ -273,6 +276,17 @@ export function peekNavigationUrlParams(
 }
 
 let lastRefreshedPathname: string | null = null;
+
+/**
+ * Applies the URL state of a client navigation the app is about to start. The destination page
+ * renders before the browser URL changes, so its own refresh would read the previous page's query.
+ */
+export function prepareNavigationUrlParams(href: string): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(href, window.location.origin);
+  applyNavigationUrlParams(url.pathname, url.search);
+  lastRefreshedPathname = url.pathname;
+}
 
 export function refreshUrlParamsOnNavigation(pathname: string): boolean {
   if (lastRefreshedPathname === pathname) return false;
@@ -327,7 +341,7 @@ function syncProfitRoute(): void {
     ...URL_STATE_KEYS,
     'percentile',
     ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
-      UNOFFICIAL_RUN_PARAM_RE.test(key),
+      isUnofficialRunParam(key),
     ),
   ]);
 }
@@ -351,8 +365,6 @@ function flushPendingParams(): void {
   pendingParams = {};
   writeTimer = null;
 }
-
-const UNOFFICIAL_RUN_PARAM_RE = /^unofficialruns?$/iu;
 
 function collectTabParams(): URLSearchParams {
   flushPendingParams();
@@ -403,7 +415,7 @@ function collectTabParams(): URLSearchParams {
   // `unofficialruns` key — the canonical form the app writes on dismiss/load
   // and the one we want shared links to use going forward.
   for (const [key, value] of liveParams) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key) && value) {
+    if (isUnofficialRunParam(key) && value) {
       filtered.set('unofficialruns', value);
       break;
     }
@@ -413,6 +425,17 @@ function collectTabParams(): URLSearchParams {
 }
 
 export function buildShareUrl(): string {
+  const { origin, pathname, hash } = window.location;
+  if (/^(?:\/zh)?\/overview\/?$/u.test(pathname)) {
+    const live = new URLSearchParams(window.location.search);
+    const shared = new URLSearchParams();
+    for (const key of OVERVIEW_SEARCH_ORDER) {
+      const value = live.get(key);
+      if (value) shared.set(key, value);
+    }
+    const search = shared.toString();
+    return `${origin}${pathname}${search ? `?${search}` : ''}${hash}`;
+  }
   const params = collectTabParams();
   const profitPath = profitRoutePathname(window.location.pathname, params);
   if (profitPath !== null) {
@@ -440,7 +463,7 @@ export function rememberChartStateInUrl(): string {
   for (const key of URL_STATE_KEYS) merged.delete(key);
   const unofficialKeys: string[] = [];
   for (const key of merged.keys()) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key)) unofficialKeys.push(key);
+    if (isUnofficialRunParam(key)) unofficialKeys.push(key);
   }
   for (const key of unofficialKeys) merged.delete(key);
   for (const [key, value] of chartParams) merged.set(key, value);
@@ -458,7 +481,7 @@ export function chartStateHref(overrides: Record<string, string>): string {
   const { origin, pathname, hash, search } = window.location;
   const merged = new URLSearchParams(search);
   for (const key of URL_STATE_KEYS) merged.delete(key);
-  const staleRunKeys = [...merged.keys()].filter((key) => UNOFFICIAL_RUN_PARAM_RE.test(key));
+  const staleRunKeys = [...merged.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of staleRunKeys) merged.delete(key);
   for (const [key, value] of collectTabParams()) merged.set(key, value);
   // An empty override drops the key, as an empty URL-state value does.

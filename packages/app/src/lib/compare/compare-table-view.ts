@@ -16,7 +16,9 @@ export function emptyCompareTableData(): CompareTableData {
 export function fmtCost(v: number): string {
   if (v >= 10) return `$${v.toFixed(1)}`;
   if (v >= 0.1) return `$${v.toFixed(2)}`;
-  return `$${v.toFixed(3)}`;
+  if (v >= 0.001) return `$${v.toFixed(3)}`;
+  // Cache-heavy AgentX runs cost fractions of a tenth of a cent, which three decimals print as $0.000.
+  return `$${v.toPrecision(2)}`;
 }
 
 export function fmtTput(v: number): string {
@@ -34,6 +36,27 @@ function interactivityRangeOf(pts: GPUDataPoint[]): { min: number; max: number }
   return { min, max };
 }
 
+interface InteractivityRange {
+  min: number;
+  max: number;
+}
+
+function overlapOf(a: InteractivityRange, b: InteractivityRange): InteractivityRange | null {
+  const min = Math.max(a.min, b.min);
+  const max = Math.min(a.max, b.max);
+  return min < max ? { min, max } : null;
+}
+
+/** Interactivity span where both sides have measured points, or null when there is none. */
+export function sharedInteractivityRange(
+  pointsA: GPUDataPoint[],
+  pointsB: GPUDataPoint[],
+): InteractivityRange | null {
+  const rangeA = interactivityRangeOf(pointsA);
+  const rangeB = interactivityRangeOf(pointsB);
+  return rangeA && rangeB ? overlapOf(rangeA, rangeB) : null;
+}
+
 /**
  * Default target columns, interpolated cells, and input range for the two sides of a
  * comparison. The server uses it for the default sequence and the client uses it for
@@ -49,12 +72,9 @@ export function compareTableDataFromPoints(
 
   let globalMin: number, globalMax: number;
   if (rangeA && rangeB) {
-    globalMin = Math.max(rangeA.min, rangeB.min);
-    globalMax = Math.min(rangeA.max, rangeB.max);
-    if (globalMin >= globalMax) {
-      globalMin = Math.min(rangeA.min, rangeB.min);
-      globalMax = Math.max(rangeA.max, rangeB.max);
-    }
+    const shared = overlapOf(rangeA, rangeB);
+    globalMin = shared ? shared.min : Math.min(rangeA.min, rangeB.min);
+    globalMax = shared ? shared.max : Math.max(rangeA.max, rangeB.max);
   } else {
     const r = rangeA ?? rangeB!;
     globalMin = r.min;
@@ -92,19 +112,19 @@ export function compareTableDataFromPoints(
 }
 
 export interface CompareTableViewInput {
-  /** Table the server rendered for `ssrSequence`. */
+  /** Table the server rendered for `ssrScenario`. */
   ssrTableData: CompareTableData;
   /** Sequence the server computed `ssrTableData` for; null when it found no data. */
-  ssrSequence: string | null;
+  ssrScenario: string | null;
   /** Model the server computed `ssrTableData` for; undefined when it is not a known model. */
   ssrModel: string | undefined;
   /** Precisions the server computed `ssrTableData` for. */
   ssrPrecisions: readonly string[];
   /** Sequence requested by the controls, before availability resolves it. */
-  selectedSequence: string;
+  selectedScenario: string;
   /** Sequence the client fetches rows for. */
-  effectiveSequence: string;
-  sequenceResolved: boolean;
+  effectiveScenario: string;
+  scenarioResolved: boolean;
   /** Model the controls select, which the client fetches rows for. */
   selectedModel: string;
   /** Precisions requested by the controls, before availability resolves them. */
@@ -113,7 +133,7 @@ export interface CompareTableViewInput {
   effectivePrecisions: readonly string[];
   /** True while the controls show the latest run, which is the only run the server reads. */
   latestRun: boolean;
-  /** Client rows for `effectiveSequence`, split into the two compared sides. */
+  /** Client rows for `effectiveScenario`, split into the two compared sides. */
   pointsA: GPUDataPoint[];
   pointsB: GPUDataPoint[];
   /** Interactivity range of all client rows, or null before any rows load. */
@@ -155,12 +175,12 @@ export function pinTablePrecisions(list: string[], pinned: string | null): strin
  */
 export function resolveCompareTableView({
   ssrTableData,
-  ssrSequence,
+  ssrScenario,
   ssrModel,
   ssrPrecisions,
-  selectedSequence,
-  effectiveSequence,
-  sequenceResolved,
+  selectedScenario,
+  effectiveScenario,
+  scenarioResolved,
   selectedModel,
   selectedPrecisions,
   effectivePrecisions,
@@ -173,16 +193,16 @@ export function resolveCompareTableView({
 }: CompareTableViewInput): CompareTableView {
   // Before availability resolves, the client may still be fetching the app default sequence,
   // so its rows describe neither the controls nor the server table.
-  const clientSequence = sequenceResolved ? effectiveSequence : selectedSequence;
-  const clientPrecisions = sequenceResolved ? effectivePrecisions : selectedPrecisions;
+  const clientScenario = scenarioResolved ? effectiveScenario : selectedScenario;
+  const clientPrecisions = scenarioResolved ? effectivePrecisions : selectedPrecisions;
   // With no server sequence the server found no data for its model at all, so its empty
   // state holds for any precision of that model until the client resolves its sequence.
   const matchesSsr =
     latestRun &&
     selectedModel === ssrModel &&
-    (ssrSequence === null
-      ? !sequenceResolved
-      : clientSequence === ssrSequence &&
+    (ssrScenario === null
+      ? !scenarioResolved
+      : clientScenario === ssrScenario &&
         clientPrecisions.length === ssrPrecisions.length &&
         clientPrecisions.every((p) => ssrPrecisions.includes(p)));
 
@@ -193,20 +213,20 @@ export function resolveCompareTableView({
       key: 'ssr',
       data: ssrTableData,
       interactivityRange:
-        sequenceResolved && clientInteractivityRange
+        scenarioResolved && clientInteractivityRange
           ? clientInteractivityRange
           : ssrTableData.interactivityRange,
-      pointsA: sequenceResolved ? pointsA : NO_POINTS,
-      pointsB: sequenceResolved ? pointsB : NO_POINTS,
+      pointsA: scenarioResolved ? pointsA : NO_POINTS,
+      pointsB: scenarioResolved ? pointsB : NO_POINTS,
     };
   }
 
-  if (!sequenceResolved) return { status: 'loading' };
+  if (!scenarioResolved) return { status: 'loading' };
   if (pointsA.length > 0 || pointsB.length > 0) {
     const data = compareTableDataFromPoints(pointsA, pointsB);
     return {
       status: 'table',
-      key: `client:${selectedModel}:${effectiveSequence}:${effectivePrecisions.join(',')}`,
+      key: `client:${selectedModel}:${effectiveScenario}:${effectivePrecisions.join(',')}`,
       data,
       interactivityRange: data.interactivityRange,
       pointsA,

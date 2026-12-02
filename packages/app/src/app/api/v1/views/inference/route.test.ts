@@ -16,7 +16,7 @@ import { expandPowerCompareSeries } from '@/components/inference/utils/power-com
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { buildInferenceSeries } from '@/lib/views-api/series';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import type { BenchmarkRow } from '@/lib/api/api';
 
 const { mockGetLatestBenchmarks, mockGetBenchmarksForRun, mockUnofficialRun, mockGetDb } = {
@@ -252,7 +252,7 @@ describe('GET /api/v1/views/inference', () => {
     );
     mockGetLatestBenchmarks.mockResolvedValue(rows);
     const projected = buildInferenceSeries(rows, {
-      sequence: Sequence.EightK_OneK,
+      sequence: Scenario.EightK_OneK,
       percentile: 'p90',
       precisions: ['fp8'],
       metricConfigKey: 'y_measuredAvgPower',
@@ -682,12 +682,13 @@ describe('GET /api/v1/views/inference', () => {
   ])('accepts %s without fabricating published results', async (model, dbKey) => {
     mockGetLatestBenchmarks.mockResolvedValue([]);
     const res = await GET(
-      request(`/api/v1/views/inference?model=${model}&sequence=agentic-traces`),
+      request(`/api/v1/views/inference?model=${model}&scenario=agentic-traces`),
     );
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.params.model).toBe(model);
     expect(body.params.sequence).toBe('agentic-traces');
+    expect(body.params.scenario).toBe('agentic-traces');
     expect(body.series).toEqual([]);
     expect(body.count).toBe(0);
     expect(mockGetLatestBenchmarks.mock.calls[0][1]).toEqual([dbKey]);

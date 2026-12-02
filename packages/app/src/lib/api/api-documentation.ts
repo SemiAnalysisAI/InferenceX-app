@@ -2,6 +2,7 @@ import {
   DB_MODEL_TO_DISPLAY,
   DISPLAY_MODEL_TO_DB,
   POWER_METRIC_KEYS,
+  SCENARIO_KEYS,
 } from '@semianalysisai/inferencex-constants';
 import { COLLECTIVEX_VERSIONS } from '@semianalysisai/inferencex-db/collectivex/types';
 
@@ -21,7 +22,7 @@ import {
 import { POWER_VALIDITY_FILTERS } from '../benchmarks/benchmark-power-validity';
 import { PUBLIC_API_ERRORS } from './public-api-errors';
 import { MODEL_PARAM_FORMS } from './api-documentation-base';
-import { PARETO_DIRECTIONS, PARETO_SEQUENCES } from './pareto-api';
+import { PARETO_DIRECTIONS } from './pareto-api';
 import { operations as calculatorViews } from '../views-api/docs/calculator';
 import { operations as compareViews } from '../views-api/docs/compare';
 import { operations as evaluationViews } from '../views-api/docs/evaluation';
@@ -409,7 +410,12 @@ const paretoResponseSchema = objectSchema({
   selection: objectSchema({
     model: stringSchema,
     rawModel: stringSchema,
-    sequence: { type: 'string', enum: PARETO_SEQUENCES },
+    scenario: { type: 'string', enum: SCENARIO_KEYS },
+    sequence: {
+      type: 'string',
+      enum: SCENARIO_KEYS,
+      description: 'Older name of scenario, kept for existing clients.',
+    },
     xMetric: stringSchema,
     yMetric: stringSchema,
     xDirection: { type: 'string', enum: PARETO_DIRECTIONS },
@@ -889,13 +895,23 @@ export const apiOperations: readonly ApiOperation[] = [
         'dsr1',
       ),
       parameter(
-        'sequence',
+        'scenario',
         'query',
         true,
         'enum',
-        'Exact workload. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
-        '精确工作负载。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
-        { type: 'string', enum: PARETO_SEQUENCES },
+        'Exact workload scenario. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
+        '精确匹配的工作负载场景。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
+        { type: 'string', enum: SCENARIO_KEYS },
+        '1k/1k',
+      ),
+      parameter(
+        'sequence',
+        'query',
+        false,
+        'enum',
+        'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent.',
+        'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。',
+        { type: 'string', enum: SCENARIO_KEYS },
         '1k/1k',
       ),
       ...(['xMetric', 'yMetric'] as const).map((key) =>
@@ -995,6 +1011,7 @@ export const apiOperations: readonly ApiOperation[] = [
           selection: {
             model: 'DeepSeek-R1-0528',
             rawModel: 'dsr1',
+            scenario: '1k/1k',
             sequence: '1k/1k',
             xMetric: 'median_intvty',
             yMetric: 'output_tput_per_gpu',
@@ -1023,7 +1040,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'ParetoBoundaries',
-    curlUrl: `${API_BASE_URL}/api/v1/pareto?model=DeepSeek-R1-0528&rawModel=dsr1&sequence=1k%2F1k&xMetric=median_intvty&yMetric=output_tput_per_gpu&xDirection=max&yDirection=max`,
+    curlUrl: `${API_BASE_URL}/api/v1/pareto?model=DeepSeek-R1-0528&rawModel=dsr1&scenario=1k%2F1k&xMetric=median_intvty&yMetric=output_tput_per_gpu&xDirection=max&yDirection=max`,
   },
   {
     id: 'get-availability',
@@ -1081,8 +1098,8 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         true,
         'string',
-        `Display model name. GLM-5.3-Flash maps only to glm5.3flash, separately from GLM-5.2/5.3, and supports 8k/1k and agentic-traces. Registration does not imply published observations or hardware qualification. Unofficial-run overlays are separate from published benchmark results. The web UI shows GLM-5.3-Flash only when its feature gate is enabled. This controls presentation, not access; read-only API model parameters and returned data are unaffected. ${MODEL_ALIAS_NOTE.en}`,
-        `展示模型名称。GLM-5.3-Flash 仅对应 glm5.3flash，与 GLM-5.2/5.3 分开，支持 8k/1k 和 agentic-traces。注册模型不代表已有公开发布的实测数据，也不代表硬件已通过验证。非官方运行叠加数据与已发布的基准结果分开。网页界面仅在启用该功能开关后显示 GLM-5.3-Flash。该开关只控制界面显示，不用于访问控制；只读 API 的模型参数和返回数据不受其影响。${MODEL_ALIAS_NOTE.zh}`,
+        `Display model name. GLM-5.3-Flash maps only to glm5.3flash, separately from GLM-5.2/5.3, and supports 8k/1k and agentic-traces. Registration does not imply published observations or hardware qualification. Unofficial-run overlays are separate from published benchmark results. ${MODEL_ALIAS_NOTE.en}`,
+        `展示模型名称。GLM-5.3-Flash 仅对应 glm5.3flash，与 GLM-5.2/5.3 分开，支持 8k/1k 和 agentic-traces。注册模型不代表已有公开发布的实测数据，也不代表硬件已通过验证。非官方运行叠加数据与已发布的基准结果分开。${MODEL_ALIAS_NOTE.zh}`,
         { type: 'string', enum: SUPPORTED_BENCHMARK_MODELS },
         'DeepSeek-R1-0528',
       ),
@@ -1131,19 +1148,29 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         false,
         'enum',
-        'calculator trims each row to the page-owned metric allowlist the throughput calculator consumes and removes workers; measured power metrics are excluded from this view. Requires sequence. Omit for every stored metric, including measured power. Other values yield 400 Unknown view.',
-        'calculator 会将每行裁剪为吞吐量计算器所需的页面专用指标允许列表并移除 workers；此视图不包含实测功率指标。需要同时提供 sequence。省略则返回全部已存储指标，包括实测功率。其他取值返回 400 Unknown view。',
+        'calculator trims each row to the page-owned metric allowlist the throughput calculator consumes and removes workers; measured power metrics are excluded from this view. Requires scenario. Omit for every stored metric, including measured power. Other values yield 400 Unknown view.',
+        'calculator 会将每行裁剪为吞吐量计算器所需的页面专用指标允许列表并移除 workers；此视图不包含实测功率指标。需要同时提供 scenario。省略则返回全部已存储指标，包括实测功率。其他取值返回 400 Unknown view。',
         { type: 'string', enum: ['calculator'] },
         'calculator',
+      ),
+      parameter(
+        'scenario',
+        'query',
+        false,
+        'enum',
+        'Required when view=calculator and ignored otherwise. Unknown values yield 400 Unknown calculator scenario.',
+        '当 view=calculator 时必填，其余情况会被忽略。未知值返回 400 Unknown calculator scenario。',
+        { type: 'string', enum: SCENARIO_KEYS },
+        '1k/1k',
       ),
       parameter(
         'sequence',
         'query',
         false,
         'enum',
-        'Required when view=calculator and ignored otherwise. Unknown values yield 400 Unknown calculator sequence.',
-        '当 view=calculator 时必填，其余情况会被忽略。未知值返回 400 Unknown calculator sequence。',
-        { type: 'string', enum: ['1k/1k', '1k/8k', '8k/1k', 'agentic-traces'] },
+        'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent. Unknown values yield 400 Unknown calculator sequence.',
+        'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。未知值返回 400 Unknown calculator sequence。',
+        { type: 'string', enum: SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -1166,8 +1193,8 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '400',
-        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator sequence is unknown, a supplied powerValid value is not strictV2, or powerValid=strictV2 is combined with view=calculator. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
-        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器序列未知、提供的 powerValid 取值不是 strictV2，或 powerValid=strictV2 与 view=calculator 组合使用。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
+        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, or powerValid=strictV2 is combined with view=calculator. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
+        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2，或 powerValid=strictV2 与 view=calculator 组合使用。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
         PUBLIC_API_ERRORS.unknownModel,
         UNKNOWN_MODEL_EXAMPLE,
       ),
@@ -3380,8 +3407,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/trace-server-metrics',
     summary: text('Read trace server metrics', '读取跟踪服务器指标'),
     description: text(
-      'Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. TokenSpeed exports device KV utilization and running/waiting request gauges; unavailable cache-hit and token-throughput measurements remain empty. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements.',
-      '返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 提供设备 KV 使用率以及运行中和排队请求数；未提供的缓存命中率和 token 吞吐量指标保留为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。',
+      'Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. TokenSpeed exports device KV utilization and running/waiting request gauges; unavailable cache-hit and token-throughput measurements remain empty. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
+      '返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 提供设备 KV 使用率以及运行中和排队请求数；未提供的缓存命中率和 token 吞吐量指标保留为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
     ),
     audience: 'public',
     stability: 'beta',

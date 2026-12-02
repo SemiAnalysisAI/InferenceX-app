@@ -1,8 +1,9 @@
 import { at, text } from './bundle';
 import { compareSide, type CaseRecord, type CompareSide } from './compare';
-import type { MetricOptions, VideoPoint } from './metrics';
+import type { VideoPoint } from './metrics';
 import { leadCell } from './deployment';
-import { RESULTS_HARDWARE, type ResultCell } from './results';
+import { RESULTS_HARDWARE } from './points';
+import type { ResultCell } from './results';
 import { servingCells } from './serving';
 import { storedBundle, type StoredArtifact } from './stored';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
@@ -14,19 +15,16 @@ import type { DiagnosticPair } from './diagnostic-quality';
  */
 export function resultsClipPoints(
   cells: readonly Pick<ResultCell, 'point' | 'overlay'>[],
-  options: MetricOptions,
 ): VideoPoint[] {
   return RESULTS_HARDWARE.flatMap((key) => {
     const choices = cells.filter((cell) => cell.point.hardwareKey === key);
     const namedPoints = choices.filter((cell) => cell.overlay).map((cell) => cell.point);
-    const named =
-      leadCell(namedPoints, key, options) ?? leadCell(namedPoints, key, options, { lossy: true });
+    const named = leadCell(namedPoints, key) ?? leadCell(namedPoints, key, { lossy: true });
     const lead =
       named ??
       leadCell(
         choices.filter((cell) => !cell.overlay).map((cell) => cell.point),
         key,
-        options,
       );
     return lead && lead.p50 !== null ? [lead] : [];
   });

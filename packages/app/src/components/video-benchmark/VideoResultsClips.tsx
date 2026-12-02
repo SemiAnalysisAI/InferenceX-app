@@ -53,7 +53,8 @@ import {
   type ResultsClipGroup,
   type ResultsClipSide,
 } from './results-clips';
-import { RESULTS_HARDWARE, resultMetadata, type ResultCell } from './results';
+import { RESULTS_HARDWARE } from './points';
+import { precisionTag, resultMetadata, type ResultCell } from './results';
 import { videoClipSourceKey as sourceKey, type VideoInitialData } from './initial-data';
 import QualityMethod from './QualityMethod';
 import { cost as dollarsOf, reading as figuresOf } from './format';
@@ -95,7 +96,7 @@ const STRINGS = {
     view: 'Clip view',
     views: { wipe: 'Wipe', side: 'Side by side', toggle: 'Toggle', diff: 'Difference' },
     viewHelp: {
-      wipe: 'Move the pointer over the clips to slide the split; click to lock it.',
+      wipe: 'Drag the handle to move the split. Click the clips to have it follow the pointer; click again to lock it.',
       side: 'Both clips next to each other.',
       toggle: 'Click the clips or press T to flip; hold Space to peek at the other clip.',
       diff: 'RGB difference ×4 between the two clips.',
@@ -158,7 +159,7 @@ const STRINGS = {
     view: '视频视图',
     views: { wipe: '卷帘', side: '并排', toggle: '切换', diff: '差异' },
     viewHelp: {
-      wipe: '在视频上移动指针，分界线随之移动；点击可锁定。',
+      wipe: '拖动分界线按钮可移动分界线。点击画面后分界线跟随指针，再次点击可锁定。',
       side: '两段视频并排显示。',
       toggle: '点击画面或按 T 切换，按住空格键可临时查看另一段视频。',
       diff: '两段视频的 RGB 差异 ×4。',
@@ -199,6 +200,8 @@ export interface VideoResultsClipsProps {
   openings?: readonly VideoPoint[];
   /** Points the chart draws; `r_clip` plays one of them. */
   drawn?: readonly VideoPoint[];
+  /** Each shown precision's own opening per hardware, which the Compare row also offers. */
+  precisionOpenings?: readonly VideoPoint[];
   /** Every deployment of the workload, where a lossy subject finds its lossless twin. */
   deployments?: readonly VideoPoint[];
   /** Each hardware's official stage opening, which a subject from `unofficialRun` falls back to. */
@@ -265,8 +268,12 @@ interface Selection {
   prompt: string | null;
 }
 
-/** "FirstBlockCache + Sol-Attn" for a lossy side, so it never reads as its lossless twin. */
-const lossyVariant = (p: VideoPoint) => (isLossy(p) ? (lossyLabel(optimizationsOf(p)) ?? '') : '');
+/**
+ * "FirstBlockCache + Sol-Attn" for a lossy side, so it never reads as its lossless twin, and
+ * "FP8" for a side that is not at the BF16 reference's precision.
+ */
+const variantLabel = (p: VideoPoint) =>
+  [precisionTag(p), isLossy(p) ? lossyLabel(optimizationsOf(p)) : null].filter(Boolean).join(' · ');
 
 /** A point's published clips; null when its run stored none. Throws when the read fails. */
 async function readSide(
@@ -282,6 +289,7 @@ export default function VideoResultsClips({
   points,
   openings,
   drawn = NO_POINTS,
+  precisionOpenings = NO_POINTS,
   deployments = NO_POINTS,
   officialOpenings = NO_POINTS,
   colorFor,
@@ -633,7 +641,7 @@ export default function VideoResultsClips({
     };
   };
   const a: StageClip | null = point
-    ? pointSide(point, clip, subject.pending, lossyVariant(point))
+    ? pointSide(point, clip, subject.pending, variantLabel(point))
     : null;
   const b: StageClip =
     !option || option.kind === 'reference'
@@ -653,7 +661,9 @@ export default function VideoResultsClips({
             other,
             otherClip,
             otherSide === undefined,
-            option.kind === 'twin' ? s.lossless : lossyVariant(other),
+            option.kind === 'twin'
+              ? [precisionTag(other), s.lossless].filter(Boolean).join(' · ')
+              : variantLabel(other),
           )
         : {
             source: 'twin',
@@ -665,13 +675,13 @@ export default function VideoResultsClips({
             empty: s.noTwin,
           };
   // The Compare row and its pairing follow the reader's pick at once, not the held pair.
-  const configs = compareConfigs(opening, drawn, unofficialRun);
+  const configs = compareConfigs(opening, drawn, unofficialRun, precisionOpenings);
   const nextHardware = next.subject?.point.hardwareKey ?? '';
   const active = next.subject && configId(next.subject.point, unofficialRun);
   const configLabel = (p: VideoPoint) =>
     [
       hardwareLabel(p.hardwareKey ?? ''),
-      lossyVariant(p),
+      variantLabel(p),
       !diagnostic && unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
     ]
       .filter(Boolean)
@@ -683,14 +693,14 @@ export default function VideoResultsClips({
     });
     onSubjectChange(stagePointKey(p));
   };
-  const optionLabel = (item: StageOption) =>
-    item.kind === 'reference'
-      ? s.referenceShort
-      : item.kind === 'twin'
-        ? s.twin(hardwareLabel(nextHardware))
-        : item.value === nextHardware
-          ? `${hardwareLabel(item.value)} ${s.official}`
-          : hardwareLabel(item.value);
+  const optionLabel = (item: StageOption) => {
+    if (item.kind === 'reference') return s.referenceShort;
+    if (item.kind === 'twin') return s.twin(hardwareLabel(nextHardware));
+    const name = [hardwareLabel(item.value), item.point && precisionTag(item.point)]
+      .filter(Boolean)
+      .join(' · ');
+    return item.value === nextHardware ? `${name} ${s.official}` : name;
+  };
   return (
     <section
       id="comparison-clips"

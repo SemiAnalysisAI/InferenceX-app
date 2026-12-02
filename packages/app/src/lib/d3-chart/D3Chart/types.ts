@@ -4,6 +4,7 @@ import type { ChartHeight } from '@/hooks/useResponsiveChartDimensions';
 import type { ChartLayout, ChartMargin, ContinuousScale } from '../types';
 import type { AnyScale } from '../chart-update';
 import type { BuiltScale } from './scale-builders';
+import type { LayerSurface } from './layer-renderer';
 import type { BarConfig } from '../layers/bars';
 import type { HorizontalBarConfig } from '../layers/horizontal-bars';
 import type { PointConfig } from '../layers/points';
@@ -165,6 +166,7 @@ export interface TooltipConfig<T = any> {
   ) => number;
   onHoverStart?: (sel: d3.Selection<any, T, any, any>, d: T) => void;
   onHoverEnd?: (sel: d3.Selection<any, T, any, any>, d: T) => void;
+  shouldPinPoint?: (d: T) => boolean;
   onPointClick?: (d: T) => void;
   attachToLayer?: number;
   proximityHover?: boolean;
@@ -189,6 +191,8 @@ export interface RenderContext {
   width: number;
   height: number;
   transitionDuration?: number;
+  /** `export` when drawing the PNG clone; absent on screen. */
+  surface?: LayerSurface;
 }
 
 export interface ZoomContext extends RenderContext {

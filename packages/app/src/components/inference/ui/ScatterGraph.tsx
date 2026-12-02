@@ -29,6 +29,7 @@ import {
   avoidPointLabelCollisions,
   fitPillSegments,
   parallelismLabelBoxes,
+  pillObstacles,
   pillWidthBudget,
   placeLineLabels,
   updateRenderedLineLabels,
@@ -43,18 +44,17 @@ import {
 } from '@/components/inference/ui/line-label-visibility';
 import ChartLegend, { type LegendSwitchConfig } from '@/components/ui/chart-legend';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import { OFFICIAL_PREVIEW_SERIES } from '@/components/ui/official-preview-notice';
 import {
-  getHardwareConfig,
-  getModelSortIndex,
-  hardwareKeyMatchesAnyBase,
-} from '@/lib/catalog/constants';
+  OFFICIAL_PREVIEW_SERIES,
+  selectPreviewSeries,
+} from '@/components/ui/official-preview-notice';
+import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import {
   getChartWatermark,
   getPrecisionLabel,
-  getSequenceLabel,
+  getScenarioLabel,
   type Precision,
-  Sequence,
+  Scenario,
 } from '@/lib/catalog/data-mappings';
 import { matchKnownConfigIssues, pointMatchesIssue } from '@/lib/benchmarks/known-issues';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -616,9 +616,10 @@ const ScatterGraph = React.memo(
       activeHwTypes,
       bestPerSku,
       blockedHwToggles,
+      scopePickPending,
       selectedPrecisions,
       selectedRunId,
-      selectedSequence,
+      selectedScenario,
       quickFilters,
       lockedFrameworks,
       minimalChrome,
@@ -927,9 +928,9 @@ const ScatterGraph = React.memo(
         legendChangelogsByHardware(
           data,
           availableRuns,
-          selectedSequence === Sequence.AgenticTraces ? 'agentic_traces' : 'single_turn',
+          selectedScenario === Scenario.AgenticTraces ? 'agentic_traces' : 'single_turn',
         ),
-      [data, availableRuns, selectedSequence],
+      [data, availableRuns, selectedScenario],
     );
 
     const groupedData = useMemo(
@@ -1192,12 +1193,10 @@ const ScatterGraph = React.memo(
           .map((p) => ({ x: p.x, y: p.y })),
       }));
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewPoints = filteredData.filter((point) =>
-          hardwareKeyMatchesAnyBase(String(point.hwKey), previewConfig.baseGpuKeys),
-        );
-        if (previewPoints.length === 0) continue;
+        const previewSeries = selectPreviewSeries(filteredData, previewConfig.baseGpuKeys);
+        if (previewSeries === null) continue;
 
-        const hwKey = String(previewPoints[0]!.hwKey);
+        const { hwKey, points: previewPoints } = previewSeries;
         const previewCopy = previewConfig.strings[locale];
         annotations.push({
           preview: {
@@ -1345,12 +1344,12 @@ const ScatterGraph = React.memo(
       quickFilters.deployment.length +
       quickFilters.power.length +
       (quickFilters.topologies?.length ?? 0) +
-      (selectedSequence === Sequence.AgenticTraces ? 0 : quickFilters.spec.length);
+      (selectedScenario === Scenario.AgenticTraces ? 0 : quickFilters.spec.length);
     const clearQuickFilters = useCallback(() => {
       setQuickFilterVendors([]);
       setQuickFilterFrameworks([]);
       setQuickFilterDeployment([]);
-      if (selectedSequence !== Sequence.AgenticTraces) setQuickFilterSpec([]);
+      if (selectedScenario !== Scenario.AgenticTraces) setQuickFilterSpec([]);
       setQuickFilterPower([]);
       setQuickFilterTopologies([]);
     }, [
@@ -1360,7 +1359,7 @@ const ScatterGraph = React.memo(
       setQuickFilterSpec,
       setQuickFilterPower,
       setQuickFilterTopologies,
-      selectedSequence,
+      selectedScenario,
     ]);
 
     const pointsTable = useMemo(() => {
@@ -2265,6 +2264,7 @@ const ScatterGraph = React.memo(
           const layouts = computePerfRulerLabelLayouts(geometries, {
             chartWidth: width,
             chartHeight: height,
+            obstacles: pillObstacles(zoomGroup),
           });
           for (const [index, ruler] of state.rulers.entries()) {
             const geometry = geometries[index];
@@ -2535,12 +2535,8 @@ const ScatterGraph = React.memo(
         onHoverEnd: () => {
           activePointRef.current?.(null);
         },
+        shouldPinPoint: () => !perfRulerRef.current.mode,
         onPointClick: (d: InferenceData) => {
-          activePointRef.current?.({
-            point: d,
-            source: 'pinned',
-            color: pointColor(d, false),
-          });
           const ruler = perfRulerRef.current;
           if (ruler.mode) {
             track('latency_data_point_clicked', {
@@ -2552,6 +2548,11 @@ const ScatterGraph = React.memo(
             ruler.onPointClick(d, 'official');
             return;
           }
+          activePointRef.current?.({
+            point: d,
+            source: 'pinned',
+            color: pointColor(d, false),
+          });
           track('latency_data_point_clicked', { gpu: String(d.hwKey), x: d.x, y: d.y });
         },
         attachToLayer: 1,
@@ -2980,6 +2981,7 @@ const ScatterGraph = React.memo(
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
             occluders: showLineLabels ? pillOccluders(xScale, yScale) : [],
+            labelEverySeries: true,
             iconFor: (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
             configureGroup: (labelGroup, label) => {
               labelGroup
@@ -3234,6 +3236,7 @@ const ScatterGraph = React.memo(
             });
             updateRenderedLineLabels(zoomGroup, zoomLabels, {
               occluders: pillOccluders(newXScale, newYScale),
+              labelEverySeries: true,
             });
           }
         },
@@ -3469,6 +3472,7 @@ const ScatterGraph = React.memo(
                   show: showRulers,
                   hide: () => zoomGroup.select('.ruler-group').style('display', 'none'),
                 },
+                shouldPinPoint: () => !perfRulerRef.current.mode,
                 onClick: (point) => {
                   const ruler = perfRulerRef.current;
                   if (ruler.mode) {
@@ -4210,6 +4214,10 @@ const ScatterGraph = React.memo(
       getDisplaySelection,
       perfRulerMode,
       perfRulerState,
+      activeOverlayHwTypes,
+      showGradientLabels,
+      showLineLabels,
+      showFrameworkLabel,
       drawPerfRuler,
       dataIdentity,
       effectiveActiveHwTypes,
@@ -4325,7 +4333,7 @@ const ScatterGraph = React.memo(
                 setHideNonOptimal(checked);
                 track('latency_hide_non_optimal_toggled', { enabled: checked });
               },
-              ...(showPowerEnvelope || selectedSequence === Sequence.AgenticTraces
+              ...(showPowerEnvelope || selectedScenario === Scenario.AgenticTraces
                 ? {
                     infoTooltip: showPowerEnvelope
                       ? legendT.powerBoundaryInfo
@@ -4461,7 +4469,7 @@ const ScatterGraph = React.memo(
       <div
         className="contents"
         data-orange-chicken-eligible={
-          selectedSequence === Sequence.AgenticTraces ? 'true' : undefined
+          selectedScenario === Scenario.AgenticTraces ? 'true' : undefined
         }
       >
         {powerXSurface && <PowerXChartPinSync chartRef={chartRef} />}
@@ -4508,6 +4516,7 @@ const ScatterGraph = React.memo(
               <EngineComparisonConflictNotice className="mb-2" />
               <ChartLegend
                 variant="sidebar"
+                busy={scopePickPending}
                 onItemHover={handleLegendHover}
                 onItemHoverEnd={handleLegendHoverEnd}
                 onItemRemove={showAllHardwareTypes ? undefined : handleRemoveHwType}
@@ -4706,7 +4715,7 @@ const ScatterGraph = React.memo(
               if (!open) setPointsTableTarget(null);
             }}
             title={pointsTable.title}
-            subtitle={`${modelLabel} · ${getSequenceLabel(selectedSequence)}`}
+            subtitle={`${modelLabel} · ${getScenarioLabel(selectedScenario)}`}
             accentColor={pointsTable.color}
             rows={pointsTable.rows}
             isOverlay={pointsTable.isOverlay}

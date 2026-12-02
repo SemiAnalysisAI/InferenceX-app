@@ -23,13 +23,13 @@ export function usePowerXModelBadges(
   models: readonly string[],
 ): ReadonlyMap<string, ReactNode> | undefined {
   const t = STRINGS[useLocale()];
-  const { selectedSequence, selectedPrecisions } = useInferenceFilters();
+  const { selectedScenario, selectedPrecisions } = useInferenceFilters();
   const { data: availability } = useAvailability();
   return useMemo(() => {
     if (!enabled) return undefined;
     const withRoles = modelsWithRoleData(
       availability,
-      { sequence: selectedSequence, precisions: selectedPrecisions },
+      { sequence: selectedScenario, precisions: selectedPrecisions },
       models,
     );
     return new Map<string, ReactNode>(
@@ -46,5 +46,5 @@ export function usePowerXModelBadges(
         </Badge>,
       ]),
     );
-  }, [enabled, availability, selectedSequence, selectedPrecisions, models, t]);
+  }, [enabled, availability, selectedScenario, selectedPrecisions, models, t]);
 }

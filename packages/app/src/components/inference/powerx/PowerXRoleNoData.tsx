@@ -39,7 +39,7 @@ const STRINGS = {
  */
 export function PowerXRoleNoData({ role }: { role: PowerXRole }) {
   const t = STRINGS[useLocale()];
-  const { selectedModel, selectedSequence, selectedPrecisions } = useInferenceFilters();
+  const { selectedModel, selectedScenario, selectedPrecisions } = useInferenceFilters();
   const { availableModels } = useInferenceData();
   const { setSelectedModel } = useInferenceActions();
   const { data: availability } = useAvailability();
@@ -47,10 +47,10 @@ export function PowerXRoleNoData({ role }: { role: PowerXRole }) {
     () =>
       modelsWithRoleData(
         availability,
-        { sequence: selectedSequence, precisions: selectedPrecisions },
+        { sequence: selectedScenario, precisions: selectedPrecisions },
         availableModels,
       ).filter((model) => model !== selectedModel),
-    [availability, selectedSequence, selectedPrecisions, availableModels, selectedModel],
+    [availability, selectedScenario, selectedPrecisions, availableModels, selectedModel],
   );
   const pick = (model: string) => {
     track('powerx_role_nodata_model_selected', { role, from: selectedModel, model });

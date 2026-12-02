@@ -48,6 +48,11 @@ const run = (id: string, runId: string, observedAt: string, hardwareKey = 'h200'
   hardwareKey,
 });
 
+const engineRun = (id: string, engine: string, hardwareKey = 'h200') => ({
+  ...run(id, '300', '2026-11-03T05:00:00Z', hardwareKey),
+  results: { ...eligible.results!, engine },
+});
+
 describe('VideoGenX results contract', () => {
   it('uses one complete 20-clip C1 workload, the same ten-sample floor and the requested hardware roster', () => {
     const result = resultProjection(points, state());
@@ -61,14 +66,14 @@ describe('VideoGenX results contract', () => {
       { scheduled: 4 },
       { concurrency: 2 },
       { workloadKey: null },
-      { workloadKey: 'unverified-label' },
     ])
       expect(resultProjection([{ ...eligible, ...change }], state()).cells).toEqual([]);
-    expect(
-      resultProjection([{ ...eligible, hardwareKey: 'a100' }], state()).cells.map(
-        (c) => c.point.hardwareKey,
-      ),
-    ).toEqual(['a100']);
+    for (const hardwareKey of ['a100', 'rtx5090', 'rtx4090'])
+      expect(
+        resultProjection([{ ...eligible, hardwareKey }], state()).cells.map(
+          (c) => c.point.hardwareKey,
+        ),
+      ).toEqual([hardwareKey]);
     expect(resultProjection([], state()).cells).toEqual([]);
   });
 
@@ -78,6 +83,9 @@ describe('VideoGenX results contract', () => {
     expect(row.cost.participating).not.toBeNull();
     expect(row.cost.allocated).toBeNull();
     expect(row.joulesPerClip).toBeNull();
+    expect(
+      resultProjection([{ ...point, energyKj: 0 }], state()).cells[0].joulesPerClip,
+    ).toBeNull();
     expect(row.p95).toBeNull();
     expect(row.deadlineAttainment).toBeNull();
     expect(row.metadata.mode).toBeNull();
@@ -130,7 +138,6 @@ describe('VideoGenX results contract', () => {
     expect(result.cells.map((c) => c.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells.map((c) => c.point.id)).toEqual(['overlay:c1']);
     expect(result.overlayCells[0].overlay).toBe(true);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(resultProjection([official, overlay], selection, [overlay]).overlayCells).toHaveLength(
       1,
@@ -141,9 +148,6 @@ describe('VideoGenX results contract', () => {
     );
     expect(resultProjection([official], { ...state(), engine: 'different' }).cells).toEqual([]);
     expect(resultProjection([official], { ...state(), mode: 'i2v' }).cells).toEqual([]);
-    expect(
-      resultProjection([official, overlay], { ...state(), gpuCount: 2 }).deploymentCells,
-    ).toHaveLength(2);
   });
 
   it('keeps an exact unapproved overlay out of official cells, options for other runs and aggregates', () => {
@@ -160,7 +164,6 @@ describe('VideoGenX results contract', () => {
     const selection = { ...state(), unofficialRun: '200' };
     const result = resultProjection([official], selection, [named, other]);
     expect(result.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.overlayCells).toHaveLength(1);
     expect(result.overlayCells[0].point).toMatchObject({ id: 'named:c1', approved: false });
@@ -169,7 +172,6 @@ describe('VideoGenX results contract', () => {
     expect(JSON.stringify(result)).not.toContain('other:c1');
     for (const filter of [
       { hidden: ['b200'] },
-      { gpuCount: 2 },
       { engine: 'other' },
       { model: 'other' },
       { resolution: '1×1' },
@@ -187,7 +189,7 @@ describe('VideoGenX results contract', () => {
     expect(cleared.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
   });
 
-  it('retains every named-run GPU count for deployment charts while filtering cards and tables', () => {
+  it('retains every named-run GPU count for deployment charts', () => {
     const official = { ...eligible, id: 'official:c1', runId: '100', results: evidence() };
     const named = [2, 4].map((participating) => ({
       ...official,
@@ -197,15 +199,11 @@ describe('VideoGenX results contract', () => {
       approved: false,
       participating,
     }));
-    const selection = { ...state(), unofficialRun: '200', gpuCount: 4 };
+    const selection = { ...state(), unofficialRun: '200' };
     const result = resultProjection([official], selection, named);
-    expect(result.overlayCells.map((cell) => cell.point.id)).toEqual(['named:4g']);
-    expect(result.overlayDeploymentCells).toEqual(
-      resultProjection([official], { ...selection, gpuCount: null }, named).overlayCells,
-    );
-    expect(result.overlayDeploymentCells.map((cell) => cell.point.participating)).toEqual([2, 4]);
-    expect(result.overlayDeploymentCells.every((cell) => cell.overlay)).toBe(true);
-    expect(result.deploymentCells.map((cell) => cell.point.id)).toEqual(['official:c1']);
+    expect(result.overlayCells.map((cell) => cell.point.participating)).toEqual([2, 4]);
+    expect(result.overlayCells.every((cell) => cell.overlay)).toBe(true);
+    expect(result.cells.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.workloadMix.map((cell) => cell.point.id)).toEqual(['official:c1']);
     expect(result.options.gpuCounts.toSorted()).toEqual([2, 4]);
     for (const change of [
@@ -214,9 +212,9 @@ describe('VideoGenX results contract', () => {
       { engine: 'different' },
       { workload: 'missing' },
     ])
-      expect(
-        resultProjection([official], { ...selection, ...change }, named).overlayDeploymentCells,
-      ).toEqual([]);
+      expect(resultProjection([official], { ...selection, ...change }, named).overlayCells).toEqual(
+        [],
+      );
   });
 
   it('prefers an approved cohort but permits explicit or fallback diagnostic-only selection', () => {
@@ -258,7 +256,6 @@ describe('VideoGenX results contract', () => {
     expect(explicit.workloadMix.every((cell) => cell.point.approved === true)).toBe(true);
     const fallback = resultProjection([], selection, [named]);
     expect(fallback.cells).toEqual([]);
-    expect(fallback.deploymentCells).toEqual([]);
     expect(fallback.workloadMix).toEqual([]);
     expect(fallback.overlayCells[0].point.id).toBe(named.id);
     expect(fallback.state.workload).toBe(named.id);
@@ -335,6 +332,21 @@ describe('VideoGenX results contract', () => {
     expect(overlaid.filter((c) => c.overlay).map((c) => c.point.id)).toEqual(['h200:named']);
   });
 
+  it('keeps Chip config history to one engine per GPU', () => {
+    const input = [
+      engineRun('h200:sglang', 'sglang'),
+      engineRun('h200:vllm', 'vllm-omni'),
+      engineRun('b200:vllm', 'vllm-omni', 'b200'),
+    ];
+    const { chipConfigs } = resultProjection(input, state());
+    const key = (id: string) => chipConfigs.find(({ point }) => point.id === id)!.key;
+    // The second engine picked on H200 is dropped; another GPU's engine stays.
+    const picked = [key('h200:vllm'), key('h200:sglang'), key('b200:vllm')];
+    const projection = resultProjection(input, { ...state(), configs: picked });
+    expect(projection.state.configs).toEqual([key('h200:vllm'), key('b200:vllm')]);
+    expect(ids(projection.history).toSorted()).toEqual(['b200:vllm', 'h200:vllm']);
+  });
+
   it('parses public control keys and preserves explicit zero prices', () => {
     const selection: ResultsState = {
       ...state(),
@@ -344,7 +356,6 @@ describe('VideoGenX results contract', () => {
       duration: 8,
       mode: 't2v',
       steps: 50,
-      gpuCount: null,
       engine: 'sglang',
       date: '2026-10-18',
       run: '456',
@@ -411,6 +422,57 @@ describe('VideoGenX results contract', () => {
     expect(resultProjection([a, b, c, sol], state()).options.engines).toEqual([
       'sglang',
       'vllm-omni',
+    ]);
+  });
+  it('shows BF16 by default, FP8 when picked or named, and never lets one precision replace the other', () => {
+    const bf16 = { ...eligible, id: 'bf16:c1', results: evidence({ engine: 'vllm-omni' }) };
+    // Published later and otherwise the same deployment: without precision it would replace BF16.
+    const fp8 = {
+      ...bf16,
+      id: 'fp8:c1',
+      runId: '200',
+      results: evidence({ engine: 'vllm-omni', precision: 'fp8' }),
+    };
+    const byDefault = resultProjection([fp8, bf16], state());
+    expect(ids(byDefault.cells)).toEqual(['bf16:c1']);
+    expect(byDefault.precisions).toEqual(['bf16']);
+    expect(byDefault.options.precisions).toEqual(['fp8', 'bf16']);
+    const picked = resultProjection([fp8, bf16], parseResultsState('r_prec=bf16,fp8'));
+    expect(ids(picked.cells)).toEqual(['bf16:c1', 'fp8:c1']);
+    expect(ids(resultProjection([fp8, bf16], parseResultsState('r_prec=fp8')).cells)).toEqual([
+      'fp8:c1',
+    ]);
+    // A named FP8 run joins the default view as its overlay, as AgentX merges unofficial precisions.
+    const named = resultProjection([bf16], { ...state(), unofficialRun: '200' }, [fp8]);
+    expect(named.precisions).toEqual(['fp8', 'bf16']);
+    expect(ids(named.overlayCells)).toEqual(['fp8:c1']);
+    expect(ids(named.cells)).toEqual(['bf16:c1']);
+  });
+  it('keeps the workload and its engine choices when an engine is picked', () => {
+    const plan = JSON.parse(eligible.workloadKey!);
+    plan.plan.generation.height = 512;
+    const cell = (hardwareKey: string, engine: string, workloadKey = eligible.workloadKey) => ({
+      ...eligible,
+      id: `${hardwareKey}:${engine}:${workloadKey === eligible.workloadKey ? 'default' : 'other'}`,
+      hardwareKey,
+      workloadKey,
+      results: evidence({ engine }),
+    });
+    // vLLM-Omni covers more hardware on a workload SGLang never ran than on the default one.
+    const input = [
+      cell('b300', 'vllm-omni', JSON.stringify(plan)),
+      cell('b200', 'vllm-omni', JSON.stringify(plan)),
+      cell('h200', 'sglang'),
+      cell('h100', 'sglang'),
+      cell('b200', 'vllm-omni'),
+    ];
+    for (const engine of [null, 'sglang', 'vllm-omni']) {
+      const picked = resultProjection(input, { ...state(), engine });
+      expect(picked.workloadKey).toBe(eligible.workloadKey);
+      expect(picked.options.engines).toEqual(['sglang', 'vllm-omni']);
+    }
+    expect(ids(resultProjection(input, { ...state(), engine: 'vllm-omni' }).cells)).toEqual([
+      'b200:vllm-omni:default',
     ]);
   });
   const b200Entry = (id: string, engine: string) => ({

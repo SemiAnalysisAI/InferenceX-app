@@ -13,7 +13,7 @@ import {
 } from '@/components/inference/powerx/powerx-role-split';
 import type { SubmissionVolumeRow } from '@/lib/submissions/submissions-types';
 
-import { sequenceToIslOsl } from '@semianalysisai/inferencex-constants';
+import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
 
 interface CsvData {
   headers: string[];
@@ -55,7 +55,7 @@ export function inferenceChartToCsv(
   displayedMetrics?: InferenceCsvDisplayedMetrics,
   options: { role?: PowerXRole } = {},
 ): CsvData {
-  const islOsl = sequenceToIslOsl(sequence);
+  const islOsl = scenarioToIslOsl(sequence);
   const allPoints = [...data, ...overlayData];
   const powerCompare = inferPowerCompare(allPoints);
   const showPowerSeries = powerCompare !== 'none';

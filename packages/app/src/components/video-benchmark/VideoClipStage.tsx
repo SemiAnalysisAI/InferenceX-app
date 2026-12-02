@@ -237,7 +237,8 @@ export default function VideoClipStage({
   const [errors, setErrors] = useState<ReadonlySet<string>>(new Set());
   const [audio, setAudio] = useState<string | null>(null);
   const [split, setSplit] = useState(50);
-  const [locked, setLocked] = useState(false);
+  /** The reader's own lock or unlock; until then `locked` is the pointer's default. */
+  const [lockChoice, setLocked] = useState<boolean | null>(null);
   const [toggled, setToggled] = useState<Role>('a');
   const [peek, setPeek] = useState(false);
   const [differenceFailed, setDifferenceFailed] = useState(false);
@@ -275,11 +276,17 @@ export default function VideoClipStage({
     moved: boolean;
   }>(null);
   // A finger cannot hover, so on a touch screen the split follows a press dragged sideways.
-  // `moved` outlives the release, so the click that ends a drag does nothing.
   const touch = useIsCoarsePointer();
+  // A mouse crosses the clips on its way elsewhere, so its split starts locked: it follows the
+  // pointer only once unlocked. A finger's sideways drag is already deliberate.
+  const locked = lockChoice ?? !touch;
   /** A phone shows Inspect, toggle and drawer, in the caller's slot. */
   const slot = (useIsMobileViewport() && inspectSlot) || null;
-  const wipe = useRef<{ id: number; x: number; moved: boolean }>(null);
+  /**
+   * One drag of the split: a finger's across the clips, or any pointer's on the handle. `id` is
+   * null once released; `moved` outlives the release, so the click that ends a drag does nothing.
+   */
+  const wipe = useRef<{ id: number | null; x: number; y: number; moved: boolean }>(null);
   const handle = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pendingSplit = useRef<number | null>(null);
@@ -474,6 +481,7 @@ export default function VideoClipStage({
   };
   const release = () => {
     if (drag.current) drag.current.from = null;
+    if (wipe.current) wipe.current.id = null;
   };
   const zoomTo = (zoom: number) => {
     // A drag still held would otherwise restore its starting zoom on the next move.
@@ -485,14 +493,14 @@ export default function VideoClipStage({
     drag.current = null;
     wipe.current = null;
     const onPicture = event.target === event.currentTarget;
-    if (
-      touch &&
-      wiping &&
-      !locked &&
-      lens.zoom === 1 &&
-      (onPicture || handle.current?.contains(event.target as Node))
-    )
-      wipe.current = { id: event.pointerId, x: event.clientX, moved: false };
+    const onHandle = handle.current?.contains(event.target as Node);
+    // The handle drags a mouse's split locked or not; a finger drags an unlocked split anywhere.
+    if (wiping && lens.zoom === 1 && (touch ? !locked && (onPicture || onHandle) : onHandle)) {
+      wipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      // A mouse on the handle is held from the press, so it can leave the clips and its release
+      // still arrives. A finger is held once it drags sideways.
+      if (!touch) event.currentTarget.setPointerCapture(event.pointerId);
+    }
     // Only the picture pans; a press on a pill or control keeps its own action.
     if (lens.zoom === 1 || !onPicture) return;
     // Pan is a share of one side, which is the whole stage except in Side by side.
@@ -525,17 +533,19 @@ export default function VideoClipStage({
       });
       return;
     }
-    if (!wiping || locked) return;
-    if (touch) {
-      const press = wipe.current;
-      if (press?.id !== event.pointerId) return;
+    if (!wiping) return;
+    const press = wipe.current;
+    if (press && press.id === event.pointerId) {
       if (!press.moved) {
-        if (Math.abs(event.clientX - press.x) <= WIPE_SLOP) return;
+        // A finger's vertical travel scrolls the page. A mouse's travel either way is a drag, not
+        // a click on the handle.
+        const rise = touch ? 0 : Math.abs(event.clientY - press.y);
+        if (Math.abs(event.clientX - press.x) + rise <= WIPE_SLOP) return;
         press.moved = true;
-        // The drag keeps the split after the finger leaves the picture.
+        // A finger's drag keeps the split after it leaves the picture.
         event.currentTarget.setPointerCapture(event.pointerId);
       }
-    }
+    } else if (touch || locked) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width === 0) return;
     pendingSplit.current = Math.min(
@@ -565,9 +575,10 @@ export default function VideoClipStage({
     } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && clock) {
       event.preventDefault();
       stepFrame(event.key === 'ArrowLeft' ? -1 : 1, event.repeat);
-    } else if (event.key === 'Escape' && (locked || lens.zoom > 1)) {
+    } else if (event.key === 'Escape' && (locked === touch || lens.zoom > 1)) {
       event.preventDefault();
-      if (locked) lock(false);
+      // Back to the pointer's default lock.
+      if (locked === touch) lock(!touch);
       if (lens.zoom > 1) zoomTo(1);
     }
   };
@@ -837,7 +848,7 @@ export default function VideoClipStage({
               title={locked ? s.unlock : s.lock}
               className={cn(
                 styles.hit,
-                'pointer-events-auto absolute top-1/2 left-0 grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white',
+                'pointer-events-auto absolute top-1/2 left-0 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize place-items-center rounded-full border-2 border-white',
                 locked ? 'bg-white text-black' : 'bg-black/55 text-white',
               )}
               onClick={() => {

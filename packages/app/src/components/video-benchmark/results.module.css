@@ -1,12 +1,6 @@
 .page {
   --results-rule: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 }
-.controls {
-  display: grid;
-  gap: 12px;
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr);
-}
 .scroll {
   max-width: 100%;
   overflow: auto;
@@ -38,42 +32,6 @@
   display: inline-block;
   flex-shrink: 0;
 }
-@media (min-width: 768px) {
-  .controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* Compare history fills the half row beside Benchmark config. */
-    grid-auto-flow: row dense;
-  }
-  .chartConfig {
-    grid-column: 1 / -1;
-  }
-  .runContext {
-    grid-column: 1 / -1;
-  }
-}
-@media (min-width: 1024px) {
-  .controls {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  /* Benchmark config stacks over Compare history, so the model picker adds no row above the chart. */
-  .benchmarkConfig {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .compareHistory {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .chartConfig {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .runContext {
-    grid-column: 3 / span 2;
-    grid-row: 1;
-  }
-}
-
 /* A cut-off edge of a sideways-scrolling table fades; `useScrollFade` names the edges with more
    content. A table that hides none gets no mask, which would redraw its rounded corners. */
 .page [data-scroll-more]:not([data-scroll-more='']) {
@@ -101,7 +59,8 @@
   .page [data-slot='info-help']::after,
   .page [data-slot='switch']::after,
   .page summary::after,
-  .page [data-testid='legend-toolbar'] button::after {
+  .page [data-testid='legend-toolbar'] button::after,
+  .page [data-testid^='legend-points-']::after {
     content: '';
     position: absolute;
     top: calc(50% + var(--hit-y, 0px));
@@ -119,7 +78,8 @@
   .page [data-slot='info-help'],
   .page [data-slot='switch'],
   .page summary,
-  .page [data-testid='legend-toolbar'] button {
+  .page [data-testid='legend-toolbar'] button,
+  .page [data-testid^='legend-points-'] {
     position: relative;
   }
   /* The first legend row starts 4 px under the toolbar. */
@@ -161,6 +121,10 @@
   }
   .page :global(.sidebar-legend) [data-slot='info-help'] {
     --hit-x: 2px;
+  }
+  /* And where a row's table icon ends, so its area must not reach past it and scroll the legend. */
+  .page [data-testid^='legend-points-'] {
+    --hit-x: -12px;
   }
 }
 

@@ -1052,7 +1052,8 @@ export default function PowerTimeline({
   const locale = useLocale();
   const t = STRINGS[locale];
   const { hardwareConfig, hwTypesWithData } = useInferenceData();
-  const { activeHwTypes, selectedPrecisions, quickFilters, activeDates } = useInferenceFilters();
+  const { activeHwTypes, selectedPrecisions, quickFilters, activeDates, scopePickPending } =
+    useInferenceFilters();
   const { isLegendExpanded, highContrast } = useInferenceDisplay();
   const { setBestPerSku, toggleHwType, selectAllHwTypes, setIsLegendExpanded, toggleActiveDate } =
     useInferenceActions();
@@ -1532,8 +1533,9 @@ export default function PowerTimeline({
           pools: pool?.roles,
         });
       }
-      if (showUtility && specs.power > 0) {
-        const watts = pool ? Math.round(specs.power * 1000) * size : specs.power * 1000;
+      const allInKw = specs.power;
+      if (showUtility && allInKw !== null && allInKw > 0) {
+        const watts = pool ? Math.round(allInKw * 1000) * size : allInKw * 1000;
         lines.push({
           id: `utility:${id}`,
           watts,
@@ -2030,6 +2032,7 @@ export default function PowerTimeline({
   const legendElement = (
     <ChartLegend
       variant="sidebar"
+      busy={scopePickPending}
       grouped={comparison}
       disableActiveSort={comparison}
       legendItems={phoneTraceItems.length > 0 ? [...legendItems, ...phoneTraceItems] : legendItems}

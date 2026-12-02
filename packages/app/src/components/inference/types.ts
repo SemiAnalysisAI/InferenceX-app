@@ -2,7 +2,7 @@ import type React from 'react';
 import type { PowerAudit, WorkerPower } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import type { HardwareEntry } from '@/lib/catalog/constants';
-import type { Model, Sequence } from '@/lib/catalog/data-mappings';
+import type { Model, Scenario } from '@/lib/catalog/data-mappings';
 import type { PowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerEstimate } from '@/lib/power/modeled-system-power';
 import type { MetricKey } from './metric-registry';
@@ -387,7 +387,7 @@ export interface InferenceDataContextType {
   isCheckingAvailableDates: boolean;
   availableRuns: Record<string, RunInfo>;
   availablePrecisions: string[];
-  availableSequences: Sequence[];
+  availableScenarios: Scenario[];
   availableModels: string[];
 }
 
@@ -401,8 +401,13 @@ export interface InferenceFiltersContextType {
   requestedHwTypes: ReadonlySet<string> | null;
   /** Inactive hardware keys whose legend toggle the engine exclusion blocks. */
   blockedHwToggles: ReadonlyMap<string, BlockedComparisonToggle>;
+  /**
+   * A model, sequence or precision pick is still rendering. The legend shows the old scope until
+   * it lands, so hardware actions do nothing and legends render busy.
+   */
+  scopePickPending: boolean;
   selectedModel: Model;
-  selectedSequence: Sequence;
+  selectedScenario: Scenario;
   selectedPrecisions: string[];
   quickFilters: QuickFilters;
   selectedGPUs: string[];
@@ -479,7 +484,7 @@ export interface InferenceActionsContextType {
     allItems: Set<string>,
   ) => Set<string> | null;
   setSelectedModel: (model: Model) => void;
-  setSelectedSequence: (sequence: Sequence) => void;
+  setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;
   setSelectedYAxisMetric: (metric: string) => void;
   setTokenRevenuePriceSource: (source: TokenRevenuePriceSource) => void;
