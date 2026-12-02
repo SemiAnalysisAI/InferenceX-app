@@ -114,6 +114,10 @@ const stageInView = () =>
       $stage[0].ownerDocument.defaultView!.innerHeight + 1,
     );
   });
+const boardRow = (selector = '') => cy.get(`[data-testid="results-race-row"]${selector}`);
+/** Whether two boxes share no area. */
+const clear = (a: DOMRect, b: DOMRect) =>
+  a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
 const searchParam = (key: string) =>
   cy.location('search').then((search) => new URLSearchParams(search).get(key));
 
@@ -514,16 +518,15 @@ describe('VideoGenX Results', () => {
       };
       win.requestAnimationFrame(tick);
     });
-    // Another Y metric moves every point.
-    cy.get('[data-testid="results-y-metric"]').click();
-    cy.contains('[data-select-option]', 'Cents per video-second').click();
+    // Another board metric moves every point.
+    cy.get('[data-testid="results-race-tab-centsPerVideoSecond"]').click();
     cy.wait(1600).then(() => {
       expect(new Set(frames.map(([point]) => point)).size, 'positions').to.be.greaterThan(3);
       for (const [point, badge] of frames) expect(badge).to.equal(point);
     });
   });
 
-  it('names each drawn line with one pill, apart and in the line colour', () => {
+  it('names only the leader’s line until a race board row asks about another', () => {
     cy.viewport(1440, 900);
     mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
@@ -532,16 +535,27 @@ describe('VideoGenX Results', () => {
       },
       editPage: addNamedRun,
     });
-    // Three official GPUs and the unofficial run, one pill each.
-    seriesPills().should('have.length', 4);
+    seriesPills().should('have.length', 1);
+    // Throughput's margin is the longest English note; the leader's and the overlay's stay whole.
+    cy.get('[data-testid="results-race-note"]').should(($notes) => {
+      expect($notes.length, 'leader and overlay notes').to.equal(2);
+      for (const note of $notes) {
+        const row = note.closest('[data-testid="results-race-row"]')!.getBoundingClientRect();
+        const range = note.ownerDocument.createRange();
+        range.selectNodeContents(note);
+        const text = range.getBoundingClientRect();
+        expect(text.left, `${note.textContent} starts inside its row`).to.be.at.least(row.left);
+        expect(text.right, `${note.textContent} ends inside its row`).to.be.at.most(row.right);
+      }
+    });
+    // React reads hover from mouseover; the hovered row's line comes forward, ringed, and the rest fade.
+    boardRow('[data-overlay="true"]').trigger('mouseover');
+    seriesPills().should('have.length', 2);
+    cy.get('[data-testid="video-results-chart"] [data-ring]').should('have.length', 1);
+    points('[data-overlay="true"]').should('have.css', 'opacity', '1');
+    hardwarePoints('h200').should('have.css', 'opacity', '0.22');
     seriesPills().should(($pills) => {
       const texts = [...$pills].map((pill) => pill.textContent);
-      expect(texts).to.include.members([
-        'B200 (SGLang)',
-        'H200 (SGLang)',
-        'H100 (SGLang)',
-        'B200 (SGLang) · unofficial',
-      ]);
       // The pill itself: a moved pill's group also holds the leader line back to its curve.
       const boxes = [...$pills].map((pill) => pill.querySelector('rect')!.getBoundingClientRect());
       const zoom = $pills[0].closest<SVGGElement>('.zoom-group')!;
@@ -552,52 +566,48 @@ describe('VideoGenX Results', () => {
           .getAttribute('width'),
       );
       const plot = { left: ctm.e, right: ctm.e + width };
+      const ring = zoom.querySelector('[data-ring]')!.getBoundingClientRect();
       for (const [i, a] of boxes.entries()) {
         expect(a.left, 'pill inside the plot').to.be.at.least(plot.left - 0.5);
         expect(a.right, 'pill inside the plot').to.be.at.most(plot.right + 0.5);
+        expect(clear(a, ring), `${texts[i]} clear of the ring`).to.equal(true);
         for (const b of boxes.slice(i + 1))
-          expect(
-            a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
-            `${texts[i]} clear of the next pill`,
-          ).to.equal(true);
+          expect(clear(a, b), `${texts[i]} clear of the next pill`).to.equal(true);
       }
     });
     cy.contains('[data-series-pill]', 'unofficial')
       .find('rect')
       .should('have.attr', 'fill', whiteTextFill(overlayRunColor(0)));
-    cy.contains('[data-series-pill]', 'H200 (SGLang)')
-      .find('rect')
-      .then(($h200) =>
-        cy
-          .contains('[data-series-pill]', 'H100 (SGLang)')
-          .find('rect')
-          .should('not.have.attr', 'fill', $h200.attr('fill')),
-      );
+    // Selected while hovered, the row still asks once.
+    boardRow('[data-overlay="true"]').click().should('have.attr', 'aria-pressed', 'true');
+    cy.get('[data-testid="video-results-chart"] [data-ring]').should('have.length', 1);
+    boardRow('[data-overlay="true"]').click().should('have.attr', 'aria-pressed', 'false');
+    boardRow('[data-overlay="true"]').trigger('mouseout');
+    seriesPills().should('have.length', 1);
+    cy.get('[data-testid="video-results-chart"] [data-ring]').should('not.exist');
   });
 
-  it('names only the focus overlay lines on a narrow plot', () => {
+  it('names only the leader’s line on a narrow plot and moves a tapped row’s name and numbers', () => {
     cy.viewport(375, 844);
     mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
       edit: (observation) => {
         observation.results = evidence(observation);
       },
-      editPage: (page) => {
-        addNamedRun(page);
-        // Stored runs may have clips, so a click on H200 plays it.
-        for (const entry of page.entries) entry.publishedAt = '2026-11-01T00:00:00.000Z';
-      },
+      editPage: addNamedRun,
     });
-    // The unofficial run plays, so its line keeps a visible pill beside the three official ones.
-    seriesPills()
-      .filter((_, pill) => getComputedStyle(pill).opacity === '1')
-      .should('have.length', 4);
+    seriesPills().should('have.length', 1);
+    // A tap selects the row, names its line and opens the row's numbers under it.
+    boardRow('[data-overlay="true"]').click().should('have.attr', 'aria-pressed', 'true');
     cy.contains('[data-series-pill]', 'unofficial').should('exist');
-    hardwarePoints('h200').find('.visible-shape').click({ force: true });
-    playing().should('have.attr', 'data-hardware', 'h200');
-    seriesPills().should('have.length', 3);
-    cy.contains('[data-series-pill]', 'unofficial').should('not.exist');
+    cy.get('[data-testid="results-race-details"]').should('be.visible');
     assertResultsFit();
+    // Selecting the leader moves the selection, its line's name and the open numbers to that row.
+    boardRow('[data-rank="1"]').click();
+    boardRow('[data-overlay="true"]').should('have.attr', 'aria-pressed', 'false');
+    cy.contains('[data-series-pill]', 'unofficial').should('not.exist');
+    cy.get('[data-testid="results-race-details"]').should('have.length', 1);
+    cy.get('[data-rank="1"] + [data-testid="results-race-details"]').should('be.visible');
   });
 
   it('colours hardware with the site palette in light and dark themes', () => {
@@ -677,6 +687,8 @@ describe('VideoGenX Results', () => {
   it('shows power and the telemetry action without scrolling the details panel', () => {
     cy.viewport(1440, 900);
     mount();
+    // The control row above the plot puts its bottom past the fold until the chart is in view.
+    cy.get('[data-testid="video-results-chart"]').scrollIntoView();
     hardwarePoints('b200').find('.visible-shape').click({ force: true });
     // The controls card takes the inference card's three rows, so the chart starts lower.
     cy.get('[data-testid="video-results-chart-card"]').scrollIntoView();
@@ -712,19 +724,24 @@ describe('VideoGenX Results', () => {
       cy.get('[data-testid="video-results"] h1').should('contain', 'VideoGenX');
       cy.get('#video-results-chart-title').should(
         'contain',
-        pathname.startsWith('/zh') ? '每 GPU 小时生成的视频秒数' : 'Video-seconds per GPU-hour',
+        pathname.startsWith('/zh') ? '吞吐量' : 'Throughput',
       );
       assertResultsFit();
       cy.get('[data-testid="video-results-chart"]').then(($chart) => {
-        const plot = $chart[0]
-          .querySelector('[data-testid="d3-chart-svg"]')!
-          .getBoundingClientRect();
-        const legend = $chart[0]
-          .querySelector('[data-slot="chart-legend-wrapper"]')!
-          .getBoundingClientRect();
-        if (width >= 1024)
-          expect(legend.left, 'legend beside the chart').to.be.at.least(plot.right);
-        else expect(legend.top, 'legend below the chart').to.be.at.least(plot.bottom);
+        const box = (selector: string) =>
+          $chart[0].querySelector(selector)!.getBoundingClientRect();
+        const plot = box('[data-testid="d3-chart-svg"]');
+        const rail = box('[data-testid="results-race-board"]');
+        const legend = box('[data-testid="chart-legend"]');
+        // The race board leads the legend slot: beside the plot, or above it when narrower, where
+        // the switches stay below the plot.
+        if (width >= 1024) {
+          expect(rail.left, 'race board beside the chart').to.be.at.least(plot.right);
+          expect(legend.top, 'switches under the race board').to.be.at.least(rail.bottom);
+        } else {
+          expect(rail.bottom, 'race board above the chart').to.be.at.most(plot.top);
+          expect(legend.top, 'switches below the chart').to.be.at.least(plot.bottom);
+        }
       });
       cy.get('[data-testid="video-results-chart"] .x-axis-label').should(($label) => {
         const svg = $label[0].closest('svg')!.getBoundingClientRect();

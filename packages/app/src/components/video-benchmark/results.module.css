@@ -32,6 +32,34 @@
   display: inline-block;
   flex-shrink: 0;
 }
+/* Until the rail fits beside the plot, it leads it: the ranking is the answer, the plot its
+   evidence. The switches and keys stay under the plot, so the legend slot and the stack in it
+   leave no box and their parts join the chart's column. */
+@media (max-width: 1023px) {
+  .page [data-testid='video-results-chart'] [data-slot='chart-legend-wrapper'],
+  .page [data-slot='results-legend-stack'] {
+    display: contents;
+  }
+  .page [data-testid='results-race-board'] {
+    order: -1;
+    margin-bottom: 12px;
+  }
+  .page [data-slot='results-legend-stack'] > :not([data-testid='results-race-board']),
+  .page [data-testid='video-results-chart'] [data-slot='chart-details-frame'] {
+    margin-top: 12px;
+  }
+}
+
+/* Beside the plot, the shared wrapper pins the legend column to the plot's height and scrolls
+   inside it. The rail with the switches under it is often taller than the plot, so here the column
+   takes its content's height: every row and switch shows, and the chart row grows with the rail. A
+   pinned point's details replace the column and still fill the plot's height. */
+@media (min-width: 1024px) {
+  .page [data-testid='video-results-chart'] [data-slot='chart-legend-frame'] {
+    height: auto;
+    overflow-y: visible;
+  }
+}
 /* A cut-off edge of a sideways-scrolling table fades; `useScrollFade` names the edges with more
    content. A table that hides none gets no mask, which would redraw its rounded corners. */
 .page [data-scroll-more]:not([data-scroll-more='']) {
@@ -59,8 +87,7 @@
   .page [data-slot='info-help']::after,
   .page [data-slot='switch']::after,
   .page summary::after,
-  .page [data-testid='legend-toolbar'] button::after,
-  .page [data-testid^='legend-points-']::after {
+  .page [data-testid='legend-toolbar'] button::after {
     content: '';
     position: absolute;
     top: calc(50% + var(--hit-y, 0px));
@@ -78,11 +105,10 @@
   .page [data-slot='info-help'],
   .page [data-slot='switch'],
   .page summary,
-  .page [data-testid='legend-toolbar'] button,
-  .page [data-testid^='legend-points-'] {
+  .page [data-testid='legend-toolbar'] button {
     position: relative;
   }
-  /* The first legend row starts 4 px under the toolbar. */
+  /* The first switch starts 4 px under the toolbar. */
   .page [data-testid='legend-toolbar'] button {
     --hit-y: -2px;
   }
@@ -96,24 +122,15 @@
     position: absolute;
     inset: -3px 0 -5px;
   }
-  /* Legend rows and switches stack closer than a finger, so each takes a 44 px row. */
-  .page :global(.sidebar-legend) li label,
+  /* The legend's switches stack closer than a finger, so each takes a 44 px row. */
   .page :global(.sidebar-legend) div:has(> [data-slot='switch']) {
     min-height: 44px;
-  }
-  .page :global(.sidebar-legend) div:has(> [data-slot='switch']) {
     margin-top: 0;
   }
   .page :global(.sidebar-legend) div:has(> [data-slot='switch']) > label {
     display: flex;
     align-items: center;
     align-self: stretch;
-  }
-  /* Those taller rows would scroll inside the stacked legend's height cap and hide the last GPUs. */
-  @media (max-width: 1023px) {
-    .page :global(.sidebar-legend) {
-      max-height: none;
-    }
   }
   /* The legend clips at its own edge, where the switch starts. */
   .page :global(.sidebar-legend) [data-slot='switch'] {
@@ -122,43 +139,12 @@
   .page :global(.sidebar-legend) [data-slot='info-help'] {
     --hit-x: 2px;
   }
-  /* And where a row's table icon ends, so its area must not reach past it and scroll the legend. */
-  .page [data-testid^='legend-points-'] {
-    --hit-x: -12px;
-  }
 }
 
-/* A phone's legend is compact: the hardware wraps into rows 32 px apart and the switches share a
-   row where they fit. Every entry's hit area is still 44 px tall, reaching 6 px past the entry
-   above and below. A touch screen keeps this while the legend sits under the chart. This follows
-   the touch rules above, so it also undoes their 44 px rows. */
+/* A phone's legend is compact: the switches share a row where they fit, 36 px apart. Each
+   switch's hit area is still 44 px tall. A touch screen keeps this while the legend sits under
+   the chart. This follows the touch rules above, so it also undoes their 44 px rows. */
 @media (max-width: 767px), (hover: none) and (pointer: coarse) and (max-width: 1023px) {
-  .page :global(.sidebar-legend) > ul {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 16px;
-  }
-  .page :global(.sidebar-legend) > ul > li {
-    max-width: 100%;
-    margin-block: 0;
-  }
-  .page :global(.sidebar-legend) > ul > li[data-testid='legend-section-heading'] {
-    flex-basis: 100%;
-  }
-  .page :global(.sidebar-legend) li label {
-    position: relative;
-    min-height: 32px;
-  }
-  .page :global(.sidebar-legend) li label::after {
-    content: '';
-    position: absolute;
-    inset: -6px 0;
-  }
-  /* A neighbour's hit area never lies over an entry's own dot and name. */
-  .page :global(.sidebar-legend) li label > span {
-    position: relative;
-    z-index: 1;
-  }
   .page :global(.sidebar-legend) div:has(> div > [data-slot='switch']) {
     display: flex;
     flex-wrap: wrap;

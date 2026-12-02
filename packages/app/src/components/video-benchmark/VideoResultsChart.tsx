@@ -30,12 +30,25 @@ import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { cn } from '@/lib/shared/utils';
 import { getShapeKeyForPrecision, type ShapeKey } from '@/lib/charts/chart-rendering';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
+import {
+  clearBoardMarks,
+  drawFocus,
+  drawGuides,
+  pillShown,
+  QUIET,
+  seriesOpacity,
+  type BoardGuides,
+  type FocusMarks,
+  type LimitMark,
+  type PlotScales,
+} from './board-marks';
 import {
   BADGE_HEIGHT,
   badgeBox,
@@ -52,8 +65,8 @@ import { serverSplit } from './deployment';
 import { engineLabel } from './engines';
 import { figures, kilojoules, reading, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
-import { REFERENCE_PRECISION } from './precision';
-import { hardwareLabel } from './hardware';
+import { costPerGpuHour, hardwareLabel } from './hardware';
+import { chipLimit, raceRows, type RaceBoard, type RaceRow } from './race-board';
 import type { ResultCell, ResultsState } from './results';
 import {
   RESULTS_X_METRICS,
@@ -63,9 +76,17 @@ import {
   resultsClip,
   resultsMetricLabel,
   resultsPlotSeries,
+  resultsPointKey,
   type ResultsChartPoint,
   type ResultsChartSeries,
 } from './results-chart';
+import {
+  finishers,
+  namedPrecision,
+  TIER_PHRASES,
+  VideoRaceRail,
+  type RaceClock,
+} from './VideoRaceBoard';
 import { detailLinks } from './detail-links';
 import { resultsNumber as n } from './VideoResultsCharts';
 
@@ -84,6 +105,12 @@ export const STRINGS = {
     unofficial: 'Unofficial run',
     unofficialPill: 'unofficial',
     conc: (count: number) => `Conc ${count}`,
+    realTime: 'Real time',
+    computeLimit: (limit: string) => `Compute limit ${limit}× (computed)`,
+    ofLimit: (percent: number, limit: string) =>
+      `${percent}% of its ${limit}× compute limit (computed)`,
+    pastLimit: (limit: string) => `Past its ${limit}× compute limit (computed)`,
+    rate: (dollars: string, tier: string) => `${dollars}/GPU-hr, ${tier}`,
     gpusShort: 'GPUs',
     gpuOf: (used: number | null, allocated: number | null) =>
       used === null ? '—' : allocated === null ? String(used) : `${used} of ${allocated}`,
@@ -139,6 +166,12 @@ export const STRINGS = {
     unofficial: '非官方运行',
     unofficialPill: '非官方',
     conc: (count: number) => `并发 ${count}`,
+    realTime: '实时',
+    computeLimit: (limit: string) => `算力上限 ${limit}×（计算值）`,
+    ofLimit: (percent: number, limit: string) =>
+      `达到其 ${limit}× 算力上限（计算值）的 ${percent}%`,
+    pastLimit: (limit: string) => `超过其 ${limit}× 算力上限（计算值）`,
+    rate: (dollars: string, tier: string) => `${dollars}/GPU-hr，${tier}`,
     gpusShort: 'GPU',
     gpuOf: (used: number | null, allocated: number | null) =>
       used === null ? '—' : allocated === null ? String(used) : `${used} / ${allocated}`,
@@ -216,9 +249,16 @@ interface MarkInputs {
   link: ClipLink | undefined;
   /** The hovered point's series. */
   hover: string | null;
+  /** The hovered race board row. */
+  railHover: string | null;
   pills: readonly SeriesPill[];
   /** The point whose sheet a touch screen has open. */
   sheet: string | null;
+  /** What the race board brings forward, given the hovered point's series and the hovered row. */
+  focus: (pointHover: string | null, railHover: string | null) => FocusMarks;
+  guides: BoardGuides;
+  /** The plot's scales as last drawn, zoom applied. */
+  scales: () => PlotScales | null;
 }
 
 interface PlotSize {
@@ -252,6 +292,10 @@ const SHEET_RING = 'point-sheet-ring';
 const PULSE = 'video-clip-pulse';
 /** How long the pointer rests on a point before its clips are read for the hover card, in ms. */
 const PEEK_DELAY = 250;
+
+/** A muted line of text under a hover card's values. */
+const cardLine = (text: string, attribute: string) =>
+  `<div ${attribute} style="font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${text}</div>`;
 
 /** Points without clips draw hollow; that depends on the data only, so it follows each plot render. */
 function drawHollow(root: Element) {
@@ -303,14 +347,17 @@ function textWidth(node: SVGTextElement, size: number, estimate = 0.6): number {
 
 /**
  * Rings and labels the two points the stage plays, names each series at its line end, and
- * shows point labels only on the focus series: the playing, baseline and hovered ones. Pills
- * and badges sit in groups after every point so no point or label covers them, and copy the
- * points' transforms, so this runs after every plot render, zoom frame, pick and hover,
- * never reordering the points themselves.
+ * shows point labels only on the focus series: the playing, baseline and hovered ones. It also
+ * draws what the race board asks for: its guides, the asked rows' rings and limits, and the fade
+ * of every series nobody asked about or whose row is still racing. Pills and badges sit in
+ * groups after every point so no point or label covers them, and copy the points' transforms, so
+ * this runs after every plot render, zoom frame, pick and hover, never reordering the points
+ * themselves.
  */
 function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings) {
   root.querySelector(`.${BADGES}`)?.remove();
   root.querySelector(`.${SHEET_RING}`)?.remove();
+  clearBoardMarks(root);
   const points = [...root.querySelectorAll<SVGGElement>('.dot-group')];
   const host = points[0]?.parentNode;
   if (!host) {
@@ -332,14 +379,25 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       .attr('stroke-width', 2)
       .attr('pointer-events', 'none');
   const { link, hover } = inputs;
+  const board = inputs.focus(hover, inputs.railHover);
+  const scales = inputs.scales();
+  drawGuides(host as Element, scales, size, inputs.guides);
   const nodes = new Map<string, SVGGElement>();
-  const focus = new Set<string>(hover === null ? [] : [hover]);
+  const focus = new Set<string>([...(hover === null ? [] : [hover]), ...board.asked]);
+  // The one place a series' opacity is written, for its points, line, badge and pill alike.
+  const fade = (series: string) => {
+    const opacity = seriesOpacity(board, series);
+    return opacity === 1 ? null : String(opacity);
+  };
   for (const node of points) {
     const point = select<SVGGElement, PlotPoint>(node).datum();
     nodes.set(point.key, node);
+    node.style.opacity = fade(point.series) ?? '';
     if (link && (point.key === link.playing || point.key === link.baseline))
       focus.add(point.series);
   }
+  for (const path of root.querySelectorAll<SVGPathElement>('.line-path'))
+    path.style.opacity = fade(path.dataset.lineKey ?? '') ?? '';
 
   // Badges on the two points the stage plays go first, so labels and pills keep clear of them;
   // their layer is raised over the pills at the end.
@@ -355,6 +413,13 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
   const lines = inputs.pills.map((pill) =>
     pill.line.flatMap((key) => places.get(nodes.get(key)!) ?? []),
   );
+  const rings = drawFocus(
+    host as Element,
+    (key) => nodes.get(key),
+    (node) => places.get(node),
+    scales,
+    board,
+  );
   for (const node of points) {
     const point = select<SVGGElement, PlotPoint>(node).datum();
     const role =
@@ -368,6 +433,7 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       .append('g')
       .attr('data-clip-badge', role)
       .attr('data-point', point.key)
+      .attr('opacity', fade(point.series))
       .attr('transform', node.getAttribute('transform'));
     badge
       .append('circle')
@@ -442,7 +508,9 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     node.toggleAttribute('data-labelled', shown);
   }
 
-  // Line labels: the inference chart's pills, clear of the badges and the shown point labels.
+  // Line labels: the inference chart's pills, clear of the badges, the shown point labels and the
+  // rings. The quiet chart names each tier leader's line and the lines asked about, and none
+  // mid-race: a pill left out of the layout holds no room, where a hidden one still would.
   const narrow = size.width < NARROW_PLOT;
   const pills = new Map(inputs.pills.map((pill) => [pill.key, pill]));
   const labelled = select(host as SVGGElement);
@@ -451,7 +519,7 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     placeLineLabels(
       inputs.pills.flatMap((pill, index) =>
         // A narrow plot has no room to name every overlay line; it names the focus ones.
-        pill.overlay && narrow && !focus.has(pill.key)
+        !pillShown(board, pill.key) || (pill.overlay && narrow && !focus.has(pill.key))
           ? []
           : {
               key: pill.key,
@@ -469,18 +537,23 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     {
       seriesAttribute: 'data-series-pill',
       bounds: { left: 0, top: 0, right: size.width, bottom: size.height },
-      obstacles: placed.map((box) => ({
-        left: box.x0,
-        right: box.x1,
-        top: box.y0,
-        bottom: box.y1,
-      })),
+      obstacles: [
+        ...placed.map((box) => ({
+          left: box.x0,
+          right: box.x1,
+          top: box.y0,
+          bottom: box.y1,
+        })),
+        ...rings,
+      ],
       occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
       labelEverySeries: true,
       narrowPillLimit: Infinity,
       iconFor: (label) => getLineLabelVendorIcon(pills.get(label.key)!.hardwareKey),
       configureGroup: (group, label) => {
         const { lossy } = pills.get(label.key)!;
+        const opacity = fade(label.key);
+        if (opacity !== null) group.style('opacity', opacity);
         group
           .attr('data-lossy', String(lossy))
           .select('.ll-bg')
@@ -524,12 +597,6 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
 
   badgeLayer?.raise();
 }
-
-/** As AgentX's line labels: a precision is named once two are shown, or when the one shown is not BF16. */
-const namedPrecision = (precision: string, shown: readonly string[]): string | null =>
-  shown.length > 1 || precision !== REFERENCE_PRECISION
-    ? getPrecisionLabel(precision as Precision)
-    : null;
 
 /** "B200 (SGLang)" for a lossless line, "B200 · FirstBlockCache" for a lossy one, as the legend names them. */
 function pillText(
@@ -667,6 +734,8 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
 function ResultsChart({
   cells,
   history,
+  board,
+  clock,
   state,
   colorFor,
   labels,
@@ -685,6 +754,10 @@ function ResultsChart({
   cells: ResultCell[];
   /** Chip config runs to compare over time; null plots the selected run's deployments. */
   history: ResultCell[] | null;
+  /** The race board for the chart's metric, which its rail shows and its marks follow. */
+  board: RaceBoard;
+  /** The race the board's controls start; each line stays faded until its row finishes. */
+  clock: RaceClock;
   state: ResultsState;
   colorFor: (hardwareKey: string) => string;
   labels: boolean;
@@ -700,7 +773,7 @@ function ResultsChart({
   footer?: ReactNode;
   /** Under the legend's lossy line key, shown while a lossy line is charted. */
   lossyNote?: ReactNode;
-  /** The phone layout drops the line of zoom gestures. */
+  /** The phone layout drops the line of zoom gestures, and a tapped race board row opens its numbers. */
   phone?: boolean;
 }) {
   const locale = useLocale();
@@ -799,13 +872,94 @@ function ResultsChart({
   }, []);
   /** The last point a tap opened, which a tap on the same spot steps past. */
   const lastTapped = useRef<string | null>(null);
+
+  // The race board's rows ask the chart about their lines: the selected row (`r_race_row`) stays
+  // forward, the hovered one joins it, and a race fades each line until its row finishes.
+  const selected = useStageValue('raceRow');
+  const rows = useMemo(() => new Map(raceRows(board).map((row) => [row.key, row])), [board]);
+  const rowKeys = useRef(rows);
+  rowKeys.current = rows;
+  const focus = selected !== null && rows.has(selected) ? selected : null;
+  const selectRow = useCallback(
+    (key: string | null) => {
+      // A row picked during or after a race ends it: a race shows no ring, limit or row numbers.
+      clock.reset();
+      writeStage({ ...parseStage(location.search), raceRow: key });
+    },
+    [clock],
+  );
+  const finished = useRef<ReadonlySet<string> | null>(null);
+  const scales = useRef<PlotScales | null>(null);
+  const focusOf = useCallback(
+    (pointHover: string | null, railHover: string | null): FocusMarks => {
+      if (history) return { ...QUIET, asked: new Set(pointHover === null ? [] : [pointHover]) };
+      const done = finished.current;
+      const looked = railHover ?? pointHover;
+      // The selected row hovered is one row asking, not two.
+      const asked = [...new Set([focus, looked])].flatMap((key) =>
+        key === null || !rows.has(key) ? [] : [rows.get(key)!],
+      );
+      // Every tier's #1, since each precision ranks on its own.
+      const leaders = new Set(raceRows(board).flatMap((row) => (row.rank === 1 ? [row.key] : [])));
+      const color = (row: RaceRow) =>
+        row.overlay ? overlayRunColor(0) : colorFor(row.hardwareKey);
+      const counts = board.gpuCounts;
+      const limit = (row: RaceRow): LimitMark[] =>
+        row.limit === null || board.metric !== 'interactivity'
+          ? []
+          : [
+              {
+                key: row.key,
+                color: color(row),
+                // The limit grows with the GPU count; on the latency axis it is the ranked count's.
+                at: xKey === 'gpus' ? (gpus) => (row.limit! * gpus) / row.gpus : () => row.limit!,
+                span: xKey === 'gpus' ? [counts[0], counts.at(-1)!] : null,
+                label:
+                  row.key === (looked ?? focus) ? (value) => s.computeLimit(figures(value)) : null,
+              },
+            ];
+      return {
+        // A hovered point's own line stays forward with no row to ask for it, as a lossy line or
+        // its twin has none; rings and limits are a row's alone.
+        asked: done
+          ? new Set()
+          : new Set([...asked.map((row) => row.key), ...(pointHover === null ? [] : [pointHover])]),
+        // The leaders' lines, and lossy lines and their twins, which the board never ranks.
+        named: new Set(
+          series.flatMap((item) =>
+            leaders.has(item.key) || item.lossy || item.twin ? [item.key] : [],
+          ),
+        ),
+        finished: done,
+        rings: done
+          ? []
+          : asked.map((row) => ({ point: row.pointKey, color: color(row), dashed: row.overlay })),
+        limits: done ? [] : asked.flatMap(limit),
+      };
+    },
+    [history, focus, rows, board, series, colorFor, xKey, s],
+  );
+  const realTime = state.yMetric === 'interactivity' ? s.realTime : null,
+    band = history === null && xKey === 'gpus' ? board.gpus : null;
+  const guides = useMemo<BoardGuides>(() => ({ realTime, band }), [realTime, band]);
   const marks = useRef<MarkInputs>({
     link: clipLink,
     hover: null,
+    railHover: null,
     pills,
     sheet: null,
+    focus: focusOf,
+    guides,
+    scales: () => scales.current,
   });
-  marks.current = { ...marks.current, link: clipLink, pills, sheet: sheetPoint?.key ?? null };
+  marks.current = {
+    ...marks.current,
+    link: clipLink,
+    pills,
+    sheet: sheetPoint?.key ?? null,
+    focus: focusOf,
+    guides,
+  };
   // On a touch screen a tap opens the sheet of the point `tapTarget` picks; the plot's own
   // handlers, which pin the panel a mouse uses, never see it.
   const openAt = useCallback((clientX: number, clientY: number) => {
@@ -927,11 +1081,16 @@ function ResultsChart({
       {
         type: 'custom',
         key: 'video-results-clip-marks',
-        render: (group) => {
+        render: (group, { xScale: drawnX, yScale: drawnY, surface }) => {
+          // A PNG export draws its resized clone through this layer; those scales stay with the
+          // image, or every later redraw would place the live guides and limits by them.
+          if (surface !== 'export')
+            scales.current = { x: drawnX as PlotScales['x'], y: drawnY as PlotScales['y'] };
           const root = group.node();
           if (root && link.current) drawHollow(root);
         },
-        onZoom: (group, { width, height }) => {
+        onZoom: (group, { width, height, newXScale, newYScale }) => {
+          scales.current = { x: newXScale as PlotScales['x'], y: newYScale as PlotScales['y'] };
           const root = group.node();
           if (root) drawMarks(root, { width, height }, marks.current, s);
         },
@@ -947,7 +1106,40 @@ function ResultsChart({
     const svg = chart.current?.getSvgElement();
     if (svg) drawMarks(svg, size.current, marks.current, s);
   }, [s]);
-  useLayoutEffect(redraw, [playing, baseline, pulse, pills, sheetPoint?.key, redraw]);
+  useLayoutEffect(redraw, [
+    playing,
+    baseline,
+    pulse,
+    pills,
+    sheetPoint?.key,
+    focusOf,
+    guides,
+    redraw,
+  ]);
+  // A hovered row brings its line forward through the marks alone, so the chart does not render.
+  const hoverRow = useCallback(
+    (key: string | null) => {
+      marks.current = { ...marks.current, railHover: key };
+      redraw();
+    },
+    [redraw],
+  );
+  // A race fades each line until its row finishes, which redraws a few times a race, not per frame.
+  useEffect(() => {
+    const sync = () => {
+      const elapsed = board.metric === 'interactivity' ? clock.read() : null;
+      const done = elapsed === null ? null : finishers(board, elapsed);
+      // Rows only ever finish during a race, so a count that holds means nothing changed.
+      if ((done?.size ?? -1) === (finished.current?.size ?? -1)) return;
+      finished.current = done;
+      redraw();
+    };
+    const unsubscribe = clock.subscribe(sync);
+    // The dashboard resets the clock for a new board after this effect subscribes again, or before
+    // it first does, so catch up on a reset this subscription missed.
+    sync();
+    return unsubscribe;
+  }, [clock, board, redraw]);
   // A first frame read after its card opened fills the box the card reserved for it.
   useEffect(() => {
     const key = hovered.current;
@@ -987,15 +1179,29 @@ function ResultsChart({
   );
   // An image export renders a resized clone, so it must not overwrite the live plot size.
   const onExportRender = useCallback(
-    ({ layout, width, height }: RenderContext) => {
+    ({ layout, width, height, xScale: exportX, yScale: exportY }: RenderContext) => {
       const root = layout.zoomGroup.node();
       if (!root) return;
-      const { link: live } = marks.current;
-      const still = { ...marks.current, hover: null, link: live && { ...live, pulse: false } };
+      const { link: live, focus: liveFocus } = marks.current;
+      const resized = { x: exportX as PlotScales['x'], y: exportY as PlotScales['y'] };
+      const still: MarkInputs = {
+        ...marks.current,
+        hover: null,
+        railHover: null,
+        link: live && { ...live, pulse: false },
+        scales: () => resized,
+        // The dashboard ends a race when an export starts. One started while the image is laid
+        // out stays out of it too: every line is drawn in full.
+        focus: (pointHover, railHover) => ({
+          ...liveFocus(pointHover, railHover),
+          finished: null,
+        }),
+      };
       drawMarks(root, { width, height }, still, s);
     },
     [s],
   );
+  const pflop = board.transformerPflopPerClip;
   const { tooltip, panel } = useMemo(() => {
     const hoverLatency = RESULTS_X_METRICS[x.rankOn ?? xKey];
     const selection = { basis: state.costBasis, tier: state.costTier };
@@ -1017,6 +1223,22 @@ function ResultsChart({
         yValue: `${figures(yValue)}${y.suffix}`,
         xValue: figures(xValue),
       };
+    };
+    /**
+     * What the value means on the hovered card: its share of the chip limit on Interactivity, which
+     * a deployment that skips counted work can pass, or the rate behind a cost.
+     */
+    const reference = ({ cell, overlay, y: value }: PlotPoint): string | null => {
+      const limit = state.yMetric === 'interactivity' && !overlay ? chipLimit(cell, pflop) : null;
+      if (limit !== null)
+        return value >= limit
+          ? s.pastLimit(figures(limit))
+          : s.ofLimit(Math.round((value / limit) * 100), figures(limit));
+      const rate =
+        state.yMetric === 'centsPerVideoSecond' && cell.point.hardwareKey
+          ? costPerGpuHour(cell.point.hardwareKey, state.costTier)
+          : null;
+      return rate === null ? null : s.rate(usd(rate), TIER_PHRASES[state.costTier][locale]);
     };
     /** The run, artifact and reproduce links of a point. */
     const links = (point: VideoPoint) => [
@@ -1120,6 +1342,7 @@ function ResultsChart({
               : plot.clips
                 ? s.tipClick
                 : s.tipHollow);
+        const note = reference(plot);
         return chartHoverCard({
           image: pair?.posters[plot.key] ?? undefined,
           imagePending: Boolean(pair && plot.clips && !(plot.key in pair.posters)),
@@ -1144,9 +1367,10 @@ function ResultsChart({
           ]
             .filter(Boolean)
             .join(' · '),
-          body: hint
-            ? `<div data-clip-hint style="font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${hint}</div>`
-            : undefined,
+          body:
+            [note && cardLine(note, 'data-board-note'), hint && cardLine(hint, 'data-clip-hint')]
+              .filter(Boolean)
+              .join('') || undefined,
         });
       },
       details: (plot, _isOverlay, close) => {
@@ -1220,6 +1444,8 @@ function ResultsChart({
           overlay: point.overlay,
           playable: point.clips,
         });
+        // The pinned panel covers the rail; closing it shows this line's row selected.
+        if (rowKeys.current.has(point.series)) selectRow(point.series);
         if (!pair || !point.clips) return;
         track('video_results_clip_selected', {
           source: 'chart',
@@ -1232,9 +1458,28 @@ function ResultsChart({
       },
     };
     return { tooltip: config, panel: { describe, links, sections } };
-  }, [locale, s, state, x, xKey, y, xLabel, clip, history, onOpen, redraw, precisions]);
+  }, [
+    locale,
+    s,
+    state,
+    x,
+    xKey,
+    y,
+    xLabel,
+    pflop,
+    clip,
+    history,
+    onOpen,
+    redraw,
+    selectRow,
+    precisions,
+  ]);
 
   const lossySeries = series.filter((item) => item.lossy);
+  const cellByKey = useMemo(
+    () => new Map(cells.map((cell) => [resultsPointKey(cell), cell])),
+    [cells],
+  );
   // New scale objects rebuild the plot, which closes a pinned panel, so they change only with the data.
   const xScale = useMemo<ScaleConfig>(
     () =>
@@ -1429,10 +1674,29 @@ function ResultsChart({
           </>
         ) : undefined
       }
-      // An 18rem sidebar keeps a pinned point's details readable; it is sized before
-      // the pin so pinning never reflows the plot.
+      // The rail, or an 18rem sidebar without it, keeps its width, so pinning a point's details in
+      // its place never reflows the plot. Under 1024 px `results.module.css` moves the rail above
+      // the plot and leaves the legend below it.
       legendElement={
-        <div className="flex min-h-0 flex-1 flex-col lg:min-w-72">
+        <div
+          data-slot="results-legend-stack"
+          className={cn('flex flex-col gap-3', history === null ? 'lg:w-96' : 'lg:min-w-72')}
+        >
+          {history === null && (
+            <VideoRaceRail
+              board={board}
+              clock={clock}
+              colorFor={colorFor}
+              cellOf={(key) => cellByKey.get(key)}
+              focus={focus}
+              onFocus={selectRow}
+              onHover={hoverRow}
+              costTier={state.costTier}
+              costBasis={state.costBasis}
+              precisions={precisions}
+              phone={phone}
+            />
+          )}
           <ChartLegend
             variant="sidebar"
             legendItems={[]}

@@ -63,8 +63,9 @@ describe('clip stage', () => {
         sheet: null,
         log: false,
         hc: false,
+        raceRow: null,
       },
-      '?r_y=videosPerGpuHour&r_view=side&r_clip=1:old&r_vs=h200&r_swap=1&r_log=1&r_hc=1',
+      '?r_y=videosPerGpuHour&r_view=side&r_clip=1:old&r_vs=h200&r_swap=1&r_log=1&r_hc=1&r_race_row=b200:sglang',
     );
     expect(Object.fromEntries(search)).toEqual({ r_y: 'videosPerGpuHour', r_prompt: 'crane' });
     expect(parseStage('?r_view=zoom&r_prompt=')).toEqual({
@@ -76,6 +77,7 @@ describe('clip stage', () => {
       sheet: null,
       log: false,
       hc: false,
+      raceRow: null,
     });
     const clip = stageSearch(
       {
@@ -87,6 +89,8 @@ describe('clip stage', () => {
         sheet: null,
         log: true,
         hc: true,
+        // A row key carries URL-reserved characters: an optimization list, a precision, a run channel.
+        raceRow: 'b200:sglang+tp@fp8-overlay',
       },
       '',
     );
@@ -99,6 +103,7 @@ describe('clip stage', () => {
       sheet: null,
       log: true,
       hc: true,
+      raceRow: 'b200:sglang+tp@fp8-overlay',
     });
   });
 

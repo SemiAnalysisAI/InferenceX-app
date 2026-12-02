@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 
 import { ThemeProvider } from '@/components/ui/theme-provider';
@@ -131,10 +132,6 @@ const focusFirstControl = (focusable: boolean) => {
 };
 /** d3 keeps each point's datum on its node. */
 const datum = <T,>(node: Element) => (node as unknown as { __data__: T }).__data__;
-const officialB200 = () =>
-  datum<{ y: number; cell: { point: VideoPoint } }>(
-    points('[data-hardware="b200"][data-overlay="false"]')[0],
-  );
 const gpusOf = (node: Element) =>
   datum<{ cell: { point: VideoPoint } }>(node).cell.point.participating;
 const config = () => get<HTMLSelectElement>('[data-testid="video-results-config"]');
@@ -142,6 +139,10 @@ const against = () => get<HTMLSelectElement>('[data-testid="video-results-agains
 const stagePill = (side: 'a' | 'b') =>
   get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 const text = (selector: string) => get(selector).textContent ?? '';
+const raceOrder = () => $$('[data-testid="results-race-row"]').map((row) => row.dataset.hardware);
+const rings = () =>
+  $$('[data-testid="video-results-chart"] [data-ring]').map((ring) => ring.dataset.ring);
+const pills = () => $$('[data-series-pill]').map((pill) => pill.textContent);
 const enter = (node: Element) => dispatch(node, new MouseEvent('mouseenter'));
 const leave = (node: Element) => dispatch(node, new MouseEvent('mouseleave'));
 const shape = (node: Element) => get('.visible-shape', node);
@@ -178,6 +179,10 @@ const fillOf = (hardware: string) =>
   ).getAttribute('fill');
 const chooseEngine = (label: string) =>
   click(contains('button', label, get('[data-testid="results-engine"]')));
+const plottedY = (hardware: string) =>
+  datum<{ y: number }>(points(`[data-hardware="${hardware}"][data-overlay="false"]`)[0]).y;
+const replay = () => get('[data-testid="results-race-replay"]');
+const faded = () => points('[style*="opacity: 0.14"]').map(drawnChip);
 const chooseOption = async (selector: string, option: string) => {
   click(get(selector));
   click(await eventually(() => contains('[data-select-option]', option)));
@@ -685,12 +690,19 @@ describe('VideoGenX Results', () => {
     expect(searchParam('r_point')).toMatch(/^34341996789:/u);
   });
 
-  it('plots the selected Y metric per video-second with participating GPUs', async () => {
-    await mount({ search: '?r_basis=allocated&r_x=p50&r_y=videoSecondsPerDollar' });
+  it('plots the selected Y metric with participating GPUs and median latency', async () => {
+    await mount({
+      search: '?r_basis=allocated&r_x=p50&r_y=videoSecondsPerDollar',
+      edit: (observation) => {
+        // H100 spends the least energy per clip, so it leads the energy ranking alone, and H200
+        // trails B200's 77.94 s median by 0.75%, which rounds to 1% but is under it.
+        if (observation.hardware.includes('H100')) observation.energyKj! /= 5;
+        if (observation.hardware === 'NVIDIA H200' && observation.cell === 'c1')
+          observation.p50 = 77.94495720259147 * 1.0075;
+      },
+    });
     // An old per-dollar link opens on cents per video-second, under the model's logo and name.
-    expect(text('#video-results-chart-title')).toBe(
-      'MiniMax H3 Cents per video-second vs. Median latency per clip',
-    );
+    expect(text('#video-results-chart-title')).toBe('MiniMax H3 Cost');
     expect(get('#video-results-chart-title img').getAttribute('src')).toBe(
       '/logos/minimax-color.svg',
     );
@@ -699,20 +711,87 @@ describe('VideoGenX Results', () => {
         'Median latency per 8 s clip at 24 fps (s)',
       ),
     );
-    // B200 reserves eight boards, but only the four participating boards are charged.
-    await eventually(() =>
-      expect(officialB200().y).toBeCloseTo(
-        (100 * 4 * 1.73) / officialB200().cell.point.videoSecondsPerHour!,
-        9,
+    // B200 reserves eight boards, but only the four participating boards are charged for its
+    // 20 clips of 8 s in 1,561.7 s.
+    const cents = (100 * 4 * 1.73 * 1561.6792716470081) / (20 * 8 * 3600);
+    await eventually(() => expect(plottedY('b200')).toBeCloseTo(cents, 9));
+    expect(text('[data-testid="results-race-unranked"]')).toBe(
+      'Not ranked: MI355X, no matched run',
+    );
+    click(get('[data-testid="results-race-tab-kjPerVideoSecond"]'));
+    await eventually(() => expect(raceOrder()).toEqual(['h100', 'b200', 'h200']));
+    expect(searchParam('r_y')).toBe('kjPerVideoSecond');
+    expect(text('#video-results-chart-title')).toContain('Energy');
+    // 301.1 kJ per 8 s clip, and the chart plots what the board ranks.
+    await eventually(() => expect(plottedY('b200')).toBeCloseTo(301.08754501100987 / 8, 9));
+    expect(plottedY('h100')).toBeLessThan(plottedY('b200'));
+    click(get('[data-testid="results-race-tab-interactivity"]'));
+    await eventually(() => expect(raceOrder()).toEqual(['b200', 'h200', 'h100']));
+    expect(text('[data-testid="results-race-note"]')).toBe('Level with #2');
+  });
+
+  it('crowns the official #1 in a race, and a new GPU count, metric, view or row set ends it', async () => {
+    await mount({
+      search: `?unofficialrun=${NAMED_RUN}`,
+      editPage: (page) => {
+        addNamedRun(page);
+        // The unofficial B200 finishes first.
+        for (const source of page.entries[0].sources)
+          for (const observation of source.observations) observation.p50! /= 2;
+      },
+    });
+    await eventually(() => expect(pills()).toEqual(['B200']));
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((frame) => frames.push(frame));
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+    const frame = (ms: number) =>
+      act(() => {
+        for (const callback of frames.splice(0)) callback(ms);
+      });
+    click(replay());
+    frame(0);
+    // At 4× speed, 25 s in is 100 s of generation: both B200 rows have finished.
+    frame(25_000);
+    await eventually(() => expect(faded()).toEqual(['h200', 'h100']));
+    expect(replay().textContent).toBe('Restart race');
+    frame(50_000);
+    await eventually(() => expect(faded()).toEqual([]));
+    expect(replay().textContent).toBe('Race again');
+    // The official B200 wins its race though the unofficial row finished first.
+    expect(
+      $$('[data-testid="results-race-value"]').map((value) =>
+        value.classList.contains('text-success'),
       ),
-    );
-    await chooseOption('[data-testid="results-y-metric"]', 'GPU energy per video-second (kJ)');
-    await eventually(() => expect(searchParam('r_y')).toBe('kjPerVideoSecond'));
+    ).toEqual([false, true, false, false]);
+    // A row clicked after the finish ends the race, so the ring on its deployment shows.
+    click(get('[data-testid="results-race-row"][data-hardware="h200"]'));
     await eventually(() =>
-      expect(text('#video-results-chart-title')).toContain('GPU energy per video-second'),
+      expect(rings()).toEqual([datum<{ key: string }>(hardwarePoints('h200')[0]).key]),
     );
-    // 301.1 kJ per 8 s clip.
-    await eventually(() => expect(officialB200().y).toBeCloseTo(301.08754501100987 / 8, 9));
+    click(get('[data-testid="results-race-row"][data-hardware="h200"]'));
+    const race = async () => {
+      click(replay());
+      await eventually(() => expect(pills()).toEqual([]));
+    };
+    await race();
+    click(contains('button', '4', get('[data-testid="results-race-gpus"]')));
+    await eventually(() => expect(pills()).toEqual(['B200']));
+    await race();
+    click(get('[data-testid="results-race-tab-kjPerVideoSecond"]'));
+    click(get('[data-testid="results-race-tab-interactivity"]'));
+    await eventually(() => expect(pills()).toEqual(['B200']));
+    // The Table view has no lanes to race in, and leaving the chart ends a race.
+    await race();
+    click(get('[data-testid="results-table-view-btn"]'));
+    await eventually(() => expect($('[data-testid="video-results-table"]')).not.toBeNull());
+    expect($('[data-testid="results-race-replay"]')).toBeNull();
+    expect($('[data-testid="results-race-tab-interactivity"]')).not.toBeNull();
+    click(get('[data-testid="results-chart-view-btn"]'));
+    await eventually(() => expect(pills()).toEqual(['B200']));
+    await race();
+    click(get('[data-testid="results-overlay-dismiss"]'));
+    await eventually(() => expect(pills()).toEqual(['B200']));
+    vi.restoreAllMocks();
   });
 
   it('plots each GPU’s best lossless engine or one engine, never two on one GPU', async () => {
@@ -763,11 +842,9 @@ describe('VideoGenX Results', () => {
       'B200 (NVIDIA Sol Engine · FirstBlockCache + Sol-Attn)',
     );
     // A lossy line's pill has a dashed outline and is named by its optimisations.
-    const lossyPills = $$('[data-series-pill][data-lossy="true"]');
-    expect(lossyPills.length).toBeGreaterThanOrEqual(1);
-    expect(lossyPills[0].textContent).toContain('B200 · ');
-    const outline = get('rect', lossyPills[0]);
-    expect(outline.getAttribute('stroke-dasharray')).toBe('3 2');
+    const lossyPill = get('[data-series-pill^="b200:"][data-lossy="true"]');
+    expect(lossyPill.textContent).toContain('B200 · ');
+    expect(get('rect', lossyPill).getAttribute('stroke-dasharray')).toBe('3 2');
   });
 
   it('plays the config picked in the Compare row against its default pairing', async () => {

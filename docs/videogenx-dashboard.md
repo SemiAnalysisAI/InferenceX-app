@@ -36,15 +36,18 @@ it; older runs selected through Run context still show it. The overview includes
 GPU counts for the same workload, with no GPU-count selector. Workload-mix rows preserve each
 cohort separately rather than averaging across resolutions, durations or modes.
 
-`r_*` URL parameters record filters, hidden hardware, the X and Y metrics (`r_x`, `r_y`),
-Optimal only (`r_optimal`), the open deployment
+`r_*` URL parameters record filters, the board metric (`r_y`), GPUs per deployment
+(`r_race_gpus`), the X metric (`r_x`), the open deployment
 (`r_point`), deadline and cost tier. The clip stage's
-`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet`, and the chart's Log Scale and High
+`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet`, the selected race board row
+(`r_race_row`), and the chart's Log Scale and High
 Contrast switches (`r_log`, `r_hc`, as the inference page's `i_log` and `i_hc`), stay in the page URL and are not API
 parameters; the overview API rejects them as unknown.
 The retired `r_gpus` and `r_basis` parameters are accepted but ignored by the
 UI and overview API: all GPU counts and participating GPUs
-are fixed. The removed profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`
+are fixed. The retired `r_hidden` (the legend's hardware toggles) and `r_optimal` (Optimal
+only) are accepted and ignored too, so a shared link cannot drop hardware from the board
+unseen. The removed profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`
 and `r_utilization` are accepted and ignored the same way. New share/export URLs omit these keys and every parameter at its default. Both GPU cost bases
 remain available as evidence, not selectable chart settings.
 `r_workload` is a model slug such as `minimax-h3`, which selects that model's best-covered
@@ -83,23 +86,23 @@ only; query IDs and API projection values remain unchanged.
 
 ## X-axis metric
 
-Chart config's X-axis metric (`r_x`) is median latency per clip (`p50`, default) or GPUs
-per deployment (`gpus`). A deployment records 20 clips at concurrency 1, too few for a
+Chart config's X-axis metric (`r_x`) is GPUs per deployment (`gpus`, default) or median
+latency per clip (`p50`). A deployment records 20 clips at concurrency 1, too few for a
 tail percentile, so the dashboard shows the median and the per-clip range instead of P90 or
-P95. An old `r_x=p90` link opens on the median. The GPU axis plots participating
+P95. An old `r_x=p90` link opens on the default. The GPU axis plots participating
 GPUs on a log scale, ticked at the measured counts. A GPU count describes a deployment
-rather than measuring it, so its registry entry sets `rankOn: 'p50'`: each series keeps
-its median-latency frontier, and Optimal only and the Best engine match the median-latency
-view. A deployment without a recorded GPU count cannot be placed on that axis, so it does
-not rank there either. Point labels name GPU counts, so that axis hides them. Its hover
-card shows median latency in place of the GPU count already in the summary, and the
-details panel lists the median latency. Chip config history fixes every deployment's
+rather than measuring it, so its registry entry sets `rankOn: 'p50'`: the Best engine
+matches the median-latency view, and on either axis each series joins the deployment the
+race board ranks at each GPU count. A deployment without a recorded GPU count cannot be placed on that axis, so it does
+not rank there either. Point labels name GPU counts, so that axis hides them. On either
+axis the hover card shows the board value and the median time per clip,
+and the details panel lists the median latency. Chip config history fixes every deployment's
 GPU count, so it offers only the latency axis and plots median latency while
 `r_x=gpus` stays in the URL. Quality loss against lossless output (LPIPS) and peak GPU
 memory appear under "Not measured yet" and cannot be selected until that data exists.
 Named-run overlays use the same series and axes.
 
-中文：图表配置中的 X 轴指标（`r_x`）可选单条视频中位延迟（`p50`，默认）或每个部署的 GPU 数（`gpus`）。每个部署只在并发 1 下记录 20 条视频，样本太少，无法估计尾部分位数，因此仪表板显示中位延迟和单条视频的延迟范围，不显示 P90 或 P95。旧的 `r_x=p90` 链接会打开中位延迟视图。GPU 坐标轴按对数刻度绘制参与计算的 GPU 数，刻度只标在实测的数量上。GPU 数是部署的属性而不是测量值，因此注册表为它设置 `rankOn: 'p50'`：每组曲线沿用中位延迟下的 Pareto 前沿，「仅最优」和「最优」引擎与中位延迟视图一致。未记录 GPU 数的部署无法放到该坐标轴上，因此也不参与该坐标轴上的排名。数据点标签本来就写着 GPU 数，所以该坐标轴不显示标签；悬停卡片改为显示中位延迟，详情面板列出中位延迟。芯片配置历史中每个部署的 GPU 数固定不变，因此只提供延迟坐标轴并绘制中位延迟，URL 中仍保留 `r_x=gpus`。相对无损输出的质量损失（LPIPS）和 GPU 峰值显存列在“尚未测量”下，有数据之前不能选择。叠加运行使用同一套曲线和坐标轴。
+中文：图表配置中的 X 轴指标（`r_x`）可选每个部署的 GPU 数（`gpus`，默认）或单条视频中位延迟（`p50`）。每个部署只在并发 1 下记录 20 条视频，样本太少，无法估计尾部分位数，因此仪表板显示中位延迟和单条视频的延迟范围，不显示 P90 或 P95。旧的 `r_x=p90` 链接会打开默认视图。GPU 坐标轴按对数刻度绘制参与计算的 GPU 数，刻度只标在实测的数量上。GPU 数是部署的属性而不是测量值，因此注册表为它设置 `rankOn: 'p50'`：「最优」引擎与中位延迟视图一致；两种坐标轴下，每组曲线都连接排行榜在各 GPU 数下排名所用的部署。未记录 GPU 数的部署无法放到该坐标轴上，因此也不参与该坐标轴上的排名。数据点标签本来就写着 GPU 数，所以该坐标轴不显示标签；两种坐标轴下，悬停卡片都显示排行榜指标的数值和单条视频中位用时，详情面板列出中位延迟。芯片配置历史中每个部署的 GPU 数固定不变，因此只提供延迟坐标轴并绘制中位延迟，URL 中仍保留 `r_x=gpus`。相对无损输出的质量损失（LPIPS）和 GPU 峰值显存列在“尚未测量”下，有数据之前不能选择。叠加运行使用同一套曲线和坐标轴。
 
 ## Precision
 
@@ -119,7 +122,7 @@ shown precision's) sets that GPU's engine, and every other precision draws that 
 line, or none. A hardware with
 BF16 cells takes its lead for cards and clips from them (`leadCell`), however fast its FP8 cells
 are. Once two precisions are shown, each takes the next point shape (`getShapeKeyForPrecision`),
-a Precisions key appears under the legend, and pills and hover cards
+a Precisions key appears under the legend, and pills, race board tier headings and hover cards
 name the precision ("B200 FP8 (vLLM-Omni)"); a non-BF16 precision is also named alone. The clip
 stage, readout, Chip config options and deployment detail name a non-BF16 precision ("FP8") beside
 its layout. FP8 is a precision tier, not a lossy optimization: FP8 lines are solid and have their
@@ -129,7 +132,7 @@ its quantization. The overview API returns the resolved list in `params.precisio
 precisions in `options.precisions`, and each cell's `metadata.precision`; the CSV has a `precision`
 column.
 
-中文：精度沿用 AgentX 的精度控件。每个数据点的权重精度取自 InferenceX `aggregate.json`（已封存在结果包中）的 `precision` 字段；该字段出现之前记录的运行都使用 BF16，按 BF16 处理（`precision.ts`）。基准测试配置中的“精度”控件是共享的 `PrecisionSelector`，`r_prec` 与 AgentX 的 `i_prec` 一样只记录明确的选择。未选择时，`resolveEffectivePrecisions` 显示 BF16（Diffusers 参考视频的精度），再加上 `?unofficialrun=` 运行数据点的精度，因此 FP8 的指定运行仍会叠加显示。精度只筛选所选工作负载的数据点、运行、芯片配置和工作负载构成，不改变所选的工作负载。BF16 以外的精度会写入 runtime 键（`vllm-omni@fp8`），因此同一部署的 FP8 与 BF16 数据点互不覆盖，带有损优化的 FP8 数据点也只与不带有损优化的 FP8 对照配对；BF16 的键保持不变，已分享的芯片配置链接仍可解析。「最优」在每种已显示精度内分别评选引擎，不跨精度比较，FP8 数据点不会决定 BF16 的胜者。同一 GPU 不会出现两个引擎：BF16 的胜者（没有 BF16 时为第一种已显示精度的胜者）决定该 GPU 的引擎，其他精度只画该引擎自己的最优曲线，没有则不画。有 BF16 数据点的硬件，卡片和视频的代表部署取自 BF16 数据点（`leadCell`），无论 FP8 数据点多快。显示两种及以上精度时，每种精度依次使用下一个点形（`getShapeKeyForPrecision`），图例下方出现精度说明，系列标签和悬停卡片写明精度（如 “B200 FP8 (vLLM-Omni)”）；只显示一种非 BF16 精度时同样写明。对比区、读数区、芯片配置选项和部署详情会在布局旁写明非 BF16 精度（“FP8”）。FP8 是一个精度档，不是有损优化：FP8 曲线为实线，单独评选「最优」，两个精度档不会并入同一条曲线。质量评分方法中的参考 PSNR 范围和“播放示例”只使用无损的 BF16 代表部署，因为 FP8 视频与 BF16 参考视频的差距还包含量化误差。overview API 在 `params.precisions` 返回解析后的精度列表，在 `options.precisions` 返回该工作负载已有的精度，每个数据点带有 `metadata.precision`；CSV 增加 `precision` 列。
+中文：精度沿用 AgentX 的精度控件。每个数据点的权重精度取自 InferenceX `aggregate.json`（已封存在结果包中）的 `precision` 字段；该字段出现之前记录的运行都使用 BF16，按 BF16 处理（`precision.ts`）。基准测试配置中的“精度”控件是共享的 `PrecisionSelector`，`r_prec` 与 AgentX 的 `i_prec` 一样只记录明确的选择。未选择时，`resolveEffectivePrecisions` 显示 BF16（Diffusers 参考视频的精度），再加上 `?unofficialrun=` 运行数据点的精度，因此 FP8 的指定运行仍会叠加显示。精度只筛选所选工作负载的数据点、运行、芯片配置和工作负载构成，不改变所选的工作负载。BF16 以外的精度会写入 runtime 键（`vllm-omni@fp8`），因此同一部署的 FP8 与 BF16 数据点互不覆盖，带有损优化的 FP8 数据点也只与不带有损优化的 FP8 对照配对；BF16 的键保持不变，已分享的芯片配置链接仍可解析。「最优」在每种已显示精度内分别评选引擎，不跨精度比较，FP8 数据点不会决定 BF16 的胜者。同一 GPU 不会出现两个引擎：BF16 的胜者（没有 BF16 时为第一种已显示精度的胜者）决定该 GPU 的引擎，其他精度只画该引擎自己的最优曲线，没有则不画。有 BF16 数据点的硬件，卡片和视频的代表部署取自 BF16 数据点（`leadCell`），无论 FP8 数据点多快。显示两种及以上精度时，每种精度依次使用下一个点形（`getShapeKeyForPrecision`），图例下方出现精度说明，系列标签、排行榜各精度档的标题和悬停卡片写明精度（如 “B200 FP8 (vLLM-Omni)”）；只显示一种非 BF16 精度时同样写明。对比区、读数区、芯片配置选项和部署详情会在布局旁写明非 BF16 精度（“FP8”）。FP8 是一个精度档，不是有损优化：FP8 曲线为实线，单独评选「最优」，两个精度档不会并入同一条曲线。质量评分方法中的参考 PSNR 范围和“播放示例”只使用无损的 BF16 代表部署，因为 FP8 视频与 BF16 参考视频的差距还包含量化误差。overview API 在 `params.precisions` 返回解析后的精度列表，在 `options.precisions` 返回该工作负载已有的精度，每个数据点带有 `metadata.precision`；CSV 增加 `precision` 列。
 
 ## Layout
 
@@ -137,7 +140,7 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
 
 1. The header card (`DashboardSectionHeader` with the page title, cohort help and Share)
    holds one line naming the fixed model, workload and engine, and `ControlPanel`s for
-   Chart config (X and Y metrics), Compare history and Run
+   Chart config (X metric), Compare history and Run
    context, in the inference card's rows. The Model picker and the chart heading
    take a model's name and logo from its `models.ts` entry; an unlisted model shows its
    Hugging Face ID. Compare history's Chip Config
@@ -155,21 +158,26 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
    card's Chart/Table toggle swaps the plot for `VideoResultsTable`: the shared `DataTable` with
    one row per plotted deployment, a named run's included, in the chart's values and wording,
    each opening its telemetry. PNG export and zoom reset are off in the Table view. The chart title sits in
-   the chart caption so PNG exports carry it. The chart plots every measured deployment
-   of the selected workload. X is a latency per clip or GPUs per deployment, described
+   the chart caption so PNG exports carry it; the race board's control row under it is left out
+   of the image. Each line plots the deployment the race board ranks at each GPU count, not
+   every measured deployment of the selected workload. X is GPUs per deployment or a latency per clip, described
    in X-axis metric; when every plotted deployment generates clips of one length and
-   frame rate, a latency axis title names both. Y is video-seconds
-   per $1 TCO (default), videos per GPU-hour or GPU kJ per valid clip.
-   `results-chart.ts` registers each metric with its label, unit and better direction.
-   Each hardware, runtime and run channel is one series with its own Pareto frontier;
-   Optimal only hides dominated deployments. By default each hardware plots one
+   frame rate, a latency axis title names both. Y is the board metric the Rank by tabs
+   pick (see Race board): interactivity in × real time on a log axis with a dashed
+   real-time line at 1× (default), video-seconds per GPU-hour, cents per video-second or
+   GPU kJ per video-second. The chart title names the model and the metric; the line under
+   it gives the unit, the cost tier on Cost, and that each deployment serves one request
+   at a time. `results-chart.ts` registers each metric with its label, unit and better
+   direction. Each hardware, runtime and run channel is one series that joins, at each GPU
+   count, the deployment the race board ranks there: the better value, then fewer GPUs,
+   then the earlier run. By default each hardware plots one
    lossless series per shown precision, the one with the largest frontier area (`frontierArea`, the
    hypervolume rule of the inference best series per SKU); a named run ranks on its own.
    Chart config's Engine control, shown when the cohort has two engines, picks Best
    (default) or one engine. `r_compare`, which once drew every engine, is accepted and ignored. `optimizations.ts` classifies declared optimizations;
    an unknown key counts as lossy, and a lossy series never ranks. The legend's Lossy
    optimizations switch, shown when such series exist, adds them as dashed lines listed
-   below the legend, such as "H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)".
+   under the switches, such as "H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)".
    Lossy lines show only for the engine the GPU draws, so they never add a second engine;
    each brings its lossless twin's line:
    `losslessTwin` (`deployment.ts`) pairs a lossy cell only with a lossless cell of the
@@ -184,19 +192,24 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
    lossy cells today, so the note and action are verified on fixtures.
    No control puts two serving engines on one GPU: Best, the Engine control, lossy lines
    and the Compare row all keep one engine per GPU, and Chip config disables another
-   engine's configs on a GPU that already has one picked (`oneEnginePerGpu`). Legend
-   entries name each GPU's lossless engines, such as "H100 (SGLang)". Lossy deployments
-   never lead a hardware in cards, clips or evidence comparisons. The sidebar legend toggles hardware,
-   greys out roster hardware without a matched run, holds the Log Scale switch (a log Y axis), the deployment-label switch
-   and a Reset filter action. High Contrast, under the legend's Advanced controls, recolours the
-   hardware as it does on the inference chart. With a mouse, resting on a legend row dims the other hardware's
-   lines, points and pills, as on the inference chart. A row's table icon, the inference
-   legend's, lists that hardware's deployments in a dialog with the Table view's table. Under the chart, a `ResultContext` footer like the
-   inference one selects the cost tier, states the fixed participating-GPU basis, names the
-   update date and source, lists each plotted hardware's TCO $/chip/hr rate in a
-   `TcoPriceTable` and links the price source. Hovering a point shows the shared
-   compact hover card (`chartHoverCard`): hardware and engine, both axis values, GPUs,
-   deployment and concurrency. A stored point's card leads with its poster for the stage's
+   engine's configs on a GPU that already has one picked (`oneEnginePerGpu`). Race
+   board rows name each row's engine beside its hardware, such as "H100 SGLang · 8 GPU". Lossy deployments
+   never lead a hardware in cards, clips or evidence comparisons. The race board takes the
+   place of the legend's hardware rows: it sits in the legend slot, beside the plot from
+   1024 px and above it on narrower screens, and lists roster hardware without a matched run
+   under its rows as not ranked. The sidebar legend stays under the board, and under the plot
+   on narrower screens, with no hardware rows: it holds the Log Scale switch (a log Y axis;
+   absent on Interactivity, whose axis is always log), the deployment-label switch, the
+   Lossy optimizations switch and the precision, engine, lossy-line and named-run keys. High
+   Contrast, under the legend's Advanced controls, recolours the hardware as it does on the
+   inference chart. The hardware toggles, Reset filter, the legend-row spotlight and each
+   row's points dialog went with the rows. Under the chart, a `ResultContext` footer like the
+   inference one names the update date and source. On the Cost tab it also selects the cost
+   tier, states the fixed participating-GPU basis, lists each plotted hardware's TCO
+   $/chip/hr rate in a `TcoPriceTable` and links the price source. Hovering a point shows the shared
+   compact hover card (`chartHoverCard`): hardware and engine, the board value, the median
+   time per clip, GPUs, deployment and concurrency, plus the value's share of its compute
+   limit on Interactivity or the $/GPU-hr rate behind it on Cost. A stored point's card leads with its poster for the stage's
    prompt. When the stage has not read that point's clips yet, the card keeps the frame's box,
    pulsing like `Skeleton`, and resting on the point for 250 ms starts the same read a click would make; the poster
    fills the box when the read lands, and the box closes when the point has no poster or the read fails; a click reads it again. Resting
@@ -227,15 +240,18 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
    that reads the selection from a ref and redraws through the `D3ChartHandle`; the
    selection never reaches the plot's data, layers, tooltip or scale configs, because a new
    one rebuilds the plot and closes the panel the click just pinned. The same layer names
-   each drawn series with the inference chart's line label (`renderLineLabels`): the vendor
-   logo and the legend's wording ("B200 (SGLang)") on the series colour, a lossy series with
-   a dashed outline, the named overlay run in `overlayRunColor`. The shared layout keeps the
-   labels off each other, the badges and the shown point labels; they stay inside the plot,
+   the line of each precision's race board #1, each lossy line and its twin with the inference chart's line label
+   (`renderLineLabels`): the vendor logo and the series name ("B200 (SGLang)") on the series
+   colour, a lossy series with a dashed outline, the named overlay run in `overlayRunColor`.
+   A line whose race board row is hovered or selected gets one too, and Chip config history
+   names every line. The shared layout keeps the
+   labels off each other, the badges, the shown point labels and the ring on a ranked
+   deployment; they stay inside the plot,
    follow zoom and pan, and appear in the PNG export. A plot narrower than 480 px names only the focus
    overlay lines, so a phone is not covered in unofficial pills. With deployment
    labels on, GPU-count labels show only on the focus series: the playing, baseline and
-   hovered ones; a label is shifted inside the plot edge and skipped when it would overprint
-   another. Chart lines, points, legend, pills and the stage, compare row and readout dots use
+   hovered ones, and those a race board row asks about; a label is shifted inside the plot edge and skipped when it would overprint
+   another. Chart lines, points, race board dots, pills and the stage, compare row and readout dots use
    the site hardware palette (`useThemeColors`), as the inference chart does. The representative
    deployments table and its deadline input have been removed; the overview API
    retains representative cells and deadline calculations for data consumers.
@@ -249,9 +265,9 @@ The page follows the inference and AgentX two-level layout. The overview has fiv
 pops that entry even after reload or Forward. Browser Back also returns to the
 overview at its previous scroll position. The overview stays mounted but hidden
 under React `Activity`, so clip media, the selected clip group
-and chart state survive the visit. An unknown, filtered or hidden `r_point` falls
-back to the overview. Once results load, the URL drops that key, so showing the
-hardware again or Share cannot reopen it. Overlay deployments open the same way.
+and chart state survive the visit. An unknown or filtered `r_point` falls
+back to the overview. Once results load, the URL drops that key, so the deployment
+returning or Share cannot reopen it. Overlay deployments open the same way.
 
 The detail header (`DashboardSectionHeader` with Share) names hardware, model, engine,
 run date and any overlay run ID. Buttons switch between the measured deployments of that
@@ -288,9 +304,9 @@ stay in view together under the header; Side by side sizes the cap for two frame
 subject when the chart draws it. Otherwise a visible point of the run named by
 `?unofficialrun=` is the subject, with or without media. Otherwise the subject is B200's
 opening deployment (`stageOpenings`): the lower-median latency point of the B200 lead's
-frontier, so the stage opens mid-curve (4 GPUs among 1, 2, 4 and 8) instead of on the
-efficient end that leads cards and comparisons or on the costliest fastest end. When B200 is
-hidden or has no published clip, it is the first visible roster hardware with one, opened the
+chart line, so the stage opens mid-curve (4 GPUs among 1, 2, 4 and 8) instead of on the
+efficient end that leads cards and comparisons or on the costliest fastest end. When B200 has
+no published clip, it is the first roster hardware with one, opened the
 same way. The server seeds the opening deployment's clips with the leads'. A preferred side that is still loading holds its place, so the stage does not
 jump when it arrives. A switch to a pair whose clips are not read yet (a clicked point, the
 Compare row or Compare below) keeps the last pair on the stage and readout, dimmed by
@@ -345,8 +361,8 @@ omitted for the default pairing), `r_swap` (`1` while Swap is on) and `r_sheet` 
 whose sheet a touch screen has open). Its writer
 replaces only those keys, and the dashboard's `commit` keeps them while it rewrites the
 results keys. They are page state only: the overview API request is built from the results
-keys and never carries them. An unknown prompt shows the first prompt, and an unknown,
-hidden or undrawn `r_clip` plays the default subject; both stay in the URL. Changing the
+keys and never carries them. An unknown prompt shows the first prompt, and an unknown
+or undrawn `r_clip` plays the default subject; both stay in the URL. Changing the
 prompt, the subject or the pair pauses and rewinds both sides; the view, the split lock and
 the audio source stay.
 
@@ -488,7 +504,7 @@ performance dashboard continues to show the original cohort.
 Overview JSON marks groups with `scope: ci | matched-noise-diagnostic`. Diagnostic
 groups have null `take`, `pointId` and `slotId`; `contextPointId` and quality `origin`
 identify the original CI context without assigning its measurements to the rerun.
-The same shared grouping supplies the UI and API, including hidden/dismissed
+The same shared grouping supplies the UI and API, including dismissed
 overlays. No new URL selector is needed because the API returns every group.
 Captured-noise and topology agreement describe the retained execution receipts,
 not a calibrated quality verdict or proof of a hardware-only effect.
@@ -514,22 +530,21 @@ numbers; no range is hard-coded. It then gives the reason in the readout's words
 shared sentence (`PIXELS_DIFFER` in `VideoClipReadout.tsx`): different engines and parallel
 layouts produce different pixels from the same prompt and seed. Show me (`showMeTarget`)
 plays the B200 lead against its reference in Wipe and reveals the stage as Compare below
-does (`showOnStage` in `VideoDashboard.tsx`). When B200 is hidden, lossy or has
-no playable reference, it plays the first visible lead that has one; without one the button
+does (`showOnStage` in `VideoDashboard.tsx`). When B200 is lossy or has
+no playable reference, it plays the first lead that has one; without one the button
 is absent. With `?unofficialrun=`, Show me tries the named run's leads first, whatever their
 hardware, as the stage does. Full methodology opens the quality guide at `/vgx/quality` (`/zh/vgx/quality` from `/zh`) in the
 same tab; see [VideoGenX quality guide](./videogenx-quality-guide.md). Events:
 `video_results_quality_method_opened`, `video_results_quality_show_me`,
 `video_results_quality_methodology_clicked` and `video_results_lossy_see_changes`.
 
-中文：读数区下方有一个通栏、带边框、默认收起的“质量评分方法”说明（`QualityMethod.tsx`）。它先说明目前的方法：每条视频与官方 Diffusers 参考视频比较 PSNR，使用相同的 prompt 和 seed，逐帧比较全部解码画面。横跨面板的 HTML/CSS 示意图展示标为“计划中”的无损配对方法，因为目前还没有评分器计算配对的 SSIM 或 LPIPS：GPU、引擎、服务器布局、prompt 和 seed 保持不变；分别进行无损运行和有损运行；对全部解码帧计算 PSNR、SSIM 和 LPIPS；报告已评分的 prompt（最多 20 条）中的中位数和最差一条。一个灰底提示框说明，按计划无损配置还会再运行一次，两次运行之间的差距即为本底噪声。左侧带竖线的提示块提出“为什么不以官方参考视频为基准评分？”。可见代表部署的视频加载后，它先给出实时的 PSNR 范围：`referencePsnrRange`（`quality-method.ts`）只取无损 CI 视频的有限 PSNR，跳过有损代表部署、相同初始噪声重跑，以及完全一致、不兼容和未评分的配对；只有一条视频或分数相同时显示单个数值。还没有可计入的视频时，提示块不带数字，范围也从不写死。随后用读数区的同一句话（`VideoClipReadout.tsx` 中的 `PIXELS_DIFFER`）说明原因：不同引擎或并行配置即使使用相同的 prompt 和 seed，生成的像素也会不同。“播放示例”（`showMeTarget`）以卷帘视图播放 B200 代表部署与其参考视频，并像“在下方对比”一样把对比区滚入视野（`VideoDashboard.tsx` 中的 `showOnStage`）；B200 被隐藏、为有损配置或没有可播放的参考视频时，改为播放第一个有参考视频的可见代表部署，都没有时不显示该按钮。使用 `?unofficialrun=` 时，与对比区一致，先尝试指定运行的代表部署，无论其硬件是什么。“完整方法说明”在当前标签页打开质量指南 `/vgx/quality`（`/zh` 页面打开 `/zh/vgx/quality`），详见 [VideoGenX 质量指南](./videogenx-quality-guide.md)。事件为 `video_results_quality_method_opened`、`video_results_quality_show_me`、`video_results_quality_methodology_clicked` 和 `video_results_lossy_see_changes`。
+中文：读数区下方有一个通栏、带边框、默认收起的“质量评分方法”说明（`QualityMethod.tsx`）。它先说明目前的方法：每条视频与官方 Diffusers 参考视频比较 PSNR，使用相同的 prompt 和 seed，逐帧比较全部解码画面。横跨面板的 HTML/CSS 示意图展示标为“计划中”的无损配对方法，因为目前还没有评分器计算配对的 SSIM 或 LPIPS：GPU、引擎、服务器布局、prompt 和 seed 保持不变；分别进行无损运行和有损运行；对全部解码帧计算 PSNR、SSIM 和 LPIPS；报告已评分的 prompt（最多 20 条）中的中位数和最差一条。一个灰底提示框说明，按计划无损配置还会再运行一次，两次运行之间的差距即为本底噪声。左侧带竖线的提示块提出“为什么不以官方参考视频为基准评分？”。可见代表部署的视频加载后，它先给出实时的 PSNR 范围：`referencePsnrRange`（`quality-method.ts`）只取无损 CI 视频的有限 PSNR，跳过有损代表部署、相同初始噪声重跑，以及完全一致、不兼容和未评分的配对；只有一条视频或分数相同时显示单个数值。还没有可计入的视频时，提示块不带数字，范围也从不写死。随后用读数区的同一句话（`VideoClipReadout.tsx` 中的 `PIXELS_DIFFER`）说明原因：不同引擎或并行配置即使使用相同的 prompt 和 seed，生成的像素也会不同。“播放示例”（`showMeTarget`）以卷帘视图播放 B200 代表部署与其参考视频，并像“在下方对比”一样把对比区滚入视野（`VideoDashboard.tsx` 中的 `showOnStage`）；B200 为有损配置或没有可播放的参考视频时，改为播放第一个有参考视频的代表部署，都没有时不显示该按钮。使用 `?unofficialrun=` 时，与对比区一致，先尝试指定运行的代表部署，无论其硬件是什么。“完整方法说明”在当前标签页打开质量指南 `/vgx/quality`（`/zh` 页面打开 `/zh/vgx/quality`），详见 [VideoGenX 质量指南](./videogenx-quality-guide.md)。事件为 `video_results_quality_method_opened`、`video_results_quality_show_me`、`video_results_quality_methodology_clicked` 和 `video_results_lossy_see_changes`。
 
 ## Cost
 
 Both bases are kept as evidence: participating boards and allocated boards. The chart
 uses participating boards; the clip stage and
-the deployment detail show both. Video-seconds per $1 TCO is the reciprocal of
-cost per video-second. Videos per GPU-hour = valid clips × 3600 / (wall seconds ×
+the deployment detail show both. Videos per GPU-hour = valid clips × 3600 / (wall seconds ×
 the participating GPU count). An
 allocation must be evidenced; participating count is never substituted for it.
 TCO per video = recorded GPU count × registry $/GPU-hour / measured clips/hour.
@@ -543,6 +558,111 @@ hardware registry. These are modelled costs, not measurements or API bills.
 Missing output duration for any valid measured request, or a legacy History projection
 without `videoSecondsPerHour`, leaves video-second throughput and per-video-second cost
 null; requested duration is never a fallback. Per-video costs can remain available.
+
+## Race board
+
+The race board answers who leads the selected metric and by how much. `resultsRaceBoard`
+(`race-board.ts`) ranks the chart's lossless lines, one per hardware, precision and run
+channel, so Best engine shows one row per chip and shown precision, and an engine filter
+shows that engine's rows. The dashboard and the overview API call it with the same
+projection and state, so the API's `raceBoard` is what the page draws. Lossy lines and their
+twins stay on the chart but never rank.
+
+One control row sits under the chart title. Rank by (`r_y`), shown in the Chart and Table
+views, picks the metric the board ranks and the chart plots, Interactivity by default:
+
+- Interactivity: decoded clip seconds ÷ p50, in × real time; 1× generates video as fast as
+  it plays.
+- Throughput: video-seconds per GPU-hour, one request at a time.
+- Cost: the cell's tier-aware cost per video-second × 100, in ¢. Each row carries the
+  $/GPU-hour rate behind it, which the hover card and a phone's row details show.
+- Energy: GPU kJ per video-second, GPU boards only.
+
+Old links with the retired chart metrics `videosPerGpuHour`, `videoSecondsPerDollar` and
+`kjPerClip` open Throughput, Cost and Energy. Decoded seconds per clip come from
+`videoSecondsPerHour`, as cost per video-second does. Requested duration is never a fallback,
+so a cell without decoded durations, like every cell of the committed fixture, is unranked on
+all four.
+
+GPUs per deployment (`r_race_gpus`) is Best by default: each entry ranks at its own best GPU
+count for the metric. A number ranks every entry's deployment at that count, the one its
+line joins there, and the GPU axis bands that count. Order is the better value, then fewer
+GPUs, then the earlier run, then hardware and engine order; values within a
+relative 1e-9 tie, so float noise never orders two rows. `r_race_gpus` must be a positive
+whole number; a count no official deployment has resolves to Best, and the page drops it
+from the URL once results and any named run have loaded, since that run may bring the
+precision whose official deployments have the count. Choosing Best clears it. The control
+shows in the Chart view only: the Table view lists every plotted deployment and has no rail,
+so a GPU count changes nothing there. Chip config history plots runs over
+time, so it shows neither this control nor the board.
+
+Rows follow the Precision control, and each shown precision is a tier ranked on its own. No
+score yet compares an FP8 clip with its BF16 twin, so a faster FP8 row never takes a BF16
+rank: FP8 ranks beside BF16, with its own ranks from 1, #1 and margin. BF16 comes first, then
+the other tiers in the Precision control's order. A `?unofficialrun=` run in another precision
+brings that precision's tier into view and never adds or moves a row in another tier.
+
+The rail takes the place of the legend's hardware rows in the chart's legend slot, above the
+legend's switches and keys. From 1024 px the shared chart wrapper pins that slot's column to
+the plot's height and scrolls inside it; on /vgx the column takes its content's height
+instead (`results.module.css`, on the wrapper's `data-slot="chart-legend-frame"` node), so
+every row and the switches show and the chart row grows when the rail is taller than the
+plot. A pinned point's details replace the column and still fill the plot's height. Each
+tier is a list of its own, headed by its precision ("FP8")
+whenever the chart's pills name it, so BF16 alone keeps one list with no heading. Each row
+shows rank, colour, hardware, engine and GPUs, the value and a lane; each tier's #1 is tinted
+and states, on a line of its own, its margin over the tier's #2 ("43% faster than #2", "Level
+with #2" under 1%). The engine, GPU count and unofficial mark sit beside the hardware where
+they fit; in a narrow column they wrap under it, breaking only between parts, so a phone
+cuts none. The chart draws one lossless line per hardware, precision and run
+channel, so #2 is always another chip. A `?unofficialrun=` row keeps its GPU count and is
+marked unofficial ("SGLang · 16 GPU · unofficial", only the last word in the overlay colour),
+since in Best mode it may rank on more GPUs than the official #1. It says
+where it would place among the official rows of its tier and never moves an official rank.
+Entries without a row are listed muted as not ranked, one per hardware, precision and run
+channel, naming their precision as the pills
+do, with the reason: no published price for the tier, no run at the selected count, no valid
+measurement (such as invalid power under Energy), or no matched run. A chip that ranks in
+BF16 is still listed for FP8 when its FP8 deployments have no value. A missing value never
+ranks as 0. Interactivity lanes run from 0 to real time; the other metrics share one
+round-number scale across tiers.
+
+The chart stays quiet: only each tier's #1 line carries a pill, and other lines fade while a
+row is hovered or selected. Hovering a row brings its line forward and rings the deployment
+it ranks at; no line label covers the ring. Clicking a row or a point selects the row
+(`r_race_row`, page state like the clip stage's keys; a key without a row selects nothing),
+and the chart point's click still pins its details panel and plays its clips. On
+Interactivity the hovered or selected official row also draws its compute limit as a dashed
+line in its colour, labelled "Compute limit 0.539× (computed)". On a phone a tap opens the
+row's numbers under it instead of hovering.
+
+The compute limit is computed, not measured: decoded clip seconds × participating GPUs ×
+the GPU's dense BF16 peak (`DENSE_BF16_TFLOPS` in `lib/catalog/dense-bf16.ts`, which the GPU
+specs page also reads) ÷ (the workload's transformer PFLOP per clip × 1000).
+`TRANSFORMER_PFLOP` has one entry, MiniMax-H3 at 1344×768, 124 frames and 49 steps (172.5
+PFLOP). It counts one transformer pass per denoising step, without classifier-free guidance,
+the text encoder or the VAE, so a deployment that skips work this count assumes can pass its
+limit; the hover card then says "Past its 0.539× compute limit (computed)" instead of a
+share above 100%. Only a BF16
+row has a limit, since another precision runs at another peak. Other workloads and hardware
+the GPU specs page does not list, such as A100, get none, and named-run rows never carry
+one.
+
+Race one clip (Interactivity, Chart view) replays one clip in every lane of every tier at its
+measured p50 at 4× speed, with one real-time lane above the tiers; the race clock appears once
+it starts. Each chart line stays faded until its row finishes, and no line carries a pill
+during a race. Each tier's official #1 takes the winner's colour, even when an unofficial row
+finishes first. A new metric, GPU count or set of rows, the Table view, a PNG export, and a
+click on a row or on a chart point that selects one, end the race, running or finished: no
+line stays faded and the leaders' pills return. A row clicked during or after a race is
+always selected, never cleared, so its ring, its compute limit and, on a phone, its numbers
+show. Hovering during a race brings no line forward. Reduced motion, read when the race starts, jumps to the finish. The
+export ends the race before the image is made, so every ratio shows the ranked board: Auto
+clones the page, and 16:9 and 1:1 redraw the chart. The race is presentation only. The controls record
+`video_results_race_metric_changed`, `video_results_race_gpus_changed` (`gpu_count`, null
+for Best), `video_results_race_started` (`gpu_count`) and `video_results_race_row_selected`.
+
+中文：排行榜回答「当前指标谁领先、领先多少」。`resultsRaceBoard`（`race-board.ts`）为图表中的无损曲线排名，每种硬件、精度和运行通道一条，因此「最优」引擎下每种芯片的每种已显示精度一行，筛选引擎时显示该引擎的各行。仪表板和 overview API 用同一份投影和状态调用它，API 返回的 `raceBoard` 就是页面绘制的内容。有损曲线及其无损对照仍画在图表上，但不参与排名。图表标题下方是一行控件，图表视图和表格视图都显示。「排名依据」（`r_y`）决定排行榜排名和图表绘制的指标，默认为交互性：交互性为解码视频秒数 ÷ p50，以实时速度的倍数表示，1× 表示生成速度与播放速度相同；吞吐量为每 GPU 小时生成的视频秒数，每次只处理一个请求；成本为数据点按成本层级计算的每视频秒成本 × 100，单位为美分，每行带有对应的 GPU 小时单价，显示在悬停卡片和手机上展开的行详情中；能耗为每视频秒 GPU 能耗，仅统计 GPU 板卡。带有已停用图表指标 `videosPerGpuHour`、`videoSecondsPerDollar` 和 `kjPerClip` 的旧链接分别打开吞吐量、成本和能耗。每条视频的解码秒数与每视频秒成本一样取自 `videoSecondsPerHour`，从不回退到请求时长，因此没有解码时长的数据点（例如仓库 fixture 中的全部数据点）在四项指标上都不排名。「每个部署的 GPU 数」（`r_race_gpus`）默认为「最优」：每个条目按该指标下自身表现最好的 GPU 数排名。选择具体数字时，每个条目取其曲线在该 GPU 数下连接的部署，GPU 坐标轴也会标出该 GPU 数。排序依次比较数值优劣、GPU 数（少者在前）、运行时间（早者在前），最后按硬件和引擎顺序；相对差距在 1e-9 以内的数值视为相同，浮点误差不会决定两行的先后。`r_race_gpus` 须为正整数；没有正式部署的 GPU 数按「最优」处理，结果加载后页面会把它从 URL 中移除；选择「最优」也会清除它。芯片配置历史按时间绘制各次运行，因此不显示该控件和排行榜。各行跟随「精度」控件，每种已显示的精度各成一个精度档，单独排名。目前还没有评分能比较 FP8 视频和对应的 BF16 视频，因此更快的 FP8 行不会占用 BF16 的名次：FP8 在 BF16 旁边另行排名，名次从 1 开始，有自己的第 1 名和领先幅度。BF16 排在最前，其余精度档按「精度」控件的顺序排列。其他精度的 `?unofficialrun=` 运行会让该精度的精度档显示出来，但不会在其他精度档中新增或改变任何行。排行榜在图表的图例位置取代图例中的硬件行，位于图例的开关和说明上方。每个精度档自成一个列表；图表的系列标签写明精度时，列表以该精度为标题（如「FP8」），因此只显示 BF16 时仍是一个没有标题的列表。每行列出名次、颜色、硬件、引擎和 GPU 数、数值和一条进度条；每个精度档的第 1 名以底色突出，并另起一行写明它对本档第 2 名的领先幅度（如「比第 2 名快 43%」，不足 1% 时为「与第 2 名持平」）。图表在每种硬件、精度和运行通道下只画一条无损曲线，因此第 2 名总是另一种芯片。`?unofficialrun=` 指定运行的行标为非官方，只写出它在本精度档正式行中可排第几名，不改变正式排名。没有排名的条目以浅色列为未排名，像系列标签一样写明精度，并注明原因：该成本层级没有公开价格、所选 GPU 数下没有运行、没有有效测量（例如功率无效时的能耗），或没有匹配的运行；缺失的数值不会按 0 参与排名。交互性的进度条从 0 到实时速度，其他指标在各精度档间共用一个取整的刻度。图表保持简洁：只有每个精度档第 1 名的曲线带有系列标签，悬停或选中某一行时其他曲线变淡。悬停某行会突出其曲线，并圈出它排名所用的部署，系列标签不会遮住这个圆圈。点击某行或某个数据点即选中该行（`r_race_row`，与对比区的参数一样只是页面状态；找不到对应行的值不选中任何行），点击数据点仍会固定其详情面板并播放其视频。在交互性下，被悬停或选中的正式行还会以本行颜色画出算力上限虚线，并标注「算力上限 0.539×（计算值）」。手机上轻点一行会在其下方展开该行的数值，而不是悬停。算力上限是计算值而非测量值：解码视频秒数 × 参与计算的 GPU 数 × 该 GPU 的 BF16 稠密峰值算力（`lib/catalog/dense-bf16.ts` 中的 `DENSE_BF16_TFLOPS`，GPU 规格页也读取这份数据）÷（该工作负载每条视频的 transformer PFLOP × 1000）。`TRANSFORMER_PFLOP` 目前只有一项：MiniMax-H3，1344×768、124 帧、49 步，172.5 PFLOP。它按每个去噪步一次 transformer 前向计算，不含 classifier-free guidance、文本编码器和 VAE，因此跳过这部分计算的部署可能超过上限，此时悬停卡片写「超过其 0.539× 算力上限（计算值）」，而不显示超过 100% 的比例。只有 BF16 的行有上限，因为其他精度的峰值算力不同。其他工作负载以及 GPU 规格页未列出的硬件（如 A100）没有上限，指定运行的行也不带上限。「竞速一段视频」仅在交互性下的图表视图中提供：以 4 倍速按各行实测 p50 在每个精度档的每条赛道上回放一段视频的生成过程，并在各精度档上方附一条实时赛道；开始后显示竞速计时。每条曲线在对应行完成前保持变淡，竞速期间所有曲线都不带系列标签。每个精度档的正式第 1 名都以胜出者的颜色显示，即使非官方行先完成也是如此。更换指标、GPU 数或参与排名的行，或切换到表格视图，都会结束竞速：曲线不再变淡，各精度档第 1 名的系列标签恢复显示。开启减少动态效果时（每次开始时读取）直接显示结果。导出的 PNG 不带竞速时的变淡效果。竞速只影响展示。控件记录 `video_results_race_metric_changed`、`video_results_race_gpus_changed`（`gpu_count`，「最优」时为 null）、`video_results_race_started`（`gpu_count`）和 `video_results_race_row_selected` 事件。
 
 ## Touch screens and phones
 
@@ -560,7 +680,8 @@ behaviour is unchanged, and all of it is presentation only.
   and View telemetry, then the panel's other rows. The open point is `r_sheet`.
 - On the stage a sideways drag moves the Wipe split, a tap plays or pauses, and only the handle
   locks. A phone on its side keeps the picture, header and transport in view.
-- Small controls get a 44 px hit area (`results.module.css`), the legend is compact, deployment
+- Small controls get a 44 px hit area (`results.module.css`), the race board sits above the
+  plot and a tapped row opens its numbers, the legend's switches are compact under the plot, deployment
   labels start off, How to read is folded, and wide tables fade at a cut-off edge
   (`use-scroll-fade.tsx`).
 - `format.ts` writes every latency, cost and energy with about three significant figures at
@@ -610,21 +731,23 @@ official/unofficial source membership remain unchanged.
 | Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`                             |
 | Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; `params.costBasis` resolves to participating                         |
 | Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                     |
-| Deployment labels, legend-row highlight, detail tab, pinned point            | Presentation only                                                                                              |
-| Chart/Table view, legend points table, Log Scale, High Contrast              | Presentation only; `r_log` and `r_hc` are page state, and the table lists cells the API already returns        |
+| Deployment labels, detail tab, pinned point                                  | Presentation only                                                                                              |
+| Chart/Table view, Log Scale, High Contrast                                   | Presentation only; `r_log` and `r_hc` are page state, and the table lists cells the API already returns        |
 | Clip transport, audio source, Difference, case navigation, theme, Share      | Presentation only; published media metadata uses the existing read-only media contract                         |
 | Clip subject, its pair and Swap                                              | Presentation only; `r_clip`, `r_vs` and `r_swap` are page state                                                |
 | Phone order, opening pair, stage sentence, prompt strip, point sheet         | Presentation only; `r_sheet` is page state and every figure shown is already in the point's cell               |
 | Number format, readout comparison lines, compact legend, phone label default | Presentation only; rounding and wording of values every cell already carries, no new selector or calculation   |
+| Race board above the plot under 1024 px, a phone's tapped row                | Presentation only; the row's numbers are its `pointKey` cell's, which the API already returns                  |
 | How we score quality, Show me, See what changes                              | Presentation only; the PSNR range comes from the existing published media reads                                |
 | Cohort help, prompt/source and hash disclosures, media link                  | Presentation only; existing history and published media reads provide their data                               |
 | Rank by tabs (chart Y), GPUs per deployment                                  | `r_y`, `r_race_gpus`; `raceBoard` carries precision tiers, unranked reasons and resolved `metric` and `gpus`   |
+| Race one clip, row hover and selection, chart focus marks                    | Presentation only; they replay or highlight each row's `p50`, `pointKey` and `limit` from `raceBoard`          |
 
 Admin/publication handlers, private artifacts and credentials are excluded.
 Video results controls and the new disclosures/media link record `video_results_*`
 events. Shared `InfoHelp` retains its `selector_option_help_opened` event. Tests cover projection/API parity, both GPU bases,
 nulls and invalid power, sample floors, overlay filtering, chart series for official
-and overlay runs, legend filtering, deployment detail history, clip alignment, real
+and overlay runs, race board ranks and would-place rows, deployment detail history, clip alignment, real
 browser playback and difference failure, bilingual layout and 390px overflow.
 
 ## 中文说明
@@ -635,16 +758,16 @@ browser playback and difference failure, bilingual layout and 390px overflow.
 生成参数、prompt、seed 和测量语义。较短 smoke、未完成及未匹配结果不混入比较。
 历史记录保留尚无发布批准的存储结果；默认图表仅接纳发布回执与原始来源及 checkout 匹配的记录。
 发布批准与 full-sweep 或发布资格验收分开。
-页面沿用推理与 AgentX 的两级布局。概览页首将筛选分为基准测试配置（模型、工作负载、引擎）、图表配置（X 与 Y 指标）、对比历史趋势和运行信息。各组的排列与推理页的控件卡片一致。模型选择器和图表标题中的模型名称与 logo 取自 `models.ts` 中的条目，未收录的模型显示其 Hugging Face ID。对比历史趋势中的芯片配置最多可选 4 个部署，并可限定日期范围；图表随即按时间顺序绘制各部署的每次运行并标注运行日期，指定的叠加运行中匹配的部署单独成一组，表格、视频和成本说明仍按所选运行显示。运行信息沿用推理页的运行日期和运行选择器：每个正式部署显示其在所选运行或之前的最新运行，运行链接打开对应的 GitHub Actions 运行。图表绘制所选工作负载的全部实测部署：X 轴可选单条视频延迟或每个部署的 GPU 数（见 X-axis metric 一节），所有部署生成的视频时长和帧率相同时，延迟坐标轴的标题会注明这两项；
-Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时生成视频数或每条有效视频的 GPU 能耗；每种硬件及每个叠加运行
-各自绘制 Pareto 前沿。右侧图例可隐藏硬件，没有匹配运行的硬件显示为灰色，并提供“对数缩放”开关（Y 轴改用对数刻度）、部署标签开关和“重置筛选”。图例“高级”中的“高对比度”开关与推理页图表一样，为各硬件换用高对比度配色。使用鼠标时，悬停在某一图例项上会让其他硬件的曲线、数据点和系列标签变淡，与推理页图表一致。点击图例项的表格图标（与推理页图例相同），会在对话框中用表格视图的同一张表格列出该硬件的各个部署。图表卡片使用 `ChartSection`，带有共享的图表按钮（PNG 导出、overview API `format=csv` 的 CSV、图例开关和缩放重置）；按钮旁是与推理页相同的“图表/表格”切换，表格视图用共享的 `DataTable`（`VideoResultsTable`）逐行列出图表绘制的部署（含指定运行），数值和写法与图表一致，每行可打开遥测详情，此时不提供 PNG 导出和缩放重置。图表标题放在图表说明中，导出的 PNG 也会带上标题。图表下方的 `ResultContext` 页脚与推理页一致，可切换成本层级，并标明固定使用的参与计算 GPU 口径，同时列出更新时间、来源、各硬件 TCO $/chip/hr 价格表（`TcoPriceTable`）及价格来源链接。
-每种硬件、runtime 和运行通道各为一组，各自计算 Pareto 前沿。默认每种硬件在每种已显示精度下只绘制一条无损曲线，即前沿面积最大的一条（`frontierArea`，与推理页每个 SKU 选最优曲线的 hypervolume 规则相同），指定运行单独评选。数据中有两个引擎时，图表配置里的引擎选择器可选「最优」（默认）或单个引擎；曾用于绘制全部引擎的 `r_compare` 仍可传入，但会被忽略。`optimizations.ts` 判定声明的优化项是否有损，未登记的优化项按有损处理；有损曲线不参与评选，存在时图例中的「有损优化」开关可以把它们以虚线加入，并在图例下方列出，例如 “H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)”。有损曲线只显示该 GPU 所画引擎的曲线，因此不会带来第二个引擎；每条有损曲线都会带上它的无损对照曲线：`losslessTwin`（`deployment.ts`）只把有损数据点与同一运行、硬件、引擎、GPU 数量和服务器布局的无损数据点配对，并优先选择相同并发数。无损对照曲线只用于对比，不会作为硬件的代表出现在卡片或视频中。有损曲线下方的说明指出，有损配置以部分画质换取速度，以各配置自身无损运行为基准的评分尚在计划中；其中的“查看画面变化”（`seeChangesPair`，`quality-method.ts`）以卷帘视图播放一个已绘制的有损数据点及其无损对照，并像“在下方对比”一样把对比区滚入视野。指定运行的有损数据点优先，且只与同一运行配对；其次按 B200 和名单顺序，取各硬件的有损代表部署。两个数据点都可能有视频时才显示该操作。目前生产数据没有有损测量单元，因此这部分用 fixture 验证。没有任何控件能让同一 GPU 出现两个引擎：「最优」、引擎选择器、有损曲线和“对比”一行都保持每张 GPU 一个引擎；芯片配置中，某张 GPU 已选一个引擎的配置后，其他引擎在该 GPU 上的配置不可选（`oneEnginePerGpu`）。图例写明每张 GPU 的无损引擎，例如 “H100 (SGLang)”。有损部署不会作为硬件的代表出现在卡片、视频或证据对比中。悬停数据点时显示共享的精简悬停卡片（`chartHoverCard`）：硬件与引擎、两个坐标轴的数值、GPU、部署和并发数。已存储数据点的卡片顶部显示它在当前 prompt 下的封面。对比区尚未读取该数据点的视频时，卡片先保留封面的位置，并像 `Skeleton` 一样闪动；指针在该数据点上停留 250 ms 后，发起与点击相同的读取，读取完成后封面填入该位置，若该数据点没有封面或读取失败，则收起这一位置；点击该数据点会重新读取。停留到其他数据点上会中止这次读取，它也不计入对比区的加载状态。实时读取的指定运行数据点没有媒体，卡片只显示文字。点击后打开共享的数据点详情面板（`ChartPointDetails`）：日期、两个坐标轴的数值，随后先列能耗、功率和功率上限，再列并发数、参与和分配的 GPU、有效视频数、部署、不在 X 轴上的各项延迟、成本和 Runtime；非官方运行的数据点在两处都会标出运行编号。GitHub Actions 运行链接和“查看遥测”位于面板固定的操作行，无需滚动即可看到；点击“查看遥测”进入部署详情（`r_point`）。同一次点击还会在下方对比区播放该部署的视频（`r_clip`），面板中的“在下方对比”会等对比区所需的视频读取全部完成后，再用 `scrollIntoView({ block: 'nearest' })` 把对比区及其播放控件滚入视野，并让焦点落在对比区上，这样随读取结果出现的 prompt 行不会把对比区挤出视野；仅点击数据点不会滚动页面。只有已存储的数据点（有 `publishedAt`）可能有视频：实时读取的指定运行的数据点画成空心，点击只固定其详情；已存储但没有视频的数据点仍由对比区显示空状态。对比区两侧播放的数据点分别标有“播放中”和“基线”。在读者第一次选择视频之前（点击数据点、“对比”一行、“在下方对比”或“查看画面变化”），其余已存储的数据点会以系列颜色向外扩散的圆环闪动；开启 `prefers-reduced-motion` 时圆环保持静止。圆环位于数据点内部，悬停和缩放引起的重绘不会让它重新开始，PNG 导出也不包含它。数据点和曲线切换到新数据时，与推理页散点图一样用 300 ms 平滑移动；开启 `prefers-reduced-motion` 时直接跳到新位置。移动过程中每一帧都会重绘标记、系列标签和数据点标签，使它们始终贴着数据点。样本组加载时，图表卡片显示推理页的 `ChartCardSkeleton`（绘图区高度与图表相同），而不是空图表；加载状态只向屏幕阅读器播报。图上已有数据点时重新加载，图表卡片以 `motion-stale` 变暗。这些标记和空心点由自定义图层绘制，它从 ref 读取选择并通过 `D3ChartHandle` 重绘；选择不会进入图表的数据、图层、悬停配置或坐标轴配置，因为其中任何一项变化都会重建图表，并关闭刚刚固定的详情面板。同一图层用推理页图表的曲线标签（`renderLineLabels`）为每条曲线命名：厂商 logo 加与图例相同的文字（如“B200 (SGLang)”），底色为曲线颜色；有损曲线带虚线描边，指定叠加运行使用 `overlayRunColor`。共享的布局让标签彼此不重叠，并避开视频标记和已显示的数据点标签；标签始终留在绘图区内，跟随缩放和平移，也会出现在 PNG 导出中。绘图区窄于 480 px 时，叠加运行只为焦点曲线绘制系列标签，避免手机画面被非官方标签覆盖。开启部署标签时，GPU 数标签只显示在焦点系列上，即播放中、基线和悬停的系列；靠近边缘的标签会移回绘图区内，会与其他标签重叠的则不显示。曲线、数据点、图例、系列标签以及对比区、“对比”一行和读数中的色点使用站点的硬件配色（`useThemeColors`），与推理页图表一致。详情页页首使用 `DashboardSectionHeader` 并带分享按钮。详情入口在 `history.state` 中做标记，
+页面沿用推理与 AgentX 的两级布局。概览页首将筛选分为基准测试配置（模型、工作负载、引擎）、图表配置（X 轴指标）、对比历史趋势和运行信息。各组的排列与推理页的控件卡片一致。模型选择器和图表标题中的模型名称与 logo 取自 `models.ts` 中的条目，未收录的模型显示其 Hugging Face ID。对比历史趋势中的芯片配置最多可选 4 个部署，并可限定日期范围；图表随即按时间顺序绘制各部署的每次运行并标注运行日期，指定的叠加运行中匹配的部署单独成一组，表格、视频和成本说明仍按所选运行显示。运行信息沿用推理页的运行日期和运行选择器：每个正式部署显示其在所选运行或之前的最新运行，运行链接打开对应的 GitHub Actions 运行。图表中的每条曲线只绘制排行榜在各 GPU 数下排名所用的部署，而不是所选工作负载的全部实测部署。X 轴可选每个部署的 GPU 数或单条视频延迟（见 X-axis metric 一节），所有部署生成的视频时长和帧率相同时，延迟坐标轴的标题会注明这两项；
+Y 轴为「排名依据」所选的排行榜指标（见 Race board 一节）：交互性（默认，以实时速度的倍数表示，对数坐标，1× 处有一条实时虚线）、每 GPU 小时生成的视频秒数、每视频秒成本（美分）或每视频秒 GPU 能耗。图表标题写明模型和指标，下一行写明单位、成本标签页下的成本层级，以及每个部署一次只处理一个请求。
+排行榜取代图例中的硬件行，位于图例位置：宽度不小于 1024 px 时在绘图区旁边，更窄时在绘图区上方；没有匹配运行的硬件在各行下方列为未排名。图例保留在排行榜下方（更窄时在绘图区下方），不再有硬件行，提供“对数缩放”开关（Y 轴改用对数刻度；交互性固定使用对数坐标，不显示该开关）、部署标签开关、「有损优化」开关，以及精度、引擎、有损曲线和指定运行的说明。图例“高级”中的“高对比度”开关与推理页图表一样，为各硬件换用高对比度配色。硬件显示开关、“重置筛选”、图例项的悬停高亮和数据点对话框已随硬件行一并移除。图表卡片使用 `ChartSection`，带有共享的图表按钮（PNG 导出、overview API `format=csv` 的 CSV、图例开关和缩放重置）；按钮旁是与推理页相同的“图表/表格”切换，表格视图用共享的 `DataTable`（`VideoResultsTable`）逐行列出图表绘制的部署（含指定运行），数值和写法与图表一致，每行可打开遥测详情，此时不提供 PNG 导出和缩放重置。图表标题放在图表说明中，导出的 PNG 也会带上标题，但不包含标题下方的那一行排行榜控件。图表下方的 `ResultContext` 页脚与推理页一致，列出更新时间和来源；在成本标签页上还可切换成本层级，标明固定使用的参与计算 GPU 口径，并列出各硬件 TCO $/chip/hr 价格表（`TcoPriceTable`）及价格来源链接。
+每种硬件、runtime 和运行通道各为一组，在每个 GPU 数下连接排行榜在该处排名所用的部署：数值更优者优先，其次 GPU 更少，再次运行更早。默认每种硬件在每种已显示精度下只绘制一条无损曲线，即前沿面积最大的一条（`frontierArea`，与推理页每个 SKU 选最优曲线的 hypervolume 规则相同），指定运行单独评选。数据中有两个引擎时，图表配置里的引擎选择器可选「最优」（默认）或单个引擎；曾用于绘制全部引擎的 `r_compare` 仍可传入，但会被忽略。`optimizations.ts` 判定声明的优化项是否有损，未登记的优化项按有损处理；有损曲线不参与评选，存在时图例中的「有损优化」开关可以把它们以虚线加入，并在开关下方列出，例如 “H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)”。有损曲线只显示该 GPU 所画引擎的曲线，因此不会带来第二个引擎；每条有损曲线都会带上它的无损对照曲线：`losslessTwin`（`deployment.ts`）只把有损数据点与同一运行、硬件、引擎、GPU 数量和服务器布局的无损数据点配对，并优先选择相同并发数。无损对照曲线只用于对比，不会作为硬件的代表出现在卡片或视频中。有损曲线下方的说明指出，有损配置以部分画质换取速度，以各配置自身无损运行为基准的评分尚在计划中；其中的“查看画面变化”（`seeChangesPair`，`quality-method.ts`）以卷帘视图播放一个已绘制的有损数据点及其无损对照，并像“在下方对比”一样把对比区滚入视野。指定运行的有损数据点优先，且只与同一运行配对；其次按 B200 和名单顺序，取各硬件的有损代表部署。两个数据点都可能有视频时才显示该操作。目前生产数据没有有损测量单元，因此这部分用 fixture 验证。没有任何控件能让同一 GPU 出现两个引擎：「最优」、引擎选择器、有损曲线和“对比”一行都保持每张 GPU 一个引擎；芯片配置中，某张 GPU 已选一个引擎的配置后，其他引擎在该 GPU 上的配置不可选（`oneEnginePerGpu`）。排行榜各行在硬件旁写明引擎，例如 “H100 SGLang · 8 张 GPU”。有损部署不会作为硬件的代表出现在卡片、视频或证据对比中。悬停数据点时显示共享的精简悬停卡片（`chartHoverCard`）：硬件与引擎、排行榜指标的数值、单条视频中位用时、GPU、部署和并发数；交互性下另注明该数值占算力上限的比例，成本下注明对应的 $/GPU-hr 单价。已存储数据点的卡片顶部显示它在当前 prompt 下的封面。对比区尚未读取该数据点的视频时，卡片先保留封面的位置，并像 `Skeleton` 一样闪动；指针在该数据点上停留 250 ms 后，发起与点击相同的读取，读取完成后封面填入该位置，若该数据点没有封面或读取失败，则收起这一位置；点击该数据点会重新读取。停留到其他数据点上会中止这次读取，它也不计入对比区的加载状态。实时读取的指定运行数据点没有媒体，卡片只显示文字。点击后打开共享的数据点详情面板（`ChartPointDetails`）：日期、两个坐标轴的数值，随后先列能耗、功率和功率上限，再列并发数、参与和分配的 GPU、有效视频数、部署、不在 X 轴上的各项延迟、成本和 Runtime；非官方运行的数据点在两处都会标出运行编号。GitHub Actions 运行链接和“查看遥测”位于面板固定的操作行，无需滚动即可看到；点击“查看遥测”进入部署详情（`r_point`）。同一次点击还会在下方对比区播放该部署的视频（`r_clip`），面板中的“在下方对比”会等对比区所需的视频读取全部完成后，再用 `scrollIntoView({ block: 'nearest' })` 把对比区及其播放控件滚入视野，并让焦点落在对比区上，这样随读取结果出现的 prompt 行不会把对比区挤出视野；仅点击数据点不会滚动页面。只有已存储的数据点（有 `publishedAt`）可能有视频：实时读取的指定运行的数据点画成空心，点击只固定其详情；已存储但没有视频的数据点仍由对比区显示空状态。对比区两侧播放的数据点分别标有“播放中”和“基线”。在读者第一次选择视频之前（点击数据点、“对比”一行、“在下方对比”或“查看画面变化”），其余已存储的数据点会以系列颜色向外扩散的圆环闪动；开启 `prefers-reduced-motion` 时圆环保持静止。圆环位于数据点内部，悬停和缩放引起的重绘不会让它重新开始，PNG 导出也不包含它。数据点和曲线切换到新数据时，与推理页散点图一样用 300 ms 平滑移动；开启 `prefers-reduced-motion` 时直接跳到新位置。移动过程中每一帧都会重绘标记、系列标签和数据点标签，使它们始终贴着数据点。样本组加载时，图表卡片显示推理页的 `ChartCardSkeleton`（绘图区高度与图表相同），而不是空图表；加载状态只向屏幕阅读器播报。图上已有数据点时重新加载，图表卡片以 `motion-stale` 变暗。这些标记和空心点由自定义图层绘制，它从 ref 读取选择并通过 `D3ChartHandle` 重绘；选择不会进入图表的数据、图层、悬停配置或坐标轴配置，因为其中任何一项变化都会重建图表，并关闭刚刚固定的详情面板。同一图层用推理页图表的曲线标签（`renderLineLabels`）为排行榜每种精度第 1 名的曲线、每条有损曲线及其无损对照命名：厂商 logo 加曲线名称（如“B200 (SGLang)”），底色为曲线颜色；有损曲线带虚线描边，指定叠加运行使用 `overlayRunColor`。排行榜中被悬停或选中的行，其曲线也会带上标签；芯片配置历史为每条曲线命名。共享的布局让标签彼此不重叠，并避开视频标记、已显示的数据点标签和排名所用部署上的圆圈；标签始终留在绘图区内，跟随缩放和平移，也会出现在 PNG 导出中。绘图区窄于 480 px 时，叠加运行只为焦点曲线绘制系列标签，避免手机画面被非官方标签覆盖。开启部署标签时，GPU 数标签只显示在焦点系列上，即播放中、基线和悬停的系列，以及排行榜中被悬停或选中的行对应的系列；靠近边缘的标签会移回绘图区内，会与其他标签重叠的则不显示。曲线、数据点、排行榜色点、系列标签以及对比区、“对比”一行和读数中的色点使用站点的硬件配色（`useThemeColors`），与推理页图表一致。详情页页首使用 `DashboardSectionHeader` 并带分享按钮。详情入口在 `history.state` 中做标记，
 刷新或前进后页内返回仍会弹出该条目，浏览器后退也会回到原滚动位置；概览在后台保持挂载，视频和图表状态不会丢失。
-详情页分为遥测、有效性、来源三个标签页。功率时间序列不在 History 中：详情页打开时从该部署的产物读取（`use-power-trace.ts`；`format=published`，尚未存储的指定运行用 `format=live`），读取期间以 `Skeleton` 占位；History 记录的有效采样点数量为 0 时不发起读取。未知、已筛除或已隐藏的 `r_point` 回到概览，结果加载后会从 URL 中移除，重新显示该硬件或分享时不会再打开它。“如何解读这些结果”在宽度不小于 768 px 时始终展开，在手机上收成一行默认折叠的说明。尚未采集的指标在“如何解读”中列出，
+详情页分为遥测、有效性、来源三个标签页。功率时间序列不在 History 中：详情页打开时从该部署的产物读取（`use-power-trace.ts`；`format=published`，尚未存储的指定运行用 `format=live`），读取期间以 `Skeleton` 占位；History 记录的有效采样点数量为 0 时不发起读取。未知或已筛除的 `r_point` 回到概览，结果加载后会从 URL 中移除，该部署重新出现或分享时不会再打开它。“如何解读这些结果”在宽度不小于 768 px 时始终展开，在手机上收成一行默认折叠的说明。尚未采集的指标在“如何解读”中列出，
 不使用占位图表或示意数值。功率无效时不展示功率或能耗结论。
 
-视频对比只读取已存储产物，核对 prompt、seed、重复次数和生成配置后同步播放。视频区接在图表卡片的分隔线下方，在与卡片同宽的双侧对比区（`VideoClipStage`）中播放：左侧为配对视频（基线），右侧为对比对象。画面高度不超过窗口高度减去 18rem，窗口较矮时对比区和播放控件一起收窄并居中，使“对比”一行、画面、播放控件和读数区一起留在页首下方的视野内；并排视图按两个画面的宽度计算这一上限。`r_clip` 指向的数据点若在图表中绘制，就以它为对比对象；否则通过 `?unofficialrun=` 指定的运行若有可见数据点，无论是否有视频，都以它为对比对象；否则默认对比对象为 B200 的起始部署（`stageOpenings`）：B200 代表部署所在前沿上延迟处于下中位的数据点。这样对比区从曲线中段开始（在 1、2、4、8 张 GPU 中为 4 张），而不是从卡片和对比所用的最高效一端，或成本最高的最快一端开始。B200 被隐藏或没有已发布视频时，改用名单中第一个有视频且未隐藏的硬件，并按同样规则选择部署。服务端会连同各代表部署一起预取起始部署的视频。优先的硬件仍在加载时会先占住位置，加载完成后画面不会跳到别的硬件。切换到视频尚未读取的一组对比时（点击数据点、“对比”一行或“在下方对比”），对比区和读数区先保留上一组，并像推理页图表重新获取数据时那样以 `motion-stale` 变暗，读取完成后再切换；图表标记和“对比”一行会立即跟随新的选择，prompt 行也保留原有卡片。新一组的首帧加载完成前（最长 800 ms），对比区同样保留上一组但不变暗，因此切换对比或 prompt 时画面不会先变黑。第一组读取完成前，prompt 行和对比区以 `Skeleton` 占位。加载状态只向屏幕阅读器播报。“对比”一行写作“[配置] 对比 [配对]”，由两个与站内样式一致的下拉框组成。第一个选择播放的对象：每种可见硬件的起始部署；显示两种精度时，再加上该 GPU 另一种精度的曲线，使用该 GPU 唯一的引擎；开启有损曲线时，再加上每个已绘制的有损配置；均取其延迟处于下中位的部署（`compareConfigs`）。BF16 以外精度的配置使用独立的 ID，因此播放 BF16 时下拉框不会显示 FP8，两个下拉框也都会写明该精度（如 “B200 · FP8”）。选择后与点击图表一样写入 `r_clip`。第二个自动跟随（`defaultPairing`）：有损配置配其无损对照，来自 `?unofficialrun=` 的对象配同一 GPU 上部署相同的官方数据点，没有时配该 GPU 的官方起始部署（`officialCounterpart`），其余对象配各自已封存的 Diffusers 参考；也可以改选其他每种可见硬件的起始部署，即第一个下拉框为该硬件播放的部署。配对一侧播放与对象相同 prompt、seed 和重复次数的视频；找不到无损对照时，画面位置会说明原因。这一选择写入页面 URL 的 `r_vs`（`reference`、`twin` 或硬件键），与对象的默认配对相同时省略，因此分享链接能还原同一组对比；通过该行或图表换成新对象时，配对回到默认；对象没有所选项时显示参考。每侧左上或右上的标签注明硬件与引擎，随后是 GPU 数量（有损一侧另注优化项，无损对照注明“无损”），或注明参考并标为“官方”，并带有扬声器按钮；`?unofficialrun=` 叠加运行使用 `overlayRunColor`，并标注“非官方运行”。“Prompt 与来源”列出画面中的两侧。
-对比区有四种视图：卷帘（默认）、并排、切换和差异。卷帘视图把两侧叠放，右侧画面从分界线处裁切。使用鼠标时分界线默认锁定：拖动分界线按钮可移动分界线，点击画面或分界线按钮可解锁，使其跟随指针，再次点击重新锁定；焦点在按钮上时可用 `←`/`→` 移动分界线。并排把两段视频左右排列，宽度小于 640px 时改为上下排列。切换一次只显示一侧：点击画面或按 `T` 切换，按住空格键可临时查看另一侧，松开后复原；在其他视图中，焦点位于对比区时按空格键播放或暂停。快捷键只作用于获得焦点的对比区，不监听整个页面；对比区内按钮上的空格键和回车键仍触发按钮本身。宽度不小于 820px 时，prompt 列表、当前 prompt 和视图切换器排在同一行；更窄时，列表和 prompt 各占一整行。prompt 是这一行的主体：14px 正文色文字，最多显示两行，超出时提供“展开”链接，前面是等宽半粗体的 `seed N`。只有另一个已加载的重复与它的 prompt 和 seed 相同时，开头和卡片上才显示“第 N 次”，因此生产数据中只有一次重复的 prompt 只显示 seed。列表显示放得下的卡片，最多三张，另加当前 prompt 的卡片，以及一个展开全部的“+N”卡片。每张卡片是 prompt 的封面加用例 ID：优先使用该 prompt 参考视频的封面，其次使用对比对象视频的封面；两者都没有或图片加载失败时，显示写有用例 ID 和 seed 的文字卡片。封面按固定尺寸延迟加载，加载完成后在闪动的占位上淡入（`motion-media`）。鼠标停留在封面卡片上或用键盘聚焦该卡片时，会在封面上循环播放该视频的静音网页版本，开始播放后淡入；只有这时才请求该版本。触摸只会选择 prompt，开启 `prefers-reduced-motion` 时保持静止封面。`clip-stage.ts` 负责对比区自己的 URL 参数：`r_prompt`（用例 ID，第二次及之后的重复加 `~take`，相同初始噪声重跑加 `diag:` 前缀）、`r_view`（卷帘视图时省略）、`r_clip`（对比对象的 `resultsPointKey`）、`r_vs`（配对视频，为默认配对时省略）、`r_swap`（互换两侧时为 `1`）和 `r_sheet`（触屏设备上打开的数据点面板）。它只改写这几个参数，仪表板的 `commit` 改写结果参数时也会保留它们。这些参数只是页面状态：overview API 请求由结果参数构成，不会携带它们。未知的 prompt 显示第一条；未知、已隐藏或未绘制的 `r_clip` 播放默认对象；两者都仍留在 URL 中。切换 prompt、对比对象或配对视频会暂停并把两侧都回到开头，视图、分界线锁定和音源保持不变。
+视频对比只读取已存储产物，核对 prompt、seed、重复次数和生成配置后同步播放。视频区接在图表卡片的分隔线下方，在与卡片同宽的双侧对比区（`VideoClipStage`）中播放：左侧为配对视频（基线），右侧为对比对象。画面高度不超过窗口高度减去 18rem，窗口较矮时对比区和播放控件一起收窄并居中，使“对比”一行、画面、播放控件和读数区一起留在页首下方的视野内；并排视图按两个画面的宽度计算这一上限。`r_clip` 指向的数据点若在图表中绘制，就以它为对比对象；否则通过 `?unofficialrun=` 指定的运行若有可见数据点，无论是否有视频，都以它为对比对象；否则默认对比对象为 B200 的起始部署（`stageOpenings`）：B200 代表部署所在曲线上延迟处于下中位的数据点。这样对比区从曲线中段开始（在 1、2、4、8 张 GPU 中为 4 张），而不是从卡片和对比所用的最高效一端，或成本最高的最快一端开始。B200 没有已发布视频时，改用名单中第一个有视频的硬件，并按同样规则选择部署。服务端会连同各代表部署一起预取起始部署的视频。优先的硬件仍在加载时会先占住位置，加载完成后画面不会跳到别的硬件。切换到视频尚未读取的一组对比时（点击数据点、“对比”一行或“在下方对比”），对比区和读数区先保留上一组，并像推理页图表重新获取数据时那样以 `motion-stale` 变暗，读取完成后再切换；图表标记和“对比”一行会立即跟随新的选择，prompt 行也保留原有卡片。新一组的首帧加载完成前（最长 800 ms），对比区同样保留上一组但不变暗，因此切换对比或 prompt 时画面不会先变黑。第一组读取完成前，prompt 行和对比区以 `Skeleton` 占位。加载状态只向屏幕阅读器播报。“对比”一行写作“[配置] 对比 [配对]”，由两个与站内样式一致的下拉框组成。第一个选择播放的对象：每种可见硬件的起始部署；显示两种精度时，再加上该 GPU 另一种精度的曲线，使用该 GPU 唯一的引擎；开启有损曲线时，再加上每个已绘制的有损配置；均取其延迟处于下中位的部署（`compareConfigs`）。BF16 以外精度的配置使用独立的 ID，因此播放 BF16 时下拉框不会显示 FP8，两个下拉框也都会写明该精度（如 “B200 · FP8”）。选择后与点击图表一样写入 `r_clip`。第二个自动跟随（`defaultPairing`）：有损配置配其无损对照，来自 `?unofficialrun=` 的对象配同一 GPU 上部署相同的官方数据点，没有时配该 GPU 的官方起始部署（`officialCounterpart`），其余对象配各自已封存的 Diffusers 参考；也可以改选其他每种可见硬件的起始部署，即第一个下拉框为该硬件播放的部署。配对一侧播放与对象相同 prompt、seed 和重复次数的视频；找不到无损对照时，画面位置会说明原因。这一选择写入页面 URL 的 `r_vs`（`reference`、`twin` 或硬件键），与对象的默认配对相同时省略，因此分享链接能还原同一组对比；通过该行或图表换成新对象时，配对回到默认；对象没有所选项时显示参考。每侧左上或右上的标签注明硬件与引擎，随后是 GPU 数量（有损一侧另注优化项，无损对照注明“无损”），或注明参考并标为“官方”，并带有扬声器按钮；`?unofficialrun=` 叠加运行使用 `overlayRunColor`，并标注“非官方运行”。“Prompt 与来源”列出画面中的两侧。
+对比区有四种视图：卷帘（默认）、并排、切换和差异。卷帘视图把两侧叠放，右侧画面从分界线处裁切。使用鼠标时分界线默认锁定：拖动分界线按钮可移动分界线，点击画面或分界线按钮可解锁，使其跟随指针，再次点击重新锁定；焦点在按钮上时可用 `←`/`→` 移动分界线。并排把两段视频左右排列，宽度小于 640px 时改为上下排列。切换一次只显示一侧：点击画面或按 `T` 切换，按住空格键可临时查看另一侧，松开后复原；在其他视图中，焦点位于对比区时按空格键播放或暂停。快捷键只作用于获得焦点的对比区，不监听整个页面；对比区内按钮上的空格键和回车键仍触发按钮本身。宽度不小于 820px 时，prompt 列表、当前 prompt 和视图切换器排在同一行；更窄时，列表和 prompt 各占一整行。prompt 是这一行的主体：14px 正文色文字，最多显示两行，超出时提供“展开”链接，前面是等宽半粗体的 `seed N`。只有另一个已加载的重复与它的 prompt 和 seed 相同时，开头和卡片上才显示“第 N 次”，因此生产数据中只有一次重复的 prompt 只显示 seed。列表显示放得下的卡片，最多三张，另加当前 prompt 的卡片，以及一个展开全部的“+N”卡片。每张卡片是 prompt 的封面加用例 ID：优先使用该 prompt 参考视频的封面，其次使用对比对象视频的封面；两者都没有或图片加载失败时，显示写有用例 ID 和 seed 的文字卡片。封面按固定尺寸延迟加载，加载完成后在闪动的占位上淡入（`motion-media`）。鼠标停留在封面卡片上或用键盘聚焦该卡片时，会在封面上循环播放该视频的静音网页版本，开始播放后淡入；只有这时才请求该版本。触摸只会选择 prompt，开启 `prefers-reduced-motion` 时保持静止封面。`clip-stage.ts` 负责对比区自己的 URL 参数：`r_prompt`（用例 ID，第二次及之后的重复加 `~take`，相同初始噪声重跑加 `diag:` 前缀）、`r_view`（卷帘视图时省略）、`r_clip`（对比对象的 `resultsPointKey`）、`r_vs`（配对视频，为默认配对时省略）、`r_swap`（互换两侧时为 `1`）和 `r_sheet`（触屏设备上打开的数据点面板）。它只改写这几个参数，仪表板的 `commit` 改写结果参数时也会保留它们。这些参数只是页面状态：overview API 请求由结果参数构成，不会携带它们。未知的 prompt 显示第一条；未知或未绘制的 `r_clip` 播放默认对象；两者都仍留在 URL 中。切换 prompt、对比对象或配对视频会暂停并把两侧都回到开头，视图、分界线锁定和音源保持不变。
 所有视图（包括“差异”视图）都优先播放 `previewUrl` 指向的网页转码版本，没有转码版本或转码版本加载失败时播放封存的原始视频。两段原始视频的码率各约 15 Mbit/s，超出手机网络的承载能力；而 zipper-close 的 B200 与 H200 转码版本之间的 PSNR 为 27.91 dB，原始视频之间为 27.87 dB，因此“差异”视图也读取转码版本。PSNR 和视频文件链接始终使用原始视频。播放转码版本时，“Prompt 与来源”中会注明。首次点击播放前不请求任何视频媒体：视频以 `preload="none"` 渲染，并显示各自一侧的封面。两侧都有封面时，卷帘分界线在播放前即可使用；否则由待播放画面（prompt、两侧标签和播放按钮）覆盖对比区。首次播放时在点击手势内改为 `preload="auto"` 再预热。浏览器只把 `preload` 视为提示，因此这只是尽力而为。
 同步播放由 `clip-sync.ts` 中的纯函数状态机驱动（暂停、加载、缓冲、播放、结束五个状态），`useClipGroup` 只负责采集每个视频的快照并执行返回的动作，`?unofficialrun=` 叠加视频走同一套逻辑。播放开始时，每一侧的首帧图片会盖在视频上，直到两侧都画出自己的一帧（`use-first-frame.ts`），因此 iPhone 在视频加载期间不会黑屏。还没有数据的视频会保持播放状态，不会为了等待而被暂停，因为 iOS 不会为已暂停的视频加载数据；已经有数据的视频则在手势内播放后立即暂停。加载状态等到每个视频都能从当前时间播放（`readyState` 不低于 3）为止，先就绪的视频停在原处，全部就绪后一起开始，不再等待完整下载。等待期间只要有视频缺少数据，控制条就显示“加载中 N%”或“缓冲中 N%”（以最慢视频已缓冲的共享时长百分比计）。拖动进度条和结束后重播同样经过加载状态。开启音频时以有声视频为主，否则以第一个不缺数据的视频为主。偏差超过 40 毫秒时，通过把 `playbackRate` 微调 10% 来纠正。播放过程中不对任何视频 seek：某个视频落后超过 250 毫秒时，领先的视频暂停并进入缓冲状态，等它追到 40 毫秒以内后再一起开始；等待中相差超过 1 秒的视频才会 seek 到主视频的时间点。时间显示和进度条每秒最多刷新十次。
 对比区下方的控制条包含播放、进度条、时间、“互换两侧”和“检查”。互换两侧只交换两侧在画面中的位置：卷帘视图交换左右，并排视图交换左右（窄屏上下排列时交换上下），切换视图交换按钮顺序。对比对象与配对视频的角色不变：对比区的无障碍标签仍为“对比对象 对比 配对视频”，下方指标仍属于对比对象。“检查”展开逐帧、播放速度、缩放和循环播放控件，这些状态只保存在对比区本地，切换 prompt 或对比对象时保留。逐帧会暂停两侧视频，并把它们 seek 到上一帧或下一帧的中点，即使浏览器对 seek 时间取整，也会显示目标帧；焦点位于对比区时按 `←`/`→` 效果相同。帧率取自工作负载记录的 `plan.generation.fps`（`resultMetadata`），总帧数取自其 `frame_count`，且不超过可播放时长对应的帧数；缺少帧率时逐帧按钮不可用。播放速度（0.25×、0.5×、1×）是整组视频的基准 `playbackRate`：偏差微调不超过该速度的 10%，恢复播放、拖动进度条和重新加载视频源后都回到该速度，而不是回到 1×。缩放（1×、2×、4×）对两侧视频和差异画布施加同一个 CSS 变换；放大后拖动画面会同时平移两侧，按 `Esc` 恢复原始大小，并把分界线恢复为默认的锁定状态。循环播放默认开启：到达共享结尾时两侧一起 seek 回 0，再经过加载状态同时重新开始，不会出现一侧单独循环；关闭后视频停在共享结尾。每个控件都会记录 `video_results_` 前缀的事件。
@@ -653,11 +776,11 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 任一侧没有可播放的视频时显示“两侧都需要有视频”；帧尺寸不一致或无法跨域读取像素时显示不可用。Blob 媒体返回 `access-control-allow-origin: *`，所有视频都设置了 `crossOrigin="anonymous"`。蒸馏与完整步数分组保留。
 对比区下方的读数区（`VideoClipReadout`）说明当前这一对视频。第一行列出两侧的名称、GPU 数量、服务器布局和有损优化项，并把来自 `?unofficialrun=` 的一侧标为非官方运行，色点使用 `overlayRunColor`；与同一 GPU 的官方代表部署对比时，读数区把后者称为“B200 官方运行”。其下是一块浅色面板，各格排成一行、以竖线分隔，数值使用等宽字体。与参考对比时按设计稿的顺序显示：该视频相对参考的 PSNR（已封存配对）、对比对象在当前 prompt 下的出片时间（该请求的时长）、一格“每条视频成本”，以及所选测量单元每条有效视频的平均能耗（单位为 kJ）。“每条视频成本”按参与 GPU 估算 TCO，与图表口径一致；每视频秒成本和按分配 GPU 估算的口径放在该格的说明中。与其他 GPU 对比时，速度一格排在最前，其余四格各附上该 GPU 一侧的数值，成本和能耗两格先用一句话说明对比对象与它的差距（“比 H100 低 29% · $0.096”）；读数区不构造跨 GPU 的质量分。速度是两个测量单元 p50 之比，即图表所画的部署中位数，写作“加速 N×”或“耗时为其 N 倍”。速度不用单个 prompt 的出片时间计算，因此同一格内不会混用两种口径。有损对象与其无损对照对比时，先显示带浅绿底色的“速度（相对无损对照）”（只有有损配置更快时数值才显示为绿色），随后一格“配对评分：计划中”代表相对无损对照的 PSNR、SSIM 和 LPIPS，目前还没有评分器计算；之后是相对参考的 PSNR、成本和能耗。与参考对比时只显示 PSNR；SSIM 和 LPIPS 只计划在与无损对照配对时计算。没有无损对照时，速度、配对评分以及其余各格下方无损对照的那一行都显示“—”，因为之后也不会有数值；任一侧缺少 p50 时，速度同样显示“—”。其他未测量的值显示“尚未测量”，不用占位数字代替；相同初始噪声重跑只显示其 PSNR。在 1024px 及以上，每种对比都排成一行；以下为 2 列。读数区下方是单独的“质量评分方法”折叠说明。没有已发布媒体的一侧在画面位置显示原因（没有匹配的视频、未发布的运行、暂无封存的参考配对），无法播放的视频提供“重试”。参考视频记录的更新次数和 sigma 点数、Diffusers 版本及视频文件链接，与对比对象的 prompt、seed、重复次数、
 运行、产物、Runtime 和媒体来源一起放在“Prompt 与来源”中。
-触屏和手机：行为以 `useIsCoarsePointer` 为准，布局以 767 px 的手机断点为准，鼠标和键盘的行为不变，这些都只是展示层的变化。宽度小于 768 px 时页面先展示视频：标题行、对比区、一句话写出两侧的延迟中位数和每条视频成本、播放控件、“对比”一行和列出全部 prompt 的横向滚动条，随后才是简介、图表和其余部分；顺序只由 CSS 调整。URL 中没有 `r_vs` 时，手机上的配对视频是工作负载、引擎和 GPU 数量相同的另一种 GPU（`phonePairing`），服务端根据 User-Agent 判断是否为手机，手机会把这一配对写入 `r_vs`。轻点图表会选中 22 px 内最近的数据点（`tapTarget`），并打开 `VideoPointSheet` 代替固定面板：该数据点的视频、四个数值、“对比”“分享”和“查看遥测”，以及固定面板的其余内容；打开的数据点记录在 `r_sheet` 中。在对比区横向拖动可移动卷帘分界线，轻点画面播放或暂停，只有分界线按钮可以锁定。较小的控件有 44 px 的点按区域，图例改为紧凑布局，部署标签默认关闭，“如何解读这些结果”默认折叠，宽表格在被截断的一侧渐隐。`format.ts` 统一延迟、成本和能耗的写法（约三位有效数字），API 和 CSV 仍保留完整精度。
+触屏和手机：行为以 `useIsCoarsePointer` 为准，布局以 767 px 的手机断点为准，鼠标和键盘的行为不变，这些都只是展示层的变化。宽度小于 768 px 时页面先展示视频：标题行、对比区、一句话写出两侧的延迟中位数和每条视频成本、播放控件、“对比”一行和列出全部 prompt 的横向滚动条，随后才是简介、图表和其余部分；顺序只由 CSS 调整。URL 中没有 `r_vs` 时，手机上的配对视频是工作负载、引擎和 GPU 数量相同的另一种 GPU（`phonePairing`），服务端根据 User-Agent 判断是否为手机，手机会把这一配对写入 `r_vs`。轻点图表会选中 22 px 内最近的数据点（`tapTarget`），并打开 `VideoPointSheet` 代替固定面板：该数据点的视频、四个数值、“对比”“分享”和“查看遥测”，以及固定面板的其余内容；打开的数据点记录在 `r_sheet` 中。在对比区横向拖动可移动卷帘分界线，轻点画面播放或暂停，只有分界线按钮可以锁定。较小的控件有 44 px 的点按区域，排行榜位于绘图区上方，轻点一行会展开该行的数值，图例的开关在绘图区下方改为紧凑布局，部署标签默认关闭，“如何解读这些结果”默认折叠，宽表格在被截断的一侧渐隐。`format.ts` 统一延迟、成本和能耗的写法（约三位有效数字），API 和 CSV 仍保留完整精度。
 
-成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis` 以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
+成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis`、已停用的 `r_hidden`（图例的硬件显示开关）和 `r_optimal`（仅最优），以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
 任何有效测量请求缺少视频时长，或旧 History 投影没有 `videoSecondsPerHour` 时，上述指标保持为空，不以请求时长代替。每条视频成本仍可在证据充分时计算。
-页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板），以及图表“对数缩放”和“高对比度”开关的 `r_log`、`r_hc`（对应推理页的 `i_log`、`i_hc`），只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
+页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板）、选中的排行榜行 `r_race_row`，以及图表“对数缩放”和“高对比度”开关的 `r_log`、`r_hc`（对应推理页的 `i_log`、`i_hc`），只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
 已存储的运行保留其发布批准状态；不在 History 中的运行，通过 `/api/video-runs?run=<id>&format=live` 从其 GitHub 产物实时读取：
 只取每个原生 `h3-results` 配置的最新一次尝试，按显式字节区间读取 JSON 文档，并用 `SHA256SUMS` 和 manifest 身份校验。
 这类条目未经批准，没有 `publishedAt`，也不附带媒体，因此视频面板不显示它们，横幅会注明该运行尚未发布。
@@ -665,7 +788,7 @@ Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时�
 `?unofficialrun=` 参数名不区分大小写，PR 可视化评论中的 `?unofficialRun=` 链接同样有效。指定运行单独放入 overlayCells；选中期间，即使已批准也不进入正式结果或工作负载构成。overlayCells 保留所有匹配的 GPU 数，不再按 GPU 数量筛选。链接指定了运行但没有 `r_workload` 时，如果该运行在默认工作负载下没有数据点，页面会切换到该运行所测的工作负载（每个运行只切换一次，并像手动选择一样写入 `r_workload`）；overview API 仍使用默认工作负载。
 投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
 或在没有匹配的已批准结果时作为回退。
-支持隐藏硬件及移除；清除叠加运行后不会将未批准数据转为正式结果。
+支持移除；清除叠加运行后不会将未批准数据转为正式结果。
 移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。最后四列（`interactivity_x_real_time`、`video_seconds_per_gpu_hour`、`cost_cents_per_video_s`、`gpu_board_energy_kj_per_video_s`）是图表所绘、排行榜所排的四项指标，按所选 GPU 口径和成本层级、用同一组 `RESULTS_Y_METRICS` 函数计算。缺失值保留为空单元格，CSV 不缓存。
 读取不会启动 GPU、写入 Blob 或发布媒体。测试覆盖 API 一致性、样本门槛、
-两种成本口径、缺失证据、图表中的正式与叠加数据点、图例筛选、部署详情历史记录、同步视频与中英文 390px 布局。
+两种成本口径、缺失证据、图表中的正式与叠加数据点、排行榜排名与预计名次、部署详情历史记录、同步视频与中英文 390px 布局。

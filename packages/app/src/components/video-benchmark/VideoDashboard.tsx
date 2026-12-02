@@ -31,7 +31,7 @@ import { ControlPanel } from '@/components/ui/control-panel';
 import { PrecisionSelector } from '@/components/ui/chart-selectors';
 import { InfoHelp } from '@/components/ui/option-info';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
-import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { Heading } from '@/components/ui/heading';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { SearchableSelect, type SearchableSelectGroup } from '@/components/ui/searchable-select';
@@ -66,7 +66,6 @@ import {
   plottedXMetric,
   RESULTS_X_METRIC_KEYS,
   RESULTS_X_METRICS,
-  RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
   resultsMetricLabel,
   resultsPlotSeries,
@@ -93,6 +92,8 @@ import { READOUT_ID } from './VideoClipReadout';
 import { LossyQualityHint } from './QualityMethod';
 import { precisionOf } from './precision';
 import { resultsClipPoints } from './results-clips';
+import { raceRows, resultsRaceBoard } from './race-board';
+import { createRaceClock, TIER_PHRASES, VideoRaceControls } from './VideoRaceBoard';
 import styles from './results.module.css';
 
 const STRINGS = {
@@ -129,9 +130,8 @@ const STRINGS = {
       "The metric displayed on the chart's X-axis. Latency is the median over a deployment's valid clips at concurrency 1, from request submit to downloaded media.",
     xUnmeasured: 'Not measured yet',
     xUnmeasuredMetrics: ['Quality loss vs lossless (LPIPS)', 'Peak GPU memory'],
-    yAxis: 'Y-Axis Metric',
-    yAxisHelp:
-      "The metric displayed on the chart's Y-axis. Cost metrics use modeled TCO on the participating GPUs; energy is GPU-board energy only.",
+    oneAtATime: 'one request at a time',
+    atPrices: (tier: string) => `at ${tier} prices`,
     stepsUnit: 'steps',
     loading: 'Loading video results…',
     error: 'Could not load video results',
@@ -140,13 +140,13 @@ const STRINGS = {
     cohortHelp:
       'One canonical 20-clip C1 workload; at least 10 valid samples on every hardware. A fixture replay reads retained evidence and is not a new measurement.',
     replay: 'Local replay · unpublished',
-    vs: 'vs.',
     howToRead: 'How to Read These Results',
     howToReadItems: [
       'One cohort is 20 scheduled clips at concurrency 1 (C1) per hardware. A hardware appears only with at least 10 valid clips of the same workload.',
       'Latency runs from request submit to downloaded media.',
       'Power is GPU-board power of the participating GPUs only. Host, chassis and facility power are excluded.',
       'TCO is modelled from registry $/GPU-hr and measured output, for both participating and allocated GPUs. It is not a measurement or an API bill.',
+      'The board ranks lossless deployments only; Best ranks each entry at its own best GPU count. Interactivity is decoded clip seconds over median latency, so 1× is real time. A compute limit is computed, not measured: the clip’s transformer work, one pass per denoising step without guidance, text encoder or VAE, at the GPUs’ dense BF16 peak.',
     ],
     notMeasured:
       'Not measured yet: server-side stage timing, host memory and GPU memory where not recorded, SSIM, VBench, CLIP and VLM quality, sustained load, model load, first-request latency, LoRA switch time and best topology per GPU count.',
@@ -192,8 +192,8 @@ const STRINGS = {
       '图表 X 轴显示的指标。延迟取每个部署在并发 1 下有效视频的中位数，从提交请求算到下载完媒体。',
     xUnmeasured: '尚未测量',
     xUnmeasuredMetrics: ['相对无损输出的质量损失（LPIPS）', 'GPU 峰值显存'],
-    yAxis: 'Y 轴指标',
-    yAxisHelp: '图表 Y 轴显示的指标。成本类指标按参与计算的 GPU 估算 TCO；能耗只统计 GPU 板卡。',
+    oneAtATime: '每次一个请求',
+    atPrices: (tier: string) => `按 ${tier}价格`,
     stepsUnit: '步',
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
@@ -202,13 +202,13 @@ const STRINGS = {
     cohortHelp:
       '所有硬件共用一个固定的 20 条视频 C1 工作负载，至少需要 10 个有效样本。Fixture 回放只读取已保留的证据，不是新测量。',
     replay: '本地回放 · 未发布',
-    vs: 'vs',
     howToRead: '如何解读这些结果',
     howToReadItems: [
       '每种硬件的一组结果为并发 1（C1）下计划生成的 20 条视频；同一工作负载至少有 10 条有效视频时，该硬件才会显示。',
       '延迟从提交请求开始计算，到下载完生成的媒体为止。',
       '功率仅统计参与计算的 GPU 板卡，不含主机、机箱和设施功耗。',
       'TCO 根据硬件注册表中的 $/GPU-hr 和实测产出估算，同时给出参与计算和分配的 GPU 两种口径；它不是实测值，也不是 API 账单。',
+      '排行榜只对无损部署排名；「最优」按每个条目自身最优的 GPU 数排名。交互性 = 解码出的视频秒数 ÷ 中位延迟，因此 1× 即实时速度。算力上限是计算值而非测量值：假设一条视频的 transformer 计算（每个去噪步一次前向，不含 guidance、文本编码器和 VAE）全部以 GPU 的稠密 BF16 峰值算力运行。',
     ],
     notMeasured:
       '尚未测量：服务端阶段耗时、主机内存及未记录的 GPU 显存、SSIM、VBench、CLIP 与 VLM 质量评估、持续负载、模型加载、首次请求延迟、LoRA 切换时间，以及各 GPU 数量下的最优拓扑。',
@@ -441,6 +441,8 @@ export default function VideoDashboard({
     if (best) commit({ ...latest.current, workload: best.workload }, 'replace');
   }, [state, namedSource, projection, options, points, namedPoints, commit]);
   const dayRuns = projection.runs.filter((run) => run.date === projection.run?.date);
+  // The overview API serves the same board for the same state.
+  const board = useMemo(() => resultsRaceBoard(projection, state), [projection, state]);
   const workloadLabel = useMemo(() => {
     const point = [...namedPoints, ...points].find((p) => p.id === projection.state.workload);
     return point ? workloadSummary(point, s.stepsUnit) : null;
@@ -502,6 +504,19 @@ export default function VideoDashboard({
   useEffect(() => {
     if (deadPoint) commit({ ...latest.current, point: null }, 'replace');
   }, [deadPoint, commit]);
+  // A GPU count the official cells no longer offer ranks at Best, so the link stops naming it.
+  // A named run still loading may bring the precision whose official cells have that count.
+  const deadGpus =
+    state.raceGpus !== null &&
+    board.gpus === null &&
+    !pending &&
+    !loading &&
+    !error &&
+    namedSource !== 'pending' &&
+    projection.cells.length > 0;
+  useEffect(() => {
+    if (deadGpus) commit({ ...latest.current, raceGpus: null }, 'replace');
+  }, [deadGpus, commit]);
   const detailHardware = detailCell?.point.hardwareKey ?? null;
   const shownDetail = useRef<string | null>(null);
   useEffect(() => {
@@ -554,6 +569,13 @@ export default function VideoDashboard({
   );
   const chipHistory = compareConfigs.length > 0;
   const xMetric = plottedXMetric(state.xMetric, chipHistory);
+  const [clock] = useState(createRaceClock);
+  const racePoints = raceRows(board).map((row) => row.pointKey);
+  const raceKey = `${view}:${chipHistory}:${board.metric}:${board.gpus}:${racePoints.join(',')}`;
+  // Another view, metric, GPU count or cohort ends the race, as does leaving the page. So do a
+  // picked row (VideoResultsChart) and a PNG export (below).
+  useEffect(() => clock.reset(), [clock, raceKey]);
+  useEffect(() => () => clock.reset(), [clock]);
   const plotSeries = useMemo(
     () => resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state),
     [deploymentCells, chipHistory, projection.history, state],
@@ -600,30 +622,41 @@ export default function VideoDashboard({
   const apiUrl = `/api/v1/views/video?${['view=overview', resultsSearch(state)].filter(Boolean).join('&')}`;
   const secondaryChanged = [
     state.xMetric !== DEFAULT_RESULTS_STATE.xMetric,
-    state.yMetric !== DEFAULT_RESULTS_STATE.yMetric,
     state.engine !== null,
     state.date !== null || state.run !== null,
     chipHistory,
   ].filter(Boolean).length;
   const model = deploymentCells[0]?.metadata.model ?? state.model ?? s.title;
   const csvUrl = `${apiUrl}&format=csv`;
+  const ranked = RESULTS_Y_METRICS[state.yMetric];
   const heading = (
-    <div className="min-w-0 pr-0 md:pr-64">
-      <Heading
-        as="h2"
-        level="card"
-        id="video-results-chart-title"
-        logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
-      >
-        {modelLabel(model)} {RESULTS_Y_METRICS[state.yMetric].label[locale]}
-        {/* A phone leaves the x metric to the axis title right under the plot. */}
-        <span className="max-md:hidden">
-          <HeadingQualifier>
-            {s.vs} {RESULTS_X_METRICS[xMetric].label[locale]}
-          </HeadingQualifier>
-        </span>
-      </Heading>
-    </div>
+    <>
+      <div className="min-w-0 pr-0 md:pr-64">
+        <Heading
+          as="h2"
+          level="card"
+          id="video-results-chart-title"
+          logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
+        >
+          {modelLabel(model)} {ranked.tab[locale]}
+        </Heading>
+        <p className="mt-1 text-sm text-muted-foreground" data-testid="results-chart-unit">
+          {state.yMetric === 'centsPerVideoSecond'
+            ? `${ranked.caption[locale]}${locale === 'zh' ? '，' : ', '}${s.atPrices(TIER_PHRASES[state.costTier][locale])}`
+            : ranked.caption[locale]}
+          {' · '}
+          {s.oneAtATime}
+        </p>
+      </div>
+      <VideoRaceControls
+        board={board}
+        metric={state.yMetric}
+        clock={clock}
+        onMetric={(yMetric) => update({ yMetric })}
+        onGpus={(raceGpus) => update({ raceGpus })}
+        rail={!chipHistory && view === 'chart'}
+      />
+    </>
   );
 
   const costContext = (
@@ -786,14 +819,7 @@ export default function VideoDashboard({
                     className="lg:col-span-8"
                     data-testid="results-chart-config"
                   >
-                    <div
-                      className={cn(
-                        'grid min-w-0 items-start gap-3',
-                        engineControl
-                          ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
-                          : 'sm:grid-cols-2',
-                      )}
-                    >
+                    <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                       <MetricSelect
                         id="results-x-metric"
                         label={s.xAxis}
@@ -826,24 +852,6 @@ export default function VideoDashboard({
                         ]}
                         onValueChange={(value) =>
                           update({ xMetric: value as ResultsState['xMetric'] })
-                        }
-                      />
-                      <MetricSelect
-                        id="results-y-metric"
-                        label={s.yAxis}
-                        tooltip={s.yAxisHelp}
-                        value={state.yMetric}
-                        groups={[
-                          {
-                            label: '',
-                            options: RESULTS_Y_METRIC_KEYS.map((metric) => ({
-                              value: metric,
-                              label: resultsMetricLabel(RESULTS_Y_METRICS[metric], locale),
-                            })),
-                          },
-                        ]}
-                        onValueChange={(value) =>
-                          update({ yMetric: value as ResultsState['yMetric'] })
                         }
                       />
                       {engineControl && (
@@ -1059,6 +1067,9 @@ export default function VideoDashboard({
             setIsLegendExpanded={setLegendExpanded}
             exportFileName="videogenx-results"
             hideImageExport={firstLoad || view === 'table'}
+            // Every PNG, cloned from the page (Auto) or redrawn (16:9, 1:1), shows the ranked
+            // board, so an export ends a race before the page is read.
+            onExportPng={clock.reset}
             leadingControls={
               <SegmentedToggle
                 value={view}
@@ -1112,6 +1123,8 @@ export default function VideoDashboard({
                 <VideoResultsChart
                   cells={deploymentCells}
                   history={chipHistory ? projection.history : null}
+                  board={board}
+                  clock={clock}
                   state={state}
                   colorFor={colorFor}
                   labels={labels}

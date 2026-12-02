@@ -19,7 +19,9 @@ export type AnalyticsPlacement =
   | 'blog_article'
   | 'glossary'
   | 'compare'
-  | 'chips';
+  | 'chips'
+  /** The VideoGenX race board on /vgx. */
+  | 'video_race_board';
 
 /** Spread onto an element: `<nav {...analyticsPlacement('footer')}>`. */
 export function analyticsPlacement(placement: AnalyticsPlacement): {

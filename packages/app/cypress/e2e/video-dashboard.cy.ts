@@ -8,10 +8,7 @@ import { readOnlyVideoRequests, resultHistory } from '../support/video-results';
 
 const hardwarePoints = (hardware: string) =>
   cy.get(`[data-testid="video-results-chart"] .dot-group[data-hardware="${hardware}"]`);
-const chooseYMetric = (label: string) => {
-  cy.get('[data-testid="results-y-metric"]').click();
-  cy.contains('[data-select-option]', label).click();
-};
+const tab = (metric: string) => cy.get(`[data-testid="results-race-tab-${metric}"]`);
 
 describe('VideoGenX results routes', () => {
   beforeEach(() => {
@@ -30,11 +27,11 @@ describe('VideoGenX results routes', () => {
       expect(location.pathname).to.eq('/zh/vgx');
       expect(location.search).to.eq('?r_y=kjPerVideoSecond');
     });
-    cy.get('#video-results-chart-title').should('contain', '每视频秒 GPU 能耗');
+    tab('kjPerVideoSecond').should('have.attr', 'aria-selected', 'true');
   });
 
   it('keeps the shared fixture projection across reload, language changes and detail history', () => {
-    // Old links: r_hidden is ignored, and the old Y metric opens its per-video-second twin.
+    // Old links: r_hidden is ignored, and the old Y metric opens its board twin.
     const search =
       'r_hidden=b200&r_tier=r&r_y=videosPerGpuHour&r_gpus=999&r_x=p90&r_basis=allocated';
     resultHistory().then((page) => {
@@ -56,10 +53,10 @@ describe('VideoGenX results routes', () => {
     });
     cy.reload();
     cy.location('search').then((sharedSearch) => cy.visit(`/zh/vgx${sharedSearch}`));
-    cy.get('#video-results-chart-title').should('contain', '每 GPU 小时生成的视频秒数');
+    cy.get('#video-results-chart-title').should('contain', '吞吐量');
     hardwarePoints('h200').should('exist');
     hardwarePoints('b200').should('exist');
-    chooseYMetric('每视频秒 GPU 能耗');
+    tab('kjPerVideoSecond').click();
     cy.location('search').should('not.contain', 'r_hidden=');
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     cy.get('[data-testid="point-details-panel"] [data-action="view-telemetry"]').click();
@@ -87,18 +84,22 @@ describe('VideoGenX results routes', () => {
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'H200');
   });
 
-  it('keeps the selected published overlay through metric changes and dismisses it explicitly', () => {
+  it('keeps the selected published overlay through board changes and dismisses it explicitly', () => {
     cy.visit('/vgx?unofficialrun=34342452354&other=1&r_y=videosPerGpuHour');
     cy.get('[data-testid="results-overlay"]').should('contain', '34342452354');
     cy.get('[data-testid="results-overlay-dismiss"]').should('be.visible');
     hardwarePoints('h200').should('exist');
-    chooseYMetric('GPU energy per video-second');
+    tab('kjPerVideoSecond').click();
     cy.location('search').should((search) => {
       const params = new URLSearchParams(search);
       expect(params.get('unofficialruns')).to.equal('34342452354');
       expect(params.has('unofficialrun')).to.equal(false);
     });
-    cy.get('[data-testid="results-overlay-dismiss"]').click();
+    // Streaming SSR can keep a hidden copy of the banner in a <div hidden> segment for about a second.
+    cy.get('[data-testid="results-overlay-dismiss"]')
+      .filter(':visible')
+      .should('have.length', 1)
+      .click();
     cy.location('search').should((search) => {
       const params = new URLSearchParams(search);
       expect(params.get('r_y')).to.equal('kjPerVideoSecond');
