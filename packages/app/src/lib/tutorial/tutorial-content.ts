@@ -13,7 +13,7 @@ import {
   ZH_OG_LOCALE,
   zhAlternates,
 } from '@/lib/i18n/i18n';
-import type { DashboardRouteKey } from '@/lib/routing/dashboard-routes';
+import { type DashboardRouteKey, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
 /**
  * One long-form guide page rendered from `content/<contentDir>/<slug>.mdx` and its
@@ -105,6 +105,11 @@ function tutorialSeoTitle(guide: TutorialGuide, meta: TutorialMeta, locale: Loca
   return `${guide.seoPrefix[locale]}${locale === 'zh' ? '：' : ': '}${meta.title}`;
 }
 
+/** A guide follows its dashboard tab into search engines and the sitemap. */
+export function tutorialIndexable(guide: TutorialGuide): boolean {
+  return getDashboardRoute(guide.dashboard).indexable;
+}
+
 export function tutorialMetadata(
   guide: TutorialGuide,
   meta: TutorialMeta,
@@ -116,8 +121,8 @@ export function tutorialMetadata(
     title,
     description: meta.description,
     alternates: locale === 'zh' ? zhAlternates(guide.path) : enAlternates(guide.path),
-    // Every guide's dashboard tab is noindex; flip both sides together when the tab is indexable.
-    robots: { index: false, follow: true },
+    // A guide is indexed exactly when the dashboard tab it explains is.
+    ...(tutorialIndexable(guide) ? {} : { robots: { index: false, follow: true } }),
     openGraph: {
       title: `${title} | ${SITE_NAME}`,
       description: meta.description,
