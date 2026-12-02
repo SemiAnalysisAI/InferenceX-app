@@ -1,5 +1,5 @@
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
-import { GPU_SPECS, parseNumericFromString } from '@/lib/catalog/gpu-specs';
+import { GPU_SPECS, parseNumericFromString, WORKSTATION_GPU_MEMORY } from '@/lib/catalog/gpu-specs';
 import { at, number, rows, type Bundle } from './bundle';
 import type { ServingCell } from './serving';
 
@@ -30,10 +30,19 @@ export function enginePeakMemoryMb(
   return peaks.length > 0 ? Math.max(...peaks) : null;
 }
 
-/** One card's memory in GB from the chip specs table; null for a card the table lacks, such as A100. */
+/**
+ * A card's memory in GB by its display name, from the chip specs table or the workstation list;
+ * null for a card neither has, such as A100.
+ */
+export function memoryGbOf(label: string): number | null {
+  const memory =
+    GPU_SPECS.find((row) => row.name === label || row.name.startsWith(`${label} `))?.memory ??
+    WORKSTATION_GPU_MEMORY[label];
+  return memory === undefined ? null : parseNumericFromString(memory);
+}
+
+/** One card's memory in GB by its registry key; null for a key the registry lacks. */
 export function cardMemoryGb(hardwareKey: string): number | null {
   const label = HW_REGISTRY[hardwareKey]?.label;
-  const spec =
-    label && GPU_SPECS.find((row) => row.name === label || row.name.startsWith(`${label} `));
-  return spec ? parseNumericFromString(spec.memory) : null;
+  return label === undefined ? null : memoryGbOf(label);
 }

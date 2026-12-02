@@ -219,6 +219,16 @@ export const GPU_SPECS: GpuSpec[] = [
   },
 ];
 
+/**
+ * Memory of workstation cards by display name. They have no row in `GPU_SPECS`: the chip specs
+ * page draws every row, and its interconnect columns do not apply to them. Values are NVIDIA's
+ * published specifications (RTX 5090: 32 GB GDDR7; RTX 4090: 24 GB GDDR6X).
+ */
+export const WORKSTATION_GPU_MEMORY: Readonly<Record<string, string>> = {
+  'RTX 5090': '32 GB',
+  'RTX 4090': '24 GB',
+};
+
 export const GPU_SPEC_COLUMNS = [
   { key: 'name', label: 'Chip', align: 'left' as const },
   { key: 'memory', label: 'Memory', align: 'right' as const },
