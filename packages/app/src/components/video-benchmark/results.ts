@@ -15,9 +15,11 @@ import {
 import { getPrecisionLabel, PRECISION_OPTIONS, type Precision } from '@/lib/catalog/data-mappings';
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
+  clipLength,
   isResultsXMetric,
   isResultsYMetric,
   type CostBasis,
+  type ResultsClip,
   type ResultsXMetric,
   type ResultsYMetric,
 } from './results-chart';
@@ -290,15 +292,18 @@ export function precisionTag(point: Pick<VideoPoint, 'results'>): string | null 
   return precision === REFERENCE_PRECISION ? null : getPrecisionLabel(precision as Precision);
 }
 
-/** The selected workload in one line: model, resolution, duration, fps, steps and mode. */
-export function workloadSummary(point: VideoPoint, stepsUnit: string): string {
+/** The selected workload in one line: model, resolution, delivered clip length, steps and mode. */
+export function workloadSummary(
+  point: VideoPoint,
+  s: { stepsUnit: string; clipLength: (clip: ResultsClip) => string },
+): string {
   const metadata = resultMetadata(point);
+  const clip = clipLength(point.frameCount, metadata.fps);
   return [
     metadata.model,
     metadata.resolution,
-    metadata.duration === null ? null : `${Number(metadata.duration.toFixed(2))} s`,
-    metadata.fps === null ? null : `${metadata.fps} fps`,
-    metadata.steps === null ? null : `${metadata.steps} ${stepsUnit}`,
+    clip && s.clipLength(clip),
+    metadata.steps === null ? null : `${metadata.steps} ${s.stepsUnit}`,
     metadata.mode?.toUpperCase(),
   ]
     .filter(Boolean)

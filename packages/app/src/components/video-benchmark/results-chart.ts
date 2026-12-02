@@ -34,11 +34,19 @@ export const COST_BASIS: Record<CostTier, { en: string; zh: string }> = {
   e: { en: 'GPU electricity', zh: 'GPU 电费' },
 };
 
-/** The clip length and frame rate every plotted deployment generates. */
+/** The clip every plotted deployment delivers. */
 export interface ResultsClip {
+  /** `frames / fps` to two decimals: 124 frames at 24 fps is 5.17 s, whatever length was requested. */
   seconds: number;
+  frames: number;
   fps: number;
 }
+
+/** A valid clip decodes to exactly the recorded frames at the recorded rate; null unless both are recorded. */
+export const clipLength = (frames: number | null, fps: number | null): ResultsClip | null =>
+  frames !== null && fps !== null && frames > 0 && fps > 0
+    ? { seconds: Number((frames / fps).toFixed(2)), frames, fps }
+    : null;
 
 export interface ResultsChartMetric {
   label: { en: string; zh: string };
@@ -203,13 +211,12 @@ export const unpriced = (
 
 /** The clip every cell generates, or null when a cell lacks it or the cells disagree. */
 export function resultsClip(cells: readonly ResultCell[]): ResultsClip | null {
-  const first = cells[0]?.metadata;
-  const seconds = first?.duration ?? null,
-    fps = first?.fps ?? null;
-  if (seconds === null || fps === null || seconds <= 0 || fps <= 0) return null;
-  // 81 frames at 16 fps is 5.0625 s; a title reads "5.06 s", as the workload line does.
-  return cells.every(({ metadata }) => metadata.duration === seconds && metadata.fps === fps)
-    ? { seconds: Number(seconds.toFixed(2)), fps }
+  const [first] = cells;
+  if (!first) return null;
+  const frames = first.point.frameCount,
+    fps = first.metadata.fps;
+  return cells.every(({ point, metadata }) => point.frameCount === frames && metadata.fps === fps)
+    ? clipLength(frames, fps)
     : null;
 }
 

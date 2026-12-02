@@ -75,6 +75,7 @@ import {
   resultsPlotSeries,
   resultsPointKey,
   stageOpenings,
+  type ResultsClip,
 } from './results-chart';
 import { optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingLine } from './scaling';
@@ -159,6 +160,8 @@ const STRINGS = {
       'They run one request at a time, with no idle time between requests.',
     ],
     stepsUnit: 'steps',
+    clipLength: ({ seconds, frames, fps }: ResultsClip) =>
+      `${seconds} s (${frames} frames at ${fps} fps)`,
     loading: 'Loading video results…',
     error: 'Could not load video results',
     retry: 'Retry',
@@ -249,6 +252,8 @@ const STRINGS = {
       '每次只处理一个请求，请求之间没有空闲时间。',
     ],
     stepsUnit: '步',
+    clipLength: ({ seconds, frames, fps }: ResultsClip) =>
+      `${seconds} s（${frames} 帧，${fps} fps）`,
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
     retry: '重试',
@@ -496,7 +501,7 @@ export default function VideoDashboard({
   const shown = (cell: ResultCell) => !hidden.has(cell.point.hardwareKey ?? '');
   const workloadLabel = useMemo(() => {
     const point = [...namedPoints, ...points].find((p) => p.id === projection.state.workload);
-    return point ? workloadSummary(point, s.stepsUnit) : null;
+    return point ? workloadSummary(point, s) : null;
   }, [projection.state.workload, points, namedPoints, s]);
   const workloadOptions = useMemo(() => {
     const byId = new Map([...points, ...namedPoints].map((p) => [p.id, p]));
@@ -509,7 +514,7 @@ export default function VideoDashboard({
       value: key,
       label:
         listed.filter((other) => other.model === model).length > 1
-          ? workloadSummary(point, s.stepsUnit)
+          ? workloadSummary(point, s)
           : modelLabel(model),
       icon: <LogoImage logo={modelLogo(model)} />,
     }));

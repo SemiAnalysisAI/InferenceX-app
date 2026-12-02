@@ -315,7 +315,7 @@ describe('VideoGenX results contract', () => {
       expect(resultProjection([], selection, [{ ...named, ...change }]).overlayCells).toEqual([]);
   });
 
-  it('offers a second approved model as a selectable workload and names it by its derived duration', () => {
+  it('offers a second approved model as a selectable workload and names it by its delivered clip length', () => {
     const identity = JSON.parse(eligible.workloadKey!);
     identity.plan.model_id = 'Wan-AI/Wan2.2-T2V-A14B-Diffusers';
     Object.assign(identity.plan.generation, { width: 832, height: 480, frame_count: 81, fps: 16 });
@@ -325,6 +325,7 @@ describe('VideoGenX results contract', () => {
       id: 'wan:c1',
       runId: '300',
       hardwareKey: 'b200',
+      frameCount: 81,
       workloadKey: JSON.stringify(identity),
     };
     const offered = resultProjection([eligible, wan], state());
@@ -333,9 +334,16 @@ describe('VideoGenX results contract', () => {
     );
     const selected = resultProjection([eligible, wan], { ...state(), workload: wan.id });
     expect(selected.cells.map((cell) => cell.point.id)).toEqual([wan.id]);
-    expect(workloadSummary(wan, 'steps')).toContain(
-      'Wan-AI/Wan2.2-T2V-A14B-Diffusers · 832×480 · 5.06 s · 16 fps',
+    const units = {
+      stepsUnit: 'steps',
+      clipLength: (clip: { seconds: number; frames: number; fps: number }) =>
+        `${clip.seconds} s | ${clip.frames} | ${clip.fps}`,
+    };
+    expect(workloadSummary(wan, units)).toContain(
+      'Wan-AI/Wan2.2-T2V-A14B-Diffusers · 832×480 · 5.06 s | 81 | 16 · ',
     );
+    // No recorded frame count: the requested duration is never shown as the delivered length.
+    expect(workloadSummary({ ...wan, frameCount: null }, units)).toContain('832×480 · 50 steps');
   });
 
   it('shows each deployment as of the selected run date and run', () => {

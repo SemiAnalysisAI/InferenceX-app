@@ -334,14 +334,15 @@ describe('resultsChartSeries', () => {
 });
 
 describe('resultsMetricLabel', () => {
-  it('names the clip a latency measures only when every plotted cell generates it', () => {
-    const plotted = cells([fast, mid, slow]);
+  it('names the delivered clip a latency measures only when every plotted cell generates it', () => {
+    // The plan requests 8 s; 124 frames at 24 fps deliver 5.17 s.
+    const plotted = cells([fast, mid, slow].map((point) => ({ ...point, frameCount: 124 })));
     const p50 = RESULTS_X_METRICS.p50;
     expect(resultsMetricLabel(p50, 'en', resultsClip(plotted))).toBe(
-      'Median time to generate one 8 s clip at 24 fps (s)',
+      'Median time to generate one 5.17 s clip at 24 fps (s)',
     );
     expect(resultsMetricLabel(p50, 'zh', resultsClip(plotted))).toBe(
-      '生成一段 8 秒、24 fps 视频的中位耗时 (s)',
+      '生成一段 5.17 秒、24 fps 视频的中位耗时 (s)',
     );
     const mixed = plotted.map((cell, i) =>
       i === 0 ? { ...cell, metadata: { ...cell.metadata, fps: 30 } } : cell,
@@ -349,12 +350,11 @@ describe('resultsMetricLabel', () => {
     expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe(
       'Median time to generate one clip (s)',
     );
-    // Wan2.2 decodes 81 frames at 16 fps.
-    const wan = plotted.map((cell) => ({
+    const unrecorded = plotted.map((cell) => ({
       ...cell,
-      metadata: { ...cell.metadata, duration: 5.0625, fps: 16 },
+      point: { ...cell.point, frameCount: null },
     }));
-    expect(resultsClip(wan)).toEqual({ seconds: 5.06, fps: 16 });
+    expect(resultsClip(unrecorded)).toBeNull();
   });
 
   it('names the dollar of the selected tier on a cost metric and leaves the others alone', () => {
