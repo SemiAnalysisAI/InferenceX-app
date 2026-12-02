@@ -117,9 +117,9 @@ link still opens that view for locked visitors.
   Benchmark Config keeps Model, Scenario and Precision in view; Chart Config, Run context and
   Compare history fold into "More chart controls" exactly as on `/infx/inference`. Under `md`
   the view tabs stay one underline row with short names (Energy, Power, Breakdown, Over Time)
-  that fits 390 px without scrolling, and each Chart Config cell is a full-width select whose
-  trigger shows only the short option label; the option's hover hint is the muted second line
-  of its dropdown item. On Run context, Changelog sits at the far right as on `/infx/inference`.
+  that fits 390 px without scrolling, and each Chart Config cell is the shared full-width
+  native select (`SegmentedToggle variant="select"`), whose options read "label — hint"
+  (`segmentedSelectOptionLabel`). On Run context, Changelog sits at the far right as on `/infx/inference`.
 - Over Time end labels and Load swings rows name the GPU and concurrency. When two drawn
   traces would still read the same, they add the framework, then the parallelism, then the
   GPU count, only where those differ (`traceDistinctions`): H200 vLLM at TP8 and TP4 read
