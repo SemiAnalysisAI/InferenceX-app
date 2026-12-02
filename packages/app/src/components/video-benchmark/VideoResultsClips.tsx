@@ -21,6 +21,7 @@ import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { cn } from '@/lib/shared/utils';
 import {
   compareConfigs,
+  configEngine,
   configId,
   defaultPairing,
   mayHaveClips,
@@ -200,6 +201,8 @@ export interface VideoResultsClipsProps {
   openings?: readonly VideoPoint[];
   /** Points the chart draws; `r_clip` plays one of them. */
   drawn?: readonly VideoPoint[];
+  /** Each shown precision's own opening per hardware, which the Compare row also offers. */
+  precisionOpenings?: readonly VideoPoint[];
   /** Every deployment of the workload, where a lossy subject finds its lossless twin. */
   deployments?: readonly VideoPoint[];
   /** Each hardware's official stage opening, which a subject from `unofficialRun` falls back to. */
@@ -287,6 +290,7 @@ export default function VideoResultsClips({
   points,
   openings,
   drawn = NO_POINTS,
+  precisionOpenings = NO_POINTS,
   deployments = NO_POINTS,
   officialOpenings = NO_POINTS,
   colorFor,
@@ -672,17 +676,20 @@ export default function VideoResultsClips({
             empty: s.noTwin,
           };
   // The Compare row and its pairing follow the reader's pick at once, not the held pair.
-  const configs = compareConfigs(opening, drawn, unofficialRun);
+  const configs = compareConfigs(opening, drawn, unofficialRun, precisionOpenings);
   const nextHardware = next.subject?.point.hardwareKey ?? '';
   const active = next.subject && configId(next.subject.point, unofficialRun);
-  const configLabel = (p: VideoPoint) =>
-    [
+  const configLabel = (p: VideoPoint) => {
+    const engine = configEngine(p, opening, unofficialRun);
+    return [
       hardwareLabel(p.hardwareKey ?? ''),
       variantLabel(p),
+      engine && engineLabel(engine),
       !diagnostic && unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
     ]
       .filter(Boolean)
       .join(' · ');
+  };
   const pickConfig = (p: VideoPoint) => {
     track('video_results_compare_selected', {
       subject: configId(p, unofficialRun),
