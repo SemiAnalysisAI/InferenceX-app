@@ -1130,8 +1130,9 @@ other: `tiers` lists one `{ precision, rows, margin }` per shown precision with 
 the deployment its line joins at that count; in Best mode (`gpus: null`) it ranks its
 best deployment. Within a tier, order is the better value (values within a relative 1e-9
 tie), then fewer GPUs, then the earlier run, then hardware and engine order. Named-run
-rows carry `wouldPlace`, 1 + the official rows of their tier strictly ahead, and never
-move an official rank. A tier's `margin` is how far its #1 leads its #2, as a fraction of
+rows carry `wouldPlace`, 1 + the official rows of their tier that this order puts ahead of
+them (an official row they tie in full stays ahead), and never move an official rank.
+A tier's `margin` is how far its #1 leads its #2, as a fraction of
 #2, and null with fewer than two official rows. `gpuCounts` covers every tier. Each
 `unranked` entry has a `reason`:
 `no-price`, `no-run-at-count`, `no-value` or `no-run`. Every video-second is a decoded
@@ -1146,7 +1147,7 @@ MiniMax-H3 entry counts one transformer pass per denoising step, without
 classifier-free guidance, the text encoder or the VAE, so a deployment that skips work
 this count includes can pass 100% of its limit.
 
-中文：`raceBoard` 与 `/vgx` 排行榜共用同一个纯函数，按 `r_y` 指标排名。条目即图表中的无损曲线，每种硬件、精度和运行通道一条。每种硬件只排一个引擎：BF16 胜者的引擎（没有 BF16 时取第一种已显示精度胜者的引擎），或 `r_engine` 指定的引擎；在每种精度下，该硬件的条目是这个引擎在该精度下延迟前沿面积最大的 runtime，没有则不列。有损优化不参与排名。不同精度互不排名：每种已显示的精度只要有行，就在 `tiers` 中占一项 `{ precision, rows, margin }`，`bf16` 排在最前；名次在每个精度档内都从 1 开始，因此更快的 `fp8` 行不会占用 `bf16` 的名次。若指定运行让另一种精度显示出来，只会为该精度新增一个精度档。指定 `r_race_gpus` 时，每个条目取其曲线在该 GPU 数下连接的部署；「最优」模式（`gpus: null`）下取其最好的部署。在同一精度档内，排序依次比较数值优劣（相对差在 1e-9 以内视为并列）、GPU 数（少者在前）、运行时间（早者在前），最后按硬件和引擎顺序。指定运行的行带有 `wouldPlace`，即 1 + 同一精度档中严格领先它的正式行数，不改变正式排名。每个精度档的 `margin` 表示该档第 1 名领先第 2 名的幅度，按第 2 名数值的比例计算；正式行不足两行时为 null。`gpuCounts` 涵盖所有精度档。每个 `unranked` 条目带有 `reason`：`no-price`、`no-run-at-count`、`no-value` 或 `no-run`。所有视频秒数都是解码输出时长，不使用请求时长：交互性为视频秒数 ÷ 中位延迟，以实时速度的倍数表示；每 GPU 小时视频秒数在并发为 1（一次只处理一个请求）时测得，不代表批处理吞吐量。能耗仅计 GPU 板卡。每行带有自身的 `gpus` 和 `precision`；成本行另带 `dollarsPerGpuHour`，即该数值所依据的 TCO 单价。交互性下的 BF16 正式行带有 `limit` = 解码视频秒数 × 该行 GPU 数 × BF16 稠密算力峰值 ÷（`transformerPflopPerClip` × 1000）；没有 FLOPs 条目或规格峰值时为 null，其他精度的行没有上限。MiniMax-H3 的 172.5 PFLOP 按每个去噪步一次 transformer 前向计算，不含 classifier-free guidance、文本编码器和 VAE，因此跳过了已计入计算的部署可能超过其上限的 100%。
+中文：`raceBoard` 与 `/vgx` 排行榜共用同一个纯函数，按 `r_y` 指标排名。条目即图表中的无损曲线，每种硬件、精度和运行通道一条。每种硬件只排一个引擎：BF16 胜者的引擎（没有 BF16 时取第一种已显示精度胜者的引擎），或 `r_engine` 指定的引擎；在每种精度下，该硬件的条目是这个引擎在该精度下延迟前沿面积最大的 runtime，没有则不列。有损优化不参与排名。不同精度互不排名：每种已显示的精度只要有行，就在 `tiers` 中占一项 `{ precision, rows, margin }`，`bf16` 排在最前；名次在每个精度档内都从 1 开始，因此更快的 `fp8` 行不会占用 `bf16` 的名次。若指定运行让另一种精度显示出来，只会为该精度新增一个精度档。指定 `r_race_gpus` 时，每个条目取其曲线在该 GPU 数下连接的部署；「最优」模式（`gpus: null`）下取其最好的部署。在同一精度档内，排序依次比较数值优劣（相对差在 1e-9 以内视为并列）、GPU 数（少者在前）、运行时间（早者在前），最后按硬件和引擎顺序。指定运行的行带有 `wouldPlace`，即 1 + 同一精度档中按上述顺序排在它之前的正式行数（与正式行完全并列时正式行在前），不改变正式排名。每个精度档的 `margin` 表示该档第 1 名领先第 2 名的幅度，按第 2 名数值的比例计算；正式行不足两行时为 null。`gpuCounts` 涵盖所有精度档。每个 `unranked` 条目带有 `reason`：`no-price`、`no-run-at-count`、`no-value` 或 `no-run`。所有视频秒数都是解码输出时长，不使用请求时长：交互性为视频秒数 ÷ 中位延迟，以实时速度的倍数表示；每 GPU 小时视频秒数在并发为 1（一次只处理一个请求）时测得，不代表批处理吞吐量。能耗仅计 GPU 板卡。每行带有自身的 `gpus` 和 `precision`；成本行另带 `dollarsPerGpuHour`，即该数值所依据的 TCO 单价。交互性下的 BF16 正式行带有 `limit` = 解码视频秒数 × 该行 GPU 数 × BF16 稠密算力峰值 ÷（`transformerPflopPerClip` × 1000）；没有 FLOPs 条目或规格峰值时为 null，其他精度的行没有上限。MiniMax-H3 的 172.5 PFLOP 按每个去噪步一次 transformer 前向计算，不含 classifier-free guidance、文本编码器和 VAE，因此跳过了已计入计算的部署可能超过其上限的 100%。
 
 `cells` carries the source point, per-clip/frame energy, P95 only with 20 complete
 request samples, deadline metrics and both cost bases.

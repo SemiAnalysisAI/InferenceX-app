@@ -618,7 +618,8 @@ cuts none. The chart draws one lossless line per hardware, precision and run
 channel, so #2 is always another chip. A `?unofficialrun=` row keeps its GPU count and is
 marked unofficial ("SGLang · 16 GPU · unofficial", only the last word in the overlay colour),
 since in Best mode it may rank on more GPUs than the official #1. It says
-where it would place among the official rows of its tier and never moves an official rank.
+where it would place among the official rows of its tier, by the order that ranks them and
+behind an official row it ties in full, and never moves an official rank.
 Entries without a row are listed muted as not ranked, one per hardware, precision and run
 channel, naming their precision as the pills
 do, with the reason: no published price for the tier, no run at the selected count, no valid
@@ -673,7 +674,7 @@ for Best), `video_results_race_started` (`gpu_count`) and `video_results_race_ro
 
 各行跟随「精度」控件，每种已显示的精度各成一个精度档，单独排名。目前还没有评分能比较 FP8 视频和对应的 BF16 视频，因此更快的 FP8 行不会占用 BF16 的名次：FP8 在 BF16 旁边另行排名，名次从 1 开始，有自己的第 1 名和领先幅度。BF16 排在最前，其余精度档按「精度」控件的顺序排列。其他精度的 `?unofficialrun=` 运行会让该精度的精度档显示出来，但不会在其他精度档中新增或改变任何行。
 
-排行榜在图表的图例位置取代图例中的硬件行，位于图例的开关和说明上方。宽度不小于 1024 px 时，共享的图表容器把这一栏固定为绘图区的高度，超出部分在栏内滚动；在 /vgx 上这一栏改为随内容增高（`results.module.css`，作用于容器中 `data-slot="chart-legend-frame"` 的节点），各行和开关全部可见，排行榜比绘图区高时图表所在的一行随之增高。固定数据点后，详情面板取代这一栏，高度仍与绘图区一致。每个精度档自成一个列表；图表的系列标签写明精度时，列表以该精度为标题（如「FP8」），因此只显示 BF16 时仍是一个没有标题的列表。每行列出名次、颜色、硬件、引擎和 GPU 数、数值和一条进度条；每个精度档的第 1 名以底色突出，并另起一行写明它对本档第 2 名的领先幅度（如「比第 2 名快 43%」，不足 1% 时为「与第 2 名持平」）。引擎、GPU 数和非官方标记放得下时与硬件名同行，栏宽不够时折到硬件名下方，只在各项之间换行，手机上也不会被截断。图表在每种硬件、精度和运行通道下只画一条无损曲线，因此第 2 名总是另一种芯片。`?unofficialrun=` 指定运行的行保留 GPU 数并标为非官方（如「SGLang · 16 张 GPU · 非官方」，只有「非官方」使用叠加运行的颜色），因为「最优」下它排名所用的 GPU 数可能多于正式第 1 名；它只写出自己在本精度档正式行中可排第几名，不改变正式排名。没有排名的条目以浅色列为未排名，每种硬件、精度和运行通道一条，像系列标签一样写明精度，并注明原因：该成本层级没有公开价格、所选 GPU 数下没有运行、没有有效测量（例如功率无效时的能耗），或没有匹配的运行。在 BF16 下有名次的芯片，如果其 FP8 部署没有数值，仍会在 FP8 下列为未排名。缺失的数值不会按 0 参与排名。交互性的进度条从 0 到实时速度，其他指标在各精度档间共用一个取整的刻度。
+排行榜在图表的图例位置取代图例中的硬件行，位于图例的开关和说明上方。宽度不小于 1024 px 时，共享的图表容器把这一栏固定为绘图区的高度，超出部分在栏内滚动；在 /vgx 上这一栏改为随内容增高（`results.module.css`，作用于容器中 `data-slot="chart-legend-frame"` 的节点），各行和开关全部可见，排行榜比绘图区高时图表所在的一行随之增高。固定数据点后，详情面板取代这一栏，高度仍与绘图区一致。每个精度档自成一个列表；图表的系列标签写明精度时，列表以该精度为标题（如「FP8」），因此只显示 BF16 时仍是一个没有标题的列表。每行列出名次、颜色、硬件、引擎和 GPU 数、数值和一条进度条；每个精度档的第 1 名以底色突出，并另起一行写明它对本档第 2 名的领先幅度（如「比第 2 名快 43%」，不足 1% 时为「与第 2 名持平」）。引擎、GPU 数和非官方标记放得下时与硬件名同行，栏宽不够时折到硬件名下方，只在各项之间换行，手机上也不会被截断。图表在每种硬件、精度和运行通道下只画一条无损曲线，因此第 2 名总是另一种芯片。`?unofficialrun=` 指定运行的行保留 GPU 数并标为非官方（如「SGLang · 16 张 GPU · 非官方」，只有「非官方」使用叠加运行的颜色），因为「最优」下它排名所用的 GPU 数可能多于正式第 1 名；它只写出自己在本精度档正式行中可排第几名，排序规则与正式行相同，与正式行完全并列时排在其后，不改变正式排名。没有排名的条目以浅色列为未排名，每种硬件、精度和运行通道一条，像系列标签一样写明精度，并注明原因：该成本层级没有公开价格、所选 GPU 数下没有运行、没有有效测量（例如功率无效时的能耗），或没有匹配的运行。在 BF16 下有名次的芯片，如果其 FP8 部署没有数值，仍会在 FP8 下列为未排名。缺失的数值不会按 0 参与排名。交互性的进度条从 0 到实时速度，其他指标在各精度档间共用一个取整的刻度。
 
 图表保持简洁：只有每个精度档第 1 名的曲线带有系列标签，悬停或选中某一行时其他曲线变淡。悬停某行会突出其曲线，并圈出它排名所用的部署，系列标签不会遮住这个圆圈。点击某行或某个数据点即选中该行（`r_race_row`，与对比区的参数一样只是页面状态；找不到对应行的值不选中任何行，但会保留在链接中，因此当它指向指定运行的行时，该行会在运行加载完成后被选中），点击数据点仍会固定其详情面板并播放其视频。在交互性下，被悬停或选中的正式行还会以本行颜色画出算力上限虚线，并标注「算力上限 0.539×（计算值）」。手机上轻点一行会在其下方展开该行的数值，而不是悬停。
 

@@ -260,7 +260,7 @@ const seriesRuntime = (cell: ResultCell) => ({
 const TIE = 1e-9;
 
 /** How far `a` is ahead of `b` on a metric with this direction; 0 when they tie. */
-export function aheadBy(better: ResultsChartMetric['better'], a: number, b: number): number {
+function aheadBy(better: ResultsChartMetric['better'], a: number, b: number): number {
   const gap = better === 'higher' ? a - b : b - a;
   return Math.abs(gap) > TIE * Math.max(Math.abs(a), Math.abs(b)) ? gap : 0;
 }

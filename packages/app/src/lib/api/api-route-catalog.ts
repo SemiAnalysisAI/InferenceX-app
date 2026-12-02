@@ -1609,7 +1609,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: '9ad708c09fca7a9696e6ffc58a644822a800757a35a7de1fc24fbc249053f9e4',
+    sourceSha256: 'ce4804b5c4bcbb55b8a7b54b41967d924875f7df62ff15b5543963704d0f460d',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
@@ -1617,7 +1617,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/race-board.ts',
-    sourceSha256: 'cf5ef644e61f6227858f01c91b02da72fe34474d70a21fbfce6e9636558104b1',
+    sourceSha256: '07b5d8d1732827e16be8de874d4a3dc7e31de46cf4c02d0f731ceff26e8502f8',
     reviewArea: {
       en: 'VideoGenX race board: the r_y metric and r_race_gpus count it ranks at, each entry’s deployment choice, the precision tiers that rank apart, ranking and tie rules, each tier’s margin of #1 over #2, unranked reasons, the named run’s would-place rows, and the computed chip limit with its transformer FLOPs table.',
       zh: 'VideoGenX 排行榜：排名所依据的 r_y 指标与 r_race_gpus GPU 数、各条目的部署选择、分别排名的各精度档、排名与并列规则、各精度档第 1 名对第 2 名的领先幅度、未排名原因、指定运行的预计名次，以及计算得出的算力上限及其 transformer FLOPs 表。',

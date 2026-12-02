@@ -163,8 +163,18 @@ describe('resultsRaceBoard', () => {
     const points = [deployment('3', 'b200', 3, 808, 151), deployment('4', 'b200', 4, 606, 151)];
     const rent = { costTier: 'r' as const, ...at('centsPerVideoSecond') };
     expect(raceRows(board(points, rent))[0].gpus).toBe(3);
-    // A named run that ties #1 would take its place.
+    // A named run that ties #1 on fewer GPUs would take its place.
     const tie = board([points[1]], rent, [{ ...points[0], runId: '200' }]);
     expect(ranking(tie)).toEqual(['bf16: b200:na-overlay →1, b200:na 1']);
+    // Named rows that tie an official row place as official runs would: ahead of it on fewer GPUs,
+    // behind it on more, and behind it when nothing separates them.
+    const level = [
+      named('h100', 40, { participating: 2 }),
+      named('a100', 40, { participating: 4 }),
+      named('mi355x', 40),
+    ];
+    expect(ranking(board([deployment('b200', 'b200', 4, 40, 151)], {}, level))).toEqual([
+      'bf16: h100:na-overlay →1, b200:na 1, a100:na-overlay →2, mi355x:na-overlay →2',
+    ]);
   });
 });

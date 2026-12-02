@@ -7,7 +7,6 @@ import { isLossy } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import type { ResultCell, ResultsState } from './results';
 import {
-  aheadBy,
   boardOrder,
   clipSeconds,
   RESULTS_Y_METRICS,
@@ -88,7 +87,10 @@ export interface RaceRow extends RaceEntry {
   gpus: number;
   /** 1-based among the official rows of its tier; null on the named run's rows. */
   rank: number | null;
-  /** A named run's row only: 1 + the official rows of its tier strictly ahead of it. */
+  /**
+   * A named run's row only: 1 + the official rows of its tier that rank ahead of it, in the order
+   * official rows rank each other. An official row it ties in full stays ahead.
+   */
   wouldPlace: number | null;
   value: number;
   /** Interactivity on official BF16 rows only: the chip limit at the row's GPU count, × real time. */
@@ -262,8 +264,9 @@ export function resultsRaceBoard(
         .toSorted(byRank)
         .map((candidate) => ({
           ...row(candidate),
-          wouldPlace:
-            1 + ranked.filter(({ value }) => aheadBy(better, value, candidate.value) > 0).length,
+          // The rank the run would take as an official one: `byRank` also orders a tied value,
+          // and puts the official row first when nothing else does.
+          wouldPlace: 1 + ranked.filter((placed) => byRank(placed, candidate) < 0).length,
         }));
       // Best first, so each goes after the named rows already placed ahead of it.
       for (const [index, item] of named.entries())
