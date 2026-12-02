@@ -224,7 +224,7 @@ import {
   useSetPowerXActivePoint,
   type PowerXActivePointUpdate,
 } from '@/components/inference/ui/powerx-surface';
-import { POWER_PERCENT_TDP_METRIC } from '@/components/inference/powerx/powerx-views';
+import { powerXShowsHeadroom } from '@/components/inference/powerx/powerx-views';
 import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
@@ -639,6 +639,7 @@ const ScatterGraph = React.memo(
       showFrameworkLabel,
       showParetoFrontier,
       paretoFrontierPlayful,
+      powerCompare,
       powerRole,
     } = useInferenceDisplay();
     const {
@@ -695,7 +696,7 @@ const ScatterGraph = React.memo(
     const powerXSurface = usePowerXSurface();
     const powerLabelStyle: PowerBasisLabelStyle = powerXSurface ? 'count' : 'basis';
     // PowerX, Power draw as % of TDP: shade each chip's headroom from its P90 draw to 100 %.
-    const headroomShading = powerXSurface && selectedYAxisMetric === POWER_PERCENT_TDP_METRIC;
+    const headroomShading = powerXSurface && powerXShowsHeadroom(selectedYAxisMetric, powerCompare);
     const featureGateUnlocked = useFeatureGate();
     // View PowerX opens the PowerX telemetry dialog; on PowerX itself the page is already that.
     const showPowerTelemetry =
