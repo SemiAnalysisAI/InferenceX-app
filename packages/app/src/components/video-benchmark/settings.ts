@@ -1,5 +1,5 @@
 import { allocatedGpus } from './allocation';
-import { at, rows, text, type Bundle, type Json } from './bundle';
+import { at, number, rows, text, type Bundle, type Json } from './bundle';
 import type { VideoPoint } from './metrics';
 import type { ServingCell } from './serving';
 
@@ -12,6 +12,12 @@ export type SettingValue =
   | { state: 'recorded'; value: string | number | boolean | readonly string[] }
   | { state: 'unset' }
   | { state: 'unrecorded' };
+
+interface LaunchSource {
+  block: string[];
+  flags: string[];
+  server?: string;
+}
 
 /** How a launch setting is recorded: the producer's deployment block, the launch flags, the server record. */
 const LAUNCH = {
@@ -44,7 +50,21 @@ const LAUNCH = {
     flags: ['--dit-cpu-offload'],
     server: 'dit_cpu_offload',
   },
-} satisfies Record<string, { block: string[]; flags: string[]; server?: string }>;
+} satisfies Record<string, LaunchSource>;
+
+/**
+ * Launch settings the deployment diff does not list yet; adding one to LAUNCH also needs its name
+ * in the clip readout.
+ */
+const STAGE_LAUNCH = {
+  vae_parallel_mode: { block: ['vae_parallel_mode'], flags: ['--vae-parallel-mode'] },
+  text_encoder_tp: { block: ['text_encoder_tp_size'], flags: ['--text-encoder-tp-size'] },
+  encoder_parallel: {
+    block: ['encoder_parallel'],
+    flags: ['--encoder-parallel'],
+    server: 'encoder_parallel',
+  },
+} satisfies Record<string, LaunchSource>;
 
 /** The producer records none of these: no artifact names a compute, text-encoder or VAE dtype. */
 const NEVER_RECORDED = ['compute_precision', 'text_encoder_precision', 'vae_precision'] as const;
@@ -96,13 +116,15 @@ function flagValue(argv: readonly string[], flags: readonly string[]): SettingVa
   return { state: 'unset' };
 }
 
-function launchSetting(spec: Json, id: keyof typeof LAUNCH): SettingValue {
-  const source: { block: string[]; flags: string[]; server?: string } = LAUNCH[id];
+/** The server command line a cell's spec records, token by token; empty before it was recorded. */
+export const launchArgv = (spec: Json): string[] => rows(at(spec, 'baseline', 'argv')).map(text);
+
+function launchSetting(spec: Json, source: LaunchSource): SettingValue {
   const key = source.block.at(-1)!;
   const block = at(spec, 'deployment', ...source.block.slice(0, -1));
   if (block !== null && typeof block === 'object' && !Array.isArray(block) && key in block)
     return block[key] === null ? { state: 'unset' } : recorded(block[key]);
-  const argv = rows(at(spec, 'baseline', 'argv')).map(text);
+  const argv = launchArgv(spec);
   if (argv.length > 0) return flagValue(argv, source.flags);
   return source.server === undefined ? UNRECORDED : recorded(at(spec, 'server', source.server));
 }
@@ -131,7 +153,7 @@ export function deploymentSettings(
   const optimizations = at(cell.run, 'configuration', 'optimizations');
   const launch = (id: keyof typeof LAUNCH): DeploymentSetting => ({
     id,
-    value: launchSetting(cell.spec, id),
+    value: launchSetting(cell.spec, LAUNCH[id]),
   });
   return [
     fact('gpus', point.participating),
@@ -164,6 +186,94 @@ export function deploymentSettings(
     fact('cluster', at(aggregate, 'cluster')),
     { id: 'hosts', value: hosts.length > 0 ? { state: 'recorded', value: hosts } : UNRECORDED },
     fact('client_build', at(cell.run, 'configuration', 'client_source_sha256')),
+  ];
+}
+
+export interface GpuLayout {
+  /** CFG-parallel branches; null when the launch set none or the artifact records none. */
+  cfg: number | null;
+  /** The factors the launch set, multiplied; null when one of the four is unrecorded. */
+  product: number | null;
+  /** GPUs serving one request, which a complete layout multiplies to. */
+  gpus: number | null;
+}
+
+const GPU_FACTORS: readonly SettingId[] = [
+  'tensor_parallel',
+  'cfg_parallel',
+  'sequence_parallel',
+  'ring',
+];
+
+/** How a cell's GPU factors account for its GPUs. A factor the launch left unset is left out, never assumed. */
+export function gpuLayout(settings: readonly DeploymentSetting[]): GpuLayout {
+  const value = (id: SettingId) => settings.find((setting) => setting.id === id)?.value;
+  const count = (id: SettingId) => {
+    const found = value(id);
+    return found?.state === 'recorded' && typeof found.value === 'number' ? found.value : null;
+  };
+  const factors = GPU_FACTORS.map((id) => (value(id)?.state === 'unset' ? 1 : count(id)));
+  return {
+    cfg: count('cfg_parallel'),
+    product: factors.reduce<number | null>(
+      (product, factor) => (product === null || factor === null ? null : product * factor),
+      1,
+    ),
+    gpus: count('gpus'),
+  };
+}
+
+/** Where a cell's run record keeps each workload and client setting. */
+const RUN = {
+  model_revision: ['plan', 'model_revision'],
+  frames: ['plan', 'generation', 'frame_count'],
+  fps: ['plan', 'generation', 'fps'],
+  steps: ['plan', 'generation', 'num_inference_steps'],
+  guidance: ['plan', 'generation', 'guidance_scale'],
+  guidance_2: ['plan', 'generation', 'guidance_scale_2'],
+  flow_shift: ['plan', 'generation', 'flow_shift'],
+  rng_policy: ['plan', 'fairness', 'reference_identity', 'rng_policy'],
+  warmup_runs: ['plan', 'warmup_runs'],
+  identity_verification: ['configuration', 'identity_verification'],
+  request_timeout: ['configuration', 'limits', 'attempt_timeout_seconds'],
+  socket_timeout: ['configuration', 'limits', 'socket_timeout_seconds'],
+  poll_interval: ['configuration', 'limits', 'poll_interval_seconds'],
+  media_limit: ['configuration', 'limits', 'max_media_bytes'],
+} satisfies Record<string, string[]>;
+
+export type RunSettingId = keyof typeof STAGE_LAUNCH | keyof typeof RUN | 'resolution' | 'seeds';
+
+export interface RunSetting {
+  id: RunSettingId;
+  value: SettingValue;
+}
+
+/**
+ * The rest of one cell's record: how its launch split the VAE and text-encoder stages, what its
+ * run generated and how its client was limited. Nothing falls back to a default.
+ */
+export function runSettings(cell: Pick<ServingCell, 'spec' | 'run'>): RunSetting[] {
+  const width = number(at(cell.run, 'plan', 'generation', 'width'));
+  const height = number(at(cell.run, 'plan', 'generation', 'height'));
+  const seeds = [
+    ...new Set(
+      rows(at(cell.run, 'plan', 'cases')).flatMap((item) => number(at(item, 'seed')) ?? []),
+    ),
+  ].map(String);
+  return [
+    ...Object.entries(STAGE_LAUNCH).map(([id, source]) => ({
+      id: id as keyof typeof STAGE_LAUNCH,
+      value: launchSetting(cell.spec, source),
+    })),
+    {
+      id: 'resolution',
+      value: recorded(width !== null && height !== null ? `${width}×${height}` : null),
+    },
+    { id: 'seeds', value: seeds.length > 0 ? { state: 'recorded', value: seeds } : UNRECORDED },
+    ...Object.entries(RUN).map(([id, path]) => ({
+      id: id as keyof typeof RUN,
+      value: recorded(at(cell.run, ...path)),
+    })),
   ];
 }
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import type { Json } from './bundle';
-import { deploymentSettings, settingsDiff, type SettingId } from './settings';
+import {
+  deploymentSettings,
+  gpuLayout,
+  runSettings,
+  settingsDiff,
+  type SettingId,
+} from './settings';
 
 // Values of three published B200 Wan2.2 cells (runs 43669876970 and 46122791984), cut down to the
 // fields the settings read.
@@ -26,6 +32,7 @@ const BF16 = {
 };
 const bf16x2: Recorded = { ...BF16, gpus: 2, usp: 1, host: 'im-b200-c003' };
 const bf16x4: Recorded = { ...BF16, gpus: 4, usp: 2, host: 'im-b200-c001' };
+const bf16x8: Recorded = { ...BF16, gpus: 8, usp: 4, host: 'im-b200-c002' };
 const fp8x4: Recorded = {
   run: '46122791984',
   date: '2026-11-28',
@@ -168,5 +175,138 @@ describe('deployment settings', () => {
     expect(valueOf(declared, 'ring')).toEqual({ state: 'unset' });
     // A key the block omits still reads from the launch flags.
     expect(valueOf(declared, 'vae_patch_parallel')).toEqual(recorded(4));
+  });
+
+  it('accounts for all 8 GPUs of a Wan2.2 cell once its CFG-parallel flag is read', () => {
+    const list = settings(bf16x8);
+    expect(valueOf(list, 'tensor_parallel')).toEqual(recorded(1));
+    expect(valueOf(list, 'cfg_parallel')).toEqual(recorded(2));
+    expect(valueOf(list, 'sequence_parallel')).toEqual(recorded(4));
+    expect(gpuLayout(list)).toEqual({ cfg: 2, product: 8, gpus: 8 });
+    // The server record alone names TP and Ulysses: 1 × 4 is not claimed as the whole layout.
+    const bare = settings({
+      ...bf16x8,
+      spec: {
+        gpu_uuids: Array.from({ length: 8 }, (_, index) => `GPU-${index}`),
+        server: { tp_size: 1, ulysses_degree: 4 },
+      },
+    });
+    expect(gpuLayout(bare)).toEqual({ cfg: null, product: null, gpus: 8 });
+  });
+});
+
+// The run record of that 8-GPU cell (artifact 14145429596), cut down to what the settings read.
+const WAN_RUN: Json = {
+  plan: {
+    cases: [11, 23, 37, 53, 111, 11, 23].map((seed) => ({ case_id: `drum-taps-s${seed}`, seed })),
+    generation: {
+      boundary_ratio: 0.875,
+      flow_shift: 12,
+      fps: 16,
+      frame_count: 81,
+      guidance_scale: 4,
+      guidance_scale_2: 3,
+      height: 480,
+      num_inference_steps: 40,
+      width: 832,
+    },
+    model_revision: '5be7df9619b54f4e2667b2755bc6a756675b5cd7',
+    warmup_runs: 1,
+  },
+  configuration: {
+    identity_verification: 'operator_declared',
+    limits: {
+      attempt_timeout_seconds: 900,
+      max_media_bytes: 536870912,
+      poll_interval_seconds: 0.1,
+      socket_timeout_seconds: 30,
+    },
+  },
+};
+// The launch of the published 8-GPU MI355X MiniMax-H3 cell (run 42764611392).
+const H3_ARGV = [
+  'vllm',
+  'serve',
+  '/logs/video/server/model-view',
+  '--omni',
+  '--num-gpus',
+  '8',
+  '--tensor-parallel-size',
+  '1',
+  '--usp',
+  '8',
+  '--ring',
+  '1',
+  '--text-encoder-tp-size',
+  '8',
+  '--vae-patch-parallel-size',
+  '8',
+  '--vae-parallel-mode',
+  'tile',
+  '--vae-use-tiling',
+  '--diffusion-attention-backend',
+  'FLASH_ATTN',
+];
+/** The VAE and text-encoder split of a spec: the first three run settings. */
+const stage = (spec: Json) =>
+  Object.fromEntries(
+    runSettings({ spec, run: null })
+      .slice(0, 3)
+      .map(({ id, value }) => [id, value]),
+  );
+const UNSET = { state: 'unset' };
+const UNRECORDED = { state: 'unrecorded' };
+
+describe('run settings', () => {
+  it('reads what the run generated and how its client was limited, with no defaults', () => {
+    expect(runSettings({ spec: { baseline: { argv: argv(bf16x8) } }, run: WAN_RUN })).toEqual([
+      { id: 'vae_parallel_mode', value: UNSET },
+      { id: 'text_encoder_tp', value: UNSET },
+      { id: 'encoder_parallel', value: UNSET },
+      { id: 'resolution', value: recorded('832×480') },
+      { id: 'seeds', value: recorded(['11', '23', '37', '53', '111']) },
+      { id: 'model_revision', value: recorded('5be7df9619b54f4e2667b2755bc6a756675b5cd7') },
+      { id: 'frames', value: recorded(81) },
+      { id: 'fps', value: recorded(16) },
+      { id: 'steps', value: recorded(40) },
+      { id: 'guidance', value: recorded(4) },
+      { id: 'guidance_2', value: recorded(3) },
+      { id: 'flow_shift', value: recorded(12) },
+      // Wan2.2 plans name no RNG policy.
+      { id: 'rng_policy', value: UNRECORDED },
+      { id: 'warmup_runs', value: recorded(1) },
+      { id: 'identity_verification', value: recorded('operator_declared') },
+      { id: 'request_timeout', value: recorded(900) },
+      { id: 'socket_timeout', value: recorded(30) },
+      { id: 'poll_interval', value: recorded(0.1) },
+      { id: 'media_limit', value: recorded(536870912) },
+    ]);
+  });
+
+  it('prefers the deployment block for the stage split and leaves an absent value unrecorded', () => {
+    expect(stage({ baseline: { argv: H3_ARGV } })).toEqual({
+      vae_parallel_mode: recorded('tile'),
+      text_encoder_tp: recorded(8),
+      encoder_parallel: UNSET,
+    });
+    expect(
+      stage({
+        baseline: { argv: H3_ARGV },
+        deployment: { text_encoder_tp_size: 4, vae_parallel_mode: null },
+      }),
+    ).toEqual({
+      vae_parallel_mode: UNSET,
+      text_encoder_tp: recorded(4),
+      encoder_parallel: UNSET,
+    });
+    // SGLang's server record names the encoder split; nothing names the other two.
+    expect(stage({ server: { tp_size: 2, ulysses_degree: 4, encoder_parallel: 'auto' } })).toEqual({
+      vae_parallel_mode: UNRECORDED,
+      text_encoder_tp: UNRECORDED,
+      encoder_parallel: recorded('auto'),
+    });
+    expect(runSettings({ spec: null, run: null }).map(({ value }) => value.state)).toEqual(
+      Array.from({ length: 19 }, () => 'unrecorded'),
+    );
   });
 });
