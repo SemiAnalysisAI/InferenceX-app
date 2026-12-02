@@ -4,7 +4,7 @@ import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import {
   type DrafterVariant,
   scenarioToIslOsl,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 
 import { trendMetricDependencies } from '@/components/inference/hooks/interpolated-trend-core';
@@ -72,7 +72,7 @@ export function useFrontierHistory({
     selectedScenario === Scenario.AgenticTraces ? { benchmarkType: 'agentic_traces' } : undefined,
   );
   const data = useMemo(
-    () => allData?.filter((row) => specMethodInDrafterVariant(drafter, row.spec_method)),
+    () => allData?.filter((row) => rowInDrafterVariant(drafter, row.spec_method, row.framework)),
     [allData, drafter],
   );
   const metricKey = resolveMetricConfigKey(selectedYAxisMetric).slice(2) as YAxisMetricKey;

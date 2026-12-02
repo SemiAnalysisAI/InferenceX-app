@@ -7,7 +7,7 @@ import { useCallback, useMemo } from 'react';
 import {
   DB_MODEL_TO_DISPLAY,
   type DrafterVariant,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 
 import type { HardwareConfig } from '@/components/inference/types';
@@ -183,7 +183,7 @@ export function useThroughputData(
     };
 
     const onDrafterGraph = (row: BenchmarkRow) =>
-      specMethodInDrafterVariant(drafter, row.spec_method);
+      rowInDrafterVariant(drafter, row.spec_method, row.framework);
     const official = buildGpuGroups<GroupMeta>(allRows.filter(onDrafterGraph), {
       ...shared,
       classify: (hwKey, row) => ({

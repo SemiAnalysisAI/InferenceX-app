@@ -1,4 +1,4 @@
-import { specMethodInDrafterVariant } from '@semianalysisai/inferencex-constants';
+import { rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
@@ -27,7 +27,7 @@ export async function loadBenchmarks(query: BenchmarkRequestParams): Promise<Ben
   const { drafter } = query;
   return drafter === null
     ? rows
-    : rows.filter((row) => specMethodInDrafterVariant(drafter, row.spec_method));
+    : rows.filter((row) => rowInDrafterVariant(drafter, row.spec_method, row.framework));
 }
 
 async function loadModelBenchmarks(query: BenchmarkRequestParams): Promise<BenchmarkRow[]> {

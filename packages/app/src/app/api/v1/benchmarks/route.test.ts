@@ -460,31 +460,32 @@ describe('GET /api/v1/benchmarks', () => {
     });
   });
 
-  describe('drafter', () => {
+  describe('engine', () => {
     const rows = [
-      { id: 1, model: 'kimik3.1', spec_method: 'mtp' },
-      { id: 2, model: 'kimik3.1', spec_method: 'draft_model' },
-      { id: 3, model: 'kimik3.1', spec_method: 'none' },
+      { id: 1, model: 'kimik3.1', framework: 'vllm', spec_method: 'mtp' },
+      { id: 2, model: 'kimik3.1', framework: 'dynamo-sglang', spec_method: 'draft_model' },
+      { id: 3, model: 'kimik3.1', framework: 'vllm', spec_method: 'none' },
+      { id: 4, model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'mtp' },
     ];
 
-    it('keeps the drafter’s rows plus rows without speculative decoding', async () => {
+    it('keeps that engine’s rows plus rows from other engines', async () => {
       mockGetLatestBenchmarks.mockResolvedValue(rows);
-      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&drafter=dspark')).toEqual([1, 3]);
-      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&drafter=dflash')).toEqual([2, 3]);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&engine=sglang')).toEqual([2, 4]);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&engine=vllm')).toEqual([1, 3, 4]);
     });
 
-    it('returns every row when drafter is omitted', async () => {
+    it('returns every row when engine is omitted', async () => {
       mockGetLatestBenchmarks.mockResolvedValue(rows);
-      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro')).toEqual([1, 2, 3]);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro')).toEqual([1, 2, 3, 4]);
     });
 
-    it('rejects a drafter the model does not offer before reading the database', async () => {
-      const res = await GET(req('/api/v1/benchmarks?model=Kimi-K3&drafter=dspark'));
+    it('rejects an engine the model is not split by before reading the database', async () => {
+      const res = await GET(req('/api/v1/benchmarks?model=Kimi-K3&engine=vllm'));
       expect(res.status).toBe(400);
       const body = await res.json();
       expect(body).toEqual({
-        error: 'Unknown drafter for this model',
-        param: 'drafter',
+        error: 'Unknown engine for this model',
+        param: 'engine',
         allowed: [],
       });
       expect(mockGetLatestBenchmarks).not.toHaveBeenCalled();

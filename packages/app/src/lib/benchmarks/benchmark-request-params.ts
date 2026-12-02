@@ -30,7 +30,7 @@ export const BENCHMARK_REQUEST_ERRORS = {
   unknownSequence: 'Unknown calculator sequence',
   unknownPowerValid: 'Unknown powerValid filter',
   powerValidWithCalculator: 'powerValid cannot be combined with view=calculator',
-  unknownDrafter: 'Unknown drafter for this model',
+  unknownDrafter: 'Unknown engine for this model',
 } as const;
 
 export interface BenchmarkRequestParams {
@@ -138,7 +138,7 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
   }
 
   // Without `drafter` the route returns every row, as it does for any model.
-  const drafterParam = search.get('drafter');
+  const drafterParam = search.get('engine');
   let drafter: DrafterVariant | null = null;
   if (drafterParam !== null) {
     const variants = modelDrafterVariants(model.displayName);
@@ -147,7 +147,7 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
       return {
         ok: false,
         error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
-        detail: { param: 'drafter', allowed: variants.map((v) => v.id) },
+        detail: { param: 'engine', allowed: variants.map((v) => v.id) },
       };
     }
   }

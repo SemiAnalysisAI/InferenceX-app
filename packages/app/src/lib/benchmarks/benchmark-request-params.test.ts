@@ -115,23 +115,23 @@ describe('parseBenchmarkRequest', () => {
     });
   });
 
-  it('accepts a drafter the model offers and leaves it null when omitted', () => {
-    const dflash = parse('model=Kimi-K3.1-Pro&drafter=dflash');
-    expect(dflash.ok && dflash.params.drafter?.id).toBe('dflash');
+  it('accepts an engine the model is split by and leaves it null when omitted', () => {
+    const vllm = parse('model=Kimi-K3.1-Pro&engine=vllm');
+    expect(vllm.ok && vllm.params.drafter?.id).toBe('vllm');
     const omitted = parse('model=Kimi-K3.1-Pro');
     expect(omitted.ok && omitted.params.drafter).toBeNull();
   });
 
-  it('rejects a drafter the model does not offer and names the allowed ids', () => {
-    expect(parse('model=Kimi-K3.1-Pro&drafter=eagle3')).toEqual({
+  it('rejects an engine the model is not split by and names the allowed ids', () => {
+    expect(parse('model=Kimi-K3.1-Pro&engine=trt')).toEqual({
       ok: false,
       error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
-      detail: { param: 'drafter', allowed: ['dspark', 'dflash'] },
+      detail: { param: 'engine', allowed: ['sglang', 'vllm'] },
     });
-    expect(parse('model=Kimi-K3&drafter=dspark')).toEqual({
+    expect(parse('model=Kimi-K3&engine=vllm')).toEqual({
       ok: false,
       error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
-      detail: { param: 'drafter', allowed: [] },
+      detail: { param: 'engine', allowed: [] },
     });
   });
 });

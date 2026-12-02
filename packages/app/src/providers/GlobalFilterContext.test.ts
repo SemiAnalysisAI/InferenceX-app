@@ -199,6 +199,7 @@ describe('global filter requested and effective selectors', () => {
 });
 
 const availabilityRow = (
+  framework: string,
   spec_method: string,
   precision: string,
   hardware: string,
@@ -209,7 +210,7 @@ const availabilityRow = (
   osl: null,
   precision,
   hardware,
-  framework: spec_method === 'draft_model' ? 'sglang' : 'vllm',
+  framework,
   spec_method,
   disagg: false,
   benchmark_type: 'agentic_traces',
@@ -228,31 +229,37 @@ const filterRequest = (drafter: string | null) => ({
   requestedRunId: '',
 });
 
-describe('drafter-scoped availability', () => {
+describe('engine-scoped availability', () => {
   const availability = indexAvailability(
     compactAvailability([
-      availabilityRow('mtp', 'fp4', 'b300', '2026-11-20'),
-      availabilityRow('draft_model', 'fp8', 'mi355x', '2026-11-25'),
-      availabilityRow('none', 'fp4', 'h200', '2026-11-22'),
+      availabilityRow('vllm', 'mtp', 'fp4', 'b300', '2026-11-20'),
+      availabilityRow('dynamo-sglang', 'draft_model', 'fp8', 'mi355x', '2026-11-25'),
+      availabilityRow('vllm', 'none', 'fp4', 'h200', '2026-11-22'),
+      availabilityRow('tokenspeed', 'mtp', 'fp8', 'mi355x', '2026-11-26'),
     ]),
   );
 
-  it('keeps each drafter’s lines plus lines without speculative decoding', () => {
+  it('keeps the engine’s lines plus other engines’ lines', () => {
     const lines = linesForModels(availability, ['kimik3.1']);
-    const dflash = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'dflash');
-    expect(drafterLines(lines, dflash).map((line) => line.spec_method)).toEqual([
-      'draft_model',
-      'none',
+    const sglang = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'sglang');
+    const vllm = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'vllm');
+    expect(drafterLines(lines, sglang).map((line) => line.framework)).toEqual([
+      'dynamo-sglang',
+      'tokenspeed',
     ]);
-    expect(drafterLines(lines, null)).toHaveLength(3);
+    expect(drafterLines(lines, vllm).map((line) => line.framework)).toEqual([
+      'vllm',
+      'vllm',
+      'tokenspeed',
+    ]);
+    expect(drafterLines(lines, null)).toHaveLength(4);
   });
 
-  it('resolves precisions and dates from the selected drafter’s graph only', () => {
-    const dspark = resolveFilterSelection(availability, filterRequest(null));
-    expect(dspark.effectivePrecisions).toEqual(['fp4']);
-    expect(dspark.availableDates).toEqual(['2026-11-20', '2026-11-22']);
-    const dflash = resolveFilterSelection(availability, filterRequest('dflash'));
-    expect(dflash.availableDates).toEqual(['2026-11-22', '2026-11-25']);
-    expect(dflash.effectivePrecisions).toEqual(['fp4', 'fp8']);
+  it('resolves precisions and dates from the selected engine’s graph only', () => {
+    const sglang = resolveFilterSelection(availability, filterRequest(null));
+    expect(sglang.effectivePrecisions).toEqual(['fp8']);
+    expect(sglang.availableDates).toEqual(['2026-11-25', '2026-11-26']);
+    const vllm = resolveFilterSelection(availability, filterRequest('vllm'));
+    expect(vllm.availableDates).toEqual(['2026-11-20', '2026-11-22', '2026-11-26']);
   });
 });

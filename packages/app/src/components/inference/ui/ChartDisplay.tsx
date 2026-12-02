@@ -1,9 +1,6 @@
 'use client';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
-import {
-  DISPLAY_MODEL_TO_DB,
-  specMethodInDrafterVariant,
-} from '@semianalysisai/inferencex-constants';
+import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -588,7 +585,7 @@ export default function ChartDisplay({
       const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
       // Overlay points follow the selected drafter's graph like official points do.
       const drafterData = rawData.data.filter((point) =>
-        specMethodInDrafterVariant(selectedDrafter, point.spec_decoding),
+        rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework),
       );
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
         ? applyTokenRevenuePricing(drafterData, tokenRevenuePricing)

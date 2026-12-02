@@ -87,10 +87,10 @@ it.each([
 });
 
 it('round-trips drafter option values and leaves plain models unchanged', () => {
-  expect(drafterOptionValue(Model.Kimi_K3_1_Pro, 'dflash')).toBe('Kimi-K3.1-Pro::dflash');
-  expect(parseDrafterOptionValue('Kimi-K3.1-Pro::dflash')).toEqual({
+  expect(drafterOptionValue(Model.Kimi_K3_1_Pro, 'vllm')).toBe('Kimi-K3.1-Pro::vllm');
+  expect(parseDrafterOptionValue('Kimi-K3.1-Pro::vllm')).toEqual({
     model: Model.Kimi_K3_1_Pro,
-    drafter: 'dflash',
+    drafter: 'vllm',
   });
   expect(drafterOptionValue(Model.Kimi_K3, null)).toBe(Model.Kimi_K3);
   expect(parseDrafterOptionValue(Model.Kimi_K3)).toEqual({ model: Model.Kimi_K3, drafter: null });

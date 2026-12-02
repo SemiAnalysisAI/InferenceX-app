@@ -83,7 +83,7 @@ import {
   HW_REGISTRY,
   resolveDrafterVariant,
   rowToScenario,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
@@ -173,7 +173,7 @@ async function fetchRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
   const rows = await fetchModelRows(params);
   return variant === null
     ? rows
-    : rows.filter((row) => specMethodInDrafterVariant(variant, row.spec_method));
+    : rows.filter((row) => rowInDrafterVariant(variant, row.spec_method, row.framework));
 }
 
 function fetchModelRows(params: InferenceViewParams): Promise<BenchmarkRow[]> {
@@ -331,7 +331,7 @@ export function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams;
 
     const { displayName, dbModelKeys } = resolveModelParam(search.get('model'));
-    const drafter = parseDrafterParam(displayName, search.get('drafter'));
+    const drafter = parseDrafterParam(displayName, search.get('engine'));
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const precisions = parsePrecisionsParam(search.get('precisions'));
     const metric = parseMetricParam(search.get('metric'));
@@ -506,7 +506,7 @@ export function GET(request: NextRequest) {
     const drafterVariant = resolveDrafterVariant(displayName, drafter);
     const allOverlayRows = await unofficialRows(request);
     const overlayRows = allOverlayRows.filter((row) =>
-      specMethodInDrafterVariant(drafterVariant, row.spec_method),
+      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework),
     );
     const overlays = await Promise.all(
       [...new Set(overlayRows.map((row) => row.run_url))].map(async (url) => {
@@ -611,7 +611,7 @@ export function GET(request: NextRequest) {
 
     const resolvedParams = {
       model: displayName,
-      drafter,
+      engine: drafter,
       scenario: scenario as string,
       sequence: scenario as string,
       precisions: data.resolvedPrecisions,

@@ -1,7 +1,7 @@
 import {
   modelDrafterVariants,
   resolveDrafterVariant,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 
 import { GET as unofficial } from '@/app/api/unofficial-run/route';
@@ -71,10 +71,10 @@ export function selection(search: URLSearchParams, fallback = Scenario.AgenticTr
   const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
   const precisions = parsePrecisionsParam(search.get('precisions'));
   const gpus = parseFreeListParam(search.get('gpus'));
-  const drafter = parseDrafterParam(model, search.get('drafter'));
+  const engine = parseDrafterParam(model, search.get('engine'));
   return {
     model,
-    drafter,
+    engine,
     scenario,
     sequence: scenario,
     date,
@@ -93,8 +93,8 @@ export function parseDrafterParam(model: string, value: string | null): string |
   const variants = modelDrafterVariants(model);
   if (value && !variants.some((v) => v.id === value)) {
     throw new ViewsApiParamError(
-      'drafter',
-      `Unknown drafter: ${value}`,
+      'engine',
+      `Unknown engine: ${value}`,
       variants.map((v) => v.id),
     );
   }
@@ -128,12 +128,12 @@ export function comparisonSelections(search: URLSearchParams) {
 }
 
 export async function benchmarkRows(
-  params: Pick<ViewSelection, 'model' | 'date' | 'runId'> & { drafter?: string | null },
+  params: Pick<ViewSelection, 'model' | 'date' | 'runId'> & { engine?: string | null },
   options: { exactDate?: boolean } = {},
 ): Promise<BenchmarkRow[]> {
   const search = Object.entries({
     model: params.model,
-    drafter: params.drafter ?? undefined,
+    engine: params.engine ?? undefined,
     date: params.date,
     exact: options.exactDate && !params.runId ? 'true' : undefined,
     runId: params.runId,
@@ -164,9 +164,9 @@ export async function calculatorGroups(
   const rows = await benchmarkRows(params, sourceOptions);
   // Comparisons reuse the primary overlay rows for precision resolution only. Overlay rows follow
   // the drafter's graph like official rows.
-  const drafter = resolveDrafterVariant(params.model, params.drafter);
+  const drafter = resolveDrafterVariant(params.model, params.engine);
   const overlayRows = (sourceOptions.overlayRows ?? (await unofficialRows(request))).filter((row) =>
-    specMethodInDrafterVariant(drafter, row.spec_method),
+    rowInDrafterVariant(drafter, row.spec_method, row.framework),
   );
   const precisions = resolveRowPrecisions(rows, params.sequence, params.precisions, overlayRows);
   const options = { ...params, precisions };

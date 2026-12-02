@@ -60,26 +60,26 @@ describe('internal published GET response decoding', () => {
   });
 });
 
-const kimiSelection = (drafter?: string) =>
+const kimiSelection = (engine?: string) =>
   selection(
     new URLSearchParams({
       model: Model.Kimi_K3_1_Pro,
       sequence: 'agentic',
-      ...(drafter ? { drafter } : {}),
+      ...(engine ? { engine } : {}),
     }),
   );
 
-describe('drafter selection', () => {
-  it('defaults Kimi K3.1 Pro to the dashboard’s DSpark graph and echoes the choice', () => {
-    expect(kimiSelection().drafter).toBe('dspark');
-    expect(kimiSelection('dflash').drafter).toBe('dflash');
+describe('engine selection', () => {
+  it('defaults Kimi K3.1 Pro to the dashboard’s SGLang graph and echoes the choice', () => {
+    expect(kimiSelection().engine).toBe('sglang');
+    expect(kimiSelection('vllm').engine).toBe('vllm');
   });
 
-  it('rejects an unknown drafter, and any drafter for a single-drafter model', () => {
-    expect(() => kimiSelection('eagle3')).toThrow('Unknown drafter: eagle3');
-    expect(() =>
-      selection(new URLSearchParams({ model: Model.Kimi_K3, drafter: 'dspark' })),
-    ).toThrow('Unknown drafter: dspark');
-    expect(selection(new URLSearchParams({ model: Model.Kimi_K3 })).drafter).toBeNull();
+  it('rejects an unknown engine, and any engine for a model without engine variants', () => {
+    expect(() => kimiSelection('trt')).toThrow('Unknown engine: trt');
+    expect(() => selection(new URLSearchParams({ model: Model.Kimi_K3, engine: 'vllm' }))).toThrow(
+      'Unknown engine: vllm',
+    );
+    expect(selection(new URLSearchParams({ model: Model.Kimi_K3 })).engine).toBeNull();
   });
 });

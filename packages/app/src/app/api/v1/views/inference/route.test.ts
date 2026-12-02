@@ -100,8 +100,8 @@ beforeEach(() => {
   mockUnofficialRun.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
 
-const kimiRow = (spec_method: string, hardware: string) =>
-  makeRow({ model: 'kimik3.1', spec_method, hardware, framework: 'vllm' });
+const kimiRow = (framework: string, spec_method: string, hardware: string) =>
+  makeRow({ model: 'kimik3.1', framework, spec_method, hardware });
 
 const seriesHardware = (series: { hwKey: string }[]) =>
   series.map((s) => s.hwKey.split('_')[0]).toSorted();
@@ -393,11 +393,12 @@ describe('GET /api/v1/views/inference', () => {
     expect(invalidBody.param).toBe('chipBasis');
   });
 
-  it('plots only the selected drafter’s rows plus non-speculative rows, for official and overlay data', async () => {
+  it('plots only the selected engine’s rows plus other engines’ rows, for official and overlay data', async () => {
     const rows = [
-      kimiRow('mtp', 'b300'),
-      kimiRow('draft_model', 'mi355x'),
-      kimiRow('none', 'h200'),
+      kimiRow('vllm', 'mtp', 'b300'),
+      kimiRow('dynamo-sglang', 'draft_model', 'mi355x'),
+      kimiRow('vllm', 'none', 'h200'),
+      kimiRow('atom', 'none', 'h100'),
     ];
     mockGetLatestBenchmarks.mockResolvedValue(rows);
     mockUnofficialRun.mockImplementation(() =>
@@ -418,27 +419,27 @@ describe('GET /api/v1/views/inference', () => {
       );
       const body = await response.json();
       return {
-        drafter: body.params.drafter,
+        engine: body.params.engine,
         official: seriesHardware(body.series),
         overlay: seriesHardware(body.overlays[0].series),
       };
     };
     expect(await hardware('')).toEqual({
-      drafter: 'dspark',
-      official: ['b300', 'h200'],
-      overlay: ['b300', 'h200'],
+      engine: 'sglang',
+      official: ['h100', 'mi355x'],
+      overlay: ['h100', 'mi355x'],
     });
-    expect(await hardware('&drafter=dflash')).toEqual({
-      drafter: 'dflash',
-      official: ['h200', 'mi355x'],
-      overlay: ['h200', 'mi355x'],
+    expect(await hardware('&engine=vllm')).toEqual({
+      engine: 'vllm',
+      official: ['b300', 'h100', 'h200'],
+      overlay: ['b300', 'h100', 'h200'],
     });
     const invalid = await GET(
-      request('/api/v1/views/inference?model=DeepSeek-R1-0528&drafter=dspark'),
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&engine=vllm'),
     );
     expect(invalid.status).toBe(400);
     const invalidBody = await invalid.json();
-    expect(invalidBody.param).toBe('drafter');
+    expect(invalidBody.param).toBe('engine');
   });
 
   it('resolves the fixed-sequence statistic and rejects unknown values', async () => {

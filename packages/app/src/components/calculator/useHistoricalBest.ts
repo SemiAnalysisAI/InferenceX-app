@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import {
   type DrafterVariant,
   scenarioToIslOsl,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 
 import { useBenchmarkHistory } from '@/hooks/api/use-benchmark-history';
@@ -80,7 +80,7 @@ export function useHistoricalBest(options: UseHistoricalBestOptions): UseHistori
   const groups = useMemo(() => {
     if (!rows) return null;
     return groupHistoryByHwKeyAndDate({
-      rows: rows.filter((row) => specMethodInDrafterVariant(drafter, row.spec_method)),
+      rows: rows.filter((row) => rowInDrafterVariant(drafter, row.spec_method, row.framework)),
       sequence: scenario,
       precisions,
       percentile,

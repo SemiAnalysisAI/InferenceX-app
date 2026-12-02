@@ -116,22 +116,26 @@ below the graph, including eligible unofficial overlays. PNG captions retain the
 selected basis as text. This placement is presentation-only; it adds no API
 parameter and changes no defaults, returned values or visibility rules.
 
-## Speculative drafters
+## Engine split
 
-Kimi-K3.1-Pro is served with two speculative drafters whose golden acceptance
-lengths differ: Inferact's DSpark (`drafter=dspark`, rows with
-`spec_method: mtp`) and RadixArk's DFlash (`drafter=dflash`, rows with
-`spec_method: draft_model`). Their throughput is not comparable, so the dashboard
-lists the model once per drafter and never plots them on one graph. Rows without
-speculative decoding (`spec_method: none`) appear on both graphs.
+Kimi-K3.1-Pro's vLLM results (Inferact's DSpark drafter) and SGLang results
+(RadixArk's DFlash drafter) have different golden acceptance lengths, so the
+dashboard lists the model once per engine and never plots them on one graph.
+SGLang is the default. A row belongs to its framework's engine family, with
+wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their engine, and
+whatever its speculative method. Rows from other engines (TokenSpeed, ATOM,
+TRT-LLM) appear on both graphs.
 
 The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`
-and `profit-estimator-per-gigawatt` views take `drafter`, default to `dspark` as
-the dashboard does, apply it to unofficial-run overlays too, and echo the
-resolved `params.drafter` (`null` for other models, which reject the parameter).
-`/api/v1/benchmarks` and `/api/v1/pareto` accept the same `drafter` but return
-every row when it is omitted. The dashboard stores the choice as
-`g_drafter=dflash` in share URLs.
+and `profit-estimator-per-gigawatt` views take `engine` (`sglang` or `vllm`),
+default to `sglang` as the dashboard does, apply it to unofficial-run overlays
+too, and echo the resolved `params.engine` (`null` for other models, which
+reject the parameter). `/api/v1/benchmarks` and `/api/v1/pareto` accept the same
+`engine` but return every row when it is omitted. The dashboard stores the
+choice as `g_engine=vllm` in share URLs.
+
+Separately, on every model's official data the dashboard asks for confirmation
+before showing vLLM and SGLang configurations of the same SKU together.
 
 ## Disaggregated chip basis
 

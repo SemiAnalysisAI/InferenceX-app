@@ -182,9 +182,9 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'AgentX latency percentile p75 or p90; CollectiveX supports p50, p95, p99.',
     'AgentX 延迟分位数为 p75 或 p90；CollectiveX 支持 p50、p95、p99。',
   ],
-  drafter: [
-    'For Kimi-K3.1-Pro, which is served with two speculative drafters whose golden acceptance lengths differ: dspark (default, Inferact DSpark) or dflash (RadixArk DFlash). Keeps that drafter’s rows plus rows without speculative decoding, the dashboard’s graph for that drafter. Other models reject any value.',
-    '适用于 Kimi-K3.1-Pro，该模型使用两个 golden acceptance length 不同的推测解码 drafter：dspark（默认，Inferact DSpark）或 dflash（RadixArk DFlash）。仅保留该 drafter 的数据行以及未使用推测解码的数据行，与仪表板中该 drafter 的图表一致。其他模型传入任何取值都会被拒绝。',
+  engine: [
+    'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) never share a graph: sglang (default) or vllm. Keeps that engine’s rows plus rows from other engines, unofficial-run overlays included, and echoes the resolved params.engine (null for other models, which reject any value).',
+    '适用于 Kimi-K3.1-Pro，其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）不会出现在同一图表中：sglang（默认）或 vllm。保留该引擎的数据行以及其他引擎的数据行（包括非官方运行叠加数据），并在 params.engine 中返回解析后的取值（其他模型为 null，传入任何取值都会被拒绝）。',
   ],
   tcoBasis: [
     'internal (default) or external. Applies the same configured owning/rental cost basis as the UI.',

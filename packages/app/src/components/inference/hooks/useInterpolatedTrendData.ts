@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import {
-  type DrafterVariant,
-  specMethodInDrafterVariant,
-} from '@semianalysisai/inferencex-constants';
+import { type DrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
 
@@ -80,7 +77,9 @@ export function useInterpolatedTrendData({
   const trendRows = useMemo(
     () =>
       prepareTrendRows(
-        (allRows ?? []).filter((row) => specMethodInDrafterVariant(drafter, row.spec_method)),
+        (allRows ?? []).filter((row) =>
+          rowInDrafterVariant(drafter, row.spec_method, row.framework),
+        ),
         chipBasis,
       ),
     [allRows, chipBasis, drafter],

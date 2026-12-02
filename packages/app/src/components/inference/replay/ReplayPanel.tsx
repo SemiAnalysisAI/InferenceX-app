@@ -12,7 +12,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { scenarioToIslOsl, specMethodInDrafterVariant } from '@semianalysisai/inferencex-constants';
+import { scenarioToIslOsl, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 
 import { useInferenceDisplay, useInferenceFilters } from '@/components/inference/InferenceContext';
 import ScatterGraph from '@/components/inference/ui/ScatterGraph';
@@ -191,7 +191,9 @@ export default function ReplayPanel({
   const { selectedDrafter } = useGlobalFilterSelection();
   const drafterRows = useMemo(
     () =>
-      history.data?.filter((row) => specMethodInDrafterVariant(selectedDrafter, row.spec_method)),
+      history.data?.filter((row) =>
+        rowInDrafterVariant(selectedDrafter, row.spec_method, row.framework),
+      ),
     [history.data, selectedDrafter],
   );
 

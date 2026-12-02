@@ -106,7 +106,7 @@ describe('Chart Selectors', () => {
       expect(selectModel).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3);
     });
 
-    it('lists Kimi K3.1 Pro once per drafter and reports the picked drafter', async () => {
+    it('lists Kimi K3.1 Pro once per engine and reports the picked engine', async () => {
       const selectModel = vi.fn();
       const selectDrafter = vi.fn();
       render(
@@ -115,7 +115,7 @@ describe('Chart Selectors', () => {
             <ModelSelector
               value={Model.Kimi_K3_1_Pro}
               onChange={selectModel}
-              drafter="dspark"
+              drafter="sglang"
               onDrafterChange={selectDrafter}
               availableModels={[Model.Kimi_K3_1_Pro, Model.Kimi_K3]}
               data-testid="model-selector"
@@ -124,15 +124,15 @@ describe('Chart Selectors', () => {
         </PathnameContext.Provider>,
       );
       expect(get('[data-testid="model-selector"]').textContent).toContain(
-        'Kimi K3.1 Pro 2.8T · DSpark (Inferact)',
+        'Kimi K3.1 Pro 2.8T · SGLang (RadixArk DFlash)',
       );
       await openSelect('model-selector');
       const labels = options().map((option) => option.textContent?.trim());
-      expect(labels).toContain('Kimi K3.1 Pro 2.8T · DSpark (Inferact)');
-      expect(labels).toContain('Kimi K3.1 Pro 2.8T · DFlash (RadixArk)');
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · SGLang (RadixArk DFlash)');
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · vLLM (Inferact DSpark)');
       expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(2);
-      click(contains('[role="option"]', 'DFlash (RadixArk)'));
-      expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'dflash');
+      click(contains('[role="option"]', 'vLLM (Inferact DSpark)'));
+      expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'vllm');
       expect(selectModel).not.toHaveBeenCalled();
     });
 

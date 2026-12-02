@@ -18,7 +18,7 @@ import {
   DISPLAY_MODEL_TO_DB,
   type DrafterVariant,
   resolveDrafterVariant,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 
@@ -416,13 +416,13 @@ export function modelDbKeys(model: string): string[] {
 }
 
 /** Availability lines on the drafter's graph: its own and those without speculative decoding. */
-export function drafterLines<T extends { spec_method: string }>(
+export function drafterLines<T extends { spec_method: string; framework: string }>(
   lines: readonly T[],
   drafter: DrafterVariant | null,
 ): readonly T[] {
   return drafter === null
     ? lines
-    : lines.filter((line) => specMethodInDrafterVariant(drafter, line.spec_method));
+    : lines.filter((line) => rowInDrafterVariant(drafter, line.spec_method, line.framework));
 }
 
 export function resolveAvailableModels(
@@ -698,7 +698,7 @@ export function GlobalFilterProvider({
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
   const [requestedDrafter, setRequestedDrafter] = useState<string | null>(() =>
-    hasExplicitUrlParam('g_drafter') ? getUrlParam('g_drafter') || null : null,
+    hasExplicitUrlParam('g_engine') ? getUrlParam('g_engine') || null : null,
   );
   const selectedDrafter = useMemo(
     () => resolveDrafterVariant(selectedModel, requestedDrafter),
@@ -954,7 +954,7 @@ export function GlobalFilterProvider({
       ...getRequestedRunUrlParams(requestedRunDate, requestedRunId),
       g_tco: tcoBasis,
       g_chips: chipBasis,
-      g_drafter: selectedDrafter?.id,
+      g_engine: selectedDrafter?.id,
       i_seq: scenarioResolved ? effectiveScenario : undefined,
       i_prec: precisionExplicit ? effectivePrecisions.join(',') : undefined,
     });

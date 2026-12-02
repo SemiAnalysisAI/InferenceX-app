@@ -16,7 +16,7 @@ import {
 import {
   type DrafterVariant,
   rowToScenario,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from '@semianalysisai/inferencex-constants';
 import { useQueries, useQuery } from '@tanstack/react-query';
 
@@ -297,8 +297,10 @@ export function useChartData(
       osl: number | null;
       benchmark_type: string;
       spec_method: string;
+      framework: string;
     }) =>
-      rowToScenario(r) === selectedScenario && specMethodInDrafterVariant(drafter, r.spec_method);
+      rowToScenario(r) === selectedScenario &&
+      rowInDrafterVariant(drafter, r.spec_method, r.framework);
     const seqFiltered = filterOverviewHistoryRows(
       allRows.filter(seqFilter),
       overviewHistoryPair?.currentConfigKey,

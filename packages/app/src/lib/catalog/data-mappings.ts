@@ -209,8 +209,19 @@ interface ScenarioExclusionConfig {
   exclusionFamilies: readonly string[];
 }
 
+// vLLM and SGLang never share a SKU's graph without consent, whatever the speculative method:
+// most agentic configs are speculative, and their keys carry a `_<spec_method>` suffix.
+// Suffixed specs come first so a `_draft_model` key is not read as framework `sglang_draft_model`.
+const ALL_SPEC_ENGINE_EXCLUSION: ExclusionSpec[] = [
+  ...['mtp', 'draft_model'].map((method) => ({
+    ...STP_ENGINE_EXCLUSION[0]!,
+    suffix: `_${method}`,
+  })),
+  ...STP_ENGINE_EXCLUSION,
+];
+
 const GUARDED_ENGINE_EXCLUSION: ScenarioExclusionConfig = {
-  exclusion: STP_ENGINE_EXCLUSION,
+  exclusion: ALL_SPEC_ENGINE_EXCLUSION,
   exclusionPolicy: 'keep-sticky',
   defaultExclusionGroup: 'vllm',
   exclusionFamilies: GUARDED_ENGINE_FAMILIES,

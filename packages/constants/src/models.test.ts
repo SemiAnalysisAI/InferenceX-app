@@ -5,9 +5,10 @@ import {
   DISPLAY_MODEL_TO_DB,
   MODEL_REGISTRY,
   getModelReleaseDate,
+  engineFamilyOf,
   modelDrafterVariants,
   resolveDrafterVariant,
-  specMethodInDrafterVariant,
+  rowInDrafterVariant,
 } from './models';
 
 describe('DB_MODEL_TO_DISPLAY / DISPLAY_MODEL_TO_DB consistency', () => {
@@ -118,44 +119,44 @@ describe('MODEL_REGISTRY', () => {
   });
 });
 
-describe('drafter variants', () => {
-  it('splits only Kimi-K3.1-Pro, DSpark first as the default', () => {
+describe('engine variants', () => {
+  const sglang = resolveDrafterVariant('Kimi-K3.1-Pro', 'sglang');
+  const vllm = resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm');
+
+  it('splits only Kimi-K3.1-Pro, SGLang (RadixArk DFlash) first as the default', () => {
     const withVariants = Object.keys(MODEL_REGISTRY).filter(
       (name) => modelDrafterVariants(name).length > 0,
     );
     expect(withVariants).toEqual(['Kimi-K3.1-Pro']);
-    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual(['dspark', 'dflash']);
+    expect(modelDrafterVariants('Kimi-K3.1-Pro').map((v) => v.id)).toEqual(['sglang', 'vllm']);
   });
 
-  it('resolves a missing or unknown request to the default and a single-drafter model to null', () => {
-    expect(resolveDrafterVariant('Kimi-K3.1-Pro', null)?.id).toBe('dspark');
-    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'eagle3')?.id).toBe('dspark');
-    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'dflash')?.id).toBe('dflash');
-    expect(resolveDrafterVariant('Kimi-K3', 'dflash')).toBeNull();
+  it('resolves a missing or unknown request to the default and other models to null', () => {
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', null)?.id).toBe('sglang');
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'trt')?.id).toBe('sglang');
+    expect(resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm')?.id).toBe('vllm');
+    expect(resolveDrafterVariant('Kimi-K3', 'vllm')).toBeNull();
   });
 
-  it('keeps each drafter on its own graph and puts non-speculative rows on both', () => {
-    const dspark = resolveDrafterVariant('Kimi-K3.1-Pro', 'dspark');
-    const dflash = resolveDrafterVariant('Kimi-K3.1-Pro', 'dflash');
-    expect(specMethodInDrafterVariant(dspark, 'mtp')).toBe(true);
-    expect(specMethodInDrafterVariant(dspark, 'draft_model')).toBe(false);
-    expect(specMethodInDrafterVariant(dflash, 'draft_model')).toBe(true);
-    expect(specMethodInDrafterVariant(dflash, 'mtp')).toBe(false);
-    for (const variant of [dspark, dflash]) {
-      expect(specMethodInDrafterVariant(variant, 'none')).toBe(true);
-      expect(specMethodInDrafterVariant(variant, null)).toBe(true);
+  it('keeps vLLM and SGLang rows apart whatever their speculative method or wrapper', () => {
+    expect(rowInDrafterVariant(sglang, 'draft_model', 'dynamo-sglang')).toBe(true);
+    expect(rowInDrafterVariant(sglang, 'none', 'sglang-disagg')).toBe(true);
+    expect(rowInDrafterVariant(sglang, 'none', 'vllm')).toBe(false);
+    expect(rowInDrafterVariant(sglang, 'mtp', 'llmd-vllm')).toBe(false);
+    expect(rowInDrafterVariant(vllm, 'mtp', 'vllm')).toBe(true);
+    expect(rowInDrafterVariant(vllm, 'draft_model', 'sglang')).toBe(false);
+  });
+
+  it('puts rows from other engines on both graphs', () => {
+    for (const variant of [sglang, vllm]) {
+      expect(rowInDrafterVariant(variant, 'mtp', 'tokenspeed')).toBe(true);
+      expect(rowInDrafterVariant(variant, 'none', 'atom')).toBe(true);
     }
   });
 
-  it('hides a speculative row that matches no drafter instead of showing it twice', () => {
-    for (const id of ['dspark', 'dflash']) {
-      expect(specMethodInDrafterVariant(resolveDrafterVariant('Kimi-K3.1-Pro', id), 'eagle')).toBe(
-        false,
-      );
-    }
-  });
-
-  it('filters nothing for a model served with one drafter', () => {
-    expect(specMethodInDrafterVariant(null, 'draft_model')).toBe(true);
+  it('filters nothing for a model without engine variants', () => {
+    expect(rowInDrafterVariant(null, 'draft_model', 'vllm')).toBe(true);
+    expect(engineFamilyOf('mooncake-sglang')).toBe('sglang');
+    expect(engineFamilyOf(null)).toBeNull();
   });
 });

@@ -25,10 +25,7 @@ import { parseDrafterParam, unofficialRows } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
-import {
-  resolveDrafterVariant,
-  specMethodInDrafterVariant,
-} from '@semianalysisai/inferencex-constants';
+import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import { sizeFleetForResult } from '@/components/calculator/fleet';
@@ -176,10 +173,10 @@ export function GET(request: NextRequest): Promise<Response> {
     const search = request.nextUrl.searchParams;
 
     const model = resolveModelParam(search.get('model'));
-    const drafter = parseDrafterParam(model.displayName, search.get('drafter'));
+    const drafter = parseDrafterParam(model.displayName, search.get('engine'));
     const drafterVariant = resolveDrafterVariant(model.displayName, drafter);
     const onDrafterGraph = (row: BenchmarkRow) =>
-      specMethodInDrafterVariant(drafterVariant, row.spec_method);
+      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework);
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const requestedPrecisions = parsePrecisionsParam(search.get('precisions'));
     const target = parseNumberParam(search.get('target'), 'target', CALCULATOR_DEFAULT_TARGET, {
@@ -368,7 +365,7 @@ export function GET(request: NextRequest): Promise<Response> {
 
     const resolvedParams = {
       model: model.displayName,
-      drafter,
+      engine: drafter,
       scenario,
       sequence: scenario,
       precisions,

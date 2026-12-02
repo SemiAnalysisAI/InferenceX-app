@@ -16,18 +16,21 @@ import {
 } from './comparison-exclusion';
 
 describe('isEngineGuardLifted', () => {
-  it('keeps the guard for official views while the feature gate is locked', () => {
-    expect(isEngineGuardLifted(false, false)).toBe(false);
+  it('keeps the guard for official views, feature gate or not', () => {
+    expect(isEngineGuardLifted(false)).toBe(false);
   });
 
-  it('lifts the guard for unofficial previews regardless of the gate', () => {
-    expect(isEngineGuardLifted(true, false)).toBe(true);
-  });
-
-  it('lifts the guard when the ↑↑↓↓←→←→BA feature gate is unlocked', () => {
-    expect(isEngineGuardLifted(false, true)).toBe(true);
+  it('lifts the guard only for unofficial previews', () => {
+    expect(isEngineGuardLifted(true)).toBe(true);
     expect(comparisonExclusion(Model.DeepSeek_V4_Pro, Scenario.AgenticTraces, true)).toBeNull();
     expect(comparisonDefaultGroup(Scenario.AgenticTraces, true)).toBeNull();
+  });
+
+  it('guards vLLM against SGLang on one SKU for speculative fixed-sequence keys too', () => {
+    const exclusion = comparisonExclusion(Model.Kimi_K3_1_Pro, Scenario.EightK_OneK, false)!;
+    expect(exclusion.familyOf('b300_vllm_mtp')).toBe('vllm');
+    expect(exclusion.familyOf('b300_dynamo-sglang_draft_model')).toBe('sglang');
+    expect(exclusion.familyOf('b300_sglang')).toBe('sglang');
   });
 });
 

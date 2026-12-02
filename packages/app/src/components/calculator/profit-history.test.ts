@@ -178,8 +178,8 @@ describe('profitHistoryAvailableDates', () => {
 
 describe('profit history availability by drafter', () => {
   const k31 = ['kimik3.1'];
-  const dspark = resolveDrafterVariant('Kimi-K3.1-Pro', 'dspark');
-  const dflash = resolveDrafterVariant('Kimi-K3.1-Pro', 'dflash');
+  const vllm = resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm');
+  const sglang = resolveDrafterVariant('Kimi-K3.1-Pro', 'sglang');
   const rows = indexAvailability(
     compactAvailability([
       availability({
@@ -199,26 +199,26 @@ describe('profit history availability by drafter', () => {
       availability({
         model: 'kimik3.1',
         hardware: 'mi355x',
-        framework: 'vllm',
+        framework: 'atom',
         spec_method: 'none',
         date: '2026-11-14',
       }),
     ]),
   );
 
-  it("offers only the drafter's chips plus non-speculative ones", () => {
-    const chips = (d: typeof dspark) =>
+  it("offers only the engine's chips plus other engines' chips", () => {
+    const chips = (d: typeof vllm) =>
       hardwareOf(
         profitHistoryChipOptions(rows, k31, ['fp4'], 'Kimi-K3.1-Pro', d).map((o) => o.value),
       );
-    expect(chips(dspark)).toEqual(['b200', 'mi355x']);
-    expect(chips(dflash)).toEqual(['gb300', 'mi355x']);
+    expect(chips(vllm)).toEqual(['b200', 'mi355x']);
+    expect(chips(sglang)).toEqual(['gb300', 'mi355x']);
     expect(chips(null)).toEqual(['b200', 'gb300', 'mi355x']);
   });
 
-  it("lists dates only from the drafter's lines", () => {
+  it("lists dates only from the engine's lines", () => {
     const all = profitHistoryChipOptions(rows, k31, ['fp4']).map((o) => o.value);
-    expect(profitHistoryAvailableDates(rows, k31, ['fp4'], all, dflash)).toEqual([
+    expect(profitHistoryAvailableDates(rows, k31, ['fp4'], all, sglang)).toEqual([
       '2026-11-12',
       '2026-11-14',
     ]);
