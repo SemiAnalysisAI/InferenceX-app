@@ -147,6 +147,8 @@ export const RESULTS_HARDWARE = [
   'h200',
   'h100',
   'a100',
+  'rtx5090',
+  'rtx4090',
 ] as const;
 
 /** Valid clips a cell needs before the dashboard counts it, so a smoke run of a few clips stays in History only. */

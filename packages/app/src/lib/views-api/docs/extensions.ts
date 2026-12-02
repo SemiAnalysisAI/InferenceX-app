@@ -775,9 +775,9 @@ const NEW_VIEWS = {
       roster: {
         ...strings,
         description:
-          'Default GB200, B200, MI355X and H200 slots, plus H100, B300 or A100 when qualified approved or exact named diagnostic evidence is available.',
+          'Default GB200, B200, MI355X and H200 slots, plus H100, B300, A100, RTX 5090 or RTX 4090 when qualified approved or exact named diagnostic evidence is available.',
         'x-description-zh':
-          '默认包含 GB200、B200、MI355X 和 H200；存在符合门槛的已批准 H100、B300 或 A100 结果或明确指定的诊断运行时增加相应硬件。',
+          '默认包含 GB200、B200、MI355X 和 H200；存在符合门槛的已批准 H100、B300、A100、RTX 5090 或 RTX 4090 结果或明确指定的诊断运行时增加相应硬件。',
       },
       coverage: {
         type: 'object',
