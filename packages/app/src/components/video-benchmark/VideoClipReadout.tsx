@@ -186,7 +186,7 @@ type Metric = 'speed' | 'paired' | SideMetric;
  */
 const ROWS: Record<StageOption['kind'], readonly Metric[]> = {
   reference: ['psnr', 'wall', 'cost', 'energy'],
-  hardware: ['speed', 'psnr', 'wall', 'cost', 'energy'],
+  deployment: ['speed', 'psnr', 'wall', 'cost', 'energy'],
   twin: ['speed', 'paired', 'psnr', 'cost', 'energy'],
 };
 
@@ -384,7 +384,7 @@ export const READOUT_ID = 'comparison-readout';
 export interface VideoClipReadoutProps {
   kind: StageOption['kind'];
   a: ReadoutSide;
-  /** Its pair: the reference, another hardware's lead (or its own GPU's official lead), or the lossless twin. */
+  /** Its pair: the reference, another deployment (the baseline), or the lossless twin. */
   b: ReadoutSide;
   /** The matched-noise rerun carries PSNR only; the cell's time, energy and cost are not its own. */
   diagnostic: boolean;

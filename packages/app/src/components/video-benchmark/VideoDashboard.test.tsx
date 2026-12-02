@@ -804,18 +804,28 @@ describe('VideoGenX Results', () => {
       },
     });
     // The first select picks what plays, and the second follows it.
-    select(await eventually(() => config()), 'h200');
+    select(await eventually(() => config()), 'H200 · 4 GPU');
     await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('h200'));
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:[^-]+$/u));
     await eventually(() => expect(against().value).toBe('reference'));
     await eventually(() => expect(stagePill('b').textContent).toContain('Diffusers reference'));
     expect(text('[data-testid="video-results-compare"]')).toContain('compare');
     // A click on the playing point keeps the reader's pairing.
-    select(against(), 'h100');
+    select(against(), 'H100 · 4 GPU');
     click(shape(playing()[0]));
-    await eventually(() => expect(against().value).toBe('h100'));
+    const baseline = () => against().selectedOptions[0]?.textContent;
+    await eventually(() => expect(baseline()).toBe('H100 · 4 GPU'));
+    // The baseline the reader picked stays when another deployment plays.
+    select(config(), 'B200 · 4 GPU');
+    await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('b200'));
+    await eventually(() => expect(baseline()).toBe('H100 · 4 GPU'));
+    expect(searchParam('r_vs')).toBe(against().value);
+    // Playing the baseline itself returns to the default pairing.
+    select(config(), 'H100 · 4 GPU');
+    await eventually(() => expect(against().value).toBe('reference'));
+    expect(searchParam('r_vs')).toBeNull();
     // A lossy config pairs with its lossless twin.
-    select(config(), get<HTMLOptionElement>('option[value^="h200+"]', config()).value);
+    select(config(), 'H200 · 4 GPU · FirstBlockCache');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:.+-fbc$/u));
     await eventually(() => expect(against().value).toBe('twin'));
     await eventually(() => {
@@ -854,22 +864,24 @@ describe('VideoGenX Results', () => {
     });
     await eventually(() =>
       expect([...config().options].map((option) => option.textContent)).toEqual(
-        expect.arrayContaining(['B200 · FP8', 'B200']),
+        expect.arrayContaining(['B200 · 4 GPU · FP8', 'B200 · 4 GPU']),
       ),
     );
     expect([...config().options].map((option) => option.textContent).join('|')).not.toContain(
       'vLLM-Omni',
     );
-    // Precisions never rank against each other, so the other GPUs open on BF16 too.
+    // Every other drawn deployment can be the baseline, the playing GPU's other precision included.
     expect([...against().options].map((option) => option.textContent)).toEqual([
       'Diffusers reference',
-      'H200',
-      'H100',
+      'B200 · 4 GPU · FP8',
+      'H200 · 4 GPU',
+      'H200 · 4 GPU · FP8',
+      'H100 · 4 GPU',
+      'H100 · 4 GPU · FP8',
     ]);
     // FP8 follows the GPU's BF16 engine, and the row names its precision.
-    select(config(), 'b200+sglang@fp8');
+    select(config(), 'B200 · 4 GPU · FP8');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));
-    await eventually(() => expect(config().selectedOptions[0]?.textContent).toBe('B200 · FP8'));
   });
 
   it('pairs an unofficial run with the official cell of the same deployment', async () => {
@@ -886,9 +898,11 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(playing()[0]?.dataset.overlay).toBe('true'));
     // The row names which B200 plays, so it never reads "B200 compare B200 official".
     await eventually(() =>
-      expect(config().selectedOptions[0]?.textContent).toBe('B200 · unofficial run'),
+      expect(config().selectedOptions[0]?.textContent).toBe('B200 · 2 GPU · unofficial run'),
     );
-    await eventually(() => expect(against().value).toBe('b200'));
+    await eventually(() =>
+      expect(against().selectedOptions[0]?.textContent).toBe('B200 · 2 GPU official'),
+    );
     await eventually(() =>
       expect(points('[data-clip-role="baseline"]')[0]?.dataset.overlay).toBe('false'),
     );
@@ -897,10 +911,12 @@ describe('VideoGenX Results', () => {
     expect(second).toBe(first);
   });
 
-  it('opens and pairs B200 on the middle of its frontier, not its most efficient end', async () => {
+  it('opens B200 on the middle of its frontier and reads it against another of its GPU counts', async () => {
     await mount({
+      // An old link names the pair by hardware.
+      search: '?r_y=videosPerGpuHour&r_vs=h100',
       edit: (observation) => {
-        observation.results = evidence(observation);
+        observation.results = { ...evidence(observation), optimizations: [], precision: 'bf16' };
       },
       editPage: (page) => {
         b200Frontier(page);
@@ -911,13 +927,16 @@ describe('VideoGenX Results', () => {
       expect(stagePill('a').textContent).toContain('4 GPUs');
       expect(get('b', stagePill('a')).textContent).toBe('B200 · SGLang');
     });
-    // Compared with another GPU, B200 plays the deployment the first select plays for it.
-    select(config(), 'h100');
-    await eventually(() =>
-      expect([...against().options].some((option) => option.value === 'b200')).toBe(true),
-    );
-    select(against(), 'b200');
-    await eventually(() => expect(gpusOf(points('[data-clip-role="baseline"]')[0])).toBe(4));
+    await eventually(() => expect(against().selectedOptions[0]?.textContent).toBe('H100 · 4 GPU'));
+    // Both sides can be one hardware: B200's 8 GPUs against its 2.
+    select(against(), 'B200 · 2 GPU');
+    select(config(), 'B200 · 8 GPU');
+    await eventually(() => {
+      expect(gpusOf(playing()[0])).toBe(8);
+      expect(gpusOf(points('[data-clip-role="baseline"]')[0])).toBe(2);
+    });
+    // The baseline the reader picked is the one the URL keeps for the new subject.
+    expect(searchParam('r_vs')).toBe(against().value);
   });
 
   it('shows a point’s first frame in its hover card, reading clips the pointer rests on', async () => {
