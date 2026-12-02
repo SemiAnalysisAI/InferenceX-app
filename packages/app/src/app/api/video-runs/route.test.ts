@@ -253,15 +253,14 @@ describe('H3 CI artifact access', () => {
       artifacts: [],
     });
   });
-  it('discovers native row artifacts beyond the first run page without duplicating overlapping IDs', async () => {
+  it('discovers native row artifacts beyond the first run page without duplicating overlapping IDs, failing closed when a later page fails', async () => {
     const native = { id: 120, name: `h3-results-10-2-${'a'.repeat(64)}` };
+    const fullPage = response({
+      artifacts: Array.from({ length: 100 }, (_, id) => ({ id, name: 'unrelated' })),
+    });
     fetchMock
       .mockResolvedValueOnce(response({ id: 10, conclusion: 'failure' }))
-      .mockResolvedValueOnce(
-        response({
-          artifacts: Array.from({ length: 100 }, (_, id) => ({ id, name: 'unrelated' })),
-        }),
-      )
+      .mockResolvedValueOnce(fullPage.clone())
       .mockResolvedValueOnce(
         response({ artifacts: [native, native, { id: 121, name: 'h3-results-11-1' }] }),
       );
@@ -270,6 +269,12 @@ describe('H3 CI artifact access', () => {
     expect(data.artifacts).toEqual([native]);
     expect(String(fetchMock.mock.calls[2][0])).toContain('artifacts?per_page=100&page=2');
     expect(storeVideoArtifact).not.toHaveBeenCalled();
+    fetchMock
+      .mockResolvedValueOnce(response({ id: 10, conclusion: 'failure' }))
+      .mockResolvedValueOnce(fullPage)
+      .mockResolvedValueOnce(response({}, 502));
+    const failed = await GET(request('?run=10'));
+    expect(failed.status).toBe(502);
   });
   it('falls back to the CI ZIP when object storage is not configured', async () => {
     const result = await GET(request('?run=10&artifact=20&format=media'));
@@ -579,7 +584,7 @@ describe('explicit H3 publication', () => {
           }),
         );
       const answers: Record<string, object> = {
-        '/actions/runs/10/artifacts?per_page=100': { artifacts: [artifact, unselected] },
+        '/actions/runs/10/artifacts?per_page=100&page=1': { artifacts: [artifact, unselected] },
         '/actions/runs/99': {
           path: '.github/workflows/merge-ingest.yml',
           event: 'push',

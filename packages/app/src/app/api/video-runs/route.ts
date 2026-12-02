@@ -5,9 +5,10 @@ import {
   GITHUB_API_BASE,
   GITHUB_OWNER,
   GITHUB_REPO,
+  GITHUB_REPO_FULL,
   SITE_URL,
 } from '@semianalysisai/inferencex-constants';
-import { getGithubToken } from '@/lib/github/github-artifacts';
+import { getGithubToken, listRepoRunArtifacts } from '@/lib/github/github-artifacts';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { localVideoReplayResponse } from '@/lib/video/video-replay';
 import { bearerMatches } from '@/lib/api/bearer-auth';
@@ -71,26 +72,22 @@ function github(
   });
 }
 
-const firstArtifactPage = (runId: string) =>
-  github(`/actions/runs/${runId}/artifacts?per_page=100`);
-
-/** Every H3 artifact of the run across all listing pages; null when GitHub cannot list them. */
-async function runArtifacts(runId: string, response: Response): Promise<CIArtifact[] | null> {
+/** Every H3 artifact of the run, once each; null unless GitHub lists every page. */
+async function runArtifacts(runId: string): Promise<CIArtifact[] | null> {
+  const listing = await listRepoRunArtifacts(GITHUB_REPO_FULL, runId, {
+    token: getGithubToken(),
+    timeoutMs: 30000,
+  });
+  if (!listing?.complete) return null;
   const artifacts: CIArtifact[] = [];
+  // Pages are offsets, so an upload during the listing repeats an artifact on the next page.
   const seen = new Set<number>();
-  for (let artifactPage = 1; ; artifactPage++) {
-    if (!response.ok) return null;
-    const data: { artifacts: CIArtifact[] } = await response.json();
-    for (const artifact of data.artifacts ?? []) {
-      if (videoArtifactIdentity(artifact.name)?.run !== runId || seen.has(artifact.id)) continue;
-      seen.add(artifact.id);
-      artifacts.push(artifact);
-    }
-    if ((data.artifacts?.length ?? 0) < 100) return artifacts;
-    response = await github(
-      `/actions/runs/${runId}/artifacts?per_page=100&page=${artifactPage + 1}`,
-    );
+  for (const artifact of listing.artifacts) {
+    if (videoArtifactIdentity(artifact.name)?.run !== runId || seen.has(artifact.id)) continue;
+    seen.add(artifact.id);
+    artifacts.push(artifact);
   }
+  return artifacts;
 }
 
 export async function GET(request: NextRequest) {
@@ -195,7 +192,7 @@ export async function GET(request: NextRequest) {
       });
     }
     if (live && runId) {
-      const artifacts = await runArtifacts(runId, await firstArtifactPage(runId));
+      const artifacts = await runArtifacts(runId);
       if (!artifacts)
         return NextResponse.json({ error: 'Cannot list CI artifacts' }, { status: 502, headers });
       if (artifactId) {
@@ -256,9 +253,9 @@ export async function GET(request: NextRequest) {
       });
     }
     if (runId) {
-      const [runResponse, listing, saved] = await Promise.all([
+      const [runResponse, artifacts, saved] = await Promise.all([
         github(`/actions/runs/${runId}`),
-        firstArtifactPage(runId),
+        runArtifacts(runId),
         storedArtifacts(runId),
       ]);
       if (!runResponse.ok)
@@ -266,7 +263,6 @@ export async function GET(request: NextRequest) {
           { error: 'CI run unavailable' },
           { status: runResponse.status, headers },
         );
-      const artifacts = await runArtifacts(runId, listing);
       if (!artifacts)
         return NextResponse.json({ error: 'Cannot list CI artifacts' }, { status: 502, headers });
       for (const stored of saved) {
@@ -380,7 +376,7 @@ export async function POST(request: Request) {
           { status: 409, headers },
         );
     } else {
-      const catalog = await runArtifacts(runId, await firstArtifactPage(runId));
+      const catalog = await runArtifacts(runId);
       if (!catalog)
         return NextResponse.json({ error: 'Cannot list CI artifacts' }, { status: 502, headers });
       const selection = await mergeSelection(

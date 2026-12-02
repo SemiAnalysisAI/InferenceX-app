@@ -57,7 +57,9 @@ function artifact(id: number, name = 'gpu_metrics'): GithubArtifact {
   return {
     id,
     name,
+    size_in_bytes: 1,
     archive_download_url: `https://github.com/artifacts/${id}.zip`,
+    expired: false,
   };
 }
 

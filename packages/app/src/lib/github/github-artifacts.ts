@@ -9,9 +9,13 @@ const GITHUB_HEADERS = {
 export interface GithubArtifact {
   id: number;
   name: string;
+  size_in_bytes: number;
   archive_download_url: string;
   /** GitHub keeps an expired artifact in the listing for a while, without its archive. */
-  expired?: boolean;
+  expired: boolean;
+  /** `sha256:<hex>` of the archive, when GitHub recorded one. */
+  digest?: string;
+  workflow_run?: { id: number; head_sha: string };
 }
 
 export interface GithubWorkflowRun {
@@ -55,11 +59,6 @@ export function normalizeGithubRunInfo(run: GithubWorkflowRun): GithubRunInfo {
 
 export function getRunDate(run: GithubWorkflowRun): string {
   return run.created_at ? run.created_at.split('T')[0] : new Date().toISOString().split('T')[0];
-}
-
-function appendPaginationParams(url: string, page: number): string {
-  const separator = url.includes('?') ? '&' : '?';
-  return `${url}${separator}per_page=100&page=${page}`;
 }
 
 // A run id belongs to one repository for good, so remembering the owner for the life of
@@ -112,56 +111,52 @@ export async function fetchGithubWorkflowRun(runId: string, token: string): Prom
   return failure!;
 }
 
-/** Pages one repository's artifact listing; null when its first page fails (no such run). */
-async function fetchRepoRunArtifacts(
+/** A run's artifacts in one repository. */
+export interface RunArtifactListing {
+  artifacts: GithubArtifact[];
+  /** False when a later page failed: `artifacts` then holds only the pages before it. */
+  complete: boolean;
+}
+
+/**
+ * Lists a run's artifacts in one repository (`owner/name`), reading every page; null when the
+ * first page fails (the repository has no such run, or GitHub refused). A caller that needs
+ * every artifact fails closed on an incomplete listing. Each page request gets its own
+ * `timeoutMs`, and no Authorization header without a token.
+ */
+export async function listRepoRunArtifacts(
   repo: string,
   runId: string,
-  token: string,
-): Promise<GithubArtifact[] | null> {
-  const url = `${GITHUB_API_BASE}/repos/${repo}/actions/runs/${runId}/artifacts`;
+  { token, timeoutMs }: { token?: string; timeoutMs?: number } = {},
+): Promise<RunArtifactListing | null> {
+  const url = `${GITHUB_API_BASE}/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`;
   const artifacts: GithubArtifact[] = [];
-  let page = 1;
-
-  while (true) {
-    const response = await fetch(appendPaginationParams(url, page), {
-      headers: {
-        ...GITHUB_HEADERS,
-        Authorization: `Bearer ${token}`,
-      },
+  for (let page = 1; ; page++) {
+    const response = await fetch(`${url}&page=${page}`, {
+      headers: { ...GITHUB_HEADERS, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(timeoutMs === undefined ? {} : { signal: AbortSignal.timeout(timeoutMs) }),
     });
-    if (!response.ok) {
-      return page === 1 ? null : artifacts;
-    }
-
-    const data = (await response.json()) as { artifacts?: GithubArtifact[] };
-    const pageArtifacts = data.artifacts ?? [];
-    if (pageArtifacts.length === 0) {
-      break;
-    }
-
-    artifacts.push(...pageArtifacts);
-    if (pageArtifacts.length < 100) {
-      break;
-    }
-    page++;
+    if (!response.ok) return page === 1 ? null : { artifacts, complete: false };
+    const listed = ((await response.json()) as { artifacts?: GithubArtifact[] }).artifacts ?? [];
+    artifacts.push(...listed);
+    if (listed.length < 100) return { artifacts, complete: true };
   }
-
-  return artifacts;
 }
 
 /**
  * Lists a run's artifacts from the first source repository whose listing succeeds, or null
- * when none does (no such run, a rate limit or a GitHub outage).
+ * when none does (no such run, a rate limit or a GitHub outage). A listing cut short by a
+ * failed later page is returned as far as it got.
  */
 export async function listGithubRunArtifacts(
   runId: string,
   token: string,
 ): Promise<GithubArtifact[] | null> {
   for (const repo of sourceReposForRun(runId)) {
-    const artifacts = await fetchRepoRunArtifacts(repo, runId, token);
-    if (artifacts) {
+    const listing = await listRepoRunArtifacts(repo, runId, { token });
+    if (listing) {
       rememberRunRepository(runId, repo);
-      return artifacts;
+      return listing.artifacts;
     }
   }
   return null;

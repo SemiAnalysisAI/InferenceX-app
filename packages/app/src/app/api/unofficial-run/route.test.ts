@@ -611,6 +611,7 @@ describe('missingResultsCode', () => {
   const expiredArtifact = {
     id: 1,
     name: 'results_bmk',
+    size_in_bytes: 1,
     archive_download_url: 'http://dl',
     expired: true,
   };
