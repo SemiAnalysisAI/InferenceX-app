@@ -30,19 +30,11 @@ export const SetCompareRangeContext = createContext<
 export const IncludeFacilityContext = createContext(true);
 export const SetIncludeFacilityContext = createContext<((value: boolean) => void) | null>(null);
 
-/** The chart's active point: hovered, pinned, or none. */
-export interface PowerXActivePoint {
-  point: InferenceData;
-  source: 'hover' | 'pinned';
-  /** The point's series colour. */
-  color?: string;
-}
-export const ActivePointContext = createContext<PowerXActivePoint | null>(null);
-/** `null` ends a hover (a pinned point stays); `'clear'` drops a pinned point too. */
-export type PowerXActivePointUpdate = PowerXActivePoint | null | 'clear';
-export const SetActivePointContext = createContext<
-  ((value: PowerXActivePointUpdate) => void) | null
->(null);
+/** The chart's pinned point, or null. */
+export const ActivePointContext = createContext<InferenceData | null>(null);
+export const SetActivePointContext = createContext<((point: InferenceData | null) => void) | null>(
+  null,
+);
 
 export function usePowerXSurface(): boolean {
   return useContext(PowerXSurfaceContext);
@@ -75,12 +67,12 @@ export function useSetPowerXIncludeFacility(): ((value: boolean) => void) | null
   return useContext(SetIncludeFacilityContext);
 }
 
-/** The hovered or pinned chart point; null outside PowerX. */
-export function usePowerXActivePoint(): PowerXActivePoint | null {
+/** The pinned chart point; null when none is pinned and outside PowerX. */
+export function usePowerXActivePoint(): InferenceData | null {
   return useContext(ActivePointContext);
 }
 
-/** Setter for the active point; null outside PowerX. */
-export function useSetPowerXActivePoint(): ((value: PowerXActivePointUpdate) => void) | null {
+/** Pins a point, or releases the pin with null; null outside PowerX. */
+export function useSetPowerXActivePoint(): ((point: InferenceData | null) => void) | null {
   return useContext(SetActivePointContext);
 }

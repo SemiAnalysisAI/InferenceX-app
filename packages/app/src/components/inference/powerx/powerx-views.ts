@@ -1,7 +1,6 @@
 import { getMeasuredMetricConfig } from '../measured-metric-config';
 import type { PowerCompare } from '../types';
 import { powerCompareVariants } from '../utils/power-compare';
-import type { MeasuredMetricField } from '../ui/MeasuredMetricControls';
 
 /** The four PowerX views; each maps onto existing metric + compare state, so no new URL param. */
 export type PowerXView = 'energy' | 'power' | 'breakdown' | 'time';
@@ -241,21 +240,4 @@ export function powerXChangedCount(selection: PowerXSelection): number {
     if (config?.family === 'power' && config.statistic !== 'average') changed += 1;
   }
   return changed;
-}
-
-/**
- * Which of the measured-metric controls still mean something on a view: the Power
- * statistic (Average / P75 / P90) for GPU-only power. The GPU role control replaced
- * Scope, so role-specific metric keys are never selected here; timelines, comparisons
- * and the modeled IT and facility boundaries are defined for the all-GPU average only.
- */
-export function powerXMetricFields(
-  metric: string,
-  compare: PowerCompare,
-): readonly MeasuredMetricField[] {
-  const config = getMeasuredMetricConfig(metric);
-  const view = powerXViewFor(metric, compare);
-  if (!config || !view || compare !== 'none' || config.basis !== 'gpu-measured') return [];
-  if (view === 'power') return ['statistic'];
-  return [];
 }

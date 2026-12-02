@@ -27,14 +27,15 @@ import { getDisplayLabel } from '@/lib/shared/utils';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 
 import { roleSplitRows, type RoleSplitRow, type RoleSplitUnsplitChip } from './powerx-role-split';
+import { POWERX_VOCAB } from './powerx-strings';
 
 const STRINGS = {
   en: {
     title: 'GPU energy per output token, prefill vs decode',
     pinned:
       'Per output token is the one denominator both pools share, so prefill + decode adds up to the measured total.',
-    prefill: 'Prefill',
-    decode: 'Decode',
+    prefill: POWERX_VOCAB.en.roles.prefill,
+    decode: POWERX_VOCAB.en.roles.decode,
     rowLabel: (x: string, conc: number, p: number, d: number) =>
       `${x} tok/s/user / c${conc} · ${p} prefill + ${d} decode GPUs`,
     share: (pct: number, role: 'prefill' | 'decode') => `${pct}% ${role}`,
@@ -50,8 +51,8 @@ const STRINGS = {
   zh: {
     title: '每输出 token 的 GPU 能耗：预填充与解码',
     pinned: '每输出 token 是两个 GPU 池共用的唯一分母，因此预填充 + 解码等于实测总能耗。',
-    prefill: '预填充',
-    decode: '解码',
+    prefill: POWERX_VOCAB.zh.roles.prefill,
+    decode: POWERX_VOCAB.zh.roles.decode,
     rowLabel: (x: string, conc: number, p: number, d: number) =>
       `${x} tok/s/user / 并发 ${conc} · ${p} 个预填充 + ${d} 个解码 GPU`,
     share: (pct: number, role: 'prefill' | 'decode') =>
@@ -165,7 +166,6 @@ interface RoleRowDatum {
 }
 
 export function formatRoleJoules(value: number): string {
-  if (!Number.isFinite(value)) return '—';
   const abs = Math.abs(value);
   return abs >= 0.1 || abs === 0 ? value.toFixed(2) : value.toPrecision(2);
 }
@@ -344,7 +344,7 @@ function RoleSplitChart({
   strings: (typeof STRINGS)[Locale];
 }) {
   const segments: RoleSegment[] = rows.flatMap(({ key, row }) => {
-    const prefill = Math.min(1, Math.max(0, row.prefillShare));
+    const prefill = row.prefillShare;
     return [
       { rowKey: key, role: 'prefill', x0: 0, share: prefill, joules: row.prefillJ, row },
       { rowKey: key, role: 'decode', x0: prefill, share: 1 - prefill, joules: row.decodeJ, row },
@@ -433,7 +433,7 @@ function RoleSplitChart({
           // pushes the decode share right, and a narrow decode end-aligns it at the edge.
           const below = barTop + BAR_HEIGHT + 13;
           const xScale = ctx.xScale as d3.ScaleLinear<number, number>;
-          const prefill = Math.min(1, Math.max(0, d.row.prefillShare));
+          const prefill = d.row.prefillShare;
           const decodeWidth = d.decodeLabel.length * SHARE_CHAR_PX;
           const decodeX = Math.max(xScale(prefill), d.prefillLabel.length * SHARE_CHAR_PX + 8);
           const endAligned = decodeX + decodeWidth > ctx.width;

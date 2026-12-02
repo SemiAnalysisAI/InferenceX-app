@@ -198,7 +198,6 @@ export default function PowerAnalysisPanels({
         onNearestKeyChange={setNearestKey}
         comparedPoints={comparedPoints}
         onUnpinComparedPoint={unpinComparedPoint}
-        onTargetChange={clearComparedPoints}
         onSelectKey={(key) => {
           // Clicking the open bar closes it, like Collapse; any other bar opens there.
           if (key === expandedKey) {

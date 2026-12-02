@@ -26,6 +26,7 @@ import { cn } from '@/lib/shared/utils';
 
 import { PowerBasisPill } from './PowerBasisPill';
 import type { PowerXRole } from './powerx-role';
+import { POWERX_VOCAB } from './powerx-strings';
 
 const STRINGS = {
   en: {
@@ -55,9 +56,9 @@ const STRINGS = {
     fixed: '1 s DCGM samples · single node · inference only · sub-second swings not captured',
     tdp: 'TDP',
     at: (conc: number) => `c${conc}`,
-    lane: { prefill: 'Prefill workers', decode: 'Decode workers' },
-    laneAll: (count: number) => `All ${count} GPU${count === 1 ? '' : 's'}`,
-    aggregated: 'aggregated',
+    lane: POWERX_VOCAB.en.lanes,
+    laneAll: POWERX_VOCAB.en.laneAll,
+    aggregated: POWERX_VOCAB.en.aggregated,
     perLane:
       'Under a GPU role each row is one lane: the per-GPU mean of that pool’s GPUs only (all GPUs for the context row). Aggregated runs keep one row across every GPU.',
   },
@@ -88,9 +89,9 @@ const STRINGS = {
     fixed: '1 秒 DCGM 采样 · 单节点 · 仅推理 · 不包含亚秒级波动',
     tdp: 'TDP',
     at: (conc: number) => `c${conc}`,
-    lane: { prefill: '预填充 worker', decode: '解码 worker' },
-    laneAll: (count: number) => `全部 ${count} 个 GPU`,
-    aggregated: '聚合',
+    lane: POWERX_VOCAB.zh.lanes,
+    laneAll: POWERX_VOCAB.zh.laneAll,
+    aggregated: POWERX_VOCAB.zh.aggregated,
     perLane:
       '选择 GPU 角色时每行对应一个分组：仅该池 GPU 的每 GPU 均值（参考行为全部 GPU）。聚合运行仍以全部 GPU 显示为一行。',
   },
@@ -116,7 +117,7 @@ function statsDownloadUrl(
 ): string {
   const params = new URLSearchParams({ id: String(pointId), format });
   if (rack) params.set('scale', 'nvl72');
-  if (pool && pool !== 'all') params.set('role', pool);
+  if (pool) params.set('role', pool);
   return `/api/v1/gpu-metrics-point/stats?${params.toString()}`;
 }
 

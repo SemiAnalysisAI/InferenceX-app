@@ -57,6 +57,7 @@ import {
   compareBreakdownsAt,
   defaultComparisonInteractivity,
   GPU_POOL_DIMMED_OPACITY,
+  GPU_POOLS,
   gpuPoolSegments,
   isHatchedBand,
   MEASURED_POWER_BANDS,
@@ -80,6 +81,7 @@ import {
 } from '../utils/power-breakdown';
 import { powerVariantDash } from '../utils/power-compare';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
+import { POWERX_VOCAB } from '../powerx/powerx-strings';
 
 export type PowerBreakdownView = 'bars' | 'area';
 
@@ -121,7 +123,7 @@ const STRINGS = {
       network: 'Network share',
       facility: 'Facility overhead',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: 'Prefill GPUs', decode: 'Decode GPUs' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.en.pools,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     categories: {
       gpu: 'GPU',
@@ -174,7 +176,7 @@ const STRINGS = {
       network: '网络分摊',
       facility: '机房开销',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: '预填充 GPU', decode: '解码 GPU' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.zh.pools,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     categories: {
       gpu: 'GPU',
@@ -529,12 +531,12 @@ function BreakdownChart({
   coarsePointer,
   scrub,
   plotHeight = PLOT_HEIGHT,
-  pools = [],
-  unofficial = false,
+  pools,
+  unofficial,
 }: {
   sectionId: string;
   /** An overlay (unofficial) run's series: stamped with the unofficial watermark. */
-  unofficial?: boolean;
+  unofficial: boolean;
   series: PowerBreakdownSeries;
   color: string;
   view: PowerBreakdownView;
@@ -571,7 +573,7 @@ function BreakdownChart({
    * prefill and decode pools (outlined dashed / dotted), the pool left out dimmed. A
    * column that cannot split keeps its GPU segment whole, dimmed.
    */
-  pools?: readonly GpuPool[];
+  pools: readonly GpuPool[];
 }) {
   const labels = powerBreakdownPointLabels(series.points);
   const splitByRole = pools.length > 0;
@@ -882,18 +884,7 @@ function BreakdownChart({
       }
       const pieces: AreaPiece[] = [
         { key, pool: null, whole: true, values: valuesFor(null, true) },
-        {
-          key,
-          pool: 'prefill',
-          whole: false,
-          values: valuesFor('prefill', false),
-        },
-        {
-          key,
-          pool: 'decode',
-          whole: false,
-          values: valuesFor('decode', false),
-        },
+        ...GPU_POOLS.map((pool) => ({ key, pool, whole: false, values: valuesFor(pool, false) })),
       ];
       return pieces.filter((piece) => piece.values.some((value) => value.defined));
     });

@@ -25,16 +25,10 @@ const STRINGS = {
 
 /**
  * The Breakdown view's Include facility switch. `pues` are the PUEs of the visible chips;
- * the label shows their range, since air- and liquid-cooled systems differ.
+ * the label shows their range, since air- and liquid-cooled systems differ. The PUE note
+ * is the label's hover title.
  */
-export function PowerXFacilitySwitch({
-  pues,
-  compact = false,
-}: {
-  pues: readonly number[];
-  /** Chart Config form: one row; the PUE note moves into the hover title. */
-  compact?: boolean;
-}) {
+export function PowerXFacilitySwitch({ pues }: { pues: readonly number[] }) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const includeFacility = usePowerXIncludeFacility();
@@ -46,7 +40,7 @@ export function PowerXFacilitySwitch({
       <label
         htmlFor={id}
         className="flex min-h-11 items-center gap-2 text-xs whitespace-nowrap md:min-h-9"
-        title={compact ? FACILITY_PUE_NOTE[locale] : undefined}
+        title={FACILITY_PUE_NOTE[locale]}
       >
         <Switch
           id={id}
@@ -61,11 +55,6 @@ export function PowerXFacilitySwitch({
           {t.includeFacility(formatPueRange(pues))}
         </span>
       </label>
-      {!compact && (
-        <span className="text-xs text-muted-foreground" data-testid="powerx-facility-note">
-          {FACILITY_PUE_NOTE[locale]}
-        </span>
-      )}
     </div>
   );
 }

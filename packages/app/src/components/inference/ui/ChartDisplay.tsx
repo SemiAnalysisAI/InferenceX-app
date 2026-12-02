@@ -429,7 +429,7 @@ export default function ChartDisplay({
       if (next.metric !== storedYAxisMetric) setSelectedYAxisMetric(next.metric);
       if (next.compare !== storedPowerCompare) setPowerCompare(next.compare);
       // A new view or boundary drops the pinned point.
-      setPowerXActivePoint?.('clear');
+      setPowerXActivePoint?.(null);
     },
     [
       storedYAxisMetric,
@@ -442,7 +442,7 @@ export default function ChartDisplay({
   const handlePowerRoleChange = useCallback(
     (next: PowerXRole) => {
       setPowerRole(next);
-      setPowerXActivePoint?.('clear');
+      setPowerXActivePoint?.(null);
     },
     [setPowerRole, setPowerXActivePoint],
   );

@@ -52,7 +52,6 @@ import {
   POWERX_VIEW_ANALYTICS_ID,
   POWERX_VIEWS,
   powerXCountFor,
-  powerXMetricFields,
   powerXRatedAvailable,
   powerXRatedOn,
   powerXShowAsFor,
@@ -140,11 +139,7 @@ const STRINGS = {
       PowerBreakdownView,
       string
     >,
-    roleBy: {
-      prefill: 'Prefill GPUs',
-      decode: 'Decode GPUs',
-      split: 'Prefill vs decode',
-    } satisfies Record<Exclude<PowerXRole, 'all'>, string>,
+    roleBy: { ...POWERX_VOCAB.en.pools, split: POWERX_VOCAB.en.roles.split },
     reasons: {
       count:
         'Boundary is GPU: IT and facility are modeled for the whole deployment, not per GPU pool.',
@@ -230,11 +225,7 @@ const STRINGS = {
       PowerBreakdownView,
       string
     >,
-    roleBy: {
-      prefill: '预填充 GPU',
-      decode: '解码 GPU',
-      split: '预填充 vs 解码',
-    } satisfies Record<Exclude<PowerXRole, 'all'>, string>,
+    roleBy: { ...POWERX_VOCAB.zh.pools, split: POWERX_VOCAB.zh.roles.split },
     reasons: {
       count: '功耗边界为 GPU：IT 与数据中心功耗按整个部署建模，无法按 GPU 池拆分。',
       per: '能耗计量为输出：这是预填充与解码共用的唯一分母。',
@@ -289,7 +280,7 @@ export function powerXPinFor(
     if (pinned.includes('per')) {
       what.push(t.pinnedWhat.per);
       reasons.push(t.reasons.per);
-    } else if (role === 'prefill') {
+    } else {
       what.push(t.pinnedWhat.perPrefill);
       reasons.push(t.reasons.perPrefill);
     }
@@ -456,7 +447,7 @@ function PowerXPinLine({ pin }: { pin: PowerXPin }) {
           data-testid="powerx-pin-reasons"
         >
           <p className="font-medium text-foreground">{t.whyTitle}</p>
-          {pin.what && <p>{t.pinned(pin.by, pin.what)}</p>}
+          <p>{t.pinned(pin.by, pin.what)}</p>
           <ul className="list-disc space-y-1.5 pl-4 text-muted-foreground">
             {pin.reasons.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -769,12 +760,12 @@ export function PowerXChartConfig({
       const config = getMeasuredMetricConfig(effective.metric);
       const statisticLocked = pinned.includes('statistic');
       const statistic: Statistic =
-        statisticLocked || config?.family !== 'power'
-          ? 'average'
-          : ((config.statistic as Statistic | undefined) ?? 'average');
+        statisticLocked || config?.family !== 'power' ? 'average' : config.statistic;
+      // Percentiles exist for the single GPU-only power series.
       if (
         statisticLocked ||
-        powerXMetricFields(selection.metric, selection.compare).includes('statistic')
+        (selection.compare === 'none' &&
+          getMeasuredMetricConfig(selection.metric)?.basis === 'gpu-measured')
       ) {
         cells.push(
           <Field key="statistic" label={t.statistic} tooltip={t.statisticHelp}>
@@ -815,7 +806,7 @@ export function PowerXChartConfig({
         tooltip={FACILITY_PUE_NOTE[locale]}
         testId="powerx-where-controls"
       >
-        <PowerXFacilitySwitch pues={breakdown.pues} compact />
+        <PowerXFacilitySwitch pues={breakdown.pues} />
       </Field>,
       <Field key="chart-style" label={t.chartStyle} tooltip={t.chartStyleHelp}>
         <SegmentedToggle<PowerBreakdownView>

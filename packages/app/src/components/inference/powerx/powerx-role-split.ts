@@ -1,7 +1,9 @@
 import type { Locale } from '@/lib/i18n/i18n';
+import { isPositive } from '@/lib/power/power-basis';
 
 import type { InferenceData, PowerCompare } from '../types';
 import type { PowerXRole } from './powerx-role';
+import { POWERX_VOCAB } from './powerx-strings';
 
 /**
  * Pure helpers for the GPU role surfaces: the prefill / decode GPU counts the table and
@@ -19,13 +21,7 @@ type RoleCountPoint = Pick<InferenceData, 'disagg' | 'num_prefill_gpu' | 'num_de
  * which must never be read as pool sizes.
  */
 export function isAggregatedRoleRow(point: RoleCountPoint): boolean {
-  return !(
-    point.disagg &&
-    Number.isFinite(point.num_prefill_gpu) &&
-    Number.isFinite(point.num_decode_gpu) &&
-    (point.num_prefill_gpu ?? 0) > 0 &&
-    (point.num_decode_gpu ?? 0) > 0
-  );
+  return !(point.disagg && isPositive(point.num_prefill_gpu) && isPositive(point.num_decode_gpu));
 }
 
 export function roleGpuCounts(point: RoleCountPoint): {
@@ -47,10 +43,8 @@ export function showRoleGpuColumns(
   return (role !== undefined && role !== 'all') || powerCompare === 'roles';
 }
 
-const AGGREGATED_LABEL: Record<Locale, string> = { en: 'aggregated', zh: '聚合' };
-
 export function roleGpuCountLabel(count: RoleGpuCount, locale: Locale): string {
-  return count === 'aggregated' ? AGGREGATED_LABEL[locale] : String(count);
+  return count === 'aggregated' ? POWERX_VOCAB[locale].aggregated : String(count);
 }
 
 export interface RoleSplitRow {
@@ -115,7 +109,7 @@ export function roleSplitRow(point: InferenceData): RoleSplitRow | null {
 }
 
 function groupKey(point: InferenceData, overlay: boolean): string {
-  return [point.hwKey, point.precision ?? '', overlay ? (point.run_url ?? '') : ''].join('|');
+  return [point.hwKey, point.precision, overlay ? (point.run_url ?? '') : ''].join('|');
 }
 
 /**
@@ -126,7 +120,7 @@ function groupKey(point: InferenceData, overlay: boolean): string {
  */
 export function roleSplitRows(
   points: readonly InferenceData[],
-  overlayPoints: readonly InferenceData[] = [],
+  overlayPoints: readonly InferenceData[],
 ): RoleSplitResult {
   const groups = new Map<string, RoleSplitGroup>();
   const seen = new Map<string, { point: InferenceData; overlay: boolean; disagg: boolean }>();

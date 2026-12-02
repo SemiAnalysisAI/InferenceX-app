@@ -4,6 +4,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 
+import type { InferenceData } from '../types';
+
 import {
   parsePowerXCompareAt,
   POWERX_COMPARE_AT_DEFAULT,
@@ -18,8 +20,6 @@ import {
   SetCompareRangeContext,
   SetCompareTargetContext,
   SetIncludeFacilityContext,
-  type PowerXActivePoint,
-  type PowerXActivePointUpdate,
 } from './powerx-surface';
 
 export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
@@ -48,18 +48,7 @@ export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
     [],
   );
   const [includeFacility, setIncludeFacility] = useState(true);
-  const [activePoint, setActivePointState] = useState<PowerXActivePoint | null>(null);
-  // A hover never replaces a pinned point; hover end only clears a hover.
-  const setActivePoint = useMemo(
-    () => (next: PowerXActivePointUpdate) =>
-      setActivePointState((current) => {
-        if (next === 'clear') return null;
-        if (next === null) return current?.source === 'hover' ? null : current;
-        if (next.source === 'hover' && current?.source === 'pinned') return current;
-        return next;
-      }),
-    [],
-  );
+  const [activePoint, setActivePoint] = useState<InferenceData | null>(null);
   return (
     <PowerXSurfaceContext.Provider value>
       <SetCompareTargetContext.Provider value={setTarget}>

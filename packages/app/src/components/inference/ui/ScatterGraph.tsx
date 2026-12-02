@@ -222,7 +222,6 @@ import {
   usePowerXActivePoint,
   usePowerXSurface,
   useSetPowerXActivePoint,
-  type PowerXActivePointUpdate,
 } from '@/components/inference/ui/powerx-surface';
 import { powerXShowsHeadroom } from '@/components/inference/powerx/powerx-views';
 import {
@@ -573,14 +572,14 @@ const SCATTER_STRINGS = {
 /**
  * PowerX: clearing the pinned point (a new view or GPU role) also releases the chart's own pin
  * (tooltip and details).
- * A separate component so hover updates of the active point never re-render the scatter.
+ * A separate component so a pin never re-renders the scatter.
  */
 function PowerXChartPinSync({ chartRef }: { chartRef: React.RefObject<D3ChartHandle | null> }) {
   const activePoint = usePowerXActivePoint();
   const pinnedRef = useRef(false);
   useEffect(() => {
     if (pinnedRef.current && activePoint === null) chartRef.current?.dismissTooltip(true);
-    pinnedRef.current = activePoint?.source === 'pinned';
+    pinnedRef.current = activePoint !== null;
   }, [activePoint, chartRef]);
   return null;
 }
@@ -2109,9 +2108,9 @@ const ScatterGraph = React.memo(
       [runIndexByUrl, clampPerfRulerIsoXToOverlap],
     );
 
-    // PowerX: the surface records the hovered or pinned point.
+    // PowerX: the surface records the pinned point.
     const setActivePoint = useSetPowerXActivePoint();
-    const activePointRef = useRef<((update: PowerXActivePointUpdate) => void) | null>(null);
+    const activePointRef = useRef<((point: InferenceData | null) => void) | null>(null);
     activePointRef.current = setActivePoint;
     const perfRulerRef = useRef({ mode: perfRulerMode, onPointClick: handlePerfRulerPointClick });
     perfRulerRef.current = { mode: perfRulerMode, onPointClick: handlePerfRulerPointClick };
@@ -2523,15 +2522,9 @@ const ScatterGraph = React.memo(
           />
         ),
         // PowerX mirrors the pinned point, so it drops it once the details close.
-        onDetailsClose: powerXSurface ? () => activePointRef.current?.('clear') : undefined,
+        onDetailsClose: powerXSurface ? () => activePointRef.current?.(null) : undefined,
         getRulerX: (d: InferenceData, xScale: any) => (xScale as ContinuousScale)(d.x),
         getRulerY: (d: InferenceData, yScale: any) => (yScale as ContinuousScale)(d.y),
-        onHoverStart: (_sel: d3.Selection<any, InferenceData, any, any>, d: InferenceData) => {
-          activePointRef.current?.({ point: d, source: 'hover' });
-        },
-        onHoverEnd: () => {
-          activePointRef.current?.(null);
-        },
         shouldPinPoint: () => !perfRulerRef.current.mode,
         onPointClick: (d: InferenceData) => {
           const ruler = perfRulerRef.current;
@@ -2545,11 +2538,7 @@ const ScatterGraph = React.memo(
             ruler.onPointClick(d, 'official');
             return;
           }
-          activePointRef.current?.({
-            point: d,
-            source: 'pinned',
-            color: pointColor(d, false),
-          });
+          activePointRef.current?.(d);
           track('latency_data_point_clicked', { gpu: String(d.hwKey), x: d.x, y: d.y });
         },
         attachToLayer: 1,

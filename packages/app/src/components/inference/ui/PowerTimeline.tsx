@@ -54,6 +54,7 @@ import {
 } from '../InferenceContext';
 import type { InferenceData, OverlayData } from '../types';
 import type { PowerXRole } from '../powerx/powerx-role';
+import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import { powerVariantDash } from '../utils/power-compare';
 import { PowerLoadSwings, PowerLoadSwingsCaveat } from '../powerx/PowerLoadSwings';
 import PowerTimelineSummary from './PowerTimelineSummary';
@@ -171,17 +172,10 @@ const STRINGS = {
       string
     >,
     traceKey: 'Traces',
-    laneName: { prefill: 'Prefill workers', decode: 'Decode workers' } satisfies Record<
-      'prefill' | 'decode',
-      string
-    >,
-    laneShort: { prefill: 'Prefill', decode: 'Decode' } satisfies Record<
-      'prefill' | 'decode',
-      string
-    >,
-    laneAll: (count: number) => `All ${count} GPU${count === 1 ? '' : 's'}`,
-    gpuTotal: (count: number) => `${count} GPU${count === 1 ? '' : 's'}`,
-    aggregated: 'aggregated',
+    laneName: POWERX_VOCAB.en.lanes,
+    laneShort: POWERX_VOCAB.en.roles,
+    laneAll: POWERX_VOCAB.en.laneAll,
+    aggregated: POWERX_VOCAB.en.aggregated,
     aggregatedNote: 'Aggregated runs stay dimmed: every GPU does both prefill and decode.',
     lane: 'Lane',
     yMean: 'Mean power per GPU (W)',
@@ -262,14 +256,10 @@ const STRINGS = {
       string
     >,
     traceKey: '曲线',
-    laneName: { prefill: '预填充 worker', decode: '解码 worker' } satisfies Record<
-      'prefill' | 'decode',
-      string
-    >,
-    laneShort: { prefill: '预填充', decode: '解码' } satisfies Record<'prefill' | 'decode', string>,
-    laneAll: (count: number) => `全部 ${count} 个 GPU`,
-    gpuTotal: (count: number) => `${count} 个 GPU`,
-    aggregated: '聚合',
+    laneName: POWERX_VOCAB.zh.lanes,
+    laneShort: POWERX_VOCAB.zh.roles,
+    laneAll: POWERX_VOCAB.zh.laneAll,
+    aggregated: POWERX_VOCAB.zh.aggregated,
     aggregatedNote: '聚合运行以淡色显示：每个 GPU 同时承担预填充和解码。',
     lane: '分组',
     yMean: '每 GPU 平均功耗（W）',
@@ -1383,7 +1373,7 @@ export default function PowerTimeline({
       return [
         framework && parts.framework ? (frameworkOf(trace.point) ?? '') : '',
         parts.parallelism ?? '',
-        parts.gpus === null ? '' : t.gpuTotal(parts.gpus),
+        parts.gpus === null ? '' : t.gpus(parts.gpus),
       ].filter(Boolean);
     },
     [distinctions, frameworkOf, t],

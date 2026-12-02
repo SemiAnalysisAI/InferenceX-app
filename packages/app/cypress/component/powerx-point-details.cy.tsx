@@ -21,7 +21,7 @@ const AUDIT_NAME = 'dsv4_8k1k_fp4_sglang_disagg-true_conc504_gb200-host-0123';
 // The PowerX page mirrors the pinned point; this probe shows what it sees.
 function ActivePointProbe() {
   const active = usePowerXActivePoint();
-  return <output data-testid="active-point-source">{active?.source ?? 'none'}</output>;
+  return <output data-testid="active-point-source">{active ? 'pinned' : 'none'}</output>;
 }
 
 const point = createMockInferenceData({

@@ -11,6 +11,7 @@ import {
 } from '@/lib/power/power-basis';
 
 import { getMeasuredMetricConfig } from '../measured-metric-config';
+import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import type { InferenceData, PowerCompare, PowerRole, PowerVariant } from '../types';
 
 export const POWER_COMPARE_MODES = [
@@ -76,12 +77,6 @@ const ROLE_ENERGY_FIELDS: Record<PowerRole, PowerSeriesField> = {
   all: 'measuredJPerOutputToken',
   prefill: 'reconstructedPrefillJPerOutputToken',
   decode: 'measuredDecodeJPerOutputToken',
-};
-
-const ROLE_LABELS: Record<PowerRole, { en: string; zh: string }> = {
-  all: { en: 'All GPUs', zh: '全部 GPU' },
-  prefill: { en: 'Prefill GPUs', zh: '预填充 GPU' },
-  decode: { en: 'Decode GPUs', zh: '解码 GPU' },
 };
 
 const VARIANT_DASH: Record<string, string> = {
@@ -240,7 +235,9 @@ export function powerVariantLabel(
 ): string {
   return variant.kind === 'basis'
     ? powerBasisLabel(variant.id, locale, style)
-    : ROLE_LABELS[variant.id][locale];
+    : variant.id === 'all'
+      ? POWERX_VOCAB[locale].roles.all
+      : POWERX_VOCAB[locale].pools[variant.id];
 }
 
 // Same names as the boundary control and legend; only the TDP boundary is abbreviated.

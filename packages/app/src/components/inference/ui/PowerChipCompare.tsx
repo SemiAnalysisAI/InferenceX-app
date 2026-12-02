@@ -56,6 +56,7 @@ import { formatInteractivity } from '../utils/interactivity-format';
 import { PowerBasisPill } from '../powerx/PowerBasisPill';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
+import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import {
   usePowerXCompareTarget,
   usePowerXIncludeFacility,
@@ -84,7 +85,7 @@ const STRINGS = {
       network: 'Network share',
       facility: 'Facility (PUE)',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: 'Prefill GPUs', decode: 'Decode GPUs' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.en.pools,
     poolShare: (prefill: string, decode: string) => `Prefill ${prefill} · Decode ${decode}`,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     aggregated: 'Aggregated',
@@ -135,7 +136,7 @@ const STRINGS = {
       network: '网络分摊',
       facility: '机房开销（PUE）',
     } satisfies Record<PowerBand, string>,
-    pools: { prefill: '预填充 GPU', decode: '解码 GPU' } satisfies Record<GpuPool, string>,
+    pools: POWERX_VOCAB.zh.pools,
     poolShare: (prefill: string, decode: string) => `预填充 ${prefill} · 解码 ${decode}`,
     poolCount: (gpus: number, w: string) => `${gpus} × ${w} W`,
     aggregated: '聚合',
@@ -186,8 +187,6 @@ const poolOutline = (pool: GpuPool): React.CSSProperties => ({
 const LABEL_HALO = {
   textShadow: Array.from({ length: 8 }, () => '0 0 2px var(--background)').join(', '),
 };
-
-type ComparePoint = PowerBreakdownPoint;
 
 /** One stacked segment: a layer (or a GPU pool) of one chip's bar. */
 interface Segment {
@@ -282,7 +281,6 @@ export default function PowerChipCompare({
   onLayerHighlight,
   comparedPoints = {},
   onUnpinComparedPoint,
-  onTargetChange,
   role = 'all',
   highContrastKeys,
 }: {
@@ -304,8 +302,6 @@ export default function PowerChipCompare({
   comparedPoints?: PowerComparedPoints;
   /** The row's pin marker was clicked: that chip follows Compare at again. */
   onUnpinComparedPoint?: (series: PowerBreakdownDisplaySeries) => void;
-  /** Compare at moved (the global control): the owner drops every pinned point. */
-  onTargetChange?: () => void;
   /**
    * The PowerX GPU role. Off All GPUs, each disaggregated chip's measured GPU layer splits
    * into its prefill and decode pools (the pool the role leaves out dimmed); aggregated
@@ -367,13 +363,6 @@ export default function PowerChipCompare({
   // geometric middle is only a fallback outside PowerX.
   const target = usePowerXCompareTarget();
   const value = target ?? fallback;
-  // A new Compare at drops every pinned point, as the old slider did.
-  const previousTarget = useRef(target);
-  useEffect(() => {
-    if (previousTarget.current === target) return;
-    previousTarget.current = target;
-    onTargetChange?.();
-  }, [target, onTargetChange]);
 
   // Rows keep the series order (registry order, overlays last) whatever Compare at reads.
   const { rows, outOfRange } = useMemo(
@@ -413,7 +402,7 @@ export default function PowerChipCompare({
     color: string;
     band: PowerBand;
     pool: GpuPoolSegment | null;
-    point: ComparePoint;
+    point: PowerBreakdownPoint;
   } | null>(null);
 
   // The key, in stack order: the measured layers, then the modeled (hatched) ones.

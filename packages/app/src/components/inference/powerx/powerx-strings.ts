@@ -1,9 +1,11 @@
 import type { PowerXRole } from './powerx-role';
 import type { EnergyPer, PowerXCount, PowerXView } from './powerx-views';
 
+type Pool = 'prefill' | 'decode';
+
 /**
- * The PowerX words more than one surface says: the page title, tab names, GPU roles and
- * the control names. The view tabs, Chart Config and pin line read them from here, so a rename lands
+ * The PowerX words more than one surface says: the page title, tab names, GPU roles, pools,
+ * Over Time lanes and the control names. The view tabs, Chart Config and pin line read them from here, so a rename lands
  * everywhere at once and en and zh stay paired.
  */
 export const POWERX_VOCAB = {
@@ -24,6 +26,10 @@ export const POWERX_VOCAB = {
       decode: 'Decode',
       split: 'Prefill vs decode',
     } satisfies Record<PowerXRole, string>,
+    pools: { prefill: 'Prefill GPUs', decode: 'Decode GPUs' } satisfies Record<Pool, string>,
+    lanes: { prefill: 'Prefill workers', decode: 'Decode workers' } satisfies Record<Pool, string>,
+    laneAll: (count: number) => `All ${count} GPU${count === 1 ? '' : 's'}`,
+    aggregated: 'aggregated',
     boundary: 'Boundary',
     boundaries: { gpu: 'GPU', it: 'IT', system: 'Facility', both: 'All' } satisfies Record<
       PowerXCount,
@@ -57,6 +63,10 @@ export const POWERX_VOCAB = {
       decode: '解码',
       split: '预填充 vs 解码',
     } satisfies Record<PowerXRole, string>,
+    pools: { prefill: '预填充 GPU', decode: '解码 GPU' } satisfies Record<Pool, string>,
+    lanes: { prefill: '预填充 worker', decode: '解码 worker' } satisfies Record<Pool, string>,
+    laneAll: (count: number) => `全部 ${count} 个 GPU`,
+    aggregated: '聚合',
     boundary: '功耗边界',
     boundaries: { gpu: 'GPU', it: 'IT', system: '数据中心', both: '全部' } satisfies Record<
       PowerXCount,
