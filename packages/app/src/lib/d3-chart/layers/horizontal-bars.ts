@@ -20,10 +20,6 @@ export interface HorizontalBarConfig<T> {
   keyFn?: (d: T) => string;
 }
 
-function barX<T>(xScale: ContinuousScale, getX0: ((d: T) => number) | undefined, d: T): number {
-  return getX0 ? xScale(getX0(d)) : 0;
-}
-
 function barWidth<T>(
   xScale: ContinuousScale,
   getX: (d: T) => number,
@@ -62,7 +58,7 @@ export function renderHorizontalBars<T>(
   const { getX0 } = config;
   const result = writeAttrs(bars, {
     class: 'bar',
-    x: getX0 ? (d) => barX(xScale, getX0, d) : 0,
+    x: getX0 ? (d) => xScale(getX0(d)) : 0,
     y: (d) => yScale(config.getY(d)) || 0,
     width: (d) => barWidth(xScale, config.getX, getX0, d),
     height: yScale.bandwidth(),
@@ -83,16 +79,9 @@ export function updateHorizontalBarsOnZoom<T>(
   getX: (d: T) => number,
   getX0?: (d: T) => number,
 ): void {
-  const bars = group.selectAll<SVGRectElement, T>('.bar');
-  if (getX0) {
-    writeAttrs(bars, {
-      x: (d) => barX(xScale, getX0, d),
-      width: (d) => barWidth(xScale, getX, getX0, d),
-    });
-    return;
-  }
-  writeAttrs(bars, {
-    width: (d) => Math.max(0, xScale(getX(d))),
+  writeAttrs(group.selectAll<SVGRectElement, T>('.bar'), {
+    ...(getX0 && { x: (d: T) => xScale(getX0(d)) }),
+    width: (d) => barWidth(xScale, getX, getX0, d),
   });
 }
 

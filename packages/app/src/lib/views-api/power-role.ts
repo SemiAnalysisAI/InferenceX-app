@@ -5,11 +5,12 @@ import {
   rewriteLegacyPowerRoleParams,
   type PowerXRole,
 } from '@/components/inference/powerx/powerx-role';
+import type { MetricConfigKey } from '@/components/inference/metric-registry';
 import type { InferenceData, PowerCompare } from '@/components/inference/types';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
 
 import { ViewsApiParamError } from './errors';
-import { parseEnumParam } from './params';
+import { parseEnumParam, parseMetricParam } from './params';
 
 /**
  * The PowerX GPU role control (`i_role`) for the views API: the same pure transforms the
@@ -18,7 +19,7 @@ import { parseEnumParam } from './params';
 
 export interface PowerRoleSelection {
   /** Metric config key the series plots under the role. */
-  readonly metric: string;
+  readonly metric: MetricConfigKey;
   readonly compare: PowerCompare;
   readonly role: PowerXRole;
 }
@@ -50,7 +51,7 @@ export function resolvePowerRoleParams(
       `role=${role} needs a measured energy (J per token / query) or power draw metric; got ${metric}. ` +
         'Use /api/v1/gpu-metrics-point/stats?role= for Over time load swings.',
     );
-  return { metric: resolved.metric, compare: resolved.compare, role };
+  return { metric: parseMetricParam(resolved.metric), compare: resolved.compare, role };
 }
 
 /** The GPU pool a role variant draws, or null for the base all-GPU point. */
@@ -63,15 +64,14 @@ export function pointPowerRole(
 
 /**
  * The points a role draws: `expandPowerCompareSeries` clones each disaggregated row per
- * pool, then only the role's pools are kept (prefill, decode, or both for `split`). `all`
- * returns the points unchanged. Rows with no measured value for any of the role's pools
- * (aggregated serving: every GPU does both) draw nothing and are returned in `aggregated`.
+ * pool, then only the role's pools are kept (prefill, decode, or both for `split`). Rows
+ * with no measured value for any of the role's pools (aggregated serving: every GPU does
+ * both) draw nothing and are returned in `aggregated`.
  */
 export function powerRolePoints(
   points: readonly InferenceData[],
-  selection: Pick<PowerRoleSelection, 'metric' | 'compare' | 'role'>,
+  selection: PowerRoleSelection,
 ): { points: InferenceData[]; aggregated: InferenceData[] } {
-  if (selection.role === 'all') return { points: [...points], aggregated: [] };
   const pools = new Set<string>(powerXRolePools(selection.role));
   const keep = (point: InferenceData) => {
     const pool = pointPowerRole(point);

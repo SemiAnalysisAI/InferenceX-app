@@ -519,7 +519,7 @@ export function InferenceProvider({
   const [storedPowerCompare, setPowerCompare] = useState<PowerCompare>(() =>
     parsePowerCompare(initialRoleParams.compare),
   );
-  const [powerRoleState, setPowerRoleState] = useState<PowerXRole>(() =>
+  const [powerRoleState, setPowerRole] = useState<PowerXRole>(() =>
     parsePowerXRole(initialRoleParams.role),
   );
   // False once the loaded rows have no per-pool telemetry: the charts then draw All GPUs and
@@ -535,7 +535,6 @@ export function InferenceProvider({
   // What the charts draw: the stored choice, or the metric + compare a GPU role pins.
   const selectedYAxisMetric = effectivePowerSelection.metric;
   const powerCompare = effectivePowerSelection.compare;
-  const setPowerRole = useCallback((role: PowerXRole) => setPowerRoleState(role), []);
   const [tokenRevenuePriceSource, setTokenRevenuePriceSource] = useState<TokenRevenuePriceSource>(
     () => (getUrlParam('i_revenue') === 'openrouter' ? 'openrouter' : 'normalized'),
   );
@@ -1136,7 +1135,7 @@ export function InferenceProvider({
       !powerXSurface ||
       hasPowerRoleRows(
         hwSelectablePoints,
-        getOverlayData?.(selectedModel, effectiveScenario, 'interactivity')?.data ?? [],
+        getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? [],
         effectivePrecisions,
         quickFilters,
       ),
@@ -1779,12 +1778,11 @@ export function InferenceProvider({
       i_topology: quickFilterTopologies.join(','),
       i_rulers: iRulersStr,
       i_pcompare: storedPowerCompare === 'none' ? '' : storedPowerCompare,
-      i_role: powerXSurface && powerRoleState !== 'all' ? powerRoleState : '',
+      i_role: storedPowerRole === 'all' ? '' : storedPowerRole,
     },
     [
       storedYAxisMetric,
-      powerRoleState,
-      powerXSurface,
+      storedPowerRole,
       selectedYAxisMetric,
       initialYAxisMetric,
       tokenRevenuePriceSource,

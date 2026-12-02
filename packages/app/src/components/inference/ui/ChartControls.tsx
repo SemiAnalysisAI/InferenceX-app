@@ -277,7 +277,7 @@ export default function ChartControls({
         : availableModels,
     [availableModels, powerXSurface, tcoSource, featureGateUnlocked],
   );
-  const powerXModelBadges = usePowerXModelBadges(Boolean(powerXSurface), selectableModels);
+  const powerXModelBadges = usePowerXModelBadges(powerXSurface, selectableModels);
   const analyticsContext = useInferenceAnalyticsContext();
 
   const visibleGroups = useMemo(

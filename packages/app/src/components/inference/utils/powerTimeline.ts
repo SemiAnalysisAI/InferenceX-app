@@ -265,17 +265,6 @@ export interface TraceDistinction {
   gpus: number | null;
 }
 
-function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): T[][] {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    const group = groups.get(key);
-    if (group) group.push(item);
-    else groups.set(key, [item]);
-  }
-  return [...groups.values()];
-}
-
 const distinct = <T>(items: readonly TraceIdentity[], valueOf: (item: TraceIdentity) => T) =>
   items.length > 1 && new Set(items.map(valueOf)).size > 1;
 
@@ -286,11 +275,17 @@ const distinct = <T>(items: readonly TraceIdentity[], valueOf: (item: TraceIdent
  */
 export function traceDistinctions(traces: readonly TraceIdentity[]): Map<string, TraceDistinction> {
   const result = new Map<string, TraceDistinction>();
-  for (const sameLabel of groupBy(traces, (trace) => `${trace.gpu}\u0000${trace.group}`)) {
+  for (const sameLabel of Map.groupBy(
+    traces,
+    (trace) => `${trace.gpu}\u0000${trace.group}`,
+  ).values()) {
     const framework = distinct(sameLabel, (trace) => trace.framework);
-    for (const sameFramework of groupBy(sameLabel, (trace) => trace.framework)) {
+    for (const sameFramework of Map.groupBy(sameLabel, (trace) => trace.framework).values()) {
       const parallelism = distinct(sameFramework, (trace) => trace.parallelism);
-      for (const sameParallelism of groupBy(sameFramework, (trace) => trace.parallelism)) {
+      for (const sameParallelism of Map.groupBy(
+        sameFramework,
+        (trace) => trace.parallelism,
+      ).values()) {
         const gpus = distinct(sameParallelism, (trace) => trace.gpus);
         for (const trace of sameParallelism) {
           result.set(trace.key, {

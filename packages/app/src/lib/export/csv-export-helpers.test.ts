@@ -699,7 +699,7 @@ describe('inferenceChartToCsv GPU role columns', () => {
     const disagg = makePoint({ disagg: true, num_prefill_gpu: 8, num_decode_gpu: 32 });
     const aggregated = makePoint({ hwKey: 'mi355x_sglang', num_prefill_gpu: 8, num_decode_gpu: 0 });
     const csv = (role: 'prefill' | 'all') =>
-      inferenceChartToCsv([disagg, aggregated], 'dsr1', '1k/1k', [], undefined, { role });
+      inferenceChartToCsv([disagg, aggregated], 'dsr1', '1k/1k', [], undefined, role);
     const { headers, rows } = csv('prefill');
     const prefill = headers.indexOf('Prefill GPUs');
     const decode = headers.indexOf('Decode GPUs');

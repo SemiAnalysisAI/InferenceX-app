@@ -55,7 +55,7 @@ function fieldSeries(variant: PowerVariant, field: PowerSeriesField): PowerCompa
  * % of TDP of one GPU pool, from the pool's average draw: the row's whole-deployment
  * % of TDP scaled by the pool's W over the all-GPU W (TDP is per GPU, so the ratio holds).
  */
-export function poolPercentTdp(
+function poolPercentTdp(
   point: Pick<InferenceData, 'measuredPowerPercentTdp' | 'measuredAvgPower'>,
   poolWatts: { y: number; roof: boolean } | undefined,
 ): { y: number; roof: boolean } | undefined {

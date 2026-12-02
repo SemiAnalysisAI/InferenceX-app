@@ -42,7 +42,7 @@ import {
   labelOpacityForActiveState,
   labelOpacityForHover,
 } from '@/components/inference/ui/line-label-visibility';
-import ChartLegend, { type LegendSwitchConfig } from '@/components/ui/chart-legend';
+import ChartLegend from '@/components/ui/chart-legend';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import {
   OFFICIAL_PREVIEW_SERIES,
@@ -1857,10 +1857,10 @@ const ScatterGraph = React.memo(
       );
       const baseId = powerCompareBaseId;
       return variants.map((variant) => {
+        const id = powerVariantId(variant);
+        const legendId = `${POWER_VARIANT_LEGEND_PREFIX}${id}`;
         if (variant.kind === 'role' && powerXSurface) {
           // A key, not a filter: the GPU role control above the chart picks the pools.
-          const id = powerVariantId(variant);
-          const legendId = `${POWER_VARIANT_LEGEND_PREFIX}${id}`;
           return {
             name: legendId,
             hw: legendId,
@@ -1874,8 +1874,6 @@ const ScatterGraph = React.memo(
             onClick: () => {},
           };
         }
-        const id = powerVariantId(variant);
-        const legendId = `${POWER_VARIANT_LEGEND_PREFIX}${id}`;
         const isBase = id === baseId;
         return {
           name: legendId,
@@ -2512,19 +2510,18 @@ const ScatterGraph = React.memo(
           });
         }
       };
-      const renderDetails = (d: InferenceData, isOverlay: boolean, close: () => void) => (
-        <PointDetailsPanel
-          details={pointDetails(d, isOverlay)}
-          color={pointColor(d, isOverlay)}
-          onClose={close}
-          onAction={(action, event) => onAction(action, event, d, isOverlay)}
-        />
-      );
       return {
         rulerType: 'crosshair' as const,
         content: (d: InferenceData) => hoverCard(d, false),
         // The details panel takes the legend's slot while a point is pinned, PowerX included.
-        details: renderDetails,
+        details: (d: InferenceData, isOverlay: boolean, close: () => void) => (
+          <PointDetailsPanel
+            details={pointDetails(d, isOverlay)}
+            color={pointColor(d, isOverlay)}
+            onClose={close}
+            onAction={(action, event) => onAction(action, event, d, isOverlay)}
+          />
+        ),
         // PowerX mirrors the pinned point, so it drops it once the details close.
         onDetailsClose: powerXSurface ? () => activePointRef.current?.('clear') : undefined,
         getRulerX: (d: InferenceData, xScale: any) => (xScale as ContinuousScale)(d.x),
@@ -4309,162 +4306,6 @@ const ScatterGraph = React.memo(
       );
     }
 
-    const legendSwitches: LegendSwitchConfig[] = [
-      ...(selectedYAxisMetric === 'y_inputTputPerGpu'
-        ? []
-        : [
-            {
-              id: 'scatter-log-scale',
-              label: legendT.logScale,
-              checked: logScale,
-              onCheckedChange: (checked: boolean) => {
-                setLogScale(checked);
-                track('latency_log_scale_toggled', { enabled: checked });
-              },
-            },
-          ]),
-      ...(paretoDirection
-        ? [
-            {
-              id: 'scatter-hide-non-optimal',
-              label: legendT.optimalOnly,
-              checked: hideNonOptimal,
-              onCheckedChange: (checked: boolean) => {
-                setHideNonOptimal(checked);
-                track('latency_hide_non_optimal_toggled', { enabled: checked });
-              },
-              ...(showPowerEnvelope || selectedScenario === Scenario.AgenticTraces
-                ? {
-                    infoTooltip: showPowerEnvelope
-                      ? legendT.powerBoundaryInfo
-                      : legendT.optimalInfo,
-                  }
-                : {}),
-            },
-            {
-              id: `${chartId}-pareto-frontier`,
-              label: legendT.paretoFrontier,
-              advanced: true,
-              checked: showParetoFrontier,
-              infoTooltip: legendT.paretoFrontierInfo,
-              onCheckedChange: (checked: boolean) => {
-                setShowParetoFrontier(checked);
-                track('inference_pareto_frontier_toggled', { enabled: checked });
-              },
-            },
-          ]
-        : []),
-      {
-        id: 'scatter-point-labels',
-        label: legendT.labels,
-        advanced: true,
-        checked: showPointLabels,
-        onCheckedChange: (checked: boolean) => {
-          setShowPointLabels(checked);
-          track('latency_point_labels_toggled', { enabled: checked });
-        },
-      },
-      {
-        id: 'scatter-high-contrast',
-        label: legendT.highContrast,
-        advanced: true,
-        checked: highContrast,
-        onCheckedChange: (checked: boolean) => {
-          setHighContrast(checked);
-          track('latency_high_contrast_toggled', { enabled: checked });
-        },
-      },
-      {
-        id: 'scatter-parallelism-labels',
-        label: legendT.parallelismLabels,
-        checked: useAdvancedLabels,
-        onCheckedChange: (checked: boolean) => {
-          setUseAdvancedLabels(checked);
-          track('latency_advanced_labels_toggled', { enabled: checked });
-          if (checked && !showGradientLabels) {
-            window.dispatchEvent(
-              new CustomEvent(GRADIENT_NUDGE_EVENT, {
-                detail: {
-                  enableGradient: () => {
-                    setShowGradientLabels(true);
-                    setUseAdvancedLabels(false);
-                    track('latency_gradient_labels_toggled', {
-                      enabled: true,
-                      source: 'nudge',
-                    });
-                  },
-                },
-              }),
-            );
-          }
-        },
-      },
-      {
-        id: 'scatter-gradient-labels',
-        label: legendT.gradientLabels,
-        checked: showGradientLabels,
-        onCheckedChange: (checked: boolean) => {
-          setShowGradientLabels(checked);
-          track('latency_gradient_labels_toggled', { enabled: checked });
-        },
-      },
-      {
-        id: 'scatter-line-labels',
-        label: legendT.lineLabels,
-        advanced: true,
-        checked: showLineLabels,
-        onCheckedChange: (checked: boolean) => {
-          setShowLineLabels(checked);
-          track('latency_line_labels_toggled', { enabled: checked });
-        },
-      },
-      {
-        id: 'scatter-framework-label',
-        label: legendT.frameworkLabel,
-        advanced: true,
-        checked: showFrameworkLabel,
-        onCheckedChange: (checked: boolean) => {
-          setShowFrameworkLabel(checked);
-          track('latency_framework_label_toggled', { enabled: checked });
-        },
-      },
-      {
-        id: 'scatter-offloading-label',
-        label: legendT.offloadingLabel,
-        advanced: true,
-        checked: showOffloadingLabel,
-        onCheckedChange: (checked: boolean) => {
-          setShowOffloadingLabel(checked);
-          track('latency_offloading_label_toggled', { enabled: checked });
-        },
-      },
-      {
-        id: 'scatter-perf-ruler',
-        label: legendT.perfRuler,
-        advanced: true,
-        checked: perfRulerMode,
-        infoTooltip: legendT.perfRulerInfo,
-        onCheckedChange: (checked: boolean) => {
-          setPerfRulerMode(checked);
-          if (!checked) {
-            setPerfRulerState(clearPerfRulers);
-            persistedRulers?.discardPending();
-          }
-          track('latency_perf_ruler_toggled', { enabled: checked });
-        },
-      },
-      {
-        id: 'scatter-concurrency-labels',
-        label: legendT.concurrencyLabels,
-        advanced: true,
-        checked: showConcurrencyLabels,
-        onCheckedChange: (checked: boolean) => {
-          setShowConcurrencyLabels(checked);
-          track('latency_concurrency_labels_toggled', { enabled: checked });
-        },
-      },
-    ];
-
     return (
       <div
         className="contents"
@@ -4652,7 +4493,161 @@ const ScatterGraph = React.memo(
                   setIsLegendExpanded(expanded);
                   track('latency_legend_expanded', { enabled: expanded });
                 }}
-                switches={legendSwitches}
+                switches={[
+                  ...(selectedYAxisMetric === 'y_inputTputPerGpu'
+                    ? []
+                    : [
+                        {
+                          id: 'scatter-log-scale',
+                          label: legendT.logScale,
+                          checked: logScale,
+                          onCheckedChange: (checked: boolean) => {
+                            setLogScale(checked);
+                            track('latency_log_scale_toggled', { enabled: checked });
+                          },
+                        },
+                      ]),
+                  ...(paretoDirection
+                    ? [
+                        {
+                          id: 'scatter-hide-non-optimal',
+                          label: legendT.optimalOnly,
+                          checked: hideNonOptimal,
+                          onCheckedChange: (checked: boolean) => {
+                            setHideNonOptimal(checked);
+                            track('latency_hide_non_optimal_toggled', { enabled: checked });
+                          },
+                          ...(showPowerEnvelope || selectedScenario === Scenario.AgenticTraces
+                            ? {
+                                infoTooltip: showPowerEnvelope
+                                  ? legendT.powerBoundaryInfo
+                                  : legendT.optimalInfo,
+                              }
+                            : {}),
+                        },
+                        {
+                          id: `${chartId}-pareto-frontier`,
+                          label: legendT.paretoFrontier,
+                          advanced: true,
+                          checked: showParetoFrontier,
+                          infoTooltip: legendT.paretoFrontierInfo,
+                          onCheckedChange: (checked: boolean) => {
+                            setShowParetoFrontier(checked);
+                            track('inference_pareto_frontier_toggled', { enabled: checked });
+                          },
+                        },
+                      ]
+                    : []),
+                  {
+                    id: 'scatter-point-labels',
+                    label: legendT.labels,
+                    advanced: true,
+                    checked: showPointLabels,
+                    onCheckedChange: (checked: boolean) => {
+                      setShowPointLabels(checked);
+                      track('latency_point_labels_toggled', { enabled: checked });
+                    },
+                  },
+                  {
+                    id: 'scatter-high-contrast',
+                    label: legendT.highContrast,
+                    advanced: true,
+                    checked: highContrast,
+                    onCheckedChange: (checked: boolean) => {
+                      setHighContrast(checked);
+                      track('latency_high_contrast_toggled', { enabled: checked });
+                    },
+                  },
+                  {
+                    id: 'scatter-parallelism-labels',
+                    label: legendT.parallelismLabels,
+                    checked: useAdvancedLabels,
+                    onCheckedChange: (checked: boolean) => {
+                      setUseAdvancedLabels(checked);
+                      track('latency_advanced_labels_toggled', { enabled: checked });
+                      if (checked && !showGradientLabels) {
+                        window.dispatchEvent(
+                          new CustomEvent(GRADIENT_NUDGE_EVENT, {
+                            detail: {
+                              enableGradient: () => {
+                                setShowGradientLabels(true);
+                                setUseAdvancedLabels(false);
+                                track('latency_gradient_labels_toggled', {
+                                  enabled: true,
+                                  source: 'nudge',
+                                });
+                              },
+                            },
+                          }),
+                        );
+                      }
+                    },
+                  },
+                  {
+                    id: 'scatter-gradient-labels',
+                    label: legendT.gradientLabels,
+                    checked: showGradientLabels,
+                    onCheckedChange: (checked: boolean) => {
+                      setShowGradientLabels(checked);
+                      track('latency_gradient_labels_toggled', { enabled: checked });
+                    },
+                  },
+                  {
+                    id: 'scatter-line-labels',
+                    label: legendT.lineLabels,
+                    advanced: true,
+                    checked: showLineLabels,
+                    onCheckedChange: (checked: boolean) => {
+                      setShowLineLabels(checked);
+                      track('latency_line_labels_toggled', { enabled: checked });
+                    },
+                  },
+                  {
+                    id: 'scatter-framework-label',
+                    label: legendT.frameworkLabel,
+                    advanced: true,
+                    checked: showFrameworkLabel,
+                    onCheckedChange: (checked: boolean) => {
+                      setShowFrameworkLabel(checked);
+                      track('latency_framework_label_toggled', { enabled: checked });
+                    },
+                  },
+                  {
+                    id: 'scatter-offloading-label',
+                    label: legendT.offloadingLabel,
+                    advanced: true,
+                    checked: showOffloadingLabel,
+                    onCheckedChange: (checked: boolean) => {
+                      setShowOffloadingLabel(checked);
+                      track('latency_offloading_label_toggled', { enabled: checked });
+                    },
+                  },
+                  {
+                    id: 'scatter-perf-ruler',
+                    label: legendT.perfRuler,
+                    advanced: true,
+                    checked: perfRulerMode,
+                    infoTooltip: legendT.perfRulerInfo,
+                    onCheckedChange: (checked: boolean) => {
+                      setPerfRulerMode(checked);
+                      if (!checked) {
+                        setPerfRulerState(clearPerfRulers);
+                        persistedRulers?.discardPending();
+                      }
+                      track('latency_perf_ruler_toggled', { enabled: checked });
+                    },
+                  },
+                  {
+                    id: 'scatter-concurrency-labels',
+                    label: legendT.concurrencyLabels,
+                    advanced: true,
+                    checked: showConcurrencyLabels,
+                    onCheckedChange: (checked: boolean) => {
+                      setShowConcurrencyLabels(checked);
+                      track('latency_concurrency_labels_toggled', { enabled: checked });
+                    },
+                  },
+                ]}
                 onAdvancedExpandedChange={(expanded) => {
                   track('latency_advanced_controls_toggled', { enabled: expanded });
                 }}
@@ -4689,9 +4684,7 @@ const ScatterGraph = React.memo(
                     label: legendT.quickFilters(quickFilterCount),
                     onClick: () => {
                       setQuickFiltersOpen(true);
-                      track('inference_quick_filters_dialog_opened', {
-                        source: 'scatter_legend',
-                      });
+                      track('inference_quick_filters_dialog_opened', { source: 'scatter_legend' });
                     },
                   },
                 ]}

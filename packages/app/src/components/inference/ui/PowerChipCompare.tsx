@@ -37,7 +37,6 @@ import {
   defaultComparisonInteractivity,
   GPU_POOL_DIMMED_OPACITY,
   GPU_POOLS,
-  gpuPoolEmphasis,
   gpuPoolSegments,
   type GpuPool,
   type GpuPoolSegment,
@@ -548,7 +547,7 @@ export default function PowerChipCompare({
                     band,
                     pool,
                     watts: pool.layerWatts,
-                    dimmed: gpuPoolEmphasis(pools, pool.pool) === 'dimmed',
+                    dimmed: !pools.includes(pool.pool),
                   }))
                 : [{ band, pool: null, watts: w, dimmed: band === 'gpu' && unsplit }];
             });

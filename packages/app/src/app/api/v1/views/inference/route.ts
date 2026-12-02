@@ -353,7 +353,7 @@ export function GET(request: NextRequest) {
     // The GPU role pins the metric the page pins and rewrites old role-specific metric keys.
     const requestedMetric = parseMetricParam(search.get('metric'));
     const powerRole = resolvePowerRoleParams(requestedMetric, search.get('role'));
-    const metric = parseMetricParam(powerRole.metric);
+    const { metric } = powerRole;
     const requestedXMode = parseEnumParam<XAxisMode>(
       search.get('xmode'),
       'xmode',
@@ -553,7 +553,7 @@ export function GET(request: NextRequest) {
       const allGpus = resolvePowerRoleParams(requestedMetric, 'all');
       built = await buildScopes({
         ...params,
-        metric: parseMetricParam(allGpus.metric),
+        metric: allGpus.metric,
         powerRole: allGpus,
       });
     }

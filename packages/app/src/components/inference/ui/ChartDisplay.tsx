@@ -1139,7 +1139,7 @@ export default function ChartDisplay({
               yPath: (graph.chartDefinition as ChartDefinition)[selectedYAxisMetric] as string,
               xHeader: resolvedXLabel,
             },
-            { role: powerRole },
+            powerRole,
           );
           const issueNotes = matchKnownConfigIssues(graph.model, [
             ...visibleData,

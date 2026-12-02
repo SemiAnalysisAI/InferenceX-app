@@ -467,7 +467,7 @@ export function buildInferenceSeries(
         }),
       ),
       bestPerSku: seriesIsBest,
-      ...(powerRole && pool ? { powerRole: pool } : {}),
+      ...(pool ? { powerRole: pool } : {}),
       points: kept
         .toSorted((a, b) => a.x - b.x)
         .map((point) => {
@@ -603,13 +603,10 @@ function aggregatedEntries(
   best: boolean,
   bestHwKeys: ReadonlySet<string>,
 ): InferenceRoleAggregatedEntry[] {
-  const byHwKey = new Map<string, InferenceData[]>();
-  for (const point of points) {
-    if (best && bestHwKeys.size > 0 && !bestHwKeys.has(point.hwKey)) continue;
-    const bucket = byHwKey.get(point.hwKey);
-    if (bucket) bucket.push(point);
-    else byHwKey.set(point.hwKey, [point]);
-  }
+  const byHwKey = Map.groupBy(
+    best && bestHwKeys.size > 0 ? points.filter((point) => bestHwKeys.has(point.hwKey)) : points,
+    (point) => point.hwKey,
+  );
   return [...byHwKey.entries()]
     .toSorted(([a], [b]) => getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b))
     .map(([hwKey, rows]) => ({

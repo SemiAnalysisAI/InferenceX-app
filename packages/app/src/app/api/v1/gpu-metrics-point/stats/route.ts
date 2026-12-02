@@ -8,6 +8,11 @@ import {
 import { storedPowerSeries } from '@semianalysisai/inferencex-db/power-series/stored-power-series';
 
 import type { GpuPowerRole, GpuPowerSeries } from '@/components/gpu-power/power-series';
+import {
+  POWERX_ROLES,
+  powerXRolePools,
+  type PowerXRole,
+} from '@/components/inference/powerx/powerx-role';
 import { poolSubsetSeries } from '@/components/inference/utils/powerTimeline';
 import { PUBLIC_API_ERRORS, publicApiError } from '@/lib/api/public-api-errors';
 import { cachedJson, cachedQuery } from '@/lib/cache/api-cache';
@@ -27,30 +32,20 @@ export const dynamic = 'force-dynamic';
 export const LOAD_SWING_SCALES = ['gpu', 'nvl72'] as const;
 export type LoadSwingScale = (typeof LOAD_SWING_SCALES)[number];
 const FORMATS = ['json', 'csv'] as const;
-/**
- * GPU role of the PowerX control: every GPU (`all`), one worker pool of a disaggregated run,
- * or both pools as separate rows (`split`).
- */
-export const LOAD_SWING_ROLES = ['all', 'prefill', 'decode', 'split'] as const;
-export type LoadSwingRole = (typeof LOAD_SWING_ROLES)[number];
 /** Returned as 404 when no trace of the point has the requested worker pool. */
-export const LOAD_SWING_NO_ROLE_POOLS =
+const LOAD_SWING_NO_ROLE_POOLS =
   'No prefill/decode GPU pools in this trace (aggregated serving: every GPU does both)';
 
 type LoadSwingPool = 'all' | GpuPowerRole;
 
-function rolePools(role: LoadSwingRole): readonly LoadSwingPool[] {
-  if (role === 'split') return ['prefill', 'decode'];
-  return [role];
-}
-
 /** The series one role reads: the whole trace, or each pool's GPU rows on their own. */
 function roleSeries(
   series: GpuPowerSeries,
-  role: LoadSwingRole,
+  role: PowerXRole,
 ): { pool: LoadSwingPool; series: GpuPowerSeries }[] {
-  return rolePools(role).flatMap((pool) => {
-    const subset = pool === 'all' ? series : poolSubsetSeries(series, pool);
+  if (role === 'all') return [{ pool: 'all', series }];
+  return powerXRolePools(role).flatMap((pool) => {
+    const subset = poolSubsetSeries(series, pool);
     return subset ? [{ pool, series: subset }] : [];
   });
 }
@@ -85,7 +80,7 @@ export interface LoadSwingResponse {
   benchmarkResultId: number;
   apiVersion: 'v1';
   scale: LoadSwingScale;
-  role: LoadSwingRole;
+  role: PowerXRole;
   unit: LoadSwingStats['unit'];
   gpusPerRack: number;
   definitions: typeof LOAD_SWING_DEFINITIONS;
@@ -133,7 +128,7 @@ export function buildLoadSwingResponse(
   id: number,
   payload: GpuMetricsPointPayload,
   scale: LoadSwingScale,
-  role: LoadSwingRole = 'all',
+  role: PowerXRole,
 ): LoadSwingResponse | null {
   const series = storedPowerSeries(payload.series);
   const entries: LoadSwingSeriesEntry[] = [];
@@ -175,7 +170,7 @@ export function buildLoadSwingResponse(
 export function buildLoadSwingCsv(
   payload: GpuMetricsPointPayload,
   scale: LoadSwingScale,
-  role: LoadSwingRole = 'all',
+  role: PowerXRole,
 ): Record<string, number | string>[] {
   return storedPowerSeries(payload.series).flatMap((full) => {
     const window = windowForSeries(full, payload);
@@ -226,7 +221,7 @@ async function handle(request: NextRequest): Promise<Response> {
     return publicApiError('scale must be gpu or nvl72', 400);
   }
   const role = params.get('role') ?? 'all';
-  if (!LOAD_SWING_ROLES.includes(role as LoadSwingRole)) {
+  if (!POWERX_ROLES.includes(role as PowerXRole)) {
     return publicApiError('role must be all, prefill, decode or split', 400);
   }
   const notFound = () =>
@@ -236,16 +231,11 @@ async function handle(request: NextRequest): Promise<Response> {
     const payload = revision === null ? null : await getCachedGpuMetricsForPoint(id, revision);
     if (!payload) return publicApiError(PUBLIC_API_ERRORS.notFound, 404);
     if (format === 'csv') {
-      const rows = buildLoadSwingCsv(payload, scale as LoadSwingScale, role as LoadSwingRole);
+      const rows = buildLoadSwingCsv(payload, scale as LoadSwingScale, role as PowerXRole);
       if (rows.length === 0) return notFound();
       return csvResponse(rows);
     }
-    const body = buildLoadSwingResponse(
-      id,
-      payload,
-      scale as LoadSwingScale,
-      role as LoadSwingRole,
-    );
+    const body = buildLoadSwingResponse(id, payload, scale as LoadSwingScale, role as PowerXRole);
     if (!body) return notFound();
     return cachedJson(request, body);
   } catch (error) {
