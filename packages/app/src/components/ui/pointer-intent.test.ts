@@ -1,5 +1,7 @@
-// @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// @test-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
+
+import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import { watchPointerIntent } from './pointer-intent';
 
@@ -7,15 +9,15 @@ let frames: FrameRequestCallback[] = [];
 
 beforeEach(() => {
   frames = [];
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+  stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     frames.push(callback);
     return frames.length;
   });
-  vi.stubGlobal('cancelAnimationFrame', () => {});
+  stubGlobal('cancelAnimationFrame', () => {});
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  unstubAllGlobals();
   vi.restoreAllMocks();
 });
 

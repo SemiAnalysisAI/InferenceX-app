@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import { mocked, stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import { track } from '@/lib/analytics/analytics';
 
@@ -96,7 +96,7 @@ describe('LoadWidget', () => {
   it('writes the URL and analytics once the drag is released, not on every step', () => {
     const view = renderWidget();
     const replaceState = vi.spyOn(window.history, 'replaceState');
-    vi.mocked(track).mockClear();
+    mocked(track).mockClear();
 
     for (const watts of [600, 650, 720]) drag(slider(view), watts);
 
