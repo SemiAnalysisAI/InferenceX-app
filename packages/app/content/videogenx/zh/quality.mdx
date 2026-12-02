@@ -45,10 +45,10 @@ updated: '2026-11-11'
 
 <Widget name="tradeoff" alt="示意图：两个示例有损配置及其无损对照的加速倍数与质量分数" />
 
-图中使用的是占位数据，仅用于说明图表的读法。可以切换质量分数，对比 PSNR、SSIM 和 LPIPS。LPIPS 坐标轴是反向的，因此始终是越靠右越接近。将鼠标悬停在点上或选中某个点，即可查看对应数值。
+这张图仅用于说明图表的读法，图中的点并非实测数据。质量分数可以是 PSNR、SSIM 或 LPIPS。LPIPS 坐标轴是反向的，因此始终是越靠右越接近。
 
 ## 分数会出现在哪里
 
 在 [VideoGenX 仪表板](/zh/vgx)上，开启「有损优化」后，有损配置会以虚线显示，并附带同一运行、引擎和布局的无损曲线作对比；「查看画面变化」会对比播放有损视频与其无损对照。配对分数产出后，会显示在有损曲线的图例、数据点提示框和视频读数中；在此之前，读数中的「配对评分」一行显示为「计划中」。
 
-**数据来源。** 开头的分布点图在页面生成时读取已发布的参考 PSNR，对应运行的链接列在图下方。评分器以及每个分数的校验方式见 [video-generation README](https://github.com/SemiAnalysisAI/InferenceX/blob/main/video-generation/README_zh.md#参考-psnr)。最佳平衡点图为示意数据。
+**数据来源。** 开头的分布点图在页面生成时读取已发布的参考 PSNR，对应运行的链接列在图下方。评分器以及每个分数的校验方式见 [video-generation README](https://github.com/SemiAnalysisAI/InferenceX/blob/main/video-generation/README_zh.md#参考-psnr)。最佳平衡点图仅为示意。

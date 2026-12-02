@@ -1,5 +1,4 @@
 import { ReferencePsnrWidget } from '@/components/video-benchmark/quality-guide/reference-psnr-widget';
-import { TradeoffWidget } from '@/components/video-benchmark/quality-guide/tradeoff-widget';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
 
@@ -20,7 +19,7 @@ const EVIDENCE: ReferencePsnrEvidence = {
   ],
 };
 
-/** The guide's widgets in page order, each followed by a marker that must never move. */
+/** The reference PSNR chart with and without scores, each above a marker that must never move. */
 function Widgets({ locale }: { locale: Locale }) {
   return (
     <div lang={locale} className="space-y-8 p-4">
@@ -31,8 +30,6 @@ function Widgets({ locale }: { locale: Locale }) {
         alt="reference psnr unavailable"
         evidence={{ runId: '123', hardware: null }}
       />
-      <hr data-marker />
-      <TradeoffWidget locale={locale} alt="tradeoff" />
       <hr data-marker />
     </div>
   );
@@ -72,7 +69,7 @@ const recordShifts = () =>
 
 describe('VideoGenX quality guide widgets', () => {
   for (const width of [390, 1280]) {
-    it(`never move the page while hovering clips or switching scores at ${width}px`, () => {
+    it(`never move the page while hovering clips at ${width}px`, () => {
       cy.viewport(width, 900);
       cy.mount(
         <div>
@@ -95,17 +92,6 @@ describe('VideoGenX quality guide widgets', () => {
             .and('contain', '27.40 dB')
             .and('contain', 'H100')
             .and('contain', '27.90 dB');
-          cy.get('[data-testid="video-widget-tradeoff"]').each(($widget) => {
-            for (const metric of ['SSIM', 'LPIPS', 'PSNR']) {
-              cy.wrap($widget).contains('[role="radio"]', metric).click();
-              cy.wrap($widget)
-                .find('[data-testid="video-quality-guide-tradeoff-x-title"] span:not(.invisible)')
-                .should('contain', metric);
-            }
-            cy.wrap($widget)
-              .find('[data-testid="video-quality-guide-tradeoff-mark"]')
-              .each(($mark) => cy.wrap($mark).click({ force: true }));
-          });
           positions('[data-marker]').should('deep.equal', before);
           cy.then(() => expect(shifts, 'layout shifts').to.deep.equal([]));
         }),

@@ -7,7 +7,7 @@ import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence'
 
 import { MethodDiagram } from '../QualityMethod';
 import { ReferencePsnrWidget } from './reference-psnr-widget';
-import { TradeoffWidget } from './tradeoff-widget';
+import { TradeoffFigure } from './tradeoff-figure';
 
 /** The dashboard's own diagram, so the guide and "How we score quality" never disagree. */
 function MethodWidget({ locale, alt }: WidgetProps) {
@@ -29,6 +29,6 @@ export function videoQualityGuideWidgets(evidence: ReferencePsnrEvidence) {
   return {
     'reference-psnr': { component: ReferencePsnr, layout: 'bleed' },
     method: { component: MethodWidget, layout: 'bleed' },
-    tradeoff: { component: TradeoffWidget, layout: 'bleed' },
+    tradeoff: { component: TradeoffFigure, layout: 'bleed' },
   } as const satisfies TutorialWidgets;
 }

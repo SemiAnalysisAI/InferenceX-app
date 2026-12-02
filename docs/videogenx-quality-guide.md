@@ -19,7 +19,7 @@ reference. Its order follows that argument.
    prompt, not the hardware or the engine.
 2. `method` renders `MethodDiagram` from `QualityMethod.tsx`, the diagram the dashboard's "How we
    score quality" panel draws, so the two never disagree.
-3. `tradeoff` shows how the future speedup-against-quality chart will read.
+3. `tradeoff` is a static figure that shows how the future speedup-against-quality chart will read.
 4. "Where the scores show up" names the shipped dashboard surfaces.
 
 The prose states no measured number. Every measured value on the page is computed from published
@@ -53,28 +53,28 @@ fixture servers show the unavailable state.
 
 ## Illustrative data
 
-The `tradeoff` widget draws placeholder configs badged "Illustrative, not measured". Their
-speedups apply one vendor-reported ratio and their quality scores are invented. They carry no GPU
-or engine name, because no paired run exists on any GPU. When paired runs exist, replace
-`EXAMPLES` with scores read from a paired-quality attachment and lossless-twin latency ratios
-(`losslessTwin` in `deployment.ts`), and remove the badge.
+The `tradeoff` figure (`tradeoff-figure.tsx`) is a static SVG badged "Illustration, not measured".
+Its marks sit at schematic positions, with no tick values or scores. The only values it names,
+1.0× and identical, hold for the lossless twin by definition. Numbered markers point at the twin, a
+lossy point, its worst-clip line and the engine's dashed line, and a key explains each. The figure
+carries no GPU or engine name, because no paired run exists on any GPU. When paired runs exist,
+replace it with the real chart, drawn from scores read from a paired-quality attachment and
+lossless-twin latency ratios (`losslessTwin` in `deployment.ts`).
 
 ## Layout stability
 
-Widgets never move the page. Both charts place x in percentages inside full-width SVGs, so the
-server render already has its final geometry and no width measurement runs after hydration. Text
-that changes with a control (the x-axis title, the readout name) stacks every variant in one grid
-cell, so its box keeps the tallest variant's height. Readout values start at a fixed column. The
-hover tooltip remounts per clip, so it is placed before its first paint. On a touch screen a
-tapped clip's tooltip closes on a tap elsewhere, a scroll or `Esc`.
-`cypress/component/video-quality-guide.cy.tsx` fails on any layout shift outside the floating
-tooltip.
+Widgets never move the page. The reference PSNR chart and the sweet-spot figure place x in
+percentages inside full-width SVGs, so the server render already has its final geometry and no
+width measurement runs after hydration. The hover tooltip remounts per clip, so it is placed before
+its first paint. On a touch screen a tapped clip's tooltip closes on a tap elsewhere, a scroll or
+`Esc`. `cypress/component/video-quality-guide.cy.tsx` fails on any layout shift outside the
+floating tooltip.
 
 ## Analytics
 
-Every control tracks a `video_quality_guide_*` event: `returned`, `run_opened`, `psnr_point`,
-`scores_opened`, `tradeoff_metric` and `tradeoff_point`. Hover and focus change state without
-tracking. The dashboard's "Full methodology" link keeps `video_results_quality_methodology_clicked`.
+Every control tracks a `video_quality_guide_*` event: `returned`, `run_opened`, `psnr_point` and
+`scores_opened`. Hover changes state without tracking. The dashboard's "Full methodology" link
+keeps `video_results_quality_methodology_clicked`.
 
 ## Indexing
 
