@@ -83,6 +83,19 @@ describe('PowerXChartConfig', () => {
     expect(all.querySelector('[data-locked]')).toBeNull();
     expect(all.querySelector('[data-testid="powerx-pin-line"]')).toBeNull();
   });
+
+  it('keeps GPU Role under Advanced: closed on All GPUs, open on a picked role', () => {
+    const all = markup(facilityTotal);
+    expect(
+      all.querySelector('[data-testid="powerx-advanced-toggle"][aria-expanded="false"]'),
+    ).not.toBeNull();
+    expect(all.querySelector('[data-testid="powerx-role-toggle"]')).toBeNull();
+    const decode = markup(facilityTotal, 'decode');
+    expect(
+      decode.querySelector('[data-testid="powerx-advanced-toggle"][aria-expanded="true"]'),
+    ).not.toBeNull();
+    expect(pressed(decode, 'powerx-role-toggle')).toEqual(['Decode']);
+  });
 });
 
 describe('powerXPinFor', () => {

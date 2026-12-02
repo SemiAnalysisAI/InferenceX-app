@@ -101,15 +101,17 @@ link still opens that view for locked visitors.
   compare pair, see `selectPowerXView`), then the **Benchmark Config** fieldset (Model,
   Scenario, Precision through the shared selectors), the **Chart Config** fieldset
   (`PowerXChartConfig`, in place of the Y-axis metric pick: the X-Axis Metric on Energy per Token
-  and Power Draw, the GPU Role on every view, with its lock, "Set by …" and "Why?" when a role
-  pins a control, then the view's own controls: Boundary, Energy Per and the Provisioned Bound
+  and Power Draw, then the view's own controls: Boundary, Energy Per and the Provisioned Bound
   toggle where rated lines exist on Energy per Token (the view opens on Energy Per: All tokens,
   J per input + output token, because aggregated serving shares GPUs between prefill and decode
   and cannot split their energy by phase; only All tokens and Output carry the IT, Facility and
   rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`); Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
   Concurrency, Highlight and Time Axis controls stay in the chart card), each a labelled
-  `SegmentedToggle` with an info icon, then the **Run context** (`WorkflowInfoDisplay`) and
+  `SegmentedToggle` with an info icon, then the GPU Role on every view under an **Advanced**
+  disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a
+  role), with its lock, "Set by …" and "Why?" when a role pins a control (they move to the
+  Advanced header while it is closed), then the **Run context** (`WorkflowInfoDisplay`) and
   **Compare history** fieldsets. On phones the title row holds "PowerX" and an icon-only Share
   at its right edge, with the "How we measure power" card under the description, and
   Benchmark Config keeps Model, Scenario and Precision in view; Chart Config, Run context and

@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, Lock } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { useInferenceAnalyticsContext } from '@/components/inference/InferenceContext';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/components/inference/ui/powerx-surface';
 import { powerVariantDash } from '@/components/inference/utils/power-compare';
 import { Button } from '@/components/ui/button';
+import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RangeField } from '@/components/ui/range-field';
@@ -81,6 +82,7 @@ const STRINGS = {
       breakdown: 'GPU, server and facility at Compare At',
       time: 'Power trace through a run',
     } satisfies Record<PowerXView, string>,
+    advanced: 'Advanced',
     role: POWERX_VOCAB.en.role,
     roleHelp:
       'Which GPUs of a disaggregated deployment the charts read: all of them, only the prefill pool, only the decode pool, or both pools side by side. Aggregated runs cannot split: every GPU does both.',
@@ -174,6 +176,7 @@ const STRINGS = {
       breakdown: '对比点处的 GPU、服务器与数据中心功耗',
       time: '运行期间的功耗曲线',
     } satisfies Record<PowerXView, string>,
+    advanced: '高级',
     role: POWERX_VOCAB.zh.role,
     roleHelp:
       '图表读取分离式部署中的哪些 GPU：全部 GPU、仅预填充池、仅解码池，或并排对比两个池。聚合式部署无法拆分：每块 GPU 同时承担两者。',
@@ -555,9 +558,10 @@ interface PowerXChartConfigProps {
 
 /**
  * The PowerX cells of the shared Chart Config fieldset: X-Axis Metric (Energy and Power),
- * GPU role on every tab, then the tab's options. Under a GPU role the pinned values show,
- * the options the role rules out are disabled (so no cell changes width) and the role
- * cell says who set them. Picking an option a role allows still writes the stored choice.
+ * the tab's options, then GPU role under Advanced on every tab. Under a GPU role the pinned
+ * values show, the options the role rules out are disabled (so no cell changes width) and
+ * the role cell, or the Advanced header while it is closed, says who set them. Picking an
+ * option a role allows still writes the stored choice.
  */
 export function PowerXChartConfig({
   selection,
@@ -570,6 +574,9 @@ export function PowerXChartConfig({
   const locale = useLocale();
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
+  // A link that arrives with a role opens Advanced on it.
+  const [advancedOpen, setAdvancedOpen] = useState(role !== 'all');
+  const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
   const variant: 'select' | 'segments' = useIsMobileViewport() ? 'select' : 'segments';
@@ -821,8 +828,41 @@ export function PowerXChartConfig({
       {(view === 'energy' || view === 'power') && slots?.xAxisSelector && (
         <div className="min-w-0 sm:w-56">{slots.xAxisSelector}</div>
       )}
-      {roleCell}
       {cells}
+      <div className="flex min-w-0 flex-col gap-2 sm:basis-full" data-testid="powerx-advanced">
+        <div className="flex min-w-0 items-center gap-3">
+          <DisclosureToggle
+            open={advancedOpen}
+            aria-controls={advancedId}
+            data-testid="powerx-advanced-toggle"
+            className="text-sm"
+            onClick={() => {
+              track('powerx_advanced_toggled', { ...analyticsContext, enabled: !advancedOpen });
+              setAdvancedOpen(!advancedOpen);
+            }}
+          >
+            {t.advanced}
+          </DisclosureToggle>
+          {!advancedOpen &&
+            role !== 'all' &&
+            (pin ? (
+              <PowerXPinLine pin={pin} />
+            ) : (
+              <span
+                className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+                data-testid="powerx-advanced-role"
+              >
+                <RoleSwatch role={role} />
+                {t.roleBy[role]}
+              </span>
+            ))}
+        </div>
+        {advancedOpen && (
+          <div id={advancedId} className="ml-1 min-w-0 border-l border-border/50 pl-3">
+            {roleCell}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
