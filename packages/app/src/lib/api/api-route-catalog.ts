@@ -1360,7 +1360,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/catalog/gpu-specs.ts',
-    sourceSha256: 'fb9dc719f347fb5b73ea73cf35a19d12c640b34a284f31cd70a8b9b2df76b4fd',
+    sourceSha256: '64f601e7ba170e40c1c7e5b63b3cecf2cfea78f62871767d896239508ec18811',
     reviewArea: {
       en: 'GPU specifications shared by chip pages, GPU charts and the public GPU specs view; review NIC rates, unknown topology, ranking values and units.',
       zh: '芯片页、GPU 图表及公开 GPU 规格视图共用的数据；审核网卡速率、未指定的拓扑、排名数值及单位。',

@@ -22,7 +22,7 @@ const UNPUBLISHED: PointReceipt = { samples: [], peakMemoryMb: null };
  * artifact: the source whose manifest SHA the point id names. Empty when the artifact does not
  * publish that cell.
  */
-function publishedReceipt(
+export function publishedReceipt(
   saved: StoredArtifact,
   point: Pick<ReceiptPoint, 'id' | 'cell'>,
 ): PointReceipt {

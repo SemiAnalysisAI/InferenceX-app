@@ -714,6 +714,50 @@ describe('VideoGenX Results', () => {
     );
   });
 
+  it('reads peaks for the fit matrix only once it is opened, and tells measured from predicted', async () => {
+    await mount({
+      edit: (observation) => {
+        if (observation.hardware.includes('B200'))
+          observation.server = { tp: 1, ulysses: 4, attention: null };
+      },
+      editPage: (page) => {
+        const point = videoPoints([page]).find(
+          (item) => item.hardwareKey === 'b200' && item.concurrency === 1,
+        )!;
+        const saved = servingArtifact(Number(point.runId), point.artifactId, 'NVIDIA B200');
+        saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
+          path,
+          path === 'manifest.json' ? point.id.split(':')[0] : sha,
+        ]);
+        // The peak of Wan2.2 on one B200 (run 43669876970), in MB.
+        const run = saved.sources[0].documents.find(
+          ([path]) => path === 'gpu/c1/baseline/run.json',
+        )![1] as unknown as { records: { provider_metrics: { peak_memory_mb: number } }[] };
+        for (const record of run.records) record.provider_metrics = { peak_memory_mb: 70398 };
+        intercept(
+          'GET',
+          `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`,
+          { body: saved },
+        );
+      },
+    });
+    const matrix = get<HTMLDetailsElement>('[data-testid="video-results-fit-matrix"]');
+    const cells = () => $$('td', matrix).map((cell) => cell.textContent);
+    await eventually(() => expect(points()).toHaveLength(3));
+    expect(cells()).toEqual([]);
+    matrix.open = true;
+    dispatch(matrix, new Event('toggle'));
+    await eventually(() =>
+      expect(cells()).toEqual([
+        'B200 · 180 GB70.4 GB · 39%Measured · 4 GPU',
+        'H200 · 141 GBRan only with weights split across 2 GPUsMeasured · TP2 · peak not recorded',
+        'H100 · 80 GBRan only with weights split across 2 GPUsMeasured · TP2 · peak not recorded',
+        'RTX 5090 · 32 GBNot run · predicted not to fitneeds about 70.4 GB, as measured on B200 (4 GPU)',
+        'RTX 4090 · 24 GBNot run · predicted not to fitneeds about 70.4 GB, as measured on B200 (4 GPU)',
+      ]),
+    );
+  });
+
   it('applies the sample floor, preserves unknown allocation and drops every planned placeholder', async () => {
     await mount({
       edit: (observation) => {

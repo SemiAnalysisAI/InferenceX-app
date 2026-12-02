@@ -79,6 +79,7 @@ import {
 import { optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingLine } from './scaling';
 import VideoDeploymentDetail from './VideoDeploymentDetail';
+import VideoFitMatrix from './VideoFitMatrix';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
 import VideoResultsClips from './VideoResultsClips';
@@ -1411,6 +1412,7 @@ export default function VideoDashboard({
               </section>
             </Card>
           )}
+          <VideoFitMatrix points={points} />
           <footer className="flex flex-wrap justify-end gap-x-4 gap-y-1 border-t pt-4 text-xs text-muted-foreground">
             <a
               className="text-brand-fill hover:underline"
