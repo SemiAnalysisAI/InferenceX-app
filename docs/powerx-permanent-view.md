@@ -184,6 +184,22 @@ link still opens that view for locked visitors.
 - The footer carries no PowerX-specific note: the former collapsed "How we measure" details
   is gone, and only the shared /infx/inference footer notes remain. The meaning of the GPU /
   IT / Facility tags lives in each pill's `title` (`POWER_BASIS_TAG_TITLES`), not in prose.
+- Points with measured GPU power but no modeled IT or Facility value are named, not dropped
+  silently. Every unavailable reason (`modelSystemPower` returning `unsupported`, including
+  `model-domain`) leaves no modeled watt figure, so there is no honest y position for a hollow
+  marker. Instead the chart notices carry `UnplottedPowerNote`, built by `unplottedModeledPower`
+  in `power-chip-coverage.ts` from the table's rows (same chip, precision, quick-filter and
+  overlay-visibility scope): a count, then one line per reason (the table's Estimate status
+  labels) naming each chip with its point count; `?unofficialrun=` chips carry their run's
+  legend color. The wording follows what is on the plot:
+  - On the IT or Facility boundary (Boundary: IT or Facility) the points are not drawn at all
+    ("Not drawn: N points …"), and "Show in table" opens the table, whose Estimate status
+    column gives the reason per row.
+  - Under Boundary: All the points are drawn on the GPU line and only their IT and Facility lines
+    are missing ("No IT (no PUE) or Facility line for N points …"). That table lists GPU rows
+    without the status column, so the note has no table link.
+  - Embeds (`minimalChrome`) hide the Chart/Table toggle, so the note has no table link there
+    either. The Breakdown view draws no scatter and keeps only its own "no system model" note.
 
 ### P0 additions (IT basis, headroom, load swings, labels)
 
