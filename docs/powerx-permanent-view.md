@@ -226,6 +226,14 @@ link still opens that view for locked visitors.
   in the label), with a CSV button (`source` column: official / unofficial) and one example
   sentence read from the official points. The views API serves the official rows with
   `headroom=true`.
+- **Sizing to measured power** (under the headroom table): `PowerXGwSizing` reads each line's
+  P90 W at one interactivity (`i_szat`, default 150 tok/s/user, presets 25 / 50 / 100 / 150 / 300) through `lib/power/gw-sizing.ts` (`buildHeadroomRows` at that one interactivity, so the
+  reading matches the table) and sizes a gigawatt of GPU power at P90 × (1 + headroom)
+  (`i_szhr`, default 10 %, slider 0 to 60 %) against 1 GW ÷ TDP. Left: one bar per line with
+  the gain and the GPU counts, overlay lines in their run color. Right: the picked line's
+  GPUs per GW over headroom (`i_szgpu`, click a bar; GB300 NVL72 by default), the rating as a
+  dashed line and the break-even headroom TDP ÷ P90 − 1 as an open dot. The views API serves
+  the official rows with `sizing=true` (`sizingAt`, `sizingHeadroom`).
 - **Load swings** (Over Time, PowerX only): `PowerLoadSwings` computes
   `lib/power/load-swing-stats.ts` per visible trace (peak, min, idle floor = P5 before the
   window, window mean, P5/P95, max Δ1s / Δ5s in W and % TDP, ramp up/down W/s, volatility =

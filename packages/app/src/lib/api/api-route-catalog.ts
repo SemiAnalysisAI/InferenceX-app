@@ -155,7 +155,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '717c96ce9efd0483770dfbcc2f950131f6bd526a5f5b4e36b9a5f18d79aa34f7',
+    sourceSha256: '8a56fdf1a49223a16dc85d057e7edda0e30f289518118992c2d6ae0ade563606',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -1879,7 +1879,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '39a63c18d5d56266c2d7dffe6a81d55d8f90b432f247d0c873edfa9c40184729',
+    sourceSha256: '54497c3dea2bc16434db40c029ff2abc8f91cfec92cb454e71e2db6c3c80123c',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

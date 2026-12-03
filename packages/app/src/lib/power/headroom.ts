@@ -46,7 +46,7 @@ interface HeadroomRow {
   /** Interactivity range of the measured points the cells are read from. */
   interactivityMin: number;
   interactivityMax: number;
-  /** One cell per `HEADROOM_INTERACTIVITIES` entry; null outside the measured range. */
+  /** One cell per requested interactivity (`HEADROOM_INTERACTIVITIES` by default); null outside the measured range. */
   cells: (HeadroomCell | null)[];
   rating: RatingShare;
 }
@@ -85,6 +85,7 @@ const usable = (point: InferenceData) =>
 function headroomRow(
   key: string,
   group: InferenceData[],
+  interactivities: readonly number[],
   overlay?: { runIndex: number; run: OverlayRunIdentity | undefined },
 ): HeadroomRow | null {
   const first = group[0];
@@ -110,7 +111,7 @@ function headroomRow(
     tdpWatts,
     interactivityMin,
     interactivityMax,
-    cells: HEADROOM_INTERACTIVITIES.map((interactivity) => cellAt(group, interactivity, tdpWatts)),
+    cells: interactivities.map((interactivity) => cellAt(group, interactivity, tdpWatts)),
     rating: ratingShare(group, tdpWatts),
   };
 }
@@ -124,6 +125,8 @@ function headroomRow(
 export function buildHeadroomRows(
   points: readonly InferenceData[],
   overlay?: HeadroomOverlayInput,
+  /** Where to read the cells; the table's four standard interactivities by default. */
+  interactivities: readonly number[] = HEADROOM_INTERACTIVITIES,
 ): HeadroomRow[] {
   const groups = new Map<string, InferenceData[]>();
   for (const point of observedPoints(points)) {
@@ -133,7 +136,7 @@ export function buildHeadroomRows(
   }
   const rows: HeadroomRow[] = [];
   for (const [key, group] of groups) {
-    const row = headroomRow(key, group);
+    const row = headroomRow(key, group, interactivities);
     if (row) rows.push(row);
   }
   rows.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
@@ -149,7 +152,7 @@ export function buildHeadroomRows(
   }
   const overlayRows: HeadroomRow[] = [];
   for (const [key, { runIndex, points: group }] of overlayGroups) {
-    const row = headroomRow(key, group, {
+    const row = headroomRow(key, group, interactivities, {
       runIndex,
       run: overlay?.runInfos[runIndex],
     });

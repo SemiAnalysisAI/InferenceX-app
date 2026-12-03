@@ -1002,6 +1002,66 @@ describe('GET /api/v1/views/inference', () => {
     expect(csv.status).toBe(400);
   });
 
+  it('sizes a gigawatt to measured P90 power plus headroom and omits lines off the range', async () => {
+    // B200 covers 150 tok/s/user at 720 W P90; H200 stops at 120.
+    const sweep = [
+      { hardware: 'b200', conc: 64, interactivity: 60, tput: 2400, avg: 800, p90: 880 },
+      { hardware: 'b200', conc: 16, interactivity: 150, tput: 1200, avg: 650, p90: 720 },
+      { hardware: 'b200', conc: 4, interactivity: 320, tput: 500, avg: 500, p90: 560 },
+      { hardware: 'h200', conc: 32, interactivity: 40, tput: 1500, avg: 600, p90: 650 },
+      { hardware: 'h200', conc: 8, interactivity: 120, tput: 700, avg: 450, p90: 520 },
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(
+      sweep.map(({ hardware, conc, interactivity, tput, avg, p90 }, index) =>
+        makeRow({
+          id: 500 + index,
+          hardware,
+          conc,
+          metrics: {
+            ...makeRow().metrics,
+            median_intvty: interactivity,
+            tput_per_gpu: tput,
+            avg_power_w: avg,
+            p90_power_w: p90,
+            avg_total_gpu_power_w: avg * 8,
+            power_valid: 1,
+            power_metric_schema_version: 2,
+          },
+        }),
+      ),
+    );
+    const res = await GET(
+      request(
+        '/api/v1/views/inference?model=DeepSeek-R1-0528&metric=measuredPowerPercentTdp&sizing=true&sizingHeadroom=25',
+      ),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.params).toMatchObject({ sizing: true, sizingAt: 150, sizingHeadroom: 25 });
+    expect(body.sizing).toMatchObject({ interactivity: 150, headroomPercent: 25 });
+    expect(body.sizing.rows).toHaveLength(1);
+    const [b200] = body.sizing.rows;
+    expect(b200).toMatchObject({ hwKey: 'b200_trt', tdpWatts: 1000, gpusPerGwAtRating: 1e6 });
+    expect(b200.p90Watts).toBeCloseTo(720, 6);
+    expect(b200.gpusPerGw).toBeCloseTo(1e9 / (720 * 1.25), 3);
+    expect(b200.gainPercent).toBeCloseTo((1000 / 900 - 1) * 100, 6);
+    expect(b200.breakEvenHeadroomPercent).toBeCloseTo((1000 / 720 - 1) * 100, 6);
+    const offResponse = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&metric=tpPerGpu'),
+    );
+    const off = await offResponse.json();
+    expect(off).not.toHaveProperty('sizing');
+    expect(off.params).toMatchObject({ sizing: false, sizingAt: null, sizingHeadroom: null });
+    const csv = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&sizing=true&format=csv'),
+    );
+    expect(csv.status).toBe(400);
+    const bad = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&sizing=true&sizingHeadroom=-5'),
+    );
+    expect(bad.status).toBe(400);
+  });
+
   it('canonicalizes list params and applies quick filters', async () => {
     const res = await GET(
       request(
