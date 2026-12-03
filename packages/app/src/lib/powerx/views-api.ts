@@ -12,21 +12,41 @@ export interface TutorialViewResponse {
   count: number;
 }
 
+interface TutorialPreset {
+  model: string;
+  sequence: string;
+  /** Omitted when each GPU runs the precision it ships with (H100 has no FP4). */
+  precisions?: string;
+}
+
 /** The validated-power pair on prod: DeepSeek-V4-Pro on AgentX traces, FP4. */
 export const TUTORIAL_PRESET = {
   model: 'DeepSeek-V4-Pro',
   sequence: 'agentic-traces',
   precisions: 'fp4',
-} as const;
+} as const satisfies TutorialPreset;
 
-export function viewsInferenceUrl(metric: string, gpus: readonly string[]): string {
+/**
+ * The hero ladder, load strip and worked example read one model for every chip they offer:
+ * DeepSeek-V4.1-Flash on AgentX traces has validated power on all nine.
+ */
+export const LADDER_PRESET = {
+  model: 'DeepSeek-V4.1-Flash',
+  sequence: 'agentic-traces',
+} as const satisfies TutorialPreset;
+
+export function viewsInferenceUrl(
+  metric: string,
+  gpus: readonly string[],
+  preset: TutorialPreset = TUTORIAL_PRESET,
+): string {
   const params = new URLSearchParams({
-    model: TUTORIAL_PRESET.model,
-    sequence: TUTORIAL_PRESET.sequence,
+    model: preset.model,
+    sequence: preset.sequence,
     gpus: gpus.join(','),
-    precisions: TUTORIAL_PRESET.precisions,
-    metric,
   });
+  if (preset.precisions) params.set('precisions', preset.precisions);
+  params.set('metric', metric);
   return `/api/v1/views/inference?${params.toString()}`;
 }
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 
-import { buildLadder } from './ladder';
+import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+
+import { buildLadder, decodeLadderHardware, LADDER_HARDWARE, loadSweep } from './ladder';
 
 describe('buildLadder', () => {
   it('keeps the Bianca board together at the start of an NVL72 ladder', () => {
@@ -20,6 +22,25 @@ describe('buildLadder', () => {
       expect(ladder.board).toBeNull();
       const modeled = ladder.segments.slice(1).map((segment) => segment.watts);
       expect(modeled).toEqual(modeled.toSorted((a, b) => b - a));
+    }
+  });
+
+  it('builds a ladder and a load sweep for every chip the hero offers', () => {
+    for (const hardware of LADDER_HARDWARE) {
+      const ladder = buildLadder(hardware, HW_REGISTRY[hardware].tdp * 0.6);
+      expect(ladder, hardware).not.toBeNull();
+      expect(ladder!.itWatts).toBeGreaterThan(ladder!.gpuWatts);
+      expect(ladder!.facilityWatts).toBeGreaterThan(ladder!.itWatts);
+      expect(ladder!.allInWatts).toBe(HW_REGISTRY[hardware].power! * 1000);
+      expect(loadSweep(hardware).tracks.length).toBeGreaterThan(1);
+      expect(decodeLadderHardware(hardware)).toBe(hardware);
+    }
+  });
+
+  it('gives both NVL72 racks the Bianca board and no HGX or AMD chassis one', () => {
+    for (const hardware of LADDER_HARDWARE) {
+      const rack = hardware === 'gb200' || hardware === 'gb300';
+      expect(buildLadder(hardware, 700)!.board !== null, hardware).toBe(rack);
     }
   });
 });

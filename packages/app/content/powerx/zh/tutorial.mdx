@@ -1,7 +1,7 @@
 ---
 title: '每一块 GPU，每一秒，每一瓦'
 description: 'PowerX 公开实测 AI 推理背后的功耗。'
-updated: '2026-12-02'
+updated: '2026-12-03'
 ---
 
 <Widget name="ladder" alt="功耗阶梯：一个实测点经建模部件延伸到 IT 和数据中心功率" />
@@ -19,7 +19,7 @@ PowerX 测量每颗加速器在运行基准测试时的功耗，并对它周围�
 
 <Callout kind="note">
 
-实测瓦特数只覆盖加速器本身：HGX 系统上是 GPU 板卡，NVL72 上是 GPU 模组，AMD 上是 GPU 封装。NVL72 上窗口通过 Grace 校验时，Grace socket 也是实测值。建模值一概不存储，而是按固定的模型版本从存储的 GPU 样本即时重算，因此模型一旦更新，所有数据点同时变化。
+实测瓦特数只覆盖加速器本身：HGX 系统上是 GPU 板卡，NVL72 上是 GPU 模组，AMD 上是 GPU 封装。NVL72 上窗口通过 Grace 校验时，Grace socket 也是实测值。AMD MI300X、MI325X 和 MI355X 集群还会通过 RAPL 记录 CPU 封装功耗；PowerX 目前尚未读取，因此 AMD 的 CPU 仍为建模值。建模值一概不存储，而是按固定的模型版本从存储的 GPU 样本即时重算，因此模型一旦更新，所有数据点同时变化。
 
 </Callout>
 
@@ -40,6 +40,10 @@ PowerX 测量每颗加速器在运行基准测试时的功耗，并对它周围�
 
 风扇和 PSU 损耗跟随 GPU；CPU、内存、NIC 和交换芯片保持不变，所以 GPU 负载越轻，额外开销的相对占比越大。
 
+仪表板有四个视图，每个视图在图表配置中有各自的控件。点击**打开**可直接进入。
+
+<Widget name="views" alt="PowerX 的四个视图：各自读取什么，以及新增的控件" />
+
 ## 测试方法
 
 平均、P75 和 P90 功耗在窗口内按时间加权，覆盖部署中的全部 GPU；prefill 和 decode 角色在同一窗口内分别求平均。做规划看 **P90**，因为动态功率调度对峰值敏感；比较芯片看**每 token 能量**。
@@ -52,7 +56,7 @@ PowerX 测量每颗加速器在运行基准测试时的功耗，并对它周围�
 
 <Widget name="validity" alt="五项有效性检查" />
 
-功耗采集是每次官方 sweep 的一部分，提交的测试配置会自动被测量。要自行运行，在多节点 matrix 条目中加上 `power: true`；单节点和 AgentX 任务直接使用集群自带的 exporter。`require-power`（或 `REQUIRE_POWER=1`）会让窗口无效的任务直接失败，而不是记录 `power_valid: 0`。
+功耗采集是每次官方 sweep 的一部分，提交的测试配置会自动被测量。在带 GPU exporter 的集群上（包括 AMD），每个多节点数据点无需任何字段即会采集 GPU 功耗，集群有 CPU exporter 时也采集 CPU 功耗；单节点数据点使用集群自带的 exporter。窗口无效时记录 `power_valid: 0` 并保留结果。若要让该数据点直接失败，在多节点 search-space 条目中加上 `power: true`，再在旁边加上 `cpu-power: true`，CPU 数据也按同一标准要求。
 
 <Widget name="run-config" alt="运行配置生成器" />
 
@@ -73,7 +77,7 @@ AMD 的 exporter 上报的是封装功耗，NVIDIA 上报的是板卡或模组�
   alt="实例：一个数据点读作 GPU 功耗、IT 功率、每 MW GPU 数、TDP 占比和全系统 provisioned 功率"
 />
 
-打开 [PowerX](/zh/infx/inference?i_metric=y_measuredAvgPower)，通过 [API](/zh/api) 获取同样的数字，或用 [skills 包](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills)中的 `inferencex powerx export` 命令导出。
+打开 [PowerX](/zh/pwx)，通过 [API](/zh/api) 获取同样的数字，或用 [skills 包](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills)中的 `inferencex powerx export` 命令导出。
 
 ## 常见问题
 
