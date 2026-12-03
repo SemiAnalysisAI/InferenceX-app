@@ -7,7 +7,7 @@ import { usePowerxRating } from '@/hooks/api/use-powerx-rating';
 import { track } from '@/lib/analytics/analytics';
 import type { buildHeadroomRows } from '@/lib/power/headroom';
 import { compareGpuTypes, type PowerxRatingView, type RatingShare } from '@/lib/power/rating-share';
-import { overlayRunColor } from '@/lib/charts/overlay-run-style';
+import { overlayRunColor, overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { getScenarioLabel, type Scenario } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
@@ -119,7 +119,7 @@ export function ratingLabels(rows: readonly { rating: RatingShare }[]): {
 /** Cross-model rows: each GPU type, its unofficial-run rows beneath it, a gap between vendors. */
 export function crossModelRows(
   view: PowerxRatingView,
-  runIndexByUrl: Readonly<Record<string, number>>,
+  runIndexByUrl: Record<string, number>,
 ): ChartRow[] {
   const rows: ChartRow[] = [];
   let vendor: string | undefined;
@@ -129,15 +129,25 @@ export function crossModelRows(
   for (const gpu of gpus) {
     const gapBefore = vendor !== undefined && vendor !== HW_REGISTRY[gpu].vendor;
     vendor = HW_REGISTRY[gpu].vendor;
+    // Overlay keys carry the run URL, so a run missing from the index map never
+    // collides with the official row or another run.
     const entries = [
-      ...view.gpus.filter((g) => g.gpu === gpu).map((g) => ({ g, runIndex: undefined })),
+      ...view.gpus
+        .filter((g) => g.gpu === gpu)
+        .map((g) => ({ g, key: `${gpu}-official`, runIndex: undefined as number | undefined })),
       ...view.overlays.flatMap((o) =>
-        o.gpus.filter((g) => g.gpu === gpu).map((g) => ({ g, runIndex: runIndexByUrl[o.runUrl] })),
+        o.gpus
+          .filter((g) => g.gpu === gpu)
+          .map((g) => ({
+            g,
+            key: `${gpu}-${o.runUrl}`,
+            runIndex: overlayRunIndex(o.runUrl, runIndexByUrl),
+          })),
       ),
     ];
-    entries.forEach(({ g, runIndex }, i) =>
+    entries.forEach(({ g, key, runIndex }, i) =>
       rows.push({
-        key: `${gpu}-${runIndex ?? 'official'}`,
+        key,
         label: g.label,
         rating: g.rating,
         runIndex,

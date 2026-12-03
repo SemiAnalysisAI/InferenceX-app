@@ -25,9 +25,32 @@ describe('crossModelRows', () => {
     const rows = crossModelRows(view, { 'https://run/2': 1 });
     expect(rows.map((row) => [row.key, row.runIndex, row.gapBefore])).toEqual([
       ['h100-official', undefined, false],
-      ['h100-1', 1, false],
+      ['h100-https://run/2', 1, false],
       ['mi355x-official', undefined, true],
     ]);
+  });
+
+  it('resolves overlay runs by run ID and keeps their rows apart from the official row', () => {
+    const view = {
+      gpus: [gpu('h100', 'H100', 'NVIDIA')],
+      overlays: [
+        {
+          runUrl: 'https://github.com/o/r/actions/runs/77',
+          gpus: [gpu('h100', 'H100', 'NVIDIA')],
+          models: [],
+          points: 1,
+        },
+        {
+          runUrl: 'https://run/unknown',
+          gpus: [gpu('h100', 'H100', 'NVIDIA')],
+          models: [],
+          points: 1,
+        },
+      ],
+    } as unknown as PowerxRatingView;
+    const rows = crossModelRows(view, { '77': 2 });
+    expect(rows.map((row) => row.runIndex)).toEqual([undefined, 2, 0]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(3);
   });
 });
 
