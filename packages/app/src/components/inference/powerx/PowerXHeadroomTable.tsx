@@ -21,6 +21,7 @@ import {
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 
 import { PowerBasisPill } from './PowerBasisPill';
+import { PowerXRatingRange } from './PowerXRatingRange';
 
 const STRINGS = {
   en: {
@@ -117,71 +118,74 @@ export function PowerXHeadroomTable({
     track('inference_powerx_headroom_exported', { rows: rows.length });
   };
   return (
-    <section className="mt-4 min-w-0 space-y-2 px-1" data-testid="powerx-headroom">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t.title}</h3>
-        {rows.length > 0 && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={exportCsv}
-            data-testid="powerx-headroom-csv"
-            className="no-export"
-          >
-            <Download aria-hidden />
-            {t.download}
-          </Button>
-        )}
-      </div>
-      {example && (
-        <p className="text-xs text-muted-foreground" data-testid="powerx-headroom-example">
-          {t.example(
-            example.row.label,
-            int(example.high.interactivity),
-            int(example.low.interactivity),
-            int(example.high.percentTdpP90),
-            int(example.low.percentTdpP90),
-            int(example.high.headroomPercent),
-            int(example.low.headroomPercent),
+    <>
+      <PowerXRatingRange rows={rows} />
+      <section className="mt-4 min-w-0 space-y-2 px-1" data-testid="powerx-headroom">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">{t.title}</h3>
+          {rows.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={exportCsv}
+              data-testid="powerx-headroom-csv"
+              className="no-export"
+            >
+              <Download aria-hidden />
+              {t.download}
+            </Button>
           )}
-          {example.clippedHigh && t.clipped(int(example.high.interactivity))}
-          <PowerBasisPill tag="gpu" />
+        </div>
+        {example && (
+          <p className="text-xs text-muted-foreground" data-testid="powerx-headroom-example">
+            {t.example(
+              example.row.label,
+              int(example.high.interactivity),
+              int(example.low.interactivity),
+              int(example.high.percentTdpP90),
+              int(example.low.percentTdpP90),
+              int(example.high.headroomPercent),
+              int(example.low.headroomPercent),
+            )}
+            {example.clippedHigh && t.clipped(int(example.high.interactivity))}
+            <PowerBasisPill tag="gpu" />
+          </p>
+        )}
+        {rows.length === 0 ? (
+          <EmptyState bare className="py-4 text-xs" data-testid="powerx-headroom-empty">
+            {t.empty}
+          </EmptyState>
+        ) : (
+          <DataTable
+            data={rows}
+            columns={headroomColumns(t)}
+            headerGroups={[
+              { header: '', colSpan: 1 },
+              ...HEADROOM_INTERACTIVITIES.map((x) => ({
+                header: t.perUser(x),
+                colSpan: METRICS.length,
+                className: 'border-l border-border/60',
+              })),
+            ]}
+            testId="powerx-headroom-table"
+            analyticsPrefix="powerx_headroom"
+            searchable={false}
+            columnPresets={false}
+            paginated={false}
+            rowAttributes={(row) => ({
+              'data-testid': 'powerx-headroom-row',
+              'data-run-index': row.runIndex,
+            })}
+            scrollClassName="max-h-96"
+            tableClassName="min-w-[52rem] text-xs"
+          />
+        )}
+        <p className="text-xs text-muted-foreground">
+          <span data-testid="powerx-headroom-key">{t.key}</span> {t.note}
         </p>
-      )}
-      {rows.length === 0 ? (
-        <EmptyState bare className="py-4 text-xs" data-testid="powerx-headroom-empty">
-          {t.empty}
-        </EmptyState>
-      ) : (
-        <DataTable
-          data={rows}
-          columns={headroomColumns(t)}
-          headerGroups={[
-            { header: '', colSpan: 1 },
-            ...HEADROOM_INTERACTIVITIES.map((x) => ({
-              header: t.perUser(x),
-              colSpan: METRICS.length,
-              className: 'border-l border-border/60',
-            })),
-          ]}
-          testId="powerx-headroom-table"
-          analyticsPrefix="powerx_headroom"
-          searchable={false}
-          columnPresets={false}
-          paginated={false}
-          rowAttributes={(row) => ({
-            'data-testid': 'powerx-headroom-row',
-            'data-run-index': row.runIndex,
-          })}
-          scrollClassName="max-h-96"
-          tableClassName="min-w-[52rem] text-xs"
-        />
-      )}
-      <p className="text-xs text-muted-foreground">
-        <span data-testid="powerx-headroom-key">{t.key}</span> {t.note}
-      </p>
-    </section>
+      </section>
+    </>
   );
 }
 

@@ -34,6 +34,37 @@ interface HeadroomCell {
   headroomPercent: number;
 }
 
+/**
+ * Where the chip line's measured points sit against the rating: average GPU W
+ * per chip as a share of TDP over every measured point (lowest, median,
+ * highest) and the highest P90 draw. Point counts, not an interactivity read.
+ */
+interface RatingShare {
+  points: number;
+  minPercent: number;
+  medianPercent: number;
+  maxPercent: number;
+  maxP90Percent: number;
+}
+
+function median(sorted: readonly number[]): number {
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function ratingShare(group: readonly InferenceData[], tdpWatts: number): RatingShare {
+  const avg = group
+    .map((point) => (point.measuredAvgPower!.y / tdpWatts) * 100)
+    .toSorted((a, b) => a - b);
+  return {
+    points: avg.length,
+    minPercent: avg[0],
+    medianPercent: median(avg),
+    maxPercent: avg.at(-1)!,
+    maxP90Percent: Math.max(...group.map((point) => (point.measuredP90Power!.y / tdpWatts) * 100)),
+  };
+}
+
 interface HeadroomRow {
   key: string;
   hwKey: string;
@@ -47,6 +78,7 @@ interface HeadroomRow {
   interactivityMax: number;
   /** One cell per `HEADROOM_INTERACTIVITIES` entry; null outside the measured range. */
   cells: (HeadroomCell | null)[];
+  rating: RatingShare;
 }
 
 function cellAt(
@@ -109,6 +141,7 @@ function headroomRow(
     interactivityMin,
     interactivityMax,
     cells: HEADROOM_INTERACTIVITIES.map((interactivity) => cellAt(group, interactivity, tdpWatts)),
+    rating: ratingShare(group, tdpWatts),
   };
 }
 

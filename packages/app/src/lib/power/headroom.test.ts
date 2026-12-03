@@ -75,6 +75,21 @@ describe('buildHeadroomRows', () => {
     expect(p90s[3]).toBeGreaterThanOrEqual(560);
   });
 
+  it('summarizes every measured point against TDP for the draw-vs-rating chart', () => {
+    const [b, h] = buildHeadroomRows([...b200, ...h200]);
+    // B200 averages 900/800/650/500 W of 1000 W; highest P90 is 960 W.
+    expect(b.rating).toEqual({
+      points: 4,
+      minPercent: 50,
+      medianPercent: 72.5,
+      maxPercent: 90,
+      maxP90Percent: 96,
+    });
+    // H200 (700 W): an even count takes the midpoint of 450 and 600 W.
+    expect(h.rating.medianPercent).toBeCloseTo((525 / 700) * 100, 9);
+    expect(h.rating.maxP90Percent).toBeCloseTo((650 / 700) * 100, 9);
+  });
+
   it('skips chips without P90, throughput, a registry TDP or two points', () => {
     const noP90 = b200.map(
       (p) => ({ ...p, measuredP90Power: undefined }) as unknown as InferenceData,
