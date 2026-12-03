@@ -189,8 +189,8 @@ describe('First-load navigation', () => {
       // The captured availability snapshot predates K3.1; retain its routed identity. The
       // selector names the default SGLang engine graph.
       expect([
-        'Kimi K3.1 Pro 2.8T · SGLang (RadixArk DFlash)',
-        'Kimi-K3.1-Pro · SGLang (RadixArk DFlash)',
+        'Kimi K3.1 Pro 2.8T · RadixArk DFlash',
+        'Kimi-K3.1-Pro · RadixArk DFlash',
       ]).to.include($selector.text().trim());
     });
   });

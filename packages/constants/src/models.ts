@@ -56,7 +56,7 @@ export interface ModelEntry {
 export interface DrafterVariant {
   /** URL and API value: the engine family. */
   id: string;
-  /** Selector suffix, e.g. `SGLang (RadixArk DFlash)`. */
+  /** Selector suffix, e.g. `RadixArk DFlash`. */
   label: string;
   labelZh: string;
   /** Engine family of this variant's rows, as `engineFamilyOf` returns it. */
@@ -139,14 +139,14 @@ const MODELS = {
     drafterVariants: [
       {
         id: 'sglang',
-        label: 'SGLang (RadixArk DFlash)',
-        labelZh: 'SGLang（RadixArk DFlash）',
+        label: 'RadixArk DFlash',
+        labelZh: 'RadixArk DFlash',
         engineFamily: 'sglang',
       },
       {
         id: 'vllm',
-        label: 'vLLM (Inferact DSpark)',
-        labelZh: 'vLLM（Inferact DSpark）',
+        label: 'Inferact DSpark',
+        labelZh: 'Inferact DSpark',
         engineFamily: 'vllm',
         // TokenSpeed serves Kimi K3.1 Pro with Inferact's DSpark speculator.
         drafterEngines: ['tokenspeed'],

@@ -124,14 +124,14 @@ describe('Chart Selectors', () => {
         </PathnameContext.Provider>,
       );
       expect(get('[data-testid="model-selector"]').textContent).toContain(
-        'Kimi K3.1 Pro 2.8T · SGLang (RadixArk DFlash)',
+        'Kimi K3.1 Pro 2.8T · RadixArk DFlash',
       );
       await openSelect('model-selector');
       const labels = options().map((option) => option.textContent?.trim());
-      expect(labels).toContain('Kimi K3.1 Pro 2.8T · SGLang (RadixArk DFlash)');
-      expect(labels).toContain('Kimi K3.1 Pro 2.8T · vLLM (Inferact DSpark)');
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · RadixArk DFlash');
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · Inferact DSpark');
       expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(2);
-      click(contains('[role="option"]', 'vLLM (Inferact DSpark)'));
+      click(contains('[role="option"]', 'Inferact DSpark'));
       expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'vllm');
       expect(selectModel).not.toHaveBeenCalled();
     });
