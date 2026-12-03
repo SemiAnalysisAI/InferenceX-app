@@ -123,7 +123,7 @@ describe('engine variants', () => {
   const sglang = resolveDrafterVariant('Kimi-K3.1-Pro', 'sglang');
   const vllm = resolveDrafterVariant('Kimi-K3.1-Pro', 'vllm');
 
-  it('splits only Kimi-K3.1-Pro, SGLang (RadixArk DFlash) first as the default', () => {
+  it('splits only Kimi-K3.1-Pro, RadixArk DFlash first as the default', () => {
     const withVariants = Object.keys(MODEL_REGISTRY).filter(
       (name) => modelDrafterVariants(name).length > 0,
     );

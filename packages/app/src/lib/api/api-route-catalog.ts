@@ -2081,7 +2081,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Qwen3.5 deprecation (InferenceX#5316): category only. The
     // options API description and skill reference describe the retirement; names,
     // aliases and parameter enums are unchanged.
-    sourceSha256: '46cf51bb1e92601de3b6a0aaddcc8aebc61e7a2ed479fd5c3a905a59c87735d9',
+    sourceSha256: '08367144a8dc6b0c0a90d1af83aaf5944a1a5a660cd4e8b9623c82a851df4dc4',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
