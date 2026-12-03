@@ -52,6 +52,10 @@ Widgets:
   same points, one emphasis toggle (hash `mm`), crosshair tooltip with the ratio.
 - `load`: one slider (hash `ld`) from 0 W to TDP through `loadSweep`; a small-multiples strip shows
   which modeled parts follow the GPU and which stay flat.
+- `views`: the four dashboard views (`POWERX_VIEWS`) as rows with what each reads, the controls it
+  adds and an Open link, plus a Show As % of TDP row under Power Draw for its three panels. Links
+  come from `guideHref` (`src/lib/powerx/views-guide.ts`), which uses the tab's own
+  `selectPowerXView`, so a link opens exactly what clicking the tab would.
 - `validity`: the five validator checks as `<details>` rows with reason code, audit fields, source.
 - `run-config`: platform and topology visible, workload and strictness under "More options"
   (hash `rc`); one YAML block with Copy, citations in a muted line (`run-config.ts` returns them

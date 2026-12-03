@@ -1,7 +1,7 @@
 ---
 title: '每一块 GPU，每一秒，每一瓦'
 description: 'PowerX 公开实测 AI 推理背后的功耗。'
-updated: '2026-12-02'
+updated: '2026-12-03'
 ---
 
 <Widget name="ladder" alt="功耗阶梯：一个实测点经建模部件延伸到 IT 和数据中心功率" />
@@ -19,7 +19,7 @@ PowerX 测量每颗加速器在运行基准测试时的功耗，并对它周围�
 
 <Callout kind="note">
 
-实测瓦特数只覆盖加速器本身：HGX 系统上是 GPU 板卡，NVL72 上是 GPU 模组，AMD 上是 GPU 封装。NVL72 上窗口通过 Grace 校验时，Grace socket 也是实测值。建模值一概不存储，而是按固定的模型版本从存储的 GPU 样本即时重算，因此模型一旦更新，所有数据点同时变化。
+实测瓦特数只覆盖加速器本身：HGX 系统上是 GPU 板卡，NVL72 上是 GPU 模组，AMD 上是 GPU 封装。NVL72 上窗口通过 Grace 校验时，Grace socket 也是实测值。AMD MI300X、MI325X 和 MI355X 集群还会通过 RAPL 记录 CPU 封装功耗；PowerX 目前尚未读取，因此 AMD 的 CPU 仍为建模值。建模值一概不存储，而是按固定的模型版本从存储的 GPU 样本即时重算，因此模型一旦更新，所有数据点同时变化。
 
 </Callout>
 
@@ -39,6 +39,10 @@ PowerX 测量每颗加速器在运行基准测试时的功耗，并对它周围�
 <Widget name="load" alt="负载条：各建模部件随 GPU 负载的变化" />
 
 风扇和 PSU 损耗跟随 GPU；CPU、内存、NIC 和交换芯片保持不变，所以 GPU 负载越轻，额外开销的相对占比越大。
+
+仪表板有四个视图，每个视图在图表配置中有各自的控件。点击**打开**可直接进入。
+
+<Widget name="views" alt="PowerX 的四个视图：各自读取什么，以及新增的控件" />
 
 ## 测试方法
 
@@ -73,7 +77,7 @@ AMD 的 exporter 上报的是封装功耗，NVIDIA 上报的是板卡或模组�
   alt="实例：一个数据点读作 GPU 功耗、IT 功率、每 MW GPU 数、TDP 占比和全系统 provisioned 功率"
 />
 
-打开 [PowerX](/zh/infx/inference?i_metric=y_measuredAvgPower)，通过 [API](/zh/api) 获取同样的数字，或用 [skills 包](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills)中的 `inferencex powerx export` 命令导出。
+打开 [PowerX](/zh/pwx)，通过 [API](/zh/api) 获取同样的数字，或用 [skills 包](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills)中的 `inferencex powerx export` 命令导出。
 
 ## 常见问题
 

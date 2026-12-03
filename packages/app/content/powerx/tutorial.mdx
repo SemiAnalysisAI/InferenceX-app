@@ -1,7 +1,7 @@
 ---
 title: 'Every GPU. Every second. Every watt.'
 description: 'PowerX measures the power behind AI inference, in the open.'
-updated: '2026-12-02'
+updated: '2026-12-03'
 ---
 
 <Widget
@@ -25,7 +25,7 @@ PowerX measures what each accelerator draws while it serves a benchmark and mode
 
 <Callout kind="note">
 
-Measured watts cover the accelerator only: the GPU board on HGX systems, the GPU module on NVL72, the GPU package on AMD. On NVL72 the Grace socket is measured too when its window passes the Grace check. Nothing modeled is stored; it is recomputed from the stored GPU samples at a pinned model revision, so a model change moves every point at once.
+Measured watts cover the accelerator only: the GPU board on HGX systems, the GPU module on NVL72, the GPU package on AMD. On NVL72 the Grace socket is measured too when its window passes the Grace check. AMD MI300X, MI325X and MI355X clusters also record CPU package power through RAPL; PowerX does not read it yet, so the AMD CPU stays modeled. Nothing modeled is stored; it is recomputed from the stored GPU samples at a pinned model revision, so a model change moves every point at once.
 
 </Callout>
 
@@ -45,6 +45,10 @@ Move the GPU from idle to TDP to see which modeled parts follow it.
 <Widget name="load" alt="Load strip: each modeled part across GPU load" />
 
 Fans and PSU loss track the GPU; CPUs, memory, NICs and switches hold their level, so a lightly loaded GPU carries the largest overhead in relative terms.
+
+The dashboard has four views, each with its own controls in Chart Config. **Open** goes straight to one.
+
+<Widget name="views" alt="The four PowerX views: what each one reads and the controls it adds" />
 
 ## Methodology
 
@@ -79,7 +83,7 @@ One validated point, read the way a capacity plan reads it: measured watts, the 
   alt="Worked example: one point read as GPU power, IT power, GPUs per MW, share of TDP and all-in provisioned power"
 />
 
-Open [PowerX](/infx/inference?i_metric=y_measuredAvgPower), pull the same numbers from the [API](/api), or run `inferencex powerx export` from the [skills package](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills).
+Open [PowerX](/pwx), pull the same numbers from the [API](/api), or run `inferencex powerx export` from the [skills package](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills).
 
 ## FAQ
 
