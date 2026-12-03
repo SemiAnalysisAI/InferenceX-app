@@ -216,7 +216,8 @@ export function PowerXRatingRange({
     unofficialRunInfos.map((info) => String(info.id)),
     scope === 'all' && sequence !== undefined,
   );
-  if (rows.length === 0 && scope === 'selection') return null;
+  // Without selection rows the toggle still offers the cross-model scope.
+  if (rows.length === 0 && sequence === undefined) return null;
   const points = rows.reduce((sum, row) => sum + row.rating.points, 0);
   const view = scope === 'all' ? cross.data : undefined;
   const chartRows: ChartRow[] = view

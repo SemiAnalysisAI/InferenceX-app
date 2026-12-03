@@ -52,7 +52,7 @@ function resolveModels(value: string | null) {
   return [...DEFAULT_MODELS].flatMap((model) => resolveModelName(model) ?? []);
 }
 
-/** The model's points as the inference view's all-points PowerX chart scopes them. */
+/** Every published point of the model, without the chart's axis window or frontier pruning. */
 function measuredPoints(rows: readonly BenchmarkRow[], sequence: Scenario): InferenceData[] {
   const precisions = [...new Set(rows.map((row) => row.precision))];
   if (precisions.length === 0) return [];
@@ -75,6 +75,7 @@ function measuredPoints(rows: readonly BenchmarkRow[], sequence: Scenario): Infe
       },
       optimal: false,
       best: false,
+      allPoints: true,
     }).observedPoints,
   ];
 }

@@ -62,6 +62,7 @@ describe('GET /api/v1/views/powerx-rating', () => {
       metricConfigKey: 'y_measuredAvgPower',
       optimal: false,
       best: false,
+      allPoints: true,
     });
     expect(body.excludedGpus).toEqual(['vr200']);
     expect(body.gpus.map((row: { gpu: string }) => row.gpu)).toEqual(['h100', 'mi355x']);

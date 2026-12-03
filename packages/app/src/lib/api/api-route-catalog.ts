@@ -139,7 +139,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-powerx-rating-view',
-    sourceSha256: 'ecc129f466b2684194a4ded827bbbef1a6f3e30563d89de647e463ed4ae02185',
+    sourceSha256: 'f752c3e1a4bf4bee7aaa3e2a38d0f098fce8db9d6cf36d3840e1bdbb14854de4',
   },
   {
     source: 'src/app/api/v1/views/historical/route.ts',
