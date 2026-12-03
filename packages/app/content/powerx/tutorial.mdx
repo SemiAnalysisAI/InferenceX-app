@@ -58,7 +58,7 @@ A point is **Validated** only when the offline validator, re-run from the raw sa
 
 <Widget name="validity" alt="The five validity checks" />
 
-Power collection is part of every official sweep, so a submitted recipe is measured automatically. To run it yourself, add `power: true` to a multi-node matrix entry; single-node and AgentX jobs use the cluster's native exporter. `require-power` (or `REQUIRE_POWER=1`) fails the job on an invalid window instead of recording `power_valid: 0`.
+Power collection is part of every official sweep, so a submitted recipe is measured automatically. Every multi-node point on a cluster with a GPU exporter, AMD included, measures GPU power with no field, and CPU power where the cluster has a CPU exporter; single-node points use the cluster's native exporter. A failed window records `power_valid: 0` and keeps the result. To fail the point instead, add `power: true` to a multi-node search-space row, and `cpu-power: true` beside it to hold the CPU leg to the same bar.
 
 <Widget name="run-config" alt="Run-config generator" />
 

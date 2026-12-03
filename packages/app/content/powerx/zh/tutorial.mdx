@@ -52,7 +52,7 @@ PowerX 测量每颗加速器在运行基准测试时的功耗，并对它周围�
 
 <Widget name="validity" alt="五项有效性检查" />
 
-功耗采集是每次官方 sweep 的一部分，提交的测试配置会自动被测量。要自行运行，在多节点 matrix 条目中加上 `power: true`；单节点和 AgentX 任务直接使用集群自带的 exporter。`require-power`（或 `REQUIRE_POWER=1`）会让窗口无效的任务直接失败，而不是记录 `power_valid: 0`。
+功耗采集是每次官方 sweep 的一部分，提交的测试配置会自动被测量。在带 GPU exporter 的集群上（包括 AMD），每个多节点数据点无需任何字段即会采集 GPU 功耗，集群有 CPU exporter 时也采集 CPU 功耗；单节点数据点使用集群自带的 exporter。窗口无效时记录 `power_valid: 0` 并保留结果。若要让该数据点直接失败，在多节点 search-space 条目中加上 `power: true`，再在旁边加上 `cpu-power: true`，CPU 数据也按同一标准要求。
 
 <Widget name="run-config" alt="运行配置生成器" />
 

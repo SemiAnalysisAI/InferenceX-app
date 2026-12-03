@@ -55,7 +55,10 @@ Widgets:
 - `validity`: the five validator checks as `<details>` rows with reason code, audit fields, source.
 - `run-config`: platform and topology visible, workload and strictness under "More options"
   (hash `rc`); one YAML block with Copy, citations in a muted line (`run-config.ts` returns them
-  separately).
+  separately). Each snippet is a real matrix entry at `INFERENCEX_CONFIG_REVISION`, cut to its
+  first search-space row; strictness is best effort (no field), `power: true`, or `power: true`
+  plus `cpu-power: true`. Options the matrix or clusters reject are disabled with the reason, and
+  an old hash moves to the nearest valid pick (`normalizeRunConfig`).
 - `worked-example`: the hero's point as a compact ladder plus a six-value readout and three links.
 
 Numbers come only from the power model port (`computeBasis` → `buildLadder`), `HW_REGISTRY`, or the
