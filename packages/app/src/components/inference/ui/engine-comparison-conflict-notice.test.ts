@@ -23,8 +23,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('EngineComparisonConflictNotice', () => {
   it.each([
-    ['en', "Configs from different engines can't share a graph"],
-    ['zh', '不同引擎的配置无法共享同一图表'],
+    ['en', 'vLLM & SGLang on same SKU can’t share a graph'],
+    ['zh', '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示'],
   ] as const)(
     'renders the %s title once, floating bottom right, across legends',
     (locale, title) => {
@@ -97,16 +97,37 @@ describe('EngineComparisonConflictNotice stacking', () => {
   });
 });
 
+describe('EngineComparisonConflictNotice title', () => {
+  it('keeps the generic title for conflicts other than vLLM vs SGLang', () => {
+    mocked(useLocale).mockReturnValue('en');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        createElement(EngineComparisonConflictProvider, {
+          detail: { kind: 'resolved', kept: ['vllm'], dropped: ['trt'], partial: [] },
+          onDismiss: () => {},
+          children: createElement(EngineComparisonConflictNotice),
+        }),
+      ),
+    );
+    const notice = document.body.querySelector('[data-testid="engine-comparison-conflict-notice"]');
+    expect(notice?.textContent).toContain("Configs from different engines can't share a graph");
+    expect(notice?.textContent).not.toContain('vLLM & SGLang on same SKU');
+    act(() => root.unmount());
+  });
+});
+
 describe('describeEngineComparisonConflict', () => {
   it.each([
-    ['vllm', 'sglang', 'vLLM', 'SGLang'],
-    ['sglang', 'vllm', 'SGLang', 'vLLM'],
-  ])('blocks %s while %s is shown and says to remove it first', (attempted, existing, a, e) => {
+    ['vllm', 'sglang'],
+    ['sglang', 'vllm'],
+  ])('blocks %s while %s is shown and says to remove one first', (attempted, existing) => {
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'en')).toBe(
-      `${a} and ${e} use engine-specific benchmark implementations, so their numbers aren't directly comparable in this view. Remove the ${e} configs first to switch.`,
+      'vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the vLLM or SGLang configs first to switch. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.',
     );
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'zh')).toBe(
-      `${a} 和 ${e} 使用各自引擎的基准测试实现，因此在此视图中无法直接比较。请先移除 ${e} 配置再切换。`,
+      'vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 vLLM 或 SGLang 配置再切换。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。',
     );
   });
 
