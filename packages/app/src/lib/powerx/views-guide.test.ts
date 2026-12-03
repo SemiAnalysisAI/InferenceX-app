@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  POWERX_DEFAULT_METRIC,
   POWERX_VIEWS,
   powerXShowsHeadroom,
   powerXViewFor,
+  selectPowerXShowAs,
+  selectPowerXView,
 } from '@/components/inference/powerx/powerx-views';
 import type { PowerCompare } from '@/components/inference/types';
 
-import { guideHref, guideSelection } from './views-guide';
+import { GUIDE_SELECTIONS, GUIDE_VIEWS, guideHref } from './views-guide';
 
 function parse(href: string) {
   const url = new URL(href, 'https://example.test');
@@ -19,6 +22,18 @@ function parse(href: string) {
 }
 
 describe('views guide links', () => {
+  it('lists the tabs in dashboard order', () => {
+    expect([...GUIDE_VIEWS]).toEqual([...POWERX_VIEWS]);
+  });
+
+  it('matches what the tabs and the Show As toggle select', () => {
+    const fresh = { metric: POWERX_DEFAULT_METRIC, compare: 'none' } as const;
+    for (const view of POWERX_VIEWS) {
+      expect(GUIDE_SELECTIONS[view]).toEqual(selectPowerXView(view, fresh));
+    }
+    expect(GUIDE_SELECTIONS.tdp).toEqual({ metric: selectPowerXShowAs('tdp'), compare: 'none' });
+  });
+
   it('opens each tab on the view the tab itself selects', () => {
     for (const view of POWERX_VIEWS) {
       const { path, metric, compare } = parse(guideHref(view, 'en'));
@@ -36,7 +51,7 @@ describe('views guide links', () => {
   it('only carries i_pcompare when the view needs it', () => {
     expect(guideHref('breakdown', 'en')).toContain('i_pcompare=breakdown');
     for (const stop of ['energy', 'power', 'time', 'tdp'] as const) {
-      expect(guideSelection(stop).compare).toBe('none');
+      expect(GUIDE_SELECTIONS[stop].compare).toBe('none');
       expect(guideHref(stop, 'en')).not.toContain('i_pcompare');
     }
   });

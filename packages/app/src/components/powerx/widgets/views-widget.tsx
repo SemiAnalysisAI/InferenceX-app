@@ -3,10 +3,10 @@
 import { ArrowUpRight } from 'lucide-react';
 
 import { POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
-import { POWERX_VIEWS, type PowerXView } from '@/components/inference/powerx/powerx-views';
+import type { PowerXView } from '@/components/inference/powerx/powerx-views';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
-import { guideHref, type PowerXGuideStop } from '@/lib/powerx/views-guide';
+import { GUIDE_VIEWS, guideHref, type PowerXGuideStop } from '@/lib/powerx/views-guide';
 
 import { WidgetFrame, type WidgetProps } from '@/components/tutorial/widget-chrome';
 
@@ -106,7 +106,7 @@ export function ViewsWidget({ locale, alt }: WidgetProps) {
   return (
     <WidgetFrame scope="powerx" name="views" alt={alt}>
       <ol className="divide-y divide-border/60 border-y border-border/60">
-        {POWERX_VIEWS.map((view, index) => (
+        {GUIDE_VIEWS.map((view, index) => (
           <li key={view} data-view={view} className="py-4">
             <div className="flex items-start gap-4">
               <span className="w-6 shrink-0 pt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
