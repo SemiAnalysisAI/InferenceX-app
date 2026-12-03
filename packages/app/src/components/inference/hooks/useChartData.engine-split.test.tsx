@@ -96,7 +96,7 @@ const ROWS = [
   kimiRow(1, 'vllm', 'mtp', 1),
   kimiRow(2, 'sglang', 'draft_model', 2),
   kimiRow(3, 'dynamo-sglang', 'none', 3),
-  kimiRow(4, 'tokenspeed', 'mtp', 4),
+  kimiRow(4, 'atom', 'mtp', 4),
 ];
 
 type ChartDataResult = ReturnType<typeof useChartData>;

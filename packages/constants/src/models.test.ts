@@ -147,10 +147,15 @@ describe('engine variants', () => {
     expect(rowInDrafterVariant(vllm, 'draft_model', 'sglang')).toBe(false);
   });
 
+  it('puts TokenSpeed, which serves the Inferact DSpark speculator, on the vLLM graph only', () => {
+    expect(rowInDrafterVariant(vllm, 'mtp', 'tokenspeed')).toBe(true);
+    expect(rowInDrafterVariant(sglang, 'mtp', 'tokenspeed')).toBe(false);
+  });
+
   it('puts rows from other engines on both graphs', () => {
     for (const variant of [sglang, vllm]) {
-      expect(rowInDrafterVariant(variant, 'mtp', 'tokenspeed')).toBe(true);
       expect(rowInDrafterVariant(variant, 'none', 'atom')).toBe(true);
+      expect(rowInDrafterVariant(variant, 'mtp', 'trt')).toBe(true);
     }
   });
 

@@ -94,7 +94,7 @@ const ROWS = [
   kimiRow(1, 'b200', 'vllm', 'mtp'),
   kimiRow(2, 'h200', 'dynamo-sglang', 'draft_model'),
   kimiRow(3, 'b300', 'infera-sglang', 'none'),
-  kimiRow(4, 'mi355x', 'tokenspeed', 'mtp'),
+  kimiRow(4, 'mi355x', 'atom', 'mtp'),
 ];
 const SGLANG = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'sglang');
 const VLLM = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'vllm');
