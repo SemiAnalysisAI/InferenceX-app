@@ -99,14 +99,14 @@ describe('EngineComparisonConflictNotice stacking', () => {
 
 describe('describeEngineComparisonConflict', () => {
   it.each([
-    ['vllm', 'sglang', 'SGLang'],
-    ['sglang', 'vllm', 'vLLM'],
-  ])('blocks %s while %s is shown and says to remove it first', (attempted, existing, e) => {
+    ['vllm', 'sglang'],
+    ['sglang', 'vllm'],
+  ])('blocks %s while %s is shown and says to remove one first', (attempted, existing) => {
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'en')).toBe(
-      `vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the ${e} configs first to switch. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.`,
+      'vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the vLLM or SGLang configs first to switch. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.',
     );
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'zh')).toBe(
-      `vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 ${e} 配置再切换。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。`,
+      'vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 vLLM 或 SGLang 配置再切换。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。',
     );
   });
 
