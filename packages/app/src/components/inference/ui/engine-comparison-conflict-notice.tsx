@@ -52,6 +52,16 @@ export function describeEngineComparisonConflict(
   detail: EngineComparisonConflictDetail,
   locale: Locale,
 ): string {
+  if (
+    detail.kind === 'blocked' &&
+    ((detail.attempted === 'vllm' && detail.existing === 'sglang') ||
+      (detail.attempted === 'sglang' && detail.existing === 'vllm'))
+  ) {
+    const existing = familyLabel(detail.existing);
+    return locale === 'zh'
+      ? `vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 ${existing} 配置再切换。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。`
+      : `vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the ${existing} configs first to switch. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.`;
+  }
   if (locale === 'zh') return describeZh(detail);
   if (detail.kind === 'blocked') {
     const attempted = familyLabel(detail.attempted);
@@ -103,8 +113,8 @@ function describeZh(detail: EngineComparisonConflictDetail): string {
 }
 
 const TITLES = {
-  en: "Configs from different engines can't share a graph",
-  zh: '不同引擎的配置无法共享同一图表',
+  en: 'vLLM & SGLang on same SKU can’t share a graph',
+  zh: '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示',
 } as const;
 
 interface ConflictState {
