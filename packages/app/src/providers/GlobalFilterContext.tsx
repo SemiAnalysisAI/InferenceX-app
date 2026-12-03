@@ -17,6 +17,7 @@ import {
 import {
   DISPLAY_MODEL_TO_DB,
   type DrafterVariant,
+  drafterVariantEngines,
   engineFamilyOf,
   modelDrafterVariants,
   resolveDrafterVariant,
@@ -454,7 +455,9 @@ export function overlayOnlyDrafter(
     .flatMap((entry) => entry.frameworks ?? []);
   const matched = new Set(
     variants
-      .filter((v) => frameworks.some((fw) => engineFamilyOf(fw) === v.engineFamily))
+      .filter((v) =>
+        frameworks.some((fw) => drafterVariantEngines(v).includes(engineFamilyOf(fw) ?? '')),
+      )
       .map((v) => v.id),
   );
   return matched.size === 1 ? [...matched][0]! : null;

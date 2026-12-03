@@ -228,7 +228,7 @@ describe('GET /api/v1/views/calculator', () => {
       mockGetLatestBenchmarks.mockResolvedValue([
         ...kimiCalculatorRows('b200', 'vllm', { spec_method: 'mtp' }),
         ...kimiCalculatorRows('h200', 'dynamo-sglang', { spec_method: 'draft_model' }),
-        ...kimiCalculatorRows('mi355x', 'tokenspeed', { spec_method: 'mtp' }),
+        ...kimiCalculatorRows('mi355x', 'atom', { spec_method: 'mtp' }),
       ]);
       mockUnofficial.mockImplementation(() =>
         Response.json({
@@ -246,11 +246,7 @@ describe('GET /api/v1/views/calculator', () => {
         status: 200,
         engine: 'sglang',
         param: undefined,
-        hardware: [
-          'gb200_infera-sglang',
-          'h200_dynamo-sglang_draft_model',
-          'mi355x_tokenspeed_mtp',
-        ],
+        hardware: ['gb200_infera-sglang', 'h200_dynamo-sglang_draft_model', 'mi355x_atom_mtp'],
       });
     });
 
@@ -259,7 +255,7 @@ describe('GET /api/v1/views/calculator', () => {
         status: 200,
         engine: 'vllm',
         param: undefined,
-        hardware: ['b200_vllm_mtp', 'b300_vllm', 'mi355x_tokenspeed_mtp'],
+        hardware: ['b200_vllm_mtp', 'b300_vllm', 'mi355x_atom_mtp'],
       });
     });
 

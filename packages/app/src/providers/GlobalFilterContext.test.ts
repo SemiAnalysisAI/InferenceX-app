@@ -239,7 +239,7 @@ describe('engine-scoped availability', () => {
       availabilityRow('vllm', 'mtp', 'fp4', 'b300', '2026-11-20'),
       availabilityRow('dynamo-sglang', 'draft_model', 'fp8', 'mi355x', '2026-11-25'),
       availabilityRow('vllm', 'none', 'fp4', 'h200', '2026-11-22'),
-      availabilityRow('tokenspeed', 'mtp', 'fp8', 'mi355x', '2026-11-26'),
+      availabilityRow('atom', 'mtp', 'fp8', 'mi355x', '2026-11-26'),
     ]),
   );
 
@@ -249,12 +249,12 @@ describe('engine-scoped availability', () => {
     const vllm = resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'vllm');
     expect(drafterLines(lines, sglang).map((line) => line.framework)).toEqual([
       'dynamo-sglang',
-      'tokenspeed',
+      'atom',
     ]);
     expect(drafterLines(lines, vllm).map((line) => line.framework)).toEqual([
       'vllm',
       'vllm',
-      'tokenspeed',
+      'atom',
     ]);
     expect(drafterLines(lines, null)).toHaveLength(4);
   });
@@ -299,16 +299,20 @@ const overlayEntry = (frameworks: string[], model = Model.Kimi_K3_1_Pro) => ({
 describe('overlayOnlyDrafter', () => {
   it('opens the engine graph of an overlay that ran only that engine', () => {
     expect(overlayOnlyDrafter([overlayEntry(['vllm'])], Model.Kimi_K3_1_Pro)).toBe('vllm');
-    expect(
-      overlayOnlyDrafter([overlayEntry(['infera-sglang', 'tokenspeed'])], Model.Kimi_K3_1_Pro),
-    ).toBe('sglang');
+    expect(overlayOnlyDrafter([overlayEntry(['infera-sglang', 'atom'])], Model.Kimi_K3_1_Pro)).toBe(
+      'sglang',
+    );
+    expect(overlayOnlyDrafter([overlayEntry(['tokenspeed'])], Model.Kimi_K3_1_Pro)).toBe('vllm');
   });
 
   it('leaves the default when the overlay ran both engines, neither, or another model', () => {
     expect(
       overlayOnlyDrafter([overlayEntry(['vllm', 'dynamo-sglang'])], Model.Kimi_K3_1_Pro),
     ).toBeNull();
-    expect(overlayOnlyDrafter([overlayEntry(['tokenspeed'])], Model.Kimi_K3_1_Pro)).toBeNull();
+    expect(
+      overlayOnlyDrafter([overlayEntry(['infera-sglang', 'tokenspeed'])], Model.Kimi_K3_1_Pro),
+    ).toBeNull();
+    expect(overlayOnlyDrafter([overlayEntry(['atom'])], Model.Kimi_K3_1_Pro)).toBeNull();
     expect(
       overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3_1_Pro),
     ).toBeNull();

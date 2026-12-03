@@ -50,8 +50,8 @@ export interface ModelEntry {
 
 /**
  * One engine's graph for a model whose vLLM and SGLang results are kept apart. A row belongs to
- * the variant of its framework's engine family; a row from an engine no variant names (TokenSpeed,
- * ATOM, TRT-LLM) belongs to every variant.
+ * the variant whose `engineFamily` or `drafterEngines` names its framework's engine family; a row
+ * from an engine no variant names (ATOM, TRT-LLM) belongs to every variant.
  */
 export interface DrafterVariant {
   /** URL and API value: the engine family. */
@@ -61,6 +61,8 @@ export interface DrafterVariant {
   labelZh: string;
   /** Engine family of this variant's rows, as `engineFamilyOf` returns it. */
   engineFamily: string;
+  /** Other engine families that serve with this variant's drafter, so plot only on its graph. */
+  drafterEngines?: readonly string[];
 }
 
 /**
@@ -146,6 +148,8 @@ const MODELS = {
         label: 'vLLM (Inferact DSpark)',
         labelZh: 'vLLM（Inferact DSpark）',
         engineFamily: 'vllm',
+        // TokenSpeed serves Kimi K3.1 Pro with Inferact's DSpark speculator.
+        drafterEngines: ['tokenspeed'],
       },
     ],
   },
@@ -532,9 +536,14 @@ export function engineFamilyOf(framework: string | null | undefined): string | n
   return normalized;
 }
 
+/** Engine families whose rows plot on the variant's graph only. */
+export function drafterVariantEngines(variant: DrafterVariant): readonly string[] {
+  return [variant.engineFamily, ...(variant.drafterEngines ?? [])];
+}
+
 /**
- * Whether a row belongs on the variant's graph: rows of the variant's engine do, rows of another
- * variant's engine do not, and rows of any other engine belong to every variant.
+ * Whether a row belongs on the variant's graph: rows of the variant's engines do, rows of another
+ * variant's engines do not, and rows of any other engine belong to every variant.
  */
 export function rowInDrafterVariant(
   variant: DrafterVariant | null,
@@ -543,9 +552,9 @@ export function rowInDrafterVariant(
 ): boolean {
   if (variant === null) return true;
   const family = engineFamilyOf(framework);
-  if (family === null || family === variant.engineFamily) return true;
+  if (family === null || drafterVariantEngines(variant).includes(family)) return true;
   const splitEngines = Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
     .flatMap((entry) => entry.drafterVariants ?? [])
-    .map((v) => v.engineFamily);
+    .flatMap(drafterVariantEngines);
   return !splitEngines.includes(family);
 }
