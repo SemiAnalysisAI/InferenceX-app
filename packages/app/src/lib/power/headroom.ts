@@ -9,6 +9,7 @@ import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
 import { isPositive } from './power-basis';
+import { ratingShare, type RatingShare } from './rating-share';
 
 /**
  * Measured-vs-TDP headroom by interactivity (PowerX P0-2).
@@ -47,6 +48,7 @@ interface HeadroomRow {
   interactivityMax: number;
   /** One cell per `HEADROOM_INTERACTIVITIES` entry; null outside the measured range. */
   cells: (HeadroomCell | null)[];
+  rating: RatingShare;
 }
 
 function cellAt(
@@ -109,6 +111,7 @@ function headroomRow(
     interactivityMin,
     interactivityMax,
     cells: HEADROOM_INTERACTIVITIES.map((interactivity) => cellAt(group, interactivity, tdpWatts)),
+    rating: ratingShare(group, tdpWatts),
   };
 }
 

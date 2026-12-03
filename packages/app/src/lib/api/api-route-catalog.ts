@@ -134,6 +134,14 @@ export const apiRouteCatalog = [
     sourceSha256: 'afebf0b12a371d9e13a3ac3b22886f8311366b6e69795384889b5c829ad11c3c',
   },
   {
+    source: 'src/app/api/v1/views/powerx-rating/route.ts',
+    path: '/api/v1/views/powerx-rating',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-powerx-rating-view',
+    sourceSha256: 'f752c3e1a4bf4bee7aaa3e2a38d0f098fce8db9d6cf36d3840e1bdbb14854de4',
+  },
+  {
     source: 'src/app/api/v1/views/historical/route.ts',
     path: '/api/v1/views/historical',
     method: 'GET',
@@ -1871,7 +1879,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '3fad978c2fdacc0cc1d3ec71fe3c4ae35a4ffe54eebc7eb97a5df525ed8b4bc4',
+    sourceSha256: '39a63c18d5d56266c2d7dffe6a81d55d8f90b432f247d0c873edfa9c40184729',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

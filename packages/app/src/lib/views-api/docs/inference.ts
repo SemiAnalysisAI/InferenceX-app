@@ -761,6 +761,13 @@ const responseSchema = objectSchema(
               { type: 'null' },
             ],
           }),
+          rating: objectSchema({
+            points: { ...numberSchema, description: 'Measured points on the line.' },
+            minPercent: { ...numberSchema, description: 'Lowest average W ÷ TDP × 100.' },
+            medianPercent: { ...numberSchema, description: 'Median average W ÷ TDP × 100.' },
+            maxPercent: { ...numberSchema, description: 'Highest average W ÷ TDP × 100.' },
+            maxP90Percent: { ...numberSchema, description: 'Highest P90 W ÷ TDP × 100.' },
+          }),
         }),
       ),
     }),

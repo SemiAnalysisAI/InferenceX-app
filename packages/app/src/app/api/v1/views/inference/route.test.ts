@@ -979,6 +979,9 @@ describe('GET /api/v1/views/inference', () => {
     expect(b200.cells.map((cell: unknown) => cell !== null)).toEqual([true, true, true, true]);
     expect(h200).toMatchObject({ tdpWatts: 700, interactivityMin: 40, interactivityMax: 120 });
     expect(h200.cells.map((cell: unknown) => cell !== null)).toEqual([false, true, true, false]);
+    expect(h200.rating.points).toBe(2);
+    expect(b200.rating.minPercent).toBeLessThanOrEqual(b200.rating.medianPercent);
+    expect(b200.rating.maxP90Percent).toBeGreaterThanOrEqual(b200.rating.maxPercent);
     for (const cell of b200.cells) {
       expect(cell.percentTdpP90).toBeCloseTo((cell.p90Watts / 1000) * 100, 6);
       expect(cell.headroomPercent).toBeCloseTo(100 - cell.percentTdpP90, 6);
