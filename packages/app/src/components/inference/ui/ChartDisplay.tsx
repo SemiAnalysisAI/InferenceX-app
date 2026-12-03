@@ -1432,6 +1432,14 @@ export default function ChartDisplay({
                               {t.unregisteredHardware(unregisteredOverlayHardware)}
                             </p>
                           )}
+                          {selectedDrafter && (
+                            <p
+                              className="mt-1 text-xs text-muted-foreground"
+                              data-testid="engine-split-disclaimer"
+                            >
+                              {t.engineSplitDisclaimer}
+                            </p>
+                          )}
                         </>
                       );
                       const chartContext = (
@@ -1585,14 +1593,6 @@ export default function ChartDisplay({
                                   </p>
                                 )}
                             </>
-                          )}
-                          {selectedDrafter && (
-                            <p
-                              className="mb-2 text-xs text-muted-foreground"
-                              data-testid="engine-split-disclaimer"
-                            >
-                              {t.engineSplitDisclaimer}
-                            </p>
                           )}
                           {isUnofficialRun &&
                             selectedXAxisMode === 'e2e-normalized-interactivity' && (
