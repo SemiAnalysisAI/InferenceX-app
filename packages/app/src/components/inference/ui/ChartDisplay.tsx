@@ -209,7 +209,7 @@ const STRINGS = {
     e2eNormIntvtyDisclaimer:
       'E2E Normalized Interactivity requires persisted per-request traces, so unofficial-run overlays are unavailable for this experimental view.',
     engineSplitDisclaimer:
-      'Kimi K3.1 Pro’s vLLM and TokenSpeed results (Inferact DSpark) and SGLang results (RadixArk DFlash) use different speculative drafters with different acceptance lengths, so the two graphs are not comparable with each other.',
+      'Kimi K3.1 Pro’s vLLM/TokenSpeed results (Inferact DSpark) and SGLang results (RadixArk DFlash) use different speculative drafters, so the two graphs are not comparable with each other.',
     completedSequenceLengths: (count: string) =>
       `Completed requests across all resident points (n=${count})`,
     viewMode: 'View mode',
