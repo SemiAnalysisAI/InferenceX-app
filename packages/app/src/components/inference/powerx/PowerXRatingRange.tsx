@@ -82,6 +82,10 @@ export function ratingAxisMax(rows: readonly { rating: RatingShare }[]): number 
   return Math.ceil(top / 20) * 20;
 }
 
+/** A scenario name inside a sentence: `Agentic` → `agentic`; `8K / 1K` keeps its casing. */
+export const inlineScenarioLabel = (label: string) =>
+  /^[A-Z][a-z]/u.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+
 /**
  * Which values carry a printed label. A few rows label every median; more rows label
  * only the extremes the eye looks for: the lowest and highest median, and the lowest
@@ -291,7 +295,9 @@ export function PowerXRatingRange({
     : scope === 'selection'
       ? [...rows]
       : [];
-  const scenario = sequence ? getScenarioLabel(sequence as Scenario, locale).toLowerCase() : '';
+  const scenario = sequence
+    ? inlineScenarioLabel(getScenarioLabel(sequence as Scenario, locale))
+    : '';
   const excluded = view?.excludedGpus.map((gpu) => gpu.toUpperCase()).join(', ') ?? '';
 
   return (

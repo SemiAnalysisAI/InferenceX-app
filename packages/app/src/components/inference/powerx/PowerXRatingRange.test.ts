@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { PowerxRatingView } from '@/lib/power/rating-share';
 
-import { crossModelRows, ratingLabels } from './PowerXRatingRange';
+import { crossModelRows, inlineScenarioLabel, ratingLabels } from './PowerXRatingRange';
 
 const rating = { points: 1, minPercent: 40, medianPercent: 50, maxPercent: 60, maxP90Percent: 70 };
 const gpu = (key: string, label: string, vendor: string) => ({
@@ -46,5 +46,15 @@ describe('ratingLabels', () => {
     const labels = ratingLabels([row(46, 96), row(51, 98), row(60, 98), row(68, 100), row(48, 79)]);
     expect([...labels.medians].toSorted()).toEqual([0, 3, 4]);
     expect([...labels.p90s]).toEqual([4]);
+  });
+});
+
+describe('inlineScenarioLabel', () => {
+  it('lowercases a word label and keeps sequence lengths as written', () => {
+    expect(['Agentic', '8K / 1K', '智能体'].map(inlineScenarioLabel)).toEqual([
+      'agentic',
+      '8K / 1K',
+      '智能体',
+    ]);
   });
 });
