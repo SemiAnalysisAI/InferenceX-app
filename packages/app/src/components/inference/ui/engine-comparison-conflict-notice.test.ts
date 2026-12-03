@@ -23,8 +23,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('EngineComparisonConflictNotice', () => {
   it.each([
-    ['en', 'vLLM & SGLang on same SKU can’t share a graph'],
-    ['zh', '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示'],
+    ['en', "Configs from different engines can't share a graph"],
+    ['zh', '不同引擎的配置无法共享同一图表'],
   ] as const)(
     'renders the %s title once, floating bottom right, across legends',
     (locale, title) => {
@@ -99,14 +99,14 @@ describe('EngineComparisonConflictNotice stacking', () => {
 
 describe('describeEngineComparisonConflict', () => {
   it.each([
-    ['vllm', 'sglang'],
-    ['sglang', 'vllm'],
-  ])('uses the requested copy when %s conflicts with %s', (attempted, existing) => {
+    ['vllm', 'sglang', 'vLLM', 'SGLang'],
+    ['sglang', 'vllm', 'SGLang', 'vLLM'],
+  ])('blocks %s while %s is shown and says to remove it first', (attempted, existing, a, e) => {
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'en')).toBe(
-      'vLLM & SGLang take different approaches to inference and so they aren’t directly comparable. Also, we don’t want to start vLLM vs SGLang drama.',
+      `${a} and ${e} use engine-specific benchmark implementations, so their numbers aren't directly comparable in this view. Remove the ${e} configs first to switch.`,
     );
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'zh')).toBe(
-      'vLLM 和 SGLang 采用不同的推理方式，因此无法直接比较。另外，我们也不想引发 vLLM 和 SGLang 之间的争论。',
+      `${a} 和 ${e} 使用各自引擎的基准测试实现，因此在此视图中无法直接比较。请先移除 ${e} 配置再切换。`,
     );
   });
 
