@@ -20,12 +20,12 @@ const NudgeEngine = dynamic(
   { ssr: false },
 );
 
-// Loaded after hydration so the closed-submission check stays out of first-load JS.
+// Loaded after hydration so the closed-submission check stays out of first-load JS. Unlike the
+// nudges, a failed chunk is not swallowed: the error page then hides the closed run instead.
 const ClosedSubmissionModal = dynamic(
   () =>
     import('@/components/ui/closed-submission-modal').then(
       (module) => module.ClosedSubmissionModal,
-      () => () => null,
     ),
   { ssr: false },
 );
