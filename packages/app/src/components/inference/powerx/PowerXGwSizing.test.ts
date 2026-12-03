@@ -42,14 +42,17 @@ describe('PowerXGwSizing helpers', () => {
     expect(sizingCurveMarks(23, 60)).toEqual([0, 10, 23, 50]);
   });
 
-  it('states the gain range of the official rows', () => {
+  it('states the gain range, or the best gain and the lines that gain nothing', () => {
     const t = SIZING_STRINGS.en;
-    expect(sizingHeadline([row('a', 36), row('b', 9), row('c', 80, 0)], t)).toBe(
+    expect(sizingHeadline([row('a', 36), row('b', 9), row('c', 80, 0)], 10, t)).toBe(
       'Sizing to measured power fits 9% to 36% more GPUs into a gigawatt, until headroom eats the gain',
     );
-    expect(sizingHeadline([row('a', 12)], t)).toContain('fits 12% more GPUs');
-    expect(sizingHeadline([row('a', 20), row('b', -5)], t)).toBe(
-      'Sizing to measured power changes GPUs per gigawatt by \u22125% to +20% against the rating',
+    expect(sizingHeadline([row('a', 12)], 10, t)).toContain('fits 12% more GPUs');
+    expect(sizingHeadline([row('a', 40), row('b', 0.3), row('c', -3)], 10, t)).toBe(
+      'Sizing to measured power fits up to 40% more GPUs into a gigawatt; at 10% headroom, 2 of 3 GPU lines gain nothing',
+    );
+    expect(sizingHeadline([row('a', -2)], 50, t)).toBe(
+      'At 50% headroom, no GPU line fits more GPUs into a gigawatt than sizing at the rating',
     );
   });
 });

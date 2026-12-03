@@ -10,6 +10,8 @@ import {
   gpusPerGw,
   parseSizingAt,
   parseSizingHeadroom,
+  resolveSizingAt,
+  sizingOmittedLabels,
   sizedGpusPerGw,
   sizingCurve,
 } from './gw-sizing';
@@ -102,5 +104,29 @@ describe('buildSizingRows', () => {
     expect(defaultSizingRow(rows, 'gone')?.key).toBe('gb300|fp4');
     expect(defaultSizingRow(rows.slice(0, 1), undefined)?.key).toBe('mi355x|fp4');
     expect(defaultSizingRow([], undefined)).toBeUndefined();
+  });
+
+  it('names the lines left out because they were not measured at the Read at', () => {
+    const points = [
+      ...sweep('b200_vllm', [950, 830, 700]),
+      ...sweep('h100_vllm', [650, 600, 550], [200, 250, 400]),
+    ];
+    expect(sizingOmittedLabels(points, 150)).toEqual([expect.stringContaining('H100')]);
+    expect(sizingOmittedLabels(points, 250)).toEqual([]);
+  });
+});
+
+const covers = (x: number) => x >= 40 && x <= 120;
+
+describe('resolveSizingAt', () => {
+  it('keeps a covered pick', () => {
+    expect(resolveSizingAt(80, covers)).toEqual({ interactivity: 80, fellBack: false });
+  });
+  it('falls back to the nearest covered preset on a log scale', () => {
+    expect(resolveSizingAt(150, covers)).toEqual({ interactivity: 100, fellBack: true });
+    expect(resolveSizingAt(20, covers)).toEqual({ interactivity: 50, fellBack: true });
+  });
+  it('keeps the pick when no preset is covered', () => {
+    expect(resolveSizingAt(150, () => false)).toEqual({ interactivity: 150, fellBack: false });
   });
 });

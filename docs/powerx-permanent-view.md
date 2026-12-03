@@ -232,7 +232,10 @@ link still opens that view for locked visitors.
   (`i_szhr`, default 10 %, slider 0 to 60 %) against 1 GW ÷ TDP. Left: one bar per line with
   the gain and the GPU counts, overlay lines in their run color. Right: the picked line's
   GPUs per GW over headroom (`i_szgpu`, click a bar; GB300 NVL72 by default), the rating as a
-  dashed line and the break-even headroom TDP ÷ P90 − 1 as an open dot. The views API serves
+  dashed line and the break-even headroom TDP ÷ P90 − 1 as an open dot. Read at presets no line covers are
+  disabled; a share-link pick no line covers reads at the nearest covered preset (log scale)
+  with a note, without rewriting `i_szat`. Lines left out at the Read at are named under the
+  controls, and the headline counts the lines that gain nothing at the chosen headroom. The views API serves
   the official rows with `sizing=true` (`sizingAt`, `sizingHeadroom`).
 - **Load swings** (Over Time, PowerX only): `PowerLoadSwings` computes
   `lib/power/load-swing-stats.ts` per visible trace (peak, min, idle floor = P5 before the

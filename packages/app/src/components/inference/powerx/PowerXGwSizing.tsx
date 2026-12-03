@@ -16,11 +16,13 @@ import {
   formatGpuCount,
   parseSizingAt,
   parseSizingHeadroom,
+  resolveSizingAt,
   SIZING_CURVE_MARKS,
   SIZING_HEADROOM_MAX,
   SIZING_INTERACTIVITY_PRESETS,
   sizedGpusPerGw,
   sizingCurve,
+  sizingOmittedLabels,
   type SizingRow,
 } from '@/lib/power/gw-sizing';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
@@ -34,8 +36,14 @@ export const SIZING_STRINGS = {
       lo === hi
         ? `Sizing to measured power fits ${hi} more GPUs into a gigawatt, until headroom eats the gain`
         : `Sizing to measured power fits ${lo} to ${hi} more GPUs into a gigawatt, until headroom eats the gain`,
-    headlineMixed: (lo: string, hi: string) =>
-      `Sizing to measured power changes GPUs per gigawatt by ${lo} to ${hi} against the rating`,
+    headlineMixed: (hi: string, losers: number, total: number, h: number) =>
+      `Sizing to measured power fits up to ${hi} more GPUs into a gigawatt; at ${h}% headroom, ${losers} of ${total} GPU lines gain nothing`,
+    headlineNone: (h: number) =>
+      `At ${h}% headroom, no GPU line fits more GPUs into a gigawatt than sizing at the rating`,
+    fellBack: (picked: number, at: number) =>
+      `No GPU line here was measured at ${picked} tok/s/user, so the panel reads at ${at}.`,
+    omitted: (at: number, labels: string) => `Not measured at ${at} tok/s/user: ${labels}.`,
+    notMeasured: (at: number) => `No GPU line here was measured at ${at} tok/s/user`,
     title: 'Sizing to Measured Power',
     subtitle: (at: number, context: string) =>
       `Illustrative scenario: each GPU sized at its measured P90 power at ${at} tok/s/user${context ? `, ${context}` : ''}, against sizing at the GPU rating.`,
@@ -65,8 +73,13 @@ export const SIZING_STRINGS = {
       lo === hi
         ? `按实测功耗规划，每 GW 可多容纳 ${hi} 的 GPU，直至余量抵消增益`
         : `按实测功耗规划，每 GW 可多容纳 ${lo} 至 ${hi} 的 GPU，直至余量抵消增益`,
-    headlineMixed: (lo: string, hi: string) =>
-      `按实测功耗规划，每 GW 的 GPU 数相对额定值变化 ${lo} 至 ${hi}`,
+    headlineMixed: (hi: string, losers: number, total: number, h: number) =>
+      `按实测功耗规划，每 GW 最多可多容纳 ${hi} 的 GPU；在 ${h}% 余量下，${total} 条 GPU 曲线中有 ${losers} 条没有增益`,
+    headlineNone: (h: number) => `在 ${h}% 余量下，没有 GPU 曲线能比按额定值规划多容纳 GPU`,
+    fellBack: (picked: number, at: number) =>
+      `当前没有 GPU 曲线在 ${picked} tok/s/user 处有实测数据，面板改为在 ${at} 处读取。`,
+    omitted: (at: number, labels: string) => `未在 ${at} tok/s/user 处实测：${labels}。`,
+    notMeasured: (at: number) => `当前没有 GPU 曲线在 ${at} tok/s/user 处有实测数据`,
     title: '按实测功耗规划',
     subtitle: (at: number, context: string) =>
       `示意场景：每个 GPU 按其在 ${at} tok/s/user 下的实测 P90 功耗规划${context ? `（${context}）` : ''}，对比按 GPU 额定值规划。`,
@@ -131,14 +144,24 @@ export function sizingCurveMarks(headroom: number, span: number): number[] {
   return marks.toSorted((a, b) => a - b);
 }
 
-/** The headline's gain range over the official rows (all rows when only overlays remain). */
-export function sizingHeadline(rows: readonly SizingRow[], t: Strings): string {
+/**
+ * The headline over the official rows (all rows when only overlays remain): the gain range
+ * when every line gains, else the best gain and how many lines gain nothing.
+ */
+export function sizingHeadline(rows: readonly SizingRow[], headroom: number, t: Strings): string {
   const official = rows.filter((row) => row.runIndex === undefined);
-  const gains = (official.length > 0 ? official : rows).map((row) => row.gainPercent);
+  const gains = (official.length > 0 ? official : rows).map((row) => Math.round(row.gainPercent));
   const lo = Math.min(...gains);
   const hi = Math.max(...gains);
-  if (Math.round(lo) <= 0) return t.headlineMixed(formatGain(lo), formatGain(hi));
-  return t.headline(formatGain(lo).slice(1), formatGain(hi).slice(1));
+  if (hi <= 0) return t.headlineNone(headroom);
+  if (lo <= 0)
+    return t.headlineMixed(
+      `${hi}%`,
+      gains.filter((gain) => gain <= 0).length,
+      gains.length,
+      headroom,
+    );
+  return t.headline(`${lo}%`, `${hi}%`);
 }
 
 function useWidth<T extends HTMLElement>() {
@@ -428,25 +451,58 @@ export function PowerXGwSizing({
   const locale = useLocale();
   const t = SIZING_STRINGS[locale];
   const { runIndexByUrl, unofficialRunInfos } = useUnofficialRun();
-  const [at, setAt] = useState(() => parseSizingAt(readUrlParams().i_szat));
+  const [pickedAt, setPickedAt] = useState(() => parseSizingAt(readUrlParams().i_szat));
   const [headroom, setHeadroom] = useState(() => parseSizingHeadroom(readUrlParams().i_szhr));
+  const [headroomDraft, setHeadroomDraft] = useState<string | null>(null);
   const [picked, setPicked] = useState(() => readUrlParams().i_szgpu || undefined);
-  const rows = useMemo(
+  const overlay = useMemo(
     () =>
-      buildSizingRows(
-        points,
-        { interactivity: at, headroomPercent: headroom },
-        overlayPoints && overlayPoints.length > 0
-          ? { points: overlayPoints, runIndexByUrl, runInfos: unofficialRunInfos }
-          : undefined,
-      ),
-    [points, overlayPoints, runIndexByUrl, unofficialRunInfos, at, headroom],
+      overlayPoints && overlayPoints.length > 0
+        ? { points: overlayPoints, runIndexByUrl, runInfos: unofficialRunInfos }
+        : undefined,
+    [overlayPoints, runIndexByUrl, unofficialRunInfos],
+  );
+  // A Read at no line covers would empty the panel: presets without a line are disabled, and
+  // a pick from a share link or another model reads at the nearest covered preset instead.
+  const covered = useMemo(() => {
+    const cache = new Map<number, boolean>();
+    return (x: number) => {
+      let hit = cache.get(x);
+      if (hit === undefined) {
+        hit = buildSizingRows(points, { interactivity: x, headroomPercent: 0 }, overlay).length > 0;
+        cache.set(x, hit);
+      }
+      return hit;
+    };
+  }, [points, overlay]);
+  const { interactivity: at, fellBack } = resolveSizingAt(pickedAt, covered);
+  const rows = useMemo(
+    () => buildSizingRows(points, { interactivity: at, headroomPercent: headroom }, overlay),
+    [points, overlay, at, headroom],
+  );
+  const omitted = useMemo(
+    () => (rows.length > 0 ? sizingOmittedLabels(points, at, overlay) : []),
+    [points, overlay, at, rows.length],
   );
   const selected = defaultSizingRow(rows, picked);
   const changeAt = (next: number) => {
-    setAt(next);
+    setPickedAt(next);
     writeUrlParams({ i_szat: String(next) });
     track('inference_powerx_sizing_changed', { control: 'read_at', at: next });
+  };
+  const changeHeadroom = (next: number) => {
+    setHeadroom(next);
+    writeUrlParams({ i_szhr: String(next) });
+  };
+  // Typing keeps a draft, so clearing the field to type a new value does not snap it back.
+  const commitHeadroomDraft = () => {
+    if (headroomDraft === null) return;
+    setHeadroomDraft(null);
+    if (headroomDraft.trim() === '' || !Number.isFinite(Number(headroomDraft))) return;
+    const next = parseSizingHeadroom(headroomDraft);
+    if (next === headroom) return;
+    changeHeadroom(next);
+    track('inference_powerx_sizing_changed', { control: 'headroom', headroom: next });
   };
   const select = (row: SizingRow) => {
     setPicked(row.key);
@@ -460,7 +516,7 @@ export function PowerXGwSizing({
     >
       <div className="space-y-1">
         <h3 className="flex flex-wrap items-center gap-x-1.5 text-base font-semibold text-balance">
-          {rows.length > 0 ? sizingHeadline(rows, t) : t.title}
+          {rows.length > 0 ? sizingHeadline(rows, headroom, t) : t.title}
           <PowerBasisPill tag="gpu" />
         </h3>
         <p className="text-xs text-muted-foreground sm:text-sm">
@@ -480,6 +536,9 @@ export function PowerXGwSizing({
             options={SIZING_INTERACTIVITY_PRESETS.map((option) => ({
               value: String(option),
               label: String(option),
+              disabled: !covered(option),
+              title: covered(option) ? undefined : t.notMeasured(option),
+              testId: `powerx-gw-sizing-at-${option}`,
             }))}
           />
         </div>
@@ -493,19 +552,19 @@ export function PowerXGwSizing({
             compact
             sliderTestId="powerx-gw-sizing-headroom"
             onSliderChange={(next) => {
-              setHeadroom(next);
-              writeUrlParams({ i_szhr: String(next) });
+              setHeadroomDraft(null);
+              changeHeadroom(next);
             }}
             onSliderCommit={() =>
               track('inference_powerx_sizing_changed', { control: 'headroom', headroom })
             }
             input={{
-              value: String(headroom),
+              value: headroomDraft ?? String(headroom),
               max: SIZING_HEADROOM_MAX,
-              onChange: (event) => {
-                const next = parseSizingHeadroom(event.target.value);
-                setHeadroom(next);
-                writeUrlParams({ i_szhr: String(next) });
+              onChange: (event) => setHeadroomDraft(event.target.value),
+              onBlur: commitHeadroomDraft,
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') commitHeadroomDraft();
               },
               className: 'tabular-nums',
               'data-testid': 'powerx-gw-sizing-headroom-input',
@@ -513,6 +572,13 @@ export function PowerXGwSizing({
           />
         </div>
       </div>
+      {(fellBack || omitted.length > 0) && (
+        <p className="text-xs text-muted-foreground" data-testid="powerx-gw-sizing-note">
+          {fellBack && t.fellBack(pickedAt, at)}
+          {fellBack && omitted.length > 0 && ' '}
+          {omitted.length > 0 && t.omitted(at, omitted.join(', '))}
+        </p>
+      )}
       {rows.length === 0 || !selected ? (
         <p className="text-sm text-muted-foreground">{t.empty(at)}</p>
       ) : (

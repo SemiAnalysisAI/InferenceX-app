@@ -142,3 +142,33 @@ export function defaultSizingRow<T extends Pick<SizingRow, 'key' | 'hwKey' | 'ru
     rows[0]
   );
 }
+
+/** Labels of the lines on the chart that were not measured at `interactivity`. */
+export function sizingOmittedLabels(
+  points: readonly InferenceData[],
+  interactivity: number,
+  overlay?: Parameters<typeof buildHeadroomRows>[1],
+): string[] {
+  return buildHeadroomRows(points, overlay, [interactivity])
+    .filter((row) => !row.cells[0])
+    .map((row) => row.label);
+}
+
+/**
+ * The Read at the panel draws: the picked value when some line covers it, else the covered
+ * preset nearest to it on a log scale, so a share link or a sparse model never opens on an
+ * empty panel. The pick itself is kept and returns once a line covers it again.
+ */
+export function resolveSizingAt(
+  picked: number,
+  covers: (interactivity: number) => boolean,
+  presets: readonly number[] = SIZING_INTERACTIVITY_PRESETS,
+): { interactivity: number; fellBack: boolean } {
+  if (covers(picked)) return { interactivity: picked, fellBack: false };
+  const nearest = presets
+    .filter(covers)
+    .toSorted((a, b) => Math.abs(Math.log(a / picked)) - Math.abs(Math.log(b / picked)))[0];
+  return nearest === undefined
+    ? { interactivity: picked, fellBack: false }
+    : { interactivity: nearest, fellBack: true };
+}
