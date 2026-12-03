@@ -20,8 +20,14 @@ describe('PowerXGwSizing helpers', () => {
       max: 50,
       ticks: [0, 10, 20, 30, 40, 50],
     });
-    expect(sizingBarAxis([row('a', 72), row('b', -5)])).toMatchObject({ min: -10, max: 80 });
+    expect(sizingBarAxis([row('a', 32), row('b', -5)])).toMatchObject({ min: -10, max: 50 });
     expect(sizingBarAxis([row('a', 120)]).ticks).toEqual([0, 20, 40, 60, 80, 100, 120]);
+    // A wide span steps by 20 and still labels the negative end.
+    expect(sizingBarAxis([row('a', 90), row('b', -5)])).toEqual({
+      min: -20,
+      max: 100,
+      ticks: [-20, 0, 20, 40, 60, 80, 100],
+    });
   });
 
   it('runs the curve to 60% headroom, or past a later break-even point', () => {

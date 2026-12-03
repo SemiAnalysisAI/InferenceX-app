@@ -102,11 +102,14 @@ export function sizingBarAxis(rows: readonly Pick<SizingRow, 'gainPercent'>[]): 
   ticks: number[];
 } {
   const gains = rows.map((row) => row.gainPercent);
-  const max = Math.max(50, Math.ceil(Math.max(0, ...gains) / 10) * 10);
-  const min = Math.min(0, Math.floor(Math.min(0, ...gains) / 10) * 10);
-  const step = max - min > 80 ? 20 : 10;
+  const top = Math.max(50, Math.ceil(Math.max(0, ...gains) / 10) * 10);
+  const bottom = Math.min(0, Math.floor(Math.min(0, ...gains) / 10) * 10);
+  const step = top - bottom > 80 ? 20 : 10;
+  // Both ends land on a tick, so the negative side is labeled whatever the step.
+  const min = Math.floor(bottom / step) * step;
+  const max = Math.ceil(top / step) * step;
   const ticks: number[] = [];
-  for (let tick = Math.ceil(min / step) * step; tick <= max; tick += step) ticks.push(tick);
+  for (let tick = min; tick <= max; tick += step) ticks.push(tick);
   return { min, max, ticks };
 }
 
