@@ -2,6 +2,7 @@
 
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import { TabNav } from '@/components/dashboard/tab-nav';
+import { ClosedSubmissionModal } from '@/components/ui/closed-submission-modal';
 import { UnofficialRunBanner, UnofficialRunProvider } from '@/providers/unofficial-run-provider';
 import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-routes';
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
@@ -55,6 +56,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       {dashboardNudge && <NudgeEngine scope="dashboard" />}
+      {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
         <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>
       </main>

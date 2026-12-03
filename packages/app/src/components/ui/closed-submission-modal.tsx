@@ -1,0 +1,44 @@
+'use client';
+
+import { useClientRouteSearch } from '@/hooks/useClientSearch';
+import { useLocale } from '@/lib/i18n/use-locale';
+import { parseUnofficialRunIds } from '@/providers/unofficial-run-provider';
+
+// Unofficial runs from submissions that were closed for not following the upstream InferenceX
+// guidelines. Their overlay links stay public in PR comments, so the dashboard blocks them.
+export const CLOSED_SUBMISSION_RUN_IDS: ReadonlySet<string> = new Set(['46496439253']);
+
+export function hasClosedSubmissionRun(search: string): boolean {
+  return parseUnofficialRunIds(search).some((id) => CLOSED_SUBMISSION_RUN_IDS.has(id));
+}
+
+const MESSAGE = {
+  en: 'PR has closed as doesnt follow the agreed upon guidelines of upstream InferenceX',
+  zh: '该 PR 已关闭，因其未遵循上游 InferenceX 的既定规范',
+} as const;
+
+/** Full-screen modal with no close control, shown for closed-submission unofficial runs. */
+export function ClosedSubmissionModal() {
+  const search = useClientRouteSearch();
+  const locale = useLocale();
+  if (!hasClosedSubmissionRun(search)) return null;
+
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="closed-submission-title"
+      data-testid="closed-submission-modal"
+      className="fixed inset-0 z-[2147483647] flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-5xl rounded-2xl border-4 border-red-600 bg-background px-8 py-16 text-center shadow-2xl sm:px-16 sm:py-24">
+        <h2
+          id="closed-submission-title"
+          className="text-3xl font-bold leading-tight text-red-600 sm:text-5xl"
+        >
+          {MESSAGE[locale]}
+        </h2>
+      </div>
+    </div>
+  );
+}
