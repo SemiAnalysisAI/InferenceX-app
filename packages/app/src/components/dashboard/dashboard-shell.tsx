@@ -2,7 +2,6 @@
 
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import { TabNav } from '@/components/dashboard/tab-nav';
-import { ClosedSubmissionModal } from '@/components/ui/closed-submission-modal';
 import { UnofficialRunBanner, UnofficialRunProvider } from '@/providers/unofficial-run-provider';
 import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-routes';
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
@@ -16,6 +15,16 @@ const NudgeEngine = dynamic(
   () =>
     import('@/components/nudges/nudge-engine').then(
       (module) => module.NudgeEngine,
+      () => () => null,
+    ),
+  { ssr: false },
+);
+
+// Loaded after hydration so the closed-submission check stays out of first-load JS.
+const ClosedSubmissionModal = dynamic(
+  () =>
+    import('@/components/ui/closed-submission-modal').then(
+      (module) => module.ClosedSubmissionModal,
       () => () => null,
     ),
   { ssr: false },
