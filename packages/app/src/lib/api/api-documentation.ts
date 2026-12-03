@@ -1200,7 +1200,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         false,
         'enum',
-        'For Kimi-K3.1-Pro, whose vLLM and TokenSpeed results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM and TokenSpeed rows (wrappers such as dynamo-, llmd- and -disagg count as their engine), and both keep rows from other engines, the rows the dashboard plots on that engine’s graph. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
+        'For Kimi-K3.1-Pro, whose vLLM/TokenSpeed results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM/TokenSpeed rows (wrappers such as dynamo-, llmd- and -disagg count as their engine), and both keep rows from other engines, the rows the dashboard plots on that engine’s graph. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
         '适用于 Kimi-K3.1-Pro：其 vLLM 和 TokenSpeed 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 vLLM 和 TokenSpeed 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），两者都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
         { type: 'string', enum: ['sglang', 'vllm'] },
         'sglang',
