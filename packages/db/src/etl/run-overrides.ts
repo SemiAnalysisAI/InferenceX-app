@@ -125,6 +125,7 @@ export const PURGED_RUNS: ReadonlySet<number> = new Set([
   42394597374, // 2026-11-08 | Muse Spark FP4 MI355X SGLang AgentX (PR #4881) | Reason: TP8 conc 6 served with stream interval 128; every point is rerun at 50 in InferenceX PR #4983
   35403089860, // 2026-12-03 | GLM-5.2 FP4 + FP8 MI355X SGLang AgentX (InferenceX PR #3277) | Reason: the v0.5.19-rocm720-mi35x-20260917 image attaches the glm47 EBNF grammar to every chat request, which ends turns despite ignore_eos; 24-44% of FP8 turns stopped early and each FP8 point generated 43-54% of the trace's output tokens, and the FP4 points are short the same way; FP8 reruns on v0.5.22 in InferenceX PR #5374
   45218651930, // 2026-12-03 | Kimi-K3.1 FP4 MI355X vLLM AgentX (InferenceX PR #5196, sweep-reuse source run) | Reason: measured 2026-11-23 before the Kimi DSpark golden AL updates (#5250, #5335); #5196 is reverted and its duplicate reruns the full sweep on the new ALs
+  39551262792, // 2026-12-03 | GLM-5.3 FP4 B300 SGLang AgentX (InferenceX PR #3930) | Reason: SGLang v0.5.20 attaches the glm47 EBNF grammar to every chat request, which ends turns despite ignore_eos; 24-41% of turns stopped early and each point generated 49-57% of the trace's output tokens; rerun on v0.5.22 in InferenceX PR #5375
 ]);
 
 export const PURGED_RUN_ATTEMPTS: ReadonlyMap<number, ReadonlySet<number>> = new Map([
