@@ -123,6 +123,7 @@ export const PURGED_RUNS: ReadonlySet<number> = new Set([
   38925477096, // 2026-10-27 | DeepSeek-V4-Pro FP4 B200 Dynamo-SGLang AgentX disagg | Reason: Klaud Cold image-update partial re-sweep (PR #4176) ingested without append-only; would become the latest curve once 38960572895 is purged and keep hiding the 2026-09-22 set (PR #3257)
   39339355047, // 2026-10-27 | DeepSeek-V4.1-Flash FP4 H100 SGLang AgentX | Reason: Klaud Cold image-update partial re-sweep (PR #4324) ingested without append-only, replacing the 10-point 2026-09-24 curve (PR #3345) with four points
   42394597374, // 2026-11-08 | Muse Spark FP4 MI355X SGLang AgentX (PR #4881) | Reason: TP8 conc 6 served with stream interval 128; every point is rerun at 50 in InferenceX PR #4983
+  35403089860, // 2026-12-03 | GLM-5.2 FP4 + FP8 MI355X SGLang AgentX (InferenceX PR #3277) | Reason: the v0.5.19-rocm720-mi35x-20260917 image attaches the glm47 EBNF grammar to every chat request, which ends turns despite ignore_eos; 24-44% of FP8 turns stopped early and each FP8 point generated 43-54% of the trace's output tokens, and the FP4 points are short the same way; FP8 reruns on v0.5.22 in InferenceX PR #5374
   45218651930, // 2026-12-03 | Kimi-K3.1 FP4 MI355X vLLM AgentX (InferenceX PR #5196, sweep-reuse source run) | Reason: measured 2026-11-23 before the Kimi DSpark golden AL updates (#5250, #5335); #5196 is reverted and its duplicate reruns the full sweep on the new ALs
 ]);
 
