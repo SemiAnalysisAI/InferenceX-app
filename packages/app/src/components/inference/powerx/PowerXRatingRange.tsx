@@ -102,9 +102,7 @@ export function PowerXRatingRange({ rows }: { rows: readonly HeadroomRow[] }) {
                 n,
               )}
             >
-              <span className="text-right text-xs leading-tight break-words">
-                {row.label}
-              </span>
+              <span className="text-right text-xs leading-tight break-words">{row.label}</span>
               <div className="relative h-9">
                 {ticks.map((tick) => (
                   <span
