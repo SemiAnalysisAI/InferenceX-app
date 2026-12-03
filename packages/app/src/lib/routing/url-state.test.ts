@@ -365,6 +365,25 @@ describe('writeUrlParams + buildShareUrl', () => {
     },
   );
 
+  it.each(['/pwx', '/zh/pwx'])(
+    'keeps a pick of the global default model in PowerX share links from %s',
+    async (pathname) => {
+      setupWindow('', pathname);
+      const { writeUrlParams, buildShareUrl } = await importUrlState();
+      setInferenceNavigationModel('DeepSeek-V4-Pro');
+      writeUrlParams({ g_model: 'DeepSeek-V4-Pro' });
+      await advanceTimersByTimeAsync(200);
+      expect(new URL(buildShareUrl()).searchParams.get('g_model')).toBe('DeepSeek-V4-Pro');
+    },
+  );
+
+  it('drops the PowerX default model from PowerX share links', async () => {
+    setupWindow('?g_model=Kimi-K3.1-Pro', '/pwx');
+    const { buildShareUrl } = await importUrlState();
+    setInferenceNavigationModel('Kimi-K3.1-Pro');
+    expect(new URL(buildShareUrl()).searchParams.has('g_model')).toBe(false);
+  });
+
   it.each(['/overview', '/zh/overview'])(
     'carries the overview selections into share links from %s',
     async (pathname) => {

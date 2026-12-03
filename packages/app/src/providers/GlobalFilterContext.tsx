@@ -42,7 +42,11 @@ import {
   type UrlStateKey,
   type UrlStateParams,
 } from '@/lib/routing/url-state';
-import { modelRoutePathnameRewrite, routeModelForPathname } from '@/lib/routing/model-routes';
+import {
+  modelRoutePathnameRewrite,
+  routeModelForPathname,
+  tabDefaultModelForPathname,
+} from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { type AvailableModelScenario, useUnofficialRun } from '@/providers/unofficial-run-provider';
 import type { RunInfo } from '@/components/inference/types';
@@ -250,7 +254,12 @@ export function initialRequestedModel(
   initialModel: Model | undefined,
   pathname: string | null | undefined,
 ): Model {
-  return initialModel ?? routeModelForPathname(pathname) ?? Model.DeepSeek_V4_Pro;
+  return (
+    initialModel ??
+    routeModelForPathname(pathname) ??
+    tabDefaultModelForPathname(pathname) ??
+    Model.DeepSeek_V4_Pro
+  );
 }
 
 /** The scenario the provider selects on mount. `urlScenario` is an explicit `i_seq` value. */
@@ -306,6 +315,8 @@ export function resolveFilterNavigationOverrides({
     tcoBasis: getUrlParam('g_tco') === 'external' ? 'external' : DEFAULT_TCO_BASIS,
   };
 
+  const tabModel = tabDefaultModelForPathname(pathname);
+  if (tabModel) overrides.model = tabModel;
   const routeModel = routeModelForPathname(pathname);
   if (routeModel) overrides.model = routeModel;
   const pathModel = inferenceModelForPathname(pathname);

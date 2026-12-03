@@ -5,7 +5,7 @@ import {
   getDashboardRoute,
   shareLiveParamsFor,
 } from '@/lib/routing/dashboard-routes';
-import { routeModelForPathname } from '@/lib/routing/model-routes';
+import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
 import {
@@ -397,6 +397,14 @@ function collectTabParams(): URLSearchParams {
   if (enPathname === getDashboardRoute('inference').path) {
     const model = getInferenceNavigationModel();
     if (model) filtered.set('g_model', model);
+  }
+
+  // PowerX opens on its own default, so a pick of the global default must stay in the URL.
+  const tabModel = tabDefaultModelForPathname(window.location.pathname);
+  if (tabModel) {
+    const model = getInferenceNavigationModel();
+    if (model && model !== tabModel) filtered.set('g_model', model);
+    else filtered.delete('g_model');
   }
 
   if (routeModelForPathname(window.location.pathname) === filtered.get('g_model')) {
