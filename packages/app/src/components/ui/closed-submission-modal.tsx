@@ -2,14 +2,23 @@
 
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { parseUnofficialRunIds } from '@/providers/unofficial-run-provider';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 
 // Unofficial runs from submissions that were closed for not following the upstream InferenceX
 // guidelines. Their overlay links stay public in PR comments, so the dashboard blocks them.
 export const CLOSED_SUBMISSION_RUN_IDS: ReadonlySet<string> = new Set(['46496439253']);
 
 export function hasClosedSubmissionRun(search: string): boolean {
-  return parseUnofficialRunIds(search).some((id) => CLOSED_SUBMISSION_RUN_IDS.has(id));
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (!isUnofficialRunParam(key)) continue;
+    if (
+      value
+        .split(',')
+        .some((id) => CLOSED_SUBMISSION_RUN_IDS.has(id.trim().replace(/^0+(?=\d)/u, '')))
+    )
+      return true;
+  }
+  return false;
 }
 
 const MESSAGE = {
