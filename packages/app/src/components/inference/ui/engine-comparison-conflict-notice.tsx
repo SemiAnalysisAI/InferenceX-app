@@ -48,15 +48,19 @@ function joinListZh(parts: string[]): string {
   return `${parts.slice(0, -1).join('、')}和 ${parts.at(-1)}`;
 }
 
+function isVllmSglangBlock(detail: EngineComparisonConflictDetail): boolean {
+  return (
+    detail.kind === 'blocked' &&
+    ((detail.attempted === 'vllm' && detail.existing === 'sglang') ||
+      (detail.attempted === 'sglang' && detail.existing === 'vllm'))
+  );
+}
+
 export function describeEngineComparisonConflict(
   detail: EngineComparisonConflictDetail,
   locale: Locale,
 ): string {
-  if (
-    detail.kind === 'blocked' &&
-    ((detail.attempted === 'vllm' && detail.existing === 'sglang') ||
-      (detail.attempted === 'sglang' && detail.existing === 'vllm'))
-  ) {
+  if (isVllmSglangBlock(detail)) {
     return locale === 'zh'
       ? 'vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 vLLM 或 SGLang 配置再切换。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。'
       : 'vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the vLLM or SGLang configs first to switch. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.';
@@ -111,9 +115,14 @@ function describeZh(detail: EngineComparisonConflictDetail): string {
   return `${joinListZh(dropped)} 使用各自引擎的基准测试实现，无法在此视图的同一图表上显示。冲突配置已禁用；请从图例中启用一个引擎系列。`;
 }
 
-const TITLES = {
+const VLLM_SGLANG_TITLES = {
   en: 'vLLM & SGLang on same SKU can’t share a graph',
   zh: '同一 SKU 上的 vLLM 和 SGLang 无法在同一图表中显示',
+} as const;
+
+const TITLES = {
+  en: "Configs from different engines can't share a graph",
+  zh: '不同引擎的配置无法共享同一图表',
 } as const;
 
 interface ConflictState {
@@ -190,7 +199,7 @@ export function EngineComparisonConflictNotice({ className }: { className?: stri
     ? locale === 'zh'
       ? '同时显示前需确认'
       : 'Confirm before showing both engines'
-    : TITLES[locale];
+    : (isVllmSglangBlock(detail) ? VLLM_SGLANG_TITLES : TITLES)[locale];
   const action = onCompare
     ? {
         label: locale === 'zh' ? '查看对比提示' : 'Review comparison warning',

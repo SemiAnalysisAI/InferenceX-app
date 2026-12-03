@@ -97,6 +97,27 @@ describe('EngineComparisonConflictNotice stacking', () => {
   });
 });
 
+describe('EngineComparisonConflictNotice title', () => {
+  it('keeps the generic title for conflicts other than vLLM vs SGLang', () => {
+    mocked(useLocale).mockReturnValue('en');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        createElement(EngineComparisonConflictProvider, {
+          detail: { kind: 'resolved', kept: ['vllm'], dropped: ['trt'], partial: [] },
+          onDismiss: () => {},
+          children: createElement(EngineComparisonConflictNotice),
+        }),
+      ),
+    );
+    const notice = document.body.querySelector('[data-testid="engine-comparison-conflict-notice"]');
+    expect(notice?.textContent).toContain("Configs from different engines can't share a graph");
+    expect(notice?.textContent).not.toContain('vLLM & SGLang on same SKU');
+    act(() => root.unmount());
+  });
+});
+
 describe('describeEngineComparisonConflict', () => {
   it.each([
     ['vllm', 'sglang'],
