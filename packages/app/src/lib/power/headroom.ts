@@ -9,6 +9,7 @@ import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
 import { isPositive } from './power-basis';
+import { ratingShare, type RatingShare } from './rating-share';
 
 /**
  * Measured-vs-TDP headroom by interactivity (PowerX P0-2).
@@ -32,37 +33,6 @@ interface HeadroomCell {
   percentTdpP90: number;
   /** 1 − P90 ÷ TDP, in percent. */
   headroomPercent: number;
-}
-
-/**
- * Where the chip line's measured points sit against the rating: average GPU W
- * per chip as a share of TDP over every measured point (lowest, median,
- * highest) and the highest P90 draw. Point counts, not an interactivity read.
- */
-interface RatingShare {
-  points: number;
-  minPercent: number;
-  medianPercent: number;
-  maxPercent: number;
-  maxP90Percent: number;
-}
-
-function median(sorted: readonly number[]): number {
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-function ratingShare(group: readonly InferenceData[], tdpWatts: number): RatingShare {
-  const avg = group
-    .map((point) => (point.measuredAvgPower!.y / tdpWatts) * 100)
-    .toSorted((a, b) => a - b);
-  return {
-    points: avg.length,
-    minPercent: avg[0],
-    medianPercent: median(avg),
-    maxPercent: avg.at(-1)!,
-    maxP90Percent: Math.max(...group.map((point) => (point.measuredP90Power!.y / tdpWatts) * 100)),
-  };
 }
 
 interface HeadroomRow {

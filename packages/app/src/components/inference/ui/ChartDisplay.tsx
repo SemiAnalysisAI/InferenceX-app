@@ -1766,6 +1766,7 @@ export default function ChartDisplay({
                               points={officialRows}
                               overlayPoints={overlayRows}
                               contextLabel={`${getModelLabel(selectedModel)} · ${getScenarioLabel(selectedScenario)}`}
+                              sequence={selectedScenario}
                             />
                           </>
                         );

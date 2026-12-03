@@ -35,6 +35,7 @@ import { operations as modelArchitectureViews } from '../views-api/docs/model-ar
 import { operations as operatorXViews } from '../views-api/docs/operatorx';
 import { operations as optionsViews } from '../views-api/docs/options';
 import { operations as overviewViews } from '../views-api/docs/overview';
+import { operations as powerxRatingViews } from '../views-api/docs/powerx-rating';
 import { operations as rankingsViews } from '../views-api/docs/rankings';
 import { operations as reliabilityViews } from '../views-api/docs/reliability';
 
@@ -853,6 +854,7 @@ export const apiOperations: readonly ApiOperation[] = [
     ...evaluationViews,
     ...reliabilityViews,
     ...gpuSpecsViews,
+    ...powerxRatingViews,
     ...overviewViews,
     ...rankingsViews,
     ...compareViews,

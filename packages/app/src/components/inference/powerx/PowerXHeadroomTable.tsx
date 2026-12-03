@@ -87,11 +87,14 @@ export function PowerXHeadroomTable({
   points,
   overlayPoints,
   contextLabel,
+  sequence,
 }: {
   points: readonly InferenceData[];
   /** Unofficial-run overlay points: one row per chip line and run, in the run's color. */
   overlayPoints?: readonly InferenceData[];
   contextLabel?: string;
+  /** Scenario for the cross-model Draw vs Rating scope. */
+  sequence?: string;
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -119,7 +122,7 @@ export function PowerXHeadroomTable({
   };
   return (
     <>
-      <PowerXRatingRange rows={rows} />
+      <PowerXRatingRange rows={rows} sequence={sequence} />
       <section className="mt-4 min-w-0 space-y-2 px-1" data-testid="powerx-headroom">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">{t.title}</h3>

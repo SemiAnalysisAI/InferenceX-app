@@ -211,6 +211,7 @@ export const VIEW_QUERY_PARAMS = {
     'workload',
   ],
   options: ['format'],
+  'powerx-rating': ['date', 'format', 'models', 'scenario', 'sequence', 'unofficialrun'],
   overview: ['compare', 'engine', 'format', 'hwrows', 'models', 'ref', 'rows', 'tier'],
   'profit-estimator': [
     'engine',
