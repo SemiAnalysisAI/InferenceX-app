@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { PowerxRatingView } from '@/lib/power/rating-share';
 
-import { crossModelRows } from './PowerXRatingRange';
+import { crossModelRows, ratingLabels } from './PowerXRatingRange';
 
 const rating = { points: 1, minPercent: 40, medianPercent: 50, maxPercent: 60, maxP90Percent: 70 };
 const gpu = (key: string, label: string, vendor: string) => ({
@@ -28,5 +28,23 @@ describe('crossModelRows', () => {
       ['h100-1', 1, false],
       ['mi355x-official', undefined, true],
     ]);
+  });
+});
+
+const row = (medianPercent: number, maxP90Percent: number) => ({
+  rating: { ...rating, medianPercent, maxP90Percent },
+});
+
+describe('ratingLabels', () => {
+  it('labels every median on a short chart', () => {
+    const labels = ratingLabels([row(50, 90), row(60, 80)]);
+    expect([...labels.medians]).toEqual([0, 1]);
+    expect(labels.p90s.size).toBe(0);
+  });
+
+  it('labels only the lowest and highest median and the lowest P90 on a long chart', () => {
+    const labels = ratingLabels([row(46, 96), row(51, 98), row(60, 98), row(68, 100), row(48, 79)]);
+    expect([...labels.medians].toSorted()).toEqual([0, 3, 4]);
+    expect([...labels.p90s]).toEqual([4]);
   });
 });
