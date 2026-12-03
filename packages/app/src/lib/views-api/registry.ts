@@ -196,6 +196,9 @@ export const VIEW_QUERY_PARAMS = {
     'powerFit',
     'powerBreakdown',
     'headroom',
+    'sizing',
+    'sizingAt',
+    'sizingHeadroom',
   ],
   'model-architectures': ['model'],
   operatorx: [

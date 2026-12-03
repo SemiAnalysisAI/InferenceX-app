@@ -336,6 +336,11 @@ tok/s/user), owned by `PowerXSurfaceProvider` context: read once on mount, writt
 `writeUrlParams` on an explicit pick, and moving it clears every pin. See
 [PowerX Permanent View](./powerx-permanent-view.md#powerx-layout).
 
+`i_szat`, `i_szhr` and `i_szgpu` (inference scope, default `''`: 150 tok/s/user, 10 %
+headroom, GB300 NVL72 or the top row) are the Sizing to measured power panel's Read at,
+headroom and picked line, owned by `PowerXGwSizing` component state: read once on mount and
+written through `writeUrlParams` on each change.
+
 ### Staged-result chart links
 
 The staging workflow reads the successfully ingested run's model, workload,

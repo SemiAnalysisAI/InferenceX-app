@@ -21,6 +21,7 @@ import {
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 
 import { PowerBasisPill } from './PowerBasisPill';
+import { PowerXGwSizing } from './PowerXGwSizing';
 import { PowerXRatingRange } from './PowerXRatingRange';
 
 const STRINGS = {
@@ -188,6 +189,7 @@ export function PowerXHeadroomTable({
           <span data-testid="powerx-headroom-key">{t.key}</span> {t.note}
         </p>
       </section>
+      <PowerXGwSizing points={points} overlayPoints={overlayPoints} contextLabel={contextLabel} />
     </>
   );
 }

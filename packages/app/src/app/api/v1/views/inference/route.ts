@@ -44,6 +44,11 @@ import {
   PERCENTILE_OPTIONS,
   Scenario,
 } from '@/lib/catalog/data-mappings';
+import {
+  buildSizingRows,
+  SIZING_DEFAULT_HEADROOM,
+  SIZING_DEFAULT_INTERACTIVITY,
+} from '@/lib/power/gw-sizing';
 import { buildHeadroomRows, HEADROOM_INTERACTIVITIES } from '@/lib/power/headroom';
 import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
 import { ViewsApiParamError, runViewsRoute } from '@/lib/views-api/errors';
@@ -396,6 +401,19 @@ export function GET(request: NextRequest) {
     const powerFit = parseBoolParam(search.get('powerFit'), 'powerFit', false);
     const powerBreakdown = parseBoolParam(search.get('powerBreakdown'), 'powerBreakdown', false);
     const headroom = parseBoolParam(search.get('headroom'), 'headroom', false);
+    const sizing = parseBoolParam(search.get('sizing'), 'sizing', false);
+    const sizingAt = parseNumberParam(
+      search.get('sizingAt'),
+      'sizingAt',
+      SIZING_DEFAULT_INTERACTIVITY,
+      { min: Number.MIN_VALUE },
+    );
+    const sizingHeadroom = parseNumberParam(
+      search.get('sizingHeadroom'),
+      'sizingHeadroom',
+      SIZING_DEFAULT_HEADROOM,
+      { min: 0, max: 200 },
+    );
     const requestedServiceBaseline = search.get('serviceBaseline');
     const requestedServiceComparator = search.get('serviceComparator');
     const serviceTarget = search.has('serviceTarget')
@@ -403,10 +421,13 @@ export function GET(request: NextRequest) {
       : null;
     if (serviceTarget !== null && serviceTarget <= 0)
       throw new ViewsApiParamError('serviceTarget', 'serviceTarget must be positive');
-    if (format === 'csv' && (serviceCompare || roleShare || powerFit || powerBreakdown || headroom))
+    if (
+      format === 'csv' &&
+      (serviceCompare || roleShare || powerFit || powerBreakdown || headroom || sizing)
+    )
       throw new ViewsApiParamError(
         'format',
-        'Equal-service, role-share, power-fit, power-breakdown and headroom panels require format=json',
+        'Equal-service, role-share, power-fit, power-breakdown, headroom and sizing panels require format=json',
       );
     const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
     const chipBasis = parseChipBasisParam(search.get('chipBasis'));
@@ -656,6 +677,21 @@ export function GET(request: NextRequest) {
         }
       : {};
 
+    // PowerX sizing to measured power: GPUs per GW at P90 × (1 + headroom) against the rating.
+    const sizingPanel = sizing
+      ? {
+          sizing: {
+            interactivity: sizingAt,
+            interactivityField: breakdownInteractivity.field,
+            headroomPercent: sizingHeadroom,
+            rows: buildSizingRows(observedPoints, {
+              interactivity: sizingAt,
+              headroomPercent: sizingHeadroom,
+            }),
+          },
+        }
+      : {};
+
     const resolvedParams = {
       model: displayName,
       engine: drafter,
@@ -696,6 +732,9 @@ export function GET(request: NextRequest) {
       powerFit,
       powerBreakdown,
       headroom,
+      sizing,
+      sizingAt: sizing ? sizingAt : null,
+      sizingHeadroom: sizing ? sizingHeadroom : null,
     };
 
     if (format === 'csv') {
@@ -732,6 +771,7 @@ export function GET(request: NextRequest) {
       ...fitPanel,
       ...breakdownPanel,
       ...headroomPanel,
+      ...sizingPanel,
     });
   });
 }
