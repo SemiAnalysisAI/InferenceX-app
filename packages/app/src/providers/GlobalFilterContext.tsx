@@ -321,7 +321,8 @@ export function resolveFilterNavigationOverrides({
   if (routeModel) overrides.model = routeModel;
   const pathModel = inferenceModelForPathname(pathname);
   if (pathModel !== null) overrides.model = pathModel;
-  if (pathModel === null || isExplicit('g_model')) {
+  // A tab with its own default ignores a model remembered from another page.
+  if (isExplicit('g_model') || (pathModel === null && tabModel === null)) {
     const urlModel = getUrlParam('g_model');
     if (urlModel !== undefined && isEnumValue(Model, urlModel)) overrides.model = urlModel;
   }

@@ -377,11 +377,13 @@ describe('writeUrlParams + buildShareUrl', () => {
     },
   );
 
-  it('drops the PowerX default model from PowerX share links', async () => {
-    setupWindow('?g_model=Kimi-K3.1-Pro', '/pwx');
-    const { buildShareUrl } = await importUrlState();
-    setInferenceNavigationModel('Kimi-K3.1-Pro');
+  it('does not remember the PowerX default model for other tabs', async () => {
+    setupWindow('', '/pwx');
+    const { writeUrlParams, buildShareUrl, readUrlParams } = await importUrlState();
+    writeUrlParams({ g_model: 'Kimi-K3.1-Pro' });
+    await advanceTimersByTimeAsync(200);
     expect(new URL(buildShareUrl()).searchParams.has('g_model')).toBe(false);
+    expect(readUrlParams().g_model).toBeUndefined();
   });
 
   it.each(['/overview', '/zh/overview'])(

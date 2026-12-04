@@ -354,12 +354,24 @@ function syncProfitRoute(): void {
   ]);
 }
 
+/**
+ * A tab with its own default model (PowerX) keeps a pick of the global default in the URL and
+ * drops its own default, so that default never follows the reader to other tabs.
+ */
+function defaultParamValue(key: UrlStateKey): string {
+  const tabModel =
+    key === 'g_model' && typeof window !== 'undefined'
+      ? tabDefaultModelForPathname(window.location.pathname)
+      : null;
+  return tabModel ?? PARAM_DEFAULTS[key];
+}
+
 function flushPendingParams(): void {
   if (Object.keys(pendingParams).length === 0) return;
 
   for (const [key, value] of Object.entries(pendingParams)) {
     const urlKey = key as UrlStateKey;
-    const defaultValue = PARAM_DEFAULTS[urlKey];
+    const defaultValue = defaultParamValue(urlKey);
 
     if (value === undefined || value === defaultValue) {
       delete currentState[urlKey];
@@ -397,14 +409,6 @@ function collectTabParams(): URLSearchParams {
   if (enPathname === getDashboardRoute('inference').path) {
     const model = getInferenceNavigationModel();
     if (model) filtered.set('g_model', model);
-  }
-
-  // PowerX opens on its own default, so a pick of the global default must stay in the URL.
-  const tabModel = tabDefaultModelForPathname(window.location.pathname);
-  if (tabModel) {
-    const model = getInferenceNavigationModel();
-    if (model && model !== tabModel) filtered.set('g_model', model);
-    else filtered.delete('g_model');
   }
 
   if (routeModelForPathname(window.location.pathname) === filtered.get('g_model')) {
