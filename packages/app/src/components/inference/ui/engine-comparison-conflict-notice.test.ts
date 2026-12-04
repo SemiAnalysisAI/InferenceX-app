@@ -60,12 +60,14 @@ describe('EngineComparisonConflictNotice', () => {
       // Opaque card like the other bottom-right toasts, always expanded.
       expect(notices[0].className).toContain('bg-card');
       expect(notices[0].querySelector('button[aria-expanded]')).toBeNull();
-      expect(notices[0].textContent).toContain(
-        describeEngineComparisonConflict(
-          { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
-          locale,
-        ),
-      );
+      // Each `\n\n`-separated paragraph renders as its own <p>.
+      const paragraphs = describeEngineComparisonConflict(
+        { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
+        locale,
+      ).split('\n\n');
+      expect(paragraphs).toHaveLength(2);
+      const rendered = [...notices[0].querySelectorAll('p')].map((p) => p.textContent);
+      for (const paragraph of paragraphs) expect(rendered).toContain(paragraph);
       act(() => root.unmount());
     },
   );
