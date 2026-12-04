@@ -14,7 +14,7 @@ PowerX 记录每颗加速器在基准测试中的功耗，并对系统其余部�
 
 - **采样。** `dcgm-exporter`（NVIDIA）和 `device-metrics-exporter`（AMD）每秒上报一次每颗 GPU 的功耗，头节点按同一时钟收集所有节点。
 - **开窗。** 每个并发点有一个窗口，从 warmup 结束到最后一个请求。窗口外的样本不计入。
-- **积分。** GPU 能量是窗口内样本的梯形积分。每 token 能量 = 部署的 GPU 能量 ÷ 输入加输出 token 数。
+- **积分。** GPU 能量是窗口内样本的梯形积分。每 token 能量 = 部署的 GPU 能量 ÷ 输入加输出 token 数。平均、P75 和 P90 功耗在同一窗口内按时间加权，覆盖全部 GPU。
 - **建模。** `power_model` 包按工作状态（固定序列、智能体、带 KV offload 的智能体）加上 CPU、内存、NIC、交换芯片、存储、风扇和 PSU 损耗，得到 IT 功率；再乘以 PUE（风冷 1.3，液冷 NVL72 1.1）得到数据中心功率。
 
 <Callout kind="note">
@@ -44,17 +44,25 @@ PowerX 有四个视图，每个视图在图表配置中有各自的控件。点�
 
 <Widget name="views" alt="PowerX 的四个视图：各自读取什么，以及新增的控件" />
 
-## 测试方法
-
-平均、P75 和 P90 功耗在窗口内按时间加权，覆盖部署中的全部 GPU。容量规划看 **P90**，因为功率调度对峰值敏感；比较芯片看**每 token 能量**。
-
-能量按输入加输出 token 分摊。聚合式部署中 prefill 和 decode 共用同一批 GPU，能量无法按阶段拆分；若按每输出 token 计量，提示词的能耗也会算到输出上。分离式部署的 prefill 和 decode 各有一组 GPU。图表配置**高级**区域中的 **GPU 角色**可选全部 GPU、仅 prefill 池、仅 decode 池，或两者并排。所选场景没有 prefill/decode 拆分时，角色选项不可用，图表显示全部 GPU。
+**GPU 角色**可选全部 GPU、仅 prefill 池、仅 decode 池，或两者并排。它只适用于分离式部署；所选场景没有 prefill/decode 拆分时，选项不可用，图表显示全部 GPU。
 
 **功耗构成**视图中的**对比点**设定芯片对比所用的交互性，每块 GPU 的条形取最接近该值的基准测试点。默认 80 tok/s/user，并调整到可见 GPU 覆盖的范围内。
+
+## 测试方法
+
+容量规划看 **P90** 功耗，因为功率调度对峰值敏感；比较芯片看**每 token 能量**。
+
+能量按输入加输出 token 分摊。聚合式部署中 prefill 和 decode 共用同一批 GPU，能量无法按阶段拆分；若按每输出 token 计量，提示词的能耗也会算到输出上。
 
 只有离线验证器在原始样本上重新运行并通过全部五项检查，数据点才标为 **Validated**。否则标为 **Historical**：保留吞吐量，去掉能量和建模功耗，审计记录写明未通过的检查。
 
 <Widget name="validity" alt="五项有效性检查" />
+
+<Callout kind="important">
+
+AMD 上报封装功耗，NVIDIA 上报板卡或模组功耗，跨厂商比较时请注明。AgentX 数据点使用智能体工作状态，该状态尚未用实测系统功耗校准。
+
+</Callout>
 
 ## 在你的运行中采集功耗
 
@@ -64,15 +72,9 @@ PowerX 有四个视图，每个视图在图表配置中有各自的控件。点�
 
 汇总 JSON 包含 `power_valid`、`avg_power_w`、`p90_power_w` 和各 `joules_per_*` 指标。`power_audit_<result>` 产物包含 `samples.csv`、窗口文件和 `power_validation_<result>.json`。
 
-<Callout kind="important">
-
-AMD 上报封装功耗，NVIDIA 上报板卡或模组功耗，跨厂商比较时请注明。AgentX 数据点使用智能体工作状态，该状态尚未用实测系统功耗校准。
-
-</Callout>
-
 ## 示例
 
-一个通过校验的数据点：实测 GPU 瓦特数、建模 IT 瓦特数、每 MW GPU 数，以及其上的标称值。
+把一个通过校验的数据点拆成实测 GPU 瓦特数、建模 IT 瓦特数和每 MW IT 可部署的 GPU 数，并与 TDP 和全系统 provisioned 功率对比。
 
 <Widget
   name="worked-example"

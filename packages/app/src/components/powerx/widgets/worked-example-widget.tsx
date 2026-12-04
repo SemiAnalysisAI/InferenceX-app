@@ -32,7 +32,7 @@ const STRINGS = {
     rows: {
       gpu: ['Measured GPU power', 'W per GPU'],
       it: ['IT power', 'W per GPU, before PUE'],
-      gpusPerMw: ['GPUs per MW of IT', 'the capacity number'],
+      gpusPerMw: ['GPUs per MW of IT', 'for capacity planning'],
       tdp: ['Share of TDP', 'measured over rated'],
       facility: ['Facility power', 'W per GPU, IT × PUE'],
       allIn: ['All-in provisioned', 'W per GPU, vendor'],
@@ -47,7 +47,7 @@ const STRINGS = {
     rows: {
       gpu: ['实测 GPU 功耗', 'W / GPU'],
       it: ['IT 功率', 'W / GPU，不含 PUE'],
-      gpusPerMw: ['每 MW IT 可部署的 GPU 数', '容量规划用的数字'],
+      gpusPerMw: ['每 MW IT 可部署的 GPU 数', '用于容量规划'],
       tdp: ['TDP 占比', '实测 ÷ 标称'],
       facility: ['数据中心功率', 'W / GPU，IT × PUE'],
       allIn: ['全系统 provisioned', 'W / GPU，厂商值'],

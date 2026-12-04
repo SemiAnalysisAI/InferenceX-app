@@ -71,7 +71,7 @@ const STRINGS = {
       gb200:
         'On NVL72 the GPU module is measured per compute tray. Each Bianca board pairs two GPUs with one Grace CPU and its LPDDR5X; the Grace socket is measured when the window passes the Grace check and modeled otherwise. NVSwitch trays, fans and power shelves are modeled, and PUE 1.1 covers liquid cooling.',
       gb300:
-        'GB300 NVL72 is read like GB200: the GPU module measured per compute tray, two GPUs per Grace CPU on each Bianca board, the Grace socket measured when its window passes the Grace check, and NVSwitch trays, fans and power shelves modeled, with PUE 1.1 for liquid cooling.',
+        'GB300 NVL72 works the same way as GB200. The GPU module is measured per compute tray, each Bianca board pairs two GPUs with one Grace CPU, and the Grace socket is measured when its window passes the Grace check. NVSwitch trays, fans and power shelves are modeled, and PUE 1.1 covers liquid cooling.',
       mi300x: amdEn(16, 'Broadcom Thor 2'),
       mi325x: amdEn(24, 'Broadcom Thor 2'),
       mi355x: amdEn(24, 'AMD Pollara'),
@@ -104,7 +104,7 @@ const STRINGS = {
       gb200:
         'NVL72 上按计算托盘实测 GPU 模组功耗。每块 Bianca 板卡搭载 2 颗 GPU、1 颗 Grace CPU 及其 LPDDR5X；窗口通过 Grace 校验时 Grace socket 也是实测值，否则由模型估算。NVSwitch 托盘、风扇和电源架由模型估算，液冷按 PUE 1.1 计。',
       gb300:
-        'GB300 NVL72 的读法与 GB200 相同：按计算托盘实测 GPU 模组功耗，每块 Bianca 板卡上 2 颗 GPU 搭配 1 颗 Grace CPU，窗口通过 Grace 校验时 Grace socket 为实测值；NVSwitch 托盘、风扇和电源架由模型估算，液冷按 PUE 1.1 计。',
+        'GB300 NVL72 与 GB200 相同：按计算托盘实测 GPU 模组功耗，每块 Bianca 板卡上 2 颗 GPU 搭配 1 颗 Grace CPU，窗口通过 Grace 校验时 Grace socket 为实测值；NVSwitch 托盘、风扇和电源架由模型估算，液冷按 PUE 1.1 计。',
       mi300x: amdZh(16, 'Broadcom Thor 2'),
       mi325x: amdZh(24, 'Broadcom Thor 2'),
       mi355x: amdZh(24, 'AMD Pollara'),

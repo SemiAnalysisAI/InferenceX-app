@@ -20,7 +20,7 @@ PowerX records what each accelerator draws during a benchmark and models the res
 
 - **Sample.** `dcgm-exporter` (NVIDIA) and `device-metrics-exporter` (AMD) report each GPU once per second. The head node collects every node on one clock.
 - **Window.** Each concurrency point has one window, from the end of warmup to the last request. Samples outside it are dropped.
-- **Integrate.** GPU energy is the trapezoid integral of the samples over the window. Energy per token is the deployment's GPU energy divided by input plus output tokens.
+- **Integrate.** GPU energy is the trapezoid integral of the samples over the window. Energy per token is the deployment's GPU energy divided by input plus output tokens. Average, P75 and P90 power are time-weighted over the same window across every GPU.
 - **Model.** The `power_model` package adds CPUs, memory, NICs, switches, storage, fans and PSU loss for the operating state (fixed sequence, agentic, or agentic with KV offload) to get IT power. It then applies PUE (1.3 air-cooled, 1.1 liquid-cooled NVL72) to get facility power.
 
 <Callout kind="note">
@@ -50,17 +50,25 @@ PowerX has four views. Each adds its own controls in Chart Config. **Open** goes
 
 <Widget name="views" alt="The four PowerX views: what each one reads and the controls it adds" />
 
-## Methodology
-
-Average, P75 and P90 power are time-weighted over the window across every GPU in the deployment. Use **P90** for capacity planning, since power steering reacts to peaks. Use **energy per token** to compare chips.
-
-Energy is divided over input plus output tokens. Aggregated serving runs prefill and decode on the same GPUs, so energy cannot be split by phase, and joules per output token would charge the prompt to the output. Disaggregated runs have separate prefill and decode pools. **GPU Role**, under **Advanced** in Chart Config, selects All GPUs, the prefill pool, the decode pool, or both side by side. If the scenario has no prefill/decode split, the role options are disabled and charts show All GPUs.
+**GPU Role** selects All GPUs, the prefill pool, the decode pool, or both side by side. It applies only to disaggregated runs; if the scenario has no prefill/decode split, the options are disabled and charts show All GPUs.
 
 **Compare At**, on the **Breakdown** view, sets the interactivity for the chip comparison. Each bar uses that GPU's nearest benchmark point. It defaults to 80 tok/s/user, adjusted to the range the visible GPUs cover.
+
+## Methodology
+
+Use **P90** power for capacity planning, since power steering reacts to peaks. Use **energy per token** to compare chips.
+
+Energy is divided over input plus output tokens. Aggregated serving runs prefill and decode on the same GPUs, so energy cannot be split by phase, and joules per output token would charge the prompt to the output.
 
 A point is **Validated** only when the offline validator, re-run on the raw samples, passes all five checks. Otherwise it is **Historical**: throughput is kept, energy and modeled power are dropped, and the audit record names the failed check.
 
 <Widget name="validity" alt="The five validity checks" />
+
+<Callout kind="important">
+
+AMD reports package power and NVIDIA reports board or module power. State this in cross-vendor comparisons. AgentX points use the agentic operating state, which is not yet calibrated against measured system power.
+
+</Callout>
 
 ## Collect Power in Your Runs
 
@@ -70,15 +78,9 @@ Every official sweep collects power. Multi-node points on clusters with a GPU ex
 
 The aggregate JSON includes `power_valid`, `avg_power_w`, `p90_power_w` and the `joules_per_*` metrics. The `power_audit_<result>` artifact contains `samples.csv`, the window files and `power_validation_<result>.json`.
 
-<Callout kind="important">
-
-AMD reports package power and NVIDIA reports board or module power. State this in cross-vendor comparisons. AgentX points use the agentic operating state, which is not yet calibrated against measured system power.
-
-</Callout>
-
 ## Worked Example
 
-One validated point: measured GPU watts, modeled IT watts, GPUs per MW, and the rated values above it.
+One validated point broken down into measured GPU watts, modeled IT watts and GPUs per MW of IT, compared with TDP and all-in provisioned power.
 
 <Widget
   name="worked-example"

@@ -20,7 +20,7 @@ const STRINGS = {
       gap: {
         title: `No gap between samples longer than ${MAX_SAMPLE_GAP_SECONDS} s`,
         detail:
-          'A stalled exporter leaves holes the trapezoid integral would paper over, so the largest per-GPU gap is checked against the limit.',
+          'A stalled exporter leaves gaps that the trapezoid integral would hide, so the largest gap per GPU is checked against the limit.',
       },
       clock: {
         title: 'Telemetry window matches the client window within 0.5 s or 1 %',
@@ -51,8 +51,7 @@ const STRINGS = {
       },
       gap: {
         title: `样本间隔不超过 ${MAX_SAMPLE_GAP_SECONDS} s`,
-        detail:
-          'exporter 卡住会留下空洞，梯形积分会把它抹平，所以要用每颗 GPU 的最大间隔与上限比较。',
+        detail: 'exporter 卡住会留下空缺，梯形积分会掩盖它，因此检查每颗 GPU 的最大间隔是否超限。',
       },
       clock: {
         title: '遥测窗口与客户端窗口相差不超过 0.5 s 或 1 %',

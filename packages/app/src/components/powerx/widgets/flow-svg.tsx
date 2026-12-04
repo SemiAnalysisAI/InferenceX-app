@@ -40,17 +40,17 @@ export const FLOW_STRINGS = {
     },
     sentences: {
       exporter:
-        'dcgm-exporter on NVIDIA nodes and device-metrics-exporter on AMD nodes report every GPU once a second; the head node scrapes all of them on one clock.',
+        'dcgm-exporter (NVIDIA) and device-metrics-exporter (AMD) report each GPU once per second. The head node collects every node on one clock.',
       window:
-        'Each concurrency point gets one serving window, from the end of warmup to the last request. Samples outside it are discarded.',
-      gpu: 'Average, P75 and P90 watts per GPU are time-weighted over the window across every GPU in the deployment; prefill and decode roles are averaged over the same window.',
+        'Each concurrency point has one serving window, from the end of warmup to the last request. Samples outside it are dropped.',
+      gpu: 'Average, P75 and P90 watts per GPU, time-weighted over the window across every GPU in the deployment. Prefill and decode pools use the same window.',
       model:
-        'The open-source power_model takes the measured watts and an operating state (fixed sequence, agentic, agentic with KV offload) and adds the parts the cluster cannot measure.',
-      it: 'IT power is the measured GPU plus modeled CPUs, memory, NICs, switches, storage, fans and PSU loss: the number capacity teams size racks with, before PUE.',
-      pue: 'PUE is a fixed input per cooling type, 1.3 for an air-cooled chassis and 1.1 for a liquid-cooled NVL72 rack. It is not measured at the benchmark site.',
-      facility: 'Facility power is IT × PUE: what the utility has to deliver for the deployment.',
+        'The open-source power_model adds the parts the cluster cannot measure, based on the measured watts and the operating state (fixed sequence, agentic, or agentic with KV offload).',
+      it: 'IT power is measured GPU power plus modeled CPUs, memory, NICs, switches, storage, fans and PSU loss, before PUE. Capacity teams size racks on this number.',
+      pue: 'PUE is a fixed input per cooling type: 1.3 for air-cooled chassis, 1.1 for liquid-cooled NVL72 racks. It is not measured at the benchmark site.',
+      facility: 'Facility power is IT × PUE, the power the site must supply.',
       energy:
-        'Energy is the trapezoid integral of each GPU’s samples over the window; dividing the deployment’s energy by the tokens the client counted gives joules per token.',
+        'Energy is the trapezoid integral of each GPU’s samples over the window. The deployment’s energy divided by the tokens the client counted gives joules per token.',
     },
     aria: 'Flow from exporter samples to measured GPU watts, the power model, IT power and facility power, with energy per token branching from the serving window',
   },
@@ -67,17 +67,16 @@ export const FLOW_STRINGS = {
     },
     sentences: {
       exporter:
-        'NVIDIA 节点上的 dcgm-exporter 和 AMD 节点上的 device-metrics-exporter 每秒上报一次每颗 GPU 的功耗，头节点按同一时钟抓取所有节点。',
-      window:
-        '每个并发点只有一个服务窗口，从 warmup 结束到最后一个请求完成，窗口之外的样本一律丢弃。',
-      gpu: '每 GPU 的平均、P75 和 P90 瓦特数在窗口内按时间加权，覆盖部署中的全部 GPU；prefill 和 decode 角色在同一窗口内分别求平均。',
+        'dcgm-exporter（NVIDIA）和 device-metrics-exporter（AMD）每秒上报一次每颗 GPU 的功耗，头节点按同一时钟收集所有节点。',
+      window: '每个并发点有一个服务窗口，从 warmup 结束到最后一个请求。窗口外的样本不计入。',
+      gpu: '每 GPU 的平均、P75 和 P90 瓦特数，在窗口内按时间加权，覆盖部署中的全部 GPU。prefill 和 decode 池使用同一窗口。',
       model:
-        '开源的 power_model 接收实测瓦特数和一个工作状态（固定序列、智能体、带 KV offload 的智能体），补上集群无法实测的部件。',
-      it: 'IT 功率 = 实测 GPU + 建模的 CPU、内存、NIC、交换芯片、存储、风扇和 PSU 损耗，是容量团队规划机柜时用的数字，不含 PUE。',
-      pue: 'PUE 是按散热方式固定的输入：风冷机箱 1.3，液冷 NVL72 机柜 1.1，并非在基准测试站点测得。',
-      facility: '数据中心功率 = IT × PUE，即市电需要为这套部署供给的功率。',
+        '开源的 power_model 根据实测瓦特数和工作状态（固定序列、智能体、带 KV offload 的智能体），补上集群无法实测的部件。',
+      it: 'IT 功率 = 实测 GPU 功耗 + 建模的 CPU、内存、NIC、交换芯片、存储、风扇和 PSU 损耗，不含 PUE。容量团队按它规划机柜。',
+      pue: 'PUE 是按散热方式固定的输入：风冷机箱 1.3，液冷 NVL72 机柜 1.1。它不是在基准测试站点测得的。',
+      facility: '数据中心功率 = IT × PUE，即站点需要供给的功率。',
       energy:
-        '能量是每颗 GPU 的样本在窗口内的梯形积分；用整个部署的能量除以客户端统计的 token 数，就得到每 token 焦耳数。',
+        '能量是每颗 GPU 的样本在窗口内的梯形积分。部署的能量除以客户端统计的 token 数，得到每 token 焦耳数。',
     },
     aria: '从 exporter 采样到实测 GPU 功耗、功耗模型、IT 功率和数据中心功率的流程，每 token 能量从服务窗口分支',
   },
