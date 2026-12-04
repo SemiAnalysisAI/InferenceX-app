@@ -82,18 +82,13 @@ chrome as `/infx/inference`, so the two tabs read as one dashboard. PowerX write
 `i_metric` and `i_pcompare` state plus its own `i_role` ([GPU Role](#gpu-role-i_role)), so share
 links and `?unofficialrun=` overlays work as on `/infx/inference`.
 
-PowerX sits behind the ↑↑↓↓←→←→BA feature gate (uppercase `B` and `A`, no Enter):
-the letters are case-sensitive; use Caps Lock or Shift. Previously saved four-arrow
-unlocks are invalid when the updated app loads, so those visitors must enter the full
-code again. This is a client-side visibility flag, not authentication.
-`/pwx` is a `feature-gated` route, so it is
-listed under **Hidden** only once the gate is unlocked, and the AgentX point detail offers its
-PowerX view on the same condition. It is a soft flag: `PowerXFeatureGate` wraps `/pwx`,
-`/zh/pwx` and both tutorial pages, renders nothing until it reads the gate on the client,
-and replaces a locked visitor onto the landing page (`/` or `/zh`), including after a relock.
-The gate lives in localStorage, so the server still sends the page and the read-only API is
-unchanged; the flag hides PowerX, it does not secure its data. An AgentX `?view=power` share
-link still opens that view for locked visitors.
+PowerX is public. `/pwx` is a `primary` route, so every visitor finds it as the last tab of
+the dashboard strip, in site search and in the sitemap, and both tutorial pages are indexed
+with it (`tutorialIndexable` in `lib/tutorial/tutorial-content.ts`). The ↑↑↓↓←→←→BA feature
+gate no longer decides whether the page opens. It still decides three PowerX entry points on
+other pages: the AgentX point detail's PowerX view, **View PowerX** on a pinned Inference
+Performance point, and the **Measured Energy** group in Historical Trends. Each one also opens
+for a locked visitor whose link already selects it (`?view=power`, a measured `i_metric`).
 
 - Header card (`DashboardSectionHeader` + `ChartControls`, as on `/infx/inference`): title and
   description, then the four views as a tab strip (`PowerXViewTabs`: Energy per Token, Power

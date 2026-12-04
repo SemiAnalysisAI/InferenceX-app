@@ -40,6 +40,9 @@ import {
 import { getAllRankingPageEntries } from '@/lib/live-seo/rankings';
 import { getAvailableRunEntries } from '@/lib/live-seo/run-rankings-data.server';
 import { getAllWhitepapers } from '@/lib/content/whitepapers';
+import { POWERX_TUTORIAL } from '@/lib/powerx/tutorial';
+import { getTutorial, tutorialIndexable } from '@/lib/tutorial/tutorial-content';
+import { VIDEO_QUALITY_GUIDE } from '@/lib/video/quality-guide';
 import { EXPLORER_BASE_PATH } from '@/lib/agentic-workload-explorer/paths';
 import { EXPLORER_SECTION_META } from '@/lib/agentic-workload-explorer/page-meta';
 import { dataLastModified } from '@/lib/seo/sitemap-lastmod';
@@ -119,6 +122,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: latestData,
         changeFrequency: 'daily' as const,
         priority: 0.9,
+      }),
+    ),
+    ...[POWERX_TUTORIAL, VIDEO_QUALITY_GUIDE].filter(tutorialIndexable).flatMap((guide) =>
+      localizedPair(guide.path, {
+        lastModified: getTutorial(guide, 'en').meta.updated,
+        changeFrequency: 'monthly' as const,
+        priority: 0.7,
       }),
     ),
     ...Object.keys(EXPLORER_SECTION_META).flatMap((section) =>

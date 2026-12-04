@@ -7,6 +7,9 @@ import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug
 import { getAllWhitepapers } from '@/lib/content/whitepapers';
 import { AUTHOR_NAME, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { POWERX_TUTORIAL } from '@/lib/powerx/tutorial';
+import { TAB_META } from '@/lib/routing/tab-meta';
+import { getTutorial } from '@/lib/tutorial/tutorial-content';
 
 // oxlint-disable-next-line require-await
 export async function GET() {
@@ -23,6 +26,8 @@ export async function GET() {
     `- [AgentX](${SITE_URL}${AGENTX_ROUTE.path})`,
     `- [Benchmark Your Own Chips with AgentX](${SITE_URL}${AGENTX_ROUTE.path}/quickstart): agentx-harness 1.0.14 installation, public trace replay, optional session-routing headers, and golden speculative-decoding acceptance lengths`,
     `- [AgentX Methodology](${SITE_URL}${AGENTX_ROUTE.path}/methodology)`,
+    `- [PowerX](${SITE_URL}${getDashboardRoute('powerx').path}): ${TAB_META.powerx.description}`,
+    `- [${POWERX_TUTORIAL.seoPrefix.en}](${SITE_URL}${POWERX_TUTORIAL.path}): ${getTutorial(POWERX_TUTORIAL, 'en').meta.description}`,
     `- [Articles](${SITE_URL}/blog)`,
     `- [Hardware Results](${SITE_URL}/hardware)`,
     `- [Whitepapers](${SITE_URL}/whitepaper)`,
