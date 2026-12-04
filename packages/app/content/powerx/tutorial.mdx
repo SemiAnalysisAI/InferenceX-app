@@ -54,7 +54,7 @@ PowerX has four views. Each adds its own controls in Chart Config. **Open** goes
 
 Average, P75 and P90 power are time-weighted over the window across every GPU in the deployment. Use **P90** for capacity planning, since power steering reacts to peaks. Use **energy per token** to compare chips.
 
-Energy is divided over input plus output tokens. Aggregated serving runs prefill and decode on the same GPUs, so energy cannot be split by phase. Disaggregated runs have separate prefill and decode pools. **GPU Role**, under **Advanced** in Chart Config, selects All GPUs, the prefill pool, the decode pool, or both side by side. If the scenario has no prefill/decode split, the role options are disabled and charts show All GPUs.
+Energy is divided over input plus output tokens. Aggregated serving runs prefill and decode on the same GPUs, so energy cannot be split by phase, and joules per output token would charge the prompt to the output. Disaggregated runs have separate prefill and decode pools. **GPU Role**, under **Advanced** in Chart Config, selects All GPUs, the prefill pool, the decode pool, or both side by side. If the scenario has no prefill/decode split, the role options are disabled and charts show All GPUs.
 
 **Compare At**, on the **Breakdown** view, sets the interactivity for the chip comparison. Each bar uses that GPU's nearest benchmark point. It defaults to 80 tok/s/user, adjusted to the range the visible GPUs cover.
 

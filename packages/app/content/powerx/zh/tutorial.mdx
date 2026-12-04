@@ -48,7 +48,7 @@ PowerX 有四个视图，每个视图在图表配置中有各自的控件。点�
 
 平均、P75 和 P90 功耗在窗口内按时间加权，覆盖部署中的全部 GPU。容量规划看 **P90**，因为功率调度对峰值敏感；比较芯片看**每 token 能量**。
 
-能量按输入加输出 token 分摊。聚合式部署中 prefill 和 decode 共用同一批 GPU，能量无法按阶段拆分。分离式部署的 prefill 和 decode 各有一组 GPU。图表配置**高级**区域中的 **GPU 角色**可选全部 GPU、仅 prefill 池、仅 decode 池，或两者并排。所选场景没有 prefill/decode 拆分时，角色选项不可用，图表显示全部 GPU。
+能量按输入加输出 token 分摊。聚合式部署中 prefill 和 decode 共用同一批 GPU，能量无法按阶段拆分；若按每输出 token 计量，提示词的能耗也会算到输出上。分离式部署的 prefill 和 decode 各有一组 GPU。图表配置**高级**区域中的 **GPU 角色**可选全部 GPU、仅 prefill 池、仅 decode 池，或两者并排。所选场景没有 prefill/decode 拆分时，角色选项不可用，图表显示全部 GPU。
 
 **功耗构成**视图中的**对比点**设定芯片对比所用的交互性，每块 GPU 的条形取最接近该值的基准测试点。默认 80 tok/s/user，并调整到可见 GPU 覆盖的范围内。
 
