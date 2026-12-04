@@ -136,7 +136,7 @@ import {
   paretoHighlightArea,
   paretoHighlightGeometry,
 } from '@/components/inference/utils/global-pareto';
-import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
+import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
   upperPowerEnvelope,
@@ -1841,9 +1841,13 @@ const ScatterGraph = React.memo(
       getCssColor,
     ]);
 
+    const betterDirection = useMemo(
+      () => betterDirectionFor(paretoDirection, selectedYAxisMetric),
+      [paretoDirection, selectedYAxisMetric],
+    );
     const betterCorner = useMemo(
-      () => betterCornerLayer(betterDirectionFor(paretoDirection, selectedYAxisMetric), locale),
-      [paretoDirection, selectedYAxisMetric, locale],
+      () => betterCornerLayer(betterDirection, locale),
+      [betterDirection, locale],
     );
 
     const powerCompareMode = useMemo(() => {
@@ -3675,6 +3679,7 @@ const ScatterGraph = React.memo(
           background: current.getCssColor('--background'),
           foreground: current.getCssColor('--foreground'),
           mutedForeground: current.getCssColor('--muted-foreground'),
+          topInset: betterCornerTopInset(betterDirection),
           onLinkClick: (annotation) =>
             annotation.issue &&
             track('inference_known_issue_clicked', {
@@ -3846,6 +3851,7 @@ const ScatterGraph = React.memo(
     }, [
       displayedRooflines,
       betterCorner,
+      betterDirection,
       paretoHighlightLayer,
       groupDisplayedPoints,
       showPowerEnvelope,

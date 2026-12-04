@@ -18,6 +18,14 @@ const ARROW = 14;
 const HEAD = 5;
 const GAP = 4;
 
+/**
+ * Room to leave below the plot's top edge for notes stacked in its top-right corner, which on
+ * ascending axes is where the arrow sits when both axes improve upward.
+ */
+export function betterCornerTopInset(direction: BetterDirection | null): number {
+  return direction?.maximizeX && direction.maximizeY ? INSET + ARROW + 8 : 0;
+}
+
 function preferredEnd(scale: ContinuousScale, maximize: boolean): number {
   const [a, b] = scale.domain();
   return scale(maximize === b > a ? b : a);
