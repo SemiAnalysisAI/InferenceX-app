@@ -121,10 +121,12 @@ parameter and changes no defaults, returned values or visibility rules.
 Kimi-K3.1-Pro's vLLM results (Inferact's DSpark drafter) and SGLang results
 (RadixArk's DFlash drafter) have different golden acceptance lengths, so the
 dashboard lists the model once per engine and never plots them on one graph.
-SGLang is the default. A row belongs to its framework's engine family, with
-wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their engine, and
-whatever its speculative method. Rows from other engines (TokenSpeed, ATOM,
-TRT-LLM) appear on both graphs.
+SGLang is the default. A vLLM or SGLang row belongs to its framework's engine
+family, with wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their
+engine, whatever its speculative method. TokenSpeed serves both drafters, so its
+rows follow their spec method: `draft_model` rows plot on the SGLang graph and
+`mtp` rows on the vLLM graph. Rows from other engines (ATOM, TRT-LLM), and
+TokenSpeed rows with any other spec method, appear on both graphs.
 
 The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
 `profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`

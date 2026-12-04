@@ -50,8 +50,8 @@ export interface ModelEntry {
 
 /**
  * One engine's graph for a model whose vLLM and SGLang results are kept apart. A row belongs to
- * the variant whose `engineFamily` or `drafterEngines` names its framework's engine family; a row
- * from an engine no variant names (ATOM, TRT-LLM) belongs to every variant.
+ * the variant that claims it (see `drafterVariantClaims`); a row no variant claims, such as one
+ * from ATOM or TRT-LLM, belongs to every variant.
  */
 export interface DrafterVariant {
   /** URL and API value: the engine family. */
@@ -63,6 +63,11 @@ export interface DrafterVariant {
   engineFamily: string;
   /** Other engine families that serve with this variant's drafter, so plot only on its graph. */
   drafterEngines?: readonly string[];
+  /**
+   * Spec methods that `drafterEngines` rows report when they run this variant's drafter. Set it
+   * for an engine that serves more than one variant's drafter, so its rows follow their drafter.
+   */
+  drafterSpecMethods?: readonly string[];
 }
 
 /**
@@ -135,21 +140,24 @@ const MODELS = {
     logo: 'kimi-color.svg',
     openRouterModelId: 'moonshotai/kimi-k3.1-pro',
     // Its vLLM results (Inferact's DSpark drafter) and SGLang results (RadixArk's DFlash drafter)
-    // never share a graph. SGLang is the default.
+    // never share a graph. SGLang is the default. TokenSpeed serves both drafters, so each of its
+    // rows goes to the graph of the drafter its spec method names.
     drafterVariants: [
       {
         id: 'sglang',
         label: 'RadixArk DFlash',
         labelZh: 'RadixArk DFlash',
         engineFamily: 'sglang',
+        drafterEngines: ['tokenspeed'],
+        drafterSpecMethods: ['draft_model'],
       },
       {
         id: 'vllm',
         label: 'Inferact DSpark',
         labelZh: 'Inferact DSpark',
         engineFamily: 'vllm',
-        // TokenSpeed serves Kimi K3.1 Pro with Inferact's DSpark speculator.
         drafterEngines: ['tokenspeed'],
+        drafterSpecMethods: ['mtp'],
       },
     ],
   },
@@ -536,25 +544,33 @@ export function engineFamilyOf(framework: string | null | undefined): string | n
   return normalized;
 }
 
-/** Engine families whose rows plot on the variant's graph only. */
-export function drafterVariantEngines(variant: DrafterVariant): readonly string[] {
-  return [variant.engineFamily, ...(variant.drafterEngines ?? [])];
+/**
+ * Whether a row plots on the variant's graph only: a row of its `engineFamily` whatever its spec
+ * method, or a row of its `drafterEngines` that reports one of its `drafterSpecMethods`, when set.
+ */
+export function drafterVariantClaims(
+  variant: DrafterVariant,
+  specMethod: string | null | undefined,
+  framework: string | null | undefined,
+): boolean {
+  const family = engineFamilyOf(framework);
+  if (family === null) return false;
+  if (family === variant.engineFamily) return true;
+  if (!variant.drafterEngines?.includes(family)) return false;
+  return !variant.drafterSpecMethods || variant.drafterSpecMethods.includes(specMethod ?? '');
 }
 
 /**
- * Whether a row belongs on the variant's graph: rows of the variant's engines do, rows of another
- * variant's engines do not, and rows of any other engine belong to every variant.
+ * Whether a row belongs on the variant's graph: rows the variant claims do, rows another variant
+ * claims do not, and rows no variant claims belong to every variant.
  */
 export function rowInDrafterVariant(
   variant: DrafterVariant | null,
-  _specMethod: string | null | undefined,
+  specMethod: string | null | undefined,
   framework?: string | null,
 ): boolean {
-  if (variant === null) return true;
-  const family = engineFamilyOf(framework);
-  if (family === null || drafterVariantEngines(variant).includes(family)) return true;
-  const splitEngines = Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
+  if (variant === null || drafterVariantClaims(variant, specMethod, framework)) return true;
+  return !Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
     .flatMap((entry) => entry.drafterVariants ?? [])
-    .flatMap(drafterVariantEngines);
-  return !splitEngines.includes(family);
+    .some((other) => drafterVariantClaims(other, specMethod, framework));
 }
