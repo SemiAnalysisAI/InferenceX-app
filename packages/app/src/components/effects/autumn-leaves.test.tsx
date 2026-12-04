@@ -22,4 +22,27 @@ describe('AutumnLeaves', () => {
       expect(leaf.style.getPropertyValue('--leaf-rest')).toMatch(/^\d+%$/);
     }
   });
+
+  it('preserves both autumn shapes and their colors by default', () => {
+    const paths = [...strip.querySelectorAll('svg > path:first-child')];
+    expect(new Set(paths.map((path) => path.getAttribute('d'))).size).toBe(2);
+    expect(new Set(paths.map((path) => path.getAttribute('fill'))).size).toBeGreaterThan(1);
+  });
+
+  it.each(['maple', 'oval', 'snowflake'] as const)('reuses the layout for %s', (shape) => {
+    const selected = new DOMParser().parseFromString(
+      renderToStaticMarkup(<AutumnLeaves shape={shape} />),
+      'text/html',
+    );
+    const particles = [...selected.querySelectorAll('[data-testid="autumn-leaf"]')];
+    expect(particles.map((particle) => particle.getAttribute('style'))).toEqual(
+      leaves.map((leaf) => leaf.getAttribute('style')),
+    );
+    const paths = particles.map((particle) => particle.querySelector('svg > path')!);
+    expect(new Set(paths.map((path) => path.getAttribute('d'))).size).toBe(1);
+    if (shape === 'snowflake') {
+      expect(paths.every((path) => path.getAttribute('fill') === 'none')).toBe(true);
+      expect(paths.every((path) => path.getAttribute('stroke') === 'currentColor')).toBe(true);
+    }
+  });
 });
