@@ -289,6 +289,36 @@ describe('mounted filter request engine', () => {
   });
 });
 
+const powerx = (
+  pathname: string,
+  params: Record<string, string> = {},
+  remembered: Record<string, string> = {},
+) =>
+  resolveMountedFilterRequest({
+    pathname,
+    getUrlParam: (key) => params[key] ?? remembered[key],
+    hasExplicitUrlParam: (key) => key in params,
+    featureGateUnlocked: false,
+  }).model;
+
+describe('PowerX default model', () => {
+  it.each(['/pwx', '/zh/pwx'])('opens %s on Kimi K3.1 Pro', (pathname) => {
+    expect(powerx(pathname)).toBe(Model.Kimi_K3_1_Pro);
+  });
+
+  it('lets an explicit g_model win on PowerX', () => {
+    expect(powerx('/pwx', { g_model: Model.DeepSeek_V4_Pro })).toBe(Model.DeepSeek_V4_Pro);
+  });
+
+  it('ignores a model remembered from another page on PowerX', () => {
+    expect(powerx('/pwx', {}, { g_model: Model.DeepSeek_V4_Pro })).toBe(Model.Kimi_K3_1_Pro);
+  });
+
+  it('keeps the global default on tabs without their own', () => {
+    expect(powerx('/infx/historical')).toBe(Model.DeepSeek_V4_Pro);
+  });
+});
+
 const overlayEntry = (frameworks: string[], model = Model.Kimi_K3_1_Pro) => ({
   model,
   sequence: Scenario.AgenticTraces,

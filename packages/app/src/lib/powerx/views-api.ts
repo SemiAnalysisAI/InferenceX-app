@@ -19,19 +19,20 @@ interface TutorialPreset {
   precisions?: string;
 }
 
-/** The validated-power pair on prod: DeepSeek-V4-Pro on AgentX traces, FP4. */
+/** The validated-power pair on prod: Kimi-K3.1-Pro on AgentX traces, FP4. */
 export const TUTORIAL_PRESET = {
-  model: 'DeepSeek-V4-Pro',
+  model: 'Kimi-K3.1-Pro',
   sequence: 'agentic-traces',
   precisions: 'fp4',
 } as const satisfies TutorialPreset;
 
 /**
  * The hero ladder, load strip and worked example read one model for every chip they offer:
- * DeepSeek-V4.1-Flash on AgentX traces has validated power on all nine.
+ * Kimi-K3.1-Pro on AgentX traces, the PowerX default. Chips without a validated point for it
+ * (H100, H200, MI300X, MI325X) run the ladder on its stated example input.
  */
 export const LADDER_PRESET = {
-  model: 'DeepSeek-V4.1-Flash',
+  model: 'Kimi-K3.1-Pro',
   sequence: 'agentic-traces',
 } as const satisfies TutorialPreset;
 

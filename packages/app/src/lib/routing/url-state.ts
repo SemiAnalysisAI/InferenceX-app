@@ -5,7 +5,7 @@ import {
   getDashboardRoute,
   shareLiveParamsFor,
 } from '@/lib/routing/dashboard-routes';
-import { routeModelForPathname } from '@/lib/routing/model-routes';
+import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
 import {
@@ -354,12 +354,24 @@ function syncProfitRoute(): void {
   ]);
 }
 
+/**
+ * A tab with its own default model (PowerX) keeps a pick of the global default in the URL and
+ * drops its own default, so that default never follows the reader to other tabs.
+ */
+function defaultParamValue(key: UrlStateKey): string {
+  const tabModel =
+    key === 'g_model' && typeof window !== 'undefined'
+      ? tabDefaultModelForPathname(window.location.pathname)
+      : null;
+  return tabModel ?? PARAM_DEFAULTS[key];
+}
+
 function flushPendingParams(): void {
   if (Object.keys(pendingParams).length === 0) return;
 
   for (const [key, value] of Object.entries(pendingParams)) {
     const urlKey = key as UrlStateKey;
-    const defaultValue = PARAM_DEFAULTS[urlKey];
+    const defaultValue = defaultParamValue(urlKey);
 
     if (value === undefined || value === defaultValue) {
       delete currentState[urlKey];
