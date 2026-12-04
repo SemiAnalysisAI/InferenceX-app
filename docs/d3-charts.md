@@ -205,8 +205,8 @@ The metric registry declares whether higher or lower values are preferable. Char
 
 ## Better-corner arrow
 
-Charts where both axes have a preferred direction draw a small **Better** arrow (更优 on `/zh`)
-pointing into the plot corner where both improve: the inference and PowerX scatter, GPU
+Charts where both axes have a preferred direction draw a small **Better** chip (更优 on `/zh`)
+whose arrow points into the plot corner where both improve: the inference and PowerX scatter, GPU
 comparison, Historical frontier and VideoGenX results charts. `betterCornerLayer`
 (`lib/d3-chart/layers/better-corner.ts`) finds the corner through each scale's domain, so it
 lands where the Pareto shading does and stays put while zooming. Inference charts take the
@@ -214,7 +214,9 @@ direction from the metric's roofline through `betterDirectionFor`. Power-draw me
 arrow, because measured power is demand rather than a score. Charts with only one preferred
 axis (time trends, bars) have no such corner and draw none. Official-preview and known-issue
 notes stack in the top-right corner, so they start below the arrow when it points there
-(`betterCornerTopInset`). The arrow sits under the data,
+(`betterCornerTopInset`). The chip is filled with `--card` so gridlines do not cross it and
+tinted with `--foreground`, so it follows every theme; it has no outline, so it does not
+read as a button. It sits under the data,
 takes no pointer events and is part of PNG exports. It is presentation-only, applies equally
 to official data and unofficial overlays, and has no API or `inferencex-skills` parameter.
 
