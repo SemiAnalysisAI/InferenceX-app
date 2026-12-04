@@ -104,16 +104,27 @@ describe('Blue wave wordmark', () => {
   }
 });
 
-describe('Santa wordmark', () => {
-  it('adds a decorative Santa without changing the accessible label', () => {
+describe('Christmas wordmark', () => {
+  it('twinkles the letters instead of waving and adds a decorative Santa', () => {
     cy.mount(
       <a href="#home" className="inline-flex h-14 items-center px-4">
-        <InferenceXWordmark santa />
+        <InferenceXWordmark christmas />
       </a>,
     );
     cy.get('[data-testid="inferencex-wordmark"]')
       .should('have.text', 'InferenceX')
-      .and('have.attr', 'aria-label', 'InferenceX');
+      .and('have.attr', 'aria-label', 'InferenceX')
+      .then(($wordmark) => {
+        const win = $wordmark[0].ownerDocument.defaultView!;
+        const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        expect($wordmark[0].querySelectorAll('.inferencex-wave-letter')).to.have.length(0);
+        const letters = $wordmark[0].querySelectorAll<HTMLElement>('.inferencex-xmas-letter');
+        expect(letters).to.have.length(10);
+        expect(win.getComputedStyle(letters[0]).animationName).to.equal(
+          reducedMotion ? 'none' : 'inferencex-xmas-twinkle',
+        );
+        expect(win.getComputedStyle(letters[0]).transform).to.equal('none');
+      });
     cy.get('[data-testid="inferencex-wordmark-santa"]')
       .should('have.attr', 'alt', '')
       .and('have.attr', 'aria-hidden', 'true')
