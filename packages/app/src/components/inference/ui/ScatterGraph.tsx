@@ -131,10 +131,12 @@ import {
 } from '@/lib/charts/chart-utils';
 import { frontierHardwareKeys } from '@/components/inference/utils/pareto-series';
 import {
+  betterDirectionFor,
   globalParetoFrontier,
   paretoHighlightArea,
   paretoHighlightGeometry,
 } from '@/components/inference/utils/global-pareto';
+import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
   upperPowerEnvelope,
@@ -1838,6 +1840,11 @@ const ScatterGraph = React.memo(
       chartId,
       getCssColor,
     ]);
+
+    const betterCorner = useMemo(
+      () => betterCornerLayer(betterDirectionFor(paretoDirection, selectedYAxisMetric), locale),
+      [paretoDirection, selectedYAxisMetric, locale],
+    );
 
     const powerCompareMode = useMemo(() => {
       const official = inferPowerCompare(pointsData);
@@ -3833,10 +3840,12 @@ const ScatterGraph = React.memo(
         perfRulerLayer,
         knownIssueLayer,
         ceilingLayer,
+        betterCorner,
       );
       return result;
     }, [
       displayedRooflines,
+      betterCorner,
       paretoHighlightLayer,
       groupDisplayedPoints,
       showPowerEnvelope,

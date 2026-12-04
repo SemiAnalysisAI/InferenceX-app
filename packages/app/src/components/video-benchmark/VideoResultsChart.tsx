@@ -25,6 +25,7 @@ import type {
   TooltipConfig,
 } from '@/lib/d3-chart/D3Chart/types';
 import { readableTextColor } from '@/lib/d3-chart/contrast-colors';
+import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
 import { axisLabelUnit, chartHoverCard, chartHoverCardImage } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
@@ -978,8 +979,25 @@ function ResultsChart({
           if (root) drawMarks(root, { width, height }, marks.current, s);
         },
       },
+      betterCornerLayer(
+        { maximizeX: x.better === 'higher', maximizeY: y.better === 'higher' },
+        locale,
+      ),
     ],
-    [lines, lineColors, lineDashes, plotted, labels, s, history, precisions, labelsRepeatX],
+    [
+      x,
+      y,
+      locale,
+      lines,
+      lineColors,
+      lineDashes,
+      plotted,
+      labels,
+      s,
+      history,
+      precisions,
+      labelsRepeatX,
+    ],
   );
   const playing = clipLink?.playing ?? null,
     baseline = clipLink?.baseline ?? null,

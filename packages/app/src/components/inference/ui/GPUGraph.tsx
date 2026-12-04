@@ -53,6 +53,8 @@ import {
 } from '@/lib/charts/chart-rendering';
 import { computeTooltipPosition, syncPointLabel } from '@/lib/d3-chart/layers/scatter-points';
 import { zoomRedrawLayer } from '@/lib/d3-chart/layers/zoom-redraw-layer';
+import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
+import { betterDirectionFor } from '@/components/inference/utils/global-pareto';
 import {
   attachOverlayXMarkerHandlers,
   overlayMarkerPosition,
@@ -315,6 +317,10 @@ const GPUGraph = React.memo(
     ] as ParetoDirection | undefined;
     const hideNonOptimal = Boolean(frontierDirection) && savedHideNonOptimal;
     const powerEnvelopeMode = isPowerCurveMetric(selectedYAxisMetric);
+    const betterCorner = useMemo(
+      () => betterCornerLayer(betterDirectionFor(frontierDirection, selectedYAxisMetric), locale),
+      [frontierDirection, selectedYAxisMetric, locale],
+    );
     const noDataHint = isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
       ? legendT.noRoleEnergyDataHint
       : isMeasuredEnergyConfigKey(selectedYAxisMetric)
@@ -1491,6 +1497,7 @@ const GPUGraph = React.memo(
           lineLabelLayer,
           perfRulerLayer,
           knownIssueLayer,
+          betterCorner,
         ]}
         zoom={{
           enabled: true,
