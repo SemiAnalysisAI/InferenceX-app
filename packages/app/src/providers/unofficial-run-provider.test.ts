@@ -699,19 +699,29 @@ describe('unofficial URL and overlay selection state', () => {
   });
 });
 
-const overlayPoint = (framework: string) => ({ precision: 'fp4', framework }) as never;
-const overlayGroup = (frameworks: string[]) => ({
-  e2e: { data: frameworks.map(overlayPoint), gpus: {} },
+const overlayPoint = (engine: string) => {
+  const [framework, spec_decoding] = engine.split(':');
+  return { precision: 'fp4', framework, spec_decoding } as never;
+};
+const overlayGroup = (engines: string[]) => ({
+  e2e: { data: engines.map(overlayPoint), gpus: {} },
   interactivity: { data: [], gpus: {} },
 });
 
-describe('parseAvailableModelsAndScenarios engine frameworks', () => {
-  it('records frameworks only for a model split by engine', () => {
+describe('parseAvailableModelsAndScenarios engines', () => {
+  it('records each framework and spec method once, only for a model split by engine', () => {
     const parsed = parseAvailableModelsAndScenarios({
-      'Kimi-K3.1-Pro_agentic-traces': overlayGroup(['vllm', 'vllm']),
-      'Kimi-K3_agentic-traces': overlayGroup(['vllm']),
+      'Kimi-K3.1-Pro_agentic-traces': overlayGroup([
+        'tokenspeed:draft_model',
+        'tokenspeed:draft_model',
+        'tokenspeed:mtp',
+      ]),
+      'Kimi-K3_agentic-traces': overlayGroup(['vllm:mtp']),
     } as never);
-    expect(parsed.find((e) => e.model === 'Kimi-K3.1-Pro')?.frameworks).toEqual(['vllm']);
-    expect(parsed.find((e) => e.model === 'Kimi-K3')).not.toHaveProperty('frameworks');
+    expect(parsed.find((e) => e.model === 'Kimi-K3.1-Pro')?.engines).toEqual([
+      { framework: 'tokenspeed', specMethod: 'draft_model' },
+      { framework: 'tokenspeed', specMethod: 'mtp' },
+    ]);
+    expect(parsed.find((e) => e.model === 'Kimi-K3')).not.toHaveProperty('engines');
   });
 });

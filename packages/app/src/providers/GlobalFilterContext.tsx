@@ -17,8 +17,7 @@ import {
 import {
   DISPLAY_MODEL_TO_DB,
   type DrafterVariant,
-  drafterVariantEngines,
-  engineFamilyOf,
+  drafterVariantClaims,
   modelDrafterVariants,
   resolveDrafterVariant,
   rowInDrafterVariant,
@@ -436,8 +435,8 @@ export function resolveMountedFilterRequest({
   };
 }
 
-/** A stable key of the overlay frameworks loaded for `model`. */
-export function overlayFrameworksKey(
+/** A stable key of the overlay engines loaded for `model`. */
+export function overlayEnginesKey(
   unofficialAvailable: readonly AvailableModelScenario[],
   model: string,
 ): string {
@@ -445,7 +444,8 @@ export function overlayFrameworksKey(
     ...new Set(
       unofficialAvailable
         .filter((entry) => entry.model === model)
-        .flatMap((entry) => entry.frameworks ?? []),
+        .flatMap((entry) => entry.engines ?? [])
+        .map((engine) => `${engine.framework}|${engine.specMethod}`),
     ),
   ]
     .toSorted()
@@ -454,7 +454,7 @@ export function overlayFrameworksKey(
 
 /**
  * The engine variant an unofficial run's overlay belongs to when every one of its points for
- * `model` runs a single variant's engine; null otherwise.
+ * `model` that a variant claims is claimed by that one variant; null otherwise.
  */
 export function overlayOnlyDrafter(
   unofficialAvailable: readonly AvailableModelScenario[],
@@ -462,13 +462,13 @@ export function overlayOnlyDrafter(
 ): string | null {
   const variants = modelDrafterVariants(model);
   if (variants.length === 0) return null;
-  const frameworks = unofficialAvailable
+  const engines = unofficialAvailable
     .filter((entry) => entry.model === model)
-    .flatMap((entry) => entry.frameworks ?? []);
+    .flatMap((entry) => entry.engines ?? []);
   const matched = new Set(
     variants
       .filter((v) =>
-        frameworks.some((fw) => drafterVariantEngines(v).includes(engineFamilyOf(fw) ?? '')),
+        engines.some((engine) => drafterVariantClaims(v, engine.specMethod, engine.framework)),
       )
       .map((v) => v.id),
   );
@@ -898,7 +898,7 @@ export function GlobalFilterProvider({
     const key =
       variant === null
         ? ''
-        : `${selectedModel}|${variant}|${overlayFrameworksKey(unofficialAvailable, selectedModel)}`;
+        : `${selectedModel}|${variant}|${overlayEnginesKey(unofficialAvailable, selectedModel)}`;
     if (key === overlayEngineKeyRef.current) return;
     overlayEngineKeyRef.current = key;
     if (variant !== null) setRequestedDrafter(variant);
