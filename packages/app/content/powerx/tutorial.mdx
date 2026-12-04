@@ -1,6 +1,6 @@
 ---
-title: 'Every GPU. Every second. Every watt.'
-description: 'PowerX measures the power behind AI inference, in the open.'
+title: 'How PowerX Measures Inference Power'
+description: 'PowerX records accelerator power during each benchmark, models the rest of the system, and keeps energy only for points that pass validation.'
 updated: '2026-12-03'
 ---
 
@@ -9,123 +9,125 @@ updated: '2026-12-03'
   alt="Power ladder: one measured point extended through the modeled parts to IT and facility power"
 />
 
-PowerX measures what each accelerator draws while it serves a benchmark and models the rest of the system around it. Solid marks are measured telemetry, outlined marks are modeled by the open-source power model, dashed marks are rated or assumed values. The grammar holds on every chart.
+PowerX records what each accelerator draws during a benchmark and models the rest of the system. Solid marks are measured, outlined marks are modeled, and dashed marks are rated or assumed.
 
-## From measurement to modeled power
+## How a Point Is Built
 
 <Widget
   name="flow"
   alt="Flow from exporter samples to measured GPU watts, the power model, IT power and facility power"
 />
 
-- **Sampled.** `dcgm-exporter` on NVIDIA nodes and `device-metrics-exporter` on AMD nodes report every GPU once a second; the head node scrapes every node on one clock.
-- **Windowed.** Each concurrency point has one serving window, from the end of warmup to the last request. Only samples inside it count.
-- **Integrated.** Energy per GPU is the trapezoid integral of its samples over the window; energy per token divides the deployment's GPU energy by every token the client counted, input plus output.
-- **Modeled.** The `power_model` package takes the measured watts and an operating state (fixed sequence, agentic, agentic with KV offload), adds CPUs, memory, NICs, switches, storage, fans and PSU loss to reach IT power, then applies PUE (1.3 for an air-cooled chassis, 1.1 for a liquid-cooled NVL72 rack) for facility power.
+- **Sample.** `dcgm-exporter` (NVIDIA) and `device-metrics-exporter` (AMD) report each GPU once per second. The head node collects every node on one clock.
+- **Window.** Each concurrency point has one window, from the end of warmup to the last request. Samples outside it are dropped.
+- **Integrate.** GPU energy is the trapezoid integral of the samples over the window. Energy per token is the deployment's GPU energy divided by input plus output tokens.
+- **Model.** The `power_model` package adds CPUs, memory, NICs, switches, storage, fans and PSU loss for the operating state (fixed sequence, agentic, or agentic with KV offload) to get IT power. It then applies PUE (1.3 air-cooled, 1.1 liquid-cooled NVL72) to get facility power.
 
 <Callout kind="note">
 
-Measured watts cover the accelerator only: the GPU board on HGX systems, the GPU module on NVL72, the GPU package on AMD. On NVL72 the Grace socket is measured too when its window passes the Grace check. AMD MI300X, MI325X and MI355X clusters also record CPU package power through RAPL; PowerX does not read it yet, so the AMD CPU stays modeled. Nothing modeled is stored; it is recomputed from the stored GPU samples at a pinned model revision, so a model change moves every point at once.
+Measured power covers the accelerator only: the GPU board on HGX, the GPU module on NVL72, and the GPU package on AMD. On NVL72, Grace is also measured when its window passes the Grace check. AMD CPU power stays modeled; PowerX does not read the RAPL data yet. Modeled values are not stored. They are recomputed from the stored GPU samples at a pinned model revision, so a model update changes every point.
 
 </Callout>
 
-## Explore PowerX
+## Measured vs. Modeled Energy
 
-The facility curve sits above the GPU curve with the same shape, because the parts the model adds barely move with load. Facility is measured IT power times an assumed PUE: 1.3 for an air-cooled chassis, 1.1 for a liquid-cooled NVL72 rack.
+Facility energy per token has the same shape as GPU energy per token because most modeled parts stay flat with load. Lower is better. Both lines are Pareto frontiers against interactivity.
 
 <Widget
   name="measured-vs-modeled"
-  alt="Measured GPU energy per token against measured facility energy per token for the same points"
+  alt="Measured GPU energy per token against modeled facility energy per token for the same points"
 />
 
-Lower is better, and both lines are Pareto frontiers against interactivity like the rest of the dashboard.
-
-Move the GPU from idle to TDP to see which modeled parts follow it.
+Move the GPU from idle to TDP to see which modeled parts change.
 
 <Widget name="load" alt="Load strip: each modeled part across GPU load" />
 
-Fans and PSU loss track the GPU; CPUs, memory, NICs and switches hold their level, so a lightly loaded GPU carries the largest overhead in relative terms.
+Fans and PSU loss follow GPU load. CPUs, memory, NICs and switches stay fixed, so overhead is a larger share at low load.
 
-The dashboard has four views, each with its own controls in Chart Config. **Open** goes straight to one.
+## Dashboard Views
+
+PowerX has four views. Each adds its own controls in Chart Config. **Open** goes to that view.
 
 <Widget name="views" alt="The four PowerX views: what each one reads and the controls it adds" />
 
 ## Methodology
 
-Average, P75 and P90 power are time-weighted over the window across every GPU in the deployment; prefill and decode roles are averaged over the same window. Planners read **P90**, because dynamic power steering reacts to peaks; chip comparisons read **energy per token**.
+Average, P75 and P90 power are time-weighted over the window across every GPU in the deployment. Use **P90** for capacity planning, since power steering reacts to peaks. Use **energy per token** to compare chips.
 
-Energy is charged to every token, input plus output. Aggregated serving runs prefill and decode on the same GPUs, so their joules cannot be split by phase, and joules per output token would bill the prompt to the output. Disaggregated runs keep separate prefill and decode pools. **GPU Role**, under **Advanced** in Chart Config, picks which of them every view reads: all GPUs, only the prefill pool, only the decode pool, or both side by side. When a model has no prefill/decode split in the selected scenario, the three role options are disabled and the charts show All GPUs.
+Energy is divided over input plus output tokens. Aggregated serving runs prefill and decode on the same GPUs, so energy cannot be split by phase. Disaggregated runs have separate prefill and decode pools. **GPU Role**, under **Advanced** in Chart Config, selects All GPUs, the prefill pool, the decode pool, or both side by side. If the scenario has no prefill/decode split, the role options are disabled and charts show All GPUs.
 
-**Compare At**, in Chart Config on the **Breakdown** view, sets the interactivity the chips are compared at: each GPU's bar uses its benchmark point nearest that value. It starts at 80 tok/s/user, moved into the range the visible GPUs cover.
+**Compare At**, on the **Breakdown** view, sets the interactivity for the chip comparison. Each bar uses that GPU's nearest benchmark point. It defaults to 80 tok/s/user, adjusted to the range the visible GPUs cover.
 
-A point is **Validated** only when the offline validator, re-run from the raw samples, passes all five checks. Anything else is **Historical**: throughput stays, energy and modeled power are dropped, and the audit record names the failing check.
+A point is **Validated** only when the offline validator, re-run on the raw samples, passes all five checks. Otherwise it is **Historical**: throughput is kept, energy and modeled power are dropped, and the audit record names the failed check.
 
 <Widget name="validity" alt="The five validity checks" />
 
-Power collection is part of every official sweep, so a submitted recipe is measured automatically. Every multi-node point on a cluster with a GPU exporter, AMD included, measures GPU power with no field, and CPU power where the cluster has a CPU exporter; single-node points use the cluster's native exporter. A failed window records `power_valid: 0` and keeps the result. To fail the point instead, add `power: true` to a multi-node search-space row, and `cpu-power: true` beside it to hold the CPU leg to the same bar.
+## Collect Power in Your Runs
+
+Every official sweep collects power. Multi-node points on clusters with a GPU exporter, AMD included, record GPU power by default, and CPU power when the cluster has a CPU exporter. Single-node points use the cluster's own exporter. If the window fails, the result is kept with `power_valid: 0`. To fail the point instead, add `power: true` to the multi-node search-space row. Add `cpu-power: true` to apply the same rule to CPU power.
 
 <Widget name="run-config" alt="Run-config generator" />
 
-The aggregate JSON carries `power_valid`, `avg_power_w`, `p90_power_w` and the `joules_per_*` metrics; the `power_audit_<result>` artifact holds `samples.csv`, the window files and `power_validation_<result>.json`.
+The aggregate JSON includes `power_valid`, `avg_power_w`, `p90_power_w` and the `joules_per_*` metrics. The `power_audit_<result>` artifact contains `samples.csv`, the window files and `power_validation_<result>.json`.
 
 <Callout kind="important">
 
-AMD's exporter reports package power and NVIDIA's reports board or module power, so cross-vendor comparisons should say so. AgentX points use the model's agentic state, which has not been calibrated against measured system power.
+AMD reports package power and NVIDIA reports board or module power. State this in cross-vendor comparisons. AgentX points use the agentic operating state, which is not yet calibrated against measured system power.
 
 </Callout>
 
-## Apply the results
+## Worked Example
 
-One validated point, read the way a capacity plan reads it: measured watts, the IT watts the model adds, GPUs per megawatt, and the rated marks it sits under.
+One validated point: measured GPU watts, modeled IT watts, GPUs per MW, and the rated values above it.
 
 <Widget
   name="worked-example"
   alt="Worked example: one point read as GPU power, IT power, GPUs per MW, share of TDP and all-in provisioned power"
 />
 
-Open [PowerX](/pwx), pull the same numbers from the [API](/api), or run `inferencex powerx export` from the [skills package](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills).
+Get the same numbers in [PowerX](/pwx), from the [API](/api), or with `inferencex powerx export` from the [skills package](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills).
 
 ## FAQ
 
 <details>
 <summary>Why is measured power so far below TDP?</summary>
 
-Decode-heavy inference is bound by memory and latency targets, not by compute, so the GPU rarely reaches its power limit. Prefill, video generation and training sit close to TDP.
+Decode-heavy inference is limited by memory and latency targets, not compute, so the GPU rarely reaches its power limit. Prefill, video generation and training run close to TDP.
 
 </details>
 
 <details>
 <summary>Do DCGM and nvidia-smi disagree?</summary>
 
-No. Both read the same NVML sensor, and the firmware already averages over roughly a second, which is why sampling faster than 1 Hz adds little. DCGM adds a daemon and an energy counter.
+No. Both read the same NVML sensor. The firmware already averages over about one second, so sampling faster than 1 Hz adds little. DCGM adds a daemon and an energy counter.
 
 </details>
 
 <details>
-<summary>Why P90 rather than average?</summary>
+<summary>Why P90 instead of average?</summary>
 
-Capacity is provisioned for peaks. P90 is the power exceeded for 10 % of the window and is what a buffer should be added to.
+Capacity is sized for peaks. P90 is the power exceeded for 10% of the window; add your buffer on top of it.
 
 </details>
 
 <details>
-<summary>Why offer IT without PUE?</summary>
+<summary>Why show IT power without PUE?</summary>
 
-Data-center capacity teams size on critical IT kW per GPU. PUE depends on the site, so Facility applies it separately.
+Data-center teams size on critical IT kW per GPU. PUE depends on the site, so Facility applies it separately.
 
 </details>
 
 <details>
 <summary>What happens when the power model changes?</summary>
 
-Nothing is stored. Every modeled number is recomputed from the stored GPU measurements with the pinned model revision, so an update changes every point at once and the revision is shown in the tooltip.
+Modeled values are recomputed from the stored GPU samples at the pinned model revision, so every point updates at once. The tooltip shows the revision.
 
 </details>
 
 <details>
 <summary>Why is one point Historical when the rest of the run is Validated?</summary>
 
-Validity is per window. One lost sample or a clock mismatch invalidates that window only; the point keeps its throughput and loses its energy.
+Validity is checked per window. A lost sample or clock mismatch invalidates only that window. The point keeps its throughput and loses its energy.
 
 </details>
 
