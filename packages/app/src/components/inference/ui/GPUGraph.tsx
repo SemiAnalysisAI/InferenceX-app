@@ -53,6 +53,8 @@ import {
 } from '@/lib/charts/chart-rendering';
 import { computeTooltipPosition, syncPointLabel } from '@/lib/d3-chart/layers/scatter-points';
 import { zoomRedrawLayer } from '@/lib/d3-chart/layers/zoom-redraw-layer';
+import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
+import { betterDirectionFor } from '@/components/inference/utils/global-pareto';
 import {
   attachOverlayXMarkerHandlers,
   overlayMarkerPosition,
@@ -315,6 +317,14 @@ const GPUGraph = React.memo(
     ] as ParetoDirection | undefined;
     const hideNonOptimal = Boolean(frontierDirection) && savedHideNonOptimal;
     const powerEnvelopeMode = isPowerCurveMetric(selectedYAxisMetric);
+    const betterDirection = useMemo(
+      () => betterDirectionFor(frontierDirection, selectedYAxisMetric),
+      [frontierDirection, selectedYAxisMetric],
+    );
+    const betterCorner = useMemo(
+      () => betterCornerLayer(betterDirection, locale),
+      [betterDirection, locale],
+    );
     const noDataHint = isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
       ? legendT.noRoleEnergyDataHint
       : isMeasuredEnergyConfigKey(selectedYAxisMetric)
@@ -542,6 +552,7 @@ const GPUGraph = React.memo(
             background: getCssColor('--background'),
             foreground: getCssColor('--foreground'),
             mutedForeground: getCssColor('--muted-foreground'),
+            topInset: betterCornerTopInset(betterDirection),
             onLinkClick: (annotation) =>
               annotation.issue &&
               track('inference_known_issue_clicked', {
@@ -554,9 +565,10 @@ const GPUGraph = React.memo(
             },
             dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
           }),
-          `${paletteIdentity}:${[...dismissedNotices].join(',')}`,
+          `${paletteIdentity}:${[...dismissedNotices].join(',')}:${betterCornerTopInset(betterDirection)}`,
         ),
       [
+        betterDirection,
         chartId,
         knownIssueAnnotations,
         getCssColor,
@@ -1491,6 +1503,7 @@ const GPUGraph = React.memo(
           lineLabelLayer,
           perfRulerLayer,
           knownIssueLayer,
+          betterCorner,
         ]}
         zoom={{
           enabled: true,
