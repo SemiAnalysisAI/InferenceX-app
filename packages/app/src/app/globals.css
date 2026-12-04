@@ -70,8 +70,27 @@
   }
 }
 
+.inferencex-wordmark-santa {
+  display: inline-block;
+  margin-left: 0.2em;
+  vertical-align: -0.2em;
+  transform-origin: 50% 90%;
+  animation: inferencex-santa-ho 1.8s ease-in-out infinite;
+}
+
+@keyframes inferencex-santa-ho {
+  0%,
+  100% {
+    transform: translateY(-3px) rotate(-8deg);
+  }
+  50% {
+    transform: translateY(3px) rotate(8deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .inferencex-wave-letter {
+  .inferencex-wave-letter,
+  .inferencex-wordmark-santa {
     animation: none;
   }
 }
@@ -80,7 +99,8 @@
   .inferencex-wave-wordmark {
     color: LinkText;
   }
-  .inferencex-wave-letter {
+  .inferencex-wave-letter,
+  .inferencex-wordmark-santa {
     animation: none;
   }
 }

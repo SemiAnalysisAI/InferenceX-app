@@ -103,3 +103,22 @@ describe('Blue wave wordmark', () => {
     });
   }
 });
+
+describe('Santa wordmark', () => {
+  it('adds a decorative Santa without changing the accessible label', () => {
+    cy.mount(
+      <a href="#home" className="inline-flex h-14 items-center px-4">
+        <InferenceXWordmark santa />
+      </a>,
+    );
+    cy.get('[data-testid="inferencex-wordmark"]')
+      .should('have.text', 'InferenceX')
+      .and('have.attr', 'aria-label', 'InferenceX');
+    cy.get('[data-testid="inferencex-wordmark-santa"]')
+      .should('have.attr', 'alt', '')
+      .and('have.attr', 'aria-hidden', 'true')
+      .and(($img) => {
+        expect(($img[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
+      });
+  });
+});

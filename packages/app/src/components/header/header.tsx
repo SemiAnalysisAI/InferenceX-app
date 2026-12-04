@@ -185,7 +185,7 @@ export const Header = () => {
             data-testid="header-brand"
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
-            <InferenceXWordmark />
+            <InferenceXWordmark santa />
             <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
               {isZh ? '来自' : 'by'}
               <Image
