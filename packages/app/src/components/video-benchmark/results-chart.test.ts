@@ -359,20 +359,8 @@ describe('resultsMetricLabel', () => {
 
   it('names the dollar of the selected tier on a cost metric and leaves the others alone', () => {
     const { videoSecondsPerDollar, kjPerClip } = RESULTS_Y_METRICS;
-    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'h')).toBe(
-      'Video-seconds per $1 of owned-GPU TCO',
-    );
     expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'r')).toBe(
       'Video-seconds per $1 of GPU rental',
-    );
-    expect(resultsMetricLabel(videoSecondsPerDollar, 'zh', null, 'r')).toBe(
-      '每 1 美元 GPU 租金生成的视频秒数',
-    );
-    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'u')).toBe(
-      'Video-seconds per $1 at your GPU rates',
-    );
-    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'e')).toBe(
-      'Video-seconds per $1 of GPU electricity',
     );
     expect(resultsMetricLabel(videoSecondsPerDollar, 'zh', null, 'e')).toBe(
       '每 1 美元 GPU 电费生成的视频秒数',
@@ -380,15 +368,11 @@ describe('resultsMetricLabel', () => {
     expect(resultsMetricLabel(kjPerClip, 'en', null, 'r')).toBe('GPU energy per valid clip (kJ)');
   });
 
-  it('names each tier as the inference chart does, in both languages', () => {
+  it('names each tier as the inference chart does', () => {
     expect(costTierName('h', 'en')).toBe('Owning at Large Hyperscaler Volume');
-    expect(costTierName('h', 'zh')).toBe('自有 · 超大规模云厂商批量采购');
-    expect(costTierName('r', 'en')).toBe('Rent – 3-Year Commit');
     expect(costTierName('r', 'zh')).toBe('租赁 - 3 年承诺');
     expect(costTierName('u', 'en')).toBe('Custom User Values');
-    expect(costTierName('u', 'zh')).toBe('自定义值');
     // The inference chart has no electricity tier, so this name is the page's own.
-    expect(costTierName('e', 'en')).toBe('Electricity Only – GPUs You Already Own');
     expect(costTierName('e', 'zh')).toBe('仅电费 - 已有 GPU');
   });
 

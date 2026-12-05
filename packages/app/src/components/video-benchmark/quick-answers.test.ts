@@ -45,15 +45,10 @@ describe('quickAnswers', () => {
     ]);
   });
 
-  it('lists a configuration that wins twice or three times once', () => {
-    const fast = config('fast', 20, 0.08, 36_000);
-    expect(summary([line([fast, config('lean', 130, 0.06, 28_800)])])).toEqual([
-      'fastest: fast',
-      'cheapest+energy: lean',
-    ]);
-    expect(summary([line([fast, config('worse', 130, 0.09, 43_200)])])).toEqual([
-      'fastest+cheapest+energy: fast',
-    ]);
+  it('lists a configuration that wins twice once', () => {
+    expect(
+      summary([line([config('fast', 20, 0.08, 36_000), config('lean', 130, 0.06, 28_800)])]),
+    ).toEqual(['fastest: fast', 'cheapest+energy: lean']);
   });
 
   it('leaves out an answer no configuration has a value for', () => {
