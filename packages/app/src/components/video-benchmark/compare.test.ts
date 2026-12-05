@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import history from '../../../cypress/fixtures/api/video-history.json';
 import { at, type Json } from './bundle';
-import { clipIntegrity } from './clip-integrity';
 import { caseRecords, compareSide } from './compare';
 import type { VideoHistoryPage } from './history';
 import { qualifies, videoPoints } from './points';
@@ -74,19 +73,6 @@ describe('caseRecords', () => {
       valid: true,
       seconds: 120,
       mediaPath: 'gpu/c1/baseline/artifacts/measurement-r001-c001.mp4',
-      // The fixture's media block carries no checks or frame statistics.
-      integrity: {
-        frames: null,
-        width: null,
-        height: null,
-        fps: null,
-        asRequested: false,
-        blank: null,
-        frozen: null,
-        duplicate: null,
-        passed: 0,
-        failed: [],
-      },
     });
     expect(records.map((r) => r.slotId)).not.toContain('warmup-001');
   });
@@ -208,68 +194,5 @@ describe('compareSide', () => {
         },
       ),
     ).toThrow('Stored result identity mismatch');
-  });
-});
-
-const check = (name: string, status: string, observed: Json, expected: Json): Json => ({
-  name,
-  status,
-  observed,
-  expected,
-});
-// Trimmed from run 42410043203 (MiniMax-H3, B200), ceramic-wheel.
-const media = (checks: Json[]): Json => ({
-  checks: [
-    check('video.width', 'passed', 1344, 1344),
-    check('video.height', 'passed', 768, 768),
-    ...checks,
-  ],
-  metrics: {
-    video_blank_fraction: 0,
-    video_duplicate_fraction: 0,
-    video_frozen_fraction: 0.35772357723577236,
-  },
-  video: { frame_count: 124, width: 1344, height: 768, fps: 24 },
-});
-const tolerance = { absolute_tolerance: 0.024, value: 24 };
-
-describe('clipIntegrity', () => {
-  it('reads a clip as its receipt records it, counting only the checks that passed', () => {
-    const clean = media([
-      check('video.frame_count', 'passed', 124, 124),
-      check('video.fps', 'passed', 24, tolerance),
-      check('audio.required', 'not_applicable', false, false),
-    ]);
-    expect(clipIntegrity(clean)).toEqual({
-      frames: 124,
-      width: 1344,
-      height: 768,
-      fps: 24,
-      asRequested: true,
-      blank: 0,
-      frozen: 0.35772357723577236,
-      duplicate: 0,
-      passed: 4,
-      failed: [],
-    });
-  });
-
-  it('names a failed check with what was observed and expected', () => {
-    const short = media([
-      check('video.frame_count', 'failed', 120, 124),
-      check('video.fps', 'failed', 23.2, tolerance),
-    ]);
-    expect(clipIntegrity(short)).toMatchObject({
-      asRequested: false,
-      passed: 2,
-      failed: [
-        { name: 'video.frame_count', observed: '120', expected: '124' },
-        {
-          name: 'video.fps',
-          observed: '23.2',
-          expected: '{"absolute_tolerance":0.024,"value":24}',
-        },
-      ],
-    });
   });
 });

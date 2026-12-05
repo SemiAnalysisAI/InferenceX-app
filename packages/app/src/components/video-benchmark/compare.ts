@@ -1,5 +1,4 @@
 import { at, number, rows, safePath, text } from './bundle';
-import { clipIntegrity, type ClipIntegrity } from './clip-integrity';
 import type { VideoPoint } from './metrics';
 import { servingCells, type ServingCell } from './serving';
 import { storedBundle, type StoredArtifact, type StoredMedia, type StoredSource } from './stored';
@@ -21,8 +20,6 @@ export interface CaseRecord {
   attemptSeconds?: number;
   /** Bundle-relative media path (`gpu/c1/baseline/artifacts/….mp4`); null without a safe path. */
   mediaPath: string | null;
-  /** What the receipt records about the decoded output; absent on a record no receipt wrote. */
-  integrity?: ClipIntegrity;
 }
 
 /**
@@ -64,7 +61,6 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
         ...(outcome ? { outcome } : {}),
         ...(attempt !== null && attempt > 0 ? { attemptSeconds: attempt } : {}),
         mediaPath,
-        integrity: clipIntegrity(at(record, 'media')),
       };
     });
 }
