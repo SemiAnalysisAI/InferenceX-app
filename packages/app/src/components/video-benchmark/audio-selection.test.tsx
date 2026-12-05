@@ -25,10 +25,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('keeps one clip audible, including after the overview is hidden and revealed', async () => {
-  stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+/** One stored H200 point with a playable clip and its sealed reference. */
+function stagedPoint() {
   const fixture = referenceQualityFixture(20);
   fixture.stored.sources[0].assets = [
     [fixture.attachment.pairs[0].candidate.media_path, { url: '/a.mp4', downloadUrl: '/a.mp4' }],
@@ -47,6 +45,14 @@ it('keeps one clip audible, including after the overview is hidden and revealed'
     nextPage: null,
   };
   const point = namedRunPoints([page], '123').find((candidate) => candidate.cell === 'c1')!;
+  return { fixture, quality, point };
+}
+
+it('keeps one clip audible, including after the overview is hidden and revealed', async () => {
+  stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const { fixture, point } = stagedPoint();
   const queryClient = new QueryClient();
   const Overview = ({ hidden }: { hidden: boolean }) => (
     <QueryClientProvider client={queryClient}>
@@ -100,24 +106,7 @@ it('hides both sides of a blind prompt until it is answered, then reveals them a
   registerAnalyticsClient({ capture });
   // Seed 2 trades this prompt's sides, so the subject is on the left.
   vi.spyOn(crypto, 'getRandomValues').mockReturnValue(new Uint32Array([2]));
-  const fixture = referenceQualityFixture(20);
-  fixture.stored.sources[0].assets = [
-    [fixture.attachment.pairs[0].candidate.media_path, { url: '/a.mp4', downloadUrl: '/a.mp4' }],
-  ];
-  const [quality] = verifiedQuality(
-    fixture.attachment,
-    fixture.descriptor,
-    fixture.stored,
-    '9'.repeat(64),
-  ).pairs;
-  quality.reference.url = '/reference.mp4';
-  fixture.stored.quality = [quality];
-  const page: VideoHistoryPage = {
-    schemaVersion: 1,
-    entries: [videoHistoryEntry(fixture.stored, null)],
-    nextPage: null,
-  };
-  const point = namedRunPoints([page], '123').find((candidate) => candidate.cell === 'c1')!;
+  const { fixture, quality, point } = stagedPoint();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

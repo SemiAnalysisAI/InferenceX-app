@@ -275,27 +275,33 @@ const evidence = (observation: VideoHistoryObservation): ResultsEvidence => ({
 
 const engines = () => [...new Set(hardwarePoints('b200').map((group) => group.dataset.engine))];
 
+/** The receipt of the page's approved C1 point on `hardware`, bound to that point, and its URL. */
+function receiptOf(page: VideoHistoryPage, hardware: 'B200' | 'H200') {
+  const point = videoPoints([page]).find(
+    (item) => item.hardwareKey === hardware.toLowerCase() && item.concurrency === 1,
+  )!;
+  const saved = servingArtifact(Number(point.runId), point.artifactId, `NVIDIA ${hardware}`);
+  saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
+    path,
+    path === 'manifest.json' ? point.id.split(':')[0] : sha,
+  ]);
+  const url = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
+  return { saved, url };
+}
+
 /** Mounts with the approved B200 C1 point's receipt stored, where its detail view reads it. */
 async function mountWithReceipt() {
-  let read = '';
-  let saved!: ReturnType<typeof servingArtifact>;
+  let receipt!: ReturnType<typeof receiptOf>;
+  const restore = () => intercept('GET', receipt.url, { body: receipt.saved });
   await mount({
     editPage: (page) => {
-      const point = videoPoints([page]).find(
-        (item) => item.hardwareKey === 'b200' && item.concurrency === 1,
-      )!;
-      saved = servingArtifact(Number(point.runId), point.artifactId, 'NVIDIA B200');
-      saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
-        path,
-        path === 'manifest.json' ? point.id.split(':')[0] : sha,
-      ]);
-      read = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
-      intercept('GET', read, { body: saved });
+      receipt = receiptOf(page, 'B200');
+      restore();
     },
   });
   const document = (path: string) =>
-    saved.sources[0].documents.find(([name]) => name === path)![1] as unknown;
-  return { document, restore: () => intercept('GET', read, { body: saved }) };
+    receipt.saved.sources[0].documents.find(([name]) => name === path)![1] as unknown;
+  return { document, restore };
 }
 
 describe('VideoGenX Results', () => {
@@ -731,24 +737,13 @@ describe('VideoGenX Results', () => {
           observation.server = { tp: 1, ulysses: 4, attention: null };
       },
       editPage: (page) => {
-        const point = videoPoints([page]).find(
-          (item) => item.hardwareKey === 'b200' && item.concurrency === 1,
-        )!;
-        const saved = servingArtifact(Number(point.runId), point.artifactId, 'NVIDIA B200');
-        saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
-          path,
-          path === 'manifest.json' ? point.id.split(':')[0] : sha,
-        ]);
+        const { saved, url } = receiptOf(page, 'B200');
         // The peak of Wan2.2 on one B200 (run 43669876970), in MB.
         const run = saved.sources[0].documents.find(
           ([path]) => path === 'gpu/c1/baseline/run.json',
         )![1] as unknown as { records: { provider_metrics: { peak_memory_mb: number } }[] };
         for (const record of run.records) record.provider_metrics = { peak_memory_mb: 70398 };
-        intercept(
-          'GET',
-          `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`,
-          () => read.promise.then(() => ({ body: saved })),
-        );
+        intercept('GET', url, () => read.promise.then(() => ({ body: saved })));
       },
     });
     const matrix = get<HTMLDetailsElement>('[data-testid="video-results-fit-matrix"]');
@@ -1275,14 +1270,8 @@ describe('VideoGenX Results', () => {
       editPage: (page) => {
         b200Frontier(page);
         // H200's own artifact: another server split, and a fourth take that timed out.
-        const h200 = videoPoints([page]).find((item) => item.hardwareKey === 'h200')!;
-        const saved = servingArtifact(Number(h200.runId), h200.artifactId, 'NVIDIA H200');
-        const [source] = saved.sources;
-        source.checksums = source.checksums.map(([path, sha]) => [
-          path,
-          path === 'manifest.json' ? h200.id.split(':')[0] : sha,
-        ]);
-        const documents = new Map(source.documents) as Map<string, Record<string, never>>;
+        const { saved, url } = receiptOf(page, 'H200');
+        const documents = new Map(saved.sources[0].documents) as Map<string, Record<string, never>>;
         // The matrix seals one launch for every cell.
         const argv = ['serve', '--tp-size', '2', '--quantization', 'fp8'];
         Object.assign(documents.get('serving-smoke.json')!.runtime, { argv });
@@ -1294,11 +1283,7 @@ describe('VideoGenX Results', () => {
           latency_seconds: 300,
           submit_to_media_seconds: null,
         });
-        intercept(
-          'GET',
-          `/api/video-runs?run=${h200.runId}&artifact=${h200.artifactId}&format=published`,
-          { body: saved },
-        );
+        intercept('GET', url, { body: saved });
       },
     });
     // B200's clips have no sealed reference, so the stage opens against the other GPU with clips
