@@ -78,10 +78,17 @@ cohort matches. The browser retains one bounded History read and rederives both
 lists when the URL changes.
 The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. `client_min_s` and `client_max_s` (`deliveryMin`, `deliveryMax` in JSON) are the fastest and slowest valid clip of a cell; no tail percentile is exported. Missing values remain empty cells; CSV is private and no-store.
 
-The Workload menu shows compact summaries derived from recorded model and generation
-metadata. Its existing help control shows the full source label, exact source
-point ID. Matching summaries get distinct source-ID suffixes. This is presentation
-only; query IDs and API projection values remain unchanged.
+The Model menu lists each workload once. A workload is what its summary names: model,
+resolution, duration, frame rate, steps and mode; a model with one workload shows its name
+alone. Canonical identities the summary cannot tell apart, such as a later prompt set, are
+versions of that workload, never a second menu entry (`resultProjection`). The run in view
+decides the version: the page opens on the latest run, so on the newest version, and an
+earlier Run date shows the version that run measured. Cells of two versions never share a
+chart, Chip config history or clip pair, and `workloadMix` holds the other workloads at their
+newest version. A link or API call that names any version's point ID selects the workload;
+`r_date` and `r_run` then pick the run. A named run is compared with its own version only,
+which then also fixes the runs on offer. `options.workloads` has one entry per workload at
+the version in view: the selected workload's, else its newest.
 
 ## X-axis metric
 
@@ -640,7 +647,7 @@ browser playback and difference failure, bilingual layout and 390px overflow.
 `/vgx` 与 `/zh/vgx` 共用结果页，沿用现有路由、功能开关、History 和封存媒体读取器。
 未记录服务端布局（TP、Ulysses）的早期数据点无法与同一 GPU 数量下已记录布局的数据点区分，因此会被同一硬件、GPU 数量和并发数下更新的数据点取代；通过运行信息选择更早的运行时仍会显示。
 比较要求固定的 20 条视频 C1 工作负载，每种硬件至少 10 个有效样本；完整身份包含模型版本、
-生成参数、prompt、seed 和测量语义。较短 smoke、未完成及未匹配结果不混入比较。
+生成参数、prompt、seed 和测量语义。“模型”菜单中每个工作负载只列一次：工作负载由摘要中的模型、分辨率、时长、帧率、步数和模式确定，摘要无法区分的 canonical 身份（例如之后更换的 prompt 集）是同一工作负载的不同版本，不会成为第二个菜单项。显示哪个版本由当前查看的运行决定：页面默认打开最新运行，即最新版本；选择更早的运行日期则显示该运行所测的版本。不同版本的数据点不会出现在同一张图表、同一条芯片配置历史或同一组对比视频中。指定运行只与它自己的版本比较。较短 smoke、未完成及未匹配结果不混入比较。
 历史记录保留尚无发布批准的存储结果；默认图表仅接纳发布回执与原始来源及 checkout 匹配的记录。
 发布批准与 full-sweep 或发布资格验收分开。
 页面沿用推理与 AgentX 的两级布局。概览页首将筛选分为基准测试配置（模型、工作负载、引擎）、图表配置（X 与 Y 指标）、对比历史趋势和运行信息。各组的排列与推理页的控件卡片一致。模型选择器和图表标题中的模型名称与 logo 取自 `models.ts` 中的条目，未收录的模型显示其 Hugging Face ID。对比历史趋势中的芯片配置最多可选 4 个部署，并可限定日期范围；图表随即按时间顺序绘制各部署的每次运行并标注运行日期，指定的叠加运行中匹配的部署单独成一组，表格、视频和成本说明仍按所选运行显示。运行信息沿用推理页的运行日期和运行选择器：每个正式部署显示其在所选运行或之前的最新运行，运行链接打开对应的 GitHub Actions 运行。图表绘制所选工作负载的全部实测部署：X 轴可选单条视频延迟或每个部署的 GPU 数（见 X-axis metric 一节），所有部署生成的视频时长和帧率相同时，延迟坐标轴的标题会注明这两项；

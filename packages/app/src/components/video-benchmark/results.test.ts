@@ -262,7 +262,7 @@ describe('VideoGenX results contract', () => {
 
   it('prefers an approved cohort but permits explicit or fallback diagnostic-only selection', () => {
     const identity = JSON.parse(eligible.workloadKey!);
-    identity.plan.generation.frame_count = 124;
+    identity.plan.generation.num_inference_steps += 1;
     const named = {
       ...eligible,
       id: 'diagnostic:c1',
@@ -312,6 +312,36 @@ describe('VideoGenX results contract', () => {
       { workloadKey: null },
     ])
       expect(resultProjection([], selection, [{ ...named, ...change }]).overlayCells).toEqual([]);
+  });
+
+  it('lists a workload once when a later prompt set supersedes an older one', () => {
+    const identity = JSON.parse(eligible.workloadKey!);
+    identity.plan.cases[0].prompt = 'A potter shapes a clay bowl.';
+    const older = run('older:c1', '100', '2026-11-19T08:00:00Z');
+    const newer = {
+      ...run('newer:c1', '200', '2026-12-01T20:00:00Z'),
+      workloadKey: JSON.stringify(identity),
+    };
+    const shown = resultProjection([older, newer], state());
+    expect(shown.options.workloads).toEqual([
+      { key: newer.id, label: newer.workload, slug: 'minimax-h3' },
+    ]);
+    expect(ids(shown.cells)).toEqual([newer.id]);
+    expect(shown.workloadMix).toEqual([]);
+    // The older prompt set's runs stay under Run date, and its cells never join the newer ones.
+    expect(shown.runs.map((r) => r.id)).toEqual(['100', '200']);
+    const earlier = resultProjection([older, newer], { ...state(), date: '2026-11-19' });
+    expect(ids(earlier.cells)).toEqual([older.id]);
+    expect(earlier.options.workloads.map((workload) => workload.key)).toEqual([older.id]);
+    // A link that names the older prompt set opens the same entry on its latest run.
+    expect(
+      resultProjection([older, newer], { ...state(), workload: older.id }).state.workload,
+    ).toBe(newer.id);
+    // A named run is drawn against its own prompt set only.
+    const named = { ...older, id: 'named:c1', runId: '300', hardwareKey: 'b200' };
+    const overlay = resultProjection([older, newer, named], { ...state(), unofficialRun: '300' });
+    expect(ids(overlay.cells)).toEqual([older.id]);
+    expect(ids(overlay.overlayCells)).toEqual([named.id]);
   });
 
   it('offers a second approved model as a selectable workload and names it by its delivered clip length', () => {

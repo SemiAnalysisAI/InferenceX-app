@@ -444,12 +444,12 @@ function workloadRuns(points: readonly VideoPoint[]): ResultsRun[] {
     .map(([id, observed]) => ({ id, date: observed.slice(0, 10) }));
 }
 
-/** Workload keys, the one most hardware types cover first. */
-function byCoverage(cohort: VideoPoint[]): string[] {
+/** Workloads by `shapeOf`, the one most hardware types cover first. */
+function byCoverage(cohort: VideoPoint[], shapeOf: (point: VideoPoint) => string): string[] {
   const coverage = new Map<string, Set<string>>();
   for (const p of cohort)
-    coverage.set(p.workloadKey!, (coverage.get(p.workloadKey!) ?? new Set()).add(p.hardwareKey!));
-  return [...coverage].toSorted((a, b) => b[1].size - a[1].size).map(([key]) => key);
+    coverage.set(shapeOf(p), (coverage.get(shapeOf(p)) ?? new Set()).add(p.hardwareKey!));
+  return [...coverage].toSorted((a, b) => b[1].size - a[1].size).map(([shape]) => shape);
 }
 
 export function resultProjection(
@@ -473,16 +473,33 @@ export function resultProjection(
   const metadata = available.map(resultMetadata);
   // Share a model slug or a source point ID, not the canonical JSON containing every prompt and seed.
   // Comparison still uses the complete canonical identity after resolving the selector.
-  const workloads = new Map<string, { key: string; label: string; model: string; slug: string }>();
+  const workloads = new Map<
+    string,
+    { key: string; label: string; model: string; slug: string; shape: string }
+  >();
   for (const point of available)
-    if (!workloads.has(point.workloadKey!))
+    if (!workloads.has(point.workloadKey!)) {
+      // The plan's model, as the workload selector names it.
+      const { model } = resultMetadata(point);
       workloads.set(point.workloadKey!, {
         key: point.id,
         label: point.workload,
-        model: point.model,
-        // The plan's model, as the workload selector names it.
-        slug: modelSlug(resultMetadata(point).model),
+        model,
+        slug: modelSlug(model),
+        // The fields the menu label prints, apart from either language's wording.
+        shape: workloadSummary(point, { stepsUnit: '', clipLength: JSON.stringify }),
       });
+    }
+  // A workload is what its summary names. Identities the summary cannot tell apart, such as a
+  // later prompt set, are versions of one workload, and the run in view decides which one shows.
+  const shapeOf = (p: VideoPoint) => workloads.get(p.workloadKey!)!.shape;
+  // Each workload's newest version: its latest approved observation, else a named run's.
+  const newest = new Map<string, VideoPoint>();
+  for (const point of available) {
+    const kept = newest.get(shapeOf(point));
+    if (!kept || (approvedIds.has(point.id) && (point.observedAt ?? '') > (kept.observedAt ?? '')))
+      newest.set(shapeOf(point), point);
+  }
   const matchesWorkload = (p: VideoPoint) => {
     const m = resultMetadata(p);
     return (
@@ -499,22 +516,23 @@ export function resultProjection(
   // cells. Otherwise picking an engine could move the page to a workload that lacks the others.
   const candidates = qualified.filter(matchesWorkload);
   const namedCandidates = named.filter(matchesWorkload);
-  const preferred = byCoverage(candidates.length > 0 ? candidates : namedCandidates)[0] ?? null;
+  const preferred =
+    byCoverage(candidates.length > 0 ? candidates : namedCandidates, shapeOf)[0] ?? null;
   const matches = candidates.filter(matchesEngine);
   const namedMatches = namedCandidates.filter(matchesEngine);
   // A model slug is the readable selector of that model's best-covered official workload. It
   // ignores the filters, so a link keeps its workload when they change. Every other workload,
   // including one only a named run publishes, shares a point ID.
-  const ranked = byCoverage(qualified);
-  const slugged = (slug: string) => ranked.find((key) => workloads.get(key)!.slug === slug) ?? null;
-  const workloadKey =
-    state.workload === null
-      ? preferred
-      : (available.find((point) => point.id === state.workload)?.workloadKey ??
-        slugged(state.workload));
+  const ranked = byCoverage(qualified, shapeOf);
+  const slugged = (slug: string) =>
+    ranked.find((shape) => workloads.get(newest.get(shape)!.workloadKey!)!.slug === slug) ?? null;
+  const picked = available.find((point) => point.id === state.workload);
+  const shape =
+    state.workload === null ? preferred : picked ? shapeOf(picked) : slugged(state.workload);
+  const inShape = (p: VideoPoint) => shapeOf(p) === shape;
   // Precision narrows the workload's cells as AgentX's selector does, never which workload is
   // selected: BF16 unless the reader picks, plus a named run's own precisions so it still shows.
-  const workloadCells = available.filter((p) => p.workloadKey === workloadKey);
+  const workloadCells = available.filter(inShape);
   const availablePrecisions = values(workloadCells.map(precisionOf)).toSorted(comparePrecisions);
   const precisions = resolveEffectivePrecisions({
     selectedPrecisions: state.precisions,
@@ -528,16 +546,36 @@ export function resultProjection(
         disagg: false,
       })),
     ),
-    unofficialPrecisions: named.filter((p) => p.workloadKey === workloadKey).map(precisionOf),
+    unofficialPrecisions: named.filter(inShape).map(precisionOf),
     explicit: state.precisions.length > 0,
     modelDefaultPrecisions: [REFERENCE_PRECISION],
   });
   const matchesPrecision = (p: VideoPoint) => precisions.includes(precisionOf(p));
+  // A named run is compared with its own version only, so it also fixes the runs on offer.
+  const namedKey = named.find(inShape)?.workloadKey;
   const official = matches.filter(
-    (p) => p.workloadKey === workloadKey && p.runId !== state.unofficialRun && matchesPrecision(p),
+    (p) =>
+      inShape(p) &&
+      (namedKey === undefined || p.workloadKey === namedKey) &&
+      p.runId !== state.unofficialRun &&
+      matchesPrecision(p),
   );
+  // Every version's runs, so an older version stays one Run date away.
   const runs = workloadRuns(official);
-  const chipConfigs = [...new Map(official.map((p) => [chipConfigKey(p), p]))]
+  const asOf = state.date === null ? runs : runs.filter((r) => r.date <= state.date!);
+  const day = asOf.at(-1)?.date ?? runs[0]?.date ?? null;
+  const dayRuns = runs.filter((r) => r.date === day);
+  const run = dayRuns.find((r) => r.id === state.run) ?? dayRuns.at(-1) ?? null;
+  const shownRuns = new Set(
+    runs.slice(0, run === null ? 0 : runs.indexOf(run) + 1).map((r) => r.id),
+  );
+  // Cells of two versions never share a chart: the selected run's version is the one in view.
+  const workloadKey =
+    namedKey ??
+    official.find((p) => p.runId === run?.id)?.workloadKey ??
+    (shape === null ? null : newest.get(shape)!.workloadKey!);
+  const inView = official.filter((p) => p.workloadKey === workloadKey);
+  const chipConfigs = [...new Map(inView.map((p) => [chipConfigKey(p), p]))]
     .map(([key, point]) => ({ key, point }))
     .toSorted((a, b) => compareDeployments(a.point, b.point) || a.key.localeCompare(b.key));
   // A key this workload does not offer (an old share link) compares nothing, so the run shows.
@@ -545,7 +583,7 @@ export function resultProjection(
     state.configs.flatMap((key) => chipConfigs.filter((config) => config.key === key)),
   ).map(({ key }) => key);
   const comparedRuns = Map.groupBy(
-    official.filter((p) => {
+    inView.filter((p) => {
       const date = p.observedAt?.slice(0, 10) ?? '';
       return (
         configs.includes(chipConfigKey(p)) &&
@@ -566,23 +604,9 @@ export function resultProjection(
       ),
     ),
   ].map((p) => resultCell(p, state));
-  const asOf = state.date === null ? runs : runs.filter((r) => r.date <= state.date!);
-  const day = asOf.at(-1)?.date ?? runs[0]?.date ?? null;
-  const dayRuns = runs.filter((r) => r.date === day);
-  const run = dayRuns.find((r) => r.id === state.run) ?? dayRuns.at(-1) ?? null;
-  const shownRuns = new Set(
-    runs.slice(0, run === null ? 0 : runs.indexOf(run) + 1).map((r) => r.id),
-  );
-  const common = matches.filter(
-    (p) =>
-      p.workloadKey === workloadKey &&
-      matchesPrecision(p) &&
-      !state.hidden.includes(p.hardwareKey ?? '') &&
-      (p.runId === state.unofficialRun || shownRuns.has(p.runId)),
-  );
-  const cells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
-    resultCell(p, state),
-  );
+  const cells = latest(
+    inView.filter((p) => !state.hidden.includes(p.hardwareKey ?? '') && shownRuns.has(p.runId)),
+  ).map((p) => resultCell(p, state));
   const overlayCells = latest(
     namedMatches.filter(
       (p) =>
@@ -591,12 +615,13 @@ export function resultProjection(
         !state.hidden.includes(p.hardwareKey ?? ''),
     ),
   ).map((p) => resultCell(p, state));
-  // The other workloads' cells; the selected workload's are `cells`.
+  // The other workloads' cells, each at its newest version; the selected workload's are `cells`.
   const workloadMix = latest(
     qualified.filter((point) => {
       const m = resultMetadata(point);
       return (
-        point.workloadKey !== workloadKey &&
+        !inShape(point) &&
+        point.workloadKey === newest.get(shapeOf(point))!.workloadKey &&
         (!state.model || m.model === state.model) &&
         (!state.engine || m.engine === state.engine) &&
         matchesPrecision(point) &&
@@ -638,12 +663,17 @@ export function resultProjection(
       ).toSorted((a, b) => engineSort(a) - engineSort(b)),
       precisions: availablePrecisions,
       dates: values(runs.map((r) => r.date)),
-      workloads: [...workloads]
-        .filter(([, w]) => !state.model || w.model === state.model)
-        .map(([canonical, { key, label, slug }]) => ({
+      // One entry per workload, at the version in view: the selected one's, else its newest.
+      workloads: [...newest]
+        .map(([of, point]) => ({
+          of,
+          ...workloads.get(of === shape ? workloadKey! : point.workloadKey!)!,
+        }))
+        .filter(({ model }) => !state.model || model === state.model)
+        .map(({ of, key, label, slug }) => ({
           key,
           label,
-          ...(slug && slugged(slug) === canonical ? { slug } : {}),
+          ...(slug && slugged(slug) === of ? { slug } : {}),
         })),
     },
     excludedCount: points.length - qualified.length,
