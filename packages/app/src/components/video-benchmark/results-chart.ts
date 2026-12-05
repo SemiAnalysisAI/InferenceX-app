@@ -426,6 +426,10 @@ export function chartedCells(
   );
 }
 
+/** The lower-median latency point: mid-curve, between the efficient end and the fastest. */
+export const lowerMedianLatency = (points: readonly VideoPoint[]) =>
+  points.toSorted((a, b) => a.p50! - b.p50!)[Math.floor((points.length - 1) / 2)];
+
 /**
  * The deployment the clip stage opens on in place of each clip lead: the lower-median latency
  * point of the lead's frontier, so the stage starts mid-curve (B200's 4 GPUs among 1, 2, 4 and 8)
@@ -441,8 +445,7 @@ export function stageOpenings(
     const key = seriesKey({ point: lead, overlay: lead.runId === namedRun });
     const frontier = (series.find((item) => !item.twin && item.key === key)?.frontier ?? [])
       .map(({ cell }) => cell.point)
-      .filter((point) => point.p50 !== null && !isQueueing(point))
-      .toSorted((a, b) => a.p50! - b.p50!);
-    return frontier[Math.floor((frontier.length - 1) / 2)] ?? lead;
+      .filter((point) => point.p50 !== null && !isQueueing(point));
+    return lowerMedianLatency(frontier) ?? lead;
   });
 }

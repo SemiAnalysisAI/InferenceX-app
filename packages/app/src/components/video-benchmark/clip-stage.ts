@@ -4,7 +4,7 @@ import type { VideoPoint } from './metrics';
 import { isLossy } from './optimizations';
 import { RESULTS_HARDWARE } from './points';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
-import { resultsPointKey } from './results-chart';
+import { lowerMedianLatency, resultsPointKey } from './results-chart';
 import { resultsClipGroups, type ResultsClipGroup, type ResultsClipSide } from './results-clips';
 
 /** Ways the comparison stage shows its two clips; Wipe is the default and is omitted from the URL. */
@@ -289,14 +289,7 @@ export function compareConfigs(
     drawn.filter((p) => isLossy(p) && playable(p)),
     (p) => configId(p, namedRun),
   );
-  return [
-    ...openings,
-    ...otherPrecisions,
-    ...[...lossy.values()].map((config) => {
-      const byLatency = config.toSorted((a, b) => a.p50! - b.p50!);
-      return byLatency[Math.floor((byLatency.length - 1) / 2)];
-    }),
-  ];
+  return [...openings, ...otherPrecisions, ...[...lossy.values()].map(lowerMedianLatency)];
 }
 
 /** The subject's speed against its pair, rounded to the two decimals the readout shows. */
