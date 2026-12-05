@@ -17,7 +17,7 @@ import {
 } from './comparison';
 import { layoutLabel } from './deployment';
 import { engineLabel } from './engines';
-import { compareLower, cost as dollars, reading, type Comparison } from './format';
+import { compareLower, cost as dollars, figures, reading, type Comparison } from './format';
 import type { VideoPoint } from './metrics';
 import { lossyLabel, optimizationsOf } from './optimizations';
 import { precisionTag, type ResultCell } from './results';
@@ -347,7 +347,7 @@ export interface ReadoutSide {
   clip: ResultsClip | null | undefined;
   cost?: ResultCell['cost'];
   /** "B200 · 4 GPU · FP8", which tells two deployments of one hardware apart. */
-  label?: string;
+  label: string;
   /** The side's published read, for its settings and request records; undefined while in flight. */
   side?: ResultsClipSide | null;
 }
@@ -470,24 +470,15 @@ function cell(
     const subject = reading(a.point?.p50);
     const pair = reading(b.point?.p50);
     const notes: string[] = [];
-    const used = comparison && {
-      a: reading(comparison.gpuSecondsPerClip.candidate),
-      b: reading(comparison.gpuSecondsPerClip.baseline),
-    };
-    if (
-      comparison?.scalingEfficiency &&
-      used?.a &&
-      used.b &&
-      a.point?.participating &&
-      b.point?.participating
-    )
+    // A scaling efficiency is formed only from both sides' GPU counts and GPU-seconds per clip.
+    if (comparison?.scalingEfficiency)
       notes.push(
         s.scaling(
           Math.round(comparison.scalingEfficiency * 100),
-          b.point.participating,
-          a.point.participating,
-          used.a,
-          used.b,
+          b.point!.participating!,
+          a.point!.participating!,
+          figures(comparison.gpuSecondsPerClip.candidate!),
+          figures(comparison.gpuSecondsPerClip.baseline!),
         ),
       );
     // Total time over valid clips is what the cost is built from, so a different ratio is said.
@@ -590,7 +581,7 @@ function populationLine(a: ReadoutSide, b: ReadoutSide | null, s: Strings): stri
     { side: b, point: b.point, counts: pair },
   ].map(
     ({ side, point, counts }) =>
-      `${side.label ?? side.name}${s.colon}${clipCounts(counts, s)}${sameLoad ? '' : load(point)}`,
+      `${side.label}${s.colon}${clipCounts(counts, s)}${sameLoad ? '' : load(point)}`,
   );
   return `${sides.join(s.separator)}${sameLoad ? load(a.point) : ''}`;
 }
@@ -608,7 +599,7 @@ function notValidLine(side: ReadoutSide, named: boolean, s: Strings): string | n
       ),
     );
   if (items.length === 0) return null;
-  return `${s.notValid(named ? (side.label ?? side.name) : null)}${s.colon}${items.join(s.separator)}`;
+  return `${s.notValid(named ? side.label : null)}${s.colon}${items.join(s.separator)}`;
 }
 
 /** The conditions that limit the pair, in words; the population line already says an incomplete side. */
@@ -689,8 +680,8 @@ function SettingsDiff({ a, b, s }: { a: ReadoutSide; b: ReadoutSide; s: Strings 
           <thead className="text-muted-foreground">
             <tr>
               <th className="pr-6 font-medium">{s.setting}</th>
-              <th className="pr-6 font-medium">{b.label ?? b.name}</th>
-              <th className="font-medium">{a.label ?? a.name}</th>
+              <th className="pr-6 font-medium">{b.label}</th>
+              <th className="font-medium">{a.label}</th>
             </tr>
           </thead>
           <tbody>
@@ -755,24 +746,24 @@ export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutP
       : pair;
   // Two deployments of one GPU would both read "B200" in a cell, so there the pair goes by its identity.
   const b =
-    kind === 'deployment' && official.name === a.name && pair.label
+    kind === 'deployment' && official.name === a.name
       ? { ...official, name: pair.label }
       : official;
-  const deployments = kind === 'deployment' && a.point && pair.point;
-  const comparison = deployments
-    ? comparePoints({ point: pair.point!, cost: pair.cost }, { point: a.point!, cost: a.cost })
-    : null;
+  const comparison =
+    kind === 'deployment' && a.point && pair.point
+      ? comparePoints({ point: pair.point, cost: pair.cost }, { point: a.point, cost: a.cost })
+      : null;
   const cells = ROWS[kind].map((metric) => cell(metric, kind, a, b, s, comparison));
-  const names = { candidate: a.label ?? a.name, baseline: pair.label ?? pair.name };
+  const names = { candidate: a.label, baseline: pair.label };
   const limits = comparison
     ? [
         ...(comparison.comparable ? [] : [s.limits.workload]),
         ...comparison.limits.flatMap((limit) => limitWords(limit, names, locale) ?? []),
       ]
     : [];
-  const population = populationLine(a, deployments ? pair : null, s);
-  const notValid = [a, ...(deployments ? [pair] : [])].flatMap(
-    (side) => notValidLine(side, Boolean(deployments), s) ?? [],
+  const population = populationLine(a, comparison ? pair : null, s);
+  const notValid = [a, ...(comparison ? [pair] : [])].flatMap(
+    (side) => notValidLine(side, comparison !== null, s) ?? [],
   );
   return (
     <section
@@ -867,7 +858,7 @@ export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutP
           </div>
         ))}
       </dl>
-      {deployments && <SettingsDiff a={a} b={pair} s={s} />}
+      {comparison && <SettingsDiff a={a} b={pair} s={s} />}
     </section>
   );
 }
