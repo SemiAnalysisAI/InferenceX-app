@@ -26,21 +26,25 @@ export interface ScalingLine<T> {
 
 /**
  * One plotted line (a hardware's cells of one engine, precision and workload) as strong
- * scaling of a single request: every larger GPU count against the smallest measured one,
- * its faster layout when two share that count. Null unless two GPU counts were measured.
+ * scaling of a single request: every larger GPU count against the smallest measured one.
+ * Where two layouts share a GPU count, the faster one stands for it. Null unless two GPU
+ * counts were measured.
  */
 export function scalingLine<T extends ScalingCell>(
   cells: readonly T[],
   basis: CostBasis,
 ): ScalingLine<T> | null {
-  const [baseline, ...rest] = cells
-    .filter(({ point }) => positive(point.participating))
-    .toSorted(
-      (a, b) =>
-        a.point.participating! - b.point.participating! ||
-        (a.point.p50 ?? Infinity) - (b.point.p50 ?? Infinity),
-    );
-  const larger = rest.filter((cell) => cell.point.participating! > baseline.point.participating!);
+  const byCount = Map.groupBy(
+    cells
+      .filter(({ point }) => positive(point.participating))
+      .toSorted(
+        (a, b) =>
+          a.point.participating! - b.point.participating! ||
+          (a.point.p50 ?? Infinity) - (b.point.p50 ?? Infinity),
+      ),
+    ({ point }) => point.participating,
+  );
+  const [baseline, ...larger] = [...byCount.values()].map(([fastest]) => fastest);
   if (larger.length === 0) return null;
   const cost = (cell: T) => cell.cost[basis]?.perVideo ?? null;
   return {

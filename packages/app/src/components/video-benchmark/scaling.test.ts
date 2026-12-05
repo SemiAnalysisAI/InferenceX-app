@@ -54,12 +54,13 @@ describe('scalingLine', () => {
     ).toBeNull();
   });
 
-  it('takes the faster layout as the baseline when two share the smallest count', () => {
+  it('lets the faster layout stand for a GPU count two layouts share, at the baseline and above it', () => {
     const slow = cell(2, 220, 4400, 0.14),
-      fast = cell(2, 200, 4000, 0.13);
-    const line = scalingLine([slow, fast, cell(4, 110, 2200, 0.143)], 'participating')!;
+      fast = cell(2, 200, 4000, 0.13),
+      four = cell(4, 110, 2200, 0.143);
+    const line = scalingLine([slow, fast, cell(4, 120, 2400, 0.15), four], 'participating')!;
     expect(line.baseline).toBe(fast);
-    expect(line.steps).toHaveLength(1);
+    expect(line.steps.map((step) => step.cell)).toEqual([four]);
   });
 
   it('leaves a relative cost null when either cost could not be modelled', () => {
