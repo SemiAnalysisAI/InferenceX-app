@@ -80,7 +80,6 @@ import {
 import { optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingLine } from './scaling';
 import VideoDeploymentDetail from './VideoDeploymentDetail';
-import VideoFitMatrix from './VideoFitMatrix';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
 import VideoResultsClips from './VideoResultsClips';
@@ -175,7 +174,7 @@ const STRINGS = {
       'Latency runs from request submit to downloaded media.',
       'Power is GPU-board power of the participating GPUs only. Host, chassis and facility power are excluded.',
       'TCO is modelled from registry $/GPU-hr and measured output, for both participating and allocated GPUs. It is not a measurement or an API bill.',
-      "GPU memory is the peak one engine process reports, shown under View telemetry and in Does It Fit? against one card's memory for runs whose engine reported it. It is not a per-GPU maximum and not independently measured.",
+      "GPU memory is the peak one engine process reports, shown under View telemetry against one card's memory for runs whose engine reported it. It is not a per-GPU maximum and not independently measured.",
     ],
     notMeasured:
       "Not measured yet: host memory, per-GPU peak memory, SSIM, VBench, CLIP and VLM quality, sustained load, LoRA switch time and best topology per GPU count. A deployment's telemetry shows its first clip after load, and server start time and engine-reported stage timing only for runs that recorded them.",
@@ -269,7 +268,7 @@ const STRINGS = {
       '延迟从提交请求开始计算，到下载完生成的媒体为止。',
       '功率仅统计参与计算的 GPU 板卡，不含主机、机箱和设施功耗。',
       'TCO 根据硬件注册表中的 $/GPU-hr 和实测产出估算，同时给出参与计算和分配的 GPU 两种口径；它不是实测值，也不是 API 账单。',
-      'GPU 显存是引擎单个进程上报的峰值；引擎上报了该值的运行，可在“查看遥测”和“显存够用吗？”中对照单张 GPU 的显存容量查看。它不是各 GPU 中的最大值，也未经独立测量。',
+      'GPU 显存是引擎单个进程上报的峰值；引擎上报了该值的运行，可在“查看遥测”中对照单张 GPU 的显存容量查看。它不是各 GPU 中的最大值，也未经独立测量。',
     ],
     notMeasured:
       '尚未测量：主机内存、各 GPU 的峰值显存、SSIM、VBench、CLIP 与 VLM 质量评估、持续负载、LoRA 切换时间，以及各 GPU 数量下的最优拓扑。部署的遥测中会显示加载后首条视频的耗时；服务启动耗时和引擎上报的阶段耗时仅在记录了这些数据的运行中显示。',
@@ -1416,7 +1415,6 @@ export default function VideoDashboard({
               </section>
             </Card>
           )}
-          <VideoFitMatrix points={points} />
           <footer className="flex flex-wrap justify-end gap-x-4 gap-y-1 border-t pt-4 text-xs text-muted-foreground">
             <a
               className="text-brand-fill hover:underline"

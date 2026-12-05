@@ -728,45 +728,6 @@ describe('VideoGenX Results', () => {
     );
   });
 
-  it('reads peaks for the fit matrix only once it is opened, and tells measured from predicted', async () => {
-    const read = Promise.withResolvers<void>();
-    await mount({
-      edit: (observation) => {
-        if (observation.hardware.includes('B200'))
-          observation.server = { tp: 1, ulysses: 4, attention: null };
-      },
-      editPage: (page) => {
-        const { saved, url } = receiptOf(page, 'B200');
-        // The peak of Wan2.2 on one B200 (run 43669876970), in MB.
-        const run = saved.sources[0].documents.find(
-          ([path]) => path === 'gpu/c1/baseline/run.json',
-        )![1] as unknown as { records: { provider_metrics: { peak_memory_mb: number } }[] };
-        for (const record of run.records) record.provider_metrics = { peak_memory_mb: 70398 };
-        intercept('GET', url, () => read.promise.then(() => ({ body: saved })));
-      },
-    });
-    const matrix = get<HTMLDetailsElement>('[data-testid="video-results-fit-matrix"]');
-    const cells = () => $$('td', matrix).map((cell) => cell.textContent);
-    await eventually(() => expect(points()).toHaveLength(3));
-    expect(cells()).toEqual([]);
-    matrix.open = true;
-    dispatch(matrix, new Event('toggle'));
-    // While the reads are out, the cards are named and every cell holds its place.
-    await eventually(() => expect($$('td [data-slot="skeleton"]', matrix)).toHaveLength(5));
-    expect($$('thead th', matrix).map((th) => th.textContent)).toContain('B200180 GB');
-    expect(get('[role="status"]', matrix).textContent).toContain('Reading peak memory');
-    read.resolve();
-    await eventually(() =>
-      expect(cells()).toEqual([
-        'B200 · 180 GB70.4 GB · 39%Measured · 4 GPU',
-        'H200 · 141 GBRan only with weights split across 2 GPUsMeasured · TP2 · peak not recorded',
-        'H100 · 80 GBRan only with weights split across 2 GPUsMeasured · TP2 · peak not recorded',
-        'RTX 5090 · 32 GBNot run · predicted not to fitneeds about 70.4 GB, as measured on B200 (4 GPU)',
-        'RTX 4090 · 24 GBNot run · predicted not to fitneeds about 70.4 GB, as measured on B200 (4 GPU)',
-      ]),
-    );
-  });
-
   it('shows the first clip and where the time goes, with engine stages only for a run that recorded them', async () => {
     const { document, restore } = await mountWithReceipt();
     const time = '[data-testid="results-detail-time"]';

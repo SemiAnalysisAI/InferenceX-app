@@ -19,7 +19,7 @@ export interface PublishedCell {
  * manifest SHA the point id names. Null when the artifact does not publish that cell; throws when
  * the read fails.
  */
-export async function readPublishedCell(
+async function readPublishedCell(
   point: CellPoint,
   unofficialRun: string | null,
   signal: AbortSignal,
