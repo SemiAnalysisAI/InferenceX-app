@@ -26,7 +26,7 @@ import { ActiveQuickFilters } from './ActiveQuickFilters';
 import { QuickFiltersDialog } from './QuickFiltersDialog';
 
 const availableQuickFilters: QuickFilters = {
-  vendors: ['NVIDIA', 'AMD', 'Google'],
+  vendors: ['NVIDIA', 'AMD', 'Google', 'AWS'],
   frameworks: ['vllm', 'sglang'],
   deployment: ['single-node', 'multi-node', 'disagg'],
   spec: ['mtp', 'stp'],
@@ -151,7 +151,10 @@ describe('QuickFiltersDialog', () => {
     );
     const options = testId('quick-filter-vendor-options');
     expect(options.getAttribute('role')).toBe('group');
-    expect($$('button', options)).toHaveLength(3);
+    expect($$('button', options)).toHaveLength(4);
+    const aws = testId('quick-filter-vendor-AWS') as HTMLButtonElement;
+    expect(aws.textContent).toBe('AWS');
+    expect(aws.disabled).toBe(false);
     expect(testId('quick-filter-vendor-AMD').getAttribute('aria-pressed')).toBe('true');
     const google = testId('quick-filter-vendor-Google') as HTMLButtonElement;
     expect(google.getAttribute('aria-pressed')).toBe('false');
