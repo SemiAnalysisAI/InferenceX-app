@@ -1333,6 +1333,7 @@ export default function VideoDashboard({
                     engines={engineTable.engines}
                     rows={engineTable.rows.filter((row) => !hidden.has(row.hardwareKey))}
                     basis={state.costBasis}
+                    phone={phone}
                     colorFor={colorFor}
                   />
                   <div className="mt-3">{costContext}</div>
@@ -1343,6 +1344,7 @@ export default function VideoDashboard({
                   <VideoScalingTable
                     lines={scaling.filter(({ series }) => !hidden.has(series.hardwareKey))}
                     basis={state.costBasis}
+                    phone={phone}
                     colorFor={colorFor}
                   />
                   <div className="mt-3">{costContext}</div>

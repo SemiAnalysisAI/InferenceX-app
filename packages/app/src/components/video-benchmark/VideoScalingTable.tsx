@@ -11,6 +11,7 @@ import type { ResultCell } from './results';
 import { RESULTS_X_METRICS, type CostBasis, type ResultsChartSeries } from './results-chart';
 import type { ScalingLine, ScalingStep } from './scaling';
 import { STRINGS as CHART_STRINGS, namedPrecision, pillText } from './VideoResultsChart';
+import VideoRowList from './VideoRowList';
 
 const STRINGS = {
   en: {
@@ -70,10 +71,13 @@ function signedPercent(ratio: number): string {
 export default function VideoScalingTable({
   lines,
   basis,
+  phone,
   colorFor,
 }: {
   lines: readonly ScalingSeries[];
   basis: CostBasis;
+  /** A phone lists the rows, because seven columns do not fit its width. */
+  phone: boolean;
   colorFor: (hardwareKey: string) => string;
 }) {
   const locale = useLocale();
@@ -123,7 +127,7 @@ export default function VideoScalingTable({
               />
               {chip(row)}
             </span>
-            {/* A phone pins this column, so the row keeps its GPU count while the rest scrolls. */}
+            {/* A phone's row is headed by this column, so it carries the GPU count there. */}
             <span className="block text-xs font-normal md:hidden">{layout(row)}</span>
           </>
         ),
@@ -194,7 +198,7 @@ export default function VideoScalingTable({
           <span className="whitespace-nowrap">
             {cost(cell.cost[basis]?.perVideo) ?? '—'}
             {/* Held on the baseline row too, so the dollar figures stay in one column. */}
-            <span className="inline-block w-12">
+            <span className="inline-block w-12 text-right">
               {typeof step?.relativeCost === 'number' && signedPercent(step.relativeCost)}
             </span>
           </span>
@@ -206,14 +210,23 @@ export default function VideoScalingTable({
 
   return (
     <>
-      <DataTable
-        data={rows}
-        columns={columns}
-        searchable={false}
-        paginated={false}
-        testId="video-results-scaling"
-        analyticsPrefix="video_results_scaling"
-      />
+      {phone ? (
+        <VideoRowList
+          data={rows}
+          columns={columns}
+          wide={s.speedup}
+          testId="video-results-scaling"
+        />
+      ) : (
+        <DataTable
+          data={rows}
+          columns={columns}
+          searchable={false}
+          paginated={false}
+          testId="video-results-scaling"
+          analyticsPrefix="video_results_scaling"
+        />
+      )}
       <div
         className="mt-3 space-y-1 text-xs text-muted-foreground"
         data-testid="video-results-scaling-note"

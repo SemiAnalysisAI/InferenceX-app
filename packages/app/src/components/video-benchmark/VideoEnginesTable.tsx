@@ -11,6 +11,7 @@ import { hardwareLabel } from './hardware';
 import type { ResultCell } from './results';
 import type { CostBasis } from './results-chart';
 import { STRINGS as CHART_STRINGS, namedPrecision } from './VideoResultsChart';
+import VideoRowList from './VideoRowList';
 
 const STRINGS = {
   en: {
@@ -70,11 +71,14 @@ export default function VideoEnginesTable({
   engines,
   rows,
   basis,
+  phone,
   colorFor,
 }: {
   engines: readonly string[];
   rows: Row[];
   basis: CostBasis;
+  /** A phone lists the rows, because two engines beside the chip do not fit its width. */
+  phone: boolean;
   colorFor: (hardwareKey: string) => string;
 }) {
   const locale = useLocale();
@@ -121,7 +125,7 @@ export default function VideoEnginesTable({
               />
               {chip(row)}
             </span>
-            {/* A phone pins this column, so the row keeps its GPU count and verdict while the rest scrolls. */}
+            {/* A phone's row is headed by this column, so it carries the GPU count and verdict there. */}
             <span className="block text-xs font-normal md:hidden">
               {s.gpus(row.gpus)}
               <span className="block">{difference(row)}</span>
@@ -195,14 +199,18 @@ export default function VideoEnginesTable({
 
   return (
     <>
-      <DataTable
-        data={rows}
-        columns={columns}
-        searchable={false}
-        paginated={false}
-        testId="video-results-engines"
-        analyticsPrefix="video_results_engines"
-      />
+      {phone ? (
+        <VideoRowList data={rows} columns={columns} testId="video-results-engines" />
+      ) : (
+        <DataTable
+          data={rows}
+          columns={columns}
+          searchable={false}
+          paginated={false}
+          testId="video-results-engines"
+          analyticsPrefix="video_results_engines"
+        />
+      )}
       {rows.some((row) => row.behind) && (
         <p className="mt-3 text-xs text-muted-foreground" data-testid="video-results-engines-note">
           {s.bestNote}
