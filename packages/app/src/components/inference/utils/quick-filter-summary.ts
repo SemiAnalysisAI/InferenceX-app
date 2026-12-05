@@ -1,5 +1,5 @@
 import type { QuickFilters } from '../types';
-import { FRAMEWORK_FAMILIES } from './quickFilters';
+import { FRAMEWORK_FAMILIES, vendorFilterLabel } from './quickFilters';
 import { topologyLabel } from './topology-filter';
 
 const LABELS = {
@@ -17,7 +17,6 @@ const LABELS = {
     legacy: 'Historical',
     mtp: 'MTP',
     stp: 'STP',
-    AWS: 'Amazon',
   },
   zh: {
     vendors: '厂商',
@@ -33,7 +32,6 @@ const LABELS = {
     legacy: '历史测量',
     mtp: 'MTP',
     stp: 'STP',
-    AWS: 'Amazon',
   },
 } as const;
 
@@ -48,9 +46,11 @@ export function quickFilterSummary(filters: QuickFilters, locale: 'en' | 'zh', a
       label:
         category === 'topologies'
           ? topologyLabel(value, locale)
-          : category === 'frameworks'
-            ? (FRAMEWORK_FAMILIES.find((family) => family.key === value)?.label ?? value)
-            : (labels[value as keyof typeof labels] ?? value),
+          : category === 'vendors'
+            ? vendorFilterLabel(value)
+            : category === 'frameworks'
+              ? (FRAMEWORK_FAMILIES.find((family) => family.key === value)?.label ?? value)
+              : (labels[value as keyof typeof labels] ?? value),
     }));
   });
 }
