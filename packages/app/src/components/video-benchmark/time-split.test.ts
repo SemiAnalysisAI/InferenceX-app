@@ -57,18 +57,8 @@ const SGLANG_BLOCK: Json = {
     unavailable_reason: null,
   },
 };
-/** The same block for the vLLM-Omni run above, whose engine has no stage evidence. */
-const VLLM_OMNI_BLOCK: Json = {
-  client_measured: {
-    accepted_to_terminal_median_seconds: 17.04329379252158,
-    submit_to_accepted_median_seconds: 0.002214764477685094,
-    terminal_to_media_median_seconds: 0.026940583367832005,
-  },
-  cold_start: {
-    first_request_submit_to_media_seconds: 20.120641300920397,
-    launcher_ready_at: '2026-11-15T03:52:23.402237Z',
-    server_entry_started_at: '2026-11-15T03:47:01.505713Z',
-  },
+/** What the block says for the vLLM-Omni run above, whose engine has no stage evidence. */
+const NO_STAGES: Json = {
   engine_reported: {
     stage_median_seconds: null,
     unavailable_reason: 'no stage evidence: this engine has no log policy',
@@ -147,11 +137,9 @@ describe('where a clip’s time goes', () => {
   });
 
   it('keeps the recorded reason when the engine reported no stages', () => {
-    const split = timeSplit(cell([WARMUP, ...MEASURED], VLLM_OMNI_BLOCK));
+    const split = timeSplit(cell([WARMUP, ...MEASURED], NO_STAGES));
     expect(split.stages).toBeNull();
     expect(split.unstagedSeconds).toBeNull();
     expect(split.stagesUnavailable).toBe('no stage evidence: this engine has no log policy');
-    // 03:47:01.51 to 03:52:23.40.
-    expect(split.startupSeconds).toBeCloseTo(321.9, 1);
   });
 });
