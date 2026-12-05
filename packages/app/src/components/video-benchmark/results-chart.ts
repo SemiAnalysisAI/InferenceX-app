@@ -26,14 +26,6 @@ const ELECTRICITY = { en: 'Electricity Only – GPUs You Already Own', zh: '仅�
 export const costTierName = (tier: CostTier, locale: 'en' | 'zh'): string =>
   tier === 'e' ? ELECTRICITY[locale] : costTierOptionLabel(INFERENCE_TIER[tier], locale);
 
-/** What a dollar pays for under each tier, named beside a cost that no metric name qualifies. */
-export const COST_BASIS: Record<CostTier, { en: string; zh: string }> = {
-  h: { en: 'owned-GPU TCO', zh: '自有 GPU TCO' },
-  r: { en: 'GPU rental', zh: 'GPU 租金' },
-  u: { en: 'your GPU rates', zh: '自定义 GPU 价格' },
-  e: { en: 'GPU electricity', zh: 'GPU 电费' },
-};
-
 /** The clip every plotted deployment delivers. */
 export interface ResultsClip {
   /** `frames / fps` to two decimals: 124 frames at 24 fps is 5.17 s, whatever length was requested. */

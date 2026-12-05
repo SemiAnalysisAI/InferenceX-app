@@ -45,7 +45,7 @@ const STRINGS = {
 };
 
 /** A plotted line with every GPU count it measured, as strong scaling of one request. */
-export interface ScalingSeries {
+interface ScalingSeries {
   series: ResultsChartSeries;
   line: ScalingLine<ResultCell>;
 }

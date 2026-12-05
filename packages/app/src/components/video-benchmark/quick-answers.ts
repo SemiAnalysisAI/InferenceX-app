@@ -2,10 +2,10 @@ import { REFERENCE_PRECISION } from './precision';
 import type { ResultsChartPoint, ResultsChartSeries } from './results-chart';
 
 /** Display order. */
-export const QUICK_ANSWER_KINDS = ['fastest', 'cheapest', 'energy'] as const;
+const QUICK_ANSWER_KINDS = ['fastest', 'cheapest', 'energy'] as const;
 export type QuickAnswerKind = (typeof QUICK_ANSWER_KINDS)[number];
 
-export interface QuickAnswer {
+interface QuickAnswer {
   /** Every question this configuration answers. */
   kinds: QuickAnswerKind[];
   series: ResultsChartSeries;
