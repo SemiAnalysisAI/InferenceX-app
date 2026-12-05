@@ -6,7 +6,7 @@ import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deploymen
 import { engineSort } from './engines';
 import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
-import { precisionOf, REFERENCE_PRECISION } from './precision';
+import { leadPrecisionFirst, precisionOf } from './precision';
 import { videosPerGpuHour, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
 
@@ -367,8 +367,7 @@ function bestPerHardware(
     return [...best.values()].map(({ item }) => item);
   };
   const leadFirst = (a: ResultsChartSeries, b: ResultsChartSeries) =>
-    Number(b.precision === REFERENCE_PRECISION) - Number(a.precision === REFERENCE_PRECISION) ||
-    comparePrecisions(a.precision, b.precision);
+    leadPrecisionFirst(a.precision, b.precision);
   return rank(oneEnginePerChannel(rank(series).toSorted(leadFirst), series));
 }
 
