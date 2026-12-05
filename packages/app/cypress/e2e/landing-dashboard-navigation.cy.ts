@@ -34,7 +34,7 @@ function interceptMinimaxM3RubinData(
   });
 }
 
-const TARGET = '/infx/inference/kimi-k31-pro';
+const TARGET = '/infx/inference/deepseek-v41-flash';
 
 describe('Muse Spark Open results', () => {
   beforeEach(() => {
@@ -123,7 +123,7 @@ describe('landing model curation', () => {
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
         cy.get('[data-testid^="compare-agentx-model-"]').should(($links) => {
           expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq(
-            ['kimi-k31-pro', 'deepseek-v41-flash'].map(
+            ['deepseek-v41-flash', 'kimi-k31-pro'].map(
               (slug) => `${prefix}/infx/inference/${slug}`,
             ),
           );
@@ -167,7 +167,7 @@ describe('landing model curation', () => {
           .next('nav')
           .find('[data-testid^="compare-agentx-model-"]')
           .first()
-          .should('have.attr', 'data-testid', 'compare-agentx-model-kimi-k31-pro');
+          .should('have.attr', 'data-testid', 'compare-agentx-model-deepseek-v41-flash');
         cy.get('[data-testid="landing-minimax-m31-flash-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-huawei-results-link"]')
           .find('[data-new-badge="landing-huawei"]')
@@ -220,7 +220,7 @@ describe('landing model curation', () => {
           .next('nav')
           .find('[data-testid^="compare-agentx-model-"]')
           .first()
-          .should('have.attr', 'data-testid', 'compare-agentx-model-kimi-k31-pro');
+          .should('have.attr', 'data-testid', 'compare-agentx-model-deepseek-v41-flash');
       });
 
       cy.visit(`${prefix}/compare`);
@@ -401,7 +401,7 @@ describe('landing → full dashboard navigation', () => {
   it('commits exactly one navigation and one history entry on a cold dashboard load', () => {
     const writes: HistoryWrite[] = [];
 
-    cy.intercept({ url: /\/infx\/inference\/kimi-k31-pro/ }, (req) => {
+    cy.intercept({ url: /\/infx\/inference\/deepseek-v41-flash/ }, (req) => {
       if (req.headers['next-router-prefetch']) {
         req.reply({ statusCode: 404, body: '' });
         return;
