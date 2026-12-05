@@ -155,7 +155,8 @@
 
 @media (forced-colors: active) {
   .inferencex-wave-wordmark,
-  .inferencex-xmas-letter {
+  .inferencex-xmas-letter,
+  .inferencex-xmas-letter:nth-child(even) {
     color: LinkText;
   }
   .inferencex-wave-letter,
