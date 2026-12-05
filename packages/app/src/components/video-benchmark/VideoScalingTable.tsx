@@ -22,11 +22,10 @@ const STRINGS = {
     noSingleGpu: 'no 1-GPU result',
     efficiency: 'Efficiency',
     gpuSeconds: 'GPU-seconds per clip',
-    unrecorded: (times: string) => `+ ×${times} not recorded`,
     replicasNote:
       'Each row is one request split across more GPUs. Running the same GPUs as independent replicas of the baseline is a different trade: cost and latency per clip stay at the baseline’s and only throughput grows.',
     unrecordedNote:
-      'Results record only the tensor-parallel (TP) × Ulysses split. Where it does not multiply to the GPU count, the rest of the layout, such as one guidance pass per GPU, is not recorded, so that step is not pure TP or Ulysses scaling.',
+      'This table shows only the tensor-parallel (TP) × Ulysses split. A split ending in “× …” does not multiply to the GPU count: the rest of the layout, such as one guidance pass per GPU, is in the deployment’s Configuration tab where the run recorded it, so that step is not pure TP or Ulysses scaling.',
   },
   zh: {
     ...CHART_STRINGS.zh,
@@ -37,11 +36,10 @@ const STRINGS = {
     noSingleGpu: '无单 GPU 结果',
     efficiency: '效率',
     gpuSeconds: '每条视频的 GPU 秒数',
-    unrecorded: (times: string) => `+ ×${times} 未记录`,
     replicasNote:
       '每行都是把单个请求拆分到更多 GPU 上。用同样的 GPU 运行多个相互独立的基线副本是另一种取舍：每条视频的成本和延迟与基线相同，只提高吞吐量。',
     unrecordedNote:
-      '结果只记录 tensor parallel (TP) × Ulysses 的拆分。两者乘积不等于 GPU 数时，其余的并行方式（例如每张 GPU 各跑一次 guidance 推理）没有记录，因此这一步并非纯粹的 TP 或 Ulysses 扩展。',
+      '本表只显示 tensor parallel (TP) × Ulysses 的拆分。拆分以“× …”结尾时，两者乘积不等于 GPU 数：其余的并行方式（例如每张 GPU 各跑一次 guidance 推理）若有记录，可在该部署的“配置”标签页查看，因此这一步并非纯粹的 TP 或 Ulysses 扩展。',
   },
 };
 
@@ -97,17 +95,8 @@ export default function VideoScalingTable({
     // Every bar shares one scale, so a 2× step is a quarter the length of an 8× one.
     const widest = Math.max(1, ...rows.map(({ step }) => step?.ideal ?? 1));
     const share = (times: number) => `${(Math.min(times, widest) / widest) * 100}%`;
-    const layout = ({ cell: { point } }: Row) => {
-      const gap = unrecordedParallelism(point);
-      return (
-        <>
-          {layoutLabel(point, locale)}
-          {gap !== null && gap > 1 && (
-            <span className="text-muted-foreground"> {s.unrecorded(figures(gap))}</span>
-          )}
-        </>
-      );
-    };
+    // A split that does not multiply to the GPU count already ends in "× …"; the note below says why.
+    const layout = ({ cell: { point } }: Row) => layoutLabel(point, locale);
     const number = (
       header: string,
       value: (row: Row) => number | null,
