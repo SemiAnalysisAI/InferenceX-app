@@ -1534,8 +1534,10 @@ describe('VideoGenX Results', () => {
     const table = await eventually(() => get('[data-testid="video-results-table"]'));
     const cells = () =>
       tableRows(table).map((row) => [...row.cells].slice(0, -1).map((cell) => cell.textContent));
-    // The chart's axes are not the table's columns, so its title names the model alone.
-    expect(text('#video-results-chart-title')).toBe('MiniMax H3');
+    // The chart's axes are not the table's columns, so its title says what the rows are.
+    expect(text('#video-results-chart-title')).toBe(
+      'MiniMax H3 Deployments the chart’s points, fastest first',
+    );
     // The first row is the fastest deployment, so the quick answers would repeat it.
     expect($('[data-testid="video-results-quick-answers"]')).toBeNull();
     expect($$('thead th', table).map((th) => th.textContent)).toEqual([

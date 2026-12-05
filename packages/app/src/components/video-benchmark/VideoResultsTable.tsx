@@ -52,6 +52,7 @@ export default function VideoResultsTable({
   series,
   state,
   history,
+  phone,
   searchable,
   onOpen,
 }: {
@@ -59,6 +60,8 @@ export default function VideoResultsTable({
   state: ResultsState;
   /** Chip config runs over time, which only their run date tells apart. */
   history: boolean;
+  /** A phone shows the pinned chip and a column or two, never both cost columns under their header. */
+  phone: boolean;
   searchable?: boolean;
   onOpen: (pointKey: string) => void;
 }) {
@@ -185,11 +188,16 @@ export default function VideoResultsTable({
     <DataTable
       data={rows}
       columns={columns}
-      // The $/GPU/hr basis of both costs, named as the cost tier select names it.
-      headerGroups={[
-        { header: '', colSpan: COST_COLUMN },
-        { header: costTierName(state.costTier, locale), colSpan: 2 },
-      ]}
+      // The $/GPU/hr basis of both costs, named as the cost tier select names it. On a phone the
+      // header sits off screen over an empty band, and the price table under the rows names the tier.
+      headerGroups={
+        phone
+          ? undefined
+          : [
+              { header: '', colSpan: COST_COLUMN },
+              { header: costTierName(state.costTier, locale), colSpan: 2 },
+            ]
+      }
       searchable={searchable}
       testId="video-results-table"
       analyticsPrefix="video_results_table"

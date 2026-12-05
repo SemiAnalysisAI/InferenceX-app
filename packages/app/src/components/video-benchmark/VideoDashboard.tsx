@@ -191,6 +191,8 @@ const STRINGS = {
     viewMode: 'View mode',
     chart: 'Chart',
     table: 'Table',
+    tableTitle: 'Deployments',
+    tableBasis: 'the chart’s points, fastest first',
     scaling: 'Scaling',
     scalingTitle: 'Multi-GPU Scaling',
     scalingBasis: 'one request, vs. each chip’s fewest measured GPUs',
@@ -282,6 +284,8 @@ const STRINGS = {
     viewMode: '视图模式',
     chart: '图表',
     table: '表格',
+    tableTitle: '部署一览',
+    tableBasis: '图表中的数据点，从快到慢',
     scaling: '扩展性',
     scalingTitle: '多 GPU 扩展性',
     scalingBasis: '单个请求，对比各芯片实测的最少 GPU 数',
@@ -1345,13 +1349,13 @@ export default function VideoDashboard({
                 </div>
               ) : view === 'table' && !firstLoad ? (
                 <div>
-                  {/* The table's columns name themselves, and its first row is the fastest answer,
-                      so the title names the model alone. */}
-                  <figcaption>{cardHeading()}</figcaption>
+                  {/* Its first row is the fastest answer, so the quick answers stay on the chart. */}
+                  <figcaption>{cardHeading(s.tableTitle, s.tableBasis)}</figcaption>
                   <VideoResultsTable
                     series={drawnSeries}
                     state={state}
                     history={chipHistory}
+                    phone={phone}
                     onOpen={openFromTable}
                   />
                   <div className="mt-3">{costContext}</div>
@@ -1473,6 +1477,7 @@ export default function VideoDashboard({
                 series={plotSeries.filter((item) => item.hardwareKey === pointsHardware)}
                 state={state}
                 history={chipHistory}
+                phone={phone}
                 searchable={false}
                 onOpen={(key) => {
                   setPointsHardware(null);
