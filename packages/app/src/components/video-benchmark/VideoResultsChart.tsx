@@ -11,11 +11,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import {
-  pillObstacles,
-  placeLineLabels,
-  renderLineLabels,
-} from '@/components/inference/ui/line-label-layer';
+import { placeLineLabels, renderLineLabels } from '@/components/inference/ui/line-label-layer';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -42,15 +38,11 @@ import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
 import {
   BADGE_HEIGHT,
-  POINT_LABEL,
+  badgeBox,
   boxesOverlap,
-  coversDot,
   labelShift,
-  markBox,
-  repeatsLabel,
   tapTarget,
   type Box,
-  type Labelled,
 } from './chart-marks';
 import { mayHaveClips, parseStage, writeStage } from './clip-stage';
 import { useStageValue } from './use-stage-value';
@@ -241,8 +233,6 @@ interface PlotPoint extends ResultsChartPoint {
   clips: boolean;
   /** Its series, so hovering one point brings its whole line into focus. */
   series: string;
-  /** Its label names the unit, "1 GPU": the point with the fewest GPUs on its line. */
-  namesUnit: boolean;
 }
 
 /** The pill that names a drawn series at its line end. */
@@ -269,8 +259,6 @@ interface MarkInputs {
   pills: readonly SeriesPill[];
   /** The point whose sheet a touch screen has open. */
   sheet: string | null;
-  /** Every series shows its point labels, not the focus series alone. */
-  labelAll: boolean;
 }
 
 interface PlotSize {
@@ -330,9 +318,6 @@ const FRAME_MS = 20;
 /** Plot width, in px, below which only focus overlay lines get a pill. */
 const NARROW_PLOT = 480;
 
-const inPlot = (at: { x: number; y: number }, size: PlotSize): boolean =>
-  at.x >= 0 && at.x <= size.width && at.y >= 0 && at.y <= size.height;
-
 /** The plot position a point's group was moved to. */
 function pointPosition(node: Element): { x: number; y: number } | null {
   const match = /translate\(\s*(?<x>[-\d.e]+)[\s,]+(?<y>[-\d.e]+)\s*\)/u.exec(
@@ -359,10 +344,10 @@ function textWidth(node: SVGTextElement, size: number, estimate = 0.6): number {
 
 /**
  * Rings and labels the two points the stage plays, names each series at its line end, and
- * places the point labels: every series' GPU counts, or the dates of the focus series (the
- * playing, baseline and hovered ones) on history lines. Pills and badges sit in groups after
- * every point so no point or label covers them, and copy the points' transforms, so this runs
- * after every plot render, zoom frame, pick and hover, never reordering the points themselves.
+ * shows point labels only on the focus series: the playing, baseline and hovered ones. Pills
+ * and badges sit in groups after every point so no point or label covers them, and copy the
+ * points' transforms, so this runs after every plot render, zoom frame, pick and hover,
+ * never reordering the points themselves.
  */
 function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings) {
   root.querySelector(`.${BADGES}`)?.remove();
@@ -466,57 +451,46 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
         .attr('d', `M6 ${BADGE_HEIGHT / 2 - 3} l5 3 l-5 3 z`)
         .attr('fill', readableTextColor(point.color));
     // A point zoomed out of the plot keeps its badge over it, where the plot clips both.
-    const inside = inPlot(at, size);
-    const box = inside
-      ? markBox(at, width, size, { boxes: badges, points: spots, lines })
+    const inPlot = at.x >= 0 && at.x <= size.width && at.y >= 0 && at.y <= size.height;
+    const box = inPlot
+      ? badgeBox(at, width, size, { boxes: badges, points: spots, lines })
       : { x0: at.x - width / 2, x1: at.x + width / 2, y0: at.y - 28, y1: at.y - 12 };
-    if (inside) badges.push(box);
+    if (inPlot) badges.push(box);
     tag.attr('transform', `translate(${box.x0 - at.x},${box.y0 - at.y})`);
   }
 
-  // A point label goes above or below its point, whichever covers less, inside the plot and off
-  // every mark placed before it. The pointer never decides where a GPU count goes, so none moves
-  // on hover.
+  // Point labels: focus series only, kept inside the plot and off the badges and each other.
   const placed: Box[] = [...badges];
-  const drawn: Labelled[] = [];
-  const placeLabel = (node: SVGGElement) => {
+  for (const node of points) {
     const label = node.querySelector<SVGTextElement>('.point-label');
-    if (!label) return;
+    if (!label) continue;
     const point = select<SVGGElement, PlotPoint>(node).datum();
-    const at = places.get(node);
-    // Every series' labels are GPU counts, of which a line's first also names the unit.
-    const says = inputs.labelAll
-      ? String(point.cell.point.participating)
-      : (label.textContent ?? '');
-    let shown =
-      (inputs.labelAll || focus.has(point.series)) &&
-      Boolean(at && inPlot(at, size) && !repeatsLabel(at, says, drawn));
+    const badged = link && (point.key === link.playing || point.key === link.baseline);
+    const at = pointPosition(node);
+    let shown = !badged && focus.has(point.series) && at !== null;
     label.removeAttribute('transform');
     if (shown && at) {
       // Show before measuring: a hidden label has no layout, so it would measure 0.
       label.style.display = '';
       const width = textWidth(label, CHART_TYPE.dataLabel);
-      // A badged point's label stands clear of its ring.
-      const shape = node.dataset.clipRole ? { ...POINT_LABEL, offset: 10 } : POINT_LABEL;
-      const box = markBox(at, width, size, { boxes: placed, points: spots, lines }, shape);
-      // With no free side it is not drawn over another label, a badge, a pill or another point.
-      shown = !placed.some((other) => boxesOverlap(other, box)) && !coversDot(box, at, spots);
+      const shift = labelShift(at.x, width, size.width);
+      const box = {
+        x0: at.x + shift - width / 2,
+        x1: at.x + shift + width / 2,
+        y0: at.y - 18,
+        y1: at.y - 6,
+      };
+      shown = !placed.some((other) => boxesOverlap(other, box));
       if (shown) {
         placed.push(box);
-        drawn.push({ ...at, says });
-        // The label is drawn centred above its point; this moves it to its box.
-        const dx = (box.x0 + box.x1) / 2 - at.x;
-        const dy = box.y0 - (at.y - POINT_LABEL.offset - POINT_LABEL.height);
-        if (dx !== 0 || dy !== 0) label.setAttribute('transform', `translate(${dx},${dy})`);
+        if (shift !== 0) label.setAttribute('transform', `translate(${shift},0)`);
       }
     }
     label.style.display = shown ? '' : 'none';
     node.toggleAttribute('data-labelled', shown);
-  };
-  // The two points the stage plays are labelled first, across from their badges.
-  for (const node of points) if (node.dataset.clipRole) placeLabel(node);
+  }
 
-  // Line labels: the inference chart's pills, clear of the badges and those two labels.
+  // Line labels: the inference chart's pills, clear of the badges and the shown point labels.
   const narrow = size.width < NARROW_PLOT;
   const pills = new Map(inputs.pills.map((pill) => [pill.key, pill]));
   const labelled = select(host as SVGGElement);
@@ -574,11 +548,6 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     },
   );
   labelled.selectAll('.line-label').raise();
-
-  // The other point labels go last, around the pills, as on the inference chart.
-  for (const pill of pillObstacles(labelled, '.line-label'))
-    placed.push({ x0: pill.left, x1: pill.right, y0: pill.top, y1: pill.bottom });
-  for (const node of points) if (!node.dataset.clipRole) placeLabel(node);
 
   // Pulses live inside each point, so a redraw on hover or zoom does not restart them.
   for (const node of points) {
@@ -865,11 +834,8 @@ function ResultsChart({
   );
   const plotted = useMemo<PlotPoint[]>(
     () =>
-      series.flatMap((item) => {
-        const fewest = Math.min(
-          ...item.points.flatMap((point) => point.cell.point.participating ?? []),
-        );
-        return item.points.map((point) => ({
+      series.flatMap((item) =>
+        item.points.map((point) => ({
           ...point,
           precision: item.precision,
           hardwareKey: item.hardwareKey,
@@ -878,9 +844,8 @@ function ResultsChart({
           color: item.overlay ? overlayRunColor(0) : colorFor(item.hardwareKey),
           clips: mayHaveClips(point.cell.point),
           series: item.key,
-          namesUnit: point.cell.point.participating === fewest,
-        }));
-      }),
+        })),
+      ),
     [series, colorFor],
   );
   const better = y.better === 'higher' ? 1 : -1;
@@ -943,15 +908,8 @@ function ResultsChart({
     spotlight: null,
     pills,
     sheet: null,
-    labelAll: history === null,
   });
-  marks.current = {
-    ...marks.current,
-    link: clipLink,
-    pills,
-    sheet: sheetPoint?.key ?? null,
-    labelAll: history === null,
-  };
+  marks.current = { ...marks.current, link: clipLink, pills, sheet: sheetPoint?.key ?? null };
   // On a touch screen a tap opens the sheet of the point `tapTarget` picks; the plot's own
   // handlers, which pin the panel a mouse uses, never see it.
   const openAt = useCallback((clientX: number, clientY: number) => {
@@ -1059,13 +1017,8 @@ function ResultsChart({
           getColor: (point) => point.color,
           getShapeKey: (point) => getShapeKeyForPrecision(point.precision, precisions),
           getOpacity: pointOpacity,
-          // Along a line the counts read "1 GPU", "2", "4", "8", as the inference chart's bare counts.
-          getLabelText: ({ cell, namesUnit }) =>
-            history
-              ? (cell.metadata.date ?? '')
-              : namesUnit || cell.point.participating === null
-                ? s.gpus(cell.point.participating)
-                : String(cell.point.participating),
+          getLabelText: (point) =>
+            history ? (point.cell.metadata.date ?? '') : s.gpus(point.cell.point.participating),
           foreground: 'var(--foreground)',
           hideLabels: !labels || labelsRepeatX,
           dataAttrs: {

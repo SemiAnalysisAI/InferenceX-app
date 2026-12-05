@@ -3,8 +3,6 @@
  * Pure, so the rules the chart draws by can be tested without a browser.
  */
 
-import { POINT_SIZE } from '@/lib/charts/chart-rendering';
-
 /** Inset that keeps a label or badge off the plot edge. */
 const EDGE = 2;
 
@@ -61,17 +59,10 @@ function segmentCrosses(a: Spot, b: Spot, box: Box): boolean {
 
 /** Height of the Playing and Baseline badges. */
 export const BADGE_HEIGHT = 16;
+/** Gap between a point's centre and its badge. */
+const BADGE_OFFSET = 12;
 
-/** A mark's height and the gap between its point's centre and it. */
-interface MarkShape {
-  height: number;
-  offset: number;
-}
-const BADGE: MarkShape = { height: BADGE_HEIGHT, offset: 12 };
-/** One line of data-label text. */
-export const POINT_LABEL: MarkShape = { height: 12, offset: 6 };
-
-/** What a mark should not cover: earlier marks, the points, and the lines. */
+/** What a badge should not cover: earlier badges, the points, and the lines. */
 interface MarkObstacles {
   boxes: readonly Box[];
   points: readonly Spot[];
@@ -81,18 +72,16 @@ interface MarkObstacles {
 /** Half the side of the square a point's mark and its ring take on the plot. */
 const POINT_REACH = 10;
 
-const around = (point: Spot, reach: number): Box => ({
-  x0: point.x - reach,
-  x1: point.x + reach,
-  y0: point.y - reach,
-  y1: point.y + reach,
-});
-
 /** How much of `obstacles` a mark in `box` covers: a box counts most, then a point, then a line. */
 function covered(box: Box, obstacles: MarkObstacles): number {
   const boxes = obstacles.boxes.filter((other) => boxesOverlap(other, box)).length;
   const points = obstacles.points.filter((point) =>
-    boxesOverlap(box, around(point, POINT_REACH)),
+    boxesOverlap(box, {
+      x0: point.x - POINT_REACH,
+      x1: point.x + POINT_REACH,
+      y0: point.y - POINT_REACH,
+      y1: point.y + POINT_REACH,
+    }),
   ).length;
   const lines = obstacles.lines.reduce(
     (sum, line) =>
@@ -103,46 +92,28 @@ function covered(box: Box, obstacles: MarkObstacles): number {
 }
 
 /**
- * A badge, or a point label, for the point at `at`: centred above it and shifted sideways to stay
- * inside the plot. It goes below the point instead when the plot's top edge is in the way, or when
- * it would cover less of `obstacles` there: an earlier mark, another point or a line.
+ * A badge for the point at `at`: centred above it and shifted sideways to stay inside the plot.
+ * It goes below the point instead when the plot's top edge is in the way, or when it would cover
+ * less of `obstacles` there: an earlier badge, another point or a line.
  */
-export function markBox(
+export function badgeBox(
   at: Spot,
   width: number,
   plot: { width: number; height: number },
   obstacles: MarkObstacles,
-  { height, offset }: MarkShape = BADGE,
 ): Box {
   const x0 = at.x - width / 2 + labelShift(at.x, width, plot.width);
-  const above = { x0, x1: x0 + width, y0: at.y - offset - height, y1: at.y - offset };
-  const below = { ...above, y0: at.y + offset, y1: at.y + offset + height };
+  const above = {
+    x0,
+    x1: x0 + width,
+    y0: at.y - BADGE_OFFSET - BADGE_HEIGHT,
+    y1: at.y - BADGE_OFFSET,
+  };
+  const below = { ...above, y0: at.y + BADGE_OFFSET, y1: at.y + BADGE_OFFSET + BADGE_HEIGHT };
   if (above.y0 < EDGE) return below;
   if (below.y1 > plot.height - EDGE) return above;
   return covered(below, obstacles) < covered(above, obstacles) ? below : above;
 }
-
-/** Whether a mark in `box` would lie on the dot of a point other than `own`. */
-export const coversDot = (box: Box, own: Spot, points: readonly Spot[]): boolean =>
-  points.some((point) => point !== own && boxesOverlap(box, around(point, POINT_SIZE)));
-
-/** A point with a drawn label, and what the label says. */
-export interface Labelled extends Spot {
-  says: string;
-}
-
-/**
- * Whether a label would repeat the one on a point its own point touches. Two lines that measured
- * the same GPU count at the same place share one label: the second finds the near side taken and
- * would land across its point, where it reads as another line's.
- */
-export const repeatsLabel = (at: Spot, says: string, drawn: readonly Labelled[]): boolean =>
-  drawn.some(
-    (other) =>
-      other.says === says &&
-      Math.abs(other.x - at.x) <= POINT_REACH &&
-      Math.abs(other.y - at.y) <= POINT_REACH,
-  );
 
 /** How far from a point's centre a finger still picks it, in px: half a 44 px touch target. */
 const TAP_RADIUS = 22;
