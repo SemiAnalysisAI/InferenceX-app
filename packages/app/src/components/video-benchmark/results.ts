@@ -495,9 +495,10 @@ export function resultProjection(
     modelDefaultPrecisions: [REFERENCE_PRECISION],
   });
   const matchesPrecision = (p: VideoPoint) => precisions.includes(precisionOf(p));
-  const official = matches.filter(
-    (p) => p.workloadKey === workloadKey && p.runId !== state.unofficialRun && matchesPrecision(p),
-  );
+  const selected = (p: VideoPoint) => p.workloadKey === workloadKey && matchesPrecision(p);
+  const visible = (p: VideoPoint) => !state.hidden.includes(p.hardwareKey ?? '');
+  const official = matches.filter((p) => selected(p) && p.runId !== state.unofficialRun);
+  const namedSelected = namedMatches.filter(selected);
   const runs = workloadRuns(official);
   const chipConfigs = [...new Map(official.map((p) => [chipConfigKey(p), p]))]
     .map(([key, point]) => ({ key, point }))
@@ -519,14 +520,7 @@ export function resultProjection(
   );
   const history = [
     ...[...comparedRuns.values()].flatMap(latest),
-    ...latest(
-      namedMatches.filter(
-        (p) =>
-          p.workloadKey === workloadKey &&
-          configs.includes(chipConfigKey(p)) &&
-          matchesPrecision(p),
-      ),
-    ),
+    ...latest(namedSelected.filter((p) => configs.includes(chipConfigKey(p)))),
   ].map((p) => resultCell(p, state));
   const asOf = state.date === null ? runs : runs.filter((r) => r.date <= state.date!);
   const day = asOf.at(-1)?.date ?? runs[0]?.date ?? null;
@@ -535,24 +529,10 @@ export function resultProjection(
   const shownRuns = new Set(
     runs.slice(0, run === null ? 0 : runs.indexOf(run) + 1).map((r) => r.id),
   );
-  const common = matches.filter(
-    (p) =>
-      p.workloadKey === workloadKey &&
-      matchesPrecision(p) &&
-      !state.hidden.includes(p.hardwareKey ?? '') &&
-      (p.runId === state.unofficialRun || shownRuns.has(p.runId)),
-  );
-  const cells = latest(common.filter((p) => p.runId !== state.unofficialRun)).map((p) =>
+  const cells = latest(official.filter((p) => visible(p) && shownRuns.has(p.runId))).map((p) =>
     resultCell(p, state),
   );
-  const overlayCells = latest(
-    namedMatches.filter(
-      (p) =>
-        p.workloadKey === workloadKey &&
-        matchesPrecision(p) &&
-        !state.hidden.includes(p.hardwareKey ?? ''),
-    ),
-  ).map((p) => resultCell(p, state));
+  const overlayCells = latest(namedSelected.filter(visible)).map((p) => resultCell(p, state));
   // The other workloads' cells; the selected workload's are `cells`.
   const workloadMix = latest(
     qualified.filter((point) => {
@@ -563,7 +543,7 @@ export function resultProjection(
         (!state.engine || m.engine === state.engine) &&
         matchesPrecision(point) &&
         (state.date === null || day === null || (m.date !== null && m.date <= day)) &&
-        !state.hidden.includes(point.hardwareKey ?? '') &&
+        visible(point) &&
         point.runId !== state.unofficialRun
       );
     }),
