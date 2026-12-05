@@ -865,9 +865,7 @@ export default function VideoResultsClips({
             {/* Capped like the stage below, so the row starts at the picture's left edge. */}
             <div
               className="mx-auto flex w-full flex-wrap items-center gap-2 max-md:order-1"
-              style={{
-                maxWidth: stage.view === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay,
-              }}
+              style={fit}
               data-testid="video-results-compare"
               hidden={blind !== null}
             >

@@ -59,13 +59,6 @@ const STRINGS = {
 
 type Strings = (typeof STRINGS)['en'] | (typeof STRINGS)['zh'];
 
-export interface IntegritySide {
-  /** The side's stage pill: its name and color. */
-  pill: StageClip;
-  /** The side's clip of the shown prompt; the reference and a rerun carry no receipt record. */
-  clip: ResultsClip | null | undefined;
-}
-
 const joined = (parts: ReactNode[], separator: string) =>
   parts.map((part, index) => (
     <Fragment key={index}>
@@ -76,7 +69,6 @@ const joined = (parts: ReactNode[], separator: string) =>
 
 /** What the receipt records for one clip: its format, its checks, then its frame shares. */
 function record(c: ClipIntegrity, s: Strings): ReactNode {
-  const or = (value: string | null, what: string) => value ?? s.missing(what);
   // A share above zero is the one a reader should look at; no check gates it.
   const share = (key: 'blank' | 'frozen' | 'duplicate') => {
     const value = c[key];
@@ -85,9 +77,9 @@ function record(c: ClipIntegrity, s: Strings): ReactNode {
     return value > 0 ? <b className="font-medium text-foreground">{words}</b> : words;
   };
   const format = [
-    or(c.frames === null ? null : s.frames(figures(c.frames)), s.names.frames),
-    or(c.width === null || c.height === null ? null : `${c.width}×${c.height}`, s.names.size),
-    or(c.fps === null ? null : `${figures(c.fps)} fps`, s.names.fps),
+    c.frames === null ? s.missing(s.names.frames) : s.frames(figures(c.frames)),
+    c.width === null || c.height === null ? s.missing(s.names.size) : `${c.width}×${c.height}`,
+    c.fps === null ? s.missing(s.names.fps) : `${figures(c.fps)} fps`,
   ].join(s.comma);
   const checks =
     c.failed.length > 0 ? (
@@ -113,7 +105,12 @@ function record(c: ClipIntegrity, s: Strings): ReactNode {
  * What each staged clip's receipt records about its decoded output, apart from the readout's
  * fidelity and cost cells. A side without a receipt record has no line.
  */
-export default function VideoClipIntegrity({ sides }: { sides: IntegritySide[] }) {
+export default function VideoClipIntegrity({
+  sides,
+}: {
+  /** Each side's stage pill and clip of the shown prompt; the reference and a rerun carry no receipt record. */
+  sides: { pill: StageClip; clip: ResultsClip | null | undefined }[];
+}) {
   const s = STRINGS[useLocale()];
   const recorded = sides.flatMap(({ pill, clip }) =>
     clip?.record.integrity ? [{ pill, integrity: clip.record.integrity }] : [],
