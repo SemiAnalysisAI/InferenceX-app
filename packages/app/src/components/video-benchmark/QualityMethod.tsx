@@ -11,8 +11,7 @@ import { videoQualityGuidePath } from '@/lib/video/quality-guide-path';
 import type { StageCandidate } from './clip-stage';
 import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
-import { referencePsnrRange, showMeTarget, type LossyPair } from './quality-method';
-import { PIXELS_DIFFER } from './VideoClipReadout';
+import { PIXELS_DIFFER, referencePsnrRange, showMeTarget, type LossyPair } from './quality-method';
 
 const STRINGS = {
   en: {

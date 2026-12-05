@@ -16,16 +16,11 @@ import { layoutLabel } from './deployment';
 import { compareLower, cost as dollars, figures, reading, type Comparison } from './format';
 import type { VideoPoint } from './metrics';
 import { lossyLabel, optimizationsOf } from './optimizations';
+import { PIXELS_DIFFER } from './quality-method';
 import { precisionTag, type ResultCell } from './results';
 import type { ResultsClip, ResultsClipSide } from './results-clips';
 import { gpuLayout } from './settings';
 import { SideDot, type StageClip } from './VideoClipStage';
-
-/** Why reference PSNR alone cannot judge a clip; the quality explainer says it too. */
-export const PIXELS_DIFFER = {
-  en: 'Different engines and parallel layouts produce different pixels from the same prompt and seed',
-  zh: '不同引擎或并行配置即使使用相同的 prompt 和 seed，生成的像素也会不同',
-} as const;
 
 /** "29% cheaper than H100", "2.09× the energy of H100": a cost or an energy against the pair's. */
 const versusEn = (c: Comparison, name: string, noun: string, less: string, more: string) =>
