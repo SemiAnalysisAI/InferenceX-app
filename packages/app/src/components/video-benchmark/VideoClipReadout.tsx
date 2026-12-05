@@ -763,7 +763,7 @@ export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutP
       : official;
   const comparison =
     kind === 'deployment' && a.point && pair.point
-      ? comparePoints({ point: pair.point, cost: pair.cost }, { point: a.point, cost: a.cost })
+      ? comparePoints({ point: pair.point }, { point: a.point })
       : null;
   const cells = ROWS[kind].map((metric) => cell(metric, kind, a, b, s, comparison));
   const names = { candidate: a.label, baseline: pair.label };

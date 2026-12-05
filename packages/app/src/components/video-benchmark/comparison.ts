@@ -1,4 +1,3 @@
-import { compareLower, type Comparison } from './format';
 import { clipsPerSecond, positive, wholeGpus, type VideoPoint } from './metrics';
 import type { ResultCell } from './results';
 import type { ResultsEvidence } from './results-evidence';
@@ -102,20 +101,12 @@ export type ComparisonLimit =
 export interface PointComparison {
   /** False when either workload is unknown or the two differ; every ratio is then null. */
   comparable: boolean;
-  medianSpeedup: number | null;
-  /** The same ratio from total wall time over valid clips, which a few slow requests move. */
+  /** The speedup from total wall time over valid clips, which a few slow requests move. */
   meanSpeedup: number | null;
   gpuSecondsPerClip: Record<ComparisonSide, number | null>;
   scalingEfficiency: number | null;
-  /** The candidate's modelled cost on the participating GPUs against the baseline's. */
-  costPerClip: Comparison | null;
-  costPerVideoSecond: Comparison | null;
-  population: Record<ComparisonSide, ComparisonPopulation>;
   limits: ComparisonLimit[];
 }
-
-/** A result cell, or the two parts of one this reads: its point and, where modelled, its cost. */
-export type ComparedCell = Pick<ResultCell, 'point'> & Partial<Pick<ResultCell, 'cost'>>;
 
 export const cellPopulation = ({ point }: Pick<ResultCell, 'point'>): ComparisonPopulation => ({
   scheduled: point.scheduled,
@@ -130,7 +121,10 @@ export const cellPopulation = ({ point }: Pick<ResultCell, 'point'>): Comparison
 const dateOf = (point: VideoPoint) => point.observedAt?.slice(0, 10) || null;
 
 /** One auditable reading of a candidate cell against a baseline cell of the same workload. */
-export function comparePoints(baseline: ComparedCell, candidate: ComparedCell): PointComparison {
+export function comparePoints(
+  baseline: Pick<ResultCell, 'point'>,
+  candidate: Pick<ResultCell, 'point'>,
+): PointComparison {
   const sides = { baseline, candidate };
   const comparable =
     Boolean(baseline.point.workloadKey) &&
@@ -139,10 +133,6 @@ export function comparePoints(baseline: ComparedCell, candidate: ComparedCell): 
   const mean = comparable
     ? over(clipsPerSecond(candidate.point), clipsPerSecond(baseline.point))
     : null;
-  const cost = (key: 'perVideo' | 'perVideoSecond') =>
-    comparable
-      ? compareLower(candidate.cost?.participating?.[key], baseline.cost?.participating?.[key])
-      : null;
   const limits: ComparisonLimit[] = [];
   for (const side of ['baseline', 'candidate'] as const) {
     const { valid, scheduled } = sides[side].point;
@@ -175,16 +165,12 @@ export function comparePoints(baseline: ComparedCell, candidate: ComparedCell): 
       limits.push({ kind: 'power_invalid', side });
   return {
     comparable,
-    medianSpeedup: median,
     meanSpeedup: mean,
     gpuSecondsPerClip: {
       baseline: gpuSecondsPerClip(baseline.point),
       candidate: gpuSecondsPerClip(candidate.point),
     },
     scalingEfficiency: scalingEfficiency(baseline.point, candidate.point),
-    costPerClip: cost('perVideo'),
-    costPerVideoSecond: cost('perVideoSecond'),
-    population: { baseline: cellPopulation(baseline), candidate: cellPopulation(candidate) },
     limits,
   };
 }

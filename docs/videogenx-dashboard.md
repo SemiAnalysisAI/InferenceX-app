@@ -628,7 +628,7 @@ official/unofficial source membership remain unchanged.
 | Chart/Table view, legend points table, Log Scale, High Contrast              | Presentation only; `r_log` and `r_hc` are page state, and the table lists cells the API already returns        |
 | Clip transport, audio source, Difference, case navigation, theme, Share      | Presentation only; published media metadata uses the existing read-only media contract                         |
 | Clip subject, its baseline (any listed deployment) and Swap                  | Presentation only; page state `r_clip`, `r_vs` (a point key; old hardware keys resolve) and `r_swap`           |
-| Readout population, limits, scaling efficiency and total-time speedup        | Presentation only; `comparePoints` derives them from fields the two cells already carry                        |
+| Readout population, limits, scaling efficiency and total-time speedup        | Presentation only; `comparison.ts` derives them from fields the two cells already carry                        |
 | Settings diff and failed-request list                                        | Presentation only; read from the published artifact (`run` + `artifact`) each side already loads               |
 | Phone order, opening pair, stage sentence, prompt strip, point sheet         | Presentation only; `r_sheet` is page state and every figure shown is already in the point's cell               |
 | Number format, readout comparison lines, compact legend, phone label default | Presentation only; rounding and wording of values every cell already carries, no new selector or calculation   |

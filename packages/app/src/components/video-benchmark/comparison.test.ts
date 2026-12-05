@@ -68,19 +68,15 @@ describe('baseline against candidate', () => {
     const candidate = cell({ id: 'sha4:c1', participating: 4, p50: 110, wallSeconds: 2200 });
     const result = comparePoints(baseline, candidate);
     expect(result.comparable).toBe(true);
-    expect(result.medianSpeedup).toBeCloseTo(1.818, 3);
     expect(result.gpuSecondsPerClip).toEqual({ baseline: 400, candidate: 440 });
     expect(result.scalingEfficiency).toBeCloseTo(0.909, 3);
-    expect(result.costPerClip).toEqual({ direction: 'worse', percent: '10' });
     expect(kinds(result)).toEqual([]);
   });
 
-  it('prices unequal request runtimes from total time, never from the median', () => {
+  it('says when the total-time speedup of unequal request runtimes is not the median one', () => {
     // Candidate: 19 clips at 50 s and one at 1050 s, the same 2000 s of wall time as the baseline.
     const result = comparePoints(cell(), cell({ id: 'sha2:c1', p50: 50 }));
-    expect(result.medianSpeedup).toBe(2);
     expect(result.meanSpeedup).toBe(1);
-    expect(result.costPerClip).toEqual({ direction: 'same' });
     expect(result.limits).toEqual([
       { kind: 'median_mean_disagree', medianSpeedup: 2, meanSpeedup: 1 },
     ]);
@@ -95,7 +91,7 @@ describe('baseline against candidate', () => {
     expect(kinds(result)).toEqual([]);
   });
 
-  it('charges failed and invalid requests to the valid clips and reports who failed', () => {
+  it('charges failed and invalid requests to the valid clips and marks that side incomplete', () => {
     // Candidate: 18 valid clips at 100 s, a 300 s timeout and one invalid clip after 100 s.
     const candidate = cell({
       id: 'sha3:c1',
@@ -109,16 +105,8 @@ describe('baseline against candidate', () => {
       }),
     });
     const result = comparePoints(cell(), candidate);
-    expect(result.medianSpeedup).toBe(1);
     expect(result.gpuSecondsPerClip.baseline).toBe(100);
     expect(result.gpuSecondsPerClip.candidate).toBeCloseTo(122.2, 1);
-    expect(result.costPerClip).toEqual({ direction: 'worse', percent: '22' });
-    expect(result.population.candidate).toMatchObject({
-      scheduled: 20,
-      valid: 18,
-      failed: 2,
-      failures: { timeout: 1 },
-    });
     expect(result.limits).toContainEqual({
       kind: 'incomplete',
       side: 'candidate',
@@ -132,11 +120,8 @@ describe('baseline against candidate', () => {
     const other = comparePoints(cell(), cell({ workloadKey: 'another', p50: 50 }));
     expect(other).toMatchObject({
       comparable: false,
-      medianSpeedup: null,
       meanSpeedup: null,
       scalingEfficiency: null,
-      costPerClip: null,
-      costPerVideoSecond: null,
     });
     expect(comparePoints(cell({ workloadKey: null }), cell({ workloadKey: null })).comparable).toBe(
       false,
