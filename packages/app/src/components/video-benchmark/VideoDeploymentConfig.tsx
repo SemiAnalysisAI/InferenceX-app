@@ -8,18 +8,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { track } from '@/lib/analytics/analytics';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
-import {
-  gpuLayout,
-  launchArgv,
-  runSettings,
-  type DeploymentSetting,
-  type RunSettingId,
-  type SettingId,
-  type SettingValue,
-} from './settings';
+import { gpuLayout, launchArgv, type DeploymentSetting, type SettingId } from './settings';
 import type { ServingCell } from './serving';
 
-type RowId = Exclude<SettingId, 'gpus'> | Exclude<RunSettingId, 'identity_verification'>;
+type RowId = Exclude<SettingId, 'gpus' | 'identity_verification'>;
 
 const STRINGS = {
   en: {
@@ -278,12 +270,11 @@ export default function VideoDeploymentConfig({
 }: {
   status: 'loading' | 'failed' | 'ready';
   cell: ServingCell | null;
-  /** The cell's deployment settings; null until its artifact is read. */
+  /** The cell's settings; null until its artifact is read. */
   settings: DeploymentSetting[] | null;
 }) {
   const locale = useLocale();
   const s = STRINGS[locale];
-  const run = useMemo(() => (cell ? runSettings(cell) : []), [cell]);
   const argv = useMemo(() => (cell ? launchArgv(cell.spec) : []), [cell]);
   if (status === 'loading')
     return <Skeleton className="h-64 w-full" role="status" aria-label={s.loading} />;
@@ -294,9 +285,7 @@ export default function VideoDeploymentConfig({
       </p>
     );
 
-  const values = new Map<string, SettingValue>(
-    [...settings, ...run].map(({ id, value }) => [id, value]),
-  );
+  const values = new Map(settings.map(({ id, value }) => [id, value]));
   const identity = values.get('identity_verification');
   const declared = identity?.state === 'recorded' && identity.value === 'operator_declared';
   const layout = gpuLayout(settings);

@@ -7,7 +7,7 @@ import type { ServingCell } from './serving';
  * so the engine's default applied and the artifact does not say which. `unrecorded`: the artifact
  * holds nothing that could tell.
  */
-export type SettingValue =
+type SettingValue =
   | { state: 'recorded'; value: string | number | boolean | readonly string[] }
   | { state: 'unset' }
   | { state: 'unrecorded' };
@@ -49,10 +49,6 @@ const LAUNCH = {
     flags: ['--dit-cpu-offload'],
     server: 'dit_cpu_offload',
   },
-} satisfies Record<string, LaunchSource>;
-
-/** The launch's VAE and text-encoder split, which `runSettings` lists. */
-const STAGE_LAUNCH = {
   vae_parallel_mode: { block: ['vae_parallel_mode'], flags: ['--vae-parallel-mode'] },
   text_encoder_tp: { block: ['text_encoder_tp_size'], flags: ['--text-encoder-tp-size'] },
   encoder_parallel: {
@@ -62,11 +58,30 @@ const STAGE_LAUNCH = {
   },
 } satisfies Record<string, LaunchSource>;
 
+/** Where a cell's run record keeps each workload and client setting. */
+const RUN = {
+  model_revision: ['plan', 'model_revision'],
+  frames: ['plan', 'generation', 'frame_count'],
+  fps: ['plan', 'generation', 'fps'],
+  steps: ['plan', 'generation', 'num_inference_steps'],
+  guidance: ['plan', 'generation', 'guidance_scale'],
+  guidance_2: ['plan', 'generation', 'guidance_scale_2'],
+  flow_shift: ['plan', 'generation', 'flow_shift'],
+  rng_policy: ['plan', 'fairness', 'reference_identity', 'rng_policy'],
+  warmup_runs: ['plan', 'warmup_runs'],
+  identity_verification: ['configuration', 'identity_verification'],
+  request_timeout: ['configuration', 'limits', 'attempt_timeout_seconds'],
+  socket_timeout: ['configuration', 'limits', 'socket_timeout_seconds'],
+  poll_interval: ['configuration', 'limits', 'poll_interval_seconds'],
+  media_limit: ['configuration', 'limits', 'max_media_bytes'],
+} satisfies Record<string, string[]>;
+
 /** The producer records none of these: no artifact names a compute, text-encoder or VAE dtype. */
 const NEVER_RECORDED = ['compute_precision', 'text_encoder_precision', 'vae_precision'] as const;
 
 export type SettingId =
   | keyof typeof LAUNCH
+  | keyof typeof RUN
   | (typeof NEVER_RECORDED)[number]
   | 'gpus'
   | 'image'
@@ -77,7 +92,9 @@ export type SettingId =
   | 'source_commit'
   | 'cluster'
   | 'hosts'
-  | 'client_build';
+  | 'client_build'
+  | 'resolution'
+  | 'seeds';
 
 export interface DeploymentSetting {
   id: SettingId;
@@ -127,8 +144,9 @@ const fact = (id: SettingId, value: Json | undefined): DeploymentSetting => ({
 });
 
 /**
- * Every deployment setting of one published serving cell, in display order: what served, how it
- * was split, what ran, then where the measurement came from. Nothing falls back to a default.
+ * Every setting one published serving cell records: what served, how its launch split the GPUs and
+ * the VAE and text-encoder stages, what its run generated, how its client was limited and where
+ * the measurement came from. Nothing falls back to a default.
  */
 export function deploymentSettings(
   bundle: Pick<Bundle, 'ci' | 'documents'>,
@@ -143,37 +161,37 @@ export function deploymentSettings(
     ),
   ].filter(Boolean);
   const optimizations = at(cell.run, 'configuration', 'optimizations');
-  const launch = (id: keyof typeof LAUNCH): DeploymentSetting => ({
-    id,
-    value: launchSetting(cell.spec, LAUNCH[id]),
-  });
+  const width = number(at(cell.run, 'plan', 'generation', 'width'));
+  const height = number(at(cell.run, 'plan', 'generation', 'height'));
+  const seeds = [
+    ...new Set(
+      rows(at(cell.run, 'plan', 'cases')).flatMap((item) => number(at(item, 'seed')) ?? []),
+    ),
+  ].map(String);
   return [
     fact('gpus', point.participating),
-    launch('tensor_parallel'),
-    launch('sequence_parallel'),
-    launch('cfg_parallel'),
-    launch('ring'),
-    launch('vae_patch_parallel'),
-    launch('vae_tiling'),
+    ...Object.entries(LAUNCH).map(([id, source]) => ({
+      id: id as keyof typeof LAUNCH,
+      value: launchSetting(cell.spec, source),
+    })),
     fact('image', image),
     fact('image_digest', digest),
     fact('runtime_revision', point.runtime),
     fact('weight_precision', point.results?.precision),
-    launch('quantization'),
     ...NEVER_RECORDED.map((id) => ({ id, value: UNRECORDED })),
-    launch('attention_backend'),
     {
       id: 'optimizations',
       value: Array.isArray(optimizations)
         ? { state: 'recorded', value: optimizations.map(text).filter(Boolean).toSorted() }
         : UNRECORDED,
     },
-    launch('torch_compile'),
-    launch('cpu_offload'),
     fact('source_commit', at(bundle.ci, 'source_sha')),
     fact('cluster', at(aggregate, 'cluster')),
     { id: 'hosts', value: hosts.length > 0 ? { state: 'recorded', value: hosts } : UNRECORDED },
     fact('client_build', at(cell.run, 'configuration', 'client_source_sha256')),
+    fact('resolution', width !== null && height !== null ? `${width}×${height}` : null),
+    { id: 'seeds', value: seeds.length > 0 ? { state: 'recorded', value: seeds } : UNRECORDED },
+    ...Object.entries(RUN).map(([id, path]) => fact(id as keyof typeof RUN, at(cell.run, ...path))),
   ];
 }
 
@@ -209,58 +227,4 @@ export function gpuLayout(settings: readonly DeploymentSetting[]): GpuLayout {
     ),
     gpus: count('gpus'),
   };
-}
-
-/** Where a cell's run record keeps each workload and client setting. */
-const RUN = {
-  model_revision: ['plan', 'model_revision'],
-  frames: ['plan', 'generation', 'frame_count'],
-  fps: ['plan', 'generation', 'fps'],
-  steps: ['plan', 'generation', 'num_inference_steps'],
-  guidance: ['plan', 'generation', 'guidance_scale'],
-  guidance_2: ['plan', 'generation', 'guidance_scale_2'],
-  flow_shift: ['plan', 'generation', 'flow_shift'],
-  rng_policy: ['plan', 'fairness', 'reference_identity', 'rng_policy'],
-  warmup_runs: ['plan', 'warmup_runs'],
-  identity_verification: ['configuration', 'identity_verification'],
-  request_timeout: ['configuration', 'limits', 'attempt_timeout_seconds'],
-  socket_timeout: ['configuration', 'limits', 'socket_timeout_seconds'],
-  poll_interval: ['configuration', 'limits', 'poll_interval_seconds'],
-  media_limit: ['configuration', 'limits', 'max_media_bytes'],
-} satisfies Record<string, string[]>;
-
-export type RunSettingId = keyof typeof STAGE_LAUNCH | keyof typeof RUN | 'resolution' | 'seeds';
-
-export interface RunSetting {
-  id: RunSettingId;
-  value: SettingValue;
-}
-
-/**
- * The rest of one cell's record: how its launch split the VAE and text-encoder stages, what its
- * run generated and how its client was limited. Nothing falls back to a default.
- */
-export function runSettings(cell: Pick<ServingCell, 'spec' | 'run'>): RunSetting[] {
-  const width = number(at(cell.run, 'plan', 'generation', 'width'));
-  const height = number(at(cell.run, 'plan', 'generation', 'height'));
-  const seeds = [
-    ...new Set(
-      rows(at(cell.run, 'plan', 'cases')).flatMap((item) => number(at(item, 'seed')) ?? []),
-    ),
-  ].map(String);
-  return [
-    ...Object.entries(STAGE_LAUNCH).map(([id, source]) => ({
-      id: id as keyof typeof STAGE_LAUNCH,
-      value: launchSetting(cell.spec, source),
-    })),
-    {
-      id: 'resolution',
-      value: recorded(width !== null && height !== null ? `${width}×${height}` : null),
-    },
-    { id: 'seeds', value: seeds.length > 0 ? { state: 'recorded', value: seeds } : UNRECORDED },
-    ...Object.entries(RUN).map(([id, path]) => ({
-      id: id as keyof typeof RUN,
-      value: recorded(at(cell.run, ...path)),
-    })),
-  ];
 }
