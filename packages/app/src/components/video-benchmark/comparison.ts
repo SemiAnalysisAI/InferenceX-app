@@ -1,10 +1,7 @@
 import { compareLower, type Comparison } from './format';
-import { clipsPerSecond, wholeGpus, type VideoPoint } from './metrics';
+import { clipsPerSecond, positive, wholeGpus, type VideoPoint } from './metrics';
 import type { ResultCell } from './results';
 import type { ResultsEvidence } from './results-evidence';
-
-const positive = (n: number | null | undefined): n is number =>
-  typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 /**
  * How far the total-time speedup may sit from the median's before the two are said to disagree.

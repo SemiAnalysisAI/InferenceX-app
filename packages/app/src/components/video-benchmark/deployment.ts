@@ -1,6 +1,6 @@
 import { engineSort } from './engines';
 import { hardwareSort } from './hardware';
-import { leadVideosPerGpuHour, type VideoPoint } from './metrics';
+import { leadVideosPerGpuHour, positive, type VideoPoint } from './metrics';
 import { isLossy, optimizationsOf } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 
@@ -53,9 +53,6 @@ export const compareDeployments = (a: HardwareDeployment, b: HardwareDeployment)
 export function isQueueing(p: Pick<VideoPoint, 'concurrency' | 'replicas'>): boolean {
   return (p.concurrency ?? 1) > (p.replicas ?? 1);
 }
-
-const positive = (n: number | null | undefined): n is number =>
-  typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 /**
  * What the named factors of one replica leave of its GPUs: the GPU count over TP × CFG × Ulysses.

@@ -54,7 +54,7 @@ export const COST_TIERS: readonly CostTier[] = ['h', 'r', 'u', 'e'];
 
 const finite = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n);
-const positive = (n: number | null | undefined): n is number => finite(n) && n > 0;
+export const positive = (n: number | null | undefined): n is number => finite(n) && n > 0;
 
 /**
  * The only GPU count a per-GPU metric divides by: a whole, positive number of boards, either
