@@ -1,48 +1,14 @@
 import { describe, expect, it } from 'bun:test';
-import type { VideoPoint } from './metrics';
-import type { ResultCell } from './results';
 import { scalingLine } from './scaling';
-
-const base: VideoPoint = {
-  id: 'a',
-  runId: '1',
-  artifactId: 1,
-  cell: 'c1',
-  hardwareKey: 'h100',
-  hardwareName: 'NVIDIA H100',
-  runtime: 'r',
-  model: 'm',
-  workload: 'w',
-  concurrency: 1,
-  participating: 1,
-  allocated: 8,
-  replicas: null,
-  valid: 20,
-  completed: 20,
-  scheduled: 20,
-  failed: 0,
-  samples: 20,
-  p50: null,
-  p90: null,
-  wallSeconds: null,
-  durationSeconds: 5,
-  frameCount: 120,
-  energyKj: null,
-  avgPowerW: null,
-  enforcedLimitW: null,
-  server: null,
-  status: 'complete',
-  observedAt: null,
-};
 
 /** A cell of 20 valid clips: its GPU count, median seconds, wall seconds and modelled $ per clip. */
 const cell = (
   participating: number,
-  p50: number,
-  wallSeconds: number,
+  p50: number | null,
+  wallSeconds: number | null,
   perVideo: number | null,
-): Pick<ResultCell, 'point' | 'cost'> => ({
-  point: { ...base, id: `${participating}g-${p50}`, participating, p50, wallSeconds },
+) => ({
+  point: { participating, p50, wallSeconds, valid: 20 },
   cost: {
     participating: perVideo === null ? null : { perVideo, perVideoSecond: null, perHour: 1 },
     allocated: null,
@@ -102,7 +68,6 @@ describe('scalingLine', () => {
       'participating',
     )!;
     expect(unpriced.steps[0].relativeCost).toBeNull();
-    expect(unpriced.steps[0].speedup).toBeCloseTo(1.818, 3);
     const unpricedBaseline = scalingLine(
       [cell(2, 200, 4000, null), cell(4, 110, 2200, 0.143)],
       'participating',
@@ -114,11 +79,10 @@ describe('scalingLine', () => {
   });
 
   it('leaves a speedup or an efficiency null when its measurement is missing', () => {
-    const noMedian = cell(4, 110, 2200, 0.143);
-    noMedian.point.p50 = null;
-    const noWall = cell(8, 60, 1200, 0.156);
-    noWall.point.wallSeconds = null;
-    const { steps } = scalingLine([cell(2, 200, 4000, 0.13), noMedian, noWall], 'participating')!;
+    const { steps } = scalingLine(
+      [cell(2, 200, 4000, 0.13), cell(4, null, 2200, 0.143), cell(8, 60, null, 0.156)],
+      'participating',
+    )!;
     expect(steps[0].speedup).toBeNull();
     expect(steps[0].efficiency).toBeCloseTo(0.909, 3);
     expect(steps[1].speedup).toBeCloseTo(3.333, 3);

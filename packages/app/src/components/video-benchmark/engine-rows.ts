@@ -3,7 +3,7 @@ import { engineSort } from './engines';
 import { hardwareSort } from './hardware';
 import { isLossy } from './optimizations';
 import { precisionOf } from './precision';
-import type { ResultCell } from './results';
+import type { VideoPoint } from './metrics';
 import { medianSpeedup } from './comparison';
 
 export interface EngineRow<T> {
@@ -30,7 +30,9 @@ export interface EngineRow<T> {
  * engine measured two layouts of one GPU count, its faster one stands for it. `drawn` names
  * the one engine the chart draws per chip.
  */
-export function engineRows<T extends Pick<ResultCell, 'point'>>(
+export function engineRows<
+  T extends { point: Pick<VideoPoint, 'hardwareKey' | 'participating' | 'p50' | 'results'> },
+>(
   cells: readonly T[],
   drawn: ReadonlyMap<string, string>,
 ): { engines: string[]; rows: EngineRow<T>[] } {
