@@ -10,7 +10,7 @@ import {
   type Bundle,
   type Json,
 } from './bundle';
-import { isNativeH3, servingCells } from './serving';
+import { isNativeH3, measurementRecords, servingCells, validClip } from './serving';
 import { allocatedGpus } from './allocation';
 import { nativeHardware } from './hardware';
 import { powerLimitComparison } from './power-limit';
@@ -65,10 +65,7 @@ function measurementInfo(
   measurement: Json,
   validStatus: boolean,
 ) {
-  const records = rows(recordsInput).filter((r) => at(r, 'phase') === 'measurement');
-  const valid = records.filter(
-    (r) => at(r, 'status') === 'succeeded' && at(r, 'media', 'valid') === true,
-  );
+  const valid = measurementRecords(recordsInput).filter(validClip);
   const count = number(at(completion, 'valid'));
   const scheduled = number(at(completion, 'scheduled'));
   const accounted =
@@ -99,7 +96,7 @@ function measurementInfo(
  * A partially recorded population still yields nothing, never a fast subset.
  */
 function summaryMedian(run: Json, complete: boolean): number | null {
-  const records = rows(at(run, 'records')).filter((r) => at(r, 'phase') === 'measurement');
+  const records = measurementRecords(at(run, 'records'));
   if (
     !complete ||
     records.length === 0 ||

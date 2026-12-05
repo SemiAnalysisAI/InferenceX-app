@@ -1,5 +1,5 @@
 import { at, number, rows, text, type Bundle, type Json } from './bundle';
-import type { ServingCell } from './serving';
+import { measurementRecords, validClip, type ServingCell } from './serving';
 
 export interface PowerSample {
   seconds: number;
@@ -86,10 +86,8 @@ export function resultsEvidence(
   cell: ServingCell,
 ): ResultsEvidence {
   const verified = at(cell.cell, 'verified') === true;
-  const measured = rows(at(cell.run, 'records')).filter((r) => at(r, 'phase') === 'measurement');
-  const valid = measured.filter(
-    (r) => at(r, 'status') === 'succeeded' && at(r, 'media', 'valid') === true,
-  );
+  const measured = measurementRecords(at(cell.run, 'records'));
+  const valid = measured.filter(validClip);
   const latencies = valid.map((r) => number(at(r, 'submit_to_media_seconds')));
   const completeTimes =
     verified &&

@@ -21,6 +21,14 @@ export const NATIVE_EVIDENCE_KIND = 'srt_slurm_h3_service';
 export const isNativeH3 = (manifest: Json): boolean =>
   at(manifest, 'evidence_kind') === NATIVE_EVIDENCE_KIND;
 
+/** A run's measurement-phase requests; warmups are left out. */
+export const measurementRecords = (records: Json): Json[] =>
+  rows(records).filter((record) => at(record, 'phase') === 'measurement');
+
+/** A request that succeeded and whose decoded media is technically valid. */
+export const validClip = (record: Json): boolean =>
+  at(record, 'status') === 'succeeded' && at(record, 'media', 'valid') === true;
+
 /** Per-cell receipt contract. The supervisor cleaned the GPUs itself; srt-slurm tears the job down. */
 const RECEIPTS = {
   legacy: {
