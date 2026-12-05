@@ -1,10 +1,7 @@
 import { gpuSecondsPerClip, medianSpeedup } from './comparison';
-import type { VideoPoint } from './metrics';
+import { positive, type VideoPoint } from './metrics';
 import type { ResultCell } from './results';
 import type { CostBasis } from './results-chart';
-
-const positive = (n: number | null | undefined): n is number =>
-  typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 interface ScalingCell {
   point: Pick<VideoPoint, 'participating' | 'p50' | 'valid' | 'wallSeconds'>;

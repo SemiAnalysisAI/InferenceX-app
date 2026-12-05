@@ -1,3 +1,4 @@
+import { positive } from './metrics';
 import { REFERENCE_PRECISION } from './precision';
 import type { ResultsChartPoint, ResultsChartSeries } from './results-chart';
 
@@ -18,9 +19,6 @@ interface QuickAnswer {
   wattHours: number | null;
 }
 
-const positive = (value: number | null | undefined): number | null =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-
 /**
  * The plotted configurations with the lowest median time, cost and energy per clip, at most one
  * entry each, and one entry for a configuration that wins more than once. Only official lossless
@@ -37,20 +35,21 @@ export function quickAnswers(series: readonly ResultsChartSeries[]): QuickAnswer
     .filter((item) => item.precision === precision)
     .flatMap((item) =>
       item.points.flatMap((point): QuickAnswer[] => {
-        const seconds = positive(point.cell.point.p50);
-        const joules = positive(point.cell.joulesPerClip);
-        return seconds === null
-          ? []
-          : [
+        const seconds = point.cell.point.p50;
+        const joules = point.cell.joulesPerClip;
+        const perVideo = point.cell.cost.participating?.perVideo;
+        return positive(seconds)
+          ? [
               {
                 kinds: [],
                 series: item,
                 point,
                 seconds,
-                perVideo: positive(point.cell.cost.participating?.perVideo),
-                wattHours: joules === null ? null : joules / 3600,
+                perVideo: positive(perVideo) ? perVideo : null,
+                wattHours: positive(joules) ? joules / 3600 : null,
               },
-            ];
+            ]
+          : [];
       }),
     );
   const value: Record<QuickAnswerKind, (answer: QuickAnswer) => number | null> = {
