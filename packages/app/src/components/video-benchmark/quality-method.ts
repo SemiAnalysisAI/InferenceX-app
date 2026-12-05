@@ -86,7 +86,7 @@ export function showMeTarget(
   for (const lead of [...named, ...ordered.filter((item) => !named.includes(item))]) {
     if (!lead.side || !referenceExact(lead.point)) continue;
     const groups = resultsClipGroups([lead.side]);
-    if (groups.some((group) => resultsClipReference(group, new Set()) !== null)) return lead.point;
+    if (groups.some((group) => resultsClipReference(group) !== null)) return lead.point;
   }
   return null;
 }

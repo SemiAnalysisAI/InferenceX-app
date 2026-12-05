@@ -408,7 +408,7 @@ export default function VideoResultsClips({
     const pairedSide = paired ? sideOf(paired) : null;
     const pairs =
       !choice || choice.kind === 'reference'
-        ? resultsClipReference(shownGroup, new Set())?.posterUrl
+        ? resultsClipReference(shownGroup)?.posterUrl
         : pairedSide
           ? pairedGroup(resultsClipGroups([pairedSide]), shownGroup)?.clips.get(
               pairedSide.hardwareKey,
@@ -592,7 +592,7 @@ export default function VideoResultsClips({
     });
   }, [playing, baseline, postersJson, promptId, promptSeed, onPairChange]);
   const clip = group && subject?.side ? (group.clips.get(subject.side.hardwareKey) ?? null) : null;
-  const reference = resultsClipReference(group, new Set());
+  const reference = resultsClipReference(group);
   const point = subject?.point;
   const hardware = point?.hardwareKey ?? '';
   const otherSide = other ? sideOf(other) : null;
@@ -1109,8 +1109,6 @@ const namesTake = (groups: readonly ResultsClipGroup[], group: ResultsClipGroup)
     (other) => other !== group && other.prompt === group.prompt && other.seed === group.seed,
   );
 
-const NO_HIDDEN: ReadonlySet<string> = new Set();
-
 /**
  * The prompt strip, the shown prompt and `children` (the view modes) on one row; below 820 px the
  * strip and the prompt each take a full line. The collapsed strip shows the tiles that fit, up to
@@ -1233,7 +1231,7 @@ function PromptTiles({
 }) {
   return items.map((item) => {
     // The clip whose first frame a tile shows: the reference's, else the first clip's.
-    const face = [resultsClipReference(item, NO_HIDDEN), [...item.clips.values()][0]].find(
+    const face = [resultsClipReference(item), [...item.clips.values()][0]].find(
       (clip) => clip?.posterUrl && !failedPosters.has(clip.posterUrl),
     );
     const poster = face?.posterUrl;

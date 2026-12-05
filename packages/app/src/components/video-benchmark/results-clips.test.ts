@@ -69,8 +69,7 @@ describe('results clip matching', () => {
     f.stored.quality = quality;
     const [group] = resultsClipGroups([publishedResultsSide(f.stored, point)]);
     expect(group.clips.get('h200')?.quality?.psnrDb).toBe(25);
-    expect(resultsClipReference(group, new Set())?.url).toBe('/reference.mp4');
-    expect(resultsClipReference(group, new Set(['h200']))).toBeNull();
+    expect(resultsClipReference(group)?.url).toBe('/reference.mp4');
     quality[0].candidate.artifact_id = 8;
     expect(publishedResultsSide(f.stored, point).quality.size).toBe(0);
   });
@@ -103,7 +102,7 @@ describe('results clip matching', () => {
       [1, '', 25, null],
       [2, '', null, 'no_reference'],
     ]);
-    expect(resultsClipReference(groups[0], new Set())).toBeNull();
+    expect(resultsClipReference(groups[0])).toBeNull();
     const unreadable = withQuality(f.stored, { pairs: [], unscored: [], unreadable: true });
     expect(
       resultsClipGroups([publishedResultsSide(unreadable, point)]).map(

@@ -187,16 +187,11 @@ function buildClipGroups(sides: ResultsClipSide[]): ResultsClipGroup[] {
   return [...groups.values()].sort((a, b) => b.clips.size - a.clips.size || a.take - b.take);
 }
 
-/** One explicit reference for the visible paired clips; hardware identity never selects it. */
-export function resultsClipReference(group: ResultsClipGroup | null, hidden: ReadonlySet<string>) {
+/** One explicit reference for the paired clips; hardware identity never selects it. */
+export function resultsClipReference(group: ResultsClipGroup | null) {
   const references = new Map<string, ClipQuality['reference']>();
-  for (const [key, clip] of group?.clips ?? []) {
-    if (
-      hidden.has(key) ||
-      !clip.quality ||
-      clip.quality.status === 'incompatible' ||
-      !clip.quality.reference.url
-    )
+  for (const clip of group?.clips.values() ?? []) {
+    if (!clip.quality || clip.quality.status === 'incompatible' || !clip.quality.reference.url)
       continue;
     const reference = clip.quality.reference;
     references.set(
