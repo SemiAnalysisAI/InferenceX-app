@@ -10,9 +10,9 @@ import type { ResultsEvidence } from './results-evidence';
  */
 const SPEEDUP_TOLERANCE = 0.05;
 
-/** Baseline over candidate; null unless both are measured and positive. */
-const over = (baseline: number | null | undefined, candidate: number | null | undefined) =>
-  positive(baseline) && positive(candidate) ? baseline / candidate : null;
+/** `a / b`; null unless both are measured and positive. */
+export const over = (a: number | null | undefined, b: number | null | undefined) =>
+  positive(a) && positive(b) ? a / b : null;
 
 /**
  * GPU-seconds one valid clip took: measurement wall time × the GPUs that served, over valid clips.

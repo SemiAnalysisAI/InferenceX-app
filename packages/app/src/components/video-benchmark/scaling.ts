@@ -1,4 +1,4 @@
-import { gpuSecondsPerClip, medianSpeedup } from './comparison';
+import { gpuSecondsPerClip, medianSpeedup, over } from './comparison';
 import { positive, type VideoPoint } from './metrics';
 import type { ResultCell } from './results';
 import type { CostBasis } from './results-chart';
@@ -45,19 +45,13 @@ export function scalingLine<T extends ScalingCell>(
   const cost = (cell: T) => cell.cost[basis]?.perVideo ?? null;
   return {
     baseline,
-    steps: larger.map((cell) => {
-      const from = cost(baseline),
-        to = cost(cell);
-      const work = gpuSecondsPerClip(baseline.point),
-        scaled = gpuSecondsPerClip(cell.point);
-      return {
-        cell,
-        ideal: cell.point.participating! / baseline.point.participating!,
-        speedup: medianSpeedup(baseline.point, cell.point),
-        // The cells already share one plotted line, so the ratio needs no identity check.
-        efficiency: work === null || scaled === null ? null : work / scaled,
-        relativeCost: positive(from) && positive(to) ? to / from : null,
-      };
-    }),
+    steps: larger.map((cell) => ({
+      cell,
+      ideal: cell.point.participating! / baseline.point.participating!,
+      speedup: medianSpeedup(baseline.point, cell.point),
+      // The cells already share one plotted line, so the ratio needs no identity check.
+      efficiency: over(gpuSecondsPerClip(baseline.point), gpuSecondsPerClip(cell.point)),
+      relativeCost: over(cost(cell), cost(baseline)),
+    })),
   };
 }
