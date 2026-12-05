@@ -36,6 +36,8 @@ export interface AnnotationRenderOptions {
   foreground: string;
   mutedForeground: string;
   rightInset?: number;
+  /** Space kept free above the first box, e.g. for the chart's Better arrow. */
+  topInset?: number;
   onLinkClick?: (annotation: KnownIssueAnnotation) => void;
   /** When set, each box gets a close button that calls this with its annotation. */
   onDismiss?: (annotation: KnownIssueAnnotation) => void;
@@ -168,7 +170,7 @@ export function renderKnownIssueAnnotations(
     .insert('g', '.line-label')
     .attr('class', 'known-issue-arrows');
 
-  let yCursor = BOX_TOP;
+  let yCursor = BOX_TOP + (opts.topInset ?? 0);
   annotations.forEach((annotation, index) => {
     const { issue, preview, label, color, points } = annotation;
     const markerId = `known-issue-arrowhead-${chartId}-${index}`;

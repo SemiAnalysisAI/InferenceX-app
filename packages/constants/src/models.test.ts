@@ -5,6 +5,7 @@ import {
   DISPLAY_MODEL_TO_DB,
   MODEL_REGISTRY,
   getModelReleaseDate,
+  drafterVariantClaims,
   engineFamilyOf,
   modelDrafterVariants,
   resolveDrafterVariant,
@@ -147,16 +148,27 @@ describe('engine variants', () => {
     expect(rowInDrafterVariant(vllm, 'draft_model', 'sglang')).toBe(false);
   });
 
-  it('puts TokenSpeed, which serves the Inferact DSpark speculator, on the vLLM graph only', () => {
+  it('puts each TokenSpeed row on the graph of the drafter its spec method names', () => {
     expect(rowInDrafterVariant(vllm, 'mtp', 'tokenspeed')).toBe(true);
     expect(rowInDrafterVariant(sglang, 'mtp', 'tokenspeed')).toBe(false);
+    expect(rowInDrafterVariant(sglang, 'draft_model', 'tokenspeed')).toBe(true);
+    expect(rowInDrafterVariant(vllm, 'draft_model', 'tokenspeed')).toBe(false);
   });
 
-  it('puts rows from other engines on both graphs', () => {
+  it('puts rows from other engines, and TokenSpeed rows of neither drafter, on both graphs', () => {
     for (const variant of [sglang, vllm]) {
       expect(rowInDrafterVariant(variant, 'none', 'atom')).toBe(true);
       expect(rowInDrafterVariant(variant, 'mtp', 'trt')).toBe(true);
+      expect(rowInDrafterVariant(variant, 'none', 'tokenspeed')).toBe(true);
     }
+  });
+
+  it('claims drafter engine rows only for the variant’s spec methods', () => {
+    expect(drafterVariantClaims(sglang!, 'draft_model', 'tokenspeed')).toBe(true);
+    expect(drafterVariantClaims(sglang!, 'mtp', 'tokenspeed')).toBe(false);
+    expect(drafterVariantClaims(sglang!, 'mtp', 'dynamo-sglang')).toBe(true);
+    expect(drafterVariantClaims(vllm!, 'mtp', 'atom')).toBe(false);
+    expect(drafterVariantClaims(vllm!, 'mtp', null)).toBe(false);
   });
 
   it('filters nothing for a model without engine variants', () => {

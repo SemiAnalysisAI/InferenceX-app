@@ -91,12 +91,15 @@ function kimiRow(id: number, framework: string, spec_method: string, conc: numbe
   } as BenchmarkRow;
 }
 
-// Concurrency encodes the engine: 1 vLLM, 2 SGLang, 3 wrapped SGLang, 4 another engine.
+// Concurrency encodes the engine: 1 vLLM, 2 SGLang, 3 wrapped SGLang, 4 another engine,
+// 5 TokenSpeed with RadixArk DFlash, 6 TokenSpeed with Inferact DSpark.
 const ROWS = [
   kimiRow(1, 'vllm', 'mtp', 1),
   kimiRow(2, 'sglang', 'draft_model', 2),
   kimiRow(3, 'dynamo-sglang', 'none', 3),
   kimiRow(4, 'atom', 'mtp', 4),
+  kimiRow(5, 'tokenspeed', 'draft_model', 5),
+  kimiRow(6, 'tokenspeed', 'mtp', 6),
 ];
 
 type ChartDataResult = ReturnType<typeof useChartData>;
@@ -187,16 +190,18 @@ afterEach(() => {
 });
 
 describe('useChartData engine split', () => {
-  it('plots SGLang and other engines on the SGLang graph, never vLLM', async () => {
-    expect(await concsFor(resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'sglang'))).toEqual([2, 3, 4]);
+  it('plots SGLang, TokenSpeed DFlash and other engines on the SGLang graph, never vLLM', async () => {
+    expect(await concsFor(resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'sglang'))).toEqual([
+      2, 3, 4, 5,
+    ]);
   });
 
-  it('plots vLLM and other engines on the vLLM graph, never SGLang', async () => {
-    expect(await concsFor(resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'vllm'))).toEqual([1, 4]);
+  it('plots vLLM, TokenSpeed DSpark and other engines on the vLLM graph, never SGLang', async () => {
+    expect(await concsFor(resolveDrafterVariant(Model.Kimi_K3_1_Pro, 'vllm'))).toEqual([1, 4, 6]);
   });
 
   it('keeps every row without an engine variant', async () => {
-    expect(await concsFor(null)).toEqual([1, 2, 3, 4]);
+    expect(await concsFor(null)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
 
