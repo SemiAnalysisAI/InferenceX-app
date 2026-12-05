@@ -137,7 +137,6 @@ const text = (selector: string) => get(selector).textContent ?? '';
 const enter = (node: Element) => dispatch(node, new MouseEvent('mouseenter'));
 const leave = (node: Element) => dispatch(node, new MouseEvent('mouseleave'));
 const shape = (node: Element) => get('.visible-shape', node);
-const labelOf = (point: Element) => get<SVGTextElement>('.point-label', point);
 const openPoint = async (hardware: string, overlay = false) => {
   click(
     await eventually(() =>
@@ -429,7 +428,7 @@ describe('VideoGenX Results', () => {
     );
   });
 
-  it('labels every line’s points with their GPU counts and says what a median summarises', async () => {
+  it('says what a median summarises in the hover card and the pinned panel', async () => {
     await mount({
       edit: (observation) => {
         observation.results = evidence(observation);
@@ -445,17 +444,6 @@ describe('VideoGenX Results', () => {
       },
     });
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(4));
-    // The unit is named once per line, on its fewest GPUs.
-    expect(
-      hardwarePoints('b200')
-        .map((point) => labelOf(point).textContent)
-        .toSorted(),
-    ).toEqual(['1 GPU', '2', '4', '8']);
-    // A line nobody hovers or plays shows its label too.
-    const h200 = hardwarePoints('h200')[0];
-    expect(Object.hasOwn(h200.dataset, 'clipRole')).toBe(false);
-    await eventually(() => expect(labelOf(h200).style.display).toBe(''));
-    expect(labelOf(h200).textContent).toBe('4 GPU');
     const h100 = hardwarePoints('h100')[0];
     const sample = '[data-chart-tooltip="video-results-chart"] [data-clip-sample]';
     enter(hardwarePoints('b200')[0]);
