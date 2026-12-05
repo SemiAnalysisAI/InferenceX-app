@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import type { DataTableColumn } from '@/components/ui/data-table';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { EngineRow } from './engine-rows';
@@ -11,12 +11,11 @@ import { hardwareLabel } from './hardware';
 import type { ResultCell } from './results';
 import type { CostBasis } from './results-chart';
 import { STRINGS as CHART_STRINGS, namedPrecision } from './VideoResultsChart';
-import VideoRowList from './VideoRowList';
+import VideoRowList, { chipColumn } from './VideoRowList';
 
 const STRINGS = {
   en: {
     ...CHART_STRINGS.en,
-    chip: 'Chip',
     difference: 'Difference',
     drawn: 'Chart draws (Best)',
     faster: (by: string) => `${by} faster`,
@@ -36,7 +35,6 @@ const STRINGS = {
   },
   zh: {
     ...CHART_STRINGS.zh,
-    chip: '芯片',
     difference: '差异',
     drawn: '图表所绘（最优）',
     faster: (by: string) => `快 ${by}`,
@@ -113,29 +111,17 @@ export default function VideoEnginesTable({
       );
     };
     return [
-      {
-        header: s.chip,
-        cell: (row) => (
+      chipColumn(
+        s.chip,
+        chip,
+        (row) => colorFor(row.hardwareKey),
+        (row) => (
           <>
-            <span className="flex items-center gap-2 whitespace-nowrap">
-              <span
-                aria-hidden="true"
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: colorFor(row.hardwareKey) }}
-              />
-              {chip(row)}
-            </span>
-            {/* A phone's row is headed by this column, so it carries the GPU count and verdict there. */}
-            <span className="block text-xs font-normal md:hidden">
-              {s.gpus(row.gpus)}
-              <span className="block">{difference(row)}</span>
-            </span>
+            {s.gpus(row.gpus)}
+            <span className="block">{difference(row)}</span>
           </>
         ),
-        sortValue: chip,
-        className: 'font-medium',
-        pinned: true,
-      },
+      ),
       {
         header: s.gpusShort,
         cell: (row) => s.gpus(row.gpus),
@@ -199,18 +185,13 @@ export default function VideoEnginesTable({
 
   return (
     <>
-      {phone ? (
-        <VideoRowList data={rows} columns={columns} testId="video-results-engines" />
-      ) : (
-        <DataTable
-          data={rows}
-          columns={columns}
-          searchable={false}
-          paginated={false}
-          testId="video-results-engines"
-          analyticsPrefix="video_results_engines"
-        />
-      )}
+      <VideoRowList
+        data={rows}
+        columns={columns}
+        phone={phone}
+        testId="video-results-engines"
+        analyticsPrefix="video_results_engines"
+      />
       {rows.some((row) => row.behind) && (
         <p className="mt-3 text-xs text-muted-foreground" data-testid="video-results-engines-note">
           {s.bestNote}

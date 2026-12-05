@@ -113,6 +113,7 @@ export const STRINGS = {
     unofficialPill: 'unofficial',
     conc: (count: number) => `Conc ${count}`,
     gpusShort: 'GPUs',
+    chip: 'Chip',
     gpuOf: (used: number | null, allocated: number | null) =>
       used === null ? '—' : allocated === null ? String(used) : `${used} of ${allocated}`,
     validOf: (valid: number | null, scheduled: number | null, failed: number | null) =>
@@ -181,6 +182,7 @@ export const STRINGS = {
     unofficialPill: '非官方',
     conc: (count: number) => `并发 ${count}`,
     gpusShort: 'GPU',
+    chip: '芯片',
     gpuOf: (used: number | null, allocated: number | null) =>
       used === null ? '—' : allocated === null ? String(used) : `${used} / ${allocated}`,
     validOf: (valid: number | null, scheduled: number | null, failed: number | null) =>

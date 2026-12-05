@@ -7,17 +7,17 @@ import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { gpuSecondsPerClip } from './comparison';
 import { layoutLabel } from './deployment';
-import { cost, figures, reading } from './format';
+import { cost, figures, type reading } from './format';
 import { hardwareLabel } from './hardware';
 import { runtimeLabel } from './optimizations';
 import type { ResultCell, ResultsState } from './results';
 import { costTierName, type ResultsChartPoint, type ResultsChartSeries } from './results-chart';
 import { STRINGS as CHART_STRINGS } from './VideoResultsChart';
+import { numberColumn } from './VideoRowList';
 
 const STRINGS = {
   en: {
     ...CHART_STRINGS.en,
-    chip: 'Chip',
     engine: 'Engine',
     precision: 'Precision',
     seconds: 'Median s per clip · min–max',
@@ -28,7 +28,6 @@ const STRINGS = {
   },
   zh: {
     ...CHART_STRINGS.zh,
-    chip: '芯片',
     engine: '引擎',
     precision: '精度',
     seconds: '单条视频中位延迟 (s) · 最小–最大',
@@ -80,12 +79,9 @@ export default function VideoResultsTable({
     const number = (
       header: string,
       value: (cell: ResultCell) => number | null | undefined,
-      format = reading,
+      format?: typeof reading,
     ): DataTableColumn<Row> => ({
-      header,
-      align: 'right',
-      cell: ({ point }) => format(value(point.cell)) ?? '—',
-      sortValue: ({ point }) => value(point.cell) ?? '',
+      ...numberColumn(header, ({ point }: Row) => value(point.cell), format),
       importance: 'key',
     });
     const seconds = number(s.seconds, (cell) => cell.point.p50);

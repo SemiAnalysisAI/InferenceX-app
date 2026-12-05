@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import type { DataTableColumn } from '@/components/ui/data-table';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { gpuSecondsPerClip } from './comparison';
@@ -11,12 +11,11 @@ import type { ResultCell } from './results';
 import { RESULTS_X_METRICS, type CostBasis, type ResultsChartSeries } from './results-chart';
 import type { ScalingLine, ScalingStep } from './scaling';
 import { STRINGS as CHART_STRINGS, namedPrecision, pillText } from './VideoResultsChart';
-import VideoRowList from './VideoRowList';
+import VideoRowList, { chipColumn, numberColumn } from './VideoRowList';
 
 const STRINGS = {
   en: {
     ...CHART_STRINGS.en,
-    chip: 'Chip',
     speedup: 'Speedup',
     versus: (gpus: string) => `vs ${gpus}`,
     ideal: (times: string) => `ideal ${times}×`,
@@ -30,7 +29,6 @@ const STRINGS = {
   },
   zh: {
     ...CHART_STRINGS.zh,
-    chip: '芯片',
     speedup: '加速比',
     versus: (gpus: string) => `vs ${gpus}`,
     ideal: (times: string) => `理想 ${times}×`,
@@ -101,47 +99,15 @@ export default function VideoScalingTable({
     const share = (times: number) => `${(Math.min(times, widest) / widest) * 100}%`;
     // A split that does not multiply to the GPU count ends in "× other 2"; the note below says why.
     const layout = ({ cell: { point } }: Row) => layoutLabel(point, locale);
-    const number = (
-      header: string,
-      value: (row: Row) => number | null,
-      text: (value: number) => string = figures,
-    ): DataTableColumn<Row> => ({
-      header,
-      align: 'right',
-      cell: (row) => {
-        const n = value(row);
-        return n === null ? '—' : text(n);
-      },
-      sortValue: (row) => value(row) ?? '',
-    });
     return [
-      {
-        header: s.chip,
-        cell: (row) => (
-          <>
-            <span className="flex items-center gap-2 whitespace-nowrap">
-              <span
-                aria-hidden="true"
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: color(row) }}
-              />
-              {chip(row)}
-            </span>
-            {/* A phone's row is headed by this column, so it carries the GPU count there. */}
-            <span className="block text-xs font-normal md:hidden">{layout(row)}</span>
-          </>
-        ),
-        sortValue: chip,
-        className: 'font-medium',
-        pinned: true,
-      },
+      chipColumn(s.chip, chip, color, layout),
       {
         header: s.deployment,
         cell: layout,
         sortValue: ({ cell }) => cell.point.participating ?? '',
         className: 'whitespace-nowrap max-md:hidden',
       },
-      number(RESULTS_X_METRICS.p50.hoverLabel![locale], ({ cell }) => cell.point.p50),
+      numberColumn(RESULTS_X_METRICS.p50.hoverLabel![locale], ({ cell }) => cell.point.p50),
       {
         header: s.speedup,
         cell: (row) => {
@@ -185,12 +151,12 @@ export default function VideoScalingTable({
         },
         sortValue: ({ step }) => step?.speedup ?? '',
       },
-      number(
+      numberColumn(
         s.efficiency,
-        ({ step }) => step?.efficiency ?? null,
-        (value) => `${Math.round(value * 100)}%`,
+        ({ step }) => step?.efficiency,
+        (value) => (typeof value === 'number' ? `${Math.round(value * 100)}%` : null),
       ),
-      number(s.gpuSeconds, ({ cell }) => gpuSecondsPerClip(cell.point)),
+      numberColumn(s.gpuSeconds, ({ cell }) => gpuSecondsPerClip(cell.point)),
       {
         header: s.perClip,
         align: 'right',
@@ -210,23 +176,14 @@ export default function VideoScalingTable({
 
   return (
     <>
-      {phone ? (
-        <VideoRowList
-          data={rows}
-          columns={columns}
-          wide={s.speedup}
-          testId="video-results-scaling"
-        />
-      ) : (
-        <DataTable
-          data={rows}
-          columns={columns}
-          searchable={false}
-          paginated={false}
-          testId="video-results-scaling"
-          analyticsPrefix="video_results_scaling"
-        />
-      )}
+      <VideoRowList
+        data={rows}
+        columns={columns}
+        phone={phone}
+        wide={s.speedup}
+        testId="video-results-scaling"
+        analyticsPrefix="video_results_scaling"
+      />
       <div
         className="mt-3 space-y-1 text-xs text-muted-foreground"
         data-testid="video-results-scaling-note"
