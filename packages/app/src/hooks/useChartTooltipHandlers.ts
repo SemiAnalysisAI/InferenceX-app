@@ -305,10 +305,6 @@ export function useChartTooltipHandlers<TData>(): ChartTooltipHandlers<TData> {
 
       const nodes: Element[] = selection.nodes();
       const datumOf = (node: Element) => d3.select<Element, TData>(node).datum();
-      /**
-       * The mark the pointer belongs to. Close scatter points overlap and the browser reports the
-       * one drawn last, so among them the nearest centre takes it, as on the canvas layer.
-       */
       const pointAt = (event: MouseEvent, under: Element): Element => {
         if (!config.nearestPoint) return under;
         const [x, y] = d3.pointer(event, under.parentNode);
