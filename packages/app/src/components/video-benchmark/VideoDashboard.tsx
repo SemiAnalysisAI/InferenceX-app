@@ -704,7 +704,7 @@ export default function VideoDashboard({
   const model = deploymentCells[0]?.metadata.model ?? state.model ?? s.title;
   const csvUrl = `${apiUrl}&format=csv`;
   /** The card's title: the model, then what the view shows. */
-  const cardHeading = (title?: string, qualifier?: string) => (
+  const cardHeading = (title: string, qualifier: string) => (
     <div className="min-w-0 pr-0 md:pr-88">
       <Heading
         as="h2"
@@ -713,13 +713,11 @@ export default function VideoDashboard({
         logo={<LogoImage logo={modelLogo(model)} className="size-6" />}
       >
         {modelLabel(model)}
-        {title && ` ${title}`}
+        {` ${title}`}
         {/* A phone leaves the x metric to the axis title right under the plot. */}
-        {qualifier && (
-          <span className="max-md:hidden">
-            <HeadingQualifier>{qualifier}</HeadingQualifier>
-          </span>
-        )}
+        <span className="max-md:hidden">
+          <HeadingQualifier>{qualifier}</HeadingQualifier>
+        </span>
       </Heading>
     </div>
   );
