@@ -79,7 +79,6 @@ import {
 } from './results-chart';
 import { optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingLine } from './scaling';
-import VideoDeploymentDetail from './VideoDeploymentDetail';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
 import VideoResultsClips from './VideoResultsClips';
@@ -302,6 +301,10 @@ const VideoScalingTable = dynamic(() => import('./VideoScalingTable'), {
 });
 const VideoEnginesTable = dynamic(() => import('./VideoEnginesTable'), {
   loading: () => <Skeleton className="mt-3 h-64 w-full" />,
+});
+/** A deployment's own page opens from a pinned point or a link to it; the Results page does not carry it. */
+const VideoDeploymentDetail = dynamic(() => import('./VideoDeploymentDetail'), {
+  loading: () => <Skeleton className="h-96 w-full" />,
 });
 
 function MetricSelect({
