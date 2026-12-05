@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { Distribution } from '@/components/inference/agentic-point/distribution';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -17,12 +17,18 @@ import { layoutLabel } from './deployment';
 import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
 import { costPerGpuHour, hardwareLabel } from './hardware';
-import { TIER_LABELS } from './metrics';
+import type { VideoPoint } from './metrics';
+import { cardMemoryGb, enginePeakMemoryMb } from './peak-memory';
+import { repeatability, repeatabilityRows } from './repeatability';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
-import { COST_BASES, resultsPointKey } from './results-chart';
-import { usePowerTrace } from './use-power-trace';
+import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
+import { powerTrace } from './results-evidence';
+import { deploymentSettings, gpuLayout } from './settings';
+import { timeSplit, type TimeSplit } from './time-split';
+import { usePublishedCell } from './use-published-cell';
 import { ScrollFade } from './use-scroll-fade';
-import { cost, reading } from './format';
+import { cost, kwhText, reading } from './format';
+import VideoDeploymentConfig from './VideoDeploymentConfig';
 import { ResultsLines, resultsNumber as n } from './VideoResultsCharts';
 import styles from './results.module.css';
 
@@ -42,11 +48,11 @@ const STRINGS = {
     workload: 'Workload',
     valid: 'Valid clips',
     power: 'Power evidence',
-    rate: (tier: string) => `$/GPU-hr · ${tier}`,
     validPower: 'Valid',
     invalidPower: 'Invalid',
     notRecorded: 'Not recorded',
     telemetry: 'Telemetry',
+    configuration: 'Configuration',
     validity: 'Validity',
     sources: 'Sources',
     latency: 'Per-Clip Latency',
@@ -75,8 +81,26 @@ const STRINGS = {
     participating: 'Participating',
     allocated: 'Allocated',
     perHour: '$ / hr',
-    startup: 'Warmup and Failures',
-    warmup: 'Recorded warmup request duration',
+    split: 'Where the Time Goes',
+    timeFirst: 'first clip after load',
+    timeFirstMissing: 'No warmup clip recorded',
+    timeVsSteady: (seconds: string) => `against the steady median of ${seconds} s`,
+    timeClient: 'Steady median clip · measured by the client',
+    timeAccepted: 'Request accepted',
+    timeEngine: 'Waiting on the engine',
+    timeDownload: 'Download',
+    timeStages: 'Inside the engine wait · reported by the engine',
+    timeMinorStages: (count: number) => `Stages under 0.01 s, not listed: ${count}`,
+    timeUnstaged: 'In no stage',
+    timeStagesMissing: (reason: string | null) =>
+      reason === null
+        ? 'Stage timing not recorded for this run'
+        : `Stage timing not recorded for this run (${reason})`,
+    timeStartup: (seconds: string, minutes: string) =>
+      `Server start to ready: ${seconds} s (${minutes} min)`,
+    timeStartupNote:
+      "From the server's entry point to the launcher's ready marker. Container start comes before it and is not counted; the marker is written a few seconds after the server first answers, on another clock.",
+    startup: 'Failures',
     failures: 'Failed measured requests',
     timeout: 'Timeout',
     oom: 'OOM',
@@ -84,6 +108,12 @@ const STRINGS = {
     transport: 'Transport error',
     other: 'Unclassified',
     memory: 'GPU Memory',
+    memoryPeak: 'peak reported by the engine',
+    memoryShare: (hardware: string, gb: string) => `of one ${hardware}'s ${gb} GB`,
+    memoryNote:
+      "One engine process's high-water mark, the highest of the valid clips. Not a per-GPU maximum and not independently measured.",
+    memoryMissing: 'Not recorded for this run',
+    memoryFailed: 'Could not be loaded',
     identity: 'Workload Identity',
     workloadHash: 'Workload hash',
     manifestHash: 'Manifest hash',
@@ -126,11 +156,11 @@ const STRINGS = {
     workload: '工作负载',
     valid: '有效视频',
     power: '功率证据',
-    rate: (tier: string) => `$/GPU-hr · ${tier}`,
     validPower: '有效',
     invalidPower: '无效',
     notRecorded: '未记录',
     telemetry: '遥测',
+    configuration: '配置',
     validity: '有效性',
     sources: '来源',
     latency: '单条视频延迟',
@@ -159,8 +189,24 @@ const STRINGS = {
     participating: '参与计算',
     allocated: '分配',
     perHour: '$ / hr',
-    startup: 'warmup 与失败',
-    warmup: '已记录的 warmup 请求时长',
+    split: '时间花在哪里',
+    timeFirst: '加载后首条视频',
+    timeFirstMissing: '未记录 warmup 视频',
+    timeVsSteady: (seconds: string) => `相对于稳态中位数 ${seconds} s`,
+    timeClient: '稳态视频的中位耗时 · 客户端测量',
+    timeAccepted: '请求受理',
+    timeEngine: '等待引擎',
+    timeDownload: '下载',
+    timeStages: '等待引擎期间 · 引擎上报',
+    timeMinorStages: (count: number) => `未列出的不足 0.01 s 的阶段：${count} 个`,
+    timeUnstaged: '未计入任何阶段',
+    timeStagesMissing: (reason: string | null) =>
+      reason === null ? '本次运行未记录阶段耗时' : `本次运行未记录阶段耗时（${reason}）`,
+    timeStartup: (seconds: string, minutes: string) =>
+      `服务启动到就绪：${seconds} s（${minutes} min）`,
+    timeStartupNote:
+      '从服务入口启动算起，到启动器写下就绪标记为止。此前的容器启动不计入；就绪标记在服务首次响应数秒后才写下，且取自另一个时钟。',
+    startup: '失败',
     failures: '失败的测量请求',
     timeout: '超时',
     oom: 'OOM',
@@ -168,6 +214,12 @@ const STRINGS = {
     transport: '传输错误',
     other: '未分类',
     memory: 'GPU 显存',
+    memoryPeak: '引擎上报的峰值',
+    memoryShare: (hardware: string, gb: string) => `占单张 ${hardware}（${gb} GB）显存`,
+    memoryNote:
+      '引擎单个进程的显存峰值，取各条有效视频中的最大值。不是各 GPU 中的最大值，也未经独立测量。',
+    memoryMissing: '本次运行未记录',
+    memoryFailed: '无法加载',
     identity: '工作负载身份',
     workloadHash: '工作负载哈希',
     manifestHash: 'Manifest 哈希',
@@ -240,8 +292,167 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
+interface TimePart {
+  label: string;
+  seconds: number;
+  /** The fill of its bar segment and of its swatch. */
+  className?: string;
+  style?: CSSProperties;
+}
+
+/**
+ * One thin bar drawn to scale with each part's seconds and share of the clip beside it. `lead` and
+ * `trail` are seconds left empty at either end, which places a bar under one segment of another.
+ */
+function TimeParts({
+  caption,
+  parts,
+  clip,
+  lead = 0,
+  trail = 0,
+}: {
+  caption: string;
+  parts: TimePart[];
+  clip: number;
+  lead?: number;
+  trail?: number;
+}) {
+  const drawn = parts.reduce((sum, part) => sum + part.seconds, lead + trail);
+  const width = (seconds: number) => ({ width: `${(seconds / drawn) * 100}%` });
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-xs text-muted-foreground">{caption}</p>
+      <div className="flex h-2 overflow-hidden rounded-sm" aria-hidden="true">
+        <span style={width(lead)} />
+        {parts.map((part) => (
+          <span
+            key={part.label}
+            className={part.className}
+            style={{ ...part.style, ...width(part.seconds) }}
+          />
+        ))}
+      </div>
+      <dl className="grid grid-cols-[auto_1fr_4.5rem_3rem] items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+        {parts.map((part) => (
+          <div key={part.label} className="contents">
+            <dt className="contents">
+              <span
+                className={`size-2.5 rounded-sm ${part.className ?? ''}`}
+                style={part.style}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 break-words">{part.label}</span>
+            </dt>
+            <dd className="text-right">{reading(part.seconds)} s</dd>
+            <dd className="text-right">{n((part.seconds / clip) * 100)}%</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** Engine-reported stages share the engine segment's hue, fading by rank. */
+const STAGE_OPACITY = [1, 0.6, 0.35, 0.2];
+
+function TimeSplitBody({
+  time,
+  color,
+  s,
+}: {
+  time: TimeSplit;
+  color: string;
+  s: (typeof STRINGS)['en'];
+}) {
+  const { client, stages, steadySeconds: clip } = time;
+  const shown = stages?.filter((stage) => stage.seconds >= 0.01) ?? [];
+  return (
+    <div className="flex flex-col gap-3" data-testid="results-detail-time">
+      <div className={time.firstSeconds === null ? undefined : 'grid grid-cols-2 gap-4'}>
+        <Stat
+          value={
+            time.firstSeconds === null ? s.timeFirstMissing : `${reading(time.firstSeconds)} s`
+          }
+          label={s.timeFirst}
+        />
+        {time.firstOverSteady !== null && (
+          <Stat
+            value={`${time.firstOverSteady < 0 ? '−' : '+'}${n(Math.abs(time.firstOverSteady) * 100, 1)}%`}
+            label={s.timeVsSteady(reading(clip) ?? '—')}
+          />
+        )}
+      </div>
+      {client && clip !== null ? (
+        <TimeParts
+          caption={s.timeClient}
+          clip={clip}
+          parts={[
+            {
+              label: s.timeAccepted,
+              seconds: client.accepted,
+              className: 'bg-muted-foreground/40',
+            },
+            { label: s.timeEngine, seconds: client.engine, style: { background: color } },
+            { label: s.timeDownload, seconds: client.download, className: 'bg-foreground' },
+          ]}
+        />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {s.timeClient}: {s.notRecorded}
+        </p>
+      )}
+      {client && clip !== null && stages ? (
+        <>
+          <TimeParts
+            caption={s.timeStages}
+            clip={clip}
+            lead={client.accepted}
+            trail={client.download}
+            parts={[
+              ...shown.map((stage, index) => ({
+                label: stage.name,
+                seconds: stage.seconds,
+                className: styles.reported,
+                style: {
+                  backgroundColor: color,
+                  opacity: STAGE_OPACITY[Math.min(index, STAGE_OPACITY.length - 1)],
+                },
+              })),
+              ...(time.unstagedSeconds === null
+                ? []
+                : [
+                    {
+                      label: s.timeUnstaged,
+                      seconds: time.unstagedSeconds,
+                      className: 'border border-dashed border-muted-foreground/60',
+                    },
+                  ]),
+            ]}
+          />
+          {shown.length < stages.length && (
+            <p className="text-xs text-muted-foreground">
+              {s.timeMinorStages(stages.length - shown.length)}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {s.timeStagesMissing(time.stagesUnavailable)}
+        </p>
+      )}
+      {time.startupSeconds !== null && (
+        <div className="flex flex-col gap-1 text-xs">
+          <p>{s.timeStartup(n(time.startupSeconds, 0), n(time.startupSeconds / 60, 1))}</p>
+          <p className="text-muted-foreground">{s.timeStartupNote}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function VideoDeploymentDetail({
   cell,
+  published,
   siblings,
   gpuCounts,
   workloadLabel,
@@ -253,6 +464,8 @@ export default function VideoDeploymentDetail({
   onPsnr,
 }: {
   cell: ResultCell;
+  /** Every published point, for the cell's repeatability; null until the whole History is read. */
+  published: readonly VideoPoint[] | null;
   /** Deployments of the same hardware, runtime and run channel across every GPU count. */
   siblings: ResultCell[];
   gpuCounts: number[];
@@ -280,12 +493,26 @@ export default function VideoDeploymentDetail({
         : s.notRecorded;
   const measuredCounts = new Set(siblings.map((sibling) => sibling.point.participating));
   const failures = evidence?.failures ?? null;
-  // Older History has no sample count, so only a recorded zero skips the artifact read.
-  const trace = usePowerTrace(
-    point,
-    state.unofficialRun,
-    evidence?.powerValid === true && evidence.powerSamples !== 0,
+  // History carries none of the power trace, the launch record, the peak memory and the time
+  // split: one artifact read supplies them all.
+  const read = usePublishedCell(point, state.unofficialRun);
+  const stored = read.status === 'ready' ? read.published : null;
+  const settings = useMemo(
+    () => stored && deploymentSettings(stored.bundle, stored.cell, point),
+    [stored, point],
   );
+  // Older History has no sample count, so only a recorded zero rules a trace out.
+  const traced = evidence?.powerValid === true && evidence.powerSamples !== 0;
+  const samples = useMemo(
+    () => (traced && stored ? powerTrace(stored.bundle, stored.cell) : []),
+    [traced, stored],
+  );
+  const peakMb = useMemo(
+    () => (stored ? enginePeakMemoryMb(stored.bundle, stored.cell) : null),
+    [stored],
+  );
+  const time = useMemo(() => (stored ? timeSplit(stored.cell) : null), [stored]);
+  const cardGb = cardMemoryGb(point.hardwareKey ?? '');
   const actionLabel = {
     run: s.actionRun,
     artifact: s.actionArtifact,
@@ -303,6 +530,7 @@ export default function VideoDeploymentDetail({
   );
   const phone = useIsMobileViewport();
   const median = reading(point.p50);
+  const repeat = published && repeatability(point, published);
   const code = (value: string | null | undefined) => (
     <span className="break-all font-mono text-xs">{value || s.notRecorded}</span>
   );
@@ -362,8 +590,13 @@ export default function VideoDeploymentDetail({
                     if (!selected) onSelect(sibling);
                   }}
                 >
-                  {layoutLabel(sibling.point, locale)} · c={sibling.point.concurrency} ·{' '}
-                  {n(sibling.point.valid, 0)} {s.clips}
+                  {layoutLabel(
+                    sibling.point,
+                    locale,
+                    // Only the open cell's artifact is read, so only its CFG factor is known.
+                    selected && settings ? gpuLayout(settings).cfg : null,
+                  )}{' '}
+                  · c={sibling.point.concurrency} · {n(sibling.point.valid, 0)} {s.clips}
                 </Button>
               );
             })}
@@ -388,10 +621,13 @@ export default function VideoDeploymentDetail({
               [s.workload, workloadLabel, { wide: true }],
               [s.valid, `${n(point.valid, 0)} / ${n(point.scheduled, 0)}`],
               [s.power, powerEvidence],
-              [
-                s.rate(TIER_LABELS[state.costTier][locale]),
-                n(costPerGpuHour(point.hardwareKey ?? '', state.costTier), 2),
-              ],
+              // The price behind the modelled cost: the reader's $/kWh, or the tier's $/GPU-hr.
+              state.costTier === 'e'
+                ? [`$/kWh · ${costTierName('e', locale)}`, kwhText(state.kwhPrice)]
+                : [
+                    `$/GPU-hr · ${costTierName(state.costTier, locale)}`,
+                    n(costPerGpuHour(point.hardwareKey ?? '', state.costTier, state.userRates), 2),
+                  ],
             ]}
           />
           <div
@@ -429,6 +665,9 @@ export default function VideoDeploymentDetail({
             <TabsTrigger value="telemetry" data-testid="results-detail-tab-telemetry">
               {s.telemetry}
             </TabsTrigger>
+            <TabsTrigger value="configuration" data-testid="results-detail-tab-configuration">
+              {s.configuration}
+            </TabsTrigger>
             <TabsTrigger value="validity" data-testid="results-detail-tab-validity">
               {s.validity}
             </TabsTrigger>
@@ -453,6 +692,13 @@ export default function VideoDeploymentDetail({
                 <p className="text-xs" data-testid="results-detail-latency">
                   {s.recorded(median === null ? '—' : `${median} s`)}
                 </p>
+                {repeat && (
+                  <p className="text-xs" data-testid="results-detail-repeatability">
+                    {repeatabilityRows(repeat, locale)
+                      .map((row) => `${row.label} · ${row.value}`)
+                      .join(' · ')}
+                  </p>
+                )}
                 <p className="text-xs">
                   {s.deadline(
                     n(state.deadlineSeconds),
@@ -464,14 +710,14 @@ export default function VideoDeploymentDetail({
               </Panel>
               <Panel title={s.trace}>
                 <div data-testid="results-power-trace">
-                  {trace.status === 'ready' && trace.samples.length > 0 ? (
+                  {samples.length > 0 ? (
                     <ResultsLines
                       series={[
                         {
                           key: point.hardwareKey ?? '',
                           label: hardware,
                           color,
-                          points: trace.samples.map((sample) => ({
+                          points: samples.map((sample) => ({
                             x: sample.seconds,
                             y: sample.watts,
                           })),
@@ -482,7 +728,7 @@ export default function VideoDeploymentDetail({
                       yLabel="W"
                       width={phone ? 380 : 630}
                     />
-                  ) : trace.status === 'loading' ? (
+                  ) : traced && read.status === 'loading' ? (
                     // Holds the chart's canvas, so the panel does not grow when the trace arrives.
                     <Skeleton
                       className={phone ? 'aspect-[380/262] w-full' : 'aspect-[630/262] w-full'}
@@ -491,7 +737,7 @@ export default function VideoDeploymentDetail({
                     />
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      {trace.status === 'failed' ? s.traceFailed : s.notRecorded}
+                      {traced && read.status === 'failed' ? s.traceFailed : s.notRecorded}
                     </p>
                   )}
                 </div>
@@ -522,7 +768,7 @@ export default function VideoDeploymentDetail({
                   <Stat value={n(cell.deadlineGoodput, 4)} label={s.goodput} />
                 </div>
               </Panel>
-              <Panel title={s.cost} note={TIER_LABELS[state.costTier][locale]}>
+              <Panel title={s.cost} note={costTierName(state.costTier, locale)}>
                 <ScrollFade className={styles.scroll}>
                   <table className={`${styles.table} text-xs`} data-testid="results-detail-cost">
                     <thead>
@@ -548,15 +794,18 @@ export default function VideoDeploymentDetail({
                   </table>
                 </ScrollFade>
               </Panel>
+              <Panel title={s.split} note={s.latencyBoundary}>
+                {read.status === 'loading' ? (
+                  <Skeleton className="h-11 w-32" />
+                ) : time ? (
+                  <TimeSplitBody time={time} color={color} s={s} />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {read.status === 'failed' ? s.memoryFailed : s.notRecorded}
+                  </p>
+                )}
+              </Panel>
               <Panel title={s.startup}>
-                <Stat
-                  value={
-                    evidence?.warmupSeconds === null || evidence?.warmupSeconds === undefined
-                      ? s.notRecorded
-                      : `${n(evidence.warmupSeconds, 1)} s`
-                  }
-                  label={s.warmup}
-                />
                 <dl
                   className="grid grid-cols-3 gap-x-4 gap-y-2 text-xs sm:grid-cols-5"
                   data-testid="results-detail-failures"
@@ -580,13 +829,43 @@ export default function VideoDeploymentDetail({
                   {s.failures}: {n(point.failed, 0)}
                 </p>
               </Panel>
-              {typeof evidence?.gpuMemoryMiB === 'number' && (
-                <Panel title={s.memory}>
-                  <Stat value={`${n(evidence.gpuMemoryMiB, 0)} MiB`} label={s.memory} />
-                </Panel>
-              )}
+              <Panel title={s.memory}>
+                {read.status === 'loading' ? (
+                  <Skeleton className="h-11 w-32" />
+                ) : (
+                  <div
+                    className={peakMb === null ? undefined : 'grid grid-cols-2 gap-4'}
+                    data-testid="results-detail-memory"
+                  >
+                    <Stat
+                      value={
+                        read.status === 'failed'
+                          ? s.memoryFailed
+                          : peakMb === null
+                            ? s.memoryMissing
+                            : `${reading(peakMb / 1000)} GB`
+                      }
+                      label={s.memoryPeak}
+                    />
+                    {peakMb !== null && cardGb !== null && (
+                      <Stat
+                        value={`${n((peakMb / 1000 / cardGb) * 100, 0)}%`}
+                        label={s.memoryShare(hardware, n(cardGb, 0))}
+                      />
+                    )}
+                  </div>
+                )}
+                {peakMb !== null && <p className="text-xs text-muted-foreground">{s.memoryNote}</p>}
+              </Panel>
             </div>
             <p className="text-xs text-muted-foreground">{notMeasured}</p>
+          </TabsContent>
+          <TabsContent value="configuration" className="pt-2">
+            <VideoDeploymentConfig
+              status={read.status}
+              cell={stored?.cell ?? null}
+              settings={settings}
+            />
           </TabsContent>
           <TabsContent value="validity" className="flex flex-col gap-4 pt-2">
             <Panel title={s.identity}>

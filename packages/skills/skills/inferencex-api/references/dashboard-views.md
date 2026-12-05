@@ -1127,14 +1127,17 @@ rental rate, so their cost metrics are null and they plot only on non-cost metri
 | Representative deployments table  | None                                                 | Removed from the UI; representative cells, deadline metrics and both GPU cost bases remain in the read-only evidence.                                                                                                                                                                                                                                    |
 | Hardware legend                   | `r_hidden`                                           | Applies to all groups and media selection.                                                                                                                                                                                                                                                                                                               |
 | Deadline                          | `r_deadline`                                         | Seconds, default 120. Attainment = on-time valid / valid; goodput = on-time valid / wall seconds. Missing per-request timing stays null.                                                                                                                                                                                                                 |
-| TCO tier                          | `r_tier`                                             | `h` or `r`; return participating and allocated GPU bases together. Missing allocation stays null.                                                                                                                                                                                                                                                        |
+| TCO tier                          | `r_tier`                                             | `h` (owning, default), `r` (renting), `u` (your $/GPU/hr from `r_rates`) or `e` (electricity only: measured GPU energy at `r_kwh`, participating GPUs only); return participating and allocated GPU bases together. Missing allocation stays null.                                                                                                       |
+| Your GPU rates, electricity price | `r_rates`, `r_kwh`                                   | `r_rates`: comma-separated `hardwareKey:rate` pairs for `r_tier=u` (`b200:3.5,h100:2`); hardware without a positive rate keeps its owning rate. `r_kwh`: $/kWh for `r_tier=e`, a positive number, default 0.1.                                                                                                                                           |
 | Profit estimator (removed)        | `r_api`, `r_price_*`, `r_utilization` (retired keys) | Accepted but ignored. `params` omits them and cells carry no revenue or profit.                                                                                                                                                                                                                                                                          |
 | Named run overlay                 | `unofficialrun` / `unofficialruns`                   | Exact run only, in the separate `overlayCells`, excluded from official cells and workload mix. A stored run keeps its actual approval. A run absent from History is read live from the JSON documents of its public `h3-results` artifacts: unapproved, `publishedAt` null, no media. Nothing is stored or published.                                    |
 
 中文：概览固定包含全部 GPU 数量，图表使用参与计算的 GPU 口径。`r_x` 可选单条视频 `p50` 延迟（默认）或 `gpus`（每个部署参与计算的 GPU 数，对数坐标），已停用的 `p90` 按 `p50` 处理；GPU 坐标轴沿用中位延迟的前沿和最优引擎，芯片配置历史对 `gpus` 改为绘制中位延迟。`r_engine` 只筛选所选工作负载的数据点，不会改变所选的工作负载。`r_prec` 按 AgentX `i_prec` 的规则筛选权重精度（如 `bf16`、`fp8`，以逗号分隔）；省略时为 `bf16`（Diffusers 参考视频的精度）加上指定运行的精度，`params.precisions` 返回解析后的列表，`options.precisions` 列出该工作负载已有的精度。每种精度各自成为独立的部署和曲线，「最优」按引擎在所有已显示精度下的数据点评选。旧 `r_gpus`、`r_basis` 参数仍接受但会被忽略；新分享和导出链接不再携带这些参数。代表性部署表和利润估算器已移除；旧的 `r_api`、`r_price_*`、`r_utilization` 参数仍接受但会被忽略。只读证据仍保留代表性数据点、deadline 指标及两种 GPU 成本口径。
 
-`cells` carries the source point, per-clip/frame energy, P95 only with 20 complete
-request samples, deadline metrics and both cost bases.
+`cells` carries the source point, per-clip/frame energy, the fastest and slowest valid
+clip (`deliveryMin`, `deliveryMax`; `client_min_s`, `client_max_s` in CSV; null unless
+every valid request recorded its time), deadline metrics and both cost bases. 20 clips
+do not support a tail percentile, so no P95 is published.
 `evidence` includes recorded validity, hashes, completion counts and valid power
 samples. Missing quality, stage timing, memory and startup data remains null.
 Per-clip PSNR requires separately sealed pairs against the pinned official Diffusers
@@ -1196,9 +1199,31 @@ Play/pause, scrub time, clip/difference rendering, theme, and expand controls ar
 presentation-only exclusions. Media is read through the existing published-only
 route; source identities, pairing and unavailable states must remain visible.
 
+The Compare row's two selects (the deployment that plays and the baseline it is read
+against, any drawn deployment, also of the same hardware) are presentation only: `r_clip`
+and `r_vs` are page state and no API selector. The readout's baseline/candidate lines
+(sample population, limiting conditions, scaling efficiency, speedup by total time) are
+derived from fields both cells already carry: `point.valid`, `scheduled`, `failed`,
+`wallSeconds`, `participating`, `p50`, `runId`, `observedAt`, `server` and
+`evidence.precision`, `failures`, `powerValid`. Form a ratio only between cells of one
+`workloadKey`; scaling efficiency (GPU-seconds per valid clip, wall seconds × participating
+GPUs ÷ valid clips, baseline over candidate) applies only when the two cells differ in GPU
+count alone. The failed-request list reads each side's published
+artifact; `run` + `artifact` returns each cell's `spec` (launch argv, server record, GPU
+IDs) and `run` (configuration and request records with `outcome`). A flag the launch did
+not pass is "not set", never a default value; an absent field is "not recorded".
+
+中文：“对比”一行的两个下拉框（播放的部署及其对比基线，可选任一已绘制的部署，包括同一硬件的其他部署）
+只影响展示：`r_clip` 和 `r_vs` 是页面状态，不是 API 选择项。读数区的基线/候选说明（样本总体、限制条件、
+扩展效率、按总耗时计算的加速比）由两个测量单元已有的字段得出。只在 `workloadKey` 相同的单元之间计算比值；
+扩展效率（每条有效视频的 GPU 秒数 = 墙钟秒数 × 参与 GPU 数 ÷ 有效视频数，基线除以候选）仅适用于两个单元
+只有 GPU 数量不同的情况。失败请求列表读取两侧各自的已发布产物；`run` + `artifact` 返回每个单元的
+`spec`（启动参数、server 记录、GPU ID）和 `run`（配置及带 `outcome` 的请求记录）。启动时未传入的参数应表述为
+“未设置”，不得替换为默认值；缺失的字段应表述为“未记录”。
+
 Example: `/api/v1/views/video?view=overview&r_tier=r&r_deadline=120`.
 
-`workloadMix` carries the other workloads' cells; the selected workload's are `cells`. It keeps separate eligible resolution/duration/mode cohorts under the model, engine, execution-date and hardware filters and never pools their measurements. Engine deployments remain distinct. Every cell names its workload by compact key (`point.workloadKey`, an `options.workloads[].key`, repeated by the CSV `workload_key` column and at the start of each CI clip group key). Each workload's canonical plan and semantics appear once per response, as `options.workloads[].identity`; its canonical JSON (sorted keys) is the full workload key that `r_workload` resolves to. Client-ready P50 uses its recorded field; legacy P50 is reused only when the canonical identity explicitly names the submit-to-downloaded-media boundary.
+`options.workloads` has one entry per workload: one model, resolution, duration, frame rate, step count and mode. Identities that differ in anything else, such as a later prompt set, are versions of that workload, and the run in view (`r_date`, `r_run`, else the latest; a named run's own version) decides which version returns. `workloadMix` carries the other workloads' cells, each at its newest version; the selected workload's are `cells`. It keeps separate eligible resolution/duration/mode cohorts under the model, engine, execution-date and hardware filters and never pools their measurements. Engine deployments remain distinct. Every cell names its workload by compact key (`point.workloadKey`, an `options.workloads[].key`, repeated by the CSV `workload_key` column and at the start of each CI clip group key). Each workload's canonical plan and semantics appear once per response, as `options.workloads[].identity`; its canonical JSON (sorted keys) is the full workload key that `r_workload` resolves to. Client-ready P50 uses its recorded field; legacy P50 is reused only when the canonical identity explicitly names the submit-to-downloaded-media boundary.
 
 The plural shared-link alias accepts exactly one positive run ID in this overview. Multiple IDs or both aliases together return HTTP 400; no extra source is ingested.
 

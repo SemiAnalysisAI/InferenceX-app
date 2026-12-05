@@ -23,6 +23,7 @@ import {
   render,
   searchParam,
   select,
+  type,
   type FetchRoute,
   type InterceptedRequest,
 } from '@/test/dom';
@@ -191,7 +192,7 @@ const namedOnlyWorkload = (page: VideoHistoryPage) => {
   for (const source of entry.sources)
     for (const observation of source.observations) {
       const workload = JSON.parse(observation.workloadKey!);
-      workload.plan.cases[0].seed += 1;
+      workload.plan.generation.num_inference_steps += 1;
       observation.workloadKey = JSON.stringify(workload);
       if (observation.concurrency === 1) namedWorkload = observation.id;
     }
@@ -264,6 +265,35 @@ const evidence = (observation: VideoHistoryObservation): ResultsEvidence => ({
 
 const engines = () => [...new Set(hardwarePoints('b200').map((group) => group.dataset.engine))];
 
+/** The receipt of the page's approved C1 point on `hardware`, bound to that point, and its URL. */
+function receiptOf(page: VideoHistoryPage, hardware: 'B200' | 'H200') {
+  const point = videoPoints([page]).find(
+    (item) => item.hardwareKey === hardware.toLowerCase() && item.concurrency === 1,
+  )!;
+  const saved = servingArtifact(Number(point.runId), point.artifactId, `NVIDIA ${hardware}`);
+  saved.sources[0].checksums = saved.sources[0].checksums.map(([path, sha]) => [
+    path,
+    path === 'manifest.json' ? point.id.split(':')[0] : sha,
+  ]);
+  const url = `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`;
+  return { saved, url };
+}
+
+/** Mounts with the approved B200 C1 point's receipt stored, where its detail view reads it. */
+async function mountWithReceipt() {
+  let receipt!: ReturnType<typeof receiptOf>;
+  const restore = () => intercept('GET', receipt.url, { body: receipt.saved });
+  await mount({
+    editPage: (page) => {
+      receipt = receiptOf(page, 'B200');
+      restore();
+    },
+  });
+  const document = (path: string) =>
+    receipt.saved.sources[0].documents.find(([name]) => name === path)![1] as unknown;
+  return { document, restore };
+}
+
 describe('VideoGenX Results', () => {
   it('shows the loading state without reading History while the server streams the cohort', async () => {
     readOnlyVideoRequests();
@@ -278,7 +308,10 @@ describe('VideoGenX Results', () => {
         </PathnameContext.Provider>,
       ),
     );
-    expect(get('[role="status"]').textContent).toContain('Loading video results');
+    // The clips lead the page with a status of their own.
+    expect(get('[role="status"]:not(#comparison-clips *)').textContent).toContain(
+      'Loading video results',
+    );
     // The chart card waits as a skeleton, never as an empty chart.
     expect(isVisible(get('[data-testid="video-results-chart-skeleton"]'))).toBe(true);
     expect(document.querySelector('[data-testid="video-results-chart"]')).toBeNull();
@@ -319,7 +352,9 @@ describe('VideoGenX Results', () => {
     expect($('[data-testid="results-gpus"]')).toBeNull();
     expect($('[data-testid="results-cost-basis"]')).toBeNull();
     await eventually(() =>
-      expect(text('[data-testid="video-results-chart"] .x-axis-label')).toContain('Median latency'),
+      expect(text('[data-testid="video-results-chart"] .x-axis-label')).toContain(
+        'Median time to generate',
+      ),
     );
     await eventually(() => expect(points(overlay)).toHaveLength(2));
     // Same latency on half the boards doubles videos per GPU-hour, so the 4-GPU cell is dominated.
@@ -331,7 +366,7 @@ describe('VideoGenX Results', () => {
     click(get('[data-testid="results-x-metric"]'));
     const unmeasured = await eventually(() => text('[data-testid="results-x-unmeasured"]'));
     expect(unmeasured).toContain('Quality loss vs lossless (LPIPS)');
-    expect(unmeasured).toContain('Peak GPU memory');
+    expect(unmeasured).toContain('Per-GPU peak memory');
     click(contains('[data-select-option]', 'GPUs per deployment'));
     await eventually(() => expect(searchParam('r_x')).toBe('gpus'));
     await eventually(() =>
@@ -372,15 +407,55 @@ describe('VideoGenX Results', () => {
     expect(points(overlay)).toHaveLength(0);
   });
 
-  it('names the latency in the zh hover card, where the GPU axis title does not', async () => {
-    await mount({ pathname: '/zh/vgx', search: '?r_x=gpus&r_y=videosPerGpuHour' });
+  it('names the latency and its sample in the zh hover card, where the GPU axis title does not', async () => {
+    await mount({
+      pathname: '/zh/vgx',
+      search: '?r_x=gpus&r_y=videosPerGpuHour',
+      edit: (observation) => {
+        observation.results = evidence(observation);
+      },
+    });
     enter(
       await eventually(() =>
         get('[data-testid="video-results-chart"] .dot-group[data-hardware="b200"]'),
       ),
     );
     await eventually(() =>
-      expect(text('[data-chart-tooltip="video-results-chart"]')).toContain('中位延迟 (s)'),
+      expect(text('[data-chart-tooltip="video-results-chart"]')).toContain('中位耗时 (s)'),
+    );
+    expect(text('[data-chart-tooltip="video-results-chart"] [data-clip-sample]')).toBe(
+      '20 条视频：70.0–79.5 s',
+    );
+  });
+
+  it('says what a median summarises in the hover card and the pinned panel', async () => {
+    await mount({
+      edit: (observation) => {
+        observation.results = evidence(observation);
+        // H100 lost two clips, so its median is of 18.
+        if (observation.hardware.includes('H100')) {
+          observation.valid = 18;
+          observation.failed = 2;
+          observation.results.latencies = observation.results.latencies!.slice(0, 18);
+        }
+      },
+      editPage: (page) => {
+        b200Frontier(page);
+      },
+    });
+    await eventually(() => expect(hardwarePoints('b200')).toHaveLength(4));
+    const h100 = hardwarePoints('h100')[0];
+    const sample = '[data-chart-tooltip="video-results-chart"] [data-clip-sample]';
+    enter(hardwarePoints('b200')[0]);
+    await eventually(() => expect(text(sample)).toBe('70.0 to 79.5 s across 20 clips'));
+    leave(hardwarePoints('b200')[0]);
+    enter(h100);
+    await eventually(() => expect(text(sample)).toBe('70.0 to 78.5 s across 18 valid clips of 20'));
+    click(shape(h100));
+    await eventually(() =>
+      expect(text('[data-testid="point-details-panel"]')).toContain(
+        'Min to max70.0 to 78.5 s across 18 valid clips of 20',
+      ),
     );
   });
 
@@ -487,6 +562,35 @@ describe('VideoGenX Results', () => {
     });
     expect(window.location.search).not.toContain('r_workload=');
     expect(window.location.search).not.toContain('unofficialrun');
+  });
+
+  it('names a model once when a later run changes only its prompts', async () => {
+    await mount({
+      editPage: (page) => {
+        const rerun = structuredClone(page.entries.find((entry) => entry.runId === B200_RUN)!);
+        rerun.runId = '90000000004';
+        rerun.artifact.id = 99994;
+        for (const source of rerun.sources) {
+          source.observedAt = '2026-12-01T20:00:00Z';
+          for (const observation of source.observations) {
+            const workload = JSON.parse(observation.workloadKey!);
+            workload.plan.cases[0].prompt = 'A potter shapes a clay bowl.';
+            observation.workloadKey = JSON.stringify(workload);
+            observation.id = `rerun-${observation.id}`;
+          }
+        }
+        page.entries.unshift(rerun);
+      },
+    });
+    await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
+    expect(hardwarePoints('h200')).toHaveLength(0);
+    click(get('#results-workload'));
+    await eventually(() =>
+      expect($$('[role="option"]').map((option) => option.textContent)).toEqual(['MiniMax H3']),
+    );
+    // The older prompt set's runs stay under Run date.
+    popstate('?r_y=videosPerGpuHour&r_date=2026-09-09');
+    await eventually(() => expect(hardwarePoints('h200').length).toBeGreaterThan(0));
   });
 
   it('switches between approved models from the benchmark config', async () => {
@@ -603,11 +707,91 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(2));
     click(get('[data-testid="results-overlay-dismiss"]'));
     await eventually(() => expect(clipVideo()).not.toBeNull());
-    expect(approvedMedia.calls).toHaveLength(1);
+    // One read for the stage and one for the approved cell's detail; dismissing adds none.
+    expect(approvedMedia.calls).toHaveLength(2);
     await eventually(() => {
       expect(hardwarePoints('b200')).toHaveLength(1);
       expect(hardwarePoints('b200')[0].dataset.overlay).toBe('false');
     });
+  });
+
+  it('shows the engine-reported peak memory against one card, or says the run recorded none', async () => {
+    const { document, restore } = await mountWithReceipt();
+    const memory = '[data-testid="results-detail-memory"]';
+    await openPoint('b200');
+    await eventually(() =>
+      expect(text(memory)).toBe('Not recorded for this runpeak reported by the engine'),
+    );
+    click(get('[data-testid="results-detail-back"]'));
+    await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
+    // The warmup and first four clips of a Wan2.2 B200 receipt (run 43669876970), in MB.
+    const run = document('gpu/c1/baseline/run.json') as {
+      records: { provider_metrics: { peak_memory_mb: number } }[];
+    };
+    for (const [index, peak] of [68072, 68312, 68292, 68290, 68290].entries())
+      run.records[index].provider_metrics = { peak_memory_mb: peak };
+    restore();
+    await openPoint('b200');
+    await eventually(() =>
+      expect(text(memory)).toBe("68.3 GBpeak reported by the engine38%of one B200's 180 GB"),
+    );
+  });
+
+  it('shows the first clip and where the time goes, with engine stages only for a run that recorded them', async () => {
+    const { document, restore } = await mountWithReceipt();
+    const time = '[data-testid="results-detail-time"]';
+    await openPoint('b200');
+    // The fixture's receipt: a 120 s warmup, 120 s clips, no accepted or terminal boundary, no block.
+    await eventually(() =>
+      expect(text(time)).toBe(
+        '120 sfirst clip after load+0%against the steady median of 120 s' +
+          'Steady median clip · measured by the client: Not recorded' +
+          'Stage timing not recorded for this run',
+      ),
+    );
+    click(get('[data-testid="results-detail-back"]'));
+    await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
+    // The block a future bundle carries, with Wan2.2 on SGLang's figures (run 44198185716), and
+    // that run's median clip in the records, which the steady median is read from.
+    for (const record of (
+      document('gpu/c1/baseline/run.json') as { records: { submit_to_media_seconds: number }[] }
+    ).records)
+      record.submit_to_media_seconds = 28.274;
+    (
+      document('serving-smoke.json') as { cells: { metrics: Record<string, unknown> }[] }
+    ).cells[0].metrics.time_breakdown = {
+      client_measured: {
+        submit_to_accepted_median_seconds: 0.00526,
+        accepted_to_terminal_median_seconds: 28.23,
+        terminal_to_media_median_seconds: 0.0395,
+      },
+      cold_start: {
+        first_request_submit_to_media_seconds: 28.68,
+        server_entry_started_at: '2026-11-17T23:22:44.000000Z',
+        launcher_ready_at: '2026-11-17T23:51:46.989871Z',
+      },
+      engine_reported: {
+        stage_median_seconds: {
+          DecodingStage: 0.9675,
+          DenoisingStage: 27.0787,
+          TimestepPreparationStage: 0.0002,
+        },
+        unavailable_reason: null,
+      },
+    };
+    restore();
+    await openPoint('b200');
+    await eventually(() =>
+      expect(text(time)).toStartWith(
+        '28.7 sfirst clip after load+1.4%against the steady median of 28.3 s' +
+          'Steady median clip · measured by the client' +
+          'Request accepted0.00526 s0.02%Waiting on the engine28.2 s99.84%Download0.0395 s0.14%' +
+          'Inside the engine wait · reported by the engine' +
+          'DenoisingStage27.1 s95.77%DecodingStage0.968 s3.42%In no stage0.184 s0.65%' +
+          'Stages under 0.01 s, not listed: 1' +
+          'Server start to ready: 1,743 s (29 min)',
+      ),
+    );
   });
 
   it('applies the sample floor, preserves unknown allocation and drops every planned placeholder', async () => {
@@ -640,7 +824,10 @@ describe('VideoGenX Results', () => {
     expect(tco).toContain('B200');
     expect(tco).not.toContain('MI355X');
     expect(text('[data-testid="results-tco-rate"]')).toBe('1.73');
-    await chooseOption('[data-testid="results-cost-tier"]', 'Rent – 3-Year Commit');
+    await chooseOption(
+      '[data-testid="results-chart-config"] [data-testid="results-cost-tier"]',
+      'Rent – 3-Year Commit',
+    );
     await eventually(() => expect(searchParam('r_tier')).toBe('r'));
     await eventually(() => expect(text('[data-testid="results-tco-rate"]')).toBe('3.70'));
   });
@@ -690,6 +877,10 @@ describe('VideoGenX Results', () => {
         /^\$\d/u,
       ),
     );
+    // Against the reference the readout still says how many requests stand behind the subject.
+    expect(text('[data-testid="video-results-readout-population"]')).toBe(
+      '20 of 20 valid clips · concurrency 1',
+    );
     click(get('[data-testid="point-details-panel"] [data-action="view-telemetry"]'));
     await eventually(() =>
       expect(text('[data-testid="video-results-detail"] h1')).toContain('B200'),
@@ -705,17 +896,21 @@ describe('VideoGenX Results', () => {
       },
     });
     expect(text('#video-results-chart-title')).toBe(
-      'MiniMax H3 Video-seconds per $1 TCO vs. Median latency per clip',
+      'MiniMax H3 $ per clip (owned-GPU TCO) vs. Median time to generate one clip',
     );
     expect(get('#video-results-chart-title img').getAttribute('src')).toBe(
       '/logos/minimax-color.svg',
     );
     await eventually(() =>
       expect(text('[data-testid="video-results-chart"] .x-axis-label')).toBe(
-        'Median latency per 8 s clip at 24 fps (s)',
+        'Median time to generate one 8 s clip at 24 fps (s)',
       ),
     );
-    // B200 reserves eight boards, but only the four participating boards are charged.
+    // B200 reserves eight boards, but only the four participating boards are charged: 20 clips
+    // in 1,561.7 s at 4 × $1.73 per hour.
+    await eventually(() => expect(Math.abs(plottedY('b200') - 0.1501)).toBeLessThan(5e-5));
+    await chooseOption('[data-testid="results-y-metric"]', 'Video-seconds per $1 of owned-GPU TCO');
+    await eventually(() => expect(searchParam('r_y')).toBe('videoSecondsPerDollar'));
     await eventually(() =>
       expect(Math.abs(plottedY('b200') - 400 / (4 * 1.73))).toBeLessThan(1e-9),
     );
@@ -725,6 +920,73 @@ describe('VideoGenX Results', () => {
       expect(text('#video-results-chart-title')).toContain('GPU energy per valid clip'),
     );
     await eventually(() => expect(Math.abs(plottedY('b200') - 301.1)).toBeLessThanOrEqual(0.1));
+  });
+
+  it('names the rented dollar and keeps a GPU without a rental rate on the legend', async () => {
+    await mount({
+      search: '?r_tier=r',
+      edit: (observation) => {
+        observation.videoSecondsPerHour = 400;
+        if (observation.hardware.includes('H100')) observation.hardware = 'NVIDIA A100';
+      },
+    });
+    await eventually(() =>
+      expect(text('[data-testid="video-results-chart"] .y-axis-label')).toBe(
+        '$ per clip (GPU rental)',
+      ),
+    );
+    expect(text('#video-results-chart-title')).toBe(
+      'MiniMax H3 $ per clip (GPU rental) vs. Median time to generate one clip',
+    );
+    await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
+    expect(hardwarePoints('a100')).toHaveLength(0);
+    expect(text('label[for="checkbox-a100"]')).toBe('A100 · no rental rate');
+    // Owning has a rate for it, so its line and its plain legend row return.
+    await chooseOption('[data-testid="results-cost-tier"]', 'Owning at Large Hyperscaler Volume');
+    await eventually(() => expect(hardwarePoints('a100').length).toBeGreaterThan(0));
+    expect(text('label[for="checkbox-a100"]')).not.toContain('no rental rate');
+  });
+
+  it('prices clips by measured electricity at the reader’s $/kWh and names a GPU without power', async () => {
+    await mount({
+      search: '?r_tier=e',
+      edit: (observation) => {
+        observation.videoSecondsPerHour = 400;
+        if (observation.hardware.includes('H100')) observation.energyKj = null;
+      },
+    });
+    await eventually(() =>
+      expect(text('#video-results-chart-title')).toBe(
+        'MiniMax H3 $ per clip (GPU electricity) vs. Median time to generate one clip',
+      ),
+    );
+    await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
+    expect(hardwarePoints('h100')).toHaveLength(0);
+    expect(text('label[for="checkbox-h100"]')).toBe('H100 · no power measurement');
+    // Ten times the default $0.10 per kWh makes each clip cost ten times as much.
+    const atDefault = plottedY('b200');
+    type(get('[data-testid="results-tco-kwh"]'), '{selectall}1');
+    await eventually(() => expect(searchParam('r_kwh')).toBe('1'));
+    await eventually(() => expect(plottedY('b200')).toBeCloseTo(atDefault * 10, 6));
+  });
+
+  it('offers no cost tier that would leave every measured GPU without a rate', async () => {
+    await mount({
+      search: '',
+      edit: (observation) => {
+        observation.videoSecondsPerHour = 400;
+        observation.hardware = 'NVIDIA A100';
+      },
+    });
+    await eventually(() => expect(hardwarePoints('a100').length).toBeGreaterThan(0));
+    click(get('[data-testid="results-cost-tier"]'));
+    await eventually(() =>
+      expect($$('[data-select-option]').map((option) => option.textContent)).toEqual([
+        'Owning at Large Hyperscaler Volume',
+        'Custom User Values',
+        'Electricity Only – GPUs You Already Own',
+      ]),
+    );
   });
 
   it('plots each GPU’s best lossless engine or one engine, never two on one GPU', async () => {
@@ -804,18 +1066,28 @@ describe('VideoGenX Results', () => {
       },
     });
     // The first select picks what plays, and the second follows it.
-    select(await eventually(() => config()), 'h200');
+    select(await eventually(() => config()), 'H200 · 4 GPU');
     await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('h200'));
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:[^-]+$/u));
     await eventually(() => expect(against().value).toBe('reference'));
     await eventually(() => expect(stagePill('b').textContent).toContain('Diffusers reference'));
     expect(text('[data-testid="video-results-compare"]')).toContain('compare');
     // A click on the playing point keeps the reader's pairing.
-    select(against(), 'h100');
+    select(against(), 'H100 · 4 GPU');
     click(shape(playing()[0]));
-    await eventually(() => expect(against().value).toBe('h100'));
+    const baseline = () => against().selectedOptions[0]?.textContent;
+    await eventually(() => expect(baseline()).toBe('H100 · 4 GPU'));
+    // The baseline the reader picked stays when another deployment plays.
+    select(config(), 'B200 · 4 GPU');
+    await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('b200'));
+    await eventually(() => expect(baseline()).toBe('H100 · 4 GPU'));
+    expect(searchParam('r_vs')).toBe(against().value);
+    // Playing the baseline itself returns to the default pairing.
+    select(config(), 'H100 · 4 GPU');
+    await eventually(() => expect(against().value).toBe('reference'));
+    expect(searchParam('r_vs')).toBeNull();
     // A lossy config pairs with its lossless twin.
-    select(config(), get<HTMLOptionElement>('option[value^="h200+"]', config()).value);
+    select(config(), 'H200 · 4 GPU · FirstBlockCache');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:.+-fbc$/u));
     await eventually(() => expect(against().value).toBe('twin'));
     await eventually(() => {
@@ -853,23 +1125,30 @@ describe('VideoGenX Results', () => {
       },
     });
     await eventually(() =>
-      expect([...config().options].map((option) => option.textContent)).toEqual(
-        expect.arrayContaining(['B200 · FP8', 'B200']),
-      ),
+      expect([...config().options].map((option) => option.textContent)).toEqual([
+        'B200 · 4 GPU',
+        'B200 · 4 GPU · FP8',
+        'H200 · 4 GPU',
+        'H200 · 4 GPU · FP8',
+        'H100 · 4 GPU',
+        'H100 · 4 GPU · FP8',
+      ]),
     );
     expect([...config().options].map((option) => option.textContent).join('|')).not.toContain(
       'vLLM-Omni',
     );
-    // Precisions never rank against each other, so the other GPUs open on BF16 too.
+    // Every other drawn deployment can be the baseline, the playing GPU's other precision included.
     expect([...against().options].map((option) => option.textContent)).toEqual([
       'Diffusers reference',
-      'H200',
-      'H100',
+      'B200 · 4 GPU · FP8',
+      'H200 · 4 GPU',
+      'H200 · 4 GPU · FP8',
+      'H100 · 4 GPU',
+      'H100 · 4 GPU · FP8',
     ]);
     // FP8 follows the GPU's BF16 engine, and the row names its precision.
-    select(config(), 'b200+sglang@fp8');
+    select(config(), 'B200 · 4 GPU · FP8');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));
-    await eventually(() => expect(config().selectedOptions[0]?.textContent).toBe('B200 · FP8'));
   });
 
   it('pairs an unofficial run with the official cell of the same deployment', async () => {
@@ -886,9 +1165,11 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(playing()[0]?.dataset.overlay).toBe('true'));
     // The row names which B200 plays, so it never reads "B200 compare B200 official".
     await eventually(() =>
-      expect(config().selectedOptions[0]?.textContent).toBe('B200 · unofficial run'),
+      expect(config().selectedOptions[0]?.textContent).toBe('B200 · 2 GPU · unofficial run'),
     );
-    await eventually(() => expect(against().value).toBe('b200'));
+    await eventually(() =>
+      expect(against().selectedOptions[0]?.textContent).toBe('B200 · 2 GPU official'),
+    );
     await eventually(() =>
       expect(points('[data-clip-role="baseline"]')[0]?.dataset.overlay).toBe('false'),
     );
@@ -897,10 +1178,12 @@ describe('VideoGenX Results', () => {
     expect(second).toBe(first);
   });
 
-  it('opens and pairs B200 on the middle of its frontier, not its most efficient end', async () => {
+  it('opens B200 on the middle of its frontier and reads it against another of its GPU counts', async () => {
     await mount({
+      // An old link names the pair by hardware.
+      search: '?r_y=videosPerGpuHour&r_vs=h100',
       edit: (observation) => {
-        observation.results = evidence(observation);
+        observation.results = { ...evidence(observation), optimizations: [], precision: 'bf16' };
       },
       editPage: (page) => {
         b200Frontier(page);
@@ -911,13 +1194,69 @@ describe('VideoGenX Results', () => {
       expect(stagePill('a').textContent).toContain('4 GPUs');
       expect(get('b', stagePill('a')).textContent).toBe('B200 · SGLang');
     });
-    // Compared with another GPU, B200 plays the deployment the first select plays for it.
-    select(config(), 'h100');
+    await eventually(() => expect(against().selectedOptions[0]?.textContent).toBe('H100 · 4 GPU'));
+    // Both sides can be one hardware: B200's 8 GPUs against its 2.
+    select(against(), 'B200 · 2 GPU');
+    select(config(), 'B200 · 8 GPU');
+    await eventually(() => {
+      expect(gpusOf(playing()[0])).toBe(8);
+      expect(gpusOf(points('[data-clip-role="baseline"]')[0])).toBe(2);
+    });
+    // The baseline the reader picked is the one the URL keeps for the new subject.
+    expect(searchParam('r_vs')).toBe(against().value);
+    const readout = '[data-testid="video-results-readout"]';
+    // The readout follows once the held pair lets go.
     await eventually(() =>
-      expect([...against().options].some((option) => option.value === 'b200')).toBe(true),
+      expect(text(`${readout} [data-metric="speed"] dt`)).toBe('Speed vs B200 · 2 GPU'),
     );
-    select(against(), 'b200');
-    await eventually(() => expect(gpusOf(points('[data-clip-role="baseline"]')[0])).toBe(4));
+    expect(get(readout).dataset.pair).toBe('deployment');
+    // The fixture's GPU counts share one wall time, so four times the GPUs is a quarter as efficient.
+    expect(text(`${readout} [data-metric="speed"]`)).toContain(
+      '25% scaling efficiency, 2 → 8 GPUs · 156 → 625 GPU-s per clip',
+    );
+    expect(text(`${readout} [data-metric="speed"]`)).toContain('By total time: same speed');
+    expect(text('[data-testid="video-results-readout-population"]')).toBe(
+      '20 of 20 valid clips on each side · concurrency 1',
+    );
+  });
+
+  it('says what limits a pair of deployments and which requests failed', async () => {
+    await mount({
+      edit: (observation) => {
+        // No precision recorded.
+        observation.results = evidence(observation);
+      },
+      editPage: (page) => {
+        b200Frontier(page);
+        // H200's own artifact: a fourth take that timed out.
+        const { saved, url } = receiptOf(page, 'H200');
+        const documents = new Map(saved.sources[0].documents) as Map<string, Record<string, never>>;
+        Object.assign(documents.get('gpu/c1/baseline/run.json')!.records[4], {
+          status: 'failed',
+          outcome: 'timed_out',
+          latency_seconds: 300,
+          submit_to_media_seconds: null,
+        });
+        intercept('GET', url, { body: saved });
+      },
+    });
+    // B200's clips have no sealed reference, so the stage opens against the other GPU with clips
+    // of its GPU count instead of an empty pane, and the link stays as it was.
+    const baseline = () => against().selectedOptions[0]?.textContent;
+    await eventually(() => expect(baseline()).toBe('H200 · 4 GPU'));
+    expect(searchParam('r_vs')).toBeNull();
+    // The reference is still one pick away.
+    select(against(), 'Diffusers reference');
+    await eventually(() => expect(searchParam('r_vs')).toBe('reference'));
+    select(against(), 'H200 · 4 GPU');
+    await eventually(() =>
+      expect(text('[data-testid="video-results-readout-not-valid"]')).toBe(
+        'Not valid (H200 · 4 GPU): drum-taps (seed 11): timed_out, 300 s',
+      ),
+    );
+    expect(text('[data-testid="video-results-readout-limits"]')).toBe(
+      'Measured in different runs, on the same day (Sep 9); Precision not recorded for H200 · 4 GPU; Precision not recorded for B200 · 4 GPU',
+    );
   });
 
   it('shows a point’s first frame in its hover card, reading clips the pointer rests on', async () => {
@@ -1034,6 +1373,58 @@ describe('VideoGenX Results', () => {
     );
     await eventually(() => expect(searchParam('r_point')).toBe(named));
     expect(text('[data-testid="video-results-detail"] h1')).toContain('B200');
+  });
+
+  it('ranks the Table view fastest first with each clip’s wait, cost, GPU time and energy', async () => {
+    await mount({
+      edit: (observation) => {
+        observation.results = evidence(observation);
+        observation.videoSecondsPerHour = 400;
+      },
+    });
+    await eventually(() => expect(points()).toHaveLength(3));
+    click(get('[data-testid="results-table-view-btn"]'));
+    const table = await eventually(() => get('[data-testid="video-results-table"]'));
+    const cells = () =>
+      tableRows(table).map((row) => [...row.cells].slice(0, -1).map((cell) => cell.textContent));
+    // The chart's axes are not the table's columns, so its title says what the rows are.
+    expect(text('#video-results-chart-title')).toBe(
+      'MiniMax H3 Deployments the chart’s points, fastest first',
+    );
+    const layout = '4 GPU · TP2 × Ulysses 2';
+    expect(cells()).toEqual([
+      ['B200', 'SGLang', 'BF16', layout, '77.970–79.5', '$0.150', '$0.017', '312', '83.6'],
+      ['H200', 'SGLang', 'BF16', layout, '15170–79.5', '$0.204', '$0.012', '603', '114'],
+      ['H100', 'SGLang', 'BF16', layout, '16770–79.5', '$0.218', '$0.012', '670', '120'],
+    ]);
+    // Both costs follow the tier their shared header names.
+    popstate('?r_y=videosPerGpuHour&r_tier=r');
+    await eventually(() =>
+      expect(get('thead th[colspan="2"]', table).textContent).toBe('Rent – 3-Year Commit'),
+    );
+    expect(cells()[0].slice(5, 7)).toEqual(['$0.321', '$0.037']);
+  });
+
+  it('names the engine a cost belongs to in the Engines view when two engines share a median', async () => {
+    // Every deployment also ran on vLLM-Omni: the same median, twice the wall time.
+    await mount({
+      editPage: (page) => {
+        for (const entry of page.entries)
+          for (const source of entry.sources)
+            source.observations = source.observations.flatMap((observation) => [
+              { ...observation, results: evidence(observation) },
+              {
+                ...observation,
+                id: `${observation.id}-vllm`,
+                wallSeconds: observation.wallSeconds! * 2,
+                results: { ...evidence(observation), engine: 'vllm-omni' },
+              },
+            ]);
+      },
+    });
+    click(await eventually(() => get('[data-testid="results-engines-view-btn"]')));
+    const table = await eventually(() => get('[data-testid="video-results-engines"]'));
+    expect(tableRows(table)[0].cells[4].textContent).toBe('Same median, SGLang 50% cheaper');
   });
 
   it('lists one hardware’s deployments, a named run’s included, from its legend row', async () => {

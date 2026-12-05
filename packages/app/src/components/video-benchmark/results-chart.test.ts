@@ -9,9 +9,11 @@ import { leadCell } from './deployment';
 import {
   chartedCells,
   RESULTS_X_METRICS,
+  RESULTS_Y_METRICS,
   resultsChartSeries,
   resultsClip,
   resultsMetricLabel,
+  unpriced,
   type ResultsChartSelection,
   type ResultsChartSeries,
 } from './results-chart';
@@ -112,6 +114,24 @@ describe('resultsChartSeries', () => {
     expect(energy.frontier.map((p) => p.y)).toEqual([200, 100, 50]);
   });
 
+  it('ranks $ per clip and $ per second of video with lower as better', () => {
+    const deployments = cells([fast, mid, slow]);
+    // H200 owns at $1.22 per GPU-hour: fast 4 × 1.22 / 400, mid 1.22 / 200, slow 2.44 / 300.
+    const [perSecond] = resultsChartSeries(deployments, selection({ y: 'usdPerVideoSecond' }));
+    expect(ids(perSecond.frontier)).toEqual(['fast:c1', 'mid:c1']);
+    expect(value(perSecond, 'fast:c1')).toBeCloseTo(0.0122, 9);
+    expect(value(perSecond, 'mid:c1')).toBeCloseTo(0.0061, 9);
+    expect(value(perSecond, 'slow:c1')).toBeCloseTo(0.008133, 6);
+    expect(perSecond.points.find((p) => p.cell.point.id === 'slow:c1')!.optimal).toBe(false);
+    // Every deployment makes the fixture's clips in the same wall time, so a clip costs its GPUs.
+    const [perClip] = resultsChartSeries(
+      deployments,
+      selection({ y: 'usdPerClip', optimal: true }),
+    );
+    expect(ids(perClip.points)).toEqual(['fast:c1', 'mid:c1']);
+    expect(value(perClip, 'fast:c1')! / value(perClip, 'mid:c1')!).toBeCloseTo(4, 9);
+  });
+
   it('keeps dominated deployments faded unless Optimal Only removes them', () => {
     const deployments = cells([fast, mid, slow]);
     const [all] = resultsChartSeries(deployments, selection());
@@ -183,10 +203,8 @@ describe('resultsChartSeries', () => {
       b200Point('sglang', 'sglang', 30),
       b200Point('vllm', 'vllm-omni', 40, { wallSeconds: 1 }),
     ];
-    const charted = chartedCells(
-      resultProjection(rated, DEFAULT_RESULTS_STATE),
-      DEFAULT_RESULTS_STATE,
-    );
+    const perDollar = { ...DEFAULT_RESULTS_STATE, yMetric: 'videoSecondsPerDollar' as const };
+    const charted = chartedCells(resultProjection(rated, perDollar), perDollar);
     expect(leadCell(rated, 'b200')?.id).toBe('vllm:c1');
     expect(
       leadCell(
@@ -315,18 +333,51 @@ describe('resultsChartSeries', () => {
 });
 
 describe('resultsMetricLabel', () => {
-  it('names the clip a latency measures only when every plotted cell generates it', () => {
-    const plotted = cells([fast, mid, slow]);
+  it('names the delivered clip a latency measures only when every plotted cell generates it', () => {
+    // The plan requests 8 s; 124 frames at 24 fps deliver 5.17 s.
+    const plotted = cells([fast, mid, slow].map((point) => ({ ...point, frameCount: 124 })));
     const p50 = RESULTS_X_METRICS.p50;
     expect(resultsMetricLabel(p50, 'en', resultsClip(plotted))).toBe(
-      'Median latency per 8 s clip at 24 fps (s)',
+      'Median time to generate one 5.17 s clip at 24 fps (s)',
     );
     expect(resultsMetricLabel(p50, 'zh', resultsClip(plotted))).toBe(
-      '生成一段 8 秒、24 fps 视频的中位延迟 (s)',
+      '生成一段 5.17 秒、24 fps 视频的中位耗时 (s)',
     );
     const mixed = plotted.map((cell, i) =>
       i === 0 ? { ...cell, metadata: { ...cell.metadata, fps: 30 } } : cell,
     );
-    expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe('Median latency per clip (s)');
+    expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe(
+      'Median time to generate one clip (s)',
+    );
+    const unrecorded = plotted.map((cell) => ({
+      ...cell,
+      point: { ...cell.point, frameCount: null },
+    }));
+    expect(resultsClip(unrecorded)).toBeNull();
+  });
+
+  it('names the dollar of the selected tier on a cost metric and leaves the others alone', () => {
+    const { videoSecondsPerDollar, kjPerClip } = RESULTS_Y_METRICS;
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'en', null, 'r')).toBe(
+      'Video-seconds per $1 of GPU rental',
+    );
+    expect(resultsMetricLabel(videoSecondsPerDollar, 'zh', null, 'e')).toBe(
+      '每 1 美元 GPU 电费生成的视频秒数',
+    );
+    expect(resultsMetricLabel(kjPerClip, 'en', null, 'r')).toBe('GPU energy per valid clip (kJ)');
+  });
+
+  it('flags hardware a cost metric cannot place: no rate for the tier, or no power for electricity', () => {
+    const { videoSecondsPerDollar, videosPerGpuHour } = RESULTS_Y_METRICS;
+    const a100 = deployment('a100', 2, 60, 200, 100, { hardwareKey: 'a100' });
+    const rented = cells([a100, mid], { costTier: 'r' });
+    expect(unpriced(videoSecondsPerDollar, rented, 'a100')).toBe(true);
+    expect(unpriced(videoSecondsPerDollar, rented, 'h200')).toBe(false);
+    expect(unpriced(videosPerGpuHour, rented, 'a100')).toBe(false);
+    expect(unpriced(videoSecondsPerDollar, cells([a100, mid]), 'a100')).toBe(false);
+    const unmetered = deployment('unmetered', 1, 60, 200, 100, { energyKj: null });
+    const electricity = cells([a100, unmetered], { costTier: 'e' });
+    expect(unpriced(videoSecondsPerDollar, electricity, 'h200')).toBe(true);
+    expect(unpriced(videoSecondsPerDollar, electricity, 'a100')).toBe(false);
   });
 });

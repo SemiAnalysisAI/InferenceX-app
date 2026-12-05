@@ -1,3 +1,4 @@
+import { costTierOptionLabel } from '@/components/inference/metric-registry';
 import { frontierArea } from '@/components/inference/utils/best-series-per-sku';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
@@ -5,7 +6,7 @@ import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deploymen
 import { engineSort } from './engines';
 import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
-import { precisionOf, REFERENCE_PRECISION } from './precision';
+import { leadPrecisionFirst, precisionOf } from './precision';
 import { videosPerGpuHour, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
 
@@ -17,16 +18,34 @@ export interface ResultsMetricContext {
   tier: CostTier;
 }
 
-/** The clip length and frame rate every plotted deployment generates. */
+const INFERENCE_TIER = { h: 'hyperscaler', r: 'rental', u: 'custom' } as const;
+/** The one tier the inference chart has no name for: it prices measured energy, not GPU-hours. */
+const ELECTRICITY = { en: 'Electricity Only – GPUs You Already Own', zh: '仅电费 - 已有 GPU' };
+
+/** A tier's name as the inference chart writes it, so the two charts agree. */
+export const costTierName = (tier: CostTier, locale: 'en' | 'zh'): string =>
+  tier === 'e' ? ELECTRICITY[locale] : costTierOptionLabel(INFERENCE_TIER[tier], locale);
+
+/** The clip every plotted deployment delivers. */
 export interface ResultsClip {
+  /** `frames / fps` to two decimals: 124 frames at 24 fps is 5.17 s, whatever length was requested. */
   seconds: number;
+  frames: number;
   fps: number;
 }
+
+/** A valid clip decodes to exactly the recorded frames at the recorded rate; null unless both are recorded. */
+export const clipLength = (frames: number | null, fps: number | null): ResultsClip | null =>
+  frames !== null && fps !== null && frames > 0 && fps > 0
+    ? { seconds: Number((frames / fps).toFixed(2)), frames, fps }
+    : null;
 
 export interface ResultsChartMetric {
   label: { en: string; zh: string };
   /** The axis title once the plotted clip is known, so a latency names the clip it measures. */
   clipLabel?: (clip: ResultsClip) => { en: string; zh: string };
+  /** A cost metric's name under each tier, so it names the dollar it divides by. */
+  tierLabel?: Record<CostTier, { en: string; zh: string }>;
   /** Its name under a hover-card value, which no axis title qualifies on the GPU axis. */
   hoverLabel?: { en: string; zh: string };
   /** Empty when the label already names the unit. */
@@ -40,6 +59,8 @@ export interface ResultsChartMetric {
 
 export const RESULTS_X_METRIC_KEYS = ['p50', 'gpus'] as const;
 export const RESULTS_Y_METRIC_KEYS = [
+  'usdPerClip',
+  'usdPerVideoSecond',
   'videoSecondsPerDollar',
   'videosPerGpuHour',
   'kjPerClip',
@@ -49,12 +70,13 @@ export type ResultsYMetric = (typeof RESULTS_Y_METRIC_KEYS)[number];
 
 export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
   p50: {
-    label: { en: 'Median latency per clip', zh: '单条视频中位延迟' },
+    // "Time to generate", never "latency": the title also names the clip's own length in seconds.
+    label: { en: 'Median time to generate one clip', zh: '生成一条视频的中位耗时' },
     clipLabel: ({ seconds, fps }) => ({
-      en: `Median latency per ${seconds} s clip at ${fps} fps`,
-      zh: `生成一段 ${seconds} 秒、${fps} fps 视频的中位延迟`,
+      en: `Median time to generate one ${seconds} s clip at ${fps} fps`,
+      zh: `生成一段 ${seconds} 秒、${fps} fps 视频的中位耗时`,
     }),
-    hoverLabel: { en: 'Median s', zh: '中位延迟 (s)' },
+    hoverLabel: { en: 'Median s', zh: '中位耗时 (s)' },
     unit: 's',
     better: 'lower',
     digits: 1,
@@ -73,8 +95,50 @@ export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
 };
 
 export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
+  // The two units providers quote; `resultCell` models both, so the chart only reads them.
+  usdPerClip: {
+    label: { en: '$ per clip', zh: '每条视频成本 ($)' },
+    tierLabel: {
+      h: { en: '$ per clip (owned-GPU TCO)', zh: '每条视频的自有 GPU TCO 成本 ($)' },
+      r: { en: '$ per clip (GPU rental)', zh: '每条视频的 GPU 租金成本 ($)' },
+      u: { en: '$ per clip (your GPU rates)', zh: '按自定义 GPU 价格的每条视频成本 ($)' },
+      e: { en: '$ per clip (GPU electricity)', zh: '每条视频的 GPU 电费 ($)' },
+    },
+    unit: '',
+    better: 'lower',
+    digits: 3,
+    value: (cell, { basis }) => cell.cost[basis]?.perVideo ?? null,
+  },
+  usdPerVideoSecond: {
+    label: { en: '$ per second of video', zh: '每秒视频成本 ($)' },
+    tierLabel: {
+      h: { en: '$ per second of video (owned-GPU TCO)', zh: '每秒视频的自有 GPU TCO 成本 ($)' },
+      r: { en: '$ per second of video (GPU rental)', zh: '每秒视频的 GPU 租金成本 ($)' },
+      u: {
+        en: '$ per second of video (your GPU rates)',
+        zh: '按自定义 GPU 价格的每秒视频成本 ($)',
+      },
+      e: { en: '$ per second of video (GPU electricity)', zh: '每秒视频的 GPU 电费 ($)' },
+    },
+    unit: '',
+    better: 'lower',
+    digits: 4,
+    value: (cell, { basis }) => cell.cost[basis]?.perVideoSecond ?? null,
+  },
   videoSecondsPerDollar: {
     label: { en: 'Video-seconds per $1 TCO', zh: '每 1 美元 TCO 生成的视频秒数' },
+    tierLabel: {
+      h: {
+        en: 'Video-seconds per $1 of owned-GPU TCO',
+        zh: '每 1 美元自有 GPU TCO 生成的视频秒数',
+      },
+      r: { en: 'Video-seconds per $1 of GPU rental', zh: '每 1 美元 GPU 租金生成的视频秒数' },
+      u: {
+        en: 'Video-seconds per $1 at your GPU rates',
+        zh: '按自定义 GPU 价格每 1 美元生成的视频秒数',
+      },
+      e: { en: 'Video-seconds per $1 of GPU electricity', zh: '每 1 美元 GPU 电费生成的视频秒数' },
+    },
     unit: '',
     better: 'higher',
     digits: 1,
@@ -107,23 +171,44 @@ export const isResultsYMetric = (value: string | null): value is ResultsYMetric 
 export const plottedXMetric = (x: ResultsXMetric, history: boolean): ResultsXMetric =>
   (history && RESULTS_X_METRICS[x].rankOn) || x;
 
+/** A metric's name without its unit: a cost names the dollar of `tier`, a latency the `clip` it measures. */
+export const resultsMetricName = (
+  metric: ResultsChartMetric,
+  locale: 'en' | 'zh',
+  tier: CostTier | null = null,
+  clip: ResultsClip | null = null,
+): string =>
+  ((clip && metric.clipLabel?.(clip)) ?? (tier && metric.tierLabel?.[tier]) ?? metric.label)[
+    locale
+  ];
+
 export function resultsMetricLabel(
   metric: ResultsChartMetric,
   locale: 'en' | 'zh',
   clip: ResultsClip | null = null,
+  tier: CostTier | null = null,
 ): string {
-  const label = (clip && metric.clipLabel?.(clip)) ?? metric.label;
-  return metric.unit ? `${label[locale]} (${metric.unit})` : label[locale];
+  const name = resultsMetricName(metric, locale, tier, clip);
+  return metric.unit ? `${name} (${metric.unit})` : name;
 }
+
+/** Hardware a cost metric cannot place: no cell of it has a rate, or a valid power measurement, under the tier. */
+export const unpriced = (
+  metric: ResultsChartMetric,
+  cells: readonly ResultCell[],
+  hardwareKey: string,
+) =>
+  metric.tierLabel !== undefined &&
+  !cells.some((cell) => cell.point.hardwareKey === hardwareKey && cell.cost.participating !== null);
 
 /** The clip every cell generates, or null when a cell lacks it or the cells disagree. */
 export function resultsClip(cells: readonly ResultCell[]): ResultsClip | null {
-  const first = cells[0]?.metadata;
-  const seconds = first?.duration ?? null,
-    fps = first?.fps ?? null;
-  if (seconds === null || fps === null || seconds <= 0 || fps <= 0) return null;
-  return cells.every(({ metadata }) => metadata.duration === seconds && metadata.fps === fps)
-    ? { seconds, fps }
+  const [first] = cells;
+  if (!first) return null;
+  const frames = first.point.frameCount,
+    fps = first.metadata.fps;
+  return cells.every(({ point, metadata }) => point.frameCount === frames && metadata.fps === fps)
+    ? clipLength(frames, fps)
     : null;
 }
 
@@ -282,8 +367,7 @@ function bestPerHardware(
     return [...best.values()].map(({ item }) => item);
   };
   const leadFirst = (a: ResultsChartSeries, b: ResultsChartSeries) =>
-    Number(b.precision === REFERENCE_PRECISION) - Number(a.precision === REFERENCE_PRECISION) ||
-    comparePrecisions(a.precision, b.precision);
+    leadPrecisionFirst(a.precision, b.precision);
   return rank(oneEnginePerChannel(rank(series).toSorted(leadFirst), series));
 }
 

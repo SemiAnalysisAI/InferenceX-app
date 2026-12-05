@@ -103,6 +103,14 @@ const gpusOf = (node: Element) =>
     .participating;
 /** The Compare row's second select: what the playing config is compared with. */
 const against = () => cy.get('[data-testid="video-results-against"]');
+/** Picks the baseline whose label matches, as a reader picks it by name. */
+const pickAgainst = (label: RegExp) =>
+  against().then(($select) => {
+    const option = [...($select[0] as HTMLSelectElement).options].find((item) =>
+      label.test(item.text),
+    );
+    cy.wrap($select).select(option!.value);
+  });
 const stagePill = (side: 'a' | 'b') =>
   cy.get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 /** The stage and its transport sit fully inside the viewport. */
@@ -297,7 +305,7 @@ describe('VideoGenX Results', () => {
       .invoke('text')
       .should('not.match', /p9[05]/iu);
     cy.get('[data-testid="video-results-detail"]').should('contain', 'of valid clips met it');
-    cy.get('[data-testid="video-results-detail"]').should('contain', '38.2 s');
+    cy.get('[data-testid="results-detail-time"]').should('contain', 'first clip after load');
     cy.get('[data-testid="results-detail-tab-validity"]').click();
     cy.get('[data-testid="results-detail-counts"] td').first().should('have.text', '20');
     cy.get('[data-testid="video-results-detail"]').should('contain', 'a'.repeat(64));
@@ -355,14 +363,16 @@ describe('VideoGenX Results', () => {
     hardwarePoints('h100').find('.visible-shape').click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
       .should('contain', 'H100')
-      .find('[data-action="compare-below"]')
+      .find('[data-action="compare-above"]')
       .should('not.exist');
     playing().should('have.attr', 'data-hardware', 'h200');
     searchParam('r_clip').should('match', /^34342452354:/u);
 
-    // An official subject is never offered its own GPU.
-    against().find('option[value="h200"]').should('not.exist');
-    against().select('b200');
+    // The playing deployment is never offered as its own baseline.
+    searchParam('r_clip').then((clip) =>
+      against().find(`option[value="${clip}"]`).should('not.exist'),
+    );
+    pickAgainst(/^B200 .*unofficial run$/u);
     stagePill('b').should('contain', 'B200').and('contain', 'Unofficial run');
     points('[data-clip-role="baseline"]').should('have.attr', 'data-overlay', 'true');
 
@@ -375,8 +385,11 @@ describe('VideoGenX Results', () => {
     );
     stagePill('a').should('contain', 'Unofficial run');
     searchParam('r_clip').should('match', new RegExp(`^${namedRun}:`, 'u'));
-    // A new subject drops the H200 pick: the unofficial run pairs with the official lead on its GPU.
-    against().should('have.value', 'b200');
+    // The new subject was the baseline, so it returns to its default: the official lead on its GPU.
+    against()
+      .find('option:selected')
+      .invoke('text')
+      .should('match', /^B200 .* official$/u);
     stagePill('b').should('contain', 'B200').and('not.contain', 'Unofficial run');
     // Both sides are B200, so the readout names the baseline as the official run.
     cy.get('[data-testid="video-results-readout"] [data-readout-side="b200"]')
@@ -439,7 +452,7 @@ describe('VideoGenX Results', () => {
         );
       },
     });
-    against().select('h200');
+    pickAgainst(/^H200/u);
     cy.get('[data-testid="video-results-quality-method"] summary').click();
     // The button sits below the stage; once it tops the viewport the stage is out of view above.
     cy.get('[data-testid="video-results-quality-show-me"]')

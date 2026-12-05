@@ -5,6 +5,12 @@ import { isLossy } from './optimizations';
 import { precisionOf, REFERENCE_PRECISION } from './precision';
 import { resultsClipGroups, resultsClipReference } from './results-clips';
 
+/** Why reference PSNR alone cannot judge a clip; the clip readout and the quality explainer say it. */
+export const PIXELS_DIFFER = {
+  en: 'Different engines and parallel layouts produce different pixels from the same prompt and seed',
+  zh: '不同引擎或并行配置即使使用相同的 prompt 和 seed，生成的像素也会不同',
+} as const;
+
 /** One lossless clip's PSNR against the Diffusers reference. */
 export interface ReferencePsnrScore {
   /** The short case name, e.g. `ping-pong`; the prompt identifies the clip when it is absent. */
