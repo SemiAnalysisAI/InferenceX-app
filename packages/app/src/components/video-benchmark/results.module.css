@@ -55,12 +55,13 @@
 .page [data-scroll-more~='end'] {
   --fade-end: 24px;
 }
-/* A pinned point lists more than the plot is tall, and the shared frame holds its panel to the
-   plot's height, scrolling the last rows out of sight. Here the panel takes the height of what it
-   lists, so the page scrolls, not the panel. */
-.page [data-slot='chart-details-frame'] {
-  height: auto;
-  max-height: none;
+/* A pinned point's panel is as tall as the plot and scrolls inside, as on the inference chart, so
+   pinning moves nothing under the chart. Beside the plot it starts at the top of the chart, as
+   PowerX's does, which gives its body the whole height. */
+@media (min-width: 1024px) {
+  .page [data-slot='chart-legend-wrapper']:has([data-slot='chart-details-frame']) {
+    margin-top: 0;
+  }
 }
 
 /* Touch screens: the same query as `useIsCoarsePointer`. A control keeps its size and gets a

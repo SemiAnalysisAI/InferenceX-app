@@ -16,7 +16,6 @@ import {
   placeLineLabels,
   renderLineLabels,
 } from '@/components/inference/ui/line-label-layer';
-import { Button } from '@/components/ui/button';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -1219,7 +1218,10 @@ function ResultsChart({
           external: true,
         })),
     ];
-    /** What the pinned panel lists under its headline: setup, latency, power, throughput and cost. */
+    /**
+     * What the pinned panel lists under its headline: setup, power, latency, throughput and cost.
+     * Power leads the sections so it shows in a panel as tall as the plot, before any scrolling.
+     */
     const sections = (plot: PlotPoint) => {
       const { cell } = plot;
       const { point } = cell;
@@ -1246,21 +1248,6 @@ function ResultsChart({
             }}
           />
           <PanelSection
-            title={clip ? s.latencyClip(clip.seconds, clip.fps) : s.latency}
-            rows={[
-              { label: s.median, value: unit(reading(point.p50) ?? '—', 's') },
-              ...(sample ? [{ label: s.minToMax, value: sample }] : []),
-              ...(repeat ? repeatabilityRows(repeat, locale) : []),
-              {
-                label: s.meets(n(state.deadlineSeconds)),
-                value:
-                  cell.deadlineAttainment === null
-                    ? '—'
-                    : `${n(cell.deadlineAttainment * 100, 0)}%`,
-              },
-            ]}
-          />
-          <PanelSection
             title={s.powerSection}
             rows={[
               ...(state.yMetric === 'kjPerClip'
@@ -1273,6 +1260,21 @@ function ResultsChart({
               {
                 label: s.powerLimit,
                 value: unit(point.enforcedLimitW === null ? '—' : n(point.enforcedLimitW, 0), 'W'),
+              },
+            ]}
+          />
+          <PanelSection
+            title={clip ? s.latencyClip(clip.seconds, clip.fps) : s.latency}
+            rows={[
+              { label: s.median, value: unit(reading(point.p50) ?? '—', 's') },
+              ...(sample ? [{ label: s.minToMax, value: sample }] : []),
+              ...(repeat ? repeatabilityRows(repeat, locale) : []),
+              {
+                label: s.meets(n(state.deadlineSeconds)),
+                value:
+                  cell.deadlineAttainment === null
+                    ? '—'
+                    : `${n(cell.deadlineAttainment * 100, 0)}%`,
               },
             ]}
           />
@@ -1367,33 +1369,28 @@ function ResultsChart({
               },
               { value: unit(d.xValue, x.unit), label: x.label[locale] },
             ]}
-            // View telemetry sits in the panel's fixed action row, so it never scrolls away.
-            links={[...links(point), { action: 'view-telemetry', label: `${s.viewTelemetry} →` }]}
+            // The panel is as tall as the plot and scrolls inside, as on the inference chart, so
+            // both actions sit in its fixed action row and never scroll away.
+            links={[
+              ...links(point),
+              ...(link.current && plot.clips
+                ? [{ action: 'compare-above', label: s.compareAbove }]
+                : []),
+              { action: 'view-telemetry', label: `${s.viewTelemetry} →` },
+            ]}
             onClose={close}
             onAction={(action, event) => {
               event.stopPropagation();
+              if (action === 'compare-above') {
+                track('video_results_compare_revealed', { gpu: point.hardwareKey });
+                link.current?.onReveal();
+              }
               if (action !== 'view-telemetry') return;
               close();
               onOpen(plot.key, 'popover');
             }}
           >
             {sections(plot)}
-            {link.current && plot.clips && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                data-action="compare-above"
-                className="mt-3 w-full"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  track('video_results_compare_revealed', { gpu: point.hardwareKey });
-                  link.current?.onReveal();
-                }}
-              >
-                {s.compareAbove}
-              </Button>
-            )}
           </ChartPointDetails>
         );
       },
