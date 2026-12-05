@@ -449,15 +449,17 @@ export default function VideoDashboard({
   const dayRuns = projection.runs.filter((run) => run.date === projection.run?.date);
   const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
   const shown = (cell: ResultCell) => !hidden.has(cell.point.hardwareKey ?? '');
-  const workloadLabel = useMemo(() => {
-    const point = [...namedPoints, ...points].find((p) => p.id === projection.state.workload);
-    return point ? workloadSummary(point, s.stepsUnit) : null;
-  }, [projection.state.workload, points, namedPoints, s]);
+  // A workload's key, in the projection's state and options, is the ID of one of these points.
+  const workloadPoints = useMemo(
+    () => new Map([...points, ...namedPoints].map((p) => [p.id, p])),
+    [points, namedPoints],
+  );
+  const workloadPoint = workloadPoints.get(projection.state.workload ?? '');
+  const workloadLabel = workloadPoint ? workloadSummary(workloadPoint, s.stepsUnit) : null;
   const workloadOptions = useMemo(() => {
-    const byId = new Map([...points, ...namedPoints].map((p) => [p.id, p]));
-    const listed = options.workloads.flatMap(({ key }) => {
-      const point = byId.get(key);
-      return point ? [{ key, point, model: resultMetadata(point).model }] : [];
+    const listed = options.workloads.map(({ key }) => {
+      const point = workloadPoints.get(key)!;
+      return { key, point, model: resultMetadata(point).model };
     });
     // Name a workload by its model; add its settings only when another workload shares the model.
     return listed.map(({ key, point, model }) => ({
@@ -468,7 +470,7 @@ export default function VideoDashboard({
           : modelLabel(model),
       icon: <LogoImage logo={modelLogo(model)} />,
     }));
-  }, [options.workloads, points, namedPoints, s]);
+  }, [options.workloads, workloadPoints, s]);
   const deploymentCells = useMemo(
     () => [...projection.cells, ...projection.overlayCells],
     [projection],

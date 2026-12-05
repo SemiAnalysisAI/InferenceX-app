@@ -191,7 +191,7 @@ const namedOnlyWorkload = (page: VideoHistoryPage) => {
   for (const source of entry.sources)
     for (const observation of source.observations) {
       const workload = JSON.parse(observation.workloadKey!);
-      workload.plan.cases[0].seed += 1;
+      workload.plan.generation.num_inference_steps += 1;
       observation.workloadKey = JSON.stringify(workload);
       if (observation.concurrency === 1) namedWorkload = observation.id;
     }
@@ -487,6 +487,35 @@ describe('VideoGenX Results', () => {
     });
     expect(window.location.search).not.toContain('r_workload=');
     expect(window.location.search).not.toContain('unofficialrun');
+  });
+
+  it('names a model once when a later run changes only its prompts', async () => {
+    await mount({
+      editPage: (page) => {
+        const rerun = structuredClone(page.entries.find((entry) => entry.runId === B200_RUN)!);
+        rerun.runId = '90000000004';
+        rerun.artifact.id = 99994;
+        for (const source of rerun.sources) {
+          source.observedAt = '2026-12-01T20:00:00Z';
+          for (const observation of source.observations) {
+            const workload = JSON.parse(observation.workloadKey!);
+            workload.plan.cases[0].prompt = 'A potter shapes a clay bowl.';
+            observation.workloadKey = JSON.stringify(workload);
+            observation.id = `rerun-${observation.id}`;
+          }
+        }
+        page.entries.unshift(rerun);
+      },
+    });
+    await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
+    expect(hardwarePoints('h200')).toHaveLength(0);
+    click(get('#results-workload'));
+    await eventually(() =>
+      expect($$('[role="option"]').map((option) => option.textContent)).toEqual(['MiniMax H3']),
+    );
+    // The older prompt set's runs stay under Run date.
+    popstate('?r_y=videosPerGpuHour&r_date=2026-09-09');
+    await eventually(() => expect(hardwarePoints('h200').length).toBeGreaterThan(0));
   });
 
   it('switches between approved models from the benchmark config', async () => {
