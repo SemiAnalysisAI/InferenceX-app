@@ -34,8 +34,8 @@ const between = (from: number[], to: number[]) =>
 /**
  * Where a deployment's clip time goes and what its first clip after load cost. Each figure is read
  * from the bundle's `time_breakdown` and, on receipts from before that block, from the run records
- * the block is built from. Engine stages and server start exist only in the block: without it they
- * are null, never estimated.
+ * the block is built from; the steady median is always the records'. Engine stages and server start
+ * exist only in the block: without it they are null, never estimated.
  */
 export function timeSplit(cell: Pick<ServingCell, 'cell' | 'run'>): TimeSplit {
   const block = at(cell.cell, 'metrics', 'time_breakdown');
@@ -84,7 +84,7 @@ export function timeSplit(cell: Pick<ServingCell, 'cell' | 'run'>): TimeSplit {
       ),
     ),
   );
-  const steady = figure('cold_start', 'steady_submit_to_media_median_seconds', median(media));
+  const steady = median(media);
   const stages = entries(at(block, 'engine_reported', 'stage_median_seconds'))
     .flatMap(([name, value]) => {
       const stageSeconds = number(value);

@@ -43,7 +43,6 @@ const SGLANG_BLOCK: Json = {
     first_request_submit_to_media_seconds: 28.679917050059885,
     launcher_ready_at: '2026-11-17T23:51:46.989871Z',
     server_entry_started_at: '2026-11-17T23:22:44.000000Z',
-    steady_submit_to_media_median_seconds: 28.2743625624571,
   },
   engine_reported: {
     source: 'pipeline stage timers in the engine log',
@@ -69,7 +68,6 @@ const VLLM_OMNI_BLOCK: Json = {
     first_request_submit_to_media_seconds: 20.120641300920397,
     launcher_ready_at: '2026-11-15T03:52:23.402237Z',
     server_entry_started_at: '2026-11-15T03:47:01.505713Z',
-    steady_submit_to_media_median_seconds: 17.072063950588927,
   },
   engine_reported: {
     stage_median_seconds: null,
@@ -129,7 +127,6 @@ describe('where a clip’s time goes', () => {
     // The records are another run's, so every figure below can only have come from the block.
     const split = timeSplit(cell([WARMUP, ...MEASURED], SGLANG_BLOCK));
     expect(split.firstSeconds).toBe(28.679917050059885);
-    expect(split.steadySeconds).toBe(28.2743625624571);
     expect(split.client).toEqual({
       accepted: 0.005264080595225096,
       engine: 28.22995850839652,

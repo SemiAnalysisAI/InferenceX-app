@@ -782,7 +782,12 @@ describe('VideoGenX Results', () => {
     );
     click(get('[data-testid="results-detail-back"]'));
     await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
-    // The block a future bundle carries, with Wan2.2 on SGLang's figures (run 44198185716).
+    // The block a future bundle carries, with Wan2.2 on SGLang's figures (run 44198185716), and
+    // that run's median clip in the records, which the steady median is read from.
+    for (const record of (
+      document('gpu/c1/baseline/run.json') as { records: { submit_to_media_seconds: number }[] }
+    ).records)
+      record.submit_to_media_seconds = 28.274;
     (
       document('serving-smoke.json') as { cells: { metrics: Record<string, unknown> }[] }
     ).cells[0].metrics.time_breakdown = {
@@ -793,7 +798,6 @@ describe('VideoGenX Results', () => {
       },
       cold_start: {
         first_request_submit_to_media_seconds: 28.68,
-        steady_submit_to_media_median_seconds: 28.274,
         server_entry_started_at: '2026-11-17T23:22:44.000000Z',
         launcher_ready_at: '2026-11-17T23:51:46.989871Z',
       },
