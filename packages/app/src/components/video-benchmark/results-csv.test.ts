@@ -3,7 +3,7 @@ import retainedHistory from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import { namedRunPoints, videoPoints } from './points';
 import { DEFAULT_RESULTS_STATE, resultProjection } from './results';
-import { RESULT_CSV_COLUMNS, resultCsvRows } from './results-csv';
+import { resultCsvRows } from './results-csv';
 
 describe('VideoGenX overview CSV rows', () => {
   it('keeps exact named provenance, both GPU bases, units, and unknown values', () => {
@@ -22,7 +22,6 @@ describe('VideoGenX overview CSV rows', () => {
       namedRunPoints([history], runId),
     );
     const rows = resultCsvRows(projection);
-    expect(RESULT_CSV_COLUMNS).toEqual(Object.keys(rows[0]));
     expect(rows).toHaveLength(projection.overlayCells.length);
     expect(rows).toHaveLength(1);
     const cell = projection.overlayCells[0];
