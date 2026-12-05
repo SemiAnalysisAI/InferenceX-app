@@ -1,6 +1,6 @@
 import { at, generationDuration, number, text, type Json } from './bundle';
 import { costPerGpuHour, type CostTier } from './hardware';
-import { clipsPerSecond, wholeGpus, type VideoPoint } from './metrics';
+import { clipsPerSecond, positive, wholeGpus, type VideoPoint } from './metrics';
 import { chipConfigKey, compareDeployments } from './deployment';
 import { engineSort } from './engines';
 import { optimizationsOf } from './optimizations';
@@ -92,8 +92,6 @@ export const DEFAULT_RESULTS_STATE: ResultsState = {
   optimal: true,
   point: null,
 };
-const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
-const positive = (n: unknown): n is number => finite(n) && n > 0;
 export const RESULTS_QUERY_PARAMS = [
   'r_model',
   'r_workload',

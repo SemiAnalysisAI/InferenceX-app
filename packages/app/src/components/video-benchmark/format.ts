@@ -1,10 +1,9 @@
+import { finite, positive } from './metrics';
+
 /**
  * How the results view writes a measured value, so a latency, a cost or an energy reads the same
  * everywhere on the page. Presentation only: the API and the CSV keep every digit.
  */
-
-const finite = (value: number | null | undefined): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
 
 /** About three significant figures ("35.4", "0.0132"); from 100 up, every whole digit ("1,118"). */
 export const figures = (value: number): string =>
@@ -50,7 +49,7 @@ export function compareLower(
   subject: number | null | undefined,
   pair: number | null | undefined,
 ): Comparison | null {
-  if (!finite(subject) || !finite(pair) || !(subject > 0) || !(pair > 0)) return null;
+  if (!positive(subject) || !positive(pair)) return null;
   const direction = subject < pair ? 'better' : 'worse';
   const ratio = Math.max(subject, pair) / Math.min(subject, pair);
   const percent = Math.round((Math.abs(subject - pair) / pair) * 100);
