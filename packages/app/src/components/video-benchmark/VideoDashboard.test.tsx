@@ -1536,6 +1536,8 @@ describe('VideoGenX Results', () => {
       tableRows(table).map((row) => [...row.cells].slice(0, -1).map((cell) => cell.textContent));
     // The chart's axes are not the table's columns, so its title names the model alone.
     expect(text('#video-results-chart-title')).toBe('MiniMax H3');
+    // The first row is the fastest deployment, so the quick answers would repeat it.
+    expect($('[data-testid="video-results-quick-answers"]')).toBeNull();
     expect($$('thead th', table).map((th) => th.textContent)).toEqual([
       '',
       'Owning at Large Hyperscaler Volume',

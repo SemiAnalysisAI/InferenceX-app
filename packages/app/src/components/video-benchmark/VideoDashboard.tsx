@@ -719,18 +719,14 @@ export default function VideoDashboard({
       </Heading>
     </div>
   );
-  // The axes title the chart; the table's columns name themselves.
-  const heading =
-    view === 'table'
-      ? cardHeading()
-      : cardHeading(
-          resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
-          `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
-        );
-  // Chip config history plots one deployment's runs, which do not compete.
+  // The chart's caption: its axes, then the quick answers. Chip config history plots one
+  // deployment's runs, which do not compete.
   const caption = (
     <>
-      {heading}
+      {cardHeading(
+        resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
+        `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
+      )}
       {!chipHistory && (
         <VideoQuickAnswers
           series={plotSeries}
@@ -1349,8 +1345,9 @@ export default function VideoDashboard({
                 </div>
               ) : view === 'table' && !firstLoad ? (
                 <div>
-                  {/* As the chart's caption, so a phone's chart buttons stay under the title. */}
-                  <figcaption>{caption}</figcaption>
+                  {/* The table's columns name themselves, and its first row is the fastest answer,
+                      so the title names the model alone. */}
+                  <figcaption>{cardHeading()}</figcaption>
                   <VideoResultsTable
                     series={drawnSeries}
                     state={state}
