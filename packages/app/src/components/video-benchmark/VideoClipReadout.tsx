@@ -99,6 +99,8 @@ const STRINGS = {
     },
     concurrency: (n: number) => `concurrency ${n}`,
     notValid: (name: string | null) => (name === null ? 'Not valid' : `Not valid (${name})`),
+    validityUnrecorded: (name: string | null) =>
+      name === null ? 'Validity not recorded' : `Validity not recorded (${name})`,
     notValidItem: (id: string, seed: number | null, outcome: string, seconds: string | null) =>
       `${id}${seed === null ? '' : ` (seed ${seed})`}: ${outcome}${seconds === null ? '' : `, ${seconds} s`}`,
     // Between sides and between conditions, whose names already hold " · ".
@@ -244,6 +246,8 @@ const STRINGS = {
     },
     concurrency: (n: number) => `并发 ${n}`,
     notValid: (name: string | null) => (name === null ? '无效请求' : `无效请求（${name}）`),
+    validityUnrecorded: (name: string | null) =>
+      name === null ? '未记录是否有效' : `未记录是否有效（${name}）`,
     notValidItem: (id: string, seed: number | null, outcome: string, seconds: string | null) =>
       `${id}${seed === null ? '' : `（seed ${seed}）`}：${outcome}${seconds === null ? '' : `，${seconds} s`}`,
     separator: '；',
@@ -586,20 +590,28 @@ function populationLine(a: ReadoutSide, b: ReadoutSide | null, s: Strings): stri
   return `${sides.join(s.separator)}${sameLoad ? load(a.point) : ''}`;
 }
 
-/** "Not valid: drum-taps-s37 (seed 37): timed_out, 300 s" for each measured request without a valid clip. */
-function notValidLine(side: ReadoutSide, named: boolean, s: Strings): string | null {
-  const items = (side.side?.records ?? [])
-    .filter((record) => !(record.status === 'succeeded' && record.valid === true))
-    .map((record) =>
-      s.notValidItem(
-        record.caseId ?? record.slotId,
-        record.seed,
-        record.outcome ?? record.status,
-        reading(record.seconds ?? record.attemptSeconds),
-      ),
-    );
-  if (items.length === 0) return null;
-  return `${s.notValid(named ? side.label : null)}${s.colon}${items.join(s.separator)}`;
+/**
+ * "Not valid: drum-taps-s37 (seed 37): timed_out, 300 s" for each measured request without a valid
+ * clip. A succeeded request whose receipt records no validity is listed apart, never as a failure.
+ */
+function requestLines(side: ReadoutSide, named: boolean, s: Strings) {
+  const name = named ? side.label : null;
+  return ([false, null] as const).flatMap((valid) => {
+    const items = (side.side?.records ?? [])
+      .filter((record) => (record.status === 'succeeded' ? record.valid : false) === valid)
+      .map((record) =>
+        s.notValidItem(
+          record.caseId ?? record.slotId,
+          record.seed,
+          record.outcome ?? record.status,
+          reading(record.seconds ?? record.attemptSeconds),
+        ),
+      );
+    const head = valid === null ? s.validityUnrecorded(name) : s.notValid(name);
+    return items.length === 0
+      ? []
+      : [{ unrecorded: valid === null, text: `${head}${s.colon}${items.join(s.separator)}` }];
+  });
 }
 
 /** The conditions that limit the pair, in words; the population line already says an incomplete side. */
@@ -762,8 +774,8 @@ export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutP
       ]
     : [];
   const population = populationLine(a, comparison ? pair : null, s);
-  const notValid = [a, ...(comparison ? [pair] : [])].flatMap(
-    (side) => notValidLine(side, comparison !== null, s) ?? [],
+  const requests = [a, ...(comparison ? [pair] : [])].flatMap((side) =>
+    requestLines(side, comparison !== null, s),
   );
   return (
     <section
@@ -787,9 +799,13 @@ export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutP
           {population}
         </p>
       )}
-      {notValid.map((line) => (
-        <p key={line} data-testid="video-results-readout-not-valid" className="break-words">
-          {line}
+      {requests.map(({ unrecorded, text }) => (
+        <p
+          key={text}
+          data-testid={`video-results-readout-${unrecorded ? 'validity-unrecorded' : 'not-valid'}`}
+          className="break-words"
+        >
+          {text}
         </p>
       ))}
       {limits.length > 0 && (
