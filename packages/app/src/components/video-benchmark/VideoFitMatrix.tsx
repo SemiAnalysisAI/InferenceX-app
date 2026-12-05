@@ -151,7 +151,11 @@ export default function VideoFitMatrix({ points }: { points: readonly VideoPoint
   const [open, setOpen] = useState(false);
   const runs = useMemo(() => fitRuns(points), [points]);
   const { peaks, failed, retry } = useFitPeaks(runs, open);
-  const matrix = useMemo(() => peaks && fitMatrix(points, peaks), [points, peaks]);
+  // The cards and rows are known before any read lands; only the cells wait for the peaks.
+  const matrix = useMemo(
+    () => (open || peaks ? fitMatrix(points, peaks ?? new Map()) : null),
+    [points, peaks, open],
+  );
   if (runs.length === 0) return null;
   const memory = (gb: number | null) => (gb === null ? s.memoryUnknown : `${gb} GB`);
   return (
@@ -171,6 +175,11 @@ export default function VideoFitMatrix({ points }: { points: readonly VideoPoint
         <h2>{s.title}</h2>
       </summary>
       <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border/30 bg-card p-3.5 leading-relaxed">
+        {open && peaks === null && !failed && (
+          <p role="status" className="sr-only">
+            {s.loading}
+          </p>
+        )}
         {failed ? (
           <div role="alert" className="flex flex-wrap items-center gap-3">
             <span>{s.error}</span>
@@ -185,13 +194,11 @@ export default function VideoFitMatrix({ points }: { points: readonly VideoPoint
               {s.retry}
             </Button>
           </div>
-        ) : matrix === null ? (
-          <div role="status">
-            <span className="sr-only">{s.loading}</span>
-            <Skeleton className="h-40 w-full" />
-          </div>
-        ) : (
-          <table className="w-full table-fixed border-separate border-spacing-1 text-left max-md:block">
+        ) : matrix === null ? null : (
+          <table
+            className="w-full table-fixed border-separate border-spacing-1 text-left max-md:block"
+            aria-busy={peaks === null}
+          >
             <thead className="max-md:hidden">
               <tr>
                 <th scope="col" className="w-44 px-2 py-1 align-bottom font-normal">
@@ -220,6 +227,13 @@ export default function VideoFitMatrix({ points }: { points: readonly VideoPoint
                     </th>
                     {cells.map((cell, index) => {
                       const card = matrix.cards[index];
+                      // A cell holds its place until every peak of the matrix is read.
+                      if (peaks === null)
+                        return (
+                          <td key={card.label} className="p-0 max-md:block">
+                            <Skeleton className="h-24 w-full max-md:h-14" />
+                          </td>
+                        );
                       const [headline, source] = describe(cell, s);
                       return (
                         <td

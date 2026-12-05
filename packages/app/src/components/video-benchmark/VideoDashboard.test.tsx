@@ -724,6 +724,7 @@ describe('VideoGenX Results', () => {
   });
 
   it('reads peaks for the fit matrix only once it is opened, and tells measured from predicted', async () => {
+    const read = Promise.withResolvers<void>();
     await mount({
       edit: (observation) => {
         if (observation.hardware.includes('B200'))
@@ -746,7 +747,7 @@ describe('VideoGenX Results', () => {
         intercept(
           'GET',
           `/api/video-runs?run=${point.runId}&artifact=${point.artifactId}&format=published`,
-          { body: saved },
+          () => read.promise.then(() => ({ body: saved })),
         );
       },
     });
@@ -756,6 +757,11 @@ describe('VideoGenX Results', () => {
     expect(cells()).toEqual([]);
     matrix.open = true;
     dispatch(matrix, new Event('toggle'));
+    // While the reads are out, the cards are named and every cell holds its place.
+    await eventually(() => expect($$('td [data-slot="skeleton"]', matrix)).toHaveLength(5));
+    expect($$('thead th', matrix).map((th) => th.textContent)).toContain('B200180 GB');
+    expect(get('[role="status"]', matrix).textContent).toContain('Reading peak memory');
+    read.resolve();
     await eventually(() =>
       expect(cells()).toEqual([
         'B200 · 180 GB70.4 GB · 39%Measured · 4 GPU',
