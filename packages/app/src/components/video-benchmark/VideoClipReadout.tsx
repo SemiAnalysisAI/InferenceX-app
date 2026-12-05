@@ -1,10 +1,7 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
 import { InfoHelp } from '@/components/ui/option-info';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
-import { track } from '@/lib/analytics/analytics';
-import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { speedVs, type StageOption } from './clip-stage';
@@ -16,13 +13,12 @@ import {
   type PointComparison,
 } from './comparison';
 import { layoutLabel } from './deployment';
-import { engineLabel } from './engines';
 import { compareLower, cost as dollars, figures, reading, type Comparison } from './format';
 import type { VideoPoint } from './metrics';
 import { lossyLabel, optimizationsOf } from './optimizations';
 import { precisionTag, type ResultCell } from './results';
 import type { ResultsClip, ResultsClipSide } from './results-clips';
-import { gpuLayout, settingsDiff, type SettingId, type SettingValue } from './settings';
+import { gpuLayout } from './settings';
 import { SideDot, type StageClip } from './VideoClipStage';
 
 /** Why reference PSNR alone cannot judge a clip; the quality explainer says it too. */
@@ -113,43 +109,6 @@ const STRINGS = {
       precision_unrecorded: (name: string) => `Precision not recorded for ${name}`,
       layout_unrecorded: (name: string) => `Server layout not recorded for ${name}`,
       power_invalid: (name: string) => `No valid power measurement for ${name}`,
-    },
-    differs: 'What differs between the two deployments',
-    setting: 'Setting',
-    sameOnBoth: 'Same on both',
-    notRecorded: 'Not recorded',
-    unset: 'Not set (engine default)',
-    on: 'On',
-    off: 'Off',
-    none: 'None',
-    settings: {
-      gpus: 'GPUs serving one request',
-      allocated_gpus: 'GPUs allocated to the job',
-      tensor_parallel: 'Tensor parallel (TP)',
-      sequence_parallel: 'Sequence parallel (Ulysses)',
-      cfg_parallel: 'CFG parallel',
-      ring: 'Ring',
-      vae_patch_parallel: 'VAE patch parallel',
-      vae_tiling: 'VAE tiling',
-      engine: 'Engine',
-      image: 'Engine image',
-      image_digest: 'Image digest',
-      runtime_revision: 'Runtime revision',
-      weight_precision: 'Weight precision (recipe label)',
-      quantization: 'Quantization flag',
-      compute_precision: 'Compute precision',
-      text_encoder_precision: 'Text-encoder precision',
-      vae_precision: 'VAE precision',
-      attention_backend: 'Attention backend',
-      optimizations: 'Declared optimizations',
-      torch_compile: 'Torch compile',
-      cpu_offload: 'CPU offload',
-      run: 'Run',
-      measured: 'Measured',
-      source_commit: 'Source commit',
-      cluster: 'Cluster',
-      hosts: 'Host',
-      client_build: 'Client build',
     },
     wall: 'Wall time (this prompt)',
     psnr: 'PSNR vs reference',
@@ -259,43 +218,6 @@ const STRINGS = {
       precision_unrecorded: (name: string) => `${name} 未记录精度`,
       layout_unrecorded: (name: string) => `${name} 未记录服务器布局`,
       power_invalid: (name: string) => `${name} 没有有效的功耗测量`,
-    },
-    differs: '两个部署的配置差异',
-    setting: '配置项',
-    sameOnBoth: '两侧相同',
-    notRecorded: '未记录',
-    unset: '未设置（引擎默认值）',
-    on: '开启',
-    off: '关闭',
-    none: '无',
-    settings: {
-      gpus: '处理单个请求的 GPU 数',
-      allocated_gpus: '作业分配的 GPU 数',
-      tensor_parallel: 'Tensor parallel（TP）',
-      sequence_parallel: 'Sequence parallel（Ulysses）',
-      cfg_parallel: 'CFG parallel',
-      ring: 'Ring',
-      vae_patch_parallel: 'VAE patch parallel',
-      vae_tiling: 'VAE tiling',
-      engine: '引擎',
-      image: '引擎镜像',
-      image_digest: '镜像 digest',
-      runtime_revision: 'Runtime 版本',
-      weight_precision: '权重精度（测试配置标注）',
-      quantization: '量化参数',
-      compute_precision: '计算精度',
-      text_encoder_precision: 'Text encoder 精度',
-      vae_precision: 'VAE 精度',
-      attention_backend: 'Attention backend',
-      optimizations: '声明的优化',
-      torch_compile: 'Torch compile',
-      cpu_offload: 'CPU offload',
-      run: '运行',
-      measured: '测量日期',
-      source_commit: '源码 commit',
-      cluster: '集群',
-      hosts: '主机',
-      client_build: '客户端构建',
     },
     wall: '出片时间（当前 prompt）',
     psnr: '相对参考的 PSNR',
@@ -638,105 +560,6 @@ function limitWords(
   );
 }
 
-/** Commits, digests and builds read by their first 12 characters; the full value is the title. */
-const HASHES: readonly SettingId[] = [
-  'image_digest',
-  'runtime_revision',
-  'source_commit',
-  'client_build',
-];
-
-function SettingText({ id, value, s }: { id: SettingId; value: SettingValue; s: Strings }) {
-  if (value.state !== 'recorded') return value.state === 'unset' ? s.unset : s.notRecorded;
-  const recorded = value.value;
-  if (typeof recorded === 'boolean') return recorded ? s.on : s.off;
-  if (typeof recorded === 'object') return recorded.length > 0 ? recorded.join(', ') : s.none;
-  const full = String(recorded);
-  if (HASHES.includes(id))
-    return <span title={full}>{full.replace(/^sha256:/u, '').slice(0, 12)}</span>;
-  if (id === 'engine') return engineLabel(full);
-  // The quantization flag names a precision ("fp8"), which reads as the precision above it does.
-  return id === 'weight_precision' || id === 'quantization'
-    ? getPrecisionLabel(full as Precision)
-    : full;
-}
-
-/** The settings that differ between the two published cells, then what matches and what neither records. */
-function SettingsDiff({ a, b, s }: { a: ReadoutSide; b: ReadoutSide; s: Strings }) {
-  // Nothing until both sides' artifacts are read.
-  if (!a.side?.settings || !b.side?.settings) return null;
-  const diff = settingsDiff(b.side.settings, a.side.settings);
-  return (
-    <details
-      data-testid="video-results-settings-diff"
-      className="group/settings text-xs"
-      open={diff.changed.length > 0}
-    >
-      <summary
-        className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
-        tabIndex={0}
-        onClick={(event) =>
-          track('video_results_settings_diff_toggled', {
-            enabled: !event.currentTarget.parentElement?.hasAttribute('open'),
-          })
-        }
-      >
-        <ChevronRight
-          aria-hidden="true"
-          className="size-3.5 transition-transform group-open/settings:rotate-90"
-        />
-        {s.differs}
-      </summary>
-      {diff.changed.length > 0 && (
-        <table className="mt-3 w-auto max-w-full text-left">
-          <thead className="text-muted-foreground">
-            <tr>
-              <th className="pr-6 font-medium">{s.setting}</th>
-              <th className="pr-6 font-medium">{b.label}</th>
-              <th className="font-medium">{a.label}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {diff.changed.map(({ id, baseline, candidate }) => (
-              <tr key={id} data-setting={id} className="border-t align-top">
-                <td className="pr-6 text-muted-foreground">{s.settings[id]}</td>
-                <td className="pr-6 break-words">
-                  <SettingText id={id} value={baseline} s={s} />
-                </td>
-                <td className="break-words">
-                  <SettingText id={id} value={candidate} s={s} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {diff.same.length > 0 && (
-        <p className="mt-3 break-words text-muted-foreground" data-settings="same">
-          {s.sameOnBoth}
-          {s.colon}
-          {diff.same.map(({ id, value }, index) => (
-            <span key={id}>
-              {index > 0 && ' · '}
-              {s.settings[id]}
-              {/* A full-width closing bracket already carries its own space. */}
-              {s.settings[id].endsWith('）') ? '' : ' '}
-              <SettingText id={id} value={value} s={s} />
-            </span>
-          ))}
-        </p>
-      )}
-      {diff.unrecorded.length > 0 && (
-        <p className="mt-2 break-words text-muted-foreground" data-settings="unrecorded">
-          {s.notRecorded}
-          {s.colon}
-          {diff.unrecorded.map((id) => s.settings[id]).join(' · ')}
-        </p>
-      )}
-    </details>
-  );
-}
-
 /** The readout's element id, which the detail page's PSNR link lands on in the phone layout. */
 export const READOUT_ID = 'comparison-readout';
 
@@ -874,7 +697,6 @@ export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutP
           </div>
         ))}
       </dl>
-      {comparison && <SettingsDiff a={a} b={pair} s={s} />}
     </section>
   );
 }

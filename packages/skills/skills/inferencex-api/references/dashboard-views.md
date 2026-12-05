@@ -1208,7 +1208,7 @@ derived from fields both cells already carry: `point.valid`, `scheduled`, `faile
 `evidence.precision`, `failures`, `powerValid`. Form a ratio only between cells of one
 `workloadKey`; scaling efficiency (GPU-seconds per valid clip, wall seconds × participating
 GPUs ÷ valid clips, baseline over candidate) applies only when the two cells differ in GPU
-count alone. The settings diff and the failed-request list read each side's published
+count alone. The failed-request list reads each side's published
 artifact; `run` + `artifact` returns each cell's `spec` (launch argv, server record, GPU
 IDs) and `run` (configuration and request records with `outcome`). A flag the launch did
 not pass is "not set", never a default value; an absent field is "not recorded".
@@ -1217,7 +1217,7 @@ not pass is "not set", never a default value; an absent field is "not recorded".
 只影响展示：`r_clip` 和 `r_vs` 是页面状态，不是 API 选择项。读数区的基线/候选说明（样本总体、限制条件、
 扩展效率、按总耗时计算的加速比）由两个测量单元已有的字段得出。只在 `workloadKey` 相同的单元之间计算比值；
 扩展效率（每条有效视频的 GPU 秒数 = 墙钟秒数 × 参与 GPU 数 ÷ 有效视频数，基线除以候选）仅适用于两个单元
-只有 GPU 数量不同的情况。配置差异和失败请求列表读取两侧各自的已发布产物；`run` + `artifact` 返回每个单元的
+只有 GPU 数量不同的情况。失败请求列表读取两侧各自的已发布产物；`run` + `artifact` 返回每个单元的
 `spec`（启动参数、server 记录、GPU ID）和 `run`（配置及带 `outcome` 的请求记录）。启动时未传入的参数应表述为
 “未设置”，不得替换为默认值；缺失的字段应表述为“未记录”。
 

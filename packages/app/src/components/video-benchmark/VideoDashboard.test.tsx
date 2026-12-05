@@ -1248,23 +1248,9 @@ describe('VideoGenX Results', () => {
     expect(text('[data-testid="video-results-readout-population"]')).toBe(
       '20 of 20 valid clips on each side · concurrency 1',
     );
-    // Both points come from one stored cell here, so only their GPU counts differ.
-    const diff = await eventually(() =>
-      get<HTMLDetailsElement>('[data-testid="video-results-settings-diff"]'),
-    );
-    expect(diff.open).toBe(true);
-    expect(text('[data-testid="video-results-settings-diff"] tbody')).toBe(
-      'GPUs serving one request28',
-    );
-    expect(text('[data-testid="video-results-settings-diff"] [data-settings="same"]')).toContain(
-      'Tensor parallel (TP) 1 · ',
-    );
-    expect(
-      text('[data-testid="video-results-settings-diff"] [data-settings="unrecorded"]'),
-    ).toContain('VAE precision');
   });
 
-  it('says what differs between two deployments, what limits the pair and which requests failed', async () => {
+  it('says what limits a pair of deployments and which requests failed', async () => {
     await mount({
       edit: (observation) => {
         // No precision recorded.
@@ -1272,14 +1258,9 @@ describe('VideoGenX Results', () => {
       },
       editPage: (page) => {
         b200Frontier(page);
-        // H200's own artifact: another server split, and a fourth take that timed out.
+        // H200's own artifact: a fourth take that timed out.
         const { saved, url } = receiptOf(page, 'H200');
         const documents = new Map(saved.sources[0].documents) as Map<string, Record<string, never>>;
-        // The matrix seals one launch for every cell.
-        const argv = ['serve', '--tp-size', '2', '--quantization', 'fp8'];
-        Object.assign(documents.get('serving-smoke.json')!.runtime, { argv });
-        for (const [path, document] of documents)
-          if (path.endsWith('/spec.json')) Object.assign(document.baseline, { argv });
         Object.assign(documents.get('gpu/c1/baseline/run.json')!.records[4], {
           status: 'failed',
           outcome: 'timed_out',
@@ -1298,27 +1279,10 @@ describe('VideoGenX Results', () => {
     select(against(), 'Diffusers reference');
     await eventually(() => expect(searchParam('r_vs')).toBe('reference'));
     select(against(), 'H200 · 4 GPU');
-    const diff = await eventually(() =>
-      get<HTMLDetailsElement>('[data-testid="video-results-settings-diff"]'),
-    );
-    // A changed setting opens the list: the baseline's value, then the playing deployment's.
-    expect(diff.open).toBe(true);
-    expect($$('th', diff).map((cell) => cell.textContent)).toEqual([
-      'Setting',
-      'H200 · 4 GPU',
-      'B200 · 4 GPU',
-    ]);
-    expect($$('[data-setting="tensor_parallel"] td', diff).map((cell) => cell.textContent)).toEqual(
-      ['Tensor parallel (TP)', '2', '1'],
-    );
-    // The flag's value reads as the precision it names.
-    expect($$('[data-setting="quantization"] td', diff).map((cell) => cell.textContent)).toEqual([
-      'Quantization flag',
-      'FP8',
-      'Not recorded',
-    ]);
-    expect(text('[data-testid="video-results-readout-not-valid"]')).toBe(
-      'Not valid (H200 · 4 GPU): drum-taps (seed 11): timed_out, 300 s',
+    await eventually(() =>
+      expect(text('[data-testid="video-results-readout-not-valid"]')).toBe(
+        'Not valid (H200 · 4 GPU): drum-taps (seed 11): timed_out, 300 s',
+      ),
     );
     expect(text('[data-testid="video-results-readout-limits"]')).toBe(
       'Measured in different runs, on the same day (Sep 9); Precision not recorded for H200 · 4 GPU; Precision not recorded for B200 · 4 GPU',

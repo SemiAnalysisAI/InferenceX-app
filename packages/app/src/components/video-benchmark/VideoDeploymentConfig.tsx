@@ -19,9 +19,7 @@ import {
 } from './settings';
 import type { ServingCell } from './serving';
 
-type RowId =
-  | Exclude<SettingId, 'gpus' | 'allocated_gpus' | 'engine' | 'run' | 'measured'>
-  | Exclude<RunSettingId, 'identity_verification'>;
+type RowId = Exclude<SettingId, 'gpus'> | Exclude<RunSettingId, 'identity_verification'>;
 
 const STRINGS = {
   en: {

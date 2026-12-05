@@ -1,4 +1,3 @@
-import { allocatedGpus } from './allocation';
 import { at, number, rows, text, type Bundle, type Json } from './bundle';
 import type { VideoPoint } from './metrics';
 import type { ServingCell } from './serving';
@@ -52,10 +51,7 @@ const LAUNCH = {
   },
 } satisfies Record<string, LaunchSource>;
 
-/**
- * Launch settings the deployment diff does not list yet; adding one to LAUNCH also needs its name
- * in the clip readout.
- */
+/** The launch's VAE and text-encoder split, which `runSettings` lists. */
 const STAGE_LAUNCH = {
   vae_parallel_mode: { block: ['vae_parallel_mode'], flags: ['--vae-parallel-mode'] },
   text_encoder_tp: { block: ['text_encoder_tp_size'], flags: ['--text-encoder-tp-size'] },
@@ -73,15 +69,11 @@ export type SettingId =
   | keyof typeof LAUNCH
   | (typeof NEVER_RECORDED)[number]
   | 'gpus'
-  | 'allocated_gpus'
-  | 'engine'
   | 'image'
   | 'image_digest'
   | 'runtime_revision'
   | 'weight_precision'
   | 'optimizations'
-  | 'run'
-  | 'measured'
   | 'source_commit'
   | 'cluster'
   | 'hosts'
@@ -141,7 +133,7 @@ const fact = (id: SettingId, value: Json | undefined): DeploymentSetting => ({
 export function deploymentSettings(
   bundle: Pick<Bundle, 'ci' | 'documents'>,
   cell: Pick<ServingCell, 'id' | 'spec' | 'run'>,
-  point: Pick<VideoPoint, 'runId' | 'observedAt' | 'runtime' | 'results' | 'participating'>,
+  point: Pick<VideoPoint, 'runtime' | 'results' | 'participating'>,
 ): DeploymentSetting[] {
   const aggregate = bundle.documents.get(`gpu/${cell.id}/aggregate.json`) ?? null;
   const [image, digest] = text(at(aggregate, 'image')).split('@', 2);
@@ -157,14 +149,12 @@ export function deploymentSettings(
   });
   return [
     fact('gpus', point.participating),
-    fact('allocated_gpus', allocatedGpus(bundle)),
     launch('tensor_parallel'),
     launch('sequence_parallel'),
     launch('cfg_parallel'),
     launch('ring'),
     launch('vae_patch_parallel'),
     launch('vae_tiling'),
-    fact('engine', point.results?.engine),
     fact('image', image),
     fact('image_digest', digest),
     fact('runtime_revision', point.runtime),
@@ -180,8 +170,6 @@ export function deploymentSettings(
     },
     launch('torch_compile'),
     launch('cpu_offload'),
-    fact('run', point.runId),
-    fact('measured', point.observedAt?.slice(0, 10)),
     fact('source_commit', at(bundle.ci, 'source_sha')),
     fact('cluster', at(aggregate, 'cluster')),
     { id: 'hosts', value: hosts.length > 0 ? { state: 'recorded', value: hosts } : UNRECORDED },
@@ -275,29 +263,4 @@ export function runSettings(cell: Pick<ServingCell, 'spec' | 'run'>): RunSetting
       value: recorded(at(cell.run, ...path)),
     })),
   ];
-}
-
-export interface SettingsDiff {
-  changed: { id: SettingId; baseline: SettingValue; candidate: SettingValue }[];
-  same: DeploymentSetting[];
-  /** Settings neither side records. */
-  unrecorded: SettingId[];
-}
-
-/**
- * Which settings differ between two cells. A value recorded on one side and unset or unrecorded
- * on the other is a change, never a match.
- */
-export function settingsDiff(
-  baseline: readonly DeploymentSetting[],
-  candidate: readonly DeploymentSetting[],
-): SettingsDiff {
-  const diff: SettingsDiff = { changed: [], same: [], unrecorded: [] };
-  for (const { id, value } of baseline) {
-    const other = candidate.find((setting) => setting.id === id)?.value ?? UNRECORDED;
-    if (value.state === 'unrecorded' && other.state === 'unrecorded') diff.unrecorded.push(id);
-    else if (JSON.stringify(value) === JSON.stringify(other)) diff.same.push({ id, value });
-    else diff.changed.push({ id, baseline: value, candidate: other });
-  }
-  return diff;
 }

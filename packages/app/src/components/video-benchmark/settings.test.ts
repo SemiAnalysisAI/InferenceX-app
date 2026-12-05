@@ -1,20 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import type { Json } from './bundle';
-import {
-  deploymentSettings,
-  gpuLayout,
-  runSettings,
-  settingsDiff,
-  type SettingId,
-} from './settings';
+import { deploymentSettings, gpuLayout, runSettings, type SettingId } from './settings';
 
 // Values of three published B200 Wan2.2 cells (runs 43669876970 and 46122791984), cut down to the
 // fields the settings read.
 const IMAGE =
   'vllm/vllm-omni:v0.32.0@sha256:6b44ee504a0dc3a21eacf72e7dc5da318b7bcc8ed0e349dc928e67278414430c';
 interface Recorded {
-  run: string;
-  date: string;
   gpus: number;
   usp: number;
   precision: string;
@@ -24,18 +16,13 @@ interface Recorded {
   spec?: Record<string, Json>;
 }
 const BF16 = {
-  run: '43669876970',
-  date: '2026-11-15',
   precision: 'bf16',
   commit: '6d0e65f9dc02b5d8a05a2e383bf3402e3f2df240',
   client: '465b110fa6dd25f1156bf09d389e4ad0a1edcd7033936f26db7c78b480d9ddbf',
 };
-const bf16x2: Recorded = { ...BF16, gpus: 2, usp: 1, host: 'im-b200-c003' };
 const bf16x4: Recorded = { ...BF16, gpus: 4, usp: 2, host: 'im-b200-c001' };
 const bf16x8: Recorded = { ...BF16, gpus: 8, usp: 4, host: 'im-b200-c002' };
 const fp8x4: Recorded = {
-  run: '46122791984',
-  date: '2026-11-28',
   gpus: 4,
   usp: 2,
   precision: 'fp8',
@@ -53,10 +40,7 @@ const argv = (r: Recorded) =>
 const settings = (r: Recorded) =>
   deploymentSettings(
     {
-      ci: {
-        source_sha: r.commit,
-        slurm_job: { AllocTRES: 'billing=1,cpu=192,gres/gpu=8,mem=2000G,node=1' },
-      },
+      ci: { source_sha: r.commit },
       documents: new Map<string, Json>([
         [
           'gpu/c1/aggregate.json',
@@ -79,8 +63,6 @@ const settings = (r: Recorded) =>
       run: { configuration: { runtime: 'vllm-omni', client_source_sha256: r.client } },
     },
     {
-      runId: r.run,
-      observedAt: `${r.date}T04:00:04.947111Z`,
       runtime: '5917730a4b02aedb44d374173cdc1b10484ccd52',
       participating: r.gpus,
       results: {
@@ -94,50 +76,24 @@ const valueOf = (list: ReturnType<typeof settings>, id: SettingId) =>
 const recorded = (value: unknown) => ({ state: 'recorded', value });
 
 describe('deployment settings', () => {
-  it('shows what two GPU counts of one run changed, CFG parallel included', () => {
-    const diff = settingsDiff(settings(bf16x2), settings(bf16x4));
-    expect(diff.changed).toEqual([
-      { id: 'gpus', baseline: recorded(2), candidate: recorded(4) },
-      { id: 'sequence_parallel', baseline: recorded(1), candidate: recorded(2) },
-      { id: 'vae_patch_parallel', baseline: recorded(2), candidate: recorded(4) },
-      { id: 'hosts', baseline: recorded(['im-b200-c003']), candidate: recorded(['im-b200-c001']) },
-    ]);
-    expect(diff.same).toEqual(
+  it('reads a cell’s launch, image and host, CFG parallel included', () => {
+    expect(settings(bf16x4)).toEqual(
       expect.arrayContaining([
-        { id: 'allocated_gpus', value: recorded(8) },
+        { id: 'gpus', value: recorded(4) },
         { id: 'tensor_parallel', value: recorded(1) },
         { id: 'cfg_parallel', value: recorded(2) },
+        { id: 'sequence_parallel', value: recorded(2) },
+        { id: 'vae_patch_parallel', value: recorded(4) },
         { id: 'vae_tiling', value: recorded(true) },
         { id: 'image', value: recorded('vllm/vllm-omni:v0.32.0') },
-        // The launch passed no such flag, so the engine default applied on both sides.
+        { id: 'hosts', value: recorded(['im-b200-c001']) },
+        // The launch passed no such flag, so the engine default applied.
         { id: 'attention_backend', value: { state: 'unset' } },
+        { id: 'quantization', value: { state: 'unset' } },
+        { id: 'vae_precision', value: { state: 'unrecorded' } },
       ]),
     );
-    expect(diff.unrecorded).toEqual([
-      'compute_precision',
-      'text_encoder_precision',
-      'vae_precision',
-      'optimizations',
-    ]);
-  });
-
-  it('tells a precision change from the run, commit and host that changed with it', () => {
-    const diff = settingsDiff(settings(bf16x4), settings(fp8x4));
-    expect(diff.changed.map(({ id }) => id)).toEqual([
-      'weight_precision',
-      'quantization',
-      'run',
-      'measured',
-      'source_commit',
-      'hosts',
-      'client_build',
-    ]);
-    // An unset flag against a recorded one is a change, never a match.
-    expect(diff.changed[1]).toEqual({
-      id: 'quantization',
-      baseline: { state: 'unset' },
-      candidate: recorded('fp8'),
-    });
+    expect(valueOf(settings(fp8x4), 'quantization')).toEqual(recorded('fp8'));
   });
 
   it('leaves the split unrecorded without a launch record, and prefers the deployment block', () => {
