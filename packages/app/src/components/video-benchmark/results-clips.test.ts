@@ -61,6 +61,9 @@ describe('results clip matching', () => {
     expect(() => publishedResultsSide({ ...f.stored, runId: 'other' }, point)).toThrow(
       'Stored artifact identity mismatch',
     );
+    expect(() => publishedResultsSide(f.stored, { ...point, cell: 'c3' })).toThrow(
+      'Published artifact has no c3 cell',
+    );
     const quality = verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64)).pairs;
     quality[0].reference.url = '/reference.mp4';
     f.stored.quality = quality;

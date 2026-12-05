@@ -1,5 +1,5 @@
 import { at, text } from './bundle';
-import { compareSide, type CaseRecord, type CompareSide } from './compare';
+import { caseRecords, manifestSources, type CaseRecord, type CompareSide } from './compare';
 import type { VideoPoint } from './metrics';
 import { leadCell } from './deployment';
 import { RESULTS_HARDWARE } from './points';
@@ -46,17 +46,18 @@ export interface ResultsClipSide extends CompareSide {
 
 export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
   const manifestSha = point.id.split(':')[0];
-  const sources = saved.sources.filter(
-    (source) =>
-      !source.kind &&
-      source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
-  );
+  const sources = manifestSources(saved, manifestSha);
   if (sources.length !== 1) throw new Error('Selected observation is not published');
-  const exact = { ...saved, sources };
-  const side = compareSide(exact, point);
+  if (
+    saved.storageVersion !== 1 ||
+    saved.runId !== point.runId ||
+    saved.artifact.id !== point.artifactId
+  )
+    throw new Error('Stored artifact identity mismatch');
   const cellId = point.cell ?? `c${point.concurrency ?? 1}`;
   const cell = servingCells(storedBundle(sources[0])).find((item) => item.id === cellId);
-  if (!cell) throw new Error('Selected cell is not published');
+  if (!cell) throw new Error(`Published artifact has no ${cellId} cell`);
+  const side: CompareSide = { records: caseRecords(cell), media: new Map(sources[0].assets) };
   const plan = at(cell.run, 'plan');
   const model = text(at(plan, 'model_id'));
   const revision = text(at(plan, 'model_revision'));

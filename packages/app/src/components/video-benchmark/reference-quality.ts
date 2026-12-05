@@ -1,5 +1,5 @@
 import { at, canonical, number, rows, safePath, sha256, text, type Json } from './bundle';
-import { caseRecords } from './compare';
+import { caseRecords, manifestSources } from './compare';
 import { servingCells } from './serving';
 import { storedBundle, type StoredArtifact } from './stored';
 
@@ -108,11 +108,8 @@ function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
   requireEvidence(candidates.length === 1, 'candidate run/artifact');
   const sourceId = text(at(c, 'source_id'));
   const manifestSha = digest(at(c, 'manifest_sha256'));
-  const sources = candidates[0].sources.filter(
-    (source) =>
-      source.id === sourceId &&
-      !source.kind &&
-      source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
+  const sources = manifestSources(candidates[0], manifestSha).filter(
+    (source) => source.id === sourceId,
   );
   requireEvidence(sources.length === 1, 'candidate source/manifest');
   const source = sources[0],

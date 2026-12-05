@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { manifestSources } from './compare';
 import type { VideoPoint } from './metrics';
 import { readPointArtifact } from './point-artifact';
 import { powerTrace, type PowerSample } from './results-evidence';
@@ -17,12 +18,7 @@ function publishedPowerTrace(
   saved: StoredArtifact,
   point: Pick<TracePoint, 'id' | 'cell'>,
 ): PowerSample[] {
-  const manifestSha = point.id.split(':')[0];
-  const source = saved.sources.find(
-    (item) =>
-      !item.kind &&
-      item.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
-  );
+  const source = manifestSources(saved, point.id.split(':')[0])[0];
   if (!source || point.cell === null) return [];
   const bundle = storedBundle(source);
   const cell = servingCells(bundle).find((item) => item.id === point.cell);

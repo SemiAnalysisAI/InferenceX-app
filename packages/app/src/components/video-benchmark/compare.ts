@@ -1,7 +1,6 @@
 import { at, number, rows, safePath, text } from './bundle';
-import type { VideoPoint } from './metrics';
-import { servingCells, type ServingCell } from './serving';
-import { storedBundle, type StoredArtifact, type StoredMedia, type StoredSource } from './stored';
+import type { ServingCell } from './serving';
+import type { StoredArtifact, StoredMedia, StoredSource } from './stored';
 
 /** One measurement request of a serving cell, with its case identity and retained media path. */
 export interface CaseRecord {
@@ -60,61 +59,13 @@ export interface CompareSide {
   media: Map<string, StoredMedia>;
 }
 
-/**
- * The cell's records inside one observation source, with that source's
- * manifest SHA; null when the source lacks the cell. Contract violations throw,
- * as in the run views.
- */
-function sourceSide(
-  source: StoredSource,
-  cellId: string,
-): { side: CompareSide; manifestSha256: string } | null {
-  const bundle = storedBundle(source);
-  const cell = servingCells(bundle).find((item) => item.id === cellId);
-  if (!cell) return null;
-  return {
-    manifestSha256: bundle.manifestSha256,
-    side: {
-      records: caseRecords(cell),
-      media: new Map(source.assets),
-    },
-  };
-}
-
-/**
- * Resolve a dashboard point inside its stored artifact (`format=published`): the
- * observation source whose manifest SHA the point id names, else the first
- * source that publishes the point's cell. A malformed source is skipped so a
- * readable sibling still resolves (as `videoHistoryEntry` isolates sources);
- * its error is rethrown only when no source publishes the cell, so an
- * unreadable artifact is never reported as one without the cell. Nothing is
- * synthesised for a missing cell.
- */
-export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSide {
-  if (
-    saved.storageVersion !== 1 ||
-    saved.runId !== point.runId ||
-    saved.artifact.id !== point.artifactId
-  )
-    throw new Error('Stored artifact identity mismatch');
-  const wanted = point.id.split(':')[0];
-  const cellId = point.cell ?? (point.concurrency === null ? 'c1' : `c${point.concurrency}`);
-  let fallback: CompareSide | null = null;
-  let sourceError: Error | null = null;
-  for (const source of saved.sources) {
-    if (source.kind) continue;
-    let found: ReturnType<typeof sourceSide>;
-    try {
-      found = sourceSide(source, cellId);
-    } catch (error) {
-      sourceError ??= error instanceof Error ? error : new Error(String(error));
-      continue;
-    }
-    if (found === null) continue;
-    if (found.manifestSha256 === wanted) return found.side;
-    fallback ??= found.side;
-  }
-  if (fallback !== null) return fallback;
-  if (sourceError !== null) throw sourceError;
-  throw new Error(`Published artifact has no ${cellId} cell`);
-}
+/** A stored artifact's observation sources sealed under one manifest SHA. */
+export const manifestSources = (
+  saved: Pick<StoredArtifact, 'sources'>,
+  manifestSha: string,
+): StoredSource[] =>
+  saved.sources.filter(
+    (source) =>
+      !source.kind &&
+      source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
+  );
