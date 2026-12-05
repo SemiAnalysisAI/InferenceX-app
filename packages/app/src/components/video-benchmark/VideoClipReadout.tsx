@@ -67,8 +67,8 @@ const STRINGS = {
     },
     p50Pair: (a: string, b: string) => `p50 ${a} s vs ${b} s`,
     speedHelp: 'Ratio of the two cells’ median latency per clip.',
-    scaling: (percent: number, from: number, to: number, a: string, b: string) =>
-      `${percent}% scaling efficiency, ${from} → ${to} GPUs · ${a} vs ${b} GPU-s per clip`,
+    scaling: (percent: number, from: number, to: number, usedFrom: string, usedTo: string) =>
+      `${percent}% scaling efficiency, ${from} → ${to} GPUs · ${usedFrom} → ${usedTo} GPU-s per clip`,
     totalTime: {
       faster: (x: string) => `By total time: ${x}× faster`,
       slower: (x: string) => `By total time: ${x}× slower`,
@@ -212,8 +212,8 @@ const STRINGS = {
     },
     p50Pair: (a: string, b: string) => `p50 ${a} s 对比 ${b} s`,
     speedHelp: '两个测量单元单条视频中位延迟之比。',
-    scaling: (percent: number, from: number, to: number, a: string, b: string) =>
-      `扩展效率 ${percent}%（${from} → ${to} 张 GPU）· 每条视频 ${a} 对比 ${b} GPU-s`,
+    scaling: (percent: number, from: number, to: number, usedFrom: string, usedTo: string) =>
+      `扩展效率 ${percent}%（${from} → ${to} 张 GPU）· 每条视频 ${usedFrom} → ${usedTo} GPU-s`,
     totalTime: {
       faster: (x: string) => `按总耗时计：加速 ${x}×`,
       slower: (x: string) => `按总耗时计：耗时为其 ${x} 倍`,
@@ -477,8 +477,8 @@ function cell(
           Math.round(comparison.scalingEfficiency * 100),
           b.point!.participating!,
           a.point!.participating!,
-          figures(comparison.gpuSecondsPerClip.candidate!),
           figures(comparison.gpuSecondsPerClip.baseline!),
+          figures(comparison.gpuSecondsPerClip.candidate!),
         ),
       );
     // Total time over valid clips is what the cost is built from, so a different ratio is said.

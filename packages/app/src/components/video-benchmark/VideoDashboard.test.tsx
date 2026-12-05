@@ -1239,7 +1239,7 @@ describe('VideoGenX Results', () => {
     expect(get(readout).dataset.pair).toBe('deployment');
     // The fixture's GPU counts share one wall time, so four times the GPUs is a quarter as efficient.
     expect(text(`${readout} [data-metric="speed"]`)).toContain(
-      '25% scaling efficiency, 2 → 8 GPUs · 625 vs 156 GPU-s per clip',
+      '25% scaling efficiency, 2 → 8 GPUs · 156 → 625 GPU-s per clip',
     );
     expect(text(`${readout} [data-metric="speed"]`)).toContain('By total time: same speed');
     expect(text('[data-testid="video-results-readout-population"]')).toBe(
