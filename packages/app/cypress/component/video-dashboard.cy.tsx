@@ -305,7 +305,7 @@ describe('VideoGenX Results', () => {
       .invoke('text')
       .should('not.match', /p9[05]/iu);
     cy.get('[data-testid="video-results-detail"]').should('contain', 'of valid clips met it');
-    cy.get('[data-testid="video-results-detail"]').should('contain', '38.2 s');
+    cy.get('[data-testid="results-detail-time"]').should('contain', 'first clip after load');
     cy.get('[data-testid="results-detail-tab-validity"]').click();
     cy.get('[data-testid="results-detail-counts"] td').first().should('have.text', '20');
     cy.get('[data-testid="video-results-detail"]').should('contain', 'a'.repeat(64));

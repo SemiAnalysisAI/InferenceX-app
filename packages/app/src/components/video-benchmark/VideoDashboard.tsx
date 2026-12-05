@@ -106,7 +106,7 @@ const STRINGS = {
   en: {
     title: 'VideoGenX',
     description: (touch: boolean) =>
-      `Serving latency, cost and energy for one matched 20-clip video workload across hardware. ${touch ? 'Tap a point to see its clip and measurements' : 'Click a point to pin its measurements and play its clips below'}; hollow points have no clips. View telemetry opens that deployment.`,
+      `Serving latency, cost and energy for one matched 20-clip video workload across hardware. ${touch ? 'Tap a point to see its clip and measurements' : 'Click a point to pin its measurements and play its clips above'}; hollow points have no clips. View telemetry opens that deployment.`,
     // A phone shows the cohort line right above this and names View telemetry on its button.
     descriptionPhone:
       'Serving latency, cost and energy across hardware. Tap a point for its clip and measurements; hollow points have no clips.',
@@ -176,7 +176,7 @@ const STRINGS = {
       'Latency runs from request submit to downloaded media.',
       'Power is GPU-board power of the participating GPUs only. Host, chassis and facility power are excluded.',
       'TCO is modelled from registry $/GPU-hr and measured output, for both participating and allocated GPUs. It is not a measurement or an API bill.',
-      "GPU memory is the peak one engine process reports, shown under View telemetry against one card's memory for runs whose engine reported it. It is not a per-GPU maximum and not independently measured.",
+      "GPU memory is the peak one engine process reports, shown under View telemetry and in Does It Fit? against one card's memory for runs whose engine reported it. It is not a per-GPU maximum and not independently measured.",
     ],
     notMeasured:
       "Not measured yet: host memory, per-GPU peak memory, SSIM, VBench, CLIP and VLM quality, sustained load, LoRA switch time and best topology per GPU count. A deployment's telemetry shows its first clip after load, and server start time and engine-reported stage timing only for runs that recorded them.",
@@ -201,7 +201,7 @@ const STRINGS = {
   zh: {
     title: 'VideoGenX',
     description: (touch: boolean) =>
-      `在同一组匹配的 20 条视频工作负载上，比较各硬件的服务延迟、成本与能耗。${touch ? '轻点数据点可查看其视频和测量值' : '点击数据点可固定显示其测量值，并在下方播放其视频'}；空心点没有视频。${touch ? '轻点' : '点击'}“查看遥测”可打开对应部署。`,
+      `在同一组匹配的 20 条视频工作负载上，比较各硬件的服务延迟、成本与能耗。${touch ? '轻点数据点可查看其视频和测量值' : '点击数据点可固定显示其测量值，并在上方播放其视频'}；空心点没有视频。${touch ? '轻点' : '点击'}“查看遥测”可打开对应部署。`,
     descriptionPhone:
       '比较各硬件的服务延迟、成本与能耗。轻点数据点可查看其视频和测量值；空心点没有视频。',
     benchmarkConfig: '基准测试配置',
@@ -268,7 +268,7 @@ const STRINGS = {
       '延迟从提交请求开始计算，到下载完生成的媒体为止。',
       '功率仅统计参与计算的 GPU 板卡，不含主机、机箱和设施功耗。',
       'TCO 根据硬件注册表中的 $/GPU-hr 和实测产出估算，同时给出参与计算和分配的 GPU 两种口径；它不是实测值，也不是 API 账单。',
-      'GPU 显存是引擎单个进程上报的峰值；引擎上报了该值的运行，可在“查看遥测”中对照单张 GPU 的显存容量查看。它不是各 GPU 中的最大值，也未经独立测量。',
+      'GPU 显存是引擎单个进程上报的峰值；引擎上报了该值的运行，可在“查看遥测”和“显存够用吗？”中对照单张 GPU 的显存容量查看。它不是各 GPU 中的最大值，也未经独立测量。',
     ],
     notMeasured:
       '尚未测量：主机内存、各 GPU 的峰值显存、SSIM、VBench、CLIP 与 VLM 质量评估、持续负载、LoRA 切换时间，以及各 GPU 数量下的最优拓扑。部署的遥测中会显示加载后首条视频的耗时；服务启动耗时和引擎上报的阶段耗时仅在记录了这些数据的运行中显示。',
@@ -1345,6 +1345,7 @@ export default function VideoDashboard({
                     basis={state.costBasis}
                     colorFor={colorFor}
                   />
+                  <div className="mt-3">{costContext}</div>
                 </div>
               ) : view === 'table' && !firstLoad ? (
                 <div>

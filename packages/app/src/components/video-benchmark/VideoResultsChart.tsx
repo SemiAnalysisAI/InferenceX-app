@@ -1549,7 +1549,10 @@ function ResultsChart({
             RESULTS_X_METRICS.p50.label[locale],
             unit(reading(RESULTS_X_METRICS.p50.value(cell, selection)) ?? '—', 's'),
           ],
-          [s.perClip, cost ? usd(cost.perVideo) : '—'],
+          [
+            resultsMetricName(RESULTS_Y_METRICS.usdPerClip, locale, state.costTier),
+            cost ? usd(cost.perVideo) : '—',
+          ],
           [
             resultsMetricName(perSecond, locale, state.costTier),
             reading(perSecond.value(cell, selection)) ?? '—',
