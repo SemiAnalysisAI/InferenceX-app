@@ -612,29 +612,22 @@ export const namedPrecision = (precision: string, shown: readonly string[]): str
     : null;
 
 /** "B200 (SGLang)" for a lossless line, "B200 · FirstBlockCache" for a lossy one, as the legend names them. */
-export function seriesName(item: ResultsChartSeries, precision: string | null): string {
-  const hardware = [hardwareLabel(item.hardwareKey), precision].filter(Boolean).join(' ');
-  const lossy = item.lossy ? lossyLabel(item.optimizations) : null;
-  return lossy
-    ? `${hardware} · ${lossy}`
-    : item.engine
-      ? `${hardware} (${engineLabel(item.engine)})`
-      : hardware;
-}
-
 export function pillText(
   item: ResultsChartSeries,
   s: Strings,
   history: boolean,
   precision: string | null,
 ): string {
+  const hardware = [hardwareLabel(item.hardwareKey), precision].filter(Boolean).join(' ');
+  const lossy = item.lossy ? lossyLabel(item.optimizations) : null;
+  const name = lossy
+    ? `${hardware} · ${lossy}`
+    : item.engine
+      ? `${hardware} (${engineLabel(item.engine)})`
+      : hardware;
   // A Chip config history line is one deployment, so its GPU count tells same-GPU lines apart.
   const gpus = history ? item.points[0]?.cell.point.participating : undefined;
-  return [
-    seriesName(item, precision),
-    gpus === undefined ? null : s.gpus(gpus),
-    item.overlay ? s.unofficialPill : null,
-  ]
+  return [name, gpus === undefined ? null : s.gpus(gpus), item.overlay ? s.unofficialPill : null]
     .filter(Boolean)
     .join(' · ');
 }

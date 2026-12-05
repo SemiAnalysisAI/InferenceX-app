@@ -81,7 +81,6 @@ import { optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingLine } from './scaling';
 import VideoDeploymentDetail from './VideoDeploymentDetail';
 import VideoFitMatrix from './VideoFitMatrix';
-import VideoQuickAnswers from './VideoQuickAnswers';
 import VideoResultsChart, { VIDEO_RESULTS_CHART_ID, type ClipLink } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
 import VideoResultsClips from './VideoResultsClips';
@@ -721,26 +720,6 @@ export default function VideoDashboard({
       </Heading>
     </div>
   );
-  // The chart's caption: its axes, then the quick answers. Chip config history plots one
-  // deployment's runs, which do not compete.
-  const caption = (
-    <>
-      {cardHeading(
-        resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
-        `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
-      )}
-      {!chipHistory && (
-        <VideoQuickAnswers
-          series={plotSeries}
-          hidden={hidden}
-          tier={state.costTier}
-          colorFor={colorFor}
-          playing={stagePair.playing}
-          onSelect={pickClip}
-        />
-      )}
-    </>
-  );
 
   const costContext = (
     <VideoCostContext
@@ -1349,7 +1328,6 @@ export default function VideoDashboard({
                 </div>
               ) : view === 'table' && !firstLoad ? (
                 <div>
-                  {/* Its first row is the fastest answer, so the quick answers stay on the chart. */}
                   <figcaption>{cardHeading(s.tableTitle, s.tableBasis)}</figcaption>
                   <VideoResultsTable
                     series={drawnSeries}
@@ -1381,7 +1359,10 @@ export default function VideoDashboard({
                   clipLink={clipLink}
                   loading={firstLoad}
                   phone={phone}
-                  heading={caption}
+                  heading={cardHeading(
+                    resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
+                    `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
+                  )}
                   lossyNote={
                     <LossyQualityHint
                       pair={lossyPair}

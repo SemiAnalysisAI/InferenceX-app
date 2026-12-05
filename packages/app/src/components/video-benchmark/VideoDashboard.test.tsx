@@ -131,7 +131,6 @@ const gpusOf = (node: Element) =>
   datum<{ cell: { point: VideoPoint } }>(node).cell.point.participating;
 const config = () => get<HTMLSelectElement>('[data-testid="video-results-config"]');
 const against = () => get<HTMLSelectElement>('[data-testid="video-results-against"]');
-const fastest = () => get('[data-testid^="video-results-quick-answer-fastest"]');
 const stagePill = (side: 'a' | 'b') =>
   get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 const text = (selector: string) => get(selector).textContent ?? '';
@@ -1326,24 +1325,6 @@ describe('VideoGenX Results', () => {
     );
   });
 
-  it('names the fastest plotted deployment and plays it as a click on its point does', async () => {
-    await mount({
-      edit: (observation) => {
-        observation.results = evidence(observation);
-      },
-      editPage: (page) => {
-        b200Frontier(page);
-      },
-    });
-    await eventually(() => expect(fastest().textContent).toContain('B200 (SGLang) · 8 GPU40 s'));
-    click(fastest());
-    await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.+-g8$/u));
-    await eventually(() => expect(gpusOf(playing()[0])).toBe(8));
-    // The answers follow the plotted set.
-    toggleHardware('b200');
-    await eventually(() => expect(fastest().textContent).not.toContain('B200'));
-  });
-
   it('shows a point’s first frame in its hover card, reading clips the pointer rests on', async () => {
     let frontier!: FrontierRead;
     await mount({
@@ -1523,8 +1504,6 @@ describe('VideoGenX Results', () => {
     expect(text('#video-results-chart-title')).toBe(
       'MiniMax H3 Deployments the chart’s points, fastest first',
     );
-    // The first row is the fastest deployment, so the quick answers would repeat it.
-    expect($('[data-testid="video-results-quick-answers"]')).toBeNull();
     const layout = '4 GPU · TP2 × Ulysses 2';
     expect(cells()).toEqual([
       ['B200', 'SGLang', 'BF16', layout, '77.970–79.5', '$0.150', '$0.017', '312', '83.6'],
