@@ -163,7 +163,6 @@ const STRINGS = {
 
 type Strings = (typeof STRINGS)['en'];
 
-/** Commits, digests and builds read by their first 12 characters. */
 const HASHES: readonly RowId[] = [
   'image_digest',
   'runtime_revision',
