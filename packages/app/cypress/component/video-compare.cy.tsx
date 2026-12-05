@@ -309,7 +309,7 @@ describe('Video results clip stage', () => {
   it('keeps one audible side, also across a prompt switch', () => {
     mountResultsClips(['b200', 'h100'], '/vgx');
     // Only take 1 has a reference; H100 has every take, so side b keeps a clip across the switch.
-    cy.get('[data-testid="video-results-against"]').select('h100');
+    cy.get('[data-testid="video-results-against"]').select(stagePointKey(c1('h100')));
     expectAudio(null);
     speaker('a').click();
     expectAudio('a');
