@@ -30,8 +30,6 @@ const STRINGS = {
     noneAt: (gpus: string) => `no result at ${gpus}`,
     nonePrecision: (precision: string) => `no ${precision} result`,
     behind: { slower: 'slower here', missing: 'no result here' },
-    figuresNote:
-      'Each engine shows its median latency and cost per clip, then its GPU energy per clip and the runtime revision it ran.',
     bestNote:
       'Best draws one engine per chip, the one whose whole line has the largest Pareto frontier area, so it is not the faster engine at every GPU count.',
   },
@@ -52,8 +50,6 @@ const STRINGS = {
     noneAt: (gpus: string) => `${gpus} 无结果`,
     nonePrecision: (precision: string) => `无 ${precision} 结果`,
     behind: { slower: '此处较慢', missing: '此处无结果' },
-    figuresNote:
-      '各引擎先列出单条视频的中位延迟与成本，其下是每条视频的 GPU 能耗和所运行的 runtime 版本（revision）。',
     bestNote:
       '「最优」为每款芯片只画一个引擎，即整条线 Pareto 前沿面积最大的那个，因此它并非在每个 GPU 数上都更快。',
   },
@@ -207,13 +203,11 @@ export default function VideoEnginesTable({
         testId="video-results-engines"
         analyticsPrefix="video_results_engines"
       />
-      <div
-        className="mt-3 space-y-1 text-xs text-muted-foreground"
-        data-testid="video-results-engines-note"
-      >
-        <p>{s.figuresNote}</p>
-        {rows.some((row) => row.behind) && <p>{s.bestNote}</p>}
-      </div>
+      {rows.some((row) => row.behind) && (
+        <p className="mt-3 text-xs text-muted-foreground" data-testid="video-results-engines-note">
+          {s.bestNote}
+        </p>
+      )}
     </>
   );
 }
