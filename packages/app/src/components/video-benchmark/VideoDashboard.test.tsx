@@ -1376,6 +1376,28 @@ describe('VideoGenX Results', () => {
     expect(cells()[0].slice(5, 7)).toEqual(['$0.321', '$0.037']);
   });
 
+  it('names the engine a cost belongs to in the Engines view when two engines share a median', async () => {
+    // Every deployment also ran on vLLM-Omni: the same median, twice the wall time.
+    await mount({
+      editPage: (page) => {
+        for (const entry of page.entries)
+          for (const source of entry.sources)
+            source.observations = source.observations.flatMap((observation) => [
+              { ...observation, results: evidence(observation) },
+              {
+                ...observation,
+                id: `${observation.id}-vllm`,
+                wallSeconds: observation.wallSeconds! * 2,
+                results: { ...evidence(observation), engine: 'vllm-omni' },
+              },
+            ]);
+      },
+    });
+    click(await eventually(() => get('[data-testid="results-engines-view-btn"]')));
+    const table = await eventually(() => get('[data-testid="video-results-engines"]'));
+    expect(tableRows(table)[0].cells[4].textContent).toBe('Same median, SGLang 50% cheaper');
+  });
+
   it('lists one hardware’s deployments, a named run’s included, from its legend row', async () => {
     await mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,

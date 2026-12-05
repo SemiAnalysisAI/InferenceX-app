@@ -106,7 +106,9 @@ export default function VideoEnginesTable({
               {s.faster(sooner(row.speedup))}
             </>
           )}
-          {price && `${s.comma}${price}`}
+          {/* A tie names no engine, so the cost says whose it is. */}
+          {price &&
+            `${s.comma}${row.faster === null && costs.direction !== 'same' ? `${engineLabel(lead)} ` : ''}${price}`}
         </>
       );
     };
