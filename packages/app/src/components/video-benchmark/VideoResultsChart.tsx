@@ -688,13 +688,12 @@ function deploymentText(point: DetailPoint, replicas: string | null, s: Strings)
  * What a point's median summarises: its fastest and slowest clip and how many were timed, with a
  * shortfall from the scheduled clips said. Null when neither is known.
  */
-function sampleLine(point: DetailPoint, s: Strings): string | null {
+function sampleLine({ point, deliveryMin, deliveryMax }: ResultCell, s: Strings): string | null {
   const { valid, scheduled } = point;
   if (valid === null || scheduled === null) return null;
-  const times = point.results?.latencies;
   const clips = s.clips(valid, scheduled);
-  return times?.length
-    ? s.clipTimes(times[0].toFixed(1), times.at(-1)!.toFixed(1), clips)
+  return deliveryMin !== null && deliveryMax !== null
+    ? s.clipTimes(deliveryMin.toFixed(1), deliveryMax.toFixed(1), clips)
     : valid < scheduled
       ? clips
       : null;
@@ -1208,7 +1207,7 @@ function ResultsChart({
       const { cell } = plot;
       const { point } = cell;
       const d = describe(plot);
-      const sample = sampleLine(point, s);
+      const sample = sampleLine(cell, s);
       const repeat = published && repeatability(point, published);
       return (
         <>
@@ -1318,7 +1317,7 @@ function ResultsChart({
           // The sample sits under the median it qualifies, ahead of the click hint.
           body:
             [
-              ['data-clip-sample', sampleLine(point, s)],
+              ['data-clip-sample', sampleLine(plot.cell, s)],
               ['data-clip-hint', hint],
             ]
               .map(([slot, line]) =>

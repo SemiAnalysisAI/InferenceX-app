@@ -5,13 +5,13 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { gpuSecondsPerClip } from './comparison';
 import { layoutLabel } from './deployment';
 import { cost, figures, reading } from './format';
 import { hardwareLabel } from './hardware';
 import { runtimeLabel } from './optimizations';
 import type { ResultCell, ResultsState } from './results';
 import { costTierName, type ResultsChartPoint, type ResultsChartSeries } from './results-chart';
-import { gpuSecondsPerClip, latencyRange } from './results-table';
 import { STRINGS as CHART_STRINGS } from './VideoResultsChart';
 
 const STRINGS = {
@@ -126,13 +126,13 @@ export default function VideoResultsTable({
         ...seconds,
         cell: (row, index) => {
           // Twenty clips give a range, not a tail percentile.
-          const range = latencyRange(row.point.cell.point.results?.latencies);
+          const { deliveryMin, deliveryMax } = row.point.cell;
           return (
             <>
               {seconds.cell(row, index)}
-              {range && (
+              {deliveryMin !== null && deliveryMax !== null && (
                 <span className="block text-xs text-muted-foreground">
-                  {figures(range[0])}–{figures(range[1])}
+                  {figures(deliveryMin)}–{figures(deliveryMax)}
                 </span>
               )}
             </>

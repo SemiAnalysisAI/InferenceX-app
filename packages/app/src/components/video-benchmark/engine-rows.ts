@@ -4,7 +4,7 @@ import { hardwareSort } from './hardware';
 import { isLossy } from './optimizations';
 import { precisionOf } from './precision';
 import type { ResultCell } from './results';
-import { medianSpeedup } from './scaling';
+import { medianSpeedup } from './comparison';
 
 export interface EngineRow<T> {
   hardwareKey: string;

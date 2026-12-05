@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { VideoPoint } from './metrics';
 import type { ResultCell } from './results';
-import { gpuSecondsPerClip, scalingLine, unrecordedParallelism } from './scaling';
+import { scalingLine, unrecordedParallelism } from './scaling';
 
 const base: VideoPoint = {
   id: 'a',
@@ -63,8 +63,6 @@ describe('scalingLine', () => {
     expect(step.speedup).toBeCloseTo(1.818, 3);
     expect(step.efficiency).toBeCloseTo(0.909, 3);
     expect(step.relativeCost).toBeCloseTo(1.1, 6);
-    expect(gpuSecondsPerClip(two.point)).toBe(400);
-    expect(gpuSecondsPerClip(four.point)).toBe(440);
   });
 
   it('measures every larger count against the smallest one', () => {

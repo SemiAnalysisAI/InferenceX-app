@@ -1,34 +1,10 @@
+import { gpuSecondsPerClip, medianSpeedup } from './comparison';
 import type { VideoPoint } from './metrics';
 import type { ResultCell } from './results';
 import type { CostBasis } from './results-chart';
 
 const positive = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n) && n > 0;
-
-// The next three move to comparison.ts, which defines them for every comparison on the page.
-/** GPU-seconds one valid clip took, on the measurement wall clock the modelled cost uses. */
-export function gpuSecondsPerClip(
-  p: Pick<VideoPoint, 'valid' | 'wallSeconds' | 'participating'>,
-): number | null {
-  return positive(p.valid) &&
-    positive(p.wallSeconds) &&
-    positive(p.participating) &&
-    Number.isInteger(p.participating)
-    ? (p.wallSeconds * p.participating) / p.valid
-    : null;
-}
-
-/** How many times sooner the candidate's median clip arrives. */
-export function medianSpeedup(baseline: VideoPoint, candidate: VideoPoint): number | null {
-  return positive(baseline.p50) && positive(candidate.p50) ? baseline.p50 / candidate.p50 : null;
-}
-
-/** The share of ideal linear scaling kept: the baseline's GPU-seconds per clip over the candidate's. */
-export function scalingEfficiency(baseline: VideoPoint, candidate: VideoPoint): number | null {
-  const from = gpuSecondsPerClip(baseline),
-    to = gpuSecondsPerClip(candidate);
-  return from === null || to === null ? null : from / to;
-}
 
 type ScalingCell = Pick<ResultCell, 'point' | 'cost'>;
 
@@ -72,11 +48,14 @@ export function scalingLine<T extends ScalingCell>(
     steps: larger.map((cell) => {
       const from = cost(baseline),
         to = cost(cell);
+      const work = gpuSecondsPerClip(baseline.point),
+        scaled = gpuSecondsPerClip(cell.point);
       return {
         cell,
         ideal: cell.point.participating! / baseline.point.participating!,
         speedup: medianSpeedup(baseline.point, cell.point),
-        efficiency: scalingEfficiency(baseline.point, cell.point),
+        // The cells already share one plotted line, so the ratio needs no identity check.
+        efficiency: work === null || scaled === null ? null : work / scaled,
         relativeCost: positive(from) && positive(to) ? to / from : null,
       };
     }),

@@ -4,16 +4,12 @@ import { useMemo } from 'react';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { gpuSecondsPerClip } from './comparison';
 import { layoutLabel } from './deployment';
 import { cost, figures } from './format';
 import type { ResultCell } from './results';
 import { RESULTS_X_METRICS, type CostBasis, type ResultsChartSeries } from './results-chart';
-import {
-  gpuSecondsPerClip,
-  unrecordedParallelism,
-  type ScalingLine,
-  type ScalingStep,
-} from './scaling';
+import { unrecordedParallelism, type ScalingLine, type ScalingStep } from './scaling';
 import { STRINGS as CHART_STRINGS, namedPrecision, pillText } from './VideoResultsChart';
 
 const STRINGS = {
