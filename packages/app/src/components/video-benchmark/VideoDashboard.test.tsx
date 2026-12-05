@@ -960,11 +960,14 @@ describe('VideoGenX Results', () => {
     expect(text('[data-testid="video-results-readout-population"]')).toBe(
       '20 of 20 valid clips on each side · concurrency 1',
     );
-    // Both points come from one stored cell here, so no setting differs and the list stays closed.
+    // Both points come from one stored cell here, so only their GPU counts differ.
     const diff = await eventually(() =>
       get<HTMLDetailsElement>('[data-testid="video-results-settings-diff"]'),
     );
-    expect(diff.open).toBe(false);
+    expect(diff.open).toBe(true);
+    expect(text('[data-testid="video-results-settings-diff"] tbody')).toBe(
+      'GPUs serving one request28',
+    );
     expect(text('[data-testid="video-results-settings-diff"] [data-settings="same"]')).toContain(
       'Tensor parallel (TP) 1 · ',
     );
