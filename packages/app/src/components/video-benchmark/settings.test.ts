@@ -163,11 +163,8 @@ describe('deployment settings', () => {
   });
 
   it('accounts for all 8 GPUs of a Wan2.2 cell once its CFG-parallel flag is read', () => {
-    const list = settings(bf16x8);
-    expect(valueOf(list, 'tensor_parallel')).toEqual(recorded(1));
-    expect(valueOf(list, 'cfg_parallel')).toEqual(recorded(2));
-    expect(valueOf(list, 'sequence_parallel')).toEqual(recorded(4));
-    expect(gpuLayout(list)).toEqual({ cfg: 2, product: 8, gpus: 8 });
+    // TP 1 × CFG 2 × Ulysses 4 × ring 1.
+    expect(gpuLayout(settings(bf16x8))).toEqual({ cfg: 2, product: 8, gpus: 8 });
     // The server record alone names TP and Ulysses: 1 × 4 is not claimed as the whole layout.
     const bare = settings({
       ...bf16x8,

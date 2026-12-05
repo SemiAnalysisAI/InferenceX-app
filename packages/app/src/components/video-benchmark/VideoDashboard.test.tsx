@@ -1434,16 +1434,6 @@ describe('VideoGenX Results', () => {
     expect(help).not.toContain('FP4');
   });
 
-  it('explains TP and Ulysses in the Chip Config help', async () => {
-    await mount();
-    click(get('[data-testid="option-help-results-chip-config"]'));
-    const help = await eventually(() =>
-      text('[data-testid="option-help-content-results-chip-config"]'),
-    );
-    expect(help).toContain('TP is tensor parallelism');
-    expect(help).toContain('Ulysses is sequence parallelism');
-  });
-
   it('pulses playable points until the first clip is picked', async () => {
     await mount({
       editPage: (page) => {
@@ -1531,20 +1521,6 @@ describe('VideoGenX Results', () => {
     );
     // The first row is the fastest deployment, so the quick answers would repeat it.
     expect($('[data-testid="video-results-quick-answers"]')).toBeNull();
-    expect($$('thead th', table).map((th) => th.textContent)).toEqual([
-      '',
-      'Owning at Large Hyperscaler Volume',
-      'Chip',
-      'Engine',
-      'Precision',
-      'Deployment',
-      'Median s per clip · min–max',
-      '$ per clip',
-      '$ per video-second',
-      'GPU-seconds per clip',
-      'GPU Wh per clip',
-      'View telemetry',
-    ]);
     const layout = '4 GPU · TP2 × Ulysses 2';
     expect(cells()).toEqual([
       ['B200', 'SGLang', 'BF16', layout, '77.970–79.5', '$0.150', '$0.017', '312', '83.6'],

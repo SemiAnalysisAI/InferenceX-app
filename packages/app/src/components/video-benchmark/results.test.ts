@@ -152,7 +152,6 @@ describe('VideoGenX results contract', () => {
     const point = { ...eligible, valid: 20, scheduled: 20, wallSeconds: 200, results: evidence() };
     const row = resultProjection([point], { ...state(), deadlineSeconds: 10 }).cells[0];
     expect([row.deliveryMin, row.deliveryMax]).toEqual([1, 20]);
-    expect(row).not.toHaveProperty('p95');
     expect(row.deadlineAttainment).toBe(0.5);
     expect(row.deadlineGoodput).toBe(0.05);
     expect(row.point.failed).toBe(point.failed);

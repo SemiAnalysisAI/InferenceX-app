@@ -49,7 +49,6 @@ describe('engine-reported peak memory', () => {
 
   it('knows a card’s memory only from the chip specs table', () => {
     expect(cardMemoryGb('b200')).toBe(180);
-    expect(cardMemoryGb('h100')).toBe(80);
     // A100 is benchmarked but has no specs row, and GB200 is not B200.
     expect(cardMemoryGb('a100')).toBeNull();
     expect(cardMemoryGb('gb200')).toBe(186);

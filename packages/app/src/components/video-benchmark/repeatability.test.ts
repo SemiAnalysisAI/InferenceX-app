@@ -28,17 +28,7 @@ const three = [
 ];
 
 describe('repeatability', () => {
-  it('gives the count, first day and range of three comparable runs', () => {
-    expect(repeatability(latest, three)).toEqual({
-      runs: 3,
-      since: '2026-11-04',
-      min: 35.4,
-      max: 36.2,
-      otherRevisions: 0,
-    });
-  });
-
-  it('keeps a run on another engine revision out of the range and counts it apart', () => {
+  it('gives the count, first day and range of comparable runs, and counts another engine revision apart', () => {
     const other = run('d', 31, '2026-11-01T00:00:00Z', { runtime: 'rev-0' });
     expect(repeatability(latest, [...three, other])).toEqual({
       runs: 3,

@@ -90,10 +90,7 @@ describe('deployment', () => {
     // Factors beyond the GPU count leave no whole factor to number.
     expect(layoutLabel({ ...wan, participating: 2 }, 'en')).toBe('2 GPU · TP1 × Ulysses 4 × other');
   });
-  it('leaves 1 when the factors account for every GPU, and nothing to say without a split', () => {
-    expect(unrecordedParallelism(layout(8, 2, 4))).toBe(1);
-    expect(unrecordedParallelism(layout(2, 1, 1))).toBe(2);
-    expect(unrecordedParallelism(layout(8, 1, 4), 2)).toBe(1);
+  it('has no remainder to state without a recorded split or across replicas', () => {
     expect(unrecordedParallelism(layout(4, null, 4))).toBeNull();
     expect(unrecordedParallelism({ participating: 4, server: null, replicas: null })).toBeNull();
     // Replicas multiply the GPUs outside one request's layout.

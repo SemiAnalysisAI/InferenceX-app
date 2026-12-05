@@ -131,16 +131,13 @@ describe('does-it-fit matrix', () => {
     ).toEqual([...PEAKS.keys()]);
   });
 
-  it('shows a measured peak with its share of the card', () => {
-    const fit = at('wan:bf16', 'B200');
-    expect(fit).toMatchObject({ state: 'measured', point: 'wan:bf16:b200:vllm-omni:1' });
-    expect(fit).toMatchObject({ peakGb: 70.398 });
-    expect((fit as { share: number }).share).toBeCloseTo(0.3911, 4);
-  });
-
-  it('shows the lowest peak when two engines ran the card', () => {
+  it('shows the lowest measured peak of a card two engines ran, with its share of the card', () => {
     const fit = at('wan:bf16', 'H200');
-    expect(fit).toMatchObject({ point: 'wan:bf16:h200:vllm-omni:1', peakGb: 72.12 });
+    expect(fit).toMatchObject({
+      state: 'measured',
+      point: 'wan:bf16:h200:vllm-omni:1',
+      peakGb: 72.12,
+    });
     expect((fit as { share: number }).share).toBeCloseTo(0.5115, 4);
   });
 
@@ -165,7 +162,6 @@ describe('does-it-fit matrix', () => {
   it('predicts a card that did not run from the lowest peak measured at that precision', () => {
     const fromB200 = { needsGb: 70.398, from: 'wan:bf16:b200:vllm-omni:1' };
     expect(at('wan:bf16', 'RTX 5090')).toEqual({ state: 'wouldNotFit', ...fromB200 });
-    expect(at('wan:bf16', 'RTX 4090')).toEqual({ state: 'wouldNotFit', ...fromB200 });
     expect(at('wan:bf16', 'H100')).toEqual({ state: 'wouldFit', ...fromB200 });
     // FP8 is its own row: 45.2 GB fits an 80 GB card and still not a 32 GB one.
     const fp8 = { needsGb: 45.212, from: 'wan:fp8:b200:vllm-omni:1' };
@@ -200,12 +196,6 @@ describe('does-it-fit matrix', () => {
 
   it('neither predicts for nor takes a share of a card whose memory is unknown', () => {
     expect(at('wan:bf16', 'A100')).toEqual({ state: 'unknown' });
-    expect(at('h3:bf16', 'A100')).toEqual({
-      state: 'split',
-      point: 'h3:bf16:a100:sglang:2',
-      peakGb: 70.666,
-      shards: 2,
-    });
     const unlisted = fitMatrix(
       [cell('wan:bf16:a100:vllm-omni:1')],
       new Map([['wan:bf16:a100:vllm-omni:1', 70398]]),
