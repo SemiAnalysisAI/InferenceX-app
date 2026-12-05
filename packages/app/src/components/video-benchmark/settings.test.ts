@@ -43,28 +43,13 @@ const fp8x4: Recorded = {
   commit: '204c87d71433ba9c5f9bfba5f8f2a5bfbd0216ea',
   client: 'd4b023fbfae9b82ae6a61c1634f99a45a3d80d78a1b6644dce04f37032f891c3',
 };
-const argv = (r: Recorded) => [
-  'vllm',
-  'serve',
-  '/mnt/hf_hub_cache/models--Wan-AI--Wan2.2-T2V-A14B-Diffusers/snapshots/5be7df9619b54f4e2667b2755bc6a756675b5cd7',
-  '--omni',
-  '--num-gpus',
-  String(r.gpus),
-  '--tensor-parallel-size',
-  '1',
-  '--cfg-parallel-size',
-  '2',
-  '--usp',
-  String(r.usp),
-  '--ring',
-  '1',
-  '--vae-patch-parallel-size',
-  String(r.gpus),
-  ...(r.precision === 'fp8' ? ['--quantization', 'fp8'] : []),
-  '--vae-use-tiling',
-  '--init-timeout',
-  '3600',
-];
+const argv = (r: Recorded) =>
+  [
+    'vllm serve /mnt/hf_hub_cache/models--Wan-AI--Wan2.2-T2V-A14B-Diffusers/snapshots/5be7df9619b54f4e2667b2755bc6a756675b5cd7',
+    `--omni --num-gpus ${r.gpus} --tensor-parallel-size 1 --cfg-parallel-size 2 --usp ${r.usp} --ring 1`,
+    `--vae-patch-parallel-size ${r.gpus}${r.precision === 'fp8' ? ' --quantization fp8' : ''}`,
+    '--vae-use-tiling --init-timeout 3600',
+  ].flatMap((line) => line.split(' '));
 const settings = (r: Recorded) =>
   deploymentSettings(
     {
@@ -225,28 +210,10 @@ const WAN_RUN: Json = {
 };
 // The launch of the published 8-GPU MI355X MiniMax-H3 cell (run 42764611392).
 const H3_ARGV = [
-  'vllm',
-  'serve',
-  '/logs/video/server/model-view',
-  '--omni',
-  '--num-gpus',
-  '8',
-  '--tensor-parallel-size',
-  '1',
-  '--usp',
-  '8',
-  '--ring',
-  '1',
-  '--text-encoder-tp-size',
-  '8',
-  '--vae-patch-parallel-size',
-  '8',
-  '--vae-parallel-mode',
-  'tile',
-  '--vae-use-tiling',
-  '--diffusion-attention-backend',
-  'FLASH_ATTN',
-];
+  'vllm serve /logs/video/server/model-view --omni --num-gpus 8 --tensor-parallel-size 1 --usp 8',
+  '--ring 1 --text-encoder-tp-size 8 --vae-patch-parallel-size 8 --vae-parallel-mode tile',
+  '--vae-use-tiling --diffusion-attention-backend FLASH_ATTN',
+].flatMap((line) => line.split(' '));
 /** The VAE and text-encoder split of a spec: the first three run settings. */
 const stage = (spec: Json) =>
   Object.fromEntries(
