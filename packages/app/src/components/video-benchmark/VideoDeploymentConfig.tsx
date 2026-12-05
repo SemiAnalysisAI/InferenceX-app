@@ -288,16 +288,13 @@ export default function VideoDeploymentConfig({
   const values = new Map(settings.map(({ id, value }) => [id, value]));
   const identity = values.get('identity_verification');
   const declared = identity?.state === 'recorded' && identity.value === 'operator_declared';
-  const layout = gpuLayout(settings);
-  const notes: Partial<Record<keyof Strings['groups'], string>> =
-    layout.product === null || layout.gpus === null
-      ? {}
-      : {
-          layout:
-            layout.product === layout.gpus
-              ? s.accounts(layout.gpus)
-              : s.partial(layout.product, layout.gpus),
-        };
+  const { product, gpus } = gpuLayout(settings);
+  const layoutNote =
+    product === null || gpus === null
+      ? null
+      : product === gpus
+        ? s.accounts(gpus)
+        : s.partial(product, gpus);
   const shown = (id: RowId, recorded: string | number | boolean | readonly string[]) => {
     if (typeof recorded === 'boolean') return recorded ? s.on : s.off;
     if (typeof recorded === 'object') return recorded.length > 0 ? recorded.join(', ') : s.none;
@@ -320,7 +317,9 @@ export default function VideoDeploymentConfig({
               <Heading as="h3" level="label">
                 {s.groups[key]}
               </Heading>
-              {notes[key] && <span className="text-xs text-muted-foreground">{notes[key]}</span>}
+              {key === 'layout' && layoutNote && (
+                <span className="text-xs text-muted-foreground">{layoutNote}</span>
+              )}
             </div>
             <dl className="text-sm empty:hidden">
               {ids.flatMap((id) => {

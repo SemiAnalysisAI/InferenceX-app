@@ -195,7 +195,7 @@ export function deploymentSettings(
   ];
 }
 
-export interface GpuLayout {
+interface GpuLayout {
   /** CFG-parallel branches; null when the launch set none or the artifact records none. */
   cfg: number | null;
   /** The factors the launch set, multiplied; null when one of the four is unrecorded. */

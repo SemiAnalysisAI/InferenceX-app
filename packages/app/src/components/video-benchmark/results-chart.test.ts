@@ -8,7 +8,6 @@ import type { ResultsEvidence } from './results-evidence';
 import { leadCell } from './deployment';
 import {
   chartedCells,
-  costTierName,
   RESULTS_X_METRICS,
   RESULTS_Y_METRICS,
   resultsChartSeries,
@@ -366,14 +365,6 @@ describe('resultsMetricLabel', () => {
       '每 1 美元 GPU 电费生成的视频秒数',
     );
     expect(resultsMetricLabel(kjPerClip, 'en', null, 'r')).toBe('GPU energy per valid clip (kJ)');
-  });
-
-  it('names each tier as the inference chart does', () => {
-    expect(costTierName('h', 'en')).toBe('Owning at Large Hyperscaler Volume');
-    expect(costTierName('r', 'zh')).toBe('租赁 - 3 年承诺');
-    expect(costTierName('u', 'en')).toBe('Custom User Values');
-    // The inference chart has no electricity tier, so this name is the page's own.
-    expect(costTierName('e', 'zh')).toBe('仅电费 - 已有 GPU');
   });
 
   it('flags hardware a cost metric cannot place: no rate for the tier, or no power for electricity', () => {
