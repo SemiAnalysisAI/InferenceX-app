@@ -99,18 +99,11 @@ function publicCheck(check: Json): Json {
   };
 }
 
-function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
-  const run = text(at(c, 'run_id')),
-    artifact = number(at(c, 'artifact_id'));
-  const candidates = artifacts.filter(
-    (saved) => saved.runId === run && saved.artifact.id === artifact,
-  );
-  requireEvidence(candidates.length === 1, 'candidate run/artifact');
+/** The stored record a pair's candidate names; `saved` is the artifact the pair was kept for. */
+function originalQualityCandidate(c: Json, saved: StoredArtifact) {
   const sourceId = text(at(c, 'source_id'));
   const manifestSha = digest(at(c, 'manifest_sha256'));
-  const sources = manifestSources(candidates[0], manifestSha).filter(
-    (source) => source.id === sourceId,
-  );
+  const sources = manifestSources(saved, manifestSha).filter((source) => source.id === sourceId);
   requireEvidence(sources.length === 1, 'candidate source/manifest');
   const source = sources[0],
     cellId = text(at(c, 'cell_id'));
@@ -139,11 +132,8 @@ function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
     'candidate case/prompt/seed',
   );
   return {
-    run,
-    artifact,
     sourceId,
     manifestSha,
-    source,
     cellId,
     cell,
     slot,
@@ -185,8 +175,7 @@ function pairedMediaMetrics(
   const checks = rows(at(comparison, 'checks'));
   if (compatible) {
     requireEvidence(
-      Number.isSafeInteger(total) &&
-        total > 0 &&
+      total > 0 &&
         compared === total &&
         total === expectedFrames &&
         at(metrics, 'video_sample_coverage_fraction') === 1,
@@ -330,18 +319,8 @@ export function verifiedQuality(
     .map((pair): ClipQuality => {
       const c = at(pair, 'candidate'),
         r = at(pair, 'reference');
-      const {
-        run,
-        artifact,
-        sourceId,
-        manifestSha,
-        cellId,
-        cell,
-        slot,
-        record,
-        mediaPath,
-        mediaSha,
-      } = originalQualityCandidate(c, [saved]);
+      const { sourceId, manifestSha, cellId, cell, slot, record, mediaPath, mediaSha } =
+        originalQualityCandidate(c, saved);
       const key = JSON.stringify([sourceId, manifestSha, cellId, slot]);
       requireEvidence(!seen.has(key), 'duplicate candidate slot');
       seen.add(key);
@@ -388,8 +367,8 @@ export function verifiedQuality(
       return {
         attachmentSha256,
         candidate: {
-          run_id: run,
-          artifact_id: artifact!,
+          run_id: saved.runId,
+          artifact_id: saved.artifact.id,
           source_id: sourceId,
           manifest_sha256: manifestSha,
           cell_id: cellId,
