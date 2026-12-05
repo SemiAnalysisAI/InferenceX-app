@@ -5,11 +5,11 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { gpuSecondsPerClip } from './comparison';
-import { layoutLabel } from './deployment';
+import { layoutLabel, unrecordedParallelism } from './deployment';
 import { cost, figures } from './format';
 import type { ResultCell } from './results';
 import { RESULTS_X_METRICS, type CostBasis, type ResultsChartSeries } from './results-chart';
-import { unrecordedParallelism, type ScalingLine, type ScalingStep } from './scaling';
+import type { ScalingLine, ScalingStep } from './scaling';
 import { STRINGS as CHART_STRINGS, namedPrecision, pillText } from './VideoResultsChart';
 
 const STRINGS = {
@@ -25,7 +25,7 @@ const STRINGS = {
     replicasNote:
       'Each row is one request split across more GPUs. Running the same GPUs as independent replicas of the baseline is a different trade: cost and latency per clip stay at the baseline’s and only throughput grows.',
     unrecordedNote:
-      'This table shows only the tensor-parallel (TP) × Ulysses split. A split ending in “× …” does not multiply to the GPU count: the rest of the layout, such as one guidance pass per GPU, is in the deployment’s Configuration tab where the run recorded it, so that step is not pure TP or Ulysses scaling.',
+      '“× other 2” means a further factor of 2 splits the GPUs beyond tensor parallel (TP) × Ulysses, such as CFG parallel (one guidance pass per GPU). This table does not load it; the deployment’s Configuration tab names it. Such a step is not pure TP or Ulysses scaling.',
   },
   zh: {
     ...CHART_STRINGS.zh,
@@ -39,7 +39,7 @@ const STRINGS = {
     replicasNote:
       '每行都是把单个请求拆分到更多 GPU 上。用同样的 GPU 运行多个相互独立的基线副本是另一种取舍：每条视频的成本和延迟与基线相同，只提高吞吐量。',
     unrecordedNote:
-      '本表只显示 tensor parallel (TP) × Ulysses 的拆分。拆分以“× …”结尾时，两者乘积不等于 GPU 数：其余的并行方式（例如每张 GPU 各跑一次 guidance 推理）若有记录，可在该部署的“配置”标签页查看，因此这一步并非纯粹的 TP 或 Ulysses 扩展。',
+      '“× 其他 2”表示在 tensor parallel (TP) × Ulysses 之外，还有一个 2 倍的并行因子在拆分 GPU，例如 CFG parallel（每张 GPU 各跑一次 guidance 推理）。本表不读取该因子，可在该部署的“配置”标签页查看；这样的一步并非纯粹的 TP 或 Ulysses 扩展。',
   },
 };
 
@@ -95,7 +95,7 @@ export default function VideoScalingTable({
     // Every bar shares one scale, so a 2× step is a quarter the length of an 8× one.
     const widest = Math.max(1, ...rows.map(({ step }) => step?.ideal ?? 1));
     const share = (times: number) => `${(Math.min(times, widest) / widest) * 100}%`;
-    // A split that does not multiply to the GPU count already ends in "× …"; the note below says why.
+    // A split that does not multiply to the GPU count ends in "× other 2"; the note below says why.
     const layout = ({ cell: { point } }: Row) => layoutLabel(point, locale);
     const number = (
       header: string,
@@ -219,7 +219,7 @@ export default function VideoScalingTable({
         data-testid="video-results-scaling-note"
       >
         <p>{s.replicasNote}</p>
-        {rows.some(({ cell }) => (unrecordedParallelism(cell.point) ?? 1) > 1) && (
+        {rows.some(({ cell }) => (unrecordedParallelism(cell.point) ?? 1) !== 1) && (
           <p>{s.unrecordedNote}</p>
         )}
       </div>

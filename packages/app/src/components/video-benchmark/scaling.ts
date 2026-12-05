@@ -1,5 +1,4 @@
 import { gpuSecondsPerClip, medianSpeedup } from './comparison';
-import type { VideoPoint } from './metrics';
 import type { ResultCell } from './results';
 import type { CostBasis } from './results-chart';
 
@@ -60,20 +59,4 @@ export function scalingLine<T extends ScalingCell>(
       };
     }),
   };
-}
-
-/**
- * How many times the GPU count exceeds the recorded tensor-parallel × Ulysses split: 1 when
- * the record accounts for every board, 2 where a 2-GPU cell reads TP1 × Ulysses 1 because the
- * rest of its layout (a guidance pass per board, for one) is not recorded. Null when the
- * split itself was not recorded.
- */
-export function unrecordedParallelism(
-  p: Pick<VideoPoint, 'participating' | 'server'>,
-): number | null {
-  const tp = p.server?.tp,
-    ulysses = p.server?.ulysses;
-  return positive(p.participating) && positive(tp) && positive(ulysses)
-    ? p.participating / (tp * ulysses)
-    : null;
 }

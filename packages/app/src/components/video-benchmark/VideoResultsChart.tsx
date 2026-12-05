@@ -668,9 +668,14 @@ const unit = (value: string, suffix: string): string =>
   value === '—' || !suffix ? value : `${value} ${suffix}`;
 
 /** Only recorded parts are listed; a "?" placeholder reads as broken data. */
-function deploymentText(point: DetailPoint, replicas: string | null, s: Strings): string {
+function deploymentText(
+  point: DetailPoint,
+  replicas: string | null,
+  s: Strings,
+  locale: 'en' | 'zh',
+): string {
   const split =
-    serverSplit(point) ??
+    serverSplit(point, locale) ??
     [
       typeof point.server?.tp === 'number' ? `TP${point.server.tp}` : null,
       typeof point.server?.ulysses === 'number' ? `Ulysses ${point.server.ulysses}` : null,
@@ -1178,7 +1183,7 @@ function ResultsChart({
             .filter(Boolean)
             .join(' · ') || undefined,
         date: point.observedAt?.slice(0, 10) ?? '—',
-        strategy: serverSplit(point),
+        strategy: serverSplit(point, locale),
         replicas: point.replicas === null ? null : s.replicas(point.replicas),
         warning: overlay ? `✕ #${point.runId}` : undefined,
         yValue: figures(yValue),
@@ -1223,7 +1228,10 @@ function ResultsChart({
                 value: s.validOf(point.valid, point.scheduled, point.failed),
               },
             ]}
-            deployment={{ label: s.deployment, value: deploymentText(point, d.replicas, s) }}
+            deployment={{
+              label: s.deployment,
+              value: deploymentText(point, d.replicas, s, locale),
+            }}
           />
           <PanelSection
             title={clip ? s.latencyClip(clip.seconds, clip.fps) : s.latency}

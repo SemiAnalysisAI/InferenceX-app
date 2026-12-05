@@ -54,24 +54,44 @@ export function isQueueing(p: Pick<VideoPoint, 'concurrency' | 'replicas'>): boo
   return (p.concurrency ?? 1) > (p.replicas ?? 1);
 }
 
+const positive = (n: number | null | undefined): n is number =>
+  typeof n === 'number' && Number.isFinite(n) && n > 0;
+
 /**
- * "TP1 × CFG 2 × Ulysses 4"; null unless both splits were recorded. A point carries no
- * CFG-parallel factor, so `cfg` comes from a reader of the cell's artifact. Factors of one replica
- * that do not multiply to its GPUs end in "× …": the split is not the whole layout.
+ * What the named factors of one replica leave of its GPUs: the GPU count over TP × CFG × Ulysses.
+ * 1 when they account for every board, 2 where a 2-GPU cell reads TP1 × Ulysses 1 because another
+ * factor splits the rest. A point carries no CFG-parallel factor, so `cfg` comes from a reader of
+ * the cell's artifact. Null when a split was not recorded, and for several replicas.
  */
-export function serverSplit(p: Layout, cfg: number | null = null): string | null {
+export function unrecordedParallelism(p: Layout, cfg: number | null = null): number | null {
+  const tp = p.server?.tp,
+    ulysses = p.server?.ulysses;
+  return positive(p.participating) && positive(tp) && positive(ulysses) && (p.replicas ?? 1) === 1
+    ? p.participating / (tp * (cfg ?? 1) * ulysses)
+    : null;
+}
+
+/**
+ * "TP1 × CFG 2 × Ulysses 4"; null unless both splits were recorded. Factors that do not multiply
+ * to the GPUs end in "other 2", the part `unrecordedParallelism` leaves: this caller has not read what
+ * splits it, so the label says so instead of naming a factor.
+ */
+export function serverSplit(
+  p: Layout,
+  locale: 'en' | 'zh',
+  cfg: number | null = null,
+): string | null {
   const tp = p.server?.tp ?? null;
   const ulysses = p.server?.ulysses ?? null;
   if (tp === null || ulysses === null) return null;
-  const partial =
-    p.participating !== null &&
-    (p.replicas ?? 1) === 1 &&
-    tp * (cfg ?? 1) * ulysses !== p.participating;
+  const rest = unrecordedParallelism(p, cfg);
+  const other = locale === 'zh' ? '其他' : 'other';
   return [
     `TP${tp}`,
     ...(cfg === null ? [] : [`CFG ${cfg}`]),
     `Ulysses ${ulysses}`,
-    ...(partial ? ['…'] : []),
+    // A remainder that is not a whole factor has no number to give.
+    ...(rest === null || rest === 1 ? [] : [Number.isInteger(rest) ? `${other} ${rest}` : other]),
   ].join(' × ');
 }
 
@@ -80,7 +100,7 @@ export function layoutLabel(p: Layout, locale: 'en' | 'zh', cfg: number | null =
   const parts: string[] = [];
   if (p.participating !== null)
     parts.push(locale === 'zh' ? `${p.participating} 张 GPU` : `${p.participating} GPU`);
-  const split = serverSplit(p, cfg);
+  const split = serverSplit(p, locale, cfg);
   if (split !== null) parts.push(split);
   if (p.replicas !== null && p.replicas > 1)
     parts.push(locale === 'zh' ? `${p.replicas} 个副本` : `${p.replicas} replicas`);

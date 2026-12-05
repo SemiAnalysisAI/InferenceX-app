@@ -22,7 +22,7 @@ import type { VideoPoint } from './metrics';
 import { lossyLabel, optimizationsOf } from './optimizations';
 import { precisionTag, type ResultCell } from './results';
 import type { ResultsClip, ResultsClipSide } from './results-clips';
-import { settingsDiff, type SettingId, type SettingValue } from './settings';
+import { gpuLayout, settingsDiff, type SettingId, type SettingValue } from './settings';
 import { SideDot, type StageClip } from './VideoClipStage';
 
 /** Why reference PSNR alone cannot judge a clip; the quality explainer says it too. */
@@ -530,7 +530,12 @@ function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) 
   const s = STRINGS[locale];
   const { pill, point } = side;
   const meta = point
-    ? [layoutLabel(point, locale), precisionTag(point), lossyLabel(optimizationsOf(point))]
+    ? [
+        // The side's artifact names its CFG factor once its read lands.
+        layoutLabel(point, locale, side.side?.settings ? gpuLayout(side.side.settings).cfg : null),
+        precisionTag(point),
+        lossyLabel(optimizationsOf(point)),
+      ]
         .filter(Boolean)
         .join(' · ')
     : pill.meta;

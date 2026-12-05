@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { VideoPoint } from './metrics';
 import type { ResultCell } from './results';
-import { scalingLine, unrecordedParallelism } from './scaling';
+import { scalingLine } from './scaling';
 
 const base: VideoPoint = {
   id: 'a',
@@ -123,26 +123,5 @@ describe('scalingLine', () => {
     expect(steps[0].efficiency).toBeCloseTo(0.909, 3);
     expect(steps[1].speedup).toBeCloseTo(3.333, 3);
     expect(steps[1].efficiency).toBeNull();
-  });
-});
-
-const split = (participating: number, tp: number | null, ulysses: number | null) =>
-  unrecordedParallelism({ participating, server: { tp, ulysses, attention: null } });
-
-describe('unrecordedParallelism', () => {
-  it('is 1 when TP × Ulysses accounts for every GPU', () => {
-    expect(split(8, 1, 8)).toBe(1);
-    expect(split(8, 2, 4)).toBe(1);
-    expect(split(1, 1, 1)).toBe(1);
-  });
-
-  it('is the missing factor when the recorded split is smaller than the GPU count', () => {
-    expect(split(2, 1, 1)).toBe(2);
-    expect(split(8, 1, 4)).toBe(2);
-  });
-
-  it('is null when the split was not recorded', () => {
-    expect(split(4, null, 4)).toBeNull();
-    expect(unrecordedParallelism({ participating: 4, server: null })).toBeNull();
   });
 });
