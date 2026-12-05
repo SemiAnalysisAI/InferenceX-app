@@ -45,10 +45,13 @@ import {
   BADGE_HEIGHT,
   POINT_LABEL,
   boxesOverlap,
+  coversDot,
   labelShift,
   markBox,
+  repeatsLabel,
   tapTarget,
   type Box,
+  type Labelled,
 } from './chart-marks';
 import { mayHaveClips, parseStage, writeStage } from './clip-stage';
 import { useStageValue } from './use-stage-value';
@@ -474,12 +477,19 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
   // every mark placed before it. The pointer never decides where a GPU count goes, so none moves
   // on hover.
   const placed: Box[] = [...badges];
+  const drawn: Labelled[] = [];
   const placeLabel = (node: SVGGElement) => {
     const label = node.querySelector<SVGTextElement>('.point-label');
     if (!label) return;
     const point = select<SVGGElement, PlotPoint>(node).datum();
     const at = places.get(node);
-    let shown = (inputs.labelAll || focus.has(point.series)) && Boolean(at && inPlot(at, size));
+    // Every series' labels are GPU counts, of which a line's first also names the unit.
+    const says = inputs.labelAll
+      ? String(point.cell.point.participating)
+      : (label.textContent ?? '');
+    let shown =
+      (inputs.labelAll || focus.has(point.series)) &&
+      Boolean(at && inPlot(at, size) && !repeatsLabel(at, says, drawn));
     label.removeAttribute('transform');
     if (shown && at) {
       // Show before measuring: a hidden label has no layout, so it would measure 0.
@@ -488,9 +498,11 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       // A badged point's label stands clear of its ring.
       const shape = node.dataset.clipRole ? { ...POINT_LABEL, offset: 10 } : POINT_LABEL;
       const box = markBox(at, width, size, { boxes: placed, points: spots, lines }, shape);
-      shown = !placed.some((other) => boxesOverlap(other, box));
+      // With no free side it is not drawn over another label, a badge, a pill or another point.
+      shown = !placed.some((other) => boxesOverlap(other, box)) && !coversDot(box, at, spots);
       if (shown) {
         placed.push(box);
+        drawn.push({ ...at, says });
         // The label is drawn centred above its point; this moves it to its box.
         const dx = (box.x0 + box.x1) / 2 - at.x;
         const dy = box.y0 - (at.y - POINT_LABEL.offset - POINT_LABEL.height);

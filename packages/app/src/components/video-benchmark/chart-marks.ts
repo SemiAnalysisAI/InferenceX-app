@@ -3,6 +3,8 @@
  * Pure, so the rules the chart draws by can be tested without a browser.
  */
 
+import { POINT_SIZE } from '@/lib/charts/chart-rendering';
+
 /** Inset that keeps a label or badge off the plot edge. */
 const EDGE = 2;
 
@@ -79,16 +81,18 @@ interface MarkObstacles {
 /** Half the side of the square a point's mark and its ring take on the plot. */
 const POINT_REACH = 10;
 
+const around = (point: Spot, reach: number): Box => ({
+  x0: point.x - reach,
+  x1: point.x + reach,
+  y0: point.y - reach,
+  y1: point.y + reach,
+});
+
 /** How much of `obstacles` a mark in `box` covers: a box counts most, then a point, then a line. */
 function covered(box: Box, obstacles: MarkObstacles): number {
   const boxes = obstacles.boxes.filter((other) => boxesOverlap(other, box)).length;
   const points = obstacles.points.filter((point) =>
-    boxesOverlap(box, {
-      x0: point.x - POINT_REACH,
-      x1: point.x + POINT_REACH,
-      y0: point.y - POINT_REACH,
-      y1: point.y + POINT_REACH,
-    }),
+    boxesOverlap(box, around(point, POINT_REACH)),
   ).length;
   const lines = obstacles.lines.reduce(
     (sum, line) =>
@@ -117,6 +121,28 @@ export function markBox(
   if (below.y1 > plot.height - EDGE) return above;
   return covered(below, obstacles) < covered(above, obstacles) ? below : above;
 }
+
+/** Whether a mark in `box` would lie on the dot of a point other than `own`. */
+export const coversDot = (box: Box, own: Spot, points: readonly Spot[]): boolean =>
+  points.some((point) => point !== own && boxesOverlap(box, around(point, POINT_SIZE)));
+
+/** A point with a drawn label, and what the label says. */
+export interface Labelled extends Spot {
+  says: string;
+}
+
+/**
+ * Whether a label would repeat the one on a point its own point touches. Two lines that measured
+ * the same GPU count at the same place share one label: the second finds the near side taken and
+ * would land across its point, where it reads as another line's.
+ */
+export const repeatsLabel = (at: Spot, says: string, drawn: readonly Labelled[]): boolean =>
+  drawn.some(
+    (other) =>
+      other.says === says &&
+      Math.abs(other.x - at.x) <= POINT_REACH &&
+      Math.abs(other.y - at.y) <= POINT_REACH,
+  );
 
 /** How far from a point's centre a finger still picks it, in px: half a 44 px touch target. */
 const TAP_RADIUS = 22;
