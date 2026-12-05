@@ -495,8 +495,16 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '交付 deadline，单位秒，默认 120。达标率为按时交付的有效视频占比；goodput 为按时交付的有效视频数除以测量窗口时长。',
   ],
   r_tier: [
-    'Hardware registry TCO tier h (owning, default) or r (renting). Both GPU cost bases are returned.',
-    '硬件注册表 TCO 档位 h（自有，默认）或 r（租赁），同时返回两种 GPU 成本口径。',
+    'Cost tier: h (owning, default), r (renting), u (your $/GPU/hr from r_rates) or e (electricity only, measured GPU energy at r_kwh). Both GPU cost bases are returned; e prices only the participating GPUs.',
+    '成本档位：h（自有，默认）、r（租赁）、u（r_rates 给出的自定义 $/GPU/hr）或 e（仅电费，实测 GPU 能耗按 r_kwh 计价）。同时返回两种 GPU 成本口径；e 只对参与计算的 GPU 计价。',
+  ],
+  r_rates: [
+    'Your $/GPU/hr for r_tier=u, as comma-separated hardwareKey:rate pairs (b200:3.5,h100:2). Hardware without a positive rate keeps its owning rate.',
+    'r_tier=u 时使用的自定义 $/GPU/hr，格式为以逗号分隔的 hardwareKey:rate（如 b200:3.5,h100:2）。未给出正数价格的硬件沿用自有档位的价格。',
+  ],
+  r_kwh: [
+    'Electricity price in $/kWh for r_tier=e: a positive number, default 0.1.',
+    'r_tier=e 时使用的电价，单位 $/kWh；须为正数，默认 0.1。',
   ],
   r_api: [
     'Retired profit-estimator input, accepted but ignored.',
@@ -523,8 +531,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '图表 X 轴指标：单条视频 p50 延迟（默认）或 gpus（每个部署参与计算的 GPU 数）。仅影响展示，在 params 中返回，不改变返回的 cells；无效值（包括已停用的 p90）使用默认值。',
   ],
   r_y: [
-    'Chart y metric: videoSecondsPerDollar (default), videosPerGpuHour or kjPerClip. Presentation only; invalid values use the default.',
-    '图表 Y 轴指标：videoSecondsPerDollar（默认）、videosPerGpuHour 或 kjPerClip。仅影响展示；无效值使用默认值。',
+    'Chart y metric: usdPerClip (default), usdPerVideoSecond, videoSecondsPerDollar, videosPerGpuHour or kjPerClip. Presentation only; invalid values use the default.',
+    '图表 Y 轴指标：usdPerClip（默认）、usdPerVideoSecond、videoSecondsPerDollar、videosPerGpuHour 或 kjPerClip。仅影响展示；无效值使用默认值。',
   ],
   r_basis: [
     'Deprecated overview control, accepted but ignored. The chart always uses participating GPUs; params.costBasis is participating. Both cost bases remain in the evidence and CSV.',
