@@ -118,6 +118,13 @@
   animation: inferencex-santa-jingle 1.6s ease-in-out infinite;
 }
 
+/* Phones have no room for Santa: the brand row must still fit a 305px content width. */
+@media (width < 40rem) {
+  .inferencex-wordmark-santa {
+    display: none;
+  }
+}
+
 /* Santa rocks side to side with a little hop, like a jingling bell. */
 @keyframes inferencex-santa-jingle {
   0%,

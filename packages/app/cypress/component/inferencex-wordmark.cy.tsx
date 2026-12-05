@@ -106,6 +106,7 @@ describe('Blue wave wordmark', () => {
 
 describe('Christmas wordmark', () => {
   it('twinkles the letters instead of waving and adds a decorative Santa', () => {
+    cy.viewport(1024, 600);
     cy.mount(
       <a href="#home" className="inline-flex h-14 items-center px-4">
         <InferenceXWordmark christmas />
@@ -131,5 +132,16 @@ describe('Christmas wordmark', () => {
       .and(($img) => {
         expect(($img[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
       });
+  });
+
+  it('hides Santa on phones so the header keeps its width', () => {
+    cy.viewport(305, 700);
+    cy.mount(
+      <a href="#home" className="inline-flex h-14 items-center px-4">
+        <InferenceXWordmark christmas />
+      </a>,
+    );
+    cy.get('[data-testid="inferencex-wordmark-santa"]').should('not.be.visible');
+    cy.get('[data-testid="inferencex-wordmark"]').should('have.text', 'InferenceX');
   });
 });
