@@ -15,8 +15,7 @@ import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
 import { modelLabel } from './models';
 import { enginePeakMemoryMb } from './peak-memory';
-import { readPointArtifact } from './point-artifact';
-import { publishedCell } from './use-published-cell';
+import { readPublishedCell } from './use-published-cell';
 
 const STRINGS = {
   en: {
@@ -124,8 +123,7 @@ function useFitPeaks(runs: readonly VideoPoint[], enabled: boolean) {
     const controller = new AbortController();
     Promise.all(
       missing.map(async (run) => {
-        const saved = await readPointArtifact(run, null, controller.signal);
-        const stored = saved && publishedCell(saved, run);
+        const stored = await readPublishedCell(run, null, controller.signal);
         return [run.id, stored ? enginePeakMemoryMb(stored.bundle, stored.cell) : null] as const;
       }),
     ).then(
