@@ -94,8 +94,8 @@ describe('Chart Selectors', () => {
           .slice(0, 7)
           .map((option) => option.textContent?.trim()),
       ).toEqual([
-        'Kimi K3.1 Pro 2.8T',
         'DeepSeek V4.1 Flash 552B',
+        'Kimi K3.1 Pro 2.8T',
         'GLM5.2/GLM5.3 744B',
         'GLM 5.3 Flash',
         'MiniMax M3.1 Flash 428B',
