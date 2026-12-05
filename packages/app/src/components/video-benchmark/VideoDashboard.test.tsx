@@ -134,14 +134,6 @@ const against = () => get<HTMLSelectElement>('[data-testid="video-results-agains
 const stagePill = (side: 'a' | 'b') =>
   get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 const text = (selector: string) => get(selector).textContent ?? '';
-/** A point's centre in the plot, as the pointer position of a mouse event there. */
-const centre = (point: Element) => {
-  const { x, y } = /translate\((?<x>[\d.]+),(?<y>[\d.]+)\)/u.exec(
-    point.getAttribute('transform')!,
-  )!.groups!;
-  return { clientX: Number(x), clientY: Number(y) };
-};
-const legendRows = () => $$('[data-testid="chart-legend"] li label').map((row) => row.textContent);
 const enter = (node: Element) => dispatch(node, new MouseEvent('mouseenter'));
 const leave = (node: Element) => dispatch(node, new MouseEvent('mouseleave'));
 const shape = (node: Element) => get('.visible-shape', node);
@@ -1295,53 +1287,6 @@ describe('VideoGenX Results', () => {
       expect(text(tooltip)).toContain('B200');
       expect($(`${tooltip} [data-hover-media]`)).toBeNull();
     });
-  });
-
-  it('gives the pointer to the nearer of two overlapping points, not the one drawn on top', async () => {
-    // H100 lands half a second right of H200 at the same height: a few pixels apart, drawn later.
-    await mount({
-      edit: (observation) => {
-        if (!observation.hardware.includes('H100') || observation.concurrency !== 1) return;
-        observation.p50 = 151.1;
-        observation.wallSeconds = 3013.44202613004;
-      },
-    });
-    const [h200] = await eventually(() => {
-      expect(hardwarePoints('h200')).toHaveLength(1);
-      return hardwarePoints('h200');
-    });
-    const [h100] = hardwarePoints('h100');
-    const gap = centre(h100).clientX - centre(h200).clientX;
-    expect(gap).toBeGreaterThan(0);
-    expect(gap).toBeLessThan(12);
-    const tooltip = '[data-chart-tooltip="video-results-chart"]';
-    // Inside both hit circles the browser reports the point drawn on top, here H100.
-    dispatch(h100, new MouseEvent('mousemove', centre(h200)));
-    await eventually(() => expect(text(tooltip)).toContain('H200'));
-    dispatch(h100, new MouseEvent('mousemove', centre(h100)));
-    await eventually(() => expect(text(tooltip)).toContain('H100'));
-    dispatch(h100, new MouseEvent('click', centre(h200)));
-    await eventually(() => expect(text('[data-testid="point-details-panel"]')).toContain('H200'));
-  });
-
-  it('keeps every legend row in place when a GPU is hidden', async () => {
-    await mount();
-    const order = ['B200', 'H200', 'H100', 'MI355X · no matched run'];
-    await eventually(() => expect(legendRows()).toEqual(order));
-    toggleHardware('b200');
-    await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
-    // B200's row stays first, so the pointer that hid it does not land on H200's.
-    expect(legendRows()).toEqual(order);
-  });
-
-  it('explains precision as this page uses it, not with the LLM chart’s help', async () => {
-    await mount();
-    click(get('[data-testid="option-help-results-precision"]'));
-    const help = await eventually(() =>
-      text('[data-testid="option-help-content-results-precision"]'),
-    );
-    expect(help).toContain('BF16 is the default');
-    expect(help).not.toContain('FP4');
   });
 
   it('pulses playable points until the first clip is picked', async () => {

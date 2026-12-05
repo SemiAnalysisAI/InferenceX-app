@@ -349,29 +349,6 @@ export function computeTooltipPosition(
   return { left, top };
 }
 
-/**
- * The point a pointer at (x, y) belongs to: the nearest centre within the hit radius, and of two
- * equally near the later one, which is drawn on top, as `PointHitGrid.hit` picks on the canvas
- * layer; -1 when no centre is that near. Close points' hit circles overlap, and the browser alone
- * hands the pointer to whichever was drawn last.
- */
-export function nearestPoint(
-  centres: readonly ({ x: number; y: number } | null)[],
-  x: number,
-  y: number,
-): number {
-  let best = -1;
-  let bestDistance = HIT_AREA_RADIUS ** 2;
-  centres.forEach((centre, index) => {
-    if (!centre) return;
-    const distance = (centre.x - x) ** 2 + (centre.y - y) ** 2;
-    if (distance > bestDistance) return;
-    best = index;
-    bestDistance = distance;
-  });
-  return best;
-}
-
 export function updateScatterPointsOnZoom(
   zoomGroup: d3.Selection<SVGGElement, unknown, null, undefined>,
   newXScale: ContinuousScale,
