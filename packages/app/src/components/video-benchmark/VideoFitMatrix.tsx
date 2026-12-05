@@ -9,15 +9,13 @@ import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { engineLabel } from './engines';
-import { fitMatrix, fitRuns, type FitCell } from './fit-matrix';
+import { fitMatrix, fitRow, fitRuns, type FitCell } from './fit-matrix';
 import { figures } from './format';
 import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
 import { modelLabel } from './models';
 import { enginePeakMemoryMb } from './peak-memory';
 import { readPointArtifact } from './point-artifact';
-import { precisionOf } from './precision';
-import { resultMetadata } from './results';
 import { publishedCell } from './use-published-cell';
 
 const STRINGS = {
@@ -211,16 +209,13 @@ export default function VideoFitMatrix({ points }: { points: readonly VideoPoint
             </thead>
             <tbody className="max-md:flex max-md:flex-col max-md:gap-4">
               {matrix.rows.map(({ point, cells }) => {
-                const { model, resolution, duration } = resultMetadata(point);
-                const precision = getPrecisionLabel(precisionOf(point) as Precision);
+                const { model, precision, resolution, clip } = fitRow(point);
                 return (
                   <tr key={point.id} className="max-md:flex max-md:flex-col max-md:gap-1">
                     <th scope="row" className="px-2 py-1.5 align-top font-semibold wrap-anywhere">
-                      {modelLabel(model)} · {precision}
+                      {modelLabel(model)} · {getPrecisionLabel(precision as Precision)}
                       <span className="block font-normal text-muted-foreground">
-                        {[resolution, duration === null ? null : `${Number(duration.toFixed(2))} s`]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        {[resolution, clip && `${clip.seconds} s`].filter(Boolean).join(' · ')}
                       </span>
                     </th>
                     {cells.map((cell, index) => {

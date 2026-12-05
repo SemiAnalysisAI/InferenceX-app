@@ -90,6 +90,20 @@ function at(row: string, card: string) {
   };
 }
 
+/** A MiniMax-H3 cell of one prompt set: the published cohorts share model, resolution and clip. */
+const promptSet = (id: string, prompts: string, width = 1344) =>
+  cell(
+    id,
+    1,
+    {},
+    {
+      id: `${id}:${prompts}`,
+      workloadKey: JSON.stringify({
+        plan: { model_id: 'h3', generation: { width, height: 768, fps: 24 }, cases: [prompts] },
+      }),
+    },
+  );
+
 describe('does-it-fit matrix', () => {
   it('lists every card with results in registry order, then the workstation cards', () => {
     expect(matrix.cards).toEqual([
@@ -162,6 +176,26 @@ describe('does-it-fit matrix', () => {
   it('predicts nothing from a split run or without a recorded peak', () => {
     expect(at('h3:bf16', 'RTX 5090')).toEqual({ state: 'unknown' });
     expect(at('h3:bf16', 'H200')).toEqual({ state: 'unknown' });
+  });
+
+  it('gives two prompt sets of one model one row, where each card’s newest run stands', () => {
+    const points = [
+      promptSet('h3:bf16:b200:sglang:1', 'new'),
+      promptSet('h3:bf16:b200:sglang:1', 'old'),
+      promptSet('h3:bf16:h200:sglang:1', 'old'),
+      promptSet('h3:bf16:b200:sglang:1', 'wide', 1920),
+    ];
+    expect(fitRuns(points).map(({ id }) => id)).toEqual([
+      'h3:bf16:b200:sglang:1:new',
+      'h3:bf16:h200:sglang:1:old',
+      'h3:bf16:b200:sglang:1:wide',
+    ]);
+    const merged = fitMatrix(points, new Map([['h3:bf16:b200:sglang:1:new', 128000]]));
+    expect(merged.rows).toHaveLength(2);
+    expect(merged.rows[0].cells.slice(0, 2)).toMatchObject([
+      { state: 'measured', peakGb: 128 },
+      { state: 'measured', peakGb: null },
+    ]);
   });
 
   it('neither predicts for nor takes a share of a card whose memory is unknown', () => {

@@ -8,6 +8,7 @@ import { memoryGbOf } from './peak-memory';
 import { latestVideoCells, qualifies } from './points';
 import { precisionOf } from './precision';
 import { resultMetadata } from './results';
+import { clipLength } from './results-chart';
 
 /**
  * Whether a model fits a card, as far as the published runs say. A card that ran it is `measured`,
@@ -24,8 +25,23 @@ export type FitCell =
 
 export interface FitMatrix {
   cards: { label: string; memoryGb: number | null }[];
-  /** One row per workload and precision; `point` is any of its runs, for its model and settings. */
+  /** One row per `fitRow`; `point` is any of its runs, for that label. */
   rows: { point: VideoPoint; cells: FitCell[] }[];
+}
+
+/**
+ * What a row names, which is also what sets a model's memory: the model, its precision, the
+ * resolution and the delivered clip. Workloads that differ in nothing a row shows, such as two
+ * prompt sets of one model, share a row, where each card's newest run stands.
+ */
+export function fitRow(point: VideoPoint) {
+  const { model, resolution, fps } = resultMetadata(point);
+  return {
+    model,
+    precision: precisionOf(point),
+    resolution,
+    clip: clipLength(point.frameCount, fps),
+  };
 }
 
 /** GPUs one copy of the weights is sharded across: the tensor-parallel degree, 1 when unrecorded. */
@@ -42,12 +58,12 @@ const recorded = (run: Run): run is Run & { peakGb: number } => run.peakGb !== n
 const lowest = (runs: (Run & { peakGb: number })[]) =>
   runs.toSorted((a, b) => a.peakGb - b.peakGb).at(0);
 
-/** The newest lossless dashboard cells, grouped by workload and precision. */
+/** The newest lossless dashboard cells of each row; points arrive newest publication first. */
 function published(points: readonly VideoPoint[]): VideoPoint[][] {
   const lossless = points.filter((point) => qualifies(point) && !isLossy(point));
-  return [
-    ...Map.groupBy(lossless, (point) => `${precisionOf(point)}:${point.workloadKey}`).values(),
-  ].map(latestVideoCells);
+  return [...Map.groupBy(lossless, (point) => JSON.stringify(fitRow(point))).values()].map(
+    latestVideoCells,
+  );
 }
 
 /**
@@ -79,7 +95,7 @@ export function fitMatrix(
   // The site's precision order reversed, so BF16, the page's reference, leads each model.
   const groups = published(points).toSorted(
     ([a], [b]) =>
-      resultMetadata(a).model.localeCompare(resultMetadata(b).model) ||
+      fitRow(a).model.localeCompare(fitRow(b).model) ||
       comparePrecisions(precisionOf(b), precisionOf(a)),
   );
   const keys = [...new Set(groups.flat().map((point) => point.hardwareKey ?? ''))];
