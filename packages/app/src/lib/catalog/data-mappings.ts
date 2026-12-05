@@ -91,8 +91,8 @@ function modelsByCategory(cat: CategoryTag): ReadonlySet<Model> {
 
 // Selector order is independent of the overview registry order and selected defaults.
 const MODEL_SELECTOR_ORDER: readonly Model[] = [
-  Model.Kimi_K3_1_Pro,
   Model.DeepSeek_V4_1_Flash,
+  Model.Kimi_K3_1_Pro,
   Model.GLM_5_2,
   Model.GLM_5_3_Flash,
   Model.MiniMax_M3_1_Flash,

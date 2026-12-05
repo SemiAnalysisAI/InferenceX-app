@@ -275,7 +275,7 @@ export function initialSelectedScenario(
 
 /** A gated model renders as a public one until the gate unlocks. */
 export function visibleSelectedModel(requested: Model, featureGateUnlocked: boolean): Model {
-  return isModelVisible(requested, featureGateUnlocked) ? requested : Model.Kimi_K3_1_Pro;
+  return isModelVisible(requested, featureGateUnlocked) ? requested : Model.DeepSeek_V4_1_Flash;
 }
 
 export interface FilterNavigationOverrides {
