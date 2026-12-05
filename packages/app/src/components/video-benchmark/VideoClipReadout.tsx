@@ -5,13 +5,7 @@ import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { speedVs, type StageOption } from './clip-stage';
-import {
-  cellPopulation,
-  comparePoints,
-  type ComparisonLimit,
-  type ComparisonPopulation,
-  type PointComparison,
-} from './comparison';
+import { comparePoints, type ComparisonLimit, type PointComparison } from './comparison';
 import { layoutLabel } from './deployment';
 import { compareLower, cost as dollars, figures, reading, type Comparison } from './format';
 import type { VideoPoint } from './metrics';
@@ -403,9 +397,7 @@ function cell(
         ),
       );
     // Total time over valid clips is what the cost is built from, so a different ratio is said.
-    const byTotal = comparison?.limits.some((limit) => limit.kind === 'median_mean_disagree')
-      ? speedVs(1, comparison.meanSpeedup)
-      : null;
+    const byTotal = comparison?.totalTimeSpeedup ? speedVs(1, comparison.totalTimeSpeedup) : null;
     if (byTotal) notes.push(s.totalTime[byTotal.direction](byTotal.times));
     return {
       metric,
@@ -472,23 +464,23 @@ function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) 
 }
 
 /** "20 of 20 valid clips", or "18 of 20 valid clips, 2 failed (1 timeout), 1 not started". */
-function clipCounts(p: ComparisonPopulation, s: Strings): string {
+function clipCounts(p: VideoPoint, s: Strings): string {
   if (p.valid === null || p.scheduled === null) return s.countsUnrecorded;
-  const classes = Object.entries(p.failures ?? {})
+  const classes = Object.entries(p.results?.failures ?? {})
     .filter(([, n]) => n > 0)
     .map(([key, n]) => s.failureClass[key as keyof typeof s.failureClass](n));
-  return s.clipCounts(p.valid, p.scheduled, p.failed, classes, p.notStarted);
+  return s.clipCounts(p.valid, p.scheduled, p.failed, classes, p.results?.notStarted ?? null);
 }
 
 /** The sample population behind the readout: one phrase when both sides ran the same complete set. */
 function populationLine(a: ReadoutSide, b: ReadoutSide | null, s: Strings): string | null {
-  if (!a.point) return null;
-  const own = cellPopulation({ point: a.point });
+  const own = a.point,
+    pair = b?.point;
+  if (!own) return null;
   const load = (point: VideoPoint) =>
     point.concurrency === null ? '' : ` · ${s.concurrency(point.concurrency)}`;
-  if (!b?.point) return `${clipCounts(own, s)}${load(a.point)}`;
-  const pair = cellPopulation({ point: b.point });
-  const sameLoad = a.point.concurrency === b.point.concurrency;
+  if (!pair) return `${clipCounts(own, s)}${load(own)}`;
+  const sameLoad = own.concurrency === pair.concurrency;
   if (
     sameLoad &&
     own.valid !== null &&
@@ -496,15 +488,11 @@ function populationLine(a: ReadoutSide, b: ReadoutSide | null, s: Strings): stri
     pair.valid === own.valid &&
     pair.scheduled === own.scheduled
   )
-    return `${s.eachSide(clipCounts(own, s))}${load(a.point)}`;
-  const sides = [
-    { side: a, point: a.point, counts: own },
-    { side: b, point: b.point, counts: pair },
-  ].map(
-    ({ side, point, counts }) =>
-      `${side.label}${s.colon}${clipCounts(counts, s)}${sameLoad ? '' : load(point)}`,
+    return `${s.eachSide(clipCounts(own, s))}${load(own)}`;
+  const sides = [[a.label, own] as const, [b.label, pair] as const].map(
+    ([label, point]) => `${label}${s.colon}${clipCounts(point, s)}${sameLoad ? '' : load(point)}`,
   );
-  return `${sides.join(s.separator)}${sameLoad ? load(a.point) : ''}`;
+  return `${sides.join(s.separator)}${sameLoad ? load(own) : ''}`;
 }
 
 /**
@@ -531,20 +519,18 @@ function requestLines(side: ReadoutSide, named: boolean, s: Strings) {
   });
 }
 
-/** The conditions that limit the pair, in words; the population line already says an incomplete side. */
+/** A condition that limits the pair, in words. */
 function limitWords(
   limit: ComparisonLimit,
   names: Record<'baseline' | 'candidate', string>,
   locale: 'en' | 'zh',
-): string | null {
+): string {
   const s = STRINGS[locale];
-  if (limit.kind === 'incomplete' || limit.kind === 'median_mean_disagree') return null;
   if (limit.kind !== 'runs') return s.limits[limit.kind](names[limit.side]);
-  const dates = [limit.baseline.date, limit.candidate.date].filter((d) => d !== null).toSorted();
-  const year = new Set(dates.map((date) => date.slice(0, 4))).size > 1;
+  const year = new Set(limit.dates.map((date) => date.slice(0, 4))).size > 1;
   return s.limits.runs(
     limit.daysApart,
-    [...new Set(dates)].map((date) =>
+    [...new Set(limit.dates)].map((date) =>
       new Date(date).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
         month: 'short',
         day: 'numeric',
@@ -580,15 +566,13 @@ export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutP
       ? { ...official, name: pair.label }
       : official;
   const comparison =
-    kind === 'deployment' && a.point && pair.point
-      ? comparePoints({ point: pair.point }, { point: a.point })
-      : null;
+    kind === 'deployment' && a.point && pair.point ? comparePoints(pair.point, a.point) : null;
   const cells = ROWS[kind].map((metric) => cell(metric, kind, a, b, s, comparison));
   const names = { candidate: a.label, baseline: pair.label };
   const limits = comparison
     ? [
         ...(comparison.comparable ? [] : [s.limits.workload]),
-        ...comparison.limits.flatMap((limit) => limitWords(limit, names, locale) ?? []),
+        ...comparison.limits.map((limit) => limitWords(limit, names, locale)),
       ]
     : [];
   const population = populationLine(a, comparison ? pair : null, s);

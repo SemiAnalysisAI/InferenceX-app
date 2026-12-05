@@ -1,6 +1,4 @@
 import { clipsPerSecond, positive, wholeGpus, type VideoPoint } from './metrics';
-import type { ResultCell } from './results';
-import type { ResultsEvidence } from './results-evidence';
 
 /**
  * How far the total-time speedup may sit from the median's before the two are said to disagree.
@@ -71,106 +69,66 @@ export function scalingEfficiency(baseline: Scaled, candidate: Scaled): number |
     : null;
 }
 
-export type ComparisonSide = 'baseline' | 'candidate';
-
-/** A side's request counts as recorded; null where the cell does not say. */
-export interface ComparisonPopulation {
-  scheduled: number | null;
-  attempted: number | null;
-  completed: number | null;
-  valid: number | null;
-  failed: number | null;
-  notStarted: number | null;
-  failures: ResultsEvidence['failures'];
-}
+type ComparisonSide = 'baseline' | 'candidate';
 
 /** A condition that limits how far the two cells can be read against each other. */
 export type ComparisonLimit =
-  | { kind: 'incomplete'; side: ComparisonSide; valid: number | null; scheduled: number | null }
-  | {
-      kind: 'runs';
-      baseline: { runId: string; date: string | null };
-      candidate: { runId: string; date: string | null };
-      daysApart: number | null;
-    }
-  | { kind: 'precision_unrecorded'; side: ComparisonSide }
-  | { kind: 'layout_unrecorded'; side: ComparisonSide }
-  | { kind: 'median_mean_disagree'; medianSpeedup: number; meanSpeedup: number }
-  | { kind: 'power_invalid'; side: ComparisonSide };
+  | { kind: 'runs'; dates: string[]; daysApart: number | null }
+  | { kind: 'precision_unrecorded' | 'layout_unrecorded' | 'power_invalid'; side: ComparisonSide };
 
 export interface PointComparison {
   /** False when either workload is unknown or the two differ; every ratio is then null. */
   comparable: boolean;
-  /** The speedup from total wall time over valid clips, which a few slow requests move. */
-  meanSpeedup: number | null;
+  /**
+   * The speedup from total wall time over valid clips, which a few slow requests move. Null
+   * unless it sits further than `SPEEDUP_TOLERANCE` from the median's.
+   */
+  totalTimeSpeedup: number | null;
   gpuSecondsPerClip: Record<ComparisonSide, number | null>;
   scalingEfficiency: number | null;
   limits: ComparisonLimit[];
 }
 
-export const cellPopulation = ({ point }: Pick<ResultCell, 'point'>): ComparisonPopulation => ({
-  scheduled: point.scheduled,
-  attempted: point.results ? point.results.attempted : null,
-  completed: point.completed,
-  valid: point.valid,
-  failed: point.failed,
-  notStarted: point.results ? point.results.notStarted : null,
-  failures: point.results ? point.results.failures : null,
-});
-
-const dateOf = (point: VideoPoint) => point.observedAt?.slice(0, 10) || null;
+type Compared = Scaled & Pick<VideoPoint, 'p50' | 'runId' | 'observedAt' | 'server'>;
 
 /** One auditable reading of a candidate cell against a baseline cell of the same workload. */
-export function comparePoints(
-  baseline: Pick<ResultCell, 'point'>,
-  candidate: Pick<ResultCell, 'point'>,
-): PointComparison {
+export function comparePoints(baseline: Compared, candidate: Compared): PointComparison {
   const sides = { baseline, candidate };
   const comparable =
-    Boolean(baseline.point.workloadKey) &&
-    baseline.point.workloadKey === candidate.point.workloadKey;
-  const median = comparable ? medianSpeedup(baseline.point, candidate.point) : null;
-  const mean = comparable
-    ? over(clipsPerSecond(candidate.point), clipsPerSecond(baseline.point))
-    : null;
+    Boolean(baseline.workloadKey) && baseline.workloadKey === candidate.workloadKey;
+  const median = comparable ? medianSpeedup(baseline, candidate) : null;
+  const mean = comparable ? over(clipsPerSecond(candidate), clipsPerSecond(baseline)) : null;
   const limits: ComparisonLimit[] = [];
-  for (const side of ['baseline', 'candidate'] as const) {
-    const { valid, scheduled } = sides[side].point;
-    if (valid === null || scheduled === null || valid < scheduled)
-      limits.push({ kind: 'incomplete', side, valid, scheduled });
-  }
-  if (baseline.point.runId !== candidate.point.runId) {
-    const from = dateOf(baseline.point),
-      to = dateOf(candidate.point);
+  if (baseline.runId !== candidate.runId) {
+    const dates = [baseline, candidate].flatMap((p) => p.observedAt?.slice(0, 10) || []).toSorted();
     limits.push({
       kind: 'runs',
-      baseline: { runId: baseline.point.runId, date: from },
-      candidate: { runId: candidate.point.runId, date: to },
+      dates,
       daysApart:
-        from === null || to === null
-          ? null
-          : Math.round(Math.abs(Date.parse(to) - Date.parse(from)) / 86_400_000),
+        dates.length === 2
+          ? Math.round((Date.parse(dates[1]) - Date.parse(dates[0])) / 86_400_000)
+          : null,
     });
   }
   for (const side of ['baseline', 'candidate'] as const) {
-    const { results, server } = sides[side].point;
+    const { results, server } = sides[side];
     if (results?.precision === undefined) limits.push({ kind: 'precision_unrecorded', side });
     if (typeof server?.tp !== 'number' || typeof server.ulysses !== 'number')
       limits.push({ kind: 'layout_unrecorded', side });
   }
-  if (median !== null && mean !== null && Math.abs(median / mean - 1) > SPEEDUP_TOLERANCE)
-    limits.push({ kind: 'median_mean_disagree', medianSpeedup: median, meanSpeedup: mean });
   for (const side of ['baseline', 'candidate'] as const)
-    if (sides[side].point.results?.powerValid !== true)
-      limits.push({ kind: 'power_invalid', side });
+    if (sides[side].results?.powerValid !== true) limits.push({ kind: 'power_invalid', side });
   return {
     comparable,
-    meanSpeedup: mean,
+    totalTimeSpeedup:
+      median !== null && mean !== null && Math.abs(median / mean - 1) > SPEEDUP_TOLERANCE
+        ? mean
+        : null,
     gpuSecondsPerClip: {
-      baseline: gpuSecondsPerClip(baseline.point),
-      candidate: gpuSecondsPerClip(candidate.point),
+      baseline: gpuSecondsPerClip(baseline),
+      candidate: gpuSecondsPerClip(candidate),
     },
-    scalingEfficiency: scalingEfficiency(baseline.point, candidate.point),
+    scalingEfficiency: scalingEfficiency(baseline, candidate),
     limits,
   };
 }

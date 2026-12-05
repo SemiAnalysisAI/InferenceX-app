@@ -331,7 +331,7 @@ export interface ResultCell {
   cost: Record<'participating' | 'allocated', ResultCost | null>;
   evidence: ResultsEvidence | null;
 }
-export function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
+function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
   const metadata = resultMetadata(point);
   const perSecond = clipsPerSecond(point);
   const videoSecondsPerSecond = positive(point.videoSecondsPerHour)
