@@ -63,7 +63,6 @@ import {
   plottedXMetric,
   resultsClip,
   resultsMetricLabel,
-  resultsPlotSeries,
   type ResultsChartPoint,
   type ResultsChartSeries,
 } from './results-chart';
@@ -689,6 +688,7 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
 function ResultsChart({
   cells,
   history,
+  series: ranked,
   roster,
   state,
   colorFor,
@@ -709,6 +709,8 @@ function ResultsChart({
   cells: ResultCell[];
   /** Chip config runs to compare over time; null plots the selected run's deployments. */
   history: ResultCell[] | null;
+  /** `resultsPlotSeries` of those cells, hidden hardware included, ranked by the dashboard. */
+  series: ResultsChartSeries[];
   roster: readonly string[];
   state: ResultsState;
   colorFor: (hardwareKey: string) => string;
@@ -757,7 +759,6 @@ function ResultsChart({
   const follow = useRef<Timer | null>(null);
   useEffect(() => () => follow.current?.stop(), []);
   // Hidden hardware is dropped after ranking, so its legend entry still names its engine.
-  const ranked = useMemo(() => resultsPlotSeries(cells, history, state), [cells, history, state]);
   const series = useMemo(
     () => ranked.filter((item) => !state.hidden.includes(item.hardwareKey)),
     [ranked, state.hidden],

@@ -5,7 +5,11 @@ import {
 } from '@/components/video-benchmark/initial-data';
 import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
-import { chartedCells, stageOpenings } from '@/components/video-benchmark/results-chart';
+import {
+  chartedCells,
+  resultsPlotSeries,
+  stageOpenings,
+} from '@/components/video-benchmark/results-chart';
 import {
   publishedResultsSide,
   resultsClipPoints,
@@ -49,9 +53,12 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
       state,
       namedRunPoints(pages, state.unofficialRun),
     );
-    const leads = resultsClipPoints(chartedCells(projection, state));
+    const cells = [...projection.cells, ...projection.overlayCells];
+    const series = resultsPlotSeries(cells, null, state);
+    const leads = resultsClipPoints(chartedCells(cells, series));
     // The stage opens on its own deployment, which the first render must not fetch again.
-    const points = [...new Set([...leads, ...stageOpenings(projection, state, leads)])];
+    const openings = stageOpenings(series, leads, state.unofficialRun);
+    const points = [...new Set([...leads, ...openings])];
     const artifacts = new Map<string, Promise<StoredArtifact | null>>();
     const sides = await Promise.allSettled(
       points.map(async (point) => {

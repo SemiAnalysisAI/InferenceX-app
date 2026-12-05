@@ -11,7 +11,7 @@ import {
   videoPoints,
 } from '@/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
-import { chartedCells } from '@/components/video-benchmark/results-chart';
+import { chartedCells, resultsPlotSeries } from '@/components/video-benchmark/results-chart';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import {
@@ -237,7 +237,8 @@ describe('VideoGenX view API', () => {
       state,
       namedRunPoints([history], '123'),
     );
-    const uiPoints = resultsClipPoints(chartedCells(projection, state));
+    const cells = [...projection.cells, ...projection.overlayCells];
+    const uiPoints = resultsClipPoints(chartedCells(cells, resultsPlotSeries(cells, null, state)));
     expect(uiPoints.map((point) => point.runId)).toEqual(['123']);
     // The clips /vgx pairs, grouped under the compact workload key.
     expect(body.clipQuality.groups).toEqual(

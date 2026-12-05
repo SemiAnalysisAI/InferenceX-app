@@ -12,9 +12,16 @@ import {
   resultsChartSeries,
   resultsClip,
   resultsMetricLabel,
+  resultsPlotSeries,
   type ResultsChartSelection,
   type ResultsChartSeries,
 } from './results-chart';
+
+/** The cells that stand for their hardware, as the page picks them from its ranked series. */
+const charts = (points: VideoPoint[], state: ResultsState) => {
+  const { cells } = resultProjection(points, state);
+  return chartedCells(cells, resultsPlotSeries(cells, null, state));
+};
 
 const eligible = videoPoints([fixture as unknown as VideoHistoryPage]).find(
   (p) => p.hardwareKey === 'h200' && p.concurrency === 1 && p.scheduled === 20,
@@ -183,10 +190,7 @@ describe('resultsChartSeries', () => {
       b200Point('sglang', 'sglang', 30),
       b200Point('vllm', 'vllm-omni', 40, { wallSeconds: 1 }),
     ];
-    const charted = chartedCells(
-      resultProjection(rated, DEFAULT_RESULTS_STATE),
-      DEFAULT_RESULTS_STATE,
-    );
+    const charted = charts(rated, DEFAULT_RESULTS_STATE);
     expect(leadCell(rated, 'b200')?.id).toBe('vllm:c1');
     expect(
       leadCell(
@@ -225,7 +229,7 @@ describe('resultsChartSeries', () => {
     expect(drawn([points[2], { ...sglangFp8, id: 'sglang-fp8-only' }])).toEqual([
       ['vllm-omni', 'fp8', ['vllm-fp8:c1']],
     ]);
-    const charted = chartedCells(resultProjection(points, state), state).map((c) => c.point);
+    const charted = charts(points, state).map((c) => c.point);
     expect(leadCell(charted, 'b200')?.id).toBe('sglang:c1');
     expect(leadCell([points[2]], 'b200')?.id).toBe('vllm-fp8:c1');
   });
@@ -303,7 +307,7 @@ describe('resultsChartSeries', () => {
       ]);
     // SGLang wins B200, so the Sol Engine's lossy line would put a second engine there.
     expect(drawn(points)).toEqual([['sglang', false, false]]);
-    const charted = chartedCells(resultProjection(points, state), state);
+    const charted = charts(points, state);
     expect(charted.map((c) => c.point.id).toSorted()).toEqual(['stock:c1']);
     // Where the Sol Engine wins, its lossy line shows; SGLang never joins it.
     const solFirst = [laidOutRun('stock', 'sglang', 50, []), points[1], points[2]];

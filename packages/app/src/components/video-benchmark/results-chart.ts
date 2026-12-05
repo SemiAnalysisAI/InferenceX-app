@@ -411,18 +411,15 @@ function onAttributeAxis(
  * a runtime the chart draws for that hardware and run channel, other than a lossy
  * line's twin, so they name the chart's engine. A channel the chart draws nothing for
  * keeps every cell. The page, its server seed and the overview API all pick clips
- * from these cells.
+ * from these cells. `series` is `resultsPlotSeries` of the same cells.
  */
 export function chartedCells(
-  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
-  state: ResultsState,
+  cells: readonly ResultCell[],
+  series: readonly ResultsChartSeries[],
 ): ResultCell[] {
-  const cells = [...projection.cells, ...projection.overlayCells];
-  const series = resultsChartSeries(cells, { ...resultsSelection(state), hidden: [] }).filter(
-    (item) => !item.twin,
-  );
-  const drawn = new Set(series.map((item) => item.key));
-  const channels = new Set(series.map((item) => channelKey(item.hardwareKey, item.overlay)));
+  const lines = series.filter((item) => !item.twin);
+  const drawn = new Set(lines.map((item) => item.key));
+  const channels = new Set(lines.map((item) => channelKey(item.hardwareKey, item.overlay)));
   return cells.filter(
     (cell) =>
       !channels.has(channelKey(cell.point.hardwareKey, cell.overlay)) || drawn.has(seriesKey(cell)),
@@ -436,16 +433,12 @@ export function chartedCells(
  * fastest end. A lead whose series the chart does not draw opens as itself.
  */
 export function stageOpenings(
-  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
-  state: ResultsState,
+  series: readonly ResultsChartSeries[],
   leads: readonly VideoPoint[],
+  namedRun: string | null,
 ): VideoPoint[] {
-  const series = resultsChartSeries([...projection.cells, ...projection.overlayCells], {
-    ...resultsSelection(state),
-    hidden: [],
-  });
   return leads.map((lead) => {
-    const key = seriesKey({ point: lead, overlay: lead.runId === state.unofficialRun });
+    const key = seriesKey({ point: lead, overlay: lead.runId === namedRun });
     const frontier = (series.find((item) => !item.twin && item.key === key)?.frontier ?? [])
       .map(({ cell }) => cell.point)
       .filter((point) => point.p50 !== null && !isQueueing(point))

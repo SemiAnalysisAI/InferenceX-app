@@ -17,7 +17,7 @@ import {
   workloadIdentity,
   type ResultCell,
 } from '@/components/video-benchmark/results';
-import { chartedCells } from '@/components/video-benchmark/results-chart';
+import { chartedCells, resultsPlotSeries } from '@/components/video-benchmark/results-chart';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
@@ -112,7 +112,8 @@ async function overviewResponse(request: NextRequest) {
         'Content-Disposition': 'attachment; filename="videogenx-results.csv"',
       },
     });
-  const selected = resultsClipPoints(chartedCells(projection, state));
+  const cells = [...projection.cells, ...projection.overlayCells];
+  const selected = resultsClipPoints(chartedCells(cells, resultsPlotSeries(cells, null, state)));
   const stored = new Map<string, Promise<StoredArtifact | null>>();
   const reads = await Promise.allSettled(
     selected.map(async (point) => {

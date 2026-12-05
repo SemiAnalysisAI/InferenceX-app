@@ -475,8 +475,16 @@ export default function VideoDashboard({
   );
   /** The cohort's first read is out: the chart card is a skeleton, with no plot to export. */
   const firstLoad = loading && deploymentCells.length === 0;
+  // Ranked once: the chart, the clip leads and the stage openings all read these series.
+  const ranked = useMemo(
+    () => resultsPlotSeries(deploymentCells, null, state),
+    [deploymentCells, state],
+  );
   // Clips pick among the runtimes the chart draws, so they name its engine.
-  const allCharted = useMemo(() => chartedCells(projection, state), [projection, state]);
+  const allCharted = useMemo(
+    () => chartedCells(deploymentCells, ranked),
+    [deploymentCells, ranked],
+  );
   // Memoized: a render that changes none of these must not make the stage work its pairs out again.
   const charted = useMemo(
     () => allCharted.filter((cell) => !hidden.has(cell.point.hardwareKey ?? '')),
@@ -545,30 +553,35 @@ export default function VideoDashboard({
   // A lossy named run owns its clip without leading a card.
   const clipPoints = useMemo(() => resultsClipPoints(charted), [charted]);
   const stageClipPoints = useMemo(
-    () => stageOpenings(projection, state, clipPoints),
-    [projection, state, clipPoints],
+    () => stageOpenings(ranked, clipPoints, state.unofficialRun),
+    [ranked, clipPoints, state.unofficialRun],
   );
   const officialOpenings = useMemo(
-    () => stageOpenings(projection, state, resultsClipPoints(charted.filter((c) => !c.overlay))),
-    [projection, state, charted],
+    () =>
+      stageOpenings(
+        ranked,
+        resultsClipPoints(charted.filter((c) => !c.overlay)),
+        state.unofficialRun,
+      ),
+    [ranked, charted, state.unofficialRun],
   );
   // Precisions rank apart, so each one opens its own Best line, drawn with its GPU's one engine.
   const precisionOpenings = useMemo(
     () =>
       projection.precisions.flatMap((precision) =>
         stageOpenings(
-          projection,
-          state,
+          ranked,
           resultsClipPoints(charted.filter((c) => precisionOf(c.point) === precision)),
+          state.unofficialRun,
         ),
       ),
-    [projection, state, charted],
+    [projection.precisions, ranked, charted, state.unofficialRun],
   );
   const chipHistory = compareConfigs.length > 0;
   const xMetric = plottedXMetric(state.xMetric, chipHistory);
   const plotSeries = useMemo(
-    () => resultsPlotSeries(deploymentCells, chipHistory ? projection.history : null, state),
-    [deploymentCells, chipHistory, projection.history, state],
+    () => (chipHistory ? resultsPlotSeries(deploymentCells, projection.history, state) : ranked),
+    [deploymentCells, chipHistory, projection.history, state, ranked],
   );
   const drawnSeries = useMemo(
     () => plotSeries.filter((item) => !hidden.has(item.hardwareKey)),
@@ -1127,6 +1140,7 @@ export default function VideoDashboard({
                 <VideoResultsChart
                   cells={deploymentCells}
                   history={chipHistory ? projection.history : null}
+                  series={plotSeries}
                   roster={roster}
                   state={state}
                   colorFor={colorFor}
