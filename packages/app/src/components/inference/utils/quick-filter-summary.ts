@@ -17,6 +17,7 @@ const LABELS = {
     legacy: 'Historical',
     mtp: 'MTP',
     stp: 'STP',
+    AWS: 'Amazon',
   },
   zh: {
     vendors: '厂商',
@@ -32,6 +33,7 @@ const LABELS = {
     legacy: '历史测量',
     mtp: 'MTP',
     stp: 'STP',
+    AWS: 'Amazon',
   },
 } as const;
 

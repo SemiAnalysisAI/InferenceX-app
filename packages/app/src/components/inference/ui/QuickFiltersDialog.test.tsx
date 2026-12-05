@@ -153,7 +153,7 @@ describe('QuickFiltersDialog', () => {
     expect(options.getAttribute('role')).toBe('group');
     expect($$('button', options)).toHaveLength(4);
     const aws = testId('quick-filter-vendor-AWS') as HTMLButtonElement;
-    expect(aws.textContent).toBe('AWS');
+    expect(aws.textContent).toBe('Amazon');
     expect(aws.disabled).toBe(false);
     expect(testId('quick-filter-vendor-AMD').getAttribute('aria-pressed')).toBe('true');
     const google = testId('quick-filter-vendor-Google') as HTMLButtonElement;
