@@ -182,15 +182,6 @@
   }
 }
 
-/* From a tablet up the stage follows the page header, so it also reserves that header and the
-   prompt row: with the Compare row and the transport they fit a 900 px window before any scroll.
-   A shorter window keeps a 640 x 360 picture and reserves less, down to the stage's own 18rem. */
-@media (min-width: 768px) {
-  .page {
-    --stage-reserve: clamp(18rem, 100dvh - 22.5rem, 29.5rem);
-  }
-}
-
 /* A phone on its side keeps only the sticky header and the transport in view with the picture;
    the stage sentence follows the transport, which keeps Play on screen under the whole picture. */
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
