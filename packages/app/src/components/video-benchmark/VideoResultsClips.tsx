@@ -20,12 +20,12 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { cn } from '@/lib/shared/utils';
 import {
-  compareConfigs,
-  configId,
+  compareOffered,
   defaultPairing,
   mayHaveClips,
   officialCounterpart,
   pairedGroup,
+  pairingValue,
   parseStage,
   phonePairing,
   promptKey,
@@ -40,6 +40,16 @@ import {
   type StagePair,
 } from './clip-stage';
 import { useStageValue } from './use-stage-value';
+import {
+  blindRole,
+  blindSides,
+  blindSwapped,
+  blindTally,
+  nextUnanswered,
+  startBlind,
+  type BlindRun,
+} from './blind-ab';
+import { layoutLabel } from './deployment';
 import { engineLabel } from './engines';
 import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
@@ -60,6 +70,7 @@ import QualityMethod from './QualityMethod';
 import { cost as dollarsOf, reading as figuresOf } from './format';
 import styles from './results.module.css';
 import { ScrollFade } from './use-scroll-fade';
+import { BlindAnswer, BlindBar, BlindButton } from './VideoClipBlind';
 import VideoClipReadout from './VideoClipReadout';
 import VideoClipStage, { STAGE_FIT_WIDTH, type StageClip } from './VideoClipStage';
 
@@ -190,10 +201,8 @@ export interface VideoResultsClipsProps {
   points: VideoPoint[];
   /** The deployment the stage opens on per hardware (`stageOpenings`); defaults to `points`. */
   openings?: readonly VideoPoint[];
-  /** Points the chart draws; `r_clip` plays one of them. */
+  /** Points the chart draws; `r_clip` plays one of them, and the Compare row offers each on either side. */
   drawn?: readonly VideoPoint[];
-  /** Each shown precision's own opening per hardware, which the Compare row also offers. */
-  precisionOpenings?: readonly VideoPoint[];
   /** Every deployment of the workload, where a lossy subject finds its lossless twin. */
   deployments?: readonly VideoPoint[];
   /** Each hardware's official stage opening, which a subject from `unofficialRun` falls back to. */
@@ -281,7 +290,6 @@ export default function VideoResultsClips({
   points,
   openings,
   drawn = NO_POINTS,
-  precisionOpenings = NO_POINTS,
   deployments = NO_POINTS,
   officialOpenings = NO_POINTS,
   colorFor,
@@ -315,6 +323,14 @@ export default function VideoResultsClips({
   // Callers pick one clip per hardware, which may be a lossy named run's.
   const selected = useMemo(() => points.filter(onRoster), [points]);
   const opening = useMemo(() => (openings ?? points).filter(onRoster), [openings, points]);
+  /** Every deployment either side can play: each opening and each drawn point, once. */
+  const offered = useMemo(
+    () =>
+      [...new Map([...opening, ...drawn].map((p) => [stagePointKey(p), p])).values()].toSorted(
+        compareOffered,
+      ),
+    [opening, drawn],
+  );
   const cache = useRef(new Map<string, ResultsClipSide | null>(Object.entries(initialSides)));
   const [revision, setRevision] = useState(0);
   /** Sources whose last read failed; a source added since is still pending, not missing. */
@@ -347,19 +363,34 @@ export default function VideoResultsClips({
     );
     // A candidate run is read against production on its own GPU.
     const own = subject ? ownLead(subject.point) : null;
-    const options = subject ? stageOptions(subject.point, opening, deployments, own) : [];
+    const options = subject ? stageOptions(subject.point, offered, deployments, own) : [];
     const fallback = subject ? defaultPairing(subject.point, own) : 'reference';
-    /** What plays when the link names no pair: `fallback`, or on a phone another GPU. */
+    // Clips with no sealed reference for any prompt would open beside an empty pane.
+    const unreferenced =
+      subject !== null &&
+      subject.groups.length > 0 &&
+      subject.groups.every((group) => resultsClipReference(group, NO_HIDDEN) === null);
+    /** What plays when the link names no pair: `fallback`, or another GPU on a phone or without a reference. */
     const opened =
-      (phone && subject && fallback === 'reference'
+      (subject && fallback === 'reference' && (phone || unreferenced)
         ? phonePairing(subject.point, options, mayPlay)
         : null) ?? fallback;
+    const named = subject ? pairingValue(value, subject.point, opening, own) : value;
     const option =
-      options.find((item) => item.value === value) ??
+      options.find((item) => item.value === named) ??
       options.find((item) => item.value === opened) ??
       options.find((item) => item.value === fallback) ??
       options[0];
-    return { picked, subject, options, option, fallback, opened, other: option?.point ?? null };
+    return {
+      picked,
+      subject,
+      own,
+      options,
+      option,
+      fallback,
+      opened,
+      other: option?.point ?? null,
+    };
   };
   type Pair = ReturnType<typeof pairFor>;
   const ready = ({ subject, other }: Pair) =>
@@ -383,7 +414,8 @@ export default function VideoResultsClips({
   );
   const nextReady = ready(next);
   // A phone's opening pair is not the link's default, so the URL names it once its clips are
-  // read, and a shared link reopens the same two clips on any screen.
+  // read, and a shared link reopens the same two clips on any screen. A wider screen that opens
+  // on another GPU for want of a reference leaves the link as it is.
   const openedPair =
     against === null &&
     nextReady &&
@@ -663,31 +695,78 @@ export default function VideoResultsClips({
             empty: s.noTwin,
           };
   // The Compare row and its pairing follow the reader's pick at once, not the held pair.
-  const configs = compareConfigs(opening, drawn, unofficialRun, precisionOpenings);
   const nextHardware = next.subject?.point.hardwareKey ?? '';
-  const active = next.subject && configId(next.subject.point, unofficialRun);
-  const configLabel = (p: VideoPoint) =>
+  /** "B200 · 4 GPU · FP8": a deployment by its hardware, the GPUs that served and its variant. */
+  const identity = (p: VideoPoint) =>
     [
       hardwareLabel(p.hardwareKey ?? ''),
+      p.participating === null
+        ? ''
+        : layoutLabel({ participating: p.participating, server: null, replicas: null }, locale),
       variantLabel(p),
       unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
     ]
       .filter(Boolean)
       .join(' · ');
-  const pickConfig = (p: VideoPoint) => {
-    track('video_results_compare_selected', {
-      subject: configId(p, unofficialRun),
-      pairing: defaultPairing(p, ownLead(p)),
-    });
-    onSubjectChange(stagePointKey(p));
+  /** Chip Config history draws one deployment's runs, which only their dates tell apart. */
+  const configLabel = (p: VideoPoint) => {
+    const label = identity(p);
+    const date = p.observedAt?.slice(0, 10);
+    return date && offered.some((item) => item !== p && identity(item) === label)
+      ? `${label} · ${date}`
+      : label;
   };
   const optionLabel = (item: StageOption) => {
     if (item.kind === 'reference') return s.referenceShort;
-    if (item.kind === 'twin') return s.twin(hardwareLabel(nextHardware));
-    const name = [hardwareLabel(item.value), item.point && precisionTag(item.point)]
-      .filter(Boolean)
-      .join(' · ');
-    return item.value === nextHardware ? `${name} ${s.official}` : name;
+    if (item.kind === 'twin' || !item.point) return s.twin(hardwareLabel(nextHardware));
+    const name = configLabel(item.point);
+    return item.point === next.own ? `${name} ${s.official}` : name;
+  };
+  const [blind, setBlind] = useState<BlindRun | null>(null);
+  const pairId = a ? JSON.stringify([a.source, b.source]) : null;
+  // Another pairing is another question: its run starts over with a new shuffle and an empty tally.
+  if (blind && pairId && blind.pair !== pairId) setBlind(startBlind(pairId));
+  /** Prompts both sides have a clip of, which a blind run can ask about. */
+  const judgeable = useMemo(() => {
+    const own = subject?.side;
+    const pairs = otherSide ? resultsClipGroups([otherSide]) : [];
+    return (subject?.groups ?? [])
+      .filter((item) => {
+        const paired =
+          !option || option.kind === 'reference'
+            ? resultsClipReference(item, NO_HIDDEN)
+            : otherSide && pairedGroup(pairs, item)?.clips.get(otherSide.hardwareKey);
+        return Boolean(own && item.clips.get(own.hardwareKey)?.url && paired?.url);
+      })
+      .map(promptKey);
+  }, [subject, option, otherSide]);
+  const shownKey = group ? promptKey(group) : null;
+  const vote = blind && shownKey ? blind.votes[shownKey] : undefined;
+  /** A blind run names neither side of a prompt until the viewer has answered it. */
+  const concealed = blind !== null && vote === undefined;
+  const swapped = blind ? blindSwapped(blind.seed, shownKey ?? '') : stage.swap;
+  // Difference shows what the eye cannot see, so an unanswered blind prompt plays in Wipe instead.
+  const shownView = concealed && stage.view === 'diff' ? 'wipe' : stage.view;
+  const masked = concealed && a ? blindSides(a, b, swapped, s.missing) : null;
+  const fit = { maxWidth: shownView === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay };
+  const answer = (side: 'left' | 'right' | null) => {
+    if (!blind || !a || !group || !shownKey) return;
+    const picked = side ? blindRole(side, swapped) : 'none';
+    track('video_results_blind_vote', {
+      playing: a.source,
+      baseline: b.source,
+      case: caseOf(group),
+      seed: group.seed,
+      preferred: picked === 'none' ? null : { a, b }[picked].source,
+      side,
+    });
+    setBlind({ ...blind, votes: { ...blind.votes, [shownKey]: picked } });
+  };
+  const unanswered = blind ? nextUnanswered(blind.votes, judgeable, shownKey) : null;
+  /** Each side's configuration as the Compare row names it, for the tally and the viewer's pick. */
+  const sideNames = {
+    a: point ? configLabel(point) : '',
+    b: other ? configLabel(other) : b.label,
   };
   return (
     <section
@@ -735,7 +814,7 @@ export default function VideoResultsClips({
               <SegmentedToggle
                 role="group"
                 ariaLabel={s.view}
-                value={stage.view}
+                value={shownView}
                 size="sm"
                 // Four modes and the help button fit the card from a 320 px screen up.
                 buttonClassName="max-[400px]:px-1 max-[374px]:text-xs max-[343px]:px-0.5 max-[343px]:tracking-tight"
@@ -743,6 +822,7 @@ export default function VideoResultsClips({
                   value: mode,
                   label: s.views[mode],
                   title: viewHelp[mode],
+                  disabled: concealed && mode === 'diff',
                   testId: `video-results-view-${mode}`,
                 }))}
                 onValueChange={(view) => {
@@ -758,7 +838,7 @@ export default function VideoResultsClips({
                 triggerClassName="[--hit-x:4px]"
               >
                 {/* Hover titles never show on touch, so the shown view's gestures lead the help. */}
-                {touch && <p>{viewHelp[stage.view]}</p>}
+                {touch && <p>{viewHelp[shownView]}</p>}
                 <p>{s.metricsHelp(touch)}</p>
               </InfoHelp>
             </div>
@@ -770,27 +850,39 @@ export default function VideoResultsClips({
           </PromptRow>
           <div className={LEAD_BLOCK} data-testid="video-results-lead">
             {titleRow}
+            {blind && (
+              <BlindBar
+                tally={blindTally(blind.votes, judgeable)}
+                names={sideNames}
+                onLeave={() => {
+                  track('video_results_blind_toggled', { enabled: false });
+                  setBlind(null);
+                }}
+                style={fit}
+              />
+            )}
             {/* Capped like the stage below, so the row starts at the picture's left edge. */}
             <div
-              className="mx-auto flex w-full flex-wrap items-center gap-2 max-md:order-1 max-md:flex-nowrap"
-              style={{
-                maxWidth: stage.view === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay,
-              }}
+              className="mx-auto flex w-full flex-wrap items-center gap-2 max-md:order-1"
+              style={fit}
               data-testid="video-results-compare"
+              hidden={blind !== null}
             >
               <SegmentedToggle
                 variant="select"
                 className="max-md:flex-1"
                 ariaLabel={s.playingConfig}
                 testId="video-results-config"
-                value={active ?? ''}
-                options={configs.map((p) => ({
-                  value: configId(p, unofficialRun),
-                  label: configLabel(p),
-                }))}
+                value={playing ?? ''}
+                options={offered.map((p) => ({ value: stagePointKey(p), label: configLabel(p) }))}
                 onValueChange={(value) => {
-                  const config = configs.find((p) => configId(p, unofficialRun) === value);
-                  if (config) pickConfig(config);
+                  const config = offered.find((p) => stagePointKey(p) === value);
+                  if (!config) return;
+                  track('video_results_compare_selected', {
+                    gpu: config.hardwareKey,
+                    gpu_count: config.participating,
+                  });
+                  onSubjectChange(value);
                 }}
               />
               <span className="shrink-0 text-sm text-muted-foreground">{s.compare}</span>
@@ -810,6 +902,7 @@ export default function VideoResultsClips({
                     track('video_results_against_selected', {
                       against: choice?.kind,
                       gpu: choice?.point?.hardwareKey ?? null,
+                      gpu_count: choice?.point?.participating ?? null,
                     });
                     // Only the default every screen shares stays out of the URL.
                     onAgainstChange(
@@ -818,6 +911,16 @@ export default function VideoResultsClips({
                   }}
                 />
               )}
+              {/* A phone gives the two selects the whole line, so the button takes the next. */}
+              <div className="ml-auto max-md:ml-0 max-md:basis-full">
+                <BlindButton
+                  available={judgeable.length > 0}
+                  onToggle={() => {
+                    track('video_results_blind_toggled', { enabled: true });
+                    setBlind(pairId ? startBlind(pairId) : null);
+                  }}
+                />
+              </div>
             </div>
             <div
               className="motion-stale"
@@ -827,10 +930,10 @@ export default function VideoResultsClips({
             >
               <VideoClipStage
                 ref={stageRef}
-                a={a}
-                b={b}
-                view={stage.view}
-                selection={JSON.stringify([a.source, b.source, group?.key ?? null])}
+                a={masked?.a ?? a}
+                b={masked?.b ?? b}
+                view={shownView}
+                selection={JSON.stringify([a.source, b.source, group?.key ?? null, blind?.seed])}
                 prompt={group?.prompt}
                 fps={resultMetadata(point).fps}
                 frames={point.frameCount}
@@ -838,11 +941,13 @@ export default function VideoResultsClips({
                   setFailedPreviews((previous) => new Set([...previous, url]))
                 }
                 loadedFrames={loadedFrames}
-                swapped={stage.swap}
+                swapped={swapped}
+                blind={blind !== null}
                 onSwappedChange={(swap) => writeStage({ ...parseStage(location.search), swap })}
                 caption={
+                  !concealed &&
                   other &&
-                  option?.kind === 'hardware' && (
+                  option?.kind === 'deployment' && (
                     <StageSentence
                       template={s.sentence}
                       sides={[
@@ -855,6 +960,23 @@ export default function VideoResultsClips({
                 inspectSlot={inspectSlot}
               />
             </div>
+            {blind && (
+              <BlindAnswer
+                vote={vote}
+                judgeable={shownKey !== null && judgeable.includes(shownKey)}
+                names={sideNames}
+                onAnswer={answer}
+                onNext={
+                  unanswered === null
+                    ? undefined
+                    : () => {
+                        track('video_results_blind_next');
+                        writeStage({ ...parseStage(location.search), prompt: unanswered });
+                      }
+                }
+                style={fit}
+              />
+            )}
             {groups.length > 1 && (
               <PromptStrip
                 groups={groups}
@@ -873,22 +995,26 @@ export default function VideoResultsClips({
             )}
           </div>
           <div className={REST_BLOCK}>
-            <div className="motion-stale" data-stale={stale || undefined}>
+            <div className="motion-stale" data-stale={stale || undefined} hidden={concealed}>
               <VideoClipReadout
                 kind={option?.kind ?? 'reference'}
                 a={{
                   name: a.label,
+                  label: sideNames.a,
                   pill: a,
                   point,
                   clip: subject?.pending ? undefined : clip,
                   cost: costs?.[point.id],
+                  side: subject?.pending ? undefined : subject?.side,
                 }}
                 b={{
                   name: option?.kind === 'twin' ? s.twin(hardwareLabel(hardware)) : b.label,
+                  label: sideNames.b,
                   pill: b,
                   point: other,
                   clip: other && otherSide === undefined ? undefined : otherClip,
                   cost: other ? costs?.[other.id] : undefined,
+                  side: otherSide,
                 }}
               />
             </div>
@@ -900,7 +1026,7 @@ export default function VideoResultsClips({
           </div>
           <details
             data-testid="video-results-sources"
-            className={`group/sources text-xs ${REST_BOTTOM_BLOCK}`}
+            className={cn(`group/sources text-xs ${REST_BOTTOM_BLOCK}`, concealed && '*:hidden')}
             onToggle={(event) =>
               track('video_results_sources_toggled', { enabled: event.currentTarget.open })
             }

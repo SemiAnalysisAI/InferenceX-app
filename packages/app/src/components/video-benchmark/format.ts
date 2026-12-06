@@ -36,6 +36,10 @@ export const usd = (value: number): string => `$${dollarFigures(value)}`;
 export const cost = (value: number | null | undefined): string | null =>
   finite(value) ? usd(value) : null;
 
+/** A $/kWh price without its sign: "0.10", and every digit of a finer one such as "0.085". */
+export const kwhText = (price: number): string =>
+  Number(price.toFixed(2)) === price ? price.toFixed(2) : String(price);
+
 /** Energy per clip in kJ from joules: "138 kJ". */
 export const kilojoules = (joules: number | null | undefined): string | null =>
   finite(joules) ? `${figures(joules / 1000)} kJ` : null;

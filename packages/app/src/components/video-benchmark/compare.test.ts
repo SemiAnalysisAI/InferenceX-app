@@ -88,6 +88,8 @@ describe('caseRecords', () => {
     set(second, 'artifact_path', null);
     set(second, 'submit_to_media_seconds', 0);
     set(at(second, 'media'), 'valid', null);
+    set(second, 'outcome', 'timed_out');
+    set(second, 'latency_seconds', 300);
     const records = caseRecords({ run, runPath: 'gpu/c1/baseline/run.json' });
     expect(records[0]).toMatchObject({
       caseId: 'own-case',
@@ -96,6 +98,8 @@ describe('caseRecords', () => {
       mediaPath: null,
     });
     expect(records[1]).toMatchObject({ mediaPath: null, seconds: null, valid: null });
+    // A request without media still says how it ended and how long the attempt took.
+    expect(records[1]).toMatchObject({ outcome: 'timed_out', attemptSeconds: 300 });
     // A slot that names no plan case carries no identity.
     set(at(run, 'records', 3), 'slot_id', 'measurement-r003');
     expect(caseRecords({ run, runPath: 'gpu/c1/baseline/run.json' })[2]).toMatchObject({

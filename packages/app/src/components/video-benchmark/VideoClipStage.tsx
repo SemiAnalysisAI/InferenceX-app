@@ -163,6 +163,11 @@ export interface VideoClipStageProps {
   /** Exchanges the sides' places on the stage; the subject and its pair keep their roles. */
   swapped: boolean;
   onSwappedChange: (swapped: boolean) => void;
+  /**
+   * A blind run decides the sides' places itself: no Swap, and nothing about a new selection tells
+   * the subject from its pair. The caller hides the names.
+   */
+  blind?: boolean;
   /** A line between the picture and the transport. */
   caption?: ReactNode;
   /**
@@ -224,6 +229,7 @@ export default function VideoClipStage({
   loadedFrames,
   swapped,
   onSwappedChange,
+  blind = false,
   caption,
   inspectSlot,
 }: VideoClipStageProps) {
@@ -241,6 +247,14 @@ export default function VideoClipStage({
   const [lockChoice, setLocked] = useState<boolean | null>(null);
   const [toggled, setToggled] = useState<Role>('a');
   const [peek, setPeek] = useState(false);
+  // Toggle opens a blind selection on its left clip, muted: the subject shown first, or a side
+  // still audible from the last prompt, would name itself.
+  const [opened, setOpened] = useState(selection);
+  if (blind && opened !== selection) {
+    setOpened(selection);
+    setToggled(swapped ? 'a' : 'b');
+    setAudio(null);
+  }
   const [differenceFailed, setDifferenceFailed] = useState(false);
   const [playback, setPlayback] = useState({ speed: 1, loop: true });
   const [inspect, setInspect] = useState(false);
@@ -617,7 +631,11 @@ export default function VideoClipStage({
   return (
     <div
       id={STAGE_ID}
-      className={cn(styles.stageColumn, 'mx-auto w-full min-w-0 scroll-mt-24 space-y-3')}
+      // A reveal from the chart below scrolls up, and the taller margin keeps the Compare row clear of the sticky header.
+      className={cn(
+        styles.stageColumn,
+        'mx-auto w-full min-w-0 scroll-mt-24 space-y-3 md:scroll-mt-28',
+      )}
       style={{ maxWidth: overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side }}
     >
       <div
@@ -626,7 +644,8 @@ export default function VideoClipStage({
         data-view={view}
         tabIndex={0}
         role="group"
-        aria-label={s.stage(a.label, b.label)}
+        // Left to right in a blind run, so the order names no subject.
+        aria-label={blind && !swapped ? s.stage(b.label, a.label) : s.stage(a.label, b.label)}
         className={cn(
           'relative isolate touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           overlay
@@ -956,6 +975,7 @@ export default function VideoClipStage({
           aria-pressed={swapped}
           aria-label={s.swap}
           title={s.swap}
+          hidden={blind}
           onClick={() => {
             onSwappedChange(!swapped);
             track('video_results_clips_swap', { enabled: !swapped });

@@ -53,6 +53,8 @@ it('plays a clip without data from the tap, and keeps playing when that play() i
     nextPage: null,
   };
   const point = namedRunPoints([page], '123').find((candidate) => candidate.cell === 'c1')!;
+  const side = publishedResultsSide(fixture.stored, point);
+  side.records[1].valid = null;
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -61,9 +63,7 @@ it('plays a clip without data from the tap, and keeps playing when that play() i
       <QueryClientProvider client={new QueryClient()}>
         <VideoResultsClips
           points={[point]}
-          initialSides={{
-            [videoClipSourceKey(point)]: publishedResultsSide(fixture.stored, point),
-          }}
+          initialSides={{ [videoClipSourceKey(point)]: side }}
           colorFor={() => 'black'}
           against="reference"
           onAgainstChange={() => {}}
@@ -73,6 +73,19 @@ it('plays a clip without data from the tap, and keeps playing when that play() i
         />
       </QueryClientProvider>,
     ),
+  );
+  // The run has no sealed reference clip, so there is no pair to judge blind.
+  const blind = container.querySelector<HTMLButtonElement>('[data-testid="video-blind-toggle"]')!;
+  expect(blind.getAttribute('aria-disabled')).toBe('true');
+  act(() => blind.click());
+  expect(container.querySelector('[data-testid="video-blind-bar"]')).toBeNull();
+  // A succeeded request whose receipt records no validity is missing, not a failed clip.
+  expect(container.querySelector('[data-testid="video-results-readout-not-valid"]')).toBeNull();
+  expect(
+    container.querySelector('[data-testid="video-results-readout-validity-unrecorded"]')
+      ?.textContent,
+  ).toBe(
+    `Validity not recorded: ${side.records[1].caseId} (seed ${side.records[1].seed}): succeeded, 120 s`,
   );
   const video = container.querySelector<HTMLVideoElement>(
     `[data-hardware="${point.hardwareKey}"] video`,

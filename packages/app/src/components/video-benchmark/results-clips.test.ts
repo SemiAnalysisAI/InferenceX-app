@@ -55,6 +55,11 @@ describe('results clip matching', () => {
     };
     const point = namedRunPoints([page], '123').find((item) => item.cell === 'c1')!;
     expect(publishedResultsSide(f.stored, point).quality.size).toBe(0);
+    // The side carries its cell's deployment settings from the same read.
+    expect(publishedResultsSide(f.stored, point).settings).toContainEqual({
+      id: 'sequence_parallel',
+      value: { state: 'recorded', value: 2 },
+    });
     expect(() => publishedResultsSide(f.stored, { ...point, id: `missing:${point.cell}` })).toThrow(
       'Selected observation is not published',
     );
