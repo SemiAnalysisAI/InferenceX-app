@@ -105,9 +105,9 @@ API 参数。
 
 Use `tcoBasis=internal` (the default) or `tcoBasis=external` in cost-aware
 read-only views. Qwen3.5 and Kimi K3 expose the corresponding dashboard toggle
-on 8K/1K and Agentic Traces; Muse Spark 1.3/Open, GLM-5.2 and GLM-5.3 Flash expose
-it on Agentic Traces. Inference charts show it for cost metrics when TPUv7 data
-is visible. The API accepts the pricing basis independently of control
+on 8K/1K and Agentic Traces; Muse Spark 1.3/Open, GLM-5.2, GLM-5.3 Flash,
+Qwen3.8 Flash Next and Kimi K3.1 Pro expose it on Agentic Traces. Inference
+charts show it for cost metrics when TPUv7 data is visible. The API accepts the pricing basis independently of control
 visibility. It changes configured ownership costs, not measured throughput;
 explicit custom costs remain user-controlled.
 
