@@ -455,7 +455,7 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
       await addPoint(8, 12, 2, 300, { image });
       if (image === 'mixed') await addPoint(9, 12, 2, 400);
       expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 12))).toEqual(
-        image === null ? [8] : [2, 4, 5, 6, 7, 8, 9],
+        image === null ? [8] : [...currentIds, 8, 9],
       );
     },
   );
