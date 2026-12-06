@@ -431,6 +431,8 @@ const AMAZON_RESULT_MARK = {
 } as const;
 
 const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
+  // Already linked from the Google TPU row in LANDING_HARDWARE_RESULTS.
+  'kimi-k31-pro',
   'muse-spark-open',
   'deepseek-v4',
   'qwen-3-8-flash-next',
