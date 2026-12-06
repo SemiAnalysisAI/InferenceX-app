@@ -344,6 +344,8 @@ const MODEL_TCO_BASIS_SELECTOR: Partial<Record<Model, ReadonlySet<Scenario>>> = 
   [Model.GLM_5_3_Flash]: new Set([Scenario.AgenticTraces]),
   // Qwen3.8 Flash Next has TPUv7 results on Agentic Traces only.
   [Model.Qwen3_8_Flash_Next]: new Set([Scenario.AgenticTraces]),
+  // Kimi K3.1 Pro has TPUv7 results on Agentic Traces only.
+  [Model.Kimi_K3_1_Pro]: new Set([Scenario.AgenticTraces]),
 };
 
 export function showsTcoBasisSelector(
