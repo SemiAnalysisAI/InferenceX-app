@@ -1,72 +1,5355 @@
+/* Metric-matched stand-ins (local fonts, resized, with the real faces' ascent and descent) so text wraps and
+   lines stand the same before and after the theme's own faces arrive. They live here, in the theme's lazily loaded CSS, never in the shared globals. */
+@font-face {
+  font-family: 'CtBodyFall';
+  src: local('Arial'), local('Liberation Sans'), local('Arimo'), local('Helvetica');
+  font-weight: 100 500;
+  size-adjust: 105%;
+  ascent-override: 102.857%;
+  descent-override: 20.571%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'CtBodyFall';
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold'),
+    local('Helvetica Bold');
+  font-weight: 600 900;
+  size-adjust: 101%;
+  ascent-override: 109.4%;
+  descent-override: 21.88%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'CtDispFall';
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold'),
+    local('Helvetica Bold');
+  font-weight: 100 900;
+  size-adjust: 77.3%;
+  ascent-override: 120.31%;
+  descent-override: 44.76%;
+  line-gap-override: 0%;
+}
+
+/* The radio-line chips set lowercase text in the display font's lighter cut, which runs about 10% wider than Arial
+   Bold at the display fallback's scale. They get their own size match so the chips do not rewrap when the font swaps in. */
+@font-face {
+  font-family: 'CtLineFall';
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold'),
+    local('Helvetica Bold');
+  font-weight: 100 900;
+  size-adjust: 85%;
+  ascent-override: 109.4%;
+  descent-override: 40.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'CsgoDisplay';
+  src: url('../../app/fonts/Csgo-Rajdhani-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'CsgoDisplay';
+  src: url('../../app/fonts/Csgo-Rajdhani-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'CsgoBody';
+  src: url('../../app/fonts/Csgo-Barlow-400.woff2') format('woff2');
+  font-weight: 400;
+  size-adjust: 108%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'CsgoBody';
+  src: url('../../app/fonts/Csgo-Barlow-600.woff2') format('woff2');
+  font-weight: 600;
+  size-adjust: 110.5%;
+  font-display: swap;
+}
+
+html.csgo {
+  --overlay-run-0: #5aa7ff;
+  --overlay-run-1: #e07a2f;
+  --overlay-run-2: #de4b4b;
+  --overlay-run-3: #7dffb3;
+  --overlay-run-4: #e6bd68;
+  --overlay-run-5: #c9b7ff;
+  --overlay-run-6: #8fd0e8;
+  --overlay-run-7: #f2f0e6;
+  --csgo-brass: #e6bd68;
+  --csgo-ink: #101820;
+  --csgo-panel: #18232df2;
+  --csgo-ct: #8eb7d4;
+  --csgo-t: #e07a2f;
+  --csgo-radar: #7dffb3;
+  --csgo-bomb: #de4b4b;
+  cursor:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><path d='M12 2v6M12 16v6M2 12h6M16 12h6' stroke='%23e6bd68' stroke-width='1.4'/><circle cx='12' cy='12' r='2' fill='none' stroke='%23e6bd68'/></svg>")
+      12 12,
+    crosshair;
+}
+
+html.csgo[data-csgo-side='t'] {
+  --background: #1a120c;
+  --foreground: #f6efe6;
+  --card: #2a1c12;
+  --popover: #24180f;
+  --primary: #e07a2f;
+  --primary-foreground: #1a120c;
+  --secondary: #e6bd68;
+  --muted: #3a281c;
+  --accent: #4a3020;
+  --border: #8a6244;
+  --ring: #e07a2f;
+  --overlay-run-0: #e07a2f;
+  --overlay-run-1: #e6bd68;
+  --overlay-run-3: #f0c8a0;
+}
+
+html.csgo[data-csgo-side='night'] .csgo-scene-shade {
+  background: linear-gradient(180deg, #04140c66, #04140ce8);
+}
+
+html.csgo[data-csgo-side='t'] .csgo-scene-shade {
+  background: linear-gradient(180deg, #1a120c55, #1a120ce0);
+}
+
+html.csgo[data-csgo-side='day'] {
+  color-scheme: light;
+  background-color: #f4efe4;
+  color: #1c140c;
+  --background: #f4efe4;
+  --foreground: #1c140c;
+  --card: #fffaf2;
+  --card-foreground: #1c140c;
+  --popover: #fffaf2;
+  --popover-foreground: #1c140c;
+  --primary: #8a5a12;
+  --primary-foreground: #fffaf2;
+  --secondary: #1d4e7a;
+  --secondary-foreground: #fffaf2;
+  --muted: #e7dcc8;
+  --muted-foreground: #3a3126;
+  --accent: #efe4d0;
+  --accent-foreground: #1c140c;
+  --border: #8a7356;
+  --border-alt: #cbbba0;
+  --input: #8a7356;
+  --ring: #8a5a12;
+  --brand: #8a5a12;
+  --brand-fill: #8a5a12;
+  --sidebar: #fffaf2;
+  --sidebar-foreground: #1c140c;
+  --sidebar-primary: #8a5a12;
+  --sidebar-primary-foreground: #fffaf2;
+  --sidebar-accent: #efe4d0;
+  --sidebar-accent-foreground: #1c140c;
+  --sidebar-border: #8a7356;
+  --sidebar-ring: #8a5a12;
+  --chart-grid: #cbbba0;
+  --overlay-run-0: #1d4e7a;
+  --overlay-run-1: #b45309;
+  --overlay-run-2: #9f1239;
+  --overlay-run-3: #3f6212;
+  --overlay-run-4: #8a5a12;
+  --overlay-run-5: #5b21b6;
+  --overlay-run-6: #0f766e;
+  --overlay-run-7: #44403c;
+}
+
+/* Day tokens are light, but the scene, header and chart floor are painted
+   with their own dark fills. Pair those fills with the light ink, or the
+   last mode the capture script lands in is dark text on a dark page. */
+html.csgo[data-csgo-side='day'] body,
+html.csgo[data-csgo-side='day'] .vt-site-header,
+html.csgo[data-csgo-side='day'] [data-slot='card'],
+html.csgo[data-csgo-side='day'] [data-testid='chart-figure'] {
+  background-color: #fffaf2;
+  color: #1c140c;
+}
+
+/* Points and series lines are painted on a canvas under the SVG, then the SVG
+   copies are hidden. An opaque SVG background covers that canvas. */
+html.csgo[data-csgo-side='day'] [data-testid='d3-chart-svg'] {
+  background-color: transparent;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .vt-site-header {
+  background-color: #f4efe4;
+}
+
+html.csgo[data-csgo-side='day'] .vt-site-header :is(a, button),
+html.csgo[data-csgo-side='day'] [data-testid='unofficial-domain-notice'] {
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] :is(h1, h2, h3, [data-slot='card-title']) {
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .text-muted-foreground,
+html.csgo[data-csgo-side='day'] [data-testid='d3-chart-svg'] text {
+  color: #3a3126;
+  fill: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-scene {
+  background: #efe6d4;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-scene-image {
+  opacity: 0.2;
+  filter: sepia(0.3) brightness(1.6) saturate(0.65);
+}
+
+html.csgo[data-csgo-side='day'] .csgo-scene-shade {
+  background: linear-gradient(180deg, #f4efe4d4, #f4efe4f2 34%, #f4efe4);
+}
+
+html.csgo[data-csgo-side='day'] .csgo-radar-grid {
+  opacity: 0.18;
+  mix-blend-mode: multiply;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-rank,
+html.csgo[data-csgo-side='day'] .csgo-score strong,
+html.csgo[data-csgo-side='day'] .csgo-medals span {
+  background: #fffaf2;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-ops-dialog {
+  background: #fffaf2;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-mode-pick button,
+html.csgo[data-csgo-side='day'] .csgo-ops-bar button,
+html.csgo[data-csgo-side='day'] .csgo-ops-hud,
+html.csgo[data-csgo-side='day'] .csgo-ops-hud span {
+  color: #1c140c;
+  background-color: #efe4d0;
+}
+
+html.csgo[data-csgo-side='day'] [data-testid='chart-figure'] {
+  scroll-margin-top: 4.75rem;
+}
+
+html.csgo[data-csgo-side='night'] {
+  --background: #070b0a;
+  --foreground: #e7f6ee;
+  --card: #0d1612;
+  --popover: #101c16;
+  --primary: #7dffb3;
+  --primary-foreground: #06210f;
+  --secondary: #8eb7d4;
+  --muted: #15241c;
+  --accent: #1a2e24;
+  --border: #2f6b4a;
+  --ring: #7dffb3;
+  --overlay-run-0: #7dffb3;
+  --overlay-run-3: #5aa7ff;
+  --overlay-run-4: #d6ffe8;
+}
+
+html.csgo {
+  background-color: #101820;
+}
+
+.csgo body {
+  --csgo-stock-sans: var(--font-dm-sans);
+  background-color: transparent;
+}
+
+/* The page's own text keeps the stock face until the theme's faces have loaded; then the type is switched on in one
+   task, and a block that would re-wrap or move keeps the stock face (see csgo-type.ts). */
+html.csgo[data-csgo-fonts='on'] body > * {
+  --font-dm-sans:
+    'CsgoBody', 'DM Sans', 'CtBodyFall', 'Barlow', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+  font-family: var(--font-dm-sans);
+}
+
+html.csgo[data-csgo-fonts='on'] [data-csgo-keep] {
+  --font-dm-sans: var(--csgo-stock-sans);
+  font-family: var(--csgo-stock-sans);
+}
+
+.csgo :is(h1, h2, h3, [data-slot='card-title'], [data-testid='inferencex-wordmark']) {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html.csgo[data-csgo-fonts='on']
+  :is(h1, h2, h3, [data-slot='card-title'], [data-testid='inferencex-wordmark']):not(
+    [data-csgo-keep]
+  ) {
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', 'PingFang SC', sans-serif;
+}
+
+html.csgo[data-csgo-fonts='on'] :is(code, kbd, samp):not([data-csgo-keep] *) {
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', ui-monospace, monospace;
+}
+
+.csgo :is(code, kbd, samp) {
+  border: 1px solid var(--csgo-brass);
+  background: #101820;
+  color: var(--csgo-brass);
+  padding: 0 0.3em;
+  border-radius: 2px;
+}
+
+.csgo ::selection {
+  background: #e6bd68;
+  color: #101820;
+}
+
+.csgo {
+  scrollbar-color: var(--csgo-brass) #101820;
+}
+
+.csgo::-webkit-scrollbar,
+.csgo *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.csgo::-webkit-scrollbar-thumb,
+.csgo *::-webkit-scrollbar-thumb {
+  background: linear-gradient(#e6bd68, #8a6a2e);
+  border: 2px solid #101820;
+}
+
+.csgo .circuit-bg,
+.csgo .autumn-leaves,
+html[data-inferencex-embed] .csgo-scene,
+html[data-inferencex-embed] [data-testid='csgo-theme-banner'] {
+  display: none;
+}
+
 .csgo-scene {
   position: fixed;
   inset: 0;
-  z-index: -10;
+  z-index: -1;
   pointer-events: none;
   overflow: hidden;
+  background: #101820;
 }
 
 .csgo-scene-image,
-.csgo-scene-shade {
+.csgo-scene-shade,
+.csgo-radar-grid,
+.csgo-sweep {
   position: absolute;
-  width: 100%;
-  height: 100%;
   inset: 0;
 }
 
 .csgo-scene-image {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center top;
+  transform: translateY(calc(var(--csgo-scroll, 0) * -0.08px));
+}
+
+.csgo-scene[data-dust='true'] .csgo-scene-shade {
+  background: linear-gradient(180deg, #10182088, #101820f5 65%);
+}
+
+.csgo-radar-inset {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(
+    var(--radar-x, calc(100vw - 9rem - 1rem)),
+    var(--radar-y, calc(100vh - 5.2rem - 1rem))
+  );
+  transition: transform 0.5s ease-out;
+  width: 9rem;
+  height: 5.2rem;
+  object-fit: cover;
+  border: 2px solid #e6bd68;
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.csgo-radar-grid {
+  background:
+    linear-gradient(#7dffb314 1px, transparent 1px),
+    linear-gradient(90deg, #7dffb314 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: 0 calc(var(--csgo-scroll, 0) * -0.22px);
+  mix-blend-mode: screen;
+  opacity: 0.55;
 }
 
 .csgo-scene-shade {
-  background: linear-gradient(180deg, #10182088, #101820d9 65%, #101820f5);
+  background: linear-gradient(180deg, #10182066, #101820d0 38%, #101820f6);
 }
 
-.csgo-theme-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-block: 1rem;
-  padding: 0.5rem 1rem;
-  border-left: 3px solid var(--primary);
-  background: linear-gradient(90deg, #18232deb, #18232d66);
+.csgo-sweep {
+  background:
+    linear-gradient(105deg, transparent 38%, #e6bd68dd 49%, #7dffb3cc 54%, transparent 66%),
+    repeating-radial-gradient(
+      circle at 72% 34%,
+      transparent 0 70px,
+      #7dffb355 70px 72px,
+      transparent 72px 140px
+    );
+  mix-blend-mode: screen;
+  transform-origin: 72% 34%;
+  opacity: 0.32;
 }
 
-.csgo-theme-banner img {
-  width: clamp(10rem, 22vw, 15rem);
-  height: auto;
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-sweep {
+    animation: csgo-radar 14s linear infinite;
+  }
 }
 
-.csgo-theme-banner span {
-  flex-shrink: 0;
+@keyframes csgo-sweep {
+  from {
+    transform: translateX(-60%);
+  }
+  to {
+    transform: translateX(60%);
+  }
+}
+
+@keyframes csgo-radar {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .csgo header {
-  background: #101820ed;
+  background: #101820f2;
   border-bottom: 2px solid var(--primary);
+  box-shadow: inset 0 -1px 0 #ffffff14;
 }
 
-.csgo :is(button, [role='button'], [role='combobox'], input, textarea):focus-visible {
+.csgo header a[aria-current='page'],
+.csgo [data-slot='dashboard-navigation'] [data-tab-active='true'] {
+  background: #e6bd6822;
+  color: var(--csgo-brass);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.csgo [data-testid='header-brand'] {
+  border: 1px solid #e6bd6888;
+  padding: 0.15rem 0.4rem;
+  background: #101820cc;
+}
+
+.csgo [data-testid='inferencex-wordmark'] {
+  color: var(--csgo-brass);
+  text-shadow: 0 1px 0 #000;
+}
+
+.csgo :is(button, [data-slot='button'], [role='button']) {
+  border: 1px solid #e6bd6888;
+  background: linear-gradient(#243240, #18232d);
+  color: var(--foreground);
+  box-shadow:
+    inset 0 1px 0 #ffffff22,
+    0 2px 0 #00000055;
+  transition:
+    transform 80ms linear,
+    background 80ms linear,
+    box-shadow 80ms linear;
+}
+
+.csgo :is(button, [data-slot='button'], [role='button']):hover {
+  background: linear-gradient(#314556, #1e2c38);
+  border-color: var(--csgo-brass);
+}
+
+.csgo :is(button, [data-slot='button'], [role='button']):active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 #00000066;
+}
+
+.csgo
+  :is(
+    button,
+    [role='button'],
+    [role='combobox'],
+    input,
+    textarea,
+    [data-slot='switch']
+  ):focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
-.csgo :is([data-slot='card'], [data-slot='select-trigger'], [data-slot='tabs-list']) {
-  border-radius: var(--radius);
+.csgo
+  :is(
+    [data-slot='card'],
+    [data-slot='select-trigger'],
+    [data-slot='tabs-list'],
+    [data-slot='dialog-content']
+  ) {
+  border-radius: 2px;
 }
 
 .csgo [data-slot='card'] {
-  background-color: #18232df5;
-  border-top-color: var(--primary);
+  background: var(--csgo-panel);
+  border-top: 2px solid var(--primary);
+  box-shadow: 0 0 0 1px #ffffff10;
 }
 
-.csgo .autumn-leaves,
-html[data-inferencex-embed] .csgo-scene {
+.csgo [data-slot='card-header'] {
+  background: linear-gradient(90deg, #e6bd6824, transparent 70%);
+}
+
+.csgo [data-slot='tabs-list'],
+.csgo [data-slot='dashboard-navigation'] {
+  background: #101820e6;
+  border: 1px solid #60707c;
+  padding: 2px;
+}
+
+.csgo [data-slot='tabs-trigger'][data-state='active'] {
+  background: var(--csgo-brass);
+  color: #101820;
+}
+
+.csgo :is(input, textarea, [data-slot='select-trigger'], [data-slot='input']) {
+  background: #0c141c;
+  border: 1px solid #60707c;
+  box-shadow: inset 0 2px 0 #00000055;
+  color: var(--foreground);
+}
+
+.csgo
+  :is(
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [role='menu'],
+    [role='tooltip'],
+    [data-chart-tooltip]
+  ) {
+  background: #101820f5;
+  border: 1px solid var(--csgo-brass);
+  color: #f0eee7;
+  border-radius: 2px;
+}
+
+.csgo [data-slot='select-item'][data-highlighted],
+.csgo [role='option']:hover {
+  background: #e6bd6833;
+  color: var(--csgo-brass);
+}
+
+.csgo [data-slot='switch'] {
+  border: 1px solid var(--csgo-brass);
+  background: #101820;
+}
+
+.csgo [data-slot='switch'][data-state='checked'] {
+  background: #1d4d32;
+}
+
+.csgo [data-slot='switch-thumb'] {
+  background: var(--csgo-brass);
+}
+
+.csgo [data-slot='badge'] {
+  border: 1px solid var(--csgo-ct);
+  background: #101820cc;
+  color: var(--csgo-ct);
+  border-radius: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.csgo table.w-full {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.csgo table.w-full th {
+  background: #101820;
+  color: var(--csgo-brass);
+  border-bottom: 1px solid var(--csgo-brass);
+  text-transform: uppercase;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+}
+
+.csgo table.w-full td {
+  border-bottom: 1px solid #60707c66;
+}
+
+.csgo table.w-full tr:nth-child(even) td {
+  background: #ffffff08;
+}
+
+.csgo [data-slot='skeleton'] {
+  background: repeating-linear-gradient(-45deg, #1c2833, #1c2833 8px, #243240 8px, #243240 16px);
+  position: relative;
+  overflow: hidden;
+}
+
+.csgo [data-slot='skeleton']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, #7dffb355, transparent);
+  animation: csgo-sweep 1.6s linear infinite;
+}
+
+.csgo [data-slot='empty-state'],
+.csgo [data-testid='scatter-empty-state'] {
+  border: 1px dashed var(--csgo-radar);
+  background: radial-gradient(circle at 50% 50%, #7dffb322, transparent 42%), #101820cc;
+  color: var(--csgo-radar);
+}
+
+.csgo [data-testid='scatter-empty-state'] h3,
+.csgo [data-testid='scatter-empty-state'] p {
+  color: #f0eee7;
+}
+
+.csgo [data-testid='scatter-empty-state'] button {
+  min-height: 2.5rem;
+  color: #101820;
+  background: #e6bd68;
+  pointer-events: auto;
+}
+
+.csgo [data-testid='scatter-empty-state']::before {
+  content: 'NO CONTACT';
+  display: block;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.14em;
+  margin-bottom: 0.4rem;
+  color: #7dffb3;
+}
+
+html[data-csgo-locale='zh'] [data-testid='scatter-empty-state']::before {
+  content: '无接触';
+}
+
+.csgo div.flex.grow.flex-col.items-center.justify-center {
+  border: 1px solid var(--csgo-bomb);
+  box-shadow:
+    inset 0 0 0 4px #101820,
+    0 0 24px #de4b4b33;
+  margin: 1rem;
+}
+
+.csgo div.flex.grow.flex-col.items-center.justify-center [data-slot='eyebrow'] {
+  color: var(--csgo-bomb);
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 2rem;
+}
+
+.csgo .grid line {
+  stroke: #7dffb333;
+}
+
+.csgo .roofline-path,
+.csgo .overlay-roofline-path,
+.csgo .global-pareto-frontier {
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 8 4;
+}
+
+.csgo .legend text,
+.csgo .tick text,
+.csgo .axis text {
+  font-family: 'CsgoBody', 'DM Sans', 'CtBodyFall', 'Barlow', 'Noto Sans SC', sans-serif;
+}
+
+.csgo-round-tag {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.3rem;
+  background: var(--csgo-bomb);
+  color: #fff;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 0.7rem;
+}
+
+.csgo-marker {
+  pointer-events: none;
+}
+
+.csgo label.group\/item > span.relative {
+  width: 16px;
+  height: 16px;
+}
+
+.csgo label.group\/item > span.relative > span.rounded-full,
+.csgo .csgo-legend-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  clip-path: circle(46%);
+  filter: drop-shadow(0 0 0.6px #101820);
+}
+
+.csgo label.group\/item:nth-child(4n + 2) :is(.csgo-legend-swatch, span.rounded-full) {
+  clip-path: none;
+  border-radius: 1px;
+}
+
+.csgo label.group\/item:nth-child(4n + 3) :is(.csgo-legend-swatch, span.rounded-full) {
+  clip-path: polygon(50% 4%, 96% 96%, 4% 96%);
+}
+
+.csgo label.group\/item:nth-child(4n + 4) :is(.csgo-legend-swatch, span.rounded-full) {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+html.csgo [data-testid='legend-toolbar'] {
+  position: relative;
+}
+
+.csgo-shape-key {
+  position: absolute;
+  top: 50%;
+  right: 38px;
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.csgo-shape-key svg {
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  flex: none;
+}
+
+@media (max-width: 400px) {
+  .csgo-shape-key {
+    gap: 3px;
+  }
+
+  .csgo-shape-key svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.csgo-theme-banner {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-left: 4px solid var(--primary);
+  background:
+    linear-gradient(90deg, #101820f2, #18232d99),
+    repeating-linear-gradient(-45deg, transparent, transparent 8px, #ffffff08 8px, #ffffff08 9px);
+}
+
+.csgo-figures {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 0.45rem;
+}
+
+.csgo-fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  border: 2px solid #5aa7ff;
+}
+
+.csgo-fig[data-side='t'] {
+  border-color: #e07a2f;
+}
+
+.csgo-fig img {
+  display: block;
+  height: 9.5rem;
+  width: auto;
+  max-width: 7.2rem;
+  object-fit: contain;
+  object-position: center bottom;
+  background: #000;
+}
+
+.csgo-fig[data-pose='aim'] img {
+  transform: translateX(8px) rotate(-3deg);
+}
+
+.csgo-fig[data-pose='fire'] {
+  box-shadow: 0 0 0 3px #e6bd68;
+}
+
+.csgo-fig[data-pose='fire']::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  right: 0.15rem;
+  top: 34%;
+  width: 1.6rem;
+  height: 0.4rem;
+  background: #ffe08a;
+  box-shadow: 0 0 0 2px #8a5a12;
+}
+
+.csgo-fig[data-pose='fire'] img {
+  transform: translateX(6px) rotate(-6deg);
+  filter: brightness(1.55);
+}
+
+.csgo-fig[data-react='duck'] img {
+  transform: translateY(3.4rem) scaleY(0.62);
+  transform-origin: center bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-fig[data-pose='idle'] img {
+    animation: csgo-bob 1.6s ease-in-out infinite;
+  }
+}
+
+.csgo-fig figcaption {
+  margin: 0;
+  padding: 0.05rem 0.35rem 0.15rem;
+  text-align: center;
+  background: #101820;
+  color: #f0eee7;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+}
+
+@media (min-width: 960px) {
+  .csgo-theme-banner:not([data-compact='true']) {
+    position: relative;
+    padding-right: 17.5rem;
+  }
+
+  .csgo-figures {
+    position: absolute;
+    right: 1rem;
+    bottom: 0.85rem;
+  }
+
+  .csgo-fig img {
+    height: 16rem;
+    max-width: 8.5rem;
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-cast {
+    width: 100%;
+    max-height: 9rem;
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-cast img {
+    flex: 1 1 0;
+    width: 0;
+    max-width: none;
+    height: 8.5rem;
+  }
+}
+
+.csgo-banner-top,
+.csgo-banner-actions,
+.csgo-side-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.csgo-banner-top img {
+  width: clamp(7.5rem, 28vw, 13rem);
+  height: auto;
+}
+
+.csgo-word {
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: clamp(1.4rem, 4vw, 2.4rem);
+  line-height: 0.9;
+  color: var(--csgo-brass);
+  text-shadow: 2px 2px 0 #000;
+}
+
+.csgo-rank {
+  margin-left: auto;
+  border: 1px solid var(--csgo-brass);
+  padding: 0.35rem 0.6rem;
+  min-width: 7rem;
+  background: #101820cc;
+}
+
+.csgo-rank strong,
+.csgo-splash {
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.csgo-splash {
+  color: var(--csgo-t);
+  min-height: 1.25rem;
+}
+
+.csgo-banner-actions > button,
+.csgo-side-row button {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.8rem;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-width: 2px;
+}
+
+.csgo-side-row button[data-side='ct'] {
+  border-left: 5px solid #5aa7ff;
+}
+
+.csgo-side-row button[data-side='t'] {
+  border-left: 5px solid #e07a2f;
+}
+
+.csgo-side-row button[data-side='night'] {
+  border-left: 5px solid #7dffb3;
+}
+
+.csgo-side-row button[data-side='day'] {
+  border-left: 5px solid #8a5a12;
+  color: #1c140c;
+  background: #f4efe4;
+}
+
+.csgo-side-row button[data-side='ct'][aria-pressed='true'] {
+  background: #1d4e7a;
+  color: #e7f3ff;
+  border-color: #5aa7ff;
+}
+
+.csgo-side-row button[data-side='t'][aria-pressed='true'] {
+  background: #8a3e12;
+  color: #ffe7d2;
+  border-color: #e07a2f;
+}
+
+.csgo-side-row button[data-side='night'][aria-pressed='true'] {
+  background: #143528;
+  color: #d6ffe8;
+  border-color: #7dffb3;
+}
+
+.csgo-side-row button[data-side='day'][aria-pressed='true'] {
+  background: #fffaf2;
+  color: #1c140c;
+  border-color: #8a5a12;
+}
+
+.csgo-banner-actions > button[data-testid='csgo-play'] {
+  background: linear-gradient(#3a4a28, #243018);
+  border-color: #8ea84a;
+  color: #e7f0c8;
+}
+
+.csgo-banner-actions > button[data-csgo-silent] {
+  min-width: 2.8rem;
+  background: linear-gradient(#5a2424, #3a1616);
+  border-color: #de4b4b;
+  color: #ffd0d0;
+}
+
+.csgo-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.08em;
+  color: #d7e2ea;
+}
+
+.csgo-score strong {
+  min-width: 3.2rem;
+  text-align: center;
+  color: #f4f7f2;
+  background: #101820;
+  border: 1px solid #7dffb3;
+  padding: 0.1rem 0.45rem;
+}
+
+.csgo-score [data-side='ct'] {
+  color: #8ec4ff;
+}
+
+.csgo-score [data-side='t'] {
+  color: #ffb07a;
+}
+
+.csgo-cast {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-end;
+  overflow: hidden;
+  max-height: 7.5rem;
+}
+
+.csgo-cast img {
+  height: 6.5rem;
+  width: auto;
+  max-width: 28%;
+  object-fit: cover;
+  object-position: center 30%;
+  border: 1px solid #101820;
+  flex: none;
+}
+
+.csgo-line {
+  margin: 0;
+  color: #7dffb3;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.csgo-maps,
+.csgo-radio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.csgo-maps button,
+.csgo-radio button {
+  min-height: 2.5rem;
+  padding: 0.2rem 0.55rem;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.csgo-redraw {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 18%;
+  height: 42%;
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  align-items: center;
+  justify-items: center;
+  pointer-events: none;
+  color: #ffb07a;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.18em;
+  border: 2px dashed #e07a2f;
+  background:
+    linear-gradient(#10182088, #10182088),
+    repeating-linear-gradient(90deg, transparent, transparent 28px, #e07a2f55 28px, #e07a2f55 30px);
+}
+
+.csgo-redraw i {
+  width: 70%;
+  height: 8px;
+  background: #e07a2f;
+}
+
+.csgo-jump {
+  pointer-events: none;
+}
+
+.csgo-gutter {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 2.8rem;
+  max-height: 3.4rem;
+  margin: 0 0 0.35rem;
+  padding: 0.2rem 0.4rem;
+  overflow: hidden;
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  background: #101820f2;
+  color: #f0eee7;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+}
+
+.csgo-gutter-scope {
+  width: 1.7rem;
+  height: 1.7rem;
+  flex: none;
+  border: 2px solid #7dffb3;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 5px #101820,
+    inset 0 0 0 6px #7dffb3;
+}
+
+.csgo-gutter img {
+  height: 2.4rem;
+  width: auto;
+  max-width: 5.5rem;
+  object-fit: cover;
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .csgo-gutter {
+    max-height: none;
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
+  }
+
+  .csgo-gutter span {
+    flex: 1 1 8rem;
+  }
+
+  .csgo-gutter img {
+    height: 1.7rem;
+  }
+
+  .csgo-fig img {
+    height: 7.5rem;
+    max-width: 38vw;
+  }
+
+  .csgo-figures {
+    justify-content: flex-start;
+  }
+}
+
+.csgo-gutter img.csgo-gutter-fig {
+  height: 2.5rem;
+  width: auto;
+  max-width: 1.7rem;
+  object-fit: contain;
+  object-position: center bottom;
+  background: #000;
+  border: 1px solid #5aa7ff;
+}
+
+.csgo-gutter img.csgo-gutter-fig[data-side='t'] {
+  border-color: #e07a2f;
+}
+
+.csgo-op {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 4.5rem;
+  padding: 0.15rem;
+  border: 2px solid #8eb7d4;
+  background: #101820cc;
+  color: #f0eee7;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.csgo-op img {
+  height: 4.2rem;
+  width: auto;
+  object-fit: cover;
+}
+
+.csgo-op[data-pose='aim'] img {
+  transform: translateX(6px) scale(1.04);
+}
+
+.csgo-op[data-pose='fire'] {
+  border-color: #e07a2f;
+}
+
+.csgo-op[data-pose='fire'] img {
+  transform: translateX(10px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-op[data-pose='idle'] img {
+    animation: csgo-bob 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes csgo-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.csgo-payoff {
+  margin: 0.35rem 0 0;
+  padding: 0.35rem 0.6rem;
+  border-left: 4px solid #e6bd68;
+  background: #101820ee;
+  color: #f0eee7;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  pointer-events: none;
+}
+
+.csgo-theme-banner {
+  position: relative;
+}
+
+.csgo-banner-actions {
+  position: relative;
+  z-index: 4;
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-payoff {
+  position: absolute;
+  left: 0.4rem;
+  top: calc(100% + 0.15rem);
+  z-index: 3;
+  width: min(36rem, 72%);
+  max-height: 2.6rem;
+  margin: 0;
+  overflow: hidden;
+}
+
+.csgo-jump-note {
+  color: #e6bd68;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.csgo-jump {
+  position: absolute;
+  z-index: 4;
+  width: 56px;
+  height: 80px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center bottom, #f4f7fbcc 0 16%, transparent 48%);
+}
+
+.csgo-jump img {
+  display: block;
+  width: 100%;
+  height: calc(100% - 14px);
+  margin-top: 14px;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.csgo-medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.csgo-medals span {
+  border: 1px solid #8a7356;
+  padding: 0.1rem 0.35rem;
+  color: #d7e2ea;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+}
+
+.csgo-medals span[data-earned='true'] {
+  border-color: #e6bd68;
+  color: #e6bd68;
+  background: #101820;
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-splash,
+.csgo-theme-banner[data-compact='true'] .csgo-tag,
+.csgo-theme-banner[data-compact='true'] .csgo-cast,
+.csgo-theme-banner[data-compact='true'] .csgo-maps,
+.csgo-theme-banner[data-compact='true'] .csgo-figures,
+.csgo-theme-banner[data-compact='true'] .csgo-medals {
   display: none;
 }
 
-html[data-inferencex-embed] [data-testid='csgo-theme-banner'] {
+.csgo-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.csgo-ops-dialog {
+  width: min(960px, calc(100vw - 1rem));
+  max-width: none;
+  height: min(720px, calc(100dvh - 1rem));
+  padding: 2rem 0.6rem 0.6rem;
+  background: #101820;
+  border: 1px solid var(--csgo-brass);
+  color: #f0eee7;
+  overflow: hidden;
+}
+
+.csgo-ops-dialog > button {
+  color: var(--csgo-brass);
+  border-color: var(--csgo-brass);
+}
+
+.csgo-mode-pick {
+  display: grid;
+  gap: 0.55rem;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding-right: 0.2rem;
+}
+
+.csgo-mode-pick button,
+.csgo-ops-bar button,
+.csgo-ops-overlay button {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.7rem;
+  text-align: left;
+}
+
+.csgo-ops {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  flex: 1;
+  height: 100%;
+  gap: 0.4rem;
+  min-height: 0;
+  position: relative;
+}
+
+.csgo-ops canvas {
+  width: 100%;
+  height: 100%;
+  background: #0c1410;
+  touch-action: none;
+}
+
+.csgo-ops-hud,
+.csgo-ops-bar,
+.csgo-sandbox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 0.85rem;
+}
+
+.csgo-sandbox button[aria-pressed='true'] {
+  border-color: var(--csgo-radar);
+  color: var(--csgo-radar);
+}
+
+.csgo-ops-hud .csgo-sandbox {
+  flex-basis: 100%;
+}
+
+.csgo-ops-hud span,
+.csgo-meter {
+  border: 1px solid #60707c;
+  padding: 0.1rem 0.35rem;
+  background: #101820cc;
+}
+
+.csgo-meter {
+  position: relative;
+  min-width: 5.5rem;
+}
+
+.csgo-meter i {
+  display: block;
+  height: 4px;
+  background: var(--csgo-radar);
+}
+
+.csgo-ops-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.45rem;
+  background: #101820d0;
+  z-index: 2;
+  padding: 1rem;
+  text-align: center;
+  overflow: auto;
+}
+
+.csgo-buy-menu {
+  align-content: start;
+  justify-items: stretch;
+  background:
+    linear-gradient(#1a2418ee, #101810f2),
+    repeating-linear-gradient(90deg, transparent, transparent 18px, #ffffff08 18px, #ffffff08 19px);
+  border: 2px solid #8ea84a;
+}
+
+.csgo-buy-menu strong {
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d6e7a8;
+}
+
+.csgo-buy-row {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(28rem, 100%);
+  text-align: left;
+}
+
+.csgo-buy-row i {
+  font-style: normal;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  color: #d6e7a8;
+}
+
+.csgo-buy-row b {
+  color: #e6bd68;
+}
+
+.csgo-ops-overlay p,
+.csgo-ops-overlay li {
+  max-width: 38rem;
+}
+
+.csgo-touch {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.csgo-stick {
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--csgo-brass);
+  border-radius: 50%;
+  position: relative;
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  .csgo-touch {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .csgo-stick {
+    width: 84px;
+    height: 84px;
+    border: 1px solid var(--csgo-brass);
+    border-radius: 50%;
+    position: relative;
+  }
+}
+
+.csgo-banner-audio {
   display: none;
+}
+
+/* Inside the game dialog the header switches are out of reach, so these always show. */
+.csgo-ops-audio .csgo-banner-audio {
+  display: flex;
+  gap: 0.25rem;
+}
+
+@media (max-width: 700px) {
+  .csgo-banner-audio {
+    display: flex;
+    gap: 0.25rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .csgo-rank {
+    margin-left: 0;
+  }
+
+  .csgo-cast {
+    max-height: 4.6rem;
+  }
+
+  .csgo-cast img {
+    height: 4.2rem;
+  }
+
+  .csgo-score {
+    font-size: 0.78rem;
+  }
+
+  .csgo header nav a {
+    letter-spacing: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-sweep,
+  .csgo-sweep::before,
+  .csgo-op img,
+  .csgo [data-slot='skeleton']::after {
+    animation: none;
+  }
+}
+
+/* Day overrides sit after the dark fills. `background` (not background-color)
+   clears the button gradient; a color-only rule left dark ink on that gradient. */
+html.csgo[data-csgo-side='day'] .csgo-theme-banner {
+  background: #fffaf2;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] [data-testid='header-brand'] {
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+}
+
+html.csgo[data-csgo-side='day'] [data-testid='inferencex-wordmark'] {
+  background: #101820;
+  border: 1px solid #e6bd6888;
+  padding: 0.15rem 0.4rem;
+  color: #e6bd68;
+  text-shadow: none;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-word,
+html.csgo[data-csgo-side='day'] .csgo-tag,
+html.csgo[data-csgo-side='day'] .csgo-score,
+html.csgo[data-csgo-side='day'] .csgo-line {
+  color: #1c140c;
+  text-shadow: none;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-score [data-side='ct'] {
+  color: #1d4e7a;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-score [data-side='t'] {
+  color: #8a3e12;
+}
+
+html.csgo[data-csgo-side='day'] :is(button, [data-slot='button'], [role='button']) {
+  background: #fffaf2;
+  color: #1c140c;
+  border-color: #8a7356;
+}
+
+html.csgo[data-csgo-side='day'] :is(button, [data-slot='button'], [role='button']):hover {
+  background: #efe4d0;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-side-row button[data-side='ct'][aria-pressed='true'] {
+  background: #1d4e7a;
+  color: #e7f3ff;
+  border-color: #5aa7ff;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-side-row button[data-side='t'][aria-pressed='true'] {
+  background: #8a3e12;
+  color: #ffe7d2;
+  border-color: #e07a2f;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-side-row button[data-side='night'][aria-pressed='true'] {
+  background: #143528;
+  color: #d6ffe8;
+  border-color: #7dffb3;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-side-row button[data-side='day'][aria-pressed='true'] {
+  background: #fffaf2;
+  color: #1c140c;
+  border-color: #8a5a12;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-banner-actions > button[data-testid='csgo-play'] {
+  background: #3a4a28;
+  color: #f4ffe0;
+  border-color: #8ea84a;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-banner-actions > button[data-csgo-silent] {
+  background: #5a2424;
+  color: #ffd0d0;
+  border-color: #de4b4b;
+}
+
+html.csgo[data-csgo-side='day'] :is([data-slot='dashboard-navigation'], [data-slot='tabs-list']) {
+  background: #fffaf2;
+  color: #1c140c;
+  border-color: #8a7356;
+}
+
+html.csgo[data-csgo-side='day'] [data-slot='dashboard-navigation'] :is(a, button) {
+  background: transparent;
+  color: #1c140c;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html.csgo[data-csgo-side='day'] [data-slot='dashboard-navigation'] [data-tab-active='true'] {
+  background: #e6bd6844;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day']
+  :is(input, textarea, [data-slot='select-trigger'], [data-slot='input']) {
+  background: #fffaf2;
+  color: #1c140c;
+  border-color: #8a7356;
+}
+
+html.csgo[data-csgo-side='day']
+  :is(
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [role='menu'],
+    [role='tooltip'],
+    [data-chart-tooltip]
+  ) {
+  background: #fffaf2;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-ops-dialog,
+html.csgo[data-csgo-side='day'] .csgo-ops-hud,
+html.csgo[data-csgo-side='day'] .csgo-ops-hud span,
+html.csgo[data-csgo-side='day'] .csgo-mode-pick button,
+html.csgo[data-csgo-side='day'] .csgo-ops-bar button {
+  background: #efe4d0;
+  color: #1c140c;
+}
+
+@media (forced-colors: active) {
+  .csgo-scene,
+  .csgo-marker,
+  .csgo-bar-seam,
+  .csgo-jump,
+  .csgo-gutter-scope {
+    display: none;
+  }
+
+  .csgo .visible-shape {
+    opacity: 1 !important;
+  }
+
+  .csgo :is(button, [data-slot='card'], [data-slot='dialog-content']) {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* One short band. Home keeps the logo and one still. Other routes keep a strip. */
+.csgo-theme-banner:not([data-compact='true']) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 17rem);
+  grid-template-areas:
+    'brand glance'
+    'score glance'
+    'actions glance';
+  gap: 0.25rem 0.7rem;
+  margin-block: 0.15rem;
+  padding: 0.25rem 0.5rem;
+  align-items: stretch;
+}
+
+.csgo-theme-banner:not([data-compact='true']) > * {
+  min-width: 0;
+}
+
+.csgo-brand {
+  grid-area: brand;
+}
+
+.csgo-glance {
+  grid-area: glance;
+}
+
+.csgo-score {
+  grid-area: score;
+}
+
+.csgo-line {
+  grid-area: line;
+}
+
+.csgo-banner-actions {
+  grid-area: actions;
+}
+
+.csgo-theme-banner:not([data-open='true'])
+  :is(.csgo-medals, .csgo-cast, .csgo-splash, .csgo-tag, .csgo-rank) {
+  display: none;
+}
+
+.csgo-glance {
+  position: relative;
+  min-height: 7.25rem;
+  max-height: 9.25rem;
+  overflow: hidden;
+  background: #101820;
+  border: 2px solid #e6bd68;
+}
+
+.csgo-glance-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.csgo-sticker {
+  position: absolute;
+  z-index: 2;
+  top: 0.35rem;
+  left: 0.35rem;
+  padding: 0.1rem 0.35rem;
+  background: #101820e6;
+  color: #e6bd68;
+  border: 1px solid #e6bd68;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-figures {
+  position: absolute;
+  right: 0.15rem;
+  bottom: 0;
+  height: 100%;
+  align-items: flex-end;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-fig img {
+  height: 7.4rem;
+  max-width: 3.6rem;
+}
+
+.csgo-banner-top img {
+  width: min(11rem, 38vw);
+  background: #101820;
+  border: 1px solid #e6bd68;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-score {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-line {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.csgo-banner-actions,
+.csgo-side-row,
+.csgo-maps {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.csgo-banner-actions > button,
+.csgo-side-row button,
+.csgo-maps button {
+  min-width: 2.5rem;
+  flex: none;
+}
+
+@media (max-width: 700px) {
+  .csgo-banner-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .csgo-side-row,
+  .csgo-maps {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: max-content;
+    max-width: none;
+    overflow: visible;
+  }
+}
+
+.csgo-ops-audio {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.csgo-theme-banner[data-compact='true'] {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block: 0.2rem;
+  padding: 0.25rem 0.45rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.csgo-theme-banner[data-compact='true']
+  :is(.csgo-glance, .csgo-word, .csgo-brand-copy, .csgo-rank, .csgo-splash, .csgo-score-extra) {
+  display: none;
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-line-stack:not(:empty) {
+  position: static;
+  z-index: 2;
+  display: block;
+  flex: 1 1 8rem;
+  min-width: 0;
+  max-width: 22rem;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-line-stack .csgo-line {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  color: #7dffb3;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 700px) {
+  .csgo-theme-banner[data-compact='true'] .csgo-score {
+    position: relative;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-line-stack:not(:empty) {
+    position: absolute;
+    top: 0;
+    right: auto;
+    left: 0;
+    z-index: 3;
+    max-width: 100%;
+    background: #101820;
+  }
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-brand {
+  flex: none;
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-banner-top img {
+  width: 5.6rem;
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-banner-actions {
+  flex: 1;
+}
+
+html.csgo [data-testid='chart-figure'] {
+  scroll-margin-top: 7.5rem;
+}
+
+html.csgo:not([data-csgo-side='day']) [data-testid='d3-chart-svg'] {
+  background-color: transparent;
+}
+
+html.csgo:not([data-csgo-side='day']) [data-slot='card'][data-csgo-chart] {
+  background-color: #101820c0;
+}
+
+.csgo-phone-strip {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  html.csgo [data-testid='csgo-theme-banner'][data-banner-compact='true'] {
+    display: block;
+    margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .csgo-theme-banner[data-compact='true'] {
+    height: 40px;
+    max-height: 40px;
+    margin-block: 0;
+    padding: 0 0.35rem;
+    overflow: hidden;
+    gap: 0.3rem;
+  }
+
+  .csgo-theme-banner[data-compact='true'][data-radio='true'] {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-phone-strip {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    color: #f4f7fb;
+    font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+    font-size: 0.68rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-phone-strip span:first-child {
+    color: #8ec4ff;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-phone-strip span:nth-child(2) {
+    color: #e6bd68;
+  }
+
+  .csgo-theme-banner[data-compact='true']
+    :is(
+      .csgo-banner-top,
+      .csgo-glance,
+      .csgo-rank,
+      .csgo-medals,
+      .csgo-cast,
+      .csgo-splash,
+      .csgo-side-row,
+      .csgo-maps,
+      .csgo-score > span:not([data-side]),
+      .csgo-score > strong
+    ) {
+    display: none;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-score {
+    display: flex;
+    flex: 1 1 5rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions button[data-testid='csgo-play'],
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions button[data-testid='csgo-loadout'] {
+    display: none;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions button {
+    height: 28px;
+    padding: 0 0.3rem;
+    font-size: 0.65rem;
+  }
+}
+
+html.csgo[data-csgo-side='day'] .csgo-ops-overlay,
+html.csgo[data-csgo-side='day'] .csgo-ops-overlay :is(p, li, strong, span) {
+  background: #fffaf2f2;
+  color: #1c140c;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-ops-overlay button {
+  background: #fffaf2;
+  color: #1c140c;
+  border-color: #8a7356;
+}
+
+@media (max-width: 959px) {
+  .csgo-theme-banner:not([data-compact='true']) {
+    grid-template-columns: minmax(0, 1fr) 8.75rem;
+    grid-template-areas:
+      'brand glance'
+      'score glance'
+      'actions actions';
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-line,
+  .csgo-theme-banner:not([data-compact='true']) .csgo-word,
+  .csgo-theme-banner:not([data-compact='true']) .csgo-score-extra {
+    display: none;
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-glance {
+    min-height: 6.25rem;
+    max-height: 6.75rem;
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-fig img {
+    height: 5.6rem;
+    max-width: 2.7rem;
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-banner-top img {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+@media (min-width: 960px) {
+  .csgo-theme-banner:not([data-compact='true']) {
+    padding-right: 0.55rem;
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-figures {
+    position: absolute;
+    right: 0.15rem;
+    bottom: 0;
+  }
+
+  .csgo-theme-banner:not([data-compact='true']) .csgo-fig img {
+    height: 8.6rem;
+    max-width: 4.2rem;
+  }
+}
+
+/* Day surfaces lose to later utilities unless marked important. Dark ink on a
+   navy card is the failure the last mode lands on. */
+html.csgo[data-csgo-side='day'] {
+  --background: #f4efe4 !important;
+  --foreground: #1c140c !important;
+  --card: #fffaf2 !important;
+  --card-foreground: #1c140c !important;
+  --popover: #fffaf2 !important;
+  --popover-foreground: #1c140c !important;
+  --muted: #e7dcc8 !important;
+  --muted-foreground: #3a3126 !important;
+  --accent: #efe4d0 !important;
+  --accent-foreground: #1c140c !important;
+  --border: #8a7356 !important;
+  --input: #fffaf2 !important;
+  --sidebar: #fffaf2 !important;
+  --sidebar-foreground: #1c140c !important;
+  --csgo-panel: #fffaf2 !important;
+  background-color: #f4efe4 !important;
+  color: #1c140c !important;
+}
+
+html.csgo[data-csgo-side='day']
+  :is(
+    body,
+    [data-slot='card'],
+    [data-slot='card-header'],
+    [data-slot='card-content'],
+    thead,
+    th,
+    [data-testid='chart-figure']
+  ) {
+  background-color: #fffaf2 !important;
+  background-image: none !important;
+  color: #1c140c !important;
+}
+
+html.csgo[data-csgo-side='day'] [data-testid='d3-chart-svg'] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html.csgo[data-csgo-side='day']
+  :is(
+    .text-foreground,
+    .text-card-foreground,
+    .text-muted-foreground,
+    [data-slot='heading'],
+    [data-slot='card-title']
+  ) {
+  color: #1c140c !important;
+}
+
+html.csgo[data-csgo-side='day'] header {
+  background: #fffaf2 !important;
+  background-image: none !important;
+  color: #1c140c !important;
+  box-shadow: none;
+}
+
+html.csgo[data-csgo-side='day'] header :is(a, button, span, p) {
+  color: #1c140c !important;
+}
+
+html.csgo[data-csgo-side='day'] [data-testid='inferencex-wordmark'],
+html.csgo[data-csgo-side='day'] [data-testid='inferencex-wordmark'] span {
+  background-color: transparent !important;
+  color: #8a5a12 !important;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-banner-top img {
+  background-color: #101820 !important;
+}
+
+.csgo-banner-actions > button,
+.csgo-maps button,
+.csgo-side-row button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-ops-overlay,
+html.csgo[data-csgo-side='day'] .csgo-ops-overlay :is(p, li, strong, span) {
+  background: #fffaf2f2 !important;
+  color: #1c140c !important;
+}
+
+html.csgo[data-csgo-side='day'] .csgo-ops-overlay button {
+  background: #fffaf2 !important;
+  color: #1c140c !important;
+}
+
+.csgo-fig[data-pose='duck'] img,
+.csgo-fig[data-pose='plant'] img {
+  transform-origin: center bottom;
+}
+
+.csgo-fig[data-pose='duck'] img {
+  transform: translateY(3.4rem) scaleY(0.62);
+}
+
+.csgo-fig[data-pose='plant'] img {
+  transform: translateY(1.1rem) rotate(7deg);
+}
+
+.csgo-fig[data-pose='plant']::after {
+  content: 'C4';
+  position: absolute;
+  left: 0.2rem;
+  bottom: 1.5rem;
+  color: #de4b4b;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+}
+
+.csgo-line-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.csgo-line span + span {
+  margin-left: 0.45rem;
+}
+
+.csgo-theme-banner:not([data-compact='true']) {
+  position: relative;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-egg-clue,
+.csgo-theme-banner:not([data-compact='true']) .csgo-line-index {
+  position: absolute;
+  z-index: 4;
+  margin: 0;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-egg-clue {
+  top: 3.15rem;
+  left: 0.45rem;
+  max-width: min(34rem, 68%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #101820;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-line-index {
+  top: auto;
+  bottom: -1.35rem;
+  left: 0.45rem;
+  right: 0.45rem;
+  max-height: 1.2rem;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+  background: #101820;
+}
+
+.csgo-theme-banner:not([data-compact='true']) .csgo-line-index li {
+  padding: 0.02rem 0.28rem;
+  font-size: 0.62rem;
+  line-height: 1.15;
+}
+
+@media (max-width: 700px) {
+  .csgo-theme-banner:not([data-compact='true']) .csgo-line-index li {
+    padding-right: 0.08rem;
+    padding-left: 0.08rem;
+    letter-spacing: 0;
+  }
+}
+
+.csgo-line-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.csgo-line-index li {
+  border: 1px solid #8a7356;
+  padding: 0.1rem 0.35rem;
+  color: #d7e2ea;
+  font-family: 'CsgoDisplay', 'CtLineFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.csgo-line-index li[data-found='true'] {
+  border-color: #e6bd68;
+  color: #e6bd68;
+}
+
+.csgo-egg-clue,
+.csgo-egg-next {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-top: 0.35rem;
+  color: #e6bd68;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.csgo-defuse {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 0.45rem;
+  margin-top: 0.4rem;
+  padding: 0.35rem;
+  border: 1px solid #de4b4b;
+  background: #101820;
+  color: #f0eee7;
+  pointer-events: none;
+}
+
+.csgo-defuse img {
+  width: 7rem;
+  height: 4rem;
+  object-fit: cover;
+  filter: sepia(0.4) saturate(1.4);
+}
+
+.csgo-defuse p {
+  margin: 0;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 0.78rem;
+}
+
+.csgo-egg-payoff {
+  margin: 0.35rem 0 0;
+  color: #7dffb3;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+}
+
+.csgo-hold {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.csgo-hold[data-hold='pin'] {
+  left: 46%;
+  top: 46%;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #7dffb3;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #101820;
+}
+
+.csgo-hold[data-hold='pin']::before,
+.csgo-hold[data-hold='pin']::after {
+  content: '';
+  position: absolute;
+  background: #e6bd68;
+}
+
+.csgo-hold[data-hold='pin']::before {
+  left: 50%;
+  top: -3px;
+  width: 1px;
+  height: 20px;
+  transform: translateX(-50%);
+}
+
+.csgo-hold[data-hold='pin']::after {
+  top: 50%;
+  left: -3px;
+  width: 20px;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+.csgo-skeleton-hold {
+  position: fixed;
+  z-index: 35;
+  top: 4.2rem;
+  left: 12%;
+  right: 12%;
+  max-height: 42vh;
+  overflow: hidden;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  border: 1px solid #e6bd68;
+  background: #101820;
+  color: #e6bd68;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  letter-spacing: 0.06em;
+}
+
+.csgo-skeleton-hold [data-slot='skeleton'] {
+  height: 14rem;
+  width: 100%;
+}
+
+.csgo-hold[data-hold='load'] {
+  left: 22%;
+  right: 28%;
+  top: 42%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 7rem;
+  padding: 0.8rem;
+  border: 1px dashed #7dffb3;
+  background: radial-gradient(circle at 50% 50%, #7dffb322, transparent 42%), #101820e6;
+  color: #7dffb3;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.csgo-hold[data-hold='load'] {
+  border-style: solid;
+  border-color: #e6bd68;
+  color: #e6bd68;
+}
+
+.csgo-hold[data-hold='round'] {
+  left: 12px;
+  right: 28%;
+  top: 34%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 22px;
+  padding: 0 0.45rem;
+  background: #101820e6;
+  color: #7dffb3;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.12em;
+  overflow: hidden;
+}
+
+.csgo-hold[data-hold='round'] strong {
+  position: relative;
+  z-index: 1;
+  background: #101820;
+}
+
+.csgo-hold[data-hold='round'] i {
+  display: block;
+  height: 8px;
+  width: 46%;
+  background: #7dffb3;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-hold[data-hold='round'] i {
+    animation: csgo-round-sweep 1.4s linear infinite;
+  }
+
+  html[data-csgo-round='hold'] .csgo-hold[data-hold='round'] i {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes csgo-round-sweep {
+  from {
+    transform: translateX(-30%);
+  }
+  to {
+    transform: translateX(80%);
+  }
+}
+
+.csgo-defuse-fx {
+  position: absolute;
+  z-index: 4;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffe08a 0 30%, #de4b4b 55%, transparent 72%);
+  box-shadow: 0 0 0 2px #101820;
+}
+
+html.csgo [data-chart-tooltip] {
+  background: #101820;
+  color: #f0eee7;
+  border: 1px solid #e6bd68;
+  border-left: 4px solid #de4b4b;
+  border-radius: 0;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  letter-spacing: 0.03em;
+}
+
+html.csgo [data-chart-tooltip] .csgo-round-tag {
+  display: inline-block;
+  margin-right: 0.35rem;
+  color: #de4b4b;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  letter-spacing: 0.08em;
+}
+
+@media (forced-colors: active) {
+  .csgo-hold,
+  .csgo-egg-clue,
+  .csgo-defuse,
+  .csgo-line-index li {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-hold[data-hold='round'] i,
+  .csgo-fig[data-pose='idle'] img {
+    animation: none;
+  }
+}
+
+.csgo-cast-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.csgo-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 80px;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(ellipse at center bottom, #f4f7fbcc 0 16%, transparent 48%);
+}
+
+.csgo-actor img,
+.csgo-actor svg {
+  display: block;
+  width: 100%;
+  height: calc(100% - 16px);
+  margin-top: 16px;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.csgo-actor i[data-n] {
+  display: none;
+}
+
+.csgo-nametag {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  background: #101820ee;
+  color: #f4f7fb;
+  border: 1px solid currentColor;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.csgo-nametag[data-side='ct'] {
+  color: #8ec4ff;
+}
+
+.csgo-nametag[data-side='t'] {
+  color: #e6bd68;
+}
+
+.csgo-ring {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 1px;
+  z-index: 1;
+  height: 8px;
+  border: 2px solid #f4f7fb;
+  border-radius: 50%;
+  background: #5aa7ff;
+}
+
+.csgo-ring[data-side='t'] {
+  background: #e6bd68;
+}
+
+.csgo-actor[data-chart-cast='chicken'] {
+  width: 64px;
+  height: 72px;
+}
+
+.csgo-actor[data-chart-cast='s1mple'] {
+  width: 64px;
+  height: 96px;
+}
+
+.csgo-gutter[data-dock='axis'] {
+  display: block;
+  position: relative;
+  z-index: 2;
+  min-height: 0;
+  margin: 0.2rem 0 0;
+  max-height: none;
+  line-height: 1.3rem;
+  overflow: visible;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.csgo-entrance {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.csgo-flash,
+.csgo-win-card,
+.csgo-ace-sweep {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.csgo-flash[data-on='1'] {
+  background: #f4f7fb;
+  animation: csgo-flash 1.6s ease-out forwards;
+}
+
+.csgo-win-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #de4b4b;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 4rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-shadow:
+    0 0 4px #101820,
+    0 0 10px #101820,
+    0 2px 0 #101820;
+}
+
+.csgo-win-card[data-on='1'] {
+  opacity: 1;
+  animation: csgo-flash 4.2s ease-out forwards;
+}
+
+.csgo-ace-sweep[data-on='1'] {
+  background: linear-gradient(90deg, transparent, #e6bd6888, transparent);
+  animation: csgo-run 2.6s linear forwards;
+}
+
+@keyframes csgo-run {
+  from {
+    transform: translateX(-30vw);
+  }
+  to {
+    transform: translateX(120vw);
+  }
+}
+
+@keyframes csgo-dive {
+  from {
+    transform: translate(-12vw, -8vh) rotate(-16deg);
+  }
+  to {
+    transform: translate(78vw, 62vh) rotate(8deg);
+  }
+}
+
+@keyframes csgo-flash {
+  0% {
+    opacity: 0.94;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.csgo-smoke {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  --sm-f: 30px;
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent var(--sm-l, 0px),
+      #000 calc(var(--sm-l, 0px) + var(--sm-f))
+    ),
+    linear-gradient(
+      to left,
+      transparent var(--sm-r, 0px),
+      #000 calc(var(--sm-r, 0px) + var(--sm-f))
+    ),
+    linear-gradient(
+      to bottom,
+      transparent var(--sm-t, 0px),
+      #000 calc(var(--sm-t, 0px) + var(--sm-f))
+    ),
+    linear-gradient(to top, transparent var(--sm-b, 0px), #000 calc(var(--sm-b, 0px) + var(--sm-f)));
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 320ms ease-out;
+}
+
+.csgo-smoke[data-leave='1'] {
+  opacity: 0;
+}
+
+.csgo-smoke i {
+  position: absolute;
+  display: block;
+  width: var(--puff-w, 120px);
+  height: var(--puff-h, 92px);
+  margin: 0;
+  border-radius: 46%;
+  background:
+    radial-gradient(circle at 32% 42%, #f4f7fbee 0 16%, transparent 40%),
+    radial-gradient(circle at 64% 46%, #d5dee4e8 0 22%, transparent 48%),
+    radial-gradient(circle at 46% 66%, #9aab86cc 0 20%, transparent 52%);
+  transform: translate(-50%, -50%) scale(0.15);
+  opacity: 0.92;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-smoke[data-bloom='1'] i {
+    animation: csgo-smoke 2.2s ease-out forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-smoke i {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.8;
+  }
+}
+
+@keyframes csgo-smoke {
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.86;
+  }
+}
+
+/* On a narrow plot the puffs are small and thin, so the series lines read through them. */
+.csgo-smoke[data-narrow='1'] i {
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-smoke[data-narrow='1'][data-bloom='1'] i {
+    animation-name: csgo-smoke-narrow;
+  }
+}
+
+@keyframes csgo-smoke-narrow {
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.58;
+  }
+}
+
+@media (max-width: 700px) {
+  .csgo-actor {
+    width: 44px;
+    height: 64px;
+  }
+
+  .csgo-actor[data-chart-cast='chicken'] {
+    width: 48px;
+    height: 56px;
+  }
+
+  .csgo-actor[data-chart-cast='s1mple'] {
+    width: 48px;
+    height: 72px;
+  }
+
+  .csgo-jump {
+    width: 44px;
+    height: 64px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-entrance .csgo-run,
+  .csgo-ace-sweep,
+  .csgo-ace-sweep[data-on='1'],
+  .csgo-flash,
+  .csgo-flash[data-on='1'],
+  .csgo-win-card,
+  .csgo-win-card[data-on='1'] {
+    animation: none;
+  }
+
+  /* No whiteout: the flash is the feed line and the radio call only. */
+  .csgo-flash,
+  .csgo-flash[data-on='1'] {
+    background: none;
+    opacity: 0;
+    display: none;
+  }
+
+  .csgo-win-card[data-on='1'] {
+    opacity: 1;
+  }
+
+  .csgo-entrance .csgo-run {
+    left: 42%;
+    top: 16%;
+  }
+}
+
+@media (forced-colors: active) {
+  .csgo-actor,
+  .csgo-jump,
+  .csgo-smoke,
+  .csgo-cast-layer,
+  .csgo-entrance,
+  .csgo-flash,
+  .csgo-win-card,
+  .csgo-ace-sweep,
+  .csgo-radial,
+  .csgo-rings,
+  .csgo-sites,
+  .csgo-killcam,
+  .csgo-scope,
+  .csgo-blast,
+  .csgo-board,
+  .csgo-radar-inset,
+  .csgo-awp,
+  .csgo-zeus,
+  .csgo-moment-tag {
+    display: none;
+  }
+}
+
+@media print {
+  .csgo-scene,
+  .csgo-theme-banner,
+  .csgo-ops-dialog,
+  .csgo-cast-layer,
+  .csgo-board,
+  .csgo-entrance {
+    display: none;
+  }
+}
+
+/* Banner flow: captions and buttons take their own rows. Nothing floats over the stock tabs,
+   the stat row or the announcement strip, and no button row scrolls out of sight. */
+.csgo-payoff {
+  position: static;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  max-height: none;
+  margin: 0.15rem 0 0.35rem;
+  overflow: visible;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+html.csgo .csgo-theme-banner:not([data-compact='true']) {
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 17rem);
+  grid-template-areas:
+    'brand glance'
+    'score glance'
+    'clue glance'
+    'actions glance'
+    'index index';
+}
+
+html.csgo .csgo-theme-banner:not([data-compact='true']) :is(.csgo-egg-clue, .csgo-line-index) {
+  position: static;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  white-space: normal;
+  background: transparent;
+  pointer-events: auto;
+}
+
+html.csgo .csgo-theme-banner:not([data-compact='true']) .csgo-egg-clue {
+  grid-area: clue;
+}
+
+html.csgo .csgo-theme-banner:not([data-compact='true']) .csgo-line-index {
+  grid-area: index;
+  flex-wrap: wrap;
+}
+
+html.csgo .csgo-theme-banner:not([data-compact='true']) .csgo-line-index li {
+  white-space: nowrap;
+}
+
+html.csgo .csgo-theme-banner:not([data-compact='true']) .csgo-score {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+html.csgo .csgo-theme-banner:not([data-compact='true']) .csgo-line {
+  white-space: normal;
+}
+
+html.csgo
+  .csgo-theme-banner:not([data-compact='true'])
+  :is(.csgo-banner-actions, .csgo-side-row, .csgo-maps) {
+  flex-wrap: wrap;
+  overflow: visible;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 959px) {
+  html.csgo .csgo-theme-banner:not([data-compact='true']) {
+    grid-template-areas:
+      'brand glance'
+      'score glance'
+      'clue clue'
+      'actions actions'
+      'index index';
+  }
+
+  html.csgo .csgo-theme-banner:not([data-compact='true']) :is(.csgo-side-row, .csgo-maps) {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+  }
+}
+
+/* On a narrow phone the photo card takes the right column, so the logo and the map label get their own full-width row above
+   the score and the card. Otherwise the card sits over the logo. */
+@media (max-width: 560px) {
+  html.csgo .csgo-theme-banner:not([data-compact='true']) {
+    grid-template-areas:
+      'brand brand'
+      'score glance'
+      'clue clue'
+      'actions actions'
+      'index index';
+  }
+}
+
+@media (max-width: 700px) {
+  html.csgo [data-testid='csgo-theme-banner'][data-banner-compact='true'] .csgo-theme-banner {
+    height: auto;
+    max-height: none;
+    min-height: 40px;
+    overflow: visible;
+    flex-wrap: wrap;
+    row-gap: 0;
+    align-content: flex-start;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    flex-wrap: nowrap;
+    overflow: visible;
+    justify-content: flex-end;
+    gap: 0.2rem;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-phone-strip {
+    height: 40px;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions button[data-testid='csgo-play'],
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions button[data-testid='csgo-loadout'] {
+    display: block;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions button[data-testid='csgo-play'] {
+    display: none;
+  }
+
+  .csgo-theme-banner[data-compact='true'][data-open='true']
+    .csgo-banner-actions
+    button[data-testid='csgo-play'] {
+    display: block;
+  }
+
+  .csgo-theme-banner[data-compact='true'][data-open='true'] :is(.csgo-rank, .csgo-medals) {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin: 0.2rem 0;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions > button {
+    min-width: 0;
+    height: 28px;
+    padding: 0 0.28rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.02em;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions .csgo-banner-audio button {
+    width: 1.9rem;
+    height: 28px;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-actions .csgo-banner-audio {
+    gap: 0;
+    width: auto;
+    height: 28px;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-score {
+    order: 5;
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-score > span[data-side] {
+    display: inline;
+    flex: none;
+    font-size: 0.72rem;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-score .csgo-line-stack {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-phone-strip span:nth-child(-n + 2) {
+    display: none;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-line-stack:not(:empty) {
+    position: static;
+    max-width: 100%;
+    padding: 0 0 0.2rem;
+    background: transparent;
+  }
+}
+
+/* ---------- Entrance runner: figure, tag and ring travel together ---------- */
+.csgo-entrance .csgo-run {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 72px;
+  height: 104px;
+}
+
+.csgo-entrance[data-kind='home'] .csgo-run {
+  top: var(--csgo-lane, 14%);
+  animation: csgo-run 4s linear forwards;
+}
+
+.csgo-entrance[data-kind='page'] .csgo-run {
+  top: var(--csgo-lane, 14%);
+  animation: csgo-run 1.5s linear forwards;
+}
+
+.csgo-entrance[data-kind='chart'] .csgo-run {
+  animation: csgo-dive 4.2s linear forwards;
+}
+
+.csgo-entrance .csgo-run img,
+.csgo-entrance .csgo-run svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: block;
+  width: 72px;
+  height: 88px;
+  object-fit: contain;
+}
+
+/* ---------- Ace sweep: a gold band with the call travelling across ---------- */
+.csgo-ace-sweep[data-on='1'] {
+  background: none;
+  opacity: 1;
+  animation: none;
+}
+
+.csgo-ace-sweep i,
+.csgo-ace-sweep b {
+  position: absolute;
+  left: 0;
+  top: 36%;
+  width: 46vw;
+  transform: translateX(-60vw);
+}
+
+.csgo-ace-sweep i {
+  height: 16vh;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #e6bd68dd 30%,
+    #ffe9a0f2 50%,
+    #e6bd68dd 70%,
+    transparent
+  );
+}
+
+.csgo-ace-sweep b {
+  height: 16vh;
+  color: #101820;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: clamp(2.4rem, 8vw, 5.5rem);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  line-height: 16vh;
+  text-align: center;
+}
+
+.csgo-ace-sweep[data-on='1'] i,
+.csgo-ace-sweep[data-on='1'] b {
+  animation: csgo-run 2.6s linear forwards;
+}
+
+/* ---------- Chicken: walks the axis, hops over what is in the way ---------- */
+.csgo-actor[data-chart-cast='chicken'] {
+  transition: transform 260ms linear;
+}
+
+/* ---------- C4: a planted bomb on the pinned point ---------- */
+.csgo-actor[data-chart-cast='c4'] {
+  width: 46px;
+  height: 30px;
+  background: none;
+  overflow: visible;
+}
+
+.csgo-c4-ring {
+  position: absolute;
+  left: 23px;
+  top: 30px;
+  width: 34px;
+  height: 34px;
+  box-sizing: border-box;
+  border: 2px dashed #de4b4b;
+  border-radius: 50%;
+  background: #de4b4b22;
+  transform: translate(-50%, -50%);
+  animation: csgo-c4-pulse 1.1s ease-out infinite;
+}
+
+.csgo-c4 {
+  position: absolute;
+  left: 23px;
+  top: 0;
+  width: 70px;
+  box-sizing: border-box;
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 4px;
+  background: #2c3a30;
+  color: #f0eee7;
+  border: 1.5px solid #e6bd68;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.csgo-actor[data-tag='below'] .csgo-c4 {
+  top: 44px;
+}
+
+.csgo-actor[data-tag='right'] .csgo-c4 {
+  left: 44px;
+  top: 21px;
+  transform: none;
+}
+
+.csgo-actor[data-tag='left'] .csgo-c4 {
+  left: 2px;
+  top: 21px;
+  transform: translateX(-100%);
+}
+
+.csgo-actor[data-tag='above2'] .csgo-c4 {
+  top: -24px;
+}
+
+.csgo-actor[data-tag='below2'] .csgo-c4 {
+  top: 70px;
+}
+
+.csgo-actor[data-tag='right-up'] .csgo-c4 {
+  left: 44px;
+  top: 0;
+  transform: none;
+}
+
+.csgo-actor[data-tag='right-down'] .csgo-c4 {
+  left: 44px;
+  top: 46px;
+  transform: none;
+}
+
+.csgo-actor[data-tag='left-up'] .csgo-c4 {
+  left: 2px;
+  top: 0;
+  transform: translateX(-100%);
+}
+
+.csgo-actor[data-tag='left-down'] .csgo-c4 {
+  left: 2px;
+  top: 46px;
+  transform: translateX(-100%);
+}
+
+.csgo-c4 em {
+  min-width: 2.2em;
+  color: #ff8a7a;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.csgo-led {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff3b30;
+  box-shadow: 0 0 5px #ff3b30;
+  animation: csgo-led 1s steps(1) infinite;
+}
+
+.csgo-actor[data-chart-cast='c4'][data-late='1'] .csgo-led {
+  animation-duration: 0.28s;
+}
+
+.csgo-actor[data-chart-cast='c4'][data-late='1'] .csgo-c4-ring {
+  animation-duration: 0.4s;
+}
+
+@keyframes csgo-led {
+  50% {
+    opacity: 0.12;
+  }
+}
+
+@keyframes csgo-c4-pulse {
+  from {
+    transform: translate(-50%, -50%) scale(0.7);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* ---------- Blast: fireball, shock ring, rays, sparks and a scorch that fades ---------- */
+.csgo-blast {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.csgo-blast > * {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.csgo-blast-core {
+  left: -50px;
+  top: -50px;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6c8 0 18%, #ffb347 38%, #ff5a1f 62%, transparent 72%);
+  opacity: 0;
+  animation: csgo-blast-core 1.1s ease-out forwards;
+}
+
+.csgo-blast-ring {
+  left: -60px;
+  top: -60px;
+  width: 120px;
+  height: 120px;
+  box-sizing: border-box;
+  border: 4px solid #ffb347;
+  border-radius: 50%;
+  opacity: 0;
+  animation: csgo-blast-ring 1.3s ease-out forwards;
+}
+
+.csgo-blast-rays {
+  left: -90px;
+  top: -90px;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#ffd36add 0 5deg, transparent 5deg 20deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 16%, #000 24%, transparent 70%);
+  mask-image: radial-gradient(circle, transparent 0 16%, #000 24%, transparent 70%);
+  opacity: 0;
+  animation: csgo-blast-rays 1.2s ease-out forwards;
+}
+
+.csgo-blast b {
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffd36a;
+  box-shadow: 0 0 4px #ff8a1f;
+  opacity: 0;
+  animation: csgo-blast-spark 1.1s ease-out forwards;
+}
+
+.csgo-blast-scorch {
+  left: -38px;
+  top: -16px;
+  width: 76px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #101820d0 0 40%, transparent 72%);
+  opacity: 0;
+  animation: csgo-blast-scorch 6s ease-out forwards;
+}
+
+@keyframes csgo-blast-core {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+@keyframes csgo-blast-ring {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes csgo-blast-rays {
+  0% {
+    transform: scale(0.3) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.4) rotate(40deg);
+    opacity: 0;
+  }
+}
+
+@keyframes csgo-blast-spark {
+  0% {
+    transform: rotate(var(--a)) translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--a)) translateX(var(--d));
+    opacity: 0;
+  }
+}
+
+@keyframes csgo-blast-scorch {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Buy wheel: a real radial of wedges, one per series ---------- */
+.csgo-radial {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.csgo-radial svg {
+  display: block;
+  overflow: visible;
+}
+
+.csgo-wedge path {
+  fill: #101820e6;
+  stroke: #e6bd68;
+  stroke-width: 1.5;
+}
+
+.csgo-wedge text {
+  fill: #f0eee7;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.csgo-wedge[data-hot='1'] path {
+  fill: #e6bd68;
+}
+
+.csgo-wedge[data-hot='1'] text {
+  fill: #101820;
+}
+
+.csgo-hub {
+  fill: #101820;
+  stroke: #e6bd68;
+  stroke-width: 2;
+}
+
+.csgo-hub-text {
+  fill: #e6bd68;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.csgo-rings {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.csgo-rings i {
+  position: absolute;
+  display: block;
+  width: 30px;
+  height: 30px;
+  box-sizing: border-box;
+  border: 2px dashed #e6bd68;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #101820,
+    inset 0 0 0 1px #101820;
+  transform: translate(-50%, -50%);
+  animation: csgo-ring-pulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes csgo-ring-pulse {
+  from {
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.15);
+  }
+}
+
+/* ---------- Bomb sites ---------- */
+.csgo-sites {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.csgo-site-tint,
+.csgo-site-chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.csgo-site-tint[data-site='A'] {
+  background: #5aa7ff0f;
+}
+
+.csgo-site-tint[data-site='B'] {
+  background: #e6bd680f;
+}
+
+.csgo-site-chip {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  background: #e6bd68;
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+  color: #101820;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.csgo-site-chip[data-planted='1'] {
+  background: #c23a3a;
+  color: #fff;
+  opacity: 1;
+  animation: csgo-site-pulse 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes csgo-site-pulse {
+  to {
+    filter: brightness(1.45);
+  }
+}
+
+/* ---------- Frontier kill-cam ---------- */
+.csgo-killcam {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.csgo-killcam svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.csgo-tracer {
+  fill: none;
+  stroke: #ffd36a;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 2 7;
+  filter: drop-shadow(0 0 2px #101820);
+  animation: csgo-tracer 0.5s linear infinite;
+}
+
+.csgo-muzzle {
+  fill: #ffe9a0;
+  stroke: #ff8a1f;
+  stroke-width: 2;
+  animation: csgo-muzzle 0.5s ease-out forwards;
+}
+
+.csgo-skull {
+  fill: #f4f1ea;
+  stroke: #101820;
+  stroke-width: 1.4;
+  animation: csgo-skull 0.4s ease-out 0.25s both;
+}
+
+.csgo-killcam-tag {
+  position: absolute;
+  padding: 1px 6px;
+  background: #101820ee;
+  border: 1px solid #e6bd68;
+  color: #f0eee7;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes csgo-tracer {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@keyframes csgo-muzzle {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@keyframes csgo-skull {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- AWP scope on zoom ---------- */
+.csgo-scope {
+  --sx: 50%;
+  --sy: 50%;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--sx) var(--sy),
+    transparent 0 52%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+}
+
+.csgo-reticle {
+  position: absolute;
+  left: var(--sx);
+  top: var(--sy);
+  overflow: visible;
+  fill: none;
+  stroke: #e6bd68;
+  stroke-width: 1.4;
+  filter: drop-shadow(0 0 1.5px #101820) drop-shadow(0 0 1px #101820);
+  transform: translate(-50%, -50%);
+}
+
+.csgo-scope[data-level='2'] .csgo-reticle {
+  transform: translate(-50%, -50%) scale(1.3);
+  stroke: #ff8a7a;
+}
+
+.csgo-dots {
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.csgo-scope-tag {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  padding: 0 5px;
+  background: #101820ee;
+  border: 1px solid #e6bd68;
+  color: #e6bd68;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+/* ---------- Tab scoreboard ---------- */
+.csgo-board {
+  position: fixed;
+  left: 50%;
+  top: 14vh;
+  z-index: 90;
+  box-sizing: border-box;
+  width: min(34rem, 94vw);
+  max-height: 72vh;
+  overflow: hidden;
+  background: #101820f4;
+  border: 2px solid #e6bd68;
+  color: #f0eee7;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 0.82rem;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.csgo-board-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  background: #e6bd68;
+  color: #101820;
+}
+
+.csgo-board-head strong {
+  letter-spacing: 0.14em;
+}
+
+.csgo-board-head span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csgo-board-row {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) 3.4rem 2rem 2rem 2rem 3.4rem 6.6rem;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-left: 3px solid transparent;
+}
+
+.csgo-board-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csgo-board-row > span:nth-child(n + 3) {
+  text-align: right;
+}
+
+.csgo-board-row > span b,
+.csgo-board-row > span small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csgo-board-row > span b {
+  color: #7dffb3;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+}
+
+.csgo-board-row > span small {
+  color: #e6bd68;
+  font-size: 0.64rem;
+  line-height: 1.1;
+}
+
+.csgo-board-cols {
+  color: #e6bd68;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+}
+
+.csgo-board-row[data-side='ct'] {
+  background: #5aa7ff24;
+  border-left-color: #5aa7ff;
+}
+
+.csgo-board-row[data-side='t'] {
+  background: #e6bd6824;
+  border-left-color: #e6bd68;
+}
+
+.csgo-board-empty {
+  padding: 0.8rem 0.6rem;
+}
+
+.csgo-board-foot {
+  padding: 0.3rem 0.6rem;
+  border-top: 1px solid #e6bd6866;
+  color: #b9c2cc;
+  font-size: 0.68rem;
+}
+
+@media (max-width: 700px) {
+  .csgo-board {
+    top: 10vh;
+    font-size: 0.74rem;
+  }
+
+  .csgo-board-row {
+    grid-template-columns: 1rem minmax(0, 1fr) 2.4rem 1.3rem 1.3rem 1.3rem 2.2rem 4.9rem;
+    gap: 0.2rem;
+    padding: 0.25rem 0.4rem;
+  }
+
+  .csgo-c4 {
+    font-size: 9px;
+  }
+}
+
+/* ---------- Reduced motion for the set pieces ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .csgo-ace-sweep[data-on='1'] i,
+  .csgo-ace-sweep[data-on='1'] b {
+    animation: none;
+    transform: translateX(27vw);
+  }
+
+  .csgo-c4-ring,
+  .csgo-led,
+  .csgo-rings i,
+  .csgo-site-chip,
+  .csgo-tracer,
+  .csgo-muzzle,
+  .csgo-skull {
+    animation: none;
+  }
+
+  .csgo-blast-core,
+  .csgo-blast-ring,
+  .csgo-blast-rays,
+  .csgo-blast b {
+    animation: none;
+    opacity: 0;
+  }
+
+  .csgo-blast-core {
+    opacity: 0.85;
+    transform: scale(0.9);
+  }
+
+  .csgo-blast-scorch {
+    animation: none;
+    opacity: 0.5;
+  }
+
+  .csgo-actor[data-chart-cast='chicken'] {
+    transition: none;
+  }
+}
+
+/* ---------- Phone drawer: Play, Scoreboard and Buy wheel on their own row ---------- */
+.csgo-drawer {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .csgo-drawer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin: 0.15rem 0 0.3rem;
+  }
+
+  .csgo-drawer button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 30px;
+    padding: 0 0.4rem;
+    background: #101820;
+    border: 1px solid #e6bd68;
+    color: #e6bd68;
+    font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* Figures glide to a new seat instead of jumping. */
+.csgo-actor:not([data-chart-cast='chicken']):not([data-chart-cast='c4']) {
+  transition: transform 420ms ease-out;
+}
+
+.csgo-jump[data-settled='1'] {
+  transition:
+    left 420ms ease-out,
+    top 420ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-actor:not([data-chart-cast='c4']),
+  .csgo-jump[data-settled='1'] {
+    transition: none;
+  }
+}
+
+/* The saved picture keeps a margin under the last footnote line, so a late chart resize never cuts it. */
+html.csgo [id$='-export'] {
+  padding-bottom: 56px !important;
+  box-sizing: border-box;
+}
+
+/* Round economy: the wedge carries the price and weapon read from the $/chip/hr table. */
+.csgo-wedge .csgo-econ {
+  fill: #e6bd68;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.csgo-wedge .csgo-tier {
+  fill: #7dffb3;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.csgo-wedge[data-hot='1'] .csgo-tier,
+.csgo-wedge[data-hot='1'] .csgo-econ {
+  fill: #101820;
+}
+
+/* Defuse kit and case notes ride on the C4 tag. */
+.csgo-c4 {
+  width: auto;
+  min-width: 70px;
+}
+
+.csgo-c4 u {
+  display: inline-block;
+  padding: 0 3px;
+  text-decoration: none;
+  font-size: 9px;
+  line-height: 13px;
+}
+
+.csgo-c4 .csgo-kit {
+  background: #2fd0e0;
+  color: #06222a;
+}
+
+.csgo-c4 .csgo-ow {
+  background: #f5d442;
+  color: #2a2200;
+}
+
+.csgo-wire {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.csgo-wire line {
+  stroke: #2fd0e0;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+  filter: drop-shadow(0 0 2px #101820);
+  animation: csgo-wire-run 0.9s linear infinite;
+}
+
+.csgo-wire circle {
+  fill: #2fd0e0;
+  stroke: #101820;
+  stroke-width: 1.5;
+}
+
+@keyframes csgo-wire-run {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.csgo-ow-rings {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.csgo-ow-rings i {
+  position: absolute;
+  display: block;
+  width: 34px;
+  height: 34px;
+  box-sizing: border-box;
+  border: 2px dashed #f5d442;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #101820;
+  transform: translate(-50%, -50%);
+}
+
+/* Molotov: amber glow behind the markers of every point the frontier dominates. */
+.csgo-behind {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.csgo-burn {
+  position: absolute;
+  inset: 0;
+  animation: csgo-burn-life 5s ease-out forwards;
+}
+
+.csgo-burn i {
+  position: absolute;
+  display: block;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd25acc 0%, #ff8a2ab3 35%, #d9381e66 62%, #d9381e00 75%);
+  transform: translate(-50%, -50%);
+  animation: csgo-burn-flicker 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes csgo-burn-flicker {
+  from {
+    transform: translate(-50%, -52%) scale(0.9);
+  }
+  to {
+    transform: translate(-50%, -48%) scale(1.12);
+  }
+}
+
+@keyframes csgo-burn-life {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-burn i,
+  .csgo-wire line {
+    animation: none;
+  }
+}
+
+/* Chart-only tools stay out of the phone drawer on pages with no chart. */
+html.csgo:not([data-csgo-chart='1']) .csgo-drawer [data-testid='csgo-board-btn'],
+html.csgo:not([data-csgo-chart='1']) .csgo-drawer [data-testid='csgo-buy-btn'],
+html.csgo:not([data-csgo-chart='1']) .csgo-drawer [data-testid='csgo-scope-btn'] {
+  display: none;
+}
+
+/* The phone chart tabs sit closer together so the third tab is whole on a 390 px screen, never cut at the edge. */
+@media (max-width: 640px) {
+  html.csgo [data-testid='mobile-chart-select'] {
+    gap: 0.5rem;
+  }
+}
+
+/* Line riders: the operators, the hen and coldzera walk the chart's own series lines. */
+.csgo-actor[data-chart-cast='chicken-line'] {
+  width: 64px;
+  height: 72px;
+}
+
+@media (max-width: 700px) {
+  .csgo-actor[data-chart-cast='chicken-line'] {
+    width: 48px;
+    height: 56px;
+  }
+}
+
+.csgo-actor[data-rail='1'][data-chart-cast]:not([data-chart-cast='c4']) {
+  transition: transform 300ms linear;
+}
+
+.csgo-actor[data-rail='1'][data-state='hop'][data-chart-cast]:not([data-chart-cast='c4']) {
+  transition: transform 640ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+.csgo-actor[data-face='-1'] > img,
+.csgo-actor[data-face='-1'] > svg {
+  scale: -1 1;
+}
+
+.csgo-actor[data-rail='1'][data-state='walk'] > img,
+.csgo-actor[data-rail='1'][data-state='walk'] > svg {
+  animation: csgo-rail-walk 540ms ease-in-out infinite;
+}
+
+.csgo-actor[data-rail='1'][data-state='hop'] > img,
+.csgo-actor[data-rail='1'][data-state='hop'] > svg {
+  animation: csgo-rail-hop 640ms ease-out;
+}
+
+@keyframes csgo-rail-walk {
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+@keyframes csgo-rail-hop {
+  45% {
+    translate: 0 -30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-actor[data-rail='1'],
+  .csgo-actor[data-rail='1'][data-state='hop'] {
+    transition: none;
+  }
+
+  .csgo-actor[data-rail='1'] > img,
+  .csgo-actor[data-rail='1'] > svg {
+    animation: none;
+  }
+}
+
+/* The operators and coldzera are full-size, fully opaque figures: about twice the hen's height, outlined so they read on any palette. */
+.csgo-actor[data-chart-cast='ct'],
+.csgo-actor[data-chart-cast='t'],
+.csgo-actor[data-chart-cast='coldzera'] {
+  width: 72px;
+  height: 128px;
+}
+
+@media (max-width: 700px) {
+  .csgo-actor[data-chart-cast='ct'],
+  .csgo-actor[data-chart-cast='t'],
+  .csgo-actor[data-chart-cast='coldzera'] {
+    width: 48px;
+    height: 96px;
+  }
+}
+
+.csgo-actor[data-chart-cast='ct'] > img,
+.csgo-actor[data-chart-cast='t'] > img,
+.csgo-actor[data-chart-cast='coldzera'] > img {
+  opacity: 1;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 0 1px #f4f7fb) drop-shadow(0 2px 3px #101820d9);
+}
+
+/* Facing: the Elite Crew art looks left, the Seal Team art looks right. The lean and the arrow on the tag say which way they walk. */
+.csgo-actor[data-chart-cast='t'][data-face='1'] > img {
+  scale: -1 1;
+}
+
+.csgo-actor[data-chart-cast='t'][data-face='-1'] > img {
+  scale: 1 1;
+}
+
+.csgo-actor[data-rail='1']:is(
+    [data-chart-cast='ct'],
+    [data-chart-cast='t'],
+    [data-chart-cast='coldzera']
+  ) {
+  perspective: 200px;
+}
+
+.csgo-actor[data-rail='1'][data-face='1']:is(
+    [data-chart-cast='ct'],
+    [data-chart-cast='t'],
+    [data-chart-cast='coldzera']
+  )
+  > img {
+  rotate: y -46deg;
+}
+
+.csgo-actor[data-rail='1'][data-face='-1']:is(
+    [data-chart-cast='ct'],
+    [data-chart-cast='t'],
+    [data-chart-cast='coldzera']
+  )
+  > img {
+  rotate: y 46deg;
+}
+
+.csgo-actor[data-rail='1'][data-face='1'] .csgo-nametag::after {
+  content: ' \25B6';
+  font-size: 8px;
+}
+
+.csgo-actor[data-rail='1'][data-face='-1'] .csgo-nametag::before {
+  content: '\25C0 ';
+  font-size: 8px;
+}
+
+.csgo-jump {
+  z-index: 3;
+  width: 72px;
+  height: 128px;
+}
+
+.csgo-jump img {
+  filter: drop-shadow(0 0 1px #f4f7fb) drop-shadow(0 2px 3px #101820d9);
+}
+
+@media (max-width: 700px) {
+  .csgo-jump {
+    width: 48px;
+    height: 96px;
+  }
+}
+
+/* The side switch keeps all four buttons whole; the action strip gives way before it does. */
+.csgo-theme-banner[data-compact='true'] .csgo-side-row {
+  flex: none;
+  overflow: visible;
+  max-width: none;
+  min-width: max-content;
+}
+
+.csgo-theme-banner[data-compact='true'] .csgo-line-stack:not(:empty) {
+  flex: 1 1 0;
+}
+
+@media (min-width: 701px) {
+  .csgo-theme-banner[data-compact='true']
+    :is(.csgo-banner-actions > button, .csgo-side-row button, .csgo-banner-audio button) {
+    padding-inline: 0.55rem;
+    letter-spacing: 0.03em;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1180px) {
+  .csgo-theme-banner[data-compact='true']
+    :is(.csgo-banner-actions > button, .csgo-side-row button) {
+    padding-inline: 0.4rem;
+    font-size: 0.7rem;
+    min-width: 0;
+  }
+
+  .csgo-theme-banner[data-compact='true'] .csgo-banner-top img {
+    width: 4.6rem;
+  }
+}
+
+/* ---------- Armor read on the Tab board ---------- */
+.csgo-board-row > span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.csgo-board-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csgo-armor {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  font-style: normal;
+}
+
+.csgo-armor[data-armor='full'] {
+  color: #7dffb3;
+}
+
+.csgo-armor[data-armor='kevlar'] {
+  color: #8ec4ff;
+}
+
+.csgo-armor[data-armor='none'] {
+  color: #de4b4b;
+}
+
+.csgo-armor-icon {
+  display: inline-flex;
+}
+
+.csgo-armor u {
+  margin-left: 2px;
+  font-size: 0.62rem;
+  text-decoration: none;
+}
+
+.csgo-armor[data-armor='none'] u::before {
+  content: '\2715 ';
+}
+
+.csgo-board-armor {
+  color: #7dffb3;
+  white-space: normal;
+}
+
+/* ---------- AWP drop and Zeus arc ---------- */
+.csgo-awp {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px #f4f7fb) drop-shadow(0 1px 2px #101820);
+}
+
+.csgo-awp svg,
+.csgo-awp img {
+  display: block;
+}
+
+.csgo-moment-tag {
+  position: absolute;
+  z-index: 10;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid #e6bd68;
+  background: #101820f2;
+  color: #f4f7fb;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: csgo-moment-in 0.25s ease-out;
+}
+
+.csgo-moment-tag.csgo-awp-tag {
+  border-color: #8ec4ff;
+}
+
+.csgo-moment-tag.csgo-zeus-tag {
+  border-color: #2fd0e0;
+  color: #f5d442;
+}
+
+@keyframes csgo-moment-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.csgo-zeus {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.csgo-zeus polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.csgo-zeus-glow {
+  stroke: #2fd0e0;
+  stroke-width: 6;
+  stroke-opacity: 0.45;
+}
+
+.csgo-zeus-core {
+  stroke: #f5d442;
+  stroke-width: 2.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-zeus {
+    animation: csgo-zeus-flicker 0.5s steps(2, jump-none) 4;
+  }
+
+  .csgo-actor[data-toss='1'] img {
+    animation: csgo-toss 0.6s ease-out;
+  }
+
+  .csgo-actor[data-zap='1'] img {
+    animation: csgo-zap 0.4s linear 3;
+  }
+}
+
+@keyframes csgo-zeus-flicker {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes csgo-toss {
+  0% {
+    transform: rotate(0);
+  }
+  40% {
+    transform: rotate(-9deg) translateY(-3px);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes csgo-zap {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 700px) {
+  .csgo-moment-tag {
+    font-size: 10px;
+    letter-spacing: 0.02em;
+  }
+}
+
+.csgo-moment-fig {
+  position: absolute;
+  z-index: 6;
+  width: 26px;
+  height: 52px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #101820);
+  animation: csgo-moment-in 0.25s ease-out;
+}
+
+.csgo-moment-fig.csgo-moment-icon,
+.csgo-moment-fig.csgo-defuser,
+.csgo-moment-fig.csgo-duel-ct,
+.csgo-moment-fig.csgo-duel-t {
+  z-index: 9;
+}
+
+.csgo-moment-fig.csgo-defuser,
+.csgo-moment-fig.csgo-duel-ct,
+.csgo-moment-fig.csgo-duel-t {
+  filter: drop-shadow(0 0 2px #e6bd68) drop-shadow(0 1px 2px #101820);
+}
+
+.csgo-moment-fig.csgo-moment-icon {
+  filter: drop-shadow(0 1px 2px #101820);
+}
+
+.csgo-moment-fig.csgo-moment-icon img {
+  object-position: center;
+}
+
+/* The defuser kneels at the planted C4; the duel pair lean at each other along the frontier line. */
+.csgo-moment-fig.csgo-defuser {
+  transform: scaleY(0.82);
+  transform-origin: 50% 100%;
+}
+
+.csgo-moment-fig.csgo-duel-ct {
+  transform: rotate(7deg);
+  transform-origin: 50% 100%;
+}
+
+.csgo-moment-fig.csgo-duel-t {
+  transform: rotate(-7deg);
+  transform-origin: 50% 100%;
+}
+
+.csgo-moment-ring {
+  position: absolute;
+  z-index: 7;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #e6bd68;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #101820;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: csgo-moment-in 0.25s ease-out;
+}
+
+.csgo-moment-flame {
+  position: absolute;
+  z-index: 5;
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd25aee 0%, #ff8a2acc 38%, #d9381e88 64%, #d9381e00 78%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: csgo-burn-flicker 0.32s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-moment-flame {
+    animation: none;
+  }
+}
+
+.csgo-moment-tag.csgo-olof-tag::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 14px;
+  margin-right: 5px;
+  vertical-align: -2px;
+  background: url('/decorative/csgo/molotov-icon.svg') center / contain no-repeat;
+}
+
+/* Plates that carry a play's numbers wrap to a second line instead of dropping them. */
+@media (max-width: 700px) {
+  .csgo-moment-tag.csgo-wrap {
+    width: max-content;
+    max-width: min(240px, 100%);
+    white-space: normal;
+  }
+}
+
+.csgo-moment-fig img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-zeus-fig img {
+    animation: csgo-zap 0.4s linear 6;
+  }
+}
+
+.csgo-eco-tag {
+  position: absolute;
+  z-index: 5;
+  max-width: calc(100% - 24px);
+  padding: 3px 8px;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+  color: #f4f7fb;
+  background: #101820e6;
+  border: 1px solid #e6bd68;
+  pointer-events: none;
+}
+
+/* A redraw hides the riders for a moment; they come back already seated on a line the chart shows. */
+html[data-csgo-reseat='1'] .csgo-actor[data-chart-cast='ct'],
+html[data-csgo-reseat='1'] .csgo-actor[data-chart-cast='t'],
+html[data-csgo-reseat='1'] .csgo-actor[data-chart-cast='coldzera'],
+html[data-csgo-reseat='1'] .csgo-actor[data-chart-cast='chicken-line'],
+html[data-csgo-reseat='1'] .csgo-jump {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+/* The call lives in the chart's own layer: it is clipped to the plot and scrolls with it. */
+.csgo-cast-layer > .csgo-win-card {
+  position: absolute;
+  z-index: 6;
+  align-items: flex-start;
+  padding-top: 8px;
+  box-sizing: border-box;
+}
+
+/* The round call is a plate: dark ground, red rule, light red letters, held at full strength then faded. */
+.csgo-win-card > span {
+  padding: 0.12em 0.55em 0.12em 0.67em;
+  border: 1px solid #de4b4b;
+  border-radius: 3px;
+  background: #101820f5;
+  color: #ff9a9a;
+  line-height: 1.15;
+  text-shadow: none;
+}
+
+.csgo-win-card[data-on='1'] {
+  animation-name: csgo-call;
+}
+
+@keyframes csgo-call {
+  0% {
+    opacity: 0;
+  }
+
+  6% {
+    opacity: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- C4 model, defuse kit, StatTrak, MVP star, round-end captions ---------- */
+
+.csgo-c4 .csgo-c4-model,
+.csgo-c4 .csgo-kit-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: -3px 0;
+  flex: none;
+  pointer-events: none;
+  opacity: 1;
+}
+
+.csgo-c4 .csgo-kit {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.csgo-c4 .csgo-kit .csgo-kit-icon {
+  margin: -6px 0;
+}
+
+.csgo-c4 .csgo-kit.csgo-kit {
+  background: #0b2a33;
+  color: #7fe6f2;
+  box-shadow: inset 0 0 0 1px #2fd0e0;
+}
+
+.csgo-c4 .csgo-st {
+  background: #cf6a32;
+  color: #fff4e8;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.csgo-mvp {
+  position: absolute;
+  z-index: 7;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  opacity: 1;
+  filter: drop-shadow(0 0 8px #f2c14eaa);
+  animation: csgo-mvp-in 0.4s ease-out;
+}
+
+.csgo-mvp img {
+  display: block;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+}
+
+@keyframes csgo-mvp-in {
+  from {
+    transform: scale(0.4) rotate(-40deg);
+    opacity: 0.2;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.csgo-mvp-tag {
+  border-color: #f2c14e;
+  color: #f2c14e;
+}
+
+.csgo-ninja-tag,
+.csgo-clutch-tag {
+  border-color: #e6bd68;
+}
+
+.csgo-olof-tag {
+  border-color: #ff8a3a;
+  color: #ffb070;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csgo-mvp {
+    animation: none;
+  }
+}
+
+/* ---------- Plays: knife round, buy banner, Rush B, wallbang, noscope, door, ACE, blinded ---------- */
+.csgo-moment-tag.csgo-iconed {
+  line-height: 14px;
+}
+
+.csgo-moment-tag > span {
+  vertical-align: middle;
+}
+
+.csgo-plate-icon {
+  display: inline-block;
+  flex: none;
+  max-width: none;
+  margin: -6px 6px -6px 0;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.csgo-plate-icon[data-dim='1'] {
+  opacity: 0.38;
+}
+
+.csgo-knife-tag {
+  border-color: #dfe6ee;
+}
+
+.csgo-eco-banner {
+  border-color: #e6bd68;
+}
+
+.csgo-rush-tag {
+  border-color: #ff8a2a;
+  color: #ffb070;
+}
+
+.csgo-wallbang-tag {
+  border-color: #f2c14e;
+}
+
+.csgo-noscope-tag {
+  border-color: #8ec4ff;
+}
+
+.csgo-door-tag {
+  border-color: #c9a36a;
+}
+
+.csgo-ace-tag {
+  border-color: #f2c14e;
+  color: #f2c14e;
+}
+
+.csgo-blind-tag {
+  border-color: #f4f7fb;
+}
+
+.csgo-moment-fig.csgo-knife-blade {
+  filter: drop-shadow(0 0 3px #101820) drop-shadow(0 1px 2px #101820);
+}
+
+.csgo-moment-fig.csgo-knife-blade[data-flip='0'] {
+  transform: rotate(-24deg);
+}
+
+.csgo-moment-fig.csgo-knife-blade[data-flip='1'] {
+  transform: scaleX(-1) rotate(-24deg);
+}
+
+.csgo-moment-fig[data-winner='1'] {
+  filter: drop-shadow(0 0 4px #f2c14e) drop-shadow(0 1px 2px #101820);
+}
+
+.csgo-moment-fig[data-winner='0'] {
+  filter: grayscale(0.6) drop-shadow(0 1px 2px #101820);
+}
+
+.csgo-moment-fig.csgo-rush-runner {
+  filter: drop-shadow(0 0 3px #ff8a2a) drop-shadow(0 1px 2px #101820);
+}
+
+.csgo-wallbang-tracer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.csgo-wallbang-tracer .csgo-tracer {
+  stroke: #ffd36a;
+}
+
+.csgo-wallbang-tracer .csgo-hole {
+  fill: #101820;
+  stroke: #ffd36a;
+  stroke-width: 2;
+}
+
+.csgo-moment-fig.csgo-door {
+  filter: drop-shadow(0 0 2px #101820) drop-shadow(0 1px 3px #101820);
+}
+
+.csgo-moment-fig.csgo-door img {
+  object-fit: cover;
+  object-position: center;
+  border: 1px solid #c9a36a;
+  box-sizing: border-box;
+}
+
+.csgo-moment-fig.csgo-stuck {
+  z-index: 8;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .csgo-moment-fig.csgo-stuck {
+    animation: csgo-stuck 0.16s linear 8;
+  }
+}
+
+@keyframes csgo-stuck {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+
+  25% {
+    translate: -3px 0;
+  }
+
+  75% {
+    translate: 3px 0;
+  }
+}
+
+.csgo-moment-fig.csgo-blinded img {
+  filter: brightness(2.1) contrast(0.8);
+}
+
+.csgo-board-row > span.csgo-board-ace {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  overflow: visible;
+  text-align: left;
+  white-space: normal;
+}
+
+.csgo-board-row > span.csgo-board-ace b {
+  display: inline-block;
+  color: #f2c14e;
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+}
+
+.csgo-board-row > span.csgo-board-ace img {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+
+.csgo-board-row > span.csgo-board-ace small {
+  display: inline-block;
+  color: #b9c2cc;
+  white-space: normal;
+}
+
+@media (forced-colors: active) {
+  .csgo-play {
+    display: none;
+  }
+}
+
+/* The radio line takes its room before the first line arrives, so the actions row does not slide. */
+@media (min-width: 701px) {
+  .csgo-theme-banner[data-compact='true'] .csgo-line-stack,
+  .csgo-theme-banner[data-compact='true'] .csgo-line-stack:not(:empty) {
+    min-width: 9rem;
+  }
+}
+
+/* ---------- Banner logo and map label at the base theme's size on every route ---------- */
+html.csgo .csgo-theme-banner .csgo-banner-top img {
+  width: clamp(10rem, 22vw, 15rem);
+  max-width: none;
+  height: auto;
+  aspect-ratio: 243 / 69;
+  flex: none;
+}
+
+.csgo-map-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+html.csgo .csgo-theme-banner[data-compact='true'] .csgo-banner-top {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 700px) {
+  html.csgo
+    [data-testid='csgo-theme-banner']
+    .csgo-theme-banner[data-compact='true']
+    .csgo-banner-top {
+    display: flex;
+    order: -1;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    align-items: center;
+    padding-block: 0.25rem;
+  }
+
+  html.csgo .csgo-theme-banner[data-compact='true'] .csgo-brand-copy {
+    display: none;
+  }
+}
+
+/* The C4 chip, with its kit and StatTrak values, stays readable above the rifle and the lightning. */
+.csgo-actor[data-chart-cast='c4'] {
+  z-index: 8;
+}
+
+/* On a phone the MVP plate wraps narrow, so it can sit beside its star and never over it. */
+@media (max-width: 700px) {
+  .csgo-moment-tag.csgo-mvp-tag.csgo-wrap {
+    max-width: min(168px, 100%);
+  }
+}
+
+/* ---------- Moment art at reading size, captions at reading size ---------- */
+.csgo-moment-tag {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.csgo-moment-tag.csgo-iconed {
+  line-height: 18px;
+}
+
+@media (max-width: 700px) {
+  .csgo-moment-tag {
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.02em;
+  }
+
+  .csgo-moment-tag.csgo-iconed {
+    line-height: 16px;
+  }
+}
+
+/* Figures grow from their feet, so the point they stand on stays where it was. */
+[data-testid='csgo-knife-ct'],
+[data-testid='csgo-knife-t'],
+[data-testid='csgo-door-ct'],
+.csgo-rush-runner,
+.csgo-moment-fig.csgo-blinded {
+  transform-origin: 50% 100%;
+}
+
+[data-testid='csgo-knife-ct'],
+[data-testid='csgo-knife-t'] {
+  scale: 1.4;
+}
+
+[data-testid='csgo-knife'] {
+  scale: 1.4;
+}
+
+[data-testid='csgo-door-ct'] {
+  scale: 1.3;
+}
+
+[data-testid='csgo-door'] {
+  scale: 1.1;
+  transform-origin: 50% 100%;
+}
+
+.csgo-rush-runner {
+  scale: 1.5;
+}
+
+.csgo-moment-fig.csgo-blinded {
+  scale: 1.5;
+}
+
+[data-testid='csgo-wallbang-icon'] {
+  scale: 3.4;
+}
+
+.csgo-mvp {
+  scale: 2.9;
+}
+
+.csgo-eco-banner .csgo-plate-icon {
+  zoom: 1.7;
+}
+
+.csgo-ace-tag .csgo-plate-icon,
+.csgo-zero-tag .csgo-plate-icon {
+  zoom: 3.5;
+}
+
+@media (max-width: 700px) {
+  [data-testid='csgo-knife-ct'],
+  [data-testid='csgo-knife-t'],
+  [data-testid='csgo-door-ct'],
+  [data-testid='csgo-door'],
+  [data-testid='csgo-knife'],
+  .csgo-rush-runner,
+  .csgo-moment-fig.csgo-blinded {
+    scale: 1;
+  }
+
+  [data-testid='csgo-wallbang-icon'] {
+    scale: 2.3;
+  }
+
+  .csgo-mvp {
+    scale: 1.9;
+  }
+
+  .csgo-eco-banner .csgo-plate-icon {
+    zoom: 1.1;
+  }
+
+  .csgo-ace-tag .csgo-plate-icon,
+  .csgo-zero-tag .csgo-plate-icon {
+    zoom: 2.4;
+  }
+}
+
+/* Plates with large icons wrap inside the plot instead of running past its edge. */
+.csgo-moment-tag.csgo-ace-tag,
+.csgo-moment-tag.csgo-zero-tag,
+.csgo-moment-tag.csgo-eco-banner {
+  width: max-content;
+  max-width: min(100%, 560px);
+  white-space: normal;
+}
+
+.csgo-ace-tag .csgo-plate-icon,
+.csgo-zero-tag .csgo-plate-icon,
+.csgo-eco-banner .csgo-plate-icon {
+  margin: 2px 6px 2px 0;
+}
+
+@media (max-width: 700px) {
+  .csgo-moment-tag.csgo-ace-tag,
+  .csgo-moment-tag.csgo-zero-tag,
+  .csgo-moment-tag.csgo-eco-banner {
+    max-width: min(240px, 100%);
+  }
+}
+
+/* ---------- Moments as characters and props on the data ---------- */
+.csgo-cast-layer[data-moment='noscope'] > .csgo-scope {
+  display: none;
+}
+
+/* Sizes come from the script now: the figures and props are laid out at their painted size. */
+[data-testid='csgo-door'],
+.csgo-moment-fig.csgo-blinded,
+.csgo-mvp {
+  scale: 1;
+}
+
+.csgo-moment-fig.csgo-defuser {
+  transform: scaleY(0.92);
+}
+
+.csgo-moment-fig.csgo-door {
+  overflow: visible;
+}
+
+.csgo-moment-fig.csgo-door img.csgo-door-ct-img {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 1;
+  width: auto;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  object-position: top;
+  transform: translateX(-50%);
+}
+
+.csgo-moment-fig.csgo-door img.csgo-door-panel {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 100%;
+  height: 48%;
+  border: 2px solid #c9a36a;
+  object-fit: cover;
+  object-position: center;
+}
+
+.csgo-moment-fig.csgo-noscope-awp {
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: #101820d0;
+}
+
+.csgo-moment-fig.csgo-noscope-awp img {
+  object-position: center;
+}
+
+.csgo-moment-fig.csgo-noscope-kill,
+.csgo-moment-fig.csgo-ace-kill {
+  box-sizing: border-box;
+  padding: 4px;
+  border: 1px solid #e6bd68;
+  border-radius: 50%;
+  background: #101820e6;
+}
+
+.csgo-moment-fig.csgo-noscope-kill img,
+.csgo-moment-fig.csgo-ace-kill img {
+  object-position: center;
+}
+
+/* The buy-round props: the pistol on the cheapest run, the AWP on the dearest, each with its own price. */
+.csgo-moment-fig.csgo-eco-prop {
+  filter: none;
+}
+
+.csgo-moment-fig.csgo-eco-prop img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--prop-h, 44px);
+  padding: 5px 8px;
+  border: 1px solid #e6bd68;
+  border-radius: 3px;
+  background: #101820e6;
+  object-fit: contain;
+  object-position: center;
+}
+
+.csgo-prop-price {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  padding: 0 6px;
+  background: #101820f2;
+  color: #f2c14e;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 14px;
+  line-height: 18px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* The MVP's player card: portrait, Valve star and the point's own value. */
+.csgo-mvp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  padding: 4px 10px 4px 4px;
+  border: 2px solid #f2c14e;
+  background: #101820f2;
+  z-index: 9;
+}
+
+.csgo-mvp .csgo-mvp-face {
+  display: block;
+  flex: none;
+  width: 48px;
+  height: 72px;
+  object-fit: cover;
+  object-position: top;
+}
+
+.csgo-mvp .csgo-mvp-star {
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.csgo-mvp .csgo-mvp-value {
+  color: #f2c14e;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+/* The C4's timer on a defuse. */
+.csgo-moment-fig.csgo-scene-timer {
+  z-index: 10;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  padding: 2px 8px;
+  border: 2px solid #de4b4b;
+  background: #101820f2;
+  color: #ff5a4a;
+  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  line-height: 26px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* The flash whites out the plot only and fades in inside a fifth of a second. */
+.csgo-flash[data-on='1'] {
+  animation: csgo-flash-plot 1.6s ease-out forwards;
+}
+
+@keyframes csgo-flash-plot {
+  0% {
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 0.94;
+  }
+
+  45% {
+    opacity: 0.94;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .csgo-prop-price {
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .csgo-mvp .csgo-mvp-face {
+    width: 36px;
+    height: 56px;
+  }
+
+  .csgo-mvp .csgo-mvp-star {
+    width: 34px;
+    height: 34px;
+  }
+
+  .csgo-mvp .csgo-mvp-value {
+    font-size: 16px;
+  }
+
+  .csgo-moment-fig.csgo-scene-timer {
+    font-size: 16px;
+    line-height: 20px;
+  }
+}
+
+/* The buy banner reads in order: the buy menu's icons on the first line, the words on the next. */
+.csgo-moment-tag.csgo-eco-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.csgo-eco-banner > span {
+  flex: 1 0 100%;
+}
+
+@media (max-width: 700px) {
+  .csgo-eco-banner > span {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* ---------- Scoreboard: skill-group emblems, Dragon Lore and the capsule ---------- */
+.csgo-skill {
+  display: inline-block;
+  flex: none;
+  width: 60px;
+  height: 24px;
+  background: url('/decorative/csgo/skill-groups.webp') 0 calc(var(--rank, 0) * -24px) / 60px 432px
+    no-repeat;
+}
+
+.csgo-board-skin {
+  display: block;
+  flex: none;
+  width: 64px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.csgo-board-head .csgo-board-capsule {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.csgo-board-capsule img {
+  display: block;
+  width: 32px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.csgo-board {
+  width: min(40rem, 94vw);
+}
+
+.csgo-board-row > span:nth-child(2) {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .csgo-board {
+    width: min(34rem, 96vw);
+  }
+
+  .csgo-board-row > span:nth-child(2) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+  }
+
+  .csgo-board-row > span:nth-child(2) .csgo-skill {
+    order: 2;
+  }
+
+  .csgo-board-row > span:nth-child(2) .csgo-board-skin {
+    order: 3;
+  }
+}
+
+/* Phone scoreboard: all nine ranked rows and the footer sit whole inside the screen. The board starts near the top and may
+   take the whole screen height; no text is made smaller to get there. */
+@media (max-width: 700px) {
+  .csgo-board {
+    top: 0.5rem;
+    max-height: calc(100vh - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+}
+
+/* The banner's buttons are sized by text set in the display font, and the stand-in face that shows until the font
+   arrives differs from it by one to three pixels per button. A floor at the wider of the two widths keeps each button
+   the same size through the swap, so the wrapping rows do not reflow. Chinese labels never swap, so they keep their
+   natural widths. */
+.csgo-theme-banner button[data-testid='csgo-side-ct'] {
+  min-width: 50.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-side-t'] {
+  min-width: 40.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-side-night'] {
+  min-width: 75.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-side-day'] {
+  min-width: 60.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-map-dust-ii'] {
+  min-width: 70px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-map-mirage'] {
+  min-width: 73.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-map-inferno'] {
+  min-width: 80px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-map-nuke'] {
+  min-width: 57.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-map-overpass'] {
+  min-width: 93.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-play'] {
+  min-width: 137px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-jump-btn'] {
+  min-width: 104.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-radio'] {
+  min-width: 72.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-defuse-btn'] {
+  min-width: 47.5px;
+}
+
+.csgo-theme-banner button[data-testid='csgo-loadout'] {
+  min-width: 96px;
+}
+
+html.csgo:has(header a[hreflang='en'])
+  :is(
+    button[data-testid='csgo-side-ct'],
+    button[data-testid='csgo-side-t'],
+    button[data-testid='csgo-side-night'],
+    button[data-testid='csgo-side-day'],
+    button[data-testid='csgo-play'],
+    button[data-testid='csgo-jump-btn'],
+    button[data-testid='csgo-radio'],
+    button[data-testid='csgo-loadout']
+  ) {
+  min-width: 0;
 }
