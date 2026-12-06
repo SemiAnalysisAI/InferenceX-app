@@ -449,13 +449,13 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
     expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 34413290524))).toEqual([8]);
   });
   it.each([null, 'mixed'])(
-    'does not inherit across an incomplete or mixed image within a topology: %s',
+    'stops at an incomplete image but inherits past a mixed image within a topology: %s',
     async (image) => {
       await addRun(12, { append: true });
       await addPoint(8, 12, 2, 300, { image });
       if (image === 'mixed') await addPoint(9, 12, 2, 400);
       expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 12))).toEqual(
-        image === null ? [8] : [8, 9],
+        image === null ? [8] : [2, 4, 5, 6, 7, 8, 9],
       );
     },
   );
