@@ -30,21 +30,24 @@ export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
 export type CurveLineImages = ReadonlyMap<string, string>;
 
 /**
- * The image of each line one run contributes to a curve, or null when a line has a
- * missing or second image. Lines split one curve by AGG/disagg and offload, as
- * InferenceX's append-only check does. Mirrors `line_images` in
- * packages/db/src/queries/benchmarks.ts.
+ * The image of each line one run contributes to a curve, or null when a row has no
+ * image. Lines split one curve by AGG/disagg and offload, as InferenceX's append-only
+ * check does. A line that already mixes images within the run is left out: it pins no
+ * image, so it neither blocks nor constrains an append-only chain. Mirrors
+ * `line_images` in packages/db/migrations/030_append_only_mixed_image_lines.sql.
  */
 export function curveLineImages(
   rows: readonly (BenchmarkCurveInput & { image?: string | null })[],
 ): CurveLineImages | null {
-  const images = new Map<string, string>();
+  const images = new Map<string, Set<string>>();
   for (const row of rows) {
+    if (typeof row.image !== 'string') return null;
     const line = JSON.stringify([row.disagg, row.offload_mode ?? 'off']);
-    if (typeof row.image !== 'string' || (images.get(line) ?? row.image) !== row.image) return null;
-    images.set(line, row.image);
+    images.set(line, (images.get(line) ?? new Set()).add(row.image));
   }
-  return images;
+  return new Map(
+    [...images].filter(([, set]) => set.size === 1).map(([line, set]) => [line, [...set][0]]),
+  );
 }
 
 /**
