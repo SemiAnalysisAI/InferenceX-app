@@ -391,6 +391,21 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
     expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 14))).toEqual([16, 17]);
     await expectSameCurve('an AGG image change stops the mixed-image chain');
   });
+  it('extends a run whose line mixes images, still checking its single-image lines', async () => {
+    await addRun(12);
+    await addPoint(8, 12, 2, 352, { image: 'disagg:old' });
+    await addPoint(9, 12, 2, 2884, { image: 'disagg:d' });
+    await addPoint(10, 12, 1, 1, { image: 'agg:a' });
+    await addRun(13, { append: true });
+    await addPoint(11, 13, 2, 4096, { image: 'disagg:d' });
+    expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 13))).toEqual([8, 9, 10, 11]);
+    await expectSameCurve('append-only run extends a run whose disagg line mixes images');
+
+    await addRun(14, { append: true });
+    await addPoint(12, 14, 1, 16, { image: 'agg:b' });
+    expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 14))).toEqual([11, 12]);
+    await expectSameCurve('an AGG image change still stops the chain at the mixed run');
+  });
   it('checks each older run against every topology image already in the chain', async () => {
     await addRun(12);
     await addPoint(8, 12, 1, 1, { image: 'agg:y' });

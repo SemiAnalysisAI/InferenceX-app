@@ -139,7 +139,8 @@ interface RecursiveBenchmarkPlan {
 
 // An AgentX curve spans AGG/disagg and offload lines that may run different images, so
 // append-only runs inherit only while every shared line keeps its image, as InferenceX's
-// append-only check requires. `line_images` is NULL when a line has a missing or second
+// append-only check requires. `line_images` is NULL when a row has no image; a line that
+// mixes images within one run is left out of it and pins no image.
 function curveRunBase(modelKeys: string[], runLineFilter: SqlPiece): SqlPiece {
   return sqlPiece`
     ranked_runs AS (
