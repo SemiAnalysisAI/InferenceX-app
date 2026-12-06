@@ -163,18 +163,11 @@ describe('landing model curation', () => {
       cy.visit(prefix || '/');
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
         cy.get('[data-testid^="compare-agentx-model-"]').should(($links) => {
-          expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq(
-            ['deepseek-v41-flash', 'kimi-k31-pro'].map(
-              (slug) => `${prefix}/infx/inference/${slug}`,
-            ),
-          );
+          expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq([
+            `${prefix}/infx/inference/deepseek-v41-flash`,
+          ]);
         });
-        cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]')
-          .should('contain.text', 'Kimi K3.1 Pro')
-          .and('contain.text', 'AgentX')
-          .and('contain.text', prefix ? '查看结果' : 'View results')
-          .find('img')
-          .should('have.attr', 'src', '/logos/kimi-color.svg');
+        cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]').should('not.exist');
         cy.get('[data-new-badge="agentx-ledger"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-muse-spark-open"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-kimi-k3"]').should('not.exist');
@@ -277,6 +270,12 @@ describe('landing model curation', () => {
         cy.get('[data-testid="landing-rubin-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-jalapeno-results-link"]').should('not.exist');
         cy.get('[data-testid^="compare-agentx-model-"]').should('have.length', 9);
+        cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]')
+          .should('contain.text', 'Kimi K3.1 Pro')
+          .and('contain.text', 'AgentX')
+          .and('contain.text', prefix ? '查看结果' : 'View results')
+          .find('img')
+          .should('have.attr', 'src', '/logos/kimi-color.svg');
         for (const slug of [
           'kimi-k31-pro',
           'muse-spark-open',
@@ -294,8 +293,8 @@ describe('landing model curation', () => {
       });
     });
 
-    it(`opens Kimi K3.1 Pro AgentX results from ${prefix || '/'} and retains them on reload`, () => {
-      cy.visit(prefix || '/');
+    it(`opens Kimi K3.1 Pro AgentX results from ${prefix}/compare and retains them on reload`, () => {
+      cy.visit(`${prefix}/compare`);
       cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]').click();
       cy.location('pathname').should('eq', `${prefix}/infx/inference/kimi-k31-pro`);
       cy.get('[data-testid="model-selector"]')
