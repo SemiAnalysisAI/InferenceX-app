@@ -14,8 +14,11 @@ import {
   defaultSizingRow,
   formatGain,
   formatGpuCount,
+  formatTokPerMw,
+  formatTokPerMwTick,
   parseSizingAt,
   parseSizingHeadroom,
+  parseSizingMetric,
   resolveSizingAt,
   SIZING_CURVE_MARKS,
   SIZING_HEADROOM_MAX,
@@ -23,6 +26,8 @@ import {
   sizedGpusPerGw,
   sizingCurve,
   sizingOmittedLabels,
+  sortSizingRows,
+  type SizingMetric,
   type SizingRow,
 } from '@/lib/power/gw-sizing';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
@@ -67,6 +72,26 @@ export const SIZING_STRINGS = {
       `${label}: P90 ${pct}% of rating, ${gain} GPUs per GW (${from} to ${to}).`,
     footer: (at: number) =>
       `Source: SemiAnalysis InferenceX PowerX. P90 = 90th percentile of measured GPU power per GPU across the deployment over the serving window, read at ${at} tok/s/user along each GPU's optimal points. GPU power only; servers, network and cooling excluded. Not a recommendation to oversubscribe without power capping and peak management.`,
+
+    show: 'Show',
+    showGpus: 'GPUs per GW',
+    showTput: 'Tokens per MW',
+    headlineTput: (lo: string, hi: string, at: number) =>
+      lo === hi
+        ? `Sized to measured power, a megawatt of GPU power serves ${hi} tok/s at ${at} tok/s/user`
+        : `Sized to measured power, a megawatt of GPU power serves ${lo} to ${hi} tok/s at ${at} tok/s/user`,
+    barsTitleTput: (h: number) =>
+      `Token throughput per MW, sized at measured P90 power + ${h}% headroom`,
+    pickTput: 'Ticks mark sizing at the rating. Click a bar to follow that GPU on the right.',
+    barsAxisTput: 'Total tok/s per MW of GPU power',
+    ratingTick: (value: string, gain: string) => `rating ${value} · ${gain}`,
+    noTput: 'no throughput',
+    curveTitleTput: (label: string) => `${label}: tokens per MW by headroom`,
+    curveYTput: (label: string) => `${label} total tok/s per MW of GPU power`,
+    rowTput: (label: string, sized: string, rating: string, gain: string) =>
+      `${label}: ${sized} tok/s per MW sized to measured power, ${rating} at the rating (${gain}).`,
+    footerTput: (at: number) =>
+      ` Tokens per MW = total (input + output) tok/s per GPU at ${at} tok/s/user × GPUs per MW of GPU power.`,
   },
   zh: {
     headline: (lo: string, hi: string) =>
@@ -103,6 +128,25 @@ export const SIZING_STRINGS = {
       `${label}：P90 为额定值的 ${pct}%，每 GW GPU 数 ${gain}（${from} 至 ${to}）。`,
     footer: (at: number) =>
       `来源：SemiAnalysis InferenceX PowerX。P90 = 部署在服务窗口内每 GPU 实测功耗的第 90 百分位，沿各 GPU 最优点在 ${at} tok/s/user 处读取。仅 GPU 功耗，不含服务器、网络与散热。不构成在无功率封顶与峰值管理时超额配置的建议。`,
+
+    show: '显示',
+    showGpus: '每 GW GPU 数',
+    showTput: '每 MW token 数',
+    headlineTput: (lo: string, hi: string, at: number) =>
+      lo === hi
+        ? `按实测功耗规划，每兆瓦 GPU 功耗在 ${at} tok/s/user 下可提供 ${hi} tok/s`
+        : `按实测功耗规划，每兆瓦 GPU 功耗在 ${at} tok/s/user 下可提供 ${lo} 至 ${hi} tok/s`,
+    barsTitleTput: (h: number) => `每 MW token 吞吐量，按实测 P90 功耗 + ${h}% 余量规划`,
+    pickTput: '刻度线为按额定值规划的结果。点击横条，在右侧查看该 GPU。',
+    barsAxisTput: '每兆瓦 GPU 功耗的总 tok/s',
+    ratingTick: (value: string, gain: string) => `额定值 ${value} · ${gain}`,
+    noTput: '无吞吐量数据',
+    curveTitleTput: (label: string) => `${label}：不同余量下的每 MW token 数`,
+    curveYTput: (label: string) => `${label} 每兆瓦 GPU 功耗的总 tok/s`,
+    rowTput: (label: string, sized: string, rating: string, gain: string) =>
+      `${label}：按实测功耗规划每 MW ${sized} tok/s，按额定值规划 ${rating}（${gain}）。`,
+    footerTput: (at: number) =>
+      `每 MW token 数 = 在 ${at} tok/s/user 下每 GPU 的总（输入 + 输出）tok/s × 每兆瓦 GPU 功耗可容纳的 GPU 数。`,
   },
 } as const;
 
@@ -162,6 +206,24 @@ export function sizingHeadline(rows: readonly SizingRow[], headroom: number, t: 
       headroom,
     );
   return t.headline(`${lo}%`, `${hi}%`);
+}
+
+/** The throughput headline over the official rows (all rows when only overlays remain). */
+export function sizingThroughputHeadline(
+  rows: readonly SizingRow[],
+  at: number,
+  t: Strings,
+): string | null {
+  const official = rows.filter((row) => row.runIndex === undefined);
+  const values = (official.length > 0 ? official : rows)
+    .map((row) => row.tpPerMw)
+    .filter((value): value is number => value !== null);
+  if (values.length === 0) return null;
+  return t.headlineTput(
+    formatTokPerMw(Math.min(...values)),
+    formatTokPerMw(Math.max(...values)),
+    at,
+  );
 }
 
 function useWidth<T extends HTMLElement>() {
@@ -278,14 +340,149 @@ function SizingBars({
   );
 }
 
+/** Throughput bars: sized tok/s per MW from zero, with a tick at the rating's value. */
+function ThroughputBars({
+  rows,
+  selectedKey,
+  onSelect,
+  t,
+}: {
+  rows: readonly SizingRow[];
+  selectedKey: string | undefined;
+  onSelect: (row: SizingRow) => void;
+  t: Strings;
+}) {
+  const top = Math.max(
+    1,
+    ...rows.map((row) => Math.max(row.tpPerMw ?? 0, row.tpPerMwAtRating ?? 0)),
+  );
+  const scale = scaleLinear().domain([0, top]).nice(4);
+  const max = scale.domain()[1];
+  const ticks = scale.ticks(4);
+  // The right gutter keeps the value and the rating inside the card.
+  const at = (value: number) => `calc((100% - 7.5rem) * ${value / max})`;
+  const grid = ticks.map((tick) => (
+    <span
+      key={tick}
+      className={`absolute inset-y-0 ${tick === 0 ? 'w-0.5 -translate-x-1/2 bg-foreground/70' : 'w-px bg-border/60'}`}
+      style={{ left: at(tick) }}
+    />
+  ));
+  return (
+    <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+      {rows.map((row) => {
+        const selected = row.key === selectedKey;
+        const color = rowColor(row);
+        const sized = row.tpPerMw;
+        const rating = row.tpPerMwAtRating;
+        const sizedText = sized === null ? '' : formatTokPerMw(sized);
+        const ratingText = rating === null ? '' : formatTokPerMw(rating);
+        const gain = formatGain(row.gainPercent);
+        return (
+          <button
+            key={row.key}
+            type="button"
+            className="grid cursor-pointer items-center rounded-sm py-1 text-left sm:col-span-2 sm:grid-cols-subgrid hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            aria-pressed={selected}
+            aria-label={
+              sized === null
+                ? `${row.label}: ${t.noTput}`
+                : t.rowTput(row.label, sizedText, ratingText, gain)
+            }
+            data-testid="powerx-gw-sizing-row"
+            data-selected={selected || undefined}
+            data-run-index={row.runIndex}
+            onClick={() => onSelect(row)}
+          >
+            <span className="leading-tight sm:max-w-52 sm:text-right">
+              <span
+                className={`block text-xs break-words sm:text-sm ${selected ? 'font-semibold text-foreground' : 'text-foreground/90'}`}
+              >
+                {row.label}
+              </span>
+              <span className="ml-2 inline text-2xs text-muted-foreground tabular-nums sm:ml-0 sm:block sm:text-xs">
+                {t.p90Share(Math.round(row.p90PercentTdp))}
+              </span>
+            </span>
+            <span className="relative block h-9 sm:h-10">
+              {grid}
+              {sized !== null && (
+                <span
+                  className={`absolute top-1/2 h-5 -translate-y-1/2 rounded-sm sm:h-6 ${
+                    color ? '' : selected ? 'bg-blue-500' : 'bg-[#c9d3e8] dark:bg-[#2e3f63]'
+                  }`}
+                  style={{
+                    left: at(0),
+                    width: at(sized),
+                    ...(color ? { backgroundColor: color, opacity: selected ? 1 : 0.55 } : {}),
+                  }}
+                />
+              )}
+              {rating !== null && (
+                <span
+                  className="absolute top-1/2 h-7 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-foreground/80 sm:h-8"
+                  style={{ left: at(rating) }}
+                  data-testid="powerx-gw-sizing-rating-tick"
+                />
+              )}
+              <span
+                className="absolute top-1/2 ml-1.5 -translate-y-1/2 leading-tight whitespace-nowrap tabular-nums"
+                style={{ left: at(Math.max(sized ?? 0, rating ?? 0)) }}
+              >
+                <span className="block text-xs font-semibold sm:text-sm">
+                  {sized === null ? t.noTput : sizedText}
+                </span>
+                {rating !== null && (
+                  <span className="block text-2xs text-muted-foreground sm:text-xs">
+                    {t.ratingTick(ratingText, gain)}
+                  </span>
+                )}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+      <span className="hidden sm:block" />
+      <div className="relative mt-1 h-4 text-2xs text-muted-foreground tabular-nums sm:text-xs">
+        {ticks.map((tick) => (
+          <span key={tick} className="absolute -translate-x-1/2" style={{ left: at(tick) }}>
+            {tick === 0 ? '0' : formatTokPerMwTick(tick)}
+          </span>
+        ))}
+      </div>
+      <span className="hidden sm:block" />
+      <p className="mt-1 text-2xs text-muted-foreground sm:text-xs">{t.barsAxisTput}</p>
+    </div>
+  );
+}
+
 const MARGIN = { top: 18, right: 18, bottom: 30, left: 50 };
 
-function SizingCurve({ row, headroom, t }: { row: SizingRow; headroom: number; t: Strings }) {
+function SizingCurve({
+  row,
+  headroom,
+  metric,
+  t,
+}: {
+  row: SizingRow;
+  headroom: number;
+  metric: SizingMetric;
+  t: Strings;
+}) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const height = width < 420 ? 250 : 330;
   const span = sizingCurveSpan(row.breakEvenHeadroomPercent);
-  const curve = sizingCurve(row.p90Watts, span, span);
-  const rating = row.gpusPerGwAtRating;
+  // Throughput is GPUs per GW × tok/s per GPU ÷ 1,000 MW per GW: the same curve, rescaled.
+  const tput = metric === 'tput' && row.tpPerGpu !== null;
+  const factor = tput ? (row.tpPerGpu ?? 0) / 1000 : 1;
+  const format = tput ? formatTokPerMw : formatGpuCount;
+  const formatTick = tput ? formatTokPerMwTick : formatGpuCount;
+  const curve = sizingCurve(row.p90Watts, span, span).map((p) => ({
+    headroomPercent: p.headroomPercent,
+    gpusPerGw: p.gpusPerGw * factor,
+  }));
+  const sizedAt = (h: number) => sizedGpusPerGw(row.p90Watts, h) * factor;
+  const rating = row.gpusPerGwAtRating * factor;
   const lo = Math.min(rating, curve.at(-1)?.gpusPerGw ?? rating) * 0.9;
   const hi = Math.max(rating, curve[0].gpusPerGw) * 1.06;
   const plotW = Math.max(0, width - MARGIN.left - MARGIN.right);
@@ -306,14 +503,16 @@ function SizingCurve({ row, headroom, t }: { row: SizingRow; headroom: number; t
           .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.headroomPercent)},${y(p.gpusPerGw)}`)
           .join(
             '',
-          )}L${x(gainEnd)},${y(sizedGpusPerGw(row.p90Watts, gainEnd))}L${x(gainEnd)},${y(rating)}L${x(0)},${y(rating)}Z`
+          )}L${x(gainEnd)},${y(sizedAt(gainEnd))}L${x(gainEnd)},${y(rating)}L${x(0)},${y(rating)}Z`
       : '';
   const marks = sizingCurveMarks(headroom, span);
   const yRating = y(rating);
   const label = row.label;
   return (
     <div className="min-w-0 space-y-1">
-      <p className="text-2xs text-muted-foreground sm:text-xs">{t.curveY(label)}</p>
+      <p className="text-2xs text-muted-foreground sm:text-xs">
+        {tput ? t.curveYTput(label) : t.curveY(label)}
+      </p>
       <div ref={ref} className="w-full" data-testid="powerx-gw-sizing-curve">
         {width > 0 && (
           <svg
@@ -333,7 +532,7 @@ function SizingCurve({ row, headroom, t }: { row: SizingRow; headroom: number; t
                     textAnchor="end"
                     className="fill-muted-foreground text-2xs tabular-nums sm:text-xs"
                   >
-                    {formatGpuCount(tick)}
+                    {formatTick(tick)}
                   </text>
                 </g>
               ))}
@@ -363,8 +562,8 @@ function SizingCurve({ row, headroom, t }: { row: SizingRow; headroom: number; t
                 className="fill-foreground/80 text-2xs font-medium tabular-nums sm:text-xs"
               >
                 {narrow
-                  ? t.ratingShort(formatGpuCount(rating))
-                  : t.rating(row.tdpWatts.toLocaleString('en-US'), formatGpuCount(rating))}
+                  ? t.ratingShort(format(rating))
+                  : t.rating(row.tdpWatts.toLocaleString('en-US'), format(rating))}
               </text>
               <path d={path} fill="none" stroke={color} strokeWidth={2.5} />
               {breakEven > 0 && breakEven <= span && (
@@ -388,7 +587,7 @@ function SizingCurve({ row, headroom, t }: { row: SizingRow; headroom: number; t
                 </g>
               )}
               {marks.map((mark) => {
-                const gpus = sizedGpusPerGw(row.p90Watts, mark);
+                const gpus = sizedAt(mark);
                 const above = gpus >= rating;
                 const cx = x(mark);
                 const cy = y(gpus);
@@ -420,7 +619,7 @@ function SizingCurve({ row, headroom, t }: { row: SizingRow; headroom: number; t
                       textAnchor={anchor}
                       className={`text-2xs tabular-nums sm:text-xs ${chosen ? 'fill-foreground font-semibold' : 'fill-foreground/80'}`}
                     >
-                      {formatGpuCount(gpus)} ({gain})
+                      {format(gpus)} ({gain})
                     </text>
                   </g>
                 );
@@ -455,6 +654,9 @@ export function PowerXGwSizing({
   const [headroom, setHeadroom] = useState(() => parseSizingHeadroom(readUrlParams().i_szhr));
   const [headroomDraft, setHeadroomDraft] = useState<string | null>(null);
   const [picked, setPicked] = useState(() => readUrlParams().i_szgpu || undefined);
+  const [metric, setMetric] = useState<SizingMetric>(() =>
+    parseSizingMetric(readUrlParams().i_szmetric),
+  );
   const overlay = useMemo(
     () =>
       overlayPoints && overlayPoints.length > 0
@@ -477,8 +679,12 @@ export function PowerXGwSizing({
   }, [points, overlay]);
   const { interactivity: at, fellBack } = resolveSizingAt(pickedAt, covered);
   const rows = useMemo(
-    () => buildSizingRows(points, { interactivity: at, headroomPercent: headroom }, overlay),
-    [points, overlay, at, headroom],
+    () =>
+      sortSizingRows(
+        buildSizingRows(points, { interactivity: at, headroomPercent: headroom }, overlay),
+        metric,
+      ),
+    [points, overlay, at, headroom, metric],
   );
   const omitted = useMemo(
     () => (rows.length > 0 ? sizingOmittedLabels(points, at, overlay) : []),
@@ -489,6 +695,11 @@ export function PowerXGwSizing({
     setPickedAt(next);
     writeUrlParams({ i_szat: String(next) });
     track('inference_powerx_sizing_changed', { control: 'read_at', at: next });
+  };
+  const changeMetric = (next: SizingMetric) => {
+    setMetric(next);
+    writeUrlParams({ i_szmetric: next === 'tput' ? 'tput' : '' });
+    track('inference_powerx_sizing_changed', { control: 'metric', metric: next });
   };
   const changeHeadroom = (next: number) => {
     setHeadroom(next);
@@ -516,7 +727,11 @@ export function PowerXGwSizing({
     >
       <div className="space-y-1">
         <h3 className="flex flex-wrap items-center gap-x-1.5 text-base font-semibold text-balance">
-          {rows.length > 0 ? sizingHeadline(rows, headroom, t) : t.title}
+          {rows.length === 0
+            ? t.title
+            : metric === 'tput'
+              ? (sizingThroughputHeadline(rows, at, t) ?? sizingHeadline(rows, headroom, t))
+              : sizingHeadline(rows, headroom, t)}
           <PowerBasisPill tag="gpu" />
         </h3>
         <p className="text-xs text-muted-foreground sm:text-sm">
@@ -524,6 +739,20 @@ export function PowerXGwSizing({
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">{t.show}</p>
+          <SegmentedToggle<SizingMetric>
+            value={metric}
+            ariaLabel={t.show}
+            role="group"
+            testId="powerx-gw-sizing-metric"
+            onValueChange={changeMetric}
+            options={[
+              { value: 'gpus', label: t.showGpus, testId: 'powerx-gw-sizing-metric-gpus' },
+              { value: 'tput', label: t.showTput, testId: 'powerx-gw-sizing-metric-tput' },
+            ]}
+          />
+        </div>
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-muted-foreground">{t.readAt}</p>
           <SegmentedToggle<string>
@@ -585,18 +814,33 @@ export function PowerXGwSizing({
         <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-2">
             <div>
-              <h4 className="text-sm font-semibold">{t.barsTitle(headroom)}</h4>
-              <p className="text-2xs text-muted-foreground sm:text-xs">{t.pick}</p>
+              <h4 className="text-sm font-semibold">
+                {metric === 'tput' ? t.barsTitleTput(headroom) : t.barsTitle(headroom)}
+              </h4>
+              <p className="text-2xs text-muted-foreground sm:text-xs">
+                {metric === 'tput' ? t.pickTput : t.pick}
+              </p>
             </div>
-            <SizingBars rows={rows} selectedKey={selected.key} onSelect={select} t={t} />
+            {metric === 'tput' ? (
+              <ThroughputBars rows={rows} selectedKey={selected.key} onSelect={select} t={t} />
+            ) : (
+              <SizingBars rows={rows} selectedKey={selected.key} onSelect={select} t={t} />
+            )}
           </div>
           <div className="min-w-0 space-y-2">
-            <h4 className="text-sm font-semibold">{t.curveTitle(selected.label)}</h4>
-            <SizingCurve row={selected} headroom={headroom} t={t} />
+            <h4 className="text-sm font-semibold">
+              {metric === 'tput' && selected.tpPerGpu !== null
+                ? t.curveTitleTput(selected.label)
+                : t.curveTitle(selected.label)}
+            </h4>
+            <SizingCurve row={selected} headroom={headroom} metric={metric} t={t} />
           </div>
         </div>
       )}
-      <p className="text-2xs leading-relaxed text-muted-foreground sm:text-xs">{t.footer(at)}</p>
+      <p className="text-2xs leading-relaxed text-muted-foreground sm:text-xs">
+        {t.footer(at)}
+        {metric === 'tput' && t.footerTput(at)}
+      </p>
     </section>
   );
 }

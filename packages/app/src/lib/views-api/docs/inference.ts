@@ -827,6 +827,21 @@ const responseSchema = objectSchema(
             description: '(gpusPerGw ÷ gpusPerGwAtRating − 1) × 100.',
           },
           breakEvenHeadroomPercent: { ...numberSchema, description: '(TDP ÷ P90 − 1) × 100.' },
+          tpPerGpu: {
+            type: ['number', 'null'],
+            description:
+              'Interpolated total (input + output) tok/s per GPU at the sizing interactivity.',
+          },
+          tpPerMwAtRating: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ TDP: total tok/s per MW of GPU power sized at the rating.',
+          },
+          tpPerMw: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ (P90 × (1 + headroom)): total tok/s per MW of GPU power sized to measured power.',
+          },
         }),
       ),
     }),

@@ -12,8 +12,18 @@ import { buildHeadroomRows } from './headroom';
  *   GPUs per GW at measured P90 = 1 GW ÷ (P90 × (1 + headroom))
  *   gain                        = TDP ÷ (P90 × (1 + headroom)) − 1
  *   break-even headroom         = TDP ÷ P90 − 1
+ *
+ * Token throughput for the same budget, per MW of GPU power, with tok/s per GPU read at the
+ * same interactivity (total tokens, input + output):
+ *
+ *   tok/s per MW at the rating   = tok/s per GPU × 1 MW ÷ TDP
+ *   tok/s per MW at measured P90 = tok/s per GPU × 1 MW ÷ (P90 × (1 + headroom))
+ *
+ * Per GPU line the gain matches the GPU-count gain; across lines it ranks how much work a
+ * megawatt does, not how many GPUs it holds.
  */
 export const GW_WATTS = 1e9;
+export const MW_WATTS = 1e6;
 
 export const SIZING_DEFAULT_INTERACTIVITY = 150;
 export const SIZING_DEFAULT_HEADROOM = 10;
@@ -21,6 +31,12 @@ export const SIZING_DEFAULT_HEADROOM = 10;
 export const SIZING_CURVE_MARKS = [0, 10, 25, 50] as const;
 
 export const gpusPerGw = (watts: number) => GW_WATTS / watts;
+
+/** What the panel plots: GPUs per GW (`gpus`) or token throughput per MW (`tput`). */
+export type SizingMetric = 'gpus' | 'tput';
+
+/** Total tok/s that a MW of GPU power serves with each GPU budgeted at `watts`. */
+export const tokPerSecPerMw = (tpPerGpu: number, watts: number) => (tpPerGpu * MW_WATTS) / watts;
 
 export interface SizingRow {
   key: string;
@@ -40,6 +56,12 @@ export interface SizingRow {
   gainPercent: number;
   /** The headroom at which sizing to P90 holds as many GPUs as the rating. */
   breakEvenHeadroomPercent: number;
+  /** Total tok/s per GPU at the sizing interactivity; null when the line has none. */
+  tpPerGpu: number | null;
+  /** Total tok/s per MW of GPU power, each GPU sized at its rating. */
+  tpPerMwAtRating: number | null;
+  /** Total tok/s per MW of GPU power, each GPU sized at P90 × (1 + headroom). */
+  tpPerMw: number | null;
 }
 
 /** GPUs per GW for a line sized at `p90Watts × (1 + headroomPercent / 100)`. */
@@ -76,6 +98,13 @@ export function buildSizingRows(
         gpusPerGw: sized,
         gainPercent: (sized / gpusPerGwAtRating - 1) * 100,
         breakEvenHeadroomPercent: (row.tdpWatts / cell.p90Watts - 1) * 100,
+        tpPerGpu: cell.tpPerGpu,
+        tpPerMwAtRating:
+          cell.tpPerGpu === null ? null : tokPerSecPerMw(cell.tpPerGpu, row.tdpWatts),
+        tpPerMw:
+          cell.tpPerGpu === null
+            ? null
+            : tokPerSecPerMw(cell.tpPerGpu, cell.p90Watts * (1 + headroomPercent / 100)),
       },
     ];
   });
@@ -85,6 +114,29 @@ export function buildSizingRows(
       (a.runIndex ?? 0) - (b.runIndex ?? 0) ||
       b.gainPercent - a.gainPercent,
   );
+}
+
+/**
+ * Rows in the order the panel shows them: by gain for GPUs per GW (as built), by sized
+ * tok/s per MW, largest first, for throughput. Overlay rows stay after the official ones and
+ * rows without throughput go last.
+ */
+export function sortSizingRows<T extends Pick<SizingRow, 'runIndex' | 'tpPerMw'>>(
+  rows: readonly T[],
+  metric: SizingMetric,
+): T[] {
+  if (metric === 'gpus') return [...rows];
+  return rows.toSorted(
+    (a, b) =>
+      Number(a.runIndex !== undefined) - Number(b.runIndex !== undefined) ||
+      (a.runIndex ?? 0) - (b.runIndex ?? 0) ||
+      (b.tpPerMw ?? -1) - (a.tpPerMw ?? -1),
+  );
+}
+
+/** `i_szmetric` → `tput` for token throughput per MW; anything else reads as GPUs per GW. */
+export function parseSizingMetric(value: string | undefined): SizingMetric {
+  return value === 'tput' ? 'tput' : 'gpus';
 }
 
 /** The Read at presets on the panel; `i_szat` may carry any positive value. */
@@ -108,6 +160,22 @@ export function parseSizingHeadroom(value: string | undefined): number {
 /** GPU counts as the chart prints them: 714,286 → `714K`, 1,019,108 → `1,019K`. */
 export const formatGpuCount = (gpus: number) =>
   `${Math.round(gpus / 1000).toLocaleString('en-US')}K`;
+
+/** tok/s per MW as the chart prints it, three significant figures: `10.8M`, `7.40M`, `954K`. */
+export function formatTokPerMw(value: number): string {
+  if (value >= 1e9) return `${(value / 1e9).toPrecision(3)}B`;
+  // 999,950 rounds to 1,000K at three figures, so it prints as 1.00M.
+  if (value >= 999_500) return `${(value / 1e6).toPrecision(3)}M`;
+  if (value >= 1e3) return `${(value / 1e3).toPrecision(3)}K`;
+  return value === 0 ? '0' : value.toPrecision(3);
+}
+
+/** Axis ticks are round numbers, so they drop the trailing zeros: `10M`, `2.5M`. */
+export function formatTokPerMwTick(value: number): string {
+  const text = formatTokPerMw(value);
+  const suffix = /[KMB]$/.test(text) ? text.slice(-1) : '';
+  return `${Number(text.slice(0, text.length - suffix.length))}${suffix}`;
+}
 
 /** A signed whole percent with a true minus sign: `+36%`, `0%`, `−5%`. */
 export function formatGain(percent: number): string {

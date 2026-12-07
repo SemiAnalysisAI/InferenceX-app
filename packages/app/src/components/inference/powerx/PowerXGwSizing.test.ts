@@ -8,10 +8,13 @@ import {
   sizingCurveMarks,
   sizingCurveSpan,
   sizingHeadline,
+  sizingThroughputHeadline,
 } from './PowerXGwSizing';
 
 const row = (key: string, gainPercent: number, runIndex?: number) =>
   ({ key, gainPercent, ...(runIndex === undefined ? {} : { runIndex }) }) as SizingRow;
+const tput = (key: string, tpPerMw: number | null, runIndex?: number) =>
+  ({ ...row(key, 0, runIndex), tpPerMw }) as SizingRow;
 
 describe('PowerXGwSizing helpers', () => {
   it('keeps the bar axis at 0 to +50% and widens it for larger gains or losses', () => {
@@ -54,5 +57,19 @@ describe('PowerXGwSizing helpers', () => {
     expect(sizingHeadline([row('a', -2)], 50, t)).toBe(
       'At 50% headroom, no GPU line fits more GPUs into a gigawatt than sizing at the rating',
     );
+  });
+
+  it('states the tokens-per-MW range over the official lines', () => {
+    const t = SIZING_STRINGS.en;
+    expect(
+      sizingThroughputHeadline(
+        [tput('a', 2_390_000), tput('b', 10_840_000), tput('c', 50e6, 0), tput('d', null)],
+        150,
+        t,
+      ),
+    ).toBe(
+      'Sized to measured power, a megawatt of GPU power serves 2.39M to 10.8M tok/s at 150 tok/s/user',
+    );
+    expect(sizingThroughputHeadline([tput('a', null)], 150, t)).toBeNull();
   });
 });
