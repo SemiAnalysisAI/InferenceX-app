@@ -14,7 +14,7 @@ import {
   parseSizingHeadroom,
   parseSizingMetric,
   resolveSizingAt,
-  sizingOmittedLabels,
+  sizingOmittedLines,
   sizedGpusPerGw,
   sizingCurve,
   sortSizingRows,
@@ -89,7 +89,12 @@ describe('gw sizing math', () => {
     expect(formatTokPerMw(954_200)).toBe('954K');
     expect(formatTokPerMw(7_398_000)).toBe('7.40M');
     expect(formatTokPerMw(999_700)).toBe('1.00M');
+    expect(formatTokPerMw(886_400_000)).toBe('886M');
+    expect(formatTokPerMw(999_700_000)).toBe('1.00B');
+    expect(formatTokPerMw(1_020_000_000)).toBe('1.02B');
+    expect(formatTokPerMw(999.7)).toBe('1.00K');
     expect(formatTokPerMw(820)).toBe('820');
+    expect(formatTokPerMwTick(1e9)).toBe('1B');
     expect(formatTokPerMwTick(10e6)).toBe('10M');
     expect(formatTokPerMwTick(2.5e6)).toBe('2.5M');
     expect(formatTokPerMwTick(500e3)).toBe('500K');
@@ -152,8 +157,10 @@ describe('buildSizingRows', () => {
       ...sweep('b200_vllm', [950, 830, 700]),
       ...sweep('h100_vllm', [650, 600, 550], [200, 250, 400]),
     ];
-    expect(sizingOmittedLabels(points, 150)).toEqual([expect.stringContaining('H100')]);
-    expect(sizingOmittedLabels(points, 250)).toEqual([]);
+    expect(sizingOmittedLines(points, 150)).toEqual([
+      { label: expect.stringContaining('H100'), interactivityMin: 200, interactivityMax: 400 },
+    ]);
+    expect(sizingOmittedLines(points, 250)).toEqual([]);
   });
 });
 

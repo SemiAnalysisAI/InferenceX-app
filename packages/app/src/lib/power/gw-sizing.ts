@@ -163,10 +163,10 @@ export const formatGpuCount = (gpus: number) =>
 
 /** tok/s per MW as the chart prints it, three significant figures: `10.8M`, `7.40M`, `954K`. */
 export function formatTokPerMw(value: number): string {
-  if (value >= 1e9) return `${(value / 1e9).toPrecision(3)}B`;
-  // 999,950 rounds to 1,000K at three figures, so it prints as 1.00M.
+  // Each unit starts at 999.5 of the one below, which three figures round up to 1,000.
+  if (value >= 999_500_000) return `${(value / 1e9).toPrecision(3)}B`;
   if (value >= 999_500) return `${(value / 1e6).toPrecision(3)}M`;
-  if (value >= 1e3) return `${(value / 1e3).toPrecision(3)}K`;
+  if (value >= 999.5) return `${(value / 1e3).toPrecision(3)}K`;
   return value === 0 ? '0' : value.toPrecision(3);
 }
 
@@ -211,15 +211,26 @@ export function defaultSizingRow<T extends Pick<SizingRow, 'key' | 'hwKey' | 'ru
   );
 }
 
-/** Labels of the lines on the chart that were not measured at `interactivity`. */
-export function sizingOmittedLabels(
+export interface SizingOmittedLine {
+  label: string;
+  /** The line's measured range, in tok/s/user. */
+  interactivityMin: number;
+  interactivityMax: number;
+}
+
+/** The lines on the chart that were not measured at `interactivity`, with their measured range. */
+export function sizingOmittedLines(
   points: readonly InferenceData[],
   interactivity: number,
   overlay?: Parameters<typeof buildHeadroomRows>[1],
-): string[] {
+): SizingOmittedLine[] {
   return buildHeadroomRows(points, overlay, [interactivity])
     .filter((row) => !row.cells[0])
-    .map((row) => row.label);
+    .map(({ label, interactivityMin, interactivityMax }) => ({
+      label,
+      interactivityMin,
+      interactivityMax,
+    }));
 }
 
 /**

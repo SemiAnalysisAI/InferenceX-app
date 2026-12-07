@@ -72,4 +72,15 @@ describe('PowerXGwSizing helpers', () => {
     );
     expect(sizingThroughputHeadline([tput('a', null)], 150, t)).toBeNull();
   });
+
+  it('says where a line left out of the panel was measured', () => {
+    const line = { label: 'H100 (vLLM) FP8', interactivityMin: 200.4, interactivityMax: 399.6 };
+    const t = SIZING_STRINGS.en;
+    expect(t.omittedLine(line, 150)).toBe('H100 (vLLM) FP8 (measured from 200 tok/s/user)');
+    expect(t.omittedLine(line, 450)).toBe('H100 (vLLM) FP8 (measured up to 400 tok/s/user)');
+    expect(t.omittedLine(line, 300)).toBe('H100 (vLLM) FP8');
+    expect(SIZING_STRINGS.zh.omittedLine(line, 150)).toBe(
+      'H100 (vLLM) FP8（实测自 200 tok/s/user 起）',
+    );
+  });
 });

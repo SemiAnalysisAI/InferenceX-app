@@ -25,9 +25,10 @@ import {
   SIZING_INTERACTIVITY_PRESETS,
   sizedGpusPerGw,
   sizingCurve,
-  sizingOmittedLabels,
+  sizingOmittedLines,
   sortSizingRows,
   type SizingMetric,
+  type SizingOmittedLine,
   type SizingRow,
 } from '@/lib/power/gw-sizing';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
@@ -48,6 +49,12 @@ export const SIZING_STRINGS = {
     fellBack: (picked: number, at: number) =>
       `No GPU line here was measured at ${picked} tok/s/user, so the panel reads at ${at}.`,
     omitted: (at: number, labels: string) => `Not measured at ${at} tok/s/user: ${labels}.`,
+    omittedLine: ({ label, interactivityMin, interactivityMax }: SizingOmittedLine, at: number) =>
+      at < interactivityMin
+        ? `${label} (measured from ${Math.round(interactivityMin)} tok/s/user)`
+        : at > interactivityMax
+          ? `${label} (measured up to ${Math.round(interactivityMax)} tok/s/user)`
+          : label,
     notMeasured: (at: number) => `No GPU line here was measured at ${at} tok/s/user`,
     title: 'Sizing to Measured Power',
     subtitle: (at: number, context: string) =>
@@ -104,6 +111,12 @@ export const SIZING_STRINGS = {
     fellBack: (picked: number, at: number) =>
       `当前没有 GPU 曲线在 ${picked} tok/s/user 处有实测数据，面板改为在 ${at} 处读取。`,
     omitted: (at: number, labels: string) => `未在 ${at} tok/s/user 处实测：${labels}。`,
+    omittedLine: ({ label, interactivityMin, interactivityMax }: SizingOmittedLine, at: number) =>
+      at < interactivityMin
+        ? `${label}（实测自 ${Math.round(interactivityMin)} tok/s/user 起）`
+        : at > interactivityMax
+          ? `${label}（实测至 ${Math.round(interactivityMax)} tok/s/user）`
+          : label,
     notMeasured: (at: number) => `当前没有 GPU 曲线在 ${at} tok/s/user 处有实测数据`,
     title: '按实测功耗规划',
     subtitle: (at: number, context: string) =>
@@ -687,7 +700,7 @@ export function PowerXGwSizing({
     [points, overlay, at, headroom, metric],
   );
   const omitted = useMemo(
-    () => (rows.length > 0 ? sizingOmittedLabels(points, at, overlay) : []),
+    () => (rows.length > 0 ? sizingOmittedLines(points, at, overlay) : []),
     [points, overlay, at, rows.length],
   );
   const selected = defaultSizingRow(rows, picked);
@@ -805,7 +818,8 @@ export function PowerXGwSizing({
         <p className="text-xs text-muted-foreground" data-testid="powerx-gw-sizing-note">
           {fellBack && t.fellBack(pickedAt, at)}
           {fellBack && omitted.length > 0 && ' '}
-          {omitted.length > 0 && t.omitted(at, omitted.join(', '))}
+          {omitted.length > 0 &&
+            t.omitted(at, omitted.map((line) => t.omittedLine(line, at)).join(', '))}
         </p>
       )}
       {rows.length === 0 || !selected ? (
