@@ -192,6 +192,40 @@ up to 2026%, i.e. it reported an operating point no real config could occupy.
 Deriving cost from the interpolated throughput satisfies the identity by
 construction.
 
+## Host Memory Basis on AgentX (`i_mem`)
+
+The published owning TCO prices a whole server, including all of its host DRAM. On
+AgentX the inference chart can instead price host memory by use (`i_mem=by-use`). This
+lets a point that offloads KV to a small DRAM pool plus NVMe show its cost advantage
+over a point that keeps the server's full DRAM.
+
+`lib/benchmarks/memory-basis.ts` reprices only the owning-tier metrics (`costh`,
+`costhOutput`, `costhi` and the matching tokens-per-dollar fields):
+
+```text
+$/GPU-hr = costh
+         + (16 GB + kv_offload_dram_gb / GPUs - provisioned DRAM/GPU) x DRAM $/GB-hr
+         + (kv_offload_nvme_gb / GPUs) x NVMe $/GB-hr
+```
+
+- Pool sizes come from the result fields `kv_offload_dram_gb` and `kv_offload_nvme_gb`.
+  InferenceX records them from the recipe's `KV_OFFLOAD_DRAM_GB` and `KV_OFFLOAD_NVME_GB`.
+  A point without offload uses no pool. An offloading point without a declared pool
+  cannot be priced.
+- The 16 GB per GPU floor covers server processes, so a point without offload is not
+  priced as if it used no host memory.
+- The per-GB rates and each SKU's provisioned DRAM per GPU come from the AI Cloud TCO
+  model through the `NEXT_PUBLIC_HOST_MEMORY_PRICING` deployment variable, a JSON object
+  `{ dramUsdPerGbHour, nvmeUsdPerGbHour, provisionedDramGbPerGpu: { <hw>: GB } }`. The
+  repository carries no pricing inputs. Without the variable the toggle is hidden and
+  every point stays on the provisioned basis. Hardware missing from
+  `provisionedDramGbPerGpu` cannot be priced.
+
+A point that cannot be priced loses its owning-cost metrics in by-use mode instead of
+falling back to the provisioned price, so one frontier never mixes the two bases. Rental
+and custom tiers are market prices and stay unchanged. The toggle appears only for an
+owning-tier metric on AgentX, and it reprices unofficial-run overlays the same way.
+
 ## Fleet Lifecycle (`/infx/fleet`)
 
 Everything above answers "which chip is cheapest at this interactivity, right

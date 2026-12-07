@@ -128,6 +128,7 @@ import {
   type ExclusionConflictPolicy,
 } from '@/lib/benchmarks/exclusion';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import { HOST_MEMORY_PRICING, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import {
   isAgenticOnlyXAxisMode,
@@ -597,6 +598,11 @@ export function InferenceProvider({
   }, []);
   // The Horace He Metric is hidden behind the feature gate; locked viewers always see the total basis.
   const tokenBasis: TokenBasis = featureGateUnlocked ? requestedTokenBasis : 'total';
+  const [requestedMemoryBasis, setMemoryBasis] = useState<MemoryBasis>('provisioned');
+  useEffect(() => {
+    setMemoryBasis(getUrlParam('i_mem') === 'by-use' ? 'by-use' : 'provisioned');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const selectedPercentile = 'p90';
   const selectedE2eXAxisMetric = resolveE2eXAxisMetric(
@@ -782,6 +788,11 @@ export function InferenceProvider({
     }),
   );
 
+  // Only AgentX points declare their offload pools, and pricing exists only when deployed with it.
+  const memoryBasis: MemoryBasis =
+    effectiveScenario === Scenario.AgenticTraces && HOST_MEMORY_PRICING
+      ? requestedMemoryBasis
+      : 'provisioned';
   const {
     graphs,
     selectionPoints,
@@ -828,6 +839,7 @@ export function InferenceProvider({
     isActive && !scenarioResolved && !effectiveRunDate && !seedRows,
     chipBasis,
     selectedDrafter,
+    memoryBasis,
   );
 
   const dbModelKeys = useMemo<string[]>(
@@ -1731,6 +1743,7 @@ export function InferenceProvider({
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
+      i_mem: requestedMemoryBasis,
       i_gpus: selectedGPUs.join(','),
       i_dates: selectedDates.join(','),
       i_dstart: selectedDateRange.startDate,
@@ -1780,6 +1793,7 @@ export function InferenceProvider({
       requestedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
+      requestedMemoryBasis,
       scaleType,
       selectedGPUs,
       selectedDates,
@@ -2015,6 +2029,7 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
+      memoryBasis,
       defaultXAxisMode,
       scaleType,
       powerCompare,
@@ -2050,6 +2065,7 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
+      memoryBasis,
       defaultXAxisMode,
       scaleType,
       powerCompare,
@@ -2091,6 +2107,7 @@ export function InferenceProvider({
     setTokenRevenuePriceSource,
     setFixedSequenceStatistic,
     setTokenBasis,
+    setMemoryBasis,
     setSelectedXAxisMetric,
     setSelectedXAxisMode: handleSetXAxisMode,
     setScaleType,

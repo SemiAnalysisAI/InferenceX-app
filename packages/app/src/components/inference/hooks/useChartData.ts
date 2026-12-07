@@ -71,6 +71,12 @@ import {
   withTotalChipQualifier,
   type ChipBasis,
 } from '@/lib/benchmarks/chip-basis';
+import {
+  applyByUseMemoryCost,
+  DEFAULT_MEMORY_BASIS,
+  HOST_MEMORY_PRICING,
+  type MemoryBasis,
+} from '@/lib/benchmarks/memory-basis';
 import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catalog/constants';
 import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
@@ -202,6 +208,7 @@ export function useChartData(
   prefetchLatestRows = false,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
   drafter: DrafterVariant | null = null,
+  memoryBasis: MemoryBasis = DEFAULT_MEMORY_BASIS,
 ) {
   const queryDate = chartBenchmarkQueryDate(selectedRunDate, latestAvailableDate, asOfRunId);
   const queries = chartBenchmarkQueries({
@@ -595,7 +602,10 @@ export function useChartData(
       return [];
     }
 
-    let dataSource: InferenceData[][] = chartData;
+    const memoryPricing = memoryBasis === 'by-use' ? HOST_MEMORY_PRICING : null;
+    let dataSource: InferenceData[][] = memoryPricing
+      ? chartData.map((points) => applyByUseMemoryCost(points, tcoBasis, memoryPricing))
+      : chartData;
     if (
       (selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser') &&
       userCosts
@@ -676,6 +686,8 @@ export function useChartData(
     selectedPercentile,
     quickFilters,
     powerCompare,
+    memoryBasis,
+    tcoBasis,
   ]);
 
   const selectionPoints = useMemo(
