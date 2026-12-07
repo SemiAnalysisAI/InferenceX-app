@@ -3,13 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import type { BenchmarkRow } from '@/lib/api/api';
 
 import { transformBenchmarkRows } from './benchmark-transform';
-import { applyByUseMemoryCost, parseHostMemoryPricing } from './memory-basis';
-
-const PRICING = {
-  dramUsdPerGbHour: 0.001,
-  nvmeUsdPerGbHour: 0.00001,
-  provisionedDramGbPerGpu: { mi355x: 300 },
-};
+import { applyByUseMemoryCost } from './memory-basis';
 
 function agenticRow(hardware: string, metrics: Record<string, number | string>): BenchmarkRow {
   return {
@@ -45,7 +39,7 @@ function agenticRow(hardware: string, metrics: Record<string, number | string>):
 
 function byUse(row: BenchmarkRow) {
   const [point] = transformBenchmarkRows([row]).chartData[0];
-  return { provisioned: point, byUse: applyByUseMemoryCost([point], 'internal', PRICING)[0] };
+  return { provisioned: point, byUse: applyByUseMemoryCost([point], 'internal')[0] };
 }
 
 const tokensPerDollar = (costPerGpuHour: number) => (1000 * 3600) / costPerGpuHour;
@@ -59,8 +53,8 @@ describe('applyByUseMemoryCost', () => {
         kv_offload_nvme_gb: 2000,
       }),
     );
-    // (16 + 64/4 - 300) GB DRAM credited, 2000/4 GB NVMe added, on MI355X's $1.50 owning TCO.
-    const cost = 1.5 + (16 + 16 - 300) * 0.001 + 500 * 0.00001;
+    // (16 + 64/4 - 384) GB DRAM credited, 2000/4 GB NVMe added, on MI355X's $1.50 owning TCO.
+    const cost = 1.5 + (16 + 16 - 384) * 0.000507 + 500 * 0.0000107;
     expect(point.tokensPerDollarH?.y).toBeCloseTo(tokensPerDollar(cost), 6);
     expect(point.costh.y).toBeCloseTo(cost / 3.6, 9);
     expect(point.costhOutput?.y).toBeCloseTo(cost / 0.36, 9);
@@ -68,7 +62,7 @@ describe('applyByUseMemoryCost', () => {
 
   it('charges a point without offload only for the server floor', () => {
     const { byUse: point } = byUse(agenticRow('mi355x', { kv_offloading: 'none' }));
-    expect(point.tokensPerDollarH?.y).toBeCloseTo(tokensPerDollar(1.5 + (16 - 300) * 0.001), 6);
+    expect(point.tokensPerDollarH?.y).toBeCloseTo(tokensPerDollar(1.5 + (16 - 384) * 0.000507), 6);
   });
 
   it('drops owning-cost metrics where the pool size or provisioned DRAM is unknown', () => {
@@ -83,26 +77,9 @@ describe('applyByUseMemoryCost', () => {
       expect(point.tokensPerDollarR).toEqual(provisioned.tokensPerDollarR);
     }
   });
-});
 
-describe('parseHostMemoryPricing', () => {
-  it('disables the by-use basis when no pricing is deployed', () => {
-    expect(parseHostMemoryPricing(undefined)).toBeNull();
-    expect(parseHostMemoryPricing('')).toBeNull();
-  });
-
-  it('parses deployed pricing', () => {
-    expect(parseHostMemoryPricing(JSON.stringify(PRICING))).toEqual(PRICING);
-  });
-
-  it('rejects pricing with a missing rate or a non-positive provisioned amount', () => {
-    for (const pricing of [
-      { ...PRICING, nvmeUsdPerGbHour: undefined },
-      { ...PRICING, provisionedDramGbPerGpu: { mi355x: 0 } },
-    ]) {
-      expect(() => parseHostMemoryPricing(JSON.stringify(pricing))).toThrow(
-        'NEXT_PUBLIC_HOST_MEMORY_PRICING is malformed',
-      );
-    }
+  it('leaves provisioned points unchanged', () => {
+    const { provisioned } = byUse(agenticRow('mi355x', { kv_offloading: 'none' }));
+    expect(provisioned.tokensPerDollarH?.y).toBeCloseTo(tokensPerDollar(1.5), 6);
   });
 });

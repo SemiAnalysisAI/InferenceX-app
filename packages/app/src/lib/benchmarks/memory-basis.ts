@@ -10,44 +10,25 @@ export type MemoryBasis = 'provisioned' | 'by-use';
 
 export const DEFAULT_MEMORY_BASIS: MemoryBasis = 'provisioned';
 
+// Hyperscaler capital cost: 3Q26 bulk price x PMT(9.375% / 12, 72 months) / 730 h, as in the
+// SemiAnalysis AI Cloud TCO Model ($20.31/GB DDR5 RDIMM, $0.43/GB NVMe). Power is left out.
+export const DRAM_USD_PER_GB_HOUR = 0.000507;
+export const NVME_USD_PER_GB_HOUR = 0.0000107;
+
 /** Host DRAM every point is charged for, offload or not: server processes, weights staging. */
 export const SERVER_DRAM_GB_PER_GPU = 16;
 
-export interface HostMemoryPricing {
-  dramUsdPerGbHour: number;
-  nvmeUsdPerGbHour: number;
-  /** Host DRAM the published owning TCO provisions per GPU, by hardware base key. */
-  provisionedDramGbPerGpu: Readonly<Record<string, number>>;
-}
-
-const isPositive = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0;
-
-/** Parse deployment pricing JSON; unset disables the by-use basis, malformed input throws. */
-export function parseHostMemoryPricing(raw: string | undefined): HostMemoryPricing | null {
-  if (!raw) return null;
-  const value = JSON.parse(raw) as Partial<HostMemoryPricing>;
-  const provisioned = value.provisionedDramGbPerGpu;
-  if (
-    !isPositive(value.dramUsdPerGbHour) ||
-    !isPositive(value.nvmeUsdPerGbHour) ||
-    typeof provisioned !== 'object' ||
-    provisioned === null ||
-    !Object.values(provisioned).every(isPositive)
-  ) {
-    throw new Error('NEXT_PUBLIC_HOST_MEMORY_PRICING is malformed');
-  }
-  return {
-    dramUsdPerGbHour: value.dramUsdPerGbHour,
-    nvmeUsdPerGbHour: value.nvmeUsdPerGbHour,
-    provisionedDramGbPerGpu: provisioned,
-  };
-}
-
-// Pricing inputs come from the TCO model through deployment config; the repository carries none.
-export const HOST_MEMORY_PRICING = parseHostMemoryPricing(
-  process.env.NEXT_PUBLIC_HOST_MEMORY_PRICING,
-);
+/** Host DRAM the published owning TCO provisions per GPU, from the TCO model's server BoMs. */
+export const PROVISIONED_HOST_DRAM_GB_PER_GPU: Readonly<Record<string, number>> = {
+  h100: 256,
+  h200: 256,
+  mi300x: 256,
+  b200: 384,
+  b300: 384,
+  mi325x: 384,
+  mi355x: 384,
+  vr200: 416,
+};
 
 const OWNING_COST_KEYS = [
   'costh',
@@ -101,18 +82,14 @@ export function hostMemoryUsePerGpu(point: MemoryUseInput): HostMemoryUse | null
  * Owning $/GPU/hr priced for the host memory the point used instead of what the SKU provisions,
  * or null when either side is unknown.
  */
-export function byUseOwningCost(
-  point: MemoryUseInput & { hwKey: string },
-  costh: number,
-  pricing: HostMemoryPricing,
-) {
-  const provisioned = pricing.provisionedDramGbPerGpu[hardwareBaseKey(point.hwKey)];
+export function byUseOwningCost(point: MemoryUseInput & { hwKey: string }, costh: number) {
+  const provisioned = PROVISIONED_HOST_DRAM_GB_PER_GPU[hardwareBaseKey(point.hwKey)];
   const use = hostMemoryUsePerGpu(point);
   if (costh <= 0 || provisioned === undefined || !use) return null;
   return (
     costh +
-    (use.dramGbPerGpu - provisioned) * pricing.dramUsdPerGbHour +
-    use.nvmeGbPerGpu * pricing.nvmeUsdPerGbHour
+    (use.dramGbPerGpu - provisioned) * DRAM_USD_PER_GB_HOUR +
+    use.nvmeGbPerGpu * NVME_USD_PER_GB_HOUR
   );
 }
 
@@ -123,13 +100,12 @@ export function byUseOwningCost(
 export function applyByUseMemoryCost(
   points: readonly InferenceData[],
   tcoBasis: TcoBasis,
-  pricing: HostMemoryPricing,
 ): InferenceData[] {
   return points.map((point) => {
     const repriced: Partial<InferenceData> = { ...point };
     for (const key of OWNING_COST_KEYS) delete repriced[key];
     const specs = getGpuSpecs(point.hwKey, tcoBasis);
-    const costh = byUseOwningCost(point, specs.costh, pricing);
+    const costh = byUseOwningCost(point, specs.costh);
     if (costh !== null) {
       const throughput = {
         tput_per_gpu: point.tput_per_gpu ?? 0,

@@ -1,6 +1,6 @@
 'use client';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
-import { applyByUseMemoryCost, HOST_MEMORY_PRICING } from '@/lib/benchmarks/memory-basis';
+import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
@@ -654,10 +654,8 @@ export default function ChartDisplay({
       const drafterData = rawData.data.filter((point) =>
         rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework),
       );
-      const memoryPricing = memoryBasis === 'by-use' ? HOST_MEMORY_PRICING : null;
-      const memoryPricedData = memoryPricing
-        ? applyByUseMemoryCost(drafterData, tcoBasis, memoryPricing)
-        : drafterData;
+      const memoryPricedData =
+        memoryBasis === 'by-use' ? applyByUseMemoryCost(drafterData, tcoBasis) : drafterData;
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
         ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
         : memoryPricedData;

@@ -128,7 +128,7 @@ import {
   type ExclusionConflictPolicy,
 } from '@/lib/benchmarks/exclusion';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
-import { HOST_MEMORY_PRICING, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import {
   isAgenticOnlyXAxisMode,
@@ -788,11 +788,9 @@ export function InferenceProvider({
     }),
   );
 
-  // Only AgentX points declare their offload pools, and pricing exists only when deployed with it.
+  // Only AgentX points declare their offload pools, so the by-use basis applies there alone.
   const memoryBasis: MemoryBasis =
-    effectiveScenario === Scenario.AgenticTraces && HOST_MEMORY_PRICING
-      ? requestedMemoryBasis
-      : 'provisioned';
+    effectiveScenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
   const {
     graphs,
     selectionPoints,

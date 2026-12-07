@@ -214,12 +214,10 @@ $/GPU-hr = costh
   cannot be priced.
 - The 16 GB per GPU floor covers server processes, so a point without offload is not
   priced as if it used no host memory.
-- The per-GB rates and each SKU's provisioned DRAM per GPU come from the AI Cloud TCO
-  model through the `NEXT_PUBLIC_HOST_MEMORY_PRICING` deployment variable, a JSON object
-  `{ dramUsdPerGbHour, nvmeUsdPerGbHour, provisionedDramGbPerGpu: { <hw>: GB } }`. The
-  repository carries no pricing inputs. Without the variable the toggle is hidden and
-  every point stays on the provisioned basis. Hardware missing from
-  `provisionedDramGbPerGpu` cannot be priced.
+- Per-GB rates are hyperscaler capital cost from the AI Cloud TCO model: the 3Q26 bulk
+  price spread over 72 months at the tier's WACC, divided by 730 hours. Power is left out.
+- Provisioned DRAM per GPU comes from the TCO model's server BoMs. Hardware without a
+  figure, such as the Grace-based racks, cannot be priced.
 
 A point that cannot be priced loses its owning-cost metrics in by-use mode instead of
 falling back to the provisioned price, so one frontier never mixes the two bases. Rental

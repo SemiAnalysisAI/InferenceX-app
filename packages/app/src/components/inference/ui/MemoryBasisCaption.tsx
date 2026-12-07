@@ -12,7 +12,7 @@ import { InfoHelp } from '@/components/ui/option-info';
 import { CaptionField } from '@/components/ui/result-context';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import { track } from '@/lib/analytics/analytics';
-import { HOST_MEMORY_PRICING, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -47,7 +47,6 @@ export function MemoryBasisCaption({ interactive = true }: { interactive?: boole
   );
   const metricKey = selectedYAxisMetric.replace(/^y_/u, '');
   if (
-    !HOST_MEMORY_PRICING ||
     selectedScenario !== Scenario.AgenticTraces ||
     !isMetricKey(metricKey) ||
     metricCostTier(metricKey) !== 'hyperscaler'

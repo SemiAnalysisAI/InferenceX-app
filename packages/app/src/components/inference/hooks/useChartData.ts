@@ -74,7 +74,6 @@ import {
 import {
   applyByUseMemoryCost,
   DEFAULT_MEMORY_BASIS,
-  HOST_MEMORY_PRICING,
   type MemoryBasis,
 } from '@/lib/benchmarks/memory-basis';
 import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catalog/constants';
@@ -602,10 +601,10 @@ export function useChartData(
       return [];
     }
 
-    const memoryPricing = memoryBasis === 'by-use' ? HOST_MEMORY_PRICING : null;
-    let dataSource: InferenceData[][] = memoryPricing
-      ? chartData.map((points) => applyByUseMemoryCost(points, tcoBasis, memoryPricing))
-      : chartData;
+    let dataSource: InferenceData[][] =
+      memoryBasis === 'by-use'
+        ? chartData.map((points) => applyByUseMemoryCost(points, tcoBasis))
+        : chartData;
     if (
       (selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser') &&
       userCosts
