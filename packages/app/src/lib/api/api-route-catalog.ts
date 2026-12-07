@@ -1317,7 +1317,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/quickFilters.ts',
-    sourceSha256: 'd5acd2c733465351d539650d0c736c19282e8da1719b39a5319f54084992bbd0',
+    sourceSha256: 'bb4d1e289b1c07a169899836898b14750f496373e5f43ce7d81e90ef79ae372b',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -2089,7 +2089,10 @@ export const apiContractSourceDigests = [
     // Reviewed for the Qwen3.5 deprecation (InferenceX#5316): category only. The
     // options API description and skill reference describe the retirement; names,
     // aliases and parameter enums are unchanged.
-    sourceSha256: '08367144a8dc6b0c0a90d1af83aaf5944a1a5a660cd4e8b9623c82a851df4dc4',
+    // Reviewed for routing Kimi-K3.1-Pro's TokenSpeed rows by spec method: the
+    // engine parameter descriptions and skill reference say which TokenSpeed rows
+    // each engine keeps; names, aliases and parameter enums are unchanged.
+    sourceSha256: '76d26c4660a49a0ff9b98db945eb84799a51ad6e47bd635d343884dcb48bbdf4',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
@@ -2176,7 +2179,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmarks.ts',
-    sourceSha256: '9b881c41bbe6866b939558d91bc2cf0e6b981f87bb6fe6932bff995fee03a4c5',
+    sourceSha256: '8731a278ad6d95b65cc7184a3f0f169596c890e70b5510bf3408301c48bba69a',
     reviewArea: {
       en: 'Benchmark row fields and latest, exact-run, history, and TCO query semantics.',
       zh: '基准行字段以及最新、精确运行、历史和 TCO 查询语义。',

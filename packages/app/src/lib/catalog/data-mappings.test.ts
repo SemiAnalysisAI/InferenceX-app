@@ -31,10 +31,10 @@ import {
 } from '@/lib/catalog/data-mappings';
 
 describe('model selector ordering', () => {
-  it('puts Kimi K3.1 Pro first without reordering the other default models', () => {
+  it('puts DeepSeek V4.1 Flash first, followed by Kimi K3.1 Pro', () => {
     expect(MODEL_OPTIONS.filter(isModelDefault)).toEqual([
-      Model.Kimi_K3_1_Pro,
       Model.DeepSeek_V4_1_Flash,
+      Model.Kimi_K3_1_Pro,
       Model.GLM_5_2,
       Model.GLM_5_3_Flash,
       Model.MiniMax_M3_1_Flash,
@@ -388,14 +388,17 @@ describe('showsTcoBasisSelector', () => {
     },
   );
 
-  it.each([Model.Muse_Spark_Open, Model.GLM_5_2, Model.GLM_5_3_Flash, Model.Qwen3_8_Flash_Next])(
-    'shows the selector for %s only on AgentX',
-    (model) => {
-      for (const scenario of Object.values(Scenario)) {
-        expect(showsTcoBasisSelector(model, scenario)).toBe(scenario === Scenario.AgenticTraces);
-      }
-    },
-  );
+  it.each([
+    Model.Muse_Spark_Open,
+    Model.GLM_5_2,
+    Model.GLM_5_3_Flash,
+    Model.Qwen3_8_Flash_Next,
+    Model.Kimi_K3_1_Pro,
+  ])('shows the selector for %s only on AgentX', (model) => {
+    for (const scenario of Object.values(Scenario)) {
+      expect(showsTcoBasisSelector(model, scenario)).toBe(scenario === Scenario.AgenticTraces);
+    }
+  });
 
   it('keeps unrelated models hidden', () => {
     expect(showsTcoBasisSelector(Model.Kimi_K2_5, Scenario.AgenticTraces)).toBe(false);

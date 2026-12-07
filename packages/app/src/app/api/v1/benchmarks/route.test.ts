@@ -467,11 +467,14 @@ describe('GET /api/v1/benchmarks', () => {
       { id: 3, model: 'kimik3.1', framework: 'vllm', spec_method: 'none' },
       { id: 4, model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'mtp' },
       { id: 5, model: 'kimik3.1', framework: 'atom', spec_method: 'mtp' },
+      { id: 6, model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'draft_model' },
     ];
 
-    it('keeps that engine’s rows plus rows from other engines', async () => {
+    it('keeps that engine’s rows, TokenSpeed rows of its drafter and rows from other engines', async () => {
       mockGetLatestBenchmarks.mockResolvedValue(rows);
-      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&engine=sglang')).toEqual([2, 5]);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&engine=sglang')).toEqual([
+        2, 5, 6,
+      ]);
       expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro&engine=vllm')).toEqual([
         1, 3, 4, 5,
       ]);
@@ -479,7 +482,7 @@ describe('GET /api/v1/benchmarks', () => {
 
     it('returns every row when engine is omitted', async () => {
       mockGetLatestBenchmarks.mockResolvedValue(rows);
-      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro')).toEqual([1, 2, 3, 4, 5]);
+      expect(await rowIds('/api/v1/benchmarks?model=Kimi-K3.1-Pro')).toEqual([1, 2, 3, 4, 5, 6]);
     });
 
     it('rejects an engine the model is not split by before reading the database', async () => {

@@ -23,27 +23,27 @@ Use `/api/v1/views/reliability` for aggregated run success rates or
 Do not direct users to `/infx/reliability` or `/zh/infx/reliability`.
 
 The bare `/infx/inference` and `/zh/infx/inference` entry routes temporarily redirect to
-their `/kimi-k31-pro` pages unless `g_model` explicitly selects a model. Other query
+their `/deepseek-v41-flash` pages unless `g_model` explicitly selects a model. Other query
 parameters are preserved. This is a navigation default, not an API default:
-`/api/v1/views/inference` still requires `model`; pass `model=Kimi-K3.1-Pro&scenario=agentic-traces` to match
+`/api/v1/views/inference` still requires `model`; pass `model=DeepSeek-V4.1-Flash&scenario=agentic-traces` to match
 the landing page. Existing model-specific links and historical results remain available.
-Kimi K3.1 Pro is first in the shared model selector and `/api/v1/views/options` model list;
+DeepSeek V4.1 Flash is first in the shared model selector and `/api/v1/views/options` model list;
 the remaining models keep their relative order.
-The homepage and comparison-page featured model lists also lead with Kimi K3.1 Pro,
+The homepage and comparison-page featured model lists also lead with DeepSeek V4.1 Flash,
 and their dashboard button opens its model route. This changes navigation order only,
 not comparison calculations or API model requirements.
-Locked model routes and relocked selections also fall back to Kimi K3.1 Pro.
+Locked model routes and relocked selections also fall back to DeepSeek V4.1 Flash.
 This is a UI feature gate, not an API access restriction.
 
 `/infx/inference` 和 `/zh/infx/inference` 在未通过 `g_model` 指定模型时，会临时重定向到
-各自的 `/kimi-k31-pro` 页面，并保留其他查询参数。这只改变页面入口；
-`/api/v1/views/inference` 仍要求显式传入 `model`，使用 `model=Kimi-K3.1-Pro&scenario=agentic-traces`
+各自的 `/deepseek-v41-flash` 页面，并保留其他查询参数。这只改变页面入口；
+`/api/v1/views/inference` 仍要求显式传入 `model`，使用 `model=DeepSeek-V4.1-Flash&scenario=agentic-traces`
 可查询入口页面对应的模型。已有模型链接和历史结果不受影响。
-共享模型选择器和 `/api/v1/views/options` 返回的模型列表均将 Kimi K3.1 Pro 排在首位，
+共享模型选择器和 `/api/v1/views/options` 返回的模型列表均将 DeepSeek V4.1 Flash 排在首位，
 其余模型的相对顺序不变。
-首页和比较页的推荐模型列表也将 Kimi K3.1 Pro 排在首位，仪表盘按钮进入该模型页面。
+首页和比较页的推荐模型列表也将 DeepSeek V4.1 Flash 排在首位，仪表盘按钮进入该模型页面。
 这只改变导航顺序，不影响比较计算或 API 的模型参数要求。
-被功能开关拦截的模型页面和重新锁定后的模型选择也回退到 Kimi K3.1 Pro。
+被功能开关拦截的模型页面和重新锁定后的模型选择也回退到 DeepSeek V4.1 Flash。
 这是 UI 功能开关，不限制 API 访问。
 
 Inference places Scenario beside Cost Tier and TCO Basis below the plot on desktop
@@ -66,8 +66,10 @@ the collapsed state.
 Inference series and table `label` values include `SMG SGLang` or `SMG vLLM`
 when runtime `router_name` is `smg`. If any point in a series uses SMG, the
 entire series label uses that SMG framework name, with no mixed-name suffix.
-Table labels use each point's own metadata. These labels match
-the chart legends and line labels, including unofficial overlays. Continue
+A TokenSpeed series uses `SMG TokenSpeed` only if it includes a P/D point with
+`router_name=smg`. Aggregate-only TokenSpeed series keep `TokenSpeed`, even if
+the aggregate points use SMG. Table labels use each point's own metadata.
+These labels match the chart legends and line labels, including unofficial overlays. Continue
 using canonical `framework` and `hwKey` values for filtering and identity;
 router labels do not change measurements or add filter parameters.
 
@@ -105,9 +107,9 @@ API 参数。
 
 Use `tcoBasis=internal` (the default) or `tcoBasis=external` in cost-aware
 read-only views. Qwen3.5 and Kimi K3 expose the corresponding dashboard toggle
-on 8K/1K and Agentic Traces; Muse Spark 1.3/Open, GLM-5.2 and GLM-5.3 Flash expose
-it on Agentic Traces. Inference charts show it for cost metrics when TPUv7 data
-is visible. The API accepts the pricing basis independently of control
+on 8K/1K and Agentic Traces; Muse Spark 1.3/Open, GLM-5.2, GLM-5.3 Flash,
+Qwen3.8 Flash Next and Kimi K3.1 Pro expose it on Agentic Traces. Inference
+charts show it for cost metrics when TPUv7 data is visible. The API accepts the pricing basis independently of control
 visibility. It changes configured ownership costs, not measured throughput;
 explicit custom costs remain user-controlled.
 
@@ -121,10 +123,12 @@ parameter and changes no defaults, returned values or visibility rules.
 Kimi-K3.1-Pro's vLLM results (Inferact's DSpark drafter) and SGLang results
 (RadixArk's DFlash drafter) have different golden acceptance lengths, so the
 dashboard lists the model once per engine and never plots them on one graph.
-SGLang is the default. A row belongs to its framework's engine family, with
-wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their engine, and
-whatever its speculative method. Rows from other engines (TokenSpeed, ATOM,
-TRT-LLM) appear on both graphs.
+SGLang is the default. A vLLM or SGLang row belongs to its framework's engine
+family, with wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their
+engine, whatever its speculative method. TokenSpeed serves both drafters, so its
+rows follow their spec method: `draft_model` rows plot on the SGLang graph and
+`mtp` rows on the vLLM graph. Rows from other engines (ATOM, TRT-LLM), and
+TokenSpeed rows with any other spec method, appear on both graphs.
 
 The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
 `profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`
