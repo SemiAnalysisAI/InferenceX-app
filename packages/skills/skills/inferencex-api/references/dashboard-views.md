@@ -66,8 +66,10 @@ the collapsed state.
 Inference series and table `label` values include `SMG SGLang` or `SMG vLLM`
 when runtime `router_name` is `smg`. If any point in a series uses SMG, the
 entire series label uses that SMG framework name, with no mixed-name suffix.
-Table labels use each point's own metadata. These labels match
-the chart legends and line labels, including unofficial overlays. Continue
+A TokenSpeed series uses `SMG TokenSpeed` only if it includes a P/D point with
+`router_name=smg`. Aggregate-only TokenSpeed series keep `TokenSpeed`, even if
+the aggregate points use SMG. Table labels use each point's own metadata.
+These labels match the chart legends and line labels, including unofficial overlays. Continue
 using canonical `framework` and `hwKey` values for filtering and identity;
 router labels do not change measurements or add filter parameters.
 

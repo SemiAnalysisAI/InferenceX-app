@@ -134,6 +134,54 @@ describe('buildInferenceSeries', () => {
     expect(result.count).toBe(visible.length);
     expect(result.series[0].points[0].y).toBe(450.5);
   });
+
+  it('keeps aggregate and SMG P/D TokenSpeed points in one AgentX series', () => {
+    const common: Partial<BenchmarkRow> = {
+      hardware: 'gb200',
+      framework: 'tokenspeed',
+      model: 'dsv41flash',
+      precision: 'fp4',
+      spec_method: 'mtp',
+      benchmark_type: 'agentic_traces',
+      is_multinode: true,
+      metrics: { ...metrics(), router_name: 'smg' } as unknown as BenchmarkRow['metrics'],
+    };
+    const agg = makeRow({ ...common, conc: 4, num_prefill_gpu: 4, num_decode_gpu: 0 });
+    const pd = makeRow({
+      ...common,
+      conc: 3456,
+      disagg: true,
+      prefill_num_workers: 3,
+      prefill_tp: 4,
+      num_prefill_gpu: 12,
+      decode_num_workers: 1,
+      decode_tp: 16,
+      num_decode_gpu: 16,
+    });
+    const key = 'gb200_tokenspeed';
+    const options = { ...BASE_OPTIONS, sequence: Scenario.AgenticTraces, precisions: ['fp4'] };
+
+    for (const [rows, label] of [
+      [[agg], 'TokenSpeed'],
+      [[agg, pd], 'SMG TokenSpeed'],
+      [[pd, agg], 'SMG TokenSpeed'],
+    ] as const) {
+      const { series } = buildInferenceSeries([...rows], options);
+      const { hardwareConfig } = transformBenchmarkRows([...rows]);
+      expect(Object.keys(hardwareConfig)).toEqual([key]);
+      expect(hardwareConfig[key].suffix).toBe(`(${label})`);
+      expect(series).toHaveLength(1);
+      expect(series[0]).toMatchObject({
+        hwKey: key,
+        framework: 'tokenspeed',
+        label: `GB200 NVL72 (${label})`,
+      });
+      expect(series[0].points.map((point) => point.concurrency).sort((a, b) => a - b)).toEqual(
+        rows.length === 1 ? [4] : [4, 3456],
+      );
+    }
+  });
+
   it.each(['sglang', 'vllm'])(
     'matches the %s SMG dashboard label without changing API identities',
     (framework) => {
