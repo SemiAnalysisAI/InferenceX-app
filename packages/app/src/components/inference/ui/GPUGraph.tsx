@@ -79,6 +79,7 @@ import type {
   ScatterGraphProps,
 } from '@/components/inference/types';
 import { comparisonEntryLabel } from '@/components/inference/utils/comparisonEntry';
+import { runIdFromUrl } from '@/components/inference/utils/powerTimeline';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
 import {
   buildPointDetails,
@@ -637,7 +638,7 @@ const GPUGraph = React.memo(
       ],
     );
 
-    const getColor = useMemo(
+    const getSeriesColor = useMemo(
       () => (d: InferenceData) => {
         if (overlayPointSet.has(d)) return overlayRunColor(overlayRunOf(d));
         const graphIndex = allGraphs.findIndex(
@@ -648,12 +649,49 @@ const GPUGraph = React.memo(
       [allGraphs, overlayPointSet, overlayRunOf],
     );
 
+    // Append-only sweeps extend an earlier run's curve, so one series can hold points from
+    // several runs. Rank each point's run within its series (lowest run id = base run) so
+    // appended points get a shifted colour and the hover card can name their run.
+    const appendedRunRank = useMemo(() => {
+      const runsBySeries = new Map<string, Set<string>>();
+      for (const point of filteredData) {
+        const runId = runIdFromUrl(point.run_url);
+        if (!runId || overlayPointSet.has(point)) continue;
+        const key = `${point.date}_${point.hwKey}`;
+        if (!runsBySeries.has(key)) runsBySeries.set(key, new Set());
+        runsBySeries.get(key)!.add(runId);
+      }
+      const ranks = new Map<string, number>();
+      for (const [key, runs] of runsBySeries) {
+        [...runs]
+          .sort((a, b) => Number(a) - Number(b))
+          .forEach((runId, rank) => ranks.set(`${key}:${runId}`, rank));
+      }
+      return (d: InferenceData): number => {
+        const runId = runIdFromUrl(d.run_url);
+        return runId ? (ranks.get(`${d.date}_${d.hwKey}:${runId}`) ?? 0) : 0;
+      };
+    }, [filteredData, overlayPointSet]);
+
+    const getColor = useMemo(
+      () => (d: InferenceData) => {
+        const base = getSeriesColor(d);
+        const rank = overlayPointSet.has(d) ? 0 : appendedRunRank(d);
+        if (rank === 0) return base;
+        const hsl = d3.hsl(base);
+        if (Number.isNaN(hsl.h)) return base;
+        hsl.h = (hsl.h + 50 * rank) % 360;
+        return hsl.darker(0.4 * rank).formatHex();
+      },
+      [getSeriesColor, appendedRunRank, overlayPointSet],
+    );
+
     const getRooflineColor = useMemo(
       () => (key: string) => {
         const point = rooflines[key]?.[0];
-        return point ? getColor(point) : '#6b7280';
+        return point ? getSeriesColor(point) : '#6b7280';
       },
-      [rooflines, getColor],
+      [rooflines, getSeriesColor],
     );
 
     const isRooflineVisible = useMemo(
@@ -1186,7 +1224,10 @@ const GPUGraph = React.memo(
           hardwareConfig,
           overlayData: isOverlay ? (overlayData ?? undefined) : undefined,
           color: getColor(d),
-          comparisonLabel: comparisonEntryLabel(d.date, runNumbering),
+          comparisonLabel:
+            appendedRunRank(d) > 0
+              ? `${comparisonEntryLabel(d.date, runNumbering)} · run ${runIdFromUrl(d.run_url)} (appended)`
+              : comparisonEntryLabel(d.date, runNumbering),
           locale,
         }),
       [
@@ -1196,6 +1237,7 @@ const GPUGraph = React.memo(
         hardwareConfig,
         overlayData,
         getColor,
+        appendedRunRank,
         runNumbering,
         locale,
       ],

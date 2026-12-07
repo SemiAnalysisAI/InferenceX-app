@@ -43,7 +43,10 @@ import type {
 } from '@/components/inference/types';
 import { partitionChartDataByLimits } from '@/components/inference/utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
-import { parseComparisonEntry } from '@/components/inference/utils/comparisonEntry';
+import {
+  comparisonEntryDate,
+  parseComparisonEntry,
+} from '@/components/inference/utils/comparisonEntry';
 import {
   computeAvailableQuickFilters,
   EMPTY_QUICK_FILTERS,
@@ -314,11 +317,28 @@ export function useChartData(
       actualDate: r.date,
     }));
     if (comparisonDates.length === 0) return mainRows;
-    const extraRows = comparisonQueries.flatMap((q, i) => {
-      const filtered = filterOverviewHistoryRows(
+    const entryRows = comparisonQueries.map((q) =>
+      filterOverviewHistoryRows(
         (q.data ?? []).filter(seqFilter),
         overviewHistoryPair?.baselineConfigKey,
+      ),
+    );
+    // Chained append-only runs on one date are cumulative snapshots: each later run's curve
+    // contains every point of the earlier one. Keep only the most complete entry so the date
+    // draws a single frontier instead of nested duplicates.
+    const entryIds = entryRows.map((list) => new Set(list.map((r) => r.id)));
+    const subsumed = (i: number) =>
+      entryIds[i].size > 0 &&
+      comparisonDates.some(
+        (entry, j) =>
+          j !== i &&
+          comparisonEntryDate(entry) === comparisonEntryDate(comparisonDates[i]) &&
+          entryIds[j].size > entryIds[i].size &&
+          [...entryIds[i]].every((id) => entryIds[j].has(id)),
       );
+    const extraRows = comparisonQueries.flatMap((_q, i) => {
+      if (subsumed(i)) return [];
+      const filtered = entryRows[i];
       const selected =
         selectedScenario === Scenario.AgenticTraces ? dedupeAgenticHistoryRuns(filtered) : filtered;
       return selected.map((r) => ({
