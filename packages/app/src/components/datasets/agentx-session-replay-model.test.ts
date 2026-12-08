@@ -107,10 +107,7 @@ describe('replay timeline', () => {
   it('starts a cold request from an empty bar instead of carrying one down', () => {
     const replay = buildReplay({
       ...CASES[0],
-      steps: [
-        [{ lane: null, cached: 0, fresh: 10, output: 1 }],
-        [{ lane: null, cached: 0, fresh: 20, output: 1 }],
-      ],
+      steps: [[[0, 10, 1]], [[0, 20, 1]]],
       notes: [0],
     });
     expect(replay.displayRows.map((row) => row.carry)).toEqual([0, 0]);

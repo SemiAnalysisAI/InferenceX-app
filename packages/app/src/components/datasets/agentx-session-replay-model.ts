@@ -63,7 +63,7 @@ const QUICK = [0.45, 0.33, 0.22];
 
 export function buildReplay(data: CaseData): Replay {
   const rows = data.steps.flatMap((requests, step) =>
-    requests.map((request) => ({ step, ...request })),
+    requests.map(([cached, fresh, output, lane = null]) => ({ step, lane, cached, fresh, output })),
   );
   const fanOut = rows.find((row) => row.lane !== null)?.step ?? Infinity;
   // Rows in drawing order, each subagent's requests stacked under its first.
