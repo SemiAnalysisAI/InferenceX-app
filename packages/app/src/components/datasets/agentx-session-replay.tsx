@@ -16,6 +16,7 @@ import {
   type Frame,
   frameAt,
   LEAD_OUT_MS,
+  LOOP_MS,
   nextChange,
   NOTES,
   REPLAY,
@@ -188,7 +189,8 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
     const node = ref.current;
     if (reducedMotion || !node || typeof IntersectionObserver === 'undefined') return undefined;
     // One clock: `elapsed` is how much of the replay has been shown and `since` is when it last
-    // started running (null while it is stopped).
+    // started running (null while it is stopped). The replay loops, so the clock wraps every
+    // `LOOP_MS`: the drawing, then the finished chart held for a few seconds.
     let elapsed = 0;
     let since: number | null = null;
     let active = false;
@@ -197,15 +199,10 @@ export function AgentXSessionReplay({ locale }: { locale: Locale }) {
     let timer: number | undefined;
     const now = () => (since === null ? elapsed : elapsed + performance.now() - since);
     const tick = () => {
-      const time = now();
-      const next = nextChange(time);
+      const time = now() % LOOP_MS;
       setFrame(frameAt(time));
-      if (next === null) {
-        active = false;
-        since = null;
-      } else {
-        timer = window.setTimeout(tick, next - time);
-      }
+      const next = nextChange(time) ?? LOOP_MS;
+      timer = window.setTimeout(tick, next - time);
     };
     // Runs the clock only while a replay is under way and the reader can see it.
     const update = () => {

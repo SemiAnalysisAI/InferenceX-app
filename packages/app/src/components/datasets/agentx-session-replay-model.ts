@@ -131,6 +131,10 @@ export const TIMELINE = NOTES.map((note, step) => {
   };
 });
 export const DURATION_MS = clock;
+/** The finished chart holds this long before the replay starts over. */
+export const REST_HOLD_MS = 4_000;
+/** One full loop: a replay plus the finished chart's hold. */
+export const LOOP_MS = DURATION_MS + REST_HOLD_MS;
 
 export interface Frame {
   /** `rest` is the finished chart, `out` is that chart fading away, `play` is drawing. */
