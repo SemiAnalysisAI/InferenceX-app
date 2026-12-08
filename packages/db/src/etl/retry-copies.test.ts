@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it } from 'bun:test';
 
 import {
   benchmarkPointKey,
+  dropPointsWithheldLater,
   dropSupersededJobCopies,
   perJobPointKeys,
   type RetryArtifactMeta,
 } from './retry-copies';
 import { readBenchmarkArtifacts } from './benchmark-artifacts';
+import { mapBenchmarkRow, type BenchmarkParams } from './benchmark-mapper';
 import { createSkipTracker } from './skip-tracker';
 
 const golden = path.resolve(import.meta.dirname, 'fixtures/agentic-golden');
@@ -51,6 +53,12 @@ function requiredPowerRow(users: number, valid: boolean): Record<string, unknown
     require_power: true,
     ...(valid ? {} : { power_valid: 0 }),
   };
+}
+
+function mappedPoint(users: number, valid: boolean): BenchmarkParams {
+  const row = mapBenchmarkRow(requiredPowerRow(users, valid), createSkipTracker());
+  if (!row) throw new Error('fixture did not map');
+  return row;
 }
 
 describe('dropSupersededJobCopies', () => {
@@ -225,5 +233,16 @@ describe('perJobPointKeys', () => {
       true,
       false,
     ]);
+  });
+});
+
+describe('dropPointsWithheldLater', () => {
+  it('lets the newest copy of each point win, even when ingest withholds it', () => {
+    const copies = [
+      { rows: [mappedPoint(4, true), mappedPoint(8, true)], withheld: [mappedPoint(16, false)] },
+      { rows: [mappedPoint(8, true), mappedPoint(16, true)], withheld: [mappedPoint(4, false)] },
+    ];
+    dropPointsWithheldLater(copies);
+    expect(copies.map((copy) => copy.rows.map((row) => row.conc))).toEqual([[8], [8, 16]]);
   });
 });

@@ -181,7 +181,8 @@ arrives as several job copies with unrelated hashed names. Preparation keeps the
 whose benchmark artifact is newest, which is the latest attempt that produced the
 point, and removes every sibling artifact of older copies (power audit, telemetry,
 traces, server logs). A withheld required-power row still counts as producing its
-point, so a rerun replaces the older copy as a whole. Ingest skips `results_*`
+point, so a rerun replaces the older copy as a whole, and GCS backup ingest likewise
+drops older copies of a point a newer copy withheld. Ingest skips `results_*`
 aggregate rows for points that a per-job file already holds, and replaces a point's
 telemetry links instead of adding to them, so the row, its power series and the
 publication receipt share one copy.
