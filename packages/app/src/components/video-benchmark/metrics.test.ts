@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { metricValue, type MetricOptions, type VideoPoint } from './metrics';
+import { clipsPerSecond, videosPerGpuHour, type VideoPoint } from './metrics';
 
 // H200, H100 and B200 C1 cells from the retained 2026-09-09 serving-smoke artifacts
 // (cypress/fixtures/api/video-history.json).
@@ -60,75 +60,20 @@ const b200: VideoPoint = {
   avgPowerW: 3856.016973742528,
   enforcedLimitW: 4000,
 };
-const opts: MetricOptions = { tier: 'h' };
 
 describe('video metrics', () => {
-  it('derives throughput per GPU-hour from valid clips, wall time and participating GPUs', () => {
+  it('derives videos per GPU-hour from valid clips, wall time and GPUs', () => {
     // 20 clips × 3600 s / (wall s × 4 boards).
-    expect(metricValue(h200, 'videosPerGpuHour', opts)).toBeCloseTo(5.9732, 3);
-    expect(metricValue(h100, 'videosPerGpuHour', opts)).toBeCloseTo(5.3741, 3);
-    expect(metricValue(b200, 'videosPerGpuHour', opts)).toBeCloseTo(11.526, 3);
-  });
-  it('divides by the participating boards, never the allocation', () => {
-    // The idle half of an 8-board reservation is stated beside the numbers, not billed.
-    expect(metricValue({ ...h100, allocated: 4 }, 'videosPerGpuHour', opts)).toBe(
-      metricValue(h100, 'videosPerGpuHour', opts),
-    );
-    expect(metricValue({ ...h100, allocated: null }, 'dollarsPerVideo', opts)).toBe(
-      metricValue(h100, 'dollarsPerVideo', opts),
-    );
-    expect(metricValue({ ...h100, participating: 8 }, 'videosPerGpuHour', opts)).toBeCloseTo(
-      2.687,
-      3,
-    );
-  });
-  it('prices videos with HW_REGISTRY tiers', () => {
-    // Hyperscaler $1.22/$1.17/$1.73 and rental $2.90/$2.00/$3.70 per GPU-hour for H200/H100/B200.
-    expect(metricValue(h200, 'videosPerDollar', opts)).toBeCloseTo(4.8961, 3);
-    expect(metricValue(h200, 'dollarsPerVideo', opts)).toBeCloseTo(0.2042, 3);
-    expect(metricValue(h200, 'dollarsPerVideo', { tier: 'r' })).toBeCloseTo(0.4855, 3);
-    expect(metricValue(h100, 'videosPerDollar', opts)).toBeCloseTo(4.5933, 3);
-    expect(metricValue(h100, 'dollarsPerVideo', opts)).toBeCloseTo(0.2177, 3);
-    expect(metricValue(h100, 'dollarsPerVideo', { tier: 'r' })).toBeCloseTo(0.3722, 3);
-    expect(metricValue(b200, 'videosPerDollar', opts)).toBeCloseTo(6.6625, 3);
-    expect(metricValue(b200, 'dollarsPerVideo', opts)).toBeCloseTo(0.1501, 3);
-    expect(metricValue(b200, 'dollarsPerVideo', { tier: 'r' })).toBeCloseTo(0.321, 3);
-    // Videos per $1 TCO is exactly the reciprocal of the TCO cost per video.
-    expect(
-      metricValue(h200, 'videosPerDollar', opts)! * metricValue(h200, 'dollarsPerVideo', opts)!,
-    ).toBeCloseTo(1, 12);
-  });
-  it('reports GPU-board energy per video', () => {
-    expect(metricValue(h200, 'kjPerVideo', opts)).toBeCloseTo(410.954, 2);
+    expect(videosPerGpuHour(clipsPerSecond(h200), 4)).toBeCloseTo(5.9732, 3);
+    expect(videosPerGpuHour(clipsPerSecond(h100), 4)).toBeCloseTo(5.3741, 3);
+    expect(videosPerGpuHour(clipsPerSecond(b200), 4)).toBeCloseTo(11.526, 3);
+    expect(videosPerGpuHour(clipsPerSecond(h100), 8)).toBeCloseTo(2.687, 3);
   });
   it('returns null instead of zero for missing inputs', () => {
-    const broken: VideoPoint = {
-      ...h200,
-      hardwareKey: null,
-      energyKj: null,
-      valid: 0,
-      wallSeconds: null,
-    };
-    for (const id of [
-      'videosPerDollar',
-      'dollarsPerVideo',
-      'videosPerGpuHour',
-      'kjPerVideo',
-    ] as const)
-      expect(metricValue(broken, id, opts)).toBeNull();
-    expect(metricValue({ ...h200, participating: null }, 'videosPerGpuHour', opts)).toBeNull();
-    expect(metricValue({ ...h200, participating: 0 }, 'videosPerGpuHour', opts)).toBeNull();
-    expect(metricValue({ ...h200, participating: 2.5 }, 'videosPerGpuHour', opts)).toBeNull();
-    expect(metricValue({ ...h200, energyKj: 0 }, 'kjPerVideo', opts)).toBeNull();
-    // Hardware outside HW_REGISTRY has a rate but no price.
-    expect(
-      metricValue({ ...h200, hardwareKey: 'unknown-gpu' }, 'videosPerGpuHour', opts),
-    ).toBeCloseTo(5.9732, 3);
-    expect(
-      metricValue({ ...h200, hardwareKey: 'unknown-gpu' }, 'dollarsPerVideo', opts),
-    ).toBeNull();
-    expect(
-      metricValue({ ...h200, hardwareKey: 'unknown-gpu' }, 'videosPerDollar', opts),
-    ).toBeNull();
+    expect(clipsPerSecond({ valid: 0, wallSeconds: h200.wallSeconds })).toBeNull();
+    expect(clipsPerSecond({ valid: 20, wallSeconds: null })).toBeNull();
+    for (const gpus of [null, 0, 2.5])
+      expect(videosPerGpuHour(clipsPerSecond(h200), gpus)).toBeNull();
+    expect(videosPerGpuHour(null, 4)).toBeNull();
   });
 });

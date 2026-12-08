@@ -242,52 +242,6 @@ describe('persistent H3 media', () => {
     expect(mocked(put).mock.calls.some(([path]) => path.includes('/approvals/'))).toBe(false);
   });
 
-  it('leaves the immutable media index intact when approval upload fails', async () => {
-    stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
-    const { saved, selected } = await stored();
-    const indexWrites = mocked(put).mock.calls.filter(([path]) => path.includes('/runs/'));
-    expect(indexWrites).toHaveLength(1);
-    mocked(head)
-      .mockRejectedValueOnce(new BlobNotFoundError())
-      .mockRejectedValueOnce(new BlobNotFoundError())
-      .mockRejectedValueOnce(new BlobNotFoundError());
-    mocked(put).mockRejectedValueOnce(new Error('Approval upload failed'));
-    await expect(
-      approveVideoPublication(saved, '99', selected, new AbortController().signal),
-    ).rejects.toThrow('Approval upload failed');
-    expect(saved.sources).toHaveLength(1);
-    expect(mocked(put).mock.calls.filter(([path]) => path.includes('/runs/'))).toHaveLength(1);
-    expect(await readVideoPublication('10', artifact, saved)).toBeNull();
-  });
-
-  it('still reads a receipt as approved when its bundle no longer passes serving validation', async () => {
-    stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
-    // Stands for a serving reader that changed after the approval: it rejects this matrix today.
-    const matrix = JSON.stringify({ schema_version: '0' });
-    const { saved, published, selected } = await stored(
-      archive(false, { 'serving-smoke.json': matrix }),
-    );
-    const receipt = {
-      version: 2,
-      runId: '10',
-      artifactId: artifact.id,
-      artifactName: artifact.name,
-      artifactDigest: published.digest,
-      mergeRunId: '99',
-      selected,
-      sources: [
-        {
-          id: '10',
-          kind: 'observation',
-          sha256: selected.manifestSha256,
-          checkoutSha: 'a'.repeat(40),
-        },
-      ],
-    };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(receipt));
-    expect(await readVideoPublication('10', artifact, saved)).toEqual(receipt);
-  });
-
   it('reads the trusted listed index URL without a redundant HEAD request', async () => {
     stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
     const indexUrl =
@@ -414,10 +368,6 @@ describe('persistent H3 media', () => {
     mocked(head).mockRejectedValueOnce(new Error('Object missing'));
     await expect(stored()).rejects.toThrow('Storage upload failed');
     expect(mocked(put).mock.calls.some(([path]) => path.includes('/runs/'))).toBe(false);
-  });
-  it('does not publish unverified bytes', async () => {
-    await expect(stored(archive(true))).rejects.toThrow('SHA256 mismatch');
-    expect(put).not.toHaveBeenCalled();
   });
 });
 

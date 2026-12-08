@@ -1,6 +1,7 @@
 'use client';
 
 import { curveLinear, select, timer, type ScaleContinuousNumeric, type Timer } from 'd3';
+import dynamic from 'next/dynamic';
 import {
   useCallback,
   useEffect,
@@ -12,7 +13,6 @@ import {
   type ReactNode,
 } from 'react';
 import { placeLineLabels, renderLineLabels } from '@/components/inference/ui/line-label-layer';
-import { Button } from '@/components/ui/button';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -25,6 +25,7 @@ import type {
   TooltipConfig,
 } from '@/lib/d3-chart/D3Chart/types';
 import { readableTextColor } from '@/lib/d3-chart/contrast-colors';
+import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
 import { axisLabelUnit, chartHoverCard, chartHoverCardImage } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
@@ -44,31 +45,39 @@ import {
   tapTarget,
   type Box,
 } from './chart-marks';
-import { mayHaveClips, parseStage, writeStage } from './clip-stage';
+import { mayHaveClips, parseStage, writeStage, type StagePair } from './clip-stage';
 import { useStageValue } from './use-stage-value';
 import type { VideoPoint } from './metrics';
 import VideoPointSheet from './VideoPointSheet';
 import { serverSplit } from './deployment';
-import { engineLabel, engineShape, engineSort } from './engines';
+import { engineLabel } from './engines';
 import { figures, kilojoules, reading, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { REFERENCE_PRECISION } from './precision';
+import { repeatability, repeatabilityRows } from './repeatability';
 import { hardwareLabel, hardwareSort } from './hardware';
 import type { ResultCell, ResultsState } from './results';
 import {
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
-  comparesEngines,
+  costTierName,
   plottedXMetric,
   resultsClip,
   resultsMetricLabel,
+  resultsMetricName,
   resultsPlotSeries,
+  unpriced,
   type ResultsChartPoint,
   type ResultsChartSeries,
 } from './results-chart';
 import { detailLinks } from './detail-links';
 import { resultsNumber as n } from './VideoResultsCharts';
+
+const VideoPointReproduceSheet = dynamic(
+  () => import('./VideoReproduceSheet').then((module) => module.VideoPointReproduceSheet),
+  { ssr: false },
+);
 
 export const VIDEO_RESULTS_CHART_ID = 'video-results-chart';
 
@@ -77,6 +86,16 @@ export const STRINGS = {
     gpus: (count: number | null) => (count === null ? 'GPU count not recorded' : `${count} GPU`),
     noMatchedRun: 'no matched run',
     noMatchedRunHelp: 'No qualifying run for this workload on this hardware.',
+    noRate: {
+      h: 'no ownership rate',
+      r: 'no rental rate',
+      u: 'no rate',
+      e: 'no power measurement',
+    },
+    noRateHelp: (tier: string) =>
+      `No published “${tier}” rate for this GPU, so its cost cannot be plotted. Another Cost Tier or Y-axis metric shows its measurements.`,
+    noPowerHelp:
+      'No valid GPU power measurement for this GPU, so its electricity cost cannot be plotted. Another Cost Tier or Y-axis metric shows its measurements.',
     optimal: 'Optimal Only',
     optimalHelp:
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
@@ -92,24 +111,28 @@ export const STRINGS = {
     unofficialPill: 'unofficial',
     conc: (count: number) => `Conc ${count}`,
     gpusShort: 'GPUs',
+    chip: 'Chip',
     gpuOf: (used: number | null, allocated: number | null) =>
       used === null ? '—' : allocated === null ? String(used) : `${used} of ${allocated}`,
     validOf: (valid: number | null, scheduled: number | null, failed: number | null) =>
       `${valid ?? '—'} / ${scheduled ?? '—'}${failed ? ` (${failed} failed)` : ''}`,
-    latency: 'Latency per clip',
-    latencyClip: (seconds: number, fps: number) => `Latency per ${seconds} s clip at ${fps} fps`,
+    latency: 'Time to generate one clip',
+    latencyClip: (seconds: number, fps: number) =>
+      `Time to generate one ${seconds} s clip at ${fps} fps`,
     median: 'Median',
+    minToMax: 'Min to max',
+    clips: (valid: number, scheduled: number) =>
+      valid < scheduled ? `${valid} valid clips of ${scheduled}` : `${valid} clips`,
+    clipTimes: (min: string, max: string, clips: string) => `${min} to ${max} s across ${clips}`,
     throughputCost: 'Throughput and Cost',
     powerSection: 'Power',
     deployment: 'Deployment',
     replicas: (count: number) => `${count} ${count === 1 ? 'replica' : 'replicas'}`,
-    replicasUnknown: 'replicas not recorded',
     notRecorded: 'Not recorded',
     artifactLink: 'Download artifact',
     reproduceLink: 'Reproduce',
     attention: (backend: string) => `${backend} attention`,
     concurrency: 'Concurrency',
-    perVideo: 'Cost per video',
     energy: 'Energy per clip',
     power: 'Avg board power',
     valid: 'Valid clips',
@@ -119,7 +142,6 @@ export const STRINGS = {
     runtime: 'Runtime',
     runLink: 'GitHub Actions Run',
     viewTelemetry: 'View telemetry',
-    engines: 'Engines',
     precisions: 'Precisions',
     engineNotRecorded: 'Engine not recorded',
     lossy: 'Lossy optimizations',
@@ -128,17 +150,22 @@ export const STRINGS = {
     lossySeries: 'Lossy optimization lines',
     playing: 'Playing',
     baseline: 'Baseline',
-    tipPlaying: 'Playing below',
-    tipBaseline: 'Baseline below',
-    tipClick: 'Click to compare below',
+    tipPlaying: 'Playing above',
+    tipBaseline: 'Baseline above',
+    tipClick: 'Click to compare above',
     tipHollow: 'Only filled points have clips',
-    compareBelow: 'Compare below ↓',
+    compareAbove: 'Compare above ↑',
     perClip: '$ per clip',
   },
   zh: {
     gpus: (count: number | null) => (count === null ? '未记录 GPU 数量' : `${count} 张 GPU`),
     noMatchedRun: '无匹配运行',
     noMatchedRunHelp: '该硬件在此工作负载下没有符合条件的运行。',
+    noRate: { h: '暂无自有成本价格', r: '暂无租赁价格', u: '暂无价格', e: '暂无功率测量' },
+    noPowerHelp:
+      '该 GPU 没有有效的 GPU 功率测量，因此无法绘制其电费成本。切换成本层级或 Y 轴指标即可查看其测量结果。',
+    noRateHelp: (tier: string) =>
+      `该 GPU 没有公开的“${tier}”价格，因此无法绘制其成本。切换成本层级或 Y 轴指标即可查看其测量结果。`,
     optimal: '仅最优',
     optimalHelp: '开启时只显示各硬件的 Pareto 最优部署；关闭时以淡色显示被支配的部署。',
     labels: '部署标签',
@@ -152,24 +179,27 @@ export const STRINGS = {
     unofficialPill: '非官方',
     conc: (count: number) => `并发 ${count}`,
     gpusShort: 'GPU',
+    chip: '芯片',
     gpuOf: (used: number | null, allocated: number | null) =>
       used === null ? '—' : allocated === null ? String(used) : `${used} / ${allocated}`,
     validOf: (valid: number | null, scheduled: number | null, failed: number | null) =>
       `${valid ?? '—'} / ${scheduled ?? '—'}${failed ? `（${failed} 失败）` : ''}`,
-    latency: '单条视频延迟',
-    latencyClip: (seconds: number, fps: number) => `生成一段 ${seconds} 秒、${fps} fps 视频的延迟`,
+    latency: '生成一条视频的耗时',
+    latencyClip: (seconds: number, fps: number) => `生成一段 ${seconds} 秒、${fps} fps 视频的耗时`,
     median: '中位',
+    minToMax: '最短至最长',
+    clips: (valid: number, scheduled: number) =>
+      valid < scheduled ? `${scheduled} 条视频中 ${valid} 条有效` : `${valid} 条视频`,
+    clipTimes: (min: string, max: string, clips: string) => `${clips}：${min}–${max} s`,
     throughputCost: '吞吐与成本',
     powerSection: '功耗',
     deployment: '部署',
     replicas: (count: number) => `${count} 个副本`,
-    replicasUnknown: '未记录副本数',
     notRecorded: '未记录',
     artifactLink: '下载产物',
     reproduceLink: '复现',
     attention: (backend: string) => `${backend} 注意力`,
     concurrency: '并发数',
-    perVideo: '每条视频成本',
     energy: '每条视频能耗',
     power: '板卡平均功率',
     valid: '有效视频',
@@ -179,7 +209,6 @@ export const STRINGS = {
     runtime: 'Runtime',
     runLink: 'GitHub Actions 运行记录',
     viewTelemetry: '查看遥测',
-    engines: '引擎',
     precisions: '精度',
     engineNotRecorded: '未记录引擎',
     lossy: '有损优化',
@@ -188,17 +217,17 @@ export const STRINGS = {
     lossySeries: '有损优化线',
     playing: '播放中',
     baseline: '基线',
-    tipPlaying: '正在下方播放',
-    tipBaseline: '在下方作为基线播放',
-    tipClick: '点击即可在下方对比',
+    tipPlaying: '正在上方播放',
+    tipBaseline: '在上方作为基线播放',
+    tipClick: '点击即可在上方对比',
     tipHollow: '只有实心点有视频',
-    compareBelow: '在下方对比 ↓',
+    compareAbove: '在上方对比 ↑',
     perClip: '每条视频成本',
   },
 };
 
 interface PlotPoint extends ResultsChartPoint {
-  /** Its series' weight precision, which sets the shape unless engines are compared. */
+  /** Its series' weight precision, which sets the shape. */
   precision: string;
   hardwareKey: string;
   engine: string | null;
@@ -244,14 +273,7 @@ interface PlotSize {
 type Strings = (typeof STRINGS)['en'] | (typeof STRINGS)['zh'];
 
 /** The chart side of the clip stage: the points its two sides play, and a click that loads one. */
-export interface ClipLink {
-  playing: string | null;
-  baseline: string | null;
-  /** First frames of the stage's prompt by point key, for the hover card; null once read without one. */
-  posters: Readonly<Record<string, string | null>>;
-  /** What plays for the stage's prompt by point key, and that prompt, for the point sheet. */
-  media?: Readonly<Record<string, string | null>>;
-  prompt?: { id: string; seed: number } | null;
+export interface ClipLink extends StagePair {
   /** Playable points pulse until the reader first picks a clip. */
   pulse: boolean;
   onSelect: (pointKey: string) => void;
@@ -550,13 +572,13 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
 }
 
 /** As AgentX's line labels: a precision is named once two are shown, or when the one shown is not BF16. */
-const namedPrecision = (precision: string, shown: readonly string[]): string | null =>
+export const namedPrecision = (precision: string, shown: readonly string[]): string | null =>
   shown.length > 1 || precision !== REFERENCE_PRECISION
     ? getPrecisionLabel(precision as Precision)
     : null;
 
 /** "B200 (SGLang)" for a lossless line, "B200 · FirstBlockCache" for a lossy one, as the legend names them. */
-function pillText(
+export function pillText(
   item: ResultsChartSeries,
   s: Strings,
   history: boolean,
@@ -618,18 +640,40 @@ const unit = (value: string, suffix: string): string =>
   value === '—' || !suffix ? value : `${value} ${suffix}`;
 
 /** Only recorded parts are listed; a "?" placeholder reads as broken data. */
-function deploymentText(point: DetailPoint, replicas: string | null, s: Strings): string {
-  const split = [
-    typeof point.server?.tp === 'number' ? `TP${point.server.tp}` : null,
-    typeof point.server?.ulysses === 'number' ? `Ulysses ${point.server.ulysses}` : null,
-  ]
-    .filter(Boolean)
-    .join(' × ');
+function deploymentText(
+  point: DetailPoint,
+  replicas: string | null,
+  s: Strings,
+  locale: 'en' | 'zh',
+): string {
+  const split =
+    serverSplit(point, locale) ??
+    [
+      typeof point.server?.tp === 'number' ? `TP${point.server.tp}` : null,
+      typeof point.server?.ulysses === 'number' ? `Ulysses ${point.server.ulysses}` : null,
+    ]
+      .filter(Boolean)
+      .join(' × ');
   return (
     [split, replicas, point.server?.attention ? s.attention(point.server.attention) : null]
       .filter(Boolean)
       .join(' · ') || s.notRecorded
   );
+}
+
+/**
+ * What a point's median summarises: its fastest and slowest clip and how many were timed, with a
+ * shortfall from the scheduled clips said. Null when neither is known.
+ */
+function sampleLine({ point, deliveryMin, deliveryMax }: ResultCell, s: Strings): string | null {
+  const { valid, scheduled } = point;
+  if (valid === null || scheduled === null) return null;
+  const clips = s.clips(valid, scheduled);
+  return deliveryMin !== null && deliveryMax !== null
+    ? s.clipTimes(deliveryMin.toFixed(1), deliveryMax.toFixed(1), clips)
+    : valid < scheduled
+      ? clips
+      : null;
 }
 
 /** How the point ran: one row of short facts, then the deployment layout on its own line. */
@@ -688,8 +732,21 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A legend row for a GPU the chart draws no line for, naming why. */
+const blockedRow = (key: string, note: string, blockedReason: string): CommonLegendItemProps => ({
+  name: key,
+  hw: key,
+  label: `${hardwareLabel(key)} · ${note}`,
+  color: 'var(--muted-foreground)',
+  lineDasharray: 'none',
+  isActive: false,
+  blockedReason,
+  onClick: () => {},
+});
+
 function ResultsChart({
   cells,
+  published,
   history,
   roster,
   state,
@@ -709,6 +766,8 @@ function ResultsChart({
 }: {
   /** Official and named-run deployment cells across every GPU count, hidden hardware included. */
   cells: ResultCell[];
+  /** Every published point, for a point's repeatability; null until the whole History is read. */
+  published: readonly VideoPoint[] | null;
   /** Chip config runs to compare over time; null plots the selected run's deployments. */
   history: ResultCell[] | null;
   roster: readonly string[];
@@ -740,11 +799,16 @@ function ResultsChart({
   const labelsRepeatX = xKey === 'gpus';
   const clip = useMemo(() => resultsClip(history ?? cells), [history, cells]);
   const xLabel = resultsMetricLabel(x, locale, clip),
-    yLabel = resultsMetricLabel(y, locale);
+    yLabel = resultsMetricLabel(y, locale, null, state.costTier);
   const chart = useRef<D3ChartHandle>(null);
   // Kept out of `layers` and `tooltip`: a new one rebuilds the plot, which closes a pinned panel.
   const link = useRef(clipLink);
   link.current = clipLink;
+  const [reproducing, setReproducing] = useState<{
+    cell: ResultCell;
+    meta: string;
+    details: string;
+  } | null>(null);
   /** The point under the pointer, whose hover card may still wait for its first frame. */
   const hovered = useRef<string | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -764,8 +828,6 @@ function ResultsChart({
     () => ranked.filter((item) => !state.hidden.includes(item.hardwareKey)),
     [ranked, state.hidden],
   );
-  // Engine shapes appear only once two engines share a GPU, which the dashboard confirms first.
-  const byEngine = comparesEngines(series);
   // As AgentX: each shown precision takes the next point shape. Hidden hardware still counts, so
   // toggling a GPU never reshapes the others.
   const precisions = useMemo(
@@ -807,7 +869,7 @@ function ResultsChart({
                 text,
                 // One lossless line per GPU: the hardware names it, and the legend names its engine.
                 short:
-                  byEngine || item.lossy || item.overlay || history
+                  item.lossy || item.overlay || history
                     ? text
                     : [hardwareLabel(item.hardwareKey), precision].filter(Boolean).join(' '),
                 color: item.overlay ? overlayRunColor(0) : colorFor(item.hardwareKey),
@@ -819,7 +881,7 @@ function ResultsChart({
             ]
           : [];
       }),
-    [series, s, history, colorFor, better, byEngine, precisions],
+    [series, s, history, colorFor, better, precisions],
   );
   const logScale = useStageValue('log'),
     highContrast = useStageValue('hc');
@@ -955,10 +1017,7 @@ function ResultsChart({
         keyFn: (point) => point.key,
         config: {
           getColor: (point) => point.color,
-          getShapeKey: (point) =>
-            byEngine
-              ? engineShape(point.engine)
-              : getShapeKeyForPrecision(point.precision, precisions),
+          getShapeKey: (point) => getShapeKeyForPrecision(point.precision, precisions),
           getOpacity: pointOpacity,
           getLabelText: (point) =>
             history ? (point.cell.metadata.date ?? '') : s.gpus(point.cell.point.participating),
@@ -986,8 +1045,15 @@ function ResultsChart({
           if (root) drawMarks(root, { width, height }, marks.current, s);
         },
       },
+      betterCornerLayer(
+        { maximizeX: x.better === 'higher', maximizeY: y.better === 'higher' },
+        locale,
+      ),
     ],
     [
+      x,
+      y,
+      locale,
       lines,
       lineColors,
       lineDashes,
@@ -995,7 +1061,6 @@ function ResultsChart({
       labels,
       s,
       history,
-      byEngine,
       precisions,
       labelsRepeatX,
     ],
@@ -1064,9 +1129,13 @@ function ResultsChart({
     },
     [s],
   );
+  // Read when a point is described, so the artifact reads that land after load do not rebuild the
+  // chart and close a pinned point.
+  const publishedRef = useRef(published);
+  publishedRef.current = published;
   const { tooltip, panel } = useMemo(() => {
     const hoverLatency = RESULTS_X_METRICS[x.rankOn ?? xKey];
-    const selection = { basis: state.costBasis, tier: state.costTier };
+    const selection = { basis: state.costBasis };
     const describe = ({ cell, overlay, x: xValue, y: yValue }: PlotPoint) => {
       const { point } = cell;
       return {
@@ -1079,14 +1148,23 @@ function ResultsChart({
             .filter(Boolean)
             .join(' · ') || undefined,
         date: point.observedAt?.slice(0, 10) ?? '—',
-        strategy: serverSplit(point),
+        strategy: serverSplit(point, locale),
         replicas: point.replicas === null ? null : s.replicas(point.replicas),
         warning: overlay ? `✕ #${point.runId}` : undefined,
         yValue: figures(yValue),
         xValue: figures(xValue),
       };
     };
-    /** The run, artifact and reproduce links of a point. */
+    /** What the Reproduce sheet of a point names it by: the panel's headline and date. */
+    const reproduceOf = (plot: PlotPoint) => {
+      const d = describe(plot);
+      return {
+        cell: plot.cell,
+        meta: [d.title, d.subtitle, d.strategy].filter(Boolean).join(' · '),
+        details: d.date,
+      };
+    };
+    /** The run and artifact links of a point, and its Reproduce sheet. */
     const links = (point: VideoPoint) => [
       {
         action: 'run',
@@ -1095,20 +1173,26 @@ function ResultsChart({
         external: true,
       },
       ...detailLinks(point)
-        .filter((entry) => entry.action !== 'run')
+        .filter((entry) => entry.action === 'artifact')
         .map((entry) => ({
           action: entry.action,
-          label: entry.action === 'artifact' ? s.artifactLink : s.reproduceLink,
+          label: s.artifactLink,
           href: entry.href,
           external: true,
         })),
+      { action: 'reproduce', label: s.reproduceLink },
     ];
-    /** What the pinned panel lists under its headline: setup, latency, power, throughput and cost. */
+    /**
+     * What the pinned panel lists under its headline: setup, power, latency, throughput and cost.
+     * Power leads the sections so it shows in a panel as tall as the plot, before any scrolling.
+     */
     const sections = (plot: PlotPoint) => {
       const { cell } = plot;
       const { point } = cell;
       const d = describe(plot);
-      const cost = cell.cost[state.costBasis];
+      const sample = sampleLine(cell, s);
+      const saved = publishedRef.current;
+      const repeat = saved && repeatability(point, saved);
       return (
         <>
           <PanelSetup
@@ -1123,20 +1207,10 @@ function ResultsChart({
                 value: s.validOf(point.valid, point.scheduled, point.failed),
               },
             ]}
-            deployment={{ label: s.deployment, value: deploymentText(point, d.replicas, s) }}
-          />
-          <PanelSection
-            title={clip ? s.latencyClip(clip.seconds, clip.fps) : s.latency}
-            rows={[
-              { label: s.median, value: unit(reading(point.p50) ?? '—', 's') },
-              {
-                label: s.meets(n(state.deadlineSeconds)),
-                value:
-                  cell.deadlineAttainment === null
-                    ? '—'
-                    : `${n(cell.deadlineAttainment * 100, 0)}%`,
-              },
-            ]}
+            deployment={{
+              label: s.deployment,
+              value: deploymentText(point, d.replicas, s, locale),
+            }}
           />
           <PanelSection
             title={s.powerSection}
@@ -1155,16 +1229,30 @@ function ResultsChart({
             ]}
           />
           <PanelSection
+            title={clip ? s.latencyClip(clip.seconds, clip.fps) : s.latency}
+            rows={[
+              { label: s.median, value: unit(reading(point.p50) ?? '—', 's') },
+              ...(sample ? [{ label: s.minToMax, value: sample }] : []),
+              ...(repeat ? repeatabilityRows(repeat, locale) : []),
+              {
+                label: s.meets(n(state.deadlineSeconds)),
+                value:
+                  cell.deadlineAttainment === null
+                    ? '—'
+                    : `${n(cell.deadlineAttainment * 100, 0)}%`,
+              },
+            ]}
+          />
+          <PanelSection
             title={s.throughputCost}
             rows={[
               ...RESULTS_Y_METRIC_KEYS.filter(
                 (key) => key !== state.yMetric && key !== 'kjPerClip',
               ).map((key) => ({
-                label: resultsMetricLabel(RESULTS_Y_METRICS[key], locale),
+                label: resultsMetricLabel(RESULTS_Y_METRICS[key], locale, null, state.costTier),
                 value: reading(RESULTS_Y_METRICS[key].value(cell, selection)) ?? '—',
               })),
               { label: s.videoSecondsPerHour, value: n(point.videoSecondsPerHour, 0) },
-              { label: s.perVideo, value: cost ? usd(cost.perVideo) : '—' },
             ]}
           />
           {point.runtime && <PanelRuntime label={s.runtime} value={point.runtime} />}
@@ -1213,9 +1301,18 @@ function ResultsChart({
           ]
             .filter(Boolean)
             .join(' · '),
-          body: hint
-            ? `<div data-clip-hint style="font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${hint}</div>`
-            : undefined,
+          // The sample sits under the median it qualifies, ahead of the click hint.
+          body:
+            [
+              ['data-clip-sample', sampleLine(plot.cell, s)],
+              ['data-clip-hint', hint],
+            ]
+              .map(([slot, line]) =>
+                line
+                  ? `<div ${slot} style="font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${line}</div>`
+                  : '',
+              )
+              .join('') || undefined,
         });
       },
       details: (plot, _isOverlay, close) => {
@@ -1231,36 +1328,38 @@ function ResultsChart({
             // Units ride with the values and the clip shape is named once, in the latency heading,
             // so the labels stay short.
             metrics={[
-              { value: unit(d.yValue, y.unit), label: y.label[locale] },
+              {
+                value: unit(d.yValue, y.unit),
+                label: resultsMetricName(y, locale, state.costTier),
+              },
               { value: unit(d.xValue, x.unit), label: x.label[locale] },
             ]}
-            // View telemetry sits in the panel's fixed action row, so it never scrolls away.
-            links={[...links(point), { action: 'view-telemetry', label: `${s.viewTelemetry} →` }]}
+            // The panel is as tall as the plot and scrolls inside, as on the inference chart, so
+            // both actions sit in its fixed action row and never scroll away.
+            links={[
+              ...links(point),
+              ...(link.current && plot.clips
+                ? [{ action: 'compare-above', label: s.compareAbove }]
+                : []),
+              { action: 'view-telemetry', label: `${s.viewTelemetry} →` },
+            ]}
             onClose={close}
             onAction={(action, event) => {
               event.stopPropagation();
+              if (action === 'compare-above') {
+                track('video_results_compare_revealed', { gpu: point.hardwareKey });
+                link.current?.onReveal();
+              }
+              if (action === 'reproduce') {
+                close();
+                setReproducing(reproduceOf(plot));
+              }
               if (action !== 'view-telemetry') return;
               close();
               onOpen(plot.key, 'popover');
             }}
           >
             {sections(plot)}
-            {link.current && plot.clips && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                data-action="compare-below"
-                className="mt-3 w-full"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  track('video_results_compare_revealed', { gpu: point.hardwareKey });
-                  link.current?.onReveal();
-                }}
-              >
-                {s.compareBelow}
-              </Button>
-            )}
           </ChartPointDetails>
         );
       },
@@ -1301,8 +1400,25 @@ function ResultsChart({
         pair.onSelect(point.key);
       },
     };
-    return { tooltip: config, panel: { describe, links, sections } };
-  }, [locale, s, state, x, xKey, y, xLabel, yLabel, clip, history, onOpen, redraw, precisions]);
+    return { tooltip: config, panel: { describe, links, reproduceOf, sections } };
+  }, [
+    locale,
+    s,
+    state.costBasis,
+    state.costTier,
+    state.yMetric,
+    state.deadlineSeconds,
+    x,
+    xKey,
+    y,
+    xLabel,
+    yLabel,
+    clip,
+    history,
+    onOpen,
+    redraw,
+    precisions,
+  ]);
 
   const hidden = new Set(state.hidden);
   const measured = new Set(cells.map((cell) => cell.point.hardwareKey));
@@ -1329,31 +1445,34 @@ function ResultsChart({
       : hardwareLabel(key);
   };
   const lossySeries = series.filter((item) => item.lossy);
+  // Hardware without a run comes last; a hidden GPU keeps its row, so no row moves under the pointer.
   const legendItems: CommonLegendItemProps[] = roster
-    .toSorted((a, b) => hardwareSort(a) - hardwareSort(b))
-    .map((key) =>
-      measured.has(key)
-        ? {
-            name: key,
-            hw: key,
-            label: legendLabel(key),
-            color: colorFor(key),
-            lineDasharray: 'none',
-            isActive: !hidden.has(key),
-            onClick: toggle,
-            onShowPoints,
-          }
-        : {
-            name: key,
-            hw: key,
-            label: `${hardwareLabel(key)} · ${s.noMatchedRun}`,
-            color: 'var(--muted-foreground)',
-            lineDasharray: 'none',
-            isActive: false,
-            blockedReason: s.noMatchedRunHelp,
-            onClick: () => {},
-          },
-    );
+    .toSorted(
+      (a, b) =>
+        Number(measured.has(b)) - Number(measured.has(a)) || hardwareSort(a) - hardwareSort(b),
+    )
+    .map((key) => {
+      if (!measured.has(key)) return blockedRow(key, s.noMatchedRun, s.noMatchedRunHelp);
+      // A GPU the tier has no rate for stays listed and says why, instead of losing its line unexplained.
+      if (unpriced(y, cells, key))
+        return blockedRow(
+          key,
+          s.noRate[state.costTier],
+          state.costTier === 'e'
+            ? s.noPowerHelp
+            : s.noRateHelp(costTierName(state.costTier, locale)),
+        );
+      return {
+        name: key,
+        hw: key,
+        label: legendLabel(key),
+        color: colorFor(key),
+        lineDasharray: 'none',
+        isActive: !hidden.has(key),
+        onClick: toggle,
+        onShowPoints,
+      };
+    });
   // New scale objects rebuild the plot, which closes a pinned panel, so they change only with the data.
   const xScale = useMemo<ScaleConfig>(
     () =>
@@ -1384,21 +1503,14 @@ function ResultsChart({
       : { type: 'linear', domain: zeroAnchoredDomain(values, 1.15), nice: true };
   }, [plotted, logScale]);
   const single = !history && series.length > 0 && series.every((item) => item.measured <= 1);
-  const engines = byEngine
-    ? [...new Set(series.map((item) => item.engine))].toSorted(
-        (a, b) => engineSort(a) - engineSort(b),
-      )
-    : [];
-  // Engine shapes take over while engines are compared, so precisions then go unshaped.
-  const shapedPrecisions = byEngine ? [] : precisions;
 
   let sheet: ReactNode = null;
   if (sheetPoint) {
     const { cell, key } = sheetPoint;
     const d = panel.describe(sheetPoint);
     const cost = cell.cost[state.costBasis];
-    const selection = { basis: state.costBasis, tier: state.costTier };
-    const perDollar = RESULTS_Y_METRICS.videoSecondsPerDollar;
+    const selection = { basis: state.costBasis };
+    const perSecond = RESULTS_Y_METRICS.usdPerVideoSecond;
     const playable = sheetPoint.clips && clipLink;
     const poster = clipLink?.posters[key];
     const src = clipLink?.media?.[key] ?? null;
@@ -1425,8 +1537,14 @@ function ResultsChart({
             RESULTS_X_METRICS.p50.label[locale],
             unit(reading(RESULTS_X_METRICS.p50.value(cell, selection)) ?? '—', 's'),
           ],
-          [s.perClip, cost ? usd(cost.perVideo) : '—'],
-          [perDollar.label[locale], reading(perDollar.value(cell, selection)) ?? '—'],
+          [
+            resultsMetricName(RESULTS_Y_METRICS.usdPerClip, locale, state.costTier),
+            cost ? usd(cost.perVideo) : '—',
+          ],
+          [
+            resultsMetricName(perSecond, locale, state.costTier),
+            reading(perSecond.value(cell, selection)) ?? '—',
+          ],
           [s.energy, kilojoules(cell.joulesPerClip) ?? '—'],
         ]}
         onCompare={
@@ -1457,19 +1575,34 @@ function ResultsChart({
       >
         {panel.sections(sheetPoint)}
         <div className="mt-2 flex flex-wrap gap-x-5">
-          {panel.links(cell.point).map((entry) => (
-            <a
-              key={entry.action}
-              data-action={entry.action}
-              href={entry.href}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 min-w-11 items-center text-brand-fill hover:underline"
-              onClick={() => track('video_results_sheet_link_opened', { action: entry.action })}
-            >
-              {entry.label}
-            </a>
-          ))}
+          {panel.links(cell.point).map((entry) =>
+            entry.href ? (
+              <a
+                key={entry.action}
+                data-action={entry.action}
+                href={entry.href}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 min-w-11 items-center text-brand-fill hover:underline"
+                onClick={() => track('video_results_sheet_link_opened', { action: entry.action })}
+              >
+                {entry.label}
+              </a>
+            ) : (
+              <button
+                key={entry.action}
+                type="button"
+                data-action={entry.action}
+                className="inline-flex min-h-11 min-w-11 items-center text-brand-fill hover:underline"
+                onClick={() => {
+                  closeSheet();
+                  setReproducing(panel.reproduceOf(sheetPoint));
+                }}
+              >
+                {entry.label}
+              </button>
+            ),
+          )}
         </div>
       </VideoPointSheet>
     );
@@ -1503,7 +1636,15 @@ function ResultsChart({
             }
           : { label: xLabel, tickCount: 6 }
       }
-      yAxis={{ label: yLabel, tickCount: 6 }}
+      yAxis={{
+        label: yLabel,
+        tickCount: 6,
+        // A log axis writes a tick below 1 with an SI prefix, and "60m" on a dollar axis reads as millions.
+        tickFormat:
+          yScale.type === 'log' && plotted.some((point) => point.y < 1)
+            ? (value) => figures(Number(value))
+            : undefined,
+      }}
       layers={layers}
       tooltip={tooltip}
       onRender={onRender}
@@ -1546,6 +1687,7 @@ function ResultsChart({
           <ChartLegend
             variant="sidebar"
             legendItems={legendItems}
+            disableActiveSort
             onItemRemove={toggle}
             onItemHover={spotlightHardware}
             onItemHoverEnd={() => spotlightHardware(null)}
@@ -1620,46 +1762,25 @@ function ResultsChart({
               track('video_results_advanced_controls_toggled', { enabled })
             }
             keyIndicators={
-              engines.length > 1 ||
-              shapedPrecisions.length > 1 ||
-              lossySeries.length > 0 ||
-              state.unofficialRun ? (
+              precisions.length > 1 || lossySeries.length > 0 || state.unofficialRun ? (
                 <>
-                  {shapedPrecisions.length > 1 && (
+                  {precisions.length > 1 && (
                     <ul
                       className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
                       aria-label={s.precisions}
                       data-testid="results-precision-key"
                     >
-                      {shapedPrecisions.map((precision) => (
+                      {precisions.map((precision) => (
                         <li
                           key={precision}
                           className="flex items-center gap-2"
                           data-precision={precision}
                         >
                           <SeriesSwatch
-                            shape={getShapeKeyForPrecision(precision, shapedPrecisions)}
+                            shape={getShapeKeyForPrecision(precision, precisions)}
                             dashed={false}
                           />
                           {getPrecisionLabel(precision as Precision)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {engines.length > 1 && (
-                    <ul
-                      className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
-                      aria-label={s.engines}
-                      data-testid="results-engine-key"
-                    >
-                      {engines.map((engine) => (
-                        <li
-                          key={engine ?? 'na'}
-                          className="flex items-center gap-2"
-                          data-engine={engine ?? 'na'}
-                        >
-                          <SeriesSwatch shape={engineShape(engine)} dashed={false} />
-                          {engine === null ? s.engineNotRecorded : engineLabel(engine)}
                         </li>
                       ))}
                     </ul>
@@ -1680,11 +1801,7 @@ function ResultsChart({
                           }}
                         >
                           <SeriesSwatch
-                            shape={
-                              byEngine
-                                ? engineShape(item.engine)
-                                : getShapeKeyForPrecision(item.precision, precisions)
-                            }
+                            shape={getShapeKeyForPrecision(item.precision, precisions)}
                             dashed
                           />
                           <span className="text-muted-foreground">
@@ -1715,21 +1832,35 @@ function ResultsChart({
   return (
     <>
       {sheet}
+      {reproducing && (
+        <VideoPointReproduceSheet
+          point={reproducing.cell.point}
+          meta={reproducing.meta}
+          details={reproducing.details}
+          overlay={reproducing.cell.overlay}
+          unofficialRun={state.unofficialRun}
+          source="chart"
+          onClose={() => setReproducing(null)}
+        />
+      )}
       {figure}
     </>
   );
 }
 
-/** The results chart, or the inference page's skeleton while the cohort's first read is out. */
+/** The inference page's chart skeleton at this chart's plot height. */
+export function VideoResultsChartSkeleton() {
+  return (
+    <div data-testid="video-results-chart-skeleton">
+      <ChartCardSkeleton plotHeight={PLOT_HEIGHT} />
+    </div>
+  );
+}
+
+/** The results chart, or its skeleton while the cohort's first read is out. */
 export default function VideoResultsChart({
   loading,
   ...props
 }: ComponentProps<typeof ResultsChart> & { loading: boolean }) {
-  return loading ? (
-    <div data-testid="video-results-chart-skeleton">
-      <ChartCardSkeleton plotHeight={PLOT_HEIGHT} />
-    </div>
-  ) : (
-    <ResultsChart {...props} />
-  );
+  return loading ? <VideoResultsChartSkeleton /> : <ResultsChart {...props} />;
 }

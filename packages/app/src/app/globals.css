@@ -70,22 +70,104 @@
   }
 }
 
+/* Christmas wordmark: letters twinkle like a string of lights instead of waving. */
+.inferencex-xmas-wordmark {
+  --xmas-red: #dc2626;
+  --xmas-green: #15803d;
+  --xmas-gold: #b45309;
+  --xmas-glow: 0.35;
+}
+
+:is(.dark, .minecraft, .csgo, .gta, .doom, .halo) .inferencex-xmas-wordmark {
+  --xmas-red: #f87171;
+  --xmas-green: #4ade80;
+  --xmas-gold: #fbbf24;
+  --xmas-glow: 0.8;
+}
+
+.inferencex-xmas-letter {
+  display: inline-block;
+  color: var(--xmas-red);
+  animation: inferencex-xmas-twinkle 2.4s steps(1, end) infinite;
+}
+
+.inferencex-xmas-letter:nth-child(even) {
+  color: var(--xmas-green);
+}
+
+@keyframes inferencex-xmas-twinkle {
+  0% {
+    color: var(--xmas-red);
+    text-shadow: 0 0 6px rgb(220 38 38 / var(--xmas-glow));
+  }
+  33% {
+    color: var(--xmas-green);
+    text-shadow: 0 0 6px rgb(22 163 74 / var(--xmas-glow));
+  }
+  66% {
+    color: var(--xmas-gold);
+    text-shadow: 0 0 8px rgb(245 158 11 / var(--xmas-glow));
+  }
+}
+
+.inferencex-wordmark-santa {
+  display: inline-block;
+  margin-left: 0.2em;
+  vertical-align: -0.2em;
+  transform-origin: 50% 100%;
+  animation: inferencex-santa-jingle 1.6s ease-in-out infinite;
+}
+
+/* Phones have no room for Santa: the brand row must still fit a 305px content width. */
+@media (width < 40rem) {
+  .inferencex-wordmark-santa {
+    display: none;
+  }
+}
+
+/* Santa rocks side to side with a little hop, like a jingling bell. */
+@keyframes inferencex-santa-jingle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-14deg);
+  }
+  40% {
+    transform: rotate(12deg) translateY(-2px);
+  }
+  60% {
+    transform: rotate(-8deg);
+  }
+  80% {
+    transform: rotate(4deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .inferencex-wave-letter {
+  .inferencex-wave-letter,
+  .inferencex-xmas-letter,
+  .inferencex-wordmark-santa {
     animation: none;
   }
 }
 
 @media (forced-colors: active) {
-  .inferencex-wave-wordmark {
+  .inferencex-wave-wordmark,
+  .inferencex-xmas-letter,
+  .inferencex-xmas-letter:nth-child(even) {
     color: LinkText;
   }
-  .inferencex-wave-letter {
+  .inferencex-wave-letter,
+  .inferencex-xmas-letter,
+  .inferencex-wordmark-santa {
     animation: none;
   }
 }
 
 .autumn-leaves {
+  color: #568ba8;
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 40;
@@ -93,6 +175,10 @@
   container-type: inline-size;
   overflow: hidden;
   pointer-events: none;
+}
+
+.dark .autumn-leaves {
+  color: #c4e8fa;
 }
 
 @media (min-width: 1024px) {
@@ -216,6 +302,8 @@ html[data-inferencex-embed] .autumn-leaves {
   --color-primary: var(--primary);
   --color-brand: var(--brand);
   --color-brand-fill: var(--brand-fill);
+  /* PowerX: Compare at (the orange reading line). */
+  --color-powerx-at: #e8900c;
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -854,6 +942,11 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
     margin-top: -0.75rem;
     margin-bottom: -0.75rem;
   }
+  /* The last row's touch target reaches 0.75rem below the row; pad the list to match
+   * so a list that fits doesn't scroll by a few pixels and fade its last row. */
+  [data-powerx-surface] .legend-container ul.custom-scrollbar:has([data-testid^='legend-points-']) {
+    padding-bottom: 0.75rem;
+  }
   [data-powerx-surface] [data-testid='legend-close-button'],
   [data-powerx-surface] [data-testid='legend-open-button'] {
     width: 2.75rem;
@@ -965,6 +1058,25 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   [data-chart-tooltip][data-sheet='true'] a[data-action] {
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/*
+ * PowerX on desktop: the Energy, Power and Over time legend column is AgentX's width, and
+ * the point details that replace it keep that width (so the plot never reflows on click)
+ * and start at the top of the chart so the body and the pinned actions get its full
+ * height.
+ */
+@media (min-width: 1024px) {
+  [data-powerx-surface]
+    [data-slot='chart-legend-wrapper']:has([data-testid='scatter-quick-filters']),
+  [data-powerx-surface] [data-slot='chart-legend-wrapper']:has([data-testid='power-timeline-raw']),
+  [data-powerx-surface] [data-slot='chart-legend-wrapper']:has([data-slot='chart-details-frame']) {
+    width: 276px;
+    min-width: 276px;
+  }
+  [data-powerx-surface] [data-slot='chart-legend-wrapper']:has([data-slot='chart-details-frame']) {
+    margin-top: 0;
   }
 }
 

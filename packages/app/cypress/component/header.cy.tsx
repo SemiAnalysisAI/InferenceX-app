@@ -108,9 +108,9 @@ describe('Header', () => {
   it('navigates Dashboard straight to the default model, skipping the bare-path redirect', () => {
     mountHeader('/infx/evaluation');
     cy.get('[data-testid="nav-link-dashboard"]')
-      .should('have.attr', 'href', '/infx/inference/kimi-k31-pro')
+      .should('have.attr', 'href', '/infx/inference/deepseek-v41-flash')
       .click();
-    cy.wrap(mockRouter.push).should('have.been.calledWith', '/infx/inference/kimi-k31-pro');
+    cy.wrap(mockRouter.push).should('have.been.calledWith', '/infx/inference/deepseek-v41-flash');
     cy.wrap(mockRouter.push).should('not.have.been.calledWith', '/infx/inference');
   });
 
@@ -171,7 +171,7 @@ describe('Header', () => {
       cy.contains('a', 'Overview').should('be.visible').and('have.attr', 'href', '/overview');
       cy.contains('a', 'Dashboard')
         .should('be.visible')
-        .and('have.attr', 'href', '/infx/inference/kimi-k31-pro');
+        .and('have.attr', 'href', '/infx/inference/deepseek-v41-flash');
       cy.contains('a', 'uBenchX').should('be.visible').and('have.attr', 'href', '/ubx/mem-bw');
       cy.contains('a', 'AgentX').should('be.visible').and('have.attr', 'href', '/infx/agentx');
       cy.contains('a', 'Comparisons').should('not.exist');

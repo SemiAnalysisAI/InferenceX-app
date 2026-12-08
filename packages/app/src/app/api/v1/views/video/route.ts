@@ -9,37 +9,205 @@ import {
   VIDEO_HISTORY_PAGE_SIZE,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
-import { servingCells } from '@/components/video-benchmark/serving';
+import { enginesView } from '@/components/video-benchmark/engine-rows';
+import { cardMemoryGb, enginePeakMemoryMb } from '@/components/video-benchmark/peak-memory';
+import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
-import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
-import { chartedCells } from '@/components/video-benchmark/results-chart';
-import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
-import { storedBundle, type StoredArtifact } from '@/components/video-benchmark/stored';
 import {
-  efficiencyValue,
-  latencyValue,
-  tradeoffCurves,
-  tradeoffPoints,
-  type DeploymentCost,
-} from '@/components/video-benchmark/tradeoff';
-import { selectVideoEvidence } from '@/components/video-benchmark/view-selection';
-import { runViewsRoute, ViewsApiParamError, ViewsUpstreamError } from '@/lib/views-api/errors';
+  parseResultsState,
+  resultProjection,
+  workloadIdentity,
+  type ResultCell,
+  type ResultsState,
+} from '@/components/video-benchmark/results';
+import { chartedCells, resultsDetailCell } from '@/components/video-benchmark/results-chart';
+import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
+import { powerTrace } from '@/components/video-benchmark/results-evidence';
+import { repeatability } from '@/components/video-benchmark/repeatability';
+import { scalingView } from '@/components/video-benchmark/scaling';
+import { deploymentSettings, gpuLayout, launchArgv } from '@/components/video-benchmark/settings';
+import { videoReproduce } from '@/components/video-benchmark/reproduce';
+import { pointCell, type StoredArtifact } from '@/components/video-benchmark/stored';
+import { timeSplit } from '@/components/video-benchmark/time-split';
+import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
   parseEnumParam,
-  parseNumberParam,
   parseRunIdParam,
   validateParams as validateViewParams,
 } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import { readResponse, sourceRequest } from '@/lib/views-api/source';
 import { toCsv } from '@/lib/views-api/csv';
+import { publishedHistoryPage } from '@/lib/video/video-runs-read';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'private, no-store' };
 
-async function overviewResponse(request: NextRequest) {
+type Projection = ReturnType<typeof resultProjection>;
+
+const compactPoint = (keys: Projection['compactWorkloadKeys'], point: VideoPoint): VideoPoint => ({
+  ...point,
+  workloadKey: point.workloadKey ? (keys.get(point.workloadKey) ?? null) : null,
+});
+
+/**
+ * Names each workload by its compact key, the options.workloads key, and carries its canonical
+ * identity once, on that option. /vgx keeps canonical keys on its points: cell metadata and clip
+ * pairing are read from them.
+ */
+function compactOverview({ compactWorkloadKeys: keys, ...projection }: Projection) {
+  const cells = (list: ResultCell[]) =>
+    list.map((cell) => ({ ...cell, point: compactPoint(keys, cell.point) }));
+  const canonicalKeys = new Map([...keys].map(([canonical, key]) => [key, canonical]));
+  return {
+    ...projection,
+    cells: cells(projection.cells),
+    overlayCells: cells(projection.overlayCells),
+    workloadMix: cells(projection.workloadMix),
+    history: cells(projection.history),
+    chipConfigs: projection.chipConfigs.map(({ key, point }) => ({
+      key,
+      point: compactPoint(keys, point),
+    })),
+    workloadKey: projection.workloadKey && (keys.get(projection.workloadKey) ?? null),
+    options: {
+      ...projection.options,
+      workloads: projection.options.workloads.map((workload) => ({
+        ...workload,
+        identity: workloadIdentity(canonicalKeys.get(workload.key)),
+      })),
+    },
+  };
+}
+
+const VIEWS = ['overview', 'scaling', 'engines', 'repeatability', 'detail'] as const;
+type View = (typeof VIEWS)[number];
+
+/**
+ * A point's stored artifact, or the live read of an unstored named run, as /vgx reads it; null
+ * when neither holds it.
+ */
+async function readArtifact(
+  request: NextRequest,
+  point: Pick<VideoPoint, 'runId' | 'artifactId'>,
+  unofficialRun: string | null,
+) {
+  const read = (format: 'published' | 'live') =>
+    videoRuns(
+      sourceRequest(request, '/api/video-runs', {
+        run: point.runId,
+        artifact: String(point.artifactId),
+        format,
+      }),
+    );
+  let response = await read('published');
+  // Like the UI, an unstored named run carries PSNR without media.
+  if (response.status === 204 && point.runId === unofficialRun) response = await read('live');
+  return response.status === 204 ? null : readResponse<StoredArtifact>(response);
+}
+
+/** The History pages after `first`, which /vgx reads after it for repeatability only. */
+async function laterPages(request: NextRequest, first: VideoHistoryPage) {
+  const read: VideoHistoryPage[] = [];
+  for (let page = first.nextPage; page !== null;) {
+    const data = await publishedHistoryPage(
+      await videoRuns(
+        sourceRequest(request, '/api/video-runs', {
+          format: 'history',
+          page: String(page),
+          pages: String(VIDEO_HISTORY_MAX_PAGES),
+        }),
+      ),
+    );
+    read.push(data);
+    page = data.nextPage !== null && data.nextPage > page ? data.nextPage : null;
+  }
+  return read;
+}
+
+/**
+ * Scaling, Engines, repeatability and deployment detail through the helpers /vgx calls, on the
+ * projection it makes: hidden hardware kept in, each view leaving it out. Cells name their workload
+ * by compact key, as the overview's do.
+ */
+async function projectedView(
+  request: NextRequest,
+  view: Exclude<View, 'overview'>,
+  history: VideoHistoryPage,
+  state: ResultsState,
+  points: VideoPoint[],
+  named: VideoPoint[],
+  projection: Projection,
+) {
+  const keys = projection.compactWorkloadKeys;
+  const cell = (item: ResultCell) => ({ ...item, point: compactPoint(keys, item.point) });
+  if (view === 'scaling')
+    return {
+      lines: scalingView(projection, state).map(({ series, line: { baseline, steps } }) => ({
+        key: series.key,
+        hardwareKey: series.hardwareKey,
+        engine: series.engine,
+        optimizations: series.optimizations,
+        precision: series.precision,
+        lossy: series.lossy,
+        overlay: series.overlay,
+        baseline: cell(baseline),
+        steps: steps.map((step) => ({ ...step, cell: cell(step.cell) })),
+      })),
+    };
+  if (view === 'engines') {
+    const table = enginesView(projection, state, points, named);
+    return {
+      engines: table?.engines ?? [],
+      rows: (table?.rows ?? []).map((row) => ({
+        ...row,
+        cells: Object.fromEntries([...row.cells].map(([engine, item]) => [engine, cell(item)])),
+        measured: [...row.measured],
+      })),
+    };
+  }
+  if (view === 'detail') {
+    // History carries none of these; the artifact read the detail page makes supplies them all.
+    const opened = resultsDetailCell(projection, state);
+    const artifact = opened ? await readArtifact(request, opened.point, state.unofficialRun) : null;
+    const stored = opened && artifact ? pointCell(artifact, opened.point) : null;
+    const settings =
+      opened && stored && deploymentSettings(stored.bundle, stored.cell, opened.point);
+    return {
+      cell: opened ? cell(opened) : null,
+      detail:
+        opened && stored && settings
+          ? {
+              settings,
+              gpuLayout: gpuLayout(settings),
+              launchArgv: launchArgv(stored.cell.spec),
+              reproduce: videoReproduce(stored.bundle, stored.cell),
+              timeSplit: timeSplit(stored.cell),
+              peakMemoryMb: enginePeakMemoryMb(stored.bundle, stored.cell),
+              cardMemoryGb: cardMemoryGb(opened.point.hardwareKey ?? ''),
+              powerTrace: powerTrace(stored.bundle, stored.cell),
+            }
+          : null,
+    };
+  }
+  const published = videoPoints([history, ...(await laterPages(request, history))]);
+  const withRepeatability = (list: ResultCell[]) =>
+    list
+      .filter((item) => !state.hidden.includes(item.point.hardwareKey ?? ''))
+      .map((item) => ({
+        ...cell(item),
+        repeatability: repeatability(item.point, published),
+      }));
+  return {
+    cells: withRepeatability(projection.cells),
+    overlayCells: withRepeatability(projection.overlayCells),
+    history: withRepeatability(projection.history),
+  };
+}
+
+async function viewResponse(request: NextRequest, view: View, format: 'json' | 'csv') {
   const historyRead = await videoRuns(
     sourceRequest(request, '/api/video-runs', {
       format: 'history',
@@ -47,10 +215,7 @@ async function overviewResponse(request: NextRequest) {
       pages: String(VIDEO_HISTORY_MAX_PAGES),
     }),
   );
-  // Entries whose index or approval read failed are missing or unapproved, which the UI reports too.
-  if (historyRead.headers.get('x-videogenx-incomplete') === '1')
-    throw new ViewsUpstreamError(502, 'Published history incomplete');
-  const history = await readResponse<VideoHistoryPage>(historyRead);
+  const history = await publishedHistoryPage(historyRead);
   const { nextPage } = history;
   const pagesRead =
     nextPage === null
@@ -71,41 +236,47 @@ async function overviewResponse(request: NextRequest) {
       ],
       state.unofficialRun,
     );
-  const projection = resultProjection(videoPoints([history]), state, named);
-  if (request.nextUrl.searchParams.get('format') === 'csv')
-    return new Response(toCsv(resultCsvRows(projection), RESULT_CSV_COLUMNS), {
+  const coverage = {
+    pagesRead,
+    maxPages: VIDEO_HISTORY_MAX_PAGES,
+    nextPage,
+    truncated: nextPage !== null,
+  };
+  const points = videoPoints([history]);
+  if (view !== 'overview') {
+    const all = resultProjection(points, { ...state, hidden: [] }, named);
+    const data = await projectedView(request, view, history, state, points, named, all);
+    const params = {
+      ...all.state,
+      hidden: state.hidden,
+      precisions: all.precisions,
+      view,
+    };
+    return NextResponse.json(
+      { view: 'video', apiVersion: 'v1', ...data, params, coverage },
+      { headers },
+    );
+  }
+  const projection = resultProjection(points, state, named);
+  const overview = compactOverview(projection);
+  if (format === 'csv')
+    return new Response(toCsv(resultCsvRows(overview), RESULT_CSV_COLUMNS), {
       headers: {
         ...headers,
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': 'attachment; filename="videogenx-results.csv"',
       },
     });
-  const selected = resultsClipPoints(chartedCells(projection, state), { tier: state.costTier });
+  const selected = resultsClipPoints(chartedCells(projection, state));
   const stored = new Map<string, Promise<StoredArtifact | null>>();
   const reads = await Promise.allSettled(
     selected.map(async (point) => {
       const key = JSON.stringify([point.runId, point.artifactId]);
-      if (!stored.has(key))
-        stored.set(
-          key,
-          (async () => {
-            const read = (format: 'published' | 'live') =>
-              videoRuns(
-                sourceRequest(request, '/api/video-runs', {
-                  run: point.runId,
-                  artifact: String(point.artifactId),
-                  format,
-                }),
-              );
-            let response = await read('published');
-            // Like the UI, an unstored named run carries PSNR without media.
-            if (response.status === 204 && point.runId === state.unofficialRun)
-              response = await read('live');
-            return response.status === 204 ? null : readResponse<StoredArtifact>(response);
-          })(),
-        );
+      if (!stored.has(key)) stored.set(key, readArtifact(request, point, state.unofficialRun));
       const artifact = await stored.get(key)!;
-      return artifact === null ? null : publishedResultsSide(artifact, point);
+      return artifact === null
+        ? null
+        : publishedResultsSide(artifact, compactPoint(projection.compactWorkloadKeys, point));
     }),
   );
   const sides = reads.flatMap((read) =>
@@ -120,256 +291,34 @@ async function overviewResponse(request: NextRequest) {
     {
       view: 'video',
       apiVersion: 'v1',
-      ...projection,
+      ...overview,
       clipQuality,
-      params: { ...projection.state, precisions: projection.precisions, view: 'overview' },
-      coverage: {
-        pagesRead,
-        maxPages: VIDEO_HISTORY_MAX_PAGES,
-        nextPage,
-        truncated: nextPage !== null,
+      params: {
+        ...overview.state,
+        precisions: overview.precisions,
+        view: 'overview',
       },
+      coverage,
     },
     { headers },
   );
 }
 
-function serializePoint({
-  run: evidenceRun,
-  ...point
-}: ReturnType<typeof tradeoffPoints>[number] & { x: number | null; y: number | null }) {
-  return {
-    ...point,
-    run: {
-      exportRun: evidenceRun.exportRun,
-      artifact: evidenceRun.artifact,
-      manifestSha256: evidenceRun.bundle.manifestSha256,
-    },
-  };
-}
-
 /** Published CI evidence only. Never accepts URLs, local bundles, or credentials. */
 export function GET(request: NextRequest) {
-  return runViewsRoute('video', async () => {
-    validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['video']);
+  return runViewsRoute('video', () => {
     const s = request.nextUrl.searchParams;
-    const mode = parseEnumParam(
-      s.get('view'),
-      'view',
-      ['overview', 'discovery', 'results', 'tradeoff'],
-      s.has('run') || s.has('artifact') ? 'results' : 'overview',
-    );
-    if (mode === 'overview') {
-      parseEnumParam(s.get('format'), 'format', ['json', 'csv'], 'json');
-      if (s.has('unofficialrun') && s.has('unofficialruns'))
-        throw new ViewsApiParamError('unofficialruns', 'Use one overlay parameter alias, not both');
-      for (const key of ['unofficialrun', 'unofficialruns'])
-        if (s.has(key)) parseRunIdParam(s.get(key), key);
-      for (const key of s.keys())
-        if (
-          key !== 'view' &&
-          key !== 'format' &&
-          key !== 'unofficialrun' &&
-          key !== 'unofficialruns' &&
-          !key.startsWith('r_')
-        )
-          throw new ViewsApiParamError(
-            key,
-            'Results overview accepts r_ selectors and one unofficialrun/unofficialruns ID',
-          );
-      return overviewResponse(request);
-    }
-    if (s.has('format')) throw new ViewsApiParamError('format', 'CSV requires view=overview');
-    for (const key of s.keys())
-      if (key.startsWith('r_') || key === 'unofficialrun' || key === 'unofficialruns')
-        throw new ViewsApiParamError(key, 'Results selectors require view=overview');
-    // GitHub run id and artifact id share the positive-digits rule.
-    const run = parseRunIdParam(s.get('run'), 'run');
-    const artifact = parseRunIdParam(s.get('artifact'), 'artifact');
-    const page = String(parseNumberParam(s.get('page'), 'page', 1, { min: 1, integer: true }));
-    if (artifact && !run) throw new ViewsApiParamError('run', 'run is required with artifact');
-    const response = await videoRuns(
-      sourceRequest(request, '/api/video-runs', {
-        run,
-        artifact,
-        page,
-        format: artifact ? 'published' : undefined,
-      }),
-    );
-    if (response.status === 204) return new NextResponse(null, { status: 204, headers });
-    const payload = await readResponse<StoredArtifact>(response);
-    if (!artifact)
-      return NextResponse.json(
-        { view: 'video', apiVersion: 'v1', params: { run, page }, discovery: payload },
-        { headers },
-      );
-    const refs = s.get('compare')?.split(',').filter(Boolean) ?? [];
-    if (
-      refs.length > 8 ||
-      refs.some(
-        (ref) =>
-          !/^[1-9]\d*:[1-9]\d*$/.test(ref) ||
-          ref.split(':').some((n) => !Number.isSafeInteger(Number(n))),
-      )
-    )
-      throw new ViewsApiParamError('compare', 'Expected up to eight run:artifact pairs');
-    const saved = [payload];
-    const unpublishedCompare: string[] = [];
-    for (const ref of new Set(refs)) {
-      const [r, a] = ref.split(':');
-      if (r === run && a === artifact) continue;
-      const compared = await videoRuns(
-        sourceRequest(request, '/api/video-runs', { run: r, artifact: a, format: 'published' }),
-      );
-      // An unstored ref is missing evidence, not a failed read of the primary artifact.
-      if (compared.status === 204) unpublishedCompare.push(ref);
-      else saved.push(await readResponse<StoredArtifact>(compared));
-    }
-    const runs = saved.flatMap((item) =>
-      item.sources
-        .filter((source) => !source.kind)
-        .map((source) => ({
-          bundle: storedBundle(source),
-          exportRun: item.runId,
-          artifact: String(item.artifact.id),
-        })),
-    );
-    const all = runs.flatMap(tradeoffPoints);
-    const source = s.get('source') ?? payload.sources[0]?.id ?? null;
-    const selectedSource = payload.sources.find((item) => item.id === source);
-    if (source && !selectedSource)
-      throw new ViewsApiParamError(
-        'source',
-        'Unknown published source',
-        payload.sources.map((item) => item.id),
-      );
-    const workloads = [...new Map(all.map((p) => [p.group, p.workloadLabel])).entries()];
-    const workload =
-      s.get('workload') ??
-      all.find((p) => p.sourceId === source)?.group ??
-      workloads[0]?.[0] ??
-      null;
-    if (workload && !workloads.some(([key]) => key === workload))
-      throw new ViewsApiParamError('workload', 'Unknown workload');
-    const points = all.filter((p) => p.group === workload);
-    const xAxis = parseEnumParam(
-      s.get('xAxis'),
-      'xAxis',
-      ['p90', 'median'],
-      points.some((p) => p.role === 'serving') &&
-        !points.some((p) => latencyValue(p, 'p90') !== null)
-        ? 'median'
-        : 'p90',
-    );
-    const yAxis = parseEnumParam(
-      s.get('yAxis'),
-      'yAxis',
-      ['dollar', 'clipsGpu', 'secondsGpu', 'clipsAllocatedGpu', 'secondsAllocatedGpu', 'energy'],
-      'clipsGpu',
-    );
-    let costs: Record<string, DeploymentCost> = {};
-    if (s.has('costs')) {
-      try {
-        const input: unknown = JSON.parse(s.get('costs')!);
-        if (
-          !input ||
-          Array.isArray(input) ||
-          typeof input !== 'object' ||
-          Object.keys(input).length > 100
-        )
-          throw new Error('Invalid deployment cost');
-        for (const value of Object.values(input)) {
-          if (
-            !value ||
-            typeof value !== 'object' ||
-            typeof value.hourly !== 'string' ||
-            !Number.isFinite(Number(value.hourly)) ||
-            Number(value.hourly) < 0 ||
-            typeof value.source !== 'string' ||
-            typeof value.date !== 'string'
-          )
-            throw new Error('Invalid deployment cost');
-        }
-        costs = input as Record<string, DeploymentCost>;
-      } catch {
-        throw new ViewsApiParamError(
-          'costs',
-          'Expected a JSON object of point IDs to {hourly,source,date} strings',
-        );
-      }
-    }
-    const plotted = points.flatMap((p) => {
-      const x = latencyValue(p, xAxis),
-        y = efficiencyValue(p, yAxis, costs[p.id]);
-      return p.completeWorkload && x !== null && y !== null ? [{ ...p, x, y }] : [];
-    });
-    const selected =
-      s.get('selected') ?? points.find((p) => p.sourceId === source)?.id ?? points[0]?.id ?? null;
-    const phase = parseEnumParam(
-      s.get('phase'),
-      'phase',
-      ['measurement', 'startup', 'warmup'],
-      'measurement',
-    );
-    const gpuBasis = parseEnumParam(
-      s.get('gpuBasis'),
-      'gpuBasis',
-      ['participating', 'allocated'],
-      'participating',
-    );
-    const view = mode;
-    const cell = s.get('cell'),
-      slot = s.get('slot');
-    const evidence = selectedSource
-      ? selectVideoEvidence(selectedSource, { cell, slot, phase, gpuBasis })
-      : null;
-    const selectedPoint = points.find((point) => point.id === selected);
-    return NextResponse.json(
-      {
-        view: 'video',
-        apiVersion: 'v1',
-        params: {
-          run,
-          artifact,
-          page,
-          compare: refs,
-          source,
-          cell,
-          slot,
-          view,
-          workload,
-          xAxis,
-          yAxis,
-          selected,
-          costs,
-          phase,
-          gpuBasis,
-        },
-        unpublishedCompare,
-        sources: payload.sources,
-        workloads,
-        evidence,
-        serving: runs.map((r) => ({
-          run: r.exportRun,
-          artifact: r.artifact,
-          cells: servingCells(r.bundle),
-        })),
-        points: plotted.map(serializePoint),
-        selectedPoint: selectedPoint
-          ? serializePoint({
-              ...selectedPoint,
-              x: latencyValue(selectedPoint, xAxis),
-              y: efficiencyValue(selectedPoint, yAxis, costs[selectedPoint.id]),
-            })
-          : null,
-        curves: Object.fromEntries(
-          Object.entries(tradeoffCurves(plotted)).map(([key, curve]) => [
-            key,
-            curve.map(serializePoint),
-          ]),
-        ),
-      },
-      { headers },
-    );
+    validateViewParams(s, VIEW_QUERY_PARAMS['video']);
+    const view = parseEnumParam(s.get('view'), 'view', VIEWS, 'overview');
+    const format = parseEnumParam(s.get('format'), 'format', ['json', 'csv'], 'json');
+    if (format === 'csv' && view !== 'overview')
+      throw new ViewsApiParamError('format', 'CSV is only available for view=overview');
+    if (view === 'detail' && !s.get('r_point'))
+      throw new ViewsApiParamError('r_point', 'view=detail needs r_point=runId:pointId');
+    if (s.has('unofficialrun') && s.has('unofficialruns'))
+      throw new ViewsApiParamError('unofficialruns', 'Use one overlay parameter alias, not both');
+    for (const key of ['unofficialrun', 'unofficialruns'])
+      if (s.has(key)) parseRunIdParam(s.get(key), key);
+    return viewResponse(request, view, format);
   });
 }

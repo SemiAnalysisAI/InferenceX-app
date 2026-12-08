@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  compareConfigs,
-  pairedGroup,
+  defaultPairing,
+  nextPairing,
   parseStage,
+  phonePairing,
   promptKey,
   speedVs,
+  stageOptions,
   stagePrompt,
   stageSearch,
   stageSubject,
 } from './clip-stage';
 import type { CaseRecord } from './compare';
-import type { DiagnosticPair } from './diagnostic-quality';
 import type { VideoPoint } from './metrics';
 import { resultsClipGroups, type ResultsClipSide } from './results-clips';
 
@@ -40,15 +41,17 @@ const side = (hardwareKey: string, records: CaseRecord[], media = true): Results
 });
 const point = (hardwareKey: string, runId = 'official') =>
   ({ id: hardwareKey, hardwareKey, runId }) as VideoPoint;
-const b200Cell = (precision: string, runId: string, p50: number, engine = 'vllm-omni') =>
+const deployment = (hardwareKey: string, participating: number, precision = 'bf16', p50 = 30) =>
   ({
-    id: `${runId}:${precision}`,
-    hardwareKey: 'b200',
-    runId,
+    id: `${hardwareKey}-${participating}-${precision}`,
+    hardwareKey,
+    runId: 'official',
     publishedAt: '2026-11-28T00:00:00Z',
+    workload: 'w',
     concurrency: 1,
+    participating,
     p50,
-    results: { engine, optimizations: [], precision },
+    results: { engine: 'vllm-omni', optimizations: [], precision },
   }) as unknown as VideoPoint;
 
 describe('clip stage', () => {
@@ -123,18 +126,60 @@ describe('clip stage', () => {
     expect(stageSubject([clipless])?.groups).toHaveLength(1);
   });
 
-  it('offers each drawn precision of a GPU as its own Compare-row config', () => {
-    const fp8 = b200Cell('fp8', 'fp8-run', 29);
-    const bf16 = b200Cell('bf16', 'bf16-run', 32);
-    // Whichever precision opens B200, the other is still offered.
-    expect(compareConfigs([fp8], [fp8, bf16])).toEqual([fp8, bf16]);
-    expect(compareConfigs([bf16], [fp8, bf16])).toEqual([bf16, fp8]);
-    // Another engine's FP8 would read "B200 · FP8" too, so only the opening engine's is offered.
-    const sglangFp8 = b200Cell('fp8', 'sglang-run', 27, 'sglang');
-    expect(compareConfigs([bf16], [fp8, bf16, sglangFp8])).toEqual([bf16, fp8]);
-    // A named run's own row still stands for its GPU; the official line it overlays is not added.
-    const named = { ...fp8, runId: 'named' };
-    expect(compareConfigs([named], [named, bf16], 'named')).toEqual([named]);
+  it('offers every other drawn deployment as the baseline, the subject’s own hardware included', () => {
+    const [b2, b4, h8] = [
+      deployment('b200', 2),
+      deployment('b200', 4),
+      deployment('h100', 8, 'bf16', 90),
+    ];
+    const lossy = {
+      ...deployment('b200', 8),
+      id: 'b200-8-bf16-lossy',
+      results: { engine: 'vllm-omni', optimizations: ['teacache'], precision: 'bf16' },
+    } as VideoPoint;
+    const drawn = [
+      h8,
+      deployment('b200', 8, 'fp8'),
+      lossy,
+      b4,
+      deployment('b200', 8),
+      deployment('b200', 4, 'fp8'),
+      b2,
+    ];
+    const options = stageOptions(b4, drawn, []);
+    // By hardware, then GPU count; at one count BF16 before FP8 and a lossless config before a lossy one.
+    expect(options.map((option) => option.value)).toEqual([
+      'reference',
+      'official:b200-2-bf16',
+      'official:b200-4-fp8',
+      'official:b200-8-bf16',
+      'official:b200-8-bf16-lossy',
+      'official:b200-8-fp8',
+      'official:h100-8-bf16',
+    ]);
+    expect(options[1]).toEqual({ value: 'official:b200-2-bf16', kind: 'deployment', point: b2 });
+    // An unofficial subject's official counterpart is offered even when the chart does not draw it.
+    const named = { ...b4, runId: 'named' };
+    expect(stageOptions(named, [named, h8], [], b4).map((option) => option.point)).toEqual([
+      null,
+      b4,
+      h8,
+    ]);
+    expect(defaultPairing(named, b4)).toBe('official:b200-4-bf16');
+    // A phone opens on the slowest other hardware at the subject's GPU count, by its point key.
+    const h4 = deployment('h100', 4, 'bf16', 70);
+    expect(phonePairing(b4, stageOptions(b4, [b2, h8, h4], []), () => true)).toBe(
+      'official:h100-4-bf16',
+    );
+  });
+
+  it('keeps a picked baseline when the subject changes, and never pairs a point with itself', () => {
+    expect(nextPairing('run:b2', 'run:b2', 'run:b8')).toBe('run:b2');
+    expect(nextPairing('run:b2', 'run:b2', 'run:b2')).toBeNull();
+    // A default pairing, a lossless twin and the reference belong to their subject.
+    expect(nextPairing(null, 'run:b2', 'run:b8')).toBeNull();
+    expect(nextPairing('twin', 'run:b2', 'run:b8')).toBeNull();
+    expect(nextPairing('reference', null, 'run:b8')).toBeNull();
   });
 
   it('reads speed from seconds per clip in the right direction and leaves a missing p50 unmeasured', () => {
@@ -151,27 +196,5 @@ describe('clip stage', () => {
     expect(groups.map(promptKey)).toEqual(['crane', 'crane~2']);
     expect(stagePrompt(groups, 'crane~2')?.take).toBe(2);
     expect(stagePrompt(groups, 'gone')).toBe(groups[0]);
-  });
-
-  it('finds the other GPU’s clip of a matched-noise rerun, whose attachment differs per GPU', () => {
-    const rerun = (hardwareKey: string, attachmentSha256: string): ResultsClipSide => ({
-      ...side(hardwareKey, [record('crane')]),
-      diagnostics: [
-        {
-          attachmentSha256,
-          candidate: {
-            url: `/${hardwareKey}-rerun.mp4`,
-            case_id: 'crane',
-            prompt: 'crane prompt',
-            seed: 11,
-          },
-        } as unknown as DiagnosticPair,
-      ],
-    });
-    const [subject] = resultsClipGroups([rerun('b200', 'a'.repeat(64))]);
-    const other = resultsClipGroups([rerun('h200', 'b'.repeat(64))]);
-    expect(pairedGroup(other, subject)?.clips.get('h200')?.url).toBe('/h200-rerun.mp4');
-    const [ci] = resultsClipGroups([side('b200', [record('crane')])]);
-    expect(pairedGroup(other, ci)?.scope).toBeUndefined();
   });
 });

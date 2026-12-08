@@ -238,7 +238,10 @@ once to `popstate`, `CLIENT_SEARCH_CHANGE_EVENT`, and `CLIENT_PATHNAME_CHANGE_EV
 components do not mirror search strings through independent effects.
 
 `writeUrlParams` batches state serialization for 150 ms. `useUrlStateSync` and explicit
-state actions write requested/user state, not derived fallbacks.
+state actions write requested/user state, not derived fallbacks. A page that calls
+`setLiveAddressBar(true)` (PowerX, from `ChartDisplay` while its layout is mounted) also gets
+every flush written to the location through `rememberChartStateInUrl()` (`replaceState`, no
+history entry), so its tab and options survive a reload or a copied address.
 
 The mutable remount snapshot and explicit URL intent are separate. Debounced
 filter writes update the remount snapshot so providers preserve current state,
@@ -323,14 +326,20 @@ detour through another setting. Which comparison rows a reader hid from the lege
 [PowerX Permanent View](./powerx-permanent-view.md#comparison-series-i_pcompare).
 
 `i_pbpoint` (inference scope, default `''`) is the set of per-chip compared points on the
-Where the power goes view: `seriesKey:concurrency` pairs joined by commas, one per chip
+Breakdown view: `seriesKey:concurrency` pairs joined by commas, one per chip
 pinned by a column click in its drill-down, owned by `PowerAnalysisPanels` component state
 (`comparedPoints`) and written through `useUrlState` whenever it changes (`''` when no chip
 is pinned, so the parameter leaves the link). It is read once on mount; a pair naming a chip
 or a concurrency the current view lacks is carried but applies to nothing. The comparison
-interactivity itself (the slider) is `PowerXSurfaceProvider` context, not a URL parameter,
-and moving it clears every pin. See
+interactivity itself (Compare At) is `i_at` (inference scope, default `''` for 80
+tok/s/user), owned by `PowerXSurfaceProvider` context: read once on mount, written through
+`writeUrlParams` on an explicit pick, and moving it clears every pin. See
 [PowerX Permanent View](./powerx-permanent-view.md#powerx-layout).
+
+`i_szat`, `i_szhr` and `i_szgpu` (inference scope, default `''`: 150 tok/s/user, 10 %
+headroom, GB300 NVL72 or the top row) are the Sizing to measured power panel's Read at,
+headroom and picked line, owned by `PowerXGwSizing` component state: read once on mount and
+written through `writeUrlParams` on each change.
 
 ### Staged-result chart links
 

@@ -199,7 +199,7 @@ export default function HistoricalTrendsDisplay() {
   // A vendor narrows every chip view to that company's chips; null shows all vendors.
   const [frontierVendorFilter, setFrontierVendorFilter] = useState<string | null>(null);
   const PerformanceChart = chartView === 'waterfall' ? ImprovementWaterfallChart : TrendChart;
-  const { tcoBasis, chipBasis, scenarioResolved } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, scenarioResolved, selectedDrafter } = useGlobalFilterSelection();
   const modelDetails = useModelHistoryDetails();
   const { setChipBasis } = useGlobalFilterActions();
   const chipBasisControl = useMemo(
@@ -306,6 +306,7 @@ export default function HistoricalTrendsDisplay() {
     }),
     tcoBasis,
     chipBasis,
+    drafter: selectedDrafter,
   });
 
   const higherIsBetter =
@@ -327,6 +328,7 @@ export default function HistoricalTrendsDisplay() {
     activeHwKeys: activeHwTypes,
     groupBy: frontierGrouping,
     enabled: frontierSection !== null && hasInteractivityChart,
+    drafter: selectedDrafter,
   });
 
   const activeHwKeys = useMemo(() => [...activeHwTypes], [activeHwTypes]);
@@ -594,7 +596,7 @@ export default function HistoricalTrendsDisplay() {
 
   const legend = (
     <>
-      <EngineComparisonConflictNotice className="mb-2" />
+      <EngineComparisonConflictNotice />
       <ChartLegend
         variant="sidebar"
         busy={scopePickPending}

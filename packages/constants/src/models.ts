@@ -41,6 +41,33 @@ export interface ModelEntry {
   requiresObservations?: boolean;
   /** UI visibility only; raw benchmark/API identities remain available. */
   featureGated?: boolean;
+  /**
+   * Serving engines whose results never share a graph for this model (their speculative drafters
+   * have different golden acceptance lengths). The first entry is the default. See `DrafterVariant`.
+   */
+  drafterVariants?: readonly DrafterVariant[];
+}
+
+/**
+ * One engine's graph for a model whose vLLM and SGLang results are kept apart. A row belongs to
+ * the variant that claims it (see `drafterVariantClaims`); a row no variant claims, such as one
+ * from ATOM or TRT-LLM, belongs to every variant.
+ */
+export interface DrafterVariant {
+  /** URL and API value: the engine family. */
+  id: string;
+  /** Selector suffix, e.g. `RadixArk DFlash`. */
+  label: string;
+  labelZh: string;
+  /** Engine family of this variant's rows, as `engineFamilyOf` returns it. */
+  engineFamily: string;
+  /** Other engine families that serve with this variant's drafter, so plot only on its graph. */
+  drafterEngines?: readonly string[];
+  /**
+   * Spec methods that `drafterEngines` rows report when they run this variant's drafter. Set it
+   * for an engine that serves more than one variant's drafter, so its rows follow their drafter.
+   */
+  drafterSpecMethods?: readonly string[];
 }
 
 /**
@@ -112,6 +139,27 @@ const MODELS = {
     releaseDate: '2026-11-04',
     logo: 'kimi-color.svg',
     openRouterModelId: 'moonshotai/kimi-k3.1-pro',
+    // Its vLLM results (Inferact's DSpark drafter) and SGLang results (RadixArk's DFlash drafter)
+    // never share a graph. SGLang is the default. TokenSpeed serves both drafters, so each of its
+    // rows goes to the graph of the drafter its spec method names.
+    drafterVariants: [
+      {
+        id: 'sglang',
+        label: 'RadixArk DFlash',
+        labelZh: 'RadixArk DFlash',
+        engineFamily: 'sglang',
+        drafterEngines: ['tokenspeed'],
+        drafterSpecMethods: ['draft_model'],
+      },
+      {
+        id: 'vllm',
+        label: 'Inferact DSpark',
+        labelZh: 'Inferact DSpark',
+        engineFamily: 'vllm',
+        drafterEngines: ['tokenspeed'],
+        drafterSpecMethods: ['mtp'],
+      },
+    ],
   },
   'Kimi-K3': {
     // K3 is a new architecture (Kimi Delta Attention + Attention Residuals, 2.8T),
@@ -464,3 +512,65 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4': 'musespark',
   'meta-models/Muse-Spark-Open-816B-A42B-NVFP4': 'musespark',
 };
+
+/** The model's drafter variants, or an empty list for a model served with one drafter. */
+export function modelDrafterVariants(model: string): readonly DrafterVariant[] {
+  return (MODEL_REGISTRY as Record<string, ModelEntry>)[model]?.drafterVariants ?? [];
+}
+
+/**
+ * The variant a request names, the model's default when it names none or an unknown one, or
+ * `null` for a model with a single drafter.
+ */
+export function resolveDrafterVariant(
+  model: string,
+  requested: string | null | undefined,
+): DrafterVariant | null {
+  const variants = modelDrafterVariants(model);
+  if (variants.length === 0) return null;
+  return variants.find((v) => v.id === requested) ?? variants[0]!;
+}
+
+/**
+ * The engine family of a framework key. Any key naming vLLM or SGLang belongs to that engine, so
+ * wrappers (`dynamo-sglang`, `infera-sglang`, `llmd-vllm`, `sglang-disagg`) never escape the split.
+ * Matches the app's `frameworkFamily`.
+ */
+export function engineFamilyOf(framework: string | null | undefined): string | null {
+  if (!framework) return null;
+  const normalized = framework.toLowerCase();
+  if (normalized.includes('vllm')) return 'vllm';
+  if (normalized.includes('sglang')) return 'sglang';
+  return normalized;
+}
+
+/**
+ * Whether a row plots on the variant's graph only: a row of its `engineFamily` whatever its spec
+ * method, or a row of its `drafterEngines` that reports one of its `drafterSpecMethods`, when set.
+ */
+export function drafterVariantClaims(
+  variant: DrafterVariant,
+  specMethod: string | null | undefined,
+  framework: string | null | undefined,
+): boolean {
+  const family = engineFamilyOf(framework);
+  if (family === null) return false;
+  if (family === variant.engineFamily) return true;
+  if (!variant.drafterEngines?.includes(family)) return false;
+  return !variant.drafterSpecMethods || variant.drafterSpecMethods.includes(specMethod ?? '');
+}
+
+/**
+ * Whether a row belongs on the variant's graph: rows the variant claims do, rows another variant
+ * claims do not, and rows no variant claims belong to every variant.
+ */
+export function rowInDrafterVariant(
+  variant: DrafterVariant | null,
+  specMethod: string | null | undefined,
+  framework?: string | null,
+): boolean {
+  if (variant === null || drafterVariantClaims(variant, specMethod, framework)) return true;
+  return !Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
+    .flatMap((entry) => entry.drafterVariants ?? [])
+    .some((other) => drafterVariantClaims(other, specMethod, framework));
+}

@@ -195,6 +195,52 @@ describe('unofficial run with an unregistered model and hardware', () => {
 });
 
 describe('buildChartData', () => {
+  it('labels unofficial TokenSpeed curves as SMG only when they contain SMG P/D', () => {
+    const raw = {
+      hw: 'cluster:gb200-nv',
+      model: 'deepseek-ai/DeepSeek-V4.1-Flash',
+      infmax_model_prefix: 'dsv41flash',
+      framework: 'tokenspeed',
+      precision: 'fp4',
+      spec_decoding: 'mtp',
+      scenario_type: 'agentic-coding',
+      is_multinode: true,
+      router: { name: 'smg' },
+      request_metrics: {
+        latency: { full_response_itl: { p50: 0.002, p90: 0.004 }, e2el: { p50: 2 } },
+        throughput: { per_gpu: { total_tput_tps: 10000, output_tput_tps: 100 } },
+      },
+    };
+    const rows = normalizeArtifactRows(
+      [
+        { ...raw, conc: 4, tp: 4, num_gpus: 4, disagg: false },
+        {
+          ...raw,
+          conc: 3456,
+          disagg: true,
+          num_gpus: 28,
+          prefill_tp: 4,
+          prefill_num_workers: 3,
+          num_prefill_gpu: 12,
+          decode_tp: 16,
+          decode_num_workers: 1,
+          num_decode_gpu: 16,
+        },
+      ],
+      '2026-12-07',
+      'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/47669065353',
+    );
+    const scenario = 'DeepSeek-V4.1-Flash_agentic-traces';
+    const aggregate = buildChartData(rows.filter((row) => !row.disagg))[scenario].interactivity;
+    expect(aggregate.gpus.gb200_tokenspeed.suffix).toBe('(TokenSpeed)');
+    const mixed = buildChartData(rows)[scenario].interactivity;
+    expect(mixed.gpus.gb200_tokenspeed.suffix).toBe('(SMG TokenSpeed)');
+    expect(mixed.data.map(({ hwKey, conc }) => [hwKey, conc])).toEqual([
+      ['gb200_tokenspeed', 4],
+      ['gb200_tokenspeed', 3456],
+    ]);
+  });
+
   it('keeps A100 AgentX artifacts and prices overlay and official points identically', () => {
     const rows = normalizeArtifactRows(
       [
@@ -696,5 +742,32 @@ describe('unofficial URL and overlay selection state', () => {
         allOverlayHwTypes: new Set(['b100']),
       }),
     ).toBe(dismissed);
+  });
+});
+
+const overlayPoint = (engine: string) => {
+  const [framework, spec_decoding] = engine.split(':');
+  return { precision: 'fp4', framework, spec_decoding } as never;
+};
+const overlayGroup = (engines: string[]) => ({
+  e2e: { data: engines.map(overlayPoint), gpus: {} },
+  interactivity: { data: [], gpus: {} },
+});
+
+describe('parseAvailableModelsAndScenarios engines', () => {
+  it('records each framework and spec method once, only for a model split by engine', () => {
+    const parsed = parseAvailableModelsAndScenarios({
+      'Kimi-K3.1-Pro_agentic-traces': overlayGroup([
+        'tokenspeed:draft_model',
+        'tokenspeed:draft_model',
+        'tokenspeed:mtp',
+      ]),
+      'Kimi-K3_agentic-traces': overlayGroup(['vllm:mtp']),
+    } as never);
+    expect(parsed.find((e) => e.model === 'Kimi-K3.1-Pro')?.engines).toEqual([
+      { framework: 'tokenspeed', specMethod: 'draft_model' },
+      { framework: 'tokenspeed', specMethod: 'mtp' },
+    ]);
+    expect(parsed.find((e) => e.model === 'Kimi-K3')).not.toHaveProperty('engines');
   });
 });

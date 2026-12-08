@@ -477,7 +477,7 @@ export default function FleetLifecycle({
   onMwInputChange,
   colorResolver,
 }: FleetLifecycleProps) {
-  const { tcoBasis } = useGlobalFilterSelection();
+  const { tcoBasis, selectedDrafter } = useGlobalFilterSelection();
   const locale = useLocale();
   const t = STRINGS[locale];
   const mw = useMemo(() => fleetMegawatts(mwInput), [mwInput]);
@@ -492,6 +492,7 @@ export default function FleetLifecycle({
     costProvider,
     costType,
     percentile: selectedPercentile,
+    drafter: selectedDrafter,
     enabled: Boolean(mw),
   });
 

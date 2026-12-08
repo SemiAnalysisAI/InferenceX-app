@@ -11,16 +11,6 @@ export interface CIArtifact {
   stored?: boolean;
   indexUrl?: string;
 }
-export interface CIRun {
-  id: number;
-  name: string;
-  run_attempt: number;
-  head_sha: string;
-  created_at: string;
-  status: string;
-  conclusion: string | null;
-  html_url: string;
-}
 
 export async function archiveSources(blob: Blob, artifact: CIArtifact) {
   if (artifact.digest !== `sha256:${await sha256(blob)}`)

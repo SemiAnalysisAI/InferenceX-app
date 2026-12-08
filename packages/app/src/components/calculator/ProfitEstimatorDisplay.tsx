@@ -578,9 +578,11 @@ function ProfitEstimatorInner({
     effectiveScenario,
     scenarioResolved,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedScenario, setSelectedPrecisions } = useGlobalFilterActions();
+  const { setSelectedModel, setSelectedModelDrafter, setSelectedScenario, setSelectedPrecisions } =
+    useGlobalFilterActions();
   const { selectedRunDate } = useGlobalFilterRun();
   const { availableModels, availablePrecisions, availability, availabilitySettled } =
     useGlobalFilterAvailability();
@@ -673,6 +675,8 @@ function ProfitEstimatorInner({
     'total',
     tcoBasis,
     includePower,
+    undefined,
+    selectedDrafter,
   );
 
   // Seeded from the route so a shared link renders its history controls on the server.
@@ -694,8 +698,15 @@ function ProfitEstimatorInner({
     [selectedModel],
   );
   const historyChipOptions = useMemo(
-    () => profitHistoryChipOptions(availability, dbModelKeys, selectedPrecisions, selectedModel),
-    [availability, dbModelKeys, selectedPrecisions, selectedModel],
+    () =>
+      profitHistoryChipOptions(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedModel,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedModel, selectedDrafter],
   );
   useEffect(() => {
     if (!availability || selectedGPUs.length === 0 || historyChipOptions.length === 0) return;
@@ -712,8 +723,15 @@ function ProfitEstimatorInner({
     }
   }, [availability, historyChipOptions, selectedGPUs, setUrlParam]);
   const historyAvailableDates = useMemo(
-    () => profitHistoryAvailableDates(availability, dbModelKeys, selectedPrecisions, selectedGPUs),
-    [availability, dbModelKeys, selectedPrecisions, selectedGPUs],
+    () =>
+      profitHistoryAvailableDates(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedGPUs,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedGPUs, selectedDrafter],
   );
   useEffect(() => {
     if (!availability || selectedGPUs.length === 0) return;
@@ -794,6 +812,7 @@ function ProfitEstimatorInner({
     currentRunIds: historyCurrentRunIds,
     enabled: hasData,
     includePower,
+    drafter: selectedDrafter,
   });
   const historyActive = history.comparisonDates.length > 0;
   const historyRunNumbering = useMemo(() => {
@@ -1111,6 +1130,14 @@ function ProfitEstimatorInner({
       track('profit_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
   );
 
   const handlePrecisionChange = useCallback(
@@ -1648,6 +1675,8 @@ function ProfitEstimatorInner({
                 >
                   <div className="min-w-0">
                     <ModelSelector
+                      drafter={selectedDrafter?.id ?? null}
+                      onDrafterChange={handleModelDrafterChange}
                       id="profit-model"
                       data-testid="profit-model-selector"
                       value={selectedModel}

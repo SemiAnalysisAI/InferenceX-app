@@ -1,8 +1,7 @@
 import { at, canonical, number, rows, safePath, sha256, text, type Json } from './bundle';
 import { caseRecords } from './compare';
 import { storedHardwareKey } from './quality-family';
-import { servingCells } from './serving';
-import { storedBundle, type StoredArtifact } from './stored';
+import { manifestSources, storedCell, type StoredArtifact } from './stored';
 
 export interface QualityCandidate {
   run_id: string;
@@ -105,7 +104,7 @@ function publicCheck(check: Json): Json {
   };
 }
 
-export function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
+function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
   const run = text(at(c, 'run_id')),
     artifact = number(at(c, 'artifact_id'));
   const candidates = artifacts.filter(
@@ -114,16 +113,13 @@ export function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
   requireEvidence(candidates.length === 1, 'candidate run/artifact');
   const sourceId = text(at(c, 'source_id'));
   const manifestSha = digest(at(c, 'manifest_sha256'));
-  const sources = candidates[0].sources.filter(
-    (source) =>
-      source.id === sourceId &&
-      !source.kind &&
-      source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
+  const sources = manifestSources(candidates[0], manifestSha).filter(
+    (source) => source.id === sourceId,
   );
   requireEvidence(sources.length === 1, 'candidate source/manifest');
   const source = sources[0],
     cellId = text(at(c, 'cell_id'));
-  const cell = servingCells(storedBundle(source)).find((item) => item.id === cellId);
+  const cell = storedCell(source, cellId)?.cell;
   requireEvidence(cell, 'candidate cell');
   const slot = text(at(c, 'slot_id'));
   const records = caseRecords(cell).filter((record) => record.slotId === slot);
@@ -162,7 +158,7 @@ export function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
   };
 }
 
-export function pairedMediaMetrics(
+function pairedMediaMetrics(
   comparison: Json,
   expectedFrames: Json,
 ): Pick<

@@ -5,19 +5,15 @@ import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { speedVs, type StageOption } from './clip-stage';
+import { comparePoints, type ComparisonLimit, type PointComparison } from './comparison';
 import { layoutLabel } from './deployment';
-import { compareLower, cost as dollars, reading, type Comparison } from './format';
+import { compareLower, cost as dollars, figures, reading, type Comparison } from './format';
 import type { VideoPoint } from './metrics';
 import { lossyLabel, optimizationsOf } from './optimizations';
+import { PIXELS_DIFFER } from './quality-method';
 import { precisionTag, type ResultCell } from './results';
-import type { ResultsClip } from './results-clips';
+import type { ResultsClip, ResultsClipSide } from './results-clips';
 import { SideDot, type StageClip } from './VideoClipStage';
-
-/** Why reference PSNR alone cannot judge a clip; the quality explainer says it too. */
-export const PIXELS_DIFFER = {
-  en: 'Different engines and parallel layouts produce different pixels from the same prompt and seed',
-  zh: '不同引擎或并行配置即使使用相同的 prompt 和 seed，生成的像素也会不同',
-} as const;
 
 /** "29% cheaper than H100", "2.09× the energy of H100": a cost or an energy against the pair's. */
 const versusEn = (c: Comparison, name: string, noun: string, less: string, more: string) =>
@@ -39,6 +35,15 @@ const versusZh = (c: Comparison, name: string) =>
         ? `为 ${name} 的 ${c.times} 倍`
         : `比 ${name} 高 ${c.percent}%`;
 
+/** Valid of scheduled clips, then the failed ones by class and those never started. */
+type ClipCounts = (
+  valid: number,
+  scheduled: number,
+  failed: number | null,
+  classes: string[],
+  notStarted: number | null,
+) => string;
+
 const STRINGS = {
   en: {
     pair: (a: string, b: string) => `${a} against ${b}`,
@@ -46,7 +51,6 @@ const STRINGS = {
     unofficial: 'Unofficial run',
     official: (name: string) => `${name} official`,
     notMeasured: 'Not measured yet',
-    diagnosticMetric: 'Not provided for this diagnostic.',
     speed: (name: string) => `Speed vs ${name}`,
     speedLossless: 'Speed vs lossless',
     speedRatio: {
@@ -56,6 +60,46 @@ const STRINGS = {
     },
     p50Pair: (a: string, b: string) => `p50 ${a} s vs ${b} s`,
     speedHelp: 'Ratio of the two cells’ median latency per clip.',
+    scaling: (percent: number, from: number, to: number, usedFrom: string, usedTo: string) =>
+      `${percent}% scaling efficiency, ${from} → ${to} GPUs · ${usedFrom} → ${usedTo} GPU-s per clip`,
+    totalTime: {
+      faster: (x: string) => `By total time: ${x}× faster`,
+      slower: (x: string) => `By total time: ${x}× slower`,
+      same: () => 'By total time: same speed',
+    },
+    clipCounts: ((valid, scheduled, failed, classes, notStarted) =>
+      [
+        `${valid} of ${scheduled} valid clips`,
+        failed ? `${failed} failed${classes.length > 0 ? ` (${classes.join(', ')})` : ''}` : '',
+        notStarted ? `${notStarted} not started` : '',
+      ]
+        .filter(Boolean)
+        .join(', ')) satisfies ClipCounts,
+    eachSide: (counts: string) => `${counts} on each side`,
+    countsUnrecorded: 'Valid clip count not recorded',
+    failureClass: {
+      timeout: (n: number) => `${n} timeout`,
+      oom: (n: number) => `${n} out of memory`,
+      engine: (n: number) => `${n} engine error`,
+      transport: (n: number) => `${n} transport error`,
+      other: (n: number) => `${n} other`,
+    },
+    concurrency: (n: number) => `concurrency ${n}`,
+    notValid: (name: string | null) => (name === null ? 'Not valid' : `Not valid (${name})`),
+    validityUnrecorded: (name: string | null) =>
+      name === null ? 'Validity not recorded' : `Validity not recorded (${name})`,
+    notValidItem: (id: string, seed: number | null, outcome: string, seconds: string | null) =>
+      `${id}${seed === null ? '' : ` (seed ${seed})`}: ${outcome}${seconds === null ? '' : `, ${seconds} s`}`,
+    // Between sides and between conditions, whose names already hold " · ".
+    separator: '; ',
+    colon: ': ',
+    limits: {
+      runs: (days: number | null, dates: string[]) =>
+        `Measured in different runs${days === null ? '' : days === 0 ? ', on the same day' : `, ${days} ${days === 1 ? 'day' : 'days'} apart`}${dates.length > 0 ? ` (${dates.join(', ')})` : ''}`,
+      precision_unrecorded: (name: string) => `Precision not recorded for ${name}`,
+      layout_unrecorded: (name: string) => `Server layout not recorded for ${name}`,
+      power_invalid: (name: string) => `No valid power measurement for ${name}`,
+    },
     wall: 'Wall time (this prompt)',
     psnr: 'PSNR vs reference',
     paired: 'Paired scores',
@@ -70,7 +114,7 @@ const STRINGS = {
       allocated: string | null,
       allocatedPerSecond: string | null,
     ) =>
-      `Modelled TCO per valid clip on the participating GPUs, from the selected tier and the recorded GPU count${perSecond === null ? '' : `: ${perSecond} per video-second`}. On the allocated GPUs: ${allocated === null ? 'not measured yet' : `${allocated} per clip${allocatedPerSecond === null ? '' : `, ${allocatedPerSecond} per video-second`}`}.`,
+      `Modelled TCO per valid clip on the participating GPUs, from the selected tier and the recorded GPU count${perSecond === null ? '' : `: ${perSecond} per video-second`}. On the allocated GPUs: ${allocated === null ? 'not measured yet' : `${allocated} per clip${allocatedPerSecond === null ? '' : `, ${allocatedPerSecond} per video-second`}`}. The cost spreads the whole measurement wall time over the valid clips, so time spent on failed requests is included.`,
     versus: {
       cost: (c: Comparison, name: string) => versusEn(c, name, 'cost', 'cheaper', 'pricier'),
       energy: (c: Comparison, name: string) =>
@@ -110,7 +154,6 @@ const STRINGS = {
     unofficial: '非官方运行',
     official: (name: string) => `${name} 官方运行`,
     notMeasured: '尚未测量',
-    diagnosticMetric: '此次重跑未提供该指标。',
     speed: (name: string) => `速度（相对 ${name}）`,
     speedLossless: '速度（相对无损对照）',
     speedRatio: {
@@ -119,7 +162,46 @@ const STRINGS = {
       same: () => '速度相同',
     },
     p50Pair: (a: string, b: string) => `p50 ${a} s 对比 ${b} s`,
-    speedHelp: '两个测量单元单条视频中位延迟之比。',
+    speedHelp: '两个测量单元单条视频中位耗时之比。',
+    scaling: (percent: number, from: number, to: number, usedFrom: string, usedTo: string) =>
+      `扩展效率 ${percent}%（${from} → ${to} 张 GPU）· 每条视频 ${usedFrom} → ${usedTo} GPU-s`,
+    totalTime: {
+      faster: (x: string) => `按总耗时计：加速 ${x}×`,
+      slower: (x: string) => `按总耗时计：用时为基线的 ${x} 倍`,
+      same: () => '按总耗时计：速度相同',
+    },
+    clipCounts: ((valid, scheduled, failed, classes, notStarted) =>
+      [
+        `${scheduled} 条视频中 ${valid} 条有效`,
+        failed ? `${failed} 条失败${classes.length > 0 ? `（${classes.join('、')}）` : ''}` : '',
+        notStarted ? `${notStarted} 条未开始` : '',
+      ]
+        .filter(Boolean)
+        .join('，')) satisfies ClipCounts,
+    eachSide: (counts: string) => `两侧均为 ${counts}`,
+    countsUnrecorded: '未记录有效视频数',
+    failureClass: {
+      timeout: (n: number) => `超时 ${n} 条`,
+      oom: (n: number) => `显存不足 ${n} 条`,
+      engine: (n: number) => `引擎错误 ${n} 条`,
+      transport: (n: number) => `传输错误 ${n} 条`,
+      other: (n: number) => `其他 ${n} 条`,
+    },
+    concurrency: (n: number) => `并发 ${n}`,
+    notValid: (name: string | null) => (name === null ? '无效请求' : `无效请求（${name}）`),
+    validityUnrecorded: (name: string | null) =>
+      name === null ? '未记录是否有效' : `未记录是否有效（${name}）`,
+    notValidItem: (id: string, seed: number | null, outcome: string, seconds: string | null) =>
+      `${id}${seed === null ? '' : `（seed ${seed}）`}：${outcome}${seconds === null ? '' : `，${seconds} s`}`,
+    separator: '；',
+    colon: '：',
+    limits: {
+      runs: (days: number | null, dates: string[]) =>
+        `两侧来自不同运行${days === null ? '' : days === 0 ? '，测量于同一天' : `，相隔 ${days} 天`}${dates.length > 0 ? `（${dates.join('、')}）` : ''}`,
+      precision_unrecorded: (name: string) => `${name} 未记录精度`,
+      layout_unrecorded: (name: string) => `${name} 未记录服务端并行布局`,
+      power_invalid: (name: string) => `${name} 没有有效的功率测量`,
+    },
     wall: '出片时间（当前 prompt）',
     psnr: '相对参考的 PSNR',
     paired: '配对评分',
@@ -133,7 +215,7 @@ const STRINGS = {
       allocated: string | null,
       allocatedPerSecond: string | null,
     ) =>
-      `按所选成本档位和记录的 GPU 数量估算的参与 GPU 每条有效视频 TCO${perSecond === null ? '' : `，折合每视频秒 ${perSecond}`}。按分配 GPU 估算：${allocated === null ? '尚未测量' : `每条视频 ${allocated}${allocatedPerSecond === null ? '' : `，每视频秒 ${allocatedPerSecond}`}`}。`,
+      `按所选成本层级和记录的 GPU 数量估算的参与 GPU 每条有效视频 TCO${perSecond === null ? '' : `，折合每视频秒 ${perSecond}`}。按分配 GPU 估算：${allocated === null ? '尚未测量' : `每条视频 ${allocated}${allocatedPerSecond === null ? '' : `，每视频秒 ${allocatedPerSecond}`}`}。成本按整个测量时段的总耗时摊到有效视频上，因此失败请求占用的时间也计入。`,
     // The cell's label names the quantity, so both metrics share one wording.
     versus: { cost: versusZh, energy: versusZh },
     exactMatch: '完全一致',
@@ -173,6 +255,10 @@ export interface ReadoutSide {
   /** The side's clip of the shown prompt; undefined while its media read is in flight. */
   clip: ResultsClip | null | undefined;
   cost?: ResultCell['cost'];
+  /** "B200 · 4 GPU · FP8", which tells two deployments of one hardware apart. */
+  label: string;
+  /** The side's published read, for its CFG factor and request records; undefined while in flight. */
+  side?: ResultsClipSide | null;
 }
 
 /** Per-side metrics: each reads one side, so a pair shows the subject's value and its pair's. */
@@ -186,7 +272,7 @@ type Metric = 'speed' | 'paired' | SideMetric;
  */
 const ROWS: Record<StageOption['kind'], readonly Metric[]> = {
   reference: ['psnr', 'wall', 'cost', 'energy'],
-  hardware: ['speed', 'psnr', 'wall', 'cost', 'energy'],
+  deployment: ['speed', 'psnr', 'wall', 'cost', 'energy'],
   twin: ['speed', 'paired', 'psnr', 'cost', 'energy'],
 };
 
@@ -197,12 +283,8 @@ interface Reading {
   help?: string;
   /** A line under the value that is not about the pair. */
   sub?: string;
-}
-
-interface SideRead {
-  /** The matched-noise rerun carries only its PSNR; every other value is not its own. */
-  rerunHasIt?: true;
-  read: (side: ReadoutSide, s: Strings) => Reading;
+  /** Further lines under `sub`: how the deployment scales, and the speed by total time. */
+  notes?: string[];
 }
 
 /**
@@ -216,71 +298,57 @@ const AMOUNTS = {
 };
 const compared = (metric: SideMetric): metric is keyof typeof AMOUNTS => metric in AMOUNTS;
 
-const SIDE_METRICS: Record<SideMetric, SideRead> = {
-  wall: {
-    read: ({ clip }, s) => {
-      if (clip === undefined) return { value: PENDING };
-      const seconds = reading(clip?.record.seconds);
-      return { value: seconds === null ? s.notMeasured : `${seconds} s` };
-    },
+const SIDE_METRICS: Record<SideMetric, (side: ReadoutSide, s: Strings) => Reading> = {
+  wall: ({ clip }, s) => {
+    if (clip === undefined) return { value: PENDING };
+    const seconds = reading(clip?.record.seconds);
+    return { value: seconds === null ? s.notMeasured : `${seconds} s` };
   },
-  psnr: {
-    rerunHasIt: true,
-    read: ({ clip }, s) => {
-      if (clip === undefined) return { value: PENDING };
-      const quality = clip?.quality;
-      if (quality) {
-        const psnr = reading(quality.psnrDb);
-        return {
-          value:
-            quality.status === 'identical'
-              ? s.exactMatch
-              : quality.status === 'incompatible'
-                ? s.incompatibleShort
-                : psnr === null
-                  ? s.notMeasured
-                  : `${psnr} dB`,
-          help:
-            quality.status === 'incompatible'
-              ? s.incompatible
-              : s.psnrMeasured(quality.totalFrames),
-        };
-      }
-      if (clip?.unscored)
-        return {
-          value: s.unscored[clip.unscored.reason],
-          help: s.unscoredNote[clip.unscored.reason](clip.unscored.fields),
-        };
-      return { value: s.notMeasured, help: s.psnrNote };
-    },
+  psnr: ({ clip }, s) => {
+    if (clip === undefined) return { value: PENDING };
+    const quality = clip?.quality;
+    if (quality) {
+      const psnr = reading(quality.psnrDb);
+      return {
+        value:
+          quality.status === 'identical'
+            ? s.exactMatch
+            : quality.status === 'incompatible'
+              ? s.incompatibleShort
+              : psnr === null
+                ? s.notMeasured
+                : `${psnr} dB`,
+        help:
+          quality.status === 'incompatible' ? s.incompatible : s.psnrMeasured(quality.totalFrames),
+      };
+    }
+    if (clip?.unscored)
+      return {
+        value: s.unscored[clip.unscored.reason],
+        help: s.unscoredNote[clip.unscored.reason](clip.unscored.fields),
+      };
+    return { value: s.notMeasured, help: s.psnrNote };
   },
-  energy: {
-    read: ({ point }, s) => {
-      const kj = reading(point?.energyKj);
-      return { value: kj === null ? s.notMeasured : `${kj} kJ`, help: s.energyNote };
-    },
+  energy: ({ point }, s) => {
+    const kj = reading(point?.energyKj);
+    return { value: kj === null ? s.notMeasured : `${kj} kJ`, help: s.energyNote };
   },
   // The chart's basis is the participating GPUs; per video-second and the allocated basis sit in the help.
-  cost: {
-    read: ({ cost }, s) => ({
-      value: dollars(cost?.participating?.perVideo) ?? s.notMeasured,
-      help: s.costHelp(
-        dollars(cost?.participating?.perVideoSecond),
-        dollars(cost?.allocated?.perVideo),
-        dollars(cost?.allocated?.perVideoSecond),
-      ),
-    }),
-  },
+  cost: ({ cost }, s) => ({
+    value: dollars(cost?.participating?.perVideo) ?? s.notMeasured,
+    help: s.costHelp(
+      dollars(cost?.participating?.perVideoSecond),
+      dollars(cost?.allocated?.perVideo),
+      dollars(cost?.allocated?.perVideoSecond),
+    ),
+  }),
 };
 
 /** One side's value of a per-side metric. */
-function readSide(metric: SideMetric, side: ReadoutSide, diagnostic: boolean, s: Strings): Reading {
+function readSide(metric: SideMetric, side: ReadoutSide, s: Strings): Reading {
   // A missing twin has no cell, so none of its values will ever arrive.
   if (side.point === null) return { value: '—' };
-  const { rerunHasIt, read } = SIDE_METRICS[metric];
-  if (diagnostic && !rerunHasIt)
-    return { value: '—', help: s.diagnosticMetric, sub: s.diagnosticMetric };
-  return read(side, s);
+  return SIDE_METRICS[metric](side, s);
 }
 
 interface Cell extends Reading {
@@ -297,23 +365,38 @@ function cell(
   kind: StageOption['kind'],
   a: ReadoutSide,
   b: ReadoutSide,
-  diagnostic: boolean,
   s: Strings,
+  comparison: PointComparison | null,
 ): Cell {
   if (metric === 'speed') {
     // Both pairs compare cell p50s, the deployment medians the chart plots; wall time is per prompt.
     const label = kind === 'twin' ? s.speedLossless : s.speed(b.name);
-    if (diagnostic) return { metric, label, value: '—', sub: s.diagnosticMetric };
     const speed = speedVs(a.point?.p50 ?? null, b.point?.p50 ?? null);
     // No ratio is coming without both p50s, so this is a dash, not "Not measured yet".
     if (speed === null) return { metric, label, value: '—' };
     const subject = reading(a.point?.p50);
     const pair = reading(b.point?.p50);
+    const notes: string[] = [];
+    // A scaling efficiency is formed only from both sides' GPU counts and GPU-seconds per clip.
+    if (comparison?.scalingEfficiency)
+      notes.push(
+        s.scaling(
+          Math.round(comparison.scalingEfficiency * 100),
+          b.point!.participating!,
+          a.point!.participating!,
+          figures(comparison.gpuSecondsPerClip.baseline!),
+          figures(comparison.gpuSecondsPerClip.candidate!),
+        ),
+      );
+    // Total time over valid clips is what the cost is built from, so a different ratio is said.
+    const byTotal = comparison?.totalTimeSpeedup ? speedVs(1, comparison.totalTimeSpeedup) : null;
+    if (byTotal) notes.push(s.totalTime[byTotal.direction](byTotal.times));
     return {
       metric,
       label,
       value: s.speedRatio[speed.direction](speed.times),
       sub: subject !== null && pair !== null ? s.p50Pair(subject, pair) : undefined,
+      notes,
       help: s.speedHelp,
       lead: kind === 'twin' ? { faster: speed.direction === 'faster' } : undefined,
     };
@@ -329,35 +412,28 @@ function cell(
           sub: s.pairedScores,
           help: s.pairedPending,
         };
-  const own = { metric, label: s[metric], ...readSide(metric, a, diagnostic, s) };
+  const own = { metric, label: s[metric], ...readSide(metric, a, s) };
   if (kind === 'reference') return own;
-  const theirs = readSide(metric, b, diagnostic, s).value;
-  // The rerun's cost and energy are not its own, so nothing is compared.
-  const comparison =
-    compared(metric) && !diagnostic ? compareLower(AMOUNTS[metric](a), AMOUNTS[metric](b)) : null;
-  const words = comparison && compared(metric) ? s.versus[metric](comparison, b.name) : null;
+  const theirs = readSide(metric, b, s).value;
+  const versus = compared(metric) ? compareLower(AMOUNTS[metric](a), AMOUNTS[metric](b)) : null;
+  const words = versus && compared(metric) ? s.versus[metric](versus, b.name) : null;
   return { ...own, pair: words ? { words, value: theirs } : { value: `${b.name} ${theirs}` } };
 }
 
 /** The pill's name, the side's layout, precision and lossy optimizations, and its unofficial tag. */
-function PairSide({
-  side,
-  diagnostic,
-  locale,
-}: {
-  side: ReadoutSide;
-  diagnostic: boolean;
-  locale: 'en' | 'zh';
-}) {
+function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) {
   const s = STRINGS[locale];
   const { pill, point } = side;
-  // The matched-noise rerun has its own GPU count, which only the pill knows.
-  const meta =
-    point && !diagnostic
-      ? [layoutLabel(point, locale), precisionTag(point), lossyLabel(optimizationsOf(point))]
-          .filter(Boolean)
-          .join(' · ')
-      : pill.meta;
+  const meta = point
+    ? [
+        // The side's artifact names its CFG factor once its read lands.
+        layoutLabel(point, locale, side.side?.cfg ?? null),
+        precisionTag(point),
+        lossyLabel(optimizationsOf(point)),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : pill.meta;
   return (
     <span
       className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"
@@ -378,28 +454,119 @@ function PairSide({
   );
 }
 
+/** "20 of 20 valid clips", or "18 of 20 valid clips, 2 failed (1 timeout), 1 not started". */
+function clipCounts(p: VideoPoint, s: Strings): string {
+  if (p.valid === null || p.scheduled === null) return s.countsUnrecorded;
+  const classes = Object.entries(p.results?.failures ?? {})
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => s.failureClass[key as keyof typeof s.failureClass](n));
+  return s.clipCounts(p.valid, p.scheduled, p.failed, classes, p.results?.notStarted ?? null);
+}
+
+/** The sample population behind the readout: one phrase when both sides ran the same complete set. */
+function populationLine(a: ReadoutSide, b: ReadoutSide | null, s: Strings): string | null {
+  const own = a.point,
+    pair = b?.point;
+  if (!own) return null;
+  const load = (point: VideoPoint) =>
+    point.concurrency === null ? '' : ` · ${s.concurrency(point.concurrency)}`;
+  if (!pair) return `${clipCounts(own, s)}${load(own)}`;
+  const sameLoad = own.concurrency === pair.concurrency;
+  if (
+    sameLoad &&
+    own.valid !== null &&
+    own.valid === own.scheduled &&
+    pair.valid === own.valid &&
+    pair.scheduled === own.scheduled
+  )
+    return `${s.eachSide(clipCounts(own, s))}${load(own)}`;
+  const sides = [[a.label, own] as const, [b.label, pair] as const].map(
+    ([label, point]) => `${label}${s.colon}${clipCounts(point, s)}${sameLoad ? '' : load(point)}`,
+  );
+  return `${sides.join(s.separator)}${sameLoad ? load(own) : ''}`;
+}
+
+/**
+ * "Not valid: drum-taps-s37 (seed 37): timed_out, 300 s" for each measured request without a valid
+ * clip. A succeeded request whose receipt records no validity is listed apart, never as a failure.
+ */
+function requestLines(side: ReadoutSide, named: boolean, s: Strings) {
+  const name = named ? side.label : null;
+  return ([false, null] as const).flatMap((valid) => {
+    const items = (side.side?.records ?? [])
+      .filter((record) => (record.status === 'succeeded' ? record.valid : false) === valid)
+      .map((record) =>
+        s.notValidItem(
+          record.caseId ?? record.slotId,
+          record.seed,
+          record.outcome ?? record.status,
+          reading(record.seconds ?? record.attemptSeconds),
+        ),
+      );
+    const head = valid === null ? s.validityUnrecorded(name) : s.notValid(name);
+    return items.length === 0
+      ? []
+      : [{ unrecorded: valid === null, text: `${head}${s.colon}${items.join(s.separator)}` }];
+  });
+}
+
+/** A condition that limits the pair, in words. */
+function limitWords(
+  limit: ComparisonLimit,
+  names: Record<'baseline' | 'candidate', string>,
+  locale: 'en' | 'zh',
+): string {
+  const s = STRINGS[locale];
+  if (limit.kind !== 'runs') return s.limits[limit.kind](names[limit.side]);
+  const year = new Set(limit.dates.map((date) => date.slice(0, 4))).size > 1;
+  return s.limits.runs(
+    limit.daysApart,
+    [...new Set(limit.dates)].map((date) =>
+      new Date(date).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+        ...(year ? { year: 'numeric' } : {}),
+      }),
+    ),
+  );
+}
+
 /** The readout's element id, which the detail page's PSNR link lands on in the phone layout. */
 export const READOUT_ID = 'comparison-readout';
 
 export interface VideoClipReadoutProps {
   kind: StageOption['kind'];
   a: ReadoutSide;
-  /** Its pair: the reference, another hardware's lead (or its own GPU's official lead), or the lossless twin. */
+  /** Its pair: the reference, another deployment (the baseline), or the lossless twin. */
   b: ReadoutSide;
-  /** The matched-noise rerun carries PSNR only; the cell's time, energy and cost are not its own. */
-  diagnostic: boolean;
 }
 
-export default function VideoClipReadout({ kind, a, b: pair, diagnostic }: VideoClipReadoutProps) {
+export default function VideoClipReadout({ kind, a, b: pair }: VideoClipReadoutProps) {
   const locale = useLocale();
   const s = STRINGS[locale];
   const touch = useIsCoarsePointer();
   // An unofficial run against its own GPU's official lead would otherwise read "B200 against B200".
-  const b =
+  const official =
     a.pill.unofficial && !pair.pill.unofficial && pair.name === a.name
       ? { ...pair, name: s.official(pair.name) }
       : pair;
-  const cells = ROWS[kind].map((metric) => cell(metric, kind, a, b, diagnostic, s));
+  // Two deployments of one GPU would both read "B200" in a cell, so there the pair goes by its identity.
+  const b =
+    kind === 'deployment' && official.name === a.name
+      ? { ...official, name: pair.label }
+      : official;
+  const comparison =
+    kind === 'deployment' && a.point && pair.point ? comparePoints(pair.point, a.point) : null;
+  const cells = ROWS[kind].map((metric) => cell(metric, kind, a, b, s, comparison));
+  const names = { candidate: a.label, baseline: pair.label };
+  const limits = comparison
+    ? comparison.limits.map((limit) => limitWords(limit, names, locale))
+    : [];
+  const population = populationLine(a, comparison ? pair : null, s);
+  const requests = [a, ...(comparison ? [pair] : [])].flatMap((side) =>
+    requestLines(side, comparison !== null, s),
+  );
   return (
     <section
       id={READOUT_ID}
@@ -413,10 +580,29 @@ export default function VideoClipReadout({ kind, a, b: pair, diagnostic }: Video
         data-testid="video-results-readout-pair"
         className="flex flex-wrap items-center gap-x-2 gap-y-1"
       >
-        <PairSide side={a} diagnostic={diagnostic} locale={locale} />
+        <PairSide side={a} locale={locale} />
         <span className="text-muted-foreground">{s.against}</span>
-        <PairSide side={b} diagnostic={diagnostic} locale={locale} />
+        <PairSide side={official} locale={locale} />
       </p>
+      {population && (
+        <p data-testid="video-results-readout-population" className="text-muted-foreground">
+          {population}
+        </p>
+      )}
+      {requests.map(({ unrecorded, text }) => (
+        <p
+          key={text}
+          data-testid={`video-results-readout-${unrecorded ? 'validity-unrecorded' : 'not-valid'}`}
+          className="break-words"
+        >
+          {text}
+        </p>
+      ))}
+      {limits.length > 0 && (
+        <p data-testid="video-results-readout-limits" className="text-muted-foreground">
+          {limits.join(s.separator)}
+        </p>
+      )}
       {/* Auto columns keep every pair, four or five cells, on one row from lg. A phone lists the
           cells in one column, each a label over its value with the pair's line beside it. */}
       <dl className="m-0 grid grid-cols-2 overflow-hidden rounded-lg border border-border/30 bg-muted/10 tabular-nums max-md:grid-cols-1 max-md:divide-y max-md:divide-border/30 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:divide-x lg:divide-border/30">
@@ -454,10 +640,16 @@ export default function VideoClipReadout({ kind, a, b: pair, diagnostic }: Video
             >
               {item.value}
             </dd>
-            {item.sub && (
-              <dd className="m-0 text-2xs break-words text-muted-foreground max-md:text-xs">
-                {item.sub}
-              </dd>
+            {[item.sub, ...(item.notes ?? [])].map(
+              (line) =>
+                line && (
+                  <dd
+                    key={line}
+                    className="m-0 text-2xs break-words text-muted-foreground max-md:text-xs"
+                  >
+                    {line}
+                  </dd>
+                ),
             )}
             {item.pair && (
               <dd className="m-0 flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground max-md:text-xs">

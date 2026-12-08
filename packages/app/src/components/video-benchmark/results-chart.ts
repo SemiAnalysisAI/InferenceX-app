@@ -1,3 +1,4 @@
+import { costTierOptionLabel } from '@/components/inference/metric-registry';
 import { frontierArea } from '@/components/inference/utils/best-series-per-sku';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
@@ -5,8 +6,8 @@ import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deploymen
 import { engineSort } from './engines';
 import { hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
-import { precisionOf } from './precision';
-import type { VideoPoint } from './metrics';
+import { leadPrecisionFirst, precisionOf } from './precision';
+import { videosPerGpuHour, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
 
 export type CostBasis = 'participating' | 'allocated';
@@ -14,19 +15,36 @@ export const COST_BASES: readonly CostBasis[] = ['participating', 'allocated'];
 
 export interface ResultsMetricContext {
   basis: CostBasis;
-  tier: CostTier;
 }
 
-/** The clip length and frame rate every plotted deployment generates. */
+const INFERENCE_TIER = { h: 'hyperscaler', r: 'rental', u: 'custom' } as const;
+/** The one tier the inference chart has no name for: it prices measured energy, not GPU-hours. */
+const ELECTRICITY = { en: 'Electricity Only – GPUs You Already Own', zh: '仅电费 - 已有 GPU' };
+
+/** A tier's name as the inference chart writes it, so the two charts agree. */
+export const costTierName = (tier: CostTier, locale: 'en' | 'zh'): string =>
+  tier === 'e' ? ELECTRICITY[locale] : costTierOptionLabel(INFERENCE_TIER[tier], locale);
+
+/** The clip every plotted deployment delivers. */
 export interface ResultsClip {
+  /** `frames / fps` to two decimals: 124 frames at 24 fps is 5.17 s, whatever length was requested. */
   seconds: number;
+  frames: number;
   fps: number;
 }
 
-export interface ResultsChartMetric {
+/** A valid clip decodes to exactly the recorded frames at the recorded rate; null unless both are recorded. */
+export const clipLength = (frames: number | null, fps: number | null): ResultsClip | null =>
+  frames !== null && fps !== null && frames > 0 && fps > 0
+    ? { seconds: Number((frames / fps).toFixed(2)), frames, fps }
+    : null;
+
+interface ResultsChartMetric {
   label: { en: string; zh: string };
   /** The axis title once the plotted clip is known, so a latency names the clip it measures. */
   clipLabel?: (clip: ResultsClip) => { en: string; zh: string };
+  /** A cost metric's name under each tier, so it names the dollar it divides by. */
+  tierLabel?: Record<CostTier, { en: string; zh: string }>;
   /** Its name under a hover-card value, which no axis title qualifies on the GPU axis. */
   hoverLabel?: { en: string; zh: string };
   /** Empty when the label already names the unit. */
@@ -40,6 +58,8 @@ export interface ResultsChartMetric {
 
 export const RESULTS_X_METRIC_KEYS = ['p50', 'gpus'] as const;
 export const RESULTS_Y_METRIC_KEYS = [
+  'usdPerClip',
+  'usdPerVideoSecond',
   'videoSecondsPerDollar',
   'videosPerGpuHour',
   'kjPerClip',
@@ -49,12 +69,13 @@ export type ResultsYMetric = (typeof RESULTS_Y_METRIC_KEYS)[number];
 
 export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
   p50: {
-    label: { en: 'Median latency per clip', zh: '单条视频中位延迟' },
+    // "Time to generate", never "latency": the title also names the clip's own length in seconds.
+    label: { en: 'Median time to generate one clip', zh: '生成一条视频的中位耗时' },
     clipLabel: ({ seconds, fps }) => ({
-      en: `Median latency per ${seconds} s clip at ${fps} fps`,
-      zh: `生成一段 ${seconds} 秒、${fps} fps 视频的中位延迟`,
+      en: `Median time to generate one ${seconds} s clip at ${fps} fps`,
+      zh: `生成一段 ${seconds} 秒、${fps} fps 视频的中位耗时`,
     }),
-    hoverLabel: { en: 'Median s', zh: '中位延迟 (s)' },
+    hoverLabel: { en: 'Median s', zh: '中位耗时 (s)' },
     unit: 's',
     better: 'lower',
     digits: 1,
@@ -73,8 +94,50 @@ export const RESULTS_X_METRICS: Record<ResultsXMetric, ResultsChartMetric> = {
 };
 
 export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
+  // The two units providers quote; `resultCell` models both, so the chart only reads them.
+  usdPerClip: {
+    label: { en: '$ per clip', zh: '每条视频成本 ($)' },
+    tierLabel: {
+      h: { en: '$ per clip (owned-GPU TCO)', zh: '每条视频的自有 GPU TCO 成本 ($)' },
+      r: { en: '$ per clip (GPU rental)', zh: '每条视频的 GPU 租金成本 ($)' },
+      u: { en: '$ per clip (your GPU rates)', zh: '按自定义 GPU 价格的每条视频成本 ($)' },
+      e: { en: '$ per clip (GPU electricity)', zh: '每条视频的 GPU 电费 ($)' },
+    },
+    unit: '',
+    better: 'lower',
+    digits: 3,
+    value: (cell, { basis }) => cell.cost[basis]?.perVideo ?? null,
+  },
+  usdPerVideoSecond: {
+    label: { en: '$ per second of video', zh: '每秒视频成本 ($)' },
+    tierLabel: {
+      h: { en: '$ per second of video (owned-GPU TCO)', zh: '每秒视频的自有 GPU TCO 成本 ($)' },
+      r: { en: '$ per second of video (GPU rental)', zh: '每秒视频的 GPU 租金成本 ($)' },
+      u: {
+        en: '$ per second of video (your GPU rates)',
+        zh: '按自定义 GPU 价格的每秒视频成本 ($)',
+      },
+      e: { en: '$ per second of video (GPU electricity)', zh: '每秒视频的 GPU 电费 ($)' },
+    },
+    unit: '',
+    better: 'lower',
+    digits: 4,
+    value: (cell, { basis }) => cell.cost[basis]?.perVideoSecond ?? null,
+  },
   videoSecondsPerDollar: {
     label: { en: 'Video-seconds per $1 TCO', zh: '每 1 美元 TCO 生成的视频秒数' },
+    tierLabel: {
+      h: {
+        en: 'Video-seconds per $1 of owned-GPU TCO',
+        zh: '每 1 美元自有 GPU TCO 生成的视频秒数',
+      },
+      r: { en: 'Video-seconds per $1 of GPU rental', zh: '每 1 美元 GPU 租金生成的视频秒数' },
+      u: {
+        en: 'Video-seconds per $1 at your GPU rates',
+        zh: '按自定义 GPU 价格每 1 美元生成的视频秒数',
+      },
+      e: { en: 'Video-seconds per $1 of GPU electricity', zh: '每 1 美元 GPU 电费生成的视频秒数' },
+    },
     unit: '',
     better: 'higher',
     digits: 1,
@@ -88,12 +151,7 @@ export const RESULTS_Y_METRICS: Record<ResultsYMetric, ResultsChartMetric> = {
     unit: '',
     better: 'higher',
     digits: 2,
-    value: (cell, { basis }) => {
-      const gpus = cell.point[basis];
-      return cell.clipsPerSecond !== null && gpus !== null && Number.isSafeInteger(gpus) && gpus > 0
-        ? (cell.clipsPerSecond * 3600) / gpus
-        : null;
-    },
+    value: (cell, { basis }) => videosPerGpuHour(cell.clipsPerSecond, cell.point[basis]),
   },
   kjPerClip: {
     label: { en: 'GPU energy per valid clip', zh: '每条有效视频的 GPU 能耗' },
@@ -112,29 +170,66 @@ export const isResultsYMetric = (value: string | null): value is ResultsYMetric 
 export const plottedXMetric = (x: ResultsXMetric, history: boolean): ResultsXMetric =>
   (history && RESULTS_X_METRICS[x].rankOn) || x;
 
+/** A metric's name without its unit: a cost names the dollar of `tier`, a latency the `clip` it measures. */
+export const resultsMetricName = (
+  metric: ResultsChartMetric,
+  locale: 'en' | 'zh',
+  tier: CostTier | null = null,
+  clip: ResultsClip | null = null,
+): string =>
+  ((clip && metric.clipLabel?.(clip)) ?? (tier && metric.tierLabel?.[tier]) ?? metric.label)[
+    locale
+  ];
+
 export function resultsMetricLabel(
   metric: ResultsChartMetric,
   locale: 'en' | 'zh',
   clip: ResultsClip | null = null,
+  tier: CostTier | null = null,
 ): string {
-  const label = (clip && metric.clipLabel?.(clip)) ?? metric.label;
-  return metric.unit ? `${label[locale]} (${metric.unit})` : label[locale];
+  const name = resultsMetricName(metric, locale, tier, clip);
+  return metric.unit ? `${name} (${metric.unit})` : name;
 }
+
+/** Hardware a cost metric cannot place: no cell of it has a rate, or a valid power measurement, under the tier. */
+export const unpriced = (
+  metric: ResultsChartMetric,
+  cells: readonly ResultCell[],
+  hardwareKey: string,
+) =>
+  metric.tierLabel !== undefined &&
+  !cells.some((cell) => cell.point.hardwareKey === hardwareKey && cell.cost.participating !== null);
 
 /** The clip every cell generates, or null when a cell lacks it or the cells disagree. */
 export function resultsClip(cells: readonly ResultCell[]): ResultsClip | null {
-  const first = cells[0]?.metadata;
-  const seconds = first?.duration ?? null,
-    fps = first?.fps ?? null;
-  if (seconds === null || fps === null || seconds <= 0 || fps <= 0) return null;
-  return cells.every(({ metadata }) => metadata.duration === seconds && metadata.fps === fps)
-    ? { seconds, fps }
+  const [first] = cells;
+  if (!first) return null;
+  const frames = first.point.frameCount,
+    fps = first.metadata.fps;
+  return cells.every(({ point, metadata }) => point.frameCount === frames && metadata.fps === fps)
+    ? clipLength(frames, fps)
     : null;
 }
 
 /** Run-qualified so a re-exported observation ID in a named run never opens the official cell. */
 export const resultsPointKey = (cell: Pick<ResultCell, 'point'>): string =>
   `${cell.point.runId}:${cell.point.id}`;
+
+/**
+ * The cell a deployment detail opens: the deployment or Chip Config run `state.point` names, on
+ * shown hardware. Undefined for an unknown or filtered-out key, which shows the overview.
+ */
+export const resultsDetailCell = (
+  projection: Record<'cells' | 'overlayCells' | 'history', readonly ResultCell[]>,
+  state: Pick<ResultsState, 'point' | 'hidden'>,
+): ResultCell | undefined =>
+  state.point === null
+    ? undefined
+    : [...projection.cells, ...projection.overlayCells, ...projection.history].find(
+        (cell) =>
+          !state.hidden.includes(cell.point.hardwareKey ?? '') &&
+          resultsPointKey(cell) === state.point,
+      );
 
 export interface ResultsChartPoint {
   key: string;
@@ -180,7 +275,6 @@ export const resultsSelection = (state: ResultsState): ResultsChartSelection => 
   x: state.xMetric,
   y: state.yMetric,
   basis: state.costBasis,
-  tier: state.costTier,
   optimal: state.optimal,
   hidden: state.hidden,
   lossy: state.lossy,
@@ -257,18 +351,19 @@ export function resultsHistorySeries(
 }
 
 /** A hardware's official cells and a named run's cells are ranked apart. */
-const channelKey = (hardwareKey: string | null, overlay: boolean) =>
+export const channelKey = (hardwareKey: string | null, overlay: boolean) =>
   `${hardwareKey}${overlay ? '-overlay' : ''}`;
 
 const seriesKey = ({ point, overlay }: Pick<ResultCell, 'point' | 'overlay'>) =>
   `${point.hardwareKey}:${runtimeKey(point)}${overlay ? '-overlay' : ''}`;
 
 /**
- * Each hardware's lossless runtime with the largest frontier area, per run channel:
- * InferenceX's best-series rule, so one engine is the default line per hardware.
- * As AgentX's Best per SKU, a runtime is scored on the frontier of its points in every
- * shown precision, and the winner draws one line per precision. Ties keep the earlier
- * runtime in display order.
+ * Each hardware's lossless series with the largest frontier area, per run channel and
+ * precision: InferenceX's best-series rule. Precisions never rank against each other,
+ * because no score yet compares an FP8 clip with its BF16 twin, so FP8 points never
+ * decide the BF16 winner. A GPU never shows two engines: the BF16 winner (else the first
+ * precision's) picks the channel's engine, and every other precision draws that engine's
+ * own best line, or none. Ties keep the earlier series in display order.
  */
 function bestPerHardware(
   series: readonly ResultsChartSeries[],
@@ -276,33 +371,48 @@ function bestPerHardware(
 ): ResultsChartSeries[] {
   const maximizeX = RESULTS_X_METRICS[selection.x].better === 'higher',
     maximizeY = RESULTS_Y_METRICS[selection.y].better === 'higher';
-  const runtimes = Map.groupBy(
-    series.toSorted(seriesOrder),
-    (item) =>
-      `${channelKey(item.hardwareKey, item.overlay)}:${[item.engine, ...item.optimizations].join('+')}`,
+  const rank = (pool: readonly ResultsChartSeries[]) => {
+    const best = new Map<string, { item: ResultsChartSeries; area: number }>();
+    for (const item of pool.toSorted(seriesOrder)) {
+      const scope = `${channelKey(item.hardwareKey, item.overlay)}:${item.precision}`;
+      const area = frontierArea(item.frontier, maximizeX, maximizeY);
+      if (area > (best.get(scope)?.area ?? -1)) best.set(scope, { item, area });
+    }
+    return [...best.values()].map(({ item }) => item);
+  };
+  return rank(
+    oneEnginePerChannel(
+      rank(series).toSorted((a, b) => leadPrecisionFirst(a.precision, b.precision)),
+      series,
+    ),
   );
-  const best = new Map<string, { items: ResultsChartSeries[]; area: number }>();
-  for (const items of runtimes.values()) {
-    const channel = channelKey(items[0].hardwareKey, items[0].overlay);
-    const frontier =
-      items.length === 1
-        ? items[0].frontier
-        : globalParetoFrontier(
-            items.flatMap((item) => item.frontier),
-            maximizeX,
-            maximizeY,
-          );
-    const area = frontierArea(frontier, maximizeX, maximizeY);
-    if (area > (best.get(channel)?.area ?? -1)) best.set(channel, { items, area });
+}
+
+/**
+ * The series of `pool` whose engine is the one `ordered` names first for their hardware and
+ * run channel, so no GPU ever shows two serving engines. A named run is ranked on its own,
+ * so its engine differing from the official one is not a second engine.
+ */
+function oneEnginePerChannel(
+  ordered: readonly ResultsChartSeries[],
+  pool: readonly ResultsChartSeries[],
+): ResultsChartSeries[] {
+  const engines = new Map<string, string | null>();
+  for (const item of ordered) {
+    const channel = channelKey(item.hardwareKey, item.overlay);
+    if (!engines.has(channel)) engines.set(channel, item.engine);
   }
-  return [...best.values()].flatMap(({ items }) => items);
+  return pool.filter((item) => {
+    const channel = channelKey(item.hardwareKey, item.overlay);
+    return !engines.has(channel) || engines.get(channel) === item.engine;
+  });
 }
 
 /**
  * Series to plot, one per hardware, runtime and run channel, each with its own
  * deployment frontier so Optimal Only never lets one runtime hide another's.
- * Lossless series compete for each hardware's default line; comparing engines
- * keeps all of them. Lossy series never compete and appear only when requested.
+ * Lossless series compete for each hardware's default line. Lossy series never
+ * compete and appear only when requested, for the engine that GPU draws.
  */
 export function resultsChartSeries(
   cells: readonly ResultCell[],
@@ -327,8 +437,14 @@ export function resultsChartSeries(
     };
   });
   const lossless = series.filter((item) => !item.lossy);
-  const lossy = selection.lossy ? series.filter((item) => item.lossy) : [];
   const shown = bestPerHardware(lossless, selection);
+  // Lossy lines show only for the engine a GPU's Best line draws, or its first engine without one.
+  const lossy = selection.lossy
+    ? oneEnginePerChannel(
+        [...shown, ...series.filter((item) => item.lossy).toSorted(seriesOrder)],
+        series.filter((item) => item.lossy),
+      )
+    : [];
   // A lossy line keeps the lossless line it is compared with, even where another engine leads.
   const pool = cells.map((cell) => cell.point);
   const twinKeys = new Set(
@@ -392,22 +508,6 @@ function onAttributeAxis(
 }
 
 /**
- * Some hardware shows two engines in one run channel, which asks for the
- * engine-comparison consent first. A named run is ranked on its own, so its
- * engine differing from the official one is not a comparison.
- */
-export function comparesEngines(series: readonly ResultsChartSeries[]): boolean {
-  const engines = new Map<string, Set<string | null>>();
-  for (const { hardwareKey, overlay, engine } of series) {
-    const channel = channelKey(hardwareKey, overlay);
-    const seen = engines.get(channel) ?? new Set();
-    if (seen.add(engine).size > 1) return true;
-    engines.set(channel, seen);
-  }
-  return false;
-}
-
-/**
  * Cells that may stand for their hardware in cards and clips: those of
  * a runtime the chart draws for that hardware and run channel, other than a lossy
  * line's twin, so they name the chart's engine. A channel the chart draws nothing for
@@ -415,19 +515,16 @@ export function comparesEngines(series: readonly ResultsChartSeries[]): boolean 
  * from these cells.
  */
 export function chartedCells(
-  projection: Record<
-    'cells' | 'overlayCells' | 'deploymentCells' | 'overlayDeploymentCells',
-    readonly ResultCell[]
-  >,
+  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
   state: ResultsState,
 ): ResultCell[] {
-  const series = resultsChartSeries(
-    [...projection.deploymentCells, ...projection.overlayDeploymentCells],
-    { ...resultsSelection(state), hidden: [] },
-  ).filter((item) => !item.twin);
+  const cells = [...projection.cells, ...projection.overlayCells];
+  const series = resultsChartSeries(cells, { ...resultsSelection(state), hidden: [] }).filter(
+    (item) => !item.twin,
+  );
   const drawn = new Set(series.map((item) => item.key));
   const channels = new Set(series.map((item) => channelKey(item.hardwareKey, item.overlay)));
-  return [...projection.cells, ...projection.overlayCells].filter(
+  return cells.filter(
     (cell) =>
       !channels.has(channelKey(cell.point.hardwareKey, cell.overlay)) || drawn.has(seriesKey(cell)),
   );
@@ -440,14 +537,14 @@ export function chartedCells(
  * fastest end. A lead whose series the chart does not draw opens as itself.
  */
 export function stageOpenings(
-  projection: Record<'deploymentCells' | 'overlayDeploymentCells', readonly ResultCell[]>,
+  projection: Record<'cells' | 'overlayCells', readonly ResultCell[]>,
   state: ResultsState,
   leads: readonly VideoPoint[],
 ): VideoPoint[] {
-  const series = resultsChartSeries(
-    [...projection.deploymentCells, ...projection.overlayDeploymentCells],
-    { ...resultsSelection(state), hidden: [] },
-  );
+  const series = resultsChartSeries([...projection.cells, ...projection.overlayCells], {
+    ...resultsSelection(state),
+    hidden: [],
+  });
   return leads.map((lead) => {
     const key = seriesKey({ point: lead, overlay: lead.runId === state.unofficialRun });
     const frontier = (series.find((item) => !item.twin && item.key === key)?.frontier ?? [])

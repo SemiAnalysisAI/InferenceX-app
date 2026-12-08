@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { readVideoReplay } from '@/components/video-benchmark/replay';
 import { videoHistoryEntry } from '@/components/video-benchmark/history';
 import { withQuality, type StoredArtifact } from '@/components/video-benchmark/stored';
-import { readLocalVideoDiagnostics, readLocalVideoQuality } from './video-quality';
+import { readLocalVideoQuality } from './video-quality';
 import type { Json } from '@/components/video-benchmark/bundle';
 import type { NextRequest } from 'next/server';
 
@@ -137,41 +137,6 @@ function snapshot(): Promise<Snapshot[]> {
               }),
             });
           });
-        }
-        if (typeof config === 'object' && config !== null && 'diagnostics' in config) {
-          const diagnostics = await readLocalVideoDiagnostics(
-            config.diagnostics as Json,
-            snapshots.map((item) => item.stored),
-          ).catch(() => {
-            throw new Error('Diagnostic attachment failed verification');
-          });
-          for (const replay of snapshots) {
-            const mediaUrl = (receipt: string, path: string) =>
-              replayAssetUrl(
-                replay,
-                `diagnostic:${receipt}`,
-                path,
-                diagnostics.media.get(receipt)!.get(path)!,
-              );
-
-            replay.stored.diagnostics = diagnostics.pairs
-              .filter(
-                (pair) =>
-                  pair.origin.run_id === replay.stored.runId &&
-                  pair.origin.artifact_id === replay.stored.artifact.id,
-              )
-              .map((pair) => ({
-                ...pair,
-                candidate: {
-                  ...pair.candidate,
-                  url: mediaUrl(pair.candidate.receipt_sha256, pair.candidate.media_path),
-                },
-                reference: {
-                  ...pair.reference,
-                  url: mediaUrl(pair.reference.receipt_sha256, pair.reference.media_path),
-                },
-              }));
-          }
         }
         return snapshots;
       })(),

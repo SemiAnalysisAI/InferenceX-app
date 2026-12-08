@@ -6,6 +6,7 @@ import { RESULTS_QUERY_PARAMS } from '@/components/video-benchmark/results';
  */
 export const VIEW_QUERY_PARAMS = {
   'cache-reuse': [
+    'engine',
     'config',
     'date',
     'gpus',
@@ -20,6 +21,7 @@ export const VIEW_QUERY_PARAMS = {
     'unofficialrun',
   ],
   calculator: [
+    'engine',
     'chipBasis',
     'costProvider',
     'costType',
@@ -76,6 +78,7 @@ export const VIEW_QUERY_PARAMS = {
   ],
   evaluation: ['unofficialrun', 'benchmark', 'date', 'format', 'gpus', 'model', 'precisions'],
   'first-token': [
+    'engine',
     'chipBasis',
     'caps',
     'costProvider',
@@ -93,6 +96,7 @@ export const VIEW_QUERY_PARAMS = {
     'unofficialrun',
   ],
   fleet: [
+    'engine',
     'cache',
     'costProvider',
     'costType',
@@ -128,6 +132,7 @@ export const VIEW_QUERY_PARAMS = {
   ],
   'gpu-specs': ['format', 'metric'],
   historical: [
+    'engine',
     'chipBasis',
     'chart',
     'deployment',
@@ -150,6 +155,7 @@ export const VIEW_QUERY_PARAMS = {
     'vendors',
   ],
   inference: [
+    'engine',
     'chipBasis',
     'topologies',
     'allPoints',
@@ -168,6 +174,7 @@ export const VIEW_QUERY_PARAMS = {
     'power',
     'precisions',
     'priceSource',
+    'role',
     'runId',
     'scenario',
     'sequence',
@@ -189,6 +196,9 @@ export const VIEW_QUERY_PARAMS = {
     'powerFit',
     'powerBreakdown',
     'headroom',
+    'sizing',
+    'sizingAt',
+    'sizingHeadroom',
   ],
   'model-architectures': ['model'],
   operatorx: [
@@ -204,8 +214,10 @@ export const VIEW_QUERY_PARAMS = {
     'workload',
   ],
   options: ['format'],
+  'powerx-rating': ['date', 'format', 'models', 'scenario', 'sequence', 'unofficialrun'],
   overview: ['compare', 'engine', 'format', 'hwrows', 'models', 'ref', 'rows', 'tier'],
   'profit-estimator': [
+    'engine',
     'cacheHitMode',
     'cachedInputPrice',
     'costProvider',
@@ -232,6 +244,7 @@ export const VIEW_QUERY_PARAMS = {
     'utilization',
   ],
   'profit-estimator-per-gigawatt': [
+    'engine',
     'cacheHitMode',
     'cachedInputPrice',
     'costProvider',
@@ -260,25 +273,7 @@ export const VIEW_QUERY_PARAMS = {
   rankings: ['format', 'kind', 'model', 'scenario'],
   reliability: ['asOf', 'format', 'gpus', 'range'],
   submissions: ['direction', 'limit', 'lines', 'mode', 'offset', 'onChangeOnly', 'search', 'sort'],
-  video: [
-    ...RESULTS_QUERY_PARAMS,
-    'artifact',
-    'cell',
-    'compare',
-    'costs',
-    'format',
-    'gpuBasis',
-    'page',
-    'phase',
-    'run',
-    'selected',
-    'slot',
-    'source',
-    'view',
-    'workload',
-    'xAxis',
-    'yAxis',
-  ],
+  video: [...RESULTS_QUERY_PARAMS, 'format', 'view'],
   ubenchx: ['gpu', 'test'],
 } as const;
 export type ReadonlyView = keyof typeof VIEW_QUERY_PARAMS;

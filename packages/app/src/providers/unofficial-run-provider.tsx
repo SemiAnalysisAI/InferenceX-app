@@ -1,5 +1,6 @@
 'use client';
 
+import { modelDrafterVariants } from '@semianalysisai/inferencex-constants';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
@@ -23,6 +24,7 @@ import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis'
 import { normalizeEvalHardwareKey } from '@/lib/charts/chart-utils';
 import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
 import { setProfitRouteUnofficialRuns } from '@/lib/routing/profit-estimator-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { ApiRequestError } from '@/lib/api/api-request-error';
@@ -55,19 +57,26 @@ interface UnofficialRunResponse {
 
 const EMPTY_UNOFFICIAL_RUN_INFOS: UnofficialRunInfo[] = [];
 
-const UNOFFICIAL_RUN_PARAM_RE = /^unofficialruns?$/iu;
 function deleteUnofficialRunParams(searchParams: URLSearchParams): void {
   const keysToDelete: string[] = [];
   for (const key of searchParams.keys()) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key)) keysToDelete.push(key);
+    if (isUnofficialRunParam(key)) keysToDelete.push(key);
   }
   for (const key of keysToDelete) searchParams.delete(key);
+}
+
+/** A framework and spec method that an overlay's points ran. */
+export interface OverlayEngine {
+  framework: string;
+  specMethod?: string;
 }
 
 export interface AvailableModelScenario {
   model: Model;
   sequence: Scenario;
   precisions: string[];
+  /** Engines of the overlay's points, so a model split by engine can open the right graph. */
+  engines?: OverlayEngine[];
 }
 
 export interface OverlayScopeInput {
@@ -138,6 +147,14 @@ export function useOverlayScopeReconciliation(input: OverlayScopeInput | null): 
   }, [input, reconcileOverlayScope]);
 }
 
+function overlayEngines(points: readonly InferenceData[]): OverlayEngine[] {
+  const engines = new Map<string, OverlayEngine>();
+  for (const { framework, spec_decoding: specMethod } of points) {
+    if (framework) engines.set(`${framework}|${specMethod}`, { framework, specMethod });
+  }
+  return [...engines.values()];
+}
+
 export function parseAvailableModelsAndScenarios(
   chartData: UnofficialChartData | null,
 ): AvailableModelScenario[] {
@@ -155,15 +172,16 @@ export function parseAvailableModelsAndScenarios(
     );
     if (!model || !scenario) continue;
     const group = chartData[key];
-    const precisions = [
-      ...new Set(
-        [...(group?.e2e.data ?? []), ...(group?.interactivity.data ?? [])].map(
-          (point) => point.precision,
-        ),
-      ),
-    ];
+    const points = [...(group?.e2e.data ?? []), ...(group?.interactivity.data ?? [])];
+    const precisions = [...new Set(points.map((point) => point.precision))];
     if (!result.some((entry) => entry.model === model && entry.sequence === scenario)) {
-      result.push({ model, sequence: scenario, precisions });
+      // Only a model split by engine needs the overlay's engines to pick its graph.
+      const engines = modelDrafterVariants(model).length > 0 ? overlayEngines(points) : undefined;
+      result.push(
+        engines
+          ? { model, sequence: scenario, precisions, engines }
+          : { model, sequence: scenario, precisions },
+      );
     }
   }
   return result;
@@ -172,7 +190,7 @@ export function parseAvailableModelsAndScenarios(
 export function parseUnofficialRunIds(search: string): string[] {
   const params = new URLSearchParams(search);
   for (const [key, value] of params) {
-    if (!UNOFFICIAL_RUN_PARAM_RE.test(key) || !value) continue;
+    if (!isUnofficialRunParam(key) || !value) continue;
     return [
       ...new Set(
         value

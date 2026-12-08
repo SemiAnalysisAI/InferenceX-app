@@ -82,6 +82,8 @@ import {
   useGlobalFilterAvailability,
   useGlobalFilterSelection,
   useGlobalFilterWorkflow,
+  useSelectedDrafter,
+  useSetSelectedModelDrafter,
   type GlobalFilterActionsContextType,
   type GlobalFilterAvailabilityContextType,
   type GlobalFilterSelectionContextType,
@@ -437,7 +439,7 @@ describe('GlobalFilterProvider context isolation', () => {
       mocks.featureGateUnlocked = false;
       rerenderProvider?.();
     });
-    expect(selectionSnapshot?.selectedModel).toBe(Model.Kimi_K3_1_Pro);
+    expect(selectionSnapshot?.selectedModel).toBe(Model.DeepSeek_V4_1_Flash);
     expect(availabilitySnapshot?.availableModels).not.toContain(Model.GLM_5_3_Flash);
   });
 
@@ -453,5 +455,30 @@ describe('GlobalFilterProvider context isolation', () => {
     });
     expect(selectionSnapshot?.selectedModel).toBe(Model.GLM_5_3_Flash);
     expect(selectionSnapshot?.effectiveScenario).toBe(Scenario.AgenticTraces);
+  });
+});
+
+function EngineSplitProbe() {
+  const drafter = useSelectedDrafter();
+  const setter = useSetSelectedModelDrafter();
+  return <span>{`${drafter?.id ?? 'none'}|${setter ? 'split' : 'single'}`}</span>;
+}
+
+describe('GlobalFilterProvider engine split', () => {
+  it('lists Kimi K3.1 Pro per engine on the dashboard and once on compare pages', () => {
+    expect(
+      renderToString(
+        <GlobalFilterProvider initialModel={Model.Kimi_K3_1_Pro}>
+          <EngineSplitProbe />
+        </GlobalFilterProvider>,
+      ),
+    ).toContain('sglang|split');
+    expect(
+      renderToString(
+        <GlobalFilterProvider initialModel={Model.Kimi_K3_1_Pro} engineSplit={false}>
+          <EngineSplitProbe />
+        </GlobalFilterProvider>,
+      ),
+    ).toContain('none|single');
   });
 });

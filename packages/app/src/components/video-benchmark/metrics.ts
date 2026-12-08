@@ -1,4 +1,4 @@
-import { costPerGpuHour, type CostTier } from './hardware';
+import type { CostTier } from './hardware';
 import type { ResultsEvidence } from './results-evidence';
 
 /** One stored serving cell (hardware × client concurrency) flattened for the dashboard. */
@@ -50,71 +50,41 @@ export interface VideoPoint {
   approved?: boolean;
 }
 
-export type MetricId = 'videosPerDollar' | 'dollarsPerVideo' | 'videosPerGpuHour' | 'kjPerVideo';
+export const COST_TIERS: readonly CostTier[] = ['h', 'r', 'u', 'e'];
 
-export interface MetricOptions {
-  tier: CostTier;
-}
-
-export const COST_TIERS: readonly CostTier[] = ['h', 'r'];
-
-/** Same tier names the inference calculator uses for HW_REGISTRY costh/costr. */
-export const TIER_LABELS: Record<CostTier, { en: string; zh: string }> = {
-  h: { en: 'Owning at Large Hyperscaler Volume', zh: 'Hyperscaler 自有设备' },
-  r: { en: 'Rent – 3-Year Commit', zh: '租赁 - 3 年承诺' },
-};
-
-const finite = (n: number | null | undefined): n is number =>
+export const finite = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n);
-const positive = (n: number | null | undefined): n is number => finite(n) && n > 0;
+export const positive = (n: number | null | undefined): n is number => finite(n) && n > 0;
 
 /**
- * Per-GPU metrics divide by the boards that generated the clip. The retained
- * H100 and B200 jobs reserved eight boards and used four; the idle ones are
- * stated beside the numbers (KPI header, chart note) rather than billed.
+ * The only GPU count a per-GPU metric divides by: a whole, positive number of boards, either
+ * those that generated the clips or those the job reserved.
  */
-function gpus(point: VideoPoint): number | null {
-  const n = point.participating;
-  return positive(n) && Number.isSafeInteger(n) ? n : null;
-}
+export const wholeGpus = (n: number | null | undefined): n is number =>
+  positive(n) && Number.isSafeInteger(n);
 
-function videosPerGpuHour(point: VideoPoint): number | null {
-  const n = gpus(point);
-  if (!positive(point.valid) || !positive(point.wallSeconds) || n === null) return null;
-  return (point.valid * 3600) / (point.wallSeconds * n);
-}
-
-function dollarsPerVideo(point: VideoPoint, options: MetricOptions): number | null {
-  const rate = videosPerGpuHour(point);
-  const cost = point.hardwareKey ? costPerGpuHour(point.hardwareKey, options.tier) : null;
-  return rate !== null && cost !== null ? cost / rate : null;
-}
-
-/** Every formula returns null (never 0) when an input is missing or invalid. */
-export function metricValue(
-  point: VideoPoint,
-  id: MetricId,
-  options: MetricOptions,
-): number | null {
-  let value: number | null = null;
-  switch (id) {
-    case 'videosPerGpuHour': {
-      value = videosPerGpuHour(point);
-      break;
-    }
-    case 'videosPerDollar': {
-      const cost = dollarsPerVideo(point, options);
-      value = cost === null ? null : 1 / cost;
-      break;
-    }
-    case 'dollarsPerVideo': {
-      value = dollarsPerVideo(point, options);
-      break;
-    }
-    case 'kjPerVideo': {
-      value = positive(point.energyKj) ? point.energyKj : null;
-      break;
-    }
-  }
+/** An hourly rate per GPU; null, never 0, without a finite rate and a whole GPU count. */
+export function perGpu(perHour: number | null, gpus: number | null | undefined): number | null {
+  if (perHour === null || !wholeGpus(gpus)) return null;
+  const value = perHour / gpus;
   return finite(value) ? value : null;
+}
+
+/** Valid clips per measurement wall-second; null when either count is missing. */
+export const clipsPerSecond = ({ valid, wallSeconds }: Pick<VideoPoint, 'valid' | 'wallSeconds'>) =>
+  positive(valid) && positive(wallSeconds) ? valid / wallSeconds : null;
+
+/** Videos per GPU-hour of clips generated at `perSecond` on `gpus` boards. */
+export const videosPerGpuHour = (perSecond: number | null, gpus: number | null | undefined) =>
+  perGpu(perSecond === null ? null : perSecond * 3600, gpus);
+
+/** Rank raw measurements by total GPU-seconds so equal work and GPU time tie on P50. */
+export function leadVideosPerGpuHour({
+  valid,
+  wallSeconds,
+  participating,
+}: VideoPoint): number | null {
+  if (!positive(valid) || !positive(wallSeconds) || !wholeGpus(participating)) return null;
+  const rate = (valid * 3600) / (wallSeconds * participating);
+  return finite(rate) ? rate : null;
 }

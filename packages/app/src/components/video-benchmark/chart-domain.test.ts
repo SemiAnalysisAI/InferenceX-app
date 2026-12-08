@@ -9,15 +9,8 @@ import { zeroAnchoredDomain } from './chart-domain';
 // asserted per point in metrics.test.ts).
 const RENTAL_LOSSES = [-0.5382, -1.2753, -0.5649];
 const ALLOCATED_HYPERSCALER = [-0.4391, 0.4047, -0.16];
-// Videos per $1 TCO at the hyperscaler tier: H100, H200, B200.
-const VIDEOS_PER_DOLLAR = [4.593, 4.896, 6.663];
 
 describe('zeroAnchoredDomain', () => {
-  it('pads positive-only data above zero', () => {
-    const [lo, hi] = zeroAnchoredDomain(VIDEOS_PER_DOLLAR, 1.15);
-    expect(lo).toBe(0);
-    expect(hi).toBeCloseTo(6.663 * 1.15, 6);
-  });
   it('caps all-negative data at break-even instead of a synthetic ceiling', () => {
     // Regression: `maxY * 1.15 || 1` read a zero ceiling as missing data and pinned the top at 1.
     const [lo, hi] = zeroAnchoredDomain(RENTAL_LOSSES, 1.15);

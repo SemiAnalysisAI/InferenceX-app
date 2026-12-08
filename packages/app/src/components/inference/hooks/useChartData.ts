@@ -13,7 +13,11 @@ import {
   type XAxisMode,
 } from './chart-data-core';
 
-import { rowToScenario } from '@semianalysisai/inferencex-constants';
+import {
+  type DrafterVariant,
+  rowToScenario,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { useQueries, useQuery } from '@tanstack/react-query';
 
 import chartDefinitions, {
@@ -197,6 +201,7 @@ export function useChartData(
   tokenBasis: TokenBasis = 'total',
   prefetchLatestRows = false,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
+  drafter: DrafterVariant | null = null,
 ) {
   const queryDate = chartBenchmarkQueryDate(selectedRunDate, latestAvailableDate, asOfRunId);
   const queries = chartBenchmarkQueries({
@@ -287,8 +292,15 @@ export function useChartData(
 
   const rows = useMemo(() => {
     if (!allRows) return [];
-    const seqFilter = (r: { isl: number | null; osl: number | null; benchmark_type: string }) =>
-      rowToScenario(r) === selectedScenario;
+    const seqFilter = (r: {
+      isl: number | null;
+      osl: number | null;
+      benchmark_type: string;
+      spec_method: string;
+      framework: string;
+    }) =>
+      rowToScenario(r) === selectedScenario &&
+      rowInDrafterVariant(drafter, r.spec_method, r.framework);
     const seqFiltered = filterOverviewHistoryRows(
       allRows.filter(seqFilter),
       overviewHistoryPair?.currentConfigKey,
@@ -319,6 +331,7 @@ export function useChartData(
   }, [
     allRows,
     selectedScenario,
+    drafter,
     comparisonDates,
     comparisonDataKey,
     selectedRunDate,

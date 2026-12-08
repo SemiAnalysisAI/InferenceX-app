@@ -1,12 +1,6 @@
 .page {
   --results-rule: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 }
-.controls {
-  display: grid;
-  gap: 12px;
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr);
-}
 .scroll {
   max-width: 100%;
   overflow: auto;
@@ -31,6 +25,10 @@
 .table th:last-child {
   padding-right: 0;
 }
+/* Time the engine reported about itself: hatched, so it never reads as a client-measured segment. */
+.reported {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--card) 3px 5px);
+}
 .dot {
   width: 10px;
   height: 10px;
@@ -38,43 +36,6 @@
   display: inline-block;
   flex-shrink: 0;
 }
-@media (min-width: 768px) {
-  .controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* Compare history fills the half row beside Benchmark config. */
-    grid-auto-flow: row dense;
-  }
-  .chartConfig {
-    grid-column: 1 / -1;
-  }
-  .runContext {
-    grid-column: 1 / -1;
-  }
-}
-@media (min-width: 1024px) {
-  .controls {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  /* Benchmark config fills the first column with the model picker over the precision picker, and
-     Compare history sits under Run context, so neither adds a row above the chart. */
-  .benchmarkConfig {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-  .compareHistory {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .chartConfig {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .runContext {
-    grid-column: 3 / span 2;
-    grid-row: 1;
-  }
-}
-
 /* A cut-off edge of a sideways-scrolling table fades; `useScrollFade` names the edges with more
    content. A table that hides none gets no mask, which would redraw its rounded corners. */
 .page [data-scroll-more]:not([data-scroll-more='']) {
@@ -93,6 +54,14 @@
 }
 .page [data-scroll-more~='end'] {
   --fade-end: 24px;
+}
+/* A pinned point's panel is as tall as the plot and scrolls inside, as on the inference chart, so
+   pinning moves nothing under the chart. Beside the plot it starts at the top of the chart, as
+   PowerX's does, which gives its body the whole height. */
+@media (min-width: 1024px) {
+  .page [data-slot='chart-legend-wrapper']:has([data-slot='chart-details-frame']) {
+    margin-top: 0;
+  }
 }
 
 /* Touch screens: the same query as `useIsCoarsePointer`. A control keeps its size and gets a
@@ -229,9 +198,11 @@
   }
 }
 
-/* The phone layout, clip first. The chart card's wrappers leave no box, so the chart and the clip
-   blocks join the page column, where the stage block leads by `order` (LEAD_BLOCK in
-   VideoResultsClips.tsx). The page's title row moves into that block. */
+/* The phone layout, clip first. The card of the page header and the clips leaves no box, so its
+   blocks join the page column: the stage block leads by `order` (LEAD_BLOCK in
+   VideoResultsClips.tsx), the blocks from the intro to the chart follow (`max-md:-order-1` in
+   VideoDashboard.tsx) and the other clip blocks come after the chart. The page's title row moves
+   into the stage block. */
 @media (max-width: 767px) {
   .lifted {
     display: contents;

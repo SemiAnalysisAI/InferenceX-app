@@ -15,27 +15,10 @@ import { allocatedGpus } from './allocation';
 import { nativeHardware } from './hardware';
 import { powerLimitComparison } from './power-limit';
 import { cellPower } from './results-evidence';
-import { serverTimingSummary } from './server-timing';
 
-export interface TradeoffRun {
-  bundle: Pick<Bundle, 'manifest' | 'result' | 'manifestSha256'> &
-    Partial<Pick<Bundle, 'documents' | 'checksums' | 'ci'>>;
-  exportRun: string;
-  artifact: string;
-}
+export type TradeoffBundle = Pick<Bundle, 'manifest' | 'result' | 'manifestSha256'> &
+  Partial<Pick<Bundle, 'documents' | 'checksums' | 'ci'>>;
 export type LatencyAxis = 'p90' | 'median';
-export type EfficiencyAxis =
-  | 'dollar'
-  | 'clipsGpu'
-  | 'secondsGpu'
-  | 'clipsAllocatedGpu'
-  | 'secondsAllocatedGpu'
-  | 'energy';
-export interface DeploymentCost {
-  hourly: string;
-  source: string;
-  date: string;
-}
 
 const positive = (value: Json) => {
   const n = number(value);
@@ -73,7 +56,6 @@ function workloadInfo(plan: Json, identity: string, semantics: Json) {
     workload,
     completeWorkload: Boolean(completeWorkload),
     model: text(at(plan, 'model_id')),
-    modelRevision: text(at(plan, 'model_revision')),
   };
 }
 
@@ -96,15 +78,13 @@ function measurementInfo(
     accounted && times.every((n): n is number => n !== null) ? times.sort((a, z) => a - z) : [];
   const durations = valid.map((r) => positive(at(r, 'media', 'video', 'duration_seconds')));
   const wall = positive(at(measurement, 'wall_seconds'));
-  const rate = accounted && wall !== null && validStatus ? (count! * 3600) / wall : null;
   const secondsRate =
-    rate !== null && wall !== null && durations.every((n): n is number => n !== null)
+    accounted && validStatus && wall !== null && durations.every((n): n is number => n !== null)
       ? (durations.reduce((sum, n) => sum + n, 0) * 3600) / wall
       : null;
   return {
     latencies,
     wall,
-    rate,
     secondsRate,
     scheduled,
     valid: count,
@@ -114,11 +94,11 @@ function measurementInfo(
 }
 
 /**
- * The harness summary stands in for the per-request population only when the
+ * The harness summary median stands in for the per-request population only when the
  * run recorded no client latency at all (srt-client records without timings).
  * A partially recorded population still yields nothing, never a fast subset.
  */
-function summaryMetrics(run: Json, complete: boolean) {
+function summaryMedian(run: Json, complete: boolean): number | null {
   const records = rows(at(run, 'records')).filter((r) => at(r, 'phase') === 'measurement');
   if (
     !complete ||
@@ -126,11 +106,7 @@ function summaryMetrics(run: Json, complete: boolean) {
     records.some((r) => number(at(r, 'submit_to_media_seconds')) !== null)
   )
     return null;
-  const perSecond = positive(at(run, 'summary', 'valid_clips_per_second'));
-  return {
-    median: positive(at(run, 'summary', 'latency_median_seconds')),
-    rate: perSecond === null ? null : perSecond * 3600,
-  };
+  return positive(at(run, 'summary', 'latency_median_seconds'));
 }
 
 const energyPerClip = (document: Json) => {
@@ -138,9 +114,8 @@ const energyPerClip = (document: Json) => {
   return normalization === null || normalization === 'clips';
 };
 
-function pairedTradeoffPoints(run: TradeoffRun) {
-  const b = run.bundle,
-    result = b.result;
+function pairedTradeoffPoints(b: TradeoffBundle) {
+  const result = b.result;
   if (
     at(result, 'schema_version') !== '1.0.0' ||
     at(result, 'bundle_type') !== 'h3_benchmark_result'
@@ -170,9 +145,7 @@ function pairedTradeoffPoints(run: TradeoffRun) {
     );
     return {
       id: `${b.manifestSha256}:${role}`,
-      role,
       cellId: undefined,
-      run,
       ...workloadInfo(at(result, 'workload', 'plan'), b.manifestSha256, {
         boundary: at(metrics, 'measurement', 'boundary'),
         mode: 'paired_serial',
@@ -180,27 +153,20 @@ function pairedTradeoffPoints(run: TradeoffRun) {
       ...measurement,
       medianSeconds: null,
       samples: measurement.latencies.length,
-      sourceId: text(at(b.manifest, 'run_id')),
       hardware: [...new Set(devices.map((d) => text(at(d, 'name'))).filter(Boolean))].join(', '),
       revision: text(at(result, 'execution', 'runtime', role, 'revision')),
       concurrency: number(at(metrics, 'measurement', 'concurrency')),
-      boundary: text(at(metrics, 'measurement', 'boundary')),
       allocated: positive(at(result, 'hardware', 'reserved_gpu_count')),
       participating: positive(at(result, 'hardware', 'selected_gpu_count')),
       replicas: positive(at(result, 'execution', 'deployment', 'replica_count')),
       energy,
       powerLimit,
-      timing: serverTimingSummary(null, false),
       power: at(phase, 'valid') === true ? number(at(phase, 'aggregate', 'avg_power_w')) : null,
-      powerWindow: at(phase, 'valid') === true ? number(at(phase, 'duration_seconds')) : null,
       server: at(result, 'workload', 'server'),
-      fidelity: at(result, 'paired_fidelity'),
-      policy: at(result, 'policy'),
     };
   });
 }
-function servingTradeoffPoints(run: TradeoffRun) {
-  const b = run.bundle;
+function servingTradeoffPoints(b: TradeoffBundle) {
   if (!b.documents || !b.checksums) return [];
   const documents = b.documents;
   const cells = servingCells({
@@ -226,9 +192,8 @@ function servingTradeoffPoints(run: TradeoffRun) {
       measurement,
       complete,
     );
-    const summary = native ? summaryMetrics(item.run, complete) : null;
     const latencies = complete ? metrics.latencies : [];
-    const median = summary?.median ?? null;
+    const median = native ? summaryMedian(item.run, complete) : null;
     const phase = cellPower({ documents }, item);
     const aggregate = native ? (documents.get(`gpu/${item.id}/aggregate.json`) ?? null) : null;
     const recordedHardware = native
@@ -260,13 +225,10 @@ function servingTradeoffPoints(run: TradeoffRun) {
     return {
       id: `${b.manifestSha256}:${item.id}`,
       cellId: item.id,
-      role: 'serving' as const,
-      run,
       ...info,
       ...metrics,
       latencies,
       medianSeconds: median,
-      rate: metrics.rate ?? summary?.rate ?? null,
       // The summary median describes every valid clip, so that count is its sample size.
       samples: latencies.length > 0 ? latencies.length : median === null ? 0 : (metrics.valid ?? 0),
       completeWorkload:
@@ -274,7 +236,6 @@ function servingTradeoffPoints(run: TradeoffRun) {
         complete &&
         mode === 'closed_loop' &&
         boundary === 'submit_to_downloaded_media',
-      sourceId: text(at(b.manifest, 'run_id')),
       hardware:
         [...new Set(devices.map((d) => text(at(d, 'name'))).filter(Boolean))].join(', ') ||
         recordedHardware,
@@ -283,7 +244,6 @@ function servingTradeoffPoints(run: TradeoffRun) {
         (native ? text(at(item.spec, 'baseline', 'revision')) : '') ||
         text(at(item.run, 'configuration', 'runtime_revision')),
       concurrency: item.concurrency,
-      boundary: text(boundary),
       allocated,
       participating: uuids.length > 0 && new Set(uuids).size === uuids.length ? uuids.length : null,
       replicas: positive(at(b.result, 'execution', 'deployment', 'replica_count')),
@@ -292,7 +252,6 @@ function servingTradeoffPoints(run: TradeoffRun) {
           ? positive(at(phase, 'aggregate', 'joules_per_valid_clip'))
           : null,
       power: number(at(phase, 'aggregate', 'avg_power_w')),
-      powerWindow: number(at(phase, 'duration_seconds')),
       powerLimit: powerLimitComparison(
         phase,
         at(item.job, 'roles', 'baseline', 'power_configuration_before'),
@@ -301,9 +260,6 @@ function servingTradeoffPoints(run: TradeoffRun) {
         at(item.power, 'semantics', 'power_unit'),
       ),
       server,
-      timing: serverTimingSummary(item.run, complete),
-      fidelity: null,
-      policy: at(item.spec, 'policy'),
     };
   });
 }
@@ -312,37 +268,9 @@ export type TradeoffPoint =
   | ReturnType<typeof pairedTradeoffPoints>[number]
   | ReturnType<typeof servingTradeoffPoints>[number];
 
-export function tradeoffPoints(run: TradeoffRun): TradeoffPoint[] {
-  const serving = servingTradeoffPoints(run);
-  return serving.length > 0 ? serving : pairedTradeoffPoints(run);
-}
-
-export function tradeoffCurves<T extends TradeoffPoint & { x: number; y: number }>(
-  points: T[],
-): Record<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const p of points) {
-    if (!p.hardware || !p.revision) continue;
-    const key = canonical({
-      workload: p.group,
-      hardware: p.hardware,
-      revision: p.revision,
-      role: p.role,
-      allocated: p.allocated,
-      participating: p.participating,
-      server: p.server,
-      enforcedPowerLimitWatts: p.powerLimit?.watts ?? null,
-    });
-    const group = groups.get(key);
-    if (group) group.push(p);
-    else groups.set(key, [p]);
-  }
-  return Object.fromEntries(
-    [...groups.values()].flatMap((group, index) => {
-      const curve = group.toSorted((a, b) => a.x - b.x);
-      return curve.length > 1 ? [[`curve-${index}`, curve]] : [];
-    }),
-  );
+export function tradeoffPoints(bundle: TradeoffBundle): TradeoffPoint[] {
+  const serving = servingTradeoffPoints(bundle);
+  return serving.length > 0 ? serving : pairedTradeoffPoints(bundle);
 }
 
 export function latencyValue(point: TradeoffPoint, axis: LatencyAxis): number | null {
@@ -351,45 +279,4 @@ export function latencyValue(point: TradeoffPoint, axis: LatencyAxis): number | 
   if (a.length === 0) return point.medianSeconds;
   const middle = Math.floor(a.length / 2);
   return a.length % 2 ? a[middle] : (a[middle - 1] + a[middle]) / 2;
-}
-export function costValue(cost?: DeploymentCost): number | null {
-  if (!cost || !cost.source.trim() || !/^\d{4}-\d{2}-\d{2}$/u.test(cost.date)) return null;
-  const date = new Date(`${cost.date}T00:00:00Z`);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== cost.date)
-    return null;
-  const n = Number(cost.hourly);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-export function efficiencyValue(
-  point: TradeoffPoint,
-  axis: EfficiencyAxis,
-  cost?: DeploymentCost,
-): number | null {
-  let value: number | null = null;
-  if (axis === 'dollar') {
-    const hourly = costValue(cost);
-    if (point.rate !== null && hourly !== null) value = point.rate / hourly;
-  }
-  const gpuCount =
-    axis === 'clipsAllocatedGpu' || axis === 'secondsAllocatedGpu'
-      ? point.allocated
-      : point.participating;
-  if (
-    (axis === 'clipsGpu' || axis === 'clipsAllocatedGpu') &&
-    point.rate !== null &&
-    gpuCount !== null &&
-    Number.isSafeInteger(gpuCount) &&
-    gpuCount > 0
-  )
-    value = point.rate / gpuCount;
-  if (
-    (axis === 'secondsGpu' || axis === 'secondsAllocatedGpu') &&
-    point.secondsRate !== null &&
-    gpuCount !== null &&
-    Number.isSafeInteger(gpuCount) &&
-    gpuCount > 0
-  )
-    value = point.secondsRate / gpuCount;
-  if (axis === 'energy' && point.energy !== null) value = 3600000 / point.energy;
-  return value !== null && Number.isFinite(value) ? value : null;
 }

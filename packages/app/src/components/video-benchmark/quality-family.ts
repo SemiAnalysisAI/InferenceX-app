@@ -31,11 +31,7 @@ export function storedHardwareKey(saved: StoredArtifact): string | null {
   try {
     for (const source of saved.sources)
       if (!source.kind)
-        for (const point of tradeoffPoints({
-          bundle: storedBundle(source),
-          exportRun: saved.runId,
-          artifact: String(saved.artifact.id),
-        })) {
+        for (const point of tradeoffPoints(storedBundle(source))) {
           const key = hardwareKey(point.hardware);
           if (key) keys.add(key);
         }

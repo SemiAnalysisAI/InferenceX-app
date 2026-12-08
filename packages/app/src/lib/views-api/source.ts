@@ -1,3 +1,9 @@
+import {
+  modelDrafterVariants,
+  resolveDrafterVariant,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
+
 import { GET as unofficial } from '@/app/api/unofficial-run/route';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import { loadBenchmarks, parseBenchmarksQuery } from '@/lib/benchmarks/benchmarks-endpoint.server';
@@ -65,8 +71,10 @@ export function selection(search: URLSearchParams, fallback = Scenario.AgenticTr
   const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
   const precisions = parsePrecisionsParam(search.get('precisions'));
   const gpus = parseFreeListParam(search.get('gpus'));
+  const engine = parseDrafterParam(model, search.get('engine'));
   return {
     model,
+    engine,
     scenario,
     sequence: scenario,
     date,
@@ -77,6 +85,22 @@ export function selection(search: URLSearchParams, fallback = Scenario.AgenticTr
     gpus,
   };
 }
+/**
+ * The drafter whose graph a view reproduces: the requested one, or the model's default as on the
+ * dashboard. `null` for a model served with one drafter.
+ */
+export function parseDrafterParam(model: string, value: string | null): string | null {
+  const variants = modelDrafterVariants(model);
+  if (value && !variants.some((v) => v.id === value)) {
+    throw new ViewsApiParamError(
+      'engine',
+      `Unknown engine: ${value}`,
+      variants.map((v) => v.id),
+    );
+  }
+  return resolveDrafterVariant(model, value)?.id ?? null;
+}
+
 export type ViewSelection = Omit<ReturnType<typeof selection>, 'precisions'> & {
   precisions: string[];
   /** Only views that list `chipBasis` set it; the rest keep the per-pool default. */
@@ -104,11 +128,12 @@ export function comparisonSelections(search: URLSearchParams) {
 }
 
 export async function benchmarkRows(
-  params: Pick<ViewSelection, 'model' | 'date' | 'runId'>,
+  params: Pick<ViewSelection, 'model' | 'date' | 'runId'> & { engine?: string | null },
   options: { exactDate?: boolean } = {},
 ): Promise<BenchmarkRow[]> {
   const search = Object.entries({
     model: params.model,
+    engine: params.engine ?? undefined,
     date: params.date,
     exact: options.exactDate && !params.runId ? 'true' : undefined,
     runId: params.runId,
@@ -137,8 +162,12 @@ export async function calculatorGroups(
   } = {},
 ) {
   const rows = await benchmarkRows(params, sourceOptions);
-  // Comparisons reuse the primary overlay rows for precision resolution only.
-  const overlayRows = sourceOptions.overlayRows ?? (await unofficialRows(request));
+  // Comparisons reuse the primary overlay rows for precision resolution only. Overlay rows follow
+  // the drafter's graph like official rows.
+  const drafter = resolveDrafterVariant(params.model, params.engine);
+  const overlayRows = (sourceOptions.overlayRows ?? (await unofficialRows(request))).filter((row) =>
+    rowInDrafterVariant(drafter, row.spec_method, row.framework),
+  );
   const precisions = resolveRowPrecisions(rows, params.sequence, params.precisions, overlayRows);
   const options = { ...params, precisions };
   const official = buildGpuGroups<GroupMeta>(rows, {

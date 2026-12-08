@@ -65,6 +65,7 @@ export default function LegendPointsDialog({
           parallelism: '并行配置',
           offload: 'offload',
           throughput: '单芯片吞吐量',
+          p90Interactivity: 'p90 交互性',
           empty: '当前筛选条件下，该系列没有可见数据点。',
           overlayFootnote: '非官方叠加数据点没有存储的基准测试记录，仅提供指标，不提供详情链接。',
           officialFootnote:
@@ -76,6 +77,7 @@ export default function LegendPointsDialog({
           parallelism: 'Parallelism',
           offload: 'Offload',
           throughput: 'Tput/Chip',
+          p90Interactivity: 'p90 Interactivity',
           empty: 'No visible points for this series under the current filters.',
           overlayFootnote:
             'Unofficial overlay points have no stored benchmark records — metrics only, no detail links.',
@@ -93,9 +95,7 @@ export default function LegendPointsDialog({
       { key: 'parallelism', label: t.parallelism, numeric: false },
       ...(hasOffload ? [{ key: 'offload', label: t.offload, numeric: false } as Column] : []),
       { key: 'tputPerGpu', label: t.throughput, numeric: true },
-      { key: 'p50Intvty', label: 'p50 Int', numeric: true },
-      { key: 'p90Intvty', label: 'p90 Int', numeric: true },
-      { key: 'p50Ttft', label: 'p50 TTFT', numeric: true },
+      { key: 'p90Intvty', label: t.p90Interactivity, numeric: true },
       { key: 'p90Ttft', label: 'p90 TTFT', numeric: true },
     ],
     [hasOffload, t],

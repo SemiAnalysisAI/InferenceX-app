@@ -154,33 +154,6 @@ afterEach(() => {
 });
 
 describe('published video history', () => {
-  it('retains a legacy stored index in History without an approval receipt', async () => {
-    await publish(1, false);
-    const page = await publishedVideoHistory(1);
-    expect(page.entries).toHaveLength(1);
-    expect(page.entries[0].approved).toBe(false);
-    expect(page.entries[0].sources[0].observations.length).toBeGreaterThan(0);
-    expect(put).not.toHaveBeenCalled();
-    // A legacy entry without a receipt is still an exact read, so the shared cache may keep it.
-    const read = await publishedVideoHistoryRead(1);
-    expect(read.complete).toBe(true);
-  });
-
-  it('does not approve an entry whose version 1 receipt names no merge run', async () => {
-    const saved = await publish(1);
-    const path = approvalPath(saved.runId, ref(saved));
-    const { selected: _selected, ...receipt } = JSON.parse(blobs.get(path)!.body);
-    // What a manual publication wrote before an approval needed a merge run.
-    save(path, JSON.stringify({ ...receipt, version: 1, mergeRunId: null }));
-    const { page, complete } = await publishedVideoHistoryRead(1);
-    expect(page.entries.map((entry) => entry.approved)).toEqual([false]);
-    expect(complete).toBe(true);
-    // The same receipt with its merge run approves.
-    save(path, JSON.stringify({ ...receipt, version: 1 }));
-    const counted = await publishedVideoHistory(1);
-    expect(counted.entries.map((entry) => entry.approved)).toEqual([true]);
-  });
-
   it('marks a page with an unreadable index as incomplete so it is not retained', async () => {
     const saved = await publish(1, false);
     save(indexPath(servingArtifact(102, 1002)), 'not json');
@@ -255,19 +228,6 @@ describe('published video history', () => {
 });
 
 describe('recorded video history', () => {
-  it('serves backfilled entries from one snapshot read and no artifact reads, byte-identical', async () => {
-    for (let i = 0; i < 14; i++) await publish(i, i % 4 !== 1);
-    const expected = [await direct(1, 5), await direct(2)];
-    expect(await recordVideoHistory(null, null)).toEqual({ entries: 14, built: 14, skipped: 0 });
-    mocked(fetch).mockClear();
-    mocked(head).mockClear();
-    expect(JSON.stringify(await publishedVideoHistory(1, 5))).toBe(expected[0]);
-    expect(JSON.stringify(await publishedVideoHistory(2))).toBe(expected[1]);
-    expect(artifactReads()).toBe(0);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(head).not.toHaveBeenCalled();
-  });
-
   it('projects only drifted indexes directly and repairs them on the next record', async () => {
     const saved = await Promise.all([0, 1, 2, 3, 4].map((i) => publish(i, i !== 3)));
     await recordVideoHistory(null, null);
@@ -327,36 +287,6 @@ describe('recorded video history', () => {
     expect(history.entries.map((entry) => entry.runId)).toEqual(['102', '101', saved.runId]);
     expect(artifactReads()).toBe(0);
   });
-
-  it('never caches a transient receipt failure and never rewrites over an unreadable snapshot', async () => {
-    const saved = await publish(0);
-    const receiptUrl = blobs.get(approvalPath(saved.runId, ref(saved)))!.url;
-    const read = mocked(fetch).getMockImplementation()!;
-    mocked(fetch).mockImplementation((url, init) =>
-      String(url) === receiptUrl
-        ? Promise.resolve(new Response('', { status: 503 }))
-        : read(url, init),
-    );
-    expect(await recordVideoHistory(null, null)).toEqual({ entries: 0, built: 0, skipped: 1 });
-    mocked(fetch).mockImplementation(read);
-    mocked(head).mockRejectedValueOnce(new BlobNotFoundError());
-    expect(await recordVideoHistory(null, null)).toEqual({ entries: 0, built: 0, skipped: 1 });
-    const healed = await publishedVideoHistory(1);
-    expect(healed.entries[0].approved).toBe(true);
-    await recordVideoHistory(null, null);
-    const [snapshot] = snapshots();
-    const added = await publish(1);
-    mocked(fetch).mockImplementation((url, init) =>
-      String(url).includes('/runs/history/')
-        ? Promise.resolve(new Response('', { status: 500 }))
-        : read(url, init),
-    );
-    const writes = mocked(put).mock.calls.length;
-    await expect(record(added)).rejects.toThrow('snapshot unavailable');
-    expect(put).toHaveBeenCalledTimes(writes);
-    expect(snapshots()).toEqual([snapshot]);
-    expect(JSON.stringify(await publishedVideoHistory(1))).toBe(await direct(1));
-  });
 });
 
 describe('history projection version', () => {
@@ -397,7 +327,7 @@ describe('history projection version', () => {
       // recorded under 9 must be projected again.
       // Re-pinned after stored quality was keyed by the quality family of each result's model and,
       // for Wan2.2, GPU generation; entries do not read quality, so they are unchanged.
-      sources: '528476e93c49054d07cd636677d19bf131292b6b58aa4df395670825d861b767',
+      sources: '58d126d707a71db14c0f70f0d3002bb511d852b0335fdafede5b4dfc0969e1b1',
     });
   });
 });

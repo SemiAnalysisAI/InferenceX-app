@@ -93,3 +93,51 @@ describe('useVideoPoints History read', () => {
     expect(read).toMatchObject({ failed: true, loading: false });
   });
 });
+
+/** Lets the History read and the later-page read that follows it land. */
+const settle = () =>
+  act(async () => {
+    for (let tick = 0; tick < 5; tick++)
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+  });
+
+let retryRead = () => {};
+function PublishedProbe() {
+  const { published, retry } = useVideoPoints(null);
+  retryRead = retry;
+  return createElement('output', null, published === null ? 'unknown' : String(published.length));
+}
+
+describe('useVideoPoints earlier pages', () => {
+  it('forgets the earlier pages a retry could not read again', async () => {
+    const first: VideoHistoryPage = { schemaVersion: 1, entries: [], nextPage: 6 };
+    const later: VideoHistoryPage = {
+      schemaVersion: 1,
+      entries: [{ ...live.entries[0], approved: true }],
+      nextPage: null,
+    };
+    stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(first))
+        .mockResolvedValueOnce(Response.json(later))
+        .mockResolvedValueOnce(Response.json(first))
+        .mockResolvedValueOnce(
+          Response.json(later, { headers: { 'X-VideoGenX-Incomplete': '1' } }),
+        ),
+    );
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement('div');
+    root = createRoot(container);
+    act(() => root.render(createElement(PublishedProbe)));
+    await settle();
+    expect(container.textContent).not.toBe('unknown');
+    act(() => retryRead());
+    await settle();
+    // The reread's earlier pages came back partial, so the first read's must not stand in.
+    expect(container.textContent).toBe('unknown');
+  });
+});

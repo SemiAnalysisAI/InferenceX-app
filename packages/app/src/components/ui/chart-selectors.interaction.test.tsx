@@ -94,8 +94,8 @@ describe('Chart Selectors', () => {
           .slice(0, 7)
           .map((option) => option.textContent?.trim()),
       ).toEqual([
-        'Kimi K3.1 Pro 2.8T',
         'DeepSeek V4.1 Flash 552B',
+        'Kimi K3.1 Pro 2.8T',
         'GLM5.2/GLM5.3 744B',
         'GLM 5.3 Flash',
         'MiniMax M3.1 Flash 428B',
@@ -104,6 +104,36 @@ describe('Chart Selectors', () => {
       ]);
       click(contains('[role="option"]', 'Kimi K3 2.8T'));
       expect(selectModel).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3);
+    });
+
+    it('lists Kimi K3.1 Pro once per engine and reports the picked engine', async () => {
+      const selectModel = vi.fn();
+      const selectDrafter = vi.fn();
+      render(
+        <PathnameContext.Provider value="/infx/inference">
+          <TooltipProvider>
+            <ModelSelector
+              value={Model.Kimi_K3_1_Pro}
+              onChange={selectModel}
+              drafter="sglang"
+              onDrafterChange={selectDrafter}
+              availableModels={[Model.Kimi_K3_1_Pro, Model.Kimi_K3]}
+              data-testid="model-selector"
+            />
+          </TooltipProvider>
+        </PathnameContext.Provider>,
+      );
+      expect(get('[data-testid="model-selector"]').textContent).toContain(
+        'Kimi K3.1 Pro 2.8T · RadixArk DFlash',
+      );
+      await openSelect('model-selector');
+      const labels = options().map((option) => option.textContent?.trim());
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · RadixArk DFlash');
+      expect(labels).toContain('Kimi K3.1 Pro 2.8T · Inferact DSpark');
+      expect(labels.filter((label) => label?.startsWith('Kimi K3.1 Pro'))).toHaveLength(2);
+      click(contains('[role="option"]', 'Inferact DSpark'));
+      expect(selectDrafter).toHaveBeenCalledExactlyOnceWith(Model.Kimi_K3_1_Pro, 'vllm');
+      expect(selectModel).not.toHaveBeenCalled();
     });
 
     for (const locale of ['en', 'zh']) {
