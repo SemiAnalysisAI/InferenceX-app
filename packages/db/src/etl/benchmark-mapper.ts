@@ -153,6 +153,7 @@ export function isAgenticRow(row: Record<string, unknown>): boolean {
 /**
  * Describes a mapped row the producer marked `require_power` whose power is not valid, else null.
  * REQUIRE_POWER failed that point, but AgentX results upload even from a failed job.
+ * The reason prefers the producer's `power_missing`, which says why no power package arrived.
  */
 export function requiredPowerFailure(
   raw: Record<string, unknown>,
@@ -161,9 +162,11 @@ export function requiredPowerFailure(
   if (raw.require_power !== true || point.metrics.power_valid === 1) return null;
   const { model, hardware, framework, precision } = point.config;
   const why =
-    point.metrics.power_valid === undefined
-      ? `power_missing ${String(raw.power_missing ?? 'unspecified')}`
-      : `power_invalid_reasons ${(point.powerInvalidReasons ?? []).join(',') || 'none recorded'}`;
+    typeof raw.power_missing === 'string'
+      ? `power_missing ${raw.power_missing}`
+      : point.metrics.power_valid === undefined
+        ? 'no power verdict'
+        : `power_invalid_reasons ${(point.powerInvalidReasons ?? []).join(',') || 'none recorded'}`;
   return `${model} ${hardware} ${framework} ${precision} ${point.benchmarkType} conc ${point.conc}: ${why}`;
 }
 
