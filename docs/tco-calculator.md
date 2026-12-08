@@ -208,8 +208,9 @@ $/GPU-hr = costh
          + (kv_offload_nvme_gb / GPUs) x NVMe $/GB-hr
 ```
 
-- Pool sizes come from the result fields `kv_offload_dram_gb` and `kv_offload_nvme_gb`.
-  InferenceX records them from the recipe's `KV_OFFLOAD_DRAM_GB` and `KV_OFFLOAD_NVME_GB`.
+- Pool sizes come from the result fields `kv_offload_dram_gb` and `kv_offload_nvme_gb`, in
+  decimal GB. InferenceX converts them from the recipe's `KV_OFFLOAD_DRAM_SIZE` and
+  `KV_OFFLOAD_NVME_SIZE`, which carry their unit (`'64GB'`, `'160GiB'`).
   A point without offload uses no pool. An offloading point without a declared pool
   cannot be priced.
 - The 16 GB per GPU floor covers server processes, so a point without offload is not
