@@ -1,87 +1,115 @@
 import { describe, expect, it } from 'bun:test';
 
+import { CASES } from './agentx-session-replay-cases';
 import {
+  buildReplay,
   CONTEXT_CAP,
-  DISPLAY_ROWS,
-  DURATION_MS,
   frameAt,
-  NOTES,
-  REPLAY,
-  REPLAY_ROWS,
-  REST_FRAME,
-  TIMELINE,
-  WARM_PREFIX,
+  LEAD_OUT_MS,
+  REPLAYS,
+  REST_HOLD_MS,
 } from './agentx-session-replay-model';
 
-function median(values: number[]): number {
-  const sorted = values.toSorted((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
+const replayOf = (key: string) => REPLAYS.find((replay) => replay.key === key)!;
 
-describe('session replay script', () => {
-  it('serves each request the full previous context of its own lane from cache', () => {
-    const lastTotal = new Map<number | null, number>([[null, WARM_PREFIX]]);
-    for (const row of REPLAY_ROWS) {
-      expect(row.cached).toBe(lastTotal.get(row.lane) ?? 0);
-      lastTotal.set(row.lane, row.cached + row.fresh + row.output);
+describe('session replay cases', () => {
+  it('replays 20 requests per case, each inside the plotted context axis', () => {
+    expect(REPLAYS.map((replay) => replay.key)).toEqual([
+      'steady',
+      'subagents',
+      'prefixBreak',
+      'largeInput',
+      'compaction',
+    ]);
+    for (const replay of REPLAYS) {
+      expect(replay.rows).toHaveLength(20);
+      expect(replay.data.firstRequest + 19).toBeLessThanOrEqual(replay.data.totalRequests);
+      for (const row of replay.rows) {
+        expect(row.cached + row.fresh + row.output).toBeLessThanOrEqual(CONTEXT_CAP);
+      }
     }
   });
 
-  it('matches the published v1.0 profile quoted in the footnote', () => {
-    expect(REPLAY_ROWS).toHaveLength(20);
-    expect(Math.round(median(REPLAY_ROWS.map((row) => row.cached + row.fresh)) / 1000)).toBe(142);
-    expect(median(REPLAY_ROWS.map((row) => row.output))).toBe(444);
-    const fanOuts = REPLAY.filter((step) => step.note === 'fanOut');
-    expect(fanOuts).toHaveLength(1);
-    expect(fanOuts[0].rows).toHaveLength(3);
+  it('never serves more from cache than the same agent sent on its previous request', () => {
+    for (const replay of REPLAYS) {
+      const last = new Map<number | null, number>();
+      for (const row of replay.rows) {
+        const previous = last.get(row.lane);
+        if (previous !== undefined) expect(row.cached).toBeLessThanOrEqual(previous);
+        last.set(row.lane, row.cached + row.fresh + row.output);
+      }
+    }
   });
 
-  it('keeps every request inside the plotted context axis', () => {
-    for (const row of REPLAY_ROWS) {
-      expect(row.cached + row.fresh + row.output).toBeLessThanOrEqual(CONTEXT_CAP);
-    }
+  it('puts each case callout on the request that shows its pattern', () => {
+    const at = (key: string) => {
+      const replay = replayOf(key);
+      return replay.rows.filter((row) => row.step === replay.data.callout);
+    };
+    expect(at('subagents').map((row) => [row.lane, row.cached])).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+    ]);
+    expect(at('prefixBreak')).toMatchObject([{ cached: 118_720, fresh: 116_864 }]);
+    expect(at('largeInput')).toMatchObject([{ cached: 103_040, fresh: 82_560 }]);
+    const compaction = replayOf('compaction');
+    const [before] = compaction.rows.filter((row) => row.step === compaction.data.callout! - 1);
+    const [after] = at('compaction');
+    expect(Math.round((before.cached + before.fresh) / 1000)).toBe(252);
+    expect(Math.round((after.cached + after.fresh) / 1000)).toBe(75);
   });
 });
 
 describe('replay timeline', () => {
-  it('shows four notes in one play and speeds up through the look-alike main turns', () => {
-    const notes: string[] = [];
-    for (let time = 0; time <= DURATION_MS; time += 10) {
-      const note = NOTES[frameAt(time).step];
-      if (note !== notes.at(-1)) notes.push(note);
+  it('plays every note slowly and hurries through the look-alike turns between them', () => {
+    for (const replay of REPLAYS) {
+      const notes: number[] = [];
+      for (let time = LEAD_OUT_MS; time < replay.duration; time += 10) {
+        const note = replay.noteAt[frameAt(replay, time).step];
+        if (note !== notes.at(-1)) notes.push(note);
+      }
+      expect(notes).toEqual(replay.data.notes.map((_, index) => index));
+      for (const [step, timing] of replay.timeline.entries()) {
+        const length = timing.end - timing.start;
+        if (replay.slow[step]) expect(length).toBe(2_700);
+        else expect(length).toBeLessThanOrEqual(800);
+      }
+      expect(replay.loop).toBe(replay.duration + REST_HOLD_MS);
+      expect(frameAt(replay, 0)).toEqual({ ...replay.restFrame, phase: 'out' });
+      expect(frameAt(replay, replay.duration)).toBe(replay.restFrame);
     }
-    expect(notes).toEqual(['mainTurns', 'warmStart', 'fanOut', 'subagentsReturn', 'mainTurns']);
-    expect(TIMELINE.slice(6).map((timing) => timing.end - timing.start)).toEqual([
-      900, 800, 700, 600, 500, 500, 500, 500, 500, 500,
-    ]);
-    expect(frameAt(0)).toEqual({ ...REST_FRAME, phase: 'out' });
-    expect(frameAt(DURATION_MS)).toBe(REST_FRAME);
   });
 
-  it('shows each number once its bar segment starts, always for the step being drawn', () => {
-    const [row] = REPLAY[1].rows;
-    const { start, prefill, decode } = TIMELINE[1];
-    expect(frameAt(start)).toMatchObject({ cached: row.cached, fresh: null, output: null });
-    expect(frameAt(prefill)).toMatchObject({ fresh: row.fresh, output: null });
-    expect(frameAt(decode).output).toBe(row.output);
-    expect(frameAt(TIMELINE[0].start).hit).toBeNull();
-    // A fan-out step reports its three parallel requests together.
-    expect(frameAt(TIMELINE[3].decode)).toMatchObject({ cached: 0, fresh: 28_500, output: 820 });
-    // A quick main turn sets every number at once.
-    const [quick] = REPLAY[8].rows;
-    expect(frameAt(TIMELINE[8].start)).toMatchObject({ fresh: quick.fresh, output: quick.output });
+  it('shows each number of a slow step once its bar segment starts', () => {
+    const replay = replayOf('largeInput');
+    const step = replay.data.callout!;
+    const [row] = replay.rows.filter((item) => item.step === step);
+    const { start, prefill, decode } = replay.timeline[step];
+    expect(frameAt(replay, start)).toMatchObject({ cached: row.cached, fresh: null, output: null });
+    expect(frameAt(replay, prefill)).toMatchObject({ fresh: row.fresh, output: null });
+    expect(frameAt(replay, decode).output).toBe(row.output);
+    expect(frameAt(replay, replay.timeline[0].start).hit).toBeNull();
   });
 
-  it("draws a subagent's second request under its first and carries each bar from its agent", () => {
-    expect(DISPLAY_ROWS.slice(3, 9).map((row) => row.lane)).toEqual([0, 0, 1, 1, 2, 2]);
-    // The main agent resumes below the six subagent rows, 7 rows under its previous request.
-    expect(DISPLAY_ROWS.slice(0, 10).map((row) => row.carry)).toEqual([
+  it("draws a subagent's next request under its first and carries each bar from its agent", () => {
+    const replay = replayOf('subagents');
+    expect(replay.displayRows.slice(3, 9).map((row) => row.lane)).toEqual([0, 0, 1, 1, 2, 2]);
+    // Subagents start cold, and the main agent resumes 7 rows under its previous request.
+    expect(replay.displayRows.slice(0, 10).map((row) => row.carry)).toEqual([
       0, 1, 1, 0, 1, 0, 1, 0, 1, 7,
     ]);
-    for (const [index, row] of DISPLAY_ROWS.entries()) {
-      const from = DISPLAY_ROWS[index - row.carry];
-      if (row.carry) expect(row.cached).toBe(from.cached + from.fresh + from.output);
+    for (const [index, row] of replay.displayRows.entries()) {
+      if (row.carry) expect(index - row.carry).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('starts a cold request from an empty bar instead of carrying one down', () => {
+    const replay = buildReplay({
+      ...CASES[0],
+      steps: [[[0, 10, 1]], [[0, 20, 1]]],
+      notes: [0],
+    });
+    expect(replay.displayRows.map((row) => row.carry)).toEqual([0, 0]);
   });
 });
