@@ -224,12 +224,13 @@ describe('system power model adapter', () => {
     expect(systemPowerLeafCategory('GPU systems', 'SomethingNew')).toBe('other');
   });
 
-  it('quotes the upstream cooling PUEs', () => {
-    expect(AIR_COOLED_SYSTEM_PUE).toBe(SYSTEMS.hopper.default_cooling.pue);
-    expect(LIQUID_COOLED_RACK_PUE).toBe(SYSTEMS['gb200-nvl72'].default_cooling.pue);
-    expect(new Set(Object.values(SYSTEMS).map((system) => system.default_cooling.pue))).toEqual(
-      new Set([AIR_COOLED_SYSTEM_PUE, LIQUID_COOLED_RACK_PUE]),
-    );
+  it('quotes the upstream cooling PUEs: air for every chassis, liquid for every NVL72 rack', () => {
+    for (const [hardware, system] of CHASSIS_HARDWARE) {
+      expect(SYSTEMS[system].default_cooling.pue, hardware).toBe(AIR_COOLED_SYSTEM_PUE);
+    }
+    for (const [hardware, system] of RACK_HARDWARE) {
+      expect(SYSTEMS[system].default_cooling.pue, hardware).toBe(LIQUID_COOLED_RACK_PUE);
+    }
     expect(AIR_COOLED_SYSTEM_PUE).toBe(estimateChassisPower('b200', 5600, STATE)!.pue);
     expect(LIQUID_COOLED_RACK_PUE).toBe(estimateRackPower('gb300', 700, null, STATE)!.pue);
   });
