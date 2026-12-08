@@ -431,6 +431,8 @@ export function rowToAggDataEntry(
     kv_offloading: stringMetric('kv_offloading'),
     kv_offload_dram_gb: m.kv_offload_dram_gb,
     kv_offload_nvme_gb: m.kv_offload_nvme_gb,
+    host_dram_peak_gb: m.host_dram_peak_gb,
+    local_disk_growth_gb: m.local_disk_growth_gb,
     kv_offload_backend: stringMetric('kv_offload_backend'),
     kv_offload_backend_version: stringMetric('kv_offload_backend_version'),
     kv_p2p_transfer: stringMetric('kv_p2p_transfer'),

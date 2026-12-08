@@ -143,6 +143,10 @@ export interface AggDataEntry {
   kv_offload_dram_gb?: number;
   /** Declared NVMe offload pool for the whole deployment, in decimal GB. */
   kv_offload_nvme_gb?: number;
+  /** Measured peak host DRAM the serving processes held during the benchmark, in decimal GB. */
+  host_dram_peak_gb?: number;
+  /** Measured local disk the deployment wrote during the benchmark, in decimal GB. */
+  local_disk_growth_gb?: number;
   kv_offload_backend?: string;
   kv_offload_backend_version?: string;
   kv_p2p_transfer?: string;
