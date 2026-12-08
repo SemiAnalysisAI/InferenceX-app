@@ -74,6 +74,7 @@ import {
 } from './etl/server-log-artifacts';
 import {
   discoverGpuMetricsArtifacts,
+  expectedRunTelemetryArtifacts,
   expectedTelemetryArtifactNames,
   readPowerAuditValidations,
 } from './etl/gpu-metrics-artifacts';
@@ -489,17 +490,7 @@ async function main(): Promise<void> {
     }
 
     const files = readBenchmarkArtifacts(artifactsDir, { runId: runIdStr, tracker });
-    const expectedRunArtifacts = [
-      ...new Set(
-        files.flatMap((file) => {
-          const parentDir = path.posix.basename(path.posix.dirname(file.path));
-          const artifact =
-            gpuMetricsArtifacts.get(parentDir.replace(/^bmk_/u, '')) ??
-            gpuMetricsArtifacts.get(stripBmkAndAgenticPrefix(parentDir));
-          return artifact ? [artifact.artifactName] : [];
-        }),
-      ),
-    ].sort();
+    const expectedRunArtifacts = expectedRunTelemetryArtifacts(files, gpuMetricsArtifacts);
     const seenPointIdentities = new Map<string, string>();
     console.log(`  Found ${files.length} benchmark JSON file(s)`);
     report.detail.benchmarkFiles = files.length;
