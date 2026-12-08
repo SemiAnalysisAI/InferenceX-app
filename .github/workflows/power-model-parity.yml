@@ -43,11 +43,14 @@ jobs:
           repository: SemiAnalysisAI/InferenceX
           ref: ${{ steps.pin.outputs.revision }}
           path: inferencex
-          sparse-checkout: power_model
           persist-credentials: false
       - name: Install uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          # No Python lockfile to key a cache on; pydantic is the only download.
+          enable-cache: false
       - name: Compare fixture and manifest with the pinned revision
+        # Resolves pydantic from the pinned upstream's own range, skipping releases under a day old.
         run: >-
-          uv run --no-project --exclude-newer PT12H --python 3.12 --with ./inferencex/power_model
+          uv run --no-project --exclude-newer P1D --python 3.12 --with ./inferencex/power_model
           python packages/app/scripts/generate-power-model-parity.py --inferencex inferencex --check
