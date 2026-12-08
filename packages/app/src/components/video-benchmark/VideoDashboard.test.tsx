@@ -1520,8 +1520,8 @@ describe('VideoGenX Results', () => {
     expect(cells()[0].slice(5, 7)).toEqual(['$0.321', '$0.037']);
   });
 
-  it('names the engine a cost belongs to in the Engines view when two engines share a median', async () => {
-    // Every deployment also ran on vLLM-Omni: the same median, twice the wall time.
+  it('offers no engine comparison view when two engines ran the same deployments', async () => {
+    // Every deployment also ran on vLLM-Omni.
     await mount({
       editPage: (page) => {
         for (const entry of page.entries)
@@ -1537,12 +1537,8 @@ describe('VideoGenX Results', () => {
             ]);
       },
     });
-    click(await eventually(() => get('[data-testid="results-engines-view-btn"]')));
-    const table = await eventually(() => get('[data-testid="video-results-engines"]'));
-    expect(tableRows(table)[0].cells[4].textContent).toBe('Same median, SGLang 50% cheaper');
-    // With every chip hidden there is nothing left to compare, so Engines is withdrawn.
-    popstate('?r_hidden=b200,h200,h100');
-    await eventually(() => expect($('[data-testid="results-engines-view-btn"]')).toBeNull());
+    await eventually(() => get('[data-testid="results-table-view-btn"]'));
+    expect($('[data-testid="results-engines-view-btn"]')).toBeNull();
     expect($('[data-testid="video-results-engines"]')).toBeNull();
   });
 
