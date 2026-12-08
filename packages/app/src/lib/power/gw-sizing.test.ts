@@ -7,13 +7,18 @@ import {
   defaultSizingRow,
   formatGain,
   formatGpuCount,
+  formatTokPerMw,
+  formatTokPerMwTick,
   gpusPerGw,
   parseSizingAt,
   parseSizingHeadroom,
+  parseSizingMetric,
   resolveSizingAt,
-  sizingOmittedLabels,
+  sizingOmittedLines,
   sizedGpusPerGw,
   sizingCurve,
+  sortSizingRows,
+  tokPerSecPerMw,
 } from './gw-sizing';
 
 const metric = (y: number) => ({ y, roof: false });
@@ -71,6 +76,28 @@ describe('gw sizing math', () => {
     expect(parseSizingHeadroom('99')).toBe(60);
     expect(parseSizingHeadroom('-1')).toBe(0);
     expect(parseSizingHeadroom('24.6')).toBe(25);
+    expect(parseSizingMetric(undefined)).toBe('gpus');
+    expect(parseSizingMetric('tput')).toBe('tput');
+    expect(parseSizingMetric('TPUT')).toBe('gpus');
+  });
+
+  it('turns tok/s per GPU into tok/s per MW of GPU power', () => {
+    // 1,500 tok/s per GPU on a 1,400 W rating: 714 GPUs per MW.
+    expect(tokPerSecPerMw(1500, 1400)).toBeCloseTo((1500 * 1e6) / 1400, 6);
+    expect(formatTokPerMw(1_071_428)).toBe('1.07M');
+    expect(formatTokPerMw(10_840_000)).toBe('10.8M');
+    expect(formatTokPerMw(954_200)).toBe('954K');
+    expect(formatTokPerMw(7_398_000)).toBe('7.40M');
+    expect(formatTokPerMw(999_700)).toBe('1.00M');
+    expect(formatTokPerMw(886_400_000)).toBe('886M');
+    expect(formatTokPerMw(999_700_000)).toBe('1.00B');
+    expect(formatTokPerMw(1_020_000_000)).toBe('1.02B');
+    expect(formatTokPerMw(999.7)).toBe('1.00K');
+    expect(formatTokPerMw(820)).toBe('820');
+    expect(formatTokPerMwTick(1e9)).toBe('1B');
+    expect(formatTokPerMwTick(10e6)).toBe('10M');
+    expect(formatTokPerMwTick(2.5e6)).toBe('2.5M');
+    expect(formatTokPerMwTick(500e3)).toBe('500K');
   });
 });
 
@@ -92,6 +119,25 @@ describe('buildSizingRows', () => {
     expect(mi355x.gainPercent).toBeCloseTo((1400 / (940 * 1.1) - 1) * 100, 6);
     expect(mi355x.breakEvenHeadroomPercent).toBeCloseTo((1400 / 940 - 1) * 100, 6);
     expect(b200.gainPercent).toBeLessThan(mi355x.gainPercent);
+    // tok/s per GPU at 150 is the measured 1,500; the throughput gain matches the GPU gain.
+    expect(mi355x.tpPerGpu).toBeCloseTo(1500, 6);
+    expect(mi355x.tpPerMwAtRating).toBeCloseTo((1500 * 1e6) / 1400, 3);
+    expect(mi355x.tpPerMw).toBeCloseTo((1500 * 1e6) / (940 * 1.1), 3);
+    expect(((mi355x.tpPerMw ?? 0) / (mi355x.tpPerMwAtRating ?? 1) - 1) * 100).toBeCloseTo(
+      mi355x.gainPercent,
+      6,
+    );
+  });
+
+  it('orders throughput rows by sized tok/s per MW, overlays and missing values last', () => {
+    const rows = [
+      { key: 'a', tpPerMw: 2e6 },
+      { key: 'b', tpPerMw: null },
+      { key: 'c', tpPerMw: 5e6 },
+      { key: 'd', tpPerMw: 9e6, runIndex: 0 },
+    ];
+    expect(sortSizingRows(rows, 'tput').map((row) => row.key)).toEqual(['c', 'a', 'b', 'd']);
+    expect(sortSizingRows(rows, 'gpus').map((row) => row.key)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('picks the share-link row, then GB300 NVL72, then the largest gain', () => {
@@ -111,8 +157,10 @@ describe('buildSizingRows', () => {
       ...sweep('b200_vllm', [950, 830, 700]),
       ...sweep('h100_vllm', [650, 600, 550], [200, 250, 400]),
     ];
-    expect(sizingOmittedLabels(points, 150)).toEqual([expect.stringContaining('H100')]);
-    expect(sizingOmittedLabels(points, 250)).toEqual([]);
+    expect(sizingOmittedLines(points, 150)).toEqual([
+      { label: expect.stringContaining('H100'), interactivityMin: 200, interactivityMax: 400 },
+    ]);
+    expect(sizingOmittedLines(points, 250)).toEqual([]);
   });
 });
 

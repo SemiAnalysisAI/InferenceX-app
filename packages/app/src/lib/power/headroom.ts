@@ -33,6 +33,8 @@ interface HeadroomCell {
   percentTdpP90: number;
   /** 1 − P90 ÷ TDP, in percent. */
   headroomPercent: number;
+  /** Interpolated total tok/s per GPU (input + output); null when it cannot be read. */
+  tpPerGpu: number | null;
 }
 
 interface HeadroomRow {
@@ -60,12 +62,14 @@ function cellAt(
   const p90Watts = interpolateMetricAtInteractivity(points, interactivity, 'measuredP90Power');
   if (!isPositive(avgWatts) || !isPositive(p90Watts)) return null;
   const percentTdpP90 = (p90Watts / tdpWatts) * 100;
+  const tpPerGpu = interpolateMetricAtInteractivity(points, interactivity, 'tpPerGpu');
   return {
     interactivity,
     avgWatts,
     p90Watts,
     percentTdpP90,
     headroomPercent: 100 - percentTdpP90,
+    tpPerGpu: isPositive(tpPerGpu) ? tpPerGpu : null,
   };
 }
 
