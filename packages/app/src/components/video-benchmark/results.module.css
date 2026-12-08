@@ -25,6 +25,10 @@
 .table th:last-child {
   padding-right: 0;
 }
+/* Time the engine reported about itself: hatched, so it never reads as a client-measured segment. */
+.reported {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--card) 3px 5px);
+}
 .dot {
   width: 10px;
   height: 10px;
@@ -50,6 +54,14 @@
 }
 .page [data-scroll-more~='end'] {
   --fade-end: 24px;
+}
+/* A pinned point's panel is as tall as the plot and scrolls inside, as on the inference chart, so
+   pinning moves nothing under the chart. Beside the plot it starts at the top of the chart, as
+   PowerX's does, which gives its body the whole height. */
+@media (min-width: 1024px) {
+  .page [data-slot='chart-legend-wrapper']:has([data-slot='chart-details-frame']) {
+    margin-top: 0;
+  }
 }
 
 /* Touch screens: the same query as `useIsCoarsePointer`. A control keeps its size and gets a
@@ -186,9 +198,11 @@
   }
 }
 
-/* The phone layout, clip first. The chart card's wrappers leave no box, so the chart and the clip
-   blocks join the page column, where the stage block leads by `order` (LEAD_BLOCK in
-   VideoResultsClips.tsx). The page's title row moves into that block. */
+/* The phone layout, clip first. The card of the page header and the clips leaves no box, so its
+   blocks join the page column: the stage block leads by `order` (LEAD_BLOCK in
+   VideoResultsClips.tsx), the blocks from the intro to the chart follow (`max-md:-order-1` in
+   VideoDashboard.tsx) and the other clip blocks come after the chart. The page's title row moves
+   into the stage block. */
 @media (max-width: 767px) {
   .lifted {
     display: contents;

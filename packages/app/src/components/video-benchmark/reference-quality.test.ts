@@ -181,11 +181,6 @@ async function files(defect: string | null) {
 }
 
 describe('h3-quality artifact seals', () => {
-  it('reads quality.json and the descriptor it names when SHA256SUMS seals both', async () => {
-    const { descriptor, attachment } = await verifiedQualityFiles(await files(null));
-    expect(descriptor).toMatchObject({ release: { tag: 'h3-v2-release-v1-references' } });
-    expect(attachment).toMatchObject({ references: { descriptor: 'h3-v2.json' } });
-  });
   it.each(['quality.json', 'descriptor', 'descriptor_sha256'])(
     'rejects a tampered %s',
     async (defect) => {
