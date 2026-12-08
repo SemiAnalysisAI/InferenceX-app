@@ -43,18 +43,29 @@ function metas(entries: [string, string, number][]): RetryArtifactMeta[] {
   );
 }
 
+function requiredPowerRow(users: number, valid: boolean): Record<string, unknown> {
+  return {
+    ...goldenRow,
+    conc: users,
+    users,
+    require_power: true,
+    ...(valid ? {} : { power_valid: 0 }),
+  };
+}
+
 describe('dropSupersededJobCopies', () => {
   it('keeps the newest copy whole when a rerun moves which required-power point failed', () => {
     const dir = tempRoot();
-    const point = (users: number, valid: boolean) => ({
-      ...goldenRow,
-      conc: users,
-      users,
-      require_power: true,
-      ...(valid ? {} : { power_valid: 0 }),
-    });
-    writeCopy(dir, 'job-attempt1', [point(4, true), point(8, true), point(16, false)]);
-    writeCopy(dir, 'job-attempt2', [point(4, false), point(8, true), point(16, true)]);
+    writeCopy(dir, 'job-attempt1', [
+      requiredPowerRow(4, true),
+      requiredPowerRow(8, true),
+      requiredPowerRow(16, false),
+    ]);
+    writeCopy(dir, 'job-attempt2', [
+      requiredPowerRow(4, false),
+      requiredPowerRow(8, true),
+      requiredPowerRow(16, true),
+    ]);
 
     const selection = dropSupersededJobCopies(
       dir,
