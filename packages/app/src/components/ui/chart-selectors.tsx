@@ -603,6 +603,8 @@ interface PrecisionSelectorProps {
   'data-testid'?: string;
   /** Called with the precisions an option would select once the user shows intent toward it. */
   onOptionIntent?: (value: string[]) => void;
+  /** Help for a page whose precisions the default, written for LLM serving, does not describe. */
+  tooltip?: string;
 }
 
 export function PrecisionSelector({
@@ -614,6 +616,7 @@ export function PrecisionSelector({
   availablePrecisions,
   'data-testid': testId,
   onOptionIntent,
+  tooltip,
 }: PrecisionSelectorProps) {
   const t = STRINGS[useLocale()];
 
@@ -623,7 +626,7 @@ export function PrecisionSelector({
 
   return (
     <div className="flex flex-col space-y-1.5 lg:col-span-1">
-      <LabelWithTooltip htmlFor={id} label={t.precision} tooltip={t.precisionTooltip} />
+      <LabelWithTooltip htmlFor={id} label={t.precision} tooltip={tooltip ?? t.precisionTooltip} />
       <div>
         <MultiSelect
           key={isOnlySelectedPrecision ? 'fixed' : 'selectable'}

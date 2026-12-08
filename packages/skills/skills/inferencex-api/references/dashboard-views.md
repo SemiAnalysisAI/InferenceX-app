@@ -569,12 +569,17 @@ which API selectors belong together.
 | `current-inferencex-image`      | Model, scenario, hardware, precision, speculation, node type, framework families, `asOf` for image age/release status, and `includeHistory` for daily age history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gpu-metrics`                   | Required run, file/host artifact, GPU indices, metric or correlation axes, statistics sorting, chart mode and interactive downsampling preference. One telemetry source per run; full-record statistics computed on read. Not a serving-window/role-pool projection. Responses are no-store.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `ubenchx`                       | Test selector (`test`: `mem-bw`, `sm-l2-distance`, `tpc-skyline`, `core-memory-profiles`, or `all`) plus GPU selector (`all` or one GPU). `mem-bw` returns static device-memory copy bandwidth rows with derived MBU and latency. The Huawei key is `Huawei 950PR` (measured SKU `Ascend950PR_9579`): FP16 rotating-pool graph timings, 360 observations per size, and explicit 1,638.4 GB/s derived-reference qualification in `peakBandwidthSource`. `metadata.protocol`, CANN/torch_npu versions, and absent sizes distinguish them from the GPU protocol. `timeMs` is amortized graph-copy time for these rows; optional row fields retain p10/p90 bandwidth, process medians, slots and working-set bytes. An explicit device filter leaves unavailable tests empty. `sm-l2-distance` returns SM-to-SM L2 latency difference matrix with GPC/die topology and summary statistics. `tpc-skyline` additionally returns `skuConfigurations`, separately from measured NVIDIA `gpus`: nine contributor-supplied Huawei 950PR configurations, not topology measurements. `gpu=all` (default) or `gpu=Huawei 950PR` includes all configurations; `gpu=Ascend 950PR_9579` selects one. Each row preserves core counts, clocks in MHz, memory in GiB, L2 in MiB, virtualisation options, raw DDR Rate values (`unit=null`) and screenshot provenance (`vendorSourceVerified=false`). The same filtered array appears under `tpcSkyline` for `test=all`; absent measurements stay empty. The table has no additional data filters; the profile link and horizontal scrolling are presentation-only. Source metadata remains in the API; the page omits the source footer. `tpc-skyline` returns measured TPCs per GPC (sorted descending) with GPC, TPC, and SM counts, defaulting to every GPU. `core-memory-profiles` combines B200 SXM and Ascend on `/ubx/core-memory-profiles`, defaulting to `gpu=all`; the hardware selector maps to `gpu=B200 SXM` or `gpu=Ascend 950PR_9579`. The old `/ubx/sm-l2-distance` page redirects here, but its API remains backward compatible. B200 retains the SM matrix, GPC/die metadata and statistics, with `unit=clock64 cycles` and its own `colorLimits`. The Ascend result returns all four Ascend 950PR_9579 scalar-controller matrices (Cube/Vector, isolated/concurrent), actual core IDs, color limits shared only across its four panels, per-die-group means and provenance. Values are mean absolute differences between matched-address profiles in raw `SYS_CNT ticks`, not core-to-core latency or calibrated cycles. No grid-wide barrier is used in concurrent launches. Cell hover, pinning and dismissal by outside click or Escape are presentation-only; all matrix cells remain available in the API. The idle instructions and Clear selection buttons are omitted in both locales; this presentation-only change does not alter the API contract. `all` (default) returns every test. Explicit device filters leave unavailable test sections empty. The Y-axis selector on `/ubx/mem-bw` is presentation-only. |
-| `video`                         | Default VideoGenX results overview (`view=overview`): `r_*` selectors and one named-run overlay, as JSON or CSV. No-store.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `video`                         | VideoGenX results: `view=overview` (default; `r_*` selectors and one named-run overlay, as JSON or CSV), `view=scaling`, `view=engines`, `view=repeatability` and `view=detail` (JSON only; detail needs `r_point`), each with the same selectors. No-store.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ### VideoGenX selection and coverage
 
-`/api/v1/views/video` returns the results overview (`view=overview`, its only
-view, see [VideoGenX results overview](#videogenx-results-overview)). Legacy stored
+`/api/v1/views/video` has five views, all read with the same `r_*` selectors:
+the results overview (`view=overview`, the default, see
+[VideoGenX results overview](#videogenx-results-overview)) and the Scaling, Engines,
+repeatability and deployment detail views (`view=scaling`, `view=engines`,
+`view=repeatability`, `view=detail`, see
+[VideoGenX Scaling, Engines, repeatability and detail](#videogenx-scaling-engines-repeatability-and-detail)).
+Only the overview offers `format=csv`; another view with it returns 400. Legacy stored
 sources remain in stored History but cannot enter default charts without a matching
 immutable publication receipt. Authorization to publish is separate from benchmark
 qualification. Every public video GET path is read-only. Read resolved `params`.
@@ -582,12 +587,14 @@ Unknown/repeated query names return 400.
 
 - Allocated GPUs require retained scheduler allocation evidence; native power device counts
   do not prove the reservation. Missing allocation and allocation-normalized metrics stay null.
-- The server reads the same first **five published history pages** as the UI,
+- Every view reads the same first **five published history pages** as the UI,
   plus the latest source of every deployment older than them, so each deployment's
   newest cell is present. `coverage.pagesRead`, `coverage.nextPage` and
   `coverage.truncated` describe the paged window; this is not all-history or
   date-range coverage. `/vgx`, the overview and that read of older deployments
   share the admission rule stated under `r_model` and `r_workload` below.
+  `view=repeatability` alone reads every later page too; its `coverage` still
+  describes the first five.
 - A History read whose index or approval receipt could not be read returns 502:
   retry instead of treating fewer cells as complete. A failed live read of an
   unstored `unofficialrun` returns its source status instead of an empty overlay.
@@ -1129,16 +1136,20 @@ rental rate, so their cost metrics are null and they plot only on non-cost metri
 | Representative deployments table  | None                                                 | Removed from the UI; representative cells, deadline metrics and both GPU cost bases remain in the read-only evidence.                                                                                                                                                                                                                                    |
 | Hardware legend                   | `r_hidden`                                           | Applies to all groups and media selection.                                                                                                                                                                                                                                                                                                               |
 | Deadline                          | `r_deadline`                                         | Seconds, default 120. Attainment = on-time valid / valid; goodput = on-time valid / wall seconds. Missing per-request timing stays null.                                                                                                                                                                                                                 |
-| TCO tier                          | `r_tier`                                             | `h` or `r`; return participating and allocated GPU bases together. Missing allocation stays null.                                                                                                                                                                                                                                                        |
+| TCO tier                          | `r_tier`                                             | `h` (owning, default), `r` (renting), `u` (your $/GPU/hr from `r_rates`) or `e` (electricity only: measured GPU energy at `r_kwh`, participating GPUs only); return participating and allocated GPU bases together. Missing allocation stays null.                                                                                                       |
+| Your GPU rates, electricity price | `r_rates`, `r_kwh`                                   | `r_rates`: comma-separated `hardwareKey:rate` pairs for `r_tier=u` (`b200:3.5,h100:2`); hardware without a positive rate keeps its owning rate. `r_kwh`: $/kWh for `r_tier=e`, a positive number, default 0.1.                                                                                                                                           |
 | Profit estimator (removed)        | `r_api`, `r_price_*`, `r_utilization` (retired keys) | Accepted but ignored. `params` omits them and cells carry no revenue or profit.                                                                                                                                                                                                                                                                          |
 | Named run overlay                 | `unofficialrun` / `unofficialruns`                   | Exact run only, in the separate `overlayCells`, excluded from official cells and workload mix. A stored run keeps its actual approval. A run absent from History is read live from the JSON documents of its public `h3-results` artifacts: unapproved, `publishedAt` null, no media. Nothing is stored or published.                                    |
 
 中文：概览固定包含全部 GPU 数量，图表使用参与计算的 GPU 口径。`r_x` 可选单条视频 `p50` 延迟（默认）或 `gpus`（每个部署参与计算的 GPU 数，对数坐标），已停用的 `p90` 按 `p50` 处理；GPU 坐标轴沿用中位延迟的前沿和最优引擎，芯片配置历史对 `gpus` 改为绘制中位延迟。`r_engine` 只筛选所选工作负载的数据点，不会改变所选的工作负载。`r_prec` 按 AgentX `i_prec` 的规则筛选权重精度（如 `bf16`、`fp8`，以逗号分隔）；省略时为 `bf16`（Diffusers 参考视频的精度）加上指定运行的精度，`params.precisions` 返回解析后的列表，`options.precisions` 列出该工作负载已有的精度。每种精度各自成为独立的部署和曲线，「最优」按引擎在所有已显示精度下的数据点评选。旧 `r_gpus`、`r_basis` 参数仍接受但会被忽略；新分享和导出链接不再携带这些参数。代表性部署表和利润估算器已移除；旧的 `r_api`、`r_price_*`、`r_utilization` 参数仍接受但会被忽略。只读证据仍保留代表性数据点、deadline 指标及两种 GPU 成本口径。
 
-`cells` carries the source point, per-clip/frame energy, P95 only with 20 complete
-request samples, deadline metrics and both cost bases.
+`cells` carries the source point, per-clip/frame energy, the fastest and slowest valid
+clip (`deliveryMin`, `deliveryMax`; `client_min_s`, `client_max_s` in CSV; null unless
+every valid request recorded its time), deadline metrics and both cost bases. 20 clips
+do not support a tail percentile, so no P95 is published.
 `evidence` includes recorded validity, hashes, completion counts and valid power
-samples. Missing quality, stage timing, memory and startup data remains null.
+samples. Missing quality data remains null. The overview carries no stage timing, peak
+memory or startup fields (`evidence.gpuMemoryMiB` stays null); `view=detail` reads them from the point's artifact.
 Per-clip PSNR requires separately sealed pairs against the pinned official Diffusers
 reference. Playable clips or hardware labels alone do not establish a reference.
 Never replace nulls with example numbers.
@@ -1198,9 +1209,31 @@ Play/pause, scrub time, clip/difference rendering, theme, and expand controls ar
 presentation-only exclusions. Media is read through the existing published-only
 route; source identities, pairing and unavailable states must remain visible.
 
+The Compare row's two selects (the deployment that plays and the baseline it is read
+against, any drawn deployment, also of the same hardware) are presentation only: `r_clip`
+and `r_vs` are page state and no API selector. The readout's baseline/candidate lines
+(sample population, limiting conditions, scaling efficiency, speedup by total time) are
+derived from fields both cells already carry: `point.valid`, `scheduled`, `failed`,
+`wallSeconds`, `participating`, `p50`, `runId`, `observedAt`, `server` and
+`evidence.precision`, `failures`, `powerValid`. Form a ratio only between cells of one
+`workloadKey`; scaling efficiency (GPU-seconds per valid clip, wall seconds × participating
+GPUs ÷ valid clips, baseline over candidate) applies only when the two cells differ in GPU
+count alone. The failed-request list reads each side's published
+artifact; `run` + `artifact` returns each cell's `spec` (launch argv, server record, GPU
+IDs) and `run` (configuration and request records with `outcome`). A flag the launch did
+not pass is "not set", never a default value; an absent field is "not recorded".
+
+中文：“对比”一行的两个下拉框（播放的部署及其对比基线，可选任一已绘制的部署，包括同一硬件的其他部署）
+只影响展示：`r_clip` 和 `r_vs` 是页面状态，不是 API 选择项。读数区的基线/候选说明（样本总体、限制条件、
+扩展效率、按总耗时计算的加速比）由两个测量单元已有的字段得出：`point.valid`、`scheduled`、`failed`、`wallSeconds`、`participating`、`p50`、`runId`、`observedAt`、`server` 以及 `evidence.precision`、`failures`、`powerValid`。只在 `workloadKey` 相同的单元之间计算比值；
+扩展效率（每条有效视频的 GPU 秒数 = 墙钟秒数 × 参与 GPU 数 ÷ 有效视频数，基线除以候选）仅适用于两个单元
+只有 GPU 数量不同的情况。失败请求列表读取两侧各自的已发布产物；`run` + `artifact` 返回每个单元的
+`spec`（启动参数、server 记录、GPU ID）和 `run`（配置及带 `outcome` 的请求记录）。启动时未传入的参数应表述为
+“未设置”，不得替换为默认值；缺失的字段应表述为“未记录”。
+
 Example: `/api/v1/views/video?view=overview&r_tier=r&r_deadline=120`.
 
-`workloadMix` carries the other workloads' cells; the selected workload's are `cells`. It keeps separate eligible resolution/duration/mode cohorts under the model, engine, execution-date and hardware filters and never pools their measurements. Engine deployments remain distinct. Every cell names its workload by compact key (`point.workloadKey`, an `options.workloads[].key`, repeated by the CSV `workload_key` column and at the start of each CI clip group key). Each workload's canonical plan and semantics appear once per response, as `options.workloads[].identity`; its canonical JSON (sorted keys) is the full workload key that `r_workload` resolves to. Client-ready P50 uses its recorded field; legacy P50 is reused only when the canonical identity explicitly names the submit-to-downloaded-media boundary.
+`options.workloads` has one entry per workload: one model, resolution, duration, frame rate, step count and mode. Identities that differ in anything else, such as a later prompt set, are versions of that workload, and the run in view (`r_date`, `r_run`, else the latest; a named run's own version) decides which version returns. `workloadMix` carries the other workloads' cells, each at its newest version; the selected workload's are `cells`. It keeps separate eligible resolution/duration/mode cohorts under the model, engine, execution-date and hardware filters and never pools their measurements. Engine deployments remain distinct. Every cell names its workload by compact key (`point.workloadKey`, an `options.workloads[].key`, repeated by the CSV `workload_key` column and at the start of each CI clip group key). Each workload's canonical plan and semantics appear once per response, as `options.workloads[].identity`; its canonical JSON (sorted keys) is the full workload key that `r_workload` resolves to. Client-ready P50 uses its recorded field; legacy P50 is reused only when the canonical identity explicitly names the submit-to-downloaded-media boundary.
 
 The plural shared-link alias accepts exactly one positive run ID in this overview. Multiple IDs or both aliases together return HTTP 400; no extra source is ingested.
 
@@ -1210,12 +1243,89 @@ retains a workload selector only if it remains in the approved choices. Approved
 cohorts retain default preference; a workload found only in the named run requires
 explicit selection or no matching approved cohort. Both channels use the same
 qualification and metric rules.
-The overview returns JSON by default. `format=csv` exports the current official and named cells with exact source/workload/run/artifact identity, approval, units and participating/allocated GPU costs. `duration_s` retains the requested plan duration; `video_seconds_per_s`, next to `clips_per_s`, reports validated decoded output seconds per wall second. Empty CSV cells mean missing evidence. The response is private and no-store.
+The overview returns JSON by default. `format=csv` exports the current official and named cells with exact source/workload/run/artifact identity, approval, units and participating/allocated GPU costs. `gpu_seconds_per_clip` (`gpuSecondsPerClip` in JSON) is measurement wall seconds × participating GPUs over valid clips, the GPU time the cost per clip charges. `duration_s` retains the requested plan duration; `video_seconds_per_s`, next to `clips_per_s`, reports validated decoded output seconds per wall second. Empty CSV cells mean missing evidence. The response is private and no-store.
 
 中文：默认结果必须有匹配的发布批准记录。指定运行的通道只包含该运行，保留实际批准状态；
 清除叠加运行后不会将未批准数据转为正式结果。移除时，工作负载选择仅在已批准选项中仍然有效时保留。默认优先选择有已批准结果的工作负载；
 仅由指定运行提供的工作负载须明确选择，或在没有匹配的已批准结果时作为回退。两条通道共用准入和计算规则。
-overview 默认返回 JSON；`format=csv` 导出当前筛选的正式及指定运行数据点，保留来源与批准状态、单位及参与/已分配 GPU 成本。`duration_s` 保留计划请求时长；紧邻 `clips_per_s` 的 `video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。空单元格表示缺失数据，CSV 响应设置 `Cache-Control: private, no-store`。
+overview 默认返回 JSON；`format=csv` 导出当前筛选的正式及指定运行数据点，保留来源与批准状态、单位及参与/已分配 GPU 成本。`gpu_seconds_per_clip`（JSON 中为 `gpuSecondsPerClip`）为测量墙钟秒数 × 参与计算的 GPU 数 ÷ 有效视频数，即每条视频成本所计的 GPU 时间。`duration_s` 保留计划请求时长；紧邻 `clips_per_s` 的 `video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。空单元格表示缺失数据，CSV 响应设置 `Cache-Control: private, no-store`。
+
+### VideoGenX Scaling, Engines, repeatability and detail
+
+`view=scaling`, `view=engines`, `view=repeatability` and `view=detail` return the
+`/vgx` Scaling table, Engines table, deployment-detail repeatability and deployment
+detail through the same helpers the page calls (`scalingView`, `enginesView`,
+`repeatability`, `resultsDetailCell` and the detail helpers), on the projection
+the page makes: hidden hardware stays in the projection and each view leaves
+`r_hidden` chips out of what it returns. Each returns `params` (with `view`) and
+`coverage`, is `private, no-store`, names workloads by compact key as the overview
+does, and returns 400 with `format=csv`.
+
+- `view=scaling` returns `lines[]`, one per drawn line (official or `unofficialrun`
+  overlay) of a shown chip that measured two GPU counts. Optimal Only does not thin
+  it; `r_configs` (Chip config history) returns no lines. Each line has its series
+  identity (`key`, `hardwareKey`, `engine`, `optimizations`, `precision`, `lossy`,
+  `overlay`), a `baseline` cell at its fewest GPUs (the faster layout stands for a
+  shared GPU count) and `steps[]` of `{ cell, ideal, speedup, efficiency, relativeCost }`.
+  `ideal` is the GPU-count ratio; `speedup` is the baseline median over the step's;
+  `efficiency` is baseline GPU-seconds per clip over the step's, so 1 is linear;
+  `relativeCost` is the step's cost per clip over the baseline's on the
+  participating-GPU basis at the selected `r_tier`, null when either cost is unmodelled. Every cell carries `gpuSecondsPerClip`,
+  as overview cells do.
+  Example: `/api/v1/views/video?view=scaling&r_workload=minimax-h3&r_tier=r`.
+- `view=engines` returns `engines[]` and `rows[]`, one row per chip, precision and GPU
+  count with lossless cells, every engine side by side even when `r_engine`
+  narrows the chart; an `unofficialrun` overlay's cells form rows of their own with
+  `overlay: true`, and `engines[]` lists only engines a shown chip measured. `cells` maps engine → cell, lowest median first; `measured`
+  lists engines with a result at any GPU count; `speedup` is the next engine's median
+  over the lowest; `faster` is null on a tie or with one engine; `drawn` is the engine
+  Best draws for the chip; `behind` is `'slower'`, `'missing'` or null; `relativeCost`
+  is the first listed engine's cost per clip over the next one's. Both arrays are empty
+  when no shown chip has two engines at one GPU count.
+  Example: `/api/v1/views/video?view=engines&r_engine=sglang`.
+- `view=repeatability` returns `cells`, `overlayCells` and `history` as the overview
+  selects them, without hidden chips, each with `repeatability`: null for a point
+  outside published History (such as an unapproved or live-read `unofficialrun` overlay), else
+  `{ runs, since, min, max, otherRevisions }`. `runs` counts runs of the same
+  workload, hardware, deployment and engine revision, `since` is the earliest one's
+  execution day, `min`/`max` bound their median seconds per clip, and
+  `otherRevisions` counts runs on another engine revision, kept out of the range. It
+  reads every History page after the first five, as `/vgx` does after first paint,
+  so it is slower; an incomplete History page returns 502.
+  Example: `/api/v1/views/video?view=repeatability&r_workload=minimax-h3`.
+- `view=detail` requires `r_point=runId:pointId` (400 without it) and opens the cell
+  `/vgx`'s deployment detail opens (`resultsDetailCell`): a shown deployment or Chip
+  config run. A hidden chip or unknown key returns `cell: null, detail: null`. It
+  reads that point's published artifact, or the live read of an unstored
+  `unofficialrun`, and returns `cell` plus `detail`:
+  - `settings`: each launch, image, runtime, workload and measurement setting as
+    `{ id, value }`, where `value` is `{ state: 'recorded', value }`,
+    `{ state: 'unset' }` (the launch passed no such flag, so the engine default
+    applies) or `{ state: 'unrecorded' }`;
+  - `gpuLayout` `{ cfg, product, gpus }`: whether the TP × CFG × Ulysses × ring factors
+    account for the GPUs; `launchArgv`: the recorded server command line;
+  - `reproduce`: what the Reproduce sheet shows. `command` is the server environment
+    exports and command the GPU job recorded, the spec argv without an environment for
+    older artifacts, or null when neither is recorded; `commandFile` names its artifact
+    file; `configs[]` holds `{ file, text }` for `spec.json`, `plan.json` and
+    `configuration.json`; `environment[]` holds `{ key, value, href }` for the engine
+    image, engine, runtime and model revisions, GPUs, cluster, Slurm allocation,
+    launcher, client environment and build, InferenceX commit, workflow and workflow
+    run, with `value: null` where the artifact records nothing;
+  - `timeSplit`: first clip against the steady median, client accepted/engine/download
+    medians, engine stage medians, unstaged seconds and `startupSeconds`, null where
+    unrecorded and never estimated;
+  - `peakMemoryMb` (the peak one engine process reported) beside `cardMemoryGb` (one
+    card's memory for that hardware);
+  - `powerTrace`: valid GPU power samples in the measurement window as
+    `{ seconds, watts }`, `[]` when power is invalid.
+
+  `detail` is null when the artifact does not publish the cell; a failed artifact
+  read returns the source status.
+  Example: `/api/v1/views/video?view=detail&r_point=<runId>:<id>`, from the `runId`
+  and `id` of an overview `cells[].point`.
+
+中文：`view=scaling`、`view=engines`、`view=repeatability` 和 `view=detail` 分别返回 `/vgx` 的扩展性视图、引擎视图、部署详情中的可重复性和部署详情，调用页面所用的同一组函数（`scalingView`、`enginesView`、`repeatability`、`resultsDetailCell` 及详情函数），输入也是页面生成的同一份投影：隐藏的硬件仍留在投影中，由各视图把 `r_hidden` 中的芯片排除在返回结果之外。每个视图都返回 `params`（含 `view`）和 `coverage`，响应为 `private, no-store`，与 overview 一样用工作负载短 key，传入 `format=csv` 返回 400。`view=scaling` 返回 `lines[]`：可见芯片中测过至少两种 GPU 数的每条已绘制曲线（正式结果或 `unofficialrun` 叠加）各一项；「仅最优」不会删减其中的点，指定 `r_configs`（芯片配置历史）时不返回曲线。每条曲线带有系列身份、GPU 数最少的 `baseline` 数据点（同一 GPU 数取较快的并行配置）和 `steps[]`：`ideal` 是 GPU 数之比，`speedup` 是基线中位耗时除以该步的中位耗时，`efficiency` 是基线每条视频的 GPU 秒数除以该步的值（1 表示线性扩展），`relativeCost` 是按参与计算的 GPU 口径和所选 `r_tier` 计算的该步与基线每条视频的成本之比，无法建模时为 null；与 overview 一样，每个数据点都带 `gpuSecondsPerClip`。`view=engines` 返回 `engines[]` 和 `rows[]`，每个芯片、精度和 GPU 数组合一行，只含无损数据点，`unofficialrun` 叠加的数据点单独成行（`overlay: true`），`engines[]` 只列出可见芯片测过的引擎；即使 `r_engine` 限定了图表，也并排列出所有引擎。`cells` 按中位耗时从低到高把引擎映射到数据点；`measured` 列出在任一 GPU 数下有结果的引擎；`speedup` 是下一个引擎的中位耗时除以最低中位耗时；`faster` 在中位耗时相同或只有一个引擎时为 null；`drawn` 是「最优」为该芯片绘制的引擎；`behind` 为 `'slower'`、`'missing'` 或 null；`relativeCost` 是排在第一的引擎与下一个引擎每条视频的成本之比。没有可见芯片在同一 GPU 数下有两个引擎时，两个数组都为空。`view=repeatability` 返回与 overview 选择相同的 `cells`、`overlayCells` 和 `history`（不含隐藏芯片），每个数据点带 `repeatability`：不在已发布 History 中的数据点（如未批准或实时读取的 `unofficialrun` 叠加）为 null，其余为 `{ runs, since, min, max, otherRevisions }`，分别是同一工作负载、硬件、部署和Runtime 版本的运行次数、最早一次运行的执行日期、这些运行每条视频中位耗时的最小值和最大值，以及不计入该范围的其他Runtime 版本运行次数。它会像 `/vgx` 在首屏之后那样读取前五页之后的全部 History 页，因此响应较慢；History 页不完整时返回 502。`view=detail` 必须带 `r_point=runId:pointId`（缺少时返回 400），打开 `/vgx` 部署详情所打开的同一个数据点（`resultsDetailCell`）：可见的部署或芯片配置历史中的运行；芯片被隐藏或 key 未知时返回 `cell: null, detail: null`。它读取该数据点已发布的产物（未存储的 `unofficialrun` 则实时读取），返回 `cell` 和 `detail`：`settings` 列出启动、镜像、runtime、工作负载和测量的每项设置，`value` 的 `state` 为 `recorded`（附 `value`）、`unset`（启动时未传入该参数，使用引擎默认值）或 `unrecorded`；`gpuLayout` `{ cfg, product, gpus }` 表示 TP × CFG × Ulysses × ring 各并行因子之积能否对上 GPU 数；`launchArgv` 是记录的服务启动命令行；`reproduce` 是复现面板展示的内容：`command` 是 GPU 作业记录的服务端环境变量导出和启动命令，较早的产物只有 spec 中的 argv、没有环境变量，两者都未记录时为 null；`commandFile` 是命令所在的产物文件；`configs[]` 是 `spec.json`、`plan.json` 和 `configuration.json` 的 `{ file, text }`；`environment[]` 是引擎镜像、引擎、Runtime 版本、模型与模型版本、GPU、集群、Slurm 资源分配、启动器、客户端环境与构建、InferenceX commit、工作流和工作流运行的 `{ key, value, href }`，产物未记录时 `value` 为 null；`timeSplit` 包含首条视频与稳态中位耗时的对比、客户端 accepted/engine/download 中位耗时、引擎各阶段中位耗时、未归入阶段的秒数和 `startupSeconds`，未记录的字段为 null，不作估算；`peakMemoryMb` 是单个引擎进程上报的峰值显存，`cardMemoryGb` 是该硬件单张卡的显存容量；`powerTrace` 是测量窗口内有效的 GPU 功率样本 `{ seconds, watts }`，功率无效时为 `[]`。产物中没有该数据点时 `detail` 为 null；产物读取失败时返回上游状态码。
 
 ### Landing-page Huawei link
 

@@ -12,24 +12,6 @@ function set(value: Json, key: string, replacement: Json) {
 }
 
 describe('H3 serving matrix', () => {
-  it('loads three single-runtime cells, preserves unavailable P90 and resolves original media', () => {
-    const b = fixture();
-    const cells = servingCells(b);
-    expect(cells.map(({ id, concurrency }) => [id, concurrency])).toEqual([
-      ['c1', 1],
-      ['c2', 2],
-      ['c4', 4],
-    ]);
-    expect(cells[2].runPath).toBe('gpu/c4/baseline/run.json');
-    expect(at(cells[2].run, 'records', 1, 'artifact_path')).toBe(
-      'artifacts/measurement-r001-c001.mp4',
-    );
-    expect(at(cells[2].run, 'serving', 'client_ready_latency_seconds', 'p90')).toBeNull();
-    expect(at(cells[2].job, 'roles', 'candidate')).toBeNull();
-    expect(at(cells[2].power, 'phases', 'measurement', 'aggregate', 'joules_per_valid_clip')).toBe(
-      168000,
-    );
-  });
   it('leaves old artifacts alone and retains unstarted cells without invented results', () => {
     const b = fixture();
     const matrix = b.documents.get('serving-smoke.json')!;

@@ -6,7 +6,7 @@ export function powerLimitComparison(
   after: Json,
   gpuUuids: Json,
   powerUnit: Json,
-): { watts: number; percent: number } | null {
+): number | null {
   const uuids = rows(gpuUuids).map(text);
   const mean = number(at(phase, 'aggregate', 'avg_power_w'));
   const start = Date.parse(text(at(before, 'observed_at')));
@@ -56,6 +56,5 @@ export function powerLimitComparison(
     boardMean += measured;
   }
   if (!Number.isFinite(watts) || Math.abs(boardMean - mean) > Math.max(1, mean) * 1e-6) return null;
-  const percent = (mean / watts) * 100;
-  return Number.isFinite(percent) ? { watts, percent } : null;
+  return watts;
 }

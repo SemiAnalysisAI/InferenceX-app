@@ -125,12 +125,11 @@ describe('quality method', () => {
     const namedLossy = cell('named-lossy', 'named', true);
     const namedTwin = cell('named-twin', 'named', false);
     // The named run's lossy cell never borrows the official run's twin.
-    expect(seeChangesPair([officialLossy, namedLossy], [officialTwin], 'named')).toEqual({
-      lossy: officialLossy,
-      twin: officialTwin,
-    });
-    expect(seeChangesPair([officialLossy, namedLossy], [officialTwin, namedTwin], 'named')).toEqual(
-      { lossy: namedLossy, twin: namedTwin },
+    expect(seeChangesPair([officialLossy, namedLossy], [officialTwin], 'named')).toBe(
+      officialLossy,
+    );
+    expect(seeChangesPair([officialLossy, namedLossy], [officialTwin, namedTwin], 'named')).toBe(
+      namedLossy,
     );
     const liveTwin = cell('live-twin', 'named', false, null);
     expect(seeChangesPair([namedLossy], [liveTwin], 'named')).toBeNull();

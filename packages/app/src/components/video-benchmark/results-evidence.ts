@@ -1,7 +1,7 @@
 import { at, number, rows, text, type Bundle, type Json } from './bundle';
 import type { ServingCell } from './serving';
 
-export interface PowerSample {
+interface PowerSample {
   seconds: number;
   watts: number;
 }

@@ -50,17 +50,11 @@ export interface VideoPoint {
   approved?: boolean;
 }
 
-export const COST_TIERS: readonly CostTier[] = ['h', 'r'];
+export const COST_TIERS: readonly CostTier[] = ['h', 'r', 'u', 'e'];
 
-/** Same tier names the inference calculator uses for HW_REGISTRY costh/costr. */
-export const TIER_LABELS: Record<CostTier, { en: string; zh: string }> = {
-  h: { en: 'Owning at Large Hyperscaler Volume', zh: 'Hyperscaler 自有设备' },
-  r: { en: 'Rent – 3-Year Commit', zh: '租赁 - 3 年承诺' },
-};
-
-const finite = (n: number | null | undefined): n is number =>
+export const finite = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n);
-const positive = (n: number | null | undefined): n is number => finite(n) && n > 0;
+export const positive = (n: number | null | undefined): n is number => finite(n) && n > 0;
 
 /**
  * The only GPU count a per-GPU metric divides by: a whole, positive number of boards, either
