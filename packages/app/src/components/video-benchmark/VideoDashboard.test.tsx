@@ -21,7 +21,6 @@ import {
   observeRequests,
   render,
   searchParam,
-  select,
   type,
   type FetchRoute,
   type InterceptedRequest,
@@ -129,8 +128,36 @@ const focusFirstControl = (focusable: boolean) => {
 const datum = <T,>(node: Element) => (node as unknown as { __data__: T }).__data__;
 const gpusOf = (node: Element) =>
   datum<{ cell: { point: VideoPoint } }>(node).cell.point.participating;
-const config = () => get<HTMLSelectElement>('[data-testid="video-results-config"]');
-const against = () => get<HTMLSelectElement>('[data-testid="video-results-against"]');
+const config = () => get<HTMLButtonElement>('[data-testid="video-results-config"]');
+const against = () => get<HTMLButtonElement>('[data-testid="video-results-against"]');
+/** A Compare-row picker's value and the label its trigger shows. */
+const valueOf = (picker: HTMLElement) => picker.dataset.value;
+const labelOf = (picker: HTMLElement) => picker.textContent;
+const listed = () => $$('[data-select-option]').map((option) => option.textContent);
+/** Opens a Compare-row picker and picks the option labelled exactly `label`. */
+const pick = async (picker: HTMLElement, label: string) => {
+  click(picker);
+  const option = await eventually(() => {
+    const found = $$('[data-select-option]').find((item) => item.textContent === label);
+    if (!found) throw new Error(`Expected an option labelled ${label}`);
+    return found;
+  });
+  click(option);
+  // The row re-renders with the pick before the next one.
+  const testId = picker.dataset.testid;
+  await eventually(() => expect(labelOf(get(`[data-testid="${testId}"]`))).toBe(label));
+};
+/** The labels a Compare-row picker lists; it closes again after. */
+const optionsOf = async (picker: HTMLElement) => {
+  click(picker);
+  const labels = await eventually(() => {
+    const found = listed();
+    expect(found.length).toBeGreaterThan(0);
+    return found;
+  });
+  click(picker);
+  return labels;
+};
 const stagePill = (side: 'a' | 'b') =>
   get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 const text = (selector: string) => get(selector).textContent ?? '';
@@ -1152,30 +1179,30 @@ describe('VideoGenX Results', () => {
       },
     });
     // The first select picks what plays, and the second follows it.
-    select(await eventually(() => config()), 'H200 · 4 GPU');
+    await pick(await eventually(() => config()), 'H200 · 4 GPU');
     await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('h200'));
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:[^-]+$/u));
-    await eventually(() => expect(against().value).toBe('reference'));
+    await eventually(() => expect(valueOf(against())).toBe('reference'));
     await eventually(() => expect(stagePill('b').textContent).toContain('Diffusers reference'));
     expect(text('[data-testid="video-results-compare"]')).toContain('compare');
     // A click on the playing point keeps the reader's pairing.
-    select(against(), 'H100 · 4 GPU');
+    await pick(against(), 'H100 · 4 GPU');
     click(shape(playing()[0]));
-    const baseline = () => against().selectedOptions[0]?.textContent;
+    const baseline = () => labelOf(against());
     await eventually(() => expect(baseline()).toBe('H100 · 4 GPU'));
     // The baseline the reader picked stays when another deployment plays.
-    select(config(), 'B200 · 4 GPU');
+    await pick(config(), 'B200 · 4 GPU');
     await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('b200'));
     await eventually(() => expect(baseline()).toBe('H100 · 4 GPU'));
-    expect(searchParam('r_vs')).toBe(against().value);
+    expect(searchParam('r_vs')).toBe(valueOf(against()));
     // Playing the baseline itself returns to the default pairing.
-    select(config(), 'H100 · 4 GPU');
-    await eventually(() => expect(against().value).toBe('reference'));
+    await pick(config(), 'H100 · 4 GPU');
+    await eventually(() => expect(valueOf(against())).toBe('reference'));
     expect(searchParam('r_vs')).toBeNull();
     // A lossy config pairs with its lossless twin.
-    select(config(), 'H200 · 4 GPU · FirstBlockCache');
+    await pick(config(), 'H200 · 4 GPU · FirstBlockCache');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:.+-fbc$/u));
-    await eventually(() => expect(against().value).toBe('twin'));
+    await eventually(() => expect(valueOf(against())).toBe('twin'));
     await eventually(() => {
       expect(stagePill('b').textContent).toContain('H200');
       expect(stagePill('b').textContent).toContain('lossless');
@@ -1210,21 +1237,19 @@ describe('VideoGenX Results', () => {
         }
       },
     });
-    await eventually(() =>
-      expect([...config().options].map((option) => option.textContent)).toEqual([
-        'B200 · 4 GPU',
-        'B200 · 4 GPU · FP8',
-        'H200 · 4 GPU',
-        'H200 · 4 GPU · FP8',
-        'H100 · 4 GPU',
-        'H100 · 4 GPU · FP8',
-      ]),
-    );
-    expect([...config().options].map((option) => option.textContent).join('|')).not.toContain(
-      'vLLM-Omni',
-    );
+    await eventually(() => expect(labelOf(config())).toBe('B200 · 4 GPU'));
+    const configs = await optionsOf(config());
+    expect(configs).toEqual([
+      'B200 · 4 GPU',
+      'B200 · 4 GPU · FP8',
+      'H200 · 4 GPU',
+      'H200 · 4 GPU · FP8',
+      'H100 · 4 GPU',
+      'H100 · 4 GPU · FP8',
+    ]);
+    expect(configs.join('|')).not.toContain('vLLM-Omni');
     // Every other drawn deployment can be the baseline, the playing GPU's other precision included.
-    expect([...against().options].map((option) => option.textContent)).toEqual([
+    expect(await optionsOf(against())).toEqual([
       'Diffusers reference',
       'B200 · 4 GPU · FP8',
       'H200 · 4 GPU',
@@ -1233,7 +1258,7 @@ describe('VideoGenX Results', () => {
       'H100 · 4 GPU · FP8',
     ]);
     // FP8 follows the GPU's BF16 engine, and the row names its precision.
-    select(config(), 'B200 · 4 GPU · FP8');
+    await pick(config(), 'B200 · 4 GPU · FP8');
     await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));
   });
 
@@ -1250,12 +1275,8 @@ describe('VideoGenX Results', () => {
     });
     await eventually(() => expect(playing()[0]?.dataset.overlay).toBe('true'));
     // The row names which B200 plays, so it never reads "B200 compare B200 official".
-    await eventually(() =>
-      expect(config().selectedOptions[0]?.textContent).toBe('B200 · 2 GPU · unofficial run'),
-    );
-    await eventually(() =>
-      expect(against().selectedOptions[0]?.textContent).toBe('B200 · 2 GPU official'),
-    );
+    await eventually(() => expect(labelOf(config())).toBe('B200 · 2 GPU · unofficial run'));
+    await eventually(() => expect(labelOf(against())).toBe('B200 · 2 GPU official'));
     await eventually(() =>
       expect(points('[data-clip-role="baseline"]')[0]?.dataset.overlay).toBe('false'),
     );
@@ -1280,16 +1301,16 @@ describe('VideoGenX Results', () => {
       expect(stagePill('a').textContent).toContain('4 GPUs');
       expect(get('b', stagePill('a')).textContent).toBe('B200 · SGLang');
     });
-    await eventually(() => expect(against().selectedOptions[0]?.textContent).toBe('H100 · 4 GPU'));
+    await eventually(() => expect(labelOf(against())).toBe('H100 · 4 GPU'));
     // Both sides can be one hardware: B200's 8 GPUs against its 2.
-    select(against(), 'B200 · 2 GPU');
-    select(config(), 'B200 · 8 GPU');
+    await pick(against(), 'B200 · 2 GPU');
+    await pick(config(), 'B200 · 8 GPU');
     await eventually(() => {
       expect(gpusOf(playing()[0])).toBe(8);
       expect(gpusOf(points('[data-clip-role="baseline"]')[0])).toBe(2);
     });
     // The baseline the reader picked is the one the URL keeps for the new subject.
-    expect(searchParam('r_vs')).toBe(against().value);
+    expect(searchParam('r_vs')).toBe(valueOf(against()));
     const readout = '[data-testid="video-results-readout"]';
     // The readout follows once the held pair lets go.
     await eventually(() =>
@@ -1328,13 +1349,13 @@ describe('VideoGenX Results', () => {
     });
     // B200's clips have no sealed reference, so the stage opens against the other GPU with clips
     // of its GPU count instead of an empty pane, and the link stays as it was.
-    const baseline = () => against().selectedOptions[0]?.textContent;
+    const baseline = () => labelOf(against());
     await eventually(() => expect(baseline()).toBe('H200 · 4 GPU'));
     expect(searchParam('r_vs')).toBeNull();
     // The reference is still one pick away.
-    select(against(), 'Diffusers reference');
+    await pick(against(), 'Diffusers reference');
     await eventually(() => expect(searchParam('r_vs')).toBe('reference'));
-    select(against(), 'H200 · 4 GPU');
+    await pick(against(), 'H200 · 4 GPU');
     await eventually(() =>
       expect(text('[data-testid="video-results-readout-not-valid"]')).toBe(
         'Not valid (H200 · 4 GPU): drum-taps (seed 11): timed_out, 300 s',
