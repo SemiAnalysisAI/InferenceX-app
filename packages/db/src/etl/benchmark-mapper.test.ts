@@ -1264,7 +1264,7 @@ describe('extractPowerAudit', () => {
     const warned = {
       ...fullAudit,
       warnings: ['topology_env_mismatch_warning'],
-      warning_details: ["workflow env expects role GPUs {'agg': 8}, manifest plans {'agg': 4}"],
+      warning_details: ["declared role GPUs {'agg': 8}, manifest plans {'agg': 4}"],
     };
     expect(extractPowerAudit(warned)).toEqual(warned);
   });

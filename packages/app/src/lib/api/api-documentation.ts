@@ -327,7 +327,7 @@ const powerAuditSchema: ApiSchema = {
     warnings: {
       ...arraySchema(stringSchema),
       description:
-        'Producer warning codes that do not withhold power by themselves; power_valid and power_invalid_reasons still carry the verdict. topology_env_mismatch_warning means the workflow’s role GPU counts differed from the srt-slurm manifest placement, which the power measurement follows.',
+        'Producer warning codes that do not withhold power by themselves; power_valid and power_invalid_reasons still carry the verdict. topology_env_mismatch_warning means the job’s declared role GPU counts differed from the srt-slurm manifest placement, and the row took its GPU counts from the placement.',
     },
     warning_details: {
       ...arraySchema(stringSchema),
