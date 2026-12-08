@@ -20,12 +20,12 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { cn } from '@/lib/shared/utils';
 import {
-  compareConfigs,
-  configId,
+  compareOffered,
   defaultPairing,
   mayHaveClips,
   officialCounterpart,
   pairedGroup,
+  pairingValue,
   parseStage,
   phonePairing,
   promptKey,
@@ -40,6 +40,7 @@ import {
   type StagePair,
 } from './clip-stage';
 import { useStageValue } from './use-stage-value';
+import { layoutLabel } from './deployment';
 import { engineLabel } from './engines';
 import { hardwareLabel } from './hardware';
 import type { VideoPoint } from './metrics';
@@ -171,7 +172,7 @@ const STRINGS = {
     schedule: (updates: number, sigmas: number) => `${updates} 次更新 · ${sigmas} 个 sigma 点`,
     referenceNote: '已编码的参考 MP4。PSNR 对比全部解码 RGB 像素和帧，不衡量语义质量。',
     metricsHelp: (touch: boolean) =>
-      `PSNR 使用已封存的 Diffusers 参考配对，比较全部解码 RGB 帧。速度是两个测量单元 p50 之比，出片时间只是当前 prompt 这一次请求的时长。每条视频成本按所选成本档位和记录的 GPU 数量估算参与 GPU 的 TCO；${touch ? '轻点该格的说明按钮' : '悬停该格'}可查看每视频秒成本（按有效输出的实际解码时长分摊）和按分配 GPU 估算的口径。每条视频能耗是所选测量单元的平均值。以无损对照为基准的配对评分仍在计划中，目前还没有评分器计算。`,
+      `PSNR 使用已封存的 Diffusers 参考配对，比较全部解码 RGB 帧。速度是两个测量单元 p50 之比，出片时间只是当前 prompt 这一次请求的时长。每条视频成本按所选成本层级和记录的 GPU 数量估算参与 GPU 的 TCO；${touch ? '轻点该格的说明按钮' : '悬停该格'}可查看每视频秒成本（按有效输出的实际解码时长分摊）和按分配 GPU 估算的口径。每条视频能耗是所选测量单元的平均值。以无损对照为基准的配对评分仍在计划中，目前还没有评分器计算。`,
     gpu: (n: number) => `${n} 张 GPU`,
     official: '官方',
     unofficial: '非官方运行',
@@ -190,10 +191,8 @@ export interface VideoResultsClipsProps {
   points: VideoPoint[];
   /** The deployment the stage opens on per hardware (`stageOpenings`); defaults to `points`. */
   openings?: readonly VideoPoint[];
-  /** Points the chart draws; `r_clip` plays one of them. */
+  /** Points the chart draws; `r_clip` plays one of them, and the Compare row offers each on either side. */
   drawn?: readonly VideoPoint[];
-  /** Each shown precision's own opening per hardware, which the Compare row also offers. */
-  precisionOpenings?: readonly VideoPoint[];
   /** Every deployment of the workload, where a lossy subject finds its lossless twin. */
   deployments?: readonly VideoPoint[];
   /** Each hardware's official stage opening, which a subject from `unofficialRun` falls back to. */
@@ -253,12 +252,6 @@ const GAP = 8;
 const MAX_TILES = 3;
 /** The longest the stage holds the last pair for the next pair's first frames, in ms. */
 const FRAME_WAIT_MS = 800;
-/** What the stage shows: `r_clip`, the pairing choice and `r_prompt`. */
-interface Selection {
-  clip: string | null;
-  against: string | null;
-  prompt: string | null;
-}
 
 /**
  * "FirstBlockCache + Sol-Attn" for a lossy side, so it never reads as its lossless twin, and
@@ -281,7 +274,6 @@ export default function VideoResultsClips({
   points,
   openings,
   drawn = NO_POINTS,
-  precisionOpenings = NO_POINTS,
   deployments = NO_POINTS,
   officialOpenings = NO_POINTS,
   colorFor,
@@ -315,6 +307,14 @@ export default function VideoResultsClips({
   // Callers pick one clip per hardware, which may be a lossy named run's.
   const selected = useMemo(() => points.filter(onRoster), [points]);
   const opening = useMemo(() => (openings ?? points).filter(onRoster), [openings, points]);
+  /** Every deployment either side can play: each opening and each drawn point, once. */
+  const offered = useMemo(
+    () =>
+      [...new Map([...opening, ...drawn].map((p) => [stagePointKey(p), p])).values()].toSorted(
+        compareOffered,
+      ),
+    [opening, drawn],
+  );
   const cache = useRef(new Map<string, ResultsClipSide | null>(Object.entries(initialSides)));
   const [revision, setRevision] = useState(0);
   /** Sources whose last read failed; a source added since is still pending, not missing. */
@@ -347,19 +347,34 @@ export default function VideoResultsClips({
     );
     // A candidate run is read against production on its own GPU.
     const own = subject ? ownLead(subject.point) : null;
-    const options = subject ? stageOptions(subject.point, opening, deployments, own) : [];
+    const options = subject ? stageOptions(subject.point, offered, deployments, own) : [];
     const fallback = subject ? defaultPairing(subject.point, own) : 'reference';
-    /** What plays when the link names no pair: `fallback`, or on a phone another GPU. */
+    // Clips with no sealed reference for any prompt would open beside an empty pane.
+    const unreferenced =
+      subject !== null &&
+      subject.groups.length > 0 &&
+      subject.groups.every((group) => resultsClipReference(group, NO_HIDDEN) === null);
+    /** What plays when the link names no pair: `fallback`, or another GPU on a phone or without a reference. */
     const opened =
-      (phone && subject && fallback === 'reference'
+      (subject && fallback === 'reference' && (phone || unreferenced)
         ? phonePairing(subject.point, options, mayPlay)
         : null) ?? fallback;
+    const named = subject ? pairingValue(value, subject.point, opening, own) : value;
     const option =
-      options.find((item) => item.value === value) ??
+      options.find((item) => item.value === named) ??
       options.find((item) => item.value === opened) ??
       options.find((item) => item.value === fallback) ??
       options[0];
-    return { picked, subject, options, option, fallback, opened, other: option?.point ?? null };
+    return {
+      picked,
+      subject,
+      own,
+      options,
+      option,
+      fallback,
+      opened,
+      other: option?.point ?? null,
+    };
   };
   type Pair = ReturnType<typeof pairFor>;
   const ready = ({ subject, other }: Pair) =>
@@ -383,7 +398,8 @@ export default function VideoResultsClips({
   );
   const nextReady = ready(next);
   // A phone's opening pair is not the link's default, so the URL names it once its clips are
-  // read, and a shared link reopens the same two clips on any screen.
+  // read, and a shared link reopens the same two clips on any screen. A wider screen that opens
+  // on another GPU for want of a reference leaves the link as it is.
   const openedPair =
     against === null &&
     nextReady &&
@@ -445,37 +461,33 @@ export default function VideoResultsClips({
       frameTimers.current.push(setTimeout(settle, FRAME_WAIT_MS));
     }
   }, [nextFramesKey]);
-  // The stage and readout keep the last pair whose reads landed until the next pair's land, as
+  // The stage and readout keep the last pair on screen until the next pair's reads land, as
   // the inference chart keeps its data while it refetches, dimmed by `motion-stale`. They also
   // keep it, undimmed, until the next pair's first frames load. A switch so never blanks the
   // stage or collapses the prompt row above it.
   const shownNext = nextReady && nextFrames.every((url) => settledFrames.has(url));
-  const [held, setHeld] = useState<Selection | null>(null);
+  // The pair itself, not its selection: a workload switch keeps `r_clip` and `r_vs` but draws
+  // other points, so a selection read again against them would name nothing to hold.
+  // Its costs too: after a model or run switch the current projection no longer prices its points.
+  const [held, setHeld] = useState<{
+    pair: Pair;
+    prompt: string | null;
+    costs: Record<string, ResultCell['cost'] | undefined>;
+  } | null>(null);
   // The first ready pair is on screen as soon as it is read, so it is held at once; only a switch
   // away from a held pair waits for frames.
-  if (
-    (nextReady && !held) ||
-    (shownNext &&
-      held &&
-      (held.clip !== stage.clip || held.against !== against || held.prompt !== stage.prompt))
-  )
-    setHeld({ clip: stage.clip, against, prompt: stage.prompt });
-  const heldPair = useMemo(
-    () => (!shownNext && held ? pairFor(held.clip, held.against) : null),
-    [
-      shownNext,
-      held,
-      opening,
-      drawn,
-      revision,
-      failedKeys,
-      unofficialRun,
-      selected,
-      deployments,
-      officialOpenings,
-    ],
-  );
-  const holding = heldPair !== null && ready(heldPair);
+  if ((nextReady && !held) || (shownNext && (held?.pair !== next || held.prompt !== stage.prompt)))
+    setHeld({
+      pair: next,
+      prompt: stage.prompt,
+      costs: Object.fromEntries(
+        [next.subject?.point, next.other].flatMap((p) => (p ? [[p.id, costs?.[p.id]]] : [])),
+      ),
+    });
+  const costOf = (p: VideoPoint) => costs?.[p.id] ?? held?.costs[p.id];
+  // A selection with nothing to play shows that at once instead of holding the last pair.
+  const heldPair = !shownNext && held && next.subject !== null ? held.pair : null;
+  const holding = heldPair !== null;
   // A hold that waited on a read stays dimmed through its first frames, so the last pair never
   // brightens just before the next replaces it.
   const [reading, setReading] = useState(false);
@@ -663,32 +675,39 @@ export default function VideoResultsClips({
             empty: s.noTwin,
           };
   // The Compare row and its pairing follow the reader's pick at once, not the held pair.
-  const configs = compareConfigs(opening, drawn, unofficialRun, precisionOpenings);
   const nextHardware = next.subject?.point.hardwareKey ?? '';
-  const active = next.subject && configId(next.subject.point, unofficialRun);
-  const configLabel = (p: VideoPoint) =>
+  /** "B200 · 4 GPU · FP8": a deployment by its hardware, the GPUs that served and its variant. */
+  const identity = (p: VideoPoint) =>
     [
       hardwareLabel(p.hardwareKey ?? ''),
+      p.participating === null
+        ? ''
+        : layoutLabel({ participating: p.participating, server: null, replicas: null }, locale),
       variantLabel(p),
       unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
     ]
       .filter(Boolean)
       .join(' · ');
-  const pickConfig = (p: VideoPoint) => {
-    track('video_results_compare_selected', {
-      subject: configId(p, unofficialRun),
-      pairing: defaultPairing(p, ownLead(p)),
-    });
-    onSubjectChange(stagePointKey(p));
+  /** Chip Config history draws one deployment's runs, which only their dates tell apart. */
+  const configLabel = (p: VideoPoint) => {
+    const label = identity(p);
+    const date = p.observedAt?.slice(0, 10);
+    return date && offered.some((item) => item !== p && identity(item) === label)
+      ? `${label} · ${date}`
+      : label;
   };
   const optionLabel = (item: StageOption) => {
     if (item.kind === 'reference') return s.referenceShort;
-    if (item.kind === 'twin') return s.twin(hardwareLabel(nextHardware));
-    const name = [hardwareLabel(item.value), item.point && precisionTag(item.point)]
-      .filter(Boolean)
-      .join(' · ');
-    return item.value === nextHardware ? `${name} ${s.official}` : name;
+    if (item.kind === 'twin' || !item.point) return s.twin(hardwareLabel(nextHardware));
+    const name = configLabel(item.point);
+    return item.point === next.own ? `${name} ${s.official}` : name;
   };
+  /** Each side's configuration as the Compare row names it. */
+  const sideNames = {
+    a: point ? configLabel(point) : '',
+    b: other ? configLabel(other) : b.label,
+  };
+  const fit = { maxWidth: stage.view === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay };
   return (
     <section
       id="comparison-clips"
@@ -714,7 +733,9 @@ export default function VideoResultsClips({
           </Button>
         </div>
       )}
-      {subject?.pending ? (
+      {/* Until the cohort and the first pair are read, the stage holds its height instead of
+          saying no clips exist. */}
+      {subject?.pending || (cohortLoading && !point) ? (
         <div className={LEAD_BLOCK}>
           {titleRow}
           <ClipsSkeleton />
@@ -773,9 +794,7 @@ export default function VideoResultsClips({
             {/* Capped like the stage below, so the row starts at the picture's left edge. */}
             <div
               className="mx-auto flex w-full flex-wrap items-center gap-2 max-md:order-1 max-md:flex-nowrap"
-              style={{
-                maxWidth: stage.view === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay,
-              }}
+              style={fit}
               data-testid="video-results-compare"
             >
               <SegmentedToggle
@@ -783,14 +802,16 @@ export default function VideoResultsClips({
                 className="max-md:flex-1"
                 ariaLabel={s.playingConfig}
                 testId="video-results-config"
-                value={active ?? ''}
-                options={configs.map((p) => ({
-                  value: configId(p, unofficialRun),
-                  label: configLabel(p),
-                }))}
+                value={playing ?? ''}
+                options={offered.map((p) => ({ value: stagePointKey(p), label: configLabel(p) }))}
                 onValueChange={(value) => {
-                  const config = configs.find((p) => configId(p, unofficialRun) === value);
-                  if (config) pickConfig(config);
+                  const config = offered.find((p) => stagePointKey(p) === value);
+                  if (!config) return;
+                  track('video_results_compare_selected', {
+                    gpu: config.hardwareKey,
+                    gpu_count: config.participating,
+                  });
+                  onSubjectChange(value);
                 }}
               />
               <span className="shrink-0 text-sm text-muted-foreground">{s.compare}</span>
@@ -810,6 +831,7 @@ export default function VideoResultsClips({
                     track('video_results_against_selected', {
                       against: choice?.kind,
                       gpu: choice?.point?.hardwareKey ?? null,
+                      gpu_count: choice?.point?.participating ?? null,
                     });
                     // Only the default every screen shares stays out of the URL.
                     onAgainstChange(
@@ -842,12 +864,12 @@ export default function VideoResultsClips({
                 onSwappedChange={(swap) => writeStage({ ...parseStage(location.search), swap })}
                 caption={
                   other &&
-                  option?.kind === 'hardware' && (
+                  option?.kind === 'deployment' && (
                     <StageSentence
                       template={s.sentence}
                       sides={[
-                        { ...a, point, cost: costs?.[point.id] },
-                        { ...b, point: other, cost: costs?.[other.id] },
+                        { ...a, point, cost: costOf(point) },
+                        { ...b, point: other, cost: costOf(other) },
                       ]}
                     />
                   )
@@ -878,17 +900,21 @@ export default function VideoResultsClips({
                 kind={option?.kind ?? 'reference'}
                 a={{
                   name: a.label,
+                  label: sideNames.a,
                   pill: a,
                   point,
                   clip: subject?.pending ? undefined : clip,
-                  cost: costs?.[point.id],
+                  cost: costOf(point),
+                  side: subject?.pending ? undefined : subject?.side,
                 }}
                 b={{
                   name: option?.kind === 'twin' ? s.twin(hardwareLabel(hardware)) : b.label,
+                  label: sideNames.b,
                   pill: b,
                   point: other,
                   clip: other && otherSide === undefined ? undefined : otherClip,
-                  cost: other ? costs?.[other.id] : undefined,
+                  cost: other ? costOf(other) : undefined,
+                  side: otherSide,
                 }}
               />
             </div>
@@ -970,13 +996,7 @@ export default function VideoResultsClips({
         (titleRow || !loading) && (
           <div className={LEAD_BLOCK}>
             {titleRow}
-            {/* The stage block leads a phone's page, so it keeps its height while the cohort loads. */}
-            {cohortLoading && <ClipsSkeleton className="md:hidden" />}
-            {!loading && (
-              <p className={cn('text-sm text-muted-foreground', cohortLoading && 'max-md:hidden')}>
-                {s.noPair}
-              </p>
-            )}
+            {!loading && <p className="text-sm text-muted-foreground">{s.noPair}</p>}
           </div>
         )
       )}
@@ -1030,13 +1050,9 @@ function StageSentence({
 }
 
 /** The prompt row, stage and transport, held in place until the first pair's reads land. */
-function ClipsSkeleton({ className }: { className?: string }) {
+function ClipsSkeleton() {
   return (
-    <div
-      aria-hidden="true"
-      className={cn('space-y-3', className)}
-      data-testid="video-results-clips-skeleton"
-    >
+    <div aria-hidden="true" className="space-y-3" data-testid="video-results-clips-skeleton">
       <div className="flex items-start gap-2 max-md:hidden">
         {Array.from({ length: MAX_TILES }, (_, index) => (
           <Skeleton key={index} className="aspect-[1344/768] w-23 shrink-0" />

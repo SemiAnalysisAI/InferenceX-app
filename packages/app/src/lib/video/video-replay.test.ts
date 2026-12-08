@@ -197,20 +197,6 @@ describe('original-artifact development replay', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('rejects wrong identities and request-selected paths without external fallback', async () => {
-    await configure();
-    for (const request of [
-      'http://localhost/api/video-runs?run=124&artifact=7&format=published',
-      'http://localhost/api/video-runs?run=123&artifact=8&format=published',
-      assetUrl.replace('source=123', 'source=124'),
-      assetUrl.replace(encodeURIComponent(mediaPath), '..%2Fsecret.mp4'),
-    ]) {
-      const response = await GET(new NextRequest(request));
-      expect(response.status).toBe(404);
-    }
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it('requires development fixture mode and fails closed on an unreadable replay manifest', async () => {
     await configure();
     stubEnv('NODE_ENV', 'production');

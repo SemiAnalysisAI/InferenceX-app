@@ -232,6 +232,17 @@ export const QUOTES: Quote[] = [
     link: 'https://www.linkedin.com/in/mingyi-lu/',
   },
   {
+    text: 'The world needs an open-source inference engine that no single company controls, and that is TokenSpeed. InferenceX publicly runs TokenSpeed on NVIDIA and AMD hardware, achieving state-of-the-art performance across many different hardware.',
+    textZh:
+      '世界需要一个不受任何单一公司控制的开源推理引擎，而 TokenSpeed 正是这样的引擎。InferenceX 在 NVIDIA 和 AMD 硬件上公开运行 TokenSpeed，在多种不同硬件上均实现了业界领先的性能。',
+    name: 'Yineng Zhang',
+    title: 'Co-Creator of TokenSpeed, LightSeek Foundation',
+    titleZh: 'TokenSpeed 联合创建者，LightSeek Foundation',
+    org: 'TokenSpeed',
+    logo: 'tokenspeed.svg',
+    link: 'https://github.com/lightseekorg/tokenspeed',
+  },
+  {
     text: "InferenceX™ ensembles precisely that — open, reproducible benchmarks that are continuously updated as xPU accelerators (GPUs/TPUs/LPUs), memory, storage, and software stacks evolve. I'm excited to see the InferenceX benchmarking roadmap include agentic coding workloads that stress CPU KV Cache offloading & soon NVMe KV Cache offloading from xPUs. As WEKA helps scale the Memory Wall by building the KV Cache infrastructure that feeds these xPUs, having this level of visibility into inference performance helps the entire ecosystem make smarter decisions about where to invest.",
     textZh:
       'InferenceX™ 恰好体现了这一点——开放、可复现的基准测试，随着 xPU 加速器（GPU/TPU/LPU）、内存、存储和软件栈的演进而持续更新。我很高兴看到 InferenceX 基准测试路线图纳入了会给 CPU KV Cache 卸载带来压力、并很快也会给 NVMe KV Cache 卸载带来压力的智能体编程工作负载。WEKA 通过构建为这些 xPU 供给的 KV Cache 基础设施来帮助突破内存墙，拥有这种对推理性能的深度可见性有助于整个生态做出更明智的投资决策。',
@@ -649,6 +660,7 @@ export const CAROUSEL_ORGS = [
   'PyTorch Foundation',
   'CoreWeave',
   'SGLang',
+  'TokenSpeed',
   'WEKA',
   'Stanford',
   'Hugging Face',

@@ -1,653 +1,877 @@
 # VideoGenX results (/vgx)
 
-`VideoDashboard` renders the same shared results view at `/vgx` and `/zh/vgx`.
-It preserves the existing feature gate, route registry, published History reader,
-and sealed media loader. All visible copy lives in component-local `STRINGS`.
+`VideoDashboard` renders the feature-gated `/vgx` and `/zh/vgx`; all copy lives in component-local `STRINGS`. Storage, publication and renditions are in [video-history.md](./video-history.md); the quality argument is in [videogenx-quality-guide.md](./videogenx-quality-guide.md).
 
 ## Selection and evidence
 
-Stored Blob indexes and matching publication approvals →
-`GET /api/video-runs?format=history` → `videoPoints` →
-`resultProjection`. Reads fetch at most five pages in one request
-(`page=1&pages=5`) plus the latest source of every deployment older than those pages; the view API reports pagination coverage. History retains unapproved stored sources; `videoPoints` admits only
-entries with an approval receipt matching their original source and checkout.
-Approval is separate from full-sweep or release qualification. The browser never
-publishes a run or generates a clip. The read-only
-`GET /api/v1/views/video?view=overview` returns the same selectors and calculations.
-It is the API's only view.
+### Read path
 
-Comparisons require one complete canonical workload identity, C1, exactly 20
-scheduled clips and at least ten valid samples on every hardware. Model revision,
-all generation settings, prompts, seeds and measurement semantics remain in the
-identity. The default selects the cohort covering the most target hardware.
-Smoke, incomplete and unmatched evidence stays out of the comparison. MI355X is
-listed before its first matched run, without invented results. GB200, H200, H100,
-B300, A100, RTX 5090 and RTX 4090 join the roster when qualified approved evidence
-or the exact named diagnostic run is available, with the same workload and sample requirements. Its label and costs use the hardware registry. These are
-comparison targets, not claims that all models run on all hardware.
+- One read of five History pages (`pages=5`, more is a 400) plus each deployment's older latest source feeds `videoPoints` → `resultProjection` ([Read path](./video-history.md#read-path)).
+- `videoPoints` keeps only approved entries, so an unapproved source never becomes an official cell; it charts only as a named-run overlay.
+- The browser keeps that one read and rederives on URL change; later pages feed repeatability only.
+- `GET /api/v1/views/video` runs the same projection and reports `coverage`. `view=overview` (default) returns the chart, table and detail cells; `view=scaling`, `view=engines`, `view=repeatability` and `view=detail` (with `r_point`) return the Scaling table, the Engines table, repeatability and deployment detail through the helpers the page calls. Only `view=repeatability` also reads the later pages.
+- No URL can publish, write storage or start GPU work.
 
-Latest observations are selected separately by workload, hardware, deployment
-and runtime: the engine plus the optimizations its run configuration declares
-(`configuration.optimizations`). Both come from recorded configuration. Missing metadata
-is not filled from a runtime SHA or hardware name. A cell published before server
-layouts were recorded cannot be told apart from a recorded layout at the same GPU
-count, so a newer cell with the same hardware, runtime, GPU count and concurrency supersedes
-it; older runs selected through Run context still show it. The overview includes all
-GPU counts for the same workload, with no GPU-count selector. Workload-mix rows preserve each
-cohort separately rather than averaging across resolutions, durations or modes.
+### Admission and latest cell
 
-`r_*` URL parameters record filters, hidden hardware, the X and Y metrics (`r_x`, `r_y`),
-Optimal only (`r_optimal`), the open deployment
-(`r_point`), deadline and cost tier. The clip stage's
-`r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap` and `r_sheet`, and the chart's Log Scale and High
-Contrast switches (`r_log`, `r_hc`, as the inference page's `i_log` and `i_hc`), stay in the page URL and are not API
-parameters; the overview API rejects them as unknown.
-The retired `r_gpus` and `r_basis` parameters are accepted but ignored by the
-UI and overview API: all GPU counts and participating GPUs
-are fixed. The removed profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`
-and `r_utilization` are accepted and ignored the same way. New share/export URLs omit these keys and every parameter at its default. Both GPU cost bases
-remain available as evidence, not selectable chart settings.
-`r_workload` is a model slug such as `minimax-h3`, which selects that model's best-covered
-workload under any filter. Any other workload uses a compact source point identifier, and
-old links with one still resolve. The overview API names every workload by its compact key from
-`options.workloads` and carries its canonical identity once, as `options.workloads[].identity`; its
-`workloadMix` holds only the other workloads' cells. Share includes the `r_`
-registry scope. `?unofficialrun=<id>` (the key matches in any case, so the PR visualizer's
-`?unofficialRun=` link works) reads only that run through
-`namedRunPoints`. A stored run keeps its actual approval status. A run absent from
-the History pages is read live from its GitHub artifacts through
-`/api/video-runs?run=<id>&format=live`: the newest attempt of each native
-`h3-results` configuration, JSON documents only, fetched by explicit byte ranges and
-verified against `SHA256SUMS` and the manifest identity. Its entries are unapproved,
-have no `publishedAt` and no media, so the clip panel shows nothing for them and the
-banner says the run is unpublished. While selected, that run
-appears only in `overlayCells`, even if approved; it
-leaves official cells and workload mix. `overlayCells` retains all
-matching GPU counts for the chart and deployment detail. Clearing the selection cannot promote an
-unapproved source. Dismissal clears a workload selection absent from the approved
-choices and preserves valid approved selections. A link that names a run but no `r_workload` opens the page on
-the workload that run measured when the run has no cell in the default one, once per run and written to
-`r_workload` like a manual pick (`VideoDashboard.tsx`); the overview API keeps the default workload. All comparison filters and sample requirements still apply.
-Unknown runs and runs without readable native artifacts remain unavailable: a failed live
-read shows the failed-read notice with its retry, and the overview API answers with the source
-status. The URL cannot trigger publication, storage writes or GPU work.
+- `qualifies` needs a complete run at concurrency 1, exactly 20 scheduled clips, at least 10 valid clips, a recorded workload key and `RESULTS_HARDWARE`.
+- The identity holds model revision, generation settings, prompts, seeds and measurement semantics, so cells differing in any never compare.
+- MI355X is listed before its first matched run; other hardware appears only with qualified data.
+- Missing metadata is never filled from a runtime SHA or hardware name.
+- `latest` (`results.ts`) groups cells by workload, then `latestVideoCells` keeps the newest per hardware, deployment and concurrency.
+  - Deployment = runtime (engine, declared optimizations, precision) plus GPU count, TP and Ulysses.
+  - A cell without a recorded layout yields to a newer one with the same runtime, GPU count and concurrency, since the two are indistinguishable. Selecting an older run still shows it.
 
-Approved evidence determines the preferred cohort. A workload available only in
-the named run requires explicit selection, or becomes the fallback when no approved
-cohort matches. The browser retains one bounded History read and rederives both
-lists when the URL changes.
-The overview API returns JSON by default. `format=csv` downloads the same selected official and named cells with exact source/workload/run/artifact identities, approval state, units and both GPU cost bases. `duration_s` retains the requested plan duration; `video_seconds_per_s` reports validated decoded output seconds per wall second. Missing values remain empty cells; CSV is private and no-store.
+### Workloads
 
-The Workload menu shows compact summaries derived from recorded model and generation
-metadata. Its existing help control shows the full source label, exact source
-point ID. Matching summaries get distinct source-ID suffixes. This is presentation
-only; query IDs and API projection values remain unchanged.
+- A workload is its menu summary (model, resolution, clip length, fps, steps, mode); identities it cannot tell apart are versions.
+- The run in view picks the version, so two versions never share a chart, Chip config history or clip pair.
+- A point ID of any version selects the workload. `r_date` and `r_run` then pick the run, defaulting to the latest run and so the newest version.
+- The default workload covers the most hardware among approved cells; when no approved cell matches, the named run's cells decide.
+- Picking a workload resets run, date, point, Chip configs, engine and filters, which belong to the old workload.
 
-## X-axis metric
+### Results URL keys
 
-Chart config's X-axis metric (`r_x`) is median latency per clip (`p50`, default) or GPUs
-per deployment (`gpus`). A deployment records 20 clips at concurrency 1, too few for a
-tail percentile, so the dashboard shows the median and the per-clip range instead of P90 or
-P95. An old `r_x=p90` link opens on the median. The GPU axis plots participating
-GPUs on a log scale, ticked at the measured counts. A GPU count describes a deployment
-rather than measuring it, so its registry entry sets `rankOn: 'p50'`: each series keeps
-its median-latency frontier, and Optimal only and the Best engine match the median-latency
-view. A deployment without a recorded GPU count cannot be placed on that axis, so it does
-not rank there either. Point labels name GPU counts, so that axis hides them. Its hover
-card shows median latency in place of the GPU count already in the summary, and the
-details panel lists the median latency. Chip config history fixes every deployment's
-GPU count, so it offers only the latency axis and plots median latency while
-`r_x=gpus` stays in the URL. Quality loss against lossless output (LPIPS) and peak GPU
-memory appear under "Not measured yet" and cannot be selected until that data exists.
-Named-run overlays use the same series and axes.
+- `r_workload`: a model slug (`minimax-h3`, its best-covered approved workload) or a source point ID.
+- `r_model`, `r_resolution`, `r_duration`, `r_mode`, `r_steps` still filter workloads and cells; no control writes them.
+- Accepted and ignored: `r_gpus` and `r_basis` (every GPU count shows; cost uses participating GPUs), `r_compare`, and the profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization`.
+- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_sheet`, `r_log`, `r_hc` ([Stage URL keys](#stage-url-keys)).
+- `resultsSearch` drops ignored keys and defaults from URL writes and API/CSV links.
+- Share copies the address bar's `v_` and `r_` keys (`shareParamScopes`), not `resultsSearch`, so a link shared before any URL write keeps retired keys.
 
-中文：图表配置中的 X 轴指标（`r_x`）可选单条视频中位延迟（`p50`，默认）或每个部署的 GPU 数（`gpus`）。每个部署只在并发 1 下记录 20 条视频，样本太少，无法估计尾部分位数，因此仪表板显示中位延迟和单条视频的延迟范围，不显示 P90 或 P95。旧的 `r_x=p90` 链接会打开中位延迟视图。GPU 坐标轴按对数刻度绘制参与计算的 GPU 数，刻度只标在实测的数量上。GPU 数是部署的属性而不是测量值，因此注册表为它设置 `rankOn: 'p50'`：每组曲线沿用中位延迟下的 Pareto 前沿，「仅最优」和「最优」引擎与中位延迟视图一致。未记录 GPU 数的部署无法放到该坐标轴上，因此也不参与该坐标轴上的排名。数据点标签本来就写着 GPU 数，所以该坐标轴不显示标签；悬停卡片改为显示中位延迟，详情面板列出中位延迟。芯片配置历史中每个部署的 GPU 数固定不变，因此只提供延迟坐标轴并绘制中位延迟，URL 中仍保留 `r_x=gpus`。相对无损输出的质量损失（LPIPS）和 GPU 峰值显存列在“尚未测量”下，有数据之前不能选择。叠加运行使用同一套曲线和坐标轴。
+### Named run
+
+- `?unofficialrun=<id>` reads only that run. The UI matches the key in any case; the API takes `unofficialrun` or `unofficialruns`, not both.
+- A run outside the History read is read live (`format=live`): unapproved, no `publishedAt`, no media.
+  - It reads the newest attempt of each native `h3-results` configuration and range-reads only JSON documents and `SHA256SUMS`.
+  - It verifies them against `SHA256SUMS` and the manifest identity (`video-live-run.ts`).
+  - Its clips show PSNR or the unscored reason over an empty tile, and the banner says the run is unpublished.
+- While selected it appears only in `overlayCells`, even if approved, and compares only with its own workload version.
+  - It is excluded from `cells` and `workloadMix` (`resultProjection` filters out its `runId`), and `overlayCells` keeps every matching GPU count.
+- Its cells must pass `qualifies` and the workload filters, like official cells.
+- With no `r_workload` and no cell in the default workload, the page opens once per run on the run's best-covered workload and writes `r_workload`. The API keeps the default.
+- Dismissal clears `r_workload` when no approved cell has it, so it never promotes an unapproved source.
+- A failed live read shows the failed-read notice with Retry; the API returns the source status.
+
+### API responses
+
+- JSON is the default; `format=csv` exports `cells` and `overlayCells` with identities, approval and both GPU cost bases.
+- Both formats are `private, no-store`; a missing value is an empty CSV cell.
+- Every API `workloadKey` (cells, `chipConfigs`, top level) is the workload's compact `options.workloads` key. /vgx keeps canonical keys because cell metadata and clip pairing read them.
+- `options.workloads` has one entry per workload at the version in view (the selected one's, else its newest) and carries its canonical `identity` once.
+- `workloadMix` holds the other workloads at their newest version, one cohort each, never averaged across resolutions, durations or modes.
+- CSV `duration_s` is the requested plan duration; `video_seconds_per_s` is validated decoded output seconds per wall second.
+- `client_min_s`/`client_max_s` (JSON `deliveryMin`/`deliveryMax`) are the fastest and slowest valid clip; no tail percentile is exported.
 
 ## Precision
 
-Precision follows AgentX's precision control. Each cell's weight precision comes from the
-`precision` field of its InferenceX `aggregate.json`, sealed in the bundle; runs recorded before
-the field served BF16 and read as BF16 (`precision.ts`). Benchmark config's Precision control is
-the shared `PrecisionSelector`, and `r_prec` holds an explicit pick as AgentX's `i_prec` does. With
-no pick, `resolveEffectivePrecisions` shows BF16, the Diffusers reference's precision, plus the
-precisions of a `?unofficialrun=` run's cells, so an FP8 named run still overlays. Precision
-narrows the selected workload's cells, runs, chip configs and workload mix, never which workload
-is selected. A precision other than BF16 joins the runtime key (`vllm-omni@fp8`), so FP8 and BF16
-cells of one deployment never replace each other and an FP8 cell with a lossy optimization pairs
-only with an FP8 twin that has none; BF16 keys stay as they were, so shared Chip config links
-resolve. Best ranks the engines within each shown precision, never across precisions, so FP8
-points never decide the BF16 winner. A GPU never shows two engines: the BF16 winner (else the first
-shown precision's) sets that GPU's engine, and every other precision draws that engine's own best
-line, or none. A hardware with
-BF16 cells takes its lead for cards and clips from them (`leadCell`), however fast its FP8 cells
-are. Once two precisions are shown, each takes the next point shape (`getShapeKeyForPrecision`),
-a Precisions key appears under the legend, and pills and hover cards
-name the precision ("B200 FP8 (vLLM-Omni)"); a non-BF16 precision is also named alone. The clip
-stage, readout, Chip config options and deployment detail name a non-BF16 precision ("FP8") beside
-its layout. FP8 is a precision tier, not a lossy optimization: FP8 lines are solid and have their
-own Best, and the two tiers never merge into one curve. The quality method's reference PSNR range
-and Show me use only lossless BF16 leads, because an FP8 clip's gap to the BF16 reference also holds
-its quantization. The overview API returns the resolved list in `params.precisions`, the workload's
-precisions in `options.precisions`, and each cell's `metadata.precision`; the CSV has a `precision`
-column.
+- Precision comes from the sealed `aggregate.json`; older cells read as BF16.
+- `r_prec` holds only an explicit pick. The default is BF16 plus the named run's precisions, so an FP8 named run still overlays.
+- The default comes from AgentX's shared `resolveEffectivePrecisions`, so a change there also moves /vgx.
+- Precision narrows cells, runs, Chip configs and workload mix, never the selected workload.
+- Non-BF16 joins the runtime key (`vllm-omni@fp8`), so FP8 never replaces BF16. BF16 keys stay bare, so old Chip config links resolve.
+- A lossy cell pairs only with a lossless twin of the same precision (`losslessTwin`), so an FP8 lossy line never compares with a BF16 cell.
+- FP8 is a tier, not a lossy optimization: Best ranks within each precision, so FP8 never decides the BF16 winner.
+- Each GPU shows one engine per run channel: the BF16 winner's, else the first shown precision's. Other precisions draw that engine's best line, or none.
+- `leadCell` prefers BF16 cells, however fast FP8 is.
+- FP8 leads stay out of the reference PSNR range and Show me ([How we score quality](#how-we-score-quality)).
+- API: `params.precisions` is the resolved shown list, `options.precisions` the workload's available precisions, `metadata.precision` each cell's; CSV has a `precision` column.
 
-中文：精度沿用 AgentX 的精度控件。每个数据点的权重精度取自 InferenceX `aggregate.json`（已封存在结果包中）的 `precision` 字段；该字段出现之前记录的运行都使用 BF16，按 BF16 处理（`precision.ts`）。基准测试配置中的“精度”控件是共享的 `PrecisionSelector`，`r_prec` 与 AgentX 的 `i_prec` 一样只记录明确的选择。未选择时，`resolveEffectivePrecisions` 显示 BF16（Diffusers 参考视频的精度），再加上 `?unofficialrun=` 运行数据点的精度，因此 FP8 的指定运行仍会叠加显示。精度只筛选所选工作负载的数据点、运行、芯片配置和工作负载构成，不改变所选的工作负载。BF16 以外的精度会写入 runtime 键（`vllm-omni@fp8`），因此同一部署的 FP8 与 BF16 数据点互不覆盖，带有损优化的 FP8 数据点也只与不带有损优化的 FP8 对照配对；BF16 的键保持不变，已分享的芯片配置链接仍可解析。「最优」在每种已显示精度内分别评选引擎，不跨精度比较，FP8 数据点不会决定 BF16 的胜者。同一 GPU 不会出现两个引擎：BF16 的胜者（没有 BF16 时为第一种已显示精度的胜者）决定该 GPU 的引擎，其他精度只画该引擎自己的最优曲线，没有则不画。有 BF16 数据点的硬件，卡片和视频的代表部署取自 BF16 数据点（`leadCell`），无论 FP8 数据点多快。显示两种及以上精度时，每种精度依次使用下一个点形（`getShapeKeyForPrecision`），图例下方出现精度说明，系列标签和悬停卡片写明精度（如 “B200 FP8 (vLLM-Omni)”）；只显示一种非 BF16 精度时同样写明。对比区、读数区、芯片配置选项和部署详情会在布局旁写明非 BF16 精度（“FP8”）。FP8 是一个精度档，不是有损优化：FP8 曲线为实线，单独评选「最优」，两个精度档不会并入同一条曲线。质量评分方法中的参考 PSNR 范围和“播放示例”只使用无损的 BF16 代表部署，因为 FP8 视频与 BF16 参考视频的差距还包含量化误差。overview API 在 `params.precisions` 返回解析后的精度列表，在 `options.precisions` 返回该工作负载已有的精度，每个数据点带有 `metadata.precision`；CSV 增加 `precision` 列。
+## Chart
 
-## Layout
+### Chart controls
 
-The page follows the inference and AgentX two-level layout. The overview has five parts:
+- Model names and logos come from `models.ts`; an unlisted model shows its Hugging Face ID.
+- `results-chart.ts` registers each X and Y metric with its label, unit and better direction.
+- `r_y` is `usdPerClip` (default), `usdPerVideoSecond`, `videoSecondsPerDollar`, `videosPerGpuHour` or `kjPerClip`; any other value opens on `usdPerClip`.
+- Engine (`r_engine`) picks Best (default) or one engine. It shows with two engines or while `r_engine` is set, so a link can return to Best.
+- Compare history: Chip config (`r_configs`, at most 4) and an optional `r_from` / `r_to` range.
+  - The chart plots every run of each pick in time order, plus the named run's match; nothing is dominated.
+  - The clips and cost caption keep the selected run.
+- Run context (`r_date`, `r_run`): each official deployment shows its latest run on or before the selected one.
+- CSV export is the overview API's `format=csv` for the page's `r_*` state, so CSV and API share one selection.
+- The page has no deadline input; the API still returns `deadlineAttainment` and `deadlineGoodput` at `r_deadline` (default 120 s).
 
-1. The header card (`DashboardSectionHeader` with the page title, cohort help and Share)
-   holds one line naming the fixed model, workload and engine, and `ControlPanel`s for
-   Chart config (X and Y metrics), Compare history and Run
-   context, in the inference card's rows. The Model picker and the chart heading
-   take a model's name and logo from its `models.ts` entry; an unlisted model shows its
-   Hugging Face ID. Compare history's Chip Config
-   picks up to four deployments and an optional date range; the chart then plots each one's
-   runs in time order, labelled by run date, plus a named overlay run's matching
-   deployment as its own series, while the clips and cost caption keep
-   the selected run. Run context reuses the inference run date
-   picker and Run select: each official deployment shows its latest run on or before the
-   selected run, and the run link opens its GitHub Actions run. Model and workload
-   have no selectors while one cohort is published; a shared `r_workload` link still
-   selects its workload. The replay label appears only when fixture
-   replay is active.
-2. The chart card is a `ChartSection` with the shared chart buttons (PNG export, CSV of
-   the overview API's `format=csv`, legend toggle and zoom reset). Beside them, the inference
-   card's Chart/Table toggle swaps the plot for `VideoResultsTable`: the shared `DataTable` with
-   one row per plotted deployment, a named run's included, in the chart's values and wording,
-   each opening its telemetry. PNG export and zoom reset are off in the Table view. The chart title sits in
-   the chart caption so PNG exports carry it. The chart plots every measured deployment
-   of the selected workload. X is a latency per clip or GPUs per deployment, described
-   in X-axis metric; when every plotted deployment generates clips of one length and
-   frame rate, a latency axis title names both. Y is video-seconds
-   per $1 TCO (default), videos per GPU-hour or GPU kJ per valid clip.
-   `results-chart.ts` registers each metric with its label, unit and better direction.
-   Each hardware, runtime and run channel is one series with its own Pareto frontier;
-   Optimal only hides dominated deployments. By default each hardware plots one
-   lossless series per shown precision, the one with the largest frontier area (`frontierArea`, the
-   hypervolume rule of the inference best series per SKU); a named run ranks on its own.
-   Chart config's Engine control, shown when the cohort has two engines, picks Best
-   (default) or one engine. `r_compare`, which once drew every engine, is accepted and ignored. `optimizations.ts` classifies declared optimizations;
-   an unknown key counts as lossy, and a lossy series never ranks. The legend's Lossy
-   optimizations switch, shown when such series exist, adds them as dashed lines listed
-   below the legend, such as "H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)".
-   Lossy lines show only for the engine the GPU draws, so they never add a second engine;
-   each brings its lossless twin's line:
-   `losslessTwin` (`deployment.ts`) pairs a lossy cell only with a lossless cell of the
-   same run, hardware, engine, GPU count and server layout, preferring the same
-   concurrency. A twin line is drawn as the comparison, so it never leads cards or clips.
-   Under the lossy lines, a note says lossy configs trade some quality for speed and that
-   scoring each one against its own lossless run is planned. Its See what
-   changes action (`seeChangesPair`, `quality-method.ts`) plays a drawn lossy cell against
-   its lossless twin in Wipe and reveals the stage as Compare below does. The named run's lossy cells
-   come first and pair only within that run; then B200 and the roster, and each hardware's
-   lossy lead. The action is absent unless both cells may have clips. Production has no
-   lossy cells today, so the note and action are verified on fixtures.
-   No control puts two serving engines on one GPU: Best, the Engine control, lossy lines
-   and the Compare row all keep one engine per GPU, and Chip config disables another
-   engine's configs on a GPU that already has one picked (`oneEnginePerGpu`). Legend
-   entries name each GPU's lossless engines, such as "H100 (SGLang)". Lossy deployments
-   never lead a hardware in cards, clips or evidence comparisons. The sidebar legend toggles hardware,
-   greys out roster hardware without a matched run, holds the Log Scale switch (a log Y axis), the deployment-label switch
-   and a Reset filter action. High Contrast, under the legend's Advanced controls, recolours the
-   hardware as it does on the inference chart. With a mouse, resting on a legend row dims the other hardware's
-   lines, points and pills, as on the inference chart. A row's table icon, the inference
-   legend's, lists that hardware's deployments in a dialog with the Table view's table. Under the chart, a `ResultContext` footer like the
-   inference one selects the cost tier, states the fixed participating-GPU basis, names the
-   update date and source, lists each plotted hardware's TCO $/chip/hr rate in a
-   `TcoPriceTable` and links the price source. Hovering a point shows the shared
-   compact hover card (`chartHoverCard`): hardware and engine, both axis values, GPUs,
-   deployment and concurrency. A stored point's card leads with its poster for the stage's
-   prompt. When the stage has not read that point's clips yet, the card keeps the frame's box,
-   pulsing like `Skeleton`, and resting on the point for 250 ms starts the same read a click would make; the poster
-   fills the box when the read lands, and the box closes when the point has no poster or the read fails; a click reads it again. Resting
-   on another point aborts the read, which never counts as the stage loading. Points of a
-   live named run carry no media, so their card shows text only. Clicking a point opens the shared point details panel
-   (`ChartPointDetails`): date, both axis values, energy, power and power limit first, then
-   concurrency, participating and allocated GPUs, valid clips, deployment, each latency not
-   on the X axis, cost and runtime. Unofficial points carry the run marker in
-   both. The run link and View telemetry share the panel's fixed action row, so both stay
-   visible without scrolling; View telemetry opens the deployment detail. The same click plays that
-   deployment's clips on the stage below (`r_clip`), and the panel's Compare below action
-   reveals the stage: once every read the stage needs has landed, so a prompt row arriving
-   with a read cannot push it away, it scrolls the stage and its transport into view with
-   `scrollIntoView({ block: 'nearest' })` and focuses the stage; the click alone
-   never scrolls the page. Only stored cells (`publishedAt` set) may have clips. Points of a
-   live named run draw hollow, and a click on one only pins its details; a stored cell
-   without clips still shows the stage's empty state. The points the stage's two sides play
-   carry Playing and Baseline badges. Until the reader first picks a clip (a point, the
-   Compare row, Compare below or See what changes), every other stored point pulses with a
-   ring spreading in its series colour; under `prefers-reduced-motion` the ring stays still.
-   The ring lives inside its point, so redraws on hover and zoom do not restart it, and the
-   PNG export leaves it out. Points and lines glide to new data over 300 ms, as on the
-   inference scatter chart, and jump under `prefers-reduced-motion`; the badges, series pills
-   and labels are redrawn on every frame of the glide, so they stay on their points. While
-   the cohort loads, the chart card shows the inference page's `ChartCardSkeleton` at the plot's height instead of an empty chart,
-   and the loading status is announced to screen readers only; a reload with points on the
-   plot dims the chart card with `motion-stale`. The badges and hollow points are a custom layer
-   that reads the selection from a ref and redraws through the `D3ChartHandle`; the
-   selection never reaches the plot's data, layers, tooltip or scale configs, because a new
-   one rebuilds the plot and closes the panel the click just pinned. The same layer names
-   each drawn series with the inference chart's line label (`renderLineLabels`): the vendor
-   logo and the legend's wording ("B200 (SGLang)") on the series colour, a lossy series with
-   a dashed outline, the named overlay run in `overlayRunColor`. The shared layout keeps the
-   labels off each other, the badges and the shown point labels; they stay inside the plot,
-   follow zoom and pan, and appear in the PNG export. A plot narrower than 480 px names only the focus
-   overlay lines, so a phone is not covered in unofficial pills. With deployment
-   labels on, GPU-count labels show only on the focus series: the playing, baseline and
-   hovered ones; a label is shifted inside the plot edge and skipped when it would overprint
-   another. Chart lines, points, legend, pills and the stage, compare row and readout dots use
-   the site hardware palette (`useThemeColors`), as the inference chart does. The representative
-   deployments table and its deadline input have been removed; the overview API
-   retains representative cells and deadline calculations for data consumers.
-3. The clip comparison card described in Synchronized clips.
-4. A How to read these results card, always open from 768 px and one closed disclosure row
-   on a phone. How to read lists the measurements not yet collected. No placeholder chart,
-   illustrative value or uncalibrated rating schema is shipped.
+### X-axis metric
 
-`r_point` opens one deployment detail. Opening pushes a history entry marked in
-`history.state` through the `client-navigation` helpers, so the in-page Back button
-pops that entry even after reload or Forward. Browser Back also returns to the
-overview at its previous scroll position. The overview stays mounted but hidden
-under React `Activity`, so clip media, the selected clip group
-and chart state survive the visit. An unknown, filtered or hidden `r_point` falls
-back to the overview. Once results load, the URL drops that key, so showing the
-hardware again or Share cannot reopen it. Overlay deployments open the same way.
+- `r_x` is `p50` (default) or `gpus`; other values, including old `p90`, open on `p50`.
+- 20 clips are too few for a tail percentile, so there is no P90 or P95.
+- `gpus` plots participating GPUs on a log scale, ticked at measured counts. Point labels are hidden because they name GPU counts.
+- `gpus` sets `rankOn: 'p50'` because a GPU count describes a deployment, so frontiers and Best match the median view.
+- A cell without a recorded GPU count is neither placed nor ranked on the `gpus` axis, so it cannot dominate a sibling and then vanish.
+- Chip config history fixes each deployment's GPU count, so it offers and plots only `p50` (`plottedXMetric`) while `r_x=gpus` stays in the URL.
 
-The detail header (`DashboardSectionHeader` with Share) names hardware, model, engine,
-run date and any overlay run ID. Buttons switch between the measured deployments of that
-hardware; dashed boxes mark GPU counts without a measurement. A spec grid lists GPUs, concurrency, engine,
-runtime, workload, valid clips, power evidence and the hourly GPU rate. Three tabs
-hold the evidence:
+### Series and lossy lines
 
-| Tab       | Contents                                                                                                                                                                                                          |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telemetry | Per-clip latency histogram with its range and median, deadline attainment, GPU board power trace, energy per clip and frame, throughput, both cost bases, warmup and failure categories, GPU memory when recorded |
-| Validity  | Workload and manifest hashes, sealed validation, completion counts, power validity and the link to per-clip PSNR                                                                                                  |
-| Sources   | Model, workload, runtime, run, artifact, observation and approval identities                                                                                                                                      |
+- Each hardware, runtime and run channel is one series with its own Pareto frontier, so Optimal only never lets one runtime hide another.
+- By default each hardware draws one lossless series per shown precision, the largest `frontierArea`. A named run ranks on its own.
+- One engine per GPU: Best, Engine, lossy lines and the Compare row each keep one. Chip config disables a second engine on a picked GPU (`oneEnginePerGpu`).
+- `optimizations.ts` counts an unknown optimization key as lossy, so an unreviewed optimization never competes for Best.
+- Lossy series never rank and never lead a hardware in cards, clips or comparisons.
+- `r_lossy=1` adds dashed lossy lines for the GPU's drawn engine, each with its lossless twin as a non-leading comparison line.
+- `losslessTwin` matches run, hardware, engine, precision, workload, GPU count and server layout.
+  - It prefers the same concurrency, then a twin whose optimizations the lossy cell also declares.
+- See what changes (`seeChangesPair`, `quality-method.ts`) plays a lossy cell against its twin in Wipe, then reveals the stage like Compare above.
+  - It prefers the named run's lossy cells, so an overlay pairs within its run; then `SUBJECT_ORDER` (B200 first) and each hardware's lossy lead.
+  - It is absent unless both cells may have clips.
+- Production has no lossy cells yet, so the lossy note and See what changes are verified on fixtures only.
 
-A technical validity check does not imply quality acceptance or release qualification.
-A median from a native harness is not relabeled client latency. Power invalidation is
-propagated; power and energy stay null when it fails. GPU-board energy excludes host,
-chassis and facility energy.
+### Points and selection
 
-The power trace is not part of History (see [Video History](./video-history.md)): the detail
-view reads it from the deployment's artifact when it opens (`use-power-trace.ts`; `format=published`,
-or `format=live` for an unstored named run), holds the chart's space with a `Skeleton` meanwhile,
-and skips the read when History records zero valid samples.
+- Only stored cells (`publishedAt` set) may have clips. A live named run's points draw hollow, and a click only pins details.
+- A stored cell without clips still plays, to the stage's empty state.
+- Resting 250 ms on a point starts the clip read a click would make, for the hover card's poster.
+  - Moving to another point aborts it, and it never counts as stage loading.
+  - No poster or a failed read closes the reserved box; a click reads again.
+- A click plays the deployment (`r_clip`) and never scrolls the page.
+- The pinned panel's Compare above scrolls to and focuses the stage only after every stage read lands, because a landing read shifts the stage.
+- Badges, hollow points, rings and labels form a custom layer that reads the selection from a ref and redraws via `D3ChartHandle`.
+- Keep the selection out of the plot's data, layers, tooltip and scales: a new config rebuilds the plot and closes the pinned panel.
+- Points glide 300 ms to new data (none under `prefers-reduced-motion`). The custom layer redraws every frame, so badges and label pills stay on their points.
+- Until the first clip pick, every playable point except the playing and baseline ones pulses a ring; under `prefers-reduced-motion` it stays still.
+  - The ring lives inside its point, so redraws do not restart it; PNG export omits it.
+- Below 480 px plot width, overlay lines outside the focus series get no label pill, so unofficial pills never cover a phone.
+  - Official lossless pills outside Chip config history shorten to the hardware name, plus the precision when two show or it is not BF16 (`namedPrecision`).
+- Chart marks, legend, pills and the stage, Compare row and readout dots all take `colorFor` from `useThemeColors`, so one hardware has one color everywhere.
+
+### Views and loading
+
+- The first cohort read shows `ChartCardSkeleton`; a reload with points plotted dims the card with `motion-stale`.
+- The Chart / Table / Scaling / Engines toggle is component state, not a URL key.
+- Non-chart views load on first use in a transition, so the card keeps the last view meanwhile.
+- Either dim starts one fast beat (`--motion-dur-fast`) late, so a reread or switch that draws at once never flickers.
+- Scaling and Engines are offered only while a shown chip has something to compare, so hiding hardware never opens an empty view.
+- A named run (`?unofficialrun=<id>`) gets Scaling lines and Engines rows of its own, in the overlay colour and marked unofficial, so it never merges with the official cells of its chip.
+- The Table view lists only plotted cells, so it shows nothing the API does not return.
+- The chart title sits in the caption so PNG exports carry it.
+- How to read lists uncollected measurements. Never ship a placeholder chart, illustrative value or uncalibrated rating.
+
+## Deployment detail
+
+### Navigation
+
+- `r_point` opens one deployment, overlays included.
+- Opening pushes a history entry marked in `history.state`, so in-page Back pops it even after reload or Forward.
+- Either Back restores the overview's scroll position.
+- The overview stays mounted under React `Activity`, so clip media and chart state survive the visit.
+- An unknown, filtered or hidden `r_point` falls back to the overview and leaves the URL, so it cannot reopen later.
+
+### Evidence labels
+
+- The detail has four tabs: Telemetry, Configuration (`VideoDeploymentConfig.tsx`, `settings.ts`), Validity and Sources. Validity links to per-clip PSNR in the clips section.
+- Configuration shows an unpassed launch flag as "Not set at launch (engine default applies)" and an absent field as "Not recorded by this run".
+- Technical validity implies no quality acceptance or release qualification.
+- A native-harness median is never relabeled client latency.
+- Failed power validation leaves power and energy null. GPU-board energy excludes host, chassis and facility.
+
+### Artifact read
+
+- History omits the power trace, launch record, peak memory and time split ([History snapshot](./video-history.md#history-snapshot)). The detail reads them from the artifact on open (`use-published-cell.ts`).
+- The read uses `format=published`; a 204 for the named run retries with `format=live`. A non-OK status shows a "could not be loaded" notice.
+- The trace `Skeleton` shows only when History marks power valid and does not record zero samples (older History has no count). Otherwise the panel says Not recorded.
+- Switching deployments keeps the previous read's trace, time split, peak memory and Configuration on screen, dimmed by `motion-stale`, until the new read lands. `Skeleton`s show only on the first read.
+
+### Reproduce
+
+- The detail's Reproduce button and a chart point's Reproduce action open the inference Reproduce sheet (`ReproduceSheet.tsx`) with Command, Config and Environment tabs, built by `videoReproduce` (`reproduce.ts`) from the point's artifact. The detail passes the read it already made; a chart point reads its artifact when the sheet opens, the live read included for a named run.
+- Command shows the server environment exports and command `gpu-job.json` recorded, one flag per line and shell-quoted. Older artifacts fall back to the spec argv without an environment; with neither, the tab points to Config. No client command exists: the InferenceX video client runs `plan.json`.
+- Config shows `spec.json`, `plan.json` and `configuration.json`. Environment lists the image, engine, runtime and model revisions, GPUs, cluster, Slurm allocation, launcher, client environment and build, InferenceX commit, workflow and run, "Not recorded" where the artifact has none.
+- The header links the workflow run and the submission guide (`video-generation/SUBMITTING.md`).
 
 ## Synchronized clips
 
-`VideoResultsClips` reads `format=published` once per selected artifact. It validates
-source identity and matches prompt, seed, repetition and recorded generation
-configuration before showing clips together. Missing media does not erase numeric
-evidence. The clips continue the chart's card below a rule and play on a two-sided stage
-(`VideoClipStage`) as wide as the card: the pair, the baseline, on the left and the subject
-on the right. A picture is never taller than the window less 18rem, so on a short window the
-stage and its transport narrow and center, and the Compare row, picture, transport and readout
-stay in view together under the header; Side by side sizes the cap for two frames. The chart point named by `r_clip` is the
-subject when the chart draws it. Otherwise a visible point of the run named by
-`?unofficialrun=` is the subject, with or without media. Otherwise the subject is B200's
-opening deployment (`stageOpenings`): the lower-median latency point of the B200 lead's
-frontier, so the stage opens mid-curve (4 GPUs among 1, 2, 4 and 8) instead of on the
-efficient end that leads cards and comparisons or on the costliest fastest end. When B200 is
-hidden or has no published clip, it is the first visible roster hardware with one, opened the
-same way. The server seeds the opening deployment's clips with the leads'. A preferred side that is still loading holds its place, so the stage does not
-jump when it arrives. A switch to a pair whose clips are not read yet (a clicked point, the
-Compare row or Compare below) keeps the last pair on the stage and readout, dimmed by
-`motion-stale` as the inference chart is while it refetches, until the reads land. The
-chart's badges and the Compare row follow the pick at once, and the prompt row keeps its
-tiles. The stage also keeps the last pair, undimmed, until the next pair's first frames load,
-for at most 800 ms, so a switch of pair or prompt never shows black between frames. Before
-the first pair lands, `Skeleton`s hold the prompt row and stage. The loading status is
-announced to screen readers only. The Compare row reads "[config] compare [pairing]", two selects
-in the site's select style. The first picks what plays: each visible hardware's opening deployment;
-with two precisions shown, the other precision's line on that GPU, drawn with the GPU's one engine;
-and, with lossy lines on, each drawn lossy config; each at its lower-median latency deployment
-(`compareConfigs`). A config in a precision other than BF16 has its own id, so the select never
-names FP8 while BF16 plays, and both selects name that precision ("B200 · FP8"). A pick sets `r_clip` as a chart click does. The second follows
-(`defaultPairing`): a lossy config's lossless twin; for a subject from `?unofficialrun=`, the
-official cell of the same deployment on its GPU, else that GPU's official opening
-(`officialCounterpart`); otherwise the subject's sealed Diffusers reference. It also offers each other visible
-hardware's opening, the deployment the first select plays for it. The pair plays its own clip of the subject's prompt, seed and take; a
-missing twin says so in place of the clip. That choice is the page URL's `r_vs` (`reference`,
-`twin` or a hardware key), omitted while it is the subject's default pairing, so a shared link
-reopens the same comparison. A new subject, from the row or the chart, returns it to the default;
-a choice the subject lacks shows that default. Pills name each side (hardware and engine, then the GPU
-count plus a lossy side's optimizations or "lossless"; or the reference, marked official)
-and carry its speaker. Sides
-from `?unofficialrun=` use `overlayRunColor` and an Unofficial run tag. Prompt & sources
-lists the two sides shown.
+### Reads and pairing
 
-The stage has four views: Wipe (default), Side by side, Toggle and Difference. Wipe stacks
-the sides and clips the right one at a split. A mouse's split starts locked: dragging the
-handle moves it, and a click on the clips or the handle unlocks it to follow the pointer, then
-locks it again; `←`/`→` on the handle move it. Side by side places the two
-clips next to each other and stacks them below 640 px. Toggle shows one side: a click on
-the stage or `T` flips it, and holding Space shows the other side until release. Outside
-Toggle, Space on the focused stage plays or pauses. Keys act only on the focused stage,
-never on the document, and Space or Enter on a button inside it still activates that button.
-From 820 px the prompt strip, the shown prompt and the view switcher share one row; narrower,
-the strip and the prompt each take a full line. The prompt is the row's subject: 14 px ink
-text clamped to two lines, with a More link when it overflows, after a semibold mono
-`seed N` lead-in. "take N" appears in the lead-in and on tiles only when another loaded take
-shares the prompt and seed, so production's one-take prompts show the seed alone. The strip
-shows the tiles that fit, at most three plus the shown prompt's, and a "+N" tile that
-expands it. A tile is the prompt's poster over its case id: the reference clip's poster for
-that prompt, else the subject clip's. With neither, or when the image fails to load, it is a
-text tile with the case id and seed. Posters load lazily as sized images and fade in over a
-pulsing placeholder once loaded (`motion-media`). Resting the mouse
-on a poster tile, or focusing it from the keyboard, loops the poster clip's muted web
-rendition over the frame, faded in once it plays; the rendition is requested only then. A
-touch only picks the prompt, and `prefers-reduced-motion` keeps the still frame. `clip-stage.ts` owns the stage's URL keys:
-`r_prompt` (case id, `~take` after the first take),
-`r_view` (omitted for Wipe), `r_clip` (the subject's `resultsPointKey`), `r_vs` (the pair,
-omitted for the default pairing), `r_swap` (`1` while Swap is on) and `r_sheet` (the chart point
-whose sheet a touch screen has open). Its writer
-replaces only those keys, and the dashboard's `commit` keeps them while it rewrites the
-results keys. They are page state only: the overview API request is built from the results
-keys and never carries them. An unknown prompt shows the first prompt, and an unknown,
-hidden or undrawn `r_clip` plays the default subject; both stay in the URL. Changing the
-prompt, the subject or the pair pauses and rewinds both sides; the view, the split lock and
-the audio source stay.
+- `VideoResultsClips` reads each artifact once with `format=published` and caches it, so switching back costs no read.
+- `204` means no published clips; for the named run it retries with `format=live`, which has no media.
+- Other failures show Retry clips, which rereads only the failed sides.
+- A side's read must resolve to exactly one manifest source (`publishedResultsSide` throws otherwise), so clips never mix sources.
+- Clips pair only on one generation configuration, prompt, seed and take (`resultsClipGroups`). A side missing its recorded model, revision or generation pairs nothing.
+- The reference is the one explicit reference in the clips' quality records; hardware or step count never selects it.
+- Missing media never hides numeric evidence. The side states why: no matched clip, unpublished run, no sealed reference pair, or no lossless twin.
+- A clip that fails to play offers Retry.
 
-The shared transport drives real video elements through the pure state
-machine in `clip-sync.ts` (`paused`, `loading`, `buffering`, `playing`, `ended`).
-`useClipGroup` snapshots every active clip each
-animation frame (time, `readyState`, `seeking`,
-buffered range, `playbackRate`), hands the snapshots and the user intent to
-`stepClipGroup`, and applies the returned actions; no playback rule lives in the
-component, and overlay clips from `?unofficialrun=` go through the same step. Every view, Difference included, plays
-each clip's `previewUrl`, the web rendition described in [Video History](./video-history.md),
-and falls back to the sealed original when none exists or it fails to load. Two originals stream
-at about 15 Mbit/s each, more than a phone link carries, and the B200 and H200 renditions of
-zipper-close differ by 27.91 dB PSNR against 27.87 dB for their originals, so Difference reads the
-renditions too. PSNR and the media link always use the original. When a
-rendition plays, Prompt & sources says so. No clip media is requested before the
-first Play: videos render with `preload="none"` and their side's poster. When both sides have
-a poster, the Wipe split already works over them; otherwise an idle frame (prompt, pills and
-a Play button) covers the stage. At the start of the clips each side's poster also lies over
-its video as an image until every side has drawn a frame of its own (`use-first-frame.ts`):
-WebKit stops painting a `poster` once `play()` is called, so an iPhone would otherwise show a
-black stage while the clips load.
-The first Play sets `preload="auto"` and calls `play()` on every clip inside the gesture. A clip
-without data is left playing and is never paused to wait, because iOS loads nothing for a paused
-clip; a clip that already has data is played and paused, so its later start needs no gesture.
-`loading` waits until every clip can play from its time (`readyState >= 3`), holds the clips that
-get there first and starts all together. It does not wait for full downloads, so a slow
-connection gets `buffering` waits mid-play instead. While a clip lacks data in a wait, the
-transport shows `Loading N%` or `Buffering N%`, the share of the shared duration buffered by the
-slowest clip.
-The leader is the audible clip when audio is on, otherwise the first clip that is not waiting
-for data. A follower drifting more than 40 ms gets a 10% `playbackRate` nudge and returns to the
-base speed once within 10 ms. No clip is seeked while it plays: when one is more than 250 ms
-behind, the clips ahead pause into `buffering` until it is within 40 ms, then all start
-together. That wait begins at once when the clip behind lacks data, otherwise only 2 s after
-the last start. Clips more than 1 s apart in a wait are seeked to the leader.
-Scrubbing seeks every clip and restarts through `loading`. With Loop off the group stops at the shared
-playable duration; it pauses when the selection changes. A hidden page pauses the clips but
-keeps a pending `loading` or `buffering` start, which goes on once the page is visible, so
-switching tabs while a clip downloads does not cancel Play. The time display
-and scrubber refresh at most ten times per second.
-Audio starts muted. Each playable side's speaker makes it the one audible clip, the
-reference included; pressing it again mutes. A prompt switch keeps the audible source.
-Hiding or failing the selected audio source restores mute. The layout effect that owns `muted` reapplies it
-whenever the overview is revealed again behind a deployment detail, since React would
-not reapply an unchanged prop. Audio selection is local playback state and
-does not change the media, metrics, URL selectors or read-only API response.
+### Subject and baseline
 
-Below the stage the transport holds Play, the scrubber, the time, Swap and Inspect. Swap
-exchanges the sides' places (left and right in Wipe and Side by side, or top and bottom when
-Side by side stacks, and the order of the Toggle buttons); the subject and its pair keep their roles, so the stage label and the facts
-below still read subject against pair; `r_swap` keeps it in a shared link. Inspect opens a drawer with frame step, speed, zoom
-and loop. Its state is local to the stage and survives prompt and subject changes. Frame step
-pauses the group and seeks every side to the middle of the previous or next frame, so a
-browser that rounds the seek still shows that frame; `←`/`→` on the focused stage do the same.
-The frame rate is the workload's recorded `plan.generation.fps` (`resultMetadata`) and the
-frame count its `frame_count`, capped by the playable duration; without a frame rate frame
-step is disabled. Speed (0.25×, 0.5×, 1×) is the group's base `playbackRate`: drift
-nudges stay within 10% of it, and every resume, scrub and source reload returns to it, never
-to 1×. Zoom (1×, 2×, 4×) applies one CSS transform to both sides and the Difference canvas;
-while zoomed, dragging the stage pans both, and `Esc` resets the zoom and the split lock.
-Loop is on by default: at the shared end every side seeks to 0 together and restarts through
-`loading`, so neither side loops on its own. Each control records a `video_results_` event.
+- Subject (`stageSubject`), first match wins:
+  - the drawn chart point named by `r_clip`;
+  - a visible point of the named run, with or without media;
+  - B200's opening, else the first roster hardware with a playable clip.
+- An opening (`stageOpenings`) is the lower-median p50 point of the lead's non-queueing frontier, so the stage starts mid-curve.
+- The server seeds each opening's clips with the leads', so the first render never refetches the stage's deployment.
+- A preferred side still loading holds its place, so the stage does not jump.
+- The Compare row's first select picks the subject and writes `r_clip`, as a chart click does. The second picks the baseline (`stageOptions`).
+- Baseline options: the sealed Diffusers reference, a lossy subject's lossless twin, and every drawn point and hardware opening.
+  - The subject's own hardware is included, so B200's 4 GPUs can be read against its 2.
+- Default pairing (`defaultPairing`), written as no `r_vs`:
+  - lossy subject: its lossless twin;
+  - named-run subject: the same deployment's official cell on its GPU, else that GPU's opening (`officialCounterpart`);
+  - otherwise the reference.
+- A subject with no sealed reference for any prompt opens on `phonePairing` without writing `r_vs`; the reference stays selectable.
+- A picked deployment baseline survives a subject change (`nextPairing`), so the Baseline badge stays.
+  - Reference, twin and default reset, and so does a baseline the reader then plays as subject.
+- A named-run side uses `overlayRunColor` and an Unofficial run tag.
+- Against its own GPU's official cell, the readout names that side "<GPU> official", so the pair never reads "B200 against B200".
+- Two deployments of one GPU go by identity ("B200 · 2 GPU") for the same reason.
 
-Difference displays an amplified absolute RGB difference between the two sides at
-matched playback time (within 0.12 s); the pair is an explicitly bound official
-Diffusers reference MP4. Hardware and step
-count alone never establish a reference. It shows "Both sides need a clip" when a side
-has no playable media, and fails closed for unequal frame geometry or blocked
-cross-origin pixel access. Blob media sends `access-control-allow-origin: *` and every
-video sets `crossOrigin="anonymous"`. This preview is not a
-sealed PSNR result. Distilled and full-step workloads are not silently equated.
-Below the stage, a readout (`VideoClipReadout`) describes the pair. Its first line names
-both sides with their GPU count, server layout and lossy optimizations, and tags the side
-from `?unofficialrun=` as the unofficial run, with its `overlayRunColor` dot; against its own
-GPU's official lead, the readout names that lead "B200 official". Under it, a pale panel holds
-one row of cells split by vertical dividers, with values in mono. The reference pair follows
-the board's order: the clip's PSNR against the reference (the sealed pair), the subject's wall
-time for this prompt (that request's duration), one "$ per clip" cell, then the cell's mean
-energy per valid clip in kJ. "$ per clip" is modeled TCO on the participating GPUs, the chart's
-basis; its help gives the cost per video-second and the allocated basis.
-Against another GPU, a speed cell leads the same four, and each cell adds that GPU's
-value. For cost and energy the line first says how the subject stands against it ("29% cheaper
-than H100 · $0.096"; a ratio from twice apart, `compareLower` in `format.ts`); the readout never
-forms a cross-GPU quality score. Speed is the ratio of the two cells'
-p50, the deployment median the chart plots, written "N× faster" or "N× slower". It never
-divides one prompt's wall times, so a cell never mixes the two bases. A lossy subject against
-its lossless twin leads with a green-tinted "Speed vs lossless" (its value turns green only when
-the lossy config is faster), then one "Paired scores: Planned" cell standing for PSNR, SSIM and
-LPIPS against lossless, which no scorer computes yet, then PSNR against the reference, cost and
-energy. The reference pair stays PSNR-only; SSIM and LPIPS are planned only against the lossless
-twin. Without a lossless twin, speed, the paired scores and the twin's line under every other
-cell read "—", since no value will follow; speed also reads "—" when either p50 is missing. Any
-other value that was not measured reads "Not measured yet", never a placeholder number. Every
-pair fits one row from 1024 px; below that the cells take 2 columns. How we score quality follows it as its own disclosure. A side
-without published media shows its reason (no matched clip,
-unpublished run, no sealed reference pair) in place of the video, and a clip that
-fails to play offers Retry. The reference's recorded update/sigma-point counts, Diffusers
-revision and media link sit in Prompt & sources with the subject's run, artifact,
-runtime and media source. The Difference label identifies the amplified browser
-preview; its help carries the full qualification.
+### Stage URL keys
 
-## Per-clip quality
+- `clip-stage.ts` owns these keys, and its writer replaces only them:
+  - `r_prompt`: case id, plus `~take` after take 1;
+  - `r_view`: omitted for Wipe;
+  - `r_clip`: the subject's `resultsPointKey`;
+  - `r_vs`, `r_sheet`, and `r_swap` (`1` while on);
+  - the chart's `r_log` and `r_hc`.
+- `r_vs` is `reference`, `twin` or a `resultsPointKey`; an old hardware key resolves to that hardware's opening (`pairingValue`).
+- The dashboard's `commit` keeps these keys while rewriting results keys.
+- An unknown prompt shows the first; an unknown or undrawn `r_clip` plays the default subject. Both stay in the URL.
+- An `r_vs` the subject does not offer shows its default pairing.
 
-Per-clip quality is independent of the original candidate ZIP. It comes from the trusted
-`h3-quality-<run>-<attempt>` artifact described in [Video History](./video-history.md).
-The attachment binds run, artifact, source, manifest, cell, slot, case, prompt, seed, media
-path and SHA256. Model, generation and fairness must match the public reference descriptor,
-and the reference is the descriptor case with the same prompt, seed and case settings. Both
-full-plan hashes are retained when an unrelated case changed. A clip the scorer did not
-compare shows its reason (invalid clip, checksum mismatch, no reference or settings differ) in
-place of PSNR. A named run that is not published shows PSNR and these reasons without media,
-and marks every clip of an artifact the scorer could not read. Publication does not store that
-unreadable state, so a later successful score can still attach.
+### Switching and loading
 
-`evaluator.media.compare_media` compares every decoded RGB24 pixel/frame using
-full-stream MSE and peak=1 after division by 255, without resizing, trimming or
-best-offset alignment. Finite PSNR is shown in dB; exact decoded equality is labelled
-separately with null PSNR. Missing and incompatible pairs stay empty. These are
-descriptive cross-engine measurements, with no quality threshold or release claim.
-The reference uses its recorded Diffusers revision and schedule; the current protocol
-has 49 updates / 50 sigma points.
+- A switch to an unread pair keeps the last pair on stage and readout, dimmed by `motion-stale`, until the reads land.
+- During the hold, the chart's Playing and Baseline badges and the Compare row follow the new pick at once. Only the stage and readout wait.
+- A switch to an already-read pair keeps the last pair, undimmed, until the next posters settle. That wait is at most 800 ms (`FRAME_WAIT_MS`), so a switch never shows black.
+- A hold that waited on a read stays dimmed through those posters, so it never brightens just before it is replaced.
+- `Skeleton`s hold the prompt row and stage until the cohort and the subject's first read land, never the empty-state text.
+- Changing prompt, subject or baseline pauses and rewinds both sides; view, split lock and audio source stay.
 
-The UI and overview JSON share the same exact per-clip association. JSON returns
-all groups under `clipQuality`, so case navigation changes presentation only.
-The deployment detail's Validity tab links to these per-clip scores. Cell-granularity CSV has no
-per-clip PSNR aggregate. Official and exact named channels retain their approval rules.
+### Media
 
-中文：质量附件独立于原始候选 ZIP，来自 [Video History](./video-history.md) 所述的可信 `h3-quality-<run>-<attempt>` 产物，精确绑定运行、产物、来源、manifest、测量单元、slot、用例、prompt、seed、媒体路径与 SHA256。模型、生成配置和公平性配置必须与公开参考描述文件一致，参考视频是描述文件中 prompt、seed 和用例配置都一致的用例；其他用例发生变化时仍保留双方完整计划哈希。评分器未比较的视频在 PSNR 位置显示原因（无效视频、校验和不符、无参考视频或配置不一致）。未发布的指定运行显示 PSNR 和上述原因，但不显示视频；评分器无法读取的产物，其中每条视频都会标明。发布时不存储这种无法读取的状态，因此之后评分成功时仍可附加。PSNR 对比全部解码 RGB24 像素和帧；完全一致单独标注，缺失或不兼容配对保持为空。该数值不代表语义质量或发布合格。JSON 返回全部用例组，CSV 不虚构逐条 PSNR 汇总值，发布批准规则不变。
+- Every view plays `previewUrl`. It falls back to the sealed `url` when no rendition exists or it fails to load ([Web playback renditions](./video-history.md#web-playback-renditions)).
+- PSNR and the media link always use the original.
+- Difference reads the renditions too: two originals stream at about 15 Mbit/s each, more than a phone link carries.
+  - On zipper-close, the B200 and H200 renditions differ by 27.91 dB PSNR against 27.87 dB for the originals, so Difference can read renditions.
+- Videos load nothing before the first Play (`preload="none"`).
+- The first Play sets `preload="auto"` and calls `play()` on every clip inside the gesture.
+  - A clip without data keeps playing, since iOS loads nothing for a paused clip.
+  - A clip with data is played and paused, so its later start needs no gesture.
+- Posters cover each video until every side draws a frame (`use-first-frame.ts`), since WebKit stops painting `poster` after `play()`.
+- A prompt tile shows the reference's poster, else the subject's, else a text tile with case id and seed.
+- `take N` appears only when another loaded take shares the prompt and seed.
+- Tile posters load lazily. The poster clip's muted rendition is requested only on mouse hover or keyboard focus, which loop it.
+  - A touch only picks the prompt.
+  - `prefers-reduced-motion` keeps the still frame.
 
-## How we score quality
+### Playback sync
 
-A full-width bordered disclosure below the readout (`QualityMethod.tsx`), collapsed by
-default, explains how quality is measured. It states today's method: each clip's PSNR
-against the official Diffusers reference, over every decoded frame of the same prompt and
-seed. An HTML/CSS diagram across the panel shows the paired lossless method, marked
-"Planned", because no scorer computes paired SSIM or LPIPS yet: GPU, engine, server layout,
-prompt and seed held fixed; a lossless and a lossy run; PSNR, SSIM and LPIPS over every
-decoded frame; the median and the worst clip over the scored prompts (up to 20). A note box
-says the plan also runs the lossless config twice, and the gap between those runs would be
-the noise floor. A callout with a left rule asks "Why not score against the official
-reference?". Once the visible leads' clips load, it gives their live range.
-`referencePsnrRange` (`quality-method.ts`) takes the finite PSNR of lossless CI clips and
-skips lossy leads and identical, incompatible and unscored pairs;
-one clip, or equal scores, read as a single value. Until one clip counts, the callout has no
-numbers; no range is hard-coded. It then gives the reason in the readout's words, from one
-shared sentence (`PIXELS_DIFFER` in `VideoClipReadout.tsx`): different engines and parallel
-layouts produce different pixels from the same prompt and seed. Show me (`showMeTarget`)
-plays the B200 lead against its reference in Wipe and reveals the stage as Compare below
-does (`showOnStage` in `VideoDashboard.tsx`). When B200 is hidden, lossy or has
-no playable reference, it plays the first visible lead that has one; without one the button
-is absent. With `?unofficialrun=`, Show me tries the named run's leads first, whatever their
-hardware, as the stage does. Full methodology opens the quality guide at `/vgx/quality` (`/zh/vgx/quality` from `/zh`) in the
-same tab; see [VideoGenX quality guide](./videogenx-quality-guide.md). Events:
-`video_results_quality_method_opened`, `video_results_quality_show_me`,
-`video_results_quality_methodology_clicked` and `video_results_lossy_see_changes`.
+- `stepClipGroup` in `clip-sync.ts` holds every playback rule; `useClipGroup` only snapshots clips and applies its actions, overlay clips included.
+- `loading` starts all clips together once each has `readyState >= 3`, without full downloads, so slow links see `buffering` mid-play.
+- During a wait the transport shows `Loading N%` or `Buffering N%`: the share of the shared duration the slowest clip has buffered.
+- The leader is the audible clip, else the first not waiting for data.
+- A follower drifting over 40 ms gets a 10% `playbackRate` nudge until within 10 ms.
+- No playing clip is seeked. One over 250 ms behind pauses the others into `buffering` until within 40 ms.
+  - The wait starts at once if it lacks data, else 2 s after the last start.
+  - Clips over 1 s apart in a wait are seeked to the leader.
+- A scrub while playing, and Loop (default on) at the shared end, seek every clip together and restart through `loading`, so no side loops alone.
+- With Loop off the group stops at the shared playable duration, the shortest clip's.
+- The time display, scrubber and buffering share refresh at most every 100 ms (`DISPLAY_INTERVAL_MS` in `use-clip-group.ts`); sync still steps every frame.
+- A hidden page pauses but keeps a pending `loading` or `buffering` start. It resumes when visible, so switching tabs mid-download does not cancel Play.
+- Audio starts muted. A side's speaker makes it the one audible clip, the reference included; pressing it again mutes.
+- A hidden or failed audio source restores mute; a prompt switch keeps it.
+- `useClipGroup`'s layout effect owns `muted`, so an `<Activity>` reveal reapplies it.
 
-中文：读数区下方有一个通栏、带边框、默认收起的“质量评分方法”说明（`QualityMethod.tsx`）。它先说明目前的方法：每条视频与官方 Diffusers 参考视频比较 PSNR，使用相同的 prompt 和 seed，逐帧比较全部解码画面。横跨面板的 HTML/CSS 示意图展示标为“计划中”的无损配对方法，因为目前还没有评分器计算配对的 SSIM 或 LPIPS：GPU、引擎、服务器布局、prompt 和 seed 保持不变；分别进行无损运行和有损运行；对全部解码帧计算 PSNR、SSIM 和 LPIPS；报告已评分的 prompt（最多 20 条）中的中位数和最差一条。一个灰底提示框说明，按计划无损配置还会再运行一次，两次运行之间的差距即为本底噪声。左侧带竖线的提示块提出“为什么不以官方参考视频为基准评分？”。可见代表部署的视频加载后，它先给出实时的 PSNR 范围：`referencePsnrRange`（`quality-method.ts`）只取无损 CI 视频的有限 PSNR，跳过有损代表部署，以及完全一致、不兼容和未评分的配对；只有一条视频或分数相同时显示单个数值。还没有可计入的视频时，提示块不带数字，范围也从不写死。随后用读数区的同一句话（`VideoClipReadout.tsx` 中的 `PIXELS_DIFFER`）说明原因：不同引擎或并行配置即使使用相同的 prompt 和 seed，生成的像素也会不同。“播放示例”（`showMeTarget`）以卷帘视图播放 B200 代表部署与其参考视频，并像“在下方对比”一样把对比区滚入视野（`VideoDashboard.tsx` 中的 `showOnStage`）；B200 被隐藏、为有损配置或没有可播放的参考视频时，改为播放第一个有参考视频的可见代表部署，都没有时不显示该按钮。使用 `?unofficialrun=` 时，与对比区一致，先尝试指定运行的代表部署，无论其硬件是什么。“完整方法说明”在当前标签页打开质量指南 `/vgx/quality`（`/zh` 页面打开 `/zh/vgx/quality`），详见 [VideoGenX 质量指南](./videogenx-quality-guide.md)。事件为 `video_results_quality_method_opened`、`video_results_quality_show_me`、`video_results_quality_methodology_clicked` 和 `video_results_lossy_see_changes`。
+### Stage controls
+
+- Four views, in `r_view`: Wipe (default, omitted), `side`, `toggle`, `diff`.
+- Keys act only on the focused stage, never the document. Space and Enter on an inner button still press it.
+  - Space plays or pauses; in Toggle, holding it peeks at the other side.
+  - `T` flips Toggle.
+  - `←`/`→` step a frame; on the Wipe handle they move the split instead.
+  - `Esc` resets zoom and the split lock.
+- Swap only exchanges the sides' places. Subject and baseline keep their roles, so the stage label and readout still read subject against baseline.
+  - `r_swap=1` keeps it in a shared link.
+- Audio and Inspect (frame step, speed, zoom, loop) are local stage state. They change no URL key, media, metric or API response.
+  - Inspect survives prompt and subject changes.
+- Frame step pauses the group and seeks every side to a frame's middle, so rounding browsers still show it.
+  - It needs `plan.generation.fps` and caps `frame_count` at the playable duration.
+- Speed (0.25×, 0.5×, 1×) is the base `playbackRate`; nudges, scrubs and reloads return to it, not 1×.
+- Zoom (1×, 2×, 4×) applies one transform to both sides and the Difference canvas, so they stay aligned while panning.
+- Difference shows the two sides' RGB difference ×4, whatever the pairing, only for times within 0.12 s.
+  - It shows "Both sides need a clip" when a side has no playable media.
+  - It fails closed on unequal frame geometry or blocked cross-origin pixel reads.
+  - Pixel reads work only because Blob media sends `access-control-allow-origin: *` and every video sets `crossOrigin="anonymous"`. Dropping either breaks Difference.
+  - It is a preview, never a sealed PSNR result.
+
+### Readout
+
+| Baseline           | Cells, in order                                                                   |
+| ------------------ | --------------------------------------------------------------------------------- |
+| Reference          | PSNR vs reference, this prompt's wall time, $ per clip, mean energy per clip      |
+| Another deployment | Speed, then the reference row's four with the baseline's values                   |
+| Lossless twin      | Speed vs lossless, Paired scores (Planned), PSNR vs reference, $ per clip, energy |
+
+- Speed is the ratio of the cells' p50, never of one prompt's wall times.
+- Cost and energy cells first say how the subject stands against the baseline (`compareLower` in `format.ts`). That is a percentage, plus a ratio once 2× apart.
+- PSNR and wall time get no comparison, so the readout never forms a cross-GPU quality score or divides one prompt's times.
+- $ per clip is modeled TCO on the participating GPUs, the chart's basis. Its help adds cost per video-second and the allocated basis.
+- Energy is the cell's mean per valid clip, in kJ.
+- Paired scores stand for PSNR, SSIM and LPIPS against the lossless twin, which no scorer computes yet. The reference pair stays PSNR-only.
+- A dash means no value will come (no twin, missing p50). Other gaps read "Not measured yet", never a placeholder number.
+- Every pairing states its sample population under the pair line (`populationLine`).
+  - It gives valid, failed (with recorded failure classes) and not-started counts, plus concurrency.
+  - A reference or twin pair shows only the subject's.
+- Each shown side's measured requests without a valid clip are listed with case, seed, recorded outcome and seconds.
+- For a deployment baseline, `comparePoints` in `comparison.ts` adds:
+  - limits: different runs and the days between them, unrecorded precision or server layout, no valid power measurement;
+  - scaling efficiency in the Speed cell: baseline GPU-seconds per valid clip over the candidate's;
+    - GPU-seconds per valid clip is wall time × participating GPUs ÷ valid clips;
+    - it shows only when the sides differ in GPU count alone, on one workload, hardware, engine, recorded precision, optimizations and concurrency;
+  - the total-time speedup, only when it is over 5% from the median's.
+- Two workloads never form a ratio.
+- Prompt & sources lists both shown sides' run, artifact, runtime and media source. It says when a rendition plays.
+  - For the reference it adds update and sigma-point counts, Diffusers revision and media link.
+
+## Quality
+
+### Per-clip PSNR
+
+- PSNR comes from the trusted `h3-quality-<run>-<attempt>` artifact, not the candidate ZIP. Trust and binding rules are in [Per-clip reference quality](./video-history.md#per-clip-reference-quality).
+- The plan's `model_id`, `model_revision`, `generation` and `fairness` must equal the descriptor's. The reference is the descriptor case with the same prompt, seed and case settings.
+- Matching is per plan field and per case, not by plan hash, so an edit to another case does not unpair a clip. Both `plan_sha256` values are kept as provenance.
+- A skipped clip shows `invalid_candidate`, `checksum_mismatch`, `no_reference` or `settings_mismatch` in place of PSNR. Every clip of an artifact the scorer could not read shows `unreadable`.
+- An unknown reason leaves that clip unlabeled instead of dropping every pair.
+- For an unstored named run, the overview JSON reads PSNR live from `/api/video-runs` (`format=live`), as the UI does.
+- PSNR covers every decoded RGB24 frame of the full stream, with no resizing, trimming or best-offset search.
+- `identical` and `incompatible` pairs carry `psnrDb: null`. A clip with no pair has `quality: null`.
+- Every pair is `unjudged` with `releaseQualified: false`: PSNR has no threshold, so never gate on it.
+- JSON uses the UI's selected artifacts and matching helper, so the two cannot disagree. Change both together.
+- JSON returns every group in `clipQuality`, whose `status` is `ready`, `partial` or `unavailable` by how many selected sides read.
+- CSV has no PSNR column.
+
+### How we score quality
+
+`QualityMethod.tsx` is the collapsed panel under the stage readout. The argument is in the [quality guide](./videogenx-quality-guide.md#argument).
+
+- The paired SSIM/LPIPS diagram says Planned because no scorer computes it yet. `MethodDiagram` is shared with the guide, so edit it once.
+- `referencePsnrRange` counts finite PSNR only from visible lossless BF16 leads (`referenceExact`), because an FP8 gap includes quantization.
+- The range is null until one clip counts, and the callout then shows only the reason. One clip or equal scores read as one value; no range is hard-coded.
+- Show me (`showMeTarget`) plays a visible lead against its Diffusers reference in Wipe.
+  - It tries named-run leads, then `SUBJECT_ORDER` (B200 first), skipping lossy, FP8 and unreferenced leads.
+  - With no target the button is hidden.
+- Show me and See what changes ([Series and lossy lines](#series-and-lossy-lines)) both go through `showOnStage`.
+- The reason sentence, `PIXELS_DIFFER`, is shared with the clip readout.
+- Full methodology links `videoQualityGuidePath(locale)`: `/vgx/quality`, or `/zh/vgx/quality` from `/zh`.
+- Events: `video_results_quality_method_opened`, `video_results_quality_show_me`, `video_results_quality_methodology_clicked` and `video_results_lossy_see_changes`.
 
 ## Cost
 
-Both bases are kept as evidence: participating boards and allocated boards. The chart
-uses participating boards; the clip stage and
-the deployment detail show both. Video-seconds per $1 TCO is the reciprocal of
-cost per video-second. Videos per GPU-hour = valid clips × 3600 / (wall seconds ×
-the participating GPU count). An
-allocation must be evidenced; participating count is never substituted for it.
-TCO per video = recorded GPU count × registry $/GPU-hour / measured clips/hour.
-Cost per video-second = hourly GPU cost / `videoSecondsPerHour`, the validated
-decoded output seconds per measurement wall hour. This rate includes only valid
-measured requests and excludes warmup. Requested plan duration remains workload
-and filter metadata: a 5-second request can produce 124 frames at 24 fps, or
-5.1667 decoded seconds. Owning and rental tiers reuse `hardware.ts` and the shared
-hardware registry. These are modelled costs, not measurements or API bills.
+### Formulas
 
-Missing output duration for any valid measured request, or a legacy History projection
-without `videoSecondsPerHour`, leaves video-second throughput and per-video-second cost
-null; requested duration is never a fallback. Per-video costs can remain available.
+- Videos per GPU-hour = valid clips × 3600 ÷ (wall seconds × participating GPUs).
+- Cost per video = GPUs × $/GPU-hour ÷ clips per hour. Per video-second, divide the hourly cost by `videoSecondsPerHour`.
+- Video-seconds per $1 (`videoSecondsPerDollar`) = 1 ÷ cost per video-second, null when that cost is null.
+- Electricity (`r_tier=e`) = joules per clip ÷ 3.6e6 × `r_kwh`, on participating boards only.
+- $/GPU-hour comes only from `costPerGpuHour` (`hardware.ts`) over the shared hardware registry, so add no second rate table.
+- Tiers (`r_tier`): `h` owning, `r` rental, `u` custom rates (`r_rates`, `hardware:rate` pairs) with owning as the fallback.
+- These are modeled costs, not measurements or bills.
+
+### Rules
+
+- The chart uses participating boards; the stage and deployment detail show both bases.
+- A missing allocation stays null, never the participating count. An allocation below the participating count gives null cost.
+- Wall time includes failed requests, so valid clips carry their cost. The readout's GPU-seconds per clip use the same basis.
+- `videoSecondsPerHour` counts valid decoded output seconds per wall hour, without warmup.
+- One valid request without output duration, or a legacy History projection without the field, nulls per-video-second metrics. Per-video cost stays; requested duration is never a fallback.
+- Requested duration is filter metadata. A 5 s request can decode to 124 frames at 24 fps (5.17 s), and labels show the delivered length.
 
 ## Touch screens and phones
 
-Behaviour follows `useIsCoarsePointer` and layout the 767 px phone breakpoint; mouse and keyboard
-behaviour is unchanged, and all of it is presentation only.
+All presentation only; mouse and keyboard behavior is unchanged. Touch follows `useIsCoarsePointer`; layout follows `MOBILE_VIEWPORT_QUERY` (767 px).
 
-- Under 768 px the page leads with the clips: a title row, the stage, one sentence with each
-  side's median latency and cost per clip, the transport, the Compare row and a sideways strip of
-  every prompt; the intro, chart and the rest follow. The order is CSS only. With no `r_vs` a
-  phone opens the subject against another GPU of the same workload, engine and GPU count
-  (`phonePairing`); the server guesses a phone from the User-Agent so the first paint shows that
-  pair, and the phone writes it to `r_vs`.
-- A tap on the chart goes to the nearest point within 22 px (`tapTarget`) and opens
-  `VideoPointSheet` in place of the pinned panel: the point's clip, four figures, Compare, Share
-  and View telemetry, then the panel's other rows. The open point is `r_sheet`.
-- On the stage a sideways drag moves the Wipe split, a tap plays or pauses, and only the handle
-  locks. A phone on its side keeps the picture, header and transport in view.
-- Small controls get a 44 px hit area (`results.module.css`), the legend is compact, deployment
-  labels start off, How to read is folded, and wide tables fade at a cut-off edge
-  (`use-scroll-fade.tsx`).
-- `format.ts` writes every latency, cost and energy with about three significant figures at
-  every width; the API and CSV keep every digit.
+- Under 768 px the stage leads by CSS order alone, so DOM order matches desktop.
+- With no `r_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
+- The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `r_vs` once its clips load.
+- A tap opens `VideoPointSheet` (`r_sheet`) for the nearest point within 22 px (`tapTarget`).
+- Small controls get a 44 px hit area (`results.module.css`).
+- Phones start with deployment labels off, a compact legend and How to read folded; wide tables fade at the cut edge (`use-scroll-fade.tsx`).
+- `format.ts` gives latency and energy about three significant figures at every width, not only on phones. Dollars keep enough digits never to show $0. API and CSV keep every digit.
+
+## Streaming and server seeding
+
+- Both locale routes stream an `inert` shell, then the server-seeded dashboard. The shell is inert because the remount would drop edits.
+- A seed replaces the browser's own History read, so the server seeds only a complete read.
+- Without storage, or with `X-VideoGenX-Incomplete: 1`, the server seeds nothing and the browser reads History.
+- Server reads use the shared tagged cache ([Publication and discovery](./video-history.md#publication-and-discovery)), so only the first read after a publication waits on storage.
+- Hydration reuses successful and 204 reads. A failed read keeps the client retry.
+- Later media sources appear without clearing clips that still match.
+- A derived poster loads only when bound to its rendition receipt ([Web playback renditions](./video-history.md#web-playback-renditions)).
+- Seeding changes no API selector, default, calculation or official/unofficial source membership.
 
 ## Control coverage
 
-Both language routes stream in two parts. The document carries the page shell,
-with the controls for the URL-selected state and a loading status. The shell is
-`inert` (visible but not operable), because the dashboard remounts in its place and
-would drop edits made there. The
-dashboard with the complete bounded History cohort and exact selected clip
-metadata replaces it once the server reads finish; the browser does not read
-History on its own while that is pending. Without video storage, or when the History
-read came back incomplete (`X-VideoGenX-Incomplete: 1`, see
-[Video History](./video-history.md#publication-and-discovery)), the server seeds
-nothing and the browser reads History as before. Hydration reuses successful and
-known-missing reads; failures retain the existing retry path. Later media sources
-appear independently without clearing matching clips. Videos request no media
-before the first Play (`preload="none"`, see Synchronized clips). Derived posters are
-allowed only when bound to a receipt: the renditions job writes the first decoded frame of
-the sealed original with a receipt keyed by its SHA256 (see
-[Video History](./video-history.md#web-playback-renditions)), and they load as images.
-`url`, PSNR and the media link stay on the sealed original MP4. The server reads come from the shared tagged cache described in
-[Video History](./video-history.md#publication-and-discovery), so only the first
-read after a publication waits on storage. This is a presentation-only loading
-change: the read-only API selectors, defaults, calculations and
-official/unofficial source membership remain unchanged.
+AGENTS.md requires read-only API coverage for every view and control. Admin and publication handlers, private artifacts and credentials are excluded.
 
-中文：中英文页面分两段流式输出：文档先带出页面骨架，即 URL 所选状态的控件和加载提示。骨架设为 `inert`（可见但不可操作），因为仪表板会在原处重新挂载，在骨架中所做的修改会丢失；
-服务端读取完成后，再以带有完整有界 History 数据和所选视频元数据的仪表板替换它，
-等待期间浏览器不会自行读取 History；未配置视频存储，或 History 读取结果不完整（带 `X-VideoGenX-Incomplete: 1`，见 [Video History](./video-history.md#publication-and-discovery)）时，服务端不预填数据，仍由浏览器读取 History。hydration 复用成功读取和已确认缺失的结果；失败仍可重试。
-后续媒体源独立显示，不会先清空仍匹配的视频。首次播放前视频不请求任何媒体（`preload="none"`，详见 Synchronized clips 一节）。
-只允许绑定回执的派生封面：转码 job 截取封存原始视频解码后的第一帧，并写入按其 SHA256 记录的回执
-（见 [Video History](./video-history.md#web-playback-renditions)），封面作为图片加载。`url`、PSNR 和视频文件链接仍使用封存的原始 MP4。服务端读取来自 [Video History](./video-history.md#publication-and-discovery)
-中描述的共享标签缓存，只有发布后的首次读取需要等待存储。这只是加载方式的调整，
-不改变只读 API 的选择项、默认值、计算或正式／指定运行的来源归属。
+| Control                                                               | Read-only API coverage                                                                                    |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Model, workload, resolution, duration, mode, steps, engine, date, run | `r_model`, `r_workload`, `r_resolution`, `r_duration`, `r_mode`, `r_steps`, `r_engine`, `r_date`, `r_run` |
+| Compare history chip configs, date range                              | `r_configs` (at most 4), `r_from`, `r_to`                                                                 |
+| Hardware visibility, named run (stored or read live)                  | `r_hidden`, `unofficialrun`; separate `overlayCells` keep their approval                                  |
+| Deadline, cost tier, custom rates, $/kWh                              | `r_deadline`, `r_tier`, `r_rates`, `r_kwh` in `resultProjection`                                          |
+| X and Y metrics, Optimal only, open deployment                        | `r_x`, `r_y`, `r_optimal`, `r_point`; each cell has every axis value                                      |
+| Engine comparison, Lossy optimizations                                | `r_lossy`; `r_compare` ignored; cells carry `metadata.optimizations`                                      |
+| Precision                                                             | `r_prec`; `params.precisions`, `options.precisions`, `metadata.precision`                                 |
+| Fixed GPU basis, all GPU counts                                       | `r_basis`, `r_gpus` ignored; `params.costBasis` is `participating`                                        |
+| Profit estimator keys (retired)                                       | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` parsed and ignored                  |
+| Deployment labels, legend-row highlight, detail tab, pinned point     | Presentation only                                                                                         |
+| Chart/Table view, legend points table, Log Scale, High Contrast       | Presentation; `r_log`, `r_hc` page state; the table lists cells the API returns                           |
+| Clip transport, audio, Difference, case navigation, theme, Share      | Presentation; published media contract                                                                    |
+| Clip subject, baseline (any listed deployment), Swap                  | Presentation; `r_clip`, `r_vs` (point key; old hardware keys resolve), `r_swap`                           |
+| Readout population, limits, scaling efficiency, speedup               | Presentation; `comparison.ts` over cell fields                                                            |
+| Failed-request list                                                   | Presentation; the side's published artifact                                                               |
+| Phone order, opening pair, stage sentence, prompt strip, point sheet  | Presentation; `r_sheet` page state; every figure is in the point's cell                                   |
+| Number format, readout lines, compact legend, phone label default     | Presentation; rounding of cell values                                                                     |
+| How we score quality, Show me, See what changes                       | Presentation; published media reads                                                                       |
+| Cohort help, prompt/source and hash disclosures, media link           | Presentation; History and published media reads                                                           |
+| Scaling view: speedup and efficiency per added GPU                    | `view=scaling`; `scalingView` in `scaling.ts`, shared with the page                                       |
+| Engines view: relative cost and the faster engine per chip            | `view=engines`; `enginesView` in `engine-rows.ts`, shared with the page                                   |
+| Deployment detail repeatability                                       | `view=repeatability`; `repeatability.ts` over every published History page                                |
+| Deployment detail time split                                          | `view=detail` with `r_point`; `timeSplit` (`time-split.ts`) from the point's artifact                     |
+| Deployment detail peak memory                                         | `view=detail`; `peakMemoryMb` beside `cardMemoryGb`                                                       |
+| Deployment detail Configuration tab                                   | `view=detail`; `settings`, `gpuLayout`, `launchArgv` (`settings.ts`)                                      |
+| Reproduce sheet (detail button, chart point action)                   | `view=detail`; `reproduce` (`reproduce.ts`)                                                               |
+| Deployment detail power trace                                         | `view=detail`; `powerTrace`, `[]` when power is invalid                                                   |
 
-| Control                                                                      | Read-only API coverage                                                                                         |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Model, workload, resolution, duration, mode, steps, engine, date             | `r_*` selection fields                                                                                         |
-| Hardware visibility, named run (stored or read live)                         | `r_hidden`, `unofficialrun`, separate overlay cells preserving approval                                        |
-| Deadline, cost tier                                                          | Same pure calculations in `resultProjection`                                                                   |
-| X and Y metrics, Optimal only, open deployment                               | `r_x`, `r_y`, `r_optimal`, `r_point`; every axis value is in each cell                                         |
-| Engine comparison, Lossy optimizations                                       | `r_lossy` (`r_compare` is retired and ignored); presentation only, every cell carries `metadata.optimizations` |
-| Precision                                                                    | `r_prec`; `params.precisions` resolved, `options.precisions`, `metadata.precision`                             |
-| Fixed GPU basis, all GPU counts                                              | `r_basis`, `r_gpus` accepted but ignored; `params.costBasis` resolves to participating                         |
-| Profit estimator (removed)                                                   | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` accepted but ignored                     |
-| Deployment labels, legend-row highlight, detail tab, pinned point            | Presentation only                                                                                              |
-| Chart/Table view, legend points table, Log Scale, High Contrast              | Presentation only; `r_log` and `r_hc` are page state, and the table lists cells the API already returns        |
-| Clip transport, audio source, Difference, case navigation, theme, Share      | Presentation only; published media metadata uses the existing read-only media contract                         |
-| Clip subject, its pair and Swap                                              | Presentation only; `r_clip`, `r_vs` and `r_swap` are page state                                                |
-| Phone order, opening pair, stage sentence, prompt strip, point sheet         | Presentation only; `r_sheet` is page state and every figure shown is already in the point's cell               |
-| Number format, readout comparison lines, compact legend, phone label default | Presentation only; rounding and wording of values every cell already carries, no new selector or calculation   |
-| How we score quality, Show me, See what changes                              | Presentation only; the PSNR range comes from the existing published media reads                                |
-| Cohort help, prompt/source and hash disclosures, media link                  | Presentation only; existing history and published media reads provide their data                               |
-
-Admin/publication handlers, private artifacts and credentials are excluded.
-Video results controls and the new disclosures/media link record `video_results_*`
-events. Shared `InfoHelp` retains its `selector_option_help_opened` event. Tests cover projection/API parity, both GPU bases,
-nulls and invalid power, sample floors, overlay filtering, chart series for official
-and overlay runs, legend filtering, deployment detail history, clip alignment, real
-browser playback and difference failure, bilingual layout and 390px overflow.
+- "Ignored" keys are still accepted, so old links and API calls keep working.
+- `format=csv` is overview-only; the other views return 400 with it.
+- Parity tests live in `packages/app/src/app/api/v1/views/video/route.test.ts`.
+- Video results controls, disclosures and the media link record `video_results_*` events. Shared `InfoHelp` keeps `selector_option_help_opened`.
 
 ## 中文说明
 
-`/vgx` 与 `/zh/vgx` 共用结果页，沿用现有路由、功能开关、History 和封存媒体读取器。
-未记录服务端布局（TP、Ulysses）的早期数据点无法与同一 GPU 数量下已记录布局的数据点区分，因此会被同一硬件、GPU 数量和并发数下更新的数据点取代；通过运行信息选择更早的运行时仍会显示。
-比较要求固定的 20 条视频 C1 工作负载，每种硬件至少 10 个有效样本；完整身份包含模型版本、
-生成参数、prompt、seed 和测量语义。较短 smoke、未完成及未匹配结果不混入比较。
-历史记录保留尚无发布批准的存储结果；默认图表仅接纳发布回执与原始来源及 checkout 匹配的记录。
-发布批准与 full-sweep 或发布资格验收分开。
-页面沿用推理与 AgentX 的两级布局。概览页首将筛选分为基准测试配置（模型、工作负载、引擎）、图表配置（X 与 Y 指标）、对比历史趋势和运行信息。各组的排列与推理页的控件卡片一致。模型选择器和图表标题中的模型名称与 logo 取自 `models.ts` 中的条目，未收录的模型显示其 Hugging Face ID。对比历史趋势中的芯片配置最多可选 4 个部署，并可限定日期范围；图表随即按时间顺序绘制各部署的每次运行并标注运行日期，指定的叠加运行中匹配的部署单独成一组，表格、视频和成本说明仍按所选运行显示。运行信息沿用推理页的运行日期和运行选择器：每个正式部署显示其在所选运行或之前的最新运行，运行链接打开对应的 GitHub Actions 运行。图表绘制所选工作负载的全部实测部署：X 轴可选单条视频延迟或每个部署的 GPU 数（见 X-axis metric 一节），所有部署生成的视频时长和帧率相同时，延迟坐标轴的标题会注明这两项；
-Y 轴可选每 1 美元 TCO 生成的视频秒数（默认）、每 GPU 小时生成视频数或每条有效视频的 GPU 能耗；每种硬件及每个叠加运行
-各自绘制 Pareto 前沿。右侧图例可隐藏硬件，没有匹配运行的硬件显示为灰色，并提供“对数缩放”开关（Y 轴改用对数刻度）、部署标签开关和“重置筛选”。图例“高级”中的“高对比度”开关与推理页图表一样，为各硬件换用高对比度配色。使用鼠标时，悬停在某一图例项上会让其他硬件的曲线、数据点和系列标签变淡，与推理页图表一致。点击图例项的表格图标（与推理页图例相同），会在对话框中用表格视图的同一张表格列出该硬件的各个部署。图表卡片使用 `ChartSection`，带有共享的图表按钮（PNG 导出、overview API `format=csv` 的 CSV、图例开关和缩放重置）；按钮旁是与推理页相同的“图表/表格”切换，表格视图用共享的 `DataTable`（`VideoResultsTable`）逐行列出图表绘制的部署（含指定运行），数值和写法与图表一致，每行可打开遥测详情，此时不提供 PNG 导出和缩放重置。图表标题放在图表说明中，导出的 PNG 也会带上标题。图表下方的 `ResultContext` 页脚与推理页一致，可切换成本层级，并标明固定使用的参与计算 GPU 口径，同时列出更新时间、来源、各硬件 TCO $/chip/hr 价格表（`TcoPriceTable`）及价格来源链接。
-每种硬件、runtime 和运行通道各为一组，各自计算 Pareto 前沿。默认每种硬件在每种已显示精度下只绘制一条无损曲线，即前沿面积最大的一条（`frontierArea`，与推理页每个 SKU 选最优曲线的 hypervolume 规则相同），指定运行单独评选。数据中有两个引擎时，图表配置里的引擎选择器可选「最优」（默认）或单个引擎；曾用于绘制全部引擎的 `r_compare` 仍可传入，但会被忽略。`optimizations.ts` 判定声明的优化项是否有损，未登记的优化项按有损处理；有损曲线不参与评选，存在时图例中的「有损优化」开关可以把它们以虚线加入，并在图例下方列出，例如 “H100 (NVIDIA Sol Engine · Sol-Attn + FirstBlockCache)”。有损曲线只显示该 GPU 所画引擎的曲线，因此不会带来第二个引擎；每条有损曲线都会带上它的无损对照曲线：`losslessTwin`（`deployment.ts`）只把有损数据点与同一运行、硬件、引擎、GPU 数量和服务器布局的无损数据点配对，并优先选择相同并发数。无损对照曲线只用于对比，不会作为硬件的代表出现在卡片或视频中。有损曲线下方的说明指出，有损配置以部分画质换取速度，以各配置自身无损运行为基准的评分尚在计划中；其中的“查看画面变化”（`seeChangesPair`，`quality-method.ts`）以卷帘视图播放一个已绘制的有损数据点及其无损对照，并像“在下方对比”一样把对比区滚入视野。指定运行的有损数据点优先，且只与同一运行配对；其次按 B200 和名单顺序，取各硬件的有损代表部署。两个数据点都可能有视频时才显示该操作。目前生产数据没有有损测量单元，因此这部分用 fixture 验证。没有任何控件能让同一 GPU 出现两个引擎：「最优」、引擎选择器、有损曲线和“对比”一行都保持每张 GPU 一个引擎；芯片配置中，某张 GPU 已选一个引擎的配置后，其他引擎在该 GPU 上的配置不可选（`oneEnginePerGpu`）。图例写明每张 GPU 的无损引擎，例如 “H100 (SGLang)”。有损部署不会作为硬件的代表出现在卡片、视频或证据对比中。悬停数据点时显示共享的精简悬停卡片（`chartHoverCard`）：硬件与引擎、两个坐标轴的数值、GPU、部署和并发数。已存储数据点的卡片顶部显示它在当前 prompt 下的封面。对比区尚未读取该数据点的视频时，卡片先保留封面的位置，并像 `Skeleton` 一样闪动；指针在该数据点上停留 250 ms 后，发起与点击相同的读取，读取完成后封面填入该位置，若该数据点没有封面或读取失败，则收起这一位置；点击该数据点会重新读取。停留到其他数据点上会中止这次读取，它也不计入对比区的加载状态。实时读取的指定运行数据点没有媒体，卡片只显示文字。点击后打开共享的数据点详情面板（`ChartPointDetails`）：日期、两个坐标轴的数值，随后先列能耗、功率和功率上限，再列并发数、参与和分配的 GPU、有效视频数、部署、不在 X 轴上的各项延迟、成本和 Runtime；非官方运行的数据点在两处都会标出运行编号。GitHub Actions 运行链接和“查看遥测”位于面板固定的操作行，无需滚动即可看到；点击“查看遥测”进入部署详情（`r_point`）。同一次点击还会在下方对比区播放该部署的视频（`r_clip`），面板中的“在下方对比”会等对比区所需的视频读取全部完成后，再用 `scrollIntoView({ block: 'nearest' })` 把对比区及其播放控件滚入视野，并让焦点落在对比区上，这样随读取结果出现的 prompt 行不会把对比区挤出视野；仅点击数据点不会滚动页面。只有已存储的数据点（有 `publishedAt`）可能有视频：实时读取的指定运行的数据点画成空心，点击只固定其详情；已存储但没有视频的数据点仍由对比区显示空状态。对比区两侧播放的数据点分别标有“播放中”和“基线”。在读者第一次选择视频之前（点击数据点、“对比”一行、“在下方对比”或“查看画面变化”），其余已存储的数据点会以系列颜色向外扩散的圆环闪动；开启 `prefers-reduced-motion` 时圆环保持静止。圆环位于数据点内部，悬停和缩放引起的重绘不会让它重新开始，PNG 导出也不包含它。数据点和曲线切换到新数据时，与推理页散点图一样用 300 ms 平滑移动；开启 `prefers-reduced-motion` 时直接跳到新位置。移动过程中每一帧都会重绘标记、系列标签和数据点标签，使它们始终贴着数据点。样本组加载时，图表卡片显示推理页的 `ChartCardSkeleton`（绘图区高度与图表相同），而不是空图表；加载状态只向屏幕阅读器播报。图上已有数据点时重新加载，图表卡片以 `motion-stale` 变暗。这些标记和空心点由自定义图层绘制，它从 ref 读取选择并通过 `D3ChartHandle` 重绘；选择不会进入图表的数据、图层、悬停配置或坐标轴配置，因为其中任何一项变化都会重建图表，并关闭刚刚固定的详情面板。同一图层用推理页图表的曲线标签（`renderLineLabels`）为每条曲线命名：厂商 logo 加与图例相同的文字（如“B200 (SGLang)”），底色为曲线颜色；有损曲线带虚线描边，指定叠加运行使用 `overlayRunColor`。共享的布局让标签彼此不重叠，并避开视频标记和已显示的数据点标签；标签始终留在绘图区内，跟随缩放和平移，也会出现在 PNG 导出中。绘图区窄于 480 px 时，叠加运行只为焦点曲线绘制系列标签，避免手机画面被非官方标签覆盖。开启部署标签时，GPU 数标签只显示在焦点系列上，即播放中、基线和悬停的系列；靠近边缘的标签会移回绘图区内，会与其他标签重叠的则不显示。曲线、数据点、图例、系列标签以及对比区、“对比”一行和读数中的色点使用站点的硬件配色（`useThemeColors`），与推理页图表一致。详情页页首使用 `DashboardSectionHeader` 并带分享按钮。详情入口在 `history.state` 中做标记，
-刷新或前进后页内返回仍会弹出该条目，浏览器后退也会回到原滚动位置；概览在后台保持挂载，视频和图表状态不会丢失。
-详情页分为遥测、有效性、来源三个标签页。功率时间序列不在 History 中：详情页打开时从该部署的产物读取（`use-power-trace.ts`；`format=published`，尚未存储的指定运行用 `format=live`），读取期间以 `Skeleton` 占位；History 记录的有效采样点数量为 0 时不发起读取。未知、已筛除或已隐藏的 `r_point` 回到概览，结果加载后会从 URL 中移除，重新显示该硬件或分享时不会再打开它。“如何解读这些结果”在宽度不小于 768 px 时始终展开，在手机上收成一行默认折叠的说明。尚未采集的指标在“如何解读”中列出，
-不使用占位图表或示意数值。功率无效时不展示功率或能耗结论。
+`VideoDashboard` 渲染受功能开关控制的 `/vgx` 和 `/zh/vgx`；所有文案都在组件内的 `STRINGS` 中。存储、发布和网页转码版本见 [video-history.md](./video-history.md)；质量评分的论证见 [videogenx-quality-guide.md](./videogenx-quality-guide.md)。
 
-视频对比只读取已存储产物，核对 prompt、seed、重复次数和生成配置后同步播放。视频区接在图表卡片的分隔线下方，在与卡片同宽的双侧对比区（`VideoClipStage`）中播放：左侧为配对视频（基线），右侧为对比对象。画面高度不超过窗口高度减去 18rem，窗口较矮时对比区和播放控件一起收窄并居中，使“对比”一行、画面、播放控件和读数区一起留在页首下方的视野内；并排视图按两个画面的宽度计算这一上限。`r_clip` 指向的数据点若在图表中绘制，就以它为对比对象；否则通过 `?unofficialrun=` 指定的运行若有可见数据点，无论是否有视频，都以它为对比对象；否则默认对比对象为 B200 的起始部署（`stageOpenings`）：B200 代表部署所在前沿上延迟处于下中位的数据点。这样对比区从曲线中段开始（在 1、2、4、8 张 GPU 中为 4 张），而不是从卡片和对比所用的最高效一端，或成本最高的最快一端开始。B200 被隐藏或没有已发布视频时，改用名单中第一个有视频且未隐藏的硬件，并按同样规则选择部署。服务端会连同各代表部署一起预取起始部署的视频。优先的硬件仍在加载时会先占住位置，加载完成后画面不会跳到别的硬件。切换到视频尚未读取的一组对比时（点击数据点、“对比”一行或“在下方对比”），对比区和读数区先保留上一组，并像推理页图表重新获取数据时那样以 `motion-stale` 变暗，读取完成后再切换；图表标记和“对比”一行会立即跟随新的选择，prompt 行也保留原有卡片。新一组的首帧加载完成前（最长 800 ms），对比区同样保留上一组但不变暗，因此切换对比或 prompt 时画面不会先变黑。第一组读取完成前，prompt 行和对比区以 `Skeleton` 占位。加载状态只向屏幕阅读器播报。“对比”一行写作“[配置] 对比 [配对]”，由两个与站内样式一致的下拉框组成。第一个选择播放的对象：每种可见硬件的起始部署；显示两种精度时，再加上该 GPU 另一种精度的曲线，使用该 GPU 唯一的引擎；开启有损曲线时，再加上每个已绘制的有损配置；均取其延迟处于下中位的部署（`compareConfigs`）。BF16 以外精度的配置使用独立的 ID，因此播放 BF16 时下拉框不会显示 FP8，两个下拉框也都会写明该精度（如 “B200 · FP8”）。选择后与点击图表一样写入 `r_clip`。第二个自动跟随（`defaultPairing`）：有损配置配其无损对照，来自 `?unofficialrun=` 的对象配同一 GPU 上部署相同的官方数据点，没有时配该 GPU 的官方起始部署（`officialCounterpart`），其余对象配各自已封存的 Diffusers 参考；也可以改选其他每种可见硬件的起始部署，即第一个下拉框为该硬件播放的部署。配对一侧播放与对象相同 prompt、seed 和重复次数的视频；找不到无损对照时，画面位置会说明原因。这一选择写入页面 URL 的 `r_vs`（`reference`、`twin` 或硬件键），与对象的默认配对相同时省略，因此分享链接能还原同一组对比；通过该行或图表换成新对象时，配对回到默认；对象没有所选项时显示参考。每侧左上或右上的标签注明硬件与引擎，随后是 GPU 数量（有损一侧另注优化项，无损对照注明“无损”），或注明参考并标为“官方”，并带有扬声器按钮；`?unofficialrun=` 叠加运行使用 `overlayRunColor`，并标注“非官方运行”。“Prompt 与来源”列出画面中的两侧。
-对比区有四种视图：卷帘（默认）、并排、切换和差异。卷帘视图把两侧叠放，右侧画面从分界线处裁切。使用鼠标时分界线默认锁定：拖动分界线按钮可移动分界线，点击画面或分界线按钮可解锁，使其跟随指针，再次点击重新锁定；焦点在按钮上时可用 `←`/`→` 移动分界线。并排把两段视频左右排列，宽度小于 640px 时改为上下排列。切换一次只显示一侧：点击画面或按 `T` 切换，按住空格键可临时查看另一侧，松开后复原；在其他视图中，焦点位于对比区时按空格键播放或暂停。快捷键只作用于获得焦点的对比区，不监听整个页面；对比区内按钮上的空格键和回车键仍触发按钮本身。宽度不小于 820px 时，prompt 列表、当前 prompt 和视图切换器排在同一行；更窄时，列表和 prompt 各占一整行。prompt 是这一行的主体：14px 正文色文字，最多显示两行，超出时提供“展开”链接，前面是等宽半粗体的 `seed N`。只有另一个已加载的重复与它的 prompt 和 seed 相同时，开头和卡片上才显示“第 N 次”，因此生产数据中只有一次重复的 prompt 只显示 seed。列表显示放得下的卡片，最多三张，另加当前 prompt 的卡片，以及一个展开全部的“+N”卡片。每张卡片是 prompt 的封面加用例 ID：优先使用该 prompt 参考视频的封面，其次使用对比对象视频的封面；两者都没有或图片加载失败时，显示写有用例 ID 和 seed 的文字卡片。封面按固定尺寸延迟加载，加载完成后在闪动的占位上淡入（`motion-media`）。鼠标停留在封面卡片上或用键盘聚焦该卡片时，会在封面上循环播放该视频的静音网页版本，开始播放后淡入；只有这时才请求该版本。触摸只会选择 prompt，开启 `prefers-reduced-motion` 时保持静止封面。`clip-stage.ts` 负责对比区自己的 URL 参数：`r_prompt`（用例 ID，第二次及之后的重复加 `~take`）、`r_view`（卷帘视图时省略）、`r_clip`（对比对象的 `resultsPointKey`）、`r_vs`（配对视频，为默认配对时省略）、`r_swap`（互换两侧时为 `1`）和 `r_sheet`（触屏设备上打开的数据点面板）。它只改写这几个参数，仪表板的 `commit` 改写结果参数时也会保留它们。这些参数只是页面状态：overview API 请求由结果参数构成，不会携带它们。未知的 prompt 显示第一条；未知、已隐藏或未绘制的 `r_clip` 播放默认对象；两者都仍留在 URL 中。切换 prompt、对比对象或配对视频会暂停并把两侧都回到开头，视图、分界线锁定和音源保持不变。
-所有视图（包括“差异”视图）都优先播放 `previewUrl` 指向的网页转码版本，没有转码版本或转码版本加载失败时播放封存的原始视频。两段原始视频的码率各约 15 Mbit/s，超出手机网络的承载能力；而 zipper-close 的 B200 与 H200 转码版本之间的 PSNR 为 27.91 dB，原始视频之间为 27.87 dB，因此“差异”视图也读取转码版本。PSNR 和视频文件链接始终使用原始视频。播放转码版本时，“Prompt 与来源”中会注明。首次点击播放前不请求任何视频媒体：视频以 `preload="none"` 渲染，并显示各自一侧的封面。两侧都有封面时，卷帘分界线在播放前即可使用；否则由待播放画面（prompt、两侧标签和播放按钮）覆盖对比区。首次播放时在点击手势内改为 `preload="auto"` 再预热。浏览器只把 `preload` 视为提示，因此这只是尽力而为。
-同步播放由 `clip-sync.ts` 中的纯函数状态机驱动（暂停、加载、缓冲、播放、结束五个状态），`useClipGroup` 只负责采集每个视频的快照并执行返回的动作，`?unofficialrun=` 叠加视频走同一套逻辑。播放开始时，每一侧的首帧图片会盖在视频上，直到两侧都画出自己的一帧（`use-first-frame.ts`），因此 iPhone 在视频加载期间不会黑屏。还没有数据的视频会保持播放状态，不会为了等待而被暂停，因为 iOS 不会为已暂停的视频加载数据；已经有数据的视频则在手势内播放后立即暂停。加载状态等到每个视频都能从当前时间播放（`readyState` 不低于 3）为止，先就绪的视频停在原处，全部就绪后一起开始，不再等待完整下载。等待期间只要有视频缺少数据，控制条就显示“加载中 N%”或“缓冲中 N%”（以最慢视频已缓冲的共享时长百分比计）。拖动进度条和结束后重播同样经过加载状态。开启音频时以有声视频为主，否则以第一个不缺数据的视频为主。偏差超过 40 毫秒时，通过把 `playbackRate` 微调 10% 来纠正。播放过程中不对任何视频 seek：某个视频落后超过 250 毫秒时，领先的视频暂停并进入缓冲状态，等它追到 40 毫秒以内后再一起开始；等待中相差超过 1 秒的视频才会 seek 到主视频的时间点。时间显示和进度条每秒最多刷新十次。
-对比区下方的控制条包含播放、进度条、时间、“互换两侧”和“检查”。互换两侧只交换两侧在画面中的位置：卷帘视图交换左右，并排视图交换左右（窄屏上下排列时交换上下），切换视图交换按钮顺序。对比对象与配对视频的角色不变：对比区的无障碍标签仍为“对比对象 对比 配对视频”，下方指标仍属于对比对象。“检查”展开逐帧、播放速度、缩放和循环播放控件，这些状态只保存在对比区本地，切换 prompt 或对比对象时保留。逐帧会暂停两侧视频，并把它们 seek 到上一帧或下一帧的中点，即使浏览器对 seek 时间取整，也会显示目标帧；焦点位于对比区时按 `←`/`→` 效果相同。帧率取自工作负载记录的 `plan.generation.fps`（`resultMetadata`），总帧数取自其 `frame_count`，且不超过可播放时长对应的帧数；缺少帧率时逐帧按钮不可用。播放速度（0.25×、0.5×、1×）是整组视频的基准 `playbackRate`：偏差微调不超过该速度的 10%，恢复播放、拖动进度条和重新加载视频源后都回到该速度，而不是回到 1×。缩放（1×、2×、4×）对两侧视频和差异画布施加同一个 CSS 变换；放大后拖动画面会同时平移两侧，按 `Esc` 恢复原始大小，并把分界线恢复为默认的锁定状态。循环播放默认开启：到达共享结尾时两侧一起 seek 回 0，再经过加载状态同时重新开始，不会出现一侧单独循环；关闭后视频停在共享结尾。每个控件都会记录 `video_results_` 前缀的事件。
-默认静音。点击任一可播放一侧的扬声器按钮即只播放这一侧的声音，参考视频也可以；再次点击恢复静音。切换 prompt 时保留当前音源，隐藏音源或音源播放失败后恢复静音。从部署详情返回总览时，负责 `muted` 的 layout effect 会重新应用音源选择，因为 React 不会重新设置没有变化的 prop。音源选择只影响本地播放，不改变媒体、指标、URL 参数或只读 API 返回内容。
-“差异”视图是两侧视频在相同播放时刻（相差不超过 0.12 秒）的浏览器 RGB 差异预览，配对视频是明确绑定的官方 Diffusers 参考，与封存的全帧 PSNR 测量分别展示。不能根据硬件型号或步数推断参考身份。
-任一侧没有可播放的视频时显示“两侧都需要有视频”；帧尺寸不一致或无法跨域读取像素时显示不可用。Blob 媒体返回 `access-control-allow-origin: *`，所有视频都设置了 `crossOrigin="anonymous"`。蒸馏与完整步数分组保留。
-对比区下方的读数区（`VideoClipReadout`）说明当前这一对视频。第一行列出两侧的名称、GPU 数量、服务器布局和有损优化项，并把来自 `?unofficialrun=` 的一侧标为非官方运行，色点使用 `overlayRunColor`；与同一 GPU 的官方代表部署对比时，读数区把后者称为“B200 官方运行”。其下是一块浅色面板，各格排成一行、以竖线分隔，数值使用等宽字体。与参考对比时按设计稿的顺序显示：该视频相对参考的 PSNR（已封存配对）、对比对象在当前 prompt 下的出片时间（该请求的时长）、一格“每条视频成本”，以及所选测量单元每条有效视频的平均能耗（单位为 kJ）。“每条视频成本”按参与 GPU 估算 TCO，与图表口径一致；每视频秒成本和按分配 GPU 估算的口径放在该格的说明中。与其他 GPU 对比时，速度一格排在最前，其余四格各附上该 GPU 一侧的数值，成本和能耗两格先用一句话说明对比对象与它的差距（“比 H100 低 29% · $0.096”）；读数区不构造跨 GPU 的质量分。速度是两个测量单元 p50 之比，即图表所画的部署中位数，写作“加速 N×”或“耗时为其 N 倍”。速度不用单个 prompt 的出片时间计算，因此同一格内不会混用两种口径。有损对象与其无损对照对比时，先显示带浅绿底色的“速度（相对无损对照）”（只有有损配置更快时数值才显示为绿色），随后一格“配对评分：计划中”代表相对无损对照的 PSNR、SSIM 和 LPIPS，目前还没有评分器计算；之后是相对参考的 PSNR、成本和能耗。与参考对比时只显示 PSNR；SSIM 和 LPIPS 只计划在与无损对照配对时计算。没有无损对照时，速度、配对评分以及其余各格下方无损对照的那一行都显示“—”，因为之后也不会有数值；任一侧缺少 p50 时，速度同样显示“—”。其他未测量的值显示“尚未测量”，不用占位数字代替。在 1024px 及以上，每种对比都排成一行；以下为 2 列。读数区下方是单独的“质量评分方法”折叠说明。没有已发布媒体的一侧在画面位置显示原因（没有匹配的视频、未发布的运行、暂无封存的参考配对），无法播放的视频提供“重试”。参考视频记录的更新次数和 sigma 点数、Diffusers 版本及视频文件链接，与对比对象的 prompt、seed、重复次数、
-运行、产物、Runtime 和媒体来源一起放在“Prompt 与来源”中。
-触屏和手机：行为以 `useIsCoarsePointer` 为准，布局以 767 px 的手机断点为准，鼠标和键盘的行为不变，这些都只是展示层的变化。宽度小于 768 px 时页面先展示视频：标题行、对比区、一句话写出两侧的延迟中位数和每条视频成本、播放控件、“对比”一行和列出全部 prompt 的横向滚动条，随后才是简介、图表和其余部分；顺序只由 CSS 调整。URL 中没有 `r_vs` 时，手机上的配对视频是工作负载、引擎和 GPU 数量相同的另一种 GPU（`phonePairing`），服务端根据 User-Agent 判断是否为手机，手机会把这一配对写入 `r_vs`。轻点图表会选中 22 px 内最近的数据点（`tapTarget`），并打开 `VideoPointSheet` 代替固定面板：该数据点的视频、四个数值、“对比”“分享”和“查看遥测”，以及固定面板的其余内容；打开的数据点记录在 `r_sheet` 中。在对比区横向拖动可移动卷帘分界线，轻点画面播放或暂停，只有分界线按钮可以锁定。较小的控件有 44 px 的点按区域，图例改为紧凑布局，部署标签默认关闭，“如何解读这些结果”默认折叠，宽表格在被截断的一侧渐隐。`format.ts` 统一延迟、成本和能耗的写法（约三位有效数字），API 和 CSV 仍保留完整精度。
+### 选择与证据
 
-成本同时按参与计算和分配的 GPU 数量估算，分配证据缺失时不填补；图表固定使用参与计算的 GPU 口径，对比区和部署详情仍同时展示两种口径。代表性部署表，以及 GPU 数量和 GPU 口径选择器，均已移除。界面与 overview API 始终包含全部 GPU 数量；旧链接中的 `r_gpus`、`r_basis` 以及已移除的利润估算器参数（`r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`）会被忽略。分享和导出链接不写入取默认值的参数。`r_workload` 使用模型 slug（如 `minimax-h3`），无论筛选条件如何，都指向该模型硬件覆盖最多的工作负载；其他工作负载使用数据点 ID，旧链接中的数据点 ID 仍可解析。overview API 以 `options.workloads` 中的短 key（数据点 ID）标识每个工作负载，canonical 工作负载身份只在 `options.workloads[].identity` 中给出一次；`workloadMix` 只包含其他工作负载的数据点。视频秒吞吐量和每视频秒成本使用有效测量请求的实际解码视频时长，不包含 warmup；请求时长仅用于工作负载身份与筛选。
-任何有效测量请求缺少视频时长，或旧 History 投影没有 `videoSecondsPerHour` 时，上述指标保持为空，不以请求时长代替。每条视频成本仍可在证据充分时计算。
-页面与只读 API 以一次请求最多读取五页 History，并补充更早部署各自的最新来源，共用选择和计算逻辑，`r_*` 参数可以分享，其中对比区的 `r_view`、`r_prompt`、`r_clip`、`r_vs`（配对）、`r_swap`（互换两侧）和 `r_sheet`（触屏设备上打开的数据点面板），以及图表“对数缩放”和“高对比度”开关的 `r_log`、`r_hc`（对应推理页的 `i_log`、`i_hc`），只保留在页面 URL 中，不是 API 参数，overview API 会将其视为未知参数而拒绝；`?unofficialrun=` 只读取指定运行。
-已存储的运行保留其发布批准状态；不在 History 中的运行，通过 `/api/video-runs?run=<id>&format=live` 从其 GitHub 产物实时读取：
-只取每个原生 `h3-results` 配置的最新一次尝试，按显式字节区间读取 JSON 文档，并用 `SHA256SUMS` 和 manifest 身份校验。
-这类条目未经批准，没有 `publishedAt`，也不附带媒体，因此视频面板不显示它们，横幅会注明该运行尚未发布。
-实时读取失败时，页面显示读取失败提示和重试按钮，overview API 返回上游状态码。
-`?unofficialrun=` 参数名不区分大小写，PR 可视化评论中的 `?unofficialRun=` 链接同样有效。指定运行单独放入 overlayCells；选中期间，即使已批准也不进入正式结果或工作负载构成。overlayCells 保留所有匹配的 GPU 数，不再按 GPU 数量筛选。链接指定了运行但没有 `r_workload` 时，如果该运行在默认工作负载下没有数据点，页面会切换到该运行所测的工作负载（每个运行只切换一次，并像手动选择一样写入 `r_workload`）；overview API 仍使用默认工作负载。
-投影和 API 默认优先选择有已批准结果的工作负载；仅由指定运行提供的工作负载须明确选择，
-或在没有匹配的已批准结果时作为回退。
-支持隐藏硬件及移除；清除叠加运行后不会将未批准数据转为正式结果。
-移除时，工作负载选择仅在已批准选项中仍然有效时保留。overview 默认返回 JSON；`format=csv` 下载当前筛选的正式及指定运行数据点，保留来源、工作负载、运行、产物和批准状态，标明单位及两种 GPU 成本口径。`duration_s` 保留计划请求时长，`video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。缺失值保留为空单元格，CSV 不缓存。
-读取不会启动 GPU、写入 Blob 或发布媒体。测试覆盖 API 一致性、样本门槛、
-两种成本口径、缺失证据、图表中的正式与叠加数据点、图例筛选、部署详情历史记录、同步视频与中英文 390px 布局。
+#### 读取路径
+
+- 一次读取五页 History（`pages=5`，更多页返回 400），再补上每个部署更早的最新来源，一起交给 `videoPoints` → `resultProjection`（见 [Read path](./video-history.md#read-path)）。
+- `videoPoints` 只保留已批准的条目，因此未批准的来源不会成为正式测量单元，只能作为指定运行叠加显示。
+- 浏览器只保留这一次读取，URL 变化时重新推导；后续页面只用于可重复性。
+- `GET /api/v1/views/video` 运行同一套投影并返回 `coverage`。`view=overview`（默认）返回图表、表格和详情所用的测量单元；`view=scaling`、`view=engines`、`view=repeatability` 和 `view=detail`（需带 `r_point`）通过页面所用的同一组函数返回扩展性视图、引擎视图、可重复性和部署详情。只有 `view=repeatability` 还会读取后续页面。
+- 任何 URL 都不能发布、写入存储或启动 GPU 任务。
+
+#### 准入与最新测量单元
+
+- `qualifies` 要求完整运行、并发 1、恰好 20 条计划视频、至少 10 条有效视频、已记录的工作负载 key，且硬件属于 `RESULTS_HARDWARE`。
+- 身份包含模型版本、生成参数、prompt、seed 和测量语义，任一项不同的测量单元都不会互相比较。
+- MI355X 在首次匹配运行之前就会列出；其他硬件只有在有合格数据时才出现。
+- 缺失的元数据不会用 runtime SHA 或硬件名称补齐。
+- `latest`（`results.ts`）先按工作负载分组，再由 `latestVideoCells` 为每个硬件、部署和并发数保留最新的测量单元。
+  - 部署 = runtime（引擎、声明的优化项、精度）加 GPU 数量、TP 和 Ulysses。
+  - 未记录服务端布局的测量单元，与 runtime、GPU 数量和并发数相同的更新测量单元无法区分，因此会被后者取代。如果选中的是更早的那次运行，仍会显示它。
+
+#### 工作负载
+
+- 工作负载由菜单摘要（模型、分辨率、视频时长、帧率、步数、模式）确定；摘要无法区分的身份是同一工作负载的不同版本。
+- 当前查看的运行决定版本，因此两个版本不会出现在同一张图表、同一条芯片配置历史或同一组对比视频中。
+- 任一版本的数据点 ID 都会选中该工作负载。随后由 `r_date` 和 `r_run` 选择运行，默认是最新运行，也就是最新版本。
+- 默认工作负载是已批准测量单元中覆盖硬件最多的一个；没有匹配的已批准测量单元时，由指定运行的测量单元决定。
+- 选择工作负载会重置运行、日期、数据点、芯片配置、引擎和筛选条件，因为它们属于原来的工作负载。
+
+#### 结果 URL 参数
+
+- `r_workload`：模型 slug（如 `minimax-h3`，指向该模型覆盖最好的已批准工作负载）或来源数据点 ID。
+- `r_model`、`r_resolution`、`r_duration`、`r_mode`、`r_steps` 仍会筛选工作负载和测量单元，但没有控件写入它们。
+- 接受但忽略：`r_gpus` 和 `r_basis`（始终显示全部 GPU 数量；成本按参与计算的 GPU 估算）、`r_compare`，以及利润估算器的 `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`。
+- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_sheet`、`r_log`、`r_hc`（见[对比区 URL 参数](#对比区-url-参数)）。
+- `resultsSearch` 在写入 URL 和生成 API/CSV 链接时去掉被忽略的参数和默认值。
+- 分享复制的是地址栏中的 `v_` 和 `r_` 参数（`shareParamScopes`），而不是 `resultsSearch`，因此在任何 URL 写入之前分享的链接会保留已停用的参数。
+
+#### 指定运行
+
+- `?unofficialrun=<id>` 只读取该运行。UI 匹配参数名时不区分大小写；API 接受 `unofficialrun` 或 `unofficialruns`，但不能同时传入。
+- 不在 History 读取范围内的运行改为实时读取（`format=live`）：未批准，没有 `publishedAt`，也没有媒体。
+  - 它只取每个原生 `h3-results` 配置的最新一次尝试，按字节区间只读取 JSON 文档和 `SHA256SUMS`。
+  - 读取结果用 `SHA256SUMS` 和 manifest 身份校验（`video-live-run.ts`）。
+  - 它的视频在空白画面上显示 PSNR 或未评分原因，横幅注明该运行尚未发布。
+- 选中期间，它只出现在 `overlayCells` 中（即使已批准），并且只与自己的工作负载版本比较。
+  - 它被排除在 `cells` 和 `workloadMix` 之外（`resultProjection` 按 `runId` 过滤掉它），`overlayCells` 保留所有匹配的 GPU 数量。
+- 它的测量单元与正式测量单元一样，必须通过 `qualifies` 和工作负载筛选。
+- 没有 `r_workload` 且默认工作负载中没有它的测量单元时，页面会为每个运行切换一次，打开它覆盖最好的工作负载并写入 `r_workload`。API 仍使用默认工作负载。
+- 移除指定运行时，若没有已批准的测量单元属于该 `r_workload`，就清除它，因此不会把未批准的来源提升为正式结果。
+- 实时读取失败时显示读取失败提示和“重试”；API 返回来源的状态码。
+
+#### API 响应
+
+- 默认返回 JSON；`format=csv` 导出 `cells` 和 `overlayCells`，包含身份、批准状态和两种 GPU 成本口径。
+- 两种格式都是 `private, no-store`；缺失值在 CSV 中为空单元格。
+- API 中的每个 `workloadKey`（测量单元、`chipConfigs`、顶层）都是该工作负载在 `options.workloads` 中的短 key。/vgx 内部保留 canonical key，因为测量单元元数据和视频配对要读取它。
+- `options.workloads` 每个工作负载一项，取当前查看的版本（所选工作负载取所选版本，其余取最新版本），canonical `identity` 只给出一次。
+- `workloadMix` 包含其他工作负载的最新版本，每个工作负载一个样本组，不会跨分辨率、时长或模式求平均。
+- CSV 的 `duration_s` 是计划请求时长；`video_seconds_per_s` 是每墙钟秒生成的、经校验的有效解码视频秒数。
+- `client_min_s`/`client_max_s`（JSON 中为 `deliveryMin`/`deliveryMax`）是最快和最慢的有效视频用时；不导出尾部分位数。
+
+### 精度
+
+- 精度取自封存的 `aggregate.json`；早期测量单元按 BF16 处理。
+- `r_prec` 只保存读者的明确选择。默认是 BF16 加上指定运行的精度，因此 FP8 指定运行仍会叠加显示。
+- 默认值来自 AgentX 共用的 `resolveEffectivePrecisions`，修改它也会影响 /vgx。
+- 精度会筛选测量单元、运行、芯片配置和工作负载构成，但不改变所选工作负载。
+- BF16 以外的精度会并入 runtime key（`vllm-omni@fp8`），因此 FP8 不会取代 BF16。BF16 的 key 不带后缀，旧的芯片配置链接仍能解析。
+- 有损测量单元只与相同精度的无损对照配对（`losslessTwin`），因此 FP8 有损曲线不会与 BF16 测量单元比较。
+- FP8 是一个精度档位，不是有损优化：“最优”在每种精度内分别评选，因此 FP8 不会决定 BF16 的胜出者。
+- 每张 GPU 在每个运行通道只显示一个引擎：BF16 胜出者的引擎，否则取第一个已显示精度的引擎。其他精度绘制该引擎的最佳曲线，没有则不画。
+- `leadCell` 优先选择 BF16 测量单元，无论 FP8 有多快。
+- FP8 代表部署不计入参考 PSNR 范围，也不参与“播放示例”（见[质量评分方法](#质量评分方法)）。
+- API：`params.precisions` 是解析后的显示列表，`options.precisions` 是该工作负载可用的精度，`metadata.precision` 是每个测量单元的精度；CSV 有 `precision` 列。
+
+### 图表
+
+#### 图表控件
+
+- 模型名称和 logo 取自 `models.ts`；未收录的模型显示其 Hugging Face ID。
+- `results-chart.ts` 为每个 X 和 Y 指标登记标签、单位和优劣方向。
+- `r_y` 可取 `usdPerClip`（默认）、`usdPerVideoSecond`、`videoSecondsPerDollar`、`videosPerGpuHour` 或 `kjPerClip`；其他值按 `usdPerClip` 打开。
+- 引擎选择器（`r_engine`）可选“最优”（默认）或单个引擎。数据中有两个引擎或已设置 `r_engine` 时才显示，因此链接总能切回“最优”。
+- 对比历史趋势：芯片配置（`r_configs`，最多 4 个）和可选的 `r_from` / `r_to` 日期范围。
+  - 图表按时间顺序绘制每个所选配置的每次运行，外加指定运行中匹配的部署；不做支配筛选。
+  - 视频和成本说明仍按所选运行显示。
+- 运行信息（`r_date`、`r_run`）：每个正式部署显示其在所选运行或之前的最新运行。
+- CSV 导出就是页面 `r_*` 状态对应的 overview API `format=csv`，因此 CSV 与 API 共用同一套选择。
+- 页面没有 deadline 输入；API 仍按 `r_deadline`（默认 120 s）返回 `deadlineAttainment` 和 `deadlineGoodput`。
+
+#### X 轴指标
+
+- `r_x` 可取 `p50`（默认）或 `gpus`；其他值（包括旧的 `p90`）按 `p50` 打开。
+- 20 条视频不足以计算尾部分位数，因此没有 P90 或 P95。
+- `gpus` 以对数刻度绘制参与计算的 GPU 数，刻度落在实测的数量上。数据点标签隐藏，因为它们写的就是 GPU 数。
+- `gpus` 设置 `rankOn: 'p50'`，因为 GPU 数描述的是部署本身，前沿和“最优”因此与中位数视图一致。
+- 未记录 GPU 数的测量单元在 `gpus` 轴上既不绘制也不参与排名，因此不会先支配同组部署、随后又消失。
+- 芯片配置历史固定了每个部署的 GPU 数，因此只提供并绘制 `p50`（`plottedXMetric`），`r_x=gpus` 仍留在 URL 中。
+
+#### 系列与有损曲线
+
+- 每种硬件、runtime 和运行通道各为一个系列，各自计算 Pareto 前沿，因此“仅最优”不会让一个 runtime 遮住另一个。
+- 默认每种硬件在每种已显示精度下只绘制一条无损系列，即 `frontierArea` 最大的一条。指定运行单独评选。
+- 每张 GPU 一个引擎：“最优”、引擎选择器、有损曲线和“对比”一行都只保留一个。芯片配置中某张 GPU 已选一个引擎后，其他引擎在该 GPU 上不可选（`oneEnginePerGpu`）。
+- `optimizations.ts` 把未登记的优化项按有损处理，因此未经审核的优化不会参与“最优”评选。
+- 有损系列从不参与排名，也不会作为硬件的代表出现在卡片、视频或对比中。
+- `r_lossy=1` 为该 GPU 所画引擎加入虚线有损曲线，每条都附带其无损对照，仅作对比，不作为该硬件的代表曲线。
+- `losslessTwin` 要求运行、硬件、引擎、精度、工作负载、GPU 数量和服务端布局一致。
+  - 优先选相同并发数，其次选有损测量单元也声明了其优化项的对照。
+- “查看画面变化”（`seeChangesPair`，`quality-method.ts`）以卷帘视图播放有损测量单元及其无损对照，然后像“在上方对比”一样把对比区滚入视野。
+  - 指定运行的有损测量单元优先，因此叠加运行只在本运行内配对；其次按 `SUBJECT_ORDER`（B200 在前）和各硬件的有损代表部署。
+  - 只有两个测量单元都可能有视频时才显示。
+- 生产数据目前没有有损测量单元，因此有损说明和“查看画面变化”只在 fixture 上验证过。
+
+#### 数据点与选择
+
+- 只有已存储的测量单元（有 `publishedAt`）可能有视频。实时读取的指定运行数据点画成空心，点击只固定其详情。
+- 已存储但没有视频的测量单元仍会播放，结果是对比区的空状态。
+- 指针在数据点上停留 250 ms，会发起与点击相同的视频读取，为悬停卡片取得封面。
+  - 移到其他数据点会中止这次读取，它也不计入对比区的加载状态。
+  - 没有封面或读取失败时收起预留的位置；点击会重新读取。
+- 点击会播放该部署（`r_clip`），不会滚动页面。
+- 点击固定面板中的“在上方对比”后，要等对比区的所有读取完成，才滚动到对比区并聚焦，因为读取结果到达会让对比区位移。
+- 标记、空心点、圆环和标签组成自定义图层，从 ref 读取选择并通过 `D3ChartHandle` 重绘。
+- 选择不得进入图表的数据、图层、悬停提示（tooltip）或坐标轴：配置一变就会重建图表，并关闭固定的详情面板。
+- 数据点用 300 ms 平滑移动到新数据（`prefers-reduced-motion` 下直接跳转）。自定义图层每帧重绘，因此标记和系列标签始终贴着数据点。
+- 读者第一次选择视频之前，除播放中和基线外，每个可播放的数据点都会闪动圆环；`prefers-reduced-motion` 下保持静止。
+  - 圆环位于数据点内部，重绘不会让它重新开始；PNG 导出不包含它。
+- 绘图区窄于 480 px 时，焦点系列以外的叠加曲线不画系列标签，因此手机画面不会被非官方标签覆盖。
+  - 芯片配置历史以外的正式无损曲线标签缩短为硬件名称；显示两种精度或该精度不是 BF16 时再附上精度（`namedPrecision`）。
+- 图表标记、图例、系列标签，以及对比区、“对比”一行和读数区的色点都从 `useThemeColors` 取 `colorFor`，因此同一硬件在各处颜色一致。
+
+#### 视图与加载
+
+- 首次读取样本组时显示 `ChartCardSkeleton`；图上已有数据点时重新加载，卡片以 `motion-stale` 变暗。
+- “图表 / 表格 / 扩展性 / 引擎”切换是组件状态，不是 URL 参数。
+- 图表以外的视图在首次使用时于 transition 中加载，因此加载期间卡片保留上一个视图。
+- 两种变暗都延迟一个短暂间隔（`--motion-dur-fast`）才开始，因此即时完成的重新读取或切换不会闪烁。
+- 只有可见芯片有可比较的数据时才提供扩展性和引擎视图，因此隐藏硬件后不会打开空视图。
+- 指定运行（`?unofficialrun=<id>`）在扩展性视图中单独成线、在引擎视图中单独成行，使用叠加颜色并标为“非官方”，不会与该芯片的正式结果合并。
+- 表格视图只列出已绘制的测量单元，因此不会显示 API 没有返回的内容。
+- 图表标题放在图表说明中，因此导出的 PNG 也会带上标题。
+- “如何解读这些结果”列出尚未采集的测量。不得上线占位图表、示意数值或未经校准的评级。
+
+### 部署详情
+
+#### 导航
+
+- `r_point` 打开一个部署，叠加运行的部署也可以。
+- 打开时推入一条在 `history.state` 中做了标记的历史记录，因此刷新或前进后，页内返回仍会弹出该条目。
+- 两种返回都会恢复概览的滚动位置。
+- 概览在 React `Activity` 下保持挂载，因此查看详情期间视频媒体和图表状态不会丢失。
+- 未知、已筛除或已隐藏的 `r_point` 回到概览并从 URL 中移除，之后不会再打开。
+
+#### 证据标注
+
+- 详情有四个标签页：遥测、配置（`VideoDeploymentConfig.tsx`、`settings.ts`）、有效性和来源。有效性标签页链接到视频对比区的逐条视频 PSNR。
+- 配置中未传入的启动参数显示为“启动时未设置（使用引擎默认值）”，缺失的字段显示为“本次运行未记录”。
+- 技术有效性不代表质量验收或发布资格。
+- 原生 harness 的中位数不会改称客户端延迟。
+- 功率校验失败时功率和能耗为空。GPU 板卡能耗不包括主机、机箱和机房设施。
+
+#### 产物读取
+
+- History 不含功率时间序列、启动记录、峰值显存和耗时拆分（见 [History snapshot](./video-history.md#history-snapshot)）。详情页打开时从产物读取它们（`use-published-cell.ts`）。
+- 读取使用 `format=published`；指定运行返回 204 时改用 `format=live` 重试。其他非 OK 状态显示“无法加载”提示。
+- 只有 History 标记功率有效、且没有记录为 0 个采样点时（旧版 History 没有该计数），功率图才显示 `Skeleton`。否则面板显示“未记录”。
+- 切换部署时，上一次读取的功率图、耗时拆分、峰值显存和配置保留在屏幕上，并以 `motion-stale` 变暗，直到新的读取完成。`Skeleton` 只在首次读取时出现。
+
+#### 复现
+
+- 详情页的“复现”按钮和图表数据点的“复现”操作会打开与推理页相同的复现面板（`ReproduceSheet.tsx`），包含命令、配置和运行环境三个标签页，内容由 `videoReproduce`（`reproduce.ts`）根据该数据点的产物生成。详情页复用自己已读取的产物；图表数据点在面板打开时才读取，指定运行同样支持实时读取。
+- 命令标签页展示 `gpu-job.json` 记录的服务端环境变量导出和启动命令，每个参数一行并做 shell 转义。较早的产物退回到 spec 中的 argv，不含环境变量；两者都没有时，标签页引导到“配置”。客户端没有单独的命令：InferenceX 视频客户端按 `plan.json` 运行。
+- 配置标签页展示 `spec.json`、`plan.json` 和 `configuration.json`。运行环境列出镜像、引擎、Runtime 版本、模型与模型版本、GPU、集群、Slurm 资源分配、启动器、客户端环境与构建、InferenceX commit、工作流和工作流运行，产物中没有的值显示为“未记录”。
+- 面板顶部链接到工作流运行和提交指南（`video-generation/SUBMITTING.md`）。
+
+### 同步视频对比
+
+#### 读取与配对
+
+- `VideoResultsClips` 对每个产物只用 `format=published` 读取一次并缓存，因此切换回来不会再次读取。
+- `204` 表示没有已发布视频；对指定运行会改用 `format=live` 重试，该格式不含媒体。
+- 其他失败显示“重试加载视频”，只重新读取失败的一侧。
+- 每一侧的读取必须解析到唯一的 manifest 来源（否则 `publishedResultsSide` 抛错），因此视频不会混用来源。
+- 只有生成配置、prompt、seed 和 take（第几次重复）都相同的视频才会配对（`resultsClipGroups`）。缺少已记录模型、版本或生成参数的一侧不参与配对。
+- 参考是视频质量记录中唯一明确指定的参考；硬件型号或步数不会决定参考。
+- 缺少媒体不会隐藏数值证据。该侧会说明原因：没有匹配的视频、运行未发布、没有封存的参考配对，或没有无损对照。
+- 无法播放的视频提供“重试”。
+
+#### 对比对象与基线
+
+- 对比对象（`stageSubject`）按顺序取第一个符合条件的：
+  - `r_clip` 指向的、图表中已绘制的数据点；
+  - 指定运行中可见的数据点，无论是否有媒体；
+  - B200 的起始部署，否则取名单中第一个有可播放视频的硬件。
+- 起始部署（`stageOpenings`）是代表部署非排队前沿上 p50 处于下中位的数据点，因此对比区从曲线中段开始。
+- 服务端连同各代表部署一起预取起始部署的视频，因此首次渲染不会重新读取对比区的部署。
+- 优先的一侧仍在加载时会先占住位置，因此对比区不会跳变。
+- “对比”一行的第一个下拉框选择对比对象并写入 `r_clip`，与点击图表相同。第二个下拉框选择基线（`stageOptions`）。
+- 基线选项：封存的 Diffusers 参考、有损对象的无损对照，以及每个已绘制的数据点和各硬件的起始部署。
+  - 对象所在的硬件也在其中，因此 B200 的 4 张 GPU 可以与它的 2 张 GPU 对比。
+- 默认配对（`defaultPairing`），此时不写入 `r_vs`：
+  - 有损对象：其无损对照；
+  - 指定运行的对象：同一 GPU 上部署相同的正式测量单元，没有时取该 GPU 的起始部署（`officialCounterpart`）；
+  - 其余对象：参考。
+- 对象在所有 prompt 下都没有封存的参考时，以 `phonePairing` 打开，不写入 `r_vs`；参考仍可选择。
+- 读者选定的部署基线在更换对象后保持不变（`nextPairing`），因此“基线”标记也不移动。
+  - 参考、无损对照和默认配对会重置；读者随后把基线选为对象时也会重置。
+- 指定运行的一侧使用 `overlayRunColor`，并标注“非官方运行”。
+- 与同一 GPU 的正式测量单元对比时，读数区把那一侧称为“<GPU> 官方运行”，因此不会出现“B200 对比 B200”。
+- 出于同样原因，同一 GPU 的两个部署按身份区分（“B200 · 2 GPU”）。
+
+#### 对比区 URL 参数
+
+- `clip-stage.ts` 负责以下参数，它的写入只替换这些参数：
+  - `r_prompt`：用例 ID，第二次及之后的重复加 `~take`；
+  - `r_view`：卷帘视图时省略；
+  - `r_clip`：对比对象的 `resultsPointKey`；
+  - `r_vs`、`r_sheet`，以及 `r_swap`（开启时为 `1`）；
+  - 图表的 `r_log` 和 `r_hc`。
+- `r_vs` 取 `reference`、`twin` 或某个 `resultsPointKey`；旧链接中的硬件 key 解析为该硬件的起始部署（`pairingValue`）。
+- 仪表板的 `commit` 改写结果参数时会保留这些参数。
+- 未知的 prompt 显示第一条；未知或未绘制的 `r_clip` 播放默认对象。两者都仍留在 URL 中。
+- 对象不提供的 `r_vs` 显示其默认配对。
+
+#### 切换与加载
+
+- 切换到尚未读取的一组时，对比区和读数区保留上一组并以 `motion-stale` 变暗，直到读取完成。
+- 保留期间，图表上的“播放中”“基线”标记和“对比”一行立即跟随新选择，只有对比区和读数区等待。
+- 切换到已读取的一组时，上一组不变暗地保留到新封面就绪。这段等待最长 800 ms（`FRAME_WAIT_MS`），因此切换时不会黑屏。
+- 因等待读取而变暗的画面在这些封面就绪期间保持变暗，因此不会在被替换前一刻先变亮。
+- 样本组和对比对象的首次读取完成前，prompt 行和对比区以 `Skeleton` 占位，不显示空状态文字。
+- 切换 prompt、对比对象或基线会暂停两侧并回到开头；视图、分界线锁定和音源保持不变。
+
+#### 媒体
+
+- 所有视图都播放 `previewUrl`。没有网页转码版本或转码版本加载失败时，回退到封存的 `url`（见 [Web playback renditions](./video-history.md#web-playback-renditions)）。
+- PSNR 和视频文件链接始终使用原始视频。
+- “差异”视图也读取转码版本：两段原始视频各约 15 Mbit/s，超出手机网络的承载能力。
+  - 在 zipper-close 用例上，B200 与 H200 转码版本之间的 PSNR 为 27.91 dB，原始视频之间为 27.87 dB，因此“差异”视图可以读取转码版本。
+- 首次播放前视频不加载任何内容（`preload="none"`）。
+- 首次播放在点击手势内设置 `preload="auto"`，并对每个视频调用 `play()`。
+  - 还没有数据的视频保持播放，因为 iOS 不会为已暂停的视频加载数据。
+  - 已有数据的视频播放后立即暂停，因此之后开始播放不再需要手势。
+- 封面盖在每个视频上，直到每一侧都画出一帧（`use-first-frame.ts`），因为 WebKit 在 `play()` 之后不再绘制 `poster`。
+- prompt 卡片显示参考的封面，否则显示对比对象的封面，再没有则显示写有用例 ID 和 seed 的文字卡片。
+- 只有另一个已加载的重复与它的 prompt 和 seed 相同时，才显示“第 N 次”（`take N`）。
+- 卡片封面延迟加载。只有鼠标悬停或键盘聚焦时，才请求封面视频的静音转码版本并循环播放。
+  - 触摸只会选择 prompt。
+  - `prefers-reduced-motion` 下保持静止封面。
+
+#### 同步播放
+
+- 所有播放规则都在 `clip-sync.ts` 的 `stepClipGroup` 中；`useClipGroup` 只采集视频快照并执行返回的动作，叠加运行的视频也一样。
+- `loading` 等每个视频都达到 `readyState >= 3` 后一起开始，不等完整下载，因此慢速网络会在播放中途看到 `buffering`。
+- 等待期间控制条显示“加载中 N%”或“缓冲中 N%”，即最慢视频已缓冲部分占共享时长的比例。
+- 主视频是有声视频，否则是第一个不缺数据的视频。
+- 跟随视频偏差超过 40 ms 时，把 `playbackRate` 微调 10%，直到偏差回到 10 ms 以内。
+- 播放中不对任何视频 seek。某个视频落后超过 250 ms 时，其他视频暂停并进入 `buffering`，直到差距回到 40 ms 以内。
+  - 落后的视频缺少数据时立即开始等待，否则在上次开始 2 s 后才等待。
+  - 等待中相差超过 1 s 的视频会 seek 到主视频的时间点。
+- 播放中拖动进度条，以及循环播放（默认开启）到达共享结尾时，所有视频一起 seek 并经过 `loading` 重新开始，因此不会有一侧单独循环。
+- 关闭循环播放时，整组停在共享的可播放时长，即最短视频的时长。
+- 时间显示、进度条和缓冲比例最多每 100 ms 刷新一次（`use-clip-group.ts` 中的 `DISPLAY_INTERVAL_MS`）；同步逻辑仍每帧执行。
+- 页面隐藏时暂停，但保留尚未开始的 `loading` 或 `buffering`。页面重新可见时恢复，因此下载中途切换标签页不会取消播放。
+- 默认静音。点击一侧的扬声器只播放这一侧的声音，参考视频也可以；再次点击恢复静音。
+- 音源被隐藏或播放失败时恢复静音；切换 prompt 时保留音源。
+- `muted` 由 `useClipGroup` 的 layout effect 负责，因此 `<Activity>` 重新显示时会重新应用。
+
+#### 对比区控件
+
+- 四种视图，记录在 `r_view` 中：卷帘（默认，省略）、`side`（并排）、`toggle`（切换）、`diff`（差异）。
+- 快捷键只作用于获得焦点的对比区，不监听整个页面。对比区内按钮上的空格键和回车键仍触发按钮本身。
+  - 空格键播放或暂停；切换视图中按住空格键可临时查看另一侧。
+  - `T` 在切换视图中换到另一侧。
+  - `←`/`→` 逐帧移动；焦点在卷帘分界线按钮上时改为移动分界线。
+  - `Esc` 恢复缩放和分界线锁定。
+- 互换两侧只交换两侧的位置。对比对象和基线的角色不变，因此对比区标签和读数区仍是“对比对象 对比 基线”。
+  - `r_swap=1` 让分享链接保留互换状态。
+- 音频和“检查”（逐帧、播放速度、缩放、循环播放）是对比区的本地状态，不改变任何 URL 参数、媒体、指标或 API 响应。
+  - “检查”的设置在切换 prompt 和对比对象时保留。
+- 逐帧会暂停整组，并把每一侧 seek 到某一帧的中点，因此对时间取整的浏览器也会显示该帧。
+  - 它需要 `plan.generation.fps`，并把 `frame_count` 限制在可播放时长以内。
+- 播放速度（0.25×、0.5×、1×）是基准 `playbackRate`；微调、拖动进度条和重新加载后都回到该速度，而不是 1×。
+- 缩放（1×、2×、4×）对两侧和差异画布施加同一个变换，因此平移时两侧始终对齐。
+- “差异”视图显示两侧的 RGB 差异 ×4，与配对类型无关，只在两侧时间相差不超过 0.12 s 时显示。
+  - 任一侧没有可播放媒体时显示“两侧都需要有视频”。
+  - 帧尺寸不一致或跨域像素读取被阻止时，直接显示不可用。
+  - 像素读取依赖两点：Blob 媒体返回 `access-control-allow-origin: *`，每个视频都设置 `crossOrigin="anonymous"`。去掉任一项，“差异”视图就会失效。
+  - 它只是预览，不是封存的 PSNR 结果。
+
+#### 读数区
+
+| 基线       | 各格，按顺序                                                                  |
+| ---------- | ----------------------------------------------------------------------------- |
+| 参考       | 相对参考的 PSNR、出片时间（当前 prompt）、每条视频成本、每条视频的平均能耗    |
+| 另一个部署 | 速度，随后是参考一行的四格，并附上基线的数值                                  |
+| 无损对照   | 速度（相对无损对照）、配对评分（计划中）、相对参考的 PSNR、每条视频成本、能耗 |
+
+- 速度是两个测量单元的 p50 之比，不用单个 prompt 的墙钟时间计算。
+- 成本和能耗两格先说明对比对象相对基线的高低（`format.ts` 中的 `compareLower`）：给出百分比，相差 2× 以上时再附倍数。
+- PSNR 和墙钟时间不做比较，因此读数区不会构造跨 GPU 的质量分，也不会拿单个 prompt 的时间相除。
+- 每条视频成本是按参与计算的 GPU 估算的 TCO，与图表口径一致。其说明另给出每视频秒成本和按分配 GPU 估算的口径。
+- 能耗是该测量单元每条有效视频的平均值，单位为 kJ。
+- 配对评分代表相对无损对照的 PSNR、SSIM 和 LPIPS，目前还没有评分器计算。与参考的配对只有 PSNR。
+- 显示横线表示不会有数值（没有无损对照、缺少 p50）。其他缺口显示“尚未测量”，不用占位数字代替。
+- 每种配对都在配对行下方说明样本总体（`populationLine`）。
+  - 给出有效、失败（附已记录的失败类别）和未开始的数量，以及并发数。
+  - 与参考或无损对照配对时只给出对比对象一侧。
+- 每个显示的一侧中，没有产出有效视频的测量请求逐条列出用例、seed、记录的结果和耗时。
+- 基线是部署时，`comparison.ts` 中的 `comparePoints` 还会给出：
+  - 限制条件：两侧来自不同运行及相隔天数、未记录精度或服务端布局、没有有效的功率测量；
+  - 速度一格中的扩展效率：基线与候选每条有效视频的 GPU 秒数之比；
+    - 每条有效视频的 GPU 秒数 = 墙钟时间 × 参与计算的 GPU 数 ÷ 有效视频数；
+    - 只在两侧仅 GPU 数量不同时显示，即工作负载、硬件、引擎、已记录精度、优化项和并发数都相同；
+  - 按总耗时计算的加速比，只在与中位数结果相差超过 5% 时显示。
+- 两个工作负载之间不计算任何比值。
+- “Prompt 与来源”列出两侧的运行、产物、runtime 和媒体来源，并注明是否在播放转码版本。
+  - 对参考视频，另列更新次数和 sigma 点数、Diffusers 版本以及视频文件链接。
+
+### 质量
+
+#### 逐条视频 PSNR
+
+- PSNR 来自可信的 `h3-quality-<run>-<attempt>` 产物，而不是候选 ZIP。信任与绑定规则见 [Per-clip reference quality](./video-history.md#per-clip-reference-quality)。
+- 计划中的 `model_id`、`model_revision`、`generation` 和 `fairness` 必须与描述文件一致。参考是描述文件中 prompt、seed 和用例配置都相同的用例。
+- 按计划字段和用例逐项匹配，而不是按计划哈希，因此修改其他用例不会让视频失去配对。两侧的 `plan_sha256` 都保留作溯源。
+- 跳过的视频在 PSNR 位置显示 `invalid_candidate`、`checksum_mismatch`、`no_reference` 或 `settings_mismatch`。评分器无法读取的产物，其所有视频都显示 `unreadable`。
+- 未知原因只让该视频不带标注，不会丢弃所有配对。
+- 对未存储的指定运行，overview JSON 与 UI 一样，从 `/api/video-runs` 实时读取 PSNR（`format=live`）。
+- PSNR 覆盖完整视频流中每一帧解码后的 RGB24 画面，不缩放、不裁剪，也不搜索最佳偏移。
+- `identical` 和 `incompatible` 配对的值为 `psnrDb: null`。没有配对的视频为 `quality: null`。
+- 每个配对都是 `unjudged`，且 `releaseQualified: false`：PSNR 没有阈值，不得用它做门槛。
+- JSON 使用与 UI 相同的所选产物和匹配函数，因此两者不会不一致。修改时两边一起改。
+- JSON 在 `clipQuality` 中返回每一组，其 `status` 按读取成功的所选侧数量取 `ready`、`partial` 或 `unavailable`。
+- CSV 没有 PSNR 列。
+
+#### 质量评分方法
+
+`QualityMethod.tsx` 是读数区下方的折叠面板。论证见[质量指南](./videogenx-quality-guide.md#argument)。
+
+- 成对 SSIM/LPIPS 的示意图标注“计划中”，因为还没有评分器计算。`MethodDiagram` 与指南共用，只需改一处。
+- `referencePsnrRange` 只统计可见的无损 BF16 代表部署（`referenceExact`）的有限 PSNR，因为 FP8 的差距包含量化误差。
+- 至少一条视频计入之前范围为空，提示框只显示原因。只有一条视频或分数相同时显示单个值；范围从不硬编码。
+- “播放示例”（`showMeTarget`）以卷帘视图播放一个可见代表部署及其 Diffusers 参考。
+  - 先尝试指定运行的代表部署，再按 `SUBJECT_ORDER`（B200 在前），跳过有损、FP8 和没有参考的代表部署。
+  - 没有目标时隐藏该按钮。
+- “播放示例”和“查看画面变化”（见[系列与有损曲线](#系列与有损曲线)）都通过 `showOnStage` 播放。
+- 原因说明 `PIXELS_DIFFER` 与读数区共用。
+- 完整方法说明链接 `videoQualityGuidePath(locale)`：`/vgx/quality`，从 `/zh` 进入时为 `/zh/vgx/quality`。
+- 事件：`video_results_quality_method_opened`、`video_results_quality_show_me`、`video_results_quality_methodology_clicked` 和 `video_results_lossy_see_changes`。
+
+### 成本
+
+#### 公式
+
+- 每 GPU 小时视频数 = 有效视频数 × 3600 ÷（墙钟秒数 × 参与计算的 GPU 数）。
+- 每条视频成本 = GPU 数 × $/GPU 小时 ÷ 每小时视频数。每视频秒成本用每小时成本除以 `videoSecondsPerHour`。
+- 每 1 美元视频秒数（`videoSecondsPerDollar`）= 1 ÷ 每视频秒成本；该成本为空时也为空。
+- 电费（`r_tier=e`）= 每条视频焦耳数 ÷ 3.6e6 × `r_kwh`，只计参与计算的板卡。
+- $/GPU 小时只来自共享硬件登记表上的 `costPerGpuHour`（`hardware.ts`），不要另建价格表。
+- 成本层级（`r_tier`）：`h` 自有、`r` 租用、`u` 自定义价格（`r_rates`，`hardware:rate` 对），缺失时回退到自有价格。
+- 这些是建模成本，不是测量值或账单。
+
+#### 规则
+
+- 图表使用参与计算的板卡；对比区和部署详情同时显示两种口径。
+- 缺少分配数量时保持为空，不用参与数量代替。分配数量小于参与数量时成本为空。
+- 墙钟时间包含失败请求，因此由有效视频承担其成本。读数区的每条视频 GPU 秒数使用同一口径。
+- `videoSecondsPerHour` 统计每墙钟小时的有效解码视频秒数，不含 warmup。
+- 任一有效请求缺少输出时长，或旧 History 投影没有该字段时，每视频秒指标为空。每条视频成本保留；不用请求时长代替。
+- 请求时长只是筛选元数据。5 s 的请求在 24 fps 下可能解码为 124 帧（5.17 s），标签显示实际交付的时长。
+
+### 触屏与手机
+
+以下都只是展示层变化；鼠标和键盘行为不变。触屏行为以 `useIsCoarsePointer` 为准，布局以 `MOBILE_VIEWPORT_QUERY`（767 px）为准。
+
+- 宽度小于 768 px 时，对比区只通过 CSS 顺序排到最前，DOM 顺序与桌面端一致。
+- 没有 `r_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
+- 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `r_vs`。
+- 轻点会为 22 px 内最近的数据点（`tapTarget`）打开 `VideoPointSheet`（`r_sheet`）。
+- 较小的控件有 44 px 的点按区域（`results.module.css`）。
+- 手机默认关闭部署标签、使用紧凑图例并折叠“如何解读这些结果”；较宽的表格在截断边缘渐隐（`use-scroll-fade.tsx`）。
+- `format.ts` 在所有宽度下（不只是手机）把延迟和能耗写成约三位有效数字。美元保留足够的位数，不会显示 $0。API 和 CSV 保留全部位数。
+
+### 流式输出与服务端预填
+
+- 两种语言路由先流式输出一个 `inert` 页面骨架，再输出服务端预填的仪表板。骨架设为 inert，因为重新挂载会丢弃在其中做的修改。
+- 预填数据会取代浏览器自己的 History 读取，因此服务端只预填完整的读取结果。
+- 没有视频存储，或带有 `X-VideoGenX-Incomplete: 1` 时，服务端不预填，由浏览器读取 History。
+- 服务端读取使用共享的标签缓存（见 [Publication and discovery](./video-history.md#publication-and-discovery)），因此只有发布后的首次读取需要等待存储。
+- hydration 复用成功和 204 的读取结果。失败的读取保留客户端重试。
+- 后续到达的媒体来源不会先清空仍然匹配的视频。
+- 派生封面只有绑定到其转码回执时才加载（见 [Web playback renditions](./video-history.md#web-playback-renditions)）。
+- 预填不改变任何 API 选择项、默认值、计算或正式／非官方来源归属。
+
+### 控件覆盖
+
+AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 handler、私有产物和凭据不在此列。
+
+| 控件                                                       | 只读 API 覆盖                                                                                             |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 模型、工作负载、分辨率、时长、模式、步数、引擎、日期、运行 | `r_model`、`r_workload`、`r_resolution`、`r_duration`、`r_mode`、`r_steps`、`r_engine`、`r_date`、`r_run` |
+| 对比历史趋势的芯片配置、日期范围                           | `r_configs`（最多 4 个）、`r_from`、`r_to`                                                                |
+| 硬件显示、指定运行（已存储或实时读取）                     | `r_hidden`、`unofficialrun`；单独的 `overlayCells` 保留批准状态                                           |
+| deadline、成本层级、自定义价格、$/kWh                      | `resultProjection` 中的 `r_deadline`、`r_tier`、`r_rates`、`r_kwh`                                        |
+| X 与 Y 指标、仅最优、打开的部署                            | `r_x`、`r_y`、`r_optimal`、`r_point`；每个测量单元都带有全部坐标轴数值                                    |
+| 引擎对比、有损优化                                         | `r_lossy`；`r_compare` 被忽略；测量单元带有 `metadata.optimizations`                                      |
+| 精度                                                       | `r_prec`；`params.precisions`、`options.precisions`、`metadata.precision`                                 |
+| 固定 GPU 口径、全部 GPU 数量                               | `r_basis`、`r_gpus` 被忽略；`params.costBasis` 为 `participating`                                         |
+| 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                          |
+| 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                    |
+| 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`r_log`、`r_hc` 为页面状态；表格只列出 API 返回的测量单元                                           |
+| 视频播放控制、音频、差异视图、用例切换、主题、分享         | 展示；已发布媒体契约                                                                                      |
+| 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`r_clip`、`r_vs`（数据点 key；旧硬件 key 可解析）、`r_swap`                                         |
+| 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |
+| 失败请求列表                                               | 展示；该侧已发布的产物                                                                                    |
+| 手机顺序、起始配对、对比区说明句、prompt 条、数据点面板    | 展示；`r_sheet` 为页面状态；所有数字都在该数据点的测量单元中                                              |
+| 数字格式、读数区说明行、紧凑图例、手机标签默认值           | 展示；测量单元数值的取整                                                                                  |
+| 质量评分方法、播放示例、查看画面变化                       | 展示；已发布媒体读取                                                                                      |
+| 样本组说明、prompt/来源与哈希说明、视频文件链接            | 展示；History 和已发布媒体读取                                                                            |
+| 扩展性视图：每增加 GPU 的加速比与效率                      | `view=scaling`；与页面共用 `scaling.ts` 中的 `scalingView`                                                |
+| 引擎视图：各芯片的相对成本与更快的引擎                     | `view=engines`；与页面共用 `engine-rows.ts` 中的 `enginesView`                                            |
+| 部署详情的可重复性                                         | `view=repeatability`；`repeatability.ts` 基于全部已发布 History 页面计算                                  |
+| 部署详情的耗时拆分                                         | `view=detail`（需带 `r_point`）；从该数据点的产物读取 `timeSplit`（`time-split.ts`）                      |
+| 部署详情的峰值显存                                         | `view=detail`；`peakMemoryMb` 及 `cardMemoryGb`                                                           |
+| 部署详情的配置标签页                                       | `view=detail`；`settings`、`gpuLayout`、`launchArgv`（`settings.ts`）                                     |
+| 复现面板（详情按钮、图表数据点操作）                       | `view=detail`；`reproduce`（`reproduce.ts`）                                                              |
+| 部署详情的功率时间序列                                     | `view=detail`；`powerTrace`，功率无效时为 `[]`                                                            |
+
+- “被忽略”的参数仍会被接受，因此旧链接和 API 调用继续可用。
+- `format=csv` 只适用于 overview；其他视图传入时返回 400。
+- 一致性测试位于 `packages/app/src/app/api/v1/views/video/route.test.ts`。
+- 视频结果的控件、说明展开和视频文件链接都会记录 `video_results_*` 事件。共享的 `InfoHelp` 保留 `selector_option_help_opened` 事件。

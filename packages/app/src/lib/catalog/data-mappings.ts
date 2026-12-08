@@ -388,6 +388,7 @@ const MODEL_DEFAULT_PRECISIONS: Partial<
   Record<Model, Partial<Record<Scenario, readonly Precision[]>>>
 > = {
   [Model.GLM_5_2]: { [Scenario.AgenticTraces]: [Precision.FP4, Precision.FP8] },
+  [Model.GLM_5_3_Flash]: { [Scenario.AgenticTraces]: [Precision.FP4, Precision.FP8] },
   [Model.Qwen3_5]: { [Scenario.AgenticTraces]: [Precision.FP4, Precision.FP8] },
 };
 

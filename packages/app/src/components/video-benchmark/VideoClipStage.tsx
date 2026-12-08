@@ -177,7 +177,7 @@ const ROLES = ['a', 'b'] as const;
 const OTHER = { a: 'b', b: 'a' } as const;
 /** Playback-time gap beyond which a Difference frame would compare different moments. */
 const DIFFERENCE_SYNC_SECONDS = 0.12;
-/** How many times the Difference picture adds the frames' difference up, as `absoluteFrameDifference` multiplies it. */
+/** How many times the Difference picture adds the frames' absolute difference up. */
 const DIFFERENCE_GAIN = 4;
 /** After its frames last moved, a Difference picture is drawn at the full rate this long, then once per still period, in ms. */
 const DIFFERENCE_SETTLE_MS = 500;
@@ -417,7 +417,7 @@ export default function VideoClipStage({
           surface.height = pair.videoHeight;
         }
       try {
-        // The canvases blend the frames, which is `absoluteFrameDifference` without reading two
+        // The canvases blend the frames' absolute RGB difference without reading two
         // frames into script: |pair − subject| off screen, then added up four times on the stage.
         work.globalCompositeOperation = 'copy';
         work.drawImage(pair, 0, 0);
@@ -617,7 +617,11 @@ export default function VideoClipStage({
   return (
     <div
       id={STAGE_ID}
-      className={cn(styles.stageColumn, 'mx-auto w-full min-w-0 scroll-mt-24 space-y-3')}
+      // A reveal from the chart below scrolls up, and the taller margin keeps the Compare row clear of the sticky header.
+      className={cn(
+        styles.stageColumn,
+        'mx-auto w-full min-w-0 scroll-mt-24 space-y-3 md:scroll-mt-28',
+      )}
       style={{ maxWidth: overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side }}
     >
       <div
