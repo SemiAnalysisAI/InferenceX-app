@@ -112,30 +112,33 @@ describe('sealed per-clip reference pairs', () => {
     if (defect === 'cases') f.descriptor.cases = [];
     expect(() => verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64))).toThrow();
   });
-  it('reads the Wan2.2 identity from the reference block for the GPU generation it covers', () => {
-    const f = wan22QualityFixture();
-    const verify = () => verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64));
-    expect(verify().pairs[0]).toMatchObject({
-      psnrDb: 25,
-      reference: {
-        model_id: 'Wan-AI/Wan2.2-T2V-A14B-Diffusers',
-        implementation: 'official-diffusers-t2v',
-        hardware: ['h100', 'h200'],
-        denoising_updates: 50,
-        sigma_points: 51,
-      },
-    });
-    expect(verify().pairs[0]).toMatchObject({ status: 'measured' });
-    expect(verify().pairs[0].checks).toContainEqual(
-      expect.objectContaining({ name: 'pair.audio.presence', status: 'not_applicable' }),
-    );
-    // A Blackwell reference never scores this H200 clip.
-    f.descriptor.hardware = ['b200', 'b300'];
-    expect(verify).toThrow('reference hardware');
-    f.descriptor.hardware = ['h100', 'h200'];
-    f.descriptor.reference.implementation = 'official-diffusers-t2va';
-    expect(verify).toThrow('reference implementation/schedule');
-  });
+  it.each(['wan22', 'wan22-v2'] as const)(
+    'reads the %s identity from the reference block for the GPU generation it covers',
+    (spec) => {
+      const f = wan22QualityFixture('NVIDIA H200', spec);
+      const verify = () => verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64));
+      expect(verify().pairs[0]).toMatchObject({
+        psnrDb: 25,
+        reference: {
+          model_id: 'Wan-AI/Wan2.2-T2V-A14B-Diffusers',
+          implementation: 'official-diffusers-t2v',
+          hardware: ['h100', 'h200'],
+          denoising_updates: 50,
+          sigma_points: 51,
+        },
+      });
+      expect(verify().pairs[0]).toMatchObject({ status: 'measured' });
+      expect(verify().pairs[0].checks).toContainEqual(
+        expect.objectContaining({ name: 'pair.audio.presence', status: 'not_applicable' }),
+      );
+      // A Blackwell reference never scores this H200 clip.
+      f.descriptor.hardware = ['b200', 'b300'];
+      expect(verify).toThrow('reference hardware');
+      f.descriptor.hardware = ['h100', 'h200'];
+      f.descriptor.reference.implementation = 'official-diffusers-t2va';
+      expect(verify).toThrow('reference implementation/schedule');
+    },
+  );
   it('represents exact decoded equality explicitly and rejects incomplete/nonfinite scores', () => {
     const f = referenceQualityFixture();
     const metrics = f.attachment.pairs[0].comparison.metrics;

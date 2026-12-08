@@ -15,7 +15,10 @@ import {
 } from './video-storage';
 import { publishedVideoHistory } from './video-history-store';
 import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
-import { wan22QualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
+import {
+  referenceQualityFixture,
+  wan22QualityFixture,
+} from '@/components/video-benchmark/reference-quality.fixture';
 import { storedBundle, storedFidelityBundle } from '@/components/video-benchmark/stored';
 
 const actual = { ...(await import('@vercel/blob')) };
@@ -257,7 +260,7 @@ describe('persistent H3 media', () => {
     stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
     const indexUrl =
       'https://test.public.blob.vercel-storage.com/h3-video-media/v1/runs/10/h3-video-10-1_20.json';
-    const saved = { storageVersion: 1, runId: '10', artifact, sources: [] };
+    const { stored: saved } = referenceQualityFixture(4, '10', artifact.id);
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
       Promise.resolve(
         url === indexUrl ? Response.json(saved) : new Response('unavailable', { status: 500 }),

@@ -282,18 +282,28 @@ export async function verifiedQualityFiles(read: (name: string) => Blob | undefi
 }
 
 /**
- * Where a descriptor pins the reference implementation and schedule. H3's schema 2 spec carries
- * them in its fairness block; Wan2.2's schema 1 spec has no fairness, so its descriptor holds them
- * in a top-level reference block.
+ * Where a descriptor pins the reference implementation and schedule. Wan2.2 descriptors hold them
+ * in a top-level reference block, whether or not their spec has a fairness block; H3 carries them
+ * in its fairness block.
  */
-function referenceContract(descriptor: Json) {
+function referenceContract(descriptor: Json): {
+  implementation: ReferenceImplementation;
+  identity: Json;
+  schedule: Json;
+} {
+  const reference = at(descriptor, 'reference');
+  if (reference !== null)
+    return {
+      implementation: 'official-diffusers-t2v',
+      identity: reference,
+      schedule: at(reference, 'schedule'),
+    };
   const fairness = at(descriptor, 'fairness');
-  const implementation: ReferenceImplementation =
-    fairness === null ? 'official-diffusers-t2v' : 'official-diffusers-t2va';
-  const identity =
-    fairness === null ? at(descriptor, 'reference') : at(fairness, 'reference_identity');
-  const schedule = fairness === null ? at(identity, 'schedule') : at(fairness, 'schedule');
-  return { implementation, identity, schedule };
+  return {
+    implementation: 'official-diffusers-t2va',
+    identity: at(fairness, 'reference_identity'),
+    schedule: at(fairness, 'schedule'),
+  };
 }
 
 /**

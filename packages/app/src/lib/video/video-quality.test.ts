@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
 import { mocked, stubGlobal } from '@/test/helpers';
-import { sha256 } from '@/components/video-benchmark/bundle';
+import { at, sha256 } from '@/components/video-benchmark/bundle';
 import { qualityFamily } from '@/components/video-benchmark/quality-family';
 import {
   referenceQualityFixture,
@@ -102,17 +102,49 @@ async function stage(
   return f.stored;
 }
 
+/** The H3 fixture with its sealed manifest naming another workload plan. */
+function h3Plan(planId: string) {
+  const { stored } = referenceQualityFixture();
+  const plan = at(
+    new Map(stored.sources[0].documents).get('manifest.json') ?? null,
+    'workload_plan',
+  );
+  if (plan && typeof plan === 'object' && !Array.isArray(plan)) plan.plan_id = planId;
+  return stored;
+}
+
 describe('quality family', () => {
   it.each([
-    ['h3-quality', 'an H3 bundle', null],
-    ['wan22-hopper-quality', 'an H100 Wan2.2 bundle', 'NVIDIA H100 80GB HBM3'],
-    ['wan22-blackwell-quality', 'a B300 Wan2.2 bundle', 'NVIDIA B300'],
-    [null, 'an MI355X Wan2.2 bundle', 'AMD Instinct MI355X'],
-  ])('reads %p for %s', (family, _, hardware) => {
-    const saved = hardware
-      ? wan22QualityFixture(hardware).stored
-      : referenceQualityFixture().stored;
-    expect(qualityFamily(saved)).toBe(family);
+    ['h3-quality', 'an H3 native-engine release-v2 bundle', () => referenceQualityFixture().stored],
+    [
+      'h3-v2-release-v2-quality',
+      'an H3 shared release-v2 bundle',
+      () => h3Plan('h3-shared-release-v2'),
+    ],
+    [null, 'an H3 bundle of a plan no descriptor scores', () => h3Plan('h3-engine-compare-v1')],
+    [
+      'wan22-hopper-quality',
+      'an H100 480p Wan2.2 bundle',
+      () => wan22QualityFixture('NVIDIA H100 80GB HBM3').stored,
+    ],
+    [null, 'a B200 480p Wan2.2 bundle', () => wan22QualityFixture('NVIDIA B200').stored],
+    [
+      'wan22-v2-hopper-quality',
+      'an H200 720p Wan2.2 bundle',
+      () => wan22QualityFixture('NVIDIA H200', 'wan22-v2').stored,
+    ],
+    [
+      'wan22-v2-blackwell-quality',
+      'a B300 720p Wan2.2 bundle',
+      () => wan22QualityFixture('NVIDIA B300', 'wan22-v2').stored,
+    ],
+    [
+      null,
+      'an MI355X 720p Wan2.2 bundle',
+      () => wan22QualityFixture('AMD Instinct MI355X', 'wan22-v2').stored,
+    ],
+  ])('reads %p for %s', (family, _, saved) => {
+    expect(qualityFamily(saved())).toBe(family);
   });
   it('ignores a point whose GPU name maps to no hardware key', () => {
     const { stored } = wan22QualityFixture('NVIDIA H100 80GB HBM3');

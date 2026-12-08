@@ -19,13 +19,13 @@ export function referenceQualityFixture(
     },
     schedule: { sigma_points: 51, denoising_updates: 50 },
   };
-  for (const document of fixture.documents.values()) {
-    const plan = at(document, 'plan');
-    if (plan && typeof plan === 'object' && !Array.isArray(plan)) plan.fairness = fairness;
-  }
-  const manifestPlan = at(fixture.manifest, 'workload_plan');
-  if (manifestPlan && typeof manifestPlan === 'object' && !Array.isArray(manifestPlan))
-    manifestPlan.fairness = fairness;
+  const plans = [
+    ...[...fixture.documents.values()].map((document) => at(document, 'plan')),
+    at(fixture.manifest, 'workload_plan'),
+  ];
+  for (const plan of plans)
+    if (plan && typeof plan === 'object' && !Array.isArray(plan))
+      Object.assign(plan, { plan_id: 'h3-native-engine-release-v2', fairness });
   fixture.documents.set('manifest.json', fixture.manifest);
   if (fixture.ci && typeof fixture.ci === 'object' && !Array.isArray(fixture.ci))
     fixture.ci.release_qualified = false;
@@ -118,13 +118,28 @@ export function referenceQualityFixture(
   return { stored, descriptor, attachment, plan };
 }
 
+const WAN22_SPECS = {
+  wan22: { planId: 'wan22-t2v-a14b-release-v1', descriptor: 'wan22-hopper.json' },
+  'wan22-v2': {
+    planId: 'wan22-t2v-a14b-720p-shared-release-v1',
+    descriptor: 'wan22-v2-hopper.json',
+  },
+};
+
 /**
- * The same fixture under the Wan2.2 Hopper descriptor: no fairness, the identity in a reference
- * block, and the hardware keys it covers.
+ * The same fixture under a Wan2.2 Hopper descriptor: the identity in a reference block, and the
+ * hardware keys it covers. The wan22 schema 1 spec has no fairness; wan22-v2 keeps one without a
+ * reference identity.
  */
-export function wan22QualityFixture(hardware = 'NVIDIA H200') {
+export function wan22QualityFixture(
+  hardware = 'NVIDIA H200',
+  spec: keyof typeof WAN22_SPECS = 'wan22',
+) {
   const f = referenceQualityFixture(4, '123', 7, 'a'.repeat(64), hardware);
   const model = 'Wan-AI/Wan2.2-T2V-A14B-Diffusers';
+  const { planId, descriptor: name } = WAN22_SPECS[spec];
+  const fairness =
+    spec === 'wan22' ? null : { schedule: { sigma_points: 51, denoising_updates: 50 } };
   const plans = [
     f.plan,
     ...f.stored.sources[0].documents.map(([path, document]) =>
@@ -134,11 +149,13 @@ export function wan22QualityFixture(hardware = 'NVIDIA H200') {
   for (const plan of plans)
     if (plan && typeof plan === 'object' && !Array.isArray(plan)) {
       delete plan.fairness;
+      if (fairness) plan.fairness = structuredClone(fairness);
       plan.model_id = model;
+      plan.plan_id = planId;
     }
   const release = {
     repository: 'SemiAnalysisAI/InferenceX',
-    tag: 'wan22-release-v1-hopper-references',
+    tag: `${spec}-release-v1-hopper-references`,
   };
   const reference = {
     implementation: 'official-diffusers-t2v',
@@ -150,16 +167,12 @@ export function wan22QualityFixture(hardware = 'NVIDIA H200') {
     model_id: model,
     release,
     hardware: ['h100', 'h200'],
-    fairness: null,
+    fairness,
     reference,
   });
   // Wan2.2 clips are silent, so the scorer marks the audio presence check not_applicable.
   for (const pair of f.attachment.pairs)
     pair.comparison.checks.push({ name: 'pair.audio.presence', status: 'not_applicable' });
-  f.attachment.references = {
-    descriptor: 'wan22-hopper.json',
-    descriptor_sha256: '1'.repeat(64),
-    release,
-  };
+  f.attachment.references = { descriptor: name, descriptor_sha256: '1'.repeat(64), release };
   return { ...f, descriptor };
 }
