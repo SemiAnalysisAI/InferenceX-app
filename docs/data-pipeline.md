@@ -155,21 +155,23 @@ must use the append-only contract below.
 
 ### Required Power
 
-InferenceX enforces required power per benchmark job. Every result row carries
-`require_power`, which is `true` only when the job ran with the workflow's
-`REQUIRE_POWER` input on (a matrix row with `require-power: true`). An invalid
-measurement window fails that job. A multinode AgentX entry with `power: true` also
-fails its job on invalid power, but its rows carry `require_power: false`, so they
-publish with power marked invalid, like any other point with `power_valid=0`.
+InferenceX enforces required power per benchmark job. Fixed-sequence aggregate rows
+and AgentX rows carry `require_power`, which is `true` only when the job ran with
+`REQUIRE_POWER` on (the matrix row's or the workflow's `require-power`); invalid GPU
+power then fails the job. A multinode AgentX point that the launcher collects with
+`power: true` also fails on invalid power, but its rows carry `require_power: false`,
+so they publish with power marked invalid, like any other point with `power_valid=0`.
 
-Fixed-sequence results upload only from a passing job, but AgentX results upload even
-from a failed one. `requiredPowerFailure` (`etl/benchmark-mapper.ts`) therefore treats
-a row with `require_power: true` and `power_valid` other than 1 as a failed point.
-CI ingest, GCS backup ingest and the `?unofficialrun=` overlay all leave it out. CI
-ingest logs each withheld point with its config, concurrency and
-`power_invalid_reasons` or `power_missing`, lists it under "Required-power points not
-published" in the step-summary report, and records it as a publication warning in the
-receipt. A withheld point is not fatal, so the run's other points still publish.
+A failed job's AgentX results still upload, and a job can pass without measuring
+power, so `requiredPowerFailure` (`etl/benchmark-mapper.ts`) treats a row with
+`require_power: true` and `power_valid` other than 1 as a failed point. CI ingest, GCS
+backup ingest, artifact lookups for backfills and the `?unofficialrun=` overlay all
+leave it out. CI ingest logs each withheld point with its config, concurrency and
+`power_missing` (else `power_invalid_reasons`), lists it under "Required-power points
+not published" in the step-summary report, and records it as a publication warning in
+the receipt. A withheld point is not fatal, so the run's other points still publish.
+A normal run still replaces its whole curve, so the previous run's point at a withheld
+concurrency also leaves the latest curve.
 Rows without `require_power` (older artifacts) are unaffected.
 
 ### Retried Attempts
@@ -179,9 +181,10 @@ arrives as several job copies with unrelated hashed names. Preparation keeps the
 whose benchmark artifact is newest, which is the latest attempt that produced the
 point, and removes every sibling artifact of older copies (power audit, telemetry,
 traces, server logs). A withheld required-power row still counts as producing its
-point, so a rerun replaces the older copy as a whole. Ingest skips `results_*` aggregate rows for points that a
-per-job file already holds, and replaces a point's telemetry links instead of adding
-to them, so the row, its power series and the publication receipt share one copy.
+point, so a rerun replaces the older copy as a whole. Ingest skips `results_*`
+aggregate rows for points that a per-job file already holds, and replaces a point's
+telemetry links instead of adding to them, so the row, its power series and the
+publication receipt share one copy.
 
 The publication receipt verifies DB and exact-run API values after ingest; it does
 not prove latest-curve visibility or browser rendering.
