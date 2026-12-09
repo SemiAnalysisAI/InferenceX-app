@@ -147,7 +147,7 @@ export const STRINGS = {
       seriesOff: 'Taken apart: {pieces} bricks in the pile under the axis.',
       seriesOn: 'Back together. Just follow the instructions.',
       vision: 'Master Builder vision: {parts} parts in view.',
-      crown: 'Unikitty crowns {series}: highest visible point, {count} bricks in its series.',
+      crown: 'Unikitty crowns {series}: visible leader, {count} bricks in its series.',
       compare: 'Wyldstyle checks {series}: concurrency {left} to {right} across the visible line.',
       booklet: 'Emmet’s instructions: {before} → {after}. Start with {pieces} bricks.',
       rage: 'ANGRY KITTY! {pieces} bricks on the floor. Building it again.',
@@ -160,7 +160,7 @@ export const STRINGS = {
       badCop: 'Bad Cop: {low} to {high}. That’s {decades} decades.',
       badCopRange: 'Bad Cop: log scale, {low} to {high}.',
       goodCop: 'Good Cop: even steps again, {low} to {high}.',
-      oracle: 'Vitruvius: the new high point is {series}, at {value} {unit}.',
+      oracle: 'Vitruvius: the new leader is {series}, at {value} {unit}.',
       empty: 'No bricks in this window. Double-click to reset.',
       emptyTouch: 'No bricks in this window. Double-tap to reset.',
       bridge: 'Everything is awesome! Cloud Cuckoo bridge: {first} and {second} cross here.',
@@ -168,7 +168,7 @@ export const STRINGS = {
       couch: 'Emmet’s double-decker couch: {prefill} prefill GPUs above {decode} decode GPUs.',
       parts: 'Emmet’s parts list: {chips}× chip bricks for the pinned build.',
       'separator-run':
-        'The brick separator lifts the lowest series peak: {series}, {value} {unit}.',
+        'The brick separator lifts the series with the weakest best run: {series}, {value} {unit}.',
       helmet:
         'SPACESHIP! {value} {unit} on {series}. The 1980-something space guy cracked his helmet.',
       movie: {
@@ -178,7 +178,7 @@ export const STRINGS = {
         helmet: 'Landing: {value} {unit} · {series}',
         oracle: 'Vitruvius: {series} · {value} {unit}',
         parts: 'Parts list · {chips}× chips',
-        'separator-run': 'Lowest peak: {value} {unit} · {series}',
+        'separator-run': 'Weakest best: {value} {unit} · {series}',
       },
       managers: 'Micro Managers: build reopened. {count} more points, {total} in view.',
       managersFrontier: 'Micro Managers: all {total} points are already on the frontier.',
@@ -186,19 +186,19 @@ export const STRINGS = {
     chartMoments: {
       'metalbeard-haul': 'MetalBeard hauls the heaviest benchmark: {series}{tie}, {chips} chips.',
       'trench-run':
-        'Death Star trench run: {series}, concurrency {from}→{to}; {metric} drops {rate} per concurrency step.',
+        'Death Star trench run: {series}, concurrency {from}→{to}; {metric} drops {rate} in one concurrency step.',
       'cheese-slope':
         // fill() replaces the brace token; the preceding dollar sign is displayed.
         // oxlint-disable-next-line no-template-curly-in-string
         'Cheese slope: {series} slides to the lowest cost, ${value} per million tokens.',
-      'trophy-podium': 'Podium by highest {metric}: 1 {first}; 2 {second}; 3 {third}.',
+      'trophy-podium': 'Podium by best {metric}: 1 {first}; 2 {second}; 3 {third}.',
       'city-race': 'City race: {count} visible bricks on the {series} series.',
       'stud-price-tag': 'Stud price tag: {metric} {price} {currency} · {basis}.',
       'technic-ratio': 'Technic: {own} ÷ {top} tok/s/chip (visible leader) = {ratio}×.',
       'awesome-leader': 'Everything is Awesome! {series} leads visible runs in {metric}: {value}.',
       'spaceship-slope':
-        'SPACESHIP! {series}, concurrency {from} → {to}: {rate} in {metric} per concurrency step.',
-      'taco-countdown': 'Taco Tuesday! {series}, run {date}: {days} days to Tuesday (UTC).',
+        'SPACESHIP! {series}, concurrency {from} → {to}: {rate} in {metric} per concurrency step on average.',
+      'taco-countdown': 'Taco Tuesday! {series}, run {date}: {countdown} (UTC).',
       'duplo-arrival':
         'We are from the planet DUPLO! {series} brings {count} points; first visible point: {value}.',
       'head-swap': 'Head swap! {from} → {to} (concurrency {endpoints}). {metric}: {change}.',
@@ -253,7 +253,7 @@ export const STRINGS = {
       footCount: 'OW! {pieces} bricks on this page and you found the one on the floor.',
       restCount: 'REST IN PIECES! All {points} points on this chart went down with the page.',
       cityFall:
-        '{hw} at concurrency {conc} has fallen to the bottom of the chart: {value} tok/s per GPU! Build the batch and off to the rescue.',
+        '{hw} at concurrency {conc} has fallen to the bottom of the chart: {metric} {value}! Build the batch and off to the rescue.',
       yodaTtft: 'Too high, the TTFT was: {ttft} s on {hw}. *LEGO Yoda death sound*',
       bionicleCount:
         'Gathered friends, listen again to our legend of the benchmark. In the time before time, the Great Spirit descended from the heavens, carrying we, the {series} called the GPUs.',
@@ -262,7 +262,6 @@ export const STRINGS = {
       clueEnd:
         'Clue 3 of 3: the Piece of Resistance is on the Kragle. {pieces} pieces on this page are safe.',
       clueEndCold: 'The Kragle lives here. Find the Piece of Resistance on the dashboard first.',
-      loading: 'Sorting the bricks: this chart is loading',
     },
     journal: {
       title: 'Set instructions',
@@ -812,7 +811,7 @@ export const STRINGS = {
       seriesOff: '拆掉了：{pieces} 块积木堆在坐标轴下面。',
       seriesOn: '装回去了。照着说明书来就行。',
       vision: '建筑大师视野：眼前有 {parts} 个零件。',
-      crown: '独角猫给 {series} 加冕：最高可见点就在这一组，共 {count} 块积木。',
+      crown: '独角猫给 {series} 加冕：图中领先者就在这一组，共 {count} 块积木。',
       compare: '狂野妹查看 {series}：可见线段两端的并发数从 {left} 到 {right}。',
       booklet: '艾密特的说明书：{before} → {after}。先用 {pieces} 块积木开工。',
       rage: '愤怒猫！{pieces} 块积木掉了一地。重新拼。',
@@ -823,14 +822,14 @@ export const STRINGS = {
       badCop: '坏警察：从 {low} 到 {high}，相差 {decades} 个数量级。',
       badCopRange: '坏警察：对数刻度，从 {low} 到 {high}。',
       goodCop: '好警察：恢复等距刻度，从 {low} 到 {high}。',
-      oracle: '维特鲁维斯：新的最高点是 {series} 的 {value} {unit}。',
+      oracle: '维特鲁维斯：新的领先者是 {series}，{value} {unit}。',
       empty: '当前视窗没有积木。双击重置。',
       emptyTouch: '当前视窗没有积木。轻点两次重置。',
       bridge: '一切都太棒了！云之城彩虹桥：{first} 和 {second} 在这里相交。',
       octan: '奥克坦盖章：{precision}。相同硬件上的数据点：{before} → {after}。',
       couch: '艾米特的双层沙发：上层 {prefill} 张预填充 GPU，下层 {decode} 张解码 GPU。',
       parts: '艾米特的零件清单：固定的这组配置用了 {chips} 块芯片积木。',
-      'separator-run': '拆件器撬起峰值最低的系列：{series}，{value} {unit}。',
+      'separator-run': '拆件器撬起最佳成绩最弱的系列：{series}，{value} {unit}。',
       helmet: '宇宙飞船！在 {series} 的 {value} {unit} 处着陆。八十年代太空人的头盔裂了。',
       movie: {
         bridge: '{first} × {second}',
@@ -839,7 +838,7 @@ export const STRINGS = {
         helmet: '着陆：{value} {unit} · {series}',
         oracle: '维特鲁维斯：{series} · {value} {unit}',
         parts: '零件清单 · {chips} 块芯片',
-        'separator-run': '最低峰值：{value} {unit} · {series}',
+        'separator-run': '最弱最佳：{value} {unit} · {series}',
       },
       managers: '微型管理者重新开工：新增 {count} 个点，图中共有 {total} 个点。',
       managersFrontier: '微型管理者检查了全部 {total} 个点：每个点都已经在前沿线上。',
@@ -847,16 +846,16 @@ export const STRINGS = {
     chartMoments: {
       'metalbeard-haul': '金属胡子搬运最重的数据点：{series}{tie}，{chips} 枚芯片。',
       'trench-run':
-        '死星壕沟飞行：{series} 并发 {from}→{to}，并发数每变化 1，{metric} 下降 {rate}。',
+        '死星壕沟飞行：{series} 并发 {from}→{to}，仅一个并发档位，{metric} 就下降 {rate}。',
       'cheese-slope': '奶酪斜坡：{series} 滑到底，最低成本为每百万 token {value} 美元。',
-      'trophy-podium': '{metric} 最高值领奖台：第 1 {first}；第 2 {second}；第 3 {third}。',
+      'trophy-podium': '{metric} 最佳值领奖台：第 1 {first}；第 2 {second}；第 3 {third}。',
       'city-race': '城市赛车：{series} 系列在视野中有 {count} 块积木。',
       'stud-price-tag': '圆粒价签：{metric} {price} {currency} · {basis}。',
       'technic-ratio': '科技齿轮组：{own} ÷ {top} tok/s/chip（图中最高值）= {ratio}×。',
       'awesome-leader': '一切都超棒！{series} 在图中的 {metric} 领先：{value}。',
       'spaceship-slope':
-        '宇宙飞船！{series} 的并发 {from} → {to}：并发数每增加 1，{metric} 变化 {rate}。',
-      'taco-countdown': '玉米卷星期二！{series} 的运行日期 {date}：距星期二还有 {days} 天（UTC）。',
+        '宇宙飞船！{series} 的并发 {from} → {to}：每升一个并发档位，{metric} 平均变化 {rate}。',
+      'taco-countdown': '玉米卷星期二！{series} 的运行日期 {date}：{countdown}（UTC）。',
       'duplo-arrival': '我们来自得宝星球！{series} 带来了 {count} 个点；首个可见点：{value}。',
       'head-swap': '换个脑袋！{from} → {to}（并发 {endpoints}）；{metric} 变化 {change}。',
       'barefoot-brick': '哎哟，踩到积木了！{series} 固定点的 {metric}：{value}。',
@@ -903,8 +902,7 @@ export const STRINGS = {
       susCount: '不要搜索批大小 26047。这张图表有 {points} 个点，没有一个是 26047 号零件。',
       restCount: '碎成一地！（REST IN PIECES!）这张图上的 {points} 个数据点也跟着页面一起散了。',
       footCount: '嗷！这一页有 {pieces} 块积木，你偏偏踩中了地上的那一块。',
-      cityFall:
-        '{hw} 在并发 {conc} 时掉到了图表最底下：每块 GPU {value} tok/s！拼好批次，出发救援。',
+      cityFall: '{hw} 在并发 {conc} 时掉到了图表最底下：{metric} {value}！拼好批次，出发救援。',
       yodaTtft: 'TTFT 太高了，原来是：{hw} 上 {ttft} 秒。*乐高尤达阵亡音效*',
       bionicleCount:
         '聚在一起的朋友们，再听一遍我们的基准测试传说。在时间开始之前，伟大的神灵从天而降，带来了我们这 {series} 个被称为 GPU 的存在。',
@@ -912,7 +910,6 @@ export const STRINGS = {
       clueChart: '线索 2/3：把反抗之块带去找 Kragle 强力胶',
       clueEnd: '线索 3/3：反抗之块盖住了强力胶。这一页的 {pieces} 块积木安全了。',
       clueEndCold: '强力胶就在这里。先去仪表盘找到反抗之块。',
-      loading: '正在分拣积木：图表加载中',
     },
     journal: {
       title: '拼搭说明书',
