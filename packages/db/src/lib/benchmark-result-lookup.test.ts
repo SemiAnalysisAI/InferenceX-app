@@ -177,4 +177,18 @@ describe('readMappedBenchmarkRows', () => {
     expect(gpus(30864013158)).toEqual([4]);
     expect(gpus(null)).not.toEqual([4]);
   });
+
+  it('leaves out required-power rows ingest withholds, so backfills never match them', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bmk-rows-'));
+    roots.push(root);
+    fs.writeFileSync(
+      path.join(root, 'agg.json'),
+      JSON.stringify([
+        rawRow({ conc: 4, require_power: true, power_valid: 0 }),
+        rawRow({ conc: 8, require_power: true, power_valid: 1 }),
+        rawRow({ conc: 16, power_valid: 0 }),
+      ]),
+    );
+    expect(readMappedBenchmarkRows(root).map((row) => row.conc)).toEqual([8, 16]);
+  });
 });
