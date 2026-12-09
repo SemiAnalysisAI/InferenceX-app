@@ -98,15 +98,13 @@ describe('insertVideoPublication', () => {
     expect(rows).toEqual([{ artifact_id: 2, merge_run_id: 800 }]);
   });
 
-  it('reads History newest first with ISO times, and an artifact with its quality', async () => {
+  it('reads History in publication order, not commit order, and an artifact with its quality', async () => {
+    const later = '2026-12-02T08:00:00.000Z';
+    await insertVideoPublication(sql, [{ ...artifact(3), sourceRunId: '101', publishedAt: later }]);
     await insertVideoPublication(sql, [artifact(1), { ...artifact(2), quality: { version: 1 } }]);
-    await insertVideoPublication(sql, [{ ...artifact(3), sourceRunId: '101' }]);
     const rows = await videoHistoryRows(sql);
     expect(rows.map((row) => row.history)).toEqual([3, 2, 1].map((id) => artifact(id).history));
-    const stored = await db.query<{ published_at: Date }>(
-      'SELECT published_at FROM vgx_artifacts WHERE artifact_id = 3',
-    );
-    expect(rows[0].publishedAt).toBe(stored.rows[0].published_at.toISOString());
+    expect(rows.map((row) => row.publishedAt)).toEqual([later, SELECTED_AT, SELECTED_AT]);
 
     const indexes = await videoIndexDocuments(sql, [rows[0].id, rows[2].id]);
     expect(indexes.get(rows[0].id)).toEqual(artifact(3).index);
