@@ -47,12 +47,13 @@ export default function CsgoThemeRoot() {
       unCharts();
       unCast();
       clearSide();
-      // The map, the jump and defuse calls and the hover-blip mark live on the root while the theme runs.
+      // The map, the jump and defuse calls, the Dust II redraw and the hover-blip mark live on the root while the theme runs.
       const root = document.documentElement.dataset;
       delete root.csgoMap;
       delete root.csgoJump;
       delete root.csgoDefuse;
       delete root.csgoHoverBlip;
+      delete root.csgoRedraw;
     };
   }, [embedded]);
 
