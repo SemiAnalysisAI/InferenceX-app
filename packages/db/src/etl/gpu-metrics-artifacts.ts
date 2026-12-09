@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { isRecord } from '../lib/records.js';
 
-import { sha256Hex } from './benchmark-artifacts.js';
+import { sha256Hex, type BenchmarkArtifactFile } from './benchmark-artifacts.js';
 import {
   isPowerAuditValidationEntry,
   normalizePowerAuditValidations,
@@ -208,4 +208,23 @@ export function discoverGpuMetricsArtifacts(artifactsDir: string): Map<string, G
     }
   }
   return discovered;
+}
+
+/**
+ * Names the telemetry artifacts ingest stores for a run's benchmark files, the run inventory that
+ * coverage checks against. A file that publishes nothing because ingest withholds its rows stores
+ * no telemetry, so its artifact stays out.
+ */
+export function expectedRunTelemetryArtifacts(
+  files: readonly BenchmarkArtifactFile[],
+  artifacts: ReadonlyMap<string, GpuMetricsArtifact>,
+): string[] {
+  const names = files.flatMap((file) => {
+    const publishes = file.rows.some((row) => row.mapped && !row.withheld);
+    if (!publishes && file.rows.some((row) => row.withheld)) return [];
+    const configKey = path.posix.basename(path.posix.dirname(file.path)).replace(/^bmk_/u, '');
+    const artifact = artifacts.get(configKey) ?? artifacts.get(configKey.replace(/^agentic_/u, ''));
+    return artifact ? [artifact.artifactName] : [];
+  });
+  return [...new Set(names)].sort();
 }
