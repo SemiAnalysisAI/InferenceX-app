@@ -83,7 +83,7 @@ export interface Rect {
   bottom: number;
 }
 
-export type HardwareTier = 'rack' | 'node' | 'die';
+type HardwareTier = 'rack' | 'node' | 'die';
 
 export interface RichPoint {
   x: number;
@@ -114,7 +114,7 @@ export interface RichPoint {
   sliceDateStr?: string;
 }
 
-export type SloppinessMode = 'artist' | 'cartoonist' | 'architect';
+type SloppinessMode = 'artist' | 'cartoonist' | 'architect';
 
 export interface PlotActorPose {
   actorIndex: 0 | 1 | 2 | 3;
@@ -253,7 +253,7 @@ export function formatCompactNumber(value: number | undefined): string {
   return formatHoverValue(value);
 }
 
-export function classifyHardwareTier(point: RichPoint): HardwareTier {
+function classifyHardwareTier(point: RichPoint): HardwareTier {
   if (
     point.disagg ||
     (point.gpus !== undefined && point.gpus >= 16) ||

@@ -85,7 +85,7 @@ export function redstoneSignal(value: number, best: number, goals: Goals): numbe
   return Math.max(0, Math.min(15, Math.floor(15 * share + 1e-8)));
 }
 
-export interface RunIdentity {
+interface RunIdentity {
   /** The stock hardware key, framework suffix included (`b200_sglang`). */
   hw: string;
   precision?: string;

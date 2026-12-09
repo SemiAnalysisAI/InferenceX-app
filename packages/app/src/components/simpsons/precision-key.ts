@@ -17,7 +17,7 @@ const painted = new WeakMap<HTMLElement, string>();
  * Each point shape on the chart and the precisions it stands for. The stock chart picks a
  * shape from the precision's place in the selected list, so read it from the plotted points.
  */
-export function shapePrecisions(
+function shapePrecisions(
   points: readonly { shape: PointShape; opacity: number; datum: unknown }[],
 ) {
   const byShape = new Map<PointShape, Set<string>>();

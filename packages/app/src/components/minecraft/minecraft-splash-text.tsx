@@ -88,11 +88,6 @@ export const SPLASHES_ZH = [
   'Made by Jeb!',
 ];
 
-export function pickSplash(locale: 'en' | 'zh'): string {
-  const list = locale === 'zh' ? SPLASHES_ZH : SPLASHES;
-  return list[Math.floor(Math.random() * list.length)];
-}
-
 export default function MinecraftSplashText() {
   const locale = useLocale();
   const [index] = useState(() => Math.random());

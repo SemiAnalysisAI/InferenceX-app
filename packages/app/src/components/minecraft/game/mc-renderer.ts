@@ -19,7 +19,7 @@ import { raycast, selectionBox } from './mc-physics';
 import { CHUNK, chunkKey, HEIGHT, type Chunk } from './mc-world';
 import { buildEndgameModel, type EndgameModel } from './mc-endgame-models';
 
-export const ASSET_BASE = '/decorative/minecraft/game/';
+const ASSET_BASE = '/decorative/minecraft/game/';
 const ATLAS_W = ATLAS_COLUMNS * 16;
 const ATLAS_H = ATLAS_ROWS * 16;
 const SKINS = [
@@ -39,7 +39,7 @@ const SKINS = [
 ] as const;
 type SkinName = (typeof SKINS)[number];
 
-export interface Assets {
+interface Assets {
   atlas: THREE.Texture;
   atlasPixels: Uint8ClampedArray;
   skins: Record<SkinName, THREE.Texture>;
@@ -1508,10 +1508,6 @@ function lerpAngle(a: number, b: number, t: number) {
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
-}
-
-export function isOpaqueAt(game: Game, x: number, y: number, z: number) {
-  return BLOCKS[game.world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z))].opaque;
 }
 
 export { MODELS };

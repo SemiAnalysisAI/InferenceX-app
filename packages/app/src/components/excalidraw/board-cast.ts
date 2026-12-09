@@ -199,7 +199,11 @@ function findAfterChartAndLegendAnchor(host: HTMLElement): Element {
   return host;
 }
 
+const onionChartSelector = 'svg[data-testid="d3-chart-svg"]';
+
 function syncOnionContextFromChart(svg: SVGSVGElement, scope: ParentNode) {
+  // Only the inference scatter owns the onion context. Other charts on the page leave it alone.
+  if (!svg.matches(onionChartSelector)) return;
   const goals = readBoardGoals(svg);
   if (!goals) {
     publishOnionChartContext(null);
@@ -2135,7 +2139,9 @@ export function mountBoardCast(audio: BoardAudio) {
       Math.abs(previousBox.bottom - box.bottom) < 1 &&
       stage.scene === scene &&
       stage.legend === legend &&
-      !stage.erased &&
+      // A pointerdown snapshot only counts once a legend click is pending. A press that was
+      // dragged off never clicks, and must not keep this cache bypassed.
+      !(stage.erased && pendingLegendStage === stage) &&
       points.length === stage.points.length &&
       points.every((p, i) => p.id === stage.points[i]?.id && dist(p, stage.points[i]!) < 1)
     )
@@ -2960,6 +2966,7 @@ export function mountBoardCast(audio: BoardAudio) {
     stage.dock?.remove();
     stage.host.classList.remove('excalidraw-cast-host');
     stages.delete(stage.svg);
+    if (stage.svg.matches(onionChartSelector)) publishOnionChartContext(null);
   }
 
   function draw() {

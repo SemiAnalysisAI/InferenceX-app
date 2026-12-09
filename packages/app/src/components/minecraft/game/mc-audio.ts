@@ -3,7 +3,7 @@ import { minecraftAudioActivated } from '../minecraft-activation';
 
 const SOUND_BASE = '/decorative/minecraft/game/sounds/';
 
-export function soundUrl(key: SoundKey, variant: number) {
+function soundUrl(key: SoundKey, variant: number) {
   const name = key.replaceAll('/', '-');
   return `${SOUND_BASE}${name}${SOUND_VARIANTS[key] ? variant + 1 : ''}.mp3`;
 }

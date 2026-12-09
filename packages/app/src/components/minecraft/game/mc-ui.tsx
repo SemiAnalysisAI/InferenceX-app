@@ -19,7 +19,7 @@ type Locale = 'en' | 'zh';
 
 const tr = (locale: Locale, en: string, zh: string) => (locale === 'zh' ? zh : en);
 
-export function iconStyle(icon: IconName | undefined, size: number): CSSProperties {
+function iconStyle(icon: IconName | undefined, size: number): CSSProperties {
   const index = icon === undefined ? 0 : (ICON[icon] ?? 0);
   const col = index % ICON_COLUMNS;
   const row = Math.floor(index / ICON_COLUMNS);
@@ -32,7 +32,7 @@ export function iconStyle(icon: IconName | undefined, size: number): CSSProperti
   };
 }
 
-export function ItemStack({ stack, scale }: { stack: Stack; scale: number }) {
+function ItemStack({ stack, scale }: { stack: Stack; scale: number }) {
   const def = ITEMS[stack.id];
   const size = 16 * scale;
   const durability = def?.tool?.durability;
