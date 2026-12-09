@@ -200,7 +200,8 @@ export class DishCounter {
           run: peak,
           from: r,
           photo: { id: d[0], src: menuPhoto(d[0]) },
-          caption: `${d[this.zh ? 2 : 1]} · ${title} ${way}: ${fmt(peak.y!, metric)} · ${axis}`,
+          // formatHoverValue needs the y_ config key for watt and small-energy formatting.
+          caption: `${d[this.zh ? 2 : 1]} · ${title} ${way}: ${fmt(peak.y!, metric && `y_${metric}`)} · ${axis}`,
         },
       ],
       panel,
@@ -283,7 +284,7 @@ export class DishCounter {
       if (run)
         return {
           run,
-          text: `${fmt(run.joules_per_output_token!)} · ${this.plot.metricTitle('measuredJPerOutputToken')}`,
+          text: `${fmt(run.joules_per_output_token!, 'y_measuredJPerOutputToken')} · ${this.plot.metricTitle('measuredJPerOutputToken')}`,
         };
     } else {
       const [a, b] = this.pinKeys.map((k) => runs.find((r) => this.key(r) === k));

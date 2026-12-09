@@ -104,13 +104,7 @@ function path(d: string): Path2D {
   return p;
 }
 
-export function drawFood(
-  ctx: CanvasRenderingContext2D,
-  food: Food,
-  x: number,
-  y: number,
-  size: number,
-) {
+function drawFood(ctx: CanvasRenderingContext2D, food: Food, x: number, y: number, size: number) {
   ctx.save();
   ctx.translate(x, y);
   const k = size / 16;

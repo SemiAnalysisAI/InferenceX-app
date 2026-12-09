@@ -2,7 +2,7 @@
  * Reads what the page is showing right now (the model in the address bar and the first legend
  * entries) so jokes and payoffs can name the real benchmark. Read-only; falls back to plain words.
  */
-export interface BenchContext {
+interface BenchContext {
   model: string;
   legend: string;
 }
