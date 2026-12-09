@@ -733,9 +733,12 @@ export function mountGtaRuntime(getStrings: () => GtaStrings): GtaRuntime {
     emitGtaEffect({
       type: 'overlay',
       kind: 'passed',
-      // Where the cast has read a chart the title quotes it: how many blips, and who leads.
+      // Where the cast has read a chart the title quotes it: how many blips, and who leads
+      // (by the stock chart's goals, when the page has them).
       sub: read
-        ? fill(t.cast.exportSub, { points: String(read.points), lead: read.lead })
+        ? read.lead
+          ? fill(t.cast.exportSub, { points: String(read.points), lead: read.lead })
+          : fill(t.cast.exportSubUnranked, { points: String(read.points) })
         : t.overlay.exportSub,
     });
     playGtaClip('mission-passed-v', { fallback: 'passed' });
@@ -803,27 +806,6 @@ export function mountGtaRuntime(getStrings: () => GtaStrings): GtaRuntime {
   window.addEventListener(HEIST_RECORD_EVENT, onHeist);
   syncHeistRecord();
 
-  // `?gta_hold=loading` on the address the visit starts at holds the site's data requests for
-  // eight seconds each, so the stock loading placeholders stay up long enough for a still.
-  // Nothing else reads the flag and the stock `fetch` is put back on unmount.
-  let releaseHold: (() => void) | undefined;
-  if (new URLSearchParams(window.location.search).get('gta_hold') === 'loading') {
-    const stock = window.fetch;
-    const held: typeof window.fetch = async (input, init) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes('/api/')) {
-        await new Promise<void>((done) => {
-          window.setTimeout(done, 8000);
-        });
-      }
-      return stock.call(window, input, init);
-    };
-    window.fetch = held;
-    releaseHold = () => {
-      if (window.fetch === held) window.fetch = stock;
-    };
-  }
-
   // ------------------------------------------------------------ charts
   const disposeCharts = mountGtaCharts({
     blipLabel: (count) => `${getStrings().charts.tooltip} ${String(count).padStart(2, '0')}`,
@@ -889,28 +871,33 @@ export function mountGtaRuntime(getStrings: () => GtaStrings): GtaRuntime {
       }, 900);
     },
     onLegend: (read) => {
+      later(() => raiseWanted(1, true), 900);
+      // Lamar ranks the board: without the stock chart's goals there is no first or last.
+      const { lead, worst } = read;
+      if (!lead || !worst) return;
       const t = getStrings();
       const line =
-        read.series < 2 || read.worst === read.lead
+        read.series < 2 || worst === lead
           ? t.cast.solo
           : t.cast.roasts[roast++ % t.cast.roasts.length];
       feed(
         t.cast.lamar,
-        fill(line, { worst: read.worst, lead: read.lead, series: String(read.series) }),
+        fill(line, { worst, lead, series: String(read.series) }),
         'info',
         'lamar-face',
       );
       ring();
-      later(() => raiseWanted(1, true), 900);
     },
     onLead: (read, who, was, gain) => {
+      const lead = read.lead;
+      if (!lead) return;
       const t = getStrings();
       playGtaSfx('switch');
       pageFx('switch', 1500);
       emitGtaEffect({ type: 'switch', who });
       feed(
         t.cast.leadTitle,
-        fill(t.cast.leadBody, { who: t.characters[who].name, lead: read.lead }),
+        fill(t.cast.leadBody, { who: t.characters[who].name, lead }),
         'info',
         `${who}-face`,
       );
@@ -921,7 +908,7 @@ export function mountGtaRuntime(getStrings: () => GtaStrings): GtaRuntime {
         emitGtaEffect({
           type: 'overlay',
           kind: 'passed',
-          sub: fill(t.cast.newLeader, { lead: read.lead, was }),
+          sub: fill(t.cast.newLeader, { lead, was }),
           respect: gain ? fill(t.cast.respectGain, { gain: gain.pct, axis: gain.axis }) : undefined,
         });
         playGtaClip('mission-passed-v', { fallback: 'passed' });
@@ -1074,7 +1061,6 @@ export function mountGtaRuntime(getStrings: () => GtaStrings): GtaRuntime {
       langObserver.disconnect();
       disposeCharts();
       disposeCast();
-      releaseHold?.();
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
       window.clearTimeout(decayTimer);

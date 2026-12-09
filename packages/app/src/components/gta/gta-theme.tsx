@@ -19,7 +19,7 @@ import { STRINGS } from './gta-strings';
 import GtaToggles from './gta-toggles';
 import './gta-theme.css';
 
-/** Paragraphs at the top of a page whose box the first-paint stylesheet reserves around them. */
+/** Paragraphs at the top of a page whose box the theme's layout rules reserve around them. */
 const HELD_TEXT = [
   "[data-testid='inference-chart-display'] > section > [data-slot='card'] > div > div:has(> h2[data-slot='heading']) > p",
   "main:has([data-testid='agentx-faq-section']) > div > section:first-child p",
@@ -102,8 +102,8 @@ export default function GtaTheme() {
   // The lane (district, feed, titles, lines) is drawn inside the banner's bottom bar.
   const [laneSlot, setLaneSlot] = useState<HTMLElement | null>(null);
   const embed = isEmbedPathname(pathname);
-  // The banner is drawn at the top of the page's main column, in the room the first-paint
-  // stylesheet keeps there (the loading screen), so it takes that room without moving the page.
+  // The banner is drawn at the top of the page's main column, in the room the theme's layout
+  // rules keep there (the loading screen), so it takes that room without moving the page.
   const [bandSlot, setBandSlot] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (embed) return;
@@ -111,17 +111,9 @@ export default function GtaTheme() {
     if (!column) return;
     const slot = document.createElement('div');
     slot.className = 'gta-band-slot';
-    const mount = () => {
-      column.prepend(slot);
-      setBandSlot(slot);
-    };
-    // `?gta_hold=plate` on the address the visit starts at keeps the loading plate on screen
-    // for 8 s before the banner takes its room, so the plate can be photographed.
-    const hold = new URLSearchParams(window.location.search).get('gta_hold') === 'plate';
-    const timer = hold ? window.setTimeout(mount, 8000) : undefined;
-    if (!hold) mount();
+    column.prepend(slot);
+    setBandSlot(slot);
     return () => {
-      window.clearTimeout(timer);
       slot.remove();
       setBandSlot(null);
     };
@@ -143,14 +135,18 @@ export default function GtaTheme() {
 
   // The banner and the header toggles are drawn once the faces are in (or after 3 s without
   // them), so their text is set in its final face from the first frame they show; until then
-  // the loading plate and the toggles' reserved room hold their places.
+  // the loading plate and the toggles' reserved room hold their places. Faces that never load
+  // still mark <html> after those 3 s, so the stand-in sizing below never stays for good.
   const [facesIn, setFacesIn] = useState(false);
   useEffect(() => {
-    const timer = window.setTimeout(() => setFacesIn(true), 3000);
+    const timer = window.setTimeout(() => {
+      markFaces();
+      setFacesIn(true);
+    }, 3000);
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Once the theme's faces are in, <html> says so: until then the first-paint stylesheet sets the
+  // Once the theme's faces are in, <html> says so: until then the theme's layout rules set the
   // chart tabs and the About heading small enough for the wider stand-in face to fit their boxes.
   useEffect(() => {
     const root = document.documentElement;

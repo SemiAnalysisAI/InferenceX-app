@@ -184,6 +184,8 @@ export interface GtaStrings {
     cabNoFare: string;
     cabNone: string;
     cabCall: string;
+    /** The dispatch line when the page has no stock goals to rank the fares by. */
+    cabCallUnranked: string;
     dynoTitle: string;
     dynoHint: string;
     dynoRun: string;
@@ -274,13 +276,15 @@ export interface GtaStrings {
     trialBody: string;
     /** The time trial with one series on the chart: no ghost to race. */
     trialSolo: string;
-    /** Simeon's lot, when the y metric changes: the top run on the new metric. */
+    /** Simeon's lot, when the y metric changes: the runs on the lot now and before. */
     simeonTitle: string;
     simeonBody: string;
+    /** Simeon's top deal, the best run on the new metric by the stock chart's goals. */
+    simeonTop: string;
     /** Dr. Friedlander's notes, when the statistic changes: the x span now and before. */
     friedlanderTitle: string;
     friedlanderBody: string;
-    /** Wade's count, when a precision is picked: runs and lines now and before. */
+    /** Wade's count, when the precisions change: the precisions shown, runs and lines. */
     wadeTitle: string;
     wadeBody: string;
     /** Agent Norton's file, when the chip list changes: configs now and before, which came in
@@ -289,12 +293,28 @@ export interface GtaStrings {
     nortonBody: string;
     nortonIn: string;
     nortonOut: string;
-    /** Tracey's casting and Amanda's class, when a vendor or framework quick filter is picked. */
+    /** Tracey's casting and Amanda's class, when a vendor or framework quick filter changes. */
     traceyTitle: string;
     traceyBody: string;
     amandaTitle: string;
     amandaBody: string;
+    /** The best run on Tracey's or Amanda's board, by the stock chart's goals. */
+    boardTop: string;
+    /** What every pick means when a quick filter group is left with nothing picked. */
+    pickAll: string;
+    /** The boards on a phone's plot, kept to two lines: the numbers without the axis names. */
+    small: {
+      trial: string;
+      trialSolo: string;
+      statistic: string;
+      precision: string;
+      chips: string;
+      counts: string;
+      top: string;
+    };
     exportSub: string;
+    /** The export title when the page has no stock goals to name a leader by. */
+    exportSubUnranked: string;
     entrance: string;
   };
   overlay: {
@@ -598,6 +618,7 @@ const en: GtaStrings = {
     cabNoFare: 'no fare',
     cabNone: 'No runs on the chart to quote.',
     cabCall: 'Dispatch: fare to {x}. {n} cabs quoted, best {series}.',
+    cabCallUnranked: 'Dispatch: fare to {x}. {n} cabs quoted.',
     dynoTitle: 'Los Customs dyno',
     dynoHint:
       'Pin a second run of the same model, precision and scenario: Hao puts both on the rollers.',
@@ -677,8 +698,8 @@ const en: GtaStrings = {
     trialBody: '{axis}: {run} sets {a} {u}. Ghost to beat, {ghost}: {b} {u}, {d} {u} behind.',
     trialSolo: '{axis}: {run} sets {a} {u}. No ghost on the chart to race.',
     simeonTitle: "Simeon's lot",
-    simeonBody:
-      'New sticker: {axis}. Top deal {series}, {v} {u}. {n} {n:run|runs} on the lot[, was {n0}].',
+    simeonBody: 'New sticker: {axis}. {n} {n:run|runs} on the lot[, was {n0}].',
+    simeonTop: 'Top deal {series}, {v} {u}.',
     friedlanderTitle: "Dr. Friedlander's notes",
     friedlanderBody: '{axis}: {x1}–{x2} {u}[, was {p1}–{p2}]. {n} {n:run|runs}.',
     wadeTitle: "Wade's count",
@@ -688,12 +709,22 @@ const en: GtaStrings = {
     nortonIn: 'In: {names}.',
     nortonOut: 'Out: {names}.',
     traceyTitle: "Tracey's casting",
-    traceyBody:
-      '{pick}: {n} {n:run|runs} on {k} {k:line|lines}[, was {n0}]. Top: {series}, {v} {u}.',
+    traceyBody: '{pick}: {n} {n:run|runs} on {k} {k:line|lines}[, was {n0}].',
     amandaTitle: "Amanda's class",
-    amandaBody:
-      '{pick}: {n} {n:run|runs} on {k} {k:line|lines}[, was {n0}]. Top: {series}, {v} {u}.',
+    amandaBody: '{pick}: {n} {n:run|runs} on {k} {k:line|lines}[, was {n0}].',
+    boardTop: 'Top: {series}, {v} {u}.',
+    pickAll: 'All',
+    small: {
+      trial: '{run} {a} {u}. Ghost {ghost}, {d} {u} behind.',
+      trialSolo: '{run} {a} {u}. No ghost.',
+      statistic: '{x1}–{x2} {u}[, was {p1}–{p2}].',
+      precision: '{pick}: {n} {n:run|runs}[, was {n0}].',
+      chips: '{k} {k:config|configs}[, was {k0}]. {n} {n:run|runs}.',
+      counts: '{n} {n:run|runs}[, was {n0}].',
+      top: 'Top {series} {v} {u}.',
+    },
     exportSub: '{points} blips delivered. {lead} leads.',
+    exportSubUnranked: '{points} blips delivered.',
     entrance: 'Welcome back to Los Santos.',
   },
   overlay: {
@@ -1030,6 +1061,7 @@ const zh: GtaStrings = {
     cabNoFare: '不接单',
     cabNone: '图上没有可报价的测试点。',
     cabCall: '调度:目的地 {x}。{n} 辆车报价,最优 {series}。',
+    cabCallUnranked: '调度:目的地 {x}。{n} 辆车报价。',
     dynoTitle: 'Los Customs 测功机',
     dynoHint: '再钉选一个同模型、同精度、同场景的测试点:Hao 把两者都放上滚筒。',
     dynoRun: '第 {n} 次',
@@ -1107,8 +1139,8 @@ const zh: GtaStrings = {
     trialBody: '{axis}：{run} 跑出 {a} {u}。要追的幽灵 {ghost}：{b} {u}，落后 {d} {u}。',
     trialSolo: '{axis}：{run} 跑出 {a} {u}。图上没有可以追的幽灵。',
     simeonTitle: '西米恩的车行',
-    simeonBody:
-      '新标价：{axis}。最划算的是 {series}，{v} {u}。车行里有 {n} 次运行[，之前 {n0} 次]。',
+    simeonBody: '新标价：{axis}。车行里有 {n} 次运行[，之前 {n0} 次]。',
+    simeonTop: '最划算的是 {series}，{v} {u}。',
     friedlanderTitle: '弗里德兰德医生的笔记',
     friedlanderBody: '{axis}：{x1}–{x2} {u}[，之前 {p1}–{p2}]。共 {n} 次运行。',
     wadeTitle: '韦德的清点',
@@ -1118,10 +1150,22 @@ const zh: GtaStrings = {
     nortonIn: '加入：{names}。',
     nortonOut: '移出：{names}。',
     traceyTitle: '翠西的选角',
-    traceyBody: '{pick}：{k} 条线上 {n} 次运行[，之前 {n0} 次]。最高：{series}，{v} {u}。',
+    traceyBody: '{pick}：{k} 条线上 {n} 次运行[，之前 {n0} 次]。',
     amandaTitle: '阿曼达的课',
-    amandaBody: '{pick}：{k} 条线上 {n} 次运行[，之前 {n0} 次]。最高：{series}，{v} {u}。',
+    amandaBody: '{pick}：{k} 条线上 {n} 次运行[，之前 {n0} 次]。',
+    boardTop: '最佳：{series}，{v} {u}。',
+    pickAll: '全部',
+    small: {
+      trial: '{run} {a} {u}。幽灵 {ghost} 落后 {d} {u}。',
+      trialSolo: '{run} {a} {u}。没有幽灵。',
+      statistic: '{x1}–{x2} {u}[，之前 {p1}–{p2}]。',
+      precision: '{pick}：{n} 次运行[，之前 {n0} 次]。',
+      chips: '{k} 个配置[，之前 {k0} 个]。{n} 次运行。',
+      counts: '{n} 次运行[，之前 {n0} 次]。',
+      top: '最佳 {series} {v} {u}。',
+    },
     exportSub: '已送达 {points} 个光点。{lead} 领先。',
+    exportSubUnranked: '已送达 {points} 个光点。',
     entrance: '欢迎回到洛圣都。',
   },
   overlay: {
