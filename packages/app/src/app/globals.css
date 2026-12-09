@@ -467,20 +467,35 @@ html[data-inferencex-embed] .autumn-leaves {
   --overlay-run-7: oklch(0.78 0.18 60);
 }
 
-.doom {
+.doom,
+html[data-inferencex-skin].doom {
   color-scheme: dark;
-  --background: #140b09;
-  --foreground: #f1e6dc;
-  --card: #1d110d;
-  --card-foreground: #f1e6dc;
-  --popover: #22140f;
-  --popover-foreground: #f1e6dc;
-  --primary: #ff6a2b;
-  --primary-foreground: #140b09;
-  --muted: #33201a;
-  --muted-foreground: #c9b6aa;
-  --accent: #3a2219;
-  --ring: #ffb347;
+  --uac-d: #f0784d;
+  --uac-sun: #ffc38a;
+  --uac-halo: #c95c37;
+  --uac-dim: #b8afa0;
+  --uac-rule: #585348;
+  --uac-metal: #333532;
+  --uac-panel: #222625;
+  --background: #171b1a;
+  --foreground: #eee9de;
+  --card: #252927;
+  --card-foreground: #eee9de;
+  --popover: #282b28;
+  --popover-foreground: #f4f0e5;
+  --primary: #f78d62;
+  --primary-foreground: #221a15;
+  --secondary: #3a403a;
+  --secondary-foreground: #f1e8d5;
+  --muted: #343a35;
+  --muted-foreground: #c2c3b7;
+  --accent: #46463a;
+  --accent-foreground: #fff3d9;
+  --destructive: #fa8d81;
+  --border: #5c5e51;
+  --input: #6a6a5b;
+  --ring: #ffc48a;
+  --radius: 0px;
 }
 
 .csgo {
@@ -546,6 +561,18 @@ html[data-inferencex-embed] .autumn-leaves {
   --radius: 0.125rem;
   --gta-display: var(--font-pricedown), 'Pricedown', Impact, sans-serif;
   --gta-menu: var(--font-chalet-comprime), 'ChaletComprime', 'Arial Narrow', sans-serif;
+  --destructive: #e03232;
+  --chart-grid: rgb(255 255 255 / 0.14);
+  /* Run overlays in radar blip colours: enemy red, friendly blue, mission yellow, purple,
+     green, pink, cyan, orange. All bright enough to read on the black map. */
+  --overlay-run-0: #e85050;
+  --overlay-run-1: #5db6e5;
+  --overlay-run-2: #f0c850;
+  --overlay-run-3: #a98bf0;
+  --overlay-run-4: #72cc72;
+  --overlay-run-5: #f078b4;
+  --overlay-run-6: #4fd6d0;
+  --overlay-run-7: #ffa357;
 }
 .halo {
   --font-industry: 'Industry';
@@ -659,7 +686,170 @@ html[data-inferencex-embed] .autumn-leaves {
   --sidebar-border: #d6d6d6;
   --sidebar-ring: #6965db;
   --radius: 0.5rem;
+  --overlay-run-0: #7a46d2;
+  --overlay-run-1: #137991;
+  --overlay-run-2: #ba3e61;
+  --overlay-run-3: #93620e;
+  --overlay-run-4: #3e7433;
+  --overlay-run-5: #ae4f26;
+  --overlay-run-6: #4167b5;
+  --overlay-run-7: #805075;
 }
+
+/* lego theme tokens: begin */
+.lego {
+  color-scheme: light;
+  --lego-ink: #181716;
+  --background: #eef0f2;
+  --foreground: #181716;
+  --card: #ffffff;
+  --card-foreground: #181716;
+  --popover: #ffffff;
+  --popover-foreground: #181716;
+  --primary: #e3000b;
+  --primary-foreground: #ffffff;
+  --secondary: #006db7;
+  --secondary-foreground: #ffffff;
+  --brand: #c4000a;
+  --brand-fill: #006db7;
+  --muted: #fff6b8;
+  --muted-foreground: #4a4841;
+  --accent: #ffed00;
+  --accent-foreground: #181716;
+  --destructive: #c4000a;
+  --border: #181716;
+  --border-alt: #6c6e68;
+  --chart-grid: #b9bec4;
+  --input: #181716;
+  --ring: #006db7;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #181716;
+  --sidebar-primary: #e3000b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffed00;
+  --sidebar-accent-foreground: #181716;
+  --sidebar-border: #181716;
+  --sidebar-ring: #006db7;
+  --radius: 0.25rem;
+  /* Run overlays in brick colours: red, dark turquoise, orange, dark purple, green,
+     magenta, blue, reddish brown. All dark enough to read on a white plate. */
+  --overlay-run-0: #c4000a;
+  --overlay-run-1: #008f9b;
+  --overlay-run-2: #d6690b;
+  --overlay-run-3: #4b2f92;
+  --overlay-run-4: #00852b;
+  --overlay-run-5: #a82a7c;
+  --overlay-run-6: #006db7;
+  --overlay-run-7: #7a4a1e;
+}
+
+/* lego theme tokens: end */
+
+/* ghibli theme tokens: begin */
+.ghibli {
+  color-scheme: light;
+  --background: #f3efe1;
+  --foreground: #2f3a34;
+  --card: #fffcf3;
+  --card-foreground: #2f3a34;
+  --popover: #fffcf3;
+  --popover-foreground: #2f3a34;
+  --primary: #3a7451;
+  --primary-foreground: #ffffff;
+  --secondary: #2f6f8f;
+  --secondary-foreground: #ffffff;
+  --brand: var(--primary);
+  --brand-fill: var(--brand);
+  --muted: #e8e3cc;
+  --muted-foreground: #55604f;
+  --accent: #dde8c8;
+  --accent-foreground: #2f3a34;
+  --border: #b3ab88;
+  --border-alt: #cfc7a6;
+  --chart-grid: #ddd4b4;
+  --input: #b3ab88;
+  --ring: #3a7451;
+  --sidebar: #fffcf3;
+  --sidebar-foreground: #2f3a34;
+  --sidebar-primary: #3a7451;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dde8c8;
+  --sidebar-accent-foreground: #2f3a34;
+  --sidebar-border: #b3ab88;
+  --sidebar-ring: #3a7451;
+  --radius: 0.875rem;
+}
+/* ghibli theme tokens: end */
+
+/* simpsons theme tokens: begin */
+.simpsons {
+  color-scheme: light;
+  --background: #b6e6fc;
+  --foreground: #212339;
+  --card: #fffdf6;
+  --card-foreground: #212339;
+  --popover: #fffdf6;
+  --popover-foreground: #212339;
+  --primary: #204e8f;
+  --primary-foreground: #ffffff;
+  --secondary: #324488;
+  --secondary-foreground: #ffffff;
+  --brand: var(--primary);
+  --brand-fill: var(--brand);
+  --muted: #e1e9eb;
+  --muted-foreground: #43516a;
+  --accent: #fed41d;
+  --accent-foreground: #1a1a1a;
+  --border: #25283a;
+  --border-alt: #47546a;
+  --input: #465267;
+  --ring: #24569e;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1a1a1a;
+  --sidebar-primary: #204e8f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fed41d;
+  --sidebar-accent-foreground: #1a1a1a;
+  --sidebar-border: #1a1a1a;
+  --sidebar-ring: #24569e;
+  --radius: 0.75rem;
+}
+/* simpsons theme tokens: end */
+
+/* south-park theme tokens: begin */
+.south-park {
+  color-scheme: light;
+  --background: #e9e9da;
+  --foreground: #21382e;
+  --card: #fffdf2;
+  --card-foreground: #23392f;
+  --popover: #fffbee;
+  --popover-foreground: #263a30;
+  --primary: #245b46;
+  --primary-foreground: #fff9e6;
+  --secondary: #dfe9da;
+  --secondary-foreground: #234a37;
+  --brand: var(--primary);
+  --brand-fill: var(--brand);
+  --muted: #e5eadc;
+  --muted-foreground: #4e5c4d;
+  --accent: #efce76;
+  --accent-foreground: #2c382c;
+  --border: #86917d;
+  --border-alt: #415b48;
+  --input: #7c8876;
+  --ring: #a6402d;
+  --sidebar: #fffbea;
+  --sidebar-foreground: #23392f;
+  --sidebar-primary: #245b46;
+  --sidebar-primary-foreground: #fffbea;
+  --sidebar-accent: #f4d788;
+  --sidebar-accent-foreground: #26392e;
+  --sidebar-border: #677a66;
+  --sidebar-ring: #a6402d;
+  --radius: 0.2rem;
+}
+/* south-park theme tokens: end */
 
 .minecraft .shiki,
 .minecraft .shiki span,

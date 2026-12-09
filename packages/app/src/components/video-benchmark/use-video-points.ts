@@ -8,6 +8,19 @@ import type { VideoHistoryData } from './initial-data';
 /** Where the named run's overlay comes from; `live` is an unstored run read from GitHub. */
 type NamedRunSource = 'none' | 'pending' | 'history' | 'live';
 
+/** One read of `VIDEO_HISTORY_MAX_PAGES` History pages starting at `page`. */
+async function readHistory(page: number, signal: AbortSignal) {
+  const response = await fetch(
+    `/api/video-runs?format=history&page=${page}&pages=${VIDEO_HISTORY_MAX_PAGES}`,
+    { signal, cache: 'no-store' },
+  );
+  if (!response.ok) throw new Error(`Published history HTTP ${response.status}`);
+  const data = (await response.json()) as VideoHistoryPage;
+  if (data.schemaVersion !== 1 || !Array.isArray(data.entries))
+    throw new Error('Unsupported published history projection');
+  return { data, response };
+}
+
 /**
  * `pending` means the server is still streaming the cohort for this render, so
  * the browser shows the loading state without starting its own read.
@@ -33,14 +46,7 @@ export function useVideoPoints(
     setLoading(true);
     setLoadError(null);
     (async () => {
-      const response = await fetch(
-        `/api/video-runs?format=history&page=1&pages=${VIDEO_HISTORY_MAX_PAGES}`,
-        { signal: controller.signal, cache: 'no-store' },
-      );
-      if (!response.ok) throw new Error(`Published history HTTP ${response.status}`);
-      const data = (await response.json()) as VideoHistoryPage;
-      if (data.schemaVersion !== 1 || !Array.isArray(data.entries))
-        throw new Error('Unsupported published history projection');
+      const { data, response } = await readHistory(1, controller.signal);
       if (controller.signal.aborted) return;
       setPages([data]);
       setReplay(response.headers.get('x-videogenx-replay') === '1');
@@ -58,6 +64,33 @@ export function useVideoPoints(
     return () => controller.abort();
   }, [attempt, initial, pending]);
   const points = useMemo(() => videoPoints(pages), [pages]);
+  // The dashboard's read keeps one latest source per deployment beyond its window, so the earlier
+  // runs of a deployment are read after it, for repeatability only. A failed or partial read
+  // leaves them unknown; they count only beside the read they followed, so a retry drops them.
+  const [earlier, setEarlier] = useState<{
+    after: VideoHistoryPage;
+    pages: VideoHistoryPage[];
+  } | null>(null);
+  const last = loading || loadError ? undefined : pages.at(-1);
+  useEffect(() => {
+    if (!last) return;
+    const controller = new AbortController();
+    (async () => {
+      const read: VideoHistoryPage[] = [];
+      for (let page = last.nextPage; page !== null;) {
+        const { data, response } = await readHistory(page, controller.signal);
+        if (historyIncomplete(response)) return;
+        read.push(data);
+        page = data.nextPage !== null && data.nextPage > page ? data.nextPage : null;
+      }
+      if (!controller.signal.aborted) setEarlier({ after: last, pages: read });
+    })().catch(() => null);
+    return () => controller.abort();
+  }, [last]);
+  const published = useMemo(
+    () => (earlier && earlier.after === last ? videoPoints([...pages, ...earlier.pages]) : null),
+    [pages, earlier, last],
+  );
   const storedNamed = useMemo(() => namedRunPoints(pages, runId), [pages, runId]);
   const readLive = !loading && !loadError && storedNamed.length === 0 && runId !== null;
   // Retry and reselecting a dismissed run read again, so a transient failure is not final.
@@ -100,6 +133,8 @@ export function useVideoPoints(
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return {
     points,
+    /** Every approved point of the whole History, earlier runs included; null until it is read. */
+    published,
     namedPoints,
     namedSource,
     loading,

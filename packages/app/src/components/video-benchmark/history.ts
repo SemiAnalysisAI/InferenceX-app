@@ -172,7 +172,7 @@ export function videoHistoryEntry(
             durationSeconds: generationDuration(at(point.workload, 'generation')),
             frameCount: number(at(point.workload, 'generation', 'frame_count')),
             avgPowerW: point.power,
-            enforcedLimitW: point.powerLimit?.watts ?? null,
+            enforcedLimitW: point.powerLimit,
             server:
               point.server !== null && typeof point.server === 'object'
                 ? {

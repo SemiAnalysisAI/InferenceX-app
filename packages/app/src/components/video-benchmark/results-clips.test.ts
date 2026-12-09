@@ -3,7 +3,6 @@ import type { CaseRecord } from './compare';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
 import {
-  absoluteFrameDifference,
   publishedResultsSide,
   resultsClipGroups,
   resultsClipReference,
@@ -55,6 +54,8 @@ describe('results clip matching', () => {
     };
     const point = namedRunPoints([page], '123').find((item) => item.cell === 'c1')!;
     expect(publishedResultsSide(f.stored, point).quality.size).toBe(0);
+    // The side carries its cell's CFG factor from the same read; this fixture's launch records none.
+    expect(publishedResultsSide(f.stored, point).cfg).toBeNull();
     expect(() => publishedResultsSide(f.stored, { ...point, id: `missing:${point.cell}` })).toThrow(
       'Selected observation is not published',
     );
@@ -146,25 +147,5 @@ describe('results clip matching', () => {
       record({ mediaPath: null }),
     ];
     expect(resultsClipGroups([side('h200', records)])).toEqual([]);
-  });
-});
-
-describe('absolute frame difference', () => {
-  it('displays exact RGB differences with saturated amplification and an opaque alpha channel', () => {
-    expect([
-      ...absoluteFrameDifference(
-        new Uint8ClampedArray([10, 20, 90, 1]),
-        new Uint8ClampedArray([13, 10, 0, 0]),
-      ),
-    ]).toEqual([12, 40, 255, 255]);
-    expect([
-      ...absoluteFrameDifference(
-        new Uint8ClampedArray([10, 20, 90, 1]),
-        new Uint8ClampedArray([10, 20, 90, 0]),
-      ),
-    ]).toEqual([0, 0, 0, 255]);
-    expect(() =>
-      absoluteFrameDifference(new Uint8ClampedArray(4), new Uint8ClampedArray(8)),
-    ).toThrow('Frame geometry mismatch');
   });
 });

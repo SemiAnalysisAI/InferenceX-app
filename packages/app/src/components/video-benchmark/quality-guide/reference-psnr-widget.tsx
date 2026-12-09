@@ -69,7 +69,6 @@ interface Row {
   hardwareKey: string;
   label: string;
   median: number;
-  below: number;
   dots: Dot[];
 }
 
@@ -215,7 +214,6 @@ function Strip({
       hardwareKey: lead.hardwareKey,
       label: hardwareLabel(lead.hardwareKey),
       median: d3.median(values) ?? 0,
-      below: values.filter((value) => value < EXAMPLE_BAND.to).length,
       // Dots closer than 3.5 % of the axis share no lane; about 0.7 dB on a 20 dB axis.
       dots: swarm(lead.scores, (hi - lo) * 0.035),
     };

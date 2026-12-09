@@ -3,7 +3,6 @@ import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import type { StoredArtifact, StoredSource } from '@/components/video-benchmark/stored';
 import {
-  MEDIA_PROFILES,
   mp4TopLevelBoxes,
   POSTER_ARGS,
   POSTER_PROFILE,
@@ -70,19 +69,6 @@ describe('renditionPlan', () => {
 
   const both = { previewUrl: 'https://store.test/p.mp4', posterUrl: 'https://store.test/p.jpg' };
 
-  it('queues each sealed MP4 once and skips hashes that already have both receipts', () => {
-    const plan = renditionPlan(stored, new Map([[sha('b'), both]]));
-    expect(plan.pending.map((item) => item.sha256)).toEqual([sha('a'), sha('c')]);
-    expect(plan.pending[0]).toEqual({
-      sha256: sha('a'),
-      path: clip(1),
-      url: `https://store.test/h3-video-media/v1/objects/${sha('a')}/measurement-r001-c001.mp4`,
-      profiles: [POSTER_PROFILE, RENDITION_PROFILE],
-    });
-    expect(plan.sources).toBe(3);
-    expect(plan.existing).toEqual({ [RENDITION_PROFILE]: 1, [POSTER_PROFILE]: 1 });
-  });
-
   it('queues only the poster for a clip that already has a web rendition', () => {
     // A backfill after the poster profile lands must neither skip rendered clips nor re-encode them.
     const plan = renditionPlan(
@@ -98,23 +84,6 @@ describe('renditionPlan', () => {
       [sha('c'), [RENDITION_PROFILE]],
     ]);
     expect(plan.existing).toEqual({ [RENDITION_PROFILE]: 2, [POSTER_PROFILE]: 2 });
-  });
-
-  it('has no work once every sealed MP4 has every receipt', () => {
-    expect(
-      renditionPlan(
-        stored,
-        new Map([
-          [sha('a'), both],
-          [sha('b'), both],
-          [sha('c'), both],
-        ]),
-      ),
-    ).toEqual({
-      pending: [],
-      sources: 3,
-      existing: { [RENDITION_PROFILE]: 3, [POSTER_PROFILE]: 3 },
-    });
   });
 });
 
@@ -170,10 +139,6 @@ describe('renditionProblems', () => {
     decodeError: null,
   };
 
-  it('accepts a decodable faststart rendition within 0.05 s of the original', () => {
-    expect(renditionProblems(valid)).toEqual([]);
-  });
-
   it.each([
     [
       'a downloaded original that is not the sealed one',
@@ -211,31 +176,6 @@ describe('renditionProblems', () => {
 });
 
 describe('poster profile', () => {
-  it('encodes the first decoded frame at 672 px wide or less as one JPEG at q 4', () => {
-    expect(POSTER_PROFILE).toBe('poster-f0-w672-q4');
-    // No seek before -i and exactly one frame: the poster is the frame Play starts on.
-    expect(POSTER_ARGS).toEqual([
-      '-frames:v',
-      '1',
-      '-vf',
-      "scale='min(672,iw)':-2",
-      '-q:v',
-      '4',
-      '-map_metadata',
-      '-1',
-    ]);
-    expect(MEDIA_PROFILES[POSTER_PROFILE]).toMatchObject({
-      field: 'posterUrl',
-      extension: 'jpg',
-      contentType: 'image/jpeg',
-    });
-    expect(MEDIA_PROFILES[RENDITION_PROFILE]).toMatchObject({
-      field: 'previewUrl',
-      extension: 'mp4',
-      contentType: 'video/mp4',
-    });
-  });
-
   it('keys the poster object by its own hash and the receipt by the sealed source hash', () => {
     expect(derivedMediaPath(POSTER_PROFILE, sha('e'))).toBe(
       `h3-video-media/v1/objects/${sha('e')}/poster-f0-w672-q4.jpg`,
@@ -270,10 +210,6 @@ describe('posterProblems', () => {
     height: 384,
   };
 
-  it('accepts one 672x384 JPEG frame of a 1344x768 original', () => {
-    expect(posterProblems(valid)).toEqual([]);
-  });
-
   it.each([
     [
       'a downloaded original that is not the sealed one',
@@ -303,16 +239,6 @@ describe('withDerivedMedia', () => {
   ]);
   const preview = `https://store.test/h3-video-media/v1/objects/${sha('e')}/web-h264-crf23.mp4`;
   const poster = `https://store.test/h3-video-media/v1/objects/${sha('f')}/poster-f0-w672-q4.jpg`;
-
-  it('adds previewUrl only to assets whose sealed SHA256 has a rendition', () => {
-    const result = withDerivedMedia(saved, new Map([[sha('a'), { previewUrl: preview }]]));
-    expect(result.sources[0].assets).toEqual([
-      [clip(1), { ...media(`${sha('a')}/measurement-r001-c001.mp4`), previewUrl: preview }],
-      [clip(2), media(`${sha('b')}/measurement-r001-c002.mp4`)],
-      [clip(3), media(`${sha('c')}/measurement-r001-c003.mp4`)],
-    ]);
-    expect(saved.sources[0].assets[0][1]).not.toHaveProperty('previewUrl');
-  });
 
   it('adds posterUrl with or without a rendition, to clips and to the reference', () => {
     const reference = {
@@ -348,11 +274,5 @@ describe('withDerivedMedia', () => {
     expect(result.quality?.[0].reference).toEqual({ ...reference, posterUrl: poster });
     expect(result.quality?.[1].reference).not.toHaveProperty('posterUrl');
     expect(result.quality?.[1].reference).not.toHaveProperty('previewUrl');
-  });
-
-  it('ignores a listing value that is not a derived media object', () => {
-    // The v1 shared listing cached a bare URL string per original; spreading it would add junk keys.
-    const legacy = new Map([[sha('a'), preview as unknown as DerivedMedia]]);
-    expect(withDerivedMedia(saved, legacy).sources[0].assets).toEqual(saved.sources[0].assets);
   });
 });

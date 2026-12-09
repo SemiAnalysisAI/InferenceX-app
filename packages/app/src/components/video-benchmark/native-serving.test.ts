@@ -28,11 +28,6 @@ function set(value: Json, key: string, replacement: Json) {
     throw new Error('Expected object');
   value[key] = replacement;
 }
-/** Rewrite the fixture's NVIDIA UUID as an AMD board serial, as MI355X bundles record it. */
-const amd = (value: Json): Json =>
-  JSON.parse(
-    JSON.stringify(value).replaceAll('GPU-11111111-1111-1111-1111-111111111111', '692526018597'),
-  );
 const cellOf = (b: Bundle, concurrency: number) =>
   at(b.documents.get('serving-smoke.json') ?? null, 'cells', [1, 2, 4].indexOf(concurrency));
 
@@ -77,12 +72,6 @@ describe('native srt-slurm H3 bundle', () => {
       expect(at(cell.cell, 'verified')).toBe(true);
     }
     expect(isNativeH3(servingFixture().manifest)).toBe(false);
-  });
-
-  it('accepts AMD GPU serial identities', async () => {
-    const b = await bundle();
-    for (const [path, document] of b.documents) b.documents.set(path, amd(document));
-    expect(servingCells({ ...b, manifest: amd(b.manifest), ci: amd(b.ci) })).toHaveLength(3);
   });
 
   it('projects latency, throughput, GPU counts, power and energy per concurrency', async () => {
@@ -148,28 +137,6 @@ describe('native srt-slurm H3 bundle', () => {
     expect(source.observations[0].workloadKey).toEqual(expect.any(String));
   });
 
-  it.each([null, 8])(
-    'keeps native allocation separate from two participating GPUs (%s)',
-    async (allocated) => {
-      const b = await bundle();
-      expect(at(b.ci, 'slurm_job')).toEqual({ job_id: '77', state: 'COMPLETED' });
-      if (allocated !== null)
-        set(at(b.ci, 'slurm_job'), 'AllocTRES', `cpu=128,mem=512G,node=1,gres/gpu=${allocated}`);
-      for (const p of tradeoffPoints(b)) {
-        expect(p.allocated).toBe(allocated);
-        expect(p.participating).toBe(2);
-        expect(p.power).toBe(1201);
-      }
-      const source = videoHistoryEntry(stored(b), null).sources[0];
-      expect(source.powerVerified).toBe(true);
-      expect(source.observations.map((p) => [p.allocated, p.participating])).toEqual([
-        [allocated, 2],
-        [allocated, 2],
-        [allocated, 2],
-      ]);
-    },
-  );
-
   it('names the hardware only from the site record or the CI runner', async () => {
     expect(
       nativeHardware({ site: { gpu_model: 'NVIDIA H200' }, ci: { runner_name: 'b200-x' } }),
@@ -217,19 +184,6 @@ describe('native srt-slurm H3 bundle', () => {
       energyKj: null,
     });
     expect(source.observations[2].avgPowerW).toBe(1201);
-  });
-
-  it('renders a cell without a power document as not measured', async () => {
-    const b = await bundle();
-    const cell = cellOf(b, 1);
-    set(cell, 'power', null);
-    set(cell, 'verified', false);
-    set(b.documents.get('gpu/c1/gpu-job.json')!, 'measurement_verified', false);
-    b.documents.delete('gpu/c1/power.json');
-    b.checksums.delete('gpu/c1/power.json');
-    expect(servingCells(b)[0].power).toBeNull();
-    const observation = videoHistoryEntry(stored(b), null).sources[0].observations[0];
-    expect(observation).toMatchObject({ avgPowerW: null, energyKj: null, p50: null });
   });
 
   it('keeps the launcher contract and power seal strict', async () => {

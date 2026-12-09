@@ -103,6 +103,14 @@ const gpusOf = (node: Element) =>
     .participating;
 /** The Compare row's second select: what the playing config is compared with. */
 const against = () => cy.get('[data-testid="video-results-against"]');
+/** Picks the baseline whose label matches, as a reader picks it by name. */
+const pickAgainst = (label: RegExp) =>
+  against().then(($select) => {
+    const option = [...($select[0] as HTMLSelectElement).options].find((item) =>
+      label.test(item.text),
+    );
+    cy.wrap($select).select(option!.value);
+  });
 const stagePill = (side: 'a' | 'b') =>
   cy.get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 /** The stage and its transport sit fully inside the viewport. */
@@ -204,7 +212,16 @@ const b200PowerTrace = (page: VideoHistoryPage) => {
             { unix_seconds: 101, aggregate_watts: 3900, valid: true },
           ],
         }
-      : document,
+      : /^gpu\/c\d+\/gpu-job\.json$/u.test(path)
+        ? {
+            ...(document as Record<string, unknown>),
+            // The launch record the Reproduce sheet's Command tab shows.
+            server: {
+              argv: ['vllm', 'serve', '--usp', '2', '--cache-config', '{"cache": false}'],
+              environment: { HF_HUB_OFFLINE: '1' },
+            },
+          }
+        : document,
   ]) as typeof source.documents;
   cy.intercept(
     'GET',
@@ -237,14 +254,11 @@ describe('VideoGenX Results', () => {
       .should('contain', 'GitHub Actions Run');
     cy.get('[data-testid="point-details-panel"]')
       .should('not.contain', '? attention')
-      .and('not.contain', 'replicas not recorded')
       .within(() => {
         cy.get('[data-action="artifact"]')
           .should('have.attr', 'href')
           .and('match', /\/actions\/runs\/34341996789\/artifacts\/\d+$/u);
-        cy.get('[data-action="reproduce"]')
-          .should('have.attr', 'href')
-          .and('contain', 'video-generation/SUBMITTING.md');
+        cy.get('[data-action="reproduce"]').should('match', 'button');
       });
     cy.get('[data-testid="point-details-panel"]').invoke('outerWidth').should('be.gte', 280);
     cy.get('[data-testid="point-details-panel"] [data-action="view-telemetry"]').click();
@@ -269,16 +283,36 @@ describe('VideoGenX Results', () => {
         cy.get('[data-action="artifact"]')
           .should('have.attr', 'href')
           .and('match', /\/actions\/runs\/34341996789\/artifacts\/\d+$/u);
-        cy.get('[data-action="reproduce"]')
-          .should('have.attr', 'href')
-          .and('contain', 'video-generation/SUBMITTING.md');
       });
+    // Reproduce opens the inference sheet with the server launch the GPU job recorded.
+    cy.get('[data-testid="results-detail-actions"] [data-action="reproduce"]').click();
+    cy.get('[data-testid="reproduce-drawer"]')
+      .should('contain', 'export HF_HUB_OFFLINE=1')
+      .and('contain', `--cache-config '{"cache": false}'`)
+      .and('contain', 'gpu/c1/gpu-job.json');
+    cy.get('[data-testid="reproduce-drawer"] a[href$="/actions/runs/34341996789"]').should(
+      'contain',
+      'Workflow Run',
+    );
+    cy.get('[data-testid="reproduce-tab-environment"]').click();
+    cy.get('[data-testid="reproduce-env-inferencex_commit"] a').should(
+      'have.attr',
+      'href',
+      `https://github.com/SemiAnalysisAI/InferenceX/commit/${'c'.repeat(40)}`,
+    );
+    // The fixture's CI record has no run URL, so the row says so instead of inventing one.
+    cy.get('[data-testid="reproduce-env-workflow_run"]').should('contain', 'Not recorded');
+    cy.get('[data-testid="reproduce-submitting-guide"]')
+      .should('have.attr', 'href')
+      .and('contain', 'video-generation/SUBMITTING.md');
+    cy.get('body').type('{esc}');
+    cy.get('[data-testid="reproduce-drawer"]').should('not.exist');
     cy.get('[data-testid="video-results-detail"]').should('contain', 'value (ms, log scale)');
     cy.get('[data-testid="video-results-detail"]')
       .invoke('text')
       .should('match', /range \d{2},\d{3}–\d{2},\d{3} ms/u);
     cy.viewport(393, 900);
-    cy.get('[data-testid="results-detail-actions"] a').then((links) => {
+    cy.get('[data-testid="results-detail-actions"] :is(a, button)').then((links) => {
       const tops = [...links].map((link) => link.getBoundingClientRect().top);
       expect(new Set(tops).size, 'actions share one row on a phone').to.equal(1);
     });
@@ -297,7 +331,7 @@ describe('VideoGenX Results', () => {
       .invoke('text')
       .should('not.match', /p9[05]/iu);
     cy.get('[data-testid="video-results-detail"]').should('contain', 'of valid clips met it');
-    cy.get('[data-testid="video-results-detail"]').should('contain', '38.2 s');
+    cy.get('[data-testid="results-detail-time"]').should('contain', 'first clip after load');
     cy.get('[data-testid="results-detail-tab-validity"]').click();
     cy.get('[data-testid="results-detail-counts"] td').first().should('have.text', '20');
     cy.get('[data-testid="video-results-detail"]').should('contain', 'a'.repeat(64));
@@ -355,14 +389,16 @@ describe('VideoGenX Results', () => {
     hardwarePoints('h100').find('.visible-shape').click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
       .should('contain', 'H100')
-      .find('[data-action="compare-below"]')
+      .find('[data-action="compare-above"]')
       .should('not.exist');
     playing().should('have.attr', 'data-hardware', 'h200');
     searchParam('r_clip').should('match', /^34342452354:/u);
 
-    // An official subject is never offered its own GPU.
-    against().find('option[value="h200"]').should('not.exist');
-    against().select('b200');
+    // The playing deployment is never offered as its own baseline.
+    searchParam('r_clip').then((clip) =>
+      against().find(`option[value="${clip}"]`).should('not.exist'),
+    );
+    pickAgainst(/^B200 .*unofficial run$/u);
     stagePill('b').should('contain', 'B200').and('contain', 'Unofficial run');
     points('[data-clip-role="baseline"]').should('have.attr', 'data-overlay', 'true');
 
@@ -375,8 +411,11 @@ describe('VideoGenX Results', () => {
     );
     stagePill('a').should('contain', 'Unofficial run');
     searchParam('r_clip').should('match', new RegExp(`^${namedRun}:`, 'u'));
-    // A new subject drops the H200 pick: the unofficial run pairs with the official lead on its GPU.
-    against().should('have.value', 'b200');
+    // The new subject was the baseline, so it returns to its default: the official lead on its GPU.
+    against()
+      .find('option:selected')
+      .invoke('text')
+      .should('match', /^B200 .* official$/u);
     stagePill('b').should('contain', 'B200').and('not.contain', 'Unofficial run');
     // Both sides are B200, so the readout names the baseline as the official run.
     cy.get('[data-testid="video-results-readout"] [data-readout-side="b200"]')
@@ -439,7 +478,7 @@ describe('VideoGenX Results', () => {
         );
       },
     });
-    against().select('h200');
+    pickAgainst(/^H200/u);
     cy.get('[data-testid="video-results-quality-method"] summary').click();
     // The button sits below the stage; once it tops the viewport the stage is out of view above.
     cy.get('[data-testid="video-results-quality-show-me"]')
@@ -752,9 +791,6 @@ describe('VideoGenX Results', () => {
         expect(label.left, 'x-axis title starts inside the chart').to.be.at.least(svg.left);
         expect(label.right, 'x-axis title ends inside the chart').to.be.at.most(svg.right);
       });
-      cy.get('[data-testid="results-table"]').should('not.exist');
-      cy.get('[data-testid="results-gpus"]').should('not.exist');
-      cy.get('[data-testid="results-cost-basis"]').should('not.exist');
       cy.get('[data-testid="video-results-stage"]').should(($stage) => {
         const rect = $stage[0].getBoundingClientRect();
         expect(rect.left, 'stage inside the page').to.be.at.least(0);

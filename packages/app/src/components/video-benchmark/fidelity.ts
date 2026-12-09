@@ -3,11 +3,7 @@ import { videoArtifactIdentity } from './artifact-identity';
 
 export interface FidelityBundle {
   comparison: Json;
-  portable: Json;
   comparisonSha256: string;
-  documents: Map<string, Json>;
-  checksums: Map<string, string>;
-  files: Map<string, Blob>;
 }
 const hash = (value: Json) => /^[a-f0-9]{64}$/u.test(text(value));
 
@@ -16,7 +12,7 @@ export function fidelityEvidence(
   checksums: Map<string, string>,
   runId?: string,
   originalSeals = new Map<string, string>(),
-) {
+): FidelityBundle {
   const comparison = documents.get('comparison.json') ?? null;
   const portable = documents.get('report/index.comparison.json') ?? null;
   const producer = at(comparison, 'producer');
@@ -162,5 +158,5 @@ export function fidelityEvidence(
     }
     matchedRoles.add(role);
   }
-  return { comparison, portable, comparisonSha256: checksums.get('comparison.json')! };
+  return { comparison, comparisonSha256: checksums.get('comparison.json')! };
 }

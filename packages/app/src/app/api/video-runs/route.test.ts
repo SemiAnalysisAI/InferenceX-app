@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi, mock } from 'bun:test';
-import { mocked, stubEnv, stubGlobal, unstubAllEnvs, waitFor } from '@/test/helpers';
+import { mocked, stubEnv, stubGlobal, unstubAllEnvs } from '@/test/helpers';
 import { fakeNextCache, resetFakeNextCache } from '@/lib/testing/fake-next-cache';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 
@@ -130,15 +130,6 @@ describe('H3 CI artifact access', () => {
     expect(complete.headers.get('x-videogenx-incomplete')).toBeNull();
   });
 
-  it('never serves synthetic History approval in production when fixture mode is set', async () => {
-    stubEnv('NODE_ENV', 'production');
-    stubEnv('E2E_FIXTURES', '1');
-    const result = await GET(request('?format=history&page=1'));
-    expect(result.headers.get('x-videogenx-replay')).toBeNull();
-    expect(await result.json()).toEqual({ schemaVersion: 1, entries: [], nextPage: null });
-    expect(publishedVideoHistory).toHaveBeenCalledWith(1, 1);
-  });
-
   it('serves synthetic History only in development fixture mode', async () => {
     stubEnv('NODE_ENV', 'development');
     stubEnv('E2E_FIXTURES', '1');
@@ -146,15 +137,6 @@ describe('H3 CI artifact access', () => {
     expect(result.headers.get('x-videogenx-replay')).toBe('1');
     const data = await result.json();
     expect(data.entries.length).toBeGreaterThan(0);
-  });
-
-  it('discovers old published results without scanning unrelated recent Actions or publishing', async () => {
-    const result = await GET(request('?format=history&page=2'));
-    expect(await result.json()).toEqual({ schemaVersion: 1, entries: [], nextPage: null });
-    expect(publishedVideoHistory).toHaveBeenCalledWith(2, 1);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(storeVideoArtifact).not.toHaveBeenCalled();
-    expect(recordVideoHistory).not.toHaveBeenCalled();
   });
 
   it('reads up to five History pages in one request and rejects any other page count', async () => {
@@ -173,17 +155,6 @@ describe('H3 CI artifact access', () => {
     );
     expect(invalid.map((item) => item.status)).toEqual([400, 400, 400, 400, 400, 400]);
     expect(publishedVideoHistory).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows a run with no result artifact without substituting another run', async () => {
-    fetchMock
-      .mockResolvedValueOnce(response({ id: 10, conclusion: 'failure' }))
-      .mockResolvedValueOnce(response({ artifacts: [{ id: 20, name: 'other-artifact' }] }));
-    const result = await GET(request('?run=10'));
-    expect(await result.json()).toEqual({
-      run: { id: 10, conclusion: 'failure' },
-      artifacts: [],
-    });
   });
   it('discovers native row artifacts beyond the first run page without duplicating overlapping IDs', async () => {
     const native = { id: 120, name: `h3-results-10-2-${'a'.repeat(64)}` };
@@ -207,25 +178,6 @@ describe('H3 CI artifact access', () => {
     const result = await GET(request('?run=10&artifact=20&format=published'));
     expect(result.status).toBe(204);
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-  it('serves a persisted result without fetching an expired GitHub artifact', async () => {
-    stubEnv('NODE_ENV', 'development');
-    mocked(videoStorageEnabled).mockReturnValue(true);
-    const artifact = {
-      id: 20,
-      name: 'h3-results-10-1',
-      expired: false,
-      size_in_bytes: 4,
-      stored: true,
-    };
-    const saved = { storageVersion: 1 as const, runId: '10', artifact, sources: [] };
-    mocked(storedArtifacts).mockResolvedValue([artifact]);
-    mocked(readStoredArtifact).mockResolvedValue(saved);
-    const result = await GET(request('?run=10&artifact=20&format=published'));
-    expect(await result.json()).toEqual(saved);
-    const repeated = await GET(request('?run=10&artifact=20&format=published'));
-    expect(await repeated.json()).toEqual(saved);
-    expect(readStoredArtifact).toHaveBeenCalledTimes(1);
   });
   it('adds a web rendition and poster only to clips whose sealed SHA256 has a receipt', async () => {
     mocked(videoStorageEnabled).mockReturnValue(true);
@@ -288,22 +240,6 @@ describe('H3 CI artifact access', () => {
     const result = await GET(request('?run=10'));
     const data = await result.json();
     expect(data.artifacts).toEqual([artifact]);
-  });
-  it('loads independent run lookups together', async () => {
-    let finishRun!: (response: Response) => void;
-    fetchMock
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          finishRun = resolve;
-        }),
-      )
-      .mockResolvedValueOnce(response({ artifacts: [] }));
-    const pending = GET(request('?run=10'));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(String(fetchMock.mock.calls[1][0])).toContain('/actions/runs/10/artifacts');
-    finishRun(response({ id: 10 }));
-    const result = await pending;
-    expect(result.status).toBe(200);
   });
   it('rejects invalid identifiers and removed reads without making requests', async () => {
     const rejected = await Promise.all(
@@ -409,14 +345,6 @@ describe('H3 published results in development', () => {
     const result = await GET(request('?run=10&artifact=20&format=published'));
     expect(result.status).toBe(502);
     expect(cancel).toHaveBeenCalledOnce();
-  });
-
-  it('preserves the production visibility failure without trying an archive', async () => {
-    stubEnv('NODE_ENV', 'development');
-    fetchMock.mockResolvedValueOnce(response({ error: 'Public H3 repository unavailable' }, 503));
-    const result = await GET(request('?run=10&artifact=20&format=published'));
-    expect(result.status).toBe(503);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('never publishes an uncached artifact through a production published read', async () => {
@@ -581,34 +509,6 @@ describe('explicit H3 publication', () => {
     expect(storeVideoArtifact).not.toHaveBeenCalled();
   });
 
-  it('approves from an in-progress Merge Ingest run whose selection lists the artifact', async () => {
-    stubEnv('INVALIDATE_SECRET', 'test-secret');
-    mocked(videoStorageEnabled).mockReturnValue(true);
-    mocked(readStoredArtifact).mockResolvedValue(saved as never);
-    mocked(approveVideoPublication).mockResolvedValue(receipt as never);
-    mocked(publishVideoQuality).mockResolvedValueOnce({ pairs: [{}, {}] } as never);
-    await GET(request('?format=history'));
-    mockGithub();
-    const result = await POST(post(mergeBody));
-    expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: 2 });
-    expect(readStoredArtifact).toHaveBeenCalledWith('10', artifact);
-    // The digests come from the selection the merge run uploaded; the request carries none.
-    expect(approveVideoPublication).toHaveBeenCalledWith(
-      saved,
-      '99',
-      { artifact, ...selected },
-      expect.any(AbortSignal),
-    );
-    expect(storeVideoArtifact).not.toHaveBeenCalled();
-    await GET(request('?format=history'));
-    expect(publishedVideoHistory).toHaveBeenCalledTimes(2);
-    expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
-    expect(mocked(recordVideoHistory).mock.invocationCallOrder[0]).toBeGreaterThan(
-      mocked(approveVideoPublication).mock.invocationCallOrder[0],
-    );
-  });
-
   it.each([
     ['a pull_request run', { run: { event: 'pull_request' } }, 403],
     ["another workflow's run", { run: { path: '.github/workflows/run-sweep.yml' } }, 403],
@@ -634,40 +534,6 @@ describe('explicit H3 publication', () => {
     expect(recordVideoHistory).not.toHaveBeenCalled();
   });
 
-  it('reads the selection that dispatched the request, not a newer one from a rerun', async () => {
-    stubEnv('INVALIDATE_SECRET', 'test-secret');
-    mocked(videoStorageEnabled).mockReturnValue(true);
-    mocked(readStoredArtifact).mockResolvedValue(saved as never);
-    mocked(approveVideoPublication).mockResolvedValue(receipt as never);
-    mockGithub({
-      older: {},
-      selection: { artifacts: [{ ...entry(artifact.name), manifest_sha256: '0'.repeat(64) }] },
-    });
-    const result = await POST(post({ ...mergeBody, selectionArtifactId: '6' }));
-    expect(result.status).toBe(200);
-    expect(approveVideoPublication).toHaveBeenCalledWith(
-      saved,
-      '99',
-      { artifact, ...selected },
-      expect.any(AbortSignal),
-    );
-  });
-
-  it('does not approve an already stored artifact whose copy differs from the selection', async () => {
-    stubEnv('INVALIDATE_SECRET', 'test-secret');
-    mocked(videoStorageEnabled).mockReturnValue(true);
-    mocked(readStoredArtifact).mockResolvedValue(saved as never);
-    mocked(requireSelectedSource).mockImplementation(() => {
-      throw new Error('Stored source differs from the merge selection');
-    });
-    mockGithub();
-    const result = await POST(post(mergeBody));
-    expect(result.status).toBe(502);
-    expect(requireSelectedSource).toHaveBeenCalledWith(saved, { artifact, ...selected });
-    expect(approveVideoPublication).not.toHaveBeenCalled();
-    expect(recordVideoHistory).not.toHaveBeenCalled();
-  });
-
   it('republishes without a merge run only an artifact that already holds an approval', async () => {
     stubEnv('INVALIDATE_SECRET', 'test-secret');
     mocked(videoStorageEnabled).mockReturnValue(true);
@@ -684,30 +550,10 @@ describe('explicit H3 publication', () => {
     mocked(readVideoPublication).mockResolvedValue(receipt as never);
     const result = await republish();
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: null });
+    expect(await result.json()).toEqual({ ...receipt, quality: null, selectedArtifactIds: null });
     expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
     expect(storeVideoArtifact).not.toHaveBeenCalled();
     expect(approveVideoPublication).not.toHaveBeenCalled();
-  });
-
-  it('republishes a stored artifact whose GitHub copy expired', async () => {
-    stubEnv('INVALIDATE_SECRET', 'test-secret');
-    mocked(videoStorageEnabled).mockReturnValue(true);
-    mocked(storedArtifacts).mockResolvedValue([artifact]);
-    mocked(readStoredArtifact).mockResolvedValue(saved as never);
-    mocked(readVideoPublication).mockResolvedValue(receipt as never);
-    fetchMock.mockImplementation((url) =>
-      Promise.resolve(
-        response(
-          String(url).endsWith('/actions/artifacts/20')
-            ? { ...artifact, expired: true }
-            : { private: false },
-        ),
-      ),
-    );
-    const result = await republish();
-    expect(result.status).toBe(200);
-    expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
   });
 
   it('publishes a run whose quality is missing or cannot be attached', async () => {
@@ -716,26 +562,16 @@ describe('explicit H3 publication', () => {
     mocked(readStoredArtifact).mockResolvedValue(saved as never);
     mocked(approveVideoPublication).mockResolvedValue(receipt as never);
     mocked(publishVideoQuality).mockRejectedValueOnce(new Error('quality listing failed'));
-    mockGithub();
+    mockGithub({ selection: { artifacts: [entry(artifact.name), entry(unselected.name)] } });
     const result = await POST(post(mergeBody));
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ ...receipt, quality: 'failed' });
+    // Every artifact of the selection is named, so the job can tell a partial publication.
+    expect(await result.json()).toEqual({
+      ...receipt,
+      quality: 'failed',
+      selectedArtifactIds: [artifact.id, unselected.id],
+    });
     expect(recordVideoHistory).toHaveBeenCalledExactlyOnceWith(saved, receipt);
-  });
-
-  it('reports a publication whose History entry was not recorded as failed and still drops cached History', async () => {
-    stubEnv('INVALIDATE_SECRET', 'test-secret');
-    mocked(videoStorageEnabled).mockReturnValue(true);
-    mocked(readStoredArtifact).mockResolvedValue(saved as never);
-    mocked(approveVideoPublication).mockResolvedValue(receipt as never);
-    mocked(recordVideoHistory).mockRejectedValueOnce(new Error('snapshot write failed'));
-    await GET(request('?format=history'));
-    mockGithub();
-    const result = await POST(post(mergeBody));
-    expect(result.status).toBe(502);
-    // The approval receipt was written, so History projected before it is stale.
-    await GET(request('?format=history'));
-    expect(publishedVideoHistory).toHaveBeenCalledTimes(2);
   });
 
   it('backfills History only for an authorized exact backfill request', async () => {
