@@ -320,6 +320,7 @@ export function BoilerPlay({
     });
     engineRef.current = engine;
     setResult(null);
+    setToast('');
     pausedRef.current = false;
     setPaused(false);
     const painter = new BoilerPainter(canvas, { reduced, assist: current.assist, labels });

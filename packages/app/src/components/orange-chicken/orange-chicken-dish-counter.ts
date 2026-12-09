@@ -220,11 +220,13 @@ export class DishCounter {
   private special(id: Special): Serving | undefined {
     const runs = this.runs,
       zh = this.zh;
+    // The benchmark data stores an unmeasured latency, cost or energy as 0, so only positive
+    // values are measurements.
     const rank = (v: (r: KitchenRun) => number | undefined) =>
       runs
         .filter((r) => {
           const n = v(r);
-          return typeof n === 'number' && Number.isFinite(n) && n >= 0;
+          return typeof n === 'number' && Number.isFinite(n) && n > 0;
         })
         .sort((a, b) => v(a)! - v(b)!);
     if (id === 'batch') {
