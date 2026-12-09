@@ -1943,25 +1943,15 @@ export function mountBoardCast(audio: BoardAudio) {
     layer.style.height = `${height}px`;
     stage.ink.setAttribute('viewBox', `0 0 ${width} ${height}`);
     const scope = chartRootOf(svg, host);
-    if (stage.setPieces && host.closest('figure')) {
+    // A legend that renders after the dock pushes it back above the legend. Move the whole dock
+    // after it, so its children keep the dock's layout.
+    if (stage.dock && host.closest('figure')) {
       const anchor = findAfterChartAndLegendAnchor(host);
       if (
         anchor !== host &&
-        Boolean(
-          anchor.compareDocumentPosition(stage.setPieces.toolbar) &
-          Node.DOCUMENT_POSITION_PRECEDING,
-        )
+        Boolean(anchor.compareDocumentPosition(stage.dock) & Node.DOCUMENT_POSITION_PRECEDING)
       ) {
-        anchor.after(
-          stage.toast,
-          stage.setPieces.toolbar,
-          stage.setPieces.overflowStripEl,
-          stage.setPieces.reviewThreadEl,
-          stage.diagram,
-          stage.mermaid,
-          stage.caption,
-          stage.rail,
-        );
+        anchor.after(stage.dock);
       }
     }
     syncOnionContextFromChart(svg, scope);
@@ -2000,7 +1990,9 @@ export function mountBoardCast(audio: BoardAudio) {
       stage.scrollAtRefresh = { x: window.scrollX, y: window.scrollY };
       for (const { expiry } of stage.traces.values()) window.clearTimeout(expiry);
       stage.traces.clear();
-      stage.ink.querySelectorAll('path').forEach((p) => p.remove());
+      // Clear traces, lasso and laser but keep the cast arrows, which are created once per stage.
+      stage.ink.querySelectorAll('path:not(.excalidraw-cast-arrow)').forEach((p) => p.remove());
+      stage.laser = undefined;
       stage.arrows.forEach((a) => a.setAttribute('d', ''));
 
       const size = actualActorSize();
@@ -2063,7 +2055,8 @@ export function mountBoardCast(audio: BoardAudio) {
       stage.restoringFrontierUntil = performance.now() + 3600;
       stage.setPieces?.setEmptyZoom(false);
       if (points.length === 0 && stage.toast) {
-        stage.toast.dataset.visible = 'false';
+        window.clearTimeout(stage.toastTimer);
+        stage.toast.hidden = true;
         stage.toast.textContent = '';
       }
     }
@@ -2083,7 +2076,7 @@ export function mountBoardCast(audio: BoardAudio) {
         note(stage, restoredCopy, undefined, true);
       }
       if (
-        stage.toast?.dataset.visible === 'true' &&
+        !stage.toast.hidden &&
         (stage.toast.textContent?.startsWith('Frontier restored —') ||
           stage.toast.textContent?.startsWith('前沿已恢复 ——')) &&
         stage.toast.textContent !== restoredCopy
@@ -2503,7 +2496,8 @@ export function mountBoardCast(audio: BoardAudio) {
     }
     for (const lr of stage.cachedLineLabelRects) shiftRect(lr);
     for (const s of stage.cachedSamplePool) shiftPt(s);
-    if (stage.pin) {
+    // The pin is usually one of stage.points, which has already moved.
+    if (stage.pin && !seen.has(stage.pin)) {
       stage.pin = { ...stage.pin, x: stage.pin.x + dx, y: stage.pin.y + dy };
       seen.add(stage.pin);
     }
@@ -3095,7 +3089,7 @@ export function mountBoardCast(audio: BoardAudio) {
               scheduleExtraDraw(90);
             }
           }
-          if (stage.toast?.dataset.visible === 'true' && stage.toast.textContent !== restoredCopy) {
+          if (!stage.toast.hidden && stage.toast.textContent !== restoredCopy) {
             stage.toast.textContent = restoredCopy;
           }
           const recStart = stage.recoveryStartedAt ?? now;
@@ -3608,7 +3602,11 @@ export function mountBoardCast(audio: BoardAudio) {
           return;
         const stage = [...stages.values()].find((s) => inside(s, clientX, clientY));
         if (!stage || !stage.box) return;
-        const pt = makeSyntheticPoint(clientX, clientY);
+        // stage.box is in the coordinates of the last refresh, so undo the scroll since then.
+        const pt = makeSyntheticPoint(
+          clientX + window.scrollX - stage.scrollAtRefresh.x,
+          clientY + window.scrollY - stage.scrollAtRefresh.y,
+        );
         const arc: RichPoint[] = [
           makeSyntheticPoint(pt.x - 18, pt.y + 8),
           pt,

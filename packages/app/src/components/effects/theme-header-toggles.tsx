@@ -30,5 +30,5 @@ export function ThemeHeaderToggles({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, []);
 
-  return slots.map((slot) => createPortal(children, slot));
+  return slots.map((slot, index) => createPortal(children, slot, `theme-toggles-${index}`));
 }

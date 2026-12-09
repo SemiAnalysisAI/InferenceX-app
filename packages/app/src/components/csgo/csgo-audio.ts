@@ -151,29 +151,32 @@ function tickMusic() {
   timer = window.setTimeout(tickMusic, beat * 1000);
 }
 
+/**
+ * The procedural bed stands in when the loop file fails. A failure from an element stopCsgoAudio has
+ * already dropped (clearing its src raises an error and rejects play) is the theme leaving, not a failure.
+ */
+function loopFailed(el: HTMLAudioElement) {
+  if (loopEl !== el || !unlocked) return;
+  loopOn = false;
+  if (!started && musicOn()) {
+    started = true;
+    tickMusic();
+  }
+}
+
 function startLoop() {
   if (!musicOn() || !unlocked) return;
   if (loopOn && loopEl && !loopEl.paused) return;
   if (!loopEl) {
-    loopEl = new Audio(CLIPS.loop);
-    loopEl.loop = true;
-    loopEl.volume = 0.22;
-    loopEl.addEventListener('error', () => {
-      loopOn = false;
-      if (!started && musicOn()) {
-        started = true;
-        tickMusic();
-      }
-    });
+    const created = new Audio(CLIPS.loop);
+    created.loop = true;
+    created.volume = 0.22;
+    created.addEventListener('error', () => loopFailed(created));
+    loopEl = created;
   }
+  const el = loopEl;
   loopOn = true;
-  void loopEl.play().catch(() => {
-    loopOn = false;
-    if (!started && musicOn()) {
-      started = true;
-      tickMusic();
-    }
-  });
+  void el.play().catch(() => loopFailed(el));
 }
 
 const clipEls = new Map<ClipId, HTMLAudioElement>();

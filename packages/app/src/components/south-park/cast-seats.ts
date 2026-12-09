@@ -238,7 +238,9 @@ export function readPaper(svg: SVGSVGElement, goals: YGoal | null): ChartPaper |
   }
   // A scatter chart zoomed past every point has no marks left: the cast then stands on the x axis
   // instead of picking up unrelated rectangles as bars.
-  const scatter = svg.querySelector('path.dot-hit-area,path.roofline-path,path.line-path');
+  const scatter = svg.querySelector(
+    '.canvas-point-layer,path.dot-hit-area,path.roofline-path,path.line-path',
+  );
   if (!scatter && dots.length === 0 && ![...groups.values()].some((g) => g.trail.length)) {
     const horizontal = svg.querySelector('.value-label') && svg.querySelector('rect.bar');
     const bars = svg.querySelectorAll<SVGGraphicsElement>(
