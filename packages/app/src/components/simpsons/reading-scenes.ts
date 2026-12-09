@@ -230,14 +230,7 @@ export function mountReadings(layer: HTMLElement, svg: SVGSVGElement, current: (
     clear();
     stage.dataset.reading = id;
     layer.dataset.reading = id;
-    Object.assign(stage.dataset, {
-      hw: point.hw,
-      raw: String(raw),
-      median: String(median),
-      unit,
-      anchorX: String(point.x),
-      anchorY: String(point.y),
-    });
+    Object.assign(stage.dataset, { anchorX: String(point.x), anchorY: String(point.y) });
     stage.hidden = false;
     stage.dataset.startedAt = String(performance.now());
     const img = document.createElement('img');
@@ -300,7 +293,7 @@ export function mountReadings(layer: HTMLElement, svg: SVGSVGElement, current: (
     stage.append(ring);
     const tag = document.createElement('b');
     tag.className = 'sp-reading-tag';
-    tag.dataset.spNumber = '';
+    tag.dataset.simpsonsNumber = '';
     tag.textContent = value;
     stage.append(tag);
     tag.style.transform = move(
@@ -489,10 +482,6 @@ export function mountReadings(layer: HTMLElement, svg: SVGSVGElement, current: (
           ) ?? [];
       const lisa = partner([cross.lisa, ...rail], H * 0.67, H, cross.lisa);
       cast('lisa', 'lisa-toll', H * 0.67, H, [{ transform: lisa }, { transform: lisa }]);
-      stage.dataset.other = cross.second.name;
-      stage.dataset.xReading = String(point.row.x);
-      stage.dataset.inlet = JSON.stringify(cross.inlet);
-      stage.dataset.outlet = JSON.stringify(cross.outlet);
       const cord = document.createElement('i');
       cord.className = 'sp-chalk-cord';
       stage.append(cord);
@@ -581,7 +570,6 @@ export function mountReadings(layer: HTMLElement, svg: SVGSVGElement, current: (
         ],
         { duration: 4600, fill: 'both' },
       );
-      stage.dataset.other = a.hw;
     }
     if (id === 'phone') {
       // Keep the portrait on the chart, not on the native panel's title or close action.

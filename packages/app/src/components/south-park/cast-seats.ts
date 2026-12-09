@@ -1,5 +1,6 @@
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
+import { rankByBest, type YGoal } from './chart-ranks';
 
 export const boys = ['cartman', 'stan', 'kyle', 'kenny', 'butters'] as const;
 export type Boy = (typeof boys)[number];
@@ -14,6 +15,7 @@ export interface Series {
   color: string;
   dots: Dot[];
   trail: XY[];
+  /** Screen y of its best point under the chart's goals (its top one when they are unknown). */
   peak: number;
 }
 /**
@@ -24,6 +26,8 @@ export interface Fact {
   id: string;
   /** Plotted runs of the series inside the plot window (legend on, not faded), however the hover highlight dims them. */
   runs: number;
+  /** Plotted value of its best run under the chart's goals (±Infinity when the runs carry no value). */
+  best: number;
   /** Screen y of its highest run (smaller is higher). */
   peak: number;
   trail: XY[];
@@ -39,14 +43,18 @@ export interface ChartPaper {
   notices: Box[];
   lines: Series[];
   fallback: XY[];
-  /** Series by data (highest run first), or null when the chart has no scatter layer to read. */
+  /** Series by data (best run first under the chart's goals), or null when the chart has no scatter layer to read. */
   facts: Fact[] | null;
   /** Series that have at least one live run anywhere (legend on), or null without a scatter layer. */
   on: Set<string> | null;
+  /** The direction the series are ranked in (a scatter plot whose stock goals are known); only then does a leader exist. */
+  goal: YGoal | null;
+  /** The model the plotted runs belong to, for the legend names of their series. */
+  model?: string;
 }
-/** The series that leads by data (highest plotted run among the legend's live series), never by what a hover dims. */
+/** The series that leads by data (best plotted run among the legend's live series under the chart's goals), never by what a hover dims. Empty when the chart's direction is unknown. */
 export const leaderOf = (paper: ChartPaper | null | undefined) =>
-  paper?.facts?.[0]?.id ?? paper?.lines[0]?.id ?? '';
+  paper?.goal ? (paper.facts?.[0]?.id ?? paper.lines[0]?.id ?? '') : '';
 export const intersects = (a: Box, b: Box, pad = 0) =>
   a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
 const cut = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -71,8 +79,9 @@ function eligible(e: SVGGraphicsElement) {
 }
 
 // All positions here use the chart's own coordinate system. Call only on redraw,
-// not in a character's animation or for every pointer sample.
-export function readPaper(svg: SVGSVGElement): ChartPaper | null {
+// not in a character's animation or for every pointer sample. `goals` (the page's stock chart
+// goals) rank the series of a scatter plot; other charts keep the top-first order and name no leader.
+export function readPaper(svg: SVGSVGElement, goals: YGoal | null): ChartPaper | null {
   const rect = svg.getBoundingClientRect();
   if (rect.width < 96 || rect.height < 58) return null;
   const b = plotBounds(svg);
@@ -106,11 +115,16 @@ export function readPaper(svg: SVGSVGElement): ChartPaper | null {
     if (parent && Number(getComputedStyle(parent).opacity) < 0.5) dormant.push(r);
     else labels.push(r);
   }
+  const layer = svg.querySelector<CanvasPointLayerElement>('.canvas-point-layer');
+  const goal = layer?.scatterPoints ? goals : null;
+  // Screen y grows downward: a series' best point is its top one when y is maximised, its bottom one when minimised.
+  const up = goal?.maximizeY ?? true;
+  const ahead = (p: number, q: number) => (up ? p < q : p > q);
   const groups = new Map<string, Series>();
   const dots: Dot[] = [],
     fallback: XY[] = [];
   function group(id: string, color: string) {
-    const g = groups.get(id) ?? { id, color, dots: [], trail: [], peak: Infinity };
+    const g = groups.get(id) ?? { id, color, dots: [], trail: [], peak: up ? Infinity : -Infinity };
     groups.set(id, g);
     return g;
   }
@@ -118,24 +132,32 @@ export function readPaper(svg: SVGSVGElement): ChartPaper | null {
     if (!inside(p, room)) return;
     const g = group(p.series, p.color);
     g.dots.push(p);
-    g.peak = Math.min(g.peak, p.y);
+    if (ahead(p.y, g.peak)) g.peak = p.y;
     dots.push(p);
   }
-  const layer = svg.querySelector<CanvasPointLayerElement>('.canvas-point-layer');
   const facts = new Map<string, Fact>(),
     on = new Set<string>();
+  let model: string | undefined;
   if (layer?.scatterPoints) {
     for (const d of layer.scatterPoints()) {
       // Facts come from the data and the legend state: a live run counts whatever a legend hover does to its opacity.
       if (d.interactive && !d.faded && d.opacity > 0) {
-        const own = d.datum as { hwKey?: string };
+        const own = d.datum as { hwKey?: string; y?: number; model?: string };
         const id = own.hwKey ?? d.attrs['hw-key'] ?? d.key.split('|')[0];
         on.add(id);
+        model ??= own.model;
         const q = { x: d.clientX - origin.x, y: d.clientY - origin.y };
         if (inside(q, room)) {
-          const f = facts.get(id) ?? { id, runs: 0, peak: Infinity, trail: [] };
+          const f = facts.get(id) ?? {
+            id,
+            runs: 0,
+            best: up ? -Infinity : Infinity,
+            peak: Infinity,
+            trail: [],
+          };
           f.runs++;
           f.peak = Math.min(f.peak, q.y);
+          if (typeof own.y === 'number' && (up ? own.y > f.best : own.y < f.best)) f.best = own.y;
           f.trail.push(q);
           facts.set(id, f);
         }
@@ -207,7 +229,7 @@ export function readPaper(svg: SVGSVGElement): ChartPaper | null {
         const p = { x: at.x - origin.x, y: at.y - origin.y };
         if (inside(p, room)) {
           g.trail.push(p);
-          g.peak = Math.min(g.peak, p.y);
+          if (ahead(p.y, g.peak)) g.peak = p.y;
         }
       }
     } catch {
@@ -263,7 +285,7 @@ export function readPaper(svg: SVGSVGElement): ChartPaper | null {
   }
   const lines = [...groups.values()]
     .filter((g) => Number.isFinite(g.peak))
-    .sort((a, c) => a.peak - c.peak || a.id.localeCompare(c.id));
+    .sort((a, c) => (up ? a.peak - c.peak : c.peak - a.peak) || a.id.localeCompare(c.id));
   for (const g of lines) if (g.trail.length === 0) g.trail = g.dots.toSorted((a, c) => a.x - c.x);
   const notices = [
     ...svg.querySelectorAll<SVGGraphicsElement>('[data-testid="known-issue-annotation"]'),
@@ -280,13 +302,18 @@ export function readPaper(svg: SVGSVGElement): ChartPaper | null {
     notices,
     lines,
     fallback,
-    facts: layer?.scatterPoints
-      ? [...facts.values()]
-          .map((f) => ({ ...f, trail: f.trail.toSorted((a, c) => a.x - c.x) }))
-          .toSorted((a, c) => a.peak - c.peak || a.id.localeCompare(c.id))
-      : null,
+    facts: layer?.scatterPoints ? rankFacts([...facts.values()], goal) : null,
     on: layer?.scatterPoints ? on : null,
+    goal,
+    model,
   };
+}
+
+function rankFacts(list: Fact[], goal: YGoal | null): Fact[] {
+  const sorted = list.map((f) => ({ ...f, trail: f.trail.toSorted((a, c) => a.x - c.x) }));
+  return goal
+    ? rankByBest(sorted, goal)
+    : sorted.toSorted((a, c) => a.peak - c.peak || a.id.localeCompare(c.id));
 }
 
 export interface Want {
@@ -349,7 +376,7 @@ export function arrange(
         lead * 2.4 +
         Math.abs(x + w / 2 - near) * pull +
         Math.abs(dy) * 0.12 +
-        (name === 'cartman' ? Math.max(0, foot.y - (g?.peak ?? 0)) * 0.65 : 0);
+        (name === 'cartman' ? Math.abs(foot.y - (g?.peak ?? foot.y)) * 0.65 : 0);
       if (!best || score < best.score)
         best = {
           score,

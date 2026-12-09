@@ -8,7 +8,6 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { openMinecraftGame } from './minecraft-game-activity';
-import { markViewportArt } from './minecraft-art-paint';
 import {
   ADVANCEMENT_COUNT,
   ADVANCEMENT_EVENT,
@@ -26,12 +25,6 @@ import {
 import { SPLASHES, SPLASHES_ZH } from './minecraft-splash-text';
 
 const SPLASH_KEY = 'minecraft-splash';
-const titleArt = (image: HTMLImageElement | null) =>
-  image ? markViewportArt(image, 'banner-title') : undefined;
-const steveArt = (image: HTMLImageElement | null) =>
-  image ? markViewportArt(image, 'banner-steve') : undefined;
-const creeperArt = (image: HTMLImageElement | null) =>
-  image ? markViewportArt(image, 'banner-creeper') : undefined;
 
 const MinecraftGameDialog = dynamic(() => import('./game/minecraft-game-dialog'), { ssr: false });
 
@@ -165,13 +158,7 @@ export function MinecraftPlayBanner() {
     <div className="container mx-auto px-4 lg:px-8" data-testid="minecraft-play-banner">
       <div className="mc-play-banner" data-compact={compact ? 'true' : undefined}>
         <div className="mc-play-banner-title">
-          <img
-            ref={titleArt}
-            src="/decorative/minecraft/game/title.png"
-            alt="Minecraft"
-            width={256}
-            height={64}
-          />
+          <img src="/decorative/minecraft/game/title.png" alt="Minecraft" width={256} height={64} />
           <span className="mc-splash" aria-hidden="true">
             {splashes[splash % splashes.length]}
           </span>
@@ -193,13 +180,7 @@ export function MinecraftPlayBanner() {
             aria-label={t.steve}
             onClick={() => sayLine('steve')}
           >
-            <img
-              ref={steveArt}
-              src="/decorative/minecraft/ip/steve.webp"
-              alt=""
-              width={58}
-              height={120}
-            />
+            <img src="/decorative/minecraft/ip/steve.webp" alt="" width={58} height={120} />
           </button>
           <button
             type="button"
@@ -222,13 +203,7 @@ export function MinecraftPlayBanner() {
             <span aria-hidden="true" />
           </button>
           <button type="button" data-mc-creeper-code="" aria-label={t.creeper}>
-            <img
-              ref={creeperArt}
-              src="/decorative/minecraft/ip/creeper.webp"
-              alt=""
-              width={59}
-              height={120}
-            />
+            <img src="/decorative/minecraft/ip/creeper.webp" alt="" width={59} height={120} />
           </button>
           <button
             type="button"

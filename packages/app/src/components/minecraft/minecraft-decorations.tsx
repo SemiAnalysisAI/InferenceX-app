@@ -5,10 +5,9 @@ import {
   onMinecraftActivation,
   untilMinecraftExit,
 } from './minecraft-activation';
-import { markViewportArt } from './minecraft-art-paint';
 import { watchFlightLabels } from './minecraft-flight-labels';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const DECORATIONS = [
@@ -133,16 +132,6 @@ export function MinecraftDecorations() {
   const [pass, setPass] = useState<(DragonPass & { nonce: number; top: number }) | null>(null);
   const entrySprite = useRef<HTMLImageElement>(null);
   const passingSprite = useRef<HTMLImageElement>(null);
-  const entryArt = useCallback((image: HTMLImageElement | null) => {
-    entrySprite.current = image;
-    if (!image) return;
-    const stop = markViewportArt(image, 'entrance-dragon');
-    return () => {
-      stop();
-      entrySprite.current = null;
-    };
-  }, []);
-
   useEffect(() => {
     if (!active || (!pass && dragonNonce <= entryDone)) return;
     const phone = window.matchMedia('(width < 640px)');
@@ -305,13 +294,20 @@ export function MinecraftDecorations() {
   }, [active]);
   const [footer, setFooter] = useState<Element | null>(null);
 
-  // The art credit sits in the stock footer, in the page flow, so no card can cover it.
+  // The art credit sits in the stock footer, in the page flow, so no card can cover it. The footer
+  // mounts with the layout and can be replaced on navigation, so follow DOM changes rather than poll.
   useEffect(() => {
     if (!active) return;
-    const find = () => setFooter(document.querySelector('footer[data-testid="footer"]'));
+    let current: Element | null = null;
+    const find = () => {
+      if (current?.isConnected) return;
+      current = document.querySelector('footer[data-testid="footer"]');
+      setFooter(current);
+    };
     find();
-    const timer = window.setInterval(find, 1500);
-    return () => window.clearInterval(timer);
+    const observer = new MutationObserver(find);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [active]);
 
   useEffect(() => {
@@ -387,7 +383,7 @@ export function MinecraftDecorations() {
           {dragonNonce > entryDone && (
             <div aria-hidden="true" data-mc-flyover="" className="mc-page-flight no-export">
               <img
-                ref={entryArt}
+                ref={entrySprite}
                 key={dragonNonce}
                 src="/decorative/minecraft/ender-dragon.gif"
                 alt=""
@@ -422,7 +418,7 @@ export function MinecraftDecorations() {
                   <span>{pass.model}</span>
                   {pass.peak && (
                     <small>
-                      {pass.zh ? '最高测量值' : 'Highest measured'}: {pass.peak} {pass.unit}
+                      {pass.zh ? '最佳测量值' : 'Best measured'}: {pass.peak} {pass.unit}
                     </small>
                   )}
                 </div>

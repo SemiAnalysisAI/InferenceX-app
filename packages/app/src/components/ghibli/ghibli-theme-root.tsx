@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import { ThemeHeaderToggles } from '@/components/effects/theme-header-toggles';
 import { track } from '@/lib/analytics/analytics';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -78,17 +79,6 @@ export default function GhibliTheme() {
   const pathname = usePathname();
   const chartRoute = /^\/(?:zh\/)?infx\/inference(?:\/|$)/.test(pathname ?? '');
   const [bannerHost, setBannerHost] = useState<HTMLElement | null | undefined>(undefined);
-  const [menuSlot, setMenuSlot] = useState<Element | null>(null);
-  useEffect(() => {
-    const header = document.querySelector('header[data-testid="header"]');
-    if (!header) return;
-    const sync = () =>
-      setMenuSlot(header.querySelector('[data-testid="mobile-menu"] [data-theme-toggles]'));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(header, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, []);
   useLayoutEffect(() => {
     const narrow = matchMedia('(max-width: 639px)');
     const anchor = document.createElement('div');
@@ -121,11 +111,6 @@ export default function GhibliTheme() {
     return () => window.removeEventListener('popstate', close);
   }, []);
   const lantern = useGhibliLantern();
-  const [header, setHeader] = useState<HTMLElement | null>(null);
-  useEffect(
-    () => setHeader(document.querySelector<HTMLElement>('header[data-testid="header"]')),
-    [],
-  );
 
   useEffect(() => {
     const root = document.documentElement;
@@ -197,22 +182,10 @@ export default function GhibliTheme() {
 
   return (
     <>
-      {menuSlot && createPortal(<GhibliToggles />, menuSlot)}
-      {header &&
-        createPortal(
-          <div className="ghibli-horizon-controls no-export">
-            <GhibliToggles />
-          </div>,
-          header,
-        )}
+      <ThemeHeaderToggles>
+        <GhibliToggles />
+      </ThemeHeaderToggles>
       <GhibliSky />
-      {header &&
-        createPortal(
-          <div className="ghibli-sky-controls no-export">
-            <GhibliToggles variant="chart" />
-          </div>,
-          header,
-        )}
       <div ref={layerRef} className="ghibli-scene no-export" />
       {bannerHost
         ? createPortal(banner, bannerHost)

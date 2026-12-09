@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ClipboardList, MountainSnow } from 'lucide-react';
 import { usePathname } from 'next/navigation';
@@ -15,10 +15,11 @@ import { STRINGS } from './strings';
 import { COUNTY_LINES, recordLine } from './county-lines';
 import SouthParkToggles from './south-park-toggles';
 import { ThemeHeaderToggles } from '@/components/effects/theme-header-toggles';
+import { ARROWS, KONAMI, consumesArrow } from './konami';
 import './south-park-theme.css';
 import './town-restores.css';
 
-// Loads the theme fonts and marks the page when they are in (or have failed or taken too long), so the theme's own pieces and the held banner space change in the same frame. The town itself mounts after that frame. On the Chinese pages the mark also waits (briefly) for the Chinese font, so the headings are set in it from the first frame the theme fonts show.
+// Loads the theme fonts. The theme root marks the page (data-sp-font) once they are in, or have failed or taken too long, so the theme's own pieces change face in the same frame the town mounts. On the Chinese pages the wait also covers (briefly) the Chinese font, so the headings are set in it from the first frame the theme fonts show.
 const ZH_FONT_WAIT = 700;
 const FONTS_READY: Promise<void> =
   typeof document !== 'undefined' && document.fonts
@@ -38,11 +39,10 @@ const FONTS_READY: Promise<void> =
         new Promise((done) => {
           setTimeout(done, 2500);
         }),
-      ])
-        .catch(() => {})
-        .then(() => {
-          document.documentElement.dataset.spFont = '1';
-        })
+      ]).then(
+        () => {},
+        () => {},
+      )
     : Promise.resolve();
 
 const ART = '/decorative/south-park/art/';
@@ -51,13 +51,6 @@ const SLATES = ['snow', 'mysterion', 'school', 'pond', 'casa'] as const;
 type Slate = (typeof SLATES)[number];
 const slateSound = { snow: 1, mysterion: 2, casa: 3, school: 4, pond: 5 };
 const KEY = 'south-park-kenny-deaths';
-const KONAMI = '↑↑↓↓←→←→ba';
-const ARROWS: Record<string, string> = {
-  ArrowUp: '↑',
-  ArrowDown: '↓',
-  ArrowLeft: '←',
-  ArrowRight: '→',
-};
 const Arcade = dynamic(() => import('./bus-stop-arcade'), { ssr: false });
 const Drawer = dynamic(() => import('./case-drawer'), { ssr: false });
 const ChannelFour = dynamic(() => import('./channel-four'), { ssr: false });
@@ -81,10 +74,13 @@ export default function SouthParkTheme() {
   useEffect(() => {
     let live = true;
     void FONTS_READY.then(() => {
-      if (live) setFontsIn(true);
+      if (!live) return;
+      document.documentElement.dataset.spFont = '1';
+      setFontsIn(true);
     });
     return () => {
       live = false;
+      delete document.documentElement.dataset.spFont;
     };
   }, []);
   return fontsIn ? <SouthParkTown /> : null;
@@ -97,14 +93,6 @@ function SouthParkTown() {
   const pathname = usePathname();
   const lastOfficePath = useRef(pathname);
   const compact = pathname !== '/' && pathname !== '/zh' && pathname !== '/zh/';
-  /* The pages that open with the stock hero heading keep the taller reserve under the postcard. */
-  const tall = !compact || /^\/(?:zh\/)?compare\/?$/u.test(pathname ?? '');
-  useLayoutEffect(() => {
-    document.body.dataset.spBanner = '';
-    return () => {
-      delete document.body.dataset.spBanner;
-    };
-  }, []);
   const banner = useRef<HTMLDivElement>(null);
   const scene = useRef<HTMLDivElement>(null);
   const [deaths, setDeaths] = useState(0);
@@ -618,14 +606,8 @@ function SouthParkTown() {
       active();
       if (e.repeat) return;
       const k = e.key.toLowerCase();
-      // Only consume navigation once a distinctive cheat prefix has been entered.
-      if (
-        (k === ' ' && words.endsWith('cheesy')) ||
-        (ARROWS[e.key] &&
-          ['↑↑', '↑↑↓', '↑↑↓↓', '↑↑↓↓←', '↑↑↓↓←→', '↑↑↓↓←→←'].some((prefix) =>
-            sequence.endsWith(prefix),
-          ))
-      )
+      // Arrow keys scroll the page, so only the keys that carry the code on past ↑↑↓↓ are kept from scrolling.
+      if (ARROWS[e.key] ? consumesArrow(sequence, e.key) : k === ' ' && words.endsWith('cheesy'))
         e.preventDefault();
       sequence = (sequence + (ARROWS[e.key] ?? k)).slice(-10);
       if (sequence === KONAMI) {
@@ -901,7 +883,6 @@ function SouthParkTown() {
         className="sp-banner-wrap"
         data-testid="south-park-theme-banner"
         data-compact={compact || undefined}
-        data-tall={tall || undefined}
         data-scenic=""
         data-set={compact ? (pathname?.includes('about') ? 'school' : 'street') : 'stop'}
         data-fort={keepStamp || undefined}

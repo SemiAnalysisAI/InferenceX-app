@@ -14,6 +14,15 @@ import { createPortal } from 'react-dom';
 import { CANVAS_POINT_LAYER_SELECTOR } from '@/lib/d3-chart/layers/canvas-point-registry';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
+import { getHardwareConfig } from '@/lib/catalog/constants';
+import { getDisplayLabel } from '@/lib/shared/utils';
+import {
+  METRIC_REGISTRY,
+  resolveMetricConfigKey,
+  type MetricDefinition,
+  type MetricKey,
+} from '@/components/inference/metric-registry';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { hasUserGesture, playSnap } from './lego-audio';
 import { surveyLanes, type Spot, type Strip } from './lego-lanes';
 import type { LegoRuntime } from './lego-runtime';
@@ -48,6 +57,8 @@ const WORKERS = ['builder.webp', 'foreman.webp', 'gail.webp'] as const;
 
 /** Narrowest a minifigure button may be, in CSS px. */
 const MIN_TAP = 30;
+/** How often the crew loop looks for a stage again while nobody is on one. */
+const CREW_REST_MS = 600;
 
 const CREW: readonly CrewSpec[] = [
   {
@@ -1119,8 +1130,23 @@ export function LegoScene({ strings, runtime }: { strings: LegoStrings; runtime:
     let emptyPlot = false;
     let last = performance.now();
     let frame = 0;
+    // With every walker off stage the loop rests on a slow timer. Scrolling or resizing wakes it.
+    let resting: number | undefined;
+    const wake = () => {
+      if (resting === undefined) return;
+      window.clearTimeout(resting);
+      resting = undefined;
+      last = performance.now();
+      frame = requestAnimationFrame(step);
+    };
+    const rest = () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(resting);
+      resting = window.setTimeout(wake, CREW_REST_MS);
+    };
     const markDirty = () => {
       dirty = true;
+      wake();
     };
     window.addEventListener('scroll', markDirty, {
       passive: true,
@@ -1371,10 +1397,12 @@ export function LegoScene({ strings, runtime }: { strings: LegoStrings; runtime:
           bubbleRef.current.style.transform = `translate3d(${bx.toFixed(1)}px, ${(y - bubbleRef.current.offsetHeight - 10).toFixed(1)}px, 0)`;
         }
       });
+      if (offstage) rest();
     };
     frame = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(resting);
       window.removeEventListener('scroll', markDirty, { capture: true });
       window.removeEventListener('resize', markDirty);
       window.removeEventListener('pointermove', onPointer);
@@ -1766,16 +1794,25 @@ export function LegoScene({ strings, runtime }: { strings: LegoStrings; runtime:
         return;
       }
       const rescued = target.points[0].datum as
-        | { hw?: unknown; conc?: unknown; tput_per_gpu?: unknown }
+        | { hwKey?: unknown; precision?: unknown; conc?: unknown; y?: unknown }
         | undefined;
+      const metricKey = resolveMetricConfigKey(
+        document.querySelector<HTMLElement>('[data-testid="yaxis-metric-selector"][data-value]')
+          ?.dataset.value ?? new URLSearchParams(window.location.search).get('i_metric'),
+      );
+      const metric: MetricDefinition | undefined = METRIC_REGISTRY[metricKey.slice(2) as MetricKey];
       const text =
-        typeof rescued?.hw === 'string' &&
+        typeof rescued?.hwKey === 'string' &&
         typeof rescued.conc === 'number' &&
-        typeof rescued.tput_per_gpu === 'number'
+        typeof rescued.y === 'number' &&
+        metric
           ? fill(stringsRef.current.discoveryCopy.cityFall, {
-              hw: rescued.hw.toUpperCase(),
+              hw: `${getDisplayLabel(getHardwareConfig(rescued.hwKey))} ${String(rescued.precision ?? '').toUpperCase()}`.trim(),
               conc: rescued.conc,
-              value: rescued.tput_per_gpu.toFixed(1),
+              metric: document.documentElement.lang.startsWith('zh')
+                ? metric.titleZh
+                : metric.title,
+              value: formatHoverValue(rescued.y, metricKey),
             })
           : lines.cityRescue;
       // Let the film's opening plate land before putting the rescued point's numbers up.

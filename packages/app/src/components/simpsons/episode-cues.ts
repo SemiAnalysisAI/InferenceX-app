@@ -4,15 +4,15 @@ import { getDisplayLabel } from '@/lib/shared/utils';
 import { air } from './caption-seats';
 import { bound, type Dot, type Plot, type XY } from './chart-rail';
 import { costReading, countReading, unitInTitle } from './stock-readings';
-import { closeRails, frontierStops, type Measured } from './episode-routes';
+import { closeRails } from './episode-routes';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { frontierRuns, measured, worstRun, type Measured } from './run-goals';
 import { ART } from './strings';
 import { seatSceneLabel } from './scene-labels';
 
 type Cue = 'cloud' | 'worst' | 'balloon' | 'hat' | 'nick' | 'chase' | 'donut' | 'monorail';
 const pos = (p: XY) => `translate(${p.x.toFixed(2)}px,${p.y.toFixed(2)}px)`;
 const label = (p: Dot) => getDisplayLabel(getHardwareConfig(p.hw, p.row?.model));
-const known = (p: Dot): p is Dot & { row: { x: number; y: number } } =>
-  Number.isFinite(p.row?.x) && Number.isFinite(p.row?.y);
 const voice = (clip: string) =>
   window.dispatchEvent(new CustomEvent('sp-chart-voice', { detail: clip }));
 
@@ -93,7 +93,7 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
   function play(id: Cue, controlName: string) {
     const plot = current();
     if (!plot || document.hidden || matchMedia('(forced-colors:active)').matches) return;
-    const rows = plot.points.filter(known);
+    const rows = plot.points.filter(measured);
     if (rows.length === 0) return;
     const g = plot.bounds,
       small = plot.face.w < 560;
@@ -101,7 +101,9 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
       unitInTitle(svg.querySelector(`.${axis}-axis-label`)?.textContent || '');
     const fmt = (n: number, axis: 'x' | 'y') => `${formatHoverValue(n)} ${units(axis)}`.trim();
     const tallest = rows.reduce((a, b) => (a.row.y > b.row.y ? a : b));
-    const lowest = rows.reduce((a, b) => (a.row.y < b.row.y ? a : b));
+    // The worst run and the frontier depend on which way each axis is better.
+    const goals = id === 'worst' || id === 'monorail' ? readStockGoals() : null;
+    const weakest = id === 'worst' && goals ? worstRun(rows, goals) : undefined;
     const joint = id === 'balloon' || id === 'hat';
     // Consecutive x values on one series, not a distance between arbitrary
     // screen positions. Choose the widest gap so the prank reads on a phone.
@@ -125,7 +127,7 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
       if (!pair) return;
     }
     const chase = id === 'chase' ? closeRails(plot, svg) : undefined;
-    const stations = id === 'monorail' ? frontierStops(svg, rows) : [];
+    const stations = id === 'monorail' && goals ? frontierRuns(rows, goals) : [];
     const minCost =
       id === 'donut'
         ? rows
@@ -134,12 +136,12 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
         : undefined;
     if (
       (id === 'chase' && !chase) ||
+      (id === 'worst' && !weakest) ||
       (id === 'monorail' && stations.length < 2) ||
       (id === 'donut' && !minCost)
     )
       return;
-    const from =
-        chase?.a ?? stations[0] ?? minCost ?? pair?.[0] ?? (id === 'worst' ? lowest : tallest),
+    const from = chase?.a ?? stations[0] ?? minCost ?? pair?.[0] ?? weakest ?? tallest,
       to = chase?.b ?? stations.at(-1) ?? pair?.[1] ?? from;
     const delta = to.row.x - from.row.x,
       val =
@@ -169,18 +171,7 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
     stop();
     strip.dataset.episode = id;
     layer.dataset.episode = id;
-    Object.assign(strip.dataset, {
-      control: controlName,
-      raw: String(val),
-      startHw: from.hw,
-      endHw: to.hw,
-      startX: String(from.row.x),
-      startY: String(from.row.y),
-      endX: String(to.row.x),
-      endY: String(to.row.y),
-      anchorX: String(to.x),
-      anchorY: String(to.y),
-    });
+    Object.assign(strip.dataset, { anchorX: String(to.x), anchorY: String(to.y) });
     strip.hidden = false;
     strip.dataset.startedAt = String(performance.now());
     const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -193,14 +184,13 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
       x: bound(x, g.x + 2, g.x + g.w - w - 2),
       y: bound(y, g.y + 2, g.y + g.h - h - 2),
     });
-    const image = (key: string, w: number, h: number, p: XY, role: string) => {
+    const image = (key: string, w: number, h: number, p: XY) => {
       const img = document.createElement('img');
       img.alt = '';
       img.draggable = false;
       img.src = `${ART}${key}.webp`;
       Object.assign(img.style, { width: `${w}px`, height: `${h}px`, transform: pos(p) });
       img.dataset.picture = key;
-      img.dataset.part = role;
       strip.append(img);
       return img;
     };
@@ -216,7 +206,6 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
       if (!el || !img) return;
       const src = img.src;
       el.dataset.readingActor = id;
-      el.dataset.episodeActor = id;
       img.dataset.picture = key;
       el.style.setProperty('--sp-read-w', `${w}px`);
       el.style.setProperty('--sp-read-h', `${h}px`);
@@ -236,7 +225,6 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
         img.src = src;
         delete img.dataset.picture;
         delete el.dataset.readingActor;
-        delete el.dataset.episodeActor;
       });
       return img;
     };
@@ -286,7 +274,7 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
         strip.append(pointer);
         tagY = seat.y + h + 3;
       }
-      image('nick-cel', w, h, seat, 'doctor');
+      image('nick-cel', w, h, seat);
       sentence = zh
         ? `尼克医生：“大家好！”重置后，他从 ${label(to)} 的最高点（${fmt(to.row.y, 'y')}）开始，向 ${tagValue}问好。`
         : `Dr. Nick: “Hi, everybody!” He greets ${tagValue} after Reset, starting at the highest reading: ${label(to)}, ${fmt(to.row.y, 'y')}.`;
@@ -316,7 +304,7 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
         { transform: pos(near), offset: 0.72 },
         { transform: pos(near) },
       ]);
-      const snack = image('donut', 35, 35, snackSeat, 'snack');
+      const snack = image('donut', 35, 35, snackSeat);
       animate(snack, [
         { opacity: 1 },
         { opacity: 1, offset: 0.29 },
@@ -340,11 +328,9 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
           x: bound(q.x - (i ? 3 : w - 3), g.x, g.x + g.w - w),
           y: bound(q.y - h + 2, g.y, g.y + g.h - h),
         });
-        const cel = image(key, w, h, spot(path[0]), i ? 'scratchy' : 'itchy');
+        const cel = image(key, w, h, spot(path[0]));
         animate(cel, trackFrames(path, spot));
       }
-      strip.dataset.trackA = JSON.stringify(chase.first);
-      strip.dataset.trackB = JSON.stringify(chase.second);
       tagY = Math.min(chase.a.y, chase.b.y) - h - 29;
       sentence = zh
         ? `痒痒鼠与抓抓猫在最接近的两条曲线上追逐。横轴 ${fmt(from.row.x, 'x')}：${label(from)} 和 ${label(to)}，差 ${tagValue}。`
@@ -359,7 +345,7 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
         const top = belowNotices({ x: place.x, y: g.y }, w, h + 34);
         return { ...place, y: Math.max(place.y, top.y + 34) };
       };
-      const car = image('monorail-car', w, h, seat(stations[0]), 'car');
+      const car = image('monorail-car', w, h, seat(stations[0]));
       animate(car, trackFrames(stations, seat));
       const bh = small ? 42 : 67,
         bw = bh * 0.65;
@@ -373,7 +359,6 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
           return clamp(point.x + w * 0.43, point.y - bh * 0.7, bw, bh);
         }),
       );
-      strip.dataset.stations = JSON.stringify(stations.map((q) => [q.hw, q.row.x, q.row.y]));
       sentence = zh
         ? `“单轨列车！”巴特沿当前 Pareto 前沿乘车，一共 ${tagValue}，从 ${label(from)} 到 ${label(to)}。`
         : `“Monorail!” Bart rides the visible Pareto frontier: ${tagValue}, from ${label(from)} to ${label(to)}.`;
@@ -394,15 +379,15 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
       };
       if (id === 'cloud' && small) tagY = pt.y + h + 3;
       const key = id === 'cloud' ? 'cloud' : 'critic';
-      image(key, w, h, pt, 'guest').classList.add('sp-episode-frame');
+      image(key, w, h, pt).classList.add('sp-episode-frame');
       sentence =
         id === 'cloud'
           ? zh
             ? `“老翁对云怒吼！”阿贝在最高点挥拳：${label(from)}，${tagValue}。`
             : `“Old Man Yells at Cloud!” Abe raises his fist at the highest point: ${label(from)}, ${tagValue}.`
           : zh
-            ? `漫画店老板：“史上。最差。跑分。”可见最低点：${label(from)}，${tagValue}。`
-            : `Comic Book Guy: “Worst. Run. Ever.” The lowest plotted reading is ${label(from)}, ${tagValue}.`;
+            ? `漫画店老板：“史上。最差。跑分。”可见最弱读数：${label(from)}，${tagValue}。`
+            : `Comic Book Guy: “Worst. Run. Ever.” The weakest plotted reading is ${label(from)}, ${tagValue}.`;
       voice(id === 'cloud' ? 'boring' : 'critic-worst');
     } else {
       const h = small ? 66 : 110,
@@ -460,23 +445,14 @@ export function episodeCues(layer: HTMLElement, svg: SVGSVGElement, current: () 
       ]);
       if (id === 'balloon') {
         const soak = () => {
-          if (bart) {
-            bart.src = `${ART}bart-soaked.webp`;
-            bart.dataset.picture = 'bart-soaked';
-          }
-          strip.dataset.beat = 'soaked';
+          if (!bart) return;
+          bart.src = `${ART}bart-soaked.webp`;
+          bart.dataset.picture = 'bart-soaked';
         };
-        strip.dataset.beat = 'throw';
         if (still) soak();
         else {
-          const flight = window.setTimeout(() => {
-            strip.dataset.beat = 'flight';
-          }, 690);
           const impact = window.setTimeout(soak, 2980);
-          restore.push(() => {
-            clearTimeout(flight);
-            clearTimeout(impact);
-          });
+          restore.push(() => clearTimeout(impact));
         }
         const splash = document.createElement('i');
         splash.className = 'sp-splash';

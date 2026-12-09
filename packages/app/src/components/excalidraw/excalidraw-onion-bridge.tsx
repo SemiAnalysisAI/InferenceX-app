@@ -5,16 +5,18 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { dedupeRowsToLatestPerConfig } from '@/components/inference/hooks/chart-data-core';
+import { tokenBasisForMetric } from '@/components/inference/metric-registry';
 import type { AggDataEntry, YAxisMetricKey } from '@/components/inference/types';
 import { availabilityQueryOptions } from '@/hooks/api/use-availability';
 import { benchmarkHistoryQueryOptions } from '@/hooks/api/use-benchmark-history';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
-import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
-import { DEFAULT_CHIP_BASIS } from '@/lib/benchmarks/chip-basis';
-import { DEFAULT_TCO_BASIS } from '@/lib/catalog/constants';
+import { type TokenBasis, transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
+import { type ChipBasis, DEFAULT_CHIP_BASIS } from '@/lib/benchmarks/chip-basis';
+import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
+import { readFeatureGateUnlocked } from '@/lib/runtime/use-feature-gate';
 import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
 import { formatDisplayDate } from '@/lib/shared/display-date';
 
@@ -26,6 +28,29 @@ import {
   publishOnionStockSnapshot,
   subscribeOnionChartContext,
 } from './excalidraw-onion-store';
+
+interface TransformSettings {
+  tcoBasis: TcoBasis;
+  tokenBasis: TokenBasis;
+  chipBasis: ChipBasis;
+}
+
+/**
+ * The transform settings the inference page uses, read from the address bar it keeps in sync
+ * (g_tco, g_chips, i_tokens). The page fixes the percentile at p90 for every chart.
+ */
+function readTransformSettings(yMetricKey: string): TransformSettings {
+  const params = new URLSearchParams(window.location.search);
+  const requestedTokens: TokenBasis =
+    readFeatureGateUnlocked() && params.get('i_tokens') === 'uncached' ? 'uncached' : 'total';
+  return {
+    tcoBasis: params.get('g_tco') === 'external' ? 'external' : DEFAULT_TCO_BASIS,
+    chipBasis: params.get('g_chips') === 'total' ? 'total' : DEFAULT_CHIP_BASIS,
+    tokenBasis: tokenBasisForMetric(`y_${yMetricKey}`, requestedTokens),
+  };
+}
+
+const STOCK_PERCENTILE = 'p90';
 
 function dedupeAsOfCutoff(
   rows: readonly BenchmarkRow[],
@@ -59,18 +84,19 @@ function buildConfigMap(
   ctx: OnionChartContext,
   dbKeys: readonly string[],
   cutoff: string,
+  settings: TransformSettings,
   modelSystemPower: ReturnType<typeof useSystemPowerModeler>,
 ): Map<string, OnionConfigPoint> {
   const map = new Map<string, OnionConfigPoint>();
   if (!cutoff || !modelSystemPower) return map;
   const deduped = dedupeAsOfCutoff(rows, ctx, dbKeys, cutoff);
   if (deduped.length === 0) return map;
-  const { chartData, hardwareConfig } = transformBenchmarkRows(
+  const { chartData } = transformBenchmarkRows(
     deduped,
-    'median',
-    DEFAULT_TCO_BASIS,
-    'total',
-    DEFAULT_CHIP_BASIS,
+    STOCK_PERCENTILE,
+    settings.tcoBasis,
+    settings.tokenBasis,
+    settings.chipBasis,
     modelSystemPower,
   );
   const metricKey = (ctx.yMetricKey || 'tpPerGpu') as YAxisMetricKey;
@@ -83,10 +109,6 @@ function buildConfigMap(
     const baseHw = (remapped.hw ?? remapped.hwKey.split('_')[0] ?? '').toLowerCase();
     const baseFw = (remapped.framework ?? '').toLowerCase();
     const baseSeriesKey = `${baseHw}|${baseFw}|${remapped.precision.toUpperCase()}|${conc}`;
-    const hwCfg = hardwareConfig[remapped.hwKey];
-    const hwLabel = hwCfg
-      ? `${hwCfg.label}${hwCfg.suffix ? ` ${hwCfg.suffix}` : ''}`
-      : remapped.hwKey;
     const existing = map.get(configKey);
     if (!existing || remapped.date > existing.actualDate) {
       map.set(configKey, {
@@ -98,7 +120,6 @@ function buildConfigMap(
         rawX: remapped.x,
         rawY: remapped.y,
         actualDate: remapped.date,
-        label: conc >= 0 ? `${hwLabel}, conc ${conc}` : hwLabel,
       });
     }
   }
@@ -239,8 +260,23 @@ export default function ExcalidrawOnionBridge() {
       });
       return;
     }
-    const curByConfig = buildConfigMap(sourceCur, ctx, dbKeys, selectedDate, modelSystemPower);
-    const prevByConfig = buildConfigMap(sourcePrev, ctx, dbKeys, prevDate, modelSystemPower);
+    const settings = readTransformSettings(ctx.yMetricKey);
+    const curByConfig = buildConfigMap(
+      sourceCur,
+      ctx,
+      dbKeys,
+      selectedDate,
+      settings,
+      modelSystemPower,
+    );
+    const prevByConfig = buildConfigMap(
+      sourcePrev,
+      ctx,
+      dbKeys,
+      prevDate,
+      settings,
+      modelSystemPower,
+    );
     publishOnionStockSnapshot({
       status: 'ready',
       model: displayModel || ctx.model,

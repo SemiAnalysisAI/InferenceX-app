@@ -1,5 +1,6 @@
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import type { Cue } from './board-audio';
+import { type BoardGoals, betterRunFirst, bestRun, boardFrontier } from './board-goals';
 import {
   buildPreviewEraserSeries,
   computeRobotReaction,
@@ -69,7 +70,9 @@ import {
 import {
   getOnionStockSnapshot,
   makeOnionConfigKey,
+  matchesPlotted,
   type OnionConfigPoint,
+  setOnionToolActive,
   subscribeOnionStockSnapshot,
 } from './excalidraw-onion-store';
 
@@ -134,7 +137,8 @@ export interface SetPieceScene {
   widest: RichPoint;
   newest?: RichPoint;
   obstacles: Rect[];
-  lowerIsBetterY?: boolean;
+  /** Which way is better on each axis, from the stock chart. */
+  goals: BoardGoals;
   yMetricLabel?: string;
 }
 
@@ -1527,6 +1531,7 @@ function segmentIntersection(
 
 function buildCompetingDuel(
   points: RichPoint[],
+  goals: BoardGoals,
   left: number,
   top: number,
   now: number,
@@ -1540,14 +1545,15 @@ function buildCompetingDuel(
     list.push(p);
     bySeries.set(key, list);
   }
+  const better = betterRunFirst(goals);
   const ranked = [...bySeries.entries()]
-    .map(([name, pts]) => {
-      const sorted = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
-      const bestY = Math.min(...sorted.map((p) => p.y));
-      return { name, sorted, bestY };
-    })
+    .map(([name, pts]) => ({
+      name,
+      sorted: [...pts].sort((a, b) => a.x - b.x || a.y - b.y),
+      best: bestRun(pts, goals)!,
+    }))
     .filter((entry) => entry.sorted.length >= 2)
-    .sort((a, b) => a.bestY - b.bestY);
+    .sort((a, b) => better(a.best, b.best));
 
   let seriesA: RichPoint[];
   let seriesB: RichPoint[];
@@ -1949,7 +1955,6 @@ export function createBoardSetPieces(options: {
   let lastDrawnStampBreakdown = { total: 0, rack: 0, node: 0, die: 0 };
   let kneeStart = 0;
   let kneeHighlightedUntil = 0;
-  let lastKneeDrawn = false;
   let pinnedPoint: RichPoint | undefined;
   let hoveredPoint: RichPoint | undefined;
   let ghostSnapshot: GhostFrontierSnapshot | undefined;
@@ -2133,7 +2138,6 @@ export function createBoardSetPieces(options: {
   };
 
   let lastPropSig = '';
-  const propHoldTimers: number[] = [];
   function syncPropSprites(s: SetPieceScene | undefined, now: number) {
     if (!s || s.width < 100 || s.height < 85 || s.points.length === 0) {
       if (lastPropSig !== '') {
@@ -2718,71 +2722,6 @@ export function createBoardSetPieces(options: {
       });
     }
 
-    const verifyNamedPropImg = (img: HTMLImageElement) => {
-      if (!img.isConnected) return false;
-      if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
-        img.addEventListener(
-          'load',
-          () => {
-            verifyNamedPropImg(img);
-          },
-          { once: true },
-        );
-        return false;
-      }
-      const fig = layer.closest(
-        '[data-testid="chart-figure"], [data-testid="historical-trend-figure"]',
-      );
-      const svgEl =
-        fig?.querySelector<SVGSVGElement>('svg[data-testid="d3-chart-svg"]') ??
-        fig?.querySelector<SVGSVGElement>('svg[data-testid="trend-chart-svg"]') ??
-        layer;
-      const svgRect = svgEl.getBoundingClientRect();
-      const rect = img.getBoundingClientRect();
-      const op = Number.parseFloat(window.getComputedStyle(img).opacity || '0');
-      const containScale = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight);
-      const drawnW = img.naturalWidth * containScale;
-      const drawnH = img.naturalHeight * containScale;
-      const inPlot =
-        rect.left >= svgRect.left - 1.5 &&
-        rect.top >= svgRect.top - 1.5 &&
-        rect.right <= svgRect.right + 1.5 &&
-        rect.bottom <= svgRect.bottom + 1.5;
-      const ok =
-        inPlot &&
-        rect.width >= 24 &&
-        rect.height >= 24 &&
-        drawnW >= 24 &&
-        drawnH >= 24 &&
-        op >= 0.9;
-      if (!ok) {
-        delete img.dataset.propSpecOk;
-        delete img.dataset.propHeld1s;
-        delete img.dataset.propValidSince;
-        return false;
-      }
-      img.dataset.propSpecOk = '24px-in-plot-op90';
-      const ts = performance.now();
-      const since = img.dataset.propValidSince ? Number(img.dataset.propValidSince) : ts;
-      if (!img.dataset.propValidSince) {
-        img.dataset.propValidSince = String(ts);
-      }
-      if (ts - since >= 1000) {
-        img.dataset.propHeld1s = 'true';
-      } else if (!img.dataset.propHoldScheduled) {
-        img.dataset.propHoldScheduled = '1';
-        const timerId = window.setTimeout(
-          () => {
-            delete img.dataset.propHoldScheduled;
-            verifyNamedPropImg(img);
-          },
-          Math.max(40, 1020 - (ts - since)),
-        );
-        propHoldTimers.push(timerId);
-      }
-      return true;
-    };
-
     const sig = specs.map((sp) => `${sp.id}:${sp.x},${sp.y},${sp.w},${sp.h}`).join('|');
     if (sig === lastPropSig) return;
     lastPropSig = sig;
@@ -2888,17 +2827,9 @@ export function createBoardSetPieces(options: {
           if (img.style.opacity !== baseOp) img.style.opacity = baseOp;
         } else {
           img.style.cssText = `position:absolute;left:${sp.x}px;top:${sp.y}px;width:${sp.w}px;height:${sp.h}px;object-fit:contain;opacity:${baseOp};pointer-events:none;`;
-          img.dataset.canvasBackedSprite = 'true';
           propLayer.append(img);
         }
         keepNodes.add(img);
-        if (isNamedDepthProp && (!reused || srcChanged || sizeChanged || !img.dataset.propSpecOk)) {
-          propHoldTimers.push(
-            window.setTimeout(() => {
-              verifyNamedPropImg(img);
-            }, 32),
-          );
-        }
       }
     }
     const staleChildren: Element[] = [];
@@ -3084,15 +3015,8 @@ export function createBoardSetPieces(options: {
     const frontierIds = new Set(s.frontier.map((p) => p.id).filter(Boolean));
     const rest = s.points.filter((p) => (p.id ? !frontierIds.has(p.id) : !s.frontier.includes(p)));
     const pool = rest.length >= 2 ? rest : s.points;
-    let top = Infinity;
-    const secondEnv = [...pool]
-      .sort((a, b) => b.x - a.x || a.y - b.y)
-      .filter(({ y }) => {
-        if (y >= top - 1) return false;
-        top = y;
-        return true;
-      })
-      .toReversed();
+    // The runner-up tier is the stock frontier of what is left once the frontier runs are removed.
+    const secondEnv = boardFrontier(pool, s.goals);
     const curve = secondEnv.length >= 2 ? secondEnv : pool.slice(0, Math.min(5, pool.length));
     const mid = curve[Math.floor(curve.length / 2)] ?? s.knee;
     return {
@@ -3108,113 +3032,6 @@ export function createBoardSetPieces(options: {
         uy: Math.max(0.03, Math.min(0.97, (p.y - s.top) / Math.max(1, s.height))),
       })),
     };
-  }
-
-  function syncAttributes(now: number) {
-    layer.dataset.welcomeArrows =
-      now < kneeHighlightedUntil ? 'highlighted' : scene ? 'ready' : 'idle';
-    layer.dataset.kneeDrawn = String(lastKneeDrawn);
-    layer.dataset.precisionGroup = activePrecision;
-    const hasGroup = groupPoints.length >= 2 && (groupSticky || now < groupUntil);
-    layer.dataset.groupSelect = hasGroup ? 'active' : 'idle';
-    layer.dataset.tierStamps = stampsHighlighted ? 'highlighted' : scene ? 'ready' : 'idle';
-    layer.dataset.tierStampsCount = String(lastDrawnStampCount);
-    layer.dataset.boundElbow = pinnedPoint ? 'active' : 'idle';
-    layer.dataset.undoGhost = ghostActive || now < ghostUntil ? 'active' : 'idle';
-    layer.dataset.followSpotlight = followActive ? 'active' : 'idle';
-    layer.dataset.laserDuel = duel && now < duel.holdUntil ? 'active' : 'idle';
-    layer.dataset.collabRestLaser = restingPulses.some((p) => now - p.startedAt < p.duration)
-      ? 'pulsing'
-      : 'idle';
-    layer.dataset.reviewThread = reviewThreadActive || Boolean(pinnedPoint) ? 'open' : 'idle';
-    layer.dataset.onionSkin = onionActive ? 'active' : 'idle';
-    if (onionActive && scene) {
-      const onionMeta = formatOnionSummary(scene);
-      layer.dataset.onionPriorDate = onionMeta.priorRunDate;
-      layer.dataset.onionCurDate = onionMeta.curRunDate;
-    } else {
-      layer.dataset.onionPriorDate = '';
-      layer.dataset.onionCurDate = '';
-    }
-    layer.dataset.snapGuides = snapGuidesActive ? 'latched' : 'idle';
-    layer.dataset.libraryAudit = libraryAuditActive ? 'active' : 'idle';
-    if (libraryAuditActive && scene) {
-      const auditMeta = resolveLibraryAudit(scene);
-      layer.dataset.auditOverrides = String(auditMeta.overrides.length);
-      layer.dataset.auditStandard = String(
-        Math.max(0, auditMeta.allPoints.length - auditMeta.overrides.length),
-      );
-    } else {
-      layer.dataset.auditOverrides = '0';
-      layer.dataset.auditStandard = '0';
-    }
-    layer.dataset.sloppiness = sloppinessMode;
-    layer.dataset.welcomeHints = isWelcomeHintsOnPlot(now)
-      ? welcomeHintsPinned
-        ? 'pinned'
-        : 'auto'
-      : 'parked';
-    layer.dataset.textToDiagram = t2dActive ? 'active' : 'idle';
-    layer.dataset.eraserSweep = eraserState ? eraserState.mode : 'idle';
-    layer.dataset.collabAuditor = collabAuditorActive ? 'active' : 'idle';
-    layer.dataset.sysdesignBoard = sysdesignActive ? 'active' : 'idle';
-    layer.dataset.lockedSelection = lockedPointSnap ? 'locked' : 'idle';
-    layer.dataset.mermaidPlot = mermaidPlotActive ? 'active' : 'idle';
-    layer.dataset.wireframeCode = wirecodeActive ? 'active' : 'idle';
-    layer.dataset.hoverLaser = hoverLaserActive ? 'active' : 'idle';
-    layer.dataset.twoPinDelta = twoPinActive ? 'active' : 'idle';
-    layer.dataset.outlierComment = outlierCommentActive ? 'active' : 'idle';
-    layer.dataset.worstFine = worstFineActive ? 'active' : 'idle';
-    layer.dataset.sloppyPreset = sloppyPresetActive ? sloppyPresetName : 'idle';
-    layer.dataset.strokePicker = strokePickerActive ? strokeStyleName : 'idle';
-    layer.dataset.canvasSwatch = canvasSwatchActive ? String(canvasSwatchIndex) : 'idle';
-    layer.dataset.embedScene = embedSceneActive ? 'active' : 'idle';
-    layer.dataset.liveRoom = liveRoomActive ? 'active' : 'idle';
-    layer.dataset.obsidianLib = obsidianLibActive ? 'active' : 'idle';
-    layer.dataset.boxesArrows = boxesArrowsActive ? 'active' : 'idle';
-    layer.dataset.arrowBind = arrowBindActive ? 'active' : 'idle';
-    layer.dataset.eraserBlock = eraserBlockActive ? 'active' : 'idle';
-    layer.dataset.plusComment = plusCommentActive ? 'active' : 'idle';
-    layer.dataset.hwStencils = hwStencilsActive ? 'active' : 'idle';
-    layer.dataset.laserWand = laserWandActive ? 'active' : 'idle';
-    layer.dataset.welcomeScreen = welcomeScreenActive ? 'active' : 'idle';
-    if (scene && scene.points.length >= 2) {
-      if (arrowBindActive) {
-        const m = resolveArrowBindMoment(scene, pinnedPoint, formatCompactNumber);
-        layer.dataset.momentReadout = t(m.readoutEn, m.readoutZh);
-      } else if (eraserBlockActive) {
-        const m = resolveEraserBlockMoment(scene, formatCompactNumber);
-        layer.dataset.momentReadout = t(m.readoutEn, m.readoutZh);
-      } else if (plusCommentActive) {
-        const m = resolvePlusCommentMoment(scene, pinnedPoint, formatCompactNumber);
-        layer.dataset.momentReadout = t(m.readoutEn, m.readoutZh);
-      } else if (hwStencilsActive) {
-        const m = resolveHwStencilsMoment(scene, formatCompactNumber);
-        layer.dataset.momentReadout = t(m.readoutEn, m.readoutZh);
-      } else if (laserWandActive) {
-        const m = resolveLaserWandMoment(scene, formatCompactNumber);
-        layer.dataset.momentReadout = t(m.readoutEn, m.readoutZh);
-      } else if (welcomeScreenActive) {
-        const m = resolveWelcomeScreenMoment(scene, formatCompactNumber);
-        layer.dataset.momentReadout = t(m.readoutEn, m.readoutZh);
-      } else {
-        layer.dataset.momentReadout = '';
-      }
-    } else {
-      layer.dataset.momentReadout = '';
-    }
-    layer.dataset.robotCharacter = lastRobotReaction?.tie
-      ? 'tie-shrug'
-      : lastRobotReaction?.signLine1
-        ? 'placard'
-        : 'ready';
-    layer.dataset.robotSign = lastRobotReaction?.signLine1 ?? '';
-    layer.dataset.robotRatio = lastRobotReaction ? lastRobotReaction.ratioValue.toFixed(2) : '';
-    layer.dataset.robotTieGap = lastRobotReaction?.tie
-      ? lastRobotReaction.tie.pctGap.toFixed(1)
-      : '';
-    layer.dataset.robotTieSeriesA = lastRobotReaction?.tie?.seriesA ?? '';
-    layer.dataset.robotTieSeriesB = lastRobotReaction?.tie?.seriesB ?? '';
   }
 
   function scheduleRender() {
@@ -3493,7 +3310,7 @@ export function createBoardSetPieces(options: {
                   'pick',
                 );
               } else {
-                const topPt = members.reduce((best, p) => (p.y < best.y ? p : best), members[0]!);
+                const topPt = bestRun(members, scene.goals)!;
                 const yTxt = formatCompactNumber(topPt.rawY);
                 onStatus(
                   t(
@@ -4326,17 +4143,23 @@ export function createBoardSetPieces(options: {
       return { curEntry, prevEntry, curActualDate };
     };
 
+    // The earlier date is rebuilt from run history. Where that rebuild does not reproduce the run
+    // as plotted now (custom costs, power or pricing on the page), its numbers are not comparable
+    // with the chart, so the run gets no ghost and no delta.
+    const notComparable = new Set<RichPoint>();
     const allPairs: RealOnionPair[] = [];
     for (const live of s.points) {
       const { curEntry, prevEntry, curActualDate } = lookupPrevForPoint(live);
       if (!prevEntry) continue;
       // Never compare a carried-forward run against itself on the same measured date.
       if (prevEntry.actualDate >= curActualDate) continue;
-      const curRawX = curEntry?.rawX ?? live.rawX;
-      const curRawY = curEntry?.rawY ?? live.rawY;
-      if (curRawX === undefined || curRawY === undefined) continue;
-      const dx = curRawX - prevEntry.rawX;
-      const dy = curRawY - prevEntry.rawY;
+      if (live.rawX === undefined || live.rawY === undefined) continue;
+      if (!curEntry || !matchesPlotted(curEntry, live.rawX, live.rawY)) {
+        notComparable.add(live);
+        continue;
+      }
+      const dx = live.rawX - prevEntry.rawX;
+      const dy = live.rawY - prevEntry.rawY;
       if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) continue;
       const pct = prevEntry.rawY > 0 ? (dy / prevEntry.rawY) * 100 : 0;
       allPairs.push({
@@ -4353,15 +4176,13 @@ export function createBoardSetPieces(options: {
       });
     }
 
+    const isSameRun = (a: RichPoint, b: RichPoint) =>
+      a === b || (a.hwKey === b.hwKey && a.conc === b.conc && a.precision === b.precision);
+    const incomparableEn = 'earlier run not comparable with these chart settings';
+    const incomparableZh = '当前图表设置下无法与更早运行对比';
     if (pinnedPoint) {
       const pp = pinnedPoint;
-      const pinnedPair = allPairs.find(
-        (p) =>
-          p.live === pp ||
-          (p.live.hwKey === pp.hwKey &&
-            p.live.conc === pp.conc &&
-            p.live.precision === pp.precision),
-      );
+      const pinnedPair = allPairs.find((p) => isSameRun(p.live, pp));
       if (pinnedPair) {
         const rest = allPairs.filter((p) => p !== pinnedPair);
         return {
@@ -4378,6 +4199,7 @@ export function createBoardSetPieces(options: {
       }
       const { prevEntry, curActualDate } = lookupPrevForPoint(pinnedPoint);
       const sameCarry = prevEntry && prevEntry.actualDate === curActualDate;
+      const pinIncomparable = [...notComparable].some((p) => isSameRun(p, pp));
       return {
         status: 'no-match-on-prev' as const,
         selectedDate: stock.selectedDate,
@@ -4386,12 +4208,16 @@ export function createBoardSetPieces(options: {
         curActualDate: curActualDate || stock.selectedDate,
         pairs: allPairs.slice(0, 6),
         targetPoint: pinnedPoint,
-        noMatchDetailEn: sameCarry
-          ? `unchanged since run ${curActualDate}`
-          : `no matching run on ${prevDate}`,
-        noMatchDetailZh: sameCarry
-          ? `沿用 ${curActualDate} 实测未变`
-          : `${prevDate} 无匹配历史运行`,
+        noMatchDetailEn: pinIncomparable
+          ? incomparableEn
+          : sameCarry
+            ? `unchanged since run ${curActualDate}`
+            : `no matching run on ${prevDate}`,
+        noMatchDetailZh: pinIncomparable
+          ? incomparableZh
+          : sameCarry
+            ? `沿用 ${curActualDate} 实测未变`
+            : `${prevDate} 无匹配历史运行`,
       };
     }
 
@@ -4428,12 +4254,18 @@ export function createBoardSetPieces(options: {
       curActualDate: kneeLookup.curActualDate || stock.selectedDate,
       pairs: [] as RealOnionPair[],
       targetPoint: s.knee,
-      noMatchDetailEn: kneeSameCarry
-        ? `unchanged since run ${kneeLookup.curActualDate}`
-        : `no matching run on ${prevDate}`,
-      noMatchDetailZh: kneeSameCarry
-        ? `沿用 ${kneeLookup.curActualDate} 实测未变`
-        : `${prevDate} 无匹配历史运行`,
+      noMatchDetailEn:
+        notComparable.size > 0
+          ? incomparableEn
+          : kneeSameCarry
+            ? `unchanged since run ${kneeLookup.curActualDate}`
+            : `no matching run on ${prevDate}`,
+      noMatchDetailZh:
+        notComparable.size > 0
+          ? incomparableZh
+          : kneeSameCarry
+            ? `沿用 ${kneeLookup.curActualDate} 实测未变`
+            : `${prevDate} 无匹配历史运行`,
     };
   }
 
@@ -4486,6 +4318,7 @@ export function createBoardSetPieces(options: {
   function triggerOnionSkin(reason: 'toolbar' | 'date') {
     if (!scene || scene.points.length < 2) return;
     onionActive = reason === 'toolbar' ? !onionActive : true;
+    setOnionToolActive(onionActive);
     if (onionActive) {
       pushCallout('onion');
       announceOnionState(scene, true);
@@ -4946,8 +4779,8 @@ export function createBoardSetPieces(options: {
       pushCallout('hints');
       const peakY = formatCompactNumber(scene.highest.rawY);
       const fastX = formatCompactNumber(scene.widest.rawX);
-      const peakRank = scene.lowerIsBetterY ? '#1 Lowest' : '#1';
-      const peakRankZh = scene.lowerIsBetterY ? '#1 最低' : '#1';
+      const peakRank = scene.goals.maximizeY ? '#1' : '#1 Lowest';
+      const peakRankZh = scene.goals.maximizeY ? '#1' : '#1 最低';
       const summaryEn = `Welcome hints → ${peakRank} ${displayRunName(scene.highest)}${peakY ? ` (${peakY})` : ''}, Highest X ${displayRunName(scene.widest)}${fastX ? ` (${fastX})` : ''}, plus model selector`;
       const summaryZh = `欢迎页手绘指引 → ${peakRankZh} ${displayRunName(scene.highest)}${peakY ? `（${peakY}）` : ''}、最高横轴 ${displayRunName(scene.widest)}${fastX ? `（${fastX}）` : ''} 及模型选择器`;
       onStatus(t(`Stick figure: ${summaryEn}.`, `火柴人：${summaryZh}。`), 'pencil');
@@ -5155,7 +4988,6 @@ export function createBoardSetPieces(options: {
     if (lockedPointSnap) {
       const prevName = lockedPointSnap.runLabel;
       lockedPointSnap = undefined;
-      layer.dataset.lockedSelection = 'idle';
       removeCallout('lockpin');
       onStatus(
         t(
@@ -5167,7 +4999,6 @@ export function createBoardSetPieces(options: {
     } else {
       const target = pinnedPoint ?? scene.knee;
       lockedPointSnap = snapshotLockedPoint(scene, target);
-      layer.dataset.lockedSelection = 'locked';
       pushCallout('lockpin');
       const leader = scene.highest;
       const rawPct =
@@ -5828,7 +5659,14 @@ export function createBoardSetPieces(options: {
   function triggerLaserDuel(reason: 'toolbar' | 'hover' | 'auto') {
     if (!scene || scene.points.length < 3) return;
     const now = performance.now();
-    const built = buildCompetingDuel(scene.points, scene.left, scene.top, now, reduced.matches);
+    const built = buildCompetingDuel(
+      scene.points,
+      scene.goals,
+      scene.left,
+      scene.top,
+      now,
+      reduced.matches,
+    );
     if (!built) return;
     duel = built;
     onStatus(
@@ -5869,7 +5707,14 @@ export function createBoardSetPieces(options: {
     if (!scene || scene.points.length < 4 || reduced.matches) return;
     const now = performance.now();
     if (now - lastAutoCrossHover < 9000 || (duel && now < duel.holdUntil)) return;
-    const candidate = buildCompetingDuel(scene.points, scene.left, scene.top, now, false);
+    const candidate = buildCompetingDuel(
+      scene.points,
+      scene.goals,
+      scene.left,
+      scene.top,
+      now,
+      false,
+    );
     if (!candidate || !candidate.verdictEn.startsWith('Crossover')) return;
     const lx = clientX - scene.left;
     const ly = clientY - scene.top;
@@ -5980,12 +5825,10 @@ export function createBoardSetPieces(options: {
         );
         ctx.restore();
       }
-      lastKneeDrawn = false;
       lastDrawnStampCount = 0;
       lastActiveCalloutScreenRect = undefined;
       lastProtectedScreenRects = [];
       syncPropSprites(undefined, now);
-      syncAttributes(now);
       return;
     }
     const s = scene;
@@ -5995,7 +5838,6 @@ export function createBoardSetPieces(options: {
       lastActiveCalloutScreenRect = undefined;
       lastProtectedScreenRects = [];
       syncPropSprites(undefined, now);
-      syncAttributes(now);
       return;
     }
 
@@ -6249,7 +6091,6 @@ export function createBoardSetPieces(options: {
       drawRoughEllipse(ctx, kx, ky, 11.5, 11.5, 29, undefined, 1.3);
     }
     ctx.restore();
-    lastKneeDrawn = true;
 
     if (!compact && s.frontier.length >= 3) {
       const hiVal =
@@ -6412,7 +6253,7 @@ export function createBoardSetPieces(options: {
       if (activePrecision === 'ALL') {
         const frameColors = [palette.accentPurple, palette.accentTeal, palette.accentAmber];
         precisionEntries.forEach(([prec, members], idx) => {
-          const leader = members.reduce((best, p) => (p.y < best.y ? p : best), members[0]!);
+          const leader = bestRun(members, s.goals)!;
           const leaderY = formatCompactNumber(leader.rawY);
           drawExcalidrawFrameCluster(
             members,
@@ -6448,8 +6289,8 @@ export function createBoardSetPieces(options: {
             const rackPts = members.filter((p) => classifyHardwareTier(p) === 'rack');
             const nodePts = members.filter((p) => classifyHardwareTier(p) !== 'rack');
             if (rackPts.length > 0 && nodePts.length > 0) {
-              const rackTop = rackPts.reduce((best, p) => (p.y < best.y ? p : best), rackPts[0]!);
-              const nodeTop = nodePts.reduce((best, p) => (p.y < best.y ? p : best), nodePts[0]!);
+              const rackTop = bestRun(rackPts, s.goals)!;
+              const nodeTop = bestRun(nodePts, s.goals)!;
               drawExcalidrawFrameCluster(
                 rackPts,
                 t(
@@ -6473,12 +6314,12 @@ export function createBoardSetPieces(options: {
                 11,
               );
             } else {
-              const leader = members.reduce((best, p) => (p.y < best.y ? p : best), members[0]!);
+              const leader = bestRun(members, s.goals)!;
               drawExcalidrawFrameCluster(
                 members,
                 t(
-                  `All ${members.length} pts ${activePrecision} · top ${shortHardware(leader.name)}`,
-                  `全部 ${members.length} 点均为 ${activePrecision} · 峰值 ${shortHardware(leader.name)}`,
+                  `All ${members.length} pts ${activePrecision} · #1 ${shortHardware(leader.name)}`,
+                  `全部 ${members.length} 点均为 ${activePrecision} · 榜首 ${shortHardware(leader.name)}`,
                 ),
                 palette.accentTeal,
                 'rect',
@@ -6493,7 +6334,7 @@ export function createBoardSetPieces(options: {
                 : activePrecision === 'FP8'
                   ? palette.accentTeal
                   : palette.accentAmber;
-            const leader = members.reduce((best, p) => (p.y < best.y ? p : best), members[0]!);
+            const leader = bestRun(members, s.goals)!;
             const leaderY = formatCompactNumber(leader.rawY);
             drawExcalidrawFrameCluster(
               members,
@@ -6963,9 +6804,6 @@ export function createBoardSetPieces(options: {
           ? best.priorActualDate || comp.prevDate
           : comp.priorActualDate || comp.prevDate;
         const curRunDate = best ? best.curActualDate || comp.selectedDate : comp.selectedDate;
-        layer.dataset.onionPriorDate = priorRunDate || '';
-        layer.dataset.onionCurDate = curRunDate || '';
-        layer.dataset.onionTargetHw = anchorPt.hwKey || '';
         const dateSpan =
           priorRunDate && curRunDate
             ? !best && comp.prevDate && priorRunDate !== comp.prevDate
@@ -7168,9 +7006,6 @@ export function createBoardSetPieces(options: {
       const compColor = palette.accentPurple;
       const overrideSet = new Set(audit.overrides);
       const standardMembers = audit.allPoints.filter((p) => !overrideSet.has(p));
-      layer.dataset.auditTotal = String(audit.allPoints.length);
-      layer.dataset.auditOverrides = String(audit.overrides.length);
-      layer.dataset.auditStandard = String(standardMembers.length);
       ctx.save();
       // Style 2: 11 standard-member marks (purple hollow ◇ diamond with center dot)
       for (const std of standardMembers) {
@@ -7302,10 +7137,6 @@ export function createBoardSetPieces(options: {
         }
       }
       ctx.restore();
-    } else {
-      delete layer.dataset.auditTotal;
-      delete layer.dataset.auditOverrides;
-      delete layer.dataset.auditStandard;
     }
 
     // ------------------------------------------------------------------
@@ -7648,8 +7479,6 @@ export function createBoardSetPieces(options: {
     // ------------------------------------------------------------------
     if (wirecodeActive) {
       const wcMeta = resolveWireframeCodeMoment(s, pinnedPoint, hoveredPoint, formatCompactNumber);
-      layer.dataset.wirecodePanelText = wcMeta.panelText || wcMeta.cliLine;
-      layer.dataset.wirecodeFromPanel = wcMeta.panelMatched ? 'true' : 'false';
       if (
         !compact ||
         (canDrawToolCard('wirecode') &&
@@ -7685,9 +7514,6 @@ export function createBoardSetPieces(options: {
           palette.accentTeal,
         );
       }
-    } else {
-      delete layer.dataset.wirecodePanelText;
-      delete layer.dataset.wirecodeFromPanel;
     }
 
     // ------------------------------------------------------------------
@@ -8415,7 +8241,6 @@ export function createBoardSetPieces(options: {
     activeRoughScale = 1;
     ctx.restore();
     syncPropSprites(s, now);
-    syncAttributes(now);
     if (needsMoreFrames && !document.hidden) {
       raf = requestAnimationFrame(renderFrame);
     }
@@ -8444,6 +8269,8 @@ export function createBoardSetPieces(options: {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    // Stock handlers run first (site search takes `/` on document), so a key they handled is theirs.
+    if (e.defaultPrevented || e.isComposing || e.repeat) return;
     if (e.key === 'Escape' && toolbar.dataset.phoneSheet === 'open') {
       delete toolbar.dataset.phoneSheet;
       syncPhoneJumpLabels();
@@ -8774,13 +8601,11 @@ export function createBoardSetPieces(options: {
           );
         if (liveLocked) {
           lockedPointSnap = snapshotLockedPoint(nextScene, liveLocked);
-          layer.dataset.lockedSelection = 'locked';
           if (calloutOrder.includes('lockpin')) {
             pushCallout('lockpin');
           }
         } else {
           lockedPointSnap = undefined;
-          layer.dataset.lockedSelection = 'idle';
           removeCallout('lockpin');
           toolbarSignature = '';
         }
@@ -8849,7 +8674,6 @@ export function createBoardSetPieces(options: {
     },
     clearScene() {
       scene = undefined;
-      lastKneeDrawn = false;
       lastDrawnStampCount = 0;
       lastActiveCalloutScreenRect = undefined;
       lastProtectedScreenRects = [];
@@ -8869,7 +8693,6 @@ export function createBoardSetPieces(options: {
       emptyZoomBounds = empty ? bounds : undefined;
       if (empty) {
         scene = undefined;
-        lastKneeDrawn = false;
         lastDrawnStampCount = 0;
         lastActiveCalloutScreenRect = undefined;
         lastProtectedScreenRects = [];
@@ -9115,10 +8938,8 @@ export function createBoardSetPieces(options: {
       window.clearTimeout(deferredPressRenderTimer);
       window.clearTimeout(overlayParkTimer);
       window.clearTimeout(overlayParkStepTimer);
-      while (propHoldTimers.length > 0) {
-        window.clearTimeout(propHoldTimers.pop());
-      }
       unsubOnionStock();
+      if (onionActive) setOnionToolActive(false);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pointerdown', onChartPointerDownYield, true);
       window.removeEventListener('touchstart', onChartPointerDownYield, true);

@@ -96,14 +96,8 @@ export function decorateDonut(
   selected = false,
 ) {
   const sig = [shape, color, paper, selected].join('/');
-  if (el.dataset.spSymbol === sig) return;
-  el.dataset.spSymbol = sig;
-  el.dataset.springfieldItem = {
-    circle: 'donut',
-    square: 'duff',
-    triangle: 'squishee',
-    diamond: 'burger',
-  }[shape];
+  if (el.dataset.simpsonsSymbol === sig) return;
+  el.dataset.simpsonsSymbol = sig;
   const rows = styles(shape, selected);
   while (el.children.length > rows.length) el.lastElementChild?.remove();
   rows.forEach(([d, f, s, w], i) => {
