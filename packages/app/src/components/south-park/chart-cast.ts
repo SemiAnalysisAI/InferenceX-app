@@ -1,3 +1,4 @@
+import { readStockGoals } from '@/components/effects/chart-goals';
 import {
   arrange,
   boys,
@@ -13,13 +14,13 @@ import {
   type XY,
 } from './cast-seats';
 import { chartCases, logChartCase, type Cause } from './cast-script';
+import { bestOnScreen, seriesName, seriesRanks, worstOnScreen } from './chart-ranks';
 import { COUNTY_LINES, recordLine } from './county-lines';
 import {
   bonedCaption,
   lastPlaceCaption,
   rankDrop,
   rankDropCaption,
-  seriesRanks,
   idleCaption,
   fastCaption,
   slowCaption,
@@ -214,7 +215,6 @@ function placeKid(k: CastKid, s: Seat) {
   k.seat = s;
 }
 const translationNote = 'south-park-translation-pending';
-const lineName = (id: string) => id.split('_')[0]!.toUpperCase();
 /** Mirrors "a cast stage is showing" onto the page root and its chart rail, so the stylesheet needs no :has() over the chart. */
 function syncStage() {
   const live = document.querySelector('.sp-chart-stage:not([hidden])') !== null;
@@ -265,6 +265,8 @@ export function mountChartCast(
     lastSelector = { metric: false, at: 0 },
     lostFor: Element | null = null,
     emptyCast: HTMLElement[] = [];
+  /** The legend's name for a series on this chart (hardware with its framework). */
+  const nameOf = (u: Unit, id: string) => seriesName(id, u.data?.model);
   function later(fn: () => void, ms: number, u?: Unit) {
     const h = ++clock;
     const run = () => {
@@ -1045,7 +1047,7 @@ export function mountChartCast(
     u.box.append(g);
     u.guests.push(g);
     if (tracks?.length) {
-      g.dataset.spSighting = u.leader;
+      g.dataset.spSighting = '';
       const frames = tracks.map((t) => ({
         transform: xy(
           Math.min(room.w - w, Math.max(1, t.x - w / 2)),
@@ -1241,9 +1243,10 @@ export function mountChartCast(
         return true;
       }
     }
-    if ((u.moments?.slave ?? 0) < Date.now() - 16000) {
-      const runs = plotRuns(u.svg, u.data, true),
-        ranked = seriesRanks(runs),
+    const goal = u.data.goal;
+    if (goal && (u.moments?.slave ?? 0) < Date.now() - 16000) {
+      const runs = plotRuns(u.svg, u.data),
+        ranked = seriesRanks(runs, goal),
         last = ranked.at(-1),
         lead = ranked[0];
       if (
@@ -1390,10 +1393,6 @@ export function mountChartCast(
     if (pending.figure?.isConnected && pending.figure !== figure) return;
     if (figure?.querySelector('h2')?.textContent !== pending.title) return;
     const leader = u.data?.lines[0];
-    const top = u.data?.dots.reduce<Dot | undefined>(
-      (q, v) => (!q || v.y < q.y ? v : q),
-      undefined,
-    );
     const path: XY[] = leader?.trail.length
       ? leader.trail
       : (u.data?.dots ?? []).map((d) => ({ x: d.x, y: d.y }));
@@ -1403,7 +1402,7 @@ export function mountChartCast(
     const tracks = (seen.length > 0 ? seen : path)
       .toSorted((a, b) => a.x - b.x)
       .filter((_, i, all) => all.length <= 10 || i % Math.ceil(all.length / 10) === 0);
-    const title = (leader?.id ?? top?.series ?? u.model).split('_')[0].toUpperCase();
+    const title = leader ? nameOf(u, leader.id) : u.model;
     const appeared = guest(
       u,
       'manbearpig',
@@ -1481,7 +1480,7 @@ export function mountChartCast(
     if (idleProp) u.box.dataset.idleCase = idleProp;
     prop.textContent =
       !idleProp && (id === 'label' || id === 'leader')
-        ? `${(label ?? s.series).split('_')[0].toUpperCase()}${id === 'leader' ? ' ▲' : ''}`
+        ? `${label ?? nameOf(u, s.series)}${id === 'leader' ? ' ▲' : ''}`
         : !idleProp && id === 'log'
           ? 'LOG'
           : id === 'stamp' || idleProp === 'proof'
@@ -1975,7 +1974,7 @@ export function mountChartCast(
   function logToggle(u: Unit) {
     if (!u.data || !onScreen(u)) return;
     const range = axisRange(u.svg),
-      lead = u.data.lines.find((l) => l.id === leaderOf(u.data)) ?? u.data.lines[0],
+      lead = leaderOf(u.data),
       s = u.kids.get('kenny')?.seat;
     if (!u.acting && !u.dead)
       incident(
@@ -1987,12 +1986,7 @@ export function mountChartCast(
         undefined,
         range,
       );
-    cartmanSays(
-      u,
-      'whatever',
-      lead ? `${lineName(lead.id)} · ${range}` : range,
-      u.acting ? 4100 : 0,
-    );
+    cartmanSays(u, 'whatever', lead ? `${nameOf(u, lead)} · ${range}` : range, u.acting ? 4100 : 0);
   }
   /** Plotted runs of a series, from the data and the legend state. */
   const runsOn = (u: Unit, id: string) => {
@@ -2003,12 +1997,18 @@ export function mountChartCast(
         ? 0
         : (u.data?.dots.filter((v) => v.series === id).length ?? 0);
   };
-  /** Cartman's recorded lines about the leader line he stands on; the note is read from the plotted data. */
-  function cartmanSays(u: Unit, key: 'damn' | 'whatever' | 'hate', note: string, wait = 0) {
+  /** Cartman's recorded lines about the leader line he stands on; the note is read from the plotted data. `still` re-checks, when the line is finally said, that the note is still true. */
+  function cartmanSays(
+    u: Unit,
+    key: 'damn' | 'whatever' | 'hate',
+    note: string,
+    wait = 0,
+    still?: () => boolean,
+  ) {
     // A line that lands while Kenny is mid-incident or Cartman has just spoken waits for the gap
     // instead of being dropped; it gives up after about eleven seconds.
     const fire = (tries = 0) => {
-      if (!u.data || !u.svg.isConnected) return;
+      if (!u.data || !u.svg.isConnected || (still && !still())) return;
       // His swear about the lost lead is a caption, not a walk: it does not wait for Kenny's incident to end, and it
       // stands ahead of the ordinary lines so Timmy's toast always follows it.
       const swear = key === 'damn';
@@ -2039,7 +2039,7 @@ export function mountChartCast(
     const lead = leaderOf(u.data);
     if (!u.data || !lead || !onScreen(u) || Date.now() - (u.leaderAt ?? 0) < 9000) return;
     u.leaderAt = Date.now();
-    const name = lineName(lead),
+    const name = nameOf(u, lead),
       runs = runsOn(u, lead),
       range = axisRange(u.svg),
       note =
@@ -2061,10 +2061,11 @@ export function mountChartCast(
     const startedAt = Date.now();
     // Timmy's toast is queued behind Cartman's swear: it waits until that line has been up for its full
     // time, then until Kenny is free and the chart is on screen, and it is never dropped silently.
+    // Both lines name this leader, so each is dropped if another series has taken the lead by the time it would show.
+    const stillLeads = () => Boolean(u.data && u.svg.isConnected && leaderOf(u.data) === lead);
     const toast = (tries = 0) => {
-      const nowId = leaderOf(u.data);
-      const now = u.data?.lines.find((l) => l.id === nowId) ?? u.data?.lines[0];
-      if (!u.data || !nowId || !now || !u.svg.isConnected) {
+      const now = u.data?.lines.find((l) => l.id === lead);
+      if (!u.data || !now || !stillLeads()) {
         u.toastDue = false;
         return;
       }
@@ -2103,7 +2104,7 @@ export function mountChartCast(
     };
     u.toastDue = true;
     later(() => toast(), wait + 2900, u);
-    if (!sulked) cartmanSays(u, 'damn', note, 3200);
+    if (!sulked) cartmanSays(u, 'damn', note, 3200, stillLeads);
   }
   /** The new frontier waits for the chart to be on screen and Kenny to be free; it is never dropped silently. */
   function tryRedraw(u: Unit) {
@@ -2140,9 +2141,9 @@ export function mountChartCast(
     (u.moments ??= {}).tail = Date.now();
     return true;
   }
-  /** Randy walks onto what is left after a legend entry is switched off, and reads the new count off the plot. */
-  function randyFoul(u: Unit, at: XY, name: string, gone: number) {
-    if (!u.data || !recordLine('foul')) return;
+  /** Randy walks onto what is left after a legend entry is switched off, and reads the new count off the plot. `stillOff` re-checks the entry is still off when he arrives. */
+  function randyFoul(u: Unit, at: XY, name: string, gone: number, stillOff: () => boolean) {
+    if (!u.data || !stillOff() || !recordLine('foul')) return;
     const left = liveRuns(u.svg);
     if (left === 0) return;
     guest(
@@ -2155,14 +2156,15 @@ export function mountChartCast(
       true,
     );
   }
-  /** Butters, when switching a series on pushes another series down the ranking (best run, highest first). He steps in as soon as the chart is free of an incident. */
+  /** Butters, when switching a series on pushes another series down the ranking (best run first under the chart's goals). He steps in as soon as the chart is free of an incident. */
   function butterRank(u: Unit, before: PlotRun[], tries = 0) {
     if (!u.svg.isConnected) return;
     if (!u.data || !canVisit(u, 'butters', 'rank', 8000)) {
       if (tries < 100) later(() => butterRank(u, before, tries + 1), 400);
       return;
     }
-    const drop = rankDrop(before, seriesRanks(plotRuns(u.svg, u.data, true)));
+    const goal = u.data.goal;
+    const drop = goal && rankDrop(before, seriesRanks(plotRuns(u.svg, u.data), goal));
     if (drop)
       visit(u, 'butters', 'rank', { x: drop.run.x, y: drop.run.y }, rankDropCaption(cn, drop), {
         front: true,
@@ -2170,6 +2172,7 @@ export function mountChartCast(
       });
   }
   /** Randy Marsh, farmer, stands on the best run once the y axis shows tokens per dollar of TCO. */
+  const tokensPerDollar = /^y_(?:tokens|outputTokens|inputTokens)PerDollar/u;
   const axisText = (svg?: SVGSVGElement) =>
     [...((svg ?? primary()?.svg)?.querySelectorAll('text') ?? [])]
       .map((t) => t.textContent)
@@ -2184,17 +2187,15 @@ export function mountChartCast(
     if (Date.now() < w.from || !u.data || !onScreen(u)) return;
     // Only once the plot has been redrawn for the newly chosen axis (its labels differ from those at the click).
     const now = axisText(u.svg);
-    if (now === w.seen || !/tok\/\$/.test(now)) return;
+    const goals = readStockGoals();
+    if (now === w.seen || !goals?.maximizeY || !tokensPerDollar.test(goals.yKey)) return;
     tegridyWait = undefined;
     whenFree(
       u,
       () => {
         if (!u.data) return;
         const runs = plotRuns(u.svg, u.data).filter((r) => r.val),
-          best = runs.reduce<PlotRun | undefined>(
-            (q, r) => (!q || (r.val ?? 0) > (q.val ?? 0) ? r : q),
-            undefined,
-          );
+          best = seriesRanks(runs, goals)[0];
         if (!best || runs.length < 2) return;
         guest(
           u,
@@ -2229,7 +2230,7 @@ export function mountChartCast(
     )
       return;
     u.last = performance.now();
-    const paper = readPaper(u.svg);
+    const paper = readPaper(u.svg, readStockGoals());
     if (!paper) {
       if (!u.box.hidden) {
         u.box.hidden = true;
@@ -2266,7 +2267,7 @@ export function mountChartCast(
     );
     if (sulked) {
       beforeLeader = '';
-      const name = lineName(next),
+      const name = nameOf(u, next),
         runs = runsOn(u, next);
       lost(
         u,
@@ -2354,7 +2355,7 @@ export function mountChartCast(
         new CustomEvent('sp-live-news', {
           detail: {
             headline: m,
-            leader: next.replaceAll('_', ' · '),
+            leader: next && nameOf(u, next),
           },
         }),
       );
@@ -2368,15 +2369,13 @@ export function mountChartCast(
           if (!onScreen(u) || u.acting || !u.data) return;
           if (location.pathname.includes('historical')) {
             const d = u.data.dots.toSorted((a, b) => (a.date ?? a.x) - (b.date ?? b.x))[0];
+            const who = d?.hw && nameOf(u, d.series);
             if (d)
               guest(
                 u,
                 'member-berries',
                 d,
-                cn(
-                  `’Member ${d.hw.toUpperCase() || 'this run'}?`,
-                  `记得${d.hw.toUpperCase() || '这次跑分'}吗？`,
-                ),
+                cn(`’Member ${who || 'this run'}?`, `记得${who || '这次跑分'}吗？`),
               );
           } else if (document.documentElement.lang.startsWith('zh') || u.chartIndex > 0) {
             canada(u);
@@ -2608,17 +2607,22 @@ export function mountChartCast(
     for (const { body } of u.kids.values()) delete body.dataset.near;
     for (const g of u.guests) delete g.dataset.near;
   }
-  /** What resting on, or tapping, a plotted run sets off: the low and high points, the leader, the data and plot moments. */
+  /** What resting on, or tapping, a plotted run sets off: the worst and best points (by the chart's goals), the leader, the data and plot moments. */
   function pointMoments(u: Unit, d: Dot) {
-    const low = u.data!.dots.reduce((q, v) => (v.y > q.y ? v : q), d);
-    if (Math.hypot(low.x - d.x, low.y - d.y) < 3) {
-      guest(u, 'mr-hankey', low, cn('Howdy ho!', '嗨哟！'));
+    const goal = u.data!.goal;
+    const worst = goal ? (worstOnScreen(u.data!.dots, goal) ?? d) : null;
+    if (worst && Math.hypot(worst.x - d.x, worst.y - d.y) < 3) {
+      guest(u, 'mr-hankey', worst, cn('Howdy ho!', '嗨哟！'));
       voice('howdy');
       return;
     }
-    const peak = u.data!.dots.reduce((q, v) => (v.y < q.y ? v : q), d);
-    if (Math.hypot(peak.x - d.x, peak.y - d.y) < 3 && Date.now() - (u.timmyAt ?? 0) > 12000) {
-      // The highest point can also be the widest one: Timmy rolls first, then Cartman owns up to being big-boned.
+    const peak = goal ? (bestOnScreen(u.data!.dots, goal) ?? d) : null;
+    if (
+      peak &&
+      Math.hypot(peak.x - d.x, peak.y - d.y) < 3 &&
+      Date.now() - (u.timmyAt ?? 0) > 12000
+    ) {
+      // The best point can also be the widest one: Timmy rolls first, then Cartman owns up to being big-boned.
       rollTimmy(u, d);
       bonedAfterTimmy(u, d);
       return;
@@ -2629,7 +2633,7 @@ export function mountChartCast(
     else if (dataMoment(u, d) || plotMoment(u, d)) return;
     if (d.series === u.leader && Date.now() - (u.hateAt ?? 0) > 20000) {
       u.hateAt = Date.now();
-      const n = lineName(d.series),
+      const n = nameOf(u, d.series),
         runs = runsOn(u, d.series);
       cartmanSays(
         u,
@@ -2672,7 +2676,7 @@ export function mountChartCast(
         );
     }
     for (const g of u.guests) {
-      if (g.dataset.spSighting) {
+      if (g.dataset.spSighting !== undefined) {
         const r = g.getBoundingClientRect();
         g.toggleAttribute(
           'data-near',
@@ -2844,7 +2848,8 @@ export function mountChartCast(
       crowd(u);
       beforeLeader = u.leader;
       beforeTitle = u.model;
-      const ranked = u.data ? seriesRanks(plotRuns(u.svg, u.data, true)) : [];
+      const leader = u.leader,
+        ranked = u.data?.goal ? seriesRanks(plotRuns(u.svg, u.data), u.data.goal) : [];
       const old = u.kids.get('kenny')?.seat,
         // Every series the legend has on, from the data (a hover on one row dims the others, it does not drop them).
         list: { id: string; trail: XY[] }[] = u.data?.facts ?? u.data?.lines ?? [],
@@ -2875,30 +2880,40 @@ export function mountChartCast(
             later(() => butterRank(u, ranked), 1500);
           const gone = before.filter((g) => !checked.some((c) => owns(c.id, g.id)));
           const shut = gone.find((g) => owns(legend.id, g.id)) ?? gone[0];
-          if (shut && (counts.get(shut.id) ?? 0) > 0)
+          if (shut && (counts.get(shut.id) ?? 0) > 0) {
+            // Randy speaks a beat later: by then the entry may be back on, and his count would be stale.
+            const stillOff = () =>
+              !u.data?.on?.has(shut.id) &&
+              ![
+                ...document.querySelectorAll<HTMLInputElement>(
+                  '[data-testid="chart-legend"] input[type=checkbox]:checked',
+                ),
+              ].some((c) => owns(c.id, shut.id));
             whenFree(
               u,
-              () => randyFoul(u, shut.origin, lineName(shut.id), counts.get(shut.id) ?? 0),
+              () =>
+                randyFoul(u, shut.origin, nameOf(u, shut.id), counts.get(shut.id) ?? 0, stillOff),
               1500,
             );
+          }
           if (!old) return;
           const victim = gone.find((g) => g.id === old.series);
           const removed = victim ?? gone.find((g) => owns(legend.id, g.id)) ?? gone[0];
           if (!removed) return;
           const t0 = Date.now() - 100;
-          if (!victim && list.length > 1 && removed.id === list[0]?.id) {
+          if (!victim && list.length > 1 && removed.id === leader) {
             // The leader itself was switched off: the new leader strikes Kenny once the plot redraws.
             later(
               () => {
                 if ((u.leaderAt ?? 0) < t0 && !u.acting && !u.dead)
-                  incident(u, 'label', removed.origin, removed.id.split('_')[0], old);
+                  incident(u, 'label', removed.origin, nameOf(u, removed.id), old);
               },
               2600,
               u,
             );
             return;
           }
-          incident(u, victim ? 'drop' : 'label', removed.origin, removed.id.split('_')[0], old);
+          incident(u, victim ? 'drop' : 'label', removed.origin, nameOf(u, removed.id), old);
         },
         48,
         u,
@@ -3014,7 +3029,7 @@ export function mountChartCast(
         return;
       }
       u.zoomWait = false;
-      const now = readPaper(u.svg);
+      const now = readPaper(u.svg, readStockGoals());
       if (
         !now ||
         now.lines.length === 0 ||
@@ -3026,7 +3041,7 @@ export function mountChartCast(
         else if (!squeeze) rest(u, true);
         return;
       }
-      const out = `${lineName(k.series)} ${cn('is out of', '已超出')} ${range}`;
+      const out = `${nameOf(u, k.series)} ${cn('is out of', '已超出')} ${range}`;
       if (incident(u, 'zoom', { x: k.foot.x, y: 0 }, undefined, k, undefined, out))
         cartmanSays(u, 'damn', out, 7000);
       else rest(u, true);
@@ -3150,8 +3165,8 @@ export function mountChartCast(
           )
             (u.moments ??= {}).tail = Date.now();
         }
-        const peak = u.data.dots.reduce((q, v) => (v.y < q.y ? v : q), d);
-        if (Math.hypot(peak.x - d.x, peak.y - d.y) < 3)
+        const peak = u.data.goal && bestOnScreen(u.data.dots, u.data.goal);
+        if (peak && Math.hypot(peak.x - d.x, peak.y - d.y) < 3)
           later(
             () => {
               if (u.picked !== d) return;
@@ -3323,7 +3338,7 @@ export function mountChartCast(
           : null;
         const label =
           (tag?.textContent ?? '').trim().replaceAll(/\s+/g, ' ') ||
-          lineName(on[0]?.id.replace(/^checkbox-/, '') ?? '');
+          nameOf(u, on[0]?.id.replace(/^checkbox-/, '') ?? '');
         const shown = guest(
           u,
           lead,
@@ -3495,7 +3510,6 @@ export function mountChartCast(
     stage.append(img('kenny'), sign, rats);
     wrap.append(stage, note);
     eyebrow.after(wrap);
-    eyebrow.dataset.spScene = '';
     const phase = (name: string, ms: number) =>
       later(() => {
         if (wrap.isConnected) wrap.dataset.phase = name;
@@ -3674,8 +3688,5 @@ export function mountChartCast(
     for (const t of timers.keys()) cancel(t);
     emptyRandy?.remove();
     document.querySelectorAll('.sp-empty-cast-line,.sp-lost-kenny').forEach((n) => n.remove());
-    document
-      .querySelectorAll<HTMLElement>('[data-sp-scene]')
-      .forEach((n) => delete n.dataset.spScene);
   };
 }

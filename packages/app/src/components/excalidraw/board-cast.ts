@@ -1,3 +1,4 @@
+import type { StockGoals } from '@/components/effects/chart-goals';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 import type { BoardAudio, Cue } from './board-audio';
@@ -10,6 +11,7 @@ import {
   type RichPoint,
   type SetPieceController,
 } from './board-canvas-setpieces';
+import { bestRun, boardFrontier, readBoardGoals } from './board-goals';
 import { publishOnionChartContext } from './excalidraw-onion-store';
 
 const chartSelector = [
@@ -46,6 +48,7 @@ interface Stage {
   arrows: SVGPathElement[];
   points: RichPoint[];
   frontier: RichPoint[];
+  goals: StockGoals | null;
   seriesTracks: RichPoint[][];
   cachedLineLabelRects: Rect[];
   cachedSamplePool: { x: number; y: number; nearest: RichPoint }[];
@@ -67,7 +70,6 @@ interface Stage {
   rail: HTMLElement;
   railNotes: HTMLElement[];
   dock?: HTMLDivElement;
-  dockHost?: HTMLElement;
   recoveryStartedAt?: number;
   setPieces?: SetPieceController;
   box?: Bounds;
@@ -110,16 +112,6 @@ function yMetricLabelOf(svg: SVGSVGElement): string {
     document.querySelector('[data-testid="yaxis-metric-selector"]')?.textContent?.trim() ||
     svg.querySelector('.y-axis-label')?.textContent?.trim() ||
     ''
-  );
-}
-
-function isLowerBetterYMetric(yLabel: string): boolean {
-  if (!yLabel) return false;
-  if (/tokens\s+per|tok\/\$|throughput|interactivity|每\s*1\s*美元|吞吐|交互/i.test(yLabel)) {
-    return false;
-  }
-  return /(?:cost|price|\$\s*\/|per\s+million.*\$|ttft|tpot|itl|latency|e2el|time\s+to|成本|价格|延迟|耗时|首\s*token)/i.test(
-    yLabel,
   );
 }
 
@@ -207,63 +199,12 @@ function findAfterChartAndLegendAnchor(host: HTMLElement): Element {
   return host;
 }
 
-const KNOWN_X_FIELDS = [
-  'median_intvty',
-  'mean_intvty',
-  'p75_intvty',
-  'p90_intvty',
-  'p95_intvty',
-  'p99_intvty',
-  'median_tpot',
-  'mean_tpot',
-  'p90_tpot',
-  'p99_tpot',
-  'median_ttft',
-  'mean_ttft',
-  'p90_ttft',
-  'p99_ttft',
-  'median_e2el',
-  'mean_e2el',
-  'p90_e2el',
-  'p99_e2el',
-  'conc',
-  'tput_per_gpu',
-  'output_tput_per_gpu',
-  'input_tput_per_gpu',
-] as const;
-
-const KNOWN_Y_METRICS = [
-  'tpPerGpu',
-  'tokensPerDollarH',
-  'tokensPerDollarR',
-  'tokensPerDollarUser',
-  'outputTokensPerDollarH',
-  'outputTokensPerDollarR',
-  'inputTokensPerDollarH',
-  'inputTokensPerDollarR',
-  'costh',
-  'costr',
-  'costUser',
-  'costhOutput',
-  'costrOutput',
-  'costhi',
-  'costri',
-  'tpPerMw',
-  'outputTputPerGpu',
-  'inputTputPerGpu',
-  'outputTputPerMw',
-  'inputTputPerMw',
-  'jTotal',
-  'jOutput',
-  'jInput',
-  'tokenRevenuePerGpuHour',
-  'powerUser',
-  'measuredAvgPower',
-  'measuredP75Power',
-  'measuredP90Power',
-] as const;
-
 function syncOnionContextFromChart(svg: SVGSVGElement, scope: ParentNode) {
+  const goals = readBoardGoals(svg);
+  if (!goals) {
+    publishOnionChartContext(null);
+    return;
+  }
   const raw = svg.querySelector<CanvasPointLayerElement>('.canvas-point-layer')?.scatterPoints?.();
   if (!Array.isArray(raw) || raw.length === 0) return;
   const sampleDatum = (raw.find((p) => p.opacity > 0.05 && p.interactive !== false)?.datum ??
@@ -315,34 +256,6 @@ function syncOnionContextFromChart(svg: SVGSVGElement, scope: ParentNode) {
       }
     }
   }
-  let xField = 'median_intvty';
-  const rawX = typeof sampleDatum?.x === 'number' ? sampleDatum.x : NaN;
-  if (Number.isFinite(rawX)) {
-    for (const key of KNOWN_X_FIELDS) {
-      const val = sampleDatum?.[key];
-      if (
-        typeof val === 'number' &&
-        Math.abs(val - rawX) <= Math.max(1e-6, Math.abs(rawX) * 1e-6)
-      ) {
-        xField = key;
-        break;
-      }
-    }
-  }
-  let yMetricKey = 'tpPerGpu';
-  const rawY = typeof sampleDatum?.y === 'number' ? sampleDatum.y : NaN;
-  if (Number.isFinite(rawY)) {
-    for (const key of KNOWN_Y_METRICS) {
-      const box = sampleDatum?.[key] as { y?: number } | undefined;
-      if (
-        typeof box?.y === 'number' &&
-        Math.abs(box.y - rawY) <= Math.max(1e-6, Math.abs(rawY) * 1e-6)
-      ) {
-        yMetricKey = key;
-        break;
-      }
-    }
-  }
   const prevBtn =
     scope.querySelector<HTMLElement>(
       '[aria-label="Previous available date"], [aria-label="上一个可用日期"]',
@@ -362,11 +275,12 @@ function syncOnionContextFromChart(svg: SVGSVGElement, scope: ParentNode) {
     osl,
     benchmarkType,
     precisions: [...precSet].sort(),
-    xField,
-    yMetricKey,
+    xField: goals.xField,
+    yMetricKey: goals.yKey.replace(/^y_/, ''),
     datePickerText,
     urlRunDate,
     uniformSliceDate,
+    transformKey: ['g_tco', 'g_chips', 'i_tokens'].map((key) => params.get(key) ?? '').join('|'),
   });
 }
 
@@ -584,68 +498,30 @@ function read(svg: SVGSVGElement, bounds: Bounds): RichPoint[] {
   return inBounds;
 }
 
-function frontierOf(points: RichPoint[], lowerIsBetterY = false) {
-  if (
-    points.length > 0 &&
-    points.every(
-      (p) =>
-        p.rawX !== undefined &&
-        Number.isFinite(p.rawX) &&
-        p.rawY !== undefined &&
-        Number.isFinite(p.rawY),
-    )
-  ) {
-    if (lowerIsBetterY) {
-      let bestY = Infinity;
-      return [...points]
-        .sort((a, b) => b.rawX! - a.rawX! || a.rawY! - b.rawY!)
-        .filter((p) => {
-          if (p.rawY! >= bestY) return false;
-          bestY = p.rawY!;
-          return true;
-        })
-        .toReversed();
-    }
-    let bestY = -Infinity;
-    return [...points]
-      .sort((a, b) => b.rawX! - a.rawX! || b.rawY! - a.rawY!)
-      .filter((p) => {
-        if (p.rawY! <= bestY) return false;
-        bestY = p.rawY!;
-        return true;
-      })
-      .toReversed();
-  }
-  if (lowerIsBetterY) {
-    let bottom = -Infinity;
-    return [...points]
-      .sort((a, b) => b.x - a.x || b.y - a.y)
-      .filter(({ y }) => {
-        if (y <= bottom + 1) return false;
-        bottom = y;
-        return true;
-      })
-      .toReversed();
-  }
-  let top = Infinity;
-  return [...points]
-    .sort((a, b) => b.x - a.x || a.y - b.y)
-    .filter(({ y }) => {
-      if (y >= top - 1) return false;
-      top = y;
-      return true;
-    })
-    .toReversed();
-}
-
-function pickBestYPoint(points: RichPoint[], lowerIsBetterY: boolean): RichPoint | undefined {
-  return points.reduce<RichPoint | undefined>((best, p) => {
-    if (!best) return p;
-    if (p.rawY !== undefined && best.rawY !== undefined) {
-      return lowerIsBetterY ? (p.rawY < best.rawY ? p : best) : p.rawY > best.rawY ? p : best;
-    }
-    return lowerIsBetterY ? (p.y > best.y ? p : best) : p.y < best.y ? p : best;
-  }, undefined);
+/**
+ * Where the cast stands. With stock goals, `highest` is the best run and the knee sits on the stock
+ * frontier. Without goals nothing is ranked, so the topmost run only places the cast and no caption
+ * may call it a leader.
+ */
+function castLandmarks(
+  points: RichPoint[],
+  frontier: RichPoint[],
+  goals: StockGoals | null,
+  fallback: RichPoint,
+) {
+  const highest = bestRun(points, goals ?? { maximizeY: true }) ?? fallback;
+  const widest =
+    points.reduce<RichPoint | undefined>((max, p) => (!max || p.x > max.x ? p : max), undefined) ??
+    fallback;
+  const first = frontier[0];
+  const last = frontier.at(-1);
+  const knee =
+    first && last && frontier.length > 2
+      ? frontier
+          .slice(1, -1)
+          .reduce((best, curr) => (bend(curr, first, last) > bend(best, first, last) ? curr : best))
+      : (first ?? fallback);
+  return { highest, widest, knee };
 }
 
 function dist(a: { x: number; y: number }, b: { x: number; y: number }) {
@@ -1386,6 +1262,7 @@ export function mountBoardCast(audio: BoardAudio) {
       arrows,
       points: [],
       frontier: [],
+      goals: null,
       seriesTracks: [],
       cachedLineLabelRects: [],
       cachedSamplePool: [],
@@ -1476,13 +1353,8 @@ export function mountBoardCast(audio: BoardAudio) {
     stage.dock = dock;
     if (host.closest('figure')) {
       const anchor = findAfterChartAndLegendAnchor(host);
-      const dockParent = anchor.parentElement ?? host;
-      dockParent.dataset.excalidrawDockMounted = dockVariant;
-      stage.dockHost = dockParent;
       anchor.after(dock);
     } else {
-      host.dataset.excalidrawDockMounted = dockVariant;
-      stage.dockHost = host;
       host.append(dock);
     }
 
@@ -1841,22 +1713,12 @@ export function mountBoardCast(audio: BoardAudio) {
     const width = box.right - box.left;
     const height = box.bottom - box.top;
     const centre = makeSyntheticPoint(box.left + width / 2, box.top + height / 2);
-    const lowerBetter = isLowerBetterYMetric(stage.metric.split(' · ')[0] || '');
-    const highest = pickBestYPoint(points, lowerBetter) ?? points[0] ?? centre;
-    const widest = frontier.at(-1) ?? points.at(-1) ?? highest;
+    const { highest, widest, knee } = castLandmarks(points, frontier, stage.goals, centre);
     const newest =
       points.reduce<RichPoint | undefined>(
         (max, p) => (Number.isFinite(p.date) && (!max || p.date! > max.date!) ? p : max),
         undefined,
       ) ?? widest;
-    const knee =
-      frontier.length > 2
-        ? frontier
-            .slice(1, -1)
-            .reduce((best, curr) =>
-              bend(curr, highest, widest) > bend(best, highest, widest) ? curr : best,
-            )
-        : (frontier[0] ?? highest);
 
     const trackA = stage.seriesTracks[0]!;
     const trackB = stage.seriesTracks[1] ?? trackA;
@@ -1934,7 +1796,6 @@ export function mountBoardCast(audio: BoardAudio) {
             y: Math.min(oldFoot.y, newFoot.y) - 18,
           };
           trace(stage, [oldFoot, mid, newFoot], 'excalidraw-cast-hop-arrow', 2800);
-          stage.layer.dataset.lastCastHop = `${prevSeries}->${placed.anchor.hwKey}`;
         }
       }
       stage.actorSeriesKey[i] = placed.anchor.hwKey;
@@ -2242,8 +2103,8 @@ export function mountBoardCast(audio: BoardAudio) {
       return;
     }
     const yLabel = yMetricLabelOf(svg);
-    const lowerIsBetterY = isLowerBetterYMetric(yLabel);
-    const frontier = frontierOf(points, lowerIsBetterY);
+    const goals = readBoardGoals(svg);
+    const frontier = goals ? boardFrontier(points, goals) : [];
     const metric = metrics(svg);
     const legend = readLegendSignature(scope);
     const canvasSig = readCanvasSettleSig(svg, box);
@@ -2281,37 +2142,25 @@ export function mountBoardCast(audio: BoardAudio) {
       return;
 
     const centre = makeSyntheticPoint(box.left + width / 2, box.top + height / 2);
-    const edge = (rx: number, ry: number): RichPoint =>
-      makeSyntheticPoint(box.left + width * rx, box.top + height * ry);
-
-    const highest =
-      pickBestYPoint(points, lowerIsBetterY) ?? edge(0.35, lowerIsBetterY ? 0.92 : 0.05);
-    const widest = frontier.at(-1) ?? edge(0.95, 0.68);
+    const { highest, widest, knee } = castLandmarks(points, frontier, goals, centre);
     const newest = points.reduce<RichPoint | undefined>(
       (max, p) => (Number.isFinite(p.date) && (!max || p.date! > max.date!) ? p : max),
       undefined,
     );
-    const knee =
-      frontier.length > 2
-        ? frontier
-            .slice(1, -1)
-            .reduce((best, curr) =>
-              bend(curr, highest, widest) > bend(best, highest, widest) ? curr : best,
-            )
-        : (frontier[0] ?? centre);
 
     const newestTag = newest?.dateStr
       ? lang(`Newest ${newest.dateStr}`, `最新 ${newest.dateStr}`)
       : newest
         ? lang('Newest', '最新')
         : lang('Far edge', '最右观测');
-    const leaderRoleTag = lowerIsBetterY
-      ? lang('Leader (lowest)', '最优最低')
-      : lang('Leader', '最高观测');
+    const leaderRoleTag = goals?.maximizeY
+      ? lang('Leader', '最高观测')
+      : lang('Leader (lowest)', '最优最低');
+    // Without stock goals there is no frontier or leader to name, so those two stickies stay empty.
     const stickyEntries: [string, boolean][] = [
-      [formatStickyText(lang('Frontier knee', '前沿拐点'), knee), false],
+      [goals ? formatStickyText(lang('Frontier knee', '前沿拐点'), knee) : '', false],
       [formatStickyText(lang('Furthest right', '最右观测'), widest), false],
-      [formatStickyText('Arch_Reviewer', highest, leaderRoleTag), true],
+      [goals ? formatStickyText('Arch_Reviewer', highest, leaderRoleTag) : '', true],
       [formatStickyText('GPU_Planner', newest ?? widest, newestTag), true],
     ];
     stickyEntries.forEach(([txt, hasDetail], i) => {
@@ -2388,15 +2237,16 @@ export function mountBoardCast(audio: BoardAudio) {
     stage.frontier = frontier;
     stage.cachedSamplePool = buildTrackSamplePool(stage);
     stage.lastCanvasSig = canvasSig;
+    stage.goals = goals;
     stage.rail.hidden = false;
     stage.railNotes.forEach((card, i) => {
       const item = stage.notes[i]!;
-      card.hidden = false;
+      card.hidden = !item.title;
       if (card.textContent !== item.title) card.textContent = item.title;
     });
 
     if (svg.matches(primaryCanvasChartSelector)) {
-      renderMermaidSketch(stage, stage.pin ?? knee, Boolean(stage.pin));
+      renderMermaidSketch(stage, stage.pin ?? (goals ? knee : undefined), Boolean(stage.pin));
     }
 
     const params = new URLSearchParams(location.search);
@@ -2434,35 +2284,39 @@ export function mountBoardCast(audio: BoardAudio) {
     );
 
     const recentUndo = performance.now() - lastUndoAt < 1800;
-    // Snapshot previous frontier / run-date BEFORE updateScene replaces scene!
-    if (stage.ready && dateChanged) {
-      stage.setPieces?.snapshotOnionSheet(stage.dateSig);
-    }
-    if (stage.ready && legendChanged && !recentUndo) {
-      stage.setPieces?.snapshotGhost(lang('Prev frontier', '先前前沿'), false);
-    } else if (stage.ready && metricChanged) {
-      stage.setPieces?.snapshotGhost(stage.metric.split(' · ')[0] || 'Prev', true);
-    }
-
     const sceneChanged = !stage.ready || scene !== stage.scene;
-    stage.setPieces?.updateScene(
-      {
-        width,
-        height,
-        left: box.left,
-        top: box.top,
-        points,
-        frontier,
-        knee,
-        highest,
-        widest,
-        newest,
-        obstacles,
-        lowerIsBetterY,
-        yMetricLabel: yLabel,
-      },
-      sceneChanged,
-    );
+    if (goals) {
+      // Snapshot previous frontier / run-date BEFORE updateScene replaces scene!
+      if (stage.ready && dateChanged) {
+        stage.setPieces?.snapshotOnionSheet(stage.dateSig);
+      }
+      if (stage.ready && legendChanged && !recentUndo) {
+        stage.setPieces?.snapshotGhost(lang('Prev frontier', '先前前沿'), false);
+      } else if (stage.ready && metricChanged) {
+        stage.setPieces?.snapshotGhost(stage.metric.split(' · ')[0] || 'Prev', true);
+      }
+      stage.setPieces?.updateScene(
+        {
+          width,
+          height,
+          left: box.left,
+          top: box.top,
+          points,
+          frontier,
+          knee,
+          highest,
+          widest,
+          newest,
+          obstacles,
+          goals,
+          yMetricLabel: yLabel,
+        },
+        sceneChanged,
+      );
+    } else {
+      // The set pieces rank runs and name the frontier, which needs the stock goals.
+      stage.setPieces?.clearScene();
+    }
     stage.setPieces?.syncPhoneJumpPosition(svg);
 
     repositionCastClearOfOverlays(stage);
@@ -3095,9 +2949,6 @@ export function mountBoardCast(audio: BoardAudio) {
     stage.mermaid.remove();
     stage.rail.remove();
     stage.dock?.remove();
-    if (stage.dockHost) {
-      delete stage.dockHost.dataset.excalidrawDockMounted;
-    }
     stage.host.classList.remove('excalidraw-cast-host');
     stages.delete(stage.svg);
   }
@@ -4017,8 +3868,5 @@ export function mountBoardCast(audio: BoardAudio) {
         '.excalidraw-live-cast, .excalidraw-stage-dock, .excalidraw-cast-toast, .excalidraw-cast-caption, .excalidraw-cast-pipeline, .excalidraw-mermaid-sketch, .excalidraw-cast-note-rail, .excalidraw-plot-island, .excalidraw-t2d-bar, .excalidraw-phone-jump-bar, .excalidraw-review-thread, .excalidraw-empty-review',
       )
       .forEach((el) => el.remove());
-    document.querySelectorAll<HTMLElement>('[data-excalidraw-dock-mounted]').forEach((el) => {
-      delete el.dataset.excalidrawDockMounted;
-    });
   };
 }

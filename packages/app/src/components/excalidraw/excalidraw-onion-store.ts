@@ -9,6 +9,8 @@ export interface OnionChartContext {
   datePickerText: string;
   urlRunDate: string;
   uniformSliceDate: string;
+  /** The address-bar settings the onion rebuild reads, so a change to them rebuilds it. */
+  transformKey: string;
 }
 
 export interface OnionConfigPoint {
@@ -20,7 +22,6 @@ export interface OnionConfigPoint {
   rawX: number;
   rawY: number;
   actualDate: string;
-  label: string;
 }
 
 export interface OnionStockSnapshot {
@@ -68,7 +69,8 @@ export function publishOnionChartContext(next: OnionChartContext | null) {
     currentContext.yMetricKey === next.yMetricKey &&
     currentContext.datePickerText === next.datePickerText &&
     currentContext.urlRunDate === next.urlRunDate &&
-    currentContext.uniformSliceDate === next.uniformSliceDate
+    currentContext.uniformSliceDate === next.uniformSliceDate &&
+    currentContext.transformKey === next.transformKey
   ) {
     return;
   }
@@ -102,4 +104,39 @@ export function subscribeOnionStockSnapshot(listener: () => void): () => void {
   return () => {
     snapshotListeners.delete(listener);
   };
+}
+
+// The onion bridge fetches run history, so it mounts only while the onion skin tool is on.
+let onionToolActive = false;
+const toolListeners = new Set<() => void>();
+
+export function setOnionToolActive(active: boolean) {
+  if (onionToolActive === active) return;
+  onionToolActive = active;
+  for (const listener of toolListeners) listener();
+}
+
+export function isOnionToolActive(): boolean {
+  return onionToolActive;
+}
+
+export function subscribeOnionToolActive(listener: () => void): () => void {
+  toolListeners.add(listener);
+  return () => {
+    toolListeners.delete(listener);
+  };
+}
+
+/**
+ * Whether a run rebuilt from history carries the same x and y the chart plots for it. The rebuild
+ * follows stock's transform with the settings in the address bar, but page-only inputs such as
+ * custom costs change the plotted values without leaving a trace there.
+ */
+export function matchesPlotted(entry: OnionConfigPoint, plottedX: number, plottedY: number) {
+  return sameValue(entry.rawX, plottedX) && sameValue(entry.rawY, plottedY);
+}
+
+/** Equal up to float noise from summing the same inputs in a different order. */
+function sameValue(rebuilt: number, plotted: number) {
+  return Math.abs(rebuilt - plotted) <= Math.max(1e-9, Math.abs(plotted) * 1e-6);
 }

@@ -28,7 +28,7 @@ export function seatSceneLabel(
   // The notice and this reading's actual target are hard exclusions, not
   // negotiable costs when the rest of the cast crowds the grid.
   const protectedBoxes = [...boxes];
-  for (const other of layer.querySelectorAll<HTMLElement>('[data-sp-number]')) {
+  for (const other of layer.querySelectorAll<HTMLElement>('[data-simpsons-number]')) {
     if (other !== tag && other.offsetWidth && other.offsetHeight) rect(other);
   }
   for (const card of layer.querySelectorAll(
@@ -158,7 +158,7 @@ export function seatSceneLabel(
       }
     }
   tag.style.transform = `translate(${best.x}px,${best.y}px)`;
-  tag.dataset.spNumber = '';
+  tag.dataset.simpsonsNumber = '';
   window.dispatchEvent(new Event('sp-number-seat'));
   const label = { ...best, w, h };
   for (const rider of riders) sideRide(rider, plot, label, boxes, held);

@@ -14,7 +14,12 @@ import { BoardLibrary } from './board-library';
 import { type BoardStamp, readBoardStamp, SAVE_EVENT } from './board-stamp';
 import { readStamps, stampNames, type Stamp } from './board-collection';
 import { ExcalidrawThemeBanner } from './excalidraw-decorations';
-import { getOnionChartContext, subscribeOnionChartContext } from './excalidraw-onion-store';
+import {
+  getOnionChartContext,
+  isOnionToolActive,
+  subscribeOnionChartContext,
+  subscribeOnionToolActive,
+} from './excalidraw-onion-store';
 
 // Keep this as a separate loader so Next does not emit a preload for the game
 // when the theme or the desk is opened. Relay calls it only when rendered.
@@ -47,6 +52,11 @@ export default function ExcalidrawThemeRoot() {
   const hasOnionContext = useSyncExternalStore(
     subscribeOnionChartContext,
     () => Boolean(getOnionChartContext()),
+    () => false,
+  );
+  const onionToolActive = useSyncExternalStore(
+    subscribeOnionToolActive,
+    isOnionToolActive,
     () => false,
   );
   const t = (en: string, cn: string) => (zh ? cn : en);
@@ -148,7 +158,6 @@ export default function ExcalidrawThemeRoot() {
     window.addEventListener('pointerover', enter, { passive: true });
     window.addEventListener('keydown', key);
     document.addEventListener('visibilitychange', audio.sync);
-    document.documentElement.dataset.excalidrawReady = 'true';
     let cleanCharts: (() => void) | undefined;
     let cleanInk: (() => void) | undefined;
     let cleanCast: (() => void) | undefined;
@@ -160,7 +169,6 @@ export default function ExcalidrawThemeRoot() {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
       delete document.documentElement.dataset.excalidrawSyncBatch;
-      delete document.documentElement.dataset.excalidrawReady;
       delete document.documentElement.dataset.excalidrawPaper;
       window.removeEventListener(SAVE_EVENT, onSave);
       window.removeEventListener('excalidraw:relay-save', refreshSave);
@@ -279,10 +287,7 @@ export default function ExcalidrawThemeRoot() {
 
   return (
     <>
-      {hasOnionContext &&
-        (/\/(?:infx|compare|models)(?:\/|$)/.test(pathname) || pathname.includes('inference')) && (
-          <OnionBridge />
-        )}
+      {hasOnionContext && onionToolActive && <OnionBridge />}
       <ThemeHeaderToggles>{controls}</ThemeHeaderToggles>
       <ExcalidrawThemeBanner
         audio={audio}

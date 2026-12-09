@@ -1,4 +1,4 @@
-/* The two fonts the theme chrome is set in (SouthParkDisplay and SouthParkBody) are carried inside this sheet, copied from app/fonts/SouthPark-Display.woff2 and SouthPark-Body.woff2, so the chrome text is in its final font in the frame the sheet applies and does not wait on two more requests. */
+/* The two fonts the theme chrome is set in (SouthParkDisplay and SouthParkBody) are carried inside this sheet (sources in app/fonts/SOUTHPARK-FONTS.md), so the chrome text is in its final font in the frame the sheet applies and does not wait on two more requests. */
 @font-face {
   font-family: SouthParkKuaiLe;
   src: url('../../app/fonts/SouthPark-KuaiLe.woff2') format('woff2');
@@ -26,10 +26,7 @@
   font-weight: 400 500;
   font-display: swap;
 }
-.south-park body:not([data-sp-banner]) > .grow {
-  --sp-bump: 14px;
-}
-/* On a copy that shows the stock domain notice, the notice keeps the gap the header's bottom margin used to leave, so the notice stays put and the held space has nothing to give back for it. */
+/* On a copy that shows the stock domain notice, the notice keeps the gap the header's bottom margin used to leave. */
 .south-park[data-unofficial-domain]
   [data-testid='header']
   + [data-testid='unofficial-domain-notice'] {
@@ -39,8 +36,54 @@
 .south-park[data-unofficial-domain] [data-testid='unofficial-domain-notice'] ~ .sp-banner-wrap {
   margin-top: 5px;
 }
-.south-park[data-unofficial-domain] body:not([data-sp-banner]) > .grow {
-  --sp-bump: 14px;
+/* Between 640px and 799px the header has no room for the theme's two sound buttons beside the stock items (the page would scroll sideways), so they sit in the navigation menu, the slot the stock header already uses on phones. */
+@media (min-width: 640px) and (max-width: 799px) {
+  .south-park [data-testid='header'] .ml-auto > [data-theme-toggles] {
+    display: none;
+  }
+  .south-park [data-testid='header'] div [data-theme-toggles].border-t:not(:empty) {
+    display: flex;
+  }
+}
+/* With the two sound buttons beside them, the six stock header links do not fit in one row between 1120px and 1339px in English (up to 1179px in Chinese). In that band the links sit in the stock navigation menu, the same menu the header uses below 1120px, so each link stays whole and reachable. */
+@media (min-width: 1120px) and (max-width: 1339px) {
+  .south-park
+    [data-testid='header']:not(:has([data-testid='header-brand'][href='/zh']))
+    nav[data-analytics-placement='header_desktop'] {
+    display: none;
+  }
+  .south-park
+    [data-testid='header']:not(:has([data-testid='header-brand'][href='/zh']))
+    .ml-auto
+    > div:has(> [data-testid='mobile-menu-toggle']) {
+    display: block;
+  }
+}
+@media (min-width: 1120px) and (max-width: 1179px) {
+  .south-park
+    [data-testid='header']:has([data-testid='header-brand'][href='/zh'])
+    nav[data-analytics-placement='header_desktop'] {
+    display: none;
+  }
+  .south-park
+    [data-testid='header']:has([data-testid='header-brand'][href='/zh'])
+    .ml-auto
+    > div:has(> [data-testid='mobile-menu-toggle']) {
+    display: block;
+  }
+}
+/* The stock filled buttons set their label in the dark page text colour, which reads at 1.6 to 1 on the theme's dark green fill. The label takes the light on-primary colour instead, in every state but disabled. */
+.south-park :is(button, a).bg-primary.text-foreground:not(:disabled, [aria-disabled='true']) {
+  color: var(--primary-foreground);
+}
+@media (max-width: 700px) {
+  .south-park [data-testid='inference-chart-display'] figure > [data-slot='card'] {
+    padding: 10px;
+  }
+}
+.south-park [data-testid='chart-legend'] label > span.relative.inline-flex {
+  min-width: 19px;
+  justify-content: center;
 }
 /* The stock text (paragraphs, notices, tabs, headings) always stays in the stock face, so its line breaks are the same before and after the theme fonts arrive. The theme's own pieces take the theme body face once it is loaded (the root sets data-sp-font then). */
 .south-park[data-sp-font] body {
@@ -1311,6 +1354,9 @@
 }
 .south-park [data-testid='inferencex-wordmark'] {
   box-sizing: border-box;
+  width: 109px;
+  height: 48px;
+  white-space: nowrap;
   background: #eaf3db;
   border: 2px solid #fffbea;
   outline: 2px solid #184e40;
@@ -2064,25 +2110,7 @@ html[data-inferencex-embed] .south-park-scene {
     }
   }
 }
-.south-park .sp-loading-proof {
-  padding: 6px;
-  margin: 0 0 8px;
-  border: 1px dashed #736c52;
-  background: #f6efd8;
-  color: #324039;
-  font:
-    700 12px/1.4 SouthParkBody,
-    system-ui,
-    sans-serif;
-}
-.south-park .sp-loading-proof .sp-bus-loading {
-  height: 155px;
-}
-.south-park
-  :is(
-    .sp-bus-loading,
-    [data-testid='inference-chart-display'] [data-slot='skeleton'].w-full:last-child
-  ) {
+.south-park [data-testid='inference-chart-display'] [data-slot='skeleton'].w-full:last-child {
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -2092,10 +2120,8 @@ html[data-inferencex-embed] .south-park-scene {
   background: #d7e6dd url('/decorative/south-park/art/bus-stop.webp') center 65%/cover no-repeat;
 }
 .south-park
-  :is(
-    .sp-bus-loading,
-    [data-testid='inference-chart-display'] [data-slot='skeleton'].w-full:last-child
-  )::before {
+  [data-testid='inference-chart-display']
+  [data-slot='skeleton'].w-full:last-child::before {
   content: '';
   position: absolute;
   bottom: 12%;
@@ -2105,10 +2131,8 @@ html[data-inferencex-embed] .south-park-scene {
   background: url('/decorative/south-park/art/school-bus.webp') left bottom/contain no-repeat;
 }
 .south-park
-  :is(
-    .sp-bus-loading,
-    [data-testid='inference-chart-display'] [data-slot='skeleton'].w-full:last-child
-  )::after {
+  [data-testid='inference-chart-display']
+  [data-slot='skeleton'].w-full:last-child::after {
   content: 'Park County Dispatch / Loading chart';
   position: absolute;
   left: 8px;
@@ -2123,18 +2147,14 @@ html[data-inferencex-embed] .south-park-scene {
     sans-serif;
 }
 .south-park:lang(zh)
-  :is(
-    .sp-bus-loading,
-    [data-testid='inference-chart-display'] [data-slot='skeleton'].w-full:last-child
-  )::after {
+  [data-testid='inference-chart-display']
+  [data-slot='skeleton'].w-full:last-child::after {
   content: '南方公园县调度室 / 正在加载图表';
 }
 @media (prefers-reduced-motion: no-preference) {
   .south-park
-    :is(
-      .sp-bus-loading,
-      [data-testid='inference-chart-display'] [data-slot='skeleton'].w-full:last-child
-    )::before {
+    [data-testid='inference-chart-display']
+    [data-slot='skeleton'].w-full:last-child::before {
     animation: sp-bus-arrives 1.4s ease-out both;
   }
   @keyframes sp-bus-arrives {
@@ -2170,14 +2190,7 @@ html[data-inferencex-embed] .south-park-scene {
   }
 }
 @media (forced-colors: active) {
-  .south-park
-    :is(
-      .sp-wire-desk,
-      .sp-wire-note:not(:empty),
-      .sp-county-seal,
-      .sp-wire-flip,
-      .sp-loading-proof
-    ) {
+  .south-park :is(.sp-wire-desk, .sp-wire-note:not(:empty), .sp-county-seal, .sp-wire-flip) {
     background: Canvas;
     color: CanvasText;
     border: 1px solid CanvasText;

@@ -5,11 +5,14 @@ import {
   canvasPointLayerOf,
   CANVAS_POINT_LAYER_SELECTOR as LAYER,
 } from '@/lib/d3-chart/layers/canvas-point-registry';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ART } from './strings';
 import { outputUnit, ttftReading } from './stock-readings';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
+import { getHardwareConfig } from '@/lib/catalog/constants';
+import { getDisplayLabel } from '@/lib/shared/utils';
+import { scatterSeriesKey } from '@/components/inference/utils/point-identity';
+import type { InferenceData } from '@/components/inference/types';
 
 const wires = {
   hams: ['Steamed Hams', '蒸火腿', 'hams', '¡Ay, caramba!', '哎呀，天哪！', 'ay-caramba'],
@@ -72,6 +75,7 @@ interface Row {
   precision: string;
   hw?: string;
   hwKey?: string;
+  model?: string;
   output_tput_per_gpu?: number;
   median_ttft?: number;
   conc?: number;
@@ -109,7 +113,9 @@ function reading() {
     slow,
     batch,
     count: rows.length,
-    series: new Set(rows.map(({ p }) => p.datum.hwKey ?? p.datum.hw)).size,
+    // Count the series the stock legend and rooflines draw: hardware config and precision.
+    series: new Set(rows.map(({ p }) => scatterSeriesKey(p.datum as unknown as InferenceData)))
+      .size,
   };
 }
 export function SpringfieldDesk({
@@ -123,8 +129,7 @@ export function SpringfieldDesk({
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null),
     [card, setCard] = useState<{ id: Story; text: string } | null>(null);
-  const [index, setIndex] = useState<string[]>([]),
-    [hold, setHold] = useState(false);
+  const [index, setIndex] = useState<string[]>([]);
   const fire = useRef<(id: Story) => void>(() => {}),
     send = useRef(play),
     cooldown = useRef(new Map<string, number>());
@@ -155,7 +160,6 @@ export function SpringfieldDesk({
       seen = [];
     }
     setIndex(seen);
-    setHold(new URLSearchParams(location.search).get('sp_hold') === 'loading');
     const fireStory = (id: Story, passengers?: number) => {
       const now = Date.now(),
         row = wires[id];
@@ -167,7 +171,7 @@ export function SpringfieldDesk({
       const count = r.count.toLocaleString(zh ? 'zh' : 'en'),
         tps = formatHoverValue(p?.output_tput_per_gpu ?? 0),
         latency = ttftReading(slow?.median_ttft ?? 0);
-      const name = (p?.hw ?? p?.hwKey ?? 'GPU').toUpperCase();
+      const name = p ? getDisplayLabel(getHardwareConfig(p.hwKey ?? p.hw ?? '', p.model)) : 'GPU';
       const words: Record<Story, [string, string]> = {
         hams: [
           `Skinner’s order ticket: ${r.batch} concurrent requests. Steamed in one batch? Chalmers demands to see the kitchen.`,
@@ -190,12 +194,12 @@ export function SpringfieldDesk({
           `拉尔夫的车票：最多 ${r.batch} 个请求挤上车。“我有危险了。”紧急出口是数据表。`,
         ],
         hedge: [
-          `Homer backs away from the legend. ${r.series} chip families and ${count} samples are still on air.`,
-          `霍默从图例退进树篱。仍在播出：${r.series} 个芯片家族、${count} 个样本。`,
+          `Homer backs away from the legend. ${r.series} series and ${count} samples are still on air.`,
+          `霍默从图例退进树篱。仍在播出：${r.series} 个系列、${count} 个样本。`,
         ],
         slate: [
-          `Bart borrowed a frontier made of ${count} live samples. Principal Skinner wants the board back.`,
-          `巴特借走了由 ${count} 个实测样本组成的 Pareto 前沿。斯金纳校长要求归还滑板。`,
+          `Bart borrowed the board from a chart of ${count} live samples. Principal Skinner wants it back.`,
+          `巴特从 ${count} 个实测样本的图上借走了滑板。斯金纳校长要求归还。`,
         ],
         units: [
           `Lisa’s unit check: ${tps} ${outputUnit} is output throughput; ${latency} is first-token latency. They do not share an axis.`,
@@ -284,17 +288,9 @@ export function SpringfieldDesk({
     const pulse = () => {
       const f = document.querySelector<HTMLElement>('figure[data-testid="chart-figure"]');
       if (!f) return;
-      f.dataset.spTune = 'on';
-      const freeze = new URLSearchParams(location.search).get('sp_hold') === 'update';
-      if (freeze) f.dataset.spMidframe = '';
+      f.dataset.simpsonsTune = 'on';
       clearTimeout(update);
-      update = window.setTimeout(
-        () => {
-          delete f.dataset.spTune;
-          delete f.dataset.spMidframe;
-        },
-        freeze ? 2400 : 500,
-      );
+      update = window.setTimeout(() => delete f.dataset.simpsonsTune, 500);
     };
     const act = (ev: MouseEvent) => {
       if (!(ev.target instanceof Element)) return;
@@ -351,11 +347,8 @@ export function SpringfieldDesk({
       slot?.remove();
       setHost(null);
       setCard(null);
-      const target = document.querySelector<HTMLElement>('[data-sp-tune]');
-      if (target) {
-        delete target.dataset.spTune;
-        delete target.dataset.spMidframe;
-      }
+      const target = document.querySelector<HTMLElement>('[data-simpsons-tune]');
+      if (target) delete target.dataset.simpsonsTune;
     };
   }, [path, zh]);
   if (!host) return null;
@@ -389,12 +382,6 @@ export function SpringfieldDesk({
   const w = card && wires[card.id];
   return createPortal(
     <section className="sp-assignment-desk">
-      {hold && (
-        <div className="sp-standby-hold">
-          <small>{L('Signal hold · station preview', '信号定格 · 电台预览')}</small>
-          <Skeleton className="sp-held-skeleton" />
-        </div>
-      )}
       {card && w && (
         <article className="sp-wire-story" data-story={card.id} role="status">
           <div className="sp-wire-still">
@@ -440,7 +427,6 @@ export function SpringfieldDesk({
             <button
               key={id}
               type="button"
-              data-sp-film={id}
               onClick={() => {
                 document
                   .querySelector('figure svg[data-testid="d3-chart-svg"]')
@@ -455,12 +441,12 @@ export function SpringfieldDesk({
             </button>
           ))}
           {actions.map(([id, en, cn]) => (
-            <button key={id} type="button" data-sp-desk={id} onClick={() => fire.current(id)}>
+            <button key={id} type="button" onClick={() => fire.current(id)}>
               {L(en, cn)}
             </button>
           ))}
-          <button type="button" data-sp-desk="pin" onClick={pin}>
-            {L('Pin the leading sample', '固定领先样本')}
+          <button type="button" onClick={pin}>
+            {L('Pin the top-throughput sample', '固定吞吐最高的样本')}
           </button>
         </div>
         <details>
