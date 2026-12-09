@@ -76,7 +76,7 @@ export function readStreetScene(
       if (!high || !low || yValue(low)! <= 0) return null;
       const value = formatHoverValue(yValue(high)!);
       const ratio = formatHoverValue(yValue(high)! / yValue(low)!);
-      const name = seriesName(low.key);
+      const name = seriesName(low.key, low.datum);
       return {
         anchor: high,
         lines: zh
@@ -99,7 +99,7 @@ export function readStreetScene(
     case 'friedlander': {
       if (!high || !low || yValue(low)! <= 0) return null;
       const ratio = formatHoverValue(yValue(high)! / yValue(low)!);
-      const names = `${seriesName(high.key)} ${zh ? '对比' : 'vs'} ${seriesName(low.key)}`;
+      const names = `${seriesName(high.key, high.datum)} ${zh ? '对比' : 'vs'} ${seriesName(low.key, low.datum)}`;
       return {
         anchor: { x: left.x, y: high.y },
         lines: zh
@@ -154,8 +154,14 @@ export function readStreetScene(
       return {
         anchor: point,
         lines: zh
-          ? ['韦德找到了', `${seriesName(point.key)}，并发 ${datum(point).conc}，${value}。`]
-          : ['Wade found it', `conc ${datum(point).conc} on ${seriesName(point.key)}, ${value}.`],
+          ? [
+              '韦德找到了',
+              `${seriesName(point.key, point.datum)}，并发 ${datum(point).conc}，${value}。`,
+            ]
+          : [
+              'Wade found it',
+              `conc ${datum(point).conc} on ${seriesName(point.key, point.datum)}, ${value}.`,
+            ],
       };
     }
     case 'tracey': {

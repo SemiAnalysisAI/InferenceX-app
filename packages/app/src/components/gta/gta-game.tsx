@@ -207,8 +207,6 @@ type DebugWindow = Window & {
   render_game_to_text?: () => string;
   advanceTime?: (ms: number) => void;
   gta_state?: () => CityState;
-  gta_gfx?: () => CityRenderer['debug'] | undefined;
-  gta_gps?: () => { points: number; length: number; blocked: number } | null;
 };
 const KEYS: Record<string, keyof Controls> = {
   KeyW: 'forward',
@@ -430,27 +428,6 @@ export function GtaGame({
     const text = () =>
         state.current && world.current ? cityText(world.current, state.current) : '{}',
       get = () => state.current!,
-      gfx = () => handle?.debug,
-      // Dev check of the GPS line: its length and how many metres of it the car cannot drive.
-      gps = () => {
-        const w = world.current,
-          s = state.current;
-        if (!w || !s) return null;
-        const points = streetRoute(w, s.player, target(w, s));
-        let length = 0,
-          blocked = 0;
-        for (let i = 1; i < points.length; i++) {
-          const a = points[i - 1],
-            b = points[i],
-            d = distance(a, b);
-          for (let m = 0; m < d; m++) {
-            const f = m / d;
-            if (w.blocked({ x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f }, 1.15)) blocked++;
-          }
-          length += d;
-        }
-        return { points: points.length, length: Math.round(length), blocked };
-      },
       advance = (ms: number) => {
         if (!Number.isFinite(ms) || ms < 0 || !state.current || !world.current) return;
         manual.current = true;
@@ -463,8 +440,6 @@ export function GtaGame({
       debug.render_game_to_text = text;
       debug.advanceTime = advance;
       debug.gta_state = get;
-      debug.gta_gfx = gfx;
-      debug.gta_gps = gps;
     }
     return () => {
       ctrl.abort();
@@ -480,8 +455,6 @@ export function GtaGame({
       if (debug.render_game_to_text === text) delete debug.render_game_to_text;
       if (debug.advanceTime === advance) delete debug.advanceTime;
       if (debug.gta_state === get) delete debug.gta_state;
-      if (debug.gta_gfx === gfx) delete debug.gta_gfx;
-      if (debug.gta_gps === gps) delete debug.gta_gps;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);

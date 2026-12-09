@@ -24,16 +24,17 @@
  * are read on a slow scan and on chart events, never per animation frame. At rest nobody stands
  * on a marker or a line label, and anything within about 50 px of the pointer fades back.
  */
+import { bestByY, readStockGoals, type StockGoals } from '@/components/effects/chart-goals';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { CANVAS_POINT_LAYER_SELECTOR } from '@/lib/d3-chart/layers/canvas-point-registry';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
+import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
 
-import { GtaDock, axisTitles, pct } from './gta-dock';
-import { readPin, runName, type PinRead } from './gta-tow';
-import { chartFrontier, seriesName, visiblePoints } from './gta-frontier';
-import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
-import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+import { GtaDock, axisTitles } from './gta-dock';
+import { chartFrontier, precisionName, runName, seriesName, visiblePoints } from './gta-frontier';
+import { bestPoint, heatOf, leaderGain, pct, screenSigns, type LeaderBest } from './gta-goals';
 import { crossingChart, headerBottom } from './gta-lanes';
 import {
   emitGtaEffect,
@@ -44,8 +45,9 @@ import {
   type GtaCharacter,
 } from './gta-store';
 import type { GtaStrings } from './gta-strings';
+import { costMetricPick } from './gta-street-scenes';
+import { readPin, type PinRead } from './gta-tow';
 
-/** A street scene on its way or on the chart: it holds the plot from its click until it leaves. */
 /** Runs after the next frame has painted: the chart's own response to an input shows first. */
 function afterPaint(work: () => void) {
   window.requestAnimationFrame(() => window.setTimeout(work, 0));
@@ -116,10 +118,10 @@ const reads = (name: Cameo, height: number): number =>
   Math.max(height, Math.ceil(SPRITE_MIN / RATIO[name]));
 
 export interface GtaCastFacts {
-  /** Name of the leading series, as its key reads. */
-  lead: string;
-  /** Name of the trailing series. */
-  worst: string;
+  /** Name of the leading series by the stock chart's goals; null when the page has none. */
+  lead: string | null;
+  /** Name of the trailing series; null when the page has no goals. */
+  worst: string | null;
   series: number;
   points: number;
 }
@@ -191,8 +193,10 @@ interface Series {
   color: string;
   pts: Pt[];
   top: Pt;
-  /** Screen y of the series' best point, by the chart's reading of better. */
+  /** Screen y of the series' best point, by the stock chart's goals. */
   best?: number;
+  /** The series' best point by the stock chart's goals (its highest point without them). */
+  bestPt?: Pt;
   line: { x: number; y: number }[];
   /** Standing places of a bar: beside its end (or on its top), for a figure `w` wide. */
   feet?: (w: number) => { x: number; y: number }[];
@@ -266,8 +270,6 @@ let facts: GtaCastFacts | null = null;
 export function gtaCastFacts(): GtaCastFacts | null {
   return facts;
 }
-
-const pretty = (key: string): string => key.replaceAll(/[_-]+/gu, ' ').trim().toUpperCase();
 
 function isActive(): boolean {
   const root = document.documentElement;
@@ -369,8 +371,11 @@ const unit = (title: string): string =>
 /** Series names for a board: two, then how many more. */
 const seriesNames = (keys: readonly string[]): string =>
   keys.length > 2
-    ? `${keys.slice(0, 2).map(seriesName).join(', ')} +${keys.length - 2}`
-    : keys.map(seriesName).join(', ');
+    ? `${keys
+        .slice(0, 2)
+        .map((key) => seriesName(key))
+        .join(', ')} +${keys.length - 2}`
+    : keys.map((key) => seriesName(key)).join(', ');
 
 /** A chart control a visitor can change, and the figure who comes when its change redraws the
  * chart. */
@@ -392,6 +397,43 @@ const CONTROL_TRIGGERS: [string, Control][] = [
   ['#precision-select', 'precision'],
   ["[data-testid='gpu-multiselect']", 'chips'],
 ];
+
+/**
+ * The tracked control an option belongs to: the one whose box holds it (the chip list draws its
+ * options inside its own box), else the one whose trigger controls the open list holding it.
+ * Null for any other list's option, such as the model selector's.
+ */
+function optionControl(option: Element): Control | null {
+  for (const [selector, control] of CONTROL_TRIGGERS) if (option.closest(selector)) return control;
+  const list = option.closest("[role='listbox'], [role='grid']");
+  if (!list?.id) return null;
+  for (const [selector, control] of CONTROL_TRIGGERS)
+    for (const node of document.querySelectorAll(selector)) {
+      const trigger = node.matches('[aria-controls]')
+        ? node
+        : node.querySelector('[aria-controls]');
+      if (trigger?.getAttribute('aria-controls') === list.id) return control;
+    }
+  return null;
+}
+
+/**
+ * What a quick filter group has picked once this click toggles `option`: the click is read in
+ * the capture phase, before the button's pressed state flips. Two names, then how many more;
+ * '' when the group is left with nothing picked.
+ */
+function quickPicks(option: HTMLElement): string {
+  const buttons = [
+    ...(option.closest("[role='group']")?.querySelectorAll<HTMLElement>('button[aria-pressed]') ??
+      []),
+  ];
+  const picked = buttons
+    .filter((button) => (button === option) !== (button.getAttribute('aria-pressed') === 'true'))
+    .map((button) => (button.textContent ?? '').trim());
+  return picked.length > 2
+    ? `${picked.slice(0, 2).join(', ')} +${picked.length - 2}`
+    : picked.join(', ');
+}
 
 /** What the chart draws, read from its own point layer and axis titles. */
 interface ChartRead {
@@ -534,44 +576,46 @@ const LEADER_ITEM = 'gta-leader';
 function chartPage() {
   return location.pathname.split('/').slice(0, 3).join('/');
 }
-function lastLeader(): string | undefined {
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(LEADER_ITEM) ?? 'null') as {
-      lead?: string;
-      path?: string;
-      at?: number;
-    } | null;
-    return kept?.lead && kept.path === chartPage() && Date.now() - (kept.at ?? 0) < 120_000
-      ? kept.lead
-      : undefined;
-  } catch {
-    return undefined;
-  }
+
+interface KeptLeader extends LeaderBest {
+  lead: string;
 }
-/** The last leader's best y and its y axis title, kept with it. */
-function lastLeaderBest(): { best: number | null; axis: string } | null {
+
+function keptLeader(): KeptLeader | null {
   try {
     const kept = JSON.parse(sessionStorage.getItem(LEADER_ITEM) ?? 'null') as {
+      lead?: unknown;
       best?: unknown;
       axis?: unknown;
-      path?: string;
+      yKey?: unknown;
+      model?: unknown;
+      path?: unknown;
       at?: number;
     } | null;
-    if (!kept || kept.path !== chartPage() || Date.now() - (kept.at ?? 0) >= 120_000) return null;
+    if (
+      !kept ||
+      typeof kept.lead !== 'string' ||
+      kept.path !== chartPage() ||
+      Date.now() - (kept.at ?? 0) >= 120_000
+    )
+      return null;
     return {
+      lead: kept.lead,
       best: typeof kept.best === 'number' ? kept.best : null,
       axis: typeof kept.axis === 'string' ? kept.axis : '',
+      yKey: typeof kept.yKey === 'string' ? kept.yKey : '',
+      model: typeof kept.model === 'string' ? kept.model : '',
     };
   } catch {
     return null;
   }
 }
 
-function keepLeader(lead: string, best: number | null = null, axis = '') {
+function keepLeader(lead: string, best: LeaderBest) {
   try {
     sessionStorage.setItem(
       LEADER_ITEM,
-      JSON.stringify({ lead, best, axis, path: chartPage(), at: Date.now() }),
+      JSON.stringify({ lead, ...best, path: chartPage(), at: Date.now() }),
     );
   } catch {
     // Storage may be off; the leader is then only compared within one chart.
@@ -647,7 +691,9 @@ class Stage {
   private lead: string | undefined;
   private pinned: Pt | null = null;
   /** The leader's best y on this chart and the y axis it was read on. */
-  private leadBest: { best: number | null; axis: string } = { best: null, axis: '' };
+  private leadBest: LeaderBest = { best: null, axis: '', yKey: '', model: '' };
+  /** The stock chart's goals when the stage last read its chart; null when the page has none. */
+  private goals: StockGoals | null = null;
   private hoverKey: string | null = null;
   private pointer: { x: number; y: number } | null = null;
   /** The pointer as the last move reported it (viewport); turned into host pixels once a frame. */
@@ -965,8 +1011,11 @@ class Stage {
     this.reach = plot.r;
     this.floors = this.ticks().ys.toSorted((a, c) => c - a);
 
-    // Which way is better on y comes from the chart's own frontier lines, as the train reads it.
-    const sy = chartFrontier(this.svg)?.sy ?? 1;
+    // Which way is better on y comes from the stock chart's goals for the page's controls.
+    // Without them the cast is ordered by height on screen and nobody is called the leader.
+    const goals = readStockGoals();
+    this.goals = goals;
+    const { sy } = goals ? screenSigns(goals) : { sy: 1 };
     const by = new Map<string, Pt[]>();
     for (const point of pts) {
       const group = by.get(point.key);
@@ -1005,15 +1054,17 @@ class Stage {
           }
           line.push(sorted.at(-1) ?? top);
         }
-        // The best point by the chart's own reading of "better" on y (usually the highest).
-        const best = group.reduce((acc, point) => (sy * (acc.y - point.y) > 0 ? point : acc));
-        return { key, color: sorted[0].color, pts: sorted, top, line, best: best.y };
+        // The best point by the stock chart's goals: the lowest cost, the highest throughput.
+        const best = (goals ? bestPoint(group, goals) : undefined) ?? top;
+        return { key, color: sorted[0].color, pts: sorted, top, line, best: best.y, bestPt: best };
       })
       .toSorted((a, b) => sy * ((a.best ?? a.top.y) - (b.best ?? b.top.y)));
     if (this.series.length > 0) {
+      const first = this.series[0];
+      const last = this.series.at(-1) ?? first;
       facts = {
-        lead: pretty(this.series[0].key),
-        worst: pretty(this.series.at(-1)?.key ?? this.series[0].key),
+        lead: goals ? seriesName(first.key, first.top.datum) : null,
+        worst: goals ? seriesName(last.key, last.top.datum) : null,
         series: this.series.length,
         points: pts.length,
       };
@@ -1246,10 +1297,9 @@ class Stage {
       const w = Math.round(height * RATIO[name]);
       // Stand on the line itself, on the series' best point when there is room for the whole
       // figure; a smaller figure is tried before giving up the line for the axis.
-      const lineFeet = [series.top, ...series.line].toSorted(
-        (a, c) =>
-          Math.hypot(a.x - series.top.x, a.y - series.top.y) -
-          Math.hypot(c.x - series.top.x, c.y - series.top.y),
+      const spot = series.bestPt ?? series.top;
+      const lineFeet = [spot, ...series.line].toSorted(
+        (a, c) => Math.hypot(a.x - spot.x, a.y - spot.y) - Math.hypot(c.x - spot.x, c.y - spot.y),
       );
       const feet = (width: number) => series.feet?.(width) ?? lineFeet;
       const lean = series.feet ? [0.5] : [0.5, 0.2, 0.8];
@@ -1385,9 +1435,10 @@ class Stage {
     // Chop, where there is room for a sixth: on the axis under the leader's best point.
     const chopHeight = this.small ? 32 : 40;
     const chopWidth = Math.round(chopHeight * RATIO.chop);
+    const leadX = (this.series[0].bestPt ?? this.series[0].top).x;
     const chopBox =
-      this.seat(chopWidth, chopHeight, this.axisFeet(this.series[0].top.x, chopWidth)) ??
-      this.seat(chopWidth, chopHeight, this.floorFeet(this.series[0].top.x, chopWidth));
+      this.seat(chopWidth, chopHeight, this.axisFeet(leadX, chopWidth)) ??
+      this.seat(chopWidth, chopHeight, this.floorFeet(leadX, chopWidth));
     if (chopBox) this.put(this.figure('chop'), chopBox);
     else this.drop('chop');
     this.walkLines();
@@ -1446,28 +1497,40 @@ class Stage {
     if (again) this.pin(again, true);
     else this.pinnedAt = null;
 
-    const lead = this.series[0].key;
-    // A model change draws a fresh chart: the last leader seen on this page carries over.
-    const was = this.lead ?? lastLeader();
-    const before = this.lead ? this.leadBest : lastLeaderBest();
-    const axis = axisTitles(this.svg).y;
-    const bestY = (this.series[0].top.datum as { y?: unknown } | undefined)?.y;
-    const best = typeof bestY === 'number' && Number.isFinite(bestY) ? bestY : null;
-    keepLeader(lead, best, axis);
-    this.leadBest = { best, axis };
-    const changed = was !== undefined && was !== lead;
-    this.lead = lead;
-    const now = performance.now();
-    if (changed && now - this.legendAt > 1800 && now - this.zoomAt > 2600 && facts && this.points) {
-      // A new leader after a model or metric change: the switch camera drops the trio back in.
-      this.flag('switch', 1500);
-      if (exit && exit.who) this.walkOff(exit);
-      const gain =
-        before && before.best !== null && best !== null && before.axis === axis && axis
-          ? { pct: pct(before.best, best), axis }
-          : null;
-      leadChangedAt = now;
-      this.callbacks.onLead?.(facts, playing, pretty(was ?? lead), gain);
+    // Without stock goals there is no leader to name: nobody is crowned and nothing is compared.
+    const goals = this.goals;
+    if (goals) {
+      const lead = this.series[0].key;
+      // A model change draws a fresh chart: the last leader seen on this page carries over.
+      const stored = this.lead ? null : keptLeader();
+      const was = this.lead ?? stored?.lead;
+      const before = this.lead ? this.leadBest : stored;
+      const bestY = (this.series[0].bestPt?.datum as { y?: unknown } | undefined)?.y;
+      const best = typeof bestY === 'number' && Number.isFinite(bestY) ? bestY : null;
+      const read: LeaderBest = {
+        best,
+        axis: axisTitles(this.svg).y,
+        yKey: goals.yKey,
+        model: location.pathname,
+      };
+      keepLeader(lead, read);
+      this.leadBest = read;
+      const changed = was !== undefined && was !== lead;
+      this.lead = lead;
+      const now = performance.now();
+      if (
+        changed &&
+        now - this.legendAt > 1800 &&
+        now - this.zoomAt > 2600 &&
+        facts &&
+        this.points
+      ) {
+        // A new leader after a model or metric change: the switch camera drops the trio back in.
+        this.flag('switch', 1500);
+        if (exit && exit.who) this.walkOff(exit);
+        leadChangedAt = now;
+        this.callbacks.onLead?.(facts, playing, seriesName(was), leaderGain(before, read));
+      }
     }
     const leader = [...this.figures.values()].find(
       (seat) => seat.el.dataset.rank === '1' && seat.w > 0,
@@ -2038,7 +2101,7 @@ class Stage {
     const now = performance.now();
     if (sameSeries || now - this.lastChase < 2400) {
       // No second convoy so soon, but a run hotter than the stars shown still raises them.
-      const heat = this.heatOf(hovered);
+      const heat = this.heat(hovered);
       if (heat.level > getGtaState().wanted) this.callbacks.onChase?.(heat);
       return;
     }
@@ -2682,17 +2745,23 @@ class Stage {
       this.drive(cruiser, short(64), ms, 160, convoy);
     }
     if (quiet) return;
-    this.callbacks.onChase?.(this.heatOf(hovered));
+    this.callbacks.onChase?.(this.heat(hovered));
   }
 
-  /** The heat a run draws is how much of the board it beats: the share of the blips on the
-   * chart that sit below it. Above the median, one star; the very top, four. */
-  private heatOf(hovered: Pt): { level: number; pct: number; series: string } {
-    const others = this.pts.length - 1;
-    const beaten =
-      others > 0 ? this.pts.filter((point) => point.y > hovered.y + 0.5).length / others : 0;
-    const level = beaten < 0.5 ? 0 : Math.min(4, 1 + Math.floor(((beaten - 0.5) / 0.5) * 4));
-    return { level, pct: Math.max(1, Math.round((1 - beaten) * 100)), series: pretty(hovered.key) };
+  /**
+   * The heat a run draws is how much of the board it beats on y, by the stock chart's goals.
+   * Above the median, one star, the very top four. Without goals no run is ranked: level 0.
+   */
+  private heat(hovered: Pt): { level: number; pct: number; series: string } {
+    const series = seriesName(hovered.key, hovered.datum);
+    const goals = this.goals;
+    const run = (hovered.datum as { y?: unknown } | undefined)?.y;
+    if (!goals || typeof run !== 'number') return { level: 0, pct: 0, series };
+    const board = this.pts.flatMap((point) => {
+      const y = (point.datum as { y?: unknown } | undefined)?.y;
+      return typeof y === 'number' && Number.isFinite(y) ? [{ y }] : [];
+    });
+    return { ...heatOf({ y: run }, board, goals), series };
   }
 
   // ---------------------------------------------------------------- pin: the GPS route
@@ -2908,7 +2977,7 @@ class Stage {
         point.datum,
         this.callbacks.strings?.().dock.runConc ?? 'conc {n}',
       );
-      this.callbacks.onPin?.(facts, pretty(point.key), read);
+      this.callbacks.onPin?.(facts, seriesName(point.key, point.datum), read);
       if (read) this.pinStage(point, read);
     }
   }
@@ -3149,7 +3218,7 @@ class Stage {
       // On a phone's plot the board names the series and the axes by their units, so it fits.
       return fill(this.small ? t.lesterJobSmall : t.lesterJob, {
         side,
-        job: this.small ? seriesName(other.key) : runName(other.key, d, concWord),
+        job: this.small ? seriesName(other.key, d) : runName(other.key, d, concWord),
         dx: pct(px, ox),
         dy: pct(py, oy),
         x: axisLabelUnit(titles.x || 'x'),
@@ -4010,7 +4079,8 @@ class Stage {
   }
 
   /** The words of a control moment and the points it stands at, from the chart's points now
-   * and before the change; null when there is nothing to say. */
+   * and before the change; null when there is nothing to say. On a phone's plot the board keeps
+   * to two lines, so it says the numbers without the axis names. */
   private momentWords(
     armed: Armed,
     now: ChartRead,
@@ -4022,6 +4092,7 @@ class Stage {
     ghost?: ChartRead['pts'][number];
   } | null {
     const t = strings.cast;
+    const small = this.small;
     const before = armed.before;
     const pts = now.pts;
     if (pts.length === 0) return null;
@@ -4030,8 +4101,16 @@ class Stage {
     const uy = unit(now.y || 'y');
     const concWord = strings.dock.runConc;
     const run = (p: ChartRead['pts'][number]) =>
-      this.small ? seriesName(p.key) : runName(p.key, p.datum, concWord);
-    const top = pts.reduce((a, p) => (p.y > a.y ? p : a));
+      small ? seriesName(p.key, p.datum) : runName(p.key, p.datum, concWord);
+    // The best run by the stock chart's goals (the cheapest on a cost chart). Without goals no
+    // board names a best run, and the figure stands by the highest point on screen.
+    const goals = readStockGoals();
+    const best = goals ? bestByY(pts, goals) : undefined;
+    const anchor = best ?? pts.reduce((a, p) => (p.cy < a.cy ? p : a));
+    const withTop = (body: string, template: string) =>
+      best
+        ? `${body} ${fill(template, { series: seriesName(best.key, best.datum), v: v(best.y), u: uy })}`
+        : body;
     const counts = {
       n: String(pts.length),
       k: String(now.keys.length),
@@ -4040,44 +4119,47 @@ class Stage {
     };
     switch (armed.control) {
       case 'trial': {
+        if (!goals) return null;
         const timed = pts.filter((p) => p.x > 0);
         if (timed.length === 0) return null;
-        const fast = timed.reduce((a, p) => (p.x < a.x ? p : a));
+        const faster = (a: (typeof timed)[number], p: (typeof timed)[number]) =>
+          (goals.maximizeX ? p.x > a.x : p.x < a.x) ? p : a;
+        const fast = timed.reduce(faster);
         const rival = timed.filter((p) => p.key !== fast.key);
         if (rival.length === 0)
           return {
             title: t.trialTitle,
-            body: fillMoment(t.trialSolo, { run: run(fast), a: v(fast.x), u: ux, axis: now.x }),
+            body: fillMoment(small ? t.small.trialSolo : t.trialSolo, {
+              run: run(fast),
+              a: v(fast.x),
+              u: ux,
+              axis: now.x,
+            }),
             at: fast,
           };
-        const ghost = rival.reduce((a, p) => (p.x < a.x ? p : a));
+        const ghost = rival.reduce(faster);
         return {
           title: t.trialTitle,
-          body: fillMoment(t.trialBody, {
+          body: fillMoment(small ? t.small.trial : t.trialBody, {
             run: run(fast),
             a: v(fast.x),
             u: ux,
             axis: now.x,
-            ghost: seriesName(ghost.key),
+            ghost: seriesName(ghost.key, ghost.datum),
             b: v(ghost.x),
             // The gap is what a reader gets from the two printed times.
-            d: printedGap(v(fast.x), v(ghost.x), v(ghost.x - fast.x)),
+            d: printedGap(v(fast.x), v(ghost.x), v(Math.abs(ghost.x - fast.x))),
           }),
           at: fast,
           ghost,
         };
       }
       case 'metric': {
+        const body = fillMoment(small ? t.small.counts : t.simeonBody, { axis: now.y, ...counts });
         return {
           title: t.simeonTitle,
-          body: fillMoment(t.simeonBody, {
-            axis: now.y,
-            series: seriesName(top.key),
-            v: v(top.y),
-            u: uy,
-            ...counts,
-          }),
-          at: top,
+          body: withTop(body, small ? t.small.top : t.simeonTop),
+          at: anchor,
         };
       }
       case 'statistic': {
@@ -4087,7 +4169,7 @@ class Stage {
         const mid = pts.toSorted((a, c) => a.x - c.x)[Math.floor(pts.length / 2)];
         return {
           title: t.friedlanderTitle,
-          body: fillMoment(t.friedlanderBody, {
+          body: fillMoment(small ? t.small.statistic : t.friedlanderBody, {
             axis: now.x,
             x1: v(Math.min(...xs)),
             x2: v(Math.max(...xs)),
@@ -4100,33 +4182,40 @@ class Stage {
         };
       }
       case 'precision': {
+        // The precision select is a multi-select: the board names every precision the chart
+        // draws now, not the one option that was toggled.
+        const drawn = [...new Set(pts.map((p) => precisionName(p.datum)).filter(Boolean))];
         return {
           title: t.wadeTitle,
-          body: fillMoment(t.wadeBody, { pick: armed.pick, ...counts }),
-          at: top,
+          body: fillMoment(small ? t.small.precision : t.wadeBody, {
+            pick: drawn.join(', ') || armed.pick,
+            ...counts,
+          }),
+          at: anchor,
         };
       }
       case 'chips': {
         const added = now.keys.filter((key) => !before.keys.includes(key));
         const gone = before.keys.filter((key) => !now.keys.includes(key));
-        let body = fillMoment(t.nortonBody, counts);
-        if (added.length > 0) body += ` ${fill(t.nortonIn, { names: seriesNames(added) })}`;
-        if (gone.length > 0) body += ` ${fill(t.nortonOut, { names: seriesNames(gone) })}`;
+        let body = fillMoment(small ? t.small.chips : t.nortonBody, counts);
+        if (!small && added.length > 0)
+          body += ` ${fill(t.nortonIn, { names: seriesNames(added) })}`;
+        if (!small && gone.length > 0)
+          body += ` ${fill(t.nortonOut, { names: seriesNames(gone) })}`;
         const first = added.length > 0 ? pts.find((p) => p.key === added[0]) : undefined;
-        return { title: t.nortonTitle, body, at: first ?? top };
+        return { title: t.nortonTitle, body, at: first ?? anchor };
       }
       case 'vendor':
       case 'framework': {
+        const vendor = armed.control === 'vendor';
+        const body = fillMoment(small ? t.small.counts : vendor ? t.traceyBody : t.amandaBody, {
+          pick: armed.pick || t.pickAll,
+          ...counts,
+        });
         return {
-          title: armed.control === 'vendor' ? t.traceyTitle : t.amandaTitle,
-          body: fillMoment(armed.control === 'vendor' ? t.traceyBody : t.amandaBody, {
-            pick: armed.pick,
-            series: seriesName(top.key),
-            v: v(top.y),
-            u: uy,
-            ...counts,
-          }),
-          at: top,
+          title: vendor ? t.traceyTitle : t.amandaTitle,
+          body: withTop(body, small ? t.small.top : t.boardTop),
+          at: anchor,
         };
       }
     }
@@ -4281,18 +4370,6 @@ class Stage {
     this.flag('switch', 1500);
   }
 
-  /** What the last layout decided, for the dev hook `gta_cast()`. */
-  debug() {
-    return {
-      plot: this.plot,
-      points: this.pts.length,
-      labels: this.labels.length,
-      series: this.series.map((series) => `${series.key}:${series.pts.length}`),
-      seats: this.notes,
-      pinned: this.pinned ? `${Math.round(this.pinned.x)},${Math.round(this.pinned.y)}` : null,
-    };
-  }
-
   dispose() {
     this.lostWatch?.abort();
     this.host.removeEventListener('pointermove', this.onMove);
@@ -4381,8 +4458,6 @@ export function mountGtaCast(callbacks: GtaCastCallbacks = {}): () => void {
     }
   };
 
-  const hooks = window as unknown as { gta_cast?: () => unknown };
-  hooks.gta_cast = () => [...stages.values()].map((stage) => stage.debug());
   const interval = window.setInterval(scan, 700);
   const first = window.setTimeout(scan, 60);
   const onResize = () => {
@@ -4390,35 +4465,34 @@ export function mountGtaCast(callbacks: GtaCastCallbacks = {}): () => void {
   };
   // A stock control's change, held until the chart has redrawn and drawn the same twice.
   let armed: Armed | null = null;
-  let opened: Control | null = null;
   const chartStage = () =>
     [...stages.values()].find(
       (stage) =>
         stage.points && stage.svg.isConnected && stage.svg.getBoundingClientRect().width > 0,
     );
   const arm = (target: Element) => {
-    const option = target.closest<HTMLElement>("[data-select-option], [role='option']");
-    // The chip list draws its options inside its own box: an option is a pick, not an opening.
-    for (const [selector, control] of CONTROL_TRIGGERS)
-      if (!option && target.closest(selector)) {
-        opened = control;
-        return;
-      }
     let control: Control | null = null;
     let pick = '';
+    const option = target.closest<HTMLElement>("[data-select-option], [role='option']");
     const quick = target.closest<HTMLElement>(
       "[data-testid^='quick-filter-vendor-'], [data-testid^='quick-filter-framework-']",
     );
-    if (option && opened) {
+    if (option) {
+      // Only an option in the open list of one of the tracked controls arms its moment: the
+      // model selector's options (and any other list's) are left alone.
+      const owner = optionControl(option);
       pick = (option.textContent ?? '').trim();
       // The time trial is the x axis put on a time: end-to-end latency or time to first token.
+      // A new cost metric brings Amanda's street scene instead of Simeon, so one click is
+      // answered once.
       control =
-        opened !== 'trial' || option.dataset.value === 'e2e' || option.dataset.value === 'ttft'
-          ? opened
-          : null;
+        (owner === 'trial' && option.dataset.value !== 'e2e' && option.dataset.value !== 'ttft') ||
+        (owner === 'metric' && costMetricPick(option))
+          ? null
+          : owner;
     } else if (quick) {
       control = quick.dataset.testid?.startsWith('quick-filter-vendor-') ? 'vendor' : 'framework';
-      pick = (quick.textContent ?? '').trim();
+      pick = quickPicks(quick);
     }
     const stage = chartStage();
     if (!control || !stage) return;
@@ -4490,7 +4564,6 @@ export function mountGtaCast(callbacks: GtaCastCallbacks = {}): () => void {
 
   return () => {
     disposed = true;
-    delete hooks.gta_cast;
     window.clearInterval(interval);
     window.clearTimeout(first);
     window.removeEventListener('resize', onResize);
