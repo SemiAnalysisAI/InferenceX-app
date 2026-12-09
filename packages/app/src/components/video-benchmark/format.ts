@@ -3,8 +3,7 @@
  * everywhere on the page. Presentation only: the API and the CSV keep every digit.
  */
 
-const finite = (value: number | null | undefined): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
+import { finite } from './metrics';
 
 /** About three significant figures ("35.4", "0.0132"); from 100 up, every whole digit ("1,118"). */
 export const figures = (value: number): string =>
@@ -21,7 +20,7 @@ export const reading = (value: number | null | undefined): string | null =>
  * A dollar amount without its sign: three decimals below $1 ("0.068"), cents from $1 ("1.23"),
  * and two significant figures below one cent ("0.0046"), so a cost never rounds to 0.
  */
-function dollarFigures(value: number): string {
+export function dollarFigures(value: number): string {
   const abs = Math.abs(value);
   return abs >= 1
     ? value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -32,9 +31,21 @@ function dollarFigures(value: number): string {
 
 export const usd = (value: number): string => `$${dollarFigures(value)}`;
 
+/** A change as a percent (0.15 reads "+15%"), signed after rounding so one that rounds away reads "0%". */
+export function signedPercent(change: number, digits = 0): string {
+  const scale = 10 ** digits;
+  const percent = Math.round(Math.abs(change) * 100 * scale) / scale;
+  const sign = percent === 0 ? '' : change < 0 ? '−' : '+';
+  return `${sign}${percent.toLocaleString('en-US', { maximumFractionDigits: digits })}%`;
+}
+
 /** `usd`, or null for a cost that could not be modelled. */
 export const cost = (value: number | null | undefined): string | null =>
   finite(value) ? usd(value) : null;
+
+/** A $/kWh price without its sign: "0.10", and every digit of a finer one such as "0.085". */
+export const kwhText = (price: number): string =>
+  Number(price.toFixed(2)) === price ? price.toFixed(2) : String(price);
 
 /** Energy per clip in kJ from joules: "138 kJ". */
 export const kilojoules = (joules: number | null | undefined): string | null =>

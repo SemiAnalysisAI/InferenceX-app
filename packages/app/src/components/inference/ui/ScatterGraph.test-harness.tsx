@@ -135,6 +135,10 @@ export function baseInferenceState() {
       computeToggle(prev, item, allItems),
     selectedPrecisions: ['fp8'],
     selectedYAxisMetric: 'y',
+    powerCompare: 'none' as const,
+    powerRole: 'all' as const,
+    storedPowerRole: 'all' as const,
+    powerRoleSplit: true,
     tokenRevenuePriceSource: 'normalized' as const,
     tokenRevenuePricing: {
       source: 'normalized' as const,

@@ -2,7 +2,9 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 const load = vi.fn();
-const actual = { ...(await import('@/lib/benchmarks/benchmarks-endpoint.server')) };
+const actual = {
+  ...(await import('@/lib/benchmarks/benchmarks-endpoint.server')),
+};
 mock.module('@/lib/benchmarks/benchmarks-endpoint.server', () => ({
   ...actual,
   loadBenchmarks: load,
@@ -84,8 +86,9 @@ describe('GET /api/v1/pareto', () => {
       runId: '123',
       exactRun: true,
       view: undefined,
-      sequence: '',
+      scenario: '',
       powerValid: null,
+      drafter: null,
     });
   });
 
@@ -103,7 +106,9 @@ describe('GET /api/v1/pareto', () => {
     load.mockRejectedValue(new Error('offline'));
     const response = await GET(request());
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: PUBLIC_API_ERRORS.internal });
+    expect(await response.json()).toEqual({
+      error: PUBLIC_API_ERRORS.internal,
+    });
     expect(log).toHaveBeenCalled();
     log.mockRestore();
   });

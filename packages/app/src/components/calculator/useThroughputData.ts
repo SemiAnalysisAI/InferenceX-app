@@ -4,13 +4,17 @@ import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis'
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 
-import { DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
+import {
+  DB_MODEL_TO_DISPLAY,
+  type DrafterVariant,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 
 import type { HardwareConfig } from '@/components/inference/types';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catalog/constants';
-import { type Sequence, Percentile, type Model } from '@/lib/catalog/data-mappings';
+import { type Scenario, Percentile, type Model } from '@/lib/catalog/data-mappings';
 
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { type FilterChange, useWarmFilterChange } from '@/providers/GlobalFilterContext';
@@ -55,7 +59,7 @@ export interface OverlayInput {
  */
 export function throughputQueryOptions(
   model: Model,
-  sequence: Sequence,
+  scenario: Scenario,
   runDate: string,
   {
     enabled = true,
@@ -80,7 +84,7 @@ export function throughputQueryOptions(
       ? undefined
       : {
           type: 'calculator',
-          sequence,
+          sequence: scenario,
           ...(initialCacheScope ? { cacheScope: initialCacheScope } : {}),
         },
     includePower ? undefined : initialRows,
@@ -92,13 +96,13 @@ export function throughputQueryOptions(
  * profit estimator passes its fixed `sequence`, and its power views pass `includePower`.
  */
 export function useWarmThroughputChange({
-  sequence,
+  sequence: scenario,
   includePower = false,
-}: { sequence?: Sequence; includePower?: boolean } = {}): (change: FilterChange) => void {
+}: { sequence?: Scenario; includePower?: boolean } = {}): (change: FilterChange) => void {
   return useWarmFilterChange(({ request, selection }, queryClient) => {
     const options = throughputQueryOptions(
       request.model,
-      sequence ?? selection.effectiveSequence,
+      scenario ?? selection.effectiveScenario,
       selection.effectiveRunDate,
       { includePower },
     );
@@ -108,7 +112,7 @@ export function useWarmThroughputChange({
 
 export function useThroughputData(
   selectedModel: Model,
-  selectedSequence: Sequence,
+  selectedScenario: Scenario,
   selectedPrecisions: string[],
   selectedRunDate: string,
   overlay?: OverlayInput,
@@ -119,6 +123,8 @@ export function useThroughputData(
   tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
   includePower = false,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
+  /** The selected drafter; rows from the model's other drafters stay off this graph. */
+  drafter: DrafterVariant | null = null,
 ) {
   const initialCacheScope = useMemo(
     () =>
@@ -132,7 +138,7 @@ export function useThroughputData(
     isLoading: queryLoading,
     error: queryError,
   } = useQuery(
-    throughputQueryOptions(selectedModel, selectedSequence, selectedRunDate, {
+    throughputQueryOptions(selectedModel, selectedScenario, selectedRunDate, {
       enabled,
       includePower,
       initialRows,
@@ -168,7 +174,7 @@ export function useThroughputData(
 
     const multiPrecision = selectedPrecisions.length > 1;
     const shared = {
-      sequence: selectedSequence,
+      sequence: selectedScenario,
       precisions: selectedPrecisions,
       percentile: selectedPercentile,
       tokenType: selectedTokenType,
@@ -176,7 +182,9 @@ export function useThroughputData(
       chipBasis,
     };
 
-    const official = buildGpuGroups<GroupMeta>(allRows, {
+    const onDrafterGraph = (row: BenchmarkRow) =>
+      rowInDrafterVariant(drafter, row.spec_method, row.framework);
+    const official = buildGpuGroups<GroupMeta>(allRows.filter(onDrafterGraph), {
       ...shared,
       classify: (hwKey, row) => ({
         key: multiPrecision ? `${hwKey}__${row.precision}` : hwKey,
@@ -185,7 +193,8 @@ export function useThroughputData(
     });
 
     const overlayForModel = (overlayRows ?? []).filter(
-      (row) => (DB_MODEL_TO_DISPLAY[row.model] ?? row.model) === selectedModel,
+      (row) =>
+        (DB_MODEL_TO_DISPLAY[row.model] ?? row.model) === selectedModel && onDrafterGraph(row),
     );
     const overlayGroups = buildGpuGroups<OverlayGroupMeta>(overlayForModel, {
       ...shared,
@@ -220,7 +229,8 @@ export function useThroughputData(
   }, [
     allRows,
     selectedModel,
-    selectedSequence,
+    drafter,
+    selectedScenario,
     selectedPrecisions,
     selectedPercentile,
     selectedTokenType,
