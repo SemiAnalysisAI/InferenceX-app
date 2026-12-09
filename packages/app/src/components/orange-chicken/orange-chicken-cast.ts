@@ -1009,6 +1009,8 @@ class Stage {
       // Drop the cancelled walk too, or returning to the tab would play it over an empty plot.
       this.walk?.cancel();
       this.walk = null;
+      // No points, no leading dish: the steam must not hang over the empty plot.
+      this.steam?.style.setProperty('display', 'none');
       const cast = ['pei pei', 'wok', 'fortune cookie', 'orange chicken'] as const;
       if (line.length === 0) {
         if (this.restoringWindow) return;
