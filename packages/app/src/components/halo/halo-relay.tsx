@@ -672,7 +672,14 @@ export default function HaloRelay({ zh }: { zh: boolean }) {
     else if (state === 'play') {
       if (key === ' ') send();
       else if (key === 'b') batch();
-      else held.current.add(key);
+      else {
+        // Steering by hand drops the waypoint, so the ship does not drift back to it on release.
+        held.current.add(key);
+        if (controls.current.target) {
+          controls.current = { x: 0, y: 0 };
+          setWaypoint('');
+        }
+      }
     }
   };
   const notices = {
