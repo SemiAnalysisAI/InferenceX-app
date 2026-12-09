@@ -438,15 +438,17 @@ export function rowToAggDataEntry(
     router_version: stringMetric('router_version'),
     spec_algorithm: stringMetric('spec_algorithm'),
     spec_draft_model: stringMetric('spec_draft_model'),
-    server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
-    server_external_cache_hit_rate: m.server_external_cache_hit_rate,
-    server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
-    theoretical_cache_hit_rate: m.theoretical_cache_hit_rate,
-    num_requests_total: m.num_requests_total,
-    num_requests_successful: m.num_requests_successful,
-    total_prompt_tokens: m.total_prompt_tokens,
   };
-  // oxlint-disable-next-line unicorn/no-immediate-mutation -- V8 gives a 128-property literal a map per object
+  // V8 builds an object literal of 128 or more properties in dictionary mode, where every
+  // property read is a hash lookup, so the last keys are assigned here, in their API order.
+  // oxlint-disable-next-line unicorn/no-immediate-mutation -- see above
+  entry.server_gpu_cache_hit_rate = m.server_gpu_cache_hit_rate;
+  entry.server_external_cache_hit_rate = m.server_external_cache_hit_rate;
+  entry.server_cpu_cache_hit_rate = m.server_cpu_cache_hit_rate;
+  entry.theoretical_cache_hit_rate = m.theoretical_cache_hit_rate;
+  entry.num_requests_total = m.num_requests_total;
+  entry.num_requests_successful = m.num_requests_successful;
+  entry.total_prompt_tokens = m.total_prompt_tokens;
   entry.total_generation_tokens = m.total_generation_tokens;
   return entry;
 }

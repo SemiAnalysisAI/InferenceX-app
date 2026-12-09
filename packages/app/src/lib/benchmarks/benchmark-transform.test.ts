@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { MEASURED_POWER_METRIC_KEYS } from '@semianalysisai/inferencex-constants';
 import { describe, it, expect, vi } from 'bun:test';
+import ts from 'typescript';
 
 import { getPointLabel } from '@/components/inference/utils/tooltipUtils';
 import type { BenchmarkRow } from '@/lib/api/api';
@@ -841,6 +845,21 @@ describe('rowToAggDataEntry', () => {
     expect(entry.workers![0].avg_temp_c).toBe(71.2);
     expect(entry.workers![1].hosts).toEqual(['dn0', 'dn1', 'dn2', 'dn3']);
     expect(entry.workers![1].avg_temp_c).toBeUndefined();
+  });
+
+  // V8 builds an object literal of 128 or more properties in dictionary mode, where every property
+  // read is a hash lookup. Assign further keys after the literal.
+  it('keeps every object literal in the transform under 128 properties', () => {
+    const file = path.join(import.meta.dirname, 'benchmark-transform.ts');
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+    const sizes: number[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isObjectLiteralExpression(node)) sizes.push(node.properties.length);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.max(...sizes)).toBeLessThan(128);
   });
 });
 

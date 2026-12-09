@@ -2,7 +2,7 @@ import { isZhPathname, type Locale, ZH_PREFIX } from '@/lib/i18n/i18n';
 import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
 // Dynamic App Router segments, so pageviews and web vitals group by template instead of by URL.
-const DYNAMIC_ROUTE_TEMPLATES = [
+export const DYNAMIC_ROUTE_TEMPLATES = [
   `${getDashboardRoute('agentic-workload-explorer').path}/sessions/[id]`,
   `${getDashboardRoute('agentic-workload-explorer').path}/sessions/[id]/[view]`,
   `${AGENTX_ROUTE.path}/optimizations/[framework]`,
@@ -28,6 +28,7 @@ const DYNAMIC_ROUTE_TEMPLATES = [
   `${getDashboardRoute('inference').path}/logs/[id]`,
   `${getDashboardRoute('inference').path}/[model]`,
   '/model/[slug]',
+  `${getDashboardRoute('operatorx').path}/[category]`,
   `${getDashboardRoute('profit-estimator').path}/[model]`,
   `${getDashboardRoute('profit-estimator').path}/[model]/[...filters]`,
   `${getDashboardRoute('profit-estimator-per-gigawatt').path}/[model]`,

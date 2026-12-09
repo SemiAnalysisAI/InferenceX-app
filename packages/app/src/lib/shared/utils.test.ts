@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, it, expect, vi, mock } from 'bun:test';
 
 import { Model, MODEL_PREFIX_MAPPING } from '@/lib/catalog/data-mappings';
@@ -16,16 +19,49 @@ import {
   getDisplayLabel,
 } from '@/lib/shared/utils';
 
-describe('cn merging of custom typography tokens', () => {
-  it('resolves conflicts between named tracking tokens and built-ins (last wins)', () => {
-    expect(cn('tracking-eyebrow', 'tracking-tight')).toBe('tracking-tight');
-    expect(cn('tracking-tight', 'tracking-eyebrow')).toBe('tracking-eyebrow');
-    expect(cn('tracking-eyebrow', 'tracking-heading')).toBe('tracking-heading');
+/** The bodies of the `@theme` blocks, nested braces included. */
+function themeBlocks(css: string): string[] {
+  return [...css.matchAll(/@theme[^{]*\{/gu)].map((open) => {
+    const start = open.index + open[0].length;
+    let end = start;
+    for (let depth = 1; depth > 0 && end < css.length; end += 1) {
+      if (css[end] === '{') depth += 1;
+      else if (css[end] === '}') depth -= 1;
+    }
+    return css.slice(start, end);
   });
+}
 
-  it('resolves conflicts between micro size tokens and the standard scale', () => {
-    expect(cn('text-sm', 'text-2xs')).toBe('text-2xs');
-    expect(cn('text-3xs', 'text-lg')).toBe('text-lg');
+describe('cn merging of custom theme tokens', () => {
+  // tailwind-merge knows a custom token only once `extendTailwindMerge` registers it. Until then
+  // `cn()` keeps both of two conflicting classes, and reads an unknown `text-*` size as a colour.
+  it('merges every @theme token with the built-in classes of its group', () => {
+    const css = readFileSync(path.join(import.meta.dirname, '../../app/globals.css'), 'utf8');
+    // Namespace to utility prefix and one built-in class of the same group. Colours need no entry:
+    // tailwind-merge reads any unknown value of a colour utility as a colour.
+    const probes: Record<string, readonly [string, string]> = {
+      container: ['max-w', 'max-w-md'],
+      font: ['font', 'font-sans'],
+      leading: ['leading', 'leading-tight'],
+      radius: ['rounded', 'rounded-md'],
+      text: ['text', 'text-sm'],
+      tracking: ['tracking', 'tracking-tight'],
+    };
+    const tokens = themeBlocks(css)
+      .flatMap((body) => [...body.matchAll(/--(?<group>[a-z]+)-(?<name>[\w-]+):/gu)])
+      .map((match) => match.groups as { group: string; name: string })
+      // `--text-title--line-height` is a modifier of `--text-title`, not a token.
+      .filter(({ group, name }) => group !== 'color' && !name.includes('--'));
+    expect(tokens.length).toBeGreaterThan(0);
+    for (const { group, name } of tokens) {
+      // A token in a namespace without a probe is unchecked, so it fails until one is added.
+      expect(Object.keys(probes), `--${group}-${name}`).toContain(group);
+      const [prefix, builtin] = probes[group];
+      const token = `${prefix}-${name}`;
+      expect(cn(builtin, token)).toBe(token);
+      expect(cn(token, builtin)).toBe(builtin);
+      if (group === 'text') expect(cn(token, 'text-foreground')).toBe(`${token} text-foreground`);
+    }
   });
 });
 

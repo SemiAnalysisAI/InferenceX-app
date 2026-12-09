@@ -11,7 +11,7 @@ const twMerge = extendTailwindMerge({
     theme: {
       container: ['measure'],
       leading: ['reading'],
-      text: ['title'],
+      text: ['dialog-title', 'title'],
       tracking: ['eyebrow', 'heading'],
     },
   },

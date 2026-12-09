@@ -1,4 +1,4 @@
-import { getModelReleaseDate } from '@semianalysisai/inferencex-constants';
+import { getModelReleaseDate, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { describe, expect, it } from 'bun:test';
 
 import { MODEL_OPTIONS, Model } from '@/lib/catalog/data-mappings';
@@ -46,6 +46,9 @@ describe('model release date coverage', () => {
   });
 });
 
+/** `value` at the precision `like` is written in: a label may round, as `A17B` does for 17.3B. */
+const written = (value: number, like: string) => value.toFixed(like.split('.')[1]?.length ?? 0);
+
 describe('MODEL_ARCHITECTURES', () => {
   it('has architecture data for all supported models', () => {
     const models = [
@@ -81,6 +84,52 @@ describe('MODEL_ARCHITECTURES', () => {
       .filter((arch) => arch?.developer && !getModelReleaseDate(arch.model))
       .map((arch) => arch!.model);
     expect(missing).toEqual([]);
+  });
+
+  it('labels each model with its architecture size and keeps past mislabels fixed', () => {
+    // gpt-oss-120b is named for 120B; the checkpoint holds 116.83B.
+    const namedSizes: Partial<Record<Model, number>> = { [Model.GptOss]: 120 };
+    // A size is `671B` or `1.6T`; page labels may add the active count as `-A17B`.
+    const size = /\b(?<total>\d+(?:\.\d+)?)(?<unit>[BT])(?:-A(?<active>\d+(?:\.\d+)?)B)?\b/;
+    for (const arch of Object.values(MODEL_ARCHITECTURES)) {
+      const entry = MODEL_REGISTRY[arch!.model];
+      expect(entry.label, arch!.model).toMatch(size);
+      for (const label of [entry.label, entry.pageLabel ?? '']) {
+        for (const { groups } of label.matchAll(new RegExp(size, 'g'))) {
+          const { total, unit, active } = groups!;
+          const billions = namedSizes[arch!.model] ?? arch!.totalParams;
+          expect(written(billions / (unit === 'T' ? 1000 : 1), total), label).toBe(total);
+          if (active) expect(written(arch!.activeParams, active), label).toBe(active);
+        }
+      }
+    }
+
+    // Each figure here replaced a wrong one that shipped.
+    const traps: [Model, Record<string, number>][] = [
+      // Not 685B: Hugging Face metadata includes the ~14B bundled MTP head.
+      [Model.DeepSeek_R1, { total: 671, active: 37 }],
+      // Not 355B, which is GLM-4.5.
+      [Model.GLM_5, { total: 744, active: 40 }],
+      // Not 456B, which is MiniMax-Text-01 / M1. M2.7 shares the bucket.
+      [Model.MiniMax_M2_5, { total: 230, active: 10 }],
+      // Not the model card's 125B: the 51B n-gram embedding table counts, the 4B MTP head does not.
+      [Model.Qwen3_8_Flash_Next, { total: 176, active: 6 }],
+      // Not 485B (safetensors metadata). The 196B Engram table stays outside the total, and the
+      // encoder-decoder split activates 8B in prefill and 16B in decode.
+      [Model.DeepSeek_V4_1_Flash, { total: 552, active: 16, activePrefill: 8, conditional: 196 }],
+      // K2.6 and K2.7-Code are post-training refinements of the same K2 backbone.
+      [Model.Kimi_K2_5, { total: 1000, active: 32 }],
+    ];
+    for (const [model, expected] of traps) {
+      const arch = MODEL_ARCHITECTURES[model]!;
+      const actual = {
+        total: arch.totalParams,
+        active: arch.activeParams,
+        activePrefill: arch.activeParamsPrefill,
+        conditional: arch.conditionalMemoryParams,
+      };
+      expect(actual, model).toEqual(expected);
+    }
   });
 
   it('ensures dense models have equal active and total params', () => {

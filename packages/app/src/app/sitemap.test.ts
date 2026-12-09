@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
-import { DASHBOARD_ROUTES } from '@/lib/routing/dashboard-routes';
+import { POWERX_TUTORIAL } from '@/lib/powerx/tutorial';
+import { DASHBOARD_ROUTES, getDashboardRoute } from '@/lib/routing/dashboard-routes';
+import { VIDEO_QUALITY_GUIDE } from '@/lib/video/quality-guide';
 import { getAllChipRouteSlugs } from '@/lib/catalog/chip-pages';
 import { PUBLIC_INFERENCE_MODEL_SLUGS as INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
 import { OPERATORX_CATEGORIES } from '@/lib/routing/operatorx-category';
@@ -118,6 +120,12 @@ describe('sitemap locale parity', () => {
 
       expect(urls.has(englishUrl)).toBe(route.indexable);
       expect(urls.has(chineseUrl)).toBe(route.indexable && route.localeMirrored);
+    }
+    // A tab's guide is indexed exactly when the tab is, so its sitemap pair follows the same flag.
+    for (const guide of [POWERX_TUTORIAL, VIDEO_QUALITY_GUIDE]) {
+      const { indexable } = getDashboardRoute(guide.dashboard);
+      expect(urls.has(`${SITE_URL}${guide.path}`)).toBe(indexable);
+      expect(urls.has(`${SITE_URL}${zhPath(guide.path)}`)).toBe(indexable);
     }
   });
 

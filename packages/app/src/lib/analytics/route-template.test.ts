@@ -1,8 +1,32 @@
+import { globSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'bun:test';
 
-import { localeForPathname, routeTemplateForPathname } from './route-template';
+import {
+  DYNAMIC_ROUTE_TEMPLATES,
+  localeForPathname,
+  routeTemplateForPathname,
+} from './route-template';
 
 describe('routeTemplateForPathname', () => {
+  it('has a template for every dynamic page in both locales', () => {
+    // The /zh catch-all only renders the 404 page; as a template it would swallow every static path.
+    const untemplated = new Set(['/[...notFound]']);
+    const pages = globSync('**/[[]*/**/page.tsx', {
+      cwd: path.join(import.meta.dirname, '../../app'),
+    });
+    expect(pages.length).toBeGreaterThan(0);
+    const missing = pages
+      .map((page) => `/${path.dirname(page)}`.replaceAll(/\/\([^/]+\)/g, ''))
+      .filter((route) => !untemplated.has(route.replace(/^\/zh(?=\/)/, '')))
+      .filter(
+        (route) =>
+          !(DYNAMIC_ROUTE_TEMPLATES as readonly string[]).includes(routeTemplateForPathname(route)),
+      );
+    expect(missing).toEqual([]);
+  });
+
   it('maps dynamic pages to their template in both locales', () => {
     expect(routeTemplateForPathname('/infx/inference/kimi-k3')).toBe('/infx/inference/[model]');
     expect(routeTemplateForPathname('/zh/infx/inference/kimi-k3')).toBe('/infx/inference/[model]');

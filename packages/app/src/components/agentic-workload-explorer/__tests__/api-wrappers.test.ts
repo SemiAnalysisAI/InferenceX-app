@@ -1,4 +1,8 @@
+import { globSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
+import ts from 'typescript';
 import { runAllTimersAsync, useFakeTimers, useRealTimers } from '@/test/helpers';
 
 import type { NextRequest } from 'next/server';
@@ -17,12 +21,62 @@ function makeRequest(): NextRequest {
   } as unknown as NextRequest;
 }
 
+function isWrapped(init: ts.Expression | undefined): boolean {
+  return (
+    init !== undefined &&
+    ts.isCallExpression(init) &&
+    ts.isIdentifier(init.expression) &&
+    init.expression.text === 'withExplorerRoute'
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 describe('withExplorerRoute', () => {
+  // A bare handler skips the wrapper's replica-conflict retry and its 500 response, and never
+  // receives the anonymized-only visibility filter.
+  it('wraps every explorer route handler', () => {
+    const routeDir = path.resolve(
+      import.meta.dirname,
+      '../../../app/api/v1/agentic-workload-explorer',
+    );
+    const files = globSync('**/route.ts', { cwd: routeDir });
+    expect(files.length).toBeGreaterThan(0);
+    const unwrapped = files.flatMap((file) => {
+      const source = ts.createSourceFile(
+        file,
+        readFileSync(path.join(routeDir, file), 'utf8'),
+        ts.ScriptTarget.Latest,
+      );
+      // Route files export handlers (upper case) and segment config such as `maxDuration`.
+      const handlers: { name: string; wrapped: boolean }[] = [];
+      for (const node of source.statements) {
+        if (ts.isExportDeclaration(node)) handlers.push({ name: 're-export', wrapped: false });
+        const exported = ts.canHaveModifiers(node)
+          ? ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+          : false;
+        if (!exported) continue;
+        if (ts.isFunctionDeclaration(node)) {
+          handlers.push({ name: node.name?.text ?? 'default', wrapped: false });
+        }
+        if (!ts.isVariableStatement(node)) continue;
+        for (const { name, initializer } of node.declarationList.declarations) {
+          // `export const { GET } = handlers` hides what GET is, so it counts as unwrapped.
+          if (!ts.isIdentifier(name)) handlers.push({ name: 'destructured', wrapped: false });
+          else if (/^[A-Z]+$/u.test(name.text)) {
+            handlers.push({ name: name.text, wrapped: isWrapped(initializer) });
+          }
+        }
+      }
+      if (handlers.length === 0) return [`${file}: no handler`];
+      return handlers.filter((h) => !h.wrapped).map((h) => `${file}: ${h.name}`);
+    });
+    expect(unwrapped).toEqual([]);
+  });
+
   it('always hands the handler the anonymized-only visibility filter', async () => {
     const handler = vi.fn(() => Promise.resolve({ ok: true }));
     await withExplorerRoute(handler)(makeRequest());

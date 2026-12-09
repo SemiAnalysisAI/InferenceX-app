@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'bun:test';
+import { GPU_RUNNER_ALIASES } from '@semianalysisai/inferencex-constants';
 import {
+  hwBaseKey,
   hwToGpuKey,
   resolveModelKey,
   normalizeFramework,
@@ -529,6 +531,14 @@ describe('parseIslOsl', () => {
 });
 
 describe('GPU_KEYS re-export', () => {
+  it('holds only keys a runner name can resolve to', () => {
+    // `hwBaseKey` lowercases the runner name, keeps the text after the last `:` and before the first
+    // `-`, then applies the aliases. A key it cannot produce never receives a benchmark row.
+    const aliased = new Set(Object.values(GPU_RUNNER_ALIASES));
+    const unreachable = [...GPU_KEYS].filter((key) => hwBaseKey(key) !== key && !aliased.has(key));
+    expect(unreachable).toEqual([]);
+  });
+
   it('re-exports GPU_KEYS from constants', () => {
     expect(GPU_KEYS).toBeInstanceOf(Set);
     expect(GPU_KEYS.has('h100')).toBe(true);

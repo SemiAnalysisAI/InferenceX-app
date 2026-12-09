@@ -139,3 +139,28 @@ describe('pendingMigrations', () => {
     expect(await pendingMigrations(sql, MIGRATIONS_DIR)).toEqual([]);
   });
 });
+
+describe('repository migrations', () => {
+  it('gives every file its own number within its directory', () => {
+    // runMigrations applies files in filename order, so two branches that each add the same number
+    // apply in an order neither chose, and an unnumbered file sorts after every numbered one.
+    const dbRoot = path.join(import.meta.dirname, '..', '..');
+    const dirs = fs
+      .readdirSync(dbRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith('migrations'))
+      .map((entry) => entry.name);
+    expect(dirs).toContain('migrations');
+    for (const migrationsDir of dirs) {
+      const files = fs
+        .readdirSync(path.join(dbRoot, migrationsDir))
+        .filter((f) => f.endsWith('.sql'));
+      const numbers = files.map((file) =>
+        Number(/^(?<n>\d+)_/.exec(file)?.groups!.n ?? Number.NaN),
+      );
+      const clashing = files.filter(
+        (_, i) => Number.isNaN(numbers[i]) || numbers.indexOf(numbers[i]!) !== i,
+      );
+      expect(clashing, migrationsDir).toEqual([]);
+    }
+  });
+});
