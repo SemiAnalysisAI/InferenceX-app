@@ -123,7 +123,7 @@ project, redeploy for the new value to take effect.
 
 | Name              | Required                             | Effect                                                                                                                                                                                                                      |
 | ----------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`         | yes, by every workflow that uses it  | Site targeted by cache invalidation and warmup, OperatorX and CollectiveX invalidation, post-deploy OperatorX warmup, H3 media warmup, and PowerX verification on the `production` ingest target.                           |
+| `APP_URL`         | yes, by every workflow that uses it  | Site targeted by cache invalidation and warmup, OperatorX, CollectiveX and video ingest invalidation, post-deploy OperatorX warmup, H3 media warmup, and PowerX verification on the `production` ingest target.             |
 | `BENCHMARK_REPO`  | yes, by every workflow that uses it  | Repository whose benchmark artifacts the ingest workflows download and that dispatches `stage-results`. When it is not `SemiAnalysisAI/InferenceX`, also list it in `INFERENCEX_SOURCE_REPOS` for the app's GitHub lookups. |
 | `STAGING_APP_URL` | `staging` target and `stage-results` | Site invalidated by the `staging` ingest target and linked from staged chart comments.                                                                                                                                      |
 | `PUBLIC_APP_URL`  | optional, by `promote-to-public`     | Public site invalidated and warmed after a promotion. Defaults to `https://inferencex.semianalysis.com`.                                                                                                                    |
@@ -138,7 +138,7 @@ repositories send no Slack alerts and do not need it. `stage-results` also check
 `DATABASE_OPERATORX_WRITE_URL`, and `INFX_MAIN_PAT` in its first step, and
 `ingest-collectivex` checks `APP_URL`, `VERCEL_INVALIDATE_SECRET`, and
 `DATABASE_COLLECTIVEX_WRITE_URL`. `ingest-video` checks `DATABASE_VIDEOGENX_WRITE_URL`,
-`BLOB_READ_WRITE_TOKEN`, and `INFX_MAIN_PAT`.
+`BLOB_READ_WRITE_TOKEN`, `INFX_MAIN_PAT`, `APP_URL`, and `VERCEL_INVALIDATE_SECRET`.
 `backfill-server-log-files` checks `INFX_MAIN_PAT` before the backfill. `apply-run-overrides`,
 `backfill-server-log-files`, and `recompute-agentic-metrics` check `DATABASE_WRITE_URL`
 before writing to the production database.

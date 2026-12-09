@@ -24,11 +24,15 @@ jobs:
           DATABASE_VIDEOGENX_WRITE_URL: ${{ secrets.DATABASE_VIDEOGENX_WRITE_URL }}
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           INFX_MAIN_PAT: ${{ secrets.INFX_MAIN_PAT }}
+          APP_URL: ${{ vars.APP_URL }}
+          VERCEL_INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
         run: |
           : "${SLACK_WEBHOOK_URL:?SLACK_WEBHOOK_URL secret is not set}"
           : "${DATABASE_VIDEOGENX_WRITE_URL:?DATABASE_VIDEOGENX_WRITE_URL secret is not set}"
           : "${BLOB_READ_WRITE_TOKEN:?BLOB_READ_WRITE_TOKEN secret is not set}"
           : "${INFX_MAIN_PAT:?INFX_MAIN_PAT secret is not set}"
+          : "${APP_URL:?APP_URL repository variable is not set}"
+          : "${VERCEL_INVALIDATE_SECRET:?VERCEL_INVALIDATE_SECRET secret is not set}"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -52,6 +56,18 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.INFX_MAIN_PAT }}
         run: bun packages/app/scripts/ingest-video.ts
+
+      - name: Invalidate video cache
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          VERCEL_INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
+          VERCEL_PROTECTION_BYPASS_SECRET: ${{ secrets.VERCEL_PROTECTION_BYPASS_SECRET }}
+        run: |
+          headers=(-H "Authorization: Bearer $VERCEL_INVALIDATE_SECRET")
+          if [ -n "$VERCEL_PROTECTION_BYPASS_SECRET" ]; then
+            headers+=(-H "x-vercel-protection-bypass: $VERCEL_PROTECTION_BYPASS_SECRET")
+          fi
+          curl -sSf -X POST "${APP_URL%/}/api/v1/invalidate?scope=video" "${headers[@]}"
 
       - name: Notify Slack on failure
         if: failure() || cancelled()
