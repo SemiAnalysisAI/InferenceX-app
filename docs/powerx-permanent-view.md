@@ -188,8 +188,8 @@ link still opens that view for locked visitors.
   silently. Every unavailable reason (`modelSystemPower` returning `unsupported`, including
   `model-domain`) leaves no modeled watt figure, so there is no honest y position for a hollow
   marker. Instead the chart notices carry `UnplottedPowerNote`, built by `unplottedModeledPower`
-  in `power-chip-coverage.ts` from the table's rows (same chip, precision, quick-filter and
-  overlay-visibility scope): a count, then one line per reason (the table's Estimate status
+  in `power-chip-coverage.ts` from the table's rows (same chip, precision, quick-filter,
+  overlay-visibility and GPU Role scope): a count, then one line per reason (the table's Estimate status
   labels) naming each chip with its point count; `?unofficialrun=` chips carry their run's
   legend color. The wording follows what is on the plot:
   - On the IT or Facility boundary (Boundary: IT or Facility) the points are not drawn at all
@@ -200,6 +200,9 @@ link still opens that view for locked visitors.
     without the status column, so the note has no table link.
   - Embeds (`minimalChrome`) hide the Chart/Table toggle, so the note has no table link there
     either. The Breakdown view draws no scatter and keeps only its own "no system model" note.
+  - The note is presentation only and adds no API selector or field: the views API returns
+    the same rows and reasons as `tableRows[].unavailableReason` for the IT and All in Measured
+    metrics.
 
 ### P0 additions (IT basis, headroom, load swings, labels)
 
