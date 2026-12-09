@@ -109,7 +109,7 @@ describe('PointDetailsPanel', () => {
     );
 
     const button = get('[data-testid="point-details-copy-agent-instructions"]');
-    expect(button.textContent).toContain('Copy agent instructions to deploy this config');
+    expect(button.textContent).toContain('Copy agent instructions to deploy');
 
     await eventually(() => {
       expect(client.getQueryData(['reproduce', 77])).toBeTruthy();

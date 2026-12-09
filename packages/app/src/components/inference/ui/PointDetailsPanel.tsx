@@ -22,7 +22,7 @@ const COPIED_RESET_MS = 2500;
 
 const STRINGS = {
   en: {
-    copyAgentInstructions: 'Copy agent instructions to deploy this config',
+    copyAgentInstructions: 'Copy agent instructions to deploy',
     copiedAgentInstructions: 'Copied agent instructions',
     copyFailed: 'Could not copy to clipboard.',
   },
@@ -143,8 +143,8 @@ function CopyAgentDeployButton({ point, source = 'scatter' }: CopyAgentDeployBut
       title={status === 'failed' ? t.copyFailed : undefined}
       className={
         status === 'failed'
-          ? 'h-auto min-h-7 w-full justify-center border-destructive/30 py-1 text-center whitespace-normal leading-snug text-destructive'
-          : 'h-auto min-h-7 w-full justify-center py-1 text-center whitespace-normal leading-snug'
+          ? 'w-full justify-center border-destructive/30 text-destructive'
+          : 'w-full justify-center'
       }
       onClick={handleCopy}
     >

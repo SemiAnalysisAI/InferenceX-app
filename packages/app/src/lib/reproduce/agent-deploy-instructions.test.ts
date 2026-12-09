@@ -2,7 +2,11 @@ import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '@/components/inference/types';
 
-import { buildAgentDeployInstructions } from './agent-deploy-instructions';
+import {
+  AGENT_DEPLOY_TEMPLATE,
+  buildAgentDeployInstructions,
+  extractAgentDeployTemplateVars,
+} from './agent-deploy-instructions';
 import type { ReproducePayload } from './reproduce-payload';
 
 const officialPoint = {
@@ -84,30 +88,45 @@ const recordedPayload = {
   },
 } as unknown as ReproducePayload;
 
+const EXPECTED_HEADINGS = [
+  '# Deploy InferenceX Benchmark Configuration',
+  '## Target Configuration',
+  '## Runtime & Provenance',
+  '## Launch Command / Engine Arguments',
+  '## Saved Config Files',
+  '## Stored Configuration (JSON)',
+  '## Agent Instructions',
+];
+
 describe('buildAgentDeployInstructions', () => {
-  it('includes recorded launch command, config files, environment, and reproduce API for persisted points', () => {
+  it('substitutes every standard template variable for persisted points with recorded launch logs', () => {
     const output = buildAgentDeployInstructions({
       point: officialPoint,
       payload: recordedPayload,
       origin: 'https://inferencex.semianalysis.com',
     });
 
-    expect(output).toContain('# Deploy InferenceX Benchmark Configuration');
-    expect(output).toContain('Benchmark ID: #4242');
-    expect(output).toContain('Multi-node disaggregated (64 chips)');
+    for (const heading of EXPECTED_HEADINGS) {
+      expect(output).toContain(heading);
+    }
+    expect(output).not.toMatch(/\{\{\w+\}\}/u);
+    expect(output).toContain('- Benchmark ID: #4242');
+    expect(output).toContain('- Precision: FP4');
+    expect(output).toContain(
+      '- Target Parallelism Config: Prefill: 32 GPUs, 16 workers, TP=2, EP=2, DP Attention=true | Decode: 32 GPUs, 1 worker, TP=32, EP=32, DP Attention=true',
+    );
+    expect(output).toContain('- Container Image: lmsysorg/sglang:v0.5.0-cu128');
+    expect(output).toContain('- Driver Version: 570.124');
+    expect(output).toContain('- CUDA Version: 12.8');
     expect(output).toContain('https://inferencex.semianalysis.com/api/v1/reproduce?id=4242');
-    expect(output).toContain('## Recorded Launch Command');
     expect(output).toContain('python3 -m sglang.launch_server --tp 32');
     expect(output).toContain('NCCL_DEBUG=INFO');
-    expect(output).toContain('## Saved Config Files');
     expect(output).toContain('### configs/serve.yaml');
     expect(output).toContain('model: deepseek-r1');
-    expect(output).toContain('## Stored Configuration (JSON)');
     expect(output).toContain('"framework": "sglang"');
-    expect(output).toContain('## Agent Instructions');
   });
 
-  it('includes engine startup arguments when launch command is unavailable', () => {
+  it('uses the identical template structure for engine-args points', () => {
     const engineArgsPayload = {
       ...recordedPayload,
       logs: {
@@ -132,27 +151,24 @@ describe('buildAgentDeployInstructions', () => {
       origin: 'https://inferencex.semianalysis.com',
     });
 
-    expect(output).toContain('## Recorded Engine Startup Arguments');
-    expect(output).toContain('Startup arguments printed by vLLM in `server.log`');
+    for (const heading of EXPECTED_HEADINGS) {
+      expect(output).toContain(heading);
+    }
+    expect(output).not.toMatch(/\{\{\w+\}\}/u);
+    expect(output).toContain('# Source: vLLM startup args (server.log)');
     expect(output).toContain('"tensor_parallel_size": 8');
+    expect(output).toContain('None recorded.');
   });
 
-  it('falls back cleanly when reproduce payload has not loaded yet for a persisted point', () => {
-    const output = buildAgentDeployInstructions({
-      point: officialPoint,
-      payload: null,
-      origin: 'https://inferencex.semianalysis.com',
-    });
-
-    expect(output).toContain('## Launch Command');
-    expect(output).toContain('https://inferencex.semianalysis.com/api/v1/reproduce?id=4242');
-    expect(output).toContain('## Stored Configuration (JSON)');
-  });
-
-  it('supports unofficial run overlays without persisted benchmark IDs', () => {
+  it('uses the identical template structure with Not recorded fallbacks when payload is null or point is an overlay', () => {
     const overlayPoint = {
       ...officialPoint,
       id: -1,
+      disagg: false,
+      decode_tp: 8,
+      decode_dcp_size: 8,
+      decode_ep: undefined,
+      decode_dp_attention: undefined,
     } as unknown as InferenceData;
 
     const output = buildAgentDeployInstructions({
@@ -161,9 +177,24 @@ describe('buildAgentDeployInstructions', () => {
       origin: 'https://inferencex.semianalysis.com',
     });
 
+    for (const heading of EXPECTED_HEADINGS) {
+      expect(output).toContain(heading);
+    }
+    expect(output).not.toMatch(/\{\{\w+\}\}/u);
+    expect(output).toContain('- Benchmark ID: Unofficial run');
+    expect(output).toContain('- Target Parallelism Config: TP=8, DCP=8');
+    expect(output).toContain('- Driver Version: Not recorded');
+    expect(output).toContain('- Reproduce API: Unavailable (unofficial run)');
     expect(output).toContain('unofficial run overlay');
-    expect(output).toContain('Benchmark ID: Unofficial run');
-    expect(output).not.toContain('/api/v1/reproduce?id=');
-    expect(output).toContain('## Stored Configuration (JSON)');
+  });
+
+  it('keeps AGENT_DEPLOY_TEMPLATE placeholders aligned with extracted template vars', () => {
+    const vars = extractAgentDeployTemplateVars({ point: officialPoint, payload: recordedPayload });
+    const placeholders = [...AGENT_DEPLOY_TEMPLATE.matchAll(/\{\{(?<key>\w+)\}\}/gu)].map(
+      (m) => m.groups!.key!,
+    );
+    for (const key of placeholders) {
+      expect(Object.hasOwn(vars, key)).toBe(true);
+    }
   });
 });
