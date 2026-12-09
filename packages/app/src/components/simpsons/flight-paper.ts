@@ -16,7 +16,9 @@ export function flightPaper(cel: HTMLElement, fixed: boolean) {
     frame = 0;
     if (!fixed) page.style.transform = `translate(${-scrollX}px,${-scrollY}px)`;
     const sheet = plane.getBoundingClientRect();
-    const holes = [...document.querySelectorAll<HTMLElement>('.sp-family-plot [data-sp-number]')]
+    const holes = [
+      ...document.querySelectorAll<HTMLElement>('.sp-family-plot [data-simpsons-number]'),
+    ]
       .map((tag) => tag.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight)
       .map((r) => ({

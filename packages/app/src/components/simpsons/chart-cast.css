@@ -194,7 +194,7 @@
   z-index: 17;
   pointer-events: none;
 }
-.simpsons .sp-family-plot [data-sp-number] {
+.simpsons .sp-family-plot [data-simpsons-number] {
   z-index: 2;
   isolation: isolate;
 }

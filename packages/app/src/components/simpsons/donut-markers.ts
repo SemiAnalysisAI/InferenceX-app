@@ -13,6 +13,7 @@ import {
 } from '@/components/effects/canvas-point-paint';
 import type { Copy } from './strings';
 import { decorateDonut, donutRadius, ns, paintDonut, swatchSelector } from './donut-glyph';
+import { paintPrecisionKey } from './precision-key';
 
 const POINT = '.dot-group,.unofficial-overlay-pt',
   BAR = 'rect.bar',
@@ -302,60 +303,34 @@ export function useDonutMarkers(on: boolean, copy: Copy) {
       for (const frame of document.querySelectorAll<HTMLElement>(
         'figure[data-testid="chart-figure"] figcaption',
       )) {
-        if (notes.has(frame) || frame.querySelector('.sp-export-imprint')) continue;
-        const stamp = document.createElement('div');
-        stamp.className = 'sp-export-imprint sp-print-stamp export-only';
-        const bug = document.createElement('img');
-        bug.src = '/decorative/simpsons/art/six.webp';
-        bug.alt = '';
-        stamp.append(
-          bug,
-          document.createTextNode(
-            copy.stationFoot +
-              (document.documentElement.lang.startsWith('zh')
-                ? '  /  第六频道 · 完整播出记录'
-                : '  /  CHANNEL 6 · BROADCAST MASTER'),
-          ),
-        );
-        const legend = document.createElement('div');
-        legend.className = 'sp-prop-key';
-        legend.setAttribute(
-          'aria-label',
-          document.documentElement.lang.startsWith('zh')
-            ? '精度图例：四种点形'
-            : 'Precision key: four point shapes',
-        );
-        for (const [shape, en, cn] of [
-          ['circle', 'Donut', '甜甜圈'],
-          ['square', 'Duff', '达夫罐'],
-          ['triangle', 'Squishee', '冰沙杯'],
-          ['diamond', 'Krusty Burger', '小丑汉堡'],
-        ] as const) {
-          const cell = document.createElement('span'),
-            icon = document.createElementNS(ns, 'svg');
-          icon.setAttribute('viewBox', '-1.4 -1.4 2.8 2.8');
-          icon.setAttribute('width', '16');
-          icon.setAttribute('height', '16');
-          icon.setAttribute('aria-hidden', 'true');
-          decorateDonut(
-            icon,
-            shape,
-            { circle: '#ff698f', square: '#d64049', triangle: '#46ab88', diamond: '#d59036' }[
-              shape
-            ],
-            paper || '#fff5d1',
+        let group = notes.get(frame);
+        if (!group) {
+          if (frame.querySelector('.sp-export-imprint')) continue;
+          const stamp = document.createElement('div');
+          stamp.className = 'sp-export-imprint sp-print-stamp export-only';
+          const bug = document.createElement('img');
+          bug.src = '/decorative/simpsons/art/six.webp';
+          bug.alt = '';
+          stamp.append(
+            bug,
+            document.createTextNode(
+              copy.stationFoot +
+                (document.documentElement.lang.startsWith('zh')
+                  ? '  /  第六频道 · 完整播出记录'
+                  : '  /  CHANNEL 6 · BROADCAST MASTER'),
+            ),
           );
-          cell.append(
-            icon,
-            document.createTextNode(document.documentElement.lang.startsWith('zh') ? cn : en),
-          );
-          legend.append(cell);
+          const legend = document.createElement('div');
+          legend.className = 'sp-prop-key';
+          group = document.createElement('div');
+          group.className = 'sp-print-and-key';
+          group.append(legend, stamp);
+          frame.append(group);
+          notes.set(frame, group);
         }
-        const group = document.createElement('div');
-        group.className = 'sp-print-and-key';
-        group.append(legend, stamp);
-        frame.append(group);
-        notes.set(frame, group);
+        // Keep the key in step with the precisions the figure plots now.
+        const legend = group.querySelector<HTMLElement>('.sp-prop-key');
+        if (legend) paintPrecisionKey(legend, frame.closest('figure'), paper);
       }
       document.querySelectorAll(EMPTY).forEach((el) => sign(el, copy.empty, 'sp-plot-sign'));
       document.querySelectorAll(S404).forEach((el) => {

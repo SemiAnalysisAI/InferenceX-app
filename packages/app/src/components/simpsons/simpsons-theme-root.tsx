@@ -17,7 +17,6 @@ import { ART, STRINGS } from './strings';
 import { ChannelSix } from './channel-six';
 import { SpringfieldDesk } from './assignment-desk';
 import SimpsonsToggles, { HeaderAudio } from './simpsons-toggles';
-import { deferStudioControls } from './control-navigation';
 import './simpsons-theme.css';
 const FrontierGame = dynamic(() => import('./frontier-game'), { ssr: false });
 const PrankFile = dynamic(() => import('./prank-file'), { ssr: false });
@@ -67,7 +66,6 @@ export default function SimpsonsTheme() {
   const [chartSlot, setChartSlot] = useState<HTMLDivElement | null>(null);
   const studioOpen = studioRoute !== `off:${pathname}`;
   const [annex, setAnnex] = useState<HTMLDivElement | null>(null);
-  useEffect(deferStudioControls, []);
   const recovery = useMemo(() => {
     if (typeof document === 'undefined') return null;
     return (
@@ -194,8 +192,8 @@ export default function SimpsonsTheme() {
       stage.dataset.routed = 'yes';
       stage.dataset.lane = track.matches('.sp-broadcast-runway') ? 'chart' : 'home';
       const broadcast = `${crossing}-${stage.dataset.lane}`;
-      if (document.documentElement.dataset.spBroadcast !== broadcast)
-        document.documentElement.dataset.spBroadcast = broadcast;
+      if (document.documentElement.dataset.simpsonsBroadcast !== broadcast)
+        document.documentElement.dataset.simpsonsBroadcast = broadcast;
     };
     route();
     const fit = () => {
@@ -275,7 +273,7 @@ export default function SimpsonsTheme() {
       observer.disconnect();
       additions.disconnect();
       document.removeEventListener('scroll', route, true);
-      delete document.documentElement.dataset.spBroadcast;
+      delete document.documentElement.dataset.simpsonsBroadcast;
       follow?.cancel();
     };
   }, [crossing, zh]);
@@ -798,7 +796,6 @@ export default function SimpsonsTheme() {
       <HeaderAudio />
       <div
         data-testid="simpsons-theme-banner"
-        data-sp-surface={recovery ? 'recovery' : chartRoute ? 'chart' : home ? 'home' : undefined}
         className="simpsons-shell container mx-auto px-4 lg:px-8 no-export"
       >
         {(home || !pathname?.includes('/infx/')) && (
