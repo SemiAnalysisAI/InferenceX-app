@@ -1,24 +1,28 @@
 import React from 'react';
 
-const VLLM_TOKEN = /\bvLLM\b/;
+import { VLLM_TOKEN, VLLM_WORDMARK } from '@/lib/d3-chart/vllm-wordmark';
 
-/** Renders a legend label, drawing the vLLM mark in place of the word "vLLM". */
+/** The full vLLM logo; its "LLM" letters follow the surrounding text color. */
+function VllmWordmark(): React.ReactNode {
+  return (
+    <svg
+      role="img"
+      aria-label="vLLM"
+      data-testid="legend-vllm-logo"
+      viewBox={VLLM_WORDMARK.viewBox}
+      className="inline-block h-[0.74em] w-auto align-baseline"
+    >
+      {VLLM_WORDMARK.marks.map((mark) => (
+        <path key={mark.fill} fill={mark.fill} d={mark.d} />
+      ))}
+      <path fill="currentColor" d={VLLM_WORDMARK.letters} />
+    </svg>
+  );
+}
+
+/** Renders a legend label, drawing the vLLM logo in place of the word "vLLM". */
 export function LegendLabel({ label }: { label: string }): React.ReactNode {
   const parts = label.split(VLLM_TOKEN);
   if (parts.length === 1) return label;
-  return parts.flatMap((part, i) =>
-    i === 0
-      ? [part]
-      : [
-          <img
-            key={i}
-            src="/logos/vllm.svg"
-            alt="vLLM"
-            data-testid="legend-vllm-logo"
-            className="inline-block size-4 align-[-0.2em]"
-            draggable={false}
-          />,
-          part,
-        ],
-  );
+  return parts.flatMap((part, i) => (i === 0 ? [part] : [<VllmWordmark key={i} />, part]));
 }

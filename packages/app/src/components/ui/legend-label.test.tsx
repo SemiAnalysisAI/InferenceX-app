@@ -15,14 +15,14 @@ function render(label: string): HTMLElement {
 describe('LegendLabel', () => {
   it('draws the vLLM logo in place of the word', () => {
     const el = render('GB300 NVL72 (Dynamo vLLM)');
-    const logo = el.querySelector('img[data-testid="legend-vllm-logo"]');
-    expect(logo?.getAttribute('alt')).toBe('vLLM');
+    const logo = el.querySelector('svg[data-testid="legend-vllm-logo"]');
+    expect(logo?.getAttribute('aria-label')).toBe('vLLM');
     expect(el.textContent).toBe('GB300 NVL72 (Dynamo )');
   });
 
   it('renders other labels as plain text', () => {
     const el = render('B300 (SGLang)');
-    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('svg')).toBeNull();
     expect(el.textContent).toBe('B300 (SGLang)');
   });
 });
