@@ -11,17 +11,16 @@ import { parseArgs } from 'node:util';
 import { list, type ListBlobResultBlob } from '@vercel/blob';
 
 import type { CIArtifact } from '../src/components/video-benchmark/archive';
-import type { StoredArtifact } from '../src/components/video-benchmark/stored';
 import { storedIndexes } from '../src/lib/video/video-history-store';
-import { PREFIX, readVideoPublication } from '../src/lib/video/video-storage';
+import { PREFIX, readStoredArtifact, readVideoPublication } from '../src/lib/video/video-storage';
 
 export type DocumentKind = 'index' | 'approval' | 'quality' | 'rendition';
 const KINDS: readonly DocumentKind[] = ['index', 'approval', 'quality', 'rendition'];
-const FOLDERS: Record<string, DocumentKind | undefined> = {
-  runs: 'index',
-  approvals: 'approval',
-  quality: 'quality',
-};
+const FOLDERS = new Map<string, DocumentKind>([
+  ['runs', 'index'],
+  ['approvals', 'approval'],
+  ['quality', 'quality'],
+]);
 const ARTIFACT = /^(?<run>[1-9]\d*)\/(?<name>[^/]+)_(?<artifact>[1-9]\d*)\.json$/u;
 const OVERSIZED_BYTES = 10_000_000;
 
@@ -42,7 +41,7 @@ export function classify(pathname: string): Classified {
   if (relative.startsWith('renditions/') && relative.endsWith('.json'))
     return { kind: 'rendition' };
   const slash = relative.indexOf('/');
-  const kind = FOLDERS[relative.slice(0, slash)];
+  const kind = FOLDERS.get(relative.slice(0, slash));
   const match = ARTIFACT.exec(relative.slice(slash + 1))?.groups;
   if (!kind || !match) return { kind: 'other' };
   const { run, name, artifact } = match;
@@ -104,7 +103,7 @@ type Measured = { blob: ListBlobResultBlob } & Exclude<
     parts?: [string, number][];
     /** A receipt's `version`. */
     version?: unknown;
-    /** For an index with a receipt: History's own approval check, or `error` when it throws. */
+    /** For an index with a receipt: History's approval, or `error` when its read throws. */
     approved?: boolean | 'error';
   };
 
@@ -119,23 +118,32 @@ async function listAll(prefix: string) {
   return blobs;
 }
 
+/**
+ * Read one document in full. An index with a receipt is approved the way History projects it:
+ * `readStoredArtifact` checks the index's identity, then `readVideoPublication` checks the receipt.
+ * A failure names the pathname only.
+ */
 async function read(document: Measured, receiptKeys: ReadonlySet<string | undefined>) {
-  const response = await fetch(document.blob.url, { signal: AbortSignal.timeout(60_000) });
-  if (!response.ok) throw new Error(`GET ${document.blob.pathname}: HTTP ${response.status}`);
-  const body = await response.text();
-  const parsed: unknown = JSON.parse(body);
-  document.readBytes = Buffer.byteLength(body);
-  document.parts = documentParts(parsed, document.kind);
-  if (document.kind === 'approval') document.version = (parsed as { version?: unknown }).version;
-  if (document.kind === 'index' && receiptKeys.has(document.key))
-    document.approved = await readVideoPublication(
-      document.runId,
-      document.artifact,
-      parsed as StoredArtifact,
-    ).then(
-      (receipt) => receipt !== null,
-      () => 'error' as const,
-    );
+  const { blob } = document;
+  try {
+    const response = await fetch(blob.url, { signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.text();
+    const parsed: unknown = JSON.parse(body);
+    document.parts = documentParts(parsed, document.kind);
+    document.readBytes = Buffer.byteLength(body);
+    if (document.kind === 'approval') document.version = (parsed as { version?: unknown }).version;
+  } catch (error) {
+    // The cause is left off because a fetch error carries the Blob URL.
+    // oxlint-disable-next-line preserve-caught-error
+    throw new Error(`${blob.pathname}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (document.kind === 'index' && receiptKeys.has(document.key)) {
+    const { runId, artifact } = document;
+    document.approved = await readStoredArtifact(runId, { ...artifact, indexUrl: blob.url })
+      .then((saved) => saved && readVideoPublication(runId, artifact, saved))
+      .then(Boolean, () => 'error' as const);
+  }
 }
 
 const shortPath = (pathname: string) => pathname.slice(PREFIX.length + 1);
@@ -211,7 +219,7 @@ function report(
     '',
     `- Indexes: ${indexes.length}; History entries (as History lists them): ${entries.length}.`,
     `- Approval receipts: ${receipts.length}; by version: ${[...versions].map(([version, group]) => `${version} ${group.length}`).join(', ')}.`,
-    `- History entries approved by History's own receipt check: ${approvedIndexes.length}; v1 receipts among them: ${approving.filter(({ version }) => version === 1).length}; receipt checks that failed: ${indexes.filter(({ approved }) => approved === 'error').length}.`,
+    `- History entries approved as History projects them: ${approvedIndexes.length}; v1 receipts among them: ${approving.filter(({ version }) => version === 1).length}; index or receipt checks that failed: ${indexes.filter(({ approved }) => approved === 'error').length}.`,
     `- Receipts without an index: ${unindexed(receipts)}. Quality files: ${quality.length}; without an index: ${unindexed(quality)}.`,
     `- History snapshots listed, not read: ${snapshots.length} (${formatBytes(sum(snapshots))} bytes). Other blobs under the listed folders: ${unknown.length}.`,
     ...(since ? uploadDays(entries, approving, since) : []),
@@ -254,7 +262,7 @@ function report(
     '',
     '## Index parts across all indexes, by total (bytes)',
     '',
-    '| part | indexes | median | p95 | max | total |',
+    '| part | sources | median | p95 | max | total |',
     '|---|---:|---:|---:|---:|---:|',
     ...paths.map((part) =>
       row([
