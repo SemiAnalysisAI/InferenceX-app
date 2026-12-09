@@ -1366,14 +1366,17 @@ export function mountBoardCast(audio: BoardAudio) {
     if (!stage.box || stage.layer.hidden || stage.emptyZoom) return [];
     const size = actualActorSize();
     const half = size / 2;
+    // The set pieces measure against the scene, which stays in the coordinates of the last
+    // refresh until shiftStageForScroll runs. Report rects in those coordinates too, so live
+    // viewport rects get the scroll since then added back.
     const dx = window.scrollX - stage.scrollAtRefresh.x;
     const dy = window.scrollY - stage.scrollAtRefresh.y;
     const out: Rect[] = [];
     for (let i = 0; i < stage.cast.length; i++) {
       const pos = stage.actorScreenPos[i];
       if (!pos || (pos.x === 0 && pos.y === 0)) continue;
-      const sx = pos.x - dx;
-      const sy = pos.y - dy;
+      const sx = pos.x;
+      const sy = pos.y;
       out.push({
         left: sx - half,
         top: sy - half,
@@ -1385,10 +1388,10 @@ export function mountBoardCast(audio: BoardAudio) {
         const liveFlagRect = flagEl?.getBoundingClientRect();
         if (liveFlagRect && liveFlagRect.width > 2 && liveFlagRect.height > 2) {
           out.push({
-            left: liveFlagRect.left,
-            top: liveFlagRect.top,
-            right: liveFlagRect.right,
-            bottom: liveFlagRect.bottom,
+            left: liveFlagRect.left + dx,
+            top: liveFlagRect.top + dy,
+            right: liveFlagRect.right + dx,
+            bottom: liveFlagRect.bottom + dy,
           });
         } else {
           const side =
@@ -1991,11 +1994,16 @@ export function mountBoardCast(audio: BoardAudio) {
       stage.cachedSamplePool = [];
       stage.lastCanvasSig = readCanvasSettleSig(svg, box);
       stage.scrollAtRefresh = { x: window.scrollX, y: window.scrollY };
-      for (const { expiry } of stage.traces.values()) window.clearTimeout(expiry);
+      for (const { expiry, tool } of stage.traces.values()) {
+        window.clearTimeout(expiry);
+        tool?.remove();
+      }
       stage.traces.clear();
       // Clear traces, lasso and laser but keep the cast arrows, which are created once per stage.
       stage.ink.querySelectorAll('path:not(.excalidraw-cast-arrow)').forEach((p) => p.remove());
+      window.clearTimeout(stage.laserTimer);
       stage.laser = undefined;
+      stage.tail = [];
       stage.arrows.forEach((a) => a.setAttribute('d', ''));
 
       const size = actualActorSize();
@@ -2064,13 +2072,9 @@ export function mountBoardCast(audio: BoardAudio) {
       }
     }
 
-    const capNow = stage.caption.textContent ?? '';
-    if (
-      points.length > 0 &&
-      (performance.now() < stage.restoringFrontierUntil ||
-        capNow.startsWith('Frontier restored —') ||
-        capNow.startsWith('前沿已恢复 ——'))
-    ) {
+    // The restored-frontier copy lives only for the recovery window, not for as long as the caption
+    // happens to still show it.
+    if (points.length > 0 && performance.now() < stage.restoringFrontierUntil) {
       const restoredCopy = lang(
         `Frontier restored — ${points.length} active ${points.length === 1 ? 'run' : 'runs'} back on the board.`,
         `前沿已恢复 —— ${points.length} 条有效观测重回白板。`,
@@ -2499,11 +2503,17 @@ export function mountBoardCast(audio: BoardAudio) {
     }
     for (const lr of stage.cachedLineLabelRects) shiftRect(lr);
     for (const s of stage.cachedSamplePool) shiftPt(s);
-    // The pin is usually one of stage.points, which has already moved.
+    // The pins are usually members of stage.points, which have already moved.
     if (stage.pin && !seen.has(stage.pin)) {
       stage.pin = { ...stage.pin, x: stage.pin.x + dx, y: stage.pin.y + dy };
       seen.add(stage.pin);
     }
+    const committed = stage.lastCommittedPin;
+    if (committed && !seen.has(committed)) {
+      stage.lastCommittedPin = { ...committed, x: committed.x + dx, y: committed.y + dy };
+      seen.add(stage.lastCommittedPin);
+    }
+    for (const p of stage.tail) shiftPt(p);
     for (const r of stage.resting) shiftPt(r);
     for (const pos of stage.actorScreenPos) shiftPt(pos);
     stage.setPieces?.shiftViewportScroll?.(dx, dy, seen);
@@ -3023,10 +3033,6 @@ export function mountBoardCast(audio: BoardAudio) {
     if (spectacle?.isConnected) return true;
     for (const stage of stages.values()) {
       if (stage.emptyZoom || performance.now() < stage.restoringFrontierUntil) return true;
-      const capText = stage.caption.textContent ?? '';
-      if (capText.startsWith('Frontier restored —') || capText.startsWith('前沿已恢复 ——')) {
-        return true;
-      }
     }
     return false;
   }
@@ -3039,19 +3045,13 @@ export function mountBoardCast(audio: BoardAudio) {
     let keepPolling = false;
     stages.forEach((stage) => {
       if (!stage.svg.isConnected) return;
-      const capText = stage.caption.textContent ?? '';
       const hasZeroSpec = Boolean(
         spectacle?.isConnected &&
         /(?:^|\D)0\s*(?:observations|条观测)/i.test(spectacle.textContent ?? ''),
       );
       const isWobbleSpec = Boolean(spectacle?.isConnected && spectacle.dataset.scene === 'wobble');
       const inRecovery =
-        stage.emptyZoom ||
-        hasZeroSpec ||
-        isWobbleSpec ||
-        now < stage.restoringFrontierUntil ||
-        capText.startsWith('Frontier restored —') ||
-        capText.startsWith('前沿已恢复 ——');
+        stage.emptyZoom || hasZeroSpec || isWobbleSpec || now < stage.restoringFrontierUntil;
       if (!inRecovery) return;
       const box = plotBounds(stage.svg) ?? stage.box;
       if (!box) return;
@@ -3077,12 +3077,7 @@ export function mountBoardCast(audio: BoardAudio) {
           stage.restoringFrontierUntil = now + 3600;
           stage.setPieces?.setEmptyZoom(false);
         }
-        if (
-          wasEmpty ||
-          now < stage.restoringFrontierUntil ||
-          capText.startsWith('Frontier restored —') ||
-          capText.startsWith('前沿已恢复 ——')
-        ) {
+        if (wasEmpty || now < stage.restoringFrontierUntil) {
           const restoredCopy = lang(
             `Frontier restored — ${n} active ${n === 1 ? 'run' : 'runs'} back on the board.`,
             `前沿已恢复 —— ${n} 条有效观测重回白板。`,
@@ -3336,10 +3331,13 @@ export function mountBoardCast(audio: BoardAudio) {
   }
 
   function maybeSnapshotPreChangeLegend(target: Element) {
+    // Only a press on a legend toggle can change the series. A snapshot from empty legend space
+    // would leave stage.erased set with no legend change to clear it.
     if (
       !target.closest(
         '[data-slot="chart-legend-wrapper"], .legend-container, [data-testid="chart-legend"]',
-      )
+      ) ||
+      !target.closest('label, button, input, [role="switch"], [role="checkbox"]')
     ) {
       return;
     }

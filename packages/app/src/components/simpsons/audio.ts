@@ -161,7 +161,6 @@ export function broadcastAudio() {
     if (!admitted() || document.hidden || !enabled(kind)) return;
     if (kind === 'music') {
       if (voices.get(kind)?.src.endsWith(`/${clip}.ogg`)) return;
-      if (!soundSlot()) return;
       stop(kind);
     } else {
       if (!soundSlot()) return;

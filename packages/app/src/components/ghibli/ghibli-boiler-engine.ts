@@ -547,7 +547,10 @@ export class BoilerEngine {
   }
 
   private oom() {
+    // Out of memory flushes the whole cache, No-Face's swallowed meals included. Otherwise his
+    // KV alone stays over the cap and every following frame runs out of memory again.
     this.inflight = [];
+    if (this.boss) this.boss.kv = 0;
     this.sputter = 2;
     this.flash = { kind: 'oom', t: 1 };
     this.kvWarned = false;
