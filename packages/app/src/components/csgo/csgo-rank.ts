@@ -11,14 +11,14 @@ import {
 } from '@/components/effects/chart-goals';
 import { isFrontierEligible } from '@/lib/charts/chart-utils';
 
-export type Goals = Pick<StockGoals, 'maximizeX' | 'maximizeY'>;
+type Goals = Pick<StockGoals, 'maximizeX' | 'maximizeY'>;
 
 interface XY {
   x: number;
   y: number;
 }
 
-export interface Split<D> {
+interface Split<D> {
   /** Points on the stock global frontier, plus any point drawn exactly on one of them. */
   front: D[];
   /** Frontier-eligible points the frontier leaves out. */
@@ -40,7 +40,7 @@ export function splitFront<D extends XY>(dots: readonly D[], goals: StockGoals):
 }
 
 /** A dominated point within 10% of a frontier point that beats it on both axes. */
-export function nearFront(dot: XY, front: readonly XY[], goals: Goals): boolean {
+function nearFront(dot: XY, front: readonly XY[], goals: Goals): boolean {
   return front.some(
     (f) =>
       weakly(f.x, dot.x, goals.maximizeX) &&
@@ -50,7 +50,7 @@ export function nearFront(dot: XY, front: readonly XY[], goals: Goals): boolean 
   );
 }
 
-export interface SeriesScore<D> {
+interface SeriesScore<D> {
   id: string;
   /** The series' best point on the y axis. */
   best: D;
