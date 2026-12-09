@@ -73,7 +73,12 @@ export function liveTown(zh: boolean, sound: (clip: 'theme' | 'transition') => v
     el.append(panel);
     type(panel, 'small', zh ? '第四频道　/　帕克县直播' : 'CHANNEL 4   /   LIVE FROM PARK COUNTY');
     type(panel, 'strong', headline);
-    type(panel, 'span', `${zh ? '汤姆报道：当前领先' : 'Tom reports: leading series'} · ${leader}`);
+    if (leader)
+      type(
+        panel,
+        'span',
+        `${zh ? '汤姆报道：当前领先' : 'Tom reports: leading series'} · ${leader}`,
+      );
     sound('transition');
     end = window.setTimeout(clear, 4500);
   }
