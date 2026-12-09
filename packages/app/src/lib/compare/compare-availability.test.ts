@@ -31,6 +31,7 @@ const rows = [
 describe('prerenderedCompareSlugs', () => {
   it('lists the newest public models first, pairing only chips with a chip page', () => {
     expect(prerenderedCompareSlugs(rows)).toEqual([
+      'glm-5-3-flash-b200-vs-b300',
       'kimi-k31-pro-b300-vs-gb300',
       'deepseek-r1-b200-vs-h200',
       'deepseek-r1-b200-vs-mi355x',
@@ -40,8 +41,8 @@ describe('prerenderedCompareSlugs', () => {
 
   it('stops at the limit', () => {
     expect(prerenderedCompareSlugs(rows, 2)).toEqual([
+      'glm-5-3-flash-b200-vs-b300',
       'kimi-k31-pro-b300-vs-gb300',
-      'deepseek-r1-b200-vs-h200',
     ]);
   });
 });

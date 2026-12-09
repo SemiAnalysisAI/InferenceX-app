@@ -26,6 +26,7 @@ import {
   setInlineNudge,
 } from '@/lib/nudges/inline-slot';
 import { BottomToast } from '@/components/ui/bottom-toast';
+import { trackBottomRightToast } from '@/lib/ui/bottom-right-toast-stack';
 import { CoachMark } from '@/components/ui/coach-mark';
 import { Button } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
@@ -602,6 +603,13 @@ function ModalRenderer({
       document.removeEventListener('keydown', onKeyDown);
       previouslyFocused?.focus();
     };
+  }, [centered]);
+
+  // Let other bottom-right toasts (the engine conflict notice) stack above this one.
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (centered || !el) return;
+    return trackBottomRightToast(el);
   }, [centered]);
 
   const dialog = (

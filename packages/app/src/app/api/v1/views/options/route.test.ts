@@ -89,14 +89,24 @@ describe('GET /api/v1/views/options', () => {
     });
   });
 
-  it('describes sequences with isl/osl and deprecation flags', async () => {
+  it('describes scenarios with isl/osl and deprecation flags', async () => {
     const bodyRes = await GET(request('/api/v1/views/options'));
     const body = await bodyRes.json();
-    const eightOne = body.sequences.find((s: { key: string }) => s.key === '8k/1k');
+    const eightOne = body.scenarios.find((s: { key: string }) => s.key === '8k/1k');
     expect(eightOne).toMatchObject({ isl: 8192, osl: 1024, deprecated: false });
-    const agentic = body.sequences.find((s: { key: string }) => s.key === 'agentic-traces');
+    const agentic = body.scenarios.find((s: { key: string }) => s.key === 'agentic-traces');
     expect(agentic).toBeDefined();
     expect(agentic.isl).toBeNull();
+  });
+
+  it('keeps the older sequence names beside the scenario ones', async () => {
+    const response = await GET(request('/api/v1/views/options'));
+    const body = await response.json();
+    expect(body.sequences).toEqual(body.scenarios);
+    expect(body.defaults.sequence).toBe(body.defaults.scenario);
+    for (const model of body.models) {
+      expect(model.deprecatedSequences, model.name).toEqual(model.deprecatedScenarios);
+    }
   });
 
   it('keeps 8K/1K active for both GLM-5.3-Flash and GLM-5.2', async () => {
@@ -118,13 +128,12 @@ describe('GET /api/v1/views/options', () => {
         .filter((model: { category: string }) => model.category === 'default')
         .map((model: { name: string }) => model.name),
     ).toEqual([
-      'Kimi-K3.1-Pro',
       'DeepSeek-V4.1-Flash',
+      'Kimi-K3.1-Pro',
       'GLM-5.2',
       'GLM-5.3-Flash',
       'MiniMax-M3.1-Flash',
       'Muse-Spark-Open',
-      'Qwen-3.5-397B-A17B',
       'Qwen3.8-Flash-Next',
     ]);
     expect(body.defaults.model).toBe('DeepSeek-V4-Pro');
@@ -133,11 +142,11 @@ describe('GET /api/v1/views/options', () => {
     );
   });
 
-  it('exposes model-specific sequence retirement without retiring Qwen3.5 or global 8K/1K', async () => {
+  it('exposes Qwen3.5 as deprecated without retiring global 8K/1K', async () => {
     const res = await GET(request('/api/v1/views/options'));
     const body = await res.json();
     const qwen = body.models.find((model: { name: string }) => model.name === 'Qwen-3.5-397B-A17B');
-    expect(qwen.category).toBe('default');
+    expect(qwen.category).toBe('deprecated');
     expect(qwen.deprecatedSequences).toContain('8k/1k');
     expect(qwen.deprecatedSequences).toContain('1k/1k');
     expect(qwen.deprecatedSequences).not.toContain('agentic-traces');
@@ -172,7 +181,7 @@ describe('GET /api/v1/views/options', () => {
     const body = await bodyRes.json();
     expect(body.defaults).toMatchObject({
       model: 'DeepSeek-V4-Pro',
-      sequence: '8k/1k',
+      scenario: '8k/1k',
       metric: 'y_tokensPerDollarH',
       percentile: 'p90',
       xmode: 'interactivity',

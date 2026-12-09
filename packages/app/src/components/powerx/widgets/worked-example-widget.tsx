@@ -12,7 +12,7 @@ import {
   LADDER_TARGET_INTERACTIVITY,
   ladderLabel,
 } from '@/lib/powerx/ladder';
-import { pickPoint, viewsInferenceUrl } from '@/lib/powerx/views-api';
+import { LADDER_PRESET, pickPoint, viewsInferenceUrl } from '@/lib/powerx/views-api';
 import { cn } from '@/lib/shared/utils';
 
 import { useEasedValues } from './motion';
@@ -74,7 +74,7 @@ function Readout({ value, format }: { value: number; format: (value: number) => 
 export function WorkedExampleWidget({ locale, alt }: WidgetProps) {
   const t = STRINGS[locale];
   const [hardware] = hardwareStore.use();
-  const url = viewsInferenceUrl('y_measuredAvgPower', LADDER_HARDWARE);
+  const url = viewsInferenceUrl('y_measuredAvgPower', LADDER_HARDWARE, LADDER_PRESET);
   const view = useView(url);
   const { resolveColor } = useThemeColors({
     highContrast: false,

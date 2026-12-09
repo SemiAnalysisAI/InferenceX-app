@@ -46,6 +46,8 @@ function useTitleSlot(enabled: boolean, placeRef: RefObject<HTMLElement | null>)
       }
       if (!anchor) host.remove();
       else if (anchor.nextSibling !== host) anchor.after(host);
+      // A reordered title (Breakdown's `order-first`) keeps its toolbar right under it.
+      if (anchor) host.style.order = getComputedStyle(anchor).order;
       setSlot(anchor ? host : null);
     };
     place();

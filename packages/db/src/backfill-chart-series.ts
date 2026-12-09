@@ -5,7 +5,6 @@ import {
   type ChartSeries,
 } from './etl/compute-chart-series.js';
 import { createAdminSql } from './etl/db-utils.js';
-import { selectServerMetricsAdapter } from './etl/server-metrics-adapters.js';
 import { cacheHitRatesFromPromptTokenTotals } from './etl/trace-replay-ingest.js';
 import { writeChartSeriesBackfill } from './lib/backfill-chart-series-row.js';
 import {
@@ -119,12 +118,8 @@ async function main(): Promise<void> {
         'hostKvCacheUsage',
       ]);
 
-      const atomPd = row.framework === 'mooncake-atom' || row.framework === 'atom-disagg';
-      const trtllmDisagg =
-        (row.disagg ?? false) &&
-        selectServerMetricsAdapter({ framework: row.framework }).id === 'trtllm';
-      const rates =
-        atomPd || trtllmDisagg ? cacheHitRatesFromPromptTokenTotals(promptTokenTotals) : null;
+      // Same profiling-window rates trace-replay ingest writes, for every framework.
+      const rates = cacheHitRatesFromPromptTokenTotals(promptTokenTotals);
       const updated = await writeChartSeriesBackfill(sql, id, series, rates);
       if (!updated) return 'skipped';
       return 'ok';

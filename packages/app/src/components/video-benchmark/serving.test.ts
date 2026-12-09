@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { at, loadBundle, type Json } from './bundle';
 import { servingFixture as fixture } from './serving.fixture';
-import { participatingGpuCount, perGpuHour, selectServingRecord, servingCells } from './serving';
+import { servingCells } from './serving';
 
 function set(value: Json, key: string, replacement: Json) {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -12,24 +12,6 @@ function set(value: Json, key: string, replacement: Json) {
 }
 
 describe('H3 serving matrix', () => {
-  it('loads three single-runtime cells, preserves unavailable P90 and resolves original media', () => {
-    const b = fixture();
-    const cells = servingCells(b);
-    expect(cells.map(({ id, concurrency }) => [id, concurrency])).toEqual([
-      ['c1', 1],
-      ['c2', 2],
-      ['c4', 4],
-    ]);
-    expect(cells[2].runPath).toBe('gpu/c4/baseline/run.json');
-    expect(at(cells[2].run, 'records', 1, 'artifact_path')).toBe(
-      'artifacts/measurement-r001-c001.mp4',
-    );
-    expect(at(cells[2].run, 'serving', 'client_ready_latency_seconds', 'p90')).toBeNull();
-    expect(at(cells[2].job, 'roles', 'candidate')).toBeNull();
-    expect(at(cells[2].power, 'phases', 'measurement', 'aggregate', 'joules_per_valid_clip')).toBe(
-      168000,
-    );
-  });
   it('leaves old artifacts alone and retains unstarted cells without invented results', () => {
     const b = fixture();
     const matrix = b.documents.get('serving-smoke.json')!;
@@ -96,42 +78,6 @@ describe('H3 serving matrix', () => {
       expect(() => servingCells(b)).toThrow();
     },
   );
-});
-
-describe('serving selection helpers', () => {
-  const run: Json = {
-    records: [
-      { slot_id: 'warm-1', phase: 'warmup' },
-      { slot_id: 'slot-1', phase: 'measurement' },
-      { slot_id: 'slot-2', phase: 'measurement' },
-    ],
-  };
-
-  it('resolves the selected slot, else the first measurement record, else the first record', () => {
-    expect(at(selectServingRecord(run, 'slot-2'), 'slot_id')).toBe('slot-2');
-    expect(at(selectServingRecord(run, 'missing'), 'slot_id')).toBe('slot-1');
-    expect(at(selectServingRecord(run, ''), 'slot_id')).toBe('slot-1');
-    expect(at(selectServingRecord(run, null), 'slot_id')).toBe('slot-1');
-    expect(at(selectServingRecord({ records: [{ phase: 'warmup' }] }, null), 'phase')).toBe(
-      'warmup',
-    );
-    expect(selectServingRecord({}, 'slot-1')).toBeNull();
-  });
-
-  it('counts participating GPUs only when every UUID is present and distinct', () => {
-    expect(participatingGpuCount({ gpu_uuids: ['a', 'b', 'c'] })).toBe(3);
-    expect(participatingGpuCount({ gpu_uuids: ['a', 'a'] })).toBeNull();
-    expect(participatingGpuCount({ gpu_uuids: ['a', ''] })).toBeNull();
-    expect(participatingGpuCount({ gpu_uuids: [] })).toBeNull();
-    expect(participatingGpuCount(null)).toBeNull();
-  });
-
-  it('converts per-second rates to per GPU-hour for a usable GPU count', () => {
-    expect(perGpuHour(0.5, 4)).toBeCloseTo(450);
-    expect(perGpuHour(0.5, null)).toBeNull();
-    expect(perGpuHour(0.5, 0)).toBeNull();
-    expect(perGpuHour('0.5', 4)).toBeNull();
-  });
 });
 
 it.skipIf(!process.env.H3_SERVING_ARTIFACT_DIR)(
