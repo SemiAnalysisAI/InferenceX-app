@@ -28,6 +28,7 @@ beforeEach(async () => {
 });
 
 const JSONB_REJECTED_TEXT = 'a\u0000b\uD800';
+const SELECTED_AT = '2026-12-01T08:00:00.000Z';
 
 const artifact = (artifactId: number, mergeRunId = '900'): VideoPublicationArtifact => ({
   sourceRunId: '100',
@@ -43,6 +44,7 @@ const artifact = (artifactId: number, mergeRunId = '900'): VideoPublicationArtif
   index: { storageVersion: 1, artifact: { id: artifactId }, log: JSONB_REJECTED_TEXT },
   approval: { version: 2, artifactId, mergeRunId },
   quality: null,
+  publishedAt: SELECTED_AT,
 });
 
 const documents = () =>
@@ -62,6 +64,12 @@ describe('insertVideoPublication', () => {
       'index:object',
       'approval:object',
       'index:object',
+    ]);
+
+    const times = await db.query<{ published_at: Date }>('SELECT published_at FROM vgx_artifacts');
+    expect(times.rows.map((row) => row.published_at.toISOString())).toEqual([
+      SELECTED_AT,
+      SELECTED_AT,
     ]);
 
     const quality = { version: 1, pairs: [] };

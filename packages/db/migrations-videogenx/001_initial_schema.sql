@@ -11,7 +11,7 @@ create table vgx_artifacts (
   media_urls            json        not null,
   history               json        not null,
   history_projection    int         not null,
-  published_at          timestamptz not null default now(),
+  published_at          timestamptz not null,
   unique (source_run_id, artifact_id)
 );
 

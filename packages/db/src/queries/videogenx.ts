@@ -14,6 +14,7 @@ export interface VideoPublicationArtifact {
   index: unknown;
   approval: unknown;
   quality: unknown;
+  publishedAt: string;
 }
 
 // A string bound as `text` and cast: postgres.js serializes a value bound as json itself, so a
@@ -29,12 +30,14 @@ export async function insertVideoPublication(
       const [inserted] = await tx<{ id: string }[]>`
         INSERT INTO vgx_artifacts
           (source_run_id, artifact_id, artifact_name, merge_run_id, selection_artifact_id,
-           manifest_sha256, sha256sums_sha256, media_urls, history, history_projection)
+           manifest_sha256, sha256sums_sha256, media_urls, history, history_projection,
+           published_at)
         VALUES
           (${artifact.sourceRunId}, ${artifact.artifactId}, ${artifact.artifactName},
            ${artifact.mergeRunId}, ${artifact.selectionArtifactId}, ${artifact.manifestSha256},
            ${artifact.sha256sumsSha256}, ${json(artifact.mediaUrls)}::text::json,
-           ${json(artifact.history)}::text::json, ${artifact.historyProjection})
+           ${json(artifact.history)}::text::json, ${artifact.historyProjection},
+           ${artifact.publishedAt})
         ON CONFLICT (source_run_id, artifact_id) DO NOTHING
         RETURNING id
       `;
