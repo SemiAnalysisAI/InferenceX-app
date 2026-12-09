@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import { stockGoals } from '@/components/effects/chart-goals';
-import { bestFirst, bestRun, beats, seriesBests, shareOfBest, worstRun } from './halo-goals';
+import {
+  bestFirst,
+  bestRun,
+  beats,
+  lastStanding,
+  seriesBests,
+  shareOfBest,
+  worstRun,
+} from './halo-goals';
 
 const goalsFor = (yMetric: string) => stockGoals({ yMetric, xAxisMode: 'interactivity' })!;
 const cost = goalsFor('costh');
@@ -54,5 +62,28 @@ describe('halo ranking on a higher-is-better metric', () => {
 
   it('skips runs without a plotted value', () => {
     expect(bestRun([{ value: Number.NaN }, {}], throughput)).toBeUndefined();
+  });
+});
+
+describe('lastStanding', () => {
+  // A mixed-precision plot names runs with the precision; the legend checkbox carries the chip.
+  const left = seriesBests(
+    [
+      { name: 'B200 FP4 (SGLang)', value: 0.6, datum: { hwKey: 'b200_sglang' } },
+      { name: 'B200 FP8 (SGLang)', value: 0.9, datum: { hwKey: 'b200_sglang' } },
+      { name: 'GB200 FP4 (SGLang)', value: 0.4, datum: { hwKey: 'gb200_sglang' } },
+    ],
+    cost,
+  );
+
+  it('finds the best run of the checked chip even when names carry the precision', () => {
+    expect(lastStanding(left, 'checkbox-b200_sglang')?.name).toBe('B200 FP4 (SGLang)');
+    expect(lastStanding(left, 'checkbox-scatter-b200_sglang')?.name).toBe('B200 FP4 (SGLang)');
+  });
+
+  it('does not take a chip whose key only ends the same way', () => {
+    expect(lastStanding(left, 'checkbox-gb200_sglang')?.name).toBe('GB200 FP4 (SGLang)');
+    expect(lastStanding(left, 'checkbox-h100_sglang')).toBeUndefined();
+    expect(lastStanding(left, 'b200_sglang')).toBeUndefined();
   });
 });

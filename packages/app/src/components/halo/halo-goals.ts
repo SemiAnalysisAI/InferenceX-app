@@ -82,3 +82,19 @@ export function seriesBests<T extends Valued & { name: string; interactive?: boo
 /** A value as a whole percentage of the best one: 100 for the best, less for the rest. */
 export const shareOfBest = (value: number, best: number, goals: Goals) =>
   Math.round((goals.maximizeY ? value / best : best / value) * 100);
+
+/**
+ * The best run of the one chip a stock legend has left switched on, from runs ordered best
+ * first. The legend's checkbox id is `checkbox-<hwKey>`, with an optional scope before the key,
+ * so the match is by chip key: run names may carry a precision the legend title does not.
+ */
+export function lastStanding<T extends { datum?: Record<string, unknown> }>(
+  runsBestFirst: readonly T[],
+  checkboxId: string,
+): T | undefined {
+  if (!checkboxId.startsWith('checkbox-')) return undefined;
+  return runsBestFirst.find((run) => {
+    const hwKey = run.datum?.hwKey;
+    return typeof hwKey === 'string' && hwKey !== '' && checkboxId.endsWith(`-${hwKey}`);
+  });
+}
