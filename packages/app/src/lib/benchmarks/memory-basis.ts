@@ -15,7 +15,7 @@ export const DEFAULT_MEMORY_BASIS: MemoryBasis = 'provisioned';
 export const DRAM_USD_PER_GB_HOUR = 0.000507;
 export const NVME_USD_PER_GB_HOUR = 0.0000107;
 
-/** Host DRAM a point is charged for when it was not measured: server processes, weight staging. */
+/** Host DRAM every point is charged for, offload or not: server processes, weights staging. */
 export const SERVER_DRAM_GB_PER_GPU = 16;
 
 /** Host DRAM the published owning TCO provisions per GPU, from the TCO model's server BoMs. */
@@ -43,13 +43,7 @@ const OWNING_COST_REQUEST = derivedMetricRequest(OWNING_COST_KEYS);
 
 type MemoryUseInput = Pick<
   AggDataEntry,
-  | 'offload_mode'
-  | 'kv_offloading'
-  | 'kv_offload_dram_gb'
-  | 'kv_offload_nvme_gb'
-  | 'host_dram_peak_gb'
-  | 'local_disk_growth_gb'
-  | 'physicalChips'
+  'offload_mode' | 'kv_offloading' | 'kv_offload_dram_gb' | 'kv_offload_nvme_gb' | 'physicalChips'
 >;
 
 export interface HostMemoryUse {
@@ -66,23 +60,22 @@ function offloadTiers(point: MemoryUseInput): ReadonlySet<string> | null {
 }
 
 /**
- * Host memory a point used per GPU, or null when it cannot be known.
+ * Host memory a point used per GPU, or null when its offload pools are unknown.
  *
- * A run that was measured is charged the peak host DRAM its serving processes held during the
- * benchmark and, when it offloads to NVMe, the local disk it wrote. An unmeasured run is charged
- * the server floor plus its declared pools.
+ * A tier the point offloads to must declare its pool. An NVMe-only point may also declare the
+ * DRAM staging buffer in front of it.
  */
 export function hostMemoryUsePerGpu(point: MemoryUseInput): HostMemoryUse | null {
   const gpus = point.physicalChips ?? 0;
   const tiers = offloadTiers(point);
   if (gpus <= 0 || !tiers) return null;
-  const nvme = tiers.has('nvme') ? (point.local_disk_growth_gb ?? point.kv_offload_nvme_gb) : 0;
   const dramPool = point.kv_offload_dram_gb ?? (tiers.has('dram') ? undefined : 0);
-  const dram =
-    point.host_dram_peak_gb ??
-    (dramPool === undefined ? undefined : SERVER_DRAM_GB_PER_GPU * gpus + dramPool);
-  if (dram === undefined || nvme === undefined) return null;
-  return { dramGbPerGpu: dram / gpus, nvmeGbPerGpu: nvme / gpus };
+  const nvmePool = tiers.has('nvme') ? point.kv_offload_nvme_gb : 0;
+  if (dramPool === undefined || nvmePool === undefined) return null;
+  return {
+    dramGbPerGpu: SERVER_DRAM_GB_PER_GPU + dramPool / gpus,
+    nvmeGbPerGpu: nvmePool / gpus,
+  };
 }
 
 /**

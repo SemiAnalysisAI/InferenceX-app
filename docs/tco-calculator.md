@@ -204,20 +204,17 @@ over a point that keeps the server's full DRAM.
 
 ```text
 $/GPU-hr = costh
-         + (host DRAM used / GPUs - provisioned DRAM/GPU) x DRAM $/GB-hr
-         + (NVMe used / GPUs) x NVMe $/GB-hr
+         + (16 GB + kv_offload_dram_gb / GPUs - provisioned DRAM/GPU) x DRAM $/GB-hr
+         + (kv_offload_nvme_gb / GPUs) x NVMe $/GB-hr
 ```
 
-- A measured run records `host_dram_peak_gb` and `local_disk_growth_gb`, in decimal GB.
-  DRAM used is the peak anonymous plus shared memory the serving processes' cgroups held
-  together during the benchmark, so it counts offload pools, staged weights and server
-  processes but not page cache. NVMe used is how much the nodes' local filesystems grew
-  during the benchmark, charged only for a point that offloads to NVMe.
-- A run without measurements is charged its declared pools plus a 16 GB per GPU floor for
-  server processes. Pool sizes come from the result fields `kv_offload_dram_gb` and
-  `kv_offload_nvme_gb`, which InferenceX converts from the recipe's `KV_OFFLOAD_DRAM_SIZE`
-  and `KV_OFFLOAD_NVME_SIZE` (`'64GB'`, `'160GiB'`). A point without offload uses no pool.
-  An offloading point without a declared pool cannot be priced.
+- Pool sizes come from the result fields `kv_offload_dram_gb` and `kv_offload_nvme_gb`, in
+  decimal GB. InferenceX converts them from the recipe's `KV_OFFLOAD_DRAM_SIZE` and
+  `KV_OFFLOAD_NVME_SIZE`, which carry their unit (`'64GB'`, `'160GiB'`).
+  A point without offload uses no pool. An offloading point without a declared pool
+  cannot be priced.
+- The 16 GB per GPU floor covers server processes, so a point without offload is not
+  priced as if it used no host memory.
 - Per-GB rates are hyperscaler capital cost from the AI Cloud TCO model: the 3Q26 bulk
   price spread over 72 months at the tier's WACC, divided by 730 hours. Power is left out.
 - Provisioned DRAM per GPU comes from the TCO model's server BoMs. Hardware without a

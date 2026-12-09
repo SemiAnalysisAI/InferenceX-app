@@ -65,34 +65,6 @@ describe('applyByUseMemoryCost', () => {
     expect(point.tokensPerDollarH?.y).toBeCloseTo(tokensPerDollar(1.5 + (16 - 384) * 0.000507), 6);
   });
 
-  it('prices a measured run for what it used instead of its declared pools', () => {
-    const { byUse: point } = byUse(
-      agenticRow('mi355x', {
-        kv_offloading: 'dram-nvme',
-        kv_offload_dram_gb: 64,
-        kv_offload_nvme_gb: 2000,
-        host_dram_peak_gb: 200,
-        local_disk_growth_gb: 300,
-      }),
-    );
-    const cost = 1.5 + (200 / 4 - 384) * 0.000507 + (300 / 4) * 0.0000107;
-    expect(point.tokensPerDollarH?.y).toBeCloseTo(tokensPerDollar(cost), 6);
-  });
-
-  it('prices a measured run with no offload pools, and ignores its disk writes', () => {
-    const { byUse: point } = byUse(
-      agenticRow('mi355x', {
-        kv_offloading: 'none',
-        host_dram_peak_gb: 812,
-        local_disk_growth_gb: 40,
-      }),
-    );
-    expect(point.tokensPerDollarH?.y).toBeCloseTo(
-      tokensPerDollar(1.5 + (812 / 4 - 384) * 0.000507),
-      6,
-    );
-  });
-
   it('drops owning-cost metrics where the pool size or provisioned DRAM is unknown', () => {
     for (const row of [
       agenticRow('mi355x', { kv_offloading: 'dram' }),
