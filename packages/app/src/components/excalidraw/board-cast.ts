@@ -896,7 +896,9 @@ export function mountBoardCast(audio: BoardAudio) {
   let pointerFrame = 0;
   let pointerEvent: PointerEvent | undefined;
   let spectacle: HTMLElement | undefined;
-  let lastCue = 0;
+  // Timestamps start at -Infinity: performance.now() is near 0 early in a page load, and a
+  // 0 start would read as a press a moment ago and trip every cooldown below.
+  let lastCue = -Infinity;
   let pendingLegendStage: Stage | undefined;
   let resetAt = -Infinity;
 
@@ -1619,7 +1621,7 @@ export function mountBoardCast(audio: BoardAudio) {
     return out;
   }
 
-  let lastUndoAt = 0;
+  let lastUndoAt = -Infinity;
 
   function undoLastLegendFilter(stage: Stage): { didUndo: boolean; label?: string } | undefined {
     const scope = chartRootOf(stage.svg, stage.host);
@@ -2586,7 +2588,7 @@ export function mountBoardCast(audio: BoardAudio) {
   let quietCastTimer = 0;
   let quietApplyTimer = 0;
   let lastCastTick = 0;
-  let lastUserPointerDownAt = 0;
+  let lastUserPointerDownAt = -Infinity;
 
   function quietCastAnimations(durationMs = 820) {
     // Defer DOM dataset mutation past the active click/pin/reset frame so zero style invalidation
@@ -3028,8 +3030,8 @@ export function mountBoardCast(audio: BoardAudio) {
     }
   }
 
-  let lastResetClickAt = 0;
-  let lastPinClickAt = 0;
+  let lastResetClickAt = -Infinity;
+  let lastPinClickAt = -Infinity;
   let pendingResetZoom: boolean | null = null;
   let resetCounterTimer = 0;
   let resetDrawTimer = 0;
@@ -3524,7 +3526,7 @@ export function mountBoardCast(audio: BoardAudio) {
     if (stage && inside(stage, event.clientX, event.clientY)) resetSketch(stage, true);
   }
 
-  let lastTapAt = 0;
+  let lastTapAt = -Infinity;
   let lastTapX = 0;
   let lastTapY = 0;
 
@@ -3659,7 +3661,7 @@ export function mountBoardCast(audio: BoardAudio) {
       now - lastTapAt < 380 &&
       Math.hypot(event.clientX - lastTapX, event.clientY - lastTapY) < 34
     ) {
-      lastTapAt = 0;
+      lastTapAt = -Infinity;
       resetSketch(stage, true);
       return;
     }
