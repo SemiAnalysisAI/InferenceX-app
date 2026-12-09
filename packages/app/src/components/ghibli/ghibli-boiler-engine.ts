@@ -32,6 +32,17 @@ const HEAT_LINE = 55;
 /** Batch sizes the grate lever steps through. */
 export const BATCH_STEPS = [4, 8, 12, 16, 24, 32, 48, 64] as const;
 
+/**
+ * The lever position after moving `step` notches. Raising it stops at the first notch that
+ * reaches the hearth's size, and `batchLimit` clips that notch to the size, so a hearth that
+ * falls between two notches (42 between 32 and 48) still gets its full capacity.
+ */
+export function leverAfter(lever: number, step: number, cap: number): number {
+  let next = Math.max(0, Math.min(BATCH_STEPS.length - 1, lever + step));
+  if (step > 0) while (next > 0 && BATCH_STEPS[next - 1] >= cap) next -= 1;
+  return next;
+}
+
 export type Mode = 'campaign' | 'endless' | 'sandbox';
 
 export interface Lump {
@@ -308,9 +319,7 @@ export class BoilerEngine {
 
   setLever(step: number) {
     if (this.over || this.mode === 'sandbox') return;
-    let next = Math.max(0, Math.min(BATCH_STEPS.length - 1, this.lever + step));
-    // Raising the lever stops at the hearth's size.
-    if (step > 0) while (next > 0 && BATCH_STEPS[next] > this.batchCap) next -= 1;
+    const next = leverAfter(this.lever, step, this.batchCap);
     if (next === this.lever) return;
     this.lever = next;
     this.emit('lever');
@@ -733,6 +742,11 @@ export class BoilerEngine {
 
   get heatLine() {
     return HEAT_LINE;
+  }
+
+  /** The TTFT a dropped request counts as. A p99 at this line means requests are dropping. */
+  get dropLine() {
+    return DROP_TTFT;
   }
 
   private stepHazards(dt: number, hazards: Hazards) {

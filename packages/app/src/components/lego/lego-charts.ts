@@ -316,6 +316,8 @@ export function mountLegoCharts(callbacks: LegoChartCallbacks = {}): () => void 
       overlay.radius = small ? SMALL_STUD_RADIUS : STUD_RADIUS;
       overlay.outline = small ? 0.75 : 1;
       queueMicrotask(() => {
+        // Teardown or a dropped overlay may land before this microtask runs.
+        if (disposed || overlays.get(overlay.layer) !== overlay) return;
         if (
           overlay.frameActive &&
           (overlay.count !== overlay.lastCount || overlay.svg.dataset.legoPieces === undefined)
@@ -726,9 +728,11 @@ export function mountLegoCharts(callbacks: LegoChartCallbacks = {}): () => void 
     if (!(bar instanceof SVGRectElement) || !bar.ownerSVGElement) return;
     const existing = seams.get(bar);
     const existingStuds = barStuds.get(bar);
-    if (existing?.previousElementSibling === bar && existingStuds?.nextElementSibling === bar) {
-      return;
-    }
+    // Horizontal bars carry their studs just before the bar, vertical ones just after the seam.
+    const studsInPlace = isHorizontal(bar)
+      ? existingStuds?.nextElementSibling === bar
+      : existingStuds !== undefined && existingStuds.previousElementSibling === existing;
+    if (existing?.previousElementSibling === bar && studsInPlace) return;
     existing?.remove();
     existingStuds?.remove();
     const patternId = ensureSeamPattern(bar.ownerSVGElement);
