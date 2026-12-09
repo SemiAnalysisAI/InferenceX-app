@@ -1,6 +1,6 @@
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { pointVendor } from '@/components/inference/utils/quickFilters';
-import { getSequenceLabel, Sequence } from '@/lib/catalog/data-mappings';
+import { getScenarioLabel, Scenario } from '@/lib/catalog/data-mappings';
 
 import type { KitchenRun } from './orange-chicken-order-board';
 import type { PlotKitchen, PlotOrder } from './orange-chicken-plot-kitchen';
@@ -286,8 +286,8 @@ export class ServingLine {
         run = largest(rows, (r) => r.tput_per_gpu);
         if (!run) return false;
         caption = say(
-          `Pack the red pail · input / output: ${getSequenceLabel(Sequence.OneK_OneK)}`,
-          `装满红提盒 · 输入 / 输出：${getSequenceLabel(Sequence.OneK_OneK, 'zh')}`,
+          `Pack the red pail · input / output: ${getScenarioLabel(Scenario.OneK_OneK)}`,
+          `装满红提盒 · 输入 / 输出：${getScenarioLabel(Scenario.OneK_OneK, 'zh')}`,
         );
         break;
       }
