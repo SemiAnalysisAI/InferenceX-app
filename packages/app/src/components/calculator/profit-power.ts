@@ -40,12 +40,26 @@ export function powerSourceKey(source: ProfitPowerSource): string {
   return [source.topology, source.cpu, source.pue, source.modelRevision].join('|');
 }
 
+/**
+ * Knots that may share one frontier. A partial x86 chassis never measures its CPU,
+ * so x86 frontiers that cross to eight GPUs blend on the modeled CPU instead of
+ * splitting; NVL72 trays still keep measured and modeled Grace power apart.
+ */
+function blendKey(source: ProfitPowerSource): string {
+  return powerSourceKey(source.topology === 'chassis' ? { ...source, cpu: 'modeled' } : source);
+}
+
 type PlanningPower = ProfitPlanningPower | { reason: ProfitEstimatorSkipReason };
 
-function planningPower(point: GPUDataPoint): PlanningPower {
+function planningPower(
+  point: GPUDataPoint,
+  cpu: 'telemetry' | 'modeled' = 'telemetry',
+): PlanningPower {
   const row = point.sourceRow;
   if (!row || row.metrics.power_metric_schema_version !== 2) return { reason: 'no-measured-power' };
-  const estimate = modelSystemPower(row);
+  const estimate = modelSystemPower(
+    cpu === 'modeled' ? { ...row, metrics: { ...row.metrics, cpu_power_valid: 0 } } : row,
+  );
   if (estimate.status !== 'supported') {
     switch (estimate.reason) {
       case 'hardware': {
@@ -98,7 +112,7 @@ export function interpolateProfitForGPU(
   for (const point of points) {
     const power = planningPower(point);
     if ('reason' in power) continue;
-    const key = powerSourceKey(power.source);
+    const key = blendKey(power.source);
     const cohort = cohorts.get(key) ?? [];
     cohort.push(point);
     cohorts.set(key, cohort);
@@ -128,12 +142,18 @@ export function modeledPowerAtTarget(result: InterpolatedResult, target: number)
     right.interactivity <= left.interactivity
   )
     return { reason: 'outside-measured-range' };
-  const lower = planningPower(left),
+  let lower = planningPower(left),
     upper = planningPower(right);
   if ('reason' in lower) return lower;
   if ('reason' in upper) return upper;
-  if (powerSourceKey(lower.source) !== powerSourceKey(upper.source))
+  if (blendKey(lower.source) !== blendKey(upper.source))
     return { reason: 'incompatible-power-basis' };
+  if (lower.source.cpu !== upper.source.cpu) {
+    lower = planningPower(left, 'modeled');
+    upper = planningPower(right, 'modeled');
+    if ('reason' in lower) return lower;
+    if ('reason' in upper) return upper;
+  }
   return {
     kwPerGpu:
       lower.kwPerGpu +

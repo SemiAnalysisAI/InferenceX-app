@@ -130,7 +130,11 @@ load. It never feeds `cpu_and_dram_measured_power_per_socket`. Rows without the
 check, including every row stored before the CPU leg existed, keep the modeled
 CPU for the operating state. The estimate records which with the same `cpuBasis`
 and `measuredCpuSocketWatts` as NVL72 trays, and a measured row's CPU draws in
-the measured `measuredCpu` layer.
+the measured `measuredCpu` layer. Because a partial chassis never measures its
+CPU, an x86 Profit Estimator curve that crosses from four to eight GPUs would
+always pair a modeled and a measured knot; between such knots it uses the
+modeled CPU at both, the estimate it gave before RAPL was read, rather than
+dropping the row.
 
 ### NVL72 racks
 
