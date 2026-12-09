@@ -33,7 +33,6 @@ const POINT_SELECTOR = '.dot-group, .unofficial-overlay-pt';
 const BAR_SELECTOR = 'rect.bar';
 const MARKER = 'csgo-marker';
 const SEAM = 'csgo-bar-seam';
-const HOOKED = Symbol.for('csgo-point-fill');
 const hooked = new WeakMap<HTMLCanvasElement, () => void>();
 let jumpNoted = false;
 
@@ -222,14 +221,21 @@ function paintPoint(context: CanvasRenderingContext2D, path: Path2D, fill: (path
   context.restore();
 }
 
+/** The canvas fill painter, tracked per surface only, so a surface released on theme exit is hooked again on return. */
 function hookSurface(surface: HTMLCanvasElement) {
-  const context = surface.getContext('2d');
-  if (!context || Reflect.get(context, HOOKED) === true) return;
-  hooked.get(surface)?.();
+  if (hooked.has(surface)) return;
   const release = hookPointFill(surface, paintPoint);
   if (!release) return;
-  Reflect.set(context, HOOKED, true);
   hooked.set(surface, release);
+  const svg = surface.nextElementSibling;
+  if (svg instanceof Element) canvasPointLayerOf(svg)?.invalidate();
+}
+
+function releaseSurface(surface: HTMLCanvasElement) {
+  const release = hooked.get(surface);
+  if (!release) return;
+  release();
+  hooked.delete(surface);
   const svg = surface.nextElementSibling;
   if (svg instanceof Element) canvasPointLayerOf(svg)?.invalidate();
 }
@@ -238,6 +244,7 @@ function svgMarker(shape: PointShape, fill: string): SVGGElement {
   const group = document.createElementNS(SVG_NS, 'g');
   group.setAttribute('class', MARKER);
   group.dataset.csgoShape = shape;
+  group.dataset.csgoFill = fill;
   const node = (name: string, attrs: Record<string, string>) => {
     const el = document.createElementNS(SVG_NS, name);
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
@@ -310,10 +317,20 @@ function svgMarker(shape: PointShape, fill: string): SVGGElement {
   return group;
 }
 
+const SHAPES: Record<PointShape, true> = {
+  circle: true,
+  square: true,
+  triangle: true,
+  diamond: true,
+};
+
+/** The stock point's shape (its data-shape-key, else its element) and fill as drawn now. */
 function shapeFromPoint(point: Element): { shape: PointShape; fill: string } {
-  const visible = point.querySelector('.visible-shape');
-  const tag = visible?.tagName.toLowerCase();
+  const visible = point.querySelector<SVGElement>('.visible-shape');
   const fill = visible?.getAttribute('fill') || '#e6bd68';
+  const key = visible?.dataset.shapeKey ?? '';
+  if (Object.hasOwn(SHAPES, key)) return { shape: key as PointShape, fill };
+  const tag = visible?.tagName.toLowerCase();
   if (tag === 'rect') return { shape: 'square', fill };
   if (tag === 'polygon') {
     const points = visible?.getAttribute('points') ?? '';
@@ -322,26 +339,40 @@ function shapeFromPoint(point: Element): { shape: PointShape; fill: string } {
   return { shape: 'circle', fill };
 }
 
+/**
+ * Lays a marker on each stock SVG point and seams on each bar, and redraws either when stock
+ * re-renders it: a precision change swaps the point's shape element, a colour change rewrites its
+ * fill, and a bar redraw moves the rect.
+ */
 function decorateSvg(root: ParentNode) {
   for (const point of root.querySelectorAll(POINT_SELECTOR)) {
-    if (point.querySelector(`.${MARKER}`)) continue;
     const { shape, fill } = shapeFromPoint(point);
-    const marker = svgMarker(shape, fill);
-    const anchor = pointLabelAnchor(point);
-    if (anchor) anchor.before(marker);
-    else point.append(marker);
-    point.querySelector('.visible-shape')?.setAttribute('opacity', '0');
+    const found = point.querySelector<SVGGElement>(`.${MARKER}`);
+    if (!found || found.dataset.csgoShape !== shape || found.dataset.csgoFill !== fill) {
+      found?.remove();
+      const marker = svgMarker(shape, fill);
+      const anchor = pointLabelAnchor(point);
+      if (anchor) anchor.before(marker);
+      else point.append(marker);
+    }
+    const visible = point.querySelector('.visible-shape');
+    if (visible && visible.getAttribute('opacity') !== '0') visible.setAttribute('opacity', '0');
   }
   for (const bar of root.querySelectorAll(BAR_SELECTOR)) {
-    if (bar.nextElementSibling?.classList.contains(SEAM)) continue;
     const x = Number(bar.getAttribute('x') ?? 0);
     const y = Number(bar.getAttribute('y') ?? 0);
     const w = Number(bar.getAttribute('width') ?? 0);
     const h = Number(bar.getAttribute('height') ?? 0);
+    const geo = `${x},${y},${w},${h}`;
+    const next = bar.nextElementSibling;
+    const held = next instanceof SVGGElement && next.classList.contains(SEAM) ? next : null;
+    if (held?.dataset.geo === geo) continue;
+    held?.remove();
     if (w < 4 || h < 8) continue;
     const seam = document.createElementNS(SVG_NS, 'g');
     seam.setAttribute('class', SEAM);
     seam.setAttribute('pointer-events', 'none');
+    seam.dataset.geo = geo;
     for (let offset = 6; offset < h; offset += 6) {
       const line = document.createElementNS(SVG_NS, 'line');
       line.setAttribute('x1', String(x + 1));
@@ -710,34 +741,7 @@ function noteHover() {
   const now = Date.now();
   if (now - hoverCueAt < 500) return;
   hoverCueAt = now;
-  const fig = document.querySelector('[data-testid="chart-figure"]');
-  if (fig instanceof HTMLElement) fig.dataset.csgoLock = '1';
   cueCsgoLine('spotted');
-}
-
-let loadHoldArmed = false;
-
-function holdName(): string {
-  try {
-    return new URLSearchParams(window.location.search).get('csgo_hold') ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function wantsLoadHold(): boolean {
-  try {
-    if (holdName() === 'load') sessionStorage.setItem('csgo-hold-load', '1');
-    if (sessionStorage.getItem('csgo-hold-load') === '1') loadHoldArmed = true;
-  } catch {
-    if (holdName() === 'load') loadHoldArmed = true;
-  }
-  return loadHoldArmed;
-}
-
-function chartFigure(): HTMLElement | null {
-  const fig = document.querySelector('[data-testid="chart-figure"]');
-  return fig instanceof HTMLElement ? fig : null;
 }
 
 function exportPaper(): string {
@@ -791,97 +795,20 @@ function ensureExportStamp() {
   }
 }
 
-function ensureLoadHold() {
-  if (!wantsLoadHold()) return;
-  if (document.querySelector('[data-testid="csgo-loading-hold"]')) return;
-  const skeleton = document.querySelector("[data-slot='skeleton'][class*='h-[600px]']");
-  if (!(skeleton instanceof HTMLElement)) return;
-  const zh = document.documentElement.dataset.csgoLocale === 'zh';
-  const hold = document.createElement('div');
-  hold.className = 'csgo-hold csgo-skeleton-hold no-export';
-  hold.dataset.hold = 'skeleton';
-  hold.dataset.testid = 'csgo-loading-hold';
-  hold.setAttribute('aria-hidden', 'true');
-  const title = document.createElement('strong');
-  title.textContent = zh
-    ? '冻结时间。真实骨架的保持。守住这个位置。'
-    : 'FREEZE TIME. Hold of the real skeleton. Hold This Position.';
-  const clone = skeleton.cloneNode(true);
-  if (clone instanceof HTMLElement) clone.dataset.csgoHeldSkeleton = '1';
-  hold.append(title, clone);
-  document.body.append(hold);
-  try {
-    sessionStorage.removeItem('csgo-hold-load');
-  } catch {
-    /* private mode */
-  }
-  cueCsgoLine('hold');
-}
-
-function ensureHold() {
-  const hold = holdName();
-  const fig = chartFigure();
-  if (!fig) return;
-  for (const node of fig.querySelectorAll('.csgo-hold')) {
-    if (node instanceof HTMLElement && node.dataset.hold !== hold) node.remove();
-  }
-  if (!hold) return;
-  const testId = hold === 'pin' ? 'csgo-hover-lock' : hold === 'round' ? 'csgo-round-start' : '';
-  if (!testId || fig.querySelector(`[data-testid="${testId}"]`)) return;
-  const zh = document.documentElement.dataset.csgoLocale === 'zh';
-  const card = document.createElement('div');
-  card.className = 'csgo-hold no-export';
-  card.dataset.hold = hold;
-  card.dataset.testid = testId;
-  card.setAttribute('aria-hidden', 'true');
-  if (hold === 'pin') {
-    fig.dataset.csgoLock = '1';
-    cueCsgoLine('spotted');
-  } else if (hold === 'round') {
-    const title = document.createElement('strong');
-    title.textContent = zh ? '回合开始 冲冲冲！' : 'ROUND START Go go go!';
-    const sweepBar = document.createElement('i');
-    card.append(title, sweepBar);
-    document.documentElement.dataset.csgoRound = 'hold';
-    cueCsgoLine('go');
-  }
-  fig.append(card);
-}
-
+/** A new chart title starts a round. */
 function noteTitle() {
   const heading = document.querySelector('[data-testid="chart-figure"] h2');
   const text = heading?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
   if (!text) return;
-  if (lastTitle && text !== lastTitle) {
-    document.documentElement.dataset.csgoRound = String(Date.now());
-    cueCsgoLine('go');
-    window.setTimeout(() => {
-      if (document.documentElement.dataset.csgoRound !== 'hold') {
-        delete document.documentElement.dataset.csgoRound;
-      }
-    }, 1400);
-  }
+  if (lastTitle && text !== lastTitle) cueCsgoLine('go');
   lastTitle = text;
-}
-
-let roundGo = false;
-
-function noteRoundLine() {
-  if (!document.querySelector('[data-testid="csgo-round-start"]')) {
-    roundGo = false;
-    return;
-  }
-  if (roundGo) return;
-  roundGo = true;
-  emitCsgoLine('go');
 }
 
 function noteChartReady() {
   if (positioned) return;
   if (!document.querySelector('[data-testid="d3-chart-svg"]')) return;
   positioned = true;
-  if (holdName() === 'round') emitCsgoLine('go');
-  else cueCsgoLine('position');
+  cueCsgoLine('position');
 }
 
 function placeDefuse() {
@@ -921,21 +848,16 @@ function onExportClick(event: Event) {
 
 /**
  * The theme's card colour belongs to the cards that hold a chart. The mark is set here (a root-level :has() selector made every
- * pointer update on the chart restyle the whole page); it is set on the same sweep that decorates the chart, and the gutter mark
- * the cast sets goes when its strip is gone.
+ * pointer update on the chart restyle the whole page), on the same sweep that decorates the chart.
  */
 function markChartCards() {
   for (const svg of document.querySelectorAll('[data-testid="d3-chart-svg"]')) {
     const card = svg.closest<HTMLElement>('[data-slot="card"]');
     if (card && card.dataset.csgoChart === undefined) card.dataset.csgoChart = '';
   }
-  for (const column of document.querySelectorAll<HTMLElement>('[data-csgo-gutter]')) {
-    if (!column.querySelector(':scope > .csgo-gutter')) delete column.dataset.csgoGutter;
-  }
 }
 
 function sweep() {
-  wantsLoadHold();
   if (!active()) return;
   markChartCards();
   for (const surface of document.querySelectorAll(`canvas.${CANVAS_POINT_SURFACE_CLASS}`)) {
@@ -946,11 +868,8 @@ function sweep() {
   placeJump();
   placeDefuse();
   ensureExportStamp();
-  ensureHold();
-  ensureLoadHold();
   noteTitle();
   noteChartReady();
-  noteRoundLine();
   if (document.querySelector('[data-testid="scatter-empty-state"]')) cueCsgoLine('clear');
   let step = 1;
   for (const tip of document.querySelectorAll('[data-chart-tooltip]')) {
@@ -970,17 +889,31 @@ export function mountCsgoCharts(): () => void {
     window.cancelAnimationFrame(frame);
     frame = window.requestAnimationFrame(sweep);
   };
-  const observer = new MutationObserver(schedule);
+  // Stock rewrites a point's fill and shape key in place and moves bars by their geometry: markers and
+  // seams follow. Those attributes count only on the stock marks, not on the theme's own nodes.
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      const target = record.target;
+      if (
+        record.type === 'childList' ||
+        record.attributeName === 'class' ||
+        (target instanceof Element &&
+          (target.classList.contains('visible-shape') || target.matches(BAR_SELECTOR)))
+      ) {
+        schedule();
+        return;
+      }
+    }
+  });
   observer.observe(document.body, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['class'],
+    attributeFilter: ['class', 'fill', 'data-shape-key', 'x', 'y', 'width', 'height'],
   });
   const onJump = () => schedule();
   window.addEventListener('csgo-jump', onJump);
   document.addEventListener('click', onExportClick, true);
-  wantsLoadHold();
   schedule();
   return () => {
     window.removeEventListener('csgo-jump', onJump);
@@ -988,16 +921,14 @@ export function mountCsgoCharts(): () => void {
     observer.disconnect();
     window.cancelAnimationFrame(frame);
     for (const surface of document.querySelectorAll(`canvas.${CANVAS_POINT_SURFACE_CLASS}`)) {
-      if (surface instanceof HTMLCanvasElement) hooked.get(surface)?.();
+      if (surface instanceof HTMLCanvasElement) releaseSurface(surface);
     }
     for (const node of document.querySelectorAll(
-      `.${MARKER}, .${SEAM}, .csgo-round-tag, .csgo-shape-key, .csgo-jump, .csgo-gutter, .csgo-export-stamp, .csgo-hold, .csgo-defuse-fx`,
+      `.${MARKER}, .${SEAM}, .csgo-round-tag, .csgo-shape-key, .csgo-jump, .csgo-gutter, .csgo-export-stamp, .csgo-defuse-fx`,
     ))
       node.remove();
     for (const card of document.querySelectorAll<HTMLElement>('[data-csgo-chart]'))
       delete card.dataset.csgoChart;
-    for (const column of document.querySelectorAll<HTMLElement>('[data-csgo-gutter]'))
-      delete column.dataset.csgoGutter;
     for (const swatch of document.querySelectorAll('.csgo-legend-swatch'))
       swatch.classList.remove('csgo-legend-swatch');
     for (const shape of document.querySelectorAll(`${POINT_SELECTOR} .visible-shape`)) {

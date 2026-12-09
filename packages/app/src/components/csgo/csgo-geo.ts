@@ -1,7 +1,14 @@
 /**
- * Chart geometry the cast and the set pieces share. Reads only; nothing here writes to the page.
+ * Chart geometry the cast and the set pieces share. Reads only, nothing here writes to the page.
  */
+import { readStockGoals, type StockGoals } from '@/components/effects/chart-goals';
+import { scatterSeriesKey } from '@/components/inference/utils/point-identity';
+import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import type { ScatterPointSnapshot } from '@/lib/d3-chart/layers/canvas-points';
+import { getDisplayLabel } from '@/lib/shared/utils';
+
+import { type FrontierShare, frontierShare, rankBest } from './csgo-rank';
 
 /**
  * A point on a path by fraction of its length, or null when the path is empty, has no length or the
@@ -20,6 +27,12 @@ export function pathPointAt(path: SVGPathElement, t: number): { x: number; y: nu
 
 export interface PointDatum {
   hw?: unknown;
+  hwKey?: unknown;
+  precision?: unknown;
+  model?: unknown;
+  run_url?: unknown;
+  router_name?: unknown;
+  powerVariant?: unknown;
   x?: unknown;
   y?: unknown;
   median_e2el?: unknown;
@@ -28,12 +41,54 @@ export interface PointDatum {
   conc?: unknown;
 }
 
+/** The stock series key (hardware key, precision and power variant), as the chart groups its lines. */
+export function seriesKeyOf(datum: PointDatum): string | null {
+  if (typeof datum.hwKey !== 'string' || !datum.hwKey) return null;
+  return scatterSeriesKey({
+    hwKey: datum.hwKey,
+    precision: typeof datum.precision === 'string' ? datum.precision : '',
+    powerVariant: datum.powerVariant as { id: string } | undefined,
+  } as Parameters<typeof scatterSeriesKey>[0]);
+}
+
+interface SeriesNames {
+  /** The series as the stock line labels print it with precision: "B200 (Dynamo TRT) FP4". */
+  name: string;
+  /** Just the hardware: "GB300 NVL72". */
+  gpu: string;
+}
+
+const namesMemo = new Map<string, SeriesNames>();
+
+/** The series' names from the stock hardware catalogue, or null for a point without a hardware key. */
+function seriesNames(datum: PointDatum): SeriesNames | null {
+  if (typeof datum.hwKey !== 'string' || !datum.hwKey) return null;
+  const model = typeof datum.model === 'string' ? datum.model : undefined;
+  const precision = typeof datum.precision === 'string' ? datum.precision : '';
+  const run_url = typeof datum.run_url === 'string' ? datum.run_url : null;
+  const router_name = typeof datum.router_name === 'string' ? datum.router_name : null;
+  const memo = `${datum.hwKey}|${model}|${precision}|${run_url}|${router_name}`;
+  const known = namesMemo.get(memo);
+  if (known) return known;
+  const config = getInferenceHardwareConfig(datum.hwKey, model, [{ run_url, router_name }]);
+  const names = {
+    name: [getDisplayLabel(config), precision ? getPrecisionLabel(precision as Precision) : '']
+      .filter(Boolean)
+      .join(' '),
+    gpu: config.label,
+  };
+  namesMemo.set(memo, names);
+  return names;
+}
+
 export interface Seat {
   clientX: number;
   clientY: number;
   name: string;
-  /** Stable series identity: the hardware key, which does not change when labels appear. */
-  hw?: string;
+  /** The hardware alone, for tight captions. */
+  gpu?: string;
+  /** Stable series identity: the stock series key (hardware key and precision). */
+  series?: string;
   color: string;
   key?: string;
   datum?: PointDatum;
@@ -79,12 +134,16 @@ export function pointsOf(svg: SVGSVGElement, dim = false, outside = false): Seat
     if (view && !outside && !inView(view, point.clientX, point.clientY)) continue;
     const datum = point.datum as PointDatum | null;
     const hw = datum && typeof datum.hw === 'string' ? datum.hw : '';
+    const series = datum ? seriesKeyOf(datum) : null;
+    const names = datum ? seriesNames(datum) : null;
+    const name = names?.name || hw;
     seats.push({
       clientX: point.clientX,
       clientY: point.clientY,
-      name: (point.label || hw || 'series').replaceAll(/\s+/g, ' ').trim(),
-      fake: !point.label && !hw ? true : undefined,
-      hw: hw || undefined,
+      name: (name || 'series').replaceAll(/\s+/g, ' ').trim(),
+      gpu: names?.gpu,
+      fake: name ? undefined : true,
+      series: series ?? (hw || undefined),
       color: point.color || '',
       key: point.key,
       datum: datum ?? undefined,
@@ -153,18 +212,42 @@ export function pointsOf(svg: SVGSVGElement, dim = false, outside = false): Seat
   return seats;
 }
 
-export function seriesOf(seats: Seat[]): Map<string, Seat> {
-  const grouped = new Map<string, Seat>();
-  for (const seat of seats) {
-    const id = seat.hw ?? `${seat.color}|${seat.name}`;
-    const current = grouped.get(id);
-    if (!current || seat.clientY < current.clientY) grouped.set(id, seat);
-  }
-  return grouped;
+/** The key groupsOf files a seat under: its stock series, or its colour and name off the scatter layer. */
+export function seatId(seat: Seat): string {
+  return seat.series ?? `${seat.color}|${seat.name}`;
 }
 
-export function ranked(seats: Seat[]): Seat[] {
-  return [...seriesOf(seats).values()].sort((a, b) => a.clientY - b.clientY);
+export interface Dot {
+  seat: Seat;
+  x: number;
+  y: number;
+}
+
+/** The real plotted points, with the data coordinates the stock chart plots them at. */
+export function dotsOf(seats: Seat[]): Dot[] {
+  const dots: Dot[] = [];
+  for (const seat of seats) {
+    if (seat.fake) continue;
+    const x = num(seat.datum?.x);
+    const y = num(seat.datum?.y);
+    if (x !== null && y !== null) dots.push({ seat, x, y });
+  }
+  return dots;
+}
+
+const dotId = (dot: Dot) => seatId(dot.seat);
+
+/**
+ * One seat per series, each series' best point first, by the stock chart's goals. Without goals (no
+ * inference chart controls on the page, or a metric with no roofline) nothing is ranked: the series
+ * come in drawing order and callers must not call the first one a leader.
+ */
+export function ranked(seats: Seat[], goals: StockGoals | null = readStockGoals()): Seat[] {
+  if (goals) {
+    const best = rankBest(dotsOf(seats), dotId, goals);
+    if (best.length > 0) return best.map((dot) => dot.seat);
+  }
+  return [...groupsOf(seats).values()].map((list) => list[0]!);
 }
 
 /** Line labels that are drawn right now. Hidden ones keep a box but must not block anything. */
@@ -192,7 +275,7 @@ export function labelsOf(svg: SVGSVGElement): DOMRect[] {
 export function groupsOf(seats: Seat[]): Map<string, Seat[]> {
   const grouped = new Map<string, Seat[]>();
   for (const seat of seats) {
-    const id = seat.hw ?? `${seat.color}|${seat.name}`;
+    const id = seatId(seat);
     const list = grouped.get(id);
     if (list) list.push(seat);
     else grouped.set(id, [seat]);
@@ -239,59 +322,10 @@ export function axisText(svg: SVGSVGElement, selector: string): string {
   return svg.querySelector(selector)?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
 }
 
-export function lowerBetter(label: string): boolean {
-  return /cost|latency|ttft|joule|time to|seconds|\(s\)|\bms\b/i.test(label);
-}
-
-export interface FrontierRead {
-  /** Frontier points on the chart now. */
-  total: number;
-  /** Frontier points each series holds, keyed as groupsOf keys them. */
-  held: Map<string, number>;
-  /** Series that has the best single point, or null. */
-  leader: string | null;
-  /** Two or more series are plotted and the leader holds every frontier point. */
-  outright: boolean;
-}
-
-const better = (a: number, b: number, low: boolean) => (low ? a <= b : a >= b);
-
-/** The frontier of what is plotted now, split by series, read from the drawn points. */
-export function frontierRead(svg: SVGSVGElement): FrontierRead {
-  const xLow = lowerBetter(axisText(svg, '.x-axis-label'));
-  const yLow = lowerBetter(axisText(svg, '.y-axis-label'));
-  const dots = pointsOf(svg)
-    .filter((seat) => !seat.fake)
-    .map((seat) => ({ seat, x: num(seat.datum?.x), y: num(seat.datum?.y) }))
-    .filter((dot): dot is { seat: Seat; x: number; y: number } => dot.x !== null && dot.y !== null);
-  const beaten = (dot: { x: number; y: number }) =>
-    dots.some(
-      (o) =>
-        o !== dot &&
-        better(o.x, dot.x, xLow) &&
-        better(o.y, dot.y, yLow) &&
-        (o.x !== dot.x || o.y !== dot.y),
-    );
-  const held = new Map<string, number>();
-  let total = 0;
-  let leader: string | null = null;
-  let lead: number | null = null;
-  const groups = groupsOf(dots.map((dot) => dot.seat));
-  const lookup = new Map(dots.map((dot) => [dot.seat, dot]));
-  for (const [id, list] of groups) {
-    let count = 0;
-    for (const seat of list) {
-      const dot = lookup.get(seat);
-      if (!dot) continue;
-      if (lead === null || (yLow ? dot.y < lead : dot.y > lead)) {
-        lead = dot.y;
-        leader = id;
-      }
-      if (!beaten(dot)) count += 1;
-    }
-    held.set(id, count);
-    total += count;
-  }
-  const outright = groups.size >= 2 && leader !== null && total > 0 && held.get(leader) === total;
-  return { total, held, leader, outright };
+/** The stock frontier of what is plotted now, split by series. Null when the chart's goals are unknown. */
+export function frontierRead(
+  svg: SVGSVGElement,
+  goals: StockGoals | null = readStockGoals(),
+): FrontierShare | null {
+  return goals ? frontierShare(dotsOf(pointsOf(svg)), dotId, goals) : null;
 }

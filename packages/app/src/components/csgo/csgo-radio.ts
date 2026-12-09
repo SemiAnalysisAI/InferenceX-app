@@ -1,6 +1,10 @@
 /** Valve radio table phrases, plus fan calls remixed onto inference terms. */
 
-import { chartSettled, pointsOf } from './csgo-geo';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+
+import { chartSettled, type Dot, dotsOf, num, pointsOf } from './csgo-geo';
+import { splitFront, worstByY } from './csgo-rank';
 
 export const CSGO_LINE_EVENT = 'csgo-line';
 
@@ -108,137 +112,86 @@ export function lineText(id: string, locale: string): string {
   return locale === 'zh' ? row.zh : row.en;
 }
 
-type LoosePoint = { x?: number; y?: number } & Record<string, unknown>;
-
-function asNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function formatNum(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 100) return Math.round(value).toLocaleString('en-US');
-  if (abs >= 10) return value.toFixed(1);
-  return value.toPrecision(3);
-}
-
 function axisText(selector: string): string {
-  if (typeof document === 'undefined') return '';
   return document.querySelector(selector)?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
 }
 
-function lowerBetter(label: string): boolean {
-  return /cost|latency|ttft|joule|time to|seconds|\(s\)|\bms\b/i.test(label);
-}
-
-function better(left: number, right: number, low: boolean): boolean {
-  return low ? left <= right : left >= right;
-}
-
-function stricter(left: number, right: number, low: boolean): boolean {
-  return low ? left < right : left > right;
-}
-
-function chartPoints(): LoosePoint[] {
+function chartDots(): Dot[] {
   if (typeof document === 'undefined') return [];
   const svg = document.querySelector('[data-testid="d3-chart-svg"]');
   if (!(svg instanceof SVGSVGElement)) return [];
   // Only what the settled chart shows: the points inside the plot, none of the hidden series' rows.
   if (!chartSettled()) return [];
-  return pointsOf(svg)
-    .map((seat) => seat.datum)
-    .filter(
-      (row) => row !== undefined && asNumber(row.x) !== null && asNumber(row.y) !== null,
-    ) as unknown as LoosePoint[];
+  return dotsOf(pointsOf(svg));
 }
 
-function nameOf(point: LoosePoint): string {
-  const hw = point.hw;
-  return typeof hw === 'string' && hw ? hw : 'point';
+function maxOf(dots: Dot[], field: 'conc' | 'p99_ttft' | 'median_ttft'): number | null {
+  let max: number | null = null;
+  for (const dot of dots) {
+    const value = num(dot.seat.datum?.[field]);
+    if (value !== null && value > 0 && (max === null || value > max)) max = value;
+  }
+  return max;
 }
 
 /** A live chart number for a meme payoff. Empty when the point layer has no points. */
 export function chartMemeNote(id: string, locale = 'en'): string {
   const cn = locale === 'zh';
-  const points = chartPoints();
-  if (points.length === 0) return '';
-  const yLabel = axisText('.y-axis-label');
-  const xLabel = axisText('.x-axis-label');
-  const yLow = lowerBetter(yLabel);
-  const xLow = lowerBetter(xLabel);
-  let below = 0;
-  for (const point of points) {
-    const x = point.x ?? 0;
-    const y = point.y ?? 0;
-    const dominated = points.some((other) => {
-      if (other === point) return false;
-      const ox = other.x ?? 0;
-      const oy = other.y ?? 0;
-      return (
-        better(ox, x, xLow) &&
-        better(oy, y, yLow) &&
-        (stricter(ox, x, xLow) || stricter(oy, y, yLow))
-      );
-    });
-    if (dominated) below += 1;
-  }
-  const concs = points
-    .map((point) => asNumber(point.conc))
-    .filter((value): value is number => value !== null);
-  const maxConc = concs.length > 0 ? Math.max(...concs) : null;
-  const tputKey = points.some((point) => asNumber(point.tput_per_gpu) !== null)
-    ? 'tput_per_gpu'
-    : 'output_tput_per_gpu';
-  let leader = points[0];
-  let leaderTput = leader ? asNumber(leader[tputKey]) : null;
-  for (const point of points) {
-    const tput = asNumber(point[tputKey]);
-    if (tput !== null && (leaderTput === null || tput > leaderTput)) {
-      leader = point;
-      leaderTput = tput;
-    }
-  }
-  let lowest = points[0];
-  for (const point of points) {
-    const y = point.y ?? 0;
-    const current = lowest?.y ?? 0;
-    if (yLow ? y > current : y < current) lowest = point;
-  }
-  const p99s = points
-    .map((point) => asNumber(point.p99_ttft))
-    .filter((value): value is number => value !== null && value > 0);
-  const ttfts = points
-    .map((point) => asNumber(point.median_ttft))
-    .filter((value): value is number => value !== null && value > 0);
-  const worstP99 = p99s.length > 0 ? Math.max(...p99s) : null;
-  const worstTtft = ttfts.length > 0 ? Math.max(...ttfts) : null;
-  if (id === 'rushb' && maxConc !== null) {
-    const conc = formatNum(maxConc);
+  const dots = chartDots();
+  if (dots.length === 0) return '';
+  // Whether lower or higher is better comes from the stock chart's goals. Without them nothing is ranked.
+  const goals = readStockGoals();
+  if (id === 'rushb') {
+    const maxConc = maxOf(dots, 'conc');
+    if (maxConc === null) return '';
+    const conc = formatHoverValue(maxConc);
     return cn ? `并发 ${conc}。` : `Concurrency ${conc}.`;
   }
-  if (id === 'shots') {
+  if (id === 'shots' && goals) {
+    const below = splitFront(dots, goals).dominated.length;
     return cn ? `前沿之下 ${below} 个点。` : `${below} points below the frontier.`;
   }
-  if (id === 'sideways' && leader && leaderTput !== null) {
-    const who = nameOf(leader);
-    const tput = formatNum(leaderTput);
+  if (id === 'sideways') {
+    // Throughput per GPU is better higher on every chart, so this leader needs no chart goals.
+    const data = dots.map((dot) => dot.seat.datum as Record<string, unknown> | undefined);
+    const tputKey = data.some((row) => num(row?.tput_per_gpu) !== null)
+      ? 'tput_per_gpu'
+      : 'output_tput_per_gpu';
+    let leader: Dot | null = null;
+    let leaderTput: number | null = null;
+    for (const [index, dot] of dots.entries()) {
+      const tput = num(data[index]?.[tputKey]);
+      if (tput !== null && (leaderTput === null || tput > leaderTput)) {
+        leader = dot;
+        leaderTput = tput;
+      }
+    }
+    if (!leader || leaderTput === null) return '';
+    const tput = formatHoverValue(leaderTput);
+    const who = leader.seat.name;
     return cn ? `领先 ${who} ${tput} tok/s/GPU。` : `Leader ${who} ${tput} tok/s/GPU.`;
   }
-  if (id === 'fnatic' && lowest) {
-    const who = nameOf(lowest);
-    const y = formatNum(lowest.y ?? 0);
-    const metric = yLabel || 'y';
-    return cn ? `最低点 ${who} ${y}。` : `Lowest ${who} ${y} (${metric}).`;
+  if (id === 'fnatic' && goals) {
+    // The outlier the manager wants deleted is the plotted run that does worst on the y axis.
+    const worst = worstByY(dots, goals);
+    if (!worst) return '';
+    const y = formatHoverValue(worst.y, goals.yKey);
+    const metric = axisText('.y-axis-label') || 'y';
+    return cn ? `最差点 ${worst.seat.name} ${y}。` : `Worst ${worst.seat.name} ${y} (${metric}).`;
   }
-  if (id === 'iwnl' && worstP99 !== null) {
-    const ttft = formatNum(worstP99);
-    return cn ? `最差 p99 TTFT ${ttft}s。` : `Worst p99 TTFT ${ttft}s.`;
-  }
-  if (id === 'iwnl' && worstTtft !== null) {
-    const ttft = formatNum(worstTtft);
+  if (id === 'iwnl') {
+    const worstP99 = maxOf(dots, 'p99_ttft');
+    if (worstP99 !== null) {
+      const ttft = formatHoverValue(worstP99);
+      return cn ? `最差 p99 TTFT ${ttft}s。` : `Worst p99 TTFT ${ttft}s.`;
+    }
+    const worstTtft = maxOf(dots, 'median_ttft');
+    if (worstTtft === null) return '';
+    const ttft = formatHoverValue(worstTtft);
     return cn ? `最差 TTFT ${ttft}s。` : `Worst TTFT ${ttft}s.`;
   }
   if (id === 'ez') {
-    return cn ? `图上 ${points.length} 个点。` : `${points.length} points plotted.`;
+    return cn ? `图上 ${dots.length} 个点。` : `${dots.length} points plotted.`;
   }
   return '';
 }
