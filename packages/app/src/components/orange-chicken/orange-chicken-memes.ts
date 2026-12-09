@@ -6,7 +6,16 @@
  * three routes: a clue on Home, a step on the chart that stores one real data point, and the
  * payoff on About. Everything is read-only against the page; nothing here takes pointer input.
  */
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { CANVAS_POINT_LAYER_SELECTOR } from '@/lib/d3-chart/layers/canvas-point-registry';
+import {
+  CANVAS_POINT_SURFACE_CLASS,
+  type CanvasPointLayerElement,
+} from '@/lib/d3-chart/layers/canvas-points';
 import { playOcSfx } from './orange-chicken-audio';
+import { leadingRun, pointsOnPlot } from './orange-chicken-chart-facts';
+import type { KitchenRun } from './orange-chicken-order-board';
+import { chitName } from './orange-chicken-plot-kitchen';
 import { discoverLine, emitOcEffect, getOcState, setMode } from './orange-chicken-store';
 
 export const MEME_IDS = ['scoop', 'third', 'hot', 'wok', 'roast', 'bell', 'egg'] as const;
@@ -76,8 +85,19 @@ export interface PageFacts {
   total: number;
   /** Data points drawn on the plot. */
   points: number;
+  /** The main chart's leader under its stock goals, or empty when it has none. */
   leader: string;
   stars: number;
+}
+
+/** Series switched on in the first chart legend, and every series it lists. */
+function legendSeries() {
+  const boxes = [
+    ...(document
+      .querySelector('[data-testid="chart-legend"]')
+      ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []),
+  ];
+  return { series: boxes.filter((box) => box.checked).length, total: boxes.length };
 }
 
 export function readFacts(): PageFacts {
@@ -85,19 +105,24 @@ export function readFacts(): PageFacts {
   if (typeof document === 'undefined') return facts;
   const params = new URLSearchParams(window.location.search);
   facts.model = params.get('g_model')?.replaceAll(/[_-]/gu, ' ') ?? '';
-  const legend = document.querySelector('[data-testid="chart-legend"]');
-  if (legend) {
-    const boxes = [...legend.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-    facts.total = boxes.length;
-    facts.series = boxes.filter((box) => box.checked).length;
-    const label = legend.querySelector('li label');
-    facts.leader = (label?.getAttribute('title') || label?.textContent || '')
-      .trim()
-      .replaceAll(/\s+/gu, ' ');
+  Object.assign(facts, legendSeries());
+  for (const layer of document.querySelectorAll<CanvasPointLayerElement>(
+    CANVAS_POINT_LAYER_SELECTOR,
+  )) {
+    const surface = layer.ownerSVGElement?.parentElement?.querySelector(
+      `.${CANVAS_POINT_SURFACE_CLASS}`,
+    );
+    if (surface)
+      facts.points += pointsOnPlot(layer.scatterPoints?.() ?? [], surface.getBoundingClientRect());
   }
-  for (const hit of document.querySelectorAll('path.dot-hit-area')) {
-    facts.points += ((hit.getAttribute('d') ?? '').match(/a/gu) ?? []).length;
-  }
+  const chart = document.querySelector<CanvasPointLayerElement>(
+    `main ${CANVAS_POINT_LAYER_SELECTOR}`,
+  );
+  const lead = leadingRun(
+    (chart?.scatterPoints?.() ?? []).filter((p) => p.opacity > 0).map((p) => p.datum as KitchenRun),
+    readStockGoals(),
+  );
+  facts.leader = lead ? chitName(lead) : '';
   const star = document.body.textContent?.match(/Star\s+(?<n>[\d,]+)/u);
   if (star?.groups?.n) facts.stars = Number(star.groups.n.replaceAll(',', ''));
   return facts;
@@ -144,10 +169,15 @@ export function scoopPayoff(batch: number, kv: number): Bilingual {
 export function hotPayoff(): Bilingual {
   const facts = readFacts();
   if (facts.total > 0) {
-    return pair(
-      `Hot Orange Chicken is back on the menu. ${facts.leader || 'The leader'} runs hot at the top of ${facts.series} series.`,
-      `辣味陈皮鸡回来了。${facts.leader || '榜首'} 在 ${facts.series} 条曲线里领跑。`,
-    );
+    return facts.leader
+      ? pair(
+          `Hot Orange Chicken is back on the menu. ${facts.leader} runs hot at the top of ${facts.series} series.`,
+          `辣味陈皮鸡回来了。${facts.leader} 在 ${facts.series} 条曲线里领跑。`,
+        )
+      : pair(
+          `Hot Orange Chicken is back on the menu, across ${facts.series} series.`,
+          `辣味陈皮鸡回来了，${facts.series} 条曲线都有份。`,
+        );
   }
   const stars = facts.stars > 0 ? facts.stars.toLocaleString('en-US') : '';
   return pair(
@@ -311,7 +341,7 @@ export function mountChickenMemes(): MemeHooks {
   const poll = window.setInterval(() => {
     if (thirdDone() || document.hidden) return;
     if (!document.documentElement.classList.contains('orange-chicken')) return;
-    const { series, total } = readFacts();
+    const { series, total } = legendSeries();
     const share = total > 0 ? series / total : 0;
     if (total === 0) return;
     if (!baseline || baseline.total !== total) {

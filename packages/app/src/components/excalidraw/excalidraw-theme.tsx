@@ -19,7 +19,7 @@ if (typeof window !== 'undefined' && document.documentElement.classList.contains
   void loadExcalidrawThemeRoot();
 }
 
-// Keep the eager chunk-loader stub small while reserving banner height from first paint.
+// Keep the eager chunk-loader stub small. Its shell holds the banner height while the root loads.
 const ExcalidrawThemeRoot = lazy(loadExcalidrawThemeRoot);
 
 let rootEverMounted = false;
@@ -117,7 +117,6 @@ export default function ExcalidrawTheme() {
   const shell = (
     <div
       className="container mx-auto px-4 lg:px-8 excalidraw-suspense-shell"
-      data-plate-replaced="true"
       data-compact={compact ? 'true' : 'false'}
       data-chart={isChart ? 'true' : 'false'}
       aria-hidden="true"

@@ -1478,6 +1478,35 @@ html.csgo [data-testid='legend-toolbar'] {
   }
 }
 
+/* From 640 to 700 px the banner's button row carries the two switches and the header row has no room
+   for them, so the header slot drops its copy. Just above that the row fits once the gap is dropped. */
+@media (min-width: 640px) and (max-width: 700px) {
+  .csgo [data-theme-toggles] > [data-csgo-silent] {
+    display: none;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 719px) {
+  .csgo [data-theme-toggles] {
+    gap: 0;
+  }
+}
+
+/* Phones: the chart controls sit tighter so more of the plot fits on screen. */
+@media (max-width: 700px) {
+  .csgo [data-testid='inference-chart-display'] {
+    gap: 0.35rem;
+  }
+
+  .csgo [data-testid='inference-chart-display'] > section:first-child [data-slot='card'] {
+    padding: 0.45rem 0.55rem;
+  }
+
+  .csgo [data-testid='unofficial-domain-notice'] {
+    margin-bottom: 0.2rem;
+  }
+}
+
 @media (max-width: 640px) {
   .csgo-rank {
     margin-left: 0;
@@ -2266,143 +2295,6 @@ html.csgo[data-csgo-side='day'] .csgo-ops-overlay button {
   font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
 }
 
-.csgo-hold {
-  position: absolute;
-  z-index: 6;
-  pointer-events: none;
-}
-
-.csgo-hold[data-hold='pin'] {
-  left: 46%;
-  top: 46%;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid #7dffb3;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px #101820;
-}
-
-.csgo-hold[data-hold='pin']::before,
-.csgo-hold[data-hold='pin']::after {
-  content: '';
-  position: absolute;
-  background: #e6bd68;
-}
-
-.csgo-hold[data-hold='pin']::before {
-  left: 50%;
-  top: -3px;
-  width: 1px;
-  height: 20px;
-  transform: translateX(-50%);
-}
-
-.csgo-hold[data-hold='pin']::after {
-  top: 50%;
-  left: -3px;
-  width: 20px;
-  height: 1px;
-  transform: translateY(-50%);
-}
-
-.csgo-skeleton-hold {
-  position: fixed;
-  z-index: 35;
-  top: 4.2rem;
-  left: 12%;
-  right: 12%;
-  max-height: 42vh;
-  overflow: hidden;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.6rem;
-  border: 1px solid #e6bd68;
-  background: #101820;
-  color: #e6bd68;
-  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
-  letter-spacing: 0.06em;
-}
-
-.csgo-skeleton-hold [data-slot='skeleton'] {
-  height: 14rem;
-  width: 100%;
-}
-
-.csgo-hold[data-hold='load'] {
-  left: 22%;
-  right: 28%;
-  top: 42%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-height: 7rem;
-  padding: 0.8rem;
-  border: 1px dashed #7dffb3;
-  background: radial-gradient(circle at 50% 50%, #7dffb322, transparent 42%), #101820e6;
-  color: #7dffb3;
-  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', 'Noto Sans SC', sans-serif;
-  letter-spacing: 0.08em;
-  text-align: center;
-}
-
-.csgo-hold[data-hold='load'] {
-  border-style: solid;
-  border-color: #e6bd68;
-  color: #e6bd68;
-}
-
-.csgo-hold[data-hold='round'] {
-  left: 12px;
-  right: 28%;
-  top: 34%;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  height: 22px;
-  padding: 0 0.45rem;
-  background: #101820e6;
-  color: #7dffb3;
-  font-family: 'CsgoDisplay', 'CtDispFall', 'Rajdhani', sans-serif;
-  letter-spacing: 0.12em;
-  overflow: hidden;
-}
-
-.csgo-hold[data-hold='round'] strong {
-  position: relative;
-  z-index: 1;
-  background: #101820;
-}
-
-.csgo-hold[data-hold='round'] i {
-  display: block;
-  height: 8px;
-  width: 46%;
-  background: #7dffb3;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .csgo-hold[data-hold='round'] i {
-    animation: csgo-round-sweep 1.4s linear infinite;
-  }
-
-  html[data-csgo-round='hold'] .csgo-hold[data-hold='round'] i {
-    animation-play-state: paused;
-  }
-}
-
-@keyframes csgo-round-sweep {
-  from {
-    transform: translateX(-30%);
-  }
-  to {
-    transform: translateX(80%);
-  }
-}
-
 .csgo-defuse-fx {
   position: absolute;
   z-index: 4;
@@ -2433,7 +2325,6 @@ html.csgo [data-chart-tooltip] .csgo-round-tag {
 }
 
 @media (forced-colors: active) {
-  .csgo-hold,
   .csgo-egg-clue,
   .csgo-defuse,
   .csgo-line-index li {
@@ -2444,7 +2335,6 @@ html.csgo [data-chart-tooltip] .csgo-round-tag {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .csgo-hold[data-hold='round'] i,
   .csgo-fig[data-pose='idle'] img {
     animation: none;
   }

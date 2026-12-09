@@ -5,6 +5,8 @@ import { costReading, countReading, outputUnit, unitInTitle } from './stock-read
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { air, note } from './caption-seats';
 import { bound, type Dot, type Plot } from './chart-rail';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { frontierRuns, measured } from './run-goals';
 
 type Film = 'detention' | 'pacifier' | 'receipt' | 'arpeggio';
 const cast: Record<Film, string[]> = {
@@ -85,7 +87,7 @@ export function fieldShifts(layer: HTMLElement, current: () => Plot | null) {
       matchMedia('(forced-colors:active)').matches
     )
       return;
-    const rows = plot.points.filter((p) => valid(p.row?.x) && valid(p.row?.y));
+    const rows = plot.points.filter(measured);
     let stops: Dot[] = [];
     if (kind === 'detention') {
       const pin = pinned ?? lastPin;
@@ -97,26 +99,11 @@ export function fieldShifts(layer: HTMLElement, current: () => Plot | null) {
       const at = quietPoint(kind, rows);
       if (at) stops = [at];
     } else {
-      const front = rows
-        .filter(
-          (p) =>
-            !rows.some(
-              (q) =>
-                q.row!.x! >= p.row!.x! &&
-                q.row!.y! >= p.row!.y! &&
-                (q.row!.x! > p.row!.x! || q.row!.y! > p.row!.y!),
-            ),
-        )
-        .sort((a, b) => a.row!.x! - b.row!.x!);
-      const distinct = front.filter((p, i) => !i || p.row!.x !== front[i - 1].row!.x);
-      if (distinct.length > 0)
-        stops = [
-          ...new Set([
-            distinct[0],
-            distinct[Math.floor((distinct.length - 1) / 2)],
-            distinct.at(-1)!,
-          ]),
-        ];
+      // The frontier the stock chart highlights, in its own axis directions.
+      const goals = readStockGoals();
+      const front = goals ? frontierRuns(rows, goals) : [];
+      if (front.length > 0)
+        stops = [...new Set([front[0], front[Math.floor((front.length - 1) / 2)], front.at(-1)!])];
     }
     if (stops.length === 0) return;
     off();
@@ -169,15 +156,10 @@ export function fieldShifts(layer: HTMLElement, current: () => Plot | null) {
             : kind === 'receipt'
               ? zh
                 ? `史密瑟斯递上账单：${name} 每百万总 token TCO 为 ${costReading(n)}，全图最低。“好极了。”`
-                : `Smithers hands Burns the bill: ${name}, ${costReading(n)}, the cheapest visible run. “Excellent.”`
+                : `Smithers hands Burns the bill: ${name}, ${costReading(n)} per million total tokens, the cheapest visible run. “Excellent.”`
               : zh
                 ? `莉萨的 Pareto 前沿琶音：${name}，${compact(n)} ${axisUnit('y', p)}（横轴 ${fmt(row.x!)}）。`
                 : `Lisa’s frontier arpeggio: ${name}, ${compact(n)} ${axisUnit('y', p)} at ${fmt(row.x!)} ${axisUnit('x', p)}.`;
-      stage.dataset.hw = p.hw;
-      stage.dataset.x = String(row.x);
-      stage.dataset.y = String(row.y);
-      stage.dataset.value = String(n);
-      stage.dataset.step = String(i);
       prop.textContent =
         kind === 'detention'
           ? zh

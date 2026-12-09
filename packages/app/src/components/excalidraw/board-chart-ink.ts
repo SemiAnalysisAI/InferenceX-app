@@ -7,7 +7,6 @@ const emptyInk = 'excalidraw-chart-despair';
 const metricInk = 'excalidraw-chart-box-joke';
 const roughBorderClass = 'excalidraw-rough-card-frame';
 const metricSelector = '[data-testid="yaxis-metric-selector"]';
-const skeleton = 'excalidraw-chart-loading-preview';
 const svg = 'http://www.w3.org/2000/svg';
 
 /** Trace real projected paths without changing/hiding the underlying chart or accepting input. */
@@ -62,23 +61,6 @@ export function mountChartInk() {
       } else if (note.textContent !== copy) {
         note.textContent = copy;
       }
-    }
-    // The real skeleton is styled CSS-only. This opt-in preview keeps it on
-    // screen for screenshot tools without delaying the request or hiding data.
-    if (
-      chart &&
-      new URLSearchParams(location.search).get('excalidraw-preview') === 'loading' &&
-      !chart.querySelector(`.${skeleton}`)
-    ) {
-      const preview = document.createElement('section');
-      preview.className = `${skeleton} no-export`;
-      preview.setAttribute('role', 'status');
-      preview.dataset.slot = 'skeleton';
-      preview.dataset.preview = 'chart-loading';
-      preview.textContent = zh
-        ? '加载状态预览 · 正在绘制图表…'
-        : 'Loading preview · Sketching the chart…';
-      chart.prepend(preview);
     }
     if (!chart) return;
     const cardHost = chart.closest<HTMLElement>('[data-testid="inference-chart-display"]') ?? chart;
@@ -293,7 +275,7 @@ export function mountChartInk() {
     window.clearTimeout(finish);
     clear();
     document
-      .querySelectorAll(`.${emptyInk}, .${skeleton}, .${metricInk}, .${roughBorderClass}`)
+      .querySelectorAll(`.${emptyInk}, .${metricInk}, .${roughBorderClass}`)
       .forEach((node) => node.remove());
   };
 }

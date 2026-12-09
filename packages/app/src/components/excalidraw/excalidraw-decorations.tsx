@@ -104,17 +104,12 @@ export function ExcalidrawThemeBanner({
         '[data-testid="inference-chart-display"] figure[data-testid="chart-figure"]',
       );
       if (lastFigure === figure && (!figure || figure.nextElementSibling === slot)) return;
-      if (lastFigure instanceof HTMLElement && lastFigure !== figure) {
-        delete lastFigure.dataset.excalidrawBoardSlotMounted;
-      }
       lastFigure = figure;
       if (figure && figure.nextElementSibling !== slot) {
         figure.after(slot);
-        figure.dataset.excalidrawBoardSlotMounted = 'true';
         setPhoneSlot(slot);
         observer.disconnect();
       } else if (figure && figure.nextElementSibling === slot) {
-        figure.dataset.excalidrawBoardSlotMounted = 'true';
         setPhoneSlot(slot);
         observer.disconnect();
       } else if (!figure) {
@@ -126,9 +121,6 @@ export function ExcalidrawThemeBanner({
     sync();
     return () => {
       observer.disconnect();
-      if (lastFigure instanceof HTMLElement) {
-        delete lastFigure.dataset.excalidrawBoardSlotMounted;
-      }
       slot.remove();
       setPhoneSlot(null);
     };
@@ -233,7 +225,6 @@ export function ExcalidrawThemeBanner({
     <div
       className="container mx-auto px-4 lg:px-8"
       data-testid="excalidraw-theme-banner"
-      data-plate-replaced="true"
       data-initial-layout={initialLayout ? 'true' : 'false'}
     >
       <ExcalidrawDecorations />

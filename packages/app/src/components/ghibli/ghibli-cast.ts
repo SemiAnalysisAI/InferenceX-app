@@ -1,4 +1,8 @@
-import { filmRunLabel, panelNumber } from './ghibli-reading-labels';
+import type { StockGoals } from '@/components/effects/chart-goals';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+import { filmRunLabel, yMetricKey } from './ghibli-reading-labels';
+import { bestRun, chartGoals, type GoalRun } from './ghibli-goals';
+import { inFrame } from './ghibli-selected-runs';
 import type { PlotBounds } from '@/lib/d3-chart/plot-bounds';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import type { GhibliAudio } from './ghibli-audio';
@@ -41,9 +45,20 @@ interface Placed {
   held: boolean;
 }
 
+interface Mark {
+  x: number;
+  y: number;
+  key: string;
+  color: string;
+  /** The stock datum, for charts drawn on the canvas point layer. */
+  datum?: GoalRun['datum'];
+}
+
 interface Snapshot {
+  /** Every mark drawn inside the plot, faded ones included, for placement. */
   visible: Spot[];
-  interactive: { x: number; y: number; key: string; color: string }[];
+  /** The selected runs inside the plot. Legend hover fades marks but does not change these. */
+  interactive: Mark[];
   labels: DOMRect[];
 }
 
@@ -114,6 +129,8 @@ export class GhibliCast {
   private metric = '';
   private count = -1;
   private leader = '';
+  /** The stock chart's directions, read on each full measure. */
+  private goals: StockGoals | null = null;
   private lastFull = 0;
   private hoverAt = 0;
   private trailing: number | undefined;
@@ -190,25 +207,22 @@ export class GhibliCast {
     const raw = layer?.scatterPoints?.() ?? [];
     const visible: Spot[] = [];
     const interactive: Snapshot['interactive'] = [];
+    const b = this.bounds ?? undefined;
     for (const point of raw) {
-      if (point.opacity <= 0.5) continue;
-      const b = this.bounds;
-      if (
-        b &&
-        (point.clientX < b.left - 0.1 ||
-          point.clientX > b.right + 0.1 ||
-          point.clientY < b.top - 0.1 ||
-          point.clientY > b.bottom + 0.1)
-      )
-        continue;
+      if (point.opacity <= 0 || !inFrame(point, b)) continue;
       visible.push({ x: point.clientX, y: point.clientY });
-      if (point.interactive)
-        interactive.push({
-          x: point.clientX,
-          y: point.clientY,
-          key: point.key,
-          color: point.color,
-        });
+      if (!point.interactive) continue;
+      const datum = point.datum as Partial<GoalRun['datum']>;
+      interactive.push({
+        x: point.clientX,
+        y: point.clientY,
+        key: point.key,
+        color: point.color,
+        datum:
+          typeof datum.x === 'number' && typeof datum.y === 'number'
+            ? (datum as GoalRun['datum'])
+            : undefined,
+      });
     }
     if (raw.length === 0) {
       // Charts without the canvas layer draw SVG dots.
@@ -326,7 +340,6 @@ export class GhibliCast {
     if (!svg || !bounds || !svg.isConnected) {
       this.parade.clear();
       this.layer.querySelector('.ghibli-zero-sign')?.remove();
-      document.querySelector('.ghibli-cast-refuge')?.remove();
       for (const item of this.cast.values()) item.el.hidden = true;
       this.svg = null;
       return;
@@ -356,6 +369,7 @@ export class GhibliCast {
     this.ticks = ticks;
     this.metric = metric;
     this.lastFull = now;
+    this.goals = chartGoals(svg);
     const snap = this.read(svg);
     this.snap = snap;
     this.parade.measure(svg, bounds, snap.interactive);
@@ -371,8 +385,8 @@ export class GhibliCast {
     this.onBeat();
     this.place(bounds, snap);
 
-    const count = snap.visible.length;
-    const leader = this.top(snap)?.key ?? '';
+    const count = snap.interactive.length;
+    const leader = this.leaderRun(snap)?.key ?? '';
     const receipt = this.layer.querySelector<HTMLElement>('.ghibli-carrier-ticket');
     if (
       receipt &&
@@ -467,21 +481,13 @@ export class GhibliCast {
     }
   }
 
-  private top(snap: Snapshot) {
-    let best: Snapshot['interactive'][number] | undefined;
-    const b = this.bounds;
-    for (const point of snap.interactive) {
-      if (
-        b &&
-        (point.x < b.left - 2 ||
-          point.x > b.right + 2 ||
-          point.y < b.top - 2 ||
-          point.y > b.bottom + 2)
-      )
-        continue;
-      if (!best || point.y < best.y) best = point;
-    }
-    return best;
+  /** The run with the best y in the stock direction, or undefined when the direction is unknown. */
+  private leaderRun(snap: Snapshot): Mark | undefined {
+    if (!this.goals) return undefined;
+    return bestRun(
+      snap.interactive.filter((p): p is Mark & GoalRun => p.datum !== undefined),
+      this.goals,
+    );
   }
 
   private place(plot: PlotBounds, snap: Snapshot): void {
@@ -524,8 +530,9 @@ export class GhibliCast {
     }
     this.layer.querySelector('.ghibli-zero-sign')?.remove();
     this.cast.get('calcifer')?.el.classList.remove('is-out');
-    // Totoro: above the highest point (the best value on the y axis), holding his umbrella.
-    const leader = points.reduce((a, c) => (a.y < c.y ? a : c));
+    // Totoro: above the best run when the chart's direction is known, holding his umbrella.
+    // Otherwise he only takes the open sky above the topmost mark.
+    const leader = this.leaderRun(snap) ?? points.reduce((a, c) => (a.y < c.y ? a : c));
     placeOne('totoro', { x: leader.x, y: leader.y - s * 1.1 }, 1.15);
     // Ponyo: at the right end of the leading series (the point furthest right).
     let right = points[0];
@@ -711,8 +718,9 @@ export class GhibliCast {
   private carry(): void {
     const snap = this.snap;
     const plot = this.bounds;
-    const leader = snap && this.top(snap);
-    if (!leader || !plot || this.moving >= 3) return;
+    const goals = this.goals;
+    const leader = snap && this.leaderRun(snap);
+    if (!leader || !goals || !plot || this.moving >= 3) return;
     const node = el('ghibli-cast-carrier', 'soot-konpeito', this.layer);
     img('soot-konpeito', node);
     const h = this.small ? 26 : 34;
@@ -741,7 +749,7 @@ export class GhibliCast {
       text.append(
         name,
         document.createElement('br'),
-        `${zh ? '金平糖送往最高点' : 'Konpeito to the highest point'} · ${this.metric}: ${panelNumber(raw.y)}`,
+        `${zh ? (goals.maximizeY ? '金平糖送往最高点' : '金平糖送往最低点') : goals.maximizeY ? 'Konpeito to the highest point' : 'Konpeito to the lowest point'} · ${this.metric}: ${formatHoverValue(raw.y, yMetricKey())}`,
       );
       ticket.append(text);
       // This is a plotted scene, not a header tooltip: the precision dial, pin quote
@@ -1449,8 +1457,7 @@ export class GhibliCast {
   destroy(): void {
     guestRoutes.clear();
     this.parade.destroy();
-    for (const node of document.querySelectorAll('.ghibli-night-set,.ghibli-cast-refuge'))
-      node.remove();
+    for (const node of document.querySelectorAll('.ghibli-night-set')) node.remove();
     this.destroyed = true;
     window.clearTimeout(this.trailing);
     window.clearTimeout(this.pointerFrame);
