@@ -2,6 +2,7 @@ import {
   DB_MODEL_TO_DISPLAY,
   DISPLAY_MODEL_TO_DB,
   POWER_METRIC_KEYS,
+  SCENARIO_KEYS,
 } from '@semianalysisai/inferencex-constants';
 import { COLLECTIVEX_VERSIONS } from '@semianalysisai/inferencex-db/collectivex/types';
 
@@ -21,7 +22,7 @@ import {
 import { POWER_VALIDITY_FILTERS } from '../benchmarks/benchmark-power-validity';
 import { PUBLIC_API_ERRORS } from './public-api-errors';
 import { MODEL_PARAM_FORMS } from './api-documentation-base';
-import { PARETO_DIRECTIONS, PARETO_SEQUENCES } from './pareto-api';
+import { PARETO_DIRECTIONS } from './pareto-api';
 import { operations as calculatorViews } from '../views-api/docs/calculator';
 import { operations as compareViews } from '../views-api/docs/compare';
 import { operations as evaluationViews } from '../views-api/docs/evaluation';
@@ -34,6 +35,7 @@ import { operations as modelArchitectureViews } from '../views-api/docs/model-ar
 import { operations as operatorXViews } from '../views-api/docs/operatorx';
 import { operations as optionsViews } from '../views-api/docs/options';
 import { operations as overviewViews } from '../views-api/docs/overview';
+import { operations as powerxRatingViews } from '../views-api/docs/powerx-rating';
 import { operations as rankingsViews } from '../views-api/docs/rankings';
 import { operations as reliabilityViews } from '../views-api/docs/reliability';
 
@@ -409,7 +411,12 @@ const paretoResponseSchema = objectSchema({
   selection: objectSchema({
     model: stringSchema,
     rawModel: stringSchema,
-    sequence: { type: 'string', enum: PARETO_SEQUENCES },
+    scenario: { type: 'string', enum: SCENARIO_KEYS },
+    sequence: {
+      type: 'string',
+      enum: SCENARIO_KEYS,
+      description: 'Older name of scenario, kept for existing clients.',
+    },
     xMetric: stringSchema,
     yMetric: stringSchema,
     xDirection: { type: 'string', enum: PARETO_DIRECTIONS },
@@ -847,6 +854,7 @@ export const apiOperations: readonly ApiOperation[] = [
     ...evaluationViews,
     ...reliabilityViews,
     ...gpuSpecsViews,
+    ...powerxRatingViews,
     ...overviewViews,
     ...rankingsViews,
     ...compareViews,
@@ -889,13 +897,23 @@ export const apiOperations: readonly ApiOperation[] = [
         'dsr1',
       ),
       parameter(
-        'sequence',
+        'scenario',
         'query',
         true,
         'enum',
-        'Exact workload. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
-        '精确工作负载。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
-        { type: 'string', enum: PARETO_SEQUENCES },
+        'Exact workload scenario. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
+        '精确匹配的工作负载场景。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
+        { type: 'string', enum: SCENARIO_KEYS },
+        '1k/1k',
+      ),
+      parameter(
+        'sequence',
+        'query',
+        false,
+        'enum',
+        'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent.',
+        'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。',
+        { type: 'string', enum: SCENARIO_KEYS },
         '1k/1k',
       ),
       ...(['xMetric', 'yMetric'] as const).map((key) =>
@@ -984,6 +1002,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
       ),
+      parameter(
+        'engine',
+        'query',
+        false,
+        'enum',
+        'Kimi-K3.1-Pro only: sglang or vllm. Keeps that engine’s rows plus rows from engines other than vLLM and SGLang before selection and counting, so the boundary matches the dashboard’s graph for that engine. Omit it to use every row; other models reject any value.',
+        '仅适用于 Kimi-K3.1-Pro：sglang 或 vllm。在选择和计数前仅保留该引擎的数据行以及 vLLM、SGLang 之外引擎的数据行，使边界与仪表板中该引擎的图表一致。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
+        { type: 'string', enum: ['sglang', 'vllm'] },
+        'sglang',
+      ),
     ],
     responses: [
       success(
@@ -995,6 +1023,7 @@ export const apiOperations: readonly ApiOperation[] = [
           selection: {
             model: 'DeepSeek-R1-0528',
             rawModel: 'dsr1',
+            scenario: '1k/1k',
             sequence: '1k/1k',
             xMetric: 'median_intvty',
             yMetric: 'output_tput_per_gpu',
@@ -1023,7 +1052,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'ParetoBoundaries',
-    curlUrl: `${API_BASE_URL}/api/v1/pareto?model=DeepSeek-R1-0528&rawModel=dsr1&sequence=1k%2F1k&xMetric=median_intvty&yMetric=output_tput_per_gpu&xDirection=max&yDirection=max`,
+    curlUrl: `${API_BASE_URL}/api/v1/pareto?model=DeepSeek-R1-0528&rawModel=dsr1&scenario=1k%2F1k&xMetric=median_intvty&yMetric=output_tput_per_gpu&xDirection=max&yDirection=max`,
   },
   {
     id: 'get-availability',
@@ -1081,8 +1110,8 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         true,
         'string',
-        `Display model name. GLM-5.3-Flash maps only to glm5.3flash, separately from GLM-5.2/5.3, and supports 8k/1k and agentic-traces. Registration does not imply published observations or hardware qualification. Unofficial-run overlays are separate from published benchmark results. The web UI shows GLM-5.3-Flash only when its feature gate is enabled. This controls presentation, not access; read-only API model parameters and returned data are unaffected. ${MODEL_ALIAS_NOTE.en}`,
-        `展示模型名称。GLM-5.3-Flash 仅对应 glm5.3flash，与 GLM-5.2/5.3 分开，支持 8k/1k 和 agentic-traces。注册模型不代表已有公开发布的实测数据，也不代表硬件已通过验证。非官方运行叠加数据与已发布的基准结果分开。网页界面仅在启用该功能开关后显示 GLM-5.3-Flash。该开关只控制界面显示，不用于访问控制；只读 API 的模型参数和返回数据不受其影响。${MODEL_ALIAS_NOTE.zh}`,
+        `Display model name. GLM-5.3-Flash maps only to glm5.3flash, separately from GLM-5.2/5.3, and supports 8k/1k and agentic-traces. Registration does not imply published observations or hardware qualification. Unofficial-run overlays are separate from published benchmark results. ${MODEL_ALIAS_NOTE.en}`,
+        `展示模型名称。GLM-5.3-Flash 仅对应 glm5.3flash，与 GLM-5.2/5.3 分开，支持 8k/1k 和 agentic-traces。注册模型不代表已有公开发布的实测数据，也不代表硬件已通过验证。非官方运行叠加数据与已发布的基准结果分开。${MODEL_ALIAS_NOTE.zh}`,
         { type: 'string', enum: SUPPORTED_BENCHMARK_MODELS },
         'DeepSeek-R1-0528',
       ),
@@ -1131,19 +1160,29 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         false,
         'enum',
-        'calculator trims each row to the page-owned metric allowlist the throughput calculator consumes and removes workers; measured power metrics are excluded from this view. Requires sequence. Omit for every stored metric, including measured power. Other values yield 400 Unknown view.',
-        'calculator 会将每行裁剪为吞吐量计算器所需的页面专用指标允许列表并移除 workers；此视图不包含实测功率指标。需要同时提供 sequence。省略则返回全部已存储指标，包括实测功率。其他取值返回 400 Unknown view。',
+        'calculator trims each row to the page-owned metric allowlist the throughput calculator consumes and removes workers; measured power metrics are excluded from this view. Requires scenario. Omit for every stored metric, including measured power. Other values yield 400 Unknown view.',
+        'calculator 会将每行裁剪为吞吐量计算器所需的页面专用指标允许列表并移除 workers；此视图不包含实测功率指标。需要同时提供 scenario。省略则返回全部已存储指标，包括实测功率。其他取值返回 400 Unknown view。',
         { type: 'string', enum: ['calculator'] },
         'calculator',
+      ),
+      parameter(
+        'scenario',
+        'query',
+        false,
+        'enum',
+        'Required when view=calculator and ignored otherwise. Unknown values yield 400 Unknown calculator scenario.',
+        '当 view=calculator 时必填，其余情况会被忽略。未知值返回 400 Unknown calculator scenario。',
+        { type: 'string', enum: SCENARIO_KEYS },
+        '1k/1k',
       ),
       parameter(
         'sequence',
         'query',
         false,
         'enum',
-        'Required when view=calculator and ignored otherwise. Unknown values yield 400 Unknown calculator sequence.',
-        '当 view=calculator 时必填，其余情况会被忽略。未知值返回 400 Unknown calculator sequence。',
-        { type: 'string', enum: ['1k/1k', '1k/8k', '8k/1k', 'agentic-traces'] },
+        'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent. Unknown values yield 400 Unknown calculator sequence.',
+        'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。未知值返回 400 Unknown calculator sequence。',
+        { type: 'string', enum: SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -1156,6 +1195,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: POWER_VALIDITY_FILTERS },
         'strictV2',
       ),
+      parameter(
+        'engine',
+        'query',
+        false,
+        'enum',
+        'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM rows (wrappers such as dynamo-, llmd- and -disagg count as their engine), and both keep rows from other engines, the rows the dashboard plots on that engine’s graph. TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with both. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
+        '适用于 Kimi-K3.1-Pro：其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 vLLM 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），两者都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。TokenSpeed 同时支持这两种 drafter，因此其数据行按 spec_method 划分：draft_model 归入 sglang，mtp 归入 vllm，其他 TokenSpeed 数据行两者都保留。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
+        { type: 'string', enum: ['sglang', 'vllm'] },
+        'sglang',
+      ),
     ],
     responses: [
       success(
@@ -1166,8 +1215,8 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '400',
-        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator sequence is unknown, a supplied powerValid value is not strictV2, or powerValid=strictV2 is combined with view=calculator. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
-        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器序列未知、提供的 powerValid 取值不是 strictV2，或 powerValid=strictV2 与 view=calculator 组合使用。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
+        'A query parameter is malformed, so nothing is read from the database: the model is missing or unsupported, date is not a YYYY-MM-DD calendar date, exact or exactRun is not true or false, runId is not a positive integer, exactRun=true has no runId, view is not calculator, the calculator scenario is unknown, a supplied powerValid value is not strictV2, powerValid=strictV2 is combined with view=calculator, or engine names an engine the model is not split by. For an unknown model the body also has param: "model" and allowed, the display names. Unknown parameters are ignored.',
+        '查询参数格式错误，请求不会读取数据库：模型缺失或不受支持、date 不是 YYYY-MM-DD 格式的有效日期、exact 或 exactRun 不是 true 或 false、runId 不是正整数、exactRun=true 但未提供 runId、view 不是 calculator、计算器场景未知、提供的 powerValid 取值不是 strictV2、powerValid=strictV2 与 view=calculator 组合使用，或 engine 不是该模型提供的取值。模型未知时，响应体还包含 param: "model" 和列出展示名称的 allowed。未知参数会被忽略。',
         PUBLIC_API_ERRORS.unknownModel,
         UNKNOWN_MODEL_EXAMPLE,
       ),
@@ -3147,8 +3196,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/gpu-metrics-point/stats',
     summary: text('Read power load-swing statistics', '读取功耗负载波动统计'),
     description: text(
-      'Load-swing statistics of the PowerX power trace recorded while one benchmark point ran, from the stored one-second buckets of the per-GPU mean: peak, min, idle floor (P5 before the serving window), window mean, P5/P95, largest 1 s and 5 s change, ramp up/down per second and volatility (std ÷ mean), with the recorded serving window and the count of telemetry gaps that were skipped rather than bridged. One entry per linked power series (a single-node artifact, or one validation window of a sweep bundle). The same function serves the PowerX Over time view. scale=nvl72 multiplies by 72 into kW per rack as an upper bound that assumes every GPU swings together. format=csv returns the per-second trace instead. Every read checks the live telemetry revision; responses are no-store.',
-      '一个基准测试点运行期间记录的 PowerX 功耗曲线的负载波动统计，基于已存的每 GPU 均值一秒桶：峰值、最小值、空闲底线（服务窗口前的 P5）、窗口均值、P5/P95、最大 1 秒与 5 秒变化、每秒上升/下降速率以及波动率（标准差 ÷ 均值），并附记录的服务窗口和被跳过（而非补插）的遥测间断数。每个关联功耗序列（单节点产物，或 sweep bundle 的一个验证窗口）各一条。PowerX 的“随时间变化”视图使用同一函数。scale=nvl72 乘以 72 换算为每机架 kW，是假设全部 GPU 同步波动的上限。format=csv 改为返回逐秒曲线。每次读取都核对实时遥测版本；响应为 no-store。',
+      'Load-swing statistics of the PowerX power trace recorded while one benchmark point ran, from the stored one-second buckets of the per-GPU mean: peak, min, idle floor (P5 before the serving window), window mean, P5/P95, largest 1 s and 5 s change, ramp up/down per second and volatility (std ÷ mean), with the recorded serving window and the count of telemetry gaps that were skipped rather than bridged. One entry per linked power series (a single-node artifact, or one validation window of a sweep bundle). The same function serves the PowerX Over time view. scale=nvl72 multiplies by 72 into kW per rack as an upper bound that assumes every GPU swings together. format=csv returns the per-second trace instead. role=prefill|decode|split reads only that worker pool’s GPUs of disaggregated traces. Every read checks the live telemetry revision; responses are no-store.',
+      '一个基准测试点运行期间记录的 PowerX 功耗曲线的负载波动统计，基于已存的每 GPU 均值一秒桶：峰值、最小值、空闲底线（服务窗口前的 P5）、窗口均值、P5/P95、最大 1 秒与 5 秒变化、每秒上升/下降速率以及波动率（标准差 ÷ 均值），并附记录的服务窗口和被跳过（而非补插）的遥测间断数。每个关联功耗序列（单节点产物，或 sweep bundle 的一个验证窗口）各一条。PowerX 的“随时间变化”视图使用同一函数。scale=nvl72 乘以 72 换算为每机架 kW，是假设全部 GPU 同步波动的上限。format=csv 改为返回逐秒曲线。role=prefill|decode|split 仅读取分离式曲线中该工作池的 GPU。每次读取都核对实时遥测版本；响应为 no-store。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3183,6 +3232,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: ['gpu', 'nvl72'], default: 'gpu' },
         'gpu',
       ),
+      parameter(
+        'role',
+        'query',
+        false,
+        'enum',
+        'GPU role (PowerX i_role). all: every GPU of the trace. prefill / decode: only that worker pool’s GPU rows (devices[].role), same buckets, window and function. split: one entry per pool. Traces without role pools (aggregated serving: every GPU does both) are skipped; 404 when none has the pool. CSV adds a role column for roles other than all.',
+        'GPU 角色（PowerX i_role）。all：曲线中的全部 GPU。prefill / decode：仅该工作池的 GPU 行（devices[].role），使用同样的数据桶、窗口与函数。split：每个池各一条。没有分池的曲线（聚合部署：每块 GPU 同时承担两者）会被跳过；均无该池时返回 404。非 all 角色的 CSV 增加 role 列。',
+        { type: 'string', enum: ['all', 'prefill', 'decode', 'split'], default: 'all' },
+        'decode',
+      ),
     ],
     responses: [
       success(
@@ -3192,6 +3251,7 @@ export const apiOperations: readonly ApiOperation[] = [
           benchmarkResultId: safePositiveIdSchema,
           apiVersion: { type: 'string', enum: ['v1'] },
           scale: { type: 'string', enum: ['gpu', 'nvl72'] },
+          role: { type: 'string', enum: ['all', 'prefill', 'decode', 'split'] },
           unit: { type: 'string', enum: ['W per GPU', 'kW per NVL72 rack'] },
           gpusPerRack: integerSchema,
           definitions: mapSchema(stringSchema),
@@ -3199,6 +3259,7 @@ export const apiOperations: readonly ApiOperation[] = [
           series: arraySchema(
             objectSchema({
               artifact: stringSchema,
+              role: { type: 'string', enum: ['all', 'prefill', 'decode'] },
               source: nullableStringSchema,
               gpuCount: integerSchema,
               window: {
@@ -3233,6 +3294,7 @@ export const apiOperations: readonly ApiOperation[] = [
           benchmarkResultId: 445805,
           apiVersion: 'v1',
           scale: 'gpu',
+          role: 'all',
           unit: 'W per GPU',
           gpusPerRack: 72,
           definitions: {
@@ -3250,6 +3312,7 @@ export const apiOperations: readonly ApiOperation[] = [
           series: [
             {
               artifact: 'gpu_metrics_dsv4pro_8k1k_fp4_vllm_tp8_c64',
+              role: 'all',
               source: null,
               gpuCount: 8,
               window: { startSeconds: 212, endSeconds: 1407 },
@@ -3286,14 +3349,14 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '400',
-        'id is missing or not a positive safe integer, or format / scale is not an allowed value.',
-        'id 缺失或不是正安全整数，或 format / scale 不是允许的值。',
+        'id is missing or not a positive safe integer, or format / scale / role is not an allowed value.',
+        'id 缺失或不是正安全整数，或 format / scale / role 不是允许的值。',
         PUBLIC_API_ERRORS.idRequired,
       ),
       errorResponse(
         '404',
-        'The point has no linked telemetry or no usable power series.',
-        '该数据点没有关联遥测或没有可用的功耗序列。',
+        'The point has no linked telemetry or no usable power series, or (role other than all) no trace has the requested worker pool.',
+        '该数据点没有关联遥测或没有可用的功耗序列，或（非 all 角色）没有曲线包含所请求的工作池。',
         PUBLIC_API_ERRORS.notFound,
       ),
       errorResponse(

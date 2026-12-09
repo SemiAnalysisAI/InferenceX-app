@@ -153,7 +153,8 @@ describe('cacheHitRatesFromPromptTokenTotals sanity', () => {
 
   it('never exceeds 100% when a phase-boundary slice is shorter than a tick', async () => {
     const result = await rates(prompts, boundaryHits, [slice(2, 3, 30)]);
-    expect(result).toEqual({ gpu: 3700 / 4000, cpu: 30 / 4000 });
+    // Totals cover the profiling window only; warmup slices stay in the chart series.
+    expect(result).toEqual({ gpu: 1900 / 2000, cpu: 30 / 2000 });
     expect(result!.gpu + result!.cpu!).toBeLessThanOrEqual(1);
   });
 
@@ -168,7 +169,7 @@ describe('cacheHitRatesFromPromptTokenTotals sanity', () => {
       prompts,
       hits.map(([a, b, n]) => slice(a, b, n, false)),
     );
-    expect(result?.gpu).toBeCloseTo(3700 / 4000, 12);
+    expect(result?.gpu).toBeCloseTo(1900 / 2000, 12);
   });
 
   it('keeps every random phase-boundary split within [0, 1]', async () => {
@@ -184,6 +185,12 @@ describe('cacheHitRatesFromPromptTokenTotals sanity', () => {
       expect(result!.gpu).toBeGreaterThanOrEqual(0);
       expect(result!.gpu).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('keeps the run rate when disaggregated endpoint roles are unidentified', () => {
+    const totals = { prompt: 2000, prefixCacheHits: 970, bySource: { 'cache hit (HBM)': 970 } };
+    expect(cacheHitRatesFromPromptTokenTotals(totals)?.gpu).toBeCloseTo(0.485, 12);
+    expect(cacheHitRatesFromPromptTokenTotals({ ...totals, rolesUnidentified: true })).toBeNull();
   });
 
   it('refuses rates above 100% instead of writing them', () => {

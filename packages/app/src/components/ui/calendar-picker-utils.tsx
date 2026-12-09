@@ -83,7 +83,14 @@ export function resolveCalendarDateBounds(
   fallbackMinDate: string,
 ): CalendarDateBounds {
   const minAllowedDate = parseCalendarDate(minDate || fallbackMinDate);
-  const maxAllowedDate = maxDate ? parseCalendarDate(maxDate) : new Date();
+  let maxAllowedDate = maxDate ? parseCalendarDate(maxDate) : new Date();
+  // Run dates are UTC calendar days, so the newest one can be a day ahead of the
+  // viewer's local "today" (any time zone behind UTC, in the evening). Without an
+  // explicit maxDate, never let "today" lock out a date that has data.
+  if (!maxDate && availableDates && availableDates.length > 0) {
+    const latestAvailableDate = parseCalendarDate(availableDates.at(-1)!);
+    if (latestAvailableDate > maxAllowedDate) maxAllowedDate = latestAvailableDate;
+  }
   maxAllowedDate.setHours(23, 59, 59, 999);
 
   const earliestMonth =

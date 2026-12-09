@@ -5,7 +5,15 @@ import * as React from 'react';
 
 import { cn } from '@/lib/shared/utils';
 
-const TooltipProvider = TooltipPrimitive.Provider;
+/** Long enough that a pointer crossing a trigger opens nothing. Neighbours then open at once. */
+export const TOOLTIP_DELAY_MS = 300;
+
+function TooltipProvider({
+  delayDuration = TOOLTIP_DELAY_MS,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+  return <TooltipPrimitive.Provider delayDuration={delayDuration} {...props} />;
+}
 const TooltipRoot = TooltipPrimitive.Root;
 const TooltipTrigger = TooltipPrimitive.Trigger;
 
