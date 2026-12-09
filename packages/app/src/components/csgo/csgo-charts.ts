@@ -925,6 +925,12 @@ export function mountCsgoCharts(): () => void {
     attributes: true,
     attributeFilter: ['class', 'fill', 'data-shape-key', 'x', 'y', 'width', 'height'],
   });
+  // The export stamp's ground, winner and language follow the palette and locale set on the root.
+  const rootObserver = new MutationObserver(schedule);
+  rootObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-csgo-side', 'data-csgo-locale'],
+  });
   const onJump = () => schedule();
   window.addEventListener('csgo-jump', onJump);
   document.addEventListener('click', onExportClick, true);
@@ -933,6 +939,7 @@ export function mountCsgoCharts(): () => void {
     window.removeEventListener('csgo-jump', onJump);
     document.removeEventListener('click', onExportClick, true);
     observer.disconnect();
+    rootObserver.disconnect();
     window.cancelAnimationFrame(frame);
     for (const surface of document.querySelectorAll(`canvas.${CANVAS_POINT_SURFACE_CLASS}`)) {
       if (surface instanceof HTMLCanvasElement) releaseSurface(surface);

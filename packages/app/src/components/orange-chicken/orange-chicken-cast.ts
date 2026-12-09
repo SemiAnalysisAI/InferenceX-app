@@ -909,7 +909,28 @@ class Stage {
     this.put(a, dish.x - a.w / 2, dish.y - a.h + 5, ms);
   }
 
+  /**
+   * The plot box, the points and the pile height are kept in viewport pixels from the last tick.
+   * A scroll moves the chart without a tick, so shift them by the distance the plot moved. Toss,
+   * tongs and the pile then measure against the same viewport as the fresh card box.
+   */
+  followScroll() {
+    const before = this.plot;
+    const now = before && plotRect(this.svg);
+    if (!before || !now) return;
+    const dx = now.l - before.l,
+      dy = now.t - before.t;
+    if (dx === 0 && dy === 0) return;
+    this.plot = now;
+    for (const p of this.pts) {
+      p.x += dx;
+      p.y += dy;
+    }
+    if (this.pileY !== undefined) this.pileY += dy;
+  }
+
   reseatDishes() {
+    this.followScroll();
     if (this.yieldToNativeReset || this.pts.length === 0) return;
     const points = readPoints(this.svg);
     const origin = this.cardRect();
@@ -1204,6 +1225,7 @@ class Stage {
     this.pendingHover = window.setTimeout(() => this.hover(event), 110);
   };
   private hover(event: PointerEvent) {
+    this.followScroll();
     const label =
       event.target instanceof Element
         ? (event.target.closest('[data-testid="chart-legend"] li')?.querySelector('label') ?? null)
@@ -1245,6 +1267,7 @@ class Stage {
 
   /** Wok toss: every dish of the hovered series hops and flips in its place. */
   toss(color: string, from: Pt, silent = false) {
+    this.followScroll();
     const now = performance.now();
     if (now - this.lastToss < 1400 || document.hidden) return;
     this.lastToss = now;
@@ -1602,6 +1625,7 @@ class Stage {
   }
 
   runTongs(group: Pt[], serve: boolean, legend: HTMLElement) {
+    this.followScroll();
     if (group.length === 0 || !this.plot) return;
     const c = this.cardRect();
     this.hooks.play('clang');
