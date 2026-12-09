@@ -49,7 +49,6 @@ export async function ingestVideoPublication(
     signal,
   );
   if (!selection?.length) throw new Error('Merge run does not authorize publishing this run');
-  // One bundle is held in memory at a time, so each is downloaded again for its upload.
   for (const selected of selection) await downloadVerifiedBundle(selected, signal);
   const artifacts: VideoPublicationArtifact[] = [];
   for (const selected of selection) {

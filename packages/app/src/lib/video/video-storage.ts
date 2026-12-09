@@ -412,7 +412,6 @@ export async function uploadedIndex(
         return asset;
       }),
     );
-    // File order, not upload order, so every publisher of a bundle writes the same index.
     for (const result of batch) {
       if (result.status === 'rejected') throw result.reason;
       assets.push(result.value);

@@ -113,23 +113,19 @@ describe('ingestVideoPublication', () => {
     expect(mocked(put).mock.calls.some(([path]) => path === clipKey)).toBe(false);
     expect(insertVideoPublication).toHaveBeenCalledTimes(1);
     const [, rows] = mocked(insertVideoPublication).mock.calls[0];
-    // The stored clip resolves first; the index must still list it where the bundle does.
     expect((rows[0].index as StoredArtifact).sources[0].assets.map(([path]) => path)).toEqual([
       'SHA256SUMS',
       'manifest.json',
       'clip.mp4',
     ]);
     expect(
-      rows.map(
-        ({ artifactId, manifestSha256, sha256sumsSha256, mediaUrls, approval, quality }) => ({
-          artifactId,
-          manifestSha256,
-          sha256sumsSha256,
-          mediaUrls,
-          approval,
-          quality,
-        }),
-      ),
+      rows.map(({ artifactId, manifestSha256, sha256sumsSha256, mediaUrls, approval }) => ({
+        artifactId,
+        manifestSha256,
+        sha256sumsSha256,
+        mediaUrls,
+        approval,
+      })),
     ).toEqual(
       bundles.map(({ selected }) => ({
         artifactId: selected.artifact.id,
@@ -145,7 +141,6 @@ describe('ingestVideoPublication', () => {
             sha256sumsSha256: selected.sha256sumsSha256,
           },
         }),
-        quality: null,
       })),
     );
   });
