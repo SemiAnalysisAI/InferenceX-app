@@ -157,7 +157,7 @@ export function createBoardAudio() {
         }
         return;
       }
-      if (!inGame) return;
+      // Tap, hover, vent and danger also answer site and chart actions, not only the Relay game.
       if (name === 'hover' && t - lastHover < 0.13) return;
       if (name === 'hover') lastHover = t;
       for (const [i, hz] of notes[name as GameCue].entries()) {
@@ -170,7 +170,7 @@ export function createBoardAudio() {
           name === 'danger' || name === 'sla' ? 'triangle' : 'sine',
         );
       }
-      if (musicBus && name !== 'hover' && enabled('music')) {
+      if (inGame && musicBus && name !== 'hover' && enabled('music')) {
         musicBus.gain.cancelScheduledValues(t);
         musicBus.gain.setTargetAtTime(0.36, t, 0.018);
         musicBus.gain.setTargetAtTime(1, t + 0.16, 0.2);
