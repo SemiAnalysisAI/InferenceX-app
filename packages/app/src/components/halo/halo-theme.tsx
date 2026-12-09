@@ -24,10 +24,9 @@ const routeKeys: [string, string][] = [
   ],
   ['zh', ':scope > .contents:lang(zh)'],
 ];
-/** Writes the answer on the root as data-halo-route. The first-paint rules in globals.css read
- *  the page's canonical link until this is present and the attribute afterwards, so no rule
- *  has to look into the page; the answer is refreshed in the same turn as any change to the
- *  page, before the next frame. */
+/** Writes the answer on the root as data-halo-route, which sizes the banner in halo-theme.css.
+ *  No rule has to look into the page. The answer is refreshed in the same turn as any change
+ *  to the page, before the next frame. */
 function markRoute(column: HTMLElement) {
   const value = routeKeys
     .filter(([, selector]) => column.querySelector(selector))
@@ -37,8 +36,7 @@ function markRoute(column: HTMLElement) {
   if (root.dataset.haloRoute !== value) root.dataset.haloRoute = value;
 }
 
-/** Docks the banner as the first child of the page column, exactly where the pre-mount plate
- *  was painted, so swapping the plate for the banner moves neither the column nor its content. */
+/** Docks the banner as the first child of the page column. */
 function HaloBannerDock() {
   const [dock, setDock] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
