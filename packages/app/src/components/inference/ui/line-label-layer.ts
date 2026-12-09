@@ -8,6 +8,7 @@ import { childPointLabel } from '@/lib/d3-chart/layers/scatter-points';
 import { plotClipSize } from '@/lib/d3-chart/plot-bounds';
 import { svgBBox } from '@/lib/d3-chart/svg-measure';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
+import { drawVllmWordmarks, reserveVllmWordmarks } from '@/lib/d3-chart/vllm-wordmark';
 
 export interface CartesianPoint {
   x: number;
@@ -720,6 +721,8 @@ export function renderLineLabels(
     else text.attr('x', null);
     if (options.configureText) options.configureText(text, label);
     else text.text(label.label);
+    const textNode = text.node();
+    if (textNode) reserveVllmWordmarks(textNode);
   });
 
   const measured: { node: SVGGElement; label: LineLabelPlacement; bbox: DOMRect }[] = [];
@@ -750,6 +753,9 @@ export function renderLineLabels(
       .attr('y', (d) => bbox.y + bbox.height / 2 - d.height / 2)
       .attr('width', (d) => d.width)
       .attr('height', (d) => d.height);
+
+    const textNode = node.querySelector<SVGTextElement>(':scope > text.ll-text');
+    if (textNode) drawVllmWordmarks(node, textNode, textNode.getAttribute('fill') ?? 'white');
   }
 
   layoutPills(
