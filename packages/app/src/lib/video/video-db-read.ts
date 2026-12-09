@@ -22,11 +22,6 @@ import { servedIndex } from './video-storage';
 // Neon caps one HTTP response at 64 MB and an index document reaches a few MB.
 const INDEX_BATCH = 8;
 
-/**
- * History from the VideoGenX database, paged like the Blob History. Every row is approved, so the
- * pages list only approved artifacts. A row projected by older code is projected again from its
- * stored index.
- */
 export async function databaseVideoHistory(
   page: number,
   pages = 1,
@@ -35,9 +30,11 @@ export async function databaseVideoHistory(
   const rows = await videoHistoryRows(db);
   const start = (page - 1) * VIDEO_HISTORY_PAGE_SIZE;
   const end = (page - 1 + pages) * VIDEO_HISTORY_PAGE_SIZE;
-  // The first page also carries older entries that hold a deployment's latest cell.
-  const read = page === 1 ? rows : rows.slice(start, end);
-  const stale = read.filter((row) => row.historyProjection !== VIDEO_HISTORY_PROJECTION);
+  const window = rows.slice(start, end);
+  const older = page === 1 ? rows.slice(end) : [];
+  const stale = [...window, ...older].filter(
+    (row) => row.historyProjection !== VIDEO_HISTORY_PROJECTION,
+  );
   const projected = new Map<string, unknown>();
   for (let first = 0; first < stale.length; first += INDEX_BATCH) {
     const batch = stale.slice(first, first + INDEX_BATCH);
@@ -53,21 +50,17 @@ export async function databaseVideoHistory(
     publishedAt: row.publishedAt,
     approved: true,
   });
-  const entries = rows.slice(start, end).map(entry);
+  const entries = window.map(entry);
   return {
     page: {
       schemaVersion: 1,
-      entries: [
-        ...entries,
-        ...latestOlderEntries(entries, page === 1 ? rows.slice(end).map(entry) : []),
-      ],
+      entries: [...entries, ...latestOlderEntries(entries, older.map(entry))],
       nextPage: end < rows.length ? page + pages : null,
     },
     complete: true,
   };
 }
 
-/** The published artifact with its quality attachment, as `readPublishedArtifact` serves it. */
 export async function databasePublishedArtifact(
   runId: string,
   artifactId: string,

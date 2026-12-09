@@ -69,7 +69,6 @@ const cachedHistory = retained(
     return { value, retain: value.complete && (page === 1 || value.page.entries.length > 0) };
   },
 );
-// The source is a key argument, so a value cached from one source is never served from the other.
 export const cachedVideoHistory = (page: number, pages: number) =>
   cachedHistory(videoReadsFromDatabase(), page, pages);
 

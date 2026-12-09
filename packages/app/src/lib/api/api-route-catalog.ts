@@ -1633,7 +1633,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-read-cache.ts',
-    sourceSha256: '0749be060cc82d8c8d1f2c78427a2bbc6431e35d72fe53047664cfcd0b90cab6',
+    sourceSha256: '8265c014c1c7c7d90d55e123f8e31a250bb94f2c960c73270ee7202e5831a1f4',
     reviewArea: {
       en: 'VideoGenX published History, media with its stored quality, and the derived-media (rendition and poster) listing cache shared across instances under the video tag; the listing key is versioned by its value shape.',
       zh: 'VideoGenX 已发布 History、含已存质量结果的媒体及派生媒体（转码版本与封面）回执列表以 video 标签跨实例共享的缓存；列表缓存键随值结构变化而升级版本。',

@@ -77,7 +77,6 @@ export interface VideoHistoryRow {
   publishedAt: string;
 }
 
-/** Every stored artifact's History projection, newest first, as Blob History orders its indexes. */
 export async function videoHistoryRows(db: DbClient): Promise<VideoHistoryRow[]> {
   const rows = await db`
     SELECT id::text AS id, history, history_projection,
@@ -93,7 +92,6 @@ export async function videoHistoryRows(db: DbClient): Promise<VideoHistoryRow[]>
   }));
 }
 
-/** Index documents by row id. Each is up to a few MB, so callers ask for a few at a time. */
 export async function videoIndexDocuments(
   db: DbClient,
   ids: string[],

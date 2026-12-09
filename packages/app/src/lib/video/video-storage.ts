@@ -62,7 +62,6 @@ export async function storedArtifacts(runId: string): Promise<CIArtifact[]> {
   return result;
 }
 
-/** A stored index as reads serve it: checked against its key, with only the texts readers use. */
 export function servedIndex(result: StoredArtifact, runId: string, artifactId: number) {
   if (result.storageVersion !== 1 || result.runId !== runId || result.artifact.id !== artifactId)
     throw new Error('Stored artifact identity mismatch');
