@@ -22,6 +22,7 @@ describe('explicit video publication job', () => {
         mergeRunId: '99',
         sources: [{}, {}],
         quality: body.artifactId === '20' ? 20 : null,
+        selectedArtifactIds: [20, 22],
       }),
     );
     const onStored = vi.fn();
@@ -36,6 +37,16 @@ describe('explicit video publication job', () => {
       ['10', '20', 2, 20],
       ['10', '22', 2, null],
     ]);
+  });
+
+  it('fails a merge publication that leaves a selected artifact unpublished', async () => {
+    // The run listing misses artifact 22, which the merge selection names beside artifact 20.
+    const get = vi.fn().mockResolvedValue({ artifacts: [{ id: 20, name: 'h3-video-10-1' }] });
+    const post = vi.fn().mockResolvedValue({ sources: [{}], selectedArtifactIds: [20, 22] });
+    const merge = { mergeRunId: '99', selectionArtifactId: '7' };
+    await expect(
+      publishVideoResults({ get, post, runId: '10', merge, onStored: vi.fn() }),
+    ).rejects.toThrow('did not publish selected H3 artifact 22');
   });
 
   it('never approves without a merge run', async () => {
