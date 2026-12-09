@@ -1572,7 +1572,13 @@ class Stage {
     }
     this.later(() => {
       if (serial !== this.legendSerial) return;
-      const now = readPoints(this.svg);
+      // Same set as `before` (this.pts), the points inside the plot, so a series zoomed out of
+      // view is never taken for one the legend served back.
+      const plot = plotRect(this.svg);
+      if (!plot) return;
+      const now = readPoints(this.svg).filter(
+        (p) => p.x >= plot.l - 1 && p.x <= plot.r + 1 && p.y >= plot.t - 1 && p.y <= plot.b + 1,
+      );
       const after = new Map<string, Pt[]>();
       for (const q of now) {
         const list = after.get(q.color) ?? [];
