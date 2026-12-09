@@ -101,10 +101,6 @@ export class BoilerAudio {
     this.syncSound();
   }
 
-  get available(): boolean {
-    return this.context !== null;
-  }
-
   update(state: Partial<MusicState>) {
     this.state = { ...this.state, ...state };
     const context = this.context;
