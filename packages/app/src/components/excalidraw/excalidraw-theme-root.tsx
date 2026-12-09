@@ -6,7 +6,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { usePathname } from 'next/navigation';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ThemeHeaderToggles } from '@/components/effects/theme-header-toggles';
-import { AUDIO_KEYS, createBoardAudio } from './board-audio';
+import { AUDIO_KEYS, audioEnabled, createBoardAudio } from './board-audio';
 import { mountBoardCharts } from './board-charts';
 import { mountChartInk } from './board-chart-ink';
 import { mountBoardCast } from './board-cast';
@@ -93,8 +93,8 @@ export default function ExcalidrawThemeRoot() {
 
   useEffect(() => {
     const saved = {
-      sound: localStorage.getItem(AUDIO_KEYS.sound) === 'true',
-      music: localStorage.getItem(AUDIO_KEYS.music) === 'true',
+      sound: audioEnabled('sound'),
+      music: audioEnabled('music'),
     };
     setMix(saved);
     setAudible(saved.sound || saved.music);
@@ -223,8 +223,12 @@ export default function ExcalidrawThemeRoot() {
   }, [audio, palette, pathname]);
 
   function applyMix(next: typeof mix) {
-    for (const track of ['sound', 'music'] as const)
-      localStorage.setItem(AUDIO_KEYS[track], String(next[track]));
+    try {
+      for (const track of ['sound', 'music'] as const)
+        localStorage.setItem(AUDIO_KEYS[track], String(next[track]));
+    } catch {
+      // Without storage the choice lasts for this page only, and audio reads it as off.
+    }
     setMix(next);
     setAudible(next.sound || next.music);
     audio.unlock();
