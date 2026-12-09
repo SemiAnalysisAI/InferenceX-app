@@ -405,11 +405,18 @@ export async function uploadedIndex(
           uploads.set(key, stored);
         }
         const saved = await stored;
-        assets.push([path, { url: saved.url, downloadUrl: saved.downloadUrl }]);
+        const asset: StoredSource['assets'][number] = [
+          path,
+          { url: saved.url, downloadUrl: saved.downloadUrl },
+        ];
+        return asset;
       }),
     );
-    const failed = batch.find((result) => result.status === 'rejected');
-    if (failed) throw failed.reason;
+    // File order, not upload order, so every publisher of a bundle writes the same index.
+    for (const result of batch) {
+      if (result.status === 'rejected') throw result.reason;
+      assets.push(result.value);
+    }
   }
   const texts: StoredSource['texts'] = [];
   for (const [path, body] of bundle.files) {
