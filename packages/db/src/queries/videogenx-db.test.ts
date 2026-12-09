@@ -36,24 +36,26 @@ const artifact = (artifactId: number, mergeRunId = '900'): VideoPublicationArtif
   manifestSha256: 'a'.repeat(64),
   sha256sumsSha256: 'b'.repeat(64),
   mediaUrls: { 'clip.mp4': `https://media.test/${artifactId}.mp4` },
-  history: { id: `100.${artifactId}` },
+  history: { id: `100.${artifactId}`, error: 'stderr: \u0000' },
   historyProjection: 10,
-  index: { storageVersion: 1, artifact: { id: artifactId } },
+  // Text Blob stores as is but jsonb rejects: a NUL character and a lone surrogate.
+  index: { storageVersion: 1, artifact: { id: artifactId }, log: 'a\u0000b\uD800' },
   approval: { version: 2, artifactId, mergeRunId },
   quality: null,
 });
 
 const documents = () =>
   db.query<{ artifact_id: number; kind: string; type: string; doc: unknown }>(`
-    SELECT a.artifact_id, d.kind, jsonb_typeof(d.doc) AS type, d.doc
+    SELECT a.artifact_id, d.kind, json_typeof(d.doc) AS type, d.doc
     FROM vgx_documents d JOIN vgx_artifacts a ON a.id = d.artifact
     ORDER BY a.artifact_id, d.kind`);
 
 describe('insertVideoPublication', () => {
-  it('stores documents as jsonb objects, and a repeat adds only a missing quality attachment', async () => {
+  it('stores documents as Blob holds them, and a repeat adds only a missing quality attachment', async () => {
     const publication = [artifact(1), artifact(2)];
     await insertVideoPublication(sql, publication);
     const first = await documents();
+    expect(first.rows[1].doc).toEqual(publication[0].index);
     expect(first.rows.map(({ kind, type }) => `${kind}:${type}`)).toEqual([
       'approval:object',
       'index:object',

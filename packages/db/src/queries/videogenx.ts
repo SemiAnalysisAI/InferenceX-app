@@ -16,9 +16,9 @@ export interface VideoPublicationArtifact {
   quality: unknown;
 }
 
-// A string bound as `text` and cast: postgres.js serializes a value bound as jsonb itself, so a
-// string bound that way would be stored as a jsonb string.
-const jsonb = (value: unknown) => JSON.stringify(value);
+// A string bound as `text` and cast: postgres.js serializes a value bound as json itself, so a
+// string bound that way would be stored as a json string.
+const json = (value: unknown) => JSON.stringify(value);
 
 export async function insertVideoPublication(
   sql: Sql,
@@ -33,8 +33,8 @@ export async function insertVideoPublication(
         VALUES
           (${artifact.sourceRunId}, ${artifact.artifactId}, ${artifact.artifactName},
            ${artifact.mergeRunId}, ${artifact.selectionArtifactId}, ${artifact.manifestSha256},
-           ${artifact.sha256sumsSha256}, ${jsonb(artifact.mediaUrls)}::text::jsonb,
-           ${jsonb(artifact.history)}::text::jsonb, ${artifact.historyProjection})
+           ${artifact.sha256sumsSha256}, ${json(artifact.mediaUrls)}::text::json,
+           ${json(artifact.history)}::text::json, ${artifact.historyProjection})
         ON CONFLICT (source_run_id, artifact_id) DO NOTHING
         RETURNING id
       `;
@@ -42,12 +42,12 @@ export async function insertVideoPublication(
       if (id) {
         await tx`
           INSERT INTO vgx_documents (artifact, kind, doc) VALUES
-            (${id}, 'index', ${jsonb(artifact.index)}::text::jsonb),
-            (${id}, 'approval', ${jsonb(artifact.approval)}::text::jsonb)
+            (${id}, 'index', ${json(artifact.index)}::text::json),
+            (${id}, 'approval', ${json(artifact.approval)}::text::json)
         `;
       } else {
         const [stored] = await tx<{ id: string; same: boolean }[]>`
-          SELECT a.id, d.doc = ${jsonb(artifact.approval)}::text::jsonb AS same
+          SELECT a.id, d.doc::text = ${json(artifact.approval)} AS same
           FROM vgx_artifacts a
           JOIN vgx_documents d ON d.artifact = a.id AND d.kind = 'approval'
           WHERE a.source_run_id = ${artifact.sourceRunId} AND a.artifact_id = ${artifact.artifactId}
@@ -59,7 +59,7 @@ export async function insertVideoPublication(
       if (artifact.quality !== null)
         await tx`
           INSERT INTO vgx_documents (artifact, kind, doc)
-          VALUES (${id}, 'quality', ${jsonb(artifact.quality)}::text::jsonb)
+          VALUES (${id}, 'quality', ${json(artifact.quality)}::text::json)
           ON CONFLICT DO NOTHING
         `;
     }
