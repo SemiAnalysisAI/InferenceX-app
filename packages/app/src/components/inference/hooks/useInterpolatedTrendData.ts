@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { type DrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
+
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
 
 import { resolveMetricConfigKey } from '@/components/inference/metric-registry';
@@ -11,7 +13,7 @@ import type {
 } from '@/components/inference/types';
 import { useTrendHistory } from '@/hooks/api/use-trend-history';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
-import type { Model, Sequence } from '@/lib/catalog/data-mappings';
+import type { Model, Scenario } from '@/lib/catalog/data-mappings';
 
 import {
   buildTrendCurves,
@@ -29,7 +31,7 @@ export {
 
 interface UseInterpolatedTrendDataParams {
   selectedModel: Model;
-  selectedSequence: Sequence;
+  selectedScenario: Scenario;
   selectedPrecisions: string[];
   selectedYAxisMetric: string;
   targetInteractivity: number;
@@ -38,6 +40,8 @@ interface UseInterpolatedTrendDataParams {
   enabled: boolean;
   tcoBasis?: TcoBasis;
   chipBasis?: ChipBasis;
+  /** Keeps rows from the model's other drafters off the trend lines. */
+  drafter?: DrafterVariant | null;
 }
 
 interface UseInterpolatedTrendDataResult {
@@ -51,7 +55,7 @@ interface UseInterpolatedTrendDataResult {
 
 export function useInterpolatedTrendData({
   selectedModel,
-  selectedSequence,
+  selectedScenario,
   selectedPrecisions,
   selectedYAxisMetric,
   targetInteractivity,
@@ -59,17 +63,27 @@ export function useInterpolatedTrendData({
   enabled,
   tcoBasis = DEFAULT_TCO_BASIS,
   chipBasis = DEFAULT_CHIP_BASIS,
+  drafter = null,
 }: UseInterpolatedTrendDataParams): UseInterpolatedTrendDataResult {
   const {
     data: allRows,
     isLoading,
     error,
     refetch,
-  } = useTrendHistory(enabled ? selectedModel : '', selectedSequence);
+  } = useTrendHistory(enabled ? selectedModel : '', selectedScenario);
   const trendMetricKey = resolveMetricConfigKey(selectedYAxisMetric).slice(2) as YAxisMetricKey;
   const requestedMetrics = useMemo(() => trendMetricDependencies(trendMetricKey), [trendMetricKey]);
 
-  const trendRows = useMemo(() => prepareTrendRows(allRows ?? [], chipBasis), [allRows, chipBasis]);
+  const trendRows = useMemo(
+    () =>
+      prepareTrendRows(
+        (allRows ?? []).filter((row) =>
+          rowInDrafterVariant(drafter, row.spec_method, row.framework),
+        ),
+        chipBasis,
+      ),
+    [allRows, chipBasis, drafter],
+  );
 
   const dateGroupedData = useMemo(
     () =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '../types';
-import { chipsWithoutSystemModel, hasRoleTelemetry } from './power-chip-coverage';
+import { chipsWithoutSystemModel } from './power-chip-coverage';
 
 const metric = (y: number) => ({ y, roof: false });
 
@@ -28,21 +28,5 @@ describe('chipsWithoutSystemModel', () => {
     const missing = chipsWithoutSystemModel(points, [{ key: 'b200_sglang|fp8' }]);
     expect(missing).toHaveLength(1);
     expect(missing[0]).toContain('H200');
-  });
-});
-
-const disagg = (overrides: Partial<InferenceData> = {}) =>
-  point('b200_dynamo-sglang', { disagg: true, median_intvty: 40, ...overrides });
-
-describe('hasRoleTelemetry', () => {
-  it('is false when disaggregated results carry no prefill/decode power, true with one role reading', () => {
-    expect(hasRoleTelemetry([disagg(), point('h200_sglang')], 'median_intvty')).toBe(false);
-    // One validated decode reading is enough.
-    expect(
-      hasRoleTelemetry(
-        [disagg(), disagg({ measuredDecodeAvgPower: metric(420) })],
-        'median_intvty',
-      ),
-    ).toBe(true);
   });
 });

@@ -3,7 +3,8 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 
 import type { QuickFilters } from '@/components/inference/types';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { VENDOR_ORDER } from '@/components/inference/utils/quickFilters';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import { useFakeTimers, useRealTimers } from '@/test/helpers';
 import {
   $,
@@ -26,7 +27,7 @@ import { ActiveQuickFilters } from './ActiveQuickFilters';
 import { QuickFiltersDialog } from './QuickFiltersDialog';
 
 const availableQuickFilters: QuickFilters = {
-  vendors: ['NVIDIA', 'AMD', 'Google'],
+  vendors: ['NVIDIA', 'AMD', 'Google', 'AWS'],
   frameworks: ['vllm', 'sglang'],
   deployment: ['single-node', 'multi-node', 'disagg'],
   spec: ['mtp', 'stp'],
@@ -116,7 +117,7 @@ describe('QuickFiltersDialog', () => {
         </PathnameContext.Provider>,
         {
           inference: {
-            selectedSequence: Sequence.AgenticTraces,
+            selectedScenario: Scenario.AgenticTraces,
             quickFilters: {
               vendors: ['AMD'],
               frameworks: [],
@@ -151,7 +152,15 @@ describe('QuickFiltersDialog', () => {
     );
     const options = testId('quick-filter-vendor-options');
     expect(options.getAttribute('role')).toBe('group');
-    expect($$('button', options)).toHaveLength(3);
+    expect($$('button', options).map((button) => button.dataset.testid)).toEqual(
+      VENDOR_ORDER.map((vendor) => `quick-filter-vendor-${vendor}`),
+    );
+    const aws = testId('quick-filter-vendor-AWS') as HTMLButtonElement;
+    expect(aws.textContent).toBe('Amazon');
+    expect(aws.disabled).toBe(false);
+    click(aws);
+    expect(stubs.setQuickFilterVendors).toHaveBeenLastCalledWith(['AMD', 'AWS']);
+    stubs.setQuickFilterVendors.mockClear();
     expect(testId('quick-filter-vendor-AMD').getAttribute('aria-pressed')).toBe('true');
     const google = testId('quick-filter-vendor-Google') as HTMLButtonElement;
     expect(google.getAttribute('aria-pressed')).toBe('false');
@@ -173,7 +182,7 @@ describe('QuickFiltersDialog', () => {
   it('removes speculative decoding from agentic charts and toggles supported filters', () => {
     render(
       withProviders(<QuickFiltersDialog open onOpenChange={vi.fn()} />, {
-        inference: { selectedSequence: Sequence.AgenticTraces, availableQuickFilters },
+        inference: { selectedScenario: Scenario.AgenticTraces, availableQuickFilters },
       }),
     );
     click(testId('quick-filter-vendor-NVIDIA'));
@@ -203,7 +212,7 @@ describe('QuickFiltersDialog', () => {
     const amd = testId('quick-filter-vendor-AMD') as HTMLButtonElement;
     expect(amd.getAttribute('aria-pressed')).toBe('true');
     expect(amd.disabled).toBe(false);
-    for (const vendor of ['NVIDIA', 'Google']) {
+    for (const vendor of ['NVIDIA', 'OpenAI', 'Google', 'AWS']) {
       const option = testId(`quick-filter-vendor-${vendor}`) as HTMLButtonElement;
       expect(option.disabled).toBe(true);
       expect(option.getAttribute('title')).toBe('No data for the current selection');

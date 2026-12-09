@@ -26,6 +26,7 @@ describe('pointVendor', () => {
     expect(pointVendor('h100_vllm_mtp')).toBe('NVIDIA');
     expect(pointVendor('mi300x_sglang')).toBe('AMD');
     expect(pointVendor('tpuv7_vllm')).toBe('Google');
+    expect(pointVendor('trn3_vllm')).toBe('AWS');
   });
 
   it('returns undefined for an unknown GPU base', () => {

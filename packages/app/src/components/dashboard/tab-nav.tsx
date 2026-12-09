@@ -29,6 +29,7 @@ import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import { profitRoutePathname } from '@/lib/routing/profit-estimator-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   getInferenceNavigationModel,
   subscribeInferenceNavigationModel,
@@ -184,7 +185,7 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
   );
   const unofficialIds = useMemo(() => {
     for (const [key, value] of new URLSearchParams(search)) {
-      if (/^unofficialruns?$/iu.test(key) && value) return value;
+      if (isUnofficialRunParam(key) && value) return value;
     }
     return '';
   }, [search]);

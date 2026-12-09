@@ -83,9 +83,9 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import {
   getModelLabel,
   getOpenRouterModelId,
-  getSequenceLabel,
+  getScenarioLabel,
   Percentile,
-  Sequence,
+  Scenario,
   Model,
 } from '@/lib/catalog/data-mappings';
 import { profitRouteForTab, type ProfitRouteTab } from '@/lib/routing/profit-estimator-routes';
@@ -512,7 +512,7 @@ export default function ProfitEstimatorDisplay({
       {(urlSeed) => (
         <GlobalFilterProvider
           initialModel={urlSeed.model}
-          initialSequence={Sequence.AgenticTraces}
+          initialScenario={Scenario.AgenticTraces}
           initialPrecisions={urlSeed.precisions}
           initialRunDate={urlSeed.runDate}
           initialRunId={urlSeed.runId}
@@ -575,16 +575,18 @@ function ProfitEstimatorInner({
   const {
     tcoBasis,
     selectedModel,
-    effectiveSequence,
-    sequenceResolved,
+    effectiveScenario,
+    scenarioResolved,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedSequence, setSelectedPrecisions } = useGlobalFilterActions();
+  const { setSelectedModel, setSelectedModelDrafter, setSelectedScenario, setSelectedPrecisions } =
+    useGlobalFilterActions();
   const { selectedRunDate } = useGlobalFilterRun();
   const { availableModels, availablePrecisions, availability, availabilitySettled } =
     useGlobalFilterAvailability();
-  const selectedSequence = Sequence.AgenticTraces;
+  const selectedScenario = Scenario.AgenticTraces;
   const agenticModels = useMemo(
     () => profitAgenticModels(PROFIT_BASIS_TAB[basis], availableModels, availability?.lines),
     [availableModels, availability, basis],
@@ -596,10 +598,10 @@ function ProfitEstimatorInner({
     }
   }, [modelAllowed, agenticModels, setSelectedModel]);
   useEffect(() => {
-    if (sequenceResolved && effectiveSequence !== Sequence.AgenticTraces) {
-      setSelectedSequence(Sequence.AgenticTraces);
+    if (scenarioResolved && effectiveScenario !== Scenario.AgenticTraces) {
+      setSelectedScenario(Scenario.AgenticTraces);
     }
-  }, [sequenceResolved, effectiveSequence, setSelectedSequence]);
+  }, [scenarioResolved, effectiveScenario, setSelectedScenario]);
   const mode = 'interactivity_to_throughput' as const;
 
   const [costProvider, setCostProvider] = useState<ProfitCostProvider>(
@@ -649,7 +651,7 @@ function ProfitEstimatorInner({
   const [visibilityIntent, setVisibilityIntent] = useState<CalculatorVisibilityIntent | null>(null);
   const includePower = basis === 'gw-year' && powerBasis !== 'provisioned';
   const warmThroughputChange = useWarmThroughputChange({
-    sequence: selectedSequence,
+    sequence: selectedScenario,
     includePower,
   });
 
@@ -663,7 +665,7 @@ function ProfitEstimatorInner({
     availableHwKeys,
   } = useThroughputData(
     selectedModel,
-    selectedSequence,
+    selectedScenario,
     selectedPrecisions,
     selectedRunDate,
     undefined,
@@ -673,6 +675,8 @@ function ProfitEstimatorInner({
     'total',
     tcoBasis,
     includePower,
+    undefined,
+    selectedDrafter,
   );
 
   // Seeded from the route so a shared link renders its history controls on the server.
@@ -694,8 +698,15 @@ function ProfitEstimatorInner({
     [selectedModel],
   );
   const historyChipOptions = useMemo(
-    () => profitHistoryChipOptions(availability, dbModelKeys, selectedPrecisions, selectedModel),
-    [availability, dbModelKeys, selectedPrecisions, selectedModel],
+    () =>
+      profitHistoryChipOptions(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedModel,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedModel, selectedDrafter],
   );
   useEffect(() => {
     if (!availability || selectedGPUs.length === 0 || historyChipOptions.length === 0) return;
@@ -712,8 +723,15 @@ function ProfitEstimatorInner({
     }
   }, [availability, historyChipOptions, selectedGPUs, setUrlParam]);
   const historyAvailableDates = useMemo(
-    () => profitHistoryAvailableDates(availability, dbModelKeys, selectedPrecisions, selectedGPUs),
-    [availability, dbModelKeys, selectedPrecisions, selectedGPUs],
+    () =>
+      profitHistoryAvailableDates(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedGPUs,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedGPUs, selectedDrafter],
   );
   useEffect(() => {
     if (!availability || selectedGPUs.length === 0) return;
@@ -786,7 +804,7 @@ function ProfitEstimatorInner({
 
   const history = useProfitHistory({
     model: selectedModel,
-    sequence: selectedSequence,
+    sequence: selectedScenario,
     selectedGPUs,
     selectedDates,
     dateRange: selectedDateRange,
@@ -794,6 +812,7 @@ function ProfitEstimatorInner({
     currentRunIds: historyCurrentRunIds,
     enabled: hasData,
     includePower,
+    drafter: selectedDrafter,
   });
   const historyActive = history.comparisonDates.length > 0;
   const historyRunNumbering = useMemo(() => {
@@ -1040,7 +1059,7 @@ function ProfitEstimatorInner({
     [fullEstimate.rows, availableHwKeys, historyActive],
   );
 
-  const selectionKey = `${selectedModel}|${selectedSequence}|${[...selectedPrecisions]
+  const selectionKey = `${selectedModel}|${selectedScenario}|${[...selectedPrecisions]
     .toSorted()
     .join(',')}|${selectedRunDate}|${[...legendHwKeys].toSorted().join(',')}`;
 
@@ -1111,6 +1130,14 @@ function ProfitEstimatorInner({
       track('profit_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
   );
 
   const handlePrecisionChange = useCallback(
@@ -1366,7 +1393,7 @@ function ProfitEstimatorInner({
             locale,
             basis,
             getModelLabel(selectedModel),
-            getSequenceLabel(Sequence.AgenticTraces, locale),
+            getScenarioLabel(Scenario.AgenticTraces, locale),
           )}
           <HeadingQualifier>
             {profitChartQualifier(locale, percentileLabel, chartTarget)}
@@ -1633,7 +1660,7 @@ function ProfitEstimatorInner({
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <div className="grid min-w-0 items-stretch gap-x-6 gap-y-4 xl:grid-cols-12">
                 <ControlPanel
                   legend={t.benchmarkGroup}
@@ -1648,6 +1675,8 @@ function ProfitEstimatorInner({
                 >
                   <div className="min-w-0">
                     <ModelSelector
+                      drafter={selectedDrafter?.id ?? null}
+                      onDrafterChange={handleModelDrafterChange}
                       id="profit-model"
                       data-testid="profit-model-selector"
                       value={selectedModel}
@@ -1934,7 +1963,7 @@ function ProfitEstimatorInner({
                   selectedGPUs={selectedGPUs}
                   selectedPrecisions={selectedPrecisions}
                   modelDbKeys={dbModelKeys}
-                  selectedSequence={selectedSequence}
+                  selectedScenario={selectedScenario}
                   // Reserve the loading height until availability says which dates to query, so
                   // the list doesn't grow under the chart after hydration.
                   loading={historyChangelogs.loading || !availabilitySettled}
@@ -1976,7 +2005,7 @@ function ProfitEstimatorInner({
                 analyticsPrefix="profit_estimator"
                 analyticsContext={selectionAnalyticsContext({
                   model: selectedModel,
-                  sequence: selectedSequence,
+                  sequence: selectedScenario,
                   precisions: selectedPrecisions,
                   gpuCount: selectedGPUs.length,
                 })}
