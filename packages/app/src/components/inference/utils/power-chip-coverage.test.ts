@@ -62,6 +62,17 @@ describe('unplottedModeledPower', () => {
     ]);
   });
 
+  it('names a chip from all its rows, as the legend does, not from its first row', () => {
+    const rows = [
+      point('b200_sglang', unsupported('hardware')),
+      point('b200_sglang', { conc: 4, router_name: 'smg', ...unsupported('hardware') }),
+    ];
+    const chips = unplottedModeledPower(rows, [], 'y_utilityModeledWatts', 'none', () => 0)!
+      .reasons[0].chips;
+    expect(chips).toMatchObject([{ label: expect.stringContaining('SMG SGLang'), points: 2 }]);
+    expect(chipsWithoutSystemModel(rows, [])).toEqual([chips[0].label]);
+  });
+
   it('reports a GPU point drawn under Boundary: All as missing lines, not as an undrawn point', () => {
     const rows = [point('rtx6000pro_vllm', unsupported('hardware'))];
     const note = (yMetric: string, compare: 'none' | 'boundaries') =>

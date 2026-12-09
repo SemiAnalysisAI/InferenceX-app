@@ -11,10 +11,10 @@ import {
 import { powerBreakdownSeriesKey, type PowerBreakdownSeries } from './power-breakdown';
 import { powerCompareVariants } from './power-compare';
 
-// The label the legend and table show, including a run's own framework name (SMG, routers).
-const chipLabel = (point: InferenceData): string =>
+// The legend's label, read from all of a chip's rows: one SMG row names the whole chip.
+const chipLabel = ([point, ...rest]: readonly InferenceData[]): string =>
   [
-    hardwareLegendLabel(point.hwKey, point.model, [point]),
+    hardwareLegendLabel(point.hwKey, point.model, [point, ...rest]),
     getPrecisionLabel(point.precision as Precision),
   ]
     .filter(Boolean)
@@ -30,14 +30,16 @@ export function chipsWithoutSystemModel(
   series: readonly Pick<PowerBreakdownSeries, 'key'>[],
 ): string[] {
   const covered = new Set(series.map((entry) => entry.key));
-  const missing = new Map<string, string>();
+  const missing = new Map<string, InferenceData[]>();
   for (const point of observedPoints(points)) {
     if (!isPositive(point.measuredAvgPower?.y)) continue;
     const key = powerBreakdownSeriesKey(point);
-    if (covered.has(key) || missing.has(key)) continue;
-    missing.set(key, chipLabel(point));
+    if (covered.has(key)) continue;
+    const rows = missing.get(key) ?? [];
+    rows.push(point);
+    missing.set(key, rows);
   }
-  return [...missing.values()].toSorted((a, b) => a.localeCompare(b));
+  return [...missing.values()].map(chipLabel).toSorted((a, b) => a.localeCompare(b));
 }
 
 const isModeled = (basis: PowerBasis) => basis === 'it-modeled' || basis === 'utility-modeled';
@@ -59,8 +61,8 @@ export interface UnplottedModeledPower {
   /**
    * `points` when the chart's own metric is modeled: the chart drops a point without its own
    * value before it adds compare lines (`useChartData`, `processOverlayChartDataWithClipping`),
-   * so even its GPU line is not drawn. `lines` when the own metric is GPU-measured: the points
-   * are drawn on that line and only their Boundary: All IT and facility lines are missing.
+   * so even its GPU line is not drawn. `lines` when the own metric is GPU-measured: only their
+   * Boundary: All IT and facility lines are missing (Optimal Only may still hide the GPU point).
    */
   missing: 'points' | 'lines';
   /** The modeled boundaries the chart draws, in draw order. */
@@ -90,31 +92,40 @@ export function unplottedModeledPower(
         : [],
     ),
   ];
-  const groups = new Map<AllInUnavailableReason, Map<string, UnplottedPowerChip>>();
-  const add = (point: InferenceData, run: number | undefined) => {
-    if (point.powerVariant || !isPositive(point.measuredAvgPower?.y)) return;
-    const reason = series
-      .map(({ field }) => allInMeasuredUnavailableReason(point, field))
-      .find((r) => r !== null);
-    if (!reason) return;
-    const chips = groups.get(reason) ?? new Map<string, UnplottedPowerChip>();
-    groups.set(reason, chips);
+  if (series.length === 0) return null;
+  // One chip per hardware + precision, and per unofficial run, as the legend splits them.
+  const chips = new Map<string, { rows: InferenceData[]; run: number | undefined }>();
+  const collect = (point: InferenceData, run: number | undefined) => {
     const key = `${powerBreakdownSeriesKey(point)}|${run ?? ''}`;
-    const chip = chips.get(key) ?? { label: chipLabel(point), points: 0, overlayRunIndex: run };
-    chip.points++;
+    const chip = chips.get(key) ?? { rows: [], run };
+    chip.rows.push(point);
     chips.set(key, chip);
   };
-  if (series.length > 0) {
-    for (const point of official) add(point, undefined);
-    for (const point of overlay) add(point, runIndex(point));
+  for (const point of official) collect(point, undefined);
+  for (const point of overlay) collect(point, runIndex(point));
+  const groups = new Map<AllInUnavailableReason, UnplottedPowerChip[]>();
+  for (const { rows, run } of chips.values()) {
+    const counts = new Map<AllInUnavailableReason, number>();
+    for (const point of rows) {
+      if (point.powerVariant || !isPositive(point.measuredAvgPower?.y)) continue;
+      const reason = series
+        .map(({ field }) => allInMeasuredUnavailableReason(point, field))
+        .find((r) => r !== null);
+      if (reason) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    }
+    for (const [reason, points] of counts) {
+      const chip = { label: chipLabel(rows), points, overlayRunIndex: run };
+      groups.set(reason, [...(groups.get(reason) ?? []), chip]);
+    }
   }
   if (groups.size === 0) return null;
   return {
     missing: own.length > 0 ? 'points' : 'lines',
     bases: [...new Set(series.map((entry) => entry.basis))],
-    reasons: [...groups].map(([reason, chips]) => {
-      const list = [...chips.values()];
-      return { reason, points: list.reduce((sum, chip) => sum + chip.points, 0), chips: list };
-    }),
+    reasons: [...groups].map(([reason, list]) => ({
+      reason,
+      points: list.reduce((sum, chip) => sum + chip.points, 0),
+      chips: list,
+    })),
   };
 }
