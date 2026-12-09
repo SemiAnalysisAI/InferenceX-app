@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, it, expect } from 'bun:test';
 import {
   type BenchmarkPointBackfill,
@@ -68,6 +71,30 @@ function examplePointBackfill(
 }
 
 describe('audited run backfills', () => {
+  it('reapplies production overrides when a merge edits the ledger or a registry it imports', () => {
+    const repo = new URL('../../../../', import.meta.url);
+    const read = (file: string) => readFileSync(new URL(file, repo), 'utf8');
+    // Helpers, not registries: editing one changes no correction.
+    const helpers = [
+      'packages/db/src/etl/config-cache.ts',
+      'packages/db/src/lib/benchmark-point-backfill.ts',
+    ];
+    const ledger = 'packages/db/src/etl/run-overrides.ts';
+    const imported = [...read(ledger).matchAll(/from '(?<spec>\.\.?\/[^']+)'/g)].map(
+      ({ groups }) => `${path.posix.join(path.posix.dirname(ledger), groups!.spec!)}.ts`,
+    );
+    const registries = [ledger, ...new Set(imported)].filter((file) => !helpers.includes(file));
+    // Bun's built-in parser; the db package does not load the full Bun type globals.
+    const yaml = (globalThis as unknown as { Bun: { YAML: { parse: (text: string) => unknown } } })
+      .Bun.YAML;
+    const workflow = yaml.parse(read('.github/workflows/apply-run-overrides.yml')) as {
+      on: { push: { paths: string[] } };
+    };
+    const { paths } = workflow.on.push;
+    const watched = (file: string) => paths.some((glob) => path.posix.matchesGlob(file, glob));
+    expect(registries.filter((file) => !watched(file))).toEqual([]);
+  });
+
   it('accepts a public benchmark audit ID while still requiring an exact stable selector', () => {
     const source = examplePointBackfill({
       productionConfigId: undefined,
