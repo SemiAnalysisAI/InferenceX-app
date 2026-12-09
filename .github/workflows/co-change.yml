@@ -1,0 +1,34 @@
+name: 'Co-change check'
+
+on:
+  pull_request:
+    branches: [main, master]
+    # Labels re-run the job because a co-change/<id> label waives that rule.
+    types: [opened, synchronize, ready_for_review, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  co-change:
+    name: Mirrored files change together
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 10
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+        with:
+          persist-credentials: false
+          # HEAD is the merge commit; its first parent is the base the PR merges into.
+          fetch-depth: 2
+      - uses: $/.github/actions/setup-workspace
+      - name: Co-change rules
+        env:
+          CO_CHANGE_BASE: HEAD^1
+          CO_CHANGE_ALLOW: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: bun packages/app/scripts/check-co-changes.ts
