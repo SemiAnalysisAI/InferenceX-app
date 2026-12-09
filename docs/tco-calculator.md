@@ -222,8 +222,9 @@ $/GPU-hr = costh
 
 A point that cannot be priced loses its owning-cost metrics in by-use mode instead of
 falling back to the provisioned price, so one frontier never mixes the two bases. Rental
-and custom tiers are market prices and stay unchanged. The toggle appears only for an
-owning-tier metric on AgentX, and it reprices unofficial-run overlays the same way.
+and custom tiers are market prices and stay unchanged. The toggle sits behind the feature gate and appears only for an
+owning-tier metric on AgentX. Locked viewers always see provisioned prices. It reprices
+unofficial-run overlays the same way.
 
 ## Fleet Lifecycle (`/infx/fleet`)
 
