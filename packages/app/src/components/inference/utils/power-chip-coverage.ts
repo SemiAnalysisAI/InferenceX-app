@@ -51,7 +51,7 @@ interface UnplottedPowerChip {
   overlayRunIndex?: number;
 }
 
-export interface UnplottedPowerReason {
+interface UnplottedPowerReason {
   reason: AllInUnavailableReason;
   points: number;
   chips: UnplottedPowerChip[];
