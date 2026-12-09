@@ -7,7 +7,10 @@ import {
   type OverviewComparisonMode,
   type OverviewPageData,
 } from './overview-data';
+import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
 import { overviewDataForModelVisibility } from './overview-model-visibility';
+
+useFeatureGatedModel(Model.GLM_5_3_Flash);
 
 function fullMatrix(comparisonMode: OverviewComparisonMode): OverviewPageData {
   const models = [Model.Kimi_K3, Model.GLM_5_2, Model.GLM_5_3_Flash].map((model) =>

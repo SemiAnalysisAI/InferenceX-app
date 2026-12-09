@@ -5,6 +5,7 @@ import {
   type GpuPowerSeries,
   type GpuPowerSeriesResponse,
 } from '@/components/gpu-power/power-series';
+import { powerXRolePools, type PowerXRole } from '@/components/inference/powerx/powerx-role';
 import type { InferenceData } from '@/components/inference/types';
 
 export const POWER_TIMELINE_METRIC_KEY = 'y_measuredPowerTimeline';
@@ -246,6 +247,59 @@ export function traceConfigLabel(point: InferenceData): string {
   return parts.join(' · ');
 }
 
+/** What a trace label shows to name one Over time trace among the drawn ones. */
+export interface TraceIdentity {
+  key: string;
+  /** GPU name the label shows, e.g. "H200". */
+  gpu: string;
+  /** The rest of the label that already tells traces apart: concurrency, run entry. */
+  group: string;
+  framework: string;
+  parallelism: string;
+  gpus: number | null;
+}
+
+export interface TraceDistinction {
+  framework: boolean;
+  parallelism: string | null;
+  gpus: number | null;
+}
+
+const distinct = <T>(items: readonly TraceIdentity[], valueOf: (item: TraceIdentity) => T) =>
+  items.length > 1 && new Set(items.map(valueOf)).size > 1;
+
+/**
+ * The parts a trace label adds so no two drawn traces read the same. Labels name the GPU, so
+ * two traces on one GPU at one concurrency add the framework when it differs, then the
+ * parallelism, then the GPU count; a part is only added where it tells traces apart.
+ */
+export function traceDistinctions(traces: readonly TraceIdentity[]): Map<string, TraceDistinction> {
+  const result = new Map<string, TraceDistinction>();
+  for (const sameLabel of Map.groupBy(
+    traces,
+    (trace) => `${trace.gpu}\u0000${trace.group}`,
+  ).values()) {
+    const framework = distinct(sameLabel, (trace) => trace.framework);
+    for (const sameFramework of Map.groupBy(sameLabel, (trace) => trace.framework).values()) {
+      const parallelism = distinct(sameFramework, (trace) => trace.parallelism);
+      for (const sameParallelism of Map.groupBy(
+        sameFramework,
+        (trace) => trace.parallelism,
+      ).values()) {
+        const gpus = distinct(sameParallelism, (trace) => trace.gpus);
+        for (const trace of sameParallelism) {
+          result.set(trace.key, {
+            framework,
+            parallelism: parallelism ? trace.parallelism : null,
+            gpus: gpus ? trace.gpus : null,
+          });
+        }
+      }
+    }
+  }
+  return result;
+}
+
 export type PowerPoolRole = GpuPowerRole | 'all';
 
 export interface PowerPool {
@@ -373,6 +427,56 @@ export function allGpuPool(series: Pick<GpuPowerSeries, 'power'>): PowerPool {
   return { role: 'all', rows: series.power.map((_, row) => row) };
 }
 
+/**
+ * The GPUs of one worker-role pool as a series of their own: power, gpus and devices keep only
+ * the rows whose device role matches, buckets are unchanged. Null when the trace has no such
+ * pool (aggregated runs, where every GPU does both). The Over time load swings and
+ * `GET /api/v1/gpu-metrics-point/stats?role=` both read pool statistics through this.
+ */
+export function poolSubsetSeries(
+  series: GpuPowerSeries,
+  role: GpuPowerRole,
+): GpuPowerSeries | null {
+  const rows: number[] = [];
+  series.devices?.forEach((device, row) => {
+    if (device.role === role && row < series.power.length) rows.push(row);
+  });
+  if (rows.length === 0) return null;
+  return {
+    ...series,
+    gpus: rows.map((row) => series.gpus[row]),
+    power: rows.map((row) => series.power[row]),
+    devices: rows.map((row) => series.devices![row]),
+  };
+}
+
+/**
+ * How a lane is drawn under a GPU role: `lane` is a role pool (or every GPU under All GPUs),
+ * `context` the faint all-GPU line behind the split lanes, `aggregated` a trace without role
+ * pools, kept dimmed because its GPUs cannot be split.
+ */
+export type PowerLaneKind = 'lane' | 'context' | 'aggregated';
+
+export interface PowerTraceLane {
+  role: PowerPoolRole;
+  kind: PowerLaneKind;
+  rows: number[];
+}
+
+/** The per-GPU mean lanes Over time draws for a trace under the selected GPU role. */
+export function traceLanes(
+  series: Pick<GpuPowerSeries, 'devices' | 'power'>,
+  role: PowerXRole,
+): PowerTraceLane[] {
+  const all = allGpuPool(series).rows;
+  if (role === 'all') return [{ role: 'all', kind: 'lane', rows: all }];
+  const wanted = new Set<PowerPoolRole>(powerXRolePools(role));
+  const pools = tracePools(series).filter((pool) => wanted.has(pool.role));
+  if (pools.length === 0) return [{ role: 'all', kind: 'aggregated', rows: all }];
+  const lanes = pools.map((pool) => ({ role: pool.role, kind: 'lane' as const, rows: pool.rows }));
+  return role === 'split' ? [{ role: 'all', kind: 'context', rows: all }, ...lanes] : lanes;
+}
+
 export interface TracePoolSummary {
   role: PowerPoolRole;
   gpuCount: number;
@@ -417,10 +521,14 @@ export function requestPowerTraceFocus(key: string): void {
   pendingFocus = key;
 }
 
-export function consumePowerTraceFocus(): string | null {
-  const key = pendingFocus;
-  pendingFocus = null;
-  return key;
+/** Reads the requested focus without clearing it: React may discard a render before commit. */
+export function peekPowerTraceFocus(): string | null {
+  return pendingFocus;
+}
+
+/** Clears a request once the timeline that read it has committed; a newer request is kept. */
+export function clearPowerTraceFocus(key: string): void {
+  if (pendingFocus === key) pendingFocus = null;
 }
 
 /**

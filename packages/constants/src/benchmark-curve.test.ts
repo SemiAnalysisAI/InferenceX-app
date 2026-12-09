@@ -57,11 +57,27 @@ describe('curveLineImages', () => {
         { ...agg, image: 'a' },
         { ...agg, spec_method: 'none', image: 'b' },
       ]),
-    ).toBeNull();
+    ).toEqual(new Map());
     expect(
       curveLineImages([
         { ...agg, offload_mode: null, image: 'a' },
         { ...agg, image: 'b' },
+      ]),
+    ).toEqual(new Map());
+  });
+
+  it('leaves out a line that mixes images and still pins the single-image lines', () => {
+    expect(
+      curveLineImages([
+        { ...agg, image: 'a' },
+        { ...agg, image: 'b' },
+        { ...agg, disagg: true, image: 'd' },
+      ]),
+    ).toEqual(new Map([[JSON.stringify([true, agg.offload_mode ?? 'off']), 'd']]));
+    expect(
+      curveLineImages([
+        { ...agg, image: 'a' },
+        { ...agg, image: null },
       ]),
     ).toBeNull();
   });

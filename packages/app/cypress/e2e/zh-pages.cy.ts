@@ -136,10 +136,10 @@ describe('Chinese (/zh) pages', () => {
     });
 
     it('renders the Chinese h1', () => {
-      cy.location('pathname').should('eq', '/zh/infx/inference/kimi-k31-pro');
+      cy.location('pathname').should('eq', '/zh/infx/inference/deepseek-v41-flash');
       cy.get('[data-testid="inference-page-heading"]').should(
         'have.text',
-        'Kimi K3.1 Pro 推理基准测试',
+        'DeepSeek V4.1 Flash 推理基准测试',
       );
       cy.get('[data-testid="tab-trigger-evaluation"]')
         .should('contain.text', '准确率评估')

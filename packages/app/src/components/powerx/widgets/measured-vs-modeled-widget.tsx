@@ -8,6 +8,7 @@ import { useThemeColors } from '@/hooks/useThemeColors';
 import { track } from '@/lib/analytics/analytics';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
+import { TUTORIAL_PRESET } from '@/lib/powerx/views-api';
 import {
   decodeMmView,
   encodeMmView,
@@ -40,7 +41,7 @@ const STRINGS = {
     },
     x: 'Interactivity (tok/s/user)',
     y: 'J per token, log',
-    preset: 'DeepSeek-V4-Pro · AgentX traces · FP4',
+    preset: `${TUTORIAL_PRESET.model} · AgentX traces · FP4`,
     open: 'Open in PowerX',
     copy: 'Copy API URL',
     loading: 'Loading validated points…',
@@ -68,7 +69,7 @@ const STRINGS = {
     },
     x: '交互性（tok/s/user）',
     y: '每 token 焦耳数，对数坐标',
-    preset: 'DeepSeek-V4-Pro · AgentX traces · FP4',
+    preset: `${TUTORIAL_PRESET.model} · AgentX traces · FP4`,
     open: '在 PowerX 中打开',
     copy: '复制 API URL',
     loading: '正在加载通过校验的数据点…',

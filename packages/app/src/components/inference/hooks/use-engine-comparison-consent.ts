@@ -1,10 +1,15 @@
 import { useCallback, useState } from 'react';
 
-import { Sequence } from '@/lib/catalog/data-mappings';
+import type { Scenario } from '@/lib/catalog/data-mappings';
 import type { Exclusion } from '@/lib/benchmarks/exclusion';
 
-export function supportsEngineComparisonConsent(sequence: Sequence): boolean {
-  return sequence === Sequence.EightK_OneK || sequence === Sequence.AgenticTraces;
+/**
+ * Whether a reader may consent to showing vLLM and SGLang configs of one SKU together. No
+ * scenario allows it: on official data the two engines never share a SKU's graph. Kimi K3.1 Pro
+ * splits them into separate engine graphs instead.
+ */
+export function supportsEngineComparisonConsent(_scenario: Scenario): boolean {
+  return false;
 }
 
 export function needsEngineComparisonConsent(

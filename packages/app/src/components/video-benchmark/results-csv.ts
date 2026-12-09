@@ -1,7 +1,9 @@
 import type { resultProjection, ResultCell } from './results';
 
 /** One row per selected official or named cell. Values come from the overview projection. */
-export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
+export function resultCsvRows(
+  projection: Pick<ReturnType<typeof resultProjection>, 'cells' | 'overlayCells' | 'state'>,
+) {
   const row = (cell: ResultCell) => {
     const { point, metadata, evidence } = cell;
     return {
@@ -20,6 +22,7 @@ export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
       hardware_name: point.hardwareName,
       engine: metadata.engine,
       optimizations: metadata.optimizations.join('+') || null,
+      precision: metadata.precision,
       mode: metadata.mode,
       resolution: metadata.resolution,
       duration_s: metadata.duration,
@@ -35,12 +38,14 @@ export function resultCsvRows(projection: ReturnType<typeof resultProjection>) {
       attempted_clips: evidence?.attempted ?? null,
       warmup_s: evidence?.warmupSeconds ?? null,
       client_p50_s: cell.deliveryP50,
-      p95_s: cell.p95,
+      client_min_s: cell.deliveryMin,
+      client_max_s: cell.deliveryMax,
       clips_per_s: cell.clipsPerSecond,
       video_seconds_per_s: cell.videoSecondsPerSecond,
       deadline_s: projection.state.deadlineSeconds,
       deadline_attainment: cell.deadlineAttainment,
       deadline_goodput_clips_per_s: cell.deadlineGoodput,
+      gpu_seconds_per_clip: cell.gpuSecondsPerClip,
       gpu_board_energy_j_per_clip: cell.joulesPerClip,
       gpu_board_mean_w: point.avgPowerW,
       power_valid: evidence?.powerValid ?? null,
@@ -74,6 +79,7 @@ export const RESULT_CSV_COLUMNS = [
   'hardware_name',
   'engine',
   'optimizations',
+  'precision',
   'mode',
   'resolution',
   'duration_s',
@@ -89,12 +95,14 @@ export const RESULT_CSV_COLUMNS = [
   'attempted_clips',
   'warmup_s',
   'client_p50_s',
-  'p95_s',
+  'client_min_s',
+  'client_max_s',
   'clips_per_s',
   'video_seconds_per_s',
   'deadline_s',
   'deadline_attainment',
   'deadline_goodput_clips_per_s',
+  'gpu_seconds_per_clip',
   'gpu_board_energy_j_per_clip',
   'gpu_board_mean_w',
   'power_valid',

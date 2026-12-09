@@ -30,7 +30,7 @@ function row(
     id: throughput,
     hardware,
     framework,
-    model: 'qwen3.5',
+    model: 'glm5.2',
     precision: Precision.FP4,
     spec_method: 'mtp',
     disagg: false,
@@ -45,13 +45,18 @@ function row(
     decode_num_workers: 1,
     num_prefill_gpu: 8,
     num_decode_gpu: 8,
-    benchmark_type: 'single_turn',
-    isl: 8192,
-    osl: 1024,
+    benchmark_type: 'agentic_traces',
+    isl: null,
+    osl: null,
     conc: 1,
     offload_mode: 'off',
     image: null,
-    metrics: { median_intvty: 50, tput_per_gpu: throughput, output_tput_per_gpu: 123 },
+    metrics: {
+      p90_itl: 1 / 50,
+      p90_ttlt: 10,
+      tput_per_gpu: throughput,
+      output_tput_per_gpu: 123,
+    },
     date,
     run_url: null,
   };
@@ -66,7 +71,7 @@ const rows = [
 
 function selectedFrameworks(page: OverviewPageData) {
   const summary = page.models.find(
-    (model) => model.model === Model.Qwen3_5 && model.scenario === 'single_turn_8k1k',
+    (model) => model.model === Model.GLM_5_2 && model.scenario === 'agentx',
   );
   return {
     candidate: summary?.platforms.find(({ hardware }) => hardware === 'mi355x')?.read.config
@@ -138,7 +143,7 @@ describe('getOverviewPageData engine scope forwarding', () => {
     mock.module('@semianalysisai/inferencex-db/connection', () => ({ FIXTURES_MODE: true }));
     mock.module('@/lib/benchmarks/benchmark-data.server', () => ({ getCachedBenchmarks: vi.fn() }));
     mock.module('@/lib/testing/test-fixtures', () => ({
-      loadFixture: vi.fn(() => ({ [Model.Qwen3_5]: rows })),
+      loadFixture: vi.fn(() => ({ [Model.GLM_5_2]: rows })),
     }));
 
     const { getOverviewPageData } = await freshOverviewData();
@@ -152,7 +157,7 @@ describe('getOverviewPageData engine scope forwarding', () => {
     mock.module('@semianalysisai/inferencex-db/connection', () => ({ FIXTURES_MODE: true }));
     mock.module('@/lib/benchmarks/benchmark-data.server', () => ({ getCachedBenchmarks }));
     mock.module('@/lib/testing/test-fixtures', () => ({
-      loadFixture: vi.fn(() => ({ [Model.Qwen3_5]: rows })),
+      loadFixture: vi.fn(() => ({ [Model.GLM_5_2]: rows })),
     }));
 
     const { getOverviewPageData } = await freshOverviewData();
@@ -208,11 +213,11 @@ describe('getOverviewPageData engine scope forwarding', () => {
 
     const { getOverviewPageData } = await freshOverviewData();
     const page = await getOverviewPageData(50, 'community', '30d');
-    const qwen = page.models.find(
-      (model) => model.model === Model.Qwen3_5 && model.scenario === 'single_turn_8k1k',
+    const glm = page.models.find(
+      (model) => model.model === Model.GLM_5_2 && model.scenario === 'agentx',
     );
-    const mi355x = qwen?.platforms.find(({ hardware }) => hardware === 'mi355x');
-    const b300 = qwen?.platforms.find(({ hardware }) => hardware === 'b300');
+    const mi355x = glm?.platforms.find(({ hardware }) => hardware === 'mi355x');
+    const b300 = glm?.platforms.find(({ hardware }) => hardware === 'b300');
 
     expect(page.comparisonMode).toBe('30d');
     expect(page.historicalWindow).toEqual({
@@ -233,8 +238,8 @@ describe('getOverviewPageData engine scope forwarding', () => {
   it('loads separate current and historical fixtures in history mode', async () => {
     const loadFixture = vi.fn((name: string) =>
       name === 'overview-history-rows'
-        ? { [Model.Qwen3_5]: [row('mi355x', 'dynamo-vllm', 800, '2026-06-15')] }
-        : { [Model.Qwen3_5]: rows },
+        ? { [Model.GLM_5_2]: [row('mi355x', 'dynamo-vllm', 800, '2026-06-15')] }
+        : { [Model.GLM_5_2]: rows },
     );
     const getCachedBenchmarks = vi.fn();
     const getCachedBenchmarksAsOf = vi.fn();
