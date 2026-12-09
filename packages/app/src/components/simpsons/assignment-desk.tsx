@@ -163,7 +163,7 @@ export function SpringfieldDesk({
     const fireStory = (id: Story, passengers?: number) => {
       const now = Date.now(),
         row = wires[id];
-      if (passengers === undefined && now - (last.get(row[3]) ?? 0) < 20000) return;
+      if (passengers === undefined && now - (last.get(id) ?? 0) < 20000) return;
       const r = reading(),
         p = r.fastest?.p.datum,
         slow = r.slow?.p.datum;
@@ -236,11 +236,11 @@ export function SpringfieldDesk({
       } catch {
         /* optional */
       }
-      last.set(row[3], now);
+      last.set(id, now);
       setCard({ id, text });
       clearTimeout(clock);
       clock = window.setTimeout(() => setCard(null), 5600);
-      if (row[5] && navigator.userActivation.hasBeenActive) send.current(row[5]);
+      if (row[5] && navigator.userActivation?.hasBeenActive) send.current(row[5]);
     };
     fire.current = fireStory;
     const empty = '[data-testid="scatter-empty-state"],[data-testid="chart-empty-state"]';
