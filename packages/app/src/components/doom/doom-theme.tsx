@@ -66,6 +66,7 @@ export default function DoomTheme() {
     wasRadioArmed = useRef(false),
     timer = useRef(0),
     pad = useRef<(n: number) => void>(() => {}),
+    locale = useRef(L),
     scene = useRef<HTMLDivElement>(null);
   const [consoleRoute, setConsoleRoute] = useState<string | null>(null);
   const expanded = consoleRoute !== `closed:${path}`;
@@ -162,6 +163,8 @@ export default function DoomTheme() {
     }, 3200);
   };
   pad.current = secret;
+  // Window listeners registered once on mount read the current locale through this ref.
+  locale.current = L;
 
   useLayoutEffect(() => {
     let fallbackTimer = 0;
@@ -252,7 +255,7 @@ export default function DoomTheme() {
     const onTogglePulse = () => {
       a.station('pulse');
       a.arm();
-      setCaption(L('Industrial pulse synth online.', '工业脉冲合成器已上线。'));
+      setCaption(locale.current('Industrial pulse synth online.', '工业脉冲合成器已上线。'));
     };
     window.addEventListener('doom-toggle-pulse', onTogglePulse);
     const launch = (e: Event) => {
@@ -542,6 +545,13 @@ export default function DoomTheme() {
     </div>
   );
   const names = [L('Hangar', '机库'), L('Argent lab', '银色实验室'), L('Inferno', '炼狱')];
+  // pass.keys is a bitmask: bit 0 blue, bit 1 yellow, bit 2 red (the trophy rack's order).
+  const keyNames = [
+    L('Blue keycard', '蓝色门卡'),
+    L('Yellow keycard', '黄色门卡'),
+    L('Red keycard', '红色门卡'),
+  ];
+  const keyCount = [0, 1, 2].filter((n) => pass.keys & (1 << n)).length;
   const runCartridge = (button: HTMLButtonElement, practiceMode = false) => {
     if (cartridgeAudio.current) return;
     open.current = button;
@@ -651,8 +661,8 @@ export default function DoomTheme() {
                 </button>
                 <span className="uac-open-progress">
                   {L(
-                    `SECTORS ${pass.rank}/5 · KEYS ${pass.keys}/7`,
-                    `扇区 ${pass.rank}/5 · 门卡 ${pass.keys}/7`,
+                    `SECTORS ${pass.rank}/5 · KEYS ${keyCount}/3`,
+                    `扇区 ${pass.rank}/5 · 门卡 ${keyCount}/3`,
                   )}
                 </span>
               </div>
@@ -801,14 +811,14 @@ export default function DoomTheme() {
                   radio?.cue('tick');
                   setCaption(
                     L(
-                      `Trophy rack · keys ${pass.keys}/7 · sectors ${pass.rank}/5 · kills ${totalKills}`,
-                      `奖杯架 · 门卡 ${pass.keys}/7 · 扇区 ${pass.rank}/5 · 击败 ${totalKills}`,
+                      `Trophy rack · keys ${keyCount}/3 · sectors ${pass.rank}/5 · kills ${totalKills}`,
+                      `奖杯架 · 门卡 ${keyCount}/3 · 扇区 ${pass.rank}/5 · 击败 ${totalKills}`,
                     ),
                   );
                 }}
               >
                 {[0, 1, 2].map((n) => (
-                  <i key={n} data-on={Boolean(pass.keys & (1 << n))} title={names[n]} />
+                  <i key={n} data-on={Boolean(pass.keys & (1 << n))} title={keyNames[n]} />
                 ))}
                 {[0, 1, 2].map((n) => (
                   <i
