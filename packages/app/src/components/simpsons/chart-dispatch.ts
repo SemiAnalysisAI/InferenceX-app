@@ -390,6 +390,8 @@ export function mountDispatch() {
         (p) => p.row.y === r.y && p.row.x === r.x && (p.row.hwKey ?? p.row.hw) === detail.hw,
       ) ?? samples.find((p) => p.row.y === r.y && p.row.x === r.x);
     if (!anchor) return;
+    // A new pin replaces any answer still waiting from the previous one.
+    clearTimeout(answer);
     // Who leads and who beats the pin depend on the chart's directions. Without them, skip both.
     const goals = readStockGoals();
     const leader =
@@ -472,6 +474,8 @@ export function mountDispatch() {
   };
   const phoneDialogue = (event: Event) => {
     if (active?.shot !== 'moe') return;
+    clearTimeout(phoneReply);
+    clearTimeout(phoneEnd);
     const { name, value: reading } = (event as CustomEvent<{ name: string; value: string }>).detail;
     const saved = active;
     title.textContent = L('Bart calling', '巴特来电');

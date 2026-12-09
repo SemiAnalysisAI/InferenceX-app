@@ -377,11 +377,14 @@ export function MinecraftGame({ locale, onExit }: { locale: Locale; onExit: () =
         Math.max(1, rect.height),
         window.devicePixelRatio || 1,
       );
-      if (settingsRef.current.detail === 'low') {
+      // Each world starts at the chosen detail. Clear an automatic drop left by the last world.
+      const lowDetail = settingsRef.current.detail === 'low';
+      if (lowDetail) {
         renderer.setLowDetail(true);
         game.renderDistance = Math.min(game.renderDistance, LOW_DETAIL_CHUNKS);
-        rootRef.current!.dataset.lowDetail = 'true';
       }
+      rootRef.current!.dataset.lowDetail = String(lowDetail);
+      setLowNotice(false);
       const audio = audioRef.current;
       audio?.setVolume(settingsRef.current.volume);
       audio?.preload([

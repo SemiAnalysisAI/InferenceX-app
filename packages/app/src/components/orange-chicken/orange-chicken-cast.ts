@@ -1475,8 +1475,12 @@ class Stage {
       bag.remove();
       if (this.bag === bag) this.bag = null;
       if (car && this.carHome) {
+        // carHome is card-relative, as `put` stores it; `put` itself takes viewport coordinates.
         car.el.classList.remove('ocx-driving');
-        this.put(car, this.carHome.x, this.carHome.y, 0);
+        car.x = this.carHome.x;
+        car.y = this.carHome.y;
+        car.el.style.transition = 'none';
+        car.el.style.transform = at(car.x, car.y);
       }
     });
     this.bagOwner.observe(panel.closest('[data-slot="chart-legend-wrapper"]') ?? this.card, {
