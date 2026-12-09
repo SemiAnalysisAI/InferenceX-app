@@ -1,8 +1,7 @@
 import type { InferenceData, PowerCompare } from '../types';
 import { getMeasuredMetricConfig } from '../measured-metric-config';
-import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
-import { getDisplayLabel } from '@/lib/shared/utils';
+import { hardwareLegendLabel } from '@/lib/views-api/legend';
 import { isPositive, type PowerBasis } from '@/lib/power/power-basis';
 import { observedPoints } from './equal-service-comparison';
 import {
@@ -12,9 +11,10 @@ import {
 import { powerBreakdownSeriesKey, type PowerBreakdownSeries } from './power-breakdown';
 import { powerCompareVariants } from './power-compare';
 
+// The label the legend and table show, including a run's own framework name (SMG, routers).
 const chipLabel = (point: InferenceData): string =>
   [
-    getDisplayLabel(getHardwareConfig(point.hwKey, point.model)),
+    hardwareLegendLabel(point.hwKey, point.model, [point]),
     getPrecisionLabel(point.precision as Precision),
   ]
     .filter(Boolean)

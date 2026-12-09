@@ -933,6 +933,9 @@ export default function ChartDisplay({
       ),
     [visibleComparisonRows, visibleDateComparisonRows],
   );
+  // The rows the table, CSV and power note list under the PowerX GPU role.
+  const roleRows = <T extends InferenceData>(rows: T[]) =>
+    powerXSurface ? powerRoleTableRows(rows, powerRole, selectedYAxisMetric) : rows;
 
   const isFirstLoad = loading && graphs.length === 0;
   const isRefetching = refreshing && graphs.length > 0;
@@ -1137,8 +1140,6 @@ export default function ChartDisplay({
               : isGpuComparison
                 ? visibleDateComparisonRows(graph.data, overlay)
                 : visibleComparisonRows(graph.data, overlay);
-          const roleRows = <T extends InferenceData>(rows: T[]) =>
-            powerXSurface ? powerRoleTableRows(rows, powerRole, selectedYAxisMetric) : rows;
           const { headers, rows } = inferenceChartToCsv(
             roleRows(visibleData),
             graph.model,
@@ -1286,8 +1287,8 @@ export default function ChartDisplay({
             const unplottedPower =
               unplottedRows &&
               unplottedModeledPower(
-                unplottedRows.officialRows,
-                unplottedRows.overlayRows,
+                roleRows(unplottedRows.officialRows),
+                roleRows(unplottedRows.overlayRows),
                 selectedYAxisMetric,
                 powerCompare,
                 (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
@@ -1674,15 +1675,7 @@ export default function ChartDisplay({
                           <>
                             {chartCaption}
                             <InferenceTable
-                              data={
-                                powerXSurface
-                                  ? powerRoleTableRows(
-                                      [...officialRows, ...overlayRows],
-                                      powerRole,
-                                      selectedYAxisMetric,
-                                    )
-                                  : [...officialRows, ...overlayRows]
-                              }
+                              data={roleRows([...officialRows, ...overlayRows])}
                               chartDefinition={graph.chartDefinition}
                               selectedYAxisMetric={selectedYAxisMetric}
                               role={powerRole}
