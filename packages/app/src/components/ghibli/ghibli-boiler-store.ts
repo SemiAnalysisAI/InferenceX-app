@@ -147,12 +147,18 @@ function parse(raw: string | null): BoilerSave {
 
 let cachedRaw: string | null | undefined;
 let cached: BoilerSave = EMPTY;
+/** Storage refused a read or a write: progress lives in `cached` for this page view only. */
+let memoryOnly = false;
 
 export function readBoiler(): BoilerSave {
-  let raw: string | null = null;
+  if (memoryOnly) return cached;
+  let raw: string | null;
   try {
     raw = localStorage.getItem(BOILER_KEY);
-  } catch {}
+  } catch {
+    memoryOnly = true;
+    return cached;
+  }
   if (raw !== cachedRaw) {
     cachedRaw = raw;
     cached = parse(raw);
@@ -162,13 +168,13 @@ export function readBoiler(): BoilerSave {
 
 export function writeBoiler(update: (save: BoilerSave) => BoilerSave): BoilerSave {
   const next = update(readBoiler());
-  try {
-    localStorage.setItem(BOILER_KEY, JSON.stringify(next));
-  } catch {
-    // Blocked storage: progress lasts for this page view only.
-    cachedRaw = JSON.stringify(next);
-    cached = next;
-  }
+  if (!memoryOnly)
+    try {
+      localStorage.setItem(BOILER_KEY, JSON.stringify(next));
+    } catch {
+      memoryOnly = true;
+    }
+  if (memoryOnly) cached = next;
   window.dispatchEvent(new CustomEvent(BOILER_EVENT));
   return next;
 }

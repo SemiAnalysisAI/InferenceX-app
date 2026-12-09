@@ -59,6 +59,12 @@ export function CsgoBanner({ toast }: { toast: string }) {
   const [splash, setSplash] = useState(0);
   const [clock, setClock] = useState(115);
   const [line, setLine] = useState('');
+  // A meme waiting for the chart to settle owns the line only until something else writes it.
+  const memeTimer = useRef(0);
+  const writeLine = (text: string) => {
+    window.clearTimeout(memeTimer.current);
+    setLine(text);
+  };
   const [pairs, setPairs] = useState<string[]>([]);
   const [found, setFound] = useState<string[]>([]);
   const [payoff, setPayoff] = useState('');
@@ -180,18 +186,20 @@ export function CsgoBanner({ toast }: { toast: string }) {
         const settled = chartSettled();
         if (!settled && tries < 12) {
           tries += 1;
-          window.setTimeout(show, 250);
+          memeTimer.current = window.setTimeout(show, 250);
           return;
         }
         const note = chartMemeNote(id, locale);
         setLine(note ? `${text} ${note}` : text);
       };
+      window.clearTimeout(memeTimer.current);
       setLine(text);
       show();
     };
     window.addEventListener('csgo-meme', onMeme);
     return () => {
       window.removeEventListener('csgo-meme', onMeme);
+      window.clearTimeout(memeTimer.current);
     };
   }, [locale]);
 
@@ -275,7 +283,7 @@ export function CsgoBanner({ toast }: { toast: string }) {
     return () => window.clearInterval(timer);
   }, [poseLock]);
   const say = (id: CsgoLineId, clip?: 'accept' | 'ez' | 'ten' | 'bombpl') => {
-    setLine(lineText(id, locale));
+    writeLine(lineText(id, locale));
     cueCsgoLine(id);
     if (clip) playClip(clip);
   };
@@ -486,7 +494,7 @@ export function CsgoBanner({ toast }: { toast: string }) {
                 type="button"
                 data-testid={`csgo-map-${map.id.toLowerCase().replaceAll(' ', '-')}`}
                 onClick={() => {
-                  setLine(locale === 'zh' ? map.zh : map.en);
+                  writeLine(locale === 'zh' ? map.zh : map.en);
                   document.documentElement.dataset.csgoMap = map.id;
                 }}
               >
@@ -574,7 +582,7 @@ export function CsgoBanner({ toast }: { toast: string }) {
                 onClick={() => {
                   const note = chartMemeNote(meme.id, locale);
                   const text = locale === 'zh' ? meme.zh : meme.en;
-                  setLine(note ? `${text} ${note}` : text);
+                  writeLine(note ? `${text} ${note}` : text);
                   setPayoff(meme.id);
                   if (meme.id === 'ez') playClip('ez');
                   if (meme.id === 'redraw') {

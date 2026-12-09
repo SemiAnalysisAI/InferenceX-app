@@ -41,6 +41,8 @@ interface Hud {
   throughput: number;
   p50: number;
   p99: number;
+  /** The TTFT a dropped request counts as, in seconds. */
+  dropLine: number;
   slo: number;
   walk: number;
   wave: number;
@@ -80,6 +82,7 @@ function snapshot(engine: BoilerEngine): Hud {
     throughput: engine.throughput,
     p50: engine.p50(),
     p99: engine.p99(),
+    dropLine: engine.dropLine,
     slo: engine.slo,
     walk: engine.walk,
     wave: engine.wave,
@@ -560,7 +563,7 @@ export function BoilerPlay({
               {t.hud.lanterns} <b className="ghibli-boiler-num">{h.lanterns}/3</b>
             </span>
           )}
-          <span data-warn={h.p99 > h.slo ? 'true' : undefined}>
+          <span data-warn={h.p99 >= h.dropLine ? 'true' : undefined}>
             {t.hud.ttft}{' '}
             <b className="ghibli-boiler-num">
               {h.p50.toFixed(1)} / {h.p99.toFixed(1)}s
@@ -571,7 +574,7 @@ export function BoilerPlay({
               {t.hud.time} <b className="ghibli-boiler-num">{Math.ceil(h.timeLeft)}s</b>
             </span>
           )}
-          <span data-warn={h.castle && h.heat >= h.heatLine ? 'true' : undefined}>
+          <span data-warn={h.castle && h.heat < h.heatLine ? 'true' : undefined}>
             {t.hud.heat} <b className="ghibli-boiler-num">{Math.round(h.heat)}°</b>
           </span>
         </div>
