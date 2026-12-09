@@ -3,6 +3,15 @@ import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
+import {
+  buildSingleHostDeployment,
+  dockerImageReference,
+  buildSrtSlurmDeployment,
+  detectSyntheticAcceptance,
+  type SingleHostDeployment,
+  type SrtSlurmDeployment,
+  type SyntheticAcceptance,
+} from './deploy-routes';
 import { buildLaunchCommand } from './launch-command';
 import {
   buildReproduceConfig,
@@ -50,10 +59,10 @@ export interface AgentDeployTemplateVars {
  */
 export const AGENT_DEPLOY_TEMPLATE = `# Deploy InferenceX Benchmark Configuration
 
-Deploy the inference serving stack matching this SemiAnalysis InferenceX benchmark configuration.{{unofficial_note}}
+Deploy the inference serving stack matching this SemiAnalysis InferenceX benchmark configuration.{{unofficial_note}}{{synthetic_warning}}
 
 ## Target Configuration
-{{target_config_lines}}{{runtime_section}}{{launch_section}}{{config_files_section}}
+{{target_config_lines}}{{runtime_section}}{{routes_section}}{{launch_section}}{{config_files_section}}
 
 ## Stored Configuration (JSON)
 \`\`\`json
@@ -181,8 +190,8 @@ function renderLaunchSection(
     return [
       '',
       '',
-      '## Recorded Launch Command',
-      `Exact environment and process commands recorded by srtctl in \`${command.file}\`:`,
+      '## Recorded Launch Command (reference)',
+      `Exact environment and process commands recorded by srtctl in \`${command.file}\`. Hostnames, IPs, ports, \`DYN_*\`/\`*NIXL*\` variables, and \`--device-ids\` belong to the original cluster's orchestration; the routes above already account for them.`,
       '',
       '```bash',
       command.script,
@@ -215,24 +224,134 @@ function renderLaunchSection(
   return '';
 }
 
-function renderConfigFilesSection(payload: ReproducePayload | null): string {
+/** Lock files repeat the config plus full package inventories; list them instead of inlining. */
+const LOCK_FILE = /\.lock\.(?:ya?ml|json)$/u;
+
+function renderConfigFilesSection(
+  payload: ReproducePayload | null,
+  reproduceApiUrl: string | null,
+): string {
   const configFiles = payload?.logs?.config_files ?? [];
   if (configFiles.length === 0) return '';
-  const blocks = configFiles.map((file) => {
+  const inlined = configFiles.filter((file) => !LOCK_FILE.test(file.file));
+  const listed = configFiles.filter((file) => LOCK_FILE.test(file.file));
+  const listedNote =
+    listed.length > 0
+      ? `\n\nAlso recorded (resolved config with full package inventories): ${listed
+          .map((file) => `\`${file.file}\``)
+          .join(', ')}${reproduceApiUrl ? `, available from \`${reproduceApiUrl}\`` : ''}.`
+      : '';
+  if (inlined.length === 0) return `\n\n## Saved Config Files${listedNote}`;
+  const blocks = inlined.map((file) => {
     const lang = configFenceLang(file.file);
     return [`### ${file.file}`, '', `\`\`\`${lang}`, file.text, '```'].join('\n');
   });
-  return `\n\n## Saved Config Files\n\n${blocks.join('\n\n')}`;
+  return `\n\n## Saved Config Files\n\nThe resolved srtctl config exactly as the run used it (includes CI-only benchmark, telemetry, and eval settings).\n\n${blocks.join('\n\n')}${listedNote}`;
 }
 
-function renderAgentSteps(vars: AgentDeployTemplateVars): string {
+function renderSyntheticWarning(synthetic: SyntheticAcceptance | null): string {
+  if (!synthetic) return '';
+  const length = synthetic.length === null ? '' : ` fixed at ${synthetic.length} tokens`;
+  return [
+    '',
+    '',
+    `> **Warning: this run used synthetic speculative-decoding acceptance${length}.** InferenceX fixes the acceptance length so speculative-decoding results are comparable, and the engine then accepts draft tokens without verifying them: throughput matches the benchmark, but generated text is wrong. For real serving, remove the synthetic settings (\`"rejection_sample_method": "synthetic"\`, \`synthetic_acceptance_length\`, or \`SGLANG_SIMULATE_ACC_*\`); Routes A and B below already do. Keep them only to reproduce the benchmark's throughput numbers, and expect garbled output then.`,
+  ].join('\n');
+}
+
+function renderSrtSlurmRoute(route: SrtSlurmDeployment, label: string): string {
+  return [
+    `### ${label}: Slurm cluster with pyxis/enroot (srt-slurm at the recorded commit)`,
+    'The most faithful route: the same recipe and the same srtctl version the run used. Requires `sbatch`/`srun` with `srun --container-image` (pyxis) support.',
+    '',
+    '```bash',
+    'git clone https://github.com/SemiAnalysisAI/InferenceX.git && cd InferenceX',
+    `git checkout ${route.commit}`,
+    '# srt-slurm (srtctl) is pinned as a submodule at this commit; do not use a system-wide srtctl.',
+    String.raw`git submodule update --init $(git config -f .gitmodules --get-regexp 'submodule\..*srt-slurm.*\.path' | awk '{print $2}')`,
+    "SRT=$(git submodule status | awk '/srt-slurm/ {print $2}')",
+    'python3 -m venv .srtctl-venv && .srtctl-venv/bin/pip install -e "$SRT"',
+    '(cd "$SRT" && make setup ARCH=$(uname -m))  # fetches uv, nats-server, etcd for compute nodes',
+    `RECIPE=$(git grep -l "name: ${route.recipeBaseName}$" -- '*.yaml')`,
+    '.srtctl-venv/bin/srtctl resolve-override -f "$RECIPE" --stdout > variants.yaml',
+    '```',
+    '',
+    `Then save the variant named \`${route.recipe}\` from \`variants.yaml\` as \`job.yaml\` and add the run-specific fields CI injects: \`model.path\` and \`model.container\` (see Saved Config Files), \`slurm.account\`/\`slurm.partition\` for your cluster, and \`benchmark.type: manual\` to only serve. Map \`model.path\` to local weights in \`$SRT/srtslurm.yaml\` under \`model_paths\`, then run \`.srtctl-venv/bin/srtctl preflight -f job.yaml\` and \`.srtctl-venv/bin/srtctl apply -f job.yaml\`. The job log prints the frontend URL once the server is healthy. The recipe in the repo does not contain the synthetic acceptance settings; InferenceX's CI adds them at submit time.`,
+  ].join('\n');
+}
+
+function renderSingleHostRoute(route: SingleHostDeployment, label: string): string {
+  const notes = [
+    route.modelMount
+      ? `Replace \`/path/to/local/weights\` with the model weights${route.huggingFaceModel ? ` (\`hf download ${route.huggingFaceModel} --local-dir <dir>\`)` : ''}; the engine loads them from \`${route.modelMount}\` inside the container.`
+      : null,
+    route.hostOffloadGb
+      ? `The CPU KV-offload buffer reserves about ${route.hostOffloadGb} GB of host RAM (\`cpu_bytes_to_use\`); lower it if the host has less free memory.`
+      : null,
+    'Orchestration-only settings from the recorded launch (`DYN_*`, `*NIXL*`, `VLLM_PORT`, `HEAD_NODE_IP`, `--device-ids`) and synthetic acceptance are already removed.',
+    'First startup can take 20+ minutes (weight loading, then kernel compilation and CUDA graph capture); a silent log during that phase is normal.',
+  ].filter(Boolean);
+  return [
+    `### ${label}: Single host with Docker`,
+    `For a single machine with ${route.gpuCount ? `${route.gpuCount}+ matching GPUs` : 'matching GPUs'}, Docker, and the NVIDIA Container Toolkit. No scheduler needed.`,
+    '',
+    '```bash',
+    route.dockerCommand,
+    '```',
+    '',
+    ...notes.map((note) => `- ${note}`),
+  ].join('\n');
+}
+
+function renderNoContainerRoute(
+  single: SingleHostDeployment | null,
+  vars: AgentDeployTemplateVars,
+  label: string,
+): string {
+  const version = vars.framework_version;
+  const framework =
+    version && vars.framework && !version.startsWith(vars.framework)
+      ? `${vars.framework} ${version}`
+      : (version ?? vars.framework);
+  return [
+    `### ${label}: No container runtime`,
+    `Install ${framework ? `\`${framework}\`` : 'the same framework build'} in a Python environment (a dev/nightly build must be installed from its commit; extracting it from the image is the reliable fallback), then run the engine command ${single ? 'from Route B without the `docker run` wrapper, exporting its `-e` variables' : 'from the recorded launch'}. Results may diverge from the benchmark if CUDA, NCCL, or kernel library versions differ from those listed above.`,
+  ].join('\n');
+}
+
+function renderRoutesSection(
+  srtSlurm: SrtSlurmDeployment | null,
+  single: SingleHostDeployment | null,
+  vars: AgentDeployTemplateVars,
+): string {
+  if (!srtSlurm && !single) return '';
+  const routes: string[] = [];
+  const labels = ['Route A', 'Route B', 'Route C'];
+  if (srtSlurm) routes.push(renderSrtSlurmRoute(srtSlurm, labels[routes.length]));
+  if (single) routes.push(renderSingleHostRoute(single, labels[routes.length]));
+  routes.push(renderNoContainerRoute(single, vars, labels[routes.length]));
+  return [
+    '',
+    '',
+    '## Deployment Routes',
+    'Pick the first route the target environment supports. Check with `command -v sbatch srun docker` and `srun --help | grep container-image`.',
+    '',
+    routes.join('\n\n'),
+  ].join('\n');
+}
+
+function renderAgentSteps(
+  vars: AgentDeployTemplateVars,
+  hasRoutes: boolean,
+  single: SingleHostDeployment | null,
+): string {
   const envChecks = [
     'GPU SKU',
     'chip count',
     'interconnect/node topology',
     vars.driver_version ? `driver version ${vars.driver_version}` : 'driver version',
     vars.cuda_version ? `CUDA version ${vars.cuda_version}` : 'CUDA version',
-    'container runtime',
+    'available tooling (Slurm with pyxis/enroot, Docker, or neither)',
   ].join(', ');
   const hardwareTarget = [
     vars.hardware,
@@ -260,12 +379,21 @@ function renderAgentSteps(vars: AgentDeployTemplateVars): string {
     vars.router ? `router (\`${vars.router}\`)` : null,
   ].filter(Boolean);
   const preserveSuffix = preserveExtras.length > 0 ? `, ${preserveExtras.join(', ')},` : '';
-  const step3 = `3. Deploy the serving stack with ${deployQualifiers.join(', ')} using the launch command, engine arguments, and config files above. Adapt only cluster-specific paths, hostnames/IPs, ports, and scheduler wrappers (Docker/Slurm/Kubernetes) while keeping parallelism, precision${preserveSuffix} and serving flags identical.`;
+  const how = hasRoutes
+    ? 'following the first route under Deployment Routes that the environment supports'
+    : 'using the launch command, engine arguments, and config files above';
+  const step3 = `3. Deploy the serving stack with ${deployQualifiers.join(', ')} ${how}. Adapt only paths, hostnames/IPs, ports, and the scheduler or container wrapper while keeping parallelism, precision${preserveSuffix} and serving flags identical.`;
 
-  const workloadSuffix = vars.workload ? ` matching workload \`${vars.workload}\`` : '';
-  const step4 = `4. Wait for server readiness/health checks to pass and run a smoke-test completion request${workloadSuffix} at concurrency \`${vars.concurrency}\` to confirm the deployment serves normally.`;
+  const port = single?.port ?? '8000';
+  const modelName = single?.servedModelName ?? '<served model name>';
+  const step4 = `4. Wait for \`GET /health\` to return 200, then send one chat completion (for example \`curl -s localhost:${port}/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"${modelName}","messages":[{"role":"user","content":"What is 17*23?"}],"max_tokens":200}'\`) from a machine that can reach the server; on Slurm that may need \`srun --jobid=<job> --overlap\` on the compute node. Check the answer is correct, not only that the request succeeded.`;
 
-  return [step1, step2, step3, step4].join('\n');
+  const workloadSuffix = vars.workload
+    ? ` the \`${vars.workload}\` workload`
+    : ' the benchmark workload';
+  const step5 = `5. Only to reproduce the benchmark numbers: run${workloadSuffix} at concurrency \`${vars.concurrency}\`, with synthetic acceptance restored if the warning above applies.`;
+
+  return [step1, step2, step3, step4, step5].join('\n');
 }
 
 export function extractAgentDeployTemplateVars({
@@ -328,7 +456,12 @@ export function extractAgentDeployTemplateVars({
     speculative_decoding: formatSpeculativeDecoding(point),
     kv_offloading: formatKvOffloading(point),
     router: envMap.get('router') ?? null,
-    container_image: envMap.get('launched_container') ?? envMap.get('container_image') ?? null,
+    // The stored `repo:tag@sha256:…` pull reference; the launch log records pyxis's spelling.
+    container_image: (() => {
+      const image =
+        config.image ?? envMap.get('launched_container') ?? envMap.get('container_image') ?? null;
+      return image ? dockerImageReference(image) : null;
+    })(),
     driver_version: envMap.get('driver_version') ?? null,
     cuda_version: envMap.get('cuda_version') ?? null,
     nccl_version: envMap.get('nccl_version') ?? null,
@@ -352,6 +485,13 @@ export function extractAgentDeployTemplateVars({
  */
 export function buildAgentDeployInstructions(input: BuildAgentDeployInstructionsInput): string {
   const vars = extractAgentDeployTemplateVars(input);
+  const payload = input.payload ?? null;
+  const synthetic = detectSyntheticAcceptance(payload);
+  const chips = vars.physical_chips ? Number(vars.physical_chips) : null;
+  const single = vars.deployment_mode.startsWith('Single-node')
+    ? buildSingleHostDeployment(payload, vars.container_image, chips)
+    : null;
+  const routesSection = renderRoutesSection(buildSrtSlurmDeployment(payload), single, vars);
   const hardwareDisplay =
     vars.hardware && vars.gpu_model && vars.gpu_model !== vars.hardware
       ? `${vars.hardware} (${vars.gpu_model})`
@@ -397,10 +537,12 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
       : '',
     target_config_lines: targetConfigLines,
     runtime_section: runtimeLines ? `\n\n## Runtime & Provenance\n${runtimeLines}` : '',
-    launch_section: renderLaunchSection(input.point, input.payload ?? null, vars),
-    config_files_section: renderConfigFilesSection(input.payload ?? null),
+    synthetic_warning: renderSyntheticWarning(synthetic),
+    routes_section: routesSection,
+    launch_section: renderLaunchSection(input.point, payload, vars),
+    config_files_section: renderConfigFilesSection(payload, vars.reproduce_api_url),
     stored_config_json: vars.stored_config_json,
-    agent_steps: renderAgentSteps(vars),
+    agent_steps: renderAgentSteps(vars, routesSection !== '', single),
   };
 
   return AGENT_DEPLOY_TEMPLATE.replaceAll(

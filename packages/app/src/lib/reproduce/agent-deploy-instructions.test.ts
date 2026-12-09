@@ -197,6 +197,98 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).not.toContain('## Saved Config Files');
   });
 
+  it('offers srt-slurm, Docker, and bare-metal routes with a synthetic-acceptance warning for single-node runs', () => {
+    const singleNodePoint = {
+      ...officialPoint,
+      hw: 'b300',
+      hwKey: 'b300_vllm',
+      framework: 'vllm',
+      image: 'vllm/vllm-openai:nightly@sha256:abc',
+      disagg: false,
+      is_multinode: false,
+      physicalChips: 2,
+      tp: 2,
+    } as unknown as InferenceData;
+    const singleNodePayload = {
+      ...recordedPayload,
+      logs: {
+        ...recordedPayload.logs!,
+        config_files: [
+          {
+            file: 'logs/config.yaml',
+            text: 'model:\n  path: hf:Org/Model\n  container: vllm/vllm-openai:nightly@sha256:abc',
+          },
+          { file: 'logs/recipe.lock.yaml', text: 'pip:\n  - torch==9.9' },
+        ],
+        launch: {
+          container: 'registry-1.docker.io#vllm/vllm-openai:sha256:abc',
+          srtctl_version: '1.0',
+          recipe: 'model-fp4-b300-vllm-agentic_tp2_1',
+          resources: { nodes: '1', cpu: null, gpus: '2' },
+          steps: [
+            {
+              kind: 'worker',
+              role: 'agg',
+              index: 0,
+              hosts: ['node-0'],
+              env: 'HEAD_NODE_IP=10.0.0.1 PYTHONUNBUFFERED=1',
+              command: `vllm serve /model --port 8000 --device-ids 0,1 --served-model-name Org/Model --speculative-config '{"method":"mtp","rejection_sample_method":"synthetic","synthetic_acceptance_length":3.5}'`,
+            },
+          ],
+        },
+      },
+    } as unknown as ReproducePayload;
+
+    const output = buildAgentDeployInstructions({
+      point: singleNodePoint,
+      payload: singleNodePayload,
+      origin: 'https://inferencex.semianalysis.com',
+    });
+
+    expect(output).toContain('synthetic speculative-decoding acceptance fixed at 3.5 tokens');
+    expect(output).toContain('## Deployment Routes');
+    expect(output).toContain('### Route A: Slurm cluster with pyxis/enroot');
+    expect(output).toContain('git checkout deadbeef1234');
+    expect(output).toContain(
+      `RECIPE=$(git grep -l "name: model-fp4-b300-vllm-agentic$" -- '*.yaml')`,
+    );
+    expect(output).toContain('variant named `model-fp4-b300-vllm-agentic_tp2_1`');
+    expect(output).toContain('### Route B: Single host with Docker');
+    expect(output).toContain(`--entrypoint '' vllm/vllm-openai:nightly@sha256:abc`);
+    expect(output).toContain(`--speculative-config '{"method":"mtp"}'`);
+    expect(output).toContain('hf download Org/Model');
+    expect(output).toContain('### Route C: No container runtime');
+    expect(output).toContain('"model":"Org/Model"');
+    expect(output).toContain('- Container Image: vllm/vllm-openai:nightly@sha256:abc');
+    expect(output).toContain('### logs/config.yaml');
+    expect(output).not.toContain('### logs/recipe.lock.yaml');
+    expect(output).not.toContain('torch==9.9');
+    expect(output).toContain(
+      'Also recorded (resolved config with full package inventories): `logs/recipe.lock.yaml`, available from `https://inferencex.semianalysis.com/api/v1/reproduce?id=4242`.',
+    );
+    const routeB = output.split('### Route B')[1].split('```bash')[1].split('```')[0];
+    expect(routeB).not.toContain('HEAD_NODE_IP');
+    expect(routeB).not.toContain('--device-ids');
+    expect(routeB).not.toContain('synthetic');
+  });
+
+  it('offers only the srt-slurm route for multi-node runs and no routes for overlays', () => {
+    const multiNode = buildAgentDeployInstructions({
+      point: officialPoint,
+      payload: recordedPayload,
+      origin: 'https://inferencex.semianalysis.com',
+    });
+    expect(multiNode).toContain('### Route A: Slurm cluster');
+    expect(multiNode).not.toContain('Single host with Docker');
+    expect(multiNode).not.toContain('synthetic speculative-decoding');
+
+    const overlay = buildAgentDeployInstructions({
+      point: { ...officialPoint, id: -1 } as unknown as InferenceData,
+      payload: null,
+    });
+    expect(overlay).not.toContain('## Deployment Routes');
+  });
+
   it('extracts typed template variables cleanly', () => {
     const vars = extractAgentDeployTemplateVars({ point: officialPoint, payload: recordedPayload });
     expect(vars.driver_version).toBe('570.124');

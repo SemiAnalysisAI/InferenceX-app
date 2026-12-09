@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'bun:test';
+
+import {
+  buildSingleHostDeployment,
+  buildSrtSlurmDeployment,
+  detectSyntheticAcceptance,
+  dockerImageReference,
+  huggingFaceModel,
+  splitShellWords,
+} from './deploy-routes';
+import type { ReproducePayload } from './reproduce-payload';
+
+const DIGEST = 'sha256:86f582dae25ea92802353727164ae4eb03b37b18baf9119b805ffaec2a7ef07c';
+
+// Launch recorded for benchmark 446735 (MiniMax-M3.1-Flash, B300, vLLM, TP=2), trimmed.
+const vllmCommand = [
+  'vllm serve /model --host 0.0.0.0 --port 8000 --device-ids 0,1',
+  `--kv-transfer-config '{"kv_connector":"SimpleCPUOffloadConnector","kv_role":"kv_both","kv_connector_extra_config":{"cpu_bytes_to_use":749000000000,"lazy_offload":true}}'`,
+  '--served-model-name MiniMaxAI/MiniMax-M3.1-Flash',
+  `--speculative-config '{"method": "dspark", "num_speculative_tokens": 7, "rejection_sample_method": "synthetic", "synthetic_acceptance_length": 4.04}'`,
+  '--tensor-parallel-size 2 --trust-remote-code',
+].join(' ');
+
+function payload(overrides: {
+  steps?: unknown[];
+  configText?: string;
+  recipe?: string | null;
+  headSha?: string | null;
+}): ReproducePayload {
+  return {
+    id: 446_735,
+    config: {},
+    run: { head_sha: overrides.headSha === undefined ? '615ee422fa65' : overrides.headSha },
+    logs: {
+      config_files: [
+        {
+          file: 'srt-single-node-logs/config.yaml',
+          text:
+            overrides.configText ??
+            `model:\n  path: hf:MiniMaxAI/MiniMax-M3.1-Flash\n  container: vllm/vllm-openai:minimax-m31-flash@${DIGEST}\n`,
+        },
+      ],
+      launch: {
+        container: `registry-1.docker.io#vllm/vllm-openai:${DIGEST}`,
+        srtctl_version: '0.0.0.post1+unknown.gae3d6877c',
+        recipe:
+          overrides.recipe === undefined
+            ? 'minimaxm31flash-fp4-b300-vllm-agentic_tp2_1'
+            : overrides.recipe,
+        resources: { nodes: '1', cpu: null, gpus: '2' },
+        steps: overrides.steps ?? [
+          {
+            kind: 'worker',
+            role: 'agg',
+            index: 0,
+            hosts: ['gpu-17'],
+            env: 'DYN_VLLM_KV_EVENT_PORT=5200 HEAD_NODE_IP=10.0.4.79 PYTHONUNBUFFERED=1 VLLM_NIXL_SIDE_CHANNEL_PORT=5400 VLLM_PORT=20000 VLLM_USE_SIMPLE_KV_OFFLOAD=1',
+            command: vllmCommand,
+          },
+          {
+            kind: 'benchmark',
+            role: 'benchmark',
+            index: null,
+            hosts: [],
+            env: null,
+            command: 'bash x.sh',
+          },
+        ],
+      },
+    },
+  } as unknown as ReproducePayload;
+}
+
+describe('detectSyntheticAcceptance', () => {
+  it('finds vLLM synthetic rejection sampling and its acceptance length', () => {
+    expect(detectSyntheticAcceptance(payload({}))).toEqual({ length: '4.04' });
+  });
+
+  it('finds SGLang simulated acceptance env vars', () => {
+    const steps = [
+      {
+        kind: 'worker',
+        role: 'agg',
+        index: 0,
+        hosts: [],
+        env: 'SGLANG_SIMULATE_ACC_LEN=3.2 SGLANG_SIMULATE_ACC_METHOD=match',
+        command: 'python3 -m sglang.launch_server --model-path /model',
+      },
+    ];
+    expect(detectSyntheticAcceptance(payload({ steps, configText: '' }))).toEqual({
+      length: '3.2',
+    });
+  });
+
+  it('returns null for real verification and for missing payloads', () => {
+    const steps = [
+      { kind: 'worker', role: 'agg', index: 0, hosts: [], env: null, command: 'vllm serve /model' },
+    ];
+    expect(detectSyntheticAcceptance(payload({ steps, configText: '' }))).toBeNull();
+    expect(detectSyntheticAcceptance(null)).toBeNull();
+  });
+});
+
+describe('buildSingleHostDeployment', () => {
+  const deployment = buildSingleHostDeployment(payload({}), null, 2);
+
+  it('builds a docker run with the pinned image, GPU slice, and weights mount', () => {
+    expect(deployment).not.toBeNull();
+    expect(deployment?.image).toBe(`vllm/vllm-openai:minimax-m31-flash@${DIGEST}`);
+    expect(deployment?.dockerCommand).toContain(`--gpus '"device=0,1"'`);
+    expect(deployment?.dockerCommand).toContain('-v /path/to/local/weights:/model');
+    expect(deployment?.modelMount).toBe('/model');
+    expect(deployment?.huggingFaceModel).toBe('MiniMaxAI/MiniMax-M3.1-Flash');
+    expect(deployment?.servedModelName).toBe('MiniMaxAI/MiniMax-M3.1-Flash');
+    expect(deployment?.port).toBe('8000');
+    expect(deployment?.hostOffloadGb).toBe(749);
+  });
+
+  it('drops orchestration-only env vars and flags but keeps engine env', () => {
+    const command = deployment?.dockerCommand ?? '';
+    for (const dropped of [
+      'DYN_VLLM_KV_EVENT_PORT',
+      'HEAD_NODE_IP',
+      'VLLM_NIXL',
+      'VLLM_PORT=',
+      '--device-ids',
+    ]) {
+      expect(command).not.toContain(dropped);
+    }
+    expect(command).toContain('-e PYTHONUNBUFFERED=1');
+    expect(command).toContain('-e VLLM_USE_SIMPLE_KV_OFFLOAD=1');
+  });
+
+  it('removes synthetic acceptance from the speculative config and keeps the rest', () => {
+    const command = deployment?.dockerCommand ?? '';
+    expect(command).not.toContain('synthetic');
+    expect(command).toContain(
+      `--speculative-config '{"method":"dspark","num_speculative_tokens":7}'`,
+    );
+  });
+
+  it('keeps the remaining engine arguments as shell-safe words', () => {
+    const engineLine = (deployment?.dockerCommand ?? '').split('\n').at(-1)?.trim() ?? '';
+    expect(splitShellWords(engineLine)).toContain('--tensor-parallel-size');
+    expect(engineLine.startsWith('vllm serve /model --host 0.0.0.0 --port 8000')).toBe(true);
+  });
+
+  it('returns null for multi-worker or routed launches', () => {
+    const worker = {
+      kind: 'worker',
+      role: 'prefill',
+      index: 0,
+      hosts: ['a'],
+      env: null,
+      command: 'x',
+    };
+    const twoWorkers = payload({ steps: [worker, { ...worker, role: 'decode' }] });
+    const routed = payload({
+      steps: [
+        worker,
+        { kind: 'frontend', role: 'router', index: 0, hosts: ['a'], env: null, command: 'r' },
+      ],
+    });
+    expect(buildSingleHostDeployment(twoWorkers, null, 8)).toBeNull();
+    expect(buildSingleHostDeployment(routed, null, 8)).toBeNull();
+    expect(buildSingleHostDeployment(null, null, 8)).toBeNull();
+  });
+});
+
+describe('buildSrtSlurmDeployment', () => {
+  it('returns the commit, variant, and base recipe name', () => {
+    expect(buildSrtSlurmDeployment(payload({}))).toEqual({
+      commit: '615ee422fa65',
+      recipe: 'minimaxm31flash-fp4-b300-vllm-agentic_tp2_1',
+      recipeBaseName: 'minimaxm31flash-fp4-b300-vllm-agentic',
+      srtctlVersion: '0.0.0.post1+unknown.gae3d6877c',
+    });
+  });
+
+  it('returns null without a recipe or commit', () => {
+    expect(buildSrtSlurmDeployment(payload({ recipe: null }))).toBeNull();
+    expect(buildSrtSlurmDeployment(payload({ headSha: null }))).toBeNull();
+  });
+});
+
+describe('helpers', () => {
+  it('normalizes the pyxis digest spelling to a Docker pull reference', () => {
+    expect(dockerImageReference(`registry-1.docker.io#vllm/vllm-openai:${DIGEST}`)).toBe(
+      `vllm/vllm-openai@${DIGEST}`,
+    );
+    expect(dockerImageReference(`vllm/vllm-openai:tag@${DIGEST}`)).toBe(
+      `vllm/vllm-openai:tag@${DIGEST}`,
+    );
+    expect(dockerImageReference('lmsysorg/sglang:v0.5.0')).toBe('lmsysorg/sglang:v0.5.0');
+  });
+
+  it('reads the Hugging Face model from a saved srtctl config', () => {
+    expect(huggingFaceModel(payload({}))).toBe('MiniMaxAI/MiniMax-M3.1-Flash');
+    expect(huggingFaceModel(payload({ configText: 'model:\n  path: /local' }))).toBeNull();
+  });
+
+  it('splits shell words and keeps quoted JSON intact', () => {
+    expect(splitShellWords(`a --x '{"k": 1}' "b c"`)).toEqual(['a', '--x', '{"k": 1}', 'b c']);
+  });
+});
