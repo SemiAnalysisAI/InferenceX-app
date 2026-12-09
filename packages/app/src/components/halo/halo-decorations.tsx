@@ -381,14 +381,18 @@ export function HaloThemeBanner() {
   const open = relayPath !== null && relayPath === pathname;
   // Ring Relay owns one history entry while it is open, so Browser Back closes the game and
   // stays on the route (as the other themes' games do); closing it any other way pops that entry.
-  const relayEntry = useRef(false);
+  // The entry carries a token of its own opening, so an older relay entry reached by Forward is
+  // never mistaken for the one this opening pushed.
+  const relayEntry = useRef<string | null>(null);
   useEffect(() => {
     if (open && !relayEntry.current) {
-      relayEntry.current = true;
-      window.history.pushState({ ...window.history.state, haloRelay: true }, '', location.href);
+      const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      relayEntry.current = token;
+      window.history.pushState({ ...window.history.state, haloRelay: token }, '', location.href);
     } else if (!open && relayEntry.current) {
-      relayEntry.current = false;
-      if (window.history.state?.haloRelay) window.history.back();
+      const token = relayEntry.current;
+      relayEntry.current = null;
+      if (window.history.state?.haloRelay === token) window.history.back();
     }
   }, [open]);
   // The open game is announced on the root so the page behind it can be quietened by a plain
@@ -403,8 +407,8 @@ export function HaloThemeBanner() {
   }, [open]);
   useEffect(() => {
     const closeOnBack = () => {
-      if (!relayEntry.current || window.history.state?.haloRelay) return;
-      relayEntry.current = false;
+      if (!relayEntry.current || window.history.state?.haloRelay === relayEntry.current) return;
+      relayEntry.current = null;
       relayRouteExit.current = false;
       relayLaunchPath.current = null;
       setRelayPath(null);
