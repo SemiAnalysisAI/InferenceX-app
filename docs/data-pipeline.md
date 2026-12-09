@@ -153,34 +153,49 @@ contract; the app does not infer completion from a missing config or workflow
 conclusion. A normal partial sweep still replaces its curve, so intentional deltas
 must use the append-only contract below.
 
-### Required Power Publication
+### Required Power
 
-Required sweeps publish a versioned
-`required-power-sweep-manifest/sweep_manifest.json` binding the required matrix to
-source run/head/attempt, point identities, topology, measurement windows and hashed
-evidence. Required intent also travels in the dispatch payload so a missing manifest
-cannot silently downgrade the gate. Unversioned required manifests fail closed;
-optional legacy bundles retain their existing behavior.
+InferenceX enforces required power per benchmark job:
 
-Artifact preparation validates evidence before workflow migrations. Ingestion checks
-it again before upserts and rejects unexplained loss of existing recipes or concurrency
-points under the normal curve-replacement rules. Destructive replacement requires
-explicit old-snapshot and lost-point identities; the ordinary producer grants none.
-Required energy must be finite and positive, with physical evidence for both roles
-in disaggregated deployments. Successful earlier attempts of the same run/head may
-supply retained evidence when failed jobs are rerun.
+- Fixed-sequence aggregate rows and AgentX rows carry `require_power`, `true` only
+  when the job ran with `REQUIRE_POWER` on (the matrix row's or the workflow's
+  `require-power`); invalid GPU power then fails the job.
+- A multinode AgentX point that the launcher collects with `power: true` also fails
+  on invalid power, but its rows carry `require_power: false`, so they publish with
+  power marked invalid, like any other point with `power_valid=0`.
+
+A failed job's AgentX results still upload, and a job can pass without measuring
+power, so `requiredPowerFailure` (`etl/benchmark-mapper.ts`) treats a row with
+`require_power: true` and `power_valid` other than 1 as a failed point:
+
+- CI ingest, GCS backup ingest, artifact lookups for backfills and the
+  `?unofficialrun=` overlay all leave it out.
+- CI ingest logs each withheld point with its config, concurrency and `power_missing`
+  (else `power_invalid_reasons`), lists it under "Required-power points not
+  published" in the step-summary report, and records it as a publication warning in
+  the receipt.
+- A withheld point is not fatal, so the run's other points still publish.
+- The previous run's point at a withheld concurrency also leaves the latest curve,
+  as with any partial sweep.
+- Rows without `require_power` (older artifacts) are unaffected.
+
+### Retried Attempts
 
 GitHub keeps artifacts from every attempt, so a point that passed on several attempts
-arrives as several job copies with unrelated hashed names. Preparation keeps the copy
-whose benchmark artifact is newest, which is the latest attempt that produced the
-point, and removes every sibling artifact of older copies (power audit, telemetry,
-traces, server logs). Ingest skips `results_*` aggregate rows for points that a
-per-job file already holds, and replaces a point's telemetry links instead of adding
-to them, so the row, its power series and the publication receipt share one copy.
+arrives as several job copies with unrelated hashed names:
 
-These checks are preflight, not atomic publication: concurrent writers and partial
-import failures remain possible. The publication receipt verifies DB and exact-run
-API values after ingest; it does not prove latest-curve visibility or browser rendering.
+- Preparation keeps the copy whose benchmark artifact is newest, which is the latest
+  attempt that produced the point, and removes every sibling artifact of older copies
+  (power audit, telemetry, traces, server logs).
+- A withheld required-power row still counts as producing its point, so a rerun
+  replaces the older copy as a whole, and GCS backup ingest likewise drops older
+  copies of a point a newer copy withheld.
+- Ingest skips `results_*` aggregate rows for points that a per-job file already
+  holds, and replaces a point's telemetry links instead of adding to them, so the row,
+  its power series and the publication receipt share one copy.
+
+The publication receipt verifies DB and exact-run API values after ingest; it does
+not prove latest-curve visibility or browser rendering.
 
 ### Append-Only Curve Extensions
 
