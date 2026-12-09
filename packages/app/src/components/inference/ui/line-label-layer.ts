@@ -645,6 +645,64 @@ function iconSpace(icon: LineLabelIconSpec | undefined): number {
   return icon ? icon.width + ICON_TEXT_GAP : 0;
 }
 
+const INLINE_LOGO_TOKEN = /\bvLLM\b/gu;
+const INLINE_LOGO_HREF = '/logos/vllm.svg';
+const INLINE_LOGO_SLOT = '\u2003';
+const INLINE_LOGO_SIZE = CHART_TYPE.lineLabel + 2;
+
+/** Swaps each "vLLM" in a pill's text for an em-space slot; returns the slots' character indices. */
+export function reserveInlineLogoSlots(text: SVGTextElement): number[] {
+  const slots: number[] = [];
+  let offset = 0;
+  const visit = (node: Node) => {
+    if (node.nodeType === 3) {
+      const value = node.nodeValue ?? '';
+      const next = value.replaceAll(INLINE_LOGO_TOKEN, INLINE_LOGO_SLOT);
+      if (next !== value) node.nodeValue = next;
+      for (let i = 0; i < next.length; i++)
+        if (next[i] === INLINE_LOGO_SLOT) slots.push(offset + i);
+      offset += next.length;
+      return;
+    }
+    for (const child of node.childNodes) visit(child);
+  };
+  visit(text);
+  return slots;
+}
+
+function placeInlineLogos(
+  group: SVGGElement,
+  text: SVGTextElement,
+  slots: readonly number[],
+): void {
+  const boxes: { x: number; y: number }[] = [];
+  if (typeof text.getExtentOfChar === 'function') {
+    for (const index of slots) {
+      try {
+        const extent = text.getExtentOfChar(index);
+        boxes.push({
+          x: extent.x + extent.width / 2 - INLINE_LOGO_SIZE / 2,
+          y: extent.y + extent.height / 2 - INLINE_LOGO_SIZE / 2,
+        });
+      } catch {
+        // The slot was truncated away or the text has no layout yet.
+      }
+    }
+  }
+  d3.select(group)
+    .selectAll<SVGImageElement, { x: number; y: number }>(':scope > .ll-inline-logo')
+    .data(boxes)
+    .join('image')
+    .attr('class', 'll-inline-logo')
+    .attr('href', INLINE_LOGO_HREF)
+    .attr('preserveAspectRatio', 'xMidYMid meet')
+    .attr('aria-hidden', 'true')
+    .attr('x', (box) => box.x)
+    .attr('y', (box) => box.y)
+    .attr('width', INLINE_LOGO_SIZE)
+    .attr('height', INLINE_LOGO_SIZE);
+}
+
 export function renderLineLabels(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   labels: readonly LineLabelPlacement[],
@@ -711,6 +769,7 @@ export function renderLineLabels(
     .style('transition', 'opacity 150ms ease')
     .style('opacity', (label) => (label.visible ? opacity : 0));
 
+  const inlineLogoSlots = new Map<SVGGElement, number[]>();
   selection.each(function (label) {
     const labelGroup = d3.select<SVGGElement, LineLabelPlacement>(this);
     options.configureGroup?.(labelGroup, label);
@@ -720,6 +779,8 @@ export function renderLineLabels(
     else text.attr('x', null);
     if (options.configureText) options.configureText(text, label);
     else text.text(label.label);
+    const textNode = text.node();
+    if (textNode) inlineLogoSlots.set(this, reserveInlineLogoSlots(textNode));
   });
 
   const measured: { node: SVGGElement; label: LineLabelPlacement; bbox: DOMRect }[] = [];
@@ -750,6 +811,9 @@ export function renderLineLabels(
       .attr('y', (d) => bbox.y + bbox.height / 2 - d.height / 2)
       .attr('width', (d) => d.width)
       .attr('height', (d) => d.height);
+
+    const textNode = node.querySelector<SVGTextElement>(':scope > text.ll-text');
+    if (textNode) placeInlineLogos(node, textNode, inlineLogoSlots.get(node) ?? []);
   }
 
   layoutPills(
