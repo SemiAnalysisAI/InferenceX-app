@@ -208,6 +208,7 @@ describe('buildAgentDeployInstructions', () => {
       is_multinode: false,
       physicalChips: 2,
       tp: 2,
+      spec_decoding: 'mtp',
     } as unknown as InferenceData;
     const singleNodePayload = {
       ...recordedPayload,
@@ -255,7 +256,13 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).toContain('variant named `model-fp4-b300-vllm-agentic_tp2_1`');
     expect(output).toContain('### Route B: Single host with Docker');
     expect(output).toContain(`--entrypoint '' vllm/vllm-openai:nightly@sha256:abc`);
-    expect(output).toContain(`--speculative-config '{"method":"mtp"}'`);
+    expect(output).toContain(
+      `--speculative-config '{"method":"mtp","rejection_sample_method":"block"}'`,
+    );
+    expect(output).toContain(
+      'EVAL_ONLY=true IS_AGENTIC=1 SPEC_DECODING=mtp MODEL_PREFIX=dsr1 PATH="$PWD/.srtctl-venv/bin:$PATH"',
+    );
+    expect(output).toContain('-m infx.srt_slurm.synthetic_acceptance job.yaml vllm');
     expect(output).toContain('hf download Org/Model');
     expect(output).toContain('### Route C: No container runtime');
     expect(output).toContain('"model":"Org/Model"');

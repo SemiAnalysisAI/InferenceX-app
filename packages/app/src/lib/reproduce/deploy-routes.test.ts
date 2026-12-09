@@ -7,6 +7,7 @@ import {
   dockerImageReference,
   huggingFaceModel,
   splitShellWords,
+  toRealVerification,
 } from './deploy-routes';
 import type { ReproducePayload } from './reproduce-payload';
 
@@ -71,6 +72,10 @@ function payload(overrides: {
   } as unknown as ReproducePayload;
 }
 
+function workerStep(command: string) {
+  return [{ kind: 'worker', role: 'agg', index: 0, hosts: [], env: null, command }];
+}
+
 describe('detectSyntheticAcceptance', () => {
   it('finds vLLM synthetic rejection sampling and its acceptance length', () => {
     expect(detectSyntheticAcceptance(payload({}))).toEqual({ length: '4.04' });
@@ -90,6 +95,25 @@ describe('detectSyntheticAcceptance', () => {
     expect(detectSyntheticAcceptance(payload({ steps, configText: '' }))).toEqual({
       length: '3.2',
     });
+  });
+
+  it('finds TokenSpeed and ATOM acceptance-length flags', () => {
+    expect(
+      detectSyntheticAcceptance(
+        payload({
+          steps: workerStep('tokenspeed serve --synthetic-acceptance-length=3.1'),
+          configText: '',
+        }),
+      ),
+    ).toEqual({ length: '3.1' });
+    expect(
+      detectSyntheticAcceptance(
+        payload({
+          steps: workerStep('atom serve --spec-decode-acceptance-length 2.5'),
+          configText: '',
+        }),
+      ),
+    ).toEqual({ length: '2.5' });
   });
 
   it('returns null for real verification and for missing payloads', () => {
@@ -131,11 +155,12 @@ describe('buildSingleHostDeployment', () => {
     expect(command).toContain('-e VLLM_USE_SIMPLE_KV_OFFLOAD=1');
   });
 
-  it('removes synthetic acceptance from the speculative config and keeps the rest', () => {
+  it('switches vLLM synthetic acceptance to block verification, as InferenceX evals do', () => {
     const command = deployment?.dockerCommand ?? '';
     expect(command).not.toContain('synthetic');
+    expect(deployment?.notes).toEqual([]);
     expect(command).toContain(
-      `--speculative-config '{"method":"dspark","num_speculative_tokens":7}'`,
+      `--speculative-config '{"method":"dspark","num_speculative_tokens":7,"rejection_sample_method":"block"}'`,
     );
   });
 
@@ -164,6 +189,70 @@ describe('buildSingleHostDeployment', () => {
     expect(buildSingleHostDeployment(twoWorkers, null, 8)).toBeNull();
     expect(buildSingleHostDeployment(routed, null, 8)).toBeNull();
     expect(buildSingleHostDeployment(null, null, 8)).toBeNull();
+  });
+});
+
+describe('toRealVerification', () => {
+  it('drops SGLang, TRT-LLM, and TileRT simulated-acceptance env vars', () => {
+    const { env } = toRealVerification(
+      'python3 -m sglang.launch_server --model-path /model',
+      'SGLANG_SIMULATE_ACC_LEN=3.2 SGLANG_SIMULATE_ACC_METHOD=match TLLM_SPEC_DECODE_FORCE_NUM_ACCEPTED_TOKENS=2 TILERT_SIMULATE_ACC_LEN=3 NCCL_DEBUG=INFO',
+    );
+    expect(env).toEqual(['NCCL_DEBUG=INFO']);
+  });
+
+  it('drops ATOM and TokenSpeed acceptance-length flags', () => {
+    expect(
+      toRealVerification('atom serve --method mtp --spec-decode-acceptance-length 2.5 --tp 8', null)
+        .words,
+    ).toEqual(['atom', 'serve', '--method', 'mtp', '--tp', '8']);
+  });
+
+  it('restores a verifying TokenSpeed sampler per draft method', () => {
+    const mtp = toRealVerification(
+      'tokenspeed serve --speculative-algorithm mtp --synthetic-acceptance-length=3.1 --sampling-backend greedy',
+      null,
+    );
+    expect(mtp.words).toEqual([
+      'tokenspeed',
+      'serve',
+      '--speculative-algorithm',
+      'mtp',
+      '--sampling-backend',
+      'flashinfer',
+    ]);
+    const dflash = toRealVerification(
+      'tokenspeed serve --speculative-algorithm DFLASH --synthetic-acceptance-length 3 --sampling-backend=greedy',
+      null,
+    );
+    expect(dflash.words.slice(-3)).toEqual([
+      '--sampling-backend',
+      'triton',
+      '--enable-speculative-sampling',
+    ]);
+    const dspark = toRealVerification(
+      'tokenspeed serve --speculative-algorithm dspark --synthetic-acceptance-length 3 --sampling-backend greedy',
+      null,
+    );
+    expect(dspark.words).not.toContain('--sampling-backend');
+    expect(dspark.notes[0]).toContain('take them from the recipe');
+  });
+
+  it('notes the Kimi parsers synthetic vLLM runs launch without', () => {
+    const { notes } = toRealVerification(
+      `vllm serve /model --served-model-name moonshotai/Kimi-K3.1 --speculative-config '{"method":"mtp","rejection_sample_method":"synthetic","synthetic_acceptance_length":3}'`,
+      null,
+    );
+    expect(notes[0]).toContain('--reasoning-parser');
+  });
+
+  it('leaves real verification untouched', () => {
+    const command = `vllm serve /model --speculative-config '{"method":"mtp","rejection_sample_method":"block"}'`;
+    expect(toRealVerification(command, null)).toEqual({
+      words: splitShellWords(command),
+      env: [],
+      notes: [],
+    });
   });
 });
 

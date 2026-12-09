@@ -255,11 +255,21 @@ function renderSyntheticWarning(synthetic: SyntheticAcceptance | null): string {
   return [
     '',
     '',
-    `> **Warning: this run used synthetic speculative-decoding acceptance${length}.** InferenceX fixes the acceptance length so speculative-decoding results are comparable, and the engine then accepts draft tokens without verifying them: throughput matches the benchmark, but generated text is wrong. For real serving, remove the synthetic settings (\`"rejection_sample_method": "synthetic"\`, \`synthetic_acceptance_length\`, or \`SGLANG_SIMULATE_ACC_*\`); Routes A and B below already do. Keep them only to reproduce the benchmark's throughput numbers, and expect garbled output then.`,
+    `> **Warning: this run used synthetic speculative-decoding acceptance${length}.** InferenceX fixes the acceptance length so speculative-decoding results are comparable, and the engine then accepts draft tokens without verifying them: throughput matches the benchmark, but generated text is wrong. Serve with real verification, the way InferenceX runs its accuracy evals (\`EVAL_ONLY=true\`): vLLM's synthetic sampler becomes \`"rejection_sample_method": "block"\`, and the fixed lengths (\`synthetic_acceptance_length\`, \`--synthetic-acceptance-length\`, \`--spec-decode-acceptance-length\`, \`SGLANG_SIMULATE_ACC_*\`, \`TLLM_SPEC_DECODE_FORCE_NUM_ACCEPTED_TOKENS\`, \`TILERT_SIMULATE_ACC_*\`) are removed. Routes A and B below already do this. Keep synthetic acceptance only to reproduce the benchmark's throughput numbers, and expect garbled output then.`,
   ].join('\n');
 }
 
-function renderSrtSlurmRoute(route: SrtSlurmDeployment, label: string): string {
+function renderSrtSlurmRoute(
+  route: SrtSlurmDeployment,
+  label: string,
+  point: InferenceData,
+): string {
+  const evalEnv = [
+    'EVAL_ONLY=true',
+    `IS_AGENTIC=${point.benchmark_type === 'agentic_traces' ? '1' : '0'}`,
+    `SPEC_DECODING=${point.spec_decoding ?? 'none'}`,
+    `MODEL_PREFIX=${point.model ?? ''}`,
+  ].join(' ');
   return [
     `### ${label}: Slurm cluster with pyxis/enroot (srt-slurm at the recorded commit)`,
     'The most faithful route: the same recipe and the same srtctl version the run used. Requires `sbatch`/`srun` with `srun --container-image` (pyxis) support.',
@@ -276,9 +286,19 @@ function renderSrtSlurmRoute(route: SrtSlurmDeployment, label: string): string {
     '(cd "$SRT" && make setup ARCH=$ARCH)  # fetches uv, nats-server, etcd for the compute nodes',
     `RECIPE=$(git grep -l "name: ${route.recipeBaseName}$" -- '*.yaml')`,
     '.srtctl-venv/bin/srtctl resolve-override -f "$RECIPE" --stdout > variants.yaml',
+    "# InferenceX's acceptance planner, which wraps `srtctl apply`",
+    "INFX=$(git ls-files '*infx/srt_slurm/synthetic_acceptance.py' | sed 's#/infx/srt_slurm/.*##')",
+    '.srtctl-venv/bin/pip install -e "$INFX"',
     '```',
     '',
-    `Then save the variant named \`${route.recipe}\` from \`variants.yaml\` as \`job.yaml\` and add the run-specific fields CI injects: \`model.path\` and \`model.container\` (see Saved Config Files), \`slurm.account\`/\`slurm.partition\` for your cluster, and \`benchmark.type: manual\` to only serve. Map \`model.path\` to local weights in \`$SRT/srtslurm.yaml\` under \`model_paths\`, then run \`.srtctl-venv/bin/srtctl preflight -f job.yaml\` and \`.srtctl-venv/bin/srtctl apply -f job.yaml\`. The job log prints the frontend URL once the server is healthy. The recipe in the repo does not contain the synthetic acceptance settings; InferenceX's CI adds them at submit time.`,
+    `Then save the variant named \`${route.recipe}\` from \`variants.yaml\` as \`job.yaml\` and add the run-specific fields CI injects: \`model.path\` and \`model.container\` (see Saved Config Files), \`slurm.account\`/\`slurm.partition\` for your cluster, and \`benchmark.type: manual\` to only serve. Map \`model.path\` to local weights in \`$SRT/srtslurm.yaml\` under \`model_paths\`, and check it with \`.srtctl-venv/bin/srtctl preflight -f job.yaml\`. Submit through InferenceX's acceptance planner in eval mode, which applies the same real-verification overrides its accuracy evals use (it adds nothing when the recipe already verifies for real; CI adds synthetic acceptance only for throughput runs):`,
+    '',
+    '```bash',
+    `${evalEnv} PATH="$PWD/.srtctl-venv/bin:$PATH" \\`,
+    `  .srtctl-venv/bin/python -m infx.srt_slurm.synthetic_acceptance job.yaml ${point.framework ?? '<framework>'}`,
+    '```',
+    '',
+    'If that module does not exist at this commit, run `.srtctl-venv/bin/srtctl apply -f job.yaml` after applying the replacements from the warning above by hand. The job log prints the frontend URL once the server is healthy.',
   ].join('\n');
 }
 
@@ -291,7 +311,8 @@ function renderSingleHostRoute(route: SingleHostDeployment, label: string): stri
       ? `The CPU KV-offload buffer reserves about ${route.hostOffloadGb} GB of host RAM (\`cpu_bytes_to_use\`); lower it if the host has less free memory.`
       : null,
     `\`--gpus\` selects GPUs ${route.gpuCount ? Array.from({ length: route.gpuCount }, (_, i) => i).join(',') : ''}; pick free ones (\`nvidia-smi\`). \`--network=host\` serves on port ${route.port}; change \`--port\` if it is taken.`,
-    'Orchestration-only settings from the recorded launch (`DYN_*`, `*NIXL*`, `VLLM_PORT`, `HEAD_NODE_IP`, `--device-ids`) and synthetic acceptance are already removed.',
+    'Orchestration-only settings from the recorded launch (`DYN_*`, `*NIXL*`, `VLLM_PORT`, `HEAD_NODE_IP`, `--device-ids`) are removed, and speculative decoding verifies drafts for real, as InferenceX evals do.',
+    ...route.notes,
     'First startup can take 20+ minutes (weight loading, then kernel compilation and CUDA graph capture); a silent log during that phase is normal.',
   ].filter(Boolean);
   return [
@@ -326,11 +347,12 @@ function renderRoutesSection(
   srtSlurm: SrtSlurmDeployment | null,
   single: SingleHostDeployment | null,
   vars: AgentDeployTemplateVars,
+  point: InferenceData,
 ): string {
   if (!srtSlurm && !single) return '';
   const routes: string[] = [];
   const labels = ['Route A', 'Route B', 'Route C'];
-  if (srtSlurm) routes.push(renderSrtSlurmRoute(srtSlurm, labels[routes.length]));
+  if (srtSlurm) routes.push(renderSrtSlurmRoute(srtSlurm, labels[routes.length], point));
   if (single) routes.push(renderSingleHostRoute(single, labels[routes.length]));
   routes.push(renderNoContainerRoute(single, vars, labels[routes.length]));
   return [
@@ -394,7 +416,7 @@ function renderAgentSteps(
   const workloadSuffix = vars.workload
     ? ` the \`${vars.workload}\` workload`
     : ' the benchmark workload';
-  const step5 = `5. Only to reproduce the benchmark numbers: run${workloadSuffix} at concurrency \`${vars.concurrency}\`, with synthetic acceptance restored if the warning above applies.`;
+  const step5 = `5. Only to reproduce the benchmark numbers: run${workloadSuffix} at concurrency \`${vars.concurrency}\`, keeping the recorded synthetic acceptance if the warning above applies (the recorded launch command and Saved Config Files).`;
 
   return [step1, step2, step3, step4, step5].join('\n');
 }
@@ -494,7 +516,12 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
   const single = vars.deployment_mode.startsWith('Single-node')
     ? buildSingleHostDeployment(payload, vars.container_image, chips)
     : null;
-  const routesSection = renderRoutesSection(buildSrtSlurmDeployment(payload), single, vars);
+  const routesSection = renderRoutesSection(
+    buildSrtSlurmDeployment(payload),
+    single,
+    vars,
+    input.point,
+  );
   const hardwareDisplay =
     vars.hardware && vars.gpu_model && vars.gpu_model !== vars.hardware
       ? `${vars.hardware} (${vars.gpu_model})`

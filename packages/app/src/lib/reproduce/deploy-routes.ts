@@ -9,14 +9,25 @@ import type { ReproducePayload } from './reproduce-payload';
  */
 const ORCHESTRATION_ENV = /^(?:DYN_\w+|HEAD_NODE_IP|VLLM_NIXL_\w+|NIXL_\w+|VLLM_PORT)$/u;
 
-/** SGLang's simulated-acceptance switches; vLLM spells it inside --speculative-config. */
-const SGLANG_SYNTHETIC_ENV = /^SGLANG_SIMULATE_ACC_\w+$/u;
+/**
+ * Synthetic-acceptance switches InferenceX sets for AgentX throughput runs and unsets for
+ * evals, which verify drafts for real (InferenceX `infx/srt_slurm/synthetic_acceptance.py`,
+ * `build_overrides`): SGLang, TRT-LLM, and TileRT read them from the environment.
+ */
+const SYNTHETIC_ENV =
+  /^(?:SGLANG_SIMULATE_ACC_\w+|TLLM_SPEC_DECODE_FORCE_NUM_ACCEPTED_TOKENS|TILERT_SIMULATE_ACC_\w+)$/u;
+
+/** TokenSpeed and ATOM take the simulated acceptance length as an engine flag. */
+const SYNTHETIC_FLAGS = new Set([
+  '--synthetic-acceptance-length',
+  '--spec-decode-acceptance-length',
+]);
 
 /** Flags srtctl adds to pin a worker to its GPU slice; Docker's --gpus does that instead. */
 const ORCHESTRATION_FLAGS = new Set(['--device-ids']);
 
 const SYNTHETIC_PATTERN =
-  /"rejection_sample_method"\s*:\s*"synthetic"|synthetic_acceptance_length|SGLANG_SIMULATE_ACC_/u;
+  /"rejection_sample_method"\s*:\s*"synthetic"|synthetic_acceptance_length|synthetic-acceptance-length|spec-decode-acceptance-length|SGLANG_SIMULATE_ACC_|TLLM_SPEC_DECODE_FORCE_NUM_ACCEPTED_TOKENS|TILERT_SIMULATE_ACC_/u;
 
 const ENV_ASSIGNMENT = /\s+(?=[A-Za-z_]\w*=)/u;
 
@@ -48,6 +59,9 @@ export function detectSyntheticAcceptance(
   const length =
     /"synthetic_acceptance_length"\s*:\s*(?<value>[\d.]+)/u.exec(text)?.groups?.value ??
     /SGLANG_SIMULATE_ACC_LEN=(?<value>[\d.]+)/u.exec(text)?.groups?.value ??
+    /TILERT_SIMULATE_ACC_LEN=(?<value>[\d.]+)/u.exec(text)?.groups?.value ??
+    /--(?:synthetic|spec-decode)-acceptance-length[= ](?<value>[\d.]+)/u.exec(text)?.groups
+      ?.value ??
     null;
   return { length };
 }
@@ -86,7 +100,8 @@ function shellQuote(word: string): string {
   return /^[\w@%+=:,./-]+$/u.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
-function withoutSyntheticSpecConfig(value: string): string {
+/** vLLM: evals swap the synthetic sampler for block verification and drop the fixed length. */
+function realSpecConfig(value: string): string {
   try {
     const parsed = JSON.parse(value) as Record<string, unknown>;
     if (
@@ -96,47 +111,100 @@ function withoutSyntheticSpecConfig(value: string): string {
       return value;
     }
     delete parsed.synthetic_acceptance_length;
-    if (parsed.rejection_sample_method === 'synthetic') delete parsed.rejection_sample_method;
+    parsed.rejection_sample_method = 'block';
     return JSON.stringify(parsed);
   } catch {
     return value;
   }
 }
 
-/** Engine arguments of a recorded worker with orchestration-only flags and synthetic acceptance removed. */
-function cleanEngineWords(command: string): string[] {
+/** Kimi's vLLM parsers stop on unverified drafts, so synthetic Kimi runs launched without them. */
+const KIMI_PARSER_FLAGS = ['--enable-auto-tool-choice', '--tool-call-parser', '--reasoning-parser'];
+
+export interface RealVerification {
+  words: string[];
+  env: string[];
+  /** Settings the synthetic run overrode that the recorded command cannot restore. */
+  notes: string[];
+}
+
+function splitFlag(word: string): [string, string | undefined] {
+  const index = word.indexOf('=');
+  return index > 0 && word.startsWith('--')
+    ? [word.slice(0, index), word.slice(index + 1)]
+    : [word, undefined];
+}
+
+/**
+ * A recorded worker's command and environment with orchestration-only settings removed and
+ * speculative decoding switched to real verification, the way InferenceX runs evals
+ * (`build_overrides` with `EVAL_ONLY=true`).
+ */
+export function toRealVerification(command: string, env: string | null): RealVerification {
   const words = splitShellWords(command);
   const cleaned: string[] = [];
+  const notes: string[] = [];
+  const syntheticTokenSpeed = words.some(
+    (word) => splitFlag(word)[0] === '--synthetic-acceptance-length',
+  );
+  let syntheticVllm = false;
   for (let i = 0; i < words.length; i++) {
-    const word = words[i];
-    const [flag, inline] = word.split(/=(?<rest>.*)/su);
-    if (ORCHESTRATION_FLAGS.has(flag)) {
+    const [flag, inline] = splitFlag(words[i]);
+    if (ORCHESTRATION_FLAGS.has(flag) || SYNTHETIC_FLAGS.has(flag)) {
       if (inline === undefined) i++;
       continue;
     }
     if (flag === '--speculative-config') {
+      const value = inline ?? words[i + 1] ?? '';
+      const real = realSpecConfig(value);
+      syntheticVllm ||= real !== value;
       if (inline === undefined) {
-        cleaned.push(flag, withoutSyntheticSpecConfig(words[i + 1] ?? ''));
+        cleaned.push(flag, real);
         i++;
       } else {
-        cleaned.push(`${flag}=${withoutSyntheticSpecConfig(inline)}`);
+        cleaned.push(`${flag}=${real}`);
       }
       continue;
     }
-    cleaned.push(word);
+    // TokenSpeed synthetic runs force the greedy sampler; evals restore a verifying one.
+    if (syntheticTokenSpeed && flag === '--sampling-backend') {
+      if (inline === undefined) i++;
+      continue;
+    }
+    cleaned.push(words[i]);
   }
-  return cleaned;
-}
-
-function cleanEnv(env: string | null): string[] {
-  if (!env) return [];
-  return env
+  if (syntheticTokenSpeed) {
+    const algorithm = (flagValue(words, '--speculative-algorithm') ?? '').toLowerCase();
+    if (algorithm === 'dflash') {
+      cleaned.push('--sampling-backend', 'triton');
+      if (!cleaned.includes('--enable-speculative-sampling')) {
+        cleaned.push('--enable-speculative-sampling');
+      }
+    } else if (algorithm === 'mtp') {
+      cleaned.push('--sampling-backend', 'flashinfer');
+    } else {
+      notes.push(
+        "TokenSpeed synthetic acceptance replaced the recipe's sampler and verification flags (`--sampling-backend`, `--enable-speculative-sampling`, `--speculative-rejection-sample-method`); take them from the recipe (Route A) before serving.",
+      );
+    }
+  }
+  if (
+    syntheticVllm &&
+    /kimi/iu.test(command) &&
+    !KIMI_PARSER_FLAGS.some((parserFlag) => cleaned.some((word) => word.startsWith(parserFlag)))
+  ) {
+    notes.push(
+      'Kimi synthetic runs launch without `--enable-auto-tool-choice`, `--tool-call-parser`, and `--reasoning-parser`; restore them from the recipe (Route A) for tool calling and reasoning output.',
+    );
+  }
+  const keptEnv = (env ?? '')
     .split(ENV_ASSIGNMENT)
     .filter(Boolean)
     .filter((assignment) => {
       const name = assignment.split('=')[0];
-      return !ORCHESTRATION_ENV.test(name) && !SGLANG_SYNTHETIC_ENV.test(name);
+      return !ORCHESTRATION_ENV.test(name) && !SYNTHETIC_ENV.test(name);
     });
+  return { words: cleaned, env: keptEnv, notes };
 }
 
 function flagValue(words: string[], flag: string): string | null {
@@ -183,6 +251,8 @@ export interface SingleHostDeployment {
   /** Host RAM (GB) the recorded CPU KV-offload buffer reserves, when it does. */
   hostOffloadGb: number | null;
   dockerCommand: string;
+  /** Settings to restore by hand before serving; see `toRealVerification`. */
+  notes: string[];
 }
 
 function workerSteps(steps: LaunchStep[]): LaunchStep[] {
@@ -209,8 +279,7 @@ export function buildSingleHostDeployment(
   if (!rawImage) return null;
   const image = dockerImageReference(rawImage);
 
-  const words = cleanEngineWords(worker.command);
-  const env = cleanEnv(worker.env);
+  const { words, env, notes } = toRealVerification(worker.command, worker.env);
   const port = flagValue(words, '--port') ?? '8000';
   const servedModelName = flagValue(words, '--served-model-name');
   const modelPath = words.find((word, index) => index > 0 && word.startsWith('/')) ?? null;
@@ -240,6 +309,7 @@ export function buildSingleHostDeployment(
     gpuCount,
     hostOffloadGb,
     dockerCommand: lines.join('\n'),
+    notes,
   };
 }
 
