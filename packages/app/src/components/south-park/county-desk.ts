@@ -1,19 +1,21 @@
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { costTierLabel } from '@/components/inference/metric-registry';
 import type {
   CanvasPointLayerElement,
   ScatterPointSnapshot,
 } from '@/lib/d3-chart/layers/canvas-points';
+import { seriesName, tollMetric, type TollMetric } from './chart-ranks';
 import { COUNTY_LINES, recordLine, type CountyLine } from './county-lines';
 import { figure, seconds } from './plot-moments';
 import type { Clip } from './radio';
 
-interface Datum {
+interface Datum extends Partial<Record<TollMetric, { y: number }>> {
   hw: string;
   hwKey: string;
   model: string;
   conc: number;
   tput_per_gpu: number;
   median_ttft: number;
-  tokensPerDollarH?: { y: number };
 }
 type Run = ScatterPointSnapshot<Datum>;
 interface Story {
@@ -45,6 +47,8 @@ function noteEl() {
   e.setAttribute('aria-live', 'polite');
   return e;
 }
+/** The legend's name for the run's series (hardware with its framework). */
+const nameOf = (d: Datum) => seriesName(d.hwKey ?? d.hw, d.model);
 export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
   const tr = (a: string, b: string) => (zh ? b : a);
   const fmt = (v: number, places = 1) =>
@@ -72,8 +76,7 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
   let pinRun: Run | undefined;
   let pinRead: ReturnType<typeof readPanel>;
   let repinAt = 0;
-  let remembered: HTMLElement | null = null,
-    proof: HTMLElement | null = null;
+  let remembered: HTMLElement | null = null;
   const signal = stop.signal;
   function later(fn: () => void, ms: number) {
     const n = window.setTimeout(() => {
@@ -129,10 +132,12 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
       all
         .filter((r) => Number.isFinite(fn(r)) && fn(r) > 0)
         .reduce<Run | undefined>((a, b) => (!a || fn(b) > fn(a) ? b : a), undefined);
+    // The toll is priced at the cost tier the chart is on, as the stock y axis is.
+    const toll = tollMetric(readStockGoals()?.yKey);
     const fast = max((r) => r.datum.tput_per_gpu),
       wide = max((r) => r.datum.conc),
       slow = max((r) => r.datum.median_ttft),
-      fare = max((r) => r.datum.tokensPerDollarH?.y ?? 0);
+      fare = max((r) => r.datum[toll.metric]?.y ?? 0);
     if (kind === 'pin' && fast) {
       const path = current?.querySelector<SVGPathElement>('path.dot-hit-area');
       if (!path) return;
@@ -142,27 +147,29 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
       return;
     }
     if (kind === 'scale' && wide) {
-      const { hw, conc } = wide.datum;
+      const { conc } = wide.datum;
+      const hw = nameOf(wide.datum);
       file({
         tag: 'scale',
         art: 'cartman',
         title: tr('Cartman’s batch scale', '卡特曼的批次秤'),
         detail: tr(
-          `${hw.toUpperCase()} • ${conc} simultaneous requests. That’s the batch, not his weight.`,
-          `${hw.toUpperCase()} · ${conc} 个并发请求。那是批次，不是体重。`,
+          `${hw} • ${conc} simultaneous requests. That’s the batch, not his weight.`,
+          `${hw} · ${conc} 个并发请求。那是批次，不是体重。`,
         ),
         line: 'scale',
       });
     }
     if (kind === 'toll' && fare) {
-      const rate = fare.datum.tokensPerDollarH!.y;
+      const rate = fare.datum[toll.metric]!.y;
+      const tier = costTierLabel(toll.tier, zh ? 'zh' : 'en');
       file({
         tag: 'toll',
         art: 'chef-dad',
         title: tr('Stark’s Pond • toll receipt', '斯塔克池塘 · 过路费收据'),
         detail: tr(
-          `${fare.datum.hw.toUpperCase()} • ${fmt(rate, 0)} tok/$ × $3.50 = ${fmt(rate * 3.5, 0)} tokens for Nessie.`,
-          `${fare.datum.hw.toUpperCase()} · ${fmt(rate, 0)} 词元/美元 × 3.50 美元 = 尼斯湖水怪的 ${fmt(rate * 3.5, 0)} 个词元。`,
+          `${nameOf(fare.datum)} • ${fmt(rate, 0)} tok/$ (${tier}) × $3.50 = ${fmt(rate * 3.5, 0)} tokens for Nessie.`,
+          `${nameOf(fare.datum)} · ${fmt(rate, 0)} 词元/美元（${tier}）× 3.50 美元 = 尼斯湖水怪的 ${fmt(rate * 3.5, 0)} 个词元。`,
         ),
         line: 'toll',
       });
@@ -173,8 +180,8 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
         art: 'gnome-plan',
         title: tr('Underpants Gnomes • quarterly filing', '内裤侏儒 · 季度申报'),
         detail: tr(
-          `① Collect ${fmt(all.length, 0)} plotted samples. ② ? ③ ${fast.datum.hw.toUpperCase()}: ${figure(fast.datum.tput_per_gpu)} tok/s/GPU. Profit?`,
-          `① 收集 ${fmt(all.length, 0)} 个图中样本。② ？ ③ ${fast.datum.hw.toUpperCase()}：${figure(fast.datum.tput_per_gpu)} 词元/秒/GPU。盈利？`,
+          `① Collect ${fmt(all.length, 0)} plotted samples. ② ? ③ ${nameOf(fast.datum)}: ${figure(fast.datum.tput_per_gpu)} tok/s/GPU. Profit?`,
+          `① 收集 ${fmt(all.length, 0)} 个图中样本。② ？ ③ ${nameOf(fast.datum)}：${figure(fast.datum.tput_per_gpu)} 词元/秒/GPU。盈利？`,
         ),
         line: 'lesson',
       });
@@ -185,8 +192,8 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
         art: 'thumper',
         title: tr('Aspen • black-diamond queue', '阿斯彭 · 黑钻队列'),
         detail: tr(
-          `Pizza when you should prefill? ${slow.datum.hw.toUpperCase()} has a ${seconds(slow.datum.median_ttft)} s median wait for its first token. You’re gonna have a bad time.`,
-          `该预填时却犁式刹车？${slow.datum.hw.toUpperCase()} 首词元延迟中位数 ${seconds(slow.datum.median_ttft)} s。你要倒霉了。`,
+          `Pizza when you should prefill? ${nameOf(slow.datum)} has a ${seconds(slow.datum.median_ttft)} s median wait for its first token. You’re gonna have a bad time.`,
+          `该预填时却犁式刹车？${nameOf(slow.datum)} 首词元延迟中位数 ${seconds(slow.datum.median_ttft)} s。你要倒霉了。`,
         ),
       });
     }
@@ -226,8 +233,8 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
     ) {
       const pct = ((now.value - was.value) / was.value) * 100;
       const sign = `${pct >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(Math.abs(pct) < 10 ? 1 : 0)}%`;
-      const to = `${near.datum.hw}`.toUpperCase(),
-        from = `${before.datum.hw}`.toUpperCase();
+      const to = nameOf(near.datum),
+        from = nameOf(before.datum);
       // The panel's own first metric and run name; the change is between the two pinned values it printed.
       file({
         tag: 'forecast',
@@ -275,8 +282,8 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
       art: 'berries',
       title: tr('Transfer redeemed • Member Berries', '换乘票已兑付 · 回忆莓'),
       detail: tr(
-        `’Member ${d.model}? ’Member ${d.hw.toUpperCase()} serving ${figure(d.tput_per_gpu)} tok/s/GPU? Yeah, I ’member.`,
-        `记得 ${d.model} 吗？记得 ${d.hw.toUpperCase()} 跑到每 GPU 每秒 ${figure(d.tput_per_gpu)} 词元吗？记得呀。`,
+        `’Member ${d.model}? ’Member ${nameOf(d)} serving ${figure(d.tput_per_gpu)} tok/s/GPU? Yeah, I ’member.`,
+        `记得 ${d.model} 吗？记得 ${nameOf(d)} 跑到每 GPU 每秒 ${figure(d.tput_per_gpu)} 词元吗？记得呀。`,
       ),
     });
   }
@@ -339,8 +346,6 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
     note = noteEl();
     band.append(strip, note);
     h.after(band);
-    el.dataset.spDesk = '';
-    if (h.parentElement) h.parentElement.dataset.spDesk = '';
     desk = band;
     visible.observe(band);
   }
@@ -362,17 +367,10 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
       [...doc.querySelectorAll<HTMLElement>(chart)].find(
         (n) => !n.closest('[id$="-export"]') && n.querySelector('.canvas-point-layer'),
       ) ?? null;
-    for (const other of doc.querySelectorAll<HTMLElement>(chart))
-      if (other !== el && !other.closest('[id$="-export"]')) other.dataset.spNodesk = '';
-    if (el) delete el.dataset.spNodesk;
     if (current !== el || !desk?.isConnected) {
       if (desk) {
         visible.unobserve(desk);
         desk.remove();
-        current
-          ?.querySelectorAll<HTMLElement>('[data-sp-desk]')
-          .forEach((n) => delete n.dataset.spDesk);
-        if (current) delete current.dataset.spDesk;
       }
       current = el;
       desk = null;
@@ -458,23 +456,6 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
         desk.getBoundingClientRect().bottom > 60
       )
         claim();
-    }
-    if (
-      !proof &&
-      new URLSearchParams(location.search).get('sp_plate') === 'loading' &&
-      (el || gone)
-    ) {
-      proof = make('section', 'sp-loading-proof no-export');
-      proof.dataset.spLoadingProof = '';
-      const sample = make('div', 'sp-bus-loading');
-      sample.dataset.slot = 'skeleton';
-      const label = make(
-        'b',
-        undefined,
-        tr('Loading plate • held for inspection', '加载版画 · 暂停展示'),
-      );
-      proof.append(sample, label);
-      (el || gone)?.before(proof);
     }
   }
   function schedule() {
@@ -575,7 +556,7 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
           const m = new Map<string, { hw: string; n: number }>();
           for (const r of reads()) {
             const k = String(r.datum.hwKey ?? r.datum.hw);
-            const row = m.get(k) ?? { hw: r.datum.hw.toUpperCase(), n: 0 };
+            const row = m.get(k) ?? { hw: nameOf(r.datum), n: 0 };
             row.n++;
             m.set(k, row);
           }
@@ -665,8 +646,6 @@ export function mountCountyDesk(zh: boolean, voice: (clip: Clip) => void) {
     timers.forEach(clearTimeout);
     cancelAnimationFrame(frame);
     desk?.remove();
-    doc.querySelectorAll<HTMLElement>('[data-sp-desk]').forEach((n) => delete n.dataset.spDesk);
-    proof?.remove();
     doc.querySelectorAll('.sp-wire-note').forEach((n) => n.remove());
     live.clear();
   };

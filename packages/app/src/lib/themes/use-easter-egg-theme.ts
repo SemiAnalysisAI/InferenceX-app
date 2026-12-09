@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore } from 'react';
 import { isEmbedPathname } from '../embed/embed-route';
-import { APP_THEMES } from './themes';
 
 export type EasterEggTheme =
   | 'minecraft'
@@ -16,9 +15,19 @@ export type EasterEggTheme =
   | 'ghibli'
   | 'simpsons'
   | 'south-park';
-const themes = APP_THEMES.filter(
-  (theme) => theme !== 'light' && theme !== 'dark',
-) as EasterEggTheme[];
+const themes: EasterEggTheme[] = [
+  'minecraft',
+  'csgo',
+  'gta',
+  'doom',
+  'halo',
+  'orange-chicken',
+  'excalidraw',
+  'lego',
+  'ghibli',
+  'simpsons',
+  'south-park',
+];
 const listeners = new Set<() => void>();
 let observer: MutationObserver | undefined;
 

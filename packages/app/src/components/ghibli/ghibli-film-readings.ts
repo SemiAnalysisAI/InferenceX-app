@@ -2,7 +2,9 @@ import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-point
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 import { asset } from './ghibli-prefs';
 import { selectedRun } from './ghibli-selected-runs';
-import { panelNumber, filmRunLabel } from './ghibli-reading-labels';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+import { filmRunLabel, yMetricKey } from './ghibli-reading-labels';
+import { bestRun, chartGoals, frontierRuns } from './ghibli-goals';
 
 export const screenings = [
   'kamaji',
@@ -93,7 +95,7 @@ export class FilmReadings {
     if (!card) return;
     const avoid = [
       ...document.querySelectorAll<HTMLElement>(
-        '.ghibli-toast.is-visible,.ghibli-ponyo-ham,.ghibli-carrier-ticket,.ghibli-zoom-reading,.ghibli-sky-controls,[data-testid="point-details-panel"],[data-testid$="-nudge"]',
+        '.ghibli-toast.is-visible,.ghibli-ponyo-ham,.ghibli-carrier-ticket,.ghibli-zoom-reading,[data-testid="point-details-panel"],[data-testid$="-nudge"]',
       ),
     ]
       .map((e) => e.getBoundingClientRect())
@@ -206,7 +208,10 @@ export class FilmReadings {
       svg.querySelector<CanvasPointLayerElement>('.canvas-point-layer')?.scatterPoints?.() ?? []
     )
       .filter((p) => selectedRun(p, b))
-      .map((p) => ({ ...p, d: p.datum as Run }))
+      .map((p) => {
+        const d = p.datum as Run;
+        return { ...p, datum: d, d };
+      })
       .filter((p) => Number.isFinite(p.d.x) && Number.isFinite(p.d.y));
     if (points.length === 0) {
       this.card?.remove();
@@ -215,8 +220,12 @@ export class FilmReadings {
       return;
     }
     if (this.until === Infinity) this.until = performance.now() + 20000;
-    const zh = document.documentElement.lang.startsWith('zh'),
-      fmt = panelNumber;
+    const zh = document.documentElement.lang.startsWith('zh');
+    // Y readings print as the pinned panel prints the metric. Seconds, slopes and x runs use
+    // the same printer without the metric.
+    const yKey = yMetricKey();
+    const fmt = (n: number) => formatHoverValue(n, yKey);
+    const goals = chartGoals(svg);
     const run = (p: (typeof points)[number]) =>
       filmRunLabel(p.d.hwKey, p.d.precision, p.d.conc, zh);
     const axis = svg.querySelector('.y-axis-label')?.textContent?.trim() ?? 'Y';
@@ -252,7 +261,7 @@ export class FilmReadings {
         return;
       }
       chosen = sorted.slice(0, 1);
-      line = `${zh ? '最高 P99 首词延迟' : 'Highest P99 TTFT'}: ${fmt(chosen[0].d.p99_ttft)} s`;
+      line = `${zh ? '最高 P99 首词延迟' : 'Highest P99 TTFT'}: ${formatHoverValue(chosen[0].d.p99_ttft)} s`;
       tokens = [run(chosen[0])];
     } else if (k === 'herontower') {
       chosen = [...groups.values()].map((g) => g[0]);
@@ -261,26 +270,24 @@ export class FilmReadings {
         : `One block per visible hardware/precision series: ${chosen.length}`;
       tokens = [...groups.keys()].map((_, i) => String(i + 1));
     } else if (k === 'goldoffer') {
-      const winner = [...points].sort((a, c) => c.d.y - a.d.y || a.d.x - c.d.x)[0];
+      const winner = goals && bestRun(points, goals);
+      if (!goals || !winner) {
+        this.clear();
+        return;
+      }
       const legend =
         svg.closest('[data-slot="card"]')?.querySelector('[data-testid="chart-legend"]') ??
         document.querySelector('[data-testid="chart-legend"]');
       const hidden = legend?.querySelectorAll('input[type=checkbox]:not(:checked)').length ?? 0;
       chosen = [winner];
-      line = `${zh ? '黄金献给最高点' : 'Gold for the highest point'} · ${axis}: ${fmt(winner.d.y)}`;
+      line = `${zh ? (goals.maximizeY ? '黄金献给最高点' : '黄金献给最低点') : goals.maximizeY ? 'Gold for the highest point' : 'Gold for the lowest point'} · ${axis}: ${fmt(winner.d.y)}`;
       tokens = [run(winner), zh ? `隐藏系列 ${hidden}` : `Hidden series: ${hidden}`];
     } else if (k === 'forestwalk') {
-      // Northeast envelope, sorted by X. Neither equal-X losers nor equal-Y points are efficient.
-      const ordered = [...points].sort((a, c) => c.d.x - a.d.x || c.d.y - a.d.y);
-      let high = -Infinity;
-      const front = ordered
-        .filter((p, i) => {
-          if (i && p.d.x === ordered[i - 1].d.x) return false;
-          if (p.d.y <= high) return false;
-          high = p.d.y;
-          return true;
-        })
-        .toReversed();
+      const front = goals ? frontierRuns(points, goals) : [];
+      if (front.length === 0) {
+        this.clear();
+        return;
+      }
       const closest = front.reduce(
         (best, p) =>
           Math.hypot(p.clientX - this.pointer.x, p.clientY - this.pointer.y) <
@@ -292,8 +299,8 @@ export class FilmReadings {
       const i = front.indexOf(closest);
       chosen = front.slice(Math.max(0, i - 3), i + 1);
       line = zh
-        ? `双轴向大方向的非支配点 · 第 ${i + 1} / ${front.length} 步`
-        : `Nondominated toward higher X and Y · step ${i + 1} of ${front.length}`;
+        ? `帕累托前沿上的非支配点 · 第 ${i + 1} / ${front.length} 步`
+        : `Nondominated on the Pareto frontier · step ${i + 1} of ${front.length}`;
       tokens = [run(closest), `${axis}: ${fmt(closest.d.y)}`];
     } else if (k === 'cookfire') {
       chosen = this.pins
@@ -337,10 +344,10 @@ export class FilmReadings {
       const slope = (chosen[1].d.y - chosen[0].d.y) / (chosen[1].d.x - chosen[0].d.x);
       const yu = unit(axis, 'Δy'),
         xu = unit(svg.querySelector('.x-axis-label')?.textContent, 'Δx');
-      line = `${zh ? '同系列最陡波段（有符号斜率）' : 'Steepest same-series wave (signed slope)'}: ${fmt(slope)} (${yu})/(${xu})`;
+      line = `${zh ? '同系列最陡波段（有符号斜率）' : 'Steepest same-series wave (signed slope)'}: ${formatHoverValue(slope)} (${yu})/(${xu})`;
       tokens = [
         `${run(chosen[0])} → ${chosen[1].d.conc}`,
-        `${zh ? '上升量' : 'Rise'} ${fmt(chosen[1].d.y - chosen[0].d.y)} ${yu} · ${zh ? '横向位移' : 'Run'} ${fmt(chosen[1].d.x - chosen[0].d.x)} ${xu}`,
+        `${zh ? '上升量' : 'Rise'} ${fmt(chosen[1].d.y - chosen[0].d.y)} ${yu} · ${zh ? '横向位移' : 'Run'} ${formatHoverValue(chosen[1].d.x - chosen[0].d.x)} ${xu}`,
       ];
     }
     const sig = JSON.stringify([

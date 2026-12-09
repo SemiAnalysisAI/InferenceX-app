@@ -2,7 +2,7 @@ import type { AggDataEntry } from '@/components/inference/types';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import type { PlotBounds } from '@/lib/d3-chart/plot-bounds';
 
-import { panelNumber } from './ghibli-reading-labels';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { selectedRun } from './ghibli-selected-runs';
 
 export type FlightReading = ReturnType<typeof flightReading>;
@@ -10,13 +10,14 @@ export type FlightReading = ReturnType<typeof flightReading>;
 const finite = (v: number | undefined) =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
 const clamp = (v: number, l: number, r: number) => Math.max(l, Math.min(v, r));
-export function flightReading(d: Partial<AggDataEntry>) {
+/** The pinned run's story numbers. `key` is the stock point key, unique per plotted run. */
+export function flightReading(d: Partial<AggDataEntry>, key: string) {
   return {
     median: finite(d.median_ttft),
     tail: finite(d.p99_ttft),
     energy: d.power_valid === 0 ? null : finite(d.joules_per_output_token),
     workload: d.model && d.isl && d.osl ? `${d.model}/${d.isl}/${d.osl}` : null,
-    run: `${d.hwKey ?? ''} ${d.precision ?? ''} · ${d.conc ?? ''}`,
+    run: key,
     conc: d.conc,
   };
 }
@@ -67,13 +68,7 @@ export class PorcoDock {
       ?.querySelector<CanvasPointLayerElement>('.canvas-point-layer')
       ?.scatterPoints?.();
     const find = (r: FlightReading | null) =>
-      r &&
-      bounds &&
-      points?.find((p) => {
-        if (!selectedRun(p, bounds, 0)) return false;
-        const d = flightReading(p.datum as Partial<AggDataEntry>);
-        return d.run === r.run && d.workload === r.workload;
-      });
+      r && bounds && points?.find((p) => p.key === r.run && selectedRun(p, bounds, 0));
     const a = find(this.now),
       b = find(this.prior),
       now = this.now,
@@ -364,7 +359,13 @@ export class PorcoDock {
       }
     };
     if (now.median && now.tail) {
-      badge('wind', ax, ay, `${panelNumber(now.median)} / ${panelNumber(now.tail)} s`, '#347e7c');
+      badge(
+        'wind',
+        ax,
+        ay,
+        `${formatHoverValue(now.median)} / ${formatHoverValue(now.tail)} s`,
+        '#347e7c',
+      );
       badge(
         'violin',
         ax,
@@ -389,7 +390,7 @@ export class PorcoDock {
         'ruler',
         (ax + bx) / 2,
         (ay + by) / 2,
-        `Δ ${delta < 0 ? '−' : delta > 0 ? '+' : ''}${panelNumber(Math.abs(delta))} s`,
+        `Δ ${delta < 0 ? '−' : delta > 0 ? '+' : ''}${formatHoverValue(Math.abs(delta))} s`,
         '#ab5740',
       );
     }
@@ -433,7 +434,7 @@ export function runStories(host: HTMLElement, now: FlightReading, prior: FlightR
     return caption;
   };
   if (now.median !== null && now.tail !== null) {
-    const values = `P50 ${panelNumber(now.median)} s · P99 ${panelNumber(now.tail)} s`;
+    const values = `P50 ${formatHoverValue(now.median)} s · P99 ${formatHoverValue(now.tail)} s`;
     const wind = add(
       'wind',
       zh ? '娜乌西卡的风之谷测风旗' : 'Nausicaä reads the Valley winds',
@@ -469,7 +470,7 @@ export function runStories(host: HTMLElement, now: FlightReading, prior: FlightR
     const ruler = add(
       'ruler',
       zh ? '阿莉埃蒂借来的一毫秒' : 'Arrietty borrows a millisecond',
-      `${panelNumber(prior.median)} → ${panelNumber(now.median)} s · Δ ${delta < 0 ? '−' : delta > 0 ? '+' : ''}${panelNumber(Math.abs(delta))} s`,
+      `${formatHoverValue(prior.median)} → ${formatHoverValue(now.median)} s · Δ ${delta < 0 ? '−' : delta > 0 ? '+' : ''}${formatHoverValue(Math.abs(delta))} s`,
     );
     const tape = document.createElement('span'),
       marker = document.createElement('i');

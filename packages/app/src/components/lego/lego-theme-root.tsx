@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
@@ -107,19 +107,26 @@ function useSplash(lines: readonly string[]): string {
   return lines[index % lines.length];
 }
 
-function usePieceCount(pathname: string | null): number {
+/** The piece count on the box. It rescans the page only while the box is on screen. */
+function usePieceCount(pathname: string | null, box: RefObject<HTMLElement | null>): number {
   const [pieces, setPieces] = useState(0);
   useEffect(() => {
     const update = () => {
       if (!document.hidden) setPieces(countLegoPieces());
     };
     const first = window.setTimeout(update, 800);
-    const id = window.setInterval(update, 2500);
+    let id: number | undefined;
+    const seen = new IntersectionObserver(([entry]) => {
+      window.clearInterval(id);
+      id = entry?.isIntersecting ? window.setInterval(update, 2500) : undefined;
+    });
+    if (box.current) seen.observe(box.current);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(id);
+      seen.disconnect();
     };
-  }, [pathname]);
+  }, [pathname, box]);
   return pieces;
 }
 
@@ -174,7 +181,8 @@ function LegoBanner({
   const state = useLegoState();
   const shownMat = isNight(useDarkScheme(), state) ? 'space' : state.mat;
   const splash = useSplash(strings.splash);
-  const pieces = usePieceCount(pathname);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const pieces = usePieceCount(pathname, boxRef);
   const [gameOpen, setGameOpen] = useState(false);
   // Any route change, browser Back included, puts the game away.
   useEffect(() => {
@@ -213,6 +221,7 @@ function LegoBanner({
 
   return (
     <div
+      ref={boxRef}
       className="container mx-auto px-4 lg:px-8"
       data-testid="lego-theme-banner"
       data-lego-compact={compact ? 'true' : 'false'}
