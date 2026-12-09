@@ -1290,7 +1290,8 @@ export default function ChartDisplay({
                 roleRows(unplottedRows.officialRows),
                 roleRows(unplottedRows.overlayRows),
                 selectedYAxisMetric,
-                powerCompare,
+                // GPU and date comparisons draw no compare lines (`GPUGraph` gets base points only).
+                isGpuComparison ? 'none' : powerCompare,
                 (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
               );
             const footerNotices =

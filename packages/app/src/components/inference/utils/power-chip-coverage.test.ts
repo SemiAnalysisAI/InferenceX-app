@@ -62,7 +62,7 @@ describe('unplottedModeledPower', () => {
     ]);
   });
 
-  it('reports a GPU point drawn under Count: All as missing lines, not as an undrawn point', () => {
+  it('reports a GPU point drawn under Boundary: All as missing lines, not as an undrawn point', () => {
     const rows = [point('rtx6000pro_vllm', unsupported('hardware'))];
     const note = (yMetric: string, compare: 'none' | 'boundaries') =>
       unplottedModeledPower(rows, [], yMetric, compare, () => 0);

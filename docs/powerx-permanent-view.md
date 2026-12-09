@@ -189,15 +189,17 @@ link still opens that view for locked visitors.
   `model-domain`) leaves no modeled watt figure, so there is no honest y position for a hollow
   marker. Instead the chart notices carry `UnplottedPowerNote`, built by `unplottedModeledPower`
   in `power-chip-coverage.ts` from the table's rows (same chip, precision, quick-filter,
-  overlay-visibility and GPU Role scope): a count, then one line per reason (the table's Estimate status
-  labels) naming each chip with its point count; `?unofficialrun=` chips carry their run's
-  legend color. The wording follows what is on the plot:
+  overlay-visibility and GPU Role scope): a count, then one line per reason (the table's
+  All-in Estimate Status labels) naming each chip with its point count; `?unofficialrun=`
+  chips carry their run's legend color. The wording follows what is on the plot:
   - On the IT or Facility boundary (Boundary: IT or Facility) the points are not drawn at all
-    ("Not drawn: N points …"), and "Show in table" opens the table, whose Estimate status
-    column gives the reason per row.
+    ("Not drawn: N points …"), and "Show in table" opens the table, whose All-in Estimate
+    Status column gives the reason per row.
   - Under Boundary: All the points are drawn on the GPU line and only their IT and Facility lines
     are missing ("No IT (no PUE) or Facility line for N points …"). That table lists GPU rows
     without the status column, so the note has no table link.
+  - GPU and date comparisons draw no compare lines, so there the note only names points an
+    IT or Facility chart leaves out.
   - Embeds (`minimalChrome`) hide the Chart/Table toggle, so the note has no table link there
     either. The Breakdown view draws no scatter and keeps only its own "no system model" note.
   - The note is presentation only and adds no API selector or field: the views API returns

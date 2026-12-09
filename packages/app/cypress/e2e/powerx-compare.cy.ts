@@ -236,7 +236,7 @@ describe('AgentX All in Measured chart and table', () => {
         }
       });
       cy.document().then((doc) => expect(doc.documentElement.scrollWidth).to.be.at.most(width));
-      // Count: All draws GB200 on its GPU line; only its IT and Facility lines are missing.
+      // Boundary: All draws GB200 on its GPU line; only its IT and Facility lines are missing.
       cy.visit(chartUrl({ i_metric: 'y_measuredAvgPower', i_pcompare: 'boundaries' }));
       cy.get('[data-testid="unplotted-power-note"]')
         .first()
