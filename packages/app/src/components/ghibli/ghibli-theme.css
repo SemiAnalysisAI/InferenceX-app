@@ -113,6 +113,8 @@
 /* Stock text keeps its first-paint metrics. The rounded and illustrated faces
    belong to the film controls, scenes, receipts and game. */
 .ghibli body {
+  --ghibli-stock-text: system-ui;
+  --font-dm-sans: var(--ghibli-stock-text);
   --ghibli-chart-heading-face: var(--ghibli-stock-text);
   --ghibli-rounded:
     'GhibliRounded', 'Hiragino Maru Gothic ProN', 'PingFang SC', 'Microsoft YaHei',
@@ -131,7 +133,6 @@
     [data-testid^='ghibli-'],
     .ghibli-scene,
     .ghibli-boiler,
-    .ghibli-sky-controls,
     .ghibli-pin-card,
     .ghibli-story-captions
   ) {
@@ -152,6 +153,139 @@
 
 .ghibli .autumn-leaves {
   display: none;
+}
+
+/* ---- page layout ----------------------------------------------------------------------- */
+
+/* The painted platform under the header holds the film banner. It arrives with this file, so
+   the page shifts once when the theme loads. */
+.ghibli:not([data-inferencex-embed]) body {
+  --ghibli-platform: 19rem;
+  --ghibli-platform-sky:
+    radial-gradient(ellipse 58% 27% at 85% 112%, #345e52 96%, transparent 97%),
+    radial-gradient(ellipse 76% 26% at 24% 102%, #557e68 96%, transparent 97%),
+    radial-gradient(ellipse 63% 28% at 78% 98%, #87a183 96%, transparent 97%),
+    radial-gradient(ellipse 5.8rem 1rem at 59% 29%, #fff6dd 72%, transparent 76%),
+    radial-gradient(ellipse 2.8rem 1.4rem at 57% 28%, #fff6dd 72%, transparent 76%),
+    radial-gradient(circle 1.35rem at 84% 18%, #fbe4a0 92%, transparent 96%),
+    linear-gradient(#74aabb, #badcda 62%, #e6e7c4);
+}
+.ghibli
+  body
+  > header:has(> div > div > nav > a[data-testid='nav-link-home'][aria-current='page'])
+  ~ [data-testid='ghibli-theme-banner'] {
+  --ghibli-platform: 26.5rem;
+}
+.ghibli:not([data-inferencex-embed]) body > [data-testid='ghibli-theme-banner'] {
+  position: relative;
+  display: flow-root;
+  height: var(--ghibli-platform);
+  min-height: 0;
+  flex: none;
+  z-index: 1;
+}
+.ghibli body > [data-testid='ghibli-theme-banner'] > section {
+  box-sizing: border-box;
+  height: calc(var(--ghibli-platform) - 16px);
+  min-height: 0;
+  overflow: visible;
+}
+@media (min-width: 1400px) {
+  .ghibli:not([data-inferencex-embed]) body {
+    --ghibli-platform: 12.5rem;
+  }
+}
+@media (max-width: 639px) {
+  .ghibli:not([data-inferencex-embed]) body {
+    --ghibli-platform: calc(25rem + clamp(8rem, 36vw, 11rem) + max(0px, 390px - 100vw));
+  }
+  .ghibli
+    body
+    > header:has(> div > div > nav > a[data-testid='nav-link-home'][aria-current='page'])
+    ~ [data-testid='ghibli-theme-banner'] {
+    --ghibli-platform: calc(31rem + clamp(8rem, 36vw, 11rem) + max(0px, 390px - 100vw));
+  }
+}
+.ghibli [data-testid='inferencex-wordmark'] {
+  box-sizing: border-box;
+  min-inline-size: 7.75rem;
+  min-block-size: 2.125rem;
+  white-space: nowrap;
+}
+.ghibli [data-testid='unofficial-domain-notice'] {
+  font-family: system-ui, sans-serif;
+}
+@media (max-width: 379px) {
+  .ghibli [data-testid='inference-chart-display'] h2.text-xl {
+    font-family: var(--ghibli-chart-heading-face, system-ui), sans-serif;
+  }
+}
+/* The two-column landing card centers the copy against the neighboring ledger.
+   Anchor its first baseline instead, so loading a face does not recenter the heading. */
+@media (min-width: 1024px) and (max-width: 1060px) {
+  .ghibli [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+    justify-content: flex-start;
+    padding-block: calc(var(--spacing) * 10 + 7px) calc(var(--spacing) * 10 - 7px);
+  }
+}
+/* Room under each plot for the film reading card. Exported images leave it out. */
+.ghibli div:has(> svg[data-testid='d3-chart-svg']) {
+  margin-block-end: 88px;
+}
+@media (max-width: 639px) {
+  .ghibli div:has(> svg[data-testid='d3-chart-svg']) {
+    margin-block-end: 112px;
+  }
+}
+.ghibli [id$='-export'] div:has(> svg[data-testid='d3-chart-svg']) {
+  margin-block-end: 0;
+}
+.ghibli [data-testid='launch-banner'] p:first-child .align-middle {
+  vertical-align: top;
+}
+.ghibli [data-testid='header-brand'] {
+  inline-size: 9.25rem;
+}
+.ghibli [data-testid='language-toggle'] {
+  inline-size: 2.75rem;
+}
+@media (min-width: 640px) {
+  .ghibli [data-testid='header-brand'] {
+    inline-size: 17.5rem;
+  }
+  .ghibli [data-testid='header-star-button'] {
+    inline-size: 8rem;
+    justify-content: center;
+  }
+}
+@media (min-width: 1024px) {
+  .ghibli [data-testid='header-brand'] {
+    inline-size: 19rem;
+  }
+}
+@media (min-width: 640px) and (max-width: 729px) {
+  .ghibli [data-testid='header'] > div:first-child {
+    padding-inline: 8px;
+  }
+  .ghibli [data-testid='header'] > div:first-child > div:first-child {
+    column-gap: 4px;
+  }
+}
+@media (max-width: 374px) {
+  .ghibli [data-testid='header'] > div:first-child {
+    padding-inline: 4px;
+  }
+  .ghibli [data-testid='header'] > div:first-child > div:first-child {
+    column-gap: 2px;
+  }
+  .ghibli [data-testid='header-brand'] {
+    inline-size: 7.75rem;
+  }
+  .ghibli header[data-testid='header'] [data-testid='header-brand']::after {
+    position: absolute;
+    top: 100%;
+    right: 0;
+  }
 }
 
 /* ---- header and navigation --------------------------------------------------------------- */
@@ -2648,10 +2782,10 @@ html.ghibli {
   }
 }
 
-html[data-inferencex-embed] [data-testid='ghibli-theme-banner'],
-html[data-inferencex-embed] .ghibli-sky,
-html[data-inferencex-embed] .ghibli-scene,
-html[data-inferencex-embed] .ghibli-footer-sea {
+.ghibli[data-inferencex-embed] [data-testid='ghibli-theme-banner'],
+.ghibli[data-inferencex-embed] .ghibli-sky,
+.ghibli[data-inferencex-embed] .ghibli-scene,
+.ghibli[data-inferencex-embed] .ghibli-footer-sea {
   display: none;
 }
 
@@ -2729,7 +2863,7 @@ html[data-inferencex-embed] .ghibli-footer-sea {
   }
 }
 
-html[data-inferencex-embed] .ghibli-train-card {
+.ghibli[data-inferencex-embed] .ghibli-train-card {
   display: none;
 }
 
@@ -3209,9 +3343,7 @@ html[data-inferencex-embed] .ghibli-train-card {
 
 /* Painted loading state: the stock skeleton becomes a paper wash with soot sprites carrying
    konpeito across it (a background image, so the skeleton keeps its own box). */
-/* Real skeleton and the held one (?ghibli_hold=loading) share the painting. */
-.ghibli [data-slot='skeleton'].h-\[600px\],
-.ghibli .ghibli-hold-skeleton {
+.ghibli [data-slot='skeleton'].h-\[600px\] {
   background-color: #f6ecd6;
   background-image:
     url('/decorative/ghibli/sprites/soot-konpeito.webp'),
@@ -3451,30 +3583,6 @@ html[data-inferencex-embed] .ghibli-train-card {
   margin: 0 auto 2px;
 }
 
-.ghibli .ghibli-hold-skeleton {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  border-radius: 12px;
-}
-
-.ghibli .ghibli-hold-caption {
-  margin: 48px 0 0;
-  color: #6b4a2a;
-  font-family: var(--ghibli-display);
-  font-size: 0.875rem;
-}
-
-.ghibli .ghibli-hold-caption .ghibli-loading-carrier {
-  display: inline-block;
-  width: 52px;
-  height: 52px;
-  margin-inline-end: 10px;
-  object-fit: contain;
-  vertical-align: middle;
-  pointer-events: none;
-}
-
 .ghibli .ghibli-boiler-keeper {
   display: inline-block;
   box-sizing: border-box;
@@ -3506,11 +3614,6 @@ html[data-inferencex-embed] .ghibli-train-card {
   min-width: 48px;
   min-height: 48px;
   object-fit: cover;
-}
-
-html[data-ghibli-hold='loading'] [data-testid='d3-chart-svg'],
-html[data-ghibli-hold='loading'] [data-slot='card'] canvas {
-  visibility: hidden;
 }
 
 /* ---- The on-chart cast --------------------------------------------------------------- */
@@ -4192,10 +4295,11 @@ html[data-ghibli-hold='loading'] [data-slot='card'] canvas {
   opacity: var(--ghibli-soot-ink);
 }
 
-/* A real, reserved strip of sky: the actors share a horizon, not a data layer. */
+/* A strip of sky between the header and the page. The actors share a horizon, not a data
+   layer. It scrolls with the page instead of riding in the sticky header. */
 .ghibli .ghibli-horizon {
-  position: absolute;
-  inset: auto 0 0;
+  position: relative;
+  flex: none;
   height: 134px;
   overflow: clip;
   isolation: isolate;
@@ -4229,17 +4333,6 @@ html[data-ghibli-hold='loading'] [data-slot='card'] canvas {
   left: 6px;
   max-width: calc(100% - 68px);
 }
-.ghibli .ghibli-cast-refuge {
-  position: absolute;
-  top: 0;
-  right: 8px;
-  display: flex;
-  align-items: flex-end;
-  pointer-events: none;
-}
-.ghibli .ghibli-cast-refuge img {
-  object-fit: contain;
-}
 .ghibli [data-testid='chart-instructions'] {
   color: #435044;
   opacity: 1;
@@ -4258,53 +4351,6 @@ html[data-ghibli-hold='loading'] [data-slot='card'] canvas {
   bottom: 0;
   right: 12%;
   transition-duration: 0.3s;
-}
-.ghibli .ghibli-sky-controls {
-  display: none;
-}
-.ghibli .ghibli-horizon-controls {
-  display: none;
-}
-@media (min-width: 640px) {
-  .ghibli .ghibli-horizon .ghibli-rail-keeper {
-    right: calc(max(1rem, (100% - 92rem) / 2) + 100px);
-  }
-  .ghibli .ghibli-horizon-controls {
-    position: absolute;
-    bottom: 4px;
-    right: max(1rem, calc((100% - 92rem) / 2));
-    display: flex;
-    z-index: 4;
-    border-radius: 999px;
-    color: #29372f;
-    background: #fff8e5;
-  }
-}
-@media (max-width: 639px) {
-  .ghibli .ghibli-sky-controls {
-    position: absolute;
-    bottom: 4px;
-    right: 4px;
-    z-index: 2;
-    display: flex;
-    border: 1px solid #8f8467;
-    border-radius: 999px;
-    background: #fff8e5;
-    color: #29372f;
-  }
-  .ghibli .ghibli-sky-controls [data-testid='ghibli-sound-toggle-chart'] {
-    display: inline-flex;
-  }
-  .ghibli .ghibli-horizon {
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% calc(100% - 52px),
-      calc(100% - 52px) calc(100% - 52px),
-      calc(100% - 52px) 100%,
-      0 100%
-    );
-  }
 }
 .ghibli .ghibli-warawara img {
   filter: drop-shadow(0 1px 2px #4a596a);
@@ -4383,9 +4429,6 @@ html[data-ghibli-hold='loading'] [data-slot='card'] canvas {
   --background: #f7eedc;
   --foreground: #29342e;
   --muted-foreground: #475346;
-}
-.ghibli[data-ghibli-lantern='true'] .ghibli-sky-controls .ghibli-toggle {
-  color: #303d35;
 }
 .ghibli .ghibli-acorn {
   width: 8px;
@@ -4575,16 +4618,6 @@ html[data-ghibli-hold='loading'] [data-slot='card'] canvas {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 639px) {
-  .ghibli .ghibli-sky-controls {
-    flex-direction: column;
-    gap: 0;
-    right: 1px;
-    bottom: 1px;
-  }
-  .ghibli .ghibli-sky-controls > span {
-    flex-direction: column;
-    gap: 0;
-  }
   .ghibli .ghibli-toast.is-quote:has(.ghibli-toast-frame) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
