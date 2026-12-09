@@ -15,6 +15,7 @@ import {
   bestRun,
   chartGoals,
   chartMetric,
+  lastStanding,
   seriesBests,
   shareOfBest,
   worstRun,
@@ -124,6 +125,21 @@ const mixedPrecision = (rows: readonly unknown[]) =>
   new Set(rows.map((row) => (row as { precision?: unknown } | null)?.precision).filter(Boolean))
     .size > 1;
 
+const markSelector = '.dot-group > .visible-shape, rect.bar';
+const datumOf = (node: Element) => (node as Element & { __data__?: unknown }).__data__;
+/**
+ * Whether the plot draws more than one precision, read from every row it draws (canvas points,
+ * else SVG marks) whatever the zoom or dimming. Run and line names both follow this one flag.
+ */
+function precisionMixed(svg: SVGSVGElement) {
+  const snapshot = canvasPointLayerOf(svg)?.snapshot();
+  return mixedPrecision(
+    snapshot?.length
+      ? snapshot.map((p) => p.datum)
+      : [...svg.querySelectorAll(markSelector)].map(datumOf),
+  );
+}
+
 /** A run's series as the stock chart names it (chip, then precision when mixed, then framework). */
 function nameOf(value: unknown, withPrecision = false) {
   const row = value as Record<string, unknown> | null | undefined;
@@ -183,8 +199,17 @@ function visibleRun(path: SVGPathElement, length: number, matrix: DOMMatrix, b: 
   return out;
 }
 
-/** The plotted series, best first under the stock goals; without goals they keep drawing order. */
-function routes(svg: SVGSVGElement, b: Bounds, contacts: Contact[], goals: Goals | null) {
+/**
+ * The plotted series, best first under the stock goals; without goals they keep drawing order.
+ * `mixed` is the precision flag the contacts were named with, so line and run names agree.
+ */
+function routes(
+  svg: SVGSVGElement,
+  b: Bounds,
+  contacts: Contact[],
+  goals: Goals | null,
+  mixed: boolean,
+) {
   const curves: Frontier[] = [];
   for (const path of svg.querySelectorAll<SVGPathElement>(frontierPaths)) {
     const style = getComputedStyle(path);
@@ -211,7 +236,7 @@ function routes(svg: SVGSVGElement, b: Bounds, contacts: Contact[], goals: Goals
     const grade = (p: XY) => (goals && !goals.maximizeY ? -p.y : p.y);
     const peak = points.reduce((best, p) => (grade(p) < grade(best) ? p : best));
     const data = (path as SVGPathElement & { __data__?: { points?: unknown[] } }).__data__;
-    const identity = nameOf(data?.points?.[0], mixedPrecision(contacts.map((p) => p.datum)));
+    const identity = nameOf(data?.points?.[0], mixed);
     const contact = contacts.reduce<Contact | undefined>(
       (best, p) => (!best || dist(peak, p) < dist(peak, best) ? p : best),
       undefined,
@@ -238,10 +263,14 @@ function edgeRuns(svg: SVGSVGElement) {
     return at.x > -reach && at.y > -reach && at.x < b.w + reach && at.y < b.h + reach;
   }).length;
 }
-function readContacts(svg: SVGSVGElement, b: Bounds, floor = 0.5): Contact[] {
+function readContacts(
+  svg: SVGSVGElement,
+  b: Bounds,
+  floor = 0.5,
+  mixed = precisionMixed(svg),
+): Contact[] {
   const snapshot = canvasPointLayerOf(svg)?.snapshot();
   if (snapshot?.length) {
-    const mixed = mixedPrecision(snapshot.map((p) => p.datum));
     return snapshot
       .filter((p) => p.opacity > floor)
       .map((p) => ({
@@ -262,12 +291,7 @@ function readContacts(svg: SVGSVGElement, b: Bounds, floor = 0.5): Contact[] {
   }
   const bars = [...svg.querySelectorAll<SVGRectElement>('rect.bar')];
   const horizontalBars = bars.length > 1 && bars.every((bar) => bar.x.baseVal.value === 0);
-  const marks = [
-    ...svg.querySelectorAll<SVGGraphicsElement>('.dot-group > .visible-shape, rect.bar'),
-  ];
-  const mixed = mixedPrecision(
-    marks.map((node) => (node as SVGGraphicsElement & { __data__?: unknown }).__data__),
-  );
+  const marks = [...svg.querySelectorAll<SVGGraphicsElement>(markSelector)];
   return marks
     .flatMap((node) => {
       const rect = node.getBoundingClientRect();
@@ -469,10 +493,6 @@ function legendBoxes(svg: SVGSVGElement) {
 function legendOn(svg: SVGSVGElement) {
   const boxes = legendBoxes(svg);
   return boxes.length > 0 ? boxes.filter((b) => b.checked).length : undefined;
-}
-function legendName(svg: SVGSVGElement) {
-  const box = legendBoxes(svg).find((b) => b.checked);
-  return box?.labels?.[0]?.getAttribute('title') ?? undefined;
 }
 
 const axesOf = (svg: SVGSVGElement) =>
@@ -1475,9 +1495,10 @@ export function mountHaloCast(zh: boolean) {
     const b = plotBox(svg);
     const host = svg.parentElement;
     if (disposed || !b || !host || svg.closest('[id$="-export"]')) return;
-    const contacts = readContacts(svg, b);
+    const mixed = precisionMixed(svg);
+    const contacts = readContacts(svg, b, 0.5, mixed);
     const goals = chartGoals(svg);
-    const paths = routes(svg, b, contacts, goals);
+    const paths = routes(svg, b, contacts, goals, mixed);
     let entry = stages.get(svg);
     if (contacts.length === 0 && paths.length === 0) {
       // Zoomed into an empty sector: the crew holds position and the Rat reports the miss.
@@ -4350,9 +4371,11 @@ export function mountHaloCast(zh: boolean) {
   /** Slayer: the legend narrowed to a single series; the announcer names the one left standing. */
   function slayer(svg: SVGSVGElement, s: Stage) {
     const left = bests(s);
-    const name = svg.isConnected ? legendName(svg) : undefined;
-    const p = left.find((q) => q.name === name) ?? (left.length === 1 ? left[0] : undefined);
-    if (!p || legendOn(svg) !== 1) return;
+    const on = svg.isConnected ? legendBoxes(svg).filter((box) => box.checked) : [];
+    if (on.length !== 1) return;
+    // Matched by chip key: a mixed-precision plot names its runs with the precision, the legend not.
+    const p = lastStanding(left, on[0]!.id) ?? (left.length === 1 ? left[0] : undefined);
+    if (!p) return;
     comms(
       s,
       copy(
