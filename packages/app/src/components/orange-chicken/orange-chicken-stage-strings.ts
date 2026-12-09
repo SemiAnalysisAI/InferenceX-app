@@ -10,7 +10,7 @@ export type DishId =
   | 'rice'
   | 'greens';
 
-export type DishKind = 'chicken' | 'beef' | 'shrimp' | 'side' | 'veg';
+type DishKind = 'chicken' | 'beef' | 'shrimp' | 'side' | 'veg';
 
 export const DISHES: readonly { id: DishId; kind: DishKind }[] = [
   { id: 'chow', kind: 'side' },

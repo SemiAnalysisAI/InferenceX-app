@@ -132,7 +132,7 @@ const ART: Record<Name, { src: string; ratio: number; scale?: number }> = {
   skeleton: { src: `${CAST}skeleton.webp`, ratio: 65 / 144 },
 };
 
-export interface ChartCastHooks {
+interface ChartCastHooks {
   /** Plays through the theme's sound set (gesture gate and mute live there). */
   play: (file: string, volume: number) => void;
   playPlacement?: (file: string, volume: number) => void;
@@ -537,7 +537,7 @@ export function modelChartLayout(svg: SVGSVGElement) {
   };
 }
 
-export interface ChartCast {
+interface ChartCast {
   (): void;
   swoop: () => void;
   rebuild: () => void;

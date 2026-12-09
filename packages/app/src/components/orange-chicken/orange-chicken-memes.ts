@@ -26,7 +26,7 @@ export interface Bilingual {
   zh: string;
 }
 
-export interface MemeEntry {
+interface MemeEntry {
   name: Bilingual;
   /** How to trigger it, for the journal index. */
   event: Bilingual;
@@ -78,7 +78,7 @@ const COOLDOWN_MS = 20_000;
 const lastShown = new Map<string, number>();
 const CHIT_STORE = 'orange-chicken-chit';
 
-export interface PageFacts {
+interface PageFacts {
   model: string;
   /** Series switched on in the legend, and every series the legend lists. */
   series: number;
@@ -100,7 +100,7 @@ function legendSeries() {
   return { series: boxes.filter((box) => box.checked).length, total: boxes.length };
 }
 
-export function readFacts(): PageFacts {
+function readFacts(): PageFacts {
   const facts: PageFacts = { model: '', series: 0, total: 0, points: 0, leader: '', stars: 0 };
   if (typeof document === 'undefined') return facts;
   const params = new URLSearchParams(window.location.search);
@@ -131,7 +131,7 @@ export function readFacts(): PageFacts {
 const pair = (en: string, zh: string): Bilingual => ({ en, zh });
 
 /** The chart numbers as one phrase in both languages, or null when no chart is on the page. */
-export function chartPhrase(facts: PageFacts): Bilingual | null {
+function chartPhrase(facts: PageFacts): Bilingual | null {
   if (facts.total === 0) return null;
   const model = facts.model || 'this model';
   return pair(
@@ -152,10 +152,6 @@ export function emitMeme(id: MemeId, sub: Bilingual, sfx?: 'bell' | 'sizzle' | '
   return true;
 }
 
-export function resetMemeCooldowns() {
-  lastShown.clear();
-}
-
 // Payoffs, so the effect layer and the triggers share one set of words.
 
 export function scoopPayoff(batch: number, kv: number): Bilingual {
@@ -166,7 +162,7 @@ export function scoopPayoff(batch: number, kv: number): Bilingual {
   );
 }
 
-export function hotPayoff(): Bilingual {
+function hotPayoff(): Bilingual {
   const facts = readFacts();
   if (facts.total > 0) {
     return facts.leader
@@ -206,7 +202,7 @@ export function roastPayoff(): Bilingual {
     : pair('The cookie read the whole page and kept quiet.', '签语饼把整页看完，一声不吭。');
 }
 
-export function thirdPayoff(series: number, total: number): Bilingual {
+function thirdPayoff(series: number, total: number): Bilingual {
   const pct = Math.round((series / total) * 100);
   return pair(
     `${series} of ${total} series are on the plate: ${pct}%. Orange chicken is about a third of every entrée sold.`,
@@ -263,7 +259,7 @@ export function stampPinnedOrder(name: string, date: string, model: string) {
   emitMeme('egg', chitPayoffStep2(next), 'pop');
 }
 
-export function chitPayoffStep2(chit: Chit): Bilingual {
+function chitPayoffStep2(chit: Chit): Bilingual {
   const where = chit.model ? ` on ${chit.model}` : '';
   return pair(
     `Chit 2 of 3 stamped: ${chit.name}${where}, run of ${chit.date}. Take it to the About page.`,
@@ -289,7 +285,7 @@ export function payChitOnAbout(): boolean {
   return true;
 }
 
-export interface MemeHooks {
+interface MemeHooks {
   /** Typed word "hot": a sub-palette switch plus a payoff. */
   dispose: () => void;
 }

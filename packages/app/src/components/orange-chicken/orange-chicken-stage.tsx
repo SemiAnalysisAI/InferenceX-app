@@ -31,7 +31,7 @@ function FoodG({ food, x, y, s }: { food: Food; x: number; y: number; s: number 
 }
 
 /** Pei Pei: an original drawing of a panda cook-helper (not the brand's artwork). */
-export function PeiPeiArt() {
+function PeiPeiArt() {
   return (
     <svg viewBox="0 0 100 124" aria-hidden="true" focusable="false">
       <ellipse cx="50" cy="118" rx="30" ry="4" fill="rgb(74 30 10 / .2)" />

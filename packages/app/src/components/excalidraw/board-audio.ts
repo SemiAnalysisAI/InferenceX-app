@@ -21,7 +21,14 @@ const sketchNotes = {
   mark: [615, 825],
   stamp: [293, 392, 587, 784],
 };
-const enabled = (key: keyof typeof AUDIO_KEYS) => localStorage.getItem(AUDIO_KEYS[key]) === 'true';
+/** Whether a track is switched on. Blocked storage (sandboxed embeds, strict privacy modes) reads as off. */
+export function audioEnabled(key: keyof typeof AUDIO_KEYS): boolean {
+  try {
+    return localStorage.getItem(AUDIO_KEYS[key]) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export function createBoardAudio() {
   let ctx: AudioContext | undefined;
@@ -74,7 +81,7 @@ export function createBoardAudio() {
   const schedule = () => {
     if (!ctx || !musicBus || ctx.state !== 'running' || document.hidden) return;
     if (next < ctx.currentTime) next = ctx.currentTime + 0.015;
-    if (next > ctx.currentTime + 0.12 || !enabled('music')) return;
+    if (next > ctx.currentTime + 0.12 || !audioEnabled('music')) return;
     const motif = inGame
       ? [146.83, 220, 293.66, 261.63, 174.61, 261.63, 349.23, 293.66]
       : [130.81, 196, 261.63, 329.63, 116.54, 174.61, 233.08, 293.66];
@@ -92,7 +99,7 @@ export function createBoardAudio() {
   };
   return {
     unlock() {
-      if ((!enabled('music') && !enabled('sound')) || !window.AudioContext) return;
+      if ((!audioEnabled('music') && !audioEnabled('sound')) || !window.AudioContext) return;
       try {
         if (!ctx) {
           ctx = new AudioContext();
@@ -100,8 +107,8 @@ export function createBoardAudio() {
           effectsBus = ctx.createGain();
           musicBus.connect(ctx.destination);
           effectsBus.connect(ctx.destination);
-          musicBus.gain.value = enabled('music') && !document.hidden ? 1 : 0;
-          effectsBus.gain.value = enabled('sound') && !document.hidden ? 1 : 0;
+          musicBus.gain.value = audioEnabled('music') && !document.hidden ? 1 : 0;
+          effectsBus.gain.value = audioEnabled('sound') && !document.hidden ? 1 : 0;
           timer = setInterval(schedule, 60);
         }
         if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
@@ -110,7 +117,13 @@ export function createBoardAudio() {
       }
     },
     cue(name: Cue) {
-      if (!ctx || !effectsBus || ctx.state !== 'running' || !enabled('sound') || document.hidden)
+      if (
+        !ctx ||
+        !effectsBus ||
+        ctx.state !== 'running' ||
+        !audioEnabled('sound') ||
+        document.hidden
+      )
         return;
       const t = ctx.currentTime;
       if (name === 'pencil' && !inGame) {
@@ -170,7 +183,7 @@ export function createBoardAudio() {
           name === 'danger' || name === 'sla' ? 'triangle' : 'sine',
         );
       }
-      if (inGame && musicBus && name !== 'hover' && enabled('music')) {
+      if (inGame && musicBus && name !== 'hover' && audioEnabled('music')) {
         musicBus.gain.cancelScheduledValues(t);
         musicBus.gain.setTargetAtTime(0.36, t, 0.018);
         musicBus.gain.setTargetAtTime(1, t + 0.16, 0.2);
@@ -180,12 +193,12 @@ export function createBoardAudio() {
       if (!ctx || !musicBus || !effectsBus) return;
       musicBus.gain.cancelScheduledValues(ctx.currentTime);
       musicBus.gain.setTargetAtTime(
-        enabled('music') && !document.hidden ? 1 : 0,
+        audioEnabled('music') && !document.hidden ? 1 : 0,
         ctx.currentTime,
         0.035,
       );
       effectsBus.gain.setTargetAtTime(
-        enabled('sound') && !document.hidden ? 1 : 0,
+        audioEnabled('sound') && !document.hidden ? 1 : 0,
         ctx.currentTime,
         0.018,
       );

@@ -751,7 +751,8 @@ class Stage {
         before,
         chartLeader,
         this.svg.querySelector('.y-axis-label')?.textContent?.trim() ?? '',
-        metric,
+        // formatHoverValue needs the y_ config key for watt and small-energy formatting.
+        goals?.yKey,
       );
       this.hooks.play('stamp');
       this.hooks.leader?.(chartLeader.name);

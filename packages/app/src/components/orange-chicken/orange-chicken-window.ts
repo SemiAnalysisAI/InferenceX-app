@@ -40,7 +40,7 @@ type WindowCourse = NonNullable<PlotOrder['window']>;
  * The per-GPU throughput range across pinned runs. Each run was measured on its own hardware and
  * GPU count, so the values are compared, never added together.
  */
-export function pinnedThroughput(runs: readonly KitchenRun[]) {
+function pinnedThroughput(runs: readonly KitchenRun[]) {
   let low = Infinity;
   let high = -Infinity;
   for (const r of runs) {

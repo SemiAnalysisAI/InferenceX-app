@@ -102,7 +102,3 @@ export function emitLine(id: LineId, sub?: { en: string; zh: string }): boolean 
   emitOcEffect({ type: 'line', id, sub });
   return true;
 }
-
-export function resetLineCooldowns() {
-  lastShown.clear();
-}

@@ -115,7 +115,7 @@ export function resetStatTrak() {
 
 /* ---------- MVP star on the leader at round end ---------- */
 
-export interface Mvp {
+interface Mvp {
   name: string;
   value: number;
   label: string;
@@ -200,7 +200,7 @@ export function mvpStar(
 
 /* ---------- ninja defuse and Olofpass burning defuse ---------- */
 
-export interface DefuseRead {
+interface DefuseRead {
   /** Seconds left on the fuse at the click. */
   left: number;
   /** Dominated points burning right now, or 0 when no molotov is lit. */
@@ -495,7 +495,7 @@ let clutchKey = '';
  * a clutch 1vX where X is the number of other series on the chart. Counts come from the points
  * visible now.
  */
-export function clutchOf(
+function clutchOf(
   seats: Seat[],
 ): { seat: Seat; others: number; held: number; key: string; line: Seat[] } | null {
   const goals = readStockGoals();

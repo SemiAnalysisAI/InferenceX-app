@@ -24,8 +24,6 @@ export type SecretId = (typeof SECRET_IDS)[number];
 export const TROPHY_IDS = ['prep', 'wok', 'courier', 'chef', 'golden'] as const;
 export type TrophyId = (typeof TROPHY_IDS)[number];
 
-export type GameModeId = 'campaign' | 'endless' | 'sandbox' | 'challenge';
-
 export interface OcSave {
   v: 1;
   /** Orders served across every mode: the number on the banner and in the header. */
@@ -43,7 +41,7 @@ export interface OcSave {
   lastLoadout: { precision: string; batch: number };
 }
 
-export interface OcState {
+interface OcState {
   sound: boolean;
   music: boolean;
   mode: OcMode;
@@ -78,7 +76,7 @@ const PREF = {
 const num = (value: unknown, fallback = 0) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
 
-export function emptySave(): OcSave {
+function emptySave(): OcSave {
   return {
     v: 1,
     orders: 0,
@@ -269,10 +267,6 @@ export function writeSave(save: OcSave) {
   ensureLoaded();
   write(PREF.save, JSON.stringify(save));
   commit({ ...state, save });
-}
-
-export function resetSave() {
-  writeSave(emptySave());
 }
 
 export function emitOcEffect(effect: OcEffect) {

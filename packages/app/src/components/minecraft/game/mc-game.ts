@@ -51,7 +51,7 @@ export type MobKind =
   | 'blaze'
   | 'dragon'
   | 'crystal';
-export type EntityKind = MobKind | 'item' | 'tnt' | 'falling' | 'arrow';
+type EntityKind = MobKind | 'item' | 'tnt' | 'falling' | 'arrow';
 export const HOSTILE: ReadonlySet<EntityKind> = new Set([
   'zombie',
   'creeper',
@@ -161,7 +161,7 @@ export const NO_INPUT: Input = {
   use: false,
 };
 
-export type GameEvent =
+type GameEvent =
   | { type: 'sound'; key: SoundKey; x: number; y: number; z: number; volume: number; pitch: number }
   | { type: 'break'; x: number; y: number; z: number; id: number }
   | { type: 'explode'; x: number; y: number; z: number; power: number }
@@ -194,7 +194,7 @@ export type SlotRef =
   | { kind: 'furnace'; slot: 'input' | 'fuel' | 'output' }
   | { kind: 'chest'; index: number };
 
-export interface GameOptions {
+interface GameOptions {
   seed: string;
   name: string;
   mode: GameMode;
@@ -2907,7 +2907,7 @@ function mergeInto(target: (Stack | null)[], stack: Stack, indices: number[]) {
   return left;
 }
 
-export function approachAngle(from: number, to: number, max: number) {
+function approachAngle(from: number, to: number, max: number) {
   let d = to - from;
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
