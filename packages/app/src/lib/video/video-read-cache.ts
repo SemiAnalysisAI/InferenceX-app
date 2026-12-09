@@ -1,5 +1,6 @@
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { cachedQuery, videoCacheTag } from '@/lib/cache/api-cache';
+import { databasePublishedArtifact, databaseVideoHistory } from './video-db-read';
 import { publishedVideoHistory } from './video-history-store';
 import { derivedMedia, readPublishedArtifact, storedArtifacts } from './video-storage';
 import { withDerivedMedia, type DerivedMedia } from './video-renditions';
@@ -15,6 +16,8 @@ export const VIDEO_CACHE_REVALIDATE_SECONDS = 300;
  * its own.
  */
 export const RENDITION_LISTING_REVALIDATE_SECONDS = 60;
+/** Blob stays the read source until the VideoGenX database is backfilled and checked against it. */
+const fromDatabase = () => process.env.VIDEOGENX_SOURCE === 'database';
 
 /** A value the shared cache must not keep: an incomplete History read or absent media. */
 class UnretainedError<T> extends Error {
@@ -62,7 +65,10 @@ function retained<T, Args extends unknown[]>(
 export const cachedVideoHistory = retained(
   'video:history:v4',
   async (page: number, pages: number) => {
-    const value = await publishedVideoHistory(page, pages);
+    const value = await (fromDatabase() ? databaseVideoHistory : publishedVideoHistory)(
+      page,
+      pages,
+    );
     // A page past the end is empty for any number; keeping it would let requests grow the cache.
     return { value, retain: value.complete && (page === 1 || value.page.entries.length > 0) };
   },
@@ -71,6 +77,10 @@ export const cachedVideoHistory = retained(
 const cachedStoredArtifact = retained(
   'video:artifact',
   async (runId: string, artifactId: string) => {
+    if (fromDatabase()) {
+      const value = await databasePublishedArtifact(runId, artifactId);
+      return { value, retain: value !== null };
+    }
     const saved = await storedArtifacts(runId);
     const artifact = saved.find((item) => String(item.id) === artifactId);
     if (!artifact) return { value: null as StoredArtifact | null, retain: false };

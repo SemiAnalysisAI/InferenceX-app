@@ -4,7 +4,13 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
-import { insertVideoPublication, type VideoPublicationArtifact } from './videogenx';
+import {
+  insertVideoPublication,
+  videoHistoryRows,
+  videoIndexDocuments,
+  videoPublishedDocuments,
+  type VideoPublicationArtifact,
+} from './videogenx';
 
 const MIGRATIONS = new URL('../../migrations-videogenx/', import.meta.url);
 
@@ -90,5 +96,25 @@ describe('insertVideoPublication', () => {
       'SELECT artifact_id, merge_run_id FROM vgx_artifacts',
     );
     expect(rows).toEqual([{ artifact_id: 2, merge_run_id: 800 }]);
+  });
+
+  it('reads History newest first with ISO times, and an artifact with its quality', async () => {
+    await insertVideoPublication(sql, [artifact(1), { ...artifact(2), quality: { version: 1 } }]);
+    await insertVideoPublication(sql, [{ ...artifact(3), sourceRunId: '101' }]);
+    const rows = await videoHistoryRows(sql);
+    expect(rows.map((row) => row.history)).toEqual([3, 2, 1].map((id) => artifact(id).history));
+    const stored = await db.query<{ published_at: Date }>(
+      'SELECT published_at FROM vgx_artifacts WHERE artifact_id = 3',
+    );
+    expect(rows[0].publishedAt).toBe(stored.rows[0].published_at.toISOString());
+
+    const indexes = await videoIndexDocuments(sql, [rows[0].id, rows[2].id]);
+    expect(indexes.get(rows[0].id)).toEqual(artifact(3).index);
+    expect(indexes.size).toBe(2);
+    expect(await videoPublishedDocuments(sql, '100', '2')).toEqual({
+      index: artifact(2).index,
+      quality: { version: 1 },
+    });
+    expect(await videoPublishedDocuments(sql, '101', '2')).toBeNull();
   });
 });

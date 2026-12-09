@@ -7,6 +7,10 @@ import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 
 mock.module('next/cache', () => fakeNextCache);
 mock.module('@semianalysisai/inferencex-db/connection', () => ({ FIXTURES_MODE: false }));
+mock.module('@/lib/video/video-db-read', () => ({
+  databaseVideoHistory: vi.fn(),
+  databasePublishedArtifact: vi.fn(),
+}));
 // video-replay links the local replay readers eagerly, so the real module supplies them. They run
 // only when a local replay manifest is configured, which no test does.
 const actualQuality = { ...(await import('@/lib/video/video-quality')) };
