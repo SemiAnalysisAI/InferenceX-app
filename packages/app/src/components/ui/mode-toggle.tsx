@@ -4,12 +4,16 @@ import { track } from '@/lib/analytics/analytics';
 import {
   Car,
   Crosshair,
+  Donut,
   Moon,
+  MountainSnow,
   PencilLine,
   Pickaxe,
   Shield,
   Skull,
+  Sprout,
   Sun,
+  ToyBrick,
   UtensilsCrossed,
   type LucideIcon,
 } from 'lucide-react';
@@ -31,18 +35,29 @@ const THEME_ICONS: Record<string, LucideIcon> = {
   halo: Shield,
   'orange-chicken': UtensilsCrossed,
   excalidraw: PencilLine,
+  lego: ToyBrick,
+  ghibli: Sprout,
+  simpsons: Donut,
+  'south-park': MountainSnow,
 };
 
-const ZH_THEME_NAMES: Record<string, string> = { light: '浅色', dark: '深色' };
+const ZH_THEME_NAMES: Record<string, string> = {
+  light: '浅色',
+  dark: '深色',
+  lego: '乐高',
+  ghibli: '吉卜力',
+  simpsons: '辛普森一家',
+  'south-park': '南方公园',
+};
 
 const STRINGS = {
   en: {
-    orangeChicken: 'Switch theme (currently orange chicken mode)',
+    orangeChicken: 'Switch theme (currently Panda Express mode)',
     switchTheme: 'Switch theme',
     currentTheme: (theme: string) => `Switch theme (currently ${theme} mode)`,
   },
   zh: {
-    orangeChicken: '切换主题（当前为陈皮鸡主题）',
+    orangeChicken: '切换主题（当前为熊猫快餐主题）',
     switchTheme: '切换主题',
     currentTheme: (theme: string) =>
       `切换主题（当前为${ZH_THEME_NAMES[theme] ?? ` ${theme} `}主题）`,

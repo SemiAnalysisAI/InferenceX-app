@@ -1,0 +1,246 @@
+/* First-paint layout for Simpsons visitors, loaded before the header is parsed.
+   The bay sizes mirror the --sp-* tokens in components/simpsons/simpsons-theme.css;
+   keep them in step. Every reservation is released once its theme part mounts.
+   :where() keeps these rules below the theme stylesheet, which wins once loaded. */
+:where(html.simpsons) body {
+  --sp-chart-block: 34px;
+  --sp-other-block: 188px;
+  --sp-recovery-block: 134px;
+  --sp-runway: 100px;
+  --sp-shell-trim: 34px;
+  --sp-feature-ticket: 152px;
+  --sp-service-ticket: 54px;
+  --sp-feature-desk: clamp(282px, calc(368px - 6.7vw), 312px);
+  --sp-service-desk: clamp(209px, calc(242px - 2.55vw), 228px);
+  --sp-home-block: calc(
+    var(--sp-shell-trim) + var(--sp-runway) + var(--sp-feature-ticket) + var(--sp-feature-desk)
+  );
+  --sp-article-block: calc(
+    var(--sp-shell-trim) + var(--sp-runway) + var(--sp-service-ticket) + var(--sp-service-desk)
+  );
+  --sp-lead: var(--sp-article-block);
+}
+:where(html.simpsons)
+  body:has(
+    [data-testid='intro-section'],
+    [data-testid='landing-quick-comparisons'],
+    main > .container > .contents [data-testid='compare-agentx-hero']
+  ),
+:where(html.simpsons):has(
+    link[rel='canonical'][href$='inferencex.semianalysis.com'],
+    link[rel='canonical'][href$='/zh']
+  )
+  body {
+  --sp-lead: var(--sp-home-block);
+}
+:where(html.simpsons):has(link[rel='canonical'][href$='/infx/inference']) body,
+:where(html.simpsons) body:has([data-testid='inference-chart-display']) {
+  --sp-lead: var(--sp-chart-block);
+}
+:where(html.simpsons) body:has([data-testid='overview-page']) {
+  --sp-lead: var(--sp-other-block);
+}
+:where(html.simpsons) body:not(:has(main)):has(p[data-slot='eyebrow'] + h1) {
+  --sp-lead: var(--sp-recovery-block);
+}
+@media (max-width: 680px) {
+  :where(html.simpsons) body {
+    --sp-other-block: 166px;
+    --sp-chart-block: 28px;
+    --sp-recovery-block: 118px;
+    --sp-shell-trim: 28px;
+  }
+}
+@media (max-width: 600px) {
+  :where(html.simpsons) body {
+    --sp-runway: 90px;
+  }
+}
+@media (min-width: 641px) and (max-width: 850px) {
+  :where(html.simpsons) body {
+    --sp-feature-ticket: clamp(161px, calc(593px - 54vw), 240px);
+    --sp-service-ticket: 57px;
+    --sp-feature-desk: clamp(374px, calc(547px - 22vw), 410px);
+    --sp-service-desk: clamp(270px, calc(518px - 30vw), 302px);
+  }
+}
+@media (max-width: 640px) {
+  :where(html.simpsons) body {
+    --sp-feature-ticket: clamp(182px, calc(340px - 27.5vw), 226px);
+    --sp-service-ticket: 48px;
+    --sp-program-wrap: 0px;
+    --sp-feature-desk: calc(462px + var(--sp-program-wrap));
+    --sp-service-desk: calc(337px + var(--sp-program-wrap));
+  }
+}
+@media (min-width: 530px) and (max-width: 640px) {
+  :where(html.simpsons) body {
+    --sp-program-wrap: -32px;
+  }
+}
+@media (min-width: 530px) and (max-width: 580px) {
+  :where(html.simpsons) body {
+    --sp-program-wrap: 0px;
+  }
+}
+@media (min-width: 376px) and (max-width: 394px) {
+  :where(html.simpsons) body {
+    --sp-program-wrap: 32px;
+  }
+}
+@media (max-width: 375px) {
+  :where(html.simpsons) body {
+    --sp-program-wrap: 32px;
+    --sp-feature-desk: calc(478px + var(--sp-program-wrap));
+  }
+}
+@media (min-width: 1024px) and (max-width: 1280px) {
+  :where(html.simpsons) body {
+    --sp-feature-desk: 308px;
+    --sp-service-desk: 221px;
+  }
+}
+@media (min-width: 1281px) {
+  :where(html.simpsons) body {
+    --sp-feature-desk: 285px;
+  }
+}
+
+/* The studio shell mounts between the header and the page. */
+:where(html.simpsons) body:not(:has(> .simpsons-shell)) > .grow {
+  margin-block-start: calc(var(--sp-lead) + 1px);
+}
+
+/* Three sound dials portal into the header's empty toggle slot. */
+@media (min-width: 640px) {
+  :where(html.simpsons) header [data-theme-toggles]:empty {
+    min-inline-size: 115px;
+    min-block-size: 34px;
+  }
+}
+
+/* Chart programme tickets: the first seats above the controls card, the rest
+   directly above their figure. */
+:where(html.simpsons) [data-testid='inference-chart-display'] {
+  --sp-seat: 57px;
+}
+:where(html.simpsons) [data-testid='inference-chart-display'] > .motion-stale {
+  --sp-seat: 65px;
+}
+@media (max-width: 640px) {
+  :where(html.simpsons) [data-testid='inference-chart-display'] {
+    --sp-seat: 51px;
+  }
+  :where(html.simpsons) [data-testid='inference-chart-display'] > .motion-stale {
+    --sp-seat: 54px;
+  }
+}
+:where(html.simpsons)
+  [data-testid='inference-chart-display']
+  > section:first-child:has(> [data-slot='card']):not(:has(> .simpsons-chart-mount))::before,
+:where(html.simpsons)
+  [data-testid='inference-chart-display']
+  > .motion-stale
+  > section:not(:first-child):has(> figure[data-testid='chart-figure']):not(
+    :has(> .simpsons-chart-mount)
+  )::before {
+  content: '';
+  display: block;
+  block-size: var(--sp-seat);
+}
+@media (max-width: 550px) {
+  :where(html.simpsons) [data-testid='inference-chart-display'] > section [data-slot='card'] {
+    padding: 8px;
+  }
+  :where(html.simpsons)
+    [data-testid='inference-chart-display']
+    > section
+    [data-slot='card']
+    > .flex {
+    gap: 5px;
+  }
+  :where(html.simpsons)
+    [data-testid='inference-chart-display']
+    > section
+    [data-slot='control-panel'] {
+    padding: 0 6px 5px;
+    gap: 4px;
+  }
+  :where(html.simpsons) [data-testid='inference-chart-display'] > section .gap-y-4 {
+    row-gap: 5px;
+  }
+  :where(html.simpsons) [data-testid='inference-chart-display'],
+  :where(html.simpsons) main:has([data-testid='inference-chart-display']) > .container {
+    gap: 6px;
+  }
+  :where(html.simpsons)
+    [data-testid='inference-chart-display']
+    > section
+    fieldset:has([data-testid='model-selector'])
+    > .grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(90px, 1fr);
+    gap: 5px;
+  }
+  :where(html.simpsons) [data-testid='mobile-chart-select'] {
+    gap: 12px;
+  }
+  :where(html.simpsons) [data-testid='mobile-chart-select'] > a {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    display: block;
+    line-height: 44px;
+  }
+}
+
+/* Static frame rules from the theme stylesheet that change box sizes. */
+:where(html.simpsons) [data-testid='header'] {
+  border-bottom: 2px solid #242433;
+}
+:where(html.simpsons) :is([data-slot='card'], [data-testid='compare-agentx-hero']) {
+  border-width: 2px;
+}
+:where(html.simpsons) figure[data-testid='chart-figure'] {
+  border-top: 4px solid #694777;
+}
+:where(html.simpsons) figure[data-testid='chart-figure'] > [data-slot='card'] {
+  border-width: 3px;
+}
+:where(html.simpsons) :is([data-slot='tabs-list'], [data-slot='control-panel']) {
+  border-width: 1.5px;
+  border-style: solid;
+}
+:where(html.simpsons)
+  :is(
+    [data-slot='button'],
+    [data-testid='compare-agentx-revenue-calculator-link'],
+    [data-testid='compare-agentx-dashboard-link']
+  )[class*='rounded'] {
+  border-width: 1.5px;
+  border-style: solid;
+}
+:where(html.simpsons) main.relative > div.flex.flex-col.gap-12:has(> section h1) {
+  border: 2px solid #242433;
+  padding: clamp(18px, 3vw, 44px);
+  margin-block: 18px;
+  width: calc(100% - 32px);
+}
+:where(html.simpsons) figure[data-testid='chart-figure'] figcaption {
+  border-inline-start: 5px solid #e779aa;
+  padding-inline-start: 83px;
+}
+@media (max-width: 680px) {
+  :where(html.simpsons) figure[data-testid='chart-figure'] figcaption {
+    padding-inline-start: 43px;
+  }
+}
+@media (min-width: 1024px) {
+  :where(html.simpsons) [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+    justify-content: flex-start;
+    padding-block-start: clamp(40px, 5vw, 72px);
+  }
+}
+@media (max-width: 680px) {
+  :where(html.simpsons) [data-testid='inference-chart-display'] p.basis-full {
+    font-family: Arial, sans-serif;
+  }
+}

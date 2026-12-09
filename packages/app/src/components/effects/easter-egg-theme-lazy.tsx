@@ -12,6 +12,10 @@ const themes = {
   halo: lazy(() => import('../halo/halo-theme')),
   'orange-chicken': lazy(() => import('../orange-chicken/orange-chicken-theme')),
   excalidraw: lazy(() => import('../excalidraw/excalidraw-theme')),
+  lego: lazy(() => import('../lego/lego-theme')),
+  ghibli: lazy(() => import('../ghibli/ghibli-theme')),
+  simpsons: lazy(() => import('../simpsons/simpsons-theme')),
+  'south-park': lazy(() => import('../south-park/south-park-theme')),
 };
 
 export function EasterEggThemeLazy() {

@@ -70,8 +70,8 @@ float gFbm(vec2 p) { return gNoise(p) * 0.55 + gNoise(p * 2.3) * 0.3 + gNoise(p 
 
 function worldVarying(shader: T.WebGLProgramParametersWithUniforms) {
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
-    .replace(
+    .replaceAll('#include <common>', '#include <common>\nvarying vec3 vW;')
+    .replaceAll(
       '#include <worldpos_vertex>',
       `#include <worldpos_vertex>
       vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -79,7 +79,7 @@ function worldVarying(shader: T.WebGLProgramParametersWithUniforms) {
         vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
       #endif`,
     );
-  shader.fragmentShader = shader.fragmentShader.replace(
+  shader.fragmentShader = shader.fragmentShader.replaceAll(
     '#include <common>',
     `#include <common>\nvarying vec3 vW;\n${NOISE}`,
   );
@@ -106,7 +106,7 @@ export function terrainMaterial(
       tAsph: { value: tex.asphalt },
     });
     shader.fragmentShader = shader.fragmentShader
-      .replace(
+      .replaceAll(
         '#include <common>',
         `#include <common>
         uniform sampler2D tGround, tGrass, tHills, tSand, tYard, tPave, tAsph;
@@ -132,7 +132,7 @@ export function terrainMaterial(
           return vec4(texture2D(tPave, p / 1.8).rgb * vec3(1.06, 1.04, 1.0), 0.82);
         }`,
       )
-      .replace(
+      .replaceAll(
         '#include <map_fragment>',
         `
         vec2 gp = (vW.xz - uGround.xy) / uGround.z - 0.5;
@@ -150,7 +150,7 @@ export function terrainMaterial(
         float gRough = acc.a;
         `,
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;');
+      .replaceAll('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;');
     worldVarying(shader);
   };
   m.customProgramCacheKey = () => 'gta-terrain';
@@ -175,18 +175,18 @@ export function roadMaterial(tex: TextureSet) {
       uWet: SHARED.uWet,
     });
     shader.vertexShader = shader.vertexShader
-      .replace(
+      .replaceAll(
         '#include <common>',
         `#include <common>
         attribute vec4 aRoad; attribute vec2 aJunction;
         varying vec4 vRoad; varying vec2 vJunction; varying vec2 vRUv;`,
       )
-      .replace(
+      .replaceAll(
         '#include <uv_vertex>',
         '#include <uv_vertex>\nvRoad = aRoad; vJunction = aJunction; vRUv = uv;',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace(
+      .replaceAll(
         '#include <common>',
         `#include <common>
         uniform sampler2D tAsph, tPave; uniform float uWet;
@@ -194,7 +194,7 @@ export function roadMaterial(tex: TextureSet) {
         float gFw = 0.03;
         float line(float x, float c, float w) { return (1.0 - smoothstep(w * 0.5 - gFw, w * 0.5 + gFw, abs(x - c))) * min(1.0, w / max(w, gFw * 2.5)); }`,
       )
-      .replace(
+      .replaceAll(
         '#include <map_fragment>',
         `
         float W = vRoad.x, lanes = vRoad.y, style = vRoad.z;
@@ -258,7 +258,7 @@ export function roadMaterial(tex: TextureSet) {
         float rRough = mix(0.88, 0.55, paint) * (1.0 - uWet * 0.6);
         `,
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rRough;');
+      .replaceAll('#include <roughnessmap_fragment>', 'float roughnessFactor = rRough;');
     worldVarying(shader);
   };
   m.customProgramCacheKey = () => 'gta-road';
@@ -278,8 +278,8 @@ export function sidewalkMaterial(tex: TextureSet) {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.tPave = { value: tex.pavement };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tPave;')
-      .replace(
+      .replaceAll('#include <common>', '#include <common>\nuniform sampler2D tPave;')
+      .replaceAll(
         '#include <map_fragment>',
         `vec3 pv = texture2D(tPave, vW.xz / 1.8).rgb;
          if (abs(vNormal.y) < 0.5) pv = texture2D(tPave, vec2(vW.x + vW.z, vW.y) / 1.8).rgb * 0.85;
@@ -308,20 +308,20 @@ export function buildingMaterial(tex: TextureSet) {
       uNight: SHARED.uNight,
     });
     shader.vertexShader = shader.vertexShader
-      .replace(
+      .replaceAll(
         '#include <common>',
         '#include <common>\nattribute vec4 aB; varying vec4 vB; varying vec2 vBUv;',
       )
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvB = aB; vBUv = uv;');
+      .replaceAll('#include <uv_vertex>', '#include <uv_vertex>\nvB = aB; vBUv = uv;');
     shader.fragmentShader = shader.fragmentShader
-      .replace(
+      .replaceAll(
         '#include <common>',
         `#include <common>
         uniform sampler2D tStucco, tBrick, tSiding, tConcrete; uniform float uNight;
         varying vec4 vB; varying vec2 vBUv;
         float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return s.x * s.y; }`,
       )
-      .replace(
+      .replaceAll(
         '#include <map_fragment>',
         `
         float style = vB.y, seed = vB.z, H = vB.w, segLen = vB.x;
@@ -427,9 +427,9 @@ export function buildingMaterial(tex: TextureSet) {
         }
         `,
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = bRough;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = bMetal;')
-      .replace(
+      .replaceAll('#include <roughnessmap_fragment>', 'float roughnessFactor = bRough;')
+      .replaceAll('#include <metalnessmap_fragment>', 'float metalnessFactor = bMetal;')
+      .replaceAll(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bEmit;',
       );
@@ -452,8 +452,8 @@ export function waterMaterial(tex: TextureSet) {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = SHARED.uTime;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace(
+      .replaceAll('#include <common>', '#include <common>\nuniform float uTime;')
+      .replaceAll(
         '#include <normal_fragment_maps>',
         `
         vec3 n1 = texture2D(normalMap, vW.xz / 38.0 + vec2(uTime * 0.012, uTime * 0.007)).xyz * 2.0 - 1.0;

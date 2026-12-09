@@ -327,7 +327,7 @@ describe('history projection version', () => {
       // recorded under 9 must be projected again.
       // Re-pinned after stored quality was keyed by the quality family of each result's workload
       // plan and, for Wan2.2, GPU generation; entries do not read quality, so they are unchanged.
-      sources: 'b7e3db9c3b8bb0a29914bd94a8328fae778b3ff2572f33d57ef137dd2199952d',
+      sources: '2d63a8dda06a4085df15a0334754421320e2f102e212856a883a10d4fc366c84',
     });
   });
 });
