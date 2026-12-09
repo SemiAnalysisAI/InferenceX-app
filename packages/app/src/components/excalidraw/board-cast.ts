@@ -289,7 +289,11 @@ function syncOnionContextFromChart(svg: SVGSVGElement, scope: ParentNode) {
 }
 
 function readCanvasSettleSig(svg: SVGSVGElement, bounds: Bounds): string {
-  const boundsSig = `${Math.round(bounds.left)},${Math.round(bounds.top)},${Math.round(bounds.right)},${Math.round(bounds.bottom)}`;
+  // Page coordinates, so a scroll alone leaves the signature unchanged and is handled by
+  // shiftStageForScroll instead of a full redraw.
+  const pageX = window.scrollX;
+  const pageY = window.scrollY;
+  const boundsSig = `${Math.round(bounds.left + pageX)},${Math.round(bounds.top + pageY)},${Math.round(bounds.right + pageX)},${Math.round(bounds.bottom + pageY)}`;
   const pinRing = svg.querySelector<SVGGraphicsElement>('[data-testid="chart-pin-ring"]');
   const pinRect = pinRing?.getBoundingClientRect();
   const pinSig =
@@ -1857,6 +1861,12 @@ export function mountBoardCast(audio: BoardAudio) {
       stage.lastCommittedPin = undefined;
     }
     stage.lastPinModelKey = modelKey;
+    // A metric, axis, zoom or date change rebuilds the points. Keep the committed pin only as the
+    // same run in the live set, with its live position, so a new pin never pairs with stale data.
+    const committed = stage.lastCommittedPin;
+    if (committed) {
+      stage.lastCommittedPin = committed.id ? points.find((p) => p.id === committed.id) : undefined;
+    }
 
     const ring = stage.svg.querySelector('[data-testid="chart-pin-ring"]');
     const lasso = stage.ink.querySelector('.excalidraw-cast-lasso');
@@ -3246,6 +3256,14 @@ export function mountBoardCast(audio: BoardAudio) {
           stage.stickBurstUntil = performance.now() + 1750;
           const rest = stage.resting[0];
           const actor = stage.castImgs[0];
+          // The burst offsets are in screen space. Drop the skating flip and tilt the holder keeps
+          // during the burst, or a backward skate would mirror the run away from the frontier.
+          const holder = stage.cast[0];
+          if (holder) {
+            holder.style.transform = holder.style.transform
+              .replace(/\s*scaleX\([^)]*\)/, '')
+              .replace(/\s*rotate\([^)]*\)/, '');
+          }
           actor?.getAnimations().forEach((a) => a.cancel());
           if (actor instanceof HTMLImageElement) {
             actor.src = `${art}stick-ready.webp`;

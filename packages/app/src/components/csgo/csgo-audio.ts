@@ -186,7 +186,15 @@ function startLoop() {
   }
   const el = loopEl;
   loopOn = true;
-  void el.play().catch(() => loopFailed(el));
+  void el.play().then(
+    () => {
+      // The file plays after all (a later press got it going): the procedural bed that stood in stops.
+      if (loopEl !== el) return;
+      window.clearTimeout(timer);
+      started = false;
+    },
+    () => loopFailed(el),
+  );
 }
 
 const clipEls = new Map<ClipId, HTMLAudioElement>();
