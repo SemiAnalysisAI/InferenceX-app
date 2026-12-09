@@ -14,7 +14,6 @@ import { track } from '@/lib/analytics/analytics';
 import { readJsonResponse } from '@/lib/api/gzip-json-response';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { buildAgentDeployInstructions } from '@/lib/reproduce/agent-deploy-instructions';
 import type { ReproducePayload } from '@/lib/reproduce/reproduce-payload';
 
 const REPRODUCE_STALE_TIME_MS = 5 * 60 * 1000;
@@ -111,12 +110,14 @@ function CopyAgentDeployButton({ point, source = 'scatter' }: CopyAgentDeployBut
         ? (queryClient.getQueryData<ReproducePayload | null>(['reproduce', persistedId]) ?? null)
         : null);
     const origin = typeof window === 'undefined' ? undefined : window.location.origin;
-    const instructions = buildAgentDeployInstructions({
-      point,
-      payload: resolvedPayload,
-      origin,
-    });
     try {
+      const { buildAgentDeployInstructions } =
+        await import('@/lib/reproduce/agent-deploy-instructions');
+      const instructions = buildAgentDeployInstructions({
+        point,
+        payload: resolvedPayload,
+        origin,
+      });
       await navigator.clipboard.writeText(instructions);
       setStatus('copied');
       track('inference_agent_deploy_instructions_copied', {
