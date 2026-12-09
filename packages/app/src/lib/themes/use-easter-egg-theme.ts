@@ -13,7 +13,8 @@ export type EasterEggTheme =
   | 'excalidraw'
   | 'lego'
   | 'ghibli'
-  | 'simpsons';
+  | 'simpsons'
+  | 'south-park';
 const themes: EasterEggTheme[] = [
   'minecraft',
   'csgo',
@@ -25,6 +26,7 @@ const themes: EasterEggTheme[] = [
   'lego',
   'ghibli',
   'simpsons',
+  'south-park',
 ];
 const listeners = new Set<() => void>();
 let observer: MutationObserver | undefined;
