@@ -15,6 +15,7 @@ export function mountChartInk() {
   const highContrast = matchMedia('(forced-colors: active)');
   let sample = 0;
   let finish = 0;
+  let traceFrame = 0;
   let lastFigure: HTMLElement | null = null;
   let lastReading = '';
   let lastMetric = '';
@@ -210,10 +211,18 @@ export function mountChartInk() {
       sample = window.setTimeout(() => {
         sample = 0;
         if (!document.documentElement.classList.contains('excalidraw')) return;
-        requestAnimationFrame(trace);
+        traceNextFrame();
       }, 1150);
     }
   };
+  // Tracked so teardown can cancel a trace that would re-add ink after the theme is gone.
+  function traceNextFrame() {
+    cancelAnimationFrame(traceFrame);
+    traceFrame = requestAnimationFrame(() => {
+      traceFrame = 0;
+      trace();
+    });
+  }
   const queue = () => {
     // Batch React/D3 writes and yield past initial hydration and interactive Reset->Pin windows.
     const now = performance.now();
@@ -222,7 +231,7 @@ export function mountChartInk() {
     sample = window.setTimeout(() => {
       sample = 0;
       if (!document.documentElement.classList.contains('excalidraw')) return;
-      requestAnimationFrame(trace);
+      traceNextFrame();
     }, delay);
   };
   const observer = new MutationObserver((records) => {
@@ -273,6 +282,7 @@ export function mountChartInk() {
     window.clearTimeout(clearTimer);
     window.clearTimeout(sample);
     window.clearTimeout(finish);
+    cancelAnimationFrame(traceFrame);
     clear();
     document
       .querySelectorAll(`.${emptyInk}, .${metricInk}, .${roughBorderClass}`)
