@@ -81,7 +81,7 @@ export async function ingestVideoPublication(
           path.endsWith('.mp4') ? [[path, url]] : [],
         ),
       ),
-      history: videoHistoryEntry(saved, null),
+      history: { ...videoHistoryEntry(saved, publishedAt), approved: true },
       historyProjection: VIDEO_HISTORY_PROJECTION,
       index: saved,
       approval: publicationReceipt(saved, mergeRunId, selected),

@@ -3,6 +3,7 @@ import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
 import { BlobNotFoundError, head, put } from '@vercel/blob';
 import { mocked, stubGlobal } from '@/test/helpers';
+import type { VideoHistoryEntry } from '@/components/video-benchmark/history';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import type { SelectedArtifact } from './video-provenance';
 
@@ -121,6 +122,15 @@ describe('ingestVideoPublication', () => {
       'SHA256SUMS',
       'manifest.json',
       'clip.mp4',
+    ]);
+    expect(
+      rows.map(({ history }) => {
+        const { publishedAt, approved } = history as VideoHistoryEntry;
+        return [publishedAt, approved];
+      }),
+    ).toEqual([
+      [SELECTED_AT, true],
+      [SELECTED_AT, true],
     ]);
     expect(
       rows.map(
