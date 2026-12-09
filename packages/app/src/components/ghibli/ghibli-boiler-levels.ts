@@ -214,8 +214,6 @@ export const CHAPTERS: readonly Chapter[] = [
   },
 ];
 
-export const ACTS = [1, 2, 3, 4] as const;
-
 /** Fuel blends: the precision the whole shift runs at. */
 export const BLEND_SPECS = {
   fp8: { kv: 1, decode: 1, quality: 1 },

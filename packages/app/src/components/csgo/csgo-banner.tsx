@@ -601,7 +601,7 @@ export function CsgoBanner({ toast }: { toast: string }) {
           <a
             className="csgo-egg-clue"
             data-testid="csgo-egg-clue"
-            href="/infx/inference?g_model=DeepSeek-R1-0528"
+            href={`${locale === 'zh' ? '/zh' : ''}/infx/inference?g_model=DeepSeek-R1-0528`}
             onClick={() => {
               try {
                 sessionStorage.setItem('csgo-egg', 'clue');
@@ -642,7 +642,7 @@ export function CsgoBanner({ toast }: { toast: string }) {
           <a
             className="csgo-egg-next"
             data-testid="csgo-egg-next"
-            href="/this-route-does-not-exist"
+            href={`${locale === 'zh' ? '/zh' : ''}/this-route-does-not-exist`}
           >
             {locale === 'zh' ? '这一回合在缺失页结束。' : 'The round ends on a missing page.'}
           </a>

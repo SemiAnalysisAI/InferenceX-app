@@ -984,7 +984,9 @@ class Stage {
     delete pei.el.dataset.windowSign;
     if (this.pts.length === 0) {
       const line = frontier(this.svg, 160, p, this.goals);
+      // Drop the cancelled walk too, or returning to the tab would play it over an empty plot.
       this.walk?.cancel();
+      this.walk = null;
       const cast = ['pei pei', 'wok', 'fortune cookie', 'orange chicken'] as const;
       if (line.length === 0) {
         if (this.restoringWindow) return;

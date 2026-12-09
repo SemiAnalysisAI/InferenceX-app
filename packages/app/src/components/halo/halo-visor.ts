@@ -240,7 +240,8 @@ export function populateTrace(chart: SVGSVGElement, lane: HTMLElement) {
       )
       .join(''),
   }));
-  const revision = JSON.stringify(signature);
+  // The eligible count is part of the revision: a frontier past the fourth changes the total.
+  const revision = JSON.stringify({ eligible, signature });
   if (lane.dataset.haloTraceSource && preview.dataset.haloTraceRevision === revision) return;
   const segments = signature.map(({ color, d }) => {
     const segment = document.createElementNS(svgNs, 'path');

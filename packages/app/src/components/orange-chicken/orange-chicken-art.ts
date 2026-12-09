@@ -23,38 +23,6 @@ export const JADE = '#2f7d4f';
 export const GOLD = '#f6b93b';
 export const RICE = '#fff8ed';
 
-/** What each chart point shape becomes, so the shape encoding survives. */
-export const FOOD_OF_SHAPE: Record<PointShape, Food> = {
-  circle: 'chicken',
-  square: 'box',
-  triangle: 'dumpling',
-  diamond: 'cookie',
-};
-
-/** The saucer under each item. It takes the series colour, so colour and shape stay readable. */
-export const SAUCER: Record<PointShape, string> = {
-  circle: 'M0 -8.8A8.8 8.8 0 1 1 0 8.8A8.8 8.8 0 1 1 0 -8.8Z',
-  square:
-    'M-5.6 -7.6H5.6Q7.6 -7.6 7.6 -5.6V5.6Q7.6 7.6 5.6 7.6H-5.6Q-7.6 7.6 -7.6 5.6V-5.6Q-7.6 -7.6 -5.6 -7.6Z',
-  triangle: 'M0 -9.6L9.4 6.6Q9.9 8 8.4 8H-8.4Q-9.9 8 -9.4 6.6Z',
-  diamond: 'M0 -10L10 0L0 10L-10 0Z',
-};
-
-/** Where the item sits on its saucer (the triangle's centre of mass is low). */
-export const FOOD_OFFSET: Record<PointShape, number> = {
-  circle: 0,
-  square: 0,
-  triangle: 1.6,
-  diamond: 0,
-};
-
-export const FOOD_SCALE: Record<PointShape, number> = {
-  circle: 0.7,
-  square: 0.66,
-  triangle: 0.58,
-  diamond: 0.6,
-};
-
 const SESAME_DOTS = (cx: number, cy: number, r = 0.7): string =>
   `M${cx - r} ${cy}a${r} ${r * 1.6} 0 1 0 ${r * 2} 0a${r} ${r * 1.6} 0 1 0 ${-r * 2} 0Z`;
 

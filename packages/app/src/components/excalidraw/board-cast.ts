@@ -1867,7 +1867,10 @@ export function mountBoardCast(audio: BoardAudio) {
     const y = rect.top + rect.height / 2 + dyScroll;
     if (x < box.left - 4 || x > box.right + 4 || y < box.top - 4 || y > box.bottom + 4) {
       lasso?.remove();
-      stage.setPieces?.setPinnedPoint(undefined);
+      if (stage.pin) {
+        stage.pin = undefined;
+        stage.setPieces?.setPinnedPoint(undefined);
+      }
       return;
     }
     const target = makeSyntheticPoint(x, y);
@@ -2520,8 +2523,10 @@ export function mountBoardCast(audio: BoardAudio) {
         : '';
       if (prevPinId !== nextPinId) {
         if (stage.svg.matches(primaryCanvasChartSelector)) {
-          const fallback =
-            stage.frontier[Math.floor(stage.frontier.length / 2)] ?? stage.points[0]!;
+          // Without stock goals there is no frontier to sketch from, only the pinned run.
+          const fallback = stage.goals
+            ? (stage.frontier[Math.floor(stage.frontier.length / 2)] ?? stage.points[0])
+            : undefined;
           renderMermaidSketch(stage, stage.pin ?? fallback, Boolean(stage.pin));
         }
         repositionCastClearOfOverlays(stage);
@@ -3694,13 +3699,8 @@ export function mountBoardCast(audio: BoardAudio) {
       schedulePinSync(140);
       return;
     }
-    if (
-      (nowObs - lastResetClickAt < 260 || pendingResetZoom !== null) &&
-      !hasActiveEmptyRecovery()
-    ) {
-      if (pendingResetZoom !== null) schedulePendingResetWork(920, 1020);
-      return;
-    }
+    // A pending reset is pushed back only by chart mutations (the sawChartChange branch below).
+    // Rescheduling here on every record let the cast's own animation postpone it forever.
     let sawChartChange = false;
     let sawPinChange = false;
     for (const r of records) {

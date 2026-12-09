@@ -243,12 +243,15 @@ function paintDots(node: HTMLElement, styles: string[]) {
   node.replaceChildren(...styles.map((style) => htmlEl('i', { style })));
 }
 
-/** Burn nodes are repositioned from what the chart draws now, so a redraw never leaves a flame on empty plot. */
+/**
+ * Burn nodes are repositioned from what the chart draws now, so a redraw never leaves a flame on empty plot.
+ * A fire a burning defuse holds stays lit until its scene takes it down.
+ */
 export function syncBurn(host: HTMLElement, burn: Burn | null) {
   const node = host.querySelector(':scope > .csgo-behind > .csgo-burn');
   if (!(node instanceof HTMLElement)) return;
   if (!burn) {
-    node.remove();
+    if (node.dataset.hold !== '1') node.remove();
     return;
   }
   const box = host.getBoundingClientRect();
