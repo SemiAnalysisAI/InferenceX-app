@@ -36,6 +36,8 @@ interface Run {
   key: string;
   color: string;
   datum: Datum;
+  /** The axis titles the run was pinned under: its x and y are values on these axes. */
+  axes: { x: string; y: string };
 }
 
 const BUSY_MS = 6000;
@@ -328,7 +330,7 @@ export class GtaDock {
   /** A run the visitor pinned (not a re-pin after a redraw). */
   pinned(key: string, color: string, datum: unknown) {
     if (!datum || typeof datum !== 'object') return;
-    const run = { key, color, datum: datum as Datum };
+    const run = { key, color, datum: datum as Datum, axes: axisTitles(this.svg) };
     this.pins = [...this.pins.filter((pin) => !same(pin.datum, run.datum)).slice(-1), run];
     // A pin is the visitor using the dock: the titles and lines stand elsewhere for a while.
     this.onBusy();
@@ -347,6 +349,9 @@ export class GtaDock {
     const why: string[] = [];
     const t = this.strings().dock;
     const vs = ` ${t.versus} `;
+    // Runs pinned under different metrics carry x and y values that cannot be set side by side.
+    if (a.axes.x !== b.axes.x) why.push(`${a.axes.x}${vs}${b.axes.x}`);
+    if (a.axes.y !== b.axes.y) why.push(`${a.axes.y}${vs}${b.axes.y}`);
     if (a.datum.model !== b.datum.model)
       why.push(`${t.snapModel} ${String(a.datum.model)}${vs}${String(b.datum.model)}`);
     if (a.datum.precision !== b.datum.precision)
@@ -393,8 +398,8 @@ export class GtaDock {
             tr.append(el(head || index === 0 ? 'th' : 'td', '', cell));
           return tr;
         };
-        const ax = this.titles.x || 'x';
-        const ay = this.titles.y || 'y';
+        const ax = a.axes.x || 'x';
+        const ay = a.axes.y || 'y';
         const median = (run: Run) => num(run.datum.median_intvty);
         const ma = median(a);
         const mb = median(b);

@@ -837,6 +837,7 @@ export function mountGtaCharts(callbacks: GtaChartCallbacks = {}): () => void {
     }
     for (const holder of defs) if (!holder.isConnected) defs.delete(holder);
     for (const [tooltip] of tooltips) if (!tooltip.isConnected) tooltips.delete(tooltip);
+    for (const panel of bumpedPanels) if (!panel.isConnected) bumpedPanels.delete(panel);
     if (!isActive()) return;
     document
       .querySelectorAll<CanvasPointLayerElement>(CANVAS_POINT_LAYER_SELECTOR)
@@ -857,10 +858,16 @@ export function mountGtaCharts(callbacks: GtaChartCallbacks = {}): () => void {
     const label = (callbacks.blipLabel?.(inspected) ?? String(inspected)).replaceAll(/["\\]/gu, '');
     tooltip.style.setProperty('--gta-blip-label', `"${label}"`);
     // The blip's sound and feed follow the chart's own panel, after it has painted.
-    window.requestAnimationFrame(() => window.setTimeout(() => callbacks.onInspect?.(), 0));
+    window.requestAnimationFrame(() => window.setTimeout(inspect, 0));
   };
 
+  /** The blip's sound and feed, unless the theme has gone while it waited for the paint. */
+  const inspect = () => {
+    if (!disposed) callbacks.onInspect?.();
+  };
   const panelKeys = new WeakMap<HTMLElement, string>();
+  /** The chart's own point panels that carry the blip tag, so it comes off when the theme goes. */
+  const bumpedPanels = new Set<HTMLElement>();
   const bumpPanel = (panel: HTMLElement) => {
     const head = panel.querySelector('div')?.textContent?.trim().slice(0, 160) ?? '';
     if (!head || panelKeys.get(panel) === head) return;
@@ -869,8 +876,9 @@ export function mountGtaCharts(callbacks: GtaChartCallbacks = {}): () => void {
     const label = (callbacks.blipLabel?.(inspected) ?? String(inspected)).replaceAll(/["\\]/gu, '');
     panel.style.setProperty('--gta-blip-label', `"${label}"`);
     panel.dataset.gtaBlip = '';
+    bumpedPanels.add(panel);
     // The blip's sound and feed follow the chart's own panel, after it has painted.
-    window.requestAnimationFrame(() => window.setTimeout(() => callbacks.onInspect?.(), 0));
+    window.requestAnimationFrame(() => window.setTimeout(inspect, 0));
   };
 
   const observer = new MutationObserver((records) => {
@@ -1010,6 +1018,11 @@ export function mountGtaCharts(callbacks: GtaChartCallbacks = {}): () => void {
     for (const holder of defs) holder.remove();
     defs.clear();
     for (const [tooltip] of tooltips) tooltip.style.removeProperty('--gta-blip-label');
+    for (const panel of bumpedPanels) {
+      panel.style.removeProperty('--gta-blip-label');
+      delete panel.dataset.gtaBlip;
+    }
+    bumpedPanels.clear();
     for (const group of document.querySelectorAll<SVGElement>('[data-gta-ink]'))
       delete group.dataset.gtaInk;
     tooltips.clear();

@@ -783,7 +783,8 @@ function startTheme(audio: AudioContext, station: RecordedStation) {
     source.buffer = buffer;
     source.loop = true;
     const level = audio.createGain();
-    level.gain.value = 0;
+    // The ramp starts from an anchored 0 now, or it would run from time 0 and jump to `gain`.
+    level.gain.setValueAtTime(0, audio.currentTime);
     level.gain.linearRampToValueAtTime(gain, audio.currentTime + 1.2);
     source.connect(level);
     level.connect(musicBus);
