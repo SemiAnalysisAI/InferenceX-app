@@ -32,6 +32,7 @@ import {
   landingBannerPrepaintStyle as buildLandingBannerPrepaintStyle,
 } from '@/lib/nudges/landing-banner';
 import { unofficialDomainPrepaintScript as buildUnofficialDomainPrepaintScript } from '@/lib/runtime/unofficial-domain';
+import { themePrepaintScript as buildThemePrepaintScript } from '@/lib/themes/theme-prepaint';
 
 const dm_sans = DM_Sans({
   subsets: ['latin'],
@@ -170,6 +171,9 @@ const jsonLd = {
 const landingBannerPrepaintScript = buildLandingBannerPrepaintScript();
 const landingBannerPrepaintStyle = buildLandingBannerPrepaintStyle();
 const unofficialDomainPrepaintScript = buildUnofficialDomainPrepaintScript();
+const themePrepaintScript = buildThemePrepaintScript(
+  (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
+);
 
 export default function RootLayout({
   children,
@@ -192,6 +196,11 @@ export default function RootLayout({
           id="unofficial-domain-prepaint"
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: unofficialDomainPrepaintScript }}
+        />
+        <script
+          id="theme-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
         />
         <AutumnLeaves shape="snowflake" />
         <PostHogProvider>

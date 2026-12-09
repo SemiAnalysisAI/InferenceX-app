@@ -1,0 +1,291 @@
+/* South Park first paint. Loaded before the header for South Park visitors only, so the page is laid
+   out from the first frame as it will be once the lazy theme chunk has mounted. Values are measured
+   from the mounted theme (south-park-theme.css, town-restores.css). Keep them in step with it. */
+
+/* Static rules of south-park-theme.css that move stock content (header, notice, cards, panels,
+   footer). The theme root sets data-sp-font as it mounts, so from then on the theme's own copies
+   alone apply, with their own cascade. */
+:where(html:not([data-sp-font])).south-park [data-testid='header'] {
+  margin-bottom: 0;
+  background: #fffbed;
+  border-bottom: 3px solid #283b32;
+  box-shadow: 0 2px 0 #53664a40;
+}
+:where(html:not([data-sp-font])).south-park [data-testid='header'] nav a {
+  font-weight: 600;
+}
+:where(html:not([data-sp-font])).south-park [data-testid='inferencex-wordmark'] {
+  box-sizing: border-box;
+  width: 109px;
+  height: 48px;
+  white-space: nowrap;
+  background: #eaf3db;
+  border: 2px solid #fffbea;
+  outline: 2px solid #184e40;
+  border-radius: 4px;
+  padding: 3px 7px;
+  box-shadow: 2px 3px 0 #54765f77;
+}
+:where(html:not([data-sp-font])).south-park[data-unofficial-domain]
+  [data-testid='header']
+  + [data-testid='unofficial-domain-notice'] {
+  margin-top: 14px;
+  margin-bottom: 2px;
+}
+@media (min-width: 640px) and (max-width: 799px) {
+  :where(html:not([data-sp-font])).south-park
+    [data-testid='header']
+    .ml-auto
+    > [data-theme-toggles] {
+    display: none;
+  }
+}
+@media (min-width: 1120px) and (max-width: 1339px) {
+  :where(html:not([data-sp-font])).south-park:not(:has([data-testid='header-brand'][href='/zh']))
+    [data-testid='header']
+    nav[data-analytics-placement='header_desktop'] {
+    display: none;
+  }
+  :where(html:not([data-sp-font])).south-park:not(:has([data-testid='header-brand'][href='/zh']))
+    [data-testid='header']
+    .ml-auto
+    > div:has(> [data-testid='mobile-menu-toggle']) {
+    display: block;
+  }
+}
+@media (min-width: 1120px) and (max-width: 1179px) {
+  :where(html:not([data-sp-font])).south-park:has([data-testid='header-brand'][href='/zh'])
+    [data-testid='header']
+    nav[data-analytics-placement='header_desktop'] {
+    display: none;
+  }
+  :where(html:not([data-sp-font])).south-park:has([data-testid='header-brand'][href='/zh'])
+    [data-testid='header']
+    .ml-auto
+    > div:has(> [data-testid='mobile-menu-toggle']) {
+    display: block;
+  }
+}
+:where(html:not([data-sp-font])).south-park [data-slot='card'] {
+  border: 1.5px solid #6d7869;
+  border-radius: 3px 5px 4px 2px;
+}
+:where(html:not([data-sp-font])).south-park
+  [data-testid='compare-agentx-primary']
+  > [data-slot='card'] {
+  border: 2px solid #283b32;
+}
+:where(html:not([data-sp-font])).south-park
+  :where(
+    [data-testid='compare-agentx-revenue-calculator-link'],
+    [data-testid='compare-agentx-dashboard-link']
+  ) {
+  border: 1.5px solid #283b32;
+  border-radius: 3px;
+}
+:where(html:not([data-sp-font])).south-park
+  :where([data-slot='button'], [data-slot='select-trigger'], [data-slot='checkbox']) {
+  border: 1px solid #7d8874;
+  border-radius: 2px 5px 3px 4px;
+}
+:where(html:not([data-sp-font])).south-park
+  :where([data-slot='tabs-list'], [data-slot='dashboard-navigation'], [data-slot='control-panel']) {
+  border: 1px solid #8a8a70;
+  border-top: 3px solid #957d4d;
+  border-radius: 2px 5px 3px 4px;
+}
+:where(html:not([data-sp-font])).south-park figure[data-testid='chart-figure'] {
+  border-top: 3px solid #2c604c;
+}
+@media (max-width: 700px) {
+  :where(html:not([data-sp-font])).south-park
+    [data-testid='inference-chart-display']
+    figure
+    > [data-slot='card'] {
+    padding: 10px;
+  }
+}
+:where(html:not([data-sp-font])).south-park
+  [data-testid='chart-legend']
+  label
+  > span.relative.inline-flex {
+  min-width: 19px;
+  justify-content: center;
+}
+:where(html:not([data-sp-font])).south-park
+  :is([data-testid='chart-empty-state'], [data-testid='scatter-empty-state']) {
+  border: 1px dashed #8a9378;
+}
+@media (max-width: 570px) {
+  :where(html:not([data-sp-font])).south-park [data-testid='scatter-empty-state'] {
+    gap: 6px;
+    padding-block: 12px;
+  }
+}
+:where(html:not([data-sp-font])).south-park :where(code, kbd, samp) {
+  border-radius: 2px;
+  padding: 0.05em 0.23em;
+  font-family: ui-monospace, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', monospace;
+}
+:where(html:not([data-sp-font])).south-park [data-testid='footer'] {
+  position: relative;
+  padding-top: 188px;
+}
+
+/* Room for the two sound buttons the theme portals into the header slot (both on, as by default). */
+html.south-park [data-testid='header'] .ml-auto > [data-theme-toggles]:empty {
+  min-width: 191px;
+}
+html.south-park:has([data-testid='header-brand'][href='/zh'])
+  [data-testid='header']
+  .ml-auto
+  > [data-theme-toggles]:empty {
+  min-width: 182.3px;
+}
+
+/* Room for the town banner (.sp-banner-wrap), which mounts between the header and the page. Its
+   height is 5px + the postcard (--sp-pc) + the slate and station rows (--sp-e) + 10px. The rows wrap
+   by width, landing page or not, and English or Chinese, so --sp-e is set per case below. The
+   reserve is dropped in the frame the banner mounts. */
+html.south-park {
+  --sp-pc: 192px;
+  --sp-e: 115.6px;
+}
+@media (min-width: 701px) {
+  html.south-park {
+    --sp-pc: clamp(208px, 16.9vw, 247px);
+  }
+}
+html.south-park body:not(:has(> .sp-banner-wrap)) > .grow {
+  margin-top: calc(15px + var(--sp-pc) + var(--sp-e));
+}
+
+/* Inner pages, English. */
+@media (min-width: 415px) {
+  html.south-park {
+    --sp-e: 106px;
+  }
+}
+@media (min-width: 701px) {
+  html.south-park {
+    --sp-e: 108.5px;
+  }
+}
+@media (min-width: 707px) {
+  html.south-park {
+    --sp-e: 96.2px;
+  }
+}
+@media (min-width: 732px) {
+  html.south-park {
+    --sp-e: 89.3px;
+  }
+}
+@media (min-width: 863px) {
+  html.south-park {
+    --sp-e: 78px;
+  }
+}
+
+/* Inner pages, Chinese. */
+html.south-park:has([data-testid='header-brand'][href='/zh']) {
+  --sp-e: 115.6px;
+}
+@media (min-width: 333px) {
+  html.south-park:has([data-testid='header-brand'][href='/zh']) {
+    --sp-e: 106px;
+  }
+}
+@media (min-width: 701px) {
+  html.south-park:has([data-testid='header-brand'][href='/zh']) {
+    --sp-e: 89.3px;
+  }
+}
+@media (min-width: 758px) {
+  html.south-park:has([data-testid='header-brand'][href='/zh']) {
+    --sp-e: 78px;
+  }
+}
+
+/* Landing page, English. */
+html.south-park:has([data-analytics-placement='landing_hero']) {
+  --sp-e: 176px;
+}
+@media (min-width: 368px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 158.6px;
+  }
+}
+@media (min-width: 415px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 149px;
+  }
+}
+@media (min-width: 701px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 178.3px;
+  }
+}
+@media (min-width: 714px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 162.9px;
+  }
+}
+@media (min-width: 719px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 147.5px;
+  }
+}
+@media (min-width: 741px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 132.1px;
+  }
+}
+@media (min-width: 747px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 122.3px;
+  }
+}
+@media (min-width: 796px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 105.5px;
+  }
+}
+@media (min-width: 836px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 87.4px;
+  }
+}
+@media (min-width: 879px) {
+  html.south-park:has([data-analytics-placement='landing_hero']) {
+    --sp-e: 80px;
+  }
+}
+
+/* Landing page, Chinese. */
+html.south-park:has([data-analytics-placement='landing_hero']):has(
+    [data-testid='header-brand'][href='/zh']
+  ) {
+  --sp-e: 158.6px;
+}
+@media (min-width: 333px) {
+  html.south-park:has([data-analytics-placement='landing_hero']):has(
+      [data-testid='header-brand'][href='/zh']
+    ) {
+    --sp-e: 149px;
+  }
+}
+@media (min-width: 701px) {
+  html.south-park:has([data-analytics-placement='landing_hero']):has(
+      [data-testid='header-brand'][href='/zh']
+    ) {
+    --sp-e: 87.4px;
+  }
+}
+@media (min-width: 713px) {
+  html.south-park:has([data-analytics-placement='landing_hero']):has(
+      [data-testid='header-brand'][href='/zh']
+    ) {
+    --sp-e: 80px;
+  }
+}

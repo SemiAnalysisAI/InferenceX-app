@@ -1,0 +1,229 @@
+/* Excalidraw first-paint layout. Loaded render-blocking before the header only for visitors whose
+   saved theme is excalidraw, so the page paints with the room the lazy theme chunk will take.
+
+   The theme mounts a plate (the stub's loading shell, then the banner) between the header and the
+   page content. Until one of them is in the DOM, the content is pushed down by the same height.
+   The theme's own --excalidraw-plate-h wins once its stylesheet is in, and the local copy below
+   only covers the frames before that. */
+
+html.excalidraw {
+  --excalidraw-prepaint-h: 260px;
+}
+html.excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+  --excalidraw-prepaint-h: 234px;
+}
+html.excalidraw body:has(main > div > [data-testid='inference-page-heading']) {
+  --excalidraw-prepaint-h: 99px;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  html.excalidraw {
+    --excalidraw-prepaint-h: 324px;
+  }
+  html.excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+    --excalidraw-prepaint-h: 268px;
+  }
+  html.excalidraw body:has(main > div > [data-testid='inference-page-heading']) {
+    --excalidraw-prepaint-h: 118px;
+  }
+}
+
+@media (max-width: 639px) {
+  html.excalidraw {
+    --excalidraw-prepaint-h: 660px;
+  }
+  html.excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+    --excalidraw-prepaint-h: 134px;
+  }
+  html.excalidraw body:has(main > div > [data-testid='inference-page-heading']) {
+    --excalidraw-prepaint-h: 150px;
+  }
+}
+
+@media (max-width: 414px) {
+  html.excalidraw {
+    --excalidraw-prepaint-h: 642px;
+  }
+}
+
+@media (max-width: 374px) {
+  html.excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+    --excalidraw-prepaint-h: 138px;
+  }
+}
+
+html.excalidraw
+  body:not(:has(> .excalidraw-suspense-shell, > [data-testid='excalidraw-theme-banner']))
+  > div.grow.flex.flex-col {
+  margin-top: var(--excalidraw-plate-h, var(--excalidraw-prepaint-h));
+}
+
+/* The theme sets the page in Excalifont. Paint in it from the first frame, with the same faces and
+   files as the theme stylesheet, and hold text briefly instead of reflowing on a fallback swap. */
+@font-face {
+  font-family: 'Excalifont';
+  src: url('/_next/static/media/Excalifont-Regular.3-jpcaifmc1-4.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+  size-adjust: 95%;
+  ascent-override: 96%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Excalifont';
+  src: url('/_next/static/media/Excalifont-Regular-latin-ext.0eacse4bsfz7l.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+  size-adjust: 95%;
+  ascent-override: 96%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+html.excalidraw body {
+  font-family: var(
+    --excalidraw-font,
+    'Excalifont',
+    'Segoe Print',
+    'Comic Sans MS',
+    var(--font-dm-sans, sans-serif)
+  );
+}
+
+/* Chrome and first sections stay in DM Sans, as in the theme stylesheet. */
+html.excalidraw .vt-site-header,
+html.excalidraw .vt-site-header > div > div > div > :not([data-theme-toggles]),
+html.excalidraw main > section:first-child,
+html.excalidraw main > div > section:first-child,
+html.excalidraw [data-testid='inference-chart-display'] > section p,
+html.excalidraw
+  :is(
+    [data-testid='chart-figure'],
+    [data-testid='historical-trend-figure'],
+    [data-testid='calculator-figure']
+  )
+  figcaption
+  :is(p, dl, dt, dd) {
+  font-family: var(--font-dm-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+html.excalidraw :is(pre, code, kbd) {
+  font-family: var(--font-mono), monospace;
+}
+
+/* Static metric rules of the theme stylesheet that move stock content. */
+html.excalidraw [data-testid='header-brand'] {
+  border-block-end: 1px dashed var(--primary);
+}
+
+html.excalidraw [data-analytics-placement='landing_hero'] [data-slot='card'] {
+  border-width: 1px;
+}
+
+html.excalidraw [data-analytics-placement='landing_hero'] :is(h1, p, span, a) {
+  font-synthesis: none;
+}
+
+@media (min-width: 640px) {
+  html.excalidraw:not(:lang(zh)) [data-slot='heading'] ~ .sm\:col-start-2 {
+    min-width: 76px;
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 380px) and (max-width: 639px) {
+  html.excalidraw main h1:not([data-analytics-placement='landing_hero'] *) {
+    letter-spacing: 0.032em;
+  }
+}
+
+@media (min-width: 1024px) {
+  html.excalidraw main h1:not([data-analytics-placement='landing_hero'] *) {
+    letter-spacing: 0.016em;
+  }
+}
+
+@media (min-width: 380px) and (max-width: 414px) {
+  html.excalidraw [data-analytics-placement='landing_hero'] p {
+    letter-spacing: -0.022em;
+  }
+  html.excalidraw main h1:not([data-analytics-placement='landing_hero'] *) + div > p:first-child {
+    letter-spacing: 0.014em;
+  }
+}
+
+@media (max-width: 1023px) {
+  html.excalidraw [data-testid='mobile-chart-select'] {
+    flex-wrap: wrap;
+    gap: 0 0.85rem;
+    overflow: visible;
+    mask-image: none !important;
+  }
+}
+
+html.excalidraw :is([data-testid='scatter-empty-state'], [data-testid='chart-empty-state']) {
+  border: 1px dashed var(--primary);
+}
+
+html.excalidraw
+  :is([data-testid='scatter-empty-state'], [data-testid='chart-empty-state'])::before {
+  content: '';
+  display: block;
+  width: 68px;
+  height: 52px;
+  background: center / contain no-repeat url('/decorative/excalidraw/despair.webp');
+  border: 1px dashed var(--primary);
+  border-radius: 6px 3px 7px 4px;
+  pointer-events: none;
+}
+
+html.excalidraw [data-testid='scatter-empty-state'] > svg:first-of-type {
+  display: none;
+}
+
+html.excalidraw [data-testid='scatter-empty-state'] h3 {
+  font-size: 1rem;
+}
+
+/* The header slot the theme's board toggles mount into keeps their width from the first frame. */
+@media (max-width: 789px), (min-width: 1120px) and (max-width: 1269px) {
+  html.excalidraw .vt-site-header > div > div > div > [data-theme-toggles] {
+    display: none;
+  }
+}
+
+@media (min-width: 1330px) {
+  html.excalidraw .vt-site-header > div > div > div > [data-theme-toggles] {
+    flex: 0 0 208px;
+    width: 208px;
+    min-width: 208px;
+    max-width: 208px;
+    min-height: 36px;
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 790px) and (max-width: 1119px), (min-width: 1270px) and (max-width: 1329px) {
+  html.excalidraw .vt-site-header > div > div > div > [data-theme-toggles] {
+    flex: 0 0 162px;
+    width: 162px;
+    min-width: 162px;
+    max-width: 162px;
+    min-height: 28px;
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+}

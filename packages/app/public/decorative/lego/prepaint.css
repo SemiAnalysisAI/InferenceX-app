@@ -1,0 +1,379 @@
+/*
+ * LEGO first-paint layout. Loaded render-blocking before the header only for visitors already on
+ * the LEGO theme, so the page paints with the layout it keeps once the lazy theme chunk mounts.
+ * Layout rules only. Keep the copied blocks in step with components/lego/lego-theme.css.
+ */
+
+/* The box above the page. Space for it is held on the page plate until the banner mounts in
+   front of it. Home gets the tall box, every other page the compact one. Home is told apart by
+   its canonical link, which is in the first HTML. */
+html.lego body > div.grow:not([data-testid='lego-theme-banner'] ~ *) {
+  --lego-pre-box: 52px;
+  --lego-pre-gaps: 6px;
+
+  margin-top: calc(var(--lego-pre-box) + var(--lego-pre-gaps));
+  padding-top: 2px;
+}
+
+html.lego
+  head:has(
+    > link[rel='canonical']:is(
+        [href='https://inferencex.semianalysis.com'],
+        [href='https://inferencex.semianalysis.com/zh']
+      )
+  )
+  + body
+  > div.grow:not([data-testid='lego-theme-banner'] ~ *) {
+  --lego-pre-box: 131px;
+  --lego-pre-gaps: 24px;
+
+  padding-top: 6px;
+}
+
+@media (width >= 1024px) {
+  html.lego body > div.grow:not([data-testid='lego-theme-banner'] ~ *) {
+    --lego-pre-box: 44px;
+  }
+}
+
+@media (640px <= width < 900px) {
+  html.lego
+    head:has(
+      > link[rel='canonical']:is(
+          [href='https://inferencex.semianalysis.com'],
+          [href='https://inferencex.semianalysis.com/zh']
+        )
+    )
+    + body
+    > div.grow:not([data-testid='lego-theme-banner'] ~ *) {
+    --lego-pre-box: 180px;
+  }
+}
+
+@media (width < 640px) {
+  html.lego body > div.grow:not([data-testid='lego-theme-banner'] ~ *) {
+    --lego-pre-box: 58px;
+  }
+
+  html.lego
+    head:has(
+      > link[rel='canonical']:is(
+          [href='https://inferencex.semianalysis.com'],
+          [href='https://inferencex.semianalysis.com/zh']
+        )
+    )
+    + body
+    > div.grow:not([data-testid='lego-theme-banner'] ~ *) {
+    --lego-pre-box: 174px;
+  }
+}
+
+/* The header toggles: their own row below 1440px, and on wide screens the width the stud
+   counter and the two sound buttons take until they are rendered into the empty slot. */
+@media (width >= 640px) {
+  html.lego header [data-theme-toggles]:not([data-testid='mobile-menu'] *) {
+    flex: none;
+    justify-content: flex-end;
+  }
+}
+
+@media (640px <= width < 1440px) {
+  html.lego header[data-testid='header'] > .container > .flex {
+    position: relative;
+    box-sizing: content-box;
+    padding-bottom: 44px;
+    column-gap: clamp(8px, 1.5vw, 24px);
+  }
+
+  html.lego header [data-theme-toggles]:not([data-testid='mobile-menu'] *) {
+    position: absolute;
+    inset: auto 0 0 auto;
+    block-size: 44px;
+  }
+}
+
+@media (1120px <= width < 1200px) {
+  html.lego header[data-testid='header'] > .container > .flex {
+    column-gap: 6px;
+  }
+
+  html.lego header[data-testid='header'] > .container > .flex > .ml-auto {
+    column-gap: 4px;
+  }
+}
+
+@media (width >= 1440px) {
+  html.lego header [data-theme-toggles]:not([data-testid='mobile-menu'] *):empty {
+    min-inline-size: 221px;
+  }
+}
+
+/* Copied from the theme stylesheet: borders, spacing and type on the stock page. */
+html.lego body {
+  --lego-rail-size: 54px;
+}
+
+html.lego h1,
+html.lego h2,
+html.lego h3,
+html.lego [data-slot='card-title'],
+html.lego [data-slot='control-panel'] > legend {
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+html.lego body > div.grow {
+  position: relative;
+  margin-inline: clamp(6px, 1.2vw, 20px);
+  padding-bottom: 28px;
+  border: 3px solid var(--lego-ink);
+}
+
+html.lego header[data-testid='header'] {
+  border-bottom: 4px solid var(--lego-ink);
+}
+
+html.lego header[data-testid='header'] [data-testid='header-brand'] img {
+  margin: 0 5px;
+}
+
+html.lego header[data-testid='header'] [data-testid='inferencex-wordmark'] {
+  padding-right: 0;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+html.lego [data-slot='card'],
+html.lego [data-slot='control-panel'],
+html.lego [data-testid='unofficial-domain-notice'] > [role='note'] {
+  border: 3px solid var(--lego-ink);
+}
+
+html.lego [data-slot='card'] [data-slot='card'] {
+  border-width: 2px;
+}
+
+html.lego [data-slot='card'],
+html.lego header[data-testid='header'] nav a[aria-current='page'] {
+  position: relative;
+}
+
+html.lego [data-slot='tabs-list'] {
+  gap: 6px;
+  padding-top: 10px;
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+html.lego [data-slot='tabs-trigger'] {
+  border: 2px solid var(--lego-ink);
+  border-bottom-width: 0;
+}
+
+html.lego [data-slot='tabs-trigger'][data-state='active'] {
+  padding-bottom: calc(0.5rem + 3px);
+  margin-bottom: -3px;
+}
+
+html.lego .legend-container label > span:first-child > span.rounded-full {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1.5px solid var(--lego-ink);
+}
+
+html.lego main [data-slot='card']:not([data-slot='card'] [data-slot='card']) {
+  margin-top: 26px;
+}
+
+html.lego [data-slot='control-panel'] > legend {
+  padding: 0 10px;
+  border: 2px solid var(--lego-ink);
+}
+
+html.lego
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary'],
+    [class~='bg-destructive'],
+    [class~='bg-card'],
+    [class~='border']
+  ),
+html.lego [data-slot='select-chip'],
+html.lego [data-slot='badge'] {
+  font-weight: 600;
+  border: 2px solid var(--lego-ink);
+}
+
+html.lego [data-slot='dashboard-navigation'] > nav,
+html.lego [data-slot='dashboard-navigation'] > div {
+  padding-top: 14px;
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+html.lego [data-slot='dashboard-navigation'] nav {
+  gap: 6px;
+}
+
+html.lego [data-slot='dashboard-navigation'] .tab-indicator {
+  display: none;
+}
+
+html.lego [data-slot='dashboard-navigation'] nav a {
+  padding-inline: 14px;
+  font-weight: 600;
+  border: 2px solid var(--lego-ink);
+  border-bottom-width: 0;
+}
+
+html.lego [data-slot='input'],
+html.lego [data-slot='select-trigger'],
+html.lego [data-slot='input-group'],
+html.lego main input[type='text'],
+html.lego main input[type='search'],
+html.lego main input[type='number'],
+html.lego main textarea,
+html.lego pre[class*='bg-muted'] {
+  border: 2px solid var(--lego-ink);
+}
+
+html.lego footer[data-testid='footer'] {
+  position: relative;
+  width: auto;
+  margin: 34px clamp(6px, 1.2vw, 20px) 14px;
+  padding-top: 0;
+  border: 3px solid var(--lego-ink);
+}
+
+html.lego footer[data-testid='footer'] > .container {
+  position: relative;
+  border-top: 0;
+}
+
+html.lego footer[data-testid='footer']::before {
+  display: block;
+  height: 18px;
+  content: '';
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+html.lego [data-testid='inference-chart-display'] {
+  row-gap: 6px;
+}
+
+html.lego
+  [data-testid='inference-chart-display']
+  > .motion-stale
+  > section:first-of-type
+  > [data-testid='chart-figure']::before {
+  display: block;
+  height: var(--lego-rail-size);
+  content: '';
+}
+
+html.lego
+  div.items-center.justify-center.text-center
+  > [data-slot='eyebrow'].tabular-nums:first-child {
+  margin-bottom: 14px;
+  padding: 2px 18px 6px;
+  font-size: 4rem;
+  line-height: 1.1;
+  border: 3px solid var(--lego-ink);
+}
+
+html.lego main table.w-full thead th {
+  font-weight: 700;
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+html.lego main table.w-full tbody tr {
+  border-bottom: 2px solid rgb(24 23 22 / 0.2) !important;
+}
+
+html.lego :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+  content: '';
+  flex: none;
+  display: block;
+  width: 60px;
+  height: 98px;
+  margin: -14px auto -22px;
+}
+
+html.lego :is(code, kbd, samp):not(pre *) {
+  border: 1.5px solid var(--lego-ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+html.lego :is(code, kbd, samp):not(pre *, [class*=' p-'], [class^='p-'], [class*='px-']) {
+  padding: 0 0.3em;
+}
+
+html.lego kbd:not(pre *) {
+  font-weight: 700;
+}
+
+@media (width < 360px) {
+  html.lego [data-analytics-placement='landing_section'] a[href*='/actions?query='] {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    block-size: auto;
+    min-block-size: 44px;
+    padding-block: 0.5rem;
+    text-align: center;
+    white-space: normal;
+  }
+}
+
+@media (width < 640px) {
+  html.lego body {
+    --lego-rail-size: 86px;
+  }
+
+  html.lego [data-testid='inference-chart-display'] > section:first-child > [data-slot='card'] {
+    padding-block: 6px 4px;
+  }
+
+  html.lego
+    [data-testid='inference-chart-display']
+    > section:first-child
+    > [data-slot='card']
+    > div,
+  html.lego
+    [data-testid='inference-chart-display']
+    > section:first-child
+    > [data-slot='card']
+    > div
+    > div.grid {
+    row-gap: 7px;
+  }
+
+  html.lego [data-testid='inference-chart-display'] [data-testid='inference-secondary-controls'] {
+    margin-bottom: 4px;
+  }
+
+  html.lego main h1 {
+    font-size: 1.5rem;
+    line-height: 1.15;
+  }
+
+  html.lego main > .gap-12 > section:first-child > h1[data-slot='heading'],
+  html.lego main [data-testid='intro-section'] h2,
+  html.lego main [data-testid='chart-figure'] figcaption h2 {
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+}
+
+@media (width <= 767px) {
+  html.lego body > div.grow {
+    margin-inline: 0;
+    border-inline: 0;
+  }
+
+  html.lego main [data-slot='card']:not([data-slot='card'] [data-slot='card']) {
+    margin-inline: -1px;
+    border-width: 2px;
+  }
+}
