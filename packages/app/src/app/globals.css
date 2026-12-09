@@ -659,6 +659,14 @@ html[data-inferencex-embed] .autumn-leaves {
   --sidebar-border: #d6d6d6;
   --sidebar-ring: #6965db;
   --radius: 0.5rem;
+  --overlay-run-0: #7a46d2;
+  --overlay-run-1: #137991;
+  --overlay-run-2: #ba3e61;
+  --overlay-run-3: #93620e;
+  --overlay-run-4: #3e7433;
+  --overlay-run-5: #ae4f26;
+  --overlay-run-6: #4167b5;
+  --overlay-run-7: #805075;
 }
 
 /* lego theme tokens: begin */
