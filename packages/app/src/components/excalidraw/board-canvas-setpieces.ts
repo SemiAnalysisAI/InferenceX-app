@@ -5724,8 +5724,8 @@ export function createBoardSetPieces(options: {
     }
   }
 
-  let lastChartPressAt = 0;
-  let lastBurstPressAt = 0;
+  let lastChartPressAt = -Infinity;
+  let lastBurstPressAt = -Infinity;
   let deferredPressRenderTimer = 0;
   const onChartPointerDownYield = (e: Event) => {
     if (e.type === 'keydown') {

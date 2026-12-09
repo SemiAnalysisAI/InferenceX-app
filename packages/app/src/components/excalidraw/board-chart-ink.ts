@@ -192,7 +192,7 @@ export function mountChartInk() {
     finish = window.setTimeout(clear, 1380);
   };
   const mountedAt = performance.now();
-  let lastPressAt = 0;
+  let lastPressAt = -Infinity;
   let clearTimer = 0;
   const onPress = (event: Event) => {
     if (event.type === 'keydown' && (event as KeyboardEvent).key !== 'Escape') return;
