@@ -9,6 +9,7 @@ import {
   Pickaxe,
   Shield,
   Skull,
+  Sprout,
   Sun,
   ToyBrick,
   UtensilsCrossed,
@@ -33,12 +34,14 @@ const THEME_ICONS: Record<string, LucideIcon> = {
   'orange-chicken': UtensilsCrossed,
   excalidraw: PencilLine,
   lego: ToyBrick,
+  ghibli: Sprout,
 };
 
 const ZH_THEME_NAMES: Record<string, string> = {
   light: '浅色',
   dark: '深色',
   lego: '乐高',
+  ghibli: '吉卜力',
 };
 
 const STRINGS = {
