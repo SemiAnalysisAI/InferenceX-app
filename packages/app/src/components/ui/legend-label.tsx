@@ -3,25 +3,23 @@ import React from 'react';
 import { VLLM_TOKEN, VLLM_WORDMARK } from '@/lib/d3-chart/vllm-wordmark';
 
 /**
- * The full vLLM logo; its "LLM" letters follow the surrounding text color. The word stays as
- * visually hidden text, so the label's text, copy and accessible name still read "vLLM".
+ * The full vLLM logo; its "LLM" letters follow the surrounding text color. Its title keeps
+ * "vLLM" in the label's text and accessible name without taking up layout space.
  */
 function VllmWordmark(): React.ReactNode {
   return (
-    <>
-      <svg
-        aria-hidden="true"
-        data-testid="legend-vllm-logo"
-        viewBox={VLLM_WORDMARK.viewBox}
-        className="inline-block h-[0.74em] w-auto align-baseline"
-      >
-        {VLLM_WORDMARK.marks.map((mark) => (
-          <path key={mark.fill} fill={mark.fill} d={mark.d} />
-        ))}
-        <path fill="currentColor" d={VLLM_WORDMARK.letters} />
-      </svg>
-      <span className="sr-only">vLLM</span>
-    </>
+    <svg
+      role="img"
+      data-testid="legend-vllm-logo"
+      viewBox={VLLM_WORDMARK.viewBox}
+      className="inline-block h-[0.74em] w-auto align-baseline"
+    >
+      <title>vLLM</title>
+      {VLLM_WORDMARK.marks.map((mark) => (
+        <path key={mark.fill} fill={mark.fill} d={mark.d} />
+      ))}
+      <path fill="currentColor" d={VLLM_WORDMARK.letters} />
+    </svg>
   );
 }
 
