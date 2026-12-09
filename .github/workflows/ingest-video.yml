@@ -1,7 +1,5 @@
 name: Ingest video results
 
-# Writes each Merge Ingest video publication to the VideoGenX Postgres database, beside the Blob
-# publication in h3-media.yml, which handles the same event.
 on:
   repository_dispatch:
     types: [publish-video-results]
@@ -12,7 +10,6 @@ jobs:
   ingest:
     name: Ingest video publication
     if: github.repository == 'SemiAnalysisAI/InferenceX-app'
-    # One group per selection: a Merge Ingest rerun uploads a new selection and publishes apart.
     concurrency:
       group: ingest-video-${{ github.event.client_payload.selection_artifact_id }}
       cancel-in-progress: false
