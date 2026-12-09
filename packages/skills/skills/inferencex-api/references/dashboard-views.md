@@ -628,6 +628,11 @@ execution/publication times and coverage alongside exported values.
 
 ## Interpretation and maintenance
 
+### Required-power overlay rows
+
+With `unofficialrun=`, rows marked `require_power` without valid power are omitted
+from the overlay, as ingest omits them from official data.
+
 ### GPU telemetry coverage
 
 `/api/v1/views/gpu-metrics` requires a positive safe-integer `runId`. Choose

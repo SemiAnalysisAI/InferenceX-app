@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { readBenchmarkArtifacts } from './benchmark-artifacts';
 import { createSkipTracker } from './skip-tracker';
 
-const golden = path.resolve(import.meta.dirname, 'fixtures/powerx-manifest-v2');
+const golden = path.resolve(import.meta.dirname, 'fixtures/agentic-golden');
 const dirs: string[] = [];
 function bundle(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'benchmark-artifacts-'));
@@ -76,5 +76,32 @@ describe('readBenchmarkArtifacts', () => {
         .rows.map((row) => row.mapped?.config.numDecodeGpu);
     expect(gpus(30864013158)).toEqual([4]);
     expect(gpus(null)).not.toEqual([4]);
+  });
+
+  it('flags required-power rows without valid power and keeps their point identity', () => {
+    const dir = bundle();
+    const aggPath = path.join(dir, 'bmk_agentic_golden/agg.json');
+    const row = JSON.parse(fs.readFileSync(aggPath, 'utf8'));
+    const point = (users: number, extra: Record<string, unknown>) => ({
+      ...row,
+      conc: users,
+      users,
+      ...extra,
+    });
+    fs.writeFileSync(
+      aggPath,
+      JSON.stringify([
+        point(2, { require_power: true, power_valid: 0, power_invalid_reasons: ['gpu_missing'] }),
+        point(3, { power_valid: 0, power_invalid_reasons: ['gpu_missing'] }),
+        point(4, { require_power: true }),
+      ]),
+    );
+    const [file] = readBenchmarkArtifacts(dir, { runId: 123, tracker: createSkipTracker() });
+    expect(file.rows.map(({ mapped, withheld }) => [mapped?.conc, withheld])).toEqual([
+      [2, 'qwen3.5 h100 sglang fp8 agentic_traces conc 2: power_invalid_reasons gpu_missing'],
+      [3, null],
+      [4, null],
+    ]);
+    expect(file.rows[2].mapped?.metrics).not.toHaveProperty('require_power');
   });
 });
