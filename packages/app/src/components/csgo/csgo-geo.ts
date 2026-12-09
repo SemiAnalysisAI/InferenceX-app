@@ -283,7 +283,7 @@ export function groupsOf(seats: Seat[]): Map<string, Seat[]> {
   return grouped;
 }
 
-export interface PlotBox {
+interface PlotBox {
   left: number;
   right: number;
   top: number;

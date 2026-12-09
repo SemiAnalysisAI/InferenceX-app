@@ -1178,6 +1178,8 @@ function placeCast(svg: SVGSVGElement, primary: boolean) {
     if (jumpRide) {
       jumpLanded.style.transition = 'none';
       jumpLanded.style.transform = 'none';
+      // Seated on a line now, even if the jump's last frame fell during a redraw and left it hidden.
+      jumpLanded.style.visibility = 'visible';
       jumpLanded.style.left = `${Math.round(jumpRide.x - box.left - jw / 2)}px`;
       jumpLanded.style.top = `${Math.round(jumpRide.y - box.top - jh + 7)}px`;
       jumpLanded.dataset.rail = '1';

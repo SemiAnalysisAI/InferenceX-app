@@ -456,10 +456,6 @@ let scopePlot = { left: 0, top: 0, right: 0, bottom: 0 };
 /** Where the last pinch or wheel zoom was centred, in client pixels. Null until there was one. */
 let focus: { x: number; y: number; at: number } | null = null;
 
-export function scopeActive(): boolean {
-  return scoped;
-}
-
 export function noteFocus(clientX: number, clientY: number) {
   focus = { x: clientX, y: clientY, at: Date.now() };
 }

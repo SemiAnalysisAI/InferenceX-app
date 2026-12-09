@@ -157,7 +157,7 @@ export function reserve(field: Field, rect: Rect, pad = 4) {
   rebuild(field);
 }
 
-export interface SeatOptions {
+interface SeatOptions {
   /** Where the figure was last seated. It is kept while it stays free and near the wanted spot. */
   prev?: { x: number; y: number } | null;
   /** How far from the wanted spot the previous seat may drift before the figure moves. */
