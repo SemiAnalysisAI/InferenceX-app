@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
+import { stockGoals } from '@/components/effects/chart-goals';
 import {
   computeVisibleParetoRuns,
   rankVisibleRuns,
@@ -9,9 +10,14 @@ import {
   type VisibleRunCandidate,
 } from './visible-runs';
 
+const tputGoals = stockGoals({ yMetric: 'tpPerGpu', xAxisMode: 'interactivity' })!;
+const costGoals = stockGoals({ yMetric: 'costh', xAxisMode: 'interactivity' })!;
+const e2eGoals = stockGoals({ yMetric: 'tpPerGpu', xAxisMode: 'e2e' })!;
+
 function makeCandidate(overrides: Partial<VisibleRunCandidate>): VisibleRunCandidate {
   return {
     key: 'run-default',
+    runId: overrides.key ?? 'run-default',
     x: 100,
     y: 100,
     hw: 'gb300_dynamo-sglang',
@@ -115,19 +121,10 @@ describe('visible-runs shared selector', () => {
       interactive: true,
     });
 
-    const paretoPolyPts = [
-      { x: 45, y: 32 },
-      { x: 138, y: 112 },
-      { x: 224, y: 196 },
-    ];
-
     const pool = [hiddenTrtRun, drawnSglangApex, drawnSglangMid, drawnB300Tail];
 
     // 1. Throughput on 390px
-    const tpState = computeVisibleParetoRuns(pool, {
-      costMetric: false,
-      paretoPolyPts,
-    });
+    const tpState = computeVisibleParetoRuns(pool, tputGoals);
     expect(tpState).not.toBeNull();
     expect(tpState!.apex.key).toBe('gb300_dynamo-sglang|fp4|4096');
     expect(tpState!.apex.conc).toBe(4096);
@@ -136,19 +133,13 @@ describe('visible-runs shared selector', () => {
 
     // 2. Log Scale X projection (tight horizontal compression on 390px)
     const logPool = pool.map((d) => ({ ...d, x: Math.log10(Math.max(1, d.xVal)) * 90 }));
-    const logState = computeVisibleParetoRuns(logPool, {
-      costMetric: false,
-      paretoPolyPts: logPool.slice(1).map((d) => ({ x: d.x, y: d.y })),
-    });
+    const logState = computeVisibleParetoRuns(logPool, tputGoals);
     expect(logState!.apex.conc).toBe(4096);
     expect(logState!.tail.xVal).toBe(192.4);
 
     // 3. Y-metric switched to Cost ($/M total tokens): lower positive yVal wins ($0.0748 drawn, never $0.0715 hidden)
     const costPool = pool.map((d) => ({ ...d, yVal: d.cost }));
-    const costState = computeVisibleParetoRuns(costPool, {
-      costMetric: true,
-      paretoPolyPts,
-    });
+    const costState = computeVisibleParetoRuns(costPool, costGoals);
     expect(costState!.apex.conc).toBe(4096);
     expect(costState!.apex.yVal).toBeCloseTo(0.0748, 4);
 
@@ -158,10 +149,8 @@ describe('visible-runs shared selector', () => {
       ['gb300_dynamo-sglang', true],
       ['b300_trtllm', false],
     ]);
-    const isolatedState = computeVisibleParetoRuns(pool, {
-      costMetric: false,
-      filter: { legendState: isolatedLegend },
-      paretoPolyPts,
+    const isolatedState = computeVisibleParetoRuns(pool, tputGoals, {
+      legendState: isolatedLegend,
     });
     expect(isolatedState!.apex.conc).toBe(4096);
     expect(isolatedState!.tail.xVal).toBeCloseTo(98.5, 2);
@@ -196,10 +185,7 @@ describe('visible-runs shared selector', () => {
       interactive: true,
     });
 
-    const state = computeVisibleParetoRuns([qwenHidden, qwenTail, qwenApex], {
-      costMetric: false,
-      latencyX: true,
-    });
+    const state = computeVisibleParetoRuns([qwenHidden, qwenTail, qwenApex], e2eGoals);
     expect(state!.apex.key).toBe('qwen-apex');
     expect(state!.tail.xVal).toBeCloseTo(4.31, 2);
   });
@@ -226,7 +212,7 @@ describe('visible-runs shared selector', () => {
 
     const visible = selectVisibleRuns([fadingOut, activeLeader], { legendState });
     expect(visible.map((d) => d.key)).toEqual(['active-series']);
-    expect(selectVisibleLeader([fadingOut, activeLeader], false, { legendState })?.key).toBe(
+    expect(selectVisibleLeader([fadingOut, activeLeader], tputGoals, { legendState })?.key).toBe(
       'active-series',
     );
   });
@@ -268,7 +254,7 @@ describe('visible-runs shared selector', () => {
 
     const mobilePair = selectRunnerUpFromData(
       [dFarH200, cRunnerB300, bSameHw, a],
-      false,
+      tputGoals,
       (d) => d.hw,
     );
     const desktopPair = selectRunnerUpFromData(
@@ -278,7 +264,7 @@ describe('visible-runs shared selector', () => {
         { ...cRunnerB300, x: 260, y: 132 },
         { ...dFarH200, x: 680, y: 410 },
       ],
-      false,
+      tputGoals,
       (d) => d.hw,
     );
 
@@ -287,12 +273,54 @@ describe('visible-runs shared selector', () => {
     expect(desktopPair?.lead.key).toBe(mobilePair?.lead.key);
     expect(desktopPair?.runner.key).toBe(mobilePair?.runner.key);
 
-    const forwardRank = rankVisibleRuns([a, bSameHw, cRunnerB300, dFarH200], false).map(
+    const forwardRank = rankVisibleRuns([a, bSameHw, cRunnerB300, dFarH200], tputGoals).map(
       (d) => d.key,
     );
-    const reverseRank = rankVisibleRuns([dFarH200, cRunnerB300, bSameHw, a], false).map(
+    const reverseRank = rankVisibleRuns([dFarH200, cRunnerB300, bSameHw, a], tputGoals).map(
       (d) => d.key,
     );
     expect(forwardRank).toEqual(reverseRank);
+  });
+});
+
+describe('visible-runs on lower-is-better metrics', () => {
+  // Cost per million tokens against interactivity: the stock roofline points to high x, low y.
+  const cheapFast = makeCandidate({ key: 'cheap-fast', hw: 'b300_trt', xVal: 20, yVal: 0.5 });
+  const dearSlow = makeCandidate({ key: 'dear-slow', hw: 'h200_vllm', xVal: 10, yVal: 1 });
+  const dearFast = makeCandidate({
+    key: 'dear-fast',
+    hw: 'gb300_dynamo-sglang',
+    xVal: 30,
+    yVal: 2,
+  });
+  const runs = [dearSlow, cheapFast, dearFast];
+
+  it('crowns the cheapest run on a cost chart, not the highest value', () => {
+    expect(rankVisibleRuns(runs, costGoals).map((d) => d.key)).toEqual([
+      'cheap-fast',
+      'dear-slow',
+      'dear-fast',
+    ]);
+    expect(selectVisibleLeader(runs, costGoals)?.key).toBe('cheap-fast');
+    expect(selectVisibleLeader(runs, tputGoals)?.key).toBe('dear-fast');
+  });
+
+  it('keeps the stock cost frontier: dominated runs out, apex at the lowest cost', () => {
+    const state = computeVisibleParetoRuns(runs, costGoals)!;
+    expect(state.frontierDots.map((d) => d.key)).toEqual(['cheap-fast', 'dear-fast']);
+    expect(state.apex.key).toBe('cheap-fast');
+    expect(state.tail.key).toBe('dear-fast');
+  });
+
+  it('ranks energy per token lower-first even though its label has no cost word', () => {
+    const energy = stockGoals({ yMetric: 'jTotal', xAxisMode: 'interactivity' })!;
+    expect(selectVisibleLeader(runs, energy)?.key).toBe('cheap-fast');
+    expect(selectRunnerUpFromData(runs, energy, (d) => d.hw)?.runner.key).toBe('dear-slow');
+  });
+
+  it('puts runs without a positive value last whichever way the metric points', () => {
+    const missing = makeCandidate({ key: 'missing', hw: 'mi355x_sglang', xVal: 25, yVal: 0 });
+    expect(rankVisibleRuns([missing, ...runs], costGoals).at(-1)?.key).toBe('missing');
+    expect(rankVisibleRuns([missing, ...runs], tputGoals).at(-1)?.key).toBe('missing');
   });
 });

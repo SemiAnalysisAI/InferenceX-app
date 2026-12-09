@@ -1415,29 +1415,6 @@ html.doom[data-uac-sleeping]
   }
 }
 
-/* First-paint scan-rail height reservation so chart top never shifts after mount. */
-html.doom:not([data-inferencex-embed])
-  figure[data-testid='chart-figure']:not([data-uac-scan-rail]):not([id$='-export'] *)::before {
-  content: '';
-  display: block;
-  height: 42px;
-  box-sizing: border-box;
-  border-bottom: 1px solid #656757;
-  background: linear-gradient(100deg, #3d4539, #202720 82%);
-}
-@media (max-width: 640px) {
-  html.doom:not([data-inferencex-embed])
-    figure[data-testid='chart-figure']:not([data-uac-scan-rail]):not([id$='-export'] *)::before {
-    height: 36px;
-  }
-}
-@media (max-width: 550px) {
-  html.doom:not([data-inferencex-embed])
-    figure[data-testid='chart-figure']:not([data-uac-scan-rail]):not([id$='-export'] *)::before {
-    height: 70px;
-  }
-}
-
 /* Dense-plot resting guard: crowded actors step off rather than sitting on markers or labels. */
 .doom .uac-sector [data-chart-cast][data-crowded='true'] {
   opacity: 0 !important;

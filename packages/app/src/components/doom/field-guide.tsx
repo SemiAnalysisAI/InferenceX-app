@@ -172,7 +172,7 @@ export function FieldGuide({ zh, radio }: { zh: boolean; radio: Mixer | null }) 
       const feed = sampleFromChart();
       setReading(
         feed.live
-          ? `${feed.sample.name} · ${Math.round(feed.sample.tps).toLocaleString()} tok/s · ${feed.count}`
+          ? `${feed.sample.name} · ${Math.round(feed.sample.tps).toLocaleString()} tok/s/GPU · ${feed.count}`
           : '',
       );
       setIndex(n);
@@ -301,7 +301,7 @@ export function FieldGuide({ zh, radio }: { zh: boolean; radio: Mixer | null }) 
             const feed = sampleFromChart();
             setReading(
               feed.live
-                ? `${feed.sample.name} · ${Math.round(feed.sample.tps).toLocaleString()} tok/s · ${feed.count}`
+                ? `${feed.sample.name} · ${Math.round(feed.sample.tps).toLocaleString()} tok/s/GPU · ${feed.count}`
                 : '',
             );
             setOpen(!open);

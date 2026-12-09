@@ -2,6 +2,7 @@ import {
   canvasPointLayerOf,
   CANVAS_POINT_LAYER_SELECTOR as LAYER,
 } from '@/lib/d3-chart/layers/canvas-point-registry';
+import { stockHwLabel } from './sector-map';
 interface Run {
   x: number;
   y: number;
@@ -66,7 +67,7 @@ export function sampleFromChart(scope: ParentNode = document): {
           tps: t,
           first: f * 1000,
           perUser: u,
-          name: `${datum.hw || datum.hwKey || 'GPU'} ${datum.precision}`.toUpperCase(),
+          name: `${stockHwLabel(datum.hwKey || datum.hw || '')} ${datum.precision.toUpperCase()}`,
           batch: datum.conc || 1,
         };
     }

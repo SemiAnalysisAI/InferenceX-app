@@ -8,6 +8,7 @@ import { mixer, type Mixer } from './signals';
 import { changePass, fresh, readPass } from './pass';
 import { useTelemetry } from './telemetry';
 import { logs } from './logbook';
+import { markPin } from './pin-clock';
 import { FieldGuide } from './field-guide';
 import { Intermission } from './intermission';
 import { HangarAnnex } from './hangar-annex';
@@ -67,11 +68,6 @@ export default function DoomTheme() {
     pad = useRef<(n: number) => void>(() => {}),
     scene = useRef<HTMLDivElement>(null);
   const [consoleRoute, setConsoleRoute] = useState<string | null>(null);
-  const [bootHold] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('uac_hold') === 'boot',
-  );
   const expanded = consoleRoute !== `closed:${path}`;
 
   useEffect(() => {
@@ -345,7 +341,7 @@ export default function DoomTheme() {
           'svg[data-testid="d3-chart-svg"],canvas.canvas-point-surface,[data-testid="point-details-panel"] button,[data-sheet="true"] button',
         )
       ) {
-        (window as Window & { __uacPinAt?: number }).__uacPinAt = performance.now();
+        markPin();
       }
     };
     const onPointerMoveTrack = (ev: PointerEvent) => {
@@ -381,7 +377,7 @@ export default function DoomTheme() {
           'svg[data-testid="d3-chart-svg"],canvas.canvas-point-surface,.dot-group,.dot-hit-area,[data-testid="point-details-panel"] button,[data-sheet="true"] button',
         )
       ) {
-        (window as Window & { __uacPinAt?: number }).__uacPinAt = performance.now();
+        markPin();
       }
       gestures(e);
       if (!el || cartridgeAudio.current || el.closest('.uac-game,.uac-audio')) return;
@@ -585,400 +581,391 @@ export default function DoomTheme() {
       )}
       <ThemeHeaderToggles>{audio}</ThemeHeaderToggles>
       <Intermission path={path ?? '/'} zh={zh} />
-      {!bootHold && (
+      <section
+        data-testid="doom-theme-banner"
+        className="uac-wrap container mx-auto px-4 lg:px-8"
+        data-subroute={compact}
+        data-chart-route={chartRoute ? 'true' : undefined}
+        data-ubx={(path ?? '').includes('/ubx') ? 'true' : undefined}
+        data-folded={!expanded}
+        aria-label={L('UAC control station', 'UAC 控制站')}
+      >
         <section
-          data-testid="doom-theme-banner"
-          className="uac-wrap container mx-auto px-4 lg:px-8"
-          data-subroute={compact}
-          data-chart-route={chartRoute ? 'true' : undefined}
-          data-ubx={(path ?? '').includes('/ubx') ? 'true' : undefined}
-          data-folded={!expanded}
-          aria-label={L('UAC control station', 'UAC 控制站')}
+          className="uac-briefing"
+          data-compact={compact}
+          aria-label={L('UAC mission briefing', 'UAC 任务简报')}
         >
-          <section
-            className="uac-briefing"
-            data-compact={compact}
-            aria-label={L('UAC mission briefing', 'UAC 任务简报')}
+          <div className="uac-briefing-window">
+            <img
+              className="uac-window-scene"
+              src={`/decorative/doom/${['zigzag', 'mars', 'babel'][pal]}.webp`}
+              alt=""
+            />
+            <img className="uac-window-mark" src="/decorative/doom/doom-logo.webp" alt="" />
+            {!compact && (
+              <button
+                type="button"
+                className="uac-launch uac-direct-launch"
+                onClick={(e) => runCartridge(e.currentTarget, false)}
+              >
+                {L('Run DOOM', '运行 DOOM')} <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div className="uac-briefing-text">
+            <small>
+              {L('UNION AEROSPACE  /  FIELD TRANSMISSION', '联合航天集团  /  战地通讯')}
+            </small>
+            <strong>E1M1: HANGAR</strong>
+            <span>
+              {
+                [
+                  L('E1M1 Research Station · Knee-Deep in the Dead', 'E1M1 研究站 · 深入尸海'),
+                  L('Argent delivery channel', '银色能量运输频道'),
+                  L('The Shores of Hell', '地狱海岸'),
+                ][pal]
+              }
+            </span>
+            {!compact && (
+              <div className="uac-briefing-links">
+                <Link
+                  className="uac-freight-clue"
+                  href={`${zh ? '/zh' : ''}/infx/inference?g_model=DeepSeek-R1-0528&i_prec=fp4,fp8&i_linelabel=0`}
+                  onClick={() => {
+                    try {
+                      sessionStorage.setItem('doom-freight', 'ticket');
+                    } catch {
+                      /* optional */
+                    }
+                  }}
+                >
+                  {L('E1M1 freight slip → Deliver to Mars Core', 'E1M1 货运单 → 送往火星核心')}
+                </Link>
+                <button
+                  type="button"
+                  className="uac-practice-direct"
+                  data-testid="uac-practice-launch"
+                  onClick={(e) => runCartridge(e.currentTarget, true)}
+                >
+                  {L('1993 Practice', '1993 练习卡带')}
+                </button>
+                <span className="uac-open-progress">
+                  {L(
+                    `SECTORS ${pass.rank}/5 · KEYS ${pass.keys}/7`,
+                    `扇区 ${pass.rank}/5 · 门卡 ${pass.keys}/7`,
+                  )}
+                </span>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="uac-field-open uac-ticket-open"
+            aria-expanded={expanded}
+            aria-controls="uac-field-console"
+            onClick={(e) => reveal(e.currentTarget)}
           >
-            <div className="uac-briefing-window">
-              <img
-                className="uac-window-scene"
-                src={`/decorative/doom/${['zigzag', 'mars', 'babel'][pal]}.webp`}
-                alt=""
-              />
-              <img className="uac-window-mark" src="/decorative/doom/doom-logo.webp" alt="" />
-              {!compact && (
-                <button
-                  type="button"
-                  className="uac-launch uac-direct-launch"
-                  onClick={(e) => runCartridge(e.currentTarget, false)}
-                >
-                  {L('Run DOOM', '运行 DOOM')} <ChevronRight size={14} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            <div className="uac-briefing-text">
-              <small>
-                {L('UNION AEROSPACE  /  FIELD TRANSMISSION', '联合航天集团  /  战地通讯')}
-              </small>
-              <strong>E1M1: HANGAR</strong>
-              <span>
-                {
-                  [
-                    L('E1M1 Research Station · Knee-Deep in the Dead', 'E1M1 研究站 · 深入尸海'),
-                    L('Argent delivery channel', '银色能量运输频道'),
-                    L('The Shores of Hell', '地狱海岸'),
-                  ][pal]
-                }
-              </span>
-              {!compact && (
-                <div className="uac-briefing-links">
-                  <Link
-                    className="uac-freight-clue"
-                    href={`${zh ? '/zh' : ''}/infx/inference?g_model=DeepSeek-R1-0528&i_prec=fp4,fp8&i_linelabel=0`}
-                    onClick={() => {
-                      try {
-                        sessionStorage.setItem('doom-freight', 'ticket');
-                      } catch {
-                        /* optional */
-                      }
-                    }}
-                  >
-                    {L('E1M1 freight slip → Deliver to Mars Core', 'E1M1 货运单 → 送往火星核心')}
-                  </Link>
-                  <button
-                    type="button"
-                    className="uac-practice-direct"
-                    data-testid="uac-practice-launch"
-                    onClick={(e) => runCartridge(e.currentTarget, true)}
-                  >
-                    {L('1993 Practice', '1993 练习卡带')}
-                  </button>
-                  <span className="uac-open-progress">
-                    {L(
-                      `SECTORS ${pass.rank}/5 · KEYS ${pass.keys}/7`,
-                      `扇区 ${pass.rank}/5 · 门卡 ${pass.keys}/7`,
-                    )}
-                  </span>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              className="uac-field-open uac-ticket-open"
-              aria-expanded={expanded}
-              aria-controls="uac-field-console"
-              onClick={(e) => reveal(e.currentTarget)}
-            >
-              <Radio size={15} aria-hidden="true" />
-              {L('Field console', '战地控制台')}
-            </button>
-          </section>
-          {!compact && (
-            <div
-              className="uac-patrol no-export"
-              aria-label={L(
-                'Hangar patrol: marine ambushes Cacodemon',
-                '机库巡逻：陆战队员伏击巨脑魔',
-              )}
-            >
-              <small>{L('SECURITY CAM · PHOBOS / 01', '安保监控 · 火卫一 / 01')}</small>
-              <i aria-hidden="true">
-                <img src="/decorative/doom/marine-walk.webp" alt="" />
-              </i>
-              <i aria-hidden="true">
-                <img src="/decorative/doom/caco.webp" alt="" />
-              </i>
-              <i aria-hidden="true">
-                <img src="/decorative/doom/plasma.webp" alt="" />
-              </i>
-            </div>
-          )}
-          <HangarAnnex path={path ?? '/'}>
-            <div
-              id="uac-field-console"
-              className="doom-theme-banner"
-              hidden={!expanded}
-              data-compact={compact ? 'true' : 'false'}
-              data-keypad={keypad ? 'true' : undefined}
-            >
-              {compact && (
-                <>
-                  <div className="uac-briefing uac-station-approach">
-                    <div className="uac-briefing-window">
-                      <img
-                        className="uac-window-scene"
-                        src={`/decorative/doom/${['zigzag', 'mars', 'babel'][pal]}.webp`}
-                        alt=""
-                      />
-                      <img
-                        className="uac-window-mark"
-                        src="/decorative/doom/doom-logo.webp"
-                        alt=""
-                      />
-                      <button
-                        type="button"
-                        className="uac-direct-launch"
-                        onClick={(e) => runCartridge(e.currentTarget, false)}
-                      >
-                        {L('Run DOOM', '运行 DOOM')} <ChevronRight size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                    <div className="uac-briefing-text">
-                      <small>
-                        {L('UNION AEROSPACE  /  RESEARCH STATION', '联合航天集团  /  研究站')}
-                      </small>
-                      <strong>E1M1: HANGAR</strong>
-                      <span>
-                        {
-                          [
-                            L(
-                              'E1M1 Research Station · Knee-Deep in the Dead',
-                              'E1M1 研究站 · 深入尸海',
-                            ),
-                            L('Argent delivery channel', '银色能量运输频道'),
-                            L('The Shores of Hell', '地狱海岸'),
-                          ][pal]
-                        }
-                      </span>
-                    </div>
-                  </div>
-                  <div
-                    className="uac-patrol no-export"
-                    aria-label={L(
-                      'Hangar patrol: marine ambushes Cacodemon',
-                      '机库巡逻：陆战队员伏击巨脑魔',
-                    )}
-                  >
-                    <small>{L('SECURITY CAM · PHOBOS / 01', '安保监控 · 火卫一 / 01')}</small>
-                    <i aria-hidden="true">
-                      <img src="/decorative/doom/marine-walk.webp" alt="" />
-                    </i>
-                    <i aria-hidden="true">
-                      <img src="/decorative/doom/caco.webp" alt="" />
-                    </i>
-                    <i aria-hidden="true">
-                      <img src="/decorative/doom/plasma.webp" alt="" />
-                    </i>
-                  </div>
-                </>
-              )}
-              <div className="uac-guide-frame">
-                <FieldGuide zh={zh} radio={radio} />
-              </div>
-              <div className="uac-console">
-                <div className="uac-portrait" data-god={Boolean(pass.cheats & 1)}>
-                  <div
-                    role="img"
-                    aria-label={L('Marine status portrait', '陆战队员状态头像')}
-                    className="uac-face"
-                    style={{
-                      backgroundPosition: `${(face || (pass.cheats & 1 ? 4 : page % 3)) * 20}% bottom`,
-                    }}
-                  />
-                </div>
-                <button
-                  className="uac-log"
-                  title={L('Next station log', '下一条站点日志')}
-                  onClick={() => {
-                    setCaption('');
-                    setPage((v) => (v + 1) % logs.length);
-                    radio?.cue('tick');
-                  }}
-                >
-                  <small>
-                    <Radio size={11} /> {L('STATION LOG', '站点日志')} /{' '}
-                    {String(page + 1).padStart(2, '0')}
-                  </small>
-                  <span>
-                    {caption ||
-                      (!page && pass.rank > 0
-                        ? L(
-                            `E1M${pass.rank} secure · ${pass.scrap} salvage · armory ${pass.upgrades.join('/')}`,
-                            `E1M${pass.rank} 已通关 · ${pass.scrap} 零件 · 军械库 ${pass.upgrades.join('/')}`,
-                          )
-                        : logs[page][i])}{' '}
-                    <ChevronRight size={12} />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="uac-cards"
-                  aria-label={L('Saved keycard and sector trophies', '已保存的门卡与扇区奖杯')}
-                  onClick={() => {
-                    radio?.arm();
-                    radio?.cue('tick');
-                    setCaption(
-                      L(
-                        `Trophy rack · keys ${pass.keys}/7 · sectors ${pass.rank}/5 · kills ${totalKills}`,
-                        `奖杯架 · 门卡 ${pass.keys}/7 · 扇区 ${pass.rank}/5 · 击败 ${totalKills}`,
-                      ),
-                    );
-                  }}
-                >
-                  {[0, 1, 2].map((n) => (
-                    <i key={n} data-on={Boolean(pass.keys & (1 << n))} title={names[n]} />
-                  ))}
-                  {[0, 1, 2].map((n) => (
-                    <i
-                      key={n + 3}
-                      data-skull="true"
-                      data-on={pass.rank > n || Boolean(pass.cheats & (1 << (n % 2)))}
-                      title={`E1M${n + 1}`}
+            <Radio size={15} aria-hidden="true" />
+            {L('Field console', '战地控制台')}
+          </button>
+        </section>
+        {!compact && (
+          <div
+            className="uac-patrol no-export"
+            aria-label={L(
+              'Hangar patrol: marine ambushes Cacodemon',
+              '机库巡逻：陆战队员伏击巨脑魔',
+            )}
+          >
+            <small>{L('SECURITY CAM · PHOBOS / 01', '安保监控 · 火卫一 / 01')}</small>
+            <i aria-hidden="true">
+              <img src="/decorative/doom/marine-walk.webp" alt="" />
+            </i>
+            <i aria-hidden="true">
+              <img src="/decorative/doom/caco.webp" alt="" />
+            </i>
+            <i aria-hidden="true">
+              <img src="/decorative/doom/plasma.webp" alt="" />
+            </i>
+          </div>
+        )}
+        <HangarAnnex path={path ?? '/'}>
+          <div
+            id="uac-field-console"
+            className="doom-theme-banner"
+            hidden={!expanded}
+            data-compact={compact ? 'true' : 'false'}
+            data-keypad={keypad ? 'true' : undefined}
+          >
+            {compact && (
+              <>
+                <div className="uac-briefing uac-station-approach">
+                  <div className="uac-briefing-window">
+                    <img
+                      className="uac-window-scene"
+                      src={`/decorative/doom/${['zigzag', 'mars', 'babel'][pal]}.webp`}
+                      alt=""
                     />
-                  ))}
-                </button>
-                <button
-                  className="uac-launch"
-                  onClick={(e) => runCartridge(e.currentTarget, false)}
-                >
-                  <span>
-                    {L('Run DOOM', '运行 DOOM')} <ChevronRight size={18} />
-                  </span>
-                  <small>
-                    {L('SECTORS', '扇区')} {pass.rank}/5
-                  </small>
-                </button>
-              </div>
-              <div className="uac-rail">
-                <div className="uac-dials">
-                  {names.map((n, j) => (
+                    <img className="uac-window-mark" src="/decorative/doom/doom-logo.webp" alt="" />
                     <button
-                      key={n}
-                      aria-pressed={pal === j}
-                      onClick={() => channel(j)}
-                      title={
-                        [
-                          L('Hangar radio: At Doom’s Gate', '机库广播：毁灭之门'),
-                          L('Argent radio: BFG Division', '银色广播：BFG 部门'),
-                          L(
-                            'Inferno radio: The Only Thing They Fear Is You',
-                            '炼狱广播：他们唯一畏惧的就是你',
-                          ),
-                        ][j]
-                      }
+                      type="button"
+                      className="uac-direct-launch"
+                      onClick={(e) => runCartridge(e.currentTarget, false)}
                     >
-                      <i />
-                      {n}
+                      {L('Run DOOM', '运行 DOOM')} <ChevronRight size={14} aria-hidden="true" />
                     </button>
-                  ))}
-                </div>
-                <div className="uac-aux">
-                  <button type="button" className="uac-field-close" onClick={closeConsole}>
-                    {L('Close console', '收起控制台')}
-                  </button>
-                  <button
-                    aria-pressed={marks}
-                    aria-label={L('Chart stencils', '图表模板')}
-                    title={L('Chart stencils', '图表模板')}
-                    onClick={() => {
-                      setMarks(!marks);
-                      try {
-                        localStorage.setItem('doom-marks', String(!marks));
-                      } catch {
-                        /* optional */
+                  </div>
+                  <div className="uac-briefing-text">
+                    <small>
+                      {L('UNION AEROSPACE  /  RESEARCH STATION', '联合航天集团  /  研究站')}
+                    </small>
+                    <strong>E1M1: HANGAR</strong>
+                    <span>
+                      {
+                        [
+                          L(
+                            'E1M1 Research Station · Knee-Deep in the Dead',
+                            'E1M1 研究站 · 深入尸海',
+                          ),
+                          L('Argent delivery channel', '银色能量运输频道'),
+                          L('The Shores of Hell', '地狱海岸'),
+                        ][pal]
                       }
-                    }}
-                  >
-                    <ScanLine size={13} />
-                  </button>
-                  <button aria-expanded={keypad} onClick={() => setKeypad(!keypad)}>
-                    <KeyRound size={12} />
-                    {L('Keypad', '键盘')}
-                  </button>
-                  <span className="uac-mobile-audio">{audio}</span>
+                    </span>
+                  </div>
                 </div>
+                <div
+                  className="uac-patrol no-export"
+                  aria-label={L(
+                    'Hangar patrol: marine ambushes Cacodemon',
+                    '机库巡逻：陆战队员伏击巨脑魔',
+                  )}
+                >
+                  <small>{L('SECURITY CAM · PHOBOS / 01', '安保监控 · 火卫一 / 01')}</small>
+                  <i aria-hidden="true">
+                    <img src="/decorative/doom/marine-walk.webp" alt="" />
+                  </i>
+                  <i aria-hidden="true">
+                    <img src="/decorative/doom/caco.webp" alt="" />
+                  </i>
+                  <i aria-hidden="true">
+                    <img src="/decorative/doom/plasma.webp" alt="" />
+                  </i>
+                </div>
+              </>
+            )}
+            <div className="uac-guide-frame">
+              <FieldGuide zh={zh} radio={radio} />
+            </div>
+            <div className="uac-console">
+              <div className="uac-portrait" data-god={Boolean(pass.cheats & 1)}>
+                <div
+                  role="img"
+                  aria-label={L('Marine status portrait', '陆战队员状态头像')}
+                  className="uac-face"
+                  style={{
+                    backgroundPosition: `${(face || (pass.cheats & 1 ? 4 : page % 3)) * 20}% bottom`,
+                  }}
+                />
               </div>
-              {keypad && (
-                <div className="uac-keypad">
-                  <span>{L('Service codes', '维护代码')}</span>
-                  <button onClick={() => secret(0)}>IDDQD</button>
-                  <button onClick={() => secret(1)}>IDKFA</button>
+              <button
+                className="uac-log"
+                title={L('Next station log', '下一条站点日志')}
+                onClick={() => {
+                  setCaption('');
+                  setPage((v) => (v + 1) % logs.length);
+                  radio?.cue('tick');
+                }}
+              >
+                <small>
+                  <Radio size={11} /> {L('STATION LOG', '站点日志')} /{' '}
+                  {String(page + 1).padStart(2, '0')}
+                </small>
+                <span>
+                  {caption ||
+                    (!page && pass.rank > 0
+                      ? L(
+                          `E1M${pass.rank} secure · ${pass.scrap} salvage · armory ${pass.upgrades.join('/')}`,
+                          `E1M${pass.rank} 已通关 · ${pass.scrap} 零件 · 军械库 ${pass.upgrades.join('/')}`,
+                        )
+                      : logs[page][i])}{' '}
+                  <ChevronRight size={12} />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="uac-cards"
+                aria-label={L('Saved keycard and sector trophies', '已保存的门卡与扇区奖杯')}
+                onClick={() => {
+                  radio?.arm();
+                  radio?.cue('tick');
+                  setCaption(
+                    L(
+                      `Trophy rack · keys ${pass.keys}/7 · sectors ${pass.rank}/5 · kills ${totalKills}`,
+                      `奖杯架 · 门卡 ${pass.keys}/7 · 扇区 ${pass.rank}/5 · 击败 ${totalKills}`,
+                    ),
+                  );
+                }}
+              >
+                {[0, 1, 2].map((n) => (
+                  <i key={n} data-on={Boolean(pass.keys & (1 << n))} title={names[n]} />
+                ))}
+                {[0, 1, 2].map((n) => (
+                  <i
+                    key={n + 3}
+                    data-skull="true"
+                    data-on={pass.rank > n || Boolean(pass.cheats & (1 << (n % 2)))}
+                    title={`E1M${n + 1}`}
+                  />
+                ))}
+              </button>
+              <button className="uac-launch" onClick={(e) => runCartridge(e.currentTarget, false)}>
+                <span>
+                  {L('Run DOOM', '运行 DOOM')} <ChevronRight size={18} />
+                </span>
+                <small>
+                  {L('SECTORS', '扇区')} {pass.rank}/5
+                </small>
+              </button>
+            </div>
+            <div className="uac-rail">
+              <div className="uac-dials">
+                {names.map((n, j) => (
                   <button
-                    onClick={() => {
-                      radio?.arm();
-                      setFace(3);
-                      clearTimeout(timer.current);
-                      timer.current = window.setTimeout(() => setFace(0), 2600);
-                      window.dispatchEvent(new CustomEvent('doom-idclip'));
-                    }}
+                    key={n}
+                    aria-pressed={pal === j}
+                    onClick={() => channel(j)}
+                    title={
+                      [
+                        L('Hangar radio: At Doom’s Gate', '机库广播：毁灭之门'),
+                        L('Argent radio: BFG Division', '银色广播：BFG 部门'),
+                        L(
+                          'Inferno radio: The Only Thing They Fear Is You',
+                          '炼狱广播：他们唯一畏惧的就是你',
+                        ),
+                      ][j]
+                    }
                   >
-                    IDCLIP
-                  </button>
-                  <span>
-                    {L('Record', '纪录')} {pass.best} · {L('Surges', '浪潮')} {pass.waves}
-                  </span>
-                </div>
-              )}
-              <div className="uac-soundboard">
-                <span>{L('UAC AUDIO BUS', 'UAC 音频总线')}</span>
-                {(['music', 'effects'] as const).map((part, n) => (
-                  <button
-                    key={part}
-                    aria-pressed={flags[n]}
-                    onClick={() => {
-                      radio?.mixPart(part);
-                      if (radio) {
-                        const nextFlags = radio.flags();
-                        setFlags(nextFlags);
-                        if (part === 'music' && nextFlags[0]) {
-                          document.documentElement.dataset.doomMusicSwitchedOn = '1';
-                          window.dispatchEvent(new CustomEvent('doom-music-switched-on'));
-                        }
-                      }
-                    }}
-                  >
-                    {n ? L('Effects', '音效') : L('Music', '音乐')}
+                    <i />
+                    {n}
                   </button>
                 ))}
-                <button
-                  onClick={() => {
-                    radio?.station('pulse');
-                    radio?.arm();
-                    document.documentElement.dataset.doomMusicSwitchedOn = '1';
-                  }}
-                >
-                  {L('Industrial pulse', '工业脉冲')}
-                </button>
-                <button
-                  onClick={() => {
-                    radio?.station('gate');
-                    radio?.arm();
-                    document.documentElement.dataset.doomMusicSwitchedOn = '1';
-                  }}
-                >
-                  {L('E1M1 radio', 'E1M1 电台')}
-                </button>
-                <button
-                  onClick={() => {
-                    radio?.station('fm-tower');
-                    radio?.arm();
-                  }}
-                >
-                  {L('Lost FM · 3 sides', '失落电台 · 三首轮播')}
-                </button>
-                <button aria-pressed={classic} onClick={() => setClassic(!classic)}>
-                  {L('Classic scanner plates', '经典扫描标记')}
-                </button>
               </div>
-              <aside className="uac-earth" aria-label={L('Earth distress signal', '地球求救信号')}>
-                <img src="/decorative/doom/earth.webp" alt="" />
-                <img src="/decorative/doom/crucible.webp" alt="" />
-                <div>
-                  <small>{L('ARC / SURFACE RELAY', 'ARC / 地表中继站')}</small>
-                  <strong>{L('Hell on Earth', '人间地狱')}</strong>
-                  <span>
-                    {L('Crucible telemetry · transmission retained', '熔炉遥测 · 信号已保留')}
-                  </span>
-                </div>
-              </aside>
+              <div className="uac-aux">
+                <button type="button" className="uac-field-close" onClick={closeConsole}>
+                  {L('Close console', '收起控制台')}
+                </button>
+                <button
+                  aria-pressed={marks}
+                  aria-label={L('Chart stencils', '图表模板')}
+                  title={L('Chart stencils', '图表模板')}
+                  onClick={() => {
+                    setMarks(!marks);
+                    try {
+                      localStorage.setItem('doom-marks', String(!marks));
+                    } catch {
+                      /* optional */
+                    }
+                  }}
+                >
+                  <ScanLine size={13} />
+                </button>
+                <button aria-expanded={keypad} onClick={() => setKeypad(!keypad)}>
+                  <KeyRound size={12} />
+                  {L('Keypad', '键盘')}
+                </button>
+                <span className="uac-mobile-audio">{audio}</span>
+              </div>
             </div>
-          </HangarAnnex>
-          <span role="status" className="sr-only">
-            {caption}
-          </span>
-        </section>
-      )}
+            {keypad && (
+              <div className="uac-keypad">
+                <span>{L('Service codes', '维护代码')}</span>
+                <button onClick={() => secret(0)}>IDDQD</button>
+                <button onClick={() => secret(1)}>IDKFA</button>
+                <button
+                  onClick={() => {
+                    radio?.arm();
+                    setFace(3);
+                    clearTimeout(timer.current);
+                    timer.current = window.setTimeout(() => setFace(0), 2600);
+                    window.dispatchEvent(new CustomEvent('doom-idclip'));
+                  }}
+                >
+                  IDCLIP
+                </button>
+                <span>
+                  {L('Record', '纪录')} {pass.best} · {L('Surges', '浪潮')} {pass.waves}
+                </span>
+              </div>
+            )}
+            <div className="uac-soundboard">
+              <span>{L('UAC AUDIO BUS', 'UAC 音频总线')}</span>
+              {(['music', 'effects'] as const).map((part, n) => (
+                <button
+                  key={part}
+                  aria-pressed={flags[n]}
+                  onClick={() => {
+                    radio?.mixPart(part);
+                    if (radio) {
+                      const nextFlags = radio.flags();
+                      setFlags(nextFlags);
+                      if (part === 'music' && nextFlags[0]) {
+                        document.documentElement.dataset.doomMusicSwitchedOn = '1';
+                        window.dispatchEvent(new CustomEvent('doom-music-switched-on'));
+                      }
+                    }
+                  }}
+                >
+                  {n ? L('Effects', '音效') : L('Music', '音乐')}
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  radio?.station('pulse');
+                  radio?.arm();
+                  document.documentElement.dataset.doomMusicSwitchedOn = '1';
+                }}
+              >
+                {L('Industrial pulse', '工业脉冲')}
+              </button>
+              <button
+                onClick={() => {
+                  radio?.station('gate');
+                  radio?.arm();
+                  document.documentElement.dataset.doomMusicSwitchedOn = '1';
+                }}
+              >
+                {L('E1M1 radio', 'E1M1 电台')}
+              </button>
+              <button
+                onClick={() => {
+                  radio?.station('fm-tower');
+                  radio?.arm();
+                }}
+              >
+                {L('Lost FM · 3 sides', '失落电台 · 三首轮播')}
+              </button>
+              <button aria-pressed={classic} onClick={() => setClassic(!classic)}>
+                {L('Classic scanner plates', '经典扫描标记')}
+              </button>
+            </div>
+            <aside className="uac-earth" aria-label={L('Earth distress signal', '地球求救信号')}>
+              <img src="/decorative/doom/earth.webp" alt="" />
+              <img src="/decorative/doom/crucible.webp" alt="" />
+              <div>
+                <small>{L('ARC / SURFACE RELAY', 'ARC / 地表中继站')}</small>
+                <strong>{L('Hell on Earth', '人间地狱')}</strong>
+                <span>
+                  {L('Crucible telemetry · transmission retained', '熔炉遥测 · 信号已保留')}
+                </span>
+              </div>
+            </aside>
+          </div>
+        </HangarAnnex>
+        <span role="status" className="sr-only">
+          {caption}
+        </span>
+      </section>
       {game && (
         <Suspense fallback={null}>
           <Cartridge

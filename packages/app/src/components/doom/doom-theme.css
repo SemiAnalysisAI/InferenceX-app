@@ -448,7 +448,7 @@ html[lang^='zh'].doom [data-chart-tooltip]:not([data-sheet='true'])::before {
   color: #252a22;
   border: 2px outset #cac9ae;
 }
-.doom :is([data-slot='skeleton'].h-\[600px\], .uac-held-wad) {
+.doom [data-slot='skeleton'].h-\[600px\] {
   min-height: 82px;
   position: relative;
   overflow: hidden;
@@ -456,7 +456,7 @@ html[lang^='zh'].doom [data-chart-tooltip]:not([data-sheet='true'])::before {
   background: repeating-linear-gradient(90deg, #41483a 0 8px, #343b30 8px 13px);
   animation: none;
 }
-.doom :is([data-slot='skeleton'].h-\[600px\], .uac-held-wad)::after {
+.doom [data-slot='skeleton'].h-\[600px\]::after {
   content: 'I_Init: PHOBOS.WAD     ▮▮▮▮▮░░░';
   display: block;
   width: fit-content;
@@ -468,7 +468,7 @@ html[lang^='zh'].doom [data-chart-tooltip]:not([data-sheet='true'])::before {
   color: #d7ec95;
   font: 700 13px/1.5 monospace;
 }
-html[lang^='zh'].doom :is([data-slot='skeleton'].h-\[600px\], .uac-held-wad)::after {
+html[lang^='zh'].doom [data-slot='skeleton'].h-\[600px\]::after {
   content: '初始化: PHOBOS.WAD     ▮▮▮▮▮░░░';
 }
 .doom .uac-pickup-key {
@@ -480,13 +480,6 @@ html[lang^='zh'].doom :is([data-slot='skeleton'].h-\[600px\], .uac-held-wad)::af
   flex-wrap: nowrap;
   overflow: hidden;
   padding-bottom: 16px;
-}
-.doom figure[data-testid='chart-figure'] figcaption:not([data-uac-pickup-ready])::after {
-  content: '';
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  height: 46px;
 }
 .doom .uac-classic-toggle {
   display: inline-flex;
@@ -534,10 +527,6 @@ html[lang^='zh'].doom :is([data-slot='skeleton'].h-\[600px\], .uac-held-wad)::af
     100% 5px;
   background-repeat: no-repeat;
   animation: uac-chart-melt 480ms steps(7, end) both;
-}
-.doom figure[data-uac-mid] .uac-pickup-key::after {
-  animation-delay: -235ms;
-  animation-play-state: paused;
 }
 @keyframes uac-chart-melt {
   0% {
@@ -2212,9 +2201,6 @@ html[data-inferencex-embed] :is(.uac-wrap, .doom-scene, .uac-chart-hud, .uac-mel
     overflow: visible;
     gap: 4px 8px;
   }
-  .doom figure[data-testid='chart-figure'] figcaption:not([data-uac-pickup-ready])::after {
-    height: 98px;
-  }
   .doom .uac-pickup-key .uac-top-ammo {
     margin-left: 0;
     width: 100%;
@@ -2471,4 +2457,57 @@ html.doom
   .justify-center
   p {
   letter-spacing: normal;
+}
+
+/* Page chrome that used to sit in globals.css. It loads with the theme chunk only. */
+html.doom {
+  background-color: #171b1a;
+  background-image: linear-gradient(180deg, #271a16 0%, #1c1f1d 34%, #171b1a 78%, #131715 100%);
+}
+@media (max-width: 729px) {
+  html.doom:not([data-inferencex-embed])
+    header
+    [data-testid='site-search-toggle']
+    ~ [data-theme-toggles] {
+    display: none;
+  }
+}
+@media (min-width: 730px) {
+  html.doom:not([data-inferencex-embed]) header [data-theme-toggles] {
+    width: 88px;
+    min-width: 88px;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 640px) {
+  html.doom [data-initial-banner] {
+    min-height: 63px;
+  }
+}
+@media (max-width: 639px) {
+  html.doom [data-initial-banner] {
+    min-height: 83px;
+  }
+}
+@media (min-width: 1024px) {
+  html.doom [data-testid='compare-agentx-primary'] [data-slot='card'] > .grid {
+    min-height: 441.75px;
+  }
+  html:not([lang^='zh']).doom
+    [data-testid='compare-agentx-primary']
+    .justify-center:has(> .relative > h1):not(:has(a + a)) {
+    justify-content: flex-start;
+    padding-top: 46.88px;
+  }
+  html.doom [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+    width: 313px;
+    min-width: 313px;
+  }
+}
+@media (min-width: 1280px) {
+  html:not([lang^='zh']).doom
+    [data-testid='compare-agentx-primary']
+    .justify-center:has(> .relative > h1):not(:has(a + a)) {
+    padding-top: 71.88px;
+  }
 }

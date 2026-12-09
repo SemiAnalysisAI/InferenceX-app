@@ -11,6 +11,7 @@ import {
   hits,
   seat,
   sectorMap,
+  stockHwLabel,
   xMetricUnit,
   yMetricUnit,
   type Box,
@@ -20,6 +21,8 @@ import {
 } from './sector-map';
 import type { Cue } from './signals';
 import { matrixSector } from './sector-matrix';
+import { diffVisibleRuns } from './filter-diff';
+import { msSincePin } from './pin-clock';
 import {
   computeVisibleParetoRuns,
   rankVisibleRuns,
@@ -50,7 +53,6 @@ interface Stage {
   knownPaths: Map<string, XY[]>;
   legendState: Map<string, boolean>;
   everHidden: Set<string>;
-  lastDominated: SectorDot[];
   lastPin: SectorDot | null;
   lastPinAt: number;
   leaderHw: string;
@@ -72,7 +74,6 @@ interface Stage {
   bypassActQueue: boolean;
   prevMapW: number;
   secretsFound: Set<string>;
-  lastFilterBefore: { families: number; runs: number; dots: SectorDot[] } | null;
   legendWatchUntil: number;
   pendingAllowSaw: boolean;
   concCursor: number;
@@ -131,28 +132,44 @@ const gapTier = (m: SectorMap, p?: SectorDot | null) => {
   return Math.round(4 * clamp(ratio, 0, 1));
 };
 
-const cleanHw = (hw: string) =>
-  (hw || 'GPU').replace(/_.*$/, '').replaceAll('-', ' ').toUpperCase();
+// The stock series a run belongs to: hardware key and precision (scatterSeriesKey without variants).
+const seriesKey = (d: { hw: string; precision: string }) => `${d.hw}_${d.precision}`;
 
-const dispHw = (d?: { displayName?: string; hw?: string } | null, map?: SectorMap) => {
-  if (d?.displayName && d.displayName !== 'GPU') return d.displayName;
-  if (d?.hw && map) {
-    const hit = map.dots.find((q) => q.hw === d.hw);
-    if (hit?.displayName && hit.displayName !== 'GPU') return hit.displayName;
-  }
-  return cleanHw(d?.hw || '');
+interface Named {
+  displayName?: string;
+  shortName?: string;
+  hw?: string;
+  precision?: string;
+}
+
+// Append the precision when another visible run of the same hardware uses a different one, since a
+// stock series is hardware key plus precision.
+const withPrecision = (name: string, d: Named, map?: SectorMap) =>
+  d.precision && d.hw && map?.dots.some((q) => q.hw === d.hw && q.precision !== d.precision)
+    ? `${name} ${d.precision.toUpperCase()}`
+    : name;
+
+// The stock legend label of a run's series (chip, framework and options).
+const dispHw = (d?: Named | null, map?: SectorMap) => {
+  if (!d) return 'GPU';
+  const hit = d.hw && map ? map.dots.find((q) => q.hw === d.hw) : undefined;
+  const name =
+    (d.displayName && d.displayName !== 'GPU' ? d.displayName : hit?.displayName) ||
+    stockHwLabel(d.hw || '');
+  return withPrecision(name, d, map);
 };
 
-const shortHw = (
-  d?: { shortName?: string; displayName?: string; hw?: string } | null,
-  map?: SectorMap,
-) => {
-  if (d?.shortName && d.shortName !== 'GPU') return d.shortName;
-  if (d?.hw && map) {
-    const hit = map.dots.find((q) => q.hw === d.hw);
-    if (hit?.shortName && hit.shortName !== 'GPU') return hit.shortName;
-  }
-  return cleanHw(d?.hw || '');
+// The short legend label (no framework suffix), or the full one when the short name is shared by
+// another visible series.
+const shortHw = (d?: Named | null, map?: SectorMap) => {
+  if (!d) return 'GPU';
+  const hit = d.hw && map ? map.dots.find((q) => q.hw === d.hw) : undefined;
+  const short =
+    (d.shortName && d.shortName !== 'GPU' ? d.shortName : hit?.shortName) ||
+    stockHwLabel(d.hw || '');
+  if (map && d.hw && map.dots.some((q) => q.hw !== d.hw && q.shortName === short))
+    return dispHw(d, map);
+  return withPrecision(short, d, map);
 };
 
 // Tight spiral pickup seating so medkit and green armor stay right beside the #1 and #2 lowest-cost runs (even at 390 px).
@@ -588,13 +605,17 @@ const findSoulsphereDot = (map: SectorMap): { dot: SectorDot; metric: string } |
     : null;
 };
 
-const beatenOnBothAxes = (map: SectorMap, target: SectorDot): SectorDot[] =>
-  map.dots.filter((q) => {
+// Runs the target beats or ties on both axes under the stock chart's goals; none without goals.
+const beatenOnBothAxes = (map: SectorMap, target: SectorDot): SectorDot[] => {
+  const goals = map.goals;
+  if (!goals) return [];
+  return map.dots.filter((q) => {
     if (q.key === target.key) return false;
-    const betterX = map.latencyX ? target.x <= q.x + 0.5 : target.x >= q.x - 0.5;
-    const betterY = map.costMetric ? target.y >= q.y - 0.5 : target.y <= q.y + 0.5;
-    return betterX && betterY && (Math.abs(target.x - q.x) > 1 || Math.abs(target.y - q.y) > 1);
+    const notWorseX = goals.maximizeX ? target.xVal >= q.xVal : target.xVal <= q.xVal;
+    const notWorseY = goals.maximizeY ? target.yVal >= q.yVal : target.yVal <= q.yVal;
+    return notWorseX && notWorseY && (target.xVal !== q.xVal || target.yVal !== q.yVal);
   });
+};
 
 const evalNightmareDot = (d: SectorDot) => {
   if (d.medTtft > 0 && d.p99Ttft > 0) {
@@ -889,23 +910,11 @@ const fallbackActiveStockSwitch = (): StockMomentSpec => {
   return null;
 };
 
-const normalizeHwStem = (raw: string): string =>
-  raw
-    .toLowerCase()
-    .replace(/_(?:trt|sglang|vllm|dynamo|nim|mori|atom|mtp|disagg|ep\d+|tp\d+|dp\d+).*$/i, '')
-    .replaceAll(/[^a-z0-9]/g, '');
-
-const stampStockBadge = (badge: HTMLSpanElement, rawNumbers: string) => {
-  badge.dataset.stockNumbers = 'true';
-  badge.dataset.printedNumbers = rawNumbers;
-  return badge;
-};
-
 const gpuCountOf = (d: SectorDot): number =>
   Math.max(1, Math.round(d.physicalChips || d.preGpu + d.decGpu || d.tp || 1));
 
 const isAnyCostAxisActive = (map: SectorMap): boolean =>
-  map.costMetric ||
+  map.dollarY ||
   /cost|\$|tok\/\$|per\s+million|成本|美元|每百万/i.test(`${map.xAxisTitle} ${map.yAxisTitle}`);
 
 const formatStockPerfRatioNum = (raw: number): string => {
@@ -957,27 +966,15 @@ const readActivePrecisions = (): string[] => {
   return [...out];
 };
 
+// Each visible series' best run (stock series: hardware key and precision), best first; none without goals.
 const collectVisibleSeriesLeaders = (map: SectorMap): SectorDot[] => {
-  const byHw = new Map<string, SectorDot>();
-  for (const d of map.dots) {
-    const k = cleanHw(d.hw || d.shortName) || d.key;
-    const cur = byHw.get(k);
-    if (
-      !cur ||
-      (map.costMetric
-        ? (d.yVal || d.rate) < (cur.yVal || cur.rate)
-        : (d.yVal || d.rate) > (cur.yVal || cur.rate))
-    ) {
-      byHw.set(k, d);
-    }
+  if (!map.goals) return [];
+  const leaders = new Map<string, SectorDot>();
+  for (const d of rankVisibleRuns(map.dots, map.goals)) {
+    const k = seriesKey(d);
+    if (!leaders.has(k)) leaders.set(k, d);
   }
-  return [...byHw.values()]
-    .sort((a, b) =>
-      map.costMetric
-        ? (a.yVal || a.rate) - (b.yVal || b.rate)
-        : (b.yVal || b.rate) - (a.yVal || a.rate),
-    )
-    .slice(0, 14);
+  return [...leaders.values()].slice(0, 14);
 };
 
 interface ObsRect {
@@ -1077,9 +1074,6 @@ export function mountSector() {
       metricZh: string;
       rowCount: number;
     } | null = null,
-    pendingBeforeFamilies = 0,
-    pendingBeforeRuns = 0,
-    pendingBeforeDots: SectorDot[] = [],
     pinchSpan = 0,
     lastPinchAt = -2000;
   const touchPts = new Map<number, XY>();
@@ -1682,6 +1676,7 @@ export function mountSector() {
 
   const retire = (s: Stage) => {
     for (const n of s.timers) clearTimeout(n);
+    s.under.parentElement?.classList.remove('uac-sector-host');
     s.under.remove();
     s.layer.remove();
     resize.unobserve(s.svg);
@@ -1697,89 +1692,6 @@ export function mountSector() {
     );
   };
 
-  const verifySpriteNode = (s: Stage, el: HTMLElement): boolean => {
-    if (!el.isConnected || !s.svg.isConnected) return false;
-    const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.9) {
-      return false;
-    }
-    const hasArt =
-      (cs.backgroundImage && cs.backgroundImage !== 'none') ||
-      (el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0);
-    if (!hasArt) return false;
-    const r = el.getBoundingClientRect();
-    if (r.width < 23.5 || r.height < 23.5) return false;
-    const sr = s.svg.getBoundingClientRect();
-    const insidePlot =
-      r.left >= sr.left - 4 &&
-      r.right <= sr.right + 4 &&
-      r.top >= sr.top - 4 &&
-      r.bottom <= sr.bottom + 4;
-    return insidePlot;
-  };
-
-  const scheduleSpriteVerification = (s: Stage, rootEl: ParentNode) => {
-    const pickTargets = (): HTMLElement[] => {
-      const list = [
-        ...(rootEl instanceof HTMLElement &&
-        (Object.hasOwn(rootEl.dataset, 'action') ||
-          Object.hasOwn(rootEl.dataset, 'chartCast') ||
-          rootEl.classList.contains('uac-loot') ||
-          rootEl.classList.contains('uac-soulsphere-prop') ||
-          rootEl.classList.contains('uac-barrel-prop'))
-          ? [rootEl]
-          : []),
-        ...rootEl.querySelectorAll<HTMLElement>(
-          '[data-action],[data-chart-cast],.uac-loot,.uac-soulsphere-prop,.uac-barrel-prop,.uac-act-skull img',
-        ),
-      ];
-      return list;
-    };
-    const verifyPlot24 = (el: HTMLElement): boolean => {
-      if (!verifySpriteNode(s, el)) return false;
-      const r = el.getBoundingClientRect();
-      if (r.width < 24 || r.height < 24) return false;
-      const sr = s.svg.getBoundingClientRect();
-      const a = s.map.area;
-      return (
-        r.left >= sr.left + a.x - 2 &&
-        r.right <= sr.left + a.x + a.w + 2 &&
-        r.top >= sr.top + a.y - 2 &&
-        r.bottom <= sr.top + a.y + a.h + 2
-      );
-    };
-    after(s, 65, () => {
-      for (const el of pickTargets()) {
-        if (verifySpriteNode(s, el)) el.dataset.spritePainted = 'true';
-        if (verifyPlot24(el)) el.dataset.spritePlotStart = 'true';
-      }
-    });
-    after(s, 520, () => {
-      for (const el of pickTargets()) {
-        if (el.dataset.spritePainted === 'true' && verifySpriteNode(s, el)) {
-          el.dataset.spriteMid = 'true';
-        }
-        if (el.dataset.spritePlotStart === 'true' && verifyPlot24(el)) {
-          el.dataset.spritePlotMid = 'true';
-        }
-      }
-    });
-    after(s, 1065, () => {
-      for (const el of pickTargets()) {
-        if (
-          (el.dataset.spriteMid === 'true' || verifySpriteNode(s, el)) &&
-          verifySpriteNode(s, el)
-        ) {
-          el.dataset.spritePainted = 'true';
-          el.dataset.spriteHeld = '1s';
-        }
-        if (el.dataset.spritePlotMid === 'true' && verifyPlot24(el)) {
-          el.dataset.spritePlot24 = '1s';
-        }
-      }
-    });
-  };
-
   const effect = (s: Stage, id: string, course: XY[], ms: number, character?: string) => {
     if (!Array.isArray(course) || course.length === 0) return;
     s.layer.querySelector(`.uac-sector-guest[data-action="${id}"]`)?.remove();
@@ -1791,7 +1703,6 @@ export function mountSector() {
     if (character) el.dataset.chartCast = character;
     pos(el, { x: course[0].x - 19, y: course[0].y - 39 });
     s.layer.append(el);
-    scheduleSpriteVerification(s, el);
     frame(s, el, course, ms);
     after(s, ms, () => el.remove());
   };
@@ -1831,7 +1742,7 @@ export function mountSector() {
   };
 
   const findSeriesCoords = (s: Stage, id: string): XY[] => {
-    const match = (hw: string) => hw === id || Boolean(hw && (id.endsWith(hw) || hw.endsWith(id)));
+    const match = (hw: string) => hw === id;
     for (const [hw, pts] of s.removed) if (match(hw) && pts.length > 0) return pts;
     for (const [hw, pts] of s.knownPaths) if (match(hw) && pts.length > 0) return pts;
     const live =
@@ -2418,7 +2329,6 @@ export function mountSector() {
     wrap.dataset.mountedAt = String(performance.now());
     if (coexist) wrap.dataset.coexist = 'true';
     host.append(wrap);
-    scheduleSpriteVerification(s, wrap);
     queueLabelLayout(s);
     if (holdMs > 0) {
       const tid = window.setTimeout(() => {
@@ -2736,10 +2646,9 @@ export function mountSector() {
     holdOverrideMs = 4450,
   ) => {
     const renderVile = (holdMs: number) => {
-      const match = (hw: string) =>
-        hw === restoredId || Boolean(hw && (restoredId.endsWith(hw) || hw.endsWith(restoredId)));
-      const liveDots = s.map.dots.filter((d) => match(d.hw)).sort((a, b) => a.x - b.x);
-      const livePath = s.map.paths.find((l) => match(l.hw))?.pts;
+      // The restored legend entry is one hardware key; match it exactly (B300 is not GB300).
+      const liveDots = s.map.dots.filter((d) => d.hw === restoredId).sort((a, b) => a.x - b.x);
+      const livePath = s.map.paths.find((l) => l.hw === restoredId)?.pts;
       const raw =
         liveDots.length >= 2
           ? liveDots
@@ -2802,20 +2711,19 @@ export function mountSector() {
         makeMonsterTag(s.map, casterX + vw * 0.5, casterY + vh, L('ARCH-VILE', '大祭司')),
       );
 
-      const hwName = dispHw({ hw: restoredId }, s.map);
-      const restoredLead =
-        s.map.dots.find((d) => cleanHw(d.hw) === cleanHw(restoredId)) || s.map.peak;
-      const restoredConc = restoredLead.conc > 0 ? ` · ${fmtConc(restoredLead.conc)}` : '';
-      const restoredVal = formatYMetric(restoredLead.yVal || restoredLead.rate, s.map, isZh());
+      // Name, concurrency and value all come from the restored series' own lead run; without
+      // stock goals (or before its runs are drawn) only the name is shown.
+      const restoredLead = s.map.goals ? rankVisibleRuns(liveDots, s.map.goals)[0] : undefined;
+      const hwName = dispHw(restoredLead ?? { hw: restoredId }, s.map);
+      const restoredStats = restoredLead
+        ? `${restoredLead.conc > 0 ? ` · ${fmtConc(restoredLead.conc)}` : ''} · ${formatYMetric(restoredLead.yVal, s.map, isZh())}`
+        : '';
       act.append(
         makeBadge(
           s.map,
           midPt.x,
           Math.max(s.map.area.y + 14, casterY - 10),
-          L(
-            `VILE FLAME // ${hwName}${restoredConc} · ${restoredVal}`,
-            `圣火复活 // ${hwName}${restoredConc} · ${restoredVal}`,
-          ),
+          L(`VILE FLAME // ${hwName}${restoredStats}`, `圣火复活 // ${hwName}${restoredStats}`),
           'uac-badge-vile',
         ),
       );
@@ -2842,13 +2750,7 @@ export function mountSector() {
   };
 
   let forwardIconWall:
-    | ((
-        st: Stage,
-        beforeFamilies: number,
-        beforeRuns: number,
-        playSound?: boolean,
-        beforeDots?: SectorDot[],
-      ) => void)
+    | ((st: Stage, beforeDots: readonly SectorDot[], playSound?: boolean) => void)
     | null = null;
   let forwardChainsawFloor: ((st: Stage) => void) | null = null;
   const userCutLegendIds = new Set<string>();
@@ -2856,18 +2758,16 @@ export function mountSector() {
   const syncLegend = (
     s: Stage,
     allowSaw = true,
-    beforeOverride?: { fam: number; runs: number; dots: SectorDot[] },
+    beforeDots?: readonly SectorDot[],
     silent = false,
-  ) => {
+  ): 'vile' | 'icon' | 'saw' | null => {
     const next = readLegend(s);
-    if (next.size === 0) return;
+    if (next.size === 0) return null;
     if (s.legendState.size === 0) {
       s.legendState = next;
       for (const [id, on] of next) if (!on) s.everHidden.add(id);
-      return;
+      return null;
     }
-    let prevActiveFam = 0;
-    for (const on of s.legendState.values()) if (on) prevActiveFam++;
     const cut: string[] = [];
     const raised: string[] = [];
     for (const [id, on] of next) {
@@ -2890,7 +2790,7 @@ export function mountSector() {
         s.removed.delete(id);
         userCutLegendIds.delete(id);
       }
-      return;
+      return null;
     }
 
     if (raised.length > 0) {
@@ -2905,17 +2805,13 @@ export function mountSector() {
         if (sawEl) sawEl.remove();
       }
       triggerArchvileRestore(s, pick, coords, true);
-    } else if (allowSaw && cut.length >= 2 && forwardIconWall) {
+      return 'vile';
+    } else if (allowSaw && cut.length >= 2 && beforeDots && beforeDots.length > 0) {
       userCutLegendIds.clear();
       const sawEl = s.layer.querySelector<HTMLElement>('[data-testid="uac-plot-chainsaw-floor"]');
       if (sawEl) sawEl.remove();
-      forwardIconWall(
-        s,
-        beforeOverride?.fam ?? prevActiveFam,
-        beforeOverride?.runs ?? s.map.dots.length + cut.length,
-        true,
-        beforeOverride?.dots ?? [],
-      );
+      forwardIconWall?.(s, beforeDots, true);
+      return 'icon';
     } else if (allowSaw && cut.length > 0) {
       for (const id of cut) userCutLegendIds.add(id);
       const pick = cut[0];
@@ -2932,13 +2828,16 @@ export function mountSector() {
       window.dispatchEvent(new CustomEvent('doom-frag', { detail: 1 }));
       announce(`${title} · ${hwName}`, 'saw');
       forwardChainsawFloor?.(s);
+      return 'saw';
     }
+    return null;
   };
 
   // Set piece 1: Cyberdemon rocket salvo from the Pareto knee to runner-up series peaks.
   const salvo = (s: Stage) => {
     const cyber = s.actors[4];
-    if (!cyber) return;
+    // The knee is a point on the stock frontier; without one there is nothing to fire from.
+    if (!cyber || s.map.frontier.length === 0) return;
     const knee = s.map.knee;
     const targets =
       s.map.runners.length > 0
@@ -2974,7 +2873,6 @@ export function mountSector() {
         pos(rocket, { x: startX, y: startY });
         rocket.style.setProperty('--uac-rot', `${Math.round(angle)}deg`);
         s.layer.append(rocket);
-        scheduleSpriteVerification(s, rocket);
 
         if (!reduce.matches && !document.hidden) {
           rocket.animate(
@@ -3002,7 +2900,7 @@ export function mountSector() {
       });
     });
 
-    const hw = cleanHw(knee.hw);
+    const hw = dispHw(knee, s.map);
     const rateStr = formatYMetric(knee.yVal || knee.rate, s.map, zh);
     const msg = L(
       `CYBERDEMON // PARETO KNEE ${hw} · ${rateStr}`,
@@ -3019,6 +2917,9 @@ export function mountSector() {
     restoredCount: number,
     playSound = false,
   ) => {
+    // Restored sub-optimal runs when given, else the runs off the stock frontier.
+    const pool = targetsRaw.length > 0 ? targetsRaw : s.map.dominated;
+    if (pool.length === 0) return;
     const origin = s.map.knee || s.map.bestDot;
     const a = s.map.area;
     const mobile = innerWidth < 660;
@@ -3037,14 +2938,7 @@ export function mountSector() {
       boss,
       makeMonsterTag(s.map, bx + pw * 0.5, by + ph + 8, L('PAIN ELEMENTAL', '痛苦元素')),
     );
-    const safeTargets = Array.isArray(targetsRaw) ? targetsRaw : [];
-    const pool =
-      safeTargets.length > 0
-        ? safeTargets
-        : s.map.dominated.length > 0
-          ? s.map.dominated
-          : s.map.dots.slice(-4);
-    const count = Math.max(1, restoredCount > 0 ? restoredCount : pool.length);
+    const count = restoredCount > 0 ? restoredCount : pool.length;
     const mouth: XY = { x: bx + pw * 0.5, y: by + ph * 0.62 };
     pool.slice(0, mobile ? 5 : 7).forEach((pt, idx) => {
       const spawnSoul = () => {
@@ -3083,22 +2977,17 @@ export function mountSector() {
   };
 
   // Set piece 2: Real Optimal Only barrel count & distinct restore callout.
-  const handleBarrelToggle = (s: Stage, beforeDotsRaw: SectorDot[], nowOptimalOnly: boolean) => {
-    const beforeDots = Array.isArray(beforeDotsRaw) ? beforeDotsRaw : [];
+  const handleBarrelToggle = (
+    s: Stage,
+    beforeDots: readonly SectorDot[],
+    nowOptimalOnly: boolean,
+  ) => {
     const afterDots = s.map?.dots ?? [];
+    const diff = diffVisibleRuns(beforeDots, afterDots);
     if (nowOptimalOnly) {
-      const afterSet = new Set(
-        afterDots.map((d) => `${d.hw}|${d.precision}|${d.conc}|${Math.round(d.rate)}`),
-      );
-      const removedPts = beforeDots.filter(
-        (d) => !afterSet.has(`${d.hw}|${d.precision}|${d.conc}|${Math.round(d.rate)}`),
-      );
-      const removedCount = Math.max(0, beforeDots.length - afterDots.length);
+      const removedCount = diff.removed.length;
       if (removedCount > 0) {
-        const blasts = (removedPts.length > 0 ? removedPts : beforeDots).slice(
-          0,
-          Math.min(6, removedCount),
-        );
+        const blasts = diff.removed.slice(0, 6);
         blasts.forEach((pt, idx) => {
           after(s, idx * 80, () => {
             const boom = document.createElement('i');
@@ -3109,15 +2998,14 @@ export function mountSector() {
               y: clamp(pt.y - 26, 4, Math.max(4, s.map.h - 52)),
             });
             s.layer.append(boom);
-            scheduleSpriteVerification(s, boom);
             after(s, 1680, () => boom.remove());
           });
         });
         window.dispatchEvent(new CustomEvent('doom-frag', { detail: removedCount }));
         const title = L('BARREL CHAIN // OPTIMAL ONLY', '毒桶连爆 // 仅看最优');
         const detail = L(
-          `${removedCount} SUB-OPTIMAL RUNS CLEARED (${afterDots.length} VISIBLE)`,
-          `已清除 ${removedCount} 个次优实测（当前 ${afterDots.length} 个）`,
+          `${removedCount} SUB-OPTIMAL RUNS CLEARED (${diff.afterRuns} VISIBLE)`,
+          `已清除 ${removedCount} 个次优实测（当前 ${diff.afterRuns} 个）`,
         );
         const msg = `${title} · ${detail}`;
         showLegendSummon('barrel', title, detail);
@@ -3126,8 +3014,8 @@ export function mountSector() {
       } else {
         const title = L('OPTIMAL FILTER ON', '仅看最优开启');
         const detail = L(
-          `0 SUB-OPTIMAL RUNS REMOVED (${afterDots.length} ALREADY PARETO)`,
-          `移除 0 个次优实测（当前 ${afterDots.length} 个均为前沿）`,
+          `0 SUB-OPTIMAL RUNS REMOVED (${diff.afterRuns} ALREADY PARETO)`,
+          `移除 0 个次优实测（当前 ${diff.afterRuns} 个均为前沿）`,
         );
         const msg = `${title} · ${detail}`;
         showLegendSummon('barrel', title, detail);
@@ -3135,21 +3023,9 @@ export function mountSector() {
         announce(msg, 'tick');
       }
     } else {
-      const beforeSet = new Set(
-        beforeDots.map((d) => `${d.hw}|${d.precision}|${d.conc}|${Math.round(d.rate)}`),
-      );
-      const restoredPts = afterDots.filter(
-        (d) => !beforeSet.has(`${d.hw}|${d.precision}|${d.conc}|${Math.round(d.rate)}`),
-      );
-      const restoredCount = Math.max(restoredPts.length, afterDots.length - beforeDots.length);
-      if (restoredCount > 0) {
-        triggerDominatedSouls(
-          s,
-          restoredPts.length > 0 ? restoredPts : afterDots,
-          restoredCount,
-          false,
-        );
-      }
+      const restoredPts = diff.added;
+      const restoredCount = restoredPts.length;
+      if (restoredCount > 0) triggerDominatedSouls(s, restoredPts, restoredCount, false);
       const title =
         restoredCount > 0
           ? L('BARRELS ARMED // SUB-OPTIMAL SHOWN', '毒桶复位 // 次优已显示')
@@ -3157,12 +3033,12 @@ export function mountSector() {
       const detail =
         restoredCount > 0
           ? L(
-              `+${restoredCount} SUB-OPTIMAL RUNS RESTORED (${afterDots.length} VISIBLE)`,
-              `+${restoredCount} 个次优实测已返回（共 ${afterDots.length} 个）`,
+              `+${restoredCount} SUB-OPTIMAL RUNS RESTORED (${diff.afterRuns} VISIBLE)`,
+              `+${restoredCount} 个次优实测已返回（共 ${diff.afterRuns} 个）`,
             )
           : L(
-              `0 HIDDEN SUB-OPTIMAL RUNS (${afterDots.length} VISIBLE)`,
-              `无隐藏次优点可恢复（共 ${afterDots.length} 个）`,
+              `0 HIDDEN SUB-OPTIMAL RUNS (${diff.afterRuns} VISIBLE)`,
+              `无隐藏次优点可恢复（共 ${diff.afterRuns} 个）`,
             );
       const msg = `${title} · ${detail}`;
       showLegendSummon('barrel', title, detail);
@@ -3216,7 +3092,6 @@ export function mountSector() {
     const mStartY = clamp(from.y - 16, 4, Math.max(4, s.map.h - 36));
     pos(missile, { x: mStartX, y: mStartY });
     s.layer.append(missile);
-    scheduleSpriteVerification(s, missile);
 
     if (!reduce.matches && !document.hidden) {
       const steps = Array.from({ length: 10 }, (_, idx) => {
@@ -3251,7 +3126,7 @@ export function mountSector() {
     const deltaVal = (to.yVal || to.rate) - (from.yVal || from.rate);
     const sign = deltaVal >= 0 ? `+${formatHoverValue(deltaVal)}` : formatHoverValue(deltaVal);
     const unit = yMetricUnit(s.map, zh);
-    const hw = cleanHw(to.hw || from.hw);
+    const hw = dispHw(to.hw ? to : from, s.map);
     const msg = L(`REVENANT TRACER // ${hw} ${sign}${unit}`, `亡魂追踪弹 // ${hw} ${sign}${unit}`);
     updateRailStatus(s, msg);
     announce(msg, 'rocket');
@@ -3268,7 +3143,6 @@ export function mountSector() {
         y: clamp(pt.y - 21, 4, Math.max(4, s.map.h - 46)),
       });
       s.layer.append(fog);
-      scheduleSpriteVerification(s, fog);
       after(s, 1680, () => fog.remove());
     });
   };
@@ -3305,7 +3179,7 @@ export function mountSector() {
       medVal = 0,
       p90Val = 0,
       tailVal = 0,
-      metricKind: 'ttft' | 'e2e' | 'int' | 'px' = 'ttft';
+      metricKind: 'ttft' | 'e2e' | 'int' = 'ttft';
 
     for (const d of s.map.dots) {
       const med = d.medTtft > 0 ? d.medTtft : d.medE2e > 0 ? d.medE2e : d.medInt;
@@ -3334,18 +3208,12 @@ export function mountSector() {
         }
       }
     }
-    if (!bestDot) {
-      bestDot = s.map.peak;
-      const tailRef = s.map.tail;
-      medVal = Math.max(1, Math.round(bestDot.x));
-      tailVal = Math.max(1, Math.round(tailRef.x));
-      bestRatio = Math.max(tailVal / medVal, medVal / tailVal);
-      metricKind = 'px';
-    }
+    // No visible run reports a median and a tail: there is no spread to measure.
+    if (!bestDot) return;
 
     const a = s.map.area;
     const sameSeries = s.map.dots
-      .filter((d) => d.hw === bestDot!.hw)
+      .filter((d) => seriesKey(d) === seriesKey(bestDot!))
       .sort((u, v) => (u.medTtft || u.x) - (v.medTtft || v.x));
     const distinctSeriesPeer =
       sameSeries.find((d) => d !== bestDot && dist(d, bestDot!) >= 28) || sameSeries.at(-1) || null;
@@ -3672,7 +3540,7 @@ export function mountSector() {
     dBar.textContent = `D:${dec}`;
     split.append(pBar, dBar);
 
-    const hw = cleanHw(dot.hw);
+    const hw = dispHw(dot, s.map);
     const unitTag = dot.preGpu || dot.decGpu ? 'GPU' : 'TP';
     const title = L('MANCUBUS // DUAL-CANNON DISAGG', '肥球怪 // 双炮预填充:解码分离');
     const detail = L(
@@ -3846,36 +3714,12 @@ export function mountSector() {
   };
 
   // Act 4b: Icon of Sin rises behind plot, spawn cubes arc onto kept points, removed points crumble.
-  const triggerIconWall = (
-    s: Stage,
-    beforeFamiliesArg: number,
-    beforeRunsArg: number,
-    playSound = true,
-    beforeDotsRaw: SectorDot[] = [],
-  ) => {
+  const triggerIconWall = (s: Stage, beforeDots: readonly SectorDot[], playSound = true) => {
     if (!s?.map) return;
-    const afterFamilies = new Set(s.map.dots.map((d) => d.hw).filter(Boolean)).size;
-    const afterRuns = s.map.dots.length;
-    if (Array.isArray(beforeDotsRaw) && beforeDotsRaw.length > 0 && beforeRunsArg !== afterRuns) {
-      s.lastFilterBefore = {
-        families: beforeFamiliesArg,
-        runs: beforeRunsArg,
-        dots: beforeDotsRaw,
-      };
-    }
-    const useSaved =
-      (!Array.isArray(beforeDotsRaw) ||
-        beforeDotsRaw.length === 0 ||
-        beforeRunsArg === afterRuns) &&
-      s.lastFilterBefore !== null &&
-      s.lastFilterBefore.runs !== afterRuns;
-    const beforeDots = useSaved
-      ? s.lastFilterBefore!.dots
-      : Array.isArray(beforeDotsRaw)
-        ? beforeDotsRaw
-        : [];
-    const beforeFamilies = useSaved ? s.lastFilterBefore!.families : beforeFamiliesArg;
-    const beforeRuns = useSaved ? s.lastFilterBefore!.runs : beforeRunsArg;
+    // Before minus after on full run identity. Without a snapshot from before the filter, nothing
+    // was removed by this action: the counts are the current ones on both sides.
+    const diff = diffVisibleRuns(beforeDots.length > 0 ? beforeDots : s.map.dots, s.map.dots);
+    const { beforeFamilies, afterFamilies, beforeRuns, afterRuns } = diff;
     const delta = Math.abs(afterFamilies - beforeFamilies);
     if (delta > 0) s.wallCourse = (s.wallCourse + delta) % 8;
 
@@ -3929,19 +3773,8 @@ export function mountSector() {
       flyCourse(cube, arcPts, mobile ? 12 : 13, mobile ? 12 : 13, 1250 + k * 110, true);
     }
 
-    const keptKeys = new Set(
-      s.map.dots.map((d) => `${d.hw}|${d.precision}|${d.conc}|${Math.round(d.rate)}`),
-    );
-    const diffRemoved = beforeDots.filter(
-      (d) => !keptKeys.has(`${d.hw}|${d.precision}|${d.conc}|${Math.round(d.rate)}`),
-    );
-    const crumbleSource =
-      diffRemoved.length > 0
-        ? diffRemoved
-        : s.map.hiddenDots.length > 0
-          ? s.map.hiddenDots
-          : s.map.dominated;
-    crumbleSource.slice(0, mobile ? 5 : 8).forEach((pt) => {
+    const crumbled = diff.removed;
+    crumbled.slice(0, mobile ? 5 : 8).forEach((pt) => {
       const rubble = document.createElement('i');
       rubble.className = 'uac-crumble-point';
       rubble.dataset.action = 'crumble';
@@ -3958,8 +3791,8 @@ export function mountSector() {
         spitter.x,
         a.y + 12,
         L(
-          `ICON OF SIN // ${afterRuns} KEPT · ${crumbleSource.length} CRUMBLED`,
-          `罪恶之像 // 保留 ${afterRuns} · 崩解 ${crumbleSource.length}`,
+          `ICON OF SIN // ${afterRuns} KEPT · ${crumbled.length} CRUMBLED`,
+          `罪恶之像 // 保留 ${afterRuns} · 崩解 ${crumbled.length}`,
         ),
         'uac-badge-icon',
       ),
@@ -3989,20 +3822,14 @@ export function mountSector() {
 
   // Act 5: Baron of Hell stays on last-place series endpoint for >= 4 s (4.6 s), hurls green plasma across gap, multiplier on gap.
   const triggerBaronGap = (s: Stage, playSound = true) => {
-    const leader = s.map.bestDot;
-    const otherPool = s.map.dots.filter((d) => d.yVal > 0 && (!leader.hw || d.hw !== leader.hw));
-    const candPool = otherPool.length > 0 ? otherPool : s.map.dots.filter((d) => d.yVal > 0);
-    const laggard =
-      candPool.length > 0
-        ? [...candPool].sort((u, v) =>
-            s.map.costMetric ? v.yVal - u.yVal || v.y - u.y : u.yVal - v.yVal || v.y - u.y,
-          )[0]
-        : s.map.worstDot;
-
-    const hiY = Math.max(leader.yVal, laggard.yVal);
-    const loY = Math.min(leader.yVal, laggard.yVal);
-    const ratio = hiY > 0 && loY > 0 ? hiY / loY : Math.max(1.2, dist(leader, laggard) / 90);
-    const mult = Math.max(1, ratio).toFixed(1);
+    if (!s.map.goals) return;
+    const ranked = rankVisibleRuns(s.map.dots, s.map.goals);
+    const leader = ranked[0];
+    // The last-place run of another series; a gap needs a positive value at both ends.
+    const laggard = ranked.findLast((d) => d.yVal > 0 && d.hw !== leader?.hw);
+    if (!leader || !laggard || !(leader.yVal > 0)) return;
+    const ratio = Math.max(leader.yVal, laggard.yVal) / Math.min(leader.yVal, laggard.yVal);
+    const mult = ratio.toFixed(1);
 
     const a = s.map.area;
     const mobile = innerWidth < 660;
@@ -4067,7 +3894,7 @@ export function mountSector() {
     const tailFull = dispHw(laggard, s.map);
     const leadMetric = formatYMetric(leader.yVal, s.map, zh);
     const tailMetric = formatYMetric(laggard.yVal, s.map, zh);
-    const leadNum = formatYNumber(leader.yVal, s.map.costMetric);
+    const leadNum = formatYNumber(leader.yVal, s.map.dollarY);
     const baronCaption = L(
       `${mult}× GAP · ${leadHw} ${leadNum} vs ${tailHw} ${tailMetric}`,
       `${mult}× 跨度 · ${leadHw} ${leadNum} 对 ${tailHw} ${tailMetric}`,
@@ -4101,6 +3928,7 @@ export function mountSector() {
     nextLeaderPt?: SectorDot | null,
     playSound = true,
   ) => {
+    if (!s.map.goals) return;
     const a = s.map.area;
     const mobile = innerWidth < 660;
     const winner = nextLeaderPt || s.map.peak;
@@ -4228,6 +4056,7 @@ export function mountSector() {
 
   // Task 3 Moment 1: IDDQD God-Mode Overall Leader — gold-eyes STFGOD0 face + pulsing gold aura on #1 leader point.
   const triggerGodLeader = (s: Stage, playSound = true, holdMs = 4300) => {
+    if (!s.map.goals) return;
     const leader = s.map.bestDot;
     if (!leader || leader.key === 'empty') return;
     s.leaderHoverGod = true;
@@ -4352,8 +4181,7 @@ export function mountSector() {
     const origin = seedDot || s.lastPin || s.map.knee || s.map.peak;
     const a = s.map.area;
     const mobile = innerWidth < 660;
-    const metricOf = (d: SectorDot) =>
-      d.yVal > 0 ? d.yVal : s.map.costMetric && d.cost > 0 ? d.cost : Math.max(1, d.rate);
+    const metricOf = dotChainVal;
     const baseVal = Math.max(1e-6, metricOf(origin));
     const hits10 = s.map.dots.filter(
       (q) => q.key !== origin.key && Math.abs(metricOf(q) - baseVal) / baseVal <= 0.1,
@@ -4439,8 +4267,7 @@ export function mountSector() {
   // Task 3 Moment 4: E1M8 Bruiser Brothers — twin Barons of Hell flank two hardware series within 3% (or tightest pair at pinned X).
   const triggerBruiserBrothers = (s: Stage, anchorDot?: SectorDot | null, playSound = true) => {
     if (s.map.dots.length < 2) return false;
-    const metricOf = (d: SectorDot) =>
-      d.yVal > 0 ? d.yVal : s.map.costMetric && d.cost > 0 ? d.cost : Math.max(1, d.rate);
+    const metricOf = dotChainVal;
     const refX = anchorDot?.x ?? s.lastPin?.x ?? null;
     const maxDx = Math.max(36, s.map.area.w * 0.14);
     let bestPair: [SectorDot, SectorDot] | null = null;
@@ -4797,36 +4624,23 @@ export function mountSector() {
 
   // Checker Fan Addition 3: Hell Knight (FP8 peak) & Baron of Hell (FP4 peak) precision fireball duel.
   const triggerPrecisionKnights = (s: Stage, playSound = true) => {
-    const allPool = [...s.map.dots, ...s.map.hiddenDots];
-    const score = (d: SectorDot) =>
-      s.map.costMetric ? (d.yVal > 0 ? 1 / d.yVal : 0) : d.yVal || d.rate;
-    const fp4Dots = s.map.dots
-      .filter((d) => /fp4/i.test(d.precision))
-      .sort((a, b) => score(b) - score(a));
-    const fp8Dots = s.map.dots
-      .filter((d) => /fp8/i.test(d.precision))
-      .sort((a, b) => score(b) - score(a));
-    const fp4Fallback = allPool
-      .filter((d) => /fp4/i.test(d.precision))
-      .sort((a, b) => score(b) - score(a));
-    const fp8Fallback = allPool
-      .filter((d) => /fp8/i.test(d.precision))
-      .sort((a, b) => score(b) - score(a));
+    // Best visible FP4 run against the best visible FP8 run, preferring the same series.
+    const goals = s.map.goals;
+    if (!goals) return;
+    const fp4Peak = rankVisibleRuns(
+      s.map.dots.filter((d) => /fp4/i.test(d.precision)),
+      goals,
+    )[0];
+    const fp8Dots = rankVisibleRuns(
+      s.map.dots.filter((d) => /fp8/i.test(d.precision)),
+      goals,
+    );
+    const fp8Peak = fp8Dots.find((d) => d.hw === fp4Peak?.hw) || fp8Dots[0];
+    if (!fp4Peak || !fp8Peak || !(fp4Peak.yVal > 0) || !(fp8Peak.yVal > 0)) return;
 
-    const fp4Peak = fp4Dots[0] || fp4Fallback[0] || s.map.bestDot;
-    let fp8Peak =
-      fp8Dots.find((d) => cleanHw(d.hw) === cleanHw(fp4Peak.hw)) ||
-      fp8Dots[0] ||
-      fp8Fallback[0] ||
-      s.map.runners[0] ||
-      s.map.knee;
-    if (dist(fp4Peak, fp8Peak) < 10 && s.map.runners[0]) {
-      fp8Peak = s.map.runners[0];
-    }
-
-    const v4 = Math.max(1e-6, fp4Peak.yVal || fp4Peak.rate);
-    const v8 = Math.max(1e-6, fp8Peak.yVal || fp8Peak.rate);
-    const ratio = s.map.costMetric ? Math.max(v8 / v4, v4 / v8) : Math.max(v4 / v8, v8 / v4);
+    const v4 = fp4Peak.yVal;
+    const v8 = fp8Peak.yVal;
+    const ratio = Math.max(v4 / v8, v8 / v4);
     const ballScale = clamp(0.85 + Math.min(ratio, 3.2) * 0.36, 1, 2.05).toFixed(2);
 
     const a = s.map.area;
@@ -5105,17 +4919,16 @@ export function mountSector() {
     if (s.map.dots.length < 2) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
-    const metricOf = (d: SectorDot) =>
-      d.yVal > 0 ? d.yVal : s.map.costMetric && d.cost > 0 ? d.cost : Math.max(1, d.rate);
+    const metricOf = dotChainVal;
 
     // Group strictly by ONE series key (hw|precision) so endpoints are ALWAYS adjacent points of the same series in X order on the current X-axis.
     const bySeries = new Map<string, SectorDot[]>();
     for (const d of s.map.dots) {
       if (!d.hw) continue;
-      const seriesKey = `${d.hw}|${d.precision || ''}`;
-      const arr = bySeries.get(seriesKey) || [];
+      const k = seriesKey(d);
+      const arr = bySeries.get(k) || [];
       arr.push(d);
-      bySeries.set(seriesKey, arr);
+      bySeries.set(k, arr);
     }
 
     let segA: SectorDot | null = null;
@@ -5228,14 +5041,14 @@ export function mountSector() {
     const valA = metricOf(segA);
     const valB = metricOf(segB);
     const absSlope = Math.abs(bestSlope);
-    const slopeNum = formatYNumber(absSlope, s.map.costMetric);
+    const slopeNum = formatYNumber(absSlope, s.map.dollarY);
     const slopeSign = bestSlope < 0 ? '−' : '+';
     const xUnit = xMetricUnit(s.map);
     const slopeStr = `${slopeSign}${slopeNum}/${xUnit}`;
     const hwName = dispHw(segA, s.map);
     const concPair =
       segA.conc > 0 && segB.conc > 0 ? ` · ${fmtConc(segA.conc)} → ${fmtConc(segB.conc)}` : '';
-    const strA = formatYNumber(valA, s.map.costMetric);
+    const strA = formatYNumber(valA, s.map.dollarY);
     const strB = formatYMetric(valB, s.map, isZh());
     const leadEn = slopeMode === 'down' ? 'STEEPEST SLOPE' : 'STEEPEST CLIMB';
     const leadZh = slopeMode === 'down' ? '最陡下降斜率' : '最陡爬升斜率';
@@ -5264,20 +5077,15 @@ export function mountSector() {
   // Depth Moment 3: "A SECRET IS REVEALED!" MegaArmor sector cache on the single lowest-cost visible run.
   const triggerSecretCost = (
     s: Stage,
-    seedDot?: SectorDot | null,
+    _seedDot?: SectorDot | null,
     playSound = true,
     holdMs = 4500,
   ): boolean => {
     if (s.map.dots.length === 0) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
-    const cheapest = s.map.costs[0] || null;
-    const bestCostDot =
-      (seedDot && cheapest && dist(seedDot, cheapest) <= 10 ? cheapest : null) ||
-      cheapest ||
-      seedDot ||
-      [...s.map.dots].sort((u, v) => (u.cost || Infinity) - (v.cost || Infinity))[0] ||
-      s.map.bestDot;
+    // The lowest measured cost among visible runs; no cost data, no secret.
+    const bestCostDot = s.map.costs[0];
     if (!bestCostDot) return false;
     s.secretsFound.add('cost-cache');
 
@@ -5370,6 +5178,7 @@ export function mountSector() {
 
   // Depth Moment 4: Cyberdemon single-dot red aim laser telegraph at the Pareto knee before firing rocket salvo.
   const triggerCyberLaserSalvo = (s: Stage, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
@@ -5540,26 +5349,20 @@ export function mountSector() {
     s: Stage,
     seedDot?: SectorDot | null,
   ): { winner: SectorDot; neighbour: SectorDot; ratio: number } | null => {
-    const scoreOf = (d: SectorDot) =>
-      s.map.costMetric
-        ? d.yVal > 0
-          ? 1 / d.yVal
-          : d.cost > 0
-            ? 1 / d.cost
-            : 0
-        : d.yVal > 0
-          ? d.yVal
-          : d.rate;
-    const byHw = new Map<string, SectorDot[]>();
+    const goals = s.map.goals;
+    if (!goals) return null;
+    // Higher score is better: y itself when higher wins, its inverse when lower wins.
+    const scoreOf = (d: SectorDot) => (d.yVal > 0 ? (goals.maximizeY ? d.yVal : 1 / d.yVal) : 0);
+    const bySeries = new Map<string, SectorDot[]>();
     for (const d of s.map.dots) {
-      const k = d.hw || 'series';
-      const arr = byHw.get(k) || [];
+      const k = seriesKey(d);
+      const arr = bySeries.get(k) || [];
       arr.push(d);
-      byHw.set(k, arr);
+      bySeries.set(k, arr);
     }
 
     const checkDot = (cand: SectorDot) => {
-      const curve = [...(byHw.get(cand.hw || 'series') || [])].sort(
+      const curve = [...(bySeries.get(seriesKey(cand)) || [])].sort(
         (u, v) => (u.conc || u.x) - (v.conc || v.x),
       );
       const idx = curve.findIndex((d) => d.key === cand.key || dist(d, cand) < 3);
@@ -5634,7 +5437,7 @@ export function mountSector() {
     const winConc = winner.conc > 0 ? fmtConc(winner.conc) : '#1';
     const nbConc = neighbour.conc > 0 ? fmtConc(neighbour.conc) : '#2';
     const winStr = formatYMetric(winner.yVal || winner.rate, s.map, isZh());
-    const nbStr = formatYNumber(neighbour.yVal || neighbour.rate, s.map.costMetric);
+    const nbStr = formatYNumber(neighbour.yVal || neighbour.rate, s.map.dollarY);
     const caption = L(
       `RIP AND TEAR! // ${hwName} ${winConc} BEATS ${nbConc} BY ${ratio.toFixed(2)}× (${winStr} vs ${nbStr})`,
       `狂暴撕裂! // ${hwName} ${winConc} 超相邻 ${nbConc} 达 ${ratio.toFixed(2)}×（${winStr} 对 ${nbStr}）`,
@@ -5664,34 +5467,11 @@ export function mountSector() {
   const triggerIntermissionTally = (s: Stage, playSound = true, holdMs = 4600): boolean => {
     const a = s.map.area;
     const mobile = innerWidth < 660;
-    const scopeEl = s.svg.closest('figure,[data-slot="card"],main') ?? document;
-    const hudRack =
-      scopeEl.querySelector('[data-uac-ammo="top-rack"],[data-uac-ammo="rack"]') ??
-      document.querySelector('[data-uac-ammo="top-rack"],[data-uac-ammo="rack"]');
-    let rackVis = 0;
-    let rackTot = 0;
-    if (hudRack) {
-      for (const b of hudRack.querySelectorAll('b')) {
-        const parts = (b.textContent || '').trim().split('/');
-        if (parts.length === 2) {
-          const vNum = Number(parts[0]?.trim());
-          const tNum = Number(parts[1]?.trim());
-          if (Number.isFinite(vNum) && Number.isFinite(tNum) && tNum >= 0) {
-            rackVis += vNum;
-            rackTot += tNum;
-          }
-        }
-      }
-    }
-    const ammoVisSum =
-      rackTot > 0 ? rackVis : Object.values(s.map.ammoVisible).reduce((acc, v) => acc + v, 0);
-    const ammoTotSum =
-      rackTot > 0 ? rackTot : Object.values(s.map.ammoTotal).reduce((acc, v) => acc + v, 0);
-    const visRuns = ammoVisSum > 0 ? ammoVisSum : s.map.dots.length + s.map.bars.length;
+    // KILLS: visible runs out of every run plotted inside the plot clip, by run identity.
+    const visRuns = new Set(s.map.dots.map((d) => d.runId)).size;
     const totalRuns = Math.max(
-      visRuns,
-      ammoTotSum > 0 ? ammoTotSum : visRuns + s.map.hiddenDots.length,
       1,
+      new Set([...s.map.dots, ...s.map.hiddenDots].map((d) => d.runId)).size,
     );
     const killsPct = Math.round((visRuns / totalRuns) * 100);
 
@@ -5720,8 +5500,6 @@ export function mountSector() {
       'uac-act-intermission-wrap no-export',
       holdMs,
     );
-    act.dataset.killsRatio = `${visRuns}/${totalRuns}`;
-    act.dataset.secretsRatio = `${secCount}/${secTotal}`;
     const card = document.createElement('div');
     card.className = 'uac-act-intermission-card no-export';
     card.dataset.action = 'intermission-tally';
@@ -5853,6 +5631,7 @@ export function mountSector() {
 
   // Depth Moment 9: Status-bar Doomguy mugshot HUD readout (tracks pointer left/right side of chart, grins on new leader, bloodied by worst visible P99).
   const triggerDoomguyHud = (s: Stage, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
     const p99Info = worstVisibleP99Info(s.map);
@@ -5989,15 +5768,14 @@ export function mountSector() {
     prevLeader?: SectorDot | null,
     playSound = true,
   ): boolean => {
-    if (s.map.dots.length === 0) return false;
+    const goals = s.map.goals;
+    if (!goals) return false;
+    const ranked = rankVisibleRuns(s.map.dots, goals);
+    const leaderDot = ranked[0];
+    if (!leaderDot) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
-    const metricOf = (d: SectorDot) =>
-      d.yVal > 0 ? d.yVal : s.map.costMetric && d.cost > 0 ? d.cost : Math.max(1, d.rate);
-    const ranked = [...s.map.dots].sort((u, v) =>
-      s.map.costMetric ? metricOf(u) - metricOf(v) : metricOf(v) - metricOf(u),
-    );
-    const leaderDot = s.map.bestDot || ranked[0]!;
+    const metricOf = dotChainVal;
     const minSep = mobile ? 46 : 58;
     const runnerUp =
       (prevLeader && prevLeader.key !== leaderDot.key ? prevLeader : null) ||
@@ -6101,16 +5879,17 @@ export function mountSector() {
     const leadVal = metricOf(leaderDot);
     const vicVal = metricOf(runnerUp);
     const diff = Math.abs(leadVal - vicVal);
-    const base = s.map.costMetric ? Math.max(leadVal, 1e-6) : Math.max(vicVal, 1e-6);
-    const pctLead = ((diff / base) * 100).toFixed(1);
+    // The leader's margin relative to the runner-up: above it when higher wins, below when lower wins.
+    const sign = goals.maximizeY ? '+' : '−';
+    const pctLead = ((diff / Math.max(vicVal, 1e-6)) * 100).toFixed(1);
     const leadHw = shortHw(leaderDot, s.map);
     const vicHw = shortHw(runnerUp, s.map);
     const leadMetric = formatYMetric(leadVal, s.map, isZh());
-    const vicStr = formatYNumber(vicVal, s.map.costMetric);
-    const diffStr = formatYNumber(diff, s.map.costMetric);
+    const vicStr = formatYNumber(vicVal, s.map.dollarY);
+    const diffStr = formatYNumber(diff, s.map.dollarY);
     const caption = L(
-      `RIP AND TEAR! // #1 ${leadHw} (${leadMetric}) GLORY-KILLS ${vicHw} (${vicStr}) · +${diffStr} (+${pctLead}%)`,
-      `撕裂斩杀! // #1 ${leadHw}（${leadMetric}）斩杀 ${vicHw}（${vicStr}）· 领先 +${diffStr}（+${pctLead}%）`,
+      `RIP AND TEAR! // #1 ${leadHw} (${leadMetric}) GLORY-KILLS ${vicHw} (${vicStr}) · ${sign}${diffStr} (${sign}${pctLead}%)`,
+      `撕裂斩杀! // #1 ${leadHw}（${leadMetric}）斩杀 ${vicHw}（${vicStr}）· 领先 ${sign}${diffStr}（${sign}${pctLead}%）`,
     );
     const freePt = freePlotAnchor(s, [
       { x: lx, y: ly, w: mw, h: mh },
@@ -6140,14 +5919,9 @@ export function mountSector() {
     const mobile = innerWidth < 660;
     const dotsWithRate = s.map.dots.filter((d) => d.rate > 0);
     const sortedLow =
-      dotsWithRate.length > 0
-        ? [...dotsWithRate].sort((u, v) => u.rate - v.rate)
-        : [...s.map.dots].sort((u, v) =>
-            s.map.costMetric
-              ? dotMetricVal(v) - dotMetricVal(u)
-              : dotMetricVal(u) - dotMetricVal(v),
-          );
-    const lowDot = seedDot || sortedLow[0]!;
+      dotsWithRate.length > 0 ? [...dotsWithRate].sort((u, v) => u.rate - v.rate) : [];
+    const lowDot = seedDot || sortedLow[0];
+    if (!lowDot) return false;
     const rateDef =
       lowDot.outputRate > 0 ? METRIC_REGISTRY.outputTputPerGpu : METRIC_REGISTRY.tpPerGpu;
     const hasRate = lowDot.outputRate > 0 || lowDot.totalRate > 0;
@@ -6223,6 +5997,7 @@ export function mountSector() {
 
   // Deeper Moment: BFG 9000 on Reset Zoom — green plasma orb crosses the plot, 40-ray style tracers lock onto every visible series' last point, plate counts points restored.
   const triggerBfgResetZoom = (s: Stage, beforeZoomRuns = 0, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
@@ -6316,6 +6091,7 @@ export function mountSector() {
 
   // Deeper Moment: Invulnerability Sphere on High Contrast — classic DOOM COLORMAP 32 negative demon face strictly on the sprite only.
   const triggerInvulnHighContrast = (s: Stage, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
@@ -6417,8 +6193,7 @@ export function mountSector() {
         }
       }
     }
-    const rawSeries = bySeries.get(chosenKey) || s.map.dots.slice(0, 4);
-    const chainPts = [...rawSeries].sort((u, v) =>
+    const chainPts = [...(bySeries.get(chosenKey) ?? [])].sort((u, v) =>
       Math.abs(u.xVal - v.xVal) > 1e-9 ? u.xVal - v.xVal : u.x - v.x,
     );
     if (chainPts.length === 0) return false;
@@ -6456,7 +6231,7 @@ export function mountSector() {
 
     const firstPt = chainPts[0]!;
     const lastPt = chainPts.at(-1)!;
-    const firstStr = formatYNumber(dotChainVal(firstPt), s.map.costMetric);
+    const firstStr = formatYNumber(dotChainVal(firstPt), s.map.dollarY);
     const lastStr = formatYMetric(dotChainVal(lastPt), s.map, isZh());
     const concSpan =
       firstPt.conc > 0 && lastPt.conc > 0 && firstPt.conc !== lastPt.conc
@@ -6486,6 +6261,7 @@ export function mountSector() {
 
   // Deeper Moment: "IDCLIP" typed lets the Lost Soul phase one-at-a-time through a clean corridor of live series labels while keeping stock labels readable.
   const triggerIdclipPhase = (s: Stage, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const a = s.map.area;
     const mobile = innerWidth < 660;
@@ -6961,9 +6737,7 @@ export function mountSector() {
     applyBadgePages(badge, computed.caption, badgeMaxW, tableCruciblePageTimers);
 
     clearTimeout(tableCrucibleHoldTimer);
-    tableCrucibleHoldTimer = window.setTimeout(() => {
-      if (overlay.isConnected) overlay.dataset.spriteHeld = '1s';
-    }, 1000);
+    tableCrucibleHoldTimer = window.setTimeout(() => {}, 1000);
     if (playSound) announce(computed.caption, 'saw');
     return true;
   };
@@ -6979,8 +6753,8 @@ export function mountSector() {
 
     if (mode === 'chart') {
       clearTableCrucible(true);
-      if (!s || s.map.dots.length === 0) return false;
-      const target = s.map.peak || s.map.bestDot || s.map.dots[0]!;
+      if (!s || !s.map.goals || s.map.dots.length === 0) return false;
+      const target = s.map.bestDot;
       const mobile = innerWidth < 660;
       const bw = mobile ? 18 : 24;
       const bh = mobile ? 44 : 58;
@@ -7052,6 +6826,7 @@ export function mountSector() {
 
   // Stock Control Moment B: Run Stepper / Run Select ([data-slot="run-field"] button, #run-select, Run date step) -> Spider Mastermind on #1 run.
   const triggerRunMastermind = (s: Stage, prevPeak: XY | null, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const target = s.map.peak || s.map.bestDot || s.map.dots[0]!;
     const mobile = innerWidth < 660;
@@ -7159,6 +6934,7 @@ export function mountSector() {
 
   // Stock Control Moment C: Run Changelog Open ([data-testid="run-changelog-trigger"]) -> Pinky Demon on logged/peak run.
   const triggerChangelogPinky = (s: Stage, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const popRoot = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
     const popText = (popRoot?.textContent || '').toLowerCase();
@@ -7260,8 +7036,10 @@ export function mountSector() {
               );
             })
           : [];
-    const pool = matchingDots.length > 0 ? matchingDots : s.map.dots;
-    const target = [...pool].sort((a, b) => (b.yVal || b.rate) - (a.yVal || a.rate))[0]!;
+    const pool = matchingDots;
+    // The chosen chip's best run under the stock chart's goals.
+    const target = s.map.goals ? rankVisibleRuns(pool, s.map.goals)[0] : undefined;
+    if (!target) return false;
     const mobile = innerWidth < 660;
     const mw = mobile ? 38 : 46;
     const mh = mobile ? 56 : 68;
@@ -7294,7 +7072,6 @@ export function mountSector() {
       L('MARAUDER // CHIP CONFIG TARGET LOCK', '掠夺者 // 芯片配置锁定'),
       caption,
     );
-    armSpritePlot24(s, act);
     showViewportMomentPlate(s, 'uac-act-chip-marauder', caption, 5400);
     if (playSound) announce(caption, 'burst');
     return true;
@@ -7303,11 +7080,10 @@ export function mountSector() {
   // Stock Control Moment E: Legend Quick Filter "Best per SKU" ([data-testid="quick-filter-best-per-sku"]) -> Doom Slayer on #1 SKU champion.
   let latchedBestPerSku: boolean | null = null;
   const triggerBestSkuSlayer = (s: Stage, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const target = s.map.peak || s.map.bestDot || s.map.dots[0]!;
-    const skuCount = new Set(
-      s.map.dots.map((d) => d.hw.split('_')[0] || cleanHw(d.hw)).filter(Boolean),
-    ).size;
+    const skuCount = new Set(s.map.dots.map((d) => d.hw.split('_')[0]).filter(Boolean)).size;
     const seriesCount = new Set(s.map.dots.map((d) => d.hw).filter(Boolean)).size;
     const totalPlotted = s.map.dots.length;
     const bestPerSkuActive = latchedBestPerSku ?? seriesCount <= Math.max(skuCount, 1);
@@ -7349,7 +7125,6 @@ export function mountSector() {
     badge.dataset.leaderY = String(Math.round(target.y));
     act.append(slayer, tag, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     upsertCard(
       s,
       'uac-sku-slayer-card',
@@ -7375,10 +7150,9 @@ export function mountSector() {
   const computeParallelCacoState = (s: Stage) => {
     const vis = stageVisibleRuns(s);
     if (vis.length === 0) return null;
-    const target = [...vis].sort(
-      (a, b) =>
-        parallelWidthScore(b) - parallelWidthScore(a) || (b.yVal || b.rate) - (a.yVal || a.rate),
-    )[0]!;
+    // Widest parallelism wins; among equals, the better run under the stock goals (data order without).
+    const ranked = s.map.goals ? rankVisibleRuns(vis, s.map.goals) : vis;
+    const target = [...ranked].sort((a, b) => parallelWidthScore(b) - parallelWidthScore(a))[0]!;
     const chips = Math.max(target.tp || 0, (target.preGpu || 0) + (target.decGpu || 0), 1);
     const topoTag =
       target.disagg && target.preGpu + target.decGpu > 0
@@ -7435,7 +7209,6 @@ export function mountSector() {
     badge.dataset.leaderY = String(Math.round(target.y));
     act.append(caco, tag, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     upsertCard(
       s,
       'uac-parallel-caco-card',
@@ -7450,6 +7223,7 @@ export function mountSector() {
 
   // Stock Control Moment G: Cost Tier Selector ([data-testid="cost-tier-selector"] / [data-testid="tco-basis-toggle"]) -> MegaArmor on repriced #1 TCO run.
   const triggerCostTierArmor = (s: Stage, playSound = true): boolean => {
+    if (!s.map.goals) return false;
     if (s.map.dots.length === 0) return false;
     const target = s.map.peak || s.map.bestDot || s.map.dots[0]!;
     const mobile = innerWidth < 660;
@@ -7495,7 +7269,6 @@ export function mountSector() {
       L('MEGAARMOR // COST TIER REPRICING', '超级蓝甲 // 成本阶梯重定价'),
       caption,
     );
-    armSpritePlot24(s, act);
     showViewportMomentPlate(s, 'uac-act-costtier-armor', caption, 5600);
     if (playSound) announce(caption, 'card');
     return true;
@@ -7514,7 +7287,7 @@ export function mountSector() {
       const cur = primary();
       if (cur) refreshStageMapOnly(cur);
       const vis = cur ? stageVisibleRuns(cur) : [];
-      const curLead = cur ? selectVisibleLeader(vis, cur.map.costMetric) : null;
+      const curLead = cur?.map.goals ? selectVisibleLeader(vis, cur.map.goals) : null;
       const curY = curLead?.yVal ?? cur?.map.peak?.yVal ?? 0;
       const curDataSig = cur ? dotSig(cur.map) : '';
       const dataChanged =
@@ -7678,81 +7451,20 @@ export function mountSector() {
     }
   };
 
-  const checkSpriteInPlot24 = (s: Stage, sp: HTMLElement): boolean => {
-    if (!sp.isConnected) return false;
-    const cs = getComputedStyle(sp);
-    if (
-      cs.display === 'none' ||
-      cs.visibility === 'hidden' ||
-      cs.backgroundImage === 'none' ||
-      Number.parseFloat(cs.opacity || '0') < 0.9
-    ) {
-      return false;
-    }
-    const zoomEl =
-      s.svg.querySelector<SVGGraphicsElement>('rect.zoom-overlay, rect.plot-bg') || s.svg;
-    const pr = zoomEl.getBoundingClientRect();
-    const r = sp.getBoundingClientRect();
-    const inW = Math.min(r.right, pr.right) - Math.max(r.left, pr.left);
-    const inH = Math.min(r.bottom, pr.bottom) - Math.max(r.top, pr.top);
-    return inW >= 24 && inH >= 24;
-  };
-
-  const armSpritePlot24 = (s: Stage, act: HTMLElement) => {
-    const passedStart = new WeakSet<HTMLElement>();
-    const t0 = window.setTimeout(() => {
-      s.timers.delete(t0);
-      if (dead || !act.isConnected) return;
-      for (const sp of act.querySelectorAll<HTMLElement>('[data-action]')) {
-        if (checkSpriteInPlot24(s, sp)) {
-          passedStart.add(sp);
-          sp.dataset.spritePlotHeld = 'painting';
-        }
-      }
-    }, 40);
-    s.timers.add(t0);
-    const t1 = window.setTimeout(() => {
-      s.timers.delete(t1);
-      if (dead || !act.isConnected) return;
-      for (const sp of act.querySelectorAll<HTMLElement>('[data-action]')) {
-        if (passedStart.has(sp) && checkSpriteInPlot24(s, sp)) {
-          sp.dataset.spritePlotHeld = '1s';
-        } else {
-          delete sp.dataset.spritePlotHeld;
-        }
-      }
-    }, 1060);
-    s.timers.add(t1);
-  };
-
   const computeParetoState = (s: Stage) => {
     const map = s.map;
     const liveLegend = readLegend(s);
     if (liveLegend.size > 0) s.legendState = liveLegend;
     const legendFilter = liveLegend.size > 0 ? liveLegend : map.legendState;
-    const vis = selectVisibleRuns(map.dots, { legendState: legendFilter });
-    if (vis.length === 0) return null;
-    const paretoPathEl = s.svg.querySelector<SVGPathElement>('path.global-pareto-frontier');
-    const prelim = computeVisibleParetoRuns(vis, {
-      costMetric: map.costMetric,
-      latencyX: map.latencyX,
-      filter: { legendState: legendFilter },
-      paretoPolyPts: null,
-    });
-    if (!prelim) return null;
+    if (!map.goals) return null;
+    const resolved = computeVisibleParetoRuns(map.dots, map.goals, { legendState: legendFilter });
+    if (!resolved || resolved.frontierDots.length === 0) return null;
+    const { visibleRuns: vis, frontierDots, apex, tail } = resolved;
     const polyPts = sampleLiveSvgPath(
       s,
-      paretoPathEl,
-      prelim.frontierDots.map((d) => ({ x: d.x, y: d.y })),
+      s.svg.querySelector<SVGPathElement>('path.global-pareto-frontier'),
+      frontierDots.map((d) => ({ x: d.x, y: d.y })),
     );
-    const resolved = computeVisibleParetoRuns(vis, {
-      costMetric: map.costMetric,
-      latencyX: map.latencyX,
-      filter: { legendState: legendFilter },
-      paretoPolyPts: paretoPathEl && polyPts.length >= 2 ? polyPts : null,
-    });
-    if (!resolved) return null;
-    const { frontierDots, apex, tail } = resolved;
     const zoomSig = s.svg.querySelector('.zoom-group')?.getAttribute('transform') || '';
     const sig = [
       map.xAxisTitle,
@@ -7836,7 +7548,7 @@ export function mountSector() {
     orb.dataset.action = 'pareto-orb';
     pos(orb, orbBox);
 
-    const hw = cleanHw(apex.hw || apex.shortName);
+    const hw = dispHw(apex, s.map);
     const apexY = formatYMetric(apex.yVal, map, zh);
     const apexConc = fmtConc(apex.conc);
     const tailX = formatXMetric(tail.xVal, map, zh);
@@ -7845,10 +7557,7 @@ export function mountSector() {
       `PARETO ${hw} (${apexConc}) ${apexY} → ${tailX}`,
       `帕累托斩 ${hw} · ${apexConc} · ${apexY} → ${tailX}`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-crucible'),
-      `${apexConc}|${apexY}|${tailX}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-crucible');
     badge.dataset.leaderX = String(Math.round(apex.x));
     badge.dataset.leaderY = String(Math.round(apex.y));
 
@@ -7863,7 +7572,6 @@ export function mountSector() {
     slayerTag.dataset.leaderY = String(Math.round(slayerBox.y + sh * 0.65));
     act.append(slayer, blade, orb, slayerTag, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     upsertCard(
       s,
       'uac-pareto-crucible-card',
@@ -7878,7 +7586,8 @@ export function mountSector() {
   const computePerfRulerState = (s: Stage) => {
     const map = s.map;
     const vis = stageVisibleRuns(s);
-    if (vis.length < 2) return null;
+    const goals = map.goals;
+    if (vis.length < 2 || !goals) return null;
 
     // Check if the visitor placed an iso-X ruler in stock (`g.perf-ruler`).
     const placedNodes = [...s.svg.querySelectorAll<SVGGElement>('g.perf-ruler')];
@@ -7903,7 +7612,7 @@ export function mountSector() {
           let bestPathDy = Infinity;
           for (const pathItem of map.paths) {
             if (!pathItem.hw) continue;
-            if (excludeHw && cleanHw(pathItem.hw) === excludeHw) continue;
+            if (excludeHw && pathItem.hw === excludeHw) continue;
             const iy = interpSeriesYAtX(pathItem.pts, rx);
             if (iy === null) continue;
             const dy = Math.abs(iy - epY);
@@ -7913,16 +7622,13 @@ export function mountSector() {
             }
           }
           const seriesPool =
-            bestPathHw && bestPathDy <= 28
-              ? vis.filter((d) => cleanHw(d.hw) === cleanHw(bestPathHw))
-              : [];
+            bestPathHw && bestPathDy <= 28 ? vis.filter((d) => d.hw === bestPathHw) : [];
           const candPool =
             seriesPool.length > 0
               ? seriesPool
               : vis.filter(
                   (d) =>
-                    (!excludeHw || cleanHw(d.hw) !== excludeHw) &&
-                    (!excludeKey || d.key !== excludeKey),
+                    (!excludeHw || d.hw !== excludeHw) && (!excludeKey || d.key !== excludeKey),
                 );
           const finalPool =
             candPool.length > 0 ? candPool : vis.filter((d) => d.key !== excludeKey);
@@ -7933,9 +7639,9 @@ export function mountSector() {
           return rankedByEp[0] || vis[0]!;
         };
         const topDot = matchEndpointDot(ryTop);
-        const botDot = matchEndpointDot(ryBot, cleanHw(topDot.hw), topDot.key);
-        const lead = map.costMetric ? botDot : topDot;
-        const runner = map.costMetric ? topDot : botDot;
+        const botDot = matchEndpointDot(ryBot, topDot.hw, topDot.key);
+        const lead = goals.maximizeY ? topDot : botDot;
+        const runner = goals.maximizeY ? botDot : topDot;
         const ratio = prText.replace(/x$/i, '').trim() || '1.00';
         const zoomSig = s.svg.querySelector('.zoom-group')?.getAttribute('transform') || '';
         const sig = [
@@ -7955,12 +7661,12 @@ export function mountSector() {
       }
     }
 
-    const pair = selectRunnerUpFromData(vis, map.costMetric, (d) => cleanHw(d.hw));
+    const pair = selectRunnerUpFromData(vis, goals);
     if (!pair) return null;
     const { lead, runner } = pair;
-    const rawRatio = map.costMetric
-      ? dotMetricVal(runner) / Math.max(0.0001, dotMetricVal(lead))
-      : dotMetricVal(lead) / Math.max(0.0001, dotMetricVal(runner));
+    const rawRatio = goals.maximizeY
+      ? dotMetricVal(lead) / Math.max(0.0001, dotMetricVal(runner))
+      : dotMetricVal(runner) / Math.max(0.0001, dotMetricVal(lead));
     const ratio = formatStockPerfRatioNum(rawRatio);
     const zoomSig = s.svg.querySelector('.zoom-group')?.getAttribute('transform') || '';
     const sig = [
@@ -8030,8 +7736,8 @@ export function mountSector() {
     orb.dataset.action = 'perfruler-orb';
     pos(orb, orbBox);
 
-    const leadHw = cleanHw(lead.hw || lead.shortName);
-    const runHw = cleanHw(runner.hw || runner.shortName);
+    const leadHw = dispHw(lead, s.map);
+    const runHw = dispHw(runner, s.map);
     const leadY = formatYMetric(lead.yVal, map, zh);
     const runY = formatYMetric(runner.yVal, map, zh);
     const leadConc = fmtConc(lead.conc);
@@ -8040,10 +7746,7 @@ export function mountSector() {
       `RULER ${ratio}x · ${leadHw} (${leadConc}) ${leadY} vs ${runHw} ${runY}`,
       `标尺 ${ratio}x · ${leadHw} (${leadConc}) ${leadY} vs ${runHw} ${runY}`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-duel'),
-      `${ratio}x|${leadConc}|${leadY}|${runY}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-duel');
     badge.dataset.leaderX = String(Math.round((lead.x + runner.x) * 0.5));
     badge.dataset.leaderY = String(Math.round((lead.y + runner.y) * 0.5));
 
@@ -8056,7 +7759,6 @@ export function mountSector() {
     );
     act.append(cyber, orb, cyberTag, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     upsertCard(
       s,
       'uac-perfruler-cyber-card',
@@ -8071,9 +7773,10 @@ export function mountSector() {
   const computeGpuLabelsState = (s: Stage) => {
     const map = s.map;
     const vis = stageVisibleRuns(s);
-    if (vis.length < 2) return null;
+    const goals = map.goals;
+    if (vis.length < 2 || !goals) return null;
     const better = (u: SectorDot, v: SectorDot) =>
-      map.costMetric ? dotMetricVal(u) - dotMetricVal(v) : dotMetricVal(v) - dotMetricVal(u);
+      goals.maximizeY ? dotMetricVal(v) - dotMetricVal(u) : dotMetricVal(u) - dotMetricVal(v);
     const byGpusDesc = [...vis].sort((u, v) => {
       const diff = gpuCountOf(v) - gpuCountOf(u);
       return diff === 0 ? better(u, v) : diff;
@@ -8155,8 +7858,8 @@ export function mountSector() {
     if (rack.x < node.x) imp.dataset.flip = 'left';
     pos(imp, impBox);
 
-    const rackHw = cleanHw(rack.hw || rack.shortName);
-    const nodeHw = cleanHw(node.hw || node.shortName);
+    const rackHw = dispHw(rack, s.map);
+    const nodeHw = dispHw(node, s.map);
     const rackY = formatYMetric(rack.yVal, map, zh);
     const nodeY = formatYMetric(node.yVal, map, zh);
     const rackConc = fmtConc(rack.conc);
@@ -8165,10 +7868,7 @@ export function mountSector() {
       `RACK ${rackGpu}x GPU ${rackHw} (${rackConc}) ${rackY} vs ${nodeGpu}x ${nodeHw} ${nodeY}`,
       `机架 ${rackGpu}x GPU ${rackHw} (${rackConc}) ${rackY} vs ${nodeGpu}x ${nodeHw} ${nodeY}`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-slayer'),
-      `${rackGpu}|${rackConc}|${rackY}|${nodeGpu}|${nodeY}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-slayer');
     badge.dataset.leaderX = String(Math.round(rack.x));
     badge.dataset.leaderY = String(Math.round(rack.y));
 
@@ -8181,7 +7881,6 @@ export function mountSector() {
     );
     act.append(baron, imp, baronTag, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     upsertCard(
       s,
       'uac-gpulabels-baron-card',
@@ -8196,8 +7895,9 @@ export function mountSector() {
   const computeConcLabelsState = (s: Stage) => {
     const map = s.map;
     const vis = stageVisibleRuns(s);
-    if (vis.length < 2) return null;
-    const visLeader = selectVisibleLeader(vis, map.costMetric) || map.bestDot;
+    if (vis.length < 2 || !map.goals) return null;
+    const visLeader = selectVisibleLeader(vis, map.goals);
+    if (!visLeader) return null;
     const groups = new Map<string, SectorDot[]>();
     for (const d of vis) {
       if (d.conc <= 0) continue;
@@ -8214,17 +7914,13 @@ export function mountSector() {
       const lo = sorted[0]!;
       const hi = sorted.at(-1)!;
       const spanRatio = hi.conc / Math.max(1, lo.conc);
-      const score =
-        spanRatio * 10 + arr.length + (cleanHw(hi.hw) === cleanHw(visLeader.hw) ? 8 : 0);
+      const score = spanRatio * 10 + arr.length + (hi.hw === visLeader.hw ? 8 : 0);
       if (score > bestScore && dist(lo, hi) >= 24) {
         bestScore = score;
         chosenSeries = sorted;
       }
     }
-    if (chosenSeries.length < 2) {
-      const byConc = [...vis].sort((u, v) => u.conc - v.conc);
-      chosenSeries = [byConc[0]!, byConc.at(-1)!];
-    }
+    if (chosenSeries.length < 2) return null;
     const lo = chosenSeries[0]!;
     const hi = chosenSeries.at(-1)!;
     const matchingRoofline = s.svg.querySelector<SVGPathElement>(
@@ -8305,7 +8001,7 @@ export function mountSector() {
     if (hi.x < lo.x) soul.dataset.flip = 'left';
     pos(soul, soulBox);
 
-    const hw = cleanHw(hi.hw || hi.shortName);
+    const hw = dispHw(hi, s.map);
     const loConc = fmtConc(lo.conc);
     const hiConc = fmtConc(hi.conc);
     const loY = formatYMetric(lo.yVal, map, zh);
@@ -8315,10 +8011,7 @@ export function mountSector() {
       `SWARM ${hw} · ${loConc} (${loY}) → ${hiConc} (${hiY})`,
       `并发群 ${hw} · ${loConc} (${loY}) → ${hiConc} (${hiY})`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-marauder'),
-      `${loConc}|${loY}|${hiConc}|${hiY}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-marauder');
     badge.dataset.leaderX = String(Math.round(hi.x));
     badge.dataset.leaderY = String(Math.round(hi.y));
 
@@ -8331,7 +8024,6 @@ export function mountSector() {
     );
     act.append(pain, soul, painTag, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     upsertCard(
       s,
       'uac-conclabels-swarm-card',
@@ -8346,22 +8038,18 @@ export function mountSector() {
   const computeChipPriceState = (s: Stage, chipKey: string, priceOverride?: string) => {
     const map = s.map;
     const vis = stageVisibleRuns(s);
-    if (vis.length === 0 || !isAnyCostAxisActive(map)) return null;
-    const stem = normalizeHwStem(chipKey);
-    if (!stem) return null;
+    if (vis.length === 0 || !chipKey || !isAnyCostAxisActive(map)) return null;
     const inputEl = document.querySelector<HTMLInputElement>(
       `input[data-testid="cost-input-${CSS.escape(chipKey)}"]`,
     );
     const rawVal = (priceOverride ?? inputEl?.value ?? '').trim();
     const rateNum = Number(rawVal);
     if (!Number.isFinite(rateNum) || rateNum <= 0) return null;
-    const matching = vis.filter((d) => {
-      const dStem = normalizeHwStem(d.hw || d.shortName);
-      return dStem === stem || dStem.startsWith(stem) || stem.startsWith(dStem);
-    });
-    if (matching.length === 0) return null;
-    const sorted = rankVisibleRuns(matching, map.costMetric);
-    const best = sorted[0]!;
+    if (!map.goals) return null;
+    // The stock cost inputs are keyed by chip base, the hardware key up to its first underscore.
+    const matching = vis.filter((d) => d.hw.split('_')[0] === chipKey);
+    const best = rankVisibleRuns(matching, map.goals)[0];
+    if (!best) return null;
     const seriesDots = matching
       .filter((d) => d.hw === best.hw && d.precision === best.precision)
       .sort((u, v) => u.x - v.x);
@@ -8453,7 +8141,7 @@ export function mountSector() {
     flame.dataset.action = 'chipprice-flame';
     pos(flame, flameBox);
 
-    const hw = cleanHw(best.hw || best.shortName || chipKey);
+    const hw = dispHw(best, s.map);
     const bestConc = fmtConc(best.conc);
     const bestY = formatYMetric(best.yVal, map, zh);
     const labelAnchor = freePlotAnchor(s, busy);
@@ -8461,10 +8149,7 @@ export function mountSector() {
       `REPRICE ${hw} @ $${priceFmt}/hr · ${bestConc} → ${bestY}`,
       `${hw} $${priceFmt}/时 · ${bestConc} → ${bestY}`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-costtier'),
-      `$${priceFmt}|${bestConc}|${bestY}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-costtier');
     badge.dataset.leaderX = String(Math.round(best.x));
     badge.dataset.leaderY = String(Math.round(best.y));
 
@@ -8477,7 +8162,6 @@ export function mountSector() {
     );
     act.append(vile, flame, vileTag, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     upsertCard(
       s,
       'uac-chipprice-archvile-card',
@@ -8509,7 +8193,7 @@ export function mountSector() {
   let ripTearZoomLatched = false;
   let invulnPinTimer = 0;
   let invulnPinnedKey = '';
-  let invulnPinnedHw = '';
+  let invulnPinnedSeries = '';
   let invulnPinnedConc = 0;
 
   const hasSyncedNewMoment = () =>
@@ -8520,7 +8204,7 @@ export function mountSector() {
       spawnCubePrecision ||
       ripTearZoomLatched ||
       isStockSwitchOn('scatter-gradient-labels') ||
-      ((invulnPinnedKey || invulnPinnedHw) && isStockSwitchOn('scatter-high-contrast')),
+      ((invulnPinnedKey || invulnPinnedSeries) && isStockSwitchOn('scatter-high-contrast')),
     );
 
   const readHiddenLegendCount = (_s: Stage): number =>
@@ -8542,7 +8226,7 @@ export function mountSector() {
       (readModelButtonLabel() || modelSweepTargetLabel)
         .replace(/\s+\d+(?:\.\d+)?[BT]\b/i, '')
         .trim() || modelSweepTargetLabel;
-    const topHw = cleanHw(topDot.hw || topDot.shortName);
+    const topHw = dispHw(topDot, s.map);
     const topY = formatYMetric(topDot.yVal, s.map, zh);
     const sig = [
       modelShort,
@@ -8608,47 +8292,32 @@ export function mountSector() {
       `BFG9000 SWEEP // ${modelShort} · ${leaders.length} LEADERS · #1 ${topHw} ${topY}`,
       `BFG9000 射线扫射 // ${modelShort} · ${leaders.length} 条领跑线 · #1 ${topHw} ${topY}`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-bfg'),
-      `${modelShort}|${leaders.length}|${topHw}|${topY}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-bfg');
     badge.dataset.leaderX = String(Math.round(topDot.x));
     badge.dataset.leaderY = String(Math.round(topDot.y));
     act.append(cannon, orb, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     if (playSound) announce(caption, 'nova');
     return true;
   };
 
   const computeChainsawFloorState = (s: Stage) => {
     const hiddenCount = readHiddenLegendCount(s);
-    const vis = stageVisibleRuns(s);
-    if (hiddenCount <= 0 || vis.length === 0) return null;
+    const goals = s.map.goals;
+    if (hiddenCount <= 0 || !goals) return null;
+    // The visible series whose best run leads, from its best (peak) to its worst (floor) run.
     const groups = new Map<string, SectorDot[]>();
-    for (const d of vis) {
-      const k = cleanHw(d.hw || d.shortName) || 'series';
+    for (const d of rankVisibleRuns(stageVisibleRuns(s), goals)) {
+      const k = seriesKey(d);
       const arr = groups.get(k);
       if (arr) arr.push(d);
       else groups.set(k, [d]);
     }
-    const multi = [...groups.entries()].filter(([, pts]) => pts.length >= 2);
-    const chosenPool =
-      multi.length > 0
-        ? multi.sort((a, b) => {
-            const bestA = Math.max(...a[1].map((d) => d.yVal || d.rate));
-            const bestB = Math.max(...b[1].map((d) => d.yVal || d.rate));
-            return s.map.costMetric ? bestA - bestB : bestB - bestA;
-          })[0]![1]
-        : vis;
-    const sorted = [...chosenPool].sort((a, b) =>
-      s.map.costMetric
-        ? (b.yVal || b.rate) - (a.yVal || a.rate)
-        : (a.yVal || a.rate) - (b.yVal || b.rate),
-    );
-    const floorDot = sorted[0]!;
-    const peakDot = sorted.at(-1)!;
-    const seriesHw = cleanHw(floorDot.hw || floorDot.shortName);
+    const chosenPool = [...groups.values()].find((pts) => pts.length >= 2);
+    if (!chosenPool) return null;
+    const peakDot = chosenPool[0]!;
+    const floorDot = chosenPool.at(-1)!;
+    const seriesHw = dispHw(floorDot, s.map);
     const floorY = formatYMetric(floorDot.yVal, s.map, zh);
     const peakY = formatYMetric(peakDot.yVal, s.map, zh);
     const sig = [
@@ -8709,18 +8378,14 @@ export function mountSector() {
 
     const labelAnchor = freePlotAnchor(s, busy);
     const caption = L(
-      `CHAINSAW FLOOR // ${seriesHw} LOWEST ${floorY} vs ${peakY} (${hiddenCount} HIDDEN)`,
-      `电锯切底 // ${seriesHw} 最低实测 ${floorY} 对比 ${peakY}（已隐 ${hiddenCount} 线）`,
+      `CHAINSAW FLOOR // ${seriesHw} WORST ${floorY} vs BEST ${peakY} (${hiddenCount} HIDDEN)`,
+      `电锯切底 // ${seriesHw} 最差实测 ${floorY} 对比最佳 ${peakY}（已隐 ${hiddenCount} 线）`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-chainsaw'),
-      `${seriesHw}|${floorY}|${peakY}|${hiddenCount}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-chainsaw');
     badge.dataset.leaderX = String(Math.round(floorDot.x));
     badge.dataset.leaderY = String(Math.round(floorDot.y));
     act.append(saw, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     if (playSound) announce(caption, 'saw');
     return true;
   };
@@ -8731,25 +8396,21 @@ export function mountSector() {
   const computeInvulnPinState = (s: Stage) => {
     const vis = stageVisibleRuns(s);
     if (
-      (!invulnPinnedKey && !invulnPinnedHw) ||
+      (!invulnPinnedKey && !invulnPinnedSeries) ||
       !isStockSwitchOn('scatter-high-contrast') ||
       vis.length === 0
     ) {
       return null;
     }
     const pinDot =
-      vis.find((d) => d.key === invulnPinnedKey) ||
-      vis.find(
-        (d) =>
-          cleanHw(d.hw) === invulnPinnedHw && (!invulnPinnedConc || d.conc === invulnPinnedConc),
-      ) ||
-      vis.find((d) => cleanHw(d.hw) === invulnPinnedHw) ||
+      vis.find((d) => d.runId === invulnPinnedKey) ||
+      vis.find((d) => seriesKey(d) === invulnPinnedSeries && d.conc === invulnPinnedConc) ||
       null;
     if (!pinDot) return null;
-    const pinHw = cleanHw(pinDot.hw || pinDot.shortName);
+    const pinHw = dispHw(pinDot, s.map);
     const pinConc = fmtConc(pinDot.conc);
     const pinY = formatYMetric(pinDot.yVal, s.map, zh);
-    const seriesPts = vis.filter((d) => cleanHw(d.hw) === cleanHw(pinDot.hw));
+    const seriesPts = vis.filter((d) => seriesKey(d) === seriesKey(pinDot));
     const xs = (seriesPts.length > 0 ? seriesPts : [pinDot]).map((d) => d.x);
     const ys = (seriesPts.length > 0 ? seriesPts : [pinDot]).map((d) => d.y);
     const padX = 28;
@@ -8838,42 +8499,39 @@ export function mountSector() {
       `INVULNERABILITY // PINNED ${pinHw}${concBit} · ${pinY}`,
       `无敌神球反相 // 锁定 ${pinHw}${concBit} · ${pinY}`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-invuln'),
-      `${pinHw}|${pinConc}|${pinY}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-invuln');
     badge.dataset.leaderX = String(Math.round(pinDot.x));
     badge.dataset.leaderY = String(Math.round(pinDot.y));
     act.append(sphere, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     if (playSound) announce(caption, 'secret');
     return true;
   };
 
   const computeAutomapState = (s: Stage) => {
-    const vis = stageVisibleRuns(s);
-    if (!automapArmed || vis.length === 0) return null;
+    const goals = s.map.goals;
+    if (!automapArmed || !goals) return null;
+    // Series in the order of their best run, best first.
+    const ranked = rankVisibleRuns(stageVisibleRuns(s), goals);
+    const topDot = ranked[0];
+    if (!topDot) return null;
     const groups = new Map<string, SectorDot[]>();
-    for (const d of vis) {
-      const k = `${cleanHw(d.hw || d.shortName)}|${d.precision || ''}`;
+    for (const d of ranked) {
+      const k = seriesKey(d);
       const arr = groups.get(k);
       if (arr) arr.push(d);
       else groups.set(k, [d]);
     }
-    const seriesList = [...groups.entries()]
-      .map(([k, pts]) => ({
-        key: k,
-        pts: [...pts].sort((a, b) => a.x - b.x),
-        best: Math.max(...pts.map((p) => p.yVal || p.rate)),
-      }))
-      .sort((a, b) => (s.map.costMetric ? a.best - b.best : b.best - a.best));
+    const seriesList = [...groups.entries()].map(([k, pts]) => ({
+      key: k,
+      pts: [...pts].sort((a, b) => a.x - b.x),
+    }));
     let linedefCount = 0;
     for (const sr of seriesList) {
       linedefCount += Math.max(1, sr.pts.length - 1);
     }
-    const topDot = selectVisibleLeader(vis, s.map.costMetric) || s.map.bestDot;
-    const topHw = cleanHw(topDot.hw || topDot.shortName);
+    const vis = ranked;
+    const topHw = dispHw(topDot, s.map);
     const topY = formatYMetric(topDot.yVal, s.map, zh);
     const sig = [
       linedefCount,
@@ -8958,15 +8616,11 @@ export function mountSector() {
       `TAB AUTOMAP // ${linedefCount} LINEDEFS · ${seriesList.length} SERIES · #1 ${topHw} ${topY}`,
       `TAB 自动地图 // ${linedefCount} 条线段 · ${seriesList.length} 条序列 · #1 ${topHw} ${topY}`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-automap'),
-      `${linedefCount}|${seriesList.length}|${topHw}|${topY}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-automap');
     badge.dataset.leaderX = String(Math.round(topDot.x));
     badge.dataset.leaderY = String(Math.round(topDot.y));
     act.append(scanner, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     if (playSound) announce(caption, 'secret');
     return true;
   };
@@ -8979,11 +8633,11 @@ export function mountSector() {
     if (activePrecs.length > 0 && !activePrecs.some((p) => p.includes(targetPrec))) {
       return null;
     }
-    const matching = vis.filter((d) => (d.precision || '').toUpperCase().includes(targetPrec));
-    const pool = matching.length > 0 ? matching : vis;
-    const sorted = rankVisibleRuns(pool, s.map.costMetric);
-    const leadDot = sorted[0]!;
-    const leadHw = cleanHw(leadDot.hw || leadDot.shortName);
+    if (!s.map.goals) return null;
+    const pool = vis.filter((d) => (d.precision || '').toUpperCase().includes(targetPrec));
+    const leadDot = rankVisibleRuns(pool, s.map.goals)[0];
+    if (!leadDot) return null;
+    const leadHw = dispHw(leadDot, s.map);
     const leadY = formatYMetric(leadDot.yVal, s.map, zh);
     const sig = [
       targetPrec,
@@ -9054,15 +8708,11 @@ export function mountSector() {
       `SPAWN CUBE // +${targetPrec} ${leadHw} · ${leadY} (${pool.length} RUNS)`,
       `罪恶之像魔方 // +${targetPrec} ${leadHw} · ${leadY}（${pool.length} 个实测）`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-spawncube'),
-      `${targetPrec}|${leadHw}|${leadY}|${pool.length}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-spawncube');
     badge.dataset.leaderX = String(Math.round(leadDot.x));
     badge.dataset.leaderY = String(Math.round(leadDot.y));
     act.append(cube, flame, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     if (playSound) announce(caption, 'teleport');
     return true;
   };
@@ -9070,15 +8720,17 @@ export function mountSector() {
   const computeRipTearState = (s: Stage) => {
     const gradOn = isStockSwitchOn('scatter-gradient-labels');
     const vis = stageVisibleRuns(s);
-    if ((!ripTearZoomLatched && !gradOn) || vis.length < 2) return null;
-    const topDot = selectVisibleLeader(vis, s.map.costMetric) || s.map.bestDot;
-    const sameSeries = vis
-      .filter((d) => cleanHw(d.hw) === cleanHw(topDot.hw))
+    if ((!ripTearZoomLatched && !gradOn) || !s.map.goals) return null;
+    const topDot = selectVisibleLeader(vis, s.map.goals);
+    if (!topDot) return null;
+    // The leader's own series, end to end; another series' endpoint is never quoted as its end.
+    const spanPool = vis
+      .filter((d) => seriesKey(d) === seriesKey(topDot))
       .sort((a, b) => a.x - b.x);
-    const spanPool = sameSeries.length >= 2 ? sameSeries : [...vis].sort((a, b) => a.x - b.x);
+    if (spanPool.length < 2) return null;
     const startDot = spanPool[0]!;
     const endDot = spanPool.at(-1)!;
-    const leadHw = cleanHw(topDot.hw || topDot.shortName);
+    const leadHw = dispHw(topDot, s.map);
     const leadY = formatYMetric(topDot.yVal, s.map, zh);
     const endTarget = endDot.key === topDot.key ? startDot : endDot;
     const tailY = formatYMetric(endTarget.yVal, s.map, zh);
@@ -9158,15 +8810,11 @@ export function mountSector() {
       `RIP AND TEAR // ${leadHw} ${leadY} → ${tailY} (${visibleCount} PTS)`,
       `狂暴撕裂 // ${leadHw} ${leadY} → ${tailY}（${visibleCount} 个实测）`,
     );
-    const badge = stampStockBadge(
-      makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-riptear'),
-      `${leadHw}|${leadY}|${tailY}|${visibleCount}`,
-    );
+    const badge = makeBadge(map, labelAnchor.x, labelAnchor.y, caption, 'uac-badge-riptear');
     badge.dataset.leaderX = String(Math.round(topDot.x));
     badge.dataset.leaderY = String(Math.round(topDot.y));
     act.append(fist, slayer, badge);
     layoutActBadges(s);
-    armSpritePlot24(s, act);
     if (playSound) announce(caption, 'punch');
     return true;
   };
@@ -9199,7 +8847,7 @@ export function mountSector() {
     }
 
     const invulnPinEl = s.layer.querySelector<HTMLElement>('[data-testid="uac-plot-invuln-pin"]');
-    if ((invulnPinnedKey || invulnPinnedHw) && isStockSwitchOn('scatter-high-contrast')) {
+    if ((invulnPinnedKey || invulnPinnedSeries) && isStockSwitchOn('scatter-high-contrast')) {
       const st = computeInvulnPinState(s);
       if (!st) {
         if (invulnPinEl) retireActNode(s, invulnPinEl);
@@ -9346,8 +8994,8 @@ export function mountSector() {
                   );
                 })
               : [];
-        const pl = mt.length > 0 ? mt : s.map.dots;
-        const tgt = [...pl].sort((a, b) => (b.yVal || b.rate) - (a.yVal || a.rate))[0];
+        const pl = mt;
+        const tgt = s.map.goals ? rankVisibleRuns(pl, s.map.goals)[0] : undefined;
         const sig = tgt ? `${tgt.key}|${Math.round(tgt.x)}|${Math.round(tgt.y)}|${pl.length}` : '';
         if (!sig) retireActNode(s, marauderEl);
         else if (marauderEl.dataset.recomputeSig !== sig) {
@@ -9450,7 +9098,6 @@ export function mountSector() {
     zh = isZh();
     s.map = map;
     rememberSeriesPaths(s, map);
-    if (map.dominated.length > 0) s.lastDominated = map.dominated;
     if (s.legendState.size === 0) {
       s.legendState = readLegend(s);
       for (const [id, on] of s.legendState) if (!on) s.everHidden.add(id);
@@ -9839,17 +9486,8 @@ export function mountSector() {
       seriesCounts.set(sk, (seriesCounts.get(sk) || 0) + 1);
     }
     const barrelRatePool = map.dots.filter((d) => d.rate > 0);
-    const lowestRateDot =
-      barrelRatePool.length > 0
-        ? [...barrelRatePool].sort((u, v) => u.rate - v.rate)[0]
-        : map.dots.length > 0
-          ? [...map.dots].sort((u, v) =>
-              map.costMetric
-                ? (v.yVal || v.rate) - (u.yVal || u.rate)
-                : (u.yVal || u.rate) - (v.yVal || v.rate),
-            )[0]
-          : null;
-    const rawBarrelPool = map.dominated.length > 0 ? map.dominated : map.dots.slice(-2);
+    const lowestRateDot = [...barrelRatePool].sort((u, v) => u.rate - v.rate)[0] ?? null;
+    const rawBarrelPool = map.dominated;
     const preferredChainDot =
       rawBarrelPool.find(
         (d) =>
@@ -9914,17 +9552,6 @@ export function mountSector() {
       if (!keptBarrels.has(el)) el.remove();
     }
 
-    const unverifiedBase = s.layer.querySelector<HTMLElement>(
-      ':scope > [data-chart-cast]:not([data-sprite-held="1s"]), :scope > .uac-loot:not([data-sprite-held="1s"]), :scope > .uac-soulsphere-prop:not([data-sprite-held="1s"]), :scope > .uac-barrel-prop:not([data-sprite-held="1s"])',
-    );
-    if (unverifiedBase && s.layer.dataset.baseVerifyPending !== '1') {
-      s.layer.dataset.baseVerifyPending = '1';
-      scheduleSpriteVerification(s, s.layer);
-      after(s, 1120, () => {
-        delete s.layer.dataset.baseVerifyPending;
-      });
-    }
-
     ensureTacticalBay(s);
     syncIconWallBackdrop(s, map);
     if (performance.now() < s.legendWatchUntil) {
@@ -9950,7 +9577,8 @@ export function mountSector() {
     }
     s.zoomSig = z;
 
-    if (map.dots.length > 0) {
+    // Leader tracking needs the stock goals; without them there is no leader to follow.
+    if (map.dots.length > 0 && map.goals) {
       const curSeq = readSequenceLabel();
       const topDot = map.bestDot;
       if (!s.seqSig) {
@@ -9967,7 +9595,7 @@ export function mountSector() {
       }
 
       if (topDot.hw) {
-        const peakChip = cleanHw(topDot.hw);
+        const peakChip = topDot.hw;
         if (!s.leaderHw) {
           s.leaderHw = peakChip;
           s.leaderPt = { ...topDot };
@@ -10092,7 +9720,6 @@ export function mountSector() {
           knownPaths: new Map(),
           legendState: new Map(),
           everHidden: new Set(),
-          lastDominated: [],
           lastPin: null,
           lastPinAt: 0,
           leaderHw: '',
@@ -10114,7 +9741,6 @@ export function mountSector() {
           bypassActQueue: false,
           prevMapW: 0,
           secretsFound: new Set(),
-          lastFilterBefore: null,
           legendWatchUntil: 0,
           pendingAllowSaw: false,
           concCursor: 0,
@@ -10188,8 +9814,7 @@ export function mountSector() {
   }
   const settle = () => {
     const now = performance.now();
-    const pinAt = (window as Window & { __uacPinAt?: number }).__uacPinAt || 0;
-    if (pinAt > 0 && now - pinAt < 220) {
+    if (msSincePin() < 220) {
       clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(queue, 185);
       return;
@@ -10306,8 +9931,7 @@ export function mountSector() {
     }
     if (sawPerfRulerOnly || sawPanelOnly) {
       const needRulerSync = sawPerfRulerOnly;
-      const pinAge =
-        performance.now() - ((window as Window & { __uacPinAt?: number }).__uacPinAt ?? -9999);
+      const pinAge = msSincePin();
       const delayMs = !needRulerSync && pinAge >= 0 && pinAge < 420 ? 280 : 95;
       clearTimeout(panelAvoidTimer);
       panelAvoidTimer = window.setTimeout(() => {
@@ -10371,12 +9995,12 @@ export function mountSector() {
       });
       const p = m.dots[nearest],
         closeDot = best <= 24 ? p : undefined,
-        overallLeader = m.costMetric && m.costs[0] ? m.costs[0] : m.peak,
+        overallLeader = m.goals ? m.bestDot : null,
         midPlotX = m.area.x + m.area.w * 0.5,
         gazeBand = Math.max(14, m.area.w * 0.06);
       s.hoverSide = q.x < midPlotX - gazeBand ? 0 : q.x > midPlotX + gazeBand ? 2 : 1;
       s.hoverDamage = p ? gapTier(m, p) : s.pinnedDamage;
-      s.leaderHoverGod = Boolean(closeDot && dist(closeDot, overallLeader) <= 8);
+      s.leaderHoverGod = Boolean(closeDot && overallLeader && dist(closeDot, overallLeader) <= 8);
       face(s, s.hoverSide, s.hoverDamage);
 
       const glideIdx = closeDot ? nearest : -1;
@@ -10499,7 +10123,7 @@ export function mountSector() {
     ripTearZoomLatched = false;
     if (!isZoomReset) {
       invulnPinnedKey = '';
-      invulnPinnedHw = '';
+      invulnPinnedSeries = '';
       invulnPinnedConc = 0;
     }
     const s = primary();
@@ -10677,10 +10301,10 @@ export function mountSector() {
       if (tool === 'caliper') triggerTailCaliper(s);
       else if (tool === 'baron') triggerBaronGap(s);
       else if (tool === 'duel') {
-        const peakChip = cleanHw(s.map.peak.hw);
+        const peakHw = s.map.peak.hw;
         const runner =
-          s.map.runners.find((d) => d.hw && cleanHw(d.hw) !== peakChip) ||
-          s.map.dots.find((d) => d.hw && cleanHw(d.hw) !== peakChip) ||
+          s.map.runners.find((d) => d.hw && d.hw !== peakHw) ||
+          s.map.dots.find((d) => d.hw && d.hw !== peakHw) ||
           s.map.runners[0] ||
           s.map.tail;
         triggerFrontierDuel(s, runner, runner.hw, s.map.peak, true);
@@ -10688,12 +10312,7 @@ export function mountSector() {
         const restoreHw = [...s.everHidden][0] || s.map.runners[0]?.hw || s.map.peak.hw;
         triggerArchvileRestore(s, restoreHw, undefined, true);
       } else if (tool === 'icon-wall') {
-        const fams = new Set(s.map.dots.map((d) => d.hw).filter(Boolean)).size;
-        const prevFilterDots =
-          s.lastFilterBefore && s.lastFilterBefore.runs > s.map.dots.length
-            ? s.lastFilterBefore.dots
-            : [];
-        triggerIconWall(s, fams, s.map.dots.length, true, prevFilterDots);
+        triggerIconWall(s, []);
       } else if (tool === 'mancubus') {
         const disaggDot = s.map.dots.find((d) => d.disagg);
         if (disaggDot) {
@@ -10744,7 +10363,7 @@ export function mountSector() {
       } else if (tool === 'nightmare') {
         triggerNightmareBanner(s, s.lastPin, false, true);
       } else if (tool === 'pain-dominated') {
-        triggerDominatedSouls(s, s.lastDominated, s.lastDominated.length, true);
+        triggerDominatedSouls(s, [], 0, true);
       } else if (tool === 'radsuit') {
         triggerRadsuitPin(s, s.lastPin, true);
       } else if (tool === 'precision-duel') {
@@ -10915,12 +10534,7 @@ export function mountSector() {
     }
 
     // Quick Filters dialog open + preset pills -> Best per SKU summons Doom Slayer; other pills fire Icon of Sin wall shift.
-    if (el.closest('[data-testid="scatter-quick-filters"]')) {
-      pendingBeforeFamilies = new Set(s.map.dots.map((d) => d.hw).filter(Boolean)).size;
-      pendingBeforeRuns = s.map.dots.length;
-      pendingBeforeDots = [...s.map.dots];
-      return;
-    }
+    if (el.closest('[data-testid="scatter-quick-filters"]')) return;
     const bestSkuBtn = el.closest<HTMLElement>('[data-testid="quick-filter-best-per-sku"]');
     if (bestSkuBtn) {
       const wasChecked =
@@ -10966,14 +10580,12 @@ export function mountSector() {
         el.closest('button,[role="switch"]') &&
         !el.closest('[data-slot="dialog-close"],[aria-label="Close"]'))
     ) {
-      const liveDots = sectorMap(s.svg)?.dots ?? s.map.dots;
-      const beforeSnapshot = liveDots.length > 0 ? [...liveDots] : [...pendingBeforeDots];
-      const beforeFam = new Set(beforeSnapshot.map((d) => d.hw).filter(Boolean)).size;
-      const beforeRuns = beforeSnapshot.length;
+      // The click lands before React applies the filter, so the live plot is still the before state.
+      const beforeSnapshot = sectorMap(s.svg)?.dots ?? s.map.dots;
       after(s, 240, () => {
         refresh();
         syncLegend(s, false);
-        triggerIconWall(s, beforeFam, beforeRuns, true, beforeSnapshot);
+        triggerIconWall(s, beforeSnapshot);
       });
       settle();
       return;
@@ -11079,7 +10691,7 @@ export function mountSector() {
       whenPlotSettled(
         s,
         () => {
-          if (isStockSwitchOn('scatter-high-contrast') && (invulnPinnedKey || invulnPinnedHw)) {
+          if (isStockSwitchOn('scatter-high-contrast') && (invulnPinnedKey || invulnPinnedSeries)) {
             triggerInvulnPinnedRun(s, true);
           } else {
             syncStockControlMoments(s);
@@ -11148,9 +10760,7 @@ export function mountSector() {
       if (s.legendState.size === 0) {
         s.legendState = readLegend(s);
       }
-      const beforeFam = new Set(s.map.dots.map((d) => d.hw).filter(Boolean)).size;
-      const beforeRuns = s.map.dots.length;
-      const beforeDots = [...s.map.dots];
+      const beforeDots = sectorMap(s.svg)?.dots ?? s.map.dots;
       const isReset = Boolean(el.closest('[data-testid="scatter-reset-filter"]'));
       const isBulkBtn = Boolean(
         el.closest('button') && !el.closest('label') && !el.closest('[role="checkbox"]'),
@@ -11193,10 +10803,8 @@ export function mountSector() {
             s.removed.clear();
             s.everHidden.clear();
           } else {
-            syncLegend(s, true);
-            if (isBulkBtn) {
-              triggerIconWall(s, beforeFam, beforeRuns, true, beforeDots);
-            }
+            const fired = syncLegend(s, true, beforeDots);
+            if (isBulkBtn && fired !== 'icon') triggerIconWall(s, beforeDots);
           }
           queue();
         });
@@ -11425,14 +11033,11 @@ export function mountSector() {
       });
       after(s, 820, settle);
     } else if (btn?.matches('[role="menuitem"],[role="menuitemcheckbox"]')) {
-      const liveFamCount = new Set(s.map.dots.map((d) => d.hw).filter(Boolean)).size;
-      const beforeFam = pendingBeforeFamilies > 0 ? pendingBeforeFamilies : liveFamCount;
-      const liveRunCount = s.map.dots.length;
-      const beforeRuns = pendingBeforeRuns > 0 ? pendingBeforeRuns : liveRunCount;
+      // The menu item has not applied yet, so the live plot is the before state.
+      const beforeDots = sectorMap(s.svg)?.dots ?? s.map.dots;
       after(s, 140, () => {
         refresh();
-        syncLegend(s, true);
-        triggerIconWall(s, beforeFam, beforeRuns);
+        if (syncLegend(s, true, beforeDots) !== 'icon') triggerIconWall(s, beforeDots);
       });
       after(s, 320, () => {
         refresh();
@@ -11528,8 +11133,8 @@ export function mountSector() {
     const prevPinDeltaMs = now - s.lastPinAt;
     s.lastPin = hitDot;
     s.lastPinAt = now;
-    invulnPinnedKey = hitDot.key;
-    invulnPinnedHw = cleanHw(hitDot.hw || hitDot.shortName);
+    invulnPinnedKey = hitDot.runId;
+    invulnPinnedSeries = seriesKey(hitDot);
     invulnPinnedConc = hitDot.conc;
     if (isStockSwitchOn('scatter-high-contrast')) {
       clearTimeout(invulnPinTimer);
@@ -11541,7 +11146,9 @@ export function mountSector() {
       }, 60);
     }
     const overallLeader = s.map.bestDot;
-    const isOverallLeader = dist(hitDot, overallLeader) <= 8 || hitDot.key === overallLeader.key;
+    const isOverallLeader =
+      Boolean(s.map.goals) &&
+      (dist(hitDot, overallLeader) <= 8 || hitDot.key === overallLeader.key);
     s.leaderHoverGod = isOverallLeader;
     s.pinnedDamage = gapTier(s.map, hitDot);
     s.grin = now + 1850;
@@ -11607,15 +11214,7 @@ export function mountSector() {
     const hasNeighbour2x = Boolean(findBerserkNeighbourPair(s, hitDot));
     const ratePool = s.map.dots.filter((d) => d.rate > 0);
     const lowestDot =
-      s.map.dots.length > 1
-        ? ratePool.length > 0
-          ? [...ratePool].sort((u, v) => u.rate - v.rate)[0]
-          : [...s.map.dots].sort((u, v) =>
-              s.map.costMetric
-                ? dotMetricVal(v) - dotMetricVal(u)
-                : dotMetricVal(u) - dotMetricVal(v),
-            )[0]
-        : null;
+      s.map.dots.length > 1 ? ([...ratePool].sort((u, v) => u.rate - v.rate)[0] ?? null) : null;
     const isLowestThroughput = Boolean(
       lowestDot &&
       !isOverallLeader &&
@@ -11678,7 +11277,7 @@ export function mountSector() {
     } else if (showedSplit && hitDot.joulesIsMeasured) {
       const pre = hitDot.preGpu || hitDot.preTp || 1;
       const dec = hitDot.decGpu || hitDot.decTp || 1;
-      const hw = cleanHw(hitDot.hw);
+      const hw = dispHw(hitDot, s.map);
       enqueueAct(s, () => {
         triggerMancubusPlot(s, hitDot, s.seqLeaderPt, `${hw} P:${pre}/D:${dec}`, true, 1850);
         schedulePinStep(1850, () => triggerRadsuitPin(s, hitDot, true));
@@ -11688,7 +11287,7 @@ export function mountSector() {
     } else if (showedSplit) {
       const pre = hitDot.preGpu || hitDot.preTp || 1;
       const dec = hitDot.decGpu || hitDot.decTp || 1;
-      const hw = cleanHw(hitDot.hw);
+      const hw = dispHw(hitDot, s.map);
       enqueueAct(s, () => {
         triggerMancubusPlot(s, hitDot, s.seqLeaderPt, `${hw} P:${pre}/D:${dec}`, true, 4300);
       });
@@ -12179,12 +11778,6 @@ export function mountSector() {
         face(s);
         triggerGodLeader(s, false);
       }
-    }
-    if (n === 0) {
-      document.documentElement.dataset.uacGod = 'on';
-      document
-        .querySelectorAll<HTMLElement>('.uac-status-face')
-        .forEach((el) => (el.dataset.god = 'true'));
     }
     if (n) document.documentElement.dataset.uacArsenal = 'on';
   });

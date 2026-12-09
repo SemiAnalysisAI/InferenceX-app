@@ -1,4 +1,5 @@
-import type { SectorDot, XY } from './sector-map';
+import { bestYFirst, stockGlobalFrontier, type StockGoals } from '@/components/effects/chart-goals';
+import type { SectorDot } from './sector-map';
 
 export type VisibleRunCandidate = SectorDot & {
   opacity?: number;
@@ -109,64 +110,52 @@ export function selectVisibleRuns<T extends VisibleRunCandidate>(
   return out;
 }
 
-export function runMetricScore(dot: VisibleRunCandidate, costMetric: boolean): number {
-  if (dot.yVal > 0) return dot.yVal;
-  if (costMetric && dot.cost > 0) return dot.cost;
-  return Math.max(0, dot.rate);
-}
+/** The axis directions the stock chart uses; build them with `readStockGoals()` / `stockGoals()`. */
+export type RankGoals = Pick<StockGoals, 'maximizeX' | 'maximizeY'>;
 
 /**
- * Pure data-order ranking of visible runs for the active Y metric (cost: lowest positive wins;
- * throughput/efficiency: highest wins). Never uses DOM order or pixel coordinates.
+ * Pure data-order ranking of visible runs, best first under the stock chart's goals (lower y wins
+ * on cost, energy and power metrics). Runs without a positive y sort last. Never uses DOM order or
+ * pixel coordinates.
  */
 export function rankVisibleRuns<T extends VisibleRunCandidate>(
   candidates: readonly T[],
-  costMetric: boolean,
+  goals: RankGoals,
   filter?: VisibleRunFilterState,
 ): T[] {
-  const vis = selectVisibleRuns(candidates, filter);
-  return [...vis].sort((u, v) => {
-    const su = runMetricScore(u, costMetric);
-    const sv = runMetricScore(v, costMetric);
-    if (costMetric) {
-      const uPos = su > 0;
-      const vPos = sv > 0;
-      if (uPos !== vPos) return uPos ? -1 : 1;
-      if (Math.abs(su - sv) > 1e-12) return su - sv;
-    } else if (Math.abs(sv - su) > 1e-12) {
-      return sv - su;
-    }
+  const byY = bestYFirst(goals);
+  return selectVisibleRuns(candidates, filter).sort((u, v) => {
+    const uPos = u.yVal > 0;
+    if (uPos !== v.yVal > 0) return uPos ? -1 : 1;
     return (
-      v.xVal - u.xVal || bConcTie(u, v) || u.hw.localeCompare(v.hw) || u.key.localeCompare(v.key)
+      byY({ y: u.yVal }, { y: v.yVal }) ||
+      (goals.maximizeX ? v.xVal - u.xVal : u.xVal - v.xVal) ||
+      u.conc - v.conc ||
+      u.hw.localeCompare(v.hw) ||
+      u.key.localeCompare(v.key)
     );
   });
 }
 
-function bConcTie(u: VisibleRunCandidate, v: VisibleRunCandidate): number {
-  return u.conc - v.conc;
-}
-
 export function selectVisibleLeader<T extends VisibleRunCandidate>(
   candidates: readonly T[],
-  costMetric: boolean,
+  goals: RankGoals,
   filter?: VisibleRunFilterState,
 ): T | null {
-  const ranked = rankVisibleRuns(candidates, costMetric, filter);
-  return ranked[0] ?? null;
+  return rankVisibleRuns(candidates, goals, filter)[0] ?? null;
 }
 
 /**
- * Chooses the #2 runner-up purely from data values (preferring a distinct hardware series,
- * then distinct run key), never by pixel distance, so scale toggles and viewport width
- * never alter the compared pair.
+ * Chooses the #2 runner-up purely from data values (preferring a distinct series, then a distinct
+ * run key), never by pixel distance, so scale toggles and viewport width never alter the pair.
  */
 export function selectRunnerUpFromData<T extends VisibleRunCandidate>(
   candidates: readonly T[],
-  costMetric: boolean,
+  goals: RankGoals,
   seriesKeyOf: (d: T) => string = (d) => d.hw,
   filter?: VisibleRunFilterState,
 ): { lead: T; runner: T } | null {
-  const ranked = rankVisibleRuns(candidates, costMetric, filter);
+  const ranked = rankVisibleRuns(candidates, goals, filter);
   if (ranked.length < 2) return null;
   const lead = ranked[0]!;
   const leadSeries = seriesKeyOf(lead);
@@ -178,92 +167,32 @@ export function selectRunnerUpFromData<T extends VisibleRunCandidate>(
 }
 
 /**
- * Computes the visible Pareto frontier, #1 apex run, and furthest frontier tail run
- * strictly from visible + legend-active runs (`selectVisibleRuns`). Hidden (`opacity: 0`)
- * runs are never admitted even when their projected coordinates sit near the SVG frontier path.
+ * The stock global Pareto frontier over the visible, legend-active runs (`selectVisibleRuns`), in
+ * data space, plus the best frontier run (apex) and the frontier run furthest from it along x
+ * (tail). Hidden (`opacity: 0`) runs are never admitted.
  */
 export function computeVisibleParetoRuns<T extends VisibleRunCandidate>(
   candidates: readonly T[],
-  opts: {
-    costMetric: boolean;
-    latencyX?: boolean;
-    filter?: VisibleRunFilterState;
-    paretoPolyPts?: readonly XY[] | null;
-    polySnapPx?: number;
-  },
+  goals: StockGoals,
+  filter?: VisibleRunFilterState,
 ): VisibleParetoSelection<T> | null {
-  const visibleRuns = selectVisibleRuns(candidates, opts.filter);
+  const visibleRuns = selectVisibleRuns(candidates, filter);
   if (visibleRuns.length === 0) return null;
-
-  const { costMetric, latencyX = false, paretoPolyPts, polySnapPx = 12 } = opts;
-
-  // Mathematical non-dominated Pareto sweep in data space (xVal, yVal) across visibleRuns only.
-  const sweepOrder = [...visibleRuns].sort((a, b) => {
-    const xCmp = latencyX ? a.xVal - b.xVal : b.xVal - a.xVal;
-    if (Math.abs(xCmp) > 1e-12) return xCmp;
-    const su = runMetricScore(a, costMetric);
-    const sv = runMetricScore(b, costMetric);
-    return costMetric ? su - sv : sv - su;
-  });
-
-  const mathFrontier: T[] = [];
-  let bestMetric = costMetric ? Infinity : -Infinity;
-  for (const d of sweepOrder) {
-    const score = runMetricScore(d, costMetric);
-    if (score <= 0) continue;
-    const improves = costMetric ? score < bestMetric - 1e-9 : score > bestMetric + 1e-9;
-    if (improves) {
-      mathFrontier.push(d);
-      bestMetric = score;
-    }
-  }
-
-  let frontierDots: T[] = mathFrontier.length > 0 ? [...mathFrontier] : [visibleRuns[0]!];
-
-  // If the stock global-pareto-frontier SVG polyline is present, intersect ONLY visibleRuns (never hiddenDots),
-  // and always retain mathFrontier's visible #1 apex & tail so tight 390px spacing never picks a dominated point.
-  if (paretoPolyPts && paretoPolyPts.length >= 2) {
-    const snapped: T[] = [];
-    for (const d of visibleRuns) {
-      const near = paretoPolyPts.some((p) => Math.hypot(d.x - p.x, d.y - p.y) <= polySnapPx);
-      if (near && !snapped.some((m) => m.key === d.key)) {
-        snapped.push(d);
-      }
-    }
-    if (snapped.length >= 2 && mathFrontier.length >= 2) {
-      // Merge mathFrontier with snapped visible points that are also non-dominated within 0.5% tolerance.
-      const byKey = new Map<string, T>();
-      for (const m of mathFrontier) byKey.set(m.key, m);
-      for (const s of snapped) {
-        const dominated = mathFrontier.some((m) => {
-          if (m.key === s.key) return false;
-          const xBetterOrEq = latencyX ? m.xVal <= s.xVal + 1e-9 : m.xVal >= s.xVal - 1e-9;
-          const mScore = runMetricScore(m, costMetric);
-          const sScore = runMetricScore(s, costMetric);
-          const yStrictlyBetter = costMetric ? mScore < sScore * 0.998 : mScore > sScore * 1.002;
-          return xBetterOrEq && yStrictlyBetter;
-        });
-        if (!dominated) byKey.set(s.key, s);
-      }
-      frontierDots = [...byKey.values()];
-    }
-  }
-
-  frontierDots.sort((a, b) => a.xVal - b.xVal || a.x - b.x || a.key.localeCompare(b.key));
-
-  const rankedFrontier = rankVisibleRuns(frontierDots, costMetric);
-  const apex = rankedFrontier[0] ?? rankVisibleRuns(visibleRuns, costMetric)[0]!;
-
-  // Choose tail from data X-span across frontierDots (or visibleRuns if single-point frontier) so 390 and 1440 agree.
+  const frontierDots = stockGlobalFrontier(
+    visibleRuns.map((dot) => ({
+      x: dot.xVal,
+      y: dot.yVal,
+      hwKey: dot.hw,
+      precision: dot.precision,
+      date: dot.actualDate,
+      dot,
+    })),
+    goals,
+  ).map((p) => p.dot);
+  const apex = rankVisibleRuns(frontierDots, goals)[0] ?? rankVisibleRuns(visibleRuns, goals)[0]!;
   const tailPool = frontierDots.length >= 2 ? frontierDots : visibleRuns;
-  const tail =
-    [...tailPool].sort(
-      (u, v) =>
-        Math.abs(v.xVal - apex.xVal) - Math.abs(u.xVal - apex.xVal) ||
-        Math.hypot(v.x - apex.x, v.y - apex.y) - Math.hypot(u.x - apex.x, u.y - apex.y),
-    )[0] ??
-    frontierDots.at(-1) ??
-    apex;
-
+  let tail = apex;
+  for (const d of tailPool)
+    if (Math.abs(d.xVal - apex.xVal) > Math.abs(tail.xVal - apex.xVal)) tail = d;
   return { visibleRuns, frontierDots, apex, tail };
 }

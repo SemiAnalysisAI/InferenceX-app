@@ -1,4 +1,9 @@
+import { readStockGoals, type StockGoals } from '@/components/effects/chart-goals';
+import type { InferenceData } from '@/components/inference/types';
+import { scatterPointJoinId } from '@/components/inference/utils/point-identity';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+import { getHardwareConfig } from '@/lib/catalog/constants';
+import { getDisplayLabel } from '@/lib/shared/utils';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
@@ -13,15 +18,19 @@ export interface XY {
   x: number;
   y: number;
 }
+/** Ammo racks for the four labelled precisions: INT4, BF16 (and FP16/FP32), FP8 and FP4. */
 export type AmmoKind = 'bull' | 'shel' | 'rkt' | 'cell';
 export type SectorDot = XY & {
   key: string;
+  /** Stable run identity across redraws and filter changes (stock scatterPointJoinId with dates). */
+  runId: string;
   hw: string;
   hwLabel: string;
   displayName: string;
   shortName: string;
   precision: string;
-  ammo: AmmoKind;
+  /** Null for precisions no rack is labelled for (INT8, FP6, ...). */
+  ammo: AmmoKind | null;
   yVal: number;
   xVal: number;
   rate: number;
@@ -64,16 +73,24 @@ export const hits = (a: Box, b: Box) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 export const graphs = 'svg[data-testid="d3-chart-svg"],svg[data-testid="waterfall-chart-svg"]';
 
+/** The stock legend label for a hardware key (chip, framework and options), or 'GPU' when unknown. */
+export function stockHwLabel(hw: string): string {
+  if (!hw) return 'GPU';
+  const label = getDisplayLabel(getHardwareConfig(hw));
+  return label === 'Unknown' ? hw.toUpperCase() : label;
+}
+
 const measure = (value: unknown) => {
   if (value && typeof value === 'object' && 'y' in value) return Number(value.y) || 0;
   return Number(value) || 0;
 };
 
-export const classifyAmmo = (prec: string): AmmoKind => {
+export const classifyAmmo = (prec: string): AmmoKind | null => {
   if (/fp4/i.test(prec)) return 'cell';
   if (/fp8/i.test(prec)) return 'rkt';
   if (/bf16|fp16|fp32/i.test(prec)) return 'shel';
-  return 'bull';
+  if (/int4/i.test(prec)) return 'bull';
+  return null;
 };
 
 export function activeAmmoBuckets(scope: ParentNode = document): Set<AmmoKind> | null {
@@ -87,10 +104,10 @@ export function activeAmmoBuckets(scope: ParentNode = document): Set<AmmoKind> |
   }
   if (!txt || /^(?:all|全部)$/i.test(txt)) return null;
   const active = new Set<AmmoKind>();
-  if (/fp4/i.test(txt)) active.add('cell');
-  if (/fp8/i.test(txt)) active.add('rkt');
-  if (/bf16|fp16|fp32/i.test(txt)) active.add('shel');
-  if (/int4|int8|nf4|w4/i.test(txt)) active.add('bull');
+  for (const token of txt.split(/[\s,，、/+]+/)) {
+    const kind = classifyAmmo(token);
+    if (kind) active.add(kind);
+  }
   return active.size > 0 ? active : null;
 }
 
@@ -134,8 +151,6 @@ export function sectorMap(svg: SVGSVGElement) {
   }
   const hasPointLayer = Boolean(svg.querySelector('.canvas-point-layer'));
 
-  const ammoVisible: Record<AmmoKind, number> = { bull: 0, shel: 0, rkt: 0, cell: 0 };
-  const ammoTotal: Record<AmmoKind, number> = { bull: 0, shel: 0, rkt: 0, cell: 0 };
   const hiddenDots: SectorDot[] = [];
 
   const legendScope = svg.closest('[data-slot="card"],figure,main') ?? document;
@@ -162,16 +177,9 @@ export function sectorMap(svg: SVGSVGElement) {
       }
     }
   }
-  const resolveDisplayNames = (hw: string, fallbackLabel: string) => {
-    const fallback =
-      (fallbackLabel || hw || 'GPU')
-        .replace(/_.*$/, '')
-        .replaceAll('-', ' ')
-        .replaceAll(/\s+/g, ' ')
-        .trim()
-        .toUpperCase() || 'GPU';
-    const full = legendNames.get(hw) || fallback;
-    const short = full.replace(/\s*\([^)]*\)\s*$/, '').trim() || fallback;
+  const resolveDisplayNames = (hw: string) => {
+    const full = legendNames.get(hw) || stockHwLabel(hw);
+    const short = full.replace(/\s*\([^)]*\)\s*$/, '').trim() || full;
     return { displayName: full, shortName: short };
   };
 
@@ -183,10 +191,7 @@ export function sectorMap(svg: SVGSVGElement) {
     const hwLabel = String(d.hw || hw)
       .replaceAll('_', ' ')
       .trim();
-    const { displayName, shortName } = resolveDisplayNames(
-      hw,
-      String(d.hw_label || d.label || hwLabel),
-    );
+    const { displayName, shortName } = resolveDisplayNames(hw);
     const conc = measure(d.conc);
     const tp = measure(d.tp);
     const preGpu = measure(d.num_prefill_gpu);
@@ -226,6 +231,9 @@ export function sectorMap(svg: SVGSVGElement) {
     );
     return {
       key: `${hw}|${precision}|${conc}|${tp}|${preGpu}:${decGpu}|${Math.round((yVal || rate) * 10)}|${idx}`,
+      runId: d.hwKey
+        ? scatterPointJoinId(d as unknown as InferenceData, true)
+        : `${hw}|${precision}|${conc}|${tp}|${preGpu}:${decGpu}|${String(d.date ?? '')}`,
       x: q.clientX - rect.x,
       y: q.clientY - rect.y,
       hw,
@@ -283,14 +291,9 @@ export function sectorMap(svg: SVGSVGElement) {
     const dot = parseDot(q, idx);
     if (!inside(dot)) return;
     const isVis = isRunDrawnAndActive(dot, { legendState, activeAmmo: activePrecs });
-    if (!isVis && activePrecs && !activePrecs.has(dot.ammo)) return;
-    ammoTotal[dot.ammo]++;
-    if (isVis) {
-      dots.push(dot);
-      ammoVisible[dot.ammo]++;
-    } else {
-      hiddenDots.push(dot);
-    }
+    if (!isVis && activePrecs && !(dot.ammo && activePrecs.has(dot.ammo))) return;
+    if (isVis) dots.push(dot);
+    else hiddenDots.push(dot);
   });
 
   if (dots.length === 0)
@@ -303,9 +306,10 @@ export function sectorMap(svg: SVGSVGElement) {
         precision = (e.dataset.precision || '').toLowerCase(),
         ammo = classifyAmmo(precision),
         hw = e.dataset.hwKey || '',
-        names = resolveDisplayNames(hw, hw),
+        names = resolveDisplayNames(hw),
         q: SectorDot = {
           key: `dom|${hw}|${idx}`,
+          runId: `dom|${hw}|${idx}`,
           x: r.x + r.width / 2 - rect.x,
           y: r.y + (e.tagName === 'rect' ? 0 : r.height / 2) - rect.y,
           hw,
@@ -346,11 +350,7 @@ export function sectorMap(svg: SVGSVGElement) {
           p90E2e: 0,
           p99E2e: 0,
         };
-      if (r.width && insideFallback(q)) {
-        dots.push(q);
-        ammoVisible[ammo]++;
-        ammoTotal[ammo]++;
-      }
+      if (r.width && insideFallback(q)) dots.push(q);
     });
 
   const isPathVisible = (line: SVGPathElement): boolean => {
@@ -516,9 +516,9 @@ export function sectorMap(svg: SVGSVGElement) {
   // Obstacles strictly above the x-axis line (excludes x-axis tick numbers underneath axisY).
   const aboveAxisBlocked = blocked.filter((b) => b.y + b.h * 0.5 < axisY - 1);
 
-  const byHeight = [...dots].sort((a, b) => a.y - b.y);
   const fallbackDot: SectorDot = {
     key: 'empty',
+    runId: 'empty',
     x: area.x + area.w * 0.5,
     y: Math.max(area.y + 24, axisY - 18),
     hw: '',
@@ -577,31 +577,32 @@ export function sectorMap(svg: SVGSVGElement) {
   )
     .replaceAll(/\s+/g, ' ')
     .trim();
-  const costMetric = /cost|price|\$\/|成本|价格/i.test(yAxisTitle);
-  const latencyX =
-    /ttft|latency|e2e|tpot|itl|延迟|耗时/i.test(xAxisTitle) &&
-    !/interactivity|交互/i.test(xAxisTitle);
+  // Direction comes from the stock chart controls, never from axis label text. Charts outside the
+  // inference chart display (or metrics without a roofline) have no goals: nothing gets ranked.
+  const goals: StockGoals | null = svg.closest('[data-testid="inference-chart-display"]')
+    ? readStockGoals()
+    : null;
+  const dollarY = goals ? goals.yKey.startsWith('y_cost') : /\$\s*\/|\(\$\)|成本/.test(yAxisTitle);
 
-  const rankedDots = rankVisibleRuns(dots, costMetric);
-  const bestDot: SectorDot = rankedDots[0] || byHeight[0] || fallbackDot;
-  const worstDot: SectorDot = rankedDots.at(-1) || byHeight.at(-1) || bestDot;
+  const rankedDots = goals ? rankVisibleRuns(dots, goals) : [];
+  const bestDot: SectorDot = rankedDots[0] || dots[0] || fallbackDot;
+  const worstDot: SectorDot = rankedDots.at(-1) || dots.at(-1) || bestDot;
   const peak: SectorDot = bestDot;
   const tail: SectorDot = worstDot;
 
-  // Build empirical Pareto frontier across visible dots in data space (handling both throughput and cost Y-axes).
-  const paretoSelection = computeVisibleParetoRuns(dots, {
-    costMetric,
-    latencyX,
-    filter: { legendState, activeAmmo: activePrecs },
-  });
-  const frontier: SectorDot[] = paretoSelection?.frontierDots ?? [];
+  const frontier: SectorDot[] = goals
+    ? (computeVisibleParetoRuns(dots, goals, { legendState, activeAmmo: activePrecs })
+        ?.frontierDots ?? [])
+    : [];
   const frontierKeySet = new Set(frontier.map((d) => d.key));
-  const orderedForDominated = [...dots].sort(
-    (a, b) => (latencyX ? a.x - b.x : b.x - a.x) || a.y - b.y,
-  );
-  const dominated: SectorDot[] = orderedForDominated.filter((d) => !frontierKeySet.has(d.key));
+  const dominated: SectorDot[] = goals
+    ? [...dots]
+        .filter((d) => !frontierKeySet.has(d.key))
+        .sort((a, b) => (goals.maximizeX ? b.xVal - a.xVal : a.xVal - b.xVal) || a.y - b.y)
+    : [];
 
-  let knee: SectorDot = frontier[Math.floor(frontier.length / 2)] || byHeight[0] || peak;
+  // The knee is the frontier run furthest from the chord between its ends, whichever side it bulges.
+  let knee: SectorDot = frontier[Math.floor(frontier.length / 2)] || peak;
   if (frontier.length >= 3) {
     const first = frontier[0],
       last = frontier.at(-1)!,
@@ -612,7 +613,7 @@ export function sectorMap(svg: SVGSVGElement) {
     for (let i = 1; i < frontier.length - 1; i++) {
       const f = frontier[i];
       const chordY = first.y + (dx ? ((f.x - first.x) / dx) * dy : 0);
-      const lift = (chordY - f.y) / span;
+      const lift = Math.abs(chordY - f.y) / span;
       if (lift > bestBend) {
         bestBend = lift;
         knee = f;
@@ -622,7 +623,7 @@ export function sectorMap(svg: SVGSVGElement) {
 
   const seenHw = new Set<string>(knee.hw ? [knee.hw] : []);
   const runners: SectorDot[] = [];
-  for (const d of byHeight) {
+  for (const d of goals ? rankedDots : dots) {
     if (d.hw && seenHw.has(d.hw)) continue;
     if (dist(d, knee) < 24) continue;
     if (d.hw) seenHw.add(d.hw);
@@ -630,9 +631,8 @@ export function sectorMap(svg: SVGSVGElement) {
     if (runners.length >= 3) break;
   }
 
-  const costs = costMetric
-    ? [...dots].sort((a, b) => (a.cost && b.cost ? a.cost - b.cost : b.y - a.y))
-    : dots.filter((d) => d.cost > 0).sort((a, b) => a.cost - b.cost);
+  // Lowest measured cost first; cost is lower-is-better whatever the y metric is.
+  const costs = dots.filter((d) => d.cost > 0).sort((a, b) => a.cost - b.cost);
 
   return {
     area,
@@ -645,8 +645,6 @@ export function sectorMap(svg: SVGSVGElement) {
     dominated,
     knee,
     runners,
-    ammoVisible,
-    ammoTotal,
     paths,
     labels,
     bars,
@@ -657,10 +655,9 @@ export function sectorMap(svg: SVGSVGElement) {
     tail,
     bestDot,
     worstDot,
-    byHeight,
     costs,
-    latencyX,
-    costMetric,
+    goals,
+    dollarY,
     yAxisTitle,
     xAxisTitle,
     w: Math.max(rect.width, hostRect.width),
@@ -669,22 +666,19 @@ export function sectorMap(svg: SVGSVGElement) {
 }
 export type SectorMap = NonNullable<ReturnType<typeof sectorMap>>;
 
-export function formatYNumber(val: number, costMetric = false): string {
+export function formatYNumber(val: number, dollarY = false): string {
   if (!Number.isFinite(val) || val <= 0) return '0';
   const formatted = formatHoverValue(val);
-  return costMetric ? `$${formatted}` : formatted;
+  return dollarY ? `$${formatted}` : formatted;
 }
 
-export function yMetricUnit(
-  map: Pick<SectorMap, 'yAxisTitle' | 'costMetric'>,
-  _zh = false,
-): string {
+export function yMetricUnit(map: Pick<SectorMap, 'yAxisTitle' | 'dollarY'>, _zh = false): string {
   const raw = (map.yAxisTitle || '').trim();
   const unit = raw ? axisLabelUnit(raw) : '';
   if (!unit || unit === raw) {
-    return map.costMetric ? '' : ' tok/s/chip';
+    return map.dollarY ? '' : ' tok/s/chip';
   }
-  if (map.costMetric && unit === '$') return '';
+  if (map.dollarY && unit === '$') return '';
   return ` ${unit}`;
 }
 
@@ -698,10 +692,10 @@ export function xMetricUnit(map: Pick<SectorMap, 'xAxisTitle'>): string {
 
 export function formatYMetric(
   val: number,
-  map: Pick<SectorMap, 'yAxisTitle' | 'costMetric'>,
+  map: Pick<SectorMap, 'yAxisTitle' | 'dollarY'>,
   zh = false,
 ): string {
-  return `${formatYNumber(val, map.costMetric)}${yMetricUnit(map, zh)}`;
+  return `${formatYNumber(val, map.dollarY)}${yMetricUnit(map, zh)}`;
 }
 
 export function formatXMetric(val: number, map: Pick<SectorMap, 'xAxisTitle'>, zh = false): string {

@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { sampleFromChart } from './benchmark';
 import { readPass } from './pass';
-import { activeAmmoBuckets } from './sector-map';
+import { msSincePin } from './pin-clock';
+import { activeAmmoBuckets, classifyAmmo, stockHwLabel, type AmmoKind } from './sector-map';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 import {
   canvasPointLayerOf,
@@ -36,13 +37,6 @@ const svg = (cls: string) => {
 function attr(el: Element, k: string, v: string) {
   if (el.getAttribute(k) !== v) el.setAttribute(k, v);
 }
-type AmmoKey = 'bull' | 'shel' | 'rkt' | 'cell';
-const ammoBucketOf = (prec: string): AmmoKey => {
-  if (/fp4/i.test(prec)) return 'cell';
-  if (/fp8/i.test(prec)) return 'rkt';
-  if (/bf16|fp16|fp32/i.test(prec)) return 'shel';
-  return 'bull';
-};
 const shapeWidthCache = new Map<string, number>();
 function svgShapeWidth(base: SVGGraphicsElement): number {
   const tag = base.tagName.toLowerCase();
@@ -478,7 +472,6 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
             caption.append(key);
             seals.add(key);
           }
-          caption.dataset.uacPickupReady = '1';
           key.dataset.classic = classic ? 'true' : 'false';
           if (key.dataset.mode !== keyMode) {
             key.dataset.mode = keyMode;
@@ -593,6 +586,7 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
                   precision: string;
                   output_tput_per_gpu?: number;
                   hw?: string;
+                  hwKey?: string;
                 };
               }[];
               try {
@@ -603,6 +597,7 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
                     precision: string;
                     output_tput_per_gpu?: number;
                     hw?: string;
+                    hwKey?: string;
                   }>(layer)?.snapshot() || [];
               } catch {
                 data = [];
@@ -614,15 +609,14 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
                   hi = v;
                   owner = layer;
                   point = dot;
-                  name = `${dot.datum.hw || 'GPU'} ${dot.datum.precision || ''}`
-                    .trim()
-                    .toUpperCase();
+                  name =
+                    `${stockHwLabel(dot.datum.hwKey || dot.datum.hw || '')} ${(dot.datum.precision || '').toUpperCase()}`.trim();
                 }
               }
             }
             if (!owner) return;
             flash(owner, point, rail);
-            info.textContent = `${name} / ${Math.round(hi).toLocaleString(zh ? 'zh' : 'en')} tok/s`;
+            info.textContent = `${name} / ${Math.round(hi).toLocaleString(zh ? 'zh' : 'en')} tok/s/GPU`;
             window.dispatchEvent(new Event('doom-peak'));
           });
           const play = document.createElement('button');
@@ -636,7 +630,6 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
           surface.prepend(rail);
           scanners.set(surface, rail);
         }
-        if (surface instanceof HTMLElement) surface.dataset.uacScanRail = '1';
         const activeRail = scanners.get(surface);
         if (activeRail) {
           const pulseBtn = activeRail.querySelector<HTMLButtonElement>('.uac-pulse-toggle');
@@ -671,8 +664,8 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
         }
         // Tally visible vs loaded measured benchmark points per active precision inside plot bounds
         // (unified with sectorMap + Intermission KILLS so both denominators match 1:1).
-        const ammoVis: Record<AmmoKey, number> = { bull: 0, shel: 0, rkt: 0, cell: 0 };
-        const ammoTot: Record<AmmoKey, number> = { bull: 0, shel: 0, rkt: 0, cell: 0 };
+        const ammoVis: Record<AmmoKind, number> = { bull: 0, shel: 0, rkt: 0, cell: 0 };
+        const ammoTot: Record<AmmoKind, number> = { bull: 0, shel: 0, rkt: 0, cell: 0 };
         const activePrecs = activeAmmoBuckets(surface.closest('main') ?? document);
         const pb = graph instanceof SVGSVGElement ? plotBounds(graph) : null;
         let tallied = 0;
@@ -712,7 +705,9 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
               continue;
             }
             const prec = String(dot.datum?.precision || dot.attrs?.['precision'] || '');
-            const k = ammoBucketOf(prec);
+            // Precisions without a labelled rack (INT8, FP6, ...) are not counted as ammo.
+            const k = classifyAmmo(prec);
+            if (!k) continue;
             const isVis = Boolean(dot.interactive && dot.opacity > 0.15);
             if (!isVis && activePrecs && !activePrecs.has(k)) continue;
             ammoTot[k]++;
@@ -722,7 +717,8 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
         }
         if (!tallied) {
           for (const g of graph.querySelectorAll<HTMLElement>('.dot-group,.bar,rect.bar')) {
-            const k = ammoBucketOf(g.dataset.precision || '');
+            const k = classifyAmmo(g.dataset.precision || '');
+            if (!k) continue;
             const isVis = getComputedStyle(g).opacity !== '0';
             if (!isVis && activePrecs && !activePrecs.has(k)) continue;
             ammoTot[k]++;
@@ -892,8 +888,7 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
       }
     };
     const schedule = () => {
-      const pinAt = (window as Window & { __uacPinAt?: number }).__uacPinAt || 0;
-      if (pinAt > 0 && performance.now() - pinAt < 84) {
+      if (msSincePin() < 84) {
         clearTimeout(lateScan);
         lateScan = window.setTimeout(() => {
           if (!raf && !dead) raf = requestAnimationFrame(scan);
@@ -959,8 +954,7 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
         break;
       }
       if (sawChartChange) {
-        const pinAge =
-          performance.now() - ((window as Window & { __uacPinAt?: number }).__uacPinAt ?? -9999);
+        const pinAge = msSincePin();
         if (document.querySelector('[id$="-export"]')) {
           schedule();
         } else if (pinAge >= 0 && pinAge < 320) {
@@ -974,8 +968,7 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
           lateScan = window.setTimeout(schedule, 36);
         }
       } else if (sawPanelOnly) {
-        const pinAge =
-          performance.now() - ((window as Window & { __uacPinAt?: number }).__uacPinAt ?? -9999);
+        const pinAge = msSincePin();
         clearTimeout(lateScan);
         lateScan = window.setTimeout(schedule, pinAge >= 0 && pinAge < 420 ? 380 : 120);
       }
@@ -1026,10 +1019,6 @@ export function useTelemetry(on: boolean, zh: boolean, classic = false) {
       releaseStampTiles();
       for (const base of document.querySelectorAll<HTMLElement>('[data-uac-stamped]'))
         delete base.dataset.uacStamped;
-      for (const el of document.querySelectorAll<HTMLElement>('[data-uac-scan-rail]'))
-        delete el.dataset.uacScanRail;
-      for (const el of document.querySelectorAll<HTMLElement>('[data-uac-pickup-ready]'))
-        delete el.dataset.uacPickupReady;
       for (const el of [...ink.values(), ...signs.values(), ...vistas.values()]) el.remove();
     };
   }, [on, zh, classic]);

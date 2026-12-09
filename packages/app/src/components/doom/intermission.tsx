@@ -1,11 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
   CANVAS_POINT_LAYER_SELECTOR as LAYER,
   canvasPointLayerOf,
 } from '@/lib/d3-chart/layers/canvas-point-registry';
+import { stockHwLabel } from './sector-map';
 
 const slips = {
   boot: ['It Runs DOOM', '它能跑 DOOM', 'hangar', 'Knee-Deep in the Dead', '深陷亡者之中'],
@@ -98,8 +98,7 @@ const figure = 'figure[data-testid="chart-figure"]',
 export function Intermission({ path, zh }: { path: string; zh: boolean }) {
   const [host, setHost] = useState<HTMLElement | null>(null),
     [story, setStory] = useState<{ id: Id; text: string; value: string } | null>(null),
-    [found, setFound] = useState<Id[]>([]),
-    [hold, setHold] = useState(false);
+    [found, setFound] = useState<Id[]>([]);
   const fire = useRef<(id: Id) => void>(() => {}),
     cool = useRef(new Map<Id, number>());
   const L = (a: string, b: string) => (zh ? b : a);
@@ -125,14 +124,15 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
       known = [];
     }
     setFound(known);
-    setHold(new URLSearchParams(location.search).get('uac_hold') === 'loading');
     const show = (id: Id) => {
       if (Date.now() - (cool.current.get(id) ?? 0) < 20000) return;
       const { n, h, ms, batch, peak } = metrics();
       if (!n && id !== 'arrival') return;
       const num = (x: number) => x.toLocaleString(zh ? 'zh' : 'en');
       const t = num(Math.round(peak?.datum.output_tput_per_gpu ?? 0)),
-        hw = (peak?.datum.hw ?? 'GPU').toUpperCase();
+        hw = peak
+          ? `${stockHwLabel(String(peak.datum.hwKey ?? peak.datum.hw ?? ''))} ${peak.datum.precision.toUpperCase()}`
+          : 'GPU';
       let finish = false;
       try {
         if (id === 'mars' && sessionStorage.getItem('doom-freight') === 'unsealed') {
@@ -159,7 +159,7 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
           `配乐表：开场重奏持续 ${num(ms)} 毫秒，最慢的首词元才落下。迟到的不是机械巨魔，是请求。`,
         ],
         god: [
-          `${t} tok/s`,
+          `${t} tok/s/GPU`,
           `${hw} posts ${t} tok/s/GPU. IDDQD grants immunity to demons, not to the next benchmark.`,
           `每 GPU 每秒 ${t} 词元：${hw} 开启 IDDQD。恶魔伤不到它，下轮测试可不一定。`,
         ],
@@ -169,7 +169,7 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
           `“不，约翰。你就是恶魔。”清单最多有 ${num(batch)} 个并发请求。固定的是一个测量点，不是怪物。`,
         ],
         mars: [
-          `${t} tok/s`,
+          `${t} tok/s/GPU`,
           `${finish ? 'Freight delivered. ' : ''}Objective updated: put a hole in the frontier at ${hw}, ${t} tok/s/GPU. The automap marks the actual coordinate.`,
           `${finish ? '货物已签收。' : ''}目标更新：在 ${hw} 每 GPU 每秒 ${t} 词元处击穿前沿。地图标记真实坐标。`,
         ],
@@ -179,7 +179,7 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
           `封面打印：把“装甲陆战队员”换成“${hw}；${num(n)} 个实测点”。市场部坚称这是全新封面。`,
         ],
         fuel: [
-          `${t} tok/s`,
+          `${t} tok/s/GPU`,
           `Argent accounting corrected: ${t} tokens/second/GPU measures throughput, not watts. Facilities would like its lighting budget back.`,
           `银色能源账单已纠正：每 GPU 每秒 ${t} 个词元是吞吐量，不是瓦数。设施部要求归还照明预算。`,
         ],
@@ -248,16 +248,8 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
       const f = document.querySelector<HTMLElement>(figure);
       if (!f) return;
       f.dataset.uacUpdate = '';
-      const paused = new URLSearchParams(location.search).get('uac_hold') === 'update';
-      if (paused) f.dataset.uacMid = '';
       clearTimeout(melt);
-      melt = window.setTimeout(
-        () => {
-          delete f.dataset.uacUpdate;
-          delete f.dataset.uacMid;
-        },
-        paused ? 2300 : 495,
-      );
+      melt = window.setTimeout(() => delete f.dataset.uacUpdate, 495);
     };
     const click = (e: MouseEvent) => {
       const el = e.target instanceof Element ? e.target : null;
@@ -326,7 +318,6 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
       const f = document.querySelector<HTMLElement>('[data-uac-update]');
       if (f) {
         delete f.dataset.uacUpdate;
-        delete f.dataset.uacMid;
       }
     };
   }, [path, zh]);
@@ -373,12 +364,6 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
           </article>
         )}
       </div>
-      {hold && (
-        <div>
-          <small>{L('WAD loader / held signal', 'WAD 加载器 / 信号定格')}</small>
-          <Skeleton className="uac-held-wad" />
-        </div>
-      )}
       <details>
         <summary>
           {L('Phobos radio dispatch', '火卫一无线电通讯')} · {found.length}/9
