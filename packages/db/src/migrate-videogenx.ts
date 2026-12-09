@@ -28,8 +28,7 @@ async function migrate(): Promise<void> {
     }
   }
 
-  // Ingest jobs of different selections each migrate first. The lock is held on the one connection
-  // until sql.end() closes it.
+  // A session-level advisory lock is held until sql.end() closes this one connection (max: 1).
   await sql`select pg_advisory_lock(hashtext('videogenx migrations'))`;
   await runMigrations(sql, MIGRATIONS_DIR);
 

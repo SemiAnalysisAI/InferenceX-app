@@ -1,4 +1,3 @@
--- Only an approved artifact has a row. Media stays in Vercel Blob.
 -- Documents are json, not jsonb: jsonb rejects the \u0000 and lone-surrogate escapes Blob stores.
 create table vgx_artifacts (
   id                    bigserial   primary key,

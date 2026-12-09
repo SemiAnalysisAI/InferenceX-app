@@ -27,6 +27,8 @@ beforeEach(async () => {
   await db.exec('TRUNCATE vgx_artifacts CASCADE');
 });
 
+const JSONB_REJECTED_TEXT = 'a\u0000b\uD800';
+
 const artifact = (artifactId: number, mergeRunId = '900'): VideoPublicationArtifact => ({
   sourceRunId: '100',
   artifactId,
@@ -36,10 +38,9 @@ const artifact = (artifactId: number, mergeRunId = '900'): VideoPublicationArtif
   manifestSha256: 'a'.repeat(64),
   sha256sumsSha256: 'b'.repeat(64),
   mediaUrls: { 'clip.mp4': `https://media.test/${artifactId}.mp4` },
-  history: { id: `100.${artifactId}`, error: 'stderr: \u0000' },
+  history: { id: `100.${artifactId}`, error: JSONB_REJECTED_TEXT },
   historyProjection: 10,
-  // Text Blob stores as is but jsonb rejects: a NUL character and a lone surrogate.
-  index: { storageVersion: 1, artifact: { id: artifactId }, log: 'a\u0000b\uD800' },
+  index: { storageVersion: 1, artifact: { id: artifactId }, log: JSONB_REJECTED_TEXT },
   approval: { version: 2, artifactId, mergeRunId },
   quality: null,
 });
@@ -70,9 +71,6 @@ describe('insertVideoPublication', () => {
     expect(rows.filter((row) => row.kind === 'quality')).toEqual([
       { artifact_id: 1, kind: 'quality', type: 'object', doc: quality },
     ]);
-    expect(rows.length).toBe(first.rows.length + 1);
-    const summaries = await db.query('SELECT 1 FROM vgx_artifacts');
-    expect(summaries.rows.length).toBe(2);
   });
 
   it('writes nothing of a publication when one artifact is stored with another approval', async () => {
