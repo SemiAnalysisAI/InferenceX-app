@@ -1,4 +1,4 @@
-export interface RespawnHistory {
+interface RespawnHistory {
   /** The Navigation API's `canGoBack`, which only counts same-origin entries. Undefined without it. */
   canGoBack: boolean | undefined;
   historyLength: number;

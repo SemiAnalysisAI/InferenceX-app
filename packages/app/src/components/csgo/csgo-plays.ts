@@ -668,7 +668,7 @@ export function rushB(s: Stage, seats: Seat[]): boolean {
 
 /* ---------- plays on a pin ---------- */
 
-export interface PinRead {
+interface PinRead {
   seat: Seat;
   /** Where the CT stands now, the shooter of a wallbang. */
   shooter: { x: number; y: number } | null;
@@ -919,7 +919,7 @@ function doorStuck(s: Stage, read: PinRead): boolean {
 /* ---------- ACE on the scoreboard ---------- */
 
 /** The series that holds five or more stock frontier points, with how many, or null. */
-export function aceOf(seats: Seat[]): { seat: Seat; held: number; line: Seat[] } | null {
+function aceOf(seats: Seat[]): { seat: Seat; held: number; line: Seat[] } | null {
   const goals = readStockGoals();
   if (!goals) return null;
   const { front } = splitFront(dotsOf(seats), goals);
