@@ -888,6 +888,31 @@ function mi355xRow(
   });
 }
 
+/** Two prefill workers share one MI355X host; InferenceX expects two packages per distinct host. */
+const sharedHostRaplRow = (prefillGpus: number) =>
+  mi355xRow(
+    {
+      avg_power_w: (prefillGpus * 310 + 5600) / (prefillGpus + 8),
+      avg_total_gpu_power_w: prefillGpus * 310 + 5600,
+      prefill_avg_power_w: 310,
+      decode_avg_power_w: 700,
+      avg_total_cpu_power_w: 841,
+    },
+    {
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: prefillGpus,
+      power_audit: {
+        cpu: { sensor_kind: 'rapl_package', expected_sockets: 4, observed_sockets: 4 },
+      },
+      workers: [
+        hostWorker('prefill', 0, prefillGpus / 2, 'prefill-node', 300),
+        hostWorker('prefill', 1, prefillGpus / 2, 'prefill-node', 320),
+        hostWorker('decode', 0, 8, 'decode-node', 700),
+      ],
+    },
+  );
+
 describe('x86 RAPL CPU telemetry gate', () => {
   it('feeds validated RAPL package power to the chassis model as the measured CPU', () => {
     const result = supported(mi355xRow());
@@ -915,6 +940,24 @@ describe('x86 RAPL CPU telemetry gate', () => {
       chassisBasis: 'extrapolated',
       cpuBasis: 'modeled',
       measuredCpuSocketWatts: null,
+    });
+  });
+
+  it('counts the RAPL packages of a host that two workers share once, as one chassis', () => {
+    const state = { workload: 'fixed-seq-len', scaleOut: true } as const;
+    const full = estimateChassisPower('mi355x', 2480, 210.25, state)!;
+    const decode = estimateChassisPower('mi355x', 5600, 210.25, state)!;
+    expect(modelSystemPower(sharedHostRaplRow(8))).toMatchObject({
+      chassisCount: 2,
+      chassisBasis: 'full',
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 210.25,
+      itWatts: full.itWatts + decode.itWatts,
+    });
+    // Two 2-GPU workers leave half the shared host unmeasured, so its CPUs stay modeled.
+    expect(modelSystemPower(sharedHostRaplRow(4))).toMatchObject({
+      chassisBasis: 'extrapolated',
+      cpuBasis: 'modeled',
     });
   });
 
@@ -1207,7 +1250,7 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
       chassisCount: 2,
       modeledGpuCount: 8,
       cpuBasis: 'measured',
-      measuredGraceSocketWatts: 100,
+      measuredCpuSocketWatts: 100,
       topologyBasis: 'worker-hosts',
       chassisBasis: 'full',
     });
