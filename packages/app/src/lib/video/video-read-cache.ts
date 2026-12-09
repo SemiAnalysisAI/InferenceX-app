@@ -2,7 +2,12 @@ import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { cachedQuery, videoCacheTag } from '@/lib/cache/api-cache';
 import { databasePublishedArtifact, databaseVideoHistory } from './video-db-read';
 import { publishedVideoHistory } from './video-history-store';
-import { derivedMedia, readPublishedArtifact, storedArtifacts } from './video-storage';
+import {
+  derivedMedia,
+  readPublishedArtifact,
+  storedArtifacts,
+  videoStorageEnabled,
+} from './video-storage';
 import { withDerivedMedia, type DerivedMedia } from './video-renditions';
 
 /**
@@ -16,7 +21,9 @@ export const VIDEO_CACHE_REVALIDATE_SECONDS = 300;
  * its own.
  */
 export const RENDITION_LISTING_REVALIDATE_SECONDS = 60;
-export const videoReadsFromDatabase = () => process.env.VIDEOGENX_SOURCE === 'database';
+const videoReadsFromDatabase = () => process.env.VIDEOGENX_SOURCE === 'database';
+/** Published History and artifacts have a source: the database under the flag, else Blob. */
+export const publishedVideoReadable = () => videoReadsFromDatabase() || videoStorageEnabled();
 
 /** A value the shared cache must not keep: an incomplete History read or absent media. */
 class UnretainedError<T> extends Error {

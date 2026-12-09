@@ -14,6 +14,7 @@ mock.module('./video-storage', () => ({
   storedArtifacts: vi.fn(),
   readPublishedArtifact: vi.fn(),
   derivedMedia: vi.fn(),
+  videoStorageEnabled: vi.fn(() => true),
 }));
 
 // Imported after mock.module so the read cache is built on the fake next/cache.

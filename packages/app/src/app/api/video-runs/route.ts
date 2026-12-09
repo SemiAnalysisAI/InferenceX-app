@@ -34,7 +34,7 @@ import { purgeVideo } from '@/lib/cache/api-cache';
 import {
   cachedPublishedArtifact,
   cachedVideoHistory,
-  videoReadsFromDatabase,
+  publishedVideoReadable,
 } from '@/lib/video/video-read-cache';
 
 export const dynamic = 'force-dynamic';
@@ -93,12 +93,7 @@ export async function GET(request: NextRequest) {
   }
   const deadline = AbortSignal.timeout(270000);
   try {
-    if (
-      process.env.NODE_ENV === 'development' &&
-      !videoStorageEnabled() &&
-      !videoReadsFromDatabase() &&
-      !live
-    ) {
+    if (process.env.NODE_ENV === 'development' && !publishedVideoReadable() && !live) {
       // Read production's published results; a local read must never publish on a cache miss.
       const url = new URL('/api/video-runs', SITE_URL);
       if (history) url.searchParams.set('format', 'history');
@@ -168,8 +163,7 @@ export async function GET(request: NextRequest) {
       });
     }
     if (published) {
-      if (!videoStorageEnabled() && !videoReadsFromDatabase())
-        return new Response(null, { status: 204, headers });
+      if (!publishedVideoReadable()) return new Response(null, { status: 204, headers });
       const result = await cachedPublishedArtifact(runId!, artifactId!);
       if (result) return NextResponse.json(result, { headers });
       return new Response(null, { status: 204, headers });
