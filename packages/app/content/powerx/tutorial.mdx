@@ -25,7 +25,7 @@ PowerX measures what each accelerator draws while it serves a benchmark and mode
 
 <Callout kind="note">
 
-Measured watts cover the accelerator only: the GPU board on HGX systems, the GPU module on NVL72, the GPU package on AMD. On NVL72 the Grace socket is measured too when its window passes the Grace check. AMD MI300X, MI325X and MI355X clusters also record CPU package power through RAPL; PowerX does not read it yet, so the AMD CPU stays modeled. Nothing modeled is stored; it is recomputed from the stored GPU samples at a pinned model revision, so a model change moves every point at once.
+Measured watts cover the accelerator only: the GPU board on HGX systems, the GPU module on NVL72, the GPU package on AMD. On NVL72 the Grace socket is measured too when its window passes the Grace check. AMD MI300X, MI325X and MI355X clusters also record CPU package power through RAPL; when the run allocated the whole chassis and its RAPL readings pass the CPU check, PowerX uses them in place of the modeled CPU, and DRAM stays modeled because RAPL does not cover it. Nothing modeled is stored; it is recomputed from the stored GPU samples at a pinned model revision, so a model change moves every point at once.
 
 </Callout>
 
