@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { useTheme } from 'next-themes';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { useClientPathname } from '@/hooks/useClientPathname';
@@ -335,7 +335,7 @@ const signals: Record<
 function HaloQuote({ id, zh }: { id: keyof typeof lines; zh: boolean }) {
   const [en, cn] = lines[id];
   return (
-    <p className="halo-quote" data-halo-line={id} data-halo-quote={id} lang={zh ? 'zh' : 'en'}>
+    <p className="halo-quote" lang={zh ? 'zh' : 'en'}>
       <q>{zh ? cn : en}</q>
       {zh && <small lang="en">{en}</small>}
     </p>
@@ -618,15 +618,6 @@ export function HaloThemeBanner() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [homeConsoleOpen, logs, mounted, open, resolvedTheme]);
-  // The banner's presence is announced on the root: globals.css paints the pre-mount plate in
-  // the banner's place until then, without looking into the page column for it.
-  useLayoutEffect(() => {
-    if (!mounted || resolvedTheme !== 'halo') return;
-    document.documentElement.dataset.haloBanner = '';
-    return () => {
-      delete document.documentElement.dataset.haloBanner;
-    };
-  }, [mounted, resolvedTheme]);
   if (!mounted || resolvedTheme !== 'halo') return null;
 
   const rank =
@@ -847,18 +838,14 @@ export function HaloThemeBanner() {
               )}
             </p>
             {frontier > 0 && (
-              <div
-                className="halo-frontier-confirm"
-                data-halo-frontier={frontier}
-                data-halo-frontier-of={Math.max(frontier, frontierTotal)}
-              >
+              <div className="halo-frontier-confirm">
                 <img src={`${HALO_ART}craig.webp`} width={36} height={36} alt="" />
                 {(() => {
                   const line = copy(
                     `CRAIG · ${frontier} of ${Math.max(frontier, frontierTotal)} frontiers traced in the visor. Still waiting on the first token.`,
                     `克雷格 · 护目镜里追踪了 ${Math.max(frontier, frontierTotal)} 条前沿中的 ${frontier} 条。他还在等首词元。`,
                   );
-                  return <p data-halo-value={line}>{line}</p>;
+                  return <p>{line}</p>;
                 })()}
               </div>
             )}
@@ -1082,7 +1069,7 @@ export function HaloThemeBanner() {
                     `UNSC debrief: ${traced} benchmark frontiers recovered. Chief was comparing throughput, not stealing the ship.`,
                     `UNSC 汇报：已恢复 ${traced} 条基准测试前沿。士官长是在比较吞吐量，没打算偷走飞船。`,
                   );
-              return <p data-halo-value={line}>{line}</p>;
+              return <p>{line}</p>;
             })()}
             {liveLine?.slot === 'archive' && <HaloQuote id={liveLine.id} zh={zh} />}
           </div>

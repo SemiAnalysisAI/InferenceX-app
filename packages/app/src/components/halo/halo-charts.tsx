@@ -261,7 +261,6 @@ export function HaloCharts() {
       if (contrast.matches) return;
       for (const chart of document.querySelectorAll<SVGSVGElement>(liveCharts)) {
         const host = chart.parentElement;
-        // Before this component mounts, globals.css reserves this strip's space on the same hosts.
         if (!host || chart.closest('[id$="-export"]')) continue;
         if (!chart.querySelector(`${frontierPaths}, .canvas-point-layer, .rooflines-layer`))
           continue;

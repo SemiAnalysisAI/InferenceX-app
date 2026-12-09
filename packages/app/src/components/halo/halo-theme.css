@@ -11,6 +11,631 @@
   font-weight: 700;
   font-display: swap;
 }
+/* Halo styling of stock surfaces, loaded only with the theme chunk. Nothing here is in
+   globals.css, which keeps only the theme's colour tokens. */
+
+/* Banner block per route. The console rows hold a fixed number of lines (see the console rules
+   below), so the banner's height depends on the width alone. Chart surfaces fold the console
+   to a strip. The Home and compare hero get the ring vista, never shorter than the Spartan art
+   (709 x 1000 at 0.1rem) so his figure is not cropped. Routes come from the root's
+   data-halo-route attribute, written by halo-theme.tsx. */
+.halo {
+  --halo-banner-reserve: 376.75px;
+  @media (max-width: 1023px) {
+    --halo-banner-reserve: 332.77px;
+  }
+  @media (max-width: 640px) {
+    --halo-banner-reserve: 501px;
+  }
+}
+.halo[data-halo-route~='chart'] body > div.grow {
+  --halo-banner-reserve: calc(4.25rem + 1.65rem);
+}
+.halo[data-halo-route~='vista'] body > div.grow {
+  --halo-banner-reserve: max(
+    407.47px,
+    calc(clamp(15rem, 31vw, 25rem) + 1.2rem),
+    calc(clamp(9rem, 20vw, 20rem) * 1000 / 709 + 1.6rem)
+  );
+  @media (max-width: 1023px) {
+    --halo-banner-reserve: 363.5px;
+  }
+  @media (max-width: 640px) {
+    --halo-banner-reserve: 674px;
+  }
+}
+/* The banner docks as the first child of the page column and is at least as tall as the
+   route's block. The art stretches to fill it. */
+.halo-banner-dock {
+  display: contents;
+}
+.halo .halo-banner-dock > [data-testid='halo-theme-banner'] {
+  display: flex;
+  flex-direction: column;
+  min-block-size: var(--halo-banner-reserve);
+  & > .halo-theme-banner {
+    flex: 1 0 auto;
+  }
+}
+/* Phone charts: the stock notice above them sets smaller, with its link in the corner. */
+@media (max-width: 640px) {
+  .halo[data-halo-route~='chart'] [data-testid='unofficial-domain-notice'] {
+    margin-bottom: 0.55rem;
+    & [role='note'] {
+      justify-content: space-between;
+      gap: 0.28rem 0.6rem;
+      padding-block: 0.42rem;
+      position: relative;
+    }
+    & p {
+      font-size: 0.75rem;
+      line-height: 1.35;
+    }
+    & a {
+      font-size: 0.75rem;
+      position: absolute;
+      inset-block-start: 0.42rem;
+      inset-inline-end: 1rem;
+      line-height: 24px;
+    }
+  }
+}
+/* Header row, 640 to 689 px and under 341 px: the theme's wider wordmark and its sound switch
+   need up to 35px (16px under 341 px) more than the row has, so the page scrolled sideways
+   (document 663px wide at 640 px, 673px at 641 px, 330px at 320 px) and, at 641 to 643, 680 to
+   689 and 330 to 340 px, the last button ran into the row's side padding (to within 1px of the
+   window edge at 330 px). From 640 to 689 px the row keeps the phone spacing between its items
+   and the wordmark sits 4px closer to the mark beside it; under 341 px the side padding and
+   the gap after the wordmark give way, and under 328 px the side padding gives way once more,
+   so the row's items stay inside the row. */
+@media (min-width: 640px) and (max-width: 689.98px) {
+  .halo header > .container > .flex.h-14 {
+    column-gap: 0.5rem;
+    & > .ml-auto {
+      column-gap: 0.125rem;
+    }
+    & > [data-testid='header-brand'] {
+      column-gap: 0.25rem;
+    }
+  }
+}
+@media (max-width: 340.98px) {
+  .halo header > .container {
+    padding-inline: 0.625rem;
+    & > .flex.h-14 {
+      column-gap: 0.125rem;
+    }
+  }
+}
+@media (max-width: 327.98px) {
+  .halo header > .container {
+    padding-inline: 0.375rem;
+  }
+}
+/* Header row, 1120 to 1239 px: the six links show from 1120 px, and with the theme's wider
+   wordmark (35px), wider link labels (37px) and its sound switch (44px + gap) the English row
+   needs 1239 px, so up to 1230 px the links' strip was cut short on the right (About not painted
+   up to 1170 px, uBenchX cut at 1120 px). In this band the row's own spacing gives way instead,
+   by as much as the window is short and no more: side padding 32 to 12px, the gaps beside the
+   links 24 to 10px, between links 4 to 0px, between the buttons and inside the brand 8 to 4px,
+   and each link's side padding 5.6 to 3.2px. At 1240 px every one is back at its usual size. */
+@media (min-width: 1120px) and (max-width: 1239.98px) {
+  .halo header > .container {
+    padding-inline: clamp(0.75rem, calc(0.75rem + (100vw - 1120px) / 6), 2rem);
+    & > .flex.h-14 {
+      column-gap: clamp(0.625rem, calc(0.625rem + (100vw - 1120px) * 7 / 60), 1.5rem);
+      & > nav {
+        column-gap: clamp(0px, calc((100vw - 1120px) / 30), 0.25rem);
+        & > a {
+          --halo-nav-pad: clamp(0.2rem, calc(0.2rem + (100vw - 1120px) / 50), 0.35rem);
+        }
+      }
+      & > .ml-auto,
+      & > [data-testid='header-brand'] {
+        column-gap: clamp(0.25rem, calc(0.25rem + (100vw - 1120px) / 30), 0.5rem);
+      }
+    }
+  }
+}
+/* Phone charts: the plot's top margin carries the theme's comms strip and Cortana's perch, so
+   the stock zoom hint always takes its own row under the plot (as the longer English hint
+   already does), never the top-margin corner a shorter Chinese hint would fit in. */
+@media (max-width: 640px) {
+  .halo [data-testid='chart-instructions'].absolute {
+    position: static;
+    margin-top: 0.5rem;
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}
+/* Inference chart card (stock): tighter rows around the title, description and selectors. */
+.halo [data-testid='inference-chart-display']:not([data-powerx-surface]) {
+  @media (min-width: 1024px) {
+    gap: 0.75rem;
+    & > section:first-child > [data-slot='card'] {
+      padding-block: 1rem;
+      & > div:first-child {
+        gap: 0.7rem;
+      }
+    }
+  }
+  @media (max-width: 640px) {
+    gap: 0.55rem;
+    & > section:first-child > [data-slot='card'] {
+      padding: 0.58rem 0.82rem 0.68rem;
+      & > div:first-child {
+        gap: 0.5rem;
+        & > div:first-child > p {
+          font-size: 0.78rem;
+          line-height: 1.3;
+        }
+      }
+    }
+    /* The benchmark panel (model and precision) is the first control panel of the card; it is
+       reached by its place, so no selector here has to look inside other boxes. */
+    &
+      > section:first-child
+      > [data-slot='card']
+      > div
+      > div
+      > [data-slot='control-panel']:first-child {
+      padding-inline: 0.55rem;
+      padding-bottom: 0.5rem;
+      /* Model and Precision (stock) each keep their own row and their label above the menu, as
+         without the theme; only the gap between the two rows is the theme's. */
+      & > .grid {
+        gap: 0.5rem;
+      }
+    }
+  }
+}
+/* Legend panel (stock). The theme's plate and shape key are two more rows in the panel. Below
+   344px the English key wraps one of its labels and is one line taller. */
+.halo {
+  --halo-legend-plate-size: 84px;
+  /* The key's own height as laid out (two 18px rows, its gap, padding and border). */
+  --halo-legend-key-size: calc(37.978125px + 0.85rem);
+  @media (max-width: 640px) {
+    --halo-legend-plate-size: 48px;
+  }
+  @media (max-width: 343.98px) {
+    &:not(:lang(zh)) {
+      --halo-legend-key-size: calc(53.353125px + 0.85rem);
+    }
+  }
+}
+/* Sidebar legend (stock): its list gets what is left of the panel's height limit after the
+   panel's other rows. The theme's plate and shape key are two more rows in that panel, so the
+   list lost their height and showed 2 rows where it shows 8 without the theme (10 of 17 on
+   wide screens). The limit grows by the height of those two rows, and on wide screens, where
+   the panel takes its height from the chart row, a long list holds the row tall enough for
+   as many rows as it shows without the theme. */
+.halo .legend-container.sidebar-legend {
+  /* The two rows as laid out: the plate, the key, their margins and the panel's gap (22.125px),
+     so the list starts at the height it has without the theme and settles by the same step. */
+  max-block-size: calc(
+    24rem + var(--halo-legend-plate-size) + var(--halo-legend-key-size) + 22.125px
+  );
+  @media (min-width: 1024px) {
+    max-block-size: 760px;
+  }
+}
+@media (min-width: 1024px) {
+  .halo [data-slot='chart-legend-wrapper']:has(.sidebar-legend > ul > li:nth-child(14)) {
+    min-block-size: 670px;
+  }
+  .halo [data-slot='chart-legend-wrapper']:has(.sidebar-legend > ul > li:nth-child(15)) {
+    min-block-size: 692px;
+  }
+  .halo [data-slot='chart-legend-wrapper']:has(.sidebar-legend > ul > li:nth-child(16)) {
+    min-block-size: 714px;
+  }
+  .halo [data-slot='chart-legend-wrapper']:has(.sidebar-legend > ul > li:nth-child(17)) {
+    min-block-size: 736px;
+  }
+}
+
+/* Resource-free tokens. */
+html.halo {
+  --halo-signature: #76e4ff;
+  --halo-hud-ink: #a3cada;
+  --halo-frame: #286079;
+  --halo-metal: #102737;
+  --halo-alert: #ffbb91;
+  --overlay-run-0: #76e4ff;
+  --overlay-run-1: #f59ba4;
+  --overlay-run-2: #c5efa0;
+  --overlay-run-3: #ffc58b;
+  --overlay-run-4: #aaa9ff;
+  --overlay-run-5: #78e5c1;
+  --overlay-run-6: #dfadfa;
+  --overlay-run-7: #ece59c;
+}
+
+html.halo[data-halo-mode='reach'] {
+  --background: #130f13;
+  --card: #201820;
+  --muted: #2d222a;
+  --popover: #251a22;
+  --border: #5c3b49;
+  --input: #604654;
+  --halo-frame: #785064;
+  --halo-metal: #352333;
+  --halo-signature: #ffb47d;
+  --halo-hud-ink: #dec0b6;
+  --primary: #ffbe96;
+  --primary-foreground: #241917;
+  --accent: #483147;
+  --ring: #ffc67e;
+  --overlay-run-0: #ffb47d;
+  --overlay-run-3: #76dcfd;
+}
+
+html.halo[data-halo-mode='reclaim'] {
+  color-scheme: light;
+  --background: #eaf1f6;
+  --foreground: #102331;
+  --card: #f7fafc;
+  --card-foreground: var(--foreground);
+  --muted: #dbe6ed;
+  --muted-foreground: #415968;
+  --popover: #f8fbfd;
+  --popover-foreground: var(--foreground);
+  --border: #829aa9;
+  --border-alt: #a6bac5;
+  --input: #748d9e;
+  --halo-frame: #678697;
+  --halo-metal: #dbe8f0;
+  --halo-signature: #004f69;
+  --halo-hud-ink: #294c5c;
+  --halo-alert: #833900;
+  --primary: #005371;
+  --primary-foreground: #ffffff;
+  --secondary: #315b30;
+  --secondary-foreground: #ffffff;
+  --accent: #c6dde8;
+  --accent-foreground: var(--foreground);
+  --ring: #006286;
+  --chart-grid: #c5d2db;
+  --overlay-run-0: #005e7a;
+  --overlay-run-1: #a43753;
+  --overlay-run-2: #3f7627;
+  --overlay-run-3: #985500;
+  --overlay-run-4: #5d48a0;
+  --overlay-run-5: #006859;
+  --overlay-run-6: #8239a0;
+  --overlay-run-7: #756400;
+}
+
+.halo body {
+  font-synthesis: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--halo-signature);
+  scrollbar-color: var(--halo-frame) var(--background);
+}
+
+.halo :is(code, kbd, samp) {
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  color: var(--halo-signature);
+  background: var(--halo-metal);
+}
+
+.halo ::selection {
+  color: #06131d;
+  background: var(--halo-signature);
+}
+
+.halo [data-testid='inferencex-wordmark'] {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-inline: 0.25em;
+  border-inline-start: 2px solid var(--halo-signature);
+}
+
+.halo [data-testid='inferencex-wordmark'] :is(span, path) {
+  color: var(--halo-signature);
+  -webkit-text-fill-color: currentColor;
+  animation: none;
+}
+
+.halo header nav > a {
+  padding-inline: var(--halo-nav-pad, 0.35rem);
+}
+
+.halo
+  :is(
+    button,
+    input,
+    select,
+    [role='tab'],
+    [role='switch'],
+    [role='combobox'],
+    [data-slot='select-trigger'],
+    [data-slot='popover-content'],
+    [role='menu'],
+    [role='listbox'],
+    [role='dialog'],
+    [role='alertdialog'],
+    [data-slot='badge']
+  ) {
+  border-radius: 3px;
+}
+
+.halo
+  :is(button, [role='tab'], [role='switch'], [role='combobox']):not(
+    :disabled,
+    [aria-disabled='true']
+  ) {
+  transition:
+    background-color 140ms,
+    border-color 140ms,
+    box-shadow 140ms,
+    transform 110ms;
+}
+
+.halo
+  :is(button, [role='tab'], [role='switch'], [role='combobox']):not(
+    :disabled,
+    [aria-disabled='true']
+  ):hover {
+  box-shadow: inset 0 -2px var(--halo-signature);
+}
+
+.halo :is(button, [role='tab'], [role='combobox']):not(:disabled, [aria-disabled='true']):active {
+  transform: translateY(1px);
+}
+
+.halo
+  :is(input, select, textarea, [role='combobox']):not(
+    [type='range'],
+    [type='checkbox'],
+    [type='radio']
+  ) {
+  border-color: var(--halo-frame);
+  box-shadow: inset 0 2px 5px #02070c80;
+}
+
+.halo [role='switch'][data-state='checked'] {
+  box-shadow: inset 0 0 0 1px var(--halo-signature);
+}
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  html.halo body {
+    --halo-reticle-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2v5m0 10v5M2 12h5m10 0h5M8 5H5v3m11-3h3v3M5 16v3h3m11-3v3h-3' fill='none' stroke='%2306111c' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M12 2v5m0 10v5M2 12h5m10 0h5M8 5H5v3m11-3h3v3M5 16v3h3m11-3v3h-3' fill='none' stroke='%238ceaff' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='12' r='1.2' fill='%238ceaff'/%3E%3C/svg%3E")
+      12 12;
+  }
+  .halo
+    :is(
+      .halo-theme-banner,
+      [data-slot='switch']:not(:disabled),
+      [data-testid='quick-filters-dialog'] button[aria-pressed]:not(:disabled)
+    ) {
+    cursor: var(--halo-reticle-cursor), crosshair;
+  }
+  .halo :is(.halo-theme-banner button:not(:disabled), .halo-compact-console summary) {
+    cursor: var(--halo-reticle-cursor), pointer;
+  }
+  .halo svg :is(.dot-hit-area:not([d='']), .dot-group > .visible-shape) {
+    cursor: var(--halo-reticle-cursor), pointer;
+  }
+}
+
+@media (forced-colors: none) {
+  .halo [data-slot='switch'] {
+    position: relative;
+    width: 2.55rem;
+    height: 1.25rem;
+    border: 1px solid var(--halo-frame);
+    border-radius: 5px;
+    background: repeating-linear-gradient(115deg, #111f2c 0 4px, #234457 4px 5px);
+    padding: 2px;
+  }
+  .halo [data-slot='switch'][data-state='checked'] {
+    border-color: var(--halo-signature);
+    background: repeating-linear-gradient(115deg, #163549 0 4px, #30657a 4px 5px);
+    box-shadow:
+      0 0 8px #76e4ff60,
+      inset 0 0 6px #76e4ff60;
+  }
+  .halo [data-slot='switch']:focus-visible {
+    outline: 2px solid var(--halo-signature);
+    outline-offset: 3px;
+  }
+  .halo [data-slot='switch-thumb'] {
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 22%, 88% 74%, 50% 100%, 12% 74%, 0 22%);
+    background: linear-gradient(90deg, #709bad, #e7faff 49%, #477287 52%, #86b0c2);
+  }
+  .halo [data-slot='switch-thumb'][data-state='checked'] {
+    translate: 1.28rem 0;
+    transform: none;
+    background: linear-gradient(90deg, #69d9f2, #e7faff 49%, #3884a2 52%, #a7edff);
+  }
+  .halo [data-testid='quick-filters-dialog'] button[aria-pressed] {
+    border-radius: 3px;
+    border-inline-start: 3px solid var(--halo-frame);
+  }
+  .halo [data-testid='quick-filters-dialog'] button[aria-pressed='true'] {
+    border-inline-start-color: var(--halo-signature);
+    box-shadow: inset 0 0 0 1px var(--halo-frame);
+  }
+}
+
+.halo
+  :is(
+    [role='dialog'],
+    [role='alertdialog'],
+    [data-slot='popover-content'],
+    [role='menu'],
+    [role='listbox'],
+    [data-slot='select-content']
+  ) {
+  border-color: var(--halo-frame);
+  border-block-start: 3px solid var(--halo-signature);
+  background-color: var(--popover);
+}
+
+.halo [data-slot='badge'] {
+  border-color: var(--halo-frame);
+  border-inline-start: 2px solid var(--halo-signature);
+  letter-spacing: 0.035em;
+}
+
+.halo table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.halo table thead th {
+  background-color: var(--halo-metal);
+  color: var(--halo-signature);
+}
+.halo table tbody tr:nth-child(2n) {
+  background-color: color-mix(in srgb, var(--halo-metal) 66%, transparent);
+}
+.halo table tbody tr:hover {
+  box-shadow: inset 2px 0 var(--halo-signature);
+}
+
+@media (forced-colors: none) {
+  .halo [data-slot='chart-legend-wrapper'] label[for^='checkbox-'] > span:first-child {
+    position: relative;
+  }
+  .halo
+    [data-slot='chart-legend-wrapper']
+    label[for^='checkbox-']
+    > span:first-child
+    > span.size-3 {
+    width: 8px;
+    height: 8px;
+    outline: 1px solid var(--halo-signature);
+    outline-offset: 1px;
+  }
+  .halo
+    [data-slot='chart-legend-wrapper']
+    label[for^='checkbox-']
+    > span:first-child:has(> span.size-3)::after {
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    content: '';
+    background: no-repeat center / 14px 14px
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 0v3m0 8v3M0 7h3m8 0h3' stroke='%23a7edff' fill='none'/%3E%3C/svg%3E");
+  }
+  .halo [data-testid='legend-line-swatch'] {
+    border-inline: 1px solid var(--halo-frame);
+  }
+}
+
+.halo [data-testid='legend-toolbar'] {
+  border-block-end: 1px solid var(--halo-frame);
+}
+
+.halo header {
+  background: #050a11eb;
+  border-bottom: 2px solid #5ed1ff66;
+}
+
+.halo :is(h1, h2, h3, [data-slot='card-title']) {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.halo header nav a,
+.halo [data-testid='mobile-menu'] a {
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  border-radius: 0;
+}
+
+.halo header nav a[aria-current='page'],
+.halo [data-testid='mobile-menu'] a[aria-current='page'] {
+  color: #fff;
+  box-shadow: inset 0 -3px 0 var(--primary);
+  background: #5ed1ff1a;
+}
+
+.halo :is(button, [role='button'], [role='combobox'], input, textarea, a):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.halo :is([data-slot='card'], [data-slot='select-trigger'], [data-slot='tabs-list']) {
+  border-radius: var(--radius);
+}
+
+.halo [data-slot='card'] {
+  background-color: #08111beb;
+  border-color: #5ed1ff26;
+}
+
+.halo [data-slot='dashboard-navigation'] {
+  border-radius: 0;
+  background: #050a11d9;
+}
+
+.halo [data-slot='dashboard-navigation'] nav :is(a, button) {
+  font-size: 1.05rem;
+  font-weight: 600;
+  padding: 0.5rem 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.halo [data-slot='dashboard-navigation'] nav [data-tab-active='true'] {
+  color: #fff;
+  box-shadow: inset 0 -3px 0 var(--primary);
+  background: #5ed1ff1f;
+}
+
+.halo [data-slot='popover-content'] {
+  background-color: #050a11f0;
+  border-color: #5ed1ff33;
+}
+
+.halo .splash-text {
+  font-weight: 700;
+  color: var(--secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px #9fd35666;
+}
+
+.halo .autumn-leaves,
+html[data-inferencex-embed] [data-testid='halo-theme-banner'] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .halo [data-testid='inferencex-wordmark'] {
+    letter-spacing: 0.025em;
+  }
+}
+
+/* Phone chart tabs: every tab label sits in full on screen (two rows) instead of running off the edge. */
+@media (max-width: 1023px) {
+  .halo [data-testid='mobile-chart-select'] {
+    flex-wrap: wrap;
+    column-gap: 0.5rem;
+    row-gap: 0;
+    overflow-x: visible;
+    mask-image: none !important;
+  }
+  .halo [data-slot='dashboard-navigation'] [data-testid='mobile-chart-select'] :is(a, button) {
+    padding-inline: 0.5rem;
+    letter-spacing: 0.02em;
+  }
+}
 /* While the faces load, text keeps the stock sans it painted with (one change, not two). */
 .halo body {
   --halo-stock-sans: var(--font-dm-sans);
@@ -45,11 +670,11 @@
   font-family: var(--halo-stock-sans);
 }
 /* A legend column is as wide as its text and the plot beside it takes the rest of the row. Its
-   stock rows keep the stock sans until the theme's script has seen the face arrive
+   stock rows keep the stock sans and weight until the theme's script has seen the face arrive
    (data-halo-face, halo-face.ts), so a legend drawn before the face has the width it has without
-   the theme; the script then holds that width while the face comes in. The hint line under a plot
-   does the same for its line count, and the scenario selector, a button as wide as its text, for
-   its width (globals.css gives its text box the face's width from first paint). */
+   the theme. The script then holds that width while the face comes in. The hint line under a
+   plot does the same for its line count, and the scenario selector (a button as wide as its
+   text) does it for its width. */
 .halo:not([data-halo-face])
   [data-testid='chart-legend']
   > :not(.halo-legend-plate, .halo-shape-key),
@@ -57,6 +682,12 @@
 .halo:not([data-halo-face]) [data-testid='scenario-selector'] {
   --font-dm-sans: var(--halo-stock-sans);
   font-family: var(--halo-stock-sans);
+}
+.halo:not([data-halo-face])
+  [data-testid='chart-legend']
+  > :not(.halo-legend-plate, .halo-shape-key),
+.halo:not([data-halo-face]) [data-testid='chart-instructions'] {
+  font-weight: 400;
 }
 .halo
   [data-analytics-placement='landing_hero']
@@ -730,9 +1361,6 @@ html[data-inferencex-embed] .halo-scene {
   .halo-chart-keel[data-halo-uplink='scanning'] .halo-chart-shield::after {
     animation: halo-telemetry-link 2.2s ease-out both;
   }
-  .halo-chart-keel[data-halo-uplink='loading'] .halo-chart-shield::after {
-    transform: scaleX(0.55);
-  }
   .halo-telemetry-status[data-halo-telemetry-state='loading']::before {
     animation: halo-telemetry-radar 1.6s linear infinite;
   }
@@ -1066,7 +1694,7 @@ html[data-inferencex-embed] .halo-scene {
   gap: 0.15rem 0.4rem;
   padding: 0.35rem 0.5rem;
   margin-top: 0.4rem;
-  /* The height globals.css holds open for the key before it is mounted. */
+  /* The key's own laid-out height, which the sidebar legend's height limit counts on. */
   min-block-size: var(--halo-legend-key-size);
   border: 1px solid var(--halo-frame);
   color: var(--halo-hud-ink);
@@ -2714,7 +3342,7 @@ html.halo[data-halo-mode='reclaimer-night'] {
 
 /* Console rows hold a fixed number of lines at every width (one line that scrolls sideways when
    the console is narrow, or a 2 x 2 grid on phones), so the banner's height depends on the width
-   alone and the reserve in globals.css matches it. */
+   alone and matches --halo-banner-reserve. */
 .halo-console .halo-console-label {
   white-space: nowrap;
 }
@@ -2829,41 +3457,6 @@ html.halo[data-halo-mode='reclaimer-night'] {
   .halo-home-console .halo-console-label {
     font-size: 0.64rem;
     letter-spacing: 0.02em;
-  }
-}
-
-/* Backdrop art for the banner plate held in globals.css: it paints as soon as this sheet
-   arrives, on the same box, so it changes no size or position. */
-.halo {
-  --halo-plate-art: url('/decorative/halo/ring-vista.webp');
-}
-.halo[data-halo-route~='vista'] body > div.grow,
-.halo:not([data-halo-route])
-  head:has(
-    > link:is(
-      [rel='canonical']:is([href$='/compare'], [href$='/pwx'], [href$='/pwx/tutorial']),
-      [rel='alternate'][hreflang='zh-CN'][href$='/zh']
-    )
-  )
-  + body
-  > div.grow {
-  --halo-plate-art: url('/decorative/halo/installation-04.webp');
-}
-@media (max-width: 640px) {
-  .halo {
-    --halo-plate-art: url('/decorative/halo/ring-vista-mobile.webp');
-  }
-  .halo[data-halo-route~='vista'] body > div.grow,
-  .halo:not([data-halo-route])
-    head:has(
-      > link:is(
-        [rel='canonical']:is([href$='/compare'], [href$='/pwx'], [href$='/pwx/tutorial']),
-        [rel='alternate'][hreflang='zh-CN'][href$='/zh']
-      )
-    )
-    + body
-    > div.grow {
-    --halo-plate-art: url('/decorative/halo/installation-04-mobile.webp');
   }
 }
 
