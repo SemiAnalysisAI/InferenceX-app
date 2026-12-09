@@ -18,7 +18,7 @@ export const lastDepthPropCoords: Record<
   { x: number; y: number; w: number; h: number } | undefined
 > = {};
 
-export interface SeriesTieSummary {
+interface SeriesTieSummary {
   tied: boolean;
   pctGap: number;
   seriesA: string;
@@ -74,7 +74,7 @@ export interface LockedPointSnapshot {
   precision: string;
 }
 
-export interface DepthPalette {
+interface DepthPalette {
   blueprint: boolean;
   ink: string;
   mutedInk: string;
@@ -182,10 +182,6 @@ export function getLibrarySprite(
   return undefined;
 }
 
-export function clearSpriteWaiter(cb: () => void) {
-  spriteWaiters.delete(cb);
-}
-
 export function drawSpriteContained(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement | undefined,
@@ -236,7 +232,7 @@ export function makePointIdentityKey(p: RichPoint): string {
   return `${hw}|${fw}|${prec}|${conc}`;
 }
 
-export function seriesIdentityName(p: RichPoint): string {
+function seriesIdentityName(p: RichPoint): string {
   const raw = (p.name || '').trim();
   if (raw) return raw;
   const hw = shortHardware(p.hwKey || p.name);
@@ -1016,7 +1012,7 @@ export function drawWelcomeScreenHints(
 // ============================================================================
 // Moment B: Excalidraw "Text to Diagram ✨" Hardware Pipeline Generator
 // ============================================================================
-export interface TextToDiagramMatch {
+interface TextToDiagramMatch {
   queryUsed: string;
   seriesHw: string;
   matched: RichPoint[];
@@ -1546,7 +1542,7 @@ export function drawEraserSweepMoment(
 // ============================================================================
 // Moment D: Third Collaborator "TCO_Auditor" Joins + Cost/Perf Delta Sticky
 // ============================================================================
-export interface ThirdCollabComparison {
+interface ThirdCollabComparison {
   target: RichPoint;
   leader: RichPoint;
   pctY: number;
@@ -3180,7 +3176,7 @@ export function drawTwoPinDeltaMoment(
 // ============================================================================
 // Moment K (NEW #5): Excalidraw+ Comment Thread on Statistical Outlier (Q)
 // ============================================================================
-export function findStatisticalOutlierPoint(s: SetPieceScene): {
+function findStatisticalOutlierPoint(s: SetPieceScene): {
   point: RichPoint;
   metricEn: string;
   metricZh: string;
@@ -3381,7 +3377,7 @@ export function drawOutlierCommentMoment(
 // ============================================================================
 // Moment L (NEW #6): Hand-Drawn "This is fine" Doodle on Worst Point (V)
 // ============================================================================
-export function findWorstVisiblePoint(s: SetPieceScene): RichPoint {
+function findWorstVisiblePoint(s: SetPieceScene): RichPoint {
   const lowerBetter = !s.goals.maximizeY;
   return s.points.reduce(
     (worst, p) =>
