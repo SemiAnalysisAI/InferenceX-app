@@ -55,12 +55,15 @@ export function HaloLost() {
       else box.prepend(card);
       return true;
     };
-    if (mount()) return;
+    // Cleanup runs whether the card mounted now or later, so a theme or locale change removes it.
     const watch = new MutationObserver(() => {
       if (mount()) watch.disconnect();
     });
-    watch.observe(document.body, { childList: true, subtree: true });
-    const stop = window.setTimeout(() => watch.disconnect(), 4000);
+    let stop = 0;
+    if (!mount()) {
+      watch.observe(document.body, { childList: true, subtree: true });
+      stop = window.setTimeout(() => watch.disconnect(), 4000);
+    }
     return () => {
       watch.disconnect();
       window.clearTimeout(stop);
