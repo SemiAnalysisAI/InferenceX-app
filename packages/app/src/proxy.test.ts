@@ -5,7 +5,11 @@ import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '@/test/hel
 
 import { COMPARE_MODEL_ALIASES } from '@/lib/compare/compare-slug';
 import { LEGACY_DASHBOARD_PATHS } from '@/lib/routing/legacy-dashboard-redirect';
+import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
 import { config, proxy } from './proxy';
+
+// The gated-selection redirects below need a gated model.
+useFeatureGatedModel('GLM-5.3-Flash');
 
 beforeEach(() => {
   stubEnv('VERCEL_ENV', 'production');

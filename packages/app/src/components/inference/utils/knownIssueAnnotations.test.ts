@@ -169,6 +169,13 @@ describe('renderKnownIssueAnnotations', () => {
     }
   });
 
+  it('starts the stack below topInset, which keeps the Better arrow uncovered', () => {
+    renderKnownIssueAnnotations(g, defs, baseOptions({ topInset: 32 }));
+
+    const first = g.select('.known-issue-annotation rect').node() as SVGRectElement;
+    expect(Number(first.getAttribute('y'))).toBe(8 + 32);
+  });
+
   it('draws a series-colored arrow with an arrowhead marker per annotation', () => {
     renderKnownIssueAnnotations(g, defs, baseOptions());
 

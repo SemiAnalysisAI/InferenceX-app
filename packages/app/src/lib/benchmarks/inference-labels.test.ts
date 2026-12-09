@@ -51,6 +51,28 @@ describe('SMG router labels', () => {
     },
   );
 
+  it('keeps TokenSpeed point labels specific to their deployment', () => {
+    const key = 'gb200_tokenspeed';
+    const aggregate = { hwKey: key, framework: 'tokenspeed', router_name: 'smg', disagg: false };
+    const pd = { ...aggregate, disagg: true };
+    const curve = getInferenceHardwareConfig(key, undefined, [aggregate, pd]);
+
+    expect(getPointHardwareConfig(pd, curve).suffix).toBe('(SMG TokenSpeed)');
+    expect(getPointHardwareConfig(aggregate, curve).suffix).toBe('(TokenSpeed)');
+    expect(getInferenceRunLabel('✕ agg', [aggregate])).toBe('✕ agg');
+    expect(getInferenceRunLabel('✕ mixed', [aggregate, pd])).toBe('✕ mixed (SMG TokenSpeed)');
+  });
+
+  it.each([undefined, null, 'dynamo'])(
+    'does not label TokenSpeed P/D as SMG when the router is %s',
+    (router_name) => {
+      const key = 'gb200_tokenspeed';
+      const point = { hwKey: key, framework: 'tokenspeed', router_name, disagg: true };
+      expect(getInferenceHardwareConfig(key, undefined, [point]).suffix).toBe('(TokenSpeed)');
+      expect(getInferenceRunLabel('✕ pd', [point])).toBe('✕ pd');
+    },
+  );
+
   it.each([undefined, null, '', 'sglang-router', 'vllm-router', 'not-smg'])(
     'does not infer SMG from the run or framework when router is %s',
     (router_name) => {

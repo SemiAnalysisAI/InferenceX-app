@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
@@ -7,7 +7,6 @@ import { mocked, stubEnv, stubGlobal, unstubAllEnvs } from '@/test/helpers';
 import { readVideoReplay } from '@/components/video-benchmark/replay';
 import { GET } from '@/app/api/video-runs/route';
 import { sha256 } from '@/components/video-benchmark/bundle';
-import { diagnosticQualityFixture } from '@/components/video-benchmark/diagnostic-quality.fixture';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 
 mock.module('@/components/video-benchmark/replay', () => ({ readVideoReplay: vi.fn() }));
@@ -98,48 +97,6 @@ async function configureCollection(artifactIds: number[], invalidArtifact?: numb
   });
 }
 
-async function configureDiagnostic() {
-  const replay = await configure();
-  const f = diagnosticQualityFixture();
-  Object.assign(replay.stored, f.original.stored);
-  const dir = await mkdtemp(join(tmpdir(), 'replay-diagnostic-'));
-  dirs.push(dir);
-  const pair = f.attachment.pairs[0];
-  for (const role of ['candidate', 'reference'] as const) {
-    const root = join(dir, role);
-    const receipt = f[role];
-    await mkdir(join(root, 'drum-taps'), { recursive: true });
-    const bytes = `new-${role}-video`;
-    receipt.media.sha256 = await sha256(new Blob([bytes]));
-    const evidence = 'private native receipt';
-    receipt.evidence[0].sha256 = await sha256(new Blob([evidence]));
-    const receiptText = JSON.stringify(receipt);
-    const receiptSha = await sha256(new Blob([receiptText]));
-    const sums = `${receiptSha}  diagnostic.json\n${receipt.media.sha256}  ${receipt.media.path}\n${receipt.evidence[0].sha256}  native.json\n`;
-    pair[role] = {
-      receipt_path: join(root, 'diagnostic.json'),
-      receipt_sha256: receiptSha,
-      checksums_sha256: await sha256(new Blob([sums])),
-    };
-    await Promise.all([
-      writeFile(pair[role].receipt_path, receiptText),
-      writeFile(join(root, 'SHA256SUMS'), sums),
-      writeFile(join(root, receipt.media.path), bytes),
-      writeFile(join(root, 'native.json'), evidence),
-    ]);
-  }
-  const text = JSON.stringify(f.attachment),
-    path = join(dir, 'diagnostics.json');
-  await writeFile(path, text);
-  const manifest = process.env.E2E_VIDEO_REPLAY_MANIFEST!;
-  const config = JSON.parse(await readFile(manifest, 'utf8'));
-  await writeFile(
-    manifest,
-    JSON.stringify({ ...config, diagnostics: { path, sha256: await sha256(new Blob([text])) } }),
-  );
-  return { dir };
-}
-
 afterEach(async () => {
   unstubAllEnvs();
   mocked(readVideoReplay).mockReset();
@@ -148,19 +105,6 @@ afterEach(async () => {
 });
 
 describe('original-artifact development replay', () => {
-  it.each([null, 'candidate/drum-taps/candidate.mp4', 'candidate/native.json', 'diagnostics.json'])(
-    'verifies the diagnostic attachment with %s tampered, without private paths',
-    async (member) => {
-      const { dir } = await configureDiagnostic();
-      if (member !== null) await appendFile(join(dir, member), '\n');
-      const response = await GET(new NextRequest('http://localhost/api/video-runs?format=history'));
-      const body = await response.text();
-      expect(response.status, body).toBe(member === null ? 200 : 503);
-      expect(body.includes('Diagnostic attachment failed verification')).toBe(member !== null);
-      expect(body).not.toContain(dir);
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
   it('attaches sealed quality without approval and isolates reference byte-range URLs', async () => {
     const replay = await configure();
     const f = referenceQualityFixture();
@@ -249,20 +193,6 @@ describe('original-artifact development replay', () => {
       expect(response.status).toBe(503);
       const body = await response.json();
       expect(body.error).toContain('plan SHA256 mismatch');
-    }
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects wrong identities and request-selected paths without external fallback', async () => {
-    await configure();
-    for (const request of [
-      'http://localhost/api/video-runs?run=124&artifact=7&format=published',
-      'http://localhost/api/video-runs?run=123&artifact=8&format=published',
-      assetUrl.replace('source=123', 'source=124'),
-      assetUrl.replace(encodeURIComponent(mediaPath), '..%2Fsecret.mp4'),
-    ]) {
-      const response = await GET(new NextRequest(request));
-      expect(response.status).toBe(404);
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });

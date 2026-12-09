@@ -1,14 +1,18 @@
 import { useMemo } from 'react';
 
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
-import { sequenceToIslOsl } from '@semianalysisai/inferencex-constants';
+import {
+  type DrafterVariant,
+  scenarioToIslOsl,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 
 import { trendMetricDependencies } from '@/components/inference/hooks/interpolated-trend-core';
 import { resolveMetricConfigKey } from '@/components/inference/metric-registry';
 import type { TokenRevenuePricing, YAxisMetricKey } from '@/components/inference/types';
 import { useBenchmarkHistory } from '@/hooks/api/use-benchmark-history';
 import type { TcoBasis } from '@/lib/catalog/constants';
-import { Sequence, type Model } from '@/lib/catalog/data-mappings';
+import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 
 import {
   buildFrontierHistory,
@@ -20,7 +24,7 @@ import {
 
 interface UseFrontierHistoryParams {
   selectedModel: Model;
-  selectedSequence: Sequence;
+  selectedScenario: Scenario;
   selectedPrecisions: string[];
   selectedYAxisMetric: string;
   higherIsBetter: boolean;
@@ -31,12 +35,14 @@ interface UseFrontierHistoryParams {
   activeHwKeys: ReadonlySet<string>;
   groupBy: FrontierGroupBy;
   enabled: boolean;
+  /** Keeps rows from the model's other drafters off the frontier. */
+  drafter?: DrafterVariant | null;
 }
 
 /** Frontier history for the dashboard's current selection; shares the history query cache. */
 export function useFrontierHistory({
   selectedModel,
-  selectedSequence,
+  selectedScenario,
   selectedPrecisions,
   selectedYAxisMetric,
   higherIsBetter,
@@ -46,6 +52,7 @@ export function useFrontierHistory({
   activeHwKeys,
   groupBy,
   enabled,
+  drafter = null,
 }: UseFrontierHistoryParams): {
   history: FrontierHistory | null;
   /** Vendors with data only at unselected precisions. */
@@ -53,12 +60,20 @@ export function useFrontierHistory({
   loading: boolean;
   error: Error | null;
 } {
-  const islOsl = useMemo(() => sequenceToIslOsl(selectedSequence), [selectedSequence]);
-  const { data, isLoading, error } = useBenchmarkHistory(
+  const islOsl = useMemo(() => scenarioToIslOsl(selectedScenario), [selectedScenario]);
+  const {
+    data: allData,
+    isLoading,
+    error,
+  } = useBenchmarkHistory(
     enabled ? selectedModel : '',
     islOsl?.isl ?? 0,
     islOsl?.osl ?? 0,
-    selectedSequence === Sequence.AgenticTraces ? { benchmarkType: 'agentic_traces' } : undefined,
+    selectedScenario === Scenario.AgenticTraces ? { benchmarkType: 'agentic_traces' } : undefined,
+  );
+  const data = useMemo(
+    () => allData?.filter((row) => rowInDrafterVariant(drafter, row.spec_method, row.framework)),
+    [allData, drafter],
   );
   const metricKey = resolveMetricConfigKey(selectedYAxisMetric).slice(2) as YAxisMetricKey;
 

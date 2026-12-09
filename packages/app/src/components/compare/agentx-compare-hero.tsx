@@ -8,21 +8,17 @@ import {
   FEATURED_AGENTX_MODELS,
   isNewAgentxModel,
 } from '@/lib/compare/compare-agentx';
+import { getModelLogo, type Model } from '@/lib/catalog/data-mappings';
 
 import { CompareIndexTrackedLink } from './compare-index-tracked-link';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
-const MODEL_LOGOS: Record<string, string> = {
-  'muse-spark-open': '/logos/meta-color.svg',
-  'kimi-k31-pro': '/logos/kimi-color.svg',
-  'kimi-k3': '/logos/kimi-color.svg',
-  'deepseek-v41-flash': '/logos/deepseek-color.svg',
-  'deepseek-v4': '/logos/deepseek-color.svg',
-  'glm-5-3': '/logos/zai-color.svg',
-  'minimax-m3': '/logos/minimax-color.svg',
-  'qwen-3-8-flash-next': '/logos/qwen-color.svg',
-  'qwen-3-5': '/logos/qwen-color.svg',
-};
+const MODEL_LOGOS: Record<string, string> = Object.fromEntries(
+  FEATURED_AGENTX_MODELS.flatMap((model) => {
+    const logo = getModelLogo(model.displayName as Model);
+    return logo ? [[model.slug, `/logos/${logo}`]] : [];
+  }),
+);
 
 interface VendorMarkGradient {
   id: string;
@@ -435,6 +431,8 @@ const AMAZON_RESULT_MARK = {
 } as const;
 
 const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
+  // Already linked from the Google TPU row in LANDING_HARDWARE_RESULTS.
+  'kimi-k31-pro',
   'muse-spark-open',
   'deepseek-v4',
   'qwen-3-8-flash-next',
@@ -470,14 +468,15 @@ const LANDING_HARDWARE_RESULTS = [
     isNew: true,
   },
   {
-    id: 'tpu-kimi-k3',
+    id: 'tpu-kimi-k31-pro',
     vendor: 'Google',
     title: 'Google TPU',
     titleZh: 'Google TPU',
-    subtitle: 'Kimi K3 · 2.8T Parameters · AgentX',
-    subtitleZh: 'Kimi K3 · 2.8 万亿参数 · AgentX',
-    href: `${getDashboardRoute('inference').path}/kimi-k3`,
-    model: 'kimi-k3',
+    subtitle: 'Kimi K3.1 Pro · 2.8T Parameters · AgentX',
+    subtitleZh: 'Kimi K3.1 Pro · 2.8 万亿参数 · AgentX',
+    // Opens the vLLM graph with every SKU's curve on, so TPUv7 shows next to the GPUs.
+    href: `${getDashboardRoute('inference').path}/kimi-k31-pro?g_model=Kimi-K3.1-Pro&g_engine=vllm&i_seq=agentic-traces&i_best=0&i_active=b200_dynamo-vllm%2Cb300_dynamo-vllm%2Cgb200_vllm%2Cgb300_dynamo-vllm%2Cmi355x_tokenspeed%2Cmi355x_vllm%2Ctpuv7_vllm%2Cvr200_dynamo-vllm`,
+    model: 'kimi-k31-pro',
     analyticsEvent: 'landing_tpu_results_clicked',
     isNew: true,
   },
@@ -521,9 +520,9 @@ function ledgerSubtitle(label: string, locale: 'en' | 'zh'): string {
 
 const STRINGS = {
   en: {
-    title: 'Compare Realistic Agentic Inference Performance',
+    title: 'Compare Accelerator System Performance',
     description:
-      'Long-Context, Multi-Turn Inference Performance on Google TPUv7 Ironwood, OpenAI Jalapeño, MI355X, GB300 NVL72, GB200 NVL72, B200, H200, H100 and RTX Pro. TPUv8i, SambaNova SN50, Rubin NVL72 and MI455X UALoE72 are next.',
+      'Long-Context, Multi-Turn Inference Performance on Amazon Trainium3 UltraServer PDS, Google TPUv7 Ironwood, OpenAI Jalapeño, Rubin NVL72, MI355X, GB300 NVL72, GB200 NVL72, B200, H200, H100 and RTX Pro. TPUv8i, SambaNova SN50, and MI455X UALoE72 are next.',
     revenueCalculator: 'Token Revenue Calculator',
     dashboard: 'Dashboard',
     ledgerTitle: 'Models with AgentX Results',
@@ -531,9 +530,9 @@ const STRINGS = {
     newModel: 'New',
   },
   zh: {
-    title: '真实智能体工作负载下的推理性能对比',
+    title: '加速器系统性能对比',
     description:
-      '比较不同硬件平台在长上下文、多轮智能体工作负载下的推理性能，覆盖 Google TPUv7 Ironwood、OpenAI Jalapeño、MI355X、GB300 NVL72、GB200 NVL72、B200、H200、H100 和 RTX Pro，即将支持 TPUv8i、SambaNova SN50、Rubin NVL72 与 MI455X UALoE72。',
+      '比较不同硬件平台在长上下文、多轮智能体工作负载下的推理性能，覆盖 Amazon Trainium3 UltraServer PDS、Google TPUv7 Ironwood、OpenAI Jalapeño、Rubin NVL72、MI355X、GB300 NVL72、GB200 NVL72、B200、H200、H100 和 RTX Pro，即将支持 TPUv8i、SambaNova SN50 与 MI455X UALoE72。',
     revenueCalculator: 'Token 收入计算器',
     dashboard: '仪表板',
     ledgerTitle: '已发布 AgentX 结果的模型',
@@ -680,14 +679,10 @@ export function AgentXCompareHero({
                           ))}
                         </svg>
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium leading-tight text-foreground">
+                          <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
                             {locale === 'zh' ? result.titleZh : result.title}
                             {'isNew' in result && result.isNew && (
-                              <NewBadge
-                                data-new-badge={`landing-${result.id}`}
-                                flashing
-                                className="ml-2 align-[-0.125em]"
-                              >
+                              <NewBadge data-new-badge={`landing-${result.id}`} flashing>
                                 {t.newModel}
                               </NewBadge>
                             )}
@@ -737,15 +732,10 @@ export function AgentXCompareHero({
                       />
                     )}
                     <span className="min-w-0">
-                      <span className="block text-sm font-medium leading-tight text-foreground">
+                      <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
                         {ledgerTitle(model.label)}
                         {isNewAgentxModel(model) && (
-                          <NewBadge
-                            data-new-badge="agentx-ledger"
-                            className="ml-2 align-[-0.125em]"
-                          >
-                            {t.newModel}
-                          </NewBadge>
+                          <NewBadge data-new-badge="agentx-ledger">{t.newModel}</NewBadge>
                         )}
                       </span>
                       <span className="mt-1 block text-xs text-muted-foreground">
