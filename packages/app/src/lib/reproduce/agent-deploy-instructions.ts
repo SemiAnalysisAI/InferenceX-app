@@ -271,7 +271,9 @@ function renderSrtSlurmRoute(route: SrtSlurmDeployment, label: string): string {
     String.raw`git submodule update --init $(git config -f .gitmodules --get-regexp 'submodule\..*srt-slurm.*\.path' | awk '{print $2}')`,
     "SRT=$(git submodule status | awk '/srt-slurm/ {print $2}')",
     'python3 -m venv .srtctl-venv && .srtctl-venv/bin/pip install -e "$SRT"',
-    '(cd "$SRT" && make setup ARCH=$(uname -m))  # fetches uv, nats-server, etcd for compute nodes',
+    "# ARCH is the compute nodes' architecture, which can differ from the login node (e.g. aarch64 GB200 nodes)",
+    'ARCH=$(srun -N1 -n1 uname -m)  # add -A/-p if your cluster requires them',
+    '(cd "$SRT" && make setup ARCH=$ARCH)  # fetches uv, nats-server, etcd for the compute nodes',
     `RECIPE=$(git grep -l "name: ${route.recipeBaseName}$" -- '*.yaml')`,
     '.srtctl-venv/bin/srtctl resolve-override -f "$RECIPE" --stdout > variants.yaml',
     '```',
@@ -288,6 +290,7 @@ function renderSingleHostRoute(route: SingleHostDeployment, label: string): stri
     route.hostOffloadGb
       ? `The CPU KV-offload buffer reserves about ${route.hostOffloadGb} GB of host RAM (\`cpu_bytes_to_use\`); lower it if the host has less free memory.`
       : null,
+    `\`--gpus\` selects GPUs ${route.gpuCount ? Array.from({ length: route.gpuCount }, (_, i) => i).join(',') : ''}; pick free ones (\`nvidia-smi\`). \`--network=host\` serves on port ${route.port}; change \`--port\` if it is taken.`,
     'Orchestration-only settings from the recorded launch (`DYN_*`, `*NIXL*`, `VLLM_PORT`, `HEAD_NODE_IP`, `--device-ids`) and synthetic acceptance are already removed.',
     'First startup can take 20+ minutes (weight loading, then kernel compilation and CUDA graph capture); a silent log during that phase is normal.',
   ].filter(Boolean);
@@ -359,7 +362,7 @@ function renderAgentSteps(
   ]
     .filter(Boolean)
     .join(' ');
-  const step1 = `1. Inspect the target environment (${envChecks}) and confirm it satisfies ${hardwareTarget || 'the hardware and chip count above'}; flag any mismatch before deploying.`;
+  const step1 = `1. Inspect the target environment (${envChecks}) and compare it with ${hardwareTarget || 'the hardware and chip count above'}. The target is usually a different cluster from the one that ran the benchmark, so do not assume its hostnames, IPs, ports, paths, GPU indices, Slurm account/partition, or CPU architecture. If the GPU SKU or count differs, say so before deploying: low-precision formats (FP4/NVFP4) need hardware support, memory-sized settings (\`gpu-memory-utilization\`, KV-cache and offload sizes, max lengths) may not fit, and changing parallelism makes results incomparable to the benchmark. The host driver must support the container's CUDA version${vars.cuda_version ? ` (${vars.cuda_version})` : ''}.`;
 
   const frameworkRef = [vars.framework, vars.framework_version].filter(Boolean).join(' ');
   const pullTarget = vars.container_image
