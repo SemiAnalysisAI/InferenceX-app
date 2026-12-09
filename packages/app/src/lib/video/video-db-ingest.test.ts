@@ -69,10 +69,14 @@ function bundle(id: number) {
 }
 
 const event = { runId: '10', mergeRunId: '99', selectionArtifactId: '7' };
+const SELECTED_AT = '2026-12-01T08:00:00Z';
 const signal = new AbortController().signal;
 
 function serve(bundles: ReturnType<typeof bundle>[]) {
-  mocked(mergeSelection).mockResolvedValue(bundles.map(({ selected }) => selected));
+  mocked(mergeSelection).mockResolvedValue({
+    selectedAt: SELECTED_AT,
+    artifacts: bundles.map(({ selected }) => selected),
+  });
   stubGlobal(
     'fetch',
     vi.fn((input: string | URL) => {
@@ -119,13 +123,16 @@ describe('ingestVideoPublication', () => {
       'clip.mp4',
     ]);
     expect(
-      rows.map(({ artifactId, manifestSha256, sha256sumsSha256, mediaUrls, approval }) => ({
-        artifactId,
-        manifestSha256,
-        sha256sumsSha256,
-        mediaUrls,
-        approval,
-      })),
+      rows.map(
+        ({ artifactId, manifestSha256, sha256sumsSha256, mediaUrls, approval, publishedAt }) => ({
+          artifactId,
+          manifestSha256,
+          sha256sumsSha256,
+          mediaUrls,
+          approval,
+          publishedAt,
+        }),
+      ),
     ).toEqual(
       bundles.map(({ selected }) => ({
         artifactId: selected.artifact.id,
@@ -141,6 +148,7 @@ describe('ingestVideoPublication', () => {
             sha256sumsSha256: selected.sha256sumsSha256,
           },
         }),
+        publishedAt: SELECTED_AT,
       })),
     );
   });

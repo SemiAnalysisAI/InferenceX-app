@@ -48,10 +48,13 @@ export async function ingestVideoPublication(
     inferenceXGithub,
     signal,
   );
-  if (!selection?.length) throw new Error('Merge run does not authorize publishing this run');
-  for (const selected of selection) await downloadVerifiedBundle(selected, signal);
+  if (!selection?.artifacts.length)
+    throw new Error('Merge run does not authorize publishing this run');
+  const publishedAt = selection.selectedAt;
+  if (!publishedAt) throw new Error('Merge selection artifact has no creation time');
+  for (const selected of selection.artifacts) await downloadVerifiedBundle(selected, signal);
   const artifacts: VideoPublicationArtifact[] = [];
-  for (const selected of selection) {
+  for (const selected of selection.artifacts) {
     const saved = await uploadedIndex(
       runId,
       selected.artifact,
@@ -83,6 +86,7 @@ export async function ingestVideoPublication(
       index: saved,
       approval: publicationReceipt(saved, mergeRunId, selected),
       quality,
+      publishedAt,
     });
   }
   await insertVideoPublication(sql, artifacts);

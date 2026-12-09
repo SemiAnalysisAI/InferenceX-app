@@ -123,7 +123,8 @@ export interface SelectedArtifact extends VideoPublicationSelection {
  * publication, so a request is bound to that one selection even after a Merge Ingest rerun uploads
  * another. The artifact must belong to `mergeRunId`, and each name it lists must be exactly one
  * unexpired artifact of `catalog`. Merge Ingest dispatches publication from its own last step, so
- * a run still in progress qualifies; a failed or cancelled one does not.
+ * a run still in progress qualifies; a failed or cancelled one does not. `selectedAt` is when that
+ * artifact was created, which orders publications as they were dispatched.
  */
 export async function mergeSelection(
   mergeRunId: string,
@@ -132,13 +133,13 @@ export async function mergeSelection(
   catalog: CIArtifact[],
   github: GithubRead,
   signal: AbortSignal,
-): Promise<SelectedArtifact[] | null> {
+): Promise<{ selectedAt: string | null; artifacts: SelectedArtifact[] } | null> {
   const run = await trustedMainRun(mergeRunId, MERGE_WORKFLOW, ['push'], github, signal);
   if (!run || (run.status !== 'in_progress' && run.conclusion !== 'success')) return null;
   const response = await github(`/actions/artifacts/${selectionArtifactId}`, signal);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error('Merge selection artifact unavailable');
-  const selectionArtifact: CIArtifact = await response.json();
+  const selectionArtifact: CIArtifact & { created_at?: string | null } = await response.json();
   if (
     selectionArtifact.name !== SELECTION ||
     selectionArtifact.expired ||
@@ -163,5 +164,5 @@ export async function mergeSelection(
       sha256sumsSha256: text(at(entry, 'sha256sums_sha256')),
     });
   }
-  return selected;
+  return { selectedAt: selectionArtifact.created_at ?? null, artifacts: selected };
 }

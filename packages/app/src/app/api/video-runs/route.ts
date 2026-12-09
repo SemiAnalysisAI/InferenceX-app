@@ -283,8 +283,8 @@ export async function POST(request: Request) {
           { error: 'Merge run does not authorize publishing this run' },
           { status: 403, headers },
         );
-      selectedArtifactIds = selection.map((item) => item.artifact.id);
-      const selected = selection.find((item) => item.artifact.id === Number(artifactId));
+      selectedArtifactIds = selection.artifacts.map((item) => item.artifact.id);
+      const selected = selection.artifacts.find((item) => item.artifact.id === Number(artifactId));
       if (!selected)
         return NextResponse.json(
           { error: 'Artifact is not in the merge selection' },
