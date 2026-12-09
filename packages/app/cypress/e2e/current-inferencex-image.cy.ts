@@ -14,7 +14,7 @@ function selectFixedSequence() {
 describe('Current image P90 age history', () => {
   const asOf = '2026-10-13';
   const row = {
-    model: 'qwen3.5',
+    model: 'glm5.2',
     hardware: 'b200',
     framework: 'sglang',
     precision: 'fp8',
@@ -282,7 +282,7 @@ describe('Current InferenceX Image localized routes', () => {
     const retiredImage = 'lmsysorg/sglang:v0.4.9-minimax-8k1k-retired';
     const retiredDeepSeekImage = 'vllm/vllm-openai:v0.10.0-dsv4-8k1k-retired';
     const retiredQwenImage = 'vllm/vllm-openai:v0.10.1-qwen35-8k1k-retired';
-    const activeQwenImage = 'vllm/vllm-openai:v0.10.1-qwen35-agentic';
+    const retiredQwenAgenticImage = 'vllm/vllm-openai:v0.10.1-qwen35-agentic';
     const activeFlashImage = 'lmsysorg/sglang:v0.5.2-minimax-m31flash-agentic';
     const deprecatedModelImage = 'vllm/vllm-openai:v0.9.0-kimi-k2.5';
     cy.intercept('GET', '**/api/v1/latest-images', [
@@ -295,7 +295,7 @@ describe('Current InferenceX Image localized routes', () => {
         isl: null,
         osl: null,
         benchmark_type: 'agentic_traces',
-        image: activeQwenImage,
+        image: retiredQwenAgenticImage,
       },
       {
         ...imageRows[0],
@@ -348,17 +348,13 @@ describe('Current InferenceX Image localized routes', () => {
     cy.get('[data-slot="select-item"]').should('have.length', 1).and('contain.text', 'Agentic');
     cy.get('[data-slot="select-item"]').contains('Agentic').click();
     cy.get('[data-testid="current-image-result-count"]').should('contain.text', '1 configuration');
-    cy.get('table').should('contain.text', activeFlashImage).and('not.contain.text', retiredImage);
+    cy.get('table')
+      .should('contain.text', activeFlashImage)
+      .and('not.contain.text', retiredImage)
+      .and('not.contain.text', retiredQwenAgenticImage);
 
     cy.get('#image-model-select').click();
-    cy.get('[data-slot="select-item"]').contains('Qwen-3.5-397B-A17B').click();
-    cy.get('#image-sequence-select').should('contain.text', 'Agentic').click();
-    cy.get('[data-slot="select-item"]').should('have.length', 1).and('contain.text', 'Agentic');
-    cy.get('[data-slot="select-item"]').contains('Agentic').click();
-    cy.get('[data-testid="current-image-result-count"]').should('contain.text', '1 configuration');
-    cy.get('table')
-      .should('contain.text', activeQwenImage)
-      .and('not.contain.text', retiredQwenImage);
+    cy.get('[data-slot="select-item"]').should('not.contain.text', 'Qwen-3.5-397B-A17B');
   });
   it('keeps full configuration and long image tags readable while filtering the catalog', () => {
     cy.viewport(1440, 900);

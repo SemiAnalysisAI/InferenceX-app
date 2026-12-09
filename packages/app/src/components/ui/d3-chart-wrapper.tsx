@@ -213,6 +213,9 @@ export function D3ChartWrapper({
       // The mobile backdrop owns its dismissal and stops the underlying click.
       if (target instanceof Element && target.closest('[data-testid="chart-sheet-backdrop"]'))
         return;
+      // Floating chart notices (the engine-conflict toast) are portaled out of the chart but
+      // still belong to it.
+      if (target instanceof Element && target.closest('[data-chart-floating-notice]')) return;
       if (inPopper(target)) return;
       dismiss();
     };
@@ -435,6 +438,7 @@ export function D3ChartWrapper({
             </div>
           )}
           <div
+            data-slot="chart-legend-frame"
             className={
               hasDetails
                 ? 'hidden'

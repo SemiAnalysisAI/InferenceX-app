@@ -1,79 +1,13 @@
 import { at, number, rows, safePath, text } from './bundle';
+import type { VideoPoint } from './metrics';
+import type { ServingCell } from './serving';
 import {
-  metricValue,
-  VIDEO_METRICS,
-  type MetricId,
-  type MetricOptions,
-  type VideoPoint,
-} from './metrics';
-import { leadCell } from './deployment';
-import { latestVideoCells } from './points';
-import { servingCells, type ServingCell } from './serving';
-import { storedBundle, type StoredArtifact, type StoredMedia, type StoredSource } from './stored';
-
-/** Metrics the compare table shows, in row order. */
-export const COMPARE_METRICS = [
-  'p50Latency',
-  'dollarsPerVideo',
-  'kjPerVideo',
-] as const satisfies readonly MetricId[];
-export type CompareMetricId = (typeof COMPARE_METRICS)[number];
-
-export interface CompareRow {
-  id: CompareMetricId;
-  baseline: number | null;
-  candidate: number | null;
-  /** candidate / baseline; null when either side is missing. */
-  ratio: number | null;
-  /** (ratio − 1) × 100. */
-  deltaPercent: number | null;
-  /** By registry polarity; null when not comparable or when both sides are equal. */
-  candidateBetter: boolean | null;
-}
-
-/**
- * One cell a reader can pick per registry hardware: its most efficient
- * non-queued deployment (per participating GPU) with a P50. Queued cells never qualify.
- */
-export function comparablePoints(points: VideoPoint[]): VideoPoint[] {
-  const cells = latestVideoCells(points);
-  const keys = [...new Set(cells.flatMap((p) => (p.hardwareKey === null ? [] : [p.hardwareKey])))];
-  return keys.flatMap((key) => {
-    const lead = leadCell(cells, key, { tier: 'h' });
-    return lead && lead.p50 !== null ? [lead] : [];
-  });
-}
-
-/** Side-by-side deltas; every null input stays null (never 0). */
-export function compareMetrics(
-  baseline: VideoPoint,
-  candidate: VideoPoint,
-  options: MetricOptions,
-): CompareRow[] {
-  return COMPARE_METRICS.map((id) => {
-    const b = metricValue(baseline, id, options);
-    const c = metricValue(candidate, id, options);
-    if (b === null || c === null || !(b > 0))
-      return {
-        id,
-        baseline: b,
-        candidate: c,
-        ratio: null,
-        deltaPercent: null,
-        candidateBetter: null,
-      };
-    const ratio = c / b;
-    const lower = VIDEO_METRICS[id].polarity === 'lower';
-    return {
-      id,
-      baseline: b,
-      candidate: c,
-      ratio,
-      deltaPercent: (ratio - 1) * 100,
-      candidateBetter: c === b ? null : lower ? c < b : c > b,
-    };
-  });
-}
+  storedCell,
+  type StoredArtifact,
+  type StoredCell,
+  type StoredMedia,
+  type StoredSource,
+} from './stored';
 
 /** One measurement request of a serving cell, with its case identity and retained media path. */
 export interface CaseRecord {
@@ -86,6 +20,10 @@ export interface CaseRecord {
   valid: boolean | null;
   /** Submit-to-downloaded-media seconds for this request. */
   seconds: number | null;
+  /** How the attempt ended, as recorded (`completed`, `timed_out`, `invalid_media`, …). */
+  outcome?: string;
+  /** Seconds the whole attempt took, which a request that produced no media still records. */
+  attemptSeconds?: number;
   /** Bundle-relative media path (`gpu/c1/baseline/artifacts/….mp4`); null without a safe path. */
   mediaPath: string | null;
 }
@@ -105,6 +43,11 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
       const index = /-c(?<n>\d+)$/u.exec(slotId)?.groups?.n;
       const planCase = index === undefined ? null : (cases[Number(index) - 1] ?? null);
       const seconds = number(at(record, 'submit_to_media_seconds'));
+      const outcome =
+        text(at(record, 'outcome')) ||
+        text(at(record, 'failure_classification')) ||
+        text(at(record, 'error_type'));
+      const attempt = number(at(record, 'latency_seconds'));
       const valid = at(record, 'media', 'valid');
       let mediaPath: string | null = null;
       try {
@@ -121,70 +64,11 @@ export function caseRecords(cell: Pick<ServingCell, 'run' | 'runPath'>): CaseRec
         status: text(at(record, 'status')),
         valid: typeof valid === 'boolean' ? valid : null,
         seconds: seconds !== null && seconds > 0 ? seconds : null,
+        ...(outcome ? { outcome } : {}),
+        ...(attempt !== null && attempt > 0 ? { attemptSeconds: attempt } : {}),
         mediaPath,
       };
     });
-}
-
-export interface CasePair {
-  /** Case identity shared by both records. */
-  key: string;
-  caseId: string | null;
-  prompt: string | null;
-  seed: number | null;
-  /** 0-based repetition among pairs with the same identity. */
-  repetition: number;
-  baseline: CaseRecord;
-  candidate: CaseRecord;
-}
-
-/** Identity used for pairing: prompt + seed when known, else the plan case id. */
-export function caseKey(record: Pick<CaseRecord, 'caseId' | 'prompt' | 'seed'>): string | null {
-  if (record.prompt !== null && record.seed !== null)
-    return `ps\u0000${record.seed}\u0000${record.prompt}`;
-  return record.caseId === null ? null : `id\u0000${record.caseId}`;
-}
-
-/**
- * Match the k-th repetition of a case on one side with the k-th on the other,
- * in baseline order. Records without any case identity, and repetitions the
- * other side lacks, are counted rather than invented.
- */
-export function pairCases(
-  baseline: CaseRecord[],
-  candidate: CaseRecord[],
-): { pairs: CasePair[]; unmatched: { baseline: number; candidate: number } } {
-  const queues = new Map<string, CaseRecord[]>();
-  let unmatchedCandidate = 0;
-  for (const record of candidate) {
-    const key = caseKey(record);
-    if (key === null) unmatchedCandidate++;
-    else queues.set(key, [...(queues.get(key) ?? []), record]);
-  }
-  const pairs: CasePair[] = [];
-  const repetitions = new Map<string, number>();
-  let unmatchedBaseline = 0;
-  for (const record of baseline) {
-    const key = caseKey(record);
-    const match = key === null ? undefined : queues.get(key)?.shift();
-    if (key === null || match === undefined) {
-      unmatchedBaseline++;
-      continue;
-    }
-    const repetition = repetitions.get(key) ?? 0;
-    repetitions.set(key, repetition + 1);
-    pairs.push({
-      key,
-      caseId: record.caseId ?? match.caseId,
-      prompt: record.prompt ?? match.prompt,
-      seed: record.seed ?? match.seed,
-      repetition,
-      baseline: record,
-      candidate: match,
-    });
-  }
-  for (const queue of queues.values()) unmatchedCandidate += queue.length;
-  return { pairs, unmatched: { baseline: unmatchedBaseline, candidate: unmatchedCandidate } };
 }
 
 /** Case records of one dashboard point plus the published media of each path. */
@@ -194,28 +78,16 @@ export interface CompareSide {
 }
 
 /**
- * The cell's records inside one observation source, with that source's
- * manifest SHA; null when the source lacks the cell. Contract violations throw,
- * as in the run views.
+ * The cell's records inside one observation source, with the cell and bundle they were read from;
+ * null when the source lacks the cell. Contract violations throw, as in the run views.
  */
-function sourceSide(
-  source: StoredSource,
-  cellId: string,
-): { side: CompareSide; manifestSha256: string } | null {
-  const bundle = storedBundle(source);
-  const cell = servingCells(bundle).find((item) => item.id === cellId);
-  if (!cell) return null;
-  return {
-    manifestSha256: bundle.manifestSha256,
-    side: {
-      records: caseRecords(cell),
-      media: new Map(source.assets),
-    },
-  };
+function sourceSide(source: StoredSource, cellId: string): (CompareSide & StoredCell) | null {
+  const found = storedCell(source, cellId);
+  return found && { ...found, records: caseRecords(found.cell), media: new Map(source.assets) };
 }
 
 /**
- * Resolve a dashboard point inside its stored artifact (`format=media` or `format=published`): the
+ * Resolve a dashboard point inside its stored artifact (`format=published`): the
  * observation source whose manifest SHA the point id names, else the first
  * source that publishes the point's cell. A malformed source is skipped so a
  * readable sibling still resolves (as `videoHistoryEntry` isolates sources);
@@ -223,7 +95,7 @@ function sourceSide(
  * unreadable artifact is never reported as one without the cell. Nothing is
  * synthesised for a missing cell.
  */
-export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSide {
+export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSide & StoredCell {
   if (
     saved.storageVersion !== 1 ||
     saved.runId !== point.runId ||
@@ -231,8 +103,8 @@ export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSi
   )
     throw new Error('Stored artifact identity mismatch');
   const wanted = point.id.split(':')[0];
-  const cellId = point.cell ?? (point.concurrency === null ? 'c1' : `c${point.concurrency}`);
-  let fallback: CompareSide | null = null;
+  const cellId = point.cell ?? `c${point.concurrency ?? 1}`;
+  let fallback: ReturnType<typeof sourceSide> = null;
   let sourceError: Error | null = null;
   for (const source of saved.sources) {
     if (source.kind) continue;
@@ -244,8 +116,8 @@ export function compareSide(saved: StoredArtifact, point: VideoPoint): CompareSi
       continue;
     }
     if (found === null) continue;
-    if (found.manifestSha256 === wanted) return found.side;
-    fallback ??= found.side;
+    if (found.bundle.manifestSha256 === wanted) return found;
+    fallback ??= found;
   }
   if (fallback !== null) return fallback;
   if (sourceError !== null) throw sourceError;

@@ -4,7 +4,7 @@ import type { QuickFilters } from '@/components/inference/types';
 import { mountWithProviders } from '../support/test-utils';
 
 const availableQuickFilters: QuickFilters = {
-  vendors: ['NVIDIA', 'AMD', 'Google'],
+  vendors: ['NVIDIA', 'AMD', 'Google', 'AWS'],
   frameworks: ['vllm', 'sglang'],
   deployment: ['single-node', 'multi-node', 'disagg'],
   spec: ['mtp', 'stp'],

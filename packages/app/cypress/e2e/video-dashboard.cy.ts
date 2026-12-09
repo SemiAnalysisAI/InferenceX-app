@@ -45,8 +45,6 @@ describe('VideoGenX results routes', () => {
         );
         expect(point.x).to.equal(h200!.point.p50);
       });
-      for (const id of ['results-table', 'results-gpus', 'results-cost-basis'])
-        cy.get(`[data-testid="${id}"]`).should('not.exist');
     });
     cy.get('#checkbox-b200').should('not.be.checked');
     cy.reload();

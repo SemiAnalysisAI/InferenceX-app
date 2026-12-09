@@ -5,7 +5,7 @@ import {
   getDashboardRoute,
   shareLiveParamsFor,
 } from '@/lib/routing/dashboard-routes';
-import { routeModelForPathname } from '@/lib/routing/model-routes';
+import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
 import {
@@ -14,6 +14,7 @@ import {
   profitRoutePathname,
   profitRouteSearch,
 } from '@/lib/routing/profit-estimator-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 
 const URL_STATE_KEYS = [
   'g_model',
@@ -21,6 +22,7 @@ const URL_STATE_KEYS = [
   'g_runid',
   'g_tco',
   'g_chips',
+  'g_engine',
   'i_seq',
   'i_prec',
   'i_metric',
@@ -68,6 +70,12 @@ const URL_STATE_KEYS = [
   'i_ptconc',
   'i_rulers',
   'i_pcompare',
+  'i_role',
+  'i_at',
+  'i_szat',
+  'i_szhr',
+  'i_szgpu',
+  'i_szmetric',
   'i_overview_current',
   'i_overview_baseline',
   'e_rundate',
@@ -114,6 +122,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   g_runid: '',
   g_tco: 'internal',
   g_chips: 'pool',
+  g_engine: '',
   i_seq: '',
   i_prec: '',
   i_metric: '',
@@ -161,6 +170,12 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_ptconc: '',
   i_rulers: '',
   i_pcompare: '',
+  i_role: '',
+  i_at: '',
+  i_szat: '',
+  i_szhr: '',
+  i_szgpu: '',
+  i_szmetric: '',
   i_overview_current: '',
   i_overview_baseline: '',
   e_rundate: '',
@@ -302,6 +317,16 @@ export function hasAnyUrlParams(): boolean {
 
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingParams: UrlStateParams = {};
+let liveAddressBar = false;
+
+/**
+ * Opt a page into a live address bar: every URL-state write also lands in the location
+ * (replaceState, no history entry), so the active tab and options survive a reload or a
+ * copied address. Pages that never call this keep the address bar until Share.
+ */
+export function setLiveAddressBar(enabled: boolean): void {
+  liveAddressBar = enabled;
+}
 
 export function writeUrlParams(params: UrlStateParams): void {
   Object.assign(pendingParams, params);
@@ -312,7 +337,8 @@ export function writeUrlParams(params: UrlStateParams): void {
 
   writeTimer = setTimeout(() => {
     flushPendingParams();
-    syncProfitRoute();
+    if (liveAddressBar) rememberChartStateInUrl();
+    else syncProfitRoute();
   }, 150);
 }
 
@@ -325,9 +351,21 @@ function syncProfitRoute(): void {
     ...URL_STATE_KEYS,
     'percentile',
     ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
-      UNOFFICIAL_RUN_PARAM_RE.test(key),
+      isUnofficialRunParam(key),
     ),
   ]);
+}
+
+/**
+ * A tab with its own default model (PowerX) keeps a pick of the global default in the URL and
+ * drops its own default, so that default never follows the reader to other tabs.
+ */
+function defaultParamValue(key: UrlStateKey): string {
+  const tabModel =
+    key === 'g_model' && typeof window !== 'undefined'
+      ? tabDefaultModelForPathname(window.location.pathname)
+      : null;
+  return tabModel ?? PARAM_DEFAULTS[key];
 }
 
 function flushPendingParams(): void {
@@ -335,7 +373,7 @@ function flushPendingParams(): void {
 
   for (const [key, value] of Object.entries(pendingParams)) {
     const urlKey = key as UrlStateKey;
-    const defaultValue = PARAM_DEFAULTS[urlKey];
+    const defaultValue = defaultParamValue(urlKey);
 
     if (value === undefined || value === defaultValue) {
       delete currentState[urlKey];
@@ -349,8 +387,6 @@ function flushPendingParams(): void {
   pendingParams = {};
   writeTimer = null;
 }
-
-const UNOFFICIAL_RUN_PARAM_RE = /^unofficialruns?$/iu;
 
 function collectTabParams(): URLSearchParams {
   flushPendingParams();
@@ -401,7 +437,7 @@ function collectTabParams(): URLSearchParams {
   // `unofficialruns` key — the canonical form the app writes on dismiss/load
   // and the one we want shared links to use going forward.
   for (const [key, value] of liveParams) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key) && value) {
+    if (isUnofficialRunParam(key) && value) {
       filtered.set('unofficialruns', value);
       break;
     }
@@ -449,7 +485,7 @@ export function rememberChartStateInUrl(): string {
   for (const key of URL_STATE_KEYS) merged.delete(key);
   const unofficialKeys: string[] = [];
   for (const key of merged.keys()) {
-    if (UNOFFICIAL_RUN_PARAM_RE.test(key)) unofficialKeys.push(key);
+    if (isUnofficialRunParam(key)) unofficialKeys.push(key);
   }
   for (const key of unofficialKeys) merged.delete(key);
   for (const [key, value] of chartParams) merged.set(key, value);
@@ -467,10 +503,14 @@ export function chartStateHref(overrides: Record<string, string>): string {
   const { origin, pathname, hash, search } = window.location;
   const merged = new URLSearchParams(search);
   for (const key of URL_STATE_KEYS) merged.delete(key);
-  const staleRunKeys = [...merged.keys()].filter((key) => UNOFFICIAL_RUN_PARAM_RE.test(key));
+  const staleRunKeys = [...merged.keys()].filter((key) => isUnofficialRunParam(key));
   for (const key of staleRunKeys) merged.delete(key);
   for (const [key, value] of collectTabParams()) merged.set(key, value);
-  for (const [key, value] of Object.entries(overrides)) merged.set(key, value);
+  // An empty override drops the key, as an empty URL-state value does.
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value) merged.set(key, value);
+    else merged.delete(key);
+  }
   const query = merged.toString();
   return `${origin}${pathname}${query ? `?${query}` : ''}${hash}`;
 }

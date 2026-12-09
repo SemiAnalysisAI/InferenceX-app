@@ -140,7 +140,7 @@ describe('image age p90', () => {
         { ...row, model: 'qwen3.5', benchmark_type: 'agentic_traces', isl: null, osl: null },
         { ...filters, sequence: 'agentic-traces' },
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(matchesImageFilters({ ...row, model: 'brand-new-model' }, filters)).toBe(true);
   });
 });

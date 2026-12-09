@@ -232,7 +232,7 @@ describe.each([
       }),
     );
     expect(text(html)).toContain('Multi-node aggregate · 8 chips · conc 10,888');
-    expect(text(html)).toContain('DCP 4 ·');
+    expect(text(html)).toContain('DCP 4');
     expect(html).not.toContain('>TP8<');
   });
 });
@@ -302,7 +302,7 @@ describe('reader-facing fields', () => {
       'Prefill 23 DWDP17PP7/DCP11/PCP13 19',
       'Decode 47 EP31PP37/DCP41/PCP43 2',
       'Prefill TP 3 · EP 5 · DPA on · PP 7 · DCP 11 · PCP 13 · DWDP 17',
-      'Decode TP 29 · EP 31 · DPA off · PP 37 · DCP 41 · PCP 43',
+      'Decode TP 29 · EP 31 · PP 37 · DCP 41 · PCP 43',
       'Offload Type: DRAM',
       'KV Transfer Engine: NIXL',
       'Router: sgl-router 0.3.1',
@@ -325,7 +325,7 @@ describe('reader-facing fields', () => {
     zh: [
       '多节点分离式 · 70 芯片 · 并发 10,888',
       '预填充 TP 3 · EP 5 · DPA 开启 · PP 7 · DCP 11 · PCP 13 · DWDP 17',
-      '解码 TP 29 · EP 31 · DPA 关闭 · PP 37 · DCP 41 · PCP 43',
+      '解码 TP 29 · EP 31 · PP 37 · DCP 41 · PCP 43',
       '外部 Cache 命中率： 12.3%',
       '芯片实测功耗 平均 812 W · P75 830 W · P90 845 W · 预填充 700 W · 解码 900 W',
       '实测能耗 0.51 J/输出 token · 0.12 J/总 token · 0.4 J/输入 token · 1234 J/请求 · 预填充 0.3 J/输入 token · 解码 0.6 J/输出 token',
@@ -371,7 +371,7 @@ describe('reader-facing fields', () => {
 
   it('shows every recorded aggregate width and omits unrecorded ones', () => {
     expect(aggregate({})).toContain(
-      'TP 8 · EP 8 · DP 2 · DPA on · PP 1 · DCP 4 · PCP 2 · DWDP 4 · Workers 2',
+      'TP 8 · EP 8 · DP 2 · DPA on · DCP 4 · PCP 2 · DWDP 4 · Workers 2',
     );
     expect(
       aggregate({
@@ -386,6 +386,6 @@ describe('reader-facing fields', () => {
         decode_pcp_size: undefined,
         prefill_dwdp_size: undefined,
       }),
-    ).toContain('10,888TP 8 · DWDP 1 ');
+    ).toContain('10,888TP 8 ');
   });
 });

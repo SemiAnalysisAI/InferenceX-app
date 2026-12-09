@@ -20,10 +20,18 @@ import { snapTo } from './widget-hash';
  * The hero, the load strip and the worked example all draw from this one shape.
  */
 
-export const LADDER_HARDWARE = ['b200', 'gb200', 'mi355x'] as const satisfies readonly (
-  | SystemPowerHardware
-  | RackPowerHardware
-)[];
+/** Every chip the power model port covers: HGX, NVL72, then AMD, oldest first. */
+export const LADDER_HARDWARE = [
+  'h100',
+  'h200',
+  'b200',
+  'b300',
+  'gb200',
+  'gb300',
+  'mi300x',
+  'mi325x',
+  'mi355x',
+] as const satisfies readonly (SystemPowerHardware | RackPowerHardware)[];
 export type LadderHardware = (typeof LADDER_HARDWARE)[number];
 export const DEFAULT_LADDER_HARDWARE: LadderHardware = 'b200';
 
@@ -57,7 +65,7 @@ export interface Ladder {
   gpuWatts: number;
   /** GPU first, then the rest of its board, then the other modeled parts by size. */
   segments: LadderSegment[];
-  /** NVL72's Bianca board: two GPUs with one Grace CPU and its LPDDR5X. */
+  /** The NVL72 Bianca board: two GPUs with one Grace CPU and its LPDDR5X. */
   board: LadderBoard | null;
   itWatts: number;
   facilityWatts: number;

@@ -7,8 +7,12 @@ import { isMonochromeLogo } from '@/lib/catalog/model-logos';
 import { cn } from '@/lib/shared/utils';
 
 export function ModelLogo({ model, className }: { model: Model; className?: string }) {
+  return <LogoImage logo={getModelLogo(model)} className={className} />;
+}
+
+/** A file under `/logos`; draws nothing when there is none or it fails to load. */
+export function LogoImage({ logo, className }: { logo: string | null; className?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const logo = getModelLogo(model);
 
   if (!logo || failedSrc === logo) return null;
 
