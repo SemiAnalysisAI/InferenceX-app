@@ -23,8 +23,8 @@ export type Locale = 'en' | 'zh';
 export type Dimension = 'overworld' | 'nether' | 'end';
 
 export const DIMENSIONS: readonly Dimension[] = ['overworld', 'nether', 'end'];
-export const DIMENSION_KEY = 'minecraft-dimension';
-export const ADVANCEMENTS_KEY = 'minecraft-advancements';
+const DIMENSION_KEY = 'minecraft-dimension';
+const ADVANCEMENTS_KEY = 'minecraft-advancements';
 export const ADVANCEMENT_EVENT = 'minecraft-advancement';
 export const DIMENSION_EVENT = 'minecraft-dimension-change';
 const GRANT_EVENT = 'minecraft-grant';
@@ -43,7 +43,7 @@ interface Advancement {
   zh: [title: string, description: string];
 }
 
-export const ADVANCEMENTS = {
+const ADVANCEMENTS = {
   place: {
     icon: 'grass-side',
     en: ['Minecraft', 'Load a chart and watch it get placed'],
@@ -115,7 +115,7 @@ export const ADVANCEMENTS = {
   },
 } satisfies Record<string, Advancement>;
 
-export type AdvancementId = keyof typeof ADVANCEMENTS;
+type AdvancementId = keyof typeof ADVANCEMENTS;
 export const ADVANCEMENT_COUNT = Object.keys(ADVANCEMENTS).length;
 
 const HEAD = {
@@ -246,7 +246,7 @@ export const LINE_INDEX = [
   'steve',
   'jockey',
 ] as const satisfies readonly LineId[];
-export const LINES_HEARD_KEY = 'minecraft-lines';
+const LINES_HEARD_KEY = 'minecraft-lines';
 export const LINES_EVENT = 'minecraft-lines-heard';
 const CHAIN_KEY = 'minecraft-herobrine';
 

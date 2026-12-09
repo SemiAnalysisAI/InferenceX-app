@@ -65,7 +65,7 @@ const SMALL_SCALE = 0.8;
 /** Beyond this many points per frame the dishes drop their fine detail. */
 const DETAIL_LIMIT = 1600;
 
-export interface ChickenChartCallbacks {
+interface ChickenChartCallbacks {
   /** Localised label for the Nth tooltip a chart shows ("ORDER 12"). */
   orderLabel?: (n: number) => string;
   /** Localised wording for the menu key in the legend and the receipt frame on the PNG export. */

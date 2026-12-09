@@ -304,10 +304,6 @@ export function unlockOcAudio(): boolean {
   return true;
 }
 
-export function ocAudioReady(): boolean {
-  return context !== null && context.state !== 'closed';
-}
-
 function noise(ctx: AudioContext): AudioBuffer {
   if (noiseBuffer) return noiseBuffer;
   const length = ctx.sampleRate;
@@ -615,10 +611,6 @@ export function stopOcMusic() {
   musicOn = false;
   window.clearInterval(schedulerTimer);
   schedulerTimer = undefined;
-}
-
-export function ocMusicPlaying(): boolean {
-  return musicOn;
 }
 
 /** Tears everything down: timers, the music scheduler and the audio context. */

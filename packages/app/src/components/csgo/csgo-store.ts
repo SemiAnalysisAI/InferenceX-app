@@ -9,7 +9,7 @@ const SOUND_KEY = 'csgo-sound';
 const MUSIC_KEY = 'csgo-music';
 const SAVE_KEY = 'csgo-ops-save';
 
-export interface CsgoSave {
+interface CsgoSave {
   xp: number;
   medals: Record<string, number>;
   unlocked: string[];
@@ -35,7 +35,7 @@ export function readFlag(key: string, fallback = true): boolean {
   return value === null ? fallback : value !== 'false';
 }
 
-export function writeFlag(key: string, on: boolean) {
+function writeFlag(key: string, on: boolean) {
   window.localStorage.setItem(key, String(on));
   window.dispatchEvent(new CustomEvent(CSGO_AUDIO_EVENT));
 }
@@ -81,7 +81,7 @@ export function readSave(): CsgoSave {
   }
 }
 
-export function writeSave(save: CsgoSave) {
+function writeSave(save: CsgoSave) {
   window.localStorage.setItem(SAVE_KEY, JSON.stringify(save));
   window.dispatchEvent(new CustomEvent(CSGO_SAVE_EVENT));
 }
@@ -103,7 +103,7 @@ export function mergeSave(patch: Partial<CsgoSave> & { medal?: { id: string; tie
   return next;
 }
 
-export interface CsgoRank {
+interface CsgoRank {
   en: string;
   zh: string;
   stars: number;
@@ -135,7 +135,7 @@ export function prefersReducedMotion(): boolean {
 /** The match on the strip: rounds won this visit by each side, kept in memory and read by the banner. */
 export const CSGO_SCORE_EVENT = 'csgo-score';
 
-export interface CsgoScore {
+interface CsgoScore {
   ct: number;
   t: number;
   round: number;

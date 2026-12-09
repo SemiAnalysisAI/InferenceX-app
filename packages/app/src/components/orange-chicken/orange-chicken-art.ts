@@ -15,9 +15,9 @@ export interface ArtStroke {
 }
 
 export const INK = '#4a1e0a';
-export const GLAZE = '#e8731a';
-export const GLAZE_DEEP = '#b9400c';
-export const SESAME = '#fff1c4';
+const GLAZE = '#e8731a';
+const GLAZE_DEEP = '#b9400c';
+const SESAME = '#fff1c4';
 export const LACQUER = '#a82a14';
 export const JADE = '#2f7d4f';
 export const GOLD = '#f6b93b';
@@ -165,7 +165,7 @@ export const STEAM: string[] = [
 ];
 
 /** Standalone SVG of one item, for the banner, the game and the journal. */
-export function foodSvg(food: Food, size = 32): string {
+function foodSvg(food: Food, size = 32): string {
   const parts = FOODS[food]
     .map((s) => {
       const fill = s.fill ?? 'none';
@@ -190,7 +190,7 @@ export const STEAMER_PATTERN = {
 };
 
 /** Pei Pei the panda as a standalone drawing (original art), for the blind-box shelf. */
-export const PEI_PEI_SVG =
+const PEI_PEI_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 124" width="64" height="80">' +
   '<g stroke="#4a1e0a" stroke-width="2.6" stroke-linejoin="round">' +
   '<ellipse cx="34" cy="108" rx="12" ry="9" fill="#2b1f1a"/><ellipse cx="66" cy="108" rx="12" ry="9" fill="#2b1f1a"/>' +

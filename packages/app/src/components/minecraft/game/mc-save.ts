@@ -15,7 +15,7 @@ import { World } from './mc-world';
 
 const LIST_KEY = 'inferencex-minecraft-worlds';
 const WORLD_PREFIX = 'inferencex-minecraft-world-';
-export const SAVE_VERSION = 2;
+const SAVE_VERSION = 2;
 
 export interface WorldMeta {
   id: string;
@@ -46,7 +46,7 @@ interface SavedItem {
   age: number;
 }
 
-export interface SavedDimension {
+interface SavedDimension {
   edits: Record<string, string>;
   furnaces: Record<string, Furnace>;
   chests: Record<string, (Stack | null)[]>;
@@ -55,7 +55,7 @@ export interface SavedDimension {
   animalChunks: number[];
 }
 
-export interface SaveData extends SavedDimension {
+interface SaveData extends SavedDimension {
   version: number;
   meta: WorldMeta;
   time: number;
@@ -114,7 +114,7 @@ function fromBase64(text: string) {
   return out;
 }
 
-export function encodeEdits(edits: Map<number, number>) {
+function encodeEdits(edits: Map<number, number>) {
   const bytes = new Uint8Array(edits.size * 4);
   let o = 0;
   for (const [index, v] of edits) {
@@ -126,7 +126,7 @@ export function encodeEdits(edits: Map<number, number>) {
   return toBase64(bytes);
 }
 
-export function decodeEdits(text: string) {
+function decodeEdits(text: string) {
   const bytes = fromBase64(text);
   const map = new Map<number, number>();
   for (let o = 0; o + 3 < bytes.length; o += 4)

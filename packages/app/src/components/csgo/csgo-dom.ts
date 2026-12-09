@@ -5,7 +5,7 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type Attrs = Record<string, string | number>;
+type Attrs = Record<string, string | number>;
 export type Piece = Node | string;
 export type Kid = Node | string | null | false | undefined;
 

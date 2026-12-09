@@ -41,7 +41,7 @@ function datumOf(seat: Seat): Datum {
 
 /* ---------- armor from p99 against median TTFT ---------- */
 
-export type ArmorTier = 'full' | 'kevlar' | 'none';
+type ArmorTier = 'full' | 'kevlar' | 'none';
 
 export interface Armor {
   tier: ArmorTier;
@@ -57,7 +57,7 @@ export function armorOf(seat: Seat): Armor | null {
   return { tier: ratio <= 2 ? 'full' : ratio <= 4 ? 'kevlar' : 'none', ratio };
 }
 
-export function armorWord(tier: ArmorTier): string {
+function armorWord(tier: ArmorTier): string {
   if (zh()) return tier === 'full' ? '护甲加头盔' : tier === 'kevlar' ? '护甲' : '无护甲';
   return tier === 'full' ? 'KEVLAR + HELMET' : tier === 'kevlar' ? 'KEVLAR' : 'NO ARMOR';
 }
@@ -138,10 +138,6 @@ export function watchStatistic(seats: Seat[]) {
       : `[${armorWord(armor.tier)}] ${name} p99 TTFT ${x}x median`,
   );
   if (armor.tier === 'full') playClip('click');
-}
-
-export function resetStatistic() {
-  lastStat = '';
 }
 
 /* ---------- shared drawing ---------- */

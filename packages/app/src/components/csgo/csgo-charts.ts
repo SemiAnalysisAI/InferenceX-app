@@ -694,11 +694,15 @@ function placeJump() {
   }
   fig.dataset.settled = '0';
   placeAt(0);
+  // A redraw over the last frame leaves the figure hidden: keep seating it (about 2 s at most) until it
+  // stands on a line, and only then hand it to the cast as settled.
+  let landTries = 0;
   const tick = (now: number) => {
     if (!fig.isConnected) return;
     const t = Math.min(1, (now - started) / duration);
     placeAt(t);
-    if (t < 1) window.requestAnimationFrame(tick);
+    const unseated = fig.style.visibility === 'hidden' && fig.dataset.eco !== '1';
+    if (t < 1 || (unseated && landTries++ < 120)) window.requestAnimationFrame(tick);
     else fig.dataset.settled = '1';
   };
   window.requestAnimationFrame(tick);
