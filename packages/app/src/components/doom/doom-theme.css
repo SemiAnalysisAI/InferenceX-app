@@ -206,7 +206,7 @@ html.doom[data-doom-mounted]
     max-width: 100%;
     padding-inline: 10px;
   }
-  html.doom:not([id$='-export'] *) [data-testid='result-context'] {
+  html.doom [data-testid='result-context']:not([id$='-export'] *) {
     font-size: 11.2px;
   }
 }

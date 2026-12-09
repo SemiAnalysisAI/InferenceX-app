@@ -259,7 +259,8 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
           animate();
           show('orders');
         }, 230);
-      else if (el.closest('.dot-hit-area,.dot-group,canvas.canvas-point-surface'))
+      // Only a real pin plays John; the synthetic click from "Pin the peak sample" keeps the Mars slip.
+      else if (e.isTrusted && el.closest('.dot-hit-area,.dot-group,canvas.canvas-point-surface'))
         after(() => show('john'), 340);
       else if (el.closest('[data-testid="export-png-button"]')) show('print');
       else if (
