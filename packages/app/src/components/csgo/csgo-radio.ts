@@ -106,12 +106,6 @@ export const CSGO_MAPS = [
   },
 ] as const;
 
-export function lineText(id: string, locale: string): string {
-  const row = CSGO_LINES.find((line) => line.id === id);
-  if (!row) return '';
-  return locale === 'zh' ? row.zh : row.en;
-}
-
 function axisText(selector: string): string {
   return document.querySelector(selector)?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
 }

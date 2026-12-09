@@ -311,7 +311,9 @@ export function stopCsgoAudio() {
   loopOn = false;
   if (loopEl) {
     loopEl.pause();
-    loopEl.src = '';
+    // An empty src resolves to the page URL and fetches it. Dropping the attribute unloads the file.
+    loopEl.removeAttribute('src');
+    loopEl.load();
     loopEl = null;
   }
   window.clearTimeout(contextTimer);
