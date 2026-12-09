@@ -1,11 +1,11 @@
 /**
  * The chart cast: Minecraft mobs that live on the plot and read the data. The chart is The End.
  *
- * - Ender Dragon: the highest points stand on obsidian pillars with End crystals (behind the
- *   data); the dragon perches on the highest point, circles that point now and
- *   then, and swoops along the leading line trailing dragon's breath on a model change. A boss
- *   bar on the card's top edge is the leader's value as a share of the y-axis height. Hovering a
- *   pillar's point beams its crystal to the dragon; clicking it pops the crystal.
+ * - Ender Dragon. The best runs, ranked in the stock chart's own direction, stand on obsidian
+ *   pillars with End crystals behind the data. The dragon perches on the best run, circles it now
+ *   and then, and swoops along the leading line trailing dragon's breath on a model change. A boss
+ *   bar above the plot fills toward the leader's place on the y-axis. Hovering a pillar's point
+ *   beams its crystal to the dragon, and clicking it pops the crystal.
  * - Steve walks the leading line, Alex the second: they stand on the line between markers and
  *   step block by block. A hovered point near them is mined (pickaxe swing); a click places a
  *   block beside it.
@@ -14,11 +14,12 @@
  * - Ambient: a pig, sheep or chicken grazes on the x-axis between ticks (zombie at night, in the
  *   dark palette); a villager trades from a plotted marker when the y metric is a cost one.
  *
- * Every element is pointer-events: none and carries data-chart-cast. Positions are read from the
+ * Every element ignores the pointer. Positions are read from the
  * chart's own point layer (scatterPoints), rendered SVG paths and axis domains;
  * travel is transform and opacity only, in block steps. Reduced motion keeps the still poses.
  * The returned cleanup removes every node, listener and timer.
  */
+import { readStockGoals, type StockGoals } from '@/components/effects/chart-goals';
 import type { InferenceData } from '@/components/inference/types';
 import { scatterSeriesKey } from '@/components/inference/utils/point-identity';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
@@ -31,15 +32,18 @@ import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-point
 import { formatPerfRatio } from '@/lib/d3-chart/layers/perf-ruler';
 import { isChartZoomed } from '@/lib/d3-chart/zoom-state';
 import { getDisplayLabel } from '@/lib/shared/utils';
-import {
-  captureLeaderArtContext,
-  clearChartArtProof,
-  clearLeaderArtProof,
-  markPaintedArt,
-  markPropArt,
-  type PaintLifetime,
-} from './minecraft-art-paint';
 import { afterFrame, watchFlightLabels } from './minecraft-flight-labels';
+import {
+  bestOnScreen,
+  bestOnScreenFirst,
+  type Goals,
+  rankSeriesLines,
+  redstoneSignal,
+  runLabel,
+  shareTowardBest,
+  TOPMOST,
+  worstOnScreen,
+} from './minecraft-ranking';
 
 const CANVAS_POINT_LAYER_SELECTOR = '.canvas-point-layer';
 
@@ -147,6 +151,7 @@ interface Pt {
   opacity: number;
   key: string;
   hw: string;
+  precision: string | undefined;
   series: string;
   date: string;
   value: number | undefined;
@@ -281,12 +286,6 @@ interface Actor {
   motion?: Animation;
 }
 
-interface DragonProofHover {
-  pending: () => boolean;
-  start: (until: number) => void;
-  end: () => void;
-}
-
 const T = {
   boss: { en: 'Ender Dragon', zh: '末影龙' },
   crystals: { en: 'Crystals: ', zh: '水晶：' },
@@ -359,7 +358,6 @@ function encounterPlate(
     const number = document.createElement('span');
     number.className = 'mc-encounter-value';
     number.textContent = value;
-    number.dataset.mcValue = value;
     const suffix = document.createElement('span');
     suffix.className = 'mc-encounter-unit';
     suffix.textContent = ` ${unit}`;
@@ -374,7 +372,7 @@ function inPlot(q: XY, plot: Rect) {
   return q.x >= plot.l - 1 && q.x <= plot.r + 1 && q.y >= plot.t - 1 && q.y <= plot.b + 1;
 }
 
-export function plotRect(svg: SVGSVGElement): Rect | null {
+function plotRect(svg: SVGSVGElement): Rect | null {
   const x = svg.querySelector('.x-axis .domain')?.getBoundingClientRect();
   const y = svg.querySelector('.y-axis .domain')?.getBoundingClientRect();
   if (x && y && x.width > 40 && y.height > 40)
@@ -415,6 +413,7 @@ function readPoints(svg: SVGSVGElement, includeDimmed = false): Pt[] {
         opacity: p.opacity,
         key: p.key,
         hw,
+        precision: d?.precision,
         series: d?.precision
           ? scatterSeriesKey({
               hwKey: hw,
@@ -565,7 +564,6 @@ function advanceCueChannel(channel: CueChannel) {
 }
 
 const PERCH_FLIGHT_MS = 1050;
-const PERCH_PROOF_HOVER_MS = 1500;
 const PERCH_CAPTION_MS = 1800;
 const END_DEFEAT_MS = 2500;
 const isBossCaption = (id: string) => id === 'wither' || id === 'egg';
@@ -587,37 +585,92 @@ export function mountChartCast(input: ChartCastHooks): ChartCast {
   let disposed = false;
   let playingCat = false;
 
+  // Idle life (walking, circling, hopping) ticks once a second, and only while a cast card is on
+  // screen in a visible tab. Each stage follows its chart through its own observers.
+  const visibleCards = new Set<Element>();
+  let idle: number | undefined;
+  const syncIdle = () => {
+    const run =
+      !disposed &&
+      !document.hidden &&
+      [...stages.values()].some((stage) => visibleCards.has(stage.card));
+    if (run && idle === undefined)
+      idle = window.setInterval(() => {
+        for (const stage of stages.values()) if (visibleCards.has(stage.card)) stage.tick();
+      }, 1000);
+    else if (!run && idle !== undefined) {
+      window.clearInterval(idle);
+      idle = undefined;
+    }
+  };
+  const visibility = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries)
+      if (isIntersecting) visibleCards.add(target);
+      else visibleCards.delete(target);
+    syncIdle();
+  });
+  const dropStage = (svg: SVGSVGElement, stage: Stage) => {
+    stage.dispose();
+    stages.delete(svg);
+    if (![...stages.values()].some((other) => other.card === stage.card)) {
+      visibility.unobserve(stage.card);
+      visibleCards.delete(stage.card);
+    }
+  };
+
   const scan = () => {
     if (disposed || document.hidden) return;
     const svgs = [...document.querySelectorAll<SVGSVGElement>(CHART_SELECTOR)].filter(
       (svg) => !svg.closest("[id$='-export']"),
     );
     for (const [svg, stage] of stages)
-      if (!svg.isConnected || !svgs.includes(svg)) {
-        stage.dispose();
-        stages.delete(svg);
-      }
+      if (!svg.isConnected || !svgs.includes(svg)) dropStage(svg, stage);
     svgs.forEach((svg, index) => {
-      let stage = stages.get(svg);
-      if (!stage) {
-        const card = svg.closest<HTMLElement>("[data-slot='card']");
-        if (!card) return;
-        stage = new Stage(svg, card, index === 0, hooks, cueChannel);
-        stages.set(svg, stage);
-      }
+      if (stages.has(svg)) return;
+      const card = svg.closest<HTMLElement>("[data-slot='card']");
+      if (!card) return;
+      const stage = new Stage(svg, card, index === 0, hooks, cueChannel);
+      stages.set(svg, stage);
+      visibility.observe(card);
       stage.tick();
     });
+    syncIdle();
   };
-  let interval: number | undefined;
+  // Charts mount and unmount with routes and data. Look again only when a chart SVG comes or goes.
+  let scanFrame = 0;
+  const scheduleScan = () => {
+    if (!scanFrame && !disposed)
+      scanFrame = requestAnimationFrame(() => {
+        scanFrame = 0;
+        scan();
+      });
+  };
+  const chartSvg = "svg[data-testid='d3-chart-svg']";
+  const charts = new MutationObserver((records) => {
+    for (const { addedNodes, removedNodes } of records)
+      for (const nodes of [addedNodes, removedNodes])
+        for (const node of nodes)
+          if (node instanceof Element && (node.matches(chartSvg) || node.querySelector(chartSvg))) {
+            scheduleScan();
+            return;
+          }
+  });
+  charts.observe(document.body, { childList: true, subtree: true });
   const first = window.setTimeout(scan, 300);
-  const onVisible = () => {
-    window.clearInterval(interval);
-    if (!document.hidden) {
-      scan();
-      interval = window.setInterval(scan, 1000);
-    }
+  // Scrolling and window resizes move client coordinates without touching the chart. Mark the
+  // geometry stale so the next idle tick reads it again, instead of reading it every second.
+  const onMoved = () => {
+    for (const stage of stages.values()) stage.stale = true;
   };
-  if (!document.hidden) interval = window.setInterval(scan, 1000);
+  window.addEventListener('scroll', onMoved, { capture: true, passive: true });
+  window.addEventListener('resize', onMoved, { passive: true });
+  const onVisible = () => {
+    if (!document.hidden) {
+      onMoved();
+      scan();
+    }
+    syncIdle();
+  };
   document.addEventListener('visibilitychange', onVisible);
 
   const api = () => {
@@ -675,8 +728,14 @@ export function mountChartCast(input: ChartCastHooks): ChartCast {
   return Object.assign(
     () => {
       disposed = true;
-      window.clearInterval(interval);
+      syncIdle();
+      charts.disconnect();
+      visibility.disconnect();
+      visibleCards.clear();
+      cancelAnimationFrame(scanFrame);
       window.clearTimeout(first);
+      window.removeEventListener('scroll', onMoved, true);
+      window.removeEventListener('resize', onMoved);
       document.removeEventListener('visibilitychange', onVisible);
       document.removeEventListener('click', onChartOption, true);
       document.removeEventListener('keydown', onChartOption, true);
@@ -726,6 +785,10 @@ class Stage {
   sig = '';
   plot: Rect | null = null;
   pts: Pt[] = [];
+  /** The stock chart's goals, read on every geometry sync. Null when the page has none. */
+  goals: StockGoals | null = null;
+  /** Client coordinates may have moved (scroll, resize) since the last geometry sync. */
+  stale = true;
   leader: Pt[] = [];
   second: Pt[] = [];
   steveAt = 0.22;
@@ -1015,10 +1078,7 @@ class Stage {
     const reset = this.wasZoomed && !zoomed;
     const changed = zoomed !== this.wasZoomed;
     this.wasZoomed = zoomed;
-    if (changed) {
-      clearChartArtProof();
-      this.scheduleGeometry();
-    }
+    if (changed) this.scheduleGeometry();
     if (reset && !document.hidden && this.card.isConnected) {
       this.rebuild();
       this.hooks.onReset?.();
@@ -1110,12 +1170,18 @@ class Stage {
     const previousPerch = oldDragon && { x: oldDragon.x, y: oldDragon.y };
     // Legend hover dims points to 15%, but they still belong to the same reading.
     // Keep the original cast's high-opacity anchors separate from caption validity.
+    this.goals = readStockGoals();
     this.cuePoints = readPoints(this.svg, true).filter((q) => inPlot(q, plot));
     const pts = this.cuePoints.filter((q) => q.opacity > 0.5);
-    const top = pts.reduce<Pt | null>((a, p) => (!a || p.y < a.y ? p : a), null);
+    const top = bestOnScreen(pts, this.placement());
+    // A new leader needs the stock direction. Without it the perch only follows the scenery.
     const leaderChanged =
-      this.main && top && prevPeak && top.series !== prevPeak.series && !this.wasZoomed;
-    if (leaderChanged) clearLeaderArtProof();
+      this.main &&
+      this.goals &&
+      top &&
+      prevPeak &&
+      top.series !== prevPeak.series &&
+      !this.wasZoomed;
     const c = this.cardRect();
     // Keep synchronous layout reads together. Actor and pillar writes later
     // in this update all use the same measured padding box.
@@ -1240,7 +1306,7 @@ class Stage {
       if (lap) {
         this.later(() => {
           if (this.leaderSequence === sequence && current())
-            this.perchSwap(previousPerch, top, sequence, current, lap.plate);
+            this.perchSwap(previousPerch, top, sequence, current);
         }, flight - PERCH_FLIGHT_MS);
       } else this.perchSwap(previousPerch, top, sequence, current);
     }
@@ -1264,7 +1330,6 @@ class Stage {
     const terrain = this.emptyTerrain ?? document.createElement('div');
     if (!this.emptyTerrain) {
       terrain.className = 'mc-empty-terrain no-export';
-      terrain.dataset.mcEmptyZoom = '';
       const sign = document.createElement('span');
       sign.textContent =
         this.hooks.locale() === 'zh' ? '这里没有测量点' : 'No measured points here';
@@ -1307,10 +1372,15 @@ class Stage {
     terrain.style.setProperty('--mc-stage-height', `${Math.max(...cast.map((a) => a.h)) + 23}px`);
   }
 
+  /** Idle life, once a second while the card is on screen. */
   tick() {
     this.ticks++;
     if (this.main) this.onZoomState();
-    if (!this.syncGeometry()) return;
+    // The observers keep the geometry current. Read it again here only after the page moved.
+    if (this.stale || !this.plot) {
+      this.stale = false;
+      if (!this.syncGeometry()) return;
+    }
     if (reduced() || this.emptyTerrain) return;
     if (this.ticks % 2 === 0) this.walk('steve');
     else this.walk('alex');
@@ -1331,7 +1401,6 @@ class Stage {
     if (!a) {
       const el = document.createElement('div');
       el.className = `mc-cast mc-cast-${name.replace(/ /, '-')}`;
-      el.dataset.chartCast = name;
       const img = document.createElement('img');
       img.src = art.src;
       img.alt = '';
@@ -1341,8 +1410,6 @@ class Stage {
       else this.layer.append(el);
       a = { name, el, img, w, h, x: 0, y: 0, moving: 0 };
       this.actors.set(name, a);
-      if (name === 'ender dragon' && this.main)
-        this.markCastArt(a, 'dragon-perch', () => !el.dataset.fly);
     }
     a.w = w;
     a.h = h;
@@ -1395,17 +1462,7 @@ class Stage {
   }
 
   series() {
-    const by = new Map<string, Pt[]>();
-    for (const p of this.pts) {
-      const key = p.series;
-      const list = by.get(key) ?? [];
-      list.push(p);
-      by.set(key, list);
-    }
-    const ranked = [...by.values()]
-      .filter((l) => l.length >= 2)
-      .map((l) => l.sort((a, b) => a.x - b.x))
-      .sort((a, b) => Math.min(...a.map((p) => p.y)) - Math.min(...b.map((p) => p.y)));
+    const ranked = rankSeriesLines(this.pts, this.placement());
     this.leader = ranked[0] ?? [];
     this.second = ranked[1] ?? [];
   }
@@ -1414,7 +1471,7 @@ class Stage {
     const p = this.plot!;
     const dark = document.documentElement.classList.contains('dark');
     const hasPoints = this.pts.length > 0;
-    const sorted = [...this.pts].sort((a, b) => a.y - b.y);
+    const sorted = [...this.pts].sort(bestOnScreenFirst(this.placement()));
     const tracks = this.walkTracks();
     const ticks = [...this.svg.querySelectorAll('.x-axis .tick')]
       .map((t) => t.getBoundingClientRect().left)
@@ -1487,8 +1544,13 @@ class Stage {
     return this.svg.querySelector('.y-axis-label')?.textContent ?? '';
   }
 
+  /** Ranking for scenery. It follows the stock goals, or puts the topmost run first without them. */
+  placement(): Goals {
+    return this.goals ?? TOPMOST;
+  }
+
   peak() {
-    return this.pts.reduce<Pt | undefined>((a, q) => (!a || q.y < a.y ? q : a), undefined);
+    return bestOnScreen(this.pts, this.placement());
   }
 
   walkTracks() {
@@ -1582,7 +1644,6 @@ class Stage {
       crystal.className = 'mc-crystal';
       crystal.src = `${CAST}end-crystal.webp`;
       crystal.alt = '';
-      crystal.dataset.mcPointKey = q.key;
       const ch = this.small ? 26 : 34;
       crystal.style.height = `${ch}px`;
       crystal.style.transform = `translate(${snap(q.x - c.x - ch * 0.6 - 10)}px, ${snap(q.y - c.y - ch - 6)}px)`;
@@ -1619,20 +1680,14 @@ class Stage {
       const clear = candidates[0] ?? { x: legend.left - d.w - 12, y };
       this.place(d, clear.x, clear.y);
     } else this.place(d, x, y);
-    if (!d.el.dataset.fly) d.el.dataset.perch = 'true';
   }
 
-  perchSwap(old: XY, top: Pt, sequence: number, current: () => boolean, plate?: HTMLDivElement) {
+  perchSwap(old: XY, top: Pt, sequence: number, current: () => boolean) {
     const d = this.actors.get('ender dragon');
     if (!d) return;
     const reading = this.measuredAxisReading(top.value);
     const landed = () => {
-      if (this.leaderSequence !== sequence) return;
-      d.el.dataset.perchSwap = '';
-      if (!current()) {
-        delete d.el.dataset.perchSwap;
-        return;
-      }
+      if (this.leaderSequence !== sequence || !current()) return;
       this.cue(
         'perch',
         `${T.perch[this.hooks.locale()]} · ${this.seriesName(top)}${reading ? ` · ${reading}` : ''}`,
@@ -1640,7 +1695,6 @@ class Stage {
         32,
         PERCH_CAPTION_MS,
       );
-      this.later(() => delete d.el.dataset.perchSwap, PERCH_CAPTION_MS);
     };
     if (reduced()) return landed();
     const from = d.el.getBoundingClientRect();
@@ -1660,25 +1714,6 @@ class Stage {
     };
     const flightFrame = ({ x, y }: XY) => ({ transform: `translate(${x}px, ${y}px)` });
     const end = flightPosition(d.x, d.y);
-    const artContext = captureLeaderArtContext();
-    let earned = false;
-    const hover: DragonProofHover | undefined = plate && {
-      pending: () =>
-        !earned &&
-        this.activeCue?.plate === plate &&
-        this.leaderSequence === sequence &&
-        artContext() &&
-        current() &&
-        this.safeDragonHover(d, end),
-      start: (until) => {
-        if (this.activeCue?.plate === plate)
-          this.activeCue.until = Math.max(this.activeCue.until, until);
-      },
-      end: () => {
-        if (this.activeCue?.plate === plate && (!earned || !artContext() || !current()))
-          this.retireCue(plate);
-      },
-    };
     this.dragonFlight(
       d,
       [
@@ -1689,58 +1724,7 @@ class Stage {
       PERCH_FLIGHT_MS,
       12,
       landed,
-      plate && {
-        caption: () => plate.isConnected,
-        onEarned: (until) => {
-          earned = true;
-          const cue = this.activeCue;
-          if (cue?.plate !== plate || this.leaderSequence !== sequence || !current()) return;
-          cue.until = Math.max(cue.until, until);
-          this.later(() => this.expireCue(plate), Math.ceil(cue.until - performance.now()));
-        },
-      },
-      hover,
     );
-  }
-
-  safeDragonHover(d: Actor, position: XY) {
-    if (document.hidden || !d.img.isConnected) return false;
-    const card = this.cardRect();
-    const p = plotRect(this.svg);
-    if (!p) return false;
-    const left = card.left + position.x;
-    const top = card.top + position.y;
-    const right = left + d.w;
-    const bottom = top + d.h;
-    const ceiling = document.querySelector('.vt-site-header')?.getBoundingClientRect().bottom ?? 0;
-    if (
-      left < card.left ||
-      right > card.right ||
-      top < Math.max(card.top, ceiling) ||
-      bottom > card.bottom
-    )
-      return false;
-    const band = innerWidth < 640 ? 32 : 24;
-    if (
-      Math.min(right, p.r, innerWidth) - Math.max(left, p.l, 0) < band ||
-      Math.min(bottom, p.b, innerHeight) - Math.max(top, p.t, 0) < band
-    )
-      return false;
-    return ![
-      ...this.card.querySelectorAll<HTMLElement>(
-        "[data-slot='tabs-list'], [data-testid='export-button'], label[for^='scatter-'], [data-testid='legend-advanced-toggle']",
-      ),
-    ].some((node) => {
-      const r = node.getBoundingClientRect();
-      return (
-        r.width > 0 &&
-        r.height > 0 &&
-        left < r.right &&
-        right > r.left &&
-        top < r.bottom &&
-        bottom > r.top
-      );
-    });
   }
 
   onControls = (event: MouseEvent) => {
@@ -1924,9 +1908,13 @@ class Stage {
     if (!plot) return;
     const points = readPoints(this.svg);
     const previous = new Map(points.map((q) => [q.key, q.y - plot.t]));
-    const leader = points
-      .filter((q) => measured(q) && inPlot(q, plot))
-      .sort((a, b) => a.y - b.y)[0];
+    const goals = readStockGoals();
+    const leader = goals
+      ? bestOnScreen(
+          points.filter((q) => measured(q) && inPlot(q, plot)),
+          goals,
+        )
+      : undefined;
     const before = pointLayout(points, plot);
     const current = () => op === this.logChange && this.svg.isConnected;
     const pig = () => {
@@ -2043,11 +2031,6 @@ class Stage {
   onLegendChange = (event: Event) => {
     const input = event.target;
     if (
-      input instanceof HTMLInputElement &&
-      input.matches('.legend-container input[type="checkbox"][id^="checkbox-"]')
-    )
-      clearChartArtProof();
-    if (
       !(input instanceof HTMLInputElement) ||
       !input.checked ||
       !input.matches('.legend-container input[type="checkbox"][id^="checkbox-"]')
@@ -2144,15 +2127,17 @@ class Stage {
     let size: [number, number];
     let reading: [string, string, string] | undefined;
     if (id === 'enderman-swap') {
+      const goals = this.goals;
+      if (!selected || !goals) return;
       const byLegend = (identity: string) =>
-        points
-          .filter((p) => identity.endsWith(`-${p.series}`) || identity.endsWith(`-${p.hw}`))
-          .sort((a, b) => byValue(b, a))[0];
-      if (!selected) return;
+        bestOnScreen(
+          points.filter((p) => identity.endsWith(`-${p.series}`) || identity.endsWith(`-${p.hw}`)),
+          goals,
+        );
       from = byLegend(selected[0]);
       to = byLegend(selected[1]);
       if (!from || !to || from.series === to.series) return;
-      title = zh ? '末影人 · 交换两条曲线的峰值' : 'Enderman · Two restored series peaks';
+      title = zh ? '末影人 · 两条恢复曲线的最佳点' : 'Enderman · Best runs of two restored series';
       sound = `${IP}audio/enderman-teleport.mp3`;
       size = [51, 77];
     } else if (id === 'bee-pollination') {
@@ -2238,13 +2223,11 @@ class Stage {
       id,
       to,
       encounterPlate(title, rows),
-      to.value,
       Math.round(size[0] * scale),
       Math.round(size[1] * scale),
     );
     if (!scene) return;
     if (from) {
-      scene.scene.dataset.fromKey = from.key;
       this.depthHalo(scene.scene, from, 'revival');
       path ??= this.encounterSegment(lineAt(from), from, to);
       if (path.length > 1) this.travelOnPlot(scene.sprite, path, 1550);
@@ -2294,7 +2277,6 @@ class Stage {
           [zh ? '最早的保留记录' : 'Oldest retained run', oldest.date.slice(0, 10), ''],
           reading(oldest),
         ]),
-        Date.parse(oldest.date),
         ...size(88, 80),
       );
       if (!scene) return;
@@ -2342,13 +2324,7 @@ class Stage {
         this.measuredAxisValue(lowest.value, unit),
         zh ? '$/百万 token' : '$/M tok',
       ];
-      const scene = this.depthScene(
-        id,
-        lowest,
-        encounterPlate(title, [cost]),
-        lowest.value,
-        ...size(50, 66),
-      );
+      const scene = this.depthScene(id, lowest, encounterPlate(title, [cost]), ...size(50, 66));
       if (!scene) return;
       const pair = pairs.find(
         ({ left, right }) => left.key === lowest.key || right.key === lowest.key,
@@ -2385,15 +2361,12 @@ class Stage {
               `${unit} ${zh ? '每' : 'per'} ${xUnit}`,
             ],
           ]),
-          slope,
           ...size(59, 58),
         );
         if (!scene) return;
-        scene.scene.dataset.secondKey = left.key;
         this.travelOnPlot(scene.sprite, path, 1250);
         const rest = (source: string) => {
           scene.sprite.src = source;
-          this.markDepthPaint(scene.sprite, id);
         };
         if (reduced()) {
           rest(`${CAST}armadillo-rest.webp`);
@@ -2418,11 +2391,9 @@ class Stage {
           id,
           left,
           encounterPlate(title, [reading(right)]),
-          right.value,
           ...size(63, 70),
         );
         if (!scene) return;
-        scene.scene.dataset.secondKey = right.key;
         this.depthHalo(scene.scene, right, 'revival');
         const start = path[0];
         const ball = this.depthMarker(scene.scene, start, 'fireball', 26);
@@ -2609,7 +2580,6 @@ class Stage {
         title,
         chartDrop && reading ? [row, reading, chartDrop] : reading ? [row, reading] : [row],
       ),
-      value,
       ...size,
       2400,
     );
@@ -2777,7 +2747,6 @@ class Stage {
     this.breathBefore = null;
     const cloud = document.createElement('div');
     cloud.className = 'mc-optimal-breath';
-    cloud.dataset.points = String(points.length);
     for (const q of points) {
       const puff = document.createElement('i');
       puff.style.translate = `${Math.round(q.x - c.x - 8)}px ${Math.round(q.y - c.y - 8)}px`;
@@ -2787,7 +2756,7 @@ class Stage {
     // Swoop down to the first and last vanished patches, then resume the current perch.
     const start = points[0];
     this.cue('breath', T.breath[this.hooks.locale()](points.length), start, -36);
-    if (/tok\s*\/\s*\$/i.test(this.axisLabel())) {
+    if (/[tT]okensPerDollar/.test(this.goals?.yKey ?? '')) {
       const worst = points
         .filter((q) => q.value !== undefined && q.value > 0)
         .sort((a, b) => a.value! - b.value!)[0];
@@ -2870,39 +2839,20 @@ class Stage {
   }
 
   runName(point: Pt) {
-    const hw = getHardwareConfig(point.hw.split('_')[0]).label;
-    return typeof point.concurrency === 'number'
-      ? `${hw} ${this.hooks.locale() === 'zh' ? '并发' : 'conc'} ${point.concurrency}`
-      : hw;
+    return runLabel(point, this.hooks.locale() === 'zh');
   }
 
   /**
    * New scenes use the same card-local decorative layer and fixed caption channel as the old ones.
-   * The viewport clamp affects only where the art fits; CSS anchors and measured values retain
-   * the exact point keys from the stock point layer.
+   * The viewport clamp affects only where the art fits.
    */
-  depthScene(
-    id: string,
-    anchor: Pt,
-    caption: HTMLElement,
-    value: number,
-    w: number,
-    h: number,
-    hold = 4200,
-  ) {
+  depthScene(id: string, anchor: Pt, caption: HTMLElement, w: number, h: number, hold = 4200) {
     if (!this.plot || !this.card.isConnected) return null;
     this.depthNodes.get(id)?.remove();
     const scene = document.createElement('div');
     scene.className = 'mc-depth-scene no-export';
     scene.dataset.mcDepth = id;
-    scene.dataset.measured = String(value);
-    scene.dataset.pointKey = anchor.key;
     const sprite = document.createElement('img');
-    if (isChartLineMoment(id)) {
-      sprite.addEventListener('load', () => {
-        if (sprite.naturalWidth && sprite.naturalHeight) sprite.dataset.spriteReady = '';
-      });
-    }
     sprite.src = encounterArt[id] ?? `${CAST}${id}.webp`;
     sprite.alt = '';
     sprite.className = 'mc-depth-sprite';
@@ -2915,41 +2865,11 @@ class Stage {
     this.layer.append(scene);
     this.depthNodes.set(id, scene);
     this.cue(id, caption, anchor, 23, hold);
-    this.markDepthPaint(sprite, id);
     this.later(() => {
       scene.remove();
       if (this.depthNodes.get(id) === scene) this.depthNodes.delete(id);
     }, hold);
     return { scene, sprite };
-  }
-
-  markDepthPaint(sprite: HTMLImageElement, id: string) {
-    const plate = this.activeCue?.plate;
-    markPaintedArt(
-      sprite,
-      id,
-      () => (this.plot ? this.encounterPlot() : null),
-      undefined,
-      undefined,
-      {
-        chart: true,
-        caption: plate?.dataset.scene === id ? () => plate.isConnected : undefined,
-      },
-    );
-  }
-
-  markCastArt(actor: Actor, id: string, current?: () => boolean, lifetime?: PaintLifetime) {
-    const plate = id === 'villager-trade' ? this.merchant : undefined;
-    markPaintedArt(actor.img, id, () => (this.plot ? this.encounterPlot() : null), 5000, current, {
-      chart: true,
-      caption:
-        id === 'creeper-fuse'
-          ? () => Boolean(current?.() || this.hooks.castBlastCaption?.())
-          : plate
-            ? () => plate.isConnected
-            : undefined,
-      ...lifetime,
-    });
   }
 
   depthMarker(scene: HTMLElement, q: XY, name: string, size: number, offset = 0) {
@@ -2994,12 +2914,10 @@ class Stage {
         zh ? '凋灵 · 最高 P99 首字延迟' : 'Wither · top three P99 TTFT',
         top.map((q) => [this.runName(q), seconds.format(q.p99!), zh ? '秒' : 's']),
       ),
-      top[0].p99!,
       this.small ? 62 : 84,
       this.small ? 72 : 98,
     );
     if (!summon) return false;
-    summon.scene.dataset.pointKeys = JSON.stringify(top.map((q) => q.key));
     for (const q of top) this.depthMarker(summon.scene, q, 'wither-skull', 26, 4);
     for (const [dx, dy] of [
       [-18, 0],
@@ -3039,11 +2957,11 @@ class Stage {
     let height: number;
     switch (id) {
       case 'iron-golem': {
-        const [lead] = [...values].sort((a, b) => b.value! - a.value!);
+        const lead = this.goals ? bestOnScreen(values, this.goals) : undefined;
         if (!lead || !pin || !hasValue(pin) || !unit) return;
         anchor = lead;
         other = pin;
-        amount = lead.value! - other.value!;
+        amount = Math.abs(lead.value! - other.value!);
         title = zh ? '铁傀儡 · 守护领先点' : 'Iron Golem · guarding the leader';
         rows = [
           [this.runName(lead), axisReading(lead.value!), unit],
@@ -3117,7 +3035,6 @@ class Stage {
           .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
         if (!oldest) return;
         anchor = oldest;
-        amount = Date.parse(oldest.date);
         title = zh ? '嗅探兽 · 挖出最早记录' : 'Sniffer · dug up the oldest run';
         rows = [[this.runName(oldest), oldest.date.slice(0, 10), '']];
         [width, height] = [94, 87];
@@ -3129,12 +3046,10 @@ class Stage {
       id,
       anchor,
       encounterPlate(title, rows),
-      amount,
       Math.round(width * small),
       Math.round(height * small),
     );
     if (!reveal) return;
-    if (other) reveal.scene.dataset.secondKey = other.key;
     const spriteCenter = () => {
       const box = reveal.sprite.getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -3276,12 +3191,10 @@ class Stage {
       encounterPlate(zh ? '狼 · 追踪帕累托前沿' : 'Wolf · Tracking the Pareto frontier', [
         [label, this.measuredAxisValue(anchor.value, unit), unit, label],
       ]),
-      anchor.value,
       width,
       height,
     );
     if (!scene) return;
-    scene.scene.dataset.hitKeys = JSON.stringify(trail.map((q) => q.key));
     const start = previous
       ? {
           x: anchor.x + (previous.x - anchor.x) * 0.35,
@@ -3350,14 +3263,10 @@ class Stage {
               zh ? '把标尺' : rulers.length === 1 ? 'ruler' : 'rulers',
             ],
           ]),
-          amount,
           46,
           46,
         );
         if (!scene) return;
-        scene.scene.dataset.rulerRatio = ratio;
-        scene.scene.dataset.rulerEndpoints = JSON.stringify(endpoints);
-        scene.scene.dataset.rulerCount = String(rulers.length);
         this.travelOnPlot(scene.sprite, [{ x: cut.x + 19, y: cut.y - 10 }, cut], 340);
         this.depthHalo(scene.scene, cut, 'revival');
         this.positionEncounterCue('ruler-shears', anchor, true);
@@ -3375,7 +3284,7 @@ class Stage {
     const points = (
       id === 'totem-revival' ? readPoints(this.svg, true).filter((q) => inPlot(q, plot)) : this.pts
     ).filter(measured);
-    const leader = [...points].sort((a, b) => a.y - b.y)[0];
+    const leader = bestOnScreen(points, this.placement());
     if (!leader) return;
     const zh = this.hooks.locale() === 'zh';
     const countText = (count: number) =>
@@ -3403,12 +3312,10 @@ class Stage {
           ],
           [zh ? '可见系列' : 'Visible series', countText(series), zh ? '组' : 'series'],
         ]),
-        count,
         61,
         60,
       );
       if (!scene) return;
-      scene.scene.dataset.seriesCount = String(series);
       this.depthMarker(scene.scene, { x: leader.x, y: leader.y }, 'allay-gift', 28);
       play(`${CAST}taking-inventory.mp3`, 0.36);
     } else if (id === 'zombie-siege') {
@@ -3423,7 +3330,6 @@ class Stage {
         encounterPlate(zh ? '僵尸围城 · 最高并发' : 'Zombie Siege · Highest concurrency', [
           [getHardwareConfig(point.hw.split('_')[0]).label, `${zh ? '并发' : 'conc'} ${count}`, ''],
         ]),
-        count,
         42,
         70,
       );
@@ -3454,7 +3360,6 @@ class Stage {
             : 'Diamonds! · Lowest hosted cost per million total tokens',
           [[this.runName(point), `$${formatHoverValue(cost, 'y_costh')}/M tok`, '']],
         ),
-        cost,
         62,
         62,
       );
@@ -3471,11 +3376,15 @@ class Stage {
         });
       play(`${IP}audio/challenge-complete.mp3`, 0.31);
     } else if (id === 'pearl-throw') {
+      if (!this.goals) return;
       const from =
         points.find((q) => q.key === this.focusKey && q.key !== leader.key) ??
-        points.filter((q) => q.key !== leader.key).sort((a, b) => b.y - a.y)[0];
+        worstOnScreen(
+          points.filter((q) => q.key !== leader.key),
+          this.goals,
+        );
       if (!from) return;
-      const gap = leader.value - from.value;
+      const gap = Math.abs(leader.value - from.value);
       const scene = this.depthScene(
         id,
         leader,
@@ -3484,12 +3393,10 @@ class Stage {
           [...reading(leader), zh ? '前沿' : 'Lead'],
           [zh ? '读数差' : 'Gap', this.measuredAxisValue(gap, unit), unit, zh ? '差距' : 'Gap'],
         ]),
-        gap,
         54,
         54,
       );
       if (!scene) return;
-      scene.scene.dataset.fromKey = from.key;
       this.depthBeam(scene.scene, from, leader, 'pearl');
       if (!reduced())
         scene.sprite.animate([{ filter: 'brightness(1.7)' }, { filter: 'brightness(1)' }], {
@@ -3539,13 +3446,11 @@ class Stage {
             ],
           ],
         ),
-        revived.length,
         ghost ? 42 : 54,
         ghost ? 70 : 59,
         ghost ? 2800 : 4200,
       );
       if (!scene) return;
-      scene.scene.dataset.beforeCount = String(before.size);
       for (const q of revived) this.depthHalo(scene.scene, q, ghost ? 'ghost' : 'revival');
       if (!ghost && innerWidth < 640) this.clearTotemNotice(scene.sprite);
       play(ghost ? `${IP}audio/cave.mp3` : `${CAST}totem-revival.mp3`, 0.33);
@@ -3570,12 +3475,10 @@ class Stage {
           ],
           zh ? '交易' : 'Trade',
         ),
-        quote,
         47,
         68,
       );
       if (!scene) return;
-      scene.scene.dataset.fromKey = earlier.key;
       this.depthBeam(scene.scene, earlier, later, 'pearl');
       this.depthMarker(
         scene.scene,
@@ -3602,7 +3505,6 @@ class Stage {
             zh ? '芯片' : anchor.chips === 1 ? 'chip' : 'chips',
           ],
         ]),
-        anchor.chips!,
         64,
         64,
       );
@@ -3612,9 +3514,9 @@ class Stage {
       this.depthHalo(scene.scene, anchor, 'ghost');
       play(`${CAST}shulker.mp3`, 0.38);
     } else {
-      // Compare against the actual displayed leader. Lower-is-better axes use
-      // the same relative distance test without reversing the text or units.
-      const best = this.peak();
+      // Compare against the stock chart's leader, in its own direction, and skip the reading
+      // when the page does not say which direction is better.
+      const best = this.goals ? this.peak() : undefined;
       const anchor = points.find((q) => q.key === best?.key && q.value > 0);
       if (!anchor) return;
       const close = points.filter((q) => Math.abs(q.value - anchor.value) <= anchor.value * 0.1);
@@ -3633,12 +3535,10 @@ class Stage {
           ],
           zh ? '末影龙息' : 'Dragon’s Breath',
         ),
-        close.length,
         46,
         55,
       );
       if (!scene) return;
-      scene.scene.dataset.hitKeys = JSON.stringify(close.map((q) => q.key));
       const dragon = this.actors.get('ender dragon')?.el.getBoundingClientRect();
       const mouth = {
         x: Math.min(
@@ -3718,19 +3618,17 @@ class Stage {
             [zh ? '差值' : 'Gap', this.measuredAxisValue(gap, unit), unit],
           ],
         ),
-        gap,
         55,
         91,
       );
       if (!scene) return;
-      scene.scene.dataset.fromKey = left.key;
       this.depthBeam(scene.scene, left, right, 'lightning');
       scene.sprite.animate([{ filter: 'brightness(1.8)' }, { filter: 'brightness(1)' }], {
         duration: reduced() ? 1 : 550,
       });
       play(`${CAST}${id}.mp3`, 0.46);
     } else if (id === 'pollen-bee') {
-      const frontier = this.leader.filter(measured);
+      const frontier = this.goals ? this.leader.filter(measured) : [];
       const first = frontier[0],
         last = frontier.at(-1);
       if (!first || !last || first.key === last.key) return;
@@ -3743,12 +3641,10 @@ class Stage {
           reading(last),
           [zh ? '前沿变化' : 'Frontier change', this.measuredAxisValue(change, unit), unit],
         ]),
-        change,
         74,
         63,
       );
       if (!swarm) return;
-      swarm.scene.dataset.fromKey = first.key;
       const flight = this.travelOnPlot(swarm.sprite, frontier, 1800);
       if (flight && flight.offsets.length > 1) {
         const { offsets, resting } = flight;
@@ -3789,7 +3685,6 @@ class Stage {
         encounterPlate(zh ? '美西螈桶 · 最低可见读数' : 'Axolotl Bucket · lowest visible reading', [
           reading(low),
         ]),
-        low.value,
         56,
         56,
       );
@@ -3822,7 +3717,6 @@ class Stage {
           reading(point),
           [zh ? '坐标轴' : 'Axis', zh ? '对数 → 线性' : 'Log → Linear', ''],
         ]),
-        point.value,
         75,
         64,
       );
@@ -3855,7 +3749,7 @@ class Stage {
         this.revealOnPlot('jukebox', reveal, Math.ceil(followThrough), deadline);
         return;
       }
-      const top = this.peak();
+      const top = this.goals ? this.peak() : undefined;
       if (!top || !Number.isFinite(top.value)) return;
       const zh = this.hooks.locale() === 'zh';
       const unit = this.measuredAxisUnit();
@@ -3864,7 +3758,6 @@ class Stage {
         'jukebox',
         top,
         encounterPlate(title, [[model, this.measuredAxisValue(top.value!, unit), unit]], title),
-        top.value!,
         61,
         61,
       );
@@ -3878,7 +3771,6 @@ class Stage {
         `disc-${disc}`,
         47,
       );
-      scene.scene.dataset.disc = disc;
       if (!reduced())
         record.animate(
           [
@@ -3953,9 +3845,14 @@ class Stage {
     const dx = landing.x > (p.l + p.r) / 2 ? -29 : 29;
     const landed = { ...landing, x: landing.x + dx };
     const unit = this.measuredAxisUnit();
-    const runner = this.pts
-      .filter((point) => point.key !== key && positive(point.value) && inPlot(point, p))
-      .sort((a, b) => a.y - b.y)[0];
+    const runner = this.goals
+      ? bestOnScreen(
+          this.pts.filter(
+            (point) => point.key !== key && positive(point.value) && inPlot(point, p),
+          ),
+          this.goals,
+        )
+      : undefined;
     const ratio = runner ? landing.value! / runner.value! : undefined;
     const drop = this.depthScene(
       'water-bucket-clutch',
@@ -3972,14 +3869,10 @@ class Stage {
             ]
           : []),
       ]),
-      fall,
       this.small ? 37 : 46,
       this.small ? 76 : 96,
     );
     if (!drop) return;
-    drop.scene.dataset.before = String(before);
-    drop.scene.dataset.after = String(after);
-    if (runner) drop.scene.dataset.runnerKey = runner.key;
     const size = this.small ? 36 : 44;
     const path = this.travelOnPlot(drop.sprite, [{ x: landed.x, y: p.t + before }, landed], 620);
     if (!path) return;
@@ -4045,7 +3938,6 @@ class Stage {
       encounterPlate(zh ? '鸡骑士 · 最快首字延迟' : 'Chicken Jockey · fastest median TTFT', [
         [this.runName(fastest), formatHoverValue(fastest.ttft!), zh ? '秒' : 's'],
       ]),
-      fastest.ttft!,
       this.small ? 48 : 63,
       this.small ? 96 : 126,
     );
@@ -4064,7 +3956,6 @@ class Stage {
     const segment =
       first <= last ? drawn.slice(first, last + 1) : drawn.slice(last, first + 1).toReversed();
     this.travelOnPlot(dash.sprite, segment.length >= 2 ? segment : approach, 1500);
-    dash.scene.dataset.pointKeys = JSON.stringify(approach.map((q) => q.key));
     (this.hooks.playPlacement ?? this.hooks.play)(`${IP}audio/chicken.mp3`, 0.48);
     this.positionEncounterCue('chicken-jockey', fastest);
   }
@@ -4072,7 +3963,10 @@ class Stage {
   summonTrader() {
     this.syncGeometry();
     const p = this.plot;
-    const [, runnerUp] = this.pts.filter((q) => Number.isFinite(q.value)).sort((a, b) => a.y - b.y);
+    const goals = this.goals;
+    const runnerUp = goals
+      ? this.pts.filter((q) => Number.isFinite(q.value)).sort(bestOnScreenFirst(goals))[1]
+      : undefined;
     if (!p || !runnerUp) return;
     const zh = this.hooks.locale() === 'zh';
     const unit = this.measuredAxisUnit();
@@ -4086,7 +3980,6 @@ class Stage {
       encounterPlate(zh ? '流浪商人 · 第二名交易' : 'Wandering Trader · runner-up offer', [
         [this.runName(runnerUp), this.measuredAxisValue(runnerUp.value!, unit), unit],
       ]),
-      runnerUp.value!,
       this.small ? 40 : 51,
       this.small ? 79 : 101,
     );
@@ -4142,7 +4035,6 @@ class Stage {
       encounterPlate(zh ? '悦灵 · 送来固定点读数' : 'Allay · pinned reading delivered', [
         [this.runName(point), this.measuredAxisValue(point.value!, unit), unit],
       ]),
-      point.value!,
       this.small ? 54 : 69,
       this.small ? 58 : 74,
     );
@@ -4227,13 +4119,10 @@ class Stage {
         [this.runName(high), seconds.format(high.ttft!), unit],
         [`${zh ? '领先于' : 'Gap to'} ${this.runName(next)}`, seconds.format(gap), unit],
       ]),
-      high.ttft!,
       this.small ? 43 : 56,
       this.small ? 78 : 102,
     );
     if (!reveal) return;
-    reveal.scene.dataset.gap = String(gap);
-    reveal.scene.dataset.secondKey = next.key;
     this.depthBeam(reveal.scene, high, next, 'warden');
     this.hooks.play(`${CAST}warden.mp3`, 0.38);
   }
@@ -4278,12 +4167,10 @@ class Stage {
           units,
         ],
       ]),
-      slope,
       this.small ? 54 : 69,
       this.small ? 62 : 79,
     );
     if (!reveal) return;
-    reveal.scene.dataset.secondKey = right.key;
     this.depthBeam(reveal.scene, left, right, 'ghast');
     const fireball = this.depthMarker(reveal.scene, left, 'fireball', 28);
     if (!reduced()) {
@@ -4315,7 +4202,6 @@ class Stage {
       encounterPlate(zh ? '太贵了！· 筛除点最高成本' : 'Too Expensive! · highest filtered cost', [
         [this.runName(point), dollars.format(price), zh ? '/ 百万 Token' : '/ M tokens'],
       ]),
-      price,
       this.small ? 44 : 58,
       this.small ? 54 : 71,
     );
@@ -4633,13 +4519,12 @@ class Stage {
     const duration = 2800;
     const x0 = line[0].x;
     const delta = Math.max(1, line.at(-1)!.x - x0);
-    for (const [index, q] of line.entries()) {
+    for (const q of line) {
       const fraction = (q.x - x0) / delta;
       this.later(
         () => {
           const rocket = document.createElement('span');
           rocket.className = 'mc-elytra-rocket';
-          rocket.dataset.rocket = String(index + 1);
           rocket.style.left = `${Math.round(q.x - c.x)}px`;
           rocket.style.top = `${Math.round(q.y - c.y - s.h / 2)}px`;
           this.layer.append(rocket);
@@ -4687,7 +4572,7 @@ class Stage {
   }
   drawBoss(peak: Pt) {
     const p = this.plot!;
-    const share = Math.max(0, Math.min(1, (p.b - peak.y) / Math.max(1, p.b - p.t)));
+    const goals = this.goals;
     if (!this.boss) {
       this.boss = document.createElement('div');
       this.boss.className = 'mc-boss-bar no-export';
@@ -4695,6 +4580,16 @@ class Stage {
       this.boss.innerHTML = '<span></span><i><b></b></i><small class="mc-crystals-left"></small>';
       this.svg.before(this.boss);
     }
+    // The bar reads the leader, so it needs the stock direction. Hide it rather than guess.
+    if (!goals) {
+      this.boss.hidden = true;
+      delete this.boss.dataset.share;
+      delete this.boss.dataset.peak;
+      delete this.boss.dataset.unit;
+      this.bossKey = '';
+      return;
+    }
+    const share = shareTowardBest(peak.y, p.t, p.b, goals);
     this.boss.style.width = `${this.cardBounds.width * (this.small ? 0.46 : 0.4)}px`;
     this.boss.querySelector('span')!.textContent = T.boss[this.hooks.locale()];
     (this.boss.querySelector('b') as HTMLElement).style.transform = `scaleX(${share.toFixed(3)})`;
@@ -4709,7 +4604,7 @@ class Stage {
     this.boss.dataset.unit = unit;
     this.crystalCount();
     // A new leader: the bar flashes white, as the game's does when the dragon is hit.
-    const key = peak.hw ? `${peak.hw}:${peak.color}` : peak.color;
+    const key = peak.series;
     if (this.bossKey && key !== this.bossKey && !this.wasZoomed) {
       this.boss.dataset.flash = 'true';
       this.later(() => delete this.boss?.dataset.flash, 1200);
@@ -4745,42 +4640,11 @@ class Stage {
     this.dragonFlight(d, frames, 5200, 32);
   }
 
-  dragonFlight(
-    d: Actor,
-    frames: Keyframe[],
-    duration: number,
-    steps: number,
-    landed?: () => void,
-    lifetime?: PaintLifetime,
-    hover?: DragonProofHover,
-  ) {
-    this.fly(d, true, lifetime);
-    const end = () => {
+  dragonFlight(d: Actor, frames: Keyframe[], duration: number, steps: number, landed?: () => void) {
+    this.fly(d, true);
+    this.animate(d, frames, duration, steps, () => {
       this.fly(d, false);
       landed?.();
-    };
-    this.animate(d, frames, duration, steps, () => {
-      if (!hover?.pending()) return end();
-      // Preserve the exact travel. On a missed frame the same decoded GIF
-      // keeps flapping at the safe end keyframe while its paint check resumes.
-      const last = frames.at(-1)!;
-      hover.start(performance.now() + PERCH_PROOF_HOVER_MS);
-      d.el.dataset.proofHover = '';
-      this.animate(d, [last, last], PERCH_PROOF_HOVER_MS, 1, () => {
-        delete d.el.dataset.proofHover;
-        hover.end();
-        end();
-      });
-      const motion = d.motion;
-      if (!motion) return;
-      motion.addEventListener('cancel', () => delete d.el.dataset.proofHover, { once: true });
-      const observe = () => {
-        if (d.motion !== motion) return;
-        if (hover.pending()) requestAnimationFrame(observe);
-        else motion.finish();
-      };
-      requestAnimationFrame(observe);
-      this.watchDragonMotion(d);
     });
     this.watchDragonMotion(d);
   }
@@ -4847,21 +4711,10 @@ class Stage {
   }
 
   /** In flight the dragon flaps (the animated sprite); at rest it sits in the perched pose. */
-  fly(d: Actor, on: boolean, lifetime?: PaintLifetime) {
+  fly(d: Actor, on: boolean) {
     d.img.src = on ? DRAGON_FLY : ART['ender dragon'].src;
-    if (on) {
-      delete d.el.dataset.perch;
-      d.el.dataset.fly = 'true';
-    } else {
-      delete d.el.dataset.fly;
-      d.el.dataset.perch = 'true';
-    }
-    this.markCastArt(
-      d,
-      on ? 'dragon-flight' : 'dragon-perch',
-      () => Boolean(d.el.dataset.fly) === on,
-      lifetime,
-    );
+    if (on) d.el.dataset.fly = 'true';
+    else delete d.el.dataset.fly;
   }
 
   // ------------------------------------------------------------ Steve and Alex
@@ -5047,14 +4900,7 @@ class Stage {
       }, 2110);
     }
     this.roostEnderman(next);
-    if (reaction || target)
-      this.markCastArt(
-        e,
-        target ? 'enderman-carry' : 'enderman-teleport',
-        () =>
-          this.endermanAt === next.key && (!target || e.el.dataset.carryingPoint === target.key),
-      );
-    this.particles(e.x + e.w / 2, e.y + e.h / 2);
+    if (reaction || target) this.particles(e.x + e.w / 2, e.y + e.h / 2);
     if (reaction)
       (this.hooks.playPlacement ?? this.hooks.play)(`${IP}audio/enderman-teleport.mp3`, 0.4);
   }
@@ -5267,7 +5113,6 @@ class Stage {
       q,
       20,
     );
-    if (changedOffer) this.markCastArt(v, 'villager-trade', () => this.tradePoint === q.key);
     this.tradeKey = key;
     this.tradePoint = q.key;
     if (changedOffer)
@@ -5334,7 +5179,6 @@ class Stage {
   crystalCount() {
     if (!this.boss) return;
     const left = this.pillars.filter((pl) => !pl.popped).length;
-    this.boss.dataset.crystals = String(left);
     this.boss.querySelector('.mc-crystals-left')!.textContent =
       `${T.crystals[this.hooks.locale()]}${left}`;
   }
@@ -5407,15 +5251,6 @@ class Stage {
     block.className = 'mc-placed';
     block.style.transform = `translate(${snap(bx - c.left)}px, ${snap(by - c.top)}px)`;
     this.layer.append(block);
-    markPropArt(
-      block,
-      'placed-stone',
-      '/decorative/minecraft/site/stone.png',
-      () => (this.plot ? this.encounterPlot() : null),
-      undefined,
-      undefined,
-      { chart: true },
-    );
     if (actual && !Object.hasOwn(s.el.dataset, 'elytra')) {
       const run = ++this.miningRun;
       s.motion?.cancel();
@@ -5428,11 +5263,6 @@ class Stage {
         () => {
           if (run !== this.miningRun || !this.placing) return;
           s.el.dataset.mining = '';
-          this.markCastArt(
-            s,
-            'steve-mining',
-            () => s.el.dataset.minePoint === actual.key && Object.hasOwn(s.el.dataset, 'mining'),
-          );
           blockSound('dig-stone1.mp3', 0.35);
           this.later(() => {
             if (run !== this.miningRun) return;
@@ -5475,11 +5305,14 @@ class Stage {
   powerRedstone(point: Pt, click = false) {
     const peak = this.peak();
     const p = this.plot;
-    if (!p || !/tok\/\$/i.test(this.axisLabel()) || point.value === undefined || !peak?.value) {
+    const signal =
+      this.goals && point.value !== undefined && peak?.value !== undefined
+        ? redstoneSignal(point.value, peak.value, this.goals)
+        : null;
+    if (!p || signal === null) {
       this.clearRedstone();
       return;
     }
-    const signal = Math.max(0, Math.min(15, Math.floor((15 * point.value) / peak.value + 1e-8)));
     const dust = this.redstone ?? document.createElement('div');
     dust.className = 'mc-redstone';
     if (!this.redstone) {
@@ -5524,7 +5357,6 @@ class Stage {
     this.eggKey = point.key;
     egg.style.left = `${Math.round(point.x - this.at.x)}px`;
     egg.style.top = `${Math.round(point.y - this.at.y)}px`;
-    egg.dataset.value = String(point.value ?? '');
   }
 
   freeEnd() {
@@ -5541,7 +5373,7 @@ class Stage {
       this.egg = egg;
       this.eggKey = peak.key;
       this.restEgg();
-      const reading = this.measuredAxisReading(peak.value);
+      const reading = this.goals ? this.measuredAxisReading(peak.value) : '';
       // The egg's readout stays up for the full defeat pose, before the queued
       // Villager trade. The crystals, XP and sounds keep their own timing.
       this.eggUntil = performance.now() + END_DEFEAT_MS;
@@ -5551,15 +5383,6 @@ class Stage {
         peak,
         6,
         END_DEFEAT_MS,
-      );
-      markPropArt(
-        egg,
-        'dragon-egg',
-        null,
-        () => (this.plot ? this.encounterPlot() : null),
-        undefined,
-        undefined,
-        { chart: true, caption: () => plate.isConnected },
       );
       this.later(() => {
         this.retireCue(plate);
@@ -5671,7 +5494,6 @@ class Stage {
     this.later(() => {
       cr.el.style.transition = 'none';
       cr.el.dataset.swell = 'true';
-      this.markCastArt(cr, 'creeper-fuse', () => Object.hasOwn(cr.el.dataset, 'swell'));
       this.hooks.play('random-fuse.mp3', 0.5);
     }, ms);
     this.later(() => {

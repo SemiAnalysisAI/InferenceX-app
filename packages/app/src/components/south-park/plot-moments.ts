@@ -1,5 +1,6 @@
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import type { ChartPaper, XY } from './cast-seats';
+import { seriesName } from './chart-ranks';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 
 /**
@@ -8,6 +9,7 @@ import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
  */
 export interface PlotRun {
   series: string;
+  /** The series' legend name (hardware with its framework). */
   hw: string;
   tput?: number;
   conc?: number;
@@ -19,8 +21,8 @@ export interface PlotRun {
   y: number;
 }
 interface Datum {
-  hw?: string;
   hwKey?: string;
+  model?: string;
   tput_per_gpu?: number;
   conc?: number;
   median_ttft?: number;
@@ -31,9 +33,9 @@ const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFi
 
 /**
  * Runs on the plot, read from the data and the legend's on/off state only: runs a legend hover has merely dimmed
- * count, runs switched off or faded never do. (`dimmed` is kept for the callers that already pass it.)
+ * count, runs switched off or faded never do.
  */
-export function plotRuns(svg: SVGSVGElement, paper: ChartPaper, _dimmed = true): PlotRun[] {
+export function plotRuns(svg: SVGSVGElement, paper: ChartPaper): PlotRun[] {
   const layer = svg.querySelector<CanvasPointLayerElement>('.canvas-point-layer');
   const list: PlotRun[] = [];
   for (const r of layer?.scatterPoints?.() ?? []) {
@@ -42,7 +44,7 @@ export function plotRuns(svg: SVGSVGElement, paper: ChartPaper, _dimmed = true):
     const series = d.hwKey ?? r.attrs['hw-key'] ?? r.key.split('|')[0] ?? '';
     list.push({
       series,
-      hw: (d.hw ?? series.split('_')[0] ?? '').toUpperCase(),
+      hw: seriesName(series, d.model),
       tput: finite(d.tput_per_gpu) ? d.tput_per_gpu : undefined,
       conc: finite(d.conc) ? d.conc : undefined,
       ttft: finite(d.median_ttft) ? d.median_ttft : undefined,
@@ -210,21 +212,7 @@ export function tailNote(say: Say, r: PlotRun, runs: number) {
   );
 }
 
-/** The series on the plot, highest first: each is ranked by the best (highest plotted) value among its live runs. */
-export function seriesRanks(runs: PlotRun[]) {
-  const top = new Map<string, PlotRun>();
-  for (const r of runs) {
-    const v = r.val ?? 0;
-    if (v <= 0) continue;
-    const t = top.get(r.series);
-    if (!t || v > (t.val ?? 0)) top.set(r.series, r);
-  }
-  return [...top.values()].toSorted(
-    (a, b) => (b.val ?? 0) - (a.val ?? 0) || a.series.localeCompare(b.series),
-  );
-}
-
-/** The series that slipped furthest from the top: the highest-placed one whose rank number grew between two readings. */
+/** The series that slipped furthest from the top: the best-placed one whose rank number grew between two readings (both from `seriesRanks`). */
 export function rankDrop(before: PlotRun[], after: PlotRun[]) {
   let pick: { run: PlotRun; from: number; to: number; total: number } | undefined;
   after.forEach((run, i) => {
@@ -246,9 +234,10 @@ export function rankDropCaption(
   );
 }
 
+/** Mr. Slave on the last of the ranked series (`seriesRanks`), each named with the plotted value of its best run. */
 export function lastPlaceCaption(say: Say, last: PlotRun, lead: PlotRun, series: number) {
   return say(
-    `Mr. Slave comes last of ${series} series: ${last.hw} tops out at ${figure(last.val!)}, ${lead.hw} reaches ${figure(lead.val!)}.`,
-    `奴隶先生排在 ${series} 条线的最后：${last.hw} 最高只到 ${figure(last.val!)}，${lead.hw} 能到 ${figure(lead.val!)}。`,
+    `Mr. Slave comes last of ${series} series: ${last.hw} at best ${figure(last.val!)}, ${lead.hw} at best ${figure(lead.val!)}.`,
+    `奴隶先生排在 ${series} 条线的最后：${last.hw} 最好只有 ${figure(last.val!)}，${lead.hw} 最好是 ${figure(lead.val!)}。`,
   );
 }

@@ -2,7 +2,8 @@ import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-point
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 import { asset } from './ghibli-prefs';
 import { selectedRun } from './ghibli-selected-runs';
-import { filmRunLabel } from './ghibli-reading-labels';
+import { filmRunLabel, yMetricKey } from './ghibli-reading-labels';
+import { chartGoals, frontierRuns } from './ghibli-goals';
 import {
   castNear,
   featureSeat,
@@ -11,7 +12,8 @@ import {
   guestRoutes,
 } from './ghibli-feature-seat';
 import { filmItinerary, itineraries, type Itinerary } from './ghibli-film-itineraries';
-import type { formatHoverValue, formatNumber } from './ghibli-panel-readings';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+import { formatNumber } from '@/lib/shared/utils';
 
 type Reading =
   | 'destination'
@@ -117,9 +119,6 @@ export class PictureJourneys {
   private readonly layer: HTMLElement;
   private readonly cue: (key: Itinerary) => void;
   private readonly replacePlate: () => void;
-  private formatReading?: typeof formatHoverValue;
-  private formatCount?: typeof formatNumber;
-  private awaitingFormatter = false;
   private readonly castOffsets = new Map<
     HTMLElement,
     { x: number; y: number; left: string; top: string }
@@ -329,33 +328,14 @@ export class PictureJourneys {
       return;
     }
     this.timer = window.setTimeout(() => this.draw(), 240);
-    // Load the pinned panel's own formatter only on a real chart journey.
-    // In particular, displayed power uses whole, grouped watts rather than
-    // the compact suffixes used for prices and throughput.
-    if (!this.formatReading || !this.formatCount) {
-      if (!this.awaitingFormatter) {
-        this.awaitingFormatter = true;
-        void import('./ghibli-panel-readings').then(
-          (printers) => {
-            this.formatReading = printers.formatHoverValue;
-            this.formatCount = printers.formatNumber;
-            if (this.kind) this.draw();
-          },
-          () => {
-            this.awaitingFormatter = false;
-          },
-        );
-      }
-      return;
-    }
     const xMetric = metric('x'),
-      yMetric = metric('y'),
-      format = this.formatReading,
-      count = this.formatCount;
+      yMetric = yMetricKey();
+    // The pinned panel's own printers, so power reads in watts as it does there.
     const panelNumber = (n: number, field: 'x' | 'y' | 'conc' | 'plain' | 'count' = 'y') =>
       field === 'count' || field === 'conc'
-        ? count(n)
-        : format(n, field === 'x' ? xMetric : field === 'y' ? yMetric : undefined);
+        ? formatNumber(n)
+        : formatHoverValue(n, field === 'x' ? xMetric : field === 'y' ? yMetric : undefined);
+    const count = formatNumber;
     const signed = (v: number) => `${v < 0 ? '−' : v > 0 ? '+' : ''}${panelNumber(Math.abs(v))}`;
     const svg = document.querySelector<SVGSVGElement>(root),
       b = svg && plotBounds(svg);
@@ -446,6 +426,8 @@ export class PictureJourneys {
           ? this.precisionRuns.difference(new Set(a.map((p) => key(p.datum)))).size
           : 0,
         panelNumber,
+        chartGoals(svg),
+        yMetric,
       );
       if (!spec) return;
       ({ stops, caption, tag } = spec);
@@ -477,20 +459,12 @@ export class PictureJourneys {
       tag = `Δ ${signed(pair[1].datum.y - pair[0].datum.y)} ${yu}`;
       caption = `${zh ? '后一站减前一站' : 'second stop minus first'} · ${panelNumber(pair[1].datum.y)} − ${panelNumber(pair[0].datum.y)} = ${signed(pair[1].datum.y - pair[0].datum.y)} ${yu}`;
     } else if (k === 'konpeito') {
-      const frontier = a
-        .filter(
-          (p) =>
-            !a.some(
-              (q) =>
-                q.datum.x >= p.datum.x &&
-                q.datum.y >= p.datum.y &&
-                (q.datum.x > p.datum.x || q.datum.y > p.datum.y),
-            ),
-        )
-        .sort((x, y) => x.datum.x - y.datum.x);
+      const goals = chartGoals(svg);
+      if (!goals) return;
+      const frontier = frontierRuns(a, goals);
       if (frontier.length === 0) return;
       stops = frontier;
-      caption = `${count(frontier.length)} ${zh ? '个东北向前沿实测点' : 'northeast frontier runs'} · ${zh ? '最后一颗糖' : 'last candy'} ${panelNumber(tail(frontier).datum.y)} ${yu}`;
+      caption = `${count(frontier.length)} ${zh ? '个帕累托前沿实测点' : 'Pareto frontier runs'} · ${zh ? '最后一颗糖' : 'last candy'} ${panelNumber(tail(frontier).datum.y)} ${yu}`;
     } else if (k === 'seaplane') {
       const line = [...a].sort((x, y) => x.datum.x - y.datum.x),
         q = tail(line);

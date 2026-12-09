@@ -65,6 +65,461 @@ html[data-inferencex-embed] .lego-foot-brick {
   line-gap-override: 0%;
 }
 
+/* ------------------------------------------------------------ stock chrome */
+
+/* Brick borders and type on the stock page. */
+.lego h1,
+.lego h2,
+.lego h3,
+.lego [data-slot='card-title'],
+.lego [data-slot='control-panel'] > legend {
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.lego body > div.grow {
+  position: relative;
+  margin: 0 clamp(6px, 1.2vw, 20px);
+  padding-block: 6px 28px;
+  border: 3px solid var(--lego-ink);
+}
+
+.lego header[data-testid='header'] {
+  border-bottom: 4px solid var(--lego-ink);
+}
+
+.lego header[data-testid='header'] [data-testid='header-brand'] img {
+  margin: 0 5px;
+}
+
+.lego header[data-testid='header'] [data-testid='inferencex-wordmark'] {
+  padding-right: 0;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.lego [data-slot='card'],
+.lego [data-slot='control-panel'],
+.lego [data-testid='unofficial-domain-notice'] > [role='note'] {
+  border: 3px solid var(--lego-ink);
+}
+
+.lego [data-slot='card'] [data-slot='card'] {
+  border-width: 2px;
+}
+
+.lego [data-slot='tabs-list'] {
+  gap: 6px;
+  padding-top: 10px;
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+.lego [data-slot='tabs-trigger'] {
+  border: 2px solid var(--lego-ink);
+  border-bottom-width: 0;
+}
+
+.lego [data-slot='tabs-trigger'][data-state='active'] {
+  padding-bottom: calc(0.5rem + 3px);
+  margin-bottom: -3px;
+}
+
+.lego .legend-container label > span:first-child > span.rounded-full {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1.5px solid var(--lego-ink);
+}
+
+.lego main [data-slot='card']:not([data-slot='card'] [data-slot='card']) {
+  margin-top: 26px;
+}
+
+.lego [data-slot='control-panel'] > legend {
+  padding: 0 10px;
+  border: 2px solid var(--lego-ink);
+}
+
+.lego
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary'],
+    [class~='bg-destructive'],
+    [class~='bg-card'],
+    [class~='border']
+  ),
+.lego [data-slot='select-chip'],
+.lego [data-slot='badge'] {
+  font-weight: 600;
+  border: 2px solid var(--lego-ink);
+}
+
+.lego [data-slot='dashboard-navigation'] > nav,
+.lego [data-slot='dashboard-navigation'] > div {
+  padding-top: 14px;
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+.lego [data-slot='dashboard-navigation'] nav {
+  gap: 6px;
+}
+
+.lego [data-slot='dashboard-navigation'] .tab-indicator {
+  display: none;
+}
+
+.lego [data-slot='dashboard-navigation'] nav a {
+  padding-inline: 14px;
+  font-weight: 600;
+  border: 2px solid var(--lego-ink);
+  border-bottom-width: 0;
+}
+
+.lego [data-slot='input'],
+.lego [data-slot='select-trigger'],
+.lego [data-slot='input-group'],
+.lego main input[type='text'],
+.lego main input[type='search'],
+.lego main input[type='number'],
+.lego main textarea {
+  border: 2px solid var(--lego-ink);
+}
+
+@media (width <= 767px) {
+  .lego body > div.grow {
+    margin-inline: 0;
+    border-inline: 0;
+  }
+
+  .lego main [data-slot='card']:not([data-slot='card'] [data-slot='card']) {
+    margin-inline: -1px;
+    border-width: 2px;
+  }
+}
+
+/* The box above the page. Home gets the tall box, every other page the compact one. */
+.lego body {
+  --lego-rail-size: 54px;
+}
+
+.lego [data-testid='lego-theme-banner'] {
+  --lego-box-size: 52px;
+  --lego-box-gap-top: 2px;
+  --lego-box-gap-bottom: 4px;
+
+  margin-block: var(--lego-box-gap-top) var(--lego-box-gap-bottom);
+}
+
+.lego [data-testid='lego-theme-banner'][data-lego-compact='false'] {
+  --lego-box-size: 131px;
+  --lego-box-gap-top: 8px;
+  --lego-box-gap-bottom: 16px;
+}
+
+.lego [data-testid='lego-theme-banner'][data-lego-compact='true'] ~ div.grow {
+  padding-top: 2px;
+}
+
+@media (640px <= width < 900px) {
+  .lego [data-testid='lego-theme-banner'][data-lego-compact='false'] {
+    --lego-box-size: 180px;
+  }
+}
+
+@media (width >= 1024px) {
+  .lego [data-testid='lego-theme-banner'][data-lego-compact='true'] {
+    --lego-box-size: 44px;
+  }
+}
+
+@media (width < 640px) {
+  .lego body {
+    --lego-rail-size: 86px;
+  }
+
+  .lego [data-testid='lego-theme-banner'][data-lego-compact='true'] {
+    --lego-box-size: 58px;
+  }
+
+  .lego [data-testid='lego-theme-banner'][data-lego-compact='false'] {
+    --lego-box-size: 174px;
+  }
+}
+
+.lego [data-testid='lego-theme-banner'] > .lego-box[data-more='false'] {
+  block-size: var(--lego-box-size);
+}
+
+.lego [data-testid='lego-theme-banner'] > .lego-box[data-more='true'] {
+  min-block-size: var(--lego-box-size);
+}
+
+@media (width >= 640px) {
+  .lego header [data-theme-toggles]:not([data-testid='mobile-menu'] *) {
+    flex: none;
+    justify-content: flex-end;
+  }
+}
+
+/* The theme's toggles get a second header row so they never crowd the stock controls.
+   Absolute placement keeps the stock DOM and Tab order intact. */
+@media (640px <= width < 1440px) {
+  .lego header[data-testid='header'] > .container > .flex {
+    position: relative;
+    box-sizing: content-box;
+    padding-bottom: 44px;
+    column-gap: clamp(8px, 1.5vw, 24px);
+  }
+
+  .lego header [data-theme-toggles]:not([data-testid='mobile-menu'] *) {
+    position: absolute;
+    inset: auto 0 0 auto;
+    block-size: 44px;
+  }
+}
+
+@media (1120px <= width < 1200px) {
+  .lego header[data-testid='header'] > .container > .flex {
+    column-gap: 6px;
+  }
+
+  .lego header[data-testid='header'] > .container > .flex > .ml-auto {
+    column-gap: 4px;
+  }
+}
+
+/* Keep the long benchmark-runs link inside its Home card without clipping
+   the copy or reducing its tap area on the narrowest phones. */
+@media (width < 360px) {
+  .lego [data-analytics-placement='landing_section'] a[href*='/actions?query='] {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    block-size: auto;
+    min-block-size: 44px;
+    padding-block: 0.5rem;
+    text-align: center;
+    white-space: normal;
+  }
+}
+
+.lego footer[data-testid='footer'] {
+  position: relative;
+  width: auto;
+  margin: 34px clamp(6px, 1.2vw, 20px) 14px;
+  padding-top: 0;
+  border: 3px solid var(--lego-ink);
+}
+
+.lego footer[data-testid='footer'] > .container {
+  position: relative;
+  border-top: 0;
+}
+
+.lego footer[data-testid='footer']::before {
+  display: block;
+  height: 18px;
+  content: '';
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+.lego footer[data-testid='footer'] > .container::before {
+  display: none;
+}
+
+.lego [data-testid='inference-chart-display'] {
+  row-gap: 6px;
+}
+
+.lego [data-testid='unofficial-domain-notice'] > [role='note'] {
+  color: #181716;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 4px 0 #181716;
+}
+
+.lego [data-testid='unofficial-domain-notice'] > [role='note'] > :is(p, a) {
+  color: #181716;
+}
+
+.lego [data-testid='unofficial-domain-notice'] > [role='note'] > a:hover {
+  color: #a80008;
+}
+
+/* On narrow screens the chart deck is its own row under the plot. */
+@media (width <= 1024px) {
+  .lego [data-testid='chart-figure'] .lego-chart-deck {
+    box-sizing: border-box;
+    block-size: 85px;
+  }
+}
+
+.lego
+  [data-testid='inference-chart-display']
+  > .motion-stale
+  > section:first-of-type
+  > [data-testid='chart-figure']::before {
+  display: block;
+  height: var(--lego-rail-size);
+  content: '';
+}
+
+.lego [data-testid='chart-figure'] > .lego-caption-rail {
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: var(--lego-rail-size);
+}
+
+@media (width < 640px) {
+  .lego [data-testid='inference-chart-display'] > section:first-child > [data-slot='card'] {
+    padding-block: 6px 4px;
+  }
+
+  .lego [data-testid='inference-chart-display'] > section:first-child > [data-slot='card'] > div,
+  .lego
+    [data-testid='inference-chart-display']
+    > section:first-child
+    > [data-slot='card']
+    > div
+    > div.grid {
+    row-gap: 7px;
+  }
+
+  .lego [data-testid='inference-chart-display'] [data-testid='inference-secondary-controls'] {
+    margin-bottom: 4px;
+  }
+}
+
+@media (width <= 639px) {
+  .lego main h1 {
+    font-size: 1.5rem;
+    line-height: 1.15;
+  }
+
+  .lego main > .gap-12 > section:first-child > h1[data-slot='heading'],
+  .lego main [data-testid='intro-section'] h2,
+  .lego main [data-testid='chart-figure'] figcaption h2 {
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  .lego main > .gap-12 > section:first-child > h1[data-slot='heading'] {
+    text-shadow: none;
+  }
+}
+
+.lego [data-slot='card'],
+.lego header[data-testid='header'] nav a[aria-current='page'] {
+  position: relative;
+}
+
+.lego div.items-center.justify-center.text-center > [data-slot='eyebrow'].tabular-nums:first-child {
+  margin-bottom: 14px;
+  padding: 2px 18px 6px;
+  font-size: 4rem;
+  line-height: 1.1;
+  border: 3px solid var(--lego-ink);
+}
+
+.lego input[type='range']:not(.powerx-range) {
+  appearance: none;
+}
+
+.lego input[type='range']:not(.powerx-range)::-webkit-slider-runnable-track {
+  box-sizing: border-box;
+  height: 8px;
+  border: 2px solid var(--lego-ink);
+}
+
+.lego input[type='range']:not(.powerx-range)::-moz-range-track,
+.lego input[type='range']:not(.powerx-range)::-moz-range-progress {
+  box-sizing: border-box;
+  height: 8px;
+  border: 2px solid var(--lego-ink);
+}
+
+.lego input[type='range']:not(.powerx-range)::-webkit-slider-thumb {
+  box-sizing: border-box;
+  appearance: none;
+  width: 22px;
+  height: 16px;
+  margin-top: -6px;
+  border: 2px solid var(--lego-ink);
+}
+
+.lego input[type='range']:not(.powerx-range)::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 16px;
+  border: 2px solid var(--lego-ink);
+}
+
+.lego
+  :is(
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [role='menu'],
+    [role='listbox']
+  ) {
+  border: 3px solid var(--lego-ink);
+}
+
+.lego main table.w-full thead th {
+  font-weight: 700;
+  border-bottom: 3px solid var(--lego-ink);
+}
+
+.lego main table.w-full tbody tr {
+  border-bottom: 2px solid rgb(24 23 22 / 0.2) !important;
+}
+
+.lego :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+  content: '';
+  flex: none;
+  display: block;
+  width: 60px;
+  height: 98px;
+  margin: -14px auto -22px;
+}
+
+.lego :is(code, kbd, samp):not(pre *) {
+  border: 1.5px solid var(--lego-ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.lego :is(code, kbd, samp):not(pre *, [class*=' p-'], [class^='p-'], [class*='px-']) {
+  padding: 0 0.3em;
+}
+
+.lego kbd:not(pre *) {
+  font-weight: 700;
+}
+
+.lego pre[class*='bg-muted'] {
+  border: 2px solid var(--lego-ink);
+}
+
+@media (max-width: 767px) {
+  .lego [data-testid='mobile-menu'] {
+    gap: 6px;
+    padding: 10px 8px 8px;
+    border: 3px solid var(--lego-ink);
+  }
+
+  .lego [data-testid='mobile-menu'] > a {
+    flex: none;
+    font-weight: 600;
+    border: 2px solid var(--lego-ink);
+  }
+
+  .lego [data-testid='mobile-menu'] [data-theme-toggles] {
+    border-top: 2px solid var(--lego-ink);
+  }
+}
+
 /* ------------------------------------------------------------------ palette */
 
 .lego {
@@ -5266,29 +5721,6 @@ html[data-inferencex-embed] .lego-foot-brick {
   pointer-events: none;
 }
 
-/* The stand-in held by ?lego_hold=loading: the stock skeleton rule paints the stripes. */
-.lego .lego-hold {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  opacity: 0.9;
-  pointer-events: none;
-}
-
-.lego .lego-hold span {
-  padding: 4px 12px;
-  font-family: var(--lego-text);
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--lego-ink);
-  background: #fff;
-  border: 2px solid var(--lego-ink);
-  border-radius: 3px;
-  box-shadow: 0 3px 0 var(--lego-ink);
-}
-
 /* The Kragle is a film still, not a figure: a framed card. */
 .lego .lego-cameo[data-who='glue'] {
   height: min(132px, 22vh);
@@ -5831,8 +6263,7 @@ html[data-inferencex-embed] .lego-foot-brick {
 }
 
 @media (forced-colors: active) {
-  .lego .lego-building::after,
-  .lego .lego-hold span {
+  .lego .lego-building::after {
     color: CanvasText;
     background: Canvas;
     border-color: CanvasText;

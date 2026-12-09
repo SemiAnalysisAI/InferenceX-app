@@ -11,6 +11,7 @@ import {
   shortHardware,
   t,
 } from './board-canvas-setpieces';
+import { betterRunFirst, bestRun, rankOf, rankRunsByY } from './board-goals';
 
 export const lastDepthPropCoords: Record<
   string,
@@ -384,7 +385,7 @@ export function computeSeriesTieReaction(
   }
 
   // Rank series leaders in the metric's better direction (#1 best series vs #2 runner-up series)
-  const lowerBetter = Boolean(s.lowerIsBetterY);
+  const lowerBetter = !s.goals.maximizeY;
   const bySeries = new Map<string, RichPoint>();
   for (const p of s.points) {
     const key = seriesIdentityName(p);
@@ -856,7 +857,7 @@ export function drawWelcomeScreenHints(
   const hx = s.highest.x - s.left;
   const hy = s.highest.y - s.top;
   const peakY = helpers.formatCompactNumber(s.highest.rawY);
-  const lowerBetter = Boolean(s.lowerIsBetterY);
+  const lowerBetter = !s.goals.maximizeY;
   const leaderPill = placePaperHint(
     compact
       ? t(
@@ -1077,17 +1078,7 @@ export function resolveTextToDiagram(
     matched = [s.knee];
   }
 
-  const bestPt = matched.reduce(
-    (best, p) =>
-      p.rawY !== undefined && best.rawY !== undefined
-        ? p.rawY > best.rawY
-          ? p
-          : best
-        : p.y < best.y
-          ? p
-          : best,
-    matched[0]!,
-  );
+  const bestPt = bestRun(matched, s.goals) ?? matched[0]!;
   const fastPt = matched.reduce((best, p) => (p.x > best.x ? p : best), matched[0]!);
   const seriesHw = shortHardware(bestPt.name || bestPt.hwKey);
 
@@ -1095,15 +1086,7 @@ export function resolveTextToDiagram(
   if (shortHardware(refLeader.name || refLeader.hwKey) === seriesHw) {
     const runnerUp = s.points
       .filter((p) => shortHardware(p.name || p.hwKey) !== seriesHw)
-      .sort((a, b) =>
-        a.rawY !== undefined && b.rawY !== undefined
-          ? s.lowerIsBetterY
-            ? a.rawY - b.rawY
-            : b.rawY - a.rawY
-          : s.lowerIsBetterY
-            ? b.y - a.y
-            : a.y - b.y,
-      )[0];
+      .sort(betterRunFirst(s.goals))[0];
     if (runnerUp) refLeader = runnerUp;
   }
 
@@ -1581,7 +1564,7 @@ export function resolveThirdCollaborator(
   fmtNum: (v: number | undefined) => string,
   hoverPt?: RichPoint,
 ): ThirdCollabComparison {
-  const lowerBetter = Boolean(s.lowerIsBetterY);
+  const lowerBetter = !s.goals.maximizeY;
   let target = pinPt ?? hoverPt;
   if (!target || (target.x === s.highest.x && target.y === s.highest.y && !pinPt && !hoverPt)) {
     const leaderHw0 = shortHardware(s.highest.name || s.highest.hwKey);
@@ -1843,7 +1826,7 @@ export function drawSystemDesignMoment(
   const runTitle = displayRunName(target);
   const pctOfPeak =
     target.rawY && s.highest.rawY && s.highest.rawY > 0 && target.rawY > 0
-      ? `${((s.lowerIsBetterY ? s.highest.rawY / target.rawY : target.rawY / s.highest.rawY) * 100).toFixed(1)}%`
+      ? `${((s.goals.maximizeY ? target.rawY / s.highest.rawY : s.highest.rawY / target.rawY) * 100).toFixed(1)}%`
       : '100.0%';
   const yBoxTxt = helpers.formatCompactNumber(target.rawY) || 'tput';
   const xBoxTxt = helpers.formatCompactNumber(target.rawX) || '';
@@ -2758,7 +2741,7 @@ export function resolveHoverLaserMoment(
   statusEn: string;
   statusZh: string;
 } {
-  const lowerBetter = Boolean(s.lowerIsBetterY);
+  const lowerBetter = !s.goals.maximizeY;
   const focus =
     hoverPt ??
     pinPt ??
@@ -3225,7 +3208,7 @@ export function findStatisticalOutlierPoint(s: SetPieceScene): {
     };
   }
   // Fallback: point with largest vertical gap against #1 leader rawY
-  const lowerBetter = Boolean(s.lowerIsBetterY);
+  const lowerBetter = !s.goals.maximizeY;
   const leaderY = s.highest.rawY ?? 1;
   let outlier = s.points[0]!;
   let maxGapPct = -1;
@@ -3399,7 +3382,7 @@ export function drawOutlierCommentMoment(
 // Moment L (NEW #6): Hand-Drawn "This is fine" Doodle on Worst Point (V)
 // ============================================================================
 export function findWorstVisiblePoint(s: SetPieceScene): RichPoint {
-  const lowerBetter = Boolean(s.lowerIsBetterY);
+  const lowerBetter = !s.goals.maximizeY;
   return s.points.reduce(
     (worst, p) =>
       p.rawY !== undefined && worst.rawY !== undefined
@@ -3433,7 +3416,7 @@ export function resolveWorstFineDoodleMoment(
   statusEn: string;
   statusZh: string;
 } {
-  const lowerBetter = Boolean(s.lowerIsBetterY);
+  const lowerBetter = !s.goals.maximizeY;
   const worst = findWorstVisiblePoint(s);
   const wY = fmtNum(worst.rawY);
   const leadY = fmtNum(s.highest.rawY);
@@ -3658,7 +3641,9 @@ function countDistinctSeries(points: RichPoint[]): number {
   return Math.max(1, keys.size);
 }
 
-function buildTopSeriesPolylines(points: RichPoint[], limit = 3): RichPoint[][] {
+function buildTopSeriesPolylines(s: SetPieceScene, limit = 3): RichPoint[][] {
+  const points = s.points;
+  const cmp = betterRunFirst(s.goals);
   const bySeries = new Map<string, RichPoint[]>();
   for (const p of points) {
     const k = seriesIdentityName(p);
@@ -3668,11 +3653,7 @@ function buildTopSeriesPolylines(points: RichPoint[], limit = 3): RichPoint[][] 
   }
   return [...bySeries.values()]
     .filter((arr) => arr.length >= 2)
-    .sort((a, b) => {
-      const maxA = Math.max(...a.map((p) => p.rawY ?? 0));
-      const maxB = Math.max(...b.map((p) => p.rawY ?? 0));
-      return maxB - maxA;
-    })
+    .sort((a, b) => cmp(bestRun(a, s.goals)!, bestRun(b, s.goals)!))
     .slice(0, limit)
     .map((arr) => [...arr].sort((a, b) => a.x - b.x));
 }
@@ -3741,7 +3722,7 @@ export function drawSloppyPresetMoment(
   void pencilImg;
 
   ctx.save();
-  const topSeries = buildTopSeriesPolylines(s.points, 3);
+  const topSeries = buildTopSeriesPolylines(s, 3);
   const strokeCol =
     preset === 'cartoonist'
       ? palette.accentAmber
@@ -3923,8 +3904,8 @@ export function resolveStrokePickerMoment(
     strokeStyle === 'dashed' ? '三角箭' : strokeStyle === 'dotted' ? '圆点箭' : '竖杠箭';
   const line1En = `⇢ Stroke [${styleEn} + ${arrowEn}] · ${nPts} pts`;
   const line1Zh = `⇢ 线型［${styleZh} + ${arrowZh}］· ${nPts} 点`;
-  const line2En = `Span X ${minX}→${maxX} · Peak Y ${peakY}`;
-  const line2Zh = `横轴跨度 ${minX}→${maxX} · 峰值 Y ${peakY}`;
+  const line2En = `Span X ${minX}→${maxX} · #1 Y ${peakY}`;
+  const line2Zh = `横轴跨度 ${minX}→${maxX} · 榜首 Y ${peakY}`;
   return {
     strokeStyle,
     nPts,
@@ -3957,7 +3938,7 @@ export function drawStrokePickerMoment(
   void trioImg;
 
   ctx.save();
-  const topSeries = buildTopSeriesPolylines(s.points, 3);
+  const topSeries = buildTopSeriesPolylines(s, 3);
   const accent = palette.accentPurple;
   ctx.strokeStyle = accent;
   ctx.fillStyle = accent;
@@ -4499,9 +4480,7 @@ export function drawEmbedSceneMoment(
 // Moment N5: Collaboration "Live" Room Link (#room=...)
 // ----------------------------------------------------------------------------
 export function resolveLiveRoomMoment(s: SetPieceScene, fmtNum: (v: number | undefined) => string) {
-  const byY = [...s.points]
-    .filter((p) => p.rawY !== undefined && Number.isFinite(p.rawY))
-    .sort((a, b) => (b.rawY ?? 0) - (a.rawY ?? 0));
+  const byY = rankRunsByY(s.points, s.goals);
   const top1 = byY[0] ?? s.highest;
   const top2 =
     byY.find((p) => shortHardware(p.name || p.hwKey) !== shortHardware(top1.name || top1.hwKey)) ??
@@ -5340,23 +5319,24 @@ export function resolvePlusCommentMoment(
   pinPt: RichPoint | undefined,
   fmtNum: (v: number | undefined) => string,
 ) {
-  const byY = [...s.points]
-    .filter((p) => p.rawY !== undefined && Number.isFinite(p.rawY))
-    .sort((a, b) => (b.rawY ?? 0) - (a.rawY ?? 0));
+  const byY = rankRunsByY(s.points, s.goals);
   const livePin =
     pinPt &&
     (s.points.find((p) => pinPt.id && p.id === pinPt.id) ??
       s.points.find((p) => p.name === pinPt.name && Math.hypot(p.x - pinPt.x, p.y - pinPt.y) < 28));
-  const focus = livePin ?? pinPt ?? byY[0] ?? s.highest;
-  const rankIdx = Math.max(1, byY.indexOf(focus) + 1 || 1);
+  // A pin that left the chart is not ranked against runs it is no longer plotted with.
+  const focus = livePin ?? byY[0] ?? s.highest;
+  const rankIdx = rankOf(byY, focus);
   const hw = shortHardware(focus.name || focus.hwKey);
   const focusY = fmtNum(focus.rawY) || '0';
   const focusX = fmtNum(focus.rawX) || '0';
-  const nPts = s.points.length;
-  const line1En = `Excalidraw+ 💬 @bench · ${hw} (#${rankIdx}/${nPts})`;
-  const line1Zh = `Excalidraw+ 批注 💬 @bench · ${hw}（#${rankIdx}/${nPts}）`;
-  const line2En = `Pinned Y ${focusY} · X ${focusX} · ✓ Resolved`;
-  const line2Zh = `锚定 Y ${focusY} · X ${focusX} · ✓ 已解决`;
+  const nPts = byY.length;
+  const rankEn = rankIdx === null ? '' : ` (#${rankIdx}/${nPts})`;
+  const rankZh = rankIdx === null ? '' : `（#${rankIdx}/${nPts}）`;
+  const line1En = `Excalidraw+ 💬 @bench · ${hw}${rankEn}`;
+  const line1Zh = `Excalidraw+ 批注 💬 @bench · ${hw}${rankZh}`;
+  const line2En = `${livePin ? 'Pinned' : 'Leader'} Y ${focusY} · X ${focusX} · ✓ Resolved`;
+  const line2Zh = `${livePin ? '锚定' : '榜首'} Y ${focusY} · X ${focusX} · ✓ 已解决`;
   return {
     focus,
     hw,
@@ -5473,9 +5453,7 @@ export function resolveHwStencilsMoment(
   s: SetPieceScene,
   fmtNum: (v: number | undefined) => string,
 ) {
-  const byY = [...s.points]
-    .filter((p) => p.rawY !== undefined && Number.isFinite(p.rawY))
-    .sort((a, b) => (b.rawY ?? 0) - (a.rawY ?? 0));
+  const byY = rankRunsByY(s.points, s.goals);
   const leaders: RichPoint[] = [];
   const seenHw = new Set<string>();
   for (const p of byY) {
@@ -5656,8 +5634,8 @@ export function resolveLaserWandMoment(
   const nPts = s.points.length;
   const line1En = `✦ Laser pointer trail · ${nFront} frontier / ${nPts} pts`;
   const line1Zh = `✦ 激光笔彗尾轨迹 · 前沿 ${nFront} 点 / 共 ${nPts} 点`;
-  const line2En = `Knee Y ${kneeY} → Peak Y ${topY}`;
-  const line2Zh = `拐点 Y ${kneeY} → 峰值 Y ${topY}`;
+  const line2En = `Knee Y ${kneeY} → #1 Y ${topY}`;
+  const line2Zh = `拐点 Y ${kneeY} → 榜首 Y ${topY}`;
   return {
     chain,
     topY,

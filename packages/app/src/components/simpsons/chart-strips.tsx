@@ -94,10 +94,6 @@ export function ChartStrips({
         const host = document.createElement('div');
         host.className = 'simpsons-chart-mount no-export';
         const display = surface.closest('[data-testid="inference-chart-display"]');
-        // Release the painted receiver when stock data is present, not when
-        // the optional, offscreen cast bundle happens to finish loading.
-        if (display instanceof HTMLElement && svg instanceof SVGSVGElement)
-          display.dataset.spReceived = 'yes';
         const controls =
           surface ===
           display?.querySelector(

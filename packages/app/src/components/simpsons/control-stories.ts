@@ -1,11 +1,12 @@
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
-import { isMetricKey, METRIC_REGISTRY } from '@/components/inference/metric-registry';
 import { formatPerfRatio } from '@/lib/d3-chart/layers/perf-ruler';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { air } from './caption-seats';
 import { dist, readPlot, type Plot, type XY } from './chart-rail';
-import { closeRails, type Measured } from './episode-routes';
+import { closeRails } from './episode-routes';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { rankRuns, type Measured } from './run-goals';
 import { seatSceneLabel } from './scene-labels';
 import { unitInTitle } from './stock-readings';
 import { ART } from './strings';
@@ -37,10 +38,10 @@ const rows = (p: Plot) =>
   );
 const metric = () =>
   document.querySelector<HTMLElement>('[data-testid="yaxis-metric-selector"]')?.dataset.value ?? '';
+/** Best run first in the stock chart's directions. Empty when the page has no ranked metric. */
 const ranked = (r: Measured[]) => {
-  const key = metric().replace(/^y_/u, '');
-  const sign = isMetricKey(key) && METRIC_REGISTRY[key].polarity === 'lower' ? 1 : -1;
-  return [...r].sort((a, b) => sign * (a.row.y - b.row.y));
+  const goals = readStockGoals();
+  return goals ? rankRuns(r, goals) : [];
 };
 const series = (q: Measured) => getDisplayLabel(getHardwareConfig(q.hw, q.row.model));
 const assets = {
@@ -86,8 +87,7 @@ export function controlStories() {
       runner = order.find((q) => q.hw !== target.hw);
     let raw = target.row.y,
       tag = stamp(raw, 'y'),
-      sentence: string,
-      previous: number | undefined;
+      sentence: string;
     if (id === 'aurora') {
       const pair = closeRails(plot, svg);
       if (!pair || Math.min(pair.a.row.y, pair.b.row.y) <= 0) return false;
@@ -119,7 +119,6 @@ export function controlStories() {
       );
     } else if (id === 'memory') {
       if (!before || before.key !== metric()) return false;
-      previous = before.y;
       raw = target.row.y - before.y;
       tag = `${raw >= 0 ? '+' : ''}${stamp(raw, 'y')}`;
       sentence = text(
@@ -143,14 +142,8 @@ export function controlStories() {
     scene.setAttribute('aria-hidden', 'true');
     Object.assign(scene.dataset, {
       story: id,
-      raw: String(raw),
       value: tag,
       hw: target.hw,
-      rawX: String(target.row.x),
-      rawY: String(target.row.y),
-      runner: runner?.hw ?? '',
-      runnerY: String(runner?.row.y ?? ''),
-      previousY: String(previous ?? ''),
       startedAt: String(performance.now()),
     });
     const { bounds: g, origin } = plot,
@@ -247,7 +240,6 @@ export function controlStories() {
     badge.textContent = tag;
     scene.append(badge);
     seatSceneLabel(svg, layer, scene, badge, g, end, plot, held);
-    scene.dataset.route = JSON.stringify(route);
     const desk = layer.parentElement?.previousElementSibling;
     const caption = document.createElement('span');
     if (desk?.matches('.sp-broadcast-runway')) {

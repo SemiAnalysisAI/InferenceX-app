@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 
@@ -70,15 +70,6 @@ export function CsgoBanner({ toast }: { toast: string }) {
   const [mapName, setMapName] = useState('Dust II');
   const [poseLock, setPoseLock] = useState(0);
   const [tPose, setTPose] = useState<'idle' | 'aim' | 'plant'>('idle');
-
-  // The space held for the banner from first paint (globals.css) is handed over to this block.
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.csgoBanner = '1';
-    return () => {
-      delete root.dataset.csgoBanner;
-    };
-  }, []);
 
   const pathRef = useRef(pathname);
   useEffect(() => {
@@ -150,10 +141,14 @@ export function CsgoBanner({ toast }: { toast: string }) {
 
   useEffect(() => {
     let tries = 0;
+    let drop = 0;
     const mark = window.setInterval(() => {
       tries += 1;
-      const text = document.body.textContent ?? '';
-      const missing = text.includes('Page Not Found') || text.includes('页面不存在');
+      // The stock 404 page's own heading, not any page that happens to quote the phrase.
+      const missing = [...document.querySelectorAll('h1')].some((h1) => {
+        const text = h1.textContent?.trim();
+        return text === 'Page Not Found' || text === '页面不存在';
+      });
       if (!missing && tries < 16) return;
       window.clearInterval(mark);
       setLost(missing);
@@ -162,11 +157,14 @@ export function CsgoBanner({ toast }: { toast: string }) {
         ['fallback', ...current.filter((item) => item !== 'fallback')].slice(0, 2),
       );
       cueCsgoLine('fallback');
-      window.setTimeout(() => {
+      drop = window.setTimeout(() => {
         setPairs((current) => current.filter((item) => item !== 'fallback'));
       }, 5500);
     }, 300);
-    return () => window.clearInterval(mark);
+    return () => {
+      window.clearInterval(mark);
+      window.clearTimeout(drop);
+    };
   }, [pathname]);
 
   useEffect(() => {
@@ -204,7 +202,6 @@ export function CsgoBanner({ toast }: { toast: string }) {
     const onLine = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
       if (!pairText(id)) return;
-      if (document.querySelector('[data-testid="csgo-round-start"]') && id !== 'go') return;
       const now = Date.now();
       if (playCalls.includes(id)) held = { id, until: now + PLAY_CALL_HOLD };
       setFound((current) => {

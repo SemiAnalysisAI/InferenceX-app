@@ -56,7 +56,7 @@ const STRINGS = {
  * `variant` changes only the test ids, so the toggles can also sit in the banner (small
  * screens) and the game dialog without duplicating the header's ids.
  */
-export default function GhibliToggles({ variant }: { variant?: 'banner' | 'game' | 'chart' } = {}) {
+export default function GhibliToggles({ variant }: { variant?: 'banner' | 'game' } = {}) {
   const suffix = variant ? `-${variant}` : '';
   const t = STRINGS[useLocale()];
   const film = useGhibliFilm();
