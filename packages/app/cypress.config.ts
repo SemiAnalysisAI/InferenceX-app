@@ -15,6 +15,8 @@ export default defineConfig({
   viewportWidth: 1280,
   viewportHeight: 720,
   defaultCommandTimeout: 6000,
+  // Merge-queue Firefox shards time out on a different test most runs; retry in CI only.
+  retries: { runMode: 2, openMode: 0 },
   e2e: {
     testIsolation: false,
     baseUrl: 'http://localhost:3000',

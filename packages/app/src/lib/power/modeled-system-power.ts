@@ -77,6 +77,14 @@ interface MeasuredWorker {
   watts: number;
 }
 
+/** The measured workers on one host, which is one chassis or one NVL72 tray. */
+interface HostWorkers {
+  gpus: number;
+  watts: number;
+  /** Set while the host has one worker, so its recorded mean is used as is. */
+  soleWorkerWattsPerGpu: number | null;
+}
+
 const sumGpus = (items: MeasuredWorker[]) => items.reduce((sum, c) => sum + c.gpus, 0);
 const sumWatts = (items: MeasuredWorker[]) => items.reduce((sum, c) => sum + c.watts, 0);
 
@@ -218,7 +226,9 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     if (!Array.isArray(row.workers) || row.workers.length === 0) {
       return unavailable('topology');
     }
-    const hosts = new Set<string>();
+    // Workers that share one host are one chassis or tray: 2-GPU prefill
+    // workers are placed two to an NVL72 tray, for example.
+    const hosts = new Map<string, HostWorkers>();
     const measured: MeasuredWorker[] = [];
     for (const worker of row.workers) {
       if (worker.role === 'frontend' && worker.num_gpus === 0) continue;
@@ -227,8 +237,7 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
         !Array.isArray(worker.hosts) ||
         worker.hosts.length !== 1 ||
         typeof worker.hosts[0] !== 'string' ||
-        worker.hosts[0].trim() === '' ||
-        hosts.has(worker.hosts[0])
+        worker.hosts[0].trim() === ''
       ) {
         return unavailable('topology');
       }
@@ -240,12 +249,27 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
       ) {
         return unavailable('role-power');
       }
-      hosts.add(worker.hosts[0]);
+      const watts = worker.avg_power_w * worker.num_gpus;
       const role = row.disagg ? worker.role : 'aggregate';
-      measured.push({ role, gpus: worker.num_gpus, watts: worker.avg_power_w * worker.num_gpus });
+      measured.push({ role, gpus: worker.num_gpus, watts });
+      const host = hosts.get(worker.hosts[0]);
+      if (host) {
+        host.gpus += worker.num_gpus;
+        host.watts += watts;
+        host.soleWorkerWattsPerGpu = null;
+      } else {
+        hosts.set(worker.hosts[0], {
+          gpus: worker.num_gpus,
+          watts,
+          soleWorkerWattsPerGpu: worker.avg_power_w,
+        });
+      }
+    }
+    for (const host of hosts.values()) {
+      if (host.gpus > unitGpuCount) return unavailable('topology');
       chassis.push({
-        measuredGpus: worker.num_gpus,
-        modelInputWatts: worker.avg_power_w * unitGpuCount,
+        measuredGpus: host.gpus,
+        modelInputWatts: (host.soleWorkerWattsPerGpu ?? host.watts / host.gpus) * unitGpuCount,
       });
     }
     if (sumGpus(measured) !== gpuCount) return unavailable('gpu-count');

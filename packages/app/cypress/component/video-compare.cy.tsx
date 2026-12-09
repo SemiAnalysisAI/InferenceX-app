@@ -1,9 +1,9 @@
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { useState } from 'react';
-import { parseStage, writeStage } from '@/components/video-benchmark/clip-stage';
+import { parseStage, stagePointKey, writeStage } from '@/components/video-benchmark/clip-stage';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
-import { dashboardCells, videoPoints } from '@/components/video-benchmark/points';
+import { qualifies, videoPoints } from '@/components/video-benchmark/points';
 import type { ResultCell } from '@/components/video-benchmark/results';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
 import VideoResultsClips from '@/components/video-benchmark/VideoResultsClips';
@@ -17,8 +17,8 @@ import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 // Retained H100/H200/B200 C1/C2/C4 observations; clips come from synthetic stored artifacts.
 const points = videoPoints([history as unknown as VideoHistoryPage]);
 // The retained native H200 run under the sample floor never becomes a side.
-const cells = dashboardCells(points).cells;
-const c1 = (key: string) => cells.find((p) => p.hardwareKey === key && p.concurrency === 1)!;
+const cells = points.filter(qualifies);
+const c1 = (key: string) => cells.find((p) => p.hardwareKey === key)!;
 const COLORS: Record<string, string> = {
   h100: 'rgb(10, 20, 30)',
   h200: 'rgb(40, 50, 60)',
@@ -101,12 +101,13 @@ const nextFrames = () =>
       }),
   );
 /** Moves the pointer to a share of the stage width. */
-const pointAt = (share: number) =>
+const pointAt = (share: number, pointer: Partial<PointerEventInit> = {}) =>
   cy.get('[data-testid="video-results-stage"]').then(($stage) => {
     const rect = $stage[0].getBoundingClientRect();
     cy.wrap($stage).trigger('pointermove', {
       clientX: rect.left + rect.width * share,
       clientY: rect.top + rect.height / 2,
+      ...pointer,
     });
   });
 /** Play, then pause at once: the media is requested and the scrubber learns the duration. */
@@ -145,7 +146,6 @@ const readoutOrder = (metrics: readonly string[]) =>
 function mountResultsClips(
   keys = ['b200', 'h200'],
   pathname = '/vgx',
-  diagnostics = false,
   unofficialRun?: string,
   previews: string[] = [],
   brokenPreview = false,
@@ -167,17 +167,11 @@ function mountResultsClips(
     posters?: Record<string, string>;
   } = {},
 ) {
-  const referenceMedia = { url: '', diagnosticUrl: '', previewUrl: '' };
+  const referenceMedia = { url: '', previewUrl: '' };
   cy.fixture('video-results/reference.mp4', 'base64').then((encoded: string) => {
     cy.window().then((win) => {
       const bytes = Uint8Array.from(win.atob(encoded), (char) => char.codePointAt(0)!);
       referenceMedia.url = win.URL.createObjectURL(new win.Blob([bytes], { type: 'video/mp4' }));
-      if (diagnostics) {
-        referenceMedia.diagnosticUrl = win.URL.createObjectURL(
-          new win.Blob([bytes], { type: 'video/mp4' }),
-        );
-        cy.wrap(referenceMedia.diagnosticUrl).as('diagnostic-reference-url');
-      }
     });
   });
   if (previews.length > 0)
@@ -239,43 +233,6 @@ function mountResultsClips(
             quality.reference.previewUrl = referenceMedia.previewUrl;
           quality.reference.posterUrl = posters.reference;
           saved.quality = [quality];
-          if (diagnostics) {
-            const diagnosticUrl = win.URL.createObjectURL(
-              new win.Blob([bytes], { type: 'video/mp4' }),
-            );
-            cy.wrap(diagnosticUrl).as(`diagnostic-${key}-url`);
-            saved.diagnostics = [
-              {
-                ...quality,
-                scope: 'matched-noise-diagnostic',
-                attachmentSha256: '8'.repeat(64),
-                origin: quality.candidate,
-                psnrDb: 30,
-                reference: { ...quality.reference, url: referenceMedia.diagnosticUrl },
-                candidate: {
-                  run_id: `native-${key}-rerun`,
-                  receipt_sha256: '7'.repeat(64),
-                  plan_sha256: quality.candidate.plan_sha256,
-                  hardware_key: key,
-                  gpu_count: 4,
-                  topology: { ulysses_degree: 2, tensor_parallel_degree: 2 },
-                  runtime_name: 'sglang',
-                  runtime_revision: '6'.repeat(40),
-                  source_revision: '5'.repeat(40),
-                  harness_sha256: '1'.repeat(64),
-                  image_digest: `sha256:${'4'.repeat(64)}`,
-                  effective_settings_sha256: '3'.repeat(64),
-                  noise: {},
-                  case_id: quality.candidate.case_id,
-                  prompt: quality.candidate.prompt,
-                  seed: quality.candidate.seed,
-                  media_path: `${key}/diagnostic.mp4`,
-                  media_sha256: '2'.repeat(64),
-                  url: diagnosticUrl,
-                },
-              },
-            ];
-          }
           if (unpublished.includes(key)) {
             // An unstored named run: no published media, only documents and PSNR read live.
             cy.intercept('GET', mediaUrl(point), { statusCode: 204 });
@@ -336,7 +293,7 @@ function mountLossyPair(twinP50: number | null) {
     results: { optimizations: ['first-block-cache'] } as unknown as ResultsEvidence,
   };
   const twins = twinP50 === null ? [] : [{ ...c1('b200'), p50: twinP50 }];
-  mountResultsClips(['b200'], '/vgx', false, undefined, [], false, [], {
+  mountResultsClips(['b200'], '/vgx', undefined, [], false, [], {
     leads: [lossy],
     deployments: [lossy, ...twins],
     costs: { [lossy.id]: { participating: cost(0.04, 0.01), allocated: null } },
@@ -350,7 +307,9 @@ describe('Video results clip stage', () => {
   });
 
   it('keeps one audible side, also across a prompt switch', () => {
-    mountResultsClips(['b200', 'h100'], '/vgx', true);
+    mountResultsClips(['b200', 'h100'], '/vgx');
+    // Only take 1 has a reference; H100 has every take, so side b keeps a clip across the switch.
+    cy.get('[data-testid="video-results-against"]').select(stagePointKey(c1('h100')));
     expectAudio(null);
     speaker('a').click();
     expectAudio('a');
@@ -365,7 +324,7 @@ describe('Video results clip stage', () => {
       expect(($video[0] as HTMLVideoElement).paused).to.equal(false),
     );
     cy.screenshot('audio-desktop-en');
-    cy.get('[data-prompt="drum-taps"]').click();
+    cy.get('[data-prompt="drum-taps~2"]').click();
     cy.get('[data-testid="video-results-play"]').should('have.attr', 'aria-pressed', 'false');
     expectAudio('b');
     speaker('b').should('have.attr', 'aria-pressed', 'true').click();
@@ -374,7 +333,7 @@ describe('Video results clip stage', () => {
 
   it('restores mute when the audible hardware is hidden or fails, and stacks Side by side on a phone', () => {
     cy.viewport(375, 900);
-    mountResultsClips(['b200', 'h100'], '/zh/vgx', false, c1('b200').runId);
+    mountResultsClips(['b200', 'h100'], '/zh/vgx', c1('b200').runId);
     cy.get('[data-side="a"]').should('contain', 'B200').and('contain', '非官方运行');
     cy.get('[data-side="a"] [data-testid="video-results-pill"] b').should(($name) => {
       expect($name.text()).to.contain('B200');
@@ -409,31 +368,13 @@ describe('Video results clip stage', () => {
     speaker('a').should('not.exist');
   });
 
-  it('keeps native rerun media and PSNR separate from the original CI performance', () => {
+  it('reads out a clip against its reference on a phone', () => {
     cy.viewport(390, 900);
-    mountResultsClips(['b200', 'h100'], '/vgx', true);
-    // At this width the strip under the stage is the prompt picker.
-    cy.get('[data-strip-prompt="diag:drum-taps"]')
-      .should('have.attr', 'aria-pressed', 'true')
-      .and('contain', 'Matched-noise rerun');
-    cy.get('[data-side="a"]').should('contain', '4 GPU');
-    cy.get(readout).should('have.attr', 'data-pair', 'reference').and('contain', '30 dB');
-    for (const metric of ['wall', 'energy', 'cost']) readoutValue(metric).should('have.text', '—');
-    cy.get('@diagnostic-b200-url').then((url) => sideVideo('a').should('have.attr', 'src', url));
-    cy.get('@diagnostic-reference-url').then((url) =>
-      sideVideo('b').should('have.attr', 'src', url),
-    );
-    cy.get('[data-testid="video-results-sources"] summary').click();
-    cy.get('[data-testid="video-results-sources"]')
-      .should('contain', 'native-b200-rerun')
-      .and('contain', 'sglang 666666666666')
-      .and('contain', 'Receipt')
-      .and('not.contain', c1('b200').runId);
+    mountResultsClips(['b200', 'h100'], '/vgx');
     cy.window().its('innerWidth').should('eq', 390);
     cy.document().should((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
     });
-    cy.get('[data-strip-prompt="drum-taps"]').click();
     // The board's reference order: quality first, then latency and one cost, then energy.
     readoutOrder(['psnr', 'wall', 'cost', 'energy']);
     readoutValue('psnr').should('have.text', '25 dB');
@@ -447,6 +388,7 @@ describe('Video results clip stage', () => {
       'contain',
       '4 GPU · TP2 × Ulysses 2',
     );
+    cy.get('[data-testid="video-results-sources"] summary').click();
     cy.get('[data-testid="video-results-sources"]').should('contain', c1('b200').runId);
   });
 
@@ -472,7 +414,7 @@ describe('Video results clip stage', () => {
     cy.get('[data-testid="video-results-stage"]').click('right');
     load('[data-testid="video-results-start"]');
     cy.get('[data-side="b"] [data-testid="video-results-pill"] b').click();
-    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'false');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
     cy.get('[data-testid="video-results-stage"] video').each(($video) =>
       cy.wrap($video).should(($element) => {
         const video = $element[0] as HTMLVideoElement;
@@ -498,6 +440,32 @@ describe('Video results clip stage', () => {
         .should(($element) => expect(($element[0] as HTMLVideoElement).paused).to.equal(true)),
     );
 
+    // A mouse's split starts locked: crossing the clips leaves it, dragging the handle moves it.
+    pointAt(0.25);
+    nextFrames();
+    cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.equal(50));
+    cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
+    pointAt(0.4, { pointerId: 1 });
+    cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.be.closeTo(40, 0.5));
+    cy.get('[data-testid="video-results-stage"]')
+      .trigger('pointerup', { pointerId: 1 })
+      .trigger('click');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
+    // The stage holds a mouse from its press on the handle, so the press can leave the clips and
+    // still drag. One that ends off the handle without a sideways drag is no click on it.
+    cy.get('[data-testid="video-results-stage"]').then(($stage) =>
+      cy.spy($stage[0], 'setPointerCapture').as('held'),
+    );
+    cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
+    cy.get('@held').should('have.been.calledOnceWith', 1);
+    pointAt(0.4, { pointerId: 1, clientY: 0 });
+    cy.get('[data-testid="video-results-stage"]')
+      .trigger('pointerup', { pointerId: 1 })
+      .trigger('click');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
+    // A click unlocks it to follow the pointer, and the next click locks it again.
+    cy.get('[data-testid="video-results-stage"]').click('right');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'false');
     pointAt(0.25);
     cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.be.closeTo(25, 0.5));
     cy.get('[data-testid="video-results-stage"]').click('right');
@@ -519,13 +487,13 @@ describe('Video results clip stage', () => {
     cy.get('[data-side="a"]').should('contain', 'H200');
     expectDifference((rgba) => expect(rgba).to.deep.equal([0, 0, 0, 255]));
     // Compared with H100 instead, the other side plays H100's clip of the same prompt.
-    cy.get('[data-testid="video-results-against"]').select('h100');
+    cy.get('[data-testid="video-results-against"]').select(stagePointKey(c1('h100')));
     cy.get('@original-h100').then((url) => sideVideo('b').should('have.attr', 'src', url));
     expectDifference((rgba) => expect(rgba[0]).to.be.greaterThan(200));
   });
 
   it('names a take only when another take shares the prompt and seed', () => {
-    mountResultsClips(['b200'], '/vgx', false, undefined, [], false, [], { takes: 1 });
+    mountResultsClips(['b200'], '/vgx', undefined, [], false, [], { takes: 1 });
     cy.get('[data-testid="video-results-prompt"]')
       .should('contain', 'seed 11')
       .and('not.contain', 'take');
@@ -538,7 +506,7 @@ describe('Video results clip stage', () => {
   it('shows first frames on the strip and the stage before Play, and a text tile without one', () => {
     const reference = poster('red');
     const subject = poster('blue');
-    mountResultsClips(['b200', 'h200'], '/vgx', false, undefined, [], false, [], {
+    mountResultsClips(['b200', 'h200'], '/vgx', undefined, [], false, [], {
       posters: {
         reference,
         'measurement-r001': subject,
@@ -569,6 +537,7 @@ describe('Video results clip stage', () => {
     );
     // Both frames are there to compare, so the split works before Play and no idle frame covers it.
     cy.get('[data-testid="video-results-start"]').should('not.exist');
+    cy.get('[data-testid="video-results-stage"]').click('right');
     pointAt(0.25);
     cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.be.closeTo(25, 0.5));
     // Difference hides both frames behind its empty canvas, so Play comes back.
@@ -578,7 +547,7 @@ describe('Video results clip stage', () => {
 
   it('fits the stage in a short window, also with two frames Side by side', () => {
     cy.viewport(1280, 600);
-    mountResultsClips(['b200', 'h200'], '/vgx', false);
+    mountResultsClips(['b200', 'h200'], '/vgx');
     // 600px less the 18rem kept for the header, Compare row, transport and readout.
     cy.get('[data-testid="video-results-stage"]').should(($stage) =>
       expect($stage[0].getBoundingClientRect().height).to.be.closeTo(312, 1),
@@ -590,7 +559,7 @@ describe('Video results clip stage', () => {
   });
 
   it('loops a tile’s preview while the mouse rests on it, and fetches nothing before', () => {
-    mountResultsClips(['b200', 'h200'], '/vgx', false, undefined, ['reference'], false, [], {
+    mountResultsClips(['b200', 'h200'], '/vgx', undefined, ['reference'], false, [], {
       posters: { reference: poster('red') },
     });
     const tile = '[data-prompt="drum-taps"]';
@@ -612,7 +581,7 @@ describe('Video results clip stage', () => {
   });
 
   it('keeps Play on the stage while a first frame fails to load', () => {
-    mountResultsClips(['b200', 'h200'], '/vgx', false, undefined, [], false, [], {
+    mountResultsClips(['b200', 'h200'], '/vgx', undefined, [], false, [], {
       posters: { reference: poster('red'), 'measurement-r001': 'data:image/png;base64,AAAA' },
     });
     sideVideo('a').should('have.attr', 'poster', 'data:image/png;base64,AAAA');
@@ -635,11 +604,7 @@ describe('Video results clip stage', () => {
   });
 
   it('plays web renditions in every view, Difference included, also for an overlay', () => {
-    mountResultsClips(['b200', 'h200'], '/vgx', false, c1('b200').runId, [
-      'b200',
-      'h200',
-      'reference',
-    ]);
+    mountResultsClips(['b200', 'h200'], '/vgx', c1('b200').runId, ['b200', 'h200', 'reference']);
     cy.get('[data-side="a"]').should('contain', 'Unofficial run');
     cy.get('@preview-url').then((url) => {
       sideVideo('a').should('have.attr', 'src', url);
@@ -685,7 +650,7 @@ describe('Video results clip stage', () => {
   });
 
   it('steps, slows, zooms, pans, swaps and loops both sides together, also for an overlay', () => {
-    mountResultsClips(['b200', 'h200'], '/vgx', false, c1('b200').runId);
+    mountResultsClips(['b200', 'h200'], '/vgx', c1('b200').runId);
     cy.get('[data-side="a"]').should('contain', 'Unofficial run');
     const videos = '[data-testid="video-results-stage"] video';
     /** Both sides paused on one frame; the workload's 24 fps sets the frame, not the fixture's. */
@@ -754,7 +719,7 @@ describe('Video results clip stage', () => {
         .trigger('pointerup', ...at(width * 0.5))
         .trigger('click', ...at(width * 0.5));
     });
-    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'false');
+    cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
 
     // The baseline plays on the left and the subject on the right, as in board E; Swap flips them.
     expectBaselineLeft(true);
@@ -781,21 +746,23 @@ describe('Video results clip stage', () => {
 
   it('shows PSNR without media for an unpublished named run', () => {
     // H200 has media, but the run the user loaded stays the subject.
-    mountResultsClips(['b200', 'h200'], '/vgx', false, c1('b200').runId, [], false, ['b200']);
+    mountResultsClips(['b200', 'h200'], '/vgx', c1('b200').runId, [], false, ['b200']);
     cy.get('[data-side="a"]')
       .should('contain', 'Media is not shown for an unpublished run.')
       .and('contain', 'Unofficial run')
       .find('video')
       .should('not.exist');
     readoutValue('psnr').should('have.text', '25 dB');
+    // Without a reference to show, the stage opens against H200; the reference is still offered.
+    cy.get('[data-testid="video-results-against"]').select('reference');
     cy.get('[data-side="b"]').should('contain', 'No sealed reference pair for this clip.');
     cy.get('[data-testid="video-results-play"]').should('be.disabled');
   });
 
   it('reads out both sides against another GPU and names the unofficial one', () => {
-    mountResultsClips(['b200', 'h100'], '/vgx', false, c1('b200').runId);
-    cy.get('[data-testid="video-results-against"]').select('h100');
-    cy.get(readout).should('have.attr', 'data-pair', 'hardware');
+    mountResultsClips(['b200', 'h100'], '/vgx', c1('b200').runId);
+    cy.get('[data-testid="video-results-against"]').select(stagePointKey(c1('h100')));
+    cy.get(readout).should('have.attr', 'data-pair', 'deployment');
     // Speed leads, so no sixth cell strands on a second row.
     readoutOrder(['speed', 'psnr', 'wall', 'cost', 'energy']);
     cy.get(`${readout} [data-readout-side="b200"]`)
@@ -849,7 +816,7 @@ describe('Video results clip stage', () => {
   });
 
   it('falls back to the sealed original when a web rendition cannot be played', () => {
-    mountResultsClips(['b200', 'h200'], '/vgx', false, undefined, ['b200'], true);
+    mountResultsClips(['b200', 'h200'], '/vgx', undefined, ['b200'], true);
     load();
     cy.get('@original-b200').then((url) => sideVideo('a').should('have.attr', 'src', url));
     sideVideo('a').should(($video) =>

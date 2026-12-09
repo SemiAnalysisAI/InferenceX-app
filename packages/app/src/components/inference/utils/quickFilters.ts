@@ -15,6 +15,14 @@ export type { AvailableQuickFilters, DeploymentMode, PowerTier, QuickFilters, Sp
 
 export const VENDOR_ORDER: readonly string[] = ['NVIDIA', 'AMD', 'OpenAI', 'Google', 'AWS'];
 
+/** Display labels for vendor filter values whose label differs from the value. */
+const VENDOR_FILTER_LABELS: Readonly<Record<string, string>> = { AWS: 'Amazon' };
+
+/** Label shown for a vendor filter value; the value itself stays canonical in URLs and the API. */
+export function vendorFilterLabel(vendor: string): string {
+  return VENDOR_FILTER_LABELS[vendor] ?? vendor;
+}
+
 export const EMPTY_QUICK_FILTERS: QuickFilters = {
   vendors: [],
   frameworks: [],

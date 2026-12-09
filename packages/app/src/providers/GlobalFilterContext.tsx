@@ -14,7 +14,14 @@ import {
   useState,
 } from 'react';
 
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import {
+  DISPLAY_MODEL_TO_DB,
+  type DrafterVariant,
+  drafterVariantClaims,
+  modelDrafterVariants,
+  resolveDrafterVariant,
+  rowInDrafterVariant,
+} from '@semianalysisai/inferencex-constants';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -34,13 +41,17 @@ import {
   type UrlStateKey,
   type UrlStateParams,
 } from '@/lib/routing/url-state';
-import { modelRoutePathnameRewrite, routeModelForPathname } from '@/lib/routing/model-routes';
+import {
+  modelRoutePathnameRewrite,
+  routeModelForPathname,
+  tabDefaultModelForPathname,
+} from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
-import { type AvailableModelSequence, useUnofficialRun } from '@/providers/unofficial-run-provider';
+import { type AvailableModelScenario, useUnofficialRun } from '@/providers/unofficial-run-provider';
 import type { RunInfo } from '@/components/inference/types';
 import {
   getModelDefaultPrecisions,
-  isSequenceHiddenForModel,
+  isScenarioHiddenForModel,
   Model,
   MODEL_OPTIONS,
   isModelVisible,
@@ -49,8 +60,8 @@ import {
   modelRequiresObservations,
   Precision,
   PRECISION_OPTIONS,
-  Sequence,
-  SEQUENCE_OPTIONS,
+  Scenario,
+  SCENARIO_OPTIONS,
 } from '@/lib/catalog/data-mappings';
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import { setInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
@@ -59,7 +70,7 @@ import {
   countCurvesByPrecision,
   resolveEffectivePrecisions,
 } from '@/lib/benchmarks/default-precisions';
-import { resolveEffectiveSequence } from '@/lib/benchmarks/default-sequence';
+import { resolveEffectiveScenario } from '@/lib/benchmarks/default-scenario';
 import type { WorkflowInfoResponse } from '@/lib/api/api';
 import {
   type AvailabilityIndex,
@@ -73,17 +84,21 @@ import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis'
 const RUNDATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const RUNID_RE = /^[A-Za-z0-9_-]{1,64}$/u;
 
-const APP_DEFAULT_SEQUENCE = Sequence.EightK_OneK;
+const APP_DEFAULT_SCENARIO = Scenario.EightK_OneK;
 
 export interface GlobalFilterSelectionContextType {
   selectedModel: Model;
-  selectedSequence: Sequence;
+  /** The selected model's drafter, or null for a model served with one drafter. */
+  selectedDrafter: DrafterVariant | null;
+  /** False where every engine shares one graph (compare pages); the selector lists models once. */
+  engineSplit: boolean;
+  selectedScenario: Scenario;
   selectedPrecisions: string[];
   tcoBasis: TcoBasis;
   /** Which chips divide disaggregated input/output throughput. */
   chipBasis: ChipBasis;
-  effectiveSequence: Sequence;
-  sequenceResolved: boolean;
+  effectiveScenario: Scenario;
+  scenarioResolved: boolean;
   effectivePrecisions: string[];
 }
 
@@ -99,7 +114,9 @@ export interface GlobalFilterActionsContextType {
   setTcoBasis: (basis: TcoBasis) => void;
   setChipBasis: (basis: ChipBasis) => void;
   setSelectedModel: (model: Model, options?: ModelSelectionOptions) => void;
-  setSelectedSequence: (sequence: Sequence) => void;
+  /** Select a model together with one of its drafters (`null` for its default). */
+  setSelectedModelDrafter: (model: Model, drafter: string | null) => void;
+  setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;
   setSelectedRunDate: (date: string) => void;
   setSelectedRunId: (id: string) => void;
@@ -116,7 +133,7 @@ export interface GlobalFilterRunContextType {
 
 export interface GlobalFilterAvailabilityContextType {
   availableModels: Model[];
-  availableSequences: Sequence[];
+  availableScenarios: Scenario[];
   availablePrecisions: string[];
   availableDates: string[];
   availability: AvailabilityIndex | undefined;
@@ -236,36 +253,43 @@ export function initialRequestedModel(
   initialModel: Model | undefined,
   pathname: string | null | undefined,
 ): Model {
-  return initialModel ?? routeModelForPathname(pathname) ?? Model.DeepSeek_V4_Pro;
+  return (
+    initialModel ??
+    routeModelForPathname(pathname) ??
+    tabDefaultModelForPathname(pathname) ??
+    Model.DeepSeek_V4_Pro
+  );
 }
 
-/** The sequence the provider selects on mount. `urlSequence` is an explicit `i_seq` value. */
-export function initialSelectedSequence(
-  initialSequence: Sequence | undefined,
-  urlSequence: string | undefined,
-): Sequence {
-  if (initialSequence) return initialSequence;
-  if (urlSequence && Object.values(Sequence).includes(urlSequence as Sequence)) {
-    return urlSequence as Sequence;
+/** The scenario the provider selects on mount. `urlScenario` is an explicit `i_seq` value. */
+export function initialSelectedScenario(
+  initialScenario: Scenario | undefined,
+  urlScenario: string | undefined,
+): Scenario {
+  if (initialScenario) return initialScenario;
+  if (urlScenario && Object.values(Scenario).includes(urlScenario as Scenario)) {
+    return urlScenario as Scenario;
   }
-  return Sequence.EightK_OneK;
+  return Scenario.EightK_OneK;
 }
 
 /** A gated model renders as a public one until the gate unlocks. */
 export function visibleSelectedModel(requested: Model, featureGateUnlocked: boolean): Model {
-  return isModelVisible(requested, featureGateUnlocked) ? requested : Model.Kimi_K3_1_Pro;
+  return isModelVisible(requested, featureGateUnlocked) ? requested : Model.DeepSeek_V4_1_Flash;
 }
 
 export interface FilterNavigationOverrides {
   model?: Model;
   /** An explicit `i_seq`, which also marks the sequence explicit. */
-  sequence?: Sequence;
+  sequence?: Scenario;
   precisions?: { selected: string[]; explicit: boolean };
   /** An explicit `g_rundate`, which also marks the run date explicit. */
   runDate?: string;
   runId?: string;
   tcoBasis: TcoBasis;
   chipBasis?: ChipBasis;
+  /** An explicit `g_engine`: the engine graph of a model split by engine. */
+  drafter?: string;
 }
 
 /**
@@ -290,19 +314,22 @@ export function resolveFilterNavigationOverrides({
     tcoBasis: getUrlParam('g_tco') === 'external' ? 'external' : DEFAULT_TCO_BASIS,
   };
 
+  const tabModel = tabDefaultModelForPathname(pathname);
+  if (tabModel) overrides.model = tabModel;
   const routeModel = routeModelForPathname(pathname);
   if (routeModel) overrides.model = routeModel;
   const pathModel = inferenceModelForPathname(pathname);
   if (pathModel !== null) overrides.model = pathModel;
-  if (pathModel === null || isExplicit('g_model')) {
+  // A tab with its own default ignores a model remembered from another page.
+  if (isExplicit('g_model') || (pathModel === null && tabModel === null)) {
     const urlModel = getUrlParam('g_model');
     if (urlModel !== undefined && isEnumValue(Model, urlModel)) overrides.model = urlModel;
   }
 
   if (isExplicit('i_seq')) {
-    const urlSequence = getUrlParam('i_seq');
-    if (urlSequence !== undefined && isEnumValue(Sequence, urlSequence)) {
-      overrides.sequence = urlSequence;
+    const urlScenario = getUrlParam('i_seq');
+    if (urlScenario !== undefined && isEnumValue(Scenario, urlScenario)) {
+      overrides.sequence = urlScenario;
     }
   }
 
@@ -331,19 +358,25 @@ export function resolveFilterNavigationOverrides({
   if (initialChipBasis === undefined && isExplicit('g_chips')) {
     overrides.chipBasis = getUrlParam('g_chips') === 'total' ? 'total' : DEFAULT_CHIP_BASIS;
   }
+  if (isExplicit('g_engine')) {
+    const urlEngine = getUrlParam('g_engine');
+    if (urlEngine) overrides.drafter = urlEngine;
+  }
   return overrides;
 }
 
 export interface FilterRequest {
   /** The rendered model, after the feature gate. */
   model: Model;
-  selectedSequence: Sequence;
-  sequenceExplicit: boolean;
+  selectedScenario: Scenario;
+  scenarioExplicit: boolean;
   selectedPrecisions: string[];
   precisionExplicit: boolean;
   requestedRunDate: string;
   requestedRunDateExplicit: boolean;
   requestedRunId: string;
+  /** The requested drafter id; resolves to the model's default when absent or unknown. */
+  drafter?: string | null;
 }
 
 /**
@@ -353,7 +386,7 @@ export interface FilterRequest {
 export function resolveMountedFilterRequest({
   pathname,
   initialModel,
-  initialSequence,
+  initialScenario,
   initialPrecisions,
   initialRunDate,
   initialRunId,
@@ -363,7 +396,7 @@ export function resolveMountedFilterRequest({
 }: {
   pathname: string;
   initialModel?: Model;
-  initialSequence?: Sequence;
+  initialScenario?: Scenario;
   initialPrecisions?: string[];
   initialRunDate?: string;
   initialRunId?: string;
@@ -382,13 +415,13 @@ export function resolveMountedFilterRequest({
   const requestedModel = overrides.model ?? initialRequestedModel(initialModel, pathname);
   return {
     model: visibleSelectedModel(requestedModel, featureGateUnlocked),
-    selectedSequence:
+    selectedScenario:
       overrides.sequence ??
-      initialSelectedSequence(
-        initialSequence,
+      initialSelectedScenario(
+        initialScenario,
         isExplicit('i_seq') ? getUrlParam('i_seq') : undefined,
       ),
-    sequenceExplicit: overrides.sequence !== undefined || initialSequence !== undefined,
+    scenarioExplicit: overrides.sequence !== undefined || initialScenario !== undefined,
     selectedPrecisions:
       overrides.precisions?.selected ??
       (seedPrecisions.length > 0 ? seedPrecisions : [Precision.FP4]),
@@ -397,16 +430,68 @@ export function resolveMountedFilterRequest({
     requestedRunDateExplicit:
       overrides.runDate !== undefined || initialRunDate !== undefined || isExplicit('g_rundate'),
     requestedRunId: overrides.runId ?? initialRunId ?? '',
+    // Share links name the engine graph; route warming must resolve the same one.
+    drafter: overrides.drafter ?? null,
   };
+}
+
+/** A stable key of the overlay engines loaded for `model`. */
+export function overlayEnginesKey(
+  unofficialAvailable: readonly AvailableModelScenario[],
+  model: string,
+): string {
+  return [
+    ...new Set(
+      unofficialAvailable
+        .filter((entry) => entry.model === model)
+        .flatMap((entry) => entry.engines ?? [])
+        .map((engine) => `${engine.framework}|${engine.specMethod}`),
+    ),
+  ]
+    .toSorted()
+    .join(',');
+}
+
+/**
+ * The engine variant an unofficial run's overlay belongs to when every one of its points for
+ * `model` that a variant claims is claimed by that one variant; null otherwise.
+ */
+export function overlayOnlyDrafter(
+  unofficialAvailable: readonly AvailableModelScenario[],
+  model: string,
+): string | null {
+  const variants = modelDrafterVariants(model);
+  if (variants.length === 0) return null;
+  const engines = unofficialAvailable
+    .filter((entry) => entry.model === model)
+    .flatMap((entry) => entry.engines ?? []);
+  const matched = new Set(
+    variants
+      .filter((v) =>
+        engines.some((engine) => drafterVariantClaims(v, engine.specMethod, engine.framework)),
+      )
+      .map((v) => v.id),
+  );
+  return matched.size === 1 ? [...matched][0]! : null;
 }
 
 export function modelDbKeys(model: string): string[] {
   return DISPLAY_MODEL_TO_DB[model] ?? [model];
 }
 
+/** Availability lines on the engine variant's graph: its engine's and other engines' lines. */
+export function drafterLines<T extends { spec_method: string; framework: string }>(
+  lines: readonly T[],
+  drafter: DrafterVariant | null,
+): readonly T[] {
+  return drafter === null
+    ? lines
+    : lines.filter((line) => rowInDrafterVariant(drafter, line.spec_method, line.framework));
+}
+
 export function resolveAvailableModels(
   availability: AvailabilityIndex | undefined,
-  unofficialAvailable: readonly AvailableModelSequence[],
+  unofficialAvailable: readonly AvailableModelScenario[],
   featureGateUnlocked: boolean,
 ): Model[] {
   const unofficialModels = new Set(unofficialAvailable.map((a) => a.model));
@@ -420,44 +505,44 @@ export function resolveAvailableModels(
   return [...registered, ...unregistered];
 }
 
-export function resolveAvailableSequences(
+export function resolveAvailableScenarios(
   modelLines: readonly AvailabilityLine[],
-  unofficialAvailable: readonly AvailableModelSequence[],
+  unofficialAvailable: readonly AvailableModelScenario[],
   selectedModel: Model,
-): Sequence[] {
+): Scenario[] {
   const unofficialSeqs = unofficialAvailable
     .filter((a) => a.model === selectedModel)
-    .map((a) => a.sequence as Sequence);
-  const dbSeqs = modelLines.map((line) => line.sequence).filter((s): s is Sequence => s !== null);
+    .map((a) => a.sequence as Scenario);
+  const dbSeqs = modelLines.map((line) => line.sequence).filter((s): s is Scenario => s !== null);
   const merged = [...new Set([...dbSeqs, ...unofficialSeqs])].filter(
-    (s) => !isSequenceHiddenForModel(selectedModel, s),
+    (s) => !isScenarioHiddenForModel(selectedModel, s),
   );
   return merged.length > 0
     ? merged
-    : SEQUENCE_OPTIONS.filter((sequence) => !isSequenceHiddenForModel(selectedModel, sequence));
+    : SCENARIO_OPTIONS.filter((scenario) => !isScenarioHiddenForModel(selectedModel, scenario));
 }
 
 export function isAvailabilityLoaded(
   availability: AvailabilityIndex | undefined,
-  unofficialAvailable: readonly AvailableModelSequence[],
+  unofficialAvailable: readonly AvailableModelScenario[],
   selectedModel: Model,
 ): boolean {
   return availability !== undefined || unofficialAvailable.some((a) => a.model === selectedModel);
 }
 
 export function unofficialPrecisionsFor(
-  unofficialAvailable: readonly AvailableModelSequence[],
+  unofficialAvailable: readonly AvailableModelScenario[],
   selectedModel: Model,
-  sequence: Sequence,
+  scenario: Scenario,
 ): string[] {
   return unofficialAvailable
-    .filter((a) => a.model === selectedModel && a.sequence === sequence)
+    .filter((a) => a.model === selectedModel && a.sequence === scenario)
     .flatMap((a) => a.precisions);
 }
 
 export function resolveAvailablePrecisions(
   availability: AvailabilityIndex | undefined,
-  sequenceLines: readonly AvailabilityLine[],
+  scenarioLines: readonly AvailabilityLine[],
   unofficialPrecisions: readonly string[],
 ): string[] {
   if (!availability) {
@@ -465,7 +550,7 @@ export function resolveAvailablePrecisions(
       ? [...new Set(unofficialPrecisions)].toSorted()
       : ['fp4'];
   }
-  const dbPrecs = sequenceLines.map((line) => line.precision);
+  const dbPrecs = scenarioLines.map((line) => line.precision);
   const merged = [...new Set([...dbPrecs, ...unofficialPrecisions])].toSorted();
   return merged.length > 0 ? merged : ['fp4'];
 }
@@ -477,7 +562,7 @@ export function resolveSelectionPrecisions({
   unofficialPrecisions,
   explicit,
   selectedModel,
-  sequence,
+  sequence: scenario,
 }: {
   selectedPrecisions: string[];
   availablePrecisions: string[];
@@ -485,7 +570,7 @@ export function resolveSelectionPrecisions({
   unofficialPrecisions: string[];
   explicit: boolean;
   selectedModel: Model;
-  sequence: Sequence;
+  sequence: Scenario;
 }): string[] {
   return resolveEffectivePrecisions({
     selectedPrecisions,
@@ -493,23 +578,23 @@ export function resolveSelectionPrecisions({
     curveCounts,
     unofficialPrecisions,
     explicit,
-    modelDefaultPrecisions: getModelDefaultPrecisions(selectedModel, sequence),
+    modelDefaultPrecisions: getModelDefaultPrecisions(selectedModel, scenario),
   });
 }
 
 export function resolveAvailableDates(
   availability: AvailabilityIndex | undefined,
-  sequenceLines: readonly AvailabilityLine[],
+  scenarioLines: readonly AvailabilityLine[],
   effectivePrecisions: readonly string[],
 ): string[] {
   if (!availability) return [];
-  const lines = sequenceLines.filter((line) => effectivePrecisions.includes(line.precision));
-  return datesOfLines(availability, lines.length > 0 ? lines : sequenceLines);
+  const lines = scenarioLines.filter((line) => effectivePrecisions.includes(line.precision));
+  return datesOfLines(availability, lines.length > 0 ? lines : scenarioLines);
 }
 
 export interface FilterSelection {
-  effectiveSequence: Sequence;
-  sequenceResolved: boolean;
+  effectiveScenario: Scenario;
+  scenarioResolved: boolean;
   effectivePrecisions: string[];
   availableDates: string[];
   effectiveRunDate: string;
@@ -518,8 +603,10 @@ export interface FilterSelection {
 /** A selection change as the provider's setters apply it. */
 export interface FilterChange {
   model?: Model;
-  sequence?: Sequence;
+  sequence?: Scenario;
   precisions?: string[];
+  /** The engine graph of a model split by engine; `null` for the model's default. */
+  drafter?: string | null;
   /** The URL the page moves to along with the change. The new route's selections apply on top. */
   navigation?: { pathname: string; search: string };
 }
@@ -550,9 +637,10 @@ export function applyFilterChange(
   }
   const next: FilterRequest = { ...request };
   if (change.model !== undefined) next.model = change.model;
+  if (change.drafter !== undefined) next.drafter = change.drafter;
   if (change.sequence !== undefined) {
-    next.selectedSequence = change.sequence;
-    next.sequenceExplicit = true;
+    next.selectedScenario = change.sequence;
+    next.scenarioExplicit = true;
   }
   if (change.precisions !== undefined) {
     next.selectedPrecisions = change.precisions;
@@ -573,8 +661,8 @@ export function applyFilterChange(
     next.model = visibleSelectedModel(overrides.model, featureGateUnlocked);
   }
   if (overrides.sequence !== undefined) {
-    next.selectedSequence = overrides.sequence;
-    next.sequenceExplicit = true;
+    next.selectedScenario = overrides.sequence;
+    next.scenarioExplicit = true;
   }
   if (overrides.precisions) {
     next.selectedPrecisions = overrides.precisions.selected;
@@ -585,6 +673,7 @@ export function applyFilterChange(
     next.requestedRunDateExplicit = true;
   }
   if (overrides.runId !== undefined) next.requestedRunId = overrides.runId;
+  if (overrides.drafter !== undefined) next.drafter = overrides.drafter;
   return next;
 }
 
@@ -595,40 +684,45 @@ export function applyFilterChange(
 export function resolveFilterSelection(
   availability: AvailabilityIndex | undefined,
   request: FilterRequest,
-  unofficialAvailable: readonly AvailableModelSequence[] = [],
+  unofficialAvailable: readonly AvailableModelScenario[] = [],
 ): FilterSelection {
   const { model } = request;
-  const modelLines = availability ? linesForModels(availability, modelDbKeys(model)) : [];
-  const resolvedSequence = resolveEffectiveSequence({
-    selectedSequence: request.selectedSequence,
-    availableSequences: resolveAvailableSequences(modelLines, unofficialAvailable, model),
+  const modelLines = availability
+    ? drafterLines(
+        linesForModels(availability, modelDbKeys(model)),
+        resolveDrafterVariant(model, request.drafter),
+      )
+    : [];
+  const resolvedScenario = resolveEffectiveScenario({
+    selectedScenario: request.selectedScenario,
+    availableScenarios: resolveAvailableScenarios(modelLines, unofficialAvailable, model),
     availabilityLoaded: isAvailabilityLoaded(availability, unofficialAvailable, model),
-    sequenceExplicit: request.sequenceExplicit,
+    scenarioExplicit: request.scenarioExplicit,
   });
-  const effectiveSequence = resolvedSequence ?? APP_DEFAULT_SEQUENCE;
-  const sequenceLines = modelLines.filter((line) => line.sequence === effectiveSequence);
+  const effectiveScenario = resolvedScenario ?? APP_DEFAULT_SCENARIO;
+  const scenarioLines = modelLines.filter((line) => line.sequence === effectiveScenario);
   const unofficialPrecisions = unofficialPrecisionsFor(
     unofficialAvailable,
     model,
-    effectiveSequence,
+    effectiveScenario,
   );
   const effectivePrecisions = resolveSelectionPrecisions({
     selectedPrecisions: request.selectedPrecisions,
     availablePrecisions: resolveAvailablePrecisions(
       availability,
-      sequenceLines,
+      scenarioLines,
       unofficialPrecisions,
     ),
-    curveCounts: countCurvesByPrecision(sequenceLines),
+    curveCounts: countCurvesByPrecision(scenarioLines),
     unofficialPrecisions,
     explicit: request.precisionExplicit,
     selectedModel: model,
-    sequence: effectiveSequence,
+    sequence: effectiveScenario,
   });
-  const availableDates = resolveAvailableDates(availability, sequenceLines, effectivePrecisions);
+  const availableDates = resolveAvailableDates(availability, scenarioLines, effectivePrecisions);
   return {
-    effectiveSequence,
-    sequenceResolved: resolvedSequence !== null,
+    effectiveScenario,
+    scenarioResolved: resolvedScenario !== null,
     effectivePrecisions,
     availableDates,
     effectiveRunDate: resolveEffectiveRunDate(
@@ -642,15 +736,21 @@ export function resolveFilterSelection(
 export function GlobalFilterProvider({
   children,
   initialModel,
-  initialSequence,
+  initialScenario,
   initialPrecisions,
   initialRunDate,
   initialRunId,
   initialChipBasis,
+  engineSplit = true,
 }: {
   children: ReactNode;
+  /**
+   * Whether a model split by engine shows one engine's graph. Surfaces that chart every engine
+   * together (the compare pages) pass false so their dates and options cover every row.
+   */
+  engineSplit?: boolean;
   initialModel?: Model;
-  initialSequence?: Sequence;
+  initialScenario?: Scenario;
   initialPrecisions?: string[];
   initialRunDate?: string;
   initialRunId?: string;
@@ -671,6 +771,13 @@ export function GlobalFilterProvider({
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
+  // Server renders carry no URL params, so a shared g_engine is applied in the navigation layout
+  // pass below, before paint, like the other filters; reading it here would mismatch on hydration.
+  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(null);
+  const selectedDrafter = useMemo(
+    () => (engineSplit ? resolveDrafterVariant(selectedModel, requestedDrafter) : null),
+    [engineSplit, selectedModel, requestedDrafter],
+  );
   useIsomorphicLayoutEffect(() => {
     if (!modelGatePending) setInferenceNavigationModel(selectedModel);
   }, [selectedModel, modelGatePending]);
@@ -684,19 +791,27 @@ export function GlobalFilterProvider({
     },
     [featureGateUnlocked],
   );
+  const selectModelDrafter = useCallback(
+    (model: Model, drafter: string | null) => {
+      if (!isModelVisible(model, featureGateUnlocked)) return;
+      setRequestedDrafter(drafter);
+      selectModel(model);
+    },
+    [featureGateUnlocked, selectModel],
+  );
 
-  const [selectedSequence, setSelectedSequenceRaw] = useState<Sequence>(() =>
-    initialSelectedSequence(
-      initialSequence,
+  const [selectedScenario, setSelectedScenarioRaw] = useState<Scenario>(() =>
+    initialSelectedScenario(
+      initialScenario,
       hasExplicitUrlParam('i_seq') ? getUrlParam('i_seq') : undefined,
     ),
   );
-  const [sequenceExplicit, setSequenceExplicit] = useState<boolean>(
-    () => initialSequence !== undefined,
+  const [scenarioExplicit, setScenarioExplicit] = useState<boolean>(
+    () => initialScenario !== undefined,
   );
-  const setSelectedSequence = useCallback((sequence: Sequence) => {
-    setSelectedSequenceRaw(sequence);
-    setSequenceExplicit(true);
+  const setSelectedScenario = useCallback((scenario: Scenario) => {
+    setSelectedScenarioRaw(scenario);
+    setScenarioExplicit(true);
   }, []);
 
   const initialValidPrecisions = useMemo(
@@ -734,7 +849,7 @@ export function GlobalFilterProvider({
       initialChipBasis,
     });
     if (overrides.model !== undefined) setSelectedModel(overrides.model);
-    if (overrides.sequence !== undefined) setSelectedSequence(overrides.sequence);
+    if (overrides.sequence !== undefined) setSelectedScenario(overrides.sequence);
     if (overrides.precisions) {
       setSelectedPrecisionsRaw(overrides.precisions.selected);
       setPrecisionExplicit(overrides.precisions.explicit);
@@ -746,6 +861,7 @@ export function GlobalFilterProvider({
     if (overrides.runId !== undefined) setRequestedRunId(overrides.runId);
     setTcoBasis(overrides.tcoBasis);
     if (overrides.chipBasis !== undefined) setChipBasis(overrides.chipBasis);
+    if (overrides.drafter !== undefined) setRequestedDrafter(overrides.drafter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
@@ -761,14 +877,32 @@ export function GlobalFilterProvider({
   const retryAvailability = useCallback(() => {
     void refetchAvailability();
   }, [refetchAvailability]);
-  const { availableModelsAndSequences: unofficialAvailable } = useUnofficialRun();
+  const { availableModelsAndScenarios: unofficialAvailable } = useUnofficialRun();
 
   const dbModelKeys = useMemo<string[]>(() => modelDbKeys(selectedModel), [selectedModel]);
 
   const modelLines = useMemo(
-    () => (availability ? linesForModels(availability, dbModelKeys) : []),
-    [availability, dbModelKeys],
+    () =>
+      availability ? drafterLines(linesForModels(availability, dbModelKeys), selectedDrafter) : [],
+    [availability, dbModelKeys, selectedDrafter],
   );
+
+  // An unofficial run that only ran one engine of a model split by engine opens that engine's
+  // graph, unless the link names one; otherwise its overlay would be filtered out of view.
+  // Re-evaluated whenever the model or the loaded overlays change, so a later or replaced run
+  // opens its own engine's graph; a reader's pick for the same overlay is left alone.
+  const overlayEngineKeyRef = useRef('');
+  useEffect(() => {
+    if (hasExplicitUrlParam('g_engine')) return;
+    const variant = overlayOnlyDrafter(unofficialAvailable, selectedModel);
+    const key =
+      variant === null
+        ? ''
+        : `${selectedModel}|${variant}|${overlayEnginesKey(unofficialAvailable, selectedModel)}`;
+    if (key === overlayEngineKeyRef.current) return;
+    overlayEngineKeyRef.current = key;
+    if (variant !== null) setRequestedDrafter(variant);
+  }, [unofficialAvailable, selectedModel]);
 
   const availableModels = useMemo(
     () => resolveAvailableModels(availability, unofficialAvailable, featureGateUnlocked),
@@ -789,8 +923,8 @@ export function GlobalFilterProvider({
     }
   }, [unofficialAvailable, selectedModel, featureGateUnlocked]);
 
-  const availableSequences = useMemo(
-    () => resolveAvailableSequences(modelLines, unofficialAvailable, selectedModel),
+  const availableScenarios = useMemo(
+    () => resolveAvailableScenarios(modelLines, unofficialAvailable, selectedModel),
     [modelLines, unofficialAvailable, selectedModel],
   );
 
@@ -799,37 +933,37 @@ export function GlobalFilterProvider({
     [availability, unofficialAvailable, selectedModel],
   );
 
-  const resolvedSequence = useMemo(
+  const resolvedScenario = useMemo(
     () =>
-      resolveEffectiveSequence({
-        selectedSequence,
-        availableSequences,
+      resolveEffectiveScenario({
+        selectedScenario,
+        availableScenarios,
         availabilityLoaded,
-        sequenceExplicit,
+        scenarioExplicit,
       }),
-    [selectedSequence, availableSequences, availabilityLoaded, sequenceExplicit],
+    [selectedScenario, availableScenarios, availabilityLoaded, scenarioExplicit],
   );
-  const sequenceResolved = resolvedSequence !== null;
-  const effectiveSequence = resolvedSequence ?? APP_DEFAULT_SEQUENCE;
+  const scenarioResolved = resolvedScenario !== null;
+  const effectiveScenario = resolvedScenario ?? APP_DEFAULT_SCENARIO;
 
-  const sequenceLines = useMemo(
-    () => modelLines.filter((line) => line.sequence === effectiveSequence),
-    [modelLines, effectiveSequence],
+  const scenarioLines = useMemo(
+    () => modelLines.filter((line) => line.sequence === effectiveScenario),
+    [modelLines, effectiveScenario],
   );
 
   const unofficialPrecisionsForSelection = useMemo(
-    () => unofficialPrecisionsFor(unofficialAvailable, selectedModel, effectiveSequence),
-    [unofficialAvailable, selectedModel, effectiveSequence],
+    () => unofficialPrecisionsFor(unofficialAvailable, selectedModel, effectiveScenario),
+    [unofficialAvailable, selectedModel, effectiveScenario],
   );
 
   const availablePrecisions = useMemo(
-    () => resolveAvailablePrecisions(availability, sequenceLines, unofficialPrecisionsForSelection),
-    [availability, sequenceLines, unofficialPrecisionsForSelection],
+    () => resolveAvailablePrecisions(availability, scenarioLines, unofficialPrecisionsForSelection),
+    [availability, scenarioLines, unofficialPrecisionsForSelection],
   );
 
   const precisionCurveCounts = useMemo(
-    () => countCurvesByPrecision(sequenceLines),
-    [sequenceLines],
+    () => countCurvesByPrecision(scenarioLines),
+    [scenarioLines],
   );
 
   const effectivePrecisions = useMemo(
@@ -841,7 +975,7 @@ export function GlobalFilterProvider({
         unofficialPrecisions: unofficialPrecisionsForSelection,
         explicit: precisionExplicit,
         selectedModel,
-        sequence: effectiveSequence,
+        sequence: effectiveScenario,
       }),
     [
       selectedPrecisions,
@@ -850,13 +984,13 @@ export function GlobalFilterProvider({
       unofficialPrecisionsForSelection,
       precisionExplicit,
       selectedModel,
-      effectiveSequence,
+      effectiveScenario,
     ],
   );
 
   const availableDates = useMemo(
-    () => resolveAvailableDates(availability, sequenceLines, effectivePrecisions),
-    [availability, sequenceLines, effectivePrecisions],
+    () => resolveAvailableDates(availability, scenarioLines, effectivePrecisions),
+    [availability, scenarioLines, effectivePrecisions],
   );
 
   const setSelectedRunDateManual = useCallback((date: string) => {
@@ -912,7 +1046,8 @@ export function GlobalFilterProvider({
       ...getRequestedRunUrlParams(requestedRunDate, requestedRunId),
       g_tco: tcoBasis,
       g_chips: chipBasis,
-      i_seq: sequenceResolved ? effectiveSequence : undefined,
+      g_engine: selectedDrafter?.id,
+      i_seq: scenarioResolved ? effectiveScenario : undefined,
       i_prec: precisionExplicit ? effectivePrecisions.join(',') : undefined,
     });
     // Canonicalizing a bare route and settling non-model filters also rewrite the path, but only a
@@ -928,8 +1063,9 @@ export function GlobalFilterProvider({
     requestedRunId,
     tcoBasis,
     chipBasis,
-    effectiveSequence,
-    sequenceResolved,
+    selectedDrafter,
+    effectiveScenario,
+    scenarioResolved,
     effectivePrecisions,
     precisionExplicit,
     setUrlParams,
@@ -938,22 +1074,26 @@ export function GlobalFilterProvider({
   const selectionValue = useMemo<GlobalFilterSelectionContextType>(
     () => ({
       selectedModel,
-      selectedSequence,
+      selectedDrafter,
+      engineSplit,
+      selectedScenario,
       selectedPrecisions,
       tcoBasis,
       chipBasis,
-      effectiveSequence,
-      sequenceResolved,
+      effectiveScenario,
+      scenarioResolved,
       effectivePrecisions,
     }),
     [
       selectedModel,
-      selectedSequence,
+      selectedDrafter,
+      engineSplit,
+      selectedScenario,
       selectedPrecisions,
       tcoBasis,
       chipBasis,
-      effectiveSequence,
-      sequenceResolved,
+      effectiveScenario,
+      scenarioResolved,
       effectivePrecisions,
     ],
   );
@@ -961,8 +1101,9 @@ export function GlobalFilterProvider({
   const previewInputs = {
     request: {
       model: selectedModel,
-      selectedSequence,
-      sequenceExplicit,
+      drafter: requestedDrafter,
+      selectedScenario,
+      scenarioExplicit,
       selectedPrecisions,
       precisionExplicit,
       requestedRunDate,
@@ -995,7 +1136,8 @@ export function GlobalFilterProvider({
       setTcoBasis,
       setChipBasis,
       setSelectedModel: selectModel,
-      setSelectedSequence,
+      setSelectedModelDrafter: selectModelDrafter,
+      setSelectedScenario,
       setSelectedPrecisions,
       setSelectedRunDate: setSelectedRunDateManual,
       setSelectedRunId,
@@ -1003,7 +1145,8 @@ export function GlobalFilterProvider({
     }),
     [
       selectModel,
-      setSelectedSequence,
+      selectModelDrafter,
+      setSelectedScenario,
       setSelectedPrecisions,
       setSelectedRunDateManual,
       setSelectedRunId,
@@ -1024,7 +1167,7 @@ export function GlobalFilterProvider({
   const availabilityValue = useMemo<GlobalFilterAvailabilityContextType>(
     () => ({
       availableModels,
-      availableSequences,
+      availableScenarios,
       availablePrecisions,
       availableDates,
       availability,
@@ -1035,7 +1178,7 @@ export function GlobalFilterProvider({
     }),
     [
       availableModels,
-      availableSequences,
+      availableScenarios,
       availablePrecisions,
       availableDates,
       availability,
@@ -1077,6 +1220,20 @@ export function useGlobalFilterSelection() {
     throw new Error('useGlobalFilterSelection must be used within a GlobalFilterProvider');
   }
   return context;
+}
+
+/** The selected drafter, or null outside a provider (e.g. a chart embedded on its own). */
+export function useSelectedDrafter(): DrafterVariant | null {
+  return useContext(GlobalFilterSelectionContext)?.selectedDrafter ?? null;
+}
+
+/** The drafter setter, or undefined outside a provider, where the selector keeps one entry per model. */
+export function useSetSelectedModelDrafter():
+  | GlobalFilterActionsContextType['setSelectedModelDrafter']
+  | undefined {
+  const splitsByEngine = useContext(GlobalFilterSelectionContext)?.engineSplit ?? true;
+  const setter = useContext(GlobalFilterActionsContext)?.setSelectedModelDrafter;
+  return splitsByEngine ? setter : undefined;
 }
 
 export function useGlobalFilterActions() {

@@ -1,4 +1,10 @@
 import {
+  type DrafterVariant,
+  isScenarioKey,
+  modelDrafterVariants,
+} from '@semianalysisai/inferencex-constants';
+
+import {
   parsePowerValidityFilter,
   type PowerValidityFilter,
 } from '@/lib/benchmarks/benchmark-power-validity';
@@ -11,8 +17,6 @@ export const UNKNOWN_MODEL_DETAIL: PublicApiErrorDetail = {
   allowed: MODEL_DISPLAY_NAMES,
 };
 
-export const CALCULATOR_SEQUENCES = ['1k/1k', '1k/8k', '8k/1k', 'agentic-traces'] as const;
-
 /** Every 400 message `/api/v1/benchmarks` can return, in the order the route checks them. */
 export const BENCHMARK_REQUEST_ERRORS = {
   unknownModel: PUBLIC_API_ERRORS.unknownModel,
@@ -22,9 +26,11 @@ export const BENCHMARK_REQUEST_ERRORS = {
   invalidExactRun: 'exactRun must be true or false',
   exactRunWithoutRunId: 'exactRun=true requires runId',
   unknownView: 'Unknown view',
+  unknownScenario: 'Unknown calculator scenario',
   unknownSequence: 'Unknown calculator sequence',
   unknownPowerValid: 'Unknown powerValid filter',
   powerValidWithCalculator: 'powerValid cannot be combined with view=calculator',
+  unknownDrafter: 'Unknown engine for this model',
 } as const;
 
 export interface BenchmarkRequestParams {
@@ -36,8 +42,10 @@ export interface BenchmarkRequestParams {
   exactRun: boolean;
   view: 'calculator' | undefined;
   /** Set only for view=calculator. */
-  sequence: string;
+  scenario: string;
   powerValid: PowerValidityFilter | null;
+  /** The drafter whose rows to keep, or null for every row. */
+  drafter: DrafterVariant | null;
 }
 
 export type BenchmarkRequestParseResult =
@@ -112,9 +120,13 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
   }
   const view = viewParam ?? undefined;
 
-  const sequence = search.get('sequence') ?? '';
-  if (view === 'calculator' && !(CALCULATOR_SEQUENCES as readonly string[]).includes(sequence)) {
-    return fail(BENCHMARK_REQUEST_ERRORS.unknownSequence);
+  const scenario = search.get('scenario') ?? search.get('sequence') ?? '';
+  if (view === 'calculator' && !isScenarioKey(scenario)) {
+    return fail(
+      search.has('sequence') && !search.has('scenario')
+        ? BENCHMARK_REQUEST_ERRORS.unknownSequence
+        : BENCHMARK_REQUEST_ERRORS.unknownScenario,
+    );
   }
 
   const powerValid = parsePowerValidityFilter(search.get('powerValid'));
@@ -123,6 +135,21 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
   // excludes power_valid, so post-cache filtering cannot work there.
   if (view === 'calculator' && powerValid !== null) {
     return fail(BENCHMARK_REQUEST_ERRORS.powerValidWithCalculator);
+  }
+
+  // Without `drafter` the route returns every row, as it does for any model.
+  const drafterParam = search.get('engine');
+  let drafter: DrafterVariant | null = null;
+  if (drafterParam !== null) {
+    const variants = modelDrafterVariants(model.displayName);
+    drafter = variants.find((v) => v.id === drafterParam) ?? null;
+    if (!drafter) {
+      return {
+        ok: false,
+        error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
+        detail: { param: 'engine', allowed: variants.map((v) => v.id) },
+      };
+    }
   }
 
   return {
@@ -134,8 +161,9 @@ export function parseBenchmarkRequest(search: URLSearchParams): BenchmarkRequest
       runId,
       exactRun,
       view,
-      sequence: view === 'calculator' ? sequence : '',
+      scenario: view === 'calculator' ? scenario : '',
       powerValid,
+      drafter,
     },
   };
 }

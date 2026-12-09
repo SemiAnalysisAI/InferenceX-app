@@ -1,9 +1,9 @@
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
 import type { InferenceData } from '@/components/inference/types';
-import { PowerXFacilitySwitch } from '@/components/inference/powerx/PowerXLayout';
+import { PowerXFacilitySwitch } from '@/components/inference/powerx/PowerXFacilitySwitch';
 import PowerAnalysisPanels from '@/components/inference/ui/PowerAnalysisPanels';
-import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface';
+import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 
@@ -105,6 +105,7 @@ describe('PowerX Include facility switch (mobile)', () => {
               <PowerXFacilitySwitch pues={pues} />
             </div>
             <PowerAnalysisPanels
+              breakdownView="area"
               data={points}
               xField="mean_tpot_intvty"
               xLabel="Interactivity (output tok/s/user)"
@@ -116,7 +117,8 @@ describe('PowerX Include facility switch (mobile)', () => {
       </PathnameContext.Provider>,
       { inference: {}, unofficial: {} },
     );
-    cy.get('[data-testid="power-chip-compare-value"]').should('exist');
+    // Compare at lives in Chart Config now; the bars are the readiness signal.
+    cy.get('[data-testid="power-chip-compare-segment"]').should('have.length.greaterThan', 0);
     cy.get('[data-testid="powerx-facility-switch"] [role="switch"]').should(
       'have.attr',
       'aria-checked',
@@ -135,5 +137,42 @@ describe('PowerX Include facility switch (mobile)', () => {
       'have.length',
       0,
     );
+  });
+});
+
+const column = (index: number) => cy.get('[data-testid="power-breakdown-hit"]').eq(index);
+const tooltip = () => cy.get('[data-chart-tooltip$="-plot"]');
+
+describe('PowerX Breakdown drill-down tooltip', () => {
+  it('pins on the clicked column, holds while the mouse moves on, and releases on a second click', () => {
+    cy.viewport(1280, 900);
+    mountWithProviders(
+      <PathnameContext.Provider value="/pwx">
+        <PowerXSurfaceProvider>
+          <PowerAnalysisPanels
+            breakdownView="area"
+            data={points}
+            xField="mean_tpot_intvty"
+            xLabel="Interactivity (output tok/s/user)"
+            chartId="powerx-pin-test"
+            placement="before"
+          />
+        </PowerXSurfaceProvider>
+      </PathnameContext.Provider>,
+      { inference: {}, unofficial: {} },
+    );
+    column(0).trigger('mouseenter').trigger('mousemove').click();
+    tooltip()
+      .should('be.visible')
+      .then(($pinned) => {
+        const { left, top } = $pinned[0].getBoundingClientRect();
+        column(2).trigger('mouseenter').trigger('mousemove');
+        tooltip().should(($held) => {
+          expect($held[0].getBoundingClientRect()).to.include({ left, top });
+          expect($held.text()).to.contain('c64');
+        });
+      });
+    column(0).click();
+    tooltip().should('not.be.visible');
   });
 });

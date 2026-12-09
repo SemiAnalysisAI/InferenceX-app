@@ -3,9 +3,14 @@
 import { renderToString } from 'react-dom/server';
 import { expect, it, mock } from 'bun:test';
 
-import { ModelSelector, ScenarioSelector } from './chart-selectors';
+import {
+  drafterOptionValue,
+  ModelSelector,
+  parseDrafterOptionValue,
+  ScenarioSelector,
+} from './chart-selectors';
 import { TooltipProvider } from './tooltip';
-import { Model, Sequence } from '@/lib/catalog/data-mappings';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
 
 const route = { pathname: '/infx/inference' };
 mock.module('next/navigation', () => ({ usePathname: () => route.pathname }));
@@ -65,18 +70,28 @@ it.each([
 });
 
 it.each([
-  ['/infx/inference', Sequence.AgenticTraces],
-  ['/zh/infx/inference', Sequence.AgenticTraces],
-  ['/infx/inference', Sequence.EightK_OneK],
-  ['/zh/infx/inference', Sequence.EightK_OneK],
+  ['/infx/inference', Scenario.AgenticTraces],
+  ['/zh/infx/inference', Scenario.AgenticTraces],
+  ['/infx/inference', Scenario.EightK_OneK],
+  ['/zh/infx/inference', Scenario.EightK_OneK],
 ])('omits the sole scenario before hydration on %s (%s)', (pathname, value) => {
   route.pathname = pathname;
   const container = document.createElement('div');
   container.innerHTML = renderToString(
     <TooltipProvider>
-      <ScenarioSelector value={value} availableSequences={[value]} onChange={() => {}} />
+      <ScenarioSelector value={value} availableScenarios={[value]} onChange={() => {}} />
     </TooltipProvider>,
   );
 
   expect(container.innerHTML).toBe('');
+});
+
+it('round-trips drafter option values and leaves plain models unchanged', () => {
+  expect(drafterOptionValue(Model.Kimi_K3_1_Pro, 'vllm')).toBe('Kimi-K3.1-Pro::vllm');
+  expect(parseDrafterOptionValue('Kimi-K3.1-Pro::vllm')).toEqual({
+    model: Model.Kimi_K3_1_Pro,
+    drafter: 'vllm',
+  });
+  expect(drafterOptionValue(Model.Kimi_K3, null)).toBe(Model.Kimi_K3);
+  expect(parseDrafterOptionValue(Model.Kimi_K3)).toEqual({ model: Model.Kimi_K3, drafter: null });
 });
