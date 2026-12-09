@@ -23,8 +23,6 @@ export function compareRelay(source: SVGSVGElement) {
     traveler.className = 'sp-compare-traveller sp-transfer-guest no-export';
     traveler.setAttribute('aria-hidden', 'true');
     traveler.dataset.traveller = who;
-    traveler.dataset.from = 'historical-frontier';
-    traveler.dataset.to = 'frontier-area-timeline';
     const size = innerWidth < 601 ? 45 : 65;
     traveler.style.width = `${size}px`;
     traveler.style.height = `${size}px`;
@@ -71,14 +69,12 @@ export function compareRelay(source: SVGSVGElement) {
       window.removeEventListener('resize', checkLanding);
       if (cel) home.prepend(cel);
       clearPaper();
-      delete panel.dataset.spReceiving;
       if (cancel === stop) cancel = undefined;
     };
     cancel = stop;
     const startTurn = () => {
       if (gone || traveler.dataset.phase === 'receiving') return;
       traveler.dataset.phase = 'receiving';
-      panel.dataset.spReceiving = who;
       const began = performance.now();
       // The second chart uses an indexed axis, not the source chart's units.
       // Reconstruct its linear scale from two labelled ticks in path space.
@@ -111,12 +107,10 @@ export function compareRelay(source: SVGSVGElement) {
           cel = other;
           traveler.prepend(cel);
           traveler.dataset.traveller = rival;
-          panel.dataset.spReceiving = rival;
         }
         const fraction = answer ? 0.77 - u * 0.48 : 0.23 + u * 0.54;
         const pt = endpoint(fraction);
         if (!pt) return stop();
-        traveler.dataset.railT = String(fraction);
         place(pt.x, pt.y);
         if (low && high && low.y !== high.y) {
           const y = path.getPointAtLength(length * fraction).y;

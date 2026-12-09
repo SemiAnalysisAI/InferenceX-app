@@ -39,12 +39,23 @@ import {
   metricForCostTier,
   METRIC_REGISTRY,
   resolveMetricConfigKey,
-  type MetricDefinition,
   type MetricKey,
 } from '@/components/inference/metric-registry';
-import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+import { formatHoverValue, getPointLabel } from '@/components/inference/utils/tooltipUtils';
 import { baseSku } from '@/components/inference/utils/best-series-per-sku';
-import { watchReading } from './lego-reading-witness';
+import type { InferenceData } from '@/components/inference/types';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import {
+  daysToTuesday,
+  leaderOf,
+  leads,
+  rankBest,
+  soleLeader,
+  steepestStep,
+  tacoCountdown,
+  weakestSeriesBest,
+  widestSweep,
+} from './lego-readings';
 import { prefersReducedMotion } from './lego-store';
 
 const IMG = '/decorative/lego/img/';
@@ -515,20 +526,19 @@ function chartModel(): string {
   );
 }
 
-const leaderPoint = (survey: Survey) =>
+/** The point highest on screen. It only places figures and never ranks runs. */
+const topPoint = (survey: Survey) =>
   survey.points.reduce<Pt | null>((top, point) => (!top || point.y < top.y ? point : top), null);
 
-const metricLeader = (survey: Survey, metric: MetricKey) => {
-  const direction = METRIC_REGISTRY[metric].polarity;
-  if (!direction) return null;
-  return survey.points
-    .filter(({ value }) => Number.isFinite(value))
-    .toSorted(
-      (a, b) =>
-        (direction === 'lower' ? a.value - b.value : b.value - a.value) ||
-        a.key.localeCompare(b.key),
-    )[0];
+/** The best visible run under the stock chart's goals, or undefined when the chart has none. */
+const leaderPoint = (survey: Survey) => {
+  const goals = readStockGoals();
+  return goals ? leaderOf(survey.points, goals) : undefined;
 };
+
+/** Plotted runs with the parallelism config that separates one concurrency sweep from another. */
+const sweepRuns = (survey: Survey) =>
+  survey.points.map((point) => ({ ...point, config: getPointLabel(point.datum as InferenceData) }));
 const withUnit = (value: string, unit: string) => [value, unit].filter(Boolean).join(' ');
 
 const stockExportMenu = () =>
@@ -536,14 +546,13 @@ const stockExportMenu = () =>
     .querySelector('[data-testid="export-png-button"]')
     ?.closest('[data-state="open"][role="dialog"]');
 
-const seriesName = (series: string) => series.split('_')[0]?.toUpperCase() ?? series;
 const lineup = (survey: Survey) =>
   [...new Set(survey.points.map((point) => point.series))].sort().join('|');
 const h100Solo = (survey: Survey) =>
   survey.points.length > 0 &&
   survey.points.every((point) => /^h100(?:$|[^0-9])/i.test(point.hardware));
-const pointMetric = (stage: Stage, point: Pt) => ({
-  series: getDisplayLabel(
+const hardwareLabel = (point: Pt) =>
+  getDisplayLabel(
     getPointHardwareConfig(
       {
         hwKey: point.hardware,
@@ -553,7 +562,12 @@ const pointMetric = (stage: Stage, point: Pt) => ({
       },
       getHardwareConfig(point.hardware, chartModel()),
     ),
-  ),
+  );
+/** A series as the stock legend names it: hardware and framework, then precision. */
+const seriesLabel = (point: Pt) =>
+  `${hardwareLabel(point)} ${point.precision.toUpperCase()}`.trim();
+const pointMetric = (stage: Stage, point: Pt) => ({
+  series: hardwareLabel(point),
   value: formatHoverValue(
     point.value,
     new URLSearchParams(location.search).get('i_metric') ?? undefined,
@@ -597,217 +611,6 @@ const datumMetric = (datum: unknown, metric: MetricKey) => {
   const value = field(field(datum, metric), 'y');
   return typeof value === 'number' && Number.isFinite(value) ? value : NaN;
 };
-interface ReadingProof {
-  values: Record<string, string>;
-  operands: Record<string, unknown>;
-}
-
-function readingNumbers(
-  stage: Stage,
-  survey: Survey,
-  point: Pt,
-  kind: ReadingKind,
-  ranks: readonly Pt[],
-  comparison: readonly Pt[],
-): ReadingProof | undefined {
-  const metric = chartYMetric(stage.svg);
-  const pinnedPoint = () => ({ point: point.key, value: point.value });
-  const x = (entry: Pt) => Number(field(entry.datum, 'x'));
-  const count = (points: readonly Pt[]) => points.reduce((total) => total + 1, 0);
-  switch (kind) {
-    case 'the-special': {
-      const yDirection = METRIC_REGISTRY[selectedMetricKey()].polarity === 'lower' ? 'min' : 'max';
-      const points = survey.points.filter(({ value }) => Number.isFinite(value));
-      const bestY = Math[yDirection](...points.map(({ value }) => value));
-      const winners = points.filter((entry) => entry.value === bestY);
-      if (winners.length !== 1 || winners[0].key !== point.key) return;
-      return {
-        values: { x: formatHoverValue(x(point)), y: metric.format(bestY) },
-        operands: {
-          ...pinnedPoint(),
-          x: x(point),
-          yDirection,
-          runs: points.map((entry) => ({ key: entry.key, x: x(entry), y: entry.value })),
-        },
-      };
-    }
-    case 'lloyd-spinjitzu': {
-      const best = Math.max(...survey.points.map(x).filter(Number.isFinite));
-      return {
-        values: { speed: formatHoverValue(best) },
-        operands: { point: point.key, x: x(point), best },
-      };
-    }
-    case 'ideas-supporters': {
-      const threshold = 10 ** 4;
-      const best = Math.min(
-        ...survey.points.map(({ value }) => value).filter((value) => value >= threshold),
-      );
-      return {
-        values: {
-          threshold: metric.format(threshold).replace(/\.0(?=[kK]$)/u, ''),
-          value: metric.format(best),
-        },
-        operands: { ...pinnedPoint(), threshold, best },
-      };
-    }
-    case 'six-bricks': {
-      const keys = [...stage.pinHistory];
-      return {
-        values: { pins: formatNumber(new Set(keys).size), combinations: formatNumber(915_103_765) },
-        operands: { keys, catalogueCombinations: 915_103_765 },
-      };
-    }
-    case 'classic-space': {
-      const oldest = survey.points
-        .map(({ actualDate }) => actualDate)
-        .filter(Boolean)
-        .toSorted()[0];
-      if (!oldest) return;
-      return {
-        values: { date: oldest.slice(0, 10) },
-        operands: { point: point.key, actualDate: point.actualDate, oldest },
-      };
-    }
-    case 'instruction-steps': {
-      const concurrencies = [
-        ...new Set(
-          survey.points
-            .filter(
-              ({ series, label }) =>
-                series === point.series && label && Number.isFinite(Number(label)),
-            )
-            .map(({ label }) => label),
-        ),
-      ].sort((a, b) => Number(a) - Number(b));
-      return {
-        values: {
-          count: formatNumber(concurrencies.length),
-          from: concurrencies[0],
-          to: concurrencies.at(-1)!,
-        },
-        operands: { point: point.key, concurrencies },
-      };
-    }
-    case 'falcon-payload': {
-      return {
-        values: {
-          pieces: new Intl.NumberFormat('en-US').format(7_541),
-          count: formatNumber(count(survey.points)),
-        },
-        operands: { cataloguePieces: 7_541, plottedKeys: survey.points.map(({ key }) => key) },
-      };
-    }
-    case 'closest-series': {
-      const other = ranks[0];
-      if (!other) return;
-      return {
-        values: {
-          gap: metric.format(Math.abs(other.value - point.value)),
-          x: formatHoverValue(x(point)),
-          otherX: formatHoverValue(x(other)),
-        },
-        operands: {
-          first: pinnedPoint(),
-          second: { point: other.key, value: other.value },
-          x: x(point),
-          otherX: x(other),
-        },
-      };
-    }
-    case 'missing-pants':
-    case 'duplo-arrival': {
-      const keys = new Set(survey.points.map(({ key }) => key));
-      const changed = comparison.filter(({ key }) =>
-        kind === 'missing-pants' ? !keys.has(key) : keys.has(key),
-      );
-      return {
-        values:
-          kind === 'missing-pants'
-            ? { count: formatNumber(count(changed)) }
-            : { count: formatNumber(count(comparison)), value: metric.format(point.value) },
-        operands: {
-          ...pinnedPoint(),
-          comparedKeys: comparison.map(({ key }) => key),
-          changedKeys: changed.map(({ key }) => key),
-        },
-      };
-    }
-    case 'awesome-leader': {
-      const values = survey.points.map(({ value }) => value).filter(Number.isFinite);
-      const best =
-        METRIC_REGISTRY[selectedMetricKey()].polarity === 'lower'
-          ? Math.min(...values)
-          : Math.max(...values);
-      return { values: { value: metric.format(best) }, operands: { ...pinnedPoint(), best } };
-    }
-    case 'barefoot-brick': {
-      return { values: { value: metric.format(point.value) }, operands: pinnedPoint() };
-    }
-    case 'taco-countdown': {
-      const date = point.actualDate.slice(0, 10);
-      const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-      const days = weekday <= 2 ? 2 - weekday : 9 - weekday;
-      return {
-        values: { date, days: formatNumber(days) },
-        operands: { point: point.key, date, weekday },
-      };
-    }
-    case 'head-swap': {
-      const previous = ranks[0];
-      if (!previous) return;
-      const delta = point.value - previous.value;
-      return {
-        values: {
-          change: `${delta > 0 ? '+' : ''}${metric.format(delta)}`,
-          endpoints: `${previous.label}→${point.label}`,
-        },
-        operands: { from: previous.key, to: point.key, before: previous.value, after: point.value },
-      };
-    }
-    case 'sorting-tray': {
-      const inputs = survey.points.filter(({ value }) => Number.isFinite(value));
-      const minimum = inputs.reduce((min, { value }) => Math.min(min, value), Infinity);
-      return {
-        values: { value: metric.format(minimum), count: formatNumber(inputs.length) },
-        operands: {
-          ...pinnedPoint(),
-          minimum,
-          count: inputs.length,
-          plotted: inputs.map(({ key, value }) => [key, value]),
-        },
-      };
-    }
-    case 'stud-stack': {
-      const chips = point.chips;
-      const groups = 8 * Math.max(1, Math.ceil(chips / 96));
-      const height = chips / groups;
-      return {
-        values: {
-          chips: formatNumber(chips),
-          unit: formatNumber(groups),
-          height: Number.isInteger(height) ? formatNumber(height) : formatHoverValue(height),
-        },
-        operands: { point: point.key, chips, chipsPerStud: groups },
-      };
-    }
-    case 'spaceship-slope':
-    case 'trench-run': {
-      const [from, to] = comparison;
-      if (!from || !to) return;
-      const dy = to.value - from.value;
-      const dx = Number(to.label) - Number(from.label);
-      return {
-        values: {
-          slope: metric.axisFormat(kind === 'trench-run' ? Math.abs(dy / dx) : dy / dx),
-          from: from.label,
-          to: to.label,
-        },
-        operands: { from: from.key, to: to.key, dy, dx, unit: metric.unit, per: 'concurrency' },
-      };
-    }
-  }
-}
 const PIN_READINGS = [
   'stud-price-tag',
   'technic-ratio',
@@ -915,7 +718,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
   let exportRequest = 0;
   let exportMenuVisit = 0;
   let readingControlRequest = 0;
-  const seenRulers = new WeakMap<SVGSVGElement, Set<number>>();
+  const seenRulers = new WeakSet<SVGGElement>();
   let couchAfterResetUntil = 0;
   let featured: { stage: Stage; prop: HTMLElement } | null = null;
   let lastMove = 0;
@@ -2417,7 +2220,8 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
 
   // ------------------------------------------------------------ the stud line
   const studLine = (stage: Stage, survey: Survey, animate = false) => {
-    const highest = leaderPoint(survey);
+    // Decoration only: with no stock goals the topmost line stands in for the leader.
+    const highest = leaderPoint(survey) ?? topPoint(survey);
     const leader = highest ? survey.lines.find((line) => line.series === highest.series) : null;
     const signature = leader
       ? `${leader.series}:${leader.path.map((at) => `${Math.round(at.x)},${Math.round(at.y)}`).join(' ')}`
@@ -2532,7 +2336,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
       const first = points.reduce((a, b) => (a.x <= b.x ? a : b));
       reading(stage, survey, first, {
         type: 'city-race',
-        series: seriesName(leading.series),
+        series: seriesLabel(leading),
         count: points.length,
       });
     }
@@ -2553,7 +2357,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     tilePlates(stage, survey);
     showBooklet(stage, survey);
     studLine(stage, survey, true);
-    const highest = leaderPoint(survey);
+    const highest = leaderPoint(survey) ?? topPoint(survey);
     const leader = highest ? survey.lines.find((line) => line.series === highest.series) : null;
     if (leader) {
       const { plot } = survey;
@@ -2596,7 +2400,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     callbacks.onEvent({ type: 'flight' });
     const benny = stage.figures.get('benny');
     benny?.classList.add('lego-cast-aboard');
-    const target = steep?.b ?? leaderPoint(survey);
+    const target = steep?.b ?? topPoint(survey);
     // The stock hit tester must be able to resolve the landing as the named run, not a
     // second series painted at the same pixel. Choose the closest identifiable endpoint.
     const benchmark =
@@ -2644,11 +2448,10 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
           place(pilot, box);
           stage.layer.querySelector('.lego-movie-pilot')?.remove();
           stage.layer.append(pilot);
-          const metric = pointMetric(stage, point);
           const event = {
             type: 'helmet',
-            ...metric,
-            series: `${metric.series} ${point.precision.toUpperCase()}`.trim(),
+            ...pointMetric(stage, point),
+            series: seriesLabel(point),
           } as const;
           callbacks.onEvent(event);
           moviePlate(stage, landing, pilot, point, event, point.key);
@@ -3070,7 +2873,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     if (!survey || !best) return;
     callbacks.onEvent({
       type: 'crown',
-      series: seriesName(best.series),
+      series: seriesLabel(best),
       count: survey.points.filter((point) => point.series === best.series).length,
     });
     const crown = document.createElement('i');
@@ -3147,8 +2950,6 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     point: Pt,
     event: Extract<MovieEvent, { type: ReadingKind }>,
     ranks: readonly Pt[] = [],
-    comparison: readonly Pt[] = [],
-    proof?: ReadingProof,
   ) => {
     if (document.hidden || !stage.svg.isConnected) return;
     const previousReading = stage.captionLayer.querySelector<HTMLElement>('.lego-reading-front');
@@ -3164,7 +2965,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
       const { viewKey, pinKey } = stage;
       later(() => {
         if (stage.viewKey === viewKey && stage.pinKey === pinKey)
-          reading(stage, survey, point, event, ranks, comparison, proof);
+          reading(stage, survey, point, event, ranks);
       }, Math.ceil(remaining));
       return;
     }
@@ -3552,30 +3353,6 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         event.type === 'spaceship-slope') &&
         plot.right - plot.left < 400,
     );
-    const numbers = proof ?? readingNumbers(stage, survey, point, event.type, ranks, comparison);
-    if (numbers) {
-      watchReading({
-        prop,
-        layer: stage.layer,
-        plot: survey.plot,
-        images: event.type === 'head-swap' ? [...prop.querySelectorAll('img')] : [image],
-        caption: () => {
-          const plate = stage.plates.get(event.type);
-          if (plate?.prop !== prop) return null;
-          if (plate.label.isConnected) return plate.label;
-          const rail = stage.host.closest('figure')?.querySelector(':scope > .lego-caption-rail');
-          if (!rail) return null;
-          return (
-            rail.querySelector<HTMLElement>(
-              `[data-lego-topic="cast-${event.type}"]:not([data-lego-caption-retiring])`,
-            ) ?? null
-          );
-        },
-        recomputed: numbers.values,
-        operands: numbers.operands,
-        headerBottom: stickyHeaderBottom,
-      });
-    }
     if (!prefersReducedMotion() && event.type === 'city-race') {
       image.animate(
         [
@@ -3628,29 +3405,15 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
           }),
         3450,
       );
-    const { polarity } = METRIC_REGISTRY[active];
-    const leader =
-      Number.isFinite(pinned.value) &&
-      polarity &&
-      survey.points.every(
-        ({ value }) =>
-          !Number.isFinite(value) ||
-          (polarity === 'lower' ? pinned.value <= value : pinned.value >= value),
-      );
+    const goals = readStockGoals();
+    const leader = goals !== null && leads(pinned, survey.points, goals);
     const points = survey.points.filter(({ value }) => Number.isFinite(value));
     const xAxis = stage.svg.querySelector('.x-axis-label')?.textContent ?? '';
-    const intvty = /interactivity|交互/u.test(xAxis.toLowerCase());
+    const intvty = goals?.chartType === 'interactivity' && goals.xField.includes('intvty');
     const xValue = (run: Pt) => Number(field(run.datum, 'x'));
-    const finiteX = points.map(xValue).filter(Number.isFinite);
-    const bestX = intvty ? Math.max(...finiteX) : Math.min(...finiteX);
-    const allPoints = (read(stage, true) ?? survey).points.filter(({ value }) =>
-      Number.isFinite(value),
-    );
-    const winningValue = Math[polarity === 'lower' ? 'min' : 'max'](
-      ...allPoints.map(({ value }) => value),
-    );
-    const winners = allPoints.filter(({ value }) => value === winningValue);
-    const special = Boolean(polarity && winners.length === 1 && winners[0].key === pinned.key);
+    const bestX = Math.max(...points.map(xValue).filter(Number.isFinite));
+    const special =
+      goals !== null && soleLeader((read(stage, true) ?? survey).points, goals)?.key === pinned.key;
     const pointValue = (run: Pt) =>
       [metric.format(run.value), metric.unit].filter(Boolean).join(' ');
     if (special) {
@@ -3730,13 +3493,13 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
           });
         } else {
           const date = anchor.actualDate.slice(0, 10);
-          const utc = new Date(`${date}T00:00:00Z`);
-          if (!Number.isFinite(utc.getTime())) return;
+          const days = daysToTuesday(date);
+          if (days === undefined) return;
           reading(stage, current, anchor, {
             type: 'taco-countdown',
             series: pointMetric(stage, anchor).series,
             date,
-            days: formatNumber((9 - utc.getUTCDay()) % 7),
+            countdown: tacoCountdown(days, readingLocale()),
           });
         }
       }, 2100);
@@ -3827,15 +3590,9 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     )
       return;
     const metric = chartYMetric(stage.svg);
-    const { polarity }: MetricDefinition = METRIC_REGISTRY[selectedMetricKey()];
-    if (!metric.name || !polarity) return;
-    const [best] = survey.points
-      .filter(({ value }) => Number.isFinite(value))
-      .sort(
-        (a, b) =>
-          (polarity === 'lower' ? a.value - b.value : b.value - a.value) ||
-          a.key.localeCompare(b.key),
-      );
+    const goals = readStockGoals();
+    if (!metric.name || !goals) return;
+    const best = leaderOf(survey.points, goals);
     if (!best) return;
     reading(stage, survey, best, {
       type: 'batman-first-try',
@@ -3856,7 +3613,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         ...new Set(
           plotted.points
             .filter((point) => point.chips === heaviest.chips)
-            .map((point) => seriesName(point.series)),
+            .map((point) => seriesLabel(point)),
         ),
       ];
       reading(stage, plotted, heaviest, {
@@ -3870,10 +3627,9 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
 
   const podium = (stage: Stage, survey: Survey) => {
     const metric = chartYMetric(stage.svg);
-    if (!metric.name) return;
-    const [one, two, three] = survey.points
-      .filter(({ value }) => Number.isFinite(value))
-      .sort((a, b) => b.value - a.value);
+    const goals = readStockGoals();
+    if (!metric.name || !goals) return;
+    const [one, two, three] = rankBest(survey.points, goals);
     if (one && two && three)
       reading(
         stage,
@@ -3882,9 +3638,9 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         {
           type: 'trophy-podium',
           metric: metric.name,
-          first: `${seriesName(one.series)} ${pointMetric(stage, one).value}`,
-          second: `${seriesName(two.series)} ${pointMetric(stage, two).value}`,
-          third: `${seriesName(three.series)} ${pointMetric(stage, three).value}`,
+          first: `${seriesLabel(one)} ${pointMetric(stage, one).value}`,
+          second: `${seriesLabel(two)} ${pointMetric(stage, two).value}`,
+          third: `${seriesLabel(three)} ${pointMetric(stage, three).value}`,
         },
         [two, three],
       );
@@ -3947,8 +3703,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
       const line = group?.querySelector<SVGLineElement>('.pr-line');
       const displayed = group?.querySelector('.pr-text-ratio')?.textContent?.trim();
       if (!group || !line || !displayed) return;
-      const id = Number(field(field(group, '__data__'), 'id'));
-      if (!Number.isFinite(id) || seenRulers.get(stage.svg)?.has(id)) return;
+      if (seenRulers.has(group)) return;
       let rawY: number[] = [];
       chartExportSources.get(stage.svg)?.((_props, { yScale }) => {
         if (!('invert' in yScale)) return;
@@ -3968,16 +3723,9 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         (a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y),
       )[0];
       if (!current || !anchor) return;
-      const seen = seenRulers.get(stage.svg) ?? new Set<number>();
-      seen.add(id);
-      seenRulers.set(stage.svg, seen);
+      seenRulers.add(group);
       const value = ratio.replace(/x$/u, '×');
-      reading(stage, current, anchor, { type: 'stud-ruler', ratio: value }, [], [], {
-        values: {
-          ratio: `${formatPerfRatio(Math.max(...rawY) / Math.min(...rawY)).slice(0, -1)}×`,
-        },
-        operands: { ruler: id, y: rawY, xScreen: ruler.left, stockLabel: displayed },
-      });
+      reading(stage, current, anchor, { type: 'stud-ruler', ratio: value });
     }, 420);
   };
 
@@ -3995,28 +3743,13 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         : [];
       if (rows?.length)
         afterControl((current, survey) => {
-          const anchor = leaderPoint(survey);
+          const anchor = topPoint(survey);
           if (!anchor) return;
-          const keys = survey.points.map(({ key }) => key);
-          reading(
-            current,
-            survey,
-            anchor,
-            {
-              type: 'starting-grid',
-              rows: formatNumber(rows.length),
-              points: formatNumber(survey.points.length),
-            },
-            [],
-            [],
-            {
-              values: {
-                rows: formatNumber(rows.reduce((total) => total + 1, 0)),
-                points: formatNumber(new Set(keys).size),
-              },
-              operands: { tableRows: rows, plottedKeys: keys },
-            },
-          );
+          reading(current, survey, anchor, {
+            type: 'starting-grid',
+            rows: formatNumber(rows.length),
+            points: formatNumber(survey.points.length),
+          });
         });
     }
 
@@ -4031,7 +3764,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
       if (button.getAttribute(isSku ? 'aria-checked' : 'aria-pressed') !== 'false') return;
       const vendor = button.textContent?.trim() ?? '';
       afterControl((active, survey) => {
-        const anchor = leaderPoint(survey);
+        const anchor = topPoint(survey);
         if (!anchor) return;
         const keys = survey.points.map(({ key }) => key);
         if (isSku) {
@@ -4043,49 +3776,21 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
             }));
           const count = new Set(plottedHardware.map(baseSku)).size;
           if (!count || keys.length >= before.points.length) return;
-          reading(
-            active,
-            survey,
-            anchor,
-            {
-              type: 'sku-shelf',
-              count: formatNumber(count),
-              points: formatNumber(keys.length),
-            },
-            [],
-            [],
-            {
-              values: {
-                count: formatNumber(count),
-                points: formatNumber(new Set(keys).size),
-              },
-              operands: { hardware: plottedHardware, plottedKeys: keys },
-            },
-          );
+          reading(active, survey, anchor, {
+            type: 'sku-shelf',
+            count: formatNumber(count),
+            points: formatNumber(keys.length),
+          });
         } else {
           const beforeKeys = before.points.map(({ key }) => key);
           if (beforeKeys.length === keys.length && keys.every((key) => beforeKeys.includes(key)))
             return;
-          reading(
-            active,
-            survey,
-            anchor,
-            {
-              type: 'newsroom-filter',
-              vendor,
-              before: formatNumber(before.points.length),
-              after: formatNumber(survey.points.length),
-            },
-            [],
-            [],
-            {
-              values: {
-                before: formatNumber(new Set(beforeKeys).size),
-                after: formatNumber(new Set(keys).size),
-              },
-              operands: { vendor, before: beforeKeys, after: keys },
-            },
-          );
+          reading(active, survey, anchor, {
+            type: 'newsroom-filter',
+            vendor,
+            before: formatNumber(before.points.length),
+            after: formatNumber(survey.points.length),
+          });
         }
       }, '[data-testid="quick-filters-dialog"]');
     }
@@ -4104,23 +3809,21 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
       : '[data-testid="yaxis-metric-selector"]';
     const was = selectedMetricKey(selector);
     const beforeMetric = chartYMetric(current.svg, `y_${was}`);
-    const old = metricLeader(before, was);
+    const oldGoals = readStockGoals();
+    const old = oldGoals ? leaderOf(before.points, oldGoals) : undefined;
     if (!wanted || `y_${was}` === wanted) return;
     afterControl((active, survey) => {
       const now = selectedMetricKey(selector);
       if (`y_${now}` !== wanted || was === now) return;
       if (!costChoice) newLeader(active, survey);
       const previousPoints = new Map(before.points.map((point) => [point.key, point]));
-      const next = metricLeader(
+      const goals = readStockGoals();
+      if (!goals) return;
+      const next = leaderOf(
         costChoice
-          ? {
-              ...survey,
-              points: survey.points.filter(({ key }) =>
-                Number.isFinite(previousPoints.get(key)?.value),
-              ),
-            }
-          : survey,
-        now,
+          ? survey.points.filter(({ key }) => Number.isFinite(previousPoints.get(key)?.value))
+          : survey.points,
+        goals,
       );
       if (!next) return;
       const currentMetric = chartYMetric(active.svg, wanted);
@@ -4129,56 +3832,22 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         const nowTier = metricCostTier(now);
         const previous = previousPoints.get(next.key);
         if (!wasTier || !nowTier || !previous) return;
-        reading(
-          active,
-          survey,
-          next,
-          {
-            type: 'cloud-cost-tier',
-            beforeTier: costTierOptionLabel(wasTier, readingLocale()),
-            afterTier: costTierOptionLabel(nowTier, readingLocale()),
-            series: seriesName(next.series),
-            before: withUnit(beforeMetric.format(previous.value), beforeMetric.unit),
-            after: withUnit(currentMetric.format(next.value), currentMetric.unit),
-          },
-          [],
-          [],
-          {
-            values: {
-              before: formatHoverValue(previous.value, `y_${was}`),
-              after: formatHoverValue(next.value, wanted),
-            },
-            operands: {
-              point: next.key,
-              beforeMetric: was,
-              afterMetric: now,
-              before: previous.value,
-              after: next.value,
-            },
-          },
-        );
+        reading(active, survey, next, {
+          type: 'cloud-cost-tier',
+          beforeTier: costTierOptionLabel(wasTier, readingLocale()),
+          afterTier: costTierOptionLabel(nowTier, readingLocale()),
+          series: seriesLabel(next),
+          before: withUnit(beforeMetric.format(previous.value), beforeMetric.unit),
+          after: withUnit(currentMetric.format(next.value), currentMetric.unit),
+        });
       } else if (old && old.series !== next.series) {
-        reading(
-          active,
-          survey,
-          next,
-          {
-            type: 'cop-leader-flip',
-            face: costMetricFamily(now) ? 'bad' : 'good',
-            beforeSeries: seriesName(old.series),
-            afterSeries: seriesName(next.series),
-            value: withUnit(currentMetric.format(next.value), currentMetric.unit),
-          },
-          [],
-          [],
-          {
-            values: { value: formatHoverValue(next.value, wanted) },
-            operands: {
-              before: { key: old.key, value: old.value, metric: was },
-              after: { key: next.key, value: next.value, metric: now },
-            },
-          },
-        );
+        reading(active, survey, next, {
+          type: 'cop-leader-flip',
+          face: costMetricFamily(now) ? 'bad' : 'good',
+          beforeSeries: seriesLabel(old),
+          afterSeries: seriesLabel(next),
+          value: withUnit(currentMetric.format(next.value), currentMetric.unit),
+        });
       }
     });
   };
@@ -4223,19 +3892,12 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         return;
       }
       const metric = chartYMetric(active.svg);
-      reading(
-        active,
-        current,
-        anchor,
-        {
-          type: 'duplo-arrival',
-          series: pointMetric(active, anchor).series,
-          count: formatNumber(added.length),
-          value: [metric.format(anchor.value), metric.unit].filter(Boolean).join(' '),
-        },
-        [],
-        added,
-      );
+      reading(active, current, anchor, {
+        type: 'duplo-arrival',
+        series: pointMetric(active, anchor).series,
+        count: formatNumber(added.length),
+        value: [metric.format(anchor.value), metric.unit].filter(Boolean).join(' '),
+      });
     };
     settledReading(stage, show, 3900);
   };
@@ -4310,7 +3972,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
   const instructionSteps = (stage: Stage, survey: Survey) => {
     // Hover may dim other series without removing them from the plot.
     const plotted = read(stage, true) ?? survey;
-    const leading = metricLeader(plotted, selectedMetricKey()) ?? leaderPoint(plotted);
+    const leading = leaderPoint(plotted) ?? topPoint(plotted);
     const ordered = plotted.points
       .filter(
         ({ series, label }) =>
@@ -4351,71 +4013,32 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     const metric = chartYMetric(stage.svg);
     if (!metric.name) return;
     const plotted = read(stage, true) ?? survey;
-    const runs = Map.groupBy(plotted.points, ({ series }) => series);
-    let drop: { high: Pt; low: Pt; slope: number } | null = null;
-    for (const points of runs.values()) {
-      points.sort((a, b) => Number(a.label) - Number(b.label));
-      for (let i = 1; i < points.length; i++) {
-        const a = points[i - 1];
-        const b = points[i];
-        const dx = Math.abs(Number(a.label) - Number(b.label));
-        const slope = Math.abs(a.value - b.value) / dx;
-        if (!dx || !Number.isFinite(slope) || slope <= (drop?.slope ?? 0)) continue;
-        drop = a.value > b.value ? { high: a, low: b, slope } : { high: b, low: a, slope };
-      }
-    }
+    const drop = steepestStep(sweepRuns(plotted));
     if (drop)
-      reading(
-        stage,
-        plotted,
-        drop.low,
-        {
-          type: 'trench-run',
-          series: seriesName(drop.low.series),
-          from: drop.high.label,
-          to: drop.low.label,
-          metric: metric.name,
-          rate: [metric.axisFormat(drop.slope), metric.unit].filter(Boolean).join(' '),
-        },
-        [],
-        [drop.high, drop.low],
-      );
+      reading(stage, plotted, drop.low, {
+        type: 'trench-run',
+        series: seriesLabel(drop.low),
+        from: drop.high.label,
+        to: drop.low.label,
+        metric: metric.name,
+        rate: [metric.axisFormat(drop.drop), metric.unit].filter(Boolean).join(' '),
+      });
   };
 
   const spaceshipSlope = (stage: Stage, survey: Survey) => {
     const metric = chartYMetric(stage.svg);
     if (!metric.name) return;
     const plotted = read(stage, true) ?? survey;
-    let secant: { start: Pt; end: Pt; slope: number; span: number } | undefined;
-    for (const run of Map.groupBy(plotted.points, ({ series }) => series).values()) {
-      const ordered = run
-        .filter(
-          ({ value, label }) => Number.isFinite(value) && label && Number.isFinite(Number(label)),
-        )
-        .sort((a, b) => Number(a.label) - Number(b.label));
-      const start = ordered[0];
-      const end = ordered.at(-1);
-      if (!start || !end) continue;
-      const span = Number(end.label) - Number(start.label);
-      if (span <= (secant?.span ?? 0)) continue;
-      secant = { start, end, span, slope: (end.value - start.value) / span };
-    }
+    const secant = widestSweep(sweepRuns(plotted));
     if (secant) {
-      reading(
-        stage,
-        plotted,
-        secant.end,
-        {
-          type: 'spaceship-slope',
-          series: pointMetric(stage, secant.end).series,
-          from: secant.start.label,
-          to: secant.end.label,
-          metric: metric.name,
-          rate: [metric.axisFormat(secant.slope), metric.unit].filter(Boolean).join(' '),
-        },
-        [],
-        [secant.start, secant.end],
-      );
+      reading(stage, plotted, secant.end, {
+        type: 'spaceship-slope',
+        series: pointMetric(stage, secant.end).series,
+        from: secant.start.label,
+        to: secant.end.label,
+        metric: metric.name,
+        rate: [metric.axisFormat(secant.perStep), metric.unit].filter(Boolean).join(' '),
+      });
     }
   };
 
@@ -4470,15 +4093,9 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
   };
 
   const separateLast = (stage: Stage, survey: Survey) => {
-    const bestBySeries = new Map<string, Pt>();
-    for (const point of survey.points) {
-      const top = bestBySeries.get(point.series);
-      if (Number.isFinite(point.value) && (!top || point.y < top.y)) {
-        bestBySeries.set(point.series, point);
-      }
-    }
-    const last = [...bestBySeries.values()].sort((a, b) => b.y - a.y)[0];
-    if (!last || !Number.isFinite(last.value)) return;
+    const goals = readStockGoals();
+    const last = goals && weakestSeriesBest(survey.points, goals);
+    if (!last) return;
     const separator = document.createElement('span');
     separator.className = 'lego-movie-prop lego-movie-separator';
     separator.dataset.chartCast = 'separator-run';
@@ -4493,11 +4110,10 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     });
     stage.layer.querySelector('.lego-movie-separator')?.remove();
     stage.layer.append(separator);
-    const metric = pointMetric(stage, last);
     const event = {
       type: 'separator-run',
-      ...metric,
-      series: `${metric.series} ${last.precision.toUpperCase()}`.trim(),
+      ...pointMetric(stage, last),
+      series: seriesLabel(last),
     } as const;
     moviePlate(stage, survey, separator, last, event, last.key, window.innerWidth < 640);
     expireMovie(stage, event, separator, 8200);
@@ -4615,9 +4231,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
             stage.layer.append(bridge);
             const name = (line: Line) => {
               const point = survey.points.find(({ series }) => series === line.series);
-              return point
-                ? `${pointMetric(stage, point).series} ${point.precision.toUpperCase()}`.trim()
-                : seriesName(line.series);
+              return point ? seriesLabel(point) : line.series;
             };
             const event = {
               type: 'bridge',
@@ -4826,7 +4440,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
       stage.figures.get('wyldstyle')?.classList.remove('lego-cast-seeing');
     }, 2600);
     callbacks.onEvent({ type: 'zoom', parts: survey.points.length });
-    const highest = leaderPoint(survey);
+    const highest = leaderPoint(survey) ?? topPoint(survey);
     const retained = survey.points
       .filter((point) => point.series === highest?.series && Boolean(point.label))
       .toSorted((a, b) => a.x - b.x);
@@ -4842,7 +4456,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
       }
       callbacks.onEvent({
         type: 'compare',
-        series: seriesName(first.series),
+        series: seriesLabel(first),
         left: first.label,
         right: last.label,
       });
@@ -5416,7 +5030,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
             if (request !== exportRequest) return;
             active.newestExportUntil = performance.now() + 12_000;
             const plotted = read(active, true) ?? current;
-            const anchor = leaderPoint(plotted);
+            const anchor = topPoint(plotted);
             if (anchor)
               reading(active, plotted, anchor, {
                 type: 'falcon-payload',
@@ -5479,7 +5093,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
             if (cheapest)
               reading(active, current, cheapest, {
                 type: 'cheese-slope',
-                series: seriesName(cheapest.series),
+                series: seriesLabel(cheapest),
                 value: cost(cheapest).toFixed(3),
               });
           },
@@ -5670,7 +5284,7 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
         const priorSelection = selection();
         const restoresSeries = fromLabel && !hidesSeries && !priorSelection.split('|').includes(id);
         legendStage.legendWatch = {
-          leader: survey && leaderPoint(survey),
+          leader: (survey && leaderPoint(survey)) ?? null,
           pointsBefore: new Set(beforePoints.map(({ key }) => key)),
           lineup: survey ? lineup(survey) : '',
           until: now + 6600,
@@ -5737,18 +5351,11 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
               )
               .sort((a, b) => (kind === 'missing-pants' ? b.x - a.x : a.y - b.y))[0];
             if (anchor)
-              reading(
-                active,
-                current,
-                anchor,
-                {
-                  type: kind,
-                  series: pointMetric(active, anchor).series,
-                  count: formatNumber(removed.length),
-                },
-                [],
-                removed,
-              );
+              reading(active, current, anchor, {
+                type: kind,
+                series: pointMetric(active, anchor).series,
+                count: formatNumber(removed.length),
+              });
           };
           settledReading(
             legendStage,
@@ -5767,25 +5374,18 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
                 if (request !== active.legendReadingRequest || selection().split('|').includes(id))
                   return;
                 const painted = read(active, true) ?? current;
-                const leader = leaderPoint(painted);
+                const leader = leaderPoint(painted) ?? topPoint(painted);
                 if (!leader) return;
                 const delegation = painted.points.filter(({ series }) => series === leader.series);
                 const anchor = delegation.toSorted((a, b) => a.x - b.x || a.y - b.y)[0];
                 if (!anchor) return;
                 const metric = chartYMetric(active.svg);
-                reading(
-                  active,
-                  painted,
-                  anchor,
-                  {
-                    type: 'duplo-arrival',
-                    series: pointMetric(active, anchor).series,
-                    count: formatNumber(delegation.length),
-                    value: [metric.format(anchor.value), metric.unit].filter(Boolean).join(' '),
-                  },
-                  [],
-                  delegation,
-                );
+                reading(active, painted, anchor, {
+                  type: 'duplo-arrival',
+                  series: pointMetric(active, anchor).series,
+                  count: formatNumber(delegation.length),
+                  value: [metric.format(anchor.value), metric.unit].filter(Boolean).join(' '),
+                });
               },
               5900,
             );
@@ -6074,6 +5674,9 @@ export function mountLegoCast(callbacks: LegoCastCallbacks): LegoCast {
     if (document.hidden) return;
     scan();
     for (const stage of stages.values()) {
+      // Charts scrolled out of view wait for the next paint or scroll.
+      const box = stage.svg.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > window.innerHeight) continue;
       if (stage.pinKey) verifyPin(stage);
       if (performance.now() - stage.lastSurvey > 1800) schedule(stage, 0);
     }

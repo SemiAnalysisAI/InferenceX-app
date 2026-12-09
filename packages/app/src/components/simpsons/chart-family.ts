@@ -36,7 +36,7 @@ const matrix =
   '[data-testid="overview-desktop-matrix"],[data-testid="overview-mobile-model"],[data-testid="overview-empty-state"]';
 const syncBroadcastRail = () =>
   document.documentElement.toggleAttribute(
-    'data-sp-live-rail',
+    'data-simpsons-live-rail',
     Boolean(
       document.querySelector(
         '.sp-family-plot[data-in-view="yes"][data-circuit]:not([data-circuit=""])',
@@ -101,8 +101,6 @@ function attach(svg: SVGSVGElement) {
   const parent = svg.parentElement!;
   const card = svg.closest('figure') ?? parent;
   let inputFrame = 0;
-  const display = svg.closest<HTMLElement>('[data-testid="inference-chart-display"]');
-  if (display) display.dataset.spReceived = 'yes';
   const waterfall = svg.dataset.testid === 'waterfall-chart-svg';
   if (waterfall) parent.classList.add('sp-waterfall-frame');
   const layer = document.createElement('div');
@@ -788,9 +786,6 @@ function attach(svg: SVGSVGElement) {
     let detentionRail: RailMark[] | undefined;
     if (steep) {
       selected = steep.line.hardware;
-      layer.dataset.detentionSeries = selected;
-      layer.dataset.detentionPath = steep.line.d;
-      layer.dataset.detentionSlope = String(steep.slope);
       const hardware = getDisplayLabel(
         getHardwareConfig(selected, plot.points.find((p) => p.hw === selected)?.row?.model),
       );
@@ -977,8 +972,6 @@ function attach(svg: SVGSVGElement) {
     }
     waiting = null;
     round = n === 'bart' ? 0 : 1;
-    layer.dataset.arrival = n;
-    after('arrived', 650, () => delete layer.dataset.arrival);
     animate(
       'arrival',
       a.node,
@@ -1072,7 +1065,6 @@ function attach(svg: SVGSVGElement) {
     leave();
     src('homer', 'homer');
     move('homer', anchor);
-    layer.dataset.legend = out ? 'return' : 'retreat';
     hedge.style.width = `${h.w * 0.96}px`;
     hedge.style.height = `${h.h * 0.84}px`;
     hedge.style.transform = translate(anchor.x + h.w * 0.48, anchor.y + h.h * 0.2);
@@ -1107,7 +1099,6 @@ function attach(svg: SVGSVGElement) {
     );
     after('hedge-end', 2200, () => {
       retreat = false;
-      delete layer.dataset.legend;
       delete hedge.dataset.on;
       src('homer', 'homer-doze');
       refresh(true);

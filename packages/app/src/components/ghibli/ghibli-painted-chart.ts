@@ -1,3 +1,4 @@
+import { zoomTransform } from 'd3';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import type { PlotBounds } from '@/lib/d3-chart/plot-bounds';
 import { asset, readGhibliFilm } from './ghibli-prefs';
@@ -66,13 +67,13 @@ export class PaintedChart {
       return;
     }
     const film = readGhibliFilm(),
-      zoom = (svg as SVGSVGElement & { __zoom?: { x: number; y: number; k: number } }).__zoom;
+      zoom = zoomTransform(svg);
     const sig = JSON.stringify([
       pigmentOnly,
       film,
-      zoom?.k,
-      zoom?.x,
-      zoom?.y,
+      zoom.k,
+      zoom.x,
+      zoom.y,
       rect.width,
       rect.height,
       left,
@@ -141,8 +142,8 @@ export class PaintedChart {
       overflow: 'hidden',
       'data-cloud-bank': film,
     });
-    const driftX = Math.max(-42, Math.min(42, (zoom?.x ?? 0) * 0.075)),
-      driftY = Math.max(-18, Math.min(18, (zoom?.y ?? 0) * 0.045));
+    const driftX = Math.max(-42, Math.min(42, zoom.x * 0.075)),
+      driftY = Math.max(-18, Math.min(18, zoom.y * 0.045));
     cloudWindow.append(
       node('image', {
         href: asset('stills/clouds-far.webp'),

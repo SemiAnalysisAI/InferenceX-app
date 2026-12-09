@@ -15,6 +15,8 @@ import {
   reserveCaption,
 } from './caption-seats';
 import { onPoint } from './series-circuit';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { behindLine, bestRun, measured, weakSpots, worstRun } from './run-goals';
 
 type Guest = 'bob' | 'burns' | 'critic' | 'ralph' | 'nelson';
 const faces = {
@@ -135,7 +137,6 @@ export function mountGuests(
     station.textContent = zh
       ? `第六频道 · ${count} 个可见系列`
       : `CHANNEL 6 · ${count} visible series`;
-    bumper.dataset.broadcast = channel;
     if (!document.hidden && !reduced.matches && layer.dataset.inView === 'yes')
       [...donuts.children].forEach((d, i) =>
         d.animate(
@@ -203,7 +204,6 @@ export function mountGuests(
     star.hidden = true;
     caption.textContent = '';
     caption.removeAttribute('title');
-    delete caption.dataset.speaker;
     delete star.dataset.guest;
     active = null;
   };
@@ -233,8 +233,6 @@ export function mountGuests(
       width = height * 0.7;
     if (star.parentElement !== layer) layer.append(star);
     delete star.dataset.docked;
-    caption.dataset.speaker = id;
-    desk.dataset.newest = 'guest';
     air(caption, line);
     const spot = onPoint(p, width, height, plot.face);
     const grid = plot.bounds;
@@ -294,7 +292,6 @@ export function mountGuests(
     contact.hidden = false;
     contact.style.transform = `translate(${p.x - 6}px,${p.y - 6}px)`;
     star.dataset.guest = id;
-    star.dataset.point = `${p.hw}:${p.row?.x}:${p.row?.y}`;
     art.src = `${ART}${faces[id]}.webp`;
     star.style.width = `${width}px`;
     star.style.height = `${height}px`;
@@ -381,7 +378,7 @@ export function mountGuests(
     const task = pending,
       plot = ready();
     if (!task || !plot) return;
-    const pts = plot.points.filter((p) => finite(p.row?.y));
+    const pts = plot.points.filter(measured);
     if (pts.length === 0) return;
     if (
       task.guest === 'bob' &&
@@ -399,8 +396,14 @@ export function mountGuests(
       )
         return;
     }
-    const peak = pts.reduce((a, b) => (a.y <= b.y ? a : b)),
-      rows = pts.filter((p) => p.hw === peak.hw).sort((a, b) => a.x - b.x || a.y - b.y);
+    // The leader and its weak spots depend on which way the metric is better.
+    const goals = readStockGoals();
+    const peak = goals && bestRun(pts, goals);
+    if (!goals || !peak) {
+      pending = null;
+      return;
+    }
+    const rows = pts.filter((p) => p.hw === peak.hw).sort((a, b) => a.x - b.x || a.y - b.y);
     pending = null;
     stop();
     if (task.guest === 'burns') {
@@ -408,11 +411,8 @@ export function mountGuests(
       return;
     }
     const series = rows.filter((p, i) => !i || Math.abs(p.x - rows[i - 1].x) > 0.2);
-    // One-sided minima at the plotted ends count; on a plateau only its first sample gets a rake.
-    const troughs = series.filter(
-      (p, i, a) =>
-        (i === 0 || p.y > a[i - 1].y + 0.01) && (i === a.length - 1 || p.y >= a[i + 1].y - 0.01),
-    );
+    // Bob steps on each of the leader's weak spots, ends included.
+    const troughs = weakSpots(series, goals);
     troughs.forEach((p, i) => {
       const act = () =>
         show(
@@ -437,28 +437,38 @@ export function mountGuests(
   const trouble = (pin?: Dot) => {
     const plot = ready();
     if (!plot) return;
+    const goals = readStockGoals();
     let worst: Dot | undefined,
       gap = 0;
-    for (const p of plot.points)
-      for (const l of plot.lines)
-        if (finite(p.row?.y) && l.hardware === p.hw)
-          for (let i = 1; i < l.guide.length; i++) {
-            const a = l.guide[i - 1],
-              b = l.guide[i];
-            if (p.x < Math.min(a.x, b.x) || p.x > Math.max(a.x, b.x) || Math.abs(b.x - a.x) < 0.01)
-              continue;
-            const separation = p.y - (a.y + ((b.y - a.y) * (p.x - a.x)) / (b.x - a.x));
-            if (separation > gap) {
-              gap = separation;
-              worst = p;
+    if (goals)
+      for (const p of plot.points)
+        for (const l of plot.lines)
+          if (finite(p.row?.y) && l.hardware === p.hw)
+            for (let i = 1; i < l.guide.length; i++) {
+              const a = l.guide[i - 1],
+                b = l.guide[i];
+              if (
+                p.x < Math.min(a.x, b.x) ||
+                p.x > Math.max(a.x, b.x) ||
+                Math.abs(b.x - a.x) < 0.01
+              )
+                continue;
+              const separation = behindLine(
+                p.y,
+                a.y + ((b.y - a.y) * (p.x - a.x)) / (b.x - a.x),
+                goals,
+              );
+              if (separation > gap) {
+                gap = separation;
+                worst = p;
+              }
             }
-          }
     // A tightly cropped phone view can contain only frontier points. Give the
-    // actual lowest visible sample instead of inventing a gap or skipping Ralph.
+    // weakest visible sample instead of inventing a gap or skipping Ralph.
     const below = worst && gap > 1;
-    if (!below)
-      worst = plot.points.filter((p) => finite(p.row?.y)).sort((a, b) => a.row!.y! - b.row!.y!)[0];
-    if (!worst) {
+    const visible = plot.points.filter(measured);
+    if (!below) worst = goals ? worstRun(visible, goals) : undefined;
+    if (visible.length === 0) {
       // A deep pinch can commit a perfectly valid crop containing axes and
       // parts of lines but no measured markers. Don't point offscreen.
       stop();
@@ -466,14 +476,11 @@ export function mountGuests(
       star.hidden = false;
       star.dataset.guest = 'ralph';
       star.dataset.docked = 'yes';
-      delete star.dataset.point;
       art.src = `${ART}ralph.webp`;
       star.style.height = innerWidth < 500 ? '63px' : '87px';
       star.style.width = innerWidth < 500 ? '44.1px' : '60.9px';
       star.style.transform = 'none';
       desk.prepend(star);
-      desk.dataset.newest = 'guest';
-      caption.dataset.speaker = 'ralph';
       air(
         caption,
         zh
@@ -489,8 +496,8 @@ export function mountGuests(
         'ralph',
         worst,
         (zh
-          ? `“我有危险！” ${label(worst)} · ${below ? '低于本系列 Pareto 前沿最远的样本' : '当前可见最低值'}：${display(worst.row!.y!, true)}`
-          : `“I’m in danger!” ${label(worst)} · ${below ? 'furthest below its own frontier' : 'lowest visible value'}: ${display(worst.row!.y!, false)}`) +
+          ? `“我有危险！” ${label(worst)} · ${below ? '落后本系列前沿最远的样本' : '当前可见最弱值'}：${display(worst.row!.y!, true)}`
+          : `“I’m in danger!” ${label(worst)} · ${below ? 'furthest behind its own frontier' : 'weakest visible value'}: ${display(worst.row!.y!, false)}`) +
           (pin && finite(pin.row?.y)
             ? ` · ${zh ? '固定点：' : 'Pin: '}${label(pin)}, ${display(pin.row.y, zh)}`
             : ''),
@@ -537,7 +544,6 @@ export function mountGuests(
     }
     ownedFan = id;
     fan.dataset.moment = id;
-    desk.dataset.newest = 'fan';
     air(fan, text);
     clearTimeout(fanTimer);
     fanTimer = window.setTimeout(() => {
@@ -548,8 +554,8 @@ export function mountGuests(
   };
   const winner = (p: Dot) => {
     const plot = ready();
-    const peak =
-      plot && plot.points.filter((q) => finite(q.row?.y)).sort((a, b) => b.row!.y! - a.row!.y!)[0];
+    const goals = readStockGoals();
+    const peak = plot && goals && bestRun(plot.points.filter(measured), goals);
     if (!peak) return;
     const lisa = p.hw === peak.hw,
       score =
@@ -603,8 +609,6 @@ export function mountGuests(
     }
     if (best) {
       const p = best;
-      layer.dataset.kneeSeries = p.hw;
-      layer.dataset.kneeDistance = String(largest);
       line(
         'knee',
         zh
@@ -705,13 +709,9 @@ export function mountGuests(
         if (active === 'nelson') {
           if (!readScale(true)) stop();
         } else if (active === 'burns') {
-          const points = current()?.points.filter((p) => finite(p.row?.y));
-          if (points?.length)
-            readPeak(
-              points.reduce((best, p) => (p.y < best.y ? p : best)),
-              selected('yaxis-metric-selector'),
-              true,
-            );
+          const goals = readStockGoals();
+          const peak = goals && bestRun(current()?.points.filter(measured) ?? [], goals);
+          if (peak) readPeak(peak, selected('yaxis-metric-selector'), true);
           else stop();
         } else stop();
       }
