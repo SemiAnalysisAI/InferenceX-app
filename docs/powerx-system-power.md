@@ -55,7 +55,7 @@ views API transforms a benchmark row. Changing the model does not rewrite the
 original GPU measurements or require a per-run database backfill.
 
 1. Port the upstream change module for module, map any new upstream system in
-   `system-power-model.ts`, and regenerate the manifest and parity fixture as the
+   `system-power-model.ts`, and regenerate the manifest, parity fixture and thresholds copy as the
    [power model sync rule](../AGENTS.md#power-model--ts-port-and-upstream-python-must-stay-in-sync)
    and the `packages/app/scripts/generate-power-model-parity.py` docstring describe.
 2. Run `src/lib/power/power-model-parity.test.ts` and the admission tests: a
