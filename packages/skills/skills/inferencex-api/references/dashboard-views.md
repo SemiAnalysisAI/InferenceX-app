@@ -811,8 +811,8 @@ comparison and unofficial overlay has its own `tableRows`; latest does not pool 
 
 Under the scatter, the chart names the GPU-valid points its IT or Facility series cannot
 draw, grouped by the same `unavailableReason` with a point count per chip, in the table's
-precision, quick-filter, overlay and GPU Role scope. Under Boundary: All those points stay on
-their GPU line and the note names their missing IT and Facility lines instead. The note is
+precision, quick-filter, overlay and GPU Role scope. Under Boundary: All the note names the
+missing IT and Facility lines of those points instead. The note is
 presentation only: request the IT or All in Measured metric and read `tableRows` for the same
 rows and reasons.
 

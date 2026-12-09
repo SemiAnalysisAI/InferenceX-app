@@ -195,9 +195,11 @@ link still opens that view for locked visitors.
   - On the IT or Facility boundary (Boundary: IT or Facility) the points are not drawn at all
     ("Not drawn: N points …"), and "Show in table" opens the table, whose All-in Estimate
     Status column gives the reason per row.
-  - Under Boundary: All the points are drawn on the GPU line and only their IT and Facility lines
-    are missing ("No IT (no PUE) or Facility line for N points …"). That table lists GPU rows
-    without the status column, so the note has no table link.
+  - Under Boundary: All the points keep their GPU position and only their IT and Facility lines
+    are missing ("No IT (no PUE) or Facility line for N points with measured GPU power but no
+    estimate"). The note does not claim they are drawn, because Optimal Only and axis limits
+    can still hide a GPU point. That table lists GPU rows without the status column, so the note
+    has no table link.
   - GPU and date comparisons draw no compare lines, so there the note only names points an
     IT or Facility chart leaves out.
   - Embeds (`minimalChrome`) hide the Chart/Table toggle, so the note has no table link there

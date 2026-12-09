@@ -236,7 +236,7 @@ describe('AgentX All in Measured chart and table', () => {
         }
       });
       cy.document().then((doc) => expect(doc.documentElement.scrollWidth).to.be.at.most(width));
-      // Boundary: All draws GB200 on its GPU line; only its IT and Facility lines are missing.
+      // Boundary: All keeps GB200 on the GPU chart; only its IT and Facility lines are missing.
       cy.visit(chartUrl({ i_metric: 'y_measuredAvgPower', i_pcompare: 'boundaries' }));
       cy.get('[data-testid="unplotted-power-note"]')
         .first()
@@ -244,7 +244,7 @@ describe('AgentX All in Measured chart and table', () => {
           'contain.text',
           locale === 'en'
             ? 'No IT (no PUE) or Facility line for 2 points'
-            : '2 个点只绘制在 GPU 实测功耗曲线上',
+            : '2 个点已有 GPU 实测功耗，但缺少估算值',
         )
         .and('not.contain.text', locale === 'en' ? 'Not drawn' : '未绘制')
         .find('button')
