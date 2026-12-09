@@ -1,5 +1,6 @@
 'use client';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
+import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
@@ -154,6 +155,7 @@ import { OptionInfo } from '@/components/ui/option-info';
 import ChartControls from './ChartControls';
 import { CostTierSelector } from './CostTierSelector';
 import { TcoBasisCaption } from './TcoBasisCaption';
+import { MemoryBasisCaption } from './MemoryBasisCaption';
 import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import CustomPowers from './CustomPowers';
@@ -381,6 +383,7 @@ export default function ChartDisplay({
     storedPowerRole,
     powerRoleSplit,
     tokenBasis,
+    memoryBasis,
     highContrast,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
@@ -651,9 +654,11 @@ export default function ChartDisplay({
       const drafterData = rawData.data.filter((point) =>
         rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework),
       );
+      const memoryPricedData =
+        memoryBasis === 'by-use' ? applyByUseMemoryCost(drafterData, tcoBasis) : drafterData;
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
-        ? applyTokenRevenuePricing(drafterData, tokenRevenuePricing)
-        : drafterData;
+        ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
+        : memoryPricedData;
       const capableData = pricedData.filter((point) => supportsPointTokenMetric(point, tokenType));
       const processed = processOverlayChartDataWithClipping(
         capableData,
@@ -733,6 +738,7 @@ export default function ChartDisplay({
     tokenRevenuePricing,
     tcoBasis,
     tokenBasis,
+    memoryBasis,
     chipBasis,
     compareGpuPair,
   ]);
@@ -1479,12 +1485,15 @@ export default function ChartDisplay({
                               embedded || minimalChrome ? undefined : <CostTierSelector footer />
                             }
                             tcoBasis={
-                              <TcoBasisCaption
-                                hardwareKeys={captionHwKeys}
-                                source="inference"
-                                interactive={!embedded && !minimalChrome}
-                                footer
-                              />
+                              <>
+                                <TcoBasisCaption
+                                  hardwareKeys={captionHwKeys}
+                                  source="inference"
+                                  interactive={!embedded && !minimalChrome}
+                                  footer
+                                />
+                                <MemoryBasisCaption interactive={!embedded && !minimalChrome} />
+                              </>
                             }
                             chipBasis={
                               !minimalChrome && CHIP_BASIS_METRICS.has(selectedYAxisMetric) ? (

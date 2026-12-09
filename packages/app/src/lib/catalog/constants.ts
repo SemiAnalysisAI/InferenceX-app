@@ -33,11 +33,15 @@ export function hasInternalOwnerCost(hwKey: string): boolean {
   return hwKey.split('_')[0] in INTERNAL_OWNER_COST;
 }
 
-export function getGpuSpecs(hwKey: string, basis: TcoBasis = DEFAULT_TCO_BASIS): GpuSpecs {
+export function hardwareBaseKey(hwKey: string): string {
   const dash = hwKey.indexOf('-');
   const underscore = hwKey.indexOf('_');
   const end = dash === -1 ? underscore : underscore === -1 ? dash : Math.min(dash, underscore);
-  const base = end === -1 ? hwKey : hwKey.slice(0, end);
+  return end === -1 ? hwKey : hwKey.slice(0, end);
+}
+
+export function getGpuSpecs(hwKey: string, basis: TcoBasis = DEFAULT_TCO_BASIS): GpuSpecs {
+  const base = hardwareBaseKey(hwKey);
   const entry = HW_REGISTRY[base];
   if (!entry) return DEFAULT_SPECS;
   const internalCost = INTERNAL_OWNER_COST[base];
