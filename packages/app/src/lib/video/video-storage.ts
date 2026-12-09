@@ -21,9 +21,11 @@ import {
 export const PREFIX = 'h3-video-media/v1';
 export const videoStorageEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 const runPrefix = (runId: string) => `${PREFIX}/runs/${runId}/`;
+export const indexPath = (runId: string, artifact: CIArtifact) =>
+  `${runPrefix(runId)}${artifact.name}_${artifact.id}.json`;
 export const approvalPath = (runId: string, artifact: CIArtifact) =>
   `${PREFIX}/approvals/${runId}/${artifact.name}_${artifact.id}.json`;
-const qualityPath = (runId: string, artifact: CIArtifact) =>
+export const qualityPath = (runId: string, artifact: CIArtifact) =>
   `${PREFIX}/quality/${runId}/${artifact.name}_${artifact.id}.json`;
 const renditionsPrefix = `${PREFIX}/renditions/`;
 /** Content-addressed by the derived output, like every other stored object. */
@@ -80,7 +82,7 @@ export async function readStoredArtifact(
   try {
     let url = artifact.indexUrl;
     if (!url) {
-      const meta = await head(`${runPrefix(runId)}${artifact.name}_${artifact.id}.json`);
+      const meta = await head(indexPath(runId, artifact));
       url = meta.url;
     }
     const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
@@ -230,18 +232,18 @@ export interface VideoPublicationReceipt {
   sources: PublicationSource[];
 }
 
-/** The stored receipt as written, or null when the artifact has none. */
-async function receiptText(runId: string, artifact: CIArtifact): Promise<string | null> {
+/** The stored document at `path` as written, or null when there is none. */
+export async function storedText(path: string): Promise<string | null> {
   let url: string;
   try {
-    const metadata = await head(approvalPath(runId, artifact));
+    const metadata = await head(path);
     url = metadata.url;
   } catch (error) {
     if (error instanceof BlobNotFoundError) return null;
     throw error;
   }
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error('Video publication receipt unavailable');
+  if (!response.ok) throw new Error(`Stored document ${path} unavailable`);
   return response.text();
 }
 
@@ -271,7 +273,7 @@ export async function readVideoPublication(
   saved: StoredArtifact,
 ): Promise<VideoPublicationReceipt | null> {
   if (!videoStorageEnabled()) return null;
-  const stored = await receiptText(runId, artifact);
+  const stored = await storedText(approvalPath(runId, artifact));
   if (stored === null) return null;
   const receipt: VideoPublicationReceipt = JSON.parse(stored);
   // A receipt approves only when it names a merge run.
@@ -346,11 +348,11 @@ export async function approveVideoPublication(
   const { runId, artifact } = saved;
   const receipt = publicationReceipt(saved, mergeRunId, selected);
   const body = JSON.stringify(receipt);
-  const existing = await receiptText(runId, artifact);
+  const existing = await storedText(approvalPath(runId, artifact));
   if (existing === null) {
     await immutable(approvalPath(runId, artifact), body, 'application/json', signal);
     // A concurrent approval may have written first, so the stored bytes must be these.
-    if ((await receiptText(runId, artifact)) !== body)
+    if ((await storedText(approvalPath(runId, artifact))) !== body)
       throw new Error('Video publication receipt readback mismatch');
   } else if (existing !== body)
     throw new Error('Video publication already has a different merge identity');
@@ -458,12 +460,7 @@ export async function storeVideoArtifact(
     await verifySelectedBundle(artifact, zip, selected),
     (path, body, contentType) => immutable(path, body, contentType, signal),
   );
-  await immutable(
-    `${runPrefix(runId)}${artifact.name}_${artifact.id}.json`,
-    JSON.stringify(result),
-    'application/json',
-    signal,
-  );
+  await immutable(indexPath(runId, artifact), JSON.stringify(result), 'application/json', signal);
   return result;
 }
 

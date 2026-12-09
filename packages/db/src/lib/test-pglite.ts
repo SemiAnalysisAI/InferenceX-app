@@ -19,6 +19,14 @@ export async function migratedPglite(): Promise<PGlite> {
   return PGlite.create({ loadDataDir: new Blob([fs.readFileSync(await template)]) });
 }
 
+/** A fresh PGlite with the SQL files of `migrations` applied in name order. */
+export async function pgliteFromMigrations(migrations: URL): Promise<PGlite> {
+  const db = await PGlite.create();
+  for (const name of fs.readdirSync(migrations).toSorted())
+    if (name.endsWith('.sql')) await db.exec(fs.readFileSync(new URL(name, migrations), 'utf8'));
+  return db;
+}
+
 /**
  * The real postgres.js driver against `db`, over a PGlite socket server on a Unix socket. Tests
  * that run production SQL go through it, so they see the driver's parameter typing, array and JSON

@@ -4,6 +4,7 @@ import {
   type VideoPublicationArtifact,
 } from '@semianalysisai/inferencex-db/queries/videogenx';
 import { videoHistoryEntry } from '@/components/video-benchmark/history';
+import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { VIDEO_HISTORY_PROJECTION } from './video-history-store';
 import {
   firstArtifactPage,
@@ -20,6 +21,20 @@ import {
   uploadedIndex,
   verifySelectedBundle,
 } from './video-storage';
+
+export const indexMediaUrls = (saved: StoredArtifact) =>
+  Object.fromEntries(
+    saved.sources[0].assets.flatMap(([path, { url }]) =>
+      path.endsWith('.mp4') ? [[path, url]] : [],
+    ),
+  );
+
+/** The columns a row derives from its stored index. */
+export const indexColumns = (saved: StoredArtifact, publishedAt: string) => ({
+  mediaUrls: indexMediaUrls(saved),
+  history: { ...videoHistoryEntry(saved, publishedAt), approved: true },
+  historyProjection: VIDEO_HISTORY_PROJECTION,
+});
 
 async function downloadVerifiedBundle(selected: SelectedArtifact, signal: AbortSignal) {
   const { artifact } = selected;
@@ -73,19 +88,15 @@ export async function ingestVideoPublication(
       artifactId: selected.artifact.id,
       artifactName: selected.artifact.name,
       mergeRunId,
+      receiptVersion: 2,
       selectionArtifactId,
       manifestSha256: selected.manifestSha256,
       sha256sumsSha256: selected.sha256sumsSha256,
-      mediaUrls: Object.fromEntries(
-        saved.sources[0].assets.flatMap(([path, { url }]) =>
-          path.endsWith('.mp4') ? [[path, url]] : [],
-        ),
-      ),
-      history: { ...videoHistoryEntry(saved, publishedAt), approved: true },
-      historyProjection: VIDEO_HISTORY_PROJECTION,
-      index: saved,
-      approval: publicationReceipt(saved, mergeRunId, selected),
-      quality,
+      ...indexColumns(saved, publishedAt),
+      // The same JSON text Blob stores for each document.
+      index: JSON.stringify(saved),
+      approval: JSON.stringify(publicationReceipt(saved, mergeRunId, selected)),
+      quality: quality && JSON.stringify(quality),
       publishedAt,
     });
   }

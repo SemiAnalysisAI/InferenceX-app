@@ -64,7 +64,8 @@
     "admin:db:ingest:operatorx": "bun run --cwd packages/db db:ingest:operatorx",
     "admin:db:ingest:operatorx:ci": "bun run --cwd packages/db db:ingest:operatorx:ci",
     "admin:db:backfill:operatorx-comparisons": "bun run --cwd packages/db db:backfill:operatorx-comparisons",
-    "admin:db:migrate:videogenx": "bun run --cwd packages/db db:migrate:videogenx"
+    "admin:db:migrate:videogenx": "bun run --cwd packages/db db:migrate:videogenx",
+    "admin:db:backfill:videogenx": "bun run --cwd packages/app db:backfill:videogenx"
   },
   "devDependencies": {
     "@babel/core": "^8.1.2",
