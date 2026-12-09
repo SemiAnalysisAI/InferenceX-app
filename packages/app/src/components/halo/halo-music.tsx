@@ -47,6 +47,8 @@ export function HaloMusic() {
     let restored = false;
     let lastSave = 0;
     let sceneActive = false;
+    /** The latest scene cue: a rejected play() from an older cue must not stop the newer one. */
+    let scoreTake = 0;
     const level = () => {
       audio.volume = sceneActive ? 0.05 : ducked ? 0.12 : 0.35;
     };
@@ -129,7 +131,10 @@ export function HaloMusic() {
       score.volume = 0.29;
       sceneActive = true;
       level();
-      void score.play().catch(stopScore);
+      const take = ++scoreTake;
+      void score.play().catch(() => {
+        if (take === scoreTake) stopScore();
+      });
     }
     function visibility() {
       if (document.hidden) stopScore();
