@@ -7,7 +7,7 @@ PATH is a local SemiAnalysisAI/InferenceX clone that contains REVISION (default:
 $INFERENCEX_REPO, else an InferenceX checkout next to this repository). The script
 extracts power_model at REVISION into a temporary directory and imports it, so it
 needs Python >= 3.12 with pydantic >= 2.12, the upstream package's only dependency
-(upstream allows 2.10, but before 2.12 its model_dump fails with "Circular reference detected").
+(before 2.12 its model_dump fails with "Circular reference detected").
 
 It writes two files next to the port (packages/app/src/lib/power/power_model):
 - power-model.manifest.json: the revision, its source tree, and every upstream
@@ -34,7 +34,7 @@ import tarfile
 import tempfile
 
 sys.dont_write_bytecode = True
-REVISION = "dc5035ee2ab47c7a5f079ac77a051dbece4151d0"
+REVISION = "6496b4cf24765609a94af2e09b1425bf45fe47c8"
 SOURCE_PATH = "power_model"
 PACKAGE_PATH = "power_model/src/power_model"
 SOURCE_URL = f"https://github.com/SemiAnalysisAI/InferenceX/tree/{REVISION}/{SOURCE_PATH}"
