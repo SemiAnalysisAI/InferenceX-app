@@ -99,7 +99,7 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
   const [host, setHost] = useState<HTMLElement | null>(null),
     [story, setStory] = useState<{ id: Id; text: string; value: string } | null>(null),
     [found, setFound] = useState<Id[]>([]);
-  const fire = useRef<(id: Id) => void>(() => {}),
+  const fire = useRef<(id: Id, explicit?: boolean) => void>(() => {}),
     cool = useRef(new Map<Id, number>());
   const L = (a: string, b: string) => (zh ? b : a);
   useEffect(() => {
@@ -124,8 +124,9 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
       known = [];
     }
     setFound(known);
-    const show = (id: Id) => {
-      if (Date.now() - (cool.current.get(id) ?? 0) < 20000) return;
+    // The 20 s cooldown only damps passive triggers; an explicit button, code or peak request always shows.
+    const show = (id: Id, explicit = false) => {
+      if (!explicit && Date.now() - (cool.current.get(id) ?? 0) < 20000) return;
       const { n, h, ms, batch, peak } = metrics();
       if (!n && id !== 'arrival') return;
       const num = (x: number) => x.toLocaleString(zh ? 'zh' : 'en');
@@ -277,7 +278,7 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
         window.dispatchEvent(
           new CustomEvent('doom-service-code', { detail: code === 'idkfa' ? 1 : 0 }),
         );
-        show(code === 'idkfa' ? 'orders' : 'god');
+        show(code === 'idkfa' ? 'orders' : 'god', true);
       }
     };
     const keydown = (e: KeyboardEvent) => {
@@ -291,9 +292,9 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
       )
         return;
       typed = (typed + e.key.toLowerCase()).slice(-5);
-      if (typed === 'iddqd') show('god');
+      if (typed === 'iddqd') show('god', true);
     };
-    const peak = () => show('mars');
+    const peak = () => show('mars', true);
     document.addEventListener('click', click, true);
     document.addEventListener('keydown', keydown);
     window.addEventListener('doom-peak', peak);
@@ -376,16 +377,20 @@ export function Intermission({ path, zh }: { path: string; zh: boolean }) {
           )}
         </p>
         <div className="uac-dispatch-actions">
-          <button type="button" data-uac-read="boot" onClick={() => fire.current('boot')}>
+          <button type="button" data-uac-read="boot" onClick={() => fire.current('boot', true)}>
             {L('Certify this terminal', '认证本终端')}
           </button>
-          <button type="button" data-uac-read="riff" onClick={() => fire.current('riff')}>
+          <button type="button" data-uac-read="riff" onClick={() => fire.current('riff', true)}>
             {L('Score the slowest first token', '为最慢首词元配乐')}
           </button>
           <button type="button" data-uac-read="pin" onClick={pin}>
             {L('Pin the peak sample', '固定峰值样本')}
           </button>
-          <button type="button" data-uac-read="arrival" onClick={() => fire.current('arrival')}>
+          <button
+            type="button"
+            data-uac-read="arrival"
+            onClick={() => fire.current('arrival', true)}
+          >
             {L('Freight manifest', '货运清单')}
           </button>
           <button type="button" data-uac-code="iddqd">
