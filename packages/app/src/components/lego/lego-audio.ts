@@ -125,7 +125,8 @@ function start(
   { volume = 1, rate = 1, delay = 0 }: PlayOptions,
 ): AudioBufferSourceNode | null {
   const ctx = context;
-  if (!ctx || ctx.state === 'closed') return null;
+  // A clip that finished decoding after the audio was reset holds the old context's bus.
+  if (!ctx || ctx.state === 'closed' || bus.context !== ctx) return null;
   const source = ctx.createBufferSource();
   const gain = ctx.createGain();
   source.buffer = buffer;

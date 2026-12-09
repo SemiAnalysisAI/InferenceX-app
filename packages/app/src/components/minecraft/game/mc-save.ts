@@ -268,7 +268,6 @@ export function restore(data: SaveData): Game {
       first: Number(bench.first),
       breaks: bench.breaks.filter(Number.isFinite).slice(-1200),
     };
-  game.countBatch();
   const p = game.player as unknown as Record<string, number | boolean | string>;
   for (const f of PLAYER_FIELDS) {
     const v = data.player?.[f];
@@ -277,6 +276,8 @@ export function restore(data: SaveData): Game {
   game.player.px = game.player.x;
   game.player.py = game.player.y;
   game.player.pz = game.player.z;
+  // The batch read-out counts hostile mobs around the player, so it needs the saved position.
+  game.countBatch();
   game.inventory = cleanStacks(data.inventory, 36);
   game.selected = Math.max(0, Math.min(8, Number(data.selected) || 0));
   return game;
