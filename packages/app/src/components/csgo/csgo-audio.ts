@@ -119,7 +119,17 @@ function noise(dur: number, gain = 0.15, band = 1800) {
 function tickMusic() {
   const audio = context();
   if (!audio || !musicGain || !musicOn()) return;
-  if (audio.state === 'suspended') return;
+  if (audio.state === 'suspended') {
+    // The bed waits for the context to run, then plays its first beat. A context the theme has
+    // since closed, or music switched off meanwhile, ends the wait.
+    void audio.resume().then(
+      () => {
+        if (ctx === audio && audio.state === 'running' && started && musicOn()) tickMusic();
+      },
+      () => undefined,
+    );
+    return;
+  }
   const tempo = 92 + drive.intensity * 56;
   const beat = 60 / tempo;
   const now = audio.currentTime;

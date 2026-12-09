@@ -759,11 +759,17 @@ function ensureExportStamp() {
     // Marks the stock export host whose inline frame the theme owns, so leaving the theme can take it off.
     host.dataset.csgoExport = '';
     const winner = document.documentElement.dataset.csgoSide === 't' ? 't' : 'ct';
-    const stamped = host.querySelector('[data-testid="csgo-export-stamp"] strong');
-    if (stamped instanceof HTMLElement) {
-      const wins = winner === 't' ? (zh ? 'T 胜' : 'T WIN') : zh ? 'CT 胜' : 'CT WIN';
-      if (stamped.textContent !== wins) stamped.textContent = wins;
-      stamped.style.color = winner === 't' ? '#ffd36a' : '#7dffb3';
+    const wins = winner === 't' ? (zh ? 'T 胜' : 'T WIN') : zh ? 'CT 胜' : 'CT WIN';
+    const winColor = winner === 't' ? '#ffd36a' : '#7dffb3';
+    const report = model ? model.replaceAll('-', ' ') : zh ? '比赛报告' : 'MATCH REPORT';
+    const found = host.querySelector('[data-testid="csgo-export-stamp"]');
+    if (found) {
+      // A mounted chart keeps its stamp: the side, the model and the language can all change under it.
+      const stamped = found.querySelector<HTMLElement>('strong');
+      if (stamped && stamped.textContent !== wins) stamped.textContent = wins;
+      if (stamped) stamped.style.color = winColor;
+      const right = found.querySelector('.csgo-export-report');
+      if (right && right.textContent !== report) right.textContent = report;
       continue;
     }
     const bar = document.createElement('div');
@@ -786,10 +792,11 @@ function ensureExportStamp() {
     const left = document.createElement('span');
     left.textContent = 'COUNTER-STRIKE';
     const mid = document.createElement('strong');
-    mid.textContent = winner === 't' ? (zh ? 'T 胜' : 'T WIN') : zh ? 'CT 胜' : 'CT WIN';
-    mid.style.color = winner === 't' ? '#ffd36a' : '#7dffb3';
+    mid.textContent = wins;
+    mid.style.color = winColor;
     const right = document.createElement('span');
-    right.textContent = model ? model.replaceAll('-', ' ') : zh ? '比赛报告' : 'MATCH REPORT';
+    right.className = 'csgo-export-report';
+    right.textContent = report;
     bar.append(left, mid, right);
     host.prepend(bar);
     host.style.border = '3px solid #e6bd68';
