@@ -105,13 +105,18 @@ export class TastingCounter {
     const to = Number(edit.input.value);
     if (to > 0 && edit.from > 0 && to !== edit.from) this.receipt(edit.from, to, false);
   };
+  private priceRoot?: HTMLElement;
   dispose() {
     document.removeEventListener('focusin', this.begin);
     document.removeEventListener('input', this.preview, true);
     document.removeEventListener('change', this.commit, true);
     this.card?.remove();
+    for (const input of this.priceRoot?.querySelectorAll<HTMLElement>('[data-oc-price-order]') ??
+      [])
+      delete input.dataset.ocPriceOrder;
   }
   markInput(root: HTMLElement, hw: string) {
+    this.priceRoot = root;
     for (const input of root.querySelectorAll<HTMLInputElement>(
       '[data-export-table] input[data-testid^="cost-input-"]',
     ))
@@ -391,8 +396,9 @@ export class TastingCounter {
     const zh = this.lang === 'zh';
     const matched = bestRank === 0;
     const unit = stockUnit('throughput', zh);
+    // dishName carries the stock hardware and framework labels.
     const mark = (r: KitchenRun) =>
-      `${r.precision?.toUpperCase()} ${r.framework ?? ''} · ${zh ? '并发' : 'conc'} ${r.conc ?? '?'}: ${fmt(r.tput_per_gpu!)}`;
+      `${dishName(r)} · ${r.precision?.toUpperCase()} · ${zh ? '并发' : 'conc'} ${r.conc ?? '?'}: ${fmt(r.tput_per_gpu!)}`;
     const warning = zh ? '独立实测，不能归因于精度' : 'Separate runs, not a precision effect';
     this.samples.replaceChildren(
       food('chicken'),
@@ -409,7 +415,7 @@ export class TastingCounter {
           el(
             'b',
             'oc-toothpick',
-            `${dishName(r)} · ${mark(r)} ${unit} · TTFT ${seconds(r.median_ttft!)} s · ${r.physicalChips ?? '?'} ${zh ? '芯片' : 'chips'} · TP ${r.prefill_tp ?? '?'}/${r.decode_tp ?? '?'} · ${r.run_url?.split('/runs/')[1] ?? ''}`,
+            `${mark(r)} ${unit} · TTFT ${seconds(r.median_ttft!)} s · ${r.physicalChips ?? '?'} ${zh ? '芯片' : 'chips'} · TP ${r.prefill_tp ?? '?'}/${r.decode_tp ?? '?'} · ${r.run_url?.split('/runs/')[1] ?? ''}`,
           ),
         );
     } else

@@ -12,6 +12,7 @@
  *
  * `mountChickenCharts` returns a cleanup that removes every node, attribute and wrapper.
  */
+import { readStockGoals } from '@/components/effects/chart-goals';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
 import { printCounterPrices } from './orange-chicken-counter';
 import { bagSvg } from './orange-chicken-cast-art';
@@ -19,6 +20,8 @@ import { pointLabelAnchor } from '@/lib/d3-chart/layers/point-label-order';
 import {
   CANVAS_POINT_LAYER_SELECTOR,
   canvasPointLayerOf,
+  POINT_HIT_AREA_CLASS,
+  POINTS_JOINED_ATTRIBUTE,
 } from '@/lib/d3-chart/layers/canvas-point-registry';
 import {
   CANVAS_POINT_SURFACE_CLASS,
@@ -40,16 +43,6 @@ const KEY_CLASS = 'oc-shape-key';
 const SWEEP_CLASS = 'oc-sweep';
 const FRAME_CLASS = 'oc-receipt';
 const SWEEP_MS = 1300;
-const HOLD_CLASS = 'oc-hold-skeleton';
-
-/** Capture-only flag (?oc_hold=loading or ?oc_hold=sweep). Without it nothing here does anything. */
-function holdFlag(): string {
-  try {
-    return new URLSearchParams(window.location.search).get('oc_hold') ?? '';
-  } catch {
-    return '';
-  }
-}
 const POINT_SELECTOR = '.dot-group, .unofficial-overlay-pt';
 const RING_COLOR = '#ffd23f';
 const BAR_SELECTOR = 'rect.bar';
@@ -77,8 +70,6 @@ export interface ChickenChartCallbacks {
   orderLabel?: (n: number) => string;
   /** Localised wording for the menu key in the legend and the receipt frame on the PNG export. */
   words?: ChartWords;
-  /** Called when the chart's highest series changes after the first draw (the leader). */
-  onLeader?: (leader: { name: string; first: boolean }) => void;
   /** Called when a chart is exported as a PNG. */
   onExport?: () => void;
   /** Called when a chart shows its empty state. */
@@ -105,19 +96,30 @@ interface Overlay {
   scale: number;
   count: number;
   lastCount: number;
-  /** Highest point of the previous frame in canvas coordinates, and of the frame being drawn. */
+  /** Best point of the previous frame in canvas coordinates, and of the frame being drawn. */
   best: { e: number; f: number } | null;
   next: { e: number; f: number; extent: number } | null;
+  /** Interactive points last counted when the chart's hit area changed. */
+  drawn: number;
+  sweptAt: number;
 }
 
-/** "Order up": a ring drawn around the highest point of the chart's canvas for a few seconds. */
+/** "Order up": a ring drawn around the best point of the chart's canvas for a few seconds. */
 const RING_MS = 3200;
 let ringUntil = 0;
 let ringKick: (() => void) | null = null;
+/** Which way is better on y for the ring, from the stock chart's goals when it was rung. */
+let ringMaximizeY = true;
 
-/** Rings the highest canvas point of every chart on the page. False when no canvas chart is up. */
+/**
+ * Rings the best canvas point of every chart on the page. False when no canvas chart is up or the
+ * chart has no goals, so there is no best point to name.
+ */
 export function ringBestOrder(): boolean {
   if (!ringKick) return false;
+  const goals = readStockGoals();
+  if (!goals) return false;
+  ringMaximizeY = goals.maximizeY;
   ringUntil = performance.now() + RING_MS;
   ringKick();
   return true;
@@ -164,24 +166,6 @@ function strokeNode(stroke: ArtStroke): SVGPathElement {
   node.setAttribute('stroke-linecap', 'round');
   node.setAttribute('stroke-linejoin', 'round');
   return node;
-}
-
-// Capture-only: a copy of the stock skeleton (same attributes and classes) held in front of the
-// chart so the steam-table styling can be seen. It takes no pointer input and goes with the flag.
-function holdLoading() {
-  const held = document.querySelector(`.${HOLD_CLASS}`);
-  const figure = document.querySelector('[data-testid="chart-figure"]');
-  if (holdFlag() !== 'loading' || !figure?.parentElement) {
-    held?.remove();
-    return;
-  }
-  if (held) return;
-  const copy = document.createElement('div');
-  copy.dataset.slot = 'skeleton';
-  copy.className = `bg-accent animate-pulse rounded-md h-[600px] w-full ${HOLD_CLASS}`;
-  copy.setAttribute('aria-hidden', 'true');
-  copy.style.pointerEvents = 'none';
-  figure.parentElement.insertBefore(copy, figure);
 }
 
 export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () => void {
@@ -267,7 +251,9 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
       slide = -((1 - Math.min(1, progress)) ** 2) * 22;
     }
     const scale = overlay.scale * (hovered ? HOVER_SCALE : 1) * pop;
-    if (!overlay.next || t.f < overlay.next.f) overlay.next = { e: t.e, f: t.f, extent };
+    // Canvas y grows downward, so a larger data value has a smaller f.
+    if (!overlay.next || (ringMaximizeY ? t.f < overlay.next.f : t.f > overlay.next.f))
+      overlay.next = { e: t.e, f: t.f, extent };
     const ringing =
       overlay.best !== null &&
       overlay.frameNow < ringUntil &&
@@ -440,8 +426,14 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
       lastCount: 0,
       best: null,
       next: null,
+      drawn: -1,
+      sweptAt: -Infinity,
     };
     overlays.set(layer, overlay);
+    overlay.drawn = countDrawn(overlay);
+    markObserver.observe(layer, { attributes: true, attributeFilter: [POINTS_JOINED_ATTRIBUTE] });
+    const hit = layer.querySelector(`:scope > .${POINT_HIT_AREA_CLASS}`);
+    if (hit) markObserver.observe(hit, { attributes: true, attributeFilter: ['d'] });
     kick(overlay);
   };
 
@@ -490,6 +482,7 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
       else point.append(marker);
     }
     point.setAttribute(DECORATED, '');
+    if (shape) markObserver.observe(shape, { attributes: true, attributeFilter: ['fill'] });
     markers.set(point, marker);
   };
 
@@ -540,6 +533,10 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
     weave.setAttribute('stroke', 'none');
     bar.after(weave);
     weaves.set(bar, weave);
+    markObserver.observe(bar, {
+      attributes: true,
+      attributeFilter: ['x', 'y', 'width', 'height', 'rx', 'transform'],
+    });
     syncBar(bar);
   };
 
@@ -602,15 +599,11 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
     band.style.height = `${box.height}px`;
     overlay.host.append(band);
     sweeps.add(band);
+    overlay.sweptAt = performance.now();
     const done = () => {
       band.remove();
       sweeps.delete(band);
     };
-    if (holdFlag() === 'sweep') {
-      // Capture flag: the band stays frozen halfway across the plot until the next change.
-      band.dataset.hold = 'true';
-      return;
-    }
     band.addEventListener('animationend', done, { once: true });
     window.setTimeout(done, SWEEP_MS + 300);
   };
@@ -653,75 +646,9 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
     for (const key of keys) if (!key.isConnected) keys.delete(key);
   };
 
-  // ------------------------------------------------------------------ leader
-  // The legend lists series from best to worst, so the first entry is the chart's leader.
-  let leader: string | null = null;
-  const checkLeader = () => {
-    if (!callbacks.onLeader || document.hidden) return;
-    const first = document.querySelector<HTMLElement>(
-      '[data-slot="chart-legend-wrapper"] [data-testid^="legend-points-"]',
-    );
-    const id = first?.dataset.testid?.slice('legend-points-'.length);
-    if (!id) return;
-    const name = (id.split('_')[0] ?? id).toUpperCase();
-    if (leader === name) return;
-    const initial = leader === null;
-    leader = name;
-    if (!initial) callbacks.onLeader({ name, first: false });
-  };
-  let leaderTimer = 0;
-
-  // Points that leave or return (a filter, a precision, a metric) change the count drawn on the
-  // plot without any new point entering, so the sweep also follows the drawn count.
-  let drawn = -1;
-  const checkDrawn = () => {
-    if (document.hidden || overlays.size === 0) return;
-    let count = 0;
-    for (const hit of document.querySelectorAll('path.dot-hit-area')) {
-      count += ((hit.getAttribute('d') ?? '').match(/a/gu) ?? []).length;
-    }
-    const before = drawn;
-    drawn = count;
-    const first = overlays.values().next().value;
-    if (before >= 0 && before !== count && first) sweep(first);
-  };
-  let drawnTimer = 0;
-  const watchVisible = () => {
-    window.clearInterval(leaderTimer);
-    window.clearInterval(drawnTimer);
-    if (!document.hidden) {
-      leaderTimer = window.setInterval(checkLeader, 1500);
-      drawnTimer = window.setInterval(checkDrawn, 400);
-    }
-  };
-  watchVisible();
-  document.addEventListener('visibilitychange', watchVisible);
-
   // ------------------------------------------------------------------ receipt frame (PNG export)
   let exporting: Element | null = null;
   let receiptPin: string | undefined;
-  let exportedOrphan = false;
-  const recover = () => {
-    if (!exportedOrphan || document.activeElement !== document.body) return;
-    const start = document.createElement('span');
-    start.tabIndex = -1;
-    document.body.prepend(start);
-    start.focus({ preventScroll: true });
-    start.remove();
-  };
-  const resumeExportTab = (event: KeyboardEvent) => {
-    if (!exportedOrphan) return;
-    exportedOrphan = false;
-    if (event.key !== 'Tab' || event.shiftKey || document.activeElement !== document.body) return;
-    const first = document.querySelector<HTMLElement>(
-      'header a[href], [data-testid="header"] a[href]',
-    );
-    if (first) {
-      event.preventDefault();
-      first.focus({ preventScroll: true });
-    }
-  };
-  window.addEventListener('keydown', resumeExportTab, true);
   const noteExportPin = (event: Event) => {
     if (
       !(event.target instanceof Element) ||
@@ -837,7 +764,6 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
       });
     decorateWithin(document.body);
     decorateLegends();
-    holdLoading();
   };
 
   const scheduleScan = () => {
@@ -851,6 +777,46 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
     tooltip.dataset.ocOrder = label;
   };
 
+  // Points that leave or return (a filter, a precision, a metric) change the stock hit area
+  // without any new point entering, so the sweep also follows the number of points drawn.
+  function countDrawn(overlay: Overlay) {
+    let count = 0;
+    for (const p of overlay.layer.scatterPoints?.() ?? []) if (p.interactive) count++;
+    return count;
+  }
+  const recount = (overlay: Overlay) => {
+    const before = overlay.drawn;
+    overlay.drawn = countDrawn(overlay);
+    if (before >= 0 && before !== overlay.drawn && performance.now() - overlay.sweptAt > SWEEP_MS)
+      sweep(overlay);
+  };
+
+  // Attribute changes are watched on the decorated marks themselves, never across the page.
+  const markObserver = new MutationObserver((records) => {
+    if (!isActive()) return;
+    for (const { target, attributeName } of records) {
+      if (!(target instanceof Element)) continue;
+      if (attributeName === POINTS_JOINED_ATTRIBUTE) {
+        const overlay = overlays.get(target);
+        if (!overlay) continue;
+        overlay.popAt = calmEnabled() ? -Infinity : performance.now();
+        kick(overlay);
+        sweep(overlay);
+        overlay.drawn = countDrawn(overlay);
+      } else if (attributeName === 'd') {
+        const overlay = target.parentElement && overlays.get(target.parentElement);
+        if (overlay) recount(overlay);
+      } else if (weaves.has(target)) syncBar(target);
+      else if (attributeName === 'fill') {
+        const point = target.parentElement;
+        if (point && markers.has(point)) {
+          removeMarker(point);
+          decoratePoint(point);
+        }
+      }
+    }
+  });
+
   const observer = new MutationObserver((records) => {
     if (!isActive()) {
       scheduleScan();
@@ -860,27 +826,6 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
     const bumped = new Set<HTMLElement>();
     for (const record of records) {
       const { target } = record;
-      if (record.type === 'attributes') {
-        if (!(target instanceof Element)) continue;
-        if (record.attributeName === 'data-points-joined') {
-          const overlay = overlays.get(target);
-          if (overlay) {
-            overlay.popAt = calmEnabled() ? -Infinity : performance.now();
-            kick(overlay);
-            sweep(overlay);
-          } else {
-            rescan = true;
-          }
-        } else if (record.attributeName === 'fill') {
-          if (weaves.has(target)) continue;
-          const point = target.parentElement;
-          if (point && markers.has(point) && target.classList.contains('visible-shape')) {
-            removeMarker(point);
-            decoratePoint(point);
-          }
-        } else if (weaves.has(target)) syncBar(target);
-        continue;
-      }
       // Decorate inserted SVG points in this same task: PNG export renders its clone and
       // captures it before the next animation frame.
       for (const node of record.addedNodes) {
@@ -922,11 +867,6 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
         if (exporting && node === exporting) {
           exporting = null;
           callbacks.onExport?.();
-          exportedOrphan = true;
-          // Chromium's hidden download anchor can leave its sequential-focus
-          // cursor at the end of the document. Reset only an orphaned cursor,
-          // without moving the viewport or inserting a Tab stop.
-          requestAnimationFrame(recover);
         }
         if (
           node.classList.contains(MARKER_CLASS) ||
@@ -946,12 +886,7 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
     for (const tooltip of bumped) bumpTooltip(tooltip);
     if (rescan) scheduleScan();
   });
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['data-points-joined', 'fill', 'x', 'y', 'width', 'height'],
-  });
+  observer.observe(document.body, { childList: true, subtree: true });
 
   const themeObserver = new MutationObserver(scheduleScan);
   themeObserver.observe(document.documentElement, {
@@ -967,23 +902,19 @@ export function mountChickenCharts(callbacks: ChickenChartCallbacks = {}): () =>
   return () => {
     for (const button of exportControls)
       button.removeEventListener('pointerdown', noteExportPin, true);
-    window.removeEventListener('keydown', resumeExportTab, true);
     window.removeEventListener('keydown', noteExportPin, true);
-    document.removeEventListener('visibilitychange', watchVisible);
     disposed = true;
     ringKick = null;
     ringUntil = 0;
     observer.disconnect();
+    markObserver.disconnect();
     themeObserver.disconnect();
-    window.clearInterval(leaderTimer);
-    window.clearInterval(drawnTimer);
     if (frame !== undefined) cancelAnimationFrame(frame);
     if (scanFrame !== undefined) cancelAnimationFrame(scanFrame);
     for (const overlay of overlays.values()) removeOverlay(overlay);
     for (const [point] of markers) removeMarker(point);
     for (const band of sweeps) band.remove();
     sweeps.clear();
-    document.querySelector(`.${HOLD_CLASS}`)?.remove();
     for (const key of keys) key.remove();
     keys.clear();
     for (const [, weave] of weaves) weave.remove();

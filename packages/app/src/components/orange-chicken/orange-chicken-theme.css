@@ -1,5 +1,246 @@
 /* Everything in this file is loaded only after the optional theme is selected. */
 
+/* Route layout for the restaurant: the banner's size per route, and the header, navigation and
+   chart chrome it restyles. Loaded with the theme chunk only, after the theme mounts. */
+html.orange-chicken:not([data-inferencex-embed]) {
+  --oc-strip-space: 114px;
+  --oc-home-space: clamp(845px, calc(391px + 35.42vw), 935px);
+  --oc-caption-space: 6px;
+  --oc-counter-floor: 500px;
+  --oc-banner-space: var(--oc-strip-space);
+  [data-testid='inference-chart-display'] > section > [data-slot='card'],
+  [data-testid='inference-chart-display'] > section [data-slot='control-panel'] {
+    border-width: 2px;
+  }
+  [data-testid='orange-chicken-theme-banner']:has(> [data-compact='false']) {
+    --oc-banner-space: var(--oc-home-space);
+  }
+  @media (max-width: 640px) {
+    [data-testid='orange-chicken-theme-banner']:has(> [data-compact='false']) {
+      --oc-banner-space: calc(var(--oc-home-space) + 148px);
+      --oc-arrival-padding: 148px;
+      --oc-station-display: flex;
+    }
+  }
+  @media (max-width: 859px) {
+    [data-testid='orange-chicken-theme-banner']:has(
+      ~ .grow > main > div > section > h1 + .leading-reading,
+      ~ .grow > .contents > main > div > section > h1 + .leading-reading
+    ) {
+      --oc-banner-space: calc(var(--oc-strip-space) + 148px);
+      --oc-arrival-padding: 148px;
+      --oc-station-display: flex;
+    }
+  }
+  :is(h1, h2, h3, [data-slot='card-title']) {
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+  [data-testid='header'] {
+    min-height: 59px;
+  }
+  [data-slot='dashboard-navigation'] nav {
+    gap: 4px;
+  }
+  [data-slot='dashboard-navigation'] nav a {
+    font-weight: 700;
+  }
+  [data-testid='header-brand'] {
+    white-space: nowrap;
+  }
+  @media (max-width: 359px) {
+    [data-testid='header'] > .container {
+      padding-inline: 4px;
+    }
+    [data-testid='header'] .h-14 {
+      gap: 2px;
+    }
+    [data-testid='header-brand'] [data-testid='inferencex-wordmark'] {
+      transform: scale(0.9);
+      transform-origin: left center;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 899px) {
+    [data-testid='header'] .ml-auto > [data-theme-toggles] {
+      display: none;
+    }
+    [data-testid='header'] [data-testid='mobile-menu'] > [data-theme-toggles]:not(:empty) {
+      display: flex;
+    }
+    [data-testid='header'] .h-14 {
+      column-gap: 4px;
+    }
+    [data-testid='header'] .ml-auto {
+      gap: 4px;
+    }
+  }
+  @media (min-width: 900px) {
+    [data-testid='header'] .ml-auto > [data-theme-toggles] {
+      inline-size: 208px;
+      justify-content: flex-end;
+    }
+  }
+  @media (min-width: 1120px) {
+    [data-testid='header'] nav > a {
+      flex: none;
+      justify-content: center;
+      white-space: nowrap;
+    }
+  }
+  @media (min-width: 1120px) and (max-width: 1399px) {
+    [data-testid='header'] {
+      border-bottom-width: 3px;
+      padding-block-end: 48px;
+      > .container {
+        padding-inline: 16px;
+      }
+      .h-14 {
+        column-gap: 8px;
+      }
+      .ml-auto > [data-theme-toggles] {
+        position: absolute;
+        inset-inline-end: 16px;
+        inset-block-end: 3px;
+        block-size: 44px;
+      }
+    }
+  }
+  @media (min-width: 768px) and (max-width: 839px) {
+    [data-slot='dashboard-navigation'] nav a {
+      align-content: center;
+      justify-content: center;
+      &[data-testid='mobile-tab-inference'] {
+        min-inline-size: 152px;
+      }
+      &[data-testid='mobile-tab-profit-estimator'] {
+        min-inline-size: 110px;
+      }
+      &[data-testid='mobile-tab-evaluation'] {
+        min-inline-size: 104px;
+      }
+      &[data-testid='mobile-tab-submissions'] {
+        min-inline-size: 88px;
+      }
+    }
+  }
+  [data-testid='unofficial-domain-notice'] > [role='note'] {
+    border-width: 2px;
+  }
+  footer[data-testid='footer'] {
+    margin-top: 28px;
+  }
+  @media (min-width: 641px) and (max-width: 859px), (min-width: 1120px) {
+    [data-testid='inference-chart-display'] [data-slot='card'],
+    [data-testid='inference-chart-display']
+      [data-slot='button']:is(.border, .bg-card, .bg-secondary):not(:disabled) {
+      border-width: 2px;
+    }
+  }
+  @media (min-width: 1120px) {
+    --oc-caption-space: 0px;
+    /* The series key sits in the legend, so the legend column keeps one width and the plot
+       column beside it does not shrink. */
+    [data-testid='scatter-graph'] [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+      flex: 0 0 19.375rem;
+      min-inline-size: 19.375rem;
+      max-inline-size: 19.375rem;
+    }
+    [data-testid='header'] [data-testid='inferencex-wordmark'] {
+      font-size: 1.2rem;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      padding-right: 0.5rem;
+      &::after {
+        content: '鸡';
+        display: inline-block;
+        width: 1.15em;
+        margin-left: 6px;
+      }
+    }
+    [data-slot='dashboard-navigation'] [data-testid='chart-section-tabs'] > a {
+      min-inline-size: 8rem;
+      justify-content: center;
+    }
+  }
+  [data-testid='compare-agentx-primary'] [data-slot='card'] {
+    border-width: 2px;
+  }
+  [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+    justify-content: flex-start;
+    padding-block-start: 70px;
+  }
+  [data-testid='orange-chicken-theme-banner'] {
+    position: relative;
+    display: flow-root;
+    padding-block-start: var(--oc-arrival-padding, 0px);
+    flex: none;
+    block-size: var(--oc-banner-space);
+  }
+  [data-testid='orange-chicken-theme-banner']:has(.oc-drawer) {
+    block-size: auto;
+    min-block-size: var(--oc-banner-space);
+  }
+  [data-testid='scatter-graph'] > figcaption {
+    padding-block-end: var(--oc-loaded-chrome, var(--oc-caption-space));
+  }
+  /* In the middle-width layout the plot title keeps a little space beneath it. */
+  @media (min-width: 641px) and (max-width: 1099px) {
+    [data-testid='scatter-graph'] > figcaption {
+      padding-block-end: var(--oc-caption-space);
+    }
+  }
+  @media (min-width: 1024px) and (max-width: 1119px) {
+    [data-testid='scatter-graph'] [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+      flex: 0 0 24rem;
+      min-inline-size: 24rem;
+      max-inline-size: 24rem;
+    }
+  }
+  @media (min-width: 1100px) and (max-width: 1119px) {
+    --oc-caption-space: 0px;
+  }
+  @media (max-width: 1119px) {
+    [data-testid='chart-figure'] > [data-slot='card'] {
+      border-width: 2px;
+    }
+  }
+  @media (min-width: 641px) and (max-width: 799px) {
+    [data-testid='header'] > .container {
+      padding-inline: 4px;
+    }
+    [data-testid='header'] > .container > .flex {
+      column-gap: 4px;
+    }
+  }
+  @media (max-width: 1099px) and (min-width: 641px) {
+    --oc-home-space: 1208px;
+  }
+  @media (min-width: 860px) and (max-width: 1099px) {
+    --oc-caption-space: 3px;
+  }
+  @media (min-width: 641px) and (max-width: 859px) {
+    --oc-strip-space: 142px;
+    --oc-caption-space: 3px;
+  }
+  @media (max-width: 640px) {
+    --oc-strip-space: 176px;
+    --oc-counter-floor: 740px;
+    --oc-home-space: 745px;
+    --oc-caption-space: 0px;
+    [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+      padding-block-start: 24px;
+    }
+    .oc-banner.oc-home-counter {
+      margin-top: 16px;
+    }
+    [data-testid='orange-chicken-theme-banner']
+      .oc-banner[data-compact='false']
+      > :is(.oc-b-line, .oc-b-plate) {
+      display: none;
+    }
+  }
+}
+
 /* Keep the measured stock copy and its adjacent grid control on the same
    metrics as their server-rendered first frame, including during webfont load. */
 html.orange-chicken:not([data-inferencex-embed])
@@ -2660,7 +2901,7 @@ button.oc-seal:active {
   }
 }
 
-html.orange-chicken[data-oc-still='true'] :is(.oc-lantern, .oc-steam, .oc-flame, .oc-banner-steam) {
+html.orange-chicken[data-oc-still] :is(.oc-lantern, .oc-steam, .oc-flame, .oc-banner-steam) {
   animation: none;
 }
 
@@ -3044,7 +3285,7 @@ li[data-big='true'] .oc-pan-card strong {
   }
 }
 
-html.orange-chicken[data-oc-still='true'] .oc-stage * {
+html.orange-chicken[data-oc-still] .oc-stage * {
   animation: none !important;
 }
 
@@ -3837,11 +4078,6 @@ html.orange-chicken[data-oc-lang='zh']:not([data-inferencex-embed]) {
   background-repeat: no-repeat;
   background-position: -70% 0;
   animation: oc-sweep 1.3s ease-in-out 1 forwards;
-}
-
-.oc-sweep[data-hold] {
-  animation-delay: -0.65s;
-  animation-play-state: paused;
 }
 
 @keyframes oc-sweep {
@@ -5236,7 +5472,7 @@ html.orange-chicken:not([data-inferencex-embed]) .sidebar-legend:has(ul) {
   }
 }
 
-html.orange-chicken[data-oc-still='true'] :is(.ocx-cast, .ocx-cast *, .ocx-steam svg) {
+html.orange-chicken[data-oc-still] :is(.ocx-cast, .ocx-cast *, .ocx-steam svg) {
   animation: none !important;
 }
 
@@ -5569,7 +5805,7 @@ html.orange-chicken[data-oc-still='true'] :is(.ocx-cast, .ocx-cast *, .ocx-steam
   }
 }
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
-  html:not([data-oc-still='true']) .orange-chicken-scene .oc-steam {
+  html:not([data-oc-still]) .orange-chicken-scene .oc-steam {
     display: block;
   }
 }

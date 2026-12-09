@@ -2,6 +2,8 @@ import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 
 import { stockUnit } from './orange-chicken-units';
 import { peiPeiPlainSvg, wokSvg } from './orange-chicken-cast-art';
+import { dishName } from './orange-chicken-plot-kitchen';
+import { calmEnabled } from './orange-chicken-store';
 
 export interface KitchenRun {
   x?: number;
@@ -226,7 +228,7 @@ export class OrderBoard {
     ]);
     if (this.last === sig) return;
     this.last = sig;
-    const tag = hit.hw?.toUpperCase() || '';
+    const tag = dishName(hit);
     this.write(
       0,
       hit.median_ttft !== undefined && hit.median_intvty !== undefined
@@ -261,11 +263,8 @@ export class OrderBoard {
       split ? (100 * split[0]) / (split[0] + split[1]) : 0,
     );
     const timer = this.cards[0]!.bar;
-    if (
-      !document.hidden &&
-      !document.documentElement.matches('[data-oc-still="true"]') &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+    // calmEnabled covers both the Calm switch and the OS reduced-motion setting.
+    if (!document.hidden && !calmEnabled()) {
       timer.getAnimations().forEach((a) => a.cancel());
       timer.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
         duration: Math.max(0, (hit.median_ttft ?? 0) * 1000),
