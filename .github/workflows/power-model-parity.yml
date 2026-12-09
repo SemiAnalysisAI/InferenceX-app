@@ -9,6 +9,7 @@ on:
       - 'packages/app/scripts/generate-power-model-parity.py'
       - 'packages/app/src/lib/power/power-model.manifest.json'
       - 'packages/app/src/lib/power/power-model.parity.json'
+      - 'packages/app/src/lib/power/power-validity-thresholds.json'
 
 permissions: {}
 
@@ -49,7 +50,7 @@ jobs:
         with:
           # No Python lockfile to key a cache on; pydantic is the only download.
           enable-cache: false
-      - name: Compare fixture and manifest with the pinned revision
+      - name: Compare fixture, manifest and thresholds with the pinned revision
         # Resolves pydantic from the pinned upstream's own range, skipping releases under a day old.
         run: >-
           uv run --no-project --exclude-newer P1D --python 3.12 --with ./inferencex/power_model
