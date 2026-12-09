@@ -1,3 +1,5 @@
+import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
 import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
 import { SYSTEM_POWER_CATEGORIES } from '@/lib/power/system-power-categories';
@@ -11,6 +13,7 @@ import {
   arraySchema,
   listParam,
 } from '@/lib/api/api-documentation-helpers';
+import { VENDOR_VALUES } from '@/lib/views-api/params';
 
 const VIEWS_GROUP: ApiOperation['group'] = 'views';
 
@@ -30,19 +33,31 @@ const parameters: readonly ApiParameter[] = [
     example: 'DeepSeek-V4-Pro',
   },
   {
+    name: 'scenario',
+    location: 'query',
+    required: false,
+    type: 'enum',
+    description: text(
+      'Workload scenario. Aliases like 8k-1k and agentic are accepted.',
+      '工作负载场景。也接受 8k-1k、agentic 等别名。',
+    ),
+    schema: {
+      type: 'string',
+      enum: SCENARIO_KEYS,
+      default: '8k/1k',
+    },
+    example: 'agentic-traces',
+  },
+  {
     name: 'sequence',
     location: 'query',
     required: false,
     type: 'enum',
     description: text(
-      'Benchmark sequence. Aliases like 8k-1k and agentic are accepted.',
-      '基准序列。也接受 8k-1k、agentic 等别名。',
+      'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
+      'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
     ),
-    schema: {
-      type: 'string',
-      enum: ['1k/1k', '1k/8k', '8k/1k', 'agentic-traces'],
-      default: '8k/1k',
-    },
+    schema: { type: 'string', enum: SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {
@@ -51,11 +66,23 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Y-axis metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics).',
-      'Y 轴指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。',
+      'Y-axis metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). The old role-specific keys are rewritten onto role: y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill, y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode, y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill, y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode (an explicit role wins).',
+      'Y 轴指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。旧的按角色区分的指标键会改写为 role：y_measuredPrefillAvgPower → y_measuredAvgPower + role=prefill，y_measuredDecodeAvgPower → y_measuredAvgPower + role=decode，y_measuredPrefillJPerInputToken → y_measuredJPerInputToken + role=prefill，y_measuredDecodeJPerOutputToken → y_measuredJPerOutputToken + role=decode（显式 role 优先）。',
     ),
     schema: { type: 'string', default: 'y_tokensPerDollarH' },
     example: 'y_tpPerGpu',
+  },
+  {
+    name: 'role',
+    location: 'query',
+    required: false,
+    type: 'enum',
+    description: text(
+      'PowerX GPU role (i_role): all GPUs, only the prefill or decode GPUs of disaggregated runs, or both pools (split). A role other than all pins Energy metrics to GPU-only J per output token (J per input token for prefill with an input-token metric) and Power draw metrics to average W per GPU (or per-pool % of TDP), echoed in params.metric; other metrics return 400. Prefill J per output token is reconstructed so prefill + decode = measured J per output token. When no official or unofficial-run row of the selection has pool telemetry, the response is the role=all one for the requested metric, with params.role all.',
+      'PowerX GPU 角色（i_role）：全部 GPU、仅分离式部署的预填充或解码 GPU，或两个池并列（split）。非 all 角色会将能耗指标固定为仅 GPU 的每输出 token 焦耳（预填充且按输入 token 计时为每输入 token 焦耳），将功耗指标固定为每 GPU 平均功耗（或按池的 TDP 占比），并在 params.metric 中回显；其他指标返回 400。预填充每输出 token 焦耳为重建值，预填充 + 解码 = 实测每输出 token 焦耳。所选范围内的官方数据行和非官方运行数据行都没有分池遥测时，按请求的指标返回与 role=all 相同的响应，params.role 为 all。',
+    ),
+    schema: { type: 'string', enum: ['all', 'prefill', 'decode', 'split'], default: 'all' },
+    example: 'split',
   },
   {
     name: 'precisions',
@@ -153,10 +180,12 @@ const parameters: readonly ApiParameter[] = [
     ),
     'h200,mi355x',
   ),
-  listParam('vendors', text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'), 'NVIDIA', [
-    'AMD',
+  listParam(
+    'vendors',
+    text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'),
     'NVIDIA',
-  ]),
+    VENDOR_VALUES,
+  ),
   listParam(
     'frameworks',
     text('Comma-separated framework families.', '逗号分隔的推理框架系列。'),
@@ -299,13 +328,49 @@ const parameters: readonly ApiParameter[] = [
     example: 'true',
   },
   {
+    name: 'sizing',
+    location: 'query',
+    required: false,
+    type: 'boolean',
+    description: text(
+      'Include sizing: the PowerX sizing-to-measured-power panel. Per hardware line, measured P90 W per GPU read at sizingAt on interactivityField (same interpolation as headroom, never extrapolated), GPUs per GW of GPU power at the registry TDP (1 GW ÷ TDP) and at P90 × (1 + sizingHeadroom ÷ 100), the gain over the rating and the break-even headroom (TDP ÷ P90 − 1). Rows are ordered by gain; lines that do not cover sizingAt are omitted. GPU power only. JSON only.',
+      '返回 sizing：PowerX 按实测功耗规划面板。按硬件曲线给出在 interactivityField 的 sizingAt 处读取的每 GPU 实测 P90 功耗（插值方式同 headroom，不做外推），按注册表 TDP（1 GW ÷ TDP）与按 P90 × (1 + sizingHeadroom ÷ 100) 规划时每 GW GPU 功耗可容纳的 GPU 数、相对额定值的增幅以及盈亏平衡余量（TDP ÷ P90 − 1）。行按增幅排序；未覆盖 sizingAt 的曲线会被省略。仅 GPU 功耗。仅支持 JSON。',
+    ),
+    schema: { type: 'boolean', default: false },
+    example: 'true',
+  },
+  {
+    name: 'sizingAt',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Interactivity (tok/s/user) the sizing panel reads P90 power at. Positive; default 150.',
+      'sizing 面板读取 P90 功耗的交互性（tok/s/user），须为正数，默认 150。',
+    ),
+    schema: { type: 'number', default: 150, minimum: 0 },
+    example: '150',
+  },
+  {
+    name: 'sizingHeadroom',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Headroom above measured P90 GPU power, in percent, for the sizing panel. 0 to 200; default 10.',
+      'sizing 面板在实测 P90 GPU 功耗之上预留的余量百分比，范围 0 至 200，默认 10。',
+    ),
+    schema: { type: 'number', default: 10, minimum: 0, maximum: 200 },
+    example: '10',
+  },
+  {
     name: 'format',
     location: 'query',
     required: false,
     type: 'enum',
     description: text(
-      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank. serviceCompare, roleShare, powerFit, powerBreakdown and headroom analytical results require JSON and return 400 with CSV.',
-      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空。serviceCompare、roleShare、powerFit、powerBreakdown 和 headroom 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
+      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV.',
+      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
     ),
     schema: { type: 'string', enum: ['json', 'csv'], default: 'json' },
     example: 'csv',
@@ -339,12 +404,18 @@ const seriesSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Chart display label. If any point in a plain SGLang/vLLM series has router_name=smg, the entire series is labeled SMG SGLang/SMG vLLM. Canonical framework and hwKey are unchanged.',
+        'Chart display label. A plain SGLang/vLLM series is labeled SMG SGLang/SMG vLLM when any point uses SMG. A TokenSpeed series is labeled SMG TokenSpeed when any point uses SMG with P/D disaggregation. An aggregate-only TokenSpeed series keeps its original label. Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,
     kvOffload: booleanSchema,
     bestPerSku: booleanSchema,
+    powerRole: {
+      type: 'string',
+      enum: ['prefill', 'decode'],
+      description:
+        'GPU pool the series draws when role is prefill, decode or split; absent under role=all.',
+    },
     points: arraySchema(pointSchema),
   },
   [
@@ -371,7 +442,7 @@ const tableRowSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Point-specific chart display label, including SMG SGLang/SMG vLLM when this point has router_name=smg. Canonical framework and hwKey are unchanged.',
+        'Point-specific chart display label, including SMG SGLang/SMG vLLM when the point uses SMG and SMG TokenSpeed when the TokenSpeed point uses SMG with P/D disaggregation. Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,
@@ -539,6 +610,23 @@ const responseSchema = objectSchema(
       ]),
     ),
     series: arraySchema(seriesSchema),
+    roleAggregated: {
+      ...arraySchema(
+        objectSchema(
+          {
+            hwKey: stringSchema,
+            gpu: stringSchema,
+            framework: stringSchema,
+            label: stringSchema,
+            reason: { type: 'string', enum: ['aggregated'] },
+            points: integerSchema,
+          },
+          ['hwKey', 'reason', 'points'],
+        ),
+      ),
+      description:
+        'role other than all only: chips whose rows have no prefill/decode telemetry (aggregated serving, every GPU does both), listed instead of drawn and never reported as 0. Also returned per comparison and overlay.',
+    },
     tableRows: {
       ...arraySchema(tableRowSchema),
       description:
@@ -709,6 +797,51 @@ const responseSchema = objectSchema(
               { type: 'null' },
             ],
           }),
+          rating: objectSchema({
+            points: { ...numberSchema, description: 'Measured points on the line.' },
+            minPercent: { ...numberSchema, description: 'Lowest average W ÷ TDP × 100.' },
+            medianPercent: { ...numberSchema, description: 'Median average W ÷ TDP × 100.' },
+            maxPercent: { ...numberSchema, description: 'Highest average W ÷ TDP × 100.' },
+            maxP90Percent: { ...numberSchema, description: 'Highest P90 W ÷ TDP × 100.' },
+          }),
+        }),
+      ),
+    }),
+    sizing: objectSchema({
+      interactivity: numberSchema,
+      interactivityField: { type: 'string' },
+      headroomPercent: numberSchema,
+      rows: arraySchema(
+        objectSchema({
+          key: { type: 'string', description: 'hwKey|precision.' },
+          hwKey: { type: 'string' },
+          precision: { type: 'string' },
+          label: { type: 'string' },
+          tdpWatts: { ...numberSchema, description: 'Rated board TDP per GPU from the registry.' },
+          p90Watts: { ...numberSchema, description: 'Interpolated measured P90 W per GPU.' },
+          p90PercentTdp: { ...numberSchema, description: 'P90 ÷ TDP × 100.' },
+          gpusPerGwAtRating: { ...numberSchema, description: '1 GW ÷ TDP.' },
+          gpusPerGw: { ...numberSchema, description: '1 GW ÷ (P90 × (1 + headroom)).' },
+          gainPercent: {
+            ...numberSchema,
+            description: '(gpusPerGw ÷ gpusPerGwAtRating − 1) × 100.',
+          },
+          breakEvenHeadroomPercent: { ...numberSchema, description: '(TDP ÷ P90 − 1) × 100.' },
+          tpPerGpu: {
+            type: ['number', 'null'],
+            description:
+              'Interpolated total (input + output) tok/s per GPU at the sizing interactivity.',
+          },
+          tpPerMwAtRating: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ TDP: total tok/s per MW of GPU power sized at the rating.',
+          },
+          tpPerMw: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ (P90 × (1 + headroom)): total tok/s per MW of GPU power sized to measured power.',
+          },
         }),
       ),
     }),
@@ -732,9 +865,11 @@ const responseExample = {
   apiVersion: 'v1',
   params: {
     model: 'DeepSeek-V4-Pro',
+    scenario: '8k/1k',
     sequence: '8k/1k',
     precisions: ['fp8'],
     metric: 'y_tpPerGpu',
+    role: 'all',
     xmode: 'interactivity',
     xstat: 'median',
     xmetric: 'p90_ttft',
@@ -758,6 +893,9 @@ const responseExample = {
     powerFit: false,
     powerBreakdown: false,
     headroom: false,
+    sizing: false,
+    sizingAt: null,
+    sizingHeadroom: null,
   },
   metric: {
     key: 'tpPerGpu',
@@ -870,6 +1008,6 @@ export const operations: ApiOperation[] = [
     parameters,
     responses,
     responseShapeName: 'InferenceView',
-    curlUrl: `${API_BASE_URL}/api/v1/views/inference?model=Kimi-K3&metric=y_tokensPerDollarN&sequence=agentic-traces`,
+    curlUrl: `${API_BASE_URL}/api/v1/views/inference?model=Kimi-K3&metric=y_tokensPerDollarN&scenario=agentic-traces`,
   },
 ];

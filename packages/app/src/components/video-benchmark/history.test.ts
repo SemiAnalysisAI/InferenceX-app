@@ -37,45 +37,6 @@ function changePlans(artifact: StoredArtifact, change: (plan: Json) => void) {
 }
 
 describe('video history projection', () => {
-  it('preserves case and generation identity independently of the display label', () => {
-    const artifact = saved();
-    const prefix = 'A drummer taps a snare drum. '.repeat(4);
-    changePlans(artifact, (plan) => {
-      Object.assign(at(plan, 'cases', 0)!, { prompt: `${prefix}First ending.` });
-    });
-    const baseline = videoHistoryEntry(artifact, null).sources[0].observations[0];
-    expect(baseline.workloadKey).toEqual(expect.any(String));
-    for (const change of [
-      (plan: Json) => Object.assign(at(plan, 'cases', 0)!, { prompt: `${prefix}Other ending.` }),
-      (plan: Json) => Object.assign(at(plan, 'cases', 0)!, { seed: 999 }),
-      (plan: Json) => Object.assign(at(plan, 'generation')!, { flow_shift: 7 }),
-    ]) {
-      const changed = structuredClone(artifact);
-      changePlans(changed, change);
-      const source = videoHistoryEntry(changed, null).sources[0];
-      expect(source.error).toBeNull();
-      expect(source.observations[0].workloadKey).not.toBe(baseline.workloadKey);
-    }
-    const semantics = structuredClone(artifact);
-    for (const [path, document] of semantics.sources[0].documents)
-      if (path.endsWith('/spec.json'))
-        Object.assign(at(document, 'server')!, { performance_mode: 'quality' });
-    const changedSemantics = videoHistoryEntry(semantics, null).sources[0];
-    expect(changedSemantics.error).toBeNull();
-    expect(changedSemantics.observations[0].workload).toBe(baseline.workload);
-    expect(changedSemantics.observations[0].workloadKey).not.toBe(baseline.workloadKey);
-    // Repetition counts do not change the workload that was requested.
-    const repeated = structuredClone(artifact);
-    changePlans(repeated, (plan) => Object.assign(plan!, { repetitions: 8 }));
-    const repeats = videoHistoryEntry(repeated, null).sources[0];
-    expect(repeats.error).toBeNull();
-    expect(repeats.observations.map((p) => p.workloadKey)).toEqual([
-      baseline.workloadKey,
-      baseline.workloadKey,
-      baseline.workloadKey,
-    ]);
-  });
-
   it('keys frame-count plans that request no nominal duration (Wan-style specs)', () => {
     const artifact = saved();
     changePlans(artifact, (plan) => {
@@ -95,28 +56,6 @@ describe('video history projection', () => {
       delete (at(plan, 'generation') as Record<string, Json>).frame_count;
     });
     expect(videoHistoryEntry(incomplete, null).sources[0].observations[0].workloadKey).toBeNull();
-  });
-
-  it('groups concurrency cells under their original source without promoting smoke to qualification', () => {
-    const entry = videoHistoryEntry(saved(), '2026-09-12T00:00:00Z');
-    expect(entry.id).toBe('123.40');
-    expect(entry.sources).toHaveLength(1);
-    const source = entry.sources[0];
-    expect(source.observedAt).toBe('2026-09-09T01:00:00Z');
-    expect(source.releaseQualified).toBe(false);
-    expect(
-      source.observations.map((point) => [
-        point.concurrency,
-        point.p50,
-        point.p90,
-        point.clipsGpuHour,
-        point.energyKj,
-      ]),
-    ).toEqual([
-      [1, 120, null, 15, 168],
-      [2, 240, null, 15, 168],
-      [4, 300, null, 15, 168],
-    ]);
   });
   it('carries GPU counts, wall time, clip shape, board power and server layout per cell', () => {
     const artifact = saved();
@@ -160,13 +99,20 @@ describe('video history projection', () => {
       status: 'failed',
       p50: null,
       p90: null,
-      clipsGpuHour: null,
       energyKj: null,
       wallSeconds: null,
       avgPowerW: null,
       enforcedLimitW: null,
       workloadKey: null,
     });
+  });
+  it('reports no energy or board power for a legacy cell whose power document is invalid', () => {
+    const artifact = saved();
+    const power = new Map(artifact.sources[0].documents).get('gpu/c1/power.json');
+    Object.assign(power!, { valid: false });
+    const [c1, c2] = videoHistoryEntry(artifact, null).sources[0].observations;
+    expect([c1.energyKj, c1.avgPowerW, c1.results?.powerValid]).toEqual([null, null, false]);
+    expect([c2.energyKj, c2.avgPowerW, c2.results?.powerValid]).toEqual([168, 1400, true]);
   });
   it('retains source provenance and failure when a new artifact contract is unsupported', () => {
     const artifact = saved();

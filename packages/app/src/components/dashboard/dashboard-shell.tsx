@@ -20,6 +20,16 @@ const NudgeEngine = dynamic(
   { ssr: false },
 );
 
+// Loaded after hydration so the closed-submission check stays out of first-load JS. Unlike the
+// nudges, a failed chunk is not swallowed: the error page then hides the closed run instead.
+const ClosedSubmissionModal = dynamic(
+  () =>
+    import('@/components/ui/closed-submission-modal').then(
+      (module) => module.ClosedSubmissionModal,
+    ),
+  { ssr: false },
+);
+
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const {
@@ -55,6 +65,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       {dashboardNudge && <NudgeEngine scope="dashboard" />}
+      {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
         <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>
       </main>

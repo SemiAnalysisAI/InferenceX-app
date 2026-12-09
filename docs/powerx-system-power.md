@@ -163,10 +163,12 @@ For a single-node deployment, the producer's physical width is `TP * PP * PCP`.
 EP partitions that width. Some existing API configuration aliases contain
 `TP * EP`; the model cross-checks the physical width against measured total and
 per-GPU watts instead of trusting or summing those aliases. Multi-node and
-disaggregated inputs require one chassis (one to eight GPUs) per measured
-worker, distinct worker hosts, and consistent total/role watts. A role average
-alone cannot establish physical placement or evaluate each host's nonlinear
-model. CPU-only frontend workers are excluded from GPU-chassis counting. Separate CPU-only
+disaggregated inputs require one host per measured worker, at most one chassis
+(one to eight GPUs) or one tray (one to four GPUs) per host, and consistent
+total/role watts. Workers that share a host are one chassis or tray, modeled at
+their combined GPU count and measured watts: 2-GPU prefill workers are placed
+two to an NVL72 tray, for example. A role average alone cannot establish
+physical placement or evaluate each host's nonlinear model. CPU-only frontend workers are excluded from GPU-chassis counting. Separate CPU-only
 frontend/router hosts are outside this estimate; CPU power within GPU chassis
 follows the operating state.
 

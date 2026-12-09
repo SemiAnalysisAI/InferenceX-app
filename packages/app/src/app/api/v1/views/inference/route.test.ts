@@ -2,11 +2,21 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 import {
+  POWERX_ROLES,
+  powerXRolePools,
+  resolvePowerXRole,
+  type PowerXRole,
+} from '@/components/inference/powerx/powerx-role';
+import type { AggDataEntry } from '@/components/inference/types';
+import {
   buildEqualServiceComparison,
   getEqualServiceSources,
 } from '@/components/inference/utils/equal-service-comparison';
+import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
+import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { buildInferenceSeries } from '@/lib/views-api/series';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import type { BenchmarkRow } from '@/lib/api/api';
 
 const { mockGetLatestBenchmarks, mockGetBenchmarksForRun, mockUnofficialRun, mockGetDb } = {
@@ -40,6 +50,22 @@ import { GET } from './route';
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));
+}
+
+interface RoleEntry {
+  series: { hwKey: string; powerRole?: string; points: { x: number; y: number }[] }[];
+}
+/** Every drawn point as [hwKey, GPU pool, x, y]. */
+const drawn = (entry: RoleEntry) =>
+  entry.series.flatMap(({ hwKey, powerRole, points }) =>
+    points.map(({ x, y }) => [hwKey, powerRole ?? null, x, y]),
+  );
+const sorted = (points: unknown[][]) => points.map(String).toSorted();
+const viewsUrl = (params: string) => `/api/v1/views/inference?model=DeepSeek-R1-0528&${params}`;
+
+async function getResponse(path: string, as: 'json' | 'text' = 'json') {
+  const response = await GET(request(path));
+  return as === 'json' ? response.json() : response.text();
 }
 
 let nextId = 1;
@@ -99,6 +125,12 @@ beforeEach(() => {
   mockGetBenchmarksForRun.mockResolvedValue(ROWS);
   mockUnofficialRun.mockImplementation(() => Response.json({ benchmarks: [], evaluations: [] }));
 });
+
+const kimiRow = (framework: string, spec_method: string, hardware: string) =>
+  makeRow({ model: 'kimik3.1', framework, spec_method, hardware });
+
+const seriesHardware = (series: { hwKey: string }[]) =>
+  series.map((s) => s.hwKey.split('_')[0]).toSorted();
 
 describe('GET /api/v1/views/inference', () => {
   it('filters A100 overlays and uses the dashboard ownership rate', async () => {
@@ -226,7 +258,7 @@ describe('GET /api/v1/views/inference', () => {
     );
     mockGetLatestBenchmarks.mockResolvedValue(rows);
     const projected = buildInferenceSeries(rows, {
-      sequence: Sequence.EightK_OneK,
+      sequence: Scenario.EightK_OneK,
       percentile: 'p90',
       precisions: ['fp8'],
       metricConfigKey: 'y_measuredAvgPower',
@@ -337,6 +369,150 @@ describe('GET /api/v1/views/inference', () => {
     expect(body.overlays[0]).not.toHaveProperty('observedPoints');
   });
 
+  describe('GPU role', () => {
+    const POWER = {
+      ...makeRow().metrics,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 900,
+      p90_power_w: 1080,
+      joules_per_output_token: 4,
+      joules_per_input_token: 0.5,
+      joules_per_total_token: 0.45,
+    };
+    // A disaggregated GB200 with pool telemetry and an aggregated MI355X (every GPU does both).
+    const disagg = makeRow({
+      hardware: 'gb200',
+      framework: 'dynamo-sglang',
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 4,
+      num_decode_gpu: 12,
+      prefill_num_workers: 1,
+      decode_num_workers: 1,
+      metrics: {
+        ...POWER,
+        prefill_avg_power_w: 700,
+        decode_avg_power_w: 960,
+        prefill_joules_per_input_token: 0.2,
+        // Reconstructed prefill J/output = 0.2 × (4 ÷ 0.5) = 1.6, so 1.6 + 2.4 = 4.
+        decode_joules_per_output_token: 2.4,
+      },
+    });
+    const aggregated = makeRow({ hardware: 'mi355x', framework: 'sglang', metrics: POWER });
+    beforeEach(() => mockGetLatestBenchmarks.mockResolvedValue([disagg, aggregated]));
+
+    /** The page's path: remap, pin the role's metric, expand per pool, keep the role's pools. */
+    function pagePoints(metric: string, role: PowerXRole, xField: string) {
+      const selection = resolvePowerXRole({ metric, compare: 'none' }, role);
+      const key = selection.metric.slice(2) as Parameters<typeof remapInferencePoint>[1];
+      const pools = new Set<string>(powerXRolePools(role));
+      const remapped = transformBenchmarkRows([disagg, aggregated], 'p90')
+        .chartData[0].filter((point) => key in point)
+        .map((point) => remapInferencePoint(point, key, xField as keyof AggDataEntry));
+      return expandPowerCompareSeries(remapped, selection.metric, selection.compare)
+        .filter((point) =>
+          role === 'all' ? !point.powerVariant : pools.has(point.powerVariant?.id ?? ''),
+        )
+        .map((point) => [point.hwKey, point.powerVariant?.id ?? null, point.x, point.y]);
+    }
+
+    it.each(
+      [
+        'y_measuredJPerOutputToken',
+        'y_measuredJPerTotalToken',
+        'y_measuredJPerInputToken',
+        'y_measuredAvgPower',
+        'y_measuredP90Power',
+        'y_measuredPowerPercentTdp',
+      ].flatMap((metric) => POWERX_ROLES.map((role) => [metric, role] as const)),
+    )('draws the same points as the page for %s under role=%s', async (metric, role) => {
+      const body = await getResponse(viewsUrl(`metric=${metric}&role=${role}`));
+      expect(drawn(body).length).toBeGreaterThan(0);
+      expect(sorted(drawn(body))).toEqual(sorted(pagePoints(metric, role, body.xAxis.field)));
+      // The aggregated MI355X row is listed under a role, never drawn as a 0 W / 0 J pool.
+      if (role !== 'all') {
+        expect(body.roleAggregated).toMatchObject([
+          { hwKey: 'mi355x_sglang', reason: 'aggregated' },
+        ]);
+      }
+    });
+
+    it('pins and echoes the metric for official and overlay rows, rewrites old role metrics and rejects bad roles', async () => {
+      mockUnofficialRun.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            { ...disagg, id: 991, run_url: 'https://github.com/org/repo/actions/runs/991' },
+            { ...aggregated, id: 992, run_url: 'https://github.com/org/repo/actions/runs/991' },
+          ],
+          evaluations: [],
+        }),
+      );
+      const body = await getResponse(
+        viewsUrl('metric=y_measuredJPerTotalToken&role=split&unofficialrun=991'),
+      );
+      // Per total token has no pools: a role pins J per output token, so prefill + decode = 4.
+      expect(body.params).toMatchObject({ role: 'split', metric: 'y_measuredJPerOutputToken' });
+      expect(drawn(body).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['gb200_dynamo-sglang', 'prefill', 1.6],
+        ['gb200_dynamo-sglang', 'decode', 2.4],
+      ]);
+      // Two pool series, one chip.
+      expect(body.hardware.map((entry: { key: string }) => entry.key)).toEqual([
+        'gb200_dynamo-sglang',
+      ]);
+      expect(drawn(body.overlays[0])).toEqual(drawn(body));
+      expect(body.overlays[0].roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
+
+      const legacy = await getResponse(viewsUrl('metric=y_measuredDecodeAvgPower'));
+      expect(legacy.params).toMatchObject({ role: 'decode', metric: 'y_measuredAvgPower' });
+      expect(drawn(legacy).map(([, pool, , y]) => [pool, y])).toEqual([['decode', 960]]);
+
+      const csv = await getResponse(
+        viewsUrl('metric=measuredAvgPower&role=prefill&format=csv'),
+        'text',
+      );
+      const [header, line] = csv.trim().split(/\r?\n/u);
+      expect(line.split(',')[header.split(',').indexOf('powerRole')]).toBe('prefill');
+
+      for (const params of ['role=roles', 'role=prefill&metric=y_tpPerGpu']) {
+        const invalid = await GET(request(viewsUrl(params)));
+        expect(invalid.status).toBe(400);
+        const error = await invalid.json();
+        expect(error.param).toBe('role');
+      }
+    });
+
+    it('draws All GPUs under the requested metric when no official or overlay row has pool telemetry', async () => {
+      mockGetLatestBenchmarks.mockResolvedValue([aggregated]);
+      const url = viewsUrl('metric=y_measuredJPerTotalToken&role=decode');
+      const body = await getResponse(url);
+      expect(body.params).toMatchObject({ role: 'all', metric: 'y_measuredJPerTotalToken' });
+      expect(drawn(body).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['mi355x_sglang', null, 0.45],
+      ]);
+      expect(body).not.toHaveProperty('roleAggregated');
+
+      // One unofficial-run row that splits keeps the role for every scope, as on the page.
+      mockUnofficialRun.mockImplementation(() =>
+        Response.json({
+          benchmarks: [
+            { ...disagg, id: 991, run_url: 'https://github.com/org/repo/actions/runs/991' },
+          ],
+          evaluations: [],
+        }),
+      );
+      const split = await getResponse(`${url}&unofficialrun=991`);
+      expect(split.params).toMatchObject({ role: 'decode', metric: 'y_measuredJPerOutputToken' });
+      expect(drawn(split)).toEqual([]);
+      expect(split.roleAggregated).toMatchObject([{ hwKey: 'mi355x_sglang' }]);
+      expect(drawn(split.overlays[0]).map(([hwKey, pool, , y]) => [hwKey, pool, y])).toEqual([
+        ['gb200_dynamo-sglang', 'decode', 2.4],
+      ]);
+      expect(split.overlays[0]).not.toHaveProperty('roleSplit');
+    });
+  });
+
   it('applies chipBasis to official and unofficial disaggregated rows and rejects unknown values', async () => {
     const row = makeRow({
       hardware: 'gb200',
@@ -385,6 +561,55 @@ describe('GET /api/v1/views/inference', () => {
     expect(invalid.status).toBe(400);
     const invalidBody = await invalid.json();
     expect(invalidBody.param).toBe('chipBasis');
+  });
+
+  it('plots only the selected engine’s rows plus other engines’ rows, for official and overlay data', async () => {
+    const rows = [
+      kimiRow('vllm', 'mtp', 'b300'),
+      kimiRow('dynamo-sglang', 'draft_model', 'mi355x'),
+      kimiRow('vllm', 'none', 'h200'),
+      kimiRow('atom', 'none', 'h100'),
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(rows);
+    mockUnofficialRun.mockImplementation(() =>
+      Response.json({
+        benchmarks: rows.map((row) => ({
+          ...row,
+          id: row.id + 1000,
+          run_url: 'https://github.com/org/repo/actions/runs/999',
+        })),
+        evaluations: [],
+      }),
+    );
+    const hardware = async (query: string) => {
+      const response = await GET(
+        request(
+          `/api/v1/views/inference?model=Kimi-K3.1-Pro&sequence=8k/1k&unofficialrun=999${query}`,
+        ),
+      );
+      const body = await response.json();
+      return {
+        engine: body.params.engine,
+        official: seriesHardware(body.series),
+        overlay: seriesHardware(body.overlays[0].series),
+      };
+    };
+    expect(await hardware('')).toEqual({
+      engine: 'sglang',
+      official: ['h100', 'mi355x'],
+      overlay: ['h100', 'mi355x'],
+    });
+    expect(await hardware('&engine=vllm')).toEqual({
+      engine: 'vllm',
+      official: ['b300', 'h100', 'h200'],
+      overlay: ['b300', 'h100', 'h200'],
+    });
+    const invalid = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&engine=vllm'),
+    );
+    expect(invalid.status).toBe(400);
+    const invalidBody = await invalid.json();
+    expect(invalidBody.param).toBe('engine');
   });
 
   it('resolves the fixed-sequence statistic and rejects unknown values', async () => {
@@ -516,12 +741,13 @@ describe('GET /api/v1/views/inference', () => {
   ])('accepts %s without fabricating published results', async (model, dbKey) => {
     mockGetLatestBenchmarks.mockResolvedValue([]);
     const res = await GET(
-      request(`/api/v1/views/inference?model=${model}&sequence=agentic-traces`),
+      request(`/api/v1/views/inference?model=${model}&scenario=agentic-traces`),
     );
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.params.model).toBe(model);
     expect(body.params.sequence).toBe('agentic-traces');
+    expect(body.params.scenario).toBe('agentic-traces');
     expect(body.series).toEqual([]);
     expect(body.count).toBe(0);
     expect(mockGetLatestBenchmarks.mock.calls[0][1]).toEqual([dbKey]);
@@ -753,6 +979,9 @@ describe('GET /api/v1/views/inference', () => {
     expect(b200.cells.map((cell: unknown) => cell !== null)).toEqual([true, true, true, true]);
     expect(h200).toMatchObject({ tdpWatts: 700, interactivityMin: 40, interactivityMax: 120 });
     expect(h200.cells.map((cell: unknown) => cell !== null)).toEqual([false, true, true, false]);
+    expect(h200.rating.points).toBe(2);
+    expect(b200.rating.minPercent).toBeLessThanOrEqual(b200.rating.medianPercent);
+    expect(b200.rating.maxP90Percent).toBeGreaterThanOrEqual(b200.rating.maxPercent);
     for (const cell of b200.cells) {
       expect(cell.percentTdpP90).toBeCloseTo((cell.p90Watts / 1000) * 100, 6);
       expect(cell.headroomPercent).toBeCloseTo(100 - cell.percentTdpP90, 6);
@@ -771,6 +1000,66 @@ describe('GET /api/v1/views/inference', () => {
       request('/api/v1/views/inference?model=DeepSeek-R1-0528&headroom=true&format=csv'),
     );
     expect(csv.status).toBe(400);
+  });
+
+  it('sizes a gigawatt to measured P90 power plus headroom and omits lines off the range', async () => {
+    // B200 covers 150 tok/s/user at 720 W P90; H200 stops at 120.
+    const sweep = [
+      { hardware: 'b200', conc: 64, interactivity: 60, tput: 2400, avg: 800, p90: 880 },
+      { hardware: 'b200', conc: 16, interactivity: 150, tput: 1200, avg: 650, p90: 720 },
+      { hardware: 'b200', conc: 4, interactivity: 320, tput: 500, avg: 500, p90: 560 },
+      { hardware: 'h200', conc: 32, interactivity: 40, tput: 1500, avg: 600, p90: 650 },
+      { hardware: 'h200', conc: 8, interactivity: 120, tput: 700, avg: 450, p90: 520 },
+    ];
+    mockGetLatestBenchmarks.mockResolvedValue(
+      sweep.map(({ hardware, conc, interactivity, tput, avg, p90 }, index) =>
+        makeRow({
+          id: 500 + index,
+          hardware,
+          conc,
+          metrics: {
+            ...makeRow().metrics,
+            median_intvty: interactivity,
+            tput_per_gpu: tput,
+            avg_power_w: avg,
+            p90_power_w: p90,
+            avg_total_gpu_power_w: avg * 8,
+            power_valid: 1,
+            power_metric_schema_version: 2,
+          },
+        }),
+      ),
+    );
+    const res = await GET(
+      request(
+        '/api/v1/views/inference?model=DeepSeek-R1-0528&metric=measuredPowerPercentTdp&sizing=true&sizingHeadroom=25',
+      ),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.params).toMatchObject({ sizing: true, sizingAt: 150, sizingHeadroom: 25 });
+    expect(body.sizing).toMatchObject({ interactivity: 150, headroomPercent: 25 });
+    expect(body.sizing.rows).toHaveLength(1);
+    const [b200] = body.sizing.rows;
+    expect(b200).toMatchObject({ hwKey: 'b200_trt', tdpWatts: 1000, gpusPerGwAtRating: 1e6 });
+    expect(b200.p90Watts).toBeCloseTo(720, 6);
+    expect(b200.gpusPerGw).toBeCloseTo(1e9 / (720 * 1.25), 3);
+    expect(b200.gainPercent).toBeCloseTo((1000 / 900 - 1) * 100, 6);
+    expect(b200.breakEvenHeadroomPercent).toBeCloseTo((1000 / 720 - 1) * 100, 6);
+    const offResponse = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&metric=tpPerGpu'),
+    );
+    const off = await offResponse.json();
+    expect(off).not.toHaveProperty('sizing');
+    expect(off.params).toMatchObject({ sizing: false, sizingAt: null, sizingHeadroom: null });
+    const csv = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&sizing=true&format=csv'),
+    );
+    expect(csv.status).toBe(400);
+    const bad = await GET(
+      request('/api/v1/views/inference?model=DeepSeek-R1-0528&sizing=true&sizingHeadroom=-5'),
+    );
+    expect(bad.status).toBe(400);
   });
 
   it('canonicalizes list params and applies quick filters', async () => {

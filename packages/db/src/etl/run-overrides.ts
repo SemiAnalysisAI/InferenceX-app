@@ -123,6 +123,12 @@ export const PURGED_RUNS: ReadonlySet<number> = new Set([
   38925477096, // 2026-10-27 | DeepSeek-V4-Pro FP4 B200 Dynamo-SGLang AgentX disagg | Reason: Klaud Cold image-update partial re-sweep (PR #4176) ingested without append-only; would become the latest curve once 38960572895 is purged and keep hiding the 2026-09-22 set (PR #3257)
   39339355047, // 2026-10-27 | DeepSeek-V4.1-Flash FP4 H100 SGLang AgentX | Reason: Klaud Cold image-update partial re-sweep (PR #4324) ingested without append-only, replacing the 10-point 2026-09-24 curve (PR #3345) with four points
   42394597374, // 2026-11-08 | Muse Spark FP4 MI355X SGLang AgentX (PR #4881) | Reason: TP8 conc 6 served with stream interval 128; every point is rerun at 50 in InferenceX PR #4983
+  35403089860, // 2026-12-03 | GLM-5.2 FP4 + FP8 MI355X SGLang AgentX (InferenceX PR #3277) | Reason: the v0.5.19-rocm720-mi35x-20260917 image attaches the glm47 EBNF grammar to every chat request, which ends turns despite ignore_eos; 24-44% of FP8 turns stopped early and each FP8 point generated 43-54% of the trace's output tokens, and the FP4 points are short the same way; FP8 reruns on v0.5.22 in InferenceX PR #5374
+  45218651930, // 2026-12-03 | Kimi-K3.1 FP4 MI355X vLLM AgentX (InferenceX PR #5196, sweep-reuse source run) | Reason: measured 2026-11-23 before the Kimi DSpark golden AL updates (#5250, #5335); #5196 is reverted and its duplicate reruns the full sweep on the new ALs
+  39551262792, // 2026-12-03 | GLM-5.3 FP4 B300 SGLang AgentX (InferenceX PR #3930) | Reason: SGLang v0.5.20 attaches the glm47 EBNF grammar to every chat request, which ends turns despite ignore_eos; 24-41% of turns stopped early and each point generated 49-57% of the trace's output tokens; rerun on v0.5.22 in InferenceX PR #5375
+  31235207041, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D (InferenceX PR #2529) | Reason: the decode workers' KV pool capped inputs at 218,554 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 372 of 2,998 profiling requests (12.4%; 10.9-14.4% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
+  34643185284, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 1P1D HiCache (InferenceX PR #3021) | Reason: the decode worker's KV pool capped inputs at 218,362 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 383 of 2,865 profiling requests (13.4%; 10.5-16.7% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
+  35177419428, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX agg TP8 (InferenceX PR #3112) | Reason: at mem-fraction-static 0.75 the KV pool capped inputs at 219,514 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.5.0.dev20260913 predates ai-dynamo/dynamo#15065 and returned each rejection as HTTP 200 with a 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 566 of 3,738 profiling requests (15.1%; 9.2-29.7% per point) were rejected this way and no input above the limit was served. The recipe left 34.5 GB per GPU unused, but the AgentX trace set has turns up to 950,586 input tokens, which need about 60 GB of KV per GPU at TP8 against 49 GB free after the FP8 weights load, so a larger pool on one 8xH200 node still cannot serve the full trace set; configs retired in InferenceX PR #5379
 ]);
 
 export const PURGED_RUN_ATTEMPTS: ReadonlyMap<number, ReadonlySet<number>> = new Map([
@@ -324,6 +330,45 @@ export const PURGED_BENCHMARK_POINTS: readonly PurgedBenchmarkPoint[] = [
     offloadMode: 'on',
     recipeFingerprint: '3624d3b7ef2eb998905c0e13bf5851c564acf6655ee5b866db8c25a85901033b',
   },
+  // 2026-12-03 | Point 440277 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D, conc 8 (InferenceX PR #2684).
+  // Reason: same failure as run 31235207041 in PURGED_RUNS. The decode workers' KV pool capped inputs at 218,554 tokens, SGLang rejected every longer turn with a 400 abort, and Dynamo 1.3.0.dev1 (before ai-dynamo/dynamo#15065) returned each rejection as a successful 1-token completion that the 10% error gate never saw; 132 of 967 profiling requests (13.7%). Purged by point because run 32793067438 also carries the DeepSeek-V4-Pro FP8 H200 AgentX curve, which has no rejected requests and stays. Configs retired in InferenceX PR #5379.
+  {
+    githubRunId: 32793067438,
+    runAttempt: 1,
+    configId: 2272,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 8,
+    offloadMode: 'off',
+    recipeFingerprint: '0136f76d0e39b3cc0b16fa68f478701bb79122eed26cb0a9047f989d87c1635d',
+  },
+  // 2026-12-03 | Point 440276 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D, conc 12 (InferenceX PR #2684).
+  // Reason: same failure as run 31235207041 in PURGED_RUNS. The decode workers' KV pool capped inputs at 218,554 tokens, SGLang rejected every longer turn with a 400 abort, and Dynamo 1.3.0.dev1 (before ai-dynamo/dynamo#15065) returned each rejection as a successful 1-token completion that the 10% error gate never saw; 155 of 1,096 profiling requests (14.1%). Purged by point because run 32793067438 also carries the DeepSeek-V4-Pro FP8 H200 AgentX curve, which has no rejected requests and stays. Configs retired in InferenceX PR #5379.
+  {
+    githubRunId: 32793067438,
+    runAttempt: 1,
+    configId: 2272,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 12,
+    offloadMode: 'off',
+    recipeFingerprint: '0136f76d0e39b3cc0b16fa68f478701bb79122eed26cb0a9047f989d87c1635d',
+  },
+  // 2026-12-03 | Point 440274 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D, conc 16 (InferenceX PR #2684).
+  // Reason: same failure as run 31235207041 in PURGED_RUNS. The decode workers' KV pool capped inputs at 218,554 tokens, SGLang rejected every longer turn with a 400 abort, and Dynamo 1.3.0.dev1 (before ai-dynamo/dynamo#15065) returned each rejection as a successful 1-token completion that the 10% error gate never saw; 85 of 783 profiling requests (10.9%). Purged by point because run 32793067438 also carries the DeepSeek-V4-Pro FP8 H200 AgentX curve, which has no rejected requests and stays. Configs retired in InferenceX PR #5379.
+  {
+    githubRunId: 32793067438,
+    runAttempt: 1,
+    configId: 2272,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 16,
+    offloadMode: 'off',
+    recipeFingerprint: '0136f76d0e39b3cc0b16fa68f478701bb79122eed26cb0a9047f989d87c1635d',
+  },
 ];
 
 interface AuditedBackfill {
@@ -412,6 +457,18 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
     runAttempt: 1,
     baseRef: '7ee3766a19cb4a1048888c6eb1034b56038c0680',
     headRef: 'ad39ddd246b7feb092e05a0236545609cff37915',
+    set: {
+      appendOnly: true,
+    },
+  },
+  {
+    id: 'run-47059382670-restore-append-only',
+    reason:
+      'Audited exception: PR #5313 added five Kimi-K3.1-Pro MI355X vLLM MoRI disaggregated points under a new config key, which the sweep planner does not accept as append-only. It was ingested as a full replacement, which hid the six single-node points from run 47089346632 (PR #5360) on the same curve; those points run a separate line and image, were not affected, and carry forward.',
+    githubRunId: 47059382670,
+    runAttempt: 2,
+    baseRef: '470a9f1e5785a65409faa8a7adcbfd7ec3cf1c52',
+    headRef: '95e548ee401f8c982e62831c3b185b3cc8863e6d',
     set: {
       appendOnly: true,
     },

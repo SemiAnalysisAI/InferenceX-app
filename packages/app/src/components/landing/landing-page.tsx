@@ -104,7 +104,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
                 data-testid="landing-submissions-link"
                 analyticsEvent="landing_submissions_clicked"
                 appNavigation
-                className={cn(buttonVariants({ variant: 'brand' }), 'group motion-press')}
+                className={cn(buttonVariants({ variant: 'brand' }), 'group')}
               >
                 {t.browseSubmissions}
                 <ArrowRight className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5" />
@@ -114,14 +114,14 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
                 target="_blank"
                 rel="noopener noreferrer"
                 analyticsEvent="landing_reproducibility_actions_clicked"
-                className={cn(buttonVariants({ variant: 'outline' }), 'motion-press')}
+                className={buttonVariants({ variant: 'outline' })}
               >
                 {t.viewRuns}
               </LandingTrackedLink>
               <LandingTrackedLink
                 href={`${prefix}/about#reproducibility`}
                 analyticsEvent="landing_reproducibility_about_clicked"
-                className={cn(buttonVariants({ variant: 'outline' }), 'motion-press')}
+                className={buttonVariants({ variant: 'outline' })}
               >
                 {t.howItWorks}
               </LandingTrackedLink>

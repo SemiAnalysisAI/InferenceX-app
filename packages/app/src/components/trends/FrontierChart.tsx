@@ -12,6 +12,7 @@ import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import { getLineLabelVendorIcon, VENDOR_LOGO_ICONS } from '@/lib/catalog/vendor-logos';
 import { formatLargeNumber, HIT_AREA_RADIUS, logTickFormat } from '@/lib/charts/chart-rendering';
 import { D3Chart, type RenderContext } from '@/lib/d3-chart/D3Chart';
+import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import {
@@ -853,6 +854,8 @@ const FrontierChart = React.memo(
           ctx: RenderContext,
         ) => draw(zoomGroup, ctx),
       },
+      // The frontier always maximizes interactivity (x); the metric sets the y direction.
+      betterCornerLayer({ maximizeX: true, maximizeY: history.higherIsBetter }, locale),
     ];
 
     const yAxisConfig = {

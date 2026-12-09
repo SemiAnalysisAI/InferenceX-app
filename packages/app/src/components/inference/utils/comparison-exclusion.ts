@@ -1,9 +1,9 @@
 import {
   getModelExclusion,
-  getSequenceDefaultExclusionGroup,
-  getSequenceExclusion,
-  getSequenceExclusionFamilies,
-  getSequenceExclusionPolicy,
+  getScenarioDefaultExclusionGroup,
+  getScenarioExclusion,
+  getScenarioExclusionFamilies,
+  getScenarioExclusionPolicy,
 } from '@/lib/catalog/data-mappings';
 import {
   buildExclusion,
@@ -13,39 +13,40 @@ import {
 } from '@/lib/benchmarks/exclusion';
 import { needsEngineComparisonConsent } from '@/components/inference/hooks/use-engine-comparison-consent';
 
-export function isEngineGuardLifted(
-  isUnofficialRun: boolean,
-  featureGateUnlocked: boolean,
-): boolean {
-  return isUnofficialRun || featureGateUnlocked;
+/**
+ * Only an unofficial preview lifts the vLLM/SGLang guard. The feature gate no longer does: their
+ * results never share a SKU's graph on official data without the reader's consent.
+ */
+export function isEngineGuardLifted(isUnofficialRun: boolean): boolean {
+  return isUnofficialRun;
 }
 
 export function comparisonDefaultGroup(
-  sequence: Parameters<typeof getSequenceExclusion>[0],
+  sequence: Parameters<typeof getScenarioExclusion>[0],
   isUnofficialRun: boolean,
 ): string | null {
   if (isUnofficialRun) return null;
-  return getSequenceDefaultExclusionGroup(sequence);
+  return getScenarioDefaultExclusionGroup(sequence);
 }
 
 export function comparisonExclusionPolicy(
-  sequence: Parameters<typeof getSequenceExclusion>[0],
+  sequence: Parameters<typeof getScenarioExclusion>[0],
 ): ExclusionConflictPolicy {
-  return getSequenceExclusionPolicy(sequence);
+  return getScenarioExclusionPolicy(sequence);
 }
 
 export function comparisonExclusion(
   model: Parameters<typeof getModelExclusion>[0],
-  sequence: Parameters<typeof getSequenceExclusion>[0],
+  sequence: Parameters<typeof getScenarioExclusion>[0],
   isUnofficialRun: boolean,
   isOverviewHistoryPair = false,
 ): Exclusion | null {
   if (isUnofficialRun || isOverviewHistoryPair) return null;
 
-  const specs = [...getModelExclusion(model), ...getSequenceExclusion(sequence)];
+  const specs = [...getModelExclusion(model), ...getScenarioExclusion(sequence)];
   if (specs.length === 0) return null;
 
-  const families = getSequenceExclusionFamilies(sequence);
+  const families = getScenarioExclusionFamilies(sequence);
   if (!families) return buildExclusion(specs);
   return buildExclusion(
     specs.map((spec) => ({
@@ -84,4 +85,22 @@ export function blockedComparisonToggles(
     }
   }
   return blocked;
+}
+
+const OVERLAY_PREFIX = 'overlay:';
+const officialKey = (key: string) =>
+  key.startsWith(OVERLAY_PREFIX) ? key.slice(OVERLAY_PREFIX.length) : key;
+
+/**
+ * The exclusion the chart legend applies: overlay keys (`overlay:<hwKey>`) are judged as their
+ * official key.
+ */
+export function overlayAwareExclusion(exclusion: Exclusion | null): Exclusion | null {
+  if (!exclusion) return null;
+  return {
+    ...exclusion,
+    familyOf: (key) => exclusion.familyOf(officialKey(key)),
+    groupOf: (key) => exclusion.groupOf(officialKey(key)),
+    scopesOf: (key) => exclusion.scopesOf(officialKey(key)),
+  };
 }
