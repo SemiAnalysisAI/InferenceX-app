@@ -1,7 +1,13 @@
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { cachedQuery, videoCacheTag } from '@/lib/cache/api-cache';
+import { databasePublishedArtifact, databaseVideoHistory } from './video-db-read';
 import { publishedVideoHistory } from './video-history-store';
-import { derivedMedia, readPublishedArtifact, storedArtifacts } from './video-storage';
+import {
+  derivedMedia,
+  readPublishedArtifact,
+  storedArtifacts,
+  videoStorageEnabled,
+} from './video-storage';
 import { withDerivedMedia, type DerivedMedia } from './video-renditions';
 
 /**
@@ -15,6 +21,9 @@ export const VIDEO_CACHE_REVALIDATE_SECONDS = 300;
  * its own.
  */
 export const RENDITION_LISTING_REVALIDATE_SECONDS = 60;
+const videoReadsFromDatabase = () => process.env.VIDEOGENX_SOURCE === 'database';
+/** Published History and artifacts have a source: the database under the flag, else Blob. */
+export const publishedVideoReadable = () => videoReadsFromDatabase() || videoStorageEnabled();
 
 /** A value the shared cache must not keep: an incomplete History read or absent media. */
 class UnretainedError<T> extends Error {
@@ -59,18 +68,24 @@ function retained<T, Args extends unknown[]>(
  * key is versioned because the runtime cache outlives deploys and keys only on this prefix: bump
  * it whenever the cached value's shape changes.
  */
-export const cachedVideoHistory = retained(
+const cachedHistory = retained(
   'video:history:v4',
-  async (page: number, pages: number) => {
-    const value = await publishedVideoHistory(page, pages);
+  async (database: boolean, page: number, pages: number) => {
+    const value = await (database ? databaseVideoHistory : publishedVideoHistory)(page, pages);
     // A page past the end is empty for any number; keeping it would let requests grow the cache.
     return { value, retain: value.complete && (page === 1 || value.page.entries.length > 0) };
   },
 );
+export const cachedVideoHistory = (page: number, pages: number) =>
+  cachedHistory(videoReadsFromDatabase(), page, pages);
 
 const cachedStoredArtifact = retained(
   'video:artifact',
-  async (runId: string, artifactId: string) => {
+  async (database: boolean, runId: string, artifactId: string) => {
+    if (database) {
+      const value = await databasePublishedArtifact(runId, artifactId);
+      return { value, retain: value !== null };
+    }
     const saved = await storedArtifacts(runId);
     const artifact = saved.find((item) => String(item.id) === artifactId);
     if (!artifact) return { value: null as StoredArtifact | null, retain: false };
@@ -89,7 +104,7 @@ const cachedDerivedMediaListing = cachedQuery(
 
 export async function cachedPublishedArtifact(runId: string, artifactId: string) {
   const [saved, media] = await Promise.all([
-    cachedStoredArtifact(runId, artifactId),
+    cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId),
     // A missing listing only costs download size and posters; the sealed originals still play.
     cachedDerivedMediaListing().then(
       (entries) => new Map(entries),

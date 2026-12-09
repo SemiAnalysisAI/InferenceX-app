@@ -73,4 +73,12 @@ describe('VideoGenX first document', () => {
     expect(initial.sides).toEqual({});
     expect(GET).toHaveBeenCalledTimes(1);
   });
+  it('seeds History from the database read when VIDEOGENX_SOURCE is database and Blob has no token', async () => {
+    stubEnv('BLOB_READ_WRITE_TOKEN', '');
+    stubEnv('VIDEOGENX_SOURCE', 'database');
+    const page = { schemaVersion: 1, entries: [], nextPage: null };
+    mocked(GET).mockResolvedValue(Response.json(page));
+    const initial = await loadVideoPageData({});
+    expect(initial.history?.pages).toEqual([page]);
+  });
 });

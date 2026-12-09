@@ -62,6 +62,16 @@ export async function storedArtifacts(runId: string): Promise<CIArtifact[]> {
   return result;
 }
 
+export function servedIndex(result: StoredArtifact, runId: string, artifactId: number) {
+  if (result.storageVersion !== 1 || result.runId !== runId || result.artifact.id !== artifactId)
+    throw new Error('Stored artifact identity mismatch');
+  for (const source of result.sources)
+    source.texts = source.texts.filter(
+      ([path]) => path === 'report/index.html' || legacyTelemetry(path) || sourceSeal(path),
+    );
+  return result;
+}
+
 export async function readStoredArtifact(
   runId: string,
   artifact: CIArtifact,
@@ -75,14 +85,7 @@ export async function readStoredArtifact(
     }
     const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error('Stored result unavailable');
-    const result: StoredArtifact = await response.json();
-    if (result.storageVersion !== 1 || result.runId !== runId || result.artifact.id !== artifact.id)
-      throw new Error('Stored artifact identity mismatch');
-    for (const source of result.sources)
-      source.texts = source.texts.filter(
-        ([path]) => path === 'report/index.html' || legacyTelemetry(path) || sourceSeal(path),
-      );
-    return result;
+    return servedIndex(await response.json(), runId, artifact.id);
   } catch (error) {
     if (error instanceof BlobNotFoundError) return null;
     throw error;
