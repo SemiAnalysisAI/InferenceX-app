@@ -130,7 +130,7 @@ export function SpringfieldDesk({
   const [host, setHost] = useState<HTMLElement | null>(null),
     [card, setCard] = useState<{ id: Story; text: string } | null>(null);
   const [index, setIndex] = useState<string[]>([]);
-  const fire = useRef<(id: Story) => void>(() => {}),
+  const fire = useRef<(id: Story, passengers?: number, asked?: boolean) => void>(() => {}),
     send = useRef(play),
     cooldown = useRef(new Map<string, number>());
   send.current = play;
@@ -160,10 +160,11 @@ export function SpringfieldDesk({
       seen = [];
     }
     setIndex(seen);
-    const fireStory = (id: Story, passengers?: number) => {
+    // `asked` marks a desk button press, which always gets its story.
+    const fireStory = (id: Story, passengers?: number, asked = false) => {
       const now = Date.now(),
         row = wires[id];
-      if (passengers === undefined && now - (last.get(id) ?? 0) < 20000) return;
+      if (!asked && passengers === undefined && now - (last.get(id) ?? 0) < 20000) return;
       const r = reading(),
         p = r.fastest?.p.datum,
         slow = r.slow?.p.datum;
@@ -441,7 +442,7 @@ export function SpringfieldDesk({
             </button>
           ))}
           {actions.map(([id, en, cn]) => (
-            <button key={id} type="button" onClick={() => fire.current(id)}>
+            <button key={id} type="button" onClick={() => fire.current(id, undefined, true)}>
               {L(en, cn)}
             </button>
           ))}
