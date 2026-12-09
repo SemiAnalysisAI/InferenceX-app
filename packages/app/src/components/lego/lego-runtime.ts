@@ -59,7 +59,6 @@ const NO_STUDS =
 const PRYABLE = "main [data-slot='card'], [data-slot='badge'], footer [data-testid='footer-brand']";
 const SEPARATOR_SAFE =
   "[data-lego-tool], header, [role='dialog'], [data-testid='lego-theme-banner'], [data-slot='control-panel'], .lego-scene, svg[data-testid='d3-chart-svg'], .canvas-point-layer, .dot-hit-area, button, a, input, label, [role='switch']";
-const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const KONAMI = [
   'ArrowUp',
   'ArrowUp',
@@ -647,8 +646,6 @@ export function mountLegoRuntime(strings: () => LegoStrings): LegoRuntime {
       if (key === KONAMI[konamiAt]) {
         if (konamiAt === 0) konamiScroll = window.scrollY;
         konamiAt += 1;
-        // Two ups in: this is the code, so the arrows stop scrolling the page.
-        if (konamiAt > 2 && ARROWS.has(key)) event.preventDefault();
         if (konamiAt === KONAMI.length) {
           konamiAt = 0;
           typed = '';
@@ -1015,53 +1012,6 @@ export function mountLegoRuntime(strings: () => LegoStrings): LegoRuntime {
       }),
     );
     if (onChart && !prefersReducedMotion()) later(() => cast?.flyover(), 2600);
-  }
-
-  // ------------------------------------------------------------ held loading state
-  // `?lego_hold=loading` keeps a stand-in for the chart skeleton on screen for a few seconds,
-  // styled by the same rule as the stock one, so the loading look can be photographed.
-  if (new URLSearchParams(window.location.search).get('lego_hold') === 'loading') {
-    let tries = 0;
-    const place = () => {
-      const figure = document.querySelector<HTMLElement>("[data-testid='chart-figure']");
-      if (!figure) {
-        // The chart can mount late on a slow load: keep looking for a while.
-        tries += 1;
-        if (tries < 40) later(place, 400);
-        return;
-      }
-      const hold = document.createElement('div');
-      hold.className = 'lego-hold';
-      hold.dataset.slot = 'skeleton';
-      hold.setAttribute('role', 'status');
-      const label = document.createElement('span');
-      label.textContent = strings().discoveryCopy.loading;
-      hold.append(label);
-      figure.append(hold);
-      // The nine seconds run from the moment it is first on screen, so a slow load or a
-      // long scroll does not use them up. It never outstays half a minute.
-      let timed = false;
-      const start = () => {
-        if (timed) return;
-        timed = true;
-        later(() => hold.remove(), 9000);
-      };
-      const seen = new IntersectionObserver((entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        seen.disconnect();
-        start();
-      });
-      seen.observe(hold);
-      later(() => {
-        seen.disconnect();
-        start();
-      }, 20_000);
-      cleanups.push(() => {
-        seen.disconnect();
-        hold.remove();
-      });
-    };
-    later(place, 600);
   }
 
   // ------------------------------------------------------------ pages that do not exist

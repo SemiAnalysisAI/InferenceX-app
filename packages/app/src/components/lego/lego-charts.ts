@@ -14,7 +14,9 @@
  *
  * `mountLegoCharts` returns a cleanup that removes every node, class, property and listener.
  */
+import { getHardwareConfig } from '@/lib/catalog/constants';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
+import { getDisplayLabel } from '@/lib/shared/utils';
 import { pointLabelAnchor } from '@/lib/d3-chart/layers/point-label-order';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 import {
@@ -134,9 +136,8 @@ const BRICK_OF_SHAPE: Record<PointShape, Brick> = {
   triangle: 'slope',
   diamond: 'jumper',
 };
-/** The picked brick: this much bigger, and lifted this far off the plate by the hand that holds it. */
+/** The picked brick is this much bigger, centred on its data point like the stock pin ring. */
 const HOVER_SCALE = 1.35;
-const HOVER_LIFT = 9;
 const HOVER_RING = '#FFD500';
 const BUILD_MS = 1500;
 const DROP_MS = 300;
@@ -363,19 +364,8 @@ export function mountLegoCharts(callbacks: LegoChartCallbacks = {}): () => void 
     const brick = brickOf(BRICK_OF_SHAPE[kind]);
     const hovered = extent >= POINT_HOVER_EXTENT[kind];
     const base = overlay.radius / STUD_RADIUS;
-    const { half } = BRICK_SHAPES[BRICK_OF_SHAPE[kind]];
-    // Picked up: bigger, with a ring, lifted off the plate.
     const scale = hovered ? base * HOVER_SCALE : base;
-    const { lineWidth, lineJoin, lineCap, strokeStyle, fillStyle } = context;
-    if (hovered) {
-      // The studs it came off stay behind on the plate.
-      context.setTransform(t.a * scale, 0, 0, t.d * scale, t.e, t.f);
-      context.globalAlpha = shown * 0.65;
-      context.fillStyle = '#181716';
-      context.fillRect(-half, BRICK_BASE - 1.4, half * 2, 1.8);
-      context.fillStyle = fillStyle;
-      lift -= HOVER_LIFT;
-    }
+    const { lineWidth, lineJoin, lineCap, strokeStyle } = context;
     context.setTransform(t.a * scale, 0, 0, t.d * scale, t.e, t.f + lift * t.d);
     context.globalAlpha = shown;
     context.lineJoin = 'round';
@@ -819,24 +809,7 @@ export function mountLegoCharts(callbacks: LegoChartCallbacks = {}): () => void 
     callbacks.onExport?.();
   };
 
-  let mobileAutoUntil = 0;
-  const rememberExportLayout = (event: MouseEvent) => {
-    if (!(event.target instanceof Element)) return;
-    const button = event.target.closest('[data-testid="export-png-button"]');
-    if (!button) return;
-    const ratio = button
-      .closest('[role="dialog"]')
-      ?.querySelector<HTMLSelectElement>('[data-testid="png-aspect-ratio"]');
-    mobileAutoUntil =
-      ratio?.value === 'auto' && matchMedia('(width < 640px)').matches
-        ? performance.now() + 2000
-        : 0;
-  };
-  document.addEventListener('click', rememberExportLayout, true);
-
   const styleExport = (root: Element) => {
-    const fitMobileAuto = performance.now() < mobileAutoUntil;
-    mobileAutoUntil = 0;
     try {
       // The stock metadata and scenario label stay on one line in the clone.
       for (const field of root.querySelectorAll(
@@ -880,29 +853,6 @@ export function mountLegoCharts(callbacks: LegoChartCallbacks = {}): () => void 
         if (plot && svg.parentElement) svg.parentElement.style.backgroundColor = plot;
         frameExportPlot(svg);
       });
-      // Auto-size on a narrow live viewport inherits the phone plot width even when the
-      // price table makes the PNG much wider. Fit the unchanged coordinate space to the
-      // available column; keep the legend alongside and leave fixed aspects alone.
-      if (fitMobileAuto) {
-        const table = root.querySelector<HTMLElement>('[data-export-table] table');
-        const svg = root.querySelector<SVGSVGElement>('svg[data-testid="d3-chart-svg"]');
-        const wrapper = svg?.parentElement;
-        const column = wrapper?.parentElement;
-        const row = column?.parentElement;
-        if (table && svg && wrapper && column && row?.classList.contains('flex')) {
-          const width = svg.getBoundingClientRect().width;
-          const height = svg.getBoundingClientRect().height;
-          const remaining = table.getBoundingClientRect().width - row.getBoundingClientRect().width;
-          if (width > 0 && height > 0 && remaining > 12) {
-            if (!svg.hasAttribute('viewBox')) svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-            const next = Math.floor(width + remaining);
-            wrapper.style.width = `${next}px`;
-            column.style.width = `${next}px`;
-            svg.style.width = '100%';
-            svg.style.height = `${Math.round((height * next) / width)}px`;
-          }
-        }
-      }
       root
         .querySelectorAll<SVGSVGElement>('svg[data-testid="d3-chart-svg"]')
         .forEach(fitExportNotes);
@@ -1219,7 +1169,6 @@ export function mountLegoCharts(callbacks: LegoChartCallbacks = {}): () => void 
   return () => {
     disposed = true;
     collapseChart = null;
-    document.removeEventListener('click', rememberExportLayout, true);
     window.removeEventListener('resize', scheduleTag);
     window.removeEventListener('scroll', trackScroll);
     if (tagFrame !== undefined) cancelAnimationFrame(tagFrame);
@@ -1256,9 +1205,7 @@ export function mountLegoCharts(callbacks: LegoChartCallbacks = {}): () => void 
 export interface LegoChartFacts {
   /** Points drawn on the chart in view (or the first chart on the page). */
   points: number;
-  /** The lowest point on that chart. */
-  low: { hw: string; conc: string; value: string } | null;
-  /** The point with the highest median time to first token. */
+  /** The point with the highest median time to first token, named as the legend names it. */
   slow: { hw: string; ttft: string } | null;
 }
 
@@ -1279,7 +1226,6 @@ export function legoPointHovered(svg: Element): boolean {
 const field = (datum: unknown, name: string): unknown =>
   datum && typeof datum === 'object' ? (datum as Record<string, unknown>)[name] : undefined;
 
-/** Real numbers off the chart on screen, for the captions that quote them. */
 /**
  * The build tag sits in the margin above the plot, at its left edge. The stock zoom hint is
  * right-aligned in the same margin: where the two would meet, the tag is left out.
@@ -1310,6 +1256,7 @@ function clearBuildTag(host: HTMLElement): void {
   delete host.dataset.legoBuildTag;
 }
 
+/** Real numbers off the chart on screen, for the captions that quote them. */
 export function legoChartFacts(): LegoChartFacts {
   const layers = [
     ...document.querySelectorAll<CanvasPointLayerElement>(CANVAS_POINT_LAYER_SELECTOR),
@@ -1320,26 +1267,20 @@ export function legoChartFacts(): LegoChartFacts {
       return box && box.bottom > 80 && box.top < window.innerHeight - 80;
     }) ?? layers[0];
   const points = layer?.scatterPoints?.().filter((point) => point.opacity > 0) ?? [];
-  let low: LegoChartFacts['low'] = null;
   let slow: LegoChartFacts['slow'] = null;
-  let lowest = -Infinity;
   let slowest = 0;
   for (const point of points) {
-    const hw = field(point.datum, 'hw');
-    if (typeof hw !== 'string') continue;
-    const conc = field(point.datum, 'conc');
-    const value = field(point.datum, 'tput_per_gpu');
     const ttft = field(point.datum, 'median_ttft');
-    if (point.clientY > lowest && typeof value === 'number' && typeof conc === 'number') {
-      lowest = point.clientY;
-      low = { hw: hw.toUpperCase(), conc: String(conc), value: value.toFixed(1) };
-    }
-    if (typeof ttft === 'number' && ttft > slowest) {
-      slowest = ttft;
-      slow = { hw: hw.toUpperCase(), ttft: ttft.toFixed(2) };
-    }
+    const hwKey = point.attrs?.['hw-key'];
+    if (!hwKey || typeof ttft !== 'number' || ttft <= slowest) continue;
+    slowest = ttft;
+    const precision = (point.attrs?.precision ?? '').toUpperCase();
+    slow = {
+      hw: `${getDisplayLabel(getHardwareConfig(hwKey))} ${precision}`.trim(),
+      ttft: ttft.toFixed(2),
+    };
   }
-  return { points: points.length, low, slow };
+  return { points: points.length, slow };
 }
 
 /**
