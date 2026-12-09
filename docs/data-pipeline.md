@@ -175,22 +175,24 @@ power, so `requiredPowerFailure` (`etl/benchmark-mapper.ts`) treats a row with
   published" in the step-summary report, and records it as a publication warning in
   the receipt.
 - A withheld point is not fatal, so the run's other points still publish.
-- A normal run still replaces its whole curve, so the previous run's point at a
-  withheld concurrency also leaves the latest curve.
+- The previous run's point at a withheld concurrency also leaves the latest curve,
+  as with any partial sweep.
 - Rows without `require_power` (older artifacts) are unaffected.
 
 ### Retried Attempts
 
 GitHub keeps artifacts from every attempt, so a point that passed on several attempts
-arrives as several job copies with unrelated hashed names. Preparation keeps the copy
-whose benchmark artifact is newest, which is the latest attempt that produced the
-point, and removes every sibling artifact of older copies (power audit, telemetry,
-traces, server logs). A withheld required-power row still counts as producing its
-point, so a rerun replaces the older copy as a whole, and GCS backup ingest likewise
-drops older copies of a point a newer copy withheld. Ingest skips `results_*`
-aggregate rows for points that a per-job file already holds, and replaces a point's
-telemetry links instead of adding to them, so the row, its power series and the
-publication receipt share one copy.
+arrives as several job copies with unrelated hashed names:
+
+- Preparation keeps the copy whose benchmark artifact is newest, which is the latest
+  attempt that produced the point, and removes every sibling artifact of older copies
+  (power audit, telemetry, traces, server logs).
+- A withheld required-power row still counts as producing its point, so a rerun
+  replaces the older copy as a whole, and GCS backup ingest likewise drops older
+  copies of a point a newer copy withheld.
+- Ingest skips `results_*` aggregate rows for points that a per-job file already
+  holds, and replaces a point's telemetry links instead of adding to them, so the row,
+  its power series and the publication receipt share one copy.
 
 The publication receipt verifies DB and exact-run API values after ingest; it does
 not prove latest-curve visibility or browser rendering.
