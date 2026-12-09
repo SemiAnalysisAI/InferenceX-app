@@ -68,19 +68,19 @@ describe('shared VideoGenX read cache', () => {
     expect(readPublishedArtifact).toHaveBeenCalledTimes(3);
   });
 
-  it('reads the VideoGenX database only when VIDEOGENX_SOURCE is database', async () => {
-    mocked(publishedVideoHistory).mockResolvedValue({ page: page(), complete: false });
-    mocked(databaseVideoHistory).mockResolvedValue({ page: page(), complete: false });
-    mocked(storedArtifacts).mockResolvedValue([]);
-    await cachedVideoHistory(1, 1);
-    await cachedPublishedArtifact('10', '20');
-    expect(databaseVideoHistory).not.toHaveBeenCalled();
-    expect(databasePublishedArtifact).not.toHaveBeenCalled();
-    process.env.VIDEOGENX_SOURCE = 'database';
-    mocked(databasePublishedArtifact).mockResolvedValue(saved);
-    await cachedVideoHistory(1, 1);
+  it('caches each read source apart, so turning VIDEOGENX_SOURCE on never serves Blob values', async () => {
+    const blob = page([{ id: 'blob' } as VideoHistoryPage['entries'][number]]);
+    const database = page([{ id: 'database' } as VideoHistoryPage['entries'][number]]);
+    const stored = { ...saved, runId: 'database' };
+    mocked(publishedVideoHistory).mockResolvedValue({ page: blob, complete: true });
+    mocked(databaseVideoHistory).mockResolvedValue({ page: database, complete: true });
+    mocked(storedArtifacts).mockResolvedValue([artifact]);
+    mocked(readPublishedArtifact).mockResolvedValue({ saved, complete: true });
+    mocked(databasePublishedArtifact).mockResolvedValue(stored);
+    await expect(cachedVideoHistory(1, 1)).resolves.toMatchObject({ page: blob });
     await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual(saved);
-    expect(publishedVideoHistory).toHaveBeenCalledTimes(1);
-    expect(storedArtifacts).toHaveBeenCalledTimes(1);
+    process.env.VIDEOGENX_SOURCE = 'database';
+    await expect(cachedVideoHistory(1, 1)).resolves.toMatchObject({ page: database });
+    await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual(stored);
   });
 });

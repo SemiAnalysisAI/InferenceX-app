@@ -16,8 +16,7 @@ export const VIDEO_CACHE_REVALIDATE_SECONDS = 300;
  * its own.
  */
 export const RENDITION_LISTING_REVALIDATE_SECONDS = 60;
-/** Blob stays the read source until the VideoGenX database is backfilled and checked against it. */
-const fromDatabase = () => process.env.VIDEOGENX_SOURCE === 'database';
+export const videoReadsFromDatabase = () => process.env.VIDEOGENX_SOURCE === 'database';
 
 /** A value the shared cache must not keep: an incomplete History read or absent media. */
 class UnretainedError<T> extends Error {
@@ -62,22 +61,22 @@ function retained<T, Args extends unknown[]>(
  * key is versioned because the runtime cache outlives deploys and keys only on this prefix: bump
  * it whenever the cached value's shape changes.
  */
-export const cachedVideoHistory = retained(
+const cachedHistory = retained(
   'video:history:v4',
-  async (page: number, pages: number) => {
-    const value = await (fromDatabase() ? databaseVideoHistory : publishedVideoHistory)(
-      page,
-      pages,
-    );
+  async (database: boolean, page: number, pages: number) => {
+    const value = await (database ? databaseVideoHistory : publishedVideoHistory)(page, pages);
     // A page past the end is empty for any number; keeping it would let requests grow the cache.
     return { value, retain: value.complete && (page === 1 || value.page.entries.length > 0) };
   },
 );
+// The source is a key argument, so a value cached from one source is never served from the other.
+export const cachedVideoHistory = (page: number, pages: number) =>
+  cachedHistory(videoReadsFromDatabase(), page, pages);
 
 const cachedStoredArtifact = retained(
   'video:artifact',
-  async (runId: string, artifactId: string) => {
-    if (fromDatabase()) {
+  async (database: boolean, runId: string, artifactId: string) => {
+    if (database) {
       const value = await databasePublishedArtifact(runId, artifactId);
       return { value, retain: value !== null };
     }
@@ -99,7 +98,7 @@ const cachedDerivedMediaListing = cachedQuery(
 
 export async function cachedPublishedArtifact(runId: string, artifactId: string) {
   const [saved, media] = await Promise.all([
-    cachedStoredArtifact(runId, artifactId),
+    cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId),
     // A missing listing only costs download size and posters; the sealed originals still play.
     cachedDerivedMediaListing().then(
       (entries) => new Map(entries),
