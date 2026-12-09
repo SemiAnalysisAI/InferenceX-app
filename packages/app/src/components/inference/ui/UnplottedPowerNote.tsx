@@ -17,7 +17,7 @@ const STRINGS = {
       lines: (points: number, boundary: string) =>
         `No ${boundary} line for ${points} ${points === 1 ? 'point' : 'points'}: drawn on the measured GPU line only.`,
     },
-    or: ' or ',
+    either: (labels: string[]) => labels.join(' or '),
     colon: ': ',
     separator: ', ',
     count: (points: number) => ` (${points})`,
@@ -27,11 +27,12 @@ const STRINGS = {
   zh: {
     heading: {
       points: (points: number, boundary: string) =>
-        `图中未绘制 ${points} 个点：已有 GPU 实测功耗，但缺少${latinGap(boundary)}${boundary}估算值。`,
+        `图中未绘制 ${points} 个点：已有 GPU 实测功耗，但缺少${latinGap(boundary)}${boundary}的估算值。`,
       lines: (points: number, boundary: string) =>
-        `${points} 个点只绘制在 GPU 实测功耗曲线上，没有${latinGap(boundary)}${boundary}曲线。`,
+        `${points} 个点只绘制在 GPU 实测功耗曲线上，不在${latinGap(boundary)}${boundary}曲线上。`,
     },
-    or: '或',
+    either: (labels: string[]) =>
+      labels.map((label, index) => (index > 0 ? `或${latinGap(label)}${label}` : label)).join(''),
     colon: '：',
     separator: '、',
     count: (points: number) => `（${points}）`,
@@ -58,9 +59,9 @@ export function UnplottedPowerNote({
   const t = STRINGS[locale];
   const groups = summary.reasons;
   const points = groups.reduce((sum, group) => sum + group.points, 0);
-  const boundary = summary.bases
-    .map((basis) => powerBasisLabel(basis, locale, labelStyle))
-    .join(t.or);
+  const boundary = t.either(
+    summary.bases.map((basis) => powerBasisLabel(basis, locale, labelStyle)),
+  );
   return (
     <div data-testid="unplotted-power-note" className="text-xs leading-5 text-muted-foreground">
       <p>
