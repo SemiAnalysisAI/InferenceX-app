@@ -107,9 +107,16 @@ export function MinecraftBackground() {
       void ctx.resume().catch(() => {});
       // A theme toggle can leave Minecraft while its click asset is still in
       // flight. Let the reusable response finish without decoding or playing it.
-      click ??= fetch('/minecraft-click.mp3')
-        .then((r) => r.arrayBuffer())
-        .then((buffer) => (active ? ctx.decodeAudioData(buffer) : undefined));
+      // A failed fetch or decode is forgotten, so the next click tries again.
+      if (!click) {
+        const loading = fetch('/minecraft-click.mp3')
+          .then((r) => r.arrayBuffer())
+          .then((buffer) => (active ? ctx.decodeAudioData(buffer) : undefined));
+        click = loading;
+        loading.catch(() => {
+          if (click === loading) click = undefined;
+        });
+      }
       void click
         .then((buffer) => {
           if (!active || !buffer || !minecraftAudioActivated()) return;
