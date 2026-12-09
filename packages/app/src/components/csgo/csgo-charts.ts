@@ -756,6 +756,8 @@ function ensureExportStamp() {
     if (!(host instanceof HTMLElement)) continue;
     const day = document.documentElement.dataset.csgoSide === 'day';
     host.style.background = day ? exportPaper() : '#101820';
+    // Marks the stock export host whose inline frame the theme owns, so leaving the theme can take it off.
+    host.dataset.csgoExport = '';
     const winner = document.documentElement.dataset.csgoSide === 't' ? 't' : 'ct';
     const stamped = host.querySelector('[data-testid="csgo-export-stamp"] strong');
     if (stamped instanceof HTMLElement) {
@@ -929,6 +931,12 @@ export function mountCsgoCharts(): () => void {
       node.remove();
     for (const card of document.querySelectorAll<HTMLElement>('[data-csgo-chart]'))
       delete card.dataset.csgoChart;
+    for (const host of document.querySelectorAll<HTMLElement>('[data-csgo-export]')) {
+      host.style.removeProperty('background');
+      host.style.removeProperty('border');
+      host.style.removeProperty('box-sizing');
+      delete host.dataset.csgoExport;
+    }
     for (const swatch of document.querySelectorAll('.csgo-legend-swatch'))
       swatch.classList.remove('csgo-legend-swatch');
     for (const shape of document.querySelectorAll(`${POINT_SELECTOR} .visible-shape`)) {
