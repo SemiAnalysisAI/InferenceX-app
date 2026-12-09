@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'bun:test';
 import { scaleLinear, scaleLog } from 'd3';
 import {
+  betterDirectionFor,
   globalParetoFrontier,
   paretoHighlightArea,
   paretoHighlightGeometry,
 } from './global-pareto';
+
+describe('betterDirectionFor', () => {
+  it.each([
+    // Interactivity charts name their roofline upper_left, yet both axes still improve upward.
+    ['upper_left', 'y_tpPerGpu', { maximizeX: true, maximizeY: true }],
+    ['lower_right', 'y_costh', { maximizeX: true, maximizeY: false }],
+    ['lower_left', 'y_costh', { maximizeX: false, maximizeY: false }],
+  ] as const)('maps %s for %s', (direction, metric, expected) => {
+    expect(betterDirectionFor(direction, metric)).toEqual(expected);
+  });
+
+  it('draws no arrow for power draw or a metric without a direction', () => {
+    expect(betterDirectionFor('lower_right', 'y_measuredAvgPower')).toBeNull();
+    expect(betterDirectionFor(undefined, 'y_tpPerGpu')).toBeNull();
+  });
+});
 
 describe('paretoHighlightArea', () => {
   it.each([

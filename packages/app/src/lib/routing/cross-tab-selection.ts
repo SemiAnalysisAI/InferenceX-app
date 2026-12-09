@@ -1,6 +1,7 @@
 import type { Model } from '@/lib/catalog/data-mappings';
 import type { DashboardRouteKey } from '@/lib/routing/dashboard-routes';
 import { modelRouteAvailableForTab } from '@/lib/routing/model-routes';
+import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 
 /**
  * Selections carried between the inference chart and the profit estimators when the reader
@@ -60,7 +61,7 @@ export function resetCrossTabSelection(): void {
   profitHardwareSeed = null;
 }
 
-const AGENTIC_SEQUENCE = 'agentic-traces';
+const AGENTIC_SCENARIO = 'agentic-traces';
 
 const INFERENCE_SHARED_TO_PROFIT = ['i_prec', 'g_rundate'] as const;
 
@@ -79,7 +80,7 @@ export function crossTabParams(
 
   const next = new URLSearchParams(snapshots[to] ?? '');
   for (const [key, value] of live) {
-    if (/^unofficialruns?$/iu.test(key)) next.set('unofficialruns', value);
+    if (isUnofficialRunParam(key)) next.set('unofficialruns', value);
   }
 
   if (from === 'inference') {
@@ -114,7 +115,7 @@ export function crossTabParams(
     if (livePrecision) next.set('i_prec', livePrecision);
     else next.delete('i_prec');
     // The profit estimator only shows agentic data.
-    next.set('i_seq', AGENTIC_SEQUENCE);
+    next.set('i_seq', AGENTIC_SCENARIO);
   }
   if (profitPicks.i_prec !== undefined) next.set('i_prec', profitPicks.i_prec);
   if (profitPicks.i_active !== undefined) {

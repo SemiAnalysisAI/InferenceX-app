@@ -115,6 +115,7 @@ export const CURATED_SUPPORTER_GROUPS: SupporterGroup[] = [
     logos: [
       { label: 'SGLang', logo: 'sglang.webp', quoteOrg: 'SGLang' },
       { label: 'vLLM', logo: 'vllm.svg', quoteOrg: 'vLLM' },
+      { label: 'TokenSpeed', logo: 'tokenspeed.svg', quoteOrg: 'TokenSpeed' },
       { label: 'PyTorch Foundation', logo: 'pytorch.svg', quoteOrg: 'PyTorch Foundation' },
       { label: 'Hugging Face', logo: 'huggingface.svg', quoteOrg: 'Hugging Face' },
       { label: 'KVCache.AI', logo: 'kvcache-ai.svg', quoteOrg: 'Mooncake' },

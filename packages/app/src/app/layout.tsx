@@ -193,7 +193,7 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: unofficialDomainPrepaintScript }}
         />
-        <AutumnLeaves />
+        <AutumnLeaves shape="snowflake" />
         <PostHogProvider>
           <JsonLd data={jsonLd} />
           <QueryProvider>

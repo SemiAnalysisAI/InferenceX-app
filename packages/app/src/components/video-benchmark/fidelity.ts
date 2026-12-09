@@ -1,23 +1,9 @@
-import {
-  at,
-  canonical,
-  number,
-  readVerifiedFiles,
-  ROLES,
-  rows,
-  safePath,
-  text,
-  type Json,
-} from './bundle';
+import { at, canonical, number, ROLES, rows, safePath, text, type Json } from './bundle';
 import { videoArtifactIdentity } from './artifact-identity';
 
 export interface FidelityBundle {
   comparison: Json;
-  portable: Json;
   comparisonSha256: string;
-  documents: Map<string, Json>;
-  checksums: Map<string, string>;
-  files: Map<string, Blob>;
 }
 const hash = (value: Json) => /^[a-f0-9]{64}$/u.test(text(value));
 
@@ -26,7 +12,7 @@ export function fidelityEvidence(
   checksums: Map<string, string>,
   runId?: string,
   originalSeals = new Map<string, string>(),
-) {
+): FidelityBundle {
   const comparison = documents.get('comparison.json') ?? null;
   const portable = documents.get('report/index.comparison.json') ?? null;
   const producer = at(comparison, 'producer');
@@ -172,27 +158,5 @@ export function fidelityEvidence(
     }
     matchedRoles.add(role);
   }
-  return { comparison, portable, comparisonSha256: checksums.get('comparison.json')! };
-}
-
-export function fidelitySource(bundle: FidelityBundle, role: (typeof ROLES)[number]) {
-  return (
-    rows(at(bundle.comparison, 'source_artifacts')).find(
-      (source) =>
-        bundle.checksums.get(`sources/${at(source, 'ci', 'databaseId')}/c1-run.json`) ===
-        at(bundle.comparison, role, 'run_bundle_sha256'),
-    ) ?? null
-  );
-}
-
-export async function loadFidelityBundle(
-  read: (path: string) => Promise<Blob>,
-  runId?: string,
-): Promise<FidelityBundle> {
-  const data = await readVerifiedFiles(read, 'comparison.json');
-  const originalSeals = new Map<string, string>();
-  for (const [path, file] of data.files)
-    if (/^sources\/[1-9]\d*\/original-SHA256SUMS$/u.test(path))
-      originalSeals.set(path, await file.text());
-  return { ...data, ...fidelityEvidence(data.documents, data.checksums, runId, originalSeals) };
+  return { comparison, comparisonSha256: checksums.get('comparison.json')! };
 }

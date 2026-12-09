@@ -53,6 +53,50 @@ describe('calendar-picker-utils', () => {
     expect(formatCalendarDate(bounds.latestMonth)).toBe('2026-04-20');
   });
 
+  it('keeps the newest available date selectable when it is ahead of local today', () => {
+    // A run dated 2026-12-04 (UTC) viewed on the evening of 2026-12-03 local time.
+    useFakeTimers();
+    setSystemTime(new Date('2026-12-03T18:06:00'));
+    try {
+      const bounds = resolveCalendarDateBounds(
+        undefined,
+        undefined,
+        ['2026-11-25', '2026-12-04'],
+        '2025-10-05',
+      );
+      expect(formatCalendarDate(bounds.maxAllowedDate)).toBe('2026-12-04');
+      expect(
+        isCalendarDateOutOfRange(
+          parseCalendarDate('2026-12-04'),
+          bounds.minAllowedDate,
+          bounds.maxAllowedDate,
+        ),
+      ).toBe(false);
+
+      // Today stays the bound when the data ends earlier, and with no dates at all.
+      const olderData = resolveCalendarDateBounds(
+        undefined,
+        undefined,
+        ['2026-11-25'],
+        '2025-10-05',
+      );
+      expect(formatCalendarDate(olderData.maxAllowedDate)).toBe('2026-12-03');
+      const noDates = resolveCalendarDateBounds(undefined, undefined, undefined, '2025-10-05');
+      expect(formatCalendarDate(noDates.maxAllowedDate)).toBe('2026-12-03');
+
+      // An explicit maxDate still wins over the available dates.
+      const explicitMax = resolveCalendarDateBounds(
+        undefined,
+        '2026-12-01',
+        ['2026-11-25', '2026-12-04'],
+        '2025-10-05',
+      );
+      expect(formatCalendarDate(explicitMax.maxAllowedDate)).toBe('2026-12-01');
+    } finally {
+      useRealTimers();
+    }
+  });
+
   it('treats min/max boundaries as inclusive', () => {
     const min = parseCalendarDate('2026-01-10');
     const max = parseCalendarDate('2026-01-20');

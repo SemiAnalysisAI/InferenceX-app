@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext } from 'react';
 
 import type { InferenceData } from '../types';
 
@@ -9,80 +9,40 @@ import type { InferenceData } from '../types';
  * rather than inside Inference Performance. Lets the shared chart stack swap
  * the generic Y-axis picker for page-level PowerX questions.
  */
-const PowerXSurfaceContext = createContext(false);
+export const PowerXSurfaceContext = createContext(false);
 
 /**
- * The interactivity the chip comparison is read at. The main chart, the
- * comparison slider and the per-chip drill-down all move it, so the overview
- * and the detail stay on the same point. Split into value and setter so charts
- * that only write it do not re-render when it changes.
+ * Compare at: the interactivity Breakdown reads at (`i_at`, default 80 tok/s/user).
+ * Chart Config and the Breakdown drill-down move it.
+ * Split into value and setter so charts that only write it do not re-render when it changes.
  */
-const CompareTargetContext = createContext<number | null>(null);
-const SetCompareTargetContext = createContext<((value: number | null) => void) | null>(null);
+export const CompareTargetContext = createContext<number | null>(null);
+export const SetCompareTargetContext = createContext<((value: number | null) => void) | null>(null);
+/** The page publishes the interactivity range its visible GPUs cover. */
+export const SetCompareRangeContext = createContext<
+  ((range: readonly [number, number] | null) => void) | null
+>(null);
+/** The span Compare at is read inside, and the one its slider shows. */
+export const CompareBoundsContext = createContext<readonly [number, number] | null>(null);
 
 /**
- * Whether the Where view counts the facility (PUE) overhead. On by default so
+ * Whether the Breakdown view counts the facility (PUE) overhead. On by default so
  * PowerX shows facility power like the rest of the site; switch it off for IT only.
  */
-const IncludeFacilityContext = createContext(true);
-const SetIncludeFacilityContext = createContext<((value: boolean) => void) | null>(null);
+export const IncludeFacilityContext = createContext(true);
+export const SetIncludeFacilityContext = createContext<((value: boolean) => void) | null>(null);
 
-/**
- * The point the readout row under the caption describes: hovered, scrubbed (a
- * finger on the chart, PowerX on a coarse pointer), pinned, or none.
- */
-export interface PowerXActivePoint {
-  point: InferenceData;
-  source: 'hover' | 'scrub' | 'pinned';
-}
-const ActivePointContext = createContext<PowerXActivePoint | null>(null);
-/** `null` ends a hover (a pinned point stays); `'clear'` drops a pinned point too. */
-export type PowerXActivePointUpdate = PowerXActivePoint | null | 'clear';
-const SetActivePointContext = createContext<((value: PowerXActivePointUpdate) => void) | null>(
+/** The chart's pinned point, or null. */
+export const ActivePointContext = createContext<InferenceData | null>(null);
+export const SetActivePointContext = createContext<((point: InferenceData | null) => void) | null>(
   null,
 );
-
-export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
-  const [target, setTarget] = useState<number | null>(null);
-  const [includeFacility, setIncludeFacility] = useState(true);
-  const [activePoint, setActivePointState] = useState<PowerXActivePoint | null>(null);
-  // A hover never replaces a pinned point; hover end only clears a hover. A scrub
-  // (the finger on the chart) replaces anything, and a hover end leaves it: the
-  // compat mouse events a tap synthesises must not blank the readout.
-  const setActivePoint = useMemo(
-    () => (next: PowerXActivePointUpdate) =>
-      setActivePointState((current) => {
-        if (next === 'clear') return null;
-        if (next === null) return current?.source === 'hover' ? null : current;
-        if (next.source === 'hover' && current?.source === 'pinned') return current;
-        return next;
-      }),
-    [],
-  );
-  return (
-    <PowerXSurfaceContext.Provider value>
-      <SetCompareTargetContext.Provider value={setTarget}>
-        <CompareTargetContext.Provider value={target}>
-          <SetIncludeFacilityContext.Provider value={setIncludeFacility}>
-            <IncludeFacilityContext.Provider value={includeFacility}>
-              <SetActivePointContext.Provider value={setActivePoint}>
-                <ActivePointContext.Provider value={activePoint}>
-                  {children}
-                </ActivePointContext.Provider>
-              </SetActivePointContext.Provider>
-            </IncludeFacilityContext.Provider>
-          </SetIncludeFacilityContext.Provider>
-        </CompareTargetContext.Provider>
-      </SetCompareTargetContext.Provider>
-    </PowerXSurfaceContext.Provider>
-  );
-}
 
 export function usePowerXSurface(): boolean {
   return useContext(PowerXSurfaceContext);
 }
 
-/** Shared comparison interactivity; null outside PowerX or before anyone picks one. */
+/** Compare at (tok/s/user) on PowerX; null outside PowerX. */
 export function usePowerXCompareTarget(): number | null {
   return useContext(CompareTargetContext);
 }
@@ -90,6 +50,18 @@ export function usePowerXCompareTarget(): number | null {
 /** Setter for the shared comparison interactivity; null outside PowerX. */
 export function useSetPowerXCompareTarget(): ((value: number | null) => void) | null {
   return useContext(SetCompareTargetContext);
+}
+
+/** Publishes the covered interactivity range Compare at clamps into. */
+export function useSetPowerXCompareRange():
+  | ((range: readonly [number, number] | null) => void)
+  | null {
+  return useContext(SetCompareRangeContext);
+}
+
+/** The whole tok/s/user span of the Compare at slider; null outside PowerX. */
+export function usePowerXCompareBounds(): readonly [number, number] | null {
+  return useContext(CompareBoundsContext);
 }
 
 /** Whether breakdown stacks include the facility (PUE) part; always true outside PowerX. */
@@ -102,12 +74,12 @@ export function useSetPowerXIncludeFacility(): ((value: boolean) => void) | null
   return useContext(SetIncludeFacilityContext);
 }
 
-/** The hovered or pinned chart point the PowerX readout describes; null outside PowerX. */
-export function usePowerXActivePoint(): PowerXActivePoint | null {
+/** The pinned chart point; null when none is pinned and outside PowerX. */
+export function usePowerXActivePoint(): InferenceData | null {
   return useContext(ActivePointContext);
 }
 
-/** Setter for the readout point; null outside PowerX. */
-export function useSetPowerXActivePoint(): ((value: PowerXActivePointUpdate) => void) | null {
+/** Pins a point, or releases the pin with null; null outside PowerX. */
+export function useSetPowerXActivePoint(): ((point: InferenceData | null) => void) | null {
   return useContext(SetActivePointContext);
 }

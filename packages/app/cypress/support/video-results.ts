@@ -19,8 +19,6 @@ export function resultHistory(
 export function readOnlyVideoRequests() {
   cy.intercept({ url: '/api/video-runs*', middleware: true }, (request) => {
     expect(request.method, 'video data stays read-only').to.equal('GET');
-    const format = new URL(request.url).searchParams.get('format');
-    expect(format, 'media reads never invoke the publication path').not.to.equal('media');
   });
   cy.intercept('GET', '/api/video-runs?run=*', { statusCode: 204 });
 }

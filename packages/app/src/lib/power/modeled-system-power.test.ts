@@ -99,6 +99,15 @@ function nvl72Row(
   });
 }
 
+/** One worker's row as the API serves it, placed on one host. */
+const hostWorker = (
+  role: string,
+  worker_idx: number,
+  num_gpus: number,
+  host: string,
+  avg_power_w: number,
+) => ({ role, worker_idx, num_gpus, hosts: [host], avg_power_w });
+
 describe('modeled system power admission and accounting', () => {
   it('uses the validated physical count without summing aggregate aliases or multiplying by EP', () => {
     const source = row({ num_prefill_gpu: 64, num_decode_gpu: 64, prefill_ep: 8, decode_ep: 8 });
@@ -515,6 +524,105 @@ describe('modeled system power admission and accounting', () => {
     expect(modelSystemPower(source)).toMatchObject({ reason: 'role-power' });
     source.workers = undefined;
     expect(modelSystemPower(source)).toMatchObject({ reason: 'topology' });
+  });
+
+  it('models workers that share a host as one chassis at their combined power', () => {
+    const decode = {
+      role: 'decode',
+      worker_idx: 0,
+      num_gpus: 8,
+      hosts: ['decode-node'],
+      avg_power_w: 700,
+    };
+    // Two 4-GPU prefill workers fill one chassis: 300 W × 4 + 320 W × 4 = 2480 W.
+    const source = row({
+      disagg: true,
+      is_multinode: true,
+      workers: [
+        hostWorker('prefill', 0, 4, 'prefill-node', 300),
+        hostWorker('prefill', 1, 4, 'prefill-node', 320),
+        decode,
+      ],
+      metrics: {
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        avg_power_w: 505,
+        avg_total_gpu_power_w: 8080,
+        prefill_avg_power_w: 310,
+        decode_avg_power_w: 700,
+      },
+    });
+    const prefillChassis = chassis('b200', 2480, true);
+    const decodeChassis = chassis('b200', 5600, true);
+    const shared = modelSystemPower(source);
+    expect(shared).toMatchObject({
+      status: 'supported',
+      gpuCount: 16,
+      chassisCount: 2,
+      modeledGpuCount: 16,
+      itWatts: prefillChassis.itWatts + decodeChassis.itWatts,
+      facilityWatts: prefillChassis.facilityWatts + decodeChassis.facilityWatts,
+      topologyBasis: 'worker-hosts',
+      chassisBasis: 'full',
+    });
+    // The same chassis reported as one 8-GPU worker at the 310 W mean is the same estimate.
+    expect(
+      modelSystemPower({
+        ...source,
+        workers: [hostWorker('prefill', 0, 8, 'prefill-node', 310), decode],
+      }),
+    ).toEqual(shared);
+
+    // Two 2-GPU workers measure half the chassis, which is extrapolated like one 4-GPU worker.
+    const partial = row({
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 4,
+      workers: [
+        hostWorker('prefill', 0, 2, 'prefill-node', 300),
+        hostWorker('prefill', 1, 2, 'prefill-node', 320),
+        decode,
+      ],
+      metrics: {
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        avg_power_w: 570,
+        avg_total_gpu_power_w: 6840,
+        prefill_avg_power_w: 310,
+        decode_avg_power_w: 700,
+      },
+    });
+    expect(modelSystemPower(partial)).toMatchObject({
+      status: 'supported',
+      gpuCount: 12,
+      chassisCount: 2,
+      modeledGpuCount: 16,
+      itWatts: prefillChassis.itWatts + decodeChassis.itWatts,
+      deploymentItWatts: prefillChassis.itWatts / 2 + decodeChassis.itWatts,
+      chassisBasis: 'extrapolated',
+    });
+
+    // A third worker puts 12 GPUs on one 8-GPU host: more than one chassis per host.
+    const overfull = row({
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 12,
+      workers: [
+        hostWorker('prefill', 0, 4, 'prefill-node', 300),
+        hostWorker('prefill', 1, 4, 'prefill-node', 320),
+        hostWorker('prefill', 2, 4, 'prefill-node', 310),
+        decode,
+      ],
+      metrics: {
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        avg_power_w: 466,
+        avg_total_gpu_power_w: 9320,
+        prefill_avg_power_w: 310,
+        decode_avg_power_w: 700,
+      },
+    });
+    expect(modelSystemPower(overfull)).toMatchObject({ reason: 'topology' });
   });
 
   it('excludes only CPU-only frontend workers from the GPU-chassis accounting', () => {
@@ -984,6 +1092,105 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
     })!;
     expect(result.deploymentFacilityWatts).toBeCloseTo((rack.facilityWatts / 72) * 6, 9);
     expect(result.itWattsPerGpu).toBeCloseTo(rack.itWatts / 72, 9);
+  });
+
+  it('models 2-GPU workers placed two to a tray as that one tray', () => {
+    const decode = {
+      role: 'decode',
+      worker_idx: 0,
+      num_gpus: 4,
+      hosts: ['tray-b'],
+      avg_power_w: 680,
+    };
+    // Prefill tray: 832 W × 2 + 828 W × 2 = 3320 W; decode tray: 680 W × 4 = 2720 W.
+    const source = nvl72Row(
+      {
+        avg_power_w: 755,
+        avg_total_gpu_power_w: 6040,
+        prefill_avg_power_w: 830,
+        decode_avg_power_w: 680,
+        avg_cpu_socket_power_w: 100,
+        avg_total_cpu_power_w: 400,
+      },
+      {
+        hardware: 'gb300',
+        disagg: true,
+        is_multinode: true,
+        prefill_tp: 2,
+        workers: [
+          hostWorker('prefill', 0, 2, 'tray-a', 832),
+          hostWorker('prefill', 1, 2, 'tray-a', 828),
+          decode,
+        ],
+      },
+    );
+    const shared = modelSystemPower(source);
+    // Two trays carry four Grace sockets, so the measured sockets are used.
+    expect(shared).toMatchObject({
+      status: 'supported',
+      unit: 'nvl72-tray',
+      gpuCount: 8,
+      chassisCount: 2,
+      modeledGpuCount: 8,
+      cpuBasis: 'measured',
+      measuredGraceSocketWatts: 100,
+      topologyBasis: 'worker-hosts',
+      chassisBasis: 'full',
+    });
+    expect(
+      modelSystemPower({
+        ...source,
+        workers: [hostWorker('prefill', 0, 4, 'tray-a', 830), decode],
+      }),
+    ).toEqual(shared);
+    if (shared.status !== 'supported') throw new Error(shared.reason);
+    const rack = estimateRackPower('gb300', 755, 100, {
+      workload: 'fixed-seq-len',
+      scaleOut: true,
+    })!;
+    expect(shared.deploymentFacilityWatts).toBeCloseTo((rack.facilityWatts / 72) * 8, 9);
+
+    // A prefill and a decode worker can share a tray: one tray, two Grace sockets.
+    const mixed = nvl72Row(
+      {
+        avg_power_w: 700,
+        avg_total_gpu_power_w: 2800,
+        prefill_avg_power_w: 800,
+        decode_avg_power_w: 600,
+        avg_cpu_socket_power_w: 100,
+        avg_total_cpu_power_w: 200,
+      },
+      {
+        hardware: 'gb300',
+        disagg: true,
+        is_multinode: true,
+        prefill_tp: 2,
+        decode_tp: 2,
+        num_prefill_gpu: 2,
+        num_decode_gpu: 2,
+        workers: [
+          hostWorker('prefill', 0, 2, 'tray-a', 800),
+          { role: 'decode', worker_idx: 0, num_gpus: 2, hosts: ['tray-a'], avg_power_w: 600 },
+        ],
+      },
+    );
+    expect(modelSystemPower(mixed)).toMatchObject({
+      status: 'supported',
+      gpuCount: 4,
+      chassisCount: 1,
+      cpuBasis: 'measured',
+      chassisBasis: 'full',
+    });
+
+    // Six GPUs on one four-GPU tray is still more than one tray per host.
+    const overfull = {
+      ...source,
+      workers: [
+        hostWorker('prefill', 0, 2, 'tray-a', 832),
+        hostWorker('prefill', 1, 4, 'tray-a', 829),
+      ],
+    };
+    expect(modelSystemPower(overfull)).toMatchObject({ reason: 'topology' });
   });
 
   it('keeps GB200 trays on their own rack profile and outside the model domain unavailable', () => {

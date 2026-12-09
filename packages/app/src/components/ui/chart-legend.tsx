@@ -430,6 +430,8 @@ export default function ChartLegend({
         label={item.label}
         color={item.color}
         lineDasharray={item.lineDasharray}
+        forceLineSwatch={item.forceLineSwatch}
+        swatch={item.swatch}
         title={item.title}
         isHighlighted={item.isHighlighted}
         hw={item.hw}
@@ -582,5 +584,5 @@ export default function ChartLegend({
     </div>
   );
 
-  return enableTooltips ? <TooltipProvider delayDuration={0}>{content}</TooltipProvider> : content;
+  return enableTooltips ? <TooltipProvider>{content}</TooltipProvider> : content;
 }

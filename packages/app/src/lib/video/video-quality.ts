@@ -1,10 +1,9 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { GITHUB_REPO_FULL } from '@semianalysisai/inferencex-constants';
 import { videoArtifactIdentity } from '@/components/video-benchmark/artifact-identity';
 import type { CIArtifact } from '@/components/video-benchmark/archive';
-import { at, rows, safePath, sha256, text, type Json } from '@/components/video-benchmark/bundle';
-import { verifiedDiagnosticPairs } from '@/components/video-benchmark/diagnostic-quality';
+import { at, rows, sha256, text, type Json } from '@/components/video-benchmark/bundle';
 import {
   verifiedQuality,
   verifiedQualityFiles,
@@ -13,36 +12,8 @@ import {
 } from '@/components/video-benchmark/reference-quality';
 import type { StoredArtifact, StoredQuality } from '@/components/video-benchmark/stored';
 import { artifactFiles, type GithubRead } from './video-live-run';
+import { newestFirst, trustedMainRun } from './video-provenance';
 import { readStoredQuality, storeReferenceMedia, storeVideoQuality } from './video-storage';
-
-async function sealedFile(path: string, expected: string): Promise<Blob> {
-  if (!/^[a-f0-9]{64}$/u.test(expected)) throw new Error('Missing quality SHA256');
-  const blob = new Blob([new Uint8Array(await readFile(path))]);
-  if ((await sha256(blob)) !== expected) throw new Error(`Quality SHA256 mismatch: ${path}`);
-  return blob;
-}
-
-async function readReceipt(descriptor: Json, filename: string) {
-  const receiptPath = text(at(descriptor, 'receipt_path'));
-  const receiptSha = text(at(descriptor, 'receipt_sha256'));
-  if (!isAbsolute(receiptPath)) throw new Error('Invalid or duplicate reference receipt');
-  const root = dirname(receiptPath);
-  const sums = await sealedFile(join(root, 'SHA256SUMS'), text(at(descriptor, 'checksums_sha256')));
-  const checksums = new Map<string, string>();
-  const sumText = await sums.text();
-  for (const line of sumText.trim().split('\n')) {
-    const match = /^(?<sha>[a-f0-9]{64})  (?<path>.+)$/u.exec(line);
-    if (!match) throw new Error('Invalid reference checksum inventory');
-    const member = safePath(match.groups!.path);
-    if (checksums.has(member)) throw new Error('Duplicate reference checksum member');
-    checksums.set(member, match.groups!.sha);
-  }
-  if (checksums.get(filename) !== receiptSha || receiptPath !== join(root, filename))
-    throw new Error('Reference receipt not bound to checksum inventory');
-  const receiptFile = await sealedFile(receiptPath, receiptSha);
-  const receipt: Json = JSON.parse(await receiptFile.text());
-  return { root, receiptSha, receipt, checksums };
-}
 
 const QUALITY_WORKFLOW = '.github/workflows/video-quality.yml';
 const qualityFile = (path: string) => path === 'SHA256SUMS' || /^[\w-]+\.json$/u.test(path);
@@ -60,16 +31,6 @@ async function verifiedReference(
   return blob;
 }
 
-/** A `head_branch` is only a ref name; the run's commit must also be main or one of its ancestors. */
-async function onMain(sha: unknown, github: GithubRead, signal: AbortSignal) {
-  if (typeof sha !== 'string' || !/^[a-f0-9]{40}$/u.test(sha)) return false;
-  const response = await github(`/compare/${sha}...main`, signal);
-  if (response.status === 404) return false;
-  if (!response.ok) throw new Error('Quality workflow commit unavailable');
-  const { status } = await response.json();
-  return status === 'identical' || status === 'ahead';
-}
-
 /**
  * The newest unexpired `h3-quality-<run>-<attempt>` artifact uploaded by a video-quality.yml
  * workflow_run or dispatch of a main commit of the public repository. Trust comes from the
@@ -85,22 +46,16 @@ export async function trustedQualityArtifact(
   const listing = await github(`/actions/artifacts?name=${name}&per_page=100`, signal);
   if (!listing.ok) throw new Error('Quality artifact listing unavailable');
   const { artifacts = [] }: { artifacts?: CIArtifact[] } = await listing.json();
-  const candidates = artifacts
-    .filter((item) => item.name === name && !item.expired && item.workflow_run?.id)
-    .toSorted((a, b) => b.id - a.id);
-  for (const artifact of candidates) {
-    const response = await github(`/actions/runs/${artifact.workflow_run!.id}`, signal);
-    if (!response.ok) throw new Error('Quality workflow run unavailable');
-    const run = await response.json();
-    if (
-      run.path === QUALITY_WORKFLOW &&
-      (run.event === 'workflow_run' || run.event === 'workflow_dispatch') &&
-      run.head_branch === 'main' &&
-      run.repository?.full_name === GITHUB_REPO_FULL &&
-      run.head_repository?.full_name === GITHUB_REPO_FULL &&
-      (await onMain(run.head_sha, github, signal))
-    )
-      return artifact;
+  for (const artifact of newestFirst(artifacts, name)) {
+    if (!artifact.workflow_run?.id) continue;
+    const run = await trustedMainRun(
+      artifact.workflow_run.id,
+      QUALITY_WORKFLOW,
+      ['workflow_run', 'workflow_dispatch'],
+      github,
+      signal,
+    );
+    if (run) return artifact;
   }
   return null;
 }
@@ -277,43 +232,4 @@ export async function readLocalVideoQuality(config: Json, artifacts: StoredArtif
         ),
       );
   return { qualities, media };
-}
-
-export async function readLocalVideoDiagnostics(config: Json, artifacts: StoredArtifact[]) {
-  const path = text(at(config, 'path'));
-  if (!isAbsolute(path)) throw new Error('Diagnostic manifest needs an absolute path');
-  const attachmentSha = text(at(config, 'sha256'));
-  const attachmentFile = await sealedFile(path, attachmentSha);
-  const attachment: Json = JSON.parse(await attachmentFile.text());
-  const receipts = new Map<string, Json>();
-  const descriptors = new Map<string, string>();
-  const media = new Map<string, Map<string, Blob>>();
-  for (const pair of rows(at(attachment, 'pairs'))) {
-    for (const role of ['candidate', 'reference']) {
-      const descriptor = at(pair, role);
-      const sha = text(at(descriptor, 'receipt_sha256'));
-      const identity = JSON.stringify(descriptor);
-      if (descriptors.has(sha)) {
-        if (descriptors.get(sha) !== identity) throw new Error('Conflicting diagnostic receipt');
-        continue;
-      }
-      const { root, receipt, checksums } = await readReceipt(descriptor, 'diagnostic.json');
-      const member = safePath(text(at(receipt, 'media', 'path')));
-      const expected = text(at(receipt, 'media', 'sha256'));
-      if (!member.endsWith('.mp4') || checksums.get(member) !== expected)
-        throw new Error('Diagnostic media not bound to checksum inventory');
-      const blob = await sealedFile(join(root, member), expected);
-      for (const evidence of rows(at(receipt, 'evidence'))) {
-        const file = safePath(text(at(evidence, 'path')));
-        const hash = text(at(evidence, 'sha256'));
-        if (checksums.get(file) !== hash)
-          throw new Error('Diagnostic evidence not bound to inventory');
-        await sealedFile(join(root, file), hash);
-      }
-      descriptors.set(sha, identity);
-      receipts.set(sha, receipt);
-      media.set(sha, new Map([[member, blob]]));
-    }
-  }
-  return { pairs: verifiedDiagnosticPairs(attachment, receipts, artifacts, attachmentSha), media };
 }

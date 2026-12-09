@@ -16,6 +16,7 @@ import { mountWithProviders } from '../support/test-utils';
 const VALUES = { gb300: 2.31, mi355x: 1.5 };
 const BASES = Object.keys(VALUES);
 const REGISTRY_BASES = Object.keys(HW_REGISTRY);
+const PRICED_BASES = REGISTRY_BASES.filter((base) => HW_REGISTRY[base].costh !== null);
 const PUBLISHED = Object.fromEntries(
   REGISTRY_BASES.map((base) => [base, getGpuSpecs(base, 'external').costh]),
 );
@@ -164,7 +165,7 @@ describe('InferenceTcoBadges', () => {
     cy.get('@setUserCosts').then((stub) => {
       const seeded = (stub as unknown as { firstCall: { args: unknown[] } }).firstCall
         .args[0] as Record<string, number>;
-      expect(Object.keys(seeded).sort()).to.deep.equal([...REGISTRY_BASES].sort());
+      expect(Object.keys(seeded).sort()).to.deep.equal([...PRICED_BASES].sort());
       expect(seeded.gb300).to.equal(2.314);
       expect(seeded.mi355x).to.equal(getGpuSpecs('mi355x').costh);
       expect(seeded.b200).to.equal(getGpuSpecs('b200').costh);
@@ -180,8 +181,8 @@ describe('InferenceTcoBadges', () => {
     cy.get('@setUserCosts').then((stub) => {
       const seeded = (stub as unknown as { firstCall: { args: unknown[] } }).firstCall
         .args[0] as Record<string, number>;
-      expect(Object.keys(seeded).sort()).to.deep.equal([...REGISTRY_BASES].sort());
-      for (const base of REGISTRY_BASES) expect(seeded[base]).to.equal(getGpuSpecs(base).costh);
+      expect(Object.keys(seeded).sort()).to.deep.equal([...PRICED_BASES].sort());
+      for (const base of PRICED_BASES) expect(seeded[base]).to.equal(getGpuSpecs(base).costh);
     });
     cy.get('@setSelectedYAxisMetric').should('not.have.been.called');
   });

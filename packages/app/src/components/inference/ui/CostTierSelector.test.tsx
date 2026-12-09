@@ -113,4 +113,18 @@ describe('CostTierSelector', () => {
     );
     expect(get('[data-testid="cost-tier-selector"]').textContent).toContain('Rent – 3-Year Commit');
   });
+
+  it('seeds custom $/hr from the rental tier without chips that have no published rental rate', async () => {
+    render(
+      withProviders(<CostTierSelector />, {
+        inference: { selectedYAxisMetric: 'y_costr' },
+        globalFilters: {},
+      }),
+    );
+    await open();
+    click(get('[data-testid="cost-tier-custom"]'));
+    const seeded = stubs.setUserCosts.mock.calls[0][0] as Record<string, number>;
+    expect(seeded).toHaveProperty('h200', 2.9);
+    expect(seeded).not.toHaveProperty('a100');
+  });
 });
