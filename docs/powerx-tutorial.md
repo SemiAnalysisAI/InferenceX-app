@@ -43,8 +43,10 @@ the registry's layout: `bleed` (container width: ladder, flow, measured-vs-model
 
 Widgets:
 
-- `ladder` (hero): three chips (B200, GB200 NVL72, MI355X) → `PowerLadder` on the validated
-  DeepSeek-V4-Pro AgentX point nearest 50 tok/s/user from `/api/v1/views/inference`, or a labelled
+- `ladder` (hero): one chip per power-model system (`LADDER_HARDWARE`: H100, H200, B200, B300,
+  GB200 NVL72, GB300 NVL72, MI300X, MI325X, MI355X) → `PowerLadder` on the validated
+  DeepSeek-V4.1-Flash AgentX point nearest 50 tok/s/user (`LADDER_PRESET`, any precision; the only
+  model with validated power on all nine) from `/api/v1/views/inference`, or a labelled
   example input at 60 % of TDP when the chip has none. The chip is page state (`hardware-store.ts`,
   hash `hw`) that `load` and `worked-example` follow.
 - `flow`: `FlowSvg`, hover or focus a node for its sentence; vertical under 640 px.
@@ -52,10 +54,18 @@ Widgets:
   same points, one emphasis toggle (hash `mm`), crosshair tooltip with the ratio.
 - `load`: one slider (hash `ld`) from 0 W to TDP through `loadSweep`; a small-multiples strip shows
   which modeled parts follow the GPU and which stay flat.
+- `views`: the four dashboard views as rows with what each reads, the controls it adds and an Open
+  link, plus a Show As % of TDP row under Power Draw for its three panels. Links come from
+  `guideHref` (`src/lib/powerx/views-guide.ts`). Its URL states are inlined so the dashboard's
+  metric registry stays out of the tutorial bundle, and `views-guide.test.ts` holds them to the
+  tab's own `selectPowerXView`, so a link opens exactly what clicking the tab would.
 - `validity`: the five validator checks as `<details>` rows with reason code, audit fields, source.
 - `run-config`: platform and topology visible, workload and strictness under "More options"
   (hash `rc`); one YAML block with Copy, citations in a muted line (`run-config.ts` returns them
-  separately).
+  separately). Each snippet is a real matrix entry at `INFERENCEX_CONFIG_REVISION`, cut to its
+  first search-space row; strictness is best effort (no field), `power: true`, or `power: true`
+  plus `cpu-power: true`. Options the matrix or clusters reject are disabled with the reason, and
+  an old hash moves to the nearest valid pick (`normalizeRunConfig`).
 - `worked-example`: the hero's point as a compact ladder plus a six-value readout and three links.
 
 Numbers come only from the power model port (`computeBasis` → `buildLadder`), `HW_REGISTRY`, or the

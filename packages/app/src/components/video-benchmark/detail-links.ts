@@ -2,10 +2,7 @@ import type { VideoPoint } from './metrics';
 
 const REPO = 'https://github.com/SemiAnalysisAI/InferenceX';
 
-/** Where a reader goes to rerun or change an H3 deployment from its recipe. */
-export const VIDEO_REPRODUCE_URL = `${REPO}/blob/main/video-generation/SUBMITTING.md#1-choose-the-deployment`;
-
-export type DetailLinkAction = 'run' | 'artifact' | 'reproduce';
+export type DetailLinkAction = 'run' | 'artifact';
 
 export interface DetailLink {
   action: DetailLinkAction;
@@ -29,6 +26,5 @@ export function detailLinks(point: Pick<VideoPoint, 'runId' | 'artifactId'>): De
       links.push({ action: 'artifact', href: `${runUrl}/artifacts/${point.artifactId}` });
     }
   }
-  links.push({ action: 'reproduce', href: VIDEO_REPRODUCE_URL });
   return links;
 }

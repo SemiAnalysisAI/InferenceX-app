@@ -20,7 +20,7 @@ import type { TokenRevenuePricing } from '@/components/inference/types';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
 import { cachedJson } from '@/lib/cache/api-cache';
 import { getGpuSpecs } from '@/lib/catalog/constants';
-import { getOpenRouterModelId, Sequence, type Model } from '@/lib/catalog/data-mappings';
+import { getOpenRouterModelId, Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { POWER_BASIS_LABELS } from '@/lib/power/power-basis';
 import type { NextRequest } from 'next/server';
 import { runViewsRoute, ViewsApiParamError } from './errors';
@@ -31,6 +31,7 @@ import {
   parseEnumParam,
   parseNumberMap,
   parseNumberParam,
+  scenarioParamName,
   validateParams,
 } from './params';
 import { VIEW_QUERY_PARAMS } from './registry';
@@ -50,8 +51,8 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       view === 'first-token'
         ? { ...selection(search), chipBasis: parseChipBasisParam(search.get('chipBasis')) }
         : selection(search);
-    if (view !== 'first-token' && params.sequence !== Sequence.AgenticTraces)
-      throw new ViewsApiParamError('sequence', 'This view requires agentic-traces', [
+    if (view !== 'first-token' && params.scenario !== Scenario.AgenticTraces)
+      throw new ViewsApiParamError(scenarioParamName(search), 'This view requires agentic-traces', [
         'agentic-traces',
       ]);
     const groups = await calculatorGroups(request, params);
@@ -78,7 +79,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       const minInteractivity = parseNumberParam(
         search.get('minInteractivity'),
         'minInteractivity',
-        params.sequence === Sequence.AgenticTraces ? 150 : 35,
+        params.sequence === Scenario.AgenticTraces ? 150 : 35,
         { min: 0 },
       );
       const costProvider = parseCostProviderParam(search.get('costProvider'));

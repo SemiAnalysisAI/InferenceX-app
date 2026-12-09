@@ -20,19 +20,21 @@ import { InfoHelp } from '@/components/ui/option-info';
 import {
   type Model,
   type Precision,
-  type Sequence,
+  type Scenario,
   type Percentile,
   PERCENTILE_OPTIONS,
   getModelCategory,
   getModelLabel,
   getPercentileLabel,
   getPrecisionLabel,
-  getSequenceCategoryForModel,
-  getSequenceLabel,
+  getScenarioCategoryForModel,
+  getScenarioLabel,
   groupByCategory,
   isRegisteredModel,
-  sequenceKind,
+  scenarioKind,
 } from '@/lib/catalog/data-mappings';
+import { modelDrafterVariants, resolveDrafterVariant } from '@semianalysisai/inferencex-constants';
+
 import { useLocale } from '@/lib/i18n/use-locale';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 
@@ -56,13 +58,13 @@ const STRINGS = {
     precisionTooltip:
       "Numerical precision used for model weights. Lower precision like 'FP4' uses less memory and increases throughput but may slightly reduce accuracy compared to higher precisions like 'FP8'.",
     fixedSequenceLength: 'Fixed Sequence Length',
-    deprecatedSequenceLabel: (label: string) => `${label} (deprecated)`,
+    deprecatedScenarioLabel: (label: string) => `${label} (deprecated)`,
     experimentalSupport: 'Experimental Support (WIP)',
     maintenanceMode: 'Maintenance Mode',
     maintenanceReason: 'Updated at a lower priority because these models are irrelevant.',
     deprecated: 'Deprecated',
     deprecatedModelReason: 'Model is no longer actively benchmarked.',
-    deprecatedSequenceReason:
+    deprecatedScenarioReason:
       'CI capacity was reallocated to agentic coding and multi-turn chat scenarios.',
     unregisteredModels: 'Unregistered models',
     unregisteredModelReason:
@@ -86,13 +88,13 @@ const STRINGS = {
     precisionTooltip:
       '模型权重的数值精度。FP4 等低精度占用更少显存并提高吞吐量，但与 FP8 等高精度相比可能略微降低准确度。',
     fixedSequenceLength: '固定序列长度',
-    deprecatedSequenceLabel: (label: string) => `${label}（已弃用）`,
+    deprecatedScenarioLabel: (label: string) => `${label}（已弃用）`,
     experimentalSupport: '实验性支持（开发中）',
     maintenanceMode: '维护模式',
     maintenanceReason: '这些模型的相关性较低，因此以较低优先级更新。',
     deprecated: '已弃用',
     deprecatedModelReason: '该模型已不再进行活跃基准测试。',
-    deprecatedSequenceReason: 'CI 容量已重新分配给智能体编程和多轮对话场景。',
+    deprecatedScenarioReason: 'CI 容量已重新分配给智能体编程和多轮对话场景。',
     unregisteredModels: '未注册模型',
     unregisteredModelReason:
       '仅出现在非官方运行中。InferenceX 的模型注册表中尚无该模型，因此直接显示其原始模型前缀。',
@@ -124,12 +126,27 @@ function CategorySectionTitle({
   );
 }
 
-const toOption = (model: string, badge?: ReactNode) => ({
-  value: model,
-  label: getModelLabel(model as Model),
-  icon: <ModelLogo model={model as Model} />,
-  badge,
-});
+const DRAFTER_SEPARATOR = '::';
+
+/** A selector value naming one drafter of a model served with several. */
+export function drafterOptionValue(model: string, drafter: string | null | undefined): string {
+  return drafter ? `${model}${DRAFTER_SEPARATOR}${drafter}` : model;
+}
+
+export function parseDrafterOptionValue(value: string): { model: string; drafter: string | null } {
+  const at = value.indexOf(DRAFTER_SEPARATOR);
+  return at === -1
+    ? { model: value, drafter: null }
+    : { model: value.slice(0, at), drafter: value.slice(at + DRAFTER_SEPARATOR.length) };
+}
+
+function optionLabel(value: string, locale: 'en' | 'zh'): string {
+  const { model, drafter } = parseDrafterOptionValue(value);
+  const label = getModelLabel(model as Model);
+  const variant = drafter ? modelDrafterVariants(model).find((v) => v.id === drafter) : undefined;
+  if (!variant) return label;
+  return `${label} · ${locale === 'zh' ? variant.labelZh : variant.label}`;
+}
 
 interface ModelSelectorProps {
   id?: string;
@@ -146,8 +163,16 @@ interface ModelSelectorProps {
    * the dropdown panel widens beyond the trigger so the details have room.
    */
   modelDetails?: ReadonlyMap<string, ReactNode>;
+  /** Small inline badges after a model's name (e.g. PowerX's P/D); the panel keeps its width. */
+  modelBadges?: ReadonlyMap<string, ReactNode>;
   /** Called with a model once the user shows intent toward its option. */
-  onOptionIntent?: (value: Model) => void;
+  onOptionIntent?: (value: Model, drafter: string | null) => void;
+  /**
+   * The selected drafter. When set together with `onDrafterChange`, a model served with several
+   * drafters is listed once per drafter, because their results never share a graph.
+   */
+  drafter?: string | null;
+  onDrafterChange?: (model: Model, drafter: string | null) => void;
 }
 
 export function ModelSelector({
@@ -161,19 +186,41 @@ export function ModelSelector({
   trailing,
   newModels,
   modelDetails,
+  modelBadges,
   onOptionIntent,
+  drafter,
+  onDrafterChange,
 }: ModelSelectorProps) {
-  const t = STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = STRINGS[locale];
+  const splitDrafters = onDrafterChange !== undefined;
+  const toOption = (optionValue: string, badge?: ReactNode) => ({
+    value: optionValue,
+    label: optionLabel(optionValue, locale),
+    icon: <ModelLogo model={parseDrafterOptionValue(optionValue).model as Model} />,
+    badge,
+  });
   const groups = groupByCategory(availableModels.filter(isRegisteredModel), (m) =>
     getModelCategory(m),
   );
   const unregistered = availableModels.filter((m) => !isRegisteredModel(m));
+  const optionsFor = (model: string) => {
+    const variants = splitDrafters ? modelDrafterVariants(model) : [];
+    return variants.length === 0
+      ? [optionFor(model)]
+      : variants.map((v) => ({ ...optionFor(model), ...toOptionValue(model, v.id) }));
+  };
+  const toOptionValue = (model: string, drafterId: string) => {
+    const optionValue = drafterOptionValue(model, drafterId);
+    return { value: optionValue, label: optionLabel(optionValue, locale) };
+  };
   const optionFor = (model: string) =>
     toOption(
       model,
-      newModels?.has(model) || modelDetails?.has(model) ? (
+      newModels?.has(model) || modelDetails?.has(model) || modelBadges?.has(model) ? (
         <>
           {newModels?.has(model) && <NewBadge data-new-badge="model-option">{t.newModel}</NewBadge>}
+          {modelBadges?.get(model)}
           {modelDetails?.get(model)}
         </>
       ) : undefined,
@@ -181,14 +228,14 @@ export function ModelSelector({
   const sections = [
     {
       id: 'default',
-      options: groups.default.map(optionFor),
+      options: groups.default.flatMap(optionsFor),
     },
     ...(groups.experimental.length > 0
       ? [
           {
             id: 'experimental',
             header: t.experimentalSupport,
-            options: groups.experimental.map(optionFor),
+            options: groups.experimental.flatMap(optionsFor),
           },
         ]
       : []),
@@ -203,7 +250,7 @@ export function ModelSelector({
                 reason={t.maintenanceReason}
               />
             ),
-            options: groups.maintenance.map(optionFor),
+            options: groups.maintenance.flatMap(optionsFor),
           },
         ]
       : []),
@@ -218,7 +265,7 @@ export function ModelSelector({
                 reason={t.deprecatedModelReason}
               />
             ),
-            options: groups.deprecated.map(optionFor),
+            options: groups.deprecated.flatMap(optionsFor),
           },
         ]
       : []),
@@ -247,16 +294,31 @@ export function ModelSelector({
           <MultiSelect
             sections={sections}
             missingSelectedOption={toOption}
-            value={[value]}
+            value={[
+              splitDrafters
+                ? drafterOptionValue(value, resolveDrafterVariant(value, drafter)?.id)
+                : value,
+            ]}
             onChange={(values) => {
               const next = values[0];
               if (!next) return;
-              track('selector_model_changed', { model: next });
-              onChange(next as Model);
+              const parsed = parseDrafterOptionValue(next);
+              track('selector_model_changed', {
+                model: parsed.model,
+                ...(parsed.drafter ? { drafter: parsed.drafter } : {}),
+              });
+              if (splitDrafters) onDrafterChange(parsed.model as Model, parsed.drafter);
+              else onChange(parsed.model as Model);
             }}
             open={open}
             onOpenChange={onOpenChange}
-            onOptionIntent={onOptionIntent && ((values) => onOptionIntent(values[0] as Model))}
+            onOptionIntent={
+              onOptionIntent &&
+              ((values) => {
+                const parsed = parseDrafterOptionValue(values[0] ?? '');
+                onOptionIntent(parsed.model as Model, parsed.drafter);
+              })
+            }
             triggerId={id}
             triggerTestId={testId}
             placeholder={t.model}
@@ -278,10 +340,10 @@ export function ModelSelector({
 interface SequenceSelectorProps {
   id?: string;
   value: string;
-  onChange: (value: Sequence) => void;
+  onChange: (value: Scenario) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  availableSequences: string[];
+  availableScenarios: string[];
   model?: Model | null;
   'data-testid'?: string;
 }
@@ -292,21 +354,21 @@ export function SequenceSelector({
   onChange,
   open,
   onOpenChange,
-  availableSequences,
+  availableScenarios,
   model,
   'data-testid': testId,
 }: SequenceSelectorProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const groups = groupByCategory(availableSequences, (s) =>
-    getSequenceCategoryForModel(s as Sequence, model),
+  const groups = groupByCategory(availableScenarios, (s) =>
+    getScenarioCategoryForModel(s as Scenario, model),
   );
   const sections = [
     {
       id: 'default',
       options: groups.default.map((seq) => ({
         value: seq,
-        label: getSequenceLabel(seq as Sequence, locale),
+        label: getScenarioLabel(seq as Scenario, locale),
       })),
     },
     ...(groups.deprecated.length > 0
@@ -317,12 +379,12 @@ export function SequenceSelector({
               <CategorySectionTitle
                 id="deprecated"
                 label={t.deprecated}
-                reason={t.deprecatedSequenceReason}
+                reason={t.deprecatedScenarioReason}
               />
             ),
             options: groups.deprecated.map((seq) => ({
               value: seq,
-              label: getSequenceLabel(seq as Sequence, locale),
+              label: getScenarioLabel(seq as Scenario, locale),
             })),
           },
         ]
@@ -340,7 +402,7 @@ export function SequenceSelector({
             const next = values[0];
             if (!next) return;
             track('selector_sequence_changed', { sequence: next });
-            onChange(next as Sequence);
+            onChange(next as Scenario);
           }}
           open={open}
           onOpenChange={onOpenChange}
@@ -363,14 +425,14 @@ interface ScenarioSelectorProps {
   variant?: 'field' | 'caption';
   id?: string;
   value: string;
-  onChange: (value: Sequence) => void;
+  onChange: (value: Scenario) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  availableSequences: string[];
+  availableScenarios: string[];
   model?: Model | null;
   'data-testid'?: string;
   /** Called with a scenario once the user shows intent toward its option. */
-  onOptionIntent?: (value: Sequence) => void;
+  onOptionIntent?: (value: Scenario) => void;
 }
 
 export function ScenarioSelector({
@@ -380,30 +442,30 @@ export function ScenarioSelector({
   onChange,
   open,
   onOpenChange,
-  availableSequences,
+  availableScenarios,
   model,
   'data-testid': testId,
   onOptionIntent,
 }: ScenarioSelectorProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const fixedSeq = availableSequences.filter((s) => sequenceKind(s as Sequence) === 'fixed-seq');
-  const agentic = availableSequences.filter((s) => sequenceKind(s as Sequence) === 'agentic');
+  const fixedSeq = availableScenarios.filter((s) => scenarioKind(s as Scenario) === 'fixed-seq');
+  const agentic = availableScenarios.filter((s) => scenarioKind(s as Scenario) === 'agentic');
   const fixedGroups = groupByCategory(fixedSeq, (s) =>
-    getSequenceCategoryForModel(s as Sequence, model),
+    getScenarioCategoryForModel(s as Scenario, model),
   );
-  if (availableSequences.length <= 1) return null;
+  if (availableScenarios.length <= 1) return null;
   const scenarioLabel = (seq: string) => {
-    const label = getSequenceLabel(seq as Sequence, locale);
-    return getSequenceCategoryForModel(seq as Sequence, model) === 'deprecated'
-      ? t.deprecatedSequenceLabel(label)
+    const label = getScenarioLabel(seq as Scenario, locale);
+    return getScenarioCategoryForModel(seq as Scenario, model) === 'deprecated'
+      ? t.deprecatedScenarioLabel(label)
       : label;
   };
   const toScenarioOption = (seq: string) => ({
     value: seq,
     label: scenarioLabel(seq),
     help:
-      sequenceKind(seq as Sequence) === 'agentic' ? (
+      scenarioKind(seq as Scenario) === 'agentic' ? (
         <p>
           {t.agenticScenarioTooltip}{' '}
           <a
@@ -418,8 +480,8 @@ export function ScenarioSelector({
       ) : (
         <>
           <p>{t.islOslTooltip}</p>
-          {getSequenceCategoryForModel(seq as Sequence, model) === 'deprecated' && (
-            <p>{t.deprecatedSequenceReason}</p>
+          {getScenarioCategoryForModel(seq as Scenario, model) === 'deprecated' && (
+            <p>{t.deprecatedScenarioReason}</p>
           )}
         </>
       ),
@@ -438,11 +500,11 @@ export function ScenarioSelector({
       searchable={false}
       onValueChange={(v) => {
         track('selector_scenario_changed', { scenario: v });
-        onChange(v as Sequence);
+        onChange(v as Scenario);
       }}
       open={open}
       onOpenChange={onOpenChange}
-      onOptionIntent={onOptionIntent && ((v) => onOptionIntent(v as Sequence))}
+      onOptionIntent={onOptionIntent && ((v) => onOptionIntent(v as Scenario))}
       groups={[
         { label: '', options: agentic.map(toScenarioOption) },
         {
@@ -541,6 +603,8 @@ interface PrecisionSelectorProps {
   'data-testid'?: string;
   /** Called with the precisions an option would select once the user shows intent toward it. */
   onOptionIntent?: (value: string[]) => void;
+  /** Help for a page whose precisions the default, written for LLM serving, does not describe. */
+  tooltip?: string;
 }
 
 export function PrecisionSelector({
@@ -552,6 +616,7 @@ export function PrecisionSelector({
   availablePrecisions,
   'data-testid': testId,
   onOptionIntent,
+  tooltip,
 }: PrecisionSelectorProps) {
   const t = STRINGS[useLocale()];
 
@@ -561,7 +626,7 @@ export function PrecisionSelector({
 
   return (
     <div className="flex flex-col space-y-1.5 lg:col-span-1">
-      <LabelWithTooltip htmlFor={id} label={t.precision} tooltip={t.precisionTooltip} />
+      <LabelWithTooltip htmlFor={id} label={t.precision} tooltip={tooltip ?? t.precisionTooltip} />
       <div>
         <MultiSelect
           key={isOnlySelectedPrecision ? 'fixed' : 'selectable'}

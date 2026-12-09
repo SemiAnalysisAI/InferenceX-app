@@ -14,12 +14,12 @@ import {
   firstSubmissionDates,
   getActualLatestRelease,
   imageRowDisplayModel,
-  imageRowSequence,
+  imageRowScenario,
   isActiveImageRow,
   isOutdated,
   isStaleAgentx,
-  resolveSelectedSequence,
-  sequenceOptionsForModel,
+  resolveSelectedScenario,
+  scenarioOptionsForModel,
 } from '@/components/latest-image/latest-image-utils';
 import type { FrameworkReleases, LatestImageRow } from '@/lib/api/api';
 import { cachedJson, cachedQuery } from '@/lib/cache/api-cache';
@@ -73,9 +73,12 @@ export function GET(request: NextRequest) {
         ? 'all'
         : (active.map(imageRowDisplayModel).find((name) => name.toLowerCase() === requestedModel) ??
           resolveModelParam(requestedModel).displayName);
-    const sequences = sequenceOptionsForModel(active, model);
-    const sequence = resolveSelectedSequence(sequences, s.get('sequence') ?? 'agentic-traces');
-    const filters = { model, precision, spec, hardware, nodeType, frameworks, sequence };
+    const scenarios = scenarioOptionsForModel(active, model);
+    const scenario = resolveSelectedScenario(
+      scenarios,
+      s.get('scenario') ?? s.get('sequence') ?? 'agentic-traces',
+    );
+    const filters = { model, precision, spec, hardware, nodeType, frameworks, sequence: scenario };
     const firstSubmitted = firstSubmissionDates(raw);
     const rows = active
       .filter((row) => matchesImageFilters(row, filters))
@@ -86,7 +89,8 @@ export function GET(request: NextRequest) {
         return {
           ...row,
           displayModel: imageRowDisplayModel(row),
-          sequence: imageRowSequence(row),
+          scenario: imageRowScenario(row),
+          sequence: imageRowScenario(row),
           ageDays,
           actualLatest: release?.tag ?? null,
           outdated: isOutdated(row.image, release, earliestSubmission(firstSubmitted, row)),
@@ -98,8 +102,8 @@ export function GET(request: NextRequest) {
     return cachedJson(request, {
       apiVersion: 'v1',
       view: 'current-inferencex-image',
-      params: { ...filters, asOf, includeHistory },
-      options: { sequences },
+      params: { ...filters, scenario, asOf, includeHistory },
+      options: { scenarios, sequences: scenarios },
       rows,
       releases: releaseData,
       ageSummary: imageAgeSummary(rows, asOf),

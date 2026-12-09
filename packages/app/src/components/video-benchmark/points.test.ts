@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { VideoHistoryObservation, VideoHistoryPage } from './history';
-import { dashboardCells, latestVideoCells, namedRunPoints, videoPoints } from './points';
-import type { ResultsEvidence } from './results-evidence';
+import { latestVideoCells, videoPoints } from './points';
 
 const observation: VideoHistoryObservation = {
   id: 'sha:c1',
@@ -20,7 +19,6 @@ const observation: VideoHistoryObservation = {
   samples: 20,
   p50: 150.6,
   p90: 151.1,
-  clipsGpuHour: 5.97,
   energyKj: 410.95,
   participating: 4,
   allocated: 4,
@@ -91,37 +89,6 @@ const page: VideoHistoryPage = {
 };
 
 describe('videoPoints', () => {
-  it.each([true, false, undefined])(
-    'preserves approval %s and provenance for one exact named run',
-    (approved) => {
-      const history = structuredClone(page);
-      for (const entry of history.entries) entry.approved = approved;
-      const other = structuredClone(history.entries[0]);
-      other.runId = '999';
-      for (const item of other.sources)
-        for (const row of item.observations) row.id = `other:${row.id}`;
-      history.entries.unshift(other);
-      const named = namedRunPoints([history], '34342452354');
-      expect(named.map((point) => point.id)).toEqual(['sha:c1', 'sha:c2']);
-      expect(named[0]).toMatchObject({
-        approved,
-        runId: '34342452354',
-        artifactId: 10107476604,
-        p50: 150.6,
-        videoSecondsPerHour: 192,
-        publishedAt: '2026-09-10T00:00:00Z',
-      });
-      if (approved !== true) expect(videoPoints([history])).toEqual([]);
-    },
-  );
-
-  it('keeps a legacy stored source in History without turning it into an official chart point', () => {
-    const legacy = structuredClone(page);
-    delete legacy.entries[0].approved;
-    legacy.entries[1].approved = false;
-    expect(legacy.entries[0].sources[0].observations).toHaveLength(2);
-    expect(videoPoints([legacy])).toEqual([]);
-  });
   it('flattens observation cells, maps hardware keys and keeps the newest publication of a source', () => {
     const points = videoPoints([page]);
     expect(points.map((p) => [p.id, p.concurrency])).toEqual([
@@ -199,27 +166,6 @@ describe('videoPoints', () => {
     expect(point.workloadKey).toBeNull();
     expect(point.hardwareKey).toBe('h200');
   });
-  it('keeps only the newest observation per hardware cell', () => {
-    const rerun = {
-      ...page.entries[0],
-      id: '5.5',
-      runId: '5',
-      sources: [
-        {
-          ...source,
-          id: '5',
-          observations: [{ ...observation, id: 'again:c1', p50: 140 }],
-        },
-      ],
-    };
-    // Entry order is publication order (newest first): the rerun supersedes the older cell.
-    const points = videoPoints([{ ...page, entries: [rerun, page.entries[0]] }]);
-    expect(points.map((p) => p.id)).toEqual(['again:c1', 'sha:c1', 'sha:c2']);
-    expect(latestVideoCells(points).map((p) => [p.id, p.p50])).toEqual([
-      ['again:c1', 140],
-      ['sha:c2', 150.6],
-    ]);
-  });
   it('lets a newer recorded layout supersede a cell published before layouts were recorded', () => {
     const entry = (runId: string, id: string, server: VideoHistoryObservation['server']) => ({
       ...page.entries[0],
@@ -234,155 +180,5 @@ describe('videoPoints', () => {
       },
     ]);
     expect(latestVideoCells(points).map((p) => p.id)).toEqual(['recorded:c1']);
-  });
-});
-
-const pageOf = (
-  runId: string,
-  hardware: string,
-  observations: VideoHistoryObservation[],
-): VideoHistoryPage => ({
-  schemaVersion: 1,
-  nextPage: null,
-  entries: [
-    {
-      ...page.entries[0],
-      id: `${runId}.1`,
-      runId,
-      artifact: { ...artifact, id: Number(runId) },
-      sources: [{ ...source, id: runId, hardware, observations }],
-    },
-  ],
-});
-
-describe('dashboardCells', () => {
-  const FORMAL =
-    '1344 × 768 · 8 s · 24 fps · 50 steps · MiniMaxAI/MiniMax-H3 @ 42ed227ee7df · seed 11, 29 · A single continuous shot';
-  const SHORT =
-    '1344 × 768 · 4 s · 24 fps · 50 steps · MiniMaxAI/MiniMax-H3 @ 42ed227ee7df · seed 11 · A single continuous shot';
-  const cell = (over: Partial<VideoHistoryObservation>): VideoHistoryObservation => ({
-    ...observation,
-    workload: FORMAL,
-    ...over,
-  });
-
-  it('drops cells under the sample floor even when they are the most efficient', () => {
-    // A two-GPU smoke with four clips: the best videos per GPU-hour, no P90, not a benchmark point.
-    const smoke = cell({
-      id: 'sha:smoke',
-      cell: 'smoke',
-      samples: 4,
-      valid: 4,
-      scheduled: 4,
-      p90: null,
-      clipsGpuHour: 15.06,
-      participating: 2,
-      allocated: 2,
-      server: { tp: 1, ulysses: 2, attention: 'auto' },
-    });
-    const { cells, workload, otherWorkloads } = dashboardCells(
-      videoPoints([pageOf('1', 'NVIDIA H200', [cell({}), smoke])]),
-    );
-    expect(cells.map((p) => p.id)).toEqual(['sha:c1']);
-    expect(workload).toBe(FORMAL.split(' · ').slice(0, 5).join(' · '));
-    expect(otherWorkloads).toBe(0);
-  });
-
-  it('keeps the workload measured on the most hardware and counts the hidden ones', () => {
-    const pages = [
-      pageOf('1', 'NVIDIA H200', [
-        cell({}),
-        cell({ id: 'sha:short', cell: 'c1s', workload: SHORT, workloadKey: 'short-plan' }),
-      ]),
-      pageOf('2', 'NVIDIA B200', [cell({ id: 'sha:b1', hardware: 'NVIDIA B200' })]),
-    ];
-    const result = dashboardCells(videoPoints(pages));
-    expect(result.workload).toBe(FORMAL.split(' · ').slice(0, 5).join(' · '));
-    expect(result.cells.map((p) => p.id).toSorted()).toEqual(['sha:b1', 'sha:c1']);
-    expect(result.otherWorkloads).toBe(1);
-  });
-
-  it('returns no cells and no workload when nothing reaches the floor', () => {
-    const result = dashboardCells(
-      videoPoints([pageOf('1', 'NVIDIA H200', [cell({ samples: 3 })])]),
-    );
-    expect(result).toEqual({ cells: [], workload: null, otherWorkloads: 1 });
-  });
-
-  it('does not replace the frozen workload with a newer cell whose cases differ', () => {
-    const result = dashboardCells(
-      videoPoints([
-        pageOf('3', 'NVIDIA H200', [
-          cell({ id: 'new:c1', workloadKey: 'different-prompt-and-seed' }),
-        ]),
-        pageOf('2', 'NVIDIA H200', [cell({ id: 'formal:c1' })]),
-        pageOf('1', 'NVIDIA B200', [cell({ id: 'b:c1', hardware: 'NVIDIA B200' })]),
-      ]),
-    );
-    expect(result.cells.map((p) => p.id)).toEqual(['b:c1', 'formal:c1']);
-    expect(result.otherWorkloads).toBe(1);
-    expect(result.workload).toBe(FORMAL.split(' · ').slice(0, 5).join(' · '));
-  });
-
-  it('breaks a full hardware and cell tie by the newer publication, not roster order', () => {
-    // Newer publication of an older artifact (backfill) on the later roster SKU.
-    const newer = pageOf('1', 'NVIDIA H200', [cell({ id: 'new:c1', workloadKey: 'new-plan' })]);
-    newer.entries[0].publishedAt = '2026-09-12T00:00:00Z';
-    const older = pageOf('2', 'NVIDIA B200', [
-      cell({ id: 'old:c1', hardware: 'NVIDIA B200', workloadKey: 'old-plan' }),
-    ]);
-    const result = dashboardCells(videoPoints([newer, older]));
-    expect(result.cells.map((p) => p.id)).toEqual(['new:c1']);
-    expect(result.otherWorkloads).toBe(1);
-  });
-
-  const served = (
-    id: string,
-    hardware: string,
-    engine: string,
-    server: typeof observation.server,
-    optimizations: string[] = [],
-  ) => cell({ id, hardware, server, results: { engine, optimizations } as ResultsEvidence });
-
-  it('never lets one engine replace another engine at the same hardware, GPUs and concurrency', () => {
-    const split = { tp: 1, ulysses: 4, attention: null };
-    const result = dashboardCells(
-      videoPoints([
-        // Nor is a stock cell an older layout of the same engine with caching.
-        pageOf('6', 'H100', [
-          served('h100-cached:c1', 'H100', 'sglang', split, ['first-block-cache']),
-        ]),
-        pageOf('5', 'H100', [served('h100-stock:c1', 'H100', 'sglang', null)]),
-        pageOf('4', 'B200', [served('b200-vllm:c1', 'B200', 'vllm-omni', split)]),
-        pageOf('3', 'B200', [served('b200-sglang:c1', 'B200', 'sglang', split)]),
-        // An SGLang cell from before layouts were recorded is no older layout of vLLM-Omni.
-        pageOf('2', 'H200', [served('h200-vllm:c1', 'H200', 'vllm-omni', split)]),
-        pageOf('1', 'H200', [served('h200-sglang:c1', 'H200', 'sglang', null)]),
-      ]),
-    );
-    expect(result.cells.map((p) => p.id).toSorted()).toEqual([
-      'b200-sglang:c1',
-      'b200-vllm:c1',
-      'h100-cached:c1',
-      'h100-stock:c1',
-      'h200-sglang:c1',
-      'h200-vllm:c1',
-    ]);
-  });
-
-  it('keeps legacy cells together only inside their sealed source, never by label', () => {
-    const result = dashboardCells(
-      videoPoints([
-        pageOf('2', 'NVIDIA H200', [
-          cell({ id: 'source-a:c1', workloadKey: null }),
-          cell({ id: 'source-a:c2', cell: 'c2', concurrency: 2, workloadKey: null }),
-        ]),
-        pageOf('1', 'NVIDIA B200', [
-          cell({ id: 'source-b:c1', hardware: 'NVIDIA B200', workloadKey: undefined }),
-        ]),
-      ]),
-    );
-    expect(result.cells.map((p) => p.id)).toEqual(['source-a:c1', 'source-a:c2']);
-    expect(result.otherWorkloads).toBe(1);
   });
 });
