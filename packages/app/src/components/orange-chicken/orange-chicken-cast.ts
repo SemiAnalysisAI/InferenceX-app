@@ -1225,6 +1225,7 @@ class Stage {
     this.pendingHover = window.setTimeout(() => this.hover(event), 110);
   };
   private hover(event: PointerEvent) {
+    this.followScroll();
     const label =
       event.target instanceof Element
         ? (event.target.closest('[data-testid="chart-legend"] li')?.querySelector('label') ?? null)
@@ -1266,6 +1267,7 @@ class Stage {
 
   /** Wok toss: every dish of the hovered series hops and flips in its place. */
   toss(color: string, from: Pt, silent = false) {
+    this.followScroll();
     const now = performance.now();
     if (now - this.lastToss < 1400 || document.hidden) return;
     this.lastToss = now;
@@ -1623,6 +1625,7 @@ class Stage {
   }
 
   runTongs(group: Pt[], serve: boolean, legend: HTMLElement) {
+    this.followScroll();
     if (group.length === 0 || !this.plot) return;
     const c = this.cardRect();
     this.hooks.play('clang');
