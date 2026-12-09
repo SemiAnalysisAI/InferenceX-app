@@ -845,10 +845,11 @@ export const apiDocumentationGroups: readonly ApiDocumentationGroup[] = [
 // hardware/case, with measurements[].backend provenance), and workload-resolved
 // chart defaults, optional distribution quantiles and per-hardware/shared-cohort roofline
 // median/best summaries with precision/hardware/normalization/cohort selectors are
-// documented in docs/operatorx.md. Ingest-time compact run
+// defined by its handlers; docs/operatorx.md holds the rollout steps and how to
+// read the results. Ingest-time compact run
 // projections are fetched in one revision-aware bulk query, preserving response
-// and source identities; legacy fallback and
-// partial-read cache behavior are documented there as well. Timeline references
+// and source identities, with a legacy fallback and no caching of partial reads.
+// Timeline references
 // share one raw read per run, with at most four concurrent runs; reference order,
 // revision checks, null/known behavior and error contracts are preserved. Merged
 // comparisons may use a revision-keyed shared Blob cache; scope invalidation awaits

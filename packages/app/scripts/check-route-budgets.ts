@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Checks each route's first-load JavaScript from the last `next build` against
 // scripts/route-bundle-budgets.json. `--update` rewrites every budget to the current size plus the
-// file's tolerance. See docs/testing.md.
+// file's tolerance.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 

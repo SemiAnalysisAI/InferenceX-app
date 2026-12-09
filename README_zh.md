@@ -154,4 +154,4 @@ bun run dev
 
 ## 部署
 
-部署于 Vercel。核心环境变量见 [`.env.example`](.env.example)；各运行时变量的作用及是否必填、Vercel 项目设置、GitHub Actions 变量与 secret、预发布环境前提条件见 [`docs/deployment-configuration.md`](docs/deployment-configuration.md)。
+部署于 Vercel。运行时变量及是否必填见 [`.env.example`](.env.example)；共享基础设施的规则、Vercel 项目设置、下游部署和预发布环境前提条件见 [`docs/deployment-configuration.md`](docs/deployment-configuration.md)。

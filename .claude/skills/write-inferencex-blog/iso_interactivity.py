@@ -30,7 +30,7 @@ directly proportional to throughput. For cache-aware token revenue, pass
 `revenue_pricing` with input/cached-input/output prices; the helper then splines
 throughput, measured cache hit, and input share independently before pricing the
 interpolated point, matching Fleet Lifecycle and Historical Trends.
-See docs/tco-calculator.md for a reproducible measurement.
+See docs/tco-calculator.md for the measured bias.
 
 Usage as a module:
     from iso_interactivity import interpolate_metric, pareto_front_upper_left

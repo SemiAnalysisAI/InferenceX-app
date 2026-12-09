@@ -145,9 +145,7 @@ function estimatedEnergy(
 
 export function buildComparison(input: ComparisonInput) {
   if (!input || typeof input.cohort !== 'string' || !Array.isArray(input.rows)) {
-    throw new Error(
-      'Expected a cohort envelope with a rows array. See docs/powerx-system-power.md.',
-    );
+    throw new Error('Expected a cohort envelope with a rows array.');
   }
   const ids = new Set<string>();
   const rows = input.rows.map((entry) => {

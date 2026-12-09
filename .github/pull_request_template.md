@@ -22,7 +22,6 @@
 - [ ] I have completed the AI model disclosure and kept it current
 - [ ] Added, changed, or removed filters, views, or pages include the matching API and `inferencex-skills` changes
 - [ ] New or changed indexable pages ship their `/zh` sibling
-- [ ] Changed Chinese copy follows the [PR review checklist](../docs/chinese-copy.md#pull-request-checklist--pr-审核清单) in `docs/chinese-copy.md`
 
 </details>
 

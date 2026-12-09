@@ -155,4 +155,4 @@ Changes to `packages/db/src/etl/run-overrides.ts` that reach `main` or `master` 
 
 ## Deployment
 
-Deployed on Vercel. See [`.env.example`](.env.example) for the core environment variables and [`docs/deployment-configuration.md`](docs/deployment-configuration.md) for what each runtime variable does and which are required, the Vercel project settings, the GitHub Actions variables and secrets, and the staging prerequisites.
+Deployed on Vercel. See [`.env.example`](.env.example) for the runtime variables and which are required, and [`docs/deployment-configuration.md`](docs/deployment-configuration.md) for the rules of shared infrastructure, the Vercel project settings, downstream deployments and the staging prerequisites.

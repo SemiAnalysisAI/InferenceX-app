@@ -1,7 +1,7 @@
 /**
  * First-load JavaScript budgets per route. Next.js writes each route's first-load bytes to
  * `.next/diagnostics/route-bundle-stats.json`. `scripts/check-route-budgets.ts` compares them with
- * `scripts/route-bundle-budgets.json` after a build. See docs/testing.md.
+ * `scripts/route-bundle-budgets.json` after a build.
  */
 
 export interface RouteBundleStat {

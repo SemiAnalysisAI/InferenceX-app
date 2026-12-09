@@ -54,7 +54,7 @@ const allowlist: ViolationCounts = JSON.parse(readFileSync(ALLOWLIST_PATH, 'utf8
 const { errors, stale } = compareToAllowlist(counts, allowlist);
 
 if (errors.length > 0) {
-  console.error('check-typography: new typography violations (see docs/typography.md):\n');
+  console.error('check-typography: new typography violations:\n');
   for (const error of errors) {
     console.error(`  ${error}`);
     const [file] = error.split(':', 1);
