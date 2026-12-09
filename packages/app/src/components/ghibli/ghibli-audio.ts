@@ -159,7 +159,7 @@ export class GhibliAudio {
       !bus ||
       c.state !== 'running' ||
       !ghibliSoundEnabled() ||
-      !navigator.userActivation.hasBeenActive
+      (navigator.userActivation && !navigator.userActivation.hasBeenActive)
     )
       return;
     const now = c.currentTime;
