@@ -15,7 +15,7 @@ import {
   CSGO_MEMES,
   chartMemeNote,
   cueCsgoLine,
-  lineText,
+  emitCsgoLine,
   pairText,
   type CsgoLineId,
 } from './csgo-radio';
@@ -46,6 +46,12 @@ function clockLabel(seconds: number) {
   return `${mins}:${rest}`;
 }
 
+/** A radio press is the visitor's own call: it goes to the radio stack every time, past the 20 s event throttle. */
+function say(id: CsgoLineId, clip?: 'accept' | 'ez' | 'ten' | 'bombpl') {
+  emitCsgoLine(id);
+  if (clip) playClip(clip);
+}
+
 export function CsgoBanner({ toast }: { toast: string }) {
   const locale = useLocale();
   const pathname = usePathname();
@@ -59,11 +65,13 @@ export function CsgoBanner({ toast }: { toast: string }) {
   const [splash, setSplash] = useState(0);
   const [clock, setClock] = useState(115);
   const [line, setLine] = useState('');
-  // A meme waiting for the chart to settle owns the line only until something else writes it.
+  // A meme waiting for the chart to settle owns the line only until something else writes it. The
+  // payoff names the meme the line belongs to, or is empty for a map callout.
   const memeTimer = useRef(0);
-  const writeLine = (text: string) => {
+  const writeLine = (text: string, meme = '') => {
     window.clearTimeout(memeTimer.current);
     setLine(text);
+    setPayoff(meme);
   };
   const [pairs, setPairs] = useState<string[]>([]);
   const [found, setFound] = useState<string[]>([]);
@@ -282,12 +290,6 @@ export function CsgoBanner({ toast }: { toast: string }) {
     }, 1800);
     return () => window.clearInterval(timer);
   }, [poseLock]);
-  const say = (id: CsgoLineId, clip?: 'accept' | 'ez' | 'ten' | 'bombpl') => {
-    writeLine(lineText(id, locale));
-    cueCsgoLine(id);
-    if (clip) playClip(clip);
-  };
-
   return (
     <div
       className="container mx-auto px-4 lg:px-8"
@@ -582,8 +584,7 @@ export function CsgoBanner({ toast }: { toast: string }) {
                 onClick={() => {
                   const note = chartMemeNote(meme.id, locale);
                   const text = locale === 'zh' ? meme.zh : meme.en;
-                  writeLine(note ? `${text} ${note}` : text);
-                  setPayoff(meme.id);
+                  writeLine(note ? `${text} ${note}` : text, meme.id);
                   if (meme.id === 'ez') playClip('ez');
                   if (meme.id === 'redraw') {
                     const root = document.documentElement;
@@ -691,8 +692,8 @@ export function CsgoBanner({ toast }: { toast: string }) {
           </button>
         </div>
       )}
-      {payoff ? (
-        <p className="csgo-payoff" data-testid="csgo-payoff" data-meme={payoff}>
+      {line ? (
+        <p className="csgo-payoff" data-testid="csgo-payoff" data-meme={payoff || undefined}>
           {line}
         </p>
       ) : null}

@@ -42,7 +42,7 @@ export interface PointDatum {
 }
 
 /** The stock series key (hardware key, precision and power variant), as the chart groups its lines. */
-export function seriesKeyOf(datum: PointDatum): string | null {
+function seriesKeyOf(datum: PointDatum): string | null {
   if (typeof datum.hwKey !== 'string' || !datum.hwKey) return null;
   return scatterSeriesKey({
     hwKey: datum.hwKey,

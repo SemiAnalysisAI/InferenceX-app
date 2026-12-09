@@ -333,8 +333,9 @@ function shapeFromPoint(point: Element): { shape: PointShape; fill: string } {
   const tag = visible?.tagName.toLowerCase();
   if (tag === 'rect') return { shape: 'square', fill };
   if (tag === 'polygon') {
-    const points = visible?.getAttribute('points') ?? '';
-    return { shape: points.split(' ').length > 4 ? 'diamond' : 'triangle', fill };
+    // Four vertices (eight numbers, comma or space separated) is a diamond, three a triangle.
+    const numbers = visible?.getAttribute('points')?.match(/-?[\d.]+(?:e-?\d+)?/gi)?.length ?? 0;
+    return { shape: numbers >= 8 ? 'diamond' : 'triangle', fill };
   }
   return { shape: 'circle', fill };
 }
