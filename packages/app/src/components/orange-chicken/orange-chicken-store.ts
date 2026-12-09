@@ -298,5 +298,6 @@ export function calmEnabled(): boolean {
 
 export function setCalm(calm: boolean) {
   write('orange-chicken-calm', String(calm));
-  document.documentElement.toggleAttribute('data-oc-still', calm);
+  // The OS reduced-motion setting keeps the page still even with the switch off.
+  document.documentElement.toggleAttribute('data-oc-still', calmEnabled());
 }

@@ -23,6 +23,9 @@ const EXPORT = '[data-testid="export-button"]';
 const OPEN_MENU = "[data-slot='popover-content'], [role='menu'], [role='listbox']";
 const QUICK_OPTION =
   '[data-testid="quick-filters-dialog"] button[aria-pressed][data-testid^="quick-filter-"]';
+/** Vendor and framework quick filters bring Tracey's and Amanda's boards (gta-cast), not a scene. */
+const CAST_QUICK =
+  '[data-testid^="quick-filter-vendor-"], [data-testid^="quick-filter-framework-"]';
 const QUICK_DIALOG = '[data-testid="quick-filters-dialog"]';
 const OWN_TITLE =
   '.gta-cast-wasted, .gta-cast-tag, .gta-cast-rampage, .gta-cast-wanted, .gta-cast-radar, .gta-title-card, .gta-cast-covers, .gta-cast [data-chart-cast], [data-slot="popover-content"]:has([data-testid="export-png-button"])';
@@ -274,6 +277,26 @@ function paint(
   };
 }
 
+/**
+ * The cost metric an option in the y-metric list picks, when the pick changes the metric. Such a
+ * pick brings Amanda's scene here, so the cast leaves its own metric board out for it.
+ */
+export function costMetricPick(target: Element): string | null {
+  const picker = document.querySelector<HTMLElement>(METRIC);
+  const listboxId = picker?.getAttribute('aria-controls');
+  const option = target.closest<HTMLElement>('button[data-select-option][data-value]');
+  const value = option?.dataset.value;
+  const key = value?.replace(/^y_/u, '');
+  const family = key && isMetricKey(key) ? costMetricFamily(key) : null;
+  return value &&
+    family?.startsWith('cost') &&
+    value !== picker?.dataset.value &&
+    listboxId &&
+    document.querySelector(`#${CSS.escape(listboxId)}`)?.contains(option ?? null)
+    ? value
+    : null;
+}
+
 /** Only stock, user-initiated actions queue scenes. A theme mount, hydration or resize does not. */
 export function mountGtaStreetScenes(locale: string) {
   let pending: number | undefined;
@@ -300,26 +323,13 @@ export function mountGtaStreetScenes(locale: string) {
   const onAction = (event: MouseEvent | KeyboardEvent) => {
     if (!(event.target instanceof Element)) return;
     const target = event.target;
-    const picker = document.querySelector<HTMLElement>(METRIC);
-    const currentMetric = picker?.dataset.value;
-    const listboxId = picker?.getAttribute('aria-controls');
-    const option = target.closest<HTMLElement>('button[data-select-option][data-value]');
-    const value = option?.dataset.value;
-    const key = value?.replace(/^y_/u, '');
-    const family = key && isMetricKey(key) ? costMetricFamily(key) : null;
-    const metric =
-      family?.startsWith('cost') &&
-      value !== currentMetric &&
-      listboxId &&
-      document.querySelector(`#${CSS.escape(listboxId)}`)?.contains(option ?? null)
-        ? value
-        : null;
+    const metric = costMetricPick(target);
     if (event instanceof KeyboardEvent && (!metric || !['Enter', ' '].includes(event.key))) return;
     const log = target.closest(LOG);
     const gradient = target.closest(GRADIENT);
     const best = target.closest(BEST);
     const exportMenu = target.closest(EXPORT);
-    const filter = target.closest(QUICK_OPTION);
+    const filter = target.closest(CAST_QUICK) ? null : target.closest(QUICK_OPTION);
     const previous = target.closest(
       'button[aria-label="Previous available date"], button[aria-label="上一个可用日期"]',
     );

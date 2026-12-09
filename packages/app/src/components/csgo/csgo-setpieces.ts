@@ -3,6 +3,7 @@
  * and the AWP scope. All of them are pointer-transparent and live in the cast layer or in one
  * fixed panel. Nothing here writes into the chart itself.
  */
+import { readStockGoals, type StockGoals } from '@/components/effects/chart-goals';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 
 import { type Kid, htmlEl, svgEl } from './csgo-dom';
@@ -11,16 +12,8 @@ import { chipOf, econOf, readPrices } from './csgo-fans';
 import { callName, calm, pushKill, say } from './csgo-feed';
 import { ACE_ICONS, DRAGON_LORE_SRC, RANKS, rankFor, SKILL_CAPSULE_SRC } from './csgo-icons';
 import { type Armor, armorBadge, armorLegend, armorOf } from './csgo-moments';
-import {
-  axisText,
-  frontierRead,
-  groupsOf,
-  lowerBetter,
-  num,
-  plotBox,
-  type Seat,
-  zh,
-} from './csgo-geo';
+import { axisText, dotsOf, num, plotBox, type Seat, seatId, zh } from './csgo-geo';
+import { seriesScores } from './csgo-rank';
 import { type Field, reserve, seatFor } from './csgo-seats';
 
 export type Site = 'A' | 'B' | 'mid';
@@ -50,14 +43,13 @@ interface SiteGeometry {
   bestTop: boolean;
 }
 
+/** Sites need the chart's goals: without them no corner reads best and no site is drawn. */
 function geometry(svg: SVGSVGElement): SiteGeometry | null {
   const box = plotBox(svg);
   if (!box || box.right - box.left < 160 || box.bottom - box.top < 120) return null;
-  return {
-    ...box,
-    bestRight: !lowerBetter(axisText(svg, '.x-axis-label')),
-    bestTop: !lowerBetter(axisText(svg, '.y-axis-label')),
-  };
+  const goals = readStockGoals();
+  if (!goals) return null;
+  return { ...box, bestRight: goals.maximizeX, bestTop: goals.maximizeY };
 }
 
 /** A is the corner where both axes read best. B is the opposite corner. */
@@ -257,72 +249,31 @@ interface Row {
   rank: number;
 }
 
-function beats(a: number, b: number, low: boolean): boolean {
-  return low ? a <= b : a >= b;
+interface Board {
+  rows: Row[];
+  /** Two or more series are plotted and the top row holds every frontier point. */
+  outright: boolean;
 }
 
-function strict(a: number, b: number, low: boolean): boolean {
-  return low ? a < b : a > b;
-}
-
-function scoreRows(seats: Seat[], xLow: boolean, yLow: boolean): Row[] {
-  const dots = seats
-    .map((seat) => ({ seat, x: num(seat.datum?.x), y: num(seat.datum?.y) }))
-    .filter((dot): dot is { seat: Seat; x: number; y: number } => dot.x !== null && dot.y !== null);
-  const dominated = (dot: { x: number; y: number }) =>
-    dots.some(
-      (other) =>
-        other !== dot &&
-        beats(other.x, dot.x, xLow) &&
-        beats(other.y, dot.y, yLow) &&
-        (strict(other.x, dot.x, xLow) || strict(other.y, dot.y, yLow)),
-    );
-  const front = dots.filter((dot) => !dominated(dot));
-  // A dominated point is an assist when a frontier point that beats it is within 10% of it on both axes.
-  const near = (dot: { x: number; y: number }) =>
-    front.some(
-      (f) =>
-        beats(f.x, dot.x, xLow) &&
-        beats(f.y, dot.y, yLow) &&
-        Math.abs(f.x - dot.x) <= Math.abs(f.x) * 0.1 &&
-        Math.abs(f.y - dot.y) <= Math.abs(f.y) * 0.1,
-    );
+/** One row per stock series, the best point first by the chart's goals, at most ten rows. */
+function scoreRows(seats: Seat[], goals: StockGoals): Board {
   const prices = readPrices();
-  const groups = groupsOf(dots.map((dot) => dot.seat));
-  const lookup = new Map(dots.map((dot) => [dot.seat, dot]));
-  const rows: Row[] = [];
-  for (const list of groups.values()) {
-    let best: { x: number; y: number; seat: Seat } | null = null;
-    let kills = 0;
-    let deaths = 0;
-    let assists = 0;
-    for (const seat of list) {
-      const dot = lookup.get(seat);
-      if (!dot) continue;
-      if (dominated(dot)) {
-        deaths += 1;
-        if (near(dot)) assists += 1;
-      } else kills += 1;
-      if (!best || (yLow ? dot.y < best.y : dot.y > best.y)) best = dot;
-    }
-    if (!best) continue;
-    rows.push({
-      name: callName(list[0]!.name),
-      color: list[0]!.color,
-      best: best.y,
-      kills,
-      deaths,
-      assists,
-      ping: num(best.seat.datum?.p99_ttft),
-      armor: armorOf(best.seat),
-      econ: buyCell(econOf(chipOf(list[0]!.hw ?? String(list[0]!.datum?.hw ?? '')), prices)),
-      rank: 1,
-    });
-  }
-  const frontTotal = rows.reduce((sum, row) => sum + row.kills, 0);
-  for (const row of rows) row.rank = rankFor(row.kills, frontTotal);
-  rows.sort((a, b) => (yLow ? a.best - b.best : b.best - a.best));
-  return rows.slice(0, 10);
+  const scores = seriesScores(dotsOf(seats), (dot) => seatId(dot.seat), goals);
+  const frontTotal = scores.reduce((sum, score) => sum + score.kills, 0);
+  const rows = scores.map(({ best, kills, deaths, assists }) => ({
+    name: callName(best.seat.name),
+    color: best.seat.color,
+    best: best.y,
+    kills,
+    deaths,
+    assists,
+    ping: num(best.seat.datum?.p99_ttft),
+    armor: armorOf(best.seat),
+    econ: buyCell(econOf(chipOf(best.seat.series ?? String(best.seat.datum?.hw ?? '')), prices)),
+    rank: rankFor(kills, frontTotal),
+  }));
+  const outright = rows.length > 1 && frontTotal > 0 && rows[0]!.kills === frontTotal;
+  return { rows: rows.slice(0, 10), outright };
 }
 
 /** The series' skill group, cut from Valve's emblem sprite: one cell per group. */
@@ -380,9 +331,6 @@ function aceStrip(row: Row, cn: boolean): HTMLElement | null {
   );
 }
 
-/** The stock tooltip and point panel's own formatter, so a figure here reads as it does there. */
-const compact = (value: number): string => formatHoverValue(value);
-
 let boardTimer = 0;
 
 export function boardOpen(): boolean {
@@ -414,8 +362,8 @@ export function showBoard(svg: SVGSVGElement | null, seats: Seat[], autoHide: bo
   hideBoard();
   const cn = zh();
   const yLabel = svg ? axisText(svg, '.y-axis-label') : '';
-  const xLabel = svg ? axisText(svg, '.x-axis-label') : '';
-  const rows = scoreRows(seats, lowerBetter(xLabel), lowerBetter(yLabel));
+  const goals = readStockGoals();
+  const { rows, outright } = goals ? scoreRows(seats, goals) : { rows: [], outright: false };
   const panel = document.createElement('div');
   panel.className = 'csgo-board';
   panel.dataset.testid = 'csgo-board';
@@ -434,7 +382,8 @@ export function showBoard(svg: SVGSVGElement | null, seats: Seat[], autoHide: bo
       capsuleText,
     ),
   );
-  const outright = svg !== null && rows.length > 1 && frontierRead(svg).outright;
+  // The stock tooltip's own formatter, so a figure here reads as it does there.
+  const compact = (value: number): string => formatHoverValue(value, goals?.yKey);
   const cols = htmlEl(
     'div',
     { class: 'csgo-board-row csgo-board-cols', role: 'row' },
@@ -473,7 +422,13 @@ export function showBoard(svg: SVGSVGElement | null, seats: Seat[], autoHide: bo
           htmlEl(
             'div',
             { class: 'csgo-board-empty' },
-            cn ? '没有可见的点。' : 'No points on the board.',
+            goals
+              ? cn
+                ? '没有可见的点。'
+                : 'No points on the board.'
+              : cn
+                ? '这个图表没有排名方向。'
+                : 'This chart has no ranking direction.',
           ),
         ];
   const foot = htmlEl(

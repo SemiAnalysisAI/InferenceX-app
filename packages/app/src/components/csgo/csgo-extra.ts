@@ -4,24 +4,25 @@
  * prints numbers recomputed from the points drawn now and draws only inside the plot. Nothing here
  * takes the pointer.
  */
+import { bestByY, readStockGoals } from '@/components/effects/chart-goals';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 
 import { playClip } from './csgo-audio';
 import { callName, pushKill } from './csgo-feed';
 import { htmlEl } from './csgo-dom';
-import { splitFront } from './csgo-fans';
-import { caption, clearMoments, displayName, stand } from './csgo-moments';
+import { caption, clearMoments, stand } from './csgo-moments';
 import {
   axisText,
   chartState,
+  dotsOf,
   labelsOf,
-  lowerBetter,
-  num,
   plotBox,
   type Seat,
+  seatId,
   shownBox,
   zh,
 } from './csgo-geo';
+import { splitFront } from './csgo-rank';
 
 const STAR = '/decorative/csgo/mvp-star.svg';
 const C4_ICON = '/decorative/csgo/c4-planted.svg';
@@ -108,11 +109,6 @@ export function bumpStatTrak(series: string): number {
   return next;
 }
 
-export function statTrakOf(seat: Seat): string {
-  const hw = (seat.datum as { hwKey?: unknown } | undefined)?.hwKey;
-  return typeof hw === 'string' && hw ? hw : (seat.hw ?? seat.name);
-}
-
 export function resetStatTrak() {
   pins.clear();
 }
@@ -126,8 +122,9 @@ export interface Mvp {
 }
 
 /**
- * The round's MVP is the series leader on the y axis among the points plotted now. The star is the
- * Valve MVP star, painted above that point; the caption prints the point's own y value.
+ * The round's MVP is the series leader on the y axis among the points plotted now, by the stock
+ * chart's goals. The star is the Valve MVP star, painted above that point. The caption prints the
+ * point's own y value. Nothing is drawn when the chart's goals are unknown.
  */
 export function mvpStar(
   layer: HTMLElement,
@@ -135,17 +132,11 @@ export function mvpStar(
   svg: SVGSVGElement,
   seats: Seat[],
 ): Mvp | null {
-  const low = lowerBetter(axisText(svg, '.y-axis-label'));
-  let lead: Seat | null = null;
-  let value: number | null = null;
-  for (const seat of seats) {
-    const y = seat.fake ? null : num(seat.datum?.y);
-    if (y !== null && (value === null || (low ? y < value : y > value))) {
-      lead = seat;
-      value = y;
-    }
-  }
-  if (!lead || value === null) return null;
+  const goals = readStockGoals();
+  const best = goals ? bestByY(dotsOf(seats), goals) : undefined;
+  if (!best) return null;
+  const lead = best.seat;
+  const value = best.y;
   // A play still on the chart keeps it; the star would wipe it.
   if (Date.now() < chartState.holdUntil) return null;
   clearMoments(layer);
@@ -183,7 +174,7 @@ export function mvpStar(
   wrap.style.left = `${Math.round(lead.clientX - box.left - cardW / 2)}px`;
   wrap.style.top = `${Math.round(lead.clientY - box.top - cardH - 14)}px`;
   keep(svg, host, wrap);
-  const name = displayName(lead);
+  const name = lead.name;
   const tag = caption(
     layer,
     host,
@@ -506,16 +497,15 @@ let clutchKey = '';
  */
 export function clutchOf(
   seats: Seat[],
-  svg: SVGSVGElement,
 ): { seat: Seat; others: number; held: number; key: string; line: Seat[] } | null {
-  const real = seats.filter((seat) => !seat.fake);
-  const series = new Set(real.map(statTrakOf));
+  const goals = readStockGoals();
+  if (!goals) return null;
+  const dots = dotsOf(seats);
+  const series = new Set(dots.map((dot) => seatId(dot.seat)));
   if (series.size < 2) return null;
-  const xLow = lowerBetter(axisText(svg, '.x-axis-label'));
-  const yLow = lowerBetter(axisText(svg, '.y-axis-label'));
-  const { front } = splitFront(real, xLow, yLow);
+  const { front } = splitFront(dots, goals);
   if (front.length < 3) return null;
-  const owners = new Set(front.map((dot) => statTrakOf(dot.seat)));
+  const owners = new Set(front.map((dot) => seatId(dot.seat)));
   if (owners.size !== 1) return null;
   const line = front.map((dot) => dot.seat).toSorted((a, b) => a.clientX - b.clientX);
   const mid = line[Math.floor(line.length / 2)]!;
@@ -529,7 +519,7 @@ export function clutchBadge(
   svg: SVGSVGElement,
   seats: Seat[],
 ): boolean {
-  const found = clutchOf(seats, svg);
+  const found = clutchOf(seats);
   if (!found) {
     clutchKey = '';
     return false;
@@ -537,7 +527,7 @@ export function clutchBadge(
   if (found.key === clutchKey) return false;
   clutchKey = found.key;
   clearMoments(layer);
-  const name = displayName(found.seat);
+  const name = found.seat.name;
   const box = host.getBoundingClientRect();
   // The five (or more) frontier points are ringed; the last CT and the last T stand at the two ends of the line, leaning at each other.
   const made: HTMLElement[] = [];

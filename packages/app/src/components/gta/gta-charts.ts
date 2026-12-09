@@ -66,12 +66,7 @@ const SELECT_RIM = 2.2;
 const SELECT_ALLOWANCE = 4;
 const SWEEP_CLASS_LINE = 'gta-sweep-line';
 const STAMP_CLASS = 'gta-export-stamp';
-/** `?gta_hold=sweep` plays the radar sweep five times slower, for a still of it. */
-const SWEEP_MS =
-  typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('gta_hold') === 'sweep'
-    ? 4500
-    : 900;
+const SWEEP_MS = 900;
 const POP_MS = 240;
 const DETAIL_LIMIT = 1800;
 
@@ -1135,7 +1130,7 @@ function globalFrontier(stage = trainStage()): {
       return `${local.x.toFixed(1)} ${local.y.toFixed(1)}`;
     })
     .join('L')}`;
-  const series = frontier.series.map(seriesName).filter(Boolean);
+  const series = frontier.series.map((key) => seriesName(key));
   return {
     d,
     layer,

@@ -1604,8 +1604,7 @@ html:not(.excalidraw)
     .chart-root [data-slot='skeleton'],
     figure[data-testid='chart-figure'] [data-slot='skeleton'],
     figure[data-testid='calculator-figure'] [data-slot='skeleton'],
-    [data-slot='card'] > [data-slot='skeleton'][class*='600px'],
-    .excalidraw-chart-loading-preview
+    [data-slot='card'] > [data-slot='skeleton'][class*='600px']
   ) {
   border: 1px dashed var(--primary);
   border-radius: 11px 5px 8px 4px / 5px 9px 5px 9px;
@@ -1618,16 +1617,6 @@ html:not(.excalidraw)
         transparent 1px
       )
       0 0 / 15px 15px var(--card);
-}
-
-.excalidraw .excalidraw-chart-loading-preview {
-  display: grid;
-  place-items: center;
-  min-height: 285px;
-  margin-block: 0.5rem;
-  padding-block-start: 112px;
-  color: var(--foreground);
-  font-family: var(--excalidraw-font);
 }
 
 .excalidraw :is(.excalidraw-chart-despair, .excalidraw-chart-box-joke) {
@@ -4632,4 +4621,112 @@ html[data-inferencex-embed] [data-testid='excalidraw-theme-banner'] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* Plate geometry for the stub's loading shell and the banner's first layout. These apply only
+   once this stylesheet has loaded with the theme, so nothing is reserved before the theme runs. */
+.excalidraw {
+  --excalidraw-plate-pad: 1rem;
+  --excalidraw-plate-h: 260px;
+  --excalidraw-dock-h: 378px;
+  --excalidraw-board-slot-h: 232px;
+  --excalidraw-plate-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 360' fill='none'%3E%3Crect x='14' y='12' width='216' height='46' rx='10' fill='%23f1f0ff' stroke='%236965db' stroke-width='2'/%3E%3Cpath d='M30 44c54-3 122-2 182-1' stroke='%236965db' stroke-width='2' stroke-linecap='round'/%3E%3Crect x='248' y='18' width='120' height='32' rx='8' fill='%23ffffff' stroke='%23d6d6d6' stroke-width='1.5'/%3E%3Crect x='378' y='18' width='120' height='32' rx='8' fill='%23ffffff' stroke='%23d6d6d6' stroke-width='1.5'/%3E%3Crect x='508' y='18' width='120' height='32' rx='8' fill='%23ffffff' stroke='%23d6d6d6' stroke-width='1.5'/%3E%3Crect x='14' y='72' width='932' height='54' rx='10' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5' stroke-dasharray='6 5'/%3E%3Crect x='14' y='142' width='932' height='198' rx='16' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='92' y='198' width='176' height='74' rx='12' fill='%23f1f0ff' stroke='%236965db' stroke-width='2'/%3E%3Cpath d='M278 235h98m-14-10 16 10-16 10' stroke='%231e1e1e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='390' y='198' width='180' height='74' rx='12' fill='%23e0dfff' stroke='%236965db' stroke-width='2'/%3E%3Cpath d='M582 235h98m-14-10 16 10-16 10' stroke='%231e1e1e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='694' y='198' width='176' height='74' rx='12' fill='%23f1f0ff' stroke='%231971c2' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+.excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+  --excalidraw-plate-h: 234px;
+}
+
+.excalidraw body:has(main > div > [data-testid='inference-page-heading']) {
+  --excalidraw-plate-h: 99px;
+}
+
+@media (min-width: 1024px) {
+  .excalidraw {
+    --excalidraw-plate-pad: 2rem;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .excalidraw {
+    --excalidraw-plate-h: 324px;
+    --excalidraw-board-slot-h: 248px;
+  }
+  .excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+    --excalidraw-plate-h: 268px;
+  }
+  .excalidraw body:has(main > div > [data-testid='inference-page-heading']) {
+    --excalidraw-plate-h: 118px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .excalidraw {
+    --excalidraw-dock-h: 388px;
+  }
+}
+
+@media (max-width: 639px) {
+  .excalidraw {
+    --excalidraw-plate-h: 660px;
+    --excalidraw-board-slot-h: 560px;
+    --excalidraw-plate-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 1040' fill='none'%3E%3Crect x='10' y='10' width='188' height='44' rx='10' fill='%23f1f0ff' stroke='%236965db' stroke-width='2'/%3E%3Cpath d='M24 41c44-3 102-2 158-1' stroke='%236965db' stroke-width='2' stroke-linecap='round'/%3E%3Crect x='208' y='14' width='66' height='34' rx='8' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='282' y='14' width='68' height='34' rx='8' fill='%23e0dfff' stroke='%236965db' stroke-width='1.5'/%3E%3Crect x='10' y='66' width='340' height='54' rx='10' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5' stroke-dasharray='6 5'/%3E%3Cpath d='M24 86h196M24 104h138' stroke='%235c5c5c' stroke-width='2' stroke-linecap='round'/%3E%3Crect x='10' y='132' width='340' height='196' rx='14' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.6'/%3E%3Crect x='24' y='148' width='146' height='64' rx='10' fill='%23f1f0ff' stroke='%236965db' stroke-width='2'/%3E%3Cpath d='M176 180h24m-7-6 9 6-9 6' stroke='%231e1e1e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='206' y='148' width='130' height='64' rx='10' fill='%23e0dfff' stroke='%236965db' stroke-width='2'/%3E%3Cpath d='M270 216v22m-6-7 6 8 6-8' stroke='%231e1e1e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='24' y='244' width='312' height='68' rx='10' fill='%23fff9db' stroke='%2393620e' stroke-width='1.6'/%3E%3Cpath d='M42 272h186M42 292h124' stroke='%2393620e' stroke-width='2' stroke-linecap='round'/%3E%3Crect x='10' y='342' width='340' height='136' rx='14' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='24' y='358' width='96' height='28' rx='8' fill='%23f1f0ff' stroke='%236965db' stroke-width='1.5'/%3E%3Crect x='128' y='358' width='98' height='28' rx='8' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='234' y='358' width='102' height='28' rx='8' fill='%23e0dfff' stroke='%236965db' stroke-width='1.5'/%3E%3Crect x='24' y='396' width='104' height='28' rx='8' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='136' y='396' width='96' height='28' rx='8' fill='%23fff9db' stroke='%2393620e' stroke-width='1.5'/%3E%3Crect x='240' y='396' width='96' height='28' rx='8' fill='%23f1f0ff' stroke='%231971c2' stroke-width='1.5'/%3E%3Cpath d='M26 446c72-12 184 10 306-6' stroke='%236965db' stroke-width='2' stroke-dasharray='5 5' stroke-linecap='round'/%3E%3Crect x='10' y='494' width='340' height='148' rx='14' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='26' y='512' width='144' height='110' rx='10' fill='%23f1f0ff' stroke='%236965db' stroke-width='1.8'/%3E%3Crect x='188' y='512' width='146' height='110' rx='10' fill='%23fff9db' stroke='%2393620e' stroke-width='1.8'/%3E%3Cpath d='M172 566h14' stroke='%231e1e1e' stroke-width='2' stroke-linecap='round'/%3E%3Crect x='10' y='658' width='340' height='152' rx='14' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5' stroke-dasharray='7 5'/%3E%3Cpath d='M32 782C98 756 154 708 228 692c38-8 68-10 98-12' stroke='%236965db' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='96' cy='754' r='5' fill='%236965db'/%3E%3Ccircle cx='178' cy='712' r='6' fill='%23ffffff' stroke='%236965db' stroke-width='2.2'/%3E%3Ccircle cx='268' cy='688' r='5' fill='%231971c2'/%3E%3Crect x='10' y='826' width='340' height='138' rx='14' fill='%23f1f0ff' stroke='%236965db' stroke-width='1.6'/%3E%3Crect x='26' y='846' width='92' height='54' rx='9' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='134' y='846' width='92' height='54' rx='9' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Crect x='242' y='846' width='92' height='54' rx='9' fill='%23ffffff' stroke='%231e1e1e' stroke-width='1.5'/%3E%3Cpath d='M36 926h284' stroke='%236965db' stroke-width='2' stroke-dasharray='4 6' stroke-linecap='round'/%3E%3Crect x='10' y='976' width='340' height='52' rx='12' fill='%23fff9db' stroke='%2393620e' stroke-width='1.5' stroke-dasharray='5 4'/%3E%3Cpath d='M28 996h194M28 1012h132' stroke='%2393620e' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+    --excalidraw-plate-h: 134px;
+  }
+  .excalidraw body:has(main > div > [data-testid='inference-page-heading']) {
+    --excalidraw-plate-h: 150px;
+  }
+}
+
+@media (max-width: 414px) {
+  .excalidraw {
+    --excalidraw-plate-h: 642px;
+  }
+}
+
+@media (max-width: 374px) {
+  .excalidraw body:has(main > div > [data-analytics-placement='landing_hero']) {
+    --excalidraw-plate-h: 138px;
+  }
+}
+
+/* The stub's loading shell is a dot-grid plate with a three-box sketch, shown only while the
+   theme root chunk loads. It unmounts with the stub, so it cannot outlive a failed load. */
+.excalidraw .excalidraw-suspense-shell {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 80rem;
+  height: var(--excalidraw-plate-h);
+  min-height: var(--excalidraw-plate-h);
+  margin-inline: auto;
+  box-sizing: border-box;
+  border-bottom: 1px dashed var(--border-alt);
+  background-image:
+    var(--excalidraw-plate-svg),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--primary) 26%, transparent) 1.3px,
+      transparent 1.45px
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--card) 92%, var(--muted)) 0%,
+      color-mix(in srgb, var(--card) 86%, transparent) 100%
+    );
+  background-origin: content-box;
+  background-clip: content-box;
+  background-repeat: no-repeat, repeat, no-repeat;
+  background-position:
+    top center,
+    0 0,
+    top center;
+  background-size:
+    100% auto,
+    16px 16px,
+    100% 100%;
+  padding: 4px var(--excalidraw-plate-pad) 7px;
+  pointer-events: none;
 }

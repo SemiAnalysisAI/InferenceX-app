@@ -109,7 +109,8 @@ function Banner({ compact, trigger }: { compact: boolean; trigger: (id: SecretId
     return () => window.removeEventListener('oc-chit', stamp);
   }, [bannerPath]);
   useEffect(() => {
-    const chartKitchen = compact && /\/infx\/inference\/?$/.test(bannerPath ?? '');
+    // The inference chart, with or without a model in the path.
+    const chartKitchen = compact && /\/infx\/inference(?:\/[^/]+)?\/?$/.test(bannerPath ?? '');
     if (!chartKitchen && (compact || !phone)) return;
     let host: HTMLDivElement | undefined;
     let wrapper: HTMLElement | null = null;
@@ -505,6 +506,11 @@ export default function OrangeChickenTheme() {
       locale: () => locale,
       say,
       moment: (name) => (name === 'bell' ? playBellMoment(locale) : playSoldOutMoment(locale)),
+      leader: (name) =>
+        emitLine('better', {
+          en: CHART_EVENTS.leader.en.replaceAll('{name}', () => name),
+          zh: CHART_EVENTS.leader.zh.replaceAll('{name}', () => name),
+        }),
     });
     const unmountCharts = mountChickenCharts({
       orderLabel: (n) => `${locale === 'zh' ? '订单' : 'ORDER'} ${n}`,
@@ -517,11 +523,6 @@ export default function OrangeChickenTheme() {
         emitLine('fortune', CHART_EVENTS.export);
         cast.exported();
       },
-      onLeader: ({ name }) =>
-        emitLine('better', {
-          en: CHART_EVENTS.leader.en.replaceAll('{name}', () => name),
-          zh: CHART_EVENTS.leader.zh.replaceAll('{name}', () => name),
-        }),
     });
     return () => {
       unmountCharts();

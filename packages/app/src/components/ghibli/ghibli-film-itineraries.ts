@@ -1,3 +1,6 @@
+import type { StockGoals } from '@/components/effects/chart-goals';
+import { frontierRuns } from './ghibli-goals';
+
 export const itineraries = {
   lookout: ['Sophie looks over the city', '苏菲俯瞰城镇', 'sophie-lookout', 'sophie-lookout'],
   catch: [
@@ -107,6 +110,10 @@ export function filmItinerary<P extends ItineraryPoint>(
   xUnit: string,
   removed: number,
   fmt: (value: number, field?: 'x' | 'y' | 'conc' | 'plain' | 'count') => string,
+  /** The stock chart's directions. Null skips the frontier caption. */
+  goals: StockGoals | null,
+  /** The y metric's config key. */
+  yKey: string | undefined,
 ): { stops: P[]; caption: string; tag: string } | null {
   const count = (value: number) => fmt(value, 'count');
   if (
@@ -278,24 +285,16 @@ export function filmItinerary<P extends ItineraryPoint>(
     };
   }
   if (k === 'caravan') {
-    const front = a
-      .filter(
-        (p) =>
-          !a.some(
-            (q) =>
-              q.datum.x >= p.datum.x &&
-              q.datum.y >= p.datum.y &&
-              (q.datum.x > p.datum.x || q.datum.y > p.datum.y),
-          ),
-      )
-      .sort((p, q) => p.datum.x - q.datum.x);
+    if (!goals) return null;
+    const front = frontierRuns(a, goals);
+    if (front.length === 0) return null;
     return {
       stops: front,
       tag: `${count(a.length)} ${zh ? '位乘客' : 'aboard'}`,
-      caption: `${zh ? '城堡载着' : 'The castle carries'} ${count(a.length)} ${zh ? '个实测点' : 'measured runs'} · ${count(front.length)} ${zh ? '个前沿站' : 'frontier stops'} · ${axis}: ${fmt((front.at(-1) ?? a[0]).datum.y)} ${unit}`,
+      caption: `${zh ? '城堡载着' : 'The castle carries'} ${count(a.length)} ${zh ? '个实测点' : 'measured runs'} · ${count(front.length)} ${zh ? '个帕累托前沿站' : 'Pareto frontier stops'} · ${axis}: ${fmt((front.at(-1) ?? front[0]).datum.y)} ${unit}`,
     };
   }
-  const tokensPerDollar = /tok.*[$¥￥]|[$¥￥].*tok|令牌.*[美元元]/iu.test(unit);
+  const tokensPerDollar = /^y_(?:input|output)?tokensPer(?:Dollar|Rmb)/i.test(yKey ?? '');
   if ((k === 'ham' || k === 'banquet') && !tokensPerDollar) return null;
   const q = a.reduce((p, v) =>
       (k === 'banquet' ? p.datum.y < v.datum.y : p.datum.y > v.datum.y) ? p : v,

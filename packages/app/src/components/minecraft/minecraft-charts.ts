@@ -33,7 +33,7 @@ import {
   POINT_HOVER_EXTENT,
   type PointShape,
 } from '@/components/effects/canvas-point-paint';
-import { decodePropArt, markPropArt } from './minecraft-art-paint';
+import { type VendorFace, vendorFace } from './minecraft-ranking';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const POINT_SELECTOR = '.dot-group, .unofficial-overlay-pt';
@@ -45,9 +45,7 @@ const TEXTURE_CLASS = 'mc-bar-texture';
 const BEVEL_CLASS = 'mc-bar-bevel';
 const DEFS_CLASS = 'mc-defs';
 const CREEPER_CLASS = 'mc-creeper';
-const CREEPER_FACE_SRC = '/decorative/minecraft/site/creeper-face.png';
 const CREEPER_FUSE_MS = 1500;
-const CREEPER_AFTERIMAGE_MS = 400;
 const MINING_CLASS = 'mc-mining';
 const EXPORT_SELECTOR = "[id$='-export']";
 const CARD_SELECTOR = "main [data-slot='card']";
@@ -248,11 +246,16 @@ const blockItem = (kind: PointShape): ItemPaths => ({
 });
 
 /**
- * Round points also say which vendor family a series belongs to, read from the series colour
- * the chart already uses: red series (AMD) are TNT, green series (NVIDIA) are creeper faces,
- * every other colour keeps the ore block. Other shapes keep their own face.
+ * Round points also say which vendor a series belongs to, read from the hardware key of the runs
+ * themselves. AMD series are TNT, NVIDIA series are creeper faces, and every other vendor keeps
+ * the ore block. Other shapes keep their own face.
  */
 type ItemKind = PointShape | 'tnt' | 'creeper';
+/** The run's hardware key from the layer's data attributes or the bound datum. */
+function hwKeyOf(datum: unknown, attribute: string | null | undefined): unknown {
+  if (attribute) return attribute;
+  return typeof datum === 'object' && datum !== null && 'hwKey' in datum ? datum.hwKey : undefined;
+}
 interface CanvasItem {
   outline: Path2D;
   shine: Path2D;
@@ -338,37 +341,6 @@ const ITEMS: Record<ItemKind, ItemPaths> = {
   },
 };
 
-/** Hue family of a CSS colour string as the canvas or computed style reports it. */
-const familyCache = new Map<string, 'tnt' | 'creeper' | null>();
-function familyOf(color: unknown): 'tnt' | 'creeper' | null {
-  if (typeof color !== 'string') return null;
-  const cached = familyCache.get(color);
-  if (cached !== undefined) return cached;
-  const hex = /^#(?<r>[0-9a-f]{2})(?<g>[0-9a-f]{2})(?<b>[0-9a-f]{2})/i.exec(color)?.groups;
-  const rgb = /^rgba?\(\s*(?<r>\d+)[\s,]+(?<g>\d+)[\s,]+(?<b>\d+)/i.exec(color)?.groups;
-  const parts = hex
-    ? [hex.r, hex.g, hex.b].map((part) => Number.parseInt(part, 16))
-    : rgb
-      ? [rgb.r, rgb.g, rgb.b].map(Number)
-      : null;
-  if (!parts) {
-    familyCache.set(color, null);
-    return null;
-  }
-  const [r, g, b] = parts;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  let family: 'tnt' | 'creeper' | null = null;
-  if (max - min > 40) {
-    if (max === r && g < r * 0.75 && b < r * 0.75) family = 'tnt';
-    else if (max === g && r < g * 0.9 && b < g * 0.9) family = 'creeper';
-  }
-  familyCache.set(color, family);
-  return family;
-}
-const itemKind = (shape: PointShape, color: unknown): ItemKind =>
-  shape === 'circle' ? (familyOf(color) ?? 'circle') : shape;
-
 export interface MinecraftChartCallbacks {
   /** A chart started placing its points. */
   onPlace?: (svg: SVGSVGElement) => void;
@@ -380,7 +352,6 @@ export interface MinecraftChartCallbacks {
   onCreeperHiss?: () => void;
   /** `count` is how many items the creeper's chart painted in its last frame. */
   onCreeperPop?: (count: number) => void;
-  creeperPaintCaption?: () => boolean;
   /** A hovered or pinned item was painted with a franchise face. */
   onHoverFace?: (face: 'creeper' | 'tnt') => void;
   /** Words on the export stamp. */
@@ -401,6 +372,11 @@ interface Overlay {
   frameActive: boolean;
   pixel: number;
   stills: Map<string, ItemStill>;
+  /** Vendor face per series colour as the canvas reports it, learned from the layer's runs. */
+  faces: Map<string, VendorFace | null>;
+  /** Colours painted before their vendor was learned. */
+  facesMissing: Set<string>;
+  facesFrame: number;
 }
 
 function isActive(): boolean {
@@ -476,6 +452,46 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
       paths.set(kind, item);
     }
     return item;
+  };
+
+  // Canvas fills only report a colour, so learn each colour's vendor from the layer's own runs.
+  // A colour gets a vendor face only when every run drawn in it shares that vendor. Learning runs
+  // in a frame of its own, never inside the chart's paint callback.
+  let normalizer: CanvasRenderingContext2D | null | undefined;
+  const learnFaces = (overlay: Overlay) => {
+    overlay.facesFrame = 0;
+    if (disposed || !overlays.has(overlay.layer)) return;
+    normalizer ??= document.createElement('canvas').getContext('2d');
+    const faces = new Map<string, VendorFace | null>();
+    let style: CSSStyleDeclaration | undefined;
+    for (const point of overlay.layer.scatterPoints?.() ?? []) {
+      let color = point.color.trim();
+      const variable = /^var\((?<name>--[^,)]+)(?:,\s*(?<fallback>[^)]+))?\)$/u.exec(color)?.groups;
+      if (variable) {
+        style ??= getComputedStyle(overlay.surface ?? overlay.layer);
+        color = style.getPropertyValue(variable.name).trim() || variable.fallback || color;
+      }
+      if (normalizer) {
+        normalizer.fillStyle = '#000';
+        normalizer.fillStyle = color;
+        color = String(normalizer.fillStyle);
+      }
+      const face = vendorFace(hwKeyOf(point.datum, point.attrs['data-hw-key']));
+      faces.set(color, faces.has(color) && faces.get(color) !== face ? null : face);
+    }
+    const learned = [...overlay.facesMissing].some((color) => faces.get(color));
+    for (const color of overlay.facesMissing) if (!faces.has(color)) faces.set(color, null);
+    overlay.facesMissing.clear();
+    overlay.faces = faces;
+    if (learned) redraw(overlay);
+  };
+  const faceFor = (overlay: Overlay, color: unknown): VendorFace | null => {
+    if (typeof color !== 'string') return null;
+    const face = overlay.faces.get(color);
+    if (face !== undefined) return face;
+    overlay.facesMissing.add(color);
+    overlay.facesFrame ||= requestAnimationFrame(() => learnFaces(overlay));
+    return null;
   };
   const crackPath = new Path2D(CRACK_CELLS.map(([x, y]) => `M${x - 4} ${y - 4}h1v1h-1Z`).join(''));
   const selectPath = new Path2D(SELECT_PATH);
@@ -623,7 +639,7 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
       kinds.set(path, kind);
     }
     const color = context.fillStyle;
-    const family = itemKind(kind, color);
+    const family = kind === 'circle' ? (faceFor(overlay, color) ?? 'circle') : kind;
     const item = pathsOf(family);
     const hovered = extent >= POINT_HOVER_EXTENT[kind];
     // The hovered item stays within the stock hover size plus 4 px, brackets included.
@@ -717,6 +733,8 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
   };
   const startPlacing = (overlay: Overlay) => {
     overlay.subject = subjectOf(overlay.svg);
+    // New data can move a colour to another vendor's series. Learn the colours again.
+    overlay.faces.clear();
     const { host } = overlay;
     if (reducedMotion()) {
       stopMining(host);
@@ -769,6 +787,9 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
       frameActive: false,
       pixel: PIXEL,
       stills: new Map(),
+      faces: new Map(),
+      facesMissing: new Set(),
+      facesFrame: 0,
     };
     overlays.set(layer, overlay);
     startPlacing(overlay);
@@ -776,6 +797,7 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
 
   const removeOverlay = (overlay: Overlay) => {
     unhook(overlay);
+    cancelAnimationFrame(overlay.facesFrame);
     for (const { image } of overlay.stills.values()) image.close();
     overlay.stills.clear();
     stopMining(overlay.host);
@@ -799,7 +821,12 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
     if (existing) removeMarker(point);
     const kind = (shape?.dataset.shapeKey as PointShape | undefined) ?? 'circle';
     const fill = shape ? getComputedStyle(shape).fill : '';
-    const item = ITEMS[itemKind(ITEMS[kind] ? kind : 'circle', fill)];
+    const shapeKind = ITEMS[kind] ? kind : 'circle';
+    const face =
+      shapeKind === 'circle'
+        ? vendorFace(hwKeyOf('__data__' in point ? point.__data__ : undefined, point.dataset.hwKey))
+        : null;
+    const item = ITEMS[face ?? shapeKind];
     const marker = document.createElementNS(SVG_NS, 'g');
     marker.setAttribute('class', MARKER_CLASS);
     marker.setAttribute('aria-hidden', 'true');
@@ -1117,7 +1144,6 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
   // ------------------------------------------------------------ creeper
   let creeper: HTMLButtonElement | null = null;
   let creeperCard: HTMLElement | null = null;
-  let creeperFaceReady: Promise<void> | undefined;
   const creeperTimers = new Set<number>();
   const dropCreeper = () => {
     creeper?.remove();
@@ -1146,51 +1172,10 @@ export function mountMinecraftCharts(callbacks: MinecraftChartCallbacks = {}): (
     button.dataset.mcSilent = '';
     button.setAttribute('aria-label', callbacks.creeperLabel?.() ?? 'Creeper');
     button.innerHTML = `<span class="mc-creeper-face" aria-hidden="true"></span>`;
-    const face = button.firstElementChild as HTMLElement;
-    // Decode the displayed CSS texture as soon as the card is ready, not on
-    // the first fuse frame. A failed decode is never evidence of visible art.
-    if (!creeperFaceReady) {
-      const ready = decodePropArt(CREEPER_FACE_SRC);
-      creeperFaceReady = ready;
-      void ready.catch(() => {
-        if (creeperFaceReady === ready) creeperFaceReady = undefined;
-      });
-    }
     button.addEventListener('click', () => {
       if (button.dataset.state) return;
-      const motion = !reducedMotion();
-      const fuseMs = motion ? CREEPER_FUSE_MS : 200;
+      const fuseMs = reducedMotion() ? 200 : CREEPER_FUSE_MS;
       button.dataset.state = 'hiss';
-      markPropArt(
-        face,
-        'card-creeper-fuse',
-        creeperFaceReady ?? CREEPER_FACE_SRC,
-        () => {
-          const blasts = document.querySelectorAll('.mc-boom');
-          if (blasts.length > 0) {
-            const bounds = face.getBoundingClientRect();
-            // The blast sits above the face. Conservatively restart the
-            // continuous paint proof for any overlapping, non-clear frame.
-            for (const blast of blasts) {
-              const box = blast.getBoundingClientRect();
-              const style = getComputedStyle(blast);
-              if (
-                box.left < bounds.right &&
-                box.right > bounds.left &&
-                box.top < bounds.bottom &&
-                box.bottom > bounds.top &&
-                style.visibility === 'visible' &&
-                Number(style.opacity) > 0
-              )
-                return null;
-            }
-          }
-          return { l: 0, r: innerWidth, t: 0, b: innerHeight };
-        },
-        fuseMs + (motion ? CREEPER_AFTERIMAGE_MS : 0),
-        () => button.dataset.state === 'hiss' || (motion && button.dataset.state === 'pop'),
-        { chart: true, caption: callbacks.creeperPaintCaption },
-      );
       callbacks.onCreeperHiss?.();
       const pop = window.setTimeout(() => {
         creeperTimers.delete(pop);

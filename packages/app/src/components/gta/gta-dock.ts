@@ -1,10 +1,10 @@
 /**
- * The dock under a scatter chart. Its room is kept by the theme's CSS from the first paint,
+ * The dock under a scatter chart. Its room is kept by the theme's CSS,
  * so nothing on the page moves when it fills, and the titles, the subtitled lines and the
  * feed can be seated in it without covering any chart text.
  *
  * - Downtown Cab Co.: the visitor sets the meter to an interactivity; each series on the chart
- *   quotes its nearest measured run within the shown tolerance (x, tokens per dollar, rank),
+ *   quotes its nearest measured run within the shown tolerance (x, y and, by the stock goals, rank),
  *   or "no fare". The fare line is drawn under the chart's points. Dispatch squelch.
  * - Los Customs dyno: a second pinned run of the same model, precision and scenario goes on
  *   the rollers beside the first: both runs' readings and the percentage differences, or why
@@ -15,10 +15,19 @@
  * Every number is the datum the chart drew the point from, the same the chart's tooltip
  * reads; all of it is re-read when the chart redraws (legend, zoom, model or metric).
  */
-import { playGtaSfx } from './gta-audio';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { formatHoverValue as fmt } from '@/components/inference/utils/tooltipUtils';
 import { plotBounds } from '@/lib/d3-chart/plot-bounds';
 
-import { seriesName, visiblePoints, type FrontierPoint } from './gta-frontier';
+import { playGtaSfx } from './gta-audio';
+import {
+  precisionName,
+  runName,
+  seriesName,
+  visiblePoints,
+  type FrontierPoint,
+} from './gta-frontier';
+import { pct, rankRows } from './gta-goals';
 import type { GtaStrings } from './gta-strings';
 
 type Datum = Record<string, unknown>;
@@ -49,22 +58,6 @@ function fill(template: string, values: Record<string, string | number>): string
 
 const num = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
-
-/** Three significant figures, with k / M, as the chart's own labels read. */
-export function fmt(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1e9) return `${(value / 1e9).toPrecision(3)}B`;
-  if (abs >= 1e6) return `${(value / 1e6).toPrecision(3)}M`;
-  if (abs >= 1e3) return `${(value / 1e3).toPrecision(3)}k`;
-  if (abs >= 100) return value.toFixed(0);
-  return value.toPrecision(3);
-}
-
-export const pct = (from: number, to: number): string => {
-  if (from === 0) return '–';
-  const change = ((to - from) / Math.abs(from)) * 100;
-  return `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`;
-};
 
 /** The chart's axis titles: the stock axis-title elements' own text, never a guess by position. */
 export function axisTitles(svg: SVGSVGElement): { x: string; y: string } {
@@ -110,7 +103,7 @@ export class GtaDock {
   /** Where the dock stands. Beside a wide legend it is right under the chart. Where the row
    * stacks, it is under the whole row, after the stock point panel, so a tapped point's panel
    * opens where it opens without the theme and the page does not scroll away from the point.
-   * Its room is kept by the theme block in globals.css either way, from the first paint. */
+   * Its room is kept by the layout rules in gta-theme.css either way. */
   private readonly home = () => {
     const row = this.host.closest("[data-testid='scatter-graph'] > div");
     const at = this.stacked.matches && row instanceof HTMLElement ? row : this.host;
@@ -233,30 +226,44 @@ export class GtaDock {
     const bySeries = new Map<string, FrontierPoint[]>();
     for (const point of this.points)
       bySeries.set(point.key, [...(bySeries.get(point.key) ?? []), point]);
-    const rows: { key: string; color: string; run: Datum | null }[] = [];
+    const rows: {
+      key: string;
+      color: string;
+      datum: Datum;
+      run: { x: number; y: number } | null;
+    }[] = [];
     for (const [key, group] of bySeries) {
-      let best: FrontierPoint | null = null;
+      let best: { x: number; y: number; datum: Datum } | null = null;
       for (const point of group) {
-        const gap = Math.abs(((point.datum as Datum).x as number) - target);
-        if (gap > tol) continue;
-        if (!best || gap < Math.abs(((best.datum as Datum).x as number) - target)) best = point;
+        const datum = point.datum as Datum;
+        const x = num(datum.x);
+        const y = num(datum.y);
+        if (x === null || y === null || Math.abs(x - target) > tol) continue;
+        if (!best || Math.abs(x - target) < Math.abs(best.x - target)) best = { x, y, datum };
       }
-      rows.push({ key, color: group[0].color, run: best ? (best.datum as Datum) : null });
+      rows.push({
+        key,
+        color: group[0].color,
+        datum: best?.datum ?? (group[0].datum as Datum),
+        run: best,
+      });
     }
-    // Higher on the chart is better; a series without a run that near comes last.
-    rows.sort((a, b) => ((b.run?.y as number) ?? -Infinity) - ((a.run?.y as number) ?? -Infinity));
-    let rank = 0;
-    const items = rows.map((row) => {
+    // Best first by the stock chart's goals (the cheapest run first on a cost chart); a series
+    // without a run that near comes last. Without goals the fares are listed unranked.
+    const goals = readStockGoals();
+    const ranked = goals ? rankRows(rows, goals) : rows;
+    let quoted = 0;
+    const items = ranked.map((row) => {
       const item = el('li', 'gta-dock-fare');
       const swatch = el('i', 'gta-dock-swatch');
       swatch.style.background = row.color;
-      item.append(swatch, el('span', 'gta-dock-series', seriesName(row.key)));
+      item.append(swatch, el('span', 'gta-dock-series', seriesName(row.key, row.datum)));
       if (row.run) {
-        rank += 1;
+        quoted += 1;
         item.append(
-          el('span', 'gta-dock-x', fmt(row.run.x as number)),
-          el('span', 'gta-dock-y', fmt(row.run.y as number)),
-          el('b', 'gta-dock-rank', fill(t.cabRank, { n: rank })),
+          el('span', 'gta-dock-x', fmt(row.run.x)),
+          el('span', 'gta-dock-y', fmt(row.run.y)),
+          el('b', 'gta-dock-rank', goals ? fill(t.cabRank, { n: quoted }) : ''),
         );
       } else {
         item.dataset.none = 'true';
@@ -274,12 +281,11 @@ export class GtaDock {
       el('b', 'gta-dock-rank', ''),
     );
     this.fares.replaceChildren(head, ...items);
-    const first = rows.find((row) => row.run);
-    this.call.textContent = fill(t.cabCall, {
-      x: fmt(target),
-      n: rank,
-      series: first ? seriesName(first.key) : t.cabNoFare,
-    });
+    const first = ranked.find((row) => row.run);
+    this.call.textContent =
+      goals && first
+        ? fill(t.cabCall, { x: fmt(target), n: quoted, series: seriesName(first.key, first.datum) })
+        : fill(t.cabCallUnranked, { x: fmt(target), n: quoted });
     this.drawFareLine(target, tol);
     if (say) playGtaSfx('squelch');
   }
@@ -436,11 +442,7 @@ export class GtaDock {
     line.append(
       el('b', '', `${fill(this.strings().dock.dynoRun, { n })}`),
       swatch,
-      el(
-        'span',
-        '',
-        `${seriesName(run.key)} · ${String(run.datum.precision ?? '').toUpperCase()} · ${fill(this.strings().dock.runConc, { n: String(run.datum.conc ?? '–') })}`,
-      ),
+      el('span', '', runName(run.key, run.datum, this.strings().dock.runConc)),
     );
     return line;
   }
@@ -459,16 +461,16 @@ export class GtaDock {
       return line;
     };
     facts.append(
-      el('b', 'gta-dock-photo-name', seriesName(run.key)),
+      el('b', 'gta-dock-photo-name', seriesName(run.key, run.datum)),
       fact(t.snapModel, run.datum.model),
       fact(t.snapDate, runDate(run.datum)),
-      fact(t.snapPrecision, String(run.datum.precision ?? '').toUpperCase()),
+      fact(t.snapPrecision, precisionName(run.datum)),
       fact(t.snapConc, run.datum.conc),
     );
     card.append(frame, facts);
     card.setAttribute(
       'aria-label',
-      `${t.snapBack}: ${seriesName(run.key)}, ${String(runDate(run.datum) ?? '')}`,
+      `${t.snapBack}: ${seriesName(run.key, run.datum)}, ${String(runDate(run.datum) ?? '')}`,
     );
     card.title = t.snapBack;
     card.addEventListener('click', () => this.revisit(run));

@@ -4,16 +4,19 @@
  * armor read from p99 against median TTFT. Each states numbers from the same point data as the
  * stock tooltip and draws inside the plot. Nothing here takes the pointer.
  */
+import { bestByY, readStockGoals } from '@/components/effects/chart-goals';
+
 import { htmlEl, svgEl } from './csgo-dom';
 import { playClip } from './csgo-audio';
 import { callName, calm, pushKill } from './csgo-feed';
 import {
   axisText,
+  dotsOf,
   frontierRead,
   labelsOf,
-  lowerBetter,
   num,
   type Seat,
+  seatId,
   shownBox,
   zh,
 } from './csgo-geo';
@@ -22,7 +25,6 @@ import { DRAGON_LORE_SRC } from './csgo-icons';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 interface Datum {
-  hwKey?: unknown;
   disagg?: unknown;
   num_prefill_gpu?: unknown;
   num_decode_gpu?: unknown;
@@ -35,11 +37,6 @@ interface Datum {
 
 function datumOf(seat: Seat): Datum {
   return (seat.datum ?? {}) as Datum;
-}
-
-function stackOf(seat: Seat): string {
-  const key = datumOf(seat).hwKey;
-  return typeof key === 'string' ? key : (seat.hw ?? seat.name);
 }
 
 /* ---------- armor from p99 against median TTFT ---------- */
@@ -110,26 +107,17 @@ export function armorLegend(): string {
     : 'Armor: p99 TTFT within 2x median = kevlar + helmet, within 4x = kevlar, beyond = none';
 }
 
-/** The series leader the visitor sees on the board: highest on the y axis. */
-export function leaderOf(seats: Seat[], svg: SVGSVGElement): Seat | null {
-  const low = lowerBetter(axisText(svg, '.y-axis-label'));
-  let best: Seat | null = null;
-  let value = 0;
-  for (const seat of seats) {
-    const y = num(datumOf(seat).y);
-    if (y === null || armorOf(seat) === null) continue;
-    if (best === null || (low ? y < value : y > value)) {
-      best = seat;
-      value = y;
-    }
-  }
-  return best;
+/** The series leader by the stock chart's goals among the points with an armor read, or null without goals. */
+export function leaderOf(seats: Seat[]): Seat | null {
+  const goals = readStockGoals();
+  if (!goals) return null;
+  return bestByY(dotsOf(seats.filter((seat) => armorOf(seat) !== null)), goals)?.seat ?? null;
 }
 
 let lastStat = '';
 
 /** The Service Statistic picker changed: read the armor of the leader again and dink if it holds a helmet. */
-export function watchStatistic(svg: SVGSVGElement, seats: Seat[]) {
+export function watchStatistic(seats: Seat[]) {
   const trigger = document.querySelector('#fixed-sequence-statistic-select');
   const label = (trigger?.textContent ?? '').trim();
   if (!label) return;
@@ -139,7 +127,7 @@ export function watchStatistic(svg: SVGSVGElement, seats: Seat[]) {
   }
   if (label === lastStat) return;
   lastStat = label;
-  const lead = leaderOf(seats, svg);
+  const lead = leaderOf(seats);
   const armor = lead ? armorOf(lead) : null;
   if (!lead || !armor) return;
   const name = callName(lead.name);
@@ -158,21 +146,9 @@ export function resetStatistic() {
 
 /* ---------- shared drawing ---------- */
 
-/** The stock legend name ("GB300 NVL72 Dynamo SGLang"), never the raw series key. */
-export function displayName(seat: Seat): string {
-  const hw = stackOf(seat);
-  const title = [...document.querySelectorAll('[data-testid="chart-legend"] label[for]')]
-    .find((label) => label.getAttribute('for') === `checkbox-${hw}`)
-    ?.getAttribute('title');
-  const raw = (title || seat.name).replaceAll("'", '').trim();
-  const match = /^(?<gpu>.*?)\s*\((?<stack>[^,)]*)/.exec(raw);
-  const base = match ? `${match.groups?.gpu ?? ''} ${match.groups?.stack ?? ''}`.trim() : raw;
-  return base || seat.name;
-}
-
-/** Just the GPU part of the legend name ("GB300 NVL72"), for tight captions. */
+/** Just the hardware ("GB300 NVL72"), for tight captions. */
 export function gpuName(seat: Seat): string {
-  return displayName(seat).split(' ').slice(0, 2).join(' ');
+  return seat.gpu ?? seat.name;
 }
 
 /** A small operator cut-out standing on a point, lifted from the one already on the plot. */
@@ -589,7 +565,7 @@ export function awpDrop(
   sprite.className = 'csgo-awp no-export';
   sprite.dataset.testid = 'csgo-awp';
   sprite.setAttribute('aria-hidden', 'true');
-  const dragon = frontierRead(svg).outright;
+  const dragon = frontierRead(svg)?.outright === true;
   if (dragon) {
     sprite.replaceChildren(
       htmlEl('img', { src: DRAGON_LORE_SRC, width: 67, height: 25, alt: '', draggable: 'false' }),
@@ -617,7 +593,7 @@ export function awpDrop(
   if (!calm()) sprite.animate(frames, { duration: 1100, easing: 'ease-in-out' });
   const ids = `${prefill}P -> ${decode}D`;
   const conc = num(data.conc) ?? '';
-  const full = `${displayName(seat)} ${zh() ? '并发' : 'conc'} ${conc}`.trim();
+  const full = `${seat.name} ${zh() ? '并发' : 'conc'} ${conc}`.trim();
   const mid = `${gpuName(seat)} ${zh() ? '并发' : 'conc'} ${conc}`.trim();
   const tag = caption(
     layer,
@@ -684,7 +660,7 @@ export function zeusOf(svg: SVGSVGElement, seat: Seat, seats: Seat[]): Zeus | nu
   let next: Seat | null = null;
   let nextConc = Infinity;
   for (const other of seats) {
-    if (other === seat || stackOf(other) !== stackOf(seat)) continue;
+    if (other === seat || seatId(other) !== seatId(seat)) continue;
     const conc = num(datumOf(other).conc);
     if (conc === null || conc < peak) return null;
     if (conc === peak || conc >= nextConc) continue;
@@ -762,7 +738,7 @@ export function zeusArc(
     'csgo-zeus-fig',
   );
   if (victim) victim.dataset.testid = 'csgo-zeus-fig';
-  const who = displayName(seat);
+  const who = seat.name;
   const gpu = gpuName(seat);
   const tag = caption(
     layer,

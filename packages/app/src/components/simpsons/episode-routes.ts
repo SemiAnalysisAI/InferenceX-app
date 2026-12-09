@@ -1,29 +1,7 @@
-import { chartDefinitions } from '@/components/inference/metric-registry';
-import { paretoMaximizesX, type ParetoDirection } from '@/lib/charts/chart-utils';
-import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
-import type { Dot, Plot } from './chart-rail';
+import type { Plot } from './chart-rail';
 import { pathTrack, readAxis } from './reading-rails';
+import type { Measured } from './run-goals';
 
-export type Measured = Dot & { row: { x: number; y: number } };
-export function frontierStops(svg: SVGSVGElement, rows: Measured[]) {
-  const key = document.querySelector<HTMLElement>('[data-testid=yaxis-metric-selector][data-value]')
-    ?.dataset.value;
-  const chart =
-    chartDefinitions[
-      /interactivity|交互/u.test(
-        (svg.querySelector('.x-axis-label')?.textContent || '').toLowerCase(),
-      )
-        ? 0
-        : 1
-    ];
-  const dir = chart[`${key}_roofline`] as ParetoDirection | undefined;
-  if (!dir) return [];
-  return globalParetoFrontier(
-    rows.map((p) => ({ ...p.row, point: p })),
-    paretoMaximizesX(dir),
-    dir.startsWith('upper'),
-  ).map((s) => s.point);
-}
 /** Compare all curves at ONE shared x. Prefer the centre read-head; if fewer
  * than two curves reach it, move to the nearest usable decile. No extrapolation. */
 export function closeRails(plot: Plot, svg: SVGSVGElement) {

@@ -1,6 +1,1192 @@
-/* ------------------------------------------- styling moved out of the first-paint block
-   Paint only (colours, shadows, hover, focus, print) for the stock elements whose size and place
-   are set in app/globals.css. It comes first so the rules below keep winning where they did. */
+/* ------------------------------------------------------------- gta layout
+   What sets the size or place of a stock element in the GTA theme. It lives in this lazily
+   loaded sheet, so nothing of it reaches a visitor on another theme, and the page shifts once
+   when the theme's chunk arrives. Per-width reservations are custom properties on html.gta
+   (--gta-w*). A px table is a step function of the viewport width, one clamp() per breakpoint. */
+html.gta {
+  --gta-accent: #72cc72;
+  --gta-accent-soft: #abedab;
+  --gta-accent-ink: #06150a;
+  --gta-sky-top: #0b1410;
+  --gta-sky-mid: #1b3a2a;
+  --gta-sky-low: #d98a4a;
+  --gta-hud-red: #e03232;
+  --gta-hud-blue: #5db6e5;
+  --gta-hud-yellow: #f0c850;
+  --gta-hud-green: #72cc72;
+  --gta-hud-purple: #8466e2;
+  --gta-panel: rgb(0 0 0 / 0.78);
+  --gta-panel-solid: #0b0c0d;
+  --gta-row: rgb(255 255 255 / 0.06);
+  --gta-line: rgb(255 255 255 / 0.16);
+  --primary: var(--gta-accent);
+  --sidebar-primary: var(--gta-accent);
+  --brand: var(--gta-accent);
+  --brand-fill: var(--gta-accent);
+  color-scheme: dark !important;
+}
+.gta body {
+  letter-spacing: 0.012em;
+  font-variant-numeric: tabular-nums;
+}
+
+.gta :is(h1, h2, h3, [data-slot='card-title']) {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.gta main h1 {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.gta main h2:not(:has(*))::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.45em;
+  vertical-align: 0.08em;
+  border: 2px solid #000;
+}
+
+.gta [data-slot='eyebrow'] {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.gta :is(kbd, :not(pre) > code) {
+  padding: 0.05em 0.4em;
+  border: 1px solid var(--gta-line);
+}
+
+.gta .splash-text {
+  font-size: 1.15rem;
+}
+.gta header {
+  border-bottom: 3px solid var(--gta-accent);
+}
+
+.gta header nav a,
+.gta [data-testid='mobile-menu'] a {
+  font-size: 1rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gta [data-testid='inferencex-wordmark'] {
+  letter-spacing: 0.02em;
+}
+
+.gta [data-slot='stat'] {
+  border-left: 3px solid var(--gta-accent);
+  padding-left: 0.6rem;
+}
+.gta
+  [data-slot='button']:is(
+    [class~='bg-primary'],
+    [class~='bg-brand-fill'],
+    [class~='bg-secondary'],
+    [class~='bg-destructive'],
+    [class~='bg-card'],
+    [class~='border']
+  ) {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid var(--gta-line);
+}
+.gta [data-slot='dashboard-navigation'] {
+  border-bottom: 1px solid var(--gta-line);
+}
+
+.gta [data-slot='dashboard-navigation'] nav :is(a, button) {
+  font-size: 1.25rem;
+  font-weight: 700;
+  padding: 0.5rem 0.75rem;
+  text-transform: uppercase;
+}
+
+.gta [data-slot='tabs-list'] {
+  gap: 2px;
+  padding: 0;
+  border-bottom: 2px solid var(--gta-line);
+}
+
+.gta [data-slot='tabs-trigger'] {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 0;
+}
+.gta [data-slot='input'],
+.gta [data-slot='textarea'],
+.gta [data-slot='select-trigger'],
+.gta [data-slot='input-group'],
+.gta main input[type='text'],
+.gta main input[type='search'],
+.gta main input[type='number'],
+.gta main textarea {
+  border: 1px solid var(--gta-line);
+}
+
+.gta [data-slot='select-content'],
+.gta [data-slot='popover-content'],
+.gta [data-slot='dropdown-menu-content'],
+.gta [role='menu'],
+.gta [role='listbox'] {
+  border: 1px solid var(--gta-line);
+  border-top: 3px solid var(--gta-accent);
+}
+
+.gta [data-slot='select-label'] {
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.gta [data-slot='select-chip'],
+.gta [data-slot='badge'] {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--gta-line);
+}
+
+.gta [data-slot='switch'] {
+  border: 1px solid rgb(255 255 255 / 0.4);
+}
+.gta :is([role='tooltip'], [data-slot='tooltip-content']) {
+  border: 1px solid var(--gta-line);
+}
+.gta
+  [data-slot='skeleton']:is(
+    [class~='h-64'],
+    [class~='h-100'],
+    [class~='h-125'],
+    [class~='h-154'],
+    [class~='h-200'],
+    [class~='h-[360px]'],
+    [class~='h-[430px]'],
+    [class~='h-[600px]'],
+    [class~='aspect-video']
+  ) {
+  position: relative;
+}
+
+.gta
+  [data-slot='skeleton']:is(
+    [class~='h-64'],
+    [class~='h-100'],
+    [class~='h-125'],
+    [class~='h-154'],
+    [class~='h-200'],
+    [class~='h-[360px]'],
+    [class~='h-[430px]'],
+    [class~='h-[600px]'],
+    [class~='aspect-video']
+  )::after {
+  content: var(--gta-loading, 'Loading');
+  position: absolute;
+  right: 1rem;
+  bottom: 0.8rem;
+  padding-right: 1.7rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.gta svg[data-testid='d3-chart-svg'] text {
+  letter-spacing: 0.02em;
+}
+
+.gta svg[data-testid='d3-chart-svg'] .tick text {
+  font-weight: 700;
+}
+
+.gta svg[data-testid='d3-chart-svg'] :is(.x-axis-label, .y-axis-label) {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gta .legend-container label {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.gta .legend-container label > span:first-child > span.rounded-full {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid #000;
+}
+
+.gta .legend-container label > span:first-child > span.rounded-full::after {
+  content: var(--gta-mission-letter, 'F');
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.gta [data-chart-tooltip]:not([data-sheet])::before {
+  content: var(--gta-blip-label, '');
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  padding: 2px 9px 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid #000;
+  border-bottom: 0;
+}
+.gta main table.w-full thead th {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 2px solid var(--gta-accent);
+}
+
+.gta main table.w-full tbody tr {
+  border-bottom: 1px solid rgb(255 255 255 / 0.08) !important;
+}
+.gta div.items-center.justify-center.text-center > [data-slot='eyebrow'].tabular-nums:first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding: 0.4rem 3rem 0.6rem;
+  font-size: 4.5rem;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.gta
+  div.items-center.justify-center.text-center
+  > [data-slot='eyebrow'].tabular-nums:first-child::after {
+  content: var(--gta-404, 'Wasted');
+  font-size: 0.42em;
+  letter-spacing: 0.06em;
+}
+
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+  content: var(--gta-empty-title, 'Mission Failed');
+  flex: none;
+  display: block;
+  width: 100%;
+  margin: 0 auto 0.35rem;
+  padding: 0.25rem 1rem 0.4rem;
+  font-size: 2rem;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.gta :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::after {
+  content: var(--gta-empty-sub, '');
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.gta [data-testid='scatter-empty-state'] > div:first-of-type::before {
+  content: '★★★★★';
+  display: block;
+  width: fit-content;
+  margin: 0 auto 0.35rem;
+  font-size: 1.5rem;
+  line-height: 1;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+}
+
+.gta [data-testid='scatter-empty-state'][data-reason='hidden'] {
+  --gta-empty-stars: 20%;
+}
+
+.gta [data-testid='scatter-empty-state'][data-reason='filtered'] {
+  --gta-empty-stars: 40%;
+}
+
+.gta [data-testid='scatter-empty-state'][data-reason='clipped'] {
+  --gta-empty-stars: 60%;
+}
+.gta [data-slot='skeleton'][class~='h-[600px]']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0 14%, #0b0d0ff2 37%);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .gta [data-slot='skeleton'][class~='h-[600px]']::before {
+    display: none;
+  }
+}
+.gta footer {
+  border-top: 3px solid var(--gta-accent);
+}
+
+@media (forced-colors: active) {
+  .gta .sidebar-legend:not([id$='-export'] *)::before {
+    display: none;
+  }
+
+  .gta [data-slot='skeleton']::after {
+    color: CanvasText;
+  }
+}
+
+.gta .autumn-leaves,
+html[data-inferencex-embed] [data-testid='gta-theme-banner'] {
+  display: none;
+}
+.gta [data-testid^='legend-points-'] {
+  min-width: 24px;
+  min-height: 24px;
+}
+.gta [data-testid='scatter-empty-state'] {
+  position: relative;
+}
+.gta
+  [data-testid='scatter-graph']
+  .relative:has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *) {
+  margin-bottom: var(--gta-dock-h);
+}
+@media (max-width: 1023.98px) {
+  .gta [data-testid='scatter-graph'] .relative:has(> svg[data-testid='d3-chart-svg']) {
+    margin-bottom: 0;
+  }
+  .gta
+    [data-testid='scatter-graph']
+    .relative:has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *) {
+    margin-bottom: 0;
+  }
+  .gta
+    [data-testid='scatter-graph']
+    > div:has(svg[data-testid='d3-chart-svg']):not([id$='-export'] *) {
+    position: relative;
+    padding-bottom: var(--gta-dock-h);
+  }
+}
+.gta:not([data-inferencex-embed])
+  [data-testid='scatter-graph']
+  .relative:has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *)::after,
+.gta:not([data-inferencex-embed])
+  [data-testid='scatter-graph']
+  > div:has(svg[data-testid='d3-chart-svg']):not([id$='-export'] *)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  height: var(--gta-dock-h);
+  padding: 0.75rem 0.85rem;
+  pointer-events: none;
+  font: 700 0.8rem/1.4rem var(--gta-menu, system-ui, sans-serif);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffd75e;
+  background:
+    linear-gradient(to top, rgb(0 0 0 / 0.38) var(--gta-dock-lane), transparent 0),
+    linear-gradient(#f2c84b 0 3px, transparent 0) 0 0.4rem / 100%
+      calc(100% - 0.75rem - var(--gta-dock-lane)) no-repeat,
+    linear-gradient(
+        to right,
+        #0b0f14 0 41.3%,
+        transparent 0 42.1%,
+        #0b0f14 0 76.4%,
+        transparent 0 77.1%,
+        #0b0f14 0
+      )
+      0 0.4rem / 100% calc(100% - 0.75rem - var(--gta-dock-lane)) no-repeat;
+}
+.gta:not([data-inferencex-embed])
+  [data-testid='scatter-graph']
+  .relative:has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *)::after {
+  content: 'Downtown Cab Co.';
+  top: 100%;
+}
+.gta:not([data-inferencex-embed])
+  [data-testid='scatter-graph']
+  > div:has(svg[data-testid='d3-chart-svg']):not([id$='-export'] *)::after {
+  display: none;
+}
+:lang(zh)
+  .gta
+  [data-testid='scatter-graph']
+  .relative:has(> svg[data-testid='d3-chart-svg'])::after {
+  content: '市中心出租车公司';
+}
+@media (max-width: 1023.98px) {
+  .gta:not([data-inferencex-embed])
+    [data-testid='scatter-graph']
+    .relative:has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *)::after {
+    display: none;
+  }
+  .gta:not([data-inferencex-embed])
+    [data-testid='scatter-graph']
+    > div:has(svg[data-testid='d3-chart-svg']):not([id$='-export'] *)::after {
+    content: 'Downtown Cab Co.';
+    display: block;
+    bottom: 0;
+  }
+  :lang(zh) .gta [data-testid='scatter-graph'] > div:has(svg[data-testid='d3-chart-svg'])::after {
+    content: '市中心出租车公司';
+  }
+}
+@media (max-width: 639px) {
+  .gta:not([data-inferencex-embed])
+    [data-testid='scatter-graph']
+    > div:has(svg[data-testid='d3-chart-svg']):not([id$='-export'] *)::after {
+    background:
+      linear-gradient(to top, rgb(0 0 0 / 0.38) var(--gta-dock-lane), transparent 0),
+      linear-gradient(#f2c84b 0 3px, #0b0f14 0) 0 0.4rem / 100%
+        calc(100% - 0.75rem - var(--gta-dock-lane)) no-repeat;
+  }
+}
+.gta {
+  --gta-dock-lane: 5.25rem;
+  --gta-dock-h: calc(12.5rem + var(--gta-dock-lane));
+}
+@media (max-width: 639px) {
+  .gta {
+    --gta-dock-lane: 5.5rem;
+    --gta-dock-h: calc(18.5rem + var(--gta-dock-lane));
+  }
+}
+.gta [id$='-export'] [data-export-table] {
+  max-width: none !important;
+  min-width: 100%;
+}
+.gta [id$='-export'] [data-export-table] table {
+  max-width: none !important;
+  width: 100%;
+}
+.gta [id$='-export'] [data-export-table] :is(th, td) {
+  overflow-wrap: normal !important;
+  word-break: keep-all !important;
+  hyphens: none;
+}
+.gta [id$='-export'] [data-export-table] :is(th, td):first-child {
+  min-width: 8em;
+}
+@media (max-width: 1023.98px) and (forced-colors: active) {
+  .gta .sidebar-legend:not([id$='-export'] *)::before {
+    display: none;
+  }
+}
+html.gta body:has([data-analytics-placement='landing_hero']) {
+  --gta-band: 320px;
+}
+@media (max-width: 1199.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 382px;
+  }
+}
+@media (max-width: 1023.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 448px;
+  }
+}
+@media (max-width: 767.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 570px;
+  }
+}
+@media (max-width: 699.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 702px;
+  }
+}
+@media (max-width: 640px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 462px;
+  }
+}
+@media (max-width: 599.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 451px;
+  }
+}
+@media (max-width: 519.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 470px;
+  }
+}
+@media (max-width: 479.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 527px;
+  }
+}
+@media (max-width: 411.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 584px;
+  }
+}
+@media (max-width: 389.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 620px;
+  }
+}
+@media (max-width: 374.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 640px;
+  }
+}
+@media (max-width: 339.98px) {
+  html.gta body:has([data-analytics-placement='landing_hero']) {
+    --gta-band: 695px;
+  }
+}
+html.gta header span[data-theme-toggles] {
+  min-width: 184px;
+  justify-content: flex-end;
+}
+@media (min-width: 1120px) and (max-width: 1599.98px),
+  (min-width: 640px) and (max-width: 799.98px) {
+  html.gta header .container > .flex.h-14 {
+    column-gap: var(--gta-w0);
+  }
+}
+@media (min-width: 1120px) and (max-width: 1599.98px) {
+  html.gta header nav {
+    gap: 0;
+  }
+  html.gta header nav a {
+    font-size: 0.875rem;
+    letter-spacing: 0.01em;
+    padding-inline: 0.5rem;
+  }
+}
+/* The header's wordmark and menu labels take the width they have in the theme's faces from
+   first paint, so the face swap moves no menu item. Until the faces are in, the first-paint face
+   is narrowed into that width; the star button and the language switch keep their first-paint
+   widths. */
+html.gta header nav a > span {
+  display: inline-block;
+  white-space: nowrap;
+  width: var(--gta-nav-w, auto);
+}
+html.gta:not([data-gta-faces]) header nav a > span {
+  transform: scaleX(var(--gta-nav-pre, 1));
+  transform-origin: left center;
+}
+@media (min-width: 1600px) {
+  html.gta header nav a[data-testid='nav-link-home'] > span {
+    --gta-nav-w: 30.25px;
+    --gta-nav-pre: 0.6046;
+  }
+  html.gta header nav a[data-testid='nav-link-overview'] > span {
+    --gta-nav-w: 53.64px;
+    --gta-nav-pre: 0.6032;
+  }
+  html.gta header nav a[data-testid='nav-link-dashboard'] > span {
+    --gta-nav-w: 63.2px;
+    --gta-nav-pre: 0.6102;
+  }
+  html.gta header nav a[data-testid='nav-link-agentx'] > span {
+    --gta-nav-w: 40.22px;
+    --gta-nav-pre: 0.5891;
+  }
+  html.gta header nav a[data-testid='nav-link-ubenchx'] > span {
+    --gta-nav-w: 48.27px;
+    --gta-nav-pre: 0.599;
+  }
+  html.gta header nav a[data-testid='nav-link-about'] > span {
+    --gta-nav-w: 34.22px;
+    --gta-nav-pre: 0.5922;
+  }
+  html.gta header nav a[data-testid='nav-link-home'][href^='/zh'] > span {
+    --gta-nav-w: 32.5px;
+    --gta-nav-pre: 0.9766;
+  }
+  html.gta header nav a[data-testid='nav-link-overview'][href^='/zh'] > span {
+    --gta-nav-w: 32.5px;
+    --gta-nav-pre: 0.9766;
+  }
+  html.gta header nav a[data-testid='nav-link-dashboard'][href^='/zh'] > span {
+    --gta-nav-w: 48.75px;
+    --gta-nav-pre: 0.9766;
+  }
+  html.gta header nav a[data-testid='nav-link-about'][href^='/zh'] > span {
+    --gta-nav-w: 32.5px;
+    --gta-nav-pre: 0.9766;
+  }
+}
+@media (min-width: 1120px) and (max-width: 1599.98px) {
+  html.gta header nav a[data-testid='nav-link-home'] > span {
+    --gta-nav-w: 24.8px;
+    --gta-nav-pre: 0.5892;
+  }
+  html.gta header nav a[data-testid='nav-link-overview'] > span {
+    --gta-nav-w: 43.59px;
+    --gta-nav-pre: 0.5855;
+  }
+  html.gta header nav a[data-testid='nav-link-dashboard'] > span {
+    --gta-nav-w: 51.55px;
+    --gta-nav-pre: 0.5936;
+  }
+  html.gta header nav a[data-testid='nav-link-agentx'] > span {
+    --gta-nav-w: 32.69px;
+    --gta-nav-pre: 0.5713;
+  }
+  html.gta header nav a[data-testid='nav-link-ubenchx'] > span {
+    --gta-nav-w: 39.31px;
+    --gta-nav-pre: 0.5817;
+  }
+  html.gta header nav a[data-testid='nav-link-about'] > span {
+    --gta-nav-w: 27.86px;
+    --gta-nav-pre: 0.5748;
+  }
+  html.gta header nav a[data-testid='nav-link-home'][href^='/zh'] > span {
+    --gta-nav-w: 27.59px;
+    --gta-nav-pre: 0.9756;
+  }
+  html.gta header nav a[data-testid='nav-link-overview'][href^='/zh'] > span {
+    --gta-nav-w: 27.59px;
+    --gta-nav-pre: 0.9756;
+  }
+  html.gta header nav a[data-testid='nav-link-dashboard'][href^='/zh'] > span {
+    --gta-nav-w: 41.39px;
+    --gta-nav-pre: 0.9757;
+  }
+  html.gta header nav a[data-testid='nav-link-about'][href^='/zh'] > span {
+    --gta-nav-w: 27.59px;
+    --gta-nav-pre: 0.9756;
+  }
+}
+html.gta header [data-testid='inferencex-wordmark'] {
+  flex: none;
+  width: 95.81px;
+  white-space: nowrap;
+}
+html.gta:not([data-gta-faces]) header [data-testid='inferencex-wordmark'] {
+  letter-spacing: calc(0.02em - 1.06px);
+}
+html.gta:not([data-gta-faces]) header [data-testid='header-brand'] > span {
+  letter-spacing: -1.865px;
+}
+html.gta:not([data-gta-faces]) header [data-testid='header-brand'][href^='/zh'] > span {
+  letter-spacing: -0.105px;
+}
+html.gta header [data-testid='header-star-button'] {
+  min-width: 122.86px;
+}
+html.gta header [data-testid='language-toggle'][hreflang='zh-CN'] {
+  min-width: 47.05px;
+}
+html.gta header [data-testid='language-toggle']:not([hreflang='zh-CN']) {
+  min-width: 34.25px;
+}
+@media (min-width: 640px) and (max-width: 799.98px) {
+  html.gta header .container > .flex.h-14 > .ml-auto {
+    column-gap: 2px;
+  }
+  html.gta header span[data-theme-toggles] {
+    column-gap: 2px;
+    min-width: 172px;
+  }
+}
+/* Below 730 px the header row has no room for the theme's buttons beside the stock ones: from
+   the first frame they are in the navigation menu, as on a phone, and the row keeps its
+   stock controls inside the window. */
+@media (min-width: 640px) and (max-width: 729.98px) {
+  html.gta header .ml-auto > span[data-theme-toggles] {
+    display: none;
+  }
+  html.gta header [data-testid='mobile-menu'] span[data-theme-toggles] {
+    display: flex;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+}
+html.gta [data-testid='gta-theme-banner'] {
+  display: flow-root;
+  box-sizing: border-box;
+  height: calc(var(--gta-band) + var(--gta-band-m));
+}
+html.gta:not([data-inferencex-embed]) body > div.grow::before {
+  --gta-plate-w: 100%;
+  --gta-plate-pad: 1rem;
+  content: 'LOADING STORY MODE\A Tip: hold the pointer on a blip to read its run; tap or click to pin it.';
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  width: min(100% - 2 * var(--gta-plate-pad), var(--gta-plate-w) - 2 * var(--gta-plate-pad));
+  height: var(--gta-band);
+  margin: 0.25rem auto calc(var(--gta-band-m) - 0.25rem);
+  padding: 0.75rem 4.25rem 0.75rem 1rem;
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: pre-line;
+  color: #f5f5f5;
+  text-shadow: 0 1px 2px #000;
+  background:
+    radial-gradient(circle, #000 0 8px, transparent 9px) right 1.4rem bottom 1.1rem / 26px 26px
+      no-repeat,
+    conic-gradient(#f5f5f5 0 290deg, transparent 0) right 1.4rem bottom 1.1rem / 26px 26px no-repeat,
+    linear-gradient(180deg, transparent 45%, rgb(0 0 0 / 0.88)),
+    url('/decorative/gta/trio.webp') center 22% / cover no-repeat,
+    #050505;
+  border-bottom: 3px solid var(--gta-accent);
+  pointer-events: none;
+}
+html.gta:not([data-inferencex-embed]) body > div.grow:has([lang^='zh'])::before {
+  content: '正在载入故事模式\A 提示：指针停在标记上可查看该运行；点按即可固定。';
+}
+@media (min-width: 640px) {
+  html.gta body > div.grow::before {
+    --gta-plate-w: 40rem;
+  }
+}
+@media (min-width: 768px) {
+  html.gta body > div.grow::before {
+    --gta-plate-w: 48rem;
+  }
+}
+@media (min-width: 1024px) {
+  html.gta body > div.grow::before {
+    --gta-plate-w: 64rem;
+    --gta-plate-pad: 2rem;
+  }
+}
+@media (min-width: 1280px) {
+  html.gta body > div.grow::before {
+    --gta-plate-w: 80rem;
+  }
+}
+@media (min-width: 1536px) {
+  html.gta body > div.grow::before {
+    --gta-plate-w: 96rem;
+  }
+}
+@media (max-width: 640px) {
+  html.gta:not([data-inferencex-embed]) body > div.grow::before {
+    font-size: 0.85rem;
+    background-image:
+      radial-gradient(circle, #000 0 8px, transparent 9px),
+      conic-gradient(#f5f5f5 0 290deg, transparent 0),
+      linear-gradient(180deg, transparent 45%, rgb(0 0 0 / 0.88)),
+      url('/decorative/gta/trio-mobile.webp');
+  }
+}
+html.gta [data-testid='unofficial-domain-notice'] [role='note'] {
+  min-height: var(--gta-w1);
+}
+html.gta
+  [data-testid='inference-chart-display']
+  > section
+  > [data-slot='card']
+  > div
+  > div:has(> h2[data-slot='heading']) {
+  min-height: var(--gta-w2);
+}
+html.gta a[data-testid^='mobile-tab-'] {
+  min-height: 47px;
+}
+/* Chart tabs keep the width the mounted face gives them from first paint (in the tab text size,
+   1.25rem, 1.05rem on a phone); the label is centred in it and the face swap moves no tab. Until
+   the theme's faces are in (the theme marks <html> data-gta-faces), the label is set small enough
+   that the wider first-paint face fits inside the same box. */
+html.gta {
+  --gta-tab-fs: 1.25rem;
+  --gta-tab-pre: 0.54;
+}
+html.gta:lang(zh) {
+  --gta-tab-pre: 0.7;
+}
+html.gta [data-slot='dashboard-navigation'] nav > a {
+  flex: none;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  width: var(--gta-tab-w, auto);
+}
+html.gta:not([data-gta-faces]) [data-slot='dashboard-navigation'] nav > a {
+  font-size: calc(var(--gta-tab-pre) * var(--gta-tab-fs));
+  /* The line keeps the mounted face's height (text-sm's 1.25 / 0.875 of the tab size), so the
+     tab row and everything under it hold still when the faces arrive. */
+  line-height: calc(var(--gta-tab-fs) * 1.25 / 0.875);
+}
+html.gta nav > a:is([data-testid$='-inference']) {
+  --gta-tab-w: calc(9.1 * var(--gta-tab-fs));
+}
+html.gta nav > a:is([data-testid$='-profit-estimator']) {
+  --gta-tab-w: calc(7 * var(--gta-tab-fs));
+}
+html.gta nav > a:is([data-testid$='-evaluation']) {
+  --gta-tab-w: calc(6.5 * var(--gta-tab-fs));
+}
+html.gta nav > a:is([data-testid$='-submissions']) {
+  --gta-tab-w: calc(5.6 * var(--gta-tab-fs));
+}
+html.gta nav > a:is([data-testid$='-operatorx']) {
+  --gta-tab-w: calc(4.7 * var(--gta-tab-fs));
+}
+html.gta
+  nav:lang(zh)
+  > a:is(
+    [data-testid$='-inference'],
+    [data-testid$='-profit-estimator'],
+    [data-testid$='-submissions']
+  ) {
+  --gta-tab-w: calc(5.5 * var(--gta-tab-fs));
+}
+html.gta nav:lang(zh) > a[data-testid$='-evaluation'] {
+  --gta-tab-w: calc(6.6 * var(--gta-tab-fs));
+}
+html.gta nav:lang(zh) > a[data-testid$='-operatorx'] {
+  --gta-tab-w: calc(7.1 * var(--gta-tab-fs));
+}
+@media (max-width: 640px) {
+  html.gta {
+    --gta-tab-fs: 1.05rem;
+  }
+  html.gta [data-slot='dashboard-navigation'] nav :is(a, button) {
+    font-size: 1.05rem;
+    padding: 0.5rem 0.6rem;
+  }
+  /* The section title stays on one line in both faces (the chart's own caption wraps as in
+     stock). */
+  html.gta [data-testid='inference-chart-display'] h2[data-slot='heading']:not(figcaption *) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+/* The cover strip heads the legend panel from first paint (its picture comes with the theme's
+   sheet), and the panel's cap grows by the strip's room, so the list under it keeps as many
+   rows in view as stock's. */
+@media (min-width: 1024px) {
+  html.gta .sidebar-legend:not([id$='-export'] *)::before {
+    content: '';
+    flex: none;
+    height: 5.75rem;
+    margin: -0.25rem 0 0.5rem;
+    background-color: #000;
+    border-bottom: 3px solid var(--gta-accent);
+  }
+  html.gta .sidebar-legend:not([id$='-export'] *) {
+    max-height: calc(575px + 6rem);
+  }
+}
+@media (max-width: 1023.98px) {
+  html.gta .sidebar-legend:not([id$='-export'] *)::before {
+    content: '';
+    display: block;
+    flex: none;
+    height: 4.5rem;
+    margin: 0 0 0.5rem;
+    background-color: #000;
+    border-bottom: 3px solid var(--gta-accent);
+  }
+  html.gta .sidebar-legend:not([id$='-export'] *) {
+    max-height: calc(24rem + 5rem);
+  }
+}
+/* Chinese phone tabs start where stock's do (stock: 56, 56, 70, 56 px of text with 24 px
+   gaps); each tab's own box and the room after it add up to stock's step. */
+@media (max-width: 640px) {
+  html.gta [data-slot='dashboard-navigation'] nav:lang(zh) {
+    gap: 0;
+  }
+  html.gta [data-slot='dashboard-navigation'] nav:lang(zh) > a {
+    padding-inline: 0.25rem;
+    margin-right: var(--gta-tab-after, 0);
+  }
+  html.gta nav:lang(zh) > a:is([data-testid$='-inference'], [data-testid$='-profit-estimator']) {
+    --gta-tab-w: 76px;
+    --gta-tab-after: 4px;
+  }
+  html.gta nav:lang(zh) > a[data-testid$='-evaluation'] {
+    --gta-tab-w: 92px;
+    --gta-tab-after: 2px;
+  }
+  html.gta nav:lang(zh) > a[data-testid$='-submissions'] {
+    --gta-tab-w: 76px;
+    --gta-tab-after: 4px;
+  }
+  html.gta nav:lang(zh) > a[data-testid$='-operatorx'] {
+    --gta-tab-w: 104px;
+  }
+}
+html.gta [data-testid='compare-agentx-primary'] h1 {
+  min-height: var(--gta-w3);
+}
+html.gta [data-testid='scatter-graph'] > figcaption:not([id$='-export'] *) {
+  min-height: var(--gta-w4);
+}
+html.gta [data-testid='compare-agentx-primary'] div:has(> h1) + p {
+  min-height: var(--gta-w5);
+}
+html.gta
+  [data-testid='compare-agentx-primary']
+  div:has(> [data-testid='compare-agentx-dashboard-link']) {
+  min-height: var(--gta-w6);
+}
+html.gta [data-testid='compare-agentx-vendor-marks'] {
+  min-height: var(--gta-w7);
+}
+html.gta [data-testid='compare-agentx-primary'] div:has(> div > h1) {
+  min-height: var(--gta-w8);
+}
+html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child {
+  min-height: var(--gta-w9);
+}
+html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1 {
+  min-height: var(--gta-wa);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+/* About: a loading-screen plate in the space reserved under the heading, with two district
+   photos and a tip. The plate is pinned to the heading's bottom at a fixed height per width (the
+   reserve less the settled heading text, --gta-ht), so it never makes the box taller. The panel
+   is painted 0.75rem in from its top and bottom so it never touches the heading text. Pseudo
+   content carries empty alt text, so the heading's accessible name stays the stock wording. */
+html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
+  content: 'TIP  Every blip on the dashboard is a real benchmark run. Hold the pointer on one to read it; tap or click to pin it.' /
+    '';
+  display: flex;
+  align-items: center;
+  position: absolute;
+  inset: auto 0 0;
+  --gta-ht: calc(
+    225px - clamp(0px, (100vw - 330.99px) * 1e6, 37.5px) -
+      clamp(0px, (100vw - 362.99px) * 1e6, 37.5px) - clamp(0px, (100vw - 489.99px) * 1e6, 37.5px) +
+      clamp(0px, (100vw - 639.99px) * 1e6, 22.5px) + clamp(0px, (100vw - 1023.99px) * 1e6, 20.484px)
+  );
+  height: calc(var(--gta-wa) - var(--gta-ht));
+  overflow: hidden;
+  padding: 0 calc(0.9rem + 440px) 0 1.2rem;
+  font-size: 0.95rem;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  color: rgb(255 255 255 / 0.88);
+  font-family: var(--gta-menu);
+  --gta-plate-panel: 0 50% / 100% calc(100% - 1.5rem) no-repeat;
+  background:
+    url('/decorative/gta/art/zone-grove.webp') right calc(0.9rem + 220px) center / 212px 92px
+      no-repeat,
+    url('/decorative/gta/art/zone-vinewood.webp') right 0.9rem center / 212px 92px no-repeat,
+    linear-gradient(90deg, #f0c850 0 4px, transparent 4px) var(--gta-plate-panel),
+    linear-gradient(rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.64)) var(--gta-plate-panel);
+  pointer-events: none;
+}
+html.gta
+  main:has([data-testid='agentx-faq-section'])
+  > div
+  > section:first-child
+  > h1:lang(zh)::after {
+  content: '提示  仪表盘上的每个标记都是一次真实的基准测试运行。指针停在标记上即可查看，点按即可固定。' /
+    '';
+  --gta-ht: calc(
+    187.5px - clamp(0px, (100vw - 347.99px) * 1e6, 37.5px) -
+      clamp(0px, (100vw - 444.99px) * 1e6, 37.5px) + clamp(0px, (100vw - 639.99px) * 1e6, 22.5px) +
+      clamp(0px, (100vw - 1023.99px) * 1e6, 20.484px)
+  );
+}
+@media (max-width: 1023.98px) {
+  /* Tablet: the reserved strip is one line high; the tip alone. */
+  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
+    padding: 0 1rem 0 1.2rem;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    background:
+      linear-gradient(90deg, #f0c850 0 4px, transparent 4px) var(--gta-plate-panel),
+      linear-gradient(rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.64)) var(--gta-plate-panel);
+  }
+}
+@media (max-width: 639.98px) {
+  /* Phone: the postcards side by side on top, the tip under them. */
+  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
+    align-items: flex-end;
+    padding: 0 0.8rem 1.2rem 1.1rem;
+    font-size: 0.8rem;
+    line-height: 1.25;
+    white-space: normal;
+    background:
+      url('/decorative/gta/art/zone-grove.webp') left 1.1rem top 1.2rem / auto
+        min(60px, calc(100% - 4.4rem)) no-repeat,
+      url('/decorative/gta/art/zone-vinewood.webp') right 0.8rem top 1.2rem / auto
+        min(60px, calc(100% - 4.4rem)) no-repeat,
+      linear-gradient(90deg, #f0c850 0 4px, transparent 4px) var(--gta-plate-panel),
+      linear-gradient(rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.64)) var(--gta-plate-panel);
+  }
+}
+/* Until the theme's faces are in, the English heading is set at 0.7 of its size so the wider
+   first-paint face stays inside the reserved height: the plate is there from first paint and
+   nothing grows. */
+html.gta:not([data-gta-faces])
+  main:has([data-testid='agentx-faq-section'])
+  > div
+  > section:first-child
+  > h1:not(:lang(zh)) {
+  font-size: 1.3125rem;
+  line-height: 1.25;
+}
+@media (min-width: 640px) {
+  html.gta:not([data-gta-faces])
+    main:has([data-testid='agentx-faq-section'])
+    > div
+    > section:first-child
+    > h1:not(:lang(zh)) {
+    font-size: 1.575rem;
+  }
+}
+@media (min-width: 1024px) {
+  html.gta:not([data-gta-faces])
+    main:has([data-testid='agentx-faq-section'])
+    > div
+    > section:first-child
+    > h1:not(:lang(zh)) {
+    font-size: 2.1rem;
+    line-height: 1.08;
+  }
+}
+/* On phones the first-paint CJK face is wider than the settled one; until the faces are in, the
+   Chinese heading is set a little smaller on the same line pitch so it keeps the settled line
+   count and stays clear of the plate. */
+@media (max-width: 639.98px) {
+  html.gta:not([data-gta-faces])
+    main:has([data-testid='agentx-faq-section'])
+    > div
+    > section:first-child
+    > h1:lang(zh) {
+    font-size: 1.7rem;
+    line-height: 37.5px;
+  }
+}
+html.gta [data-testid='unofficial-domain-notice'] [role='note'] > p {
+  min-height: var(--gta-wb);
+}
+html.gta [data-testid='unofficial-domain-notice'] [role='note'] {
+  align-content: flex-start;
+}
+html.gta [data-testid='unofficial-domain-notice'] [role='note'] > span {
+  min-width: 191px;
+  justify-content: center;
+}
+html.gta [data-testid='unofficial-domain-notice'] [role='note'] > a {
+  min-width: 117px;
+}
+html.gta {
+  --gta-band: calc(
+    278px - clamp(0px, (100vw - 374.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 479.99px) * 1e6, 24px) - clamp(0px, (100vw - 519.99px) * 1e6, 21px) +
+      clamp(0px, (100vw - 640.01px) * 1e6, 161px) - clamp(0px, (100vw - 819.99px) * 1e6, 122px) -
+      clamp(0px, (100vw - 899.99px) * 1e6, 52px) - clamp(0px, (100vw - 1199.99px) * 1e6, 57px)
+  );
+  --gta-band-m: calc(12px + clamp(0px, (100vw - 640.01px) * 1e6, 4px));
+  --gta-w1: calc(
+    166px - clamp(0px, (100vw - 343.99px) * 1e6, 20px) -
+      clamp(0px, (100vw - 463.99px) * 1e6, 20px) - clamp(0px, (100vw - 639.99px) * 1e6, 20px) -
+      clamp(0px, (100vw - 679.99px) * 1e6, 20px) - clamp(0px, (100vw - 799.99px) * 1e6, 20px) -
+      clamp(0px, (100vw - 1223.99px) * 1e6, 16px)
+  );
+  --gta-w2: calc(
+    160px - clamp(0px, (100vw - 359.99px) * 1e6, 20px) -
+      clamp(0px, (100vw - 407.99px) * 1e6, 20px) - clamp(0px, (100vw - 431.99px) * 1e6, 20px) -
+      clamp(0px, (100vw - 631.99px) * 1e6, 20px) + clamp(0px, (100vw - 632.99px) * 1e6, 12px) -
+      clamp(0px, (100vw - 719.99px) * 1e6, 20px) + clamp(0px, (100vw - 760.99px) * 1e6, 4px) +
+      clamp(0px, (100vw - 1016.99px) * 1e6, 4px) - clamp(0px, (100vw - 1263.99px) * 1e6, 20px)
+  );
+  --gta-w3: calc(
+    180px - clamp(0px, (100vw - 383.99px) * 1e6, 36px) -
+      clamp(0px, (100vw - 399.99px) * 1e6, 36px) - clamp(0px, (100vw - 535.99px) * 1e6, 36px) +
+      clamp(0px, (100vw - 1016.99px) * 1e6, 48px) - clamp(0px, (100vw - 1151.99px) * 1e6, 40px)
+  );
+  --gta-w4: calc(
+    142px - clamp(0px, (100vw - 359.99px) * 1e6, 22px) -
+      clamp(0px, (100vw - 607.99px) * 1e6, 22px) - clamp(0px, (100vw - 767.99px) * 1e6, 32px) -
+      clamp(0px, (100vw - 879.99px) * 1e6, 22px)
+  );
+  --gta-w5: calc(
+    280px - clamp(0px, (100vw - 327.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 343.99px) * 1e6, 28px) - clamp(0px, (100vw - 399.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 439.99px) * 1e6, 28px) - clamp(0px, (100vw - 495.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 583.99px) * 1e6, 28px) - clamp(0px, (100vw - 791.99px) * 1e6, 28px) +
+      clamp(0px, (100vw - 1016.99px) * 1e6, 56px) - clamp(0px, (100vw - 1079.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 1399.99px) * 1e6, 28px)
+  );
+  --gta-w6: calc(
+    126px - clamp(0px, (100vw - 351.99px) * 1e6, 24px) - clamp(0px, (100vw - 519.99px) * 1e6, 56px)
+  );
+  --gta-w7: calc(
+    98px - clamp(0px, (100vw - 639.99px) * 1e6, 52px) - clamp(0px, (100vw - 671.99px) * 1e6, 22px) +
+      clamp(0px, (100vw - 1016.99px) * 1e6, 22px) - clamp(0px, (100vw - 1231.99px) * 1e6, 22px)
+  );
+  --gta-w8: calc(
+    768px - clamp(0px, (100vw - 327.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 351.99px) * 1e6, 24px) - clamp(0px, (100vw - 359.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 383.99px) * 1e6, 36px) - clamp(0px, (100vw - 391.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 399.99px) * 1e6, 36px) - clamp(0px, (100vw - 463.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 519.99px) * 1e6, 56px) - clamp(0px, (100vw - 535.99px) * 1e6, 36px) -
+      clamp(0px, (100vw - 583.99px) * 1e6, 28px) - clamp(0px, (100vw - 639.99px) * 1e6, 52px) -
+      clamp(0px, (100vw - 671.99px) * 1e6, 22px) - clamp(0px, (100vw - 679.99px) * 1e6, 28px) +
+      clamp(0px, (100vw - 760.99px) * 1e6, 16px) + clamp(0px, (100vw - 1016.99px) * 1e6, 114px) -
+      clamp(0px, (100vw - 1151.99px) * 1e6, 26px)
+  );
+  --gta-w9: calc(
+    1190px - clamp(0px, (100vw - 327.99px) * 1e6, 119px) -
+      clamp(0px, (100vw - 351.99px) * 1e6, 37px) - clamp(0px, (100vw - 367.99px) * 1e6, 55px) -
+      clamp(0px, (100vw - 383.99px) * 1e6, 63px) - clamp(0px, (100vw - 407.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 415.99px) * 1e6, 38px) - clamp(0px, (100vw - 423.99px) * 1e6, 53px) -
+      clamp(0px, (100vw - 463.99px) * 1e6, 28px) - clamp(0px, (100vw - 479.99px) * 1e6, 37px) -
+      clamp(0px, (100vw - 487.99px) * 1e6, 27px) - clamp(0px, (100vw - 543.99px) * 1e6, 26px) -
+      clamp(0px, (100vw - 559.99px) * 1e6, 37px) - clamp(0px, (100vw - 567.99px) * 1e6, 28px) -
+      clamp(0px, (100vw - 599.99px) * 1e6, 27px) - clamp(0px, (100vw - 623.99px) * 1e6, 37px) +
+      clamp(0px, (100vw - 632.99px) * 1e6, 120px) - clamp(0px, (100vw - 655.99px) * 1e6, 45px) -
+      clamp(0px, (100vw - 679.99px) * 1e6, 27px) - clamp(0px, (100vw - 743.99px) * 1e6, 73px) +
+      clamp(0px, (100vw - 1016.99px) * 1e6, 131px)
+  );
+  --gta-wa: calc(
+    413px - clamp(0px, (100vw - 327.99px) * 1e6, 38px) -
+      clamp(0px, (100vw - 351.99px) * 1e6, 37px) - clamp(0px, (100vw - 383.99px) * 1e6, 38px) -
+      clamp(0px, (100vw - 415.99px) * 1e6, 37px) - clamp(0px, (100vw - 479.99px) * 1e6, 38px) -
+      clamp(0px, (100vw - 559.99px) * 1e6, 37px) - clamp(0px, (100vw - 623.99px) * 1e6, 38px) +
+      clamp(0px, (100vw - 632.99px) * 1e6, 120px) - clamp(0px, (100vw - 655.99px) * 1e6, 45px) -
+      clamp(0px, (100vw - 743.99px) * 1e6, 45px) + clamp(0px, (100vw - 1016.99px) * 1e6, 131px)
+  );
+  --gta-wb: calc(
+    80px - clamp(0px, (100vw - 343.99px) * 1e6, 20px) - clamp(0px, (100vw - 463.99px) * 1e6, 20px) +
+      clamp(0px, (100vw - 632.99px) * 1e6, 40px) - clamp(0px, (100vw - 679.99px) * 1e6, 20px) -
+      clamp(0px, (100vw - 799.99px) * 1e6, 20px) - clamp(0px, (100vw - 1231.99px) * 1e6, 20px)
+  );
+}
+@media (min-width: 1120px) and (max-width: 1599.98px) {
+  html.gta {
+    --gta-w0: 0.75rem;
+  }
+}
+@media (min-width: 640px) and (max-width: 799.98px) {
+  html.gta {
+    --gta-w0: 0.5rem;
+  }
+}
+/* ------------------------------------------- gta paint
+   Colours, shadows, hover, focus and print for the stock elements laid out above. It comes after
+   the layout rules so it keeps winning where it overlaps them. */
 html.gta {
   scrollbar-color: var(--gta-accent) #050505;
 }
@@ -718,7 +1904,7 @@ html.gta:not([data-inferencex-embed])
 }
 
 /* Faces and font stacks of the theme. They live only in this lazily loaded sheet, so the default
-   page never registers them; the first-paint sheet reserves the sizes so the change of face
+   page never registers them. The layout rules above reserve the sizes so the change of face
    when this sheet arrives moves nothing below the boxes it touches. */
 @font-face {
   font-family: 'Pricedown';
@@ -810,7 +1996,7 @@ html.gta:not([data-inferencex-embed])
   font-size-adjust: none;
 }
 /* Until the theme's faces are in, the header wordmark keeps the site face, narrowed to its
-   theme width by the header rules in globals.css. */
+   theme width by the header rules above. */
 html.gta:not([data-gta-faces]) header [data-testid='inferencex-wordmark'] {
   font-family: var(--font-dm-sans);
 }
@@ -5393,7 +6579,7 @@ html[data-inferencex-embed] .gta-dock {
   font-family: var(--gta-menu);
   color: #f5f5f5;
 }
-/* Under the whole stacked row (see globals.css): the bottom of the room kept there. */
+/* Under the whole stacked row, at the bottom of the room the layout rules keep there. */
 .gta-dock[data-home='row'] {
   top: auto;
   bottom: 0;
@@ -6176,7 +7362,7 @@ html[data-inferencex-embed] .gta-dock {
 /* Between the phone banner and the wide one: the lane (district, lines) takes the bar's second
    row to itself, so the district name reads whole; on the home banner the wordmark and the
    rotating lines have the width above the radar and the heist, not a narrow column. The
-   banner's room (globals.css) is the height this takes. */
+   banner's room in the layout rules is the height this takes. */
 @media (min-width: 641px) and (max-width: 1199.98px) {
   .gta-switch {
     flex-wrap: wrap;
@@ -6197,8 +7383,7 @@ html[data-inferencex-embed] .gta-dock {
   }
 }
 
-/* Art of the loading screens. The first-paint sheet paints their backdrop, caption and spinner
-   from the first frame; the art itself comes with this sheet. */
+/* Art of the loading screens, over the backdrop, caption and spinner the layout rules paint. */
 .gta [data-slot='skeleton'][class~='h-[600px]']::before {
   background:
     linear-gradient(90deg, transparent 0 14%, #0b0d0ff2 37%),
@@ -6215,64 +7400,8 @@ html[data-inferencex-embed] .gta-dock {
   background-image:
     linear-gradient(90deg, transparent 0 14%, #0b0d0ff2 37%), url('/decorative/gta/art/trevor.webp');
 }
-
-html.gta:not([data-inferencex-embed]) body > div.grow::before {
-  background:
-    radial-gradient(circle, #000 0 8px, transparent 9px) right 1.4rem bottom 1.1rem / 26px 26px
-      no-repeat,
-    conic-gradient(#f5f5f5 0 290deg, transparent 0) right 1.4rem bottom 1.1rem / 26px 26px no-repeat,
-    linear-gradient(180deg, transparent 45%, rgb(0 0 0 / 0.88)),
-    url('/decorative/gta/trio.webp') center 22% / cover no-repeat,
-    #050505;
-}
-
-@media (max-width: 640px) {
-  html.gta:not([data-inferencex-embed]) body > div.grow::before {
-    background-image:
-      radial-gradient(circle, #000 0 8px, transparent 9px),
-      conic-gradient(#f5f5f5 0 290deg, transparent 0),
-      linear-gradient(180deg, transparent 45%, rgb(0 0 0 / 0.88)),
-      url('/decorative/gta/trio-mobile.webp');
-  }
-}
-
-/* About: the loading-screen plate under the heading (its box, panel and postcards) is drawn by the first-paint stylesheet so it
-   is there at first paint; the theme sets its tip in the menu face. */
-html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
-  font-family: var(--gta-menu);
-}
-/* With the theme in, the two district photos go over the first-paint postcards. */
-@media (min-width: 1024px) {
-  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
-    background:
-      url('/decorative/gta/art/zone-grove.webp') right calc(0.9rem + 220px) center / 212px 92px
-        no-repeat,
-      url('/decorative/gta/art/zone-vinewood.webp') right 0.9rem center / 212px 92px no-repeat,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%23f6b04a'/%3E%3Cstop offset='1' stop-color='%23b83a5e'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='150' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
-        right calc(0.9rem + 220px) center / 212px 92px no-repeat,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%235fc8d8'/%3E%3Cstop offset='1' stop-color='%236a3fa0'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='60' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
-        right 0.9rem center / 212px 92px no-repeat,
-      linear-gradient(90deg, #f0c850 0 4px, transparent 4px) var(--gta-plate-panel),
-      linear-gradient(rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.64)) var(--gta-plate-panel);
-  }
-}
-@media (max-width: 639.98px) {
-  html.gta main:has([data-testid='agentx-faq-section']) > div > section:first-child > h1::after {
-    background:
-      url('/decorative/gta/art/zone-grove.webp') left 1.1rem top 1.2rem / auto
-        min(60px, calc(100% - 4.4rem)) no-repeat,
-      url('/decorative/gta/art/zone-vinewood.webp') right 0.8rem top 1.2rem / auto
-        min(60px, calc(100% - 4.4rem)) no-repeat,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%23f6b04a'/%3E%3Cstop offset='1' stop-color='%23b83a5e'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='150' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
-        left 1.1rem top 1.2rem / auto min(60px, calc(100% - 4.4rem)) no-repeat,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212 92'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%235fc8d8'/%3E%3Cstop offset='1' stop-color='%236a3fa0'/%3E%3C/linearGradient%3E%3Crect width='212' height='92' fill='url(%23a)'/%3E%3Ccircle cx='60' cy='60' r='17' fill='%23ffd75e'/%3E%3Cpath d='M0 92V68h36v-9h28v15h46V62h38v12h64v18z' fill='%23231a30'/%3E%3Crect x='2' y='2' width='208' height='88' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E")
-        right 0.8rem top 1.2rem / auto min(60px, calc(100% - 4.4rem)) no-repeat,
-      linear-gradient(90deg, #f0c850 0 4px, transparent 4px) var(--gta-plate-panel),
-      linear-gradient(rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.64)) var(--gta-plate-panel);
-  }
-}
 /* Export: a selector's label and its value stay on one line, as in the stock picture. */
-[id$='-export'] div.inline-flex:has(> dt) {
+.gta [id$='-export'] div.inline-flex:has(> dt) {
   flex-wrap: nowrap;
   white-space: nowrap;
 }

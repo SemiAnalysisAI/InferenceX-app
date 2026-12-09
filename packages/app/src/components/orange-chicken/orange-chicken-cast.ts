@@ -1,15 +1,17 @@
-import { chartMetric, stockUnit } from './orange-chicken-units';
+import { readStockGoals, type StockGoals } from '@/components/effects/chart-goals';
 import { metricCostTier } from '@/components/inference/metric-registry';
+import { chartMetric, stockUnit } from './orange-chicken-units';
 /**
  * The chart cast: the Panda Express kitchen lives on the plot and reads the data.
  *
  * At rest, with nobody pressing anything (each one pointer-transparent, each with data-chart-cast):
- * - Pei Pei walks the leading frontier line in both directions with her serving spoon.
- *   She owns the reset: back to the full menu she hops and re-walks the line. Steam rises from the highest point.
+ * - Pei Pei walks the leading frontier line (by the stock chart's goals) in both directions with
+ *   her serving spoon. She owns the reset: back to the full menu she hops and re-walks the line.
+ *   Steam rises from the leading dish.
  * - The wok chef cooks on a measured point. Hover a dish and he tosses every dish of that series
  *   (they hop and flip in their places). He owns hover.
  * - The fortune cookie lands on real orders. A new model or metric cracks it and its slip names the
- *   leader. It owns the model / metric change.
+ *   leader when the chart has goals. It owns the model / metric change.
  * - The drive-thru car waits on the x-axis. A pinned point (click) gets a paper bag handed up to it. It owns pin.
  * - The queue ("line out the door") waits on the x-axis under the densest x region: its length is
  *   the share of points in that region. A zoom re-forms the line. It owns zoom.
@@ -18,8 +20,8 @@ import { metricCostTier } from '@/components/inference/metric-registry';
  * On a legend toggle the tongs come down on the series (scooped off the plate, or served back); that
  * is the legend's owner. Export is the Panda Cares bell (a page moment, see orange-chicken-moments).
  *
- * Positions come from the chart itself (scatterPoints, the axis domains, the roofline paths) once a
- * second at most and again on a change, never per frame. Travel is transform and opacity only.
+ * Positions come from the chart itself (scatterPoints, the axis domains, the roofline paths), read
+ * again only when the chart, its legend or the page layout changes, never per frame or on a timer.
  * Reduced motion keeps the still poses on their anchors. Everything takes pointer input never.
  */
 import { foodDataUri } from './orange-chicken-art';
@@ -37,13 +39,24 @@ import { calmEnabled } from './orange-chicken-store';
 import { KitchenCounter, type OrderPoint } from './orange-chicken-counter';
 import { ServingLine } from './orange-chicken-line';
 
-const CHART_SELECTOR = "main [data-testid='d3-chart-svg']";
+const CHART_SVG = "[data-testid='d3-chart-svg']";
+const CHART_SELECTOR = `main ${CHART_SVG}`;
+/** Theme nodes the chart decorator puts inside the chart and its legend. They are never a chart change. */
+const OWN_MARKS = '.oc-marker, .oc-bar-weave, .oc-defs, .oc-shape-key';
+/** A chart arriving or leaving anywhere on the page (route change, lazy chart, export clone). */
+const hasChart = (nodes: NodeList) =>
+  [...nodes].some(
+    (node) => node instanceof Element && (node.matches(CHART_SVG) || node.querySelector(CHART_SVG)),
+  );
+
+type StageHooks = ChartCastHooks & { play: typeof playOcSfx; rescan: () => void };
 
 type Name = 'pei pei' | 'wok' | 'fortune cookie' | 'drive-thru' | 'customers' | 'orange chicken';
 
 import { OrderBoard, type KitchenRun } from './orange-chicken-order-board';
 import { TastingCounter } from './orange-chicken-tasting';
 import { chitName, PlotKitchen } from './orange-chicken-plot-kitchen';
+import { leadingLineIndex, leadingRun, LeaderWatch } from './orange-chicken-chart-facts';
 import { stampPinnedOrder } from './orange-chicken-memes';
 import { HouseSpecials } from './orange-chicken-specials';
 import { DishCounter } from './orange-chicken-dish-counter';
@@ -77,6 +90,8 @@ export interface ChartCastHooks {
   locale: () => 'en' | 'zh';
   /** A line for the caption lane (one voice at a time). */
   say?: (en: string, zh: string) => void;
+  /** The main chart's leader changed, under the same goals, to the series named. */
+  leader?: (name: string) => void;
 }
 
 const TEXT = {
@@ -150,8 +165,9 @@ function readPoints(
       color: p.color,
       interactive: p.interactive,
       key: p.key,
-      name: [p.datum?.hw?.toUpperCase(), p.datum?.framework].filter(Boolean).join(' · '),
+      name: chitName(p.datum ?? {}),
       hw: p.datum?.hw ?? '',
+      value: typeof p.datum?.y === 'number' && Number.isFinite(p.datum.y) ? p.datum.y : undefined,
       rate:
         typeof p.datum?.tput_per_gpu === 'number' && Number.isFinite(p.datum.tput_per_gpu)
           ? p.datum.tput_per_gpu
@@ -159,14 +175,17 @@ function readPoints(
     }));
 }
 
-/** The leading frontier: the roofline path that reaches highest inside the plot, sampled in client pixels. */
+/**
+ * The leading frontier: the roofline path that reaches furthest toward the better y inside the
+ * plot, sampled in client pixels. Without goals it is only a walkway, the longest drawn line.
+ */
 function frontier(
   svg: SVGSVGElement,
   count: number,
   plot: { l: number; t: number; r: number; b: number },
+  goals: StockGoals | null,
 ): { x: number; y: number }[] {
-  let best: { x: number; y: number }[] = [];
-  let top = Infinity;
+  const lines: { x: number; y: number }[][] = [];
   for (const path of svg.querySelectorAll<SVGPathElement>('path.roofline-path')) {
     if (!path.getAttribute('d')?.trim()) continue;
     const box = path.getBoundingClientRect();
@@ -182,13 +201,9 @@ function frontier(
       if (q.x > plot.l + 4 && q.x < plot.r - 4 && q.y > plot.t + 4 && q.y < plot.b - 4)
         line.push({ x: q.x, y: q.y });
     }
-    if (line.length < 3) continue;
-    const high = Math.min(...line.map((p) => p.y));
-    if (high < top) {
-      top = high;
-      best = line;
-    }
+    if (line.length >= 3) lines.push(line);
   }
+  const best = lines[leadingLineIndex(lines, goals)] ?? [];
   const every = Math.max(1, Math.floor(best.length / count));
   return best.filter((_, i) => i % every === 0).slice(0, count + 1);
 }
@@ -256,6 +271,15 @@ export function mountChartCast(
   );
   let disposed = false;
 
+  let scanTimer = 0;
+  /** Coalesces chart, legend and layout changes into one read of every chart a moment later. */
+  const queueScan = () => {
+    if (disposed || scanTimer) return;
+    scanTimer = window.setTimeout(() => {
+      scanTimer = 0;
+      scan();
+    }, 120);
+  };
   const scan = () => {
     if (disposed || document.hidden) return;
     const svgs = [...document.querySelectorAll<SVGSVGElement>(CHART_SELECTOR)].filter(
@@ -271,32 +295,38 @@ export function mountChartCast(
       if (!stage) {
         const card = svg.closest<HTMLElement>("[data-slot='card']");
         if (!card) return;
-        stage = new Stage(svg, card, index === 0, { ...hooks, play });
+        stage = new Stage(svg, card, index === 0, { ...hooks, play, rescan: queueScan });
         stages.set(svg, stage);
       }
       stage.tick();
     });
     line.refresh();
   };
-  const start = performance.now();
-  let timer = 0;
-  const schedule = () => {
-    if (disposed || document.hidden) return;
-    scan();
-    timer = window.setTimeout(schedule, performance.now() - start < 8000 ? 500 : 1000);
-  };
-  timer = window.setTimeout(schedule, 250);
+  const pageObserver = new MutationObserver((records) => {
+    if (records.some((r) => hasChart(r.addedNodes) || hasChart(r.removedNodes))) queueScan();
+  });
+  pageObserver.observe(document.body, { childList: true, subtree: true });
+  // Dark mode and Calm change the poses and the walk.
+  const rootObserver = new MutationObserver(() => {
+    for (const stage of stages.values()) stage.sig = '';
+    queueScan();
+  });
+  rootObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'data-oc-still'],
+  });
+  queueScan();
   const onVisible = () => {
-    window.clearTimeout(timer);
     for (const stage of stages.values()) {
       if (document.hidden) stage.walk?.pause();
       else stage.walk?.play();
     }
-    if (!document.hidden) schedule();
+    if (!document.hidden) queueScan();
   };
   document.addEventListener('visibilitychange', onVisible);
   const onResize = () => {
     for (const stage of stages.values()) stage.sig = '';
+    queueScan();
   };
   window.addEventListener('resize', onResize, { passive: true });
   let scrollFrame = 0;
@@ -317,7 +347,9 @@ export function mountChartCast(
     () => {
       disposed = true;
       line.dispose();
-      window.clearTimeout(timer);
+      window.clearTimeout(scanTimer);
+      pageObserver.disconnect();
+      rootObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll, true);
@@ -362,11 +394,29 @@ class Stage {
   private pendingHover = 0;
   private yieldToNativeReset = false;
   private precisionJoin?: MutationObserver;
-  // D3 publishes its new SVG/axis geometry in a DOM mutation checkpoint,
-  // before paint. Only the sold-out stage needs an immediate reconcile.
-  emptyObserver = new MutationObserver(() => {
-    if (this.actor('pei pei').el.dataset.windowSign) this.tick();
+  private shiftTimer = 0;
+  private readonly leaders = new LeaderWatch<Pt>();
+  /**
+   * The chart, its legend, its title and its price table are all the cast reads. D3 publishes new
+   * geometry in a DOM mutation checkpoint before paint, so the sold-out stage reconciles at once.
+   * Any other change waits for the next coalesced page scan.
+   */
+  chartObserver = new MutationObserver((records) => {
+    if (!records.some((record) => this.reads(record))) return;
+    if (this.actors.get('pei pei')?.el.dataset.windowSign) this.tick();
+    else this.hooks.rescan();
   });
+  private resized = new ResizeObserver(() => {
+    this.sig = '';
+    this.hooks.rescan();
+  });
+  private reads(record: MutationRecord) {
+    const target = record.target instanceof Element ? record.target : record.target.parentElement;
+    if (!target || target.closest(OWN_MARKS)) return false;
+    if (this.svg.contains(target)) return true;
+    return target.closest('[data-testid="chart-legend"], [data-export-table], h2, h3') !== null;
+  }
+  private onPriceEdit = () => this.hooks.rescan();
   sig = '';
   dataSig = '';
   posSig = '';
@@ -379,6 +429,7 @@ class Stage {
   plot: Rect | null = null;
   pts: Pt[] = [];
   leaderPt: Pt | null = null;
+  goals: StockGoals | null = null;
   hoverTimer = 0;
   hoverColor = '';
   board: OrderBoard;
@@ -409,14 +460,9 @@ class Stage {
   svg: SVGSVGElement;
   card: HTMLElement;
   main: boolean;
-  hooks: ChartCastHooks & { play: typeof playOcSfx };
+  hooks: StageHooks;
 
-  constructor(
-    svg: SVGSVGElement,
-    card: HTMLElement,
-    main: boolean,
-    hooks: ChartCastHooks & { play: typeof playOcSfx },
-  ) {
+  constructor(svg: SVGSVGElement, card: HTMLElement, main: boolean, hooks: StageHooks) {
     this.svg = svg;
     this.card = card;
     this.main = main;
@@ -456,12 +502,16 @@ class Stage {
     this.layer.className = 'ocx-layer no-export';
     this.layer.setAttribute('aria-hidden', 'true');
     card.append(this.layer);
-    this.emptyObserver.observe(svg, {
+    this.chartObserver.observe(card, {
       subtree: true,
       childList: true,
+      characterData: true,
       attributes: true,
-      attributeFilter: ['d', 'transform', 'cx', 'cy', 'data-points'],
+      attributeFilter: ['d', 'transform', 'cx', 'cy', 'data-points', 'data-points-joined'],
     });
+    this.resized.observe(card);
+    card.addEventListener('input', this.onPriceEdit, { passive: true });
+    card.addEventListener('change', this.onPriceEdit, { passive: true });
     card.addEventListener('pointermove', this.onMove, { passive: true });
     card.addEventListener('pointerleave', this.onLeave, { passive: true });
     // Stock consumes the accepted point click at its target. Capture only
@@ -483,18 +533,21 @@ class Stage {
     this.bagOwner?.disconnect();
     this.pinSerial++;
     window.clearTimeout(this.pendingHover);
-    this.emptyObserver.disconnect();
+    this.chartObserver.disconnect();
+    this.resized.disconnect();
+    this.card.removeEventListener('input', this.onPriceEdit);
+    this.card.removeEventListener('change', this.onPriceEdit);
     this.precisionJoin?.disconnect();
     this.card.removeEventListener('pointermove', this.onMove);
     this.card.removeEventListener('pointerleave', this.onLeave);
     this.card.removeEventListener('click', this.onClick, { capture: true });
     document.removeEventListener('click', this.onResetControl, { capture: true });
     this.counter.el.remove();
-    delete this.counter.marked?.dataset.ocCounter;
     this.specials.el.remove();
     this.counter.roadHost.remove();
     this.counter.pinRail.remove();
     this.tasting.dispose();
+    this.dishCounter.dispose();
     this.kitchen.dispose();
     delete this.card.dataset.ocPickupHw;
     for (const id of this.timers) window.clearTimeout(id);
@@ -596,7 +649,13 @@ class Stage {
     const visible = pts.filter(
       (p) => p.x >= plot.l - 1 && p.x <= plot.r + 1 && p.y >= plot.t - 1 && p.y <= plot.b + 1,
     );
-    const top = visible.reduce<Pt | null>((a, p) => (!a || p.y < a.y ? p : a), null);
+    const goals = readStockGoals();
+    this.goals = goals;
+    const best = leadingRun(
+      visible.map((p) => p.run),
+      goals,
+    );
+    const top = visible.find((p) => p.run === best) ?? null;
     const legend = [...this.card.querySelectorAll<HTMLElement>("[data-testid^='legend-points-']")]
       .map((e) => e.dataset.testid)
       .join(',');
@@ -626,7 +685,10 @@ class Stage {
     this.plot = plot;
     this.pts = visible;
     this.leaderPt = top;
-    const table = readPoints(this.svg, true).filter(
+    // Every plotted point, dimmed or zoomed out of view included, so the chart's leader does not
+    // change when the visitor hovers a legend row or zooms.
+    const plotted = readPoints(this.svg, true);
+    const table = plotted.filter(
       (p) => p.x >= plot.l - 1 && p.x <= plot.r + 1 && p.y >= plot.t - 1 && p.y <= plot.b + 1,
     );
     this.mealSeries = table.map((p) => p.run);
@@ -665,10 +727,11 @@ class Stage {
     this.mealRental = metric !== undefined && metricCostTier(metric) === 'rental';
     this.specials.update(this.mealSeries, this.mealRental);
     this.dishCounter.update(this.mealSeries);
-    const active = visible.find((p) => p.key === this.mealId) ?? top;
+    const active = visible.find((p) => p.key === this.mealId) ?? top ?? visible[0];
     if (active) this.order(active);
     else this.board.empty();
     const model = document.querySelector('[data-testid="model-selector"]')?.textContent ?? '';
+    if (model !== this.previousModel || dataChanged) this.leaders.reset();
     if (model !== this.previousModel) {
       this.counter.box.replaceChildren();
       this.counter.clearPins();
@@ -677,7 +740,22 @@ class Stage {
       delete this.card.dataset.ocPickupHw;
       this.previousModel = model;
     }
-    if (top && this.counter.leadership(top) && this.main) this.hooks.play('stamp');
+    const lead = leadingRun(
+      plotted.map((p) => p.run),
+      goals,
+    );
+    const chartLeader = plotted.find((p) => p.run === lead);
+    const before = this.leaders.update(goals, chartLeader);
+    if (before && chartLeader && this.main) {
+      this.counter.stampLeader(
+        before,
+        chartLeader,
+        this.svg.querySelector('.y-axis-label')?.textContent?.trim() ?? '',
+        metric,
+      );
+      this.hooks.play('stamp');
+      this.hooks.leader?.(chartLeader.name);
+    }
     if (sig !== this.sig || moved || dataChanged || first) {
       this.sig = sig;
       this.anchor(first || dataChanged);
@@ -865,6 +943,13 @@ class Stage {
     this.pileY = plateDish.y;
     this.fillData();
     this.shiftAt = performance.now() + 3700;
+    // The stations move on to other measured orders while the chart stays as it is. The tick
+    // reads the points again first, since the page may have scrolled since the last read.
+    window.clearTimeout(this.shiftTimer);
+    this.timers.delete(this.shiftTimer);
+    this.shiftTimer = this.later(() => {
+      if (!reduced() && !document.hidden) this.tick();
+    }, 3700);
   }
 
   anchor(announce: boolean) {
@@ -898,7 +983,7 @@ class Stage {
     const pei = this.actor('pei pei');
     delete pei.el.dataset.windowSign;
     if (this.pts.length === 0) {
-      const line = frontier(this.svg, 160, p);
+      const line = frontier(this.svg, 160, p, this.goals);
       this.walk?.cancel();
       const cast = ['pei pei', 'wok', 'fortune cookie', 'orange chicken'] as const;
       if (line.length === 0) {
@@ -972,7 +1057,11 @@ class Stage {
 
   placeSteam() {
     const lead = this.leaderPt;
-    if (!lead || !this.plot) return;
+    // Steam marks the leading dish. A chart without goals has none.
+    if (!lead || !this.plot) {
+      this.steam?.style.setProperty('display', 'none');
+      return;
+    }
     if (!this.steam) {
       const s = document.createElement('div');
       s.className = 'ocx-steam';
@@ -981,6 +1070,7 @@ class Stage {
       this.layer.append(s);
       this.steam = s;
     }
+    this.steam.style.removeProperty('display');
     const c = this.cardRect();
     const w = this.unit < 50 ? 18 : 26;
     this.steam.style.width = `${w}px`;
@@ -994,16 +1084,22 @@ class Stage {
     this.walk = null;
     const a = this.actor('pei pei'),
       lead = this.leaderPt;
-    if (!lead || !this.plot) return;
-    const rest = this.lineOrders.reduce<Pt | undefined>(
-      (best, q) => (!best || q.y < best.y ? q : best),
-      undefined,
+    if (!this.plot || this.pts.length === 0) return;
+    const restRun = leadingRun(
+      this.lineOrders.map((q) => q.run),
+      this.goals,
     );
-    this.perch(a, rest ?? lead);
+    this.perch(
+      a,
+      this.lineOrders.find((q) => q.run === restRun) ??
+        lead ??
+        this.lineOrders[0] ??
+        [...this.pts].sort((u, v) => u.x - v.x)[0]!,
+    );
     a.el.classList.toggle('ocx-stepping', !reduced());
     if (reduced()) return;
     const c = this.cardRect();
-    const line = frontier(this.svg, 36, this.plot);
+    const line = frontier(this.svg, 36, this.plot, this.goals);
     a.el.dataset.route = line.length > 1 ? 'roofline' : 'points';
     const route = line.length > 1 ? line : [...this.pts].sort((u, v) => u.x - v.x);
     if (route.length < 2) return;
@@ -1037,31 +1133,25 @@ class Stage {
     if (this.main) this.hooks.play('stamp');
   }
 
-  leaderName(): string {
-    if (this.leaderPt?.hw) return this.leaderPt.hw.toUpperCase();
-    const first = this.card.querySelector<HTMLElement>("[data-testid^='legend-points-']");
-    const label = (first?.textContent ?? first?.getAttribute('aria-label') ?? '')
-      .replace(/^Show all\s*/iu, '')
-      .trim();
-    if (label) return label.length > 34 ? `${label.slice(0, 32)}…` : label;
-    const id = first?.dataset.testid?.slice('legend-points-'.length) ?? '';
-    return (id.split('_')[0] ?? id).toUpperCase() || 'The leader';
-  }
-
   crack() {
     const cookie = this.actors.get('fortune cookie');
     if (!cookie?.placed) return;
     this.slip?.remove();
-    const pick = TEXT.fortune[Math.floor(Math.random() * 2.99)] ?? TEXT.fortune[0]!;
+    const lead = this.leaderPt;
+    const n = String(this.pts.length);
+    // Without the chart's goals nobody leads, so only the lucky-number slip can be printed.
+    const pick = lead
+      ? (TEXT.fortune[Math.floor(Math.random() * 2.99)] ?? TEXT.fortune[0]!)
+      : TEXT.fortune[2]!;
     const body = pick[this.lang]
-      .replaceAll('{leader}', () => this.leaderName())
-      .replaceAll('{n}', () => String(this.pts.length));
-    const text = `${body} · ${this.leaderPt?.name || this.leaderName()} · ${this.pts.length}${this.lang === 'zh' ? ' 个点' : ' points'}`;
+      .replaceAll('{leader}', () => lead?.name ?? '')
+      .replaceAll('{n}', () => n);
+    const count = `${n}${this.lang === 'zh' ? ' 个点' : ' points'}`;
     const slip = document.createElement('div');
     slip.className = 'ocx-slip';
-    slip.textContent = this.leaderPt
-      ? `${text}. ${seriesLesson(this.leaderPt.run, this.lang === 'zh')}`
-      : text;
+    slip.textContent = lead
+      ? `${body} · ${lead.name} · ${count}. ${seriesLesson(lead.run, this.lang === 'zh')}`
+      : `${body} · ${count}`;
     // The slip opens toward the plot's middle, away from the corner the cookie sits in.
     const p = this.plot!;
     const c = this.cardRect();

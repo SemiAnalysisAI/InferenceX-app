@@ -105,7 +105,7 @@ export const STRINGS = {
     opening: 'Studio Ghibli',
     toastFrom: 'Bath token',
     lines: [
-      'Soot sprites carry konpeito to the highest measured point on the chart’s vertical axis.',
+      'Soot sprites carry konpeito to the best measured point on the chart.',
       'The sea railway runs on time. So should your tokens.',
       'No-Face would like to buy your throughput. Politely decline.',
       'Haku remembers every benchmark name, even the long ones.',
@@ -255,7 +255,6 @@ export const STRINGS = {
     railway: {
       linesHeard: 'Lines heard {n}/10',
       emptyNote: 'The soot sprites have nothing to carry yet. Bring a series back and they will.',
-      loading: 'The soot sprites are carrying the numbers in…',
       exportSeal: 'Hand-painted from {n} measured points · no image generator',
       aiMeme:
         'The “Studio Ghibli filter” trend ran photos through an image generator. This export did not: {n} measured points, painted by hand, numbers untouched.',
@@ -310,7 +309,7 @@ export const STRINGS = {
     opening: '吉卜力工作室',
     toastFrom: '油屋木牌',
     lines: [
-      '煤炭精灵把金平糖送到图表纵轴上最高的实测点。',
+      '煤炭精灵把金平糖送到图表上最好的实测点。',
       '海上电车准时发车，你的 token 也应该准时。',
       '无脸男想买下你的吞吐量，请礼貌地拒绝。',
       '白龙记得每个基准测试的名字，再长也记得。',
@@ -459,7 +458,6 @@ export const STRINGS = {
     railway: {
       linesHeard: '已听到的台词 {n}/10',
       emptyNote: '煤炭精灵们还没有东西可搬。从图例里加回一个系列，它们就会忙起来。',
-      loading: '煤炭精灵们正在把数字搬进来……',
       exportSeal: '根据 {n} 个实测数据点手绘 · 未使用图像生成器',
       aiMeme:
         '“吉卜力滤镜”潮流是把照片丢进图像生成器。这张导出图没有：{n} 个实测数据点，手绘上色，数字原封不动。',

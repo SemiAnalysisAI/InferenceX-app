@@ -6,7 +6,7 @@
  *  face came in. The hint line under a plot wrapped to a second line in the same state on a narrow
  *  window and went back to one when the face came in, which moved the legend under it. The stock
  *  rows of a legend and the hint line therefore keep the weight and sans they have without the
- *  theme until the root carries data-halo-face (globals.css, halo-theme.css), and this marks the
+ *  theme until the root carries data-halo-face (halo-theme.css), and this marks the
  *  root once both weights of the face are in. A legend column that is already on the page at that
  *  moment keeps the width it has, so the plot beside it keeps its width as well, and a hint line
  *  that would lose a line keeps its height; both go back to fitting their text the next time the

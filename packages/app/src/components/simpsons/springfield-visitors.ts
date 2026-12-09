@@ -51,17 +51,7 @@ export function mountVisitors(layer: HTMLElement, svg: SVGSVGElement, current: (
     stage.className = 'sp-visitor-edition no-export';
     stage.inert = true;
     stage.setAttribute('aria-hidden', 'true');
-    Object.assign(stage.dataset, {
-      edition: id,
-      raw: String(r.raw),
-      unit: r.units,
-      first: visitKey(r.a),
-      second: r.b ? visitKey(r.b) : '',
-      startedAt: String(performance.now()),
-      date: input.date || '',
-      title: r.title,
-      context: r.detail,
-    });
+    stage.dataset.startedAt = String(performance.now());
     layer.append(stage);
     const g = p.bounds,
       small = p.face.w < 560;
@@ -114,13 +104,11 @@ export function mountVisitors(layer: HTMLElement, svg: SVGSVGElement, current: (
       if (resident && portrait) {
         const old = portrait.getAttribute('src')!;
         resident.dataset.readingActor = id;
-        resident.dataset.visitorSuit = art;
         resident.style.setProperty('--sp-read-w', `${w}px`);
         resident.style.setProperty('--sp-read-h', `${h}px`);
         portrait.src = cel.src;
         restore.push(() => {
           delete resident.dataset.readingActor;
-          delete resident.dataset.visitorSuit;
           portrait.src = old;
         });
       } else {

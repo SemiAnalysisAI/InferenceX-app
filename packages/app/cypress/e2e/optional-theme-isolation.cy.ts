@@ -29,7 +29,7 @@ function expectNoOptionalResources(requests: string[]) {
     expect(resources.filter((entry) => isFeatureAsset(entry.name))).to.have.length(0);
     expect(
       [...win.document.fonts].filter((font) =>
-        /monocraft|pricedown|chalet|industry|halo|excalifont|lego|ghibli|simpsons|southpark|virgil|csgo/i.test(
+        /monocraft|pricedown|chalet|industry|halo|excalifont|lego|ghibli|simpsons|southpark|virgil|csgo|orangechicken/i.test(
           font.family,
         ),
       ),

@@ -47,22 +47,29 @@ export default function CsgoThemeRoot() {
       unCharts();
       unCast();
       clearSide();
+      // The map, the jump and defuse calls and the hover-blip mark live on the root while the theme runs.
+      const root = document.documentElement.dataset;
+      delete root.csgoMap;
+      delete root.csgoJump;
+      delete root.csgoDefuse;
+      delete root.csgoHoverBlip;
     };
   }, [embedded]);
 
   useEffect(() => {
     if (embedded) return;
     let buffer = '';
-    let lastChar = '';
-    let lastAt = 0;
-    const noteChar = (char: string) => {
-      if (char.length !== 1) return;
-      const lower = char.toLowerCase();
-      const now = Date.now();
-      if (lower === lastChar && now - lastAt < 40) return;
-      lastChar = lower;
-      lastAt = now;
-      buffer = `${buffer}${lower}`.slice(-8);
+    // Letters typed on the page spell the eggs. Typing inside a field is the visitor's text, not a call.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (event.key.length !== 1) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.closest('input, textarea, select'))
+      )
+        return;
+      buffer = `${buffer}${event.key.toLowerCase()}`.slice(-8);
       const copy = csgoCopy(locale);
       if (buffer.endsWith('ace')) {
         mergeSave({ xp: readSave().xp + 80, medal: { id: 'ace', tier: 1 } });
@@ -74,16 +81,7 @@ export default function CsgoThemeRoot() {
         window.dispatchEvent(new CustomEvent('csgo-meme', { detail: 'shots' }));
       }
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      noteChar(event.key);
-    };
-    const onBefore = (event: Event) => {
-      if (!(event instanceof InputEvent) || !event.data) return;
-      noteChar(event.data);
-    };
     window.addEventListener('keydown', onKey, true);
-    document.addEventListener('beforeinput', onBefore, true);
     const started = Date.now();
     const idle = window.setInterval(() => {
       if (Date.now() - started < 8000) return;
@@ -99,7 +97,6 @@ export default function CsgoThemeRoot() {
     }, 500);
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      document.removeEventListener('beforeinput', onBefore, true);
       window.clearInterval(idle);
     };
   }, [embedded, locale]);

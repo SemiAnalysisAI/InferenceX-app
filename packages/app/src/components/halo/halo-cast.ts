@@ -2,11 +2,24 @@ import {
   canvasPointLayerOf,
   CANVAS_UNDERLAY_ATTRIBUTE,
 } from '@/lib/d3-chart/layers/canvas-point-registry';
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { getHardwareConfig } from '@/lib/catalog/constants';
+import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { HALO_ART, haloPainted, playHaloClip, stopHaloClip } from './halo-archive';
 import { cueHaloScore, haloEffectsEnabled, haloGesture, HALO_DUCK } from './halo-music';
 import { HALO_CHANGE } from './halo-state';
+import {
+  beats,
+  bestFirst,
+  bestRun,
+  chartGoals,
+  chartMetric,
+  seriesBests,
+  shareOfBest,
+  worstRun,
+  type Goals,
+} from './halo-goals';
 import { frontierPaths, liveCharts } from './halo-visor';
 
 interface XY {
@@ -56,18 +69,8 @@ const setsOpacity = (animation: Animation) =>
   animation.effect.getKeyframes().some((key) => 'opacity' in key);
 
 // Fan readout helpers.
-// Seconds print as the stock tooltip prints them (formatHoverValue in tooltipUtils.ts): 0.48,
-// 4.25, 12.3, 118.
-const seconds = (v: number) => {
-  const abs = Math.abs(v);
-  let short = String(v);
-  if (Number.isFinite(v)) {
-    if (abs >= 100) short = v.toFixed(0);
-    else if (abs >= 10) short = v.toFixed(1);
-    else short = String(Number.parseFloat(v.toFixed(2)));
-  }
-  return `${short} s`;
-};
+// Seconds print as the stock tooltip prints them: 0.48, 4.25, 12.3, 118.
+const seconds = (v: number) => `${formatHoverValue(v)} s`;
 // Percentages print as the stock tooltip prints them (formatPct in tooltipUtils.ts): one decimal.
 const percent1 = (v: number) => `${v.toFixed(1)}%`;
 const scenario = (key: string) =>
@@ -116,11 +119,24 @@ function plotBox(svg: SVGSVGElement): Bounds | null {
   return { x: matrix.e, y: matrix.f, w, h };
 }
 
-function nameOf(value: unknown) {
+/** Whether runs of more than one precision are plotted: stock line labels then name it. */
+const mixedPrecision = (rows: readonly unknown[]) =>
+  new Set(rows.map((row) => (row as { precision?: unknown } | null)?.precision).filter(Boolean))
+    .size > 1;
+
+/** A run's series as the stock chart names it (chip, then precision when mixed, then framework). */
+function nameOf(value: unknown, withPrecision = false) {
   const row = value as Record<string, unknown> | null | undefined;
   if (typeof row?.hwKey === 'string') {
     const config = getHardwareConfig(row.hwKey, typeof row.model === 'string' ? row.model : '');
-    if (config) return getDisplayLabel(config);
+    if (config) {
+      const precision = typeof row.precision === 'string' ? row.precision : '';
+      return withPrecision && precision
+        ? [config.label, getPrecisionLabel(precision as Precision), config.suffix]
+            .filter(Boolean)
+            .join(' ')
+        : getDisplayLabel(config);
+    }
     return row.hwKey.replaceAll('_', ' ').toUpperCase();
   }
   const name =
@@ -132,10 +148,6 @@ const shownText = (selector: string) =>
   document.querySelector<HTMLElement>(selector)?.textContent?.trim() ?? '';
 const chipOfInput = (input: HTMLInputElement) => (input.dataset.testid ?? '').slice(11);
 const dollars = (rate: number) => `$${rate.toFixed(2)}`;
-const lowerTitle = /latency|TTFT|time to|cost per|joules? per|功耗|延迟|首词元|每词元成本/i;
-function lowerIsBetter(svg: SVGSVGElement) {
-  return lowerTitle.test(svg.querySelector('.y-axis-label')?.textContent ?? '');
-}
 
 // The drawn part of a series: sampled every few pixels so a zoomed-in line keeps its true shape,
 // cut to the longest stretch inside the plot, then spaced evenly along its length.
@@ -171,9 +183,9 @@ function visibleRun(path: SVGPathElement, length: number, matrix: DOMMatrix, b: 
   return out;
 }
 
-function routes(svg: SVGSVGElement, b: Bounds, contacts: Contact[]) {
+/** The plotted series, best first under the stock goals; without goals they keep drawing order. */
+function routes(svg: SVGSVGElement, b: Bounds, contacts: Contact[], goals: Goals | null) {
   const curves: Frontier[] = [];
-  const smallerIsBetter = lowerIsBetter(svg);
   for (const path of svg.querySelectorAll<SVGPathElement>(frontierPaths)) {
     const style = getComputedStyle(path);
     if (
@@ -195,18 +207,18 @@ function routes(svg: SVGSVGElement, b: Bounds, contacts: Contact[]) {
       continue;
     }
     if (points.length < 3) continue;
-    // Use the best visible value, not the series with the longest horizontal reach.
-    const grade = (p: XY) => (smallerIsBetter ? -p.y : p.y);
+    // The series' best visible point: the top of a higher-is-better plot, the bottom otherwise.
+    const grade = (p: XY) => (goals && !goals.maximizeY ? -p.y : p.y);
     const peak = points.reduce((best, p) => (grade(p) < grade(best) ? p : best));
     const data = (path as SVGPathElement & { __data__?: { points?: unknown[] } }).__data__;
-    const identity = nameOf(data?.points?.[0]);
+    const identity = nameOf(data?.points?.[0], mixedPrecision(contacts.map((p) => p.datum)));
     const contact = contacts.reduce<Contact | undefined>(
       (best, p) => (!best || dist(peak, p) < dist(peak, best) ? p : best),
       undefined,
     );
     const label = path.dataset.label || identity || contact?.name || '';
     if (label && curves.some((curve) => curve.name === label)) continue;
-    curves.push({ points, name: label, rank: grade(peak) });
+    curves.push({ points, name: label, rank: goals ? grade(peak) : curves.length });
   }
   return curves.sort((a, c) => a.rank - c.rank);
 }
@@ -228,13 +240,14 @@ function edgeRuns(svg: SVGSVGElement) {
 }
 function readContacts(svg: SVGSVGElement, b: Bounds, floor = 0.5): Contact[] {
   const snapshot = canvasPointLayerOf(svg)?.snapshot();
-  if (snapshot?.length)
+  if (snapshot?.length) {
+    const mixed = mixedPrecision(snapshot.map((p) => p.datum));
     return snapshot
       .filter((p) => p.opacity > floor)
       .map((p) => ({
         x: p.clientX - b.x,
         y: p.clientY - b.y,
-        name: nameOf(p.datum) || p.label || '',
+        name: nameOf(p.datum, mixed) || p.label || '',
         shape: p.shape,
         interactive: p.interactive,
         date: String((p.datum as { date?: unknown }).date ?? ''),
@@ -246,9 +259,16 @@ function readContacts(svg: SVGSVGElement, b: Bounds, floor = 0.5): Contact[] {
         datum: p.datum as unknown as Record<string, unknown>,
       }))
       .filter((p) => within(p, b));
+  }
   const bars = [...svg.querySelectorAll<SVGRectElement>('rect.bar')];
   const horizontalBars = bars.length > 1 && bars.every((bar) => bar.x.baseVal.value === 0);
-  return [...svg.querySelectorAll<SVGGraphicsElement>('.dot-group > .visible-shape, rect.bar')]
+  const marks = [
+    ...svg.querySelectorAll<SVGGraphicsElement>('.dot-group > .visible-shape, rect.bar'),
+  ];
+  const mixed = mixedPrecision(
+    marks.map((node) => (node as SVGGraphicsElement & { __data__?: unknown }).__data__),
+  );
+  return marks
     .flatMap((node) => {
       const rect = node.getBoundingClientRect();
       if (!rect.width || !rect.height || Number(getComputedStyle(node).opacity) <= floor) return [];
@@ -261,7 +281,7 @@ function readContacts(svg: SVGSVGElement, b: Bounds, floor = 0.5): Contact[] {
           x: rect.left + rect.width * (bar && horizontalBars ? 1 : 0.5) - b.x,
           y: rect.top + (bar && !horizontalBars ? 0 : rect.height / 2) - b.y,
           name:
-            nameOf((node as SVGGraphicsElement & { __data__?: unknown }).__data__) ||
+            nameOf((node as SVGGraphicsElement & { __data__?: unknown }).__data__, mixed) ||
             (node.getAttribute('aria-label') ?? node.querySelector('title')?.textContent ?? ''),
           shape: node.dataset.shapeKey,
           barLength: bar ? (horizontalBars ? rect.width : rect.height) : undefined,
@@ -546,7 +566,9 @@ export function mountHaloCast(zh: boolean) {
   let frame = 0;
   let idle = 0;
   let resizeTimer = 0;
-  let verificationTimer = 0;
+  /** Set once the cast is torn down: no timer or frame left behind may seat it again. */
+  let disposed = false;
+  let inspectTimer = 0;
   let driveQueued = false;
   let cursor: XY | undefined;
   /** Axis titles last seen, by chart position (a chart remounted on a mode change keeps it). */
@@ -587,6 +609,8 @@ export function mountHaloCast(zh: boolean) {
       lastPin?: { at: number; point: Contact };
       /** Unit printed after the y-axis title, e.g. tok/$; the tooltip shows the same unit. */
       unit: string;
+      /** The y-metric config key the stock value format follows (watts are grouped). */
+      metric?: string;
       /** Scenario (ISL/OSL) the markers were drawn for, and that scenario's leader. */
       sequence?: string;
       carrier?: Contact;
@@ -623,23 +647,10 @@ export function mountHaloCast(zh: boolean) {
       boardKey?: string;
     }
   >();
-  // Values print in the stock tooltip's short form (formatHoverValue in tooltipUtils.ts):
-  // 5.29M, 154.6K, 650, 65.6, 1.84, with the live axis unit appended by valueOf.
-  const reading4 = {
-    format(value: number) {
-      if (!Number.isFinite(value)) return String(value);
-      const abs = Math.abs(value);
-      if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
-      if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
-      if (abs >= 1e4) return `${(value / 1e3).toFixed(1)}K`;
-      if (abs >= 100) return value.toFixed(0);
-      if (abs >= 10) return value.toFixed(1);
-      return String(Number.parseFloat(value.toFixed(2)));
-    },
-  };
-  const valueOf = (s: { unit: string }, p?: Contact) =>
+  // Values print as the stock tooltip prints them, with the live axis unit appended.
+  const valueOf = (s: { unit: string; metric?: string }, p?: Contact) =>
     p?.value !== undefined && Number.isFinite(p.value)
-      ? `${reading4.format(p.value)}${s.unit ? ` ${s.unit}` : ''}`
+      ? `${formatHoverValue(p.value, s.metric)}${s.unit ? ` ${s.unit}` : ''}`
       : '';
   type Stage = typeof stages extends Map<SVGSVGElement, infer T> ? T : never;
   const animations = new Set<Animation>();
@@ -672,7 +683,6 @@ export function mountHaloCast(zh: boolean) {
       return false;
     }
     stage.status.replaceChildren(unsplit(line));
-    stage.status.dataset.haloValue = line;
     delete stage.status.dataset.haloReading;
     delete stage.status.dataset.haloStale;
     delete stage.status.dataset.haloStanding;
@@ -766,7 +776,7 @@ export function mountHaloCast(zh: boolean) {
   function later(run: () => void, ms: number) {
     const made = performance.now();
     return window.setTimeout(() => {
-      if (made >= validSince) run();
+      if (made >= validSince && !disposed) run();
     }, ms);
   }
   const momentNodes =
@@ -864,7 +874,6 @@ export function mountHaloCast(zh: boolean) {
     stateAt = performance.now();
     cancelAnimationFrame(stateFrame);
     stateFrame = requestAnimationFrame(checkState);
-    turnWatch();
   }
   /** A change that lands after its activation (a selection the page applies a moment later). */
   const stateWatch = new MutationObserver((records) => {
@@ -1337,7 +1346,6 @@ export function mountHaloCast(zh: boolean) {
   function regroup(s: Stage, b: Bounds) {
     if (s.regrouped) return;
     s.regrouped = true;
-    missWatch();
     s.box = b;
     s.layer.dataset.haloRegroup = 'true';
     s.patrols.forEach((a) => a.cancel());
@@ -1466,9 +1474,10 @@ export function mountHaloCast(zh: boolean) {
   function seat(svg: SVGSVGElement) {
     const b = plotBox(svg);
     const host = svg.parentElement;
-    if (!b || !host || svg.closest('[id$="-export"]')) return;
+    if (disposed || !b || !host || svg.closest('[id$="-export"]')) return;
     const contacts = readContacts(svg, b);
-    const paths = routes(svg, b, contacts);
+    const goals = chartGoals(svg);
+    const paths = routes(svg, b, contacts, goals);
     let entry = stages.get(svg);
     if (contacts.length === 0 && paths.length === 0) {
       // Zoomed into an empty sector: the crew holds position and the Rat reports the miss.
@@ -1564,6 +1573,7 @@ export function mountHaloCast(zh: boolean) {
     });
     seatStrip(s);
     s.box = b;
+    // Runs by place on the plot, top first (longest bar first): where the crew stands.
     const ranked = contacts
       .filter((p) => p.interactive !== false)
       .sort((a, c) =>
@@ -1572,9 +1582,10 @@ export function mountHaloCast(zh: boolean) {
           : a.y - c.y,
       );
     const first = ranked[0] ?? paths[0]?.points[0];
-    s.leader = lowerIsBetter(svg) && ranked[0]?.barLength === undefined ? ranked.at(-1) : ranked[0];
+    // The lead run is the best plotted value under the stock goals. Without goals nothing leads.
+    s.leader = goals ? bestRun(ranked, goals) : undefined;
     const last = ranked.at(-1) ?? paths.at(-1)?.points.at(-1);
-    const worstFirst = lowerIsBetter(svg) ? ranked : ranked.toReversed();
+    const worstFirst = goals ? bestFirst(ranked, goals).toReversed() : ranked.toReversed();
     const lastDistinct = worstFirst.find((p) => last && dist(last, p) > 16) ?? last;
     const newest =
       contacts.reduce<Contact | undefined>(
@@ -1589,8 +1600,9 @@ export function mountHaloCast(zh: boolean) {
     // A series switched off in the legend loses its points at once and its line over a fade:
     // the lead is the first line that still has a point of its own on the plot.
     const drawn = new Set(ranked.map((p) => p.name));
-    const winner =
-      paths.find((line) => drawn.has(line.name))?.name || paths[0]?.name || ranked[0]?.name || '';
+    const winner = goals
+      ? paths.find((line) => drawn.has(line.name))?.name || paths[0]?.name || s.leader?.name || ''
+      : '';
     const labels = [
       ...[
         ...svg.querySelectorAll(
@@ -1628,6 +1640,7 @@ export function mountHaloCast(zh: boolean) {
       /[(（](?<unit>[^()（）]+)[)）]\s*$/.exec(
         svg.querySelector('.y-axis-label')?.textContent ?? '',
       )?.groups?.unit ?? '';
+    s.metric = chartMetric(svg);
     standings(svg, s, host);
     if (performance.now() - stateAt < 4000) checkState();
     recheck(s);
@@ -1731,12 +1744,11 @@ export function mountHaloCast(zh: boolean) {
         );
       const chiefOutput = outputFor(winner);
       const arbiterOutput = rival ? outputFor(rival) : 0;
-      const reading = reading4;
       const disputed =
         chiefOutput && arbiterOutput
           ? copy(
-              `CHIEF ${reading.format(chiefOutput)} / ARBITER ${reading.format(arbiterOutput)} tok/s/chip`,
-              `士官长 ${reading.format(chiefOutput)} / 神风烈士 ${reading.format(arbiterOutput)} tok/s/chip`,
+              `CHIEF ${formatHoverValue(chiefOutput)} / ARBITER ${formatHoverValue(arbiterOutput)} tok/s/chip`,
+              `士官长 ${formatHoverValue(chiefOutput)} / 神风烈士 ${formatHoverValue(arbiterOutput)} tok/s/chip`,
             )
           : '';
       comms(
@@ -2024,7 +2036,6 @@ export function mountHaloCast(zh: boolean) {
     const card = document.createElement('div');
     card.className = 'halo-legend-reading no-export';
     card.dataset.haloReading = kind;
-    card.dataset.haloValue = line;
     born.set(card, performance.now());
     cited.set(card, citesOf(s, line));
     card.setAttribute('aria-hidden', 'true');
@@ -2150,7 +2161,6 @@ export function mountHaloCast(zh: boolean) {
       const relay = document.createElement('div');
       relay.className = 'halo-reading-relay no-export';
       relay.dataset.haloReading = kind;
-      relay.dataset.haloValue = line;
       born.set(relay, performance.now());
       cited.set(relay, citesOf(s, line));
       relay.setAttribute('aria-hidden', 'true');
@@ -2216,8 +2226,8 @@ export function mountHaloCast(zh: boolean) {
     if (!(median > 0 && p90 > median)) return '';
     const spread = ((p90 / median - 1) * 100).toFixed(1);
     return copy(
-      `343 GUILTY SPARK · TTFT median ${seconds(median)}, P90 ${seconds(p90)} (+${spread}%). % of the median.`,
-      `343 罪恶火花 · TTFT 中位数 ${seconds(median)}，P90 ${seconds(p90)}（+${spread}%）。以中位数为基准。`,
+      `343 GUILTY SPARK · TTFT median ${seconds(median)}, P90 ${seconds(p90)}, ${spread}% above the median.`,
+      `343 罪恶火花 · TTFT 中位数 ${seconds(median)}，P90 ${seconds(p90)}，比中位数高 ${spread}%。`,
     );
   }
   function flood(s: Stage, carrier: Contact, from: string, to: string, rerun = false) {
@@ -2330,20 +2340,18 @@ export function mountHaloCast(zh: boolean) {
   function highCharity(svg: SVGSVGElement, s: Stage) {
     const p = s.leader;
     const name = p?.name || '';
-    if (!p || !name) return;
+    const goals = chartGoals(svg);
+    if (!p || !name || !goals) return;
     const read = (q: Contact) => {
-      const watts = Math.round(Number(q.datum?.avg_power_w));
-      const perJoule = reading4.format(1 / Number(q.datum?.joules_per_total_token));
+      const watts = formatHoverValue(Number(q.datum?.avg_power_w), 'y_measuredAvgPower');
+      const perJoule = formatHoverValue(1 / Number(q.datum?.joules_per_total_token));
       return copy(
         `${q.name} draws ${watts} W per chip, ${perJoule} tok/J.`,
         `${q.name} 每芯片功耗 ${watts} W，${perJoule} tok/J。`,
       );
     };
-    // The leader first; if it carries no measured power, the best-ranked run that does.
-    const bestFirst = lowerIsBetter(svg)
-      ? s.contacts.toSorted((a, c) => c.y - a.y)
-      : s.contacts.toSorted((a, c) => a.y - c.y);
-    const metered2 = bestFirst.find(metered);
+    // The leader first. If it carries no measured power, the best-ranked run that does.
+    const metered2 = bestFirst(s.contacts, goals).find(metered);
     const line = metered(p)
       ? `${copy('HIGH CHARITY · ', '至高慈悲城 · ')}${read(p)}`
       : metered2
@@ -2367,8 +2375,8 @@ export function mountHaloCast(zh: boolean) {
     announce(
       s,
       copy(
-        `SPARTAN LASER · Log scale: points run ${reading4.format(low)} to ${reading4.format(high)}${unit}, ${decades} decades.`,
-        `斯巴达激光 · 对数刻度：数据点从 ${reading4.format(low)} 到 ${reading4.format(high)}${unit}，跨 ${decades} 个数量级。`,
+        `SPARTAN LASER · Log scale: points run ${formatHoverValue(low, s.metric)} to ${formatHoverValue(high, s.metric)}${unit}, ${decades} decades.`,
+        `斯巴达激光 · 对数刻度：数据点从 ${formatHoverValue(low, s.metric)} 到 ${formatHoverValue(high, s.metric)}${unit}，跨 ${decades} 个数量级。`,
       ),
       'spartan-117',
       'laser',
@@ -2387,20 +2395,20 @@ export function mountHaloCast(zh: boolean) {
     const hint = column.querySelector(':scope > [data-testid="chart-instructions"]');
     const floor = (hint ?? host).getBoundingClientRect().bottom;
     // Runs the legend's hover highlight has dimmed are still on the plot, so they still rank.
-    const best = seriesBest(svg, s, readContacts(svg, s.box, 0.05));
+    const goals = chartGoals(svg);
+    const best = goals ? seriesBests(readContacts(svg, s.box, 0.05), goals) : [];
     const rows = Math.min(4, Math.floor((bounds.bottom - floor) / 22), best.length);
-    if (rows < 1) {
+    if (!goals || rows < 1) {
       s.board?.remove();
       s.board = undefined;
       s.boardKey = undefined;
       return;
     }
-    const smaller = lowerIsBetter(svg);
     const top = best[0]!.value!;
     const lines = best.slice(0, rows).map((p, i) => ({
       place: zh ? `第 ${i + 1}` : ['1ST', '2ND', '3RD', '4TH'][i]!,
       name: p.name,
-      share: Math.round((smaller ? top / p.value! : p.value! / top) * 100),
+      share: shareOfBest(p.value!, top, goals),
       value: valueOf(s, p),
     }));
     s.board ??= document.createElement('div');
@@ -2422,32 +2430,24 @@ export function mountHaloCast(zh: boolean) {
     board.replaceChildren(
       ...lines.map(({ place, name, share, value }) => {
         const row = document.createElement('span');
-        row.dataset.haloValue = `${place} ${name} ${value}`;
         const rank = document.createElement('b');
         rank.textContent = place;
-        rank.dataset.haloValue = place;
         const series = document.createElement('span');
         series.textContent = name;
         const bar = document.createElement('i');
         bar.style.setProperty('--halo-share', `${share}%`);
         const reading = document.createElement('span');
         reading.textContent = value;
-        reading.dataset.haloValue = value;
         row.append(rank, series, bar, reading);
         return row;
       }),
     );
   }
-  function seriesBest(svg: SVGSVGElement, s: Stage, runs: Contact[] = s.contacts) {
-    const smaller = lowerIsBetter(svg);
-    const best = new Map<string, Contact>();
-    for (const p of runs) {
-      if (!p.name || p.interactive === false || !(Number.isFinite(p.value) && p.value! > 0))
-        continue;
-      const held = best.get(p.name);
-      if (!held || (smaller ? p.value! < held.value! : p.value! > held.value!)) best.set(p.name, p);
-    }
-    return [...best.values()].sort((a, c) => (smaller ? a.value! - c.value! : c.value! - a.value!));
+  /** Each series' best run under the stock goals, best first. None on a chart without goals. */
+  function bests(s: Stage, runs: Contact[] = s.contacts) {
+    const svg = svgOf(s);
+    const goals = svg && chartGoals(svg);
+    return goals ? seriesBests(runs, goals) : [];
   }
   const tailOf = (p: Contact) => {
     const median = Number(p.datum?.median_ttft);
@@ -2490,7 +2490,6 @@ export function mountHaloCast(zh: boolean) {
         height: `${perch.h}px`,
         transform: `translate(${perch.x}px,${perch.y}px)`,
       });
-      s.jackal.dataset.haloTarget = `${tail.name} · conc ${tail.datum?.conc}`;
     } else {
       if (s.jackal) s.spots.delete(s.jackal);
       s.jackal?.remove();
@@ -2498,7 +2497,7 @@ export function mountHaloCast(zh: boolean) {
       dropCaption(s, 'jackal');
     }
     // Hunter pair: the highest-ranked two neighbouring series whose best values sit within 3%.
-    const bests = seriesBest(svg, s);
+    const tops = bests(s);
     // Slayer: legend changes leave one series switched on.
     const before = s.seriesCount;
     const on = legendOn(svg);
@@ -2507,9 +2506,9 @@ export function mountHaloCast(zh: boolean) {
       later(() => s.layer.isConnected && slayer(svg, s), 700);
     const gapOf = (p: Contact, q: Contact) =>
       Math.abs(p.value! - q.value!) / Math.max(p.value!, q.value!);
-    const k = bests.findIndex((p, i) => i > 0 && gapOf(bests[i - 1]!, p) <= 0.03);
-    const a = k > 0 ? bests[k - 1] : undefined;
-    const c = k > 0 ? bests[k] : undefined;
+    const k = tops.findIndex((p, i) => i > 0 && gapOf(tops[i - 1]!, p) <= 0.03);
+    const a = k > 0 ? tops[k - 1] : undefined;
+    const c = k > 0 ? tops[k] : undefined;
     const gap = a && c ? gapOf(a, c) : 1;
     const pair = a && c ? [a, c] : undefined;
     if (pair) {
@@ -2607,7 +2606,6 @@ export function mountHaloCast(zh: boolean) {
       // The bond: a tether between the two brothers.
       s.hunterBond?.remove();
       s.hunterBond = stroke(feet, 'halo-hunter-bond');
-      s.hunterBond.dataset.haloBond = 'hunter';
       s.art.append(s.hunterBond);
     } else {
       s.hunters?.forEach((h) => {
@@ -2806,7 +2804,7 @@ export function mountHaloCast(zh: boolean) {
     const xValue = Number(p?.datum?.x);
     const xText =
       Number.isFinite(xValue) && xValue > 0
-        ? `${reading4.format(xValue)}${xUnit ? ` ${xUnit}` : ''}`
+        ? `${formatHoverValue(xValue)}${xUnit ? ` ${xUnit}` : ''}`
         : '';
     const yText = valueOf(s, p);
     const name = at.name || line.name;
@@ -2906,6 +2904,7 @@ export function mountHaloCast(zh: boolean) {
 
   function refresh() {
     frame = 0;
+    if (disposed) return;
     for (const [svg, stage] of stages) {
       if (svg.isConnected && !contrast.matches) continue;
       unseat(svg, stage);
@@ -2914,7 +2913,7 @@ export function mountHaloCast(zh: boolean) {
     document.querySelectorAll<SVGSVGElement>(liveCharts).forEach(seat);
   }
   function schedule() {
-    if (!frame) frame = requestAnimationFrame(refresh);
+    if (!frame && !disposed) frame = requestAnimationFrame(refresh);
   }
   /** The stage in view, else the first live one (a phone's controls sheet scrolls it away). */
   function liveStage() {
@@ -3036,7 +3035,6 @@ export function mountHaloCast(zh: boolean) {
     }
     const node = document.createElement('div');
     node.className = 'halo-motion-tracker';
-    node.dataset.haloContacts = String(nearby.length);
     node.style.transform = `translate(${box.x}px,${box.y}px)`;
     node.style.width = `${size}px`;
     const face = () => {
@@ -3078,7 +3076,7 @@ export function mountHaloCast(zh: boolean) {
     s.layer.append(node);
     s.tracker = node;
   }
-  // Overshield: the top real marker on the chart gets the Combat Evolved shield shimmer.
+  // Overshield: the lead run (best plotted value) gets the Combat Evolved shield shimmer.
   function overshield(s: Stage, p?: Contact) {
     const leader = s.leader;
     const on = Boolean(
@@ -3103,14 +3101,11 @@ export function mountHaloCast(zh: boolean) {
     return p.name
       ? value
         ? copy(
-            `OVERSHIELD · ${p.name} holds the top of the chart at ${value}.`,
-            `超级护盾 · ${p.name} 以 ${value} 位居图表之巅。`,
+            `OVERSHIELD · ${p.name} leads the chart at ${value}.`,
+            `超级护盾 · ${p.name} 以 ${value} 领先全图。`,
           )
-        : copy(
-            `OVERSHIELD · ${p.name} holds the top of the chart.`,
-            `超级护盾 · ${p.name} 位居图表之巅。`,
-          )
-      : copy('OVERSHIELD · Top contact shielded.', '超级护盾 · 顶端目标已护盾。');
+        : copy(`OVERSHIELD · ${p.name} leads the chart.`, `超级护盾 · ${p.name} 领先全图。`)
+      : copy('OVERSHIELD · Lead contact shielded.', '超级护盾 · 领先目标已护盾。');
   }
   function plasma(s: Stage, p?: Contact) {
     if (
@@ -3290,16 +3285,10 @@ export function mountHaloCast(zh: boolean) {
     // and would scale the position too, flinging the medal across captions mid-pop.
     badge.style.translate = `${clamp(second.x, 34, s.box.w - 34)}px ${clamp(second.y, 52, s.box.h)}px`;
     const art = picture('double-kill-medal');
-    art.dataset.haloSize = mobile.matches ? '48x48' : '64x64';
     badge.dataset.haloArt = 'double-kill-medal';
     const label = document.createElement('b');
     label.textContent = copy('DOUBLE KILL', '双杀');
     badge.append(art, label);
-    // The two pins it is about, so the ratio can be recomputed from the plotted rows.
-    badge.dataset.haloPins = [first, second]
-      .map((p) => `${Math.round(p.x)},${Math.round(p.y)}`)
-      .join(';');
-    badge.dataset.haloRatio = ratio ? ratio.toFixed(2) : '';
     // One medal at a time: the newest replaces any still popping.
     s.layer.querySelectorAll('.halo-double-kill').forEach((n) => n.remove());
     s.layer.append(badge);
@@ -3340,8 +3329,8 @@ export function mountHaloCast(zh: boolean) {
       s,
       low && high
         ? copy(
-            `${en} · ${chain.length} pins on ${names} series, ${reading4.format(low)} to ${reading4.format(high)}${unit}.`,
-            `${cn} · 连续固定 ${chain.length} 个点，覆盖 ${names} 个系列，${reading4.format(low)} 到 ${reading4.format(high)}${unit}。`,
+            `${en} · ${chain.length} pins on ${names} series, ${formatHoverValue(low, s.metric)} to ${formatHoverValue(high, s.metric)}${unit}.`,
+            `${cn} · 连续固定 ${chain.length} 个点，覆盖 ${names} 个系列，${formatHoverValue(low, s.metric)} 到 ${formatHoverValue(high, s.metric)}${unit}。`,
           )
         : copy(`${en} · ${chain.length} pins.`, `${cn} · 连续固定 ${chain.length} 个点。`),
       4200,
@@ -3352,8 +3341,8 @@ export function mountHaloCast(zh: boolean) {
         s,
         { x: chain.at(-1)!.x + 24, y: chain.at(-1)!.y + 40 },
         copy(
-          `${chain.length} pins · ${reading4.format(low)} to ${reading4.format(high)}${unit}`,
-          `${chain.length} 个点 · ${reading4.format(low)} 到 ${reading4.format(high)}${unit}`,
+          `${chain.length} pins · ${formatHoverValue(low, s.metric)} to ${formatHoverValue(high, s.metric)}${unit}`,
+          `${chain.length} 个点 · ${formatHoverValue(low, s.metric)} 到 ${formatHoverValue(high, s.metric)}${unit}`,
         ),
         2600,
         'kill',
@@ -3522,7 +3511,6 @@ export function mountHaloCast(zh: boolean) {
     node.className = 'halo-cast-caption';
     node.dataset.haloCaption = key;
     node.dataset.haloAt = `${Math.round(at.x)},${Math.round(at.y)}`;
-    node.dataset.haloValue = text;
     node.replaceChildren(unsplit(text));
     born.set(node, performance.now());
     cited.set(node, citesOf(s, text));
@@ -4068,15 +4056,11 @@ export function mountHaloCast(zh: boolean) {
     const node = document.createElement('span');
     node.className = 'halo-double-kill';
     node.dataset.haloMedal = text;
-    node.dataset.haloMedalId = en.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
     node.style.translate = `${clamp(at.x, 34, s.box.w - 34)}px ${clamp(at.y, file ? (mobile.matches ? 56 : 72) : 52, s.box.h)}px`;
     const label = document.createElement('b');
     label.textContent = text;
     if (file) {
-      // Medals with art: 64px across on desktop, 48px on a phone, still standing on their point.
-      const px = mobile.matches ? 48 : 64;
       const art = picture(file);
-      art.dataset.haloSize = `${px}x${px}`;
       node.dataset.haloArt = file;
       node.append(art);
     }
@@ -4157,8 +4141,6 @@ export function mountHaloCast(zh: boolean) {
   function effect(s: Stage, kind: string, at: XY, size: number, hold = 9000, extra = '') {
     const node = document.createElement('i');
     node.className = `halo-fx halo-fx-${kind} ${extra}`.trim();
-    node.dataset.haloFx = kind;
-    node.dataset.haloSize = `${size}x${size}`;
     node.setAttribute('aria-hidden', 'true');
     Object.assign(node.style, {
       width: `${size}px`,
@@ -4210,7 +4192,6 @@ export function mountHaloCast(zh: boolean) {
     const gap = (Math.abs(pin.value! - rival.value!) / Math.max(pin.value!, rival.value!)) * 100;
     readoutBeam(s, pin, rival);
     const node = effect(s, 'rival', rival, formSize());
-    node.dataset.haloFrom = `${Math.round(pin.x)},${Math.round(pin.y)}`;
     node.dataset.haloAt = `${Math.round(rival.x)},${Math.round(rival.y)}`;
     // The Elite lunges from the pinned run to the rival, energy sword first.
     const fromLeft = pin.x <= rival.x;
@@ -4301,8 +4282,7 @@ export function mountHaloCast(zh: boolean) {
       (p) => Math.min(7, Math.floor(((Number(p.datum?.x) - lo) / (hi - lo)) * 8)) === bin,
     );
     const cx = inBin.reduce((sum, p) => sum + p.x, 0) / inBin.length;
-    const node = effect(s, 'bin', { x: cx, y: s.box.h - formSize() / 2 }, formSize());
-    node.dataset.haloBin = String(bin);
+    effect(s, 'bin', { x: cx, y: s.box.h - formSize() / 2 }, formSize());
     caption(
       s,
       { x: cx + 20, y: s.box.h - 40 },
@@ -4357,8 +4337,7 @@ export function mountHaloCast(zh: boolean) {
     newestSeen.set(s, date);
     if (quiet || (!asked && (before === undefined || before === date))) return;
     for (const ring of s.layer.querySelectorAll('.halo-fx-landing')) retire(ring);
-    const node = effect(s, 'landing', newest, formSize());
-    node.dataset.haloDate = date;
+    effect(s, 'landing', newest, formSize());
     caption(
       s,
       { x: newest.x + 22, y: newest.y + 30 },
@@ -4370,7 +4349,7 @@ export function mountHaloCast(zh: boolean) {
   }
   /** Slayer: the legend narrowed to a single series; the announcer names the one left standing. */
   function slayer(svg: SVGSVGElement, s: Stage) {
-    const left = seriesBest(svg, s);
+    const left = bests(s);
     const name = svg.isConnected ? legendName(svg) : undefined;
     const p = left.find((q) => q.name === name) ?? (left.length === 1 ? left[0] : undefined);
     if (!p || legendOn(svg) !== 1) return;
@@ -4399,8 +4378,6 @@ export function mountHaloCast(zh: boolean) {
   // Set pieces: sourced renders that go to the plotted point a number is about, do what they
   // are known for there, and leave with the caption that prints that number.
   const svgOf = (s: Stage) => [...stages].find(([, v]) => v === s)?.[0];
-  const better = (smaller: boolean, a: Contact, c: Contact) =>
-    smaller ? a.value! < c.value! : a.value! > c.value!;
   /** A set piece waiting for the visitor to scroll its point into view (newest only). */
   let waiting: { s: Stage; at: XY; run: () => void; until: number; made: number } | undefined;
   /** True if the layer point is on screen now; if not, `rerun` runs once it has scrolled in. */
@@ -4474,7 +4451,6 @@ export function mountHaloCast(zh: boolean) {
     node.dataset.haloPiece = key;
     node.dataset.haloAt = `${Math.round(at.x)},${Math.round(at.y)}`;
     node.dataset.haloBox = [x, y, w, h].join(',');
-    node.dataset.haloSize = `${w}x${h}`;
     if (o.ground) node.dataset.haloGround = '';
     Object.assign(node.style, {
       width: `${w}px`,
@@ -4531,8 +4507,7 @@ export function mountHaloCast(zh: boolean) {
   }
   /** Scorpion: a new model is on the plot; the tank rolls its best series to the best point. */
   function scorpion(s: Stage) {
-    const svg = svgOf(s);
-    const ranked = svg ? seriesBest(svg, s, drawnRuns(s)).filter((p) => p.datum) : [];
+    const ranked = bests(s, drawnRuns(s)).filter((p) => p.datum);
     const lead = ranked[0];
     if (!lead) return;
     if (!onScreen(s, lead, () => scorpion(s))) return;
@@ -4557,7 +4532,6 @@ export function mountHaloCast(zh: boolean) {
       face: start.x <= lead.x ? 1 : -1,
       travel,
     });
-    tank.dataset.haloRoad = road?.name ?? '';
     comms(
       s,
       copy(
@@ -4624,12 +4598,13 @@ export function mountHaloCast(zh: boolean) {
     const svg = svgOf(s);
     const at = pins.at(-1);
     if (!svg || !at || pins.length < count) return;
-    const smaller = lowerIsBetter(svg);
-    const valued = pins.filter((p) => Number.isFinite(p.value) && p.value! > 0);
-    const best = valued.reduce<Contact | undefined>(
-      (a, c) => (!a || better(smaller, c, a) ? c : a),
-      undefined,
-    );
+    const goals = chartGoals(svg);
+    const best = goals
+      ? bestRun(
+          pins.filter((p) => p.value! > 0),
+          goals,
+        )
+      : undefined;
     comms(
       s,
       copy(
@@ -4641,11 +4616,6 @@ export function mountHaloCast(zh: boolean) {
     s.status.dataset.haloReading = 'spree';
     // The medal stays as long as its comms line.
     medal(s, at, `${file}-medal`, en, cn, 4200, true);
-    const badge = s.layer.querySelector<HTMLElement>('.halo-double-kill[data-halo-medal]');
-    if (badge) {
-      badge.dataset.haloSpree = String(count);
-      badge.dataset.haloPins = pins.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';');
-    }
     if (best)
       caption(
         s,
@@ -4663,18 +4633,15 @@ export function mountHaloCast(zh: boolean) {
   /** The crouch taunt: on a Double Kill, the Spartan stands over the weaker of the two pins. */
   function taunt(s: Stage, first: Contact, second: Contact) {
     const svg = svgOf(s);
-    if (!svg || !(first.value! > 0) || !(second.value! > 0) || first.value === second.value) return;
-    const [winner, loser] = better(lowerIsBetter(svg), first, second)
-      ? [first, second]
-      : [second, first];
+    const goals = svg && chartGoals(svg);
+    if (!goals || !(first.value! > 0) || !(second.value! > 0) || first.value === second.value)
+      return;
+    const [winner, loser] = beats(goals, first, second) ? [first, second] : [second, first];
     const behind = (Math.abs(winner.value! - loser.value!) / winner.value!) * 100;
     const node = piece(s, 'taunt', 'teabag', loser, 68, 68, {
       ay: 1.1,
       hold: 5200,
     });
-    node.dataset.haloPins = [winner, loser]
-      .map((p) => `${Math.round(p.x)},${Math.round(p.y)}`)
-      .join(';');
     if (!reduced.matches)
       track(
         node.animate(
@@ -4701,9 +4668,8 @@ export function mountHaloCast(zh: boolean) {
   }
   /** Banshee: after a zoom, it swoops to the best point left in the window. */
   function banshee(s: Stage, voiced: boolean) {
-    const svg = svgOf(s);
     const inView = drawnRuns(s);
-    const best = svg ? seriesBest(svg, s, inView)[0] : undefined;
+    const best = bests(s, inView)[0];
     if (!best) return;
     const series = new Set(inView.map(keyOf).filter(Boolean)).size;
     const fromRight = best.x < s.box.w / 2;
@@ -4727,9 +4693,8 @@ export function mountHaloCast(zh: boolean) {
   }
   /** The ring fires when the legend filter is reset: every series is back on the plot. */
   function ringFire(s: Stage) {
-    const svg = svgOf(s);
     const drawn = drawnRuns(s);
-    const best = svg ? seriesBest(svg, s, drawn)[0] : undefined;
+    const best = bests(s, drawn)[0];
     if (!best) return;
     if (!onScreen(s, best, () => ringFire(s))) return;
     const points = drawn.length;
@@ -4765,14 +4730,16 @@ export function mountHaloCast(zh: boolean) {
   /** ODST drop pod: a series switched back on lands on its own best point. */
   function dropPod(s: Stage, hwKey: string, label: string) {
     const svg = svgOf(s);
-    if (!svg) return;
-    const smaller = lowerIsBetter(svg);
+    const goals = svg && chartGoals(svg);
+    if (!goals) return;
     const drawn = drawnRuns(s);
-    const mine = drawn.filter((p) => keyOf(p) === hwKey && p.value! > 0);
-    if (mine.length === 0) return;
-    const best = mine.reduce((a, c) => (better(smaller, c, a) ? c : a));
+    const best = bestRun(
+      drawn.filter((p) => keyOf(p) === hwKey && p.value! > 0),
+      goals,
+    );
+    if (!best) return;
     if (!onScreen(s, best, () => dropPod(s, hwKey, label))) return;
-    const ranked = seriesBest(svg, s, drawn);
+    const ranked = seriesBests(drawn, goals);
     const rank = ranked.findIndex((p) => keyOf(p) === hwKey) + 1;
     piece(s, 'pod', 'drop-pod', best, 66, 116, {
       ay: 1,
@@ -4809,11 +4776,11 @@ export function mountHaloCast(zh: boolean) {
   /** Gravemind: Optimal Only switched off; the runs off the frontier rise again. */
   function gravemind(s: Stage, before: string[]) {
     const svg = svgOf(s);
+    const goals = svg && chartGoals(svg);
     const all = drawnRuns(s).filter((p) => p.value! > 0);
     const back = all.length - before.length;
-    if (!svg || back <= 0) return;
-    const smaller = lowerIsBetter(svg);
-    const weakest = all.reduce((a, c) => (better(smaller, a, c) ? c : a));
+    const weakest = goals && back > 0 ? worstRun(all, goals) : undefined;
+    if (!weakest) return;
     if (!onScreen(s, weakest, () => gravemind(s, before))) return;
     // The runs that were not drawn while Optimal Only was on: each one gets a tentacle.
     const seen = new Map<string, number>();
@@ -4863,7 +4830,6 @@ export function mountHaloCast(zh: boolean) {
       phone: 0.66,
     });
     const heart = { x: seatAt.x, y: seatAt.y - gh * 0.05 };
-    node.dataset.haloPins = reached.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';');
     const arms = reached.map((p, i) => {
       const arm = document.createElementNS(svgNs, 'path');
       const bend = (i % 2 ? -1 : 1) * Math.min(46, dist(p, heart) * 0.28);
@@ -4913,10 +4879,11 @@ export function mountHaloCast(zh: boolean) {
     const svg = svgOf(s);
     const runs = drawnRuns(s).filter((p) => Number(p.datum?.conc) > 0 && p.value! > 0);
     if (!svg || runs.length === 0) return;
-    const smaller = lowerIsBetter(svg);
+    // Among runs at the same concurrency, the better plotted value (when the chart ranks).
+    const goals = chartGoals(svg);
     const top = runs.reduce((a, c) => {
       const d = Number(c.datum?.conc) - Number(a.datum?.conc);
-      return d > 0 || (d === 0 && better(smaller, c, a)) ? c : a;
+      return d > 0 || (d === 0 && goals && beats(goals, c, a)) ? c : a;
     });
     if (!onScreen(s, top, () => skull(s))) return;
     piece(s, 'skull', 'iwhbyd-skull', top, 66, 84, { ay: 1.12 });
@@ -4950,7 +4917,6 @@ export function mountHaloCast(zh: boolean) {
     });
     gone.observe(s.layer, { childList: true });
   }
-  const pinsOf = (runs: XY[]) => runs.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';');
   /** Mister Chief: back from the table view, the doodle stands on the lowest value plotted. */
   function misterChief(s: Stage) {
     const runs = drawnRuns(s).filter((p) => p.value! > 0);
@@ -4958,13 +4924,12 @@ export function mountHaloCast(zh: boolean) {
     const low = runs.reduce((a, c) => (c.value! < a.value! ? c : a));
     const high = runs.reduce((a, c) => (c.value! > a.value! ? c : a));
     if (!onScreen(s, low, () => misterChief(s))) return;
-    const node = piece(s, 'doodle', 'mister-chief', low, 74, 72, {
+    piece(s, 'doodle', 'mister-chief', low, 74, 72, {
       ay: 1.06,
       from: { x: low.x, y: s.box.h + 60 },
       travel: 620,
       ground: true,
     });
-    node.dataset.haloPins = pinsOf([low]);
     comms(
       s,
       copy(
@@ -5007,7 +4972,6 @@ export function mountHaloCast(zh: boolean) {
       travel: 1100,
       face: low.x < s.box.w / 2 ? 1 : -1,
     });
-    node.dataset.haloPins = pinsOf(under);
     const [bx, by, bw, bh] = node.dataset.haloBox!.split(',').map(Number) as [
       number,
       number,
@@ -5050,11 +5014,10 @@ export function mountHaloCast(zh: boolean) {
   /** Sgt. Johnson: the precision selection changed; he stands by the best run of the change. */
   function johnson(s: Stage, had: string[], now: string[]) {
     const svg = svgOf(s);
-    if (!svg) return;
-    const smaller = lowerIsBetter(svg);
+    const goals = svg && chartGoals(svg);
+    if (!goals) return;
     const runs = drawnRuns(s).filter((p) => p.value! > 0 && precisionOf(p));
-    const top = (list: Contact[]) =>
-      list.length > 0 ? list.reduce((a, c) => (better(smaller, c, a) ? c : a)) : undefined;
+    const top = (list: Contact[]) => bestRun(list, goals);
     const added = now.filter((q) => !had.includes(q));
     const removed = had.filter((q) => !now.includes(q));
     const mine = added.length > 0 ? runs.filter((p) => added.includes(precisionOf(p))) : runs;
@@ -5063,12 +5026,11 @@ export function mountHaloCast(zh: boolean) {
     const other = top(rest);
     if (!best) return;
     if (!onScreen(s, best, () => johnson(s, had, now))) return;
-    const node = piece(s, 'johnson', 'johnson-h2a', best, 72, 72, {
+    piece(s, 'johnson', 'johnson-h2a', best, 72, 72, {
       ax: best.x > s.box.w / 2 ? 1.25 : -0.25,
       ay: 0.5,
       hold: 10_500,
     });
-    node.dataset.haloPins = pinsOf(other ? [best, other] : [best]);
     comms(
       s,
       copy(
@@ -5103,10 +5065,9 @@ export function mountHaloCast(zh: boolean) {
     );
     pieceLine(s, 'johnson', 'sticks');
   }
-  /** Blood Gulch: the legend closed; a base stands on the top series and on the bottom one. */
+  /** Blood Gulch: the legend closed; a base stands on the best series and on the worst one. */
   function bloodGulch(s: Stage) {
-    const svg = svgOf(s);
-    const ranked = svg ? seriesBest(svg, s, drawnRuns(s)) : [];
+    const ranked = bests(s, drawnRuns(s));
     const red = ranked[0];
     const blue = ranked.at(-1);
     if (!red || !blue || ranked.length < 2) return;
@@ -5123,7 +5084,6 @@ export function mountHaloCast(zh: boolean) {
     });
     a.dataset.haloSide = 'red';
     b.dataset.haloSide = 'blue';
-    a.dataset.haloPins = pinsOf([red, blue]);
     const flags = [effect(s, 'flag-red', red, 22, 9000), effect(s, 'flag-blue', blue, 22, 9000)];
     leaveWith(s, a, [...flags, b]);
     const hi = Math.max(red.value!, blue.value!);
@@ -5131,8 +5091,8 @@ export function mountHaloCast(zh: boolean) {
     comms(
       s,
       copy(
-        'ANNOUNCER · “Capture the Flag.” Legend closed: a base on the top series, a base on the bottom one.',
-        '播报员 · “夺旗。”图例已关闭：最高系列与最低系列各立一座基地。',
+        'ANNOUNCER · “Capture the Flag.” Legend closed: a base on the best series, a base on the worst one.',
+        '播报员 · “夺旗。”图例已关闭：最佳系列与最差系列各立一座基地。',
       ),
       4200,
     );
@@ -5151,8 +5111,7 @@ export function mountHaloCast(zh: boolean) {
   }
   /** Energy Sword: a quick filter applied; the lunge joins the two closest series bests left. */
   function swordLunge(s: Stage, label: string) {
-    const svg = svgOf(s);
-    const ranked = svg ? seriesBest(svg, s, drawnRuns(s)) : [];
+    const ranked = bests(s, drawnRuns(s));
     if (ranked.length < 2) return;
     let pick: [Contact, Contact, number] | undefined;
     for (let i = 1; i < ranked.length; i++) {
@@ -5171,7 +5130,6 @@ export function mountHaloCast(zh: boolean) {
       from: behind,
       travel: 420,
     });
-    node.dataset.haloPins = pinsOf([ahead, behind]);
     const trail = document.createElementNS(svgNs, 'line');
     trail.setAttribute('class', 'halo-fx-lunge');
     for (const [key, v] of [
@@ -5219,8 +5177,9 @@ export function mountHaloCast(zh: boolean) {
     for (const p of runs) counts[binOf(p)]! += 1;
     const bin = counts.indexOf(Math.max(...counts));
     const hit = runs.filter((p) => binOf(p) === bin);
-    const smaller = lowerIsBetter(svg);
-    const best = hit.reduce((a, c) => (better(smaller, c, a) ? c : a));
+    // The run the needler marks: the best plotted value in the bin, else its first run.
+    const goals = chartGoals(svg);
+    const best = (goals && bestRun(hit, goals)) || hit[0]!;
     if (!onScreen(s, best, () => needler(s))) return;
     const combine = hit.length >= 7;
     const left = Math.min(...hit.map((p) => p.x));
@@ -5262,8 +5221,6 @@ export function mountHaloCast(zh: boolean) {
     const node = piece(s, 'needler', 'needler-h3', at, 68, 64, {
       face: fromLeft ? -1 : 1,
     });
-    node.dataset.haloPins = pinsOf(hit);
-    node.dataset.haloBin = String(bin);
     const size = mobile.matches ? 34 : 44;
     const needles = hit.slice(0, 14).map((p, i) => {
       const needle = picture('needler-shard', 'halo-fx halo-fx-needle');
@@ -5358,9 +5315,9 @@ export function mountHaloCast(zh: boolean) {
     const name = title.replace(/\s*[(（][^()（）]+[)）]\s*$/, '');
     const text = (p: Contact) => {
       const x = Number(p.datum?.x);
-      return Number.isFinite(x) ? `${reading4.format(x)}${unit ? ` ${unit}` : ''}` : '';
+      return Number.isFinite(x) ? `${formatHoverValue(x)}${unit ? ` ${unit}` : ''}` : '';
     };
-    return { name, unit, text, smaller: lowerTitle.test(title) };
+    return { name, unit, text };
   }
   const xOf = (p: Contact) => Number(p.datum?.x);
   /** The far end of a series' drawn line from a point on it, else the plot's far side. */
@@ -5384,20 +5341,23 @@ export function mountHaloCast(zh: boolean) {
    */
   function kelly(s: Stage) {
     const axis = xAxisOf(s);
+    const svg = svgOf(s);
+    // Fastest is the better x under the stock goals: higher interactivity, lower latency.
+    const goals = svg && chartGoals(svg);
     const runs = drawnRuns(s).filter((p) => Number.isFinite(xOf(p)) && xOf(p) > 0 && p.value! > 0);
-    if (runs.length < 2 || !axis.name) return;
-    const quicker = (a: Contact, c: Contact) => (axis.smaller ? xOf(a) < xOf(c) : xOf(a) > xOf(c));
+    if (!goals || runs.length < 2 || !axis.name) return;
+    const quicker = (a: Contact, c: Contact) =>
+      goals.maximizeX ? xOf(a) > xOf(c) : xOf(a) < xOf(c);
     const fast = runs.reduce((a, c) => (quicker(c, a) ? c : a));
     const slow = runs.reduce((a, c) => (quicker(a, c) ? c : a));
     if (!onScreen(s, fast, () => kelly(s))) return;
-    const node = piece(s, 'kelly', 'kelly-087', fast, 50, 96, {
+    piece(s, 'kelly', 'kelly-087', fast, 50, 96, {
       ay: 1.02,
       from: slow,
       travel: 460,
       face: slow.x <= fast.x ? 1 : -1,
       ground: true,
     });
-    node.dataset.haloPins = pinsOf([fast, slow]);
     if (!reduced.matches) readoutBeam(s, slow, fast, 1300);
     const statistic = shownText(statisticControl);
     comms(
@@ -5409,7 +5369,7 @@ export function mountHaloCast(zh: boolean) {
       4200,
     );
     s.status.dataset.haloReading = 'kelly';
-    const ratio = axis.smaller ? xOf(slow) / xOf(fast) : xOf(fast) / xOf(slow);
+    const ratio = goals.maximizeX ? xOf(fast) / xOf(slow) : xOf(slow) / xOf(fast);
     caption(
       s,
       fast,
@@ -5425,18 +5385,18 @@ export function mountHaloCast(zh: boolean) {
   /** The top run of a chip among the drawn runs, and that chip's place among the chips drawn. */
   function chipTop(s: Stage, key: string) {
     const svg = svgOf(s);
-    if (!svg) return undefined;
-    const smaller = lowerIsBetter(svg);
+    const goals = svg && chartGoals(svg);
+    if (!goals) return undefined;
     const tops = new Map<string, Contact>();
     for (const p of drawnRuns(s)) {
       if (!(p.value! > 0)) continue;
       const k = hwFamily(p.datum?.hwKey);
       const held = tops.get(k);
-      if (!held || better(smaller, p, held)) tops.set(k, p);
+      if (!held || beats(goals, p, held)) tops.set(k, p);
     }
     const top = tops.get(key);
     if (!top) return undefined;
-    const ahead = [...tops.values()].filter((p) => better(smaller, p, top)).length;
+    const ahead = [...tops.values()].filter((p) => beats(goals, p, top)).length;
     return { top, rank: ahead + 1, chips: tops.size };
   }
   /**
@@ -5453,7 +5413,7 @@ export function mountHaloCast(zh: boolean) {
     const { top } = place;
     if (!onScreen(s, top, () => mongoose(s))) return;
     const { start, route } = farEnd(s, top);
-    const node = piece(s, 'mongoose', 'mongoose', top, 108, 68, {
+    piece(s, 'mongoose', 'mongoose', top, 108, 68, {
       ay: 0.92,
       from: start,
       route,
@@ -5461,8 +5421,6 @@ export function mountHaloCast(zh: boolean) {
       travel: 1100,
       ground: true,
     });
-    node.dataset.haloPins = pinsOf([top]);
-    node.dataset.haloChip = key;
     const tier = shownText(tierControl);
     comms(
       s,
@@ -5495,14 +5453,12 @@ export function mountHaloCast(zh: boolean) {
     if (!rate || !place) return;
     const { top } = place;
     if (!onScreen(s, top, () => cortanaCost(s, key))) return;
-    const node = piece(s, 'cortana', 'cortana-scan', top, 64, 82, {
+    piece(s, 'cortana', 'cortana-scan', top, 64, 82, {
       ay: 1.04,
       from: { x: top.x, y: top.y - 46 },
       travel: 520,
       ground: true,
     });
-    node.dataset.haloPins = pinsOf([top]);
-    node.dataset.haloChip = key;
     comms(
       s,
       copy(
@@ -5532,14 +5488,14 @@ export function mountHaloCast(zh: boolean) {
     const svg = svgOf(s);
     const runs = drawnRuns(s).filter((p) => Number(p.datum?.conc) > 0 && p.value! > 0);
     if (!svg || runs.length === 0) return;
-    const smaller = lowerIsBetter(svg);
+    // Among runs at the same concurrency, the better plotted value (when the chart ranks).
+    const goals = chartGoals(svg);
     const low = runs.reduce((a, c) => {
       const d = Number(c.datum?.conc) - Number(a.datum?.conc);
-      return d < 0 || (d === 0 && better(smaller, c, a)) ? c : a;
+      return d < 0 || (d === 0 && goals && beats(goals, c, a)) ? c : a;
     });
     if (!onScreen(s, low, () => birthdaySkull(s))) return;
-    const node = piece(s, 'birthday', 'grunt-birthday-skull', low, 66, 84, { ay: 1.12 });
-    node.dataset.haloPins = pinsOf([low]);
+    piece(s, 'birthday', 'grunt-birthday-skull', low, 66, 84, { ay: 1.12 });
     if (!reduced.matches) {
       const step = Math.max(1, Math.ceil(runs.length / 10));
       runs.filter((_, i) => i % step === 0).forEach((p) => confetti(s, p));
@@ -5571,9 +5527,8 @@ export function mountHaloCast(zh: boolean) {
    * stops on its last run; the reading is that line's span on both axes.
    */
   function warthogRun(s: Stage) {
-    const svg = svgOf(s);
     const drawn = drawnRuns(s).filter((p) => Number.isFinite(xOf(p)) && p.value! > 0);
-    const lead = svg ? seriesBest(svg, s, drawn)[0] : undefined;
+    const lead = bests(s, drawn)[0];
     if (!lead) return;
     const line = drawn.filter((p) => p.name === lead.name).toSorted((a, c) => xOf(a) - xOf(c));
     if (line.length < 2) return;
@@ -5584,7 +5539,7 @@ export function mountHaloCast(zh: boolean) {
     const points = road && road.points.length > 1 ? [...road.points] : [first, last];
     if (dist(points[0]!, last) < dist(points.at(-1)!, last)) points.reverse();
     const step = Math.max(1, Math.ceil(points.length / 24));
-    const node = piece(s, 'hogrun', 'm12-halo3', last, 118, 84, {
+    piece(s, 'hogrun', 'm12-halo3', last, 118, 84, {
       ay: 0.95,
       from: first,
       route: points.filter((_, i) => i % step === 0),
@@ -5592,8 +5547,6 @@ export function mountHaloCast(zh: boolean) {
       travel: 2200,
       ground: true,
     });
-    node.dataset.haloPins = pinsOf([first, last]);
-    node.dataset.haloRoad = lead.name;
     const axis = xAxisOf(s);
     const date = String(last.date ?? lead.date ?? '').slice(0, 10);
     comms(
@@ -5695,7 +5648,7 @@ export function mountHaloCast(zh: boolean) {
       if (!filterWatch) {
         const began = performance.now();
         const wait = () => {
-          if (performance.now() - began > 60_000) {
+          if (disposed || performance.now() - began > 60_000) {
             filterWatch = false;
             filtersApplied.clear();
             return;
@@ -5736,7 +5689,7 @@ export function mountHaloCast(zh: boolean) {
       const hwKey = (table.dataset.testid ?? '').slice('legend-points-'.length);
       const began = performance.now();
       const wait = () => {
-        if (performance.now() - began > 60_000) return;
+        if (disposed || performance.now() - began > 60_000) return;
         if (document.querySelector('[data-testid="legend-points-dialog"]')) {
           window.setTimeout(wait, 300);
           return;
@@ -5785,7 +5738,7 @@ export function mountHaloCast(zh: boolean) {
     const transform = previous?.getAttribute('transform');
     const began = performance.now();
     const confirm = () => {
-      if (!svg.isConnected || gameOpen) return;
+      if (disposed || !svg.isConnected || gameOpen) return;
       const ring = svg.querySelector('.pin-ring');
       if (ring && (ring !== previous || ring.getAttribute('transform') !== transform)) {
         // The stock panel for this pin is in the frame being drawn now. Everything the theme
@@ -5796,7 +5749,7 @@ export function mountHaloCast(zh: boolean) {
       }
     };
     const pinned = () => {
-      if (!svg.isConnected || gameOpen) return;
+      if (disposed || !svg.isConnected || gameOpen) return;
       birthday(s, point);
       // Craig's stare follows the pin caption, so a phone tap keeps it too.
       comms(s, craigLine(point));
@@ -5918,10 +5871,7 @@ export function mountHaloCast(zh: boolean) {
           ),
       3600,
     );
-    if (miss) {
-      stage.status.dataset.haloStale = 'miss';
-      missWatch();
-    }
+    if (miss) stage.status.dataset.haloStale = 'miss';
     const rat = stage.actors.get('rat');
     const at = rat && stage.spots.get(rat);
     if (!rat || !at) return;
@@ -6124,8 +6074,8 @@ export function mountHaloCast(zh: boolean) {
     later(roll, 60);
   }
   function inspectPlotChange() {
-    window.clearTimeout(verificationTimer);
-    verificationTimer = window.setTimeout(() => {
+    window.clearTimeout(inspectTimer);
+    inspectTimer = window.setTimeout(() => {
       schedule();
       const next = plotConfiguration();
       if (next.family !== configuration.family) driveQueued = false;
@@ -6183,12 +6133,12 @@ export function mountHaloCast(zh: boolean) {
     return n;
   }
   /**
-   * Back from an empty window: re-seat in the update that restored the data, so no frame carries
-   * the Rat's stale cache miss next to the returned points. True while a miss is still standing.
+   * Back from an empty window: re-seat in the update that restored the data, so the Rat's stale
+   * cache miss leaves with the returned points. Runs on every page mutation, which includes the
+   * canvas layer marking each new join of its points.
    */
   const missSeen = new WeakMap<Stage, number>();
   function missCheck() {
-    let standing = false;
     for (const [svg, stage] of stages) {
       if (!svg.isConnected || (!stage.regrouped && !stage.status.dataset.haloStale)) continue;
       const b = plotBox(svg);
@@ -6198,75 +6148,7 @@ export function mountHaloCast(zh: boolean) {
         if (stage.regrouped) seat(svg);
         if (stage.regrouped || stage.status.dataset.haloStale) clearMiss(stage, back);
       } else if (!back) missSeen.delete(stage);
-      if (stage.regrouped || stage.status.dataset.haloStale) standing = true;
     }
-    return standing;
-  }
-  // The points are drawn on a canvas, which no observer reports. While a miss stands, look
-  // before every paint: in the frame callback (a draw made since the last frame) and again once
-  // every frame callback has run (a draw made in this frame), which is when a size observer runs.
-  const missProbe = document.createElement('i');
-  missProbe.setAttribute('aria-hidden', 'true');
-  missProbe.style.cssText =
-    'position:fixed;inset:0 auto auto 0;inline-size:0;block-size:0;visibility:hidden;pointer-events:none';
-  const missAfter = new ResizeObserver(() => {
-    missCheck();
-    // A redraw that follows a control the visitor used is answered before its frame is painted,
-    // so no reading shows a frame behind the plot. Points drawn on the canvas change without a
-    // DOM record, so what is drawn is compared here, after the frame's own drawing.
-    if (performance.now() - stateAt > 4000) return;
-    const drawn = drawnSignature();
-    if (frame || drawn !== turnSeen) {
-      turnSeen = drawn;
-      cancelAnimationFrame(frame);
-      refresh();
-    }
-  });
-  let turnSeen = '';
-  function drawnSignature() {
-    let out = '';
-    for (const svg of stages.keys()) {
-      if (!svg.isConnected) continue;
-      let n = 0;
-      let sum = 0;
-      for (const p of canvasPointLayerOf(svg)?.snapshot() ?? []) {
-        if (!(p.opacity > 0.05)) continue;
-        n += 1;
-        sum += Number((p.datum as { y?: unknown }).y) || 0;
-      }
-      out += `${n}:${sum};`;
-    }
-    return out;
-  }
-  /** For a moment after a control is used, every frame is looked at once its drawing is done. */
-  let turnFrame = 0;
-  function turnWatch() {
-    turnSeen = drawnSignature();
-    if (turnFrame) return;
-    const tick = () => {
-      turnFrame = 0;
-      if (performance.now() - stateAt > 2500) return;
-      if (!missProbe.isConnected) document.body.append(missProbe);
-      missProbe.style.inlineSize = missProbe.style.inlineSize === '1px' ? '0' : '1px';
-      turnFrame = requestAnimationFrame(tick);
-    };
-    turnFrame = requestAnimationFrame(tick);
-  }
-  missAfter.observe(missProbe);
-  let missFrame = 0;
-  function missWatch() {
-    if (missFrame) return;
-    const tick = () => {
-      missFrame = 0;
-      if (!missCheck()) {
-        missProbe.remove();
-        return;
-      }
-      if (!missProbe.isConnected) document.body.append(missProbe);
-      missProbe.style.inlineSize = missProbe.style.inlineSize === '1px' ? '0' : '1px';
-      missFrame = requestAnimationFrame(tick);
-    };
-    missFrame = requestAnimationFrame(tick);
   }
   const observer = new MutationObserver((records) => {
     missCheck();
@@ -6288,10 +6170,6 @@ export function mountHaloCast(zh: boolean) {
     )
       return;
     schedule();
-    if (performance.now() - stateAt < 4000) {
-      if (!missProbe.isConnected) document.body.append(missProbe);
-      missProbe.style.inlineSize = missProbe.style.inlineSize === '1px' ? '0' : '1px';
-    }
     inspectPlotChange();
   });
   const observerSize = new ResizeObserver(() => {
@@ -6388,6 +6266,7 @@ export function mountHaloCast(zh: boolean) {
   schedule();
   inspectPlotChange();
   return () => {
+    disposed = true;
     document.querySelector('.halo-reading-relay')?.remove();
     observer.disconnect();
     observerSize.disconnect();
@@ -6417,7 +6296,7 @@ export function mountHaloCast(zh: boolean) {
     window.removeEventListener(HALO_CHANGE, preference);
     window.removeEventListener(HALO_DUCK, playing);
     window.clearTimeout(resizeTimer);
-    window.clearTimeout(verificationTimer);
+    window.clearTimeout(inspectTimer);
     window.clearTimeout(earlyPatrol);
     window.clearInterval(idle);
     cancelAnimationFrame(frame);
@@ -6426,10 +6305,6 @@ export function mountHaloCast(zh: boolean) {
     window.clearTimeout(spreeTimer);
     cancelAnimationFrame(guard);
     window.clearTimeout(guardWait);
-    cancelAnimationFrame(missFrame);
-    missAfter.disconnect();
-    missProbe.remove();
-    cancelAnimationFrame(turnFrame);
     arrivals.disconnect();
     stripSize.disconnect();
     for (const el of stepped.keys()) el.style.translate = '';
@@ -6447,6 +6322,7 @@ export function mountHaloCast(zh: boolean) {
       stage.live.remove();
       stage.board?.remove();
     });
+    stages.clear();
     document.querySelector('.halo-legend-reading')?.remove();
   };
 }

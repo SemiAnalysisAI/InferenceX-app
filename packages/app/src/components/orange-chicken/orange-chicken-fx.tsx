@@ -202,8 +202,8 @@ export default function OrangeChickenFx({
         }
         case 'bell': {
           playOcSfx('bell');
-          ringBestOrder();
-          toast(t.toasts.bell);
+          // A chart without goals has no best point to ring, so there is nothing to announce.
+          if (ringBestOrder()) toast(t.toasts.bell);
           break;
         }
         case 'fortune': {
