@@ -16,7 +16,8 @@ describe('LegendLabel', () => {
   it('draws the vLLM logo in place of the word', () => {
     const el = render('GB300 NVL72 (Dynamo vLLM)');
     const logo = el.querySelector('svg[data-testid="legend-vllm-logo"]');
-    expect(logo?.querySelector('title')?.textContent).toBe('vLLM');
+    expect(logo?.getAttribute('aria-label')).toBe('vLLM');
+    expect(logo?.querySelector('title')).toBeNull();
     expect(el.textContent).toBe('GB300 NVL72 (Dynamo vLLM)');
   });
 
