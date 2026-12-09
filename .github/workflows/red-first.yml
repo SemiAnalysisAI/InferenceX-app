@@ -1,0 +1,35 @@
+name: 'Red-first check'
+
+on:
+  pull_request:
+    branches: [main, master]
+    # Labels re-run the job because the red-first/waived label skips the check.
+    types: [opened, synchronize, ready_for_review, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  red-first:
+    # Advisory: its own job, left out of the required checks until its hit rate on real PRs is known.
+    name: Changed tests fail on the base
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 10
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+        with:
+          persist-credentials: false
+          # HEAD is the merge commit; its first parent is the base the PR merges into.
+          fetch-depth: 2
+      - uses: $/.github/actions/setup-workspace
+      - name: Run the changed unit tests on the base
+        env:
+          RED_FIRST_BASE: HEAD^1
+          RED_FIRST_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: bun packages/app/scripts/check-red-first.ts
