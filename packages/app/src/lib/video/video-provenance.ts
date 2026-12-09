@@ -1,11 +1,75 @@
-import { GITHUB_REPO_FULL } from '@semianalysisai/inferencex-constants';
+import {
+  GITHUB_API_BASE,
+  GITHUB_OWNER,
+  GITHUB_REPO,
+  GITHUB_REPO_FULL,
+} from '@semianalysisai/inferencex-constants';
+import { videoArtifactIdentity } from '@/components/video-benchmark/artifact-identity';
 import type { CIArtifact } from '@/components/video-benchmark/archive';
+import { getGithubToken } from '@/lib/github/github-artifacts';
 import { at, rows, text, type Json } from '@/components/video-benchmark/bundle';
 import { artifactFiles, type GithubRead } from './video-live-run';
 import type { VideoPublicationSelection } from './video-storage';
 
 const MERGE_WORKFLOW = '.github/workflows/merge-ingest.yml';
 const SELECTION = 'video-publication-selection';
+const ROOT = `${GITHUB_API_BASE}/repos/${GITHUB_OWNER}/${GITHUB_REPO}`;
+export const MAX_ARTIFACT_BYTES = 256 * 1024 ** 2;
+
+export function limitedZip(response: Response) {
+  let bytes = 0;
+  return response.body!.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        if (bytes > MAX_ARTIFACT_BYTES) throw new Error('Artifact exceeds viewer limit');
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+}
+
+export function inferenceXGithub(
+  path: string,
+  signal = AbortSignal.timeout(30000),
+  { redirect }: { redirect?: RequestRedirect } = {},
+) {
+  const token = getGithubToken();
+  return fetch(`${ROOT}${path}`, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    cache: 'no-store',
+    redirect,
+    signal,
+  });
+}
+
+export const firstArtifactPage = (runId: string) =>
+  inferenceXGithub(`/actions/runs/${runId}/artifacts?per_page=100`);
+
+/** Every H3 artifact of the run across all listing pages; null when GitHub cannot list them. */
+export async function runArtifacts(
+  runId: string,
+  response: Response,
+): Promise<CIArtifact[] | null> {
+  const artifacts: CIArtifact[] = [];
+  const seen = new Set<number>();
+  for (let artifactPage = 1; ; artifactPage++) {
+    if (!response.ok) return null;
+    const data: { artifacts: CIArtifact[] } = await response.json();
+    for (const artifact of data.artifacts ?? []) {
+      if (videoArtifactIdentity(artifact.name)?.run !== runId || seen.has(artifact.id)) continue;
+      seen.add(artifact.id);
+      artifacts.push(artifact);
+    }
+    if ((data.artifacts?.length ?? 0) < 100) return artifacts;
+    response = await inferenceXGithub(
+      `/actions/runs/${runId}/artifacts?per_page=100&page=${artifactPage + 1}`,
+    );
+  }
+}
 
 /** A `head_branch` is only a ref name; the run's commit must also be main or one of its ancestors. */
 async function onMain(sha: unknown, github: GithubRead, signal: AbortSignal) {
