@@ -91,6 +91,7 @@ export class GtaDock {
   private span = { min: 0, max: 1 };
   private pins: Run[] = [];
   private busyTimer: number | undefined;
+  private shutterTimer: number | undefined;
   private lang = '';
   private signature = '';
 
@@ -336,8 +337,13 @@ export class GtaDock {
     this.onBusy();
     this.onIdle();
     if (this.pins.length === 2) {
-      playGtaSfx(this.comparable() === '' ? 'dyno' : 'shutter');
-      window.setTimeout(() => playGtaSfx('shutter'), 700);
+      // Comparable runs go on the rollers (the dyno), then the photo is taken; runs that are not
+      // comparable only get the photo, once.
+      if (this.comparable() === '') {
+        playGtaSfx('dyno');
+        window.clearTimeout(this.shutterTimer);
+        this.shutterTimer = window.setTimeout(() => playGtaSfx('shutter'), 700);
+      } else playGtaSfx('shutter');
     }
     this.renderPins();
   }
@@ -517,6 +523,7 @@ export class GtaDock {
 
   dispose() {
     window.clearTimeout(this.busyTimer);
+    window.clearTimeout(this.shutterTimer);
     this.stacked.removeEventListener('change', this.home);
     this.meter.removeEventListener('input', this.onInput);
     this.meter.removeEventListener('change', this.onCommit);
