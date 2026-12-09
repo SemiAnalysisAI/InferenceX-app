@@ -1,7 +1,7 @@
 import type { Item, Mode } from './frontier-model';
 const RINK_PASS = 'simpsons-rink-pass-v1';
 export const kinds: Item['kind'][] = ['donut', 'rod', 'wave', 'check'];
-export const gateTemplate = [0, 1, 2, 3, 0, 1, 2, 3];
+const gateTemplate = [0, 1, 2, 3, 0, 1, 2, 3];
 export const blank = () => ({
   open: 1,
   medals: [0, 0, 0, 0, 0],
