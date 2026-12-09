@@ -467,20 +467,35 @@ html[data-inferencex-embed] .autumn-leaves {
   --overlay-run-7: oklch(0.78 0.18 60);
 }
 
-.doom {
+.doom,
+html[data-inferencex-skin].doom {
   color-scheme: dark;
-  --background: #140b09;
-  --foreground: #f1e6dc;
-  --card: #1d110d;
-  --card-foreground: #f1e6dc;
-  --popover: #22140f;
-  --popover-foreground: #f1e6dc;
-  --primary: #ff6a2b;
-  --primary-foreground: #140b09;
-  --muted: #33201a;
-  --muted-foreground: #c9b6aa;
-  --accent: #3a2219;
-  --ring: #ffb347;
+  --uac-d: #f0784d;
+  --uac-sun: #ffc38a;
+  --uac-halo: #c95c37;
+  --uac-dim: #b8afa0;
+  --uac-rule: #585348;
+  --uac-metal: #333532;
+  --uac-panel: #222625;
+  --background: #171b1a;
+  --foreground: #eee9de;
+  --card: #252927;
+  --card-foreground: #eee9de;
+  --popover: #282b28;
+  --popover-foreground: #f4f0e5;
+  --primary: #f78d62;
+  --primary-foreground: #221a15;
+  --secondary: #3a403a;
+  --secondary-foreground: #f1e8d5;
+  --muted: #343a35;
+  --muted-foreground: #c2c3b7;
+  --accent: #46463a;
+  --accent-foreground: #fff3d9;
+  --destructive: #fa8d81;
+  --border: #5c5e51;
+  --input: #6a6a5b;
+  --ring: #ffc48a;
+  --radius: 0px;
 }
 
 .csgo {

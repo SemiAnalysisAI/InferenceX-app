@@ -1,0 +1,4420 @@
+.doom .doom-scene {
+  background: #140b09;
+}
+.doom .doom-scene .uac-sky-band {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 56vh;
+  background: url('/decorative/doom/phobos-sky.webp') center top / auto 100% repeat-x;
+  opacity: 0.72;
+  image-rendering: pixelated;
+  mask-image: linear-gradient(180deg, #000 38%, #0009 72%, transparent 100%);
+  transform: translate3d(calc(var(--uac-depth, 0px) * -0.42), calc(var(--uac-depth, 0px) * 0.2), 0);
+}
+.doom .doom-scene picture {
+  opacity: 0.96;
+  filter: none;
+  transform: translate3d(0, calc(var(--uac-depth, 0px) * -0.32), 0);
+}
+.doom .doom-scene::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 64% 92% at 50% 48%, #140b09dc 42%, #140b0978 82%, #140b0934 100%),
+    linear-gradient(180deg, #140b0952, #140b09a2 62%, #140b09d2);
+}
+html.doom[data-uac-channel='argent'] .doom-scene {
+  background: #101e1a;
+}
+html.doom[data-uac-channel='argent'] .doom-scene .uac-sky-band {
+  opacity: 0.84;
+  image-rendering: auto;
+  background:
+    linear-gradient(180deg, #14322959, #0e1d19cc),
+    url('/decorative/doom/mars.webp') center 26% / cover no-repeat;
+}
+html.doom[data-uac-channel='argent'] .doom-scene picture {
+  opacity: 0.78;
+  filter: hue-rotate(128deg) saturate(0.76) brightness(0.84);
+}
+html.doom[data-uac-channel='argent'] .doom-scene::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 64% 92% at 50% 48%, #101e1ae0 44%, #101e1a86 82%, #101e1a40 100%),
+    linear-gradient(180deg, #101e1a58, #101e1ab0 64%, #101e1ada);
+}
+html.doom[data-uac-channel='inferno'] .doom-scene {
+  background: #1c0705;
+}
+html.doom[data-uac-channel='inferno'] .doom-scene .uac-sky-band {
+  opacity: 0.88;
+  image-rendering: auto;
+  background:
+    linear-gradient(180deg, #4b0c0640, #1c0705c8),
+    url('/decorative/doom/babel.webp') center 20% / cover no-repeat;
+}
+html.doom[data-uac-channel='inferno'] .doom-scene picture {
+  opacity: 1;
+  filter: saturate(1.36) contrast(1.08);
+}
+html.doom[data-uac-channel='inferno'] .doom-scene::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 64% 92% at 50% 48%, #1b0705dc 42%, #1b070574 82%, #1b070532 100%),
+    linear-gradient(180deg, #1b07054c, #1b07059e 62%, #1b0705cf);
+}
+.doom .uac-annex {
+  width: 100%;
+  max-width: 100%;
+  margin: 18px auto;
+  min-width: 0;
+}
+.doom .uac-soundboard {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  color: #f4d2a5;
+  background: #281710;
+  font: 600 12px/1.3 var(--uac-type);
+}
+.doom .uac-soundboard span {
+  margin-right: 8px;
+  letter-spacing: 0.06em;
+}
+.doom .uac-soundboard button {
+  min-height: 34px;
+  min-width: 34px;
+  border: 1px solid #9f7750;
+  padding: 3px 9px;
+  background: #291e1b;
+  color: #ffdeb6;
+}
+.doom .uac-soundboard button[aria-pressed='true'] {
+  background: #554124;
+  border-color: #ffbe66;
+}
+.doom .uac-earth {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.45fr) minmax(0, 1fr);
+  gap: 2px;
+  background: #1b0c08;
+  border-top: 2px solid #8e4e32;
+  align-items: stretch;
+  min-height: 95px;
+}
+.doom .uac-earth img {
+  width: 100%;
+  height: 105px;
+  object-fit: cover;
+}
+.doom .uac-earth img:nth-child(2) {
+  object-fit: contain;
+  background: #120908;
+}
+.doom .uac-earth div {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 9px;
+  color: #f6ce9d;
+}
+.doom .uac-earth small,
+.doom .uac-earth span {
+  font: 600 10px/1.3 var(--uac-type);
+}
+.doom .uac-earth strong {
+  font: 700 clamp(15px, 3vw, 28px)/1 var(--uac-display);
+}
+.doom .uac-briefing:not([data-compact='true']) .uac-window-mark {
+  width: clamp(7rem, 19vw, 16rem);
+}
+.doom .uac-wrap[data-subroute='true'][data-chart-route='true'] > .uac-briefing {
+  display: none;
+}
+.doom .uac-wrap[data-subroute='true'][data-chart-route='true'] {
+  display: contents;
+}
+.doom .uac-scan-rail .uac-scan-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: clamp(6.5rem, 14vw, 9rem);
+  height: auto;
+  object-fit: contain;
+}
+.doom .uac-scan-rail {
+  background: linear-gradient(90deg, #2a120bf0, #2a120bba);
+  border: 1px solid #744528;
+  border-left: 4px solid #e68531;
+  color: #ffd89d;
+}
+.doom .uac-scan-rail strong {
+  color: #ffb347;
+  display: block;
+  white-space: nowrap;
+}
+.doom .uac-scan-rail :is(button, strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 660px) {
+  .doom .uac-scan-rail button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .doom .uac-scan-rail [role='status'] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+.doom .uac-sector,
+.doom .uac-sector *,
+.doom .uac-sector-under,
+.doom .uac-sector-under *,
+.doom .uac-vista,
+.doom .uac-vista *,
+.doom .uac-arrival,
+.doom .uac-arrival *,
+.doom .uac-page-moment,
+.doom .uac-page-moment * {
+  pointer-events: none !important;
+}
+.doom .uac-sector-host {
+  isolation: isolate;
+  overflow-x: clip;
+  max-width: 100%;
+}
+.doom .uac-sector-under {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: 100%;
+  overflow: hidden;
+  contain: layout style paint;
+  z-index: -1;
+}
+.doom .uac-sector {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: 100%;
+  overflow: hidden;
+  contain: layout style paint;
+  z-index: 2;
+}
+.doom .uac-matrix {
+  position: relative;
+  height: 55px;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(180deg, transparent, #34231466);
+}
+.doom .uac-matrix .uac-fireteam-tag {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  max-width: calc(100% - 230px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f6ddb1;
+  text-shadow: 0 1px 2px #000;
+  font: 700 10px/1.2 var(--uac-type);
+  letter-spacing: 0.04em;
+}
+.doom .uac-matrix i {
+  position: absolute;
+  bottom: 1px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-position: center;
+  image-rendering: pixelated;
+}
+.doom .uac-matrix [data-chart-cast='doomguy'] {
+  background-size: 2100% 100%;
+  background-position: 5% center;
+}
+.doom .uac-matrix [data-chart-cast='cacodemon'] {
+  animation: uac-caco-bob 2.4s ease-in-out infinite;
+}
+.doom .uac-matrix [data-chart-cast='imp'] {
+  background-size: 400% 100%;
+  background-position: 0% bottom;
+  animation: uac-imp-pace 0.96s steps(1, end) infinite;
+}
+.doom .uac-matrix [data-chart-cast='pinky'] {
+  background-size: 400% 100%;
+  background-position: 0% bottom;
+  animation: uac-pinky-chew 0.84s steps(1, end) infinite;
+}
+@media (max-width: 640px) {
+  .doom .uac-matrix {
+    height: 39px;
+  }
+  .doom .uac-matrix .uac-fireteam-tag {
+    top: 12px;
+    max-width: calc(100% - 160px);
+    font-size: 9px;
+    letter-spacing: 0.02em;
+  }
+}
+@media (forced-colors: active) {
+  .doom .uac-matrix {
+    display: none;
+  }
+}
+.doom .uac-sector [data-chart-cast] {
+  position: absolute;
+  display: block;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.doom .uac-sector [data-chart-cast='doomguy'] {
+  background-size: 2100% 100%;
+  background-color: #242620;
+  box-shadow:
+    inset 0 0 0 2px #6e6c55,
+    inset 0 0 0 4px #29251e;
+}
+.doom .uac-sector [data-chart-cast='cacodemon'] {
+  animation: uac-caco-bob 2.4s ease-in-out infinite;
+}
+.doom .uac-sector [data-chart-cast='imp'] {
+  background-size: 400% 100%;
+  background-position: 0% bottom;
+  animation: uac-imp-pace 0.96s steps(1, end) infinite;
+}
+.doom .uac-sector [data-chart-cast='pinky'] {
+  background-size: 400% 100%;
+  background-position: 0% bottom;
+  animation: uac-pinky-chew 0.84s steps(1, end) infinite;
+}
+.doom .uac-sector [data-chart-cast='pinky'][data-charge='axis'] {
+  animation-duration: 0.32s;
+  filter: drop-shadow(0 0 5px #ff6e48);
+}
+.doom .uac-sector [data-chart-cast='cyberdemon'] {
+  background-size: 400% 100%;
+  background-position: 0% bottom;
+  animation: uac-cyber-stomp 1.12s steps(1, end) infinite;
+}
+.doom .uac-sector [data-chart-cast='cyberdemon'][data-firing='salvo'] {
+  animation: uac-cyber-salvo 0.26s steps(1, end) infinite;
+  filter: drop-shadow(0 0 6px #ff9b3d);
+}
+.doom .uac-sector [data-chart-cast='revenant'] {
+  background-size: 400% 100%;
+  background-position: 0% bottom;
+  filter: drop-shadow(0 2px 4px #000b);
+  animation: uac-revenant-pod 0.84s steps(1, end) infinite;
+}
+.doom .uac-sector [data-chart-cast='marine'] {
+  background-size: contain;
+  background-position: center bottom;
+  filter: drop-shadow(0 2px 4px #000c);
+  animation: uac-marine-stride 0.64s ease-in-out infinite;
+}
+.doom .uac-sector [data-chart-cast][data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-sector .uac-skirmish-ball {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  filter: drop-shadow(0 0 5px #ff7b33);
+}
+@keyframes uac-marine-stride {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.doom .uac-sector [data-prop='barrel'] {
+  position: absolute;
+  display: block;
+  width: 34px;
+  height: 31px;
+  background: url('/decorative/doom/barrel-exp.webp') 0% bottom / 700% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 4px rgba(108, 255, 72, 0.45));
+  animation: uac-barrel-idle 0.92s steps(1, end) infinite;
+}
+.doom .uac-sector [data-action='barrel-blast'] {
+  position: absolute;
+  display: block;
+  width: 44px;
+  height: 48px;
+  background: url('/decorative/doom/barrel-exp.webp') 33.333% bottom / 700% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px #ff8b2e);
+  animation: uac-barrel-boom 1.65s steps(1, end) both;
+}
+.doom .uac-sector [data-action='cyber-rocket'],
+.doom .uac-sector [data-action='revenant-tracer'] {
+  position: absolute;
+  display: block;
+  width: 32px;
+  height: 32px;
+  background: url('/decorative/doom/rocket.webp') 0% center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 5px #ff8428);
+}
+.doom .uac-sector [data-action='cyber-rocket'][data-phase='blast'],
+.doom .uac-sector [data-action='revenant-tracer'][data-phase='blast'] {
+  width: 40px;
+  height: 40px;
+  animation: uac-rocket-boom 0.96s steps(1, end) both;
+}
+.doom .uac-sector [data-action='revenant'] {
+  position: absolute;
+  display: block;
+  width: 44px;
+  height: 56px;
+  background: url('/decorative/doom/revenant.webp') 0% bottom / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 4px #ff7b39);
+  animation: uac-revenant-pod 0.56s steps(1, end) infinite;
+}
+.doom .uac-sector [data-action='revenant'][data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-sector [data-action='tracer-smoke'] {
+  position: absolute;
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px dotted #f4cca0;
+  background: #8f6e5766;
+  animation: uac-smoke-fade 1.15s ease-out both;
+}
+.doom .uac-sector [data-action='tfog'] {
+  position: absolute;
+  display: block;
+  width: 42px;
+  height: 42px;
+  background: url('/decorative/doom/tfog.webp') 0% center / 600% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 7px #74ff5c);
+  animation: uac-tfog-flash 1.65s steps(1, end) both;
+}
+@keyframes uac-caco-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes uac-imp-pace {
+  0% {
+    background-position: 0% bottom;
+    transform: translateX(-2px);
+  }
+  25% {
+    background-position: 33.333% bottom;
+    transform: translateX(0);
+  }
+  50% {
+    background-position: 66.667% bottom;
+    transform: translateX(2px);
+  }
+  75% {
+    background-position: 100% bottom;
+    transform: translateX(0);
+  }
+}
+@keyframes uac-pinky-chew {
+  0% {
+    background-position: 0% bottom;
+  }
+  25% {
+    background-position: 33.333% bottom;
+  }
+  50% {
+    background-position: 66.667% bottom;
+  }
+  75% {
+    background-position: 100% bottom;
+  }
+}
+@keyframes uac-cyber-stomp {
+  0% {
+    background-position: 0% bottom;
+  }
+  50% {
+    background-position: 33.333% bottom;
+  }
+}
+@keyframes uac-cyber-salvo {
+  0% {
+    background-position: 66.667% bottom;
+  }
+  50% {
+    background-position: 100% bottom;
+  }
+}
+@keyframes uac-barrel-idle {
+  0% {
+    background-position: 0% bottom;
+  }
+  50% {
+    background-position: 16.667% bottom;
+  }
+}
+@keyframes uac-barrel-boom {
+  0% {
+    background-position: 33.333% bottom;
+    opacity: 1;
+  }
+  26% {
+    background-position: 50% bottom;
+    opacity: 1;
+  }
+  54% {
+    background-position: 66.667% bottom;
+    opacity: 1;
+  }
+  84% {
+    background-position: 83.333% bottom;
+    opacity: 0.98;
+  }
+  100% {
+    background-position: 100% bottom;
+    opacity: 0;
+  }
+}
+@keyframes uac-rocket-boom {
+  0% {
+    background-position: 33.333% center;
+    opacity: 1;
+  }
+  42% {
+    background-position: 66.667% center;
+    opacity: 1;
+  }
+  82% {
+    background-position: 100% center;
+    opacity: 0.92;
+  }
+  100% {
+    background-position: 100% center;
+    opacity: 0;
+  }
+}
+@keyframes uac-revenant-pod {
+  0% {
+    background-position: 0% bottom;
+  }
+  25% {
+    background-position: 33.333% bottom;
+  }
+  50% {
+    background-position: 66.667% bottom;
+  }
+  75% {
+    background-position: 100% bottom;
+  }
+}
+@keyframes uac-smoke-fade {
+  0% {
+    opacity: 0.92;
+    scale: 0.7;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.45;
+    translate: 0 -7px;
+  }
+}
+@keyframes uac-tfog-flash {
+  0% {
+    background-position: 0% center;
+    opacity: 1;
+  }
+  20% {
+    background-position: 20% center;
+    opacity: 1;
+  }
+  42% {
+    background-position: 40% center;
+    opacity: 1;
+  }
+  64% {
+    background-position: 60% center;
+    opacity: 1;
+  }
+  84% {
+    background-position: 80% center;
+    opacity: 0.98;
+  }
+  100% {
+    background-position: 100% center;
+    opacity: 0;
+  }
+}
+.doom .uac-chart-hud {
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+}
+.doom .uac-ammo-rack {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, auto));
+  gap: 3px;
+  padding: 3px 6px;
+  background: #1c1b15;
+  border-left: 1px solid #676654;
+  align-items: center;
+}
+.doom .uac-ammo-cell {
+  display: grid;
+  gap: 1px;
+  padding: 2px 5px;
+  background: #26241d;
+  border: 1px solid #4d4a3b;
+  min-width: 52px;
+}
+.doom .uac-ammo-cell small {
+  color: #cebf95;
+  font: 700 8px/1.1 var(--uac-type);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.doom .uac-ammo-cell b {
+  color: #ffd863;
+  font: 700 11px/1.1 var(--uac-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.doom .uac-ammo-cell[data-active='false'] b {
+  color: #bdb69e;
+}
+.doom .uac-ammo-rack[data-flash='true'] .uac-ammo-cell {
+  border-color: #f4b656;
+  background: #352b1b;
+}
+.doom .uac-ammo-rack[data-flash='true'] .uac-ammo-cell b {
+  color: #fff39e;
+}
+.doom .uac-vista {
+  position: relative;
+  overflow: hidden;
+  height: 46px;
+  margin-top: 2px;
+  border: 1px solid #6b4731;
+  border-top: 2px solid #b56c3b;
+  background: #170c09;
+  isolation: isolate;
+}
+.doom .uac-vista-sky {
+  position: absolute;
+  inset: -8px -56px;
+  background:
+    linear-gradient(180deg, #1b0d0936, #190a07aa 78%, #160906f0),
+    url('/decorative/doom/phobos-sky.webp') left 18% / auto 130% repeat-x;
+  image-rendering: pixelated;
+  transform: translate3d(
+    calc(var(--uac-depth, 0px) * -0.85),
+    calc(var(--uac-depth, 0px) * -0.14),
+    0
+  );
+}
+html.doom[data-uac-channel='argent'] .uac-vista {
+  border-color: #4f7262;
+  border-top-color: #86c890;
+  background: #10201c;
+}
+html.doom[data-uac-channel='argent'] .uac-vista-sky {
+  image-rendering: auto;
+  background:
+    linear-gradient(180deg, #16332a40, #0f1f1bb8 78%, #0d1a17f2),
+    url('/decorative/doom/mars.webp') center 34% / cover no-repeat;
+}
+html.doom[data-uac-channel='inferno'] .uac-vista {
+  border-color: #8e3625;
+  border-top-color: #ec653f;
+  background: #1e0806;
+}
+html.doom[data-uac-channel='inferno'] .uac-vista-sky {
+  image-rendering: auto;
+  background:
+    linear-gradient(180deg, #4b0d0738, #220705b8 78%, #1a0604f2),
+    url('/decorative/doom/babel.webp') center 30% / cover no-repeat;
+}
+.doom .uac-vista-ridge {
+  position: absolute;
+  inset: auto -68px 0;
+  height: 22px;
+  background: #120908;
+  clip-path: polygon(
+    0% 100%,
+    0% 58%,
+    6% 42%,
+    13% 64%,
+    21% 28%,
+    29% 56%,
+    38% 34%,
+    47% 66%,
+    56% 24%,
+    65% 58%,
+    74% 36%,
+    83% 62%,
+    92% 30%,
+    100% 54%,
+    100% 100%
+  );
+  transform: translate3d(calc(var(--uac-depth, 0px) * 0.35), 0, 0);
+}
+html.doom[data-uac-channel='argent'] .uac-vista-ridge {
+  background: #0c1714;
+}
+.doom .uac-vista-seam {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #ff7a36aa 24%,
+    #ffbe63cc 50%,
+    #ff7a36aa 76%,
+    transparent
+  );
+}
+html.doom[data-uac-channel='argent'] .uac-vista-seam {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #6cd18daa 24%,
+    #b9f5b2cc 50%,
+    #6cd18daa 76%,
+    transparent
+  );
+}
+.doom .uac-sector [data-yield] {
+  opacity: 0.2;
+}
+.doom .uac-sector-guest {
+  position: absolute;
+  width: 38px;
+  height: 42px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.doom .uac-sector-guest[data-action='plasma'] {
+  width: 26px;
+  height: 26px;
+  margin: 24px 0 0 7px;
+}
+.doom .uac-sector-guest[data-action='saw'] {
+  width: 56px;
+  height: 52px;
+}
+.doom .uac-loot {
+  position: absolute;
+  width: 24px;
+  height: 26px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.doom .uac-sector[data-bfg]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 24%, #a3ff6a65 53%, transparent 76%);
+  animation: uac-plot-bfg 2s ease-out both;
+}
+@keyframes uac-plot-bfg {
+  0% {
+    transform: translateX(-90%);
+  }
+  88%,
+  100% {
+    transform: translateX(95%);
+    opacity: 0;
+  }
+}
+.doom .uac-wall {
+  position: absolute;
+  display: block;
+  width: 6px;
+  border-left: 1px dotted #d1a872;
+  background: #4b4735 url('/decorative/doom/bulkheads.webp') 1% center/auto 100%;
+  opacity: 0.75;
+}
+.doom .uac-sector[data-wall='open'] .uac-wall {
+  width: 16px;
+  background: #0e0804;
+  border: 2px solid #bfa873;
+}
+html.doom[data-uac-arsenal='on'] [data-testid='chart-legend'] label {
+  outline: 1px solid #eebc58;
+  outline-offset: -1px;
+}
+.doom .uac-page-moment {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+.doom .uac-arrival {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: clip;
+  pointer-events: none !important;
+  animation: uac-radio-out 1.35s linear both;
+}
+.doom .uac-arrival-columns {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.doom .uac-arrival-columns i {
+  flex: 1;
+  background: linear-gradient(#15080599, #a8361845 65%, #ff773d33 96%, transparent);
+  transform-origin: top;
+  animation: uac-viewport-melt 0.95s cubic-bezier(0.4, 0, 0.9, 0.6) both;
+}
+.doom .uac-arrival > .uac-arrival-marine {
+  position: absolute;
+  top: 10%;
+  left: 1%;
+  height: clamp(86px, 15vw, 158px);
+  width: auto;
+  image-rendering: pixelated;
+  animation: uac-marine-cross 1.05s linear both;
+}
+.doom .uac-arrival > .uac-arrival-caco {
+  position: absolute;
+  top: 8%;
+  right: 12%;
+  height: clamp(72px, 12vw, 132px);
+  width: auto;
+  image-rendering: pixelated;
+  animation: uac-caco-melt 1.05s ease-out both;
+}
+.doom .uac-arrival > .uac-arrival-shot {
+  position: absolute;
+  top: 15%;
+  left: 18%;
+  height: clamp(22px, 3.6vw, 38px);
+  width: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 8px #ff8a3d);
+  animation: uac-shot-melt 0.95s cubic-bezier(0.2, 0.75, 0.35, 1) both;
+}
+@keyframes uac-caco-melt {
+  0%,
+  52% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  65% {
+    opacity: 1;
+    filter: brightness(2.1) drop-shadow(0 0 12px #ff6e30);
+    transform: translate(12px, -8px) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(34px, 22px) scale(0.86);
+  }
+}
+@keyframes uac-shot-melt {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  24% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+    transform: translateX(58vw);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(64vw) scale(1.5);
+  }
+}
+.doom .uac-arrival > span,
+.doom .uac-page-moment > span {
+  position: absolute;
+  top: 62px;
+  right: 24px;
+  left: auto;
+  bottom: auto;
+  max-width: calc(100vw - 48px);
+  pointer-events: none;
+  background: #23120df5;
+  color: #ffc573;
+  border-left: 5px solid #c44a22;
+  padding: 6px 12px;
+  font: 800 clamp(12px, 1.45vw, 20px)/1.1 var(--uac-type);
+  letter-spacing: 0.08em;
+  box-shadow: 0 3px 12px #000d;
+}
+.doom .uac-page-moment {
+  animation: uac-radio-out 2.35s linear both;
+}
+.doom .uac-page-moment.uac-bfg {
+  animation-duration: 2.55s;
+}
+.doom .uac-page-moment[data-armed='pending'] {
+  animation: none;
+  opacity: 1;
+}
+.doom .uac-page-moment[data-armed='pending']::before,
+.doom .uac-page-moment[data-armed='pending'] .uac-page-bfg-orb {
+  animation: none;
+  opacity: 0.96;
+}
+.doom .uac-page-moment.uac-bfg > span {
+  top: 66px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  background: #0d240cf7;
+  color: #ceff9c;
+  border: 1px solid #72ff59cc;
+  border-left: 5px solid #9aff6b;
+  white-space: nowrap;
+  box-shadow:
+    0 0 18px #66ff4d88,
+    0 4px 14px #000e;
+}
+.doom .uac-bfg {
+  background:
+    radial-gradient(ellipse at 50% 44%, #82ff6b42 0%, #4de8441f 42%, transparent 74%),
+    linear-gradient(0deg, #72ff6359, transparent 22%, transparent 78%, #88ff6975);
+  box-shadow:
+    inset 0 0 0 4px #aaff71,
+    inset 0 0 48px #66ff5255;
+}
+.doom .uac-bfg::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 24vw;
+  min-width: 96px;
+  background: linear-gradient(90deg, transparent, #a1ff5966, transparent);
+  animation: uac-bfg-trace 1.4s ease-out both;
+}
+.doom .uac-page-bfg-orb {
+  position: absolute;
+  top: 38vh;
+  left: 8vw;
+  width: clamp(54px, 12vw, 84px);
+  height: clamp(50px, 11vw, 78px);
+  background: url('/decorative/doom/plasma.webp') center / contain no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  filter: hue-rotate(85deg) saturate(1.7) brightness(1.22) drop-shadow(0 0 14px #78ff58ee)
+    drop-shadow(0 0 28px #42eb34aa);
+  animation: uac-page-bfg-sweep 1.55s cubic-bezier(0.18, 0.76, 0.32, 1) both;
+}
+@keyframes uac-page-bfg-sweep {
+  0% {
+    opacity: 0.95;
+    transform: translateX(0) scale(0.85);
+  }
+  65% {
+    opacity: 1;
+    transform: translateX(64vw) scale(1.18);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(78vw) scale(1.55);
+  }
+}
+.doom .uac-bfg span {
+  background: #0c1f0df7;
+  border-color: #a0f567;
+  color: #d7ffae;
+}
+.doom .uac-bulkhead-open {
+  background: linear-gradient(
+    90deg,
+    #37271adb 0%,
+    transparent 14%,
+    transparent 86%,
+    #37271adb 100%
+  );
+}
+@keyframes uac-radio-out {
+  0%,
+  74% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes uac-viewport-melt {
+  0% {
+    transform: translateY(-86%);
+  }
+  70%,
+  100% {
+    transform: translateY(103%);
+  }
+}
+@keyframes uac-marine-cross {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(100vw);
+  }
+}
+@keyframes uac-bfg-trace {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100vw);
+  }
+}
+@media (max-width: 640px) {
+  .doom .uac-scan-rail {
+    display: flex !important;
+    flex-wrap: nowrap;
+    gap: 4px;
+    height: 36px;
+    min-height: 36px;
+    box-sizing: border-box;
+    padding: 2px 4px;
+    align-items: center;
+  }
+  .doom .uac-scan-rail .uac-scan-logo {
+    width: 104px;
+    height: auto;
+    flex: none;
+  }
+  .doom .uac-scan-rail strong {
+    max-width: none;
+    font-size: 12px;
+    letter-spacing: 0;
+    flex: 1 0 75px;
+    padding: 0;
+    border: 0;
+  }
+  .doom .uac-scan-rail .uac-rail-face,
+  .doom .uac-scan-rail .uac-marine-readout,
+  .doom .uac-scan-rail [role='status'] {
+    display: none;
+  }
+  .doom .uac-scan-rail button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-width: 24px;
+    min-height: 32px;
+    max-width: 27%;
+    font-size: 9.5px;
+    line-height: 1.06;
+    padding: 2px 3px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .doom .uac-wrap button,
+  .doom .uac-annex button,
+  .doom .uac-annex select {
+    min-width: 24px;
+    min-height: 28px;
+  }
+  .doom .uac-soundboard button {
+    min-height: 44px;
+  }
+  .doom .uac-annex {
+    margin-top: 10px;
+    padding-inline: 0;
+  }
+  .doom .uac-arrival > span,
+  .doom .uac-page-moment > span {
+    top: 62px;
+    right: 8px;
+    left: auto;
+    bottom: auto;
+    max-width: calc(100vw - 16px);
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .doom .uac-page-moment.uac-bfg > span {
+    top: 64px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 16px);
+  }
+  .doom .uac-chart-hud {
+    flex-wrap: wrap;
+  }
+  .doom .uac-ammo-rack {
+    flex: 1 0 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-left: 0;
+    border-top: 1px solid #5d5c4c;
+    padding: 3px 4px;
+    gap: 3px;
+  }
+  .doom .uac-ammo-cell {
+    min-width: 0;
+    padding: 2px 3px;
+  }
+  .doom .uac-ammo-cell small {
+    font-size: 7px;
+    letter-spacing: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .doom .uac-ammo-cell b {
+    font-size: 10px;
+  }
+  .doom .uac-vista {
+    height: 34px;
+  }
+}
+@media (min-width: 641px) and (max-width: 960px) {
+  .doom .uac-chart-hud {
+    flex-wrap: wrap;
+  }
+  .doom .uac-ammo-rack {
+    flex: 1 0 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-left: 0;
+    border-top: 1px solid #5d5c4c;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doom .uac-arrival,
+  .doom .uac-arrival *,
+  .doom .uac-page-moment,
+  .doom .uac-page-moment::before,
+  .doom .uac-sector [data-chart-cast],
+  .doom .uac-sector [data-prop],
+  .doom .uac-sector [data-action],
+  .doom .uac-matrix [data-chart-cast] {
+    animation: none !important;
+    translate: none !important;
+  }
+  .doom .uac-vista-sky,
+  .doom .uac-vista-ridge {
+    transform: none !important;
+  }
+  .doom .uac-arrival-columns,
+  .doom .uac-bfg::before {
+    display: none;
+  }
+  .doom .uac-sector[data-bfg]::after {
+    animation: none;
+    background: #99ff7012;
+  }
+  .doom .uac-arrival > img {
+    left: 3%;
+    top: auto;
+    bottom: 19%;
+  }
+}
+@media (forced-colors: active) {
+  .doom :is(.uac-sector, .uac-vista, .uac-arrival, .uac-page-moment, .doom-scene) {
+    display: none !important;
+  }
+}
+html[data-inferencex-embed]
+  :is(.uac-sector, .uac-vista, .uac-arrival, .uac-page-moment, .uac-annex) {
+  display: none !important;
+}
+@media (max-width: 550px) {
+  html.doom [data-testid='inference-chart-display'] > section [data-slot='card'] {
+    padding: 8px;
+  }
+  html.doom [data-testid='inference-chart-display'] > section [data-slot='card'] > .flex {
+    gap: 5px;
+  }
+  html.doom [data-testid='inference-chart-display'] > section [data-slot='control-panel'] {
+    padding: 0 6px 5px;
+    gap: 4px;
+  }
+  html.doom [data-testid='inference-chart-display'] > section .gap-y-4 {
+    row-gap: 5px;
+  }
+  html.doom [data-testid='inference-chart-display'] {
+    gap: 6px;
+  }
+  html.doom .uac-scan-rail {
+    display: grid !important;
+    grid-template-columns: 62px repeat(4, minmax(0, 1fr));
+    grid-template-rows: 23px 41px;
+    height: 70px;
+    min-height: 70px;
+    box-sizing: border-box;
+    gap: 1px 3px;
+    align-items: center;
+  }
+  html.doom .uac-scan-rail .uac-scan-logo {
+    grid-column: 1;
+    grid-row: 1/3;
+    width: 60px;
+    height: auto;
+  }
+  html.doom .uac-scan-rail strong {
+    grid-column: 2/6;
+    grid-row: 1;
+    white-space: nowrap;
+    text-align: center;
+    align-self: end;
+  }
+  html.doom .uac-scan-rail button {
+    grid-row: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    max-width: none;
+    height: 38px;
+    min-height: 34px;
+    min-width: 24px;
+    padding: 2px 2px;
+    font-size: 9.2px;
+    line-height: 1.08;
+    letter-spacing: 0;
+    word-spacing: normal;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+.doom .uac-patrol {
+  position: relative;
+  overflow: clip;
+  height: 80px;
+  width: 100%;
+  isolation: isolate;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #160e0fdd, #29252499, #18080bec),
+    url('/decorative/doom/zigzag.webp') center 56%/cover;
+  border-block: 2px solid #6d4835;
+}
+.doom .uac-patrol small {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  left: 10px;
+  color: #f5c38f;
+  font: 600 9px/1.2 var(--uac-type);
+  letter-spacing: 0.1em;
+}
+.doom .uac-patrol i {
+  position: absolute;
+  left: 0;
+  right: 55px;
+  bottom: 4px;
+  display: block;
+  height: 55px;
+  pointer-events: none;
+}
+.doom .uac-patrol img {
+  width: 55px;
+  height: 55px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.doom .uac-patrol i:nth-of-type(1) {
+  animation: uac-patrol-marine 30s ease-in-out infinite;
+}
+.doom .uac-patrol i:nth-of-type(2) {
+  animation: uac-patrol-caco 30s ease-in-out infinite;
+}
+.doom .uac-patrol i:nth-of-type(3) {
+  bottom: 18px;
+  height: 24px;
+  animation: uac-patrol-shot 30s linear infinite;
+}
+.doom .uac-patrol i:nth-of-type(3) img {
+  width: 21px;
+  height: 24px;
+}
+@keyframes uac-patrol-marine {
+  0%,
+  7% {
+    transform: translateX(8%);
+  }
+  24%,
+  65% {
+    transform: translateX(31%);
+  }
+  81%,
+  93% {
+    transform: translateX(71%);
+    opacity: 1;
+  }
+  98%,
+  100% {
+    transform: translateX(80%);
+    opacity: 0;
+  }
+}
+@keyframes uac-patrol-caco {
+  0%,
+  5% {
+    transform: translate(85%, -7px);
+    opacity: 1;
+  }
+  36% {
+    transform: translate(60%, 5px);
+  }
+  57% {
+    transform: translate(51%, -5px);
+    opacity: 1;
+  }
+  61%,
+  93% {
+    transform: translate(56%, 3px);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(85%, -7px);
+    opacity: 0;
+  }
+}
+@keyframes uac-patrol-shot {
+  0%,
+  51%,
+  60%,
+  100% {
+    opacity: 0;
+    transform: translate(33%, 12px);
+  }
+  52% {
+    opacity: 1;
+    transform: translate(33%, 12px);
+  }
+  57% {
+    opacity: 1;
+    transform: translate(53%, 4px);
+  }
+  59% {
+    opacity: 0;
+    transform: translate(55%, 4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doom .uac-patrol i {
+    animation: none !important;
+  }
+  .doom .uac-patrol i:nth-of-type(1) {
+    transform: translateX(19%);
+  }
+  .doom .uac-patrol i:nth-of-type(2) {
+    transform: translateX(72%);
+  }
+  .doom .uac-patrol i:nth-of-type(3) {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .doom .uac-patrol {
+    display: none;
+  }
+}
+html.doom[data-uac-sleeping]
+  :is(
+    .uac-patrol i,
+    .uac-arrival *,
+    .uac-page-moment,
+    .uac-page-moment::before,
+    .uac-embers,
+    .uac-sector [data-chart-cast],
+    .uac-sector [data-prop],
+    .uac-sector [data-action],
+    .uac-matrix [data-chart-cast]
+  ) {
+  animation-play-state: paused !important;
+}
+@media (max-width: 640px) {
+  html.doom
+    [data-testid='historical-trends-display']
+    > [data-slot='card']:first-child
+    > .flex
+    > .grid:not(:has(> div > button[aria-expanded='true'])) {
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+    column-gap: 5px;
+    align-items: end;
+  }
+  html.doom
+    [data-testid='historical-trends-display']
+    > [data-slot='card']:first-child
+    > .flex
+    > .grid
+    > fieldset:has(#model-select) {
+    grid-column: 1/-1;
+  }
+  html.doom
+    [data-testid='historical-trends-display']
+    [data-testid='inference-secondary-controls']
+    button {
+    min-width: 24px;
+    min-height: 32px;
+  }
+  html.doom
+    :is(
+      [data-testid='historical-trends-display'],
+      [data-testid='doom-theme-banner'][data-ubx='true'] ~ main > .container
+    )
+    [data-slot='card'] {
+    padding: 7px;
+  }
+  html.doom
+    :is(
+      [data-testid='historical-trends-display'],
+      [data-testid='doom-theme-banner'][data-ubx='true'] ~ main > .container
+    )
+    :is(.gap-4, .gap-y-4, .gap-3) {
+    row-gap: 4px;
+  }
+  html.doom
+    :is(
+      [data-testid='historical-trends-display'],
+      [data-testid='doom-theme-banner'][data-ubx='true'] ~ main > .container
+    )
+    [data-slot='control-panel'] {
+    padding: 0 5px 4px;
+    row-gap: 3px;
+  }
+  html.doom fieldset:has(#ubenchx-test-select) > .grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(92px, 1fr);
+    gap: 5px;
+  }
+  html.doom [data-testid='ascend-core-profiles'] figure [data-slot='card'] > .space-y-6 {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  html.doom [data-testid='ascend-core-profiles'] figure [data-slot='card'] > .space-y-6 > * {
+    margin-block: 0;
+  }
+}
+@media (max-width: 640px) {
+  html.doom main > .container.flex-col,
+  html.doom section[data-testid='historical-trends-display'] {
+    row-gap: 2px;
+  }
+  html.doom [data-testid='historical-trends-display'] [data-slot='card'] {
+    padding-block: 5px;
+  }
+}
+
+/* Dense-plot resting guard: crowded actors step off rather than sitting on markers or labels. */
+.doom .uac-sector [data-chart-cast][data-crowded='true'] {
+  opacity: 0 !important;
+  visibility: hidden;
+}
+
+/* HUD quick actions and live marine telemetry readout. */
+@media (min-width: 750px) {
+  .doom .uac-scan-rail .uac-marine-readout {
+    display: inline-flex;
+    align-items: center;
+    min-width: 152px;
+    min-height: 22px;
+    flex: 0 0 auto;
+  }
+}
+@media (min-width: 660px) {
+  .doom .uac-pickup-key .uac-top-ammo {
+    min-width: 330px;
+  }
+}
+.doom .uac-marine-readout b {
+  color: #bfe89d;
+  font-variant-numeric: tabular-nums;
+}
+.doom .uac-hud-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-right: 1px solid #66685a;
+}
+.doom .uac-hud-quick button {
+  padding: 3px 7px;
+  min-height: 24px;
+  background: #232821;
+  border: 1px solid #727762;
+  color: #eef1df;
+  font: 700 9px/1 var(--uac-type);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.doom .uac-hud-quick button[aria-pressed='true'] {
+  background: #3a4f31;
+  border-color: #9fe081;
+  color: #ebffde;
+}
+.doom .uac-hud-quick button:hover {
+  border-color: #d19b4b;
+  color: #fff5dc;
+}
+
+/* Baron of Hell knee-to-leader gap roar sprite. */
+.doom .uac-fx-baron {
+  position: absolute;
+  display: block;
+  width: 69px;
+  height: 73px;
+  background: url('/decorative/doom/baron.webp') 0 0 / 276px 73px no-repeat;
+  image-rendering: pixelated;
+  animation: uac-baron-roar 0.74s steps(1) both;
+  filter: drop-shadow(0 2px 6px #ff542e88);
+}
+@keyframes uac-baron-roar {
+  0% {
+    background-position-x: 0;
+  }
+  25% {
+    background-position-x: -69px;
+  }
+  50% {
+    background-position-x: -138px;
+  }
+  75% {
+    background-position-x: -207px;
+    opacity: 1;
+  }
+  100% {
+    background-position-x: -207px;
+    opacity: 0;
+  }
+}
+
+/* Viewport-anchored summon strip so off-screen phone legend toggles stay visible within 1s. */
+.doom .uac-legend-summon {
+  position: fixed;
+  bottom: 14px;
+  right: 14px;
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  padding: 5px 10px;
+  background: linear-gradient(180deg, #271a14f7, #171210f7);
+  border: 1px solid #b86f3b;
+  border-left: 4px solid #ef8e38;
+  box-shadow: 0 6px 18px #000b;
+  color: #fff3de;
+  pointer-events: none;
+}
+.doom .uac-legend-summon[hidden] {
+  display: none !important;
+}
+.doom .uac-legend-summon > .uac-tac-sprite {
+  flex: 0 0 38px;
+}
+.doom .uac-legend-summon > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.doom .uac-legend-summon strong {
+  color: #ffd37a;
+  font: 800 10px/1.15 var(--uac-type);
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doom .uac-legend-summon span {
+  color: #f0e9d8;
+  font: 700 9px/1.15 var(--uac-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactical sector bay: Spider Mastermind, Mancubus, Lost Soul, Icon of Sin, Baron gap readout. */
+.doom .uac-caliper-scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.doom .uac-tactical-bay {
+  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  display: grid;
+  gap: 5px;
+  padding: 5px 8px;
+  border-top: 1px solid #5c5f50;
+  background: linear-gradient(180deg, #222721, #191d18);
+  color: #f0eee0;
+}
+.doom .uac-tactical-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.doom .uac-tactical-tools::-webkit-scrollbar {
+  display: none;
+}
+.doom .uac-tactical-tools button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 8px;
+  background: linear-gradient(180deg, #323830, #232822);
+  border: 1px solid #757b66;
+  color: #f3f0e0;
+  font: 700 9px/1.1 var(--uac-type);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.doom .uac-tactical-tools button:hover {
+  border-color: #d89b49;
+  color: #fff7e1;
+}
+.doom .uac-tactical-tools button[aria-pressed='true'] {
+  background: linear-gradient(180deg, #4b2d1b, #2e1b11);
+  border-color: #f09c49;
+  color: #ffe8ba;
+}
+.doom .uac-tactical-deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 5px;
+}
+.doom .uac-tactical-deck:empty {
+  display: none;
+}
+.doom .uac-tac-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: #171b16;
+  border: 1px solid #676d59;
+  border-left: 3px solid #d4883e;
+}
+.doom .uac-tac-card[hidden] {
+  display: none !important;
+}
+.doom .uac-tac-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.doom .uac-tac-body strong {
+  color: #ffd57e;
+  font: 800 9px/1.15 var(--uac-type);
+  letter-spacing: 0.06em;
+}
+.doom .uac-tac-body span {
+  color: #f4f2e6;
+  font: 700 10px/1.2 var(--uac-num);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.doom .uac-conc-notches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.doom .uac-conc-notch {
+  padding: 1px 4px;
+  background: #252b23;
+  border: 1px solid #6e7560;
+  color: #e2e5d4;
+  font: 700 8px/1.2 var(--uac-num);
+}
+.doom .uac-conc-notch[data-active='true'] {
+  background: #48301c;
+  border-color: #f1a04a;
+  color: #ffecc8;
+}
+.doom .uac-masonry-strip {
+  padding: 2px 6px;
+  border: 1px solid #755b43;
+  background:
+    linear-gradient(90deg, #1b1410d8, #241914d8),
+    url('/decorative/doom/bulkheads.webp') repeat;
+  color: #ffe3b3;
+  font: 700 8.5px/1.2 var(--uac-type);
+  letter-spacing: 0.05em;
+}
+.doom .uac-tac-sprite {
+  display: block;
+  width: 44px;
+  height: 36px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+.doom .uac-sprite-mastermind {
+  width: 44px;
+  height: 28px;
+  background-size: 88px 28px;
+  background-position: 0 0;
+  animation: uac-tac-two-44 0.55s steps(1) infinite;
+}
+.doom .uac-sprite-mancubus {
+  width: 42px;
+  height: 33px;
+  background-size: 84px 33px;
+  background-position: 0 0;
+  animation: uac-tac-two-42 0.62s steps(1) infinite;
+}
+.doom .uac-sprite-icon-of-sin {
+  background-size: cover;
+  border: 1px solid #7d563c;
+}
+.doom .uac-sprite-baron {
+  width: 36px;
+  height: 38px;
+  background-size: 144px 38px;
+  background-position: 0 0;
+  animation: uac-tac-four-36 0.8s steps(1) infinite;
+}
+.doom .uac-sprite-cyber-strip {
+  width: 38px;
+  height: 42px;
+  background-size: 400% 100%;
+  background-position: 0 bottom;
+  animation: uac-cyber-stomp 0.9s steps(1, end) infinite;
+}
+
+/* On-plot data-bound monster acts (1440 & 390, pointer-transparent, excluded from export). */
+.doom .uac-act {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+.doom .uac-act:not(.uac-table-crucible-overlay) {
+  contain: layout style paint;
+}
+.doom .uac-act-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none !important;
+}
+.doom .uac-act-badge {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(336px, calc(100% - 20px));
+  padding: 4px 8px;
+  background: #14110ef7;
+  border: 1px solid #d4893e;
+  box-shadow: 0 2px 7px #000d;
+  color: #fff2cf;
+  font-family: var(--uac-type);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.008em;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  z-index: 12;
+}
+.doom .uac-badge-row {
+  display: block;
+}
+.doom .uac-badge-row + .uac-badge-row {
+  margin-top: 1px;
+  padding-top: 1px;
+  border-top: 1px solid #ffffff1c;
+}
+html[lang^='zh'].doom .uac-act-badge {
+  letter-spacing: 0;
+}
+.doom .uac-badge-baron {
+  background: #0f1b10f7;
+  border-color: #7ef266;
+  color: #ebffe3;
+}
+.doom .uac-badge-duel {
+  background: #1e0d0bf7;
+  border-color: #ff7940;
+  color: #fff0dc;
+}
+.doom .uac-badge-vile {
+  background: #1e1309f7;
+  border-color: #ffbe4d;
+  color: #fff4d2;
+}
+
+/* 1. Spider Mastermind: P99/median TTFT caliper bracket + chaingun tracer. */
+.doom .uac-act-mastermind {
+  position: absolute;
+  display: block;
+  width: 152px;
+  height: 74px;
+  background: url('/decorative/doom/mastermind.webp') 0 bottom / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.2) contrast(1.12) drop-shadow(0 0 2px #fff2baee)
+    drop-shadow(0 0 11px #ffae42bf) drop-shadow(0 3px 6px #000f);
+  animation: uac-two-cell 0.34s steps(1, end) infinite;
+  z-index: 7;
+}
+.doom .uac-monster-tag {
+  position: absolute;
+  transform: none;
+  padding: 1px 5px;
+  background: #140f0bf5;
+  border: 1px solid #ffd269;
+  color: #fff6d9;
+  font: 700 12px/1.15 var(--uac-num);
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 5px #000d;
+  z-index: 12;
+}
+.doom .uac-label-leaders {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none !important;
+  z-index: 11;
+}
+.doom .uac-label-leader-line {
+  stroke: #ffd884d8;
+  stroke-width: 1.15;
+  stroke-dasharray: 2.5 2;
+  fill: none;
+}
+.doom .uac-label-leader-dot {
+  fill: #ffd884f0;
+  stroke: #120d09;
+  stroke-width: 0.8;
+}
+.doom .uac-empty-sector-plate {
+  position: absolute;
+  z-index: 11;
+  pointer-events: none !important;
+  background: #17120ef7;
+  border: 1.5px solid #e09445;
+  color: #ffebc2;
+  padding: 3px 9px;
+  font: 700 10px/1.2 var(--uac-num);
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px #000e;
+}
+.doom .uac-monster-tag[data-tone='baron'] {
+  border-color: #84ff6a;
+  color: #ebffe3;
+}
+.doom .uac-monster-tag[data-tone='mancubus'] {
+  border-color: #ff9c47;
+  color: #fff0de;
+}
+.doom .uac-act-mastermind[data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-svg-caliper-leg {
+  stroke: #ffd269;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 2;
+}
+.doom .uac-svg-caliper-jaw {
+  stroke: #ffdf85;
+  stroke-width: 2.5;
+}
+.doom .uac-svg-caliper-bar {
+  stroke: #ffae3b;
+  stroke-width: 2.2;
+}
+.doom .uac-svg-chaingun-glow {
+  stroke: #ff7a2966;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.doom .uac-svg-chaingun-tracer {
+  stroke: #fff199;
+  stroke-width: 2.2;
+  stroke-dasharray: 7 5;
+  animation: uac-dash-march 0.28s linear infinite;
+}
+.doom .uac-chaingun-spark {
+  position: absolute;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbe0 25%, #ffb636 65%, transparent 100%);
+  box-shadow: 0 0 8px #ff9b2f;
+  z-index: 3;
+}
+.doom .uac-caliper-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 700 8.5px/1.1 var(--uac-num);
+  color: #e8e3cf;
+}
+.doom .uac-caliper-bar span {
+  flex: 1 1 auto;
+  height: 6px;
+  background: linear-gradient(90deg, #6bd968, #f2a93b 55%, #ef4f2b);
+  border: 1px solid #9f7d4e;
+}
+
+/* 2. Mancubus: stands between sequence leaders & fires two fireballs along neighbouring series. */
+.doom .uac-act-mancubus {
+  position: absolute;
+  display: block;
+  width: 112px;
+  height: 85px;
+  background: url('/decorative/doom/mancubus.webp') 0 bottom / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.18) contrast(1.12) drop-shadow(0 0 2px #ffdf9eee)
+    drop-shadow(0 0 11px #ff7b2fc0) drop-shadow(0 3px 6px #000f);
+  animation: uac-two-cell 0.48s steps(1, end) infinite;
+  z-index: 7;
+}
+.doom .uac-svg-mancubus-span {
+  stroke: #ffb357aa;
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+}
+.doom .uac-svg-mancubus-arc {
+  stroke: #ff6f28cc;
+  stroke-width: 2.4;
+  stroke-dasharray: 6 4;
+  animation: uac-dash-march 0.42s linear infinite;
+}
+.doom .uac-mancubus-ball {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: hue-rotate(-28deg) saturate(1.8) brightness(1.15) drop-shadow(0 0 7px #ff6d24);
+  z-index: 3;
+}
+.doom .uac-mancubus-bars {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+}
+.doom .uac-cannon-prefill,
+.doom .uac-cannon-decode {
+  display: inline-block;
+  padding: 1px 5px;
+  font: 800 8.5px/1.2 var(--uac-num);
+  text-align: center;
+  color: #fff6e3;
+}
+.doom .uac-cannon-prefill {
+  background: #6b2d18;
+  border: 1px solid #e67c3c;
+}
+.doom .uac-cannon-decode {
+  background: #234731;
+  border: 1px solid #76cf85;
+}
+
+/* 3. Lost Souls: one skull per concurrency step + flame trail on the series line. */
+.doom .uac-svg-soul-trail-outer {
+  stroke: #ff5b1f75;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.doom .uac-svg-soul-trail-core {
+  stroke: #ffd25a;
+  stroke-width: 2.6;
+  stroke-dasharray: 8 4;
+  stroke-linecap: round;
+  animation: uac-dash-march 0.36s linear infinite;
+}
+.doom .uac-soul-ember {
+  position: absolute;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff3a6 20%, #ff7324 68%, transparent 100%);
+  animation: uac-ember-pulse 0.72s ease-in-out infinite;
+}
+.doom .uac-act-skull {
+  position: absolute;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 30px;
+  z-index: 3;
+}
+.doom .uac-act-skull[data-flip='left'] img {
+  scale: -1 1;
+}
+.doom .uac-act-skull img {
+  width: 28px;
+  height: 30px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px #ff8429);
+}
+.doom .uac-act-skull small {
+  margin-top: -2px;
+  padding: 1px 4px;
+  background: #16110ef5;
+  border: 1px solid #e38c39;
+  color: #ffeab3;
+  font: 700 12px/1.15 var(--uac-num);
+  white-space: nowrap;
+}
+
+/* 4. Icon of Sin: low-opacity wall face behind lines + arcing spawn cubes + crumbling removed points. */
+.doom .uac-icon-backdrop {
+  position: absolute;
+  background:
+    radial-gradient(ellipse 84% 84% at 50% 44%, transparent 32%, #120907cc 100%),
+    url('/decorative/doom/icon-of-sin.webp') center var(--uac-course-shift, 0px) / cover no-repeat;
+  opacity: 0.22;
+  border-top: 2px solid #9e4b2a66;
+  image-rendering: pixelated;
+  animation: uac-icon-rise 0.55s ease-out both;
+}
+html.doom[data-uac-channel='argent'] .uac-icon-backdrop {
+  opacity: 0.14;
+  background:
+    radial-gradient(ellipse 84% 84% at 50% 44%, transparent 36%, #f0ecdcc8 100%),
+    url('/decorative/doom/icon-of-sin.webp') center var(--uac-course-shift, 0px) / cover no-repeat;
+}
+.doom .uac-svg-cube-arc {
+  stroke: #ff8a36aa;
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+  animation: uac-dash-march 0.4s linear infinite;
+}
+.doom .uac-spawn-cube {
+  position: absolute;
+  display: block;
+  width: 28px;
+  height: 28px;
+  background: url('/decorative/doom/spawn-cube.webp') 0 center / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px #ff7b29);
+  animation: uac-two-cell 0.28s steps(1, end) infinite;
+  z-index: 4;
+}
+.doom .uac-act-icon-spitter {
+  position: absolute;
+  display: block;
+  width: 54px;
+  height: 36px;
+  background: #180c08f2 url('/decorative/doom/icon-of-sin.webp') center / cover no-repeat;
+  border: 1.5px solid #e07a3b;
+  box-shadow:
+    0 2px 8px #000e,
+    0 0 11px #ff6e24aa;
+  image-rendering: pixelated;
+  opacity: 1;
+  z-index: 6;
+}
+.doom .uac-crumble-point {
+  position: absolute;
+  display: block;
+  width: 26px;
+  height: 26px;
+  background: url('/decorative/doom/bulkheads.webp') -8px -8px / 128px 64px no-repeat;
+  border: 1px solid #b56c3b;
+  box-shadow: 0 2px 5px #000c;
+  image-rendering: pixelated;
+  clip-path: polygon(14% 8%, 86% 4%, 96% 62%, 72% 96%, 18% 92%, 4% 48%);
+  animation: uac-point-crumble 2.4s ease-out forwards;
+  z-index: 2;
+}
+
+/* 5. Baron of Hell: stays on last-place endpoint >= 4s, hurls green plasma along gap, multiplier on gap. */
+.doom .uac-fx-baron.uac-act-baron {
+  width: 90px;
+  height: 95px;
+  background: url('/decorative/doom/baron.webp') 0 bottom / 400% 100% no-repeat;
+  animation: uac-four-cell 0.84s steps(1, end) infinite;
+  opacity: 1;
+  filter: brightness(1.18) contrast(1.12) drop-shadow(0 0 2px #c8ffb8ee)
+    drop-shadow(0 0 12px #6eff52cc) drop-shadow(0 3px 6px #000f);
+  z-index: 7;
+}
+.doom .uac-fx-baron.uac-act-baron[data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-svg-baron-halo {
+  stroke: #49e63c52;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.doom .uac-svg-baron-beam {
+  stroke: #9eff78;
+  stroke-width: 2.5;
+  stroke-dasharray: 8 5;
+  animation: uac-dash-march 0.34s linear infinite;
+}
+.doom .uac-baron-ball {
+  position: absolute;
+  display: block;
+  width: 38px;
+  height: 34px;
+  background: url('/decorative/doom/baron-ball.webp') 0 center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 8px #6dff54);
+  animation: uac-baron-ball-fly 0.28s steps(1, end) infinite;
+  z-index: 3;
+}
+.doom .uac-baron-ball[data-phase='burst'] {
+  animation: uac-baron-ball-burst 0.32s steps(1, end) forwards;
+}
+
+/* 6. Cyberdemon vs Doomguy frontier duel: rocket along frontier + gibs at dethroned point. */
+.doom .uac-svg-duel-glow {
+  stroke: #ff592459;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.doom .uac-svg-duel-frontier {
+  stroke: #ffb84d;
+  stroke-width: 2.4;
+  stroke-dasharray: 7 4;
+  animation: uac-dash-march 0.3s linear infinite;
+}
+.doom .uac-duel-cyber {
+  position: absolute;
+  display: block;
+  width: 56px;
+  height: 60px;
+  background: url('/decorative/doom/cyber-strip.webp') 0 bottom / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 5px #000d) drop-shadow(0 0 7px #ff813388);
+  animation: uac-cyber-salvo 0.36s steps(1, end) infinite;
+  z-index: 3;
+}
+.doom .uac-duel-cyber[data-flip='left'],
+.doom .uac-duel-loser[data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-duel-loser {
+  position: absolute;
+  display: block;
+  width: 36px;
+  height: 54px;
+  background: url('/decorative/doom/marine-walk.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000d);
+  z-index: 3;
+}
+.doom .uac-duel-rocket {
+  position: absolute;
+  display: block;
+  width: 32px;
+  height: 32px;
+  background: url('/decorative/doom/rocket.webp') 0 center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 7px #ff8428);
+  z-index: 4;
+}
+.doom .uac-duel-rocket[data-phase='blast'] {
+  width: 42px;
+  height: 42px;
+  animation: uac-rocket-boom 0.42s steps(1, end) forwards;
+}
+.doom .uac-duel-gibs {
+  position: absolute;
+  display: block;
+  width: 57px;
+  height: 33px;
+  background: url('/decorative/doom/gibs.webp') 0 bottom / 300% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000d) drop-shadow(0 0 6px #d6221888);
+  animation: uac-gibs-splat 0.48s steps(1, end) forwards;
+  z-index: 3;
+}
+
+/* 7. Arch-vile resurrection flame directly under any series restored from the legend (1440 & 390). */
+.doom .uac-svg-vile-halo {
+  stroke: #ff7b1c66;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.doom .uac-svg-vile-core {
+  stroke: #ffe070;
+  stroke-width: 2.8;
+  stroke-dasharray: 6 4;
+  animation: uac-dash-march 0.3s linear infinite;
+}
+.doom .uac-vile-pillar {
+  position: absolute;
+  display: block;
+  width: 28px;
+  height: 44px;
+  background: url('/decorative/doom/vile-flame.webp') 0 bottom / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 7px #ffae2b);
+  animation: uac-two-cell 0.26s steps(1, end) infinite;
+  z-index: 2;
+}
+.doom .uac-act-archvile {
+  position: absolute;
+  display: block;
+  width: 68px;
+  height: 86px;
+  background: url('/decorative/doom/archvile.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) contrast(1.1) drop-shadow(0 0 2px #fff2baee)
+    drop-shadow(0 0 11px #ffbe3dd8) drop-shadow(0 3px 6px #000f);
+  z-index: 7;
+}
+
+@media (max-width: 659px) {
+  .doom .uac-act-badge {
+    max-width: min(244px, calc(100% - 14px));
+    font-size: 12px;
+    line-height: 1.26;
+    letter-spacing: 0.004em;
+    padding: 3px 6px;
+  }
+  .doom .uac-monster-tag {
+    font-size: 12px;
+    padding: 1px 4px;
+  }
+  .doom .uac-act-mastermind {
+    width: 112px;
+    height: 54px;
+  }
+  .doom .uac-act-mancubus {
+    width: 84px;
+    height: 64px;
+  }
+  .doom .uac-act-skull {
+    width: 28px;
+  }
+  .doom .uac-act-skull img {
+    width: 26px;
+    height: 28px;
+  }
+  .doom .uac-spawn-cube {
+    width: 26px;
+    height: 26px;
+  }
+  .doom .uac-act-icon-spitter {
+    width: 44px;
+    height: 30px;
+  }
+  .doom .uac-fx-baron.uac-act-baron {
+    width: 68px;
+    height: 72px;
+  }
+  .doom .uac-baron-ball {
+    width: 30px;
+    height: 27px;
+  }
+  .doom .uac-duel-cyber {
+    width: 48px;
+    height: 52px;
+  }
+  .doom .uac-duel-loser {
+    width: 34px;
+    height: 48px;
+  }
+  .doom .uac-duel-gibs {
+    width: 46px;
+    height: 27px;
+  }
+  .doom .uac-vile-pillar {
+    width: 24px;
+    height: 38px;
+  }
+  .doom .uac-act-archvile {
+    width: 52px;
+    height: 66px;
+  }
+}
+
+@keyframes uac-two-cell {
+  50% {
+    background-position-x: 100%;
+  }
+}
+@keyframes uac-four-cell {
+  25% {
+    background-position-x: 33.333%;
+  }
+  50% {
+    background-position-x: 66.667%;
+  }
+  75% {
+    background-position-x: 100%;
+  }
+}
+@keyframes uac-baron-ball-fly {
+  50% {
+    background-position-x: 33.333%;
+  }
+}
+@keyframes uac-baron-ball-burst {
+  0%,
+  49% {
+    background-position-x: 66.667%;
+    opacity: 1;
+  }
+  100% {
+    background-position-x: 100%;
+    opacity: 0.25;
+  }
+}
+@keyframes uac-gibs-splat {
+  0% {
+    background-position-x: 0%;
+  }
+  45% {
+    background-position-x: 50%;
+  }
+  100% {
+    background-position-x: 100%;
+  }
+}
+@keyframes uac-dash-march {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes uac-ember-pulse {
+  0%,
+  100% {
+    scale: 0.85;
+    opacity: 0.78;
+  }
+  50% {
+    scale: 1.2;
+    opacity: 1;
+  }
+}
+@keyframes uac-icon-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes uac-point-crumble {
+  0%,
+  56% {
+    opacity: 0.96;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  80% {
+    opacity: 0.92;
+    transform: translateY(8px) scale(0.88) rotate(10deg);
+  }
+  100% {
+    opacity: 0.42;
+    transform: translateY(16px) scale(0.72) rotate(20deg);
+  }
+}
+@keyframes uac-tac-two-44 {
+  50% {
+    background-position-x: -44px;
+  }
+}
+@keyframes uac-tac-two-42 {
+  50% {
+    background-position-x: -42px;
+  }
+}
+@keyframes uac-tac-four-36 {
+  25% {
+    background-position-x: -36px;
+  }
+  50% {
+    background-position-x: -72px;
+  }
+  75% {
+    background-position-x: -108px;
+  }
+}
+@media (max-width: 640px) {
+  .doom .uac-hud-quick {
+    padding: 3px 5px;
+    border-right: 0;
+  }
+  .doom .uac-tactical-tools {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .doom .uac-tactical-tools button {
+    font-size: 8px;
+    min-height: 30px;
+    padding: 4px 4px;
+    letter-spacing: 0.02em;
+  }
+  .doom .uac-tactical-deck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .doom .uac-legend-summon {
+    top: auto;
+    bottom: 10px;
+    left: 8px;
+    right: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doom
+    :is(.uac-fx-baron, .uac-legend-summon img, .uac-tac-sprite, .uac-act *, .uac-icon-backdrop) {
+    animation: none !important;
+  }
+  .doom .uac-duel-gibs {
+    background-position-x: 100% !important;
+  }
+}
+html.doom[data-uac-sleeping]
+  :is(.uac-fx-baron, .uac-legend-summon img, .uac-tac-sprite, .uac-act *, .uac-icon-backdrop) {
+  animation-play-state: paused !important;
+}
+@media (forced-colors: active) {
+  .doom :is(.uac-sector-under, .uac-legend-summon, .uac-tac-sprite) {
+    display: none !important;
+  }
+}
+.doom .uac-sector [data-chart-cast='doomguy'][data-god-aura='true'] {
+  box-shadow:
+    inset 0 0 0 2px #ffe066,
+    inset 0 0 0 4px #4d3800,
+    0 0 12px 2px #ffcf33cc;
+  filter: drop-shadow(0 0 7px #ffd94a);
+}
+.doom .uac-soulsphere-prop {
+  position: absolute;
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: url('/decorative/doom/soulsphere.webp') 0% center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 3px #000d) drop-shadow(0 0 6px #4db8ffaa);
+  animation: uac-soulsphere-cycle 0.88s steps(1, end) infinite;
+  pointer-events: none !important;
+  z-index: 2;
+}
+.doom .uac-god-halo {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: 2px solid #ffe066;
+  box-shadow:
+    inset 0 0 10px #ffd23f88,
+    0 0 14px #ffd23fcc;
+  animation: uac-ember-pulse 1.1s ease-in-out infinite;
+}
+.doom .uac-act-god-face {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  background: #221d11 url('/decorative/doom/face-tiers.webp') 100% center / 2100% 100% no-repeat;
+  border: 2px solid #ffe066;
+  box-shadow:
+    0 0 12px #ffcc33dd,
+    0 2px 6px #000e;
+  image-rendering: pixelated;
+  z-index: 7;
+}
+.doom .uac-badge-god {
+  background: #221a07f7;
+  border-color: #ffe066;
+  color: #fff6cc;
+}
+.doom .uac-act-berserk-fist {
+  position: absolute;
+  width: 124px;
+  height: 64px;
+  background: url('/decorative/doom/berserk-fist.webp') 100% bottom / 300% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.12) contrast(1.08) drop-shadow(0 0 2px #ffdfbaee)
+    drop-shadow(0 0 11px #ff3b2fdd) drop-shadow(0 3px 6px #000f);
+  animation: uac-berserk-jab 0.62s steps(1, end) infinite;
+  z-index: 7;
+}
+.doom .uac-berserk-aura {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #ff3b2f66 0%, #b8140a2e 55%, transparent 74%);
+  border: 1.5px solid #ff5747aa;
+  pointer-events: none;
+  z-index: 4;
+}
+.doom .uac-berserk-ring {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 2px solid #ff4d3d;
+  background: #ff2a1a33;
+  box-shadow: 0 0 8px #ff4030bb;
+  animation: uac-ember-pulse 0.85s ease-in-out infinite;
+}
+.doom .uac-svg-berserk-shock {
+  stroke: #ff4738;
+  stroke-width: 1.9;
+  stroke-dasharray: 5 4;
+  opacity: 0.9;
+  animation: uac-dash-march 0.72s linear infinite;
+}
+.doom .uac-badge-berserk {
+  background: #240909f7;
+  border-color: #ff5647;
+  color: #ffe8e5;
+}
+.doom .uac-svg-bfg-glow {
+  stroke: #58ff4a55;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.doom .uac-svg-bfg-ray {
+  stroke: #8aff6c;
+  stroke-width: 1.8;
+  stroke-dasharray: 6 4;
+  animation: uac-dash-march 0.65s linear infinite;
+}
+.doom .uac-bfg-hit {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid #8aff6c;
+  background: #3eff2b3d;
+  box-shadow: 0 0 9px #6dff55cc;
+  animation: uac-ember-pulse 0.78s ease-in-out infinite;
+}
+.doom .uac-badge-bfg {
+  background: #0b1f0df7;
+  border-color: #7ef266;
+  color: #e8ffe3;
+}
+.doom .uac-bruiser-sigil {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2px dashed #7ef266;
+  box-shadow: 0 0 10px #57e843aa;
+  animation: uac-ember-pulse 1s ease-in-out infinite;
+}
+.doom .uac-act-bfg-marine {
+  position: absolute;
+  display: block;
+  width: 40px;
+  height: 60px;
+  background: url('/decorative/doom/marine-walk.webp') center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) drop-shadow(0 0 8px #6dff55cc) drop-shadow(0 2px 5px #000f);
+  z-index: 7;
+}
+.doom .uac-act-bfg-orb {
+  width: 48px !important;
+  height: 44px !important;
+  filter: brightness(1.22) drop-shadow(0 0 12px #78ff5e) drop-shadow(0 2px 5px #000e) !important;
+  z-index: 7 !important;
+}
+.doom .uac-act-soulsphere {
+  position: absolute;
+  display: block;
+  width: 52px;
+  height: 52px;
+  background: url('/decorative/doom/soulsphere.webp') 0% center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.18) contrast(1.1) drop-shadow(0 0 2px #d9f3ffee)
+    drop-shadow(0 0 12px #44b5ffdd) drop-shadow(0 3px 6px #000f);
+  animation: uac-soulsphere-cycle 0.88s steps(1, end) infinite;
+  z-index: 7;
+}
+.doom .uac-act-nightmare-banner {
+  position: absolute;
+  box-sizing: border-box;
+  width: 180px;
+  height: 28px;
+  background: #170606f5 url('/decorative/doom/nightmare.webp') center / 94% auto no-repeat;
+  border: 1.5px solid #ff5242;
+  box-shadow:
+    0 2px 8px #000e,
+    0 0 12px #ff2e1fcc;
+  image-rendering: pixelated;
+  z-index: 7;
+}
+.doom .uac-nightmare-ring {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 2px solid #ff3b2f;
+  box-shadow:
+    inset 0 0 8px #ff241888,
+    0 0 12px #ff3b2fcc;
+  animation: uac-ember-pulse 0.75s ease-in-out infinite;
+}
+.doom .uac-badge-nightmare {
+  background: #230707f7;
+  border-color: #ff4538;
+  color: #ffe5e2;
+}
+.doom .uac-badge-soulsphere {
+  background: #081829f7;
+  border-color: #5ec2ff;
+  color: #e5f5ff;
+}
+.doom .uac-sprite-berserk-fist {
+  width: 44px;
+  height: 24px;
+  background-size: 300% 100%;
+  background-position: 50% center;
+}
+.doom .uac-sprite-soulsphere {
+  width: 32px;
+  height: 32px;
+  background-size: 400% 100%;
+  background-position: 0% center;
+  animation: uac-soulsphere-cycle 0.88s steps(1, end) infinite;
+}
+.doom .uac-sprite-face-tiers {
+  width: 34px;
+  height: 34px;
+  background-size: 2100% 100%;
+  background-position: 100% center;
+  border: 1px solid #ffe066;
+}
+.doom .uac-sprite-nightmare {
+  width: 44px;
+  height: 14px;
+  background-size: contain;
+}
+@keyframes uac-soulsphere-cycle {
+  0% {
+    background-position-x: 0%;
+  }
+  25% {
+    background-position-x: 33.333%;
+  }
+  50% {
+    background-position-x: 66.667%;
+  }
+  75% {
+    background-position-x: 100%;
+  }
+}
+@keyframes uac-berserk-jab {
+  0% {
+    background-position-x: 0%;
+    transform: translateY(1px);
+  }
+  18% {
+    background-position-x: 50%;
+    transform: translateY(-2px);
+  }
+  45% {
+    background-position-x: 100%;
+    transform: translateY(-4px);
+  }
+}
+@keyframes uac-pain-spit-cycle {
+  0% {
+    background-position-x: 0%;
+  }
+  33.333% {
+    background-position-x: 50%;
+  }
+  66.667%,
+  100% {
+    background-position-x: 100%;
+  }
+}
+.doom .uac-act-pain-elemental {
+  position: absolute;
+  display: block;
+  width: 96px;
+  height: 65px;
+  background: url('/decorative/doom/pain-elemental.webp') 0 bottom / 300% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.1) contrast(1.08) drop-shadow(0 0 2px #ffe3a3ee)
+    drop-shadow(0 0 11px #ff8a2ebf) drop-shadow(0 3px 6px #000f);
+  animation: uac-pain-spit-cycle 0.54s steps(1, end) infinite;
+  z-index: 7;
+}
+.doom .uac-sprite-pain-elemental {
+  width: 44px;
+  height: 30px;
+  background-size: 300% 100%;
+  background-position: 100% center;
+}
+.doom .uac-sprite-chaingunner {
+  width: 34px;
+  height: 34px;
+  background-size: 200% 100%;
+  background-position: 100% center;
+}
+.doom .uac-act-bfg[data-fizzle='true'] .uac-act-bfg-orb {
+  filter: saturate(0.65) brightness(0.86) drop-shadow(0 0 6px #6fd956aa);
+  opacity: 0.84;
+}
+.doom .uac-bfg-fizzle-ring {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1.5px dashed #82f06ad8;
+  box-shadow: inset 0 0 8px #5bd94866;
+  pointer-events: none;
+  animation: uac-bfg-fizzle 0.85s ease-out infinite;
+  z-index: 6;
+}
+@keyframes uac-bfg-fizzle {
+  0% {
+    opacity: 0.92;
+    transform: scale(1.18);
+  }
+  70% {
+    opacity: 0.45;
+    transform: scale(0.76);
+  }
+  100% {
+    opacity: 0.15;
+    transform: scale(0.62);
+  }
+}
+.doom .uac-act-chaingunner {
+  position: absolute;
+  display: block;
+  width: 58px;
+  height: 58px;
+  background: url('/decorative/doom/chaingunner.webp') 0 bottom / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) contrast(1.1) drop-shadow(0 0 2px #ffeebcee)
+    drop-shadow(0 0 10px #ffa13abf) drop-shadow(0 3px 6px #000f);
+  animation: uac-two-cell 0.18s steps(1, end) infinite;
+  z-index: 7;
+}
+.doom .uac-act-chaingunner[data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-svg-chaingun-stream {
+  stroke: #ffd968;
+  stroke-width: 2.1;
+  stroke-dasharray: 6 4;
+  fill: none;
+  filter: drop-shadow(0 0 4px #ff9e2cee);
+  animation: uac-tracer-march 0.22s linear infinite;
+}
+@keyframes uac-tracer-march {
+  from {
+    stroke-dashoffset: 10;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.doom .uac-svg-chaingun-seg {
+  stroke: #ff8e2966;
+  stroke-width: 7;
+  stroke-linecap: round;
+  fill: none;
+}
+.doom .uac-svg-chaingun-core {
+  stroke: #ffe98a;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+  fill: none;
+  animation: uac-dash-march 0.24s linear infinite;
+}
+.doom .uac-svg-vile-los-glow {
+  stroke: #ff841f66;
+  stroke-width: 7;
+  stroke-linecap: round;
+  fill: none;
+}
+.doom .uac-svg-vile-los {
+  stroke: #ffcf5c;
+  stroke-width: 2.2;
+  stroke-dasharray: 5 3;
+  fill: none;
+  filter: drop-shadow(0 0 5px #ff9024ee);
+  animation: uac-dash-march 0.28s linear infinite;
+}
+.doom .uac-act-vile {
+  position: absolute;
+  display: block;
+  width: 58px;
+  height: 72px;
+  background: url('/decorative/doom/archvile-cast.webp') 0 bottom / 300% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) contrast(1.1) drop-shadow(0 0 2px #fff2baee)
+    drop-shadow(0 0 12px #ffae34e0) drop-shadow(0 3px 6px #000f);
+  animation: uac-pain-spit-cycle 0.48s steps(1, end) infinite;
+  opacity: 1;
+  z-index: 7;
+}
+.doom .uac-act-vile[data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-act-secret-cache {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 46px;
+  background: radial-gradient(circle at 50% 55%, #66b8ff44 0%, #111b2af2 74%);
+  border: 1.5px solid #ffd257;
+  box-shadow:
+    0 2px 8px #000e,
+    0 0 12px #ffb833bb;
+  pointer-events: none;
+  z-index: 7;
+}
+.doom .uac-act-secret-armour {
+  display: block;
+  width: 44px;
+  height: 26px;
+  background: url('/decorative/doom/megaarmor.webp') 0 center / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) drop-shadow(0 0 6px #6ec4ffdd);
+  animation: uac-two-cell 0.56s steps(1, end) infinite;
+  opacity: 1;
+}
+.doom .uac-badge-secret {
+  background: #211706f7;
+  border-color: #ffd45e;
+  color: #fff5d1;
+}
+.doom .uac-badge-chaingun {
+  background: #211108f7;
+  border-color: #ffaa47;
+  color: #ffefd9;
+}
+.doom .uac-badge-vile-p99 {
+  background: #231207f7;
+  border-color: #ffc24b;
+  color: #fff3cf;
+}
+.doom .uac-act-pain-soul {
+  position: absolute;
+  display: block;
+  width: 30px;
+  height: 32px;
+  background: url('/decorative/doom/lost-soul.webp') center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.15) drop-shadow(0 0 7px #ff8d2ecc) drop-shadow(0 2px 4px #000e);
+  z-index: 6;
+}
+.doom .uac-act-pain-soul[data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-act-hellknight {
+  filter: hue-rotate(-26deg) saturate(0.62) brightness(1.24) drop-shadow(0 0 2px #fff2d8ee)
+    drop-shadow(0 0 10px #8dff6abf) drop-shadow(0 3px 6px #000f) !important;
+}
+.doom .uac-precision-fireball {
+  transform-origin: center;
+  scale: var(--uac-ball-scale, 1);
+  z-index: 8;
+}
+.doom .uac-act-radsuit {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: #0d1d11f5;
+  border: 1.5px solid #59ef4d;
+  box-shadow:
+    0 2px 8px #000e,
+    0 0 11px #3ce635aa;
+  pointer-events: none;
+  z-index: 7;
+}
+.doom .uac-act-radsuit-sprite {
+  display: block;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 52px;
+  background: url('/decorative/doom/radsuit.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.12) drop-shadow(0 0 6px #57ff4ecc);
+  opacity: 1;
+}
+.doom .uac-radsuit-visor {
+  position: relative;
+  width: 26px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 2px solid #e6ffea;
+  border-radius: 6px 6px 3px 3px;
+  background: linear-gradient(
+    180deg,
+    #f2fff4 0 24%,
+    #1eff46 24% 62%,
+    #d6dfd7 62% 82%,
+    #2f9e3d 82% 100%
+  );
+  box-shadow:
+    inset 0 0 5px #1dff3fcc,
+    0 0 6px #3aff4f88;
+}
+.doom .uac-radsuit-meter {
+  width: 62px;
+  height: 11px;
+  background: #1a241b;
+  border: 1px solid #7cd175;
+  overflow: hidden;
+}
+.doom .uac-radsuit-fill {
+  display: block;
+  height: 100%;
+  width: var(--uac-rad-pct, 75%);
+  background: linear-gradient(90deg, #27b334, #84ff5c);
+  transition: width 0.35s ease-out;
+}
+.doom .uac-radsuit-leak {
+  position: absolute;
+  width: 42px;
+  height: 14px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, #4dff38aa 0%, #249e1c44 65%, transparent 100%);
+  pointer-events: none;
+  animation: uac-ember-pulse 0.85s ease-in-out infinite;
+}
+.doom .uac-badge-radsuit {
+  background: #0b1e10f7;
+  border-color: #62f256;
+  color: #e6ffe2;
+}
+.doom .uac-sprite-archvile-cast {
+  width: 36px;
+  height: 42px;
+  background-size: 300% 100%;
+  background-position: 50% bottom;
+  animation: uac-pain-spit-cycle 0.56s steps(1, end) infinite;
+}
+.doom .uac-sprite-megaarmor {
+  width: 42px;
+  height: 24px;
+  background-size: 200% 100%;
+  background-position: 0 center;
+  animation: uac-two-cell 0.6s steps(1, end) infinite;
+}
+.doom .uac-sprite-radsuit {
+  width: 26px;
+  height: 42px;
+  background-size: contain;
+}
+.doom .uac-sprite-arsenal-pickups {
+  width: 44px;
+  height: 24px;
+  background-size: 400% 100%;
+  background-position: 100% center;
+}
+.doom .uac-sprite-intermission-finished {
+  width: 44px;
+  height: 24px;
+  background-size: contain;
+}
+.doom .uac-sprite-keycards {
+  width: 44px;
+  height: 24px;
+  background-size: contain;
+}
+
+/* Depth 1. Cyberdemon Pareto-knee single-dot laser telegraph + rocket salvo. */
+.doom .uac-act-cyber-spotter {
+  position: absolute;
+  display: block;
+  width: 58px;
+  height: 64px;
+  background: url('/decorative/doom/cyber-strip.webp') 66.667% bottom / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) contrast(1.1) drop-shadow(0 0 2px #ffdfbaee)
+    drop-shadow(0 0 11px #ff402fdd) drop-shadow(0 3px 6px #000f);
+  animation: uac-cyber-salvo 0.34s steps(1, end) infinite;
+  opacity: 1;
+  z-index: 7;
+}
+.doom .uac-act-cyber-spotter[data-flip='left'] {
+  scale: -1 1;
+}
+.doom .uac-svg-cyber-laser-glow {
+  stroke: #ff221866;
+  stroke-width: 6;
+  stroke-linecap: round;
+  fill: none;
+}
+.doom .uac-svg-cyber-laser {
+  stroke: #ff3b2f;
+  stroke-width: 2;
+  stroke-dasharray: 8 3;
+  fill: none;
+  filter: drop-shadow(0 0 5px #ff2418ee);
+  animation: uac-dash-march 0.22s linear infinite;
+}
+.doom .uac-cyber-laser-dot {
+  position: absolute;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #ffffff 0 22%, #ff2b1f 32% 62%, transparent 74%);
+  border: 1.5px solid #ff5647;
+  box-shadow:
+    0 0 10px #ff2418ee,
+    0 0 20px #ff2418aa;
+  animation: uac-ember-pulse 0.36s ease-in-out infinite;
+  z-index: 8;
+}
+.doom .uac-badge-cyber-laser {
+  background: #220808f7;
+  border-color: #ff4c3d;
+  color: #ffeae7;
+}
+
+/* Depth 2. IDKFA full-arsenal rack when all legend series are enabled. */
+.doom .uac-act-idkfa-rack {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  background:
+    linear-gradient(180deg, #231a0ef6, #140f09f8),
+    url('/decorative/doom/bulkheads.webp') repeat;
+  border: 1.5px solid #ffd45e;
+  box-shadow:
+    0 3px 10px #000e,
+    0 0 14px #ffb734aa;
+  z-index: 8;
+}
+.doom .uac-idkfa-weapon {
+  display: block;
+  flex: 0 0 auto;
+  width: 54px;
+  height: 26px;
+  background: url('/decorative/doom/arsenal-pickups.webp') 0 center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) drop-shadow(0 0 5px #ffd25caa);
+  opacity: 1;
+}
+.doom .uac-idkfa-weapon[data-weapon='1'] {
+  background-position-x: 33.333%;
+}
+.doom .uac-idkfa-weapon[data-weapon='2'] {
+  background-position-x: 66.667%;
+}
+.doom .uac-idkfa-weapon[data-weapon='3'] {
+  background-position-x: 100%;
+}
+.doom .uac-idkfa-weapon[data-weapon='4'] {
+  background: url('/decorative/doom/bfg-pickup.webp') center / contain no-repeat;
+}
+.doom .uac-badge-idkfa {
+  background: #211807f7;
+  border-color: #ffd45e;
+  color: #fff6d4;
+}
+
+/* Depth 3. RIP AND TEAR >2x neighbour Berserk shockwave. */
+.doom .uac-svg-berserk-2x-glow {
+  stroke: #ff261866;
+  stroke-width: 8;
+  stroke-linecap: round;
+  fill: none;
+}
+.doom .uac-svg-berserk-2x-arc {
+  stroke: #ff5b4c;
+  stroke-width: 2.8;
+  stroke-dasharray: 6 4;
+  fill: none;
+  animation: uac-dash-march 0.24s linear infinite;
+}
+
+/* Depth 4. Intermission FINISHED / KILLS ITEMS SECRETS % tally on export. */
+.doom .uac-act-intermission-card {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  gap: 6px;
+  padding: 8px 11px;
+  min-width: 236px;
+  background:
+    linear-gradient(180deg, #1b0e0bf7, #110908fa),
+    url('/decorative/doom/bulkheads.webp') repeat;
+  border: 2px solid #e08d3c;
+  box-shadow:
+    0 4px 14px #000f,
+    0 0 16px #ff7b29aa;
+  z-index: 10;
+}
+.doom .uac-intermission-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #8a5634;
+}
+.doom .uac-intermission-finished {
+  display: block;
+  width: 164px;
+  height: 26px;
+  background: url('/decorative/doom/intermission-finished.webp') left center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 5px #ff6333aa);
+  opacity: 1;
+}
+.doom .uac-intermission-grid {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: center;
+}
+.doom .uac-intermission-labels {
+  display: block;
+  width: 92px;
+  height: 44px;
+  background: url('/decorative/doom/intermission-labels.webp') left center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 4px #ff6e3399);
+  opacity: 1;
+}
+.doom .uac-intermission-counts {
+  display: grid;
+  gap: 2px;
+  color: #fff3d6;
+  font: 800 10.5px/1.28 var(--uac-num);
+  font-variant-numeric: tabular-nums;
+}
+.doom .uac-intermission-counts span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.doom .uac-intermission-counts strong {
+  color: #ffcf5c;
+}
+
+/* Depth 5. Keycard bulkhead door on precision filters. */
+.doom .uac-act-keycard-door {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  min-height: 54px;
+  background:
+    linear-gradient(180deg, #271d16f5, #17110df8),
+    url('/decorative/doom/bulkheads.webp') center / 96px 48px repeat;
+  border: 2px solid #c98a4b;
+  box-shadow:
+    0 3px 10px #000e,
+    0 0 12px #ffa53baa;
+  z-index: 8;
+}
+.doom .uac-act-keycard-door[data-key='blue'] {
+  border-color: #54b4ff;
+  box-shadow:
+    0 3px 10px #000e,
+    0 0 12px #3ba4ffbb;
+}
+.doom .uac-act-keycard-door[data-key='yellow'] {
+  border-color: #ffd84d;
+  box-shadow:
+    0 3px 10px #000e,
+    0 0 12px #ffcf33bb;
+}
+.doom .uac-act-keycard-door[data-key='red'] {
+  border-color: #ff5242;
+  box-shadow:
+    0 3px 10px #000e,
+    0 0 12px #ff3b2fbb;
+}
+.doom .uac-keycard-sprite {
+  display: block;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 26px;
+  background: url('/decorative/doom/keycards.webp') 0 center / 300% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) drop-shadow(0 0 6px #78c8ffcc);
+  opacity: 1;
+}
+.doom .uac-keycard-sprite[data-card='yellow'] {
+  background-position-x: 50%;
+  filter: brightness(1.16) drop-shadow(0 0 6px #ffd84dcc);
+}
+.doom .uac-keycard-sprite[data-card='red'] {
+  background-position-x: 100%;
+  filter: brightness(1.16) drop-shadow(0 0 6px #ff5442cc);
+}
+.doom .uac-badge-keycard {
+  background: #17130ff7;
+  border-color: #ffd45e;
+  color: #fff4d6;
+}
+
+/* Depth 6. Status-bar Doomguy face HUD readout (gaze + leader grin + P99 blood tier). */
+.doom .uac-act-doomguy-box {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: #1d1b15f7;
+  border: 2px solid #9f9a78;
+  box-shadow:
+    inset 0 0 0 1px #3b372b,
+    0 3px 10px #000e;
+  z-index: 8;
+}
+.doom .uac-act-doomguy-mug {
+  display: block;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  background: #242620 url('/decorative/doom/face-tiers.webp') 5% center / 2100% 100% no-repeat;
+  border: 2px solid #75725b;
+  image-rendering: pixelated;
+  opacity: 1;
+}
+.doom .uac-badge-doomguy {
+  background: #1b1812f7;
+  border-color: #d8a24a;
+  color: #fff3d6;
+}
+
+@media (max-width: 659px) {
+  .doom .uac-act-god-face {
+    width: 40px;
+    height: 40px;
+  }
+  .doom .uac-act-berserk-fist {
+    width: 96px;
+    height: 50px;
+  }
+  .doom .uac-berserk-aura {
+    width: 58px;
+    height: 58px;
+  }
+  .doom .uac-act-bfg-marine {
+    width: 32px;
+    height: 48px;
+  }
+  .doom .uac-act-bfg-orb {
+    width: 38px !important;
+    height: 35px !important;
+  }
+  .doom .uac-act-soulsphere {
+    width: 42px;
+    height: 42px;
+  }
+  .doom .uac-act-nightmare-banner {
+    width: 146px;
+    height: 26px;
+  }
+  .doom .uac-soulsphere-prop {
+    width: 24px;
+    height: 24px;
+  }
+  .doom .uac-act-pain-elemental {
+    width: 72px;
+    height: 49px;
+  }
+  .doom .uac-act-chaingunner {
+    width: 44px;
+    height: 44px;
+  }
+  .doom .uac-act-vile {
+    width: 46px;
+    height: 57px;
+  }
+  .doom .uac-act-secret-cache {
+    width: 48px;
+    height: 40px;
+  }
+  .doom .uac-act-secret-armour {
+    width: 38px;
+    height: 25px;
+  }
+  .doom .uac-act-pain-soul {
+    width: 26px;
+    height: 28px;
+  }
+  .doom .uac-act-radsuit-sprite {
+    width: 26px;
+    height: 46px;
+  }
+  .doom .uac-radsuit-visor {
+    width: 24px;
+    height: 28px;
+  }
+  .doom .uac-radsuit-meter {
+    width: 46px;
+  }
+  .doom .uac-act-cyber-spotter {
+    width: 46px;
+    height: 50px;
+  }
+  .doom .uac-idkfa-weapon {
+    width: 42px;
+    height: 24px;
+  }
+  .doom .uac-act-idkfa-rack {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .doom .uac-act-intermission-card {
+    min-width: 196px;
+    padding: 6px 8px;
+  }
+  .doom .uac-intermission-finished {
+    width: 136px;
+    height: 24px;
+  }
+  .doom .uac-intermission-grid {
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 4px 7px;
+  }
+  .doom .uac-intermission-labels {
+    width: 78px;
+    height: 38px;
+  }
+  .doom .uac-intermission-counts {
+    font-size: 9.5px;
+  }
+  .doom .uac-keycard-sprite {
+    width: 36px;
+    height: 24px;
+  }
+  .doom .uac-act-doomguy-mug {
+    width: 40px;
+    height: 40px;
+  }
+  .doom .uac-idkfa-weapon {
+    width: 34px;
+    height: 24px;
+  }
+}
+
+@keyframes uac-four-frames {
+  0% {
+    background-position-x: 0%;
+  }
+  25% {
+    background-position-x: 33.333%;
+  }
+  50% {
+    background-position-x: 66.667%;
+  }
+  75% {
+    background-position-x: 100%;
+  }
+}
+
+@keyframes uac-glory-lunge {
+  0%,
+  49.9% {
+    background-position-x: 0%;
+  }
+  50%,
+  100% {
+    background-position-x: 33.333%;
+  }
+}
+@keyframes uac-doom-logo-spin {
+  0%,
+  100% {
+    transform: perspective(180px) rotateY(-22deg);
+  }
+  50% {
+    transform: perspective(180px) rotateY(22deg);
+  }
+}
+@keyframes uac-barrel-chain-pop {
+  0% {
+    background-position-x: 0%;
+  }
+  25% {
+    background-position-x: 25%;
+  }
+  50% {
+    background-position-x: 50%;
+  }
+  75% {
+    background-position-x: 75%;
+  }
+  100% {
+    background-position-x: 100%;
+  }
+}
+
+/* Glory-kill leader act ("Rip and tear"). */
+.doom .uac-act-glory-marine,
+.doom .uac-act-glory-victim,
+.doom .uac-act-glory-saw,
+.doom .uac-act-can-run-logo,
+.doom .uac-act-bfg-gun,
+.doom .uac-act-bfg-orb,
+.doom .uac-act-invuln-sphere,
+.doom .uac-act-barrel-chain-blast,
+.doom .uac-act-idclip-soul,
+.doom .uac-act-e1m1-logo {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  image-rendering: pixelated;
+  opacity: 1;
+  z-index: 7;
+}
+.doom .uac-act-glory-marine {
+  width: 60px;
+  height: 74px;
+  background: url('/decorative/doom/marine-glory.webp') 0 0 / 400% 100% no-repeat;
+  filter: drop-shadow(0 2px 6px #000e) drop-shadow(0 0 8px #ff5a36b8);
+  animation: uac-glory-lunge 0.56s steps(1) infinite;
+}
+.doom .uac-act-glory-marine[data-flip='left'] {
+  transform: scaleX(-1);
+}
+.doom .uac-act-glory-victim {
+  width: 54px;
+  height: 66px;
+  background: url('/decorative/doom/marine-glory.webp') 100% 0 / 400% 100% no-repeat;
+  filter: drop-shadow(0 2px 5px #000e) drop-shadow(0 0 6px #d62418aa);
+}
+.doom .uac-act-glory-saw {
+  width: 44px;
+  height: 20px;
+  background: url('/decorative/doom/saw.webp') center / contain no-repeat;
+  filter: drop-shadow(0 1px 5px #000e) drop-shadow(0 0 6px #ff9b42aa);
+}
+.doom .uac-svg-glory-slash {
+  stroke: #ff4e32;
+  stroke-width: 2.6;
+  stroke-dasharray: 7 4;
+  fill: none;
+  animation: uac-dash-march 0.22s linear infinite;
+}
+.doom .uac-svg-glory-ring {
+  stroke: #ff5b3b;
+  stroke-width: 2;
+  fill: #ff5b3b24;
+}
+.doom .uac-badge-rip-tear {
+  background: #250907f7;
+  border-color: #ff5b3b;
+  color: #fff0e6;
+  line-height: 1.26;
+  padding: 4px 7px;
+}
+
+/* "Can it run DOOM?" spinning M_DOOM title emblem seated directly on lowest-throughput run. */
+.doom .uac-act-can-run-logo {
+  width: 68px;
+  height: 34px;
+  background: url('/decorative/doom/m-doom.webp') center / contain no-repeat;
+  filter: drop-shadow(0 2px 6px #000e) drop-shadow(0 0 8px #ffb347aa);
+  animation: uac-doom-logo-spin 2.2s ease-in-out infinite;
+}
+.doom .uac-svg-can-run-ring {
+  stroke: #ffb84d;
+  stroke-width: 2;
+  fill: #ffb84d2b;
+}
+.doom .uac-badge-can-run-doom {
+  background: #1f1609f7;
+  border-color: #ffb84d;
+  color: #fff5dc;
+  line-height: 1.26;
+  padding: 4px 7px;
+}
+
+/* BFG 9000 Reset Zoom green orb + series endpoint tracers. */
+.doom .uac-act-bfg-gun {
+  width: 61px;
+  height: 36px;
+  background: url('/decorative/doom/bfg-pickup.webp') center / contain no-repeat;
+  filter: drop-shadow(0 2px 6px #000e) drop-shadow(0 0 8px #5bff6eaa);
+}
+.doom .uac-act-bfg-orb {
+  width: 64px;
+  height: 56px;
+  background: url('/decorative/doom/bfg-orb.webp') 0 center / 400% 100% no-repeat;
+  filter: drop-shadow(0 0 10px #4dff64cc) drop-shadow(0 2px 6px #000c);
+  animation: uac-four-frames 0.48s steps(1) infinite;
+}
+.doom .uac-svg-bfg-ray {
+  stroke: #57ff6e;
+  stroke-width: 1.9;
+  stroke-opacity: 0.85;
+  stroke-dasharray: 6 4;
+  fill: none;
+  animation: uac-dash-march 0.26s linear infinite;
+}
+.doom .uac-svg-bfg-core {
+  stroke: #cbffd1;
+  stroke-width: 3.2;
+  stroke-opacity: 0.9;
+  fill: none;
+}
+.doom .uac-badge-bfg-zoom {
+  background: #08200df7;
+  border-color: #57ff6e;
+  color: #e6ffe9;
+}
+
+/* Invulnerability Sphere on High Contrast — DOOM COLORMAP 32 negative demon face on sprite only. */
+.doom .uac-act-invuln-sphere {
+  width: 50px;
+  height: 50px;
+  background: url('/decorative/doom/invuln-sphere.webp') 0 0 / 400% 100% no-repeat;
+  filter: invert(1) grayscale(1) brightness(0.62) contrast(2.35) drop-shadow(0 2px 5px #000e);
+  animation: uac-four-frames 0.64s steps(1) infinite;
+}
+.doom .uac-badge-invuln-hc {
+  background: #1c1e22f7;
+  border-color: #f0f4ff;
+  color: #ffffff;
+}
+
+/* Same-series toxic barrel chain detonation. */
+.doom .uac-act-barrel-chain-blast {
+  width: 38px;
+  height: 42px;
+  background: url('/decorative/doom/barrel-exp.webp') 100% 0 / 500% 100% no-repeat;
+  filter: drop-shadow(0 2px 6px #000e) drop-shadow(0 0 8px #ff8c2ecc);
+  animation: uac-barrel-chain-pop 0.55s steps(1) forwards;
+}
+.doom .uac-svg-barrel-chain-arc {
+  stroke: #ff9a38;
+  stroke-width: 2.5;
+  stroke-dasharray: 5 4;
+  fill: none;
+  animation: uac-dash-march 0.24s linear infinite;
+}
+.doom .uac-badge-barrel-chain {
+  background: #221307f7;
+  border-color: #ff9a38;
+  color: #fff2df;
+}
+
+/* IDCLIP Lost Soul phasing one-at-a-time through series labels + E1M1 first-pin Hangar riff. */
+.doom .uac-act-idclip-soul {
+  width: 52px;
+  height: 55px;
+  background: url('/decorative/doom/lost-soul.webp') 0 0 / 200% 100% no-repeat;
+  opacity: 1;
+  filter: drop-shadow(0 0 7px #7bf6ffba) drop-shadow(0 2px 6px #000e);
+  animation: uac-two-frames 0.36s steps(1) infinite;
+}
+.doom .uac-svg-idclip-path {
+  stroke: #7bf6ff;
+  stroke-opacity: 0.34;
+  stroke-width: 1.3;
+  stroke-dasharray: 4 4;
+  fill: none;
+}
+.doom .uac-svg-idclip-box {
+  stroke: #7bf6ff;
+  stroke-opacity: 0.9;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  fill: none;
+}
+.doom .uac-badge-idclip {
+  background: #081e24f7;
+  border-color: #7bf6ff;
+  color: #e8fcff;
+}
+.doom .uac-act-e1m1-logo {
+  width: 66px;
+  height: 32px;
+  background: url('/decorative/doom/m-doom.webp') center / contain no-repeat;
+  filter: drop-shadow(0 2px 6px #000e) drop-shadow(0 0 8px #ff7738bb);
+}
+.doom .uac-badge-e1m1-pin {
+  background: #241008f7;
+  border-color: #ff8547;
+  color: #fff1e6;
+}
+
+@media (max-width: 659px) {
+  .doom .uac-act-glory-marine {
+    width: 48px;
+    height: 59px;
+  }
+  .doom .uac-act-glory-victim {
+    width: 44px;
+    height: 54px;
+  }
+  .doom .uac-act-glory-saw {
+    width: 36px;
+    height: 18px;
+  }
+  .doom .uac-act-can-run-logo {
+    width: 56px;
+    height: 28px;
+  }
+  .doom .uac-act-bfg-gun {
+    width: 48px;
+    height: 28px;
+  }
+  .doom .uac-act-bfg-orb {
+    width: 48px;
+    height: 42px;
+  }
+  .doom .uac-act-invuln-sphere {
+    width: 42px;
+    height: 42px;
+  }
+  .doom .uac-act-barrel-chain-blast {
+    width: 30px;
+    height: 34px;
+  }
+  .doom .uac-act-idclip-soul {
+    width: 44px;
+    height: 46px;
+  }
+  .doom .uac-act-e1m1-logo {
+    width: 54px;
+    height: 26px;
+  }
+}
+
+.doom .uac-act-chip-marauder {
+  position: absolute;
+  display: block;
+  width: 46px;
+  height: 68px;
+  background: url('/decorative/doom/marauder.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.12) contrast(1.08) drop-shadow(0 0 8px #ff5c2ee0)
+    drop-shadow(0 3px 6px #000f);
+  z-index: 8;
+}
+.doom .uac-act-sku-slayer {
+  position: absolute;
+  display: block;
+  width: 46px;
+  height: 64px;
+  background: url('/decorative/doom/slayer.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.12) contrast(1.08) drop-shadow(0 0 8px #a4f06ee0)
+    drop-shadow(0 3px 6px #000f);
+  z-index: 8;
+}
+.doom .uac-act-parallel-caco {
+  position: absolute;
+  display: block;
+  width: 52px;
+  height: 56px;
+  background: url('/decorative/doom/caco.webp') center center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.14) drop-shadow(0 0 9px #ff4f3be0) drop-shadow(0 3px 6px #000f);
+  z-index: 8;
+}
+.doom .uac-act-changelog-pinky {
+  position: absolute;
+  display: block;
+  width: 52px;
+  height: 48px;
+  background: url('/decorative/doom/pinky.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.16) contrast(1.08) drop-shadow(0 0 8px #ff8aa8dd)
+    drop-shadow(0 3px 6px #000f);
+  z-index: 8;
+}
+.doom .uac-act-costtier-armor {
+  position: absolute;
+  display: block;
+  width: 54px;
+  height: 32px;
+  background: url('/decorative/doom/megaarmor.webp') 0 center / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.18) drop-shadow(0 0 8px #6ec4ffe8) drop-shadow(0 3px 6px #000f);
+  animation: uac-two-cell 0.56s steps(1, end) infinite;
+  z-index: 8;
+}
+.doom .uac-act-crucible-blade {
+  position: absolute;
+  display: block;
+  width: 24px;
+  height: 58px;
+  background: url('/decorative/doom/crucible.webp') center center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(1.18) drop-shadow(0 0 9px #ff3c2be8) drop-shadow(0 3px 6px #000f);
+  z-index: 9;
+}
+.doom .uac-badge-pip {
+  display: inline;
+  margin-left: 5px;
+  opacity: 0.84;
+  font-style: normal;
+  font-size: 12px;
+  line-height: inherit;
+  white-space: nowrap;
+}
+.doom [data-testid='inference-results-table'] {
+  position: relative;
+}
+.doom .uac-table-crucible-overlay {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  left: auto;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: calc(100% - 566px);
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  margin: 0;
+  overflow: hidden;
+  z-index: 4;
+  gap: 7px;
+  padding: 3px 9px;
+  background: #180d0bf7;
+  border: 1px solid #ff5a36;
+  border-left: 3px solid #ff3c2b;
+  box-shadow: 0 3px 10px #000e;
+  pointer-events: none !important;
+}
+.doom .uac-table-crucible-overlay .uac-act-crucible-blade,
+.doom .uac-table-crucible-overlay .uac-act-crucible-slayer {
+  position: relative;
+  flex: none;
+  display: block;
+  image-rendering: pixelated;
+}
+.doom .uac-table-crucible-overlay .uac-act-crucible-blade {
+  width: 24px;
+  height: 38px;
+  background: url('/decorative/doom/crucible.webp') center center / contain no-repeat;
+  filter: drop-shadow(0 0 7px #ff3c2be8);
+}
+.doom .uac-table-crucible-overlay .uac-act-crucible-slayer {
+  width: 32px;
+  height: 38px;
+  background: url('/decorative/doom/slayer.webp') center bottom / contain no-repeat;
+  filter: drop-shadow(0 0 6px #ffb347cc);
+}
+.doom .uac-table-crucible-overlay .uac-act-badge {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  translate: none !important;
+  transform: none !important;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 4px;
+  font-size: 12px;
+  line-height: 1.16;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+@media (max-width: 959px) {
+  html.doom figure.uac-table-figure {
+    position: relative;
+  }
+  html.doom figure.uac-table-figure > div.bg-card,
+  html.doom figure.uac-table-figure [data-testid='inference-results-table'] {
+    position: static;
+  }
+  .doom .uac-table-crucible-overlay {
+    top: 1px;
+    left: 4px;
+    right: 4px;
+    width: auto;
+    max-width: calc(100% - 8px);
+    height: 38px;
+    min-height: 38px;
+    max-height: 38px;
+    padding: 2px 7px;
+    gap: 6px;
+  }
+  .doom .uac-table-crucible-overlay .uac-act-crucible-blade {
+    width: 24px;
+    height: 32px;
+  }
+  .doom .uac-table-crucible-overlay .uac-act-crucible-slayer {
+    width: 28px;
+    height: 32px;
+  }
+}
+@media (max-width: 659px) {
+  .doom .uac-act-chip-marauder {
+    width: 38px;
+    height: 56px;
+  }
+  .doom .uac-act-sku-slayer {
+    width: 38px;
+    height: 54px;
+  }
+  .doom .uac-act-parallel-caco {
+    width: 42px;
+    height: 46px;
+  }
+  .doom .uac-act-changelog-pinky {
+    width: 42px;
+    height: 38px;
+  }
+  .doom .uac-act-costtier-armor {
+    width: 48px;
+    height: 32px;
+  }
+}
+@media (max-width: 550px) {
+  .doom .uac-table-crucible-overlay {
+    top: 2px;
+    left: 4px;
+    right: 4px;
+    width: auto;
+    max-width: calc(100% - 8px);
+    height: 66px;
+    min-height: 66px;
+    max-height: 66px;
+    padding: 3px 7px;
+    gap: 6px;
+  }
+  .doom .uac-table-crucible-overlay .uac-act-crucible-blade {
+    width: 24px;
+    height: 44px;
+  }
+  .doom .uac-table-crucible-overlay .uac-act-crucible-slayer {
+    width: 30px;
+    height: 44px;
+  }
+  .doom .uac-table-crucible-overlay .uac-act-badge {
+    max-width: calc(100% - 62px);
+    line-height: 1.18;
+  }
+}
+.doom .uac-badge-marauder,
+.doom .uac-badge-crucible {
+  background: #1d0c0af7;
+  border-color: #ff6238;
+  color: #fff0df;
+}
+.doom .uac-badge-slayer {
+  background: #101d11f7;
+  border-color: #8bf069;
+  color: #edffe6;
+}
+.doom .uac-badge-caco {
+  background: #1d0d13f7;
+  border-color: #ff5b6e;
+  color: #ffedf0;
+}
+.doom .uac-badge-pinky {
+  background: #1c1016f7;
+  border-color: #ff8ca8;
+  color: #fff0f4;
+}
+.doom .uac-badge-costtier {
+  background: #0c1722f7;
+  border-color: #6bc2ff;
+  color: #e8f5ff;
+}
+
+.doom .uac-act-pareto-slayer {
+  position: absolute;
+  display: block;
+  width: 50px;
+  height: 62px;
+  opacity: 1;
+  background: url('/decorative/doom/marine-glory.webp') 0 0 / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000e) drop-shadow(0 0 7px #ff5a32b8);
+  animation: uac-glory-lunge 0.56s steps(1) infinite;
+}
+.doom .uac-act-pareto-blade {
+  position: absolute;
+  display: block;
+  width: 26px;
+  height: 54px;
+  opacity: 1;
+  background: url('/decorative/doom/crucible.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 3px #000e) drop-shadow(0 0 8px #ff3b22cc);
+}
+.doom .uac-act-pareto-orb,
+.doom .uac-act-perfruler-orb {
+  position: absolute;
+  display: block;
+  width: 26px;
+  height: 26px;
+  opacity: 1;
+  background: url('/decorative/doom/soul-orb.webp') center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 3px #000e) drop-shadow(0 0 7px #5ec2ffcc);
+}
+.doom .uac-svg-pareto-cleave {
+  stroke: #ff4726;
+  stroke-width: 2.6;
+  stroke-dasharray: 7 4;
+  filter: drop-shadow(0 0 5px #ff3318cc);
+}
+.doom .uac-svg-pareto-node {
+  fill: #ff5c3644;
+  stroke: #ffd27a;
+  stroke-width: 1.8;
+}
+
+.doom .uac-act-perfruler-cyber {
+  position: absolute;
+  display: block;
+  width: 44px;
+  height: 54px;
+  opacity: 1;
+  background: url('/decorative/doom/cyber.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px #000e) drop-shadow(0 0 6px #ff4829aa);
+}
+.doom .uac-svg-perfruler-beam {
+  stroke: #ff3a22;
+  stroke-width: 2.3;
+  stroke-dasharray: 6 3;
+  filter: drop-shadow(0 0 5px #ff3a22bb);
+}
+.doom .uac-svg-perfruler-leg {
+  stroke: #ffd066cc;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 3;
+}
+
+.doom .uac-act-gpulabels-baron {
+  position: absolute;
+  display: block;
+  width: 46px;
+  height: 56px;
+  opacity: 1;
+  background: url('/decorative/doom/baron.webp') 0 bottom / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px #000e) drop-shadow(0 0 7px #7cf062aa);
+  animation: uac-four-cell 0.72s steps(1, end) infinite;
+}
+.doom .uac-act-gpulabels-imp {
+  position: absolute;
+  display: block;
+  width: 30px;
+  height: 36px;
+  opacity: 1;
+  background: url('/decorative/doom/imp-cast.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px #000e) drop-shadow(0 0 6px #ff823caa);
+}
+.doom .uac-svg-gpulabel-bridge {
+  stroke: #7af05e;
+  stroke-width: 2.4;
+  stroke-dasharray: 6 4;
+  filter: drop-shadow(0 0 5px #64e84cbb);
+}
+
+.doom .uac-act-conc-pain {
+  position: absolute;
+  display: block;
+  width: 48px;
+  height: 44px;
+  opacity: 1;
+  background: url('/decorative/doom/pain-elemental.webp') 0 bottom / 300% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px #000e) drop-shadow(0 0 7px #ff8d3caa);
+  animation: uac-pain-spit-cycle 0.68s steps(1, end) infinite;
+}
+.doom .uac-act-conc-soul {
+  position: absolute;
+  display: block;
+  width: 30px;
+  height: 32px;
+  opacity: 1;
+  background: url('/decorative/doom/lost-soul.webp') center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px #000e) drop-shadow(0 0 7px #ffaa3ecc);
+}
+.doom .uac-svg-conc-swarm-track {
+  stroke: #ffa238;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 3;
+  filter: drop-shadow(0 0 5px #ff8c24bb);
+}
+
+.doom .uac-act-chipprice-vile {
+  position: absolute;
+  display: block;
+  width: 40px;
+  height: 52px;
+  opacity: 1;
+  background: url('/decorative/doom/archvile.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 3px #000e) drop-shadow(0 0 7px #ffbe3ecc);
+}
+.doom .uac-act-chipprice-flame {
+  position: absolute;
+  display: block;
+  width: 30px;
+  height: 38px;
+  opacity: 1;
+  background: url('/decorative/doom/vile-flame.webp') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 3px #000e) drop-shadow(0 0 8px #ffd14acc);
+}
+.doom .uac-svg-chipprice-arc {
+  stroke: #ffbe3b;
+  stroke-width: 2.5;
+  stroke-dasharray: 7 3;
+  filter: drop-shadow(0 0 5px #ff9d22cc);
+}
+
+.doom
+  :is(
+    .uac-act-pareto-slayer,
+    .uac-act-perfruler-cyber,
+    .uac-act-gpulabels-baron,
+    .uac-act-gpulabels-imp,
+    .uac-act-conc-pain,
+    .uac-act-conc-soul,
+    .uac-act-chipprice-vile
+  )[data-flip='left'] {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 659px) {
+  .doom .uac-act-pareto-slayer {
+    width: 42px;
+    height: 52px;
+  }
+  .doom .uac-act-pareto-blade {
+    width: 25px;
+    height: 46px;
+  }
+  .doom .uac-act-perfruler-cyber {
+    width: 38px;
+    height: 46px;
+  }
+  .doom .uac-act-gpulabels-baron {
+    width: 40px;
+    height: 48px;
+  }
+  .doom .uac-act-gpulabels-imp {
+    width: 28px;
+    height: 34px;
+  }
+  .doom .uac-act-conc-pain {
+    width: 42px;
+    height: 38px;
+  }
+  .doom .uac-act-conc-soul {
+    width: 28px;
+    height: 30px;
+  }
+  .doom .uac-act-chipprice-vile {
+    width: 36px;
+    height: 46px;
+  }
+  .doom .uac-act-chipprice-flame {
+    width: 26px;
+    height: 34px;
+  }
+}
+
+.doom .uac-viewport-moment-plate {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  top: auto;
+  bottom: 10px;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: #180d0bf7;
+  border: 1px solid #ff7a45;
+  border-left: 3px solid #ffc38a;
+  box-shadow: 0 4px 14px #000d;
+  color: #fff2cf;
+  font-family: var(--uac-type);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.26;
+  pointer-events: none !important;
+}
+.doom .uac-viewport-moment-plate > i {
+  position: relative !important;
+  inset: auto !important;
+  flex: none;
+  display: block;
+  width: 32px !important;
+  height: 32px !important;
+  background-size: contain !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  image-rendering: pixelated;
+}
+.doom .uac-viewport-moment-plate > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.doom .uac-act-bfg-cannon {
+  position: absolute;
+  display: block;
+  width: 56px;
+  height: 34px;
+  opacity: 1;
+  background: url('/decorative/doom/bfg-pickup.webp') center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000e) drop-shadow(0 0 8px #5fff44cc);
+}
+.doom .uac-act-bfg-orb {
+  position: absolute;
+  display: block;
+  width: 52px;
+  height: 44px;
+  opacity: 1;
+  background: url('/decorative/doom/bfg-orb.webp') 0 center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 4px #000e) drop-shadow(0 0 10px #78ff54dd);
+  animation: uac-four-cell 0.52s steps(1, end) infinite;
+}
+.doom .uac-svg-bfg-tracer {
+  stroke: #72ff4d;
+  stroke-width: 2.2;
+  stroke-dasharray: 9 4;
+  filter: drop-shadow(0 0 6px #48f034cc);
+}
+.doom .uac-svg-bfg-hit {
+  fill: #78ff5436;
+  stroke: #c4ff9e;
+  stroke-width: 2;
+}
+.doom .uac-badge-bfg {
+  background: #0b1d0ef7;
+  border-color: #6df552;
+  color: #ebffe6;
+}
+
+.doom .uac-act-chainsaw-floor {
+  position: absolute;
+  display: block;
+  width: 54px;
+  height: 34px;
+  opacity: 1;
+  background: url('/decorative/doom/saw.webp') center / contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000e) drop-shadow(0 0 7px #ffb03ecc);
+}
+.doom .uac-svg-chainsaw-cut {
+  stroke: #ff9c34;
+  stroke-width: 2.5;
+  stroke-dasharray: 5 3;
+  filter: drop-shadow(0 0 5px #ff6e1ecc);
+}
+.doom .uac-badge-chainsaw {
+  background: #1d1209f7;
+  border-color: #ff9c38;
+  color: #fff3de;
+}
+
+.doom .uac-invuln-colormap {
+  position: absolute;
+  pointer-events: none !important;
+  box-sizing: border-box;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(238, 246, 232, 0.2) 0px,
+      rgba(238, 246, 232, 0.2) 2px,
+      rgba(16, 22, 16, 0.24) 2px,
+      rgba(16, 22, 16, 0.24) 4px
+    ),
+    radial-gradient(circle at 50% 50%, rgba(246, 250, 240, 0.28), rgba(208, 218, 202, 0.14));
+  border: 2px solid #f0f5ea;
+  box-shadow:
+    inset 0 0 28px rgba(245, 250, 240, 0.42),
+    0 0 12px rgba(235, 244, 228, 0.48);
+}
+.doom
+  figure.uac-invuln-figure:not([id$='-export'] *)
+  svg[data-testid='d3-chart-svg']
+  :is(.rooflines-layer, .roofline-path, .dot-group, circle.dot, canvas.canvas-point-surface) {
+  filter: grayscale(1) invert(1) contrast(1.55) brightness(1.08);
+}
+[id$='-export']
+  svg[data-testid='d3-chart-svg']
+  :is(.rooflines-layer, .roofline-path, .dot-group, circle.dot, canvas.canvas-point-surface) {
+  filter: none !important;
+}
+.doom .uac-act-invuln-sphere {
+  position: absolute;
+  display: block;
+  width: 42px;
+  height: 42px;
+  opacity: 1;
+  background: url('/decorative/doom/invuln-sphere.webp') 0 center / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000f) drop-shadow(0 0 9px #f4f8eedd);
+  animation: uac-four-cell 0.64s steps(1, end) infinite;
+}
+.doom .uac-svg-invuln-halo {
+  fill: rgba(242, 247, 236, 0.22);
+  stroke: #f6faef;
+  stroke-width: 2.4;
+  stroke-dasharray: 6 3;
+}
+.doom .uac-svg-invuln-ray {
+  stroke: #e8efe0;
+  stroke-width: 1.9;
+  stroke-dasharray: 5 4;
+}
+.doom .uac-badge-invuln {
+  background: #f0f4ecfa;
+  border-color: #1c221b;
+  border-left: 3px solid #111610;
+  color: #10150f;
+  text-shadow: none;
+}
+
+.doom .uac-act-automap-scanner {
+  position: absolute;
+  display: block;
+  width: 46px;
+  height: 32px;
+  opacity: 1;
+  background: url('/decorative/doom/phobos-map.webp') center / cover no-repeat;
+  border: 1px solid #ff3c24;
+  box-shadow:
+    0 2px 6px #000e,
+    0 0 7px #ff331ecc;
+  image-rendering: pixelated;
+}
+.doom .uac-svg-automap-grid {
+  stroke: rgba(112, 134, 108, 0.28);
+  stroke-width: 1;
+}
+.doom .uac-svg-automap-red {
+  fill: none;
+  stroke: #ff2b1a;
+  stroke-width: 2.8;
+  filter: drop-shadow(0 0 4px #ff2b1acc);
+}
+.doom .uac-svg-automap-yellow {
+  fill: none;
+  stroke: #ffd43b;
+  stroke-width: 2.1;
+}
+.doom .uac-svg-automap-brown {
+  fill: none;
+  stroke: #cd8b4a;
+  stroke-width: 1.9;
+  stroke-dasharray: 5 3;
+}
+.doom .uac-svg-automap-thing {
+  fill: rgba(92, 255, 84, 0.22);
+  stroke: #5cff54;
+  stroke-width: 1.8;
+}
+.doom .uac-svg-automap-arrow {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px #ffffffcc);
+}
+.doom .uac-badge-automap {
+  background: #080b08f7;
+  border-color: #ff3520;
+  color: #ffe8c8;
+}
+
+.doom .uac-act-spawncube {
+  position: absolute;
+  display: block;
+  width: 38px;
+  height: 38px;
+  opacity: 1;
+  background: url('/decorative/doom/spawn-cube.webp') 0 center / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000e) drop-shadow(0 0 8px #ff6e26dd);
+  animation: uac-two-cell 0.44s steps(1, end) infinite;
+}
+.doom .uac-act-spawnfire {
+  position: absolute;
+  display: block;
+  width: 34px;
+  height: 42px;
+  opacity: 1;
+  background: url('/decorative/doom/vile-flame.webp') 0 bottom / 200% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000e) drop-shadow(0 0 8px #ffc03edd);
+  animation: uac-two-cell 0.36s steps(1, end) infinite;
+}
+.doom .uac-svg-spawncube-arc {
+  fill: none;
+  stroke: #ff7a29;
+  stroke-width: 2.4;
+  stroke-dasharray: 7 4;
+  filter: drop-shadow(0 0 6px #ff5418cc);
+}
+.doom .uac-badge-spawncube {
+  background: #1d0e08f7;
+  border-color: #ff8230;
+  color: #fff1dc;
+}
+
+.doom .uac-act-riptear-fist {
+  position: absolute;
+  display: block;
+  width: 48px;
+  height: 36px;
+  opacity: 1;
+  background: url('/decorative/doom/berserk-fist.webp') 0 bottom / 300% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000e) drop-shadow(0 0 8px #ff2e22dd);
+  animation: uac-pain-spit-cycle 0.54s steps(1, end) infinite;
+}
+.doom .uac-act-riptear-slayer {
+  position: absolute;
+  display: block;
+  width: 44px;
+  height: 40px;
+  opacity: 1;
+  background: url('/decorative/doom/marine-glory.webp') 0 bottom / 400% 100% no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px #000e) drop-shadow(0 0 8px #ff522ecc);
+  animation: uac-glory-lunge 0.56s steps(1, end) infinite;
+}
+.doom .uac-svg-riptear-slash {
+  fill: none;
+  stroke: #ff281e;
+  stroke-width: 2.8;
+  stroke-dasharray: 10 3;
+  filter: drop-shadow(0 0 6px #ff1e14dd);
+}
+.doom .uac-svg-riptear-gate {
+  fill: rgba(255, 42, 28, 0.12);
+  stroke: #ff7748;
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+}
+.doom .uac-badge-riptear {
+  background: #210808f7;
+  border-color: #ff3626;
+  color: #ffece8;
+}
+
+.doom
+  :is(
+    .uac-act-bfg-cannon,
+    .uac-act-chainsaw-floor,
+    .uac-act-riptear-fist,
+    .uac-act-riptear-slayer
+  )[data-flip='left'] {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 659px) {
+  .doom .uac-act-bfg-cannon {
+    width: 46px;
+    height: 28px;
+  }
+  .doom .uac-act-bfg-orb {
+    width: 42px;
+    height: 36px;
+  }
+  .doom .uac-act-chainsaw-floor {
+    width: 44px;
+    height: 28px;
+  }
+  .doom .uac-act-invuln-sphere {
+    width: 36px;
+    height: 36px;
+  }
+  .doom .uac-act-automap-scanner {
+    width: 38px;
+    height: 26px;
+  }
+  .doom .uac-act-spawncube {
+    width: 32px;
+    height: 32px;
+  }
+  .doom .uac-act-spawnfire {
+    width: 28px;
+    height: 34px;
+  }
+  .doom .uac-act-riptear-fist {
+    width: 38px;
+    height: 28px;
+  }
+  .doom .uac-act-riptear-slayer {
+    width: 36px;
+    height: 32px;
+  }
+}
+
+html[data-inferencex-embed]
+  :is(
+    .uac-sector-under,
+    .uac-tactical-bay,
+    .uac-legend-summon,
+    .uac-table-crucible-overlay,
+    .uac-viewport-moment-plate,
+    .uac-invuln-colormap
+  ),
+[id$='-export']
+  :is(
+    .uac-sector,
+    .uac-sector-under,
+    .uac-tactical-bay,
+    .uac-legend-summon,
+    .uac-vista,
+    .uac-chart-hud,
+    .uac-table-crucible-overlay,
+    .uac-viewport-moment-plate,
+    .uac-invuln-colormap
+  ) {
+  display: none !important;
+}
