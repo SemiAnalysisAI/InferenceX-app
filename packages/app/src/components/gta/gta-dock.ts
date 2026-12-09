@@ -92,6 +92,8 @@ export class GtaDock {
   private pins: Run[] = [];
   private busyTimer: number | undefined;
   private shutterTimer: number | undefined;
+  /** The re-pin a contact-sheet card asked for, waiting for the scroll to settle. */
+  private revisitTimer: number | undefined;
   private lang = '';
   private signature = '';
 
@@ -499,7 +501,8 @@ export class GtaDock {
       return;
     }
     this.svg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    window.setTimeout(() => {
+    window.clearTimeout(this.revisitTimer);
+    this.revisitTimer = window.setTimeout(() => {
       const fresh = visiblePoints(this.svg).find((candidate) =>
         same(candidate.datum as Datum, run.datum),
       );
@@ -524,6 +527,7 @@ export class GtaDock {
   dispose() {
     window.clearTimeout(this.busyTimer);
     window.clearTimeout(this.shutterTimer);
+    window.clearTimeout(this.revisitTimer);
     this.stacked.removeEventListener('change', this.home);
     this.meter.removeEventListener('input', this.onInput);
     this.meter.removeEventListener('change', this.onCommit);
