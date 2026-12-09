@@ -3,6 +3,8 @@ import { getDisplayLabel } from '@/lib/shared/utils';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { type Dot, type Plot, dist } from './chart-rail';
 import { countReading, unitInTitle } from './stock-readings';
+import { readStockGoals } from '@/components/effects/chart-goals';
+import { bestRun, measured as real, type Measured as Mark } from './run-goals';
 
 export type Edition =
   | 'air-kick'
@@ -13,9 +15,7 @@ export type Edition =
   | 'flanders'
   | 'rigel'
   | 'apu';
-type Mark = Dot & { row: NonNullable<Dot['row']> & { x: number; y: number } };
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
-const real = (p: Dot): p is Mark => finite(p.row?.x) && finite(p.row?.y);
 const name = (p: Mark) => getDisplayLabel(getHardwareConfig(p.hw, p.row.model));
 const key = (p: Dot) => `${p.hw}/${p.row?.x}/${p.row?.y}`;
 export const visitKey = key;
@@ -37,11 +37,10 @@ export function visitorReading(
     if (group) group.push(p);
     else groups.set(p.hw, [p]);
   }
-  const hi = rows.reduce((a, b) => (a.row.y > b.row.y ? a : b));
   const rightmost = rows.reduce((a, b) => (a.row.x > b.row.x ? a : b));
-  let a = hi,
+  let a = rows[0],
     b: Mark | undefined,
-    raw = hi.row.y,
+    raw = a.row.y,
     units = unit('y'),
     guest: string,
     partner = '',
@@ -84,7 +83,11 @@ export function visitorReading(
     }
     const club = [...clubs].sort(([n, p], [m, q]) => q.length - p.length || n - m)[0];
     if (!club) return;
-    a = club[1].reduce((p, q) => (p.row.y > q.row.y ? p : q));
+    // The club's leader depends on which way the metric is better.
+    const goals = readStockGoals();
+    const lead = goals && bestRun(club[1], goals);
+    if (!lead) return;
+    a = lead;
     raw = club[1].length;
     units = '';
     guest = 'stonecutter-one';

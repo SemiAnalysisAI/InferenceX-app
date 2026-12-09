@@ -6,6 +6,9 @@ import { ART } from './strings';
 import { outputUnit, ttftReading, unitInTitle } from './stock-readings';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 import { air, openCaption, placeCaptions } from './caption-seats';
+import { bestByY, readStockGoals } from '@/components/effects/chart-goals';
+import { getModelReleaseDate } from '@semianalysisai/inferencex-constants';
+import { beats } from './run-goals';
 
 interface Row {
   hwKey?: string;
@@ -32,6 +35,13 @@ interface Dispatch {
   sample: Sample;
 }
 const svgSelector = 'figure svg[data-testid="d3-chart-svg"]';
+const axisTitle = (axis: 'x' | 'y') =>
+  document.querySelector(svgSelector)?.querySelector(`.${axis}-axis-label`)?.textContent?.trim() ??
+  '';
+/** The axis title without its trailing unit, such as "Interactivity". */
+const axisName = (axis: 'x' | 'y') => axisTitle(axis).replace(/\s*[(（][^()（）]+[)）]\s*$/u, '');
+const axisReading = (n: number, axis: 'x' | 'y' = 'y') =>
+  `${formatHoverValue(n)} ${unitInTitle(axisTitle(axis))}`.trim();
 const controls = ['precision-multiselect', 'yaxis-metric-selector', 'model-selector'] as const;
 const control = (i: number) =>
   [...document.querySelectorAll<HTMLElement>(`[data-testid="${controls[i]}"]`)].find(
@@ -39,11 +49,6 @@ const control = (i: number) =>
   ) ?? document.querySelector<HTMLElement>(`[data-testid="${controls[i]}"]`);
 const value = (i: number) => control(i)?.textContent?.trim() ?? '';
 const series = (d: Row) => getDisplayLabel(getHardwareConfig(d.hwKey ?? d.hw ?? '', d.model));
-const releases: Record<string, string> = {
-  'deepseek-r1-0528': '2025-05-28',
-  'gpt-oss-120b': '2025-08-05',
-  'llama-3.3-70b-instruct-fp8': '2024-12-06',
-};
 const art: Record<Shot, string> = {
   rake: 'sideshow-bob',
   hounds: 'burns',
@@ -144,7 +149,6 @@ export function mountDispatch() {
     delete card.dataset.compact;
     clearTimeout(phoneReply);
     clearTimeout(phoneEnd);
-    delete card.dataset.caller;
     clearTimeout(answer);
     clearTimeout(hide);
     tipChange.disconnect();
@@ -327,26 +331,19 @@ export function mountDispatch() {
         shot: 'hounds',
         sample: worst,
         title: L('“Smithers, release the hounds!”', '“史密瑟斯，放猎犬！”'),
+        // The x axis can plot interactivity, latency or TTFT. Name the one on screen.
         text: L(
-          `Smithers’ placard: ${series(worst.row)} · ${fmt(worst.row.y)} tokens/$ at ${fmt(worst.row.x)} interactivity. Lowest against interpolated peers.`,
-          `史密瑟斯举牌：${series(worst.row)} · 交互性 ${fmt(worst.row.x)} 时为 ${fmt(worst.row.y)}  token /美元，低于同一交互性下的对手插值。`,
+          `Smithers’ placard: ${series(worst.row)} · ${axisReading(worst.row.y, 'y')} at ${axisName('x')} ${axisReading(worst.row.x, 'x')}. Lowest against peers interpolated at the same x.`,
+          `史密瑟斯举牌：${series(worst.row)} · ${axisName('x')} ${axisReading(worst.row.x, 'x')} 时为 ${axisReading(worst.row.y, 'y')}，低于同一横轴位置的对手插值。`,
         ),
       });
     } else {
-      const model = samples[0].row.model?.toLowerCase(),
-        published = releases[model];
-      const selectedModel = new URLSearchParams(location.search).get('g_model')?.toLowerCase();
-      const token = model?.replaceAll(/[-_\s.]/g, '').replace(/instructfp8$/, '');
-      const name = value(2)
-        .toLowerCase()
-        .replaceAll(/[-_\s.]/g, '');
-      if (
-        attempt < 4 ||
-        !published ||
-        before.before === next ||
-        !(selectedModel === model || (token && name.includes(token)))
-      )
-        return retry();
+      const model = control(2)?.dataset.value ?? '',
+        published = getModelReleaseDate(model);
+      // Wait until the chart has replaced the previous model's samples.
+      const redrawn = samples.some((s) => !before.samples.some((b) => b.row === s.row));
+      if (attempt < 4 || before.before === next || !model || !redrawn) return retry();
+      if (!published) return;
       const anniversary = new Date(`${published}T00:00:00Z`);
       anniversary.setUTCFullYear(anniversary.getUTCFullYear() + 1);
       if (Date.now() <= Number(anniversary)) return;
@@ -393,40 +390,32 @@ export function mountDispatch() {
         (p) => p.row.y === r.y && p.row.x === r.x && (p.row.hwKey ?? p.row.hw) === detail.hw,
       ) ?? samples.find((p) => p.row.y === r.y && p.row.x === r.x);
     if (!anchor) return;
-    const axis =
-      document.querySelector(svgSelector)?.querySelector('.y-axis-label')?.textContent ?? '';
-    const unit = unitInTitle(axis);
-    const reading = (n: number) => `${fmt(n)} ${unit}`.trim();
-    const leader = samples.reduce((a, b) => (a.row.y >= b.row.y ? a : b)),
+    // Who leads and who beats the pin depend on the chart's directions. Without them, skip both.
+    const goals = readStockGoals();
+    const leader =
+        goals &&
+        bestByY(
+          samples.map((s) => ({ y: s.row.y, s })),
+          goals,
+        )?.s,
       chalk = L(
-        `Pin: ${series(r)}. I will not round ${reading(r.y)} to a donut.`,
-        `固定点：${series(r)}。我不会把 ${reading(r.y)} 四舍五入成甜甜圈。`,
+        `Pin: ${series(r)}. I will not round ${axisReading(r.y)} to a donut.`,
+        `固定点：${series(r)}。我不会把 ${axisReading(r.y)} 四舍五入成甜甜圈。`,
       );
     pins++;
-    const dominated = samples.some(
-      (s) => s.row.x >= r.x && s.row.y >= r.y && (s.row.x > r.x || s.row.y > r.y),
-    );
-    if (pins % 3 === 2)
+    const dominated = Boolean(goals && samples.some((s) => beats(s.row, r, goals)));
+    if (pins % 3 === 2 && leader)
       show({
         shot: 'solo',
         sample: leader,
         title: L('Lisa steals the solo', '莉萨抢先独奏'),
         text: L(
-          `Eat my shorts? Try this high note: ${series(leader.row)} · ${fmt(leader.row.y)} (${value(1)}).`,
-          `“吃我的短裤”？听这个高音：${series(leader.row)} · ${fmt(leader.row.y)}（${value(1)}）。`,
+          `Eat my shorts? Try this lead note: ${series(leader.row)} · ${fmt(leader.row.y)} (${value(1)}).`,
+          `“吃我的短裤”？听这个领奏音：${series(leader.row)} · ${fmt(leader.row.y)}（${value(1)}）。`,
         ),
         chalk,
       });
-    else if (
-      pins % 3 === 0 &&
-      dominated &&
-      /interactivity|交互/i.test(
-        document.querySelector('[data-testid=xaxis-metric-selector]')?.textContent ??
-          document.querySelector(svgSelector)?.textContent ??
-          '',
-      ) &&
-      !/latency|time|延迟/i.test(value(1))
-    )
+    else if (pins % 3 === 0 && dominated)
       answer = window.setTimeout(
         () =>
           show({
@@ -448,8 +437,8 @@ export function mountDispatch() {
           sample: anchor,
           title: L('Bart calls Moe’s Tavern', '巴特恶作剧电话打到莫酒馆'),
           text: L(
-            `“Is ${series(r)} here? I’ve got a pin for ${reading(r.y)}!”`,
-            `“${series(r)} 在吗？这里有个 ${reading(r.y)} 的固定点！”`,
+            `“Is ${series(r)} here? I’ve got a pin for ${axisReading(r.y)}!”`,
+            `“${series(r)} 在吗？这里有个 ${axisReading(r.y)} 的固定点！”`,
           ),
           chalk,
         });
@@ -485,7 +474,6 @@ export function mountDispatch() {
     if (active?.shot !== 'moe') return;
     const { name, value: reading } = (event as CustomEvent<{ name: string; value: string }>).detail;
     const saved = active;
-    card.dataset.caller = 'bart';
     title.textContent = L('Bart calling', '巴特来电');
     text.textContent = L(
       `“Al Coholic? ${name} calling.”`,
@@ -495,7 +483,6 @@ export function mountDispatch() {
     schedule();
     phoneReply = window.setTimeout(() => {
       if (active !== saved) return;
-      card.dataset.caller = 'moe';
       title.textContent = L('Moe answers', '莫接电话');
       text.textContent = L(
         `“When I catch you, punk! That pin reads ${reading}.”`,
@@ -505,7 +492,6 @@ export function mountDispatch() {
     }, 1850);
     phoneEnd = window.setTimeout(() => {
       if (active !== saved || card.dataset.compact) return;
-      delete card.dataset.caller;
       title.textContent = saved.title;
       text.textContent = saved.text;
       chalkLine.hidden = !saved.chalk;

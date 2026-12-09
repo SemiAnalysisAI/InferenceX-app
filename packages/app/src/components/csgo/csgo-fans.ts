@@ -3,10 +3,12 @@
  * median TTFT, the Overwatch case read from the stock known-issue list, and the molotov read from the
  * points the frontier dominates. Reads only; the cast decides when to draw.
  */
+import type { StockGoals } from '@/components/effects/chart-goals';
 import { KNOWN_CONFIG_ISSUES, pointMatchesIssue } from '@/lib/benchmarks/known-issues';
 
 import { htmlEl } from './csgo-dom';
-import { lowerBetter, num, type Seat, zh } from './csgo-geo';
+import { dotsOf, num, type Seat, seatId, zh } from './csgo-geo';
+import { shortfall, splitFront } from './csgo-rank';
 import { FAN_COPY } from './csgo-strings';
 
 export function fanCopy() {
@@ -86,17 +88,16 @@ export function kitOf(seat: Seat): number | null {
 }
 
 /** The nearest point of the same series that does better on the y axis: the wire goes there. */
-const stackOf = (item: Seat) => (item.datum as { hwKey?: unknown } | undefined)?.hwKey ?? item.hw;
-
-export function wirePartner(seat: Seat, seats: Seat[], yLow: boolean): Seat | null {
+export function wirePartner(seat: Seat, seats: Seat[], maximizeY: boolean): Seat | null {
   const y = num(seat.datum?.y);
   if (y === null) return null;
+  const series = seatId(seat);
   let best: Seat | null = null;
   let gap = Infinity;
   for (const other of seats) {
-    if (other === seat || stackOf(other) !== stackOf(seat)) continue;
+    if (other === seat || seatId(other) !== series) continue;
     const oy = num(other.datum?.y);
-    if (oy === null || (yLow ? oy >= y : oy <= y)) continue;
+    if (oy === null || (maximizeY ? oy <= y : oy >= y)) continue;
     const dist = Math.hypot(other.clientX - seat.clientX, other.clientY - seat.clientY);
     if (dist < gap) {
       gap = dist;
@@ -208,66 +209,22 @@ export function drawFlagRings(layer: HTMLElement, host: HTMLElement, seats: Seat
 
 /* ---------- molotov ---------- */
 
-function beats(a: number, b: number, low: boolean): boolean {
-  return low ? a <= b : a >= b;
-}
-
 export interface Burn {
   seats: Seat[];
   /** Median shortfall of the burning points against the frontier, as a signed percent. */
   pct: number;
 }
 
-function strictly(a: number, b: number, low: boolean): boolean {
-  return low ? a < b : a > b;
-}
-
-export interface Split {
-  front: { seat: Seat; x: number; y: number }[];
-  dominated: { seat: Seat; x: number; y: number }[];
-}
-
-/** Every plotted point, split into the frontier and the points another point beats on both axes. */
-export function splitFront(seats: Seat[], xLow: boolean, yLow: boolean): Split {
-  const dots = seats
-    .map((seat) => ({ seat, x: num(seat.datum?.x), y: num(seat.datum?.y) }))
-    .filter((dot): dot is { seat: Seat; x: number; y: number } => dot.x !== null && dot.y !== null);
-  const beaten = (dot: { x: number; y: number }) =>
-    dots.some(
-      (other) =>
-        other !== dot &&
-        beats(other.x, dot.x, xLow) &&
-        beats(other.y, dot.y, yLow) &&
-        (strictly(other.x, dot.x, xLow) || strictly(other.y, dot.y, yLow)),
-    );
-  const front: Split['front'] = [];
-  const dominated: Split['dominated'] = [];
-  for (const dot of dots) (beaten(dot) ? dominated : front).push(dot);
-  return { front, dominated };
-}
-
 /**
  * Every dominated point that is plotted now, worst first, with how far the burning points trail the
- * frontier at their x. The count is recomputed from what is drawn, never from a sample of it.
+ * stock frontier at their x. Null without the chart's goals or with fewer than three such points.
  */
-export function burnPlan(seats: Seat[], xLabel: string, yLabel: string): Burn | null {
-  const xLow = lowerBetter(xLabel);
-  const yLow = lowerBetter(yLabel);
-  const { front, dominated } = splitFront(seats, xLow, yLow);
-  if (dominated.length < 3) return null;
-  const rated = dominated.map((dot) => {
-    const reach = front.filter((f) => beats(f.x, dot.x, xLow)).map((f) => f.y);
-    const best = reach.length === 0 ? NaN : yLow ? Math.min(...reach) : Math.max(...reach);
-    const short =
-      best > 0 && dot.y > 0 ? (yLow ? (dot.y - best) / dot.y : (best - dot.y) / best) : NaN;
-    return { seat: dot.seat, short };
-  });
-  rated.sort(
-    (a, b) => (Number.isNaN(b.short) ? -1 : b.short) - (Number.isNaN(a.short) ? -1 : a.short),
-  );
-  const known = rated.filter((entry) => !Number.isNaN(entry.short) && entry.short > 0);
-  const mid = known.length > 0 ? known[Math.floor(known.length / 2)]!.short : 0;
-  return { seats: rated.map((entry) => entry.seat), pct: -Math.round(mid * 100) };
+export function burnPlan(seats: Seat[], goals: StockGoals | null): Burn | null {
+  if (!goals) return null;
+  const split = splitFront(dotsOf(seats), goals);
+  if (split.dominated.length < 3) return null;
+  const { dots, pct } = shortfall(split, goals);
+  return { seats: dots.map((dot) => dot.seat), pct };
 }
 
 /** The inline styles of the flames: where each burning point sits on the host, and when its flame starts. */

@@ -1,3 +1,5 @@
+import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
+
 import { stockUnit } from './orange-chicken-units';
 import { foodDataUri } from './orange-chicken-art';
 import { peiPeiSvg } from './orange-chicken-cast-art';
@@ -8,6 +10,8 @@ export interface OrderPoint {
   hw: string;
   key: string;
   rate?: number;
+  /** The value the chart plots on y, in its own unit. */
+  value?: number;
   color: string;
 }
 
@@ -62,10 +66,7 @@ export class KitchenCounter {
   readonly box = part('ocx-two-entre');
   readonly fortune = part('ocx-counter-fortune');
   private first?: OrderPoint;
-  private leader?: OrderPoint;
   readonly locale: () => Locale;
-  /** The chart marked as having its counter beside the plot; the owner clears it. */
-  marked?: HTMLElement;
   constructor(svg: SVGSVGElement, locale: () => Locale) {
     this.el.setAttribute('aria-hidden', 'true');
     this.locale = locale;
@@ -90,21 +91,7 @@ export class KitchenCounter {
       this.pinRail.dataset.ocPinRail = '';
       const row = graphic.parentElement?.parentElement;
       (row ?? graphic).after(this.pinRail, this.roadHost, this.el);
-    } else {
-      graphic?.after(this.el);
-      // Same test as the old `:not(:has(> div > div > .ocx-counter))`, as an
-      // attribute, so the stylesheet needs no :has() on the chart.
-      const row = this.el.parentElement?.parentElement;
-      const chart = row?.parentElement;
-      if (
-        chart?.matches('[data-testid="scatter-graph"]') &&
-        row?.localName === 'div' &&
-        this.el.parentElement?.localName === 'div'
-      ) {
-        chart.dataset.ocCounter = '';
-        this.marked = chart;
-      }
-    }
+    } else graphic?.after(this.el);
   }
   queue(n: number, total: number, bin: number) {
     const lang = this.locale(),
@@ -114,19 +101,18 @@ export class KitchenCounter {
   clearPins() {
     this.first = undefined;
   }
-  leadership(lead: OrderPoint) {
-    const before = this.leader;
-    this.leader = lead;
-    if (!before || before.name === lead.name || !before.name || !lead.name) return false;
-    const lang = this.locale(),
-      t = text[lang],
-      change = pct(before.rate, lead.rate, lang);
-    this.stamp.textContent = `${t.stamp}  •  ${before.name} → ${lead.name}${change ? ` · ${t.delta} ${change}` : ''}`;
+  /** Stamps a change of chart leader with both leaders' values on the chart's own y axis. */
+  stampLeader(before: OrderPoint, lead: OrderPoint, axis: string, metric?: string) {
+    const t = text[this.locale()];
+    const values =
+      before.value !== undefined && lead.value !== undefined
+        ? ` · ${axis ? `${axis} ` : ''}${formatHoverValue(before.value, metric)} → ${formatHoverValue(lead.value, metric)}`
+        : '';
+    this.stamp.textContent = `${t.stamp}  •  ${before.name} → ${lead.name}${values}`;
     const seal = document.createElement('span');
     seal.innerHTML = peiPeiSvg;
     this.stamp.prepend(seal);
     this.stamp.dataset.stamped = String(Number(this.stamp.dataset.stamped || 0) + 1);
-    return true;
   }
   pin(hit: OrderPoint) {
     const prev = this.first;

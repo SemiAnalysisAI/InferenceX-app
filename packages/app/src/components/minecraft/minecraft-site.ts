@@ -4,6 +4,7 @@
  * `mountMinecraftSite` returns a teardown that removes every node, listener, timer and attribute.
  */
 
+import { readStockGoals } from '@/components/effects/chart-goals';
 import { getModelLabel } from '@/lib/catalog/data-mappings';
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import {
@@ -12,16 +13,11 @@ import {
   chartSelectionContext,
   modelChartLayout,
   mountChartCast,
-  plotRect,
 } from './minecraft-cast';
 import { minecraftAudioActivated } from './minecraft-activation';
-import {
-  markPaintedArt,
-  markPropArt,
-  syncChartArtProof,
-  watchChartArtProof,
-} from './minecraft-art-paint';
 import { mountMinecraftCharts } from './minecraft-charts';
+import { bestOnScreenFirst, type Goals } from './minecraft-ranking';
+import { respawnGoesBack } from './minecraft-respawn';
 
 export type Locale = 'en' | 'zh';
 export type Dimension = 'overworld' | 'nether' | 'end';
@@ -480,7 +476,22 @@ function mountDeathScreen(
     respawn.addEventListener('click', () => {
       onRespawn();
       window.setTimeout(() => {
-        if (window.history.length > 1) window.history.back();
+        // Go back only to a page of this site. A visitor from a dead link elsewhere respawns at home.
+        const navigation = 'navigation' in window ? window.navigation : undefined;
+        const canGoBack =
+          typeof navigation === 'object' &&
+          navigation !== null &&
+          'canGoBack' in navigation &&
+          typeof navigation.canGoBack === 'boolean'
+            ? navigation.canGoBack
+            : undefined;
+        const back = respawnGoesBack({
+          canGoBack,
+          historyLength: window.history.length,
+          referrer: document.referrer,
+          origin: window.location.origin,
+        });
+        if (back) window.history.back();
         else window.location.assign(home);
       }, 500);
     });
@@ -527,11 +538,6 @@ function mountDeathScreen(
   };
 }
 
-/**
- * The best point on a chart's Pareto frontiers (the per-series roofline paths and the global
- * frontier), in the path's own user space: the sample nearest the top of the plot. Returns null
- * when the chart draws no frontier.
- */
 function isGem(node: Node): boolean {
   return node instanceof Element && node.classList.contains(DIAMOND_CLASS);
 }
@@ -549,7 +555,17 @@ function drawn(path: SVGPathElement, svg: SVGSVGElement): boolean {
   return style.stroke !== 'none' && Number.parseFloat(style.strokeOpacity) >= 0.05;
 }
 
-function frontierPeak(svg: SVGSVGElement): { path: SVGPathElement; x: number; y: number } | null {
+/**
+ * The best point on a chart's Pareto frontiers (the per-series roofline paths and the global
+ * frontier), in the path's own user space. It is the drawn sample nearest the better edge of the
+ * plot in the stock chart's direction, so the bottom on lower-is-better metrics. Returns null when
+ * the chart draws no frontier.
+ */
+function frontierPeak(
+  svg: SVGSVGElement,
+  goals: Goals,
+): { path: SVGPathElement; x: number; y: number } | null {
+  const better = bestOnScreenFirst(goals);
   let best: { path: SVGPathElement; x: number; y: number } | null = null;
   const { width, height } = svg.getBoundingClientRect();
   for (const path of svg.querySelectorAll<SVGPathElement>(
@@ -568,7 +584,7 @@ function frontierPeak(svg: SVGSVGElement): { path: SVGPathElement; x: number; y:
       const point = path.getPointAtLength((length * i) / steps);
       // Frontier and roofline paths run past the plot and are clipped; only count what is drawn.
       if (point.x < 0 || point.y < 0 || point.x > width || point.y > height) continue;
-      if (!best || point.y < best.y) best = { path, x: point.x, y: point.y };
+      if (!best || better(point, best) < 0) best = { path, x: point.x, y: point.y };
     }
   }
   return best;
@@ -686,7 +702,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
   };
   const showing = (...ids: LineId[]) =>
     actionBar.dataset.show === 'true' && ids.some((id) => id === actionBar.dataset.line);
-  const chartArt = { chart: true };
   let lastReset = -Infinity;
   const announceReset = () => {
     if (performance.now() - lastReset < 1300) return;
@@ -799,7 +814,9 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
   // Pointer-transparent, kept out of exports, gone after the ride.
   const rideFrontier = (svg: SVGSVGElement) => {
     if (reducedMotion() || svg.querySelector(`.${CART_CLASS}`)) return;
-    const peak = frontierPeak(svg);
+    // The diamond marks the best frontier point, which needs the stock direction.
+    const goals = readStockGoals();
+    const peak = goals && frontierPeak(svg, goals);
     if (!peak?.path.parentNode) return;
     const { path } = peak;
     let length: number;
@@ -840,18 +857,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
       '<rect x="6" y="-3" width="5" height="3" fill="#222"/>';
     cart.append(body);
     path.parentNode?.append(cart);
-    const creeperSource = `${SITE}creeper-face.png`;
-    const cartFace = body.querySelector<SVGImageElement>('image');
-    if (cartFace)
-      markPropArt(
-        cartFace,
-        'plot-minecart',
-        creeperSource,
-        () => plotRect(svg),
-        undefined,
-        undefined,
-        chartArt,
-      );
     // Keep the original ride on the plot. If its route is offscreen after the model
     // picker, mirror the same sampled frontier into a small, pointer-transparent rail.
     const matrix = path.getScreenCTM();
@@ -903,17 +908,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
       railLane.setAttribute('aria-hidden', 'true');
       railLane.append(rail);
       hud.append(railLane);
-      const railFace = railCart.querySelector<SVGImageElement>('image');
-      if (railFace)
-        markPropArt(
-          railFace,
-          'viewport-minecart',
-          creeperSource,
-          undefined,
-          undefined,
-          undefined,
-          chartArt,
-        );
     }
     // Longer frontiers take longer: 1.2 s plus 4 ms per drawn pixel, at most 3.2 s.
     const duration = Math.min(3200, 1200 + travel * 4);
@@ -995,7 +989,8 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
       return;
     watchGems(svg);
     svg.querySelectorAll(`.${DIAMOND_CLASS}`).forEach((node) => node.remove());
-    const peak = frontierPeak(svg);
+    const goals = readStockGoals();
+    const peak = goals && frontierPeak(svg, goals);
     if (!peak?.path.parentNode) return;
     // The gem sits in a group that carries the series transform, so the image itself can
     // animate: on the first find per chart it pops in at three times its size beside the peak
@@ -1022,16 +1017,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     group.append(gem);
     gemPopped.add(svg);
     peak.path.parentNode.append(group);
-    if (gem.classList.contains('mc-gem-pop'))
-      markPropArt(
-        gem,
-        'frontier-diamond',
-        `${IP}diamond.webp`,
-        () => plotRect(svg),
-        undefined,
-        undefined,
-        chartArt,
-      );
     grant('diamonds');
   };
 
@@ -1062,10 +1047,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     return () =>
       svg.isConnected && selection === chartSelectionContext() && (isCurrent?.() ?? true);
   }
-  const stopArtProof = watchChartArtProof(() => {
-    const selection = chartSelectionContext();
-    return captureActionReading() ?? (() => selection === chartSelectionContext());
-  });
   const unmountCharts = mountMinecraftCharts({
     onPlace: (layerSvg) => {
       grant('place');
@@ -1141,7 +1122,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
       const ends = axisEnds(firstChart(), 'x');
       say('awMan', ends ? `${ends[0]} → ${ends[1]}` : '←→');
     },
-    creeperPaintCaption: () => showing('awMan', 'blownUp', 'crater'),
     onCreeperPop: (count) => {
       const button = document.querySelector<HTMLElement>('.mc-creeper');
       if (button && !reducedMotion()) boom(button);
@@ -1173,10 +1153,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     portal.setAttribute('aria-hidden', 'true');
     portal.append(document.createElement('span'));
     svg.parentElement?.prepend(portal);
-    markPropArt(portal, 'model-portal', `${SITE}obsidian.png`, undefined, undefined, undefined, {
-      chart: true,
-      caption: () => showing('chartPortal'),
-    });
     sounds.play('fire-ignite.mp3', 0.4);
     later(() => sounds.play(`${IP_AUDIO}portal.mp3`, 0.35), 230);
     later(() => portal.remove(), 2300);
@@ -1187,7 +1163,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     if (!model || model === observedModel) return;
     observedModel = model;
     cancelModelPaint?.();
-    if (markedChart) delete markedChart.dataset.mcModelReady;
     cancelModelPaint = afterPaintSettles(
       () => {
         if (modelSelector() !== model) return;
@@ -1206,7 +1181,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
         settledModel = model;
         markedChart = svg;
         lastModelRows = modelChartLayout(svg)?.rows;
-        svg.dataset.mcModelReady = model;
         if (!changed) return;
         cast.changeDisc(svg, model);
         // Keep the normal portal with the minecart. If placement was bypassed
@@ -1227,28 +1201,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     )) {
       if (!gemWatchers.has(svg) && svg.querySelector('path.line-path')) findDiamonds(svg);
     }
-  };
-  // Capture aid: `?mc_loading=1` holds a copy of the stock loading card (the same Skeleton
-  // markup ChartDisplay renders while data loads) above the first chart, so the themed loading
-  // state can be photographed. The live loading state passes before the theme chunk arrives.
-  let holdFrame: number | undefined;
-  const holdLoading = () => {
-    holdFrame = undefined;
-    if (!new URLSearchParams(window.location.search).has('mc_loading')) return;
-    if (document.querySelector('.mc-loading-hold')) return;
-    const card = firstChart()?.closest("[data-slot='card']");
-    if (!card) return;
-    const hold = document.createElement('div');
-    hold.className = 'mc-loading-hold';
-    hold.dataset.slot = 'card';
-    hold.setAttribute('aria-hidden', 'true');
-    for (const size of ['h-7 w-2/4 mb-1', 'h-5 w-3/4 mb-2', 'h-[600px] w-full']) {
-      const bar = document.createElement('div');
-      bar.dataset.slot = 'skeleton';
-      bar.className = `bg-accent animate-pulse rounded-md ${size}`;
-      hold.append(bar);
-    }
-    card.before(hold);
   };
 
   // Empty charts: the stock message stays; a line is added under it.
@@ -1272,19 +1224,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
         creeper.height = 28;
         note.append(creeper, document.createElement('span'));
         empty.append(note);
-        markPaintedArt(
-          creeper,
-          'empty-creeper',
-          () => ({
-            l: 0,
-            r: innerWidth,
-            t: 0,
-            b: innerHeight,
-          }),
-          12_000,
-          undefined,
-          chartArt,
-        );
         say('awwMan');
         sounds.play(`${IP_AUDIO}oof.mp3`, 0.3);
       }
@@ -1292,7 +1231,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     }
   };
   const updateChartDecorations = () => {
-    syncChartArtProof();
     watchModel();
     cast.checkCaptionSelection();
     if (actionReading && !actionReading()) {
@@ -1303,14 +1241,11 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     }
     if (chartScan === undefined) chartScan = window.setTimeout(scanCharts, PLACE_SETTLE_MS);
     emptyFrame ??= requestAnimationFrame(markEmpty);
-    holdFrame ??= requestAnimationFrame(holdLoading);
   };
-  const captureLoading = new URLSearchParams(location.search).has('mc_loading');
   const chartObserver = new MutationObserver((records) => {
     // Pin panels, tooltip text and our own narration all mutate the page,
     // but cannot change the selected chart or open its stock export portal.
     if (
-      !captureLoading &&
       !records.some(({ target, addedNodes, removedNodes }) => {
         const element = target instanceof Element ? target : target.parentElement;
         if (element?.closest(CHART_WATCH)) return true;
@@ -1566,12 +1501,10 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     if (disposed) return;
     disposed = true;
     themeObserver.disconnect();
-    stopArtProof();
     cast();
     unmountCharts();
     chartObserver.disconnect();
     cancelModelPaint?.();
-    if (markedChart) delete markedChart.dataset.mcModelReady;
     window.clearTimeout(chartScan);
     deathScreen();
     for (const stop of gemWatchers.values()) stop();
@@ -1579,8 +1512,6 @@ export function mountMinecraftSite(getLocale: () => Locale): () => void {
     window.removeEventListener('inferencex:action', onAction);
     window.clearTimeout(stareTimer);
     if (emptyFrame !== undefined) cancelAnimationFrame(emptyFrame);
-    if (holdFrame !== undefined) cancelAnimationFrame(holdFrame);
-    document.querySelectorAll('.mc-loading-hold').forEach((node) => node.remove());
     for (const stop of rides) stop();
     rides.clear();
     document.querySelectorAll('.mc-empty-line').forEach((node) => node.remove());

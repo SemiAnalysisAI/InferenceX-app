@@ -118,9 +118,7 @@ export function buildStage(
     watchModel();
     for (const [owner, rail] of rails)
       if (!owner.isConnected || !owner.querySelector(selector)) {
-        const home = rail.closest<HTMLElement>('[data-testid="inference-chart-display"]');
         rail.remove();
-        if (home && !home.querySelector('.sp-chart-rail')) delete home.dataset.spRailed;
         rails.delete(owner);
       }
     for (const svg of document.querySelectorAll(selector)) {
@@ -172,7 +170,6 @@ export function buildStage(
         rail.append(say);
       }
       owner.before(rail);
-      if (display) display.dataset.spRailed = '';
       rails.set(owner, rail);
       renderTalk();
     }
@@ -465,9 +462,6 @@ export function buildStage(
       cancelAnimationFrame(frame);
       anim.forEach((a) => a?.cancel());
       rails.forEach((rail) => rail.remove());
-      document
-        .querySelectorAll<HTMLElement>('[data-sp-railed]')
-        .forEach((n) => delete n.dataset.spRailed);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       forced.removeEventListener('change', schedule);

@@ -29,7 +29,6 @@ export function recordHaloLine(line: CanonicalLine) {
 function caption(line: CanonicalLine, zh: boolean) {
   const quote = document.createElement('span');
   quote.className = 'halo-event-quote no-export';
-  quote.dataset.haloQuote = line;
   quote.setAttribute('role', 'status');
   const primary = document.createElement('span');
   primary.textContent = lines[line][zh ? 1 : 0];
@@ -110,7 +109,6 @@ export function mountHaloTelemetry(zh: boolean) {
     for (const node of decorated) if (!node.isConnected) decorated.delete(node);
     for (const quote of captions) if (!quote.isConnected) captions.delete(quote);
     document.querySelectorAll<HTMLElement>(stateSelector).forEach(state);
-    const captureLoading = new URLSearchParams(window.location.search).has('halo-uplink-preview');
     for (const [node, status] of chartStates) {
       if (node.isConnected) continue;
       window.clearTimeout(status.timeout);
@@ -130,11 +128,8 @@ export function mountHaloTelemetry(zh: boolean) {
       const next = { revision, timeout: previous?.timeout };
       chartStates.set(chart, next);
       window.clearTimeout(next.timeout);
-      lane.dataset.haloUplink = captureLoading ? 'loading' : 'scanning';
-      status.textContent = captureLoading
-        ? copy('ACQUIRING SIGNAL', '正在捕获信号')
-        : copy('RECALIBRATING', '重新校准中');
-      if (captureLoading) continue;
+      lane.dataset.haloUplink = 'scanning';
+      status.textContent = copy('RECALIBRATING', '重新校准中');
       next.timeout = window.setTimeout(() => {
         delete lane.dataset.haloUplink;
         status.textContent = copy('TELEMETRY LOCKED', '遥测链路已锁定');

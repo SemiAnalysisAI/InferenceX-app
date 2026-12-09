@@ -1,6 +1,6 @@
 import { chartMetric, kitchenPrice, stockUnit } from './orange-chicken-units';
 import { formatHoverValue as fmt } from '@/components/inference/utils/tooltipUtils';
-import { stockGlobalFrontier, stockGoals } from './orange-chicken-frontier';
+import { readStockGoals, stockGlobalFrontier } from '@/components/effects/chart-goals';
 
 import type { KitchenRun } from './orange-chicken-order-board';
 import { dishName, type PlotKitchen, type PlotOrder } from './orange-chicken-plot-kitchen';
@@ -28,8 +28,6 @@ const pinKey = (r: KitchenRun) =>
 const series = (r: KitchenRun) => r.hwKey || r.hw || '';
 const numeric = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
 const day = (r: KitchenRun) => (r.actualDate || r.date || '').slice(0, 10);
-const control = (id: string) =>
-  document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.dataset.value;
 const sizes = [
   ['bowl', 'Bowl', '单人碗'],
   ['plate', 'Plate', '双拼餐盘'],
@@ -37,6 +35,21 @@ const sizes = [
   ['feast', 'Family Feast', '家庭套餐'],
 ] as const;
 type WindowCourse = NonNullable<PlotOrder['window']>;
+
+/**
+ * The per-GPU throughput range across pinned runs. Each run was measured on its own hardware and
+ * GPU count, so the values are compared, never added together.
+ */
+export function pinnedThroughput(runs: readonly KitchenRun[]) {
+  let low = Infinity;
+  let high = -Infinity;
+  for (const r of runs) {
+    if (!numeric(r.tput_per_gpu)) return undefined;
+    low = Math.min(low, r.tput_per_gpu);
+    high = Math.max(high, r.tput_per_gpu);
+  }
+  return runs.length > 0 ? { low, high } : undefined;
+}
 
 /** The window remembers only the visitor's distinct native pin selections that still exist on this chart. */
 export class ServiceWindow {
@@ -96,6 +109,9 @@ export class ServiceWindow {
   private cancelDelivery() {
     window.clearTimeout(this.delivery);
     this.pending.clear();
+  }
+  dispose() {
+    this.cancelDelivery();
   }
   pin(r: KitchenRun) {
     this.cancelDelivery();
@@ -173,17 +189,24 @@ export class ServiceWindow {
         [photo('bowl-orange'), photo('bowl-beijing')],
         choice('TWO ENTRÉES', '主菜双拼'),
       );
-    if (last && pinned.every((r) => Number.isFinite(r.tput_per_gpu))) {
+    const range = pinnedThroughput(pinned);
+    if (last && range) {
       const [id, en, cn] = sizes[Math.min(3, n - 1)]!,
-        total = fmt(pinned.reduce((a, r) => a + r.tput_per_gpu!, 0)),
-        name = choice(en, cn);
+        name = choice(en, cn),
+        low = fmt(range.low),
+        high = fmt(range.high);
       save(
         'sizing',
         last,
-        choice(
-          `${name} for ${n} pinned ${n === 1 ? 'run' : 'runs'}: total throughput ${total} ${stockUnit('throughput')}.`,
-          `${name}含 ${n} 个已选实测点：单卡吞吐量合计 ${total} ${stockUnit('throughput', true)}。`,
-        ),
+        n === 1
+          ? choice(
+              `${name} for 1 pinned run, ${dishName(last)} at ${high} ${stockUnit('throughput')}.`,
+              `${name}含 1 个已选实测点：${dishName(last)}，${high} ${stockUnit('throughput', true)}。`,
+            )
+          : choice(
+              `${name} for ${n} pinned runs, ${low} to ${high} ${stockUnit('throughput')}. Separate runs are compared, not added.`,
+              `${name}含 ${n} 个已选实测点：单卡吞吐量 ${low} 至 ${high} ${stockUnit('throughput', true)}。各自独立实测，只比较，不相加。`,
+            ),
         [photo(`order-${id}`)],
         name,
       );
@@ -296,20 +319,7 @@ export class ServiceWindow {
         [photo('order-tofu')],
         choice('PETITION', '联名请愿'),
       );
-    const x = control('x-axis-mode-selector');
-    const statistic = control('fixed-sequence-statistic-selector');
-    const goals =
-      metric &&
-      (x === 'interactivity' || x === 'e2e' || x === 'ttft' || x === 'e2e-normalized-interactivity')
-        ? stockGoals({
-            yMetric: metric,
-            xAxisMode: x,
-            agentic: control('scenario-selector') === 'agentic-traces',
-            percentile: new URLSearchParams(location.search).get('i_pctl') ?? undefined,
-            fixedSequenceStatistic:
-              statistic === 'mean' || statistic === 'median' ? statistic : undefined,
-          })
-        : null;
+    const goals = readStockGoals();
     const frontier = goals ? stockGlobalFrontier(runs, goals) : [];
     const groups = new Map<string, KitchenRun[]>();
     for (const r of runs) {

@@ -5,35 +5,31 @@
  * one is drawn from the points plotted now, with sourced Valve art, inside the visible plot, and prints only
  * numbers recomputed from the chart. Nothing here takes the pointer.
  */
+import { bestByY, readStockGoals } from '@/components/effects/chart-goals';
+
 import { playClip } from './csgo-audio';
-import { chipOf, econOf, fanCopy, readPrices, splitFront } from './csgo-fans';
+import { chipOf, econOf, fanCopy, readPrices } from './csgo-fans';
 import { svgEl } from './csgo-dom';
 import { callName, calm, pushKill, say } from './csgo-feed';
-import { figure, grow, keep, piece, SCENE_LIFE, statTrakOf, yUnit } from './csgo-extra';
+import { figure, grow, keep, piece, SCENE_LIFE, yUnit } from './csgo-extra';
 import { ACE_ICONS, BUY_ROW, DRAGON_LORE, ICON } from './csgo-icons';
+import { caption, clearMoments, gpuName, type PlateIcon, retire, stand } from './csgo-moments';
 import {
-  caption,
-  clearMoments,
-  displayName,
-  gpuName,
-  type PlateIcon,
-  retire,
-  stand,
-} from './csgo-moments';
-import {
-  axisText,
   chartState,
+  type Dot,
+  dotsOf,
   frontierRead,
   groupsOf,
-  lowerBetter,
   num,
   plotBox,
   pointsOf,
   type Seat,
+  seatId,
   shownBox,
   visibleLabels,
   zh,
 } from './csgo-geo';
+import { rankBest, splitFront } from './csgo-rank';
 import { siteOf } from './csgo-setpieces';
 import { readScore } from './csgo-store';
 
@@ -105,7 +101,7 @@ const siteMemory = new Map<string, string>();
 let peakSeries = 0;
 
 function pointKey(seat: Seat): string {
-  return `${seat.hw ?? seat.name}|${seat.datum?.conc ?? ''}|${seat.datum?.x ?? ''}`;
+  return `${seatId(seat)}|${seat.datum?.conc ?? ''}|${seat.datum?.x ?? ''}`;
 }
 
 function legendName(label: HTMLLabelElement): string {
@@ -193,28 +189,16 @@ export function knifeRound(s: Stage, seats: Seat[]): boolean {
     positionSince ||= Date.now();
     if (Date.now() - positionSince < POSITION_READ_MS) return true;
   }
-  const real = seats.filter((seat) => !seat.fake);
-  const xLow = lowerBetter(axisText(s.svg, '.x-axis-label'));
-  const yLow = lowerBetter(axisText(s.svg, '.y-axis-label'));
-  const { front } = splitFront(real, xLow, yLow);
+  const goals = readStockGoals();
+  if (!goals) return false;
+  const dots = dotsOf(seats);
+  const { front } = splitFront(dots, goals);
   if (front.length === 0) return false;
   const held = new Map<string, number>();
-  for (const dot of front)
-    held.set(statTrakOf(dot.seat), (held.get(statTrakOf(dot.seat)) ?? 0) + 1);
-  const best = new Map<string, Seat>();
-  for (const seat of real) {
-    const y = num(seat.datum?.y);
-    if (y === null) continue;
-    const id = statTrakOf(seat);
-    const now = best.get(id);
-    const then = now ? num(now.datum?.y) : null;
-    if (!now || then === null || (yLow ? y < then : y > then)) best.set(id, seat);
-  }
-  const order = [...best.entries()].toSorted((a, b) => {
-    const ya = num(a[1].datum?.y) ?? 0;
-    const yb = num(b[1].datum?.y) ?? 0;
-    return yLow ? ya - yb : yb - ya;
-  });
+  for (const dot of front) held.set(seatId(dot.seat), (held.get(seatId(dot.seat)) ?? 0) + 1);
+  const order = rankBest(dots, (dot) => seatId(dot.seat), goals).map(
+    (dot) => [seatId(dot.seat), dot.seat] as const,
+  );
   if (order.length < 2) return false;
   const swapped = readScore().swapped;
   const sides = swapped ? [order[1]!, order[0]!] : [order[0]!, order[1]!];
@@ -257,7 +241,7 @@ export function knifeRound(s: Stage, seats: Seat[]): boolean {
     crossed.push(blade);
   }
   const tied = ctHeld === tHeld;
-  const name = displayName(win);
+  const name = win.name;
   const gpu = gpuName(win);
   const made = [ct, tee, ...crossed];
   window.setTimeout(() => {
@@ -380,16 +364,17 @@ function ecoProps(s: Stage, perHour: string): Set<string> {
   const owners = new Set<string>();
   const prices = readPrices();
   const seen = new Map<string, { seat: Seat; price: number; text: string }>();
-  const yLow = lowerBetter(axisText(s.svg, '.y-axis-label'));
+  const goals = readStockGoals();
+  if (!goals) return owners;
   for (const seat of pointsOf(s.svg, true)) {
     if (seat.fake) continue;
-    const chip = chipOf(seat.datum?.hw as string | undefined) || chipOf(seat.hw);
+    const chip = chipOf(seat.datum?.hw as string | undefined) || chipOf(seat.series);
     const econ = econOf(chip, prices);
     const y = num(seat.datum?.y);
     if (!econ || y === null) continue;
     const had = seen.get(chip);
     const hadY = had ? num(had.seat.datum?.y) : null;
-    if (!had || hadY === null || (yLow ? y < hadY : y > hadY))
+    if (!had || hadY === null || (goals.maximizeY ? y > hadY : y < hadY))
       seen.set(chip, { seat, price: econ.price, text: econ.short.split(' ')[0] ?? '' });
   }
   const list = [...seen.values()].toSorted((a, b) => a.price - b.price);
@@ -414,7 +399,8 @@ function ecoProps(s: Stage, perHour: string): Set<string> {
     prop.style.setProperty('--prop-h', `${h}px`);
     prop.classList.add('csgo-play', 'csgo-eco-prop');
     prop.dataset.price = pick.text;
-    prop.dataset.chip = chipOf(pick.seat.datum?.hw as string | undefined) || chipOf(pick.seat.hw);
+    prop.dataset.chip =
+      chipOf(pick.seat.datum?.hw as string | undefined) || chipOf(pick.seat.series);
     const price = document.createElement('b');
     price.className = 'csgo-prop-price';
     price.textContent = `${pick.text}${perHour}`;
@@ -769,7 +755,7 @@ function wallbang(s: Stage, read: PinRead, label: DOMRect): boolean {
     { w: mark28.w, h: mark28.h },
   );
   icon.classList.add('csgo-play');
-  const name = displayName(seat);
+  const name = seat.name;
   const gpu = gpuName(seat);
   const tag = caption(
     s.layer,
@@ -806,7 +792,7 @@ function noscope(s: Stage, read: PinRead): boolean {
   // The scope ring is not drawn for a noscope: the shooter stands beside the pinned point with the AWP at the hip.
   s.layer.dataset.moment = 'noscope';
   const ct = operator(s, 'ct', at, 'csgo-noscope-ct', size, -Math.round(size.w * 0.9));
-  const gun = frontierRead(s.svg).outright ? DRAGON_LORE : ICON.awp;
+  const gun = frontierRead(s.svg)?.outright ? DRAGON_LORE : ICON.awp;
   const gw = Math.max(Math.round(size.h * 1.1), Math.ceil((26 * gun.w) / gun.h));
   const gh = Math.round((gw * gun.h) / gun.w);
   const awp = piece(
@@ -835,7 +821,7 @@ function noscope(s: Stage, read: PinRead): boolean {
   );
   killIcon.classList.add('csgo-play');
   const z = read.zoom.toFixed(1);
-  const name = displayName(seat);
+  const name = seat.name;
   const gpu = gpuName(seat);
   const tag = caption(
     s.layer,
@@ -896,7 +882,7 @@ function doorStuck(s: Stage, read: PinRead): boolean {
     door.prepend(body);
     door.dataset.testid = 'csgo-door';
   }
-  const name = displayName(seat);
+  const name = seat.name;
   const n = read.pins;
   const tag = caption(
     s.layer,
@@ -932,39 +918,29 @@ function doorStuck(s: Stage, read: PinRead): boolean {
 
 /* ---------- ACE on the scoreboard ---------- */
 
-/** The series that holds five or more frontier points, with how many, or null. */
-export function aceOf(
-  seats: Seat[],
-  svg: SVGSVGElement,
-): { seat: Seat; held: number; line: Seat[] } | null {
-  const real = seats.filter((seat) => !seat.fake);
-  const { front } = splitFront(
-    real,
-    lowerBetter(axisText(svg, '.x-axis-label')),
-    lowerBetter(axisText(svg, '.y-axis-label')),
-  );
-  const held = new Map<string, Seat[]>();
+/** The series that holds five or more stock frontier points, with how many, or null. */
+export function aceOf(seats: Seat[]): { seat: Seat; held: number; line: Seat[] } | null {
+  const goals = readStockGoals();
+  if (!goals) return null;
+  const { front } = splitFront(dotsOf(seats), goals);
+  const held = new Map<string, Dot[]>();
   for (const dot of front) {
-    const id = statTrakOf(dot.seat);
-    held.set(id, [...(held.get(id) ?? []), dot.seat]);
+    const id = seatId(dot.seat);
+    held.set(id, [...(held.get(id) ?? []), dot]);
   }
-  let top: Seat[] = [];
+  let top: Dot[] = [];
   for (const list of held.values()) if (list.length > top.length) top = list;
   if (top.length < 5) return null;
-  const yLow = lowerBetter(axisText(svg, '.y-axis-label'));
-  const lead = top.toSorted(
-    (a, b) => ((num(a.datum?.y) ?? 0) - (num(b.datum?.y) ?? 0)) * (yLow ? 1 : -1),
-  )[0]!;
   return {
-    seat: lead,
+    seat: bestByY(top, goals)!.seat,
     held: top.length,
-    line: top.toSorted((a, b) => a.clientX - b.clientX),
+    line: top.map((dot) => dot.seat).toSorted((a, b) => a.clientX - b.clientX),
   };
 }
 
 /** When the scoreboard opens on a series that holds five frontier points, the ACE plate is laid on its best point. */
 export function aceMoment(s: Stage, seats: Seat[]): boolean {
-  const ace = aceOf(seats, s.svg);
+  const ace = aceOf(seats);
   if (!ace) return false;
   clearMoments(s.layer);
   hold(SCENE_LIFE);
@@ -990,7 +966,7 @@ export function aceMoment(s: Stage, seats: Seat[]): boolean {
     killPiece.dataset.icon = icon.id ?? '';
     icons.push(killPiece);
   }
-  const name = displayName(ace.seat);
+  const name = ace.seat.name;
   const gpu = gpuName(ace.seat);
   const tag = caption(
     s.layer,

@@ -1,4 +1,4 @@
-import { METRIC_REGISTRY } from '@/components/inference/metric-registry';
+import { bestByY, readStockGoals } from '@/components/effects/chart-goals';
 import { chartMetric, kitchenPrice } from './orange-chicken-units';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 
@@ -140,6 +140,9 @@ export class DishCounter {
     }
     this.window = new ServiceWindow(zh, svg, host, plot);
   }
+  dispose() {
+    this.window.dispose();
+  }
   update(runs: KitchenRun[]) {
     this.runs = runs;
     const ids = [
@@ -180,11 +183,14 @@ export class DishCounter {
     const d = dishes[this.legendIds.indexOf(this.rows[i]!) % dishes.length]!,
       axis = this.axis();
     const metric = chartMetric();
-    const def = metric ? METRIC_REGISTRY[metric] : undefined;
-    const lower = def?.polarity === 'lower';
-    const visible = this.runs.filter((v) => rowFor(this.rows[i]!, v) && Number.isFinite(v.y));
-    if (visible.length === 0) return;
-    const peak = visible.reduce((a, b) => ((lower ? a.y! < b.y! : a.y! > b.y!) ? a : b));
+    // The series' best y under the stock chart's goals, or its plain maximum without goals.
+    const lower = readStockGoals()?.maximizeY === false;
+    const visible = this.runs.filter(
+      (v): v is KitchenRun & { y: number } =>
+        rowFor(this.rows[i]!, v) && typeof v.y === 'number' && Number.isFinite(v.y),
+    );
+    const peak = bestByY(visible, { maximizeY: !lower });
+    if (!peak) return;
     const title = this.zh ? '本系列可见' : 'Visible series';
     const way = lower ? (this.zh ? '最低' : 'minimum') : this.zh ? '最高' : 'maximum';
     this.plot.serve(

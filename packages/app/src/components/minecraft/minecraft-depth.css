@@ -578,19 +578,6 @@ html.minecraft[data-minecraft-dimension='end'] {
   color: var(--mc-aqua);
 }
 
-/* Retained, non-painting evidence lives outside the chart and its export. */
-.minecraft .mc-art-paint-receipt {
-  position: fixed;
-  inset: 0 auto auto 0;
-  display: block;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  contain: strict;
-  opacity: 0;
-  pointer-events: none;
-}
-
 /* The creeper that lives on the first chart card. */
 .minecraft .mc-creeper {
   position: absolute;
@@ -1868,13 +1855,6 @@ html.minecraft[data-minecraft-dimension='end'] .mc-play-banner:not([data-compact
 .minecraft [lang^='zh'] [data-slot='skeleton'][class*='h-[600px]']::after,
 .minecraft [lang='zh'] [data-slot='skeleton'][class*='h-[600px]']::after {
   content: '正在加载地形…';
-}
-.minecraft .mc-loading-hold {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 16px;
-  padding: 16px;
 }
 
 /* Keep the title, cast and controls in explicit rows regardless of font metrics. */

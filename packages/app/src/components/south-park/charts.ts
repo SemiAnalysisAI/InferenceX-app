@@ -549,6 +549,9 @@ export function mountPaperCharts() {
         '.sp-paper-mark,.sp-paper-cap,.sp-frontier-poms,.sp-series-swatch,.sp-export-id,.sp-proximity-fold',
       )
       .forEach((el) => el.remove());
+    document
+      .querySelectorAll<HTMLElement>('[data-sp-swatch]')
+      .forEach((el) => delete el.dataset.spSwatch);
     redraw();
   };
 }

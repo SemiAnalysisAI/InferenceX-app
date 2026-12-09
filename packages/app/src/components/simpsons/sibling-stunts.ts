@@ -218,10 +218,6 @@ export function siblingStunts(
     stage.hidden = false;
     stage.dataset.startedAt = String(performance.now());
     stage.dataset.stunt = id;
-    stage.dataset.hw = p.hw;
-    stage.dataset.value = String(n);
-    stage.dataset.x = String(p.row?.x);
-    stage.dataset.y = String(p.row?.y);
     tag.textContent = value;
     pic.src = `${ART}${gag.prop}.webp`;
     board.src = `${ART}loose-board.webp`;
@@ -420,7 +416,6 @@ export function siblingStunts(
       const bw = (height * 37) / 57,
         lw = (height * 42) / 46;
       if (useGate) {
-        stage.dataset.beat = ['approach', 'halt', 'pass', 'depart'][beat];
         const stopD = Math.min(end * 0.42, 58),
           handD = Math.min(end * 0.17, 24);
         // The measured peak ends this path. Turn on it and skate back down
@@ -445,14 +440,11 @@ export function siblingStunts(
           26,
         );
         gate.style.setProperty('--sp-gate-angle', `${-76 * tween(t, 5540, 5940)}deg`);
-        prop.dataset.owner = passTo === 1 ? 'lisa' : 'bart';
       } else if (id === 'sax-snatch') {
-        stage.dataset.beat = ['theft', 'chase', 'reclaim', 'solo'][beat];
         const chaseDist = Math.min(end * 0.4, 100);
         const q = rail.at(pose([end * 0.56, end * 0.29, 0, 0]));
         const l = rail.at(pose([end * 0.95, end * 0.29 + chaseDist, 0, 0]));
-        const reclaimed = t >= 4250,
-          solo = t >= 6890;
+        const solo = t >= 6890;
         const bart = actor('bart', 'bart-carry', q, bw, -sign, t < 5630 ? sign > 0 : sign < 0);
         const lisa = actor(
           'lisa',
@@ -476,9 +468,7 @@ export function siblingStunts(
           small ? 40 : 47,
           sign * 29,
         );
-        prop.dataset.owner = reclaimed ? 'lisa' : 'bart';
       } else {
-        stage.dataset.beat = ['release', 'roll', 'leap', 'catch'][beat];
         const far = rail.at(end);
         actor(
           'lisa',
@@ -511,7 +501,6 @@ export function siblingStunts(
         const wheels = boardRide!(0.52 * tween(t, 3650, 4250) + 0.48 * tween(t, 5630, 6620));
         board.hidden = !jumped;
         image(board, wheels.center, boardWidth, boardHeight, wheels.angle);
-        prop.dataset.owner = caught ? 'bart' : beat === 0 ? 'lisa' : 'rail';
       }
       if (!still) frame = requestAnimationFrame(draw);
     };

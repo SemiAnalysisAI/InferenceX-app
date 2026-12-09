@@ -2,6 +2,7 @@
  * On-chart cast. Pointer-transparent. Jobs read chart geometry.
  * Re-seats on a timer and on chart events, not every animation frame.
  */
+import { readStockGoals } from '@/components/effects/chart-goals';
 import { formatHoverValue } from '@/components/inference/utils/tooltipUtils';
 
 import { type Piece, htmlEl, literalNodes, svgEl } from './csgo-dom';
@@ -14,7 +15,7 @@ import {
   groupsOf,
   inView,
   labelsOf,
-  lowerBetter,
+  seatId,
   num,
   plotBox,
   pointsOf,
@@ -50,7 +51,6 @@ import {
   mvpStar,
   resetClutch,
   resetStatTrak,
-  statTrakOf,
 } from './csgo-extra';
 import {
   awpDrop,
@@ -396,21 +396,28 @@ function placeSmoke(_layer: HTMLElement, host: HTMLElement) {
 function leadGap(seats: Seat[]): number {
   const order = ranked(seats);
   if (order.length < 2) return 0.15;
-  const gap = order[1]!.clientY - order[0]!.clientY;
+  const gap = Math.abs(order[1]!.clientY - order[0]!.clientY);
   return Math.max(0, Math.min(1, gap / 180));
 }
 
+/** A lead change by the stock chart's goals plays the kill-cam. Without goals there is no leader. */
 function noteLead(layer: HTMLElement, host: HTMLElement, seats: Seat[]) {
-  const order = ranked(seats);
-  const next = order[0];
-  if (!next || next.fake) return;
+  const goals = readStockGoals();
+  const next = goals ? ranked(seats, goals)[0] : undefined;
+  if (!next || next.fake) {
+    if (!goals) {
+      leaderName = '';
+      leaderSeat = null;
+    }
+    return;
+  }
   const steady = Date.now() - scopeSince > 2500;
-  const identity = next.hw ?? `${next.color}|${next.name}`;
+  const identity = seatId(next);
   if (leaderName && identity !== leaderName && leaderSeat && steady) {
     // The old leader is looked up again on the current scale: if the axes were rescaled it has moved
     // or left the plot, and the stale position would aim the tracer at nothing.
     const stale = leaderSeat;
-    const again = seats.find((seat) => (seat.hw ?? `${seat.color}|${seat.name}`) === leaderName);
+    const again = seats.find((seat) => seatId(seat) === leaderName);
     playKillcam(layer, host, next, again ?? stale, next.name, stale.name, again !== undefined);
   }
   leaderName = identity;
@@ -746,8 +753,8 @@ function placeBomb(layer: HTMLElement, host: HTMLElement, svg: SVGSVGElement, se
     placeActor(bomb, plant.clientX - box.left - 23, plant.clientY - box.top - 30);
     keepChipInside(bomb, svg);
     if (plant.kit !== null && tracked) {
-      const yLow = lowerBetter(axisText(svg, '.y-axis-label'));
-      const partner = wirePartner(tracked, seats, yLow);
+      const goals = readStockGoals();
+      const partner = goals ? wirePartner(tracked, seats, goals.maximizeY) : null;
       drawWire(
         layer,
         host,
@@ -1155,7 +1162,7 @@ function placeCast(svg: SVGSVGElement, primary: boolean) {
     const jumpRide = ride(jumpLanded, jumpRails, {
       speed: 40,
       start: landRail ? nearOn(landRail, landX, landY).u : 0.5,
-      anchor: `jump|${leader?.hw ?? leader?.name ?? ''}`,
+      anchor: `jump|${leader?.series ?? leader?.name ?? ''}`,
       stops: seats,
       hopEvery: 9000,
       still: calm(),
@@ -1286,7 +1293,7 @@ function placeCast(svg: SVGSVGElement, primary: boolean) {
   if (primary) {
     placeBomb(layer, host, svg, seats);
     if (primary) watchCases(layer, host, svg, seats);
-    syncBurn(host, burnPlan(seats, axisText(svg, '.x-axis-label'), axisText(svg, '.y-axis-label')));
+    syncBurn(host, burnPlan(seats, readStockGoals()));
     placeSites(layer, host, svg, seats, plant ? plant.site : null, field);
     placeScope(layer, host, zoomK, pointer, svg);
   } else if (!plant) {
@@ -1370,11 +1377,7 @@ function ensureGutter(svg: SVGSVGElement, seats: Seat[]) {
   if (!(figure instanceof HTMLElement)) return;
   const found = takeHtml(figure.querySelector('.csgo-gutter[data-dock="axis"]'));
   const gutter = found ?? document.createElement('div');
-  // The first paint holds this strip's room as a pseudo-element after the plot (globals.css); the strip takes over exactly that height.
-  let held = 0;
   if (!found) {
-    const column = svg.parentElement?.parentElement;
-    held = column ? parseFloat(getComputedStyle(column, '::after').height) || 0 : 0;
     gutter.className = 'csgo-gutter no-export';
     gutter.dataset.dock = 'axis';
     gutter.setAttribute('aria-hidden', 'true');
@@ -1382,9 +1385,6 @@ function ensureGutter(svg: SVGSVGElement, seats: Seat[]) {
   }
   const plot = svg.parentElement;
   if (plot && figure.contains(plot) && gutter.previousElementSibling !== plot) plot.after(gutter);
-  const column = svg.parentElement?.parentElement;
-  if (column instanceof HTMLElement && gutter.parentElement === column)
-    column.dataset.csgoGutter = '1';
   const medals = Object.keys(readSave().medals);
   const map = document.documentElement.dataset.csgoMap || 'Dust II';
   const radio = zh() ? '电台' : 'RADIO';
@@ -1408,7 +1408,7 @@ function ensureGutter(svg: SVGSVGElement, seats: Seat[]) {
     .join('  ·  ');
   const changed = gutter.textContent !== text;
   if (changed) gutter.textContent = text;
-  holdGutterHeight(gutter, held);
+  holdGutterHeight(gutter);
 }
 
 /**
@@ -1441,7 +1441,7 @@ function fontsState(): string {
   return document.documentElement.dataset.csgoFonts ?? '';
 }
 
-function holdGutterHeight(gutter: HTMLElement, held0 = 0) {
+function holdGutterHeight(gutter: HTMLElement) {
   const width = gutter.clientWidth;
   if (width <= 0) return;
   const held = gutterReserve.get(gutter);
@@ -1454,7 +1454,7 @@ function holdGutterHeight(gutter: HTMLElement, held0 = 0) {
   probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;min-height:0;width:${gutter.getBoundingClientRect().width}px;box-sizing:border-box`;
   probe.textContent = worstGutterText();
   gutter.parentElement?.append(probe);
-  const total = Math.max(probe.getBoundingClientRect().height, held0);
+  const total = probe.getBoundingClientRect().height;
   probe.remove();
   const pad =
     own.boxSizing === 'content-box'
@@ -2174,7 +2174,7 @@ function onChartClick(svg: SVGSVGElement, clickX: number, clickY: number) {
       e2el: num(nearest.datum?.median_e2el),
       site,
       kit: kitOf(nearest),
-      st: nearest.fake ? 0 : bumpStatTrak(statTrakOf(nearest)),
+      st: nearest.fake ? 0 : bumpStatTrak(seatId(nearest)),
       flag: caseOf(nearest),
       fake: nearest.fake,
     };
@@ -2324,7 +2324,7 @@ function throwMolotov() {
   const { svg, seats } = primarySeats();
   const host = svg?.parentElement;
   if (!svg || !host) return;
-  const burn = burnPlan(seats, axisText(svg, '.x-axis-label'), axisText(svg, '.y-axis-label'));
+  const burn = burnPlan(seats, readStockGoals());
   if (!burn) return;
   burnAt = Date.now();
   const node = lightBurn(host, burn);
@@ -2744,7 +2744,7 @@ function sweep() {
   readZoom(first);
   watchAxes(first);
   const here = pointsOf(first);
-  watchStatistic(first, here);
+  watchStatistic(here);
   armJump();
   charts.forEach((svg, index) => {
     placeCast(svg, index === 0);
@@ -2780,8 +2780,6 @@ function scrub() {
     `.${LAYER}, .csgo-behind, .csgo-gutter[data-dock="axis"], .csgo-entrance, .csgo-flash, .csgo-win-card, .csgo-ace-sweep, .csgo-board`,
   ))
     node.remove();
-  for (const column of document.querySelectorAll<HTMLElement>('[data-csgo-gutter]'))
-    delete column.dataset.csgoGutter;
   delete document.documentElement.dataset.csgoChart;
   plant = null;
   smoked = new Map();

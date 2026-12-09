@@ -1,10 +1,11 @@
+import { zoomTransform } from 'd3';
 import { track } from '@/lib/analytics/analytics';
 import { plotBounds, type PlotBounds } from '@/lib/d3-chart/plot-bounds';
 import type { CanvasPointLayerElement } from '@/lib/d3-chart/layers/canvas-points';
 import type { GhibliAudio, GhibliSting } from './ghibli-audio';
 import { asset, type GhibliFilm } from './ghibli-prefs';
 import { coversContent, SafeMap, type Box } from './ghibli-lanes';
-import { selectedRun } from './ghibli-selected-runs';
+import { clickedRun, selectedRun } from './ghibli-selected-runs';
 import {
   STAMPS,
   STAMP_STILLS,
@@ -380,10 +381,12 @@ export class GhibliStage {
     options: { strings: GhibliStrings; film: GhibliFilm; audio: GhibliAudio; reduced: boolean },
   ) {
     this.layer = layer;
-    this.horizon = div(
-      'ghibli-horizon no-export',
-      document.querySelector<HTMLElement>('header[data-testid="header"]') ?? layer,
-    );
+    // The sky strip sits in the page flow just under the header, so it scrolls away with the
+    // page and never adds to the sticky header.
+    this.horizon = div('ghibli-horizon no-export');
+    const header = document.querySelector<HTMLElement>('header[data-testid="header"]');
+    if (header) header.after(this.horizon);
+    else layer.append(this.horizon);
     this.lanes = div('ghibli-travel-lanes', layer);
     this.screenings = new FilmReadings(layer, this.horizon);
     this.journeys = new PictureJourneys(
@@ -2111,6 +2114,12 @@ export class GhibliStage {
     }
     spot ??= this.dockSpot();
     if (!spot) {
+      // The sky strip is the last resort, and only while enough of it shows under the header.
+      const sky = this.horizon.getBoundingClientRect();
+      if (sky.bottom - Math.max(sky.top, HEADER_HEIGHT) < 48) {
+        this.later(() => this.tryToast(), 650);
+        return;
+      }
       this.horizon.append(this.toast);
       this.toast.style.maxWidth = `${Math.min(Object.hasOwn(this.toast.dataset, 'pinFacts') && innerWidth >= 768 ? 740 : 470, this.horizon.clientWidth - (window.innerWidth < 640 ? 60 : 20))}px`;
       spot = { x: 6, y: 4 };
@@ -2515,30 +2524,6 @@ export class GhibliStage {
       }, 900);
     } else if (!notFound) this.notFoundSeen = false;
 
-    // ?ghibli_hold=loading keeps the painted loading state on screen for a capture: the chart
-    // stays mounted underneath, hidden, and comes back when the flag is gone.
-    const hold = new URLSearchParams(location.search).get('ghibli_hold') === 'loading';
-    const root = document.documentElement;
-    if (hold) {
-      root.dataset.ghibliHold = 'loading';
-      const svg = document.querySelector(CHART_SVG);
-      const card = svg?.closest(CARD);
-      if (card && !card.querySelector('.ghibli-hold-skeleton')) {
-        const skeleton = div('ghibli-hold-skeleton h-[600px] w-full');
-        skeleton.dataset.slot = 'skeleton';
-        skeleton.setAttribute('aria-hidden', 'true');
-        const caption = document.createElement('p');
-        caption.className = 'ghibli-hold-caption';
-        caption.textContent = this.strings.railway.loading;
-        caption.prepend(sprite('soot-konpeito', 'ghibli-loading-carrier'));
-        skeleton.append(caption);
-        svg?.parentElement?.before(skeleton);
-      }
-    } else if (root.dataset.ghibliHold) {
-      delete root.dataset.ghibliHold;
-      for (const el of document.querySelectorAll('.ghibli-hold-skeleton')) el.remove();
-    }
-
     // The model picker's own label: the URL can carry the model in the path or the query.
     const model = document.querySelector(CHART_SVG)
       ? document.querySelector('[data-testid="model-selector"]')?.textContent?.trim() ||
@@ -2825,7 +2810,7 @@ export class GhibliStage {
     let stories = panel.querySelector<HTMLElement>('.ghibli-story-captions');
     if (!stories) {
       stories = div('ghibli-story-captions no-export');
-      panel.querySelector('.overflow-y-auto')?.append(stories);
+      panel.querySelector('[data-slot="point-details-body"]')?.append(stories);
     }
     stories.replaceChildren();
     if (reading)
@@ -2935,7 +2920,7 @@ export class GhibliStage {
     // A double-click boards the train even when stock resets an already-unzoomed chart.
     // Only syncZoom may publish a reading; the ticket is an independent gesture reward.
     if (event.type !== 'wheel') {
-      const scale = (svg as SVGSVGElement & { __zoom?: { k: number } }).__zoom?.k ?? 1;
+      const scale = zoomTransform(svg).k;
       this.boardingReadingUntil = Math.abs(scale - 1) < 0.0001 ? performance.now() + 5500 : 0;
       this.cast.hakuFlight();
     }
@@ -2946,7 +2931,7 @@ export class GhibliStage {
 
   private syncZoom(svg: SVGSVGElement): void {
     if (performance.now() - this.zoomResetAt < 450) return;
-    const k = (svg as SVGSVGElement & { __zoom?: { k: number } }).__zoom?.k ?? 1;
+    const k = zoomTransform(svg).k;
     if (Math.abs(k - 1) < 0.0001 && performance.now() >= this.boardingReadingUntil) {
       this.horizon.querySelector('.ghibli-zoom-reading')?.remove();
       this.zoomSignature = '';
@@ -3192,54 +3177,38 @@ export class GhibliStage {
     // A stock zoom may redraw the hit path between the two clicks. Listen to the
     // second click as well as dblclick; onWheel deduplicates the same gesture.
     if (chart && event.detail === 2) this.onWheel(event);
-    if (chart) {
-      // Let the stock click handler commit and paint its panel before reading
-      // the canvas, measuring the roofline or composing a boarding story. A
-      // phone pin can scroll to its panel during that paint: retain the page
-      // position of the tapped run, not its obsolete viewport position.
-      const px = event.pageX,
-        py = event.pageY;
-      requestAnimationFrame(() =>
-        this.later(
-          () => this.readPin(chart, px - window.scrollX, py - window.scrollY),
-          performance.now() - this.zoomResetAt < 1400 ? 160 : 0,
-        ),
-      );
+    if (chart && target) {
+      // Read the run stock's own hit grid finds under the click, before the stock click
+      // handler pins it. Then let stock paint its panel before composing a story. A phone pin
+      // can scroll the page, so the run is found again by its key.
+      const pinned = clickedRun(target, event);
+      this.pointStory = null;
+      this.boarding = null;
+      if (pinned)
+        requestAnimationFrame(() =>
+          this.later(
+            () => this.readPin(chart, pinned.key),
+            performance.now() - this.zoomResetAt < 1400 ? 160 : 0,
+          ),
+        );
     }
     if (target?.closest('button.ghibli-train-punch')) this.punchTrain();
   };
 
-  private readPin(chart: SVGSVGElement, x: number, y: number): void {
+  private readPin(chart: SVGSVGElement, key: string): void {
     if (!chart.isConnected) return;
-    const points =
+    const b = plotBounds(chart);
+    const valid =
       chart
         .querySelector<CanvasPointLayerElement>('.canvas-point-layer')
         ?.scatterPoints?.()
-        .filter((p) => selectedRun(p)) ?? [];
-    const b = plotBounds(chart);
-    const valid = points.filter(
-      (p) =>
-        b &&
-        p.clientX >= b.left &&
-        p.clientX <= b.right &&
-        p.clientY >= b.top &&
-        p.clientY <= b.bottom,
-    );
-    const nearest = valid.reduce<(typeof valid)[number] | null>(
-      (best, p) =>
-        !best ||
-        Math.hypot(x - p.clientX, y - p.clientY) < Math.hypot(x - best.clientX, y - best.clientY)
-          ? p
-          : best,
-      null,
-    );
-    this.pointStory = null;
-    this.boarding = null;
-    if (nearest && Math.hypot(x - nearest.clientX, y - nearest.clientY) < 22) {
-      const d = nearest.datum as Partial<AggDataEntry>;
-      this.screenings.rememberPin(nearest.datum as Parameters<FilmReadings['rememberPin']>[0]);
-      this.journeys.pin(nearest.datum as Parameters<PictureJourneys['pin']>[0]);
-      this.boarding = flightReading(d);
+        .filter((p) => b && selectedRun(p, b, 0)) ?? [];
+    const pinned = valid.find((p) => p.key === key);
+    if (pinned) {
+      const d = pinned.datum as Partial<AggDataEntry>;
+      this.screenings.rememberPin(pinned.datum as Parameters<FilmReadings['rememberPin']>[0]);
+      this.journeys.pin(pinned.datum as Parameters<PictureJourneys['pin']>[0]);
+      this.boarding = flightReading(d, pinned.key);
       const group = valid.filter((p) => {
         const item = p.datum as typeof d;
         return item.hwKey === d.hwKey && item.precision === d.precision;
@@ -3255,7 +3224,7 @@ export class GhibliStage {
         near ??= false;
         for (let i = 0; i <= 80; i++) {
           const p = line.getPointAtLength((len * i) / 80).matrixTransform(m);
-          if (Math.hypot(p.x - nearest.clientX, p.y - nearest.clientY) < 8) {
+          if (Math.hypot(p.x - pinned.clientX, p.y - pinned.clientY) < 8) {
             near = true;
             break;
           }
@@ -3305,7 +3274,7 @@ export class GhibliStage {
     window.removeEventListener('inferencex:action', this.onAction);
     this.exportObserver.disconnect();
     for (const el of document.querySelectorAll(
-      '.ghibli-empty-art, .ghibli-empty-note, .ghibli-train-punch, .ghibli-wash-in, .ghibli-pin-card, .ghibli-station-line',
+      '.ghibli-empty-art, .ghibli-empty-note, .ghibli-train-punch, .ghibli-wash-in, .ghibli-pin-card, .ghibli-story-captions, .ghibli-station-line',
     ))
       el.remove();
     window.removeEventListener('wheel', this.onInput);

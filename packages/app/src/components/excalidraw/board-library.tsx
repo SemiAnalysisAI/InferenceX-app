@@ -155,6 +155,7 @@ export function BoardLibrary({
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if ((event.ctrlKey || event.metaKey) && event.key === '/') {
         if (document.querySelector('[role="dialog"][data-state="open"]')) return;
         event.preventDefault();

@@ -13,30 +13,9 @@
   }
 }
 
-.minecraft {
-  --font-minecraft: 'Monocraft', monospace;
-}
-
-/* The pixel face belongs to Minecraft's own UI. Stock headings, notices,
-   controls, D3 labels and code keep the same faces through first paint. */
-.minecraft
-  :is(
-    .mc-play-banner,
-    .mc-site-hud,
-    .mc-died,
-    .mc-herobrine-trail,
-    .mc-cast-layer,
-    .mc-chart-cue,
-    .mc-chart-label,
-    .mc-empty-line,
-    .mc-empty-terrain,
-    .mc-export-stamp,
-    .mc-page-dragon-roar,
-    .mc-pending-encounter,
-    .mc-boss-bar,
-    [data-mc-credit]
-  ) {
-  font-family: 'Monocraft', var(--font-dm-sans, sans-serif), sans-serif;
+.minecraft,
+.minecraft * {
+  font-family: var(--font-minecraft, 'Monocraft', monospace) !important;
 }
 
 .minecraft * {

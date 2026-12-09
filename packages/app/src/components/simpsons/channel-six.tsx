@@ -396,7 +396,6 @@ export function ChannelSix({
     <section
       className="sp-receiver-desk"
       data-home={home}
-      data-scene={special ? 'special' : id}
       aria-label={zh ? '第六频道重播台' : 'Channel 6 rerun desk'}
     >
       {home && (

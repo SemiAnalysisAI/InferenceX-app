@@ -18,12 +18,11 @@ const COPY = {
   },
 } as const;
 
+/** The stock not-found page's box: the heading right under its '404' eyebrow, in any language. */
 function findLost(): HTMLElement | null {
   for (const h of document.querySelectorAll('main h1, h1')) {
-    const text = h.textContent?.trim();
-    if (text !== 'Page Not Found' && text !== '页面不存在') continue;
-    const box = h.parentElement;
-    if (box?.querySelector(':scope > p')?.textContent?.trim() === '404') return box;
+    const mark = h.previousElementSibling;
+    if (mark?.tagName === 'P' && mark.textContent?.trim() === '404') return h.parentElement;
   }
   return null;
 }
