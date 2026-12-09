@@ -8,6 +8,8 @@ import { MinecraftBackground } from './minecraft-background';
 import { MinecraftDecorations } from './minecraft-decorations';
 import { MinecraftPlayBanner } from './minecraft-play-banner';
 import { grantAdvancementEvent, mountMinecraftSite } from './minecraft-site';
+// Layout goes first. It held the global sheet's place in the cascade before it moved here.
+import './minecraft-layout.css';
 import './minecraft-theme.css';
 import './minecraft-depth.css';
 
