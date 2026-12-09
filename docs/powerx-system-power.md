@@ -117,7 +117,9 @@ when the same validated window also passes a CPU-side check:
   and `observed_sockets`.
 - Positive `avg_total_cpu_power_w` that equals `avg_cpu_socket_power_w` ×
   sockets within producer rounding.
-- The socket count equals chassis × 2.
+- The socket count equals chassis × 2. Workers that share a host form one
+  chassis, and InferenceX expects two packages per distinct host, so the host's
+  sockets count once.
 - Every chassis is fully measured (`chassisBasis: 'full'`). A partial allocation
   keeps the modeled CPU: the host's packages also serve GPUs, and possibly jobs,
   it did not measure, so the reading cannot be attributed to it.
@@ -195,7 +197,8 @@ their combined GPU count and measured watts: 2-GPU prefill workers are placed
 two to an NVL72 tray, for example. A role average alone cannot establish
 physical placement or evaluate each host's nonlinear model. CPU-only frontend workers are excluded from GPU-chassis counting. Separate CPU-only
 frontend/router hosts are outside this estimate; CPU power within GPU chassis
-follows the operating state.
+follows the operating state unless validated socket telemetry replaces it (see
+the CPU sections above).
 
 The default measured contract is numeric `power_valid=1` and metric schema 2.
 The original validated single-node producer predates the schema marker but
