@@ -34,7 +34,7 @@ const CARRY_BASE = 2;
 
 export type GameMode = 'campaign' | 'endless' | 'sandbox' | 'challenge';
 
-export type OrderState = 'rail' | 'carried' | 'cooking' | 'ready' | 'delivered' | 'lost';
+type OrderState = 'rail' | 'carried' | 'cooking' | 'ready' | 'delivered' | 'lost';
 
 export interface Order {
   id: number;
@@ -89,7 +89,7 @@ export interface Actor {
   think?: number;
 }
 
-export interface Puddle {
+interface Puddle {
   x: number;
   y: number;
   life: number;
@@ -105,7 +105,7 @@ export interface Pigeon {
   wing: number;
 }
 
-export interface Waiter {
+interface Waiter {
   x: number;
   y: number;
   tx: number;

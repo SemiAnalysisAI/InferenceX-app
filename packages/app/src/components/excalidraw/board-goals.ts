@@ -15,7 +15,7 @@ import {
 export type BoardGoals = Pick<StockGoals, 'maximizeX' | 'maximizeY'>;
 
 /** A plotted run, in screen pixels (x, y) and, when known, in data units (rawX, rawY). */
-export interface RankedRun {
+interface RankedRun {
   x: number;
   y: number;
   rawX?: number;
@@ -48,17 +48,6 @@ export function bestRun<T extends RankedRun>(
   let best: T | undefined;
   for (const run of runs) if (!best || cmp(run, best) < 0) best = run;
   return best;
-}
-
-/** The worst run under these goals, or undefined for an empty list. */
-export function worstRun<T extends RankedRun>(
-  runs: readonly T[],
-  goals: Pick<StockGoals, 'maximizeY'>,
-): T | undefined {
-  const cmp = betterRunFirst(goals);
-  let worst: T | undefined;
-  for (const run of runs) if (!worst || cmp(run, worst) > 0) worst = run;
-  return worst;
 }
 
 /** Runs with a finite data y, best first. */

@@ -265,7 +265,7 @@ export function duckCsgoMusic(on: boolean) {
   if (musicGain && ctx) musicGain.gain.setTargetAtTime(on ? 0.02 : 0.05, ctx.currentTime, 0.05);
 }
 
-export function playClick() {
+function playClick() {
   // One interface click per action: a click that fans out into many handlers (a legend press that hides
   // eight series clicks eight boxes) sounds once, with or without the sound clips.
   const now = performance.now();
@@ -275,7 +275,7 @@ export function playClick() {
   else blip(740 + Math.random() * 80, 0.045, 'square', 0.08);
 }
 
-export function playHover() {
+function playHover() {
   if (!unlocked) return;
   blip(520, 0.03, 'triangle', 0.03);
   document.documentElement.dataset.csgoHoverBlip = '1';
@@ -305,7 +305,7 @@ export function playSting() {
   window.setTimeout(() => blip(659, 0.14, 'square', 0.1), 90);
 }
 
-export function stopCsgoAudio() {
+function stopCsgoAudio() {
   window.clearTimeout(timer);
   started = false;
   loopOn = false;

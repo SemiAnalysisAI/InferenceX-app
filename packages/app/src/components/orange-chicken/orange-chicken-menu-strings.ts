@@ -1,6 +1,6 @@
 import type { Locale } from './orange-chicken-strings';
 
-export interface MenuStrings {
+interface MenuStrings {
   tabs: { plate: string; wok: string; orders: string; box: string };
   tablist: string;
   sandwich: { chip: string; status: string; quote: string };

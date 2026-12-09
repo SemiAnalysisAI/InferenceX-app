@@ -2,7 +2,7 @@ export type Mode = 'campaign' | 'endless' | 'sandbox' | 'classic';
 export type Precision = 'FP4' | 'FP8' | 'BF16';
 export type NodeId = string;
 type Edge = [NodeId, NodeId];
-export type Copy = [string, string];
+type Copy = [string, string];
 export type Point = readonly [number, number];
 export type NodeKind =
   | 'queue'
@@ -57,7 +57,7 @@ export const inkUpgrades = [
   },
 ] as const;
 
-export const edgeId = ([a, b]: Edge) => `${a}:${b}`;
+const edgeId = ([a, b]: Edge) => `${a}:${b}`;
 const node = (
   id: string,
   kind: NodeKind,
@@ -293,7 +293,7 @@ export const relayRoom = (relay: Relay) =>
   (relay.mode === 'classic' ? CLASSIC_ROOMS : ROOMS)[relay.room];
 export const staged = (mode: Mode) => mode === 'classic' || mode === 'campaign';
 export const boardNodes = (relay: Relay) => [...relayRoom(relay).nodes, ...relay.nodes];
-export const inkCapacity = (relay: Relay) => (relay.upgrades.includes('reservoir') ? 16 : 12);
+const inkCapacity = (relay: Relay) => (relay.upgrades.includes('reservoir') ? 16 : 12);
 export const nodeCost = (relay: Relay) => (relay.upgrades.includes('stamps') ? 1 : 3);
 
 export function placeNode(relay: Relay, kind: Placeable, [x, y]: Point): Relay {

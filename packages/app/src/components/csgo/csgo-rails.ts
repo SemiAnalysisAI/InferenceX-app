@@ -374,8 +374,3 @@ export function ride(
   if (low !== undefined && shown.y < low) shown = { ...shown, y: low };
   return { x: shown.x, y: shown.y, face: r.dir, state, rail: shownRail };
 }
-
-/** Forget a figure's line, so it picks a fresh one the next time it is placed. */
-export function dismount(node: HTMLElement) {
-  riders.delete(node);
-}

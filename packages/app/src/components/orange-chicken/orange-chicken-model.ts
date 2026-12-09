@@ -10,9 +10,9 @@ export type Precision = 'FP4' | 'FP8' | 'BF16';
 export const PRECISIONS: readonly Precision[] = ['FP4', 'FP8', 'BF16'];
 export const BATCHES = [1, 2, 4, 8, 16, 32, 64] as const;
 /** Convert the game's step rate to the throughput displayed on its ticket. */
-export const SCALE = 50;
+const SCALE = 50;
 
-export interface PrecisionSpec {
+interface PrecisionSpec {
   /** Fixed seconds per decode step (reading the weights: memory-bound). */
   a: number;
   /** Extra seconds per step per order in the batch (compute-bound). */

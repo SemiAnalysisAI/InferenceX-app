@@ -11,7 +11,7 @@ import { CsgoToggles } from './csgo-toggles';
 
 const CsgoOps = dynamic(() => import('./csgo-ops'), { ssr: false });
 
-export type CsgoMode = 'campaign' | 'endless' | 'sandbox';
+type CsgoMode = 'campaign' | 'endless' | 'sandbox';
 
 export default function CsgoGameDialog({
   locale,

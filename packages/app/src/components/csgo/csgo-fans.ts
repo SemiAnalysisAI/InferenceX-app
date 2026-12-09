@@ -53,7 +53,7 @@ export function readPrices(): Map<string, number> {
   return new Map(priceMemo);
 }
 
-export interface Econ {
+interface Econ {
   price: number;
   tier: string;
   name: string;
@@ -80,7 +80,7 @@ export function econOf(chip: string, prices: Map<string, number> = readPrices())
 
 /* ---------- defuse kit ---------- */
 
-export const KIT_TTFT = 1.5;
+const KIT_TTFT = 1.5;
 
 export function kitOf(seat: Seat): number | null {
   const ttft = num(seat.datum?.median_ttft);
@@ -209,7 +209,7 @@ export function drawFlagRings(layer: HTMLElement, host: HTMLElement, seats: Seat
 
 /* ---------- molotov ---------- */
 
-export interface Burn {
+interface Burn {
   seats: Seat[];
   /** Median shortfall of the burning points against the frontier, as a signed percent. */
   pct: number;

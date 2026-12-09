@@ -66,6 +66,8 @@ const voices: Record<Shot, string> = {
   doh: 'doh',
 };
 const finite = Number.isFinite;
+// Read the language per caption: client-side navigation can switch it while dispatch stays mounted.
+const L = (en: string, cn: string) => (document.documentElement.lang.startsWith('zh') ? cn : en);
 function snapshot() {
   const svg = document.querySelector<SVGSVGElement>(svgSelector);
   const raw =
@@ -87,8 +89,6 @@ function snapshot() {
 
 /** One live assignment at a time. Read the very same interactive samples used by the stock hit layer. */
 export function mountDispatch() {
-  const zh = document.documentElement.lang.startsWith('zh'),
-    L = (en: string, cn: string) => (zh ? cn : en);
   const fmt = formatHoverValue;
   let arm: { index: number; before: string; samples: Sample[]; hint: string } | null = null;
   let active: Dispatch | null = null,

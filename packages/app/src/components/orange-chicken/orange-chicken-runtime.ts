@@ -49,7 +49,7 @@ function typingTarget(target: EventTarget | null): boolean {
   );
 }
 
-export interface ChickenRuntime {
+interface ChickenRuntime {
   dispose: () => void;
 }
 

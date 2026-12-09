@@ -858,4 +858,8 @@ img.mc-hud-icon {
   .mc-low-detail {
     top: 240px;
   }
+  /* Same specificity as the desktop boss rule, so touch keeps the notice under the moved read-out. */
+  [data-testid='minecraft-game']:has(.mc-infer[data-boss]) .mc-low-detail {
+    top: 264px;
+  }
 }

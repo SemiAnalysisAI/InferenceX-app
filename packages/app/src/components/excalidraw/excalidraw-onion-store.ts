@@ -24,7 +24,7 @@ export interface OnionConfigPoint {
   actualDate: string;
 }
 
-export interface OnionStockSnapshot {
+interface OnionStockSnapshot {
   status: 'idle' | 'loading' | 'no-earlier-date' | 'ready';
   model: string;
   selectedDate: string;

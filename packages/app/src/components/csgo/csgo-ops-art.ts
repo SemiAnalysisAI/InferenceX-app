@@ -7,7 +7,7 @@ const CELL = 40;
 const COLS = 50;
 const ROWS = 35;
 
-export interface ArtBot {
+interface ArtBot {
   x: number;
   y: number;
   aim: number;
@@ -19,7 +19,7 @@ export interface ArtBot {
   muzzle: number;
 }
 
-export interface ArtWorld {
+interface ArtWorld {
   x: number;
   y: number;
   aim: number;
@@ -40,7 +40,7 @@ export interface ArtWorld {
   tracers: { x: number; y: number; angle: number; range: number; life: number }[];
 }
 
-export interface ArtDeps {
+interface ArtDeps {
   calm: boolean;
   zoneName: string;
   side: string;

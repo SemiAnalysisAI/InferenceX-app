@@ -110,7 +110,7 @@ interface ItemPaths {
 const rect = (x: number, y: number, w: number) => `M${x} ${y}h${w}v1h${-w}Z`;
 
 /** Outline, highlight pixels and shadow pixels of a pixel item, centred on 0,0. */
-export function pixelItem(rows: number[]): ItemPaths {
+function pixelItem(rows: number[]): ItemPaths {
   const top = -rows.length / 2;
   // Right side going down, then left side going up: one closed staircase polygon.
   let right = '';
@@ -341,7 +341,7 @@ const ITEMS: Record<ItemKind, ItemPaths> = {
   },
 };
 
-export interface MinecraftChartCallbacks {
+interface MinecraftChartCallbacks {
   /** A chart started placing its points. */
   onPlace?: (svg: SVGSVGElement) => void;
   /** A chart tooltip was shown (first time per tooltip element). */
