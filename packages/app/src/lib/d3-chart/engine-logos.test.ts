@@ -93,7 +93,7 @@ describe('logo sizing', () => {
   it('counts margins in the logo width', () => {
     const sglang = logo('sglang');
     const [w, h] = sglang.viewBox.split(' ').slice(2).map(Number);
-    expect(engineLogoWidth(sglang, 10)).toBeCloseTo(((0.8 * w) / h + 0.25) * 10, 5);
+    expect(engineLogoWidth(sglang, 10)).toBeCloseTo(((0.8 * w) / h + 0.05 + 0.25) * 10, 5);
   });
 });
 

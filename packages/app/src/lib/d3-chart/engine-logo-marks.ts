@@ -33,6 +33,7 @@ export const ENGINE_LOGO_LIST: readonly EngineLogo[] = [
     viewBox: '0.3 -170 173.9 200',
     heightEm: 0.8,
     belowEm: 0.05,
+    marginStartEm: 0.05,
     marginEndEm: 0.25,
     monoOnColor: true,
     leadingIcon: true,
