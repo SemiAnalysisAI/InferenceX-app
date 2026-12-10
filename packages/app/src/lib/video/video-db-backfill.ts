@@ -85,7 +85,10 @@ async function mergeSelections(runId: string, mergeRunId: string) {
     signal,
   );
   if (!listing.ok) throw new Error(`Merge run ${mergeRunId} artifacts unavailable`);
-  const { artifacts }: { artifacts: CIArtifact[] } = await listing.json();
+  const { artifacts, total_count }: { artifacts: CIArtifact[]; total_count: number } =
+    await listing.json();
+  if (total_count > artifacts.length)
+    throw new Error(`Merge run ${mergeRunId} has more selections than one listing page holds`);
   const catalog = await runArtifacts(runId, await firstArtifactPage(runId));
   if (!catalog) throw new Error(`Cannot list the CI artifacts of run ${runId}`);
   const selections = new Map<string, SelectedArtifact[]>();

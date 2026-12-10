@@ -32,7 +32,9 @@ mock.module('@vercel/blob', () => ({ ...actualBlob, list: vi.fn(), head: vi.fn()
 const actualProvenance = { ...(await import('./video-provenance')) };
 mock.module('./video-provenance', () => ({
   ...actualProvenance,
-  inferenceXGithub: vi.fn(() => Response.json({ artifacts: [{ id: 71 }, { id: 70 }] })),
+  inferenceXGithub: vi.fn(() =>
+    Response.json({ total_count: 2, artifacts: [{ id: 71 }, { id: 70 }] }),
+  ),
   firstArtifactPage: vi.fn(),
   runArtifacts: vi.fn(() => Promise.resolve([])),
   mergeSelection: vi.fn(),
@@ -40,7 +42,7 @@ mock.module('./video-provenance', () => ({
 
 const { backfillVideoPublications, videoParityMismatches } = await import('./video-db-backfill');
 const { indexColumns } = await import('./video-db-ingest');
-const { mergeSelection } = await import('./video-provenance');
+const { inferenceXGithub, mergeSelection } = await import('./video-provenance');
 const { approvalPath, indexPath, publicationReceipt, qualityPath } =
   await import('./video-storage');
 
@@ -258,6 +260,16 @@ describe('VideoGenX backfill', () => {
       EARLIER_SELECTION_ID,
       EARLIER_SELECTION_ID,
     ]);
+  });
+
+  it('refuses a merge run whose selections span more than one listing page', async () => {
+    publish();
+    mocked(inferenceXGithub).mockImplementationOnce(() =>
+      Promise.resolve(Response.json({ total_count: 101, artifacts: [{ id: 71 }] })),
+    );
+    await expect(backfillVideoPublications(sql, { write: false })).rejects.toThrow(
+      'Merge run 9 has more selections than one listing page holds',
+    );
   });
 
   it('stores a version 1 receipt that also seals a fidelity source under its observation', async () => {
