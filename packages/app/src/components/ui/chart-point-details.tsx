@@ -44,7 +44,6 @@ export interface ChartPointDetailsProps<A extends string = string> {
   metrics: readonly ChartPointDetailsMetric[];
   rows?: readonly ChartPointDetailsRow[];
   links?: readonly ChartPointDetailsLink<A>[];
-  extraActions?: React.ReactNode;
   onClose: () => void;
   onAction?: (action: A, event: React.MouseEvent<HTMLElement>) => void;
   children?: React.ReactNode;
@@ -59,7 +58,6 @@ export function ChartPointDetails<A extends string = string>({
   metrics,
   rows = [],
   links = [],
-  extraActions,
   onClose,
   onAction,
   children,
@@ -178,7 +176,7 @@ export function ChartPointDetails<A extends string = string>({
         )}
         {children}
       </div>
-      {(links.length > 0 || extraActions) && (
+      {links.length > 0 && (
         <div
           data-slot="point-details-actions"
           className="mt-1.5 flex shrink-0 flex-wrap gap-1 border-t border-border/50 pt-1.5"
@@ -209,7 +207,6 @@ export function ChartPointDetails<A extends string = string>({
               </Button>
             );
           })}
-          {extraActions}
         </div>
       )}
     </section>

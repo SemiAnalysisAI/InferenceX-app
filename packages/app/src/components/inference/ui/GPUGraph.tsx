@@ -1531,8 +1531,6 @@ const GPUGraph = React.memo(
             <PointDetailsPanel
               details={pointDetails(d, isOverlay)}
               color={getColor(d)}
-              point={d}
-              source="gpu_graph"
               onClose={close}
               onAction={(action, event) => {
                 event.stopPropagation();

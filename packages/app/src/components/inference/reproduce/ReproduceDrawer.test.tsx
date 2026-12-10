@@ -1,9 +1,9 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 
 import type { InferenceData } from '@/components/inference/types';
-import { eventually, get, render } from '@/test/dom';
+import { click, eventually, get, render } from '@/test/dom';
 
 import { ReproduceDrawer } from './ReproduceDrawer';
 
@@ -72,5 +72,50 @@ describe('ReproduceDrawer', () => {
     );
     expect(get('[data-testid="reproduce-drawer"]').textContent).not.toContain('python3 -m x');
     expect(document.querySelector('[data-testid="reproduce-copy"]')).toBeNull();
+  });
+
+  it('copies agent deploy instructions built from the loaded reproduce record', async () => {
+    const writeText = mock(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const response = Promise.withResolvers<Response>();
+    globalThis.fetch = (() => response.promise) as unknown as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ReproduceDrawer point={point} source="scatter" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const button = get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]');
+    expect(button.textContent).toContain('Copy agent instructions to deploy');
+    // Waits for the record so the copy carries the recorded launch.
+    expect(button.disabled).toBe(true);
+
+    response.resolve(Response.json(recorded));
+    await eventually(() => expect(button.disabled).toBe(false));
+    click(button);
+    await eventually(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]?.[0] ?? '';
+    expect(copied).toContain('# Deploy InferenceX Benchmark Configuration');
+    expect(copied).toContain('python3 -m x --tp 8');
+    expect(copied).toContain('- **InferenceX commit** the run used: `abc`');
+    await eventually(() => expect(button.textContent).toContain('Copied agent instructions'));
+  });
+
+  it('copies instructions for unofficial overlays without fetching a reproduce record', async () => {
+    const writeText = mock(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const fetchSpy = mock(() => Promise.resolve(Response.json({})));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReproduceDrawer point={{ ...point, id: -1 }} source="gpu_graph" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const button = get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]');
+    expect(button.disabled).toBe(false);
+    click(button);
+    await eventually(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('unofficial run overlay');
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

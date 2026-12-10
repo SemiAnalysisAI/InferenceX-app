@@ -20,6 +20,7 @@ import {
 } from '@/lib/reproduce/reproduce-environment';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
+import { CopyAgentInstructionsButton } from './CopyAgentInstructionsButton';
 import { EmptyState, ReproduceSheet, type ReproduceTab } from './ReproduceSheet';
 
 export type ReproduceEntryPoint = 'scatter' | 'gpu_graph' | 'table';
@@ -237,32 +238,31 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
         </>
       }
       actions={
-        (logHref || runUrl) && (
-          <>
-            {logHref && (
-              <Button asChild variant="outline" size="xs">
-                <a
-                  href={logHref}
-                  data-testid="reproduce-server-log"
-                  onClick={() =>
-                    track('inference_reproduce_server_log_clicked', { framework, source })
-                  }
-                >
-                  <FileText aria-hidden="true" />
-                  {t.serverLog}
-                </a>
-              </Button>
-            )}
-            {runUrl && (
-              <Button asChild variant="outline" size="xs">
-                <a href={runUrl} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink aria-hidden="true" />
-                  {t.run}
-                </a>
-              </Button>
-            )}
-          </>
-        )
+        <>
+          <CopyAgentInstructionsButton point={point} payload={payload} source={source} />
+          {logHref && (
+            <Button asChild variant="outline" size="xs">
+              <a
+                href={logHref}
+                data-testid="reproduce-server-log"
+                onClick={() =>
+                  track('inference_reproduce_server_log_clicked', { framework, source })
+                }
+              >
+                <FileText aria-hidden="true" />
+                {t.serverLog}
+              </a>
+            </Button>
+          )}
+          {runUrl && (
+            <Button asChild variant="outline" size="xs">
+              <a href={runUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink aria-hidden="true" />
+                {t.run}
+              </a>
+            </Button>
+          )}
+        </>
       }
       tab={tab}
       onTabChange={(value) => {

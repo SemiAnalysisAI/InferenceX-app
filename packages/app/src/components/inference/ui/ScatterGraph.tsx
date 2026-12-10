@@ -2528,8 +2528,6 @@ const ScatterGraph = React.memo(
           <PointDetailsPanel
             details={pointDetails(d, isOverlay)}
             color={pointColor(d, isOverlay)}
-            point={d}
-            source="scatter"
             onClose={close}
             onAction={(action, event) => onAction(action, event, d, isOverlay)}
           />
