@@ -19,7 +19,7 @@ PowerX 测量每颗加速器在运行基准测试时的功耗，并对它周围�
 
 <Callout kind="note">
 
-实测瓦特数只覆盖加速器本身：HGX 系统上是 GPU 板卡，NVL72 上是 GPU 模组，AMD 上是 GPU 封装。NVL72 上窗口通过 Grace 校验时，Grace socket 也是实测值。AMD MI300X、MI325X 和 MI355X 集群还会通过 RAPL 记录 CPU 封装功耗；PowerX 目前尚未读取，因此 AMD 的 CPU 仍为建模值。建模值一概不存储，而是按固定的模型版本从存储的 GPU 样本即时重算，因此模型一旦更新，所有数据点同时变化。
+实测瓦特数只覆盖加速器本身：HGX 系统上是 GPU 板卡，NVL72 上是 GPU 模组，AMD 上是 GPU 封装。NVL72 上窗口通过 Grace 校验时，Grace socket 也是实测值。AMD MI300X、MI325X 和 MI355X 集群还会通过 RAPL 记录 CPU 封装功耗；运行占用整台机箱且 RAPL 读数通过 CPU 校验时，PowerX 以实测值代替 CPU 建模值；RAPL 不覆盖 DRAM，因此 DRAM 仍为建模值。建模值一概不存储，而是按固定的模型版本从存储的 GPU 样本即时重算，因此模型一旦更新，所有数据点同时变化。
 
 </Callout>
 

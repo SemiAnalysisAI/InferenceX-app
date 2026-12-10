@@ -184,6 +184,29 @@ link still opens that view for locked visitors.
 - The footer carries no PowerX-specific note: the former collapsed "How we measure" details
   is gone, and only the shared /infx/inference footer notes remain. The meaning of the GPU /
   IT / Facility tags lives in each pill's `title` (`POWER_BASIS_TAG_TITLES`), not in prose.
+- Points with measured GPU power but no modeled IT or Facility value are named, not dropped
+  silently. Every unavailable reason (`modelSystemPower` returning `unsupported`, including
+  `model-domain`) leaves no modeled watt figure, so there is no honest y position for a hollow
+  marker. Instead the chart notices carry `UnplottedPowerNote`, built by `unplottedModeledPower`
+  in `power-chip-coverage.ts` from the table's rows (same chip, precision, quick-filter,
+  overlay-visibility and GPU Role scope): a count, then one line per reason (the table's
+  All-in Estimate Status labels) naming each chip with its point count; `?unofficialrun=`
+  chips carry their run's legend color. The wording follows what is on the plot:
+  - On the IT or Facility boundary (Boundary: IT or Facility) the points are not drawn at all
+    ("Not drawn: N points …"), and "Show in table" opens the table, whose All-in Estimate
+    Status column gives the reason per row.
+  - Under Boundary: All the points keep their GPU position and only their IT and Facility lines
+    are missing ("No IT (no PUE) or Facility line for N points with measured GPU power but no
+    estimate"). The note does not claim they are drawn, because Optimal Only and axis limits
+    can still hide a GPU point. That table lists GPU rows without the status column, so the note
+    has no table link.
+  - GPU and date comparisons draw no compare lines, so there the note only names points an
+    IT or Facility chart leaves out.
+  - Embeds (`minimalChrome`) hide the Chart/Table toggle, so the note has no table link there
+    either. The Breakdown view draws no scatter and keeps only its own "no system model" note.
+  - The note is presentation only and adds no API selector or field: the views API returns
+    the same rows and reasons as `tableRows[].unavailableReason` for the IT and All in Measured
+    metrics.
 
 ### P0 additions (IT basis, headroom, load swings, labels)
 
@@ -395,8 +418,8 @@ a sweep's points bunched at low interactivity stay readable. Each point gets a
 stacked bar, or a point on a stacked area, of its All in Measured W/GPU split by
 `deploymentBreakdownWatts` (see [system power](./powerx-system-power.md#per-point-breakdown)).
 The plot draws six layers, not twelve parts (`POWER_BANDS` and `powerBandsOf` in
-`utils/power-breakdown.ts`, in stack order): Measured GPU (`gpu`), Measured Grace CPU
-(`measuredCpu`, NVL72 with socket telemetry only), Server parts (`cpu`, `memory`, `nic`,
+`utils/power-breakdown.ts`, in stack order): Measured GPU (`gpu`), Measured CPU
+(`measuredCpu`, NVL72 Grace sockets or x86 RAPL packages with socket telemetry only), Server parts (`cpu`, `memory`, `nic`,
 `nvswitch`, `storage`, `other`), Fans + PSU loss (`fans`, `psuLoss`), Network share (`network`)
 and Facility overhead (`facility`, only when the facility is counted); an empty layer is left
 out. Layers step down in opacity of the hardware color like the Profit Estimator's stacked
