@@ -1,3 +1,5 @@
+import { INTERCHANGEABLE_RELEASE_MODEL } from './models';
+
 export interface BenchmarkCurveInput {
   model?: string;
   hardware: string;
@@ -25,6 +27,17 @@ export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
     agentic ? false : row.disagg,
     agentic ? '' : (row.offload_mode ?? 'off'),
   ]);
+}
+
+/**
+ * The chart line a curve is drawn on: its curve scope, with the model that groups the row's
+ * DB key when that model's point releases are interchangeable (`glm5.2`, `glm5.3`), so those
+ * releases share a line. Any other key keeps a line of its own.
+ */
+export function benchmarkLineScope(row: BenchmarkCurveInput): string {
+  const model =
+    row.model === undefined ? undefined : (INTERCHANGEABLE_RELEASE_MODEL[row.model] ?? row.model);
+  return benchmarkCurveScope({ ...row, model });
 }
 
 export type CurveLineImages = ReadonlyMap<string, string>;
