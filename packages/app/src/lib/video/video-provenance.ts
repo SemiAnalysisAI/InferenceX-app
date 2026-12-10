@@ -12,7 +12,7 @@ import { artifactFiles, type GithubRead } from './video-live-run';
 import type { VideoPublicationSelection } from './video-storage';
 
 const MERGE_WORKFLOW = '.github/workflows/merge-ingest.yml';
-const SELECTION = 'video-publication-selection';
+export const SELECTION = 'video-publication-selection';
 const ROOT = `${GITHUB_API_BASE}/repos/${GITHUB_OWNER}/${GITHUB_REPO}`;
 export const MAX_ARTIFACT_BYTES = 256 * 1024 ** 2;
 

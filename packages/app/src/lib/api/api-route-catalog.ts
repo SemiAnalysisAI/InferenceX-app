@@ -1601,7 +1601,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: '40273971df4fd195e1709409e129a2ecb9ebc285f810a3012fbd3a366c7de974',
+    sourceSha256: 'e47ebbb35e46706932eb4be6e25816fa2f8235f5876fb8968f0ecb491215256e',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
