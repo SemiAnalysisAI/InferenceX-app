@@ -118,4 +118,27 @@ describe('ReproduceDrawer', () => {
     expect(writeText.mock.calls[0]?.[0]).toContain('unofficial run overlay');
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('copies from the point alone when the reproduce record fails to load, and announces a failed copy', async () => {
+    const writeText = mock((_text: string) =>
+      Promise.reject(new DOMException('denied', 'NotAllowedError')),
+    );
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    globalThis.fetch = (() => Promise.reject(new TypeError('network'))) as unknown as typeof fetch;
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ReproduceDrawer point={point} source="scatter" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const button = get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]');
+    await eventually(() => expect(button.disabled).toBe(false));
+    click(button);
+    await eventually(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('# Deploy InferenceX Benchmark Configuration');
+    await eventually(() =>
+      expect(button.querySelector('[aria-live]')?.textContent).toBe('Could not copy to clipboard.'),
+    );
+  });
 });

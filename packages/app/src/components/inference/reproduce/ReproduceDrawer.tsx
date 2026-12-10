@@ -239,7 +239,12 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
       }
       actions={
         <>
-          <CopyAgentInstructionsButton point={point} payload={payload} source={source} />
+          {/* A failed fetch copies from the point alone, as overlays do, rather than waiting forever. */}
+          <CopyAgentInstructionsButton
+            point={point}
+            payload={isError ? null : payload}
+            source={source}
+          />
           {logHref && (
             <Button asChild variant="outline" size="xs">
               <a

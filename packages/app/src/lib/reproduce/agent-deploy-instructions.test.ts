@@ -606,6 +606,12 @@ describe('buildAgentDeployInstructions', () => {
     const trt = { ...point, framework: 'trt' } as InferenceData;
     expect(configKeyMatchesPoint('dsr1-fp8-mi355x-trtllm', trt)).toBe(false);
     expect(configKeyMatchesPoint('dsr1-fp4-mi355x-sglang', point)).toBe(false);
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-dynamo-sglang', point)).toBe(false);
+    const dynamo = { ...point, framework: 'dynamo-sglang' } as InferenceData;
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-dynamo-sglang', dynamo)).toBe(true);
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-sglang', dynamo)).toBe(false);
+    const display = { ...point, model: 'Llama-3.3-70B-Instruct-FP8', hw: 'h200', framework: 'trt' };
+    expect(configKeyMatchesPoint('llama70b-fp8-h200-trt', display as InferenceData)).toBe(true);
   });
 
   it('extracts typed template variables cleanly', () => {

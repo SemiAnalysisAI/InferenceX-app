@@ -314,14 +314,22 @@ const GITHUB_RUN = /github\.com\/(?<repo>[\w.-]+\/[\w.-]+)\/actions\/runs\/(?<id
 const GITHUB_PR = /github\.com\/(?<repo>[\w.-]+\/[\w.-]+)\/pull\/(?<number>\d+)/u;
 
 /**
- * Whether an InferenceX config key names this point: its dash-separated segments must include the
- * point's model, precision, hardware, and framework as whole segments, in any position, since
- * keys can carry extra segments (`dsr1-fp8-mi355x-mori-sglang`).
+ * Whether an InferenceX config key names this point: the point's model, precision, hardware, and
+ * framework must each appear as whole dash-bounded runs of segments, in any position, since keys
+ * can carry extra segments (`dsr1-fp8-mi355x-mori-sglang`) and frameworks can contain dashes
+ * (`dynamo-sglang`). Points carry the model's display name, so its InferenceX keys are tried.
  */
+const FRAMEWORK_PREFIXES = ['dynamo', 'llmd'];
+
 export function configKeyMatchesPoint(key: string, point: InferenceData): boolean {
-  const segments = new Set(key.toLowerCase().split('-'));
-  return [point.model, point.precision, point.hw, point.framework].every(
-    (part) => !part || segments.has(String(part).toLowerCase()),
+  const padded = `-${key.toLowerCase()}-`;
+  const has = (part: string) => padded.includes(`-${part.toLowerCase()}-`);
+  const models = point.model ? [point.model, ...(DISPLAY_MODEL_TO_DB[point.model] ?? [])] : [];
+  return (
+    (models.length === 0 || models.some(has)) &&
+    [point.precision, point.hw, point.framework].every((part) => !part || has(String(part))) &&
+    // A plain `sglang` point is not the `dynamo-sglang` or `llmd-vllm` config.
+    !(point.framework && FRAMEWORK_PREFIXES.some((prefix) => has(`${prefix}-${point.framework}`)))
   );
 }
 

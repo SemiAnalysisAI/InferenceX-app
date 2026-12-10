@@ -25,7 +25,7 @@ const STRINGS = {
   },
 } as const;
 
-const COPIED_RESET_MS = 2000;
+const STATUS_RESET_MS = 2000;
 
 interface CopyAgentInstructionsButtonProps {
   point: InferenceData;
@@ -77,11 +77,11 @@ export function CopyAgentInstructionsButton({
         framework: point.framework,
         overlay: !persisted,
       });
-      if (resetTimer.current) clearTimeout(resetTimer.current);
-      resetTimer.current = setTimeout(() => setStatus('idle'), COPIED_RESET_MS);
     } catch {
       setStatus('failed');
     }
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setStatus('idle'), STATUS_RESET_MS);
   };
 
   return (
@@ -96,7 +96,9 @@ export function CopyAgentInstructionsButton({
       onClick={copy}
     >
       {status === 'copied' ? <Check aria-hidden="true" /> : <Bot aria-hidden="true" />}
-      <span aria-live="polite">{status === 'copied' ? t.copied : t.copy}</span>
+      <span aria-live="polite">
+        {status === 'copied' ? t.copied : status === 'failed' ? t.failed : t.copy}
+      </span>
     </Button>
   );
 }

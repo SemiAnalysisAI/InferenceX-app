@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 
-import { parseEngineLog, parsePythonLiteral, parseSrtctlSweepLog } from './launch-record';
+import {
+  parseEngineLog,
+  parsePythonLiteral,
+  parseSrtctlSweepLog,
+  quoteStateAfter,
+} from './launch-record';
 
 const DISAGG_SWEEP = [
   'Container: /squash/nvcr.io_nvidia_tensorrt-llm_release_1.4.0rc2_sha256_93a3.sqsh',
@@ -130,6 +135,47 @@ describe('parseSrtctlSweepLog', () => {
     expect(launch!.steps[2]!.command).toBe(
       "bash -lc 'bash /infmax-workspace/benchmarks/srt_agentic.sh'",
     );
+  });
+
+  it('does not treat an apostrophe in double quotes or a quote escape as an open command', () => {
+    const launch = parseSrtctlSweepLog(
+      [
+        '2026-12-08 02:13:30 [INFO] Starting agg worker 0 on c001',
+        `2026-12-08 02:13:30 [INFO] Command: vllm serve m --chat-template "it's"`,
+        '2026-12-08 02:13:31 [INFO] Starting decode worker 0 on c002',
+        `2026-12-08 02:13:31 [INFO] Command: bash -lc 'echo it'"'"'s'`,
+        '2026-12-08 02:20:00 [INFO] Starting benchmark',
+        '2026-12-08 02:20:00 [INFO] Command: bash bench.sh',
+      ].join('\n'),
+    );
+    expect(launch?.steps.map((step) => [step.role, step.command])).toEqual([
+      ['agg', `vllm serve m --chat-template "it's"`],
+      ['decode', `bash -lc 'echo it'"'"'s'`],
+      ['benchmark', 'bash bench.sh'],
+    ]);
+  });
+
+  it('ends a never-closed quote at the next srtctl line, so later steps survive', () => {
+    const launch = parseSrtctlSweepLog(
+      [
+        '2026-12-08 02:13:30 [INFO] Starting agg worker 0 on c001',
+        "2026-12-08 02:13:30 [INFO] Command: bash -lc 'set -e",
+        'python3 serve.py',
+        '2026-12-08 02:20:00 [INFO] Starting benchmark',
+        '2026-12-08 02:20:00 [INFO] Command: bash bench.sh',
+      ].join('\n'),
+    );
+    expect(launch?.steps.map((step) => [step.role, step.command])).toEqual([
+      ['agg', "bash -lc 'set -e\npython3 serve.py"],
+      ['benchmark', 'bash bench.sh'],
+    ]);
+  });
+
+  it('tracks shell quoting across lines', () => {
+    expect(quoteStateAfter(`a "it's" b`)).toBe('none');
+    expect(quoteStateAfter("a 'b")).toBe('single');
+    expect(quoteStateAfter("c' d", 'single')).toBe('none');
+    expect(quoteStateAfter(String.raw`a \' b`)).toBe('none');
   });
 
   it('returns null for logs without a recorded worker command', () => {
