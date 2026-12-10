@@ -549,11 +549,13 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
         'Measured facility power per allocated accelerator: the InferenceX power model carries measured ' +
         'GPU power to IT power for the run’s workload state and scale-out, then multiplies once by an ' +
         `assumed PUE (${AIR_COOLED_SYSTEM_PUE} air-cooled, ${LIQUID_COOLED_RACK_PUE} liquid-cooled). ` +
-        'Supports eight-GPU HGX/OAM chassis and GB200/GB300 NVL72, where measured Grace-socket power ' +
-        'is a second input and every compute tray takes an equal share of a modeled rack.',
+        'Supports eight-GPU HGX/OAM chassis and GB200/GB300 NVL72, where every compute tray takes an ' +
+        'equal share of a modeled rack. Validated CPU socket power is a second input: Grace sockets on ' +
+        'NVL72, RAPL CPU packages on a fully allocated x86 chassis.',
       zh:
         `每个已分配加速器的实测数据中心功耗：InferenceX 功耗模型根据该次运行的工作负载状态和 scale-out 设置，将 GPU 实测功耗换算为 IT 功耗，再乘以一次假定 PUE（风冷 ${AIR_COOLED_SYSTEM_PUE}，液冷 ${LIQUID_COOLED_RACK_PUE}）。` +
-        '支持八卡 HGX/OAM 机箱和 GB200/GB300 NVL72；NVL72 另以 Grace socket 实测功耗为输入，每个计算 tray 平均分摊建模机架的功耗。',
+        '支持八卡 HGX/OAM 机箱和 GB200/GB300 NVL72，NVL72 的每个计算 tray 平均分摊建模机架的功耗。' +
+        '通过验证的 CPU 实测功耗作为第二个输入：NVL72 为 Grace socket，完整分配的 x86 机箱为 RAPL 测得的 CPU 封装功耗。',
     },
     formula: {
       en: 'W/GPU = measured IT power (W) × PUE ÷ allocated GPUs',
