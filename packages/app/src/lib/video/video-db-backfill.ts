@@ -78,6 +78,12 @@ function receiptColumns(approval: JsonText) {
   );
 }
 
+async function catalogOf(runId: string) {
+  const catalog = await runArtifacts(runId, await firstArtifactPage(runId));
+  if (!catalog) throw new Error(`Cannot list the CI artifacts of run ${runId}`);
+  return catalog;
+}
+
 async function mergeSelections(runId: string, mergeRunId: string) {
   const signal = AbortSignal.timeout(300_000);
   const listing = await inferenceXGithub(
@@ -88,8 +94,7 @@ async function mergeSelections(runId: string, mergeRunId: string) {
   const { artifacts }: { artifacts: CIArtifact[] } = await listing.json();
   if (artifacts.length === 100)
     throw new Error(`Merge run ${mergeRunId} fills a listing page of selections; more may follow`);
-  const catalog = await runArtifacts(runId, await firstArtifactPage(runId));
-  if (!catalog) throw new Error(`Cannot list the CI artifacts of run ${runId}`);
+  const catalog = await catalogOf(runId);
   const selections = new Map<string, SelectedArtifact[]>();
   for (const { id } of artifacts.toSorted((a, b) => a.id - b.id)) {
     const selection = await mergeSelection(
@@ -105,22 +110,33 @@ async function mergeSelections(runId: string, mergeRunId: string) {
   return selections;
 }
 
+const namesArtifact = (
+  selected: SelectedArtifact[],
+  artifactId: number,
+  digests: { manifestSha256: string; sha256sumsSha256: string | null },
+) =>
+  selected.some(
+    ({ artifact, manifestSha256, sha256sumsSha256 }) =>
+      artifact.id === artifactId &&
+      manifestSha256 === digests.manifestSha256 &&
+      sha256sumsSha256 === digests.sha256sumsSha256,
+  );
+
 function findSelection(
   selections: Map<string, SelectedArtifact[]>,
   id: string,
   artifactId: number,
   digests: Pick<SelectedArtifact, 'manifestSha256' | 'sha256sumsSha256'>,
 ) {
-  const match = [...selections].find(([, selected]) =>
-    selected.some(
-      ({ artifact, manifestSha256, sha256sumsSha256 }) =>
-        artifact.id === artifactId &&
-        manifestSha256 === digests.manifestSha256 &&
-        sha256sumsSha256 === digests.sha256sumsSha256,
-    ),
-  );
-  if (!match) throw new Error(`${id}: no merge selection names it with its receipt digests`);
-  return match[0];
+  const candidates = [...selections]
+    .filter(([, selected]) => namesArtifact(selected, artifactId, digests))
+    .map(([selectionId]) => selectionId);
+  if (candidates.length === 0)
+    throw new Error(`${id}: no merge selection names it with its receipt digests`);
+  // A rerun merge run uploads one selection per attempt, and nothing stored says which dispatched.
+  if (candidates.length > 1)
+    throw new Error(`${id}: selections ${candidates.join(', ')} all name it with its digests`);
+  return candidates[0];
 }
 
 export async function backfillVideoPublications(sql: Sql, { write }: { write: boolean }) {
@@ -197,7 +213,12 @@ function historyWithoutPublishedAt(history: unknown) {
   return rest;
 }
 
-async function artifactMismatches(sql: Sql, entry: BlobEntry, row: StoredVideoArtifact) {
+async function artifactMismatches(
+  sql: Sql,
+  entry: BlobEntry,
+  row: StoredVideoArtifact,
+  selectionOf: (row: StoredVideoArtifact) => Promise<SelectedArtifact[] | null>,
+) {
   const [blob, stored] = await Promise.all([
     blobDocuments(entry),
     storedVideoDocuments(sql, row.sourceRunId, row.artifactId),
@@ -209,6 +230,13 @@ async function artifactMismatches(sql: Sql, entry: BlobEntry, row: StoredVideoAr
       found.push(
         `${column} is ${String(row[column])}, the receipt says ${String(receipt[column])}`,
       );
+  if (
+    row.selectionArtifactId !== null &&
+    !namesArtifact((await selectionOf(row)) ?? [], row.artifactId, row)
+  )
+    found.push(
+      `selection ${row.selectionArtifactId} of merge run ${row.mergeRunId} does not name it with its digests`,
+    );
   for (const kind of ['index', 'approval', 'quality'] as const) {
     const [expected, actual] = [blob[kind], stored[kind]];
     if (expected === actual) continue;
@@ -231,12 +259,29 @@ async function artifactMismatches(sql: Sql, entry: BlobEntry, row: StoredVideoAr
 export async function videoParityMismatches(sql: Sql, runId?: string) {
   const stored = await storedVideoArtifacts(sql, runId);
   const rows = new Map(stored.map((row) => [`${row.sourceRunId}.${row.artifactId}`, row]));
+  const selections = new Map<string, SelectedArtifact[] | null>();
+  const selectionOf = async (row: StoredVideoArtifact) => {
+    const key = `${row.sourceRunId} ${row.mergeRunId} ${row.selectionArtifactId}`;
+    if (!selections.has(key)) {
+      const selection = await mergeSelection(
+        row.mergeRunId,
+        row.selectionArtifactId!,
+        row.sourceRunId,
+        await catalogOf(row.sourceRunId),
+        inferenceXGithub,
+        AbortSignal.timeout(300_000),
+      );
+      selections.set(key, selection?.artifacts ?? null);
+    }
+    return selections.get(key)!;
+  };
+  const entries = await approvedEntries(runId);
   const mismatches: string[] = [];
-  for (const entry of await approvedEntries(runId)) {
+  for (const entry of entries) {
     const row = rows.get(entry.id);
     rows.delete(entry.id);
     const found = row
-      ? await artifactMismatches(sql, entry, row)
+      ? await artifactMismatches(sql, entry, row, selectionOf)
       : ['approved in Blob, missing in Postgres'];
     mismatches.push(...found.map((line) => `${entry.id}: ${line}`));
   }

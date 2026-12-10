@@ -74,7 +74,6 @@ const manifest = (saved: StoredArtifact) =>
   new Map(saved.sources[0].checksums).get('manifest.json')!;
 const SUMS = 'e'.repeat(64);
 const SELECTION_ID = '71';
-const EARLIER_SELECTION_ID = '70';
 const SELECTED_AT = '2026-11-01T00:00:00.000Z';
 const SPACED_QUALITY = '{"version": 1, "pairs": []}';
 const selectionOf = (saved: StoredArtifact, sha256sumsSha256: string) => ({
@@ -134,7 +133,7 @@ const ingested = (saved: StoredArtifact) => ({
   artifactName: saved.artifact.name,
   mergeRunId: '9',
   receiptVersion: 2 as const,
-  selectionArtifactId: '60',
+  selectionArtifactId: SELECTION_ID,
   manifestSha256: manifest(saved),
   sha256sumsSha256: SUMS,
   ...indexColumns(saved, SELECTED_AT),
@@ -214,7 +213,7 @@ describe('VideoGenX backfill', () => {
       {
         run: '103',
         receipt_version: 2,
-        selection: '60',
+        selection: SELECTION_ID,
         no_sums: false,
         published: SELECTED_AT,
       },
@@ -247,26 +246,34 @@ describe('VideoGenX backfill', () => {
       `${id(v1)}: quality document differs as text only`,
       `${id(v1)}: media URLs differ from the index assets`,
       `${id(v2)}: manifestSha256 is ${'0'.repeat(64)}, the receipt says ${manifest(v2)}`,
+      `${id(v2)}: selection ${SELECTION_ID} of merge run 9 does not name it with its digests`,
       `${id(v2)}: index document differs`,
       `${id(v2)}: history differs from the Blob History entry`,
       `${id(live)}: approved in Blob, missing in Postgres`,
       `105.${live.artifact.id}: in Postgres, not approved in Blob`,
     ]);
-    expect(await videoParityMismatches(sql, v2.runId)).toHaveLength(3);
+    expect(await videoParityMismatches(sql, v2.runId)).toHaveLength(4);
   });
 
-  it('takes the earliest of the identical selections a rerun merge run uploaded', async () => {
+  it('verify reports a stored selection that does not name the row', async () => {
+    const { v2 } = publish();
+    await backfillVideoPublications(sql, { write: true });
+    await db.exec(
+      'UPDATE vgx_artifacts SET selection_artifact_id = 9999 WHERE source_run_id = 102',
+    );
+    expect(await videoParityMismatches(sql)).toEqual([
+      `${id(v2)}: selection 9999 of merge run 9 does not name it with its digests`,
+    ]);
+  });
+
+  it('refuses an artifact that two selections of a rerun merge run both name', async () => {
     const { v2, live } = publish();
     mocked(mergeSelection).mockImplementation((_merge, _selection, runId) =>
       Promise.resolve(selectionOf(runId === v2.runId ? v2 : live, SUMS)),
     );
-    await backfillVideoPublications(sql, { write: true });
-    const stored = await rows();
-    expect(stored.map((row) => row.selection)).toEqual([
-      null,
-      EARLIER_SELECTION_ID,
-      EARLIER_SELECTION_ID,
-    ]);
+    await expect(backfillVideoPublications(sql, { write: false })).rejects.toThrow(
+      `${id(v2)}: selections 70, 71 all name it with its digests`,
+    );
   });
 
   it('refuses a merge run whose selections fill a listing page', async () => {
