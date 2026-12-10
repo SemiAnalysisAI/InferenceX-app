@@ -16,6 +16,20 @@ const logs = (overrides: Partial<ReproduceLogs>): ReproduceLogs => ({
   ...overrides,
 });
 
+const imageLaunch = (container: string) =>
+  logs({
+    launch_file: 'sweep_1.log',
+    launch: {
+      container,
+      srtctl_version: null,
+      recipe: null,
+      resources: { nodes: null, cpu: null, gpus: null },
+      steps: [],
+    },
+  });
+const scriptOf = (command: ReturnType<typeof buildLaunchCommand>) =>
+  command.kind === 'recorded' ? command.script : '';
+
 describe('buildLaunchCommand', () => {
   it('renders recorded srtctl steps as a runnable script with one env assignment per line', () => {
     const command = buildLaunchCommand(
@@ -96,6 +110,15 @@ describe('buildLaunchCommand', () => {
     );
     expect(command.kind === 'recorded' && command.script).toContain(
       "# (the log does not record this process's command)",
+    );
+  });
+
+  it('shows the pullable image in place of a runner-local image file', () => {
+    expect(scriptOf(buildLaunchCommand(imageLaunch('/shared/img.sqsh'), 'org/img:v1'))).toBe(
+      '# Container: org/img:v1',
+    );
+    expect(scriptOf(buildLaunchCommand(imageLaunch('org/img:v2'), 'org/img:v1'))).toBe(
+      '# Container: org/img:v2',
     );
   });
 

@@ -8,6 +8,15 @@ export type LaunchCommand =
 
 const ENV_ASSIGNMENT = /\s+(?=[A-Za-z_]\w*=)/u;
 
+/**
+ * True for an image file a runner imported for pyxis (e.g. a `.sqsh` on its shared
+ * filesystem). Such paths exist only on InferenceX's clusters, so show the pullable
+ * image reference instead.
+ */
+export function isRunnerLocalImage(image: string): boolean {
+  return image.startsWith('/') || /\.(?:sqsh|squashfs)$/u.test(image);
+}
+
 function stepHeading(step: LaunchStep): string {
   const name =
     step.kind === 'worker'
@@ -33,12 +42,18 @@ function stepLines(step: LaunchStep): string[] {
  * log and other engines do not, so those are shown as JSON rather than rebuilt into
  * a command line the run never executed.
  */
-export function buildLaunchCommand(logs: ReproduceLogs | null): LaunchCommand {
+export function buildLaunchCommand(
+  logs: ReproduceLogs | null,
+  /** The point's pullable image, shown in place of a runner-local image file. */
+  image: string | null = null,
+): LaunchCommand {
   if (!logs) return { kind: 'unavailable', reason: 'no-logs' };
   if (logs.launch && logs.launch_file) {
     const { launch } = logs;
+    const container =
+      launch.container && isRunnerLocalImage(launch.container) ? image : launch.container;
     const header = [
-      launch.container && `# Container: ${launch.container}`,
+      container && `# Container: ${container}`,
       launch.srtctl_version && `# srtctl ${launch.srtctl_version}`,
       launch.recipe && `# Recipe: ${launch.recipe}`,
     ].filter(Boolean);
