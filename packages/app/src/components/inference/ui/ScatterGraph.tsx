@@ -4276,7 +4276,8 @@ const ScatterGraph = React.memo(
           emptyReason === 'selection'
             ? isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
               ? legendT.noRoleEnergyDataHint
-              : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY
+              : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+                  selectedScenario !== Scenario.AgenticTraces
                 ? legendT.noActiveTokenDataHint
                 : isAllInMeasuredConfigKey(selectedYAxisMetric)
                   ? ALL_IN_MEASURED_EMPTY[locale]

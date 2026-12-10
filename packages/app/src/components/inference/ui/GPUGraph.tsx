@@ -332,7 +332,8 @@ const GPUGraph = React.memo(
     );
     const noDataHint = isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
       ? legendT.noRoleEnergyDataHint
-      : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY
+      : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+          selectedScenario !== Scenario.AgenticTraces
         ? legendT.noActiveTokenDataHint
         : isMeasuredEnergyConfigKey(selectedYAxisMetric)
           ? legendT.noMeasuredDataHint
