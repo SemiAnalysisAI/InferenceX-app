@@ -1681,7 +1681,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/reference-quality.ts',
-    sourceSha256: 'd88136306c911dfb57a5005e3b93e7cbad5ad5e0915126d69d46370cf5ef9639',
+    sourceSha256: '7e9ae672c0c3749b61363ee0c00f50685890c9aa308401af1434ac73f86aee41',
     reviewArea: {
       en: 'Per-clip reference identity bound to the public reference descriptor (H3 fairness or Wan2.2 reference block, and the hardware a per-generation descriptor covers), Video Quality SHA256SUMS and descriptor seals, decoded all-frame PSNR, exact equality, missing, incompatible, unscored and unreadable states, and safe public diagnostics.',
       zh: '绑定公开参考描述文件（H3 的 fairness 或 Wan2.2 的 reference 块，以及按 GPU 代际区分的描述文件所覆盖的硬件）的逐条视频参考身份、Video Quality 产物的 SHA256SUMS 与描述文件封印、解码全帧 PSNR、完全一致、缺失、不兼容、未评分与无法读取状态，以及安全的公开诊断字段。',

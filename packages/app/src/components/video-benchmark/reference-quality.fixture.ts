@@ -1,4 +1,4 @@
-import { at, type Json } from './bundle';
+import { at, rows, type Json } from './bundle';
 import { servingFixture } from './serving.fixture';
 import type { StoredArtifact } from './stored';
 
@@ -152,6 +152,7 @@ export function wan22QualityFixture(
       if (fairness) plan.fairness = structuredClone(fairness);
       plan.model_id = model;
       plan.plan_id = planId;
+      for (const item of rows(plan.cases)) Object.assign(item as object, { requires_sound: false });
     }
   const release = {
     repository: 'SemiAnalysisAI/InferenceX',
@@ -171,6 +172,7 @@ export function wan22QualityFixture(
     reference,
   });
   // Wan2.2 clips are silent, so the scorer marks the audio presence check not_applicable.
+  for (const item of descriptor.cases) Object.assign(item, { requires_sound: false });
   for (const pair of f.attachment.pairs)
     pair.comparison.checks.push({ name: 'pair.audio.presence', status: 'not_applicable' });
   f.attachment.references = { descriptor: name, descriptor_sha256: '1'.repeat(64), release };

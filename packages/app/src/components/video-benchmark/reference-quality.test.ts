@@ -139,6 +139,22 @@ describe('sealed per-clip reference pairs', () => {
       expect(verify).toThrow('reference implementation/schedule');
     },
   );
+  it('clears not_applicable only on the audio presence check of a case without sound', () => {
+    const wan22 = wan22QualityFixture();
+    wan22.attachment.pairs[0].comparison.checks.push({
+      name: 'pair.video.width',
+      status: 'not_applicable',
+    });
+    const h3 = referenceQualityFixture();
+    h3.attachment.pairs[0].comparison.checks.push({
+      name: 'pair.audio.presence',
+      status: 'not_applicable',
+    });
+    for (const f of [wan22, h3])
+      expect(() => verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64))).toThrow(
+        'full-stream compatibility checks',
+      );
+  });
   it('represents exact decoded equality explicitly and rejects incomplete/nonfinite scores', () => {
     const f = referenceQualityFixture();
     const metrics = f.attachment.pairs[0].comparison.metrics;

@@ -83,7 +83,6 @@ const PUBLIC_CHECKS = new Set([
   'pair.audio.sample_count',
   'pair.full_stream_alignment',
 ]);
-const CLEAR_CHECKS = new Set(['passed', 'not_applicable']);
 const publicScalar = (item: Json) => (typeof item === 'boolean' ? item : number(item));
 function publicCheck(check: Json): Json {
   const name = text(at(check, 'name')),
@@ -99,7 +98,7 @@ function publicCheck(check: Json): Json {
       : publicScalar(value);
   return {
     name: PUBLIC_CHECKS.has(name) ? name : 'pair.unspecified',
-    status: CLEAR_CHECKS.has(status) || status === 'failed' ? status : 'unknown',
+    status: ['passed', 'failed', 'not_applicable'].includes(status) ? status : 'unknown',
     observed,
   };
 }
@@ -161,6 +160,7 @@ function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
 function pairedMediaMetrics(
   comparison: Json,
   expectedFrames: Json,
+  silent: boolean,
 ): Pick<
   ClipQuality,
   | 'status'
@@ -197,13 +197,15 @@ function pairedMediaMetrics(
         at(metrics, 'video_sample_coverage_fraction') === 1,
       'complete frame coverage',
     );
-    // The scorer marks a check not_applicable when neither clip has the stream, as for silent Wan2.2.
+    // The scorer marks audio presence not_applicable when neither clip has audio, as for Wan2.2.
     requireEvidence(
-      checks.every((check) => CLEAR_CHECKS.has(text(at(check, 'status')))) &&
-        checks.some(
-          (check) =>
-            at(check, 'name') === 'pair.full_stream_alignment' && at(check, 'status') === 'passed',
-        ),
+      checks.every(
+        (check) =>
+          at(check, 'status') === 'passed' ||
+          (silent &&
+            at(check, 'name') === 'pair.audio.presence' &&
+            at(check, 'status') === 'not_applicable'),
+      ) && checks.some((check) => at(check, 'name') === 'pair.full_stream_alignment'),
       'full-stream compatibility checks',
     );
     requireEvidence(
@@ -459,7 +461,11 @@ export function verifiedQuality(
           sha256: text(at(scorer, 'sha256')),
           method: 'decoded-rgb24-all-frames',
         },
-        ...pairedMediaMetrics(at(pair, 'comparison'), at(plan, 'generation', 'frame_count')),
+        ...pairedMediaMetrics(
+          at(pair, 'comparison'),
+          at(plan, 'generation', 'frame_count'),
+          at(reference, 'requires_sound') === false,
+        ),
       };
     });
   const unscored = rows(at(attachment, 'unscored'))
