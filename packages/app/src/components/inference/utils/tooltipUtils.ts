@@ -505,6 +505,7 @@ const ACTIVE_TOKEN_STRINGS = {
     unit: 'J/active token',
     perToken: 'Per token',
     total: 'total = prompt + output',
+    totalUncached: 'total = uncached suffix + output (theoretical hit rate)',
     active: (share: string, source: CachedShareSource) =>
       `active = uncached prompt + output, ${share} of prompt cached (${source === 'measured' ? 'Measured: engine hit rate' : 'Assumed: theoretical hit rate'})`,
   },
@@ -512,6 +513,7 @@ const ACTIVE_TOKEN_STRINGS = {
     unit: 'J/未缓存 token',
     perToken: '每 token',
     total: '总 token = 提示词 + 输出',
+    totalUncached: '总 token = 未缓存 suffix + 输出（理论命中率）',
     active: (share: string, source: CachedShareSource) =>
       `未缓存 token = 未命中缓存的提示词 + 输出，提示词缓存占比 ${share}（${source === 'measured' ? '实测：引擎命中率' : '假设：理论命中率'}）`,
   },
@@ -560,8 +562,11 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
     ]) +
     (activeNote
       ? factsLineHTML(active.perToken, [
-          // The uncached token basis rescales J/total away from prompt + output; name it only before.
-          d.joules_per_total_token === d.active_token_energy?.joulesPerTotalToken && active.total,
+          // The uncached token basis rescales J/total to uncached suffix + output at the theoretical rate.
+          isRate(d.joules_per_total_token) &&
+            (d.joules_per_total_token === d.active_token_energy?.joulesPerTotalToken
+              ? active.total
+              : active.totalUncached),
           escapeHtml(activeNote),
         ])
       : '') +

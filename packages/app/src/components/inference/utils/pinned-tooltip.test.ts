@@ -367,11 +367,13 @@ describe('reader-facing fields', () => {
     );
   });
 
-  it('drops the prompt + output denominator once the uncached token basis rescales J/total', () => {
+  it('names the uncached denominator once the uncached token basis rescales J/total', () => {
     const rescaled = point({ ...full, tput_per_gpu: 1000, input_tput_per_gpu: 990 });
     expect(applyUncachedTokenBasis(rescaled as AggDataEntry)).toBe(true);
     const content = pointDetailsText(buildPointDetails(config({ data: rescaled })));
-    expect(content).toContain('active = uncached prompt + output, 98.4% of prompt cached');
+    expect(content).toContain(
+      'total = uncached suffix + output (theoretical hit rate) · active = uncached prompt + output, 98.4% of prompt cached',
+    );
     expect(content).not.toContain('total = prompt + output');
   });
 
