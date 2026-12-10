@@ -15,7 +15,7 @@ import { referenceQualityFixture } from '@/components/video-benchmark/reference-
 import { APP_THEMES } from '@/lib/themes/themes';
 import { servingArtifact } from '../support/video-artifacts';
 import { mountWithProviders } from '../support/test-utils';
-import { readOnlyVideoRequests, resultHistory } from '../support/video-results';
+import { pickCompare, readOnlyVideoRequests, resultHistory } from '../support/video-results';
 
 function assertResultsFit() {
   cy.document().should((document) => {
@@ -104,13 +104,13 @@ const gpusOf = (node: Element) =>
 /** The Compare row's second select: what the playing config is compared with. */
 const against = () => cy.get('[data-testid="video-results-against"]');
 /** Picks the baseline whose label matches, as a reader picks it by name. */
-const pickAgainst = (label: RegExp) =>
-  against().then(($select) => {
-    const option = [...($select[0] as HTMLSelectElement).options].find((item) =>
-      label.test(item.text),
-    );
-    cy.wrap($select).select(option!.value);
-  });
+const pickAgainst = (label: RegExp) => {
+  against().click();
+  cy.get('[data-select-option]')
+    .filter((_, item) => label.test(item.textContent ?? ''))
+    .first()
+    .click();
+};
 const stagePill = (side: 'a' | 'b') =>
   cy.get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 /** The stage and its transport sit fully inside the viewport. */
@@ -395,9 +395,12 @@ describe('VideoGenX Results', () => {
     searchParam('r_clip').should('match', /^34342452354:/u);
 
     // The playing deployment is never offered as its own baseline.
-    searchParam('r_clip').then((clip) =>
-      against().find(`option[value="${clip}"]`).should('not.exist'),
-    );
+    searchParam('r_clip').then((clip) => {
+      against().click();
+      cy.get(`[data-select-option][data-value="${clip}"]`).should('not.exist');
+      cy.get('[data-select-option]').should('have.length.greaterThan', 0);
+      against().click();
+    });
     pickAgainst(/^B200 .*unofficial run$/u);
     stagePill('b').should('contain', 'B200').and('contain', 'Unofficial run');
     points('[data-clip-role="baseline"]').should('have.attr', 'data-overlay', 'true');
@@ -413,7 +416,6 @@ describe('VideoGenX Results', () => {
     searchParam('r_clip').should('match', new RegExp(`^${namedRun}:`, 'u'));
     // The new subject was the baseline, so it returns to its default: the official lead on its GPU.
     against()
-      .find('option:selected')
       .invoke('text')
       .should('match', /^B200 .* official$/u);
     stagePill('b').should('contain', 'B200').and('not.contain', 'Unofficial run');
@@ -484,7 +486,7 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="video-results-quality-show-me"]')
       .scrollIntoView()
       .click({ scrollBehavior: false });
-    against().should('have.value', 'reference');
+    against().should('have.attr', 'data-value', 'reference');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
     searchParam('r_clip').should('match', new RegExp(`^${run}:[^-]+$`, 'u'));
     stageInView();
@@ -495,7 +497,7 @@ describe('VideoGenX Results', () => {
       .scrollIntoView()
       .click({ scrollBehavior: false });
     searchParam('r_clip').should('match', new RegExp(`^${run}:.+-fbc$`, 'u'));
-    against().should('have.value', 'twin');
+    against().should('have.attr', 'data-value', 'twin');
     stagePill('a').should('contain', 'FirstBlockCache');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
     // The lossy cell's own read restores the prompt row above the stage; the stage stays in view.
@@ -697,7 +699,7 @@ describe('VideoGenX Results', () => {
       );
     // The unofficial run plays against the reference; only its other deployment is labelled, once.
     playing().should('have.attr', 'data-overlay', 'true');
-    against().select('reference');
+    pickCompare('video-results-against', 'reference');
     labelled().should('deep.equal', ['b200:true']);
     cy.get('[data-testid="video-results-chart"]').should(($chart) => {
       const labels = [

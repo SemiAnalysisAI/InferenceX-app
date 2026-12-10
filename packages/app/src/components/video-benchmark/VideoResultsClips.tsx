@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { Button } from '@/components/ui/button';
 import { InfoHelp } from '@/components/ui/option-info';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MOBILE_VIEWPORT_QUERY, useIsCoarsePointer } from '@/hooks/useMediaQuery';
@@ -707,6 +708,39 @@ export default function VideoResultsClips({
     a: point ? configLabel(point) : '',
     b: other ? configLabel(other) : b.label,
   };
+  const viewModes = (
+    <div className="flex shrink-0 items-center gap-1.5 max-[343px]:gap-1">
+      <SegmentedToggle
+        role="group"
+        ariaLabel={s.view}
+        value={stage.view}
+        size="sm"
+        // Four modes and the help button fit the card from a 320 px screen up.
+        buttonClassName="max-[400px]:px-1 max-[374px]:text-xs max-[343px]:px-0.5 max-[343px]:tracking-tight"
+        options={STAGE_VIEWS.map((mode) => ({
+          value: mode,
+          label: s.views[mode],
+          title: viewHelp[mode],
+          testId: `video-results-view-${mode}`,
+        }))}
+        onValueChange={(view) => {
+          track('video_results_clips_view', { view });
+          writeStage({ ...parseStage(location.search), view });
+        }}
+      />
+      <InfoHelp
+        label={s.label}
+        value="clip-metrics"
+        triggerTestId="video-results-metrics-help"
+        // Clear of the view switcher beside it.
+        triggerClassName="[--hit-x:4px]"
+      >
+        {/* Hover titles never show on touch, so the shown view's gestures lead the help. */}
+        {touch && <p>{viewHelp[stage.view]}</p>}
+        <p>{s.metricsHelp(touch)}</p>
+      </InfoHelp>
+    </div>
+  );
   const fit = { maxWidth: stage.view === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay };
   return (
     <section
@@ -752,42 +786,7 @@ export default function VideoResultsClips({
               writeStage({ ...parseStage(location.search), prompt: promptKey(item) });
             }}
           >
-            <div className="flex shrink-0 items-center gap-1.5 max-[343px]:gap-1">
-              <SegmentedToggle
-                role="group"
-                ariaLabel={s.view}
-                value={stage.view}
-                size="sm"
-                // Four modes and the help button fit the card from a 320 px screen up.
-                buttonClassName="max-[400px]:px-1 max-[374px]:text-xs max-[343px]:px-0.5 max-[343px]:tracking-tight"
-                options={STAGE_VIEWS.map((mode) => ({
-                  value: mode,
-                  label: s.views[mode],
-                  title: viewHelp[mode],
-                  testId: `video-results-view-${mode}`,
-                }))}
-                onValueChange={(view) => {
-                  track('video_results_clips_view', { view });
-                  writeStage({ ...parseStage(location.search), view });
-                }}
-              />
-              <InfoHelp
-                label={s.label}
-                value="clip-metrics"
-                triggerTestId="video-results-metrics-help"
-                // Clear of the view switcher beside it.
-                triggerClassName="[--hit-x:4px]"
-              >
-                {/* Hover titles never show on touch, so the shown view's gestures lead the help. */}
-                {touch && <p>{viewHelp[stage.view]}</p>}
-                <p>{s.metricsHelp(touch)}</p>
-              </InfoHelp>
-            </div>
-            <div
-              ref={setInspectSlot}
-              data-testid="video-results-inspect-slot"
-              className="flex basis-full flex-col gap-3 empty:hidden md:hidden"
-            />
+            {!phone && viewModes}
           </PromptRow>
           <div className={LEAD_BLOCK} data-testid="video-results-lead">
             {titleRow}
@@ -797,9 +796,7 @@ export default function VideoResultsClips({
               style={fit}
               data-testid="video-results-compare"
             >
-              <SegmentedToggle
-                variant="select"
-                className="max-md:flex-1"
+              <ConfigSelect
                 ariaLabel={s.playingConfig}
                 testId="video-results-config"
                 value={playing ?? ''}
@@ -816,9 +813,7 @@ export default function VideoResultsClips({
               />
               <span className="shrink-0 text-sm text-muted-foreground">{s.compare}</span>
               {next.option && (
-                <SegmentedToggle
-                  variant="select"
-                  className="max-md:flex-1"
+                <ConfigSelect
                   ariaLabel={s.pairing}
                   testId="video-results-against"
                   value={next.option.value}
@@ -841,6 +836,8 @@ export default function VideoResultsClips({
                 />
               )}
             </div>
+            {/* A phone shows the view modes on the stage's card, right above the picture. */}
+            {phone && viewModes}
             <div
               className="motion-stale"
               data-stale={stale || undefined}
@@ -877,6 +874,11 @@ export default function VideoResultsClips({
                 inspectSlot={inspectSlot}
               />
             </div>
+            <div
+              ref={setInspectSlot}
+              data-testid="video-results-inspect-slot"
+              className="flex flex-col gap-3 empty:hidden md:hidden"
+            />
             {groups.length > 1 && (
               <PromptStrip
                 groups={groups}
@@ -1001,6 +1003,39 @@ export default function VideoResultsClips({
         )
       )}
     </section>
+  );
+}
+
+/** A Compare-row picker: the page's dropdown, as the Model and Engine pickers draw it. */
+function ConfigSelect({
+  ariaLabel,
+  testId,
+  value,
+  options,
+  onValueChange,
+}: {
+  ariaLabel: string;
+  testId: string;
+  value: string;
+  options: SearchableSelectOption[];
+  onValueChange: (value: string) => void;
+}) {
+  return (
+    // As wide on every pick, so the row never shifts; on a phone the two share the row.
+    <div className="min-w-0 max-md:flex-1 md:w-64">
+      <SearchableSelect
+        triggerTestId={testId}
+        // Names the side and its pick, as a native select did.
+        triggerAriaLabel={`${ariaLabel}: ${options.find((option) => option.value === value)?.label ?? ''}`}
+        size="sm"
+        searchable={false}
+        // A phone trigger is half the row; the list keeps each pick on one line.
+        contentClassName="min-w-48"
+        value={value}
+        groups={[{ label: '', options }]}
+        onValueChange={onValueChange}
+      />
+    </div>
   );
 }
 
