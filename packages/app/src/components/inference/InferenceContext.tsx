@@ -789,11 +789,8 @@ export function InferenceProvider({
   );
 
   // Only AgentX points declare their offload pools, so the by-use basis applies there alone.
-  // It is hidden behind the feature gate; locked viewers always see provisioned prices.
   const memoryBasis: MemoryBasis =
-    featureGateUnlocked && effectiveScenario === Scenario.AgenticTraces
-      ? requestedMemoryBasis
-      : 'provisioned';
+    effectiveScenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
   const {
     graphs,
     selectionPoints,
