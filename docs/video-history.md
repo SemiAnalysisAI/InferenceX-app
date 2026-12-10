@@ -11,6 +11,7 @@
 
 - Each merge publication is written twice: `h3-media` to Blob and `ingest-video` to the VideoGenX Postgres database, where all selected artifacts commit in one transaction or none do. The site reads Blob unless `VIDEOGENX_SOURCE=database`.
 - An artifact already in Postgres under a different approval fails the whole publication; a rerun adds only a missing quality attachment.
+- Publications approved before `ingest-video` existed, or that it failed to write, are copied from Blob with `bun run admin:db:backfill:videogenx`: read-only by default, `-- --yes` inserts, and `-- verify [--run RUN]` exits 1 on any difference between Blob and Postgres that a reader could see: the order of rows inside one live publication counts only where two of them hold the same cell. A publication can no longer be copied once its selection artifact or a selected bundle expires.
 - `unstable_cache` keys include the compiled callback, so the page render and the HTTP route keep separate entries. The `video` tag purge clears both; purge by hand with `POST /api/v1/invalidate?scope=video`.
 - An incomplete History read is never cached and must surface as a retryable failure, not an empty chart.
 - After a `VIDEO_HISTORY_PROJECTION` bump, Warm After Deploy backfills the snapshot. Two racing writers can drop a record, which heals at the next publication or backfill.
@@ -18,7 +19,7 @@
 ## Evidence boundaries
 
 - Execution time is `ci.started_at`, never publication time. The benchmark checkout is `git_commit`, which can differ from `ci.head_sha`.
-- Postgres `published_at` is the selection artifact's creation time, not the commit time, so publications order as dispatched whichever job commits first.
+- Postgres `published_at` is the selection artifact's creation time, not the commit time, so publications order as dispatched whichever job commits first. A backfilled row carries the Blob index upload time instead.
 - An allocated GPU count needs Slurm `AllocTRES` or the AMD allocation binding; a native `expected_gpu_count` only describes telemetry coverage.
 - Latency and throughput span submission to downloaded media; energy spans the generation window on participating boards.
 - Renditions and posters are presentation only: metrics, PSNR and the media link read the sealed original.
