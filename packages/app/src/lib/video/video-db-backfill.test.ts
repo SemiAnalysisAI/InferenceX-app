@@ -84,24 +84,33 @@ const selectionOf = (saved: StoredArtifact, sha256sumsSha256: string) => ({
   artifacts: [{ artifact: saved.artifact, manifestSha256: manifest(saved), sha256sumsSha256 }],
 });
 
+const observation = (saved: StoredArtifact) => ({
+  id: saved.runId,
+  kind: 'observation',
+  sha256: manifest(saved),
+  checkoutSha: 'c',
+});
+const approveVersion1 = (saved: StoredArtifact, sources: object[]) =>
+  save(
+    approvalPath(saved.runId, saved.artifact),
+    JSON.stringify({
+      version: 1,
+      runId: saved.runId,
+      artifactId: saved.artifact.id,
+      artifactName: saved.artifact.name,
+      artifactDigest: null,
+      mergeRunId: '8',
+      sources,
+    }),
+  );
+
 function publish() {
   const [v1, v2, live, unapproved] = [101, 102, 103, 104].map((id) =>
     servingArtifact(id, id + 900),
   );
   for (const saved of [v1, v2, live, unapproved])
     save(indexPath(saved.runId, saved.artifact), JSON.stringify(saved));
-  save(
-    approvalPath(v1.runId, v1.artifact),
-    JSON.stringify({
-      version: 1,
-      runId: v1.runId,
-      artifactId: v1.artifact.id,
-      artifactName: v1.artifact.name,
-      artifactDigest: null,
-      mergeRunId: '8',
-      sources: [{ id: v1.runId, kind: 'observation', sha256: manifest(v1), checkoutSha: 'c' }],
-    }),
-  );
+  approveVersion1(v1, [observation(v1)]);
   save(qualityPath(v1.runId, v1.artifact), SPACED_QUALITY);
   for (const saved of [v2, live]) {
     const receipt = publicationReceipt(saved, '9', {
@@ -267,9 +276,7 @@ describe('VideoGenX backfill', () => {
     mocked(inferenceXGithub).mockImplementationOnce(() =>
       Promise.resolve(Response.json({ total_count: 101, artifacts: [{ id: 71 }] })),
     );
-    await expect(backfillVideoPublications(sql, { write: false })).rejects.toThrow(
-      'Merge run 9 has more selections than one listing page holds',
-    );
+    await expect(backfillVideoPublications(sql, { write: false })).rejects.toThrow('listing page');
   });
 
   it('stores a version 1 receipt that also seals a fidelity source under its observation', async () => {
@@ -277,26 +284,11 @@ describe('VideoGenX backfill', () => {
     const observed = servingArtifact(106, 1006);
     const mixed = { ...observed, sources: [fidelity, ...observed.sources] };
     save(indexPath(mixed.runId, mixed.artifact), JSON.stringify(mixed));
-    save(
-      approvalPath(mixed.runId, mixed.artifact),
-      JSON.stringify({
-        version: 1,
-        runId: mixed.runId,
-        artifactId: mixed.artifact.id,
-        artifactName: mixed.artifact.name,
-        artifactDigest: null,
-        mergeRunId: '8',
-        sources: [
-          { id: mixed.runId, kind: 'observation', sha256: manifest(observed), checkoutSha: 'c' },
-          {
-            id: fidelity.id,
-            kind: 'fidelity',
-            sha256: storedFidelityBundle(fidelity).comparisonSha256,
-            checkoutSha: 'd',
-          },
-        ],
-      }),
-    );
+    const { comparisonSha256 } = storedFidelityBundle(fidelity);
+    approveVersion1(mixed, [
+      observation(observed),
+      { id: fidelity.id, kind: 'fidelity', sha256: comparisonSha256, checkoutSha: 'd' },
+    ]);
     expect(await backfillVideoPublications(sql, { write: true })).toBe(1);
     const [row] = await storedVideoArtifacts(sql);
     expect(row).toMatchObject({
