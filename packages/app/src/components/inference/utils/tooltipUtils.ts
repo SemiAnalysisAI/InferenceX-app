@@ -1308,8 +1308,16 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);
   const cache = pointCacheHit(d, locale);
+  const activeEnergy =
+    selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? d.active_token_energy : undefined;
+  // J per active token sits beside the J per total token it came from, each with its denominator.
   const activeNote =
-    selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? activeTokenNote(d, locale) : undefined;
+    activeEnergy &&
+    [
+      `${formatHoverValue(activeEnergy.joulesPerTotalToken, selectedYAxisMetric)} ${MEASURED_POWER_STRINGS[locale].totalToken}`,
+      ACTIVE_TOKEN_STRINGS[locale].total,
+      activeTokenNote(d, locale),
+    ].join(' · ');
   const notice = overlayData ? overlayNotice(d, overlayData, locale) : '';
   const sourceDate =
     d.actualDate && d.actualDate !== comparisonEntryDate(d.date)

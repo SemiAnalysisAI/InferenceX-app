@@ -138,7 +138,7 @@ describe('generateHoverTooltipContent', () => {
     expect(hasCacheBar).toBe(true);
   });
 
-  it('names the J per active token denominator and cached-share source on that metric only', () => {
+  it('shows J per total token beside J per active token, each with its denominator', () => {
     const data = agenticPoint({
       active_token_energy: {
         joulesPerToken: 2.44,
@@ -154,7 +154,7 @@ describe('generateHoverTooltipContent', () => {
       yLabel: 'Measured J per Active Token (J/tok)',
       selectedYAxisMetric: 'y_measuredJPerActiveToken',
     });
-    expect(hover(active).text).toContain(note);
+    expect(hover(active).text).toContain(`0.055 J/total token · total = prompt + output · ${note}`);
     expect(hover(config(data)).text).not.toContain(note);
   });
 

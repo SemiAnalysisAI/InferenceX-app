@@ -3,6 +3,7 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '@/components/inference/types';
+import { frontierActiveTokenRow } from '@/components/inference/utils/frontier-points';
 import { globalParetoFrontier } from '@/components/inference/utils/global-pareto';
 import { $$, get, render } from '@/test/dom';
 import { createMockInferenceData, withProviders } from '@/test/mock-providers';
@@ -95,7 +96,7 @@ describe('FrontierPointsPanel', () => {
     expect(get('[data-testid="frontier-points-table"]').textContent).not.toContain('206.3');
   });
 
-  it('names the cached share source under each J per active token value', () => {
+  it('lists and exports J per total token and the cached share beside J per active token', () => {
     const active = point({
       id: 9,
       conc: 1,
@@ -127,7 +128,8 @@ describe('FrontierPointsPanel', () => {
       ),
     );
     expect(get('[data-testid="frontier-points-row"]').textContent).toContain(
-      'Cached prompt share 97.3% (Assumed)',
+      '0.0546 J/total token · Cached prompt share 97.3% (Assumed)',
     );
+    expect(frontierActiveTokenRow(active)).toEqual([0.0546, 0.973, 'Assumed']);
   });
 });

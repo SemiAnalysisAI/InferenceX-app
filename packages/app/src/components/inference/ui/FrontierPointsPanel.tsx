@@ -11,8 +11,13 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { overlayRunColor, overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { InferenceData } from '../types';
-import { FRONTIER_EXPORT_HEADERS, frontierExportRow } from '../utils/frontier-points';
-import { cachedShareLabel, cachedShareSourceLabel } from '../utils/inference-table-data';
+import {
+  FRONTIER_ACTIVE_TOKEN_HEADERS,
+  FRONTIER_EXPORT_HEADERS,
+  frontierActiveTokenRow,
+  frontierExportRow,
+} from '../utils/frontier-points';
+import { cachedShareLabel } from '../utils/inference-table-data';
 import { runAttemptFromUrl, runIdFromUrl } from '../utils/powerTimeline';
 import { pointTopologyKey, topologyLabel } from '../utils/topology-filter';
 
@@ -27,6 +32,7 @@ const STRINGS = {
     attempt: (attempt: number) => `attempt ${attempt}`,
     unofficial: 'unofficial',
     noRun: 'No run recorded',
+    totalToken: 'J/total token',
     cached: (share: string) => `Cached prompt share ${share}`,
   },
   zh: {
@@ -39,6 +45,7 @@ const STRINGS = {
     attempt: (attempt: number) => `第 ${attempt} 次尝试`,
     unofficial: '非官方',
     noRun: '未记录运行',
+    totalToken: 'J/总 token',
     cached: (share: string) => `提示词缓存占比 ${share}`,
   },
 };
@@ -64,7 +71,7 @@ export default function FrontierPointsPanel({
   overlayPoints: readonly InferenceData[];
   hardwareLabel: (point: InferenceData) => string;
   hardwareColor: (point: InferenceData) => string;
-  /** Y is J per active token: each value names its cached prompt share and that share's source. */
+  /** Y is J per active token: each value names its J per total token and its cached prompt share's source. */
   cachedShare?: boolean;
 }) {
   const locale = useLocale();
@@ -85,19 +92,12 @@ export default function FrontierPointsPanel({
       [
         ...FRONTIER_EXPORT_HEADERS,
         'unofficial',
-        ...(cachedShare ? ['cached_share', 'cached_share_source'] : []),
+        ...(cachedShare ? FRONTIER_ACTIVE_TOKEN_HEADERS : []),
       ],
       frontier.map((point) => [
         ...frontierExportRow(point),
         overlaySet.has(point),
-        ...(cachedShare
-          ? [
-              point.active_token_energy?.cachedShare ?? null,
-              point.active_token_energy
-                ? cachedShareSourceLabel(point.active_token_energy.cachedShareSource, 'en')
-                : null,
-            ]
-          : []),
+        ...(cachedShare ? frontierActiveTokenRow(point) : []),
       ]),
       [`x: ${xLabel}`, `y: ${yLabel}`],
     );
@@ -160,6 +160,7 @@ export default function FrontierPointsPanel({
                     {number(point.y)}
                     {cachedShare && point.active_token_energy && (
                       <span className="block text-xs text-muted-foreground">
+                        {number(point.active_token_energy.joulesPerTotalToken)} {t.totalToken} ·{' '}
                         {t.cached(cachedShareLabel(point, locale))}
                       </span>
                     )}
