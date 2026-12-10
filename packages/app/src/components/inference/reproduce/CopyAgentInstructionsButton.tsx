@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { buildAgentDeployInstructions } from '@/lib/reproduce/agent-deploy-instructions';
 import type { ReproducePayload } from '@/lib/reproduce/reproduce-payload';
 
 import type { ReproduceEntryPoint } from './ReproduceDrawer';
@@ -37,21 +38,8 @@ interface CopyAgentInstructionsButtonProps {
 /**
  * Copies a Markdown prompt a coding agent can follow to deploy this point's configuration.
  * Persisted points wait for the drawer's reproduce record so the prompt carries the recorded
- * launch, routes, and sources; overlays have none and copy from the point alone.
+ * launch and sources; overlays have none and copy from the point alone.
  */
-/**
- * Safari allows a clipboard write only while the click's user activation lasts, so the write must
- * start before the lazily loaded template resolves: `ClipboardItem` accepts the pending text.
- */
-async function writeClipboard(text: Promise<string>): Promise<void> {
-  if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
-    const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
-    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
-    return;
-  }
-  await navigator.clipboard.writeText(await text);
-}
-
 export function CopyAgentInstructionsButton({
   point,
   payload,
@@ -61,7 +49,6 @@ export function CopyAgentInstructionsButton({
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persisted = isPersistedBenchmarkId(point.id);
-  const loading = persisted && payload === undefined;
 
   useEffect(() => {
     setStatus('idle');
@@ -72,16 +59,13 @@ export function CopyAgentInstructionsButton({
 
   const copy = async () => {
     try {
-      // The template is only needed on copy, so keep it out of the chart's first-load JS.
-      const text = import('@/lib/reproduce/agent-deploy-instructions').then(
-        ({ buildAgentDeployInstructions }) =>
-          buildAgentDeployInstructions({
-            point,
-            payload: payload ?? null,
-            origin: window.location.origin,
-          }),
+      await navigator.clipboard.writeText(
+        buildAgentDeployInstructions({
+          point,
+          payload: payload ?? null,
+          origin: window.location.origin,
+        }),
       );
-      await writeClipboard(text);
       setStatus('copied');
       track('inference_agent_deploy_instructions_copied', {
         source,
@@ -102,7 +86,7 @@ export function CopyAgentInstructionsButton({
       type="button"
       variant="outline"
       size="xs"
-      disabled={loading}
+      disabled={persisted && payload === undefined}
       data-testid="reproduce-copy-agent-instructions"
       title={status === 'failed' ? t.failed : undefined}
       className={status === 'failed' ? 'border-destructive/30 text-destructive' : undefined}

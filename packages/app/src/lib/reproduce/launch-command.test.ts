@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { ReproduceLogs } from '@semianalysisai/inferencex-db/queries/reproduce';
 
-import { buildLaunchCommand, isRunnerLocalImage, sglangLaunchCommand } from './launch-command';
+import { buildLaunchCommand, isRunnerLocalImage } from './launch-command';
 
 const logs = (overrides: Partial<ReproduceLogs>): ReproduceLogs => ({
   files: ['server.log'],
@@ -125,9 +125,6 @@ describe('buildLaunchCommand', () => {
       file: 'server.log',
       engine: 'vLLM',
       text: '{\n  "tensor_parallel_size": 8\n}',
-      command: null,
-      omitted: 0,
-      nodeArgs: [],
     });
   });
 
@@ -182,39 +179,5 @@ describe('buildLaunchCommand', () => {
     const script = command.kind === 'recorded' ? command.script : '';
     expect(script).not.toContain('same environment and command');
     expect(script).toContain('--data-parallel-start-rank 4');
-  });
-
-  it('reports the per-node SGLang flags the rebuilt command leaves out', () => {
-    const { command, nodeArgs } = sglangLaunchCommand({
-      model_path: 'Org/M',
-      dist_init_addr: '10.0.0.1:5000',
-      node_rank: 0,
-      host: null,
-      stream_interval: 10,
-      enable_two_batch_overlap: true,
-    });
-    expect(nodeArgs).toEqual(['--dist-init-addr', '--node-rank']);
-    expect(command).toContain('--stream-interval 10');
-    expect(command).toContain('--enable-two-batch-overlap');
-  });
-
-  it('rebuilds an SGLang command from the arguments that shape serving', () => {
-    const { command, omitted } = sglangLaunchCommand({
-      model_path: 'Org/M',
-      tp_size: 8,
-      trust_remote_code: true,
-      disable_cuda_graph: false,
-      random_seed: 42,
-      enable_hierarchical_cache: false,
-      hicache_ratio: 2,
-      disaggregation_mode: 'null',
-      disaggregation_transfer_backend: 'mooncake',
-      speculative_num_steps: null,
-      chat_template: "{{ 'x' }}",
-    });
-    expect(command).toBe(
-      "python3 -m sglang.launch_server \\\n  --model-path Org/M \\\n  --tp-size 8 \\\n  --trust-remote-code \\\n  --chat-template '{{ '\\''x'\\'' }}'",
-    );
-    expect(omitted).toBe(7);
   });
 });
