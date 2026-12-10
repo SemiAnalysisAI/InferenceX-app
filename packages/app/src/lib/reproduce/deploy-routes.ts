@@ -136,6 +136,16 @@ export function shellQuote(word: string): string {
 const SHELL_OPERATORS = new Set(['&&', '||', ';', '|']);
 
 /**
+ * A word of a rebuilt `bash -c` script. Operators stay bare, and words with `$`, a backtick, or a
+ * leading `~` keep the expansion they had: double quotes for the first two, bare for a tilde.
+ */
+function innerShellWord(word: string): string {
+  if (SHELL_OPERATORS.has(word) || /^[\w@%+=:,./~-]+$/u.test(word)) return word;
+  if (/[$`]/u.test(word)) return `"${word.replaceAll(/["\\]/gu, String.raw`\$&`)}"`;
+  return shellQuote(word);
+}
+
+/**
  * `bash -lc '<script>'` (or `sh -c`): the index of the script word, so its inner engine command
  * can be converted too. Null when the command is not wrapped.
  */
@@ -259,7 +269,7 @@ export function toRealVerification(command: string, env: string | null): RealVer
       ? cleaned
       : [
           ...outer.slice(0, scriptIndex),
-          cleaned.map((word) => (SHELL_OPERATORS.has(word) ? word : shellQuote(word))).join(' '),
+          cleaned.map(innerShellWord).join(' '),
           ...outer.slice(scriptIndex + 1),
         ];
   return { words: wrapped, engineWords: cleaned, env: keptEnv, notes };

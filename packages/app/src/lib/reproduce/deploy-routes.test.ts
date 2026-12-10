@@ -400,6 +400,12 @@ describe('wrapped commands and other accelerators', () => {
     expect(result.engineWords).toContain('9001');
   });
 
+  it('keeps variable, command, and tilde expansion inside a rebuilt bash -c script', () => {
+    const command = `bash -lc 'vllm serve ~/m --download-dir "$HOME/cache" --port 9001'`;
+    const script = toRealVerification(command, null).words[2];
+    expect(script).toBe('vllm serve ~/m --download-dir "$HOME/cache" --port 9001');
+  });
+
   it('offers reproduce only for NVIDIA and AMD GPUs', () => {
     expect(canReproduce({ hw: 'tpuv7' })).toBe(false);
     expect(canReproduce({ hw: 'mi355x' })).toBe(true);

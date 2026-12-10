@@ -364,7 +364,11 @@ export function configKeyMatchesPoint(key: string, point: InferenceData): boolea
     [point.precision, point.hw].every((part) => !part || has(String(part))) &&
     (frameworks.length === 0 || frameworks.some(has)) &&
     // A plain `sglang` point is not the `dynamo-sglang` or `llmd-vllm` config.
-    !(point.framework && FRAMEWORK_PREFIXES.some((prefix) => has(`${prefix}-${point.framework}`)))
+    !FRAMEWORK_PREFIXES.some((prefix) =>
+      frameworks.some(
+        (name) => name !== '' && !name.startsWith(`${prefix}-`) && has(`${prefix}-${name}`),
+      ),
+    )
   );
 }
 
@@ -478,8 +482,11 @@ function engineArgs(payload: ReproducePayload | null): Record<string, unknown> {
 
 function recordedCheckpoint(payload: ReproducePayload | null): string | null {
   const args = engineArgs(payload);
-  const path = [args.model_path, args.model].find(
-    (value): value is string => typeof value === 'string' && value !== '',
+  // vLLM keeps the positional `serve <model>` in `model_tag`. Absolute or relative local paths
+  // name the original cluster's copy, not a checkpoint the agent can fetch.
+  const path = [args.model_tag, args.model_path, args.model].find(
+    (value): value is string =>
+      typeof value === 'string' && value !== '' && !/^(?:\/|\.{1,2}\/|~)/u.test(value),
   );
   return huggingFaceModel(payload) ?? path ?? null;
 }
@@ -491,13 +498,18 @@ function recordedPort(payload: ReproducePayload | null): string | null {
     : null;
 }
 
-/** `vllm 0.1.dev…` rather than `vllm vllm 0.1.dev…` when the recorded version already names it. */
+/**
+ * `vllm 0.1.dev…` rather than `vllm vllm 0.1.dev…` when the recorded version already names it.
+ * A Dynamo or llm-d point keeps its framework name: the version names only the engine inside.
+ */
 function frameworkWithVersion(vars: AgentDeployTemplateVars): string | null {
   const { framework, framework_version: version } = vars;
   if (!version) return framework;
   if (!framework) return version;
-  const base = framework.replace(/^(?:dynamo|llmd)-/u, '');
-  return version.toLowerCase().includes(base.toLowerCase()) ? version : `${framework} ${version}`;
+  if (/^(?:dynamo|llmd)-/u.test(framework)) return `${framework} (${version})`;
+  return version.toLowerCase().includes(framework.toLowerCase())
+    ? version
+    : `${framework} ${version}`;
 }
 
 /** Recorded CUDA version, or null when it is missing or recorded as unavailable. */
@@ -706,7 +718,8 @@ function renderAgentSteps(
   single: SingleHostDeployment | null,
   ctx: DeployContext,
 ): string {
-  const cuda = cudaVersion(vars);
+  // A recorded CUDA version describes an NVIDIA stack; it says nothing about ROCm.
+  const cuda = ctx.vendor === 'nvidia' ? cudaVersion(vars) : null;
   const runtime =
     ctx.vendor === 'amd' ? 'ROCm' : ctx.vendor === 'other' ? 'accelerator runtime' : 'CUDA';
   const envChecks = [
@@ -932,9 +945,11 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
   // The logs' GPU count wins over a stored row that contradicts them.
   if (requirements.gpus !== null) vars.physical_chips = String(requirements.gpus);
   const chips = requirements.gpus;
-  const builtSingle = vars.deployment_mode.startsWith('Single-node')
-    ? buildSingleHostDeployment(payload, vars.container_image, chips, input.point.hw ?? null)
-    : null;
+  // A disaggregated point needs its frontend, which a one-container route does not start.
+  const builtSingle =
+    vars.deployment_mode.startsWith('Single-node') && !input.point.disagg
+      ? buildSingleHostDeployment(payload, vars.container_image, chips, input.point.hw ?? null)
+      : null;
   const single = builtSingle ? { ...builtSingle, label: '' } : null;
   const processSteps = (payload?.logs?.launch?.steps ?? []).filter(
     (step) => step.kind !== 'benchmark',

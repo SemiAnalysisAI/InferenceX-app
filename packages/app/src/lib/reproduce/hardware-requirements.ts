@@ -65,9 +65,13 @@ function recordedText(payload: ReproducePayload | null): string {
 /** A `name value`, `name=value`, `name: value`, or `"name": value` setting, `-`/`_` alike. */
 function setting(text: string, name: string): string | null {
   const key = name.replaceAll(/[-_]/gu, '[-_]');
-  const pattern = new RegExp(String.raw`${key}["']?\s*[:=\s]\s*["']?(?<value>[\w.]+)`, 'u');
-  const value = pattern.exec(text)?.groups?.value;
-  return value && !/^(?:null|none|false|0)$/iu.test(value) ? value : null;
+  const pattern = new RegExp(String.raw`${key}["']?\s*[:=\s]\s*["']?(?<value>[\w.]+)`, 'gu');
+  // The text joins every command, config, and arg dump: skip unset placeholders for a real value.
+  for (const match of text.matchAll(pattern)) {
+    const value = match.groups?.value;
+    if (value && !/^(?:null|none|false|0)$/iu.test(value)) return value;
+  }
+  return null;
 }
 
 function hierarchicalCacheOn(text: string, args: Record<string, unknown> | null): boolean {

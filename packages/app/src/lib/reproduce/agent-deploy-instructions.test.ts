@@ -395,6 +395,15 @@ describe('buildAgentDeployInstructions', () => {
     // srtctl reads EVAL_ONLY too, so it must not reach the submission.
     expect(output).toContain(`\n  .srtctl-venv/bin/srtctl apply -f job.yaml "\${OVERRIDES[@]}"\n`);
     expect(output).toContain('hf download Org/Model');
+
+    // A disaggregated point needs its frontend, so it gets no one-container route.
+    const disagg = buildAgentDeployInstructions({
+      point: { ...singleNodePoint, disagg: true } as InferenceData,
+      payload: singleNodePayload,
+      origin: 'https://inferencex.semianalysis.com',
+    });
+    expect(disagg).not.toContain('Single host with Docker');
+    expect(disagg).toContain("not to a worker's own port");
     expect(output).toContain('### Route C: No container runtime');
     expect(output).toContain('"model":"Org/Model"');
     expect(output).toContain('- Container Image: vllm/vllm-openai:nightly@sha256:abc');
@@ -756,5 +765,27 @@ describe('buildAgentDeployInstructions', () => {
   it('fences text with a fence longer than any backtick run inside it', () => {
     expect(fenced('a ``` b', 'yaml')).toBe('````yaml\na ``` b\n````');
     expect(fenced('plain')).toBe('```\nplain\n```');
+  });
+
+  it('keeps CUDA out of AMD checks and the Dynamo name in the framework', () => {
+    const amd = buildAgentDeployInstructions({
+      point: { ...officialPoint, hw: 'mi355x' } as InferenceData,
+      payload: recordedPayload,
+    });
+    expect(amd).not.toContain('CUDA version');
+    expect(amd).toContain('ROCm version');
+    const dynamo = buildAgentDeployInstructions({
+      point: { ...officialPoint, framework: 'dynamo-vllm' } as InferenceData,
+      payload: recordedPayload,
+    });
+    expect(dynamo).toMatch(/dynamo-vllm \(/u);
+  });
+
+  it('does not match a plain framework to Dynamo keys through its legacy name', () => {
+    const trt = { model: 'dsr1', precision: 'fp8', hw: 'b200', framework: 'trt' } as InferenceData;
+    expect(configKeyMatchesPoint('dsr1-fp8-b200-dynamo-trtllm', trt)).toBe(false);
+    expect(configKeyMatchesPoint('dsr1-fp8-b200-trtllm', trt)).toBe(true);
+    const dynamo = { ...trt, framework: 'dynamo-trt' } as InferenceData;
+    expect(configKeyMatchesPoint('dsr1-fp8-b200-dynamo-trtllm', dynamo)).toBe(true);
   });
 });

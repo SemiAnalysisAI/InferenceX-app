@@ -131,4 +131,18 @@ describe('hardwareRequirements', () => {
     expect(req.ssd[0]).toContain('`hicache-storage-backend file`');
     expect(req.ssd[1]).toContain('`max_local_disk_size` 500 GB');
   });
+
+  it('skips unset placeholders for a later real offload size', () => {
+    const req = hardwareRequirements(
+      payload({
+        config_files: [
+          { file: 'a.yaml', text: 'max_local_cpu_size: 0' },
+          { file: 'b.yaml', text: 'max_local_cpu_size: 40' },
+        ],
+      }),
+      8,
+      false,
+    );
+    expect(req.hostMemory.join('\n')).toContain('40 GB');
+  });
 });
