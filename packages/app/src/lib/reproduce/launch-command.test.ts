@@ -79,6 +79,26 @@ describe('buildLaunchCommand', () => {
     });
   });
 
+  it('marks a process whose command the log did not record', () => {
+    const command = buildLaunchCommand(
+      logs({
+        launch_file: 'sweep_1.log',
+        launch: {
+          container: null,
+          srtctl_version: null,
+          recipe: null,
+          resources: { nodes: null, cpu: null, gpus: null },
+          steps: [
+            { kind: 'frontend', role: 'frontend', index: 0, hosts: [], env: null, command: '' },
+          ],
+        },
+      }),
+    );
+    expect(command.kind === 'recorded' && command.script).toContain(
+      "# (the log does not record this process's command)",
+    );
+  });
+
   it('distinguishes a missing log bundle from logs without launch facts', () => {
     expect(buildLaunchCommand(null)).toEqual({ kind: 'unavailable', reason: 'no-logs' });
     expect(buildLaunchCommand(logs({ engine_file: 'server.log' }))).toEqual({

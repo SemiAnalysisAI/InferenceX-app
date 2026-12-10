@@ -19,6 +19,8 @@ function stepHeading(step: LaunchStep): string {
 }
 
 function stepLines(step: LaunchStep): string[] {
+  // A frontend srtctl started without logging its command records an empty one.
+  if (!step.command) return ["# (the log does not record this process's command)"];
   if (!step.env) return [step.command];
   const assignments = step.env.split(ENV_ASSIGNMENT).filter(Boolean);
   return ['env \\', ...assignments.map((assignment) => `  ${assignment} \\`), `  ${step.command}`];
