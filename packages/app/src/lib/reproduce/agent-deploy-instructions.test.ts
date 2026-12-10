@@ -4,6 +4,7 @@ import type { InferenceData } from '@/components/inference/types';
 
 import {
   buildAgentDeployInstructions,
+  configKeyMatchesPoint,
   extractAgentDeployTemplateVars,
 } from './agent-deploy-instructions';
 import type { ReproducePayload } from './reproduce-payload';
@@ -315,7 +316,7 @@ describe('buildAgentDeployInstructions', () => {
           },
           {
             pr_link: 'https://github.com/SemiAnalysisAI/InferenceX/pull/4467',
-            config_keys: ['dsr1-fp4-gb300-sglang-agentic'],
+            config_keys: ['dsr1-fp4-gb300-mori-sglang', 'dsr1-fp4-gb300-trtllm'],
             description: 'Retune GB300 SGLang\nLonger body',
             base_ref: 'c',
             head_ref: 'd',
@@ -345,7 +346,12 @@ describe('buildAgentDeployInstructions', () => {
       '- **InferenceX PR** that changed this config: https://github.com/SemiAnalysisAI/InferenceX/pull/4467 (Retune GB300 SGLang)',
     );
     expect(output).toContain('`gh pr diff 4467 --repo SemiAnalysisAI/InferenceX`');
-    expect(output).toContain('Config keys: `dsr1-fp4-gb300-sglang-agentic`');
+    expect(output).toContain(
+      "Config keys: `dsr1-fp4-gb300-mori-sglang`, `dsr1-fp4-gb300-trtllm`; find them at the run's commit with `git grep -n \"^dsr1-fp4-gb300-mori-sglang:\" -- '*master.yaml'`.",
+    );
+    expect(output).not.toContain('<key>');
+    expect(output).toContain('`gh run download` has no `--attempt` option');
+    expect(output).toContain('this point came from attempt 3');
     expect(output).not.toContain('pull/111');
     expect(output).toContain('- **InferenceX commit** the run used: `deadbeef1234`');
     expect(output).toContain('1. Read the sources under Where to Look');
@@ -370,6 +376,24 @@ describe('buildAgentDeployInstructions', () => {
     expect(buildAgentDeployInstructions({ point: officialPoint, payload: unmatched })).toContain(
       '- **Perf-changelog entry** for this run: Bulk retune (config keys: `x`).',
     );
+    const unmatchedPr = {
+      ...unmatched,
+      run: {
+        ...unmatched.run,
+        changelog: [
+          {
+            ...unmatched.run.changelog![0],
+            pr_link: 'https://github.com/SemiAnalysisAI/InferenceX/pull/9',
+          },
+        ],
+      },
+    } as unknown as ReproducePayload;
+    const unmatchedOutput = buildAgentDeployInstructions({
+      point: officialPoint,
+      payload: unmatchedPr,
+    });
+    expect(unmatchedOutput).toContain("- **InferenceX PR** in this run's changelog:");
+    expect(unmatchedOutput).not.toContain('that changed this config');
 
     const overlay = buildAgentDeployInstructions({
       point: { ...officialPoint, id: -1 } as unknown as InferenceData,
@@ -379,6 +403,20 @@ describe('buildAgentDeployInstructions', () => {
       '- **GitHub Actions run** that produced this point: https://github.com/SemiAnalysisAI/InferenceX/actions/runs/987654',
     );
     expect(overlay).not.toContain('InferenceX PR');
+  });
+
+  it('matches config keys by whole segments, allowing extra segments', () => {
+    const point = {
+      model: 'dsr1',
+      precision: 'fp8',
+      hw: 'mi355x',
+      framework: 'sglang',
+    } as InferenceData;
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-mori-sglang', point)).toBe(true);
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-sglang-agentic', point)).toBe(true);
+    const trt = { ...point, framework: 'trt' } as InferenceData;
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-trtllm', trt)).toBe(false);
+    expect(configKeyMatchesPoint('dsr1-fp4-mi355x-sglang', point)).toBe(false);
   });
 
   it('extracts typed template variables cleanly', () => {

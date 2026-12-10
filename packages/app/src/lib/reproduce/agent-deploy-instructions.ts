@@ -262,18 +262,26 @@ const GITHUB_RUN = /github\.com\/(?<repo>[\w.-]+\/[\w.-]+)\/actions\/runs\/(?<id
 const GITHUB_PR = /github\.com\/(?<repo>[\w.-]+\/[\w.-]+)\/pull\/(?<number>\d+)/u;
 
 /**
- * The changelog entries that changed this point's config: InferenceX config keys start with
- * `<model>-<precision>-<hardware>-<framework>`. Falls back to every entry of the run.
+ * Whether an InferenceX config key names this point: its dash-separated segments must include the
+ * point's model, precision, hardware, and framework as whole segments, in any position, since
+ * keys can carry extra segments (`dsr1-fp8-mi355x-mori-sglang`).
  */
+export function configKeyMatchesPoint(key: string, point: InferenceData): boolean {
+  const segments = new Set(key.toLowerCase().split('-'));
+  return [point.model, point.precision, point.hw, point.framework].every(
+    (part) => !part || segments.has(String(part).toLowerCase()),
+  );
+}
+
+/** The changelog entries that changed this point's config, and whether any matched it. */
 function pointChangelog(
   point: InferenceData,
   entries: ReproduceChangelogEntry[],
-): ReproduceChangelogEntry[] {
-  const prefix = [point.model, point.precision, point.hw, point.framework].join('-').toLowerCase();
+): { entries: ReproduceChangelogEntry[]; matched: boolean } {
   const matching = entries.filter((entry) =>
-    entry.config_keys.some((key) => key.toLowerCase().startsWith(prefix)),
+    entry.config_keys.some((key) => configKeyMatchesPoint(key, point)),
   );
-  return matching.length > 0 ? matching : entries;
+  return matching.length > 0 ? { entries: matching, matched: true } : { entries, matched: false };
 }
 
 /**
@@ -288,29 +296,33 @@ function renderSourcesSection(
 ): string {
   const runUrl = payload?.run.run_url ?? vars.workflow_run_url ?? point.run_url ?? null;
   const run = runUrl ? GITHUB_RUN.exec(runUrl)?.groups : undefined;
-  const entries = pointChangelog(point, payload?.run.changelog ?? []);
+  const { entries, matched } = pointChangelog(point, payload?.run.changelog ?? []);
   const commit = payload?.run.head_sha ?? null;
   const attempt = payload?.run.run_attempt;
   const resultName = resultFilename(payload);
   const lines: string[] = [];
   if (runUrl) {
     const viewLog = run
-      ? `gh run view ${run.id} --repo ${run.repo}${attempt && attempt > 1 ? ` --attempt ${attempt}` : ''} --log`
+      ? `gh run view ${run.id} --repo ${run.repo}${attempt ? ` --attempt ${attempt}` : ''} --log`
       : null;
     const download = run
       ? `gh run download ${run.id} --repo ${run.repo}${resultName ? ` --pattern '*${resultName}'` : ''}`
       : null;
     lines.push(
-      `- **GitHub Actions run** that produced this point: ${runUrl}${run ? `\n  Job logs: \`${viewLog}\`. ${resultName ? "This point's artifacts (server logs, srtctl configs, benchmark results, power audit)" : 'Artifacts (server logs, srtctl configs, benchmark results; a sweep run has many, so filter with `--pattern`)'}: \`${download}\`.` : ''}`,
+      `- **GitHub Actions run** that produced this point: ${runUrl}${run ? `\n  Job logs: \`${viewLog}\`. ${resultName ? "This point's artifacts (server logs, srtctl configs, benchmark results, power audit)" : 'Artifacts (server logs, srtctl configs, benchmark results; a sweep run has many, so filter with `--pattern`)'}: \`${download}\`.${attempt ? ` \`gh run download\` has no \`--attempt\` option and returns the latest attempt's artifacts; this point came from attempt ${attempt}, so if the run was re-run later, check each artifact's \`created_at\` (\`gh api repos/${run.repo}/actions/runs/${run.id}/artifacts\`) against that attempt.` : ''}` : ''}`,
     );
   }
   for (const entry of entries) {
     const pr = entry.pr_link ? GITHUB_PR.exec(entry.pr_link)?.groups : undefined;
     const keys = entry.config_keys.map((key) => `\`${key}\``).join(', ');
+    const pointKeys = entry.config_keys.filter((key) => configKeyMatchesPoint(key, point));
+    const grepKeys = pointKeys.length > 0 ? pointKeys : entry.config_keys;
+    const grep = grepKeys.map((key) => `\`git grep -n "^${key}:" -- '*master.yaml'\``).join(', ');
+    const relation = matched ? 'that changed this config' : "in this run's changelog";
     const summary = entry.description.split('\n')[0].trim();
     lines.push(
       entry.pr_link
-        ? `- **InferenceX PR** that changed this config: ${entry.pr_link}${summary ? ` (${summary})` : ''}${pr ? `\n  Read why and what changed: \`gh pr view ${pr.number} --repo ${pr.repo} --comments\`, \`gh pr diff ${pr.number} --repo ${pr.repo}\`.` : ''}${keys ? `\n  Config keys: ${keys}; find each at the run's commit with \`git grep -n "^<key>:" -- '*master.yaml'\`.` : ''}`
+        ? `- **InferenceX PR** ${relation}: ${entry.pr_link}${summary ? ` (${summary})` : ''}${pr ? `\n  Read why and what changed: \`gh pr view ${pr.number} --repo ${pr.repo} --comments\`, \`gh pr diff ${pr.number} --repo ${pr.repo}\`.` : ''}${keys ? `\n  Config keys: ${keys}; find them at the run's commit with ${grep}.` : ''}`
         : `- **Perf-changelog entry** for this run: ${summary}${keys ? ` (config keys: ${keys})` : ''}.`,
     );
   }

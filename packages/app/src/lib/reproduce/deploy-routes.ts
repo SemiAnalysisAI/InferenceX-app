@@ -216,11 +216,34 @@ function flagValue(words: string[], flag: string): string | null {
   return null;
 }
 
-/** `registry#repo:sha256:x` (pyxis spelling of a digest pin) → `repo@sha256:x` for Docker. */
+const DOCKER_HUB_HOSTS = new Set(['docker.io', 'registry-1.docker.io', 'index.docker.io']);
+
+/**
+ * Pyxis spelling `registry#repo:sha256:x` → Docker's `registry/repo@sha256:x`. The Docker Hub
+ * host is dropped (Docker's default); any other registry host is kept.
+ */
 export function dockerImageReference(image: string): string {
-  const withoutRegistry = image.includes('#') ? image.slice(image.indexOf('#') + 1) : image;
-  if (withoutRegistry.includes('@')) return withoutRegistry;
-  return withoutRegistry.replace(/:sha256:/u, '@sha256:');
+  const hash = image.indexOf('#');
+  const host = hash === -1 ? null : image.slice(0, hash);
+  const path = hash === -1 ? image : image.slice(hash + 1);
+  const reference = host && !DOCKER_HUB_HOSTS.has(host) ? `${host}/${path}` : path;
+  if (reference.includes('@')) return reference;
+  return reference.replace(/:sha256:/u, '@sha256:');
+}
+
+/**
+ * The weights path the engine loads: `--model`/`--model-path`, or the positional argument of
+ * `vllm serve <model>`. Null when the command names no absolute local path.
+ */
+function modelPathOf(words: string[]): string | null {
+  const flagged = flagValue(words, '--model-path') ?? flagValue(words, '--model');
+  const serveIndex = words.indexOf('serve');
+  const positional =
+    serveIndex !== -1 && words[serveIndex + 1] && !words[serveIndex + 1].startsWith('-')
+      ? words[serveIndex + 1]
+      : null;
+  const path = flagged ?? positional;
+  return path?.startsWith('/') && !path.startsWith('/tmp') ? path : null;
 }
 
 /** `hf:Org/Name` from a saved srtctl config's `model.path`. */
@@ -287,8 +310,7 @@ export function buildSingleHostDeployment(
   const { words, env, notes } = toRealVerification(worker.command, worker.env);
   const port = flagValue(words, '--port') ?? '8000';
   const servedModelName = flagValue(words, '--served-model-name');
-  const modelPath = words.find((word, index) => index > 0 && word.startsWith('/')) ?? null;
-  const modelMount = modelPath && !modelPath.startsWith('/tmp') ? modelPath : null;
+  const modelMount = modelPathOf(words);
   const offloadBytes = /"cpu_bytes_to_use"\s*:\s*(?<bytes>\d+)/u.exec(worker.command)?.groups
     ?.bytes;
   const hostOffloadGb = offloadBytes ? Math.round(Number(offloadBytes) / 1e9) : null;

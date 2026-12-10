@@ -283,6 +283,42 @@ describe('buildSrtSlurmDeployment', () => {
   });
 });
 
+function step(command: string) {
+  return [{ kind: 'worker', role: 'agg', index: 0, hosts: [], env: null, command }];
+}
+
+describe('model weights mount', () => {
+  it('uses --model-path, not an earlier absolute path', () => {
+    const deployment = buildSingleHostDeployment(
+      payload({
+        steps: step(
+          'python3 -m sglang.launch_server --tokenizer-path /tok --log-dir /logs --model-path /weights --tp 2',
+        ),
+      }),
+      null,
+      2,
+    );
+    expect(deployment?.modelMount).toBe('/weights');
+    expect(deployment?.dockerCommand).toContain('-v /path/to/local/weights:/weights');
+  });
+  it('uses the vllm serve positional argument and skips hub ids', () => {
+    expect(
+      buildSingleHostDeployment(
+        payload({ steps: step('vllm serve /model --log-dir /logs') }),
+        null,
+        1,
+      )?.modelMount,
+    ).toBe('/model');
+    expect(
+      buildSingleHostDeployment(
+        payload({ steps: step('vllm serve Org/Model --log-dir /logs') }),
+        null,
+        1,
+      )?.modelMount,
+    ).toBeNull();
+  });
+});
+
 describe('helpers', () => {
   it('normalizes the pyxis digest spelling to a Docker pull reference', () => {
     expect(dockerImageReference(`registry-1.docker.io#vllm/vllm-openai:${DIGEST}`)).toBe(
@@ -292,6 +328,9 @@ describe('helpers', () => {
       `vllm/vllm-openai:tag@${DIGEST}`,
     );
     expect(dockerImageReference('lmsysorg/sglang:v0.5.0')).toBe('lmsysorg/sglang:v0.5.0');
+    expect(dockerImageReference(`nvcr.io#nvidia/tritonserver:${DIGEST}`)).toBe(
+      `nvcr.io/nvidia/tritonserver@${DIGEST}`,
+    );
   });
 
   it('reads the Hugging Face model from a saved srtctl config', () => {
