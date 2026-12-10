@@ -654,6 +654,11 @@ describe('buildPointDetails', () => {
     expect(details.links.map((link) => link.action)).toEqual(['reproduce']);
   });
 
+  it('offers no Reproduce for accelerators other than NVIDIA and AMD GPUs', () => {
+    const details = buildPointDetails(tooltipConfig({ data: pt({ id: undefined, hw: 'tpuv7' }) }));
+    expect(details.links.map((link) => link.action)).not.toContain('reproduce');
+  });
+
   it('includes date, xLabel, and yLabel', () => {
     const html = detailsText(tooltipConfig());
     expect(html).toContain('2025-06-15');

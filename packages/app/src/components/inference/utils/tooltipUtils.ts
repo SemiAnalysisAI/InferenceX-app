@@ -6,6 +6,7 @@ import {
 import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntry';
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
@@ -866,7 +867,7 @@ const pointLinks = ({
       href: powerTraceHref(point),
     });
   }
-  links.push({ action: 'reproduce', label: t.reproduce });
+  if (canReproduce(point)) links.push({ action: 'reproduce', label: t.reproduce });
   return links;
 };
 
