@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test';
 import type { CaseRecord } from './compare';
-import type { DiagnosticPair } from './diagnostic-quality';
 import type { VideoPoint } from './metrics';
 import {
   referencePsnrRange,
@@ -29,11 +28,7 @@ const pair = (
   referenceUrl = '/reference.mp4',
 ): ClipQuality => ({ status, psnrDb, reference: { url: referenceUrl } }) as unknown as ClipQuality;
 /** One clip per case; a case without a pair is listed unscored. */
-const side = (
-  hardwareKey: string,
-  cases: [CaseRecord, ClipQuality | null][],
-  diagnostics: DiagnosticPair[] = [],
-): ResultsClipSide => ({
+const side = (hardwareKey: string, cases: [CaseRecord, ClipQuality | null][]): ResultsClipSide => ({
   pointId: hardwareKey,
   hardwareKey,
   generationKey: 'same-workload',
@@ -45,7 +40,6 @@ const side = (
       q ? [] : [[r.slotId, { reason: 'no_reference' as const, fields: [] }] as const],
     ),
   ),
-  diagnostics,
 });
 const crane = (psnrDb: number) => ({ caseId: 'crane', prompt: 'crane prompt', psnrDb });
 const lossyResults = { engine: 'sglang', optimizations: ['first-block-cache'] };
@@ -76,29 +70,27 @@ const cell = (id: string, runId: string, lossy: boolean, publishedAt: string | n
   }) as unknown as VideoPoint;
 
 describe('quality method', () => {
-  it('scores and ranges reference PSNR over lossless CI clips with a finite score only', () => {
-    const rerun = {
-      ...pair('measured', 50),
-      scope: 'matched-noise-diagnostic',
-      attachmentSha256: 'a'.repeat(64),
-      candidate: { url: '/rerun.mp4', case_id: 'crane', prompt: 'crane prompt', seed: 11 },
-    } as unknown as DiagnosticPair;
-    const b200 = side(
-      'b200',
-      [
-        [record('crane'), pair('measured', 20.04)],
-        [record('dock'), pair('identical', null)],
-        [record('fog'), pair('incompatible', null)],
-        [record('gate'), null],
-        [record('hill', false), pair('measured', 40)],
-      ],
-      [rerun],
-    );
+  it('scores and ranges reference PSNR over lossless BF16 CI clips with a finite score only', () => {
+    const b200 = side('b200', [
+      [record('crane'), pair('measured', 20.04)],
+      [record('dock'), pair('identical', null)],
+      [record('fog'), pair('incompatible', null)],
+      [record('gate'), null],
+      [record('hill', false), pair('measured', 40)],
+    ]);
     const leads = [
       { point: point('b200'), side: b200 },
       { point: point('h100', true), side: side('h100', [[record('crane'), pair('measured', 5)]]) },
       { point: point('h200'), side: side('h200', [[record('crane'), pair('measured', 12.84)]]) },
       { point: point('mi355x'), side: undefined },
+      // FP8's gap to the BF16 reference also holds its quantization, not just engine and layout.
+      {
+        point: {
+          ...point('b300'),
+          results: { engine: 'vllm-omni', precision: 'fp8' },
+        } as VideoPoint,
+        side: side('b300', [[record('crane'), pair('measured', 8)]]),
+      },
     ];
     expect(referencePsnrRange(leads)).toEqual({
       min: 12.84,
@@ -128,20 +120,18 @@ describe('quality method', () => {
   });
 
   it('pairs a lossy cell with its own run’s twin, preferring the named run, only when both have clips', () => {
-    const options = { tier: 'h' } as const;
     const officialLossy = cell('official-lossy', 'official', true);
     const officialTwin = cell('official-twin', 'official', false);
     const namedLossy = cell('named-lossy', 'named', true);
     const namedTwin = cell('named-twin', 'named', false);
     // The named run's lossy cell never borrows the official run's twin.
-    expect(seeChangesPair([officialLossy, namedLossy], [officialTwin], options, 'named')).toEqual({
-      lossy: officialLossy,
-      twin: officialTwin,
-    });
-    expect(
-      seeChangesPair([officialLossy, namedLossy], [officialTwin, namedTwin], options, 'named'),
-    ).toEqual({ lossy: namedLossy, twin: namedTwin });
+    expect(seeChangesPair([officialLossy, namedLossy], [officialTwin], 'named')).toBe(
+      officialLossy,
+    );
+    expect(seeChangesPair([officialLossy, namedLossy], [officialTwin, namedTwin], 'named')).toBe(
+      namedLossy,
+    );
     const liveTwin = cell('live-twin', 'named', false, null);
-    expect(seeChangesPair([namedLossy], [liveTwin], options, 'named')).toBeNull();
+    expect(seeChangesPair([namedLossy], [liveTwin], 'named')).toBeNull();
   });
 });

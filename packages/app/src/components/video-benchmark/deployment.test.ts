@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import {
   deploymentKey,
-  isQueueing,
   layoutLabel,
   leadCell,
   losslessTwin,
-  sharedLayoutCells,
+  unrecordedParallelism,
 } from './deployment';
 import type { VideoPoint } from './metrics';
 import { resultsClipPoints } from './results-clips';
@@ -43,9 +42,14 @@ const base: VideoPoint = {
   status: 'complete',
   observedAt: null,
 };
-const options = { tier: 'h' } as const;
 const results = (optimizations: string[]) =>
   ({ engine: 'sol-engine', optimizations }) as unknown as ResultsEvidence;
+
+const layout = (participating: number, tp: number | null, ulysses: number | null) => ({
+  participating,
+  server: { tp, ulysses, attention: null },
+  replicas: null,
+});
 
 describe('deployment', () => {
   it('keys a deployment by boards and model split, not by concurrency', () => {
@@ -60,13 +64,6 @@ describe('deployment', () => {
     ).toBe('na:4g:tp1:u4');
     expect(deploymentKey({ ...base, participating: null, server: null })).toBe('na:nag:tpna:una');
   });
-  it('treats concurrency above the replica count as queueing, with one replica when unknown', () => {
-    expect(isQueueing(base)).toBe(false);
-    expect(isQueueing({ ...base, concurrency: 2 })).toBe(true);
-    expect(isQueueing({ ...base, concurrency: 4, replicas: 4 })).toBe(false);
-    expect(isQueueing({ ...base, concurrency: 8, replicas: 4 })).toBe(true);
-    expect(isQueueing({ ...base, concurrency: null })).toBe(false);
-  });
   it('labels the layout in both locales and omits unknown parts', () => {
     expect(layoutLabel(base, 'en')).toBe('4 GPU · TP2 × Ulysses 2');
     expect(layoutLabel({ ...base, replicas: 2 }, 'zh')).toBe(
@@ -75,34 +72,21 @@ describe('deployment', () => {
     expect(layoutLabel({ ...base, server: null }, 'en')).toBe('4 GPU');
     expect(layoutLabel({ ...base, participating: null, server: null }, 'en')).toBe('—');
   });
-  it('picks the layout most hardware share without substituting an unmatched layout', () => {
-    const b200Eight = {
-      ...base,
-      id: 'b8',
-      hardwareKey: 'b200',
-      participating: 8,
-      server: { tp: 4, ulysses: 2, attention: null },
-      wallSeconds: 900,
-    };
-    const b200Four = {
-      ...base,
-      id: 'b4',
-      hardwareKey: 'b200',
-      wallSeconds: 1500,
-    };
-    const h100Two = {
-      ...base,
-      id: 'h2',
-      hardwareKey: 'h100',
-      participating: 2,
-      server: { tp: 2, ulysses: 1, attention: null },
-    };
-    const queued = { ...base, id: 'q', concurrency: 2 };
-    // 4g:tp2:u2 is shared by h200 and b200; h100's 2-GPU cell cannot join this comparison.
-    expect(
-      sharedLayoutCells([base, queued, b200Eight, b200Four, h100Two]).map((p) => p.id),
-    ).toEqual(['a', 'b4']);
-    expect(sharedLayoutCells([])).toEqual([]);
+  it('prints a known CFG factor and marks what the named factors leave of the GPUs', () => {
+    // The published 8-GPU B200 Wan2.2 cell: the point carries TP 1 and Ulysses 4, its launch CFG 2.
+    const wan = { ...base, participating: 8, server: { tp: 1, ulysses: 4, attention: null } };
+    expect(layoutLabel(wan, 'en', 2)).toBe('8 GPU · TP1 × CFG 2 × Ulysses 4');
+    expect(layoutLabel(wan, 'en')).toBe('8 GPU · TP1 × Ulysses 4 × other 2');
+    expect(layoutLabel(wan, 'zh')).toBe('8 张 GPU · TP1 × Ulysses 4 × 其他 2');
+    expect(layoutLabel({ ...wan, participating: 4 }, 'zh')).toBe('4 张 GPU · TP1 × Ulysses 4');
+    // Factors beyond the GPU count leave no whole factor to number.
+    expect(layoutLabel({ ...wan, participating: 2 }, 'en')).toBe('2 GPU · TP1 × Ulysses 4 × other');
+  });
+  it('has no remainder to state without a recorded split or across replicas', () => {
+    expect(unrecordedParallelism(layout(4, null, 4))).toBeNull();
+    expect(unrecordedParallelism({ participating: 4, server: null, replicas: null })).toBeNull();
+    // Replicas multiply the GPUs outside one request's layout.
+    expect(unrecordedParallelism({ ...layout(8, 1, 4), replicas: 2 })).toBeNull();
   });
   it('leads with the most efficient non-queued, lossless deployment of the hardware', () => {
     const eightBoards = {
@@ -115,61 +99,29 @@ describe('deployment', () => {
     };
     const queued = { ...base, id: 'c', concurrency: 2, wallSeconds: 2900 }; // higher rate, but queued
     // base: 20 × 3600 / (3000 × 4) = 6.0 videos per GPU-hour
-    expect(leadCell([eightBoards, queued, base], 'h200', options)?.id).toBe('a');
-    expect(leadCell([eightBoards, queued, base], 'b200', options)).toBeUndefined();
-    const tie = {
-      ...eightBoards,
-      id: 'd',
-      participating: 4,
-      wallSeconds: 3000,
-      p50: 120,
-    };
-    expect(leadCell([base, tie], 'h200', options)?.id).toBe('d');
+    expect(leadCell([eightBoards, queued, base], 'h200')?.id).toBe('a');
+    expect(leadCell([eightBoards, queued, base], 'b200')).toBeUndefined();
+    // Both deployments use 2,424 GPU-seconds for 20 clips; lower P50 breaks the tie.
+    const threeBoards = { ...base, participating: 3, wallSeconds: 808, p50: 40 };
+    const fourBoards = { ...base, wallSeconds: 606, p50: 30 };
+    expect(leadCell([threeBoards, fourBoards], 'h200')).toBe(fourBoards);
     const noRate = { ...base, id: 'e', wallSeconds: null };
-    expect(leadCell([noRate], 'h200', options)?.id).toBe('e');
+    expect(leadCell([noRate], 'h200')?.id).toBe('e');
     const cached = {
       ...base,
       id: 'f',
       wallSeconds: 1000,
       results: { engine: 'sol-engine', optimizations: ['first-block-cache'] } as ResultsEvidence,
     };
-    expect(leadCell([base, cached], 'h200', options)?.id).toBe('a');
+    expect(leadCell([base, cached], 'h200')?.id).toBe('a');
     // A named run owns its hardware's clip even when its only deployment is lossy.
-    const clips = resultsClipPoints(
-      [
-        { point: base, overlay: false },
-        { point: cached, overlay: true },
-      ],
-      options,
-    );
+    const clips = resultsClipPoints([
+      { point: base, overlay: false },
+      { point: cached, overlay: true },
+    ]);
     expect(clips.map((p) => p.id)).toEqual(['f']);
   });
-  it('requires a known shared workload and layout at C1 for evidence comparisons', () => {
-    const matching = { ...base, id: 'b', hardwareKey: 'b200' };
-    const variants: VideoPoint[] = [
-      {
-        ...base,
-        id: 'different-workload',
-        hardwareKey: 'h100',
-        workloadKey: 'other',
-      },
-      {
-        ...base,
-        id: 'missing-workload',
-        hardwareKey: 'h100',
-        workloadKey: null,
-      },
-      { ...base, id: 'missing-layout', hardwareKey: 'h100', server: null },
-      { ...base, id: 'different-replicas', hardwareKey: 'h100', replicas: 2 },
-      { ...base, id: 'c2', hardwareKey: 'h100', concurrency: 2, replicas: 2 },
-    ];
-    for (const variant of variants)
-      expect(sharedLayoutCells([base, matching, variant]).map((p) => p.id)).toEqual(['a', 'b']);
-    expect(sharedLayoutCells([{ ...base, workloadKey: null }])).toEqual([]);
-    expect(sharedLayoutCells([{ ...base, server: null }])).toEqual([]);
-    expect(sharedLayoutCells([{ ...base, concurrency: 2, replicas: 2 }])).toEqual([]);
-  });
-  it('pairs a lossy cell only with its own run’s lossless cell on the same workload, engine and layout', () => {
+  it('pairs a lossy cell only with its own run’s lossless cell on the same workload, engine, precision and layout', () => {
     const lossy = { ...base, id: 'lossy', results: results(['cuda-graph', 'first-block-cache']) };
     const twin = { ...base, id: 'twin', results: results(['cuda-graph']) };
     const strangers: VideoPoint[] = [
@@ -178,6 +130,7 @@ describe('deployment', () => {
       { ...twin, id: 'other-split', server: { tp: 4, ulysses: 1, attention: null } },
       { ...twin, id: 'other-count', participating: 8 },
       { ...twin, id: 'other-engine', results: { ...twin.results!, engine: 'sglang' } },
+      { ...twin, id: 'other-precision', results: { ...twin.results!, precision: 'fp8' } },
       { ...twin, id: 'also-lossy', results: results(['teacache']) },
     ];
     expect(losslessTwin(lossy, strangers)).toBeNull();

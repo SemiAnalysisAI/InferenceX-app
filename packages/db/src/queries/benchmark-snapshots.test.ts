@@ -1,11 +1,15 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
-import { benchmarkCurveScope } from '@semianalysisai/inferencex-constants';
+import {
+  benchmarkCurveScope,
+  curveLineImages,
+  extendCurveLineImages,
+  type BenchmarkCurveInput,
+} from '@semianalysisai/inferencex-constants';
 import { getStagedChartScopes } from './staged-chart-links';
 import { pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
 import { stablePowerPointIdentity } from '../etl/power-publication';
-import { loadStoredCurvePoints, publishedCurve } from '../etl/required-power-curve';
 import { applyBenchmarkPointBackfill } from '../etl/run-overrides';
 import { getAllBenchmarksForHistory, getBenchmarksForRun, getLatestBenchmarks } from './benchmarks';
 
@@ -82,7 +86,77 @@ interface CurveEntry {
 }
 const byEntry = (a: CurveEntry, b: CurveEntry) =>
   a.scope.localeCompare(b.scope) || a.point.localeCompare(b.point) || a.run - b.run;
-const loadCurvePoints = () => loadStoredCurvePoints(sql, [CURVE_MODEL], 0);
+
+// Independent TypeScript model of the curve selection that latest_benchmarks implements in SQL.
+// Its input already comes from latest_workflow_runs, so only the latest attempt of each run is seen.
+interface CurvePoint {
+  identity: Record<string, unknown>;
+  image: string | null;
+  workflowRunId: number;
+  date: string;
+  runStartedAt: string | null;
+  appendOnly: boolean;
+}
+const curveInput = (point: CurvePoint) => point.identity as unknown as BenchmarkCurveInput;
+const runLineImages = (points: readonly CurvePoint[]) =>
+  curveLineImages(points.map((point) => ({ ...curveInput(point), image: point.image })));
+function publishedCurve(points: readonly CurvePoint[]): Map<string, CurvePoint[]> {
+  const scopes = new Map<string, Map<string, CurvePoint[]>>();
+  for (const point of points) {
+    const key = benchmarkCurveScope(curveInput(point));
+    const runs = scopes.get(key) ?? new Map<string, CurvePoint[]>();
+    const runDate = JSON.stringify([point.workflowRunId, point.date]);
+    runs.set(runDate, [...(runs.get(runDate) ?? []), point]);
+    scopes.set(key, runs);
+  }
+  const result = new Map<string, CurvePoint[]>();
+  for (const [key, runs] of scopes) {
+    const byRun = new Map<number, CurvePoint[]>();
+    for (const group of runs.values())
+      for (const point of group)
+        byRun.set(point.workflowRunId, [...(byRun.get(point.workflowRunId) ?? []), point]);
+    const ranked = [...runs.values()].sort(
+      (a, b) =>
+        b[0].date.localeCompare(a[0].date) ||
+        (b[0].runStartedAt ? Date.parse(b[0].runStartedAt) : -Infinity) -
+          (a[0].runStartedAt ? Date.parse(a[0].runStartedAt) : -Infinity) ||
+        b[0].workflowRunId - a[0].workflowRunId,
+    );
+    const selected = new Map<string, CurvePoint>();
+    let chain = runLineImages(ranked[0]);
+    for (let index = 0; index < ranked.length; index++) {
+      const current = ranked[index];
+      for (const point of byRun.get(current[0].workflowRunId) ?? []) {
+        const id = stablePowerPointIdentity(point.identity);
+        if (!selected.has(id)) selected.set(id, point);
+      }
+      const older = ranked[index + 1];
+      chain =
+        current[0].appendOnly && older ? extendCurveLineImages(chain, runLineImages(older)) : null;
+      if (!chain) break;
+    }
+    result.set(key, [...selected.values()]);
+  }
+  return result;
+}
+async function loadCurvePoints(): Promise<CurvePoint[]> {
+  const rows = await sql`
+    SELECT c.*, br.benchmark_type, br.isl, br.osl, br.conc, br.offload_mode,
+      br.recipe_fingerprint, br.image, br.date::text AS point_date,
+      wr.id AS workflow_run_id, wr.run_started_at::text, wr.append_only
+    FROM benchmark_results br
+    JOIN configs c ON c.id = br.config_id
+    JOIN latest_workflow_runs wr ON wr.id = br.workflow_run_id
+    WHERE br.error IS NULL AND c.model = ${CURVE_MODEL}`;
+  return rows.map((row) => ({
+    identity: row,
+    image: row.image as string | null,
+    workflowRunId: Number(row.workflow_run_id),
+    date: String(row.point_date),
+    runStartedAt: row.run_started_at as string | null,
+    appendOnly: Boolean(row.append_only),
+  }));
+}
 async function expectSameCurve(state: string) {
   const projected = [...publishedCurve(await loadCurvePoints())]
     .flatMap(([scope, points]) =>
@@ -391,6 +465,21 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
     expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 14))).toEqual([16, 17]);
     await expectSameCurve('an AGG image change stops the mixed-image chain');
   });
+  it('extends a run whose line mixes images, still checking its single-image lines', async () => {
+    await addRun(12);
+    await addPoint(8, 12, 2, 352, { image: 'disagg:old' });
+    await addPoint(9, 12, 2, 2884, { image: 'disagg:d' });
+    await addPoint(10, 12, 1, 1, { image: 'agg:a' });
+    await addRun(13, { append: true });
+    await addPoint(11, 13, 2, 4096, { image: 'disagg:d' });
+    expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 13))).toEqual([8, 9, 10, 11]);
+    await expectSameCurve('append-only run extends a run whose disagg line mixes images');
+
+    await addRun(14, { append: true });
+    await addPoint(12, 14, 1, 16, { image: 'agg:b' });
+    expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 14))).toEqual([11, 12]);
+    await expectSameCurve('an AGG image change still stops the chain at the mixed run');
+  });
   it('checks each older run against every topology image already in the chain', async () => {
     await addRun(12);
     await addPoint(8, 12, 1, 1, { image: 'agg:y' });
@@ -434,13 +523,13 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
     expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 34413290524))).toEqual([8]);
   });
   it.each([null, 'mixed'])(
-    'does not inherit across an incomplete or mixed image within a topology: %s',
+    'stops at an incomplete image but inherits past a mixed image within a topology: %s',
     async (image) => {
       await addRun(12, { append: true });
       await addPoint(8, 12, 2, 300, { image });
       if (image === 'mixed') await addPoint(9, 12, 2, 400);
       expect(ids(await getBenchmarksForRun(sql, 'glm5.2', 12))).toEqual(
-        image === null ? [8] : [8, 9],
+        image === null ? [8] : [...currentIds, 8, 9],
       );
     },
   );
@@ -472,7 +561,7 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
     ).toEqual(currentIds);
     expect(ids(await getLatestBenchmarks(sql, 'glm5.2', '2026-09-11', true))).toEqual([8]);
   });
-  it('projects the same curve in TypeScript as latest_benchmarks and the dated query', async () => {
+  it('matches an independent curve model in latest_benchmarks and the dated query', async () => {
     await addPoint(100, 1, 3, 1);
     await addPoint(101, 1, 4, 1);
     await expectSameCurve('agentic scope collapses topology and offload variants');

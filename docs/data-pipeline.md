@@ -153,34 +153,64 @@ contract; the app does not infer completion from a missing config or workflow
 conclusion. A normal partial sweep still replaces its curve, so intentional deltas
 must use the append-only contract below.
 
-### Required Power Publication
+### Required Power
 
-Required sweeps publish a versioned
-`required-power-sweep-manifest/sweep_manifest.json` binding the required matrix to
-source run/head/attempt, point identities, topology, measurement windows and hashed
-evidence. Required intent also travels in the dispatch payload so a missing manifest
-cannot silently downgrade the gate. Unversioned required manifests fail closed;
-optional legacy bundles retain their existing behavior.
+InferenceX enforces required power per benchmark job:
 
-Artifact preparation validates evidence before workflow migrations. Ingestion checks
-it again before upserts and rejects unexplained loss of existing recipes or concurrency
-points under the normal curve-replacement rules. Destructive replacement requires
-explicit old-snapshot and lost-point identities; the ordinary producer grants none.
-Required energy must be finite and positive, with physical evidence for both roles
-in disaggregated deployments. Successful earlier attempts of the same run/head may
-supply retained evidence when failed jobs are rerun.
+- Fixed-sequence aggregate rows and AgentX rows carry `require_power`, `true` only
+  when the job ran with `REQUIRE_POWER` on (the matrix row's or the workflow's
+  `require-power`); invalid GPU power then fails the job.
+- A multinode AgentX point that the launcher collects with `power: true` also fails
+  on invalid power, but its rows carry `require_power: false`, so they publish with
+  power marked invalid, like any other point with `power_valid=0`.
+
+A failed job's AgentX results still upload, and a job can pass without measuring
+power, so `requiredPowerFailure` (`etl/benchmark-mapper.ts`) treats a row with
+`require_power: true` and `power_valid` other than 1 as a failed point:
+
+- CI ingest, GCS backup ingest, artifact lookups for backfills and the
+  `?unofficialrun=` overlay all leave it out.
+- CI ingest logs each withheld point with its config, concurrency and `power_missing`
+  (else `power_invalid_reasons`), lists it under "Required-power points not
+  published" in the step-summary report, and records it as a publication warning in
+  the receipt.
+- A withheld point is not fatal, so the run's other points still publish.
+- The previous run's point at a withheld concurrency also leaves the latest curve,
+  as with any partial sweep.
+- Rows without `require_power` (older artifacts) are unaffected.
+
+### Retried Attempts
 
 GitHub keeps artifacts from every attempt, so a point that passed on several attempts
-arrives as several job copies with unrelated hashed names. Preparation keeps the copy
-whose benchmark artifact is newest, which is the latest attempt that produced the
-point, and removes every sibling artifact of older copies (power audit, telemetry,
-traces, server logs). Ingest skips `results_*` aggregate rows for points that a
-per-job file already holds, and replaces a point's telemetry links instead of adding
-to them, so the row, its power series and the publication receipt share one copy.
+arrives as several job copies with unrelated hashed names:
 
-These checks are preflight, not atomic publication: concurrent writers and partial
-import failures remain possible. The publication receipt verifies DB and exact-run
-API values after ingest; it does not prove latest-curve visibility or browser rendering.
+- Preparation keeps the copy whose benchmark artifact is newest, which is the latest
+  attempt that produced the point, and removes every sibling artifact of older copies
+  (power audit, telemetry, traces, server logs).
+- A withheld required-power row still counts as producing its point, so a rerun
+  replaces the older copy as a whole, and GCS backup ingest likewise drops older
+  copies of a point a newer copy withheld.
+- Ingest skips `results_*` aggregate rows for points that a per-job file already
+  holds, and replaces a point's telemetry links instead of adding to them, so the row,
+  its power series and the publication receipt share one copy.
+
+The publication receipt verifies DB and exact-run API values after ingest; it does
+not prove latest-curve visibility or browser rendering.
+
+### Point Releases on One Chart Line
+
+A model can group several DB keys, listed oldest first in `ModelEntry.dbKeys` (`glm5.2`
+and `glm5.3` under GLM-5.2). Each key keeps its own curve scope, so `latest_benchmarks`
+and the raw `/api/v1/benchmarks` route return every key's latest curve; InferenceX reads
+those per-key rows. The chart draws a model's keys on one line per hardware, framework
+and precision. By default every key's latest curve is on that line. A model with
+`interchangeableReleases: true` (GLM-5.2 only) treats its keys as one model instead: the
+dashboard and the `/api/v1/views/*` projections keep only the key that ran last on a line
+(`keepLatestReleaseRunPerLine` in
+`packages/app/src/lib/benchmarks/benchmark-run-selection.ts`), as a re-run of one key
+would. Run date decides, not release order: a later sweep of `glm5.2` takes a line back
+from `glm5.3`. An explicitly selected run holds its line whatever its release. A history
+keeps a run until the date a later run of the other release takes the line.
 
 ### Append-Only Curve Extensions
 
@@ -466,8 +496,14 @@ towards `(h + 1) / 2` or `h / 2`, where `h` is the prefill prefix hit rate.
 For disaggregated TRT-LLM, aggregate prompt, cached-prompt, prefill-batch and
 hit-rate metrics prefer identified prefill endpoints; without those, they exclude endpoints labelled decode (`disaggregation_mode=decode`
 or `dynamo_component=backend`). Role labels can come from another metric on the
-same endpoint. Per-worker sources retain their own counters, including decode
+same endpoint. Dynamo's sidecar mode scrapes TRT-LLM's own OpenEngine endpoint,
+which carries neither label; there the `phase` label on `trtllm_openengine_*`
+series names the endpoint's role (both phases on one endpoint mean an aggregated
+engine). Per-worker sources retain their own counters, including decode
 measurements. Decode-only scrapes do not supply aggregate prefill measurements.
+When a disaggregated run's endpoints carry no role at all, the totals still
+count every endpoint, so ingest keeps the run's reported hit rate and records a
+warning instead of writing the doubled-denominator rate.
 
 The same scoped token totals produce chart data and the ingested
 `server_gpu_cache_hit_rate`. `db:backfill-chart-series` refreshes stored chart
@@ -945,7 +981,15 @@ flat and role-shaped metadata, physical GPU counts, disaggregation, and aggregat
 role mirroring before config identity is created:
 
 - **v1 (pre-2025-12-19)**: Only `tp`, `ep`, and `dp_attention` are present. These are copied symmetrically: `prefillTp = decodeTp = tp`, `prefillEp = decodeEp = ep`. Both `numPrefillGpu` and `numDecodeGpu` are set to `tp * ep`.
-- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly; `num_prefill_gpu` / `num_decode_gpu` fall back to the per-worker count times the role worker count if absent. Legacy per-worker counts use `tp * ep`; explicitly identified SGLang AgentX topology uses `tp * pp * pcp_size`.
+- **v2 (2025-12-19+)**: Separate `prefill_tp` / `decode_tp` / `prefill_ep` / `decode_ep` / `prefill_dp_attention` / `decode_dp_attention` / `prefill_num_workers` / `decode_num_workers` / `num_prefill_gpu` / `num_decode_gpu` fields are present. These map directly. The counts fall back to the per-worker count times the role worker count if absent. Legacy per-worker counts use `tp * ep`; explicitly identified SGLang AgentX topology uses `tp * pp * pcp_size`.
+  - On a fixed-sequence multinode row, InferenceX writes the role GPU counts from the power manifest's placement only when all of these hold; otherwise the declared counts stand:
+    - The manifest comes from the pinned producer and parses.
+    - The job's samples cover exactly the planned GPUs.
+    - The placement plans exactly the row's declared roles.
+    - The row's result binds to one of the package's completed windows by concurrency and content.
+  - A point without a completed window of its own, or whose result differs from that window's result, keeps its declared counts. Its counts then differ from its job's other points only when the declared counts differ from the placement.
+  - AgentX and single-node rows keep their own counts.
+  - Power is withheld as `topology_row_mismatch` when a row's GPU counts differ from the placement role for role.
 - **v3 AgentX single-node**: Nested `request_metrics` with explicit `is_multinode: false` and `disagg: false` uses the producer's physical count, `tp * pp * pcp_size`, when `num_gpus` is absent. EP and DCP share TP devices. Explicit counts win; ambiguous legacy rows retain the TP × EP per-worker fallback. For example, Qwen3.8 H200 TP4/EP4 uses four GPUs, mirrored into both aggregate role columns. GPU counts participate in config identity, so correcting ingestion does not repair existing rows: historical data needs explicit reconciliation against retained artifacts rather than blind reingestion.
 
 The shared v1/v2 role-shape check is `'prefill_tp' in row`; the v3 fallback additionally checks the nested metrics and explicit topology flags. No version field is required in the artifact.
@@ -1000,9 +1044,19 @@ re-ingest that could leave the incorrect config alongside the corrected one.
 Producers (`aggregate_power.py`) annotate every aggregate result row with two optional provenance fields alongside the `power_valid` verdict:
 
 - **`power_invalid_reasons`** — array of snake_case reason-code strings explaining a withheld verdict (emitted when `power_valid == 0`), e.g. `sampling_gap_exceeded`, `expected_gpu_count_mismatch`.
-- **`power_audit`** — compact measurement-window audit object with optional fields: `window_start_unix`, `window_end_unix`, `expected_gpu_count`, `observed_gpu_count`, `sample_count`, `max_sample_gap_s`, `producer_sha`, `exporter_image_sha256`, `source`, `observed_gpu_ids`, `cpu`. `source` is a safe relative path inside the original artifact bundle, except on AgentX rows whose retained window ingest or backfill recovered: there it is the alias `power_validation_<stem>_conc<N>.json` for `LOGS/agentic/conc_<N>/power_validation.json` in `power_audit_<stem>`, and only the window bounds accompany it. Device identifiers may be indices on older collectors. Present on valid and invalid rows alike.
+- **`power_audit`** — compact measurement-window audit object with optional fields: `window_start_unix`, `window_end_unix`, `expected_gpu_count`, `observed_gpu_count`, `sample_count`, `max_sample_gap_s`, `producer_sha`, `exporter_image_sha256`, `source`, `observed_gpu_ids`, `cpu`, `warnings`, `warning_details`. `warnings` lists producer warning codes that do not withhold power by themselves, such as `topology_env_mismatch_warning` (the job's declared role GPU counts differed from the srt-slurm manifest placement, and the row took its counts from the placement), and `warning_details` carries their human-readable text. `source` is a safe relative path inside the original artifact bundle, except on AgentX rows whose retained window ingest or backfill recovered: there it is the alias `power_validation_<stem>_conc<N>.json` for `LOGS/agentic/conc_<N>/power_validation.json` in `power_audit_<stem>`, and only the window bounds accompany it. Device identifiers may be indices on older collectors. Present on valid and invalid rows alike.
 
-`mapBenchmarkRow()` narrows them defensively (`extractPowerInvalidReasons` / `extractPowerAudit`): reason codes must match `/^[a-z][a-z0-9_]*$/` (≤ 64 chars, deduplicated, capped at 32), audit numerics must be finite (counts: non-negative safe integers), shas collapse to `null` unless a non-empty string ≤ 128 chars, and unknown audit keys are dropped. A failed `benchmark_outcome.status` is rejected as a performance point, retaining its original artifact as evidence. An empty result maps to `undefined`, so the dedicated `benchmark_results.power_invalid_reasons` / `power_audit` JSONB columns (migration 015, mirroring the `workers` precedent from migration 006) store SQL NULL — never `[]` or `{}`. Legacy artifacts without the fields flow through every layer as NULL/undefined.
+`mapBenchmarkRow()` narrows them defensively (`extractPowerInvalidReasons` / `extractPowerAudit`):
+
+- Reason codes must match `/^[a-z][a-z0-9_]*$/` (≤ 64 chars, deduplicated, capped at 32); warning codes follow the same rules.
+- Audit numerics must be finite (counts: non-negative safe integers).
+- Shas collapse to `null` unless a non-empty string ≤ 128 chars.
+- `warning_details` keeps non-empty strings ≤ 256 chars (capped at 32) and is stored only beside at least one warning.
+- Unknown audit keys are dropped.
+
+A failed `benchmark_outcome.status` is rejected as a performance point, retaining its original artifact as evidence.
+
+An empty result maps to `undefined`, so the dedicated `benchmark_results.power_invalid_reasons` / `power_audit` JSONB columns (migration 015, mirroring the `workers` precedent from migration 006) store SQL NULL — never `[]` or `{}`. Legacy artifacts without the fields flow through every layer as NULL/undefined.
 
 `queries/benchmarks.ts` selects the columns directly. Its readers need migration 023, which runs after 015, so the columns always exist when those reads run.
 

@@ -113,13 +113,14 @@ describe('buildLegendPointsRows', () => {
       precision: 'fp4',
       offload: null,
       tputPerGpu: 1234.5678,
-      p50Intvty: 45.2,
       p90Intvty: 38.1,
-      p50Ttft: 0.42,
       p90Ttft: 0.87,
       href: '/infx/inference/agentic/1',
       isExternal: false,
     });
+    // The table reports tail latency only; medians must not ride along on the row.
+    expect(rows[0]).not.toHaveProperty('p50Intvty');
+    expect(rows[0]).not.toHaveProperty('p50Ttft');
   });
 
   it('threads the locale through to each row href', () => {
@@ -166,9 +167,9 @@ describe('buildLegendPointsRows', () => {
   });
 
   it('treats the transform\'s "?? 0" coercion of absent metrics as missing', () => {
-    const rows = buildLegendPointsRows([pt({ median_intvty: 0, median_ttft: 0 })], false);
-    expect(rows[0].p50Intvty).toBeNull();
-    expect(rows[0].p50Ttft).toBeNull();
+    const rows = buildLegendPointsRows([pt({ p90_intvty: 0, p90_ttft: 0 })], false);
+    expect(rows[0].p90Intvty).toBeNull();
+    expect(rows[0].p90Ttft).toBeNull();
   });
 
   it('overlay rows carry metrics but no links', () => {

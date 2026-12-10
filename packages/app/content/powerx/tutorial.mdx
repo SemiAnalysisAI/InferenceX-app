@@ -1,7 +1,7 @@
 ---
 title: 'Every GPU. Every second. Every watt.'
 description: 'PowerX measures the power behind AI inference, in the open.'
-updated: '2026-10-27'
+updated: '2026-12-03'
 ---
 
 <Widget
@@ -25,7 +25,7 @@ PowerX measures what each accelerator draws while it serves a benchmark and mode
 
 <Callout kind="note">
 
-Measured watts cover the accelerator only: the GPU board on HGX systems, the GPU module on NVL72, the GPU package on AMD. On NVL72 the Grace socket is measured too when its window passes the Grace check. Nothing modeled is stored; it is recomputed from the stored GPU samples at a pinned model revision, so a model change moves every point at once.
+Measured watts cover the accelerator only: the GPU board on HGX systems, the GPU module on NVL72, the GPU package on AMD. On NVL72 the Grace socket is measured too when its window passes the Grace check. AMD MI300X, MI325X and MI355X clusters also record CPU package power through RAPL; when the run allocated the whole chassis and its RAPL readings pass the CPU check, PowerX uses them in place of the modeled CPU, and DRAM stays modeled because RAPL does not cover it. Nothing modeled is stored; it is recomputed from the stored GPU samples at a pinned model revision, so a model change moves every point at once.
 
 </Callout>
 
@@ -46,17 +46,23 @@ Move the GPU from idle to TDP to see which modeled parts follow it.
 
 Fans and PSU loss track the GPU; CPUs, memory, NICs and switches hold their level, so a lightly loaded GPU carries the largest overhead in relative terms.
 
+The dashboard has four views, each with its own controls in Chart Config. **Open** goes straight to one.
+
+<Widget name="views" alt="The four PowerX views: what each one reads and the controls it adds" />
+
 ## Methodology
 
 Average, P75 and P90 power are time-weighted over the window across every GPU in the deployment; prefill and decode roles are averaged over the same window. Planners read **P90**, because dynamic power steering reacts to peaks; chip comparisons read **energy per token**.
 
-Energy is charged to every token, input plus output. Aggregated serving runs prefill and decode on the same GPUs, so their joules cannot be split by phase, and joules per output token would bill the prompt to the output. Disaggregated runs keep separate prefill and decode pools, and the **Where the power goes** view splits their energy by role.
+Energy is charged to every token, input plus output. Aggregated serving runs prefill and decode on the same GPUs, so their joules cannot be split by phase, and joules per output token would bill the prompt to the output. Disaggregated runs keep separate prefill and decode pools. **GPU Role**, under **Advanced** in Chart Config, picks which of them every view reads: all GPUs, only the prefill pool, only the decode pool, or both side by side. When a model has no prefill/decode split in the selected scenario, the three role options are disabled and the charts show All GPUs.
+
+**Compare At**, in Chart Config on the **Breakdown** view, sets the interactivity the chips are compared at: each GPU's bar uses its benchmark point nearest that value. It starts at 80 tok/s/user, moved into the range the visible GPUs cover.
 
 A point is **Validated** only when the offline validator, re-run from the raw samples, passes all five checks. Anything else is **Historical**: throughput stays, energy and modeled power are dropped, and the audit record names the failing check.
 
 <Widget name="validity" alt="The five validity checks" />
 
-Power collection is part of every official sweep, so a submitted recipe is measured automatically. To run it yourself, add `power: true` to a multi-node matrix entry; single-node and AgentX jobs use the cluster's native exporter. `require-power` (or `REQUIRE_POWER=1`) fails the job on an invalid window instead of recording `power_valid: 0`.
+Power collection is part of every official sweep, so a submitted recipe is measured automatically. Every multi-node point on a cluster with a GPU exporter, AMD included, measures GPU power with no field, and CPU power where the cluster has a CPU exporter; single-node points use the cluster's native exporter. A failed window records `power_valid: 0` and keeps the result. To fail the point instead, add `power: true` to a multi-node search-space row, and `cpu-power: true` beside it to hold the CPU leg to the same bar.
 
 <Widget name="run-config" alt="Run-config generator" />
 
@@ -77,7 +83,7 @@ One validated point, read the way a capacity plan reads it: measured watts, the 
   alt="Worked example: one point read as GPU power, IT power, GPUs per MW, share of TDP and all-in provisioned power"
 />
 
-Open [PowerX](/infx/inference?i_metric=y_measuredAvgPower), pull the same numbers from the [API](/api), or run `inferencex powerx export` from the [skills package](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills).
+Open [PowerX](/pwx), pull the same numbers from the [API](/api), or run `inferencex powerx export` from the [skills package](https://github.com/SemiAnalysisAI/InferenceX-app/tree/main/packages/skills).
 
 ## FAQ
 

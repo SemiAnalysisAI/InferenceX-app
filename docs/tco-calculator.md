@@ -68,7 +68,7 @@ Per-tab hardware visibility is already how the calculator treats official data â
 - **Escaping.** The tooltip is a hand-built HTML string injected with `.html()`, and branch names and run URLs come from the GitHub API for whatever run id the user pasted. Everything untrusted goes through `escapeHtml` (`lib/shared/utils`). The y-axis tick labels render the same branch but go through d3 `.text()`, and the legend entry is React â€” both already safe.
 
 The calculator supports both fixed-sequence and Agentic scenarios through
-the shared `rowToSequence` classifier. Agentic rows carry null `isl`/`osl`, so
+the shared `rowToScenario` classifier. Agentic rows carry null `isl`/`osl`, so
 filtering them by numeric sequence lengths would silently drop every point.
 
 Agentic interactivity follows the same definition as the main inference chart:
@@ -191,6 +191,39 @@ independently breaks it. Measured that way, the pair violated it by a median 71.
 up to 2026%, i.e. it reported an operating point no real config could occupy.
 Deriving cost from the interpolated throughput satisfies the identity by
 construction.
+
+## Host Memory Basis on AgentX (`i_mem`)
+
+The published owning TCO prices a whole server, including all of its host DRAM. On
+AgentX the inference chart can instead price host memory by use (`i_mem=by-use`). This
+lets a point that offloads KV to a small DRAM pool plus NVMe show its cost advantage
+over a point that keeps the server's full DRAM.
+
+`lib/benchmarks/memory-basis.ts` reprices only the owning-tier metrics (`costh`,
+`costhOutput`, `costhi` and the matching tokens-per-dollar fields):
+
+```text
+$/GPU-hr = costh
+         + (16 GB + kv_offload_dram_gb / GPUs - provisioned DRAM/GPU) x DRAM $/GB-hr
+         + (kv_offload_nvme_gb / GPUs) x NVMe $/GB-hr
+```
+
+- Pool sizes come from the result fields `kv_offload_dram_gb` and `kv_offload_nvme_gb`, in
+  decimal GB. InferenceX converts them from the recipe's `KV_OFFLOAD_DRAM_SIZE` and
+  `KV_OFFLOAD_NVME_SIZE`, which carry their unit (`'64GB'`, `'160GiB'`).
+  A point without offload uses no pool. An offloading point without a declared pool
+  cannot be priced.
+- The 16 GB per GPU floor covers server processes, so a point without offload is not
+  priced as if it used no host memory.
+- Per-GB rates are hyperscaler capital cost from the AI Cloud TCO model: the 3Q26 bulk
+  price spread over 72 months at the tier's WACC, divided by 730 hours. Power is left out.
+- Provisioned DRAM per GPU comes from the TCO model's server BoMs. Hardware without a
+  figure, such as the Grace-based racks, cannot be priced.
+
+A point that cannot be priced loses its owning-cost metrics in by-use mode instead of
+falling back to the provisioned price, so one frontier never mixes the two bases. Rental
+and custom tiers are market prices and stay unchanged. The toggle appears only for an
+owning-tier metric on AgentX, and it reprices unofficial-run overlays the same way.
 
 ## Fleet Lifecycle (`/infx/fleet`)
 

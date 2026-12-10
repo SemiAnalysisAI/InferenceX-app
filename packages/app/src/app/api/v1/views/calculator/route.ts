@@ -15,16 +15,17 @@ import {
   parseNumberParam,
   parsePrecisionsParam,
   parseRunIdParam,
-  parseSequenceParam,
+  parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
   resolveModelParam,
 } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
-import { unofficialRows } from '@/lib/views-api/source';
+import { parseDrafterParam, unofficialRows } from '@/lib/views-api/source';
 import type { NextRequest } from 'next/server';
 
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
+import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import { sizeFleetForResult } from '@/components/calculator/fleet';
@@ -44,12 +45,13 @@ import type {
 } from '@/components/calculator/types';
 import { cachedJson } from '@/lib/cache/api-cache';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
+import { keepLatestReleaseRunPerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import {
   getCachedBenchmarksForRun,
   getCachedCalculatorBenchmarks,
 } from '@/lib/benchmarks/benchmark-query-cache.server';
 import { getGpuSpecs, getHardwareConfig, type TcoBasis } from '@/lib/catalog/constants';
-import { Percentile, Sequence } from '@/lib/catalog/data-mappings';
+import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { csvResponse } from '@/lib/views-api/csv';
@@ -64,16 +66,16 @@ export const dynamic = 'force-dynamic';
  */
 async function calculatorRows(
   dbModelKeys: string[],
-  sequence: Sequence,
+  scenario: Scenario,
   date: string | undefined,
   runId: string | undefined,
 ): Promise<BenchmarkRow[]> {
   if (FIXTURES_MODE) {
-    return toCalculatorBenchmarkRows(loadFixture<BenchmarkRow[]>('benchmarks'), sequence);
+    return toCalculatorBenchmarkRows(loadFixture<BenchmarkRow[]>('benchmarks'), scenario);
   }
   return runId
-    ? toCalculatorBenchmarkRows(await getCachedBenchmarksForRun(dbModelKeys, runId), sequence)
-    : getCachedCalculatorBenchmarks(dbModelKeys, sequence, date);
+    ? toCalculatorBenchmarkRows(await getCachedBenchmarksForRun(dbModelKeys, runId), scenario)
+    : keepLatestReleaseRunPerLine(await getCachedCalculatorBenchmarks(dbModelKeys, scenario, date));
 }
 
 /**
@@ -172,7 +174,11 @@ export function GET(request: NextRequest): Promise<Response> {
     const search = request.nextUrl.searchParams;
 
     const model = resolveModelParam(search.get('model'));
-    const sequence = parseSequenceParam(search.get('sequence'), Sequence.EightK_OneK);
+    const drafter = parseDrafterParam(model.displayName, search.get('engine'));
+    const drafterVariant = resolveDrafterVariant(model.displayName, drafter);
+    const onDrafterGraph = (row: BenchmarkRow) =>
+      rowInDrafterVariant(drafterVariant, row.spec_method, row.framework);
+    const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const requestedPrecisions = parsePrecisionsParam(search.get('precisions'));
     const target = parseNumberParam(search.get('target'), 'target', CALCULATOR_DEFAULT_TARGET, {
       min: 0,
@@ -220,10 +226,12 @@ export function GET(request: NextRequest): Promise<Response> {
     );
     const format = parseFormatParam(search.get('format'));
 
-    const rows = await calculatorRows([...model.dbModelKeys], sequence, date, runId);
+    const modelRows = await calculatorRows([...model.dbModelKeys], scenario, date, runId);
+    const rows = modelRows.filter(onDrafterGraph);
 
-    const overlayRows = await unofficialRows(request);
-    const precisions = resolveRowPrecisions(rows, sequence, requestedPrecisions, overlayRows);
+    const allOverlayRows = await unofficialRows(request);
+    const overlayRows = allOverlayRows.filter(onDrafterGraph);
+    const precisions = resolveRowPrecisions(rows, scenario, requestedPrecisions, overlayRows);
     const multiPrecision = precisions.length > 1;
 
     // Same group identity as the dashboard's official path in
@@ -232,7 +240,7 @@ export function GET(request: NextRequest): Promise<Response> {
     const { grouped, groupMeta, hwConfigMap } = buildGpuGroups<GroupMeta>(
       [...rows, ...overlayRows],
       {
-        sequence,
+        sequence: scenario,
         precisions,
         percentile,
         tokenType: costType,
@@ -358,7 +366,9 @@ export function GET(request: NextRequest): Promise<Response> {
 
     const resolvedParams = {
       model: model.displayName,
-      sequence,
+      engine: drafter,
+      scenario,
+      sequence: scenario,
       precisions,
       target,
       mode: modeParam,

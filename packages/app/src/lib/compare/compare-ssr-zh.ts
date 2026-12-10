@@ -363,7 +363,7 @@ function jsonLdEntryForZh(key: string, summary: PairSummary, position: number) {
     props.push(
       { name: '厂商', value: meta.vendor },
       { name: '架构', value: meta.arch },
-      { name: 'TDP (W)', value: meta.tdp },
+      ...(meta.tdp === null ? [] : [{ name: 'TDP (W)', value: meta.tdp }]),
     );
   }
   if (summary.bestThroughputPerGpu !== null) {

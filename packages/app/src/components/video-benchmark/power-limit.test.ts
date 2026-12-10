@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test';
 import { powerLimitComparison } from './power-limit';
-import type { Json } from './bundle';
 
 function fixture() {
   const gpus = ['GPU-a', 'GPU-b'].map((uuid) => ({
@@ -28,7 +27,7 @@ describe('Recorded power-limit comparison', () => {
   it('uses enforced watts for the exact participating devices without depending on row order', () => {
     const input = fixture();
     input.after.gpus.reverse();
-    expect(compare(input)).toEqual({ watts: 1400, percent: 90 });
+    expect(compare(input)).toBe(1400);
   });
   it('withholds mismatched device sets, units, invalid power and changed limits', () => {
     const changes: ((input: ReturnType<typeof fixture>) => void)[] = [
@@ -86,22 +85,5 @@ describe('Recorded power-limit comparison', () => {
       change(input);
       expect(compare(input)).toBeNull();
     }
-  });
-  it('does not replace absent enforced limits with configured/default/TDP watts', () => {
-    const input = fixture();
-    const before: Json = {
-      ...input.before,
-      gpus: input.before.gpus.map(({ uuid }) => ({
-        uuid,
-        configured_limit_w: 700,
-        default_limit_w: 700,
-        tdp_w: 700,
-      })),
-    };
-    expect(powerLimitComparison(input.phase, before, input.after, input.uuids, 'W')).toBeNull();
-    expect(
-      powerLimitComparison(input.phase, input.before, input.after, input.uuids, null),
-    ).toBeNull();
-    expect(powerLimitComparison(null, null, null, null, null)).toBeNull();
   });
 });

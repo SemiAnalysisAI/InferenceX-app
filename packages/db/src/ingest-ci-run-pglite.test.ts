@@ -49,6 +49,8 @@ beforeAll(async () => {
   writeJson('bmk_dsr1_1k1k_fp8_vllm_tp8-ep1-dpafalse_conc4-8_h200/results.json', [
     benchmarkRow(4, 1000),
     benchmarkRow(8, 1800),
+    // REQUIRE_POWER failed this point, so ingest withholds it.
+    { ...benchmarkRow(32, 2400), require_power: true, power_valid: 0 },
   ]);
   // One agentic point whose trace replay has a truncated server metrics export: the point and its
   // trace are written, and the empty server-derived stats surface as a receipt warning.
@@ -199,10 +201,11 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
       runAttempt: RUN_ATTEMPT,
       status: 'succeeded',
       counts: {
-        benchmark: { new: 3, duplicate: 0, skipped: 0, unmapped: 0, failed: 0 },
+        benchmark: { new: 3, duplicate: 0, skipped: 1, unmapped: 0, failed: 0 },
         eval: { new: 1, duplicate: 0, failed: 0 },
         trace: { new: 1, duplicate: 0, skipped: 0, failed: 0 },
       },
+      withheldRequiredPower: [expect.stringMatching(/ conc 32: power_invalid_reasons /u)],
     });
   });
 

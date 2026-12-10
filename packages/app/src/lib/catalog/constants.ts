@@ -13,8 +13,12 @@ export const TABLEAU_10 = [
   '#bab0ab',
 ] as const;
 
+/**
+ * Unpublished power or cost reads as 0, the same as unregistered hardware. An unverified or
+ * unregistered TDP stays null, so no caller can do arithmetic on it without checking first.
+ */
 export interface GpuSpecs {
-  tdp: number;
+  tdp: number | null;
   power: number;
   costh: number;
   costr: number;
@@ -24,7 +28,7 @@ export type TcoBasis = 'external' | 'internal';
 
 export const DEFAULT_TCO_BASIS: TcoBasis = 'internal';
 
-const DEFAULT_SPECS: GpuSpecs = { tdp: 0, power: 0, costh: 0, costr: 0 };
+const DEFAULT_SPECS: GpuSpecs = { tdp: null, power: 0, costh: 0, costr: 0 };
 
 const INTERNAL_OWNER_COST: Record<string, number> = { tpuv7: 1.03, trn3: 0.83 };
 
@@ -32,19 +36,23 @@ export function hasInternalOwnerCost(hwKey: string): boolean {
   return hwKey.split('_')[0] in INTERNAL_OWNER_COST;
 }
 
-export function getGpuSpecs(hwKey: string, basis: TcoBasis = DEFAULT_TCO_BASIS): GpuSpecs {
+export function hardwareBaseKey(hwKey: string): string {
   const dash = hwKey.indexOf('-');
   const underscore = hwKey.indexOf('_');
   const end = dash === -1 ? underscore : underscore === -1 ? dash : Math.min(dash, underscore);
-  const base = end === -1 ? hwKey : hwKey.slice(0, end);
+  return end === -1 ? hwKey : hwKey.slice(0, end);
+}
+
+export function getGpuSpecs(hwKey: string, basis: TcoBasis = DEFAULT_TCO_BASIS): GpuSpecs {
+  const base = hardwareBaseKey(hwKey);
   const entry = HW_REGISTRY[base];
   if (!entry) return DEFAULT_SPECS;
   const internalCost = INTERNAL_OWNER_COST[base];
   return {
     tdp: entry.tdp,
-    power: entry.power,
-    costh: basis === 'internal' ? (internalCost ?? entry.costh) : entry.costh,
-    costr: entry.costr,
+    power: entry.power ?? 0,
+    costh: basis === 'internal' ? (internalCost ?? entry.costh ?? 0) : (entry.costh ?? 0),
+    costr: entry.costr ?? 0,
   };
 }
 

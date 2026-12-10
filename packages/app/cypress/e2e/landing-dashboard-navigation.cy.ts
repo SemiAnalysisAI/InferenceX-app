@@ -6,6 +6,8 @@ import {
   interceptPreviewSnapshots,
   previewAvailability,
 } from '../support/preview-snapshot-fixtures';
+import { modelSelectionBenchmarks } from '../support/model-selection-fixtures';
+import { expectHwKeyOpacity } from '../support/scatter-points';
 import {
   assertTpuGb300Selected,
   interceptTpuLaunchData,
@@ -34,7 +36,7 @@ function interceptMinimaxM3RubinData(
   });
 }
 
-const TARGET = '/infx/inference/kimi-k31-pro';
+const TARGET = '/infx/inference/deepseek-v41-flash';
 
 describe('Muse Spark Open results', () => {
   beforeEach(() => {
@@ -94,7 +96,17 @@ interface HistoryWrite {
 
 const TPU_RESULTS_HREF =
   '/infx/inference/qwen-3-5?g_model=Qwen-3.5-397B-A17B&i_xmode=interactivity&i_seq=agentic-traces&i_prec=fp8';
-const TPU_KIMI_RESULTS_HREF = '/infx/inference/kimi-k3';
+const TPU_KIMI_ACTIVE_KEYS = [
+  'b200_dynamo-vllm',
+  'b300_dynamo-vllm',
+  'gb200_vllm',
+  'gb300_dynamo-vllm',
+  'mi355x_tokenspeed',
+  'mi355x_vllm',
+  'tpuv7_vllm',
+  'vr200_dynamo-vllm',
+];
+const TPU_KIMI_RESULTS_HREF = `/infx/inference/kimi-k31-pro?g_model=Kimi-K3.1-Pro&g_engine=vllm&i_seq=agentic-traces&i_best=0&i_active=${TPU_KIMI_ACTIVE_KEYS.join('%2C')}`;
 
 function assertTpuView() {
   cy.get('[data-testid="model-selector"]').should('contain.text', 'Qwen3.5 397B');
@@ -110,10 +122,39 @@ function assertTpuView() {
   assertTpuGb300Selected();
 }
 
+// The TPU link opens Kimi K3.1 Pro's vLLM graph with TPUv7 and the GPU curves on.
+function interceptKimiTpuData(): void {
+  const rows = modelSelectionBenchmarks
+    .filter((row) => row.model === 'dsv4' && row.framework === 'vllm')
+    .map((row) => ({
+      ...row,
+      model: 'kimik3.1',
+      ...(row.hardware === 'gb300'
+        ? { hardware: 'tpuv7' }
+        : { hardware: 'gb300', framework: 'dynamo-vllm' }),
+    }));
+  cy.fixture<AvailabilityRow[]>('api/availability.json').then((availability) => {
+    cy.intercept('GET', '/api/v1/availability/compact', {
+      body: availabilityBody([
+        ...availability,
+        ...rows.map(({ metrics: _metrics, ...row }) => row),
+      ]),
+    });
+  });
+  cy.intercept('GET', '/api/v1/benchmarks*', (request) => {
+    if (request.query.model === 'Kimi-K3.1-Pro') request.reply({ body: rows });
+  });
+}
+
 function assertKimiTpuView() {
-  cy.get('[data-testid="model-selector"]').should('contain.text', 'Kimi K3');
-  cy.get('[data-testid="scenario-selector"]').should('not.exist');
-  cy.location('search').should('eq', '');
+  cy.get('[data-testid="model-selector"]')
+    .should('contain.text', 'Kimi K3.1 Pro')
+    .and('contain.text', 'Inferact DSpark');
+  cy.location('search').should('contain', 'g_engine=vllm');
+  for (const hwKey of ['tpuv7_vllm', 'gb300_dynamo-vllm']) {
+    cy.get(`[data-testid="chart-legend"] #checkbox-${hwKey}`).should('be.checked');
+    expectHwKeyOpacity(hwKey, 1);
+  }
 }
 
 describe('landing model curation', () => {
@@ -122,18 +163,11 @@ describe('landing model curation', () => {
       cy.visit(prefix || '/');
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
         cy.get('[data-testid^="compare-agentx-model-"]').should(($links) => {
-          expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq(
-            ['kimi-k31-pro', 'deepseek-v41-flash'].map(
-              (slug) => `${prefix}/infx/inference/${slug}`,
-            ),
-          );
+          expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq([
+            `${prefix}/infx/inference/deepseek-v41-flash`,
+          ]);
         });
-        cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]')
-          .should('contain.text', 'Kimi K3.1 Pro')
-          .and('contain.text', 'AgentX')
-          .and('contain.text', prefix ? '查看结果' : 'View results')
-          .find('img')
-          .should('have.attr', 'src', '/logos/kimi-color.svg');
+        cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]').should('not.exist');
         cy.get('[data-new-badge="agentx-ledger"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-muse-spark-open"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-kimi-k3"]').should('not.exist');
@@ -144,7 +178,7 @@ describe('landing model curation', () => {
         cy.get('[data-testid="compare-agentx-model-minimax-m3"]').should('not.exist');
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]')
           .should('match', ':first-child')
-          .and('have.attr', 'href', `${prefix}/infx/inference/glm-5-3?i_vendor=AWS`)
+          .and('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
           .and('contain.text', 'Amazon Trainium3')
           .and(
             'contain.text',
@@ -162,29 +196,34 @@ describe('landing model curation', () => {
         cy.get('[data-testid="landing-huawei-results-link"]')
           .should('have.attr', 'href', `${prefix}/ubx/core-memory-profiles`)
           .next()
-          .should('have.attr', 'data-testid', 'landing-tpu-kimi-k3-results-link')
+          .should('have.attr', 'data-testid', 'landing-tpu-kimi-k31-pro-results-link')
           .parent()
           .next('nav')
           .find('[data-testid^="compare-agentx-model-"]')
           .first()
-          .should('have.attr', 'data-testid', 'compare-agentx-model-kimi-k31-pro');
+          .should('have.attr', 'data-testid', 'compare-agentx-model-deepseek-v41-flash');
         cy.get('[data-testid="landing-minimax-m31-flash-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-huawei-results-link"]')
           .find('[data-new-badge="landing-huawei"]')
           .should('contain.text', prefix ? '新' : 'New')
           .and('have.class', 'new-badge-flash');
-        cy.get('[data-testid="landing-tpu-kimi-k3-results-link"]')
+        cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]')
           .should('have.attr', 'href', `${prefix}${TPU_KIMI_RESULTS_HREF}`)
           .and('contain.text', 'Google TPU')
           .and(
             'contain.text',
-            prefix ? 'Kimi K3 · 2.8 万亿参数 · AgentX' : 'Kimi K3 · 2.8T Parameters · AgentX',
+            prefix
+              ? 'Kimi K3.1 Pro · 2.8 万亿参数 · AgentX'
+              : 'Kimi K3.1 Pro · 2.8T Parameters · AgentX',
           );
-        cy.get('[data-testid="landing-tpu-kimi-k3-google-logo"] path').should('have.length', 4);
-        cy.get('[data-new-badge="landing-tpu-kimi-k3"]')
+        cy.get('[data-testid="landing-tpu-kimi-k31-pro-google-logo"] path').should(
+          'have.length',
+          4,
+        );
+        cy.get('[data-new-badge="landing-tpu-kimi-k31-pro"]')
           .should('contain.text', prefix ? '新' : 'New')
           .and('have.class', 'new-badge-flash');
-        cy.get('[data-testid="landing-tpu-kimi-k3-results-link"]')
+        cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]')
           .next()
           .should('have.attr', 'data-testid', 'landing-rubin-glm-5-3-results-link')
           .and('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
@@ -220,17 +259,23 @@ describe('landing model curation', () => {
           .next('nav')
           .find('[data-testid^="compare-agentx-model-"]')
           .first()
-          .should('have.attr', 'data-testid', 'compare-agentx-model-kimi-k31-pro');
+          .should('have.attr', 'data-testid', 'compare-agentx-model-deepseek-v41-flash');
       });
 
       cy.visit(`${prefix}/compare`);
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]').should('not.exist');
-        cy.get('[data-testid="landing-tpu-kimi-k3-results-link"]').should('not.exist');
+        cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-rubin-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-jalapeno-results-link"]').should('not.exist');
         cy.get('[data-testid^="compare-agentx-model-"]').should('have.length', 9);
+        cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]')
+          .should('contain.text', 'Kimi K3.1 Pro')
+          .and('contain.text', 'AgentX')
+          .and('contain.text', prefix ? '查看结果' : 'View results')
+          .find('img')
+          .should('have.attr', 'src', '/logos/kimi-color.svg');
         for (const slug of [
           'kimi-k31-pro',
           'muse-spark-open',
@@ -248,8 +293,8 @@ describe('landing model curation', () => {
       });
     });
 
-    it(`opens Kimi K3.1 Pro AgentX results from ${prefix || '/'} and retains them on reload`, () => {
-      cy.visit(prefix || '/');
+    it(`opens Kimi K3.1 Pro AgentX results from ${prefix}/compare and retains them on reload`, () => {
+      cy.visit(`${prefix}/compare`);
       cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]').click();
       cy.location('pathname').should('eq', `${prefix}/infx/inference/kimi-k31-pro`);
       cy.get('[data-testid="model-selector"]')
@@ -262,11 +307,11 @@ describe('landing model curation', () => {
         .should('match', /Kimi[- ]K3\.1[- ]Pro/u);
     });
 
-    it(`opens Kimi K3 AgentX TPU results from ${prefix || '/'} and retains them on reload`, () => {
-      interceptTpuLaunchData('Kimi-K3');
+    it(`opens Kimi K3.1 Pro AgentX TPU results from ${prefix || '/'} and retains them on reload`, () => {
+      interceptKimiTpuData();
       cy.visit(prefix || '/');
-      cy.get('[data-testid="landing-tpu-kimi-k3-results-link"]').click();
-      cy.location('pathname').should('eq', `${prefix}/infx/inference/kimi-k3`);
+      cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]').click();
+      cy.location('pathname').should('eq', `${prefix}/infx/inference/kimi-k31-pro`);
       assertKimiTpuView();
       cy.reload();
       assertKimiTpuView();
@@ -401,7 +446,7 @@ describe('landing → full dashboard navigation', () => {
   it('commits exactly one navigation and one history entry on a cold dashboard load', () => {
     const writes: HistoryWrite[] = [];
 
-    cy.intercept({ url: /\/infx\/inference\/kimi-k31-pro/ }, (req) => {
+    cy.intercept({ url: /\/infx\/inference\/deepseek-v41-flash/ }, (req) => {
       if (req.headers['next-router-prefetch']) {
         req.reply({ statusCode: 404, body: '' });
         return;

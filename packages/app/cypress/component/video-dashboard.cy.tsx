@@ -8,13 +8,14 @@ import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
 import { ThemeProvider } from '@/components/ui/theme-provider';
+import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { APP_THEMES } from '@/lib/themes/themes';
 import { servingArtifact } from '../support/video-artifacts';
 import { mountWithProviders } from '../support/test-utils';
-import { readOnlyVideoRequests, resultHistory } from '../support/video-results';
+import { pickCompare, readOnlyVideoRequests, resultHistory } from '../support/video-results';
 
 function assertResultsFit() {
   cy.document().should((document) => {
@@ -94,12 +95,22 @@ const lineColor = (hardware: string) =>
     .filter('[data-overlay="false"]')
     .find('.visible-shape')
     .then(($shape) => getComputedStyle($shape[0]).stroke);
+/** A colour's numbers, so a computed `oklch(0.55 0.15 145)` matches the palette's `oklch(0.550 0.15 145.0)`. */
+const colourNumbers = (colour: string) => colour.match(/[\d.]+/gu)?.map(Number);
 const playing = () => points('[data-clip-role="playing"]');
 const gpusOf = (node: Element) =>
   (node as unknown as { __data__: { cell: { point: VideoPoint } } }).__data__.cell.point
     .participating;
 /** The Compare row's second select: what the playing config is compared with. */
 const against = () => cy.get('[data-testid="video-results-against"]');
+/** Picks the baseline whose label matches, as a reader picks it by name. */
+const pickAgainst = (label: RegExp) => {
+  against().click();
+  cy.get('[data-select-option]')
+    .filter((_, item) => label.test(item.textContent ?? ''))
+    .first()
+    .click();
+};
 const stagePill = (side: 'a' | 'b') =>
   cy.get(`[data-side="${side}"] [data-testid="video-results-pill"]`);
 /** The stage and its transport sit fully inside the viewport. */
@@ -201,7 +212,16 @@ const b200PowerTrace = (page: VideoHistoryPage) => {
             { unix_seconds: 101, aggregate_watts: 3900, valid: true },
           ],
         }
-      : document,
+      : /^gpu\/c\d+\/gpu-job\.json$/u.test(path)
+        ? {
+            ...(document as Record<string, unknown>),
+            // The launch record the Reproduce sheet's Command tab shows.
+            server: {
+              argv: ['vllm', 'serve', '--usp', '2', '--cache-config', '{"cache": false}'],
+              environment: { HF_HUB_OFFLINE: '1' },
+            },
+          }
+        : document,
   ]) as typeof source.documents;
   cy.intercept(
     'GET',
@@ -234,14 +254,11 @@ describe('VideoGenX Results', () => {
       .should('contain', 'GitHub Actions Run');
     cy.get('[data-testid="point-details-panel"]')
       .should('not.contain', '? attention')
-      .and('not.contain', 'replicas not recorded')
       .within(() => {
         cy.get('[data-action="artifact"]')
           .should('have.attr', 'href')
           .and('match', /\/actions\/runs\/34341996789\/artifacts\/\d+$/u);
-        cy.get('[data-action="reproduce"]')
-          .should('have.attr', 'href')
-          .and('contain', 'video-generation/SUBMITTING.md');
+        cy.get('[data-action="reproduce"]').should('match', 'button');
       });
     cy.get('[data-testid="point-details-panel"]').invoke('outerWidth').should('be.gte', 280);
     cy.get('[data-testid="point-details-panel"] [data-action="view-telemetry"]').click();
@@ -266,16 +283,36 @@ describe('VideoGenX Results', () => {
         cy.get('[data-action="artifact"]')
           .should('have.attr', 'href')
           .and('match', /\/actions\/runs\/34341996789\/artifacts\/\d+$/u);
-        cy.get('[data-action="reproduce"]')
-          .should('have.attr', 'href')
-          .and('contain', 'video-generation/SUBMITTING.md');
       });
+    // Reproduce opens the inference sheet with the server launch the GPU job recorded.
+    cy.get('[data-testid="results-detail-actions"] [data-action="reproduce"]').click();
+    cy.get('[data-testid="reproduce-drawer"]')
+      .should('contain', 'export HF_HUB_OFFLINE=1')
+      .and('contain', `--cache-config '{"cache": false}'`)
+      .and('contain', 'gpu/c1/gpu-job.json');
+    cy.get('[data-testid="reproduce-drawer"] a[href$="/actions/runs/34341996789"]').should(
+      'contain',
+      'Workflow Run',
+    );
+    cy.get('[data-testid="reproduce-tab-environment"]').click();
+    cy.get('[data-testid="reproduce-env-inferencex_commit"] a').should(
+      'have.attr',
+      'href',
+      `https://github.com/SemiAnalysisAI/InferenceX/commit/${'c'.repeat(40)}`,
+    );
+    // The fixture's CI record has no run URL, so the row says so instead of inventing one.
+    cy.get('[data-testid="reproduce-env-workflow_run"]').should('contain', 'Not recorded');
+    cy.get('[data-testid="reproduce-submitting-guide"]')
+      .should('have.attr', 'href')
+      .and('contain', 'video-generation/SUBMITTING.md');
+    cy.get('body').type('{esc}');
+    cy.get('[data-testid="reproduce-drawer"]').should('not.exist');
     cy.get('[data-testid="video-results-detail"]').should('contain', 'value (ms, log scale)');
     cy.get('[data-testid="video-results-detail"]')
       .invoke('text')
       .should('match', /range \d{2},\d{3}–\d{2},\d{3} ms/u);
     cy.viewport(393, 900);
-    cy.get('[data-testid="results-detail-actions"] a').then((links) => {
+    cy.get('[data-testid="results-detail-actions"] :is(a, button)').then((links) => {
       const tops = [...links].map((link) => link.getBoundingClientRect().top);
       expect(new Set(tops).size, 'actions share one row on a phone').to.equal(1);
     });
@@ -294,7 +331,7 @@ describe('VideoGenX Results', () => {
       .invoke('text')
       .should('not.match', /p9[05]/iu);
     cy.get('[data-testid="video-results-detail"]').should('contain', 'of valid clips met it');
-    cy.get('[data-testid="video-results-detail"]').should('contain', '38.2 s');
+    cy.get('[data-testid="results-detail-time"]').should('contain', 'first clip after load');
     cy.get('[data-testid="results-detail-tab-validity"]').click();
     cy.get('[data-testid="results-detail-counts"] td').first().should('have.text', '20');
     cy.get('[data-testid="video-results-detail"]').should('contain', 'a'.repeat(64));
@@ -352,14 +389,19 @@ describe('VideoGenX Results', () => {
     hardwarePoints('h100').find('.visible-shape').click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
       .should('contain', 'H100')
-      .find('[data-action="compare-below"]')
+      .find('[data-action="compare-above"]')
       .should('not.exist');
     playing().should('have.attr', 'data-hardware', 'h200');
     searchParam('r_clip').should('match', /^34342452354:/u);
 
-    // An official subject is never offered its own GPU.
-    against().find('option[value="h200"]').should('not.exist');
-    against().select('b200');
+    // The playing deployment is never offered as its own baseline.
+    searchParam('r_clip').then((clip) => {
+      against().click();
+      cy.get(`[data-select-option][data-value="${clip}"]`).should('not.exist');
+      cy.get('[data-select-option]').should('have.length.greaterThan', 0);
+      against().click();
+    });
+    pickAgainst(/^B200 .*unofficial run$/u);
     stagePill('b').should('contain', 'B200').and('contain', 'Unofficial run');
     points('[data-clip-role="baseline"]').should('have.attr', 'data-overlay', 'true');
 
@@ -372,8 +414,10 @@ describe('VideoGenX Results', () => {
     );
     stagePill('a').should('contain', 'Unofficial run');
     searchParam('r_clip').should('match', new RegExp(`^${namedRun}:`, 'u'));
-    // A new subject drops the H200 pick: the unofficial run pairs with the official lead on its GPU.
-    against().should('have.value', 'b200');
+    // The new subject was the baseline, so it returns to its default: the official lead on its GPU.
+    against()
+      .invoke('text')
+      .should('match', /^B200 .* official$/u);
     stagePill('b').should('contain', 'B200').and('not.contain', 'Unofficial run');
     // Both sides are B200, so the readout names the baseline as the official run.
     cy.get('[data-testid="video-results-readout"] [data-readout-side="b200"]')
@@ -436,13 +480,13 @@ describe('VideoGenX Results', () => {
         );
       },
     });
-    against().select('h200');
+    pickAgainst(/^H200/u);
     cy.get('[data-testid="video-results-quality-method"] summary').click();
     // The button sits below the stage; once it tops the viewport the stage is out of view above.
     cy.get('[data-testid="video-results-quality-show-me"]')
       .scrollIntoView()
       .click({ scrollBehavior: false });
-    against().should('have.value', 'reference');
+    against().should('have.attr', 'data-value', 'reference');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
     searchParam('r_clip').should('match', new RegExp(`^${run}:[^-]+$`, 'u'));
     stageInView();
@@ -453,7 +497,7 @@ describe('VideoGenX Results', () => {
       .scrollIntoView()
       .click({ scrollBehavior: false });
     searchParam('r_clip').should('match', new RegExp(`^${run}:.+-fbc$`, 'u'));
-    against().should('have.value', 'twin');
+    against().should('have.attr', 'data-value', 'twin');
     stagePill('a').should('contain', 'FirstBlockCache');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
     // The lossy cell's own read restores the prompt row above the stage; the stage stays in view.
@@ -526,7 +570,7 @@ describe('VideoGenX Results', () => {
     });
   });
 
-  it('names each drawn line with one pill at its end, apart and in the line colour', () => {
+  it('names each drawn line with one pill, apart and in the line colour', () => {
     cy.viewport(1440, 900);
     mount({
       search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
@@ -545,7 +589,8 @@ describe('VideoGenX Results', () => {
         'H100 (SGLang)',
         'B200 (SGLang) · unofficial',
       ]);
-      const boxes = [...$pills].map((pill) => pill.getBoundingClientRect());
+      // The pill itself: a moved pill's group also holds the leader line back to its curve.
+      const boxes = [...$pills].map((pill) => pill.querySelector('rect')!.getBoundingClientRect());
       const zoom = $pills[0].closest<SVGGElement>('.zoom-group')!;
       const ctm = zoom.getScreenCTM()!;
       const width = Number(
@@ -566,7 +611,7 @@ describe('VideoGenX Results', () => {
     });
     cy.contains('[data-series-pill]', 'unofficial')
       .find('rect')
-      .should('have.attr', 'fill', overlayRunColor(0));
+      .should('have.attr', 'fill', whiteTextFill(overlayRunColor(0)));
     cy.contains('[data-series-pill]', 'H200 (SGLang)')
       .find('rect')
       .then(($h200) =>
@@ -575,6 +620,21 @@ describe('VideoGenX Results', () => {
           .find('rect')
           .should('not.have.attr', 'fill', $h200.attr('fill')),
       );
+  });
+
+  it('dims the other hardware while a legend row is hovered, also for an unofficial run', () => {
+    cy.viewport(1440, 900);
+    mount({ search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`, editPage: addNamedRun });
+    cy.get('label[for="checkbox-h200"]').trigger('mouseover');
+    hardwarePoints('h200').should('have.css', 'opacity', '1');
+    hardwarePoints('b200').each(($point) => expect($point).to.have.css('opacity', '0.15'));
+    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '0.15');
+    cy.get('label[for="checkbox-h200"]').trigger('mouseout');
+    cy.get('label[for="checkbox-b200"]').trigger('mouseover');
+    hardwarePoints('h200').should('have.css', 'opacity', '0.15');
+    cy.contains('[data-series-pill]', 'unofficial').should('have.css', 'opacity', '1');
+    cy.get('label[for="checkbox-b200"]').trigger('mouseout');
+    points().each(($point) => expect($point).to.have.css('opacity', '1'));
   });
 
   it('names only the focus overlay lines on a narrow plot', () => {
@@ -590,8 +650,10 @@ describe('VideoGenX Results', () => {
         for (const entry of page.entries) entry.publishedAt = '2026-11-01T00:00:00.000Z';
       },
     });
-    // The unofficial run plays, so its line keeps a pill beside the three official ones.
-    seriesPills().should('have.length', 4);
+    // The unofficial run plays, so its line keeps a visible pill beside the three official ones.
+    seriesPills()
+      .filter((_, pill) => getComputedStyle(pill).opacity === '1')
+      .should('have.length', 4);
     cy.contains('[data-series-pill]', 'unofficial').should('exist');
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     playing().should('have.attr', 'data-hardware', 'h200');
@@ -600,14 +662,15 @@ describe('VideoGenX Results', () => {
     assertResultsFit();
   });
 
-  it('gives H100 and H200 distinct VideoGenX colours in light and dark themes', () => {
-    mount({ theme: 'light' });
-    lineColor('b200').should('equal', 'rgb(95, 158, 69)');
-    lineColor('h200').should('equal', 'rgb(29, 111, 184)');
-    lineColor('h100').should('equal', 'rgb(11, 92, 60)');
-    mount({ theme: 'dark' });
-    lineColor('h200').should('equal', 'rgb(90, 169, 236)');
-    lineColor('h100').should('equal', 'rgb(47, 181, 138)');
+  it('colours hardware with the site palette in light and dark themes', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      mount({ theme });
+      const site = generateVendorColors(['b200', 'mi355x', 'h200', 'h100'], theme);
+      for (const key of ['b200', 'h200', 'h100'])
+        lineColor(key).should((stroke) =>
+          expect(colourNumbers(stroke)).to.deep.equal(colourNumbers(site[key])),
+        );
+    }
     cy.document().then((document) => document.documentElement.classList.remove('dark'));
   });
 
@@ -636,7 +699,7 @@ describe('VideoGenX Results', () => {
       );
     // The unofficial run plays against the reference; only its other deployment is labelled, once.
     playing().should('have.attr', 'data-overlay', 'true');
-    against().select('reference');
+    pickCompare('video-results-against', 'reference');
     labelled().should('deep.equal', ['b200:true']);
     cy.get('[data-testid="video-results-chart"]').should(($chart) => {
       const labels = [
@@ -676,6 +739,8 @@ describe('VideoGenX Results', () => {
     cy.viewport(1440, 900);
     mount();
     hardwarePoints('b200').find('.visible-shape').click({ force: true });
+    // The controls card takes the inference card's three rows, so the chart starts lower.
+    cy.get('[data-testid="video-results-chart-card"]').scrollIntoView();
     cy.get('[data-testid="point-details-panel"]').then(($panel) => {
       const body = $panel[0].querySelector('[data-slot="point-details-body"]')!;
       const bounds = body.getBoundingClientRect();
@@ -728,9 +793,6 @@ describe('VideoGenX Results', () => {
         expect(label.left, 'x-axis title starts inside the chart').to.be.at.least(svg.left);
         expect(label.right, 'x-axis title ends inside the chart').to.be.at.most(svg.right);
       });
-      cy.get('[data-testid="results-table"]').should('not.exist');
-      cy.get('[data-testid="results-gpus"]').should('not.exist');
-      cy.get('[data-testid="results-cost-basis"]').should('not.exist');
       cy.get('[data-testid="video-results-stage"]').should(($stage) => {
         const rect = $stage[0].getBoundingClientRect();
         expect(rect.left, 'stage inside the page').to.be.at.least(0);

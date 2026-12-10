@@ -1,10 +1,15 @@
 /**
  * The five checks the offline validator re-runs from the raw samples before a point is
- * Validated. Thresholds and reason codes mirror InferenceX at e1356ab
- * (`inferencex-e2e/infx/results/power/multinode.py` and `common.py`).
+ * Validated. Reason codes mirror InferenceX's `inferencex-e2e/infx/results/power/` at the
+ * power-model pin. The thresholds come from that pin's `thresholds.json`, which
+ * `scripts/generate-power-model-parity.py` copies into `power-validity-thresholds.json`.
  */
 
-export const MAX_SAMPLE_GAP_SECONDS = 3;
+import thresholds from '@/lib/power/power-validity-thresholds.json';
+
+export const MAX_SAMPLE_GAP_SECONDS = thresholds.max_sample_gap_seconds;
+export const CLOCK_TOLERANCE_SECONDS = thresholds.clock_tolerance_seconds;
+export const CLOCK_TOLERANCE_FRACTION = thresholds.clock_tolerance_fraction;
 
 export const VALIDITY_CHECKS = [
   { id: 'devices', reason: 'expected_device_missing' },

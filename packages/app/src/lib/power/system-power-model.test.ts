@@ -1,7 +1,9 @@
+import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { describe, expect, it } from 'bun:test';
 
 import { create_power_model, type PowerEstimate, ValueError } from './power_model';
 import { SYSTEMS } from './power_model/models/advanced/systems/catalog';
+import { RackScaleSystem } from './power_model/models/advanced/systems/rack_scale/rack_scale';
 import {
   AIR_COOLED_SYSTEM_PUE,
   FACILITY_PUE_NOTE,
@@ -28,6 +30,19 @@ import {
 import type { PowerComponentBreakdown } from './power_model/base';
 
 const STATE = { workload: 'agentic', scaleOut: true } as const;
+const CHASSIS_HARDWARE = [
+  ['h100', 'hopper'],
+  ['h200', 'hopper'],
+  ['b200', 'b200'],
+  ['b300', 'b300'],
+  ['mi300x', 'mi300'],
+  ['mi325x', 'mi325'],
+  ['mi355x', 'mi355'],
+] as const;
+const RACK_HARDWARE = [
+  ['gb200', 'gb200-nvl72'],
+  ['gb300', 'gb300-nvl72'],
+] as const;
 
 function upstream(system: string, gpuWattsPerGpu: number, socketWatts: number | null = null) {
   const estimate = create_power_model({
@@ -85,28 +100,17 @@ describe('system power model adapter', () => {
     expect(SYSTEM_POWER_MODEL_SOURCE_URL).toContain(SYSTEM_POWER_MODEL_REVISION);
   });
 
-  it.each([
-    ['h100', 'hopper'],
-    ['h200', 'hopper'],
-    ['b200', 'b200'],
-    ['b300', 'b300'],
-    ['mi300x', 'mi300'],
-    ['mi325x', 'mi325'],
-    ['mi355x', 'mi355'],
-  ] as const)(
+  it.each(CHASSIS_HARDWARE)(
     'models %s as the upstream %s chassis at chassis GPU watts / 8',
     (hardware, system) => {
       expect(isSystemPowerHardware(hardware)).toBe(true);
-      expect(estimateChassisPower(hardware, 8 * 612.5, STATE)).toMatchObject(
+      expect(estimateChassisPower(hardware, 8 * 612.5, null, STATE)).toMatchObject(
         upstream(system, 612.5),
       );
     },
   );
 
-  it.each([
-    ['gb200', 'gb200-nvl72'],
-    ['gb300', 'gb300-nvl72'],
-  ] as const)(
+  it.each(RACK_HARDWARE)(
     'models %s as the upstream %s rack, measured or modeled Grace',
     (hardware, system) => {
       expect(isRackPowerHardware(hardware)).toBe(true);
@@ -119,10 +123,25 @@ describe('system power model adapter', () => {
     },
   );
 
+  it('sizes every modeled SKU with the hardware registry TDP', () => {
+    const systems = new Map<string, keyof typeof SYSTEMS>([...CHASSIS_HARDWARE, ...RACK_HARDWARE]);
+    const modeled = Object.keys(HW_REGISTRY).filter(
+      (hardware) => isSystemPowerHardware(hardware) || isRackPowerHardware(hardware),
+    );
+    expect(modeled.toSorted()).toEqual([...systems.keys()].toSorted());
+    for (const hardware of modeled) {
+      const unit = new SYSTEMS[systems.get(hardware)!]();
+      const tdp =
+        unit instanceof RackScaleSystem ? unit.compute_tray.board.gpu_tdp_w : unit.ubb.gpu_tdp_w;
+      expect(tdp, hardware).toBe(HW_REGISTRY[hardware].tdp);
+    }
+  });
+
   /** Every leaf the pinned port produces, across every supported system and state. */
   const PINNED_LEAVES: Record<string, SystemPowerCategory> = {
     GPUs: 'gpu',
     'Grace socket (measured)': 'measuredCpu',
+    CPU: 'measuredCpu',
     X86CPU: 'cpu',
     GraceCPU: 'cpu',
     DDR5DIMM: 'memory',
@@ -179,12 +198,15 @@ describe('system power model adapter', () => {
     for (const system of systems) {
       for (const workload of workloads) {
         for (const scaleOut of [false, true]) {
-          for (const socket of system.startsWith('gb') ? [null, 98.066] : [null]) {
+          const measured = system.startsWith('gb')
+            ? { cpu_and_dram_measured_power_per_socket: 98.066 }
+            : { cpu_measured_power_per_socket: 210.25 };
+          for (const socket of [{}, measured]) {
             const estimate = create_power_model({
               system,
               workload_state: workload,
               using_scale_out: scaleOut,
-            }).estimate_breakdown(700, { cpu_and_dram_measured_power_per_socket: socket });
+            }).estimate_breakdown(700, socket);
             for (const top of estimate.components) visit(top.name, top);
           }
         }
@@ -206,13 +228,14 @@ describe('system power model adapter', () => {
     expect(systemPowerLeafCategory('GPU systems', 'SomethingNew')).toBe('other');
   });
 
-  it('quotes the upstream cooling PUEs', () => {
-    expect(AIR_COOLED_SYSTEM_PUE).toBe(SYSTEMS.hopper.default_cooling.pue);
-    expect(LIQUID_COOLED_RACK_PUE).toBe(SYSTEMS['gb200-nvl72'].default_cooling.pue);
-    expect(new Set(Object.values(SYSTEMS).map((system) => system.default_cooling.pue))).toEqual(
-      new Set([AIR_COOLED_SYSTEM_PUE, LIQUID_COOLED_RACK_PUE]),
-    );
-    expect(AIR_COOLED_SYSTEM_PUE).toBe(estimateChassisPower('b200', 5600, STATE)!.pue);
+  it('quotes the upstream cooling PUEs: air for every chassis, liquid for every NVL72 rack', () => {
+    for (const [hardware, system] of CHASSIS_HARDWARE) {
+      expect(SYSTEMS[system].default_cooling.pue, hardware).toBe(AIR_COOLED_SYSTEM_PUE);
+    }
+    for (const [hardware, system] of RACK_HARDWARE) {
+      expect(SYSTEMS[system].default_cooling.pue, hardware).toBe(LIQUID_COOLED_RACK_PUE);
+    }
+    expect(AIR_COOLED_SYSTEM_PUE).toBe(estimateChassisPower('b200', 5600, null, STATE)!.pue);
     expect(LIQUID_COOLED_RACK_PUE).toBe(estimateRackPower('gb300', 700, null, STATE)!.pue);
   });
 
@@ -224,10 +247,10 @@ describe('system power model adapter', () => {
   });
 
   it('returns null where the upstream model rejects the input', () => {
-    expect(estimateChassisPower('h100', -8, STATE)).toBeNull();
-    expect(estimateChassisPower('h100', Number.NaN, STATE)).toBeNull();
+    expect(estimateChassisPower('h100', -8, null, STATE)).toBeNull();
+    expect(estimateChassisPower('h100', Number.NaN, null, STATE)).toBeNull();
     expect(estimateRackPower('gb200', 700, Number.POSITIVE_INFINITY, STATE)).toBeNull();
-    expect(estimateChassisPower('h100', 8 * 2400, STATE)).toBeNull();
+    expect(estimateChassisPower('h100', 8 * 2400, null, STATE)).toBeNull();
     expect(estimateRackPower('gb300', 2400, null, STATE)).toBeNull();
   });
 
@@ -257,7 +280,7 @@ describe('system power model adapter', () => {
     for (const watts of [161.75, 612.5, 1010.125, 2400]) {
       for (const state of states) {
         for (const [hardware, system] of chassis) {
-          const actual = estimateChassisPower(hardware, 8 * watts, state);
+          const actual = estimateChassisPower(hardware, 8 * watts, null, state);
           expect(actual, `${hardware} ${watts} W`).toEqual(fresh(system, watts, null, state));
           if (actual) expect(Object.keys(actual.breakdown)).toEqual(SYSTEM_POWER_CATEGORIES);
           compared++;

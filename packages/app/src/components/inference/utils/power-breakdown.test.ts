@@ -11,6 +11,8 @@ import {
   buildPowerBreakdowns,
   buildPowerBreakdownsWithOverlays,
   compareBreakdownsAt,
+  gpuPoolSegments,
+  gpuPoolSplit,
   POWER_PART_BEHAVIOUR,
   powerBandOf,
   powerBandsOf,
@@ -123,6 +125,29 @@ describe('buildPowerBreakdowns', () => {
     );
     expect(series.tdpWattsPerGpu).toBeGreaterThan(0);
     expect(series.allInProvisionedWattsPerGpu).toBeGreaterThan(series.points[1].totalWattsPerGpu);
+  });
+
+  it('marks a validated x86 RAPL point as measured CPU', () => {
+    const base = row(600);
+    const [series] = buildPowerBreakdowns([
+      point(
+        600,
+        { hwKey: 'mi355x_sglang' },
+        {
+          hardware: 'mi355x',
+          power_audit: {
+            cpu: { sensor_kind: 'rapl_package', expected_sockets: 2, observed_sockets: 2 },
+          },
+          metrics: {
+            ...base.metrics,
+            cpu_power_valid: 1,
+            avg_cpu_socket_power_w: 210.25,
+            avg_total_cpu_power_w: 420.5,
+          },
+        },
+      ),
+    ]);
+    expect(series.points[0].cpuBasis).toBe('measured');
   });
 
   it('groups by hardware and precision and drops points without a supported estimate', () => {
@@ -321,8 +346,8 @@ describe('six-layer overview', () => {
 
   it('knows which parts are measured, move with load or stay fixed, as the model does', () => {
     const state = { workload: 'agentic', scaleOut: true } as const;
-    const low = estimateChassisPower('h200', 8 * 226, state)!.breakdown;
-    const high = estimateChassisPower('h200', 8 * 474, state)!.breakdown;
+    const low = estimateChassisPower('h200', 8 * 226, null, state)!.breakdown;
+    const high = estimateChassisPower('h200', 8 * 474, null, state)!.breakdown;
     for (const key of SYSTEM_POWER_CATEGORIES) {
       if (key === 'measuredCpu') continue;
       const behaviour = POWER_PART_BEHAVIOUR[key];
@@ -391,7 +416,7 @@ const breakdownPoint = (gpu: number, cpu: number, facility: number): PowerBreakd
   },
   totalWattsPerGpu: gpu + cpu + facility,
   pue: 1.2,
-  cpuBasis: null,
+  cpuBasis: 'modeled',
   chassisBasis: 'full',
 });
 
@@ -451,5 +476,40 @@ describe('buildPowerBreakdownsWithOverlays', () => {
     expect(
       buildPowerBreakdownsWithOverlays([h200, mi355x], undefined).map((entry) => entry.hwKey),
     ).toEqual(['mi355x_sglang', 'h200_sglang']);
+  });
+});
+
+describe('gpuPoolSplit', () => {
+  const disagg = {
+    disagg: true,
+    num_prefill_gpu: 16,
+    num_decode_gpu: 48,
+    measuredPrefillAvgPower: metric(900),
+    measuredDecodeAvgPower: metric(600),
+  };
+
+  it('weights each pool by GPU count × measured W, not by GPU count or W alone', () => {
+    const split = gpuPoolSplit(disagg)!;
+    // 16 × 900 = 14 400 W prefill, 48 × 600 = 28 800 W decode.
+    expect(split.prefill.share).toBeCloseTo(1 / 3);
+    expect(split.decode.share).toBeCloseTo(2 / 3);
+  });
+
+  it('never splits an aggregated run or one missing a pool, so it is not drawn as 0 W', () => {
+    expect(gpuPoolSplit({ ...disagg, disagg: false })).toBeNull();
+    expect(gpuPoolSplit({ ...disagg, measuredDecodeAvgPower: undefined })).toBeNull();
+    expect(gpuPoolSplit({ ...disagg, num_prefill_gpu: 0 })).toBeNull();
+  });
+
+  it('cuts the GPU layer into pools that stack prefill under decode and sum to the layer', () => {
+    const entry = {
+      point: disagg as unknown as InferenceData,
+      wattsPerGpu: { gpu: 750 } as PowerBreakdownPoint['wattsPerGpu'],
+    };
+    const [prefill, decode] = gpuPoolSegments(entry)!;
+    expect(prefill).toMatchObject({ pool: 'prefill', y0: 0 });
+    expect(prefill.layerWatts).toBeCloseTo(250);
+    expect(decode.y0).toBeCloseTo(250);
+    expect(decode.y1).toBeCloseTo(750);
   });
 });

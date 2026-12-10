@@ -1,6 +1,6 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import React, { act } from 'react';
+import { act } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, expect, it, vi, mock } from 'bun:test';
@@ -193,6 +193,25 @@ it('holds the prompt row and stage with a skeleton while the subject is read', (
   expect(container.querySelector('[data-testid="video-results-clips-skeleton"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="video-results-stage"]')).toBeNull();
   expect(container.querySelector('[role="status"]')?.textContent).toBe('Loading retained clips…');
+  // Before the cohort arrives there are no points at all: the stage still holds its height at
+  // every width and never claims that no clips exist.
+  act(() => {
+    root!.render(
+      <VideoResultsClips
+        points={[]}
+        cohortLoading
+        colorFor={() => 'black'}
+        against="reference"
+        onAgainstChange={() => {}}
+        onSubjectChange={() => {}}
+        onShow={() => {}}
+        reveal={0}
+      />,
+    );
+  });
+  const skeleton = container.querySelector('[data-testid="video-results-clips-skeleton"]');
+  expect(skeleton?.className).not.toContain('md:hidden');
+  expect(container.textContent).not.toContain('No retained clips');
 });
 
 it('waits for a newly wanted side before a reveal scrolls, even after an earlier read failed', async () => {

@@ -2,7 +2,7 @@ import type React from 'react';
 import type { PowerAudit, WorkerPower } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import type { HardwareEntry } from '@/lib/catalog/constants';
-import type { Model, Sequence } from '@/lib/catalog/data-mappings';
+import type { Model, Scenario } from '@/lib/catalog/data-mappings';
 import type { PowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerEstimate } from '@/lib/power/modeled-system-power';
 import type { MetricKey } from './metric-registry';
@@ -11,8 +11,10 @@ import type { BlockedComparisonToggle } from './utils/comparison-exclusion';
 import type { XAxisMode } from './hooks/chart-data-core';
 import type { PowerBasis } from '@/lib/power/power-basis';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import type { FilterChange } from '@/providers/GlobalFilterContext';
+import type { PowerXRole } from './powerx/powerx-role';
 
 export type { WorkerPower };
 
@@ -137,6 +139,10 @@ export interface AggDataEntry {
   osl?: number | null;
   offload_mode?: string;
   kv_offloading?: string;
+  /** Declared host DRAM offload pool for the whole deployment, in decimal GB. */
+  kv_offload_dram_gb?: number;
+  /** Declared NVMe offload pool for the whole deployment, in decimal GB. */
+  kv_offload_nvme_gb?: number;
   kv_offload_backend?: string;
   kv_offload_backend_version?: string;
   kv_p2p_transfer?: string;
@@ -241,7 +247,7 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
 
 /**
  * `boundaries`: GPU only, IT (no PUE) and Facility. `all`: also the two rated provisioned
- * bounds. `roles`: prefill vs decode GPUs. `breakdown`: the PowerX Where the power goes
+ * bounds. `roles`: prefill vs decode GPUs. `breakdown`: the PowerX Breakdown
  * view (per-chip stacks at one interactivity); it overlays no series on the chart.
  */
 export type PowerCompare = 'none' | 'boundaries' | 'provisioned' | 'all' | 'roles' | 'breakdown';
@@ -386,7 +392,7 @@ export interface InferenceDataContextType {
   isCheckingAvailableDates: boolean;
   availableRuns: Record<string, RunInfo>;
   availablePrecisions: string[];
-  availableSequences: Sequence[];
+  availableScenarios: Scenario[];
   availableModels: string[];
 }
 
@@ -406,7 +412,7 @@ export interface InferenceFiltersContextType {
    */
   scopePickPending: boolean;
   selectedModel: Model;
-  selectedSequence: Sequence;
+  selectedScenario: Scenario;
   selectedPrecisions: string[];
   quickFilters: QuickFilters;
   selectedGPUs: string[];
@@ -434,12 +440,24 @@ export interface InferenceDisplayContextType {
   selectedPercentile: string;
   fixedSequenceStatistic: FixedSequenceStatistic;
   tokenBasis: TokenBasis;
+  /** How owning TCO prices host memory; `by-use` applies only to AgentX. */
+  memoryBasis: MemoryBasis;
   selectedXAxisMetric: string | null;
   selectedE2eXAxisMetric: string | null;
   selectedXAxisMode: XAxisMode;
   defaultXAxisMode: XAxisMode;
   scaleType: 'auto' | 'linear' | 'log';
+  /** The compare the chart draws: the stored one, or `roles` under a PowerX GPU role. */
   powerCompare: PowerCompare;
+  /** The user's own metric and compare, kept while a GPU role pins the drawn pair. */
+  storedYAxisMetric: string;
+  storedPowerCompare: PowerCompare;
+  /** The PowerX GPU role the charts draw; always `all` off PowerX and when no row splits. */
+  powerRole: PowerXRole;
+  /** The picked role (`i_role`), kept while the selection has no prefill/decode split. */
+  storedPowerRole: PowerXRole;
+  /** Whether a row of the selection carries per-pool telemetry, so a role can draw. */
+  powerRoleSplit: boolean;
   isLegendExpanded: boolean;
   hideNonOptimal: boolean;
   showPointLabels: boolean;
@@ -473,16 +491,18 @@ export interface InferenceActionsContextType {
     allItems: Set<string>,
   ) => Set<string> | null;
   setSelectedModel: (model: Model) => void;
-  setSelectedSequence: (sequence: Sequence) => void;
+  setSelectedScenario: (scenario: Scenario) => void;
   setSelectedPrecisions: (precisions: string[]) => void;
   setSelectedYAxisMetric: (metric: string) => void;
   setTokenRevenuePriceSource: (source: TokenRevenuePriceSource) => void;
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
+  setMemoryBasis: (basis: MemoryBasis) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;
   setScaleType: (type: 'auto' | 'linear' | 'log') => void;
   setPowerCompare: (mode: PowerCompare) => void;
+  setPowerRole: (role: PowerXRole) => void;
   setQuickFilterVendors: (vendors: string[]) => void;
   setQuickFilterFrameworks: (frameworks: string[]) => void;
   setQuickFilterDeployment: (modes: DeploymentMode[]) => void;

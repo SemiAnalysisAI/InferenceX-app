@@ -1,10 +1,9 @@
 import { buildCorrelationData, buildGroupedData } from '@/components/gpu-power/chart-data';
 import { profitModelDefaults } from '@/components/calculator/profit-estimator';
-import { servingFixture } from '@/components/video-benchmark/serving.fixture';
-import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import type { BenchmarkRow } from '@/lib/api/api';
 import type { BenchmarkRequestParams } from '@/lib/benchmarks/benchmark-request-params';
 import { Model } from '@/lib/catalog/data-mappings';
+import { AIR_COOLED_SYSTEM_PUE } from '@/lib/power/facility-pue';
 import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
@@ -14,17 +13,14 @@ import { GET as gpu } from './gpu-metrics/route';
 import { GET as gw } from './profit-estimator-per-gigawatt/route';
 import { GET as profit } from './profit-estimator/route';
 import { GET as submissions } from './submissions/route';
-import { GET as video } from './video/route';
 
 const mocks = {
   metrics: vi.fn(),
-  video: vi.fn(),
   benchmarks: vi.fn(),
   unofficial: vi.fn(),
   submissions: vi.fn(),
 };
 mock.module('@/app/api/gpu-metrics/route', () => ({ readGpuMetricsForView: mocks.metrics }));
-mock.module('@/app/api/video-runs/route', () => ({ GET: mocks.video }));
 const benchmarksEndpoint = { ...(await import('@/lib/benchmarks/benchmarks-endpoint.server')) };
 mock.module('@/lib/benchmarks/benchmarks-endpoint.server', () => ({
   ...benchmarksEndpoint,
@@ -155,6 +151,20 @@ const nvl72Tray = (metrics: Record<string, number>, sensor: 'grace_socket' | 'mo
     metrics: { ...agenticRow().metrics, avg_total_gpu_power_w: 2400, ...metrics },
   });
 
+/** The modeled per-gigawatt view of one row. */
+async function priced(row: BenchmarkRow) {
+  mocks.benchmarks.mockImplementation(() => Response.json([row]));
+  const response = await gw(
+    req(
+      'profit-estimator-per-gigawatt',
+      'model=DeepSeek-V4-Pro&target=45&priceSource=custom&powerBasis=modeled',
+    ),
+  );
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  return body.data;
+}
+
 describe('new dashboard projections', () => {
   it('GPU visibility, axes, statistics and no-store match shared helpers', async () => {
     const result = await gpu(
@@ -282,48 +292,6 @@ describe('new dashboard projections', () => {
     const explicit = await correlation('&corrYMetric=temperature');
     expect(explicit.params.corrYMetric).toBe('temperature');
     expect(explicit.chart).toEqual([]);
-  });
-  it('reads published video evidence without triggering artifact publication', async () => {
-    mocks.video.mockImplementation(() => new Response(null, { status: 204 }));
-    const result = await video(req('video', 'run=123&artifact=456'));
-    expect(result.status).toBe(204);
-    expect(mocks.video.mock.calls[0][0].nextUrl.searchParams.get('format')).toBe('published');
-    expect(result.headers.get('cache-control')).toContain('no-store');
-  });
-  it('applies video source, cell, slot, power phase, denominator and axes', async () => {
-    const fixture = servingFixture();
-    fixture.documents.set('manifest.json', fixture.manifest);
-    fixture.documents.set('ci.json', fixture.ci);
-    fixture.checksums.set('manifest.json', 'a'.repeat(64));
-    const payload = {
-      storageVersion: 1,
-      runId: '123',
-      artifact: { id: 456, name: 'test', expired: false, size_in_bytes: 100 },
-      sources: [
-        {
-          id: '123',
-          documents: [...fixture.documents],
-          checksums: [...fixture.checksums],
-          texts: [],
-          assets: [],
-        },
-      ],
-    } as StoredArtifact;
-    mocks.video.mockImplementation(() => Response.json(payload));
-    const result = await video(
-      req('video', 'run=123&artifact=456&source=123&cell=c2&phase=warmup&gpuBasis=allocated'),
-    );
-    const body = await result.json();
-    expect(result.status).toBe(200);
-    expect(body.evidence.cell).toBe('c2');
-    expect(body.evidence.kind).toBe('serving');
-    expect(body.evidence.power).toBeNull();
-    expect(body.params.gpuBasis).toBe('allocated');
-    expect(body.params.xAxis).toBe('median');
-    expect(body.points.length).toBeGreaterThan(0);
-    expect(body.points[0].run).not.toHaveProperty('bundle');
-    const invalidSource = await video(req('video', 'run=123&artifact=456&source=unknown'));
-    expect(invalidSource.status).toBe(400);
   });
   it('empty calculator extension evidence remains empty, with resolved assumptions', async () => {
     for (const [view, handler] of [
@@ -857,6 +825,30 @@ describe('new dashboard projections', () => {
       },
     ]);
   });
+  it('prices a whole x86 chassis on its measured RAPL CPU packages', async () => {
+    const rapl = agenticRow({
+      hardware: 'mi355x',
+      power_audit: {
+        cpu: { sensor_kind: 'rapl_package', expected_sockets: 2, observed_sockets: 2 },
+      },
+      metrics: {
+        ...agenticRow().metrics,
+        cpu_power_valid: 1,
+        avg_cpu_socket_power_w: 210.25,
+        avg_total_cpu_power_w: 420.5,
+      },
+    });
+    const measured = await priced(rapl);
+    const modeled = await priced({ ...rapl, power_audit: undefined });
+    expect(measured.skipped).toEqual([]);
+    const source = { topology: 'chassis', pue: AIR_COOLED_SYSTEM_PUE };
+    expect([measured.rows[0].powerSource, modeled.rows[0].powerSource]).toEqual([
+      { ...source, cpu: 'measured', modelRevision: SYSTEM_POWER_MODEL_REVISION },
+      { ...source, cpu: 'modeled', modelRevision: SYSTEM_POWER_MODEL_REVISION },
+    ]);
+    // The measured packages change the per-GPU budget, so a gigawatt buys other GPU-hours.
+    expect(measured.rows[0].gpuHours).not.toBeCloseTo(modeled.rows[0].gpuHours, 0);
+  });
   it.each(['modeled'])(
     'labels full-chassis extrapolation for official and overlay %s estimates',
     async (powerBasis: string) => {
@@ -970,7 +962,7 @@ describe('new dashboard projections', () => {
 });
 
 describe('cache-reuse recipe selection', () => {
-  const query = 'model=DeepSeek-V4-Pro&sequence=agentic-traces&precisions=fp4';
+  const query = 'model=DeepSeek-V4-Pro&scenario=agentic-traces&precisions=fp4';
   const original = 'agg|sn|p1x8/1/-|d1x8/1/-|g8+8|spec-none|offload-off|';
   const selected = 'agg|sn|p1x8/1/-|d1x16/1/-|g8+16|spec-none|offload-on|';
   const rows = [

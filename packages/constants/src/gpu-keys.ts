@@ -4,10 +4,26 @@ export interface HwEntry {
   label: string;
   badgeLabel?: string;
   sort: number;
+  /** Rated watts per chip; null until a vendor figure is verified. */
+  tdp: number | null;
+  /** All-in kW per GPU; null when no modeled value is published. */
+  power: number | null;
+  /** $/GPU/hr owning at hyperscaler volume; null when unpublished. */
+  costh: number | null;
+  /** $/GPU/hr renting on a 3-year commit; null when unpublished. */
+  costr: number | null;
+}
+
+/** A registry entry whose TDP is verified and whose all-in power and both cost tiers are published. */
+export type PublishedHwEntry = HwEntry & {
   tdp: number;
   power: number;
   costh: number;
   costr: number;
+};
+
+export function isPublishedHwEntry(entry: HwEntry): entry is PublishedHwEntry {
+  return entry.tdp !== null && entry.power !== null && entry.costh !== null && entry.costr !== null;
 }
 
 export const HW_REGISTRY: Record<string, HwEntry> = {
@@ -37,10 +53,10 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     label: 'A100',
     sort: 7.5,
     tdp: 400,
-    // All-in power and rental pricing are unverified placeholders, per adding-entities.md.
-    power: 9.99,
+    // No published all-in power or 3-year rental rate yet.
+    power: null,
     costh: 0.78,
-    costr: 9.99,
+    costr: null,
   },
   h200: {
     vendor: 'NVIDIA',
@@ -132,6 +148,26 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costh: 0.68,
     costr: 0.52,
   },
+  rtx5090: {
+    vendor: 'NVIDIA',
+    arch: 'Blackwell',
+    label: 'RTX 5090',
+    sort: 9.1,
+    tdp: 575,
+    power: null,
+    costh: null,
+    costr: null,
+  },
+  rtx4090: {
+    vendor: 'NVIDIA',
+    arch: 'Ada Lovelace',
+    label: 'RTX 4090',
+    sort: 9.2,
+    tdp: 450,
+    power: null,
+    costh: null,
+    costr: null,
+  },
   jalapeno: {
     vendor: 'OpenAI',
     arch: 'Jalapeño',
@@ -150,19 +186,19 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     badgeLabel: 'TPU7x',
     sort: 11,
     tdp: 980,
-    power: 1.207,
+    power: 1.5,
     costh: 1.21,
     costr: 2,
   },
   trn3: {
     vendor: 'AWS',
     arch: 'Trainium3',
-    label: 'Trainium3',
+    label: 'Trainium3 PDS',
     badgeLabel: 'Trn3',
     sort: 12,
-    // TDP and all-in power are unverified placeholders, per adding-entities.md.
-    tdp: 9.99,
-    power: 9.99,
+    // No verified TDP yet.
+    tdp: null,
+    power: 1.2,
     costh: 1.05,
     costr: 1.05,
   },

@@ -237,7 +237,15 @@ export function animateTransitionGeometry(
   isVisible: GeometryVisibility = isGeometryVisible,
   isPointVisible: ((datum: ScatterDatum) => boolean) | null = null,
 ): void {
-  if (!previous || durationMs <= 0) return;
+  if (!previous || durationMs <= 0) {
+    // The render just wrote final geometry; an earlier transition would overwrite it with a stale target.
+    group
+      .selectAll<SVGElement, unknown>(
+        `${TRANSITION_POINT_SELECTOR}, ${TRANSITION_ROOFLINE_SELECTOR}`,
+      )
+      .interrupt('data-update');
+    return;
+  }
   if (previous.points) {
     canvasPointLayerOf(group.node())?.animateFrom(previous.points, durationMs, isPointVisible);
   }
@@ -698,6 +706,10 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
               if (!d) return;
 
               event.stopPropagation();
+              if (tooltipConfig.shouldPinPoint?.(d) === false) {
+                tooltipConfig.onPointClick?.(d);
+                return;
+              }
               if (panel) {
                 tooltip.style('opacity', 0).style('display', 'none');
                 rulerGroup.style('display', 'none');
@@ -744,6 +756,7 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
                 getRulerY: tooltipConfig.getRulerY,
                 onHoverStart: tooltipConfig.onHoverStart,
                 onHoverEnd: tooltipConfig.onHoverEnd,
+                shouldPinPoint: tooltipConfig.shouldPinPoint,
                 onPointClick: tooltipConfig.onPointClick,
                 panel: Boolean(tooltipConfig.details),
               },
@@ -1088,6 +1101,7 @@ export function useD3ChartRenderer<T>(props: D3ChartProps<T>, deps: RendererDeps
             getRulerY: tooltipConfig.getRulerY,
             onHoverStart: tooltipConfig.onHoverStart,
             onHoverEnd: tooltipConfig.onHoverEnd,
+            shouldPinPoint: tooltipConfig.shouldPinPoint,
             onPointClick: tooltipConfig.onPointClick,
             panel: Boolean(tooltipConfig.details),
           },

@@ -1,0 +1,1081 @@
+/*
+ * Minecraft page layout: frame widths, the banner lane, the HUD row, the footer credit and the
+ * reserves that keep stock copy still while the theme's own nodes mount. Loaded only with the lazy
+ * theme chunk, so other themes never download it. The page may shift once when this sheet arrives.
+ */
+.minecraft {
+  --mc-compact-banner: 140px;
+  --mc-banner-inset: 6px;
+  --mc-banner-gutter: 16px;
+  --mc-hud-height: 28px;
+  --mc-credit-height: 32px;
+}
+.minecraft :is(button, [role='button'], a[class*='rounded'], input, select, textarea) {
+  border-width: 2px !important;
+  border-style: solid !important;
+}
+.minecraft [data-slot='button']:is([class~='bg-primary'], [class~='bg-brand-fill']) {
+  border-width: 3px !important;
+}
+.minecraft [data-slot='button']:disabled,
+.minecraft button:disabled {
+  border-width: 3px !important;
+}
+.minecraft [data-slot='button']:is([class~='bg-primary'], [class~='bg-brand-fill']):active {
+  transform: translateY(1px);
+}
+.minecraft [data-mc-creeper-host] {
+  position: relative;
+}
+.minecraft [data-mc-died] > :not(.mc-died, h1) {
+  display: none !important;
+}
+.minecraft [data-mc-died] > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.minecraft .border-border,
+.minecraft main [data-slot='card']:not([data-slot='card'] [data-slot='card']),
+.minecraft [data-slot='control-panel'] {
+  border-width: 2px;
+  border-style: solid;
+}
+.minecraft [data-slot='control-panel'] > legend {
+  padding: 2px 8px;
+  border-width: 2px;
+  border-style: solid;
+}
+.minecraft
+  main
+  [data-testid='inference-chart-display']
+  > section:first-child
+  > [data-slot='card']:not([data-slot='card'] [data-slot='card']),
+.minecraft
+  main
+  [data-testid='inference-chart-display']
+  > .motion-stale
+  > [data-slot='card']:not([data-slot='card'] [data-slot='card']),
+.minecraft
+  main
+  [data-testid='inference-chart-display']
+  [data-testid='chart-figure']
+  > [data-slot='card']:not([data-slot='card'] [data-slot='card']),
+.minecraft [data-slot='control-panel'][data-testid='inference-run-context'],
+.minecraft [data-testid^='inference-view-toggle-'] {
+  border-width: 1px;
+}
+.minecraft [data-slot='control-panel'][data-testid='inference-run-context'] > legend {
+  border: 0;
+  padding: 0 0.25rem;
+}
+.minecraft
+  [data-testid='inference-chart-display']
+  :is(
+    [data-testid='x-axis-mode-selector'],
+    [data-testid='inference-run-context'] [data-slot='select-trigger']
+  ) {
+  border-width: 1px !important;
+}
+/* The lazy surface sheet paints the frames, not their dimensions. */
+.minecraft [data-slot='stat'] {
+  border-left: 4px solid transparent;
+  padding-left: 8px;
+}
+.minecraft [data-slot='dashboard-navigation'] .tab-indicator {
+  height: 3px;
+}
+.minecraft [data-slot='input-group'],
+.minecraft [data-slot='switch-thumb'],
+.minecraft [data-slot='skeleton'] {
+  border: 2px solid transparent;
+}
+.minecraft
+  :is(
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [role='menu'],
+    [role='listbox'],
+    [data-radix-popper-content-wrapper] > [data-side]:not([data-slot])
+  ) {
+  border: 2px solid transparent !important;
+}
+.minecraft :is([data-slot='select-chip'], [data-slot='badge'], [data-slot='switch']) {
+  border: 2px solid transparent !important;
+}
+.minecraft main table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 2px solid transparent;
+}
+.minecraft main table th {
+  border-bottom: 2px solid transparent;
+}
+.minecraft main [data-testid='inference-tco-badges'] table {
+  border: 0;
+}
+.minecraft main [data-testid='inference-tco-badges'] thead th {
+  border-bottom-width: 1px;
+  border-bottom-color: var(--border);
+}
+.minecraft main [data-testid='inference-tco-badges'] tbody th {
+  border-bottom: 0;
+}
+.minecraft [role='dialog']:not(.mc-dialog, [data-sheet]) {
+  border: 3px solid transparent !important;
+}
+.minecraft :is(code, kbd) {
+  padding: 0 4px;
+  border: 1px solid transparent;
+}
+.minecraft hr {
+  border-top-width: 2px;
+}
+.minecraft :is([data-slot='empty-state'], [data-testid='scatter-empty-state']) {
+  border: 2px solid transparent !important;
+}
+.minecraft :is([data-slot='empty-state'], [data-testid='scatter-empty-state'])::before {
+  content: '';
+  display: block;
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 8px;
+  border: 2px solid transparent;
+}
+.minecraft main div.text-center > [data-slot='eyebrow'].tabular-nums {
+  display: inline-block;
+  padding: 4px 14px;
+  font-size: 2rem !important;
+  line-height: 1.2;
+  border: 3px solid transparent;
+}
+.minecraft main div.text-center > [data-slot='eyebrow'].tabular-nums::after {
+  content: 'You died! · 你死了！';
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+}
+.minecraft .legend-container label > span:first-child > span.rounded-full {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1px solid transparent;
+}
+.minecraft [data-hover-tooltip] span[style*='text-overflow'] {
+  overflow: visible !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+}
+.minecraft thead.sticky.top-14 {
+  top: calc(3.5rem + 30px);
+}
+.minecraft [data-slot='tabs-list'] {
+  gap: 4px;
+  padding: 4px 4px 0;
+  border-bottom: 2px solid;
+}
+.minecraft :is([data-slot='tabs-trigger'], [data-slot='dashboard-navigation'] nav a) {
+  border: 2px solid !important;
+  border-bottom-width: 0 !important;
+}
+.minecraft :is([data-slot='tabs-trigger'], [data-slot='dashboard-navigation'] nav a):hover {
+  transform: translateY(-1px);
+}
+.minecraft [data-slot='tabs-trigger'][data-state='active'],
+.minecraft
+  [data-slot='dashboard-navigation']
+  nav
+  a:is([aria-current='page'], [data-tab-active='true']) {
+  transform: translateY(-3px);
+  margin-bottom: -3px;
+  padding-bottom: calc(0.5rem + 3px);
+}
+.minecraft header {
+  border-bottom-width: 3px !important;
+}
+.minecraft header nav > a {
+  padding-inline: 0.375rem;
+}
+.minecraft header.vt-site-header [data-testid='header-brand'] .inferencex-wave-wordmark {
+  min-inline-size: 122px;
+}
+/* The public-runs link can wrap on narrow screens. Apply its final
+   dimensions before the decorative chunk, so the card never reflows. */
+.minecraft [data-analytics-placement='landing_section'] a[href*='/actions?query='] {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 2.25rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+@media (width < 360px) {
+  .minecraft header.vt-site-header > .container {
+    padding-inline: 8px;
+  }
+  .minecraft header.vt-site-header [data-testid='header-brand'] .inferencex-wave-wordmark {
+    min-inline-size: 104px;
+  }
+  /* The Home action stays available at the stock touch size without
+     letting its long label widen the document on the smallest phones. */
+  .minecraft main [data-testid='landing-submissions-link'] ~ a[href*='/actions?'] {
+    block-size: auto;
+    min-block-size: 44px;
+    max-inline-size: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}
+.minecraft header.vt-site-header [data-mc-header-audio] {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+@media (640px <= width < 1360px) {
+  .minecraft header.vt-site-header {
+    --mc-audio-lane-height: 44px;
+    padding-block-end: var(--mc-audio-lane-height);
+  }
+  /* These are theme-owned controls. Keep their full hit areas below the
+     stock header row, including while the audio chunk is still loading. */
+  .minecraft header.vt-site-header [data-mc-header-audio] {
+    position: absolute;
+    inset: auto max(16px, calc((100vw - 1536px) / 2 + 16px)) 0 auto;
+  }
+}
+@media (width >= 1360px) {
+  .minecraft header.vt-site-header .ml-auto > span.items-center {
+    min-inline-size: 96px;
+  }
+}
+.minecraft .splash-wrapper {
+  display: none !important;
+}
+.minecraft body {
+  --mc-banner-height: var(--mc-compact-banner);
+}
+/* Match navigation locally on the header. Body-wide relational selectors
+   invalidate the chart subtree when D3 replaces ticks, labels and points. */
+.minecraft
+  header.vt-site-header:has(> div > div > nav > [data-testid='nav-link-home'][aria-current='page'])
+  ~ :is(.grow.flex.flex-col, [data-testid='minecraft-play-banner']) {
+  --mc-banner-height: 186px;
+  --mc-banner-inset: 10px;
+}
+.minecraft
+  header.vt-site-header:has(
+    > div > div > nav > [data-testid='nav-link-dashboard'][aria-current='page']
+  ) {
+  --mc-hud-height: 68px;
+}
+/* The stock text is available immediately. Leave room for the settled line count
+   without changing its typeface, clipping it, or delaying any controls. */
+.minecraft:lang(en) {
+  --mc-notice-block: 66px;
+  --mc-chart-intro-block: 492px;
+  --mc-chart-copy-lines: 2;
+  --mc-about-title-block: 19.4375rem;
+}
+.minecraft
+  [data-testid='unofficial-domain-notice']:not(:has(~ .grow.flex.flex-col > [lang|='zh'].contents))
+  > [role='note'] {
+  min-block-size: var(--mc-notice-block);
+}
+@media (744px <= width < 820px) {
+  /* Reserve the settled tablet lanes while the optional skin paints. */
+  .minecraft
+    [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note'] {
+    display: grid;
+    grid-template-columns: 13.1875rem minmax(0, 1fr) 10.125rem;
+    align-items: center;
+  }
+  .minecraft
+    [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note']
+    > p {
+    min-block-size: 5rem;
+  }
+  .minecraft
+    [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note']
+    > span {
+    justify-self: start;
+  }
+  .minecraft
+    [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note']
+    > a {
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+  .minecraft main:lang(en) [data-testid='mobile-tab-inference'] {
+    min-inline-size: 193px;
+  }
+  .minecraft main:lang(en) [data-testid='mobile-tab-profit-estimator'] {
+    min-inline-size: 148px;
+  }
+  .minecraft main:lang(en) [data-testid='mobile-tab-evaluation'] {
+    min-inline-size: 130px;
+  }
+  .minecraft main:lang(en) [data-testid='mobile-tab-submissions'] {
+    min-inline-size: 103px;
+  }
+  .minecraft main:lang(en) [data-testid='mobile-tab-operatorx'] {
+    min-inline-size: 85px;
+  }
+}
+.minecraft:not([data-inferencex-embed])
+  main:lang(en)
+  [data-testid='inference-chart-display']:not([data-powerx-surface])
+  > section:first-child {
+  min-block-size: var(--mc-chart-intro-block);
+}
+.minecraft:not([data-inferencex-embed])
+  main:lang(en)
+  [data-testid='inference-chart-display']:not([data-powerx-surface])
+  > section:first-child
+  p.basis-full {
+  min-block-size: calc(var(--mc-chart-copy-lines) * 1.25rem);
+}
+.minecraft
+  header.vt-site-header:has(> div > div > nav > [data-testid='nav-link-about'][aria-current='page'])
+  ~ .grow.flex.flex-col
+  main:lang(en)
+  h1 {
+  min-block-size: var(--mc-about-title-block);
+}
+@media (width < 640px) {
+  .minecraft:lang(en) {
+    --mc-notice-block: 166px;
+    --mc-chart-intro-block: 458px;
+    --mc-chart-copy-lines: 5;
+    --mc-about-title-block: 18.75rem;
+  }
+}
+@media (width < 420px) {
+  .minecraft:lang(en) {
+    --mc-chart-intro-block: 478px;
+  }
+  .minecraft:not([data-inferencex-embed])
+    main:lang(en)
+    [data-testid='inference-chart-display']:not([data-powerx-surface])
+    > section:first-child
+    h2 {
+    min-block-size: 3.5rem;
+  }
+  .minecraft main:lang(en) [data-testid='compare-agentx-primary'] h1 {
+    min-block-size: 11.25rem;
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    [data-initial-banner] {
+    min-block-size: var(--mc-home-first-visit-banner, 104.6875px);
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note']
+    > p {
+    min-block-size: 80px;
+  }
+  .minecraft:lang(en) [data-testid='launch-modal'][role='dialog'] {
+    min-block-size: 290px;
+  }
+}
+@media (width < 375px) {
+  .minecraft:lang(en) {
+    --mc-chart-intro-block: 498px;
+    --mc-chart-copy-lines: 6;
+    --mc-about-title-block: 23.4375rem;
+    --mc-home-first-visit-banner: 121.1875px;
+  }
+  .minecraft main:lang(en) [data-testid='launch-banner'] p:last-child {
+    min-block-size: 33px;
+  }
+  .minecraft:lang(en) [data-testid='launch-modal'][role='dialog'] {
+    min-block-size: 312px;
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(zh)
+    [data-initial-banner] {
+    min-block-size: 105px;
+  }
+}
+@media (640px <= width < 1024px) {
+  .minecraft:lang(en) {
+    --mc-notice-block: 106px;
+    --mc-chart-intro-block: 648px;
+    --mc-chart-copy-lines: 3;
+    --mc-about-title-block: 11.25rem;
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-about'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    h1
+    + div
+    > p:first-child {
+    min-block-size: 7rem;
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-about'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    h1
+    + div
+    > p:nth-child(2) {
+    min-block-size: 8.25rem;
+  }
+}
+@media (1024px <= width < 1120px) {
+  .minecraft:lang(en) {
+    --mc-notice-block: 86px;
+    --mc-chart-intro-block: 566px;
+  }
+  /* Use the streamed article language before the document language is hydrated. */
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-about'][aria-current='page']
+    )
+    ~ [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note'] {
+    display: grid;
+    grid-template-columns: 13.1875rem minmax(0, 1fr) 10.125rem;
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-about'][aria-current='page']
+    )
+    ~ [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note']
+    > p {
+    min-block-size: 3.75rem;
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-about'][aria-current='page']
+    )
+    ~ [data-testid='unofficial-domain-notice']:not(
+      :has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    )
+    > [role='note']
+    > :is(span, a) {
+    justify-self: start;
+  }
+  .minecraft main:lang(en) [data-testid='compare-agentx-primary'] h1 {
+    min-block-size: 7.5rem;
+  }
+  .minecraft
+    main:lang(en)
+    [data-testid='compare-agentx-primary']
+    .justify-center:has(> .relative > h1) {
+    justify-content: start;
+  }
+  .minecraft main:lang(en) [data-testid='compare-agentx-primary'] p.mt-4 {
+    min-block-size: 10.5rem;
+  }
+  .minecraft
+    main:lang(en)
+    [data-testid^='landing-'][data-testid$='-results-link']:not(
+      [data-testid='landing-huawei-results-link']
+    ) {
+    min-block-size: 5rem;
+  }
+  .minecraft main:lang(en) [data-testid='landing-huawei-results-link'] {
+    min-block-size: 6.125rem;
+  }
+}
+@media (1120px <= width < 1360px) {
+  .minecraft:lang(en) {
+    --mc-chart-intro-block: 512px;
+  }
+}
+@media (width >= 1120px) {
+  .minecraft main:lang(en) [data-testid='compare-agentx-primary'] p.mt-4 {
+    min-block-size: 7rem;
+  }
+}
+@media (width >= 1100px) {
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    > [data-initial-banner] {
+    min-block-size: 65px;
+  }
+}
+/* Reserve the settled row and heading inset independently. The streamed
+   results and action links can arrive in different frames on a cold load. */
+@media (width >= 1120px) {
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    [data-testid='compare-agentx-primary']
+    div.grid:has(> div > .relative > h1) {
+    min-block-size: var(--mc-home-hero-row, 442px);
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    [data-testid='compare-agentx-primary']
+    .justify-center:has(> .relative > h1) {
+    justify-content: start;
+    padding-block-start: var(--mc-home-heading-inset, 57px);
+  }
+}
+@media (1120px <= width < 1220px) {
+  .minecraft:lang(en) {
+    --mc-home-hero-row: 503px;
+    --mc-home-heading-inset: 62.5px;
+  }
+}
+@media (1220px <= width < 1240px) {
+  .minecraft:lang(en) {
+    --mc-home-hero-row: 458px;
+    --mc-home-heading-inset: 40px;
+  }
+}
+@media (1120px <= width < 1200px) {
+  .minecraft:lang(en) {
+    --mc-home-heading-inset: 42.5px;
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    [data-testid='compare-agentx-primary']
+    h1 {
+    min-block-size: 7.5rem;
+  }
+}
+@media (1240px <= width < 1280px) {
+  .minecraft:lang(en) {
+    --mc-home-heading-inset: 43px;
+  }
+}
+@media (1120px <= width < 1280px) {
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(en)
+    [data-testid='compare-agentx-primary']
+    p.mt-4 {
+    min-block-size: 8.75rem;
+  }
+}
+/* Keep the article's lead in place when its wider glyphs add lines. */
+.minecraft
+  header.vt-site-header:has(> div > div > nav > [data-testid='nav-link-about'][aria-current='page'])
+  ~ .grow.flex.flex-col
+  main:lang(en)
+  h1
+  + div
+  > p:first-child {
+  min-block-size: calc(var(--mc-about-dek-lines, 4) * 1lh);
+}
+.minecraft
+  header.vt-site-header:has(> div > div > nav > [data-testid='nav-link-about'][aria-current='page'])
+  ~ .grow.flex.flex-col
+  main:lang(en)
+  h1
+  + div
+  > p:nth-child(2) {
+  min-block-size: max(var(--mc-about-body-floor, 0px), calc(var(--mc-about-body-lines, 5) * 1lh));
+}
+@media (width < 640px) {
+  .minecraft {
+    --mc-about-dek-lines: 8;
+    --mc-about-body-lines: 9;
+  }
+}
+@media (width < 420px) {
+  .minecraft {
+    --mc-about-dek-lines: 9;
+    --mc-about-body-lines: 10;
+  }
+}
+@media (width < 375px) {
+  .minecraft {
+    --mc-about-dek-lines: 10;
+    --mc-about-body-lines: 11;
+  }
+}
+
+.minecraft main [data-testid='launch-banner'] p:first-child {
+  /* The ship label's height affects the following hero. Use the same line
+     box before and after the optional pixel face arrives. */
+  line-height: 20.09375px;
+}
+.minecraft main [data-testid='launch-banner'] p:first-child .align-middle {
+  vertical-align: baseline;
+}
+.minecraft main [data-initial-banner]:not([hidden]) {
+  min-block-size: 65px;
+}
+@media (width >= 640px) {
+  .minecraft:not([data-inferencex-embed])
+    main:lang(en)
+    [data-testid='inference-chart-display']:not([data-powerx-surface])
+    > section:first-child
+    [data-testid='share-button'] {
+    /* This action sizes the grid's second track. Reserve its settled width
+       so the first track, including the complete description, stays put. */
+    min-inline-size: 84px;
+  }
+}
+.minecraft [data-testid='compare-agentx-primary'] .relative:has(> h1) + p.mt-4 {
+  /* Return the inline space occupied by the themed card's stronger border. */
+  inline-size: calc(100% + 2px);
+}
+/* The Chinese wrapper is present in the streamed markup before the document
+   language is set by hydration. Size these lanes from that wrapper. */
+.minecraft
+  [data-testid='unofficial-domain-notice']:has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+  > [role='note'] {
+  min-block-size: var(--mc-zh-notice, 50px);
+}
+.minecraft
+  header.vt-site-header:has(> div > div > nav > [data-testid='nav-link-about'][aria-current='page'])
+  ~ .grow.flex.flex-col
+  main:lang(zh)
+  h1 {
+  min-block-size: calc(var(--mc-zh-about-title-lines, 3) * 1lh);
+}
+.minecraft
+  header.vt-site-header:has(> div > div > nav > [data-testid='nav-link-about'][aria-current='page'])
+  ~ .grow.flex.flex-col
+  main:lang(zh)
+  h1
+  + div
+  > p:first-child {
+  min-block-size: calc(var(--mc-zh-about-dek-lines, 2) * 1lh);
+}
+.minecraft
+  header.vt-site-header:has(> div > div > nav > [data-testid='nav-link-about'][aria-current='page'])
+  ~ .grow.flex.flex-col
+  main:lang(zh)
+  h1
+  + div
+  > p:nth-child(2) {
+  min-block-size: calc(var(--mc-zh-about-body-lines, 3) * 1lh);
+}
+.minecraft main:lang(zh) [data-testid='compare-agentx-primary'] h1 {
+  min-block-size: var(--mc-zh-home-title, 40px);
+}
+.minecraft:not([data-inferencex-embed])
+  main:lang(zh)
+  [data-testid='inference-chart-display']:not([data-powerx-surface])
+  > section:first-child {
+  min-block-size: var(--mc-zh-chart-intro, 472px);
+}
+.minecraft:not([data-inferencex-embed])
+  main:lang(zh)
+  [data-testid='inference-chart-display']:not([data-powerx-surface])
+  > section:first-child
+  :is(h2, p.basis-full) {
+  min-block-size: auto;
+}
+@media (width < 640px) {
+  .minecraft {
+    --mc-zh-notice: 126px;
+    --mc-zh-about-title-lines: 4;
+    --mc-zh-about-dek-lines: 4;
+    --mc-zh-about-body-lines: 5;
+    --mc-zh-home-title: 72px;
+    --mc-zh-chart-intro: 398px;
+  }
+}
+@media (width < 420px) {
+  .minecraft {
+    --mc-zh-notice: 146px;
+  }
+}
+@media (width < 375px) {
+  .minecraft {
+    --mc-zh-about-title-lines: 5;
+    --mc-zh-about-body-lines: 6;
+    --mc-zh-chart-intro: 418px;
+  }
+}
+@media (640px <= width < 1024px) {
+  .minecraft {
+    --mc-about-body-floor: 8.25rem;
+    --mc-zh-notice: 66px;
+    --mc-zh-home-title: 36px;
+    --mc-zh-chart-intro: 588px;
+  }
+  .minecraft
+    [data-testid='unofficial-domain-notice']:has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    > [role='note'] {
+    display: flex;
+  }
+  .minecraft
+    [data-testid='unofficial-domain-notice']:has(~ .grow.flex.flex-col > [lang|='zh'].contents)
+    > [role='note']
+    > p {
+    min-block-size: 0;
+  }
+}
+@media (1024px <= width < 1120px) {
+  .minecraft {
+    --mc-zh-home-title: 80px;
+    --mc-zh-chart-intro: 546px;
+  }
+  .minecraft
+    main:lang(zh)
+    [data-testid='compare-agentx-primary']
+    .justify-center:has(> .relative > h1) {
+    justify-content: start;
+  }
+}
+@media (width >= 1120px) {
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main:lang(zh)
+    [data-testid='compare-agentx-primary']
+    .justify-center:has(> .relative > h1) {
+    justify-content: start;
+    padding-block-start: 75.375px;
+  }
+}
+/* A permanent lane decouples stock content from the lazily mounted sibling. */
+.minecraft:not([data-inferencex-embed]) body:has(> header.vt-site-header) > .grow.flex.flex-col {
+  padding-block-start: calc(var(--mc-banner-height) + 2 * var(--mc-banner-inset));
+}
+.minecraft:not([data-inferencex-embed]) header.vt-site-header:not(:has(.mc-site-hud))::after {
+  content: '';
+  display: block;
+  block-size: var(--mc-hud-height);
+}
+.minecraft body > [data-testid='minecraft-play-banner'] {
+  position: relative;
+  z-index: 1;
+  block-size: 0;
+}
+.minecraft body > [data-testid='minecraft-play-banner'] > .mc-play-banner {
+  position: absolute;
+  inset: var(--mc-banner-inset) var(--mc-banner-gutter) auto;
+  margin: 0;
+  block-size: var(--mc-banner-height);
+}
+.minecraft [data-testid='footer'] {
+  margin-top: 48px;
+  padding-top: 0;
+}
+.minecraft footer[data-testid='footer'] > .container {
+  border-top: 0;
+}
+/* The count is fetched by the stock button. Reserve its digits before they arrive so the
+   adjacent localized copy does not rewrap. The button itself keeps its own intrinsic sizing. */
+.minecraft [data-testid='footer-social-buttons'] {
+  min-inline-size: calc(207px + 1ch);
+}
+@media (width >= 768px) {
+  .minecraft [data-testid='footer-social-buttons'] {
+    min-inline-size: calc(183px + 1ch);
+  }
+  /* The bottom bar may come in the next streamed HTML chunk. Its stock row is 41px tall. */
+  .minecraft
+    footer[data-testid='footer']
+    > .container:not(:has([data-testid='footer-bottom-bar']))::after {
+    content: '';
+    display: block;
+    block-size: 41px;
+  }
+}
+.minecraft [data-testid='footer']::before,
+.minecraft [data-testid='footer']::after {
+  content: '';
+  display: block;
+  block-size: 48px;
+}
+.minecraft [data-testid='footer']::after {
+  block-size: calc(24px + var(--mc-credit-height));
+}
+.minecraft [data-testid='footer']::before {
+  border-top: 2px solid transparent;
+}
+@media (forced-colors: active) {
+  .minecraft footer[data-testid='footer']::before,
+  .minecraft footer[data-testid='footer']::after {
+    display: none;
+  }
+}
+.minecraft [data-testid='footer'] > [data-mc-credit] {
+  position: absolute;
+  inset: auto 0 24px;
+}
+.minecraft [data-slot='empty-state'],
+.minecraft [data-testid='scatter-empty-state'],
+.minecraft main div.text-center > [data-slot='eyebrow'].tabular-nums,
+.minecraft [data-slot='skeleton'][class*='h-[600px]'],
+.minecraft [data-mc-cast],
+.minecraft [data-mc-flight-foreground] {
+  position: relative;
+}
+.minecraft [id$='-export'] {
+  position: relative;
+  padding-bottom: 34px !important;
+}
+.minecraft [id$='-export'] [data-export-table] :is(th, td) {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+}
+.minecraft [id$='-export'] svg[data-testid='d3-chart-svg']:has(.known-issue-annotation) {
+  overflow: visible !important;
+}
+.minecraft [id$='-export'] .mc-export-prices {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+}
+.minecraft [id$='-export'] .mc-export-prices :is(thead, tbody, tr) {
+  display: contents;
+}
+.minecraft [data-mc-flight-foreground] {
+  z-index: 49;
+}
+@media (width < 640px) {
+  .minecraft [data-mc-cast] a.known-issue-annotation > :is(text, circle) {
+    translate: var(--mc-note-shift, 0px) 0;
+  }
+  .minecraft [data-mc-cast] a.known-issue-annotation[style*='--mc-note-width'] > rect {
+    x: var(--mc-note-x);
+    width: var(--mc-note-width);
+  }
+  .minecraft [data-mc-cast] .known-issue-dismiss {
+    translate: var(--mc-dismiss-shift, 0px) 0;
+  }
+  .minecraft [data-testid='unofficial-domain-notice'] > [role='note'] {
+    position: relative;
+    z-index: 49;
+  }
+  .minecraft [data-testid='unofficial-domain-notice'] > [role='note'][data-mc-notice-entry] {
+    z-index: auto;
+  }
+  .minecraft [data-testid='unofficial-domain-notice'] > [role='note'][data-mc-notice-entry] > * {
+    position: relative;
+    z-index: 49;
+  }
+}
+.minecraft .grow.items-center.justify-center.text-center:has(> p.tabular-nums + h1) {
+  min-block-size: 510px;
+}
+.minecraft
+  main
+  [data-slot='card']
+  :is(div, section):has(> svg[data-testid='d3-chart-svg']):not([id$='-export'] *) {
+  padding-top: 48px;
+}
+/* The first-load card and the plot wrapper both reserve the terrain headroom. */
+.minecraft
+  [data-testid='inference-chart-display']
+  > .motion-stale
+  > [data-slot='card']
+  > [data-slot='skeleton'][class*='h-[600px]']:nth-child(3) {
+  min-block-size: 648px;
+}
+@media (max-width: 767px) {
+  .minecraft body {
+    --mc-compact-banner: 136px;
+    --mc-hud-height: 68px;
+  }
+  .minecraft .grow.items-center.justify-center.text-center:has(> p.tabular-nums + h1) {
+    min-block-size: 420px;
+  }
+}
+@media (max-width: 640px) {
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ :is(.grow.flex.flex-col, [data-testid='minecraft-play-banner']) {
+    --mc-banner-height: 200px;
+    --mc-banner-inset: 6px;
+  }
+  .minecraft [data-testid='footer']::before {
+    block-size: 32px;
+  }
+}
+@media (641px <= width < 820px) {
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ :is(.grow.flex.flex-col, [data-testid='minecraft-play-banner']) {
+    --mc-banner-height: 445px;
+  }
+}
+@media (820px <= width < 1200px) {
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-home'][aria-current='page']
+    )
+    ~ :is(.grow.flex.flex-col, [data-testid='minecraft-play-banner']) {
+    --mc-banner-height: 330px;
+  }
+}
+@media (min-width: 1024px) {
+  .minecraft body {
+    --mc-banner-gutter: 32px;
+  }
+}
+@media (max-width: 1023px) {
+  /* Fit the first two labels intact at phone widths without changing any target size. */
+  .minecraft [data-testid='mobile-chart-select'] {
+    gap: 4px;
+    mask-image: none !important;
+  }
+}
+/* Keep the price-table selector in its native column sizing. The scrollport
+   still handles the same wide tables as the default theme. */
+.minecraft
+  [data-testid='inference-chart-display']:not([data-powerx-surface])
+  [data-testid='cost-tier-selector'] {
+  border-width: 1px !important;
+}
+@media (width < 640px) {
+  .minecraft label[for^='checkbox-'].group\/item > span.truncate {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  .minecraft
+    [data-testid='inference-chart-display']:not([data-powerx-surface])
+    [data-testid='model-selector'] {
+    block-size: auto;
+    min-block-size: 50px;
+    padding-block: 3px;
+  }
+  .minecraft
+    [data-testid='inference-chart-display']:not([data-powerx-surface])
+    [data-testid='model-selector']
+    span.truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* Give commands the outer article gutters and some of the code padding.
+     Keep their original line breaks, scrollport, and copy target. */
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-about'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main
+    [data-testid='copyable-code-block'] {
+    margin-inline: -18px;
+    inline-size: calc(100% + 36px);
+  }
+  .minecraft
+    header.vt-site-header:has(
+      > div > div > nav > [data-testid='nav-link-about'][aria-current='page']
+    )
+    ~ .grow.flex.flex-col
+    main
+    [data-testid='copyable-code-block']
+    > pre {
+    padding-inline: 2px;
+  }
+
+  /* Match the stock phone strip's Light widths in both locales. The pixel
+     labels may use two lines; the single scrolling row and controls stay. */
+  .minecraft main:lang(en) {
+    --mc-tab-inference-width: 150px;
+    --mc-tab-profit-width: 108px;
+    --mc-tab-eval-width: 100px;
+    --mc-tab-submissions-width: 82px;
+    --mc-tab-operator-width: 71px;
+  }
+  .minecraft main:lang(zh) {
+    --mc-tab-inference-width: 56px;
+    --mc-tab-profit-width: 56px;
+    --mc-tab-eval-width: 70px;
+    --mc-tab-submissions-width: 56px;
+    --mc-tab-operator-width: 103px;
+  }
+  .minecraft main [data-testid='mobile-chart-select'] {
+    column-gap: 24px;
+  }
+  .minecraft
+    main
+    [data-testid='mobile-chart-select']
+    > :is(
+      [data-testid='mobile-tab-inference'],
+      [data-testid='mobile-tab-profit-estimator'],
+      [data-testid='mobile-tab-evaluation'],
+      [data-testid='mobile-tab-submissions'],
+      [data-testid='mobile-tab-operatorx']
+    ) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .minecraft main [data-testid='mobile-tab-inference'] {
+    inline-size: var(--mc-tab-inference-width);
+  }
+  .minecraft main [data-testid='mobile-tab-profit-estimator'] {
+    inline-size: var(--mc-tab-profit-width);
+  }
+  .minecraft main [data-testid='mobile-tab-evaluation'] {
+    inline-size: var(--mc-tab-eval-width);
+  }
+  .minecraft main [data-testid='mobile-tab-submissions'] {
+    inline-size: var(--mc-tab-submissions-width);
+  }
+  .minecraft main [data-testid='mobile-tab-operatorx'] {
+    inline-size: var(--mc-tab-operator-width);
+  }
+  .minecraft main:lang(zh) [data-testid='mobile-tab-operatorx'] {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+}

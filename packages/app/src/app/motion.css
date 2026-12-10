@@ -164,7 +164,7 @@
     animation: replay-in 200ms var(--motion-ease-enter) both;
   }
 
-  [data-replay='play'] :is(.replay-slot, .replay-carry, .replay-grow) {
+  [data-replay='play'] :is(.replay-slot, .replay-carry, .replay-grow, .replay-callout) {
     transform-origin: left center;
     animation: var(--ms) var(--motion-ease-enter) var(--at) both;
   }
@@ -184,6 +184,17 @@
     animation-name: replay-grow;
   }
 
+  /* A case's callout appears once its request is drawn. */
+  [data-replay='play'] .replay-callout {
+    animation-name: replay-in;
+  }
+
+  /* The selected case's progress through its loop. */
+  .replay-progress {
+    animation: replay-progress var(--ms) linear both;
+  }
+
+  [data-replay-paused] .replay-progress,
   [data-replay-paused] .replay-rows,
   [data-replay-paused] .replay-rows * {
     animation-play-state: paused;
@@ -216,6 +227,12 @@
   20% {
     opacity: 0.65;
     transform: translateY(calc(var(--carry) * var(--row) * -1));
+  }
+}
+
+@keyframes replay-progress {
+  from {
+    transform: scaleX(0);
   }
 }
 

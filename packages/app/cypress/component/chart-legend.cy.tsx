@@ -1,3 +1,4 @@
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { Profiler, useRef, useState } from 'react';
 
 import LegendPointsDialog from '@/components/inference/ui/LegendPointsDialog';
@@ -694,6 +695,58 @@ describe('ChartLegend points-table icon + dialog', () => {
     cy.get('div[data-testid="legend-points-row"]').should('have.length', 1);
     cy.get('[data-testid="legend-points-dialog"]').should('contain.text', 'metrics only');
     cy.get('[data-testid="legend-points-dialog"]').should('contain.text', '1500.5');
+  });
+
+  it('shows only p90 latency columns, with interactivity spelled out', () => {
+    cy.get('[data-testid="legend-points-b300-sxm"]').click();
+    cy.get('[data-testid="legend-points-dialog"] [role="columnheader"]').then(($headers) => {
+      const labels = [...$headers].map((el) => el.textContent?.trim()).filter(Boolean);
+      expect(labels).to.deep.equal([
+        'Conc',
+        'Parallelism',
+        'Offload',
+        'Tput/Chip',
+        'p90 Interactivity',
+        'p90 TTFT',
+      ]);
+    });
+    // p90 values render; the p50 (median) values from the same points do not.
+    cy.get('[data-testid="legend-points-row"]').first().should('contain.text', '38.1');
+    cy.get('[data-testid="legend-points-row"]').first().should('contain.text', '0.87');
+    cy.get('[data-testid="legend-points-row"]').first().should('not.contain.text', '45.2');
+    cy.get('[data-testid="legend-points-row"]').first().should('not.contain.text', '0.42');
+  });
+
+  it('overlay series shows the same p90-only columns', () => {
+    cy.get('[data-testid="legend-points-overlay-run-99"]').click();
+    cy.get('[data-testid="legend-points-dialog"]')
+      .should('contain.text', 'p90 Interactivity')
+      .and('contain.text', 'p90 TTFT')
+      .and('not.contain.text', 'p50');
+    cy.get('div[data-testid="legend-points-row"]')
+      .should('contain.text', '38.1')
+      .and('not.contain.text', '45.2');
+  });
+
+  it('translates the interactivity column header on /zh', () => {
+    cy.mount(
+      <PathnameContext.Provider value="/zh/infx/inference">
+        <LegendPointsDialog
+          open
+          onOpenChange={() => {}}
+          title="B300 (vLLM)"
+          subtitle="DeepSeek V4 Pro · Agentic"
+          accentColor="#2b83ba"
+          rows={buildLegendPointsRows(OFFICIAL_POINTS, false, 'zh')}
+          isOverlay={false}
+        />
+      </PathnameContext.Provider>,
+    );
+    cy.get('[data-testid="legend-points-dialog"]')
+      .should('contain.text', 'p90 交互性')
+      .and('contain.text', 'p90 TTFT')
+      .and('not.contain.text', 'p50')
+      .and('not.contain.text', 'Interactivity');
   });
 
   it('dialog closes and can be reopened', () => {

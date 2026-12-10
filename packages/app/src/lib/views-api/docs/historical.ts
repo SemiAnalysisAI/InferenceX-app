@@ -1,5 +1,11 @@
+import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
+} from '@/lib/api/api-documentation-base';
 import {
   text,
   stringSchema,
@@ -10,6 +16,7 @@ import {
   arraySchema,
   listParam,
 } from '@/lib/api/api-documentation-helpers';
+import { VENDOR_VALUES } from '@/lib/views-api/params';
 
 const VIEWS_GROUP: ApiOperation['group'] = 'views';
 
@@ -52,11 +59,27 @@ const parameters: readonly ApiParameter[] = [
     required: true,
     type: 'string',
     description: text(
-      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en}`,
-      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}`,
+      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en}`,
+      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}`,
     ),
     schema: stringSchema,
     example: 'DeepSeek-V4-Pro',
+  },
+  {
+    name: 'scenario',
+    location: 'query',
+    required: false,
+    type: 'enum',
+    description: text(
+      'Workload scenario. Aliases like 8k-1k and agentic are accepted.',
+      '工作负载场景。也接受 8k-1k、agentic 等别名。',
+    ),
+    schema: {
+      type: 'string',
+      enum: SCENARIO_KEYS,
+      default: '8k/1k',
+    },
+    example: 'agentic-traces',
   },
   {
     name: 'sequence',
@@ -64,14 +87,10 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'Benchmark sequence. Aliases like 8k-1k and agentic are accepted.',
-      '基准序列。也接受 8k-1k、agentic 等别名。',
+      'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
+      'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
     ),
-    schema: {
-      type: 'string',
-      enum: ['1k/1k', '1k/8k', '8k/1k', 'agentic-traces'],
-      default: '8k/1k',
-    },
+    schema: { type: 'string', enum: SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {
@@ -118,10 +137,12 @@ const parameters: readonly ApiParameter[] = [
     ),
     'h200,mi355x',
   ),
-  listParam('vendors', text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'), 'AMD', [
+  listParam(
+    'vendors',
+    text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'),
     'AMD',
-    'NVIDIA',
-  ]),
+    VENDOR_VALUES,
+  ),
   listParam(
     'frameworks',
     text('Comma-separated framework families.', '逗号分隔的推理框架系列。'),
@@ -504,6 +525,7 @@ const responseExample = {
   apiVersion: 'v1',
   params: {
     model: 'DeepSeek-V4-Pro',
+    scenario: '8k/1k',
     sequence: '8k/1k',
     metric: 'y_tpPerGpu',
     target: 35,

@@ -16,7 +16,7 @@ import {
 } from '@/lib/power/power-basis';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import { SYSTEM_POWER_CATEGORIES } from '@/lib/power/system-power-categories';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import { buildInferenceSeries } from '@/lib/views-api/series';
 import { rowToLightweightPoint } from '@/components/inference/hooks/interpolated-trend-core';
 import { processOverlayChartDataWithClipping } from '@/components/inference/utils';
@@ -84,6 +84,16 @@ function derive(source: BenchmarkRow) {
 }
 
 describe('power boundaries through the derived-field builder', () => {
+  it('leaves every TDP-based metric off a chip whose registry TDP is unverified', () => {
+    const { fields } = derive(row({ hardware: 'trn3', framework: 'vllm' }));
+    expect(fields.gpuProvisionedJPerOutputToken).toBeUndefined();
+    expect(fields.gpuProvisionedJPerTotalToken).toBeUndefined();
+    expect(fields.measuredPowerPercentTdp).toBeUndefined();
+    // The all-in boundary rests on the published 1.2 kW per chip, not on TDP.
+    expect(fields.utilityProvisionedJPerOutputToken?.y).toBeCloseTo(1200 / 30, 9);
+    expect(fields.measuredAvgPower?.y).toBe(349.859);
+  });
+
   it.each([
     ['b200', 8, 2, 1, 16, 759.752, 12156.029],
     ['h200', 16, 1, 2, 32, 167.357, 5355.413],
@@ -142,7 +152,7 @@ describe('power boundaries through the derived-field builder', () => {
       );
       expect(chartData[0][0].utilityModeledWatts).toEqual(fields.utilityModeledWatts);
       const result = buildInferenceSeries([source], {
-        sequence: Sequence.AgenticTraces,
+        sequence: Scenario.AgenticTraces,
         percentile: 'p90',
         precisions: ['fp4'],
         metricConfigKey: 'y_utilityModeledWatts',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
-import { Sequence } from '@/lib/catalog/data-mappings';
+import { Scenario } from '@/lib/catalog/data-mappings';
 import { applyQuickFilters } from '@/components/inference/utils/quickFilters';
 
 import { buildInferenceSeries, type InferenceSeriesOptions } from './series';
@@ -62,7 +62,7 @@ function metrics(overrides: Record<string, number> = {}) {
 }
 
 const BASE_OPTIONS: InferenceSeriesOptions = {
-  sequence: Sequence.EightK_OneK,
+  sequence: Scenario.EightK_OneK,
   percentile: 'p90',
   precisions: ['fp8'],
   metricConfigKey: 'y_tpPerGpu',
@@ -134,6 +134,81 @@ describe('buildInferenceSeries', () => {
     expect(result.count).toBe(visible.length);
     expect(result.series[0].points[0].y).toBe(450.5);
   });
+
+  it('reads only the interchangeable release that ran last on a line, as the chart does', () => {
+    const sweep = (model: string, date: string, tput: number) =>
+      [16, 64].map((conc) =>
+        makeRow({
+          model,
+          conc,
+          date,
+          metrics: metrics({ median_intvty: 80 - conc, tput_per_gpu: tput + conc }),
+        }),
+      );
+    // The older release ran last, so it holds the line.
+    const older = sweep('glm5.2', '2026-03-05', 500);
+    const newer = sweep('glm5.3', '2026-03-01', 300);
+    const elsewhere = makeRow({ model: 'glm5.2', hardware: 'mi300x', framework: 'vllm' });
+
+    const result = buildInferenceSeries([...older, ...newer, elsewhere], BASE_OPTIONS);
+    const ys = (hwKey: string) =>
+      result.series
+        .find((series) => series.hwKey === hwKey)!
+        .points.map((point) => point.y)
+        .toSorted((a, b) => a - b);
+
+    expect(ys('h200_trt')).toEqual([516, 564]);
+    expect(ys('mi300x_vllm')).toEqual([450.5]);
+    expect(result.count).toBe(3);
+  });
+
+  it('keeps aggregate and SMG P/D TokenSpeed points in one AgentX series', () => {
+    const common: Partial<BenchmarkRow> = {
+      hardware: 'gb200',
+      framework: 'tokenspeed',
+      model: 'dsv41flash',
+      precision: 'fp4',
+      spec_method: 'mtp',
+      benchmark_type: 'agentic_traces',
+      is_multinode: true,
+      metrics: { ...metrics(), router_name: 'smg' } as unknown as BenchmarkRow['metrics'],
+    };
+    const agg = makeRow({ ...common, conc: 4, num_prefill_gpu: 4, num_decode_gpu: 0 });
+    const pd = makeRow({
+      ...common,
+      conc: 3456,
+      disagg: true,
+      prefill_num_workers: 3,
+      prefill_tp: 4,
+      num_prefill_gpu: 12,
+      decode_num_workers: 1,
+      decode_tp: 16,
+      num_decode_gpu: 16,
+    });
+    const key = 'gb200_tokenspeed';
+    const options = { ...BASE_OPTIONS, sequence: Scenario.AgenticTraces, precisions: ['fp4'] };
+
+    for (const [rows, label] of [
+      [[agg], 'TokenSpeed'],
+      [[agg, pd], 'SMG TokenSpeed'],
+      [[pd, agg], 'SMG TokenSpeed'],
+    ] as const) {
+      const { series } = buildInferenceSeries([...rows], options);
+      const { hardwareConfig } = transformBenchmarkRows([...rows]);
+      expect(Object.keys(hardwareConfig)).toEqual([key]);
+      expect(hardwareConfig[key].suffix).toBe(`(${label})`);
+      expect(series).toHaveLength(1);
+      expect(series[0]).toMatchObject({
+        hwKey: key,
+        framework: 'tokenspeed',
+        label: `GB200 NVL72 (${label})`,
+      });
+      expect(series[0].points.map((point) => point.concurrency).sort((a, b) => a - b)).toEqual(
+        rows.length === 1 ? [4] : [4, 3456],
+      );
+    }
+  });
+
   it.each(['sglang', 'vllm'])(
     'matches the %s SMG dashboard label without changing API identities',
     (framework) => {
@@ -332,7 +407,7 @@ describe('buildInferenceSeries', () => {
     });
     const result = buildInferenceSeries([row], {
       ...BASE_OPTIONS,
-      sequence: Sequence.AgenticTraces,
+      sequence: Scenario.AgenticTraces,
       metricConfigKey: 'y_utilityModeledWatts',
       xmode: 'e2e-normalized-interactivity',
       derivedMetrics: {
@@ -351,7 +426,7 @@ describe('buildInferenceSeries', () => {
     Reflect.deleteProperty(row, 'id');
     const result = buildInferenceSeries([row], {
       ...BASE_OPTIONS,
-      sequence: Sequence.AgenticTraces,
+      sequence: Scenario.AgenticTraces,
       xmode: 'e2e-normalized-interactivity',
       derivedMetrics: {},
     });

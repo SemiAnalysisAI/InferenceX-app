@@ -31,6 +31,7 @@
     "blog:figure-dimensions": "bun scripts/generate-figure-dimensions.ts",
     "cache:invalidate": "bun --env-file=../../.env scripts/invalidate-cache.ts",
     "cache:warmup": "bun --env-file=../../.env scripts/warmup-cache.ts",
+    "db:backfill:videogenx": "bun --env-file=../../.env scripts/backfill-video-db.ts",
     "capture:fixtures": "bun scripts/capture-cypress-fixtures.ts",
     "fixtures:video-history": "bun scripts/build-video-history-fixture.ts",
     "guard:zh-copy:chinese-only": "bun scripts/check-zh-chinese-only.ts --chinese-only"

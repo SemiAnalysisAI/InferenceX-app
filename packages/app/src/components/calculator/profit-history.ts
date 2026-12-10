@@ -1,3 +1,5 @@
+import { type DrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
+
 import {
   comparisonEntryDate,
   comparisonEntryLabel,
@@ -11,9 +13,12 @@ import {
   datesOfLines,
   linesForModels,
 } from '@/lib/benchmarks/availability-index';
-import { dedupeAgenticHistoryRuns } from '@/lib/benchmarks/benchmark-run-selection';
+import {
+  dedupeAgenticHistoryRuns,
+  keepLatestReleaseRunPerLine,
+} from '@/lib/benchmarks/benchmark-run-selection';
 import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/constants';
-import { type Percentile, Sequence } from '@/lib/catalog/data-mappings';
+import { type Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
 import { interpolateProfitForGPU, type ProfitPowerBasis } from './profit-power';
@@ -55,11 +60,13 @@ export function profitHistoryChipOptions(
   dbModelKeys: readonly string[],
   precisions: readonly string[],
   displayModel?: string,
+  drafter: DrafterVariant | null = null,
 ): { value: string; label: string }[] {
   if (!availability) return [];
   const hwKeys = new Set<string>();
   for (const line of linesForModels(availability, dbModelKeys)) {
-    if (line.sequence !== Sequence.AgenticTraces) continue;
+    if (!rowInDrafterVariant(drafter, line.spec_method, line.framework)) continue;
+    if (line.sequence !== Scenario.AgenticTraces) continue;
     if (!precisions.includes(line.precision)) continue;
     if (line.hwKey !== null && isKnownGpu(line.hwKey)) hwKeys.add(line.hwKey);
   }
@@ -74,13 +81,15 @@ export function profitHistoryAvailableDates(
   dbModelKeys: readonly string[],
   precisions: readonly string[],
   selectedGPUs: readonly string[],
+  drafter: DrafterVariant | null = null,
 ): string[] {
   if (!availability || selectedGPUs.length === 0) return [];
   return datesOfLines(
     availability,
     linesForModels(availability, dbModelKeys).filter(
       (line) =>
-        line.sequence === Sequence.AgenticTraces &&
+        rowInDrafterVariant(drafter, line.spec_method, line.framework) &&
+        line.sequence === Scenario.AgenticTraces &&
         precisions.includes(line.precision) &&
         line.hwKey !== null &&
         selectedGPUs.includes(line.hwKey),
@@ -122,9 +131,9 @@ export function buildProfitHistoryResults(
   for (const { date, rows } of rowsByDate) {
     const { runId } = parseComparisonEntry(date);
     const { grouped, groupMeta } = buildGpuGroups<HistoryGroupMeta>(
-      dedupeAgenticHistoryRuns([...rows]),
+      dedupeAgenticHistoryRuns(keepLatestReleaseRunPerLine([...rows])),
       {
-        sequence: Sequence.AgenticTraces,
+        sequence: Scenario.AgenticTraces,
         precisions,
         percentile,
         tokenType: 'total',

@@ -42,7 +42,7 @@ import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
 import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
-import { ModelSelector } from '@/components/ui/chart-selectors';
+import { ModelSelector, PrecisionSelector } from '@/components/ui/chart-selectors';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
@@ -83,13 +83,19 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import {
   getModelLabel,
   getOpenRouterModelId,
-  getSequenceLabel,
+  getScenarioLabel,
   Percentile,
-  Sequence,
+  Scenario,
   Model,
 } from '@/lib/catalog/data-mappings';
 import { profitRouteForTab, type ProfitRouteTab } from '@/lib/routing/profit-estimator-routes';
 import { rememberChartStateInUrl } from '@/lib/routing/url-state';
+import {
+  getProfitHardwareSeed,
+  recordProfitPick,
+  seededHardwareVisibility,
+  setProfitHardwareSeed,
+} from '@/lib/routing/cross-tab-selection';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn, getDisplayLabel } from '@/lib/shared/utils';
@@ -229,7 +235,7 @@ const STRINGS = {
       extrapolated: 'Full-chassis extrapolation',
     },
     powerPreview: `${ALL_IN_MEASURED_NOTE.en} Host power follows the AgentX workload state, including whether KV cache offload is on.`,
-    powerDetails: `GPU power is interpolated between the same throughput points. Includes PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled chassis) or ${LIQUID_COOLED_RACK_PUE} (liquid-cooled NVL72) and 10% headroom. Aggregate multinode hosts use the measured deployment mean. NVL72 trays share one modeled rack equally and use measured Grace-socket power when the run has validated socket telemetry (otherwise modeled Grace power); the two are not interpolated together. Full-chassis extrapolation fills an eight-GPU server with replicas of the measured 1/2/4-GPU workload at the same per-GPU power and throughput; it does not measure a partly idle server.`,
+    powerDetails: `GPU power is interpolated between the same throughput points. Includes PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled chassis) or ${LIQUID_COOLED_RACK_PUE} (liquid-cooled NVL72) and 10% headroom. Aggregate multinode hosts use the measured deployment mean. NVL72 trays share one modeled rack equally and use measured Grace-socket power when the run has validated socket telemetry (otherwise modeled Grace power); the two are not interpolated together. A whole x86 chassis uses measured RAPL CPU package power when the run has validated CPU telemetry (otherwise modeled CPU power); between a measured and a modeled x86 point, both use modeled CPU power. Full-chassis extrapolation fills an eight-GPU server with replicas of the measured 1/2/4-GPU workload at the same per-GPU power and throughput; it does not measure a partly idle server.`,
     csvPowerHeaders: ['Power basis', 'Power model revision'],
     pricingGroup: 'Pricing Config',
     costProviderLabel: 'Cost Provider',
@@ -354,7 +360,7 @@ const STRINGS = {
       extrapolated: '整机外推',
     },
     powerPreview: `${ALL_IN_MEASURED_NOTE.zh} 主机功耗按 AgentX 工作负载状态建模，并区分是否启用 KV cache offload。`,
-    powerDetails: `GPU 功耗在相同的吞吐量数据点间插值，计入 PUE（风冷机箱为 ${AIR_COOLED_SYSTEM_PUE}，液冷 NVL72 为 ${LIQUID_COOLED_RACK_PUE}）和 10% 功耗余量。聚合多节点按部署平均功耗估算各台服务器。NVL72 tray 平均分摊同一个建模机架的功耗；运行带有已验证的 Grace socket 遥测时使用实测功耗，否则使用 Grace 功耗估算值，两者不会相互插值。整机外推假设八卡服务器部署多个相同的实测单卡、双卡或四卡实例，每卡功耗和吞吐量保持不变；它不代表部分 GPU 闲置时的整机实测功耗。`,
+    powerDetails: `GPU 功耗在相同的吞吐量数据点间插值，计入 PUE（风冷机箱为 ${AIR_COOLED_SYSTEM_PUE}，液冷 NVL72 为 ${LIQUID_COOLED_RACK_PUE}）和 10% 功耗余量。聚合多节点按部署平均功耗估算各台服务器。NVL72 tray 平均分摊同一个建模机架的功耗；运行带有已验证的 Grace socket 遥测时使用实测功耗，否则使用 Grace 功耗估算值，两者不会相互插值。完整分配的 x86 机箱：若该次运行带有已验证的 CPU 遥测，使用 RAPL 实测的 CPU 封装功耗，否则使用 CPU 功耗估算值；在实测与估算的 x86 数据点之间插值时，两端均使用 CPU 功耗估算值。整机外推假设八卡服务器部署多个相同的实测单卡、双卡或四卡实例，每卡功耗和吞吐量保持不变；它不代表部分 GPU 闲置时的整机实测功耗。`,
     csvPowerHeaders: ['功耗口径', '功耗模型版本'],
     pricingGroup: '定价配置',
     costProviderLabel: '计价方式',
@@ -506,7 +512,8 @@ export default function ProfitEstimatorDisplay({
       {(urlSeed) => (
         <GlobalFilterProvider
           initialModel={urlSeed.model}
-          initialSequence={Sequence.AgenticTraces}
+          initialScenario={Scenario.AgenticTraces}
+          initialPrecisions={urlSeed.precisions}
           initialRunDate={urlSeed.runDate}
           initialRunId={urlSeed.runId}
         >
@@ -568,15 +575,18 @@ function ProfitEstimatorInner({
   const {
     tcoBasis,
     selectedModel,
-    effectiveSequence,
-    sequenceResolved,
+    effectiveScenario,
+    scenarioResolved,
     effectivePrecisions: selectedPrecisions,
+    selectedDrafter,
   } = useGlobalFilterSelection();
   const showsTcoBasis = useShowsTcoBasisSelector();
-  const { setSelectedModel, setSelectedSequence } = useGlobalFilterActions();
+  const { setSelectedModel, setSelectedModelDrafter, setSelectedScenario, setSelectedPrecisions } =
+    useGlobalFilterActions();
   const { selectedRunDate } = useGlobalFilterRun();
-  const { availableModels, availability, availabilitySettled } = useGlobalFilterAvailability();
-  const selectedSequence = Sequence.AgenticTraces;
+  const { availableModels, availablePrecisions, availability, availabilitySettled } =
+    useGlobalFilterAvailability();
+  const selectedScenario = Scenario.AgenticTraces;
   const agenticModels = useMemo(
     () => profitAgenticModels(PROFIT_BASIS_TAB[basis], availableModels, availability?.lines),
     [availableModels, availability, basis],
@@ -588,10 +598,10 @@ function ProfitEstimatorInner({
     }
   }, [modelAllowed, agenticModels, setSelectedModel]);
   useEffect(() => {
-    if (sequenceResolved && effectiveSequence !== Sequence.AgenticTraces) {
-      setSelectedSequence(Sequence.AgenticTraces);
+    if (scenarioResolved && effectiveScenario !== Scenario.AgenticTraces) {
+      setSelectedScenario(Scenario.AgenticTraces);
     }
-  }, [sequenceResolved, effectiveSequence, setSelectedSequence]);
+  }, [scenarioResolved, effectiveScenario, setSelectedScenario]);
   const mode = 'interactivity_to_throughput' as const;
 
   const [costProvider, setCostProvider] = useState<ProfitCostProvider>(
@@ -641,7 +651,7 @@ function ProfitEstimatorInner({
   const [visibilityIntent, setVisibilityIntent] = useState<CalculatorVisibilityIntent | null>(null);
   const includePower = basis === 'gw-year' && powerBasis !== 'provisioned';
   const warmThroughputChange = useWarmThroughputChange({
-    sequence: selectedSequence,
+    sequence: selectedScenario,
     includePower,
   });
 
@@ -655,7 +665,7 @@ function ProfitEstimatorInner({
     availableHwKeys,
   } = useThroughputData(
     selectedModel,
-    selectedSequence,
+    selectedScenario,
     selectedPrecisions,
     selectedRunDate,
     undefined,
@@ -665,6 +675,8 @@ function ProfitEstimatorInner({
     'total',
     tcoBasis,
     includePower,
+    undefined,
+    selectedDrafter,
   );
 
   // Seeded from the route so a shared link renders its history controls on the server.
@@ -686,8 +698,15 @@ function ProfitEstimatorInner({
     [selectedModel],
   );
   const historyChipOptions = useMemo(
-    () => profitHistoryChipOptions(availability, dbModelKeys, selectedPrecisions, selectedModel),
-    [availability, dbModelKeys, selectedPrecisions, selectedModel],
+    () =>
+      profitHistoryChipOptions(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedModel,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedModel, selectedDrafter],
   );
   useEffect(() => {
     if (!availability || selectedGPUs.length === 0 || historyChipOptions.length === 0) return;
@@ -704,8 +723,15 @@ function ProfitEstimatorInner({
     }
   }, [availability, historyChipOptions, selectedGPUs, setUrlParam]);
   const historyAvailableDates = useMemo(
-    () => profitHistoryAvailableDates(availability, dbModelKeys, selectedPrecisions, selectedGPUs),
-    [availability, dbModelKeys, selectedPrecisions, selectedGPUs],
+    () =>
+      profitHistoryAvailableDates(
+        availability,
+        dbModelKeys,
+        selectedPrecisions,
+        selectedGPUs,
+        selectedDrafter,
+      ),
+    [availability, dbModelKeys, selectedPrecisions, selectedGPUs, selectedDrafter],
   );
   useEffect(() => {
     if (!availability || selectedGPUs.length === 0) return;
@@ -778,7 +804,7 @@ function ProfitEstimatorInner({
 
   const history = useProfitHistory({
     model: selectedModel,
-    sequence: selectedSequence,
+    sequence: selectedScenario,
     selectedGPUs,
     selectedDates,
     dateRange: selectedDateRange,
@@ -786,6 +812,7 @@ function ProfitEstimatorInner({
     currentRunIds: historyCurrentRunIds,
     enabled: hasData,
     includePower,
+    drafter: selectedDrafter,
   });
   const historyActive = history.comparisonDates.length > 0;
   const historyRunNumbering = useMemo(() => {
@@ -1032,13 +1059,27 @@ function ProfitEstimatorInner({
     [fullEstimate.rows, availableHwKeys, historyActive],
   );
 
-  const selectionKey = `${selectedModel}|${selectedSequence}|${[...selectedPrecisions]
+  const selectionKey = `${selectedModel}|${selectedScenario}|${[...selectedPrecisions]
     .toSorted()
     .join(',')}|${selectedRunDate}|${[...legendHwKeys].toSorted().join(',')}`;
 
+  // Hardware the reader picked on the inference chart, or on the other profit estimator.
+  const [hardwareSeed, setHardwareSeed] = useState(getProfitHardwareSeed);
   const visibleHwKeys = useMemo(
-    () => resolveCalculatorVisibility(visibilityIntent, selectionKey, legendHwKeys),
-    [visibilityIntent, selectionKey, legendHwKeys],
+    () =>
+      (visibilityIntent === null &&
+        seededHardwareVisibility(hardwareSeed, selectedModel, legendHwKeys)) ||
+      resolveCalculatorVisibility(visibilityIntent, selectionKey, legendHwKeys),
+    [visibilityIntent, hardwareSeed, selectedModel, selectionKey, legendHwKeys],
+  );
+  const pickHardware = useCallback(
+    (visible: Set<string>) => {
+      const all = legendHwKeys.every((key) => visible.has(key));
+      const keys = all ? [] : legendHwKeys.filter((key) => visible.has(key));
+      recordProfitPick('i_active', keys.join(','));
+      setProfitHardwareSeed({ model: selectedModel, keys });
+    },
+    [legendHwKeys, selectedModel],
   );
   const visibleKeysArray = useMemo(() => [...visibleHwKeys], [visibleHwKeys]);
   const [highContrast, setHighContrast] = useState(false);
@@ -1082,10 +1123,33 @@ function ProfitEstimatorInner({
   const handleModelChange = useCallback(
     (value: string) => {
       setVisibilityIntent(null);
+      setHardwareSeed(null);
+      setProfitHardwareSeed(null);
+      recordProfitPick('g_model', value);
       setSelectedModel(value as Model);
       track('profit_model_selected', { model: value });
     },
     [setSelectedModel],
+  );
+  const handleModelDrafterChange = useCallback(
+    (value: Model, drafter: string | null) => {
+      setSelectedModelDrafter(value, drafter);
+      // Switching only the engine keeps the calculator's GPU and seed state.
+      if (value !== selectedModel) handleModelChange(value);
+    },
+    [setSelectedModelDrafter, handleModelChange, selectedModel],
+  );
+
+  const handlePrecisionChange = useCallback(
+    (value: string[]) => {
+      setVisibilityIntent(null);
+      setHardwareSeed(null);
+      setProfitHardwareSeed(null);
+      recordProfitPick('i_prec', value.join(','));
+      setSelectedPrecisions(value);
+      track('profit_precision_selected', { precision: value.join(',') });
+    },
+    [setSelectedPrecisions],
   );
 
   const handleBasisChange = useCallback(
@@ -1120,9 +1184,10 @@ function ProfitEstimatorInner({
         visible: next,
         known: new Set(legendHwKeys),
       });
+      pickHardware(next);
       track('profit_gpu_toggled', { gpu: hwKey });
     },
-    [legendHwKeys, visibleHwKeys, selectionKey],
+    [legendHwKeys, visibleHwKeys, selectionKey, pickHardware],
   );
 
   const handleResetGpus = useCallback(() => {
@@ -1131,8 +1196,9 @@ function ProfitEstimatorInner({
       visible: new Set(legendHwKeys),
       known: new Set(legendHwKeys),
     });
+    pickHardware(new Set(legendHwKeys));
     track('profit_gpu_reset', { gpu_count: legendHwKeys.length });
-  }, [legendHwKeys, selectionKey]);
+  }, [legendHwKeys, selectionKey, pickHardware]);
 
   const legendItems = useMemo(
     () =>
@@ -1327,7 +1393,7 @@ function ProfitEstimatorInner({
             locale,
             basis,
             getModelLabel(selectedModel),
-            getSequenceLabel(Sequence.AgenticTraces, locale),
+            getScenarioLabel(Scenario.AgenticTraces, locale),
           )}
           <HeadingQualifier>
             {profitChartQualifier(locale, percentileLabel, chartTarget)}
@@ -1594,7 +1660,7 @@ function ProfitEstimatorInner({
               actions={<ChartShareActions />}
             />
 
-            <TooltipProvider delayDuration={0}>
+            <TooltipProvider>
               <div className="grid min-w-0 items-stretch gap-x-6 gap-y-4 xl:grid-cols-12">
                 <ControlPanel
                   legend={t.benchmarkGroup}
@@ -1609,6 +1675,8 @@ function ProfitEstimatorInner({
                 >
                   <div className="min-w-0">
                     <ModelSelector
+                      drafter={selectedDrafter?.id ?? null}
+                      onDrafterChange={handleModelDrafterChange}
                       id="profit-model"
                       data-testid="profit-model-selector"
                       value={selectedModel}
@@ -1798,8 +1866,18 @@ function ProfitEstimatorInner({
                     <ControlPanel
                       legend={t.chartGroup}
                       data-testid="profit-chart-panel"
-                      className="xl:w-fit xl:shrink-0"
+                      className="grid-cols-1 gap-x-4 sm:grid-cols-[minmax(10rem,auto)_auto] xl:w-fit xl:shrink-0"
                     >
+                      <PrecisionSelector
+                        id="profit-precision"
+                        data-testid="profit-precision-selector"
+                        value={selectedPrecisions}
+                        onChange={handlePrecisionChange}
+                        open={openDropdown === 'precision'}
+                        onOpenChange={handleDropdownOpenChange('precision')}
+                        onOptionIntent={(precisions) => warmThroughputChange({ precisions })}
+                        availablePrecisions={availablePrecisions}
+                      />
                       <div className="flex min-w-0 flex-col space-y-1.5">
                         <LabelWithTooltip label={t.basisLabel} tooltip={t.basisTooltip} />
                         <SegmentedToggle<ProfitBasis>
@@ -1885,7 +1963,7 @@ function ProfitEstimatorInner({
                   selectedGPUs={selectedGPUs}
                   selectedPrecisions={selectedPrecisions}
                   modelDbKeys={dbModelKeys}
-                  selectedSequence={selectedSequence}
+                  selectedScenario={selectedScenario}
                   // Reserve the loading height until availability says which dates to query, so
                   // the list doesn't grow under the chart after hydration.
                   loading={historyChangelogs.loading || !availabilitySettled}
@@ -1927,7 +2005,7 @@ function ProfitEstimatorInner({
                 analyticsPrefix="profit_estimator"
                 analyticsContext={selectionAnalyticsContext({
                   model: selectedModel,
-                  sequence: selectedSequence,
+                  sequence: selectedScenario,
                   precisions: selectedPrecisions,
                   gpuCount: selectedGPUs.length,
                 })}
