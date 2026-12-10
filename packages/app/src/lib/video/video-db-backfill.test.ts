@@ -25,7 +25,7 @@ mock.module('@vercel/blob', () => ({ ...actualBlob, list: vi.fn(), head: vi.fn()
 const actualProvenance = { ...(await import('./video-provenance')) };
 mock.module('./video-provenance', () => ({
   ...actualProvenance,
-  inferenceXGithub: vi.fn(() => Response.json({ artifacts: [{ id: 70 }, { id: 71 }] })),
+  inferenceXGithub: vi.fn(() => Response.json({ artifacts: [{ id: 71 }, { id: 70 }] })),
   firstArtifactPage: vi.fn(),
   runArtifacts: vi.fn(() => Promise.resolve([])),
   mergeSelection: vi.fn(),
@@ -67,6 +67,7 @@ const manifest = (saved: StoredArtifact) =>
   new Map(saved.sources[0].checksums).get('manifest.json')!;
 const SUMS = 'e'.repeat(64);
 const SELECTION_ID = '71';
+const EARLIER_SELECTION_ID = '70';
 const SELECTED_AT = '2026-11-01T00:00:00.000Z';
 const SPACED_QUALITY = '{"version": 1, "pairs": []}';
 const selectionOf = (saved: StoredArtifact, sha256sumsSha256: string) => ({
@@ -236,5 +237,34 @@ describe('VideoGenX backfill', () => {
       `105.${live.artifact.id}: in Postgres, not approved in Blob`,
     ]);
     expect(await videoParityMismatches(sql, v2.runId)).toHaveLength(3);
+  });
+
+  it('takes the earliest of the identical selections a rerun merge run uploaded', async () => {
+    const { v2, live } = publish();
+    mocked(mergeSelection).mockImplementation((_merge, _selection, runId) =>
+      Promise.resolve(selectionOf(runId === v2.runId ? v2 : live, SUMS)),
+    );
+    await backfillVideoPublications(sql, { write: true });
+    const stored = await rows();
+    expect(stored.map((row) => row.selection)).toEqual([
+      null,
+      EARLIER_SELECTION_ID,
+      EARLIER_SELECTION_ID,
+    ]);
+  });
+
+  it('leaves a row the ingest stores during the backfill as the ingest wrote it', async () => {
+    const { live } = publish();
+    save(qualityPath(live.runId, live.artifact), SPACED_QUALITY);
+    const listBlobs = mocked(list).getMockImplementation()!;
+    mocked(list).mockImplementationOnce(async (options) => {
+      await insertVideoPublication(sql, [ingested(live)]);
+      return listBlobs(options);
+    });
+    expect(await backfillVideoPublications(sql, { write: true })).toBe(2);
+    const { rows: quality } = await db.query(`
+      SELECT a.source_run_id::text AS run FROM vgx_documents d JOIN vgx_artifacts a ON a.id = d.artifact
+      WHERE d.kind = 'quality'`);
+    expect(quality).toEqual([{ run: '101' }]);
   });
 });

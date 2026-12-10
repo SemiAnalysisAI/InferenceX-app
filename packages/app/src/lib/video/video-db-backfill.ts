@@ -86,7 +86,7 @@ async function mergeSelections(runId: string, mergeRunId: string) {
   const catalog = await runArtifacts(runId, await firstArtifactPage(runId));
   if (!catalog) throw new Error(`Cannot list the CI artifacts of run ${runId}`);
   const selections = new Map<string, SelectedArtifact[]>();
-  for (const { id } of artifacts) {
+  for (const { id } of artifacts.toSorted((a, b) => a.id - b.id)) {
     const selection = await mergeSelection(
       mergeRunId,
       String(id),
@@ -106,7 +106,7 @@ function findSelection(
   artifactId: number,
   digests: Pick<SelectedArtifact, 'manifestSha256' | 'sha256sumsSha256'>,
 ) {
-  const matches = [...selections].filter(([, selected]) =>
+  const match = [...selections].find(([, selected]) =>
     selected.some(
       ({ artifact, manifestSha256, sha256sumsSha256 }) =>
         artifact.id === artifactId &&
@@ -114,8 +114,8 @@ function findSelection(
         sha256sumsSha256 === digests.sha256sumsSha256,
     ),
   );
-  if (matches.length !== 1) throw new Error(`${id}: ${matches.length} merge selections name it`);
-  return matches[0][0];
+  if (!match) throw new Error(`${id}: no merge selection names it with its receipt digests`);
+  return match[0];
 }
 
 export async function backfillVideoPublications(sql: Sql, { write }: { write: boolean }) {
@@ -171,8 +171,12 @@ export async function backfillVideoPublications(sql: Sql, { write }: { write: bo
         console.log(
           `  insert ${row.artifactId} ${row.artifactName}: receipt v${row.receiptVersion}, merge run ${row.mergeRunId}, selection ${row.selectionArtifactId ?? 'none'}, published ${row.publishedAt}`,
         );
-      if (write) await insertVideoPublication(sql, rows);
-      inserted += rows.length;
+      const count = write
+        ? await insertVideoPublication(sql, rows, { skipStored: true })
+        : rows.length;
+      if (count < rows.length)
+        console.log(`  ${rows.length - count} stored meanwhile by the ingest, left untouched`);
+      inserted += count;
     }
   }
   console.log(

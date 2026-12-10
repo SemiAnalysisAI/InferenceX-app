@@ -25,11 +25,13 @@ export type VideoPublicationArtifact = {
 // string bound that way would be stored as a json string.
 const json = (value: unknown) => JSON.stringify(value);
 
-export async function insertVideoPublication(
+export function insertVideoPublication(
   sql: Sql,
   artifacts: VideoPublicationArtifact[],
-): Promise<void> {
-  await sql.begin(async (tx) => {
+  { skipStored = false } = {},
+): Promise<number> {
+  return sql.begin(async (tx) => {
+    let insertedRows = 0;
     for (const artifact of artifacts) {
       const [inserted] = await tx<{ id: string }[]>`
         INSERT INTO vgx_artifacts
@@ -47,11 +49,14 @@ export async function insertVideoPublication(
       `;
       let id = inserted?.id;
       if (id) {
+        insertedRows++;
         await tx`
           INSERT INTO vgx_documents (artifact, kind, doc) VALUES
             (${id}, 'index', ${artifact.index}::text::json),
             (${id}, 'approval', ${artifact.approval}::text::json)
         `;
+      } else if (skipStored) {
+        continue;
       } else {
         const [stored] = await tx<{ id: string; same: boolean }[]>`
           SELECT a.id, d.doc::text = ${artifact.approval} AS same
@@ -70,6 +75,7 @@ export async function insertVideoPublication(
           ON CONFLICT DO NOTHING
         `;
     }
+    return insertedRows;
   });
 }
 
