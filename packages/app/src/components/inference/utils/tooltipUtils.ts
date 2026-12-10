@@ -560,7 +560,8 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
     ]) +
     (activeNote
       ? factsLineHTML(active.perToken, [
-          isRate(d.joules_per_total_token) && active.total,
+          // The uncached token basis rescales J/total away from prompt + output; name it only before.
+          d.joules_per_total_token === d.active_token_energy?.joulesPerTotalToken && active.total,
           escapeHtml(activeNote),
         ])
       : '') +

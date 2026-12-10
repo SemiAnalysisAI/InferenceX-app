@@ -6,6 +6,8 @@ export type CachedShareSource = 'measured' | 'assumed';
 /** Window GPU energy per active token: the uncached prompt tokens plus the output tokens. */
 export interface ActiveTokenEnergy {
   joulesPerToken: number;
+  /** The J per total token it was derived from, whose denominator is every prompt token plus output. */
+  joulesPerTotalToken: number;
   /** Share of prompt tokens served from the prefix cache, removed from the denominator. */
   cachedShare: number;
   cachedShareSource: CachedShareSource;
@@ -65,6 +67,7 @@ export function activeTokenEnergy(input: ActiveTokenEnergyInput): ActiveTokenEne
   const cachedShare = measured ?? theoretical;
   return {
     joulesPerToken: 1 / ((1 - cachedShare) / jTotal + cachedShare / jOutput),
+    joulesPerTotalToken: jTotal,
     cachedShare,
     cachedShareSource: measured === undefined ? 'assumed' : 'measured',
   };

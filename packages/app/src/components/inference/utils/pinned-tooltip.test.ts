@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
-import type { InferenceData, OverlayData } from '@/components/inference/types';
+import type { AggDataEntry, InferenceData, OverlayData } from '@/components/inference/types';
+import { applyUncachedTokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import { htmlText as text, pointDetailsText } from './point-details-test-helpers';
 import { buildPointDetails, type TooltipConfig } from './tooltipUtils';
 
@@ -283,6 +284,7 @@ describe('reader-facing fields', () => {
     joules_per_total_token: 0.12,
     active_token_energy: {
       joulesPerToken: 2.44,
+      joulesPerTotalToken: 0.12,
       cachedShare: 0.9836,
       cachedShareSource: 'measured',
     },
@@ -355,6 +357,7 @@ describe('reader-facing fields', () => {
       ...full,
       active_token_energy: {
         joulesPerToken: 2.4,
+        joulesPerTotalToken: 0.12,
         cachedShare: 0.973,
         cachedShareSource: 'assumed',
       },
@@ -362,6 +365,14 @@ describe('reader-facing fields', () => {
     expect(pointDetailsText(buildPointDetails(config({ data: assumed })))).toContain(
       'active = uncached prompt + output, 97.3% of prompt cached (Assumed: theoretical hit rate)',
     );
+  });
+
+  it('drops the prompt + output denominator once the uncached token basis rescales J/total', () => {
+    const rescaled = point({ ...full, tput_per_gpu: 1000, input_tput_per_gpu: 990 });
+    expect(applyUncachedTokenBasis(rescaled as AggDataEntry)).toBe(true);
+    const content = pointDetailsText(buildPointDetails(config({ data: rescaled })));
+    expect(content).toContain('active = uncached prompt + output, 98.4% of prompt cached');
+    expect(content).not.toContain('total = prompt + output');
   });
 
   const aggregate = (overrides: Partial<InferenceData>) =>

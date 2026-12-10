@@ -142,6 +142,7 @@ describe('generateHoverTooltipContent', () => {
     const data = agenticPoint({
       active_token_energy: {
         joulesPerToken: 2.44,
+        joulesPerTotalToken: 0.0546,
         cachedShare: 0.949,
         cachedShareSource: 'measured',
       },
