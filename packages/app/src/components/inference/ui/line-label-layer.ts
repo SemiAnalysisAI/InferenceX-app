@@ -755,7 +755,9 @@ export function renderLineLabels(
       .attr('height', (d) => d.height);
 
     const textNode = node.querySelector<SVGTextElement>(':scope > text.ll-text');
-    if (textNode) drawEngineLogos(node, textNode, textNode.getAttribute('fill') ?? 'white');
+    if (textNode) {
+      drawEngineLogos(node, textNode, textNode.getAttribute('fill') ?? 'white', { pill: true });
+    }
   }
 
   layoutPills(

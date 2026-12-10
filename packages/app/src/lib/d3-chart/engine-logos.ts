@@ -154,8 +154,14 @@ function slotBoxes(text: SVGTextElement): LogoBox[] {
 /**
  * Paints the engine logo over each slot reserved in `text`, centered on its line. Logos are drawn
  * into `parent` and replaced on every call; `letterFill` colors the parts that follow the text.
+ * On line-label `pill`s, logos marked `pillMonochrome` are drawn entirely in `letterFill`.
  */
-export function drawEngineLogos(parent: Element, text: SVGTextElement, letterFill: string): void {
+export function drawEngineLogos(
+  parent: Element,
+  text: SVGTextElement,
+  letterFill: string,
+  { pill = false }: { pill?: boolean } = {},
+): void {
   const boxes = slotBoxes(text);
   const groups = d3
     .select(parent)
@@ -169,9 +175,13 @@ export function drawEngineLogos(parent: Element, text: SVGTextElement, letterFil
         .style('pointer-events', 'none'),
     );
   groups.each(function (box) {
-    if (this.dataset.engine === box.logo.word) return;
-    this.dataset.engine = box.logo.word;
-    this.innerHTML = box.logo.markup;
+    const monochrome = pill && box.logo.pillMonochrome === true;
+    const key = `${box.logo.word}${monochrome ? ':mono' : ''}`;
+    if (this.dataset.engine === key) return;
+    this.dataset.engine = key;
+    this.innerHTML = monochrome
+      ? box.logo.markup.replaceAll(/(?<attr>fill|stroke)="#[\da-f]+"/giu, '$<attr>="currentColor"')
+      : box.logo.markup;
   });
   groups.attr('color', letterFill).attr('transform', (box) => {
     const [minX, minY, width, height] = box.logo.box;

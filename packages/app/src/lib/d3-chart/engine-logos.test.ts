@@ -1,6 +1,7 @@
 // @test-environment jsdom
 import { describe, expect, it } from 'bun:test';
 
+import { ENGINE_LOGO_DATA } from './engine-logo-data';
 import { ENGINE_LOGO_TOKEN, engineLogoWidthDelta, reserveEngineLogos } from './engine-logos';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -84,5 +85,13 @@ describe('engineLogoWidthDelta', () => {
   it('adds a prefix mark and swaps replaced words for their logo width', () => {
     expect(engineLogoWidthDelta('B200 (TRTLLM)', 12, measure)).toBe(0);
     expect(engineLogoWidthDelta('B200 (Dynamo TRTLLM)', 12, measure)).toBeGreaterThan(0);
+  });
+});
+
+describe('ENGINE_LOGO_DATA', () => {
+  it('carries no ids, styles or scripts that could clash across repeated logos', () => {
+    for (const logo of ENGINE_LOGO_DATA) {
+      expect(logo.markup).not.toMatch(/\sid=|<style|<script|url\(#/u);
+    }
   });
 });
