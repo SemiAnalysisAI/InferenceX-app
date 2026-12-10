@@ -15,12 +15,24 @@ function fenced(text: string, lang: string): string {
   return `${fence}${lang}\n${text}\n${fence}`;
 }
 
-function launchBlock(command: LaunchCommand | null, apiUrl: string | null): string[] {
+function launchBlock(
+  command: LaunchCommand | null,
+  apiUrl: string | null,
+  image: string | undefined,
+): string[] {
   if (!command || command.kind === 'unavailable') {
     return ['No launch command was recorded; build it from the configuration below and the run.'];
   }
   const recorded = command.kind === 'recorded';
-  const text = recorded ? command.script : command.text;
+  // srtctl records the runner-local squashfs path; the agent can only pull the published image.
+  const text = recorded
+    ? command.script.replace(
+        /^# Container: \/.*$/mu,
+        image && !image.startsWith('/') && !image.endsWith('.sqsh')
+          ? `# Container: ${image}`
+          : "# Container: (runner-local image; use the configuration's `image`)",
+      )
+    : command.text;
   const heading = recorded
     ? `## Recorded Launch Command (from \`${command.file}\`)`
     : `## Engine Startup Arguments (${command.engine}, from \`${command.file}\`; build the launch command from them)`;
@@ -64,7 +76,7 @@ export function buildAgentDeployInstructions({
     '# Deploy InferenceX Benchmark Configuration',
     `Deploy the inference serving stack that produced this SemiAnalysis InferenceX result (${summary}, concurrency ${point.conc}).`,
     ['## Sources', ...sources].join('\n'),
-    ...launchBlock(command, apiUrl),
+    ...launchBlock(command, apiUrl, point.image),
     '## Configuration',
     fenced(JSON.stringify(buildReproduceConfig(point), null, 2), 'json'),
     [
