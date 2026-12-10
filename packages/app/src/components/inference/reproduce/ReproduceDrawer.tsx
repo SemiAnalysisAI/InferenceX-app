@@ -169,7 +169,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
   const environment = buildReproduceEnvironment(point, payload ?? null);
   const command =
     persistedId !== null && payload !== undefined
-      ? buildLaunchCommand(payload?.logs ?? null)
+      ? buildLaunchCommand(payload?.logs ?? null, point.image ?? null)
       : null;
   const runUrl = payload?.run.run_url ?? point.run_url;
   const logHref =

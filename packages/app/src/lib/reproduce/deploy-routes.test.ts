@@ -170,6 +170,17 @@ describe('buildSingleHostDeployment', () => {
     expect(engineLine.startsWith('vllm serve /model --host 0.0.0.0 --port 8000')).toBe(true);
   });
 
+  it('never uses a runner-local squashfs file as the Docker image', () => {
+    const local = payload({
+      configText: 'model:\n  container: /data/home/sa-shared/squash/x.sqsh',
+    });
+    (local.logs!.launch as { container: string }).container = '/mnt/lustre01/sa-shared/x.sqsh';
+    expect(buildSingleHostDeployment(local, 'vllm/vllm-openai:tag@sha256:abc', 2)?.image).toBe(
+      'vllm/vllm-openai:tag@sha256:abc',
+    );
+    expect(buildSingleHostDeployment(local, null, 2)).toBeNull();
+  });
+
   it('returns null for multi-worker or routed launches', () => {
     const worker = {
       kind: 'worker',

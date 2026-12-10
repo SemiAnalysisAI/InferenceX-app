@@ -185,7 +185,7 @@ function renderLaunchSection(
   payload: ReproducePayload | null,
   vars: AgentDeployTemplateVars,
 ): string {
-  const command = payload ? buildLaunchCommand(payload.logs) : null;
+  const command = payload ? buildLaunchCommand(payload.logs, vars.container_image) : null;
   if (command?.kind === 'recorded') {
     return [
       '',

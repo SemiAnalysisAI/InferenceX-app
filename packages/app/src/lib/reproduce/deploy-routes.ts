@@ -1,5 +1,6 @@
 import type { LaunchStep } from '@semianalysisai/inferencex-db/lib/launch-record';
 
+import { isRunnerLocalImage } from './launch-command';
 import type { ReproducePayload } from './reproduce-payload';
 
 /**
@@ -235,7 +236,9 @@ export function huggingFaceModel(payload: ReproducePayload | null): string | nul
 function savedContainer(payload: ReproducePayload | null): string | null {
   for (const file of payload?.logs?.config_files ?? []) {
     const match = /^\s*container:\s*['"]?(?<image>[^\s'"]+)/mu.exec(file.text);
-    if (match?.groups?.image) return match.groups.image;
+    if (match?.groups?.image && !isRunnerLocalImage(match.groups.image)) {
+      return match.groups.image;
+    }
   }
   return null;
 }
@@ -275,7 +278,9 @@ export function buildSingleHostDeployment(
   if (workers.length !== 1 || others.length > 0 || workers[0].hosts.length > 1) return null;
   const [worker] = workers;
 
-  const rawImage = savedContainer(payload) ?? fallbackImage ?? launch.container;
+  const recorded =
+    launch.container && !isRunnerLocalImage(launch.container) ? launch.container : null;
+  const rawImage = savedContainer(payload) ?? fallbackImage ?? recorded;
   if (!rawImage) return null;
   const image = dockerImageReference(rawImage);
 
