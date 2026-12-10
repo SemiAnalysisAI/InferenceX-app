@@ -11,7 +11,11 @@ const { values, positionals } = parseArgs({
   options: { yes: { type: 'boolean' }, run: { type: 'string' }, 'no-ssl': { type: 'boolean' } },
 });
 const verify = positionals.join(' ') === 'verify';
-if ((positionals.length > 0 && !verify) || (verify ? values.yes : values.run))
+if (
+  (positionals.length > 0 && !verify) ||
+  (verify ? values.yes : values.run) ||
+  (values.run !== undefined && !/^[1-9]\d*$/u.test(values.run))
+)
   throw new Error('Usage: backfill-video-db.ts [--yes] | verify [--run RUN]');
 if (!env.BLOB_READ_WRITE_TOKEN) throw new Error('BLOB_READ_WRITE_TOKEN is not set');
 
@@ -49,9 +53,11 @@ try {
       );
     try {
       await backfillVideoPublications(sql, { write: true });
-    } finally {
-      await expireVideoCache(appUrl, secret);
+    } catch (error) {
+      await expireVideoCache(appUrl, secret).catch(console.error);
+      throw error;
     }
+    await expireVideoCache(appUrl, secret);
   } else await backfillVideoPublications(sql, { write: false });
 } finally {
   await sql.end();

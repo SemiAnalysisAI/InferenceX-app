@@ -9,6 +9,9 @@ import {
   mock,
   vi,
 } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { execPath } from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { BlobNotFoundError, head, list, type HeadBlobResult } from '@vercel/blob';
 import {
   pgliteDriverSql,
@@ -266,5 +269,32 @@ describe('VideoGenX backfill', () => {
       SELECT a.source_run_id::text AS run FROM vgx_documents d JOIN vgx_artifacts a ON a.id = d.artifact
       WHERE d.kind = 'quality'`);
     expect(quality).toEqual([{ run: '101' }]);
+  });
+});
+
+const backfillScript = (...args: string[]) =>
+  spawnSync(execPath, ['--no-env-file', 'scripts/backfill-video-db.ts', '--no-ssl', ...args], {
+    cwd: fileURLToPath(new URL('../../../', import.meta.url)),
+    encoding: 'utf8',
+    env: {
+      NODE_ENV: 'test',
+      BLOB_READ_WRITE_TOKEN: 'synthetic-test-token',
+      DATABASE_VIDEOGENX_WRITE_URL: 'postgres://synthetic@127.0.0.1:1/none',
+      APP_URL: 'http://127.0.0.1:1',
+      VERCEL_INVALIDATE_SECRET: 'synthetic-test-secret',
+    },
+  });
+
+describe('backfill-video-db script', () => {
+  it('rejects a run ID Postgres and Blob would read differently', () => {
+    const { status, stderr } = backfillScript('verify', '--run', '0102');
+    expect(status).toBe(1);
+    expect(stderr).toContain('Usage: backfill-video-db.ts');
+  });
+
+  it('reports why --yes failed when the cache expiry fails too', () => {
+    const { stderr } = backfillScript('--yes');
+    expect(stderr).toContain('/api/v1/invalidate?scope=video');
+    expect(stderr).toContain('error: connect ECONNREFUSED 127.0.0.1:1');
   });
 });
