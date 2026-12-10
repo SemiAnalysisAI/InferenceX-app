@@ -1044,6 +1044,19 @@ describe('rowToAggDataEntry — J per active token', () => {
     }
   });
 
+  it('takes neither a zero engine rate nor an out-of-range tier as Measured', () => {
+    // An engine without a hit counter stores 0 (rows 448584-448596); a negative chip tier
+    // must not be offset by the CPU tier.
+    for (const metrics of [
+      { server_gpu_cache_hit_rate: 0, server_cpu_cache_hit_rate: 0 },
+      { server_gpu_cache_hit_rate: -0.1, server_cpu_cache_hit_rate: 0.5 },
+    ]) {
+      expect(
+        rowToAggDataEntry(activeRow(metrics, { offload_mode: 'on' })).active_token_energy,
+      ).toMatchObject({ cachedShare: 0.98442, cachedShareSource: 'assumed' });
+    }
+  });
+
   it('adds the CPU tier only with offload on, and counts the TRT-LLM rate once', () => {
     const offload = { server_gpu_cache_hit_rate: 0.6, server_cpu_cache_hit_rate: 0.3 };
     const share = (row: Partial<BenchmarkRow>) =>

@@ -43,8 +43,11 @@ const isPositive = (v: number | undefined): v is number =>
 
 function measuredCachedShare(input: ActiveTokenEnergyInput, theoretical: number) {
   const hit = engineCacheHit(input);
-  if (!hit) return undefined;
+  // Each tier is a share on its own, so one out-of-range tier cannot be offset by another.
+  if (!hit || !isShare(hit.chip) || (hit.cpu !== null && !isShare(hit.cpu))) return undefined;
   const share = hit.chip + (hit.cpu ?? 0);
+  // An engine that exports no hit counter stores 0, which measures nothing on a trace with reuse.
+  if (share === 0 && theoretical > 0) return undefined;
   const { total_prompt_tokens: engine, total_requests_completed: requests } = input;
   const clientPrompt = isPositive(requests) ? requests * (input.mean_input_tokens ?? 0) : 0;
   if (!isShare(share) || !isPositive(engine) || !isPositive(clientPrompt)) return undefined;
