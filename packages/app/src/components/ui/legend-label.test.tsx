@@ -12,33 +12,19 @@ function render(label: string): HTMLElement {
   return container;
 }
 
-const engines = (el: HTMLElement) =>
-  [...el.querySelectorAll<SVGElement>('svg[data-testid="legend-engine-logo"]')].map(
-    (logo) => logo.dataset.engine,
-  );
-
 describe('LegendLabel', () => {
-  it('draws engine logos in place of their names', () => {
-    const el = render('MI355X (MoRI SGLang)');
-    expect(engines(el)).toEqual(['MoRI', 'SGLang']);
-    const logo = el.querySelector('svg[data-engine="SGLang"]');
-    expect(logo?.getAttribute('aria-label')).toBe('SGLang');
-    expect(logo?.querySelector('title')).toBeNull();
-    expect(el.textContent).toBe('MI355X (MoRI SGLang)');
+  it('draws the vLLM logo in place of its name and the SGLang icon before its name', () => {
+    const el = render('B200 (SGLang vLLM)');
+    const logos = [...el.querySelectorAll<SVGSVGElement>('svg[data-testid="legend-engine-logo"]')];
+    expect(logos.map((logo) => logo.dataset.engine)).toEqual(['sglang', 'vllm']);
+    expect(logos.map((logo) => logo.getAttribute('aria-label'))).toEqual([null, 'vLLM']);
+    expect(el.querySelector('title')).toBeNull();
+    expect(el.textContent).toBe('B200 (SGLang vLLM)');
   });
 
-  it('draws the Dynamo mark before the word', () => {
-    const el = render('GB300 NVL72 (Dynamo vLLM)');
-    expect(engines(el)).toEqual(['Dynamo', 'vLLM']);
-    expect(el.querySelector('svg[data-engine="Dynamo"]')?.getAttribute('aria-hidden')).toBe('true');
-    expect(el.textContent).toBe('GB300 NVL72 (Dynamo vLLM)');
-  });
-
-  it('renders TRTLLM and ATOM labels as plain text', () => {
-    for (const label of ['B300 (TRTLLM)', 'MI355X (ATOM¹)', 'MI355X (Mooncake ATOMesh¹)']) {
-      const el = render(label);
-      expect(el.querySelector('svg')).toBeNull();
-      expect(el.textContent).toBe(label);
-    }
+  it('renders labels without a logo as plain text', () => {
+    const el = render('B300 (Dynamo TRTLLM)');
+    expect(el.querySelector('svg')).toBeNull();
+    expect(el.textContent).toBe('B300 (Dynamo TRTLLM)');
   });
 });
