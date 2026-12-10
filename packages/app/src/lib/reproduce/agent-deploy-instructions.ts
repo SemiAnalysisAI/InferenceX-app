@@ -2,6 +2,7 @@ import type { InferenceData } from '@/components/inference/types';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { getDisplayLabel } from '@/lib/shared/utils';
+import { DISPLAY_MODEL_TO_DB, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import {
   buildSingleHostDeployment,
@@ -16,6 +17,7 @@ import {
   type SrtSlurmDeployment,
   type SyntheticAcceptance,
 } from './deploy-routes';
+import { hardwareRequirements, type HardwareRequirements } from './hardware-requirements';
 import { buildLaunchCommand } from './launch-command';
 import {
   buildReproduceConfig,
@@ -66,7 +68,7 @@ export const AGENT_DEPLOY_TEMPLATE = `# Deploy InferenceX Benchmark Configuratio
 Deploy the inference serving stack matching this SemiAnalysis InferenceX benchmark configuration.{{unofficial_note}}{{synthetic_warning}}
 
 ## Target Configuration
-{{target_config_lines}}{{sources_section}}{{runtime_section}}{{routes_section}}{{launch_section}}{{config_files_section}}
+{{target_config_lines}}{{requirements_section}}{{sources_section}}{{runtime_section}}{{routes_section}}{{launch_section}}{{config_files_section}}
 
 ## Stored Configuration (JSON)
 \`\`\`json
@@ -202,6 +204,18 @@ function renderLaunchSection(
       '```',
     ].join('\n');
   }
+  if (command?.kind === 'engine-args' && command.command) {
+    return [
+      '',
+      '',
+      '## Launch Command (rebuilt from engine startup arguments)',
+      `No launch command was recorded. This command is rebuilt from the arguments ${command.engine} printed in \`${command.file}\`${command.omitted > 0 ? `; the ${command.omitted} arguments it leaves out are defaults or values derived from these` : ''}.${vars.reproduce_api_url ? ` The full list is in \`${vars.reproduce_api_url}\`.` : ''} Check it against the run's log before relying on it.`,
+      '',
+      '```bash',
+      command.command,
+      '```',
+    ].join('\n');
+  }
   if (command?.kind === 'engine-args') {
     return [
       '',
@@ -222,7 +236,7 @@ function renderLaunchSection(
       '',
       '',
       '## Launch Command',
-      `No recorded launch command was attached when these instructions were generated.${fetchHint} Construct the \`${point.framework ?? 'serving engine'}\` launch command from the stored configuration JSON below.`,
+      `No launch command was recorded for this point.${fetchHint} ${configPointer(point, payload)}`,
     ].join('\n');
   }
   return '';
@@ -230,6 +244,40 @@ function renderLaunchSection(
 
 /** Lock files repeat the config plus full package inventories; list them instead of inlining. */
 const LOCK_FILE = /\.lock\.(?:ya?ml|json)$/u;
+/**
+ * Larger files are per-node engine config dumps (one per node, mostly engine defaults); inlining
+ * them buries the steps and can overflow an agent's context, so they are listed instead.
+ */
+const INLINE_CONFIG_CHARACTERS = 16 * 1024;
+
+function inlineConfigFile(name: string, text: string): boolean {
+  return !LOCK_FILE.test(name) && text.length <= INLINE_CONFIG_CHARACTERS;
+}
+
+/**
+ * Where a point without a recorded image or launch command has them: its config entry and launch
+ * script at the run's commit.
+ */
+const lower = (value: unknown) => String(value ?? '').toLowerCase();
+
+function configPointer(point: InferenceData, payload: ReproducePayload | null): string {
+  const { entries } = pointChangelog(point, payload?.run.changelog ?? []);
+  const keys = [
+    ...new Set(
+      entries
+        .flatMap((entry) => entry.config_keys)
+        .filter((key) => configKeyMatchesPoint(key, point)),
+    ),
+  ];
+  // Config keys start with InferenceX's model key (`llama70b`), not the display name.
+  const modelKeys = (point.model && DISPLAY_MODEL_TO_DB[point.model]) || [lower(point.model)];
+  const keyGrep =
+    keys.length > 0
+      ? keys.map((key) => `\`git grep -n "^${key}:" -- '*master.yaml'\``).join(', ')
+      : `\`git grep -nE "^(${modelKeys.join('|')})-${lower(point.precision)}-${lower(point.hw)}" -- '*master.yaml'\` (keys read \`model-precision-hardware-framework\`; pick the \`${lower(point.framework)}\` one)`;
+  const commit = payload?.run.head_sha;
+  return `The InferenceX repository${commit ? ` at commit \`${commit}\`` : ''} defines it: find this point's config entry with ${keyGrep} (its \`image\` field pins the container) and the launch script with \`git ls-files | grep -E '^(benchmarks|runners)/' | grep -i ${lower(point.hw)}\`. Older commits have no master.yaml: there the workflow templates under \`.github/workflows/\` pin the image and the script under \`benchmarks/\` holds the server flags.`;
+}
 
 function renderConfigFilesSection(
   payload: ReproducePayload | null,
@@ -237,11 +285,11 @@ function renderConfigFilesSection(
 ): string {
   const configFiles = payload?.logs?.config_files ?? [];
   if (configFiles.length === 0) return '';
-  const inlined = configFiles.filter((file) => !LOCK_FILE.test(file.file));
-  const listed = configFiles.filter((file) => LOCK_FILE.test(file.file));
+  const inlined = configFiles.filter((file) => inlineConfigFile(file.file, file.text));
+  const listed = configFiles.filter((file) => !inlineConfigFile(file.file, file.text));
   const listedNote =
     listed.length > 0
-      ? `\n\nAlso recorded (resolved config with full package inventories): ${listed
+      ? `\n\nAlso recorded (package inventories, per-node engine config dumps, and other large files): ${listed
           .map((file) => `\`${file.file}\``)
           .join(', ')}${reproduceApiUrl ? `, available from \`${reproduceApiUrl}\`` : ''}.`
       : '';
@@ -316,6 +364,11 @@ function renderSourcesSection(
       `- **GitHub Actions run** that produced this point: ${runUrl}${run ? `\n  Job logs: \`${viewLog}\`. ${resultName ? "This point's artifacts (server logs, srtctl configs, benchmark results, power audit)" : 'Artifacts (server logs, srtctl configs, benchmark results; a sweep run has many, so filter with `--pattern`)'}: \`${download}\`.${attempt ? ` \`gh run download\` has no \`--attempt\` option and returns the latest attempt's artifacts; this point came from attempt ${attempt}, so if the run was re-run later, check each artifact's \`created_at\` (\`gh api repos/${run.repo}/actions/runs/${run.id}/artifacts\`) against that attempt.` : ''}` : ''}`,
     );
   }
+  if (!runUrl && payload?.run.github_run_id) {
+    lines.push(
+      `- **GitHub Actions run** ${payload.run.github_run_id}${attempt ? ` (attempt ${attempt})` : ''}: InferenceX stores no public URL for it, so its logs are not linked here.`,
+    );
+  }
   for (const entry of entries) {
     const pr = entry.pr_link ? GITHUB_PR.exec(entry.pr_link)?.groups : undefined;
     const keys = entry.config_keys.map((key) => `\`${key}\``).join(', ');
@@ -365,6 +418,11 @@ interface DeployContext {
   checkpoint: string | null;
   /** The serving port the engine recorded, when it did. */
   port: string | null;
+  /** The port the recorded frontend serves on, when its command names one. */
+  frontendPort: string | null;
+  /** Clients reach a frontend or router rather than the engine itself. */
+  behindFrontend: boolean;
+  requirements: HardwareRequirements;
 }
 
 /** Engine startup args as a plain object, when the engine printed them. */
@@ -457,7 +515,7 @@ function renderSrtSlurmRoute(
     '.srtctl-venv/bin/pip install -e "$INFX"',
     '```',
     '',
-    `Then save the variant named \`${route.recipe}\` from \`variants.yaml\` as \`job.yaml\` and add the run-specific fields CI injects: \`model.path\` and \`model.container\` (see Saved Config Files), \`slurm.account\`/\`slurm.partition\` for your cluster, and \`benchmark.type: manual\` to only serve. Map \`model.path\` to local weights in \`$SRT/srtslurm.yaml\` under \`model_paths\`, and check it with \`.srtctl-venv/bin/srtctl preflight -f job.yaml\`. Compute the overrides InferenceX's accuracy evals apply (\`EVAL_ONLY=true\`: real draft verification; nothing changes when the recipe already verifies for real, since CI adds synthetic acceptance only for throughput runs), then submit. Keep \`EVAL_ONLY\` out of the \`srtctl apply\` environment: srtctl reads it too and would run InferenceX's lm-eval step instead of only serving.`,
+    `Then save the variant named \`${route.recipe}\` from \`variants.yaml\` as \`job.yaml\` and add the run-specific fields CI injects: \`model.path\` and \`model.container\` (${ctx.hasConfigFiles ? 'see Saved Config Files' : "from the resolved `config.yaml` in the run's artifacts"}), \`slurm.account\`/\`slurm.partition\` for your cluster, and \`benchmark.type: manual\` to only serve. Map \`model.path\` to local weights in \`$SRT/srtslurm.yaml\` under \`model_paths\`, and check it with \`.srtctl-venv/bin/srtctl preflight -f job.yaml\`. Compute the overrides InferenceX's accuracy evals apply (\`EVAL_ONLY=true\`: real draft verification; nothing changes when the recipe already verifies for real, since CI adds synthetic acceptance only for throughput runs), then submit. Keep \`EVAL_ONLY\` out of the \`srtctl apply\` environment: srtctl reads it too and would run InferenceX's lm-eval step instead of only serving.`,
     '',
     '```bash',
     `mapfile -t OVERRIDES < <(${evalEnv} .srtctl-venv/bin/python -c \\`,
@@ -521,7 +579,7 @@ function renderNoContainerRoute(
       : '';
   return [
     `### ${label}: No container runtime`,
-    `Install ${framework ? `\`${framework}\`` : 'the same framework build'} in a Python environment (a dev/nightly build must be installed from its commit; extracting it from the image is the reliable fallback), then run the engine command ${source}.${topology} Results may diverge from the benchmark if ${libraries}, or kernel library versions differ from those listed above.`,
+    `Install ${framework ? `\`${framework}\`` : 'the same framework build'} in a Python environment (a dev/nightly build must be installed from its commit; extracting it from the image is the reliable fallback), then run the engine command ${source}.${topology} Results may diverge from the benchmark if ${libraries}, or kernel library versions differ from ${vars.cuda_version || vars.nccl_version ? 'those under Runtime & Provenance' : "the benchmark image's"}.`,
   ].join('\n');
 }
 
@@ -596,14 +654,18 @@ function renderAgentSteps(
   ]
     .filter(Boolean)
     .join(' ');
-  const step1 = `1. Read the sources under Where to Look${ctx.hasPr ? " (the PR description and diff first, then the run's logs)" : " (the run's logs and artifacts)"}, then inspect the target environment (${envChecks}) and compare it with ${hardwareTarget || 'the hardware and chip count above'}. The target is usually a different cluster from the one that ran the benchmark, so do not assume its hostnames, IPs, ports, paths, GPU indices, Slurm account/partition, or CPU architecture. If the GPU SKU or count differs, say so before deploying: low-precision formats (FP4/NVFP4) need hardware support, memory-sized settings (\`gpu-memory-utilization\`, KV-cache and offload sizes, max lengths) may not fit, and changing parallelism makes results incomparable to the benchmark. The host driver must support the container's ${runtime} version${cuda ? ` (${cuda})` : ''}.`;
+  const requirementsRef =
+    ctx.requirements.hostMemory.length + ctx.requirements.ssd.length > 0
+      ? ' and the host memory and disk listed under Hardware Requirements'
+      : '';
+  const step1 = `1. Read the sources under Where to Look${ctx.hasPr ? " (the PR description and diff first, then the run's logs)" : " (the run's logs and artifacts)"}, then inspect the target environment (${envChecks}) and compare it with ${hardwareTarget || 'the hardware and chip count above'}${requirementsRef}. The target is usually a different cluster from the one that ran the benchmark, so do not assume its hostnames, IPs, ports, paths, GPU indices, Slurm account/partition, or CPU architecture. If the GPU SKU or count differs, say so before deploying: low-precision formats (FP4/NVFP4) need hardware support, memory-sized settings (\`gpu-memory-utilization\`, KV-cache and offload sizes, max lengths) may not fit, and changing parallelism makes results incomparable to the benchmark. The host driver must support the container's ${runtime} version${cuda ? ` (${cuda})` : ''}.`;
 
   const frameworkRef = frameworkWithVersion(vars) ?? '';
   // A bare `name:tag` with no repository path is a cluster-local tag, not something to pull.
   const localTag = vars.container_image !== null && !vars.container_image.includes('/');
   const pullTarget =
     vars.container_image === null
-      ? `Pull the container image${frameworkRef ? ` matching ${frameworkRef}` : ' for the target framework'}`
+      ? `Get the container image: none was recorded for this point, so take it from the config entry under Launch Command${frameworkRef ? ` (${frameworkRef})` : ''}, then verify`
       : localTag
         ? `Get container image \`${vars.container_image}\`${frameworkRef ? ` (${frameworkRef})` : ''}: it is a tag local to the benchmark cluster, not a registry reference, so find its source or build recipe in the run's logs, or use the closest public ${vars.framework ?? 'framework'} image and say so. Then verify`
         : `Pull container image \`${vars.container_image}\`${frameworkRef ? ` (matching ${frameworkRef})` : ''}`;
@@ -612,7 +674,7 @@ function renderAgentSteps(
     : vars.model
       ? ` for \`${vars.model}\` (InferenceX's model key: find the exact checkpoint in the run's logs)`
       : '';
-  const step2 = `2. ${pullTarget}${localTag ? '' : ' and verify'} model weights${modelRef} are available locally or via Hugging Face.`;
+  const step2 = `2. ${pullTarget}${localTag || vars.container_image === null ? '' : ' and verify'} model weights${modelRef} are available locally or via Hugging Face.`;
 
   const deployQualifiers = [
     vars.precision ? `precision \`${vars.precision}\`` : null,
@@ -630,17 +692,22 @@ function renderAgentSteps(
     : ctx.launch === 'recorded'
       ? `using the recorded launch command${ctx.hasConfigFiles ? ' and Saved Config Files' : ''} above`
       : ctx.launch === 'engine-args'
-        ? `building the \`${vars.framework ?? 'engine'}\` launch command from the recorded engine startup arguments above (no launch command was recorded)`
-        : `building the \`${vars.framework ?? 'engine'}\` launch command from the stored configuration JSON and the run's logs (no launch command was recorded)`;
+        ? `using the launch command rebuilt from the recorded engine startup arguments above (no launch command was recorded)`
+        : `building the \`${vars.framework ?? 'engine'}\` launch command from the config entry and launch script that Launch Command points to (no launch command was recorded)`;
   const step3 = `3. Deploy the serving stack with ${deployQualifiers.join(', ')} ${how}. Adapt only paths, hostnames/IPs, ports, and the scheduler or container wrapper while keeping parallelism, precision${preserveSuffix} and serving flags identical.`;
 
-  const port = single?.port ?? ctx.port ?? '8000';
+  // Behind a frontend, the engine's own port is a worker's: clients must reach the frontend.
+  const port =
+    single?.port ?? (ctx.behindFrontend ? (ctx.frontendPort ?? '8000') : (ctx.port ?? '8000'));
+  const frontendNote = ctx.behindFrontend
+    ? ` Send it to the frontend or router${ctx.frontendPort ? '' : " (its port isn't recorded; 8000 is the usual default, and the job log prints its URL)"}, not to a worker's own port.`
+    : '';
   // Without a recorded name, ask the server: engines serve the model path or Hub id by default.
   const modelName =
     single?.servedModelName ??
     ctx.servedModelName ??
     `'"$(curl -s localhost:${port}/v1/models | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])')"'`;
-  const step4 = `4. Wait for \`GET /health\` to return 200, then send one chat completion (for example \`curl -s localhost:${port}/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"${modelName}","messages":[{"role":"user","content":"What is 17*23?"}],"max_tokens":200}'\`) from a machine that can reach the server; on Slurm that may need \`srun --jobid=<job> --overlap\` on the compute node. Check the answer is correct, not only that the request succeeded.`;
+  const step4 = `4. Wait for \`GET /health\` to return 200, then send one chat completion (for example \`curl -s localhost:${port}/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"${modelName}","messages":[{"role":"user","content":"What is 17*23?"}],"max_tokens":200}'\`) from a machine that can reach the server; on Slurm that may need \`srun --jobid=<job> --overlap\` on the compute node. Check the answer is correct, not only that the request succeeded.${frontendNote}`;
 
   const workloadSuffix = vars.workload
     ? ` the \`${vars.workload}\` workload`
@@ -654,15 +721,56 @@ function renderAgentSteps(
   return [step1, step2, step3, step4, step5].join('\n');
 }
 
+const FRONTEND_PORT = /--(?:http-)?port[=\s]+(?<port>\d+)/u;
+
+function frontendPortOf(steps: { kind: string; command: string }[]): string | null {
+  const frontend = steps.find((step) => step.kind === 'frontend' && step.command);
+  return frontend ? (FRONTEND_PORT.exec(frontend.command)?.groups?.port ?? null) : null;
+}
+
+/** What the target needs before deploying: GPUs, nodes, host memory, and local SSD. */
+function renderRequirementsSection(
+  req: HardwareRequirements,
+  hardware: string | null,
+  mode: string,
+  kvOffloading: string | null,
+): string {
+  const gpu = hardware ?? 'GPUs';
+  const lines: string[] = [];
+  if (req.gpus !== null) {
+    lines.push(
+      `- **GPUs:** ${req.gpus} × ${gpu}${req.storedGpus === null ? '' : ` (the stored result says ${req.storedGpus}, but the run's logs show ${req.gpus} in use)`}`,
+    );
+  }
+  if (req.nodes !== null) {
+    const mislabelled = req.nodes === 1 && mode.startsWith('Multi-node');
+    lines.push(
+      `- **Nodes:** ${req.nodes}${req.gpusPerNode === null ? '' : ` (${req.gpusPerNode} GPUs per node)`}${mislabelled ? '. The result is labelled multi-node, but the run used one node' : ''}`,
+    );
+  } else if (mode.startsWith('Single-node')) {
+    lines.push('- **Nodes:** 1');
+  }
+  lines.push(
+    req.hostMemory.length > 0
+      ? `- **Host memory (KV offload):** ${req.hostMemory.join('; ')}. A host with less free RAM fails at startup or offloads less than the benchmark did.`
+      : kvOffloading
+        ? `- **Host memory (KV offload):** KV offloading is on (\`${kvOffloading}\`), but its size is not recorded; read it from the launch flags or config and check the target host has that much free RAM.`
+        : '- **Host memory:** no KV offload to host RAM recorded; ordinary host memory for weight loading suffices.',
+  );
+  if (req.ssd.length > 0) lines.push(`- **Local SSD (KV offload):** ${req.ssd.join('; ')}.`);
+  return ['', '', '## Hardware Requirements', ...lines].join('\n');
+}
+
 export function extractAgentDeployTemplateVars({
   point,
   payload = null,
   origin,
 }: BuildAgentDeployInstructionsInput): AgentDeployTemplateVars {
   const persistedId = isPersistedBenchmarkId(point.id) ? point.id : null;
-  const hardwareLabel = getDisplayLabel(
-    getInferenceHardwareConfig(String(point.hwKey), point.model, [point]),
-  );
+  // The GPU alone: the inference label appends the framework, which has its own line.
+  const hardwareLabel =
+    (point.hw ? HW_REGISTRY[point.hw]?.label : undefined) ??
+    getDisplayLabel(getInferenceHardwareConfig(String(point.hwKey), point.model, [point]));
   const config = buildReproduceConfig(point);
   const envMap = new Map<EnvironmentKey, string>();
   for (const row of buildReproduceEnvironment(point, payload)) {
@@ -747,7 +855,14 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
   const vars = extractAgentDeployTemplateVars(input);
   const payload = input.payload ?? null;
   const synthetic = detectSyntheticAcceptance(payload);
-  const chips = vars.physical_chips ? Number(vars.physical_chips) : null;
+  const requirements = hardwareRequirements(
+    payload,
+    vars.physical_chips ? Number(vars.physical_chips) : null,
+    Boolean(input.point.disagg),
+  );
+  // The logs' GPU count wins over a stored row that contradicts them.
+  if (requirements.gpus !== null) vars.physical_chips = String(requirements.gpus);
+  const chips = requirements.gpus;
   const builtSingle = vars.deployment_mode.startsWith('Single-node')
     ? buildSingleHostDeployment(payload, vars.container_image, chips, input.point.hw ?? null)
     : null;
@@ -772,6 +887,12 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
     hasPr: (payload?.run.changelog ?? []).some((entry) => entry.pr_link),
     checkpoint: recordedCheckpoint(payload),
     port: recordedPort(payload),
+    frontendPort: frontendPortOf(processSteps),
+    behindFrontend:
+      Boolean(input.point.disagg) ||
+      processSteps.some((step) => step.kind === 'frontend') ||
+      processSteps.filter((step) => step.kind === 'worker').length > 1,
+    requirements,
   };
   const routes = renderRoutesSection(
     buildSrtSlurmDeployment(payload),
@@ -781,8 +902,10 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
     ctx,
   );
   const routesSection = routes.text;
+  const sameGpu = (gpu: string) =>
+    gpu.toLowerCase() === String(input.point.hw ?? '').toLowerCase() || gpu === vars.hardware;
   const hardwareDisplay =
-    vars.hardware && vars.gpu_model && vars.gpu_model !== vars.hardware
+    vars.hardware && vars.gpu_model && !sameGpu(vars.gpu_model)
       ? `${vars.hardware} (${vars.gpu_model})`
       : (vars.hardware ?? vars.gpu_model);
   const frameworkDisplay =
@@ -807,6 +930,8 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
     ['Router', vars.router],
   ]);
 
+  const sourcesSection = renderSourcesSection(input.point, payload, vars);
+  // Where to Look already links the run and commit; list them here only when it does not.
   const runtimeLines = formatBullets([
     ['Container Image', vars.container_image],
     ['Driver Version', vars.driver_version],
@@ -815,8 +940,8 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
     ['OS / Python', vars.os_and_python],
     ['Cluster Resources', vars.nodes_and_gpus],
     ['srtctl Recipe', vars.srtctl_recipe],
-    ['InferenceX Commit', vars.inferencex_commit],
-    ['Workflow Run', vars.workflow_run_url],
+    ['InferenceX Commit', sourcesSection ? null : vars.inferencex_commit],
+    ['Workflow Run', sourcesSection ? null : vars.workflow_run_url],
     ['Reproduce API', vars.reproduce_api_url],
   ]);
 
@@ -825,7 +950,13 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
       ? '\n\n> Note: This point is from an unofficial run overlay (no launch logs are stored in InferenceX). Use the configuration and workflow run details below to construct the launch command.'
       : '',
     target_config_lines: targetConfigLines,
-    sources_section: renderSourcesSection(input.point, payload, vars),
+    requirements_section: renderRequirementsSection(
+      requirements,
+      hardwareDisplay,
+      vars.deployment_mode,
+      vars.kv_offloading,
+    ),
+    sources_section: sourcesSection,
     runtime_section: runtimeLines ? `\n\n## Runtime & Provenance\n${runtimeLines}` : '',
     synthetic_warning: renderSyntheticWarning(synthetic, routes.handledBy, routes.manualIn),
     routes_section: routesSection,

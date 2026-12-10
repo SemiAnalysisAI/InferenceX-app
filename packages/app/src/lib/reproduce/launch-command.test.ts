@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { ReproduceLogs } from '@semianalysisai/inferencex-db/queries/reproduce';
 
-import { buildLaunchCommand, isRunnerLocalImage } from './launch-command';
+import { buildLaunchCommand, isRunnerLocalImage, sglangLaunchCommand } from './launch-command';
 
 const logs = (overrides: Partial<ReproduceLogs>): ReproduceLogs => ({
   files: ['server.log'],
@@ -14,6 +14,15 @@ const logs = (overrides: Partial<ReproduceLogs>): ReproduceLogs => ({
   fingerprints: [],
   benchmark_command: null,
   ...overrides,
+});
+
+const decodeWorker = (index: number, host: string, port: number, rank: number) => ({
+  kind: 'worker' as const,
+  role: 'decode',
+  index,
+  hosts: [host],
+  env: `HF_HOME=/hf NCCL_X=1 VLLM_PORT=${port}`,
+  command: `python3 -m dynamo.vllm --model /model --data-parallel-start-rank ${rank}`,
 });
 
 describe('buildLaunchCommand', () => {
@@ -69,7 +78,14 @@ describe('buildLaunchCommand', () => {
         recipe: null,
         resources: { nodes: null, cpu: null, gpus: null },
         steps: [
-          { kind: 'worker', role: 'agg', index: 0, hosts: [], env: null, command: 'vllm serve' },
+          {
+            kind: 'worker',
+            role: 'agg',
+            index: 0,
+            hosts: [],
+            env: null,
+            command: 'vllm serve',
+          },
         ],
       },
     });
@@ -96,7 +112,10 @@ describe('buildLaunchCommand', () => {
         logs({
           engine_file: 'server.log',
           engine: {
-            engine_args: { source: 'vllm-non-default-args', args: { tensor_parallel_size: 8 } },
+            engine_args: {
+              source: 'vllm-non-default-args',
+              args: { tensor_parallel_size: 8 },
+            },
             versions: { nccl: null, cuda: null, tensorrt_llm: null },
           },
         }),
@@ -106,14 +125,61 @@ describe('buildLaunchCommand', () => {
       file: 'server.log',
       engine: 'vLLM',
       text: '{\n  "tensor_parallel_size": 8\n}',
+      command: null,
+      omitted: 0,
     });
   });
 
   it('distinguishes a missing log bundle from logs without launch facts', () => {
-    expect(buildLaunchCommand(null)).toEqual({ kind: 'unavailable', reason: 'no-logs' });
+    expect(buildLaunchCommand(null)).toEqual({
+      kind: 'unavailable',
+      reason: 'no-logs',
+    });
     expect(buildLaunchCommand(logs({ engine_file: 'server.log' }))).toEqual({
       kind: 'unavailable',
       reason: 'not-recorded',
     });
+  });
+
+  it('prints shared worker env once and repeated processes as their differences', () => {
+    const command = buildLaunchCommand(
+      logs({
+        launch_file: 'sweep_1.log',
+        launch: {
+          container: null,
+          srtctl_version: null,
+          recipe: null,
+          resources: { nodes: null, cpu: null, gpus: null },
+          steps: [decodeWorker(0, 'n1', 20000, 0), decodeWorker(0, 'n2', 20050, 4)],
+        },
+      }),
+    );
+    expect(command.kind === 'recorded' && command.script).toBe(
+      [
+        '# Environment every worker below shares\nexport HF_HOME=/hf\nexport NCCL_X=1',
+        '# decode worker 0 on n1\nenv \\\n  VLLM_PORT=20000 \\\n  python3 -m dynamo.vllm --model /model --data-parallel-start-rank 0',
+        '# decode worker 0 on n2\n# same environment and command as decode worker 0 on n1, except:\n#   VLLM_PORT=20050  in place of  VLLM_PORT=20000\n#   4  in place of  0',
+      ].join('\n\n'),
+    );
+  });
+
+  it('rebuilds an SGLang command from the arguments that shape serving', () => {
+    const { command, omitted } = sglangLaunchCommand({
+      model_path: 'Org/M',
+      tp_size: 8,
+      trust_remote_code: true,
+      disable_cuda_graph: false,
+      random_seed: 42,
+      enable_hierarchical_cache: false,
+      hicache_ratio: 2,
+      disaggregation_mode: 'null',
+      disaggregation_transfer_backend: 'mooncake',
+      speculative_num_steps: null,
+      chat_template: "{{ 'x' }}",
+    });
+    expect(command).toBe(
+      "python3 -m sglang.launch_server \\\n  --model-path Org/M \\\n  --tp-size 8 \\\n  --trust-remote-code \\\n  --chat-template '{{ '\\''x'\\'' }}'",
+    );
+    expect(omitted).toBe(7);
   });
 });

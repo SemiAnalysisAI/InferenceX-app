@@ -161,7 +161,11 @@ describe('buildAgentDeployInstructions', () => {
         engine: {
           engine_args: {
             source: 'sglang-server-args',
-            args: { model_path: 'Qwen/Qwen3.5-397B-A17B-FP8', port: 8888, tp_size: 8 },
+            args: {
+              model_path: 'Qwen/Qwen3.5-397B-A17B-FP8',
+              port: 8888,
+              tp_size: 8,
+            },
           },
           versions: {},
         },
@@ -169,15 +173,24 @@ describe('buildAgentDeployInstructions', () => {
       },
     } as unknown as ReproducePayload;
     const output = buildAgentDeployInstructions({
-      point: { ...officialPoint, hwKey: 'mi355x_atom¹' } as InferenceData,
+      point: {
+        ...officialPoint,
+        hwKey: 'mi355x_atom¹',
+        disagg: false,
+        is_multinode: false,
+      } as InferenceData,
       payload: engineArgsPayload,
     });
 
     expect(output).toContain(
       "model weights for `Qwen/Qwen3.5-397B-A17B-FP8` (the checkpoint the run served; `dsr1` is InferenceX's model key)",
     );
+    expect(output).toContain('## Launch Command (rebuilt from engine startup arguments)');
     expect(output).toContain(
-      'building the `sglang` launch command from the recorded engine startup arguments above (no launch command was recorded)',
+      'python3 -m sglang.launch_server \\\n  --model-path Qwen/Qwen3.5-397B-A17B-FP8 \\\n  --port 8888 \\\n  --tp-size 8',
+    );
+    expect(output).toContain(
+      'using the launch command rebuilt from the recorded engine startup arguments above',
     );
     expect(output).toContain('curl -s localhost:8888/v1/chat/completions');
     expect(output).toContain("as the benchmark client command in the run's logs shows.");
@@ -189,8 +202,14 @@ describe('buildAgentDeployInstructions', () => {
 
   it('treats a bare image tag as cluster-local and names the model key when no checkpoint is recorded', () => {
     const output = buildAgentDeployInstructions({
-      point: { ...officialPoint, image: 'kimi-k31-dev-aarch64' } as InferenceData,
-      payload: { ...recordedPayload, logs: null } as unknown as ReproducePayload,
+      point: {
+        ...officialPoint,
+        image: 'kimi-k31-dev-aarch64',
+      } as InferenceData,
+      payload: {
+        ...recordedPayload,
+        logs: null,
+      } as unknown as ReproducePayload,
     });
 
     expect(output).toContain(
@@ -201,8 +220,12 @@ describe('buildAgentDeployInstructions', () => {
       "Then verify model weights for `dsr1` (InferenceX's model key: find the exact checkpoint in the run's logs)",
     );
     expect(output).toContain(
-      "from the stored configuration JSON and the run's logs (no launch command was recorded)",
+      "find this point's config entry with `git grep -nE \"^(dsr1)-fp4-gb300\" -- '*master.yaml'`",
     );
+    expect(output).toContain(
+      'from the config entry and launch script that Launch Command points to (no launch command was recorded)',
+    );
+    expect(output).not.toContain('stored configuration JSON');
   });
 
   it('sends the bare-metal route to the saved config for a frontend the log records without a command', () => {
@@ -370,7 +393,7 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).not.toContain('### logs/recipe.lock.yaml');
     expect(output).not.toContain('torch==9.9');
     expect(output).toContain(
-      'Also recorded (resolved config with full package inventories): `logs/recipe.lock.yaml`, available from `https://inferencex.semianalysis.com/api/v1/reproduce?id=4242`.',
+      'Also recorded (package inventories, per-node engine config dumps, and other large files): `logs/recipe.lock.yaml`, available from `https://inferencex.semianalysis.com/api/v1/reproduce?id=4242`.',
     );
     const routeB = output.split('### Route B')[1].split('```bash')[1].split('```')[0];
     expect(routeB).not.toContain('HEAD_NODE_IP');
@@ -415,7 +438,10 @@ describe('buildAgentDeployInstructions', () => {
         },
       },
     } as unknown as ReproducePayload;
-    const output = buildAgentDeployInstructions({ point, payload: realPayload });
+    const output = buildAgentDeployInstructions({
+      point,
+      payload: realPayload,
+    });
     expect(output).not.toContain('synthetic speculative-decoding acceptance');
     expect(output).not.toContain('warning above');
     expect(output).toContain(
@@ -427,9 +453,15 @@ describe('buildAgentDeployInstructions', () => {
   });
 
   it('names the framework once when its version already includes it', () => {
-    const vars = extractAgentDeployTemplateVars({ point: officialPoint, payload: recordedPayload });
+    const vars = extractAgentDeployTemplateVars({
+      point: officialPoint,
+      payload: recordedPayload,
+    });
     expect(vars.framework_version?.startsWith('sglang')).toBe(true);
-    const output = buildAgentDeployInstructions({ point: officialPoint, payload: recordedPayload });
+    const output = buildAgentDeployInstructions({
+      point: officialPoint,
+      payload: recordedPayload,
+    });
     expect(output).toContain(`(matching ${vars.framework_version})`);
     expect(output).not.toContain('sglang sglang');
   });
@@ -484,7 +516,10 @@ describe('buildAgentDeployInstructions', () => {
         ],
       },
     } as unknown as ReproducePayload;
-    const output = buildAgentDeployInstructions({ point: officialPoint, payload: withChangelog });
+    const output = buildAgentDeployInstructions({
+      point: officialPoint,
+      payload: withChangelog,
+    });
 
     expect(output).toContain('## Where to Look');
     expect(output).toContain(
@@ -524,9 +559,12 @@ describe('buildAgentDeployInstructions', () => {
         ],
       },
     } as unknown as ReproducePayload;
-    expect(buildAgentDeployInstructions({ point: officialPoint, payload: unmatched })).toContain(
-      '- **Perf-changelog entry** for this run: Bulk retune (config keys: `x`).',
-    );
+    expect(
+      buildAgentDeployInstructions({
+        point: officialPoint,
+        payload: unmatched,
+      }),
+    ).toContain('- **Perf-changelog entry** for this run: Bulk retune (config keys: `x`).');
     const unmatchedPr = {
       ...unmatched,
       run: {
@@ -571,10 +609,125 @@ describe('buildAgentDeployInstructions', () => {
   });
 
   it('extracts typed template variables cleanly', () => {
-    const vars = extractAgentDeployTemplateVars({ point: officialPoint, payload: recordedPayload });
+    const vars = extractAgentDeployTemplateVars({
+      point: officialPoint,
+      payload: recordedPayload,
+    });
     expect(vars.driver_version).toBe('570.124');
     expect(vars.cuda_version).toBe('12.8');
     expect(vars.precision).toBe('FP4');
     expect(vars.container_image).toBe('lmsysorg/sglang:v0.5.0-cu128');
+  });
+
+  it('lists hardware requirements, trusting the logged GPU count and noting a one-node multi-node label', () => {
+    const output = buildAgentDeployInstructions({
+      point: { ...officialPoint, disagg: false, physicalChips: 64 } as InferenceData,
+      payload: {
+        ...recordedPayload,
+        logs: {
+          ...recordedPayload.logs!,
+          launch: {
+            ...recordedPayload.logs!.launch!,
+            resources: {
+              nodes: '1 (node-0)',
+              cpu: null,
+              gpus: '8 backend / 8 configured (8/node, gb300)',
+            },
+            steps: [
+              {
+                kind: 'worker',
+                role: 'agg',
+                index: 0,
+                hosts: ['node-0'],
+                env: null,
+                command:
+                  'python3 -m sglang.launch_server --enable-hierarchical-cache --hicache-size 100',
+              },
+            ],
+          },
+        },
+      } as unknown as ReproducePayload,
+    });
+
+    expect(output).toContain('- Hardware: GB300 NVL72 (NVIDIA GB300)\n');
+    expect(output).toContain(
+      "## Hardware Requirements\n- **GPUs:** 8 × GB300 NVL72 (NVIDIA GB300) (the stored result says 64, but the run's logs show 8 in use)\n- **Nodes:** 1 (8 GPUs per node). The result is labelled multi-node, but the run used one node\n- **Host memory (KV offload):** 100 GB of host RAM per GPU rank for SGLang HiCache (`hicache-size 100`) × 8 GPU ranks per node ≈ 800 GB per node.",
+    );
+    expect(output).toContain(
+      'compare it with GB300 NVL72 with 8 chips and the host memory and disk listed under Hardware Requirements.',
+    );
+  });
+
+  it("sends the smoke test to the frontend's port, not a worker's", () => {
+    const output = buildAgentDeployInstructions({
+      point: officialPoint,
+      payload: {
+        ...recordedPayload,
+        logs: {
+          ...recordedPayload.logs!,
+          engine_file: 'w.out',
+          engine: {
+            engine_args: { source: 'sglang-server-args', args: { tp_size: 2, port: 30001 } },
+            versions: {},
+          },
+          launch: {
+            ...recordedPayload.logs!.launch!,
+            steps: [
+              ...recordedPayload.logs!.launch!.steps,
+              {
+                kind: 'frontend',
+                role: 'dynamo frontend',
+                index: 0,
+                hosts: ['node-0'],
+                env: null,
+                command: 'python3 -m dynamo.frontend --http-port 8123',
+              },
+            ],
+          },
+        },
+      } as unknown as ReproducePayload,
+    });
+
+    expect(output).toContain('curl -s localhost:8123/v1/chat/completions');
+    expect(output).toContain("Send it to the frontend or router, not to a worker's own port.");
+    expect(output).not.toContain('localhost:30001');
+  });
+
+  it('names a run without a public URL, lists large config dumps, and drops repeated provenance', () => {
+    const output = buildAgentDeployInstructions({
+      point: { ...officialPoint, run_url: undefined } as unknown as InferenceData,
+      payload: {
+        ...recordedPayload,
+        run: { ...recordedPayload.run, run_url: null },
+        logs: {
+          ...recordedPayload.logs!,
+          config_files: [
+            { file: 'config.yaml', text: 'model:\n  path: x' },
+            { file: 'node-1_config.json', text: `{"a":"${'x'.repeat(20_000)}"}` },
+          ],
+        },
+      } as unknown as ReproducePayload,
+      origin: 'https://inferencex.semianalysis.com',
+    });
+
+    expect(output).toContain(
+      '- **GitHub Actions run** 987654 (attempt 1): InferenceX stores no public URL for it, so its logs are not linked here.',
+    );
+    expect(output).toContain('### config.yaml');
+    expect(output).not.toContain('### node-1_config.json');
+    expect(output).toContain('other large files): `node-1_config.json`');
+    expect(output).not.toContain('- InferenceX Commit:');
+  });
+
+  it('points Route A at the run artifacts for model fields when no config files were saved', () => {
+    const output = buildAgentDeployInstructions({
+      point: officialPoint,
+      payload: {
+        ...recordedPayload,
+        logs: { ...recordedPayload.logs!, config_files: [] },
+      } as unknown as ReproducePayload,
+    });
+    expect(output).not.toContain('Saved Config Files');
+    expect(output).toContain("(from the resolved `config.yaml` in the run's artifacts)");
   });
 });
