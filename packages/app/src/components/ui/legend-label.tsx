@@ -17,7 +17,12 @@ function EngineLogoMark({ logo }: { logo: EngineLogo }): React.ReactNode {
       data-engine={logo.id}
       viewBox={logo.viewBox}
       className="inline-block w-auto"
-      style={{ height: `${logo.heightEm}em`, verticalAlign: `-${logo.belowEm}em` }}
+      style={{
+        height: `${logo.heightEm}em`,
+        verticalAlign: `-${logo.belowEm}em`,
+        marginInlineStart: `${logo.marginStartEm ?? 0}em`,
+        marginInlineEnd: `${logo.marginEndEm ?? 0}em`,
+      }}
     >
       {!logo.leadingIcon && (
         <text fontSize="0" fill="none">

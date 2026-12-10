@@ -1,7 +1,13 @@
 // @test-environment jsdom
 import { describe, expect, it } from 'bun:test';
 
-import { engineLogoWidthDelta, reserveEngineLogos, splitEngineLogos } from './engine-logos';
+import { ENGINE_LOGO_LIST } from './engine-logo-marks';
+import {
+  engineLogoWidth,
+  engineLogoWidthDelta,
+  reserveEngineLogos,
+  splitEngineLogos,
+} from './engine-logos';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -69,10 +75,32 @@ describe('reserveEngineLogos', () => {
   });
 });
 
+const logo = (id: string) => ENGINE_LOGO_LIST.find((entry) => entry.id === id)!;
+
+describe('logo sizing', () => {
+  it('sets the vLLM wordmark at cap height on the baseline', () => {
+    expect(logo('vllm').heightEm).toBe(0.7);
+    expect(logo('vllm').belowEm).toBe(0);
+  });
+
+  it('centers the SGLang icon on the cap height with a gap before the name', () => {
+    const { heightEm, belowEm, marginEndEm } = logo('sglang');
+    expect(heightEm - belowEm - heightEm / 2).toBeCloseTo(0.7 / 2, 5);
+    expect(heightEm).toBeLessThanOrEqual(0.8);
+    expect(marginEndEm).toBeGreaterThan(0);
+  });
+
+  it('counts margins in the logo width', () => {
+    const sglang = logo('sglang');
+    const [w, h] = sglang.viewBox.split(' ').slice(2).map(Number);
+    expect(engineLogoWidth(sglang, 10)).toBeCloseTo(((0.8 * w) / h + 0.25) * 10, 5);
+  });
+});
+
 describe('engineLogoWidthDelta', () => {
   it('swaps each engine name width for its logo width', () => {
     const delta = engineLogoWidthDelta('B200 (vLLM)', 10, () => 20);
-    expect(delta).toBeCloseTo((0.74 * 10 * 308.4) / 95 - 20, 5);
+    expect(delta).toBeCloseTo(((0.7 * 308.4) / 93.75 + 0.05 + 0.03) * 10 - 20, 5);
     const sglang = engineLogoWidthDelta('B200 (SGLang)', 10, () => 20);
     expect(sglang).toBeGreaterThan(0);
     expect(sglang).toBeLessThan(20);

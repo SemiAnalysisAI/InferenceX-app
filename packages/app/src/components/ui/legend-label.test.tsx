@@ -22,6 +22,18 @@ describe('LegendLabel', () => {
     expect(el.textContent).toBe('B200 (SGLang vLLM)');
   });
 
+  it('sizes both logos to the cap height and spaces them with margins', () => {
+    const el = render('B200 (SGLang vLLM)');
+    const [sglang, vllm] = el.querySelectorAll<SVGSVGElement>(
+      'svg[data-testid="legend-engine-logo"]',
+    );
+    expect(sglang.style.height).toBe('0.8em');
+    expect(sglang.style.verticalAlign).toBe('-0.05em');
+    expect(sglang.style.marginInlineEnd).toBe('0.25em');
+    expect(vllm.style.height).toBe('0.7em');
+    expect(vllm.style.marginInlineStart).toBe('0.05em');
+  });
+
   it('renders labels without a logo as plain text', () => {
     const el = render('B300 (Dynamo TRTLLM)');
     expect(el.querySelector('svg')).toBeNull();
