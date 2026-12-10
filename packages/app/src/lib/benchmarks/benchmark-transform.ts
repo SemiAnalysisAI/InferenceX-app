@@ -456,6 +456,7 @@ export function rowToAggDataEntry(
   // Computed from the stored total-token joules, before the uncached token basis rescales them.
   const activeEnergy = activeTokenEnergy({
     benchmark_type: row.benchmark_type,
+    disagg: row.disagg,
     framework: row.framework,
     kv_offloading: entry.kv_offloading,
     offload_mode: offloadMode,

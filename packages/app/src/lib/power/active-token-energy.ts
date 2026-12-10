@@ -15,6 +15,8 @@ export interface ActiveTokenEnergy {
 
 export interface ActiveTokenEnergyInput extends EngineCacheHitState {
   benchmark_type?: string;
+  /** A disaggregated deployment, whose decode workers count KV received from prefill as hits. */
+  disagg?: boolean;
   /** Window GPU energy ÷ (input + output) client-record tokens. */
   joules_per_total_token?: number;
   /** The same window energy ÷ output client-record tokens. */
@@ -42,6 +44,9 @@ const isPositive = (v: number | undefined): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0;
 
 function measuredCachedShare(input: ActiveTokenEnergyInput, theoretical: number) {
+  // A disaggregated row's rate averages prefill and decode workers, so it is not the prompt
+  // share prefill skipped computing.
+  if (input.disagg) return undefined;
   const hit = engineCacheHit(input);
   // Each tier is a share on its own, so one out-of-range tier cannot be offset by another.
   if (!hit || !isShare(hit.chip) || (hit.cpu !== null && !isShare(hit.cpu))) return undefined;

@@ -398,7 +398,7 @@ const pointSchema = objectSchema(
       type: 'object',
       additionalProperties: numberSchema,
       description:
-        'The selected metric plus tpPerGpu, outputTputPerGpu and inputTputPerGpu. With metric=measuredJPerActiveToken (AgentX only) it also holds measuredJPerTotalToken and the cached prompt share removed from the denominator, as cachedShareMeasured (engine hit rate whose prompt counter is within 1% of requests × mean input tokens and which is at most the theoretical rate + 0.005) or cachedShareAssumed (the trace’s theoretical hit rate).',
+        'The selected metric plus tpPerGpu, outputTputPerGpu and inputTputPerGpu. With metric=measuredJPerActiveToken (AgentX only) it also holds measuredJPerTotalToken and the cached prompt share removed from the denominator, as cachedShareMeasured (an aggregated row’s nonzero engine hit rate whose prompt counter is within 1% of requests × mean input tokens and which is at most the theoretical rate + 0.005) or cachedShareAssumed (the trace’s theoretical hit rate, always used for disaggregated rows).',
     },
   },
   ['x', 'y', 'concurrency', 'topologyKey', 'tp', 'date', 'frontier', 'bestPerSku', 'metrics'],

@@ -71,10 +71,15 @@ stored value.
 
 - AgentX (`agentic_traces`) only. Fixed-sequence prompts share no cached prefix, so the
   metric is omitted there and the Per option is disabled outside the AgentX scenario.
-- `s` is Measured when the engine counted the same prompt tokens as the client (its
-  `total_prompt_tokens` within 1 % of requests × mean input) and its hit rate does not exceed
-  the trace's theoretical rate by more than 0.5 points. The engine share is the chip rate plus
-  the CPU tier when KV offload is on, counted once for TRT-LLM, as in the tooltip's KV cache bar.
+- `s` is Measured on an aggregated row when the engine counted the same prompt tokens as the
+  client (its `total_prompt_tokens` within 1 % of requests × mean input) and its hit rate is
+  above 0 and does not exceed the trace's theoretical rate by more than 0.5 points. The engine
+  share is the chip rate plus the CPU tier when KV offload is on, counted once for TRT-LLM, as
+  in the tooltip's KV cache bar; each tier must be a share in [0, 1] on its own.
+- A disaggregated row is always Assumed: its stored rate averages prefill and decode workers,
+  and decode workers count the KV they receive from prefill as hits, so it is not the prompt
+  share prefill skipped computing. An engine that exports no hit counter stores 0, which is no
+  measurement on a trace whose theoretical rate is above 0.
 - Otherwise `s` is the trace's `theoretical_cache_hit_rate`, labelled Assumed. A point with
   neither is omitted.
 - The check exists because the engine's prompt counter is summed over every scraped metrics
