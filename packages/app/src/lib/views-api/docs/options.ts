@@ -51,7 +51,11 @@ const responseSchema = objectSchema(
       ...arraySchema(
         objectSchema({
           name: stringSchema,
-          dbKeys: arraySchema(stringSchema),
+          dbKeys: {
+            ...arraySchema(stringSchema),
+            description:
+              'The DB model keys this model groups, oldest point release first. On a hardware, framework, and precision line that several of them have run, the dashboard and /api/v1/views/* show only the one listed last among those.',
+          },
           category: stringSchema,
           releaseDate: nullableStringSchema,
           compareSlug: nullableStringSchema,

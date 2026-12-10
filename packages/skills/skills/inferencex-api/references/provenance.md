@@ -132,8 +132,10 @@ interpret every run on that date as a run of the selected model.
 `/api/v1/benchmarks` returns each raw key's latest curve. Where more than one key of
 a grouped model has a curve on the same hardware, framework and precision, the
 dashboard and `/api/v1/views/*` read only the newest release (`glm5.3` over `glm5.2`),
-even when the older release ran more recently. An explicit `runId` still returns that
-run, and a history keeps the older release until the newer one first ran on the line.
+even when the older release ran more recently. `models[].dbKeys` in
+`/api/v1/views/options` lists a model's keys oldest release first. An explicit `runId`
+still returns that run, and a history keeps the older release until the newer one first
+ran on the line.
 
 `workflow-info` lists **latest attempts only**. A conflicting run attempt, date,
 run URL, or producer start time fails the collection instead of silently
