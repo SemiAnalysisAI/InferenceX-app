@@ -129,21 +129,11 @@ async function attemptQuality(
   };
 }
 
-/**
- * Attaches a published artifact's trusted quality once. Reference MP4s are stored
- * content-addressed after matching the descriptor's SHA256 and size, then the attachment.
- * A stored attachment is never replaced, so a republish converges without reading GitHub.
- * An unreadable-only share is not stored, so a later successful score can still attach.
- */
-export async function publishVideoQuality(
+export async function qualityWithStoredReferences(
   saved: StoredArtifact,
   github: GithubRead,
   signal: AbortSignal,
 ): Promise<StoredQuality | null> {
-  const family = qualityFamily(saved);
-  if (!family) return null;
-  const existing = await readStoredQuality(saved.runId, saved.artifact, family);
-  if (existing) return existing;
   const found = await readTrustedQuality(saved, github, signal);
   if (!found || !judged(found.quality)) return null;
   const repository = text(at(found.descriptor, 'release', 'repository'));
@@ -168,17 +158,26 @@ export async function publishVideoQuality(
     );
     urls.set(reference.media_sha256, url);
   }
-  return storeVideoQuality(
-    saved.artifact,
-    {
-      ...found.quality,
-      pairs: found.quality.pairs.map((pair) => ({
-        ...pair,
-        reference: { ...pair.reference, url: urls.get(pair.reference.media_sha256)! },
-      })),
-    },
-    signal,
-  );
+  return {
+    ...found.quality,
+    pairs: found.quality.pairs.map((pair) => ({
+      ...pair,
+      reference: { ...pair.reference, url: urls.get(pair.reference.media_sha256)! },
+    })),
+  };
+}
+
+export async function publishVideoQuality(
+  saved: StoredArtifact,
+  github: GithubRead,
+  signal: AbortSignal,
+): Promise<StoredQuality | null> {
+  const family = qualityFamily(saved);
+  if (!family) return null;
+  const existing = await readStoredQuality(saved.runId, saved.artifact, family);
+  if (existing) return existing;
+  const quality = await qualityWithStoredReferences(saved, github, signal);
+  return quality && storeVideoQuality(saved.artifact, quality, signal);
 }
 
 const LIVE_QUALITY_TTL_MS = 300_000;

@@ -1,13 +1,5 @@
-import { videoArtifactIdentity } from '@/components/video-benchmark/artifact-identity';
-import type { CIArtifact } from '@/components/video-benchmark/archive';
 import { type NextRequest, NextResponse } from 'next/server';
-import {
-  GITHUB_API_BASE,
-  GITHUB_OWNER,
-  GITHUB_REPO,
-  SITE_URL,
-} from '@semianalysisai/inferencex-constants';
-import { getGithubToken } from '@/lib/github/github-artifacts';
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { localVideoReplayResponse } from '@/lib/video/video-replay';
 import { bearerMatches } from '@/lib/api/bearer-auth';
@@ -18,7 +10,14 @@ import {
 } from '@/components/video-benchmark/history';
 import { recordVideoHistory } from '@/lib/video/video-history-store';
 import { liveVideoArtifact, liveVideoRunPage } from '@/lib/video/video-live-run';
-import { mergeSelection } from '@/lib/video/video-provenance';
+import {
+  firstArtifactPage,
+  inferenceXGithub as github,
+  limitedZip,
+  MAX_ARTIFACT_BYTES,
+  mergeSelection,
+  runArtifacts,
+} from '@/lib/video/video-provenance';
 import { liveTrustedQuality, publishVideoQuality } from '@/lib/video/video-quality';
 import { withQuality, type StoredArtifact } from '@/components/video-benchmark/stored';
 import {
@@ -32,66 +31,16 @@ import {
   type VideoPublicationReceipt,
 } from '@/lib/video/video-storage';
 import { purgeVideo } from '@/lib/cache/api-cache';
-import { cachedPublishedArtifact, cachedVideoHistory } from '@/lib/video/video-read-cache';
+import {
+  cachedPublishedArtifact,
+  cachedVideoHistory,
+  publishedVideoReadable,
+} from '@/lib/video/video-read-cache';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
-const ROOT = `${GITHUB_API_BASE}/repos/${GITHUB_OWNER}/${GITHUB_REPO}`;
-const MAX_BYTES = 256 * 1024 ** 2;
 const headers = { 'Cache-Control': 'private, no-store' };
 const id = (value: string) => /^[1-9]\d{0,19}$/u.test(value) && Number.isSafeInteger(Number(value));
-
-function limitedZip(response: Response) {
-  let bytes = 0;
-  return response.body!.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        bytes += chunk.byteLength;
-        if (bytes > MAX_BYTES) throw new Error('Artifact exceeds viewer limit');
-        controller.enqueue(chunk);
-      },
-    }),
-  );
-}
-
-function github(
-  path: string,
-  signal = AbortSignal.timeout(30000),
-  { redirect }: { redirect?: RequestRedirect } = {},
-) {
-  const token = getGithubToken();
-  return fetch(`${ROOT}${path}`, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    cache: 'no-store',
-    redirect,
-    signal,
-  });
-}
-
-const firstArtifactPage = (runId: string) =>
-  github(`/actions/runs/${runId}/artifacts?per_page=100`);
-
-/** Every H3 artifact of the run across all listing pages; null when GitHub cannot list them. */
-async function runArtifacts(runId: string, response: Response): Promise<CIArtifact[] | null> {
-  const artifacts: CIArtifact[] = [];
-  const seen = new Set<number>();
-  for (let artifactPage = 1; ; artifactPage++) {
-    if (!response.ok) return null;
-    const data: { artifacts: CIArtifact[] } = await response.json();
-    for (const artifact of data.artifacts ?? []) {
-      if (videoArtifactIdentity(artifact.name)?.run !== runId || seen.has(artifact.id)) continue;
-      seen.add(artifact.id);
-      artifacts.push(artifact);
-    }
-    if ((data.artifacts?.length ?? 0) < 100) return artifacts;
-    response = await github(
-      `/actions/runs/${runId}/artifacts?per_page=100&page=${artifactPage + 1}`,
-    );
-  }
-}
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
@@ -144,7 +93,7 @@ export async function GET(request: NextRequest) {
   }
   const deadline = AbortSignal.timeout(270000);
   try {
-    if (process.env.NODE_ENV === 'development' && !videoStorageEnabled() && !live) {
+    if (process.env.NODE_ENV === 'development' && !publishedVideoReadable() && !live) {
       // Read production's published results; a local read must never publish on a cache miss.
       const url = new URL('/api/video-runs', SITE_URL);
       if (history) url.searchParams.set('format', 'history');
@@ -214,7 +163,7 @@ export async function GET(request: NextRequest) {
       });
     }
     if (published) {
-      if (!videoStorageEnabled()) return new Response(null, { status: 204, headers });
+      if (!publishedVideoReadable()) return new Response(null, { status: 204, headers });
       const result = await cachedPublishedArtifact(runId!, artifactId!);
       if (result) return NextResponse.json(result, { headers });
       return new Response(null, { status: 204, headers });
@@ -338,8 +287,8 @@ export async function POST(request: Request) {
           { error: 'Merge run does not authorize publishing this run' },
           { status: 403, headers },
         );
-      selectedArtifactIds = selection.map((item) => item.artifact.id);
-      const selected = selection.find((item) => item.artifact.id === Number(artifactId));
+      selectedArtifactIds = selection.artifacts.map((item) => item.artifact.id);
+      const selected = selection.artifacts.find((item) => item.artifact.id === Number(artifactId));
       if (!selected)
         return NextResponse.json(
           { error: 'Artifact is not in the merge selection' },
@@ -349,7 +298,7 @@ export async function POST(request: Request) {
       saved = await readStoredArtifact(runId, artifact);
       if (saved) requireSelectedSource(saved, selected);
       else {
-        if (artifact.size_in_bytes > MAX_BYTES)
+        if (artifact.size_in_bytes > MAX_ARTIFACT_BYTES)
           return NextResponse.json(
             { error: 'Artifact exceeds the 256 MiB viewer limit' },
             { status: 413, headers },

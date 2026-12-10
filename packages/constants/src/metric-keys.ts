@@ -161,6 +161,8 @@ export const METRIC_KEYS = new Set([
   'server_external_cache_hit_rate',
   'theoretical_cache_hit_rate',
   'gpu_kv_cache_usage_pct',
+  'kv_offload_dram_gb',
+  'kv_offload_nvme_gb',
   ...POWER_METRIC_KEYS,
   'pp',
   'prefill_pp',

@@ -220,6 +220,8 @@ export function createMockInferenceContextValues(
     setFixedSequenceStatistic: namedStub('setFixedSequenceStatistic'),
     tokenBasis: 'total',
     setTokenBasis: namedStub('setTokenBasis'),
+    memoryBasis: 'provisioned',
+    setMemoryBasis: namedStub('setMemoryBasis'),
     selectedXAxisMetric: null,
     setSelectedXAxisMetric: namedStub('setSelectedXAxisMetric'),
     selectedE2eXAxisMetric: null,

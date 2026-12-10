@@ -5,6 +5,7 @@ import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/ty
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
+import { drawVllmWordmarks, reserveVllmWordmarks } from '@/lib/d3-chart/vllm-wordmark';
 
 interface AnnotationBase {
   label: string;
@@ -284,6 +285,10 @@ export function renderKnownIssueAnnotations(
       .attr('fill', color);
     text1.attr('x', bx + PAD_X + SWATCH_SPACE).attr('y', by + PAD_Y + LINE1_H - 4);
     text2.attr('x', bx + PAD_X).attr('y', by + PAD_Y + LINE1_H + LINE2_H - 4);
+    const text1Node = text1.node();
+    if (text1Node && reserveVllmWordmarks(text1Node) > 0) {
+      drawVllmWordmarks(anchor.node()!, text1Node, opts.foreground);
+    }
 
     if (opts.onDismiss) {
       const onDismiss = opts.onDismiss;

@@ -11,6 +11,7 @@ import type { BlockedComparisonToggle } from './utils/comparison-exclusion';
 import type { XAxisMode } from './hooks/chart-data-core';
 import type { PowerBasis } from '@/lib/power/power-basis';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import type { FilterChange } from '@/providers/GlobalFilterContext';
 import type { PowerXRole } from './powerx/powerx-role';
@@ -138,6 +139,10 @@ export interface AggDataEntry {
   osl?: number | null;
   offload_mode?: string;
   kv_offloading?: string;
+  /** Declared host DRAM offload pool for the whole deployment, in decimal GB. */
+  kv_offload_dram_gb?: number;
+  /** Declared NVMe offload pool for the whole deployment, in decimal GB. */
+  kv_offload_nvme_gb?: number;
   kv_offload_backend?: string;
   kv_offload_backend_version?: string;
   kv_p2p_transfer?: string;
@@ -435,6 +440,8 @@ export interface InferenceDisplayContextType {
   selectedPercentile: string;
   fixedSequenceStatistic: FixedSequenceStatistic;
   tokenBasis: TokenBasis;
+  /** How owning TCO prices host memory; `by-use` applies only to AgentX. */
+  memoryBasis: MemoryBasis;
   selectedXAxisMetric: string | null;
   selectedE2eXAxisMetric: string | null;
   selectedXAxisMode: XAxisMode;
@@ -490,6 +497,7 @@ export interface InferenceActionsContextType {
   setTokenRevenuePriceSource: (source: TokenRevenuePriceSource) => void;
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
+  setMemoryBasis: (basis: MemoryBasis) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;
   setScaleType: (type: 'auto' | 'linear' | 'log') => void;

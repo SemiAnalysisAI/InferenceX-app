@@ -54,7 +54,8 @@
     "db:migrate:operatorx": "bun --env-file=../../.env src/migrate-operatorx.ts",
     "db:ingest:operatorx": "bun --env-file=../../.env src/ingest-operatorx.ts",
     "db:ingest:operatorx:ci": "bun src/ingest-operatorx.ts",
-    "db:backfill:operatorx-comparisons": "bun --env-file=../../.env src/backfill-operatorx-comparisons.ts"
+    "db:backfill:operatorx-comparisons": "bun --env-file=../../.env src/backfill-operatorx-comparisons.ts",
+    "db:migrate:videogenx": "bun --env-file=../../.env src/migrate-videogenx.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
