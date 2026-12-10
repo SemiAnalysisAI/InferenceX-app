@@ -1,7 +1,7 @@
 import {
   benchmarkCurveScope,
   benchmarkLineScope,
-  DB_MODEL_RELEASE_RANK,
+  INTERCHANGEABLE_RELEASE_MODEL,
   type BenchmarkCurveInput,
 } from '@semianalysisai/inferencex-constants';
 
@@ -22,60 +22,77 @@ export const benchmarkCurveWorkflowRunId = (row: BenchmarkSeriesRow): number | u
 export const benchmarkCurveRunStartedAt = (row: BenchmarkSeriesRow): string | null | undefined =>
   row.curve_run_started_at ?? row.run_started_at;
 
-const releaseRank = (row: BenchmarkSeriesRow): number =>
-  row.model === undefined ? 0 : (DB_MODEL_RELEASE_RANK[row.model] ?? 0);
+const interchangeable = (row: BenchmarkSeriesRow): boolean =>
+  row.model !== undefined && row.model in INTERCHANGEABLE_RELEASE_MODEL;
 
-/**
- * Keep each chart line's newest point release. A model can group several DB keys (`glm5.2`,
- * `glm5.3`) that each hold a curve on the same hardware, framework and precision; a snapshot
- * shows the newest release with a curve there, even when an older release ran more recently.
- */
-export function keepNewestReleasePerLine<T extends BenchmarkSeriesRow>(rows: T[]): T[] {
-  // Only a later release can supersede another, and most models have a single release.
-  if (!rows.some((row) => releaseRank(row) > 0)) return rows;
-  const lines = rows.map(benchmarkLineScope);
-  const newest = new Map<string, number>();
-  rows.forEach((row, i) => {
-    const rank = releaseRank(row);
-    if (rank > (newest.get(lines[i]) ?? -1)) newest.set(lines[i], rank);
-  });
-  return rows.filter((row, i) => releaseRank(row) === newest.get(lines[i]));
+/** Whether `candidate`'s curve is later than `current`'s: by curve date, then by run. */
+function isLaterCurve(candidate: BenchmarkSeriesRow, current: BenchmarkSeriesRow): boolean {
+  const date = benchmarkCurveDate(candidate);
+  const currentDate = benchmarkCurveDate(current);
+  return date > currentDate || (date === currentDate && isLaterRun(candidate, current));
 }
 
 /**
- * The curve date from which a newer point release holds each row's chart line, when one does.
- * A history spans dates, so an older release keeps its line until a newer one first runs there.
+ * Keep each chart line's latest run across interchangeable point releases. `glm5.2` and
+ * `glm5.3` each hold a curve on the same hardware, framework and precision; a snapshot shows
+ * the release that ran there last, as it would after a re-run of one release. Rows of other
+ * models pass through.
+ */
+export function keepLatestReleaseRunPerLine<T extends BenchmarkSeriesRow>(rows: T[]): T[] {
+  if (!rows.some(interchangeable)) return rows;
+  const lines = rows.map(benchmarkLineScope);
+  const latest = new Map<string, T>();
+  rows.forEach((row, i) => {
+    if (!interchangeable(row)) return;
+    const current = latest.get(lines[i]);
+    if (!current || isLaterCurve(row, current)) latest.set(lines[i], row);
+  });
+  return rows.filter(
+    (row, i) => !interchangeable(row) || row.model === latest.get(lines[i])?.model,
+  );
+}
+
+/**
+ * The curve date from which a later run of another interchangeable release holds each row's
+ * chart line, when one does. A history spans dates, so a run keeps its line until then.
  */
 export function releaseSupersededDates<T extends BenchmarkSeriesRow>(
   rows: readonly T[],
 ): (row: T) => string | undefined {
-  if (!rows.some((row) => releaseRank(row) > 0)) return () => undefined;
-  const firstDates = new Map<string, Map<number, string>>();
+  if (!rows.some(interchangeable)) return () => undefined;
+  // One row per release and run on each line: the runs that can take the line over.
+  const runs = new Map<string, Map<string, T>>();
   for (const row of rows) {
+    if (!interchangeable(row)) continue;
     const line = benchmarkLineScope(row);
-    const rank = releaseRank(row);
-    const date = benchmarkCurveDate(row);
-    let byRank = firstDates.get(line);
-    if (!byRank) {
-      byRank = new Map();
-      firstDates.set(line, byRank);
+    let byRun = runs.get(line);
+    if (!byRun) {
+      byRun = new Map();
+      runs.set(line, byRun);
     }
-    const first = byRank.get(rank);
-    if (first === undefined || date < first) byRank.set(rank, date);
+    const run = JSON.stringify([
+      row.model,
+      benchmarkCurveDate(row),
+      benchmarkCurveRunStartedAt(row) ?? '',
+      benchmarkCurveWorkflowRunId(row) ?? null,
+    ]);
+    if (!byRun.has(run)) byRun.set(run, row);
   }
   return (row) => {
-    const rank = releaseRank(row);
+    if (!interchangeable(row)) return undefined;
     let superseded: string | undefined;
-    for (const [newer, date] of firstDates.get(benchmarkLineScope(row)) ?? []) {
-      if (newer > rank && (superseded === undefined || date < superseded)) superseded = date;
+    for (const other of runs.get(benchmarkLineScope(row))?.values() ?? []) {
+      if (other.model === row.model || !isLaterCurve(other, row)) continue;
+      const date = benchmarkCurveDate(other);
+      if (superseded === undefined || date < superseded) superseded = date;
     }
     return superseded;
   };
 }
 
-/** Drop the runs an older point release made on a line a newer release already held. */
+/** Drop the runs a later run of another interchangeable release took the line from. */
 function dropSupersededReleaseRuns<T extends BenchmarkSeriesRow>(rows: T[]): T[] {
-  if (!rows.some((row) => releaseRank(row) > 0)) return rows;
+  if (!rows.some(interchangeable)) return rows;
   const supersededFrom = releaseSupersededDates(rows);
   return rows.filter((row) => {
     const from = supersededFrom(row);
@@ -115,7 +132,7 @@ function isWinningRun(row: BenchmarkSeriesRow, winner: BenchmarkSeriesRow): bool
 }
 
 export function dedupeRowsToLatestPerConfig<T extends BenchmarkSeriesRow>(allRows: T[]): T[] {
-  const rows = keepNewestReleasePerLine(allRows);
+  const rows = keepLatestReleaseRunPerLine(allRows);
   const winnerPerGroup = new Map<string, T>();
   const keys = rows.map(seriesKey);
   for (let i = 0; i < rows.length; i++) {
@@ -142,7 +159,7 @@ export function dedupeRowsToLatestPerConfig<T extends BenchmarkSeriesRow>(allRow
 
 /**
  * A history's rows with each AgentX series' latest run per date. The rows span dates, so a
- * single snapshot (an as-of read) goes through `keepNewestReleasePerLine` first.
+ * single snapshot (an as-of read) goes through `keepLatestReleaseRunPerLine` first.
  */
 export function dedupeAgenticHistoryRuns<T extends BenchmarkSeriesRow>(allRows: T[]): T[] {
   const rows = dropSupersededReleaseRuns(allRows);

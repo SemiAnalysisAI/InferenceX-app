@@ -49,7 +49,7 @@ describe('benchmarkCurveScope', () => {
 });
 
 describe('benchmarkLineScope', () => {
-  it('puts the point releases of one model on one line while their curves stay apart', () => {
+  it('puts interchangeable point releases on one line while their curves stay apart', () => {
     const newer = { ...agg, model: 'glm5.3' };
     expect(benchmarkLineScope(newer)).toBe(benchmarkLineScope(agg));
     expect(benchmarkCurveScope(newer)).not.toBe(benchmarkCurveScope(agg));
@@ -64,6 +64,11 @@ describe('benchmarkLineScope', () => {
     { benchmark_type: 'single_turn', isl: 8192, osl: 1024 },
   ])('keeps a separate line for %j', (change) => {
     expect(benchmarkLineScope({ ...agg, ...change })).not.toBe(benchmarkLineScope(agg));
+  });
+  it('keeps the releases of a model that does not mark them interchangeable apart', () => {
+    expect(benchmarkLineScope({ ...agg, model: 'kimik2.6' })).not.toBe(
+      benchmarkLineScope({ ...agg, model: 'kimik2.5' }),
+    );
   });
   it('gives two rows of one unregistered key the same line', () => {
     const unknown = { ...agg, model: 'not-a-registered-key' };

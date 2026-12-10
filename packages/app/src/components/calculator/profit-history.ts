@@ -15,7 +15,7 @@ import {
 } from '@/lib/benchmarks/availability-index';
 import {
   dedupeAgenticHistoryRuns,
-  keepNewestReleasePerLine,
+  keepLatestReleaseRunPerLine,
 } from '@/lib/benchmarks/benchmark-run-selection';
 import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/constants';
 import { type Percentile, Scenario } from '@/lib/catalog/data-mappings';
@@ -131,7 +131,7 @@ export function buildProfitHistoryResults(
   for (const { date, rows } of rowsByDate) {
     const { runId } = parseComparisonEntry(date);
     const { grouped, groupMeta } = buildGpuGroups<HistoryGroupMeta>(
-      dedupeAgenticHistoryRuns(keepNewestReleasePerLine([...rows])),
+      dedupeAgenticHistoryRuns(keepLatestReleaseRunPerLine([...rows])),
       {
         sequence: Scenario.AgenticTraces,
         precisions,

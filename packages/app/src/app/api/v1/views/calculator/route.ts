@@ -45,7 +45,7 @@ import type {
 } from '@/components/calculator/types';
 import { cachedJson } from '@/lib/cache/api-cache';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
-import { keepNewestReleasePerLine } from '@/lib/benchmarks/benchmark-run-selection';
+import { keepLatestReleaseRunPerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import {
   getCachedBenchmarksForRun,
   getCachedCalculatorBenchmarks,
@@ -75,7 +75,7 @@ async function calculatorRows(
   }
   return runId
     ? toCalculatorBenchmarkRows(await getCachedBenchmarksForRun(dbModelKeys, runId), scenario)
-    : keepNewestReleasePerLine(await getCachedCalculatorBenchmarks(dbModelKeys, scenario, date));
+    : keepLatestReleaseRunPerLine(await getCachedCalculatorBenchmarks(dbModelKeys, scenario, date));
 }
 
 /**

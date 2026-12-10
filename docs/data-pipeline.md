@@ -203,12 +203,14 @@ A model can group several DB keys, listed oldest first in `ModelEntry.dbKeys` (`
 and `glm5.3` under GLM-5.2). Each key keeps its own curve scope, so `latest_benchmarks`
 and the raw `/api/v1/benchmarks` route return every key's latest curve; InferenceX reads
 those per-key rows. The chart draws a model's keys on one line per hardware, framework
-and precision, so the dashboard and the `/api/v1/views/*` projections keep only the
-newest release with a curve on a line (`keepNewestReleasePerLine` in
-`packages/app/src/lib/benchmarks/benchmark-run-selection.ts`). Release order decides,
-not run date: a later sweep of an older release does not take the line back. An
-explicitly selected run holds its line whatever its release. A history keeps an older
-release until the date a newer one first ran on the line.
+and precision. By default every key's latest curve is on that line. A model with
+`interchangeableReleases: true` (GLM-5.2 only) treats its keys as one model instead: the
+dashboard and the `/api/v1/views/*` projections keep only the key that ran last on a line
+(`keepLatestReleaseRunPerLine` in
+`packages/app/src/lib/benchmarks/benchmark-run-selection.ts`), as a re-run of one key
+would. Run date decides, not release order: a later sweep of `glm5.2` takes a line back
+from `glm5.3`. An explicitly selected run holds its line whatever its release. A history
+keeps a run until the date a later run of the other release takes the line.
 
 ### Append-Only Curve Extensions
 

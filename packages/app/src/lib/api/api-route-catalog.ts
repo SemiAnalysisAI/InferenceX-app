@@ -67,7 +67,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: '06ed86ee2b13c7c9b52955432f2c42ed020edcfed3cdaa8d11264a3479e3f44a',
+    sourceSha256: '23c405d4028e8f9a80dc98e93e403aa0d60c7f68f4e85b3356d2c22b195af2af',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -1058,7 +1058,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-tco-feed',
-    sourceSha256: '7d769e054d6c89c6a18d75c93c1dbdb43f5a78b318ec72f2ddf06b6c1ff0675f',
+    sourceSha256: 'a59503551a35867b63e7749a5be141341251c27f6e95791dc360eadb2e2169f2',
   },
   {
     source: 'src/app/api/v1/trace-availability/route.ts',
@@ -1553,7 +1553,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '3a811962330b37e11465ad37b88d3390984a8207584e28549a8ab88278147d63',
+    sourceSha256: '3c48140e328a02d9a3492d370f4c675823338d461d8a3b65a67c22afe7de9a21',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1852,7 +1852,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/source.ts',
-    sourceSha256: '741247047f2128c5a6a09e3d8131e00fdb58b71822012819f0533e4804c25e9d',
+    sourceSha256: 'c8c6f62c651906810d6027762373749f05adcb9d2e398b6ebe4bb27c604323db',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2092,7 +2092,7 @@ export const apiContractSourceDigests = [
     // Reviewed for routing Kimi-K3.1-Pro's TokenSpeed rows by spec method: the
     // engine parameter descriptions and skill reference say which TokenSpeed rows
     // each engine keeps; names, aliases and parameter enums are unchanged.
-    sourceSha256: 'f4300eea39351de8d911bc5858e340757f9ceb560d525d0bd4c1c4a2eaeedb2b',
+    sourceSha256: 'ae5be7bd6cadd4bfbf6a6a574fcfdb5fe1b91e05ea323cae1029802b539b44eb',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
@@ -2116,7 +2116,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: '9d8378a856b3f0c76238a87fc7c621c30f28d92968f8f675e44ab18869ef81e8',
+    sourceSha256: '57efe4e7ef500eb74c02c2dd3ed75e488a1a48e655176a1efac4a1d798f7b1c1',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',

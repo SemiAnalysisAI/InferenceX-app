@@ -52,8 +52,12 @@ const responseSchema = objectSchema(
           name: stringSchema,
           dbKeys: {
             ...arraySchema(stringSchema),
+            description: 'The DB model keys this model groups, oldest point release first.',
+          },
+          interchangeableReleases: {
+            ...booleanSchema,
             description:
-              'The DB model keys this model groups, oldest point release first. On a hardware, framework, and precision line that several of them have run, the dashboard and /api/v1/views/* show only the one listed last among those.',
+              'Whether the keys in dbKeys stand in for one another. When true, a hardware, framework, and precision line that several of them have run shows only the one that ran there last in the dashboard and /api/v1/views/*. When false, each key keeps its latest curve on the line.',
           },
           category: stringSchema,
           releaseDate: nullableStringSchema,

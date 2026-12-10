@@ -135,7 +135,7 @@ describe('buildInferenceSeries', () => {
     expect(result.series[0].points[0].y).toBe(450.5);
   });
 
-  it('reads only the newest point release on a line, as the chart does', () => {
+  it('reads only the interchangeable release that ran last on a line, as the chart does', () => {
     const sweep = (model: string, date: string, tput: number) =>
       [16, 64].map((conc) =>
         makeRow({
@@ -145,7 +145,7 @@ describe('buildInferenceSeries', () => {
           metrics: metrics({ median_intvty: 80 - conc, tput_per_gpu: tput + conc }),
         }),
       );
-    // The older release ran last, so a newest-run rule would keep it.
+    // The older release ran last, so it holds the line.
     const older = sweep('glm5.2', '2026-03-05', 500);
     const newer = sweep('glm5.3', '2026-03-01', 300);
     const elsewhere = makeRow({ model: 'glm5.2', hardware: 'mi300x', framework: 'vllm' });
@@ -157,7 +157,7 @@ describe('buildInferenceSeries', () => {
         .points.map((point) => point.y)
         .toSorted((a, b) => a - b);
 
-    expect(ys('h200_trt')).toEqual([316, 364]);
+    expect(ys('h200_trt')).toEqual([516, 564]);
     expect(ys('mi300x_vllm')).toEqual([450.5]);
     expect(result.count).toBe(3);
   });

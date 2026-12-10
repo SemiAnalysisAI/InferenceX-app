@@ -288,10 +288,11 @@ Qwen3.5 workload-retirement coverage:
    MiniMax M3.1 Flash, Muse Spark 1.3/Open, then
    Qwen3.8 Flash Next. This presentation order does not change `defaults.model`
    or the overview's model order.
-   GLM5.2/GLM5.3 groups raw keys `glm5.2` and `glm5.3`. A hardware, framework and
-   precision line that both have run shows only `glm5.3`, the newer release, in the
-   dashboard and `/api/v1/views/*`, even when `glm5.2` ran there more recently; a line
-   only one has run shows that one. `/api/v1/benchmarks` still returns both keys' rows.
+   GLM5.2/GLM5.3 groups raw keys `glm5.2` and `glm5.3` as interchangeable releases
+   (`interchangeableReleases: true`). A hardware, framework and precision line that both
+   have run shows only the one that ran there last in the dashboard and
+   `/api/v1/views/*`; a line only one has run shows that one. `/api/v1/benchmarks` still
+   returns both keys' rows. Other grouped models keep every key's latest curve.
    GLM-5.3-Flash supports `8k/1k` and `agentic-traces` with raw key `glm5.3flash`,
    distinct from the historical GLM-5.2/5.3 bucket. The inference model selector
    lists it after GLM5.2/GLM5.3. It can be selected before published observations exist and preserves an

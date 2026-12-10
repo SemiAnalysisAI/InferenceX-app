@@ -547,9 +547,9 @@ const rowIdentityKey = (row: BenchmarkRow) =>
  * Fixed-sequence rows retain exact generated-topology replacement. This also
  * keeps a same-day run selection from hiding unrelated curves.
  *
- * The selected run's point release holds each chart line it is on: another release's
- * base rows leave that line, or a newer release would displace the selected run when
- * the snapshot keeps each line's newest release.
+ * The selected run's point release holds each chart line it is on: an interchangeable
+ * release's base rows leave that line, or a later run of that release would displace the
+ * selected run when the snapshot keeps each line's latest run.
  */
 export function mergeRunScopedRows(
   runRows: BenchmarkRow[],

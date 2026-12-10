@@ -7,7 +7,7 @@ import {
 import { GET as unofficial } from '@/app/api/unofficial-run/route';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import { loadBenchmarks, parseBenchmarksQuery } from '@/lib/benchmarks/benchmarks-endpoint.server';
-import { keepNewestReleasePerLine } from '@/lib/benchmarks/benchmark-run-selection';
+import { keepLatestReleaseRunPerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import {
   buildGpuGroups,
   resolveRowPrecisions,
@@ -143,7 +143,7 @@ export async function benchmarkRows(
   const query = parseBenchmarksQuery(new URLSearchParams(search));
   if (query instanceof Response) throw new ViewsUpstreamError(query.status);
   try {
-    return keepNewestReleasePerLine(await loadBenchmarks(query));
+    return keepLatestReleaseRunPerLine(await loadBenchmarks(query));
   } catch (error) {
     console.error('Error fetching benchmarks:', error);
     throw new ViewsUpstreamError(500);

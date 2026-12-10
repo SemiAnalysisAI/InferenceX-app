@@ -12,8 +12,8 @@ export const MODEL_PARAM_FORMS = {
   zh: '接受展示名称、DB 模型键（如 dsv4、kimik3.1）、仪表板 slug（如 kimi-k31-pro、deepseek-v4）或旧名称（Qwen3.5-397B-A17B、DeepSeek-V4-Pro-0813、Kimi-K2.6、Kimi-K3.1、GLM-5.1、GLM-5.3、MiniMax-M2.7、Llama-3.3-70B-Instruct），不区分大小写，均解析为其所属的展示模型。',
 } as const;
 
-/** How the dashboard projections read a model that groups point releases (`keepNewestReleasePerLine`). */
+/** How the dashboard projections read a model that groups point releases (`keepLatestReleaseRunPerLine`). */
 export const MODEL_RELEASE_LINE_NOTE = {
-  en: 'For a model that groups point releases, a hardware, framework, and precision line that more than one release has run shows only the newest release.',
-  zh: '对于归并了多个小版本（point release）的模型，如果多个小版本在同一硬件、框架和精度下都有数据，则只显示其中最新的小版本。',
+  en: 'GLM-5.2 and GLM-5.3 are interchangeable releases of one model: a hardware, framework, and precision line that both have run shows only the release that ran there last.',
+  zh: 'GLM-5.2 与 GLM-5.3 是同一模型下可互换的小版本（point release）：两者在同一硬件、框架和精度下都有数据时，只显示最近一次运行的那个小版本。',
 } as const;

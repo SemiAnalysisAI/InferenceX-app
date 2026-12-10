@@ -97,7 +97,7 @@ describe('achievableAt', () => {
   });
 });
 
-describe('point releases sharing a chart line', () => {
+describe('interchangeable point releases sharing a chart line', () => {
   const older = { model: 'glm5.2' };
   const newer = { model: 'glm5.3' };
   const rows = [
@@ -109,9 +109,9 @@ describe('point releases sharing a chart line', () => {
     row('b200', '2026-03-06', 50, 250, older),
   ];
 
-  it('hands the line to the newer release from its first sweep', () => {
+  it('hands the line to whichever release swept it last', () => {
     const history = buildFrontierHistory(rows, OPTIONS);
-    expect(history.dates).toEqual(['2026-03-01', '2026-03-05']);
+    expect(history.dates).toEqual(['2026-03-01', '2026-03-05', '2026-03-06']);
     expect(
       seriesFrontiersAt(history, 0)
         .get('b200_trt')!
@@ -122,9 +122,14 @@ describe('point releases sharing a chart line', () => {
         .get('b200_trt')!
         .map((v) => v.y),
     ).toEqual([300, 150]);
+    expect(
+      seriesFrontiersAt(history, 2)
+        .get('b200_trt')!
+        .map((v) => v.y),
+    ).toEqual([500, 250]);
   });
 
-  it('keeps the older release on a line the newer one has not run', () => {
+  it('keeps a release on a line the other one has not run', () => {
     const history = buildFrontierHistory(
       [...rows, row('h200', '2026-03-06', 20, 100, older)],
       OPTIONS,

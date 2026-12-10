@@ -7,6 +7,12 @@ export interface ModelEntry {
    * what groups them under one model in the UI. Queries pass the whole list.
    */
   dbKeys: readonly string[];
+  /**
+   * The point releases stand in for one another: on a chart line that several have run, the
+   * latest run holds the line whichever release made it, as a re-run of one release would.
+   * Without it each release's latest curve is drawn on the line.
+   */
+  interchangeableReleases?: boolean;
   /** Name of a point-release bucket where it differs from the model name. */
   releaseNames?: Readonly<Record<string, string>>;
   /** Retired or misspelled names API clients still send for this model. */
@@ -262,6 +268,7 @@ const MODELS = {
     // under its own `glm5.3` prefix (InferenceX#3330); it shares the GLM-5.2
     // display bucket the same way glm5.1 folds into GLM-5.
     dbKeys: ['glm5.2', 'glm5.3'],
+    interchangeableReleases: true,
     releaseNames: { 'glm5.3': 'GLM-5.3' },
     label: 'GLM5.2/GLM5.3 744B',
     // Cards and compare pages name the bucket's current release only.
@@ -448,13 +455,13 @@ export const DB_MODEL_RELEASE_NAMES: Record<string, string> = Object.fromEntries
 );
 
 /**
- * DB model key → its position among its model's point releases, oldest first (see
- * `ModelEntry.dbKeys`). Where several releases have a curve on one chart line, the line
- * shows the highest.
+ * DB model key → its model, for the models whose point releases are interchangeable (see
+ * `ModelEntry.interchangeableReleases`). These keys share a chart line, which the latest run
+ * of any of them holds.
  */
-export const DB_MODEL_RELEASE_RANK: Record<string, number> = Object.fromEntries(
-  Object.values(MODEL_REGISTRY).flatMap((entry) =>
-    entry.dbKeys.map((dbKey, rank) => [dbKey, rank]),
+export const INTERCHANGEABLE_RELEASE_MODEL: Record<string, string> = Object.fromEntries(
+  Object.entries(MODEL_REGISTRY).flatMap(([name, entry]: [string, ModelEntry]) =>
+    entry.interchangeableReleases ? entry.dbKeys.map((dbKey) => [dbKey, name]) : [],
   ),
 );
 
