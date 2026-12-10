@@ -599,6 +599,9 @@ describe('buildAgentDeployInstructions', () => {
       point: officialPoint,
       payload: unmatchedPr,
     });
+    // A PR that did not change this point's config is not presented as explaining its recipe.
+    expect(unmatchedOutput).not.toContain('the PR explains the recipe');
+    expect(unmatchedOutput).not.toContain('the PR description and diff first');
     expect(unmatchedOutput).toContain("- **InferenceX PR** in this run's changelog:");
     expect(unmatchedOutput).not.toContain('that changed this config');
 
@@ -787,5 +790,27 @@ describe('buildAgentDeployInstructions', () => {
     expect(configKeyMatchesPoint('dsr1-fp8-b200-trtllm', trt)).toBe(true);
     const dynamo = { ...trt, framework: 'dynamo-trt' } as InferenceData;
     expect(configKeyMatchesPoint('dsr1-fp8-b200-dynamo-trtllm', dynamo)).toBe(true);
+  });
+
+  it('points step 3 at the startup-argument dump when no command could be rebuilt', () => {
+    const vllmDump = {
+      ...recordedPayload,
+      logs: {
+        ...recordedPayload.logs!,
+        launch: null,
+        launch_file: null,
+        engine_file: 'server.log',
+        engine: {
+          engine_args: { source: 'vllm-non-default-args', args: { tensor_parallel_size: 8 } },
+          versions: {},
+        },
+      },
+    } as unknown as ReproducePayload;
+    const output = buildAgentDeployInstructions({ point: officialPoint, payload: vllmDump });
+    expect(output).toContain('## Recorded Engine Startup Arguments');
+    expect(output).not.toContain(
+      'launch command rebuilt from the recorded engine startup arguments',
+    );
+    expect(output).toContain('launch command from the Recorded Engine Startup Arguments above');
   });
 });
