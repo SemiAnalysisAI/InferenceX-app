@@ -1,7 +1,6 @@
 import type { LaunchStep } from '@semianalysisai/inferencex-db/lib/launch-record';
 
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
-
+import { gpuVendor, type GpuVendor } from './gpu-vendor';
 import { isRunnerLocalImage } from './launch-command';
 import type { ReproducePayload } from './reproduce-payload';
 
@@ -340,22 +339,7 @@ export interface SingleHostDeployment {
   notes: string[];
 }
 
-export type GpuVendor = 'nvidia' | 'amd' | 'other';
-
-/**
- * The accelerator vendor from the hardware registry, else the hardware key (`mi355x`) or a ROCm
- * image. TPUs, Trainium, and other accelerators are `other`: no Docker GPU route applies to them.
- */
-export function gpuVendor(hardware: string | null | undefined, image: string | null): GpuVendor {
-  const base = (hardware ?? '').toLowerCase().split(/[-_]/u)[0] ?? '';
-  const registered = HW_REGISTRY[base]?.vendor ?? HW_REGISTRY[hardware ?? '']?.vendor;
-  if (registered === 'NVIDIA') return 'nvidia';
-  if (registered === 'AMD') return 'amd';
-  if (registered) return 'other';
-  if (/^mi\d/iu.test(base) || /rocm/iu.test(image ?? '')) return 'amd';
-  if (/^(?:tpu|trn|inf\d|gaudi|ascend)/iu.test(base)) return 'other';
-  return 'nvidia';
-}
+export { type GpuVendor, gpuVendor } from './gpu-vendor';
 
 /** The served model name a recorded launch or saved config sets, when it does. */
 export function servedModelNameOf(payload: ReproducePayload | null): string | null {

@@ -11,6 +11,7 @@ import {
   splitShellWords,
   toRealVerification,
 } from './deploy-routes';
+import { canReproduce } from './gpu-vendor';
 import type { ReproducePayload } from './reproduce-payload';
 
 const DIGEST = 'sha256:86f582dae25ea92802353727164ae4eb03b37b18baf9119b805ffaec2a7ef07c';
@@ -397,6 +398,12 @@ describe('wrapped commands and other accelerators', () => {
     expect(result.words[2]).not.toContain('--device-ids');
     expect(result.words[2]).toContain('block');
     expect(result.engineWords).toContain('9001');
+  });
+
+  it('offers reproduce only for NVIDIA and AMD GPUs', () => {
+    expect(canReproduce({ hw: 'tpuv7' })).toBe(false);
+    expect(canReproduce({ hw: 'mi355x' })).toBe(true);
+    expect(canReproduce({ hw: 'h100' })).toBe(true);
   });
 
   it('treats TPUs as neither NVIDIA nor AMD', () => {
