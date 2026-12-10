@@ -107,37 +107,9 @@ const WORKER =
   /^Starting (?<role>\w+) worker (?<index>\d+) on (?:\d+ nodes \((?<nodes>[^)]*)\).*|(?<host>\S+))$/u;
 const SERVICE =
   /^Starting service (?<name>\S+) \((?<type>[^)]*)\) on (?<host>\S+): (?<command>.+)$/u;
-// Newer srtctl logs the frontend without its command line.
-const FRONTEND = /^Starting (?<name>.+?) (?<index>\d+) on (?<host>[^\s:]+)(?:: (?<command>.+))?$/u;
+const FRONTEND = /^Starting (?<name>.+?) (?<index>\d+) on (?<host>\S+): (?<command>.+)$/u;
 // Monitoring sidecars do not affect the measured deployment.
 const MONITORING_SERVICE = /exporter|otel-collector/u;
-
-type QuoteState = 'none' | 'single' | 'double';
-
-/**
- * The shell quote state after `text`, starting from `state`: single quotes are literal inside
- * double quotes, backslash escapes apply outside single quotes. Scanning only each new line keeps
- * a long continuation linear.
- */
-export function quoteStateAfter(text: string, state: QuoteState = 'none'): QuoteState {
-  let current = state;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (current === 'single') {
-      if (char === "'") current = 'none';
-    } else if (char === '\\') {
-      i++;
-    } else if (char === '"') {
-      current = current === 'double' ? 'none' : 'double';
-    } else if (char === "'" && current === 'none') {
-      current = 'single';
-    }
-  }
-  return current;
-}
-
-/** Continuation lines kept before a never-closed quote (a truncated log) is given up on. */
-const MAX_CONTINUATION_LINES = 2000;
 
 function capture(text: string, pattern: RegExp): string | null {
   return pattern.exec(text)?.groups?.v?.trim() || null;
@@ -148,23 +120,8 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
   const steps: LaunchStep[] = [];
   let pending: LaunchStep | null = null;
   let benchmarkStarted = false;
-  // A multi-line `bash -lc '...'` command continues on raw lines until its quote closes.
-  let open: LaunchStep | null = null;
-  let quote: QuoteState = 'none';
-  let continuation = 0;
   for (const rawLine of text.split('\n')) {
-    const line = rawLine.replaceAll(ANSI, '').trimEnd();
-    // A timestamped srtctl line always ends a continuation, so a stray quote cannot swallow
-    // the steps after it.
-    if (open && (INFO.test(line) || continuation >= MAX_CONTINUATION_LINES)) open = null;
-    if (open) {
-      open.command += `\n${line}`;
-      continuation++;
-      quote = quoteStateAfter(line, quote);
-      if (quote === 'none') open = null;
-      continue;
-    }
-    const body = INFO.exec(line)?.groups?.body;
+    const body = INFO.exec(rawLine.replaceAll(ANSI, '').trimEnd())?.groups?.body;
     if (body === undefined) continue;
     if (body.startsWith('Env: ')) {
       if (pending) pending.env = body.slice(5);
@@ -175,11 +132,6 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
       if (pending) {
         steps.push({ ...pending, command });
         pending = null;
-        quote = quoteStateAfter(command);
-        if (quote !== 'none') {
-          open = steps.at(-1)!;
-          continuation = 0;
-        }
       } else if (benchmarkStarted) {
         steps.push({
           kind: 'benchmark',
@@ -190,11 +142,6 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
           command,
         });
         benchmarkStarted = false;
-        quote = quoteStateAfter(command);
-        if (quote !== 'none') {
-          open = steps.at(-1)!;
-          continuation = 0;
-        }
       }
       continue;
     }
@@ -235,7 +182,7 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
         index: Number(frontend.index),
         hosts: [frontend.host!],
         env: null,
-        command: frontend.command ?? '',
+        command: frontend.command!,
       });
       continue;
     }

@@ -208,7 +208,7 @@ export function ReproduceSheet({
             )}
           </div>
           {actions && (
-            <div className="flex flex-wrap gap-2 sm:-mt-1.5 sm:max-w-[60%] sm:justify-end md:mt-0">
+            <div className="flex shrink-0 flex-wrap gap-2 sm:-mt-1.5 sm:justify-end md:mt-0">
               {actions}
             </div>
           )}

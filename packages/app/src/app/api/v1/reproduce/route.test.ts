@@ -80,15 +80,6 @@ const source: ReproduceSource = {
     head_sha: 'ae3d6877c',
     run_url: disaggRow.run_url,
     created_at: '2026-10-31 01:00:00+00',
-    changelog: [
-      {
-        pr_link: 'https://github.com/SemiAnalysisAI/InferenceX/pull/4500',
-        config_keys: ['dsv4-fp4-gb300-dynamo-trt-agentic'],
-        description: 'Retune GB300 Dynamo TRT-LLM points',
-        base_ref: 'aaa',
-        head_ref: 'bbb',
-      },
-    ],
   },
   logs: {
     files: ['sweep_42522.log', 'im-gb300-r03-c001_prefill_w0.out'],

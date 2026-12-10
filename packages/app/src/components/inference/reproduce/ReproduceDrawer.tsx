@@ -12,6 +12,7 @@ import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-trackin
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { buildAgentDeployInstructions } from '@/lib/reproduce/agent-deploy-instructions';
 import { buildLaunchCommand, type LaunchCommand } from '@/lib/reproduce/launch-command';
 import { buildReproduceConfig } from '@/lib/reproduce/reproduce-config';
 import {
@@ -20,7 +21,6 @@ import {
 } from '@/lib/reproduce/reproduce-environment';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
-import { CopyAgentInstructionsButton } from './CopyAgentInstructionsButton';
 import { EmptyState, ReproduceSheet, type ReproduceTab } from './ReproduceSheet';
 
 export type ReproduceEntryPoint = 'scatter' | 'gpu_graph' | 'table';
@@ -32,6 +32,8 @@ const STRINGS = {
     unofficial: 'Unofficial run',
     serverLog: 'Server log',
     run: 'Workflow Run',
+    copyAgent: 'Copy for agent',
+    copiedAgent: 'Copied',
     loading: 'Loading launch record…',
     error: 'The launch record could not be loaded.',
     recorded: (file: string) =>
@@ -80,6 +82,8 @@ const STRINGS = {
     unofficial: '非官方运行',
     serverLog: '服务器日志',
     run: '工作流运行',
+    copyAgent: '复制 Agent 指令',
+    copiedAgent: '已复制',
     loading: '正在加载启动记录…',
     error: '无法加载启动记录。',
     recorded: (file: string) => `srtctl 在 ${file} 中记录的各进程完整环境变量和启动命令。`,
@@ -142,6 +146,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
   const t = STRINGS[locale];
   const [tab, setTab] = useState<ReproduceTab>('command');
   const [configId, setConfigId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const persistedId = point && isPersistedBenchmarkId(point.id) ? point.id : null;
   const { data: payload, isPending, isError } = useReproduce(persistedId, persistedId !== null);
   const open = point !== null;
@@ -152,6 +157,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
     if (!point) return;
     setTab('command');
     setConfigId(null);
+    setCopied(false);
     track('inference_reproduce_opened', {
       source,
       id: point.id,
@@ -170,7 +176,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
   const environment = buildReproduceEnvironment(point, payload ?? null);
   const command =
     persistedId !== null && payload !== undefined
-      ? buildLaunchCommand(payload?.logs ?? null, point.image ?? null)
+      ? buildLaunchCommand(payload?.logs ?? null)
       : null;
   const runUrl = payload?.run.run_url ?? point.run_url;
   const logHref =
@@ -239,12 +245,25 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
       }
       actions={
         <>
-          {/* A failed fetch copies from the point alone, as overlays do, rather than waiting forever. */}
-          <CopyAgentInstructionsButton
-            point={point}
-            payload={isError ? null : payload}
-            source={source}
-          />
+          <Button
+            variant="outline"
+            size="xs"
+            data-testid="reproduce-copy-agent-instructions"
+            // Persisted points wait for their launch record; a failed fetch copies without it.
+            disabled={persistedId !== null && payload === undefined && !isError}
+            onClick={() => {
+              const text = buildAgentDeployInstructions({
+                point,
+                payload: payload ?? null,
+                command,
+                origin: window.location.origin,
+              });
+              void navigator.clipboard.writeText(text).then(() => setCopied(true));
+              track('inference_agent_deploy_instructions_copied', { source, framework });
+            }}
+          >
+            {copied ? t.copiedAgent : t.copyAgent}
+          </Button>
           {logHref && (
             <Button asChild variant="outline" size="xs">
               <a

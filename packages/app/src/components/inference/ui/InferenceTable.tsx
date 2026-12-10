@@ -1,6 +1,5 @@
 'use client';
 
-import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
@@ -247,18 +246,17 @@ export default function InferenceTable({
       {
         header: headers.reproduce,
         align: 'right',
-        cell: (row) =>
-          canReproduce(row) ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="2xs"
-              data-testid="inference-table-reproduce"
-              onClick={() => setReproducePoint(row)}
-            >
-              {headers.reproduce}
-            </Button>
-          ) : null,
+        cell: (row) => (
+          <Button
+            type="button"
+            variant="outline"
+            size="2xs"
+            data-testid="inference-table-reproduce"
+            onClick={() => setReproducePoint(row)}
+          >
+            {headers.reproduce}
+          </Button>
+        ),
         className: 'whitespace-nowrap',
         importance: 'key',
       },

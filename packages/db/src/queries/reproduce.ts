@@ -13,24 +13,12 @@ import {
 import type { BenchmarkRow } from './benchmarks';
 import { getServerLogChunk, getServerLogFileNames } from './server-logs';
 
-/** A perf-changelog entry of the producing run: the InferenceX PR and the configs it changed. */
-export interface ReproduceChangelogEntry {
-  pr_link: string | null;
-  /** InferenceX benchmark config keys, e.g. `minimaxm31flash-fp4-b300-vllm-agentic-dspark`. */
-  config_keys: string[];
-  description: string;
-  base_ref: string;
-  head_ref: string;
-}
-
 export interface ReproduceRun {
   github_run_id: number;
   run_attempt: number;
   head_sha: string | null;
   run_url: string | null;
   created_at: string | null;
-  /** Perf-changelog entries recorded for the run (any attempt); empty when none were. */
-  changelog: ReproduceChangelogEntry[];
 }
 
 export interface ReproduceLogs {
@@ -143,26 +131,6 @@ async function readLogs(sql: DbClient, id: number): Promise<ReproduceLogs | null
   };
 }
 
-/** The run's perf-changelog entries, each from the latest attempt that recorded it. */
-export async function getReproduceChangelog(
-  sql: DbClient,
-  githubRunId: number,
-): Promise<ReproduceChangelogEntry[]> {
-  const rows = (await sql`
-    SELECT DISTINCT ON (cl.base_ref, cl.head_ref)
-      cl.pr_link,
-      cl.config_keys,
-      cl.description,
-      cl.base_ref,
-      cl.head_ref
-    FROM changelog_entries cl
-    JOIN workflow_runs wr ON wr.id = cl.workflow_run_id
-    WHERE wr.github_run_id = ${githubRunId}
-    ORDER BY cl.base_ref, cl.head_ref, wr.run_attempt DESC
-  `) as unknown as ReproduceChangelogEntry[];
-  return rows;
-}
-
 /** Load one stored benchmark result with its producing run and the launch facts its logs record. */
 export async function getReproduceSource(
   sql: DbClient,
@@ -223,10 +191,6 @@ export async function getReproduceSource(
   if (!found) return null;
   const { github_run_id, run_attempt, head_sha, created_at, has_log, ...benchmark } = found;
   const [row] = withStoredPerPoolBasis([benchmark as BenchmarkRow]);
-  const [changelog, logs] = await Promise.all([
-    getReproduceChangelog(sql, Number(github_run_id)),
-    has_log ? readLogs(sql, id) : null,
-  ]);
   return {
     row: row!,
     run: {
@@ -235,8 +199,7 @@ export async function getReproduceSource(
       head_sha,
       run_url: benchmark.run_url,
       created_at,
-      changelog,
     },
-    logs,
+    logs: has_log ? await readLogs(sql, id) : null,
   };
 }

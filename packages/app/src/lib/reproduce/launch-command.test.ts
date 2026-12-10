@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { ReproduceLogs } from '@semianalysisai/inferencex-db/queries/reproduce';
 
-import { buildLaunchCommand, isRunnerLocalImage } from './launch-command';
+import { buildLaunchCommand } from './launch-command';
 
 const logs = (overrides: Partial<ReproduceLogs>): ReproduceLogs => ({
   files: ['server.log'],
@@ -14,15 +14,6 @@ const logs = (overrides: Partial<ReproduceLogs>): ReproduceLogs => ({
   fingerprints: [],
   benchmark_command: null,
   ...overrides,
-});
-
-const decodeWorker = (index: number, host: string, port: number, rank: number) => ({
-  kind: 'worker' as const,
-  role: 'decode',
-  index,
-  hosts: [host],
-  env: `HF_HOME=/hf NCCL_X=1 VLLM_PORT=${port}`,
-  command: `python3 -m dynamo.vllm --model /model --data-parallel-start-rank ${rank}`,
 });
 
 describe('buildLaunchCommand', () => {
@@ -69,53 +60,13 @@ describe('buildLaunchCommand', () => {
     });
   });
 
-  it('names the pullable image instead of a runner-local squashfs file', () => {
-    const recorded = logs({
-      launch_file: 'sweep_2.log',
-      launch: {
-        container: '/data/home/sa-shared/gharunners/squash/vllm_vllm-openai_kimi_sha256_5c24.sqsh',
-        srtctl_version: null,
-        recipe: null,
-        resources: { nodes: null, cpu: null, gpus: null },
-        steps: [
-          {
-            kind: 'worker',
-            role: 'agg',
-            index: 0,
-            hosts: [],
-            env: null,
-            command: 'vllm serve',
-          },
-        ],
-      },
-    });
-    const withImage = buildLaunchCommand(recorded, 'vllm/vllm-openai:kimi@sha256:5c24');
-    const withoutImage = buildLaunchCommand(recorded);
-    expect(withImage.kind === 'recorded' && withImage.script).toBe(
-      '# Container: vllm/vllm-openai:kimi@sha256:5c24\n\n# agg worker 0\nvllm serve',
-    );
-    expect(withoutImage.kind === 'recorded' && withoutImage.script).toBe(
-      '# agg worker 0\nvllm serve',
-    );
-  });
-
-  it('recognizes runner-local image files', () => {
-    expect(isRunnerLocalImage('/mnt/lustre01/users-public/sa-shared/x.sqsh')).toBe(true);
-    expect(isRunnerLocalImage('x.squashfs')).toBe(true);
-    expect(isRunnerLocalImage('registry-1.docker.io#vllm/vllm-openai:sha256:abc')).toBe(false);
-    expect(isRunnerLocalImage('lmsysorg/sglang:v0.5.22')).toBe(false);
-  });
-
   it('shows logged engine arguments as JSON instead of inventing a command', () => {
     expect(
       buildLaunchCommand(
         logs({
           engine_file: 'server.log',
           engine: {
-            engine_args: {
-              source: 'vllm-non-default-args',
-              args: { tensor_parallel_size: 8 },
-            },
+            engine_args: { source: 'vllm-non-default-args', args: { tensor_parallel_size: 8 } },
             versions: { nccl: null, cuda: null, tensorrt_llm: null },
           },
         }),
@@ -129,55 +80,10 @@ describe('buildLaunchCommand', () => {
   });
 
   it('distinguishes a missing log bundle from logs without launch facts', () => {
-    expect(buildLaunchCommand(null)).toEqual({
-      kind: 'unavailable',
-      reason: 'no-logs',
-    });
+    expect(buildLaunchCommand(null)).toEqual({ kind: 'unavailable', reason: 'no-logs' });
     expect(buildLaunchCommand(logs({ engine_file: 'server.log' }))).toEqual({
       kind: 'unavailable',
       reason: 'not-recorded',
     });
-  });
-
-  it('prints shared worker env once and repeated processes as their differences', () => {
-    const command = buildLaunchCommand(
-      logs({
-        launch_file: 'sweep_1.log',
-        launch: {
-          container: null,
-          srtctl_version: null,
-          recipe: null,
-          resources: { nodes: null, cpu: null, gpus: null },
-          steps: [decodeWorker(0, 'n1', 20000, 0), decodeWorker(0, 'n2', 20050, 4)],
-        },
-      }),
-      null,
-      { collapseRepeats: true },
-    );
-    expect(command.kind === 'recorded' && command.script).toBe(
-      [
-        '# Environment every worker below shares\nexport HF_HOME=/hf\nexport NCCL_X=1',
-        '# decode worker 0 on n1\nenv \\\n  VLLM_PORT=20000 \\\n  python3 -m dynamo.vllm --model /model --data-parallel-start-rank 0',
-        '# decode worker 0 on n2\n# same environment and command as decode worker 0 on n1, except:\n#   VLLM_PORT=20050  in place of  VLLM_PORT=20000\n#   4  in place of  0',
-      ].join('\n\n'),
-    );
-  });
-
-  it('keeps every process whole in the copyable script by default', () => {
-    const command = buildLaunchCommand(
-      logs({
-        launch_file: 'sweep_1.log',
-        launch: {
-          container: null,
-          srtctl_version: null,
-          recipe: null,
-          resources: { nodes: null, cpu: null, gpus: null },
-          steps: [decodeWorker(0, 'n1', 20000, 0), decodeWorker(0, 'n2', 20050, 4)],
-        },
-      }),
-    );
-    const script = command.kind === 'recorded' ? command.script : '';
-    expect(script).not.toContain('same environment and command');
-    expect(script).toContain('--data-parallel-start-rank 4');
   });
 });
