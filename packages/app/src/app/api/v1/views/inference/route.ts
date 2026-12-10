@@ -60,7 +60,6 @@ import {
   parseDateParam,
   parseDeploymentParam,
   parseEnumParam,
-  parseFormatParam,
   parseFrameworkFamiliesParam,
   parseFreeListParam,
   parseListParam,
@@ -109,6 +108,7 @@ import {
 } from '@/lib/benchmarks/default-precisions';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 import { csvResponse } from '@/lib/views-api/csv';
+import { buildInferencePngLines, renderInferencePng } from '@/lib/views-api/inference-png';
 
 import {
   buildInferenceSeries,
@@ -131,11 +131,13 @@ export const dynamic = 'force-dynamic';
  * e2e-normalized-interactivity mode falls back to interactivity, as the
  * dashboard does for fixed-seq), xmetric (default p90_ttft), percentile
  * (default p90), date, runId (exact workflow-run snapshot), gpus, vendors,
- * frameworks, deployment, spec, optimal, best, format (json|csv), role
+ * frameworks, deployment, spec, optimal, best, format (json|csv|png), role
  * (all|prefill|decode|split: the PowerX GPU role control, resolved by the same pure
  * transforms the page runs; old role-specific metric keys are rewritten onto it; a
  * selection with no prefill/decode pool telemetry resolves to all, as the page draws).
  */
+
+const INFERENCE_FORMATS = ['json', 'csv', 'png'] as const;
 
 const XMETRIC_VALUES = ['median_ttft', 'p75_ttft', 'p90_ttft', 'p95_ttft', 'p99_ttft'] as const;
 
@@ -395,7 +397,7 @@ export function GET(request: NextRequest) {
       'best',
       !isBestPerSkuDefaultOff(displayName as Model, scenario),
     );
-    const format = parseFormatParam(search.get('format'));
+    const format = parseEnumParam(search.get('format'), 'format', INFERENCE_FORMATS, 'json');
     const serviceCompare = parseBoolParam(search.get('serviceCompare'), 'serviceCompare', false);
     const roleShare = parseBoolParam(search.get('roleShare'), 'roleShare', false);
     const powerFit = parseBoolParam(search.get('powerFit'), 'powerFit', false);
@@ -422,7 +424,7 @@ export function GET(request: NextRequest) {
     if (serviceTarget !== null && serviceTarget <= 0)
       throw new ViewsApiParamError('serviceTarget', 'serviceTarget must be positive');
     if (
-      format === 'csv' &&
+      format !== 'json' &&
       (serviceCompare || roleShare || powerFit || powerBreakdown || headroom || sizing)
     )
       throw new ViewsApiParamError(
@@ -747,6 +749,22 @@ export function GET(request: NextRequest) {
           csvRows({ ...data, result: item }).map((row) => ({ source: item.runUrl, ...row })),
         ),
       ]);
+    }
+
+    if (format === 'png') {
+      const lines = buildInferencePngLines([
+        { source: 'official', series: data.result.series },
+        ...comparisons.map((item) => ({ source: item.entry, series: item.series })),
+        ...overlays.map((item) => ({ source: item.runUrl ?? 'unofficial', series: item.series })),
+      ]);
+      if (lines.length === 0)
+        throw new ViewsApiParamError('format', 'No plotted points for this selection');
+      return renderInferencePng({
+        title: `${displayName} · ${scenario} · ${data.resolvedPrecisions.join(', ').toUpperCase()}`,
+        xLabel: data.result.xAxis.label,
+        yLabel: data.result.metric.label,
+        lines,
+      });
     }
 
     return cachedJson(request, {

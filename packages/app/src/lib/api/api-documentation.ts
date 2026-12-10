@@ -78,7 +78,7 @@ export interface ApiParameter {
 }
 
 export interface ApiResponseRepresentation {
-  readonly mediaType: 'application/json' | 'text/csv';
+  readonly mediaType: 'application/json' | 'text/csv' | 'image/png';
   readonly schema: ApiSchema;
   readonly example: unknown;
 }
