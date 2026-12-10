@@ -211,9 +211,9 @@ describe('getHardwareConfig', () => {
     expect(getHardwareConfig('b200_vllm_mtp').suffix).toBe('(vLLM, MTP)');
   });
 
-  it('registers a positive TDP and a positive or unpublished all-in power for every entry', () => {
+  it('registers TDP and all-in power as a positive figure or null for every entry', () => {
     for (const entry of Object.values(HW_REGISTRY)) {
-      expect(entry.tdp).toBeGreaterThan(0);
+      if (entry.tdp !== null) expect(entry.tdp).toBeGreaterThan(0);
       if (entry.power !== null) expect(entry.power).toBeGreaterThan(0);
     }
   });
@@ -226,9 +226,9 @@ describe('getHardwareConfig', () => {
     }
   });
 
-  it('never registers the old 9.99 placeholder as a power or cost value', () => {
+  it('never registers the old 9.99 placeholder as a TDP, power or cost value', () => {
     for (const [gpu, entry] of Object.entries(HW_REGISTRY)) {
-      expect([gpu, entry.power, entry.costh, entry.costr]).not.toContain(9.99);
+      expect([gpu, entry.tdp, entry.power, entry.costh, entry.costr]).not.toContain(9.99);
     }
   });
 
@@ -289,10 +289,10 @@ describe('getGpuSpecs', () => {
     expect(specs.costh).toBe(1.22);
   });
 
-  it('returns zero specs for unknown GPU', () => {
+  it('returns zero power and cost and a null TDP for an unknown GPU', () => {
     const specs = getGpuSpecs('nonexistent');
     expect(specs.power).toBe(0);
-    expect(specs.tdp).toBe(0);
+    expect(specs.tdp).toBeNull();
     expect(specs.costh).toBe(0);
     expect(specs.costr).toBe(0);
   });

@@ -84,6 +84,16 @@ function derive(source: BenchmarkRow) {
 }
 
 describe('power boundaries through the derived-field builder', () => {
+  it('leaves every TDP-based metric off a chip whose registry TDP is unverified', () => {
+    const { fields } = derive(row({ hardware: 'trn3', framework: 'vllm' }));
+    expect(fields.gpuProvisionedJPerOutputToken).toBeUndefined();
+    expect(fields.gpuProvisionedJPerTotalToken).toBeUndefined();
+    expect(fields.measuredPowerPercentTdp).toBeUndefined();
+    // The all-in boundary rests on the published 1.2 kW per chip, not on TDP.
+    expect(fields.utilityProvisionedJPerOutputToken?.y).toBeCloseTo(1200 / 30, 9);
+    expect(fields.measuredAvgPower?.y).toBe(349.859);
+  });
+
   it.each([
     ['b200', 8, 2, 1, 16, 759.752, 12156.029],
     ['h200', 16, 1, 2, 32, 167.357, 5355.413],

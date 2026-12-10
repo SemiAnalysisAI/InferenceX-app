@@ -1524,7 +1524,10 @@ model-specific; retain the registry's accompanying features and source link.
 For rated per-chip TDP, read `hardware[].tdpW` from
 `GET /api/v1/views/options`. B300 (`key=b300`) uses 1100 W, matching the
 English/Chinese chip tables and SEO descriptions. This is separate from its
-unchanged 1.9 kW all-in provisioned power reference.
+unchanged 1.9 kW all-in provisioned power reference. `tdpW` is `null` for a chip
+without a verified TDP (Trainium3, `key=trn3`): its points are omitted from GPU
+Level Provisioned (TDP) energy and from every % of TDP, headroom and sizing
+result, while All in Provisioned still uses its published all-in power.
 
 `GET /api/v1/views/gpu-specs` shares its hardware source with `/infx/gpu-specs` and the
 English/Chinese chip pages. GB200 NVL72 includes ConnectX-7 400G InfiniBand NDR per

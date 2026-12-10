@@ -13,9 +13,12 @@ export const TABLEAU_10 = [
   '#bab0ab',
 ] as const;
 
-/** Unpublished power or cost reads as 0, the same as unregistered hardware. */
+/**
+ * Unpublished power or cost reads as 0, the same as unregistered hardware. An unverified or
+ * unregistered TDP stays null, so no caller can do arithmetic on it without checking first.
+ */
 export interface GpuSpecs {
-  tdp: number;
+  tdp: number | null;
   power: number;
   costh: number;
   costr: number;
@@ -25,7 +28,7 @@ export type TcoBasis = 'external' | 'internal';
 
 export const DEFAULT_TCO_BASIS: TcoBasis = 'internal';
 
-const DEFAULT_SPECS: GpuSpecs = { tdp: 0, power: 0, costh: 0, costr: 0 };
+const DEFAULT_SPECS: GpuSpecs = { tdp: null, power: 0, costh: 0, costr: 0 };
 
 const INTERNAL_OWNER_COST: Record<string, number> = { tpuv7: 1.03, trn3: 0.83 };
 
