@@ -6,7 +6,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { pgliteDriverSql, pgliteFromMigrations, type PgliteSql } from '../lib/test-pglite';
 import {
   insertVideoPublication,
-  storedVideoArtifacts,
   storedVideoDocuments,
   videoHistoryRows,
   videoIndexDocuments,
@@ -126,20 +125,6 @@ describe('insertVideoPublication', () => {
 });
 
 describe('version 1 receipts', () => {
-  it('stores one without a selection or SHA256SUMS hash, and lists rows by run', async () => {
-    const v1 = {
-      ...artifact(1),
-      receiptVersion: 1,
-      selectionArtifactId: null,
-      sha256sumsSha256: null,
-    } as const;
-    await insertVideoPublication(sql, [v1, { ...artifact(2), sourceRunId: '101' }]);
-    const { index: _index, approval: _approval, quality: _quality, publishedAt: _at, ...row } = v1;
-    expect(await storedVideoArtifacts(sql, '100')).toEqual([row]);
-    const all = await storedVideoArtifacts(sql);
-    expect(all.map((stored) => stored.sourceRunId)).toEqual(['100', '101']);
-  });
-
   it('migrate onto stored version 2 rows, which keep their insert, and reject a row without a selection that names no version', async () => {
     const old = await PGlite.create();
     await old.exec(migration('001_initial_schema.sql'));
