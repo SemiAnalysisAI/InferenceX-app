@@ -3,6 +3,7 @@ import { profitModelDefaults } from '@/components/calculator/profit-estimator';
 import type { BenchmarkRow } from '@/lib/api/api';
 import type { BenchmarkRequestParams } from '@/lib/benchmarks/benchmark-request-params';
 import { Model } from '@/lib/catalog/data-mappings';
+import { AIR_COOLED_SYSTEM_PUE } from '@/lib/power/facility-pue';
 import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
@@ -149,6 +150,20 @@ const nvl72Tray = (metrics: Record<string, number>, sensor: 'grace_socket' | 'mo
     },
     metrics: { ...agenticRow().metrics, avg_total_gpu_power_w: 2400, ...metrics },
   });
+
+/** The modeled per-gigawatt view of one row. */
+async function priced(row: BenchmarkRow) {
+  mocks.benchmarks.mockImplementation(() => Response.json([row]));
+  const response = await gw(
+    req(
+      'profit-estimator-per-gigawatt',
+      'model=DeepSeek-V4-Pro&target=45&priceSource=custom&powerBasis=modeled',
+    ),
+  );
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  return body.data;
+}
 
 describe('new dashboard projections', () => {
   it('GPU visibility, axes, statistics and no-store match shared helpers', async () => {
@@ -809,6 +824,30 @@ describe('new dashboard projections', () => {
         modelRevision: SYSTEM_POWER_MODEL_REVISION,
       },
     ]);
+  });
+  it('prices a whole x86 chassis on its measured RAPL CPU packages', async () => {
+    const rapl = agenticRow({
+      hardware: 'mi355x',
+      power_audit: {
+        cpu: { sensor_kind: 'rapl_package', expected_sockets: 2, observed_sockets: 2 },
+      },
+      metrics: {
+        ...agenticRow().metrics,
+        cpu_power_valid: 1,
+        avg_cpu_socket_power_w: 210.25,
+        avg_total_cpu_power_w: 420.5,
+      },
+    });
+    const measured = await priced(rapl);
+    const modeled = await priced({ ...rapl, power_audit: undefined });
+    expect(measured.skipped).toEqual([]);
+    const source = { topology: 'chassis', pue: AIR_COOLED_SYSTEM_PUE };
+    expect([measured.rows[0].powerSource, modeled.rows[0].powerSource]).toEqual([
+      { ...source, cpu: 'measured', modelRevision: SYSTEM_POWER_MODEL_REVISION },
+      { ...source, cpu: 'modeled', modelRevision: SYSTEM_POWER_MODEL_REVISION },
+    ]);
+    // The measured packages change the per-GPU budget, so a gigawatt buys other GPU-hours.
+    expect(measured.rows[0].gpuHours).not.toBeCloseTo(modeled.rows[0].gpuHours, 0);
   });
   it.each(['modeled'])(
     'labels full-chassis extrapolation for official and overlay %s estimates',

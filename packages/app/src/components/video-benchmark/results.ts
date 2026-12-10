@@ -430,7 +430,7 @@ export function oneEnginePerGpu<T extends { point: VideoPoint }>(configs: readon
 }
 
 /** Newest cell per workload, hardware, deployment and concurrency; engines never replace each other. */
-const latest = (input: VideoPoint[]) =>
+export const latestResultCells = (input: VideoPoint[]) =>
   [...Map.groupBy(input, (point) => point.workloadKey).values()].flatMap(latestVideoCells);
 
 /** One published official run of the selected workload, in measurement order. */
@@ -603,8 +603,8 @@ export function resultProjection(
     (p) => p.runId,
   );
   const history = [
-    ...[...comparedRuns.values()].flatMap(latest),
-    ...latest(
+    ...[...comparedRuns.values()].flatMap(latestResultCells),
+    ...latestResultCells(
       namedMatches.filter(
         (p) =>
           p.workloadKey === workloadKey &&
@@ -613,10 +613,10 @@ export function resultProjection(
       ),
     ),
   ].map((p) => resultCell(p, state));
-  const cells = latest(
+  const cells = latestResultCells(
     inView.filter((p) => !state.hidden.includes(p.hardwareKey ?? '') && shownRuns.has(p.runId)),
   ).map((p) => resultCell(p, state));
-  const overlayCells = latest(
+  const overlayCells = latestResultCells(
     namedMatches.filter(
       (p) =>
         p.workloadKey === workloadKey &&
@@ -625,7 +625,7 @@ export function resultProjection(
     ),
   ).map((p) => resultCell(p, state));
   // The other workloads' cells, each at its newest version; the selected workload's are `cells`.
-  const workloadMix = latest(
+  const workloadMix = latestResultCells(
     qualified.filter((point) => {
       const m = resultMetadata(point);
       return (

@@ -58,6 +58,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import {
   benchmarkCurveDate,
   dedupeAgenticHistoryRuns,
+  keepLatestReleaseRunPerLine,
 } from '@/lib/benchmarks/benchmark-run-selection';
 import {
   mergeRunScopedRows,
@@ -325,8 +326,9 @@ export function useChartData(
         (q.data ?? []).filter(seqFilter),
         overviewHistoryPair?.baselineConfigKey,
       );
+      const snapshot = keepLatestReleaseRunPerLine(filtered);
       const selected =
-        selectedScenario === Scenario.AgenticTraces ? dedupeAgenticHistoryRuns(filtered) : filtered;
+        selectedScenario === Scenario.AgenticTraces ? dedupeAgenticHistoryRuns(snapshot) : snapshot;
       return selected.map((r) => ({
         ...r,
         date: comparisonDates[i],

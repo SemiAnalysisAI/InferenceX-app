@@ -1,7 +1,11 @@
 import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
+} from '@/lib/api/api-documentation-base';
 import {
   text,
   stringSchema,
@@ -55,8 +59,8 @@ const parameters: readonly ApiParameter[] = [
     required: true,
     type: 'string',
     description: text(
-      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en}`,
-      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}`,
+      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en}`,
+      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}`,
     ),
     schema: stringSchema,
     example: 'DeepSeek-V4-Pro',

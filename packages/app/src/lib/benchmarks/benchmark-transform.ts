@@ -2,7 +2,11 @@
  * Transforms raw BenchmarkRow[] from the API into InferenceData[] for charts.
  */
 
-import { benchmarkCurveScope, DB_MODEL_TO_DISPLAY } from '@semianalysisai/inferencex-constants';
+import {
+  benchmarkCurveScope,
+  benchmarkLineScope,
+  DB_MODEL_TO_DISPLAY,
+} from '@semianalysisai/inferencex-constants';
 
 import chartDefinitions from '@/components/inference/metric-registry';
 import type {
@@ -542,6 +546,10 @@ const rowIdentityKey = (row: BenchmarkRow) =>
  * hardware, precisions and workloads retain their normal carry-forward rows.
  * Fixed-sequence rows retain exact generated-topology replacement. This also
  * keeps a same-day run selection from hiding unrelated curves.
+ *
+ * The selected run's point release holds each chart line it is on: an interchangeable
+ * release's base rows leave that line, or a later run of that release would displace the
+ * selected run when the snapshot keeps each line's latest run.
  */
 export function mergeRunScopedRows(
   runRows: BenchmarkRow[],
@@ -549,7 +557,19 @@ export function mergeRunScopedRows(
 ): BenchmarkRow[] {
   if (runRows.length === 0) return baseRows;
   const claimed = new Set(runRows.map(rowIdentityKey));
-  return [...runRows, ...baseRows.filter((row) => !claimed.has(rowIdentityKey(row)))];
+  const runReleases = new Map<string, Set<string>>();
+  for (const row of runRows) {
+    const line = benchmarkLineScope(row);
+    runReleases.set(line, (runReleases.get(line) ?? new Set()).add(row.model));
+  }
+  return [
+    ...runRows,
+    ...baseRows.filter((row) => {
+      if (claimed.has(rowIdentityKey(row))) return false;
+      const releases = runReleases.get(benchmarkLineScope(row));
+      return !releases || releases.has(row.model);
+    }),
+  ];
 }
 
 /**

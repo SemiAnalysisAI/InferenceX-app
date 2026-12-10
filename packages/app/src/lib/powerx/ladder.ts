@@ -90,7 +90,11 @@ const MODELED_CATEGORIES = [
 
 const BIANCA_BOARD = ['gpu', 'cpu', 'memory'] as const satisfies readonly LadderCategory[];
 
-const hardwareTdp = (hardware: LadderHardware): number => HW_REGISTRY[hardware].tdp;
+function hardwareTdp(hardware: LadderHardware): number {
+  const tdp = HW_REGISTRY[hardware].tdp;
+  if (tdp === null) throw new Error(`Ladder chip ${hardware} needs a verified TDP`);
+  return tdp;
+}
 
 /** Runs the pinned power model in its agentic state with the Grace socket modeled. */
 export function buildLadder(hardware: LadderHardware, gpuWatts: number): Ladder | null {
@@ -100,7 +104,7 @@ export function buildLadder(hardware: LadderHardware, gpuWatts: number): Ladder 
   const gpuCount = systemUnitGpuCount(hardware);
   const unit = isRackPowerHardware(hardware)
     ? estimateRackPower(hardware, gpuWatts, null, AGENTIC)
-    : estimateChassisPower(hardware, gpuWatts * gpuCount, AGENTIC);
+    : estimateChassisPower(hardware, gpuWatts * gpuCount, null, AGENTIC);
   if (!unit) return null;
   const perGpu = (watts: number) => watts / gpuCount;
   const boardCategories: readonly LadderCategory[] = isRackPowerHardware(hardware)

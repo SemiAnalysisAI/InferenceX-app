@@ -390,7 +390,7 @@ type MeasuredPowerChartFields = Partial<
 function writeMeasuredPowerChartFields(
   fields: MeasuredPowerChartFields,
   entry: AggDataEntry,
-  tdpWatts: number,
+  tdpWatts: number | null,
   request: DerivedMetricRequest | undefined,
 ): void {
   const all = request === undefined;
@@ -443,6 +443,7 @@ function writeMeasuredPowerChartFields(
   }
   if (
     typeof entry.avg_power_w === 'number' &&
+    tdpWatts !== null &&
     tdpWatts > 0 &&
     (all || request.measuredPowerPercentTdp)
   )

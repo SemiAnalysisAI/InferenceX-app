@@ -110,6 +110,18 @@ export function buildGpuTypeRatingRows(
     .toSorted((a, b) => compareGpuTypes(a.gpu, b.gpu));
 }
 
+/** Registry GPU types that have measured points but no verified TDP, so no rating row. */
+export function unratedGpuTypes(
+  pointsByModel: readonly { points: readonly InferenceData[] }[],
+): string[] {
+  const measured = new Set(
+    pointsByModel.flatMap(({ points }) =>
+      points.filter(hasMeasuredPower).map((point) => gpuTypeOf(point.hwKey)),
+    ),
+  );
+  return [...measured].filter((gpu) => HW_REGISTRY[gpu]?.tdp === null).toSorted(compareGpuTypes);
+}
+
 /** Rows pooled over models, as the cross-model view returns them. */
 export interface PooledRating {
   gpus: GpuTypeRatingRow[];

@@ -197,6 +197,21 @@ arrives as several job copies with unrelated hashed names:
 The publication receipt verifies DB and exact-run API values after ingest; it does
 not prove latest-curve visibility or browser rendering.
 
+### Point Releases on One Chart Line
+
+A model can group several DB keys, listed oldest first in `ModelEntry.dbKeys` (`glm5.2`
+and `glm5.3` under GLM-5.2). Each key keeps its own curve scope, so `latest_benchmarks`
+and the raw `/api/v1/benchmarks` route return every key's latest curve; InferenceX reads
+those per-key rows. The chart draws a model's keys on one line per hardware, framework
+and precision. By default every key's latest curve is on that line. A model with
+`interchangeableReleases: true` (GLM-5.2 only) treats its keys as one model instead: the
+dashboard and the `/api/v1/views/*` projections keep only the key that ran last on a line
+(`keepLatestReleaseRunPerLine` in
+`packages/app/src/lib/benchmarks/benchmark-run-selection.ts`), as a re-run of one key
+would. Run date decides, not release order: a later sweep of `glm5.2` takes a line back
+from `glm5.3`. An explicitly selected run holds its line whatever its release. A history
+keeps a run until the date a later run of the other release takes the line.
+
 ### Append-Only Curve Extensions
 
 Normal workflow runs are complete line snapshots: the latest run for a line replaces

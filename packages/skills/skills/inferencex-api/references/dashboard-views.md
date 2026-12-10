@@ -288,6 +288,11 @@ Qwen3.5 workload-retirement coverage:
    MiniMax M3.1 Flash, Muse Spark 1.3/Open, then
    Qwen3.8 Flash Next. This presentation order does not change `defaults.model`
    or the overview's model order.
+   GLM5.2/GLM5.3 groups raw keys `glm5.2` and `glm5.3` as interchangeable releases
+   (`interchangeableReleases: true`). A hardware, framework and precision line that both
+   have run shows only the one that ran there last in the dashboard and
+   `/api/v1/views/*`; a line only one has run shows that one. `/api/v1/benchmarks` still
+   returns both keys' rows. Other grouped models keep every key's latest curve.
    GLM-5.3-Flash supports `8k/1k` and `agentic-traces` with raw key `glm5.3flash`,
    distinct from the historical GLM-5.2/5.3 bucket. The inference model selector
    lists it after GLM5.2/GLM5.3. It can be selected before published observations exist and preserves an
@@ -819,7 +824,10 @@ rows and reasons.
 NVL72 rows need valid GPU power and take an equal compute-tray share of the InferenceX
 `power_model` rack at PUE 1.1. Validated Grace-socket power with complete socket
 coverage replaces the modeled Grace CPU and memory; otherwise (including CPU-rail-only
-and module readings) the rack's modeled Grace profile is used. Read `powerSource` for
+and module readings) the rack's modeled Grace profile is used. A fully measured x86
+chassis with validated RAPL package power for every host socket uses it for the host CPUs
+(DRAM stays modeled); partially allocated chassis and rows without that telemetry keep the
+modeled CPU. Read `powerSource` for
 topology, `cpu` (measured or modeled), PUE and the pinned InferenceX `power_model` commit. Model-only updates recalculate retained
 valid measurements after deployment; they do not require telemetry backfill. For
 GW-year estimates, `modeled` first selects
@@ -909,15 +917,17 @@ intercept, not idle power, and do not read the line outside its x-range.
 
 `powerBreakdown=true` returns `powerBreakdowns`: per hardware line (`hwKey|precision`,
 the chart legend grouping), each point's All in Measured W/GPU split into `gpu`
-(measured board power), `measuredCpu` (Grace sockets, NVL72 only, when socket telemetry
-is valid), and the modeled `cpu` (host sockets), `memory` (host DRAM), `nic` (NIC cards +
+(measured board power), `measuredCpu` (Grace sockets on NVL72, or RAPL packages on fully
+measured x86 chassis, when socket telemetry is valid), and the modeled `cpu` (host sockets), `memory` (host DRAM), `nic` (NIC cards +
 system-side optics), `nvswitch` (NVLink switch ASICs and trays), `storage` (NVMe), `other`
 (PCIe switches, retimers, shelf controllers), `fans`, `psuLoss` (AC/DC + DC/DC conversion
 loss), `network` (scale-out share) and `facility` (PUE overhead), in that stack order.
 `categories` lists the parts with watts on at least one point: an NVL72 line with measured
-sockets has no `cpu` or `memory` (the socket figure covers both), an AMD line has no
+sockets has no `cpu` or `memory` (the socket figure covers both), an x86 line with RAPL
+packages has no `cpu` but keeps `memory` (RAPL excludes DRAM), an AMD line has no
 `nvswitch`, a B300 line has no `other`. Each part is the deployment share ÷ allocated GPUs, so the parts sum to
-`totalWattsPerGpu`. Only `gpu` and `measuredCpu` are measured; call the rest modeled at the
+`totalWattsPerGpu`. Each point's `cpuBasis` is `measured` when `measuredCpu` replaces the
+modeled CPUs. Only `gpu` and `measuredCpu` are measured; call the rest modeled at the
 point's measured GPU power under `modelRevision`.
 `tdpWattsPerGpu` and `allInProvisionedWattsPerGpu` are rated references, not Pareto power
 metrics. Points are sorted by `interactivity` on `interactivityField`: the chart's
@@ -1515,7 +1525,10 @@ model-specific; retain the registry's accompanying features and source link.
 For rated per-chip TDP, read `hardware[].tdpW` from
 `GET /api/v1/views/options`. B300 (`key=b300`) uses 1100 W, matching the
 English/Chinese chip tables and SEO descriptions. This is separate from its
-unchanged 1.9 kW all-in provisioned power reference.
+unchanged 1.9 kW all-in provisioned power reference. `tdpW` is `null` for a chip
+without a verified TDP (Trainium3, `key=trn3`): its points are omitted from GPU
+Level Provisioned (TDP) energy and from every % of TDP, headroom and sizing
+result, while All in Provisioned still uses its published all-in power.
 
 `GET /api/v1/views/gpu-specs` shares its hardware source with `/infx/gpu-specs` and the
 English/Chinese chip pages. GB200 NVL72 includes ConnectX-7 400G InfiniBand NDR per
