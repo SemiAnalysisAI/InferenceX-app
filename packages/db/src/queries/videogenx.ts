@@ -1,57 +1,65 @@
 import type { DbClient } from '../connection';
 import type { Sql } from '../etl/db-utils';
 
-export interface VideoPublicationArtifact {
+export type JsonText = string;
+
+export type VideoPublicationArtifact = {
   sourceRunId: string;
   artifactId: number;
   artifactName: string;
   mergeRunId: string;
-  selectionArtifactId: string;
   manifestSha256: string;
-  sha256sumsSha256: string;
   mediaUrls: Record<string, string>;
   history: unknown;
   historyProjection: number;
-  index: unknown;
-  approval: unknown;
-  quality: unknown;
+  index: JsonText;
+  approval: JsonText;
+  quality: JsonText | null;
   publishedAt: string;
-}
+} & (
+  | { receiptVersion: 1; selectionArtifactId: null; sha256sumsSha256: null }
+  | { receiptVersion: 2; selectionArtifactId: string; sha256sumsSha256: string }
+);
 
 // A string bound as `text` and cast: postgres.js serializes a value bound as json itself, so a
 // string bound that way would be stored as a json string.
 const json = (value: unknown) => JSON.stringify(value);
 
-export async function insertVideoPublication(
+export function insertVideoPublication(
   sql: Sql,
   artifacts: VideoPublicationArtifact[],
-): Promise<void> {
-  await sql.begin(async (tx) => {
+  { skipStored = false } = {},
+): Promise<number> {
+  return sql.begin(async (tx) => {
+    let insertedRows = 0;
     for (const artifact of artifacts) {
       const [inserted] = await tx<{ id: string }[]>`
         INSERT INTO vgx_artifacts
-          (source_run_id, artifact_id, artifact_name, merge_run_id, selection_artifact_id,
-           manifest_sha256, sha256sums_sha256, media_urls, history, history_projection,
-           published_at)
+          (source_run_id, artifact_id, artifact_name, merge_run_id, receipt_version,
+           selection_artifact_id, manifest_sha256, sha256sums_sha256, media_urls, history,
+           history_projection, published_at)
         VALUES
           (${artifact.sourceRunId}, ${artifact.artifactId}, ${artifact.artifactName},
-           ${artifact.mergeRunId}, ${artifact.selectionArtifactId}, ${artifact.manifestSha256},
-           ${artifact.sha256sumsSha256}, ${json(artifact.mediaUrls)}::text::json,
-           ${json(artifact.history)}::text::json, ${artifact.historyProjection},
-           ${artifact.publishedAt})
+           ${artifact.mergeRunId}, ${artifact.receiptVersion}, ${artifact.selectionArtifactId},
+           ${artifact.manifestSha256}, ${artifact.sha256sumsSha256},
+           ${json(artifact.mediaUrls)}::text::json, ${json(artifact.history)}::text::json,
+           ${artifact.historyProjection}, ${artifact.publishedAt})
         ON CONFLICT (source_run_id, artifact_id) DO NOTHING
         RETURNING id
       `;
       let id = inserted?.id;
       if (id) {
+        insertedRows++;
         await tx`
           INSERT INTO vgx_documents (artifact, kind, doc) VALUES
-            (${id}, 'index', ${json(artifact.index)}::text::json),
-            (${id}, 'approval', ${json(artifact.approval)}::text::json)
+            (${id}, 'index', ${artifact.index}::text::json),
+            (${id}, 'approval', ${artifact.approval}::text::json)
         `;
+      } else if (skipStored) {
+        continue;
       } else {
         const [stored] = await tx<{ id: string; same: boolean }[]>`
-          SELECT a.id, d.doc::text = ${json(artifact.approval)} AS same
+          SELECT a.id, d.doc::text = ${artifact.approval} AS same
           FROM vgx_artifacts a
           JOIN vgx_documents d ON d.artifact = a.id AND d.kind = 'approval'
           WHERE a.source_run_id = ${artifact.sourceRunId} AND a.artifact_id = ${artifact.artifactId}
@@ -63,11 +71,58 @@ export async function insertVideoPublication(
       if (artifact.quality !== null)
         await tx`
           INSERT INTO vgx_documents (artifact, kind, doc)
-          VALUES (${id}, 'quality', ${json(artifact.quality)}::text::json)
+          VALUES (${id}, 'quality', ${artifact.quality}::text::json)
           ON CONFLICT DO NOTHING
         `;
     }
+    return insertedRows;
   });
+}
+
+export type StoredVideoArtifact = Omit<
+  VideoPublicationArtifact,
+  'index' | 'approval' | 'quality' | 'publishedAt'
+>;
+
+export async function storedVideoArtifacts(
+  sql: Sql,
+  runId?: string,
+): Promise<StoredVideoArtifact[]> {
+  const rows = await sql`
+    SELECT source_run_id::text, artifact_id::text, artifact_name, merge_run_id::text,
+      receipt_version, selection_artifact_id::text, manifest_sha256, sha256sums_sha256,
+      media_urls, history, history_projection
+    FROM vgx_artifacts
+    WHERE ${runId ?? null}::bigint IS NULL OR source_run_id = ${runId ?? null}::bigint
+    ORDER BY published_at, artifact_id
+  `;
+  return rows.map((row) => ({
+    sourceRunId: row.source_run_id,
+    artifactId: Number(row.artifact_id),
+    artifactName: row.artifact_name,
+    mergeRunId: row.merge_run_id,
+    receiptVersion: row.receipt_version,
+    selectionArtifactId: row.selection_artifact_id,
+    manifestSha256: row.manifest_sha256,
+    sha256sumsSha256: row.sha256sums_sha256,
+    mediaUrls: row.media_urls,
+    history: row.history,
+    historyProjection: row.history_projection,
+  }));
+}
+
+export async function storedVideoDocuments(
+  sql: Sql,
+  runId: string,
+  artifactId: number,
+): Promise<Record<'index' | 'approval' | 'quality', JsonText | null>> {
+  const rows = await sql<{ kind: string; doc: string }[]>`
+    SELECT d.kind, d.doc::text AS doc
+    FROM vgx_documents d JOIN vgx_artifacts a ON a.id = d.artifact
+    WHERE a.source_run_id = ${runId} AND a.artifact_id = ${artifactId}
+  `;
+  const doc = (kind: string) => rows.find((row) => row.kind === kind)?.doc ?? null;
+  return { index: doc('index'), approval: doc('approval'), quality: doc('quality') };
 }
 
 export interface VideoHistoryRow {

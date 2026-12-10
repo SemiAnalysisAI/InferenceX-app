@@ -118,7 +118,8 @@ describe('ingestVideoPublication', () => {
     expect(mocked(put).mock.calls.some(([path]) => path === clipKey)).toBe(false);
     expect(insertVideoPublication).toHaveBeenCalledTimes(1);
     const [, rows] = mocked(insertVideoPublication).mock.calls[0];
-    expect((rows[0].index as StoredArtifact).sources[0].assets.map(([path]) => path)).toEqual([
+    const index: StoredArtifact = JSON.parse(rows[0].index);
+    expect(index.sources[0].assets.map(([path]) => path)).toEqual([
       'SHA256SUMS',
       'manifest.json',
       'clip.mp4',
@@ -139,7 +140,7 @@ describe('ingestVideoPublication', () => {
           manifestSha256,
           sha256sumsSha256,
           mediaUrls,
-          approval,
+          approval: JSON.parse(approval),
           publishedAt,
         }),
       ),
