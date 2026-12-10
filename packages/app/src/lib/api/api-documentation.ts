@@ -2936,8 +2936,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/reproduce',
     summary: text('Read how a benchmark result was produced', '读取基准测试结果的复现信息'),
     description: text(
-      'Returns the stored configuration of one benchmark result, its producing workflow run, and the launch facts its stored logs record. config is identical to the stored config the dashboard Reproduce drawer shows. logs.launch lists the services, workers, frontends and benchmark command with each exact environment and command line that srtctl wrote to its sweep log (first 2 MiB); it is null for runs launched without srtctl. logs.engine has the arguments vLLM or SGLang printed at startup and the NCCL, CUDA (NCCL build) and TensorRT-LLM versions found in the first 1 MiB of one engine log. logs.config_files holds the srtctl recipe (config.yaml, recipe.lock.yaml) and engine config files saved with the logs, deduplicated by content; logs.fingerprints summarizes each worker fingerprint (GPU, driver, CUDA toolkit, NCCL, Python, OS, framework build); logs.benchmark_command is the benchmark client command. Bundles stored before these files were kept have empty lists. logs is null when no log bundle is stored. Nothing is inferred from the configuration.',
-      '返回某个基准测试结果的已存储配置、产生该结果的工作流运行，以及其已存储日志中记录的启动信息。config 与仪表盘复现抽屉中显示的已存储配置完全一致。logs.launch 列出 srtctl 写入 sweep 日志（前 2 MiB）的各个服务、worker、前端和基准测试命令，以及每一项的完整环境变量和命令行；未使用 srtctl 启动的运行该字段为 null。logs.engine 包含 vLLM 或 SGLang 启动时输出的参数，以及在某个引擎日志前 1 MiB 中找到的 NCCL、CUDA（NCCL 构建版本）和 TensorRT-LLM 版本。logs.config_files 包含随日志保存的 srtctl 配置方案（config.yaml、recipe.lock.yaml）和引擎配置文件，内容相同的文件只保留一份；logs.fingerprints 汇总每个 worker 的环境指纹（GPU、驱动、CUDA 工具包、NCCL、Python、操作系统和框架构建版本）；logs.benchmark_command 为基准测试客户端命令。在开始保存这些文件之前存储的文件集合，对应列表为空。没有已存储日志时 logs 为 null。所有信息均不从配置推断。',
+      'Returns the stored configuration of one benchmark result, its producing workflow run, and the launch facts its stored logs record. run.changelog lists the perf-changelog entries recorded for that GitHub Actions run (latest attempt of each): the InferenceX pull request (pr_link), the benchmark config keys it changed, and its description; it is empty when the run recorded none. config is identical to the stored config the dashboard Reproduce drawer shows. logs.launch lists the services, workers, frontends and benchmark command with each exact environment and command line that srtctl wrote to its sweep log (first 2 MiB); it is null for runs launched without srtctl. logs.engine has the arguments vLLM or SGLang printed at startup and the NCCL, CUDA (NCCL build) and TensorRT-LLM versions found in the first 1 MiB of one engine log. logs.config_files holds the srtctl recipe (config.yaml, recipe.lock.yaml) and engine config files saved with the logs, deduplicated by content; logs.fingerprints summarizes each worker fingerprint (GPU, driver, CUDA toolkit, NCCL, Python, OS, framework build); logs.benchmark_command is the benchmark client command. Bundles stored before these files were kept have empty lists. logs is null when no log bundle is stored. Nothing is inferred from the configuration.',
+      '返回某个基准测试结果的已存储配置、产生该结果的工作流运行，以及其已存储日志中记录的启动信息。run.changelog 列出该 GitHub Actions 运行记录的性能变更日志条目（每条取最新一次尝试）：对应的 InferenceX PR（pr_link）、其修改的基准测试配置键及说明；该运行没有记录时为空列表。config 与仪表盘复现抽屉中显示的已存储配置完全一致。logs.launch 列出 srtctl 写入 sweep 日志（前 2 MiB）的各个服务、worker、前端和基准测试命令，以及每一项的完整环境变量和命令行；未使用 srtctl 启动的运行该字段为 null。logs.engine 包含 vLLM 或 SGLang 启动时输出的参数，以及在某个引擎日志前 1 MiB 中找到的 NCCL、CUDA（NCCL 构建版本）和 TensorRT-LLM 版本。logs.config_files 包含随日志保存的 srtctl 配置方案（config.yaml、recipe.lock.yaml）和引擎配置文件，内容相同的文件只保留一份；logs.fingerprints 汇总每个 worker 的环境指纹（GPU、驱动、CUDA 工具包、NCCL、Python、操作系统和框架构建版本）；logs.benchmark_command 为基准测试客户端命令。在开始保存这些文件之前存储的文件集合，对应列表为空。没有已存储日志时 logs 为 null。所有信息均不从配置推断。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2966,6 +2966,15 @@ export const apiOperations: readonly ApiOperation[] = [
             head_sha: nullableStringSchema,
             run_url: nullableStringSchema,
             created_at: nullableStringSchema,
+            changelog: arraySchema(
+              objectSchema({
+                pr_link: nullableStringSchema,
+                config_keys: arraySchema(stringSchema),
+                description: stringSchema,
+                base_ref: stringSchema,
+                head_ref: stringSchema,
+              }),
+            ),
           }),
           logs: {
             oneOf: [
@@ -3019,6 +3028,15 @@ export const apiOperations: readonly ApiOperation[] = [
             run_url:
               'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/42626988505/attempts/1',
             created_at: '2026-11-11 04:20:48+00',
+            changelog: [
+              {
+                pr_link: 'https://github.com/SemiAnalysisAI/InferenceX/pull/4890',
+                config_keys: ['dsv41flash-fp4-gb200-vllm-agentic-dspark'],
+                description: 'Update DeepSeek-V4.1-Flash FP4 GB200 vLLM AgentX DSpark image',
+                base_ref: '0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e',
+                head_ref: '64c53a235e02f2686eb7cde3b20e754613cf07a6',
+              },
+            ],
           },
           logs: {
             files: [

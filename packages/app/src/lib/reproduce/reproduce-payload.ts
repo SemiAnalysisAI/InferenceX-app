@@ -1,4 +1,5 @@
 import type {
+  ReproduceChangelogEntry,
   ReproduceLogs,
   ReproduceRun,
   ReproduceSource,
@@ -8,7 +9,7 @@ import { rowToAggDataEntry } from '@/lib/benchmarks/benchmark-transform';
 
 import { buildReproduceConfig, type ReproduceConfig } from './reproduce-config';
 
-export type { ReproduceLogs, ReproduceRun };
+export type { ReproduceChangelogEntry, ReproduceLogs, ReproduceRun };
 
 /** Response body of `/api/v1/reproduce`. */
 export interface ReproducePayload {

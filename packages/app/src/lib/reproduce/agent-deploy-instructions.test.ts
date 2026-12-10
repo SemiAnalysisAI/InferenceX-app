@@ -299,6 +299,88 @@ describe('buildAgentDeployInstructions', () => {
     expect(overlay).not.toContain('## Deployment Routes');
   });
 
+  it('points the agent at the producing run, its artifacts, and the PR that changed this config', () => {
+    const withChangelog = {
+      ...recordedPayload,
+      run: {
+        ...recordedPayload.run,
+        run_attempt: 3,
+        changelog: [
+          {
+            pr_link: 'https://github.com/SemiAnalysisAI/InferenceX/pull/111',
+            config_keys: ['other-fp8-h100-vllm'],
+            description: 'Unrelated config',
+            base_ref: 'a',
+            head_ref: 'b',
+          },
+          {
+            pr_link: 'https://github.com/SemiAnalysisAI/InferenceX/pull/4467',
+            config_keys: ['dsr1-fp4-gb300-sglang-agentic'],
+            description: 'Retune GB300 SGLang\nLonger body',
+            base_ref: 'c',
+            head_ref: 'd',
+          },
+        ],
+      },
+      logs: {
+        ...recordedPayload.logs!,
+        config_files: [
+          {
+            file: 'config.yaml',
+            text: 'benchmark:\n  env:\n    RESULT_FILENAME:\n      dsr1_tp32_conc1024-abc\n',
+          },
+        ],
+      },
+    } as unknown as ReproducePayload;
+    const output = buildAgentDeployInstructions({ point: officialPoint, payload: withChangelog });
+
+    expect(output).toContain('## Where to Look');
+    expect(output).toContain(
+      '`gh run view 987654 --repo SemiAnalysisAI/InferenceX --attempt 3 --log`',
+    );
+    expect(output).toContain(
+      "`gh run download 987654 --repo SemiAnalysisAI/InferenceX --pattern '*dsr1_tp32_conc1024-abc'`",
+    );
+    expect(output).toContain(
+      '- **InferenceX PR** that changed this config: https://github.com/SemiAnalysisAI/InferenceX/pull/4467 (Retune GB300 SGLang)',
+    );
+    expect(output).toContain('`gh pr diff 4467 --repo SemiAnalysisAI/InferenceX`');
+    expect(output).toContain('Config keys: `dsr1-fp4-gb300-sglang-agentic`');
+    expect(output).not.toContain('pull/111');
+    expect(output).toContain('- **InferenceX commit** the run used: `deadbeef1234`');
+    expect(output).toContain('1. Read the sources under Where to Look');
+  });
+
+  it('lists every changelog entry when none matches the point, and only the run for overlays', () => {
+    const unmatched = {
+      ...recordedPayload,
+      run: {
+        ...recordedPayload.run,
+        changelog: [
+          {
+            pr_link: null,
+            config_keys: ['x'],
+            description: 'Bulk retune',
+            base_ref: 'a',
+            head_ref: 'b',
+          },
+        ],
+      },
+    } as unknown as ReproducePayload;
+    expect(buildAgentDeployInstructions({ point: officialPoint, payload: unmatched })).toContain(
+      '- **Perf-changelog entry** for this run: Bulk retune (config keys: `x`).',
+    );
+
+    const overlay = buildAgentDeployInstructions({
+      point: { ...officialPoint, id: -1 } as unknown as InferenceData,
+      payload: null,
+    });
+    expect(overlay).toContain(
+      '- **GitHub Actions run** that produced this point: https://github.com/SemiAnalysisAI/InferenceX/actions/runs/987654',
+    );
+    expect(overlay).not.toContain('InferenceX PR');
+  });
+
   it('extracts typed template variables cleanly', () => {
     const vars = extractAgentDeployTemplateVars({ point: officialPoint, payload: recordedPayload });
     expect(vars.driver_version).toBe('570.124');
