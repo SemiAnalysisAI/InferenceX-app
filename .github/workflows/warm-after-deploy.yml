@@ -127,8 +127,10 @@ jobs:
           INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
           VERCEL_PROTECTION_BYPASS_SECRET: ${{ secrets.VERCEL_PROTECTION_BYPASS_SECRET }}
         run: |
-          : "${APP_URL:?APP_URL repository variable is not set}"
-          : "${INVALIDATE_SECRET:?VERCEL_INVALIDATE_SECRET is not set}"
+          if [ -z "$APP_URL" ] || [ -z "$INVALIDATE_SECRET" ]; then
+            echo '::notice::APP_URL or VERCEL_INVALIDATE_SECRET is not set; skipped news notifications'
+            exit 0
+          fi
           headers=(-H "Authorization: Bearer $INVALIDATE_SECRET")
           if [ -n "$VERCEL_PROTECTION_BYPASS_SECRET" ]; then
             headers+=(-H "x-vercel-protection-bypass: $VERCEL_PROTECTION_BYPASS_SECRET")
