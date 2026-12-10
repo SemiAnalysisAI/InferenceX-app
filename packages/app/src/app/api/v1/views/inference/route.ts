@@ -497,7 +497,10 @@ export function GET(request: NextRequest) {
       if (scenario === Scenario.AgenticTraces && xmode === 'e2e-normalized-interactivity') {
         metrics = {};
         const ids = [
-          ...new Set(rows.map((row) => row.id).filter((id) => Number.isSafeInteger(id) && id > 0)),
+          ...new Set(
+            // The driver returns bigint ids as strings.
+            rows.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0),
+          ),
         ];
         for (let i = 0; i < ids.length; i += 200)
           Object.assign(
