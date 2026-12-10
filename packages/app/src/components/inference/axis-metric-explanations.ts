@@ -387,7 +387,7 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh:
         'AgentX 数据点每个未缓存 token 的加速器实测能耗：与每 token 能耗使用同一段运行能耗，' +
         '但分母只计未命中前缀缓存的提示词与输出 token。聚合式部署中，若引擎命中率非零、' +
-        '提示词计数与客户端总数一致，且命中率不超过 trace 的理论命中率，缓存占比取引擎命中率（实测）；' +
+        '提示词计数与客户端的提示词总数一致，且命中率不超过 trace 的理论命中率，缓存占比取引擎命中率（实测）；' +
         '其余情况以及所有分离式部署（decode worker 会把从 prefill 收到的 KV 计为命中）均取理论命中率（假设），' +
         '每个数据点都会注明来源。' +
         `固定序列数据点没有可缓存的前缀，不予绘制。${MEASURED_TIER_NOTE_ZH}`,
