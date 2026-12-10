@@ -12,18 +12,33 @@ function render(label: string): HTMLElement {
   return container;
 }
 
+const engines = (el: HTMLElement) =>
+  [...el.querySelectorAll<SVGElement>('svg[data-testid="legend-engine-logo"]')].map(
+    (logo) => logo.dataset.engine,
+  );
+
 describe('LegendLabel', () => {
-  it('draws the vLLM logo in place of the word', () => {
-    const el = render('GB300 NVL72 (Dynamo vLLM)');
-    const logo = el.querySelector('svg[data-testid="legend-vllm-logo"]');
-    expect(logo?.getAttribute('aria-label')).toBe('vLLM');
+  it('draws engine logos in place of their names', () => {
+    const el = render('MI355X (MoRI SGLang)');
+    expect(engines(el)).toEqual(['MoRI', 'SGLang']);
+    const logo = el.querySelector('svg[data-engine="SGLang"]');
+    expect(logo?.getAttribute('aria-label')).toBe('SGLang');
     expect(logo?.querySelector('title')).toBeNull();
+    expect(el.textContent).toBe('MI355X (MoRI SGLang)');
+  });
+
+  it('draws the Dynamo mark before the word', () => {
+    const el = render('GB300 NVL72 (Dynamo vLLM)');
+    expect(engines(el)).toEqual(['Dynamo', 'vLLM']);
+    expect(el.querySelector('svg[data-engine="Dynamo"]')?.getAttribute('aria-hidden')).toBe('true');
     expect(el.textContent).toBe('GB300 NVL72 (Dynamo vLLM)');
   });
 
-  it('renders other labels as plain text', () => {
-    const el = render('B300 (SGLang)');
-    expect(el.querySelector('svg')).toBeNull();
-    expect(el.textContent).toBe('B300 (SGLang)');
+  it('renders TRTLLM and ATOM labels as plain text', () => {
+    for (const label of ['B300 (TRTLLM)', 'MI355X (ATOM¹)', 'MI355X (Mooncake ATOMesh¹)']) {
+      const el = render(label);
+      expect(el.querySelector('svg')).toBeNull();
+      expect(el.textContent).toBe(label);
+    }
   });
 });
