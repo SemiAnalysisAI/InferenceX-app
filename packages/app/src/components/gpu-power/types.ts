@@ -200,11 +200,11 @@ export function getAvailableMetrics(data: GpuMetricRow[]): GpuMetricConfig[] {
   return ALL_METRIC_OPTIONS.filter((m) => data.some((row) => Number.isFinite(row[m.key])));
 }
 
-/** TDP for a known hardware key, e.g. the benchmark point's own `hardware`. */
+/** Verified TDP for a known hardware key, e.g. the benchmark point's own `hardware`. */
 export function tdpForHardware(hardware: string | undefined): { sku: string; tdp: number } | null {
   const key = hardware?.toLowerCase();
-  const entry = key ? HW_REGISTRY[key] : undefined;
-  return entry ? { sku: key!.toUpperCase(), tdp: entry.tdp } : null;
+  const tdp = key ? HW_REGISTRY[key]?.tdp : undefined;
+  return typeof tdp === 'number' ? { sku: key!.toUpperCase(), tdp } : null;
 }
 
 /**
@@ -217,12 +217,8 @@ export function detectTdpFromArtifactName(
   const lower = artifactName.toLowerCase();
   // Sorted longest-first to avoid partial matches (e.g., gb200 before b200)
   const keys = Object.keys(HW_REGISTRY).toSorted((a, b) => b.length - a.length);
-  for (const key of keys) {
-    if (lower.includes(key)) {
-      return { sku: key.toUpperCase(), tdp: HW_REGISTRY[key].tdp };
-    }
-  }
-  return null;
+  const key = keys.find((candidate) => lower.includes(candidate));
+  return tdpForHardware(key);
 }
 
 function parseTimestampToMs(raw: string): number | null {

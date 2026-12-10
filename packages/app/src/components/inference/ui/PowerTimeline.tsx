@@ -1513,7 +1513,7 @@ export default function PowerTimeline({
       const name = pool
         ? `${label} ${pool.roles.map((poolRole) => t.poolShort[poolRole]).join(' / ')} ×${pool.size}`
         : label;
-      if (specs.tdp > 0) {
+      if (specs.tdp !== null) {
         lines.push({
           id: `tdp:${id}`,
           watts: specs.tdp * size,

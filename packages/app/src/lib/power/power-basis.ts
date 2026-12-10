@@ -236,7 +236,7 @@ export type PowerBasisChartFields = Partial<Pick<InferenceData, PowerBasisFieldK
 export function writePowerBasisChartFields(
   fields: PowerBasisChartFields,
   entry: PowerBasisEntry,
-  specs: { tdp?: number; power?: number },
+  specs: { tdp?: number | null; power?: number },
   request: Readonly<Partial<Record<PowerBasisFieldKey, true>>> | undefined,
 ): void {
   const all = request === undefined;

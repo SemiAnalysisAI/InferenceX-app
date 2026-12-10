@@ -7,6 +7,7 @@ import {
   getAvailableMetrics,
   type GpuMetricRow,
   parseCsvData,
+  tdpForHardware,
 } from './types';
 
 describe('GPU metric localization registry', () => {
@@ -246,6 +247,12 @@ describe('detectTdpFromArtifactName', () => {
 
   it('returns null for unrecognized GPU', () => {
     expect(detectTdpFromArtifactName('gpu_metrics_model_fp8_unknown_0')).toBeNull();
+  });
+
+  it('draws no TDP line for a chip whose TDP is unverified', () => {
+    expect(detectTdpFromArtifactName('gpu_metrics_glm5.2_fp4_vllm_conc64_trn3_0')).toBeNull();
+    expect(tdpForHardware('trn3')).toBeNull();
+    expect(tdpForHardware('h200')).toEqual({ sku: 'H200', tdp: 700 });
   });
 });
 

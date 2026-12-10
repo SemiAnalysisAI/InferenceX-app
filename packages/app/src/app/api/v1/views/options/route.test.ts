@@ -30,6 +30,15 @@ describe('GET /api/v1/views/options', () => {
     });
   });
 
+  it('returns a null tdpW for a chip whose TDP is unverified', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    expect(body.hardware.find((hw: { key: string }) => hw.key === 'trn3')).toMatchObject({
+      tdpW: null,
+      costPerHour: { h: 1.05, r: 1.05 },
+    });
+  });
+
   it('returns every option domain with the envelope', async () => {
     const res = await GET(request('/api/v1/views/options'));
     expect(res.status).toBe(200);

@@ -3,7 +3,6 @@ import { API_BASE_URL } from '@/lib/api/api-documentation-base';
 import {
   text,
   stringSchema,
-  numberSchema,
   booleanSchema,
   nullableStringSchema,
   nullableNumberSchema,
@@ -82,8 +81,9 @@ const responseSchema = objectSchema(
         vendor: stringSchema,
         arch: stringSchema,
         tdpW: {
-          ...numberSchema,
-          description: 'Per-chip rated TDP in watts, shared with chip pages. B300 uses 1100 W.',
+          ...nullableNumberSchema,
+          description:
+            'Per-chip rated TDP in watts, shared with chip pages. B300 uses 1100 W. null means no verified TDP yet, and every TDP-based metric is omitted for that chip; Trainium3 has none.',
         },
         costPerHour: {
           ...objectSchema({ h: nullableNumberSchema, r: nullableNumberSchema }),

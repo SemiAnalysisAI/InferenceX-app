@@ -276,7 +276,7 @@ export function jsonLdEntryFor(key: string, summary: PairSummary, position: numb
     props.push(
       { name: 'Vendor', value: meta.vendor },
       { name: 'Architecture', value: meta.arch },
-      ...(meta.tdp > 0 ? [{ name: 'TDP (W)', value: meta.tdp }] : []),
+      ...(meta.tdp === null ? [] : [{ name: 'TDP (W)', value: meta.tdp }]),
     );
   }
   if (summary.bestThroughputPerGpu !== null) {
