@@ -287,7 +287,6 @@ export default function VideoClipStage({
    * null once released; `moved` outlives the release, so the click that ends a drag does nothing.
    */
   const wipe = useRef<{ id: number | null; x: number; y: number; moved: boolean }>(null);
-  const handle = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pendingSplit = useRef<number | null>(null);
   const splitFrame = useRef(0);
@@ -493,13 +492,14 @@ export default function VideoClipStage({
     drag.current = null;
     wipe.current = null;
     const onPicture = event.target === event.currentTarget;
-    const onHandle = handle.current?.contains(event.target as Node);
-    // The handle drags a mouse's split locked or not; a finger drags an unlocked split anywhere.
-    if (wiping && lens.zoom === 1 && (touch ? !locked && (onPicture || onHandle) : onHandle)) {
+    const onHandle = Boolean((event.target as Element).closest?.('[data-split-grip]'));
+    // The handle and the strip along the split drag it, locked or not; a finger also drags an
+    // unlocked split from anywhere on the picture.
+    if (wiping && lens.zoom === 1 && (onHandle || (touch && !locked && onPicture))) {
       wipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-      // A mouse on the handle is held from the press, so it can leave the clips and its release
-      // still arrives. A finger is held once it drags sideways.
-      if (!touch) event.currentTarget.setPointerCapture(event.pointerId);
+      // A press on the handle is held from the start, so it can leave the clips and its release
+      // still arrives. A finger elsewhere is held once it drags sideways.
+      if (onHandle) event.currentTarget.setPointerCapture(event.pointerId);
     }
     // Only the picture pans; a press on a pill or control keeps its own action.
     if (lens.zoom === 1 || !onPicture) return;
@@ -843,8 +843,19 @@ export default function VideoClipStage({
             style={{ left: `${split}%` }}
           >
             <div className="absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-[0_0_0_1px_rgba(0,0,0,0.25)]" />
+            {/* On a touch screen a 44 px strip down the split takes the drag, so a finger need not
+                find the handle, and the page never scrolls under it. A mouse clicks the picture
+                there to lock the split it follows. */}
+            {touch && (
+              <div
+                data-split-grip
+                data-testid="video-results-split-grip"
+                aria-hidden="true"
+                className="pointer-events-auto absolute inset-y-0 -left-[22px] w-11 touch-none"
+              />
+            )}
             <button
-              ref={handle}
+              data-split-grip
               type="button"
               data-testid="video-results-split"
               aria-pressed={locked}
@@ -852,7 +863,7 @@ export default function VideoClipStage({
               title={locked ? s.unlock : s.lock}
               className={cn(
                 styles.hit,
-                'pointer-events-auto absolute top-1/2 left-0 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize place-items-center rounded-full border-2 border-white',
+                'pointer-events-auto absolute top-1/2 left-0 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center rounded-full border-2 border-white',
                 locked ? 'bg-white text-black' : 'bg-black/55 text-white',
               )}
               onClick={() => {

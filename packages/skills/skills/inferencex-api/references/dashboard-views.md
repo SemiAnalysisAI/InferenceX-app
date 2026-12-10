@@ -809,6 +809,13 @@ Missing system estimates use `y: null`, `status: "unavailable"`, and
 with blank missing values. Numeric `series` and `count` are unchanged. Each date
 comparison and unofficial overlay has its own `tableRows`; latest does not pool history.
 
+Under the scatter, the chart names the GPU-valid points its IT or Facility series cannot
+draw, grouped by the same `unavailableReason` with a point count per chip, in the table's
+precision, quick-filter, overlay and GPU Role scope. Under Boundary: All the note names the
+missing IT and Facility lines of those points instead. The note is
+presentation only: request the IT or All in Measured metric and read `tableRows` for the same
+rows and reasons.
+
 NVL72 rows need valid GPU power and take an equal compute-tray share of the InferenceX
 `power_model` rack at PUE 1.1. Validated Grace-socket power with complete socket
 coverage replaces the modeled Grace CPU and memory; otherwise (including CPU-rail-only

@@ -22,3 +22,10 @@ export function readOnlyVideoRequests() {
   });
   cy.intercept('GET', '/api/video-runs?run=*', { statusCode: 204 });
 }
+
+/** Opens a Compare-row picker (`video-results-config` or `-against`) and picks `value`. */
+export function pickCompare(testId: string, value: string) {
+  cy.get(`[data-testid="${testId}"]`).click();
+  cy.get(`[data-select-option][data-value="${value}"]`).click();
+  cy.get(`[data-testid="${testId}"]`).should('have.attr', 'data-value', value);
+}
