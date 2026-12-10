@@ -122,3 +122,7 @@ export function getCollectiveXWriteDb(overrides?: DatabaseClientOverrides): DbCl
 export function getOperatorXDb(overrides?: DatabaseClientOverrides): DbClient {
   return memoizedClient('DATABASE_OPERATORX_READONLY_URL', overrides);
 }
+
+export function getVideoGenXDb(overrides?: DatabaseClientOverrides): DbClient {
+  return memoizedClient('DATABASE_VIDEOGENX_READONLY_URL', overrides);
+}

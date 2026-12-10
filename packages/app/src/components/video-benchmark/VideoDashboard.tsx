@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, ChevronRight, Columns2, Table2, TrendingUp } from 'lucide-react';
+import { BarChart3, ChevronRight, Table2, TrendingUp } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   Activity,
@@ -47,7 +47,6 @@ import { RUN_CONTEXT_GRID, RunField } from '@/components/inference/ui/WorkflowIn
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { costPerGpuHour, hardwareLabel } from './hardware';
 import { compareDeployments, layoutLabel, runtimeKey } from './deployment';
-import { enginesView } from './engine-rows';
 import { engineLabel, engineSort } from './engines';
 import { modelLabel, modelLogo } from './models';
 import { useVideoPoints } from './use-video-points';
@@ -204,9 +203,6 @@ const STRINGS = {
     scaling: 'Scaling',
     scalingTitle: 'Multi-GPU Scaling',
     scalingBasis: 'one request, vs. each chip’s fewest measured GPUs',
-    engines: 'Engines',
-    enginesTitle: 'Engines Side by Side',
-    enginesBasis: 'same chip, GPU count and precision',
   },
   zh: {
     title: 'VideoGenX',
@@ -299,9 +295,6 @@ const STRINGS = {
     scaling: '扩展性',
     scalingTitle: '多 GPU 扩展性',
     scalingBasis: '单个请求，以各芯片实测的最少 GPU 数为基线',
-    engines: '引擎',
-    enginesTitle: '引擎并排对比',
-    enginesBasis: '相同芯片、GPU 数与精度',
   },
 };
 const subscribe = () => () => {};
@@ -312,7 +305,6 @@ const subscribe = () => () => {};
  */
 const VideoResultsTable = dynamic(() => import('./VideoResultsTable'));
 const VideoScalingTable = dynamic(() => import('./VideoScalingTable'));
-const VideoEnginesTable = dynamic(() => import('./VideoEnginesTable'));
 /**
  * A deployment's own page opens from a pinned point or a link to it; the Results page does not carry
  * it. Resting on a chart point starts the read, so the page is usually there by the time it opens.
@@ -387,7 +379,7 @@ export default function VideoDashboard({
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const [pickedView, setView] = useState<'chart' | 'table' | 'scaling' | 'engines'>('chart');
+  const [pickedView, setView] = useState<'chart' | 'table' | 'scaling'>('chart');
   // A view's code loads on its first pick; the view on screen stays until it lands.
   const [viewChanging, startViewChange] = useTransition();
   /** The legend row whose deployments a dialog lists. */
@@ -683,15 +675,8 @@ export default function VideoDashboard({
     [plotSeries, hidden],
   );
   const scaling = useMemo(() => scalingView(projection, state), [projection, state]);
-  const engineTable = useMemo(
-    () => enginesView(projection, state, points, namedPoints),
-    [projection, state, points, namedPoints],
-  );
   // Each is offered only while a shown chip has something to compare, so a view is never empty.
-  const view =
-    (pickedView === 'scaling' && scaling.length === 0) || (pickedView === 'engines' && !engineTable)
-      ? 'chart'
-      : pickedView;
+  const view = pickedView === 'scaling' && scaling.length === 0 ? 'chart' : pickedView;
   // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
   const drawnPoints = useMemo(
     () => drawnSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
@@ -1313,16 +1298,6 @@ export default function VideoDashboard({
                         },
                       ]
                     : []),
-                  ...(engineTable
-                    ? [
-                        {
-                          value: 'engines' as const,
-                          label: s.engines,
-                          icon: <Columns2 className="size-3.5" />,
-                          testId: 'results-engines-view-btn',
-                        },
-                      ]
-                    : []),
                 ]}
                 onValueChange={(next) => {
                   startViewChange(() => setView(next));
@@ -1352,18 +1327,7 @@ export default function VideoDashboard({
               {/* Already showing a view, so a transition to an unread table keeps it; only a
                   table first drawn outside a transition waits here, at the chart's height. */}
               <Suspense fallback={<VideoResultsChartSkeleton />}>
-                {view === 'engines' && engineTable ? (
-                  tableCard(
-                    s.enginesTitle,
-                    s.enginesBasis,
-                    <VideoEnginesTable
-                      engines={engineTable.engines}
-                      rows={engineTable.rows}
-                      basis={state.costBasis}
-                      colorFor={colorFor}
-                    />,
-                  )
-                ) : view === 'scaling' ? (
+                {view === 'scaling' ? (
                   tableCard(
                     s.scalingTitle,
                     s.scalingBasis,

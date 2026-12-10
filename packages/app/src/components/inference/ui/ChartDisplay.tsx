@@ -1,5 +1,6 @@
 'use client';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
+import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
@@ -143,6 +144,9 @@ import { PowerXTutorialCta } from '@/components/powerx/powerx-tutorial-cta';
 
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { OffloadHaloLegendKey } from '@/components/inference/ui/OffloadHaloLegendKey';
+import { UnplottedPowerNote } from '@/components/inference/ui/UnplottedPowerNote';
+import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
+import { unplottedModeledPower } from '@/components/inference/utils/power-chip-coverage';
 import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters';
 import { ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
@@ -154,6 +158,7 @@ import { OptionInfo } from '@/components/ui/option-info';
 import ChartControls from './ChartControls';
 import { CostTierSelector } from './CostTierSelector';
 import { TcoBasisCaption } from './TcoBasisCaption';
+import { MemoryBasisCaption } from './MemoryBasisCaption';
 import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import CustomPowers from './CustomPowers';
@@ -164,6 +169,10 @@ import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
 
 const chartViewSkeleton = () => <Skeleton className="h-[600px] w-full" />;
+
+/** The table's rows: all-in metrics keep the points the chart cannot draw. */
+const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
+  source.tableData ?? [...source.data, ...(source.clippedData ?? []).map((entry) => entry.point)];
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
   loading: chartViewSkeleton,
 });
@@ -381,6 +390,7 @@ export default function ChartDisplay({
     storedPowerRole,
     powerRoleSplit,
     tokenBasis,
+    memoryBasis,
     highContrast,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
@@ -651,9 +661,11 @@ export default function ChartDisplay({
       const drafterData = rawData.data.filter((point) =>
         rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework),
       );
+      const memoryPricedData =
+        memoryBasis === 'by-use' ? applyByUseMemoryCost(drafterData, tcoBasis) : drafterData;
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
-        ? applyTokenRevenuePricing(drafterData, tokenRevenuePricing)
-        : drafterData;
+        ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
+        : memoryPricedData;
       const capableData = pricedData.filter((point) => supportsPointTokenMetric(point, tokenType));
       const processed = processOverlayChartDataWithClipping(
         capableData,
@@ -733,6 +745,7 @@ export default function ChartDisplay({
     tokenRevenuePricing,
     tcoBasis,
     tokenBasis,
+    memoryBasis,
     chipBasis,
     compareGpuPair,
   ]);
@@ -908,6 +921,21 @@ export default function ChartDisplay({
     }),
     [selectedPrecisions, quickFilters, activeDates, visibleComparisonRows],
   );
+  const visibleTableRows = useCallback(
+    (
+      graph: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>,
+      overlay: OverlayData | null | undefined,
+      dateComparison: boolean,
+    ) =>
+      (dateComparison ? visibleDateComparisonRows : visibleComparisonRows)(
+        tableRows(graph),
+        overlay && { ...overlay, data: tableRows(overlay) },
+      ),
+    [visibleComparisonRows, visibleDateComparisonRows],
+  );
+  // The rows the table, CSV and power note list under the PowerX GPU role.
+  const roleRows = <T extends InferenceData>(rows: T[]) =>
+    powerXSurface ? powerRoleTableRows(rows, powerRole, selectedYAxisMetric) : rows;
 
   const isFirstLoad = loading && graphs.length === 0;
   const isRefetching = refreshing && graphs.length > 0;
@@ -1106,29 +1134,12 @@ export default function ChartDisplay({
         onExportCsv={async () => {
           const { inferenceChartToCsv } = await import('@/lib/export/csv-export-helpers');
           const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
-          const tableMode = getViewMode(graphIndex) === 'table';
-          const exportData = tableMode
-            ? (graph.tableData ?? [
-                ...graph.data,
-                ...(graph.clippedData ?? []).map((entry) => entry.point),
-              ])
-            : graph.data;
-          const exportOverlay =
-            tableMode && overlay
-              ? {
-                  ...overlay,
-                  data: overlay.tableData ?? [
-                    ...overlay.data,
-                    ...(overlay.clippedData ?? []).map((entry) => entry.point),
-                  ],
-                }
-              : overlay;
           const { officialRows: visibleData, overlayRows: visibleOverlayRowsForExport } =
-            isGpuComparison
-              ? visibleDateComparisonRows(exportData, exportOverlay)
-              : visibleComparisonRows(exportData, exportOverlay);
-          const roleRows = <T extends InferenceData>(rows: T[]) =>
-            powerXSurface ? powerRoleTableRows(rows, powerRole, selectedYAxisMetric) : rows;
+            getViewMode(graphIndex) === 'table'
+              ? visibleTableRows(graph, overlay, Boolean(isGpuComparison))
+              : isGpuComparison
+                ? visibleDateComparisonRows(graph.data, overlay)
+                : visibleComparisonRows(graph.data, overlay);
           const { headers, rows } = inferenceChartToCsv(
             roleRows(visibleData),
             graph.model,
@@ -1268,28 +1279,60 @@ export default function ChartDisplay({
                 point.framework !== undefined &&
                 getFrameworkLabel(point.framework).includes(ATOM_FOOTNOTE_MARKER),
             );
+            // Only a drawn scatter can leave points out; the Breakdown panels carry their own note.
+            const unplottedRows =
+              getViewMode(graphIndex) === 'chart' && !powerXBreakdownOnly
+                ? visibleTableRows(graph, footerOverlay, Boolean(isGpuComparison))
+                : null;
+            const unplottedPower =
+              unplottedRows &&
+              unplottedModeledPower(
+                roleRows(unplottedRows.officialRows),
+                roleRows(unplottedRows.overlayRows),
+                selectedYAxisMetric,
+                // GPU and date comparisons draw no compare lines (`GPUGraph` gets base points only).
+                isGpuComparison ? 'none' : powerCompare,
+                (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
+              );
             const footerNotices =
-              residentSequenceLengths && !minimalChrome && !powerXSurface ? (
-                <p
-                  className="text-3xs leading-tight text-muted-foreground/70"
-                  data-testid="resident-sequence-lengths"
-                >
-                  {t.completedSequenceLengths(
-                    residentSequenceLengths.isl.n.toLocaleString(
-                      locale === 'zh' ? 'zh-CN' : 'en-US',
-                    ),
-                  )}{' '}
-                  · ISL p50 {formatTokenLength(residentSequenceLengths.isl.p50)} · p75{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p75)} · p90{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p90)} · p95{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p95)} · p99{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p99)} | OSL p50{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p50)} · p75{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p75)} · p90{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p90)} · p95{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p95)} · p99{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p99)}
-                </p>
+              (residentSequenceLengths && !minimalChrome && !powerXSurface) || unplottedPower ? (
+                <>
+                  {unplottedPower && (
+                    <UnplottedPowerNote
+                      summary={unplottedPower}
+                      labelStyle={powerXSurface ? 'count' : 'basis'}
+                      // The table shows the status column only for an all-in metric, and an
+                      // embed hides the Chart/Table toggle that leads back.
+                      onShowTable={
+                        unplottedPower.missing === 'points' && !minimalChrome
+                          ? () => handleViewModeChange(graphIndex, 'table')
+                          : undefined
+                      }
+                    />
+                  )}
+                  {residentSequenceLengths && !minimalChrome && !powerXSurface && (
+                    <p
+                      className="text-3xs leading-tight text-muted-foreground/70"
+                      data-testid="resident-sequence-lengths"
+                    >
+                      {t.completedSequenceLengths(
+                        residentSequenceLengths.isl.n.toLocaleString(
+                          locale === 'zh' ? 'zh-CN' : 'en-US',
+                        ),
+                      )}{' '}
+                      · ISL p50 {formatTokenLength(residentSequenceLengths.isl.p50)} · p75{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p75)} · p90{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p90)} · p95{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p95)} · p99{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p99)} | OSL p50{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p50)} · p75{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p75)} · p90{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p90)} · p95{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p95)} · p99{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p99)}
+                    </p>
+                  )}
+                </>
               ) : undefined;
             const costAssumptions = minimalChrome
               ? null
@@ -1479,12 +1522,15 @@ export default function ChartDisplay({
                               embedded || minimalChrome ? undefined : <CostTierSelector footer />
                             }
                             tcoBasis={
-                              <TcoBasisCaption
-                                hardwareKeys={captionHwKeys}
-                                source="inference"
-                                interactive={!embedded && !minimalChrome}
-                                footer
-                              />
+                              <>
+                                <TcoBasisCaption
+                                  hardwareKeys={captionHwKeys}
+                                  source="inference"
+                                  interactive={!embedded && !minimalChrome}
+                                  footer
+                                />
+                                <MemoryBasisCaption interactive={!embedded && !minimalChrome} />
+                              </>
                             }
                             chipBasis={
                               !minimalChrome && CHIP_BASIS_METRICS.has(selectedYAxisMetric) ? (
@@ -1621,36 +1667,16 @@ export default function ChartDisplay({
                       );
 
                       if (getViewMode(graphIndex) === 'table') {
-                        const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
-                        const tableOfficialData = graph.tableData ?? [
-                          ...graph.data,
-                          ...(graph.clippedData ?? []).map((entry) => entry.point),
-                        ];
-                        const tableOverlay = overlay
-                          ? {
-                              ...overlay,
-                              data: overlay.tableData ?? [
-                                ...overlay.data,
-                                ...(overlay.clippedData ?? []).map((entry) => entry.point),
-                              ],
-                            }
-                          : overlay;
-                        const { officialRows, overlayRows } = isGpuComparison
-                          ? visibleDateComparisonRows(tableOfficialData, tableOverlay)
-                          : visibleComparisonRows(tableOfficialData, tableOverlay);
+                        const { officialRows, overlayRows } = visibleTableRows(
+                          graph,
+                          overlayDataByChartType[graph.chartDefinition.chartType],
+                          Boolean(isGpuComparison),
+                        );
                         return (
                           <>
                             {chartCaption}
                             <InferenceTable
-                              data={
-                                powerXSurface
-                                  ? powerRoleTableRows(
-                                      [...officialRows, ...overlayRows],
-                                      powerRole,
-                                      selectedYAxisMetric,
-                                    )
-                                  : [...officialRows, ...overlayRows]
-                              }
+                              data={roleRows([...officialRows, ...overlayRows])}
                               chartDefinition={graph.chartDefinition}
                               selectedYAxisMetric={selectedYAxisMetric}
                               role={powerRole}

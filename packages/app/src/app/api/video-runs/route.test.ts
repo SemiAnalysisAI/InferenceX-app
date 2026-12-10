@@ -7,6 +7,10 @@ import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 
 mock.module('next/cache', () => fakeNextCache);
 mock.module('@semianalysisai/inferencex-db/connection', () => ({ FIXTURES_MODE: false }));
+mock.module('@/lib/video/video-db-read', () => ({
+  databaseVideoHistory: vi.fn(),
+  databasePublishedArtifact: vi.fn(),
+}));
 // video-replay links the local replay readers eagerly, so the real module supplies them. They run
 // only when a local replay manifest is configured, which no test does.
 const actualQuality = { ...(await import('@/lib/video/video-quality')) };
@@ -54,6 +58,9 @@ const {
   storeVideoArtifact,
   videoStorageEnabled,
 } = await import('@/lib/video/video-storage');
+
+const { databasePublishedArtifact, databaseVideoHistory } =
+  await import('@/lib/video/video-db-read');
 
 const fetchMock = vi.fn<typeof fetch>();
 stubGlobal('fetch', fetchMock);
@@ -293,6 +300,19 @@ describe('H3 published results in development', () => {
     expect(options?.headers).toBeUndefined();
     expect(options?.signal).toBeInstanceOf(AbortSignal);
     expect(storeVideoArtifact).not.toHaveBeenCalled();
+  });
+
+  it('reads the VideoGenX database instead of production when VIDEOGENX_SOURCE is database', async () => {
+    stubEnv('NODE_ENV', 'development');
+    stubEnv('VIDEOGENX_SOURCE', 'database');
+    const history = { schemaVersion: 1 as const, entries: [], nextPage: null };
+    mocked(databaseVideoHistory).mockResolvedValue({ page: history, complete: true });
+    mocked(databasePublishedArtifact).mockResolvedValue(saved as never);
+    const read = await GET(request('?format=history'));
+    expect(await read.json()).toEqual(history);
+    const result = await GET(request('?run=10&artifact=20&format=published'));
+    expect(await result.json()).toEqual(saved);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([
