@@ -18,6 +18,16 @@ const launch = (gpus: string | null, nodes: string | null, command = 'serve') =>
   },
 });
 
+const hicacheArgs = (on: boolean) =>
+  payload({
+    engine: {
+      engine_args: {
+        source: 'sglang-server-args',
+        args: { enable_hierarchical_cache: on, hicache_ratio: 2, hicache_size: 0 },
+      },
+    },
+  });
+
 describe('hardwareRequirements', () => {
   it("prefers the launch record's GPU and node counts and flags a contradicting stored row", () => {
     const req = hardwareRequirements(
@@ -52,5 +62,10 @@ describe('hardwareRequirements', () => {
       'hicache-storage-backend file',
       'max-local-cpu-size 40',
     ]);
+  });
+
+  it('ignores HiCache defaults unless hierarchical cache is on', () => {
+    expect(hardwareRequirements(hicacheArgs(false), 8).offloadSettings).toEqual([]);
+    expect(hardwareRequirements(hicacheArgs(true), 8).offloadSettings).toEqual(['hicache-ratio 2']);
   });
 });

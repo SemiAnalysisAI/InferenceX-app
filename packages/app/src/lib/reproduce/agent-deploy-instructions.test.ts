@@ -163,6 +163,28 @@ describe('buildAgentDeployInstructions', () => {
     expect(build(officialPoint)).not.toContain('synthetic speculative-decoding acceptance');
   });
 
+  it('points step 2 and step 4 at what the point actually recorded', () => {
+    expect(build(officialPoint)).toContain('2. Deploy with the recorded image and launch command.');
+    const engine = build(
+      officialPoint,
+      withLogs({
+        launch: null,
+        launch_file: null,
+        engine_file: 'server.log',
+        engine: { engine_args: { source: 'vllm-non-default-args', args: {} } },
+      }),
+    );
+    expect(engine).toContain(
+      '2. Build the launch command from the recorded engine startup arguments',
+    );
+    expect(engine).toContain("run the benchmark workload (the run's logs show the client command)");
+    const none = build(officialPoint, withLogs({ launch: null, launch_file: null }));
+    expect(none).toContain('config entry and launch script that Launch Command points to');
+    const overlay = build({ ...officialPoint, id: -1 } as InferenceData, null);
+    expect(overlay).toContain('no launch command was stored');
+    expect(overlay).not.toContain('recorded image and launch command');
+  });
+
   it('lists lock files and large dumps instead of inlining them', () => {
     const output = build(
       officialPoint,

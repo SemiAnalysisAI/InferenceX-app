@@ -288,6 +288,18 @@ export function buildAgentDeployInstructions({
   const behindFrontend =
     Boolean(point.disagg) ||
     (payload?.logs?.launch?.steps ?? []).some((step) => step.kind === 'frontend');
+  const launchKind = payload
+    ? buildLaunchCommand(payload.logs, config.image ?? point.image ?? null).kind
+    : 'unavailable';
+  // Point step 2 at what this point actually recorded.
+  const deployFrom =
+    launchKind === 'recorded'
+      ? 'Deploy with the recorded image and launch command.'
+      : launchKind === 'engine-args'
+        ? 'Build the launch command from the recorded engine startup arguments and deploy it with the image under Runtime & Provenance.'
+        : persistedId === null
+          ? 'Build the deployment from the stored configuration and the run linked above; no launch command was stored.'
+          : 'Build the deployment from the config entry and launch script that Launch Command points to; no launch command was recorded.';
   const sections = [
     [
       '# Deploy InferenceX Benchmark Configuration',
@@ -308,9 +320,9 @@ export function buildAgentDeployInstructions({
       '## Instructions',
       [
         `1. Compare the target environment (GPU SKU and count, nodes, host memory, driver, available tooling such as Slurm/pyxis or Docker) with Hardware Requirements and Runtime & Provenance. Do not assume the original cluster's hostnames, IPs, ports, paths, GPU indices, or accounts. If the GPU SKU or count differs, say so before deploying: precision support, memory-sized settings, and parallelism may not carry over.`,
-        `2. Deploy with the recorded image and launch command, adapting only hosts, ports, paths, and the scheduler or container wrapper; keep parallelism, precision, speculative decoding, KV offloading, and serving flags identical.${synthetic ? ' Switch synthetic acceptance to real verification as the warning above describes.' : ''}`,
+        `2. ${deployFrom} Adapt only hosts, ports, paths, and the scheduler or container wrapper; keep parallelism, precision, speculative decoding, KV offloading, and serving flags identical.${synthetic ? ' Switch synthetic acceptance to real verification as the warning above describes.' : ''}`,
         `3. Wait for \`GET /health\`, then send one chat completion and check the answer is correct${behindFrontend ? ", sending it to the frontend or router (often port 8000; the job log prints it), not to a worker's own port" : ''}.`,
-        '4. Only to reproduce the benchmark numbers: run the recorded benchmark client at the concurrency above.',
+        `4. Only to reproduce the benchmark numbers: ${payload?.logs?.benchmark_command ? 'run the recorded benchmark client' : "run the benchmark workload (the run's logs show the client command)"} at the concurrency above.`,
       ].join('\n'),
     ],
   ];
