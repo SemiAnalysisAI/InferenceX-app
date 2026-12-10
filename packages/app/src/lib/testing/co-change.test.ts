@@ -75,6 +75,14 @@ describe('checkCoChanges', () => {
     expect(changedSymbols(path, before, mirrored)).toEqual(['PROPORTIONAL_TO_THROUGHPUT']);
     // A constant the mirrored function reads changes the function too.
     expect(changedSymbols(path, before, helper)).toEqual(['SLOPE_SCALE', 'monotoneSlopes']);
+    // So does a constant bound by destructuring.
+    const destructured = before.replace(
+      'const SLOPE_SCALE = 2;',
+      'const [, { SLOPE_SCALE }] = [0, { SLOPE_SCALE: 2 }];',
+    );
+    expect(
+      changedSymbols(path, destructured, destructured.replace('SLOPE_SCALE: 2', 'SLOPE_SCALE: 3')),
+    ).toEqual(['SLOPE_SCALE', 'monotoneSlopes']);
 
     expect(checkCoChanges([modified(path, ['getCostField'])], [])).toEqual([]);
     expect(checkCoChanges([modified(path, ['monotoneSlopes'])], [])).toHaveLength(1);

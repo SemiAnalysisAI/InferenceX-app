@@ -137,6 +137,14 @@ interface Declaration {
   mentions: ReadonlySet<string>;
 }
 
+/** The identifiers a declaration binds: one, or every leaf of a destructuring pattern. */
+function boundIdentifiers(name: ts.BindingName): ts.Identifier[] {
+  if (ts.isIdentifier(name)) return [name];
+  return name.elements.flatMap((element) =>
+    ts.isOmittedExpression(element) ? [] : boundIdentifiers(element.name),
+  );
+}
+
 /** Maps each top-level value declaration to its code; types are left out, they change no number. */
 export function topLevelDeclarations(fileName: string, source: string): Map<string, Declaration> {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
@@ -144,7 +152,9 @@ export function topLevelDeclarations(fileName: string, source: string): Map<stri
   for (const statement of file.statements) {
     if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) continue;
     const names = ts.isVariableStatement(statement)
-      ? statement.declarationList.declarations.map((declaration) => declaration.name)
+      ? statement.declarationList.declarations.flatMap((declaration) =>
+          boundIdentifiers(declaration.name),
+        )
       : [(statement as ts.DeclarationStatement).name];
     const tokens: string[] = [];
     const mentions = new Set<string>();
