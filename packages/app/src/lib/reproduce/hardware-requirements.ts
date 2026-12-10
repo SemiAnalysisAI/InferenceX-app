@@ -32,7 +32,7 @@ function positive(value: unknown, fallback: number): number {
 
 /**
  * GPUs a single engine's printed args occupy. vLLM prints only non-default args, so a missing
- * size is 1; SGLang prints every arg.
+ * size is 1; SGLang prints every arg, and its `dp_size` adds GPUs only without DP attention.
  */
 function engineGpus(payload: ReproducePayload | null): number | null {
   const args = engineArgs(payload);
@@ -46,7 +46,9 @@ function engineGpus(payload: ReproducePayload | null): number | null {
     );
   }
   if (typeof args.tp_size !== 'number') return null;
-  return positive(args.tp_size, 1) * positive(args.pp_size, 1);
+  // SGLang's DP attention splits the TP group; plain data parallelism adds replicas.
+  const replicas = args.enable_dp_attention === true ? 1 : positive(args.dp_size, 1);
+  return positive(args.tp_size, 1) * positive(args.pp_size, 1) * replicas;
 }
 
 /** Every recorded launch command, env, saved config file, and engine arg, for flag lookups. */

@@ -119,6 +119,37 @@ describe('ReproduceDrawer', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('starts the clipboard write before the template loads, as Safari requires', async () => {
+    let written: Promise<Blob> | null = null;
+    const write = mock((items: { blob: Promise<Blob> }[]) => {
+      written = items[0]!.blob;
+      return Promise.resolve();
+    });
+    class FakeClipboardItem {
+      blob: Promise<Blob>;
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.blob = data['text/plain']!;
+      }
+    }
+    const previous = (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
+    (globalThis as { ClipboardItem?: unknown }).ClipboardItem = FakeClipboardItem;
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ReproduceDrawer point={{ ...point, id: -1 }} source="gpu_graph" onClose={() => {}} />
+        </QueryClientProvider>,
+      );
+      click(get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]'));
+      // The write happens synchronously in the click, with the text still pending.
+      expect(write).toHaveBeenCalledTimes(1);
+      const blob = await written!;
+      expect(await blob.text()).toContain('unofficial run overlay');
+    } finally {
+      (globalThis as { ClipboardItem?: unknown }).ClipboardItem = previous;
+    }
+  });
+
   it('copies from the point alone when the reproduce record fails to load, and announces a failed copy', async () => {
     const writeText = mock((_text: string) =>
       Promise.reject(new DOMException('denied', 'NotAllowedError')),

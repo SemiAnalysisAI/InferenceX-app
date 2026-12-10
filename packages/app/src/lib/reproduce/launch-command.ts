@@ -12,6 +12,8 @@ export type LaunchCommand =
       command: string | null;
       /** How many printed arguments the rebuilt command leaves out. */
       omitted: number;
+      /** Per-node flags (`--dist-init-addr`, `--node-rank`, `--host`) left for each host to set. */
+      nodeArgs: string[];
     }
   | { kind: 'unavailable'; reason: 'no-logs' | 'not-recorded' };
 
@@ -98,6 +100,7 @@ function tokenHunks(a: string[], b: string[]): { from: string[]; to: string[] }[
 /** A repeated process prints as a diff when it has at most this many small changed spans. */
 const MAX_DIFF_HUNKS = 12;
 const MAX_HUNK_TOKENS = 4;
+const MAX_DIFF_CELLS = 1_000_000;
 
 function processTokens(step: LaunchStep, shared: Set<string>): string[] {
   return [
@@ -112,7 +115,11 @@ function processTokens(step: LaunchStep, shared: Set<string>): string[] {
  */
 function repeatLines(step: LaunchStep, first: LaunchStep, shared: Set<string>): string[] | null {
   if (!step.command || !first.command) return null;
-  const hunks = tokenHunks(processTokens(first, shared), processTokens(step, shared));
+  const a = processTokens(first, shared);
+  const b = processTokens(step, shared);
+  // The diff table is a.length × b.length; past this, print the process in full.
+  if (a.length * b.length > MAX_DIFF_CELLS) return null;
+  const hunks = tokenHunks(a, b);
   const small = hunks.every(
     (hunk) => hunk.from.length <= MAX_HUNK_TOKENS && hunk.to.length <= MAX_HUNK_TOKENS,
   );
@@ -183,7 +190,17 @@ const SGLANG_KEY_ARGS = new Set([
   'disaggregation_mode',
   'disaggregation_transfer_backend',
   'enable_mixed_chunk',
+  'stream_interval',
+  'enable_two_batch_overlap',
+  'enable_single_batch_overlap',
+  'load_balance_method',
+  'cuda_graph_bs',
+  'enable_nccl_nvls',
+  'enable_symm_mem',
 ]);
+
+/** Per-node settings the rebuilt command cannot carry over: each host sets its own. */
+const SGLANG_NODE_ARGS = ['dist_init_addr', 'node_rank', 'host'];
 
 function shellQuote(value: string): string {
   return /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", String.raw`'\''`)}'`;
@@ -193,6 +210,8 @@ function shellQuote(value: string): string {
 export function sglangLaunchCommand(args: Record<string, unknown>): {
   command: string;
   omitted: number;
+  /** Per-node flags the run set and the rebuilt command leaves for each host to fill in. */
+  nodeArgs: string[];
 } {
   const flags: string[] = [];
   const inactive = (key: string) =>
@@ -218,6 +237,9 @@ export function sglangLaunchCommand(args: Record<string, unknown>): {
   return {
     command: ['python3 -m sglang.launch_server', ...flags].join(' \\\n  '),
     omitted: Object.keys(args).length - flags.length,
+    nodeArgs: SGLANG_NODE_ARGS.filter(
+      (key) => args[key] !== null && args[key] !== undefined && args[key] !== '',
+    ).map((key) => `--${key.replaceAll('_', '-')}`),
   };
 }
 
@@ -232,6 +254,8 @@ export function sglangLaunchCommand(args: Record<string, unknown>): {
 export function buildLaunchCommand(
   logs: ReproduceLogs | null,
   image: string | null = null,
+  /** Print repeated same-role processes as diffs; the copyable script keeps them whole. */
+  { collapseRepeats = false }: { collapseRepeats?: boolean } = {},
 ): LaunchCommand {
   if (!logs) return { kind: 'unavailable', reason: 'no-logs' };
   if (logs.launch && logs.launch_file) {
@@ -255,7 +279,7 @@ export function buildLaunchCommand(
     const blocks = launch.steps.map((step) => {
       const key = `${step.kind}:${step.role}`;
       const first = firstOfRole.get(key);
-      const repeat = first ? repeatLines(step, first, shared) : null;
+      const repeat = collapseRepeats && first ? repeatLines(step, first, shared) : null;
       if (!first) firstOfRole.set(key, step);
       return [stepHeading(step), ...(repeat ?? stepLines(step, shared))].join('\n');
     });
@@ -280,6 +304,7 @@ export function buildLaunchCommand(
       text: JSON.stringify(args.args, null, 2),
       command: rebuilt?.command ?? null,
       omitted: rebuilt?.omitted ?? 0,
+      nodeArgs: rebuilt?.nodeArgs ?? [],
     };
   }
   return { kind: 'unavailable', reason: 'not-recorded' };

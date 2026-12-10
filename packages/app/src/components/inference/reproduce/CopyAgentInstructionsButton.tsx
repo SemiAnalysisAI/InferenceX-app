@@ -39,6 +39,19 @@ interface CopyAgentInstructionsButtonProps {
  * Persisted points wait for the drawer's reproduce record so the prompt carries the recorded
  * launch, routes, and sources; overlays have none and copy from the point alone.
  */
+/**
+ * Safari allows a clipboard write only while the click's user activation lasts, so the write must
+ * start before the lazily loaded template resolves: `ClipboardItem` accepts the pending text.
+ */
+async function writeClipboard(text: Promise<string>): Promise<void> {
+  if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+    const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+    return;
+  }
+  await navigator.clipboard.writeText(await text);
+}
+
 export function CopyAgentInstructionsButton({
   point,
   payload,
@@ -60,15 +73,15 @@ export function CopyAgentInstructionsButton({
   const copy = async () => {
     try {
       // The template is only needed on copy, so keep it out of the chart's first-load JS.
-      const { buildAgentDeployInstructions } =
-        await import('@/lib/reproduce/agent-deploy-instructions');
-      await navigator.clipboard.writeText(
-        buildAgentDeployInstructions({
-          point,
-          payload: payload ?? null,
-          origin: window.location.origin,
-        }),
+      const text = import('@/lib/reproduce/agent-deploy-instructions').then(
+        ({ buildAgentDeployInstructions }) =>
+          buildAgentDeployInstructions({
+            point,
+            payload: payload ?? null,
+            origin: window.location.origin,
+          }),
       );
+      await writeClipboard(text);
       setStatus('copied');
       track('inference_agent_deploy_instructions_copied', {
         source,

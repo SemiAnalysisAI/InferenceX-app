@@ -263,6 +263,7 @@ describe('toRealVerification', () => {
     const command = `vllm serve /model --speculative-config '{"method":"mtp","rejection_sample_method":"block"}'`;
     expect(toRealVerification(command, null)).toEqual({
       words: splitShellWords(command),
+      engineWords: splitShellWords(command),
       env: [],
       notes: [],
     });
@@ -274,7 +275,6 @@ describe('buildSrtSlurmDeployment', () => {
     expect(buildSrtSlurmDeployment(payload({}))).toEqual({
       commit: '615ee422fa65',
       recipe: 'minimaxm31flash-fp4-b300-vllm-agentic_tp2_1',
-      recipeBaseName: 'minimaxm31flash-fp4-b300-vllm-agentic',
       srtctlVersion: '0.0.0.post1+unknown.gae3d6877c',
     });
   });
@@ -385,5 +385,39 @@ describe('vendor-specific single-host deployment', () => {
       ),
     ).toBe('Qwen/Qwen3.5-397B');
     expect(servedModelNameOf(payload({ steps, configText: '' }))).toBeNull();
+  });
+});
+
+describe('wrapped commands and other accelerators', () => {
+  it('converts the engine command inside bash -lc', () => {
+    const command = `bash -lc 'cd /w && vllm serve /model --port 9001 --device-ids 0,1 --speculative-config "{\\"method\\":\\"mtp\\",\\"rejection_sample_method\\":\\"synthetic\\"}"'`;
+    const result = toRealVerification(command, null);
+    expect(result.words.slice(0, 2)).toEqual(['bash', '-lc']);
+    expect(result.words[2]).toContain('&& vllm serve /model --port 9001');
+    expect(result.words[2]).not.toContain('--device-ids');
+    expect(result.words[2]).toContain('block');
+    expect(result.engineWords).toContain('9001');
+  });
+
+  it('treats TPUs as neither NVIDIA nor AMD', () => {
+    expect(gpuVendor('tpuv7', null)).toBe('other');
+    expect(gpuVendor('mi355x', null)).toBe('amd');
+    expect(gpuVendor('b200', null)).toBe('nvidia');
+  });
+
+  it('detects synthetic acceptance in structured vLLM startup arguments', () => {
+    const p = {
+      logs: {
+        launch: null,
+        config_files: [],
+        engine: {
+          engine_args: {
+            source: 'vllm-non-default-args',
+            args: { speculative_config: { method: 'mtp', rejection_sample_method: 'synthetic' } },
+          },
+        },
+      },
+    } as unknown as ReproducePayload;
+    expect(detectSyntheticAcceptance(p)).not.toBeNull();
   });
 });

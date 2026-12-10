@@ -1,5 +1,7 @@
 import type { LaunchStep } from '@semianalysisai/inferencex-db/lib/launch-record';
 
+import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+
 import { isRunnerLocalImage } from './launch-command';
 import type { ReproducePayload } from './reproduce-payload';
 
@@ -41,9 +43,21 @@ export interface SyntheticAcceptance {
 function launchText(payload: ReproducePayload | null): string {
   const steps = payload?.logs?.launch?.steps ?? [];
   const files = payload?.logs?.config_files ?? [];
+  const args = payload?.logs?.engine?.engine_args?.args;
+  // Structured startup args nest the speculative config as a string or an object.
+  const argText =
+    args && typeof args === 'object'
+      ? [
+          JSON.stringify(args),
+          ...Object.values(args as Record<string, unknown>).map((value) =>
+            typeof value === 'string' ? value : JSON.stringify(value ?? null),
+          ),
+        ]
+      : [];
   return [
     ...steps.map((step) => `${step.env ?? ''} ${step.command}`),
     ...files.map((file) => file.text),
+    ...argText,
   ].join('\n');
 }
 
@@ -68,13 +82,30 @@ export function detectSyntheticAcceptance(
   return { length };
 }
 
-/** Split a recorded command line into shell words, keeping single-quoted JSON intact. */
+/** Split a recorded command line into shell words, keeping quoted JSON intact and honoring backslash escapes. */
 export function splitShellWords(command: string): string[] {
   const words: string[] = [];
   let current = '';
   let quote: "'" | '"' | null = null;
   let started = false;
+  let escaped = false;
   for (const char of command) {
+    if (escaped && char === '\n' && quote !== '"') {
+      escaped = false; // a line continuation joins the lines
+      continue;
+    }
+    if (escaped) {
+      // Inside double quotes a backslash escapes only `"`, `\`, `$`, and a backtick.
+      if (quote === '"' && !'"\\$`'.includes(char)) current += '\\';
+      current += char;
+      escaped = false;
+      started = true;
+      continue;
+    }
+    if (char === '\\' && quote !== "'") {
+      escaped = true;
+      continue;
+    }
     if (quote) {
       if (char === quote) quote = null;
       else current += char;
@@ -98,8 +129,21 @@ export function splitShellWords(command: string): string[] {
   return words;
 }
 
-function shellQuote(word: string): string {
+export function shellQuote(word: string): string {
   return /^[\w@%+=:,./-]+$/u.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+/** Shell operators a wrapped `bash -c` script uses between commands; they stay unquoted. */
+const SHELL_OPERATORS = new Set(['&&', '||', ';', '|']);
+
+/**
+ * `bash -lc '<script>'` (or `sh -c`): the index of the script word, so its inner engine command
+ * can be converted too. Null when the command is not wrapped.
+ */
+function wrappedScriptIndex(words: string[]): number | null {
+  if (!/(?:^|\/)(?:ba)?sh$/u.test(words[0] ?? '')) return null;
+  const flag = words.findIndex((word, i) => i > 0 && /^-[a-z]*c[a-z]*$/u.test(word));
+  return flag !== -1 && flag + 1 < words.length ? flag + 1 : null;
 }
 
 /** vLLM: evals swap the synthetic sampler for block verification and drop the fixed length. */
@@ -124,7 +168,10 @@ function realSpecConfig(value: string): string {
 const KIMI_PARSER_FLAGS = ['--enable-auto-tool-choice', '--tool-call-parser', '--reasoning-parser'];
 
 export interface RealVerification {
+  /** The converted command, wrapper included, as shell words. */
   words: string[];
+  /** The engine's own words (inside a `bash -c` wrapper when there is one), for flag lookups. */
+  engineWords: string[];
   env: string[];
   /** Settings the synthetic run overrode that the recorded command cannot restore. */
   notes: string[];
@@ -143,7 +190,9 @@ function splitFlag(word: string): [string, string | undefined] {
  * (`build_overrides` with `EVAL_ONLY=true`).
  */
 export function toRealVerification(command: string, env: string | null): RealVerification {
-  const words = splitShellWords(command);
+  const outer = splitShellWords(command);
+  const scriptIndex = wrappedScriptIndex(outer);
+  const words = scriptIndex === null ? outer : splitShellWords(outer[scriptIndex]);
   const cleaned: string[] = [];
   const notes: string[] = [];
   const syntheticTokenSpeed = words.some(
@@ -206,7 +255,15 @@ export function toRealVerification(command: string, env: string | null): RealVer
       const name = assignment.split('=')[0];
       return !ORCHESTRATION_ENV.test(name) && !SYNTHETIC_ENV.test(name);
     });
-  return { words: cleaned, env: keptEnv, notes };
+  const wrapped =
+    scriptIndex === null
+      ? cleaned
+      : [
+          ...outer.slice(0, scriptIndex),
+          cleaned.map((word) => (SHELL_OPERATORS.has(word) ? word : shellQuote(word))).join(' '),
+          ...outer.slice(scriptIndex + 1),
+        ];
+  return { words: wrapped, engineWords: cleaned, env: keptEnv, notes };
 }
 
 function flagValue(words: string[], flag: string): string | null {
@@ -283,11 +340,21 @@ export interface SingleHostDeployment {
   notes: string[];
 }
 
-export type GpuVendor = 'nvidia' | 'amd';
+export type GpuVendor = 'nvidia' | 'amd' | 'other';
 
-/** AMD Instinct (`mi300x`, `mi355x`, …) or a ROCm image; NVIDIA otherwise. */
+/**
+ * The accelerator vendor from the hardware registry, else the hardware key (`mi355x`) or a ROCm
+ * image. TPUs, Trainium, and other accelerators are `other`: no Docker GPU route applies to them.
+ */
 export function gpuVendor(hardware: string | null | undefined, image: string | null): GpuVendor {
-  return /^mi\d/iu.test(hardware ?? '') || /rocm/iu.test(image ?? '') ? 'amd' : 'nvidia';
+  const base = (hardware ?? '').toLowerCase().split(/[-_]/u)[0] ?? '';
+  const registered = HW_REGISTRY[base]?.vendor ?? HW_REGISTRY[hardware ?? '']?.vendor;
+  if (registered === 'NVIDIA') return 'nvidia';
+  if (registered === 'AMD') return 'amd';
+  if (registered) return 'other';
+  if (/^mi\d/iu.test(base) || /rocm/iu.test(image ?? '')) return 'amd';
+  if (/^(?:tpu|trn|inf\d|gaudi|ascend)/iu.test(base)) return 'other';
+  return 'nvidia';
 }
 
 /** The served model name a recorded launch or saved config sets, when it does. */
@@ -329,16 +396,17 @@ export function buildSingleHostDeployment(
   const rawImage = savedContainer(payload) ?? fallbackImage ?? recorded;
   if (!rawImage) return null;
   const image = dockerImageReference(rawImage);
+  const vendor = gpuVendor(hardware, image);
+  if (vendor === 'other') return null;
 
-  const { words, env, notes } = toRealVerification(worker.command, worker.env);
-  const port = flagValue(words, '--port') ?? '8000';
-  const servedModelName = flagValue(words, '--served-model-name');
-  const modelMount = modelPathOf(words);
+  const { words, engineWords, env, notes } = toRealVerification(worker.command, worker.env);
+  const port = flagValue(engineWords, '--port') ?? '8000';
+  const servedModelName = flagValue(engineWords, '--served-model-name');
+  const modelMount = modelPathOf(engineWords);
   const offloadBytes = /"cpu_bytes_to_use"\s*:\s*(?<bytes>\d+)/u.exec(worker.command)?.groups
     ?.bytes;
   const hostOffloadGb = offloadBytes ? Math.round(Number(offloadBytes) / 1e9) : null;
 
-  const vendor = gpuVendor(hardware, image);
   const indices =
     gpuCount && gpuCount > 0 ? Array.from({ length: gpuCount }, (_, i) => i).join(',') : null;
   // ROCm containers get the GPUs through /dev/kfd and /dev/dri, not the NVIDIA runtime.
@@ -357,7 +425,7 @@ export function buildSingleHostDeployment(
     ...(modelMount ? [`  -v /path/to/local/weights:${modelMount} \\`] : []),
     '  -v ~/.cache:/root/.cache \\',
     ...env.map((assignment) => `  -e ${shellQuote(assignment)} \\`),
-    `  --entrypoint '' ${image} \\`,
+    `  --entrypoint '' ${shellQuote(image)} \\`,
     `  ${words.map(shellQuote).join(' ')}`,
   ];
   return {
@@ -377,7 +445,6 @@ export function buildSingleHostDeployment(
 export interface SrtSlurmDeployment {
   commit: string;
   recipe: string;
-  recipeBaseName: string;
   srtctlVersion: string | null;
 }
 
@@ -391,8 +458,6 @@ export function buildSrtSlurmDeployment(
   return {
     commit,
     recipe: launch.recipe,
-    // Override variants are named `<base>_<variant>`; base recipe names use dashes only.
-    recipeBaseName: launch.recipe.split('_')[0],
     srtctlVersion: launch.srtctl_version,
   };
 }

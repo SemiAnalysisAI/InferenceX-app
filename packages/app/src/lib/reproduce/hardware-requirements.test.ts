@@ -47,6 +47,17 @@ describe('hardwareRequirements', () => {
       ),
     ).toMatchObject({ gpus: 28, storedGpus: null, nodes: 8, gpusPerNode: 4 });
     expect(hardwareRequirements(payload(sglang({ tp_size: 8 })), 48, true).gpus).toBe(48);
+    // Plain data parallelism adds replicas; DP attention splits the TP group instead.
+    expect(hardwareRequirements(payload(sglang({ tp_size: 4, dp_size: 2 })), 8, false).gpus).toBe(
+      8,
+    );
+    expect(
+      hardwareRequirements(
+        payload(sglang({ tp_size: 8, dp_size: 8, enable_dp_attention: true })),
+        8,
+        false,
+      ).storedGpus,
+    ).toBeNull();
   });
 
   it('sizes HiCache by the ranks that ran, and ignores HiCache defaults while it is off', () => {

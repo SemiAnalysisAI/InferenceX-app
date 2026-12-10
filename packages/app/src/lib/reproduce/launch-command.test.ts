@@ -127,6 +127,7 @@ describe('buildLaunchCommand', () => {
       text: '{\n  "tensor_parallel_size": 8\n}',
       command: null,
       omitted: 0,
+      nodeArgs: [],
     });
   });
 
@@ -153,6 +154,8 @@ describe('buildLaunchCommand', () => {
           steps: [decodeWorker(0, 'n1', 20000, 0), decodeWorker(0, 'n2', 20050, 4)],
         },
       }),
+      null,
+      { collapseRepeats: true },
     );
     expect(command.kind === 'recorded' && command.script).toBe(
       [
@@ -161,6 +164,38 @@ describe('buildLaunchCommand', () => {
         '# decode worker 0 on n2\n# same environment and command as decode worker 0 on n1, except:\n#   VLLM_PORT=20050  in place of  VLLM_PORT=20000\n#   4  in place of  0',
       ].join('\n\n'),
     );
+  });
+
+  it('keeps every process whole in the copyable script by default', () => {
+    const command = buildLaunchCommand(
+      logs({
+        launch_file: 'sweep_1.log',
+        launch: {
+          container: null,
+          srtctl_version: null,
+          recipe: null,
+          resources: { nodes: null, cpu: null, gpus: null },
+          steps: [decodeWorker(0, 'n1', 20000, 0), decodeWorker(0, 'n2', 20050, 4)],
+        },
+      }),
+    );
+    const script = command.kind === 'recorded' ? command.script : '';
+    expect(script).not.toContain('same environment and command');
+    expect(script).toContain('--data-parallel-start-rank 4');
+  });
+
+  it('reports the per-node SGLang flags the rebuilt command leaves out', () => {
+    const { command, nodeArgs } = sglangLaunchCommand({
+      model_path: 'Org/M',
+      dist_init_addr: '10.0.0.1:5000',
+      node_rank: 0,
+      host: null,
+      stream_interval: 10,
+      enable_two_batch_overlap: true,
+    });
+    expect(nodeArgs).toEqual(['--dist-init-addr', '--node-rank']);
+    expect(command).toContain('--stream-interval 10');
+    expect(command).toContain('--enable-two-batch-overlap');
   });
 
   it('rebuilds an SGLang command from the arguments that shape serving', () => {

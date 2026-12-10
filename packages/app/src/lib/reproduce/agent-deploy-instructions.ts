@@ -2,7 +2,12 @@ import type { InferenceData } from '@/components/inference/types';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { getDisplayLabel } from '@/lib/shared/utils';
-import { DISPLAY_MODEL_TO_DB, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import {
+  DISPLAY_MODEL_TO_DB,
+  FRAMEWORK_ALIASES,
+  HW_REGISTRY,
+  MODEL_PREFIX_ALIASES,
+} from '@semianalysisai/inferencex-constants';
 
 import {
   buildSingleHostDeployment,
@@ -10,6 +15,7 @@ import {
   gpuVendor,
   huggingFaceModel,
   servedModelNameOf,
+  shellQuote,
   dockerImageReference,
   buildSrtSlurmDeployment,
   detectSyntheticAcceptance,
@@ -179,6 +185,13 @@ function configFenceLang(filePath: string): string {
   return '';
 }
 
+/** A Markdown code fence longer than any backtick run in `text`, so the text cannot close it. */
+export function fenced(text: string, lang = ''): string {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/gu)].map((match) => match[0].length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return `${fence}${lang}\n${text}\n${fence}`;
+}
+
 function formatBullets(rows: [string, string | null | undefined][]): string {
   return rows
     .filter((row): row is [string, string] => Boolean(row[1]))
@@ -191,7 +204,9 @@ function renderLaunchSection(
   payload: ReproducePayload | null,
   vars: AgentDeployTemplateVars,
 ): string {
-  const command = payload ? buildLaunchCommand(payload.logs, vars.container_image) : null;
+  const command = payload
+    ? buildLaunchCommand(payload.logs, vars.container_image, { collapseRepeats: true })
+    : null;
   if (command?.kind === 'recorded') {
     return [
       '',
@@ -199,9 +214,7 @@ function renderLaunchSection(
       '## Recorded Launch Command (reference)',
       `Exact environment and process commands recorded by srtctl in \`${command.file}\`. Hostnames, IPs, ports, \`DYN_*\`/\`*NIXL*\` variables, and \`--device-ids\` belong to the original cluster's orchestration; the routes above already account for them.`,
       '',
-      '```bash',
-      command.script,
-      '```',
+      fenced(command.script, 'bash'),
     ].join('\n');
   }
   if (command?.kind === 'engine-args' && command.command) {
@@ -209,11 +222,9 @@ function renderLaunchSection(
       '',
       '',
       '## Launch Command (rebuilt from engine startup arguments)',
-      `No launch command was recorded. This command is rebuilt from the arguments ${command.engine} printed in \`${command.file}\`${command.omitted > 0 ? `; the ${command.omitted} arguments it leaves out are defaults or values derived from these` : ''}.${vars.reproduce_api_url ? ` The full list is in \`${vars.reproduce_api_url}\`.` : ''} Check it against the run's log before relying on it.`,
+      `No launch command was recorded. This command is rebuilt from the arguments ${command.engine} printed in \`${command.file}\`${command.omitted > 0 ? `. It keeps the arguments that shape serving and leaves out ${command.omitted} others; most of those are defaults or derived values, but some may be tuning the run set, so compare against the full list` : ''}.${command.nodeArgs.length > 0 ? ` The run also set the per-node ${command.nodeArgs.map((flag) => `\`${flag}\``).join(', ')}, which the command omits: set them for each host of your cluster.` : ''}${vars.reproduce_api_url ? ` The full list is in \`${vars.reproduce_api_url}\`.` : ''} Check it against the run's log before relying on it.`,
       '',
-      '```bash',
-      command.command,
-      '```',
+      fenced(command.command, 'bash'),
     ].join('\n');
   }
   if (command?.kind === 'engine-args') {
@@ -223,9 +234,7 @@ function renderLaunchSection(
       '## Recorded Engine Startup Arguments',
       `Startup arguments printed by ${command.engine} in \`${command.file}\`:`,
       '',
-      '```json',
-      command.text,
-      '```',
+      fenced(command.text, 'json'),
     ].join('\n');
   }
   if (!vars.is_unofficial) {
@@ -270,11 +279,12 @@ function configPointer(point: InferenceData, payload: ReproducePayload | null): 
     ),
   ];
   // Config keys start with InferenceX's model key (`llama70b`), not the display name.
-  const modelKeys = (point.model && DISPLAY_MODEL_TO_DB[point.model]) || [lower(point.model)];
+  const modelKeys = point.model ? modelKeysOf(point.model) : [''];
+  const frameworkKeys = frameworkKeysOf(point.framework);
   const keyGrep =
     keys.length > 0
       ? keys.map((key) => `\`git grep -n "^${key}:" -- '*master.yaml'\``).join(', ')
-      : `\`git grep -nE "^(${modelKeys.join('|')})-${lower(point.precision)}-${lower(point.hw)}" -- '*master.yaml'\` (keys read \`model-precision-hardware-framework\`; pick the \`${lower(point.framework)}\` one)`;
+      : `\`git grep -nE "^(${modelKeys.join('|')})-${lower(point.precision)}-${lower(point.hw)}" -- '*master.yaml'\` (keys read \`model-precision-hardware-framework\`; pick the ${frameworkKeys.map((name) => `\`${name}\``).join(' or ') || 'matching'} one)`;
   const commit = payload?.run.head_sha;
   return `The InferenceX repository${commit ? ` at commit \`${commit}\`` : ''} defines it: find this point's config entry with ${keyGrep} (its \`image\` field pins the container) and the launch script with \`git ls-files | grep -E '^(benchmarks|runners)/' | grep -i ${lower(point.hw)}\`. Older commits have no master.yaml: there the workflow templates under \`.github/workflows/\` pin the image and the script under \`benchmarks/\` holds the server flags.`;
 }
@@ -296,7 +306,7 @@ function renderConfigFilesSection(
   if (inlined.length === 0) return `\n\n## Saved Config Files${listedNote}`;
   const blocks = inlined.map((file) => {
     const lang = configFenceLang(file.file);
-    return [`### ${file.file}`, '', `\`\`\`${lang}`, file.text, '```'].join('\n');
+    return [`### ${file.file}`, '', fenced(file.text, lang)].join('\n');
   });
   return `\n\n## Saved Config Files\n\nThe resolved srtctl config exactly as the run used it (includes CI-only benchmark, telemetry, and eval settings).\n\n${blocks.join('\n\n')}${listedNote}`;
 }
@@ -321,13 +331,38 @@ const GITHUB_PR = /github\.com\/(?<repo>[\w.-]+\/[\w.-]+)\/pull\/(?<number>\d+)/
  */
 const FRAMEWORK_PREFIXES = ['dynamo', 'llmd'];
 
+/**
+ * The model's InferenceX keys plus the older prefixes config keys used before a rename
+ * (`gptoss` for `gptoss120b`, `dsv4pro` for `dsv4`).
+ */
+export function modelKeysOf(model: string | null | undefined): string[] {
+  if (!model) return [];
+  const keys: string[] = DISPLAY_MODEL_TO_DB[model] ?? [lower(model)];
+  const legacy = Object.entries(MODEL_PREFIX_ALIASES)
+    .filter(([, key]) => keys.includes(key))
+    .map(([alias]) => alias);
+  return [...new Set([...keys, ...legacy])];
+}
+
+/** The framework's name plus the names InferenceX config keys still use for it (`sglang-disagg`). */
+export function frameworkKeysOf(framework: string | null | undefined): string[] {
+  if (!framework) return [];
+  const name = lower(framework);
+  const legacy = Object.entries(FRAMEWORK_ALIASES)
+    .filter(([, alias]) => alias.canonical === name)
+    .map(([alias]) => alias);
+  return [name, ...legacy];
+}
+
 export function configKeyMatchesPoint(key: string, point: InferenceData): boolean {
   const padded = `-${key.toLowerCase()}-`;
   const has = (part: string) => padded.includes(`-${part.toLowerCase()}-`);
-  const models = point.model ? [point.model, ...(DISPLAY_MODEL_TO_DB[point.model] ?? [])] : [];
+  const models = point.model ? [point.model, ...modelKeysOf(point.model)] : [];
+  const frameworks = frameworkKeysOf(point.framework);
   return (
     (models.length === 0 || models.some(has)) &&
-    [point.precision, point.hw, point.framework].every((part) => !part || has(String(part))) &&
+    [point.precision, point.hw].every((part) => !part || has(String(part))) &&
+    (frameworks.length === 0 || frameworks.some(has)) &&
     // A plain `sglang` point is not the `dynamo-sglang` or `llmd-vllm` config.
     !(point.framework && FRAMEWORK_PREFIXES.some((prefix) => has(`${prefix}-${point.framework}`)))
   );
@@ -495,43 +530,65 @@ function renderSrtSlurmRoute(
   point: InferenceData,
   ctx: DeployContext,
 ): string {
+  // build_overrides keys its rules on InferenceX's framework names (`sglang-disagg`).
+  const framework = frameworkKeysOf(point.framework).at(-1) ?? '<framework>';
   const evalEnv = [
     'EVAL_ONLY=true',
     `IS_AGENTIC=${point.benchmark_type === 'agentic_traces' ? '1' : '0'}`,
-    `SPEC_DECODING=${point.spec_decoding ?? 'none'}`,
-    `MODEL_PREFIX=${point.model ?? ''}`,
+    `SPEC_DECODING=${shellQuote(point.spec_decoding ?? 'none')}`,
+    `MODEL_PREFIX=${shellQuote(point.model ?? '')}`,
   ].join(' ');
+  const namePattern = route.recipe.replaceAll(/[.[\]*^$+?(){}|\\]/gu, String.raw`\$&`);
   return [
     `### ${label}: Slurm cluster with pyxis/enroot (srt-slurm at the recorded commit)`,
     'The most faithful route: the same recipe and the same srtctl version the run used. Requires `sbatch`/`srun` with `srun --container-image` (pyxis) support.',
     '',
-    '```bash',
-    'git clone https://github.com/SemiAnalysisAI/InferenceX.git && cd InferenceX',
-    `git checkout ${route.commit}`,
-    '# srt-slurm (srtctl) is pinned as a submodule at this commit; do not use a system-wide srtctl.',
-    String.raw`git submodule update --init $(git config -f .gitmodules --get-regexp 'submodule\..*srt-slurm.*\.path' | awk '{print $2}')`,
-    "SRT=$(git submodule status | awk '/srt-slurm/ {print $2}')",
-    'python3 -m venv .srtctl-venv && .srtctl-venv/bin/pip install -e "$SRT"',
-    "# ARCH is the compute nodes' architecture, which can differ from the login node (e.g. aarch64 GB200 nodes)",
-    'ARCH=$(srun -N1 -n1 uname -m)  # add -A/-p if your cluster requires them',
-    '(cd "$SRT" && make setup ARCH=$ARCH)  # fetches uv, nats-server, etcd for the compute nodes',
-    `RECIPE=$(git grep -l "name: ${route.recipeBaseName}$" -- '*.yaml')`,
-    String.raw`[ -n "$RECIPE" ] && [ "$(printf '%s\n' "$RECIPE" | wc -l)" -eq 1 ] || echo "Recipe lookup found none or several files; pick one: $RECIPE" >&2`,
-    '.srtctl-venv/bin/srtctl resolve-override -f "$RECIPE" --stdout > variants.yaml',
-    "# InferenceX's acceptance rules (infx/srt_slurm/synthetic_acceptance.py)",
-    "INFX=$(git ls-files '*infx/srt_slurm/synthetic_acceptance.py' | sed 's#/infx/srt_slurm/.*##')",
-    '.srtctl-venv/bin/pip install -e "$INFX"',
-    '```',
+    fenced(
+      [
+        'git clone https://github.com/SemiAnalysisAI/InferenceX.git && cd InferenceX',
+        `git checkout ${shellQuote(route.commit)}`,
+        '# srt-slurm (srtctl) is pinned as a submodule at this commit; do not use a system-wide srtctl.',
+        String.raw`git submodule update --init $(git config -f .gitmodules --get-regexp 'submodule\..*srt-slurm.*\.path' | awk '{print $2}')`,
+        "SRT=$(git submodule status | awk '/srt-slurm/ {print $2}')",
+        '[ -n "$SRT" ] || echo "This commit has no srt-slurm submodule: stop and use the next route." >&2',
+        '# srtctl reads its cluster config from SRTSLURM_CONFIG; these commands run from the InferenceX root.',
+        'export SRTSLURM_CONFIG="$PWD/$SRT/srtslurm.yaml"',
+        'python3 -m venv .srtctl-venv && .srtctl-venv/bin/pip install -e "$SRT"',
+        "# ARCH is the compute nodes' architecture, which can differ from the login node (e.g. aarch64 GB200 nodes)",
+        'ARCH=$(srun -N1 -n1 uname -m)  # add -A/-p if your cluster requires them',
+        '(cd "$SRT" && make setup ARCH=$ARCH)  # fetches uv, nats-server, etcd for the compute nodes',
+        `# The recipe defining ${route.recipe}: the full name first, then without each trailing _variant.`,
+        `find_recipe() { git grep -lE "^[[:space:]]*name:[[:space:]]*[\\"']?$1[\\"']?[[:space:]]*$" -- '*.yaml' '*.yml'; }`,
+        `NAME=${shellQuote(namePattern)}; RECIPE=$(find_recipe "$NAME")`,
+        // oxlint-disable-next-line no-template-curly-in-string -- shell parameter expansion
+        'while [ -z "$RECIPE" ] && [ "${NAME%_*}" != "$NAME" ]; do NAME=${NAME%_*}; RECIPE=$(find_recipe "$NAME"); done',
+        String.raw`[ -n "$RECIPE" ] && [ "$(printf '%s\n' "$RECIPE" | wc -l)" -eq 1 ] || echo "STOP: recipe lookup found none or several files; choose one before continuing: $RECIPE" >&2`,
+        '# Recipes with a base: and overrides expand into variants; a plain recipe is the job itself.',
+        'if grep -q "^base:" "$RECIPE"; then .srtctl-venv/bin/srtctl resolve-override -f "$RECIPE" --stdout > variants.yaml; else cp "$RECIPE" job.yaml; fi',
+        "# InferenceX's acceptance rules (infx/srt_slurm/synthetic_acceptance.py)",
+        "INFX=$(git ls-files '*infx/srt_slurm/synthetic_acceptance.py' | sed 's#/infx/srt_slurm/.*##')",
+        '[ -n "$INFX" ] && .srtctl-venv/bin/pip install -e "$INFX"',
+      ].join('\n'),
+      'bash',
+    ),
     '',
-    `Then save the variant named \`${route.recipe}\` from \`variants.yaml\` as \`job.yaml\` and add the run-specific fields CI injects: \`model.path\` and \`model.container\` (${ctx.hasConfigFiles ? 'see Saved Config Files' : "from the resolved `config.yaml` in the run's artifacts"}), \`slurm.account\`/\`slurm.partition\` for your cluster, and \`benchmark.type: manual\` to only serve. Map \`model.path\` to local weights in \`$SRT/srtslurm.yaml\` under \`model_paths\`, and check it with \`.srtctl-venv/bin/srtctl preflight -f job.yaml\`. Compute the overrides InferenceX's accuracy evals apply (\`EVAL_ONLY=true\`: real draft verification; nothing changes when the recipe already verifies for real, since CI adds synthetic acceptance only for throughput runs), then submit. Keep \`EVAL_ONLY\` out of the \`srtctl apply\` environment: srtctl reads it too and would run InferenceX's lm-eval step instead of only serving.`,
+    `Continue only once \`RECIPE\` names exactly one file; if it found several, pick the one whose overrides produce \`${route.recipe}\`. When \`variants.yaml\` was written, save the variant named \`${route.recipe}\` from it as \`job.yaml\`. Then add the run-specific fields CI injects: \`model.path\` and \`model.container\` (${ctx.hasConfigFiles ? 'see Saved Config Files' : "from the resolved `config.yaml` in the run's artifacts"}), \`slurm.account\`/\`slurm.partition\` for your cluster, and \`benchmark.type: manual\` to only serve. Map \`model.path\` to local weights in \`$SRTSLURM_CONFIG\` under \`model_paths\`, and check it with \`.srtctl-venv/bin/srtctl preflight -f job.yaml\`. Compute the overrides InferenceX's accuracy evals apply (\`EVAL_ONLY=true\`: real draft verification; nothing changes when the recipe already verifies for real, since CI adds synthetic acceptance only for throughput runs), then submit. Keep \`EVAL_ONLY\` out of the \`srtctl apply\` environment: srtctl reads it too and would run InferenceX's lm-eval step instead of only serving.`,
     '',
-    '```bash',
-    `mapfile -t OVERRIDES < <(${evalEnv} .srtctl-venv/bin/python -c \\`,
-    `  'import os, sys, yaml; from infx.srt_slurm.synthetic_acceptance import build_overrides; print("\\n".join(build_overrides(yaml.safe_load(open("job.yaml")), sys.argv[1], os.environ)))' \\`,
-    `  ${point.framework ?? '<framework>'})`,
-    `printf "%s\\n" "\${OVERRIDES[@]}"  # review: e.g. a speculative-config with "rejection_sample_method": "block"`,
-    `.srtctl-venv/bin/srtctl apply -f job.yaml "\${OVERRIDES[@]}"`,
-    '```',
+    fenced(
+      [
+        `if ${evalEnv} .srtctl-venv/bin/python -c \\`,
+        `  'import os, sys, yaml; from infx.srt_slurm.synthetic_acceptance import build_overrides; print("\\n".join(build_overrides(yaml.safe_load(open("job.yaml")), sys.argv[1], os.environ)))' \\`,
+        `  ${shellQuote(framework)} > overrides.txt; then`,
+        '  OVERRIDES=()',
+        '  while IFS= read -r line; do [ -n "$line" ] && OVERRIDES+=("$line"); done < overrides.txt',
+        `  printf "%s\\n" "\${OVERRIDES[@]}"  # review: e.g. a speculative-config with "rejection_sample_method": "block"`,
+        `  .srtctl-venv/bin/srtctl apply -f job.yaml "\${OVERRIDES[@]}"`,
+        'else',
+        '  echo "build_overrides failed; nothing was submitted. Read the error above." >&2',
+        'fi',
+      ].join('\n'),
+      'bash',
+    ),
     '',
     ctx.synthetic
       ? 'If that module does not exist at this commit, run `.srtctl-venv/bin/srtctl apply -f job.yaml` after applying the replacements from the warning above by hand. The job log prints the frontend URL once the server is healthy.'
@@ -556,9 +613,7 @@ function renderSingleHostRoute(route: SingleHostDeployment, label: string): stri
     `### ${label}: Single host with Docker`,
     `For a single machine with ${route.gpuCount ? `${route.gpuCount}+ matching GPUs` : 'matching GPUs'}, Docker, and ${route.vendor === 'amd' ? 'the ROCm driver (`/dev/kfd`, `/dev/dri`)' : 'the NVIDIA Container Toolkit'}. No scheduler needed.`,
     '',
-    '```bash',
-    route.dockerCommand,
-    '```',
+    fenced(route.dockerCommand, 'bash'),
     '',
     ...notes.map((note) => `- ${note}`),
   ].join('\n');
@@ -571,7 +626,12 @@ function renderNoContainerRoute(
   ctx: DeployContext,
 ): string {
   const framework = frameworkWithVersion(vars);
-  const libraries = ctx.vendor === 'amd' ? 'ROCm, RCCL' : 'CUDA, NCCL';
+  const libraries =
+    ctx.vendor === 'amd'
+      ? 'ROCm, RCCL'
+      : ctx.vendor === 'other'
+        ? "the accelerator's runtime and collective libraries"
+        : 'CUDA, NCCL';
   const source = single
     ? `from ${single.label} without the \`docker run\` wrapper, exporting its \`-e\` variables`
     : `for each process of the recorded launch, replacing every hostname, IP, and network interface it names with the target's and dropping its orchestration-only settings (\`DYN_*\`, \`*NIXL*\`, \`ETCD_*\`, \`NATS_*\`, \`HEAD_NODE_IP\`, \`--device-ids\`) and telemetry (\`OTEL_*\`)${ctx.synthetic ? ' and converting synthetic acceptance as the warning above describes' : ''}`;
@@ -647,7 +707,8 @@ function renderAgentSteps(
   ctx: DeployContext,
 ): string {
   const cuda = cudaVersion(vars);
-  const runtime = ctx.vendor === 'amd' ? 'ROCm' : 'CUDA';
+  const runtime =
+    ctx.vendor === 'amd' ? 'ROCm' : ctx.vendor === 'other' ? 'accelerator runtime' : 'CUDA';
   const envChecks = [
     'GPU SKU',
     'chip count',
@@ -878,7 +939,9 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
   const processSteps = (payload?.logs?.launch?.steps ?? []).filter(
     (step) => step.kind !== 'benchmark',
   );
-  const launch = payload ? buildLaunchCommand(payload.logs, vars.container_image) : null;
+  const launch = payload
+    ? buildLaunchCommand(payload.logs, vars.container_image, { collapseRepeats: true })
+    : null;
   const ctx: DeployContext = {
     synthetic,
     vendor: gpuVendor(input.point.hw ?? null, vars.container_image),

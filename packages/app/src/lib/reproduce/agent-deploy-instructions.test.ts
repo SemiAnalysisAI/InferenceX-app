@@ -5,6 +5,8 @@ import type { InferenceData } from '@/components/inference/types';
 import {
   buildAgentDeployInstructions,
   configKeyMatchesPoint,
+  fenced,
+  modelKeysOf,
   extractAgentDeployTemplateVars,
 } from './agent-deploy-instructions';
 import type { ReproducePayload } from './reproduce-payload';
@@ -370,7 +372,12 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).toContain('### Route A: Slurm cluster with pyxis/enroot');
     expect(output).toContain('git checkout deadbeef1234');
     expect(output).toContain(
-      `RECIPE=$(git grep -l "name: model-fp4-b300-vllm-agentic$" -- '*.yaml')`,
+      'NAME=model-fp4-b300-vllm-agentic_tp2_1; RECIPE=$(find_recipe "$NAME")',
+    );
+    expect(output).toContain('export SRTSLURM_CONFIG="$PWD/$SRT/srtslurm.yaml"');
+    // A failed override step must not submit the unmodified job.
+    expect(output).toContain(
+      'else\n  echo "build_overrides failed; nothing was submitted. Read the error above." >&2\nfi',
     );
     expect(output).toContain('variant named `model-fp4-b300-vllm-agentic_tp2_1`');
     expect(output).toContain('### Route B: Single host with Docker');
@@ -379,12 +386,14 @@ describe('buildAgentDeployInstructions', () => {
       `--speculative-config '{"method":"mtp","rejection_sample_method":"block"}'`,
     );
     expect(output).toContain(
-      'mapfile -t OVERRIDES < <(EVAL_ONLY=true IS_AGENTIC=1 SPEC_DECODING=mtp MODEL_PREFIX=dsr1 .srtctl-venv/bin/python -c \\',
+      'if EVAL_ONLY=true IS_AGENTIC=1 SPEC_DECODING=mtp MODEL_PREFIX=dsr1 .srtctl-venv/bin/python -c \\',
     );
     expect(output).toContain('from infx.srt_slurm.synthetic_acceptance import build_overrides');
-    expect(output).toContain('  vllm)');
+    expect(output).toContain('  vllm > overrides.txt; then');
+    // Blank lines are dropped, so no overrides means no empty argument.
+    expect(output).toContain('[ -n "$line" ] && OVERRIDES+=("$line")');
     // srtctl reads EVAL_ONLY too, so it must not reach the submission.
-    expect(output).toContain(`\n.srtctl-venv/bin/srtctl apply -f job.yaml "\${OVERRIDES[@]}"\n`);
+    expect(output).toContain(`\n  .srtctl-venv/bin/srtctl apply -f job.yaml "\${OVERRIDES[@]}"\n`);
     expect(output).toContain('hf download Org/Model');
     expect(output).toContain('### Route C: No container runtime');
     expect(output).toContain('"model":"Org/Model"');
@@ -604,7 +613,14 @@ describe('buildAgentDeployInstructions', () => {
     expect(configKeyMatchesPoint('dsr1-fp8-mi355x-mori-sglang', point)).toBe(true);
     expect(configKeyMatchesPoint('dsr1-fp8-mi355x-sglang-agentic', point)).toBe(true);
     const trt = { ...point, framework: 'trt' } as InferenceData;
-    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-trtllm', trt)).toBe(false);
+    // `trtllm` is the name older config keys use for `trt`.
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-trtllm', trt)).toBe(true);
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-vllm', trt)).toBe(false);
+    const mori = { ...point, framework: 'mori-sglang' } as InferenceData;
+    expect(configKeyMatchesPoint('dsr1-fp8-mi355x-sglang-disagg', mori)).toBe(true);
+    const gptoss = { ...point, model: 'gpt-oss-120b', framework: 'vllm' } as InferenceData;
+    expect(configKeyMatchesPoint('gptoss-fp8-mi355x-vllm', gptoss)).toBe(true);
+    expect(modelKeysOf('DeepSeek-V4-Pro')).toEqual(['dsv4', 'dsv4pro']);
     expect(configKeyMatchesPoint('dsr1-fp4-mi355x-sglang', point)).toBe(false);
     expect(configKeyMatchesPoint('dsr1-fp8-mi355x-dynamo-sglang', point)).toBe(false);
     const dynamo = { ...point, framework: 'dynamo-sglang' } as InferenceData;
@@ -735,5 +751,10 @@ describe('buildAgentDeployInstructions', () => {
     });
     expect(output).not.toContain('Saved Config Files');
     expect(output).toContain("(from the resolved `config.yaml` in the run's artifacts)");
+  });
+
+  it('fences text with a fence longer than any backtick run inside it', () => {
+    expect(fenced('a ``` b', 'yaml')).toBe('````yaml\na ``` b\n````');
+    expect(fenced('plain')).toBe('```\nplain\n```');
   });
 });
