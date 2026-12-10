@@ -200,20 +200,32 @@ export function getAvailableMetrics(data: GpuMetricRow[]): GpuMetricConfig[] {
   return ALL_METRIC_OPTIONS.filter((m) => data.some((row) => Number.isFinite(row[m.key])));
 }
 
-/** Verified TDP for a known hardware key, e.g. the benchmark point's own `hardware`. */
-export function tdpForHardware(hardware: string | undefined): { sku: string; tdp: number } | null {
-  const key = hardware?.toLowerCase();
+interface TdpLine {
+  sku: string;
+  tdp: number;
+}
+
+function tdpForHardware(key: string | undefined): TdpLine | null {
   const tdp = key ? HW_REGISTRY[key]?.tdp : undefined;
   return typeof tdp === 'number' ? { sku: key!.toUpperCase(), tdp } : null;
+}
+
+/**
+ * TDP line for a power chart. A hardware key the registry knows decides it, so a chip
+ * without a verified TDP gets no line; the artifact name is read only without such a key.
+ */
+export function tdpLineFor(hardware: string | undefined, artifactName: string): TdpLine | null {
+  const key = hardware?.toLowerCase();
+  return key && Object.hasOwn(HW_REGISTRY, key)
+    ? tdpForHardware(key)
+    : detectTdpFromArtifactName(artifactName);
 }
 
 /**
  * Detect GPU SKU from an artifact name and return its TDP in watts.
  * Artifact names look like: gpu_metrics_dsr1_1k8k_fp8_sglang_tp8_..._h200-nb_0
  */
-export function detectTdpFromArtifactName(
-  artifactName: string,
-): { sku: string; tdp: number } | null {
+export function detectTdpFromArtifactName(artifactName: string): TdpLine | null {
   const lower = artifactName.toLowerCase();
   // Sorted longest-first to avoid partial matches (e.g., gb200 before b200)
   const keys = Object.keys(HW_REGISTRY).toSorted((a, b) => b.length - a.length);

@@ -8,6 +8,7 @@ import { resolveModelName } from '@/lib/catalog/model-name-resolver';
 import {
   buildGpuTypeRatingRows,
   RATING_UNSETTLED_GPUS,
+  unratedGpuTypes,
   type PooledRating,
   type PowerxRatingView,
 } from '@/lib/power/rating-share';
@@ -36,7 +37,8 @@ export const dynamic = 'force-dynamic';
  *
  * Cross-model Draw vs Rating: every published point with measured GPU power, pooled
  * over the current models, as a share of each GPU type's TDP (lowest, median and
- * highest average, highest P90). GPU types with an unsettled rating are left out.
+ * highest average, highest P90). GPU types with an unsettled rating are left out, and
+ * `excludedGpus` names them, including a measured chip that has no verified TDP.
  *
  * Query params:
  * - sequence — scenario (default `agentic-traces`).
@@ -80,14 +82,12 @@ function measuredPoints(rows: readonly BenchmarkRow[], sequence: Scenario): Infe
   ];
 }
 
-function pool(
-  rowsByModel: readonly { model: string; rows: readonly BenchmarkRow[] }[],
-  sequence: Scenario,
-): PooledRating {
-  const pointsByModel = rowsByModel.map(({ model, rows }) => ({
-    model,
-    points: measuredPoints(rows, sequence),
-  }));
+interface ModelPoints {
+  model: string;
+  points: InferenceData[];
+}
+
+function pool(pointsByModel: readonly ModelPoints[]): PooledRating {
   const gpus = buildGpuTypeRatingRows(pointsByModel);
   const perModel = new Map<string, number>();
   for (const row of gpus)
@@ -95,7 +95,7 @@ function pool(
       perModel.set(model, (perModel.get(model) ?? 0) + points);
   return {
     gpus,
-    models: rowsByModel.flatMap(({ model }) =>
+    models: pointsByModel.flatMap(({ model }) =>
       perModel.has(model) ? [{ model, points: perModel.get(model)! }] : [],
     ),
     points: gpus.reduce((sum, row) => sum + row.rating.points, 0),
@@ -121,22 +121,32 @@ export function GET(request: NextRequest) {
           : await getCachedBenchmarks([...dbModelKeys], date),
       })),
     );
-    const official = pool(rowsByModel, sequence);
+    const officialPoints: ModelPoints[] = rowsByModel.map(({ model, rows }) => ({
+      model,
+      points: measuredPoints(rows, sequence),
+    }));
+    const official = pool(officialPoints);
 
     const { benchmarks: overlayRows } = await unofficialRunPayload(request);
-    const overlays = [...new Set(overlayRows.map((row) => row.run_url))].map((runUrl) => {
+    const overlayPoints = [...new Set(overlayRows.map((row) => row.run_url))].map((runUrl) => {
       const runRows = overlayRows.filter((row) => row.run_url === runUrl);
-      return {
-        runUrl,
-        ...pool(
-          models.map(({ displayName, dbModelKeys }) => ({
-            model: displayName,
-            rows: runRows.filter((row) => (dbModelKeys as readonly string[]).includes(row.model)),
-          })),
+      const pointsByModel: ModelPoints[] = models.map(({ displayName, dbModelKeys }) => ({
+        model: displayName,
+        points: measuredPoints(
+          runRows.filter((row) => (dbModelKeys as readonly string[]).includes(row.model)),
           sequence,
         ),
-      };
+      }));
+      return { runUrl, pointsByModel };
     });
+    const overlays = overlayPoints.map(({ runUrl, pointsByModel }) => ({
+      runUrl,
+      ...pool(pointsByModel),
+    }));
+    const unrated = unratedGpuTypes([
+      ...officialPoints,
+      ...overlayPoints.flatMap((overlay) => overlay.pointsByModel),
+    ]);
 
     if (format === 'csv') {
       return csvResponse(
@@ -163,7 +173,7 @@ export function GET(request: NextRequest) {
         models: models.map((model) => model.displayName),
         unofficialrun: search.get('unofficialrun') ?? null,
       },
-      excludedGpus: [...RATING_UNSETTLED_GPUS],
+      excludedGpus: [...new Set([...RATING_UNSETTLED_GPUS, ...unrated])],
       ...official,
       overlays: overlays.map((overlay) => ({ ...overlay, runUrl: overlay.runUrl ?? '' })),
     };

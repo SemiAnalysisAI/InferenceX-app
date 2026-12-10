@@ -139,7 +139,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-powerx-rating-view',
-    sourceSha256: 'f752c3e1a4bf4bee7aaa3e2a38d0f098fce8db9d6cf36d3840e1bdbb14854de4',
+    sourceSha256: '5c745eb09d7355f2dcdc09be9be187c7ae2255f18ef9dfd8b8a6a4a3c309c43e',
   },
   {
     source: 'src/app/api/v1/views/historical/route.ts',
@@ -1585,7 +1585,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/gpu-power/types.ts',
-    sourceSha256: '4ecbed0156669794eb98e2388f7f62748ca7f692d3db7331491000b71a55cdae',
+    sourceSha256: '1331be9fda2533c0c12196e04f8c216fba924fc75ea90401944e043dba4c66c9',
     reviewArea: {
       en: 'GPU telemetry units, missing values, timestamp deduplication, and full-record live statistics definitions.',
       zh: 'GPU 遥测单位、缺失值、时间戳去重，以及实时产物全记录统计的定义。',

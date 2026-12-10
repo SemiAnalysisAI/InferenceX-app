@@ -87,6 +87,22 @@ describe('GET /api/v1/views/powerx-rating', () => {
     expect(body.overlays[0].gpus[0].rating.medianPercent).toBe(80);
   });
 
+  it('names a measured chip without a verified TDP in excludedGpus', async () => {
+    const [dbKey] = resolveModelName('GLM-5.2')!.dbModelKeys;
+    mockUnofficialRunPayload.mockResolvedValue({
+      benchmarks: [{ model: dbKey, precision: 'fp8', run_url: 'https://run/9' }],
+    });
+    mockBuildInferenceSeries.mockImplementation((rows: { run_url?: string }[]) => ({
+      observedPoints: rows[0]?.run_url
+        ? [point('h100', 560, 700), point('trn3_vllm', 500, 600)]
+        : [point('h100', 350, 600)],
+    }));
+    const response = await GET(request('models=GLM-5.2&unofficialrun=9'));
+    const body = await response.json();
+    expect(body.excludedGpus).toEqual(['vr200', 'trn3']);
+    expect(body.overlays[0].gpus.map((row: { gpu: string }) => row.gpu)).toEqual(['h100']);
+  });
+
   it('rejects an unknown model or parameter', async () => {
     const unknown = await GET(request('models=nope'));
     const unlisted = await GET(request('model=GLM-5.2'));
