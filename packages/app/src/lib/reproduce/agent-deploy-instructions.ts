@@ -231,15 +231,23 @@ function launchSection(
       fenced(command.script, 'bash'),
     ];
   }
+  // A parsed srtctl launch already ends with the client; other runs show it separately.
+  const client = payload?.logs?.benchmark_command;
+  const clientBlocks = client ? ['Recorded benchmark client:', fenced(client, 'bash')] : [];
   if (command?.kind === 'engine-args') {
     return [
       '## Recorded Engine Startup Arguments',
       `No launch command was recorded. ${command.engine} printed these arguments in \`${command.file}\`; build the launch command from them.`,
       fenced(command.text, 'json'),
+      ...clientBlocks,
     ];
   }
   if (!isPersistedBenchmarkId(point.id)) return [];
-  return ['## Launch Command', `No launch command was recorded. ${configPointer(point, payload)}`];
+  return [
+    '## Launch Command',
+    `No launch command was recorded. ${configPointer(point, payload)}`,
+    ...clientBlocks,
+  ];
 }
 
 /** Lock files and per-node dumps are large; they are listed, not inlined. */

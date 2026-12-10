@@ -178,6 +178,19 @@ describe('buildAgentDeployInstructions', () => {
       '2. Build the launch command from the recorded engine startup arguments',
     );
     expect(engine).toContain("run the benchmark workload (the run's logs show the client command)");
+    const withClient = build(
+      officialPoint,
+      withLogs({
+        launch: null,
+        launch_file: null,
+        engine_file: 'server.log',
+        engine: { engine_args: { source: 'vllm-non-default-args', args: {} } },
+        benchmark_command: 'python3 bench.py --conc 1024',
+      }),
+    );
+    expect(withClient).toContain('Recorded benchmark client:');
+    expect(withClient).toContain('python3 bench.py --conc 1024');
+    expect(withClient).toContain('run the recorded benchmark client');
     const none = build(officialPoint, withLogs({ launch: null, launch_file: null }));
     expect(none).toContain('config entry and launch script that Launch Command points to');
     const overlay = build({ ...officialPoint, id: -1 } as InferenceData, null);
