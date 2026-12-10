@@ -53,8 +53,8 @@ describe('buildLaunchCommand', () => {
       file: 'sweep_1.log',
       script: [
         '# Container: lmsysorg/sglang:v0.5.22\n# srtctl 2.59.1\n# Recipe: inferencex-mi355x_06',
-        '# prefill worker 0 on a, b\nenv \\\n  DYN_LOG=info,x=warn \\\n  HF_HOME=/hf \\\n  python3 -m sglang.launch_server --tp 8',
-        '# sglang-router 0 on a\npython -m sglang_router.launch_router --pd-disaggregation',
+        '# prefill worker 0\nenv \\\n  DYN_LOG=info,x=warn \\\n  HF_HOME=/hf \\\n  python3 -m sglang.launch_server --tp 8',
+        '# sglang-router 0\npython -m sglang_router.launch_router --pd-disaggregation',
         '# benchmark client\nagentx profile --concurrency 8',
       ].join('\n\n'),
     });

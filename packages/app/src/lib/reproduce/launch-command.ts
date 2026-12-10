@@ -15,7 +15,7 @@ function stepHeading(step: LaunchStep): string {
       : step.kind === 'frontend'
         ? `${step.role} ${step.index}`
         : step.role;
-  return step.hosts.length > 0 ? `# ${name} on ${step.hosts.join(', ')}` : `# ${name}`;
+  return `# ${name}`;
 }
 
 function stepLines(step: LaunchStep): string[] {
