@@ -44,6 +44,7 @@ mock.module('@/lib/cache/api-cache', () => ({
   cachedJson: (_request: Request, data: unknown) => Response.json(data),
   cachedText: (data: string, contentType: string) =>
     new Response(data, { headers: { 'Content-Type': contentType } }),
+  cdnHeaders: () => ({}),
 }));
 
 import { GET } from './route';
@@ -1103,5 +1104,18 @@ describe('GET /api/v1/views/inference', () => {
     expect(header).toContain('x');
     expect(header).toContain('y');
     expect(lines).toHaveLength(3);
+  });
+
+  it('renders the plotted points as a PNG when format=png and rejects analytical panels', async () => {
+    const res = await GET(request(viewsUrl('metric=tpPerGpu&format=png')));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toBe('image/png');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    const rejected = await GET(request(viewsUrl('metric=tpPerGpu&format=png&sizing=true')));
+    expect(rejected.status).toBe(400);
+    const error = await rejected.json();
+    expect(error.param).toBe('format');
   });
 });
