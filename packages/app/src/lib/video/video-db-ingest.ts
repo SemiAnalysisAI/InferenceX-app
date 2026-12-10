@@ -24,7 +24,7 @@ import {
 
 export const indexMediaUrls = (saved: StoredArtifact) =>
   Object.fromEntries(
-    saved.sources[0].assets.flatMap(([path, { url }]) =>
+    (saved.sources.find((source) => !source.kind)?.assets ?? []).flatMap(([path, { url }]) =>
       path.endsWith('.mp4') ? [[path, url]] : [],
     ),
   );

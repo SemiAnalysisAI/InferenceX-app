@@ -64,15 +64,18 @@ function receiptColumns(approval: JsonText) {
       manifestSha256: selected.manifestSha256,
       sha256sumsSha256: selected.sha256sumsSha256,
     } as const;
-  if (version === 1 && sources.length === 1 && sources[0].kind === 'observation')
+  const observations = sources.filter((source) => source.kind === 'observation');
+  if (version === 1 && observations.length === 1)
     return {
       artifactName,
       mergeRunId,
       receiptVersion: 1,
-      manifestSha256: sources[0].sha256,
+      manifestSha256: observations[0].sha256,
       sha256sumsSha256: null,
     } as const;
-  throw new Error(`${artifactName}: receipt version ${version} has no selection or observation`);
+  throw new Error(
+    `${artifactName}: receipt version ${version} has no selection or single observation source`,
+  );
 }
 
 async function mergeSelections(runId: string, mergeRunId: string) {

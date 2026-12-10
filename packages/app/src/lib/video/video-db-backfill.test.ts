@@ -18,8 +18,12 @@ import {
   pgliteFromMigrations,
   type PgliteSql,
 } from '@semianalysisai/inferencex-db/lib/test-pglite';
-import { insertVideoPublication } from '@semianalysisai/inferencex-db/queries/videogenx';
-import type { StoredArtifact } from '@/components/video-benchmark/stored';
+import {
+  insertVideoPublication,
+  storedVideoArtifacts,
+} from '@semianalysisai/inferencex-db/queries/videogenx';
+import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
+import { storedFidelityBundle, type StoredArtifact } from '@/components/video-benchmark/stored';
 import { mocked, stubEnv, unstubAllEnvs } from '@/test/helpers';
 import { servingArtifact } from '../../../cypress/support/video-artifacts';
 
@@ -254,6 +258,41 @@ describe('VideoGenX backfill', () => {
       EARLIER_SELECTION_ID,
       EARLIER_SELECTION_ID,
     ]);
+  });
+
+  it('stores a version 1 receipt that also seals a fidelity source under its observation', async () => {
+    const { published: fidelity } = await fidelityFixture();
+    const observed = servingArtifact(106, 1006);
+    const mixed = { ...observed, sources: [fidelity, ...observed.sources] };
+    save(indexPath(mixed.runId, mixed.artifact), JSON.stringify(mixed));
+    save(
+      approvalPath(mixed.runId, mixed.artifact),
+      JSON.stringify({
+        version: 1,
+        runId: mixed.runId,
+        artifactId: mixed.artifact.id,
+        artifactName: mixed.artifact.name,
+        artifactDigest: null,
+        mergeRunId: '8',
+        sources: [
+          { id: mixed.runId, kind: 'observation', sha256: manifest(observed), checkoutSha: 'c' },
+          {
+            id: fidelity.id,
+            kind: 'fidelity',
+            sha256: storedFidelityBundle(fidelity).comparisonSha256,
+            checkoutSha: 'd',
+          },
+        ],
+      }),
+    );
+    expect(await backfillVideoPublications(sql, { write: true })).toBe(1);
+    const [row] = await storedVideoArtifacts(sql);
+    expect(row).toMatchObject({
+      receiptVersion: 1,
+      manifestSha256: manifest(observed),
+      mediaUrls: indexColumns(observed, SELECTED_AT).mediaUrls,
+    });
+    expect(await videoParityMismatches(sql)).toEqual([]);
   });
 
   it('leaves a row the ingest stores during the backfill as the ingest wrote it', async () => {
