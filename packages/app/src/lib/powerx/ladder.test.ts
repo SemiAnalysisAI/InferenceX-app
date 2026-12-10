@@ -27,7 +27,7 @@ describe('buildLadder', () => {
 
   it('builds a ladder and a load sweep for every chip the hero offers', () => {
     for (const hardware of LADDER_HARDWARE) {
-      const ladder = buildLadder(hardware, HW_REGISTRY[hardware].tdp * 0.6);
+      const ladder = buildLadder(hardware, HW_REGISTRY[hardware].tdp! * 0.6);
       expect(ladder, hardware).not.toBeNull();
       expect(ladder!.itWatts).toBeGreaterThan(ladder!.gpuWatts);
       expect(ladder!.facilityWatts).toBeGreaterThan(ladder!.itWatts);

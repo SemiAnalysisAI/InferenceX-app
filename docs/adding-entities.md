@@ -114,7 +114,7 @@ Present what you inferred and ask about anything not visible in artifacts:
 3. What is the **display label**? (e.g. `H200`, `GB200 NVL72`)
 4. What is the **all-in power per GPU** in kW?
 5. What are the **cost rates** in $/GPU/hr? (owning at large hyperscaler volume, rent on a 3-year commit)
-6. What is the **TDP** in watts?
+6. What is the **TDP** in watts, and which vendor document states it?
 7. Where should it **sort** relative to existing GPUs in legends? (lower = first)
 8. Do you have the **full hardware specs** for the GPU Specs tab? (memory GB, memory bandwidth TB/s, FP4/FP8/BF16 TFLOPS, interconnect tech, scale-up bandwidth, NIC model, scale-out topology)
 
@@ -122,7 +122,7 @@ Present what you inferred and ask about anything not visible in artifacts:
 
 **`packages/constants/src/gpu-keys.ts`** (single source of truth):
 
-- Add one entry to `HW_REGISTRY` with all fields: `vendor`, `arch`, `label`, `sort`, `tdp`, `power`, `costh`, `costr`. **If all-in power or a cost tier is unpublished, set it to `null`**; never use a placeholder number. Dashboards then omit that cost or energy value instead of plotting a made-up one.
+- Add one entry to `HW_REGISTRY` with all fields: `vendor`, `arch`, `label`, `sort`, `tdp`, `power`, `costh`, `costr`. **If the TDP is not verified against a vendor figure, or all-in power or a cost tier is unpublished, set it to `null`**; never use a placeholder number. Dashboards and the API then omit every value that depends on it (for a `null` TDP: GPU Level Provisioned energy, % of TDP, headroom and the TDP reference lines) instead of plotting a made-up one. `tdp` is typed `number | null`, so code that does arithmetic on it without a check does not compile.
 - If this is a **new vendor** (one without zones in `VENDOR_OKLCH_ZONES` yet), also add color zones to `VENDOR_OKLCH_ZONES` and `VENDOR_HSL_ZONES` in the same file, and extend the `Vendor` type and `getVendor()` in `src/lib/charts/dynamic-colors.ts`.
 
 **`packages/db/src/etl/normalizers.ts`** (usually no change):
