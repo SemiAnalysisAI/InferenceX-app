@@ -118,7 +118,7 @@ describe('Boundary, Energy per and Show as', () => {
     // Off: back to the single GPU-only series; a no-op when nothing rated is drawn.
     expect(selectPowerXRated(false, { ...single, compare: 'provisioned' })).toEqual(single);
     expect(selectPowerXRated(false, single)).toEqual(single);
-    // The UI never sets the five-line `all`; a share link's `all` turned off keeps the measured three.
+    // The UI never sets the five-line `all`; a share link's `all` turned off keeps the three boundaries.
     expect(selectPowerXRated(false, { ...single, compare: 'all' })).toEqual({
       ...single,
       compare: 'boundaries',
