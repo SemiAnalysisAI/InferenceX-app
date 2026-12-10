@@ -260,9 +260,12 @@ describe('buildAgentDeployInstructions', () => {
       `--speculative-config '{"method":"mtp","rejection_sample_method":"block"}'`,
     );
     expect(output).toContain(
-      'EVAL_ONLY=true IS_AGENTIC=1 SPEC_DECODING=mtp MODEL_PREFIX=dsr1 PATH="$PWD/.srtctl-venv/bin:$PATH"',
+      'mapfile -t OVERRIDES < <(EVAL_ONLY=true IS_AGENTIC=1 SPEC_DECODING=mtp MODEL_PREFIX=dsr1 .srtctl-venv/bin/python -c \\',
     );
-    expect(output).toContain('-m infx.srt_slurm.synthetic_acceptance job.yaml vllm');
+    expect(output).toContain('from infx.srt_slurm.synthetic_acceptance import build_overrides');
+    expect(output).toContain('  vllm)');
+    // srtctl reads EVAL_ONLY too, so it must not reach the submission.
+    expect(output).toContain(`\n.srtctl-venv/bin/srtctl apply -f job.yaml "\${OVERRIDES[@]}"\n`);
     expect(output).toContain('hf download Org/Model');
     expect(output).toContain('### Route C: No container runtime');
     expect(output).toContain('"model":"Org/Model"');
