@@ -149,12 +149,19 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
   const [tab, setTab] = useState<ReproduceTab>('command');
   const [configId, setConfigId] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [copies, setCopies] = useState(0);
   const persistedId = point && isPersistedBenchmarkId(point.id) ? point.id : null;
   const { data: payload, isPending, isError } = useReproduce(persistedId, persistedId !== null);
   const open = point !== null;
   const framework = point?.framework ?? '';
 
   useDialogCloseTracking(open, 'inference_reproduce_closed', { source });
+  // One reset timer per status change; a newer copy or point cancels the previous one.
+  useEffect(() => {
+    if (copyStatus === 'idle') return;
+    const timer = setTimeout(() => setCopyStatus('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [copyStatus, copies, point]);
   useEffect(() => {
     if (!point) return;
     setTab('command');
@@ -260,6 +267,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
                 command,
                 origin: window.location.origin,
               });
+              setCopies((count) => count + 1);
               // A missing clipboard throws synchronously; route it into the same failure path.
               void Promise.resolve()
                 .then(() => navigator.clipboard.writeText(text))
@@ -269,8 +277,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
                     track('inference_agent_deploy_instructions_copied', { source, framework });
                   },
                   () => setCopyStatus('failed'),
-                )
-                .finally(() => setTimeout(() => setCopyStatus('idle'), 2000));
+                );
             }}
           >
             <span aria-live="polite">
