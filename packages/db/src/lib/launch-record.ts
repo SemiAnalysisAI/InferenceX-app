@@ -107,9 +107,15 @@ const WORKER =
   /^Starting (?<role>\w+) worker (?<index>\d+) on (?:\d+ nodes \((?<nodes>[^)]*)\).*|(?<host>\S+))$/u;
 const SERVICE =
   /^Starting service (?<name>\S+) \((?<type>[^)]*)\) on (?<host>\S+): (?<command>.+)$/u;
-const FRONTEND = /^Starting (?<name>.+?) (?<index>\d+) on (?<host>\S+): (?<command>.+)$/u;
+// Newer srtctl logs the frontend without its command line.
+const FRONTEND = /^Starting (?<name>.+?) (?<index>\d+) on (?<host>[^\s:]+)(?:: (?<command>.+))?$/u;
 // Monitoring sidecars do not affect the measured deployment.
 const MONITORING_SERVICE = /exporter|otel-collector/u;
+
+/** True while a shell command still has an unclosed single quote (`'"'"'` escapes keep parity). */
+function hasOpenQuote(command: string): boolean {
+  return (command.match(/'/gu)?.length ?? 0) % 2 === 1;
+}
 
 function capture(text: string, pattern: RegExp): string | null {
   return pattern.exec(text)?.groups?.v?.trim() || null;
@@ -120,8 +126,16 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
   const steps: LaunchStep[] = [];
   let pending: LaunchStep | null = null;
   let benchmarkStarted = false;
+  // A multi-line `bash -lc '...'` command continues on raw lines until its quote closes.
+  let open: LaunchStep | null = null;
   for (const rawLine of text.split('\n')) {
-    const body = INFO.exec(rawLine.replaceAll(ANSI, '').trimEnd())?.groups?.body;
+    const line = rawLine.replaceAll(ANSI, '').trimEnd();
+    if (open) {
+      open.command += `\n${line}`;
+      if (!hasOpenQuote(open.command)) open = null;
+      continue;
+    }
+    const body = INFO.exec(line)?.groups?.body;
     if (body === undefined) continue;
     if (body.startsWith('Env: ')) {
       if (pending) pending.env = body.slice(5);
@@ -132,6 +146,7 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
       if (pending) {
         steps.push({ ...pending, command });
         pending = null;
+        if (hasOpenQuote(command)) open = steps.at(-1)!;
       } else if (benchmarkStarted) {
         steps.push({
           kind: 'benchmark',
@@ -142,6 +157,7 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
           command,
         });
         benchmarkStarted = false;
+        if (hasOpenQuote(command)) open = steps.at(-1)!;
       }
       continue;
     }
@@ -182,7 +198,7 @@ export function parseSrtctlSweepLog(text: string): SrtctlLaunch | null {
         index: Number(frontend.index),
         hosts: [frontend.host!],
         env: null,
-        command: frontend.command!,
+        command: frontend.command ?? '',
       });
       continue;
     }

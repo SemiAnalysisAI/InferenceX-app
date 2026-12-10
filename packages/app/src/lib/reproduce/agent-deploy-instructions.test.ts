@@ -150,6 +150,101 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).not.toContain('## Saved Config Files');
   });
 
+  it('points steps at what is recorded: engine args, the served checkpoint, and its port', () => {
+    const engineArgsPayload = {
+      ...recordedPayload,
+      logs: {
+        ...recordedPayload.logs!,
+        launch: null,
+        launch_file: null,
+        engine_file: 'server.log',
+        engine: {
+          engine_args: {
+            source: 'sglang-server-args',
+            args: { model_path: 'Qwen/Qwen3.5-397B-A17B-FP8', port: 8888, tp_size: 8 },
+          },
+          versions: {},
+        },
+        config_files: [],
+      },
+    } as unknown as ReproducePayload;
+    const output = buildAgentDeployInstructions({
+      point: { ...officialPoint, hwKey: 'mi355x_atom¹' } as InferenceData,
+      payload: engineArgsPayload,
+    });
+
+    expect(output).toContain(
+      "model weights for `Qwen/Qwen3.5-397B-A17B-FP8` (the checkpoint the run served; `dsr1` is InferenceX's model key)",
+    );
+    expect(output).toContain(
+      'building the `sglang` launch command from the recorded engine startup arguments above (no launch command was recorded)',
+    );
+    expect(output).toContain('curl -s localhost:8888/v1/chat/completions');
+    expect(output).toContain("as the benchmark client command in the run's logs shows.");
+    expect(output).not.toContain('Saved Config Files');
+    expect(output).not.toContain('PR description');
+    expect(output).not.toContain('the PR explains');
+    expect(output).not.toMatch(/[¹²³]/u);
+  });
+
+  it('treats a bare image tag as cluster-local and names the model key when no checkpoint is recorded', () => {
+    const output = buildAgentDeployInstructions({
+      point: { ...officialPoint, image: 'kimi-k31-dev-aarch64' } as InferenceData,
+      payload: { ...recordedPayload, logs: null } as unknown as ReproducePayload,
+    });
+
+    expect(output).toContain(
+      'Get container image `kimi-k31-dev-aarch64` (sglang): it is a tag local to the benchmark cluster, not a registry reference',
+    );
+    expect(output).not.toContain('Pull container image `kimi-k31-dev-aarch64`');
+    expect(output).toContain(
+      "Then verify model weights for `dsr1` (InferenceX's model key: find the exact checkpoint in the run's logs)",
+    );
+    expect(output).toContain(
+      "from the stored configuration JSON and the run's logs (no launch command was recorded)",
+    );
+  });
+
+  it('sends the bare-metal route to the saved config for a frontend the log records without a command', () => {
+    const output = buildAgentDeployInstructions({
+      point: officialPoint,
+      payload: {
+        ...recordedPayload,
+        logs: {
+          ...recordedPayload.logs!,
+          launch: {
+            ...recordedPayload.logs!.launch!,
+            steps: [
+              ...recordedPayload.logs!.launch!.steps,
+              {
+                kind: 'worker',
+                role: 'decode',
+                index: 1,
+                hosts: ['node-1'],
+                env: null,
+                command: 'x',
+              },
+              {
+                kind: 'frontend',
+                role: 'dynamo frontend',
+                index: 0,
+                hosts: ['node-0'],
+                env: null,
+                command: '',
+              },
+            ],
+          },
+        },
+      } as unknown as ReproducePayload,
+    });
+
+    expect(output).toContain('The recorded launch runs 3 processes across 2 hosts');
+    expect(output).toContain(
+      "The log records a frontend but not its command: start it as the saved config's `frontend` section describes",
+    );
+    expect(output).toContain("# (the log does not record this process's command)");
+  });
+
   it('omits unrecorded fields without printing Not recorded when payload is null', () => {
     const output = buildAgentDeployInstructions({
       point: officialPoint,

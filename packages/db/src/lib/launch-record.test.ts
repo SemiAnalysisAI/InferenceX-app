@@ -101,6 +101,37 @@ describe('parseSrtctlSweepLog', () => {
     expect(launch?.container).toBeNull();
   });
 
+  it('keeps every line of a multi-line quoted command and a frontend logged without one', () => {
+    const launch = parseSrtctlSweepLog(
+      [
+        '2026-12-08 02:13:30 [INFO] Starting prefill worker 0 on 1 nodes (c001) with 4 total GPUs (MPI mode)',
+        "2026-12-08 02:13:30 [INFO] Command: bash -lc 'set -euo pipefail",
+        'ENGINE_PID=',
+        `if grep -qE '"'"'^ *[0-9]+'"'"' /proc/net/tcp; then :; fi`,
+        'python3 -m tensorrt_llm.commands.serve /model --port 19000 &',
+        "'",
+        '2026-12-08 02:13:30 [INFO] Log: /logs/c001_prefill_w0.out',
+        '2026-12-08 02:13:30 [INFO] Starting dynamo frontend 0 on c001',
+        'srun: error: pyxis: ignoring --container-workdir',
+        '2026-12-08 02:20:00 [INFO] Starting benchmark',
+        "2026-12-08 02:20:00 [INFO] Command: bash -lc 'bash /infmax-workspace/benchmarks/srt_agentic.sh'",
+      ].join('\n'),
+    );
+    expect(launch?.steps.map((step) => [step.kind, step.role])).toEqual([
+      ['worker', 'prefill'],
+      ['frontend', 'dynamo frontend'],
+      ['benchmark', 'benchmark'],
+    ]);
+    const command = launch!.steps[0]!.command;
+    expect(command.startsWith("bash -lc 'set -euo pipefail\nENGINE_PID=\n")).toBe(true);
+    expect(command).toContain('tensorrt_llm.commands.serve /model --port 19000 &');
+    expect(command.endsWith("\n'")).toBe(true);
+    expect(launch!.steps[1]).toMatchObject({ hosts: ['c001'], command: '' });
+    expect(launch!.steps[2]!.command).toBe(
+      "bash -lc 'bash /infmax-workspace/benchmarks/srt_agentic.sh'",
+    );
+  });
+
   it('returns null for logs without a recorded worker command', () => {
     expect(parseSrtctlSweepLog('2026-01-01 00:00:00 [INFO] Starting benchmark\n')).toBeNull();
     expect(
