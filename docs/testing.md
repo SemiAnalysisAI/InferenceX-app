@@ -12,4 +12,4 @@
 
 - No inline Cypress `{ timeout: N }`; use `defaultCommandTimeout` in `cypress.config.ts`.
 - Unit tests sit beside their source; `__tests__/` folders in `agentic-workload-explorer` and `inference` break this today.
-- No easter-egg test files beyond the two isolation checks.
+- No easter-egg test files beyond the two isolation checks, which stay: `packages/app/src/lib/optional-theme-imports.test.ts` and `packages/app/cypress/e2e/optional-theme-isolation.cy.ts`.

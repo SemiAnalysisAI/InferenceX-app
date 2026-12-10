@@ -35,6 +35,7 @@ A post anchors one headline number to a dashboard Pareto chart, verified per-con
   10. `## What's Next…`: what the result does not cover, with links, closing with one sentence on where it is definitive.
   11. `## Acknowledgments` with X and GitHub handles, then the same `DashboardCTA` again.
   12. `<JsonLd>` FAQPage with five questions: headline ratio, what the PR does, why the gap peaks there, whether it holds for the other variant, what is not covered. Numbers match the body verbatim.
+- A live `<HardwareChart>` follows the dashboard's engine guard, so it never overlays vLLM and SGLang lines for the same chip. When a table quotes a line the chart hides by default, say so next to the chart.
 
 ## House style
 

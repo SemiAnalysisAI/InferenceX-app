@@ -41,7 +41,7 @@ NODE_PATH=$(npm root -g) node $SKILL/pipeline/render_pdf.js $OUT          # pape
 pdftoppm -r 60 -png $OUT/paper.pdf $OUT/pg
 ```
 
-- Needs Python 3 with matplotlib, numpy, Pillow and scipy; Playwright Chromium on the global npm path; poppler. Start the spec by copying `examples/mi355x-kimi-k3.json`. Choose `y_max` so the tallest bar sits near 70% of the axis.
+- Needs Python 3 with matplotlib, numpy, Pillow and scipy; Playwright Chromium on the global npm path; poppler. Start the spec by copying `examples/mi355x-kimi-k3.json`. Choose `y_max` so the tallest bar sits near 70% of the axis. Only `pipeline/assets/amd_mark.png` ships as a `vendor_mark`, so a paper for another vendor adds its own mark PNG first.
 - On overflow, cut copy first, then shorten a caption, then reduce chart height; never shrink type below `build_pdf.py`'s sizes.
 - Look at every rasterized page: title wraps, KPI tile alignment, chart label collisions, header trace against the title, footer trace against the page number.
 - Make `cover.webp` from page 1 at 150 dpi.

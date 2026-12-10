@@ -16,4 +16,4 @@
 
 ## Not yet enforced
 
-- 1.x is additive-only: commands, arguments, required output fields and their meanings, nullability, units, closed enums, CSV column order and exit codes never change or disappear; a breaking change needs a new major version.
+- 1.x is additive-only: commands, arguments, required output fields and their meanings, nullability, units, closed enums, CSV column order and exit codes never change or disappear; a breaking change needs a new major version. Tests pin today's CSV column order and exit codes (`packages/skills/test/`), but nothing compares a candidate with the last published version.

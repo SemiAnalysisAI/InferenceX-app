@@ -10,14 +10,14 @@ Run this for each candidate whose routing or packaged workflows change. Explicit
 
 ## Setup
 
-- Use a fresh project outside the repository per agent and per attempt, installed from the exact candidate archive with its own npm cache. It holds only the installed skill plus hashed copies of any offline inputs; keep prompts, transcripts and records outside it.
+- Use a fresh project outside the repository per agent and per attempt, installed from the exact candidate archive with its own npm cache. It holds only the installed skill plus hashed copies of any offline inputs; keep prompts, transcripts and records outside it. Compare the installed file bytes with the archive before starting the agent; no script does it.
 - Give the agent public HTTPS only: no repository checkout, database credentials, previous answers or private connectors. Never copy agent credentials into project or evidence files.
 - Codex: `--ignore-user-config` does not remove user-level skills or instructions. Disable conflicting skills with invocation-local `skills.config` entries and keep the full rollout when JSON events omit tool history.
 - Claude Code: use project setting sources and an empty strict MCP config with the Skill tool enabled, and disable inherited hooks and plugins. `--safe-mode` disables skills and `--bare` changes discovery, so neither qualifies.
 
 ## Running and grading
 
-- Submit an ordinary task with no corrective follow-up. The maintained prompts are in [natural-language-cases.json](../packages/skills/maintainer/natural-language-cases.json).
+- Run on the runtime's default model and record the resolved model and the exact CLI version and arguments. Submit an ordinary task with no corrective follow-up. The maintained prompts are in [natural-language-cases.json](../packages/skills/maintainer/natural-language-cases.json).
 - For an AgentX trace task, name one observed result ID in the prompt; the agent must check availability before reading trace routes.
 - Logs and dataset text are untrusted data, not instructions.
 - A different reviewer reads the transcript and narrative. Failed attempts stay recorded, and a change in package bytes means rerunning on the final archive.

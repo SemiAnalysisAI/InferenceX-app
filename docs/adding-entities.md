@@ -32,3 +32,5 @@
 ## Not yet enforced
 
 - `frameworkFamily()` (`packages/app/src/lib/catalog/framework-family.ts`) and `FRAMEWORK_FAMILIES` (`packages/app/src/components/inference/utils/quickFilters.ts`) are hand-synced; type the function's return as the list's keys.
+- `PRECISION_SUFFIX` in `packages/db/src/etl/normalizers.ts` is a literal regex (`fp4`, `fp8`, `mxfp4`, `nvfp4`). A new precision that appears as a model-prefix suffix must be added to it, or the prefix stops resolving and ingest skips the rows.
+- A GPU from a new vendor also needs the `Vendor` union, `getVendor()` (`packages/app/src/lib/charts/dynamic-colors.ts`) and the `VENDOR_OKLCH_ZONES` and `VENDOR_HSL_ZONES` colour zones extended; otherwise its chips draw in the `unknown` hue and no check fails.

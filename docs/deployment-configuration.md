@@ -5,7 +5,7 @@ Operational values come from the environment, GitHub repository variables or sec
 ## Shared infrastructure
 
 - Give each deployment that shares a server cache a distinct `CACHE_NAMESPACE`, and each that shares a Blob store a distinct `BLOB_CACHE_PREFIX`: a full invalidation deletes everything under its prefix except `content/`.
-- Artifacts from every repository in `INFERENCEX_SOURCE_REPOS` are served to any caller, so list only repositories whose Actions artifacts may be public. `GITHUB_TOKEN` must read runs and artifacts in all of them.
+- Artifacts from every repository in `INFERENCEX_SOURCE_REPOS` are served to any caller, so list only repositories whose Actions artifacts may be public. `GITHUB_TOKEN` must read runs and artifacts in all of them. When the `BENCHMARK_REPO` Actions variable is not `SemiAnalysisAI/InferenceX`, list that repository here too, or the app's GitHub lookups miss the runs ingest stored.
 - `NEXT_PUBLIC_*` values are inlined at build time; redeploy after changing one.
 - The Vercel Root Directory is `packages/app`, and Vercel reads `vercel.json` only from there.
 - The app's `INVALIDATE_SECRET` must equal the `VERCEL_INVALIDATE_SECRET` GitHub secret. Only the preview built from the `staging` Git branch accepts the protection-bypass header instead.
