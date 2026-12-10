@@ -13,17 +13,18 @@ function render(label: string): HTMLElement {
 }
 
 describe('LegendLabel', () => {
-  it('draws the vLLM logo in place of the word', () => {
-    const el = render('GB300 NVL72 (Dynamo vLLM)');
-    const logo = el.querySelector('svg[data-testid="legend-vllm-logo"]');
-    expect(logo?.getAttribute('aria-label')).toBe('vLLM');
-    expect(logo?.querySelector('title')).toBeNull();
-    expect(el.textContent).toBe('GB300 NVL72 (Dynamo vLLM)');
+  it('draws the vLLM logo in place of its name and the SGLang icon before its name', () => {
+    const el = render('B200 (SGLang vLLM)');
+    const logos = [...el.querySelectorAll<SVGSVGElement>('svg[data-testid="legend-engine-logo"]')];
+    expect(logos.map((logo) => logo.dataset.engine)).toEqual(['sglang', 'vllm']);
+    expect(logos.map((logo) => logo.getAttribute('aria-label'))).toEqual([null, 'vLLM']);
+    expect(el.querySelector('title')).toBeNull();
+    expect(el.textContent).toBe('B200 (SGLang vLLM)');
   });
 
-  it('renders other labels as plain text', () => {
-    const el = render('B300 (SGLang)');
+  it('renders labels without a logo as plain text', () => {
+    const el = render('B300 (Dynamo TRTLLM)');
     expect(el.querySelector('svg')).toBeNull();
-    expect(el.textContent).toBe('B300 (SGLang)');
+    expect(el.textContent).toBe('B300 (Dynamo TRTLLM)');
   });
 });
