@@ -94,7 +94,7 @@ describe('ReproduceDrawer', () => {
     await eventually(() => expect(button.textContent).toBe('Copied'));
   });
 
-  it('copies at once for unofficial overlays, without fetching', () => {
+  it('copies at once for unofficial overlays, without fetching', async () => {
     const writeText = mock((_text: string) => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const fetchSpy = mock(() => Promise.resolve(Response.json({})));
@@ -105,7 +105,23 @@ describe('ReproduceDrawer', () => {
       </QueryClientProvider>,
     );
     click(get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]'));
+    await eventually(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0]?.[0]).toContain('unofficial run overlay');
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('announces a failed copy and records no copy event', async () => {
+    const writeText = mock((_text: string) =>
+      Promise.reject(new DOMException('denied', 'NotAllowedError')),
+    );
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReproduceDrawer point={{ ...point, id: -1 }} source="gpu_graph" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const button = get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]');
+    click(button);
+    await eventually(() => expect(button.textContent).toBe('Copy failed'));
   });
 });

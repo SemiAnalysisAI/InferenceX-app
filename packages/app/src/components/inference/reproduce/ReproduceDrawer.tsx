@@ -34,6 +34,7 @@ const STRINGS = {
     run: 'Workflow Run',
     copyAgent: 'Copy for agent',
     copiedAgent: 'Copied',
+    copyFailed: 'Copy failed',
     loading: 'Loading launch record…',
     error: 'The launch record could not be loaded.',
     recorded: (file: string) =>
@@ -84,6 +85,7 @@ const STRINGS = {
     run: '工作流运行',
     copyAgent: '复制 Agent 指令',
     copiedAgent: '已复制',
+    copyFailed: '复制失败',
     loading: '正在加载启动记录…',
     error: '无法加载启动记录。',
     recorded: (file: string) => `srtctl 在 ${file} 中记录的各进程完整环境变量和启动命令。`,
@@ -146,7 +148,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
   const t = STRINGS[locale];
   const [tab, setTab] = useState<ReproduceTab>('command');
   const [configId, setConfigId] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const persistedId = point && isPersistedBenchmarkId(point.id) ? point.id : null;
   const { data: payload, isPending, isError } = useReproduce(persistedId, persistedId !== null);
   const open = point !== null;
@@ -157,7 +159,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
     if (!point) return;
     setTab('command');
     setConfigId(null);
-    setCopied(false);
+    setCopyStatus('idle');
     track('inference_reproduce_opened', {
       source,
       id: point.id,
@@ -258,11 +260,26 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
                 command,
                 origin: window.location.origin,
               });
-              void navigator.clipboard.writeText(text).then(() => setCopied(true));
-              track('inference_agent_deploy_instructions_copied', { source, framework });
+              // A missing clipboard throws synchronously; route it into the same failure path.
+              void Promise.resolve()
+                .then(() => navigator.clipboard.writeText(text))
+                .then(
+                  () => {
+                    setCopyStatus('copied');
+                    track('inference_agent_deploy_instructions_copied', { source, framework });
+                  },
+                  () => setCopyStatus('failed'),
+                )
+                .finally(() => setTimeout(() => setCopyStatus('idle'), 2000));
             }}
           >
-            {copied ? t.copiedAgent : t.copyAgent}
+            <span aria-live="polite">
+              {copyStatus === 'copied'
+                ? t.copiedAgent
+                : copyStatus === 'failed'
+                  ? t.copyFailed
+                  : t.copyAgent}
+            </span>
           </Button>
           {logHref && (
             <Button asChild variant="outline" size="xs">
