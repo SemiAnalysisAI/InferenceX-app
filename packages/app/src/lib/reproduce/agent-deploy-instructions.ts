@@ -5,6 +5,9 @@ import { getDisplayLabel } from '@/lib/shared/utils';
 
 import {
   buildSingleHostDeployment,
+  type GpuVendor,
+  gpuVendor,
+  servedModelNameOf,
   dockerImageReference,
   buildSrtSlurmDeployment,
   detectSyntheticAcceptance,
@@ -341,13 +344,45 @@ function renderSourcesSection(
   ].join('\n');
 }
 
-function renderSyntheticWarning(synthetic: SyntheticAcceptance | null): string {
+/** Facts several sections branch on, computed once per point. */
+interface DeployContext {
+  synthetic: SyntheticAcceptance | null;
+  vendor: GpuVendor;
+  servedModelName: string | null;
+  /** Engine, frontend, and router processes of the recorded launch (benchmark client excluded). */
+  processes: number;
+}
+
+/** `vllm 0.1.dev…` rather than `vllm vllm 0.1.dev…` when the recorded version already names it. */
+function frameworkWithVersion(vars: AgentDeployTemplateVars): string | null {
+  const { framework, framework_version: version } = vars;
+  if (!version) return framework;
+  if (!framework) return version;
+  const base = framework.replace(/^(?:dynamo|llmd)-/u, '');
+  return version.toLowerCase().includes(base.toLowerCase()) ? version : `${framework} ${version}`;
+}
+
+/** Recorded CUDA version, or null when it is missing or recorded as unavailable. */
+function cudaVersion(vars: AgentDeployTemplateVars): string | null {
+  const version = vars.cuda_version;
+  return version && !/unavailable|unknown/iu.test(version) ? version : null;
+}
+
+function renderSyntheticWarning(
+  synthetic: SyntheticAcceptance | null,
+  handledBy: string[],
+  manualIn: string | null,
+): string {
   if (!synthetic) return '';
+  const routes =
+    handledBy.length > 0
+      ? ` ${handledBy.length > 1 ? `${handledBy.slice(0, -1).join(', ')} and ${handledBy.at(-1)}` : handledBy[0]} below already ${handledBy.length > 1 ? 'do' : 'does'} this${manualIn ? `; for ${manualIn}, apply these changes to the recorded launch by hand` : ''}.`
+      : ' Apply these changes to the recorded launch by hand.';
   const length = synthetic.length === null ? '' : ` fixed at ${synthetic.length} tokens`;
   return [
     '',
     '',
-    `> **Warning: this run used synthetic speculative-decoding acceptance${length}.** InferenceX fixes the acceptance length so speculative-decoding results are comparable, and the engine then accepts draft tokens without verifying them: throughput matches the benchmark, but generated text is wrong. Serve with real verification, the way InferenceX runs its accuracy evals (\`EVAL_ONLY=true\`): vLLM's synthetic sampler becomes \`"rejection_sample_method": "block"\`, and the fixed lengths (\`synthetic_acceptance_length\`, \`--synthetic-acceptance-length\`, \`--spec-decode-acceptance-length\`, \`SGLANG_SIMULATE_ACC_*\`, \`TLLM_SPEC_DECODE_FORCE_NUM_ACCEPTED_TOKENS\`, \`TILERT_SIMULATE_ACC_*\`) are removed. Routes A and B below already do this. Keep synthetic acceptance only to reproduce the benchmark's throughput numbers, and expect garbled output then.`,
+    `> **Warning: this run used synthetic speculative-decoding acceptance${length}.** InferenceX fixes the acceptance length so speculative-decoding results are comparable, and the engine then accepts draft tokens without verifying them: throughput matches the benchmark, but generated text is wrong. Serve with real verification, the way InferenceX runs its accuracy evals (\`EVAL_ONLY=true\`): vLLM's synthetic sampler becomes \`"rejection_sample_method": "block"\`, and the fixed lengths (\`synthetic_acceptance_length\`, \`--synthetic-acceptance-length\`, \`--spec-decode-acceptance-length\`, \`SGLANG_SIMULATE_ACC_*\`, \`TLLM_SPEC_DECODE_FORCE_NUM_ACCEPTED_TOKENS\`, \`TILERT_SIMULATE_ACC_*\`) are removed.${routes} Keep synthetic acceptance only to reproduce the benchmark's throughput numbers, and expect garbled output then.`,
   ].join('\n');
 }
 
@@ -355,6 +390,7 @@ function renderSrtSlurmRoute(
   route: SrtSlurmDeployment,
   label: string,
   point: InferenceData,
+  ctx: DeployContext,
 ): string {
   const evalEnv = [
     'EVAL_ONLY=true',
@@ -377,6 +413,7 @@ function renderSrtSlurmRoute(
     'ARCH=$(srun -N1 -n1 uname -m)  # add -A/-p if your cluster requires them',
     '(cd "$SRT" && make setup ARCH=$ARCH)  # fetches uv, nats-server, etcd for the compute nodes',
     `RECIPE=$(git grep -l "name: ${route.recipeBaseName}$" -- '*.yaml')`,
+    String.raw`[ -n "$RECIPE" ] && [ "$(printf '%s\n' "$RECIPE" | wc -l)" -eq 1 ] || echo "Recipe lookup found none or several files; pick one: $RECIPE" >&2`,
     '.srtctl-venv/bin/srtctl resolve-override -f "$RECIPE" --stdout > variants.yaml',
     "# InferenceX's acceptance rules (infx/srt_slurm/synthetic_acceptance.py)",
     "INFX=$(git ls-files '*infx/srt_slurm/synthetic_acceptance.py' | sed 's#/infx/srt_slurm/.*##')",
@@ -393,7 +430,9 @@ function renderSrtSlurmRoute(
     `.srtctl-venv/bin/srtctl apply -f job.yaml "\${OVERRIDES[@]}"`,
     '```',
     '',
-    'If that module does not exist at this commit, run `.srtctl-venv/bin/srtctl apply -f job.yaml` after applying the replacements from the warning above by hand. The job log prints the frontend URL once the server is healthy.',
+    ctx.synthetic
+      ? 'If that module does not exist at this commit, run `.srtctl-venv/bin/srtctl apply -f job.yaml` after applying the replacements from the warning above by hand. The job log prints the frontend URL once the server is healthy.'
+      : 'If that module does not exist at this commit, run `.srtctl-venv/bin/srtctl apply -f job.yaml` directly. The job log prints the frontend URL once the server is healthy.',
   ].join('\n');
 }
 
@@ -405,14 +444,14 @@ function renderSingleHostRoute(route: SingleHostDeployment, label: string): stri
     route.hostOffloadGb
       ? `The CPU KV-offload buffer reserves about ${route.hostOffloadGb} GB of host RAM (\`cpu_bytes_to_use\`); lower it if the host has less free memory.`
       : null,
-    `\`--gpus\` selects GPUs ${route.gpuCount ? Array.from({ length: route.gpuCount }, (_, i) => i).join(',') : ''}; pick free ones (\`nvidia-smi\`). \`--network=host\` serves on port ${route.port}; change \`--port\` if it is taken.`,
-    'Orchestration-only settings from the recorded launch (`DYN_*`, `*NIXL*`, `VLLM_PORT`, `HEAD_NODE_IP`, `--device-ids`) are removed, and speculative decoding verifies drafts for real, as InferenceX evals do.',
+    `${route.vendor === 'amd' ? '`HIP_VISIBLE_DEVICES`' : '`--gpus`'} selects GPUs ${route.gpuCount ? Array.from({ length: route.gpuCount }, (_, i) => i).join(',') : ''}; pick free ones (\`${route.vendor === 'amd' ? 'amd-smi' : 'nvidia-smi'}\`). \`--network=host\` serves on port ${route.port}; change \`--port\` if it is taken.`,
+    `Orchestration-only settings from the recorded launch (\`DYN_*\`, \`*NIXL*\`, \`ETCD_*\`, \`NATS_*\`, \`VLLM_PORT\`, \`HEAD_NODE_IP\`, \`--device-ids\`) are removed${route.notes.length > 0 || route.dockerCommand.includes('speculative') ? ', and speculative decoding verifies drafts for real, as InferenceX evals do' : ''}.`,
     ...route.notes,
-    'First startup can take 20+ minutes (weight loading, then kernel compilation and CUDA graph capture); a silent log during that phase is normal.',
+    `First startup can take 20+ minutes (weight loading, then kernel compilation and ${route.vendor === 'amd' ? 'HIP' : 'CUDA'} graph capture); a silent log during that phase is normal.`,
   ].filter(Boolean);
   return [
     `### ${label}: Single host with Docker`,
-    `For a single machine with ${route.gpuCount ? `${route.gpuCount}+ matching GPUs` : 'matching GPUs'}, Docker, and the NVIDIA Container Toolkit. No scheduler needed.`,
+    `For a single machine with ${route.gpuCount ? `${route.gpuCount}+ matching GPUs` : 'matching GPUs'}, Docker, and ${route.vendor === 'amd' ? 'the ROCm driver (`/dev/kfd`, `/dev/dri`)' : 'the NVIDIA Container Toolkit'}. No scheduler needed.`,
     '',
     '```bash',
     route.dockerCommand,
@@ -423,54 +462,92 @@ function renderSingleHostRoute(route: SingleHostDeployment, label: string): stri
 }
 
 function renderNoContainerRoute(
-  single: SingleHostDeployment | null,
+  single: (SingleHostDeployment & { label: string }) | null,
   vars: AgentDeployTemplateVars,
   label: string,
+  ctx: DeployContext,
+  multiNode: boolean,
 ): string {
-  const version = vars.framework_version;
-  const framework =
-    version && vars.framework && !version.startsWith(vars.framework)
-      ? `${vars.framework} ${version}`
-      : (version ?? vars.framework);
+  const framework = frameworkWithVersion(vars);
+  const libraries = ctx.vendor === 'amd' ? 'ROCm, RCCL' : 'CUDA, NCCL';
+  const source = single
+    ? `from ${single.label} without the \`docker run\` wrapper, exporting its \`-e\` variables`
+    : `for each process of the recorded launch, dropping its orchestration-only settings (\`DYN_*\`, \`*NIXL*\`, \`ETCD_*\`, \`NATS_*\`, \`HEAD_NODE_IP\`, \`--device-ids\`)${ctx.synthetic ? ' and converting synthetic acceptance as the warning above describes' : ''}`;
+  const topology =
+    !single && ctx.processes > 1
+      ? ` The recorded launch runs ${ctx.processes} processes${multiNode ? ' across several nodes' : ''} (engine workers plus a frontend or router), so also start the frontend/router it records and any service the workers register with (etcd/NATS for Dynamo); the endpoint to test is the frontend's, not a worker's.`
+      : '';
   return [
     `### ${label}: No container runtime`,
-    `Install ${framework ? `\`${framework}\`` : 'the same framework build'} in a Python environment (a dev/nightly build must be installed from its commit; extracting it from the image is the reliable fallback), then run the engine command ${single ? 'from Route B without the `docker run` wrapper, exporting its `-e` variables' : 'from the recorded launch'}. Results may diverge from the benchmark if CUDA, NCCL, or kernel library versions differ from those listed above.`,
+    `Install ${framework ? `\`${framework}\`` : 'the same framework build'} in a Python environment (a dev/nightly build must be installed from its commit; extracting it from the image is the reliable fallback), then run the engine command ${source}.${topology} Results may diverge from the benchmark if ${libraries}, or kernel library versions differ from those listed above.`,
   ].join('\n');
+}
+
+interface RoutesSection {
+  text: string;
+  /** Labels of routes that convert synthetic acceptance themselves. */
+  handledBy: string[];
+  /** Label of the route that needs the conversion applied by hand, if any. */
+  manualIn: string | null;
 }
 
 function renderRoutesSection(
   srtSlurm: SrtSlurmDeployment | null,
-  single: SingleHostDeployment | null,
+  single: (SingleHostDeployment & { label: string }) | null,
   vars: AgentDeployTemplateVars,
   point: InferenceData,
-): string {
-  if (!srtSlurm && !single) return '';
+  ctx: DeployContext,
+): RoutesSection {
+  if (!srtSlurm && !single) return { text: '', handledBy: [], manualIn: null };
   const routes: string[] = [];
+  const handledBy: string[] = [];
   const labels = ['Route A', 'Route B', 'Route C'];
-  if (srtSlurm) routes.push(renderSrtSlurmRoute(srtSlurm, labels[routes.length], point));
-  if (single) routes.push(renderSingleHostRoute(single, labels[routes.length]));
-  routes.push(renderNoContainerRoute(single, vars, labels[routes.length]));
-  return [
-    '',
-    '',
-    '## Deployment Routes',
-    'Pick the first route the target environment supports. Check with `command -v sbatch srun docker` and `srun --help | grep container-image`.',
-    '',
-    routes.join('\n\n'),
-  ].join('\n');
+  if (srtSlurm) {
+    handledBy.push(labels[routes.length]);
+    routes.push(renderSrtSlurmRoute(srtSlurm, labels[routes.length], point, ctx));
+  }
+  if (single) {
+    single.label = labels[routes.length];
+    handledBy.push(single.label);
+    routes.push(renderSingleHostRoute(single, single.label));
+  }
+  const noContainerLabel = labels[routes.length];
+  if (single) handledBy.push(noContainerLabel);
+  routes.push(
+    renderNoContainerRoute(single, vars, noContainerLabel, ctx, Boolean(point.is_multinode)),
+  );
+  const noDocker =
+    !single && !point.is_multinode && ctx.processes > 1
+      ? ` There is no single-host Docker route: the recorded launch runs ${ctx.processes} processes (engine plus frontend/router), which needs one container per process.`
+      : '';
+  return {
+    text: [
+      '',
+      '',
+      '## Deployment Routes',
+      `Pick the first route the target environment supports. Check with \`command -v sbatch srun docker\` and \`srun --help | grep container-image\`.${noDocker}`,
+      '',
+      routes.join('\n\n'),
+    ].join('\n'),
+    handledBy,
+    manualIn: single ? null : noContainerLabel,
+  };
 }
 
 function renderAgentSteps(
   vars: AgentDeployTemplateVars,
   hasRoutes: boolean,
   single: SingleHostDeployment | null,
+  ctx: DeployContext,
 ): string {
+  const cuda = cudaVersion(vars);
+  const runtime = ctx.vendor === 'amd' ? 'ROCm' : 'CUDA';
   const envChecks = [
     'GPU SKU',
     'chip count',
     'interconnect/node topology',
     vars.driver_version ? `driver version ${vars.driver_version}` : 'driver version',
-    vars.cuda_version ? `CUDA version ${vars.cuda_version}` : 'CUDA version',
+    cuda ? `CUDA version ${cuda}` : `${runtime} version`,
     'available tooling (Slurm with pyxis/enroot, Docker, or neither)',
   ].join(', ');
   const hardwareTarget = [
@@ -479,9 +556,9 @@ function renderAgentSteps(
   ]
     .filter(Boolean)
     .join(' ');
-  const step1 = `1. Read the sources under Where to Look, if listed (the PR description and diff first, then the run's logs), then inspect the target environment (${envChecks}) and compare it with ${hardwareTarget || 'the hardware and chip count above'}. The target is usually a different cluster from the one that ran the benchmark, so do not assume its hostnames, IPs, ports, paths, GPU indices, Slurm account/partition, or CPU architecture. If the GPU SKU or count differs, say so before deploying: low-precision formats (FP4/NVFP4) need hardware support, memory-sized settings (\`gpu-memory-utilization\`, KV-cache and offload sizes, max lengths) may not fit, and changing parallelism makes results incomparable to the benchmark. The host driver must support the container's CUDA version${vars.cuda_version ? ` (${vars.cuda_version})` : ''}.`;
+  const step1 = `1. Read the sources under Where to Look, if listed (the PR description and diff first, then the run's logs), then inspect the target environment (${envChecks}) and compare it with ${hardwareTarget || 'the hardware and chip count above'}. The target is usually a different cluster from the one that ran the benchmark, so do not assume its hostnames, IPs, ports, paths, GPU indices, Slurm account/partition, or CPU architecture. If the GPU SKU or count differs, say so before deploying: low-precision formats (FP4/NVFP4) need hardware support, memory-sized settings (\`gpu-memory-utilization\`, KV-cache and offload sizes, max lengths) may not fit, and changing parallelism makes results incomparable to the benchmark. The host driver must support the container's ${runtime} version${cuda ? ` (${cuda})` : ''}.`;
 
-  const frameworkRef = [vars.framework, vars.framework_version].filter(Boolean).join(' ');
+  const frameworkRef = frameworkWithVersion(vars) ?? '';
   const pullTarget = vars.container_image
     ? `Pull container image \`${vars.container_image}\`${frameworkRef ? ` (matching ${frameworkRef})` : ''}`
     : `Pull the container image${frameworkRef ? ` matching ${frameworkRef}` : ' for the target framework'}`;
@@ -505,13 +582,17 @@ function renderAgentSteps(
   const step3 = `3. Deploy the serving stack with ${deployQualifiers.join(', ')} ${how}. Adapt only paths, hostnames/IPs, ports, and the scheduler or container wrapper while keeping parallelism, precision${preserveSuffix} and serving flags identical.`;
 
   const port = single?.port ?? '8000';
-  const modelName = single?.servedModelName ?? '<served model name>';
+  // Without a recorded name, ask the server: engines serve the model path or Hub id by default.
+  const modelName =
+    single?.servedModelName ??
+    ctx.servedModelName ??
+    `'"$(curl -s localhost:${port}/v1/models | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])')"'`;
   const step4 = `4. Wait for \`GET /health\` to return 200, then send one chat completion (for example \`curl -s localhost:${port}/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"${modelName}","messages":[{"role":"user","content":"What is 17*23?"}],"max_tokens":200}'\`) from a machine that can reach the server; on Slurm that may need \`srun --jobid=<job> --overlap\` on the compute node. Check the answer is correct, not only that the request succeeded.`;
 
   const workloadSuffix = vars.workload
     ? ` the \`${vars.workload}\` workload`
     : ' the benchmark workload';
-  const step5 = `5. Only to reproduce the benchmark numbers: run${workloadSuffix} at concurrency \`${vars.concurrency}\`, keeping the recorded synthetic acceptance if the warning above applies (the recorded launch command and Saved Config Files).`;
+  const step5 = `5. Only to reproduce the benchmark numbers: run${workloadSuffix} at concurrency \`${vars.concurrency}\`, ${ctx.synthetic ? 'keeping the recorded synthetic acceptance (the recorded launch command and Saved Config Files)' : 'with the recorded launch command and Saved Config Files'}.`;
 
   return [step1, step2, step3, step4, step5].join('\n');
 }
@@ -608,15 +689,25 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
   const payload = input.payload ?? null;
   const synthetic = detectSyntheticAcceptance(payload);
   const chips = vars.physical_chips ? Number(vars.physical_chips) : null;
-  const single = vars.deployment_mode.startsWith('Single-node')
-    ? buildSingleHostDeployment(payload, vars.container_image, chips)
+  const builtSingle = vars.deployment_mode.startsWith('Single-node')
+    ? buildSingleHostDeployment(payload, vars.container_image, chips, input.point.hw ?? null)
     : null;
-  const routesSection = renderRoutesSection(
+  const single = builtSingle ? { ...builtSingle, label: '' } : null;
+  const ctx: DeployContext = {
+    synthetic,
+    vendor: gpuVendor(input.point.hw ?? null, vars.container_image),
+    servedModelName: servedModelNameOf(payload),
+    processes: (payload?.logs?.launch?.steps ?? []).filter((step) => step.role !== 'benchmark')
+      .length,
+  };
+  const routes = renderRoutesSection(
     buildSrtSlurmDeployment(payload),
     single,
     vars,
     input.point,
+    ctx,
   );
+  const routesSection = routes.text;
   const hardwareDisplay =
     vars.hardware && vars.gpu_model && vars.gpu_model !== vars.hardware
       ? `${vars.hardware} (${vars.gpu_model})`
@@ -663,12 +754,12 @@ export function buildAgentDeployInstructions(input: BuildAgentDeployInstructions
     target_config_lines: targetConfigLines,
     sources_section: renderSourcesSection(input.point, payload, vars),
     runtime_section: runtimeLines ? `\n\n## Runtime & Provenance\n${runtimeLines}` : '',
-    synthetic_warning: renderSyntheticWarning(synthetic),
+    synthetic_warning: renderSyntheticWarning(synthetic, routes.handledBy, routes.manualIn),
     routes_section: routesSection,
     launch_section: renderLaunchSection(input.point, payload, vars),
     config_files_section: renderConfigFilesSection(payload, vars.reproduce_api_url),
     stored_config_json: vars.stored_config_json,
-    agent_steps: renderAgentSteps(vars, routesSection !== '', single),
+    agent_steps: renderAgentSteps(vars, routesSection !== '', single, ctx),
   };
 
   return AGENT_DEPLOY_TEMPLATE.replaceAll(

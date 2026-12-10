@@ -8,7 +8,8 @@ import type { ReproducePayload } from './reproduce-payload';
  * transfer side channels, internal ports). A plain single-host engine process does not
  * need them, and their recorded values (IPs, ports) only made sense on the original cluster.
  */
-const ORCHESTRATION_ENV = /^(?:DYN_\w+|HEAD_NODE_IP|VLLM_NIXL_\w+|NIXL_\w+|VLLM_PORT)$/u;
+const ORCHESTRATION_ENV =
+  /^(?:DYN_\w+|HEAD_NODE_IP|VLLM_NIXL_\w+|NIXL_\w+|VLLM_PORT|ETCD_\w+|NATS_\w+)$/u;
 
 /**
  * Synthetic-acceptance switches InferenceX sets for AgentX throughput runs and unsets for
@@ -274,11 +275,32 @@ export interface SingleHostDeployment {
   servedModelName: string | null;
   port: string;
   gpuCount: number | null;
+  vendor: GpuVendor;
   /** Host RAM (GB) the recorded CPU KV-offload buffer reserves, when it does. */
   hostOffloadGb: number | null;
   dockerCommand: string;
   /** Settings to restore by hand before serving; see `toRealVerification`. */
   notes: string[];
+}
+
+export type GpuVendor = 'nvidia' | 'amd';
+
+/** AMD Instinct (`mi300x`, `mi355x`, …) or a ROCm image; NVIDIA otherwise. */
+export function gpuVendor(hardware: string | null | undefined, image: string | null): GpuVendor {
+  return /^mi\d/iu.test(hardware ?? '') || /rocm/iu.test(image ?? '') ? 'amd' : 'nvidia';
+}
+
+/** The served model name a recorded launch or saved config sets, when it does. */
+export function servedModelNameOf(payload: ReproducePayload | null): string | null {
+  for (const step of payload?.logs?.launch?.steps ?? []) {
+    const name = flagValue(splitShellWords(step.command), '--served-model-name');
+    if (name) return name;
+  }
+  for (const file of payload?.logs?.config_files ?? []) {
+    const match = /^\s*served-model-name:\s*['"]?(?<name>[^\s'"]+)/mu.exec(file.text);
+    if (match?.groups?.name) return match.groups.name;
+  }
+  return null;
 }
 
 function workerSteps(steps: LaunchStep[]): LaunchStep[] {
@@ -293,6 +315,7 @@ export function buildSingleHostDeployment(
   payload: ReproducePayload | null,
   fallbackImage: string | null,
   gpuCount: number | null,
+  hardware: string | null = null,
 ): SingleHostDeployment | null {
   const launch = payload?.logs?.launch;
   if (!launch) return null;
@@ -315,12 +338,22 @@ export function buildSingleHostDeployment(
     ?.bytes;
   const hostOffloadGb = offloadBytes ? Math.round(Number(offloadBytes) / 1e9) : null;
 
-  const gpus =
-    gpuCount && gpuCount > 0
-      ? `'"device=${Array.from({ length: gpuCount }, (_, i) => i).join(',')}"'`
-      : 'all';
+  const vendor = gpuVendor(hardware, image);
+  const indices =
+    gpuCount && gpuCount > 0 ? Array.from({ length: gpuCount }, (_, i) => i).join(',') : null;
+  // ROCm containers get the GPUs through /dev/kfd and /dev/dri, not the NVIDIA runtime.
+  const gpuAccess =
+    vendor === 'amd'
+      ? [
+          'docker run --rm --device=/dev/kfd --device=/dev/dri --group-add video \\',
+          '  --security-opt seccomp=unconfined --ipc=host --network=host \\',
+          ...(indices ? [`  -e HIP_VISIBLE_DEVICES=${indices} \\`] : []),
+        ]
+      : [
+          `docker run --rm --gpus ${indices ? `'"device=${indices}"'` : 'all'} --ipc=host --network=host \\`,
+        ];
   const lines = [
-    `docker run --rm --gpus ${gpus} --ipc=host --network=host \\`,
+    ...gpuAccess,
     ...(modelMount ? [`  -v /path/to/local/weights:${modelMount} \\`] : []),
     '  -v ~/.cache:/root/.cache \\',
     ...env.map((assignment) => `  -e ${shellQuote(assignment)} \\`),
@@ -334,6 +367,7 @@ export function buildSingleHostDeployment(
     servedModelName,
     port,
     gpuCount,
+    vendor,
     hostOffloadGb,
     dockerCommand: lines.join('\n'),
     notes,

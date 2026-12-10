@@ -283,6 +283,62 @@ describe('buildAgentDeployInstructions', () => {
     expect(routeB).not.toContain('synthetic');
   });
 
+  it('omits synthetic-acceptance wording for real-verification runs and explains a missing Docker route', () => {
+    const point = {
+      ...officialPoint,
+      disagg: false,
+      is_multinode: false,
+      framework: 'atom',
+      hw: 'mi355x',
+      hwKey: 'mi355x_atom',
+    } as unknown as InferenceData;
+    const realPayload = {
+      ...recordedPayload,
+      logs: {
+        ...recordedPayload.logs!,
+        config_files: [],
+        launch: {
+          ...recordedPayload.logs!.launch!,
+          steps: [
+            {
+              kind: 'worker',
+              role: 'agg',
+              index: 0,
+              hosts: ['n0'],
+              env: null,
+              command: 'atom serve /model --method mtp',
+            },
+            {
+              kind: 'frontend',
+              role: 'router',
+              index: 0,
+              hosts: ['n0'],
+              env: null,
+              command: 'atomesh --port 8000',
+            },
+          ],
+        },
+      },
+    } as unknown as ReproducePayload;
+    const output = buildAgentDeployInstructions({ point, payload: realPayload });
+    expect(output).not.toContain('synthetic speculative-decoding acceptance');
+    expect(output).not.toContain('warning above');
+    expect(output).toContain(
+      'There is no single-host Docker route: the recorded launch runs 2 processes',
+    );
+    expect(output).toContain('ROCm version');
+    expect(output).not.toContain('<served model name>');
+    expect(output).toContain('/v1/models');
+  });
+
+  it('names the framework once when its version already includes it', () => {
+    const vars = extractAgentDeployTemplateVars({ point: officialPoint, payload: recordedPayload });
+    expect(vars.framework_version?.startsWith('sglang')).toBe(true);
+    const output = buildAgentDeployInstructions({ point: officialPoint, payload: recordedPayload });
+    expect(output).toContain(`(matching ${vars.framework_version})`);
+    expect(output).not.toContain('sglang sglang');
+  });
+
   it('offers only the srt-slurm route for multi-node runs and no routes for overlays', () => {
     const multiNode = buildAgentDeployInstructions({
       point: officialPoint,

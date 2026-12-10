@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   buildSingleHostDeployment,
+  gpuVendor,
+  servedModelNameOf,
   buildSrtSlurmDeployment,
   detectSyntheticAcceptance,
   dockerImageReference,
@@ -340,5 +342,48 @@ describe('helpers', () => {
 
   it('splits shell words and keeps quoted JSON intact', () => {
     expect(splitShellWords(`a --x '{"k": 1}' "b c"`)).toEqual(['a', '--x', '{"k": 1}', 'b c']);
+  });
+});
+
+describe('vendor-specific single-host deployment', () => {
+  it('uses ROCm device passthrough for AMD GPUs and drops etcd/NATS endpoints', () => {
+    const steps = [
+      {
+        kind: 'worker',
+        role: 'agg',
+        index: 0,
+        hosts: [],
+        env: 'ETCD_ENDPOINTS=http://10.0.0.1:2379 NATS_SERVER=nats://10.0.0.1:4222 HIP_FORCE_DEV_KERNARG=1',
+        command: 'vllm serve /model --port 8000 --tensor-parallel-size 4',
+      },
+    ];
+    const deployment = buildSingleHostDeployment(payload({ steps }), null, 4, 'mi355x');
+    const command = deployment?.dockerCommand ?? '';
+    expect(deployment?.vendor).toBe('amd');
+    expect(command).toContain('--device=/dev/kfd --device=/dev/dri --group-add video');
+    expect(command).toContain('-e HIP_VISIBLE_DEVICES=0,1,2,3');
+    expect(command).not.toContain('--gpus');
+    expect(command).not.toContain('ETCD_ENDPOINTS');
+    expect(command).not.toContain('NATS_SERVER');
+    expect(command).toContain('-e HIP_FORCE_DEV_KERNARG=1');
+  });
+
+  it('detects the vendor from hardware or a ROCm image', () => {
+    expect(gpuVendor('mi300x', null)).toBe('amd');
+    expect(gpuVendor(null, 'vllm/vllm-openai-rocm:v1')).toBe('amd');
+    expect(gpuVendor('b300', 'vllm/vllm-openai:v1')).toBe('nvidia');
+  });
+
+  it('reads the served model name from a launch step or the saved config', () => {
+    expect(servedModelNameOf(payload({}))).toBe('MiniMaxAI/MiniMax-M3.1-Flash');
+    const steps = [
+      { kind: 'worker', role: 'agg', index: 0, hosts: [], env: null, command: 'atom serve /model' },
+    ];
+    expect(
+      servedModelNameOf(
+        payload({ steps, configText: 'args:\n  served-model-name: Qwen/Qwen3.5-397B' }),
+      ),
+    ).toBe('Qwen/Qwen3.5-397B');
+    expect(servedModelNameOf(payload({ steps, configText: '' }))).toBeNull();
   });
 });
