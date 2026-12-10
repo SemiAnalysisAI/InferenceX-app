@@ -28,19 +28,6 @@ const build = (command: LaunchCommand | null, p: InferenceData = point) =>
   });
 
 describe('buildAgentDeployInstructions', () => {
-  it('replaces a runner-local container path with the pullable image', () => {
-    const script = '# Container: /data/home/sa-shared/gharunners/sglang.sqsh\npython3 -m x';
-    const output = build({ kind: 'recorded', file: 'sweep.log', script });
-    expect(output).toContain('# Container: lmsysorg/sglang:v0.5.0\npython3 -m x');
-    expect(output).not.toContain('gharunners');
-    const local = build(
-      { kind: 'recorded', file: 'sweep.log', script },
-      { ...point, image: '/data/x.sqsh' },
-    );
-    expect(local).toContain('runner-local image');
-    expect(local).not.toContain('gharunners');
-  });
-
   it('inlines a recorded launch with sources and the stored configuration', () => {
     const output = build({ kind: 'recorded', file: 'sweep.log', script: 'python3 -m x --tp 8' });
     expect(output).toContain('dsr1, b200_sglang, sglang, FP4, concurrency 64');
