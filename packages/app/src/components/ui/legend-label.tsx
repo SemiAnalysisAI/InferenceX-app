@@ -1,35 +1,38 @@
 import React from 'react';
 
-import { VLLM_TOKEN, VLLM_WORDMARK } from '@/lib/d3-chart/vllm-wordmark';
+import { type EngineLogo, splitEngineLogos } from '@/lib/d3-chart/engine-logos';
 
 /**
- * The full vLLM logo; its "LLM" letters follow the surrounding text color. Zero-size SVG text
- * keeps "vLLM" in the label's text without taking up layout space. Not an SVG <title>: Next.js
- * client navigation writes the page title into the first <title> in the document.
+ * An engine logo; paths without a brand color follow the surrounding text color. Zero-size SVG
+ * text keeps the engine name in the label's text without taking up layout space. Not an SVG
+ * <title>: Next.js client navigation writes the page title into the first <title> in the document.
  */
-function VllmWordmark(): React.ReactNode {
+function EngineLogoMark({ logo }: { logo: EngineLogo }): React.ReactNode {
   return (
     <svg
       role="img"
-      aria-label="vLLM"
-      data-testid="legend-vllm-logo"
-      viewBox={VLLM_WORDMARK.viewBox}
-      className="inline-block h-[0.74em] w-auto align-baseline"
+      aria-label={logo.token}
+      data-testid="legend-engine-logo"
+      data-engine={logo.id}
+      viewBox={logo.viewBox}
+      className="inline-block w-auto"
+      style={{ height: `${logo.heightEm}em`, verticalAlign: `-${logo.belowEm}em` }}
     >
       <text fontSize="0" fill="none">
-        vLLM
+        {logo.token}
       </text>
-      {VLLM_WORDMARK.marks.map((mark) => (
-        <path key={mark.fill} fill={mark.fill} d={mark.d} />
+      {logo.paths.map((path, i) => (
+        <path key={i} fillRule="evenodd" fill={path.fill ?? 'currentColor'} d={path.d} />
       ))}
-      <path fill="currentColor" d={VLLM_WORDMARK.letters} />
     </svg>
   );
 }
 
-/** Renders a legend label, drawing the vLLM logo in place of the word "vLLM". */
+/** Renders a legend label, drawing each engine's logo in place of its name. */
 export function LegendLabel({ label }: { label: string }): React.ReactNode {
-  const parts = label.split(VLLM_TOKEN);
-  if (parts.length === 1) return label;
-  return parts.flatMap((part, i) => (i === 0 ? [part] : [<VllmWordmark key={i} />, part]));
+  const parts = splitEngineLogos(label);
+  if (parts.length === 1 && typeof parts[0] === 'string') return label;
+  return parts.map((part, i) =>
+    typeof part === 'string' ? part : <EngineLogoMark key={i} logo={part} />,
+  );
 }

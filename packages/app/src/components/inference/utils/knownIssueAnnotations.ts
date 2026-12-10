@@ -5,7 +5,11 @@ import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/ty
 import type { ContinuousScale } from '@/lib/d3-chart/types';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
-import { drawVllmWordmarks, reserveVllmWordmarks } from '@/lib/d3-chart/vllm-wordmark';
+import {
+  drawEngineLogos,
+  engineLogoWidthDelta,
+  reserveEngineLogos,
+} from '@/lib/d3-chart/engine-logos';
 
 interface AnnotationBase {
   label: string;
@@ -248,7 +252,10 @@ export function renderKnownIssueAnnotations(
     const maxTextW = Math.max(0, boxRight - 2 - PAD_X * 2 - dismissSpace);
     const line1Font = chartFont(LINE1_SIZE, 600);
     const line2Font = chartFont(LINE2_SIZE);
-    let w1 = measureTextWidth(label, line1Font) + SWATCH_SPACE;
+    let w1 =
+      measureTextWidth(label, line1Font) +
+      engineLogoWidthDelta(label, LINE1_SIZE, (token) => measureTextWidth(token, line1Font)) +
+      SWATCH_SPACE;
     if (w1 > maxTextW) {
       w1 = fitTextToWidth(text1, label, maxTextW - SWATCH_SPACE, line1Font) + SWATCH_SPACE;
     }
@@ -286,8 +293,8 @@ export function renderKnownIssueAnnotations(
     text1.attr('x', bx + PAD_X + SWATCH_SPACE).attr('y', by + PAD_Y + LINE1_H - 4);
     text2.attr('x', bx + PAD_X).attr('y', by + PAD_Y + LINE1_H + LINE2_H - 4);
     const text1Node = text1.node();
-    if (text1Node && reserveVllmWordmarks(text1Node) > 0) {
-      drawVllmWordmarks(anchor.node()!, text1Node, opts.foreground);
+    if (text1Node && reserveEngineLogos(text1Node) > 0) {
+      drawEngineLogos(anchor.node()!, text1Node, opts.foreground);
     }
 
     if (opts.onDismiss) {
