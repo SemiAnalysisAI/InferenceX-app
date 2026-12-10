@@ -74,7 +74,7 @@ const manifest = (saved: StoredArtifact) =>
   new Map(saved.sources[0].checksums).get('manifest.json')!;
 const SUMS = 'e'.repeat(64);
 const SELECTION_ID = '71';
-const SELECTED_AT = '2026-11-01T00:00:00.000Z';
+const SELECTED_AT = '2026-11-01T00:02:30.000Z';
 const SPACED_QUALITY = '{"version": 1, "pairs": []}';
 const selectionOf = (saved: StoredArtifact, sha256sumsSha256: string) => ({
   selectedAt: SELECTED_AT,
@@ -158,6 +158,7 @@ const id = (saved: StoredArtifact) => `${saved.runId}.${saved.artifact.id}`;
 let printed: string[];
 beforeEach(async () => {
   printed = [];
+  clock = Date.UTC(2026, 10, 1);
   vi.spyOn(console, 'log').mockImplementation((line: string) => printed.push(line));
   stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
   blobs.clear();
@@ -224,6 +225,12 @@ describe('VideoGenX backfill', () => {
 
     expect(await videoParityMismatches(sql)).toEqual([]);
     expect(await videoParityMismatches(sql, live.runId)).toEqual([]);
+
+    await db.exec(`UPDATE vgx_artifacts SET published_at = published_at + interval '75 seconds'
+      WHERE source_run_id = 101`);
+    expect(await videoParityMismatches(sql)).toEqual([
+      `History order differs at entry 2: Blob shows ${id(v2)}, Postgres ${id(v1)}`,
+    ]);
   });
 
   it('verify names every row, column, document and History difference', async () => {

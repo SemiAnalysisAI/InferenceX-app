@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { DbClient } from '@semianalysisai/inferencex-db/connection';
 import type { Sql } from '@semianalysisai/inferencex-db/etl/db-utils';
 import {
   insertVideoPublication,
@@ -6,6 +7,8 @@ import {
   storedVideoDocuments,
   type JsonText,
   type StoredVideoArtifact,
+  videoHistoryRows,
+  type VideoHistoryRow,
   type VideoPublicationArtifact,
 } from '@semianalysisai/inferencex-db/queries/videogenx';
 import type { CIArtifact } from '@/components/video-benchmark/archive';
@@ -256,6 +259,24 @@ async function artifactMismatches(
   return found;
 }
 
+/** The first approved entry at which Blob History and the Postgres History query differ in order. */
+function historyOrderMismatch(entries: BlobEntry[], rows: VideoHistoryRow[]) {
+  const database = rows.map((row) => (row.history as VideoHistoryEntry).id);
+  const inDatabase = new Set(database);
+  const blob = entries
+    .map((entry) => entry.id)
+    .filter((id) => inDatabase.has(id))
+    .toReversed();
+  const inBlob = new Set(blob);
+  const postgres = database.filter((id) => inBlob.has(id));
+  const at = blob.findIndex((id, index) => id !== postgres[index]);
+  return at === -1
+    ? []
+    : [
+        `History order differs at entry ${at + 1}: Blob shows ${blob[at]}, Postgres ${postgres[at]}`,
+      ];
+}
+
 export async function videoParityMismatches(sql: Sql, runId?: string) {
   const stored = await storedVideoArtifacts(sql, runId);
   const rows = new Map(stored.map((row) => [`${row.sourceRunId}.${row.artifactId}`, row]));
@@ -286,5 +307,9 @@ export async function videoParityMismatches(sql: Sql, runId?: string) {
     mismatches.push(...found.map((line) => `${entry.id}: ${line}`));
   }
   for (const id of rows.keys()) mismatches.push(`${id}: in Postgres, not approved in Blob`);
+  if (runId === undefined)
+    mismatches.push(
+      ...historyOrderMismatch(entries, await videoHistoryRows(sql as unknown as DbClient)),
+    );
   return mismatches;
 }
