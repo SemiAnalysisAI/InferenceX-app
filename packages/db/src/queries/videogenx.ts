@@ -1,25 +1,25 @@
 import type { DbClient } from '../connection';
 import type { Sql } from '../etl/db-utils';
 
-export interface VideoPublicationArtifact {
+export type JsonText = string;
+
+export type VideoPublicationArtifact = {
   sourceRunId: string;
   artifactId: number;
   artifactName: string;
   mergeRunId: string;
-  /** Version 1 receipts predate merge selections: they name no selection and no SHA256SUMS hash. */
-  receiptVersion: 1 | 2;
-  selectionArtifactId: string | null;
   manifestSha256: string;
-  sha256sumsSha256: string | null;
   mediaUrls: Record<string, string>;
   history: unknown;
   historyProjection: number;
-  /** The JSON text of each document, stored as is. */
-  index: string;
-  approval: string;
-  quality: string | null;
+  index: JsonText;
+  approval: JsonText;
+  quality: JsonText | null;
   publishedAt: string;
-}
+} & (
+  | { receiptVersion: 1; selectionArtifactId: null; sha256sumsSha256: null }
+  | { receiptVersion: 2; selectionArtifactId: string; sha256sumsSha256: string }
+);
 
 // A string bound as `text` and cast: postgres.js serializes a value bound as json itself, so a
 // string bound that way would be stored as a json string.
@@ -78,17 +78,16 @@ export type StoredVideoArtifact = Omit<
   'index' | 'approval' | 'quality' | 'publishedAt'
 >;
 
-/** The stored artifacts of source run `runId`, or of every run when it is null. */
 export async function storedVideoArtifacts(
   sql: Sql,
-  runId: string | null,
+  runId?: string,
 ): Promise<StoredVideoArtifact[]> {
   const rows = await sql`
     SELECT source_run_id::text, artifact_id::text, artifact_name, merge_run_id::text,
       receipt_version, selection_artifact_id::text, manifest_sha256, sha256sums_sha256,
       media_urls, history, history_projection
     FROM vgx_artifacts
-    WHERE ${runId}::bigint IS NULL OR source_run_id = ${runId}::bigint
+    WHERE ${runId ?? null}::bigint IS NULL OR source_run_id = ${runId ?? null}::bigint
     ORDER BY published_at, artifact_id
   `;
   return rows.map((row) => ({
@@ -106,12 +105,11 @@ export async function storedVideoArtifacts(
   }));
 }
 
-/** One stored artifact's documents as the JSON text they were written with. */
 export async function storedVideoDocuments(
   sql: Sql,
   runId: string,
   artifactId: number,
-): Promise<Record<'index' | 'approval' | 'quality', string | null>> {
+): Promise<Record<'index' | 'approval' | 'quality', JsonText | null>> {
   const rows = await sql<{ kind: string; doc: string }[]>`
     SELECT d.kind, d.doc::text AS doc
     FROM vgx_documents d JOIN vgx_artifacts a ON a.id = d.artifact

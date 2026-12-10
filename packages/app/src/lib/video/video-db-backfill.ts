@@ -4,6 +4,7 @@ import {
   insertVideoPublication,
   storedVideoArtifacts,
   storedVideoDocuments,
+  type JsonText,
   type StoredVideoArtifact,
   type VideoPublicationArtifact,
 } from '@semianalysisai/inferencex-db/queries/videogenx';
@@ -17,6 +18,7 @@ import {
   mergeSelection,
   runArtifacts,
   SELECTION,
+  type SelectedArtifact,
 } from './video-provenance';
 import {
   approvalPath,
@@ -29,8 +31,7 @@ import {
 type BlobEntry = VideoHistoryEntry & { publishedAt: string };
 type Documents = Pick<VideoPublicationArtifact, 'index' | 'approval' | 'quality'>;
 
-/** Approved Blob History entries of source run `runId`, or of every run, oldest first. */
-async function approvedEntries(runId: string | null): Promise<BlobEntry[]> {
+async function approvedEntries(runId?: string): Promise<BlobEntry[]> {
   const { page, complete } = await publishedVideoHistory(1, Infinity);
   if (!complete) throw new Error('A Blob index or approval receipt could not be read');
   return page.entries
@@ -38,7 +39,7 @@ async function approvedEntries(runId: string | null): Promise<BlobEntry[]> {
       (entry): entry is BlobEntry =>
         entry.approved === true &&
         entry.publishedAt !== null &&
-        (runId === null || entry.runId === runId),
+        (runId === undefined || entry.runId === runId),
     )
     .toReversed();
 }
@@ -51,13 +52,18 @@ async function blobDocuments({ id, runId, artifact }: BlobEntry): Promise<Docume
   return { index, approval, quality };
 }
 
-/** The columns the approval receipt fixes. */
-function receiptColumns(approval: string) {
+function receiptColumns(approval: JsonText) {
   const { version, artifactName, mergeRunId, selected, sources }: VideoPublicationReceipt =
     JSON.parse(approval);
   if (mergeRunId === null) throw new Error(`${artifactName}: the receipt names no merge run`);
   if (version === 2 && selected)
-    return { artifactName, mergeRunId, receiptVersion: 2, ...selected } as const;
+    return {
+      artifactName,
+      mergeRunId,
+      receiptVersion: 2,
+      manifestSha256: selected.manifestSha256,
+      sha256sumsSha256: selected.sha256sumsSha256,
+    } as const;
   if (version === 1 && sources.length === 1 && sources[0].kind === 'observation')
     return {
       artifactName,
@@ -69,15 +75,7 @@ function receiptColumns(approval: string) {
   throw new Error(`${artifactName}: receipt version ${version} has no selection or observation`);
 }
 
-/**
- * The `video-publication-selection` artifact of `mergeRunId` that names every row's bundle with its
- * digests, checked as the ingest checks it. A version 2 receipt records the digests but not this id.
- */
-async function selectionArtifactId(
-  runId: string,
-  mergeRunId: string,
-  rows: VideoPublicationArtifact[],
-) {
+async function mergeSelections(runId: string, mergeRunId: string) {
   const signal = AbortSignal.timeout(300_000);
   const listing = await inferenceXGithub(
     `/actions/runs/${mergeRunId}/artifacts?name=${SELECTION}&per_page=100`,
@@ -87,7 +85,7 @@ async function selectionArtifactId(
   const { artifacts }: { artifacts: CIArtifact[] } = await listing.json();
   const catalog = await runArtifacts(runId, await firstArtifactPage(runId));
   if (!catalog) throw new Error(`Cannot list the CI artifacts of run ${runId}`);
-  const matches: string[] = [];
+  const selections = new Map<string, SelectedArtifact[]>();
   for (const { id } of artifacts) {
     const selection = await mergeSelection(
       mergeRunId,
@@ -97,72 +95,93 @@ async function selectionArtifactId(
       inferenceXGithub,
       signal,
     );
-    const names = (row: VideoPublicationArtifact) =>
-      selection?.artifacts.some(
-        ({ artifact, manifestSha256, sha256sumsSha256 }) =>
-          artifact.id === row.artifactId &&
-          manifestSha256 === row.manifestSha256 &&
-          sha256sumsSha256 === row.sha256sumsSha256,
-      );
-    if (rows.every(names)) matches.push(String(id));
+    if (selection) selections.set(String(id), selection.artifacts);
   }
-  if (matches.length !== 1)
-    throw new Error(`Merge run ${mergeRunId}: ${matches.length} selections name run ${runId}`);
-  return matches[0];
+  return selections;
 }
 
-/**
- * Copies each approved Blob artifact that Postgres lacks, with its documents' Blob text as is and
- * its index upload time as `published_at`, one transaction per publication. Stored artifacts,
- * including those the ingest wrote, are left untouched. Without `write` it only reads and prints.
- */
-export async function backfillVideoPublications(sql: Sql, write: boolean, log = console.log) {
-  const storedRows = await storedVideoArtifacts(sql, null);
+function findSelection(
+  selections: Map<string, SelectedArtifact[]>,
+  id: string,
+  artifactId: number,
+  digests: Pick<SelectedArtifact, 'manifestSha256' | 'sha256sumsSha256'>,
+) {
+  const matches = [...selections].filter(([, selected]) =>
+    selected.some(
+      ({ artifact, manifestSha256, sha256sumsSha256 }) =>
+        artifact.id === artifactId &&
+        manifestSha256 === digests.manifestSha256 &&
+        sha256sumsSha256 === digests.sha256sumsSha256,
+    ),
+  );
+  if (matches.length !== 1) throw new Error(`${id}: ${matches.length} merge selections name it`);
+  return matches[0][0];
+}
+
+export async function backfillVideoPublications(sql: Sql, { write }: { write: boolean }) {
+  const storedRows = await storedVideoArtifacts(sql);
   const stored = new Set(storedRows.map((row) => `${row.sourceRunId}.${row.artifactId}`));
   let present = 0;
   let inserted = 0;
-  for (const [runId, entries] of Map.groupBy(await approvedEntries(null), (entry) => entry.runId)) {
-    log(`run ${runId}`);
+  for (const [runId, entries] of Map.groupBy(await approvedEntries(), (entry) => entry.runId)) {
+    console.log(`run ${runId}`);
+    const selections = new Map<string, Map<string, SelectedArtifact[]>>();
+    const selectionsOf = async (mergeRunId: string) => {
+      if (!selections.has(mergeRunId))
+        selections.set(mergeRunId, await mergeSelections(runId, mergeRunId));
+      return selections.get(mergeRunId)!;
+    };
     const missing: VideoPublicationArtifact[] = [];
     for (const entry of entries) {
       if (stored.has(entry.id)) {
-        log(`  present ${entry.artifact.id} ${entry.artifact.name}`);
+        console.log(`  present ${entry.artifact.id} ${entry.artifact.name}`);
         present++;
         continue;
       }
       const documents = await blobDocuments(entry);
-      missing.push({
+      const receipt = receiptColumns(documents.approval);
+      const row = {
         sourceRunId: runId,
         artifactId: entry.artifact.id,
-        ...receiptColumns(documents.approval),
-        selectionArtifactId: null,
         ...indexColumns(JSON.parse(documents.index), entry.publishedAt),
         ...documents,
         publishedAt: entry.publishedAt,
-      });
+      };
+      missing.push(
+        receipt.receiptVersion === 1
+          ? { ...row, ...receipt, selectionArtifactId: null }
+          : {
+              ...row,
+              ...receipt,
+              selectionArtifactId: findSelection(
+                await selectionsOf(receipt.mergeRunId),
+                entry.id,
+                entry.artifact.id,
+                receipt,
+              ),
+            },
+      );
     }
-    const publications = Map.groupBy(missing, (row) => `${row.receiptVersion} ${row.mergeRunId}`);
+    const publications = Map.groupBy(
+      missing,
+      (row) => `${row.receiptVersion} ${row.mergeRunId} ${row.selectionArtifactId}`,
+    );
     for (const rows of publications.values()) {
-      const { receiptVersion, mergeRunId } = rows[0];
-      const selection =
-        receiptVersion === 2 ? await selectionArtifactId(runId, mergeRunId, rows) : null;
-      for (const row of rows) {
-        row.selectionArtifactId = selection;
-        log(
-          `  insert ${row.artifactId} ${row.artifactName}: receipt v${receiptVersion}, merge run ` +
-            `${mergeRunId}, selection ${selection ?? 'none'}, published ${row.publishedAt}`,
+      for (const row of rows)
+        console.log(
+          `  insert ${row.artifactId} ${row.artifactName}: receipt v${row.receiptVersion}, merge run ${row.mergeRunId}, selection ${row.selectionArtifactId ?? 'none'}, published ${row.publishedAt}`,
         );
-      }
       if (write) await insertVideoPublication(sql, rows);
       inserted += rows.length;
     }
   }
-  log(`${write ? 'Inserted' : 'Would insert'} ${inserted} artifacts; ${present} already stored`);
+  console.log(
+    `${write ? 'Inserted' : 'Would insert'} ${inserted} artifacts; ${present} already stored`,
+  );
   return inserted;
 }
 
-/** History without `publishedAt`, which the ingest takes from the selection, as JSON stores it. */
-function comparableHistory(history: unknown) {
+function historyWithoutPublishedAt(history: unknown) {
   // A JSON round trip drops undefined keys, as storing the row did; structuredClone keeps them.
   // oxlint-disable-next-line prefer-structured-clone
   const { publishedAt: _at, ...rest } = JSON.parse(JSON.stringify(history));
@@ -195,16 +214,12 @@ async function artifactMismatches(sql: Sql, entry: BlobEntry, row: StoredVideoAr
     found.push('media URLs differ from the index assets');
   if (row.historyProjection !== VIDEO_HISTORY_PROJECTION)
     found.push(`history projection ${row.historyProjection}, deployed ${VIDEO_HISTORY_PROJECTION}`);
-  if (!isDeepStrictEqual(comparableHistory(row.history), comparableHistory(entry)))
+  if (!isDeepStrictEqual(historyWithoutPublishedAt(row.history), historyWithoutPublishedAt(entry)))
     found.push('history differs from the Blob History entry');
   return found;
 }
 
-/**
- * One line per difference between the stored artifacts of run `runId` (or every run) and the
- * approved Blob artifacts: row set and receipt columns, documents, media URLs and History. Reads only.
- */
-export async function videoParityMismatches(sql: Sql, runId: string | null) {
+export async function videoParityMismatches(sql: Sql, runId?: string) {
   const stored = await storedVideoArtifacts(sql, runId);
   const rows = new Map(stored.map((row) => [`${row.sourceRunId}.${row.artifactId}`, row]));
   const mismatches: string[] = [];

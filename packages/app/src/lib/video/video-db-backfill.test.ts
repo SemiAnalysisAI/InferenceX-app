@@ -66,12 +66,14 @@ const meta = (pathname: string) =>
 const manifest = (saved: StoredArtifact) =>
   new Map(saved.sources[0].checksums).get('manifest.json')!;
 const SUMS = 'e'.repeat(64);
+const SELECTION_ID = '71';
+const SELECTED_AT = '2026-11-01T00:00:00.000Z';
+const SPACED_QUALITY = '{"version": 1, "pairs": []}';
 const selectionOf = (saved: StoredArtifact, sha256sumsSha256: string) => ({
-  selectedAt: '2026-11-01T00:00:00.000Z',
+  selectedAt: SELECTED_AT,
   artifacts: [{ artifact: saved.artifact, manifestSha256: manifest(saved), sha256sumsSha256 }],
 });
 
-/** Run 101 approved by a version 1 receipt, with quality; 102 and 103 by version 2 receipts. */
 function publish() {
   const [v1, v2, live, unapproved] = [101, 102, 103, 104].map((id) =>
     servingArtifact(id, id + 900),
@@ -90,8 +92,7 @@ function publish() {
       sources: [{ id: v1.runId, kind: 'observation', sha256: manifest(v1), checkoutSha: 'c' }],
     }),
   );
-  // Spacing that JSON.stringify would not write, so a copy that re-serializes shows up.
-  save(qualityPath(v1.runId, v1.artifact), '{"version": 1, "pairs": []}');
+  save(qualityPath(v1.runId, v1.artifact), SPACED_QUALITY);
   for (const saved of [v2, live]) {
     const receipt = publicationReceipt(saved, '9', {
       manifestSha256: manifest(saved),
@@ -99,16 +100,17 @@ function publish() {
     });
     save(approvalPath(saved.runId, saved.artifact), JSON.stringify(receipt));
   }
-  // Merge run 9 uploaded two selections; only 71 names these bundles with their digests.
   mocked(mergeSelection).mockImplementation((_merge, selection, runId) =>
     Promise.resolve(
-      selectionOf(runId === v2.runId ? v2 : live, selection === '71' ? SUMS : 'f'.repeat(64)),
+      selectionOf(
+        runId === v2.runId ? v2 : live,
+        selection === SELECTION_ID ? SUMS : 'f'.repeat(64),
+      ),
     ),
   );
   return { v1, v2, live };
 }
 
-/** What the ingest stored for `saved` when it was published, at the selection's creation time. */
 const ingested = (saved: StoredArtifact) => ({
   sourceRunId: saved.runId,
   artifactId: saved.artifact.id,
@@ -118,11 +120,11 @@ const ingested = (saved: StoredArtifact) => ({
   selectionArtifactId: '60',
   manifestSha256: manifest(saved),
   sha256sumsSha256: SUMS,
-  ...indexColumns(saved, '2026-11-01T00:00:00.000Z'),
+  ...indexColumns(saved, SELECTED_AT),
   index: JSON.stringify(saved),
   approval: blobs.get(approvalPath(saved.runId, saved.artifact))!.body,
   quality: null,
-  publishedAt: '2026-11-01T00:00:00.000Z',
+  publishedAt: SELECTED_AT,
 });
 
 const rows = async () => {
@@ -135,10 +137,12 @@ const rows = async () => {
 };
 const uploaded = (saved: StoredArtifact) =>
   blobs.get(indexPath(saved.runId, saved.artifact))!.uploadedAt.toISOString();
-const quiet = () => {};
 const id = (saved: StoredArtifact) => `${saved.runId}.${saved.artifact.id}`;
 
+let printed: string[];
 beforeEach(async () => {
+  printed = [];
+  vi.spyOn(console, 'log').mockImplementation((line: string) => printed.push(line));
   stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
   blobs.clear();
   await db.exec('TRUNCATE vgx_artifacts CASCADE');
@@ -166,32 +170,49 @@ describe('VideoGenX backfill', () => {
     const { v1, v2, live } = publish();
     await insertVideoPublication(sql, [ingested(live)]);
 
-    expect(await backfillVideoPublications(sql, false, quiet)).toBe(2);
+    expect(await backfillVideoPublications(sql, { write: false })).toBe(2);
     expect(await rows()).toHaveLength(1);
+    const insert = (saved: StoredArtifact, receipt: string) =>
+      `  insert ${saved.artifact.id} ${saved.artifact.name}: ${receipt}, published ${uploaded(saved)}`;
+    expect(printed).toEqual([
+      'run 101',
+      insert(v1, 'receipt v1, merge run 8, selection none'),
+      'run 102',
+      insert(v2, `receipt v2, merge run 9, selection ${SELECTION_ID}`),
+      'run 103',
+      `  present ${live.artifact.id} ${live.artifact.name}`,
+      'Would insert 2 artifacts; 1 already stored',
+    ]);
 
-    expect(await backfillVideoPublications(sql, true, quiet)).toBe(2);
+    expect(await backfillVideoPublications(sql, { write: true })).toBe(2);
     expect(await rows()).toEqual([
       { run: '101', receipt_version: 1, selection: null, no_sums: true, published: uploaded(v1) },
-      { run: '102', receipt_version: 2, selection: '71', no_sums: false, published: uploaded(v2) },
+      {
+        run: '102',
+        receipt_version: 2,
+        selection: SELECTION_ID,
+        no_sums: false,
+        published: uploaded(v2),
+      },
       {
         run: '103',
         receipt_version: 2,
         selection: '60',
         no_sums: false,
-        published: '2026-11-01T00:00:00.000Z',
+        published: SELECTED_AT,
       },
     ]);
     mocked(mergeSelection).mockClear();
-    expect(await backfillVideoPublications(sql, true, quiet)).toBe(0);
+    expect(await backfillVideoPublications(sql, { write: true })).toBe(0);
     expect(mergeSelection).not.toHaveBeenCalled();
 
-    expect(await videoParityMismatches(sql, null)).toEqual([]);
+    expect(await videoParityMismatches(sql)).toEqual([]);
     expect(await videoParityMismatches(sql, live.runId)).toEqual([]);
   });
 
   it('verify names every row, column, document and History difference', async () => {
     const { v1, v2, live } = publish();
-    await backfillVideoPublications(sql, true, quiet);
+    await backfillVideoPublications(sql, { write: true });
     await insertVideoPublication(sql, [{ ...ingested(live), sourceRunId: '105' }]);
     await db.exec(`
       UPDATE vgx_documents SET doc = '{"version":1,"pairs":[]}'
@@ -205,7 +226,7 @@ describe('VideoGenX backfill', () => {
       DELETE FROM vgx_documents WHERE artifact = (SELECT id FROM vgx_artifacts WHERE source_run_id = 103);
       DELETE FROM vgx_artifacts WHERE source_run_id = 103;`);
 
-    expect(await videoParityMismatches(sql, null)).toEqual([
+    expect(await videoParityMismatches(sql)).toEqual([
       `${id(v1)}: quality document differs as text only`,
       `${id(v1)}: media URLs differ from the index assets`,
       `${id(v2)}: manifestSha256 is ${'0'.repeat(64)}, the receipt says ${manifest(v2)}`,

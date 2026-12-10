@@ -1,9 +1,3 @@
-// Copies the approved video publications Blob holds into the VideoGenX database, or compares them.
-//   bun run admin:db:backfill:videogenx                         dry run: what it would insert
-//   bun run admin:db:backfill:videogenx -- --yes                insert, then expire the video cache
-//   bun run admin:db:backfill:videogenx -- verify [--run RUN]   read-only; exits 1 on any mismatch
-// Every mode reads BLOB_READ_WRITE_TOKEN and DATABASE_VIDEOGENX_WRITE_URL. A backfill also reads
-// GITHUB_TOKEN to find each merge selection; --yes also needs APP_URL and VERCEL_INVALIDATE_SECRET.
 import { env } from 'node:process';
 import { parseArgs } from 'node:util';
 import { createAdminSql } from '@semianalysisai/inferencex-db/etl/db-utils';
@@ -43,7 +37,7 @@ const sql = createAdminSql({
 });
 try {
   if (verify) {
-    const mismatches = await videoParityMismatches(sql, values.run ?? null);
+    const mismatches = await videoParityMismatches(sql, values.run);
     for (const line of mismatches) console.log(line);
     console.log(`${mismatches.length} mismatches`);
     if (mismatches.length > 0) process.exitCode = 1;
@@ -53,13 +47,12 @@ try {
       throw new Error(
         'APP_URL and VERCEL_INVALIDATE_SECRET are required to expire the video cache',
       );
-    // Each publication commits on its own, so the cache expires even when a later one fails.
     try {
-      await backfillVideoPublications(sql, true);
+      await backfillVideoPublications(sql, { write: true });
     } finally {
       await expireVideoCache(appUrl, secret);
     }
-  } else await backfillVideoPublications(sql, false);
+  } else await backfillVideoPublications(sql, { write: false });
 } finally {
   await sql.end();
 }

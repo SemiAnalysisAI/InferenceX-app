@@ -19,7 +19,6 @@ export async function migratedPglite(): Promise<PGlite> {
   return PGlite.create({ loadDataDir: new Blob([fs.readFileSync(await template)]) });
 }
 
-/** A fresh PGlite with the SQL files of `migrations` applied in name order. */
 export async function pgliteFromMigrations(migrations: URL): Promise<PGlite> {
   const db = await PGlite.create();
   for (const name of fs.readdirSync(migrations).toSorted())

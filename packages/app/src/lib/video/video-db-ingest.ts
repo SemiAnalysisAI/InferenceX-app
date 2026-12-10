@@ -29,7 +29,6 @@ export const indexMediaUrls = (saved: StoredArtifact) =>
     ),
   );
 
-/** The columns a row derives from its stored index. */
 export const indexColumns = (saved: StoredArtifact, publishedAt: string) => ({
   mediaUrls: indexMediaUrls(saved),
   history: { ...videoHistoryEntry(saved, publishedAt), approved: true },
@@ -93,7 +92,6 @@ export async function ingestVideoPublication(
       manifestSha256: selected.manifestSha256,
       sha256sumsSha256: selected.sha256sumsSha256,
       ...indexColumns(saved, publishedAt),
-      // The same JSON text Blob stores for each document.
       index: JSON.stringify(saved),
       approval: JSON.stringify(publicationReceipt(saved, mergeRunId, selected)),
       quality: quality && JSON.stringify(quality),

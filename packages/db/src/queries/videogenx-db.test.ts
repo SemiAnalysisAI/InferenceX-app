@@ -136,7 +136,7 @@ describe('version 1 receipts', () => {
     await insertVideoPublication(sql, [v1, { ...artifact(2), sourceRunId: '101' }]);
     const { index: _index, approval: _approval, quality: _quality, publishedAt: _at, ...row } = v1;
     expect(await storedVideoArtifacts(sql, '100')).toEqual([row]);
-    const all = await storedVideoArtifacts(sql, null);
+    const all = await storedVideoArtifacts(sql);
     expect(all.map((stored) => stored.sourceRunId)).toEqual(['100', '101']);
   });
 

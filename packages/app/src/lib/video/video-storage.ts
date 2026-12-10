@@ -232,7 +232,6 @@ export interface VideoPublicationReceipt {
   sources: PublicationSource[];
 }
 
-/** The stored document at `path` as written, or null when there is none. */
 export async function storedText(path: string): Promise<string | null> {
   let url: string;
   try {
