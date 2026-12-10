@@ -8,6 +8,7 @@ import { listDatasets } from '@semianalysisai/inferencex-db/queries/datasets';
 import { AGENTX_OPTIMIZATION_SLUGS } from '@/lib/agentx/agentx-optimizations';
 import { AGENTX_ROUTE, DASHBOARD_ROUTES, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 import { getAllPosts } from '@/lib/blog/blog';
+import { getAllNews } from '@/lib/news/news';
 import { getAllHardwarePages } from '@/lib/hardware/hardware';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
 import {
@@ -224,6 +225,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: newestDate(posts.map((post) => post.modifiedDate ?? post.date)),
       changeFrequency: 'weekly',
       priority: 0.8,
+    }),
+    ...localizedPair('/news', {
+      lastModified: getAllNews()[0]?.date,
+      changeFrequency: 'weekly',
+      priority: 0.7,
     }),
     ...localizedPair('/glossary', {
       changeFrequency: 'monthly',
