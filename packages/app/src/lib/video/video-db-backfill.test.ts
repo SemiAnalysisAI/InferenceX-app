@@ -32,9 +32,7 @@ mock.module('@vercel/blob', () => ({ ...actualBlob, list: vi.fn(), head: vi.fn()
 const actualProvenance = { ...(await import('./video-provenance')) };
 mock.module('./video-provenance', () => ({
   ...actualProvenance,
-  inferenceXGithub: vi.fn(() =>
-    Response.json({ total_count: 2, artifacts: [{ id: 71 }, { id: 70 }] }),
-  ),
+  inferenceXGithub: vi.fn(() => Response.json({ artifacts: [{ id: 71 }, { id: 70 }] })),
   firstArtifactPage: vi.fn(),
   runArtifacts: vi.fn(() => Promise.resolve([])),
   mergeSelection: vi.fn(),
@@ -271,10 +269,11 @@ describe('VideoGenX backfill', () => {
     ]);
   });
 
-  it('refuses a merge run whose selections span more than one listing page', async () => {
+  it('refuses a merge run whose selections fill a listing page', async () => {
     publish();
+    const artifacts = Array.from({ length: 100 }, (_, index) => ({ id: index + 1 }));
     mocked(inferenceXGithub).mockImplementationOnce(() =>
-      Promise.resolve(Response.json({ total_count: 101, artifacts: [{ id: 71 }] })),
+      Promise.resolve(Response.json({ total_count: 100, artifacts })),
     );
     await expect(backfillVideoPublications(sql, { write: false })).rejects.toThrow('listing page');
   });
