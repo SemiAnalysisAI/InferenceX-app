@@ -49,9 +49,17 @@ describe('centeredScrollTop', () => {
   });
 });
 
-function Harness({ ready, enabled = true }: { ready: boolean; enabled?: boolean }) {
+function Harness({
+  ready,
+  enabled = true,
+  topPadding,
+}: {
+  ready: boolean;
+  enabled?: boolean;
+  topPadding?: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  useCenterOnEnter(ref, '[data-testid="target"]', { enabled, ready });
+  useCenterOnEnter(ref, '[data-testid="target"]', { enabled, ready, topPadding });
   return <div ref={ref}>{ready && <figure data-testid="target" />}</div>;
 }
 
@@ -90,6 +98,15 @@ describe('useCenterOnEnter', () => {
     act(() => root.render(<Harness ready />));
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo).toHaveBeenCalledWith({ top: 600, behavior: 'smooth' });
+  });
+
+  it('keeps the top padding above a chart taller than the viewport', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 900,
+      height: 1200,
+    } as DOMRect);
+    act(() => root.render(<Harness ready topPadding={8} />));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 892, behavior: 'smooth' });
   });
 
   it('leaves the page alone when the URL has a hash', () => {
