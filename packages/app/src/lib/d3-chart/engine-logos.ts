@@ -12,11 +12,9 @@ export interface EngineLogo {
   /** How far the logo extends below the text baseline, in em. */
   belowEm: number;
   /**
-   * Draw the logo in the text color on colored line-label pills, where its brand colors would
-   * blend into the series color. Paths marked `hideInMono` are left out there.
+   * Paths in paint order; a path without a fill takes the surrounding text color. On colored
+   * line-label pills every path takes the text color, and paths marked `hideInMono` are left out.
    */
-  monoOnColor?: boolean;
-  /** Paths in paint order; a path without a fill takes the surrounding text color. */
   paths: readonly { fill?: string; hideInMono?: boolean; d: string }[];
 }
 
@@ -156,7 +154,7 @@ function slotBoxes(text: SVGTextElement): LogoBox[] {
 /**
  * Paints the engine logo over each slot reserved in `text`, sitting on the text's baseline.
  * Logos are drawn into `parent` and replaced on every call. `onColor` marks a colored background,
- * where logos with `monoOnColor` are drawn in `letterFill` alone.
+ * where brand colors would blend into the series color, so logos are drawn in `letterFill` alone.
  */
 export function drawEngineLogos(
   parent: Element,
@@ -176,10 +174,10 @@ export function drawEngineLogos(
   groups
     .selectAll<SVGPathElement, EngineLogo['paths'][number]>('path')
     .data((box) => {
-      const mono = onColor && box.logo.monoOnColor === true;
+      if (!onColor) return box.logo.paths;
       return box.logo.paths
-        .filter((path) => !(mono && path.hideInMono))
-        .map((path) => ({ ...path, fill: mono ? undefined : path.fill }));
+        .filter((path) => !path.hideInMono)
+        .map((path) => ({ ...path, fill: undefined }));
     })
     .join('path')
     .attr('fill-rule', 'evenodd')

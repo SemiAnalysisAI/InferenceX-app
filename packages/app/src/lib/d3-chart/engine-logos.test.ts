@@ -1,7 +1,12 @@
 // @test-environment jsdom
 import { describe, expect, it } from 'bun:test';
 
-import { engineLogoWidthDelta, reserveEngineLogos, splitEngineLogos } from './engine-logos';
+import {
+  engineLogoWidth,
+  engineLogoWidthDelta,
+  reserveEngineLogos,
+  splitEngineLogos,
+} from './engine-logos';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -64,7 +69,8 @@ describe('reserveEngineLogos', () => {
 describe('engineLogoWidthDelta', () => {
   it('swaps each engine name width for its logo width', () => {
     const delta = engineLogoWidthDelta('B200 (vLLM)', 10, () => 20);
-    expect(delta).toBeCloseTo((0.74 * 10 * 308.4) / 95 - 20, 5);
+    const [, vllm] = splitEngineLogos('B200 (vLLM)');
+    expect(delta).toBeCloseTo(engineLogoWidth(vllm as Exclude<typeof vllm, string>, 10) - 20, 5);
     expect(engineLogoWidthDelta('B200 (TRTLLM)', 10, () => 20)).toBe(0);
   });
 });
