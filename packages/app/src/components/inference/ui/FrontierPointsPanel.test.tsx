@@ -94,4 +94,40 @@ describe('FrontierPointsPanel', () => {
     expect(get('th > span', mi355x[0]).getAttribute('style')).toContain('var(--overlay-run-0)');
     expect(get('[data-testid="frontier-points-table"]').textContent).not.toContain('206.3');
   });
+
+  it('names the cached share source under each J per active token value', () => {
+    const active = point({
+      id: 9,
+      conc: 1,
+      x: 120,
+      y: 2.44,
+      active_token_energy: {
+        joulesPerToken: 2.44,
+        joulesPerTotalToken: 0.0546,
+        cachedShare: 0.973,
+        cachedShareSource: 'assumed',
+      },
+    });
+    render(
+      withProviders(
+        <PathnameContext.Provider value="/pwx">
+          <FrontierPointsPanel
+            chartId="frontier-active"
+            eligible={[active]}
+            frontier={[active]}
+            xLabel="Interactivity (tok/s/user)"
+            yLabel="Measured J per Active Token (J/tok)"
+            overlayPoints={[]}
+            hardwareLabel={() => 'B200'}
+            hardwareColor={() => 'rgb(200, 0, 0)'}
+            cachedShare
+          />
+        </PathnameContext.Provider>,
+        { unofficial: { runIndexByUrl: {} } },
+      ),
+    );
+    expect(get('[data-testid="frontier-points-row"]').textContent).toContain(
+      'Cached prompt share 97.3% (Assumed)',
+    );
+  });
 });

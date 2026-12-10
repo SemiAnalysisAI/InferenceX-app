@@ -4743,6 +4743,7 @@ const ScatterGraph = React.memo(
             overlayPoints={processedOverlayData}
             hardwareLabel={frontierHardwareLabel}
             hardwareColor={frontierHardwareColor}
+            cachedShare={selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY}
           />
         )}
         {powerTelemetryPoint === null ? null : (

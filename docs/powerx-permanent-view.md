@@ -82,7 +82,9 @@ stored value.
   totals, and the hit rate from that scrape is not trusted.
 - Every point's tooltip lists J/total token and J/active token with their denominators and
   whether `s` is Measured or Assumed. While the Horace He Metric toggle has rescaled J/total,
-  the pinned card leaves out the prompt + output denominator, which no longer applies. The views API returns the same value under
+  the pinned card leaves out the prompt + output denominator, which no longer applies. The
+  table, the chart CSV and the frontier points list carry J/total token and the cached share
+  with its source beside each J/active value. The views API returns the same value under
   `measuredJPerActiveToken`, with `measuredJPerTotalToken` and `cachedShareMeasured` or
   `cachedShareAssumed` beside it in the point's `metrics`.
 - The value is computed before the Horace He Metric toggle (uncached token basis) rescales
