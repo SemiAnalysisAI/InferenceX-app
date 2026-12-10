@@ -281,6 +281,11 @@ describe('reader-facing fields', () => {
     decode_avg_power_w: 900,
     joules_per_output_token: 0.51,
     joules_per_total_token: 0.12,
+    active_token_energy: {
+      joulesPerToken: 2.44,
+      cachedShare: 0.9836,
+      cachedShareSource: 'measured',
+    },
     joules_per_input_token: 0.4,
     joules_per_successful_query: 1234,
     prefill_joules_per_input_token: 0.3,
@@ -316,7 +321,8 @@ describe('reader-facing fields', () => {
       '4,180,360',
       'Power Measurement: Validated (current PowerX method)',
       'Measured chip power avg 812 W · P75 830 W · P90 845 W · prefill 700 W · decode 900 W',
-      'Measured energy 0.51 J/output token · 0.12 J/total token · 0.4 J/input token · 1234 J/query · prefill 0.3 J/input token · decode 0.6 J/output token',
+      'Measured energy 0.51 J/output token · 0.12 J/total token · 2.44 J/active token · 0.4 J/input token · 1234 J/query · prefill 0.3 J/input token · decode 0.6 J/output token',
+      'Per token total = prompt + output · active = uncached prompt + output, 98.4% of prompt cached (Measured: engine hit rate)',
       'Chip telemetry 61 °C avg · 78 °C peak · 84% util · 140 GiB memory',
       'decode[11]',
       `lmsysorg/sglang:v1@sha256:${'b'.repeat(64)}`,
@@ -328,7 +334,8 @@ describe('reader-facing fields', () => {
       '解码 TP 29 · EP 31 · PP 37 · DCP 41 · PCP 43',
       '外部 Cache 命中率： 12.3%',
       '芯片实测功耗 平均 812 W · P75 830 W · P90 845 W · 预填充 700 W · 解码 900 W',
-      '实测能耗 0.51 J/输出 token · 0.12 J/总 token · 0.4 J/输入 token · 1234 J/请求 · 预填充 0.3 J/输入 token · 解码 0.6 J/输出 token',
+      '实测能耗 0.51 J/输出 token · 0.12 J/总 token · 2.44 J/未缓存 token · 0.4 J/输入 token · 1234 J/请求 · 预填充 0.3 J/输入 token · 解码 0.6 J/输出 token',
+      '每 token 总 token = 提示词 + 输出 · 未缓存 token = 未命中缓存的提示词 + 输出，提示词缓存占比 98.4%（实测：引擎命中率）',
       '芯片遥测 平均 61 °C · 峰值 78 °C · 利用率 84% · 显存 140 GiB',
     ],
   } as const;
@@ -342,6 +349,20 @@ describe('reader-facing fields', () => {
       for (const field of expected[locale]) expect(content, field).toContain(field);
     },
   );
+
+  it('labels a theoretical cached share Assumed', () => {
+    const assumed = point({
+      ...full,
+      active_token_energy: {
+        joulesPerToken: 2.4,
+        cachedShare: 0.973,
+        cachedShareSource: 'assumed',
+      },
+    });
+    expect(pointDetailsText(buildPointDetails(config({ data: assumed })))).toContain(
+      'active = uncached prompt + output, 97.3% of prompt cached (Assumed: theoretical hit rate)',
+    );
+  });
 
   const aggregate = (overrides: Partial<InferenceData>) =>
     text(

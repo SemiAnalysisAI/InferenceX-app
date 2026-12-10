@@ -9,7 +9,8 @@ import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
-import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import type { CachedShareSource } from '@/lib/power/active-token-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit, chartTooltipShellStyle } from '@/lib/d3-chart/tooltip-shell';
 import { formatNumber, getDisplayLabel } from '@/lib/shared/utils';
@@ -27,6 +28,7 @@ import {
   type XAxisKind,
 } from '@/components/inference/axis-metric-explanations';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
 } from '@/components/inference/metric-registry';
@@ -494,6 +496,35 @@ const MEASURED_POWER_STRINGS = {
   },
 } as const;
 
+/**
+ * The two token denominators a measured energy point carries. Active tokens drop the prompt
+ * share the prefix cache served, so the line names that share and where it came from.
+ */
+const ACTIVE_TOKEN_STRINGS = {
+  en: {
+    unit: 'J/active token',
+    perToken: 'Per token',
+    total: 'total = prompt + output',
+    active: (share: string, source: CachedShareSource) =>
+      `active = uncached prompt + output, ${share} of prompt cached (${source === 'measured' ? 'Measured: engine hit rate' : 'Assumed: theoretical hit rate'})`,
+  },
+  zh: {
+    unit: 'J/未缓存 token',
+    perToken: '每 token',
+    total: '总 token = 提示词 + 输出',
+    active: (share: string, source: CachedShareSource) =>
+      `未缓存 token = 未命中缓存的提示词 + 输出，提示词缓存占比 ${share}（${source === 'measured' ? '实测：引擎命中率' : '假设：理论命中率'}）`,
+  },
+} as const;
+
+const activeTokenNote = (d: InferenceData, locale: Locale): string | undefined => {
+  const energy = d.active_token_energy;
+  return (
+    energy &&
+    ACTIVE_TOKEN_STRINGS[locale].active(formatPct(energy.cachedShare)!, energy.cachedShareSource)
+  );
+};
+
 const factsLineHTML = (label: string, facts: (string | false | undefined)[]): string => {
   const shown = facts.filter(Boolean);
   if (shown.length === 0) return '';
@@ -508,6 +539,8 @@ const joulesFact = (v: number | undefined, unit: string, label = '') =>
 
 const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
+  const active = ACTIVE_TOKEN_STRINGS[locale];
+  const activeNote = activeTokenNote(d, locale);
   return (
     factsLineHTML(t.power, [
       wattsFact(t.avg, d.avg_power_w),
@@ -519,11 +552,18 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
     factsLineHTML(t.energy, [
       joulesFact(d.joules_per_output_token, t.outputToken),
       joulesFact(d.joules_per_total_token, t.totalToken),
+      joulesFact(d.active_token_energy?.joulesPerToken, active.unit),
       joulesFact(d.joules_per_input_token, t.inputToken),
       joulesFact(d.joules_per_successful_query, t.query),
       joulesFact(d.prefill_joules_per_input_token, t.inputToken, t.prefill),
       joulesFact(d.decode_joules_per_output_token, t.outputToken, t.decode),
     ]) +
+    (activeNote
+      ? factsLineHTML(active.perToken, [
+          isRate(d.joules_per_total_token) && active.total,
+          escapeHtml(activeNote),
+        ])
+      : '') +
     factsLineHTML(t.telemetry, [
       isRate(d.avg_temp_c) && t.avgTemp(fmt(d.avg_temp_c)),
       isRate(d.peak_temp_c) && t.peakTemp(fmt(d.peak_temp_c)),
@@ -621,15 +661,11 @@ const isRate = (v: number | null | undefined): v is number =>
 const sharePct = (v: number) => Math.max(0, Math.min(100, v * 100));
 
 const pointCacheHit = (d: InferenceData, locale: Locale): PointCacheHit | undefined => {
-  const chip = d.server_gpu_cache_hit_rate;
-  if (!isRate(chip)) return undefined;
+  const hit = engineCacheHit(d);
+  if (!hit) return undefined;
+  const { chip, cpu, combined } = hit;
   const t = CACHE_STRINGS[locale];
   const offloadEnabled = isKvOffloadEnabled(d);
-  const combined = offloadEnabled && frameworkFamily(d.framework) === 'trt';
-  const cpu =
-    offloadEnabled && !combined && isRate(d.server_cpu_cache_hit_rate)
-      ? d.server_cpu_cache_hit_rate
-      : null;
   const offloadType = d.kv_offloading?.trim();
   const offload = offloadEnabled
     ? [
@@ -1271,6 +1307,8 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);
   const cache = pointCacheHit(d, locale);
+  const activeNote =
+    selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? activeTokenNote(d, locale) : undefined;
   const notice = overlayData ? overlayNotice(d, overlayData, locale) : '';
   const sourceDate =
     d.actualDate && d.actualDate !== comparisonEntryDate(d.date)
@@ -1300,6 +1338,7 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
         ${value(formatHoverValue(d.x), xLabel)}
       </div>
       <div style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(setup.join(' · '))}</div>
+      ${activeNote ? `<div data-hover-active-tokens style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(activeNote)}</div>` : ''}
       ${cache ? hoverCacheHTML(cache, color) : ''}
       <div style="margin-top: 8px; color: var(--muted-foreground); font-size: 10px; opacity: 0.75;">${t.details}</div>
     </div>

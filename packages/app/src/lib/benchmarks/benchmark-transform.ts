@@ -29,6 +29,7 @@ import {
 import { Percentile } from '@/lib/catalog/data-mappings';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { activeTokenEnergy } from '@/lib/power/active-token-energy';
 import { resolvePowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerModeler } from '@/lib/power/system-power-modeler';
 import type { BenchmarkRow } from '@/lib/api/api';
@@ -452,6 +453,22 @@ export function rowToAggDataEntry(
   };
   // oxlint-disable-next-line unicorn/no-immediate-mutation -- V8 gives a 128-property literal a map per object
   entry.total_generation_tokens = m.total_generation_tokens;
+  // Computed from the stored total-token joules, before the uncached token basis rescales them.
+  const activeEnergy = activeTokenEnergy({
+    benchmark_type: row.benchmark_type,
+    framework: row.framework,
+    kv_offloading: entry.kv_offloading,
+    offload_mode: offloadMode,
+    server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
+    server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
+    theoretical_cache_hit_rate: m.theoretical_cache_hit_rate,
+    joules_per_total_token: joulesPerTotalToken,
+    joules_per_output_token: joulesPerOutputToken,
+    total_prompt_tokens: m.total_prompt_tokens,
+    total_requests_completed: m.total_requests_completed,
+    mean_input_tokens: m.mean_input_tokens,
+  });
+  if (activeEnergy) entry.active_token_energy = activeEnergy;
   return entry;
 }
 

@@ -1,0 +1,71 @@
+import { engineCacheHit, type EngineCacheHitState } from '@/lib/benchmarks/kv-offload';
+
+/** Where a point's cached prompt share comes from: the engine's counters, or the trace's theoretical rate. */
+export type CachedShareSource = 'measured' | 'assumed';
+
+/** Window GPU energy per active token: the uncached prompt tokens plus the output tokens. */
+export interface ActiveTokenEnergy {
+  joulesPerToken: number;
+  /** Share of prompt tokens served from the prefix cache, removed from the denominator. */
+  cachedShare: number;
+  cachedShareSource: CachedShareSource;
+}
+
+export interface ActiveTokenEnergyInput extends EngineCacheHitState {
+  benchmark_type?: string;
+  /** Window GPU energy ÷ (input + output) client-record tokens. */
+  joules_per_total_token?: number;
+  /** The same window energy ÷ output client-record tokens. */
+  joules_per_output_token?: number;
+  theoretical_cache_hit_rate?: number;
+  /** The engine's prompt-token counter, summed over every endpoint the harness scraped. */
+  total_prompt_tokens?: number;
+  total_requests_completed?: number;
+  mean_input_tokens?: number;
+}
+
+/**
+ * The engine hit rate is a ratio of counters summed over scraped endpoints. Those
+ * sums double count on some deployments, so the rate is used only when the
+ * engine's prompt counter matches the client's prompt total and the rate stays
+ * within what the trace can reuse.
+ */
+const PROMPT_COUNTER_TOLERANCE = 0.01;
+const THEORETICAL_RATE_SLACK = 0.005;
+
+const isShare = (v: number | undefined): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+
+const isPositive = (v: number | undefined): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+function measuredCachedShare(input: ActiveTokenEnergyInput, theoretical: number) {
+  const hit = engineCacheHit(input);
+  if (!hit) return undefined;
+  const share = hit.chip + (hit.cpu ?? 0);
+  const { total_prompt_tokens: engine, total_requests_completed: requests } = input;
+  const clientPrompt = isPositive(requests) ? requests * (input.mean_input_tokens ?? 0) : 0;
+  if (!isShare(share) || !isPositive(engine) || !isPositive(clientPrompt)) return undefined;
+  if (Math.abs(engine / clientPrompt - 1) > PROMPT_COUNTER_TOLERANCE) return undefined;
+  return share <= theoretical + THEORETICAL_RATE_SLACK ? share : undefined;
+}
+
+/**
+ * J per active token for an AgentX point, from the two measured J per token
+ * fields that share its window energy E:
+ * 1 / J_active = (input × (1 − s) + output) / E = (1 − s) / J_total + s / J_output.
+ * Fixed-sequence prompts share no prefix, so they get none.
+ */
+export function activeTokenEnergy(input: ActiveTokenEnergyInput): ActiveTokenEnergy | undefined {
+  const { joules_per_total_token: jTotal, joules_per_output_token: jOutput } = input;
+  const theoretical = input.theoretical_cache_hit_rate;
+  if (input.benchmark_type !== 'agentic_traces' || !isShare(theoretical)) return undefined;
+  if (!isPositive(jTotal) || !isPositive(jOutput)) return undefined;
+  const measured = measuredCachedShare(input, theoretical);
+  const cachedShare = measured ?? theoretical;
+  return {
+    joulesPerToken: 1 / ((1 - cachedShare) / jTotal + cachedShare / jOutput),
+    cachedShare,
+    cachedShareSource: measured === undefined ? 'assumed' : 'measured',
+  };
+}

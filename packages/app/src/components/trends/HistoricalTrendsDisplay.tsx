@@ -71,6 +71,7 @@ import {
 import { metricChartTitle, metricLabel } from '@/lib/charts/chart-utils';
 import { frameworkDasharray } from '@/lib/charts/framework-dash';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   costTierOptionLabel,
   metricCostTier,
   METRIC_REGISTRY,
@@ -149,6 +150,8 @@ const STRINGS = {
     targetHint: 'Adjust the operating point used by the trend interpolation.',
     targetGroup: 'Trend target',
     targetNotUsed: 'Frontier views cover every interactivity, so this target does not apply.',
+    activeTokenUnavailable:
+      'J per active token is shown per point on PowerX only. A trend value blends points whose cached share is Measured or Assumed, so choose another energy denominator here.',
   },
   zh: {
     chartView: '图表视图',
@@ -184,6 +187,8 @@ const STRINGS = {
     targetHint: '调整趋势插值所使用的交互性水平。',
     targetGroup: '趋势目标',
     targetNotUsed: '前沿视图覆盖全部交互性水平，因此该目标不适用。',
+    activeTokenUnavailable:
+      '每未缓存 token 能耗仅在 PowerX 中按数据点显示。趋势值会混合缓存占比为实测或假设的数据点，因此请在此处选择其他能耗分母。',
   },
 };
 
@@ -239,6 +244,9 @@ export default function HistoricalTrendsDisplay() {
   const hasInteractivityChart =
     Object.keys(hardwareConfig).length > 0 &&
     graphs.some((g) => g.chartDefinition.chartType === 'interactivity');
+  // A selection carried over from PowerX: every trend view blends points whose cached share may be
+  // Measured or Assumed, so none of them can label it per point.
+  const activeTokenMetric = selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
 
   const currentYLabel = useMemo(() => {
     if (graphs.length === 0) return '';
@@ -299,11 +307,13 @@ export default function HistoricalTrendsDisplay() {
     targetInteractivity,
     availableDates,
     tokenRevenuePricing,
-    enabled: shouldRequestTrendHistory({
-      scenarioResolved,
-      chartDataLoading: loading,
-      hasInteractivityChart,
-    }),
+    enabled:
+      !activeTokenMetric &&
+      shouldRequestTrendHistory({
+        scenarioResolved,
+        chartDataLoading: loading,
+        hasInteractivityChart,
+      }),
     tcoBasis,
     chipBasis,
     drafter: selectedDrafter,
@@ -327,7 +337,7 @@ export default function HistoricalTrendsDisplay() {
     chipBasis,
     activeHwKeys: activeHwTypes,
     groupBy: frontierGrouping,
-    enabled: frontierSection !== null && hasInteractivityChart,
+    enabled: !activeTokenMetric && frontierSection !== null && hasInteractivityChart,
     drafter: selectedDrafter,
   });
 
@@ -821,7 +831,9 @@ export default function HistoricalTrendsDisplay() {
         </div>
       </Card>
 
-      {hasInteractivityChart ? (
+      {activeTokenMetric ? (
+        <EmptyState>{t.activeTokenUnavailable}</EmptyState>
+      ) : hasInteractivityChart ? (
         <section>
           <figure data-testid="historical-trend-figure" className="relative min-w-0">
             {frontierSection ? (

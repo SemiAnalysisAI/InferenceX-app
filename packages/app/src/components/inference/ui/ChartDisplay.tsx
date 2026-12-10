@@ -1885,6 +1885,7 @@ export default function ChartDisplay({
                               role={storedPowerRole}
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
+                              agentic={selectedScenario === Scenario.AgenticTraces}
                               slots={slots}
                               breakdown={{
                                 view: powerXBreakdownView,
