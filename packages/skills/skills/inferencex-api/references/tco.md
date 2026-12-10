@@ -147,7 +147,8 @@ bucket, not identical checkpoint weights or an exact model revision across the
 frontier's observations. Do not turn a one-key response into a matched-release claim.
 
 The feed pools frameworks, precisions, speculative methods, and deployment
-configurations into a hardware frontier. It exposes no observation IDs or complete
+configurations into a hardware frontier. For a model that groups point releases, each
+hardware, framework and precision line contributes only its newest release. It exposes no observation IDs or complete
 configuration identity, and returns throughput rounded to three decimal places.
 Describe a comparison as **frontier rate estimates on the API-reported throughput basis**.
 A surprising hardware ranking alone cannot identify why the frontiers differ.

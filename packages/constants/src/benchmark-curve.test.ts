@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { benchmarkCurveScope, curveLineImages, type BenchmarkCurveInput } from './benchmark-curve';
+import {
+  benchmarkCurveScope,
+  benchmarkLineScope,
+  curveLineImages,
+  type BenchmarkCurveInput,
+} from './benchmark-curve';
 
 const agg: BenchmarkCurveInput = {
   model: 'glm5.2',
@@ -41,6 +46,29 @@ describe('benchmarkCurveScope', () => {
       expect(benchmarkCurveScope(fixed)).not.toBe(benchmarkCurveScope({ ...fixed, ...change }));
     },
   );
+});
+
+describe('benchmarkLineScope', () => {
+  it('puts the point releases of one model on one line while their curves stay apart', () => {
+    const newer = { ...agg, model: 'glm5.3' };
+    expect(benchmarkLineScope(newer)).toBe(benchmarkLineScope(agg));
+    expect(benchmarkCurveScope(newer)).not.toBe(benchmarkCurveScope(agg));
+  });
+  it.each([
+    { model: 'glm5.3flash' },
+    { model: 'glm5.1' },
+    { model: 'not-a-registered-key' },
+    { hardware: 'gb200' },
+    { framework: 'dynamo-sglang' },
+    { precision: 'fp8' },
+    { benchmark_type: 'single_turn', isl: 8192, osl: 1024 },
+  ])('keeps a separate line for %j', (change) => {
+    expect(benchmarkLineScope({ ...agg, ...change })).not.toBe(benchmarkLineScope(agg));
+  });
+  it('gives two rows of one unregistered key the same line', () => {
+    const unknown = { ...agg, model: 'not-a-registered-key' };
+    expect(benchmarkLineScope(unknown)).toBe(benchmarkLineScope({ ...unknown, disagg: true }));
+  });
 });
 
 describe('curveLineImages', () => {

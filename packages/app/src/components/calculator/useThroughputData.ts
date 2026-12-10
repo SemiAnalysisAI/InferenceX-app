@@ -13,6 +13,7 @@ import {
 import type { HardwareConfig } from '@/components/inference/types';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import type { BenchmarkRow } from '@/lib/api/api';
+import { keepNewestReleasePerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catalog/constants';
 import { type Scenario, Percentile, type Model } from '@/lib/catalog/data-mappings';
 
@@ -184,7 +185,8 @@ export function useThroughputData(
 
     const onDrafterGraph = (row: BenchmarkRow) =>
       rowInDrafterVariant(drafter, row.spec_method, row.framework);
-    const official = buildGpuGroups<GroupMeta>(allRows.filter(onDrafterGraph), {
+    const officialRows = keepNewestReleasePerLine(allRows.filter(onDrafterGraph));
+    const official = buildGpuGroups<GroupMeta>(officialRows, {
       ...shared,
       classify: (hwKey, row) => ({
         key: multiPrecision ? `${hwKey}__${row.precision}` : hwKey,

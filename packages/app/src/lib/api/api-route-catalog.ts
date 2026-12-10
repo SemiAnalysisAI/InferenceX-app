@@ -67,7 +67,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: '47d78d421c0739f0127d5c411794c4644cb91302753a5c6dd2586dd500cfaddf',
+    sourceSha256: '06ed86ee2b13c7c9b52955432f2c42ed020edcfed3cdaa8d11264a3479e3f44a',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -1058,7 +1058,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-tco-feed',
-    sourceSha256: 'c02a75c25c99d697f1df7962937d905dd7bad3b56817bd8044c99db6d7eb2fa6',
+    sourceSha256: '7d769e054d6c89c6a18d75c93c1dbdb43f5a78b318ec72f2ddf06b6c1ff0675f',
   },
   {
     source: 'src/app/api/v1/trace-availability/route.ts',
@@ -1553,7 +1553,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: 'e55f089c2fc538b3196b0f2b9913c90d1458c09ed00307cc70d20f6c832c678f',
+    sourceSha256: '3a811962330b37e11465ad37b88d3390984a8207584e28549a8ab88278147d63',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1852,7 +1852,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/source.ts',
-    sourceSha256: '250f1ccc3736230fe31cc95cd500575f4b46e47aee524e88e158f845e4274e6c',
+    sourceSha256: '741247047f2128c5a6a09e3d8131e00fdb58b71822012819f0533e4804c25e9d',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2092,7 +2092,7 @@ export const apiContractSourceDigests = [
     // Reviewed for routing Kimi-K3.1-Pro's TokenSpeed rows by spec method: the
     // engine parameter descriptions and skill reference say which TokenSpeed rows
     // each engine keeps; names, aliases and parameter enums are unchanged.
-    sourceSha256: '76d26c4660a49a0ff9b98db945eb84799a51ad6e47bd635d343884dcb48bbdf4',
+    sourceSha256: 'f4300eea39351de8d911bc5858e340757f9ceb560d525d0bd4c1c4a2eaeedb2b',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

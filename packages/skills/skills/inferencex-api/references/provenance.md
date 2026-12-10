@@ -129,6 +129,12 @@ prefixes: the `GLM-5.2` display/API model groups both `glm5.2` and `glm5.3`. Mat
 the selected result's raw model and precision when locating its changelog; do not
 interpret every run on that date as a run of the selected model.
 
+`/api/v1/benchmarks` returns each raw key's latest curve. Where more than one key of
+a grouped model has a curve on the same hardware, framework and precision, the
+dashboard and `/api/v1/views/*` read only the newest release (`glm5.3` over `glm5.2`),
+even when the older release ran more recently. An explicit `runId` still returns that
+run, and a history keeps the older release until the newer one first ran on the line.
+
 `workflow-info` lists **latest attempts only**. A conflicting run attempt, date,
 run URL, or producer start time fails the collection instead of silently
 replacing the producer. Start times are compared at second precision because

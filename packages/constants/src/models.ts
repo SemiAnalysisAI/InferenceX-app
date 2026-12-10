@@ -447,6 +447,17 @@ export const DB_MODEL_RELEASE_NAMES: Record<string, string> = Object.fromEntries
   ),
 );
 
+/**
+ * DB model key → its position among its model's point releases, oldest first (see
+ * `ModelEntry.dbKeys`). Where several releases have a curve on one chart line, the line
+ * shows the highest.
+ */
+export const DB_MODEL_RELEASE_RANK: Record<string, number> = Object.fromEntries(
+  Object.values(MODEL_REGISTRY).flatMap((entry) =>
+    entry.dbKeys.map((dbKey, rank) => [dbKey, rank]),
+  ),
+);
+
 /** Release date for a display model name, or null when we have no sourced date. */
 export function getModelReleaseDate(displayModel: string): string | null {
   return MODEL_REGISTRY[displayModel as ModelName]?.releaseDate ?? null;

@@ -1,3 +1,5 @@
+import { DB_MODEL_TO_DISPLAY } from './models';
+
 export interface BenchmarkCurveInput {
   model?: string;
   hardware: string;
@@ -25,6 +27,15 @@ export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
     agentic ? false : row.disagg,
     agentic ? '' : (row.offload_mode ?? 'off'),
   ]);
+}
+
+/**
+ * The chart line a curve is drawn on: its curve scope under the model that groups the row's
+ * DB key, so the point releases of one model (`glm5.2`, `glm5.3`) share a line.
+ */
+export function benchmarkLineScope(row: BenchmarkCurveInput): string {
+  const model = row.model === undefined ? undefined : (DB_MODEL_TO_DISPLAY[row.model] ?? row.model);
+  return benchmarkCurveScope({ ...row, model });
 }
 
 export type CurveLineImages = ReadonlyMap<string, string>;

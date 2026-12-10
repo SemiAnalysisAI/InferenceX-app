@@ -3,11 +3,15 @@ import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchma
 
 import { agenticWorkflowMetadataOnly } from '@/lib/benchmarks/agentic-workflow-metadata';
 import { getCachedBenchmarks as getCachedLatestBenchmarks } from '@/lib/benchmarks/benchmark-query-cache.server';
+import { keepNewestReleasePerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 
+/** The latest snapshot the dashboard draws for a model: each line's newest point release. */
 export async function getCachedBenchmarks(dbModelKeys: string[]): Promise<BenchmarkRow[]> {
   if (FIXTURES_MODE) return loadFixture<BenchmarkRow[]>('benchmarks');
-  return agenticWorkflowMetadataOnly(await getCachedLatestBenchmarks(dbModelKeys));
+  return keepNewestReleasePerLine(
+    agenticWorkflowMetadataOnly(await getCachedLatestBenchmarks(dbModelKeys)),
+  );
 }
 
 export async function getCachedBenchmarksAsOf(
@@ -15,5 +19,7 @@ export async function getCachedBenchmarksAsOf(
   date: string,
 ): Promise<BenchmarkRow[]> {
   if (FIXTURES_MODE) return loadFixture<BenchmarkRow[]>('benchmarks');
-  return agenticWorkflowMetadataOnly(await getCachedLatestBenchmarks(dbModelKeys, date));
+  return keepNewestReleasePerLine(
+    agenticWorkflowMetadataOnly(await getCachedLatestBenchmarks(dbModelKeys, date)),
+  );
 }

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { mergeRunScopedRows } from './benchmark-transform';
-import { dedupeAgenticHistoryRuns, dedupeRowsToLatestPerConfig } from './benchmark-run-selection';
+import {
+  dedupeAgenticHistoryRuns,
+  dedupeRowsToLatestPerConfig,
+  keepNewestReleasePerLine,
+  releaseSupersededDates,
+} from './benchmark-run-selection';
 
 const old = {
   id: 440948,
@@ -65,5 +70,116 @@ describe('PR #2939 AgentX replacement', () => {
   it('preserves unrelated curves when pinning an AgentX snapshot', () => {
     const other = { ...old, framework: 'sglang' };
     expect(mergeRunScopedRows(replacement, [old, other])).toEqual([...replacement, other]);
+  });
+});
+
+let nextId = 500000;
+/** One run's curve on the GB300 Dynamo TRT-LLM FP4 AgentX line unless `line` moves it. */
+function curve(
+  model: string,
+  date: string,
+  concs: number[],
+  line: Partial<BenchmarkRow> = {},
+): BenchmarkRow[] {
+  const workflowRunId = nextId++;
+  return concs.map((conc) => ({
+    ...old,
+    id: nextId++,
+    model,
+    conc,
+    date,
+    workflow_run_id: workflowRunId,
+    run_started_at: `${date}T04:49:42Z`,
+    run_url: `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${workflowRunId}/attempts/1`,
+    ...line,
+  }));
+}
+
+describe('point releases of one model on one chart line', () => {
+  const glm52 = curve('glm5.2', '2026-11-11', [1, 20, 30, 60, 227, 260]);
+  const glm53 = curve('glm5.3', '2026-12-10', [30, 46, 384, 480, 512, 640, 720]);
+
+  it('shows only the newer release on a line both have run on (InferenceX#5399)', () => {
+    expect(dedupeRowsToLatestPerConfig([...glm52, ...glm53])).toEqual(glm53);
+  });
+  it('keeps the newer release where the older one ran more recently', () => {
+    const line = { hardware: 'mi355x', framework: 'sglang', precision: 'fp8' };
+    const newer = curve('glm5.3', '2026-12-01', [1, 2, 4, 8, 10, 16, 24], line);
+    const rerun = curve('glm5.2', '2026-12-04', [1, 2, 4, 8, 10, 12, 16], line);
+    expect(dedupeRowsToLatestPerConfig([...rerun, ...newer])).toEqual(newer);
+  });
+  it('keeps the newer release when the older one ran later the same day', () => {
+    const line = { hardware: 'mi355x', framework: 'sglang' };
+    const newer = curve('glm5.3', '2026-11-18', [1, 2, 4], {
+      ...line,
+      run_started_at: '2026-11-18T01:48:26Z',
+    });
+    const later = curve('glm5.2', '2026-11-18', [1, 2, 4], {
+      ...line,
+      run_started_at: '2026-11-18T02:08:30Z',
+    });
+    expect(dedupeRowsToLatestPerConfig([...later, ...newer])).toEqual(newer);
+  });
+  it('leaves an older release on the lines only it has run', () => {
+    const only52 = curve('glm5.2', '2026-11-05', [1, 36, 48], {
+      hardware: 'gb200',
+      framework: 'dynamo-sglang',
+    });
+    expect(dedupeRowsToLatestPerConfig([...only52, ...glm52, ...glm53])).toEqual([
+      ...only52,
+      ...glm53,
+    ]);
+    expect(keepNewestReleasePerLine(glm52)).toEqual(glm52);
+  });
+  it('does not let a different model take the line', () => {
+    const flash = curve('glm5.3flash', '2026-12-09', [1, 4]);
+    expect(dedupeRowsToLatestPerConfig([...glm52, ...flash])).toEqual([...glm52, ...flash]);
+  });
+  it('picks the newest of three releases on a fixed-sequence line', () => {
+    const line = {
+      hardware: 'b200',
+      framework: 'vllm',
+      precision: 'fp8',
+      spec_method: 'none',
+      benchmark_type: 'single_turn',
+      isl: 8192,
+      osl: 1024,
+    };
+    const first = curve('kimik2.5', '2026-06-01', [4, 8], line);
+    const second = curve('kimik2.6', '2026-04-01', [4, 8], line);
+    const third = curve('kimik2.7-code', '2026-05-01', [4, 8], line);
+    expect(dedupeRowsToLatestPerConfig([...first, ...second, ...third])).toEqual(third);
+    expect(dedupeRowsToLatestPerConfig([...first, ...second])).toEqual(second);
+  });
+
+  it('keeps an older release in a history until the newer one first runs on the line', () => {
+    const line = { hardware: 'mi355x', framework: 'sglang', precision: 'fp8' };
+    const before = curve('glm5.2', '2026-11-20', [1, 2], line);
+    const newer = curve('glm5.3', '2026-12-01', [1, 2], line);
+    const rerun = curve('glm5.2', '2026-12-04', [1, 2], line);
+    const refresh = curve('glm5.3', '2026-12-08', [1, 2], line);
+    const history = [...before, ...newer, ...rerun, ...refresh, ...glm52];
+    expect(dedupeAgenticHistoryRuns(history)).toEqual([...before, ...newer, ...refresh, ...glm52]);
+    const supersededFrom = releaseSupersededDates(history);
+    expect(supersededFrom(before[0])).toBe('2026-12-01');
+    expect(supersededFrom(rerun[0])).toBe('2026-12-01');
+    expect(supersededFrom(newer[0])).toBeUndefined();
+    expect(supersededFrom(glm52[0])).toBeUndefined();
+  });
+  it('drops a same-day run of the older release from the history', () => {
+    const line = { hardware: 'mi355x', framework: 'sglang' };
+    const newer = curve('glm5.3', '2026-11-18', [1, 2], line);
+    const sameDay = curve('glm5.2', '2026-11-18', [1, 2], line);
+    expect(dedupeAgenticHistoryRuns([...sameDay, ...newer])).toEqual(newer);
+  });
+
+  it('lets an explicitly selected older-release run hold its line', () => {
+    const elsewhere = curve('glm5.3', '2026-12-01', [1, 4], { framework: 'dynamo-sglang' });
+    const merged = mergeRunScopedRows(glm52, [...glm52, ...glm53, ...elsewhere]);
+    expect(merged).toEqual([...glm52, ...elsewhere]);
+    expect(dedupeRowsToLatestPerConfig(merged)).toEqual([...glm52, ...elsewhere]);
+  });
+  it('takes the older release off the line of a selected newer-release run', () => {
+    expect(mergeRunScopedRows(glm53, [...glm52, ...glm53])).toEqual(glm53);
   });
 });
