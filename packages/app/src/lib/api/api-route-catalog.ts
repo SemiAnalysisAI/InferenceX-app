@@ -155,7 +155,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '06f30ab1a5cc366adc0641b27d864fc4ecf4d9bfed04e15a3c24bd121ddd9975',
+    sourceSha256: 'faab78c9f8bc1da4507bee1d0486b60c0f4fd9fc29b140771037c69f9ace9915',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
