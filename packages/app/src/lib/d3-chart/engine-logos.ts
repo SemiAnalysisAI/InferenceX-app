@@ -11,6 +11,9 @@ export interface EngineLogo {
   heightEm: number;
   /** How far the logo extends below the text baseline, in em. */
   belowEm: number;
+  /** Space before and after the logo, in em. The viewBox is cropped to the ink, so spacing lives here. */
+  marginStartEm?: number;
+  marginEndEm?: number;
   /**
    * Draw the logo in the text color on colored line-label pills, where its brand colors would
    * blend into the series color. Paths marked `hideInMono` are left out there.
@@ -43,10 +46,11 @@ function viewBoxSize(logo: EngineLogo): {
   return { minX, minY, width, height };
 }
 
-/** Rendered logo width at `fontSize` px. */
+/** Rendered logo width at `fontSize` px, including its margins. */
 export function engineLogoWidth(logo: EngineLogo, fontSize: number): number {
   const { width, height } = viewBoxSize(logo);
-  return (logo.heightEm * fontSize * width) / height;
+  const margins = (logo.marginStartEm ?? 0) + (logo.marginEndEm ?? 0);
+  return ((logo.heightEm * width) / height + margins) * fontSize;
 }
 
 /** Splits a label into text and the engine logos that replace engine names in it. */
@@ -201,6 +205,7 @@ export function drawEngineLogos(
     const { minX, minY, height } = viewBoxSize(logo);
     const scale = (logo.heightEm * fontSize) / height;
     const top = centerY + (CENTER_TO_BASELINE_EM + logo.belowEm - logo.heightEm) * fontSize;
-    return `translate(${x - minX * scale},${top - minY * scale}) scale(${scale})`;
+    const left = x + (logo.marginStartEm ?? 0) * fontSize;
+    return `translate(${left - minX * scale},${top - minY * scale}) scale(${scale})`;
   });
 }

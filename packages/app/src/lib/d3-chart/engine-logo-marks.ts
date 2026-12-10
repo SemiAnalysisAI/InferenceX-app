@@ -8,9 +8,12 @@ export const ENGINE_LOGO_LIST: readonly EngineLogo[] = [
     // github.com/vllm-project/media-kit, vLLM-Full-Logo.svg
     id: 'vllm',
     token: 'vLLM',
-    viewBox: '30.8 43.4 308.4 95',
-    heightEm: 0.74,
+    // Cropped to the ink, so the LLM letters stand at the text's cap height on its baseline.
+    viewBox: '30.8 43.4 308.4 93.75',
+    heightEm: 0.7,
     belowEm: 0,
+    marginStartEm: 0.05,
+    marginEndEm: 0.03,
     paths: [
       { fill: '#fdb515', d: 'm58.465023 81.84252l0 55.30709l-27.653543 -55.30709z' },
       {
@@ -26,9 +29,12 @@ export const ENGINE_LOGO_LIST: readonly EngineLogo[] = [
     // github.com/sgl-project/sglang, assets/logo.png; the icon, with a gap before the name
     id: 'sglang',
     token: 'SGLang',
-    viewBox: '0 -170 224.7 200',
-    heightEm: 1,
-    belowEm: 0.15,
+    // Cropped to the ink and centered on the cap height, a little taller than the capitals.
+    viewBox: '0.3 -170 173.9 200',
+    heightEm: 0.8,
+    belowEm: 0.05,
+    marginStartEm: 0.05,
+    marginEndEm: 0.25,
     monoOnColor: true,
     leadingIcon: true,
     paths: [
