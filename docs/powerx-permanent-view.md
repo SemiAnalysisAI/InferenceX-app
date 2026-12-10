@@ -261,14 +261,20 @@ link still opens that view for locked visitors.
   controls, and the headline counts the lines that gain nothing at the chosen headroom. The views API serves
   the official rows with `sizing=true` (`sizingAt`, `sizingHeadroom`).
 - **Load swings** (Over Time, PowerX only): `PowerLoadSwings` computes
-  `lib/power/load-swing-stats.ts` per visible trace (peak, min, idle floor = P5 before the
-  window, window mean, P5/P95, max Δ1s / Δ5s in W and % TDP, ramp up/down W/s, volatility =
-  std ÷ mean; telemetry gaps are counted, never bridged) in a table under the chart, scaled by
-  the legend's × 72 per NVL72 Rack switch (which also rescales the y-axis), and
+  `lib/power/load-swing-stats.ts` per visible trace (peak, min, pre-window P5 = the 5th
+  percentile of the samples before the window, window mean, P5/P95, max Δ1s / Δ5s in W and
+  % TDP, ramp up/down W/s, volatility = std ÷ mean; telemetry gaps are counted, never
+  bridged) in a table under the chart, scaled by the legend's × 72 per NVL72 Rack switch
+  (which also rescales the y-axis), and
   per-point CSV / JSON links to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
   [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the same stored buckets
   (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s DCGM samples ·
-  single node · inference only · sub-second swings not captured".
+  single node · inference only · sub-second swings not captured". The pre-window samples are
+  startup and warmup, and on `power_audit_*` bundles only the 60 s that
+  `BUNDLE_WINDOW_PAD_SECONDS` keeps before the window (the end of warmup, model loaded). The
+  pre-window P5 (`stats.preWindowP5`) is therefore not a no-load floor: it reads above the
+  window mean on some AgentX points (ids 444989, 446925 and 446929 on 2026-12-09). Do not
+  feed it to a utilisation or energy-per-token model.
 - **Labels**: `PowerBasisPill` (GPU / IT / Facility) on readouts, table headers, the breakdown
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
   meaning (GPU board power, measured by DCGM · GPU + modeled server, no PUE · IT × PUE).

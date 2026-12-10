@@ -53,7 +53,8 @@ function roleSeries(
 export const LOAD_SWING_DEFINITIONS = {
   peak_min_delta_ramp: 'whole run, per-GPU mean of each one-second bucket',
   mean_p5_p95_volatility: 'validated serving window only',
-  idle_floor: 'P5 of the samples before the serving window starts',
+  pre_window_p5:
+    'interpolated 5th percentile of the samples before the serving window starts (startup / warmup; sweep bundles keep the last 60 s before the window)',
   ramp: 'largest change over a 5-second span divided by that span',
   gaps: 'buckets more than 1.5× the sample interval apart are counted and never bridged',
 } as const;
