@@ -1033,8 +1033,8 @@ describe('rowToAggDataEntry — J per active token', () => {
   it('falls back to the theoretical rate, Assumed, when the engine counters cannot be trusted', () => {
     // A duplicated scrape doubles the engine prompt counter (row 447344).
     const doubled = rowToAggDataEntry(activeRow({ total_prompt_tokens: 2 * 104307738 }));
-    // An engine share above what the trace can reuse.
-    const above = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0.995 }));
+    // An engine share above what the trace can reuse, by 0.3 points as on row 440922.
+    const above = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0.98742 }));
     for (const entry of [doubled, above]) {
       expect(entry.active_token_energy).toMatchObject({
         cachedShare: 0.98442,

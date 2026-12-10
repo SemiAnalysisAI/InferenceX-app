@@ -32,10 +32,9 @@ export interface ActiveTokenEnergyInput extends EngineCacheHitState {
  * The engine hit rate is a ratio of counters summed over scraped endpoints. Those
  * sums double count on some deployments, so the rate is used only when the
  * engine's prompt counter matches the client's prompt total and the rate stays
- * within what the trace can reuse.
+ * within what the trace can reuse: a rate above the theoretical one is a counting artifact.
  */
 const PROMPT_COUNTER_TOLERANCE = 0.01;
-const THEORETICAL_RATE_SLACK = 0.005;
 
 const isShare = (v: number | undefined): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
@@ -57,7 +56,7 @@ function measuredCachedShare(input: ActiveTokenEnergyInput, theoretical: number)
   const clientPrompt = isPositive(requests) ? requests * (input.mean_input_tokens ?? 0) : 0;
   if (!isShare(share) || !isPositive(engine) || !isPositive(clientPrompt)) return undefined;
   if (Math.abs(engine / clientPrompt - 1) > PROMPT_COUNTER_TOLERANCE) return undefined;
-  return share <= theoretical + THEORETICAL_RATE_SLACK ? share : undefined;
+  return share <= theoretical ? share : undefined;
 }
 
 /**

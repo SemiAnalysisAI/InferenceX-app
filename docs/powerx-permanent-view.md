@@ -73,8 +73,8 @@ stored value.
   metric is omitted there and the Per option is disabled outside the AgentX scenario.
 - `s` is Measured on an aggregated row when the engine counted the same prompt tokens as the
   client (its `total_prompt_tokens` within 1 % of requests × mean input) and its hit rate is
-  above 0 and does not exceed the trace's theoretical rate by more than 0.5 points. The engine
-  share is the chip rate plus the CPU tier when KV offload is on, counted once for TRT-LLM, as
+  above 0 and does not exceed the trace's theoretical rate, the most the trace can reuse. The
+  engine share is the chip rate plus the CPU tier when KV offload is on, counted once for TRT-LLM, as
   in the tooltip's KV cache bar; each tier must be a share in [0, 1] on its own.
 - A disaggregated row is always Assumed: its stored rate averages prefill and decode workers,
   and decode workers count the KV they receive from prefill as hits, so it is not the prompt
