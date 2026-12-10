@@ -145,9 +145,9 @@ const ingested = (saved: StoredArtifact) => ({
 
 const rows = async () => {
   const { rows: stored } = await db.query<Record<string, unknown>>(`
-    SELECT source_run_id::text AS run, receipt_version, selection_artifact_id::text AS selection,
-      sha256sums_sha256 IS NULL AS no_sums, to_char(published_at AT TIME ZONE 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS published
+    SELECT source_run_id::text AS run, receipt_version AS version,
+      selection_artifact_id::text AS selection, sha256sums_sha256 IS NULL AS no_sums,
+      to_char(published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS published
     FROM vgx_artifacts ORDER BY source_run_id`);
   return stored;
 };
@@ -203,21 +203,9 @@ describe('VideoGenX backfill', () => {
 
     expect(await backfillVideoPublications(sql, { write: true })).toBe(2);
     expect(await rows()).toEqual([
-      { run: '101', receipt_version: 1, selection: null, no_sums: true, published: uploaded(v1) },
-      {
-        run: '102',
-        receipt_version: 2,
-        selection: SELECTION_ID,
-        no_sums: false,
-        published: uploaded(v2),
-      },
-      {
-        run: '103',
-        receipt_version: 2,
-        selection: SELECTION_ID,
-        no_sums: false,
-        published: SELECTED_AT,
-      },
+      { run: '101', version: 1, selection: null, no_sums: true, published: uploaded(v1) },
+      { run: '102', version: 2, selection: SELECTION_ID, no_sums: false, published: uploaded(v2) },
+      { run: '103', version: 2, selection: SELECTION_ID, no_sums: false, published: SELECTED_AT },
     ]);
     mocked(mergeSelection).mockClear();
     expect(await backfillVideoPublications(sql, { write: true })).toBe(0);
@@ -266,11 +254,9 @@ describe('VideoGenX backfill', () => {
   it('verify reports a stored selection that does not name the row', async () => {
     const { v2 } = publish();
     await backfillVideoPublications(sql, { write: true });
-    await db.exec(
-      'UPDATE vgx_artifacts SET selection_artifact_id = 9999 WHERE source_run_id = 102',
-    );
+    await db.exec('UPDATE vgx_artifacts SET selection_artifact_id = 99 WHERE source_run_id = 102');
     expect(await videoParityMismatches(sql)).toEqual([
-      `${id(v2)}: selection 9999 of merge run 9 does not name it with its digests`,
+      `${id(v2)}: selection 99 of merge run 9 does not name it with its digests`,
     ]);
   });
 
