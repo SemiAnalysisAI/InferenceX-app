@@ -116,7 +116,7 @@ function current(
 }
 
 /** `complete` is false when the index or its approval receipt could not be read. */
-async function projectIndex({
+export async function projectIndex({
   runId,
   artifact,
   publishedAt,
