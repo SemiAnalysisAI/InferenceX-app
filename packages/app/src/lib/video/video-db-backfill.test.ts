@@ -259,6 +259,7 @@ describe('VideoGenX backfill', () => {
       `${id(live)}: approved in Blob, missing in Postgres`,
       `105.${live.artifact.id}: in Postgres, not approved in Blob`,
     ]);
+    save(indexPath(v1.runId, v1.artifact), '{');
     expect(await videoParityMismatches(sql, v2.runId)).toHaveLength(4);
   });
 

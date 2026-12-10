@@ -14,7 +14,12 @@ import {
 import type { CIArtifact } from '@/components/video-benchmark/archive';
 import type { VideoHistoryEntry } from '@/components/video-benchmark/history';
 import { indexColumns, indexMediaUrls } from './video-db-ingest';
-import { publishedVideoHistory, VIDEO_HISTORY_PROJECTION } from './video-history-store';
+import {
+  projectIndex,
+  publishedVideoHistory,
+  storedIndexes,
+  VIDEO_HISTORY_PROJECTION,
+} from './video-history-store';
 import {
   firstArtifactPage,
   inferenceXGithub,
@@ -34,16 +39,25 @@ import {
 type BlobEntry = VideoHistoryEntry & { publishedAt: string };
 type Documents = Pick<VideoPublicationArtifact, 'index' | 'approval' | 'quality'>;
 
+/** Approved Blob History entries, oldest first; with `runId`, only that run's indexes are read. */
 async function approvedEntries(runId?: string): Promise<BlobEntry[]> {
-  const { page, complete } = await publishedVideoHistory(1, Infinity);
+  let entries: VideoHistoryEntry[];
+  let complete: boolean;
+  if (runId === undefined) {
+    const history = await publishedVideoHistory(1, Infinity);
+    entries = history.page.entries;
+    complete = history.complete;
+  } else {
+    const indexes = await storedIndexes();
+    const projected = await Promise.all(
+      indexes.filter((index) => index.runId === runId).map(projectIndex),
+    );
+    entries = projected.map(({ entry }) => entry);
+    complete = projected.every((item) => item.complete);
+  }
   if (!complete) throw new Error('A Blob index or approval receipt could not be read');
-  return page.entries
-    .filter(
-      (entry): entry is BlobEntry =>
-        entry.approved === true &&
-        entry.publishedAt !== null &&
-        (runId === undefined || entry.runId === runId),
-    )
+  return entries
+    .filter((entry): entry is BlobEntry => entry.approved === true && entry.publishedAt !== null)
     .toReversed();
 }
 
