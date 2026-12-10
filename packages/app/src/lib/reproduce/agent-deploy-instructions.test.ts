@@ -38,7 +38,7 @@ describe('buildAgentDeployInstructions', () => {
     );
     expect(output).toContain('"image": "lmsysorg/sglang:v0.5.0"');
     expect(output).toContain('for fair benchmarking');
-    expect(output).toContain('set `rejection_sample_method` to `block`');
+    expect(output).toContain('change it to `standard` and keep any other method as recorded');
   });
 
   it('points to the reproduce record for a large launch and says when none was recorded', () => {
