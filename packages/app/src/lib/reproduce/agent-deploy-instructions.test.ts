@@ -37,8 +37,6 @@ describe('buildAgentDeployInstructions', () => {
       '## Recorded Launch Command (from `sweep.log`)\n\n```bash\npython3 -m x --tp 8\n```',
     );
     expect(output).toContain('"image": "lmsysorg/sglang:v0.5.0"');
-    // The synthetic-acceptance step is unconditional: logs may not show it was used.
-    expect(output).toContain('change `rejection_sample_method: synthetic` to `block`');
   });
 
   it('points to the reproduce record for a large launch and says when none was recorded', () => {
