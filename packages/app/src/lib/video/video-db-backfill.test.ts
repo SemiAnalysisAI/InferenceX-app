@@ -83,9 +83,14 @@ function planned(saved: StoredArtifact, planId: string) {
   };
   Object.assign(document.workload_plan, { plan_id: planId });
 }
-const selectionOf = (saved: StoredArtifact, sha256sumsSha256: string) => ({
+const digest = (artifactId: number) => String(artifactId).padEnd(64, '0');
+const selectionOf = (sha256sumsSha256: string, ...selected: StoredArtifact[]) => ({
   selectedAt: SELECTED_AT,
-  artifacts: [{ artifact: saved.artifact, manifestSha256: manifest(saved), sha256sumsSha256 }],
+  artifacts: selected.map((saved) => ({
+    artifact: saved.artifact,
+    manifestSha256: manifest(saved),
+    sha256sumsSha256,
+  })),
 });
 
 const observation = (saved: StoredArtifact) => ({
@@ -107,6 +112,13 @@ const approveVersion1 = (saved: StoredArtifact, sources: object[]) =>
       sources,
     }),
   );
+const approveVersion2 = (saved: StoredArtifact) =>
+  save(
+    approvalPath(saved.runId, saved.artifact),
+    JSON.stringify(
+      publicationReceipt(saved, '9', { manifestSha256: manifest(saved), sha256sumsSha256: SUMS }),
+    ),
+  );
 
 function publish() {
   const [v1, v2, live, unapproved] = [101, 102, 103, 104].map((id) =>
@@ -120,18 +132,12 @@ function publish() {
   // Only the attachment of the result's own family is copied, not an older h3-quality record.
   save(qualityPath(v1.runId, v1.artifact, 'h3-quality'), '{"version": 1, "pairs": [], "old": 1}');
   save(qualityPath(v1.runId, v1.artifact, 'h3-v2-release-v2-quality'), SPACED_QUALITY);
-  for (const saved of [v2, live]) {
-    const receipt = publicationReceipt(saved, '9', {
-      manifestSha256: manifest(saved),
-      sha256sumsSha256: SUMS,
-    });
-    save(approvalPath(saved.runId, saved.artifact), JSON.stringify(receipt));
-  }
+  [v2, live].forEach(approveVersion2);
   mocked(mergeSelection).mockImplementation((_merge, selection, runId) =>
     Promise.resolve(
       selectionOf(
-        runId === v2.runId ? v2 : live,
         selection === SELECTION_ID ? SUMS : 'f'.repeat(64),
+        runId === v2.runId ? v2 : live,
       ),
     ),
   );
@@ -228,8 +234,32 @@ describe('VideoGenX backfill', () => {
     await db.exec(`UPDATE vgx_artifacts SET published_at = published_at + interval '75 seconds'
       WHERE source_run_id = 101`);
     expect(await videoParityMismatches(sql)).toEqual([
-      `History order differs at entry 2: Blob shows ${id(v2)}, Postgres ${id(v1)}`,
+      'Publication order differs at publication 2: Blob shows run 102, Postgres run 101',
     ]);
+  });
+
+  it.each([
+    ['different cells, so verify finds nothing', 'NVIDIA B200', []],
+    ['one cell, so verify names it', 'NVIDIA H200', [1, 2, 4]],
+  ])('orders a live publication of two artifacts in %s', async (_, hardware, cells) => {
+    // 1072 is uploaded first, so Blob lists 1071 first. Both rows share the selection time, so
+    // Postgres lists the higher artifact ID first.
+    const pair = [1072, 1071].map((artifactId) => {
+      const saved = servingArtifact(107, artifactId, artifactId === 1072 ? hardware : undefined);
+      const sums = new Map(saved.sources[0].checksums).set('manifest.json', digest(artifactId));
+      saved.sources[0].checksums = [...sums];
+      return saved;
+    });
+    for (const saved of pair) save(indexPath(saved.runId, saved.artifact), JSON.stringify(saved));
+    pair.forEach(approveVersion2);
+    mocked(mergeSelection).mockResolvedValue(selectionOf(SUMS, ...pair));
+    await insertVideoPublication(sql, pair.map(ingested));
+    expect(await videoParityMismatches(sql)).toEqual(
+      cells.map(
+        (c) =>
+          `Latest point of a cell differs: Blob shows 107.1071 ${digest(1071)}:c${c}, Postgres 107.1072 ${digest(1072)}:c${c}`,
+      ),
+    );
   });
 
   it('verify names every row, column, document and History difference', async () => {
@@ -274,7 +304,7 @@ describe('VideoGenX backfill', () => {
   it('refuses an artifact that two selections of a rerun merge run both name', async () => {
     const { v2, live } = publish();
     mocked(mergeSelection).mockImplementation((_merge, _selection, runId) =>
-      Promise.resolve(selectionOf(runId === v2.runId ? v2 : live, SUMS)),
+      Promise.resolve(selectionOf(SUMS, runId === v2.runId ? v2 : live)),
     );
     await expect(backfillVideoPublications(sql, { write: false })).rejects.toThrow(
       `${id(v2)}: selections 70, 71 all name it with its digests`,

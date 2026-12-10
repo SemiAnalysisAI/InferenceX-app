@@ -13,7 +13,10 @@ import {
 } from '@semianalysisai/inferencex-db/queries/videogenx';
 import type { CIArtifact } from '@/components/video-benchmark/archive';
 import type { VideoHistoryEntry } from '@/components/video-benchmark/history';
+import type { VideoPoint } from '@/components/video-benchmark/metrics';
+import { videoPoints } from '@/components/video-benchmark/points';
 import { qualityFamily } from '@/components/video-benchmark/quality-family';
+import { latestResultCells } from '@/components/video-benchmark/results';
 import { indexColumns, indexMediaUrls } from './video-db-ingest';
 import {
   projectIndex,
@@ -277,22 +280,53 @@ async function artifactMismatches(
   return found;
 }
 
-/** The first approved entry at which Blob History and the Postgres History query differ in order. */
-function historyOrderMismatch(entries: BlobEntry[], rows: VideoHistoryRow[]) {
-  const database = rows.map((row) => (row.history as VideoHistoryEntry).id);
-  const inDatabase = new Set(database);
-  const blob = entries
-    .map((entry) => entry.id)
-    .filter((id) => inDatabase.has(id))
-    .toReversed();
-  const inBlob = new Set(blob);
-  const postgres = database.filter((id) => inBlob.has(id));
-  const at = blob.findIndex((id, index) => id !== postgres[index]);
-  return at === -1
-    ? []
-    : [
-        `History order differs at entry ${at + 1}: Blob shows ${blob[at]}, Postgres ${postgres[at]}`,
-      ];
+/** Source runs in display order, each run's consecutive rows taken as one publication. */
+const publicationRuns = (order: BlobEntry[]) =>
+  order.map((entry) => entry.runId).filter((run, index, all) => run !== all[index - 1]);
+/** Each cell's latest point, as the page selects it from entries newest first. */
+const latestCells = (order: BlobEntry[]) =>
+  latestResultCells(videoPoints([{ schemaVersion: 1, entries: order, nextPage: null }]));
+const pointName = (point?: VideoPoint) =>
+  point ? `${point.runId}.${point.artifactId} ${point.id}` : 'none';
+const runName = (run?: string) => (run ? `run ${run}` : 'none');
+
+/**
+ * What the Postgres History order changes for readers, with Blob's entries in both orders: the
+ * sequence of publications and each cell's latest point. Rows of one live publication share
+ * `published_at`, so their order inside it counts only where two of them hold the same cell.
+ */
+function historyOrderMismatches(entries: BlobEntry[], rows: VideoHistoryRow[]) {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const database = rows.flatMap((row) => byId.get((row.history as VideoHistoryEntry).id) ?? []);
+  const shared = new Set(database.map((entry) => entry.id));
+  const blob = entries.filter((entry) => shared.has(entry.id)).toReversed();
+  const mismatches: string[] = [];
+  const [blobRuns, databaseRuns] = [publicationRuns(blob), publicationRuns(database)];
+  const longer = blobRuns.length >= databaseRuns.length ? blobRuns : databaseRuns;
+  const at = longer.findIndex((_, index) => blobRuns[index] !== databaseRuns[index]);
+  if (at !== -1)
+    mismatches.push(
+      `Publication order differs at publication ${at + 1}: Blob shows ${runName(blobRuns[at])}, Postgres ${runName(databaseRuns[at])}`,
+    );
+  // A newer point at the same GPU count hides one whose server layout is unknown, so which cells
+  // show can depend on order too: a point only one side shows counts, paired with the other
+  // side's point in the same cell when there is one.
+  const [blobCells, databaseCells] = [latestCells(blob), latestCells(database)];
+  const blobNames = new Set(blobCells.map(pointName));
+  const databaseNames = new Set(databaseCells.map(pointName));
+  const unpaired = databaseCells.filter((point) => !blobNames.has(pointName(point)));
+  for (const shown of blobCells.filter((point) => !databaseNames.has(pointName(point)))) {
+    const rival = unpaired.find((point) => latestResultCells([point, shown]).length === 1);
+    if (rival) unpaired.splice(unpaired.indexOf(rival), 1);
+    mismatches.push(
+      `Latest point of a cell differs: Blob shows ${pointName(shown)}, Postgres ${pointName(rival)}`,
+    );
+  }
+  for (const rival of unpaired)
+    mismatches.push(
+      `Latest point of a cell differs: Blob shows none, Postgres ${pointName(rival)}`,
+    );
+  return mismatches;
 }
 
 export async function videoParityMismatches(sql: Sql, runId?: string) {
@@ -327,7 +361,7 @@ export async function videoParityMismatches(sql: Sql, runId?: string) {
   for (const id of rows.keys()) mismatches.push(`${id}: in Postgres, not approved in Blob`);
   if (runId === undefined)
     mismatches.push(
-      ...historyOrderMismatch(entries, await videoHistoryRows(sql as unknown as DbClient)),
+      ...historyOrderMismatches(entries, await videoHistoryRows(sql as unknown as DbClient)),
     );
   return mismatches;
 }
