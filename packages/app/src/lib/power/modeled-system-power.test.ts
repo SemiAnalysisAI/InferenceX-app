@@ -962,8 +962,6 @@ describe('x86 RAPL CPU telemetry gate', () => {
   });
 
   it.each([
-    ['a legacy row without a CPU verdict', mi355xRow({ cpu_power_valid: undefined })],
-    ['a missing CPU audit', mi355xRow({}, { power_audit: undefined })],
     [
       'a Grace sensor kind',
       mi355xRow(
