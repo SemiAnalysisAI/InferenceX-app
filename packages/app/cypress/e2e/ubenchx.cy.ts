@@ -7,7 +7,7 @@ import { matmulPerformanceTests } from '../support/ubenchx-trainium3/matmul-perf
 import { powerThrottlingTests } from '../support/ubenchx-trainium3/power-throttling';
 import { transcendentalFunctionsTests } from '../support/ubenchx-trainium3/transcendental-functions';
 import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-lnc-communication';
-import { intraChipCollectivesTests } from '../support/ubenchx-trainium3/intra-chip-collectives';
+import { collectivesTests } from '../support/ubenchx-trainium3/collectives';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -134,9 +134,9 @@ describe('uBenchX hub and test routes', () => {
         'the 4th, 8th and 12th of 12 executions are profiled',
       ],
       [
-        '/ubx/trainium3/intra-chip-collectives',
-        'trainium3-intra-chip-collectives',
-        'Bus bandwidth multiplies it by the nccl-tests traffic factor',
+        '/ubx/trainium3/collectives',
+        'trainium3-collectives',
+        'Sizes follow the nccl-tests grid from 8 B to 4 GiB',
       ],
     ] as const;
     for (const [path, testId, text] of cases) {
@@ -649,5 +649,5 @@ describe('Trainium3 microbenchmark set', () => {
   powerThrottlingTests();
   transcendentalFunctionsTests();
   intraLncCommunicationTests();
-  intraChipCollectivesTests();
+  collectivesTests();
 });

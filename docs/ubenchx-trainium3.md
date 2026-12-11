@@ -15,7 +15,7 @@ The switcher is driven by `UBENCHX_SETS` in `UbenchxHub.tsx`, one entry per set 
 | `power-throttling`         | `/ubx/trainium3/power-throttling`         | [Power throttling](./ubenchx-trainium3/power-throttling.md)                 |
 | `transcendental-functions` | `/ubx/trainium3/transcendental-functions` | [Transcendental functions](./ubenchx-trainium3/transcendental-functions.md) |
 | `intra-lnc-communication`  | `/ubx/trainium3/intra-lnc-communication`  | [Intra-LNC communication](./ubenchx-trainium3/intra-lnc-communication.md)   |
-| `intra-chip-collectives`   | `/ubx/trainium3/intra-chip-collectives`   | [Intra-chip collectives](./ubenchx-trainium3/intra-chip-collectives.md)     |
+| `collectives`              | `/ubx/trainium3/collectives`              | [Collectives](./ubenchx-trainium3/collectives.md)                           |
 
 The two Trainium3 series on the cross-vendor `/ubx/mem-bw` chart (HBM-to-HBM copy) are documented in [Trainium3 copy bandwidth](./ubenchx-trainium3-bandwidth.md).
 
