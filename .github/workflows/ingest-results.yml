@@ -371,10 +371,13 @@ jobs:
           f="$UNMAPPED_ENTITIES_FILE"
           if [ -f "$f" ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
-            models=$(jq -r '.models // [] | join(", ")' "$f")
-            hardware=$(jq -r '.hardware // [] | join(", ")' "$f")
-            precisions=$(jq -r '.precisions // [] | join(", ")' "$f")
-            datasets=$(jq -r '.datasets // [] | join(", ")' "$f")
+            # Names come from benchmark artifacts, so only plain identifier
+            # characters reach the step outputs and Slack.
+            clean='map(tostring | gsub("[^A-Za-z0-9._/:+@=,#() -]"; "?")) | join(", ")'
+            models=$(jq -r ".models // [] | $clean" "$f")
+            hardware=$(jq -r ".hardware // [] | $clean" "$f")
+            precisions=$(jq -r ".precisions // [] | $clean" "$f")
+            datasets=$(jq -r ".datasets // [] | $clean" "$f")
             msg=""
             [ -n "$models" ] && msg="${msg}Models: ${models}\n"
             [ -n "$hardware" ] && msg="${msg}Hardware: ${hardware}\n"
@@ -385,16 +388,9 @@ jobs:
               echo -e "$msg"
               echo 'EOF'
             } >> "$GITHUB_OUTPUT"
-            # One line for the failure message. Names come from benchmark
-            # artifacts, so only plain identifier characters reach Slack.
-            summary_line=$(jq -r '
-              def names: map(gsub("[^A-Za-z0-9._/:+ -]"; "?")) | join(", ");
-              [ (.models // [] | select(length > 0) | "Models: " + names),
-                (.hardware // [] | select(length > 0) | "Hardware: " + names),
-                (.precisions // [] | select(length > 0) | "Precisions: " + names),
-                (.datasets // [] | select(length > 0) | "Datasets: " + names) ]
-              | join("; ")' "$f")
-            echo "summary_line=$summary_line" >> "$GITHUB_OUTPUT"
+            # The failure message carries the same names on one line.
+            line="${msg//\\n/; }"
+            echo "summary_line=${line%; }" >> "$GITHUB_OUTPUT"
           fi
 
       # A staging ingest has no merged PR to report to, so the calling
