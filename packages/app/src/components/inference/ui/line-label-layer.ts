@@ -817,6 +817,10 @@ export const PLACEMENT_HIDDEN_ATTR = 'data-placement-hidden';
 export interface PointLabelPlacementOptions {
   bounds?: RectBounds | null;
   avoidCollisions?: boolean;
+  /** Boxes a label must also keep off, such as badges drawn outside the pill layers. */
+  obstacles?: readonly RectBounds[];
+  /** When set, every other point's mark, this many px around its centre, is an obstacle too. */
+  markerReach?: number;
 }
 
 const POINT_LABEL_HOSTS = `.dot-group, .${POINT_LABEL_ANCHOR_CLASS}`;
@@ -828,6 +832,7 @@ export function placePointLabels(
   const bounds = options.bounds === undefined ? plotAreaBounds(zoomGroup) : options.bounds;
   const avoidCollisions = options.avoidCollisions ?? true;
   interface LabelInfo {
+    host: Element;
     element: SVGTextElement;
     tspans: Element[];
     centerX: number;
@@ -838,12 +843,26 @@ export function placePointLabels(
     placementHidden: boolean;
   }
   const pending: Omit<LabelInfo, 'width'>[] = [];
+  const markers: { host: Element; box: RectBounds }[] = [];
+  const reach = options.markerReach;
   const ascent = 9;
   const descent = 3;
   const lineHeight = 11;
   const padding = 2;
 
   zoomGroup.selectAll<SVGGElement, unknown>(POINT_LABEL_HOSTS).each(function () {
+    if (reach !== undefined) {
+      const at = /translate\((?<tx>[^,]+),(?<ty>[^)]+)\)/u.exec(
+        this.getAttribute('transform') ?? '',
+      );
+      const x = Number(at?.groups?.tx);
+      const y = Number(at?.groups?.ty);
+      if (Number.isFinite(x) && Number.isFinite(y))
+        markers.push({
+          host: this,
+          box: { left: x - reach, right: x + reach, top: y - reach, bottom: y + reach },
+        });
+    }
     const label = childPointLabel(this);
     if (!label) return;
     const placementHidden = label.hasAttribute(PLACEMENT_HIDDEN_ATTR);
@@ -873,6 +892,7 @@ export function placePointLabels(
     }
     const lineCount = tspans.length;
     pending.push({
+      host: this,
       element: label,
       tspans,
       centerX: Number.parseFloat(match[1]),
@@ -889,7 +909,9 @@ export function placePointLabels(
     if (bbox) labels.push({ ...label, width: bbox.width });
   }
   labels.sort((a, b) => a.centerX - b.centerX);
-  const placed: RectBounds[] = avoidCollisions ? pillObstacles(zoomGroup) : [];
+  const placed: RectBounds[] = avoidCollisions
+    ? [...pillObstacles(zoomGroup), ...(options.obstacles ?? [])]
+    : [];
 
   for (const label of labels) {
     const blockHeight = (label.lineCount - 1) * lineHeight + ascent + descent;
@@ -923,7 +945,9 @@ export function placePointLabels(
     const index = avoidCollisions
       ? firstNonCollidingRect(
           candidates.map((candidate) => candidate.box),
-          placed,
+          markers.length > 0
+            ? [...placed, ...markers.flatMap((mark) => (mark.host === label.host ? [] : mark.box))]
+            : placed,
         )
       : candidates.length > 0
         ? 0

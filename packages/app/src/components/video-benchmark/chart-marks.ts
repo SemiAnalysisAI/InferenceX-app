@@ -25,7 +25,7 @@ export interface Box {
   y1: number;
 }
 
-export const boxesOverlap = (a: Box, b: Box): boolean =>
+const boxesOverlap = (a: Box, b: Box): boolean =>
   a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 interface Spot {

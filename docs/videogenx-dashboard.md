@@ -130,6 +130,8 @@
 - Points glide 300 ms to new data (none under `prefers-reduced-motion`). The custom layer redraws every frame, so badges and label pills stay on their points.
 - Until the first clip pick, every playable point except the playing and baseline ones pulses a ring; under `prefers-reduced-motion` it stays still.
   - The ring lives inside its point, so redraws do not restart it; PNG export omits it.
+- Marks are placed in the inference order: clip badges (`badgeBox`), then line pills (`renderLineLabels`), then point labels (`placePointLabels`).
+  - Pills and point labels keep off every point mark (`MARK_REACH`) and the badges; a point label tries above, below, then further out, and hides when no slot is free.
 - Below 480 px plot width, overlay lines outside the focus series get no label pill, so unofficial pills never cover a phone.
   - Official lossless pills outside Chip config history shorten to the hardware name, plus the precision when two show or it is not BF16 (`namedPrecision`).
 - Chart marks, legend, pills and the stage, Compare row and readout dots all take `colorFor` from `useThemeColors`, so one hardware has one color everywhere.

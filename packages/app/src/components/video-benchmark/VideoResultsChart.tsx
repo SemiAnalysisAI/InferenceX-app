@@ -12,7 +12,11 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import { placeLineLabels, renderLineLabels } from '@/components/inference/ui/line-label-layer';
+import {
+  placeLineLabels,
+  placePointLabels,
+  renderLineLabels,
+} from '@/components/inference/ui/line-label-layer';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -45,7 +49,6 @@ import { logDomain, zeroAnchoredDomain } from './chart-domain';
 import {
   BADGE_HEIGHT,
   badgeBox,
-  boxesOverlap,
   labelShift,
   tapTarget,
   type Box,
@@ -304,6 +307,8 @@ function drawHollow(root: Element) {
 
 /** Opacity of the hardware a hovered legend row does not name, as on the inference chart. */
 const DIMMED = 0.15;
+/** Half the side of the square a point's mark takes on the plot, which pills and labels keep off. */
+const MARK_REACH = 7;
 const pointOpacity = (point: PlotPoint) => (point.optimal ? 1 : 0.35);
 /** The plot's height, which the loading skeleton keeps. */
 const PLOT_HEIGHT = 440;
@@ -455,38 +460,14 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     tag.attr('transform', `translate(${box.x0 - at.x},${box.y0 - at.y})`);
   }
 
-  // Point labels: focus series only, kept inside the plot and off the badges and each other.
-  const placed: Box[] = [...badges];
-  for (const node of points) {
-    const label = node.querySelector<SVGTextElement>('.point-label');
-    if (!label) continue;
-    const point = select<SVGGElement, PlotPoint>(node).datum();
-    const badged = link && (point.key === link.playing || point.key === link.baseline);
-    const at = pointPosition(node);
-    let shown = !badged && focus.has(point.series) && at !== null;
-    label.removeAttribute('transform');
-    if (shown && at) {
-      // Show before measuring: a hidden label has no layout, so it would measure 0.
-      label.style.display = '';
-      const width = textWidth(label, CHART_TYPE.dataLabel);
-      const shift = labelShift(at.x, width, size.width);
-      const box = {
-        x0: at.x + shift - width / 2,
-        x1: at.x + shift + width / 2,
-        y0: at.y - 18,
-        y1: at.y - 6,
-      };
-      shown = !placed.some((other) => boxesOverlap(other, box));
-      if (shown) {
-        placed.push(box);
-        if (shift !== 0) label.setAttribute('transform', `translate(${shift},0)`);
-      }
-    }
-    label.style.display = shown ? '' : 'none';
-    node.toggleAttribute('data-labelled', shown);
-  }
-
-  // Line labels: the inference chart's pills, clear of the badges and the shown point labels.
+  // Line labels first, as on the inference chart: its pills, clear of the badges and every point.
+  const plotBounds = { left: 0, top: 0, right: size.width, bottom: size.height };
+  const badgeBounds = badges.map((box) => ({
+    left: box.x0,
+    right: box.x1,
+    top: box.y0,
+    bottom: box.y1,
+  }));
   const narrow = size.width < NARROW_PLOT;
   const pills = new Map(inputs.pills.map((pill) => [pill.key, pill]));
   const labelled = select(host as SVGGElement);
@@ -512,13 +493,16 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     ),
     {
       seriesAttribute: 'data-series-pill',
-      bounds: { left: 0, top: 0, right: size.width, bottom: size.height },
-      obstacles: placed.map((box) => ({
-        left: box.x0,
-        right: box.x1,
-        top: box.y0,
-        bottom: box.y1,
-      })),
+      bounds: plotBounds,
+      obstacles: [
+        ...badgeBounds,
+        ...spots.map((at) => ({
+          left: at.x - MARK_REACH,
+          right: at.x + MARK_REACH,
+          top: at.y - MARK_REACH,
+          bottom: at.y + MARK_REACH,
+        })),
+      ],
       occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
       labelEverySeries: true,
       narrowPillLimit: Infinity,
@@ -544,6 +528,29 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     },
   );
   labelled.selectAll('.line-label').raise();
+
+  // Point labels: focus series only, placed by the inference chart's point-label layout, above
+  // or below each point, inside the plot and off the pills, badges, other points and each other.
+  for (const node of points) {
+    const label = node.querySelector<SVGTextElement>('.point-label');
+    if (!label) continue;
+    const point = select<SVGGElement, PlotPoint>(node).datum();
+    const badged = link && (point.key === link.playing || point.key === link.baseline);
+    label.removeAttribute('transform');
+    label.style.display = !badged && focus.has(point.series) && places.get(node) ? '' : 'none';
+  }
+  placePointLabels(labelled, {
+    bounds: plotBounds,
+    obstacles: badgeBounds,
+    markerReach: MARK_REACH,
+  });
+  for (const node of points) {
+    const label = node.querySelector<SVGTextElement>('.point-label');
+    node.toggleAttribute(
+      'data-labelled',
+      label !== null && label.style.display !== 'none' && label.style.opacity !== '0',
+    );
+  }
 
   // Pulses live inside each point, so a redraw on hover or zoom does not restart them.
   for (const node of points) {
