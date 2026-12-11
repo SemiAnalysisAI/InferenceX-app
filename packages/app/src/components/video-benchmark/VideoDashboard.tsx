@@ -43,7 +43,6 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
-import { Ascend950prOfficialPreviewNotice } from '@/components/ui/official-preview-notice';
 import { RUN_CONTEXT_GRID, RunField } from '@/components/inference/ui/WorkflowInfoDisplay';
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { costPerGpuHour, hardwareLabel } from './hardware';
@@ -584,9 +583,6 @@ export default function VideoDashboard({
   );
   /** The cohort's first read is out: the chart card is a skeleton, with no plot to export. */
   const firstLoad = loading && deploymentCells.length === 0;
-  const showsPreview = deploymentCells.some(
-    ({ point }) => point.preview && !hidden.has(point.hardwareKey ?? ''),
-  );
   /** A reread or a view's first code load holds the drawn chart, dimmed. */
   const chartStale = (loading && !firstLoad) || viewChanging;
   // Clips pick among the runtimes the chart draws, so they name its engine.
@@ -1267,11 +1263,6 @@ export default function VideoDashboard({
               >
                 {s.dismiss}
               </Button>
-            </div>
-          )}
-          {showsPreview && (
-            <div className="max-md:-order-1">
-              <Ascend950prOfficialPreviewNotice />
             </div>
           )}
           <ChartSection
