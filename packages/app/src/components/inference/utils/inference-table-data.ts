@@ -49,9 +49,9 @@ export function allInMeasuredUnavailableReason(
 ): AllInUnavailableReason | null {
   if (Number.isFinite(point[metricKey as YAxisMetricKey]?.y)) return null;
   if (point.modeledSystemPower?.status === 'unsupported') return point.modeledSystemPower.reason;
-  // Below 100% utilization all-in energy needs the deployment's idle IT estimate.
-  if (point.utilization?.multipliers.it === null && ALL_IN_MEASURED_ENERGY_FIELDS.has(metricKey))
-    return 'idle';
+  // Only a value utilization removed is missing for want of an idle window; one that was never
+  // there keeps its own reason.
+  if (point.utilization?.removed.includes(metricKey)) return 'idle';
   if (
     point.modeledSystemPower?.status === 'supported' &&
     ALL_IN_MEASURED_ENERGY_FIELDS.has(metricKey)

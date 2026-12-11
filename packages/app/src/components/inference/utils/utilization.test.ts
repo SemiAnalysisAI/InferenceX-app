@@ -132,6 +132,8 @@ describe('utilization', () => {
     ]);
     // Without an idle socket the GPU ratio still exists, so GPU-level energy stays drawn.
     expect(points.map((p) => p.measuredJPerTotalToken !== undefined)).toEqual([true, false, true]);
+    expect(points[2].utilization?.removed).toContain('itModeledJPerTotalToken');
+    expect(points[2].utilization?.removed).not.toContain('measuredJPerTotalToken');
   });
 
   it('reads a whole percent from 10 to 100 and rejects the rest', () => {

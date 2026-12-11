@@ -83,7 +83,11 @@ export function applyUtilization(
       gpu: ratios.gpu === null ? null : utilizationMultiplier(utilizationPct, ratios.gpu),
       it: ratios.it === null ? null : utilizationMultiplier(utilizationPct, ratios.it),
     };
-    const next: InferenceData = { ...point, utilization: { pct: utilizationPct, multipliers } };
+    const removed: string[] = [];
+    const next: InferenceData = {
+      ...point,
+      utilization: { pct: utilizationPct, multipliers, removed },
+    };
     const fields = next as unknown as Record<string, { y: number } | undefined>;
     for (const [field, boundary] of UTILIZATION_FIELDS) {
       const value = fields[field];
@@ -91,6 +95,7 @@ export function applyUtilization(
       const multiplier = multipliers[boundary];
       if (multiplier === null) {
         delete fields[field];
+        removed.push(field);
         if (field === selected) hidden++;
       } else fields[field] = { ...value, y: value.y * multiplier };
     }

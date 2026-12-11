@@ -178,6 +178,8 @@ type AggDataConflictKeys =
 export interface PointUtilization {
   pct: number;
   multipliers: { gpu: number | null; it: number | null };
+  /** Energy fields the point carried at 100% and lost for want of an idle ratio. */
+  removed: readonly string[];
 }
 
 export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflictKeys>> {

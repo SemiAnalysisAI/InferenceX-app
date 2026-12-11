@@ -28,9 +28,10 @@ const point = (overrides: Partial<InferenceData> = {}): InferenceData =>
     ...overrides,
   }) as InferenceData;
 
-const utilization = (itMultiplier: number | null) => ({
+const utilization = (itMultiplier: number | null, removed: string[] = []) => ({
   pct: 50,
   multipliers: { gpu: 1.25, it: itMultiplier },
+  removed,
 });
 
 describe('All in Measured table values', () => {
@@ -56,22 +57,24 @@ describe('All in Measured table values', () => {
     ).toBe('model-domain');
   });
 
-  it('names a missing idle IT estimate as the reason all-in energy is gone below 100% utilization', () => {
+  it('blames the idle window only for all-in energy that utilization removed', () => {
     const supported = point({
       modeledSystemPower: { status: 'supported' } as InferenceData['modeledSystemPower'],
     });
     expect(
       allInMeasuredUnavailableReason(
-        { ...supported, utilization: utilization(null) },
+        { ...supported, utilization: utilization(null, ['utilityModeledJPerOutputToken']) },
         'utilityModeledJPerOutputToken',
       ),
     ).toBe('idle');
-    expect(
-      allInMeasuredUnavailableReason(
-        { ...supported, utilization: utilization(1.4) },
-        'utilityModeledJPerOutputToken',
-      ),
-    ).toBe('energy');
+    // No measured energy at 100% either: energy stays the reason, idle estimate or not.
+    for (const itMultiplier of [null, 1.4])
+      expect(
+        allInMeasuredUnavailableReason(
+          { ...supported, utilization: utilization(itMultiplier) },
+          'utilityModeledJPerOutputToken',
+        ),
+      ).toBe('energy');
     expect(
       allInMeasuredUnavailableReason(
         { ...point(), utilization: utilization(null) },

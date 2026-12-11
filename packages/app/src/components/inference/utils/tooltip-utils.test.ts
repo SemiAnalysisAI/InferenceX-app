@@ -413,7 +413,7 @@ describe('modeled system-power tooltip', () => {
     const scaled = pt({
       idle_avg_power_w: 224,
       modeledSystemPower: modeled,
-      utilization: { pct: 50, multipliers: { gpu: 1.241, it: 1.406 } },
+      utilization: { pct: 50, multipliers: { gpu: 1.241, it: 1.406 }, removed: [] },
     });
     expect(idleCells(makeTooltipConfig({ data: scaled }))).toEqual([
       ['W/GPU', 'Serving', 'Idle', 'Energy at 50%'],
@@ -430,7 +430,7 @@ describe('modeled system-power tooltip', () => {
     const gpuFactorOnly = pt({
       idle_avg_power_w: 224,
       modeledSystemPower: systemPower,
-      utilization: { pct: 25, multipliers: { gpu: 1.723, it: null } },
+      utilization: { pct: 25, multipliers: { gpu: 1.723, it: null }, removed: [] },
     });
     expect(idleCells(makeTooltipConfig({ data: gpuFactorOnly })).map((row) => row[3])).toEqual([
       'Energy at 25%',
