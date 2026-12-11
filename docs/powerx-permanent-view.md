@@ -301,15 +301,19 @@ link still opens that view for locked visitors.
   with a note, without rewriting `i_szat`. Lines left out at the Read at are named under the
   controls, and the headline counts the lines that gain nothing at the chosen headroom. The views API serves
   the official rows with `sizing=true` (`sizingAt`, `sizingHeadroom`).
-- **Load swings** (Over Time, PowerX only): `PowerLoadSwings` computes
-  `lib/power/load-swing-stats.ts` per visible trace (peak, min, idle floor = P5 before the
-  window, window mean, P5/P95, max Δ1s / Δ5s in W and % TDP, ramp up/down W/s, volatility =
-  std ÷ mean; telemetry gaps are counted, never bridged) in a table under the chart, scaled by
-  the legend's × 72 per NVL72 Rack switch (which also rescales the y-axis), and
-  per-point CSV / JSON links to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
-  [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the same stored buckets
-  (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s samples ·
-  single node · inference only · sub-second swings not captured".
+- **Load swings** (Over Time, PowerX only): `PowerLoadSwings` shows `lib/power/load-swing-stats.ts`
+  per visible trace in a table under the chart.
+  - Columns: peak, min, pre-window P5, window mean, P5/P95, max Δ1s / Δ5s in W and % TDP, ramp
+    up/down W/s, volatility = std ÷ mean. Telemetry gaps are counted, never bridged.
+  - Pre-window P5 (`stats.preWindowP5`) reads the samples before the window (startup and warmup,
+    or up to 60 s on a `power_audit_*` bundle), which can include requests, so it is not an idle
+    measurement.
+  - The legend's × 72 per NVL72 Rack switch scales the table and rescales the y-axis.
+  - Per-point CSV / JSON links go to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
+    [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the
+    same stored buckets (`storedPowerSeries`).
+  - The caveat line under the chart reads "1 s samples · single node · inference only ·
+    sub-second swings not captured".
 - **Labels**: `PowerBasisPill` (GPU / IT / Facility) on readouts, table headers, the breakdown
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
   meaning (Measured GPU power · GPU + modeled server, no PUE · IT × PUE).
