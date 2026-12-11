@@ -41,6 +41,7 @@ export const ZH_MIRRORED_ROUTES: readonly { path: string; exact?: boolean }[] = 
   { path: '/compare-precision' },
   { path: '/compare-spec-decode' },
   { path: '/blog' },
+  { path: '/news', exact: true },
   { path: '/whitepaper' },
   { path: '/glossary' },
   { path: '/hardware' },

@@ -209,6 +209,10 @@ Create `packages/app/content/blog/<slug>.mdx` and its required Simplified Chines
 
 Create `packages/app/content/hardware/<slug>.mdx` and its Chinese sibling `packages/app/content/hardware/zh/<slug>.mdx` in the same PR. The frontmatter schema is in [Blog](./docs/blog.md#hardware-results-pages). The `/hardware` index, sitemap, llms.txt, llms-full.txt, and OG image pick the page up automatically; the RSS feed stays blog-only.
 
+### Add a news entry
+
+Append an entry to `NEWS_ENTRIES` in `packages/app/src/lib/news/news.ts` with a unique, permanent `id`, the `date`, an optional `href`, and both `en` and `zh` copy. `/news`, `/zh/news`, `/news/feed.xml`, and the sitemap pick it up. After the production promotion, `Warm After Deploy` posts it once to every Slack webhook in `NEWS_SLACK_WEBHOOK_URLS` (see [Deployment configuration](./docs/deployment-configuration.md#feature-variables)). Renaming an `id` posts the entry again.
+
 ### Write or update a whitepaper
 
 Load `.claude/skills/write-inferencex-whitepaper/` first. It holds the numbers workflow, copy rules, the PDF/chart pipeline, and the registry checklist for `src/lib/content/whitepapers.ts`.
