@@ -30,6 +30,7 @@ import {
   fitPillSegments,
   parallelismLabelBoxes,
   pillObstacles,
+  pillTextWidth,
   pillWidthBudget,
   placeLineLabels,
   updateRenderedLineLabels,
@@ -231,6 +232,9 @@ import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
 } from '@/components/inference/utils/overflowContinuations';
+
+const measurePillText = (value: string, weight: string) =>
+  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
 
 const PowerTelemetryDialog = dynamic(
   () =>
@@ -3057,10 +3061,7 @@ const ScatterGraph = React.memo(
               const fitted = fitPillSegments(
                 segments,
                 pillWidthBudget(ctx.width) - textX - 10,
-                (value, weight) =>
-                  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), {
-                    whiteSpace: 'pre-wrap',
-                  }),
+                measurePillText,
               );
               // Translators can insert tspans without bound data; those match no key and exit.
               text
@@ -3078,11 +3079,7 @@ const ScatterGraph = React.memo(
               text
                 .selectAll<SVGTSpanElement, (typeof fitted)[number]>('tspan')
                 .each(function (segment) {
-                  const width = measureTextWidth(
-                    segment.text,
-                    chartFont(CHART_TYPE.lineLabel, segment.weight),
-                    { whiteSpace: 'pre-wrap' },
-                  );
+                  const width = pillTextWidth(segment.text, segment.weight, measurePillText);
                   if (
                     lineWidth > 0 &&
                     (segment.lineBreak === true || lineWidth + width > maxLineWidth)
