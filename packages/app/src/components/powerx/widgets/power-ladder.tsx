@@ -269,7 +269,6 @@ export function PowerLadder({
     allIn: ladder.allInWatts,
   };
   for (const segment of ladder.segments) targets[`seg:${segment.category}`] = segment.watts;
-  const boardCategories = new Set(ladder.board?.categories);
   const shown = useEasedValues(targets);
   const extensionStart =
     BUILD.gpuMs + Math.max(0, ladder.segments.length - 2) * BUILD.stepMs + BUILD.partMs;
@@ -287,10 +286,11 @@ export function PowerLadder({
   const ticks = stepProgress(elapsed, ticksStart, BUILD.ticksMs);
   const gpuLabel = stepProgress(elapsed, BUILD.gpuMs * 0.45, 300);
   const facilityShown = itShown + extension * (shown.facility - itShown);
-  const boardShown = ladder.segments.reduce(
-    (sum, segment, index) => sum + (boardCategories.has(segment.category) ? grown[index] : 0),
-    0,
-  );
+  // A board part grows with its segment; `other` counts only the board's own share.
+  const boardShown = ladder.segments.reduce((sum, segment, index) => {
+    const part = ladder.board?.parts[segment.category];
+    return part && segment.watts > 0 ? sum + grown[index] * (part / segment.watts) : sum;
+  }, 0);
   const labelOpacity: Record<string, number> = {
     it: 1,
     gpu: gpuLabel,
