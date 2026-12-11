@@ -32,6 +32,7 @@ import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
+  isQueryPercentileConfigKey,
 } from '@/components/inference/metric-registry';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import { powerVariantLabel } from '@/components/inference/utils/power-compare';
@@ -1340,6 +1341,14 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
       ACTIVE_TOKEN_STRINGS[locale].total,
       activeTokenNote(d, locale),
     ].join(' · ');
+  // A median or P90 per query names how the window energy was split, Measured or Assumed.
+  const queryEnergy = isQueryPercentileConfigKey(selectedYAxisMetric) ? d.query_energy : undefined;
+  const queryNote =
+    queryEnergy &&
+    [
+      `${MEASURED_POWER_STRINGS[locale].splitBy} ${QUERY_WEIGHT_SOURCE_LABELS[queryEnergy.weightSource][locale]}`,
+      MEASURED_POWER_STRINGS[locale].queries(queryEnergy.requestCount),
+    ].join(' · ');
   const notice = overlayData ? overlayNotice(d, overlayData, locale) : '';
   const sourceDate =
     d.actualDate && d.actualDate !== comparisonEntryDate(d.date)
@@ -1370,6 +1379,7 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
       </div>
       <div style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(setup.join(' · '))}</div>
       ${activeNote ? `<div data-hover-active-tokens style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(activeNote)}</div>` : ''}
+      ${queryNote ? `<div data-hover-query-split style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(queryNote)}</div>` : ''}
       ${cache ? hoverCacheHTML(cache, color) : ''}
       <div style="margin-top: 8px; color: var(--muted-foreground); font-size: 10px; opacity: 0.75;">${t.details}</div>
     </div>
