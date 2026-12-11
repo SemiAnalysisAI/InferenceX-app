@@ -1325,18 +1325,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/ubenchx-transform.ts',
-    sourceSha256: '3a1cadb4113285742499a1faa3ea9d6c5c66f2459435a2a80ad0c17e4ceb138d',
+    sourceSha256: '72da600ee0395aeedf06ed978292f1ddc6378b7feab6719ba3cfaa994622424e',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
   {
     source: 'src/components/ubenchx/ubenchx-data.ts',
-    sourceSha256: '5d47b7e1a99601633494c932081cb71c912ddbb806503c897d8dbbaf1a6dfcba',
+    sourceSha256: '4a91b0b52f971b1fdf251679092d484735020145ab60c13b5b50efd13c67488a',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
 

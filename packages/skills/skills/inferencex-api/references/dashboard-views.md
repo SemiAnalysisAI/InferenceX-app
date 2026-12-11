@@ -1548,6 +1548,14 @@ Vendor-series colors are presentation-only. Huawei/Ascend series use a shared, t
 
 `test=mem-bw&gpu=Huawei%20950PR` covers 51 sizes, 8 B through 16 GiB. The nine 8 B–2 KiB points have 360 observations each from a separate CANN 9.2.1 run. `metadata.smallMessageExtension` preserves its date, versions, board, size range, 4096-byte slot stride, archive digest and cache qualification. The original metadata and all 42 measurements from 4 KiB upward are unchanged. These graph-amortized rates include possible cache residency and are not isolated-copy latency or cold-HBM bandwidth.
 
+### Trainium3 copy bandwidth
+
+`test=mem-bw&gpu=Trainium3` returns 390 full-chip sizes, 32 B through 16 GiB: four LNC=2 logical cores (all eight NeuronCores) copy a quarter of the bytes each at the same time, and the time is the slowest core's. `gpu=Trainium3%20(one%20HBM%20stack)` returns 431 sizes, 8 B through 8 GiB, for one LNC=2 logical core. `timeMs` is the median on-device execution time of an NKI HBM-to-HBM `dma_copy` from the neuron-explorer profiler, not host time, so do not compare latency-bound sizes (below about 1 MiB) with the host-timed GPU rows. MBU divides by 4,900 GB/s for the chip and by 1,225 GB/s for one stack; `peakBandwidthSource` says which. `bytesCapturedFraction` is the share of the copied bytes that the profile recorded; copied values are not compared with a reference.
+
+Chips fall into two speed bins about 8% apart, and both series come from a faster-bin chip. `metadata.chipVariation.survey` gives the counts (17 of 48 surveyed chips are in the faster bin), `metadata.plateauGbps` the plotted chip's plateau (4,284.408 GB/s for the full chip) and `metadata.chipVariation.slowBinPlateauGbps` a slower-bin chip's (3,947.462 GB/s). Name the bin when you quote a Trainium3 plateau. `metadata.sourceUrl` and `sourceSha256` pin the upstream InferenceX result file, and `metadata.sourceSeries` its series name.
+
+Trainium3 has no `tpc-skyline`, `sm-l2-distance` or `core-memory-profiles` data: those tests return 400 for a Trainium3 key, and `test=all` leaves their sections empty. Smaller markers for densely sampled series and three-significant-digit size labels (`4.56 MiB`) are presentation-only.
+
 OperatorX share links also keep `modelPrecision=fp4|fp8|bf16`, `modelBin`
 (half-octave bin, `round(log2(x) * 2)`), `modelSweep=true|false`, `scatterPrecision`,
 `scatterNormalized`, `scatterLog`, `summaryPrecision`, `summaryNormalized`, and

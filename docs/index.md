@@ -37,4 +37,5 @@ Design rationale and non-obvious conventions. Repo-wide rules are in [AGENTS.md]
 
 - [Agentic Workload Explorer](./agentic-workload-explorer.md) covers the feature-gated explorer over a frozen, anonymized ProxyTrace snapshot and its separate read replica.
 - [Huawei SKU configurations](./ubenchx-huawei-skus.md) documents the 950PR table on TPC Skyline, source limitations and API coverage.
+- [Trainium3 copy bandwidth](./ubenchx-trainium3-bandwidth.md) documents the two Trainium3 series on HBM Bandwidth, their on-device timing, chip speed bins and API coverage.
 - [OperatorX](./operatorx.md) covers the GEMM and routed MoE explorer, compact comparison reads, artifact persistence, deployment, and local verification.

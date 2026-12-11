@@ -120,6 +120,14 @@ describe('renderPoints', () => {
     expect(result.elements[2].attrs['fill']).toBe('#00f');
   });
 
+  it('uses getStrokeWidth per point in place of strokeWidth', () => {
+    const group = createMockGroup();
+    const config = makeConfig({ strokeWidth: 1, getStrokeWidth: (d) => (d.radius > 5 ? 0 : 2) });
+    const result = asMock(renderPoints(group as any, SAMPLE_DATA, config));
+
+    expect(result.elements.map((el) => el.attrs['stroke-width'])).toEqual([2, 0, 2]);
+  });
+
   it('uses default stroke/strokeWidth when not provided', () => {
     const group = createMockGroup();
     const result = asMock(renderPoints(group as any, SAMPLE_DATA, makeConfig()));

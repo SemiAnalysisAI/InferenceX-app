@@ -14,6 +14,7 @@ export type Vendor = 'nvidia' | 'amd' | 'openai' | 'google' | 'aws' | 'huawei' |
 export function getVendor(hwKey: string): Vendor {
   const normalized = hwKey.trim().toLowerCase();
   if (/^(?:huawei|ascend)(?=\d|[\s_-]|$)/u.test(normalized)) return 'huawei';
+  if (/^trainium(?=\d|[\s_-]|$)/u.test(normalized)) return 'aws';
   const base = normalized.split('_')[0];
   if (
     base === 'nvidia' ||
