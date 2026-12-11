@@ -20,7 +20,7 @@ mock.module('@/components/inference/InferenceContext', () => ({
   useInferenceAnalyticsContext: () => ({}),
   useInferenceFilters: () => ({
     selectedModel: 'DeepSeek-V4-Pro',
-    selectedSequence: '8k/1k',
+    selectedScenario: '8k/1k',
     selectedPrecisions: ['fp4'],
   }),
   useInferenceData: () => ({ availableModels: [] }),
@@ -34,25 +34,28 @@ import { PowerXSurfaceProvider } from '../ui/powerx-surface-provider';
 import { PowerXChartConfig, PowerXCompareAtPicker, powerXPinFor } from './PowerXChartConfig';
 
 const noop = () => {};
-const markup = (
+const config = (
   selection: PowerXSelection,
   role: 'all' | 'decode' = 'all',
   roleSplit = true,
+  video = false,
   agentic = false,
-) => {
+) => (
+  <TooltipProvider>
+    <PowerXChartConfig
+      selection={selection}
+      onSelectionChange={noop}
+      role={role}
+      roleSplit={roleSplit}
+      onRoleChange={noop}
+      video={video}
+      agentic={agentic}
+    />
+  </TooltipProvider>
+);
+const markup = (...args: Parameters<typeof config>) => {
   const container = document.createElement('div');
-  container.innerHTML = renderToStaticMarkup(
-    <TooltipProvider>
-      <PowerXChartConfig
-        selection={selection}
-        onSelectionChange={noop}
-        role={role}
-        roleSplit={roleSplit}
-        onRoleChange={noop}
-        agentic={agentic}
-      />
-    </TooltipProvider>,
-  );
+  container.innerHTML = renderToStaticMarkup(config(...args));
   return container;
 };
 const buttons = (container: Element, testId: string) => [
@@ -69,6 +72,28 @@ const facilityTotal: PowerXSelection = {
 };
 
 describe('PowerXChartConfig', () => {
+  it('offers video every boundary, with no percentile and the rated bound under Advanced', () => {
+    const energy = markup({ metric: 'y_measuredKjPerClip', compare: 'none' }, 'all', false, true);
+    const off = buttons(energy, 'powerx-boundary').map((button) => button.disabled);
+    expect(off).toEqual([false, false, false, false]);
+    expect(energy.querySelector('[data-testid="powerx-energy-per"]')).toBeNull();
+    expect(energy.querySelector('[data-testid="powerx-compare-boundaries"]')).toBeNull();
+
+    const power = markup({ metric: 'y_measuredAvgPower', compare: 'none' }, 'all', false, true);
+    expect(power.querySelector('[data-testid="powerx-statistic"]')).toBeNull();
+
+    const rated = { metric: 'y_measuredKjPerClip', compare: 'provisioned' } as const;
+    const opened = markup(rated, 'all', false, true);
+    expect(pressed(opened, 'powerx-compare-boundaries')).toEqual(['All-in provisioned']);
+    const { container, rerender } = render(
+      config({ ...rated, metric: 'y_measuredJPerTotalToken' }),
+    );
+    rerender(config(rated, 'all', false, true));
+    expect(
+      container.querySelector('[data-testid="powerx-advanced-provisioned"]')?.textContent,
+    ).toBe('Provisioned Bound: All-in provisioned');
+  });
+
   it('disables the modeled boundaries when energy is per input token', () => {
     const container = markup({ metric: 'y_measuredJPerInputToken', compare: 'none' });
     expect(buttons(container, 'powerx-boundary').map((button) => button.disabled)).toEqual([
@@ -92,7 +117,7 @@ describe('PowerXChartConfig', () => {
       ['Input', false],
       ['Query', false],
     ]);
-    expect(perOff(markup(total, 'all', true, true))).toEqual([
+    expect(perOff(markup(total, 'all', true, false, true))).toEqual([
       ['All tokens', false],
       ['Active tokens', false],
       ['Output', false],
@@ -103,6 +128,7 @@ describe('PowerXChartConfig', () => {
       { metric: 'y_measuredJPerActiveToken', compare: 'none' },
       'all',
       true,
+      false,
       true,
     );
     expect(pressed(active, 'powerx-energy-per')).toEqual(['Active tokens']);

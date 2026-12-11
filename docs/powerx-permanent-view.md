@@ -318,6 +318,69 @@ link still opens that view for locked visitors.
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
   meaning (Measured GPU power · GPU + modeled server, no PUE · IT × PUE).
 
+## Video scenario (`i_seq=video-clip`)
+
+VideoGenX measured power is a third scenario kind, Video (`video-clip`, `scenarios.ts`), next to
+fixed-seq and agentic. Picking a video model in the model selector (its own "Video generation"
+group, offered on `/pwx` only) selects it; picking a token model leaves it. The inference views
+API rejects `scenario=video-clip` and points at `GET /api/v1/views/video?view=powerx`, which
+returns the same rows from the same transforms (`videoPowerXView`).
+
+- Rows come from `video-powerx.ts`: `videoPowerXCells` is `/vgx`'s `resultProjection` cut by
+  `chartedCells` under its default selection, so each GPU shows one engine, its BF16 winner's
+  (else the first selected precision's), and no view compares engines. `videoPowerXPoint` maps a cell onto `InferenceData`; a cell
+  whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
+  plotted rather than drawn at zero.
+- `video-powerx.ts` reads `/vgx`'s results code, so nothing mounted on every route imports it
+  statically; a static import would add it to every route's first-load JS, which
+  `check:route-budgets` measures. The lazy paths:
+  - The inference chart and Breakdown read the axes from `video-powerx-axis.ts` (no
+    `components/video-benchmark` imports) and load the transforms with `useVideoPowerXModule`
+    only on `/pwx`.
+  - `use-video-history.ts` loads the leaf `read-first-history.ts` inside its query, because an
+    `import()` of History's own modules keeps all their exports in every bundle that imports
+    them statically, such as `/vgx`'s.
+  - The per-GPU split is a `next/dynamic` chunk.
+- The global filter holds only a slot for the video models it offers (`setVideoOffers`). The
+  `/pwx` pages fill it (`VideoPowerXOffers`) and clear it on unmount, so no other route carries
+  History or the transforms. `/vgx`'s PowerX link comes from the leaf `video-powerx-href.ts` for
+  the same reason.
+- Every route still carries the video entries in shared registries: the `video-clip` scenario,
+  the per-clip metrics, the video model names and the `i_vx`/`i_vwork`/`i_vpoint`/`i_vat` URL
+  keys. The `check:route-budgets` limits include them.
+- IT and facility power come from the server model token rows use (`modelVideoSystemPower` in
+  `video-system-power.ts`, imported only by `video-powerx.ts`), fed each deployment's measured W
+  per GPU. A deployment smaller than one chassis takes its GPUs' share, as AgentX does; hardware
+  the model does not cover (A100) shows the same unavailable reason.
+- The model has no video operating state, so video assumes `fixed-seq-len` with the CPU modeled
+  and scale-out off. The scatter tooltip's Operating state line marks it "(assumed)".
+- Energy is per clip: `y_measuredKjPerClip` is History's GPU energy over valid clips, and IT and
+  facility per clip are that energy × modeled W ÷ measured W (`CLIP_BASIS_FIELDS` in
+  `power-basis.ts`). The Boundary control (GPU, IT, Facility, All) and the provisioned bound work
+  as for tokens.
+- The x axis swaps as agentic's does (`i_vx`): time to generate one clip (P50 s, default), videos
+  per GPU-hour, or GPUs. `i_vwork` picks the `/vgx` workload.
+- The video scenario opens with every GPU. Energy per token opens without H200 because its joules
+  per token flatten the other chips; per clip it sits beside them.
+- Chart Config has no Energy Per toggle (a clip is the only unit), no Statistic (no P75/P90) and
+  no GPU role; Provisioned sits under Advanced.
+- Power Draw plots W per participating GPU and % of TDP. Headroom (`PowerXVideoHeadroom`) is one
+  row per deployment, because a video deployment has no interactivity axis to read the token
+  grid at; it uses the token formulas with the observed peak History records in place of P90.
+- Breakdown is the token Breakdown (`PowerChipCompare` → `PowerBreakdownPanel`): each GPU's bar
+  is its deployment nearest Compare At, stacked as the modeled parts on the measured GPU watts.
+  The GPU row of the parts list opens the deployment's per-GPU kJ per clip by role
+  (`PowerXVideoGpuSplit`).
+- Video Compare At (`i_vat`) reads on the X-Axis Metric's axis and step, has no presets, defaults
+  to the geometric middle of the covered span and clears when the axis changes.
+- Over Time (per-GPU traces) reads one deployment's artifact through `videoPowerTelemetry`,
+  chosen in a deployment select (`i_vpoint`, registry GPU order). It opens on the point pinned on
+  the chart, else the GPU count most GPUs ran on the first GPU in legend order
+  (`videoPowerDeployments`), as token Over Time opens on its most covered load.
+- The workload menu names workloads as `/vgx` does (`workloadMenuLabels`: by resolution unless
+  two share one). Run date and Compare history pick benchmark runs and are hidden; a benchmark
+  availability or workflow failure does not fail the video chart (`chartLoadState`).
+
 ## Article figure → share link
 
 Base: `/pwx?g_model=<model>&i_seq=8k/1k&i_prec=<precision>` plus the hardware legend

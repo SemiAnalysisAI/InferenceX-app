@@ -2,7 +2,7 @@ import {
   DB_MODEL_TO_DISPLAY,
   DISPLAY_MODEL_TO_DB,
   POWER_METRIC_KEYS,
-  SCENARIO_KEYS,
+  TOKEN_SCENARIO_KEYS,
 } from '@semianalysisai/inferencex-constants';
 import { COLLECTIVEX_VERSIONS } from '@semianalysisai/inferencex-db/collectivex/types';
 
@@ -428,10 +428,10 @@ const paretoResponseSchema = objectSchema({
   selection: objectSchema({
     model: stringSchema,
     rawModel: stringSchema,
-    scenario: { type: 'string', enum: SCENARIO_KEYS },
+    scenario: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     sequence: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       description: 'Older name of scenario, kept for existing clients.',
     },
     xMetric: stringSchema,
@@ -920,7 +920,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Exact workload scenario. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
         '精确匹配的工作负载场景。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -930,7 +930,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent.',
         'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       ...(['xMetric', 'yMetric'] as const).map((key) =>
@@ -1189,7 +1189,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Required when view=calculator and ignored otherwise. Unknown values yield 400 Unknown calculator scenario.',
         '当 view=calculator 时必填，其余情况会被忽略。未知值返回 400 Unknown calculator scenario。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -1199,7 +1199,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent. Unknown values yield 400 Unknown calculator sequence.',
         'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。未知值返回 400 Unknown calculator sequence。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(

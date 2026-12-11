@@ -1,4 +1,4 @@
-import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+import { TOKEN_SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
 import {
@@ -76,7 +76,7 @@ const parameters: readonly ApiParameter[] = [
     ),
     schema: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       default: '8k/1k',
     },
     example: 'agentic-traces',
@@ -90,7 +90,7 @@ const parameters: readonly ApiParameter[] = [
       'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
       'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
     ),
-    schema: { type: 'string', enum: SCENARIO_KEYS },
+    schema: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {

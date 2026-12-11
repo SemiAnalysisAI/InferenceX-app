@@ -241,6 +241,8 @@ const SYSTEM_POWER_STRINGS = {
       'agentic-cpu-offloading': 'agentic with KV cache offload',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out on' : 'scale-out off'),
+    // Why it is assumed lives in the IT and facility per-clip (i) help.
+    videoState: ' (assumed)',
     units: {
       chassis: {
         cpuSocket: 'Measured CPU package power (RAPL)',
@@ -317,6 +319,7 @@ const SYSTEM_POWER_STRINGS = {
       'agentic-cpu-offloading': '智能体（含 KV cache offload）',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out 开启' : 'scale-out 关闭'),
+    videoState: '（假定）',
     units: {
       chassis: {
         cpuSocket: 'CPU 封装实测功耗（RAPL）',
@@ -416,7 +419,7 @@ const modeledSystemPowerHTML = (
     ${estimate.measuredCpuSocketWatts === null ? '' : tooltipLine(u.cpuSocket, `${fmtWatts(estimate.measuredCpuSocketWatts)} W/socket`)}
     ${tooltipLine(t.itPerGpu, reading(estimate.itWattsPerGpu, 'it'))}
     ${tooltipLine(t.facilityPerGpu, reading(estimate.deploymentFacilityWatts / estimate.gpuCount, 'facility'))}
-    ${tooltipLine(t.state, `${t.workloads[estimate.operatingState.workload]} · ${t.scaleOut(estimate.operatingState.scaleOut)}`)}
+    ${tooltipLine(t.state, `${t.workloads[estimate.operatingState.workload]} · ${t.scaleOut(estimate.operatingState.scaleOut)}${estimate.telemetryBasis === 'video-history' ? t.videoState : ''}`)}
     ${tooltipLine(t.deploymentIt, `${fmtWatts(estimate.deploymentItWatts)} W`)}
     ${tooltipLine(`${t.facility} (PUE ${fmt(estimate.pue)})`, `${fmtWatts(estimate.deploymentFacilityWatts)} W`)}
     <div style="color: var(--muted-foreground);">${u.topology(estimate.chassisCount, estimate.gpuCount, estimate.modeledGpuCount)}${estimate.chassisBasis === 'extrapolated' ? `<br/>${u.extrapolation}` : ''}${estimate.topologyBasis === 'uniform-hosts' ? `<br/>${u.uniformHosts}` : ''}</div>

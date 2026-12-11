@@ -6,11 +6,17 @@ import { getOverlayLineLabel, type OverlayRunIdentity } from '@/lib/benchmarks/i
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { isPositive, modeledFacilityWattsPerGpu } from '@/lib/power/power-basis';
 import {
+  VIDEO_X_FIELDS,
+  videoGpuCountName,
+  type VideoPowerXXMetric,
+} from '@/lib/power/video-powerx-axis';
+import {
   MEASURED_SYSTEM_POWER_CATEGORIES,
   SYSTEM_POWER_CATEGORIES,
   type SystemPowerBreakdown,
   type SystemPowerCategory,
 } from '@/lib/power/system-power-categories';
+import { formatInteractivity } from './interactivity-format';
 import {
   equalServiceSourceKey,
   getEqualServiceSources,
@@ -258,7 +264,8 @@ export function powerBreakdownInteractivity(
   xField?: keyof AggDataEntry | string,
 ): PowerBreakdownInteractivity {
   const field = xField === undefined ? '' : String(xField);
-  if (DERIVED_INTERACTIVITY.test(field)) {
+  // The video scenario reads its own X-Axis Metric, stored on `point.x`.
+  if (DERIVED_INTERACTIVITY.test(field) || videoAxisOf(field) !== null) {
     return { field, fromChart: true, value: (point) => point.x };
   }
   if (/(?:^|_)intvty$/u.test(field)) {
@@ -270,6 +277,11 @@ export function powerBreakdownInteractivity(
   }
   return { field: 'median_intvty', fromChart: false, value: (point) => point.median_intvty };
 }
+
+const videoAxisOf = (field: string): VideoPowerXXMetric | null =>
+  (Object.entries(VIDEO_X_FIELDS).find(([, videoField]) => videoField === field)?.[0] as
+    | VideoPowerXXMetric
+    | undefined) ?? null;
 
 function powerBreakdownForPoint(
   point: InferenceData,
@@ -292,7 +304,8 @@ function powerBreakdownForPoint(
   }
   return {
     point,
-    concurrency: point.conc,
+    // A video deployment is named by its GPU count, the one deployment per count /vgx draws.
+    concurrency: point.video ? point.tp : point.conc,
     interactivity: x,
     configKey: config?.key ?? '',
     configLabel: config?.label ?? '',
@@ -431,10 +444,67 @@ export function orderBreakdownSeriesForDisplay<S extends PowerBreakdownDisplaySe
 }
 
 /**
- * Category labels for x ticks: `c16`, disambiguated as `c16 · 2` when a source
- * has more than one point at one concurrency.
+ * What the Breakdown's x reads in: interactivity (tok/s/user) with points named by
+ * concurrency, or the video X-Axis Metric with deployments named by GPU count.
  */
-export function powerBreakdownPointLabels(points: readonly PowerBreakdownPoint[]): string[] {
+export interface PowerBreakdownAxis {
+  /** The video X-Axis Metric, or null for interactivity. */
+  video: VideoPowerXXMetric | null;
+  /** The unit after a value, with its leading space. */
+  unit: string;
+  format: (x: number) => string;
+  /** A point's short name: `c16`, or `8 GPUs`. */
+  pointName: (concurrency: number) => string;
+  /** A point and where it sits: `c16 · 42 tok/s/user`, `8 GPUs · 109 s`, or `8 GPUs`. */
+  at: (entry: Pick<PowerBreakdownPoint, 'concurrency' | 'interactivity'>) => string;
+}
+
+const VIDEO_AXIS_UNITS = {
+  p50: { en: ' s', zh: ' s' },
+  videosPerGpuHour: { en: ' videos/GPU-h', zh: ' 条/GPU 小时' },
+  gpus: { en: ' GPUs', zh: ' 块 GPU' },
+} as const satisfies Record<VideoPowerXXMetric, Record<'en' | 'zh', string>>;
+
+export function powerBreakdownAxis(
+  xField: keyof AggDataEntry | string | undefined,
+  locale: 'en' | 'zh' = 'en',
+): PowerBreakdownAxis {
+  const video = videoAxisOf(xField === undefined ? '' : String(xField));
+  if (video === null) {
+    return {
+      video,
+      unit: ' tok/s/user',
+      format: formatInteractivity,
+      pointName: (concurrency) => `c${concurrency}`,
+      at: (entry) =>
+        `c${entry.concurrency} · ${formatInteractivity(entry.interactivity)} tok/s/user`,
+    };
+  }
+  const unit = VIDEO_AXIS_UNITS[video][locale];
+  const format = video === 'gpus' ? (x: number) => String(Math.round(x)) : formatInteractivity;
+  const pointName = (gpus: number) => videoGpuCountName(gpus, locale);
+  return {
+    video,
+    unit,
+    format,
+    pointName,
+    at: (entry) =>
+      video === 'gpus'
+        ? pointName(entry.concurrency)
+        : `${pointName(entry.concurrency)} · ${format(entry.interactivity)}${unit}`,
+  };
+}
+
+/**
+ * Category labels for x ticks: `c16`, disambiguated as `c16 · 2` when a source
+ * has more than one point at one concurrency. A video axis names its deployments
+ * by GPU count instead.
+ */
+export function powerBreakdownPointLabels(
+  points: readonly PowerBreakdownPoint[],
+  axis?: Pick<PowerBreakdownAxis, 'pointName'>,
+): string[] {
+  const name = axis?.pointName ?? ((concurrency: number) => `c${concurrency}`);
   const totals = new Map<number, number>();
   for (const entry of points) {
     totals.set(entry.concurrency, (totals.get(entry.concurrency) ?? 0) + 1);
@@ -444,8 +514,8 @@ export function powerBreakdownPointLabels(points: readonly PowerBreakdownPoint[]
     const index = (seen.get(entry.concurrency) ?? 0) + 1;
     seen.set(entry.concurrency, index);
     return (totals.get(entry.concurrency) ?? 0) > 1
-      ? `c${entry.concurrency} · ${index}`
-      : `c${entry.concurrency}`;
+      ? `${name(entry.concurrency)} · ${index}`
+      : name(entry.concurrency);
   });
 }
 
