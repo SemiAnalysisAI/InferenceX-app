@@ -11,6 +11,8 @@ import type { MetricConfigKey } from './metric-registry';
 export type MeasuredMetricFamily = 'power' | 'energy';
 type MeasuredScope = 'all' | 'prefill' | 'decode';
 export type MeasuredPowerDisplay = 'watts' | 'tdp' | 'timeline';
+/** `active` counts the uncached prompt tokens plus the output tokens of an AgentX point. */
+export type MeasuredEnergyDenominator = 'input' | 'output' | 'total' | 'active' | 'query' | 'clip';
 
 export type MeasuredMetricConfig =
   | {
@@ -24,7 +26,7 @@ export type MeasuredMetricConfig =
       family: 'energy';
       basis: PowerBasis;
       scope: MeasuredScope;
-      denominator: 'input' | 'output' | 'total' | 'query' | 'clip';
+      denominator: MeasuredEnergyDenominator;
       unit: 'joules' | 'wattHours' | 'kilojoules';
     };
 
@@ -34,7 +36,7 @@ export type MeasuredMetricConfigChange = Partial<{
   scope: MeasuredScope;
   statistic: 'average' | 'p75' | 'p90';
   display: MeasuredPowerDisplay;
-  denominator: 'input' | 'output' | 'total' | 'query' | 'clip';
+  denominator: MeasuredEnergyDenominator;
   unit: 'joules' | 'wattHours' | 'kilojoules';
 }>;
 
@@ -91,6 +93,10 @@ const MEASURED_METRIC_CONFIGS: readonly (readonly [MetricConfigKey, MeasuredMetr
   [
     'y_measuredJPerTotalToken',
     { family: 'energy', ...measured, scope: 'all', denominator: 'total', unit: 'joules' },
+  ],
+  [
+    'y_measuredJPerActiveToken',
+    { family: 'energy', ...measured, scope: 'all', denominator: 'active', unit: 'joules' },
   ],
   [
     'y_measuredPrefillJPerInputToken',

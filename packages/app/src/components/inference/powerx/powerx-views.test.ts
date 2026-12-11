@@ -141,6 +141,7 @@ describe('Boundary, Energy per and Show as', () => {
     expect(energyPerFor('y_utilityModeledJPerOutputToken')).toBe('output');
     expect(energyPerFor('y_measuredPrefillJPerInputToken')).toBe('input');
     expect(energyPerFor('y_measuredJPerTotalToken')).toBe('total');
+    expect(energyPerFor('y_measuredJPerActiveToken')).toBe('active');
     expect(energyPerFor('y_measuredWhPerSuccessfulQuery')).toBe('query');
   });
 
@@ -158,6 +159,9 @@ describe('Boundary, Energy per and Show as', () => {
     expect(
       selectPowerXPer('output', { metric: 'y_measuredJPerInputToken', compare: 'none' }),
     ).toEqual({ metric: 'y_measuredJPerOutputToken', compare: 'none' });
+    expect(
+      selectPowerXPer('active', { metric: 'y_itModeledJPerTotalToken', compare: 'boundaries' }),
+    ).toEqual({ metric: 'y_measuredJPerActiveToken', compare: 'none' });
   });
 
   it('keeps the boundary and the overlay between all tokens and output tokens', () => {

@@ -372,6 +372,23 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   measuredJPerOutputToken: measuredJoulesPerToken('output'),
   measuredJPerInputToken: measuredJoulesPerToken('input'),
   measuredJPerTotalToken: measuredJoulesPerToken('total'),
+  measuredJPerActiveToken: {
+    description: {
+      en:
+        'Measured accelerator energy per active token of an AgentX point: the same run energy ' +
+        'as J per token, divided by the uncached prompt tokens plus the output tokens. The ' +
+        'cached share is the engine hit rate where its counters check out (Measured), otherwise ' +
+        `the trace's theoretical hit rate (Assumed); each point says which.${MEASURED_TIER_NOTE_EN}`,
+      zh:
+        'AgentX 数据点每个未缓存 token 的加速器实测能耗：与每 token 能耗使用同一段运行能耗，' +
+        '但分母只计未命中前缀缓存的提示词与输出 token。缓存占比在引擎计数可信时取引擎命中率（实测），' +
+        `否则取 trace 的理论命中率（假设），每个数据点都会注明来源。${MEASURED_TIER_NOTE_ZH}`,
+    },
+    formula: {
+      en: 'J/tok = measured accelerator energy over the run ÷ (prompt tokens × (1 − cached share) + output tokens)',
+      zh: 'J/tok = 运行期间加速器实测能耗 ÷（提示词 token 数 ×（1 − 缓存占比）+ 输出 token 数）',
+    },
+  },
   measuredPrefillJPerInputToken: measuredRoleJoulesPerToken('prefill'),
   measuredDecodeJPerOutputToken: measuredRoleJoulesPerToken('decode'),
   measuredJPerSuccessfulQuery: {

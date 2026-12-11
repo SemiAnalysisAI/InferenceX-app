@@ -350,6 +350,14 @@ export const METRIC_REGISTRY = {
     titleZh: '每 token 实测焦耳能耗（含提示词）',
     polarity: 'lower',
   },
+  measuredJPerActiveToken: {
+    field: 'measuredJPerActiveToken.y',
+    label: 'Measured J per Active Token (J/tok)',
+    labelZh: '每未缓存 token 实测能耗（J/tok）',
+    title: 'Measured Joules per Active Token',
+    titleZh: '每未缓存 token 实测焦耳能耗',
+    polarity: 'lower',
+  },
   measuredJPerSuccessfulQuery: {
     field: 'measuredJPerSuccessfulQuery.y',
     label: 'Measured J per Successful Query (J/query)',
@@ -733,6 +741,7 @@ export const MEASURED_ENERGY_METRIC_CONFIG_KEYS = [
   'y_measuredJPerOutputToken',
   'y_measuredDecodeJPerOutputToken',
   'y_measuredJPerTotalToken',
+  'y_measuredJPerActiveToken',
   'y_measuredJPerSuccessfulQuery',
   'y_measuredWhPerSuccessfulQuery',
   'y_measuredKjPerClip',
@@ -756,6 +765,9 @@ export function isMeasuredEnergyConfigKey(configKey: string): boolean {
 export function isRoleLocalMeasuredEnergyConfigKey(configKey: string): boolean {
   return ROLE_LOCAL_MEASURED_ENERGY_METRIC_CONFIG_KEY_SET.has(configKey);
 }
+
+/** J per active token exists on AgentX points only, so other scenarios plot nothing for it. */
+export const ACTIVE_TOKEN_ENERGY_CONFIG_KEY = 'y_measuredJPerActiveToken' satisfies MetricConfigKey;
 
 export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_gpuProvisionedJPerOutputToken',

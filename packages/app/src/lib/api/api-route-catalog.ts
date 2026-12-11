@@ -147,7 +147,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: '1efcb58b5f1fa8ca546291efd34aeb1dc23d1e23824c5ac21fb88be446f29360',
+    sourceSha256: '213f6613a1500cfc422a49b0a6c6a3551ad33c3045ade1dd762aa85bb0799b8b',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -1497,7 +1497,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/inference-table-data.ts',
-    sourceSha256: '4096cecc5136874bd34f64847ac36ec81f0f165f28228e336af3e315b479c6c9',
+    sourceSha256: '93abda3f5ef3bb381973296c0fe328a43918a87ff44fd5a235939c03d6080aac',
     reviewArea: {
       en: 'All in Measured and IT (no PUE) table eligibility, nullable values and unavailable reasons shared by UI, CSV and public views.',
       zh: '界面、CSV 和公开视图共用的整体实测与 IT（不含 PUE）表格行筛选、可空数值与不可用原因。',
@@ -1553,7 +1553,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '3c48140e328a02d9a3492d370f4c675823338d461d8a3b65a67c22afe7de9a21',
+    sourceSha256: '2bf42ee8461b0f69443dfdbe58b50f94bf81fc425b63d2609576489cdd260b9c',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1902,7 +1902,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: 'f286d705955af6df505dca4b9828f7e8207d2d341ca279647d751735b0784c16',
+    sourceSha256: '1fab6b682a2655cd91d9623faca01117f7b6f9ad3ee1e6a33a99d05d31a68f50',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

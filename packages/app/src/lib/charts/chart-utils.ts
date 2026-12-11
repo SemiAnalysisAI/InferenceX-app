@@ -373,6 +373,7 @@ const MEASURED_POWER_FIELD_KEYS = {
   measuredDecodeAvgPower: true,
   measuredJPerOutputToken: true,
   measuredJPerTotalToken: true,
+  measuredJPerActiveToken: true,
   measuredJPerInputToken: true,
   measuredPrefillJPerInputToken: true,
   measuredDecodeJPerOutputToken: true,
@@ -419,6 +420,8 @@ function writeMeasuredPowerChartFields(
     fields.measuredJPerOutputToken = chartMetric(entry.joules_per_output_token);
   if (typeof entry.joules_per_total_token === 'number' && (all || request.measuredJPerTotalToken))
     fields.measuredJPerTotalToken = chartMetric(entry.joules_per_total_token);
+  if (entry.active_token_energy && (all || request.measuredJPerActiveToken))
+    fields.measuredJPerActiveToken = chartMetric(entry.active_token_energy.joulesPerToken);
   if (typeof entry.joules_per_input_token === 'number' && (all || request.measuredJPerInputToken))
     fields.measuredJPerInputToken = chartMetric(entry.joules_per_input_token);
   if (

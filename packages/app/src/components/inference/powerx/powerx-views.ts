@@ -30,13 +30,14 @@ type PowerXBoundary = 'gpu' | 'it' | 'system';
 /** Boundary on the Energy view: one boundary, or all three on one chart. */
 export type PowerXCount = PowerXBoundary | 'both';
 /** What one unit of energy is charged to on the Energy view. */
-export type EnergyPer = 'output' | 'input' | 'total' | 'query' | 'clip';
+export type EnergyPer = 'output' | 'input' | 'total' | 'active' | 'query' | 'clip';
 
 type BoundaryMetrics = Record<PowerXBoundary, string>;
 
 /**
  * The Energy view's metric for each Energy per unit and boundary. Total and output tokens and
- * video clips have IT and facility boundaries; input tokens and queries are GPU-only readings.
+ * video clips have IT and facility boundaries; input tokens, AgentX active tokens and queries are
+ * GPU-only readings.
  */
 const ENERGY_METRICS = {
   total: {
@@ -50,6 +51,7 @@ const ENERGY_METRICS = {
     system: 'y_utilityModeledJPerOutputToken',
   },
   input: { gpu: 'y_measuredJPerInputToken' },
+  active: { gpu: 'y_measuredJPerActiveToken' },
   query: { gpu: 'y_measuredWhPerSuccessfulQuery' },
   clip: {
     gpu: 'y_measuredKjPerClip',
@@ -99,6 +101,7 @@ export const POWER_PERCENT_TDP_METRIC = 'y_measuredPowerPercentTdp';
 export function energyPerFor(metric: string): EnergyPer {
   if (metric.endsWith('JPerInputToken')) return 'input';
   if (metric.endsWith('JPerTotalToken')) return 'total';
+  if (metric.endsWith('JPerActiveToken')) return 'active';
   if (metric.endsWith('PerSuccessfulQuery')) return 'query';
   if (metric.endsWith('PerClip')) return 'clip';
   return 'output';

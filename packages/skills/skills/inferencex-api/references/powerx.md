@@ -357,6 +357,12 @@ All fields below are inside `row.metrics` and may be absent on individual rows.
 | `avg_temp_c`, `peak_temp_c`                 | Mean and peak per-GPU temperature, in °C.                                    |
 | `avg_util_pct`, `avg_mem_used_mb`           | Mean per-GPU utilization (%) and memory use (MB).                            |
 
+J per active token is not a row field. The dashboard derives it for AgentX rows as
+`1 ÷ ((1 − s) ÷ joules_per_total_token + s ÷ joules_per_output_token)`, the same GPU energy over
+uncached prompt plus output tokens, and serves it from the `inference` view as
+`metric=measuredJPerActiveToken` (the `historical` view returns 400 for it); see dashboard-views.md for the cached share `s` and its
+Measured or Assumed label. Report it with that label and with J per total token beside it.
+
 For `joules_per_output_token`, GPU energy across the whole deployment is the
 numerator; generated output-token count is the denominator. "Whole deployment"
 describes the energy scope, not the denominator. Keep that distinction in prose

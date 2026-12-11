@@ -10,7 +10,7 @@ import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
-import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
 import {
@@ -33,6 +33,7 @@ import {
   type XAxisKind,
 } from '@/components/inference/axis-metric-explanations';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
 } from '@/components/inference/metric-registry';
@@ -503,6 +504,37 @@ const MEASURED_POWER_STRINGS = {
   },
 } as const;
 
+/**
+ * J per active token drops the prompt share the prefix cache served. Cards show that share
+ * with its Measured or Assumed label; the definitions live in the Energy Per (i) help.
+ */
+const ACTIVE_TOKEN_STRINGS = {
+  en: {
+    unit: 'J/active token',
+    source: { measured: 'measured', assumed: 'assumed' },
+    /** On its own line in the hover card. */
+    cached: (share: string, source: string) => `${share} of prompt cached (${source})`,
+    /** Right after the J per active token value in the pinned card. */
+    inline: (share: string, source: string) => ` (${share} of prompt cached, ${source})`,
+  },
+  zh: {
+    unit: 'J/未缓存 token',
+    source: { measured: '实测', assumed: '假设' },
+    cached: (share: string, source: string) => `提示词缓存占比 ${share}（${source}）`,
+    inline: (share: string, source: string) => `（提示词缓存占比 ${share}，${source}）`,
+  },
+} as const;
+
+const cachedShareLabel = (
+  d: InferenceData,
+  locale: Locale,
+  form: 'cached' | 'inline',
+): string | undefined => {
+  const energy = d.active_token_energy;
+  const t = ACTIVE_TOKEN_STRINGS[locale];
+  return energy && t[form](formatPct(energy.cachedShare)!, t.source[energy.cachedShareSource]);
+};
+
 const factsLineHTML = (label: string, facts: (string | false | undefined)[]): string => {
   const shown = facts.filter(Boolean);
   if (shown.length === 0) return '';
@@ -517,6 +549,9 @@ const joulesFact = (v: number | undefined, unit: string, label = '') =>
 
 const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
+  const active = ACTIVE_TOKEN_STRINGS[locale];
+  const cached = cachedShareLabel(d, locale, 'inline');
+  const activeFact = joulesFact(d.active_token_energy?.joulesPerToken, active.unit);
   return (
     factsLineHTML(t.power, [
       wattsFact(t.avg, d.avg_power_w),
@@ -527,7 +562,13 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
     ]) +
     factsLineHTML(t.energy, [
       joulesFact(d.joules_per_output_token, t.outputToken),
-      joulesFact(d.joules_per_total_token, t.totalToken),
+      // The uncached token basis rescales joules_per_total_token in place; the active energy keeps
+      // the stored value, which the hover card, frontier table and CSV also show as J/total token.
+      joulesFact(
+        d.active_token_energy?.joulesPerTotalToken ?? d.joules_per_total_token,
+        t.totalToken,
+      ),
+      activeFact && cached ? `${activeFact}${escapeHtml(cached)}` : activeFact,
       joulesFact(d.joules_per_input_token, t.inputToken),
       joulesFact(d.joules_per_successful_query, t.query),
       joulesFact(d.prefill_joules_per_input_token, t.inputToken, t.prefill),
@@ -630,15 +671,11 @@ const isRate = (v: number | null | undefined): v is number =>
 const sharePct = (v: number) => Math.max(0, Math.min(100, v * 100));
 
 const pointCacheHit = (d: InferenceData, locale: Locale): PointCacheHit | undefined => {
-  const chip = d.server_gpu_cache_hit_rate;
-  if (!isRate(chip)) return undefined;
+  const hit = engineCacheHit(d);
+  if (!hit) return undefined;
+  const { chip, cpu, combined } = hit;
   const t = CACHE_STRINGS[locale];
   const offloadEnabled = isKvOffloadEnabled(d);
-  const combined = offloadEnabled && frameworkFamily(d.framework) === 'trt';
-  const cpu =
-    offloadEnabled && !combined && isRate(d.server_cpu_cache_hit_rate)
-      ? d.server_cpu_cache_hit_rate
-      : null;
   const offloadType = d.kv_offloading?.trim();
   const offload = offloadEnabled
     ? [
@@ -1275,6 +1312,10 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);
   const cache = pointCacheHit(d, locale);
+  const activeEnergy =
+    selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? d.active_token_energy : undefined;
+  // J per active token sits beside the J per total token it came from, then the cached share.
+  const cachedNote = activeEnergy && cachedShareLabel(d, locale, 'cached');
   const notice = overlayData ? overlayNotice(d, overlayData, locale) : '';
   const sourceDate =
     d.actualDate && d.actualDate !== comparisonEntryDate(d.date)
@@ -1290,11 +1331,25 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     aside: `${d.precision.toUpperCase()} · ${t.conc(d.conc)}`,
     context,
     values: [
-      { value: formatHoverValue(d.y, selectedYAxisMetric), label: axisLabelUnit(yLabel) },
+      {
+        value: formatHoverValue(d.y, selectedYAxisMetric),
+        label: activeEnergy ? ACTIVE_TOKEN_STRINGS[locale].unit : axisLabelUnit(yLabel),
+      },
+      ...(activeEnergy
+        ? [
+            {
+              value: formatHoverValue(activeEnergy.joulesPerTotalToken, selectedYAxisMetric),
+              label: MEASURED_POWER_STRINGS[locale].totalToken,
+            },
+          ]
+        : []),
       { value: formatHoverValue(d.x), label: axisLabelUnit(xLabel) },
     ],
     setup: setup.join(' · '),
-    body: cache ? hoverCacheHTML(cache, color) : undefined,
+    body:
+      (cachedNote
+        ? `<div data-hover-active-tokens style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(cachedNote)}</div>`
+        : '') + (cache ? hoverCacheHTML(cache, color) : ''),
     hint: SCATTER_HOVER_HINT[locale],
   });
 };
