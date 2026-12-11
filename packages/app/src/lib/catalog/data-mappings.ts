@@ -42,6 +42,7 @@ export enum Model {
   DeepSeek_V4_Pro = 'DeepSeek-V4-Pro',
   DeepSeek_V4_1_Flash = 'DeepSeek-V4.1-Flash',
   Muse_Spark_Open = 'Muse-Spark-Open',
+  Ergo = 'Ergo',
 }
 
 export function groupByCategory<T>(
@@ -95,6 +96,7 @@ function modelsByCategory(cat: CategoryTag): ReadonlySet<Model> {
 
 // Selector order is independent of the overview registry order and selected defaults.
 const MODEL_SELECTOR_ORDER: readonly Model[] = [
+  Model.Ergo,
   Model.DeepSeek_V4_1_Flash,
   Model.Kimi_K3_1_Pro,
   Model.GLM_5_2,

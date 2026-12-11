@@ -174,6 +174,13 @@ const chartViewSkeleton = () => <Skeleton className="h-[600px] w-full" />;
 /** The table's rows: all-in metrics keep the points the chart cannot draw. */
 const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
   source.tableData ?? [...source.data, ...(source.clippedData ?? []).map((entry) => entry.point)];
+const ReproduceLinkHost = dynamic(
+  () =>
+    import('@/components/inference/reproduce/ReproduceLinkHost').then(
+      (module) => module.ReproduceLinkHost,
+    ),
+  { ssr: false },
+);
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
   loading: chartViewSkeleton,
 });
@@ -1989,6 +1996,7 @@ export default function ChartDisplay({
         </section>
       )}
       {!minimalChrome && <ActiveQuickFilters />}
+      {!embedded && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
         data-stale={isRefetching || undefined}

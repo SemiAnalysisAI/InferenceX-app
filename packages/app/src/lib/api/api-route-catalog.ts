@@ -2084,7 +2084,9 @@ export const apiContractSourceDigests = [
     // Disaggregated rows now read the stored per-deployed-GPU tput_per_gpu without
     // a second decode ÷ total rescale. costPerMtok values change; parameters,
     // response shape and the documented cost formula are unchanged.
-    sourceSha256: '07d2955be215cefe2751bebaae45d6090518972b6be0068da4030ddbbcdb1d85',
+    // Ergo (InferenceX#5545) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
+    // parameter or response shape change, so the docs stand.
+    sourceSha256: '9474413afd11630ff17c4db092385e4360101bfd47f6865a63480ecfbd304e08',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',
@@ -2124,7 +2126,10 @@ export const apiContractSourceDigests = [
     // Reviewed for routing Kimi-K3.1-Pro's TokenSpeed rows by spec method: the
     // engine parameter descriptions and skill reference say which TokenSpeed rows
     // each engine keeps; names, aliases and parameter enums are unchanged.
-    sourceSha256: 'ae5be7bd6cadd4bfbf6a6a574fcfdb5fe1b91e05ea323cae1029802b539b44eb',
+    // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
+    // `ergo`, with its own display name, slug and release date. No endpoint or
+    // parameter shape changes; the AgentX skill reference names the model.
+    sourceSha256: '9c00a4c794a0995d5ec9a0eb79ffbec24390f6da7102bd4deb4315168c230590',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

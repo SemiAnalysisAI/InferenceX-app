@@ -86,6 +86,23 @@ export interface DrafterVariant {
  * is checkable by eye at review time.
  */
 const MODELS = {
+  Ergo: {
+    // Amazon Ergo (Amazon-FMR/Ergo): 1.1T-total / 55B-active MoE with native MXFP4
+    // routed experts and a native DSpark drafter (Amazon-FMR/Ergo-dspark).
+    dbKeys: ['ergo'],
+    label: 'Amazon Ergo 1.1T',
+    slug: 'amazon-ergo',
+    seoName: 'Amazon Ergo',
+    category: 'default',
+    // Amazon announced Ergo at re:Invent on 2026-12-01 with the weights on
+    // Hugging Face under the Amazon Ergo Open-Weights License
+    // (https://www.aboutamazon.com/amazon-ergo, published 2026-12-01).
+    // sweep: 2026-12-11 (InferenceX#5545).
+    releaseDate: '2026-12-01',
+    logo: 'amazon-color.svg',
+    openRouterModelId: 'amazon/ergo-1.0',
+    specMethodLabels: { mtp: 'DSpark' },
+  },
   'Muse-Spark-Open': {
     dbKeys: ['musespark'],
     label: 'Muse Spark 1.3/Open 816B',
@@ -516,6 +533,7 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'amd/Kimi-K2.7-Code-MXFP4': 'kimik2.7-code',
   'moonshotai/Kimi-K3': 'kimik3',
   'moonshotai/Kimi-K3.1-Pro': 'kimik3.1',
+  'Amazon-FMR/Ergo': 'ergo',
   'MiniMaxAI/MiniMax-M2.5': 'minimaxm2.5',
   'MiniMaxAI/MiniMax-M3': 'minimaxm3',
   'MiniMaxAI/MiniMax-M3.1-Flash': 'minimaxm31flash',

@@ -332,7 +332,8 @@ describe('history projection version', () => {
       // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
       // Re-pinned again when the video model and results modules gained PowerX labels and workload
       // menu copy; entries read neither, so they are unchanged.
-      sources: 'f61a477ea9309a6ac2c4fd80056145414eb51c8c626cee9b349f3684e4954380',
+      // Re-pinned after the LLM model registry gained Amazon Ergo; video entries do not read it.
+      sources: 'c33b5a3ac6555828848e7dd6c84ab685b06976c715b188619d1333ece6752645',
     });
   });
 });
