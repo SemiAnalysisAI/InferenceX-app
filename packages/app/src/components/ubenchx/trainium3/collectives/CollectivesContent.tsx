@@ -309,8 +309,10 @@ const STRINGS = {
       sbuf: 'An SBUF line ends at the largest size with a result. On one chip the run script also requests 24 MiB for all-reduce, reduce-scatter and all-to-all, and those runs left none; on one node the sweep stops at 4 MiB. SBUF-to-SBUF collectives run inside one node only.',
       paths:
         'The cross-rack lines are the same 128-rank job on two nodes in different racks: over the NeuronLink cable between peer nodes, or over EFA between nodes that are not peers.',
-      groups: (peak: string, largest: string) =>
-        `One rank per node, 64 groups of 2 ranks at once, is the replica grouping AWS supports for all-to-all over EFA. With n = 2 its bus bandwidth is not on the same footing as one 128-rank group; its like-for-like baseline is the rack line with the same grouping. Over EFA it ran up to ${largest} and peaks at ${peak} GB/s in the public data (the article says 8 GB/s).`,
+      groups:
+        'One rank per node means 64 replica groups of 2 ranks at once; it is the grouping AWS supports for all-to-all over EFA. With n = 2 its bus bandwidth is not on the same footing as one 128-rank group, so compare a grouped line only with another grouped line.',
+      groupsEfa: (peak: string, largest: string) =>
+        `Over EFA the grouped run went up to ${largest} and peaks at ${peak} GB/s in the public data (the article says 8 GB/s).`,
     },
     methodology: [
       'Each point is one nccom-test measurement: the average time of one collective over 50 timed iterations after 10 warm-up iterations, on bf16 data at LNC=2, where a rank is one logical NeuronCore made of two physical NeuronCores. Every NeuronCore of every chip in the job takes part: 4 ranks on one chip, 64 on one node, 128 on two nodes and 256 on the four-node UltraServer, as a single replica group unless stated. The iteration counts of the node, rack and server runs are those of the documented commands; the result files do not record them.',
@@ -506,8 +508,10 @@ const STRINGS = {
       sbuf: 'An SBUF line ends at the largest size with a result. On one chip the run script also requests 24 MiB for all-reduce, reduce-scatter and all-to-all, and those runs left none; on one node the sweep stops at 4 MiB. SBUF-to-SBUF collectives run inside one node only.',
       paths:
         'The cross-rack lines are the same 128-rank job on two nodes in different racks: over the NeuronLink cable between peer nodes, or over EFA between nodes that are not peers.',
-      groups: (peak: string, largest: string) =>
-        `One rank per node, 64 groups of 2 ranks at once, is the replica grouping AWS supports for all-to-all over EFA. With n = 2 its bus bandwidth is not on the same footing as one 128-rank group; its like-for-like baseline is the rack line with the same grouping. Over EFA it ran up to ${largest} and peaks at ${peak} GB/s in the public data (the article says 8 GB/s).`,
+      groups:
+        'One rank per node means 64 replica groups of 2 ranks at once; it is the grouping AWS supports for all-to-all over EFA. With n = 2 its bus bandwidth is not on the same footing as one 128-rank group, so compare a grouped line only with another grouped line.',
+      groupsEfa: (peak: string, largest: string) =>
+        `Over EFA the grouped run went up to ${largest} and peaks at ${peak} GB/s in the public data (the article says 8 GB/s).`,
     },
     methodology: [
       'Each point is one nccom-test measurement: the average time of one collective over 50 timed iterations after 10 warm-up iterations, on bf16 data at LNC=2, where a rank is one logical NeuronCore made of two physical NeuronCores. Every NeuronCore of every chip in the job takes part: 4 ranks on one chip, 64 on one node, 128 on two nodes and 256 on the four-node UltraServer, as a single replica group unless stated. The iteration counts of the node, rack and server runs are those of the documented commands; the result files do not record them.',
@@ -790,9 +794,13 @@ export function CollectivesContent() {
         ...(drawnGenerations.length > 1 ? [t.notes.generations] : []),
         ...(model.some((entry) => entry.run.buffer === 'sbuf') ? [t.notes.sbuf] : []),
         ...(model.some((entry) => runVariants(entry.run).includes('paths')) ? [t.notes.paths] : []),
+        // Any grouped line needs the caveat, not only the one over EFA.
+        ...(model.some((entry) => entry.run.replica_groups === 'one_rank_per_node')
+          ? [t.notes.groups]
+          : []),
         ...(efaGrouped === undefined
           ? []
-          : [t.notes.groups(brief(efaGrouped.peak), formatBytes(efaGrouped.largest))]),
+          : [t.notes.groupsEfa(brief(efaGrouped.peak), formatBytes(efaGrouped.largest))]),
       ];
       return parts.length === 0
         ? []

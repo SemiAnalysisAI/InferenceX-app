@@ -267,7 +267,8 @@ export function collectivesTests() {
         'Not drawn here: Cross-rack NeuronLink (failed at all 25 sizes); Cross-rack NeuronLink, 2-rank groups (failed at all 30 sizes); Cross-rack EFA (failed at all 25 sizes); Server (failed at all 24 sizes); Server, 4-rank groups (failed at all 30 sizes).',
       );
       cy.get(`[data-testid="${ID}-state-note"]`)
-        .should('contain', 'Over EFA it ran up to 2 GiB and peaks at 7.23 GB/s')
+        .should('contain', 'compare a grouped line only with another grouped line')
+        .and('contain', 'Over EFA the grouped run went up to 2 GiB and peaks at 7.23 GB/s')
         .and('contain', 'over the NeuronLink cable between peer nodes');
       chartPoint(CHART, 'trainium3_2n_efa_g2', 2 * GIB).click({ force: true });
       cy.get(TOOLTIP)
@@ -277,6 +278,14 @@ export function collectivesTests() {
         .and('contain', 'Link between nodes: EFA, cross-rack between non-peers.')
         .and('contain', 'Largest size with a result: 4 GiB was requested as well and left none.');
       cy.get('body').type('{esc}');
+      // The grouping caveat stays when only the rack-scale grouped line is drawn.
+      toggle('variant', 'paths');
+      cy.get(legendLabel('trainium3_2n_rack_g2')).should('exist');
+      cy.get(legendLabel('trainium3_2n_efa_g2')).should('not.exist');
+      cy.get(`[data-testid="${ID}-state-note"]`)
+        .should('contain', 'compare a grouped line only with another grouped line')
+        .and('not.contain', 'Over EFA the grouped run');
+      toggle('variant', 'paths');
       toggle('variant', 'groups');
       toggle('variant', 'paths');
 

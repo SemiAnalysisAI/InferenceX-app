@@ -129,6 +129,16 @@ export function transcendentalFunctionsTests() {
       // On VectorE's floor the measurement sits 28 cycles above the extrapolated fit.
       chartPoint(CHART, VECTOR_FP32, 8).trigger('mouseenter', { force: true });
       cy.get(TOOLTIP).should('contain', '56.1 cycles').and('contain', '+28.0 cycles');
+      // At fdim 8 the BF16 point lies on the FP32 point, where the pointer reaches only one of
+      // them: the tooltip of one carries a short card for the other.
+      cy.get(`${TOOLTIP} [data-coincident="${VECTOR_BF16}"]`).should(
+        'contain',
+        'Softmax exp, VectorE (BF16 in)',
+      );
+      cy.get(`${TOOLTIP} [data-coincident]`).should('have.length', 1);
+      chartPoint(CHART, VECTOR_FP32, 256).trigger('mouseenter', { force: true });
+      cy.get(TOOLTIP).should('contain', 'fdim 256');
+      cy.get(`${TOOLTIP} [data-coincident]`).should('not.exist');
       // ScalarE stays on its line down to fdim 8.
       chartPoint(CHART, SCALAR_FP32, 8).trigger('mouseenter', { force: true });
       cy.get(TOOLTIP)

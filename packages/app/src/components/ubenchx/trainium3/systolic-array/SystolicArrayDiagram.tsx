@@ -165,7 +165,8 @@ export function SystolicArrayDiagram({
   colors: Record<SystolicRole, SystolicRoleColor>;
   labels: SystolicDiagramLabels;
 }) {
-  const uid = useId();
+  // React ids hold colons, which an SVG `url(#...)` reference does not resolve in every browser.
+  const uid = useId().replaceAll(/[^a-zA-Z0-9_-]/g, '');
   const { k: rows, m: columns, n: moving } = model;
   const layout = systolicLayout(model);
   const { step, cycle, loaded } = frame;
