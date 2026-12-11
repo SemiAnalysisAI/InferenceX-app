@@ -15,6 +15,7 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { isDarkTheme } from '@/lib/themes/themes';
 
 import type { Trainium3Row } from './dataset';
+import { trainium3LogAxis } from './log-axis';
 import type { Trainium3Theme } from './palette';
 
 export interface Trn3Point {
@@ -34,6 +35,11 @@ export interface Trn3Series {
   dash?: string;
   /** `false` draws the markers without a connecting line. */
   line?: boolean;
+  /**
+   * `open` draws a ring in the series colour instead of a filled dot. A series whose points lie
+   * on another series' points stays visible that way: the ring surrounds the other series' dot.
+   */
+  marker?: 'open';
   points: readonly Trn3Point[];
 }
 
@@ -43,6 +49,11 @@ export interface Trn3ReferenceLine {
   label: string;
   /** `y` (default): a horizontal line at a y value. `x`: a vertical line at an x value. */
   axis?: 'x' | 'y';
+  /**
+   * Which end of a horizontal line carries the label: `end` (default, the right) or `start`, for
+   * a chart whose series reach the line at the right.
+   */
+  labelAnchor?: 'start' | 'end';
   /**
    * Drawn, and included in the y range, only while at least one of these series is visible;
    * always when omitted.
@@ -96,6 +107,10 @@ export function formatTrainium3Tick(value: number): string {
 type Scale = d3.ScaleContinuousNumeric<number, number>;
 
 const DENSE_SERIES_POINTS = 64;
+const MARKER_RADIUS = 4;
+const OPEN_MARKER_RADIUS = 6;
+/** The position of the point layer in the chart's layers; the tooltip attaches to it. */
+const POINT_LAYER = 3;
 
 export function Trn3LineChart({
   chartId,
@@ -188,24 +203,19 @@ export function Trn3LineChart({
     return [min - pad, max + pad];
   }, [allPoints, x.scale]);
 
-  const yDomain = useMemo<[number, number]>(() => {
+  const { domain: yDomain, ticks: yTickValues } = useMemo<{
+    domain: [number, number];
+    ticks: number[] | undefined;
+  }>(() => {
     const values = [
       ...visiblePoints.map((point) => point.y),
       ...shownReferences.filter((r) => r.axis !== 'x').map((r) => r.value),
     ];
     const [min, max] = d3.extent(values);
-    if (min === undefined || max === undefined) return y.scale === 'log' ? [1, 10] : [0, 1];
-    if (y.scale === 'log') return min === max ? [min / 2, max * 2] : [min / 1.3, max * 1.3];
-    return [Math.min(0, min), Math.max(y.max ?? 0, max * 1.08)];
+    if (y.scale === 'log') return trainium3LogAxis(min ?? Number.NaN, max ?? Number.NaN);
+    if (min === undefined || max === undefined) return { domain: [0, 1], ticks: undefined };
+    return { domain: [Math.min(0, min), Math.max(y.max ?? 0, max * 1.08)], ticks: undefined };
   }, [visiblePoints, shownReferences, y.scale, y.max]);
-
-  const yTickValues = useMemo(() => {
-    if (y.scale !== 'log') return undefined;
-    const ticks: number[] = [];
-    for (let e = Math.ceil(Math.log10(yDomain[0])); e <= Math.floor(Math.log10(yDomain[1])); e++)
-      ticks.push(10 ** e);
-    return ticks.length >= 2 ? ticks : undefined;
-  }, [y.scale, yDomain]);
 
   const denseKeys = useMemo(
     () =>
@@ -248,7 +258,6 @@ export function Trn3LineChart({
             .append('text')
             .attr('fill', 'var(--muted-foreground)')
             .attr('font-size', px(CHART_TYPE.annotationSub))
-            .attr('text-anchor', 'end')
             .attr('pointer-events', 'none');
           return row;
         });
@@ -260,9 +269,15 @@ export function Trn3LineChart({
         .attr('x2', (reference) => (vertical(reference) ? xScale(reference.value) : width))
         .attr('y1', (reference) => (vertical(reference) ? top : yScale(reference.value)))
         .attr('y2', (reference) => (vertical(reference) ? bottom : yScale(reference.value)));
+      const atStart = (reference: Trn3ReferenceLine) =>
+        !vertical(reference) && reference.labelAnchor === 'start';
       rows
         .select('text')
-        .attr('x', (reference) => (vertical(reference) ? xScale(reference.value) - 4 : width - 4))
+        .attr('text-anchor', (reference) => (atStart(reference) ? 'start' : 'end'))
+        .attr('x', (reference) => {
+          if (vertical(reference)) return xScale(reference.value) - 4;
+          return atStart(reference) ? 4 : width - 4;
+        })
         .attr('y', (reference) => (vertical(reference) ? top + 10 : yScale(reference.value) - 5))
         .text((reference) => reference.label);
     };
@@ -303,6 +318,40 @@ export function Trn3LineChart({
       onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
     };
   }, [visiblePoints, chartId]);
+
+  const openKeys = useMemo(
+    () => new Set(series.filter((entry) => entry.marker === 'open').map((entry) => entry.key)),
+    [series],
+  );
+  // The rings of open-marker series. They sit under the point layer, so a filled dot of another
+  // series at the same place shows inside the ring, and they mask the line that passes through.
+  const openMarkerLayer = useMemo<CustomLayerConfig>(() => {
+    const open = visiblePoints.filter((point) => openKeys.has(point.seriesKey));
+    const draw = (
+      group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
+      yScale: Scale,
+    ) => {
+      group
+        .selectAll<SVGCircleElement, Trn3Point>('circle.trn3-open-marker')
+        .data(open, (point) => `${point.seriesKey}-${point.x}`)
+        .join('circle')
+        .attr('class', 'trn3-open-marker')
+        .attr('r', OPEN_MARKER_RADIUS)
+        .attr('fill', 'var(--card)')
+        .attr('stroke', (point) => seriesByKey.get(point.seriesKey)?.color ?? '#888')
+        .attr('stroke-width', 1.75)
+        .attr('pointer-events', 'none')
+        .attr('cx', (point) => xScale(point.x))
+        .attr('cy', (point) => yScale(point.y));
+    };
+    return {
+      type: 'custom',
+      key: `trn3-open-markers-${chartId}`,
+      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
+      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
+    };
+  }, [visiblePoints, openKeys, seriesByKey, chartId]);
 
   // When a dash pattern carries meaning, every legend swatch is a line sample, not a dot.
   const lineSwatches = series.some((entry) => entry.dash !== undefined);
@@ -369,6 +418,7 @@ export function Trn3LineChart({
               curve: CURVES[curve],
             },
           },
+          openMarkerLayer,
           {
             type: 'point',
             key: `trn3-points-${chartId}`,
@@ -378,10 +428,18 @@ export function Trn3LineChart({
               getCy: () => 0,
               getX: (point) => point.x,
               getY: (point) => point.y,
-              getColor: (point) => seriesByKey.get(point.seriesKey)?.color ?? '#888',
-              getRadius: (point) => (denseKeys.has(point.seriesKey) ? 1.75 : 4),
+              // An open marker's own circle is an unpainted hover target over its ring.
+              getColor: (point) =>
+                openKeys.has(point.seriesKey)
+                  ? 'transparent'
+                  : (seriesByKey.get(point.seriesKey)?.color ?? '#888'),
+              getRadius: (point) => {
+                if (openKeys.has(point.seriesKey)) return OPEN_MARKER_RADIUS;
+                return denseKeys.has(point.seriesKey) ? 1.75 : MARKER_RADIUS;
+              },
               stroke: 'var(--card)',
-              getStrokeWidth: (point) => (denseKeys.has(point.seriesKey) ? 0 : 1.5),
+              getStrokeWidth: (point) =>
+                denseKeys.has(point.seriesKey) || openKeys.has(point.seriesKey) ? 0 : 1.5,
               keyFn: (point) => `${point.seriesKey}-${point.x}`,
               maxPoints: Infinity,
             },
@@ -393,7 +451,7 @@ export function Trn3LineChart({
           rulerType: 'crosshair',
           getRulerX: (point, scale) => (scale as Scale)(point.x),
           getRulerY: (point, scale) => scale(point.y),
-          attachToLayer: 2,
+          attachToLayer: POINT_LAYER,
           content: (point, isPinned) => {
             const entry = seriesByKey.get(point.seriesKey);
             if (!entry) return '';

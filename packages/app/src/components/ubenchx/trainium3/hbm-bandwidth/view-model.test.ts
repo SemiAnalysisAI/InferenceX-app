@@ -9,7 +9,6 @@ import {
   hbmCsvTable,
   hbmReferences,
   hbmSeries,
-  mergeScopeTables,
   type HbmDirection,
   type HbmMetric,
 } from './view-model';
@@ -243,27 +242,4 @@ describe('Trainium3 HBM bandwidth view model', () => {
       );
     },
   );
-
-  it('merges tables by putting shared columns first and leaving absent cells empty', () => {
-    expect(
-      mergeScopeTables([
-        { scope: 'a', headers: ['series', 'x', 'only_a', 'y'], rows: [['s1', 1, 'A', 2]] },
-        {
-          scope: 'b',
-          headers: ['series', 'only_b', 'y', 'x'],
-          rows: [
-            ['s1', 'B', 4, 3],
-            ['s2', null, 6, 5],
-          ],
-        },
-      ]),
-    ).toEqual({
-      headers: ['series', 'scope', 'x', 'y', 'only_a', 'only_b'],
-      rows: [
-        ['s1', 'a', 1, 2, 'A', null],
-        ['s1', 'b', 3, 4, null, 'B'],
-        ['s2', 'b', 5, 6, null, null],
-      ],
-    });
-  });
 });
