@@ -20,7 +20,9 @@ import {
   requestChartDataFromTimelineGz,
 } from '../queries/request-chart-data';
 import { CHART_SERIES_SUMMARY_VERSION } from './chart-series-summary';
-import { computeChartData } from './compute-chart-series';
+import { writeChartSeriesBackfill } from '../lib/backfill-chart-series-row';
+import { bulkIngestBenchmarkRows } from './benchmark-ingest';
+import { computeChartData, computeChartDataFromMetricPhases } from './compute-chart-series';
 import { encodeRequestChartColumns } from './request-chart-columns';
 import {
   REQUEST_TIMELINE_VERSION,
@@ -618,6 +620,66 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
     const [row] = await pg`select metrics from benchmark_results where id = ${id}`;
     expect(row!.metrics).toEqual(stored);
   });
+
+  it.each<
+    [string, Record<string, number>, NonNullable<PreparedTraceReplay['cacheHitRates']>, unknown]
+  >([
+    [
+      'a kept producer pair',
+      { server_gpu_cache_hit_rate: 0.9565 },
+      { gpu: 0, cpu: null },
+      { server_gpu_cache_hit_rate: 0.9565, server_cache_hit_rate_source: 'producer' },
+    ],
+    ['a derived pair', {}, derived, derivedStored],
+  ])(
+    'keeps %s through re-ingest and the chart-series backfill',
+    async (_name, producerMetrics, cacheHitRates, stored) => {
+      const row = {
+        configId: 1,
+        benchmarkType: 'agentic_traces' as const,
+        isl: null,
+        osl: null,
+        conc: nextRowId++,
+        offloadMode: 'off',
+        image: null,
+        recipeFingerprint: null,
+        metrics: { ...producerMetrics, tput_per_gpu: 100 },
+      };
+      const reingest = () => bulkIngestBenchmarkRows(pg, [row], 1, '2026-10-01');
+      const first = await reingest();
+      const id = Number(first.insertedIds[0]);
+      await persistPreparedTraceReplay(pg, [id], {
+        ...preparedFixture(),
+        fullResponseMetrics: {},
+        cacheHitRates,
+      });
+      const read = async () => {
+        const [found] = await pg<{ metrics: unknown; trace: number }[]>`
+          select metrics, trace_replay_id::int as trace from benchmark_results where id = ${id}
+        `;
+        return found!;
+      };
+      const expected = { ...(stored as object), tput_per_gpu: 100 };
+      const afterIngest = await read();
+      expect(afterIngest.metrics).toEqual(expected);
+      await reingest();
+      const afterReingest = await read();
+      expect(afterReingest.metrics).toEqual(expected);
+      const emptySeries = computeChartDataFromMetricPhases({}, {}).series;
+      const backfilled = await writeChartSeriesBackfill(
+        pg,
+        afterReingest.trace,
+        emptySeries,
+        cacheHitRates,
+      );
+      expect(backfilled).toBe(true);
+      const afterBackfill = await read();
+      expect(afterBackfill.metrics).toEqual(expected);
+      await reingest();
+      const afterSecondReingest = await read();
+      expect(afterSecondReingest.metrics).toEqual(expected);
+    },
+  );
 });
 
 const trtllmMetric = (prefill: number, decode: number) => ({
