@@ -86,8 +86,8 @@ average utilisation: each point's measured and all-in energy-per-work fields are
 multiplied by 1 + ((100 − u) / u) × idle W ÷ loaded W, with the GPU ratio at the
 GPU boundary and the modeled IT ratio at IT and facility. The default, 100,
 returns the measured values. Below 100, points without a valid idle window are
-dropped and counted in `hiddenByUtilization`. `historical` rejects the parameter
-with a 400.
+dropped and counted in `hiddenByUtilization`. GPU-role views and the optional
+panels stay as measured. `historical` rejects the parameter with a 400.
 
 ## GPU temperature telemetry
 

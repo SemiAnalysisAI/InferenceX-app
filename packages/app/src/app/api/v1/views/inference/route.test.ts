@@ -447,6 +447,31 @@ describe('GET /api/v1/views/inference', () => {
       }
     });
 
+    it('leaves GPU-role views as measured below 100% utilization', async () => {
+      // Only the conc-16 GB200 row carries an idle window; a role must not drop the others.
+      const withIdle = makeRow({
+        ...disagg,
+        id: 9001,
+        conc: 16,
+        metrics: {
+          ...disagg.metrics,
+          median_intvty: 40,
+          idle_power_valid: 1,
+          idle_avg_power_w: 225,
+          idle_avg_total_gpu_power_w: 225 * 16,
+        },
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([withIdle, disagg, aggregated]);
+      for (const role of ['prefill', 'decode', 'split']) {
+        const url = viewsUrl(
+          `metric=y_measuredJPerOutputToken&role=${role}&optimal=false&best=false`,
+        );
+        const half = await getResponse(`${url}&utilization=50`);
+        expect(sorted(drawn(half))).toEqual(sorted(drawn(await getResponse(url))));
+        expect(half.hiddenByUtilization).toBe(0);
+      }
+    });
+
     it('pins and echoes the metric for official and overlay rows, rewrites old role metrics and rejects bad roles', async () => {
       mockUnofficialRun.mockImplementation(() =>
         Response.json({
@@ -809,6 +834,43 @@ describe('GET /api/v1/views/inference', () => {
       expect(response.status).toBe(400);
       expect(body.param).toBe('utilization');
     }
+  });
+
+  it('keeps the watts panels as measured below 100% utilization', async () => {
+    const power = {
+      ...makeRow().metrics,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 900,
+      p90_power_w: 1080,
+      avg_total_gpu_power_w: 900 * 8,
+      joules_per_total_token: 0.45,
+    };
+    const idle = { idle_power_valid: 1, idle_avg_power_w: 225, idle_avg_total_gpu_power_w: 1800 };
+    // H200 carries an idle window; MI300X has none, so its energy is hidden below 100%.
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({ conc: 16, metrics: { ...power, ...idle, median_intvty: 40 } }),
+      makeRow({ conc: 64, metrics: { ...power, ...idle } }),
+      makeRow({ hardware: 'mi300x', framework: 'vllm', conc: 32, metrics: power }),
+      makeRow({
+        hardware: 'mi300x',
+        framework: 'vllm',
+        conc: 8,
+        metrics: { ...power, median_intvty: 60 },
+      }),
+    ]);
+    const url = viewsUrl(
+      'metric=measuredJPerTotalToken&optimal=false&best=false&headroom=true&powerFit=true',
+    );
+    const full = await getResponse(url);
+    const half = await getResponse(`${url}&utilization=50`);
+    expect(half.hiddenByUtilization).toBe(2);
+    expect(full.headroom.rows.map((row: { hwKey: string }) => row.hwKey)).toEqual([
+      'h200_trt',
+      'mi300x_vllm',
+    ]);
+    expect(half.headroom).toEqual(full.headroom);
+    expect(half.powerFits).toEqual(full.powerFits);
   });
 
   it('resolves e2e-normalized-interactivity to the interactivity chart', async () => {
