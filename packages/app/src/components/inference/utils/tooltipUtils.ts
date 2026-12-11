@@ -553,7 +553,12 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
     ]) +
     factsLineHTML(t.energy, [
       joulesFact(d.joules_per_output_token, t.outputToken),
-      joulesFact(d.joules_per_total_token, t.totalToken),
+      // The uncached token basis rescales joules_per_total_token in place; the active energy keeps
+      // the stored value, which the hover card, frontier table and CSV also show as J/total token.
+      joulesFact(
+        d.active_token_energy?.joulesPerTotalToken ?? d.joules_per_total_token,
+        t.totalToken,
+      ),
       activeFact && cached ? `${activeFact}${escapeHtml(cached)}` : activeFact,
       joulesFact(d.joules_per_input_token, t.inputToken),
       joulesFact(d.joules_per_successful_query, t.query),

@@ -349,6 +349,27 @@ describe('reader-facing fields', () => {
     },
   );
 
+  it('keeps the stored J per total token after the uncached basis rescales the row', () => {
+    const html = text(
+      buildPointDetails(
+        config({
+          data: point({
+            joules_per_output_token: 0.51,
+            joules_per_total_token: 0.9,
+            active_token_energy: {
+              joulesPerToken: 2.44,
+              joulesPerTotalToken: 0.12,
+              cachedShare: 0.9836,
+              cachedShareSource: 'measured',
+            },
+          }),
+        }),
+      ).html,
+    );
+    expect(html).toContain('0.12 J/total token');
+    expect(html).not.toContain('0.9 J/total token');
+  });
+
   const aggregate = (overrides: Partial<InferenceData>) =>
     text(
       buildPointDetails(
