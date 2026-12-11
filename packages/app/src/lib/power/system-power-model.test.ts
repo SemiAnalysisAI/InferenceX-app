@@ -157,6 +157,7 @@ describe('system power model adapter', () => {
     BlackwellNVSwitch: 'nvswitch',
     EPYCEmbedded3151CPU: 'nvswitch',
     NVMeDrive: 'storage',
+    'Other module power': 'other',
     PCIe5x16Retimer: 'other',
     PEX89144PCIeSwitch: 'other',
     'Shelf controller': 'other',

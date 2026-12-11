@@ -824,7 +824,9 @@ rows and reasons.
 NVL72 rows need valid GPU power and take an equal compute-tray share of the InferenceX
 `power_model` rack at PUE 1.1. Validated Grace-socket power with complete socket
 coverage replaces the modeled Grace CPU and memory; otherwise (including CPU-rail-only
-and module readings) the rack's modeled Grace profile is used. A fully measured x86
+and module readings) the rack's modeled Grace profile is used. Either way each two-GPU
+board adds the model's fixed 39.3 W `Other module power`, the module power its GPU and
+socket meters miss (median of 12 measured hosts), reported under `other`. A fully measured x86
 chassis with validated RAPL package power for every host socket uses it for the host CPUs
 (DRAM stays modeled); partially allocated chassis and rows without that telemetry keep the
 modeled CPU. Read `powerSource` for
@@ -920,7 +922,7 @@ the chart legend grouping), each point's All in Measured W/GPU split into `gpu`
 (measured board power), `measuredCpu` (Grace sockets on NVL72, or RAPL packages on fully
 measured x86 chassis, when socket telemetry is valid), and the modeled `cpu` (host sockets), `memory` (host DRAM), `nic` (NIC cards +
 system-side optics), `nvswitch` (NVLink switch ASICs and trays), `storage` (NVMe), `other`
-(PCIe switches, retimers, shelf controllers), `fans`, `psuLoss` (AC/DC + DC/DC conversion
+(PCIe switches, retimers, shelf controllers, NVL72 board other module power), `fans`, `psuLoss` (AC/DC + DC/DC conversion
 loss), `network` (scale-out share) and `facility` (PUE overhead), in that stack order.
 `categories` lists the parts with watts on at least one point: an NVL72 line with measured
 sockets has no `cpu` or `memory` (the socket figure covers both), an x86 line with RAPL
