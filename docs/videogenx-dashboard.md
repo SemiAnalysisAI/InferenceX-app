@@ -97,6 +97,7 @@
 - `r_x` is `p50` (default) or `gpus`; other values, including old `p90`, open on `p50`.
 - 20 clips are too few for a tail percentile, so there is no P90 or P95.
 - `gpus` plots participating GPUs on a log scale, ticked at measured counts. Point labels are hidden because they name GPU counts.
+- Axes use the inference scatter's tick logic: ten ticks, `formatNumber` on x, `compactAxisTickFormat` on a linear y and `logTickFormat` on a log y; both keep three significant figures under 1, so sub-cent electricity ticks stay apart.
 - `gpus` sets `rankOn: 'p50'` because a GPU count describes a deployment, so frontiers and Best match the median view.
 - A cell without a recorded GPU count is neither placed nor ranked on the `gpus` axis, so it cannot dominate a sibling and then vanish.
 - Chip config history fixes each deployment's GPU count, so it offers and plots only `p50` (`plottedXMetric`) while `r_x=gpus` stays in the URL.

@@ -1,6 +1,14 @@
 'use client';
 
-import { curveLinear, select, timer, type ScaleContinuousNumeric, type Timer } from 'd3';
+import {
+  curveLinear,
+  scaleLog,
+  select,
+  timer,
+  type AxisDomain,
+  type ScaleContinuousNumeric,
+  type Timer,
+} from 'd3';
 import dynamic from 'next/dynamic';
 import {
   useCallback,
@@ -37,11 +45,16 @@ import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { getShapeKeyForPrecision, type ShapeKey } from '@/lib/charts/chart-rendering';
+import {
+  compactAxisTickFormat,
+  getShapeKeyForPrecision,
+  logTickFormat,
+  type ShapeKey,
+} from '@/lib/charts/chart-rendering';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
 import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
-import { getDisplayLabel } from '@/lib/shared/utils';
+import { formatNumber, getDisplayLabel } from '@/lib/shared/utils';
 import { computeToggle } from '@/lib/shared/toggle-set';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
@@ -1498,6 +1511,14 @@ function ResultsChart({
       ? { type: 'log', domain: logDomain(values, 1.15), nice: false }
       : { type: 'linear', domain: zeroAnchoredDomain(values, 1.15), nice: true };
   }, [plotted, logScale]);
+  const yTickFormat = useMemo(() => {
+    const domain = yScale.domain as [number, number];
+    const format =
+      yScale.type === 'log'
+        ? logTickFormat(scaleLog().domain(domain))
+        : compactAxisTickFormat(domain);
+    return (value: AxisDomain) => format(Number(value));
+  }, [yScale]);
   const single = !history && series.length > 0 && series.every((item) => item.measured <= 1);
 
   let sheet: ReactNode = null;
@@ -1618,6 +1639,8 @@ function ResultsChart({
       transitionDuration={transition}
       xScale={xScale}
       yScale={yScale}
+      // The inference scatter's axes: ten ticks, `formatNumber` on x, `compactAxisTickFormat` on a
+      // linear y and `logTickFormat` on a log y. A GPU-count axis ticks only the measured counts.
       xAxis={
         x.scale === 'log'
           ? {
@@ -1628,19 +1651,11 @@ function ResultsChart({
                   .filter((value) => value >= lo && value <= hi)
                   .toSorted((a, b) => a - b);
               },
-              tickFormat: (value) => n(Number(value), x.digits),
+              tickFormat: (value) => formatNumber(Number(value)),
             }
-          : { label: xLabel, tickCount: 6 }
+          : { label: xLabel, tickCount: 10, tickFormat: (value) => formatNumber(Number(value)) }
       }
-      yAxis={{
-        label: yLabel,
-        tickCount: 6,
-        // A log axis writes a tick below 1 with an SI prefix, and "60m" on a dollar axis reads as millions.
-        tickFormat:
-          yScale.type === 'log' && plotted.some((point) => point.y < 1)
-            ? (value) => figures(Number(value))
-            : undefined,
-      }}
+      yAxis={{ label: yLabel, tickCount: 10, tickFormat: yTickFormat }}
       layers={layers}
       tooltip={tooltip}
       onRender={onRender}
