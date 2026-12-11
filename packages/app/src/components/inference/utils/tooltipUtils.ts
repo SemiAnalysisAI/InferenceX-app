@@ -9,10 +9,14 @@ import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
+  POWER_BASIS_FIELDS,
   POWER_BASIS_TAG_LABELS,
   POWER_BASIS_TAG_TITLES,
+  POWER_QUANTITIES,
+  type PowerBasis,
   type PowerBasisLabelStyle,
 } from '@/lib/power/power-basis';
+import { UTILIZATION_QUALIFIER } from '@/components/inference/utils/utilization';
 import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import type { CachedShareSource } from '@/lib/power/active-token-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
@@ -26,12 +30,7 @@ import type {
 import { SYSTEM_POWER_MODEL_SOURCE_URL } from '@/lib/power/system-power-categories';
 import type { SystemPowerWorkload } from '@/lib/power/system-power-model';
 
-import type {
-  HardwareConfig,
-  InferenceData,
-  OverlayData,
-  PointUtilization,
-} from '@/components/inference/types';
+import type { HardwareConfig, InferenceData, OverlayData } from '@/components/inference/types';
 import { powerBasisPillHtml } from '@/components/inference/powerx/PowerBasisPill';
 import {
   X_AXIS_EXPLANATIONS,
@@ -428,7 +427,7 @@ const modeledSystemPowerHTML = (
   const idleRows = idlePowerRows(d, estimate);
   // A point without a valid idle window keeps its three per-GPU lines byte for byte.
   const perGpu = idleRows
-    ? `${idlePowerTableHTML(idleRows, locale, d.utilization)}
+    ? `${idlePowerTableHTML(idleRows, locale, energyAtUtilization(d, selectedYAxisMetric))}
     ${cpuSocket}`
     : `${tooltipLine(t.measuredGpu, reading(estimate.measuredGpuWattsPerGpu, 'gpu'))}
     ${cpuSocket}
@@ -509,28 +508,64 @@ const idlePowerRows = (
 const idleWattsCell = (watts: number | null | undefined): string =>
   `<td>${isRate(watts) ? fmtWatts(watts) : '—'}</td>`;
 
-/** The factor a utilization below 100% multiplied energy by at this boundary; IT sets facility. */
-const utilizationFactorCell = (utilization: PointUtilization, basis: PowerReadingBasis): string => {
-  const factor = utilization.multipliers[basis === 'gpu' ? 'gpu' : 'it'];
-  return `<td>${factor === null ? '—' : `×${factor.toFixed(3)}`}</td>`;
+const ROW_BASIS: Record<PowerReadingBasis, PowerBasis> = {
+  gpu: 'gpu-measured',
+  it: 'it-modeled',
+  facility: 'utility-modeled',
+};
+
+interface EnergyAtUtilization {
+  pct: number;
+  metric: string;
+  /** The selected energy, scaled to `pct`, at each boundary that carries it. */
+  at: (basis: PowerReadingBasis) => number | undefined;
+}
+
+/**
+ * Below 100% utilization, the selected energy at each boundary: the same quantity read from the
+ * boundary's own field (J per output or total token), or only the selected boundary for the rest.
+ */
+const energyAtUtilization = (d: InferenceData, metric: string): EnergyAtUtilization | undefined => {
+  const config = getMeasuredMetricConfig(metric);
+  if (!d.utilization || !config) return undefined;
+  const selected = metric.slice(2);
+  const quantity = POWER_QUANTITIES.find((q) => POWER_BASIS_FIELDS[config.basis][q] === selected);
+  const fields = d as unknown as Record<string, { y: number } | undefined>;
+  return {
+    pct: d.utilization.pct,
+    metric,
+    at: (basis) => {
+      const field = quantity
+        ? POWER_BASIS_FIELDS[ROW_BASIS[basis]][quantity]
+        : ROW_BASIS[basis] === config.basis
+          ? selected
+          : undefined;
+      return field ? fields[field]?.y : undefined;
+    },
+  };
 };
 
 /**
  * One row per power boundary, laid out like the latency table, with a caption saying what idle is.
- * Below 100% utilization a last column gives each boundary's energy factor.
+ * Serving and idle stay as measured or modeled; below 100% utilization a last column carries the
+ * selected energy scaled to it.
  */
 const idlePowerTableHTML = (
   rows: IdlePowerRow[],
   locale: Locale,
-  utilization: PointUtilization | undefined,
+  energy: EnergyAtUtilization | undefined,
 ): string => {
   const t = IDLE_POWER_STRINGS[locale];
+  const energyCell = (basis: PowerReadingBasis) => {
+    const value = energy?.at(basis);
+    return `<td>${isRate(value) ? formatHoverValue(value, energy?.metric) : '—'}</td>`;
+  };
   return `<table data-testid="tooltip-idle-power" class="pinned-topology pinned-latency" aria-label="${t.caption}">
-      <thead><tr><th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th>${utilization ? `<th>${t.utilization(utilization.pct)}</th>` : ''}</tr></thead>
+      <thead><tr><th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th>${energy ? `<th>${t.utilization(energy.pct)}</th>` : ''}</tr></thead>
       <tbody>${rows
         .map(
           ({ basis, serving, idle }) =>
-            `<tr><td title="${escapeHtml(POWER_BASIS_TAG_TITLES[basis][locale])}">${POWER_BASIS_TAG_LABELS[basis][locale]} <span class="pinned-latency-unit">${basis === 'gpu' ? t.measured : t.modeled}</span></td>${idleWattsCell(serving)}${idleWattsCell(idle)}${utilization ? utilizationFactorCell(utilization, basis) : ''}</tr>`,
+            `<tr><td title="${escapeHtml(POWER_BASIS_TAG_TITLES[basis][locale])}">${POWER_BASIS_TAG_LABELS[basis][locale]} <span class="pinned-latency-unit">${basis === 'gpu' ? t.measured : t.modeled}</span></td>${idleWattsCell(serving)}${idleWattsCell(idle)}${energy ? energyCell(basis) : ''}</tr>`,
         )
         .join('')}</tbody>
     </table>
@@ -548,7 +583,7 @@ const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Lo
   }
   const rows = idlePowerRows(d, null);
   return rows
-    ? `<div class="pinned-subsection">${idlePowerTableHTML(rows, locale, d.utilization)}</div>`
+    ? `<div class="pinned-subsection">${idlePowerTableHTML(rows, locale, energyAtUtilization(d, selectedYAxisMetric))}</div>`
     : '';
 };
 
@@ -672,6 +707,9 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const active = ACTIVE_TOKEN_STRINGS[locale];
   const activeNote = activeTokenNote(d, locale);
+  // This line stays as measured: a utilization below 100% multiplied active energy by the GPU factor.
+  const gpuFactor = d.utilization?.multipliers.gpu ?? 1;
+  const activeEnergy = d.active_token_energy;
   return (
     factsLineHTML(t.power, [
       wattsFact(t.avg, d.avg_power_w),
@@ -683,7 +721,7 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
     factsLineHTML(t.energy, [
       joulesFact(d.joules_per_output_token, t.outputToken),
       joulesFact(d.joules_per_total_token, t.totalToken),
-      joulesFact(d.active_token_energy?.joulesPerToken, active.unit),
+      joulesFact(activeEnergy && activeEnergy.joulesPerToken / gpuFactor, active.unit),
       joulesFact(d.joules_per_input_token, t.inputToken),
       joulesFact(d.joules_per_successful_query, t.query),
       joulesFact(d.prefill_joules_per_input_token, t.inputToken, t.prefill),
@@ -693,7 +731,7 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
       ? factsLineHTML(active.perToken, [
           // The uncached token basis rescales J/total to uncached suffix + output at the theoretical rate.
           isRate(d.joules_per_total_token) &&
-            (d.joules_per_total_token === d.active_token_energy?.joulesPerTotalToken
+            (d.joules_per_total_token * gpuFactor === activeEnergy?.joulesPerTotalToken
               ? active.total
               : active.totalUncached),
           escapeHtml(activeNote),
@@ -1348,7 +1386,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
     date: config.comparisonDate
       ? `${comparisonDate}${d.actualDate && d.actualDate !== entryDate ? ` ${t.dataFrom(ownDate)}` : ''}`
       : (config.comparisonLabel ?? ownDate),
-    html: `<div class="pinned-metrics">${pinnedMetricHTML(yLabel, d.y, selectedYAxisMetric)}${pinnedMetricHTML(xLabel, d.x)}</div>
+    html: `<div class="pinned-metrics">${pinnedMetricHTML(d.utilization ? `${yLabel}${UTILIZATION_QUALIFIER[locale](d.utilization.pct)}` : yLabel, d.y, selectedYAxisMetric)}${pinnedMetricHTML(xLabel, d.x)}</div>
     ${topologyHTML(d, locale)}
     ${rowsHTML(tputRows)}
     ${pinnedSectionHTML(latencyHTML(d, locale))}

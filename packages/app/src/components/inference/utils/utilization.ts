@@ -1,6 +1,7 @@
 import type { InferenceData, PointUtilization } from '../types';
 import { getMeasuredMetricConfig } from '../measured-metric-config';
 import { METRIC_CONFIG_KEYS } from '../metric-registry';
+import type { Locale } from '@/lib/i18n/i18n';
 import { isPositive, modeledItWattsPerGpu, type PowerBasis } from '@/lib/power/power-basis';
 
 /**
@@ -17,6 +18,12 @@ export function parseUtilization(raw: string | null | undefined): number | null 
   const value = Number(raw);
   return value >= UTILIZATION_MIN && value <= UTILIZATION_DEFAULT ? value : null;
 }
+
+/** What a chart title or a scaled value appends below 100% so it never reads as measured. */
+export const UTILIZATION_QUALIFIER: Record<Locale, (pct: number) => string> = {
+  en: (pct) => ` at ${pct}% utilization`,
+  zh: (pct) => `（服务时长占比 ${pct}%）`,
+};
 
 /** `idleRatio` is idle ÷ serving watts at one boundary. */
 export function utilizationMultiplier(utilizationPct: number, idleRatio: number): number {
