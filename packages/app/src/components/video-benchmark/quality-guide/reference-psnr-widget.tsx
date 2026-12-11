@@ -434,7 +434,8 @@ function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware:
 
   return (
     <>
-      <dl className="mt-5 grid gap-3 sm:grid-cols-3">
+      {/* Three across only from 768 px: a narrower tile cannot hold "20 条（共 20 条）" at this size. */}
+      <dl className="mt-5 grid gap-3 md:grid-cols-3">
         {hardware.map((lead) => (
           <Stat
             key={lead.hardwareKey}

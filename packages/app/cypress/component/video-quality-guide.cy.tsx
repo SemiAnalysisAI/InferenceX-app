@@ -106,21 +106,28 @@ describe('VideoGenX quality guide widgets', () => {
     });
   });
 
-  it('wraps the band label inside the strip on a 320px phone', () => {
-    cy.viewport(320, 900);
-    cy.mount(
-      <div>
-        <Widgets locale="en" />
-        <Widgets locale="zh" />
-      </div>,
-    );
-    cy.get('[data-testid="video-quality-guide-psnr-band-label"]').each(($label) => {
-      const label = $label[0].getBoundingClientRect();
-      const strip = $label[0].parentElement!.getBoundingClientRect();
-      expect(label.right, 'label right edge').to.be.at.most(strip.right);
-      expect($label[0].scrollWidth, 'label text width').to.be.at.most($label[0].clientWidth);
+  for (const width of [320, 640]) {
+    it(`keeps the band label and the tile values inside their boxes at ${width}px`, () => {
+      cy.viewport(width, 900);
+      cy.mount(
+        <div>
+          <Widgets locale="en" />
+          <Widgets locale="zh" />
+        </div>,
+      );
+      cy.get('[data-testid="video-quality-guide-psnr-band-label"]').each(($label) => {
+        const label = $label[0].getBoundingClientRect();
+        const strip = $label[0].parentElement!.getBoundingClientRect();
+        expect(label.right, 'label right edge').to.be.at.most(strip.right);
+        expect($label[0].scrollWidth, 'label text width').to.be.at.most($label[0].clientWidth);
+      });
+      cy.get('[data-testid="video-widget-reference-psnr"] [data-slot="stat"] dd').each(($value) => {
+        expect($value[0].scrollWidth, `"${$value.text()}" width`).to.be.at.most(
+          $value[0].clientWidth,
+        );
+      });
     });
-  });
+  }
 
   for (const width of [390, 1280]) {
     it(`never move the page while hovering clips or switching scores at ${width}px`, () => {
