@@ -310,13 +310,6 @@ export function PowerLoadSwings({
   // Headers come from the same stat list as the cells, so their order cannot drift.
   const statColumns = statCells(rows[0]).map((head, index): DataTableColumn<LoadSwingTraceRow> => ({
     header: head.label,
-    headerContent:
-      head.key === 'peak' ? (
-        <>
-          {head.label}
-          <PowerBasisPill tag="gpu" />
-        </>
-      ) : undefined,
     align: 'right',
     className: 'align-top whitespace-nowrap',
     cell: (row) => statCells(row)[index].value,
@@ -343,6 +336,7 @@ export function PowerLoadSwings({
         <h3 className="text-sm font-medium">{t.title}</h3>
         <span className="text-xs text-muted-foreground" data-testid="powerx-load-swings-unit">
           {rack ? t.unitRack : t.unitGpu}
+          <PowerBasisPill tag="gpu" />
         </span>
         <InfoHelp
           label={t.title}
