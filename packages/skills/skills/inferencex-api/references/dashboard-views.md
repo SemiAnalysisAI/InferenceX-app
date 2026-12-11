@@ -1173,6 +1173,24 @@ A100, RTX 5090 and RTX 4090 have no default slot; each appears only with qualifi
 evidence or the named run. RTX 5090 and RTX 4090 have no published ownership or
 rental rate, so their cost metrics are null and they plot only on non-cost metrics.
 
+A cell with `point.preview: true` is an InferenceX Official Preview: a result a
+vendor ran itself with the InferenceX video client. It joins `cells` only while the
+latest run is selected and only for hardware no CI run of the workload measured; an
+earlier `r_date`/`r_run` leaves it out. It never appears in `runs`, `history`,
+`chipConfigs` or `workloadMix`, and never changes a default or an option. It carries
+a `runId` that names no CI run, `artifactId: 0` and no approval, clips or stored
+artifact. The CSV marks the row `channel=preview` with an empty
+`source_manifest_sha256`, and `view=detail` returns the cell with `detail: null`. Do
+not present a preview cell as a CI-verified InferenceX result.
+
+中文：`point.preview: true` 的数据点是 InferenceX 官方预览，即厂商用 InferenceX 视频客户端自测的
+结果。只有选中最新运行、且该硬件在此工作负载下没有 CI 运行结果时才加入 `cells`；选择更早的
+`r_date`/`r_run` 时不返回。它不会出现在 `runs`、`history`、`chipConfigs` 和 `workloadMix`
+中，也不影响任何默认值和选项。数据点的 `runId` 不对应任何 CI 运行，`artifactId` 为 0，没有批准
+回执、视频和已存产物。CSV 中该行 `channel=preview`，`source_manifest_sha256` 为空；
+`view=detail` 返回该数据点，`detail` 为 null。引用时不要把预览数据点当作经 CI 校验的
+InferenceX 结果。
+
 | UI controls                       | API parameters                                       | Contract                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Model and frozen workload         | `r_model`, `r_workload`                              | Model slug (`options.workloads[].slug`, such as `minimax-h3`) selects that model's best-covered workload; a compact key from options.workloads selects any other. Both resolve to full canonical identity; one 20-scheduled-clip C1 spec, at least 10 valid samples on every hardware; shorter historical runs remain History-only.                      |
@@ -1299,12 +1317,12 @@ retains a workload selector only if it remains in the approved choices. Approved
 cohorts retain default preference; a workload found only in the named run requires
 explicit selection or no matching approved cohort. Both channels use the same
 qualification and metric rules.
-The overview returns JSON by default. `format=csv` exports the current official and named cells with exact source/workload/run/artifact identity, approval, units and participating/allocated GPU costs. `gpu_seconds_per_clip` (`gpuSecondsPerClip` in JSON) is measurement wall seconds × participating GPUs over valid clips, the GPU time the cost per clip charges. `duration_s` retains the requested plan duration; `video_seconds_per_s`, next to `clips_per_s`, reports validated decoded output seconds per wall second. Empty CSV cells mean missing evidence. The response is private and no-store.
+The overview returns JSON by default. `format=csv` exports the current official, preview and named cells with exact source/workload/run/artifact identity, approval, units and participating/allocated GPU costs. `gpu_seconds_per_clip` (`gpuSecondsPerClip` in JSON) is measurement wall seconds × participating GPUs over valid clips, the GPU time the cost per clip charges. `duration_s` retains the requested plan duration; `video_seconds_per_s`, next to `clips_per_s`, reports validated decoded output seconds per wall second. Empty CSV cells mean missing evidence. The response is private and no-store.
 
 中文：默认结果必须有匹配的发布批准记录。指定运行的通道只包含该运行，保留实际批准状态；
 清除叠加运行后不会将未批准数据转为正式结果。移除时，工作负载选择仅在已批准选项中仍然有效时保留。默认优先选择有已批准结果的工作负载；
 仅由指定运行提供的工作负载须明确选择，或在没有匹配的已批准结果时作为回退。两条通道共用准入和计算规则。
-overview 默认返回 JSON；`format=csv` 导出当前筛选的正式及指定运行数据点，保留来源与批准状态、单位及参与/已分配 GPU 成本。`gpu_seconds_per_clip`（JSON 中为 `gpuSecondsPerClip`）为测量墙钟秒数 × 参与计算的 GPU 数 ÷ 有效视频数，即每条视频成本所计的 GPU 时间。`duration_s` 保留计划请求时长；紧邻 `clips_per_s` 的 `video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。空单元格表示缺失数据，CSV 响应设置 `Cache-Control: private, no-store`。
+overview 默认返回 JSON；`format=csv` 导出当前筛选的正式、预览及指定运行数据点，保留来源与批准状态、单位及参与/已分配 GPU 成本。`gpu_seconds_per_clip`（JSON 中为 `gpuSecondsPerClip`）为测量墙钟秒数 × 参与计算的 GPU 数 ÷ 有效视频数，即每条视频成本所计的 GPU 时间。`duration_s` 保留计划请求时长；紧邻 `clips_per_s` 的 `video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。空单元格表示缺失数据，CSV 响应设置 `Cache-Control: private, no-store`。
 
 ### VideoGenX Scaling, Engines, repeatability and detail
 
