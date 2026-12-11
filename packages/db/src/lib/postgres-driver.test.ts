@@ -239,7 +239,11 @@ describe('agentic writers through postgres.js', () => {
     );
     expect(stored.rows).toEqual(
       [10, 11].map(() => ({
-        metrics: { server_gpu_cache_hit_rate: 0.5, median_full_response_itl: 0.005 },
+        metrics: {
+          server_gpu_cache_hit_rate: 0.5,
+          server_cache_hit_rate_source: 'trace_counters',
+          median_full_response_itl: 0.005,
+        },
         profile: 'profile',
         sketches: 'sketches',
         aggregate_stats: { version: 1 },
