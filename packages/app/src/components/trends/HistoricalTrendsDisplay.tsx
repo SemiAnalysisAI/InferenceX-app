@@ -193,7 +193,7 @@ const STRINGS = {
     activeTokenUnavailable:
       '每未缓存 token 能耗仅在 PowerX 中按数据点显示。趋势值会混合缓存占比为实测或假设的数据点，因此请在此处选择其他能耗分母。',
     queryPercentileUnavailable:
-      '每次请求能耗的中位数与 P90 仅在 PowerX 中按数据点显示。趋势值会混合 token 权重为实测或假设的数据点，因此请在此处选择平均值。',
+      '每次请求能耗的中位数与 P90 仅在 PowerX 中按数据点显示。趋势值会混合 token 权重为实测或假设的数据点，因此请在此处改用均值。',
   },
 };
 

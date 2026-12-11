@@ -392,17 +392,17 @@ export const METRIC_REGISTRY = {
   measuredP90JPerSuccessfulQuery: {
     field: 'measuredP90JPerSuccessfulQuery.y',
     label: 'P90 J per Successful Query (Inference, J/query)',
-    labelZh: '每次成功请求能耗P90（推算，J/query）',
+    labelZh: '每次成功请求 P90 能耗（推算，J/query）',
     title: 'P90 J per Successful Query, Measured GPU Energy Split by Active Tokens',
-    titleZh: '每次成功请求焦耳能耗P90（按活跃 token 分摊 GPU 实测能耗）',
+    titleZh: '每次成功请求 P90 焦耳能耗（按活跃 token 分摊 GPU 实测能耗）',
     polarity: 'lower',
   },
   measuredP90WhPerSuccessfulQuery: {
     field: 'measuredP90WhPerSuccessfulQuery.y',
     label: 'P90 Wh per Successful Query (Inference, Wh/query)',
-    labelZh: '每次成功请求能耗P90（推算，Wh/query）',
+    labelZh: '每次成功请求 P90 能耗（推算，Wh/query）',
     title: 'P90 Wh per Successful Query, Measured GPU Energy Split by Active Tokens',
-    titleZh: '每次成功请求瓦时能耗P90（按活跃 token 分摊 GPU 实测能耗）',
+    titleZh: '每次成功请求 P90 瓦时能耗（按活跃 token 分摊 GPU 实测能耗）',
     polarity: 'lower',
   },
   measuredPowerPercentTdp: {
@@ -497,9 +497,9 @@ export const METRIC_REGISTRY = {
   itModeledP90WhPerSuccessfulQuery: {
     field: 'itModeledP90WhPerSuccessfulQuery.y',
     label: 'All in Measured IT P90 Wh per Successful Query, no PUE (Wh/query)',
-    labelZh: '每次成功请求整体实测 IT 能耗P90，不含 PUE（Wh/query）',
+    labelZh: '每次成功请求整体实测 IT P90 能耗，不含 PUE（Wh/query）',
     title: 'All in Measured IT P90 Watt-hours per Successful Query (no PUE)',
-    titleZh: '每次成功请求整体实测 IT 瓦时能耗P90（不含 PUE）',
+    titleZh: '每次成功请求整体实测 IT P90 瓦时能耗（不含 PUE）',
     polarity: 'lower',
   },
   utilityModeledWatts: {
@@ -545,9 +545,9 @@ export const METRIC_REGISTRY = {
   utilityModeledP90WhPerSuccessfulQuery: {
     field: 'utilityModeledP90WhPerSuccessfulQuery.y',
     label: 'All in Measured P90 Wh per Successful Query (Wh/query)',
-    labelZh: '每次成功请求整体实测能耗P90（Wh/query）',
+    labelZh: '每次成功请求整体实测 P90 能耗（Wh/query）',
     title: 'All in Measured P90 Watt-hours per Successful Query',
-    titleZh: '每次成功请求整体实测瓦时能耗P90',
+    titleZh: '每次成功请求整体实测 P90 瓦时能耗',
     polarity: 'lower',
   },
 } as const satisfies Record<string, MetricDefinition>;
