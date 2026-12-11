@@ -745,12 +745,15 @@ export default function ChartDisplay({
     return [...bases].toSorted().join(', ');
   }, [overlayDataByChartType]);
 
+  // Utilization hides points, not hardware: a series it empties stays in scope, so moving the
+  // slider neither resets the unofficial-run selection nor drops that series from the note.
   const overlayScope = useMemo(() => {
     const eligibleKeys = new Set<string>();
     for (const overlay of [overlayDataByChartType.e2e, overlayDataByChartType.interactivity]) {
       const points = [
         ...(overlay?.tableData ?? overlay?.data ?? []),
         ...(overlay?.clippedData ?? []).map((entry) => entry.point),
+        ...(overlay?.utilizationBaseline?.hidden ?? []),
       ];
       for (const point of points) {
         const key = String(point.hwKey);
@@ -767,9 +770,12 @@ export default function ChartDisplay({
   const officialScope = useMemo(() => {
     const eligibleKeys = new Set<string>();
     for (const graph of graphs) {
-      const points = graph.tableData ?? [
-        ...graph.data,
-        ...(graph.clippedData ?? []).map((entry) => entry.point),
+      const points = [
+        ...(graph.tableData ?? [
+          ...graph.data,
+          ...(graph.clippedData ?? []).map((entry) => entry.point),
+        ]),
+        ...(graph.utilizationBaseline?.hidden ?? []),
       ];
       for (const point of points) {
         if (

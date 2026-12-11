@@ -268,7 +268,10 @@ export function processOverlayChartDataWithClipping(
   };
 }
 
-/** One chart's unofficial-run overlay from its priced rows; null when it has nothing to draw or list. */
+/**
+ * One chart's unofficial-run overlay from its priced rows; null when it has nothing to draw, list
+ * or count as hidden by utilization.
+ */
 export function overlayChartData(
   rows: InferenceData[],
   hardwareConfig: HardwareConfig,
@@ -301,7 +304,12 @@ export function overlayChartData(
       tableData: processed.tableData?.filter(inPair),
     };
   });
-  if (chart.data.length === 0 && chart.clippedData.length === 0 && !chart.tableData?.length) {
+  if (
+    chart.data.length === 0 &&
+    chart.clippedData.length === 0 &&
+    !chart.tableData?.length &&
+    !chart.utilizationBaseline
+  ) {
     return null;
   }
 

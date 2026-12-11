@@ -4,6 +4,7 @@ import type { ChartDefinition, InferenceData } from '@/components/inference/type
 import {
   filterDataByCostLimit,
   partitionChartDataByLimits,
+  overlayChartData,
   processOverlayChartData,
   processOverlayChartDataWithClipping,
 } from '@/components/inference/utils';
@@ -622,5 +623,18 @@ describe('TPUv7 overlay TCO basis', () => {
       processOverlayChartData([tpu], 'interactivity', 'y_costh', null, { tcoBasis: 'external' })[0]
         .y,
     ).toBe(1.21);
+  });
+});
+
+describe('unofficial overlays below 100% utilization', () => {
+  it('keeps an overlay whose every point lacks an idle window, so the note counts them', () => {
+    const rows = [8, 16].map((conc) =>
+      pt({ conc, avg_power_w: 600, measuredJPerOutputToken: { y: 2, roof: false } }),
+    );
+    const overlay = overlayChartData(rows, {}, 'interactivity', 'y_measuredJPerOutputToken', null, {
+      utilization: 50,
+    });
+    expect(overlay?.data).toEqual([]);
+    expect(overlay?.utilizationBaseline?.hidden.map((point) => point.conc)).toEqual([8, 16]);
   });
 });
