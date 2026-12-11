@@ -30,7 +30,17 @@ import {
   type VideoPowerXXMetric,
 } from './video-powerx-axis';
 
-export * from './video-powerx-axis';
+// Named, not `export *`: Next rejects star re-exports in modules a page bundle reaches.
+export {
+  VIDEO_POWERX_X_METRICS,
+  type VideoPowerXXMetric,
+  VIDEO_POWERX_DEFAULT_X,
+  isVideoPowerXXMetric,
+  VIDEO_X_FIELDS,
+  videoXAxisOption,
+  VIDEO_POWERX_UNAVAILABLE,
+  videoGpuCountName,
+} from './video-powerx-axis';
 
 /**
  * VideoGenX measured GPU power as PowerX rows: the `video` scenario kind.
