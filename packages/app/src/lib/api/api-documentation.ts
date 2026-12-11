@@ -3205,8 +3205,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/gpu-metrics-point/stats',
     summary: text('Read power load-swing statistics', '读取功耗负载波动统计'),
     description: text(
-      'Load-swing statistics of one benchmark point’s PowerX power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility, plus skipped telemetry gaps. One entry per linked power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace.',
-      '某基准测试点 PowerX 功耗曲线的负载波动统计，基于已存的每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1/5 秒变化、升降速率、波动率及跳过的遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。',
+      'Load-swing statistics of one benchmark point’s PowerX power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility, plus skipped telemetry gaps. One entry per linked power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace. Responses are no-store.',
+      '某基准测试点 PowerX 功耗曲线的负载波动统计，基于已存的每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1/5 秒变化、升降速率、波动率及跳过的遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。响应为 no-store。',
     ),
     audience: 'public',
     stability: 'beta',
