@@ -82,9 +82,10 @@ function deployConfig(point: InferenceData): DeployConfig {
     topology.ep &&
     topology.ep > 1 &&
     config.physical_chips &&
-    // Context and data parallelism add GPUs, so a product that includes them may be real.
+    // Context parallelism and data-parallel replicas add GPUs, so a product that includes them
+    // may be real; DP attention reuses the tensor-parallel GPUs and adds none.
     (topology.pcp_size ?? 1) <= 1 &&
-    (topology.dp ?? 1) <= 1
+    (topology.dp_attention === true || (topology.dp ?? 1) <= 1)
   ) {
     const pp = topology.pp ?? 1;
     // InferenceX counts a worker as tp × pp; expert parallelism and DP attention reuse those GPUs.

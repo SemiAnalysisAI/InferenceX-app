@@ -171,6 +171,18 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).toContain('change it to `standard`');
   });
 
+  it('corrects an expert-parallel count under DP attention, which reuses the tensor-parallel GPUs', () => {
+    const output = build(null, {
+      ...point,
+      decode_tp: 8,
+      decode_ep: 8,
+      dp: 8,
+      decode_dp_attention: true,
+      physicalChips: 64,
+    } as unknown as InferenceData);
+    expect(output).toContain('"physical_chips": 8');
+  });
+
   it('omits a legacy disaggregated split that repeats the whole deployment per role', () => {
     const output = build(null, {
       ...point,
