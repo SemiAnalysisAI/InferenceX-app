@@ -1612,6 +1612,21 @@ The page draws both charts in one graph. Its Direction selector shows the `load_
 - For the engine's 128 x 128 array the same model gives N + 254 cycles. That is a model count; measured latency and initiation interval are in `test=matmul-performance`. The 4 x 4 drawing's N + 6 is the model's total for a 4 x 4 array and is not the measured initiation interval.
 - Not modelled, and to be said when the model is quoted: pipeline stages inside a PE, fixed per-instruction overhead, the time LoadStationary takes, overlapping instructions and several matmuls in flight, row tiling, the FP8 double-row and MX modes, data types and precision, PSUM accumulation across matmuls, throttling.
 
+#### `matmul-performance`
+
+Tensor Engine matmul speed per mode on one Trainium3 NeuronCore (LNC=1), from ten public CSVs pinned by commit and SHA-256.
+
+- Charts: `n-sweep-alternating` (7 modes, 87 points), `n-sweep-back-to-back` (3 modes, 36 points), `m-sweep-back-to-back` (BF16 at N = 128, 512, 4,096; 15 points), `m-sweep-alternating` (BF16 at N = 512; 5 points).
+- Modes (`series.key`): `bf16`, `fp8_double_row`, `mxfp8_full_array`, `mxfp8_kp64_tiled`, `mxfp8_kp64_untiled`, `mxfp8_kp32_tiled`, `mxfp8_kp32_untiled`. MXFP4 has no sweep here; it is only in the power-throttling test.
+- Measured metrics: `throughput_tflops` (TFLOP/s), `ii_cycles` and `latency_cycles` (cycles of the 2.4 GHz Tensor Engine clock), `ii_ns`, `latency_ns`. Derived: `peak_share_pct` (throughput over the row's `peak_tflops`), `speedup_over_bf16` (N sweeps; null where BF16 has no point at that N), `sustained_tflops`.
+- Every value is the median over the kept executions of one 1,024-matmul burst and covers the full-rate window only. `executions_profiled`, `executions_kept`, `executions_dropped` and `executions_superseded` say how many executions stand behind a point; `throughput_min_tflops` and `throughput_max_tflops` give their range.
+- `executions_rethrottled > 0` means the engine throttled again inside the burst: quote `sustained_tflops` and `sustained_ii_cycles` next to the full-rate value, and `full_rate_matmuls_min`/`max` for how short the full-rate window was (5 to 6 of 1,024 matmuls for untiled Kp = 32 at N = 1,024). BF16 alternating at N = 8 is 13.74 TFLOP/s at full rate and 7.86 TFLOP/s sustained.
+- `peak_tflops` (78.6432, 157.2864 or 314.5728) and the model columns `ii_model_cycles` (N), `ii_fit_cycles` (N + 6), `latency_model_cycles` (N + 254) and `latency_fit_cycles` (N + 393) are arithmetic, not measurements. For the untiled Kp = 64 and Kp = 32 kernels the peak is the busy share of the array (157.2864 and 78.6432).
+- For `mxfp8_kp64_tiled` and `mxfp8_kp32_tiled`, `ii_cycles` is the interval between consecutive instructions across the 2 or 4 row tiles, about a half or a quarter of the untiled interval; do not compare it with `ii_model_cycles` or `ii_fit_cycles`, which describe one instruction at a time. `latency_cycles` is still one instruction.
+- MXFP8 back-to-back at N = 1,024, 2,048 and 4,096 runs at 272 TFLOP/s, 10% to 11% below the alternating kernel at the same N (303 to 306 TFLOP/s), with an interval 15% above N + 6; upstream does not explain it.
+- The `omitted-points` table lists five shapes that were measured but are not in a chart: three PSUM-limited row-tiling shapes and two untiled Kp = 32 shapes with no full-rate window. Do not interpolate across a missing N.
+- These are full-rate, single-NeuronCore numbers. Do not present them as sustained or whole-device rates.
+
 #### `intra-chip-collectives`
 
 - One chart, id `one-chip`: 8 series keyed `<collective>_<memory>` (for example `all_reduce_hbm`), 199 points. Source: three pre-release result files of `ubenchX/trn3_intrachip_cc` at InferenceX `4998be6a`, placement `lnc2_r4`.

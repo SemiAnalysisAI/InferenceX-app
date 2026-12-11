@@ -3,15 +3,13 @@ import {
   SYSTOLIC_ARRAY_MODELS,
   type SystolicColumns,
 } from '@/components/ubenchx/trainium3/systolic-array/result';
-import { TRAINIUM3_TESTS } from '@/components/ubenchx/trainium3/tests';
+import { hasTrainium3Test } from '@/components/ubenchx/trainium3/tests';
 
 import { chooseOption, dismissStarModal, trainium3Path } from './common';
 
 const id = (name: string) => `[data-testid="${name}"]`;
 /** The notes link to the measured values once the matmul performance view is in the menu. */
-const HAS_MATMUL_VIEW = (TRAINIUM3_TESTS as readonly { slug: string }[]).some(
-  (test) => test.slug === 'matmul-performance',
-);
+const HAS_MATMUL_VIEW = hasTrainium3Test('matmul-performance');
 const diagram = () => cy.get(id('systolic-array'));
 const pe = (row: number, column: number) => cy.get(id(`systolic-pe-${row}-${column}`));
 const output = (i: number, j: number) => cy.get(id(`systolic-z-${i}-${j}`));

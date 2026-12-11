@@ -53,6 +53,7 @@ const STRINGS = {
       'hbm-bandwidth': 'HBM Bandwidth',
       'psum-sbuf-bandwidth': 'PSUM and SBUF Bandwidth',
       'systolic-array': 'Systolic Array Model',
+      'matmul-performance': 'Matmul Performance',
       'intra-chip-collectives': 'Intra-Chip Collectives',
     },
     set: 'Benchmark set',
@@ -82,6 +83,7 @@ const STRINGS = {
       'hbm-bandwidth': 'HBM 带宽',
       'psum-sbuf-bandwidth': 'PSUM 与 SBUF 带宽',
       'systolic-array': '脉动阵列模型',
+      'matmul-performance': 'Matmul 性能',
       'intra-chip-collectives': '芯片内集合通信',
     },
     // zh pending: English placeholders below until the final translation pass.
