@@ -147,7 +147,12 @@ import {
 } from './utils/comparison-exclusion';
 import { resolveLabelState, serializeLabelState } from './utils/label-defaults';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './utils/model-defaults';
-import { powerXViewFor } from './powerx/powerx-views';
+import { powerXViewFor, resolvePowerXScenarioKind } from './powerx/powerx-views';
+import {
+  isVideoPowerXXMetric,
+  VIDEO_POWERX_DEFAULT_X,
+  type VideoPowerXXMetric,
+} from '@/lib/power/video-powerx';
 import { usePowerXSurface } from './ui/powerx-surface';
 import { bestSeriesPerSku, skuColumns, withUnrankedSkus } from './utils/best-series-per-sku';
 import { resolveBenchmarkSeed } from './utils/benchmark-seed';
@@ -283,6 +288,8 @@ export function resolveEffectiveXAxisMode(
   scenarioResolved: boolean,
 ): XAxisMode {
   if (!scenarioResolved) return requestedMode;
+  // The video scenario has one chart; its own x axes swap on it, as agentic's modes do.
+  if (scenarioKind(scenario) === 'video') return 'e2e';
   return scenarioKind(scenario) === 'fixed-seq' && isAgenticOnlyXAxisMode(requestedMode)
     ? 'interactivity'
     : requestedMode;
@@ -530,9 +537,17 @@ export function InferenceProvider({
   // The GPU role only exists on PowerX; elsewhere every chart reads all GPUs.
   const storedPowerRole: PowerXRole = powerXSurface ? powerRoleState : 'all';
   const powerRole: PowerXRole = powerRoleSplit ? storedPowerRole : 'all';
+  const selectedScenarioKind = scenarioKind(effectiveScenario);
   const effectivePowerSelection = useMemo(
-    () => resolvePowerXRole({ metric: storedYAxisMetric, compare: storedPowerCompare }, powerRole),
-    [storedYAxisMetric, storedPowerCompare, powerRole],
+    () =>
+      resolvePowerXRole(
+        resolvePowerXScenarioKind(
+          { metric: storedYAxisMetric, compare: storedPowerCompare },
+          selectedScenarioKind,
+        ),
+        powerRole,
+      ),
+    [storedYAxisMetric, storedPowerCompare, powerRole, selectedScenarioKind],
   );
   // What the charts draw: the stored choice, or the metric + compare a GPU role pins.
   const selectedYAxisMetric = effectivePowerSelection.metric;
@@ -791,6 +806,20 @@ export function InferenceProvider({
   // Only AgentX points declare their offload pools, so the by-use basis applies there alone.
   const memoryBasis: MemoryBasis =
     effectiveScenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
+  const [videoXAxisMetric, setVideoXAxisMetric] = useState<VideoPowerXXMetric>(() => {
+    const value = getUrlParam('i_vx');
+    return isVideoPowerXXMetric(value) ? value : VIDEO_POWERX_DEFAULT_X;
+  });
+  const [requestedVideoWorkload, setVideoWorkload] = useState<string | null>(
+    () => getUrlParam('i_vwork') || null,
+  );
+  const videoChartSelection = useMemo(
+    () =>
+      selectedScenarioKind === 'video'
+        ? { x: videoXAxisMetric, workload: requestedVideoWorkload }
+        : null,
+    [selectedScenarioKind, videoXAxisMetric, requestedVideoWorkload],
+  );
   const {
     graphs,
     selectionPoints,
@@ -799,6 +828,8 @@ export function InferenceProvider({
     error: chartDataError,
     hardwareConfig,
     availableQuickFilters,
+    videoWorkloads,
+    videoWorkload,
   } = useChartData(
     selectedModel,
     effectiveScenario,
@@ -838,6 +869,14 @@ export function InferenceProvider({
     chipBasis,
     selectedDrafter,
     memoryBasis,
+    videoChartSelection,
+  );
+  const video = useMemo(
+    () =>
+      videoChartSelection
+        ? { x: videoChartSelection.x, workload: videoWorkload, workloads: videoWorkloads }
+        : null,
+    [videoChartSelection, videoWorkload, videoWorkloads],
   );
 
   const dbModelKeys = useMemo<string[]>(
@@ -1759,6 +1798,8 @@ export function InferenceProvider({
       i_xmetric: selectedXAxisMetric || '',
       i_e2e_xmetric: selectedE2eXAxisMetric || '',
       i_xmode: requestedXAxisMode === null ? '' : selectedXAxisMode,
+      i_vx: videoXAxisMetric,
+      i_vwork: requestedVideoWorkload ?? '',
       i_scale: scaleType,
       i_legend: isLegendExpanded ? '' : '0',
       i_advlabel: serializedLabelState.i_advlabel,
@@ -1789,6 +1830,8 @@ export function InferenceProvider({
       selectedE2eXAxisMetric,
       selectedXAxisMode,
       requestedXAxisMode,
+      videoXAxisMetric,
+      requestedVideoWorkload,
       fixedSequenceStatistic,
       tokenBasis,
       requestedMemoryBasis,
@@ -2029,6 +2072,7 @@ export function InferenceProvider({
       tokenBasis,
       memoryBasis,
       defaultXAxisMode,
+      video,
       scaleType,
       powerCompare,
       storedYAxisMetric,
@@ -2065,6 +2109,7 @@ export function InferenceProvider({
       tokenBasis,
       memoryBasis,
       defaultXAxisMode,
+      video,
       scaleType,
       powerCompare,
       storedYAxisMetric,
@@ -2108,6 +2153,8 @@ export function InferenceProvider({
     setMemoryBasis,
     setSelectedXAxisMetric,
     setSelectedXAxisMode: handleSetXAxisMode,
+    setVideoXAxisMetric,
+    setVideoWorkload,
     setScaleType,
     setPowerCompare,
     setPowerRole,

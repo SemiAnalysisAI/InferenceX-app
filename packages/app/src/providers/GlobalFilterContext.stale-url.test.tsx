@@ -30,6 +30,9 @@ mock.module('@/hooks/api/use-availability', () => ({
 mock.module('@/hooks/api/use-workflow-info', () => ({
   useWorkflowInfo: () => mocks.workflow,
 }));
+mock.module('@/hooks/api/use-video-history', () => ({
+  useVideoHistoryPoints: () => ({ data: undefined }),
+}));
 mock.module('@/hooks/useUrlState', () => ({
   useUrlState: () => ({ getUrlParam: mocks.getUrlParam, setUrlParams: mocks.setUrlParams }),
 }));
