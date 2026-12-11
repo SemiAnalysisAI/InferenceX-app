@@ -11,7 +11,10 @@ import {
   getMeasuredMetricConfig,
   MEASURED_METRIC_DEFAULTS,
   measuredMetricBases,
+  queryEnergyOmittedByPrecision,
+  shownQueryEnergyOmitted,
 } from './measured-metric-config';
+import type { ChartDefinition, InferenceData } from './types';
 
 describe('measured metric configuration', () => {
   it.each([
@@ -183,4 +186,33 @@ describe('measured metric configuration', () => {
       );
     },
   );
+});
+
+const queryPoint = (precision: string, split: boolean) =>
+  ({
+    precision,
+    measuredWhPerSuccessfulQuery: { y: 1 },
+    ...(split ? { measuredP90WhPerSuccessfulQuery: { y: 2 } } : {}),
+  }) as unknown as InferenceData;
+
+describe('per-query points left out of the median and P90', () => {
+  it('counts the shown chart once and only the selected precisions', () => {
+    const byPrecision = queryEnergyOmittedByPrecision(
+      [
+        queryPoint('fp8', true),
+        queryPoint('fp8', false),
+        queryPoint('fp4', false),
+        queryPoint('fp4', false),
+      ],
+      'y_measuredP90WhPerSuccessfulQuery',
+    );
+    expect(byPrecision).toEqual({ fp8: 1, fp4: 2 });
+    // The dashboard builds one graph per x-axis mode from the same points.
+    const graphs = (['interactivity', 'e2e'] as const).map((chartType) => ({
+      chartDefinition: { chartType } as ChartDefinition,
+      queryEnergyOmittedByPrecision: byPrecision,
+    }));
+    expect(shownQueryEnergyOmitted(graphs, 'interactivity', ['fp8'])).toBe(1);
+    expect(shownQueryEnergyOmitted(graphs, 'e2e', ['fp8', 'fp4'])).toBe(3);
+  });
 });

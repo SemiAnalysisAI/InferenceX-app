@@ -18,7 +18,10 @@ import chartDefinitions, {
   type MetricKey,
 } from '@/components/inference/metric-registry';
 import { metricRowLabel } from '@/components/inference/axis-metric-explanations';
-import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
+import {
+  getMeasuredMetricConfig,
+  shownQueryEnergyOmitted,
+} from '@/components/inference/measured-metric-config';
 import {
   DEFAULT_Y_AXIS_METRIC,
   readUrlParams,
@@ -1886,9 +1889,10 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
-                              queryEnergyOmitted={graphs.reduce(
-                                (sum, graph) => sum + (graph.queryEnergyOmitted ?? 0),
-                                0,
+                              queryEnergyOmitted={shownQueryEnergyOmitted(
+                                graphs,
+                                selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e',
+                                selectedPrecisions,
                               )}
                               slots={slots}
                               breakdown={{

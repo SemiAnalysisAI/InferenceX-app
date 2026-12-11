@@ -334,8 +334,8 @@ export interface RenderableGraph {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
-  /** Median or P90 energy per query: points that have the mean but no per-request split. */
-  queryEnergyOmitted?: number;
+  /** Median or P90 energy per query: points per precision with the mean but no request split. */
+  queryEnergyOmittedByPrecision?: Readonly<Record<string, number>>;
 }
 export interface OverlayData {
   data: InferenceData[];

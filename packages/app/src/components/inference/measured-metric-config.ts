@@ -7,7 +7,7 @@ import {
 } from '@/lib/power/power-basis';
 import type { QueryStatistic } from '@/lib/power/query-energy';
 import type { MetricConfigKey } from './metric-registry';
-import type { InferenceData } from './types';
+import type { InferenceData, RenderableGraph } from './types';
 
 export type MeasuredMetricFamily = 'power' | 'energy';
 type MeasuredScope = 'all' | 'prefill' | 'decode';
@@ -255,15 +255,47 @@ export function queryStatisticOf(metric: string): QueryStatistic {
 }
 
 /**
- * For a median or P90 per-query metric, how many points have the mean but no request split.
+ * For a median or P90 per-query metric, the points that have the mean but no request split.
  * Pass the points the mean chart would draw (after the token-coverage gate), so a point
  * that the mean leaves out as well is not counted.
  */
-export function queryEnergyOmittedCount(points: readonly InferenceData[], metric: string): number {
-  if (queryStatisticOf(metric) === 'average') return 0;
+function queryEnergyOmittedPoints(
+  points: readonly InferenceData[],
+  metric: string,
+): readonly InferenceData[] {
+  if (queryStatisticOf(metric) === 'average') return [];
   const field = metric.slice(2) as keyof InferenceData;
   const mean = changeMeasuredMetricConfig(metric, { statistic: 'average' }).slice(
     2,
   ) as keyof InferenceData;
-  return points.filter((point) => point[mean] !== undefined && point[field] === undefined).length;
+  return points.filter((point) => point[mean] !== undefined && point[field] === undefined);
+}
+
+export function queryEnergyOmittedCount(points: readonly InferenceData[], metric: string): number {
+  return queryEnergyOmittedPoints(points, metric).length;
+}
+
+/** Omitted points per precision: the dashboard filters precision after building its graphs. */
+export function queryEnergyOmittedByPrecision(
+  points: readonly InferenceData[],
+  metric: string,
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const { precision } of queryEnergyOmittedPoints(points, metric))
+    counts[precision] = (counts[precision] ?? 0) + 1;
+  return counts;
+}
+
+/**
+ * The count the PowerX note shows: each x-axis mode is its own graph of the same points, so
+ * read the shown one, and only the selected precisions.
+ */
+export function shownQueryEnergyOmitted(
+  graphs: readonly Pick<RenderableGraph, 'chartDefinition' | 'queryEnergyOmittedByPrecision'>[],
+  chartType: string,
+  precisions: readonly string[],
+): number {
+  const graph = graphs.find((candidate) => candidate.chartDefinition.chartType === chartType);
+  const counts = (graph ?? graphs[0])?.queryEnergyOmittedByPrecision ?? {};
+  return precisions.reduce((sum, precision) => sum + (counts[precision] ?? 0), 0);
 }

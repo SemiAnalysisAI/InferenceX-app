@@ -81,7 +81,7 @@ import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catal
 import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
-import { queryEnergyOmittedCount } from '../measured-metric-config';
+import { queryEnergyOmittedByPrecision } from '../measured-metric-config';
 import { isPreferredVrLine, preferVrDefaultRun, VR_DEFAULT_RUN } from '../default-run-preference';
 
 export {
@@ -653,7 +653,7 @@ export function useChartData(
           { isTtftX, isAgentic },
         );
 
-        const queryEnergyOmitted = queryEnergyOmittedCount(
+        const omittedByPrecision = queryEnergyOmittedByPrecision(
           filteredData.filter((d) => supportsPointTokenMetric(d, tokenType)),
           selectedYAxisMetric,
         );
@@ -663,7 +663,9 @@ export function useChartData(
           chartDefinition,
           data: processedData,
           clippedData,
-          ...(queryEnergyOmitted ? { queryEnergyOmitted } : {}),
+          ...(Object.keys(omittedByPrecision).length > 0
+            ? { queryEnergyOmittedByPrecision: omittedByPrecision }
+            : {}),
           ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
             ? {
                 tableData: expandPowerCompareSeries(
