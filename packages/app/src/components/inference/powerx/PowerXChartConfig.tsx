@@ -107,9 +107,7 @@ const STRINGS = {
     systemTokensOnly: 'IT and Facility are available for All tokens and Output only',
     energyPer: POWERX_VOCAB.en.energyPer,
     energyPerHelp:
-      'What one unit of energy is charged to: every token including the prompt (the default), an output token, an input token, an active token (AgentX only: the uncached prompt plus output), or one successful query in watt-hours.',
-    activeAgentXOnly:
-      'Active tokens apply to AgentX only: fixed-sequence prompts share no cached prefix',
+      'What one unit of energy is charged to: every token including the prompt (the default), an active token, an output token, an input token, or one successful query in watt-hours. Active tokens (AgentX only) are the prompt tokens the prefix cache did not serve plus the output. The cached share is the engine hit rate where its counters check out (measured), otherwise the trace theoretical hit rate (assumed).',
     pers: POWERX_VOCAB.en.pers,
     showAs: 'Show As',
     showAsHelp:
@@ -199,8 +197,7 @@ const STRINGS = {
     systemTokensOnly: 'IT 与数据中心能耗仅支持“全部 Token”和“输出”',
     energyPer: POWERX_VOCAB.zh.energyPer,
     energyPerHelp:
-      '能耗的计量单位：含提示词的全部 Token（默认）、每输出 Token、每输入 Token、每未缓存 Token（仅 AgentX：未命中缓存的提示词加输出），或每次成功查询（以 Wh 计）。',
-    activeAgentXOnly: '未缓存 Token 仅适用于 AgentX：固定序列的提示词没有可命中缓存的共享前缀',
+      '能耗的计量单位：含提示词的全部 Token（默认）、每未缓存 Token、每输出 Token、每输入 Token，或每次成功查询（以 Wh 计）。未缓存 Token（仅 AgentX）指未命中前缀缓存的提示词加输出。缓存占比在引擎计数可信时取引擎命中率（实测），否则取 trace 的理论命中率（假设）。',
     pers: POWERX_VOCAB.zh.pers,
     showAs: '显示为',
     showAsHelp: '每 GPU 瓦数，或平均功耗占 GPU 额定 TDP 的百分比；TDP 占比仅针对 GPU。',
@@ -690,19 +687,15 @@ export function PowerXChartConfig({
               track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
               onSelectionChange(selectPowerXPer(next, selection));
             }}
-            options={(['total', 'active', 'output', 'input', 'query'] as const).map((value) => {
-              const roleOff = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
-              const off = roleOff || (value === 'active' && !agentic);
+            options={(agentic
+              ? (['total', 'active', 'output', 'input', 'query'] as const)
+              : (['total', 'output', 'input', 'query'] as const)
+            ).map((value) => {
+              const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
               return {
                 value,
                 label: t.pers[value],
-                title: roleOff
-                  ? perLocked
-                    ? t.reasons.per
-                    : t.reasons.perPrefill
-                  : off
-                    ? t.activeAgentXOnly
-                    : undefined,
+                title: off ? (perLocked ? t.reasons.per : t.reasons.perPrefill) : undefined,
                 disabled: off,
                 testId: `powerx-energy-per-${value}`,
               };

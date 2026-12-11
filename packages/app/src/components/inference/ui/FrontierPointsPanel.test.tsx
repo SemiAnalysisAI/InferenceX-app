@@ -127,9 +127,13 @@ describe('FrontierPointsPanel', () => {
         { unofficial: { runIndexByUrl: {} } },
       ),
     );
-    expect(get('[data-testid="frontier-points-row"]').textContent).toContain(
-      '0.0546 J/total token · Cached prompt share 97.3% (Assumed)',
+    // J per total token and the cached share get their own columns beside the Y value.
+    const headers = [...document.querySelectorAll('th')].map((th) => th.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['J/total token', 'Cached prompt share']));
+    const cells = [...get('[data-testid="frontier-points-row"]').querySelectorAll('td')].map(
+      (td) => td.textContent,
     );
+    expect(cells).toEqual(expect.arrayContaining(['0.0546', '97.3% (Assumed)']));
     expect(frontierActiveTokenRow(active)).toEqual([0.0546, 0.973, 'Assumed']);
   });
 });
