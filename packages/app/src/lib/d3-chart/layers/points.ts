@@ -13,6 +13,8 @@ export interface PointConfig<T> {
   getRadius?: (d: T) => number;
   stroke?: string;
   strokeWidth?: number;
+  /** Per-point outline width; overrides `strokeWidth` when given. */
+  getStrokeWidth?: (d: T) => number;
   keyFn?: (d: T) => string;
   getX?: (d: T) => number;
   getY?: (d: T) => number;
@@ -48,7 +50,9 @@ export function renderPoints<T>(
     r: (d) => config.getRadius?.(d) ?? 4,
     fill: (d) => config.getColor(d),
     stroke: config.stroke ?? 'none',
-    'stroke-width': config.strokeWidth ?? 0,
+    'stroke-width': config.getStrokeWidth
+      ? (d) => config.getStrokeWidth!(d)
+      : (config.strokeWidth ?? 0),
     cursor: 'pointer',
   });
 }

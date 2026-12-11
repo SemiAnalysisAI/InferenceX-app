@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { hsl, rgb } from 'd3';
 
-import { VENDOR_OKLCH_ZONES, VENDOR_HSL_ZONES } from '@semianalysisai/inferencex-constants';
+import {
+  AWS_ORANGE,
+  VENDOR_OKLCH_ZONES,
+  VENDOR_HSL_ZONES,
+} from '@semianalysisai/inferencex-constants';
 
 import {
   whiteTextFill,
@@ -248,4 +252,37 @@ describe('Huawei shared identity colors', () => {
     expect(hueOf(colors.ascend950pr)).toBeLessThanOrEqual(100);
     expect(colors.ascend950pr).not.toBe(colors.ascend910b3);
   });
+});
+
+describe('AWS Trainium display keys', () => {
+  it('recognizes Trainium display names beside the registered trn3 key', () => {
+    for (const key of [
+      'trn3',
+      'trn3_vllm',
+      'Trainium3',
+      'Trainium3 (1 chip)',
+      'Trainium3 (1 NeuronCore)',
+      'trainium_3',
+    ])
+      expect(getVendor(key)).toBe('aws');
+    expect(getVendor('trainiumish')).toBe('unknown');
+    expect(getVendor('other trainium3')).toBe('unknown');
+  });
+  it.each(['light', 'dark'] as const)(
+    'keeps Trainium series in the AWS orange family without moving other vendors (%s)',
+    (theme) => {
+      const other = ['mi355x', 'h100', 'tpuv7', 'ascend950pr', 'mystery'];
+      const trainium = ['Trainium3 (1 chip)', 'Trainium3 (1 NeuronCore)'];
+      const before = generateVendorColors(other, theme),
+        after = generateVendorColors([...other, ...trainium], theme);
+      for (const key of other) expect(after[key]).toBe(before[key]);
+      const { start, end } = VENDOR_OKLCH_ZONES.aws;
+      for (const key of trainium) {
+        expect(hueOf(after[key])).toBeGreaterThanOrEqual(start);
+        expect(hueOf(after[key])).toBeLessThanOrEqual(end);
+      }
+      expect(after[trainium[0]]).not.toBe(after[trainium[1]]);
+      expect(generateVendorColors([trainium[0]], theme)[trainium[0]]).toBe(AWS_ORANGE);
+    },
+  );
 });

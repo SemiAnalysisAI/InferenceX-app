@@ -13,17 +13,9 @@ import {
 import { heatmapDataUrl } from './heatmap-image';
 import { SmL2Content } from './SmL2Heatmap';
 import { UbenchxHub } from './UbenchxHub';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Card } from '@/components/ui/card';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
 import { MethodologyFold } from './MethodologyFold';
 
@@ -31,8 +23,6 @@ const STRINGS = {
   en: {
     noPairs: 'No pairs',
     hardware: 'Hardware',
-    hardwareTooltip: 'The device whose memory-access profiles are shown, or all of them.',
-    allHardware: 'All hardware',
     comparison:
       'Compare memory-access grouping patterns on B200 and Huawei 950PR. Each device keeps its own color scale: B200 uses clock64 cycles; 950PR uses SYS_CNT ticks. Equal colors or numbers across devices do not mean equal latency.',
     subtitle: 'Ascend 950PR_9579 · 128 MiB · Cube and Vector scalar controllers',
@@ -60,8 +50,6 @@ const STRINGS = {
   zh: {
     noPairs: '无核心对',
     hardware: '硬件',
-    hardwareTooltip: '要显示访存特征的硬件，或显示全部硬件。',
-    allHardware: '全部硬件',
     comparison:
       '对比 B200 与 Huawei 950PR 的访存分组模式。各设备使用独立色标：B200 以 clock64 周期计，950PR 以 SYS_CNT ticks 计。不同设备上颜色或数值相同，并不代表延迟相同。',
     subtitle: 'Ascend 950PR_9579 · 128 MiB · Cube 与 Vector 标量控制器',
@@ -405,38 +393,18 @@ export function CoreMemoryProfilesContent() {
     <div className="flex flex-col gap-4">
       <UbenchxHub
         current="core-memory-profiles"
-        controls={
-          <div className="flex min-w-0 flex-col space-y-1.5">
-            <LabelWithTooltip
-              htmlFor="core-profile-hardware"
-              label={t.hardware}
-              tooltip={t.hardwareTooltip}
-            />
-            <Select
-              value={gpu}
-              onValueChange={(value) => {
-                setGpu(value);
-                track('ubenchx_core_profile_hardware_selected', { gpu: value });
-              }}
-            >
-              <SelectTrigger
-                id="core-profile-hardware"
-                data-testid="core-profile-hardware"
-                className="w-full"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t.allHardware}</SelectItem>
-                {CORE_PROFILE_GPU_KEYS.map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {key === CORE_PROFILE_GPU ? 'Huawei 950PR' : key}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        }
+        hardwareFilter={{
+          id: 'core-profile-hardware',
+          value: gpu,
+          options: CORE_PROFILE_GPU_KEYS.map((key) => ({
+            value: key,
+            label: key === CORE_PROFILE_GPU ? 'Huawei 950PR' : key,
+          })),
+          onChange: (value) => {
+            setGpu(value);
+            track('ubenchx_core_profile_hardware_selected', { gpu: value });
+          },
+        }}
       />
       {(shownGpu === 'all' || shownGpu === CORE_PROFILE_GPU) && (
         <section data-testid="ascend-core-profiles">

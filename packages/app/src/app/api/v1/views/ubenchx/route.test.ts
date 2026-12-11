@@ -1,10 +1,14 @@
 import originalHuawei from '@/components/ubenchx/data/huawei-bandwidth.json';
+import trainium3 from '@/components/ubenchx/data/trainium3-bandwidth.json';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
+import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
+import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 import { transformTpcSkylineRun } from '@/components/ubenchx/tpc-skyline-transform';
 import { UBENCHX_GPU_KEYS, UBENCHX_RUNS } from '@/components/ubenchx/ubenchx-data';
 import { transformUbenchxRun } from '@/components/ubenchx/ubenchx-transform';
+import { operations } from '@/lib/views-api/docs/extensions';
 import { NextRequest } from 'next/server';
 import { describe, expect, it, mock } from 'bun:test';
 import { GET } from './route';
@@ -79,7 +83,7 @@ describe('ubenchx view', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.test).toBe('tpc-skyline');
-    expect(body.params).toEqual({ test: 'tpc-skyline', gpu: 'all' });
+    expect(body.params).toEqual({ hardware: 'all', test: 'tpc-skyline', gpu: 'all' });
     expect(body.gpus.map((g: { gpu: string }) => g.gpu)).toEqual(Object.keys(TPC_SKYLINE_RUNS));
     const b200 = body.gpus.find((g: { gpu: string }) => g.gpu === 'B200 SXM');
     expect(b200.tpcsPerGpc).toEqual([10, 10, 10, 9, 9, 9, 9, 5, 1, 1, 1]);
@@ -189,7 +193,7 @@ it('returns the Ascend core profiles with raw timer units and leaves unavailable
 it('combines both hardware profiles without converting or pooling their units', async () => {
   const response = await GET(request({ test: 'core-memory-profiles' }));
   const body = await response.json();
-  expect(body.params).toEqual({ test: 'core-memory-profiles', gpu: 'all' });
+  expect(body.params).toEqual({ hardware: 'all', test: 'core-memory-profiles', gpu: 'all' });
   expect(body.gpus.map((run: { gpu: string }) => run.gpu)).toEqual([
     'Ascend 950PR_9579',
     'B200 SXM',
@@ -265,6 +269,169 @@ it('preserves full-precision Huawei bandwidth arithmetic and API/UI normalizatio
   }
 });
 
+describe('Trainium3 copy bandwidth', () => {
+  it('returns the full chip with its on-device protocol, source and chip-bin context', async () => {
+    const response = await GET(request({ test: 'all', gpu: 'trainium3 (1 chip)' }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.params.gpu).toBe('Trainium3 (1 chip)');
+    const run = body.memBw.gpus[0];
+    expect(body.memBw.gpus).toHaveLength(1);
+    expect(run.gpu).toBe('Trainium3 (1 chip)');
+    expect(run.peakBandwidthGbps).toBe(4900);
+    expect(run.peakBandwidthSource).toBe('AWS Trainium3 spec, 4.9 TB/s per chip');
+    expect(run.metadata).toMatchObject({
+      protocol: 'nki-dma-copy-static-device-time',
+      dtype: 'float32',
+      unit: 'chip',
+      chipIndex: 0,
+      node: 'node 3',
+      kernel: 'copy_h2h_static_spmd',
+      sourceSeries: 'Trainium3 (full chip)',
+      nki: '0.7.0',
+      runtimeLib: 'aws-neuronx-runtime-lib 2.35.30.0',
+      date: '2026-11-11',
+      plateauGbps: 4284.408,
+      sourceSha256: '5784c1810b6d081e26683387e7764068ee9bc9ea0ceecb31befea131a1d06041',
+      sourceUrl:
+        'https://github.com/SemiAnalysisAI/InferenceX/blob/4c5d218bad162b50c1874057f376f6f88d7fa811/ubenchX/trn3_core_membw/results/mem-bw.json',
+    });
+    expect(run.metadata.timing).toContain('on-device');
+    expect(run.metadata.chipVariation).toMatchObject({
+      plottedChip: 0,
+      slowBinChip: 8,
+      slowBinPlateauGbps: { chip: 3947.462, core: 972.622 },
+      survey: {
+        chips: 48,
+        fastBinChips: 17,
+        slowBinChips: 31,
+        fastBinCoreGbps: [1068.2, 1072.6],
+        slowBinCoreGbps: [972.9, 987.8],
+      },
+    });
+    expect(run.rows).toHaveLength(390);
+    expect(run.rows[0]).toMatchObject({ bytes: 32, timeMs: 0.0115095, sizeLabel: '32 B' });
+    const endpoint = run.rows.at(-1);
+    expect(endpoint).toMatchObject({
+      bytes: 17179869184,
+      timeMs: 7.977007,
+      bandwidthGbps: 4307.347,
+      bandwidthP10Gbps: 4294.128,
+      bandwidthP90Gbps: 4312.687,
+      observations: 14,
+      bytesCapturedFraction: 1,
+      sizeLabel: '16 GiB',
+    });
+    expect(endpoint.mbuPercent).toBeCloseTo((4307.347 / 4900) * 100, 10);
+    expect(run.rows.find((row: { bytes: number }) => row.bytes === 4784128).sizeLabel).toBe(
+      '4.56 MiB',
+    );
+    // Tests this device was not measured on stay empty.
+    expect(body.smL2Distance.gpus).toEqual([]);
+    expect(body.coreMemoryProfiles.gpus).toEqual([]);
+    expect(body.tpcSkyline.gpus).toEqual([]);
+    expect(body.tpcSkyline.skuConfigurations).toEqual([]);
+  });
+
+  it('normalizes one NeuronCore by the HBM stack it copies within', async () => {
+    const response = await GET(request({ test: 'mem-bw', gpu: 'trainium3 (1 neuroncore)' }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.params.gpu).toBe('Trainium3 (1 NeuronCore)');
+    const run = body.gpus[0];
+    expect(run.gpu).toBe('Trainium3 (1 NeuronCore)');
+    expect(run.peakBandwidthGbps).toBe(1225);
+    expect(run.peakBandwidthSource).toBe(
+      'AWS Trainium3 spec 4.9 TB/s per chip / 4 HBM stacks (the stack one NeuronCore copies within)',
+    );
+    // One physical NeuronCore at LNC=1, not the LNC=2 logical core (two NeuronCores) of a stack.
+    expect(run.metadata).toMatchObject({
+      unit: 'core',
+      chipIndex: 0,
+      kernel: 'copy_h2h_static',
+      sourceSeries: 'Trainium3 (one NeuronCore)',
+      plateauGbps: 1063.712,
+    });
+    expect(run.rows).toHaveLength(431);
+    expect(run.rows[0]).toMatchObject({ bytes: 8, timeMs: 0.0090805, observations: 18 });
+    const endpoint = run.rows.at(-1);
+    expect(endpoint).toMatchObject({
+      bytes: 8589934592,
+      timeMs: 16.358614,
+      bandwidthGbps: 1050.203,
+      observations: 6,
+      bytesCapturedFraction: 1,
+      sizeLabel: '8 GiB',
+    });
+    expect(endpoint.mbuPercent).toBeCloseTo((1050.203 / 1225) * 100, 10);
+  });
+
+  it('keeps every source row and matches the shared UI transform (parity)', async () => {
+    expect(trainium3.series.map((series) => [series.gpu, series.unit])).toEqual([
+      ['Trainium3 (1 chip)', 'chip'],
+      ['Trainium3 (1 NeuronCore)', 'core'],
+    ]);
+    for (const series of trainium3.series) {
+      const response = await GET(request({ test: 'mem-bw', gpu: series.gpu }));
+      const body = await response.json();
+      const run = body.gpus[0];
+      expect(run).toEqual(transformUbenchxRun(series.gpu, UBENCHX_RUNS[series.gpu]));
+      expect(run.rows).toHaveLength(series.rows.length);
+      for (const [index, source] of series.rows.entries()) {
+        const [bytes, timeMs, bandwidthGbps, p10, p90, observations, captured] = source;
+        const row = run.rows[index];
+        expect(row).toMatchObject({
+          bytes,
+          timeMs,
+          bandwidthGbps,
+          bandwidthP10Gbps: p10,
+          bandwidthP90Gbps: p90,
+          observations,
+          bytesCapturedFraction: captured,
+        });
+        // The source rounds bandwidth to 0.001 GB/s; it is 2 * bytes / device time.
+        expect(Math.abs(bandwidthGbps - (2 * bytes) / timeMs / 1e6)).toBeLessThan(0.00051);
+        expect(p10).toBeLessThanOrEqual(bandwidthGbps);
+        expect(p90).toBeGreaterThanOrEqual(bandwidthGbps);
+        expect(captured).toBe(1);
+        expect(row.mbuPercent).toBeCloseTo((bandwidthGbps / series.peakBandwidthGbps) * 100, 10);
+        if (index > 0) expect(bytes).toBeGreaterThan(series.rows[index - 1][0]);
+      }
+    }
+  });
+
+  it('lists both series after the existing devices for gpu=all', async () => {
+    const response = await GET(request({ test: 'mem-bw', gpu: 'all' }));
+    const body = await response.json();
+    expect(body.gpus.map((run: { gpu: string }) => run.gpu).slice(-3)).toEqual([
+      'Huawei 950PR',
+      'Trainium3 (1 chip)',
+      'Trainium3 (1 NeuronCore)',
+    ]);
+    expect(UBENCHX_GPU_KEYS.slice(-2)).toEqual(['Trainium3 (1 chip)', 'Trainium3 (1 NeuronCore)']);
+    // Trainium3 has no TPC Skyline or core-profile data, so those tests reject the keys.
+    for (const test of ['tpc-skyline', 'core-memory-profiles', 'sm-l2-distance']) {
+      for (const gpu of ['Trainium3 (1 chip)', 'Trainium3 (1 NeuronCore)']) {
+        const missing = await GET(request({ test, gpu }));
+        expect(missing.status).toBe(400);
+      }
+    }
+    // Each series is selected by its full key; the bare device name is not a key.
+    const bare = await GET(request({ test: 'mem-bw', gpu: 'Trainium3' }));
+    expect(bare.status).toBe(400);
+  });
+
+  it('names both series keys in the English and Chinese API reference', () => {
+    const { description } = operations.find((operation) => operation.id === 'get-ubenchx-view')!;
+    for (const copy of [description.en, description.zh]) {
+      for (const key of trainium3.series.map((series) => series.gpu))
+        expect(copy).toContain(`gpu=${key} `);
+      expect(copy).not.toContain('${');
+      expect(copy).not.toContain('HBM stack)');
+    }
+  });
+});
+
 it('does not expose the removed 910B3 bandwidth series', async () => {
   const all = await GET(request({ test: 'mem-bw', gpu: 'all' }));
   const body = await all.json();
@@ -321,5 +488,119 @@ describe('Huawei SKU configuration evidence', () => {
     expect(all.tpcSkyline.skuConfigurations).toHaveLength(9);
     const unknown = await GET(request({ test: 'tpc-skyline', gpu: 'Ascend 950PR_unknown' }));
     expect(unknown.status).toBe(400);
+  });
+});
+
+/** What a Trainium3 page draws from: its result module without the test slug. */
+const drawn = (slug: (typeof TRAINIUM3_TEST_SLUGS)[number]) => {
+  const { test: _slug, ...result } = TRAINIUM3_RESULTS[slug];
+  return result;
+};
+
+const json = async (params: Record<string, string> = {}) => {
+  const response = await GET(request(params));
+  return response.json();
+};
+
+describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
+  it('keeps the cross-vendor response for hardware=all and reports the resolved set', async () => {
+    const implicit = await json({ test: 'mem-bw', gpu: 'all' });
+    const explicit = await json({ hardware: 'ALL', test: 'mem-bw', gpu: 'all' });
+    expect(explicit).toEqual(implicit);
+    expect(implicit.params).toEqual({ hardware: 'all', test: 'mem-bw', gpu: 'all' });
+    expect(implicit).not.toHaveProperty('charts');
+    const everything = await json();
+    expect(everything.params.hardware).toBe('all');
+    expect(everything.tests).not.toContain('hbm-bandwidth');
+  });
+
+  it.each(TRAINIUM3_TEST_SLUGS)('returns exactly what the %s page draws', async (slug) => {
+    const response = await GET(request({ hardware: 'trainium3', test: slug }));
+    expect(response.status).toBe(200);
+    const { apiVersion, view, hardware, test, params, ...result } = await response.json();
+    expect({ apiVersion, view, hardware, test }).toEqual({
+      apiVersion: 'v1',
+      view: 'ubenchx',
+      hardware: 'trainium3',
+      test: slug,
+    });
+    expect(params).toEqual({ hardware: 'trainium3', test: slug });
+    expect(result).toEqual(drawn(slug));
+    for (const source of result.metadata.sources)
+      expect(source.url).toBe(
+        `https://github.com/${source.repository}/blob/${source.commit}/${source.path}`,
+      );
+  });
+
+  it('returns every Trainium3 test keyed by slug by default, case-insensitively', async () => {
+    const body = await json({ hardware: 'Trainium3' });
+    expect(body.params).toEqual({ hardware: 'trainium3', test: 'all' });
+    expect(body.tests).toEqual([...TRAINIUM3_TEST_SLUGS]);
+    expect(Object.keys(body.results)).toEqual([...TRAINIUM3_TEST_SLUGS]);
+    for (const slug of TRAINIUM3_TEST_SLUGS) expect(body.results[slug]).toEqual(drawn(slug));
+    expect(body).not.toHaveProperty('memBw');
+  });
+
+  it('serves the HBM bandwidth rows with their derived share of the reference', async () => {
+    const body = await json({ hardware: 'trainium3', test: 'hbm-bandwidth' });
+    expect(body.charts.map((chart: { id: string }) => chart.id)).toEqual([
+      'one-neuroncore',
+      'full-chip',
+    ]);
+    const [one, chip] = body.charts;
+    expect(one.references[0].value).toBe(612.5);
+    const store = one.series.find((series: { key: string }) => series.key === 'store_static');
+    expect(store.dimensions).toEqual({ direction: 'store', descriptor_mode: 'static' });
+    expect(store.rows[0]).toMatchObject({
+      transfer_bytes: 65536,
+      bandwidth_gbps: 544.4982433934555,
+      captured_fraction: 1,
+    });
+    expect(store.rows[0].reference_share_pct).toBeCloseTo((544.4982433934555 / 612.5) * 100, 12);
+    expect(store.rows[1]).toMatchObject({ transfer_bytes: 131072, captured_fraction: 0.5 });
+    const load = chip.series.find((series: { key: string }) => series.key === 'load_static');
+    const row = load.rows.find((r: { transfer_bytes: number }) => r.transfer_bytes === 2097152);
+    expect(row.bandwidth_gbps).toBeCloseTo(4805.787685254275, 9);
+    expect(row.reference_share_pct).toBeCloseTo((row.bandwidth_gbps / 4900) * 100, 12);
+    expect(row.change_from_alone_pct).toBeCloseTo(
+      (row.bandwidth_gbps / 8 / row.alone_gbps - 1) * 100,
+      12,
+    );
+  });
+
+  it('rejects a cross-vendor test, an unknown test, a gpu filter and an unknown set', async () => {
+    const crossVendor = await GET(request({ hardware: 'trainium3', test: 'mem-bw' }));
+    expect(crossVendor.status).toBe(400);
+    expect(await crossVendor.json()).toMatchObject({
+      param: 'test',
+      allowed: ['all', ...TRAINIUM3_TEST_SLUGS],
+    });
+    const trainiumOnly = await GET(request({ test: 'hbm-bandwidth' }));
+    expect(trainiumOnly.status).toBe(400);
+    expect(await trainiumOnly.json()).toMatchObject({ param: 'test' });
+    const gpu = await GET(request({ hardware: 'trainium3', gpu: 'Trainium3 (1 chip)' }));
+    expect(gpu.status).toBe(400);
+    expect(await gpu.json()).toEqual({
+      error: 'gpu does not apply to hardware=trainium3',
+      param: 'gpu',
+    });
+    const set = await GET(request({ hardware: 'tpu' }));
+    expect(set.status).toBe(400);
+    expect(await set.json()).toMatchObject({ param: 'hardware', allowed: ['all', 'trainium3'] });
+  });
+
+  it('documents the hardware parameter and every Trainium3 test in both languages', () => {
+    const operation = operations.find((candidate) => candidate.id === 'get-ubenchx-view')!;
+    const hardware = operation.parameters!.find((parameter) => parameter.name === 'hardware')!;
+    expect(hardware.description.en).toContain('trainium3');
+    expect(hardware.description.zh).toContain('trainium3');
+    expect(hardware.description.en).not.toContain('Image-view');
+    for (const slug of TRAINIUM3_TEST_SLUGS) {
+      expect(operation.description.en).toContain(slug);
+      expect(operation.description.zh).toContain(slug);
+      expect(hardware.description.en).toContain(slug);
+    }
+    expect(operation.description.en).toContain('hardware=trainium3');
+    expect(operation.description.zh).toContain('hardware=trainium3');
   });
 });

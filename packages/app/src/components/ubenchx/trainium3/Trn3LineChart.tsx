@@ -1,0 +1,420 @@
+'use client';
+
+import * as d3 from 'd3';
+import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
+import { useTheme } from 'next-themes';
+
+import ChartLegend from '@/components/ui/chart-legend';
+import { ChartSection } from '@/components/ui/chart-section';
+import { track } from '@/lib/analytics/analytics';
+import { D3Chart } from '@/lib/d3-chart/D3Chart';
+import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
+import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
+import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
+import { exportToCsv } from '@/lib/export/csv-export';
+import { isDarkTheme } from '@/lib/themes/themes';
+
+import type { Trainium3Row } from './dataset';
+import type { Trainium3Theme } from './palette';
+
+export interface Trn3Point {
+  x: number;
+  y: number;
+  seriesKey: string;
+  /** A measurement that carries a caveat; drawn with a ring and explained in its tooltip. */
+  flagged?: boolean;
+  row: Trainium3Row;
+}
+
+export interface Trn3Series {
+  key: string;
+  label: string;
+  color: string;
+  /** SVG dash pattern; solid when absent. */
+  dash?: string;
+  /** `false` draws the markers without a connecting line. */
+  line?: boolean;
+  points: readonly Trn3Point[];
+}
+
+export interface Trn3ReferenceLine {
+  key: string;
+  value: number;
+  label: string;
+  /** `y` (default): a horizontal line at a y value. `x`: a vertical line at an x value. */
+  axis?: 'x' | 'y';
+}
+
+const CURVES = {
+  monotone: d3.curveMonotoneX,
+  linear: d3.curveLinear,
+  step: d3.curveStepAfter,
+} as const;
+
+export interface Trn3TooltipContent {
+  title: string;
+  subtitle?: string;
+  metrics: { label: string; value: string }[];
+  summary?: string;
+}
+
+export interface Trn3Csv {
+  headers: string[];
+  rows: (string | number | boolean | null)[][];
+  notes?: string[];
+}
+
+const subscribeNoop = () => () => {};
+
+/** `light` until hydrated, then the resolved theme; picks the palette column. */
+export function useTrainium3Theme(): Trainium3Theme {
+  const { resolvedTheme } = useTheme();
+  const hydrated = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
+  return hydrated && isDarkTheme(resolvedTheme) ? 'dark' : 'light';
+}
+
+/** Axis tick text: whole numbers above 100, three significant digits below 1. */
+export function formatTrainium3Tick(value: number): string {
+  if (value === 0) return '0';
+  const magnitude = Math.abs(value);
+  if (magnitude >= 10000) return `${Number((value / 1000).toFixed(0))}k`;
+  if (magnitude >= 100) return String(Number(value.toFixed(0)));
+  if (magnitude >= 10) return String(Number(value.toFixed(1)));
+  if (magnitude >= 1) return String(Number(value.toFixed(2)));
+  return String(Number(value.toPrecision(3)));
+}
+
+type Scale = d3.ScaleContinuousNumeric<number, number>;
+
+const DENSE_SERIES_POINTS = 64;
+
+export function Trn3LineChart({
+  chartId,
+  test,
+  series,
+  x,
+  y,
+  references = [],
+  tooltip,
+  caption,
+  footer,
+  csv,
+  instructions,
+  height = 440,
+  curve = 'monotone',
+}: {
+  chartId: string;
+  /** The Trainium3 test slug, for analytics. */
+  test: string;
+  series: readonly Trn3Series[];
+  x: {
+    label: string;
+    scale: 'log' | 'linear';
+    tickValues?: readonly number[];
+    tickFormat: (value: number) => string;
+  };
+  y: {
+    label: string;
+    scale: 'log' | 'linear';
+    /** Upper bound of a linear axis when the data and references sit below it. */
+    max?: number;
+    tickFormat?: (value: number) => string;
+  };
+  references?: readonly Trn3ReferenceLine[];
+  tooltip: (point: Trn3Point, series: Trn3Series) => Trn3TooltipContent;
+  caption: ReactNode;
+  footer?: ReactNode;
+  /** Builds the table behind the chart for the CSV export. */
+  csv?: () => Trn3Csv;
+  instructions?: string;
+  height?: number;
+  /** How a line joins its points: a smooth monotone curve, straight segments, or steps. */
+  curve?: keyof typeof CURVES;
+}) {
+  const theme = useTrainium3Theme();
+  const [legendExpanded, setLegendExpanded] = useState(true);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+
+  const seriesByKey = useMemo(() => new Map(series.map((entry) => [entry.key, entry])), [series]);
+  const allPoints = useMemo(() => series.flatMap((entry) => entry.points), [series]);
+  const visibleSeries = useMemo(
+    () => series.filter((entry) => !hidden.has(entry.key)),
+    [series, hidden],
+  );
+  const visiblePoints = useMemo(
+    () => visibleSeries.flatMap((entry) => entry.points),
+    [visibleSeries],
+  );
+
+  const lines = useMemo(() => {
+    const result: Record<string, { x: number; y: number }[]> = {};
+    for (const entry of visibleSeries)
+      if (entry.points.length > 0 && entry.line !== false)
+        result[entry.key] = entry.points
+          .map((point) => ({ x: point.x, y: point.y }))
+          .toSorted((a, b) => a.x - b.x);
+    return result;
+  }, [visibleSeries]);
+
+  // The x range covers every series, so hiding one does not move the others.
+  const xDomain = useMemo<[number, number]>(() => {
+    const [min, max] = d3.extent(allPoints, (point) => point.x);
+    if (min === undefined || max === undefined) return [1, 10];
+    // A margin on both sides keeps the first and last markers inside the plot.
+    if (x.scale === 'log') {
+      const pad = (max / min) ** 0.02;
+      return [min / pad, max * pad];
+    }
+    const pad = (max - min) * 0.02;
+    return [min - pad, max + pad];
+  }, [allPoints, x.scale]);
+
+  const yDomain = useMemo<[number, number]>(() => {
+    const values = [
+      ...visiblePoints.map((point) => point.y),
+      ...references.filter((r) => r.axis !== 'x').map((r) => r.value),
+    ];
+    const [min, max] = d3.extent(values);
+    if (min === undefined || max === undefined) return y.scale === 'log' ? [1, 10] : [0, 1];
+    if (y.scale === 'log') return min === max ? [min / 2, max * 2] : [min / 1.3, max * 1.3];
+    return [Math.min(0, min), Math.max(y.max ?? 0, max * 1.08)];
+  }, [visiblePoints, references, y.scale, y.max]);
+
+  const yTickValues = useMemo(() => {
+    if (y.scale !== 'log') return undefined;
+    const ticks: number[] = [];
+    for (let e = Math.ceil(Math.log10(yDomain[0])); e <= Math.floor(Math.log10(yDomain[1])); e++)
+      ticks.push(10 ** e);
+    return ticks.length >= 2 ? ticks : undefined;
+  }, [y.scale, yDomain]);
+
+  const denseKeys = useMemo(
+    () =>
+      new Set(
+        series
+          .filter((entry) => entry.points.length > DENSE_SERIES_POINTS)
+          .map((entry) => entry.key),
+      ),
+    [series],
+  );
+  // Densely sampled series go first, so their markers sit underneath the others.
+  const drawnPoints = useMemo(
+    () => [
+      ...visiblePoints.filter((point) => denseKeys.has(point.seriesKey)),
+      ...visiblePoints.filter((point) => !denseKeys.has(point.seriesKey)),
+    ],
+    [visiblePoints, denseKeys],
+  );
+
+  const referenceLayer = useMemo<CustomLayerConfig>(() => {
+    const draw = (
+      group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
+      yScale: Scale,
+      width: number,
+    ) => {
+      const vertical = (reference: Trn3ReferenceLine) => reference.axis === 'x';
+      const rows = group
+        .selectAll<SVGGElement, Trn3ReferenceLine>('g.trn3-reference')
+        .data(references, (reference) => reference.key)
+        .join((enter) => {
+          const row = enter.append('g').attr('class', 'trn3-reference');
+          row
+            .append('line')
+            .attr('stroke', 'var(--muted-foreground)')
+            .attr('stroke-width', 1.25)
+            .attr('stroke-dasharray', '2 4')
+            .attr('pointer-events', 'none');
+          row
+            .append('text')
+            .attr('fill', 'var(--muted-foreground)')
+            .attr('font-size', px(CHART_TYPE.annotationSub))
+            .attr('text-anchor', 'end')
+            .attr('pointer-events', 'none');
+          return row;
+        });
+      const [top, bottom] = [...yScale.range()].toSorted((a, b) => a - b);
+      rows.attr('data-reference', (reference) => reference.key);
+      rows
+        .select('line')
+        .attr('x1', (reference) => (vertical(reference) ? xScale(reference.value) : 0))
+        .attr('x2', (reference) => (vertical(reference) ? xScale(reference.value) : width))
+        .attr('y1', (reference) => (vertical(reference) ? top : yScale(reference.value)))
+        .attr('y2', (reference) => (vertical(reference) ? bottom : yScale(reference.value)));
+      rows
+        .select('text')
+        .attr('x', (reference) => (vertical(reference) ? xScale(reference.value) - 4 : width - 4))
+        .attr('y', (reference) => (vertical(reference) ? top + 10 : yScale(reference.value) - 5))
+        .text((reference) => reference.label);
+    };
+    return {
+      type: 'custom',
+      key: `trn3-references-${chartId}`,
+      render: (group, ctx: RenderContext) =>
+        draw(group, ctx.xScale as Scale, ctx.yScale as Scale, ctx.width),
+      onZoom: (group, ctx) =>
+        draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale, ctx.width),
+    };
+  }, [references, chartId]);
+
+  const flagLayer = useMemo<CustomLayerConfig>(() => {
+    const flagged = visiblePoints.filter((point) => point.flagged);
+    const draw = (
+      group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
+      yScale: Scale,
+    ) => {
+      group
+        .selectAll<SVGCircleElement, Trn3Point>('circle.trn3-flag')
+        .data(flagged, (point) => `${point.seriesKey}-${point.x}`)
+        .join('circle')
+        .attr('class', 'trn3-flag')
+        .attr('r', 7)
+        .attr('fill', 'none')
+        .attr('stroke', 'var(--foreground)')
+        .attr('stroke-width', 1.5)
+        .attr('pointer-events', 'none')
+        .attr('cx', (point) => xScale(point.x))
+        .attr('cy', (point) => yScale(point.y));
+    };
+    return {
+      type: 'custom',
+      key: `trn3-flags-${chartId}`,
+      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
+      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
+    };
+  }, [visiblePoints, chartId]);
+
+  // When a dash pattern carries meaning, every legend swatch is a line sample, not a dot.
+  const lineSwatches = series.some((entry) => entry.dash !== undefined);
+
+  const toggleSeries = (key: string) => {
+    const next = new Set(hidden);
+    if (!next.delete(key)) next.add(key);
+    setHidden(next);
+    track('ubenchx_series_toggled', { test, series: key });
+  };
+
+  return (
+    <ChartSection
+      chartId={chartId}
+      analyticsPrefix="ubenchx"
+      zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
+      setIsLegendExpanded={setLegendExpanded}
+      exportFileName={`InferenceX_${chartId}`}
+      onExportCsv={
+        csv
+          ? () => {
+              const table = csv();
+              exportToCsv(`InferenceX_${chartId}`, table.headers, table.rows, table.notes);
+              track('ubenchx_csv_exported', { test });
+            }
+          : undefined
+      }
+    >
+      <D3Chart<Trn3Point>
+        chartId={chartId}
+        caption={caption}
+        footer={footer}
+        displayIdentity={theme}
+        data={visiblePoints}
+        height={height}
+        margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
+        watermark="logo"
+        grabCursor
+        instructions={instructions}
+        xScale={{ type: x.scale, domain: xDomain, nice: false }}
+        yScale={{ type: y.scale, domain: yDomain, nice: y.scale === 'linear' }}
+        xAxis={{
+          label: x.label,
+          tickCount: 8,
+          tickValues: x.tickValues ? [...x.tickValues] : undefined,
+          tickFormat: (value) => x.tickFormat(Number(value)),
+        }}
+        yAxis={{
+          label: y.label,
+          tickCount: 6,
+          tickValues: yTickValues,
+          tickFormat: (value) => (y.tickFormat ?? formatTrainium3Tick)(Number(value)),
+        }}
+        layers={[
+          referenceLayer,
+          {
+            type: 'line',
+            key: `trn3-line-${chartId}`,
+            lines,
+            config: {
+              getColor: (key) => seriesByKey.get(key)?.color ?? '#888',
+              getStrokeDasharray: (key) => seriesByKey.get(key)?.dash ?? 'none',
+              strokeWidth: 2,
+              curve: CURVES[curve],
+            },
+          },
+          {
+            type: 'point',
+            key: `trn3-points-${chartId}`,
+            data: drawnPoints,
+            config: {
+              getCx: () => 0,
+              getCy: () => 0,
+              getX: (point) => point.x,
+              getY: (point) => point.y,
+              getColor: (point) => seriesByKey.get(point.seriesKey)?.color ?? '#888',
+              getRadius: (point) => (denseKeys.has(point.seriesKey) ? 1.75 : 4),
+              stroke: 'var(--card)',
+              getStrokeWidth: (point) => (denseKeys.has(point.seriesKey) ? 0 : 1.5),
+              keyFn: (point) => `${point.seriesKey}-${point.x}`,
+              maxPoints: Infinity,
+            },
+          },
+          flagLayer,
+        ]}
+        zoom={{ enabled: true, resetEventName: `ubenchx_zoom_reset_${chartId}` }}
+        tooltip={{
+          rulerType: 'crosshair',
+          getRulerX: (point, scale) => (scale as Scale)(point.x),
+          getRulerY: (point, scale) => scale(point.y),
+          attachToLayer: 2,
+          content: (point, isPinned) => {
+            const entry = seriesByKey.get(point.seriesKey);
+            if (!entry) return '';
+            return chartHoverCard(
+              { ...tooltip(point, entry), color: entry.color },
+              { pinned: isPinned },
+            );
+          },
+        }}
+        legendElement={
+          <ChartLegend
+            variant="sidebar"
+            disableActiveSort
+            isLegendExpanded={legendExpanded}
+            onExpandedChange={setLegendExpanded}
+            legendItems={series.map((entry) => ({
+              name: entry.key,
+              label: entry.label,
+              color: entry.color,
+              lineDasharray: entry.dash ?? 'none',
+              forceLineSwatch: lineSwatches,
+              isActive: !hidden.has(entry.key),
+              onClick: toggleSeries,
+            }))}
+            onItemRemove={toggleSeries}
+            reset={{
+              id: `${chartId}-reset-filter`,
+              disabled: hidden.size === 0,
+              onClick: () => {
+                setHidden(new Set());
+                track('ubenchx_legend_filter_reset');
+              },
+            }}
+          />
+        }
+      />
+    </ChartSection>
+  );
+}

@@ -47,6 +47,10 @@ const SEO_REDIRECTS = [
     { source: `${prefix}/xvideo`, destination: `${prefix}/vgx` },
     { source: `${prefix}/xxvideo`, destination: `${prefix}/vgx` },
     { source: `${prefix}/ubx`, destination: `${prefix}/ubx/mem-bw` },
+    {
+      source: `${prefix}/ubx/trainium3`,
+      destination: `${prefix}/ubx/trainium3/hbm-bandwidth`,
+    },
     { source: `${prefix}/run/glm-5-2-on-:chip`, destination: `${prefix}/run/glm-5-3-on-:chip` },
     {
       source: `${prefix}/rankings/fastest-gpu-for-glm-5-2`,

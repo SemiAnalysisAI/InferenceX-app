@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: HBM Bandwidth';
 const DESCRIPTION =
-  'Device-memory copy bandwidth microbenchmark on NVIDIA and AMD GPUs: latency, bandwidth and utilization (MBU) across message sizes from 8 B to 16 GiB.';
+  'Device-memory copy bandwidth on NVIDIA and AMD GPUs, Huawei 950PR and AWS Trainium3: latency, bandwidth and utilization (MBU) from 8 B to 16 GiB.';
 
 export const metadata: Metadata = {
   title: TITLE,
