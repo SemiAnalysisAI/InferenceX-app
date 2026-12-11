@@ -341,14 +341,14 @@ headroom, GB300 NVL72 or the top row) are the Sizing to measured power panel's R
 headroom and picked line, owned by `PowerXGwSizing` component state: read once on mount and
 written through `writeUrlParams` on each change.
 
-`i_putil` (inference scope, default `'100'`) is the Utilization input on the PowerX Energy
-tab: a whole percent from 10 to 100, owned by `InferenceProvider` as
-`utilization` (display context) with `setUtilization` (actions). It is read once on mount, a
-malformed or out-of-range value reading as 100, and written on each change, so 100 leaves the
-link. It persists across metric changes; `useChartData` and the unofficial-run overlay apply it
-only to energy-per-work metrics (`utilizationAppliesTo`), where the input shows. Off PowerX, and
-under a GPU role, whose per-pool energy stays as measured, it reads as 100, so the next URL-state
-write drops it from the Share link, as with `i_role`.
+`i_putil` (inference scope, default `'100'`) is the Utilization input under Advanced on the
+PowerX Energy tab: a whole percent from 10 to 100 read by `parseUtilization`, which the views API
+shares, owned by `InferenceProvider` as `utilization` (display context) with `setUtilization`
+(actions). It is read once on mount, the first of a repeated value counting and a malformed or
+out-of-range one reading as 100, and written on each change, so 100 leaves the link. `useChartData`
+and the unofficial-run overlay apply it only to energy-per-work metrics (`utilizationAppliesTo`).
+Off PowerX, and under a GPU role, whose per-pool energy stays as measured, it reads as 100, so the
+next URL-state write drops it from the Share link, as with `i_role`.
 
 ### Staged-result chart links
 
