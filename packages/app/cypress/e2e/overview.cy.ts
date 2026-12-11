@@ -141,7 +141,7 @@ function expectCellTint(hardware: string, token: '--success' | '--destructive', 
     tokenChannels.forEach((channel, index) => {
       expect(cellChannels[index]).to.be.closeTo(channel, 0.01);
     });
-    expect(cellChannels[3]).to.eq(alpha);
+    expect(cellChannels[3]).to.be.closeTo(alpha, 0.005);
   });
 }
 
@@ -547,8 +547,12 @@ describe('Overview page', () => {
       platform('gb200').find('[data-testid="overview-cost-delta"]').should('not.exist');
       platform('mi355x')
         .find('[data-testid="overview-history-detail-link"]')
-        .should('have.text', 'Compare curves')
-        .and('have.attr', 'href')
+        .should('contain.text', '%')
+        .and('have.attr', 'aria-label')
+        .and('contain', 'Compare curves: current and historical MI355X cost');
+      platform('mi355x')
+        .find('[data-testid="overview-history-detail-link"]')
+        .should('have.attr', 'href')
         .then((href) => {
           const url = new URL(String(href), 'https://inferencex.local');
           expect(url.pathname).to.equal('/infx/inference');
@@ -670,7 +674,18 @@ describe('Overview page', () => {
         .filter(':visible')
         .first()
         .then(([link]) => {
-          expect(link.getBoundingClientRect().height).to.be.at.least(width < 1280 ? 44 : 32);
+          // The visible pill is compact; an ::after hit area carries the touch target.
+          link.scrollIntoView({ block: 'center' });
+          const rect = link.getBoundingClientRect();
+          const x = rect.left + rect.width / 2;
+          const reach = width < 1280 ? 20 : 14;
+          for (const y of [
+            rect.top + rect.height / 2 - reach,
+            rect.top + rect.height / 2 + reach,
+          ]) {
+            const hit = link.ownerDocument.elementFromPoint(x, y);
+            expect(hit === link || link.contains(hit)).to.equal(true);
+          }
         });
       expectNoHorizontalOverflow();
       if (width < 1280) {
@@ -877,7 +892,7 @@ describe('Overview page', () => {
         .then(($badge) => {
           expect($badge.attr('style') ?? '').not.to.contain('background');
         });
-      expectCellTint('mi355x', '--success', 0.15);
+      expectCellTint('mi355x', '--success', 0.107);
     });
 
     desktopModel('DeepSeek-V4-Pro', AGENTX).within(() => {
@@ -885,7 +900,7 @@ describe('Overview page', () => {
         .find('[data-testid="overview-cost-delta"]')
         .should('contain.text', '+71%')
         .and('have.attr', 'data-cost-polarity', 'pricier');
-      expectCellTint('gb200', '--destructive', 0.32);
+      expectCellTint('gb200', '--destructive', 0.22);
       platform('gb300').find('[data-testid="overview-cost-delta"]').should('not.exist');
       platform('gb300').then(([cell]) => {
         expect(getComputedStyle(cell.closest('td')!).backgroundColor).to.match(

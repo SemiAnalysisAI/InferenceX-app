@@ -143,24 +143,26 @@ function OverviewPageBody({ locale }: { locale: OverviewLocale }) {
                     {strings.scopeDirection}
                   </span>
                 </p>
-                <p className="text-xs leading-tight text-muted-foreground">
-                  {strings.sourcePrefix}
-                  <a
-                    data-testid="overview-source-link"
-                    href={TCO_SOURCE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={sourceLinkClassName}
-                  >
-                    {strings.sourceLinkText}
-                    <ExternalLinkIcon />
-                  </a>
-                </p>
-                <p
-                  data-testid="overview-api-source-note"
-                  className="text-xs leading-tight text-muted-foreground"
-                >
-                  {strings.apiSourceSuffix}
+                <p className="text-xs leading-snug text-muted-foreground">
+                  <span>
+                    {strings.sourcePrefix}
+                    <a
+                      data-testid="overview-source-link"
+                      href={TCO_SOURCE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={sourceLinkClassName}
+                    >
+                      {strings.sourceLinkText}
+                      <ExternalLinkIcon />
+                    </a>
+                  </span>
+                  <span aria-hidden="true" className="px-1.5 max-sm:hidden">
+                    ·
+                  </span>
+                  <span data-testid="overview-api-source-note" className="max-sm:block">
+                    {strings.apiSourceSuffix}
+                  </span>
                 </p>
               </div>
               <ShareButton className="shrink-0" />
