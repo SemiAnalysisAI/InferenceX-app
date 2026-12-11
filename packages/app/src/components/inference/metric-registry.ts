@@ -737,7 +737,7 @@ const ALL_IN_MEASURED_CONFIG_KEY_SET: ReadonlySet<string> = new Set(
   ),
 );
 
-/** The modeled measured boundaries (IT without PUE and the facility meter); both share the All in Measured table rules. */
+/** The modeled boundaries (IT without PUE and the facility meter); both share the All in Measured table rules. */
 export function isAllInMeasuredConfigKey(configKey: string): boolean {
   return ALL_IN_MEASURED_CONFIG_KEY_SET.has(configKey);
 }

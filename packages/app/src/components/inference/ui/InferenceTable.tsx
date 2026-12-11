@@ -98,7 +98,7 @@ export default function InferenceTable({
   role,
 }: InferenceTableProps) {
   const locale = useLocale();
-  // PowerX names the measured boundaries the way its Count control does.
+  // PowerX names the boundaries the way its Count control does.
   const powerX = usePowerXSurface();
   const seriesLabelStyle = powerX ? 'count' : 'basis';
   const yPath = chartDefinition[selectedYAxisMetric as keyof ChartDefinition] as string | undefined;

@@ -23,7 +23,7 @@ export const POWERX_VIEW_ANALYTICS_ID = {
   time: 'time',
 } as const satisfies Record<PowerXView, string>;
 
-/** The three measured boundaries the Boundary toggle names: GPU only, IT (no PUE), Facility. */
+/** The three boundaries the Boundary toggle names: GPU only, IT (no PUE), Facility. */
 type PowerXBoundary = 'gpu' | 'it' | 'system';
 /** Boundary on the Energy view: one boundary, or all three on one chart. */
 export type PowerXCount = PowerXBoundary | 'both';
@@ -135,7 +135,7 @@ export function powerXCountFor(metric: string, compare: PowerCompare): PowerXCou
 
 /**
  * The Boundary toggle (GPU only | IT (no PUE) | Facility | All) on the Energy and Power draw
- * views. All overlays the three measured boundaries on the view's own chart: GPU only solid,
+ * views. All overlays the three boundaries on the view's own chart: GPU only solid,
  * IT dashed and Facility dash-dot per chip.
  */
 export function selectPowerXCount(next: PowerXCount, current: PowerXSelection): PowerXSelection {
@@ -173,7 +173,7 @@ export function powerXRatedOn(compare: PowerCompare): boolean {
  * The Provisioned bound toggle in Chart Config. On draws exactly two lines per GPU config,
  * measured GPU power (solid) and the all-in provisioned bound (dashed), on the view's
  * GPU-only metric (`i_pcompare=provisioned`); the five-line `all` stays reachable from
- * share links only. Off returns to the single GPU-only series, or to the three measured
+ * share links only. Off returns to the single GPU-only series, or to the three
  * boundaries when a share link's `all` is turned off.
  */
 export function selectPowerXRated(on: boolean, current: PowerXSelection): PowerXSelection {
