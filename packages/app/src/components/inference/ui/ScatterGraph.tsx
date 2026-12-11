@@ -698,7 +698,7 @@ const ScatterGraph = React.memo(
       [showPowerEnvelope, paretoDirection, selectedYAxisMetric],
     );
     const locale = useLocale();
-    // PowerX names the measured boundaries the way its Count control does.
+    // PowerX names the boundaries the way its Count control does.
     const powerXSurface = usePowerXSurface();
     const powerLabelStyle: PowerBasisLabelStyle = powerXSurface ? 'count' : 'basis';
     // PowerX, Power draw as % of TDP: shade each chip's headroom from its P90 draw to 100 %.

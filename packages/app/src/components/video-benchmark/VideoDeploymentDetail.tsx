@@ -44,6 +44,8 @@ const STRINGS = {
   en: {
     back: 'Back to Overview',
     unofficial: 'Unofficial run',
+    preview: 'InferenceX Official Preview',
+    previewRun: 'None (vendor-run official preview)',
     deployments: 'Deployments',
     clips: 'clips',
     notMeasuredGpus: (count: number) => `${count} GPU · not measured`,
@@ -156,6 +158,8 @@ const STRINGS = {
   zh: {
     back: '返回概览',
     unofficial: '非官方运行',
+    preview: 'InferenceX 官方预览',
+    previewRun: '无（厂商自测的官方预览）',
     deployments: '部署',
     clips: '条视频',
     notMeasuredGpus: (count: number) => `${count} 张 GPU · 未测量`,
@@ -268,7 +272,9 @@ const costFigures = (value: number | null | undefined) =>
   finite(value) ? dollarFigures(value) : '—';
 
 /** Pairs two facts per row on phones; a `wide` fact (long prose) takes the full row there. */
-function Facts({ rows }: { rows: [string, ReactNode, { wide?: boolean }?][] }) {
+type FactRow = [string, ReactNode, { wide?: boolean }?];
+
+function Facts({ rows }: { rows: FactRow[] }) {
   return (
     <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-2 text-sm sm:gap-x-6 lg:grid-cols-4">
       {rows.map(([label, value, options]) => (
@@ -559,6 +565,7 @@ export default function VideoDeploymentDetail({
             description={[
               cell.metadata.date ?? s.notRecorded,
               ...(cell.overlay ? [`${s.unofficial} #${point.runId}`] : []),
+              ...(point.preview ? [s.preview] : []),
             ].join(' · ')}
             actions={<ShareButton />}
           />
@@ -624,7 +631,7 @@ export default function VideoDeploymentDetail({
             ]}
           />
           <div
-            className="grid grid-cols-3 gap-2 border-t border-border/70 pt-4 sm:flex sm:flex-wrap"
+            className="grid grid-cols-3 gap-2 border-t border-border/70 pt-4 empty:hidden sm:flex sm:flex-wrap"
             role="group"
             aria-label={s.actions}
             data-testid="results-detail-actions"
@@ -646,19 +653,22 @@ export default function VideoDeploymentDetail({
                 </a>
               </Button>
             ))}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="min-w-0"
-              data-action="reproduce"
-              onClick={() => {
-                setReproducing(true);
-                track('video_results_detail_action_opened', { action: 'reproduce' });
-              }}
-            >
-              <span className="truncate">{s.actionReproduce}</span>
-            </Button>
+            {/* A preview result has no CI run to reproduce from. */}
+            {!point.preview && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-w-0"
+                data-action="reproduce"
+                onClick={() => {
+                  setReproducing(true);
+                  track('video_results_detail_action_opened', { action: 'reproduce' });
+                }}
+              >
+                <span className="truncate">{s.actionReproduce}</span>
+              </Button>
+            )}
           </div>
           {reproducing && (
             <VideoReproduceSheet
@@ -935,17 +945,19 @@ export default function VideoDeploymentDetail({
                   [s.runtime, code(point.runtime), { wide: true }],
                 ]}
               />
-              <a
-                href="#comparison-clips"
-                className="text-sm underline"
-                onClick={(event) => {
-                  event.preventDefault();
-                  track('video_results_quality_clips_opened', { metric: 'psnr' });
-                  onPsnr();
-                }}
-              >
-                {s.psnr}
-              </a>
+              {!point.preview && (
+                <a
+                  href="#comparison-clips"
+                  className="text-sm underline"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    track('video_results_quality_clips_opened', { metric: 'psnr' });
+                    onPsnr();
+                  }}
+                >
+                  {s.psnr}
+                </a>
+              )}
             </Panel>
           </TabsContent>
           <TabsContent value="sources" className="pt-2">
@@ -955,10 +967,15 @@ export default function VideoDeploymentDetail({
                   [s.model, cell.metadata.model],
                   [s.workload, point.workload, { wide: true }],
                   [s.runtime, code(point.runtime), { wide: true }],
-                  [s.run, code(point.runId)],
-                  [s.artifact, code(String(point.artifactId))],
+                  // A preview result has no CI run, so no artifact or approval receipt either.
+                  [s.run, point.preview ? s.previewRun : code(point.runId)],
+                  ...(point.preview
+                    ? []
+                    : [[s.artifact, code(String(point.artifactId))] satisfies FactRow]),
                   [s.point, code(point.id)],
-                  [s.approval, point.approved ? s.approved : s.unapproved],
+                  ...(point.preview
+                    ? []
+                    : [[s.approval, point.approved ? s.approved : s.unapproved] satisfies FactRow]),
                 ]}
               />
             </Panel>

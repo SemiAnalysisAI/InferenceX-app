@@ -7,4 +7,8 @@ describe('detailLinks', () => {
       'run',
     ]);
   });
+
+  it('links nothing for a preview result, whose numeric run label is no GitHub run', () => {
+    expect(detailLinks({ runId: '123', artifactId: 5, preview: true })).toEqual([]);
+  });
 });

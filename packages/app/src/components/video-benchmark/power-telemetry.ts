@@ -33,7 +33,8 @@ const iso = (unixSeconds: number) => new Date(unixSeconds * 1000).toISOString();
  * A cell's measurement-window power as per-GPU telemetry rows, the shape the PowerX telemetry
  * chart and per-chip table read. Null whenever `powerTrace` yields nothing, so it keeps every
  * validity rule there: invalid power, or a trace without samples in the window, shows nothing.
- * GPUs are numbered in the document's `gpu_uuids` order; an unlisted sampled UUID follows them.
+ * GPUs are numbered in the document's `gpu_uuids` order, sampled or not; an unlisted sampled UUID
+ * follows them.
  */
 export function videoPowerTelemetry(
   bundle: Pick<Bundle, 'documents'>,
@@ -46,9 +47,8 @@ export function videoPowerTelemetry(
 
   const listed = rows(at(cell.power, 'gpu_uuids')).map(text).filter(Boolean);
   const sampled = trace.flatMap((sample) => Object.keys(sample.perGpuWatts));
-  const uuids = [...new Set([...listed, ...[...new Set(sampled)].toSorted()])].filter((uuid) =>
-    sampled.includes(uuid),
-  );
+  // A listed GPU keeps its position even without samples, so later GPUs keep their chip numbers.
+  const uuids = [...new Set([...listed, ...[...new Set(sampled)].toSorted()])];
   const indexOf = new Map(uuids.map((uuid, index) => [uuid, index]));
 
   const data: GpuMetricRow[] = trace.flatMap((sample) => {

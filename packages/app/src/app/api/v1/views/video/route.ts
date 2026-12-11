@@ -93,13 +93,14 @@ type View = (typeof VIEWS)[number];
 
 /**
  * A point's stored artifact, or the live read of an unstored named run, as /vgx reads it; null
- * when neither holds it.
+ * when neither holds it, as for every preview point.
  */
 async function readArtifact(
   request: NextRequest,
-  point: Pick<VideoPoint, 'runId' | 'artifactId'>,
+  point: Pick<VideoPoint, 'runId' | 'artifactId' | 'preview'>,
   unofficialRun: string | null,
 ) {
+  if (point.preview) return null;
   const read = (format: 'published' | 'live') =>
     videoRuns(
       sourceRequest(request, '/api/video-runs', {

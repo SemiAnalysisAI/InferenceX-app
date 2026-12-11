@@ -25,7 +25,7 @@ export const POWER_BASIS_LABELS: Record<PowerBasis, { en: string; zh: string }> 
 };
 
 /**
- * What the PowerX Count control calls the three measured boundaries (GPU only,
+ * What the PowerX Count control calls the three boundaries (GPU only,
  * IT without PUE, facility). The PowerX legend, line labels, tooltips, table and
  * CSV reuse these so one screen names a boundary one way; the rated bounds keep
  * their registry names.
@@ -53,7 +53,7 @@ export const POWER_BASIS_TAG_LABELS: Record<PowerBasisTag, { en: string; zh: str
 
 /** The pill's tooltip: the whole meaning of a tag, in one clause. */
 export const POWER_BASIS_TAG_TITLES: Record<PowerBasisTag, { en: string; zh: string }> = {
-  gpu: { en: 'GPU board power, measured by DCGM', zh: 'GPU 板卡功耗，由 DCGM 实测' },
+  gpu: { en: 'Measured GPU power', zh: 'GPU 实测功耗' },
   it: { en: 'GPU + modeled server, no PUE', zh: 'GPU + 模型估算的服务器功耗，不含 PUE' },
   facility: { en: 'IT × PUE', zh: 'IT × PUE' },
 };

@@ -329,9 +329,10 @@ describe('history projection version', () => {
       // plan and, for Wan2.2, GPU generation; entries do not read quality, so they are unchanged.
       // Re-pinned after powerTrace samples gained their Unix time and per-GPU watts for the
       // telemetry view; entries keep only the sample count, so they are unchanged.
+      // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
       // Re-pinned again when the video model and results modules gained PowerX labels and workload
       // menu copy; entries read neither, so they are unchanged.
-      sources: '8caa396f7d3652ff79e86354c98442f9c03b6520fa96727b481ef6d4a4495fe6',
+      sources: 'f61a477ea9309a6ac2c4fd80056145414eb51c8c626cee9b349f3684e4954380',
     });
   });
 });
