@@ -317,6 +317,14 @@ describe('buildChartData', () => {
           mean_tpot: 0.01,
           mean_e2el: 1,
           mean_intvty: 50,
+          power_valid: 1,
+          power_metric_schema_version: 2,
+          joules_per_total_token: 2,
+          joules_per_output_token: 3,
+          server_gpu_cache_hit_rate: 0.7,
+          total_prompt_tokens: 500_000,
+          total_requests_completed: 1000,
+          mean_input_tokens: 500,
         },
       }),
     ];
@@ -326,6 +334,11 @@ describe('buildChartData', () => {
     expect(total.tpPerGpu.y).toBe(900);
     expect(uncached.tpPerGpu.y).toBeCloseTo(660);
     expect(uncached.inputTputPerGpu?.y).toBeCloseTo(60);
+    // 1800 J per GPU-second over 300 × (1 − 0.7) uncached input + 600 output tokens; the
+    // uncached basis rescales J per total token only.
+    expect(total.measuredJPerActiveToken?.y).toBeCloseTo(1800 / 690, 12);
+    expect(uncached.measuredJPerActiveToken?.y).toBe(total.measuredJPerActiveToken?.y);
+    expect(uncached.measuredJPerTotalToken?.y).toBeCloseTo((2 * 900) / 660, 12);
   });
 
   it('rescales disaggregated overlay input/output rates on the total chip basis', () => {

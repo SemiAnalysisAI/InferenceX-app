@@ -3,6 +3,7 @@ import type { PowerAudit, WorkerPower } from '@semianalysisai/inferencex-db/quer
 
 import type { HardwareEntry } from '@/lib/catalog/constants';
 import type { Model, Scenario } from '@/lib/catalog/data-mappings';
+import type { ActiveTokenEnergy } from '@/lib/power/active-token-energy';
 import type { PowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerEstimate } from '@/lib/power/modeled-system-power';
 import type { MetricKey } from './metric-registry';
@@ -93,6 +94,8 @@ export interface AggDataEntry {
   joules_per_successful_query?: number;
   joules_per_output_token?: number;
   joules_per_total_token?: number;
+  /** AgentX only: window GPU energy per uncached prompt plus output token. */
+  active_token_energy?: ActiveTokenEnergy;
   prefill_avg_power_w?: number;
   decode_avg_power_w?: number;
   joules_per_input_token?: number;
@@ -223,6 +226,7 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   measuredDecodeAvgPower?: { y: number; roof: boolean };
   measuredJPerOutputToken?: { y: number; roof: boolean };
   measuredJPerTotalToken?: { y: number; roof: boolean };
+  measuredJPerActiveToken?: { y: number; roof: boolean };
   measuredJPerInputToken?: { y: number; roof: boolean };
   measuredPrefillJPerInputToken?: { y: number; roof: boolean };
   measuredDecodeJPerOutputToken?: { y: number; roof: boolean };

@@ -34,7 +34,12 @@ import { PowerXSurfaceProvider } from '../ui/powerx-surface-provider';
 import { PowerXChartConfig, PowerXCompareAtPicker, powerXPinFor } from './PowerXChartConfig';
 
 const noop = () => {};
-const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all', roleSplit = true) => {
+const markup = (
+  selection: PowerXSelection,
+  role: 'all' | 'decode' = 'all',
+  roleSplit = true,
+  agentic = false,
+) => {
   const container = document.createElement('div');
   container.innerHTML = renderToStaticMarkup(
     <TooltipProvider>
@@ -44,6 +49,7 @@ const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all', role
         role={role}
         roleSplit={roleSplit}
         onRoleChange={noop}
+        agentic={agentic}
       />
     </TooltipProvider>,
   );
@@ -66,6 +72,41 @@ describe('PowerXChartConfig', () => {
   it('disables the modeled boundaries when energy is per input token', () => {
     const container = markup({ metric: 'y_measuredJPerInputToken', compare: 'none' });
     expect(buttons(container, 'powerx-boundary').map((button) => button.disabled)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it('offers Active tokens on AgentX only, on the GPU boundary only', () => {
+    const total: PowerXSelection = { metric: 'y_measuredJPerTotalToken', compare: 'none' };
+    const perOff = (container: Element) =>
+      buttons(container, 'powerx-energy-per').map((button) => [
+        button.textContent,
+        button.disabled,
+      ]);
+    expect(perOff(markup(total))).toEqual([
+      ['All tokens', false],
+      ['Output', false],
+      ['Input', false],
+      ['Query', false],
+    ]);
+    expect(perOff(markup(total, 'all', true, true))).toEqual([
+      ['All tokens', false],
+      ['Active tokens', false],
+      ['Output', false],
+      ['Input', false],
+      ['Query', false],
+    ]);
+    const active = markup(
+      { metric: 'y_measuredJPerActiveToken', compare: 'none' },
+      'all',
+      true,
+      true,
+    );
+    expect(pressed(active, 'powerx-energy-per')).toEqual(['Active tokens']);
+    expect(buttons(active, 'powerx-boundary').map((button) => button.disabled)).toEqual([
       false,
       true,
       true,

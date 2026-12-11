@@ -99,8 +99,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics).',
-      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。',
+      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). measuredJPerActiveToken returns 400: each AgentX point labels its cached share Measured or Assumed, and a trend value blends points, so read it per point from the inference view.',
+      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。measuredJPerActiveToken 会返回 400：每个 AgentX 数据点都会标明其缓存占比为实测或假设，而趋势值混合了多个数据点，因此请在 inference 视图中按数据点读取。',
     ),
     schema: { type: 'string', default: 'y_tokensPerDollarH' },
     example: 'y_tpPerGpu',
