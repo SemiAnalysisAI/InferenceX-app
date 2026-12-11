@@ -29,10 +29,9 @@ export interface ActiveTokenEnergyInput extends EngineCacheHitState {
 }
 
 /**
- * The engine hit rate is a ratio of counters summed over scraped endpoints. Those
- * sums double count on some deployments, so the rate is used only when the
- * engine's prompt counter matches the client's prompt total and the rate stays
- * within what the trace can reuse: a rate above the theoretical one is a counting artifact.
+ * The engine hit rate sums counters over scraped endpoints, which double count on some
+ * deployments, so it is used only when the engine's prompt counter matches the client's
+ * prompt total and the rate is at most the theoretical one, the most the trace can reuse.
  */
 const PROMPT_COUNTER_TOLERANCE = 0.01;
 
@@ -60,8 +59,7 @@ function measuredCachedShare(input: ActiveTokenEnergyInput, theoretical: number)
 }
 
 /**
- * J per active token for an AgentX point, from the two measured J per token
- * fields that share its window energy E:
+ * J per active token for an AgentX point, from the two J per token fields sharing window energy E:
  * 1 / J_active = (input × (1 − s) + output) / E = (1 − s) / J_total + s / J_output.
  * Fixed-sequence prompts share no prefix, so they get none.
  */
