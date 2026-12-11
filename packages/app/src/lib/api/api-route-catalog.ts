@@ -2148,7 +2148,7 @@ export const apiContractSourceDigests = [
     // tokens (documented on /api/v1/trace-server-metrics). Other engines' series, the response
     // fields and the log-style sanitizing of source ids, endpoint URLs and engine labels are
     // unchanged.
-    sourceSha256: '47b95cebe1ac20adfffa974ad6a2837eb8fa9c7f3272b0d3e2a97ae10c274d42',
+    sourceSha256: '3dfdb054422fc9807ebe04128bf9f3db3889a61e6946a265c1a582d43cabb969',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',

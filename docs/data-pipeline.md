@@ -525,9 +525,13 @@ decode engine reports the transferred prompt again and exposes
 endpoint is its own engine, so these counters are summed across endpoints even
 when their labels and load match, which the mirrored-frontend rule above would
 fuse. This mirrors InferenceX's `backends/tokenspeed.py`, so charts and row
-rates agree. `prefix_host_gain_tokens` is a recovery-probe gain and
-`host_cache_blocks` and `host_cache_entries` are not a used/total token pair,
-so neither is charted.
+rates agree. While `prefix_host_hit_tokens` is absent, a configured Host cache
+(`host_cache_blocks{state="total"}` above zero) takes its hit tokens from the
+sum of the `prefix_host_hit_ratio` histogram, so a Host cache that served no
+hits ingests a CPU rate of 0 and a run without one keeps it empty. TokenSpeed
+exports that histogram with the Host cache off as well. `prefix_host_gain_tokens`
+is a recovery-probe gain and `host_cache_blocks` and `host_cache_entries` are
+not a used/total token pair, so neither is charted.
 
 ### ATOM Server Metrics
 
