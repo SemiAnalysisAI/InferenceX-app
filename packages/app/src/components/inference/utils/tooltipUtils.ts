@@ -434,6 +434,10 @@ const IDLE_POWER_STRINGS = {
   zh: { label: '首个请求前的空闲功耗' },
 } as const;
 
+// `.tooltip-line` is a two-column grid, so a value of several readings needs one wrapper or each
+// reading takes a row of its own and the text between them lands in the label column.
+const stackedValue = (parts: string[]): string => `<span>${parts.join('<br/>')}</span>`;
+
 /** Idle W per GPU from the window before the first request: measured GPU, modeled IT and facility. */
 const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Locale): string => {
   if (
@@ -453,7 +457,7 @@ const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Lo
         ]
       : []),
   ];
-  return `<div data-testid="tooltip-idle-power">${tooltipLine(IDLE_POWER_STRINGS[locale].label, readings.join(' · '))}</div>`;
+  return `<div data-testid="tooltip-idle-power">${tooltipLine(IDLE_POWER_STRINGS[locale].label, stackedValue(readings))}</div>`;
 };
 
 const WORKER_POWER_STRINGS = {

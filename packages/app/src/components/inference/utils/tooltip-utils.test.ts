@@ -78,6 +78,16 @@ function tooltipConfig(overrides: Partial<TooltipConfig> = {}): TooltipConfig {
   };
 }
 
+// `.tooltip-line` is a two-column grid: each direct child, text included, takes a cell.
+function idleGridCells(config: TooltipConfig) {
+  const lines = new DOMParser()
+    .parseFromString(detailsHtml(config), 'text/html')
+    .querySelectorAll('[data-testid="tooltip-idle-power"] .tooltip-line');
+  return [...lines].map(
+    (line) => [...line.childNodes].filter((node) => node.textContent?.trim()).length,
+  );
+}
+
 function latencyCells(config: TooltipConfig) {
   const table = new DOMParser()
     .parseFromString(detailsHtml(config), 'text/html')
@@ -284,8 +294,9 @@ describe('modeled system-power tooltip', () => {
     const data = pt({ idle_avg_power_w: 224, modeledSystemPower: { ...systemPower, idle } });
     const html = detailsText(makeTooltipConfig({ data }));
     expect(html).toMatch(
-      /Idle before the first request:\s*224 W\/GPU\s*GPU · 524 W\/GPU\s*IT · 576 W\/GPU\s*Facility/u,
+      /Idle before the first request:\s*224 W\/GPU\s*GPU\s*524 W\/GPU\s*IT\s*576 W\/GPU\s*Facility/u,
     );
+    expect(idleGridCells(makeTooltipConfig({ data }))).toEqual([2]);
     const zh = detailsText(makeTooltipConfig({ data, locale: 'zh' }));
     expect(zh).toContain('首个请求前的空闲功耗');
     expect(zh).toContain('524 W/GPU');
