@@ -36,7 +36,7 @@ import tarfile
 import tempfile
 
 sys.dont_write_bytecode = True
-REVISION = "6496b4cf24765609a94af2e09b1425bf45fe47c8"
+REVISION = "7e673e3a041d1e0c0abad6d2fc60331ba3ae8b72"
 SOURCE_PATH = "power_model"
 PACKAGE_PATH = "power_model/src/power_model"
 THRESHOLDS_PATH = "inferencex-e2e/infx/results/power/thresholds.json"
@@ -184,11 +184,6 @@ def grid():
         measured, dense = (RACK_SOCKET_WATTS, 98.066) if rack else (CHASSIS_CPU_WATTS, 180.0)
         inputs = (lambda watts: (watts, None)) if rack else (lambda watts: (None, watts))
         for workload, scale_out in itertools.product(WORKLOADS, SCALE_OUT):
-            if rack and workload == "idle":
-                # Grace has no idle profile: one modeled and one measured rejection suffice.
-                for gpu_watts, socket_watts in ((700.0, None), (700.0, 98.066)):
-                    yield system, workload, scale_out, 1, gpu_watts, socket_watts, None, False
-                continue
             for gpu_watts in GPU_WATTS:
                 for watts in measured:
                     if watts not in (None, dense) and gpu_watts not in SPARSE_WATTS:

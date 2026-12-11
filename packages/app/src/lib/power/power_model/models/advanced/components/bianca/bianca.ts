@@ -79,12 +79,13 @@ export abstract class BiancaBoard extends FrozenModel {
   ): PowerComponentBreakdown {
     const per_gpu = validate_watts(gpu_level_power_per_gpu);
     const state = operating_state;
-    const point = this.workload_profile.resolve(state);
-    const memory = new LPDDR5XMemory({
-      bandwidth_gbps: point.memory_bandwidth_gbps,
-    }).estimate_breakdown();
+    let memory: PowerComponentBreakdown;
     let grace: PowerComponentBreakdown[];
     if (cpu_and_dram_measured_power_per_socket === null) {
+      const point = this.workload_profile.resolve(state);
+      memory = new LPDDR5XMemory({
+        bandwidth_gbps: point.memory_bandwidth_gbps,
+      }).estimate_breakdown();
       grace = [
         new GraceCPU({
           power_w: cpu_measured_power_per_socket ?? point.cpu_power_w,
@@ -97,6 +98,10 @@ export abstract class BiancaBoard extends FrozenModel {
         memory,
       ];
     } else {
+      // The measured socket already holds LPDDR5X; the model sizes only its air heat.
+      memory = new LPDDR5XMemory({
+        bandwidth_gbps: this.workload_profile.memory_bandwidth_gbps(state),
+      }).estimate_breakdown();
       const socket_w = validate_watts(cpu_and_dram_measured_power_per_socket);
       grace = [
         new PowerComponentBreakdown({

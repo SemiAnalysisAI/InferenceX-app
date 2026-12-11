@@ -1,7 +1,7 @@
 {
-  "modelRevision": "6496b4cf24765609a94af2e09b1425bf45fe47c8",
-  "sourceTree": "185ccb080c0ae29c763de4c8e73064c9bbe5e101",
-  "sourceUrl": "https://github.com/SemiAnalysisAI/InferenceX/tree/6496b4cf24765609a94af2e09b1425bf45fe47c8/power_model",
+  "modelRevision": "7e673e3a041d1e0c0abad6d2fc60331ba3ae8b72",
+  "sourceTree": "5efd7e9375e977febbb3633a11e57ba931430ba9",
+  "sourceUrl": "https://github.com/SemiAnalysisAI/InferenceX/tree/7e673e3a041d1e0c0abad6d2fc60331ba3ae8b72/power_model",
   "packagePath": "power_model/src/power_model",
   "pythonFiles": [
     "__init__.py",
