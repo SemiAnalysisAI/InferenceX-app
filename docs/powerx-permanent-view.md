@@ -300,7 +300,7 @@ returns the same rows from the same transforms (`videoPowerXView`).
   entries in shared registries: the `video-clip` scenario, the per-clip metrics, the video model
   names and the `i_vx`/`i_vwork`/`i_vpoint`/`i_vat` URL keys, about {{KB}} KB.
 - Every deployment gets IT and facility power from the same server model token rows use
-  (`modelVideoSystemPower` in `modeled-system-power.ts`), fed its measured W per GPU: a
+  (`modelVideoSystemPower` in `video-system-power.ts`, which only `video-powerx.ts` imports), fed its measured W per GPU: a
   deployment smaller than one chassis takes its GPUs' share, as AgentX does, and hardware the
   model does not cover (A100) shows the same unavailable reason. The model has no video
   operating state, so video assumes `fixed-seq-len` with the CPU modeled and scale-out off

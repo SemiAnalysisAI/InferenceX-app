@@ -102,7 +102,7 @@ function matchingWatts(a: number, b: number, gpus: number): boolean {
   return Math.abs(a - b) <= (gpus + 1) * 0.0005 + 1e-6;
 }
 
-function unavailable(reason: SystemPowerUnsupportedReason): SystemPowerEstimate {
+export function unavailable(reason: SystemPowerUnsupportedReason): SystemPowerEstimate {
   return { status: 'unsupported', reason, modelRevision: SYSTEM_POWER_MODEL_REVISION };
 }
 
@@ -125,14 +125,18 @@ function operatingState(row: BenchmarkRow, systems: number): SystemPowerOperatin
   return { workload, scaleOut: row.disagg || systems > 1 || mooncake };
 }
 
-type PowerSystem =
+export type PowerSystem =
   | { unit: 'nvl72-tray'; hardware: RackPowerHardware }
   | { unit: 'chassis'; hardware: SystemPowerHardware };
 
-function powerSystem(hardware: string): PowerSystem | null {
+/** The unit a lowercase hardware key is modeled as, or null when the model does not cover it. */
+export function powerSystem(hardware: string): PowerSystem | null {
   if (isRackPowerHardware(hardware)) return { unit: 'nvl72-tray', hardware };
   return isSystemPowerHardware(hardware) ? { unit: 'chassis', hardware } : null;
 }
+
+export const powerUnitGpuCount = (system: PowerSystem): number =>
+  system.unit === 'nvl72-tray' ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
 
 export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
   if (typeof row.hardware !== 'string') return unavailable('hardware');
@@ -328,45 +332,10 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
 }
 
 /**
- * The model has no video state. Video serving is GPU-bound on one host, so video is modeled
- * in the fixed-sequence state with no scale-out network (an assumption, not a calibration).
+ * IT and facility power for `chassis` measured units of one system in `state`; the unit-level
+ * path the token rows and VideoGenX deployments share.
  */
-export const VIDEO_OPERATING_STATE: SystemPowerOperatingState = {
-  workload: 'fixed-seq-len',
-  scaleOut: false,
-};
-
-/**
- * IT and facility power for one VideoGenX deployment on one host, from its measured W per
- * GPU. History records no CPU telemetry, so the CPUs are modeled; a deployment smaller than
- * the host is its share of the host, as for tokens.
- */
-export function modelVideoSystemPower(
-  hardware: string,
-  gpuCount: number,
-  wattsPerGpu: number,
-): SystemPowerEstimate {
-  const system = powerSystem(hardware.toLowerCase());
-  if (!system) return unavailable('hardware');
-  if (!positive(wattsPerGpu)) return unavailable('telemetry');
-  const unitGpuCount = system.unit === 'nvl72-tray' ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
-  if (!count(gpuCount)) return unavailable('gpu-count');
-  if (gpuCount > unitGpuCount) return unavailable('topology');
-  return estimateUnits(
-    system,
-    [{ measuredGpus: gpuCount, modelInputWatts: wattsPerGpu * unitGpuCount }],
-    VIDEO_OPERATING_STATE,
-    null,
-    {
-      gpuCount,
-      measuredGpuWattsPerGpu: wattsPerGpu,
-      telemetryBasis: 'video-history',
-      topologyBasis: 'single-node',
-    },
-  );
-}
-
-function estimateUnits(
+export function estimateUnits(
   system: PowerSystem,
   chassis: MeasuredChassis[],
   state: SystemPowerOperatingState,
@@ -376,7 +345,7 @@ function estimateUnits(
     'gpuCount' | 'measuredGpuWattsPerGpu' | 'telemetryBasis' | 'topologyBasis'
   >,
 ): SystemPowerEstimate {
-  const unitGpuCount = system.unit === 'nvl72-tray' ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
+  const unitGpuCount = powerUnitGpuCount(system);
   const extrapolated = chassis.some((c) => c.measuredGpus !== unitGpuCount);
   let models: (SystemUnitPower | null)[];
   if (system.unit === 'nvl72-tray') {

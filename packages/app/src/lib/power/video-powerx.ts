@@ -21,7 +21,7 @@ import { Scenario } from '@/lib/catalog/data-mappings';
 import { chartMetric } from '@/lib/charts/chart-utils';
 import type { Locale } from '@/lib/i18n/i18n';
 import { gpusPerGw, SIZING_DEFAULT_HEADROOM, sizedGpusPerGw } from '@/lib/power/gw-sizing';
-import { modelVideoSystemPower } from '@/lib/power/modeled-system-power';
+import { modelVideoSystemPower } from '@/lib/power/video-system-power';
 import { modeledFacilityWattsPerGpu, modeledItWattsPerGpu } from '@/lib/power/power-basis';
 
 import {

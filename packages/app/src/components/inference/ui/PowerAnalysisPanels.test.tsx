@@ -9,7 +9,8 @@ import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-
 import type { BenchmarkRow } from '@/lib/api/api';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
-import { modelSystemPower, modelVideoSystemPower } from '@/lib/power/modeled-system-power';
+import { modelSystemPower } from '@/lib/power/modeled-system-power';
+import { modelVideoSystemPower } from '@/lib/power/video-system-power';
 import { modeledFacilityWattsPerGpu } from '@/lib/power/power-basis';
 import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx';
 import { getDisplayLabel } from '@/lib/shared/utils';
