@@ -828,7 +828,21 @@ describe('GET /api/v1/views/inference', () => {
     // 0.5 J × [1 + (50 / 50) × 150 W / 600 W]
     expect(drawnY(half)).toEqual([0.625]);
 
-    for (const bad of ['5', '50.5', '101']) {
+    // The count is what this view loses against itself at 100%: the optimal view never drew c64.
+    const frontierUrl = viewsUrl('metric=measuredJPerTotalToken&optimal=true&best=false');
+    const frontier = await getResponse(frontierUrl);
+    const frontierHalf = await getResponse(`${frontierUrl}&utilization=50`);
+    expect(drawnY(frontier)).toEqual([0.5]);
+    expect(frontierHalf.hiddenByUtilization).toBe(0);
+
+    // CSV rows below 100% carry the utilization and the count; at 100% the columns are absent.
+    const halfCsv: string = await getResponse(`${url}&utilization=50&format=csv`, 'text');
+    const [csvHeader, csvRow] = halfCsv.trim().split('\r\n');
+    const cell = (name: string) => csvRow.split(',')[csvHeader.split(',').indexOf(name)];
+    expect([cell('utilization'), cell('hiddenByUtilization')]).toEqual(['50', '1']);
+    expect(await getResponse(`${url}&format=csv`, 'text')).not.toContain('hiddenByUtilization');
+
+    for (const bad of ['5', '50.5', '101', '5e1', ' 50', '+50', '0x32']) {
       const response = await GET(request(`${url}&utilization=${bad}`));
       const body = await response.json();
       expect(response.status).toBe(400);
