@@ -640,8 +640,6 @@ export function PowerXChartConfig({
     </Field>
   );
 
-  // Utilization scales whole-deployment energy, so it sits under Advanced beside the role,
-  // only where it changes the chart.
   const utilizationShown =
     utilization !== undefined &&
     role === 'all' &&

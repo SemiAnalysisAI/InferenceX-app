@@ -609,8 +609,7 @@ export function InferenceProvider({
     setUtilization(parseUtilization(getUrlParam('i_putil')) ?? UTILIZATION_DEFAULT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Only PowerX shows the Utilization input, and not under a GPU role, whose per-pool energy
-  // stays as measured; elsewhere energy stays as measured too.
+  // Utilization applies only on PowerX under All GPUs; per-pool role energy stays as measured.
   const utilization =
     powerXSurface && powerRole === 'all' ? storedUtilization : UTILIZATION_DEFAULT;
 
