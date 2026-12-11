@@ -2,6 +2,7 @@ import {
   FW_REGISTRY,
   getModelReleaseDate,
   HW_REGISTRY,
+  INTERCHANGEABLE_RELEASE_MODEL,
   scenarioToIslOsl,
   SPEC_METHOD_KEYS,
 } from '@semianalysisai/inferencex-constants';
@@ -86,6 +87,7 @@ export function buildOptionsPayload() {
     return {
       name: model as string,
       dbKeys: dbModelKeys,
+      interchangeableReleases: dbModelKeys.some((key) => key in INTERCHANGEABLE_RELEASE_MODEL),
       category: getModelCategory(model),
       releaseDate: getModelReleaseDate(model),
       compareSlug: COMPARE_SLUG_BY_DISPLAY.get(model) ?? null,

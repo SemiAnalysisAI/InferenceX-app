@@ -135,6 +135,33 @@ describe('buildInferenceSeries', () => {
     expect(result.series[0].points[0].y).toBe(450.5);
   });
 
+  it('reads only the interchangeable release that ran last on a line, as the chart does', () => {
+    const sweep = (model: string, date: string, tput: number) =>
+      [16, 64].map((conc) =>
+        makeRow({
+          model,
+          conc,
+          date,
+          metrics: metrics({ median_intvty: 80 - conc, tput_per_gpu: tput + conc }),
+        }),
+      );
+    // The older release ran last, so it holds the line.
+    const older = sweep('glm5.2', '2026-03-05', 500);
+    const newer = sweep('glm5.3', '2026-03-01', 300);
+    const elsewhere = makeRow({ model: 'glm5.2', hardware: 'mi300x', framework: 'vllm' });
+
+    const result = buildInferenceSeries([...older, ...newer, elsewhere], BASE_OPTIONS);
+    const ys = (hwKey: string) =>
+      result.series
+        .find((series) => series.hwKey === hwKey)!
+        .points.map((point) => point.y)
+        .toSorted((a, b) => a - b);
+
+    expect(ys('h200_trt')).toEqual([516, 564]);
+    expect(ys('mi300x_vllm')).toEqual([450.5]);
+    expect(result.count).toBe(3);
+  });
+
   it('keeps aggregate and SMG P/D TokenSpeed points in one AgentX series', () => {
     const common: Partial<BenchmarkRow> = {
       hardware: 'gb200',

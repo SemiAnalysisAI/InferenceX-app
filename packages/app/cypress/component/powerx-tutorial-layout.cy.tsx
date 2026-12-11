@@ -149,7 +149,7 @@ describe('PowerX tutorial layout stability', () => {
             {[0.35, 0.6, 0.95].map((draw) => (
               <PowerLadder
                 key={draw}
-                ladder={buildLadder(hardware, HW_REGISTRY[hardware].tdp * draw)!}
+                ladder={buildLadder(hardware, HW_REGISTRY[hardware].tdp! * draw)!}
                 color="#16a34a"
                 locale={locale}
                 compact={compact}

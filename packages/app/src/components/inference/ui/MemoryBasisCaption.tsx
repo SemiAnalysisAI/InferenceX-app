@@ -15,7 +15,6 @@ import { track } from '@/lib/analytics/analytics';
 import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
 const STRINGS = {
   en: {
@@ -39,7 +38,6 @@ export function MemoryBasisCaption({ interactive = true }: { interactive?: boole
   const { selectedScenario } = useInferenceFilters();
   const { selectedYAxisMetric, memoryBasis } = useInferenceDisplay();
   const { setMemoryBasis } = useInferenceActions();
-  const featureGateUnlocked = useFeatureGate();
   const options = useMemo<SegmentedToggleOption<MemoryBasis>[]>(
     () => [
       { value: 'provisioned', label: t.provisioned, testId: 'memory-basis-provisioned' },
@@ -49,7 +47,6 @@ export function MemoryBasisCaption({ interactive = true }: { interactive?: boole
   );
   const metricKey = selectedYAxisMetric.replace(/^y_/u, '');
   if (
-    !featureGateUnlocked ||
     selectedScenario !== Scenario.AgenticTraces ||
     !isMetricKey(metricKey) ||
     metricCostTier(metricKey) !== 'hyperscaler'

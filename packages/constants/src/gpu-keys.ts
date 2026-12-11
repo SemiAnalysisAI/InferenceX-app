@@ -4,7 +4,8 @@ export interface HwEntry {
   label: string;
   badgeLabel?: string;
   sort: number;
-  tdp: number;
+  /** Rated watts per chip; null until a vendor figure is verified. */
+  tdp: number | null;
   /** All-in kW per GPU; null when no modeled value is published. */
   power: number | null;
   /** $/GPU/hr owning at hyperscaler volume; null when unpublished. */
@@ -13,11 +14,16 @@ export interface HwEntry {
   costr: number | null;
 }
 
-/** A registry entry whose all-in power and both cost tiers are published. */
-export type PublishedHwEntry = HwEntry & { power: number; costh: number; costr: number };
+/** A registry entry whose TDP is verified and whose all-in power and both cost tiers are published. */
+export type PublishedHwEntry = HwEntry & {
+  tdp: number;
+  power: number;
+  costh: number;
+  costr: number;
+};
 
 export function isPublishedHwEntry(entry: HwEntry): entry is PublishedHwEntry {
-  return entry.power !== null && entry.costh !== null && entry.costr !== null;
+  return entry.tdp !== null && entry.power !== null && entry.costh !== null && entry.costr !== null;
 }
 
 export const HW_REGISTRY: Record<string, HwEntry> = {
@@ -190,8 +196,8 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     label: 'Trainium3 PDS',
     badgeLabel: 'Trn3',
     sort: 12,
-    // TDP is an unverified placeholder, per adding-entities.md.
-    tdp: 9.99,
+    // No verified TDP yet.
+    tdp: null,
     power: 1.2,
     costh: 1.05,
     costr: 1.05,
