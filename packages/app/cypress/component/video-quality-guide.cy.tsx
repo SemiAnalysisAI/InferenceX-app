@@ -15,7 +15,7 @@ const EVIDENCE: ReferencePsnrEvidence = {
     },
     {
       hardwareKey: 'h100',
-      scores: [12.88, 19.65, 16.8, 16.9, 27.9].map((value, i) => score(PROMPTS[i], value)),
+      scores: [12.88, 19.65, 16.8, 17.05, 27.9].map((value, i) => score(PROMPTS[i], value)),
     },
   ],
 };
@@ -71,7 +71,7 @@ const recordShifts = () =>
   });
 
 describe('VideoGenX quality guide widgets', () => {
-  it('titles the strip with whole dB that contain every plotted score', () => {
+  it('states the finding from the plotted scores in the title and the cut-off tiles', () => {
     cy.mount(
       <div>
         <Widgets locale="en" />
@@ -87,6 +87,21 @@ describe('VideoGenX quality guide widgets', () => {
         'PSNR against the official Diffusers reference, lossless clips only',
         '单是无损视频，与 Diffusers 参考视频比较的 PSNR 就横跨 12–28 dB',
         '与官方 Diffusers 参考视频比较的 PSNR，仅含无损视频',
+      ]);
+      // Each GPU's tile counts its own clips under 17 dB: B200 has three, H100 two.
+      const tiles = [...$widgets].flatMap((widget) =>
+        [...widget.querySelectorAll('[data-slot="stat"]')]
+          .slice(0, 2)
+          .map(
+            (tile) =>
+              `${tile.querySelector('dd')?.textContent} | ${tile.querySelector('dt')?.textContent}`,
+          ),
+      );
+      expect(tiles).to.deep.equal([
+        '3 of 5 | B200 lossless clips a 17 dB cut-off would fail',
+        '2 of 5 | H100 lossless clips a 17 dB cut-off would fail',
+        '3 条（共 5 条） | 若以 17 dB 为分档线，B200 上会被判不合格的无损视频',
+        '2 条（共 5 条） | 若以 17 dB 为分档线，H100 上会被判不合格的无损视频',
       ]);
     });
   });

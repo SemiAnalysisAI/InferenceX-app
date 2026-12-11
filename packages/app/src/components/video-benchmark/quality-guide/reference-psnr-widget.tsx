@@ -25,8 +25,9 @@ const STRINGS = {
     band: (cutoff: number) => `A ${cutoff} dB cut-off would fail these lossless clips`,
     median: (value: string) => `median ${value} dB`,
     axis: 'PSNR against the official Diffusers reference (dB) · right is closer to the reference',
-    below: (hardware: string, cutoff: number) =>
-      `${hardware} clips below ${cutoff} dB, with no lossy optimization`,
+    failing: (count: number, total: number) => `${count} of ${total}`,
+    wouldFail: (hardware: string, cutoff: number) =>
+      `${hardware} lossless clips a ${cutoff} dB cut-off would fail`,
     spread: 'From the lowest to the highest lossless clip',
     source: 'Lossless SGLang, four GPUs, no lossy optimization. Every decoded frame is scored.',
     run: (runId: string) => `Run ${runId}`,
@@ -42,8 +43,9 @@ const STRINGS = {
     band: (cutoff: number) => `以 ${cutoff} dB 为分档线，这些无损视频都会被判不合格`,
     median: (value: string) => `中位数 ${value} dB`,
     axis: '与官方 Diffusers 参考视频比较的 PSNR（dB）· 越靠右越接近参考视频',
-    below: (hardware: string, cutoff: number) =>
-      `${hardware} 上低于 ${cutoff} dB 的视频，均未开启有损优化`,
+    failing: (count: number, total: number) => `${count} 条（共 ${total} 条）`,
+    wouldFail: (hardware: string, cutoff: number) =>
+      `若以 ${cutoff} dB 为分档线，${hardware} 上会被判不合格的无损视频`,
     spread: '无损视频中最低分与最高分的差距',
     source: 'SGLang 无损配置，4 张 GPU，未开启任何有损优化，逐帧比较全部解码画面。',
     run: (runId: string) => `运行 ${runId}`,
@@ -442,8 +444,11 @@ function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware:
             style={hueStyle(hardware, lead.hardwareKey)}
             className={HUE_CLASS}
             valueClassName="text-(--hw)"
-            label={t.below(hardwareLabel(lead.hardwareKey), EXAMPLE_BAND.to)}
-            value={`${lead.scores.filter((score) => score.psnrDb < EXAMPLE_BAND.to).length} / ${lead.scores.length}`}
+            label={t.wouldFail(hardwareLabel(lead.hardwareKey), EXAMPLE_BAND.to)}
+            value={t.failing(
+              lead.scores.filter((score) => score.psnrDb < EXAMPLE_BAND.to).length,
+              lead.scores.length,
+            )}
           />
         ))}
         <Stat
