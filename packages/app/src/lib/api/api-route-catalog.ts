@@ -1497,7 +1497,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/inference-table-data.ts',
-    sourceSha256: '93abda3f5ef3bb381973296c0fe328a43918a87ff44fd5a235939c03d6080aac',
+    sourceSha256: 'b193570cd63e77332b42da8e0932f23784421823df0e559fb15a10a469af685e',
     reviewArea: {
       en: 'All in Measured and IT (no PUE) table eligibility, nullable values and unavailable reasons shared by UI, CSV and public views.',
       zh: '界面、CSV 和公开视图共用的整体实测与 IT（不含 PUE）表格行筛选、可空数值与不可用原因。',

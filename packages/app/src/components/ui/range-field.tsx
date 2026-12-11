@@ -15,6 +15,7 @@ export function RangeField({
   sliderTestId,
   input,
   compact = false,
+  ticks,
   className,
 }: {
   label: string;
@@ -26,6 +27,8 @@ export function RangeField({
   sliderTestId?: string;
   input: Omit<ComponentProps<typeof Input>, 'type'> & { 'data-testid'?: string };
   compact?: boolean;
+  /** Fixed tick labels; otherwise generated from min and max. */
+  ticks?: readonly number[];
   className?: string;
 }) {
   return (
@@ -45,7 +48,7 @@ export function RangeField({
           style={rangeProgressStyle(value, min, max)}
         />
         <div className="pointer-events-none -mt-3.5 md:-mt-2.5">
-          <RangeTicks min={min} max={max} compact={compact} />
+          <RangeTicks min={min} max={max} compact={compact} ticks={ticks} />
         </div>
       </div>
       <Input

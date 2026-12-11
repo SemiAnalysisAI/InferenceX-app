@@ -10,6 +10,7 @@ import {
   SYSTEM_POWER_MODEL_SOURCE_URL,
 } from '@/lib/power/system-power-categories';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import { applyUtilization } from '@/components/inference/utils/utilization';
 import {
   buildPointDetails,
   generateHoverTooltipContent,
@@ -404,6 +405,57 @@ describe('modeled system-power tooltip', () => {
       ['W/GPU', 'Serving', 'Idle'],
       ['GPU measured', '450', '224'],
     ]);
+  });
+
+  it('shows the selected energy at a utilization below 100% beside unscaled power and names it on the headline', () => {
+    const idle = { itWattsPerGpu: 523.6, facilityWattsPerGpu: 575.9, measuredCpuSocketWatts: 94.8 };
+    const point = pt({
+      idle_avg_power_w: 224,
+      avg_power_w: 500,
+      modeledSystemPower: { ...systemPower, idle },
+      joules_per_output_token: 2,
+      joules_per_total_token: 1.2,
+      measuredJPerOutputToken: { y: 2, roof: false },
+      itModeledJPerOutputToken: { y: 3, roof: false },
+      utilityModeledJPerOutputToken: { y: 3.6, roof: false },
+      active_token_energy: {
+        joulesPerToken: 1.5,
+        joulesPerTotalToken: 1.2,
+        cachedShare: 0.5,
+        cachedShareSource: 'measured',
+      },
+    });
+    const metric = 'y_measuredJPerOutputToken';
+    const [scaled] = applyUtilization([point], metric, 50).points;
+    const config = makeTooltipConfig({
+      data: scaled,
+      selectedYAxisMetric: metric,
+      yLabel: 'J per output token',
+    });
+    // GPU factor 1 + 224 / 500 = 1.448; IT and facility factor 1 + 523.6 / 750 ≈ 1.698.
+    expect(idleCells(config)).toEqual([
+      ['W/GPU', 'Serving', 'Idle', 'Energy at 50%'],
+      ['GPU measured', '500', '224', '2.9'],
+      ['IT modeled', '750', '524', '5.09'],
+      ['Facility modeled', '900', '576', '6.11'],
+    ]);
+    const text = detailsText(config);
+    expect(text).toContain('J per output token at an assumed 50% utilization');
+    // The Measured line keeps the measured J per active token and J per total token.
+    expect(text).toContain('1.5 J/active token');
+    expect(text).toContain('1.2 J/total token');
+    const zh = makeTooltipConfig({ ...config, locale: 'zh', yLabel: '每输出 token 能耗' });
+    expect(idleCells(zh)[0]).toEqual(['W/GPU', '负载', '空闲', '50% 时能耗']);
+    expect(detailsText(zh)).toContain('每输出 token 能耗（假设服务时长占比 50%）');
+
+    // A point outside the power model draws its table from the GPU alone.
+    const [gpuOnly] = applyUtilization(
+      [{ ...point, modeledSystemPower: undefined }],
+      metric,
+      25,
+    ).points;
+    const gpuConfig = makeTooltipConfig({ data: gpuOnly, selectedYAxisMetric: metric });
+    expect(idleCells(gpuConfig).map((row) => row[3])).toEqual(['Energy at 25%', '4.69']);
   });
 
   it('explains unsupported hardware on the measured baseline without substituting zero', () => {

@@ -1,6 +1,7 @@
 import type { InferenceData, PointUtilization } from '../types';
 import { getMeasuredMetricConfig } from '../measured-metric-config';
 import { METRIC_CONFIG_KEYS } from '../metric-registry';
+import type { Locale } from '@/lib/i18n/i18n';
 import { isPositive, modeledItWattsPerGpu, type PowerBasis } from '@/lib/power/power-basis';
 
 /**
@@ -16,6 +17,12 @@ export function parseUtilization(raw: string | null | undefined): number | null 
   const value = Number(raw);
   return value >= UTILIZATION_MIN && value <= UTILIZATION_DEFAULT ? value : null;
 }
+
+/** What a chart title or a scaled value appends below 100%: the value rests on an Assumed utilization. */
+export const UTILIZATION_QUALIFIER: Record<Locale, (pct: number) => string> = {
+  en: (pct) => ` at an assumed ${pct}% utilization`,
+  zh: (pct) => `（假设服务时长占比 ${pct}%）`,
+};
 
 /** `idleRatio` is idle ÷ serving watts at one boundary. */
 export function utilizationMultiplier(utilizationPct: number, idleRatio: number): number {
@@ -81,7 +88,11 @@ export function applyUtilization(
       gpu: ratios.gpu === null ? null : utilizationMultiplier(utilizationPct, ratios.gpu),
       it: ratios.it === null ? null : utilizationMultiplier(utilizationPct, ratios.it),
     };
-    const next: InferenceData = { ...point, utilization: { pct: utilizationPct, multipliers } };
+    const removed: string[] = [];
+    const next: InferenceData = {
+      ...point,
+      utilization: { pct: utilizationPct, multipliers, removed },
+    };
     const fields = next as unknown as Record<string, { y: number } | undefined>;
     for (const [field, boundary] of UTILIZATION_FIELDS) {
       const value = fields[field];
@@ -89,6 +100,7 @@ export function applyUtilization(
       const multiplier = multipliers[boundary];
       if (multiplier === null) {
         delete fields[field];
+        removed.push(field);
         if (field === selected) hidden++;
       } else fields[field] = { ...value, y: value.y * multiplier };
     }

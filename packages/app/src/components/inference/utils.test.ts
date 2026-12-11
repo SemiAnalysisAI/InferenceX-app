@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'bun:test';
 
-import type { ChartDefinition, InferenceData } from '@/components/inference/types';
+import type { ChartDefinition, HardwareConfig, InferenceData } from '@/components/inference/types';
 import {
   filterDataByCostLimit,
   partitionChartDataByLimits,
+  overlayChartData,
   processOverlayChartData,
   processOverlayChartDataWithClipping,
 } from '@/components/inference/utils';
@@ -622,5 +623,22 @@ describe('TPUv7 overlay TCO basis', () => {
       processOverlayChartData([tpu], 'interactivity', 'y_costh', null, { tcoBasis: 'external' })[0]
         .y,
     ).toBe(1.21);
+  });
+});
+
+describe('unofficial overlays below 100% utilization', () => {
+  it('keeps an overlay whose every point lacks an idle window, so the note counts them', () => {
+    const rows = [8, 16].map((conc) =>
+      pt({ conc, avg_power_w: 600, measuredJPerOutputToken: { y: 2, roof: false } }),
+    );
+    const hw = { [String(rows[0].hwKey)]: {} } as unknown as HardwareConfig;
+    const metric = 'y_measuredJPerOutputToken';
+    const overlay = overlayChartData(rows, hw, 'interactivity', metric, null, { utilization: 50 });
+    expect(overlay?.data).toEqual([]);
+    const baseline = overlay?.utilizationBaseline;
+    expect(baseline?.hidden.map((point) => point.conc)).toEqual([8, 16]);
+    // Views find a hidden point among the 100% points by identity.
+    expect(baseline?.hidden[1]).toBe(baseline?.data[1]);
+    expect(Object.keys(overlay?.hardwareConfig ?? {})).toEqual(Object.keys(hw));
   });
 });
