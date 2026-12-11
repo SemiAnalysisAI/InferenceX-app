@@ -19,7 +19,7 @@ import type { ExclusionConflictPolicy, ExclusionSpec } from '../benchmarks/exclu
 import {
   modelLabel as videoModelLabel,
   modelLogo as videoModelLogo,
-} from '@/components/video-benchmark/models';
+} from '../../components/video-benchmark/models';
 
 export enum Model {
   Llama3_3_70B = 'Llama-3.3-70B-Instruct-FP8',
