@@ -223,6 +223,13 @@ describe('resultsMetricLabel', () => {
     expect(resultsUnplotted(cells([a100, mid], perHour), perHour)).toEqual([]);
     const hidden = { ...rented, hidden: ['a100'] };
     expect(resultsUnplotted(cells([a100, mid], hidden), hidden)).toEqual([]);
+    // A priced or metered GPU left off for another reason (no throughput) is not filed under either.
+    const stalled = deployment('stalled', 1, 60, 200, 100, { valid: 0, wallSeconds: null });
+    const stalledCells = cells([stalled], rented);
+    expect(stalledCells.map((cell) => cell.cost.participating)).toEqual([null]);
+    expect(resultsUnplotted(stalledCells, rented)).toEqual([]);
+    const electric = withState({ costTier: 'e', yMetric: 'videoSecondsPerDollar' });
+    expect(resultsUnplotted(cells([stalled], electric), electric)).toEqual([]);
     // Electricity and energy both need a power measurement; only the unmetered cell drops.
     const unmetered = deployment('unmetered', 1, 60, 200, 100, { energyKj: null });
     for (const change of [
