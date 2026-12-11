@@ -526,6 +526,36 @@ describe('buildInferenceSeries', () => {
     });
     expect(result.queryEnergyOmitted).toBe(1);
 
+    // optimal=true, the dashboard default: Mean returns only its frontier, so a mean-only
+    // point behind the split one is not omitted, and one ahead of it is.
+    const at = (conc: number, median_intvty: number, joules: number, withSplit: boolean) =>
+      makeRow({
+        conc,
+        ...(withSplit ? { active_token_weight_source: 'per_request' } : {}),
+        metrics: metrics({
+          ...power,
+          median_intvty,
+          joules_per_successful_query: joules,
+          ...(withSplit
+            ? {
+                active_token_joules_per_query_p50: joules / 2,
+                active_token_joules_per_query_p90: joules * 2,
+                active_token_request_count: 40,
+              }
+            : {}),
+        }),
+      });
+    const lead = at(16, 15, 3600, true);
+    const behind = at(8, 10, 7200, false);
+    const ahead = at(4, 20, 10800, false);
+    const optimal = {
+      ...BASE_OPTIONS,
+      metricConfigKey: 'y_measuredP90WhPerSuccessfulQuery',
+      optimal: true,
+    } as const;
+    expect(buildInferenceSeries([lead, behind, ahead], optimal).queryEnergyOmitted).toBe(1);
+    expect(buildInferenceSeries([lead, behind], optimal)).not.toHaveProperty('queryEnergyOmitted');
+
     // The mean does not depend on the split, so its points carry neither field.
     const mean = buildInferenceSeries([split], {
       ...BASE_OPTIONS,

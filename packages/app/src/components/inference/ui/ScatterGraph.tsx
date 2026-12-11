@@ -139,6 +139,8 @@ import {
 import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
+  groupPointsByDate,
+  seriesRooflines,
   upperPowerEnvelope,
   isPowerCurveMetric,
   isPowerGaugeSeries,
@@ -295,19 +297,6 @@ const formatChangelogDescription = (desc: string | string[]): React.JSX.Element 
 const CHART_MARGIN = { top: 24, right: 10, bottom: 60, left: 72 };
 const Y_AXIS_LABEL_GUTTER = 32;
 const Y_AXIS_MARGIN_STEP = 12;
-
-function groupPointsByDate(points: InferenceData[]): Map<string, InferenceData[]> {
-  const byDate = new Map<string, InferenceData[]>();
-  for (const p of points) {
-    let bucket = byDate.get(p.date);
-    if (!bucket) {
-      bucket = [];
-      byDate.set(p.date, bucket);
-    }
-    bucket.push(p);
-  }
-  return byDate;
-}
 
 const optimalPointKey = (d: InferenceData): string =>
   `${d.hwKey}_${d.precision}_${d.date}-${d.x}-${d.y}`;
@@ -953,22 +942,16 @@ const ScatterGraph = React.memo(
       [data],
     );
 
-    const rooflines = useMemo(() => {
-      const result: Record<string, InferenceData[]> = {};
-      const rooflineKey = `${selectedYAxisMetric}_roofline` as keyof ChartDefinition;
-      const dir = chartDefinition[rooflineKey] as ParetoDirection | undefined;
-      for (const hwKey of Object.keys(groupedData)) {
-        const combined: InferenceData[] = [];
-        for (const datePoints of groupPointsByDate(groupedData[hwKey]).values()) {
-          const front = chartFrontier(datePoints, dir);
-          if (front.length === 0) continue;
-          combined.push(...front);
-        }
-        combined.sort((a, b) => a.x - b.x);
-        result[hwKey] = combined;
-      }
-      return result;
-    }, [groupedData, selectedYAxisMetric, chartDefinition]);
+    const rooflines = useMemo(
+      () =>
+        seriesRooflines(
+          groupedData,
+          chartDefinition[`${selectedYAxisMetric}_roofline` as keyof ChartDefinition] as
+            | ParetoDirection
+            | undefined,
+        ),
+      [groupedData, selectedYAxisMetric, chartDefinition],
+    );
 
     // Series the GPU role leaves out are never drawn: no curve, point or label, not even a
     // transparent one. The rows stay in `pointsData` for the legend's points table.

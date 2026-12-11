@@ -650,7 +650,7 @@ const responseSchema = objectSchema(
     queryEnergyOmitted: {
       ...integerSchema,
       description:
-        'Median or P90 per query only: points the mean series would draw in the selected scope that have no per-request split, so they are left out of the series rather than drawn at the mean. Absent when 0.',
+        'Median or P90 per query only: points the mean per query returns with the same parameters, after optimal, best and the chart limits, that have no per-request split, so the median or P90 series leaves them out. Absent when 0.',
     },
     count: integerSchema,
     serviceSources: arraySchema(sourceSchema),

@@ -334,8 +334,17 @@ export interface RenderableGraph {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
-  /** Median or P90 energy per query: points per precision with the mean but no request split. */
-  queryEnergyOmittedByPrecision?: Readonly<Record<string, number>>;
+  /** Median or P90 energy per query: what Mean shows that has no request split. */
+  queryEnergyOmitted?: QueryEnergyOmitted;
+}
+/** The rows the mean per query shows that a median or P90 cannot draw: no request split. */
+export interface QueryEnergyOmitted {
+  /** Mean's plotted points. */
+  readonly drawn: readonly InferenceData[];
+  /** Those of `drawn` on Mean's per-series frontier, the ones Optimal Only keeps. */
+  readonly optimal: readonly InferenceData[];
+  /** Mean's table rows: plotted and clipped. */
+  readonly listed: readonly InferenceData[];
 }
 export interface OverlayData {
   data: InferenceData[];

@@ -116,8 +116,9 @@ boundaries.
   positive median, a P90 at or above it, a whole request count and a known source.
 - GPU median and P90 are labelled Inference; IT and Facility scale them by the same modeled
   over measured power ratio as the mean and are Modelled with an Assumed PUE.
-- A point with the mean but no split is left out of Median and P90, and the note under the
-  control counts the points left out on the chart and precisions shown.
+- A point with the mean but no split is left out of Median and P90. The note under the control
+  counts the rows Mean would show in the same view (the chart with or without Optimal Only, or
+  the table, under the same legend, precisions and filters) that have no split.
 - The hover card names the split and its request count when Median or P90 is plotted; the
   pinned card lists them on every point that has a split. The table and the chart CSV add the
   split and the request count beside a median or P90. The views API returns `queryWeightSource`

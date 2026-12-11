@@ -20,6 +20,7 @@ import chartDefinitions, {
 import { metricRowLabel } from '@/components/inference/axis-metric-explanations';
 import {
   getMeasuredMetricConfig,
+  queryMeanMetric,
   shownQueryEnergyOmitted,
 } from '@/components/inference/measured-metric-config';
 import {
@@ -395,6 +396,7 @@ export default function ChartDisplay({
     tokenBasis,
     memoryBasis,
     highContrast,
+    hideNonOptimal,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
   const highContrastKeys = useMemo(
@@ -968,6 +970,41 @@ export default function ChartDisplay({
     const filtered = effectiveGraphs.filter((g) => g.chartDefinition.chartType === wantedType);
     return filtered.length > 0 ? filtered : effectiveGraphs;
   }, [effectiveGraphs, selectedXAxisMode]);
+
+  // The PowerX note counts what Mean would show in the same view that the median or P90 cannot.
+  const queryEnergyOmitted = useMemo(() => {
+    const meanMetric = queryMeanMetric(selectedYAxisMetric);
+    if (!meanMetric) return 0;
+    const dateComparison =
+      selectedGPUs.length > 0 &&
+      Boolean(
+        (selectedDateRange.startDate && selectedDateRange.endDate) || selectedDates.length > 0,
+      );
+    const graph = visibleGraphs[0];
+    return shownQueryEnergyOmitted(
+      graph && 'queryEnergyOmitted' in graph ? graph.queryEnergyOmitted : undefined,
+      { table: (viewModes[0] ?? 'chart') === 'table', optimalOnly: hideNonOptimal },
+      (rows) => {
+        const shown = (dateComparison ? visibleDateComparisonRows : visibleComparisonRows)(
+          rows,
+          null,
+        ).officialRows;
+        return powerXSurface ? powerRoleTableRows(shown, powerRole, meanMetric) : shown;
+      },
+    );
+  }, [
+    selectedYAxisMetric,
+    selectedGPUs,
+    selectedDateRange,
+    selectedDates,
+    visibleGraphs,
+    viewModes,
+    hideNonOptimal,
+    visibleComparisonRows,
+    visibleDateComparisonRows,
+    powerXSurface,
+    powerRole,
+  ]);
 
   const isAgenticScenario = scenarioKind(selectedScenario) === 'agentic';
   const residentPointIds = useMemo(() => {
@@ -1889,11 +1926,7 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
-                              queryEnergyOmitted={shownQueryEnergyOmitted(
-                                graphs,
-                                selectedXAxisMode === 'interactivity' ? 'interactivity' : 'e2e',
-                                selectedPrecisions,
-                              )}
+                              queryEnergyOmitted={queryEnergyOmitted}
                               slots={slots}
                               breakdown={{
                                 view: powerXBreakdownView,
