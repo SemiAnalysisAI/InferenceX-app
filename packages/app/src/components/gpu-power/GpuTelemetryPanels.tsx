@@ -96,6 +96,8 @@ export function collectorLabel(series: Pick<TelemetrySeries, 'vendor' | 'sidecar
 function collectorDisplayName(producer: string): string {
   if (/dcgm/iu.test(producer)) return 'NVIDIA DCGM';
   if (/amd-smi|amdsmi|rocm-smi/iu.test(producer)) return 'AMD SMI';
+  if (/amd_device_metrics_exporter|amd-device-metrics-exporter/iu.test(producer))
+    return 'AMD Device Metrics Exporter';
   if (/nvidia-smi|nvml/iu.test(producer)) return 'nvidia-smi';
   return producer;
 }

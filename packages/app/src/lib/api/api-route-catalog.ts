@@ -1681,7 +1681,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/power-telemetry.ts',
-    sourceSha256: 'a68f4d6b18f1aa4097b0601fa3c083c124827afdedcec05dc96ac04226525c26',
+    sourceSha256: 'ac6d45de5fcd76ad9e0c389c07e074f99c0fc0e98aabb02e96964ce878313678',
     reviewArea: {
       en: 'Per-GPU video power telemetry and per-chip statistics over the measurement window; invalid power and total-only traces return none.',
       zh: '测量窗口内的视频单 GPU 功率遥测与单芯片统计；功率无效或只记录总功率时不返回数据。',

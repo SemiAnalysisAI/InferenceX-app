@@ -4,7 +4,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { computeGpuStats } from '@/components/gpu-power/types';
 
-import { at, loadBundle, number, rows, type Json } from './bundle';
+import { at, loadBundle, number, rows, text, type Json } from './bundle';
 import { videoPowerSeries, videoPowerTelemetry } from './power-telemetry';
 import { servingCells } from './serving';
 
@@ -66,6 +66,21 @@ describe('videoPowerTelemetry', () => {
     record(cell.power).gpu_uuids = uuids.toReversed();
     const telemetry = videoPowerTelemetry(bundle, cell)!;
     expect(telemetry.chips.map((chip) => chip.uuid)).toEqual(uuids.toReversed());
+  });
+
+  it('names the collector from the sensor scope, not the harness source', async () => {
+    const { bundle, cell } = await firstCell();
+    const scope = (value: string) => ({
+      ...cell,
+      power: { ...record(cell.power), source: 'srt-slurm', semantics: { scope: value } },
+    });
+    expect(
+      videoPowerTelemetry(bundle, scope('gpu_device_board_as_reported_by_dcgm'))!.sidecars,
+    ).toEqual({ context: { producer: 'gpu_device_board_as_reported_by_dcgm' } });
+    expect(
+      videoPowerTelemetry(bundle, { ...cell, power: { ...record(cell.power), semantics: {} } })!
+        .sidecars,
+    ).toEqual({ context: { producer: text(at(cell.power, 'source')) } });
   });
 
   it('drops samples the producer marked invalid', async () => {

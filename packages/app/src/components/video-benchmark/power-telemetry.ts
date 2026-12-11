@@ -70,13 +70,14 @@ export function videoPowerTelemetry(
     maxSampleGapS: number(at(perGpu.get(uuid) ?? null, 'max_sample_gap_s')),
   }));
 
-  const source = text(at(cell.power, 'source'));
+  // `source` names the harness (`srt-slurm`); the semantics scope names the sensor's collector,
+  // e.g. `gpu_device_board_as_reported_by_dcgm`. `collectorLabel` reads it as an AgentX producer.
+  const producer = text(at(cell.power, 'semantics', 'scope')) || text(at(cell.power, 'source'));
   return {
     id: cell.id,
     artifactName: `video_power_${cell.id}`,
-    vendor: source || 'unknown',
-    // `collectorLabel` names the collector from the producer, as for AgentX series.
-    sidecars: source ? { context: { producer: source } } : {},
+    vendor: producer || 'unknown',
+    sidecars: producer ? { context: { producer } } : {},
     sampleIntervalS:
       trace.length > 1
         ? estimateSampleIntervalMs(
