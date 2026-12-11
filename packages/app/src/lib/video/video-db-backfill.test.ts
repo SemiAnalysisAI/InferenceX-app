@@ -76,6 +76,13 @@ const SUMS = 'e'.repeat(64);
 const SELECTION_ID = '71';
 const SELECTED_AT = '2026-11-01T00:02:30.000Z';
 const SPACED_QUALITY = '{"version": 1, "pairs": []}';
+/** Gives the result a workload plan that a quality family scores, so its attachment has a path. */
+function planned(saved: StoredArtifact, planId: string) {
+  const document = new Map(saved.sources[0].documents).get('manifest.json') as {
+    workload_plan: object;
+  };
+  Object.assign(document.workload_plan, { plan_id: planId });
+}
 const digest = (artifactId: number) => String(artifactId).padEnd(64, '0');
 const selectionOf = (sha256sumsSha256: string, ...selected: StoredArtifact[]) => ({
   selectedAt: SELECTED_AT,
@@ -117,10 +124,14 @@ function publish() {
   const [v1, v2, live, unapproved] = [101, 102, 103, 104].map((id) =>
     servingArtifact(id, id + 900),
   );
+  planned(v1, 'h3-shared-release-v2');
+  planned(live, 'h3-native-engine-release-v2');
   for (const saved of [v1, v2, live, unapproved])
     save(indexPath(saved.runId, saved.artifact), JSON.stringify(saved));
   approveVersion1(v1, [observation(v1)]);
-  save(qualityPath(v1.runId, v1.artifact), SPACED_QUALITY);
+  // Only the attachment of the result's own family is copied, not an older h3-quality record.
+  save(qualityPath(v1.runId, v1.artifact, 'h3-quality'), '{"version": 1, "pairs": [], "old": 1}');
+  save(qualityPath(v1.runId, v1.artifact, 'h3-v2-release-v2-quality'), SPACED_QUALITY);
   [v2, live].forEach(approveVersion2);
   mocked(mergeSelection).mockImplementation((_merge, selection, runId) =>
     Promise.resolve(
@@ -331,7 +342,7 @@ describe('VideoGenX backfill', () => {
 
   it('leaves a row the ingest stores during the backfill as the ingest wrote it', async () => {
     const { live } = publish();
-    save(qualityPath(live.runId, live.artifact), SPACED_QUALITY);
+    save(qualityPath(live.runId, live.artifact, 'h3-quality'), SPACED_QUALITY);
     const listBlobs = mocked(list).getMockImplementation()!;
     mocked(list).mockImplementationOnce(async (options) => {
       await insertVideoPublication(sql, [ingested(live)]);

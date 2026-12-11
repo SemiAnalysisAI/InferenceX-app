@@ -15,6 +15,7 @@ import type { CIArtifact } from '@/components/video-benchmark/archive';
 import type { VideoHistoryEntry } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
+import { qualityFamily } from '@/components/video-benchmark/quality-family';
 import { latestResultCells } from '@/components/video-benchmark/results';
 import { indexColumns, indexMediaUrls } from './video-db-ingest';
 import {
@@ -65,10 +66,13 @@ async function approvedEntries(runId?: string): Promise<BlobEntry[]> {
 }
 
 async function blobDocuments({ id, runId, artifact }: BlobEntry): Promise<Documents> {
-  const [index, approval, quality] = await Promise.all(
-    [indexPath, approvalPath, qualityPath].map((path) => storedText(path(runId, artifact))),
+  const [index, approval] = await Promise.all(
+    [indexPath, approvalPath].map((path) => storedText(path(runId, artifact))),
   );
   if (index === null || approval === null) throw new Error(`${id}: Blob lost its index or receipt`);
+  // Quality is stored under the family that scores the result's workload; other plans have none.
+  const family = qualityFamily(JSON.parse(index));
+  const quality = family && (await storedText(qualityPath(runId, artifact, family)));
   return { index, approval, quality };
 }
 
