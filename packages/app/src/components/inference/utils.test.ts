@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 
-import type { ChartDefinition, InferenceData } from '@/components/inference/types';
+import type { ChartDefinition, HardwareConfig, InferenceData } from '@/components/inference/types';
 import {
   filterDataByCostLimit,
   partitionChartDataByLimits,
@@ -631,10 +631,11 @@ describe('unofficial overlays below 100% utilization', () => {
     const rows = [8, 16].map((conc) =>
       pt({ conc, avg_power_w: 600, measuredJPerOutputToken: { y: 2, roof: false } }),
     );
-    const overlay = overlayChartData(rows, {}, 'interactivity', 'y_measuredJPerOutputToken', null, {
-      utilization: 50,
-    });
+    const hw = { [String(rows[0].hwKey)]: {} } as unknown as HardwareConfig;
+    const metric = 'y_measuredJPerOutputToken';
+    const overlay = overlayChartData(rows, hw, 'interactivity', metric, null, { utilization: 50 });
     expect(overlay?.data).toEqual([]);
     expect(overlay?.utilizationBaseline?.hidden.map((point) => point.conc)).toEqual([8, 16]);
+    expect(Object.keys(overlay?.hardwareConfig ?? {})).toEqual(Object.keys(hw));
   });
 });

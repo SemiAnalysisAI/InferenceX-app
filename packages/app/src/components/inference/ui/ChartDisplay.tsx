@@ -952,14 +952,9 @@ export default function ChartDisplay({
 
   const effectiveGraphs = useMemo<RenderableGraph[]>(() => {
     if (graphs.length > 0) return graphs;
-    const hasOverlay =
-      (overlayDataByChartType.e2e?.tableData?.length ?? 0) > 0 ||
-      (overlayDataByChartType.interactivity?.tableData?.length ?? 0) > 0 ||
-      (overlayDataByChartType.e2e?.data.length ?? 0) > 0 ||
-      (overlayDataByChartType.e2e?.clippedData?.length ?? 0) > 0 ||
-      (overlayDataByChartType.interactivity?.data.length ?? 0) > 0 ||
-      (overlayDataByChartType.interactivity?.clippedData?.length ?? 0) > 0;
-    if (!hasOverlay) return graphs;
+    // `overlayChartData` is null unless it has points to draw, list or count as hidden by
+    // utilization, so an overlay that utilization empties still gets a chart for its note.
+    if (!overlayDataByChartType.e2e && !overlayDataByChartType.interactivity) return graphs;
     return (chartDefinitions as ChartDefinition[]).map((chartDefinition) => ({
       model: selectedModel,
       sequence: selectedScenario,

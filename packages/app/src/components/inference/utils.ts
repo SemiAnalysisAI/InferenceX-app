@@ -313,9 +313,11 @@ export function overlayChartData(
     return null;
   }
 
+  // Utilization hides points, not hardware: a series it empties keeps its entry.
   const keys = new Set([
     ...(chart.tableData ?? chart.data).map((point) => String(point.hwKey)),
     ...chart.clippedData.map(({ point }) => String(point.hwKey)),
+    ...(chart.utilizationBaseline?.hidden ?? []).map((point) => String(point.hwKey)),
   ]);
   return {
     ...chart,
