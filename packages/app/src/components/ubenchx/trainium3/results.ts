@@ -4,6 +4,7 @@ import { PSUM_SBUF_BANDWIDTH_RESULT } from './psum-sbuf-bandwidth/result';
 import { SYSTOLIC_ARRAY_RESULT } from './systolic-array/result';
 import { MATMUL_PERFORMANCE_RESULT } from './matmul-performance/result';
 import { POWER_THROTTLING_FULL_RESULT } from './power-throttling/timelines';
+import { TRANSCENDENTAL_FUNCTIONS_RESULT } from './transcendental-functions/result';
 import { INTRA_CHIP_COLLECTIVES_RESULT } from './intra-chip-collectives/result';
 import type { Trainium3TestSlug } from './tests';
 
@@ -17,5 +18,6 @@ export const TRAINIUM3_RESULTS: Record<Trainium3TestSlug, Trainium3Result> = {
   'systolic-array': SYSTOLIC_ARRAY_RESULT,
   'matmul-performance': MATMUL_PERFORMANCE_RESULT,
   'power-throttling': POWER_THROTTLING_FULL_RESULT,
+  'transcendental-functions': TRANSCENDENTAL_FUNCTIONS_RESULT,
   'intra-chip-collectives': INTRA_CHIP_COLLECTIVES_RESULT,
 };
