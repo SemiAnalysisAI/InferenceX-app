@@ -4,10 +4,12 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   CHART_SERIES_VERSION,
+  computeChartData,
   computeChartDataFromMetricPhases,
   computeChartSeries,
   type MetricsMap,
 } from './compute-chart-series.js';
+import { cacheHitRatesFromPromptTokenTotals } from './trace-replay-ingest.js';
 
 function makeBlob(opts?: {
   prefixHits?: number;
@@ -1320,5 +1322,210 @@ describe('TRT-LLM disaggregated prompt-token totals', () => {
     );
     expect(promptTokenTotals.prompt).toBe(2000);
     expect(promptTokenTotals.prefixCacheHits).toBe(1970);
+  });
+});
+
+const tokenSpeedCounter = (endpoint_url: string, tokens: number[]) => ({
+  endpoint_url,
+  labels: { app_key: '', dp_rank: '0', model_name: 'zai-org/GLM-5.3-Flash' },
+  timeslices: tokens.map((count, second) => ({
+    start_ns: second * 1e9,
+    end_ns: (second + 1) * 1e9,
+    total: count,
+    rate: count,
+  })),
+});
+
+const unlabelledCounter = (tokens: number[]) => ({
+  series: [{ timeslices: tokenSpeedCounter('', tokens).timeslices }],
+});
+
+describe('TokenSpeed prompt and prefix-cache counters', () => {
+  const engineUrl = 'http://engine:6800/metrics';
+
+  // Two 1 s scrapes admit 1000 then 500 prompt tokens. The first request only ends in the
+  // second scrape, so the ended-request counter lags the admission counters.
+  const tokenSpeedMetrics = (suffix: '' | '_total' = ''): MetricsMap => ({
+    [`tokenspeed:prefix_prompt_tokens${suffix}`]: {
+      series: [tokenSpeedCounter(engineUrl, [1000, 500])],
+    },
+    [`tokenspeed:prefix_device_hit_tokens${suffix}`]: {
+      series: [tokenSpeedCounter(engineUrl, [900, 300])],
+    },
+    [`tokenspeed:prompt_tokens${suffix}`]: { series: [tokenSpeedCounter(engineUrl, [0, 1000])] },
+    [`tokenspeed:generation_tokens${suffix}`]: { series: [tokenSpeedCounter(engineUrl, [40, 60])] },
+    // A recovery-probe gain, not admitted hits.
+    [`tokenspeed:prefix_host_gain_tokens${suffix}`]: {
+      series: [tokenSpeedCounter(engineUrl, [64, 0])],
+    },
+  });
+
+  it.each(['', '_total'] as const)(
+    'charts counters exported with a "%s" suffix against admitted prompt tokens',
+    async (suffix) => {
+      const blob = gzipSync(Buffer.from(JSON.stringify({ metrics: tokenSpeedMetrics(suffix) })));
+      const data = await computeChartData(blob, { framework: 'tokenspeed' });
+      const { series, promptTokenTotals } = data!;
+
+      expect(series.prefixCacheHitRate).toEqual([
+        { t: 0, value: 0.9 },
+        { t: 1, value: 0.6 },
+      ]);
+      expect(series.prefixCacheHitsTps).toEqual([
+        { t: 0, value: 900 },
+        { t: 1, value: 300 },
+      ]);
+      expect(series.prefillTps).toEqual([
+        { t: 0, value: 0 },
+        { t: 1, value: 1000 },
+      ]);
+      expect(series.decodeTps).toEqual([
+        { t: 0, value: 40 },
+        { t: 1, value: 60 },
+      ]);
+      expect(series.promptTokensBySource).toEqual({
+        'cache hit (HBM)': [
+          { t: 0, value: 900 },
+          { t: 1, value: 300 },
+        ],
+        'compute (miss)': [
+          { t: 0, value: 100 },
+          { t: 1, value: 200 },
+        ],
+      });
+      expect(series.hostKvCacheUsage).toEqual([]);
+      expect(promptTokenTotals).toEqual({
+        prompt: 1500,
+        prefixCacheHits: 1200,
+        bySource: { 'cache hit (HBM)': 1200 },
+      });
+      expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({
+        gpu: 0.8,
+        cpu: null,
+      });
+    },
+  );
+
+  it.each(['', '_total'] as const)(
+    'charts Host cache hits as CPU offload once "prefix_host_hit_tokens%s" is exported',
+    (suffix) => {
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        {
+          ...tokenSpeedMetrics(suffix),
+          [`tokenspeed:prefix_host_hit_tokens${suffix}`]: {
+            series: [tokenSpeedCounter(engineUrl, [50, 100])],
+          },
+        },
+        {},
+      );
+
+      expect(series.prefixCacheHitRate.map((point) => point.value)).toEqual([0.9, 0.6]);
+      expect(series.promptTokensBySource).toEqual({
+        'cache hit (HBM)': [
+          { t: 0, value: 900 },
+          { t: 1, value: 300 },
+        ],
+        'cache hit (CPU offload)': [
+          { t: 0, value: 50 },
+          { t: 1, value: 100 },
+        ],
+        'compute (miss)': [
+          { t: 0, value: 50 },
+          { t: 1, value: 100 },
+        ],
+      });
+      expect(promptTokenTotals.bySource).toEqual({
+        'cache hit (HBM)': 1200,
+        'cache hit (CPU offload)': 150,
+      });
+      expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu: 0.1 });
+    },
+  );
+
+  it.each(['', '_total'] as const)(
+    'reads prompt counters from prefill when decode exposes "decode_prefix_prompt_tokens%s"',
+    (suffix) => {
+      const decodeUrl = 'http://decode:6801/metrics';
+      const metrics = tokenSpeedMetrics();
+      // Decode admits the prompts it has received so far again, as fully cached, and reports
+      // them when its requests end. Its totals differ from prefill's, so the two endpoints are
+      // not mistaken for mirrors of one engine.
+      for (const [name, tokens] of [
+        ['tokenspeed:prefix_prompt_tokens', [800, 100]],
+        ['tokenspeed:prefix_device_hit_tokens', [800, 100]],
+        ['tokenspeed:prompt_tokens', [0, 800]],
+      ] as const) {
+        metrics[name]!.series!.push(tokenSpeedCounter(decodeUrl, [...tokens]));
+      }
+      metrics['tokenspeed:generation_tokens'] = {
+        series: [tokenSpeedCounter(decodeUrl, [40, 60])],
+      };
+      const unscoped = computeChartDataFromMetricPhases(metrics, {});
+      expect(unscoped.promptTokenTotals.prompt).toBe(2400);
+      expect(unscoped.promptTokenTotals.prefixCacheHits).toBe(2100);
+
+      metrics[`tokenspeed:decode_prefix_prompt_tokens${suffix}`] = {
+        series: [tokenSpeedCounter(decodeUrl, [800, 100])],
+      };
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {});
+
+      expect(promptTokenTotals).toEqual({
+        prompt: 1500,
+        prefixCacheHits: 1200,
+        bySource: { 'cache hit (HBM)': 1200 },
+      });
+      expect(series.prefixCacheHitRate.map((point) => point.value)).toEqual([0.9, 0.6]);
+      expect(series.prefillTps.map((point) => point.value)).toEqual([0, 1000]);
+      expect(series.decodeTps.map((point) => point.value)).toEqual([40, 60]);
+    },
+  );
+
+  it('sums engines on different endpoints that share labels and load', () => {
+    const metrics = tokenSpeedMetrics();
+    for (const metric of Object.values(metrics)) {
+      const [series] = metric.series!;
+      metric.series!.push({ ...series, endpoint_url: 'http://engine-b:6800/metrics' });
+    }
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {});
+
+    expect(promptTokenTotals).toEqual({
+      prompt: 3000,
+      prefixCacheHits: 2400,
+      bySource: { 'cache hit (HBM)': 2400 },
+    });
+    expect(series.prefixCacheHitRate.map((point) => point.value)).toEqual([0.9, 0.6]);
+    expect(series.prefillTps.map((point) => point.value)).toEqual([0, 2000]);
+    expect(series.decodeTps.map((point) => point.value)).toEqual([80, 120]);
+  });
+
+  it('keeps the admitted denominator and CPU offload source to TokenSpeed', () => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prefix_cache_hits': unlabelledCounter([75, 60]),
+        'vllm:prompt_tokens': unlabelledCounter([1000, 900]),
+        'vllm:generation_tokens': unlabelledCounter([500, 400]),
+      },
+      {},
+    );
+
+    expect(promptTokenTotals).toEqual({
+      prompt: 1900,
+      prefixCacheHits: 135,
+      bySource: { 'cache hit (HBM)': 135 },
+    });
+    expect(series.promptTokensBySource).toEqual({
+      'cache hit (HBM)': [
+        { t: 0, value: 75 },
+        { t: 1, value: 60 },
+      ],
+      'compute (miss)': [
+        { t: 0, value: 925 },
+        { t: 1, value: 840 },
+      ],
+    });
+    expect(series.prefixCacheHitRate).toEqual([
+      { t: 0, value: 0.075 },
+      { t: 1, value: 60 / 900 },
+    ]);
   });
 });
