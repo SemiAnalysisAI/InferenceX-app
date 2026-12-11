@@ -306,12 +306,15 @@ returns the same rows from the same transforms (`videoPowerXView`).
   chosen in a deployment select (`i_vpoint`, registry GPU order). It opens on the point pinned on
   the chart, else the GPU count most GPUs ran on the first GPU in legend order
   (`videoPowerDeployments`), as token Over Time opens on its most covered load.
+  It shows the TDP line but not the all-in provisioned reference (`provisionedLine={false}`),
+  which is modelled.
 - The workload menu names workloads as `/vgx` does (`workloadMenuLabels`: by resolution unless
   two share one). Run date and Compare history pick benchmark runs and are hidden; a benchmark
   availability or workflow failure does not fail the video chart (`chartLoadState`).
 - Video runs collect GPU power only. Chart Config shows the IT and facility boundaries and P75/P90
   disabled with the reason and hides Provisioned; Breakdown lists CPU and host memory, NIC, fans and
-  PSU, and facility PUE as not measured. Nothing is modelled for video.
+  PSU, and facility PUE as not measured. The phone readout tags its total GPU (`gpuOnly`).
+  Nothing is modelled for video.
 
 ## Article figure → share link
 
