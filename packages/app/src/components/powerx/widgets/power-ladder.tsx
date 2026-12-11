@@ -13,6 +13,7 @@ import {
   staggerLabels,
 } from '@/lib/powerx/ladder';
 import { cn } from '@/lib/shared/utils';
+import { OTHER_MODULE_POWER_W } from '@/lib/power/power_model/models/advanced/components/bianca/bianca';
 import { SYSTEM_POWER_CATEGORY_LABELS } from '@/lib/power/system-power-categories';
 
 import { stepProgress, useBuildClock, useEasedValues } from './motion';
@@ -31,8 +32,7 @@ const STRINGS = {
     allInTitle: 'Vendor all-in provisioned watts per GPU that operators size racks with',
     gpu: (watts: string) => `GPU ${watts} W`,
     board: (watts: string) => `Bianca board ${watts} W`,
-    boardTitle:
-      'One Bianca board carries two GPUs, one Grace CPU and its LPDDR5X; this is one GPU’s half',
+    boardTitle: `One Bianca board carries two GPUs, one Grace CPU with its LPDDR5X, and ${OTHER_MODULE_POWER_W} W of other module power; this is one GPU’s half`,
     share: (pct: number) => `${pct.toFixed(1)} % of IT`,
     summary: (gpu: string, it: string, facility: string) =>
       `Power ladder: measured GPU ${gpu} W, measured IT ${it} W, facility ${facility} W per GPU`,
@@ -48,8 +48,7 @@ const STRINGS = {
     allInTitle: '厂商给出的每 GPU 全系统 provisioned 功率，运营商按它规划机柜',
     gpu: (watts: string) => `GPU ${watts} W`,
     board: (watts: string) => `Bianca 板卡 ${watts} W`,
-    boardTitle:
-      '一块 Bianca 板卡搭载 2 颗 GPU、1 颗 Grace CPU 及其 LPDDR5X；这里是单颗 GPU 分摊的一半',
+    boardTitle: `一块 Bianca 板卡搭载 2 颗 GPU、1 颗 Grace CPU 及其 LPDDR5X，另计 ${OTHER_MODULE_POWER_W} W 的模组其余功耗；这里是单颗 GPU 分摊的一半`,
     share: (pct: number) => `占 IT ${pct.toFixed(1)} %`,
     summary: (gpu: string, it: string, facility: string) =>
       `功耗阶梯：每 GPU 实测 ${gpu} W，实测 IT ${it} W，数据中心 ${facility} W`,
