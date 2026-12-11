@@ -989,7 +989,7 @@ describe('rowToAggDataEntry — agentic measured power', () => {
 });
 
 describe('rowToAggDataEntry — J per active token', () => {
-  // Row 449273 (H200 vLLM AgentX, conc 1) as the public API returns it.
+  // An H200 vLLM AgentX row at conc 1, as the public API returns it.
   const measured = {
     ...makeRow().metrics,
     power_valid: 1,
@@ -1031,11 +1031,11 @@ describe('rowToAggDataEntry — J per active token', () => {
   });
 
   it('falls back to the theoretical rate, Assumed, when the engine counters cannot be trusted', () => {
-    // A duplicated scrape doubles the engine prompt counter (row 447344).
+    // A duplicated scrape doubles the engine prompt counter.
     const doubled = rowToAggDataEntry(activeRow({ total_prompt_tokens: 2 * 104307738 }));
-    // An engine share above what the trace can reuse, by 0.3 points as on row 440922.
+    // An engine share above what the trace can reuse.
     const above = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0.98742 }));
-    // An engine without a hit counter stores 0 (rows 448584-448596).
+    // An engine without a hit counter stores 0.
     const zero = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0 }));
     for (const entry of [doubled, above, zero]) {
       expect(entry.active_token_energy).toMatchObject({
@@ -1047,7 +1047,7 @@ describe('rowToAggDataEntry — J per active token', () => {
   });
 
   it('labels a disaggregated row Assumed, as its rate counts decode KV transfers', () => {
-    // Row 449273 passes the counter and rate gates, but on a disaggregated deployment decode
+    // The fixture passes the counter and rate gates, but on a disaggregated deployment decode
     // workers count the KV prefill sends them as hits.
     const disagg = activeRow({}, { framework: 'dynamo-vllm', disagg: true });
     expect(rowToAggDataEntry(disagg).active_token_energy).toMatchObject({
