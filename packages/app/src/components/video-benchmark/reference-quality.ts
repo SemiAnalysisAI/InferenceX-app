@@ -1,5 +1,6 @@
 import { at, canonical, number, rows, safePath, sha256, text, type Json } from './bundle';
 import { caseRecords } from './compare';
+import { storedHardwareKey } from './quality-family';
 import { manifestSources, storedCell, type StoredArtifact } from './stored';
 
 export interface QualityCandidate {
@@ -17,6 +18,8 @@ export interface QualityCandidate {
   plan_sha256: string;
 }
 
+type ReferenceImplementation = 'official-diffusers-t2va' | 'official-diffusers-t2v';
+
 export interface ClipQuality {
   attachmentSha256: string;
   candidate: QualityCandidate;
@@ -28,8 +31,10 @@ export interface ClipQuality {
     media_sha256: string;
     model_id: string;
     model_revision: string;
-    implementation: 'official-diffusers-t2va';
+    implementation: ReferenceImplementation;
     diffusers_revision: string;
+    /** Hardware keys of the GPU generation a per-generation reference (Wan2.2) was run on. */
+    hardware?: string[];
     denoising_updates: number;
     sigma_points: number;
     /** Stored original MP4; empty when the reference is not published, as for a live run. */
@@ -93,7 +98,7 @@ function publicCheck(check: Json): Json {
       : publicScalar(value);
   return {
     name: PUBLIC_CHECKS.has(name) ? name : 'pair.unspecified',
-    status: ['passed', 'failed'].includes(status) ? status : 'unknown',
+    status: ['passed', 'failed', 'not_applicable'].includes(status) ? status : 'unknown',
     observed,
   };
 }
@@ -155,6 +160,7 @@ function originalQualityCandidate(c: Json, artifacts: StoredArtifact[]) {
 function pairedMediaMetrics(
   comparison: Json,
   expectedFrames: Json,
+  silent: boolean,
 ): Pick<
   ClipQuality,
   | 'status'
@@ -191,10 +197,15 @@ function pairedMediaMetrics(
         at(metrics, 'video_sample_coverage_fraction') === 1,
       'complete frame coverage',
     );
+    // The scorer marks audio presence not_applicable when neither clip has audio, as for Wan2.2.
     requireEvidence(
-      checks.length > 0 &&
-        checks.every((check) => at(check, 'status') === 'passed') &&
-        checks.some((check) => at(check, 'name') === 'pair.full_stream_alignment'),
+      checks.every(
+        (check) =>
+          at(check, 'status') === 'passed' ||
+          (silent &&
+            at(check, 'name') === 'pair.audio.presence' &&
+            at(check, 'status') === 'not_applicable'),
+      ) && checks.some((check) => at(check, 'name') === 'pair.full_stream_alignment'),
       'full-stream compatibility checks',
     );
     requireEvidence(
@@ -241,7 +252,7 @@ export interface ArtifactQuality {
   unreadable: boolean;
 }
 
-/** Reads an h3-quality artifact: SHA256SUMS seals quality.json and the descriptor it names. */
+/** Reads a Video Quality artifact: SHA256SUMS seals quality.json and the descriptor it names. */
 export async function verifiedQualityFiles(read: (name: string) => Blob | undefined) {
   const inventory = read('SHA256SUMS');
   requireEvidence(inventory, 'quality checksum inventory');
@@ -269,6 +280,31 @@ export async function verifiedQualityFiles(read: (name: string) => Blob | undefi
     attachment: quality.json,
     descriptor: descriptor.json,
     attachmentSha256: quality.sha256,
+  };
+}
+
+/**
+ * Where a descriptor pins the reference implementation and schedule. Wan2.2 descriptors hold them
+ * in a top-level reference block, whether or not their spec has a fairness block; H3 carries them
+ * in its fairness block.
+ */
+function referenceContract(descriptor: Json): {
+  implementation: ReferenceImplementation;
+  identity: Json;
+  schedule: Json;
+} {
+  const reference = at(descriptor, 'reference');
+  if (reference !== null)
+    return {
+      implementation: 'official-diffusers-t2v',
+      identity: reference,
+      schedule: at(reference, 'schedule'),
+    };
+  const fairness = at(descriptor, 'fairness');
+  return {
+    implementation: 'official-diffusers-t2va',
+    identity: at(fairness, 'reference_identity'),
+    schedule: at(fairness, 'schedule'),
   };
 }
 
@@ -305,11 +341,11 @@ export function verifiedQuality(
       canonical(at(descriptor, 'release')) === canonical(at(attachment, 'references', 'release')),
     'reference release',
   );
-  const identity = at(descriptor, 'fairness', 'reference_identity');
-  const updates = number(at(descriptor, 'fairness', 'schedule', 'denoising_updates'));
-  const sigmas = number(at(descriptor, 'fairness', 'schedule', 'sigma_points'));
+  const { implementation, identity, schedule } = referenceContract(descriptor);
+  const updates = number(at(schedule, 'denoising_updates'));
+  const sigmas = number(at(schedule, 'sigma_points'));
   requireEvidence(
-    at(identity, 'implementation') === 'official-diffusers-t2va' &&
+    at(identity, 'implementation') === implementation &&
       at(identity, 'model_revision') === at(descriptor, 'model_revision') &&
       /^[a-f0-9]{40}$/u.test(text(at(identity, 'diffusers_revision'))) &&
       updates !== null &&
@@ -320,6 +356,8 @@ export function verifiedQuality(
     'reference implementation/schedule',
   );
   const cases = rows(at(descriptor, 'cases'));
+  // A per-GPU-generation descriptor (Wan2.2) names the hardware keys its reference covers.
+  const covered = at(descriptor, 'hardware');
   const ours = (item: Json) =>
     at(item, 'candidate', 'run_id') === saved.runId &&
     at(item, 'candidate', 'artifact_id') === saved.artifact.id;
@@ -366,7 +404,9 @@ export function verifiedQuality(
       const plan = at(cell.run, 'plan');
       for (const field of PLAN_FIELDS)
         requireEvidence(
-          at(plan, field) !== null &&
+          // A schema 1 plan has no fairness, like its descriptor; the reference block pins it.
+          (at(plan, field) !== null ||
+            (field === 'fairness' && implementation === 'official-diffusers-t2v')) &&
             canonical(at(plan, field)) === canonical(at(descriptor, field)),
           `matched ${field}`,
         );
@@ -408,8 +448,9 @@ export function verifiedQuality(
           media_sha256: refSha,
           model_id: text(at(descriptor, 'model_id')),
           model_revision: text(at(descriptor, 'model_revision')),
-          implementation: 'official-diffusers-t2va',
+          implementation,
           diffusers_revision: text(at(identity, 'diffusers_revision')),
+          ...(covered === null ? {} : { hardware: rows(covered).map(text) }),
           denoising_updates: updates,
           sigma_points: sigmas,
           url: '',
@@ -420,7 +461,11 @@ export function verifiedQuality(
           sha256: text(at(scorer, 'sha256')),
           method: 'decoded-rgb24-all-frames',
         },
-        ...pairedMediaMetrics(at(pair, 'comparison'), at(plan, 'generation', 'frame_count')),
+        ...pairedMediaMetrics(
+          at(pair, 'comparison'),
+          at(plan, 'generation', 'frame_count'),
+          at(reference, 'requires_sound') === false,
+        ),
       };
     });
   const unscored = rows(at(attachment, 'unscored'))
@@ -445,6 +490,10 @@ export function verifiedQuality(
         },
       ];
     });
+  if (covered !== null && (pairs.length > 0 || unscored.length > 0)) {
+    const key = storedHardwareKey(saved);
+    requireEvidence(key !== null && rows(covered).includes(key), 'reference hardware');
+  }
   return {
     pairs,
     unscored,
