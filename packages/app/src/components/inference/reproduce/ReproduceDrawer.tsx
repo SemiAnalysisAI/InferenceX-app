@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, FileText } from 'lucide-react';
+import { Bot, Check, ExternalLink, FileText, Link2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { InferenceData } from '@/components/inference/types';
@@ -15,6 +15,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { buildAgentDeployInstructions } from '@/lib/reproduce/agent-deploy-instructions';
 import { buildLaunchCommand, type LaunchCommand } from '@/lib/reproduce/launch-command';
 import { buildReproduceConfig } from '@/lib/reproduce/reproduce-config';
+import { replaceReproduceLink, withReproduceLink } from '@/lib/reproduce/reproduce-link';
 import {
   buildReproduceEnvironment,
   type EnvironmentKey,
@@ -32,9 +33,14 @@ const STRINGS = {
     unofficial: 'Unofficial run',
     serverLog: 'Server log',
     run: 'Workflow Run',
-    copyAgent: 'Copy for agent',
-    copiedAgent: 'Copied',
+    copyAgent: 'Copy deploy prompt for AI agent',
+    copyAgentHint:
+      'Copies a prompt with this launch, its config and the steps to deploy it, ready to paste into a coding agent such as Claude Code or Codex.',
+    copiedAgent: 'Prompt copied',
     copyFailed: 'Copy failed',
+    share: 'Share',
+    shareHint: 'Copy a link that opens this panel',
+    linkCopied: 'Link copied',
     loading: 'Loading launch record…',
     error: 'The launch record could not be loaded.',
     recorded: (file: string) =>
@@ -83,9 +89,14 @@ const STRINGS = {
     unofficial: '非官方运行',
     serverLog: '服务器日志',
     run: '工作流运行',
-    copyAgent: '复制 Agent 指令',
-    copiedAgent: '已复制',
+    copyAgent: '复制 AI Agent 部署提示词',
+    copyAgentHint:
+      '复制一段包含本次启动命令、配置和部署步骤的提示词，可直接粘贴给 Claude Code、Codex 等 coding agent。',
+    copiedAgent: '提示词已复制',
     copyFailed: '复制失败',
+    share: '分享',
+    shareHint: '复制可直接打开此面板的链接',
+    linkCopied: '链接已复制',
     loading: '正在加载启动记录…',
     error: '无法加载启动记录。',
     recorded: (file: string) => `srtctl 在 ${file} 中记录的各进程完整环境变量和启动命令。`,
@@ -139,17 +150,20 @@ const STORED_CONFIG = 'stored';
 
 interface Props {
   point: InferenceData | null;
-  source: ReproduceEntryPoint;
+  source: ReproduceEntryPoint | 'link';
   onClose: () => void;
+  /** The tab to open on, such as the one a shared link names. */
+  initialTab?: ReproduceTab;
 }
 
-export function ReproduceDrawer({ point, source, onClose }: Props) {
+export function ReproduceDrawer({ point, source, onClose, initialTab = 'command' }: Props) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const [tab, setTab] = useState<ReproduceTab>('command');
   const [configId, setConfigId] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copies, setCopies] = useState(0);
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const persistedId = point && isPersistedBenchmarkId(point.id) ? point.id : null;
   const { data: payload, isPending, isError } = useReproduce(persistedId, persistedId !== null);
   const open = point !== null;
@@ -163,10 +177,25 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
     return () => clearTimeout(timer);
   }, [copyStatus, copies, point]);
   useEffect(() => {
+    if (shareStatus === 'idle') return;
+    const timer = setTimeout(() => setShareStatus('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [shareStatus]);
+  // The address bar names the open drawer, so a reload or a copied address reopens it.
+  useEffect(() => {
+    if (persistedId === null) return;
+    replaceReproduceLink({ id: persistedId, tab });
+  }, [persistedId, tab]);
+  useEffect(() => {
+    if (persistedId === null) return;
+    return () => replaceReproduceLink(null);
+  }, [persistedId]);
+  useEffect(() => {
     if (!point) return;
-    setTab('command');
+    setTab(initialTab);
     setConfigId(null);
     setCopyStatus('idle');
+    setShareStatus('idle');
     track('inference_reproduce_opened', {
       source,
       id: point.id,
@@ -174,6 +203,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
       framework: point.framework,
       overlay: !isPersistedBenchmarkId(point.id),
     });
+    // A linked drawer opens on the tab its link names; later points start on the command.
   }, [point, source]);
 
   if (!point) return null;
@@ -255,8 +285,8 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
       actions={
         <>
           <Button
-            variant="outline"
             size="xs"
+            title={t.copyAgentHint}
             data-testid="reproduce-copy-agent-instructions"
             // Persisted points wait for their launch record; a failed fetch copies without it.
             disabled={persistedId !== null && payload === undefined && !isError}
@@ -280,6 +310,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
                 );
             }}
           >
+            {copyStatus === 'copied' ? <Check aria-hidden="true" /> : <Bot aria-hidden="true" />}
             <span aria-live="polite">
               {copyStatus === 'copied'
                 ? t.copiedAgent
@@ -288,6 +319,39 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
                   : t.copyAgent}
             </span>
           </Button>
+          {persistedId !== null && (
+            <Button
+              variant="outline"
+              size="xs"
+              title={t.shareHint}
+              data-testid="reproduce-share"
+              onClick={() => {
+                const url = withReproduceLink(window.location.href, { id: persistedId, tab });
+                void Promise.resolve()
+                  .then(() => navigator.clipboard.writeText(url))
+                  .then(
+                    () => {
+                      setShareStatus('copied');
+                      track('inference_reproduce_link_copied', { tab, framework, source });
+                    },
+                    () => setShareStatus('failed'),
+                  );
+              }}
+            >
+              {shareStatus === 'copied' ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Link2 aria-hidden="true" />
+              )}
+              <span aria-live="polite">
+                {shareStatus === 'copied'
+                  ? t.linkCopied
+                  : shareStatus === 'failed'
+                    ? t.copyFailed
+                    : t.share}
+              </span>
+            </Button>
+          )}
           {logHref && (
             <Button asChild variant="outline" size="xs">
               <a
