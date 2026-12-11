@@ -1,9 +1,15 @@
+// @test-environment jsdom
 import { describe, expect, it } from 'bun:test';
 
 import { buildReproduceConfig } from './reproduce-config';
 
 import type { ReproducePayload } from './reproduce-payload';
-import { parseReproduceLink, pointFromReproducePayload, withReproduceLink } from './reproduce-link';
+import {
+  parseReproduceLink,
+  pointFromReproducePayload,
+  replaceReproduceLink,
+  withReproduceLink,
+} from './reproduce-link';
 
 describe('reproduce links', () => {
   it('round-trips the result and tab, keeping the chart state around them', () => {
@@ -68,5 +74,16 @@ describe('reproduce links', () => {
       logs: null,
     } as unknown as ReproducePayload);
     expect(buildReproduceConfig(point).topology).toMatchObject(topology);
+  });
+
+  it('lets only the last drawer to write the link clear it', () => {
+    const linked = {};
+    const chart = {};
+    replaceReproduceLink({ id: 5, tab: 'command' }, linked);
+    replaceReproduceLink({ id: 7, tab: 'config' }, chart);
+    replaceReproduceLink(null, linked);
+    expect(window.location.search).toBe('?reproduce=7&reproduce_tab=config');
+    replaceReproduceLink(null, chart);
+    expect(window.location.search).toBe('');
   });
 });

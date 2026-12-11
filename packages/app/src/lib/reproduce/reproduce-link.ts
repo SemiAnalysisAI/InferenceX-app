@@ -36,8 +36,20 @@ export function withReproduceLink(href: string, link: ReproduceLink | null): str
   return url.toString();
 }
 
-/** Keep the address bar on the open drawer without adding a history entry. */
-export function replaceReproduceLink(link: ReproduceLink | null): void {
+let linkOwner: object | null = null;
+
+/**
+ * Keep the address bar on the open drawer without adding a history entry. `owner` names the
+ * drawer writing; clearing (`link` null) only applies while that drawer was the last to write,
+ * so a drawer closing after another opened cannot wipe the newer one's link.
+ */
+export function replaceReproduceLink(link: ReproduceLink | null, owner: object): void {
+  if (link === null) {
+    if (linkOwner !== owner) return;
+    linkOwner = null;
+  } else {
+    linkOwner = owner;
+  }
   const next = withReproduceLink(window.location.href, link);
   if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
 }

@@ -169,6 +169,8 @@ export function ReproduceDrawer({ point, source, onClose, initialTab = 'command'
   const [copies, setCopies] = useState(0);
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [shares, setShares] = useState(0);
+  // Identifies this drawer as the writer of the address-bar link.
+  const [linkOwner] = useState(() => ({}));
   const persistedId = point && isPersistedBenchmarkId(point.id) ? point.id : null;
   const { data: payload, isPending, isError } = useReproduce(persistedId, persistedId !== null);
   const open = point !== null;
@@ -189,11 +191,11 @@ export function ReproduceDrawer({ point, source, onClose, initialTab = 'command'
   // The address bar names the open drawer, so a reload or a copied address reopens it.
   useEffect(() => {
     if (persistedId === null) return;
-    replaceReproduceLink({ id: persistedId, tab });
+    replaceReproduceLink({ id: persistedId, tab }, linkOwner);
   }, [persistedId, tab]);
   useEffect(() => {
     if (persistedId === null) return;
-    return () => replaceReproduceLink(null);
+    return () => replaceReproduceLink(null, linkOwner);
   }, [persistedId]);
   useEffect(() => {
     if (!point) return;
