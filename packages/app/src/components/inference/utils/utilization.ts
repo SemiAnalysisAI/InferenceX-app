@@ -94,6 +94,15 @@ export function applyUtilization(
         if (field === selected) hidden++;
       } else fields[field] = { ...value, y: value.y * multiplier };
     }
+    // J per active token divides the same GPU energy, so the J per total token it shows scales too.
+    const active = next.active_token_energy;
+    if (active && multipliers.gpu !== null) {
+      next.active_token_energy = {
+        ...active,
+        joulesPerToken: active.joulesPerToken * multipliers.gpu,
+        joulesPerTotalToken: active.joulesPerTotalToken * multipliers.gpu,
+      };
+    }
     return next;
   });
   return { points: scaled, hidden };

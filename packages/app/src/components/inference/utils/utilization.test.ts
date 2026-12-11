@@ -88,6 +88,27 @@ describe('utilization', () => {
       expect(scaled[unchanged]).toEqual(point[unchanged]);
   });
 
+  it('scales the J per total token that J per active token shows beside it', () => {
+    const point: InferenceData = {
+      ...gb300Point(IDLE),
+      active_token_energy: {
+        joulesPerToken: 1.25,
+        joulesPerTotalToken: 0.5,
+        cachedShare: 0.75,
+        cachedShareSource: 'measured',
+      },
+    };
+    const [scaled] = applyUtilization([point], 'y_measuredJPerTotalToken', 50).points;
+    expect(scaled.active_token_energy!.joulesPerTotalToken).toBeCloseTo(
+      scaled.measuredJPerTotalToken!.y,
+      12,
+    );
+    expect(scaled.active_token_energy!.joulesPerToken).toBeCloseTo(
+      1.25 * scaled.utilization!.multipliers.gpu!,
+      12,
+    );
+  });
+
   it('leaves points untouched at 100% and for metrics it does not scale', () => {
     const points = [gb300Point(IDLE), gb300Point()];
     expect(applyUtilization(points, 'y_measuredJPerTotalToken', 100).points).toBe(points);
