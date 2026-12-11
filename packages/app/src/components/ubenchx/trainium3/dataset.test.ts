@@ -7,6 +7,7 @@ import {
   trainium3ChartTable,
   trainium3Number,
   trainium3SourceUrl,
+  trainium3Table,
   type Trainium3CompactDataset,
 } from './dataset';
 
@@ -59,7 +60,21 @@ describe('parseTrainium3Dataset', () => {
     ['a short commit', { ...dataset(), sources: [{ ...dataset().sources[0], commit: 'abc' }] }],
     ['a short sha256', { ...dataset(), sources: [{ ...dataset().sources[0], sha256: 'abc' }] }],
     ['no sources', { ...dataset(), sources: [] }],
-    ['no charts', { ...dataset(), charts: [] }],
+    ['no charts, tables or extras', { ...dataset(), charts: [] }],
+    [
+      'a duplicate table id',
+      {
+        ...dataset(),
+        tables: [
+          { id: 'classes', columns: ['key'], rows: [] },
+          { id: 'classes', columns: ['key'], rows: [] },
+        ],
+      },
+    ],
+    [
+      'a table row of the wrong length',
+      { ...dataset(), tables: [{ id: 'classes', columns: ['key', 'cycles'], rows: [['ring']] }] },
+    ],
     ['a duplicate chart id', { ...dataset(), charts: [dataset().charts[0], dataset().charts[0]] }],
     [
       'an unknown x scale',
@@ -145,6 +160,49 @@ describe('buildTrainium3Result', () => {
     expect(() => trainium3Chart(buildTrainium3Result(dataset()), 'other')).toThrow(
       'Trainium3 result example has no chart other',
     );
+  });
+});
+
+const withTables = (): Trainium3CompactDataset => ({
+  ...dataset(),
+  charts: [],
+  tables: [
+    {
+      id: 'classes',
+      columns: ['key', 'cycles'],
+      rows: [
+        ['ring', 2682],
+        ['diagonal', null],
+      ],
+    },
+  ],
+  extras: { nodes: 512 },
+});
+
+describe('tables and extras', () => {
+  it('accepts a dataset without charts when it has tables or extras', () => {
+    expect(parseTrainium3Dataset(withTables()).charts).toEqual([]);
+    expect(
+      parseTrainium3Dataset({ ...dataset(), charts: [], extras: { model: 1 } }).extras,
+    ).toEqual({ model: 1 });
+  });
+
+  it('expands table rows into named cells and passes extras through', () => {
+    const result = buildTrainium3Result(withTables());
+    expect(trainium3Table(result, 'classes').rows).toEqual([
+      { key: 'ring', cycles: 2682 },
+      { key: 'diagonal', cycles: null },
+    ]);
+    expect(result.extras).toEqual({ nodes: 512 });
+    expect(() => trainium3Table(result, 'links')).toThrow(
+      'Trainium3 result example has no table links',
+    );
+  });
+
+  it('leaves tables and extras out of a result that has none', () => {
+    const result = buildTrainium3Result(dataset());
+    expect(result).not.toHaveProperty('tables');
+    expect(result).not.toHaveProperty('extras');
   });
 });
 

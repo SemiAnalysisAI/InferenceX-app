@@ -54,6 +54,18 @@ export interface Trainium3CompactChart extends ChartBase {
   }[];
 }
 
+/** Measurements that are not a chart's series, such as one row per link class of a topology. */
+export interface Trainium3CompactTable {
+  id: string;
+  columns: readonly string[];
+  rows: readonly (readonly Trainium3Cell[])[];
+}
+
+export interface Trainium3Table {
+  id: string;
+  rows: readonly Trainium3Row[];
+}
+
 export interface Trainium3CompactDataset {
   test: string;
   sources: readonly Trainium3Source[];
@@ -61,6 +73,9 @@ export interface Trainium3CompactDataset {
   method: string;
   limitations: readonly string[];
   charts: readonly Trainium3CompactChart[];
+  tables?: readonly Trainium3CompactTable[];
+  /** Test-specific structure that is neither a chart nor a table, passed through unchanged. */
+  extras?: Readonly<Record<string, unknown>>;
 }
 
 export type Trainium3Row = Readonly<Record<string, Trainium3Cell>>;
@@ -84,6 +99,8 @@ export interface Trainium3Result {
     limitations: readonly string[];
   };
   charts: readonly Trainium3Chart[];
+  tables?: readonly Trainium3Table[];
+  extras?: Readonly<Record<string, unknown>>;
 }
 
 /** Columns a view computes from the measured ones, declared per chart id. */
@@ -105,7 +122,18 @@ export function parseTrainium3Dataset(input: unknown): Trainium3CompactDataset {
     if (!/^[0-9a-f]{40}$/u.test(source.commit)) fail(test, `bad commit for ${source.path}`);
     if (!/^[0-9a-f]{64}$/u.test(source.sha256)) fail(test, `bad sha256 for ${source.path}`);
   }
-  if (!Array.isArray(dataset.charts) || dataset.charts.length === 0) fail(test, 'no charts');
+  if (!Array.isArray(dataset.charts)) fail(test, 'no charts');
+  const tables = dataset.tables ?? [];
+  if (dataset.charts.length === 0 && tables.length === 0 && dataset.extras === undefined)
+    fail(test, 'no charts, tables or extras');
+  const tableIds = new Set<string>();
+  for (const table of tables) {
+    if (tableIds.has(table.id)) fail(test, `duplicate table ${table.id}`);
+    tableIds.add(table.id);
+    for (const row of table.rows)
+      if (row.length !== table.columns.length)
+        fail(test, `table ${table.id}: a row has ${row.length} cells`);
+  }
   const chartIds = new Set<string>();
   for (const chart of dataset.charts) {
     if (chartIds.has(chart.id)) fail(test, `duplicate chart ${chart.id}`);
@@ -167,7 +195,25 @@ export function buildTrainium3Result(
         })),
       };
     }),
+    ...(dataset.tables === undefined
+      ? {}
+      : {
+          tables: dataset.tables.map((table) => ({
+            id: table.id,
+            rows: table.rows.map((cells) =>
+              Object.fromEntries(table.columns.map((column, index) => [column, cells[index]])),
+            ),
+          })),
+        }),
+    ...(dataset.extras === undefined ? {} : { extras: dataset.extras }),
   };
+}
+
+/** A table of a result by id; throws for an unknown id. */
+export function trainium3Table(result: Trainium3Result, id: string): Trainium3Table {
+  const table = result.tables?.find((candidate) => candidate.id === id);
+  if (!table) throw new Error(`Trainium3 result ${result.test} has no table ${id}`);
+  return table;
 }
 
 /** A chart of a result by id; throws for an unknown id so a typo cannot draw an empty chart. */
