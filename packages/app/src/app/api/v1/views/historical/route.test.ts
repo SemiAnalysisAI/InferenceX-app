@@ -464,6 +464,14 @@ describe('GET /api/v1/views/historical', () => {
     const badMetricBody = await badMetric.json();
     expect(badMetricBody.param).toBe('metric');
 
+    // A trend value blends points whose cached share is Measured or Assumed, so it cannot be labelled.
+    const activeToken = await GET(
+      request('/api/v1/views/historical?model=DeepSeek-R1-0528&metric=measuredJPerActiveToken'),
+    );
+    expect(activeToken.status).toBe(400);
+    const activeTokenBody = await activeToken.json();
+    expect(activeTokenBody.param).toBe('metric');
+
     const badTarget = await GET(
       request('/api/v1/views/historical?model=DeepSeek-R1-0528&target=0'),
     );
