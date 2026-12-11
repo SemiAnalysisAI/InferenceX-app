@@ -373,8 +373,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'number',
     description: text(
-      'Percent of wall time the deployment serves at each point’s measured load, idling the rest: a whole number from 10 to 100, default 100 (values as measured). Below 100, whole-deployment energy per unit of work is multiplied by 1 + ((100 − utilization) ÷ utilization) × idle ÷ serving watts, with GPU idle W from the validated idle window at GPU and the power model’s idle state at IT and Facility. Points without a valid idle window lose those metrics and are counted in hiddenByUtilization; watts, rated and prefill or decode metrics, every view under a GPU role, and the serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing panels stay as measured.',
-      '部署按每个点的实测负载提供服务的时间占比（百分比），其余时间空闲：取 10 至 100 的整数，默认 100，即保持实测值。低于 100 时，整个部署每单位工作的能耗乘以 1 + ((100 − utilization) ÷ utilization) × 空闲功耗 ÷ 服务功耗，GPU 边界用经过验证的空闲窗口测得的 GPU 功耗，IT 与 Facility 边界用功耗模型的空闲状态。没有有效空闲窗口的点不返回这些指标，并计入 hiddenByUtilization；功率、额定值、prefill 或 decode 指标、GPU 角色视图，以及 serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 面板均保持实测值。',
+      'Percent of wall time the deployment serves at each point’s measured load, idling the rest: a whole number from 10 to 100, default 100 (values as measured). Below 100, whole-deployment energy per unit of work is multiplied by 1 + ((100 − utilization) ÷ utilization) × idle ÷ serving watts, with GPU idle W from the validated idle window at GPU and the power model’s idle state at IT and Facility. The utilization is an Assumed input, the GPU factor rests on Measured idle and serving watts, and the IT and Facility factor on Modelled ones. Points without a valid idle window lose those metrics and are counted in hiddenByUtilization; watts, rated and prefill or decode metrics, every view under a GPU role, and the serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing panels stay as measured.',
+      '部署按每个点的实测负载提供服务的时间占比（百分比），其余时间空闲：取 10 至 100 的整数，默认 100，即保持实测值。低于 100 时，整个部署每单位工作的能耗乘以 1 + ((100 − utilization) ÷ utilization) × 空闲功耗 ÷ 服务功耗，GPU 边界用经过验证的空闲窗口测得的 GPU 功耗，IT 与 Facility 边界用功耗模型的空闲状态。utilization 为假设值（Assumed）；GPU 系数基于实测（Measured）的空闲与服务功耗，IT 与 Facility 系数基于估算（Modelled）功耗。没有有效空闲窗口的点不返回这些指标，并计入 hiddenByUtilization；功率、额定值、prefill 或 decode 指标、GPU 角色视图，以及 serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 面板均保持实测值。',
     ),
     schema: { type: 'integer', default: 100, minimum: 10, maximum: 100 },
     example: '50',
@@ -385,8 +385,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV.',
-      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
+      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank; below utilization 100 every row adds utilization and hiddenByUtilization. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV.',
+      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空；utilization 低于 100 时每行另含 utilization 与 hiddenByUtilization。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
     ),
     schema: { type: 'string', enum: ['json', 'csv'], default: 'json' },
     example: 'csv',
@@ -658,7 +658,7 @@ const responseSchema = objectSchema(
     hiddenByUtilization: {
       ...integerSchema,
       description:
-        'Present only when utilization is below 100: points in the selected scope, before the optimal and best filters, that lose the selected energy metric because they have no valid idle window (or, at IT and Facility, no idle estimate); 0 under a GPU role or for a metric utilization does not change. Comparisons and overlays carry their own.',
+        'Present only when utilization is below 100: points this view returns at utilization 100, after the axis limits and the optimal and best filters, that lose the selected energy metric because they have no valid idle window (or, at IT and Facility, no idle estimate); 0 under a GPU role or for a metric utilization does not change. Comparisons and overlays carry their own.',
     },
     serviceSources: arraySchema(sourceSchema),
     equalServiceComparison: { ...comparisonSchema, type: ['object', 'null'] },

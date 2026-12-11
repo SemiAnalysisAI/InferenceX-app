@@ -200,7 +200,7 @@ export interface InferenceSeriesResult {
   /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
   readonly roleSplit: boolean;
   readonly count: number;
-  /** Points the selected energy metric drops below 100% utilization for want of a valid idle window. */
+  /** Points this view draws at 100% that the selected energy metric loses below it for want of a valid idle window. */
   readonly hiddenByUtilization?: number;
 }
 
@@ -624,8 +624,56 @@ export function buildInferenceSeries(
     observedPoints: observedMeasured,
     roleSplit: scoped.some(hasPowerRoleData),
     count,
-    ...(utilization === UTILIZATION_DEFAULT ? {} : { hiddenByUtilization: utilized.hidden }),
+    ...(utilization === UTILIZATION_DEFAULT
+      ? {}
+      : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),
   };
+}
+
+/** A point's identity in a series, shared by the measured row and its scaled copy. */
+function seriesPointKey(
+  hwKey: string,
+  point: Pick<InferenceSeriesPoint, 'id' | 'precision' | 'date' | 'concurrency' | 'topologyKey'>,
+): string {
+  return [hwKey, point.id, point.precision, point.date, point.concurrency, point.topologyKey].join(
+    '|',
+  );
+}
+
+/**
+ * Points the same view draws at 100% (after the axis limits and the optimal and best filters)
+ * that `scaled` lost for want of an idle window. A point that only leaves the frontier because
+ * scaling reordered it is dominated, not hidden, so it is not counted.
+ */
+function hiddenInViewAt100(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+  measured: readonly InferenceData[],
+  scaled: readonly InferenceData[],
+): number {
+  const field = options.metricConfigKey.slice(2);
+  const lost = new Set(
+    measured.flatMap((point, index) =>
+      field in point && !(field in scaled[index])
+        ? [
+            seriesPointKey(point.hwKey as string, {
+              id: point.id ?? null,
+              precision: point.precision,
+              date: point.date ?? '',
+              concurrency: point.conc ?? 0,
+              topologyKey: pointTopologyKey(point),
+            }),
+          ]
+        : [],
+    ),
+  );
+  if (lost.size === 0) return 0;
+  const atFull = buildInferenceSeries(rows, { ...options, utilization: UTILIZATION_DEFAULT });
+  return atFull.series.reduce(
+    (total, entry) =>
+      total + entry.points.filter((point) => lost.has(seriesPointKey(entry.hwKey, point))).length,
+    0,
+  );
 }
 
 /** Chips with rows a GPU role cannot split, in chart order; best-per-SKU still applies. */

@@ -85,8 +85,10 @@ its idle floor.
 and all-in energy per unit of work by 1 + ((100 − u) / u) × idle W ÷ loaded W,
 with the GPU ratio at the GPU boundary and the modeled IT ratio at IT and
 facility; the default, 100, returns the measured values. Below 100, points
-without a valid idle window are dropped and counted in `hiddenByUtilization`,
-while GPU-role views and the optional panels stay as measured. `historical`
+without a valid idle window are dropped; `hiddenByUtilization` counts those the
+same view returns at 100, and CSV rows add `utilization` and the count. The
+utilization is Assumed, the GPU factor Measured and the IT and facility factor
+Modelled. GPU-role views and the optional panels stay as measured. `historical`
 rejects the parameter with a 400.
 
 ## GPU temperature telemetry

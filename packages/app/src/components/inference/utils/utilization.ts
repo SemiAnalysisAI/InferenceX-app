@@ -11,7 +11,7 @@ import { isPositive, modeledItWattsPerGpu, type PowerBasis } from '@/lib/power/p
 export const UTILIZATION_DEFAULT = 100;
 export const UTILIZATION_MIN = 10;
 
-/** A whole percent from UTILIZATION_MIN to 100, or null for anything else. */
+/** A whole percent from UTILIZATION_MIN to 100, or null for anything else; the API and the URL share it. */
 export function parseUtilization(raw: string | null | undefined): number | null {
   if (raw === null || raw === undefined || !/^\d{1,3}$/u.test(raw)) return null;
   const value = Number(raw);
