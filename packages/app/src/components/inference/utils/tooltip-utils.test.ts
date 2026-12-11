@@ -285,7 +285,12 @@ describe('modeled system-power tooltip', () => {
       });
       for (const html of [overlay, detailsHtml({ ...official, comparisonDate: true })]) {
         for (const text of expected) expect(html).toContain(text);
-        expect(html).toContain(SYSTEM_POWER_MODEL_REVISION);
+        // The label shows the short revision; the link title keeps the full hash.
+        const link = new DOMParser()
+          .parseFromString(html, 'text/html')
+          .querySelector('[data-testid="tooltip-modeled-system-power"] a')!;
+        expect(link.textContent).toEndWith(` · ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}`);
+        expect(link.getAttribute('title')).toBe(SYSTEM_POWER_MODEL_REVISION);
       }
     }
   });

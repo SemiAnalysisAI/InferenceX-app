@@ -440,7 +440,7 @@ const modeledSystemPowerHTML = (
     <summary style="cursor: pointer; color: var(--muted-foreground);">${t.details}</summary>
     <div style="color: var(--muted-foreground); margin-bottom: 4px;">${u.assumptions[estimate.cpuBasis]}<br/>${u.network}<br/>${u.normalization}<br/>${u.boundary}</div>
     </details>
-    ${tooltipLine(t.model, `<a href="${escapeHtml(SYSTEM_POWER_MODEL_SOURCE_URL)}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">${escapeHtml(estimate.hardware)} · ${escapeHtml(estimate.modelRevision)}</a>`)}
+    ${tooltipLine(t.model, `<a href="${escapeHtml(SYSTEM_POWER_MODEL_SOURCE_URL)}" title="${escapeHtml(estimate.modelRevision)}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">${escapeHtml(estimate.hardware)} · ${escapeHtml(estimate.modelRevision.slice(0, 7))}</a>`)}
   </div>`;
 };
 
