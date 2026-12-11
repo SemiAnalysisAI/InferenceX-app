@@ -88,6 +88,8 @@ export interface AggDataEntry {
   power_metric_schema_version?: number;
   power_tier?: PowerTier;
   avg_power_w?: number;
+  /** Mean per-GPU watts over the validated idle window before the first request. */
+  idle_avg_power_w?: number;
   p75_power_w?: number;
   p90_power_w?: number;
   modeledSystemPower?: SystemPowerEstimate;

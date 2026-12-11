@@ -1,5 +1,6 @@
 import type { BenchmarkRow } from '@/lib/api/api';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { idleGpuWatts, matchingWatts } from '@/lib/power/measured-gpu-watts';
 import {
   emptySystemPowerBreakdown,
   scaleSystemPowerBreakdown,
@@ -13,6 +14,9 @@ import {
   isRackPowerHardware,
   isSystemPowerHardware,
   rackComputeTrayCount,
+  systemUnitGpuCount,
+  type RackPowerHardware,
+  type SystemPowerHardware,
   type SystemPowerOperatingState,
   type SystemUnitPower,
 } from '@/lib/power/system-power-model';
@@ -65,6 +69,16 @@ interface SupportedSystemPower {
   cpuBasis: 'measured' | 'modeled';
   /** Mean power of one measured CPU socket, the model's input; null when modeled. */
   measuredCpuSocketWatts: number | null;
+  /** The same deployment modeled at its validated idle window; null without one. */
+  idle: IdleSystemPower | null;
+}
+
+/** Per-GPU watts of a deployment modeled at the idle window before its first request. */
+export interface IdleSystemPower {
+  itWattsPerGpu: number;
+  facilityWattsPerGpu: number;
+  /** One measured socket's idle mean, the model's input; null when the CPUs are modeled. */
+  measuredCpuSocketWatts: number | null;
 }
 
 export type SystemPowerEstimate =
@@ -96,10 +110,6 @@ const sumWatts = (items: MeasuredWorker[]) => items.reduce((sum, c) => sum + c.w
 const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const count = (n: unknown): n is number => positive(n) && Number.isSafeInteger(n);
 
-function matchingWatts(a: number, b: number, gpus: number): boolean {
-  return Math.abs(a - b) <= (gpus + 1) * 0.0005 + 1e-6;
-}
-
 function unavailable(reason: SystemPowerUnsupportedReason): SystemPowerEstimate {
   return { status: 'unsupported', reason, modelRevision: SYSTEM_POWER_MODEL_REVISION };
 }
@@ -121,6 +131,42 @@ function operatingState(row: BenchmarkRow, systems: number): SystemPowerOperatin
   } else return null;
   const mooncake = descriptor(row, 'kv_offload_backend')?.trim().toLowerCase() === 'mooncake';
   return { workload, scaleOut: row.disagg || systems > 1 || mooncake };
+}
+
+/**
+ * Models every unit at the measured idle GPU watts, which the producer records
+ * as one mean over all GPUs. The CPUs take the same basis as the serving
+ * estimate, so the idle-to-serving ratio never compares a measured socket
+ * with a modeled one; without a measured idle socket a measured deployment
+ * has no idle estimate.
+ */
+function modelIdleSystemPower(
+  system:
+    | { unit: 'nvl72-tray'; hardware: RackPowerHardware }
+    | { unit: 'chassis'; hardware: SystemPowerHardware },
+  m: BenchmarkRow['metrics'],
+  measuredCpu: boolean,
+  scaleOut: boolean,
+): IdleSystemPower | null {
+  const gpuWatts = idleGpuWatts(m);
+  if (gpuWatts === null) return null;
+  let socketWatts: number | null = null;
+  if (measuredCpu) {
+    if (!positive(m.idle_avg_cpu_socket_power_w)) return null;
+    socketWatts = m.idle_avg_cpu_socket_power_w;
+  }
+  const state: SystemPowerOperatingState = { workload: 'idle', scaleOut };
+  const unit =
+    system.unit === 'nvl72-tray'
+      ? estimateRackPower(system.hardware, gpuWatts, socketWatts, state)
+      : estimateChassisPower(system.hardware, gpuWatts * CHASSIS_GPU_COUNT, socketWatts, state);
+  if (!unit) return null;
+  const unitGpus = systemUnitGpuCount(system.hardware);
+  return {
+    itWattsPerGpu: unit.itWatts / unitGpus,
+    facilityWattsPerGpu: unit.facilityWatts / unitGpus,
+    measuredCpuSocketWatts: socketWatts,
+  };
 }
 
 export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
@@ -371,5 +417,6 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     chassisBasis: extrapolated ? 'extrapolated' : 'full',
     cpuBasis: socketInput === null ? 'modeled' : 'measured',
     measuredCpuSocketWatts: socketInput,
+    idle: modelIdleSystemPower(system, m, socketInput !== null, state.scaleOut),
   };
 }

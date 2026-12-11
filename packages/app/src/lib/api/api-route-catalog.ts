@@ -1553,7 +1553,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '2bf42ee8461b0f69443dfdbe58b50f94bf81fc425b63d2609576489cdd260b9c',
+    sourceSha256: 'c8a2c3d0f573ec33ec2b0b075c35c618704f545c842013784b021eb49378cff6',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',

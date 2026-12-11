@@ -1331,3 +1331,82 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
     expect(result.deploymentFacilityWatts / result.gpuCount / perGpu - 1).toBeCloseTo(0, 12);
   });
 });
+
+const withIdle = (source: BenchmarkRow, idle: Record<string, number>): BenchmarkRow => ({
+  ...source,
+  metrics: { ...source.metrics, ...idle },
+});
+
+describe('idle estimate from the window before the first request', () => {
+  const IDLE_STATE = { workload: 'idle', scaleOut: false } as const;
+  const rackIdle = {
+    idle_power_valid: 1,
+    idle_avg_power_w: 224,
+    idle_avg_total_gpu_power_w: 224 * 16,
+    idle_avg_cpu_socket_power_w: 94.8,
+  };
+
+  it('models a measured-socket rack at the idle state per GPU, leaving the serving estimate as it was', () => {
+    const serving = modelSystemPower(gb300AggregateRow());
+    const result = modelSystemPower(withIdle(gb300AggregateRow(), rackIdle));
+    if (result.status !== 'supported' || serving.status !== 'supported') throw new Error('model');
+    const rack = estimateRackPower('gb300', 224, 94.8, IDLE_STATE)!;
+    expect(result.idle).toEqual({
+      itWattsPerGpu: rack.itWatts / 72,
+      facilityWattsPerGpu: rack.facilityWatts / 72,
+      measuredCpuSocketWatts: 94.8,
+    });
+    expect(result.idle!.itWattsPerGpu).toBeCloseTo(523.57, 2);
+    expect({ ...result, idle: null }).toEqual(serving);
+  });
+
+  it.each([
+    ['an invalid idle window', { ...rackIdle, idle_power_valid: 0 }],
+    [
+      'idle GPU watts that disagree with the GPU count',
+      { ...rackIdle, idle_avg_total_gpu_power_w: 224 * 8 },
+    ],
+    [
+      'a negative idle reading',
+      { ...rackIdle, idle_avg_power_w: -50, idle_avg_total_gpu_power_w: -800 },
+    ],
+    ['a zero idle reading', { ...rackIdle, idle_avg_power_w: 0, idle_avg_total_gpu_power_w: 0 }],
+  ])('has no idle estimate and no idle chart reading for %s', (_name, idle) => {
+    const source = withIdle(gb300AggregateRow(), idle);
+    expect(modelSystemPower(source)).toMatchObject({ status: 'supported', idle: null });
+    expect(rowToAggDataEntry(source).idle_avg_power_w).toBeUndefined();
+  });
+
+  it('keeps a measured chassis CPU measured at idle, and has no idle estimate without an idle socket', () => {
+    const idle = { idle_power_valid: 1, idle_avg_power_w: 140, idle_avg_total_gpu_power_w: 1120 };
+    const measured = modelSystemPower(mi355xRow({ ...idle, idle_avg_cpu_socket_power_w: 150 }));
+    const chassisIdle = estimateChassisPower('mi355x', 1120, 150, IDLE_STATE)!;
+    expect(measured).toMatchObject({
+      status: 'supported',
+      cpuBasis: 'measured',
+      idle: { itWattsPerGpu: chassisIdle.itWatts / 8, measuredCpuSocketWatts: 150 },
+    });
+    expect(modelSystemPower(mi355xRow(idle))).toMatchObject({ cpuBasis: 'measured', idle: null });
+  });
+
+  it('models a chassis with modeled CPUs at the idle state and carries idle GPU watts to the chart entry', () => {
+    const source = withIdle(row(), {
+      idle_power_valid: 1,
+      idle_avg_power_w: 140,
+      idle_avg_total_gpu_power_w: 1120,
+    });
+    const result = modelSystemPower(source);
+    const chassisIdle = estimateChassisPower('b200', 1120, null, IDLE_STATE)!;
+    expect(result).toMatchObject({
+      status: 'supported',
+      idle: {
+        itWattsPerGpu: chassisIdle.itWatts / 8,
+        facilityWattsPerGpu: chassisIdle.facilityWatts / 8,
+        measuredCpuSocketWatts: null,
+      },
+    });
+    expect(rowToAggDataEntry(source).idle_avg_power_w).toBe(140);
+    const invalidServing = { ...source, metrics: { ...source.metrics, power_valid: 0 } };
+    expect(rowToAggDataEntry(invalidServing).idle_avg_power_w).toBeUndefined();
+  });
+});

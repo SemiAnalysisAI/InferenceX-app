@@ -234,6 +234,7 @@ const SYSTEM_POWER_STRINGS = {
       'fixed-seq-len': 'fixed sequence length',
       agentic: 'agentic',
       'agentic-cpu-offloading': 'agentic with KV cache offload',
+      idle: 'idle before the first request',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out on' : 'scale-out off'),
     units: {
@@ -310,6 +311,7 @@ const SYSTEM_POWER_STRINGS = {
       'fixed-seq-len': '固定序列长度',
       agentic: '智能体',
       'agentic-cpu-offloading': '智能体（含 KV cache offload）',
+      idle: '首个请求前空闲',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out 开启' : 'scale-out 关闭'),
     units: {
@@ -384,6 +386,11 @@ const fmtY = (value: number, metric: string): string =>
 /** A point's y value as the tooltip prints it for the metric (watts get their own format). */
 export const formatMetricValue = fmtY;
 
+type PowerReadingBasis = 'gpu' | 'it' | 'facility';
+
+const powerReading = (watts: number, basis: PowerReadingBasis, locale: Locale) =>
+  `<span data-power-reading>${fmtWatts(watts)} W/GPU${powerBasisPillHtml(basis, locale)}</span>`;
+
 const modeledSystemPowerHTML = (
   d: InferenceData,
   selectedYAxisMetric: string,
@@ -403,8 +410,7 @@ const modeledSystemPowerHTML = (
     return tooltipLine(t.unavailable, t.reasons[estimate.reason]);
   }
   const u = t.units[estimate.unit];
-  const reading = (watts: number, basis: 'gpu' | 'it' | 'facility') =>
-    `<span data-power-reading>${fmtWatts(watts)} W/GPU${powerBasisPillHtml(basis, locale)}</span>`;
+  const reading = (watts: number, basis: PowerReadingBasis) => powerReading(watts, basis, locale);
   return `<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
     <strong>${t.heading}</strong>
     ${tooltipLine(t.measuredGpu, reading(estimate.measuredGpuWattsPerGpu, 'gpu'))}
@@ -421,6 +427,33 @@ const modeledSystemPowerHTML = (
     </details>
     ${tooltipLine(t.model, `<a href="${escapeHtml(SYSTEM_POWER_MODEL_SOURCE_URL)}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">${escapeHtml(estimate.hardware)} · ${escapeHtml(estimate.modelRevision)}</a>`)}
   </div>`;
+};
+
+const IDLE_POWER_STRINGS = {
+  en: { label: 'Idle before the first request' },
+  zh: { label: '首个请求前的空闲功耗' },
+} as const;
+
+/** Idle W per GPU from the window before the first request: measured GPU, modeled IT and facility. */
+const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Locale): string => {
+  if (
+    !isRate(d.idle_avg_power_w) ||
+    (!isMeasuredEnergyConfigKey(selectedYAxisMetric) &&
+      !isAllInMeasuredConfigKey(selectedYAxisMetric))
+  ) {
+    return '';
+  }
+  const idle = d.modeledSystemPower?.status === 'supported' ? d.modeledSystemPower.idle : null;
+  const readings = [
+    powerReading(d.idle_avg_power_w, 'gpu', locale),
+    ...(idle
+      ? [
+          powerReading(idle.itWattsPerGpu, 'it', locale),
+          powerReading(idle.facilityWattsPerGpu, 'facility', locale),
+        ]
+      : []),
+  ];
+  return `<div data-testid="tooltip-idle-power">${tooltipLine(IDLE_POWER_STRINGS[locale].label, readings.join(' · '))}</div>`;
 };
 
 const WORKER_POWER_STRINGS = {
@@ -1204,6 +1237,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
     ]) +
     measuredPowerHTML(d, locale) +
     modeledSystemPowerHTML(d, selectedYAxisMetric, locale) +
+    idlePowerHTML(d, selectedYAxisMetric, locale) +
     rowsHTML(powerWithheldRows(d, locale)) +
     workerPowerHTML(d, locale);
   const footer = d.image

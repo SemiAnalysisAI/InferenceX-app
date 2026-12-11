@@ -254,6 +254,7 @@ describe('Modeled power source links', () => {
             telemetryBasis: 'validated-v2',
             cpuBasis: 'modeled',
             measuredCpuSocketWatts: null,
+            idle: null,
           },
         }),
       );

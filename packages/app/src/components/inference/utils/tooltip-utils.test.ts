@@ -122,6 +122,7 @@ const systemPower = {
   telemetryBasis: 'validated-v2',
   cpuBasis: 'modeled',
   measuredCpuSocketWatts: null,
+  idle: null,
 } satisfies SystemPowerEstimate;
 
 describe('run-specific framework tooltip labels', () => {
@@ -276,6 +277,24 @@ describe('modeled system-power tooltip', () => {
         expect(html).toContain(SYSTEM_POWER_MODEL_REVISION);
       }
     }
+  });
+
+  it('shows idle W per GPU at the GPU, IT and facility boundaries, and GPU alone without a model (en/zh)', () => {
+    const idle = { itWattsPerGpu: 523.6, facilityWattsPerGpu: 575.9, measuredCpuSocketWatts: 94.8 };
+    const data = pt({ idle_avg_power_w: 224, modeledSystemPower: { ...systemPower, idle } });
+    const html = detailsText(makeTooltipConfig({ data }));
+    expect(html).toMatch(
+      /Idle before the first request:\s*224 W\/GPU\s*GPU · 524 W\/GPU\s*IT · 576 W\/GPU\s*Facility/u,
+    );
+    const zh = detailsText(makeTooltipConfig({ data, locale: 'zh' }));
+    expect(zh).toContain('首个请求前的空闲功耗');
+    expect(zh).toContain('524 W/GPU');
+
+    const gpuOnly = detailsText(
+      makeTooltipConfig({ data: pt({ idle_avg_power_w: 224, modeledSystemPower: systemPower }) }),
+    );
+    expect(gpuOnly).toMatch(/Idle before the first request:\s*224 W\/GPU\s*GPU\s*$/mu);
+    expect(detailsText(makeTooltipConfig())).not.toContain('Idle before the first request');
   });
 
   it('explains unsupported hardware on the measured baseline without substituting zero', () => {

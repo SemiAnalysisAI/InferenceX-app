@@ -1067,6 +1067,7 @@ describe('createChartDataPoint power-boundary fields', () => {
     chassisBasis: 'extrapolated' as const,
     cpuBasis: 'modeled' as const,
     measuredCpuSocketWatts: null,
+    idle: null,
   };
   const validated = {
     power_valid: 1,
