@@ -473,6 +473,8 @@ const tableRowSchema = objectSchema(
     measuredGpuWatts: { ...numberSchema, description: 'Validated measured mean W/GPU.' },
     status: { type: 'string', enum: ['available', 'unavailable'] },
     unavailableReason: {
+      description:
+        'Why y is null. idle: a utilization below 100 removed the value because the point has no validated idle window; energy: the point has no measured energy to scale to IT or facility.',
       oneOf: [
         {
           type: 'string',
