@@ -29,15 +29,21 @@ Bandwidth is the burst's payload bytes divided by the time from its first DMA pa
 
 ## Presentation
 
-One chart. Colour is the descriptor mode and the dash pattern is the direction (load solid, store dashed), so a mode keeps its colour in both directions and both scopes. The dotted line is the reference: AWS's 4.9 TB/s of HBM bandwidth per chip, or one eighth of it (612.5 GB/s) for one NeuronCore. It is a share of a specification, not a measured limit; one NeuronCore's 16 DMA engines carry about 38 GB/s each, so the one-NeuronCore curve may be limited by the engines rather than by HBM. The partial capture is drawn with a ring and explained in its tooltip and in a note.
+One graph for the chosen direction. The Direction control picks load (HBM to SBUF, the default) or store (SBUF to HBM), and the Y-axis control picks GB/s or the share of reference. The graph draws six series: the three descriptor modes, each for 1 chip and for 1 NeuronCore. Colour is the descriptor mode and the line style is the scope (1 chip solid, 1 NeuronCore dashed), so a mode keeps its colour in both scopes and both directions. Legend entries read `<mode> (1 chip)` and `<mode> (1 NeuronCore)`. As on the cross-hardware chart of `/ubx/mem-bw`, clicking an entry or its × hides or shows that series and "Reset filter" shows all. The y axis is linear from 0 and rescales to the series shown: with the three 1 chip series hidden, the 1 NeuronCore curves fill an axis that ends at 700 GB/s instead of above 5,000.
 
-An always-visible note separates this view from the HBM copy bandwidth on `/ubx/mem-bw`: that benchmark copies HBM to HBM, counts each byte twice (read and write) and times the whole kernel, so the two are not comparable point for point.
+The dotted lines are references. In GB/s there are two: AWS's 4.9 TB/s of HBM bandwidth per chip for the 1 chip series, and one eighth of it (612.5 GB/s) for the 1 NeuronCore series. Each is drawn, and counts toward the y range, only while a series of its scope is shown. As a share of reference every series is divided by its own scope's value, so one line at 100% serves both scopes and is always drawn. The references are shares of a specification, not measured limits; one NeuronCore's 16 DMA engines carry about 38 GB/s each, so the 1 NeuronCore curves may be limited by the engines rather than by HBM. The partial captures (static stores at 128 KiB, in both scopes) are drawn with a ring and explained in their tooltips and in a note that is shown with the store direction.
+
+Always-visible notes say what the solid and dashed lines are, and separate this view from the HBM copy bandwidth on `/ubx/mem-bw`: that benchmark copies HBM to HBM, counts each byte twice (read and write) and times the whole kernel, so the two are not comparable point for point.
+
+`view-model.ts` builds the drawn series, the references and the CSV table from the result module; the page computes no displayed value itself.
 
 ## View/API coverage
 
-- Scope (one NeuronCore, full chip), Y-axis (GB/s, share of reference) and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=trainium3&test=hbm-bandwidth` returns both charts with every column.
+- Direction (load, store), Y-axis (GB/s, share of reference) and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=trainium3&test=hbm-bandwidth` returns both charts with every column.
+- A drawn series has the key `<API chart id>/<API series key>`. The legend entry `<mode> (1 chip)` is `charts[full-chip].series[<direction>_<mode>]` and `<mode> (1 NeuronCore)` is `charts[one-neuroncore].series[<direction>_<mode>]`, with `<direction>` `load` or `store` from the Direction control and `<mode>` `static`, `hwdge` or `swdge`. The Y-axis control plots `bandwidth_gbps` or `reference_share_pct` of those rows.
+- The reference lines are `references[0].value` of the two charts (4,900 and 612.5 GB/s). `reference_share_pct` divides each row by its own chart's value, so the 100% line stands for both.
 - The tooltip fields (range over executions, burst size and duration, DMA engines, whole-kernel bandwidth, per-NeuronCore mean and spread, one NeuronCore alone, change with eight running) are columns of the same rows.
-- The CSV export writes the rows of the chart on screen with the source file URLs.
+- The CSV export writes the selected direction's rows of both charts as one table with the source file URLs: `series` (the API series key), `scope` (the API chart id), `direction`, `descriptor_mode`, the columns both charts have, then the `full-chip` columns and the `one-neuroncore` columns. A cell is empty where its scope has no such column.
 
 ## Not included
 
