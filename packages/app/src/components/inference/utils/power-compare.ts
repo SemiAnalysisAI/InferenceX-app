@@ -121,7 +121,7 @@ export function powerCompareBase(metric: string, mode: PowerCompare): PowerVaria
 }
 
 /**
- * The three measured boundaries the PowerX tab's "Count" control names (GPU
+ * The three boundaries the PowerX tab's "Count" control names (GPU
  * only, IT without PUE, Facility). `boundaries` draws just these; `all` (share
  * links only) adds the two rated provisioned bounds.
  */

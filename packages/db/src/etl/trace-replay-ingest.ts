@@ -112,7 +112,7 @@ export function cacheHitRatesFromPromptTokenTotals(
 
   return {
     gpu: gpuHits / sumPrompts,
-    cpu: cpuHits > 0 ? cpuHits / sumPrompts : null,
+    cpu: cpuHits > 0 || totals.hostCacheConfigured ? cpuHits / sumPrompts : null,
   };
 }
 

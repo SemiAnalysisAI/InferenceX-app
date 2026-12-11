@@ -3,6 +3,7 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '@/components/inference/types';
+import { frontierActiveTokenRow } from '@/components/inference/utils/frontier-points';
 import { globalParetoFrontier } from '@/components/inference/utils/global-pareto';
 import { $$, get, render } from '@/test/dom';
 import { createMockInferenceData, withProviders } from '@/test/mock-providers';
@@ -93,5 +94,46 @@ describe('FrontierPointsPanel', () => {
     }
     expect(get('th > span', mi355x[0]).getAttribute('style')).toContain('var(--overlay-run-0)');
     expect(get('[data-testid="frontier-points-table"]').textContent).not.toContain('206.3');
+  });
+
+  it('lists and exports J per total token and the cached share beside J per active token', () => {
+    const active = point({
+      id: 9,
+      conc: 1,
+      x: 120,
+      y: 2.44,
+      active_token_energy: {
+        joulesPerToken: 2.44,
+        joulesPerTotalToken: 0.0546,
+        cachedShare: 0.973,
+        cachedShareSource: 'assumed',
+      },
+    });
+    render(
+      withProviders(
+        <PathnameContext.Provider value="/pwx">
+          <FrontierPointsPanel
+            chartId="frontier-active"
+            eligible={[active]}
+            frontier={[active]}
+            xLabel="Interactivity (tok/s/user)"
+            yLabel="Measured J per Active Token (J/tok)"
+            overlayPoints={[]}
+            hardwareLabel={() => 'B200'}
+            hardwareColor={() => 'rgb(200, 0, 0)'}
+            cachedShare
+          />
+        </PathnameContext.Provider>,
+        { unofficial: { runIndexByUrl: {} } },
+      ),
+    );
+    // J per total token and the cached share get their own columns beside the Y value.
+    const headers = [...document.querySelectorAll('th')].map((th) => th.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['J/total token', 'Cached prompt share']));
+    const cells = [...get('[data-testid="frontier-points-row"]').querySelectorAll('td')].map(
+      (td) => td.textContent,
+    );
+    expect(cells).toEqual(expect.arrayContaining(['0.0546', '97.3% (Assumed)']));
+    expect(frontierActiveTokenRow(active)).toEqual([0.0546, 0.973, 'Assumed']);
   });
 });

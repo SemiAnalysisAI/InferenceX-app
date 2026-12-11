@@ -23,18 +23,18 @@ export const POWERX_VIEW_ANALYTICS_ID = {
   time: 'time',
 } as const satisfies Record<PowerXView, string>;
 
-/** The three measured boundaries the Boundary toggle names: GPU only, IT (no PUE), Facility. */
+/** The three boundaries the Boundary toggle names: GPU only, IT (no PUE), Facility. */
 type PowerXBoundary = 'gpu' | 'it' | 'system';
 /** Boundary on the Energy view: one boundary, or all three on one chart. */
 export type PowerXCount = PowerXBoundary | 'both';
 /** What one unit of energy is charged to on the Energy view. */
-export type EnergyPer = 'output' | 'input' | 'total' | 'query';
+export type EnergyPer = 'output' | 'input' | 'total' | 'active' | 'query';
 
 type BoundaryMetrics = Record<PowerXBoundary, string>;
 
 /**
  * The Energy view's metric for each Energy per unit and boundary. Total and output tokens have
- * IT and facility boundaries; input tokens and queries are GPU-only readings.
+ * IT and facility boundaries; input tokens, AgentX active tokens and queries are GPU-only readings.
  */
 const ENERGY_METRICS = {
   total: {
@@ -48,6 +48,7 @@ const ENERGY_METRICS = {
     system: 'y_utilityModeledJPerOutputToken',
   },
   input: { gpu: 'y_measuredJPerInputToken' },
+  active: { gpu: 'y_measuredJPerActiveToken' },
   query: { gpu: 'y_measuredWhPerSuccessfulQuery' },
 } as const satisfies Record<EnergyPer, Partial<BoundaryMetrics> & Pick<BoundaryMetrics, 'gpu'>>;
 
@@ -92,6 +93,7 @@ export const POWER_PERCENT_TDP_METRIC = 'y_measuredPowerPercentTdp';
 export function energyPerFor(metric: string): EnergyPer {
   if (metric.endsWith('JPerInputToken')) return 'input';
   if (metric.endsWith('JPerTotalToken')) return 'total';
+  if (metric.endsWith('JPerActiveToken')) return 'active';
   if (metric.endsWith('PerSuccessfulQuery')) return 'query';
   return 'output';
 }
@@ -135,7 +137,7 @@ export function powerXCountFor(metric: string, compare: PowerCompare): PowerXCou
 
 /**
  * The Boundary toggle (GPU only | IT (no PUE) | Facility | All) on the Energy and Power draw
- * views. All overlays the three measured boundaries on the view's own chart: GPU only solid,
+ * views. All overlays the three boundaries on the view's own chart: GPU only solid,
  * IT dashed and Facility dash-dot per chip.
  */
 export function selectPowerXCount(next: PowerXCount, current: PowerXSelection): PowerXSelection {
@@ -173,7 +175,7 @@ export function powerXRatedOn(compare: PowerCompare): boolean {
  * The Provisioned bound toggle in Chart Config. On draws exactly two lines per GPU config,
  * measured GPU power (solid) and the all-in provisioned bound (dashed), on the view's
  * GPU-only metric (`i_pcompare=provisioned`); the five-line `all` stays reachable from
- * share links only. Off returns to the single GPU-only series, or to the three measured
+ * share links only. Off returns to the single GPU-only series, or to the three
  * boundaries when a share link's `all` is turned off.
  */
 export function selectPowerXRated(on: boolean, current: PowerXSelection): PowerXSelection {

@@ -523,6 +523,28 @@ atomically and leaves `producer` rates as they are; failure leaves the previous
 chart version retryable. Merging changes to this parser triggers the existing
 `recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
 
+### TokenSpeed Server Metrics
+
+TokenSpeed exports `tokenspeed:` counters with or without the `_total` suffix.
+Prefix hits are counted at admission, so hit rates, the token-source breakdown
+and the ingested `server_gpu_cache_hit_rate` and `server_cpu_cache_hit_rate`
+divide `prefix_device_hit_tokens` (HBM) and `prefix_host_hit_tokens` (CPU
+offload, exported once a Host cache serves a hit) by `prefix_prompt_tokens`,
+not by the ended-request `prompt_tokens` that the throughput chart plots.
+`compute (miss)` is admitted tokens minus both hit counters. A disaggregated
+decode engine reports the transferred prompt again and exposes
+`decode_prefix_prompt_tokens`; prompt and hit counters skip its endpoints. Every
+endpoint is its own engine, so these counters are summed across endpoints even
+when their labels and load match, which the mirrored-frontend rule above would
+fuse. This mirrors InferenceX's `backends/tokenspeed.py`, so charts and row
+rates agree. While `prefix_host_hit_tokens` is absent, a configured Host cache
+(`host_cache_blocks{state="total"}` above zero) takes its hit tokens from the
+sum of the `prefix_host_hit_ratio` histogram, so a Host cache that served no
+hits ingests a CPU rate of 0 and a run without one keeps it empty. TokenSpeed
+exports that histogram with the Host cache off as well. `prefix_host_gain_tokens`
+is a recovery-probe gain and `host_cache_blocks` and `host_cache_entries` are
+not a used/total token pair, so neither is charted.
+
 ### ATOM Server Metrics
 
 ATOM exports aggregate `atom:` gauges and counters. KV usage and request queues

@@ -252,6 +252,73 @@ describe('VideoGenX results contract', () => {
     expect(workloadSummary({ ...wan, frameCount: null }, units)).toContain('832×480 · 50 steps');
   });
 
+  it('shows a preview result beside the latest run only and keeps it off the run list', () => {
+    const preview = {
+      ...run('preview', 'preview-run', '2026-11-05T05:00:00Z', 'a100'),
+      preview: true,
+    } satisfies VideoPoint;
+    const input = [
+      preview,
+      run('b200', '200', '2026-11-03T01:00:00Z', 'b200'),
+      run('h200', '100', '2026-11-01T06:00:00Z'),
+      // Another GPU count of hardware a CI run measured: it would mix into that CI line.
+      {
+        ...run('h200:preview', 'preview-run', '2026-11-06T00:00:00Z'),
+        participating: eligible.participating! * 2,
+        preview: true,
+      },
+      // Hardware a CI run measured in FP8 only: the BF16 view holds no CI cell of it.
+      {
+        ...run('h100:fp8', '200', '2026-11-03T01:00:00Z', 'h100'),
+        results: { ...eligible.results!, precision: 'fp8' },
+      },
+      { ...run('h100:preview', 'preview-run', '2026-11-06T00:00:00Z', 'h100'), preview: true },
+    ] satisfies VideoPoint[];
+    const latest = resultProjection(input, state());
+    expect(latest.runs.map((r) => r.id)).toEqual(['100', '200']);
+    expect(ids(latest.cells)).toEqual(['b200', 'h200', 'preview']);
+    expect(latest.chipConfigs.map(({ point }) => point.hardwareKey)).toEqual(['b200', 'h200']);
+    expect(latest.roster).toContain('a100');
+    const earlier = resultProjection(input, { ...state(), date: '2026-11-01' });
+    expect(ids(earlier.cells)).toEqual(['h200']);
+    // With no CI run in view there is nothing to show it beside.
+    expect(resultProjection([preview], state()).cells).toEqual([]);
+    // A numeric label that equals the named run does not make the preview that run's overlay.
+    const labelled = resultProjection([{ ...preview, runId: '200' }, ...input.slice(1)], {
+      ...state(),
+      unofficialRun: '200',
+    });
+    expect(labelled.cells.find((cell) => cell.point.preview)?.overlay).toBe(false);
+  });
+
+  it('leaves the default workload and a workload’s version to CI runs, whatever a preview adds', () => {
+    const identity = JSON.parse(eligible.workloadKey!);
+    identity.plan.cases[0].prompt = 'A potter shapes a clay bowl.';
+    const older = run('older', '100', '2026-11-19T08:00:00Z');
+    const newer = {
+      ...run('newer', '200', '2026-12-01T20:00:00Z'),
+      workloadKey: JSON.stringify(identity),
+    };
+    identity.plan.model_id = 'Wan-AI/Wan2.2-T2V-A14B-Diffusers';
+    const wan = {
+      ...run('wan', '300', '2026-12-02T00:00:00Z'),
+      workloadKey: JSON.stringify(identity),
+    };
+    // Two previews: a second hardware type on Wan, and a later observation of the older prompt set.
+    const previews = [
+      { ...wan, id: 'wan:preview', hardwareKey: 'mi355x', runId: 'preview-run', preview: true },
+      { ...run('older:preview', 'preview-run', '2026-12-05T00:00:00Z'), preview: true },
+    ] satisfies VideoPoint[];
+    const shown = resultProjection([older, newer, wan, ...previews], state());
+    expect(ids(shown.cells)).toEqual(['newer']);
+    expect(
+      resultProjection([older, newer, wan, ...previews], {
+        ...state(),
+        workload: 'wan',
+      }).options.workloads.map((workload) => workload.key),
+    ).toEqual(['newer', 'wan']);
+  });
+
   it('shows each deployment as of the selected run date and run', () => {
     // Newest publication first, as the history pages deliver them.
     const rerun = run('h200:new', '300', '2026-11-03T05:00:00Z');

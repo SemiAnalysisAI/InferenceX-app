@@ -118,7 +118,7 @@ describe('Boundary, Energy per and Show as', () => {
     // Off: back to the single GPU-only series; a no-op when nothing rated is drawn.
     expect(selectPowerXRated(false, { ...single, compare: 'provisioned' })).toEqual(single);
     expect(selectPowerXRated(false, single)).toEqual(single);
-    // The UI never sets the five-line `all`; a share link's `all` turned off keeps the measured three.
+    // The UI never sets the five-line `all`; a share link's `all` turned off keeps the three boundaries.
     expect(selectPowerXRated(false, { ...single, compare: 'all' })).toEqual({
       ...single,
       compare: 'boundaries',
@@ -138,6 +138,7 @@ describe('Boundary, Energy per and Show as', () => {
     expect(energyPerFor('y_utilityModeledJPerOutputToken')).toBe('output');
     expect(energyPerFor('y_measuredPrefillJPerInputToken')).toBe('input');
     expect(energyPerFor('y_measuredJPerTotalToken')).toBe('total');
+    expect(energyPerFor('y_measuredJPerActiveToken')).toBe('active');
     expect(energyPerFor('y_measuredWhPerSuccessfulQuery')).toBe('query');
   });
 
@@ -155,6 +156,9 @@ describe('Boundary, Energy per and Show as', () => {
     expect(
       selectPowerXPer('output', { metric: 'y_measuredJPerInputToken', compare: 'none' }),
     ).toEqual({ metric: 'y_measuredJPerOutputToken', compare: 'none' });
+    expect(
+      selectPowerXPer('active', { metric: 'y_itModeledJPerTotalToken', compare: 'boundaries' }),
+    ).toEqual({ metric: 'y_measuredJPerActiveToken', compare: 'none' });
   });
 
   it('keeps the boundary and the overlay between all tokens and output tokens', () => {
