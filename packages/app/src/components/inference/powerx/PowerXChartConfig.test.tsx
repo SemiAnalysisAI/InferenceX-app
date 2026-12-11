@@ -20,7 +20,7 @@ mock.module('@/components/inference/InferenceContext', () => ({
   useInferenceAnalyticsContext: () => ({}),
   useInferenceFilters: () => ({
     selectedModel: 'DeepSeek-V4-Pro',
-    selectedSequence: '8k/1k',
+    selectedScenario: '8k/1k',
     selectedPrecisions: ['fp4'],
   }),
   useInferenceData: () => ({ availableModels: [] }),
@@ -34,27 +34,30 @@ import { PowerXSurfaceProvider } from '../ui/powerx-surface-provider';
 import { PowerXChartConfig, PowerXCompareAtPicker, powerXPinFor } from './PowerXChartConfig';
 
 const noop = () => {};
-const markup = (
+const config = (
   selection: PowerXSelection,
   role: 'all' | 'decode' = 'all',
   roleSplit = true,
+  video = false,
   agentic = false,
   utilization?: { value: number; onChange: (next: number) => void },
-) => {
+) => (
+  <TooltipProvider>
+    <PowerXChartConfig
+      selection={selection}
+      onSelectionChange={noop}
+      role={role}
+      roleSplit={roleSplit}
+      onRoleChange={noop}
+      video={video}
+      agentic={agentic}
+      utilization={utilization}
+    />
+  </TooltipProvider>
+);
+const markup = (...args: Parameters<typeof config>) => {
   const container = document.createElement('div');
-  container.innerHTML = renderToStaticMarkup(
-    <TooltipProvider>
-      <PowerXChartConfig
-        selection={selection}
-        onSelectionChange={noop}
-        role={role}
-        roleSplit={roleSplit}
-        onRoleChange={noop}
-        agentic={agentic}
-        utilization={utilization}
-      />
-    </TooltipProvider>,
-  );
+  container.innerHTML = renderToStaticMarkup(config(...args));
   return container;
 };
 const buttons = (container: Element, testId: string) => [
@@ -74,6 +77,28 @@ const facilityTotal: PowerXSelection = {
 };
 
 describe('PowerXChartConfig', () => {
+  it('offers video every boundary, with no percentile and the rated bound under Advanced', () => {
+    const energy = markup({ metric: 'y_measuredKjPerClip', compare: 'none' }, 'all', false, true);
+    const off = buttons(energy, 'powerx-boundary').map((button) => button.disabled);
+    expect(off).toEqual([false, false, false, false]);
+    expect(energy.querySelector('[data-testid="powerx-energy-per"]')).toBeNull();
+    expect(energy.querySelector('[data-testid="powerx-compare-boundaries"]')).toBeNull();
+
+    const power = markup({ metric: 'y_measuredAvgPower', compare: 'none' }, 'all', false, true);
+    expect(power.querySelector('[data-testid="powerx-statistic"]')).toBeNull();
+
+    const rated = { metric: 'y_measuredKjPerClip', compare: 'provisioned' } as const;
+    const opened = markup(rated, 'all', false, true);
+    expect(pressed(opened, 'powerx-compare-boundaries')).toEqual(['All-in provisioned']);
+    const { container, rerender } = render(
+      config({ ...rated, metric: 'y_measuredJPerTotalToken' }),
+    );
+    rerender(config(rated, 'all', false, true));
+    expect(
+      container.querySelector('[data-testid="powerx-advanced-provisioned"]')?.textContent,
+    ).toBe('Provisioned Bound: All-in provisioned');
+  });
+
   it('disables the modeled boundaries when energy is per input token', () => {
     const container = markup({ metric: 'y_measuredJPerInputToken', compare: 'none' });
     expect(buttons(container, 'powerx-boundary').map((button) => button.disabled)).toEqual([
@@ -97,7 +122,7 @@ describe('PowerXChartConfig', () => {
       ['Input', false],
       ['Query', false],
     ]);
-    expect(perOff(markup(total, 'all', true, true))).toEqual([
+    expect(perOff(markup(total, 'all', true, false, true))).toEqual([
       ['All tokens', false],
       ['Active tokens', false],
       ['Output', false],
@@ -108,6 +133,7 @@ describe('PowerXChartConfig', () => {
       { metric: 'y_measuredJPerActiveToken', compare: 'none' },
       'all',
       true,
+      false,
       true,
     );
     expect(pressed(active, 'powerx-energy-per')).toEqual(['Active tokens']);
@@ -153,19 +179,24 @@ describe('PowerXChartConfig', () => {
   });
 
   it('keeps Utilization under Advanced on whole-deployment energy under All GPUs only', () => {
-    const atDefault = markup(facilityTotal, 'all', true, false, { value: 100, onChange: noop });
+    const atDefault = markup(facilityTotal, 'all', true, false, false, {
+      value: 100,
+      onChange: noop,
+    });
     expect(
       atDefault.querySelector('[data-testid="powerx-advanced-toggle"][aria-expanded="false"]'),
     ).not.toBeNull();
     expect(utilizationCell(atDefault)).toBeNull();
     // A link below 100% opens Advanced on it.
     const utilization = { value: 50, onChange: noop };
-    const scaled = markup(facilityTotal, 'all', true, false, utilization);
+    const scaled = markup(facilityTotal, 'all', true, false, false, utilization);
     expect(
       scaled.querySelector('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]'),
     ).not.toBeNull();
     // A GPU role draws per-pool energy, which stays as measured.
-    expect(utilizationCell(markup(facilityTotal, 'decode', true, false, utilization))).toBeNull();
+    expect(
+      utilizationCell(markup(facilityTotal, 'decode', true, false, false, utilization)),
+    ).toBeNull();
   });
 
   it('keeps GPU Role under Advanced: closed on All GPUs, open on a picked role', () => {

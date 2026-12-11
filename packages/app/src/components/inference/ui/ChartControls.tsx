@@ -76,6 +76,8 @@ import {
   MEASURED_METRIC_DEFAULTS,
   type MeasuredMetricFamily,
 } from '../measured-metric-config';
+import { VideoWorkloadSelector } from './VideoPowerXSelectors';
+import { VIDEO_POWERX_DEFAULT_X } from '@/lib/power/video-powerx-axis';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import { TokenBasisToggle } from './TokenBasisToggle';
 import {
@@ -251,6 +253,7 @@ export default function ChartControls({
     powerCompare,
     powerRole,
     utilization,
+    video,
   } = useInferenceDisplay();
   const {
     setSelectedModel,
@@ -530,8 +533,13 @@ export default function ChartControls({
       : selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC
         ? 0
         : 1) +
-    (showXAxisMode && selectedXAxisMode !== defaultXAxisMode ? 1 : 0) +
-    (selectedXAxisMetric === undefined || selectedXAxisMetric === 'p90_ttft' ? 0 : 1) +
+    // A video model swaps in its own x axis and fixes the token x-axis mode.
+    (video
+      ? video.x === VIDEO_POWERX_DEFAULT_X
+        ? 0
+        : 1
+      : (showXAxisMode && selectedXAxisMode !== defaultXAxisMode ? 1 : 0) +
+        (selectedXAxisMetric === undefined || selectedXAxisMetric === 'p90_ttft' ? 0 : 1)) +
     (scaleType === 'auto' ? 0 : 1) +
     (selectedGPUs.length > 0 ? 1 : 0) +
     (selectedDateRange.startDate && selectedDateRange.endDate ? 1 : 0);
@@ -612,8 +620,11 @@ export default function ChartControls({
             {/* PowerX keeps Scenario in Benchmark Config on phones too, so the fold opens on
                 Chart Config as on Infx. */}
             {powerXSurface
-              ? scenarioSelector && (
-                  <div className="col-span-2 min-w-0 md:col-span-1">{scenarioSelector}</div>
+              ? (video ? video.workloads.length > 1 : scenarioSelector) && (
+                  <div className="col-span-2 min-w-0 md:col-span-1">
+                    {/* A video model has one scenario; its workloads take the cell instead. */}
+                    {video ? <VideoWorkloadSelector /> : scenarioSelector}
+                  </div>
                 )
               : !isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
             <div className="min-w-0 col-span-2 md:col-span-1">

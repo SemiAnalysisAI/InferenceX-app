@@ -251,6 +251,8 @@ const SYSTEM_POWER_STRINGS = {
       idle: 'idle before the first request',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out on' : 'scale-out off'),
+    // Why it is assumed lives in the IT and facility per-clip (i) help.
+    videoState: ' (assumed)',
     units: {
       chassis: {
         cpuSocket: 'Measured CPU package power (RAPL)',
@@ -328,6 +330,7 @@ const SYSTEM_POWER_STRINGS = {
       idle: '首个请求前空闲',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out 开启' : 'scale-out 关闭'),
+    videoState: '（假定）',
     units: {
       chassis: {
         cpuSocket: 'CPU 封装实测功耗（RAPL）',
@@ -440,7 +443,7 @@ const modeledSystemPowerHTML = (
   return `<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
     <strong>${t.heading}</strong>
     ${perGpu}
-    ${tooltipLine(t.state, `${t.workloads[estimate.operatingState.workload]} · ${t.scaleOut(estimate.operatingState.scaleOut)}`)}
+    ${tooltipLine(t.state, `${t.workloads[estimate.operatingState.workload]} · ${t.scaleOut(estimate.operatingState.scaleOut)}${estimate.telemetryBasis === 'video-history' ? t.videoState : ''}`)}
     ${tooltipLine(t.deploymentIt, `${fmtWatts(estimate.deploymentItWatts)} W`)}
     ${tooltipLine(`${t.facility} (PUE ${fmt(estimate.pue)})`, `${fmtWatts(estimate.deploymentFacilityWatts)} W`)}
     <div style="color: var(--muted-foreground);">${u.topology(estimate.chassisCount, estimate.gpuCount, estimate.modeledGpuCount)}${estimate.chassisBasis === 'extrapolated' ? `<br/>${u.extrapolation}` : ''}${estimate.topologyBasis === 'uniform-hosts' ? `<br/>${u.uniformHosts}` : ''}</div>

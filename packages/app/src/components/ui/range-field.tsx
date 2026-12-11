@@ -17,6 +17,7 @@ export function RangeField({
   compact = false,
   ticks,
   className,
+  step = 1,
 }: {
   label: string;
   min: number;
@@ -30,6 +31,7 @@ export function RangeField({
   /** Fixed tick labels; otherwise generated from min and max. */
   ticks?: readonly number[];
   className?: string;
+  step?: number;
 }) {
   return (
     <div className={cn('flex items-start gap-3 sm:gap-4', className)}>
@@ -38,7 +40,7 @@ export function RangeField({
           type="range"
           min={min}
           max={max}
-          step={1}
+          step={step}
           value={value}
           aria-label={label}
           data-testid={sliderTestId}

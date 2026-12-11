@@ -16,6 +16,8 @@ import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import type { FilterChange } from '@/providers/GlobalFilterContext';
 import type { PowerXRole } from './powerx/powerx-role';
+import type { VideoPowerXXMetric } from '@/lib/power/video-powerx-axis';
+import type { VideoWorkloadOption } from '@/lib/power/video-powerx';
 
 export type { WorkerPower };
 
@@ -244,6 +246,10 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   measuredWhPerSuccessfulQuery?: { y: number; roof: boolean };
   measuredPowerPercentTdp?: { y: number; roof: boolean };
   measuredPowerTimeline?: { y: number; roof: boolean };
+  /** VideoGenX: GPU-board kJ per valid clip (the `video` scenario kind). */
+  measuredKjPerClip?: { y: number; roof: boolean };
+  /** Set on `video` scenario rows only; see `lib/power/video-powerx.ts`. */
+  video?: VideoPowerXIdentity;
   reconstructedPrefillJPerOutputToken?: { y: number; roof: boolean };
   powerVariant?: PowerVariant;
   /** Set when a utilization below 100% scaled this point's energy-per-work fields. */
@@ -259,6 +265,32 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   utilityModeledWatts?: { y: number; roof: boolean };
   utilityModeledJPerOutputToken?: { y: number; roof: boolean };
   utilityModeledJPerTotalToken?: { y: number; roof: boolean };
+  gpuProvisionedKjPerClip?: { y: number; roof: boolean };
+  utilityProvisionedKjPerClip?: { y: number; roof: boolean };
+  itModeledKjPerClip?: { y: number; roof: boolean };
+  utilityModeledKjPerClip?: { y: number; roof: boolean };
+}
+
+/** A video row's cell and the GPU-only power facts PowerX reads beyond the charted metrics. */
+export interface VideoPowerXIdentity {
+  /** /vgx's point key (`resultsPointKey`), the deployment detail's address. */
+  key: string;
+  /** The video point's id; with `runId`, `artifactId` and `cell` it reads the artifact. */
+  id: string;
+  runId: string;
+  artifactId: number;
+  cell: string | null;
+  allocated: number | null;
+  validClips: number | null;
+  /** Median seconds to generate one clip, GPU count and videos per GPU-hour: the x axes. */
+  p50Seconds: number | null;
+  videosPerGpuHour: number | null;
+  powerValid: boolean;
+  /** Samples History recorded in the window; only a recorded zero rules a trace out. */
+  powerSamples: number | null;
+  /** History's observed aggregate peak ÷ GPUs; null unless power is valid. */
+  peakWattsPerGpu: number | null;
+  tdpWatts: number | null;
 }
 
 /**
@@ -309,6 +341,8 @@ export interface ChartDefinition {
   [key: string]: string | number | undefined;
   chartType: InferenceChartType;
   heading: string;
+  /** A heading `zhHeading` can't translate, such as the video scenario's x axes. */
+  headingZh?: string;
   x: keyof AggDataEntry;
   x_scale_field: string;
   x_label: string;
@@ -460,6 +494,13 @@ export interface InferenceFiltersContextType {
   minimalChrome: boolean;
 }
 
+export interface InferenceVideoSelection {
+  x: VideoPowerXXMetric;
+  /** The workload drawn: the requested one, or /vgx's default when none is. */
+  workload: string | null;
+  workloads: readonly VideoWorkloadOption[];
+}
+
 export interface InferenceDisplayContextType {
   selectedYAxisMetric: string;
   tokenRevenuePriceSource: TokenRevenuePriceSource;
@@ -478,6 +519,8 @@ export interface InferenceDisplayContextType {
   selectedE2eXAxisMetric: string | null;
   selectedXAxisMode: XAxisMode;
   defaultXAxisMode: XAxisMode;
+  /** The video scenario's x axis and /vgx workload; null for token scenarios. */
+  video: InferenceVideoSelection | null;
   scaleType: 'auto' | 'linear' | 'log';
   /** The compare the chart draws: the stored one, or `roles` under a PowerX GPU role. */
   powerCompare: PowerCompare;
@@ -533,6 +576,9 @@ export interface InferenceActionsContextType {
   setUtilization: (utilization: number) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;
+  setVideoXAxisMetric: (metric: VideoPowerXXMetric) => void;
+  /** A /vgx workload key, or null for /vgx's best-covered workload of the model. */
+  setVideoWorkload: (workload: string | null) => void;
   setScaleType: (type: 'auto' | 'linear' | 'log') => void;
   setPowerCompare: (mode: PowerCompare) => void;
   setPowerRole: (role: PowerXRole) => void;

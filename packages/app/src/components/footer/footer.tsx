@@ -37,6 +37,7 @@ const STRINGS = {
     telemetry: 'Telemetry',
     comparisons: 'Comparisons',
     articles: 'Articles',
+    news: 'News',
     hardwareResults: 'Hardware Results',
     whitepapers: 'Whitepapers',
     apiReference: 'API Reference',
@@ -78,6 +79,7 @@ const STRINGS = {
     telemetry: '遥测数据',
     comparisons: '性能对比',
     articles: '技术文章',
+    news: '动态',
     hardwareResults: '硬件结果',
     whitepapers: '白皮书',
     historicalTrends: '历史趋势',
@@ -159,6 +161,7 @@ const LINK_GROUPS: readonly {
     links: [
       ['agentx', AGENTX_ROUTE.path, 'agentx', 'footer_agentx_clicked'],
       ['articles', '/blog', 'articles', 'footer_articles_clicked'],
+      ['news', '/news', 'news', 'footer_news_clicked'],
       ['whitepapers', '/whitepaper', 'whitepapers', 'footer_whitepapers_clicked'],
       ['model-architectures', '/model', 'modelArchitectures'],
       ['glossary', '/glossary', 'glossary'],
