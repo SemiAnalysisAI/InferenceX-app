@@ -27,14 +27,12 @@ import {
   type PowerPartRow,
   type SystemPowerCategory,
 } from '../utils/power-breakdown';
-import { formatInteractivity } from '../utils/interactivity-format';
 import { usePowerXSurface } from './powerx-surface';
 import { surfaceMetricText } from '../powerx/powerx-gpu-wording';
 
 const STRINGS = {
   en: {
     list: 'Power parts at the compared point',
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     measured: 'Measured',
     modeledLoad: 'Modeled · moves with load',
     modeledFixed: 'Modeled · fixed',
@@ -48,7 +46,6 @@ const STRINGS = {
   },
   zh: {
     list: '对比点处的功耗部件',
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     measured: '实测',
     modeledLoad: '建模 · 随负载变化',
     modeledFixed: '建模 · 固定',
@@ -124,10 +121,13 @@ export default function PowerPartsList({
   onHover,
   onTogglePin,
   pools = [],
+  at,
 }: {
   series: PowerBreakdownSeries;
   /** The compared point of `series`. */
   entry: PowerBreakdownPoint;
+  /** Where the point sits, as the breakdown axis names it (`PowerBreakdownAxis.at`). */
+  at: string;
   color: string;
   highlight: PowerLayerHighlight | null;
   onHover: (target: PowerLayerTarget | null) => void;
@@ -146,7 +146,7 @@ export default function PowerPartsList({
     [series, entry, splitByRole],
   );
   const maxWatts = Math.max(1, ...rows.map((row) => row.watts));
-  const heading = `${series.label} · ${t.at(entry.concurrency, formatInteractivity(entry.interactivity))}`;
+  const heading = `${series.label} · ${at}`;
   // PowerX under `md`: the accordion; desktop and other surfaces keep the full list.
   const powerX = usePowerXSurface();
   const mobile = useIsMobileViewport();

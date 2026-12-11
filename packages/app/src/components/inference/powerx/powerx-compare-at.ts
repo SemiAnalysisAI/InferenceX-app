@@ -1,6 +1,7 @@
 import type { InferenceData } from '@/components/inference/types';
 import { powerBreakdownInteractivity } from '@/components/inference/utils/power-breakdown';
 import { isPositive } from '@/lib/power/power-basis';
+import type { VideoPowerXXMetric } from '@/lib/power/video-powerx';
 
 /**
  * Compare at: the interactivity (tok/s/user) the Breakdown bars read at. It lives in the
@@ -64,4 +65,48 @@ export function powerXCompareAtBounds(
 ): readonly [number, number] {
   if (!range) return [POWERX_COMPARE_AT_MIN, POWERX_COMPARE_AT_MAX];
   return [clampPowerXCompareAt(range[0]), clampPowerXCompareAt(range[1])];
+}
+
+/**
+ * The x Compare at reads in: interactivity for the token scenarios, or the video scenario's
+ * X-Axis Metric. Video keeps its own value (`i_vat`), in that axis' unit, cleared when the
+ * axis changes; it has no presets and spans only the covered range.
+ */
+export type PowerXCompareAxis = 'tokens' | VideoPowerXXMetric;
+
+/** The slider step on a video axis: whole seconds and GPUs, tenths of a video per GPU-hour. */
+export const powerXCompareAtStep = (axis: PowerXCompareAxis): number =>
+  axis === 'videosPerGpuHour' ? 0.1 : 1;
+
+/** A video Compare at on its axis' step; null when not a positive number. */
+export function roundVideoCompareAt(value: number, axis: VideoPowerXXMetric): number | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const step = powerXCompareAtStep(axis);
+  return Math.max(step, onStep(Math.round(value / step) * step, step));
+}
+
+const onStep = (value: number, step: number) => Number(value.toFixed(step < 1 ? 1 : 0));
+
+/**
+ * The video Compare at span: the covered range on the axis' step, widened outward so both
+ * ends stay inside it. Null until a range is known.
+ */
+export function videoCompareAtBounds(
+  range: readonly [number, number] | null,
+  axis: VideoPowerXXMetric,
+): readonly [number, number] | null {
+  if (!range) return null;
+  const step = powerXCompareAtStep(axis);
+  const lo = Math.max(step, onStep(Math.floor(range[0] / step) * step, step));
+  const hi = Math.max(lo, onStep(Math.ceil(range[1] / step) * step, step));
+  return [lo, hi];
+}
+
+/** The video default: the geometric middle of the span, on the axis' step. */
+export function videoCompareAtDefault(
+  bounds: readonly [number, number],
+  axis: VideoPowerXXMetric,
+): number {
+  const middle = roundVideoCompareAt(Math.sqrt(bounds[0] * bounds[1]), axis) ?? bounds[0];
+  return Math.min(bounds[1], Math.max(bounds[0], middle));
 }

@@ -1220,9 +1220,10 @@ export default function ChartDisplay({
       ),
     [powerXVisibleRows, renderableGraphs],
   );
+  const powerXCompareAxis = video?.x ?? 'tokens';
   useEffect(() => {
-    setPowerXCompareRange?.(powerXCoveredInteractivity);
-  }, [setPowerXCompareRange, powerXCoveredInteractivity]);
+    setPowerXCompareRange?.(powerXCoveredInteractivity, powerXCompareAxis);
+  }, [setPowerXCompareRange, powerXCoveredInteractivity, powerXCompareAxis]);
   // The PUEs Breakdown's Facility switch names: one per visible system with a modeled stack.
   const powerXBreakdownPues = useMemo(
     () =>
@@ -1421,10 +1422,7 @@ export default function ChartDisplay({
                                 surfaceMetricText(
                                   metricChartTitle(
                                     graph.chartDefinition,
-                                    // Video Breakdown splits one deployment's energy per clip.
-                                    video && powerXTab === 'breakdown'
-                                      ? 'y_measuredKjPerClip'
-                                      : selectedYAxisMetric,
+                                    selectedYAxisMetric,
                                     locale,
                                   ),
                                   powerXSurface,
@@ -1704,14 +1702,13 @@ export default function ChartDisplay({
                         );
                       }
 
-                      // Video: one deployment's artifact, by GPU and role or over time.
-                      if (video && (isPowerTimeline || powerXTab === 'breakdown')) {
+                      // Video Over Time: one deployment's artifact, per GPU over the run.
+                      if (video && isPowerTimeline) {
                         return (
                           <>
                             <div className="order-first md:min-h-12">{chartCaption}</div>
                             <PowerXVideoDeployment
                               points={graph.data.filter((point) => !point.powerVariant)}
-                              view={isPowerTimeline ? 'time' : 'breakdown'}
                             />
                             {chartFooter}
                           </>
