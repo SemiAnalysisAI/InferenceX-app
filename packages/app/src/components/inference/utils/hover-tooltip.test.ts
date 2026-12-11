@@ -174,7 +174,7 @@ describe('generateHoverTooltipContent', () => {
     });
     const note = 'split by point cache share (Assumed) · 40 queries';
     const axis: Partial<TooltipConfig> = {
-      yLabel: 'P90 Wh per Query (Inference, Wh/query)',
+      yLabel: 'P90 Wh per Query (Wh/query)',
       selectedYAxisMetric: 'y_measuredP90WhPerSuccessfulQuery',
     };
     expect(hover(config(data, axis)).text).toContain(note);

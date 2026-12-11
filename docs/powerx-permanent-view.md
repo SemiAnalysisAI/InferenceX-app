@@ -118,8 +118,10 @@ the control's (i) help.
   when it gave every request the point's cached share (`uniform_share`) or ignored the cache
   (`total_tokens`). `queryEnergy` in `lib/power/query-energy.ts` keeps a split only with a
   positive median, a P90 at or above it, a whole request count and a known source.
-- GPU median and P90 are labelled Inference; IT and Facility scale them by the same modeled
-  over measured power ratio as the mean and are Modelled with an Assumed PUE.
+- GPU median and P90 are Inference: the (i) help and the cards' per-query line say so, while the
+  axis label and table header carry only the unit, because on this site "Inference" reads as the
+  workload and the Split by column already says Measured or Assumed. IT and Facility scale them by
+  the same modeled over measured power ratio as the mean and are Modelled with an Assumed PUE.
 - A point with the mean but no split is left out of Median and P90. The note under the control
   counts the rows Mean would show in the same view (the chart with or without Optimal Only, or
   the table, under the same legend, precisions and filters) that have no split.
