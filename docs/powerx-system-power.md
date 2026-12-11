@@ -77,8 +77,8 @@ by component class, in the stack order PowerX draws them. `breakdownPowerEstimat
 (`systemPowerLeafCategory`): `GPUs` is `gpu` (measured), `Grace socket (measured)` and the
 measured x86 socket input `CPU` are `measuredCpu`, `X86CPU` / `GraceCPU` are `cpu`, `DDR5DIMM` / `LPDDR5XMemory` are `memory`, NIC
 cards and system-side transceivers are `nic`, NVSwitch ASICs plus the NVL72 switch tray's
-embedded EPYC are `nvswitch`, `NVMeDrive` is `storage`, PCIe switches, retimers and the shelf
-controller are `other`, fan components are `fans`, AC/DC, DC/DC and generic conversion losses are
+embedded EPYC are `nvswitch`, `NVMeDrive` is `storage`, PCIe switches, retimers, the shelf
+controller and the NVL72 board's `Other module power` are `other`, fan components are `fans`, AC/DC, DC/DC and generic conversion losses are
 `psuLoss`, and everything under `Scale-out networking` is `network`. `facility` is the model's
 PUE overhead. A measured Grace socket covers CPU + LPDDR, so NVL72 rows with socket telemetry
 carry no `cpu` or `memory` part; a measured RAPL package covers the CPU only, so x86 rows with
@@ -168,9 +168,12 @@ curve, is unavailable (`reason: 'model-domain'`).
 NVIDIA defines the
 socket sensor only as "Power of Grace socket"; upstream treats it as the CPU and
 SysIO rails, LPDDR5X, and socket regulation (see the `power_model` README), so it
-replaces the modeled Grace CPU and LPDDR5X; nothing is added on top of either input. GPU
-board telemetry already includes the GPU module's own regulation. Tray fans still
-take the modeled LPDDR5X heat as air heat, as upstream does.
+replaces the modeled Grace CPU and LPDDR5X. GPU board telemetry already includes the GPU
+module's own regulation. Each board (one Grace socket, two GPUs) also carries upstream's
+fixed `Other module power`, 39.3 W: NVML module power less both GPU meters and the socket
+meter, the median of 12 measured GB200/GB300 hosts. It applies with a measured or a modeled
+socket and adds about 21 W per GPU to IT power once tray conversion and shelf loss respond.
+Tray fans still take only the modeled LPDDR5X heat as air heat, as upstream does.
 
 Upstream takes one W/GPU and one W/socket for the whole rack. The measured trays
 are therefore folded into a rack of identical trays at their mean full-tray GPU
