@@ -272,6 +272,7 @@ function csvRows(data: { result: Pick<InferenceSeriesResult, 'series' | 'tableRo
       runId: point.runId ?? '',
       frontier: point.frontier,
       bestPerSku: point.bestPerSku,
+      ...(point.queryWeightSource ? { queryWeightSource: point.queryWeightSource } : {}),
       ...Object.fromEntries(
         Object.entries(point.metrics).map(([key, value]) => [`metric_${key}`, value]),
       ),
