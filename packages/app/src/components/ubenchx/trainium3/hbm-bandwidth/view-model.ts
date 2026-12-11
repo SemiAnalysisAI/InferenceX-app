@@ -1,7 +1,8 @@
 /**
- * What the HBM bandwidth graph draws for one Direction and Y-axis choice: the series of both
- * scopes, their reference lines and the table behind the CSV export. Pure, and every value is a
- * column of the result module, so the page, its tests and the read-only API cannot disagree.
+ * What the HBM bandwidth graph draws for one Memory access, Scope and Y-axis choice: the series of
+ * the selected scopes, their reference lines and the table behind the CSV export. Pure, and every
+ * value is a column of the result module, so the page, its tests and the read-only API cannot
+ * disagree.
  */
 import {
   trainium3Chart,
@@ -12,8 +13,11 @@ import {
 } from '../dataset';
 import { mergeTrainium3Tables, type Trainium3MergedTable } from '../merge-tables';
 
-/** The read-only API's chart ids. A legend lists a mode's chip series before its NeuronCore one. */
-export const HBM_SCOPES = ['full-chip', 'one-neuroncore'] as const;
+/**
+ * The read-only API's chart ids, in the order of the Scope control: 1 NeuronCore, then 1 chip
+ * (its eight NeuronCores at once). The legend and the CSV list a mode's series in this order.
+ */
+export const HBM_SCOPES = ['one-neuroncore', 'full-chip'] as const;
 export type HbmScope = (typeof HBM_SCOPES)[number];
 
 export const HBM_DIRECTIONS = ['load', 'store'] as const;
@@ -52,14 +56,33 @@ export interface HbmReference {
   series?: string[];
 }
 
-/** The six series of one direction: per descriptor mode, the chip and then one NeuronCore. */
+/** The selected scopes in the control's order, whatever order they were picked in. */
+const inOrder = (scopes: readonly HbmScope[]) =>
+  HBM_SCOPES.filter((scope) => scopes.includes(scope));
+
+/**
+ * The Y-axis choices a scope selection offers. GB/s is offered for one scope only: 1 chip carries
+ * about eight times 1 NeuronCore, so on one GB/s axis the NeuronCore curves flatten against the
+ * bottom. As MBU each scope is divided by its own reference and the two share an axis.
+ */
+export function hbmMetrics(scopes: readonly HbmScope[]): readonly HbmMetric[] {
+  return inOrder(scopes).length > 1 ? ['mbu_pct'] : HBM_METRICS;
+}
+
+/** The Y axis drawn: the reader's choice where the scope selection offers it, MBU where not. */
+export function hbmMetric(scopes: readonly HbmScope[], preferred: HbmMetric): HbmMetric {
+  return hbmMetrics(scopes).includes(preferred) ? preferred : 'mbu_pct';
+}
+
+/** The series of one direction: per descriptor mode, each selected scope. */
 export function hbmSeries(
   result: Trainium3Result,
   direction: HbmDirection,
   metric: HbmMetric,
+  scopes: readonly HbmScope[],
 ): HbmSeries[] {
   return HBM_MODES.flatMap((mode) =>
-    HBM_SCOPES.map((scope) => {
+    inOrder(scopes).map((scope) => {
       const chart = trainium3Chart(result, scope);
       const entry = chart.series.find(
         (candidate) =>
@@ -94,10 +117,11 @@ export function hbmReferences(
   result: Trainium3Result,
   direction: HbmDirection,
   metric: HbmMetric,
+  scopes: readonly HbmScope[],
 ): HbmReference[] {
   if (metric === 'mbu_pct') return [{ key: 'mbu_reference', value: 100 }];
-  const series = hbmSeries(result, direction, metric);
-  return HBM_SCOPES.map((scope) => {
+  const series = hbmSeries(result, direction, metric, scopes);
+  return inOrder(scopes).map((scope) => {
     const reference = trainium3Chart(result, scope).references[0];
     return {
       key: reference.key,
@@ -108,14 +132,15 @@ export function hbmReferences(
   });
 }
 
-/** The CSV table of one direction: every point of both scopes, one line each. */
+/** The CSV table of one direction: every point of the selected scopes, one line each. */
 export function hbmCsvTable(
   result: Trainium3Result,
   direction: HbmDirection,
+  scopes: readonly HbmScope[],
 ): Trainium3MergedTable {
   return mergeTrainium3Tables(
     'scope',
-    HBM_SCOPES.map((scope) => {
+    inOrder(scopes).map((scope) => {
       const table = trainium3ChartTable(trainium3Chart(result, scope));
       const column = table.headers.indexOf('direction');
       return {

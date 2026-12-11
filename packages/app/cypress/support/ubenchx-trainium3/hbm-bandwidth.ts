@@ -15,25 +15,38 @@ const API = '/api/v1/views/ubenchx?hardware=trainium3&test=hbm-bandwidth';
 
 type Direction = 'load' | 'store';
 type Metric = 'bandwidth_gbps' | 'mbu_pct';
+type Scope = 'one-neuroncore' | 'full-chip';
 
-const LEGEND = [
-  'Static descriptors (1 chip)',
-  'Static descriptors (1 NeuronCore)',
-  'Hardware DGE (1 chip)',
-  'Hardware DGE (1 NeuronCore)',
-  'Software DGE (1 chip)',
-  'Software DGE (1 NeuronCore)',
-];
+const SCOPES: Scope[] = ['one-neuroncore', 'full-chip'];
+const SCOPE_NAME: Record<Scope, string> = {
+  'one-neuroncore': '1 NeuronCore',
+  'full-chip': '1 chip',
+};
 const MODES = ['static', 'hwdge', 'swdge'];
-const chipKeys = (direction: Direction) => MODES.map((mode) => `full-chip/${direction}_${mode}`);
+const MODE_NAME = ['Static descriptors', 'Hardware DGE', 'Software DGE'];
+/** The legend of a scope selection: per descriptor mode, 1 NeuronCore before 1 chip. */
+const legend = (scopes: Scope[]) =>
+  MODE_NAME.flatMap((mode) =>
+    SCOPES.filter((scope) => scopes.includes(scope)).map(
+      (scope) => `${mode} (${SCOPE_NAME[scope]})`,
+    ),
+  );
+const seriesKeys = (scope: Scope, direction: Direction) =>
+  MODES.map((mode) => `${scope}/${direction}_${mode}`);
 
-/** Partial captures of one direction in the result module, over both scopes. */
-const flaggedRows = (direction: Direction) =>
-  HBM_BANDWIDTH_RESULT.charts.flatMap((chart) =>
-    chart.series
-      .filter((series) => series.dimensions.direction === direction)
-      .flatMap((series) => series.rows.filter((row) => (row.captured_fraction as number) < 1)),
-  ).length;
+const BANDWIDTH = 'Bandwidth (GB/s)';
+const MBU = 'Memory bandwidth utilization (MBU)';
+const HINT = 'Both scopes selected: the Y-axis is MBU only.';
+
+/** Partial captures of one direction in the result module, over the given scopes. */
+const flaggedRows = (direction: Direction, scopes: Scope[] = SCOPES) =>
+  HBM_BANDWIDTH_RESULT.charts
+    .filter((chart) => scopes.includes(chart.id as Scope))
+    .flatMap((chart) =>
+      chart.series
+        .filter((series) => series.dimensions.direction === direction)
+        .flatMap((series) => series.rows.filter((row) => (row.captured_fraction as number) < 1)),
+    ).length;
 
 const references = () => cy.get(`#${CHART} g.trn3-reference`);
 const reference = (key: string) => `#${CHART} g.trn3-reference[data-reference="${key}"]`;
@@ -43,6 +56,29 @@ const datum = <T>(element: Element) => (element as unknown as { __data__: T })._
 const largestYTick = ($ticks: JQuery<HTMLElement>) =>
   Math.max(...[...$ticks].map((tick) => Number(tick.textContent!.replaceAll(',', ''))));
 const yTicks = () => cy.get(`#${CHART} g.y-axis g.tick text`);
+
+const scopeOption = (scope: Scope) => `[data-testid="trainium3-hbm-scope-${scope}"]`;
+/** Ticks or unticks one checkbox of the Scope control. */
+const toggleScope = (scope: Scope) => cy.get(scopeOption(scope)).click();
+const expectScopes = (ticked: Scope[]) => {
+  for (const scope of SCOPES) {
+    const state = ticked.includes(scope) ? 'checked' : 'unchecked';
+    cy.get(scopeOption(scope)).should('have.attr', 'data-state', state);
+    cy.get(`${scopeOption(scope)} input[type="checkbox"]`).should(
+      ticked.includes(scope) ? 'be.checked' : 'not.be.checked',
+    );
+  }
+};
+
+/** The choices the Y-axis select offers, and the one it shows. */
+function expectMetricOptions(shown: string, offered: string[]) {
+  cy.get('[data-testid="trainium3-hbm-metric"]').should('contain', shown).click();
+  cy.get('[role="option"]').should(($options) => {
+    expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq(offered);
+  });
+  cy.get('body').type('{esc}');
+  cy.get('[role="option"]').should('not.exist');
+}
 
 interface ApiChart {
   id: string;
@@ -54,26 +90,32 @@ interface ApiChart {
   }[];
 }
 
-/** Every drawn point is a row of the read-only API, value for value, for both API charts. */
-function expectApiParity(direction: Direction, metric: Metric) {
+/**
+ * Every drawn point is a row of the read-only API, value for value: the ticked scopes are the
+ * API's charts of the same id, and an unticked scope draws nothing.
+ */
+function expectApiParity(direction: Direction, metric: Metric, scopes: Scope[]) {
   cy.request(API).then(({ body }) => {
     expect(body.params).to.deep.eq({ hardware: 'trainium3', test: 'hbm-bandwidth' });
     const charts = body.charts as ApiChart[];
-    expect(charts.map((chart) => chart.id)).to.deep.eq(['one-neuroncore', 'full-chip']);
+    expect(charts.map((chart) => chart.id)).to.deep.eq(SCOPES);
     for (const chart of charts) {
       const series = chart.series.filter((entry) => entry.dimensions.direction === direction);
       expect(series.map((entry) => entry.key)).to.deep.eq(
         MODES.map((mode) => `${direction}_${mode}`),
       );
+      const drawn = scopes.includes(chart.id as Scope);
       for (const entry of series)
         chartPoints(CHART, `${chart.id}/${entry.key}`).should(($points) => {
-          const drawn = [...$points]
+          const points = [...$points]
             .map((point) => datum<{ x: number; y: number }>(point))
             .toSorted((a, b) => a.x - b.x)
             .map(({ x, y }) => [x, y]);
-          expect(drawn).to.deep.eq(entry.rows.map((row) => [row.transfer_bytes, row[metric]]));
+          expect(points).to.deep.eq(
+            drawn ? entry.rows.map((row) => [row.transfer_bytes, row[metric]]) : [],
+          );
         });
-      if (metric === 'bandwidth_gbps')
+      if (metric === 'bandwidth_gbps' && drawn)
         cy.get(reference(chart.references[0].key)).should(($line) => {
           expect(datum<{ value: number }>($line[0]).value).to.eq(chart.references[0].value);
         });
@@ -83,55 +125,58 @@ function expectApiParity(direction: Direction, metric: Metric) {
 
 export function hbmBandwidthTests() {
   describe('Trainium3 HBM bandwidth', () => {
-    it('draws load for 1 chip and 1 NeuronCore on one graph, as the read-only API serves it', () => {
+    it('draws load for 1 NeuronCore in GB/s, as the read-only API serves it', () => {
       cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
       cy.get('link[rel="alternate"][hreflang="zh-CN"]')
         .invoke('attr', 'href')
         .should('include', '/zh/ubx/trainium3/hbm-bandwidth');
 
-      cy.get('[data-testid="trainium3-hbm-scope"]').should('not.exist');
-      cy.get('[data-testid="trainium3-hbm-direction"]').should('contain', 'Load (HBM → SBUF)');
-      cy.get('[data-testid="trainium3-hbm-metric"]').should('contain', 'Bandwidth (GB/s)');
-      cy.contains('h2', 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF)')
-        .should('be.visible')
-        .and('contain', '1 NeuronCore 2026-11-04, 1 chip 2026-11-05');
+      // Three controls: two single-choice dropdowns and a group of checkboxes for the scope.
+      cy.get('[data-testid="trainium3-hbm-access"]').should('contain', 'Load (HBM → SBUF)');
+      cy.get('[data-testid="trainium3-hbm-scope"]')
+        .should('have.attr', 'role', 'group')
+        .and('have.attr', 'aria-label', 'Scope')
+        .find('label')
+        .should(($labels) => {
+          expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq([
+            'NeuronCore',
+            'Chip (8× NeuronCores)',
+          ]);
+        });
+      cy.get('[data-testid="trainium3-hbm-scope"] input[type="checkbox"]').should('have.length', 2);
+      expectScopes(['one-neuroncore']);
+      cy.get('[data-testid="trainium3-hbm-scope-hint"]').should('not.exist');
+      expectMetricOptions(BANDWIDTH, [BANDWIDTH, MBU]);
 
+      cy.contains('h2', 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF), 1 NeuronCore')
+        .should('be.visible')
+        .and('contain', '1 NeuronCore 2026-11-04')
+        .and('not.contain', '1 chip');
       cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(LEGEND);
+        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(
+          legend(['one-neuroncore']),
+        );
       });
-      // Scope is the line style: 1 chip solid, 1 NeuronCore dashed, in the swatch and on the plot.
-      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
-        ($swatches) => {
-          expect(
-            [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
-          ).to.deep.eq([null, '6 4', null, '6 4', null, '6 4']);
-        },
-      );
-      cy.get(`#${CHART} path[data-line-key="full-chip/load_swdge"]`).should(
+      // One scope alone is drawn solid.
+      cy.get(`#${CHART} path[data-line-key="one-neuroncore/load_swdge"]`).should(
         'have.attr',
         'stroke-dasharray',
         'none',
       );
-      cy.get(`#${CHART} path[data-line-key="one-neuroncore/load_swdge"]`).should(
-        'have.attr',
-        'stroke-dasharray',
-        '6 4',
-      );
 
-      chartPoints(CHART).should('have.length', 42);
-      expectApiParity('load', 'bandwidth_gbps');
-      references().should('have.length', 2);
-      cy.get(reference('chip_hbm')).should('have.text', 'Chip HBM (AWS): 4.9 TB/s');
-      cy.get(reference('neuroncore_share')).should('have.text', '1 NeuronCore’s share: 612.5 GB/s');
-      yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));
-      cy.get(`#${CHART} circle.trn3-flag`).should('have.length', flaggedRows('load'));
+      chartPoints(CHART).should('have.length', 21);
+      expectApiParity('load', 'bandwidth_gbps', ['one-neuroncore']);
+      references().should('have.length', 1).and('have.text', '1 NeuronCore’s share: 612.5 GB/s');
+      // The axis ends just above the 612.5 GB/s reference.
+      yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(600, 999));
+      cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 0);
 
       cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]')
         .should('contain', 'each byte counted once')
-        .and('contain', 'Solid lines are 1 chip')
-        .and('contain', 'Dashed lines are 1 NeuronCore running alone')
-        .and('contain', 'not measured limits: 4.9 TB/s for 1 chip')
+        .and('contain', 'The lines are 1 NeuronCore running alone')
+        .and('contain', 'Tick Chip under Scope')
+        .and('contain', 'one eighth (612.5 GB/s) of the 4.9 TB/s AWS gives for 1 chip')
         .and('not.contain', 'ringed');
       cy.contains('a', 'HBM copy bandwidth').should('have.attr', 'href', '/ubx/mem-bw');
       cy.get('[data-testid="trainium3-hbm-bandwidth-sources"] a')
@@ -142,29 +187,119 @@ export function hbmBandwidthTests() {
           'match',
           /InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\/trn3_dma_bw\/results\/trn3_48xlarge_rev2_2026-11-04_single_core\.csv$/u,
         );
+
+      // The only ticked scope cannot be unticked: the graph never goes empty.
+      toggleScope('one-neuroncore');
+      expectScopes(['one-neuroncore']);
+      chartPoints(CHART).should('have.length', 21);
     });
 
-    it('switches the direction to store and the y axis to memory bandwidth utilization', () => {
+    it('adds 1 chip to the graph, which leaves only MBU on the Y-axis, and returns to GB/s for one scope', () => {
       cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
-      chartPoints(CHART).should('have.length', 42);
+      chartPoints(CHART).should('have.length', 21);
 
-      chooseOption('trainium3-hbm-direction', 'Store (SBUF → HBM)');
-      cy.contains('h2', 'HBM bandwidth by DMA descriptor mode: store (SBUF → HBM)').should(
-        'be.visible',
-      );
+      toggleScope('full-chip');
+      expectScopes(SCOPES);
       chartPoints(CHART).should('have.length', 42);
-      chartPoints(CHART, 'full-chip/load_static').should('have.length', 0);
-      expectApiParity('store', 'bandwidth_gbps');
+      // Bandwidth leaves the Y-axis choices, and the graph draws MBU.
+      expectMetricOptions(MBU, [MBU]);
+      cy.get('[data-testid="trainium3-hbm-scope-hint"]')
+        .should('be.visible')
+        .and('have.text', HINT);
+      cy.contains(
+        'h2',
+        'Memory bandwidth utilization (MBU) by DMA descriptor mode: load (HBM → SBUF), 1 NeuronCore and 1 chip',
+      )
+        .should('be.visible')
+        .and('contain', '1 NeuronCore 2026-11-04, 1 chip 2026-11-05');
+      cy.contains(`#${CHART} text`, 'Memory bandwidth utilization (MBU, %)').should('exist');
       cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(LEGEND);
+        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(legend(SCOPES));
       });
-      references().should('have.length', 2);
-      // The half-captured static stores of both scopes, and only they, carry a ring.
-      expect(flaggedRows('store')).to.eq(2);
-      cy.get(`#${CHART} circle.trn3-flag`).should('have.length', flaggedRows('store'));
+      // With both scopes drawn the scope is the line style: 1 NeuronCore dashed, 1 chip solid.
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
+        ($swatches) => {
+          expect(
+            [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
+          ).to.deep.eq(['6 4', null, '6 4', null, '6 4', null]);
+        },
+      );
+      cy.get(`#${CHART} path[data-line-key="one-neuroncore/load_swdge"]`).should(
+        'have.attr',
+        'stroke-dasharray',
+        '6 4',
+      );
+      cy.get(`#${CHART} path[data-line-key="full-chip/load_swdge"]`).should(
+        'have.attr',
+        'stroke-dasharray',
+        'none',
+      );
+      expectApiParity('load', 'mbu_pct', SCOPES);
+      references()
+        .should('have.length', 1)
+        .and('have.text', '100% MBU: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore')
+        .and(($line) => expect(datum<{ value: number }>($line[0]).value).to.eq(100));
+      yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(100, 120));
+      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]')
+        .should('contain', 'Solid lines are 1 chip')
+        .and('contain', 'Dashed lines are 1 NeuronCore running alone')
+        .and('contain', 'With both scopes selected the y axis is MBU')
+        .and('contain', 'MBU is each series’ bandwidth as a percentage of its own reference');
+
+      // 1 chip alone: Bandwidth is offered again and, as the reader's last choice, drawn again.
+      toggleScope('one-neuroncore');
+      expectScopes(['full-chip']);
+      chartPoints(CHART).should('have.length', 21);
+      expectMetricOptions(BANDWIDTH, [BANDWIDTH, MBU]);
+      cy.get('[data-testid="trainium3-hbm-scope-hint"]').should('not.exist');
+      cy.contains('h2', 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF), 1 chip')
+        .should('be.visible')
+        .and('contain', '1 chip 2026-11-05')
+        .and('not.contain', '1 NeuronCore');
+      cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
+        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(
+          legend(['full-chip']),
+        );
+      });
+      expectApiParity('load', 'bandwidth_gbps', ['full-chip']);
+      references().should('have.length', 1).and('have.text', 'Chip HBM (AWS): 4.9 TB/s');
+      yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));
+      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]')
+        .should('contain', 'The lines are 1 chip: all eight NeuronCores')
+        .and('contain', 'AWS’s specification for 1 chip (4.9 TB/s), not a measured limit');
+
+      // MBU stays a choice for one scope, with that scope's own reference in the label.
+      chooseOption('trainium3-hbm-metric', MBU);
+      expectApiParity('load', 'mbu_pct', ['full-chip']);
+      references().should('have.length', 1).and('have.text', '100% MBU: 4.9 TB/s per chip');
+      // A reader who chose MBU keeps it when the second scope comes and goes.
+      toggleScope('one-neuroncore');
+      chartPoints(CHART).should('have.length', 42);
+      toggleScope('full-chip');
+      expectScopes(['one-neuroncore']);
+      cy.get('[data-testid="trainium3-hbm-metric"]').should('contain', MBU);
+      expectApiParity('load', 'mbu_pct', ['one-neuroncore']);
+      references().should('have.length', 1).and('have.text', '100% MBU: 612.5 GB/s per NeuronCore');
+    });
+
+    it('switches the memory access to store and rings the partial captures', () => {
+      cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      chartPoints(CHART).should('have.length', 21);
+
+      chooseOption('trainium3-hbm-access', 'Store (SBUF → HBM)');
+      cy.contains(
+        'h2',
+        'HBM bandwidth by DMA descriptor mode: store (SBUF → HBM), 1 NeuronCore',
+      ).should('be.visible');
+      chartPoints(CHART).should('have.length', 21);
+      chartPoints(CHART, 'one-neuroncore/load_static').should('have.length', 0);
+      expectApiParity('store', 'bandwidth_gbps', ['one-neuroncore']);
+      // The half-captured static store of the drawn scope, and only it, carries a ring.
+      expect(flaggedRows('store', ['one-neuroncore'])).to.eq(1);
+      cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 1);
       cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]').should(
         'contain',
-        'The ringed points (static stores at 128 KiB, 1 chip and 1 NeuronCore) are partial captures',
+        'The ringed point (the static store at 128 KiB) is a partial capture',
       );
       chartPoint(CHART, 'one-neuroncore/store_static', 131072).trigger('mouseenter', {
         force: true,
@@ -173,52 +308,45 @@ export function hbmBandwidthTests() {
         .should('contain', 'Store (SBUF → HBM) · Static descriptors · 1 NeuronCore')
         .and('contain', 'Partial capture: the trace holds 50% of the burst');
 
-      chooseOption('trainium3-hbm-metric', 'Memory bandwidth utilization (MBU)');
-      cy.contains(`#${CHART} text`, 'Memory bandwidth utilization (MBU, %)').should('exist');
+      toggleScope('full-chip');
       chartPoints(CHART).should('have.length', 42);
-      expectApiParity('store', 'mbu_pct');
-      references()
-        .should('have.length', 1)
-        .and('have.text', '100% MBU: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore')
-        .and(($line) => expect(datum<{ value: number }>($line[0]).value).to.eq(100));
-      yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(100, 120));
+      expectApiParity('store', 'mbu_pct', SCOPES);
+      expect(flaggedRows('store')).to.eq(2);
+      cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 2);
       cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]').should(
         'contain',
-        'MBU is each series’ bandwidth as a percentage of its own reference',
+        'The ringed points (static stores at 128 KiB, 1 chip and 1 NeuronCore) are partial captures',
       );
 
-      chooseOption('trainium3-hbm-direction', 'Load (HBM → SBUF)');
-      expectApiParity('load', 'mbu_pct');
+      chooseOption('trainium3-hbm-access', 'Load (HBM → SBUF)');
+      expectScopes(SCOPES);
+      expectApiParity('load', 'mbu_pct', SCOPES);
       cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 0);
+      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]').should('not.contain', 'ringed');
     });
 
-    it('hides series from the legend and rescales the y axis and its references to what is shown', () => {
+    it('hides series from the legend without moving or recolouring the others', () => {
       cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      chartPoints(CHART).should('have.length', 21);
+      toggleScope('full-chip');
       chartPoints(CHART).should('have.length', 42);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
-      const [staticChip, hwdgeChip, swdgeChip] = chipKeys('load');
+      const [staticChip, hwdgeChip, swdgeChip] = seriesKeys('full-chip', 'load');
 
       chartPoint(CHART, 'one-neuroncore/load_static', 65536).then(($point) => {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
 
-        // Two of the three 1 chip series hidden: their reference stays for the third.
         cy.get(legendLabel(staticChip)).click();
         cy.get(`${legendLabel(hwdgeChip)} [role="button"]`).click({ force: true });
         chartPoints(CHART).should('have.length', 28);
         chartPoints(CHART, staticChip).should('have.length', 0);
         chartPoints(CHART, hwdgeChip).should('have.length', 0);
-        references().should('have.length', 2);
-        yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));
-
         cy.get(legendLabel(swdgeChip)).click();
         chartPoints(CHART).should('have.length', 21);
-        for (const mode of MODES)
-          chartPoints(CHART, `one-neuroncore/load_${mode}`).should('have.length', 7);
-        cy.get(reference('chip_hbm')).should('not.exist');
-        references().should('have.length', 1).and('have.text', '1 NeuronCore’s share: 612.5 GB/s');
-        // The axis now ends just above the 612.5 GB/s reference instead of near 5,000.
-        yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(600, 999));
-        // Hiding a series neither moves the others along x nor recolours them.
+        for (const key of seriesKeys('one-neuroncore', 'load'))
+          chartPoints(CHART, key).should('have.length', 7);
+        // The 100% line belongs to every series, so it stays.
+        references().should('have.length', 1);
         chartPoint(CHART, 'one-neuroncore/load_static', 65536).should(($after) => {
           expect($after.attr('cx')).to.eq(before.cx);
           expect($after.attr('fill')).to.eq(before.fill);
@@ -228,17 +356,15 @@ export function hbmBandwidthTests() {
       // A hidden entry comes back with a click; "Reset filter" brings back the rest.
       cy.get(legendLabel(swdgeChip)).click();
       chartPoints(CHART).should('have.length', 28);
-      cy.get(reference('chip_hbm')).should('exist');
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.enabled').click();
       chartPoints(CHART).should('have.length', 42);
-      references().should('have.length', 2);
-      cy.get(reference('chip_hbm')).should('have.text', 'Chip HBM (AWS): 4.9 TB/s');
-      yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
     });
 
     it('pins exact values for a 1 chip and a 1 NeuronCore point, and draws the chart on /zh', () => {
       cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      chartPoints(CHART).should('have.length', 21);
+      toggleScope('full-chip');
       chartPoints(CHART).should('have.length', 42);
 
       chartPoint(CHART, 'full-chip/load_static', 2097152).click({ force: true });
@@ -280,11 +406,12 @@ export function hbmBandwidthTests() {
 
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
       cy.visit(trainium3Path('hbm-bandwidth', 'zh'), dismissStarModal);
-      cy.get('[data-testid="trainium3-hbm-direction"]').should('be.visible');
+      cy.get('[data-testid="trainium3-hbm-access"]').should('be.visible');
+      cy.get('[data-testid="trainium3-hbm-scope"] input[type="checkbox"]').should('have.length', 2);
       cy.get('[data-testid="trainium3-hbm-metric"]').should('be.visible');
-      chartPoints(CHART).should('have.length', 42);
-      cy.get('[data-testid="chart-legend"] li label').should('have.length', 6);
-      references().should('have.length', 2);
+      chartPoints(CHART).should('have.length', 21);
+      cy.get('[data-testid="chart-legend"] li label').should('have.length', 3);
+      references().should('have.length', 1);
     });
   });
 }
