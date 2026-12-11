@@ -12,6 +12,7 @@ import {
   type PowerTimelineTrace,
 } from '@/components/inference/utils/powerTimeline';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { InfoHelp } from '@/components/ui/option-info';
 import { Stat } from '@/components/ui/stat';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
@@ -49,6 +50,8 @@ const STRINGS = {
     jsonShort: 'JSON',
     perGpu: 'W per GPU: the mean of each 1 s sample across the config’s GPUs.',
     perRack: `kW per NVL72 rack: the per-GPU trace × ${NVL72_GPUS_PER_RACK}, assuming every GPU swings together (an upper bound).`,
+    unitGpu: 'W per GPU',
+    unitRack: `kW per NVL72 rack (× ${NVL72_GPUS_PER_RACK} upper bound, assumed)`,
     definitions:
       'Peak, min and the Δ and ramp columns use the whole run; mean, P5/P95 and volatility use the validated window; pre-window P5 is the 5th percentile of the samples before that window (startup and warmup on a single-node run, otherwise up to 60 s). Nothing checks those seconds for requests, so it is not an idle reading: on AgentX it can exceed the mean, and on a fixed-sequence sweep it usually lands near the no-traffic level.',
     gaps: (count: number) => `${count} telemetry gap${count === 1 ? '' : 's'} skipped`,
@@ -82,6 +85,8 @@ const STRINGS = {
     jsonShort: 'JSON',
     perGpu: '每 GPU 瓦数：该配置所有 GPU 每个 1 秒采样的均值。',
     perRack: `每 NVL72 机架 kW：每 GPU 曲线 × ${NVL72_GPUS_PER_RACK}，假设全部 GPU 同步波动（上限）。`,
+    unitGpu: '每 GPU 功耗（W）',
+    unitRack: `每 NVL72 机架功耗（kW，× ${NVL72_GPUS_PER_RACK} 上限，假设值）`,
     definitions:
       '峰值、最小值以及 Δ 与速率列使用整个运行；均值、P5/P95 与波动率使用有效测量窗口；窗口前 P5 为该窗口之前各采样的第 5 百分位（单节点运行取启动与 warmup 阶段，其余运行取窗口前最多 60 秒）。由于不检查这些时段内是否有请求，它并非空闲读数：在 AgentX 上可能高于均值，在固定序列 sweep 上通常接近无流量水平。',
     gaps: (count: number) => `跳过 ${count} 处遥测间断`,
@@ -334,7 +339,24 @@ export function PowerLoadSwings({
   ];
   return (
     <section className="min-w-0 space-y-2 px-1 pb-2" data-testid="powerx-load-swings">
-      <h3 className="text-sm font-medium">{t.title}</h3>
+      <div className="flex items-center gap-1.5">
+        <h3 className="text-sm font-medium">{t.title}</h3>
+        <span className="text-xs text-muted-foreground" data-testid="powerx-load-swings-unit">
+          {rack ? t.unitRack : t.unitGpu}
+        </span>
+        <InfoHelp
+          label={t.title}
+          value="powerx-load-swings"
+          analyticsEvent="selector_help_opened"
+          align="start"
+          triggerTestId="powerx-load-swings-help"
+          contentTestId="powerx-load-swings-help-content"
+        >
+          <p>{rack ? t.perRack : t.perGpu}</p>
+          {role !== 'all' && <p>{t.perLane}</p>}
+          <p>{t.definitions}</p>
+        </InfoHelp>
+      </div>
       {isPhone ? (
         // Eleven columns cannot fit a phone, so each trace gets its own row with a two-column stat grid.
         <ul className="divide-y divide-border/30" data-testid="powerx-load-swings-cards">
@@ -375,11 +397,6 @@ export function PowerLoadSwings({
           tableClassName="min-w-[64rem] text-xs [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-normal"
         />
       )}
-      <p className="text-xs text-muted-foreground">
-        {rack ? t.perRack : t.perGpu} {role !== 'all' && `${t.perLane} `}
-        {t.definitions}
-        <PowerBasisPill tag="gpu" />
-      </p>
     </section>
   );
 }
