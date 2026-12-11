@@ -565,6 +565,8 @@ export function PowerXCompareAtPicker() {
           value: draft ?? String(value),
           min: lo,
           max: hi,
+          // The number field steps as the slider does: tenths of a video per GPU-hour.
+          step: powerXCompareAtStep(video ?? 'tokens'),
           onChange: (event) => setDraft(event.target.value),
           onBlur: commitDraft,
           onKeyDown: (event) => {

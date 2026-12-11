@@ -1,5 +1,6 @@
 'use client';
 
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import {
   type ReactNode,
   type SetStateAction,
@@ -836,6 +837,13 @@ export function InferenceProvider({
   const [requestedVideoWorkload, setVideoWorkload] = useState<string | null>(
     () => getUrlParam('i_vwork') || null,
   );
+  // A workload belongs to its model: leaving a video model drops its pick (and `i_vwork`).
+  const [videoWorkloadModel, setVideoWorkloadModel] = useState(selectedModel);
+  if (videoWorkloadModel !== selectedModel) {
+    setVideoWorkloadModel(selectedModel);
+    if (isVideoModelId(videoWorkloadModel) && requestedVideoWorkload !== null)
+      setVideoWorkload(null);
+  }
   const videoChartSelection = useMemo(
     () =>
       selectedScenarioKind === 'video'

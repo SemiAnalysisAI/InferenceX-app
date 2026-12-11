@@ -19,7 +19,7 @@ import { mostCoveredConcurrency } from '@/components/inference/utils/powerTimeli
 import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { chartMetric } from '@/lib/charts/chart-utils';
-import { localePath, type Locale } from '@/lib/i18n/i18n';
+import type { Locale } from '@/lib/i18n/i18n';
 
 import {
   VIDEO_POWERX_UNAVAILABLE,
@@ -90,12 +90,21 @@ export function videoPowerXCells(
   selection: VideoPowerXSelection,
   locale: Locale = 'en',
 ) {
-  const projection = resultProjection(points, {
-    ...DEFAULT_RESULTS_STATE,
-    model: selection.model,
-    workload: selection.workload,
-    precisions: [...selection.precisions],
-  });
+  const project = (workload: string | null) =>
+    resultProjection(points, {
+      ...DEFAULT_RESULTS_STATE,
+      model: selection.model,
+      workload,
+      precisions: [...selection.precisions],
+    });
+  let projection = project(selection.workload);
+  // A workload another model owns (a pick kept across a model switch) would select that
+  // model's workload and chart none of this one's points: open this model's default instead.
+  if (
+    selection.workload !== null &&
+    !projection.options.workloads.some(({ key }) => key === projection.state.workload)
+  )
+    projection = project(null);
   const { workloads } = projection.options;
   const byId = new Map(points.map((point) => [point.id, point]));
   const labels = workloadMenuLabels(
@@ -400,21 +409,4 @@ export function videoPowerXView(
     boundary: 'gpu' as const,
     unavailable: VIDEO_POWERX_UNAVAILABLE,
   };
-}
-
-/**
- * /pwx Over Time for one /vgx deployment: its model, workload and precision in the video
- * scenario, with the deployment preselected. Engines /vgx does not chart for the GPU fall back
- * to PowerX's first deployment, as an unknown `i_vpoint` does.
- */
-export function powerXVideoHref(cell: ResultCell, workload: string | null, locale: Locale) {
-  const params = new URLSearchParams({
-    g_model: cell.point.model,
-    i_seq: Scenario.VideoClip,
-    ...(workload ? { i_vwork: workload } : {}),
-    i_prec: cell.metadata.precision,
-    i_metric: 'y_measuredPowerTimeline',
-    i_vpoint: resultsPointKey(cell),
-  });
-  return `${localePath('/pwx', locale)}?${params}`;
 }

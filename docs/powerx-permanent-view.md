@@ -287,11 +287,17 @@ returns the same rows from the same transforms (`videoPowerXView`).
   whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
   plotted rather than drawn at zero.
 - `video-powerx.ts` reads `/vgx`'s results code, so nothing mounted on every route imports it
-  statically. The global filter, the inference chart and Breakdown read the axes and the
-  not-measured copy from `video-powerx-axis.ts` (no `components/video-benchmark` imports) and
-  load the transforms with `useVideoPowerXModule` only on `/pwx`; `use-video-history.ts` imports
-  History's parsers inside its query, and the per-GPU split is a `next/dynamic` chunk. A static
-  import there put about 70 KB into every route's first-load JS (`check:route-budgets`).
+  statically. The inference chart and Breakdown read the axes and the not-measured copy from
+  `video-powerx-axis.ts` (no `components/video-benchmark` imports) and load the transforms with
+  `useVideoPowerXModule` only on `/pwx`; `use-video-history.ts` loads the leaf `read-first-history.ts`
+  inside its query (an `import()` of History's own modules kept all their exports in `/vgx`), and the per-GPU split is a `next/dynamic` chunk. A static import there put about
+  70 KB into every route's first-load JS (`check:route-budgets`).
+- The global filter holds only a slot for the video models it offers (`setVideoOffers`). The
+  `/pwx` pages fill it (`VideoPowerXOffers`, which reads History and the transforms) and clear it
+  on unmount, so no other route carries that code. `/vgx`'s PowerX link comes from the leaf
+  `video-powerx-href.ts` for the same reason. What every route still carries is the video
+  entries in shared registries: the `video-clip` scenario, the `y_measuredKjPerClip` metric, the
+  video model names and the `i_vx`/`i_vwork`/`i_vpoint`/`i_vat` URL keys, about 1.1 KB.
 - Units are per clip. Energy plots `y_measuredKjPerClip` (History's GPU energy over valid clips).
   The x axis swaps as agentic's does (`i_vx`): time to generate one clip (P50 s, default),
   videos per GPU-hour, or GPUs. `i_vwork` picks the `/vgx` workload. Energy per token opens
