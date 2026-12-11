@@ -133,7 +133,8 @@
 - Until the first clip pick, every playable point except the playing and baseline ones pulses a ring; under `prefers-reduced-motion` it stays still.
   - The ring lives inside its point, so redraws do not restart it; PNG export omits it.
 - Marks are placed in the inference order: clip badges (`badgeBox`), then line pills (`renderLineLabels`), then point labels (`placePointLabels`).
-  - Pills and point labels keep off every point mark (`MARK_REACH`) and the badges; a point label tries above, below, then further out, and hides when no slot is free.
+  - A badge takes the first slot around its point that covers no other badge, ringed point (`RING_REACH`) or line: above, below, beside, shifted to a side, then one row further out. When every slot covers something it takes the one that covers least.
+  - Pills and point labels keep off every point mark (`MARK_REACH`, or `RING_REACH` on a ringed point) and the badges; a point label tries above, below, then further out, and hides when no slot is free.
 - Below 480 px plot width, overlay lines outside the focus series get no label pill, so unofficial pills never cover a phone.
   - Official lossless pills outside Chip config history shorten to the hardware name, plus the precision when two show or it is not BF16 (`namedPrecision`).
 - Advanced has the inference Line Labels and Framework Line Label switches: one hides every pill, the other drops the engine from lossless pills, as a narrow plot does.
@@ -396,7 +397,7 @@ All presentation only; mouse and keyboard behavior is unchanged. Touch follows `
 - Under 768 px the stage leads by CSS order alone, so DOM order matches desktop.
 - With no `r_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
 - The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `r_vs` once its clips load.
-- A tap pins the point in the shared `ChartPointDetails` panel, in the legend slot (under the plot on a phone), as on the inference chart. The tap leaves the stage alone; the panel leads with the point's clip (`VideoPointClip`), and its Compare above stages the point and closes the panel.
+- A tap pins the point in the shared `ChartPointDetails` panel, in the legend slot (under the plot on a phone), as on the inference chart. The tap leaves the stage alone; the panel leads with the point's clip (`VideoPointClip`, in the panel's `media` slot at the top of its scrolling details, narrow enough that the clip and its caption show in full on a phone), and its Compare above stages the point and closes the panel.
 - Small controls get a 44 px hit area (`results.module.css`).
 - Phones start with deployment labels off, a compact legend and How to read folded; wide tables fade at the cut edge (`use-scroll-fade.tsx`).
 - `format.ts` gives latency and energy about three significant figures at every width, not only on phones. Dollars keep enough digits never to show $0. API and CSV keep every digit.
@@ -587,7 +588,8 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 读者第一次选择视频之前，除播放中和基线外，每个可播放的数据点都会闪动圆环；`prefers-reduced-motion` 下保持静止。
   - 圆环位于数据点内部，重绘不会让它重新开始；PNG 导出不包含它。
 - 标记按推理图表的顺序放置：先放视频徽标（`badgeBox`），再放系列标签（`renderLineLabels`），最后放数据点标签（`placePointLabels`）。
-  - 系列标签和数据点标签避开每个数据点标记（`MARK_REACH`）和徽标；数据点标签依次尝试上方、下方和更远的位置，没有空位时隐藏。
+  - 徽标选用其数据点周围第一个不遮挡其他徽标、带圆环的数据点（`RING_REACH`）或曲线的位置：依次为上方、下方、侧边、偏向一侧，再向外一行。所有位置都有遮挡时，选遮挡最少的位置。
+  - 系列标签和数据点标签避开每个数据点标记（`MARK_REACH`，带圆环的数据点为 `RING_REACH`）和徽标；数据点标签依次尝试上方、下方和更远的位置，没有空位时隐藏。
 - 绘图区窄于 480 px 时，焦点系列以外的叠加曲线不画系列标签，因此手机画面不会被非官方标签覆盖。
   - 芯片配置历史以外的正式无损曲线标签缩短为硬件名称；显示两种精度或该精度不是 BF16 时再附上精度（`namedPrecision`）。
 - “高级”中提供推理图表的“曲线标签”和“曲线框架标签”开关：前者隐藏全部系列标签，后者像窄绘图区一样去掉无损曲线标签中的引擎名。
@@ -846,7 +848,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 宽度小于 768 px 时，对比区只通过 CSS 顺序排到最前，DOM 顺序与桌面端一致。
 - 没有 `r_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
 - 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `r_vs`。
-- 轻点会把数据点固定到共享的 `ChartPointDetails` 面板中，面板位于图例位置（手机上在图表下方），与推理图表相同。轻点不改变对比区；面板先显示该数据点的视频（`VideoPointClip`），其中的“在上方对比”会把该点放到对比区并关闭面板。
+- 轻点会把数据点固定到共享的 `ChartPointDetails` 面板中，面板位于图例位置（手机上在图表下方），与推理图表相同。轻点不改变对比区；面板先显示该数据点的视频（`VideoPointClip`，位于面板可滚动详情顶部的 `media` 位置，宽度较窄，手机上视频和说明文字都能完整显示），其中的“在上方对比”会把该点放到对比区并关闭面板。
 - 较小的控件有 44 px 的点按区域（`results.module.css`）。
 - 手机默认关闭部署标签、使用紧凑图例并折叠“如何解读这些结果”；较宽的表格在截断边缘渐隐（`use-scroll-fade.tsx`）。
 - `format.ts` 在所有宽度下（不只是手机）把延迟和能耗写成约三位有效数字。美元保留足够的位数，不会显示 $0。API 和 CSV 保留全部位数。

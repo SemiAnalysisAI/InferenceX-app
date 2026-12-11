@@ -66,7 +66,14 @@ import { computeToggle } from '@/lib/shared/toggle-set';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
-import { BADGE_HEIGHT, badgeBox, labelShift, type Box } from './chart-marks';
+import {
+  BADGE_HEIGHT,
+  badgeBox,
+  labelShift,
+  MARK_REACH,
+  RING_REACH,
+  type Box,
+} from './chart-marks';
 import { mayHaveClips, parseStage, writeStage, type StagePair } from './clip-stage';
 import { useStageValue } from './use-stage-value';
 import type { VideoPoint } from './metrics';
@@ -325,8 +332,6 @@ function drawHollow(root: Element) {
 
 /** Opacity of the hardware a hovered legend row does not name, as on the inference chart. */
 const DIMMED = 0.15;
-/** Half the side of the square a point's mark takes on the plot, which pills and labels keep off. */
-const MARK_REACH = 7;
 const pointOpacity = (point: PlotPoint) => (point.optimal ? 1 : 0.35);
 /** The plot's height, which the loading skeleton keeps. */
 const PLOT_HEIGHT = 440;
@@ -336,6 +341,16 @@ const TRANSITION_MS = 300;
 const FRAME_MS = 20;
 /** Plot width, in px, below which only focus overlay lines get a pill. */
 const NARROW_PLOT = 480;
+
+/** Whether the stage plays `point`, as its subject or its baseline. */
+const played = (point: PlotPoint, link: MarkInputs['link']): boolean =>
+  point.key === link?.playing || point.key === link?.baseline;
+
+/** Whether the point drawn by `node` carries a ring: its badge's, or the pulse on a point with clips. */
+function ringed(node: SVGGElement, link: MarkInputs['link']): boolean {
+  const point = select<SVGGElement, PlotPoint>(node).datum();
+  return played(point, link) || Boolean(link?.pulse && point.clips);
+}
 
 /** The plot position a point's group was moved to. */
 function pointPosition(node: Element): { x: number; y: number } | null {
@@ -500,12 +515,18 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
       bounds: plotBounds,
       obstacles: [
         ...badgeBounds,
-        ...spots.map((at) => ({
-          left: at.x - MARK_REACH,
-          right: at.x + MARK_REACH,
-          top: at.y - MARK_REACH,
-          bottom: at.y + MARK_REACH,
-        })),
+        ...points.flatMap((node) => {
+          const at = places.get(node);
+          if (!at) return [];
+          // A ringed point, played or pulsing, keeps pills off its ring as well as its mark.
+          const reach = ringed(node, link) ? RING_REACH : MARK_REACH;
+          return {
+            left: at.x - reach,
+            right: at.x + reach,
+            top: at.y - reach,
+            bottom: at.y + reach,
+          };
+        }),
       ],
       occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
       labelEverySeries: true,
@@ -559,8 +580,7 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
   // Pulses live inside each point, so a redraw on hover or zoom does not restart them.
   for (const node of points) {
     const point = select<SVGGElement, PlotPoint>(node).datum();
-    const on =
-      link?.pulse && point.clips && point.key !== link.playing && point.key !== link.baseline;
+    const on = link?.pulse && point.clips && !played(point, link);
     let ring = node.querySelector<SVGCircleElement>(`:scope > .${PULSE}`);
     if (!on) {
       ring?.remove();
@@ -1292,6 +1312,7 @@ function ResultsChart({
         const d = describe(plot);
         return (
           <ChartPointDetails
+            media={touch.current && <PinnedClip point={plot} noClips={s.tipHollow} />}
             title={d.title}
             subtitle={d.subtitle}
             color={plot.color}
@@ -1342,7 +1363,6 @@ function ResultsChart({
               onOpen(plot.key, 'popover');
             }}
           >
-            {touch.current && <PinnedClip point={plot} noClips={s.tipHollow} />}
             {sections(plot)}
           </ChartPointDetails>
         );

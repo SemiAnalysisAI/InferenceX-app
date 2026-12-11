@@ -60,7 +60,8 @@ export default function VideoPointClip({
   };
 
   return (
-    <div className="mb-3" data-testid="video-point-clip">
+    // Narrower than the panel, so the clip and its caption fit the details' first view.
+    <div className="mx-auto mb-2 max-w-56" data-testid="video-point-clip">
       <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
         {clip === undefined ? (
           <Skeleton className="absolute inset-0 rounded-none" />

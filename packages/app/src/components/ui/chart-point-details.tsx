@@ -46,6 +46,8 @@ export interface ChartPointDetailsProps<A extends string = string> {
   links?: readonly ChartPointDetailsLink<A>[];
   onClose: () => void;
   onAction?: (action: A, event: React.MouseEvent<HTMLElement>) => void;
+  /** Leads the details, so it shows in full above them when the panel opens. */
+  media?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -60,6 +62,7 @@ export function ChartPointDetails<A extends string = string>({
   links = [],
   onClose,
   onAction,
+  media,
   children,
 }: ChartPointDetailsProps<A>) {
   const t = STRINGS[useLocale()];
@@ -129,6 +132,11 @@ export function ChartPointDetails<A extends string = string>({
         data-slot="point-details-body"
         className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 [scrollbar-width:thin]"
       >
+        {media && (
+          <div data-slot="point-details-media" className="mt-1.5">
+            {media}
+          </div>
+        )}
         {(metrics.length > 0 || rows.length > 0) && (
           <div className="inferencex-pinned-tooltip">
             {metrics.length > 0 && (
