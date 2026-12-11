@@ -9,8 +9,6 @@ import {
   isNewAgentxModel,
 } from '@/lib/compare/compare-agentx';
 import { getModelLogo, type Model } from '@/lib/catalog/data-mappings';
-import { logoDarkModeClass } from '@/lib/catalog/model-logos';
-import { cn } from '@/lib/shared/utils';
 
 import { CompareIndexTrackedLink } from './compare-index-tracked-link';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
@@ -18,7 +16,7 @@ import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 const MODEL_LOGOS: Record<string, string> = Object.fromEntries(
   FEATURED_AGENTX_MODELS.flatMap((model) => {
     const logo = getModelLogo(model.displayName as Model);
-    return logo ? [[model.slug, logo]] : [];
+    return logo ? [[model.slug, `/logos/${logo}`]] : [];
   }),
 );
 
@@ -724,16 +722,13 @@ export function AgentXCompareHero({
                   <span className="flex min-w-0 items-center gap-3">
                     {MODEL_LOGOS[model.slug] && (
                       <img
-                        src={`/logos/${MODEL_LOGOS[model.slug]}`}
+                        src={MODEL_LOGOS[model.slug]}
                         alt=""
                         aria-hidden="true"
                         width={32}
                         height={32}
                         loading="lazy"
-                        className={cn(
-                          'size-8 shrink-0 object-contain',
-                          logoDarkModeClass(MODEL_LOGOS[model.slug]),
-                        )}
+                        className="size-8 shrink-0 object-contain"
                       />
                     )}
                     <span className="min-w-0">

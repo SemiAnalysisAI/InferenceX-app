@@ -9,7 +9,6 @@ import {
   MODEL_DEVELOPER_LOGOS,
   getModelDeveloperLogo,
   isMonochromeLogo,
-  logoDarkModeClass,
 } from '@/lib/catalog/model-logos';
 
 const MODELS_DIR = path.join(process.cwd(), 'content', 'models');
@@ -83,13 +82,12 @@ describe('model developer logos', () => {
     }
   });
 
-  it('draws Amazon as the plain black mark with the orange smile, inverted for dark mode', () => {
+  it('draws Amazon as the plain black mark with the orange smile and a dark-theme rule', () => {
     const svg = fs.readFileSync(path.join(LOGOS_DIR, 'amazon-color.svg'), 'utf8');
     expect(svg).not.toContain('<rect');
     expect(svg).toContain('fill="#000000"');
     expect(svg).toContain('fill="#FF9900"');
-    expect(logoDarkModeClass('amazon-color.svg')).toBe('dark:invert dark:hue-rotate-180');
-    expect(logoDarkModeClass('openai.svg')).toBe('dark:invert');
-    expect(logoDarkModeClass('kimi-color.svg')).toBeUndefined();
+    const css = fs.readFileSync(path.join(LOGOS_DIR, '../../src/app/globals.css'), 'utf8');
+    expect(css).toContain("img[src$='/logos/amazon-color.svg']");
   });
 });
