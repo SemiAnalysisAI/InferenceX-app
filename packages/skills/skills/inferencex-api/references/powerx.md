@@ -74,11 +74,11 @@ the `gpu-metrics` view and do not change the CLI export format.
 ## Idle measurements
 
 Runs that hold the server idle before the first request may include
-`idle_power_valid`, `idle_duration_s`, `idle_avg_power_w`,
-`idle_avg_total_gpu_power_w`, `idle_avg_cpu_socket_power_w` and
-`idle_avg_total_module_power_w`. Use them only when `idle_power_valid === 1`; the
-verdict is independent of `power_valid`. `power_audit.idle_reason_codes` says why
-a window failed. Idle power is not the pre-window P5 that the power trace calls
+`idle_power_valid` and five `idle_*` metrics (`idle_duration_s`,
+`idle_avg_power_w`, `idle_avg_total_gpu_power_w`, `idle_avg_cpu_socket_power_w`,
+`idle_avg_total_module_power_w`). Use them only when `idle_power_valid === 1`, a
+verdict independent of `power_valid`; `power_audit.idle_reason_codes` says why a
+window failed. Idle power is not the pre-window P5 that the power trace calls
 its idle floor.
 
 ## GPU temperature telemetry
