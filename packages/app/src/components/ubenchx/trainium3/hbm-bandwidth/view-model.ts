@@ -7,10 +7,10 @@ import {
   trainium3Chart,
   trainium3ChartTable,
   trainium3Number,
-  type Trainium3Cell,
   type Trainium3Result,
   type Trainium3Row,
 } from '../dataset';
+import { mergeTrainium3Tables, type Trainium3MergedTable } from '../merge-tables';
 
 /** The read-only API's chart ids. A legend lists a mode's chip series before its NeuronCore one. */
 export const HBM_SCOPES = ['full-chip', 'one-neuroncore'] as const;
@@ -50,11 +50,6 @@ export interface HbmReference {
   scope?: HbmScope;
   /** The series the line belongs to; absent when it applies to every series. */
   series?: string[];
-}
-
-export interface HbmTable {
-  headers: string[];
-  rows: Trainium3Cell[][];
 }
 
 /** The six series of one direction: per descriptor mode, the chip and then one NeuronCore. */
@@ -113,47 +108,18 @@ export function hbmReferences(
   });
 }
 
-/**
- * Stacks one table per scope into one table. The columns are `series`, `scope`, the columns every
- * scope has, then each scope's own; a cell is null where its scope has no such column.
- */
-export function mergeScopeTables(
-  tables: readonly {
-    scope: string;
-    headers: readonly string[];
-    rows: readonly Trainium3Cell[][];
-  }[],
-): HbmTable {
-  const all = [...new Set(tables.flatMap((table) => table.headers))].filter(
-    (header) => header !== 'series',
-  );
-  const shared = all.filter((header) => tables.every((table) => table.headers.includes(header)));
-  const columns = [...shared, ...all.filter((header) => !shared.includes(header))];
-  return {
-    headers: ['series', 'scope', ...columns],
-    rows: tables.flatMap((table) => {
-      const index = new Map(table.headers.map((header, position) => [header, position]));
-      const cell = (row: readonly Trainium3Cell[], header: string) => {
-        const position = index.get(header);
-        return position === undefined ? null : row[position];
-      };
-      return table.rows.map((row) => [
-        cell(row, 'series'),
-        table.scope,
-        ...columns.map((header) => cell(row, header)),
-      ]);
-    }),
-  };
-}
-
 /** The CSV table of one direction: every point of both scopes, one line each. */
-export function hbmCsvTable(result: Trainium3Result, direction: HbmDirection): HbmTable {
-  return mergeScopeTables(
+export function hbmCsvTable(
+  result: Trainium3Result,
+  direction: HbmDirection,
+): Trainium3MergedTable {
+  return mergeTrainium3Tables(
+    'scope',
     HBM_SCOPES.map((scope) => {
       const table = trainium3ChartTable(trainium3Chart(result, scope));
       const column = table.headers.indexOf('direction');
       return {
-        scope,
+        name: scope,
         headers: table.headers,
         rows: table.rows.filter((row) => row[column] === direction),
       };
