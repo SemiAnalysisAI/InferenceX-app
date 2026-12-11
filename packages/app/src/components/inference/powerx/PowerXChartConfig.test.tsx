@@ -57,6 +57,18 @@ const markup = (
   );
   return container;
 };
+const config = (selection: PowerXSelection, video: boolean) => (
+  <TooltipProvider>
+    <PowerXChartConfig
+      selection={selection}
+      onSelectionChange={noop}
+      role="all"
+      roleSplit={!video}
+      onRoleChange={noop}
+      video={video}
+    />
+  </TooltipProvider>
+);
 const buttons = (container: Element, testId: string) => [
   ...container.querySelectorAll<HTMLButtonElement>(`[data-testid="${testId}"] button`),
 ];
@@ -86,6 +98,19 @@ describe('PowerXChartConfig', () => {
 
     const power = markup({ metric: 'y_measuredAvgPower', compare: 'none' }, 'all', false, true);
     expect(power.querySelector('[data-testid="powerx-statistic"]')).toBeNull();
+
+    // The bound a link or a scenario switch turns on never hides in the closed Advanced.
+    const rated = { metric: 'y_measuredKjPerClip', compare: 'provisioned' } as const;
+    expect(pressed(markup(rated, 'all', false, true), 'powerx-compare-boundaries')).toEqual([
+      'All-in provisioned',
+    ]);
+    const { container, rerender } = render(
+      config({ metric: 'y_measuredJPerTotalToken', compare: 'provisioned' }, false),
+    );
+    rerender(config(rated, true));
+    expect(
+      container.querySelector('[data-testid="powerx-advanced-provisioned"]')?.textContent,
+    ).toBe('Provisioned Bound: All-in provisioned');
   });
 
   it('disables the modeled boundaries when energy is per input token', () => {

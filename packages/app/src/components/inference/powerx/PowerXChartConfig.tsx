@@ -636,8 +636,11 @@ export function PowerXChartConfig({
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
   const role: PowerXRole = roleSplit ? pickedRole : 'all';
+  // Video's Advanced holds the rated bound: on, it opens Advanced or names itself there.
+  const videoRatedOn =
+    video && powerXRatedAvailable(selection.metric) && powerXRatedOn(selection.compare);
   // A link that arrives with a role opens Advanced on it.
-  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all');
+  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all' || videoRatedOn);
   const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
@@ -932,6 +935,16 @@ export function PowerXChartConfig({
                   {t.roleBy[role]}
                 </span>
               ))}
+            {!advancedOpen && videoRatedOn && (
+              <span
+                className="min-w-0 text-xs text-muted-foreground"
+                data-testid="powerx-advanced-provisioned"
+              >
+                {t.provisioned}
+                {locale === 'zh' ? '：' : ': '}
+                {t.provisionedOn}
+              </span>
+            )}
           </div>
           {advancedOpen && (
             <div id={advancedId} className="ml-1 min-w-0 border-l border-border/50 pl-3">
