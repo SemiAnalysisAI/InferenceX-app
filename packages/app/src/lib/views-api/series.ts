@@ -38,6 +38,7 @@ import {
 import { isPowerCurveMetric, upperPowerEnvelope } from '@/components/inference/utils/powerCurves';
 import { pointDeploymentMode, type QuickFilters } from '@/components/inference/utils/quickFilters';
 import { pointTopologyKey } from '@/components/inference/utils/topology-filter';
+import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import {
   resolveXAxisField,
   type FixedSequenceStatistic,
@@ -113,6 +114,8 @@ export interface InferenceSeriesOptions {
    * `metricConfigKey`). Omitted or `all`: every GPU, as before.
    */
   readonly powerRole?: PowerRoleSelection;
+  /** Percent of wall time serving at the measured load; 100 (the default) leaves energy as measured. */
+  readonly utilization?: number;
 }
 
 export interface InferenceSeriesPoint {
@@ -192,11 +195,13 @@ export interface InferenceSeriesResult {
   readonly frontier: { direction: ParetoDirection | null; points: number };
   readonly metric: InferenceSeriesMetricMeta;
   readonly xAxis: { mode: SeriesXMode; field: string; label: string; statistic: string };
-  /** Scoped observed points before frontier/best-only pruning; not a public raw-row payload. */
+  /** Scoped observed points before frontier/best-only pruning, at measured energy; not a public raw-row payload. */
   readonly observedPoints: readonly InferenceData[];
   /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
   readonly roleSplit: boolean;
   readonly count: number;
+  /** Points this view draws at 100% that the selected energy metric loses below it for want of a valid idle window. */
+  readonly hiddenByUtilization?: number;
 }
 
 /** GitHub Actions run id parsed from a point's run_url, when present. */
@@ -339,12 +344,24 @@ export function buildInferenceSeries(
     scoped = calculatePowerForGpus(scoped, options.userPowers);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
+  // A GPU role draws per-pool energy, which utilization leaves as measured.
+  const utilization = options.utilization ?? UTILIZATION_DEFAULT;
+  const roleSelected = options.powerRole !== undefined && options.powerRole.role !== 'all';
+  const measured = scoped;
+  const utilized = applyUtilization(
+    measured,
+    metricConfigKey,
+    roleSelected ? UTILIZATION_DEFAULT : utilization,
+  );
+  scoped = utilized.points;
 
   // 5. Metric coverage filter, then remap x/y to the selected metric and x field.
   const tokenType = tokenMetricTypeForConfigKey(metricConfigKey);
-  const remapped = scoped
-    .filter((point) => metricKey in point && supportsPointTokenMetric(point, tokenType))
-    .map((point) => remapInferencePoint(point, metricKey, resolved.xAxisField));
+  const remap = (points: InferenceData[]) =>
+    points
+      .filter((point) => metricKey in point && supportsPointTokenMetric(point, tokenType))
+      .map((point) => remapInferencePoint(point, metricKey, resolved.xAxisField));
+  const remapped = remap(scoped);
   // 5b. GPU role: the page expands each disaggregated row per pool before clipping, then
   //     draws only the role's pools; aggregated rows are listed, not drawn.
   const powerRole = options.powerRole?.role === 'all' ? undefined : options.powerRole;
@@ -365,9 +382,10 @@ export function buildInferenceSeries(
       });
     return kept;
   };
-  // Panels (role share, fits, breakdowns, headroom) read the unsplit rows.
   const observed = plotLimits(remapped);
   const mapped = roleView ? plotLimits(roleView.points) : observed;
+  // Panels (role share, fits, breakdowns, headroom) read the unsplit rows as measured.
+  const observedMeasured = scoped === measured ? observed : plotLimits(remap(measured));
 
   // 6. Pareto direction: the chart's configured corner, flipped when the x-axis
   //    good-direction reverses (same rule as useChartData).
@@ -603,10 +621,59 @@ export function buildInferenceSeries(
               String(resolved.xAxisField),
             ),
     },
-    observedPoints: observed,
+    observedPoints: observedMeasured,
     roleSplit: scoped.some(hasPowerRoleData),
     count,
+    ...(utilization === UTILIZATION_DEFAULT
+      ? {}
+      : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),
   };
+}
+
+/** A point's identity in a series, shared by the measured row and its scaled copy. */
+function seriesPointKey(
+  hwKey: string,
+  point: Pick<InferenceSeriesPoint, 'id' | 'precision' | 'date' | 'concurrency' | 'topologyKey'>,
+): string {
+  return [hwKey, point.id, point.precision, point.date, point.concurrency, point.topologyKey].join(
+    '|',
+  );
+}
+
+/**
+ * Points the same view draws at 100% (after the axis limits and the optimal and best filters)
+ * that `scaled` lost for want of an idle window. A point that only leaves the frontier because
+ * scaling reordered it is dominated, not hidden, so it is not counted.
+ */
+function hiddenInViewAt100(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+  measured: readonly InferenceData[],
+  scaled: readonly InferenceData[],
+): number {
+  const field = options.metricConfigKey.slice(2);
+  const lost = new Set(
+    measured.flatMap((point, index) =>
+      field in point && !(field in scaled[index])
+        ? [
+            seriesPointKey(point.hwKey as string, {
+              id: point.id ?? null,
+              precision: point.precision,
+              date: point.date ?? '',
+              concurrency: point.conc ?? 0,
+              topologyKey: pointTopologyKey(point),
+            }),
+          ]
+        : [],
+    ),
+  );
+  if (lost.size === 0) return 0;
+  const atFull = buildInferenceSeries(rows, { ...options, utilization: UTILIZATION_DEFAULT });
+  return atFull.series.reduce(
+    (total, entry) =>
+      total + entry.points.filter((point) => lost.has(seriesPointKey(entry.hwKey, point))).length,
+    0,
+  );
 }
 
 /** Chips with rows a GPU role cannot split, in chart order; best-per-SKU still applies. */

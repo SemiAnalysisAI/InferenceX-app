@@ -155,7 +155,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'c10947be1f434da4eb6e0920fb289402b8f079bfb5a7372d5a4c09adb6675b43',
+    sourceSha256: '2e50698bbb9a00af76ad9d343f75b0867894d6ee5cd37ef7de5aebfb6644099f',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -1497,7 +1497,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/inference-table-data.ts',
-    sourceSha256: '93abda3f5ef3bb381973296c0fe328a43918a87ff44fd5a235939c03d6080aac',
+    sourceSha256: 'b193570cd63e77332b42da8e0932f23784421823df0e559fb15a10a469af685e',
     reviewArea: {
       en: 'All in Measured and IT (no PUE) table eligibility, nullable values and unavailable reasons shared by UI, CSV and public views.',
       zh: '界面、CSV 和公开视图共用的整体实测与 IT（不含 PUE）表格行筛选、可空数值与不可用原因。',
@@ -1886,7 +1886,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '1fab6b682a2655cd91d9623faca01117f7b6f9ad3ee1e6a33a99d05d31a68f50',
+    sourceSha256: 'f995b210d5480ab4b7b8104ec83d7f452b000386b940cef3c2001aac3744bf61',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1895,7 +1895,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '54497c3dea2bc16434db40c029ff2abc8f91cfec92cb454e71e2db6c3c80123c',
+    sourceSha256: 'f44dcb7ac2cc1367b390b959af6f0d6883c0969ff75c183f826b933e03dbcf36',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

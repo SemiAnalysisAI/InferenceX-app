@@ -28,6 +28,12 @@ const point = (overrides: Partial<InferenceData> = {}): InferenceData =>
     ...overrides,
   }) as InferenceData;
 
+const utilization = (itMultiplier: number | null, removed: string[] = []) => ({
+  pct: 50,
+  multipliers: { gpu: 1.25, it: itMultiplier },
+  removed,
+});
+
 describe('All in Measured table values', () => {
   it('retains only positive GPU measurements and never substitutes throughput for a missing estimate', () => {
     const rows = allInMeasuredTableData(
@@ -49,6 +55,25 @@ describe('All in Measured table values', () => {
         'utilityModeledWatts',
       ),
     ).toBe('model-domain');
+  });
+
+  it('blames the idle window only for all-in energy that utilization removed', () => {
+    const supported = point({
+      modeledSystemPower: { status: 'supported' } as InferenceData['modeledSystemPower'],
+    });
+    expect(
+      allInMeasuredUnavailableReason(
+        { ...supported, utilization: utilization(null, ['utilityModeledJPerOutputToken']) },
+        'utilityModeledJPerOutputToken',
+      ),
+    ).toBe('idle');
+    // No measured energy at 100% either: energy stays the reason, not the missing idle estimate.
+    expect(
+      allInMeasuredUnavailableReason(
+        { ...supported, utilization: utilization(null) },
+        'utilityModeledJPerOutputToken',
+      ),
+    ).toBe('energy');
   });
 
   it('sorts unavailable estimates last and renders their measured watts and reason', () => {

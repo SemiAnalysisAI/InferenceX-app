@@ -1,4 +1,4 @@
-import { getGpuSpecs, type TcoBasis } from '@/lib/catalog/constants';
+import { getGpuSpecs, hardwareKeyMatchesAnyBase, type TcoBasis } from '@/lib/catalog/constants';
 
 import chartDefinitions, { isAllInMeasuredConfigKey } from '@/components/inference/metric-registry';
 import { allInMeasuredTableData } from '@/components/inference/utils/inference-table-data';
@@ -8,12 +8,17 @@ import {
 } from '@/components/inference/utils/resolveXAxisField';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { scatterPointJoinId } from '@/components/inference/utils/point-identity';
+import { applyUtilization } from '@/components/inference/utils/utilization';
 
 import type {
   ChartDefinition,
   ClippedInferenceData,
+  HardwareConfig,
   InferenceData,
+  OverlayData,
   PowerCompare,
+  UtilizationBaseline,
   YAxisMetricKey,
 } from './types';
 import type { XAxisMode } from './hooks/useChartData';
@@ -91,6 +96,30 @@ export function partitionChartDataByLimits(
   }
 
   return { data: visible, clippedData };
+}
+
+const datedPointId = (point: InferenceData) => scatterPointJoinId(point, true);
+
+/**
+ * Charts `rows` at `utilizationPct`. Below 100% it also charts them as measured and marks the
+ * points the scaled chart lacks: utilization only removes a field without an idle window, so a
+ * missing point lost its idle window, not its place on a frontier.
+ */
+export function chartAtUtilization(
+  rows: InferenceData[],
+  metricConfigKey: string,
+  utilizationPct: number,
+  toChart: (rows: InferenceData[]) => ProcessedChartData,
+): ProcessedChartData & { utilizationBaseline?: UtilizationBaseline } {
+  const scaled = applyUtilization(rows, metricConfigKey, utilizationPct).points;
+  const chart = toChart(scaled);
+  if (scaled === rows) return chart;
+  const present = new Set(
+    [...chart.data, ...chart.clippedData.map(({ point }) => point)].map(datedPointId),
+  );
+  const baseline = toChart(rows).data;
+  const hidden = baseline.filter((point) => !present.has(datedPointId(point)));
+  return hidden.length > 0 ? { ...chart, utilizationBaseline: { data: baseline, hidden } } : chart;
 }
 
 export function processOverlayChartData(
@@ -236,5 +265,64 @@ export function processOverlayChartDataWithClipping(
     ...(tableData
       ? { tableData: tableData.map((point) => ({ ...point, x: normalizedX(point) ?? NaN })) }
       : {}),
+  };
+}
+
+/**
+ * One chart's unofficial-run overlay from its priced rows; null when it has nothing to draw, list
+ * or count as hidden by utilization.
+ */
+export function overlayChartData(
+  rows: InferenceData[],
+  hardwareConfig: HardwareConfig,
+  chartType: 'e2e' | 'interactivity',
+  selectedYAxisMetric: string,
+  selectedXAxisMetric: string | null,
+  options: NonNullable<Parameters<typeof processOverlayChartDataWithClipping>[4]> & {
+    utilization: number;
+    compareGpuPair?: readonly string[] | null;
+  },
+): Pick<
+  OverlayData,
+  'data' | 'clippedData' | 'tableData' | 'utilizationBaseline' | 'hardwareConfig'
+> | null {
+  const { utilization, compareGpuPair, ...processOptions } = options;
+  const pair = compareGpuPair?.length === 2 ? compareGpuPair : null;
+  const inPair = (point: InferenceData) =>
+    !pair || hardwareKeyMatchesAnyBase(String(point.hwKey), pair);
+  const chart = chartAtUtilization(rows, selectedYAxisMetric, utilization, (points) => {
+    const processed = processOverlayChartDataWithClipping(
+      points,
+      chartType,
+      selectedYAxisMetric,
+      selectedXAxisMetric,
+      processOptions,
+    );
+    return {
+      data: processed.data.filter(inPair),
+      clippedData: processed.clippedData.filter(({ point }) => inPair(point)),
+      tableData: processed.tableData?.filter(inPair),
+    };
+  });
+  if (
+    chart.data.length === 0 &&
+    chart.clippedData.length === 0 &&
+    !chart.tableData?.length &&
+    !chart.utilizationBaseline
+  ) {
+    return null;
+  }
+
+  // Utilization hides points, not hardware: a series it empties keeps its entry.
+  const keys = new Set([
+    ...(chart.tableData ?? chart.data).map((point) => String(point.hwKey)),
+    ...chart.clippedData.map(({ point }) => String(point.hwKey)),
+    ...(chart.utilizationBaseline?.hidden ?? []).map((point) => String(point.hwKey)),
+  ]);
+  return {
+    ...chart,
+    hardwareConfig: Object.fromEntries(
+      Object.entries(hardwareConfig).filter(([key]) => keys.has(key)),
+    ) as HardwareConfig,
   };
 }

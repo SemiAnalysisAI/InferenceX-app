@@ -10,10 +10,14 @@ import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
+  POWER_BASIS_FIELDS,
   POWER_BASIS_TAG_LABELS,
   POWER_BASIS_TAG_TITLES,
+  POWER_QUANTITIES,
+  type PowerBasis,
   type PowerBasisLabelStyle,
 } from '@/lib/power/power-basis';
+import { UTILIZATION_QUALIFIER } from '@/components/inference/utils/utilization';
 import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
@@ -427,7 +431,7 @@ const modeledSystemPowerHTML = (
       : tooltipLine(u.cpuSocket, `${fmtWatts(estimate.measuredCpuSocketWatts)} W/socket`);
   const idleRows = idlePowerRows(d, estimate);
   const perGpu = idleRows
-    ? `${idlePowerTableHTML(idleRows, locale)}
+    ? `${idlePowerTableHTML(idleRows, locale, energyAtUtilization(d, selectedYAxisMetric))}
     ${cpuSocket}`
     : `${tooltipLine(t.measuredGpu, reading(estimate.measuredGpuWattsPerGpu, 'gpu'))}
     ${cpuSocket}
@@ -456,6 +460,8 @@ const IDLE_POWER_STRINGS = {
     measured: 'measured',
     modeled: 'modeled',
     note: 'Idle: before the first request',
+    // Each part stays whole; en wraps between them so the row labels keep one line.
+    utilization: (pct: number) => ['Energy', `at ${pct}%`],
   },
   zh: {
     caption: '每 GPU 负载与空闲功耗',
@@ -464,6 +470,7 @@ const IDLE_POWER_STRINGS = {
     measured: '实测',
     modeled: '估算',
     note: '空闲：首个请求之前',
+    utilization: (pct: number) => [`${pct}% 时能耗`],
   },
 } as const;
 
@@ -506,15 +513,70 @@ const idlePowerRows = (
 const idleWattsCell = (watts: number | null | undefined): string =>
   `<td>${isRate(watts) ? fmtWatts(watts) : '—'}</td>`;
 
-/** One row per power boundary, laid out like the latency table, with a caption saying what idle is. */
-const idlePowerTableHTML = (rows: IdlePowerRow[], locale: Locale): string => {
+const ROW_BASIS: Record<PowerReadingBasis, PowerBasis> = {
+  gpu: 'gpu-measured',
+  it: 'it-modeled',
+  facility: 'utility-modeled',
+};
+
+interface EnergyAtUtilization {
+  pct: number;
+  metric: string;
+  /** The selected energy, scaled to `pct`, at each boundary that carries it. */
+  at: (basis: PowerReadingBasis) => number | undefined;
+}
+
+/**
+ * Below 100% utilization, the selected energy at each boundary: the same quantity read from the
+ * boundary's own field (J per output or total token), or only the selected boundary for the rest.
+ */
+const energyAtUtilization = (d: InferenceData, metric: string): EnergyAtUtilization | undefined => {
+  const config = getMeasuredMetricConfig(metric);
+  if (!d.utilization || !config) return undefined;
+  const selected = metric.slice(2);
+  const quantity = POWER_QUANTITIES.find((q) => POWER_BASIS_FIELDS[config.basis][q] === selected);
+  const fields = d as unknown as Record<string, { y: number } | undefined>;
+  return {
+    pct: d.utilization.pct,
+    metric,
+    at: (basis) => {
+      const field = quantity
+        ? POWER_BASIS_FIELDS[ROW_BASIS[basis]][quantity]
+        : ROW_BASIS[basis] === config.basis
+          ? selected
+          : undefined;
+      return field ? fields[field]?.y : undefined;
+    },
+  };
+};
+
+/**
+ * One row per power boundary, laid out like the latency table, with a caption saying what idle is.
+ * Serving and idle stay as measured or modeled; below 100% utilization a last column carries the
+ * selected energy scaled to it.
+ */
+const idlePowerTableHTML = (
+  rows: IdlePowerRow[],
+  locale: Locale,
+  energy: EnergyAtUtilization | undefined,
+): string => {
   const t = IDLE_POWER_STRINGS[locale];
-  return `<table data-testid="tooltip-idle-power" class="pinned-topology pinned-latency" aria-label="${t.caption}">
-      <thead><tr><th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th></tr></thead>
+  const energyCell = (basis: PowerReadingBasis) => {
+    const value = energy?.at(basis);
+    return `<td>${isRate(value) ? formatHoverValue(value, energy?.metric) : '—'}</td>`;
+  };
+  const energyHeader = energy
+    ? `<th class="pinned-idle-energy">${t
+        .utilization(energy.pct)
+        .map((part) => `<span>${part}</span>`)
+        .join(' ')}</th>`
+    : '';
+  return `<table data-testid="tooltip-idle-power" class="pinned-topology pinned-latency pinned-idle" aria-label="${t.caption}">
+      <thead><tr><th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th>${energyHeader}</tr></thead>
       <tbody>${rows
         .map(
           ({ basis, serving, idle }) =>
-            `<tr><td title="${escapeHtml(POWER_BASIS_TAG_TITLES[basis][locale])}">${POWER_BASIS_TAG_LABELS[basis][locale]} <span class="pinned-latency-unit">${basis === 'gpu' ? t.measured : t.modeled}</span></td>${idleWattsCell(serving)}${idleWattsCell(idle)}</tr>`,
+            `<tr><td title="${escapeHtml(POWER_BASIS_TAG_TITLES[basis][locale])}">${POWER_BASIS_TAG_LABELS[basis][locale]} <span class="pinned-latency-unit">${basis === 'gpu' ? t.measured : t.modeled}</span></td>${idleWattsCell(serving)}${idleWattsCell(idle)}${energy ? energyCell(basis) : ''}</tr>`,
         )
         .join('')}</tbody>
     </table>
@@ -531,7 +593,9 @@ const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Lo
     return '';
   }
   const rows = idlePowerRows(d, null);
-  return rows ? `<div class="pinned-subsection">${idlePowerTableHTML(rows, locale)}</div>` : '';
+  return rows
+    ? `<div class="pinned-subsection">${idlePowerTableHTML(rows, locale, energyAtUtilization(d, selectedYAxisMetric))}</div>`
+    : '';
 };
 
 const WORKER_POWER_STRINGS = {
@@ -654,7 +718,13 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const active = ACTIVE_TOKEN_STRINGS[locale];
   const cached = cachedShareLabel(d, locale, 'inline');
-  const activeFact = joulesFact(d.active_token_energy?.joulesPerToken, active.unit);
+  // This line stays as measured: a utilization below 100% multiplied active energy by the GPU factor.
+  const gpuFactor = d.utilization?.multipliers.gpu ?? 1;
+  const activeEnergy = d.active_token_energy;
+  const activeFact = joulesFact(
+    activeEnergy && activeEnergy.joulesPerToken / gpuFactor,
+    active.unit,
+  );
   return (
     factsLineHTML(t.power, [
       wattsFact(t.avg, d.avg_power_w),
@@ -668,7 +738,7 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
       // The uncached token basis rescales joules_per_total_token in place; the active energy keeps
       // the stored value, which the hover card, frontier table and CSV also show as J/total token.
       joulesFact(
-        d.active_token_energy?.joulesPerTotalToken ?? d.joules_per_total_token,
+        activeEnergy ? activeEnergy.joulesPerTotalToken / gpuFactor : d.joules_per_total_token,
         t.totalToken,
       ),
       activeFact && cached ? `${activeFact}${escapeHtml(cached)}` : activeFact,
@@ -1326,7 +1396,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
     date: config.comparisonDate
       ? `${comparisonDate}${d.actualDate && d.actualDate !== entryDate ? ` ${t.dataFrom(ownDate)}` : ''}`
       : (config.comparisonLabel ?? ownDate),
-    html: `<div class="pinned-metrics">${pinnedMetricHTML(yLabel, d.y, selectedYAxisMetric)}${pinnedMetricHTML(xLabel, d.x)}</div>
+    html: `<div class="pinned-metrics">${pinnedMetricHTML(d.utilization ? `${yLabel}${UTILIZATION_QUALIFIER[locale](d.utilization.pct)}` : yLabel, d.y, selectedYAxisMetric)}${pinnedMetricHTML(xLabel, d.x)}</div>
     ${topologyHTML(d, locale)}
     ${rowsHTML(tputRows)}
     ${pinnedSectionHTML(latencyHTML(d, locale))}

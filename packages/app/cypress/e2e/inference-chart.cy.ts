@@ -26,7 +26,8 @@ import {
   b300Rows,
   singleTurnRows,
 } from '../support/overlay-fixtures';
-import { pointsIn } from '../support/scatter-points';
+import { captureCsvDownloads, readCapturedCsv } from '../support/csv-download';
+import { clickScatterPoint, pointsIn } from '../support/scatter-points';
 
 function openYAxisHelp(metric: string) {
   cy.get('[data-testid="inference-secondary-controls"] > button').then(($toggle) => {
@@ -674,6 +675,170 @@ it('says when chosen GPU configs report no measured power, and plots them on oth
   );
   cy.get('[data-testid="scatter-empty-state"]').should('not.exist');
   cy.scatterPoints(CHART_DISPLAY).should('have.length.at.least', 1);
+});
+
+const showAllPoints = () =>
+  cy.get('#scatter-hide-non-optimal').then(($toggle) => {
+    if ($toggle.attr('data-state') === 'checked') cy.wrap($toggle).click();
+  });
+const typeUtilization = (value: string) =>
+  cy.get('[data-testid="utilization-value"]').clear().type(`${value}{enter}`);
+// Phones fold Chart Config under a toggle whose label counts the changed controls.
+const SECONDARY_CONTROLS_TOGGLE = '[data-testid="inference-secondary-controls"] > button';
+const changedCount = (label: string) => Number(/\d+/u.exec(label)?.[0] ?? 0);
+
+describe('PowerX utilization', () => {
+  // Two of four configs carry an idle window at a quarter of their serving watts.
+  const idleRows = measuredRows(null).map((row, index) => ({
+    ...row,
+    metrics: {
+      ...row.metrics,
+      avg_total_gpu_power_w: row.metrics.avg_power_w * 8,
+      ...(index < 2
+        ? {
+            idle_power_valid: 1,
+            idle_avg_power_w: row.metrics.avg_power_w / 4,
+            idle_avg_total_gpu_power_w: row.metrics.avg_power_w * 2,
+          }
+        : {}),
+    },
+  }));
+  const query =
+    'g_model=DeepSeek-V4-Pro&i_seq=1k%2F1k&i_prec=fp4&i_metric=y_measuredJPerOutputToken';
+
+  for (const [locale, width] of [
+    ['en', 1440],
+    ['zh', 390],
+  ] as const) {
+    it(`scales energy per token and names the points without an idle window at ${locale} ${width}px`, () => {
+      interceptMeasuredComparison(idleRows, []);
+      cy.viewport(width, 900);
+      cy.visit(`${locale === 'zh' ? '/zh' : ''}/pwx?${query}&i_putil=50`, {
+        onBeforeLoad: (win) => {
+          unlockAgenticGate(win);
+          captureCsvDownloads(win);
+        },
+      });
+      if (width < 768) {
+        cy.get(SECONDARY_CONTROLS_TOGGLE)
+          .click()
+          .invoke('text')
+          .then(changedCount)
+          .as('changedAt50');
+      }
+      showAllPoints();
+      cy.get('[data-testid="utilization-value"]').should('have.value', '50');
+      cy.get('[data-testid="chart-utilization-qualifier"]')
+        .first()
+        .should(
+          'have.text',
+          locale === 'en' ? ' at an assumed 50% utilization' : '（假设服务时长占比 50%）',
+        );
+      // Each slider label clears its neighbour in the narrow Chart Config cell.
+      cy.get('[data-testid="powerx-utilization"] .tabular-nums span:visible').should(($labels) => {
+        const boxes = $labels.toArray().map((label) => label.getBoundingClientRect());
+        expect(boxes.length).to.be.at.least(3);
+        for (let index = 1; index < boxes.length; index++) {
+          expect(boxes[index].left, 'label clears its left neighbour').to.be.at.least(
+            boxes[index - 1].right + 2,
+          );
+        }
+      });
+      // 2 and 3 J × [1 + (50 / 50) × 1/4]; the configs without a window are named, not drawn.
+      assertMeasuredValues('scatter', [2.5, 3.75]);
+      cy.get('[data-testid="utilization-hidden-note"]').should(
+        'have.text',
+        locale === 'en'
+          ? 'Not drawn at 50% utilization: 2 points have no valid idle window.'
+          : '服务时长占比为 50% 时未绘制 2 个点：这些点缺少有效的空闲窗口。',
+      );
+      expectNoPageOverflow();
+      // The CSV states the assumed utilization and the points it leaves without a value.
+      cy.get('[data-testid="export-button"]').first().click();
+      cy.get('[data-testid="export-csv-button"]').should('be.visible').click();
+      readCapturedCsv().should(
+        'contain',
+        locale === 'en'
+          ? 'Energy is scaled to 50% utilization (Assumed): each value adds the idle power between requests. 2 points have no valid idle window and no value at this utilization.'
+          : '能耗按服务时长占比 50%（假设值）换算：每个数值计入请求间隙的空闲功耗。2 个点缺少有效的空闲窗口，在此服务时长占比下没有数值。',
+      );
+      // The pinned card's idle table keeps each row label and the short headers on one line
+      // beside the energy column, whose header may wrap.
+      cy.get(CHART_DISPLAY).then(($display) => {
+        const point = pointsIn($display).find(({ datum }) => datum.y === 2.5);
+        if (!point) throw new Error('no point at 2.5 J');
+        clickScatterPoint(point);
+      });
+      const idleTable = '[data-testid="point-details-panel"] [data-testid="tooltip-idle-power"]';
+      cy.get(
+        `${idleTable} tbody td:first-child, ${idleTable} thead th:not(.pinned-idle-energy)`,
+      ).should(($labels) => {
+        expect($labels).to.have.length.at.least(1);
+        for (const label of $labels) {
+          // The text's own box, since a header cell stretches to the wrapped energy header.
+          const text = label.ownerDocument.createRange();
+          text.selectNodeContents(label);
+          const lineHeight = Number.parseFloat(getComputedStyle(label).lineHeight);
+          expect(text.getBoundingClientRect().height, label.textContent ?? '').to.be.below(
+            1.5 * lineHeight,
+          );
+        }
+      });
+      cy.get('[data-testid="point-details-close"]').click();
+
+      typeUtilization('5');
+      cy.get('[data-testid="utilization-value"]').should('have.value', '10');
+      cy.location('search').should('contain', 'i_putil=10');
+      assertMeasuredValues('scatter', [6.5, 9.75]);
+
+      typeUtilization('100');
+      cy.location('search').should('not.contain', 'i_putil');
+      assertMeasuredValues('scatter', [2, 3, 4, 5]);
+      cy.get('[data-testid="utilization-hidden-note"]').should('not.exist');
+      cy.get('[data-testid="chart-utilization-qualifier"]').should('not.exist');
+      if (width < 768) {
+        cy.get('@changedAt50').then((changedAt50) => {
+          cy.get(SECONDARY_CONTROLS_TOGGLE).should(($toggle) => {
+            expect(changedCount($toggle.text())).to.equal(Number(changedAt50) - 1);
+          });
+        });
+      }
+    });
+  }
+
+  it('leaves GPU-role views as measured', () => {
+    // Disaggregated rows with pool telemetry; only two carry an idle window.
+    const roleRows = idleRows.map((row) => ({
+      ...row,
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 4,
+      num_decode_gpu: 4,
+      metrics: {
+        ...row.metrics,
+        prefill_avg_power_w: 500,
+        decode_avg_power_w: 400,
+        prefill_joules_per_input_token: 0.1,
+        decode_joules_per_output_token: 1,
+      },
+    }));
+    interceptMeasuredComparison(roleRows, []);
+    cy.viewport(1440, 900);
+    cy.visit(`/pwx?${query}&i_putil=50&i_role=decode`, { onBeforeLoad: unlockAgenticGate });
+    showAllPoints();
+    assertMeasuredValues('scatter', [1, 1, 1, 1]);
+  });
+
+  it('blames the idle window for an empty chart only when utilization hid its points', () => {
+    const description = '[data-testid="scatter-empty-state"]';
+    interceptMeasuredComparison(
+      idleRows.map((row) => ({ ...row, metrics: { ...measuredRows(null)[0].metrics } })),
+      [],
+    );
+    cy.viewport(1440, 900);
+    cy.visit(`/pwx?${query}&i_putil=50`, { onBeforeLoad: unlockAgenticGate });
+    cy.get(description).should('contain', 'No point in this selection has a valid idle window');
+  });
 });
 
 describe('VR publication data compatibility', () => {

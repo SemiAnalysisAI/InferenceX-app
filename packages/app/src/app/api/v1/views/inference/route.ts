@@ -5,6 +5,7 @@ import {
 } from '@/components/inference/utils/model-defaults';
 import { preferVrDefaultRun, VR_DEFAULT_RUN } from '@/components/inference/default-run-preference';
 import { NORMALIZED_TOKEN_REVENUE_PRICING } from '@/components/inference/token-revenue';
+import { parseUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import {
   buildEqualServiceComparison,
   equalServiceSourceKey,
@@ -171,6 +172,7 @@ interface InferenceViewParams {
   readonly userPowers: Record<string, number>;
   readonly pricing?: TokenRevenuePricing;
   readonly powerRole: PowerRoleSelection;
+  readonly utilization: number;
 }
 
 interface InferenceViewData {
@@ -239,20 +241,33 @@ function buildView(
     pricing: params.pricing,
     derivedMetrics,
     powerRole: params.powerRole,
+    utilization: params.utilization,
   });
 
   return { resolvedPrecisions, result };
 }
 
-function csvRows(data: { result: Pick<InferenceSeriesResult, 'series' | 'tableRows'> }) {
-  if (data.result.tableRows)
-    return data.result.tableRows.map(({ metrics, ...row }) => ({
+/** Below 100% every row names the utilization and how many of its source's points it left out. */
+function csvRows(
+  data: {
+    result: Pick<InferenceSeriesResult, 'series' | 'tableRows' | 'hiddenByUtilization'>;
+  },
+  utilization: number,
+) {
+  const hidden = data.result.hiddenByUtilization;
+  const marker = hidden === undefined ? {} : { utilization, hiddenByUtilization: hidden };
+  return rowsForCsv(data.result).map((row) => ({ ...row, ...marker }));
+}
+
+function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>) {
+  if (result.tableRows)
+    return result.tableRows.map(({ metrics, ...row }) => ({
       ...row,
       ...Object.fromEntries(
         Object.entries(metrics).map(([key, value]) => [`metric_${key}`, value]),
       ),
     }));
-  return data.result.series.flatMap((entry) =>
+  return result.series.flatMap((entry) =>
     entry.points.map((point) => ({
       hwKey: entry.hwKey,
       gpu: entry.gpu,
@@ -442,6 +457,16 @@ export function GET(request: NextRequest) {
       ),
     ].toSorted();
     const allPoints = parseBoolParam(search.get('allPoints'), 'allPoints', false);
+    const rawUtilization = search.get('utilization');
+    const utilization =
+      rawUtilization === null || rawUtilization === ''
+        ? UTILIZATION_DEFAULT
+        : parseUtilization(rawUtilization);
+    if (utilization === null)
+      throw new ViewsApiParamError(
+        'utilization',
+        `Invalid utilization: ${rawUtilization} (a whole number from 10 to 100)`,
+      );
     const userCosts = parseNumberMap(search.get('userCosts'), 'userCosts');
     const userPowers = parseNumberMap(search.get('userPowers'), 'userPowers');
     const priceSource = parseEnumParam(
@@ -488,6 +513,7 @@ export function GET(request: NextRequest) {
       userPowers,
       pricing,
       powerRole,
+      utilization,
     };
 
     async function project(rows: BenchmarkRow[], scope: InferenceViewParams) {
@@ -725,6 +751,7 @@ export function GET(request: NextRequest) {
       userCosts,
       userPowers,
       priceSource,
+      utilization,
       dates,
       unofficialrun: search.get('unofficialrun') ?? null,
       serviceCompare,
@@ -742,12 +769,18 @@ export function GET(request: NextRequest) {
 
     if (format === 'csv') {
       return csvResponse([
-        ...csvRows(data).map((row) => ({ source: 'official', ...row })),
+        ...csvRows(data, utilization).map((row) => ({ source: 'official', ...row })),
         ...comparisons.flatMap((item) =>
-          csvRows({ ...data, result: item }).map((row) => ({ source: item.entry, ...row })),
+          csvRows({ ...data, result: item }, utilization).map((row) => ({
+            source: item.entry,
+            ...row,
+          })),
         ),
         ...overlays.flatMap((item) =>
-          csvRows({ ...data, result: item }).map((row) => ({ source: item.runUrl, ...row })),
+          csvRows({ ...data, result: item }, utilization).map((row) => ({
+            source: item.runUrl,
+            ...row,
+          })),
         ),
       ]);
     }
@@ -766,6 +799,9 @@ export function GET(request: NextRequest) {
         : { roleAggregated: data.result.roleAggregated }),
       ...(data.result.tableRows === undefined ? {} : { tableRows: data.result.tableRows }),
       count: data.result.count,
+      ...(data.result.hiddenByUtilization === undefined
+        ? {}
+        : { hiddenByUtilization: data.result.hiddenByUtilization }),
       comparisons,
       overlays,
       pricing,
