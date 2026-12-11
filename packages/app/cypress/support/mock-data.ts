@@ -242,6 +242,7 @@ export function createMockInferenceContextValues(
     powerRole: 'all' as const,
     storedPowerRole: 'all' as const,
     powerRoleSplit: true,
+    selectionHasIdleWindow: true,
     setPowerRole: namedStub('setPowerRole'),
     quickFilters: { vendors: [], frameworks: [], deployment: [], spec: [], power: [] },
     availableQuickFilters: { vendors: [], frameworks: [], deployment: [], spec: [], power: [] },

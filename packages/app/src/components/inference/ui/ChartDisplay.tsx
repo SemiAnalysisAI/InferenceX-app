@@ -418,6 +418,7 @@ export default function ChartDisplay({
     powerRole,
     storedPowerRole,
     powerRoleSplit,
+    selectionHasIdleWindow,
     tokenBasis,
     memoryBasis,
     utilization,
@@ -1990,7 +1991,11 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
-                              utilization={{ value: utilization, onChange: setUtilization }}
+                              utilization={{
+                                value: utilization,
+                                onChange: setUtilization,
+                                idleWindow: selectionHasIdleWindow,
+                              }}
                               slots={slots}
                               video={video !== null}
                               breakdown={{

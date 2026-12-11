@@ -78,7 +78,11 @@ import { useUrlState } from '@/hooks/useUrlState';
 import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
-import { parseUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
+import {
+  hasIdleWindow,
+  parseUtilization,
+  UTILIZATION_DEFAULT,
+} from '@/components/inference/utils/utilization';
 import {
   hasPowerRoleRows,
   parsePowerXRole,
@@ -164,6 +168,7 @@ import {
   EMPTY_QUICK_FILTERS,
   parseDeploymentModes,
   parsePowerTiers,
+  matchesQuickFilters,
   type DeploymentMode,
   type PowerTier,
   type QuickFilters,
@@ -1244,6 +1249,28 @@ export function InferenceProvider({
       quickFilters,
     ],
   );
+  // Whether an official or unofficial-run row of the PowerX selection has a validated idle window,
+  // so a utilization below 100% leaves something to draw.
+  const selectionHasIdleWindow = useMemo(
+    () =>
+      powerXSurface &&
+      (hwSelectablePoints.some(hasIdleWindow) ||
+        (getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? []).some(
+          (point) =>
+            effectivePrecisions.includes(point.precision) &&
+            matchesQuickFilters(point, quickFilters) &&
+            hasIdleWindow(point),
+        )),
+    [
+      powerXSurface,
+      hwSelectablePoints,
+      getOverlayData,
+      selectedModel,
+      effectiveScenario,
+      effectivePrecisions,
+      quickFilters,
+    ],
+  );
   // The rows come from a hook the drawn role feeds, so this is adjusted during render.
   if (!chartDataLoading && rowsSplitByRole !== powerRoleSplit) setPowerRoleSplit(rowsSplitByRole);
   const extractHwKey = useCallback((point: InferenceData) => point.hwKey as string, []);
@@ -2132,6 +2159,7 @@ export function InferenceProvider({
       powerRole,
       storedPowerRole,
       powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -2170,6 +2198,7 @@ export function InferenceProvider({
       powerRole,
       storedPowerRole,
       powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,

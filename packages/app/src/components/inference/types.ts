@@ -533,6 +533,8 @@ export interface InferenceDisplayContextType {
   storedPowerRole: PowerXRole;
   /** Whether a row of the selection carries per-pool telemetry, so a role can draw. */
   powerRoleSplit: boolean;
+  /** Whether a row of the selection has a validated idle window, so Utilization can scale it. */
+  selectionHasIdleWindow: boolean;
   isLegendExpanded: boolean;
   hideNonOptimal: boolean;
   showPointLabels: boolean;
