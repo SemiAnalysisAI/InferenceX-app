@@ -51,6 +51,7 @@ const STRINGS = {
     },
     trainium3Tests: {
       'hbm-bandwidth': 'HBM Bandwidth',
+      'psum-sbuf-bandwidth': 'PSUM and SBUF Bandwidth',
       'intra-chip-collectives': 'Intra-Chip Collectives',
     },
     set: 'Benchmark set',
@@ -78,6 +79,7 @@ const STRINGS = {
     },
     trainium3Tests: {
       'hbm-bandwidth': 'HBM 带宽',
+      'psum-sbuf-bandwidth': 'PSUM 与 SBUF 带宽',
       'intra-chip-collectives': '芯片内集合通信',
     },
     // zh pending: English placeholders below until the final translation pass.
