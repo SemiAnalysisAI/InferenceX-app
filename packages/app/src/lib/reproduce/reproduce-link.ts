@@ -97,3 +97,6 @@ export function pointFromReproducePayload(payload: ReproducePayload): InferenceD
     run_url: payload.run.run_url ?? config.run_url,
   } as unknown as InferenceData;
 }
+
+/** Fired when a drawer opens from a chart or table, so a pending or open linked drawer yields. */
+export const REPRODUCE_OPENED_EVENT = 'inferencex:reproduce-opened';

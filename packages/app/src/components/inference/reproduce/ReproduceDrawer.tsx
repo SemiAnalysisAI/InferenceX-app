@@ -15,7 +15,11 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { buildAgentDeployInstructions } from '@/lib/reproduce/agent-deploy-instructions';
 import { buildLaunchCommand, type LaunchCommand } from '@/lib/reproduce/launch-command';
 import { buildReproduceConfig } from '@/lib/reproduce/reproduce-config';
-import { replaceReproduceLink, withReproduceLink } from '@/lib/reproduce/reproduce-link';
+import {
+  replaceReproduceLink,
+  withReproduceLink,
+  REPRODUCE_OPENED_EVENT,
+} from '@/lib/reproduce/reproduce-link';
 import {
   buildReproduceEnvironment,
   type EnvironmentKey,
@@ -197,6 +201,7 @@ export function ReproduceDrawer({ point, source, onClose, initialTab = 'command'
     setConfigId(null);
     setCopyStatus('idle');
     setShareStatus('idle');
+    if (source !== 'link') window.dispatchEvent(new Event(REPRODUCE_OPENED_EVENT));
     track('inference_reproduce_opened', {
       source,
       id: point.id,

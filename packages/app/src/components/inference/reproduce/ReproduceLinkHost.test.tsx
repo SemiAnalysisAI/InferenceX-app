@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it } from 'bun:test';
 import { act } from 'react';
 
+import { REPRODUCE_OPENED_EVENT } from '@/lib/reproduce/reproduce-link';
 import { eventually, get, render } from '@/test/dom';
 
 import { ReproduceLinkHost } from './ReproduceLinkHost';
@@ -49,17 +50,16 @@ describe('ReproduceLinkHost', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('keeps the link through scrolling and drops it when the reader clicks the page while it loads', () => {
+  it('yields to a drawer opened from a chart, and ignores other clicks', () => {
     window.history.replaceState(null, '', '/infx?reproduce=5');
     globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch;
     renderHost();
-    expect(document.querySelector('[data-testid="reproduce-link-status"]')).not.toBeNull();
     act(() => {
-      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(document.querySelector('[data-testid="reproduce-link-status"]')).not.toBeNull();
     act(() => {
-      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      window.dispatchEvent(new Event(REPRODUCE_OPENED_EVENT));
     });
     expect(document.querySelector('[data-testid="reproduce-link-status"]')).toBeNull();
     window.history.replaceState(null, '', '/');
