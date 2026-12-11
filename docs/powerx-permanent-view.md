@@ -295,9 +295,17 @@ returns the same rows from the same transforms (`videoPowerXView`).
 - Power Draw plots W per participating GPU and % of TDP. Draw vs Rating and Headroom read the
   observed peak History records (no P90 exists), GPU board power only and labelled so
   (`PowerXVideoHeadroom`); sizing gain is `tdp ÷ peak − 1`.
-- Breakdown (per-GPU kJ per clip, by role) and Over Time (per-GPU traces) read one deployment's
-  artifact through `videoPowerTelemetry`, chosen in a deployment select (`i_vpoint`). Breakdown's
-  title names energy per clip, the unit its bars draw.
+- Breakdown compares GPUs first, as the token Breakdown does (`PowerChipCompare` →
+  `PowerBreakdownPanel`): each GPU's bar is its deployment nearest Compare At (`i_vat`, on the
+  X-Axis Metric's axis and step, no presets, default the geometric middle of the covered span,
+  cleared when the axis changes), measured GPU power only, labelled so. Held points
+  (`i_pbpoint`), Follow slider and the linked drill-in chart behave as for tokens; the drill-in's
+  parts list is the deployment's per-GPU kJ per clip by role (`PowerXVideoGpuSplit`) with
+  everything past the GPU boards listed as not measured.
+- Over Time (per-GPU traces) reads one deployment's artifact through `videoPowerTelemetry`,
+  chosen in a deployment select (`i_vpoint`, registry GPU order). It opens on the point pinned on
+  the chart, else the GPU count most GPUs ran on the first GPU in legend order
+  (`videoPowerDeployments`), as token Over Time opens on its most covered load.
 - The workload menu names workloads as `/vgx` does (`workloadMenuLabels`: by resolution unless
   two share one). Run date and Compare history pick benchmark runs and are hidden; a benchmark
   availability or workflow failure does not fail the video chart (`chartLoadState`).

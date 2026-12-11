@@ -9,7 +9,9 @@ import {
   getMeasuredMetricConfig,
 } from '@/components/inference/measured-metric-config';
 import type { PowerBreakdownView } from '@/components/inference/ui/PowerBreakdownPanel';
+import { powerBreakdownAxis } from '@/components/inference/utils/power-breakdown';
 import {
+  usePowerXCompareAxis,
   usePowerXCompareBounds,
   usePowerXCompareTarget,
   useSetPowerXCompareTarget,
@@ -33,7 +35,11 @@ import {
   POWERX_COMPARE_AT_DEFAULT,
   powerXCompareAtBounds,
   POWERX_COMPARE_AT_PRESETS,
+  powerXCompareAtStep,
+  roundVideoCompareAt,
+  videoCompareAtDefault,
 } from './powerx-compare-at';
+import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx';
 import { PowerXFacilitySwitch } from './PowerXFacilitySwitch';
 import { PowerXRoleNoData } from './PowerXRoleNoData';
 import {
@@ -136,7 +142,8 @@ const STRINGS = {
     compareAt: POWERX_VOCAB.en.compareAt,
     compareAtHelp:
       'The interactivity Breakdown reads at: each GPU’s bar uses its point nearest this value.',
-    tokPerUser: 'tok/s/user',
+    compareAtVideoHelp:
+      'Where Breakdown compares the GPUs on the X-Axis Metric: each GPU’s bar is its deployment nearest this value.',
     presets: 'Presets',
     facility: POWERX_VOCAB.en.boundaries.system,
     chartStyle: 'Chart Style',
@@ -236,7 +243,8 @@ const STRINGS = {
     provisionedOn: '整体预配',
     compareAt: POWERX_VOCAB.zh.compareAt,
     compareAtHelp: '功耗构成读取的交互性：每块 GPU 的条形取最接近该值的数据点。',
-    tokPerUser: 'tok/s/user',
+    compareAtVideoHelp:
+      '功耗构成在 X 轴指标上对比各 GPU 的位置：每块 GPU 的条形取最接近该值的部署。',
     presets: '预设',
     facility: POWERX_VOCAB.zh.boundaries.system,
     chartStyle: '图表样式',
@@ -495,11 +503,13 @@ function PowerXPinLine({ pin }: { pin: PowerXPin }) {
  * the value never widens, so a drag cannot move the bounds or leave every GPU without a bar.
  */
 export function PowerXCompareAtPicker() {
-  const t = STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
-  const value = usePowerXCompareTarget() ?? POWERX_COMPARE_AT_DEFAULT;
+  const compareAt = usePowerXCompareAt();
+  const { value, axis, video } = compareAt;
   const setValue = useSetPowerXCompareTarget();
-  const [lo, hi] = usePowerXCompareBounds() ?? powerXCompareAtBounds(null);
+  const [lo, hi] = compareAt.bounds;
   const [draft, setDraft] = useState<string | null>(null);
   const trackChange = (at: number, how: 'preset' | 'slider' | 'input') =>
     track('powerx_compare_at_changed', { ...analyticsContext, at, how, source: 'config' });
@@ -510,33 +520,37 @@ export function PowerXCompareAtPicker() {
   const commitDraft = () => {
     if (draft === null) return;
     setDraft(null);
-    const parsed = Math.round(Number(draft));
-    if (draft.trim() === '' || !Number.isFinite(parsed)) return;
+    const parsed = video ? roundVideoCompareAt(Number(draft), video) : Math.round(Number(draft));
+    if (draft.trim() === '' || parsed === null || !Number.isFinite(parsed)) return;
     const next = Math.min(hi, Math.max(lo, parsed));
     if (next !== value) change(next, 'input');
   };
   const preset = POWERX_COMPARE_AT_PRESETS.find((option) => option === value);
   return (
     <div className="flex flex-col gap-3" data-testid="powerx-compare-at-picker">
-      <SegmentedToggle<string>
-        value={preset === undefined ? '' : String(preset)}
-        ariaLabel={t.presets}
-        role="group"
-        size="default"
-        testId="powerx-compare-at-presets"
-        className="self-start"
-        buttonClassName="tabular-nums"
-        onValueChange={(next) => change(Number(next), 'preset')}
-        options={POWERX_COMPARE_AT_PRESETS.map((option) => ({
-          value: String(option),
-          label: String(option),
-          testId: `powerx-compare-at-preset-${option}`,
-        }))}
-      />
+      {/* The presets are interactivities; a video axis has only its covered span. */}
+      {!video && (
+        <SegmentedToggle<string>
+          value={preset === undefined ? '' : String(preset)}
+          ariaLabel={t.presets}
+          role="group"
+          size="default"
+          testId="powerx-compare-at-presets"
+          className="self-start"
+          buttonClassName="tabular-nums"
+          onValueChange={(next) => change(Number(next), 'preset')}
+          options={POWERX_COMPARE_AT_PRESETS.map((option) => ({
+            value: String(option),
+            label: String(option),
+            testId: `powerx-compare-at-preset-${option}`,
+          }))}
+        />
+      )}
       <RangeField
-        label={`${t.compareAt} (${t.tokPerUser})`}
+        label={`${t.compareAt} (${axis.unit.trim()})`}
         min={lo}
         max={hi}
+        step={powerXCompareAtStep(video ?? 'tokens')}
         value={value}
         onSliderChange={(next) => {
           // The slider is a new choice: a typed draft must not land on top of it.
@@ -560,9 +574,28 @@ export function PowerXCompareAtPicker() {
           'data-testid': 'powerx-compare-at-input',
         }}
       />
-      <p className="text-xs text-muted-foreground">{t.compareAtHelp}</p>
+      <p className="text-xs text-muted-foreground">
+        {video ? t.compareAtVideoHelp : t.compareAtHelp}
+      </p>
     </div>
   );
+}
+
+/**
+ * Compare at as the picker and its cell read it: the value (a video axis without a pick sits
+ * at its default), the span, and the axis that names its unit.
+ */
+function usePowerXCompareAt() {
+  const locale = useLocale();
+  const compareAxis = usePowerXCompareAxis();
+  const video = compareAxis === 'tokens' ? null : compareAxis;
+  const axis = powerBreakdownAxis(video ? VIDEO_X_FIELDS[video] : undefined, locale);
+  const known = usePowerXCompareBounds();
+  const bounds = known ?? powerXCompareAtBounds(null);
+  const target = usePowerXCompareTarget();
+  const value =
+    target ?? (video ? videoCompareAtDefault(bounds, video) : POWERX_COMPARE_AT_DEFAULT);
+  return { value, bounds, axis, video };
 }
 
 /** The X-Axis Metric cell ChartControls hands PowerX. */
@@ -842,7 +875,11 @@ export function PowerXChartConfig({
       }
     }
   }
-  // Compare at reads interactivity and the facility switch modeled power: neither applies to video.
+  // Compare at reads the video X-Axis Metric too; the facility switch models power, which
+  // video does not.
+  if (view === 'breakdown' && breakdown && video) {
+    cells.push(<PowerXCompareAtCell key="compare-at" />);
+  }
   if (view === 'breakdown' && breakdown && !video) {
     cells.push(
       <PowerXCompareAtCell key="compare-at" />,
@@ -931,9 +968,9 @@ export function PowerXChartConfig({
 /** Compare at as a Chart Config cell: a select-styled trigger that opens the picker. */
 function PowerXCompareAtCell() {
   const t = STRINGS[useLocale()];
-  const value = usePowerXCompareTarget() ?? POWERX_COMPARE_AT_DEFAULT;
+  const { value, axis, video } = usePowerXCompareAt();
   return (
-    <Field label={t.compareAt} tooltip={t.compareAtHelp}>
+    <Field label={t.compareAt} tooltip={video ? t.compareAtVideoHelp : t.compareAtHelp}>
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -944,7 +981,8 @@ function PowerXCompareAtCell() {
           >
             <span className="flex min-w-0 items-center gap-2">
               <span aria-hidden className="h-3.5 w-0.5 shrink-0 rounded-full bg-powerx-at" />
-              {value} {t.tokPerUser}
+              {video ? axis.format(value) : value}
+              {axis.unit}
             </span>
             <ChevronDown aria-hidden className="size-4 opacity-50" />
           </Button>

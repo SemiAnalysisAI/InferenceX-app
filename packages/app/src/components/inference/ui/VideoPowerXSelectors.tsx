@@ -7,7 +7,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import {
   VIDEO_POWERX_X_METRICS,
-  videoXAxisName,
+  videoXAxisOption,
   type VideoPowerXXMetric,
 } from '@/lib/power/video-powerx';
 
@@ -47,7 +47,7 @@ export function VideoXAxisSelector({ className }: { className?: string }) {
         triggerId="video-x-axis-select"
         triggerTestId="video-x-axis-selector"
         placeholder={t.xAxis}
-        initialLabel={videoXAxisName(video.x, locale)}
+        initialLabel={videoXAxisOption(video.x, locale)}
         searchable={false}
         onValueChange={(next) => {
           setVideoXAxisMetric(next as VideoPowerXXMetric);
@@ -58,7 +58,7 @@ export function VideoXAxisSelector({ className }: { className?: string }) {
             label: '',
             options: VIDEO_POWERX_X_METRICS.map((x) => ({
               value: x,
-              label: videoXAxisName(x, locale),
+              label: videoXAxisOption(x, locale),
               testId: `video-x-axis-${x}`,
             })),
           },
