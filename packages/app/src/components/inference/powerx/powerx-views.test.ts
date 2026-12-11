@@ -178,6 +178,7 @@ describe('powerXChangedCount', () => {
   it('counts nothing on the default Energy and Power draw selections', () => {
     expect(powerXChangedCount({ metric: POWERX_DEFAULT_METRIC, compare: 'none' })).toBe(0);
     expect(powerXChangedCount({ metric: 'y_measuredAvgPower', compare: 'none' })).toBe(0);
+    expect(powerXChangedCount({ metric: 'y_measuredKjPerClip', compare: 'none' })).toBe(0);
   });
 
   it('counts each Energy control off its default: Boundary, Energy per and Provisioned bound', () => {

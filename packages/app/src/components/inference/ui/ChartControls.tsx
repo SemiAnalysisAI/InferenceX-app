@@ -72,6 +72,7 @@ import {
   type MeasuredMetricFamily,
 } from '../measured-metric-config';
 import { VideoWorkloadSelector } from './VideoPowerXSelectors';
+import { VIDEO_POWERX_DEFAULT_X } from '@/lib/power/video-powerx-axis';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import { TokenBasisToggle } from './TokenBasisToggle';
 import {
@@ -522,8 +523,13 @@ export default function ChartControls({
       : selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC
         ? 0
         : 1) +
-    (showXAxisMode && selectedXAxisMode !== defaultXAxisMode ? 1 : 0) +
-    (selectedXAxisMetric === undefined || selectedXAxisMetric === 'p90_ttft' ? 0 : 1) +
+    // A video model swaps in its own x axis and fixes the token x-axis mode.
+    (video
+      ? video.x === VIDEO_POWERX_DEFAULT_X
+        ? 0
+        : 1
+      : (showXAxisMode && selectedXAxisMode !== defaultXAxisMode ? 1 : 0) +
+        (selectedXAxisMetric === undefined || selectedXAxisMetric === 'p90_ttft' ? 0 : 1)) +
     (scaleType === 'auto' ? 0 : 1) +
     (selectedGPUs.length > 0 ? 1 : 0) +
     (selectedDateRange.startDate && selectedDateRange.endDate ? 1 : 0);
