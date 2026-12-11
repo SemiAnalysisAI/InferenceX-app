@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
+import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import {
   Select,
   SelectContent,
@@ -38,10 +39,6 @@ const STRINGS = {
     chartControls: 'Chart config',
     test: 'Microbenchmark',
     testTooltip: 'The uBenchX microbenchmark to display.',
-    hardware: 'Hardware',
-    hardwareTooltip:
-      'All hardware shows the cross-vendor microbenchmarks. Trainium3 opens its own set of microbenchmarks.',
-    allHardware: 'All hardware',
     memBwTitle: 'HBM Bandwidth',
     tpcSkylineTitle: 'TPC Skyline & SKU Configurations',
     coreProfilesTitle: 'Core Memory-Access Profiles',
@@ -55,6 +52,10 @@ const STRINGS = {
     trainium3Tests: {
       'hbm-bandwidth': 'HBM Bandwidth',
     },
+    set: 'Benchmark set',
+    setTooltip:
+      'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
+    crossHardware: 'Cross-hardware',
   },
   zh: {
     title: 'uBenchX 微基准测试',
@@ -64,10 +65,6 @@ const STRINGS = {
     chartControls: '图表配置',
     test: '微基准测试',
     testTooltip: '要显示的 uBenchX 微基准测试。',
-    hardware: '硬件',
-    hardwareTooltip:
-      '“全部硬件”显示跨厂商的微基准测试；选择 Trainium3 则显示其专属的一组微基准测试。',
-    allHardware: '全部硬件',
     memBwTitle: 'HBM 带宽',
     tpcSkylineTitle: 'TPC Skyline 与 SKU 配置',
     coreProfilesTitle: '核心访存特征',
@@ -81,6 +78,11 @@ const STRINGS = {
     trainium3Tests: {
       'hbm-bandwidth': 'HBM 带宽',
     },
+    // zh pending: English placeholders below until the final translation pass.
+    set: 'Benchmark set',
+    setTooltip:
+      'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
+    crossHardware: 'Cross-hardware',
   },
 } as const;
 
@@ -92,23 +94,27 @@ export const UBENCHX_TESTS = [
 
 export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];
 
-/** `all`: the cross-vendor views. `trainium3`: the Trainium3-only microbenchmark set. */
-export type UbenchxHardware = 'all' | 'trainium3';
+/**
+ * The benchmark sets of the hub's switcher, in display order. `all` is the cross-hardware set and
+ * the default; every other entry is one accelerator's own, deeper set of microbenchmarks. `key` is
+ * also the `hardware` value of the read-only API, `label` an accelerator's product name (the same
+ * in every language; the cross-hardware set is named by the hub's strings) and `path` the page the
+ * switcher opens, without the locale prefix.
+ *
+ * Adding a set is one entry here plus that set's own test registry (see `trainium3/tests.ts`).
+ * This module holds no measurement data, so every uBenchX route can load it.
+ */
+export const UBENCHX_SETS = [
+  { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
+  { key: 'trainium3', label: 'Trainium3', path: trainium3TestPath(TRAINIUM3_DEFAULT_TEST) },
+] as const satisfies readonly { key: string; label?: string; path: string }[];
 
-export const TRAINIUM3_HARDWARE_LABEL = 'Trainium3';
+export type UbenchxHardware = (typeof UBENCHX_SETS)[number]['key'];
 
-/** A page's own device filter, shown as extra options of the hub's Hardware select. */
-export interface UbenchxHardwareFilter {
-  value: string;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
-  /** Keeps a page's established element id and test id for the merged select. */
-  id?: string;
-}
+/** The set a hub shows when a page names none: the cross-hardware views. */
+export const UBENCHX_DEFAULT_SET = UBENCHX_SETS[0].key;
 
 type HubProps = {
-  /** A page-owned device filter merged into the Hardware select (`all` hardware only). */
-  hardwareFilter?: UbenchxHardwareFilter;
   controls?: ReactNode;
   chartControls?: ReactNode;
 } & (
@@ -117,9 +123,8 @@ type HubProps = {
 );
 
 export function UbenchxHub({
-  hardware = 'all',
+  hardware = UBENCHX_DEFAULT_SET,
   current,
-  hardwareFilter,
   controls,
   chartControls,
 }: HubProps) {
@@ -127,8 +132,6 @@ export function UbenchxHub({
   const router = useRouter();
   const t = STRINGS[locale];
   const prefix = locale === 'zh' ? '/zh' : '';
-  const hardwareId = hardwareFilter?.id ?? 'ubenchx-hardware-select';
-  const hardwareValue = hardware === 'trainium3' ? 'trainium3' : (hardwareFilter?.value ?? 'all');
   const currentTitle =
     hardware === 'trainium3'
       ? t.trainium3Tests[current as Trainium3TestSlug]
@@ -145,46 +148,33 @@ export function UbenchxHub({
             description={t.subtitle}
             actions={<ShareButton />}
           />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            <LabelWithTooltip htmlFor="ubenchx-set-toggle" label={t.set} tooltip={t.setTooltip} />
+            <SegmentedToggle<UbenchxHardware>
+              id="ubenchx-set-toggle"
+              testId="ubenchx-set-toggle"
+              ariaLabel={t.set}
+              role="group"
+              size="default"
+              buttonClassName="px-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              value={hardware}
+              options={UBENCHX_SETS.map((set) => ({
+                value: set.key,
+                label: 'label' in set ? set.label : t.crossHardware,
+                testId: `ubenchx-set-${set.key}`,
+              }))}
+              onValueChange={(value) => {
+                if (value === hardware) return;
+                track('ubenchx_hardware_selected', { gpu: value });
+                router.push(`${prefix}${UBENCHX_SETS.find((set) => set.key === value)!.path}`);
+              }}
+            />
+          </div>
           <div
             className={`grid min-w-0 items-start gap-x-6 gap-y-4 ${chartControls === undefined ? '' : 'lg:grid-cols-2'}`}
           >
             <ControlPanel legend={t.controls}>
               <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
-                <div className="flex min-w-0 flex-col space-y-1.5">
-                  <LabelWithTooltip
-                    htmlFor={hardwareId}
-                    label={t.hardware}
-                    tooltip={t.hardwareTooltip}
-                  />
-                  <Select
-                    value={hardwareValue}
-                    onValueChange={(value) => {
-                      if (value === hardwareValue) return;
-                      track('ubenchx_hardware_selected', { gpu: value });
-                      if (value === 'trainium3') {
-                        router.push(`${prefix}${trainium3TestPath(TRAINIUM3_DEFAULT_TEST)}`);
-                      } else if (hardware === 'trainium3') {
-                        router.push(`${prefix}/ubx/${UBENCHX_TESTS[0].slug}`);
-                      } else {
-                        hardwareFilter?.onChange(value);
-                      }
-                    }}
-                  >
-                    <SelectTrigger id={hardwareId} data-testid={hardwareId} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{t.allHardware}</SelectItem>
-                      {hardware === 'all' &&
-                        hardwareFilter?.options.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      <SelectItem value="trainium3">{TRAINIUM3_HARDWARE_LABEL}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="flex min-w-0 flex-col space-y-1.5">
                   <LabelWithTooltip
                     htmlFor="ubenchx-test-select"
