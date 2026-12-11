@@ -28,7 +28,7 @@ import {
   renderLineLabels,
 } from '@/components/inference/ui/line-label-layer';
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
-import { ChartPointDetails } from '@/components/ui/chart-point-details';
+import { ChartPointDetails, type ChartPointDetailsLink } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
 import { UnplottedNote } from '@/components/ui/unplotted-note';
 import ChartNotices from '@/components/inference/ui/ChartNotices';
@@ -167,6 +167,7 @@ export const STRINGS = {
     powerLimit: 'Enforced power limit',
     runtime: 'Runtime',
     runLink: 'GitHub Actions Run',
+    preview: 'Official Preview',
     viewTelemetry: 'View telemetry',
     precisions: 'Precisions',
     engineNotRecorded: 'Engine not recorded',
@@ -235,6 +236,7 @@ export const STRINGS = {
     powerLimit: '强制功率上限',
     runtime: 'Runtime',
     runLink: 'GitHub Actions 运行记录',
+    preview: '官方预览',
     viewTelemetry: '查看遥测',
     precisions: '精度',
     engineNotRecorded: '未记录引擎',
@@ -1134,6 +1136,7 @@ function ResultsChart({
           [
             namedPrecision(cell.metadata.precision, precisions),
             runtimeLabel(cell.metadata.engine, cell.metadata.optimizations),
+            point.preview && s.preview,
           ]
             .filter(Boolean)
             .join(' · ') || undefined,
@@ -1154,23 +1157,18 @@ function ResultsChart({
         details: d.date,
       };
     };
-    /** The run and artifact links of a point, and its Reproduce sheet. */
-    const links = (point: VideoPoint) => [
-      {
-        action: 'run',
-        label: s.runLink,
-        href: `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${encodeURIComponent(point.runId)}`,
+    /**
+     * The run and artifact links of a point, and its Reproduce sheet. A preview result has no CI
+     * run, so it gets none of them.
+     */
+    const links = (point: VideoPoint): ChartPointDetailsLink[] => [
+      ...detailLinks(point).map((entry) => ({
+        action: entry.action,
+        label: entry.action === 'run' ? s.runLink : s.artifactLink,
+        href: entry.href,
         external: true,
-      },
-      ...detailLinks(point)
-        .filter((entry) => entry.action === 'artifact')
-        .map((entry) => ({
-          action: entry.action,
-          label: s.artifactLink,
-          href: entry.href,
-          external: true,
-        })),
-      { action: 'reproduce', label: s.reproduceLink },
+      })),
+      ...(point.preview ? [] : [{ action: 'reproduce', label: s.reproduceLink }]),
     ];
     /**
      * What the pinned panel lists under its headline: setup, power, latency, throughput and cost.

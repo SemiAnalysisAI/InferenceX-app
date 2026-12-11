@@ -48,6 +48,11 @@ export interface VideoPoint {
   publishedAt?: string | null;
   /** True only when an immutable publication receipt matches the stored source. */
   approved?: boolean;
+  /**
+   * A vendor-run result shown as an InferenceX Official Preview. No CI run, stored artifact or
+   * media stands behind it, so `runId` is a label and `artifactId` is 0.
+   */
+  preview?: true;
 }
 
 export const COST_TIERS: readonly CostTier[] = ['h', 'r', 'u', 'e'];
