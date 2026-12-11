@@ -11,7 +11,9 @@ import {
 } from 'd3';
 import dynamic from 'next/dynamic';
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -64,14 +66,14 @@ import { computeToggle } from '@/lib/shared/toggle-set';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
-import { BADGE_HEIGHT, badgeBox, labelShift, tapTarget, type Box } from './chart-marks';
+import { BADGE_HEIGHT, badgeBox, labelShift, type Box } from './chart-marks';
 import { mayHaveClips, parseStage, writeStage, type StagePair } from './clip-stage';
 import { useStageValue } from './use-stage-value';
 import type { VideoPoint } from './metrics';
-import VideoPointSheet from './VideoPointSheet';
+import VideoPointClip from './VideoPointClip';
 import { serverSplit } from './deployment';
 import { engineLabel } from './engines';
-import { figures, kilojoules, reading, usd } from './format';
+import { figures, kilojoules, reading } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { REFERENCE_PRECISION } from './precision';
 import { repeatability, repeatabilityRows } from './repeatability';
@@ -279,8 +281,6 @@ interface MarkInputs {
   /** The hovered legend row's hardware, which dims every other hardware. */
   spotlight: string | null;
   pills: readonly SeriesPill[];
-  /** The point whose sheet a touch screen has open. */
-  sheet: string | null;
   /** Line Labels: the pills at all. Framework Line Label: each lossless pill names its engine. */
   lineLabels: boolean;
   frameworkLabel: boolean;
@@ -306,7 +306,6 @@ export interface ClipLink extends StagePair {
 
 const LOSSY_DASH = '6 4';
 const BADGES = 'clip-badges';
-const SHEET_RING = 'point-sheet-ring';
 const PULSE = 'video-clip-pulse';
 /** How long the pointer rests on a point before its clips are read for the hover card, in ms. */
 const PEEK_DELAY = 250;
@@ -371,27 +370,12 @@ function textWidth(node: SVGTextElement, size: number, estimate = 0.6): number {
  */
 function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings) {
   root.querySelector(`.${BADGES}`)?.remove();
-  root.querySelector(`.${SHEET_RING}`)?.remove();
   const points = [...root.querySelectorAll<SVGGElement>('.dot-group')];
   const host = points[0]?.parentNode;
   if (!host) {
     for (const label of root.querySelectorAll('.line-label')) label.remove();
     return;
   }
-  // The point a sheet describes keeps a ring in the ink color.
-  const chosen = points.find(
-    (node) => select<SVGGElement, PlotPoint>(node).datum().key === inputs.sheet,
-  );
-  if (chosen)
-    select(host as SVGGElement)
-      .append('circle')
-      .attr('class', SHEET_RING)
-      .attr('transform', chosen.getAttribute('transform'))
-      .attr('r', 11)
-      .attr('fill', 'none')
-      .attr('stroke', 'var(--foreground)')
-      .attr('stroke-width', 2)
-      .attr('pointer-events', 'none');
   const { link, hover, spotlight } = inputs;
   const nodes = new Map<string, SVGGElement>();
   const focus = new Set<string>(hover === null ? [] : [hover]);
@@ -703,6 +687,34 @@ function sampleLine({ point, deliveryMin, deliveryMax }: ResultCell, s: Strings)
 }
 
 /** How the point ran: one row of short facts, then the deployment layout on its own line. */
+/**
+ * The stage pair, for the pinned panel: the plot is memoized, so the panel reads the clips that
+ * land after it opened from here rather than from its props.
+ */
+const PinnedClipLink = createContext<ClipLink | undefined>(undefined);
+
+/** The pinned point's clip, which a touch screen plays in the panel since the stage is off screen. */
+function PinnedClip({ point, noClips }: { point: PlotPoint; noClips: string }) {
+  const link = useContext(PinnedClipLink);
+  const poster = link?.posters[point.key];
+  const src = link?.media?.[point.key] ?? null;
+  // Unread clips show a placeholder; a point read without a first frame or media has none.
+  const clip =
+    !link || !point.clips || (poster === null && src === null)
+      ? null
+      : poster === undefined
+        ? undefined
+        : { poster, src };
+  return (
+    <VideoPointClip
+      clip={clip}
+      noClips={point.clips ? undefined : noClips}
+      prompt={link?.prompt ?? null}
+      context={{ gpu: point.hardwareKey, overlay: point.overlay }}
+    />
+  );
+}
+
 function PanelSetup({ facts, deployment }: { facts: readonly PanelRow[]; deployment: PanelRow }) {
   return (
     <div data-slot="point-details-setup" className="mt-1.5 border-t border-border/50 pt-1.5">
@@ -899,11 +911,10 @@ function ResultsChart({
     highContrast = useStageValue('hc'),
     lineLabels = useStageValue('lineLabels'),
     frameworkLabel = useStageValue('frameworkLabel');
-  // A touch screen opens a point in a sheet (`r_sheet`); a mouse keeps the pinned panel.
-  const touch = useIsCoarsePointer();
-  const sheetKey = useStageValue('sheet');
-  const sheetPoint =
-    touch && sheetKey ? plotted.find((point) => point.key === sheetKey) : undefined;
+  // On a touch screen the pinned panel, under the plot on a phone, plays the point's clip itself.
+  // Read when a point is pinned, so a pointer change does not rebuild the plot and close the panel.
+  const touch = useRef(false);
+  touch.current = useIsCoarsePointer();
   // A ring costs a style pass and a layout every frame, so the rings rest while the chart is off screen.
   useEffect(() => {
     const root = chart.current
@@ -916,14 +927,11 @@ function ResultsChart({
     observer.observe(root);
     return () => observer.disconnect();
   }, []);
-  /** The last point a tap opened, which a tap on the same spot steps past. */
-  const lastTapped = useRef<string | null>(null);
   const marks = useRef<MarkInputs>({
     link: clipLink,
     hover: null,
     spotlight: null,
     pills,
-    sheet: null,
     lineLabels,
     frameworkLabel,
   });
@@ -931,70 +939,9 @@ function ResultsChart({
     ...marks.current,
     link: clipLink,
     pills,
-    sheet: sheetPoint?.key ?? null,
     lineLabels,
     frameworkLabel,
   };
-  // On a touch screen a tap opens the sheet of the point `tapTarget` picks; the plot's own
-  // handlers, which pin the panel a mouse uses, never see it.
-  const openAt = useCallback((clientX: number, clientY: number) => {
-    const svg = chart.current?.getSvgElement();
-    if (!svg) return false;
-    const xAxis = svg.querySelector('.x-axis > .domain')?.getBoundingClientRect();
-    const yAxis = svg.querySelector('.y-axis > .domain')?.getBoundingClientRect();
-    const found = new Map<string, PlotPoint>();
-    const points = [...svg.querySelectorAll<SVGGElement>('.dot-group')].flatMap((node) => {
-      const shape = node.querySelector('.visible-shape')?.getBoundingClientRect();
-      if (!shape) return [];
-      const left = shape.left + shape.width / 2;
-      const top = shape.top + shape.height / 2;
-      // A zoomed plot clips the points outside it; a tap near its edge must not pick one.
-      if (
-        xAxis &&
-        yAxis &&
-        (left < yAxis.left || left > xAxis.right || top < yAxis.top || top > xAxis.top)
-      )
-        return [];
-      const point = select<SVGGElement, PlotPoint>(node).datum();
-      found.set(point.key, point);
-      return [{ key: point.key, x: left, y: top }];
-    });
-    const key = tapTarget({ x: clientX, y: clientY }, points, lastTapped.current);
-    const point = key === null ? undefined : found.get(key);
-    if (!point) return false;
-    lastTapped.current = point.key;
-    track('video_results_point_sheet_opened', {
-      gpu: point.hardwareKey,
-      overlay: point.overlay,
-      optimal: point.optimal,
-      playable: point.clips,
-    });
-    if (point.clips) link.current?.onPeek(point.key);
-    writeStage({ ...parseStage(location.search), sheet: point.key });
-    return true;
-  }, []);
-  useEffect(() => {
-    const svg = chart.current?.getSvgElement();
-    if (!touch || !svg) return undefined;
-    const onClick = (event: MouseEvent) => {
-      if (openAt(event.clientX, event.clientY)) event.stopPropagation();
-    };
-    svg.addEventListener('click', onClick, true);
-    return () => svg.removeEventListener('click', onClick, true);
-  }, [touch, openAt]);
-  const sheetAnchor = useCallback(
-    () => chart.current?.getSvgElement()?.querySelector(`.${SHEET_RING}`) ?? null,
-    [],
-  );
-  const closeSheet = useCallback(
-    () => writeStage({ ...parseStage(location.search), sheet: null }),
-    [],
-  );
-  // A link that opens on a sheet reads its point's clips too.
-  const sheetClips = sheetPoint?.clips ? sheetPoint.key : null;
-  useEffect(() => {
-    if (sheetClips) link.current?.onPeek(sheetClips);
-  }, [sheetClips]);
   const lines = useMemo(
     () =>
       Object.fromEntries(
@@ -1096,16 +1043,7 @@ function ResultsChart({
     const svg = chart.current?.getSvgElement();
     if (svg) drawMarks(svg, size.current, marks.current, s);
   }, [s]);
-  useLayoutEffect(redraw, [
-    playing,
-    baseline,
-    pulse,
-    pills,
-    sheetPoint?.key,
-    lineLabels,
-    frameworkLabel,
-    redraw,
-  ]);
+  useLayoutEffect(redraw, [playing, baseline, pulse, pills, lineLabels, frameworkLabel, redraw]);
   const spotlightHardware = useCallback(
     (key: string | null) => {
       marks.current = { ...marks.current, spotlight: key };
@@ -1165,7 +1103,7 @@ function ResultsChart({
   // chart and close a pinned point.
   const publishedRef = useRef(published);
   publishedRef.current = published;
-  const { tooltip, panel } = useMemo(() => {
+  const tooltip = useMemo(() => {
     const hoverLatency = RESULTS_X_METRICS[x.rankOn ?? xKey];
     const selection = { basis: state.costBasis };
     const describe = ({ cell, overlay, x: xValue, y: yValue }: PlotPoint) => {
@@ -1382,6 +1320,17 @@ function ResultsChart({
               event.stopPropagation();
               if (action === 'compare-above') {
                 track('video_results_compare_revealed', { gpu: point.hardwareKey });
+                if (touch.current) {
+                  track('video_results_clip_selected', {
+                    source: 'sheet',
+                    gpu: point.hardwareKey,
+                    overlay: plot.overlay,
+                    lossy: isLossy(point),
+                    engine: plot.engine,
+                  });
+                  link.current?.onSelect(plot.key);
+                  close();
+                }
                 link.current?.onReveal();
               }
               if (action === 'reproduce') {
@@ -1393,6 +1342,7 @@ function ResultsChart({
               onOpen(plot.key, 'popover');
             }}
           >
+            {touch.current && <PinnedClip point={plot} noClips={s.tipHollow} />}
             {sections(plot)}
           </ChartPointDetails>
         );
@@ -1424,6 +1374,11 @@ function ResultsChart({
           playable: point.clips,
         });
         if (!pair || !point.clips) return;
+        // On a touch screen the panel plays the clip, and its Compare above puts it on the stage.
+        if (touch.current) {
+          pair.onPeek(point.key);
+          return;
+        }
         track('video_results_clip_selected', {
           source: 'chart',
           gpu: point.hardwareKey,
@@ -1434,7 +1389,7 @@ function ResultsChart({
         pair.onSelect(point.key);
       },
     };
-    return { tooltip: config, panel: { describe, links, reproduceOf, sections } };
+    return config;
   }, [
     locale,
     s,
@@ -1556,382 +1511,279 @@ function ResultsChart({
   }, [yScale]);
   const single = !history && series.length > 0 && series.every((item) => item.measured <= 1);
 
-  let sheet: ReactNode = null;
-  if (sheetPoint) {
-    const { cell, key } = sheetPoint;
-    const d = panel.describe(sheetPoint);
-    const cost = cell.cost[state.costBasis];
-    const selection = { basis: state.costBasis };
-    const perSecond = RESULTS_Y_METRICS.usdPerVideoSecond;
-    const playable = sheetPoint.clips && clipLink;
-    const poster = clipLink?.posters[key];
-    const src = clipLink?.media?.[key] ?? null;
-    sheet = (
-      <VideoPointSheet
-        pointKey={key}
-        title={d.title}
-        color={sheetPoint.color}
-        facts={[d.subtitle, s.gpus(cell.point.participating), d.date, d.warning].filter(
-          (fact) => fact !== undefined,
-        )}
-        // Unread clips show a placeholder; a point read without a first frame or media has none.
-        clip={
-          !playable || (poster === null && src === null)
-            ? null
-            : poster === undefined
-              ? undefined
-              : { poster, src }
-        }
-        noClips={sheetPoint.clips ? undefined : s.tipHollow}
-        prompt={clipLink?.prompt ?? null}
-        metrics={[
-          [
-            RESULTS_X_METRICS.p50.label[locale],
-            unit(reading(RESULTS_X_METRICS.p50.value(cell, selection)) ?? '—', 's'),
-          ],
-          [
-            resultsMetricName(RESULTS_Y_METRICS.usdPerClip, locale, state.costTier),
-            cost ? usd(cost.perVideo) : '—',
-          ],
-          [
-            resultsMetricName(perSecond, locale, state.costTier),
-            reading(perSecond.value(cell, selection)) ?? '—',
-          ],
-          [s.energy, kilojoules(cell.joulesPerClip) ?? '—'],
-        ]}
-        onCompare={
-          playable
-            ? () => {
-                track('video_results_clip_selected', {
-                  source: 'sheet',
-                  gpu: sheetPoint.hardwareKey,
-                  overlay: sheetPoint.overlay,
-                  lossy: isLossy(cell.point),
-                  engine: sheetPoint.engine,
-                });
-                clipLink.onSelect(key);
-                closeSheet();
-                clipLink.onReveal();
-              }
-            : undefined
-        }
-        telemetry={`${s.viewTelemetry} →`}
-        onTelemetry={() => {
-          closeSheet();
-          onOpen(key, 'popover');
-        }}
-        context={{ gpu: sheetPoint.hardwareKey, overlay: sheetPoint.overlay }}
-        anchor={sheetAnchor}
-        onOutside={openAt}
-        onClose={closeSheet}
-      >
-        {panel.sections(sheetPoint)}
-        <div className="mt-2 flex flex-wrap gap-x-5">
-          {panel.links(cell.point).map((entry) =>
-            entry.href ? (
-              <a
-                key={entry.action}
-                data-action={entry.action}
-                href={entry.href}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-11 min-w-11 items-center text-brand-fill hover:underline"
-                onClick={() => track('video_results_sheet_link_opened', { action: entry.action })}
-              >
-                {entry.label}
-              </a>
-            ) : (
-              <button
-                key={entry.action}
-                type="button"
-                data-action={entry.action}
-                className="inline-flex min-h-11 min-w-11 items-center text-brand-fill hover:underline"
-                onClick={() => {
-                  closeSheet();
-                  setReproducing(panel.reproduceOf(sheetPoint));
-                }}
-              >
-                {entry.label}
-              </button>
-            ),
-          )}
-        </div>
-      </VideoPointSheet>
-    );
-  }
-
   const figure = (
-    <D3Chart<PlotPoint>
-      ref={chart}
-      chartId={VIDEO_RESULTS_CHART_ID}
-      testId="video-results-chart"
-      data={plotted}
-      height={PLOT_HEIGHT}
-      // The x title centres on the plot, so a wide left margin pushes the zh title past the
-      // right edge at 320 px in DM Sans.
-      margin={{ top: 24, right: 28, bottom: 64, left: 72 }}
-      watermark="logo"
-      transitionDuration={transition}
-      xScale={xScale}
-      yScale={yScale}
-      // The inference scatter's axes: ten ticks, `formatNumber` on x, `compactAxisTickFormat` on a
-      // linear y and `logTickFormat` on a log y. A GPU-count axis ticks only the measured counts.
-      xAxis={
-        x.scale === 'log'
-          ? {
-              label: xLabel,
-              tickValues: (scale) => {
-                const [lo, hi] = (scale as ScaleContinuousNumeric<number, number>).domain();
-                return [...new Set(plotted.map((point) => point.x))]
-                  .filter((value) => value >= lo && value <= hi)
-                  .toSorted((a, b) => a - b);
-              },
-              tickFormat: (value) => formatNumber(Number(value)),
-            }
-          : { label: xLabel, tickCount: 10, tickFormat: (value) => formatNumber(Number(value)) }
-      }
-      yAxis={{ label: yLabel, tickCount: 10, tickFormat: yTickFormat }}
-      layers={layers}
-      tooltip={tooltip}
-      onRender={onRender}
-      onExportRender={onExportRender}
-      zoom={{
-        enabled: true,
-        axes: 'both',
-        scaleExtent: [1, 20],
-        resetEventName: `video_results_zoom_reset_${VIDEO_RESULTS_CHART_ID}`,
-      }}
-      // A phone's chart has the reset button above it and no room for a line of gestures.
-      instructions={phone ? '' : s.controls}
-      noDataOverlay={
-        plotted.length === 0 ? (
-          <EmptyState bare role="status" className="pointer-events-none absolute inset-0 p-8">
-            {s.noData}
-          </EmptyState>
-        ) : undefined
-      }
-      caption={heading}
-      footer={
-        single || footer || unplotted.length > 0 ? (
-          <>
-            <ChartNotices
-              chartId={VIDEO_RESULTS_CHART_ID}
-              notices={
-                unplotted.length > 0 &&
-                unplotted.map(({ reason, chips }) => {
-                  const points = chips.reduce((sum, chip) => sum + chip.points, 0);
-                  return (
-                    <UnplottedNote
-                      key={reason}
-                      testId="video-unplotted-note"
-                      heading={
-                        reason === 'rate'
-                          ? s.unplotted.rate(points, costTierName(state.costTier, locale))
-                          : s.unplotted.power(points)
-                      }
-                      groups={[
-                        {
-                          reason,
-                          label: s.unplottedReason[reason],
-                          chips: chips.map((chip) => ({
-                            label: hardwareLabel(chip.hardwareKey),
-                            points: chip.points,
-                            overlayRunIndex: chip.overlay ? 0 : undefined,
-                          })),
+    <PinnedClipLink.Provider value={clipLink}>
+      <D3Chart<PlotPoint>
+        ref={chart}
+        chartId={VIDEO_RESULTS_CHART_ID}
+        testId="video-results-chart"
+        data={plotted}
+        height={PLOT_HEIGHT}
+        // The x title centres on the plot, so a wide left margin pushes the zh title past the
+        // right edge at 320 px in DM Sans.
+        margin={{ top: 24, right: 28, bottom: 64, left: 72 }}
+        watermark="logo"
+        transitionDuration={transition}
+        xScale={xScale}
+        yScale={yScale}
+        // The inference scatter's axes: ten ticks, `formatNumber` on x, `compactAxisTickFormat` on a
+        // linear y and `logTickFormat` on a log y. A GPU-count axis ticks only the measured counts.
+        xAxis={
+          x.scale === 'log'
+            ? {
+                label: xLabel,
+                tickValues: (scale) => {
+                  const [lo, hi] = (scale as ScaleContinuousNumeric<number, number>).domain();
+                  return [...new Set(plotted.map((point) => point.x))]
+                    .filter((value) => value >= lo && value <= hi)
+                    .toSorted((a, b) => a - b);
+                },
+                tickFormat: (value) => formatNumber(Number(value)),
+              }
+            : { label: xLabel, tickCount: 10, tickFormat: (value) => formatNumber(Number(value)) }
+        }
+        yAxis={{ label: yLabel, tickCount: 10, tickFormat: yTickFormat }}
+        layers={layers}
+        tooltip={tooltip}
+        onRender={onRender}
+        onExportRender={onExportRender}
+        zoom={{
+          enabled: true,
+          axes: 'both',
+          scaleExtent: [1, 20],
+          resetEventName: `video_results_zoom_reset_${VIDEO_RESULTS_CHART_ID}`,
+        }}
+        // A phone's chart has the reset button above it and no room for a line of gestures.
+        instructions={phone ? '' : s.controls}
+        noDataOverlay={
+          plotted.length === 0 ? (
+            <EmptyState bare role="status" className="pointer-events-none absolute inset-0 p-8">
+              {s.noData}
+            </EmptyState>
+          ) : undefined
+        }
+        caption={heading}
+        footer={
+          single || footer || unplotted.length > 0 ? (
+            <>
+              <ChartNotices
+                chartId={VIDEO_RESULTS_CHART_ID}
+                notices={
+                  unplotted.length > 0 &&
+                  unplotted.map(({ reason, chips }) => {
+                    const points = chips.reduce((sum, chip) => sum + chip.points, 0);
+                    return (
+                      <UnplottedNote
+                        key={reason}
+                        testId="video-unplotted-note"
+                        heading={
+                          reason === 'rate'
+                            ? s.unplotted.rate(points, costTierName(state.costTier, locale))
+                            : s.unplotted.power(points)
+                        }
+                        groups={[
+                          {
+                            reason,
+                            label: s.unplottedReason[reason],
+                            chips: chips.map((chip) => ({
+                              label: hardwareLabel(chip.hardwareKey),
+                              points: chip.points,
+                              overlayRunIndex: chip.overlay ? 0 : undefined,
+                            })),
+                          },
+                        ]}
+                        unofficial={s.unofficial}
+                      />
+                    );
+                  })
+                }
+              />
+              {single && (
+                <p
+                  className="mb-3 text-xs text-muted-foreground"
+                  data-testid="video-results-single-note"
+                >
+                  {s.singleDeployment}
+                </p>
+              )}
+              {footer}
+            </>
+          ) : undefined
+        }
+        // An 18rem sidebar keeps a pinned point's details readable; it is sized before
+        // the pin so pinning never reflows the plot.
+        legendElement={
+          <div className="flex min-h-0 flex-1 flex-col lg:min-w-72">
+            <ChartLegend
+              variant="sidebar"
+              legendItems={legendItems}
+              disableActiveSort={false}
+              onItemRemove={remove}
+              onItemHover={spotlightHardware}
+              onItemHoverEnd={() => spotlightHardware(null)}
+              isLegendExpanded={legendExpanded}
+              onExpandedChange={(expanded) => {
+                onLegendExpandedChange(expanded);
+                track('video_results_legend_expanded', { enabled: expanded });
+              }}
+              // As on the inference chart, Reset is off while every listed GPU is shown, even when
+              // the link hides hardware this chart does not list, and it shows every GPU again.
+              reset={{
+                id: 'video-results-legend-reset',
+                disabled: active.size >= withData.size,
+                onClick: () => {
+                  onUpdate({ hidden: [] });
+                  track('video_results_legend_reset');
+                },
+              }}
+              switches={[
+                {
+                  id: 'video-results-log-scale',
+                  label: s.logScale,
+                  checked: logScale,
+                  onCheckedChange: (enabled) => {
+                    writeStage({ ...parseStage(location.search), log: enabled });
+                    track('video_results_log_scale_toggled', { enabled });
+                  },
+                },
+                {
+                  id: 'video-results-optimal',
+                  label: s.optimal,
+                  checked: state.optimal,
+                  infoTooltip: s.optimalHelp,
+                  onCheckedChange: (optimal) => {
+                    onUpdate({ optimal });
+                    track('video_results_optimal_toggled', { enabled: optimal });
+                  },
+                },
+                {
+                  id: 'video-results-labels',
+                  label: s.labels,
+                  checked: labels,
+                  onCheckedChange: (enabled) => {
+                    onLabelsChange(enabled);
+                    track('video_results_labels_toggled', { enabled });
+                  },
+                },
+                ...(state.lossy || (!history && cells.some((cell) => isLossy(cell.point)))
+                  ? [
+                      {
+                        id: 'video-results-lossy',
+                        label: s.lossy,
+                        checked: state.lossy,
+                        infoTooltip: s.lossyHelp,
+                        onCheckedChange: (lossy: boolean) => {
+                          onUpdate({ lossy });
+                          track('video_results_lossy_toggled', { enabled: lossy });
                         },
-                      ]}
-                      unofficial={s.unofficial}
-                    />
-                  );
-                })
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'video-results-high-contrast',
+                  label: s.highContrast,
+                  advanced: true,
+                  checked: highContrast,
+                  onCheckedChange: (enabled) => {
+                    writeStage({ ...parseStage(location.search), hc: enabled });
+                    track('video_results_high_contrast_toggled', { enabled });
+                  },
+                },
+                {
+                  id: 'video-results-line-labels',
+                  label: s.lineLabels,
+                  advanced: true,
+                  checked: lineLabels,
+                  onCheckedChange: (enabled) => {
+                    writeStage({ ...parseStage(location.search), lineLabels: enabled });
+                    track('video_results_line_labels_toggled', { enabled });
+                  },
+                },
+                {
+                  id: 'video-results-framework-label',
+                  label: s.frameworkLabel,
+                  advanced: true,
+                  checked: frameworkLabel,
+                  onCheckedChange: (enabled) => {
+                    writeStage({ ...parseStage(location.search), frameworkLabel: enabled });
+                    track('video_results_framework_label_toggled', { enabled });
+                  },
+                },
+              ]}
+              onAdvancedExpandedChange={(enabled) =>
+                track('video_results_advanced_controls_toggled', { enabled })
+              }
+              keyIndicators={
+                precisions.length > 1 || lossySeries.length > 0 || state.unofficialRun ? (
+                  <>
+                    {precisions.length > 1 && (
+                      <ul
+                        className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
+                        aria-label={s.precisions}
+                        data-testid="results-precision-key"
+                      >
+                        {precisions.map((precision) => (
+                          <li
+                            key={precision}
+                            className="flex items-center gap-2"
+                            data-precision={precision}
+                          >
+                            <SeriesSwatch
+                              shape={getShapeKeyForPrecision(precision, precisions)}
+                              dashed={false}
+                            />
+                            {getPrecisionLabel(precision as Precision)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {lossySeries.length > 0 && (
+                      <ul
+                        className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
+                        aria-label={s.lossySeries}
+                        data-testid="results-lossy-key"
+                      >
+                        {lossySeries.map((item) => (
+                          <li
+                            key={item.key}
+                            className="flex items-center gap-2"
+                            data-series={item.key}
+                            style={{
+                              color: item.overlay ? overlayRunColor(0) : colorFor(item.hardwareKey),
+                            }}
+                          >
+                            <SeriesSwatch
+                              shape={getShapeKeyForPrecision(item.precision, precisions)}
+                              dashed
+                            />
+                            <span className="text-muted-foreground">
+                              {`${[hardwareLabel(item.hardwareKey), namedPrecision(item.precision, precisions)].filter(Boolean).join(' ')} (${runtimeLabel(item.engine, item.optimizations)})`}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {lossySeries.length > 0 && lossyNote}
+                    {state.unofficialRun && (
+                      <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span
+                          className="inline-block size-3 shrink-0 rounded-full"
+                          style={{ background: overlayRunColor(0) }}
+                        />
+                        {s.unofficial} #{state.unofficialRun}
+                      </p>
+                    )}
+                  </>
+                ) : undefined
               }
             />
-            {single && (
-              <p
-                className="mb-3 text-xs text-muted-foreground"
-                data-testid="video-results-single-note"
-              >
-                {s.singleDeployment}
-              </p>
-            )}
-            {footer}
-          </>
-        ) : undefined
-      }
-      // An 18rem sidebar keeps a pinned point's details readable; it is sized before
-      // the pin so pinning never reflows the plot.
-      legendElement={
-        <div className="flex min-h-0 flex-1 flex-col lg:min-w-72">
-          <ChartLegend
-            variant="sidebar"
-            legendItems={legendItems}
-            disableActiveSort={false}
-            onItemRemove={remove}
-            onItemHover={spotlightHardware}
-            onItemHoverEnd={() => spotlightHardware(null)}
-            isLegendExpanded={legendExpanded}
-            onExpandedChange={(expanded) => {
-              onLegendExpandedChange(expanded);
-              track('video_results_legend_expanded', { enabled: expanded });
-            }}
-            // As on the inference chart, Reset is off while every listed GPU is shown, even when
-            // the link hides hardware this chart does not list, and it shows every GPU again.
-            reset={{
-              id: 'video-results-legend-reset',
-              disabled: active.size >= withData.size,
-              onClick: () => {
-                onUpdate({ hidden: [] });
-                track('video_results_legend_reset');
-              },
-            }}
-            switches={[
-              {
-                id: 'video-results-log-scale',
-                label: s.logScale,
-                checked: logScale,
-                onCheckedChange: (enabled) => {
-                  writeStage({ ...parseStage(location.search), log: enabled });
-                  track('video_results_log_scale_toggled', { enabled });
-                },
-              },
-              {
-                id: 'video-results-optimal',
-                label: s.optimal,
-                checked: state.optimal,
-                infoTooltip: s.optimalHelp,
-                onCheckedChange: (optimal) => {
-                  onUpdate({ optimal });
-                  track('video_results_optimal_toggled', { enabled: optimal });
-                },
-              },
-              {
-                id: 'video-results-labels',
-                label: s.labels,
-                checked: labels,
-                onCheckedChange: (enabled) => {
-                  onLabelsChange(enabled);
-                  track('video_results_labels_toggled', { enabled });
-                },
-              },
-              ...(state.lossy || (!history && cells.some((cell) => isLossy(cell.point)))
-                ? [
-                    {
-                      id: 'video-results-lossy',
-                      label: s.lossy,
-                      checked: state.lossy,
-                      infoTooltip: s.lossyHelp,
-                      onCheckedChange: (lossy: boolean) => {
-                        onUpdate({ lossy });
-                        track('video_results_lossy_toggled', { enabled: lossy });
-                      },
-                    },
-                  ]
-                : []),
-              {
-                id: 'video-results-high-contrast',
-                label: s.highContrast,
-                advanced: true,
-                checked: highContrast,
-                onCheckedChange: (enabled) => {
-                  writeStage({ ...parseStage(location.search), hc: enabled });
-                  track('video_results_high_contrast_toggled', { enabled });
-                },
-              },
-              {
-                id: 'video-results-line-labels',
-                label: s.lineLabels,
-                advanced: true,
-                checked: lineLabels,
-                onCheckedChange: (enabled) => {
-                  writeStage({ ...parseStage(location.search), lineLabels: enabled });
-                  track('video_results_line_labels_toggled', { enabled });
-                },
-              },
-              {
-                id: 'video-results-framework-label',
-                label: s.frameworkLabel,
-                advanced: true,
-                checked: frameworkLabel,
-                onCheckedChange: (enabled) => {
-                  writeStage({ ...parseStage(location.search), frameworkLabel: enabled });
-                  track('video_results_framework_label_toggled', { enabled });
-                },
-              },
-            ]}
-            onAdvancedExpandedChange={(enabled) =>
-              track('video_results_advanced_controls_toggled', { enabled })
-            }
-            keyIndicators={
-              precisions.length > 1 || lossySeries.length > 0 || state.unofficialRun ? (
-                <>
-                  {precisions.length > 1 && (
-                    <ul
-                      className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
-                      aria-label={s.precisions}
-                      data-testid="results-precision-key"
-                    >
-                      {precisions.map((precision) => (
-                        <li
-                          key={precision}
-                          className="flex items-center gap-2"
-                          data-precision={precision}
-                        >
-                          <SeriesSwatch
-                            shape={getShapeKeyForPrecision(precision, precisions)}
-                            dashed={false}
-                          />
-                          {getPrecisionLabel(precision as Precision)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {lossySeries.length > 0 && (
-                    <ul
-                      className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground"
-                      aria-label={s.lossySeries}
-                      data-testid="results-lossy-key"
-                    >
-                      {lossySeries.map((item) => (
-                        <li
-                          key={item.key}
-                          className="flex items-center gap-2"
-                          data-series={item.key}
-                          style={{
-                            color: item.overlay ? overlayRunColor(0) : colorFor(item.hardwareKey),
-                          }}
-                        >
-                          <SeriesSwatch
-                            shape={getShapeKeyForPrecision(item.precision, precisions)}
-                            dashed
-                          />
-                          <span className="text-muted-foreground">
-                            {`${[hardwareLabel(item.hardwareKey), namedPrecision(item.precision, precisions)].filter(Boolean).join(' ')} (${runtimeLabel(item.engine, item.optimizations)})`}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {lossySeries.length > 0 && lossyNote}
-                  {state.unofficialRun && (
-                    <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-                      <span
-                        className="inline-block size-3 shrink-0 rounded-full"
-                        style={{ background: overlayRunColor(0) }}
-                      />
-                      {s.unofficial} #{state.unofficialRun}
-                    </p>
-                  )}
-                </>
-              ) : undefined
-            }
-          />
-        </div>
-      }
-    />
+          </div>
+        }
+      />
+    </PinnedClipLink.Provider>
   );
   return (
     <>
-      {sheet}
       {reproducing && (
         <VideoPointReproduceSheet
           point={reproducing.cell.point}

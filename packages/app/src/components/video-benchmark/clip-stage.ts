@@ -24,8 +24,6 @@ export interface StageState {
   vs: string | null;
   /** The two sides have exchanged places on the stage. */
   swap: boolean;
-  /** `resultsPointKey` of the chart point whose sheet a touch screen has open; null with none. */
-  sheet: string | null;
   /** The chart's Log Scale and High Contrast switches, kept as the inference page keeps `i_log` and `i_hc`. */
   log: boolean;
   hc: boolean;
@@ -41,7 +39,6 @@ const STAGE_PARAMS: readonly string[] = [
   'r_clip',
   'r_vs',
   'r_swap',
-  'r_sheet',
   'r_log',
   'r_hc',
   'r_linelabel',
@@ -58,7 +55,6 @@ export function parseStage(search: string): StageState {
     clip: params.get('r_clip') || null,
     vs: params.get('r_vs') || null,
     swap: params.get('r_swap') === '1',
-    sheet: params.get('r_sheet') || null,
     log: params.get('r_log') === '1',
     hc: params.get('r_hc') === '1',
     lineLabels: params.get('r_linelabel') !== '0',
@@ -79,8 +75,6 @@ export function stageSearch(state: StageState, search: string): URLSearchParams 
   else params.delete('r_vs');
   if (state.swap) params.set('r_swap', '1');
   else params.delete('r_swap');
-  if (state.sheet) params.set('r_sheet', state.sheet);
-  else params.delete('r_sheet');
   if (state.log) params.set('r_log', '1');
   else params.delete('r_log');
   if (state.hc) params.set('r_hc', '1');

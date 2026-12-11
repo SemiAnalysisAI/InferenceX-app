@@ -35,7 +35,7 @@
 - `r_workload`: a model slug (`minimax-h3`, its best-covered approved workload) or a source point ID.
 - `r_model`, `r_resolution`, `r_duration`, `r_mode`, `r_steps` still filter workloads and cells; no control writes them.
 - Accepted and ignored: `r_gpus` and `r_basis` (every GPU count shows; cost uses participating GPUs), `r_compare`, and the profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization`.
-- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_sheet`, `r_log`, `r_hc`, `r_linelabel`, `r_frameworklabel` ([Stage URL keys](#stage-url-keys)).
+- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_log`, `r_hc`, `r_linelabel`, `r_frameworklabel` ([Stage URL keys](#stage-url-keys)).
 - `resultsSearch` drops ignored keys and defaults from URL writes and API/CSV links.
 - Share copies the address bar's `v_` and `r_` keys (`shareParamScopes`), not `resultsSearch`, so a link shared before any URL write keeps retired keys.
 
@@ -125,7 +125,7 @@
 - Resting 250 ms on a point starts the clip read a click would make, for the hover card's poster.
   - Moving to another point aborts it, and it never counts as stage loading.
   - No poster or a failed read closes the reserved box; a click reads again.
-- A click plays the deployment (`r_clip`) and never scrolls the page.
+- A mouse click plays the deployment (`r_clip`) and never scrolls the page; a tap only pins it ([Touch screens and phones](#touch-screens-and-phones)).
 - The pinned panel's Compare above scrolls to and focuses the stage only after every stage read lands, because a landing read shifts the stage.
 - Badges, hollow points, rings and labels form a custom layer that reads the selection from a ref and redraws via `D3ChartHandle`.
 - Keep the selection out of the plot's data, layers, tooltip and scales: a new config rebuilds the plot and closes the pinned panel.
@@ -234,7 +234,7 @@
   - `r_prompt`: case id, plus `~take` after take 1;
   - `r_view`: omitted for Wipe;
   - `r_clip`: the subject's `resultsPointKey`;
-  - `r_vs`, `r_sheet`, and `r_swap` (`1` while on);
+  - `r_vs` and `r_swap` (`1` while on);
   - the chart's `r_log` and `r_hc`, plus `r_linelabel` and `r_frameworklabel` (`0` while off).
 - `r_vs` is `reference`, `twin` or a `resultsPointKey`; an old hardware key resolves to that hardware's opening (`pairingValue`).
 - The dashboard's `commit` keeps these keys while rewriting results keys.
@@ -396,7 +396,7 @@ All presentation only; mouse and keyboard behavior is unchanged. Touch follows `
 - Under 768 px the stage leads by CSS order alone, so DOM order matches desktop.
 - With no `r_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
 - The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `r_vs` once its clips load.
-- A tap opens `VideoPointSheet` (`r_sheet`) for the nearest point within 22 px (`tapTarget`).
+- A tap pins the point in the shared `ChartPointDetails` panel, in the legend slot (under the plot on a phone), as on the inference chart. The tap leaves the stage alone; the panel leads with the point's clip (`VideoPointClip`), and its Compare above stages the point and closes the panel.
 - Small controls get a 44 px hit area (`results.module.css`).
 - Phones start with deployment labels off, a compact legend and How to read folded; wide tables fade at the cut edge (`use-scroll-fade.tsx`).
 - `format.ts` gives latency and energy about three significant figures at every width, not only on phones. Dollars keep enough digits never to show $0. API and CSV keep every digit.
@@ -434,7 +434,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 | Clip subject, baseline (any listed deployment), Swap                  | Presentation; `r_clip`, `r_vs` (point key; old hardware keys resolve), `r_swap`                           |
 | Readout population, limits, scaling efficiency, speedup               | Presentation; `comparison.ts` over cell fields                                                            |
 | Failed-request list                                                   | Presentation; the side's published artifact                                                               |
-| Phone order, opening pair, stage sentence, prompt strip, point sheet  | Presentation; `r_sheet` page state; every figure is in the point's cell                                   |
+| Phone order, opening pair, stage sentence, prompt strip, point clip   | Presentation; every figure is in the point's cell                                                         |
 | Number format, readout lines, compact legend, phone label default     | Presentation; rounding of cell values                                                                     |
 | How we score quality, Show me, See what changes                       | Presentation; published media reads                                                                       |
 | Cohort help, prompt/source and hash disclosures, media link           | Presentation; History and published media reads                                                           |
@@ -489,7 +489,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `r_workload`：模型 slug（如 `minimax-h3`，指向该模型覆盖最好的已批准工作负载）或来源数据点 ID。
 - `r_model`、`r_resolution`、`r_duration`、`r_mode`、`r_steps` 仍会筛选工作负载和测量单元，但没有控件写入它们。
 - 接受但忽略：`r_gpus` 和 `r_basis`（始终显示全部 GPU 数量；成本按参与计算的 GPU 估算）、`r_compare`，以及利润估算器的 `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`。
-- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_sheet`、`r_log`、`r_hc`、`r_linelabel`、`r_frameworklabel`（见[对比区 URL 参数](#对比区-url-参数)）。
+- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_log`、`r_hc`、`r_linelabel`、`r_frameworklabel`（见[对比区 URL 参数](#对比区-url-参数)）。
 - `resultsSearch` 在写入 URL 和生成 API/CSV 链接时去掉被忽略的参数和默认值。
 - 分享复制的是地址栏中的 `v_` 和 `r_` 参数（`shareParamScopes`），而不是 `resultsSearch`，因此在任何 URL 写入之前分享的链接会保留已停用的参数。
 
@@ -579,7 +579,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 指针在数据点上停留 250 ms，会发起与点击相同的视频读取，为悬停卡片取得封面。
   - 移到其他数据点会中止这次读取，它也不计入对比区的加载状态。
   - 没有封面或读取失败时收起预留的位置；点击会重新读取。
-- 点击会播放该部署（`r_clip`），不会滚动页面。
+- 鼠标点击会播放该部署（`r_clip`），不会滚动页面；轻点只固定其详情（见[触屏与手机](#触屏与手机)）。
 - 点击固定面板中的“在上方对比”后，要等对比区的所有读取完成，才滚动到对比区并聚焦，因为读取结果到达会让对比区位移。
 - 标记、空心点、圆环和标签组成自定义图层，从 ref 读取选择并通过 `D3ChartHandle` 重绘。
 - 选择不得进入图表的数据、图层、悬停提示（tooltip）或坐标轴：配置一变就会重建图表，并关闭固定的详情面板。
@@ -684,7 +684,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - `r_prompt`：用例 ID，第二次及之后的重复加 `~take`；
   - `r_view`：卷帘视图时省略；
   - `r_clip`：对比对象的 `resultsPointKey`；
-  - `r_vs`、`r_sheet`，以及 `r_swap`（开启时为 `1`）；
+  - `r_vs` 和 `r_swap`（开启时为 `1`）；
   - 图表的 `r_log` 和 `r_hc`，以及 `r_linelabel` 和 `r_frameworklabel`（关闭时为 `0`）。
 - `r_vs` 取 `reference`、`twin` 或某个 `resultsPointKey`；旧链接中的硬件 key 解析为该硬件的起始部署（`pairingValue`）。
 - 仪表板的 `commit` 改写结果参数时会保留这些参数。
@@ -846,7 +846,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 宽度小于 768 px 时，对比区只通过 CSS 顺序排到最前，DOM 顺序与桌面端一致。
 - 没有 `r_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
 - 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `r_vs`。
-- 轻点会为 22 px 内最近的数据点（`tapTarget`）打开 `VideoPointSheet`（`r_sheet`）。
+- 轻点会把数据点固定到共享的 `ChartPointDetails` 面板中，面板位于图例位置（手机上在图表下方），与推理图表相同。轻点不改变对比区；面板先显示该数据点的视频（`VideoPointClip`），其中的“在上方对比”会把该点放到对比区并关闭面板。
 - 较小的控件有 44 px 的点按区域（`results.module.css`）。
 - 手机默认关闭部署标签、使用紧凑图例并折叠“如何解读这些结果”；较宽的表格在截断边缘渐隐（`use-scroll-fade.tsx`）。
 - `format.ts` 在所有宽度下（不只是手机）把延迟和能耗写成约三位有效数字。美元保留足够的位数，不会显示 $0。API 和 CSV 保留全部位数。
@@ -884,7 +884,7 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 | 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`r_clip`、`r_vs`（数据点 key；旧硬件 key 可解析）、`r_swap`                                         |
 | 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |
 | 失败请求列表                                               | 展示；该侧已发布的产物                                                                                    |
-| 手机顺序、起始配对、对比区说明句、prompt 条、数据点面板    | 展示；`r_sheet` 为页面状态；所有数字都在该数据点的测量单元中                                              |
+| 手机顺序、起始配对、对比区说明句、prompt 条、数据点视频    | 展示；所有数字都在该数据点的测量单元中                                                                    |
 | 数字格式、读数区说明行、紧凑图例、手机标签默认值           | 展示；测量单元数值的取整                                                                                  |
 | 质量评分方法、播放示例、查看画面变化                       | 展示；已发布媒体读取                                                                                      |
 | 样本组说明、prompt/来源与哈希说明、视频文件链接            | 展示；History 和已发布媒体读取                                                                            |

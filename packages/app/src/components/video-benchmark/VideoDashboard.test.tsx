@@ -25,6 +25,8 @@ import {
   type FetchRoute,
   type InterceptedRequest,
 } from '@/test/dom';
+import { COARSE_POINTER_QUERY } from '@/hooks/useMediaQuery';
+import { stubMatchMedia } from '@/test/match-media-stub';
 import { withProviders } from '@/test/mock-providers';
 
 import retainedHistory from '../../../cypress/fixtures/api/video-history.json';
@@ -1450,6 +1452,41 @@ describe('VideoGenX Results', () => {
     expect(text('[data-testid="video-results-readout-limits"]')).toBe(
       'Measured in different runs, on the same day (Sep 9); Precision not recorded for H200 · 4 GPU; Precision not recorded for B200 · 4 GPU',
     );
+  });
+
+  it('plays a pinned point’s clip in the shared panel on a touch screen, and stages it from Compare above', async () => {
+    const { matchMedia } = window;
+    stubMatchMedia({ [COARSE_POINTER_QUERY]: true });
+    try {
+      await mount({
+        edit: (observation) => {
+          observation.results = evidence(observation);
+        },
+        editPage: (page) => {
+          b200Frontier(page);
+        },
+      });
+      await eventually(() =>
+        expect($('[data-testid="video-results-clip"][data-hardware="b200"] video')).not.toBeNull(),
+      );
+      const staged = searchParam('r_clip');
+      click(shape(offStage('b200')[0]));
+      const panel = '[data-testid="point-details-panel"]';
+      await eventually(() =>
+        expect($(`${panel} [data-testid="video-point-clip-video"]`)).not.toBeNull(),
+      );
+      // A tap pins the point without moving the stage, which is off screen on a phone.
+      expect(searchParam('r_clip')).toBe(staged);
+      click(get(`${panel} [data-action="compare-above"]`));
+      await eventually(() => expect(searchParam('r_clip')).not.toBe(staged));
+      await eventually(() => expect($(panel)).toBeNull());
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: matchMedia,
+      });
+    }
   });
 
   it('shows a point’s first frame in its hover card, reading clips the pointer rests on', async () => {
