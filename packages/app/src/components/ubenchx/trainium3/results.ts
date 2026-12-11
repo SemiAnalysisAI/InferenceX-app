@@ -5,6 +5,7 @@ import { SYSTOLIC_ARRAY_RESULT } from './systolic-array/result';
 import { MATMUL_PERFORMANCE_RESULT } from './matmul-performance/result';
 import { POWER_THROTTLING_FULL_RESULT } from './power-throttling/timelines';
 import { TRANSCENDENTAL_FUNCTIONS_RESULT } from './transcendental-functions/result';
+import { INTRA_LNC_COMMUNICATION_RESULT } from './intra-lnc-communication/result';
 import { INTRA_CHIP_COLLECTIVES_RESULT } from './intra-chip-collectives/result';
 import type { Trainium3TestSlug } from './tests';
 
@@ -19,5 +20,6 @@ export const TRAINIUM3_RESULTS: Record<Trainium3TestSlug, Trainium3Result> = {
   'matmul-performance': MATMUL_PERFORMANCE_RESULT,
   'power-throttling': POWER_THROTTLING_FULL_RESULT,
   'transcendental-functions': TRANSCENDENTAL_FUNCTIONS_RESULT,
+  'intra-lnc-communication': INTRA_LNC_COMMUNICATION_RESULT,
   'intra-chip-collectives': INTRA_CHIP_COLLECTIVES_RESULT,
 };
