@@ -482,25 +482,26 @@ export function Trn3LineChart({
               { pinned: isPinned },
             );
             // Points of other series under this one cannot be reached by the pointer, so each
-            // follows as a short card: its heading and its first value. The plot is measured
-            // here, at hover time, because its width follows the page.
-            const plot = document
-              .querySelector(`#${CSS.escape(chartId)} circle.point`)
-              ?.closest('svg')
-              ?.getBoundingClientRect();
-            const under = coincidentTrainium3Points(point, visiblePoints, {
-              x: {
-                scale: x.scale,
-                domain: xDomain,
-                pixels: (plot?.width ?? 640) - PLOT_MARGIN.left - PLOT_MARGIN.right,
-              },
-              y: {
-                scale: y.scale,
-                domain: yDomain,
-                pixels: (plot?.height ?? height) - PLOT_MARGIN.top - PLOT_MARGIN.bottom,
-              },
-              radius: COINCIDENT_RADIUS,
-            }).map((other) => {
+            // follows as a short card: its heading and its first value. The markers are read
+            // where they are drawn, so the zoom level and the axis' rounding are accounted for.
+            const placed = [
+              ...document.querySelectorAll<SVGCircleElement>(
+                `#${CSS.escape(chartId)} circle.point`,
+              ),
+            ].map((element) => {
+              const box = element.getBoundingClientRect();
+              return {
+                point: (element as unknown as { __data__: Trn3Point }).__data__,
+                x: box.left + box.width / 2,
+                y: box.top + box.height / 2,
+              };
+            });
+            const self = placed.find(
+              (marker) => marker.point.seriesKey === point.seriesKey && marker.point.x === point.x,
+            );
+            const under = (
+              self ? coincidentTrainium3Points(self, placed, COINCIDENT_RADIUS) : []
+            ).map((other) => {
               const owner = seriesByKey.get(other.seriesKey)!;
               const { title, subtitle, metrics } = tooltip(other, owner);
               return `<div data-coincident="${owner.key}" style="margin-top: 6px;">${chartHoverCard(

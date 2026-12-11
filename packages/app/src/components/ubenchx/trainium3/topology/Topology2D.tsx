@@ -371,7 +371,11 @@ export function Topology2D({
         onPick(target);
       }}
       onKeyDown={onKeyDown}
-      onBlur={() => setCursor(null)}
+      onBlur={() => {
+        setCursor(null);
+        // The tooltip followed the keyboard cursor, so it leaves with it.
+        onHover(null, null);
+      }}
     >
       <title>{t.scene2d}</title>
       <Frame rackLabel={t.rack} nodeLabel={t.node} switchGap={t.switchGap} />

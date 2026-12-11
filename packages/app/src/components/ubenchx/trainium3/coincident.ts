@@ -1,40 +1,30 @@
-export interface CoincidentAxis {
-  scale: 'log' | 'linear';
-  domain: readonly [number, number];
-  /** Length of the axis on screen. */
-  pixels: number;
-}
-
-/** Position of a value along an axis, in pixels from the start of its domain. */
-function position(value: number, { scale, domain: [low, high], pixels }: CoincidentAxis): number {
-  const fraction =
-    scale === 'log' ? Math.log(value / low) / Math.log(high / low) : (value - low) / (high - low);
-  return fraction * pixels;
+/** A drawn point with the centre of its marker on screen, in pixels. */
+export interface PlacedPoint<TPoint> {
+  point: TPoint;
+  x: number;
+  y: number;
 }
 
 /**
- * The points of other series that sit under `point` on the plot: within `radius` pixels of it,
+ * The points of other series that sit under `self` on the plot: within `radius` pixels of it,
  * and for each series only the nearest one. The pointer reaches only the topmost of such points,
- * so the chart shows their values together with it. The result follows the order of `points`.
+ * so the chart shows their values together with it. The positions are the markers' places on
+ * screen, so zoom and axis rounding are already in them. The result follows the order of `placed`.
  */
-export function coincidentTrainium3Points<
-  TPoint extends { x: number; y: number; seriesKey: string },
->(
-  point: TPoint,
-  points: readonly TPoint[],
-  { x, y, radius }: { x: CoincidentAxis; y: CoincidentAxis; radius: number },
+export function coincidentTrainium3Points<TPoint extends { seriesKey: string }>(
+  self: PlacedPoint<TPoint>,
+  placed: readonly PlacedPoint<TPoint>[],
+  radius: number,
 ): TPoint[] {
-  const x0 = position(point.x, x);
-  const y0 = position(point.y, y);
   const nearest = new Map<string, { point: TPoint; distance: number }>();
-  for (const other of points) {
-    if (other.seriesKey === point.seriesKey) continue;
-    const distance = Math.hypot(position(other.x, x) - x0, position(other.y, y) - y0);
-    // A value an axis cannot hold gives NaN, which fails this comparison.
+  for (const other of placed) {
+    if (other.point.seriesKey === self.point.seriesKey) continue;
+    const distance = Math.hypot(other.x - self.x, other.y - self.y);
+    // A marker without a place gives NaN, which fails this comparison.
     if (!(distance <= radius)) continue;
-    const best = nearest.get(other.seriesKey);
+    const best = nearest.get(other.point.seriesKey);
     if (best === undefined || distance < best.distance)
-      nearest.set(other.seriesKey, { point: other, distance });
+      nearest.set(other.point.seriesKey, { point: other.point, distance });
   }
   return [...nearest.values()].map((entry) => entry.point);
 }
