@@ -484,6 +484,16 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     top: box.y0,
     bottom: box.y1,
   }));
+  /** Each drawn point's mark, out to its ring when it carries one; `ringsOnly` keeps just those. */
+  const markBoxes = (ringsOnly: boolean) =>
+    points.flatMap((node) => {
+      const at = places.get(node);
+      const ring = ringed(node, link);
+      if (!at || (ringsOnly && !ring)) return [];
+      const reach = ring ? RING_REACH : MARK_REACH;
+      return { left: at.x - reach, right: at.x + reach, top: at.y - reach, bottom: at.y + reach };
+    });
+
   const narrow = size.width < NARROW_PLOT;
   const pills = new Map(inputs.pills.map((pill) => [pill.key, pill]));
   const labelled = select(host as SVGGElement);
@@ -511,21 +521,8 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     {
       seriesAttribute: 'data-series-pill',
       bounds: plotBounds,
-      obstacles: [
-        ...badgeBounds,
-        ...points.flatMap((node) => {
-          const at = places.get(node);
-          if (!at) return [];
-          // A ringed point, played or pulsing, keeps pills off its ring as well as its mark.
-          const reach = ringed(node, link) ? RING_REACH : MARK_REACH;
-          return {
-            left: at.x - reach,
-            right: at.x + reach,
-            top: at.y - reach,
-            bottom: at.y + reach,
-          };
-        }),
-      ],
+      // A ringed point, played or pulsing, keeps pills off its ring as well as its mark.
+      obstacles: [...badgeBounds, ...markBoxes(false)],
       occluders: inputs.pills.map((pill, index) => ({ key: pill.key, points: lines[index] })),
       labelEverySeries: true,
       narrowPillLimit: Infinity,
@@ -562,9 +559,11 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     label.removeAttribute('transform');
     label.style.display = !badged && focus.has(point.series) && places.get(node) ? '' : 'none';
   }
+  // Rings are obstacles to every label, its own point's too, so a pulsing point's label clears
+  // its ring; plain marks reserve MARK_REACH and never block their own label.
   placePointLabels(labelled, {
     bounds: plotBounds,
-    obstacles: badgeBounds,
+    obstacles: [...badgeBounds, ...markBoxes(true)],
     markerReach: MARK_REACH,
   });
   for (const node of points) {
