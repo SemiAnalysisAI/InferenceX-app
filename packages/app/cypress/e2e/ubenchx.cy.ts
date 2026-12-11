@@ -284,6 +284,72 @@ describe('Huawei copy-bandwidth evidence', () => {
   });
 });
 
+const TRAINIUM3_KEYS = ['Trainium3', 'Trainium3 (one HBM stack)'] as const;
+
+const bandwidthSeriesPoints = (gpuKey: string) =>
+  cy
+    .get('#ubenchx-mbu circle.point')
+    .filter(
+      (_, element) =>
+        (element as unknown as { __data__: { gpuKey: string } }).__data__.gpuKey === gpuKey,
+    );
+
+describe('Trainium3 copy-bandwidth evidence', () => {
+  it('draws every API row of both series and qualifies on-device timing and chip bins', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    cy.request('/api/v1/views/ubenchx?test=mem-bw&gpu=all').then(({ body }) => {
+      for (const key of TRAINIUM3_KEYS) {
+        const run = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === key);
+        expect(run.metadata.protocol).to.equal('nki-dma-copy-static-device-time');
+        cy.contains('[data-testid="ubenchx-device-specs"] tr', key)
+          .should('contain', 'NKI 0.7.0')
+          .and('contain', `${(run.peakBandwidthGbps / 1000).toFixed(2)} TB/s`);
+        bandwidthSeriesPoints(key).should('have.length', run.rows.length);
+      }
+      const chip = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === 'Trainium3');
+      const { survey } = chip.metadata.chipVariation;
+      cy.get('[data-testid="ubenchx-trainium3-bins"]')
+        .should('contain', `${survey.fastBinChips} of ${survey.chips} surveyed chips`)
+        .and('contain', '4,284 GB/s (87% MBU)')
+        .and('contain', '3,947 GB/s (81%)');
+      const endpoint = chip.rows.at(-1);
+      bandwidthSeriesPoints('Trainium3').last().trigger('mouseenter', { force: true });
+      cy.get('[data-chart-tooltip="ubenchx-mbu"]')
+        .should('contain', 'Trainium3')
+        .and('contain', '16 GiB')
+        .and('contain', 'On-device time (ms)')
+        .and('contain', `${endpoint.mbuPercent.toFixed(1)}%`)
+        .and('contain', 'Bandwidth reference 4.9 TB/s');
+    });
+    cy.contains('on-device profiler time for an NKI DMA copy').should('be.visible');
+    cy.contains('neuron-explorer profiler').should('not.exist');
+    cy.get('[data-testid="ubenchx-methodology-toggle"]').click();
+    cy.contains('neuron-explorer profiler').should('be.visible');
+    cy.contains('a quarter of it, 1,225 GB/s').should('be.visible');
+    cy.contains('a', 'mem-bw.json')
+      .should('have.attr', 'href')
+      .and(
+        'match',
+        /InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\/trn3_core_membw\/results\/mem-bw\.json$/u,
+      );
+  });
+
+  it('hides a Trainium3 series from the legend and keeps the Chinese notes', () => {
+    cy.visit('/zh/ubx/mem-bw', dismiss);
+    for (const key of TRAINIUM3_KEYS) bandwidthSeriesPoints(key).should('have.length.above', 300);
+    cy.get('[data-testid="ubenchx-trainium3-bins"]')
+      .should('contain', '48 颗')
+      .and('contain', '4,284 GB/s')
+      .and('contain', '3,947 GB/s');
+    cy.contains('Trainium3 使用 profiler 记录的 NKI DMA 拷贝设备端执行时间').should('be.visible');
+    cy.get('[data-testid="chart-legend"] label[for="checkbox-Trainium3 (one HBM stack)"]').click();
+    bandwidthSeriesPoints('Trainium3 (one HBM stack)').should('have.length', 0);
+    bandwidthSeriesPoints('Trainium3').should('have.length.above', 300);
+    bandwidthSeriesPoints('Trainium3').last().trigger('mouseenter', { force: true });
+    cy.get('[data-chart-tooltip="ubenchx-mbu"]').should('contain', '设备端执行时间（ms）');
+  });
+});
+
 function assertBandwidthRuler(chart: string) {
   cy.get(`${chart} circle.point`)
     .filter((_, element) => {

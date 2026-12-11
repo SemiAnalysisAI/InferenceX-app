@@ -27,7 +27,8 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 
 import { UbenchxHub } from './UbenchxHub';
-import { UBENCHX_GPU_KEYS, UBENCHX_RUNS } from './ubenchx-data';
+import trainium3 from './data/trainium3-bandwidth.json';
+import { UBENCHX_GPU_KEYS, UBENCHX_RUNS, type UbenchxRunMetadata } from './ubenchx-data';
 import {
   transformUbenchxRun,
   formatBytes,
@@ -53,16 +54,42 @@ function ubenchxColors(theme: 'light' | 'dark'): Record<string, string> {
   return {
     ...GPU_COLORS,
     ...generateVendorColors(
-      UBENCHX_GPU_KEYS.filter((key) => getVendor(key) === 'huawei'),
+      UBENCHX_GPU_KEYS.filter((key) => ['huawei', 'aws'].includes(getVendor(key))),
       theme,
     ),
   };
 }
 
+/**
+ * Series sampled more finely than a few points per octave draw small markers without an outline,
+ * underneath the other series, so several hundred of them do not cover their neighbours.
+ */
+const DENSE_SERIES_ROWS = 64;
+
+const wholeGbps = (value: number) => Math.round(value).toLocaleString('en-US');
+
+/** The two Trainium3 chip speed bins, as the always-visible note under the chart states them. */
+const TRAINIUM3_BINS = (() => {
+  const { survey, slowBinPlateauGbps } = trainium3.chipVariation;
+  const chip = trainium3.series.find((series) => series.unit === 'chip')!;
+  const mbu = (value: number) => Math.round((value / chip.peakBandwidthGbps) * 100);
+  return {
+    chips: survey.chips,
+    fastChips: survey.fastBinChips,
+    gap: Math.round((1 - slowBinPlateauGbps.chip / chip.plateauGbps) * 100),
+    fastGbps: wholeGbps(chip.plateauGbps),
+    fastMbu: mbu(chip.plateauGbps),
+    slowGbps: wholeGbps(slowBinPlateauGbps.chip),
+    slowMbu: mbu(slowBinPlateauGbps.chip),
+  };
+})();
+
 const STRINGS = {
   en: {
     protocolNote:
-      'Huawei uses amortized rotating-buffer graph timing; NVIDIA/AMD use Triton copy timing. Small-message latency is not directly comparable.',
+      'Huawei uses amortized rotating-buffer graph timing; Trainium3 uses on-device profiler time for an NKI DMA copy; NVIDIA/AMD use Triton copy timing from the host. Small-message latency is not directly comparable.',
+    trainiumBins: (b: typeof TRAINIUM3_BINS) =>
+      `Trainium3 chips fall into two speed bins about ${b.gap}% apart. Both Trainium3 series come from one chip of the faster bin (${b.fastChips} of ${b.chips} surveyed chips): its full-chip plateau is ${b.fastGbps} GB/s (${b.fastMbu}% MBU), against ${b.slowGbps} GB/s (${b.slowMbu}%) on a slower-bin chip.`,
     latencyTitle: 'Latency vs Message Size',
     latencyY: 'Latency (ms)',
     mbuTitle: 'Memory Bandwidth Utilization (MBU) vs Message Size',
@@ -81,7 +108,12 @@ const STRINGS = {
       'Huawei: FP16 rotating source/destination pools of at least 512 MiB each, timed as full rotating-buffer NPU graph replays. Three processes, 360 observations per size; full copied-bit checks before/after each block. Graph time is amortized per copy, not isolated-copy latency. Protocols differ from the GPU curves. No physical HBM-traffic counters were collected. The 8 B–2 KiB points were added on 30 October with CANN 9.2.1 and 4 KiB slot spacing; touched payload may fit in cache. Points from 4 KiB upward retain the original CANN 9.1.0 run.',
     huaweiReference:
       'Huawei MBU uses the 1,638.4 GB/s peak (8 HBM stacks × 256 bits × 6.4 Gbps), which Huawei rounds to 1.6 TB/s.',
+    trainiumMethodology:
+      'Trainium3: an NKI dma_copy from HBM to HBM with static descriptors on float32 data, at 16 sizes per octave. Time is the on-device execution time of the whole compiled kernel from the neuron-explorer profiler, the median of 14 profiled executions per size on the full chip and of 6 or 18 on one HBM stack, not host wall-clock time; bandwidth = 2 * bytes / time. Full chip: four LNC=2 logical cores, one per HBM stack and together all eight NeuronCores, each copy a quarter of the bytes at the same time; the time is the slowest core’s, and sizes whose four runs did not overlap are dropped. One HBM stack: one LNC=2 logical core, the two NeuronCores that share a stack. Each size is a separate kernel load, and below about 16 MiB the one-stack points scatter by up to about 15% around the trend; they are plotted as measured. The profile’s DMA byte counts cover at least 99.9% of every copy; copied values are not compared with a reference.',
+    trainiumReference:
+      'Trainium3 MBU uses the AWS figure of 4.9 TB/s per chip for the full chip and a quarter of it, 1,225 GB/s, for one of the four HBM stacks.',
     amortized: 'Amortized graph copy time',
+    deviceTime: 'On-device time',
     sources: 'Sources: ',
     device: 'Device',
     hardware: 'Hardware',
@@ -100,7 +132,9 @@ const STRINGS = {
   },
   zh: {
     protocolNote:
-      'Huawei 使用轮转缓冲区的图执行摊销计时；NVIDIA/AMD 使用 Triton 拷贝计时。小消息延迟不能直接比较。',
+      'Huawei 使用轮转缓冲区的图执行摊销计时；Trainium3 使用 profiler 记录的 NKI DMA 拷贝设备端执行时间；NVIDIA/AMD 使用主机侧的 Triton 拷贝计时。小消息延迟不能直接比较。',
+    trainiumBins: (b: typeof TRAINIUM3_BINS) =>
+      `Trainium3 芯片分为快慢两档，带宽相差约 ${b.gap}%。两条 Trainium3 曲线均来自同一颗较快档芯片（抽测的 ${b.chips} 颗中有 ${b.fastChips} 颗属于这一档）：其整颗芯片的带宽平台值为 ${b.fastGbps} GB/s（MBU ${b.fastMbu}%），较慢档芯片为 ${b.slowGbps} GB/s（${b.slowMbu}%）。`,
     latencyTitle: '延迟 vs 消息大小',
     latencyY: '延迟（ms）',
     mbuTitle: '显存带宽利用率（MBU）vs 消息大小',
@@ -118,7 +152,12 @@ const STRINGS = {
       'Huawei：源和目标分别使用至少 512 MiB 的 FP16 轮转缓冲池，每次计时覆盖完整缓冲池轮转的一次 NPU 图重放。每个大小在三个进程中共测量 360 次，每个测量块前后逐位校验全部拷贝结果。图执行时间按拷贝次数摊销，不代表单次独立拷贝延迟；与 GPU 曲线的测试协议不同，且未采集物理 HBM 流量计数器。8 B–2 KiB 的数据点于 10 月 30 日使用 CANN 9.2.1 补测，缓冲槽间距为 4 KiB，实际访问的数据可能驻留在缓存中。4 KiB 及以上的数据点仍沿用原 CANN 9.1.0 的测量结果。',
     huaweiReference:
       'Huawei 的 MBU 按峰值带宽 1,638.4 GB/s 计算（8 个 HBM stack × 256 位 × 6.4 Gbps），Huawei 将其取整为 1.6 TB/s。',
+    trainiumMethodology:
+      'Trainium3：使用 NKI dma_copy 在 HBM 之间拷贝 float32 数据，采用静态描述符，消息大小每翻一倍取 16 个测点。时间取 neuron-explorer profiler 记录的整个编译后 kernel 的设备端执行时间，而非主机侧墙钟时间：整颗芯片每个大小取 14 次 profile 执行的中位数，单个 HBM stack 取 6 次或 18 次的中位数；带宽 = 2 * bytes / time。整颗芯片：四个 LNC=2 逻辑核心（每个 HBM stack 一个，合计全部八个 NeuronCore）同时各拷贝四分之一的数据，时间取最慢核心的执行时间，四个核心的运行时段没有重叠的大小不计入。单个 HBM stack：一个 LNC=2 逻辑核心，即共用同一个 stack 的两个 NeuronCore。每个大小单独加载一次 kernel，约 16 MiB 以下的单 stack 数据点围绕整体趋势有最高约 15% 的波动，图中按实测值绘制。profile 中的 DMA 字节数覆盖每次拷贝至少 99.9% 的数据；未将拷贝结果与参考值逐一比对。',
+    trainiumReference:
+      'Trainium3 的 MBU：整颗芯片按 AWS 公布的每芯片 4.9 TB/s 计算，单个 HBM stack 按其四分之一（1,225 GB/s）计算（每颗芯片有四个 HBM stack）。',
     amortized: '摊销后的图拷贝时间',
+    deviceTime: '设备端执行时间',
     sources: '数据来源：',
     device: '设备',
     hardware: '硬件',
@@ -184,6 +223,20 @@ function paddedDomain(values: number[]): [number, number] {
   return min === max ? [min / 2, max * 2] : [min / 1.2, max * 1.2];
 }
 
+/** How the time of one row was taken, which differs by protocol. */
+function timeLabel(protocol: UbenchxRunMetadata['protocol'], t: (typeof STRINGS)[Locale]): string {
+  if (protocol === 'rotating-pool-npu-graph') return t.amortized;
+  if (protocol === 'nki-dma-copy-static-device-time') return t.deviceTime;
+  return t.tooltipLatency;
+}
+
+/** The software stack shown in the device table's Runtime column. */
+function runtimeLabel(metadata: UbenchxRunMetadata): string {
+  if (metadata.cann) return `CANN ${metadata.cann} · torch_npu ${metadata.torchNpu}`;
+  if (metadata.nki) return `NKI ${metadata.nki} · ${metadata.runtimeLib}`;
+  return `Triton ${metadata.triton}`;
+}
+
 function formatTooltip(
   point: ChartPoint,
   isPinned: boolean,
@@ -198,10 +251,7 @@ function formatTooltip(
       metrics: [
         {
           value: point.timeMs.toFixed(4),
-          label: t.withUnit(
-            UBENCHX_RUNS[point.gpuKey].metadata.protocol ? t.amortized : t.tooltipLatency,
-            'ms',
-          ),
+          label: t.withUnit(timeLabel(UBENCHX_RUNS[point.gpuKey].metadata.protocol, t), 'ms'),
         },
         {
           value: (point.bandwidthGbps / 1000).toFixed(3),
@@ -282,6 +332,19 @@ function UbenchxChart({
     return ticks;
   }, [yScaleType, yDomain]);
 
+  const denseKeys = useMemo(() => {
+    const rows = new Map<string, number>();
+    for (const point of allPoints) rows.set(point.gpuKey, (rows.get(point.gpuKey) ?? 0) + 1);
+    return new Set([...rows].filter(([, count]) => count > DENSE_SERIES_ROWS).map(([key]) => key));
+  }, [allPoints]);
+  const drawnPoints = useMemo(
+    () => [
+      ...visiblePoints.filter((point) => denseKeys.has(point.gpuKey)),
+      ...visiblePoints.filter((point) => !denseKeys.has(point.gpuKey)),
+    ],
+    [visiblePoints, denseKeys],
+  );
+
   const isMobile = useIsMobileViewport();
   const xTickValues = useMemo(
     () => sizeAxisTicks(...xDomain, isMobile ? 4 : 7),
@@ -352,16 +415,16 @@ function UbenchxChart({
           {
             type: 'point',
             key: `ubenchx-points-${chartId}`,
-            data: visiblePoints,
+            data: drawnPoints,
             config: {
               getCx: () => 0,
               getCy: () => 0,
               getX: (point) => point.x,
               getY: (point) => point.y,
               getColor: (point) => colors[point.gpuKey] ?? '#888',
-              getRadius: () => 3.5,
+              getRadius: (point) => (denseKeys.has(point.gpuKey) ? 1.75 : 3.5),
               stroke: 'var(--background)',
-              strokeWidth: 1,
+              getStrokeWidth: (point) => (denseKeys.has(point.gpuKey) ? 0 : 1),
               keyFn: (point) => `${point.gpuKey}-${point.bytes}`,
               maxPoints: Infinity,
             },
@@ -517,10 +580,13 @@ export function UbenchxContent() {
             <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
             <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
               <p>{t.protocolNote}</p>
+              <p data-testid="ubenchx-trainium3-bins">{t.trainiumBins(TRAINIUM3_BINS)}</p>
               <MethodologyFold title={t.methodology} testId="ubenchx">
                 <p>{t.methodologyText}</p>
                 <p>{t.huaweiMethodology}</p>
                 <p>{t.huaweiReference}</p>
+                <p>{t.trainiumMethodology}</p>
+                <p>{t.trainiumReference}</p>
               </MethodologyFold>
             </div>
             <div className="mt-3 overflow-x-auto" data-testid="ubenchx-device-specs">
@@ -549,12 +615,10 @@ export function UbenchxContent() {
                       </th>
                       <td className="py-1.5 pr-4 whitespace-nowrap">{r.metadata.gpu}</td>
                       <td className="py-1.5 pr-4 whitespace-nowrap">{r.metadata.driver}</td>
-                      <td className="py-1.5 pr-4 whitespace-nowrap">{r.metadata.torch}</td>
                       <td className="py-1.5 pr-4 whitespace-nowrap">
-                        {r.metadata.cann
-                          ? `CANN ${r.metadata.cann} · torch_npu ${r.metadata.torchNpu}`
-                          : `Triton ${r.metadata.triton}`}
+                        {r.metadata.nki ? '—' : r.metadata.torch}
                       </td>
+                      <td className="py-1.5 pr-4 whitespace-nowrap">{runtimeLabel(r.metadata)}</td>
                       <td className="min-w-64 py-1.5 pr-4 break-all">
                         {r.metadata.cann ? '—' : r.metadata.container}
                       </td>
