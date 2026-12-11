@@ -298,13 +298,14 @@ returns the same rows from the same transforms (`videoPowerXView`).
   on unmount, so no other route carries that code. `/vgx`'s PowerX link comes from the leaf
   `video-powerx-href.ts` for the same reason. What every route still carries is the video
   entries in shared registries: the `video-clip` scenario, the per-clip metrics, the video model
-  names and the `i_vx`/`i_vwork`/`i_vpoint`/`i_vat` URL keys, about {{KB}} KB.
+  names and the `i_vx`/`i_vwork`/`i_vpoint`/`i_vat` URL keys; `check:route-budgets` holds them.
 - Every deployment gets IT and facility power from the same server model token rows use
-  (`modelVideoSystemPower` in `video-system-power.ts`, which only `video-powerx.ts` imports), fed its measured W per GPU: a
-  deployment smaller than one chassis takes its GPUs' share, as AgentX does, and hardware the
-  model does not cover (A100) shows the same unavailable reason. The model has no video
-  operating state, so video assumes `fixed-seq-len` with the CPU modeled and scale-out off
-  (Assumed); the scatter tooltip's power-model block says so on its Operating state line.
+  (`modelVideoSystemPower` in `video-system-power.ts`, which only `video-powerx.ts` imports), fed
+  its measured W per GPU: a deployment smaller than one chassis takes its GPUs' share, as AgentX
+  does, and hardware the model does not cover (A100) shows the same unavailable reason. The model
+  has no video operating state, so video assumes `fixed-seq-len` with the CPU modeled and
+  scale-out off (Assumed); the scatter tooltip's power-model block says so on its Operating state
+  line.
 - Units are per clip. Energy plots `y_measuredKjPerClip` (History's GPU energy over valid
   clips); IT and facility per clip are that energy × modeled W ÷ measured W
   (`CLIP_BASIS_FIELDS` in `power-basis.ts`), so the Boundary control (GPU, IT, Facility, All)
