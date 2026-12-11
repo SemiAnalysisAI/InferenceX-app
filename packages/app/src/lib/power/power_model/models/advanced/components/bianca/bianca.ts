@@ -9,20 +9,29 @@ import {
   validate_watts,
   ValidationError,
 } from '../../../../base';
-import { GPU_INPUT, GRACE_CPU_SOCKET_INPUT, GRACE_SOCKET_INPUT } from '../../profiles';
+import {
+  BIANCA_OTHER_MODULE_POWER,
+  GPU_INPUT,
+  GRACE_CPU_SOCKET_INPUT,
+  GRACE_SOCKET_INPUT,
+} from '../../profiles';
 import { GraceCPU, GraceWorkloadProfile } from '../grace_cpu';
 import { LPDDR5XMemory } from '../lpddr5x';
 
+// Module power the GPU and Grace socket meters do not see: median of 12 measured hosts.
+export const OTHER_MODULE_POWER_W = 39.3;
+
 const BIANCA_BOARD = new Provenance({
   profile_id: 'bianca-board',
-  version: '2',
+  version: '3',
   kind: 'estimated',
   source: 'User-specified two-GPU / one-Grace / 512 GB board inventory',
   input_boundary: 'Modeled GPU, CPU and memory loads downstream of the compute-tray converter',
   assumptions: [
     'GPU input includes local GPU module regulation but excludes tray DC/DC loss.',
     'One 48 V-class converter belongs to the compute tray; no per-Grace converter.',
-    'No separate board-level regulation loss is added to this selected inventory.',
+    'Other module power covers the rest of the NVML module; no further board-level ' +
+      'regulation loss is added.',
     '512 GB memory is one pool, not power per DIMM or SOCAMM module.',
   ],
 });
@@ -128,6 +137,11 @@ export abstract class BiancaBoard extends FrozenModel {
           ],
         }),
         ...grace,
+        new PowerComponentBreakdown({
+          name: 'Other module power',
+          power_w: OTHER_MODULE_POWER_W,
+          provenance: BIANCA_OTHER_MODULE_POWER,
+        }),
       ],
       {
         provenance: this.provenance,

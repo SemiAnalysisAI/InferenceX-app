@@ -1,13 +1,14 @@
 import { costTierOptionLabel } from '@/components/inference/metric-registry';
 import { frontierArea } from '@/components/inference/utils/best-series-per-sku';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
+import { getModelSortIndex } from '@/lib/catalog/constants';
 import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
 import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
 import { engineSort } from './engines';
-import { hardwareSort, type CostTier } from './hardware';
+import { costPerGpuHour, hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
 import { leadPrecisionFirst, precisionOf } from './precision';
-import { videosPerGpuHour, type VideoPoint } from './metrics';
+import { positive, videosPerGpuHour, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
 
 export type CostBasis = 'participating' | 'allocated';
@@ -191,14 +192,67 @@ export function resultsMetricLabel(
   return metric.unit ? `${name} (${metric.unit})` : name;
 }
 
-/** Hardware a cost metric cannot place: no cell of it has a rate, or a valid power measurement, under the tier. */
-export const unpriced = (
-  metric: ResultsChartMetric,
+/** Why a cell has no Y value: its GPU has no rate under the tier, or its run no valid GPU power. */
+export type ResultsUnplottedReason = 'rate' | 'power';
+
+export interface ResultsUnplotted {
+  reason: ResultsUnplottedReason;
+  /** One chip per shown hardware and run channel, in hardware order. */
+  chips: { hardwareKey: string; overlay: boolean; points: number }[];
+}
+
+/**
+ * The shown cells the Y metric cannot place for lack of a rate or a power measurement, grouped
+ * by reason, as the inference chart's notices name points a metric leaves out. Hidden hardware
+ * and, with lossy lines off, lossy cells are not counted, since neither would be drawn anyway.
+ * A cell missing a value for another reason (no throughput, say) is not filed under this one.
+ */
+export function resultsUnplotted(
   cells: readonly ResultCell[],
-  hardwareKey: string,
-) =>
-  metric.tierLabel !== undefined &&
-  !cells.some((cell) => cell.point.hardwareKey === hardwareKey && cell.cost.participating !== null);
+  state: Pick<
+    ResultsState,
+    'yMetric' | 'costTier' | 'costBasis' | 'hidden' | 'lossy' | 'userRates'
+  >,
+): ResultsUnplotted[] {
+  const metric = RESULTS_Y_METRICS[state.yMetric];
+  const reason: ResultsUnplottedReason | null = metric.tierLabel
+    ? state.costTier === 'e'
+      ? 'power'
+      : 'rate'
+    : state.yMetric === 'kjPerClip'
+      ? 'power'
+      : null;
+  if (!reason) return [];
+  const lacks = (cell: ResultCell, hardwareKey: string) =>
+    reason === 'rate'
+      ? costPerGpuHour(hardwareKey, state.costTier, state.userRates) === null
+      : cell.joulesPerClip === null ||
+        (metric.tierLabel !== undefined && !positive(cell.point.avgPowerW));
+  const chips = new Map<string, ResultsUnplotted['chips'][number]>();
+  for (const cell of cells) {
+    const { hardwareKey } = cell.point;
+    if (!hardwareKey || state.hidden.includes(hardwareKey)) continue;
+    if (!state.lossy && isLossy(cell.point)) continue;
+    if (metric.value(cell, { basis: state.costBasis }) !== null || !lacks(cell, hardwareKey))
+      continue;
+    const key = `${hardwareKey}|${cell.overlay}`;
+    const chip = chips.get(key) ?? { hardwareKey, overlay: cell.overlay, points: 0 };
+    chip.points += 1;
+    chips.set(key, chip);
+  }
+  if (chips.size === 0) return [];
+  return [
+    {
+      reason,
+      chips: [...chips.values()].toSorted(
+        (a, b) =>
+          getModelSortIndex(a.hardwareKey) - getModelSortIndex(b.hardwareKey) ||
+          a.hardwareKey.localeCompare(b.hardwareKey) ||
+          Number(a.overlay) - Number(b.overlay),
+      ),
+    },
+  ];
+}
 
 /** The clip every cell generates, or null when a cell lacks it or the cells disagree. */
 export function resultsClip(cells: readonly ResultCell[]): ResultsClip | null {

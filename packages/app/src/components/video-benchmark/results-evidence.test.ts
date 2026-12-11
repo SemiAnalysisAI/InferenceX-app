@@ -21,7 +21,7 @@ describe('sealed results detail projection', () => {
     expect(detail.clientP50).toBe(118);
     expect(detail.latencies).toBeNull();
     const trace = powerTrace(bundle, cell);
-    expect(trace[0]).toEqual({ seconds: 0, watts: 1201 });
+    expect(trace[0]).toMatchObject({ seconds: 0, watts: 1201 });
     expect(trace.at(-1)?.seconds).toBe(60);
     // History keeps the count; shipping the samples made the page seed several megabytes.
     expect(detail.powerSamples).toBe(61);

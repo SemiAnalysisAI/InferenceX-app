@@ -5,7 +5,7 @@ import type { VideoPoint } from './metrics';
 import { readPointArtifact } from './point-artifact';
 import { pointCell, type StoredCell } from './stored';
 
-type CellPoint = Pick<VideoPoint, 'id' | 'cell' | 'runId' | 'artifactId'>;
+type CellPoint = Pick<VideoPoint, 'id' | 'cell' | 'runId' | 'artifactId' | 'preview'>;
 
 /** The serving cell of one dashboard point, read from its artifact; throws when the read fails. */
 async function readPublishedCell(

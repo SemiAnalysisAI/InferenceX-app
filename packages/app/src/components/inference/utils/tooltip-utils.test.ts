@@ -442,10 +442,9 @@ describe('modeled system-power tooltip', () => {
     ]);
     const text = detailsText(config);
     expect(text).toContain('J per output token at 50% utilization');
-    // The Measured line keeps the measured J per active token and its total-token label.
+    // The Measured line keeps the measured J per active token and J per total token.
     expect(text).toContain('1.5 J/active token');
-    expect(text).toContain('total = prompt + output');
-    expect(text).not.toContain('uncached suffix');
+    expect(text).toContain('1.2 J/total token');
     const zh = makeTooltipConfig({ ...config, locale: 'zh', yLabel: '每输出 token 能耗' });
     expect(idleCells(zh)[0]).toEqual(['W/GPU', '负载', '空闲', '50% 时能耗']);
     expect(detailsText(zh)).toContain('每输出 token 能耗（服务时长占比 50%）');

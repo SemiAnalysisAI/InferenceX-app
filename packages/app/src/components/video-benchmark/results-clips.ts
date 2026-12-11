@@ -16,7 +16,8 @@ export function resultsClipPoints(
   cells: readonly Pick<ResultCell, 'point' | 'overlay'>[],
 ): VideoPoint[] {
   return RESULTS_HARDWARE.flatMap((key) => {
-    const choices = cells.filter((cell) => cell.point.hardwareKey === key);
+    // A preview run publishes no clips.
+    const choices = cells.filter((cell) => cell.point.hardwareKey === key && !cell.point.preview);
     const namedPoints = choices.filter((cell) => cell.overlay).map((cell) => cell.point);
     const named = leadCell(namedPoints, key) ?? leadCell(namedPoints, key, { lossy: true });
     const lead =

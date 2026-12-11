@@ -93,12 +93,17 @@ describe('PowerXChartConfig', () => {
       ]);
     expect(perOff(markup(total))).toEqual([
       ['All tokens', false],
-      ['Active tokens', true],
       ['Output', false],
       ['Input', false],
       ['Query', false],
     ]);
-    expect(perOff(markup(total, 'all', true, true)).every(([, off]) => !off)).toBe(true);
+    expect(perOff(markup(total, 'all', true, true))).toEqual([
+      ['All tokens', false],
+      ['Active tokens', false],
+      ['Output', false],
+      ['Input', false],
+      ['Query', false],
+    ]);
     const active = markup(
       { metric: 'y_measuredJPerActiveToken', compare: 'none' },
       'all',
