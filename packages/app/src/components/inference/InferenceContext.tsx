@@ -295,6 +295,29 @@ export function resolveEffectiveXAxisMode(
     : requestedMode;
 }
 
+/**
+ * The chart's loading and error state. Availability and workflow runs describe benchmark data;
+ * the video scenario charts VideoGenX History alone, so only its own read can fail or hold it.
+ */
+export function chartLoadState(
+  kind: 'fixed-seq' | 'agentic' | 'video',
+  state: {
+    availabilityError: string | null;
+    workflowError: string | null;
+    chartDataError: string | null;
+    loading: boolean;
+    refreshing: boolean;
+  },
+): { loading: boolean; refreshing: boolean; error: string | null } {
+  const availabilityError = kind === 'video' ? null : state.availabilityError;
+  const workflowError = kind === 'video' ? null : state.workflowError;
+  return {
+    loading: !availabilityError && state.loading,
+    refreshing: !availabilityError && state.refreshing,
+    error: availabilityError || workflowError || state.chartDataError,
+  };
+}
+
 export function resolveE2eXAxisMetric(
   requestedMetric: string | null,
   mode: XAxisMode,
@@ -1139,9 +1162,13 @@ export function InferenceProvider({
     usesTokenSalePricing(selectedYAxisMetric) &&
     tokenRevenuePriceSource === 'openrouter' &&
     openRouterPricingQuery.isLoading;
-  const loading = availabilityError ? false : chartDataLoading || openRouterPricingLoading;
-  const refreshing = !availabilityError && chartDataRefreshing;
-  const error = availabilityError || workflowError || chartDataError;
+  const { loading, refreshing, error } = chartLoadState(selectedScenarioKind, {
+    availabilityError,
+    workflowError,
+    chartDataError,
+    loading: chartDataLoading || openRouterPricingLoading,
+    refreshing: chartDataRefreshing,
+  });
 
   const perfRulerStore = usePerfRulerStoreValue(
     PERSISTED_PERF_RULER_CHART_ID,
@@ -1499,7 +1526,11 @@ export function InferenceProvider({
   const lastHwResetKeyRef = useRef('');
   const lastHwResetModelRef = useRef(selectedModel);
   // PowerX Energy per token opens without H200: its joules per token flatten every other chip.
-  const hideH200 = powerXSurface && powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
+  // Per clip it sits beside the others, so the video scenario shows it.
+  const hideH200 =
+    powerXSurface &&
+    selectedScenarioKind !== 'video' &&
+    powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
   const lastHideH200Ref = useRef(hideH200);
   const automaticHardware = useCallback(
     (hardware: Set<string>) => {

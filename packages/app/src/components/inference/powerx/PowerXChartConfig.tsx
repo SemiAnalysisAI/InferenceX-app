@@ -83,6 +83,13 @@ const STRINGS = {
       breakdown: 'GPU, server and facility at Compare At',
       time: 'Power trace through a run',
     } satisfies Record<PowerXView, string>,
+    videoTabs: { energy: 'Energy per Clip' },
+    videoTabHints: {
+      energy: 'GPU kilojoules per clip vs the X-axis metric',
+      power: 'Watts per GPU vs the X-axis metric',
+      breakdown: 'One deployment’s GPU energy per clip, GPU by GPU',
+      time: 'One deployment’s power trace, GPU by GPU',
+    } satisfies Record<PowerXView, string>,
     advanced: 'Advanced',
     role: POWERX_VOCAB.en.role,
     roleHelp:
@@ -179,6 +186,13 @@ const STRINGS = {
       power: '每 GPU 瓦数 vs 交互性',
       breakdown: '对比点处的 GPU、服务器与数据中心功耗',
       time: '运行期间的功耗曲线',
+    } satisfies Record<PowerXView, string>,
+    videoTabs: { energy: '每条视频能耗' },
+    videoTabHints: {
+      energy: '每条视频的 GPU 千焦数 vs 横轴指标',
+      power: '每 GPU 瓦数 vs 横轴指标',
+      breakdown: '单个部署逐块 GPU 的每条视频能耗',
+      time: '单个部署逐块 GPU 的功耗曲线',
     } satisfies Record<PowerXView, string>,
     advanced: '高级',
     role: POWERX_VOCAB.zh.role,
@@ -314,9 +328,12 @@ export function powerXPinFor(
 export function PowerXViewTabs({
   selection,
   onSelectionChange,
+  video = false,
 }: {
   selection: PowerXSelection;
   onSelectionChange: (next: PowerXSelection) => void;
+  /** The video scenario: energy is per clip and each view reads against the video X axis. */
+  video?: boolean;
 }) {
   const t = STRINGS[useLocale()];
   const analyticsContext = useInferenceAnalyticsContext();
@@ -346,12 +363,14 @@ export function PowerXViewTabs({
           <TabsTrigger
             key={value}
             value={value}
-            title={t.tabHints[value]}
+            title={(video ? t.videoTabHints : t.tabHints)[value]}
             data-testid={`powerx-tab-${value}`}
             className="-mb-px min-h-11 shrink-0 cursor-pointer px-3 py-0 md:min-h-9 max-md:flex-1 max-md:px-1.5"
           >
             <span className="md:hidden">{t.tabsShort[value]}</span>
-            <span className="max-md:hidden">{t.tabs[value]}</span>
+            <span className="max-md:hidden">
+              {value === 'energy' && video ? t.videoTabs.energy : t.tabs[value]}
+            </span>
           </TabsTrigger>
         ))}
       </TabsList>
@@ -685,38 +704,38 @@ export function PowerXChartConfig({
       </Field>,
     );
     if (view === 'energy') {
-      const rolePers = powerXRoleEnergyPers(role);
-      const perLocked = pinned.includes('per');
-      cells.push(
-        <Field key="per" label={t.energyPer} tooltip={t.energyPerHelp}>
-          <SegmentedToggle<EnergyPer>
-            {...toggle}
-            value={energyPer}
-            ariaLabel={t.energyPer}
-            testId="powerx-energy-per"
-            onValueChange={(next) => {
-              // Under a role the drawn unit may differ from the stored one; re-picking it
-              // must not overwrite the choice All GPUs brings back.
-              if (role !== 'all' && next === energyPer) return;
-              track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
-              onSelectionChange(selectPowerXPer(next, selection));
-            }}
-            options={(video
-              ? (['clip'] as const)
-              : (['total', 'output', 'input', 'query'] as const)
-            ).map((value) => {
-              const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
-              return {
-                value,
-                label: t.pers[value],
-                title: off ? (perLocked ? t.reasons.per : t.reasons.perPrefill) : undefined,
-                disabled: off,
-                testId: `powerx-energy-per-${value}`,
-              };
-            })}
-          />
-        </Field>,
-      );
+      // A video clip is the only unit, which the tab and axis already name: no one-option toggle.
+      if (!video) {
+        const rolePers = powerXRoleEnergyPers(role);
+        const perLocked = pinned.includes('per');
+        cells.push(
+          <Field key="per" label={t.energyPer} tooltip={t.energyPerHelp}>
+            <SegmentedToggle<EnergyPer>
+              {...toggle}
+              value={energyPer}
+              ariaLabel={t.energyPer}
+              testId="powerx-energy-per"
+              onValueChange={(next) => {
+                // Under a role the drawn unit may differ from the stored one; re-picking it
+                // must not overwrite the choice All GPUs brings back.
+                if (role !== 'all' && next === energyPer) return;
+                track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
+                onSelectionChange(selectPowerXPer(next, selection));
+              }}
+              options={(['total', 'output', 'input', 'query'] as const).map((value) => {
+                const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
+                return {
+                  value,
+                  label: t.pers[value],
+                  title: off ? (perLocked ? t.reasons.per : t.reasons.perPrefill) : undefined,
+                  disabled: off,
+                  testId: `powerx-energy-per-${value}`,
+                };
+              })}
+            />
+          </Field>,
+        );
+      }
       const ratedPinned = pinned.includes('rated');
       if (!video && (ratedPinned || powerXRatedAvailable(selection.metric))) {
         const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);

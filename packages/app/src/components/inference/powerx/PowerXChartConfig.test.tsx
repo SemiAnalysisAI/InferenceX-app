@@ -78,9 +78,8 @@ describe('PowerXChartConfig', () => {
       expect(button.closest('[title]')?.getAttribute('title') ?? button.title).toContain(
         'GPU board power only',
       );
-    expect(buttons(energy, 'powerx-energy-per').map((button) => button.textContent)).toEqual([
-      'Clip',
-    ]);
+    // A clip is the only unit, so there is no Energy Per choice to offer.
+    expect(energy.querySelector('[data-testid="powerx-energy-per"]')).toBeNull();
     expect(energy.querySelector('[data-testid="powerx-video-gpu-only"]')?.textContent).toContain(
       'GPU power only',
     );
