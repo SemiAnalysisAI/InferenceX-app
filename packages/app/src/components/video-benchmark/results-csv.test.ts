@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import retainedHistory from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
+import type { VideoPoint } from './metrics';
 import { namedRunPoints, videoPoints } from './points';
 import { DEFAULT_RESULTS_STATE, resultProjection } from './results';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from './results-csv';
@@ -46,5 +47,22 @@ describe('VideoGenX overview CSV rows', () => {
       participating_cost_usd_per_video_s: cell.cost.participating!.perHour / 240,
       allocated_cost_usd_per_video_s: cell.cost.allocated!.perHour / 240,
     });
+  });
+
+  it('marks a preview cell, which has no source manifest', () => {
+    const official = videoPoints([retainedHistory as unknown as VideoHistoryPage]).find(
+      (p) => p.hardwareKey === 'h200' && p.concurrency === 1 && p.scheduled === 20,
+    )!;
+    const preview: VideoPoint = {
+      ...official,
+      id: 'vendor:c1',
+      hardwareKey: 'mi355x',
+      preview: true,
+    };
+    const rows = resultCsvRows(resultProjection([official, preview], DEFAULT_RESULTS_STATE));
+    expect(rows.map((row) => [row.hardware, row.channel, row.source_manifest_sha256])).toEqual([
+      ['h200', 'official', official.id.split(':')[0]],
+      ['mi355x', 'preview', null],
+    ]);
   });
 });
