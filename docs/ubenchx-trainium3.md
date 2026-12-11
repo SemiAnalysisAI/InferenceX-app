@@ -1,8 +1,8 @@
 # uBenchX Trainium3 microbenchmark set
 
-The uBenchX hub has a Hardware menu on every view. "All hardware" lists the cross-vendor microbenchmarks (`/ubx/mem-bw`, `/ubx/tpc-skyline`, `/ubx/core-memory-profiles`). "Trainium3" opens `/ubx/trainium3/<test>` and swaps the Microbenchmark menu for the Trainium3 set, grouped like Section 2 (Microbenchmarks) of the SemiAnalysis Trainium3 article: Memory, Tensor Engine, Transcendental Functions, Communication, Topology. `/ubx/trainium3` redirects to the first test. Every page has a `/zh` sibling and is `noindex`, like the rest of uBenchX.
+The uBenchX hub card has a benchmark-set switcher on every view, between its header and its control panels: the label "Benchmark set" and one segment per set. "Cross-hardware" is the set that compares accelerators on the same microbenchmarks (`/ubx/mem-bw`, `/ubx/tpc-skyline`, `/ubx/core-memory-profiles`); apart from the switcher, those pages and their controls are as they were. "Trainium3" opens `/ubx/trainium3/<test>`, where the Microbenchmark menu lists the Trainium3 set, grouped like Section 2 (Microbenchmarks) of the SemiAnalysis Trainium3 article: Memory, Tensor Engine, Transcendental Functions, Communication, Topology. `/ubx/trainium3` redirects to the first test. Every page has a `/zh` sibling and is `noindex`, like the rest of uBenchX.
 
-A page that has its own device filter (core memory-access profiles) passes it to the hub as `hardwareFilter`, and its devices appear as extra options of the same Hardware menu.
+The switcher is driven by `UBENCHX_SETS` in `UbenchxHub.tsx`, one entry per set in display order. `key` is the hub's `hardware` prop, the `hardware` value of the API and the end of the segment's test id (`ubenchx-set-<key>`); `path` is the page the segment opens, and the `/zh` prefix is kept; `label` is an accelerator's product name, while the cross-hardware set takes its name from the hub's strings. Choosing a set tracks `ubenchx_hardware_selected` with `gpu` set to the key. A page's own device filter (the Hardware select of core memory-access profiles) stays in that page's controls and has nothing to do with the switcher.
 
 ## Views
 
@@ -47,3 +47,7 @@ Selectors on a Trainium3 page (scope, metric, comparison, legend) choose which o
 4. The test's note in `src/lib/views-api/docs/ubenchx-trainium3.ts` (English and Chinese), the digests in `api-route-catalog.ts`, and its section in the skills reference (`packages/skills/skills/inferencex-api/references/dashboard-views.md`, then `node packages/skills/scripts/update-integrity.mjs`).
 5. A suite in `packages/app/cypress/support/ubenchx-trainium3/`, called from `cypress/e2e/ubenchx.cy.ts`.
 6. Route budgets for the two new routes, and a page under `docs/ubenchx-trainium3/`.
+
+## Adding a set
+
+A set for another accelerator follows the Trainium3 one: its own folder with a test registry like `trainium3/tests.ts`, pages under `/ubx/<key>/<test>`, one entry in `UBENCHX_SETS`, and its branch of the hub's props and Microbenchmark menu. The API takes the same key as a `hardware` value in the same PR; `UbenchxHub.test.ts` fails until it does.
