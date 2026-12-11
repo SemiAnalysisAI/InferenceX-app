@@ -1333,7 +1333,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/ubenchx-data.ts',
-    sourceSha256: '4a91b0b52f971b1fdf251679092d484735020145ab60c13b5b50efd13c67488a',
+    sourceSha256: 'a424797f6da5433461f4468dbd843a28bdf10f60b9f6a19a7f3f8c6b3aff1393',
     reviewArea: {
       en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
       zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',

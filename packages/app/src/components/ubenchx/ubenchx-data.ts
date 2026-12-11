@@ -1,6 +1,7 @@
 import huawei from './data/huawei-bandwidth.json';
 import smallMessages from './data/huawei-bandwidth-small.json';
 import trainium3 from './data/trainium3-bandwidth.json';
+import { TRAINIUM3_CHIP_KEY, TRAINIUM3_CORE_KEY } from './trainium3-keys';
 
 export interface UbenchxRow {
   readonly bytes: number;
@@ -38,7 +39,8 @@ export interface UbenchxRunMetadata {
   readonly timing?: string;
   readonly method?: string;
   readonly comparability?: string;
-  readonly unit?: 'chip' | 'stack';
+  /** `chip`: the full chip. `core`: one NeuronCore (LNC=1) copying within its HBM stack. */
+  readonly unit?: 'chip' | 'core';
   readonly kernel?: string;
   /** Index of the measured chip on its node. */
   readonly chipIndex?: number;
@@ -65,8 +67,8 @@ export const UBENCHX_GPU_KEYS = [
   'MI325X',
   'MI300X',
   'Huawei 950PR',
-  'Trainium3',
-  'Trainium3 (one HBM stack)',
+  TRAINIUM3_CHIP_KEY,
+  TRAINIUM3_CORE_KEY,
 ] as const;
 
 export type UbenchxGpuKey = (typeof UBENCHX_GPU_KEYS)[number];
@@ -491,7 +493,7 @@ for (const series of trainium3.series) {
       timing: trainium3.software.timing,
       method: trainium3.method,
       comparability: trainium3.comparability,
-      unit: series.unit === 'chip' ? 'chip' : 'stack',
+      unit: series.unit === 'chip' ? 'chip' : 'core',
       kernel: series.kernel,
       chipIndex: series.chip,
       node: trainium3.chipVariation.node,

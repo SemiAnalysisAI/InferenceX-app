@@ -256,7 +256,14 @@ describe('Huawei shared identity colors', () => {
 
 describe('AWS Trainium display keys', () => {
   it('recognizes Trainium display names beside the registered trn3 key', () => {
-    for (const key of ['trn3', 'trn3_vllm', 'Trainium3', 'Trainium3 (one HBM stack)', 'trainium_3'])
+    for (const key of [
+      'trn3',
+      'trn3_vllm',
+      'Trainium3',
+      'Trainium3 (1 chip)',
+      'Trainium3 (1 NeuronCore)',
+      'trainium_3',
+    ])
       expect(getVendor(key)).toBe('aws');
     expect(getVendor('trainiumish')).toBe('unknown');
     expect(getVendor('other trainium3')).toBe('unknown');
@@ -265,16 +272,17 @@ describe('AWS Trainium display keys', () => {
     'keeps Trainium series in the AWS orange family without moving other vendors (%s)',
     (theme) => {
       const other = ['mi355x', 'h100', 'tpuv7', 'ascend950pr', 'mystery'];
+      const trainium = ['Trainium3 (1 chip)', 'Trainium3 (1 NeuronCore)'];
       const before = generateVendorColors(other, theme),
-        after = generateVendorColors([...other, 'Trainium3', 'Trainium3 (one HBM stack)'], theme);
+        after = generateVendorColors([...other, ...trainium], theme);
       for (const key of other) expect(after[key]).toBe(before[key]);
       const { start, end } = VENDOR_OKLCH_ZONES.aws;
-      for (const key of ['Trainium3', 'Trainium3 (one HBM stack)']) {
+      for (const key of trainium) {
         expect(hueOf(after[key])).toBeGreaterThanOrEqual(start);
         expect(hueOf(after[key])).toBeLessThanOrEqual(end);
       }
-      expect(after.Trainium3).not.toBe(after['Trainium3 (one HBM stack)']);
-      expect(generateVendorColors(['Trainium3'], theme).Trainium3).toBe(AWS_ORANGE);
+      expect(after[trainium[0]]).not.toBe(after[trainium[1]]);
+      expect(generateVendorColors([trainium[0]], theme)[trainium[0]]).toBe(AWS_ORANGE);
     },
   );
 });
