@@ -7,7 +7,8 @@ const MAX_FINE_TICKS = 10;
  * A short range keeps a small margin and labels 1, 2 and 5 times each power of ten. A long range
  * would crowd that way, so it is widened to whole decades and labelled at each power of ten; the
  * lowest and the highest label then enclose every point, instead of the first label sitting above
- * the smallest values.
+ * the smallest values. A point within the margin of an outermost decade pushes the domain past
+ * that label by the margin.
  */
 export function trainium3LogAxis(
   min: number,
@@ -24,8 +25,10 @@ export function trainium3LogAxis(
   if (fine.length <= MAX_FINE_TICKS) return { domain, ticks: fine.length >= 2 ? fine : undefined };
   const low = Math.floor(Math.log10(min));
   const high = Math.ceil(Math.log10(max));
+  // The labels sit on whole decades. A point on or near the outermost decade still gets the
+  // short range's margin, so its marker is not cut by the plot's edge.
   return {
-    domain: [10 ** low, 10 ** high],
+    domain: [Math.min(10 ** low, domain[0]), Math.max(10 ** high, domain[1])],
     ticks: Array.from({ length: high - low + 1 }, (_, index) => 10 ** (low + index)),
   };
 }

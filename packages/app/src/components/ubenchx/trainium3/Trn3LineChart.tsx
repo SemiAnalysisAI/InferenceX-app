@@ -15,6 +15,7 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { isDarkTheme } from '@/lib/themes/themes';
 
 import type { Trainium3Row } from './dataset';
+import { coincidentTrainium3Points } from './coincident';
 import { trainium3LogAxis } from './log-axis';
 import type { Trainium3Theme } from './palette';
 
@@ -115,6 +116,12 @@ const OPEN_MARKER_RADIUS = 6;
 const UNMARKED_HIT_RADIUS = 4;
 /** The position of the point layer in the chart's layers; the tooltip attaches to it. */
 const POINT_LAYER = 3;
+const PLOT_MARGIN = { top: 24, right: 20, bottom: 62, left: 78 };
+/**
+ * How close, in pixels, another series' point must be to count as under the hovered one: within
+ * this distance most of its marker is covered, so the pointer cannot reach it.
+ */
+const COINCIDENT_RADIUS = 3;
 
 export function Trn3LineChart({
   chartId,
@@ -396,7 +403,7 @@ export function Trn3LineChart({
         displayIdentity={theme}
         data={visiblePoints}
         height={height}
-        margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
+        margin={PLOT_MARGIN}
         watermark="logo"
         grabCursor
         instructions={instructions}
@@ -470,10 +477,38 @@ export function Trn3LineChart({
           content: (point, isPinned) => {
             const entry = seriesByKey.get(point.seriesKey);
             if (!entry) return '';
-            return chartHoverCard(
+            const card = chartHoverCard(
               { ...tooltip(point, entry), color: entry.color },
               { pinned: isPinned },
             );
+            // Points of other series under this one cannot be reached by the pointer, so each
+            // follows as a short card: its heading and its first value. The plot is measured
+            // here, at hover time, because its width follows the page.
+            const plot = document
+              .querySelector(`#${CSS.escape(chartId)} circle.point`)
+              ?.closest('svg')
+              ?.getBoundingClientRect();
+            const under = coincidentTrainium3Points(point, visiblePoints, {
+              x: {
+                scale: x.scale,
+                domain: xDomain,
+                pixels: (plot?.width ?? 640) - PLOT_MARGIN.left - PLOT_MARGIN.right,
+              },
+              y: {
+                scale: y.scale,
+                domain: yDomain,
+                pixels: (plot?.height ?? height) - PLOT_MARGIN.top - PLOT_MARGIN.bottom,
+              },
+              radius: COINCIDENT_RADIUS,
+            }).map((other) => {
+              const owner = seriesByKey.get(other.seriesKey)!;
+              const { title, subtitle, metrics } = tooltip(other, owner);
+              return `<div data-coincident="${owner.key}" style="margin-top: 6px;">${chartHoverCard(
+                { title, subtitle, color: owner.color, metrics: metrics.slice(0, 1) },
+                { pinned: isPinned },
+              )}</div>`;
+            });
+            return card + under.join('');
           },
         }}
         legendElement={

@@ -385,7 +385,10 @@ export function hbmBandwidthTests() {
         .and('not.contain', 'Partial capture');
       // Pinned: another point under the pointer does not replace it.
       chartPoint(CHART, 'one-neuroncore/load_swdge', 65536).trigger('mouseenter', { force: true });
-      cy.get(TOOLTIP).should('contain', '4,805.8 GB/s').and('not.contain', 'Software DGE');
+      cy.get(TOOLTIP)
+        .should('contain', '4,805.8 GB/s')
+        .and('contain', '2 MiB per copy')
+        .and('not.contain', '64 KiB per copy');
       cy.get('body').type('{esc}');
       cy.get(TOOLTIP).should('have.css', 'display', 'none');
 
@@ -401,8 +404,14 @@ export function hbmBandwidthTests() {
         .and('contain', '1,024 copies, 64 MiB')
         .and('contain', '708 µs')
         .and('contain', 'DMA engines')
-        .and('contain', '78.7 GB/s')
-        .and('not.contain', 'Chip bandwidth');
+        .and('contain', '78.7 GB/s');
+      // The 1 chip point of this mode sits at the same MBU, under this one: the pointer cannot
+      // reach it, so it follows as a short card with its heading and its first value.
+      cy.get(`${TOOLTIP} [data-coincident]`).should('have.length', 1);
+      cy.get(`${TOOLTIP} [data-coincident="full-chip/load_swdge"]`)
+        .should('contain', 'Load (HBM → SBUF) · Software DGE · 1 chip')
+        .and('contain', 'Chip bandwidth')
+        .and('not.contain', 'DMA engines');
 
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
       cy.visit(trainium3Path('hbm-bandwidth', 'zh'), dismissStarModal);

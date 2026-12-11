@@ -18,6 +18,14 @@ describe('trainium3LogAxis', () => {
     expect(ticks!.at(-1)!).toBeGreaterThanOrEqual(3_100_000);
   });
 
+  it('keeps the margin for a value on an outermost decade of a long range', () => {
+    const { domain, ticks } = trainium3LogAxis(1, 10_000_000);
+    // The labels stay on decades; the domain reaches past them so the two markers are not cut.
+    expect(domain[0]).toBeCloseTo(1 / 1.3, 12);
+    expect(domain[1]).toBeCloseTo(10_000_000 * 1.3, 12);
+    expect(ticks).toEqual([1, 10, 100, 1000, 10_000, 100_000, 1_000_000, 10_000_000]);
+  });
+
   it('keeps exact tick values below one', () => {
     expect(trainium3LogAxis(0.03, 0.4).ticks).toEqual([0.05, 0.1, 0.2, 0.5]);
   });
