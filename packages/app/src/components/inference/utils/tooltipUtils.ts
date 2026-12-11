@@ -266,9 +266,9 @@ const SYSTEM_POWER_STRINGS = {
         cpuSocket: 'Measured Grace socket power',
         assumptions: {
           measured:
-            'Measured: GPU boards and whole Grace sockets (CPU, SysIO, LPDDR5X). Modeled: tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
+            'Measured: GPU boards and whole Grace sockets (CPU, SysIO, LPDDR5X). Modeled: each board’s fixed 39.3 W other module power, tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
           modeled:
-            'Measured: GPU boards. Modeled: Grace CPUs and LPDDR5X for the operating state (no validated Grace-socket telemetry for this run), tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
+            'Measured: GPU boards. Modeled: Grace CPUs and LPDDR5X for the operating state (no validated Grace-socket telemetry for this run), each board’s fixed 39.3 W other module power, tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
         },
         network:
           'IT power adds the rack share of scale-out switches, at idle power when scale-out is off.',
@@ -338,9 +338,9 @@ const SYSTEM_POWER_STRINGS = {
         cpuSocket: 'Grace socket 实测功耗',
         assumptions: {
           measured:
-            '实测：GPU 板卡和整个 Grace socket（CPU、SysIO、LPDDR5X）。建模：tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
+            '实测：GPU 板卡和整个 Grace socket（CPU、SysIO、LPDDR5X）。建模：每块板卡固定 39.3 W 的模组其余功耗，tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
           modeled:
-            '实测：GPU 板卡。建模：按运行状态估算的 Grace CPU 和 LPDDR5X（该运行没有通过验证的 Grace socket 遥测），tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
+            '实测：GPU 板卡。建模：按运行状态估算的 Grace CPU 和 LPDDR5X（该运行没有通过验证的 Grace socket 遥测），每块板卡固定 39.3 W 的模组其余功耗，tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
         },
         network: 'IT 功耗包含机架分摊的 scale-out 交换机功耗；scale-out 关闭时按空闲功耗计。',
         topology: (units: number, measured: number, modeled: number) =>
