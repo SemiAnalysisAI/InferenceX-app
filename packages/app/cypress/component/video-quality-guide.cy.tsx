@@ -15,7 +15,7 @@ const EVIDENCE: ReferencePsnrEvidence = {
     },
     {
       hardwareKey: 'h100',
-      scores: [12.88, 19.65, 16.8, 16.9, 27.9].map((value, i) => score(PROMPTS[i], value)),
+      scores: [12.88, 19.65, 16.8, 17.05, 27.9].map((value, i) => score(PROMPTS[i], value)),
     },
   ],
 };
@@ -71,6 +71,64 @@ const recordShifts = () =>
   });
 
 describe('VideoGenX quality guide widgets', () => {
+  it('states the finding from the plotted scores in the title and the cut-off tiles', () => {
+    cy.mount(
+      <div>
+        <Widgets locale="en" />
+        <Widgets locale="zh" />
+      </div>,
+    );
+    cy.get('[data-testid="video-widget-reference-psnr"]').then(($widgets) => {
+      const titles = [...$widgets].map(
+        (widget) => widget.querySelector('figure span')?.textContent,
+      );
+      expect(titles).to.deep.equal([
+        'Lossless clips alone score 12 to 28 dB against the Diffusers reference',
+        'PSNR against the official Diffusers reference, lossless clips only',
+        '单是无损视频，与 Diffusers 参考视频比较的 PSNR 就横跨 12–28 dB',
+        '与官方 Diffusers 参考视频比较的 PSNR，仅含无损视频',
+      ]);
+      // Each GPU's tile counts its own clips under 17 dB: B200 has three, H100 two.
+      const tiles = [...$widgets].flatMap((widget) =>
+        [...widget.querySelectorAll('[data-slot="stat"]')]
+          .slice(0, 2)
+          .map(
+            (tile) =>
+              `${tile.querySelector('dd')?.textContent} | ${tile.querySelector('dt')?.textContent}`,
+          ),
+      );
+      expect(tiles).to.deep.equal([
+        '3 of 5 | B200 lossless clips a 17 dB cut-off would fail',
+        '2 of 5 | H100 lossless clips a 17 dB cut-off would fail',
+        '3 条（共 5 条） | 若以 17 dB 为分档线，B200 上会被判不合格的无损视频',
+        '2 条（共 5 条） | 若以 17 dB 为分档线，H100 上会被判不合格的无损视频',
+      ]);
+    });
+  });
+
+  for (const width of [320, 640]) {
+    it(`keeps the band label and the tile values inside their boxes at ${width}px`, () => {
+      cy.viewport(width, 900);
+      cy.mount(
+        <div>
+          <Widgets locale="en" />
+          <Widgets locale="zh" />
+        </div>,
+      );
+      cy.get('[data-testid="video-quality-guide-psnr-band-label"]').each(($label) => {
+        const label = $label[0].getBoundingClientRect();
+        const strip = $label[0].parentElement!.getBoundingClientRect();
+        expect(label.right, 'label right edge').to.be.at.most(strip.right);
+        expect($label[0].scrollWidth, 'label text width').to.be.at.most($label[0].clientWidth);
+      });
+      cy.get('[data-testid="video-widget-reference-psnr"] [data-slot="stat"] dd').each(($value) => {
+        expect($value[0].scrollWidth, `"${$value.text()}" width`).to.be.at.most(
+          $value[0].clientWidth,
+        );
+      });
+    });
+  }
+
   for (const width of [390, 1280]) {
     it(`never move the page while hovering clips or switching scores at ${width}px`, () => {
       cy.viewport(width, 900);
