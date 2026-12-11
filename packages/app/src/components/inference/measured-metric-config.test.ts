@@ -208,21 +208,15 @@ const fp8 = (rows: InferenceData[]) => rows.filter((row) => row.precision === 'f
 describe('per-query points left out of the median and P90', () => {
   it('counts what Mean shows in the same view, with Optimal Only on by default', () => {
     const metric = 'y_measuredP90WhPerSuccessfulQuery';
-    const interactivity = (chartDefinitions as ChartDefinition[]).find(
+    const direction = (chartDefinitions as ChartDefinition[]).find(
       (definition) => definition.chartType === 'interactivity',
-    )!;
-    const direction = interactivity[
-      'y_measuredWhPerSuccessfulQuery_roofline' as keyof ChartDefinition
-    ] as ParetoDirection;
+    )!['y_measuredWhPerSuccessfulQuery_roofline' as keyof ChartDefinition] as ParetoDirection;
     // `lead` has the split and hides `behind`; `faster` is on Mean's frontier without one.
     const lead = meanPoint(1, 'fp8', 15, 1, true);
     const behind = meanPoint(2, 'fp8', 10, 2, false);
     const faster = meanPoint(3, 'fp8', 20, 3, false);
     // The IT line of a boundary comparison is the same row drawn again.
-    const fasterIt: InferenceData = {
-      ...faster,
-      powerVariant: { id: 'it-modeled', kind: 'basis' },
-    };
+    const fasterIt = { ...faster, powerVariant: { id: 'it-modeled', kind: 'basis' } as const };
     const fp4 = meanPoint(4, 'fp4', 20, 3, false);
     const clipped = meanPoint(5, 'fp8', 5, 9, false);
     const omitted = queryEnergyOmittedRows(
