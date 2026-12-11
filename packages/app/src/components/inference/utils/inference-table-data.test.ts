@@ -28,6 +28,11 @@ const point = (overrides: Partial<InferenceData> = {}): InferenceData =>
     ...overrides,
   }) as InferenceData;
 
+const utilization = (itMultiplier: number | null) => ({
+  pct: 50,
+  multipliers: { gpu: 1.25, it: itMultiplier },
+});
+
 describe('All in Measured table values', () => {
   it('retains only positive GPU measurements and never substitutes throughput for a missing estimate', () => {
     const rows = allInMeasuredTableData(
@@ -47,6 +52,30 @@ describe('All in Measured table values', () => {
       allInMeasuredUnavailableReason(
         { ...rows[0], y: 1400, powerVariant: { kind: 'basis', id: 'gpu-provisioned' } },
         'utilityModeledWatts',
+      ),
+    ).toBe('model-domain');
+  });
+
+  it('names a missing idle IT estimate as the reason all-in energy is gone below 100% utilization', () => {
+    const supported = point({
+      modeledSystemPower: { status: 'supported' } as InferenceData['modeledSystemPower'],
+    });
+    expect(
+      allInMeasuredUnavailableReason(
+        { ...supported, utilization: utilization(null) },
+        'utilityModeledJPerOutputToken',
+      ),
+    ).toBe('idle');
+    expect(
+      allInMeasuredUnavailableReason(
+        { ...supported, utilization: utilization(1.4) },
+        'utilityModeledJPerOutputToken',
+      ),
+    ).toBe('energy');
+    expect(
+      allInMeasuredUnavailableReason(
+        { ...point(), utilization: utilization(null) },
+        'utilityModeledJPerOutputToken',
       ),
     ).toBe('model-domain');
   });

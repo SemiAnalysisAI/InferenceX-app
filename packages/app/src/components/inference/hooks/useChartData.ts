@@ -43,6 +43,7 @@ import type {
 } from '@/components/inference/types';
 import { partitionChartDataByLimits } from '@/components/inference/utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import { parseComparisonEntry } from '@/components/inference/utils/comparisonEntry';
 import {
   computeAvailableQuickFilters,
@@ -209,6 +210,7 @@ export function useChartData(
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
   drafter: DrafterVariant | null = null,
   memoryBasis: MemoryBasis = DEFAULT_MEMORY_BASIS,
+  utilization = UTILIZATION_DEFAULT,
 ) {
   const queryDate = chartBenchmarkQueryDate(selectedRunDate, latestAvailableDate, asOfRunId);
   const queries = chartBenchmarkQueries({
@@ -622,12 +624,12 @@ export function useChartData(
 
     const result = stableChartDefinitions.map(
       ({ chartDefinition, metricKey, xAxisField }, index) => {
-        const filteredData = applyScopeFilters(
-          dataSource[index] || [],
-          selectedGPUs,
-          quickFilters,
-          compareGpuPair,
+        const utilized = applyUtilization(
+          applyScopeFilters(dataSource[index] || [], selectedGPUs, quickFilters, compareGpuPair),
+          selectedYAxisMetric,
+          utilization,
         );
+        const filteredData = utilized.points;
 
         const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
         const metricData = filteredData.filter(
@@ -658,6 +660,7 @@ export function useChartData(
           chartDefinition,
           data: processedData,
           clippedData,
+          ...(utilized.hidden > 0 ? { utilizationHidden: utilized.hidden } : {}),
           ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
             ? {
                 tableData: expandPowerCompareSeries(
@@ -689,6 +692,7 @@ export function useChartData(
     powerCompare,
     memoryBasis,
     tcoBasis,
+    utilization,
   ]);
 
   const selectionPoints = useMemo(

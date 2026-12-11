@@ -485,6 +485,7 @@ const tableRowSchema = objectSchema(
             'role-power',
             'model-domain',
             'energy',
+            'idle',
             'model-unavailable',
           ],
         },

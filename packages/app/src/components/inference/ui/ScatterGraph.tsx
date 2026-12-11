@@ -131,6 +131,10 @@ import {
 } from '@/lib/charts/chart-utils';
 import { frontierHardwareKeys } from '@/components/inference/utils/pareto-series';
 import {
+  UTILIZATION_DEFAULT,
+  utilizationAppliesTo,
+} from '@/components/inference/utils/utilization';
+import {
   betterDirectionFor,
   globalParetoFrontier,
   paretoHighlightArea,
@@ -528,6 +532,8 @@ const SCATTER_STRINGS = {
       'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
     noActiveTokenDataHint:
       'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
+    noIdleWindowHint: (pct: number) =>
+      `No point in this selection has a valid idle window, so none is drawn at ${pct}% utilization. Set Utilization to 100% for measured energy.`,
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
     unofficialRun: 'Unofficial run',
     branch: 'Branch',
@@ -569,6 +575,8 @@ const SCATTER_STRINGS = {
       '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
     noActiveTokenDataHint:
       '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
+    noIdleWindowHint: (pct: number) =>
+      `当前选择的数据点都缺少有效的空闲窗口，因此服务时长占比为 ${pct}% 时无法绘制。将服务时长占比设为 100% 即可查看实测能耗。`,
     unofficialTitle: (branch: string) => `非官方：${branch}`,
     unofficialRun: '非官方运行',
     branch: '分支',
@@ -648,6 +656,7 @@ const ScatterGraph = React.memo(
       paretoFrontierPlayful,
       powerCompare,
       powerRole,
+      utilization,
     } = useInferenceDisplay();
     const {
       setBestPerSku,
@@ -4274,16 +4283,18 @@ const ScatterGraph = React.memo(
         reason={emptyReason}
         description={
           emptyReason === 'selection'
-            ? isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
-              ? legendT.noRoleEnergyDataHint
-              : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
-                  selectedScenario !== Scenario.AgenticTraces
-                ? legendT.noActiveTokenDataHint
-                : isAllInMeasuredConfigKey(selectedYAxisMetric)
-                  ? ALL_IN_MEASURED_EMPTY[locale]
-                  : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-                    ? legendT.noMeasuredDataHint
-                    : undefined
+            ? utilization !== UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)
+              ? legendT.noIdleWindowHint(utilization)
+              : isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
+                ? legendT.noRoleEnergyDataHint
+                : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+                    selectedScenario !== Scenario.AgenticTraces
+                  ? legendT.noActiveTokenDataHint
+                  : isAllInMeasuredConfigKey(selectedYAxisMetric)
+                    ? ALL_IN_MEASURED_EMPTY[locale]
+                    : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+                      ? legendT.noMeasuredDataHint
+                      : undefined
             : undefined
         }
         onShowChips={() => {

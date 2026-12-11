@@ -55,6 +55,7 @@ import type {
   HardwareConfig,
   InferenceData,
   OverlayData,
+  RenderableGraph,
 } from '@/components/inference/types';
 import { processOverlayChartDataWithClipping } from '@/components/inference/utils';
 import {
@@ -145,8 +146,10 @@ import { PowerXTutorialCta } from '@/components/powerx/powerx-tutorial-cta';
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { OffloadHaloLegendKey } from '@/components/inference/ui/OffloadHaloLegendKey';
 import { UnplottedPowerNote } from '@/components/inference/ui/UnplottedPowerNote';
+import { UtilizationHiddenNote } from '@/components/inference/ui/UtilizationHiddenNote';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { unplottedModeledPower } from '@/components/inference/utils/power-chip-coverage';
+import { applyUtilization } from '@/components/inference/utils/utilization';
 import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters';
 import { ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
@@ -391,6 +394,7 @@ export default function ChartDisplay({
     powerRoleSplit,
     tokenBasis,
     memoryBasis,
+    utilization,
     highContrast,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
@@ -405,6 +409,7 @@ export default function ChartDisplay({
     setSelectedYAxisMetric,
     setPowerCompare,
     setPowerRole,
+    setUtilization,
   } = useInferenceActions();
   const powerXSurface = usePowerXSurface();
   // URL-driven metric state differs between server and client; render PowerX chrome after mount.
@@ -666,9 +671,13 @@ export default function ChartDisplay({
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
         ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
         : memoryPricedData;
-      const capableData = pricedData.filter((point) => supportsPointTokenMetric(point, tokenType));
+      const utilized = applyUtilization(
+        pricedData.filter((point) => supportsPointTokenMetric(point, tokenType)),
+        selectedYAxisMetric,
+        utilization,
+      );
       const processed = processOverlayChartDataWithClipping(
-        capableData,
+        utilized.points,
         chartType,
         selectedYAxisMetric,
         effectiveXMetric,
@@ -716,6 +725,7 @@ export default function ChartDisplay({
         data: overlayPoints,
         clippedData: clippedOverlayPoints,
         tableData: tableOverlayPoints,
+        ...(utilized.hidden > 0 ? { utilizationHidden: utilized.hidden } : {}),
         hardwareConfig: hardwareConfigFiltered,
         label: unofficialRunInfo.branch,
         runUrl: unofficialRunInfo.url,
@@ -746,6 +756,7 @@ export default function ChartDisplay({
     tcoBasis,
     tokenBasis,
     memoryBasis,
+    utilization,
     chipBasis,
     compareGpuPair,
   ]);
@@ -940,7 +951,7 @@ export default function ChartDisplay({
   const isFirstLoad = loading && graphs.length === 0;
   const isRefetching = refreshing && graphs.length > 0;
 
-  const effectiveGraphs = useMemo(() => {
+  const effectiveGraphs = useMemo<RenderableGraph[]>(() => {
     if (graphs.length > 0) return graphs;
     const hasOverlay =
       (overlayDataByChartType.e2e?.tableData?.length ?? 0) > 0 ||
@@ -1294,9 +1305,19 @@ export default function ChartDisplay({
                 isGpuComparison ? 'none' : powerCompare,
                 (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
               );
+            // A modeled own metric already names these points, with the reason, in the note above.
+            const utilizationHidden =
+              unplottedPower?.missing === 'points'
+                ? 0
+                : (graph.utilizationHidden ?? 0) + (footerOverlay?.utilizationHidden ?? 0);
             const footerNotices =
-              (residentSequenceLengths && !minimalChrome && !powerXSurface) || unplottedPower ? (
+              (residentSequenceLengths && !minimalChrome && !powerXSurface) ||
+              unplottedPower ||
+              utilizationHidden > 0 ? (
                 <>
+                  {utilizationHidden > 0 && (
+                    <UtilizationHiddenNote points={utilizationHidden} pct={utilization} />
+                  )}
                   {unplottedPower && (
                     <UnplottedPowerNote
                       summary={unplottedPower}
@@ -1886,6 +1907,7 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
+                              utilization={{ value: utilization, onChange: setUtilization }}
                               slots={slots}
                               breakdown={{
                                 view: powerXBreakdownView,

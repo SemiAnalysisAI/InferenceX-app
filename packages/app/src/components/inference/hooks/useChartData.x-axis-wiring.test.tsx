@@ -106,11 +106,13 @@ function Probe({
   energy = false,
   statistic = 'median',
   metric = energy ? 'y_measuredPrefillJPerInputToken' : 'y_inputTputPerGpu',
+  utilization,
 }: {
   mode?: XAxisMode;
   statistic?: 'mean' | 'median';
   energy?: boolean;
   metric?: string;
+  utilization?: number;
 }) {
   result = useChartData(
     energy ? Model.DeepSeek_V4_Pro : Model.DeepSeek_R1,
@@ -142,6 +144,12 @@ function Probe({
     undefined,
     undefined,
     statistic,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    utilization,
   );
   return null;
 }
@@ -345,5 +353,42 @@ describe('useChartData x-axis scale wiring', () => {
         path,
       ).toBe('log');
     }
+  });
+});
+
+const measured = (conc: number, idle: boolean): BenchmarkRow => {
+  const base = row(conc, 0.5);
+  return {
+    ...base,
+    metrics: {
+      ...base.metrics,
+      output_tput_per_gpu: 300,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 600,
+      avg_total_gpu_power_w: 4800,
+      joules_per_output_token: 2,
+      ...(idle
+        ? { idle_power_valid: 1, idle_avg_power_w: 150, idle_avg_total_gpu_power_w: 1200 }
+        : {}),
+    },
+  };
+};
+const graphAt = (utilization?: number) => {
+  act(() => root.render(<Probe metric="y_measuredJPerOutputToken" utilization={utilization} />));
+  return result!.graphs.find((g) => g.chartDefinition.chartType === 'interactivity')!;
+};
+
+describe('useChartData utilization', () => {
+  it('scales energy by the idle window and counts the points it hides', () => {
+    mocks.rows = [measured(8, true), measured(16, false)];
+    const asMeasured = graphAt();
+    expect(asMeasured.data.map((point) => point.y)).toEqual([2, 2]);
+    expect(asMeasured.utilizationHidden).toBeUndefined();
+
+    const half = graphAt(50);
+    // 2 J × [1 + (50 / 50) × 150 W / 600 W]
+    expect(half.data.map((point) => [point.conc, point.y])).toEqual([[8, 2.5]]);
+    expect(half.utilizationHidden).toBe(1);
   });
 });

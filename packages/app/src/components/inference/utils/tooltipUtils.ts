@@ -430,13 +430,30 @@ const modeledSystemPowerHTML = (
 };
 
 const IDLE_POWER_STRINGS = {
-  en: { label: 'Idle before the first request' },
-  zh: { label: '首个请求前的空闲功耗' },
+  en: {
+    label: 'Idle before the first request',
+    utilization: (pct: number) => `Energy at ${pct}% utilization`,
+  },
+  zh: {
+    label: '首个请求前的空闲功耗',
+    utilization: (pct: number) => `服务时长占比 ${pct}% 时的能耗`,
+  },
 } as const;
 
 // `.tooltip-line` is a two-column grid, so a value of several readings needs one wrapper or each
 // reading takes a row of its own and the text between them lands in the label column.
 const stackedValue = (parts: string[]): string => `<span>${parts.join('<br/>')}</span>`;
+
+/** The factors a utilization below 100% multiplied this point's energy by, per boundary. */
+const utilizationFactors = (d: InferenceData, locale: Locale): string[] => {
+  const { gpu, it } = d.utilization?.multipliers ?? { gpu: null, it: null };
+  return [
+    gpu === null ? '' : `×${gpu.toFixed(3)}${powerBasisPillHtml('gpu', locale)}`,
+    it === null
+      ? ''
+      : `×${it.toFixed(3)}${powerBasisPillHtml('it', locale)}${powerBasisPillHtml('facility', locale)}`,
+  ].filter(Boolean);
+};
 
 /** Idle W per GPU from the window before the first request: measured GPU, modeled IT and facility. */
 const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Locale): string => {
@@ -457,7 +474,13 @@ const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Lo
         ]
       : []),
   ];
-  return `<div data-testid="tooltip-idle-power">${tooltipLine(IDLE_POWER_STRINGS[locale].label, stackedValue(readings))}</div>`;
+  const t = IDLE_POWER_STRINGS[locale];
+  const factors = utilizationFactors(d, locale);
+  return `<div data-testid="tooltip-idle-power">${tooltipLine(t.label, stackedValue(readings))}${
+    d.utilization && factors.length > 0
+      ? tooltipLine(t.utilization(d.utilization.pct), stackedValue(factors))
+      : ''
+  }</div>`;
 };
 
 const WORKER_POWER_STRINGS = {

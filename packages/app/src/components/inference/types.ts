@@ -325,11 +325,14 @@ export interface RenderableGraph {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
+  /** Points the selected energy metric drops below 100% utilization for want of an idle window. */
+  utilizationHidden?: number;
 }
 export interface OverlayData {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
+  utilizationHidden?: number;
   hardwareConfig: HardwareConfig;
   label: string;
   runUrl?: string;
@@ -456,6 +459,8 @@ export interface InferenceDisplayContextType {
   tokenBasis: TokenBasis;
   /** How owning TCO prices host memory; `by-use` applies only to AgentX. */
   memoryBasis: MemoryBasis;
+  /** Percent of wall time serving at the measured load (`i_putil`); 100 leaves energy as measured. */
+  utilization: number;
   selectedXAxisMetric: string | null;
   selectedE2eXAxisMetric: string | null;
   selectedXAxisMode: XAxisMode;
@@ -512,6 +517,7 @@ export interface InferenceActionsContextType {
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
   setMemoryBasis: (basis: MemoryBasis) => void;
+  setUtilization: (utilization: number) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;
   setScaleType: (type: 'auto' | 'linear' | 'log') => void;

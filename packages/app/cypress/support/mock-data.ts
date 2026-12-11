@@ -222,6 +222,8 @@ export function createMockInferenceContextValues(
     setTokenBasis: namedStub('setTokenBasis'),
     memoryBasis: 'provisioned',
     setMemoryBasis: namedStub('setMemoryBasis'),
+    utilization: 100,
+    setUtilization: namedStub('setUtilization'),
     selectedXAxisMetric: null,
     setSelectedXAxisMetric: namedStub('setSelectedXAxisMetric'),
     selectedE2eXAxisMetric: null,

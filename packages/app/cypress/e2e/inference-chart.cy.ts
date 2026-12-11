@@ -676,6 +676,96 @@ it('says when chosen GPU configs report no measured power, and plots them on oth
   cy.scatterPoints(CHART_DISPLAY).should('have.length.at.least', 1);
 });
 
+const showAllPoints = () =>
+  cy.get('#scatter-hide-non-optimal').then(($toggle) => {
+    if ($toggle.attr('data-state') === 'checked') cy.wrap($toggle).click();
+  });
+const typeUtilization = (value: string) =>
+  cy.get('[data-testid="utilization-value"]').clear().type(`${value}{enter}`);
+// Phones fold Chart Config under a toggle whose label counts the changed controls.
+const SECONDARY_CONTROLS_TOGGLE = '[data-testid="inference-secondary-controls"] > button';
+const changedCount = (label: string) => Number(/\d+/u.exec(label)?.[0] ?? 0);
+
+describe('PowerX utilization', () => {
+  // Two of four configs carry an idle window at a quarter of their serving watts.
+  const idleRows = measuredRows(null).map((row, index) => ({
+    ...row,
+    metrics: {
+      ...row.metrics,
+      avg_total_gpu_power_w: row.metrics.avg_power_w * 8,
+      ...(index < 2
+        ? {
+            idle_power_valid: 1,
+            idle_avg_power_w: row.metrics.avg_power_w / 4,
+            idle_avg_total_gpu_power_w: row.metrics.avg_power_w * 2,
+          }
+        : {}),
+    },
+  }));
+  const query =
+    'g_model=DeepSeek-V4-Pro&i_seq=1k%2F1k&i_prec=fp4&i_metric=y_measuredJPerOutputToken';
+
+  for (const [locale, width] of [
+    ['en', 1440],
+    ['zh', 390],
+  ] as const) {
+    it(`scales energy per token and names the points without an idle window at ${locale} ${width}px`, () => {
+      interceptMeasuredComparison(idleRows, []);
+      cy.viewport(width, 900);
+      cy.visit(`${locale === 'zh' ? '/zh' : ''}/pwx?${query}&i_putil=50`, {
+        onBeforeLoad: unlockAgenticGate,
+      });
+      if (width < 768) {
+        cy.get(SECONDARY_CONTROLS_TOGGLE)
+          .click()
+          .invoke('text')
+          .then(changedCount)
+          .as('changedAt50');
+      }
+      showAllPoints();
+      cy.get('[data-testid="utilization-value"]').should('have.value', '50');
+      // 2 and 3 J × [1 + (50 / 50) × 1/4]; the configs without a window are named, not drawn.
+      assertMeasuredValues('scatter', [2.5, 3.75]);
+      cy.get('[data-testid="utilization-hidden-note"]').should(
+        'have.text',
+        locale === 'en'
+          ? 'Not drawn at 50% utilization: 2 points have no valid idle window.'
+          : '服务时长占比为 50% 时未绘制 2 个点：这些点缺少有效的空闲窗口。',
+      );
+      expectNoPageOverflow();
+
+      typeUtilization('5');
+      cy.get('[data-testid="utilization-value"]').should('have.value', '10');
+      cy.location('search').should('contain', 'i_putil=10');
+      assertMeasuredValues('scatter', [6.5, 9.75]);
+
+      typeUtilization('100');
+      cy.location('search').should('not.contain', 'i_putil');
+      assertMeasuredValues('scatter', [2, 3, 4, 5]);
+      cy.get('[data-testid="utilization-hidden-note"]').should('not.exist');
+      if (width < 768) {
+        cy.get('@changedAt50').then((changedAt50) => {
+          cy.get(SECONDARY_CONTROLS_TOGGLE).should(($toggle) => {
+            expect(changedCount($toggle.text())).to.equal(Number(changedAt50) - 1);
+          });
+        });
+      }
+    });
+  }
+
+  it('shows no Utilization input off PowerX', () => {
+    // Energy metrics open PowerX, so Inference Performance keeps its default metric here.
+    interceptMeasuredComparison(idleRows, []);
+    cy.viewport(1440, 900);
+    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=1k%2F1k&i_prec=fp4&i_putil=50', {
+      onBeforeLoad: unlockAgenticGate,
+    });
+    cy.location('pathname').should('eq', '/infx/inference');
+    cy.scatterPoints(CHART_DISPLAY).should('have.length.at.least', 1);
+    cy.get('[data-testid="utilization-value"]').should('not.exist');
+  });
+});
+
 describe('VR publication data compatibility', () => {
   it('renders September TRTLLM data and cache metrics under /en', () => {
     interceptVrPublicationData();

@@ -306,6 +306,21 @@ describe('modeled system-power tooltip', () => {
     );
     expect(gpuOnly).toMatch(/Idle before the first request:\s*224 W\/GPU\s*GPU\s*$/mu);
     expect(detailsText(makeTooltipConfig())).not.toContain('Idle before the first request');
+
+    const utilization = { pct: 50, multipliers: { gpu: 1.241, it: 1.406 } };
+    const scaled = pt({
+      idle_avg_power_w: 224,
+      modeledSystemPower: { ...systemPower, idle },
+      utilization,
+    });
+    expect(detailsText(makeTooltipConfig({ data: scaled }))).toMatch(
+      /Energy at 50% utilization:\s*×1\.241\s*GPU\s*×1\.406\s*IT\s*Facility/u,
+    );
+    expect(idleGridCells(makeTooltipConfig({ data: scaled }))).toEqual([2, 2]);
+    expect(detailsText(makeTooltipConfig({ data: scaled, locale: 'zh' }))).toContain(
+      '服务时长占比 50% 时的能耗',
+    );
+    expect(detailsText(makeTooltipConfig({ data }))).not.toContain('utilization');
   });
 
   it('explains unsupported hardware on the measured baseline without substituting zero', () => {

@@ -15,6 +15,8 @@ import {
   useSetPowerXCompareTarget,
 } from '@/components/inference/ui/powerx-surface';
 import { powerVariantDash } from '@/components/inference/utils/power-compare';
+import { utilizationAppliesTo } from '@/components/inference/utils/utilization';
+import { UTILIZATION_STRINGS, UtilizationRange } from '@/components/inference/ui/UtilizationRange';
 import { Button } from '@/components/ui/button';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -552,6 +554,8 @@ interface PowerXChartConfigProps {
   onRoleChange: (role: PowerXRole) => void;
   /** True on the AgentX scenario, the only one whose points have active tokens. */
   agentic?: boolean;
+  /** The utilization energy per token is scaled to; its cell shows on energy metrics it changes. */
+  utilization?: { value: number; onChange: (next: number) => void };
   slots?: PowerXChartConfigSlots;
   /** Breakdown's own cells: the drill-down style and the PUEs its facility switch names. */
   breakdown?: {
@@ -575,6 +579,7 @@ export function PowerXChartConfig({
   roleSplit,
   onRoleChange,
   agentic = false,
+  utilization,
   slots,
   breakdown,
 }: PowerXChartConfigProps) {
@@ -735,6 +740,21 @@ export function PowerXChartConfig({
                   testId: 'powerx-compare-boundaries-provisioned',
                 },
               ]}
+            />
+          </Field>,
+        );
+      }
+      if (utilization && utilizationAppliesTo(effective.metric)) {
+        cells.push(
+          <Field
+            key="utilization"
+            label={UTILIZATION_STRINGS[locale].label}
+            tooltip={UTILIZATION_STRINGS[locale].help}
+            testId="powerx-utilization"
+          >
+            <UtilizationRange
+              utilization={utilization.value}
+              onUtilizationChange={utilization.onChange}
             />
           </Field>,
         );

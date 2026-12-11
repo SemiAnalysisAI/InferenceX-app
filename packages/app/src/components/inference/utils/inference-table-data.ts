@@ -30,7 +30,11 @@ export function inferenceTableYValue(point: InferenceData, yPath?: string): numb
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-export type AllInUnavailableReason = SystemPowerUnsupportedReason | 'energy' | 'model-unavailable';
+export type AllInUnavailableReason =
+  | SystemPowerUnsupportedReason
+  | 'energy'
+  | 'idle'
+  | 'model-unavailable';
 
 const ALL_IN_MEASURED_ENERGY_FIELDS: ReadonlySet<string> = new Set<PowerBasisFieldKey>([
   'itModeledJPerOutputToken',
@@ -45,6 +49,9 @@ export function allInMeasuredUnavailableReason(
 ): AllInUnavailableReason | null {
   if (Number.isFinite(point[metricKey as YAxisMetricKey]?.y)) return null;
   if (point.modeledSystemPower?.status === 'unsupported') return point.modeledSystemPower.reason;
+  // Below 100% utilization all-in energy needs the deployment's idle IT estimate.
+  if (point.utilization?.multipliers.it === null && ALL_IN_MEASURED_ENERGY_FIELDS.has(metricKey))
+    return 'idle';
   if (
     point.modeledSystemPower?.status === 'supported' &&
     ALL_IN_MEASURED_ENERGY_FIELDS.has(metricKey)
@@ -62,6 +69,7 @@ const REASONS: Record<AllInUnavailableReason, Record<Locale, string>> = {
   'role-power': { en: 'Role power incomplete', zh: 'Prefill 或 decode 功耗不完整' },
   'model-domain': { en: 'Outside model range', zh: '超出模型适用范围' },
   energy: { en: 'Measured energy unavailable', zh: '缺少实测能耗' },
+  idle: { en: 'No idle window for this utilization', zh: '此服务时长占比下缺少空闲窗口' },
   'model-unavailable': { en: 'All-in estimate unavailable', zh: '整体功耗估算不可用' },
 };
 

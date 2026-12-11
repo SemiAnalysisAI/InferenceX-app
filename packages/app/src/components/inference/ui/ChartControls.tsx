@@ -57,6 +57,10 @@ import {
   formatTokenPriceLabel,
   usesTokenSalePricing,
 } from '@/components/inference/token-revenue';
+import {
+  UTILIZATION_DEFAULT,
+  utilizationAppliesTo,
+} from '@/components/inference/utils/utilization';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { ModelArchitectureInfoLink } from './ModelArchitectureInfoLink';
@@ -246,6 +250,7 @@ export default function ChartControls({
     scaleType,
     powerCompare,
     powerRole,
+    utilization,
   } = useInferenceDisplay();
   const {
     setSelectedModel,
@@ -514,12 +519,14 @@ export default function ChartControls({
 
   const secondaryCount =
     // PowerX picks the metric through its tabs; its GPU role and the tab's Boundary,
-    // Energy per, Show as, Statistic and Provisioned bound controls count instead.
+    // Energy per, Show as, Statistic, Provisioned bound and Utilization controls count instead.
     (powerXSurface
       ? powerXChangedCount({
           metric: selectedYAxisMetric,
           compare: powerCompare,
-        }) + (powerRole === 'all' ? 0 : 1)
+        }) +
+        (powerRole === 'all' ? 0 : 1) +
+        (utilization !== UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric) ? 1 : 0)
       : selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC
         ? 0
         : 1) +
