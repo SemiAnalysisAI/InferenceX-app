@@ -171,11 +171,9 @@ SysIO rails, LPDDR5X, and socket regulation (see the `power_model` README), so i
 replaces the modeled Grace CPU and LPDDR5X. GPU board telemetry already includes the GPU
 module's own regulation. Each board (one Grace socket, two GPUs) also carries upstream's
 fixed `Other module power`, 39.3 W: NVML module power less both GPU meters and the socket
-meter, the median of the 12 current GB200/GB300 hosts that meter every GPU, checked on 13
-earlier ones (median 40.2 W). It applies with a measured or a modeled
-socket and adds about 21 W per GPU to IT power and about 23 W to Facility power: tray
-conversion and shelf loss respond, and tray and PSU fans rise slightly with that loss. Its
-heat counts as cold plate, so the board's air heat stays the modeled LPDDR5X, as upstream does.
+meter, the median of 12 published points (40.2 W on 13 held-out points). It applies with a
+measured or a modeled socket, sits downstream of the tray converter so conversion and shelf
+loss respond to it, and counts as cold-plate heat, as upstream does.
 
 Upstream takes one W/GPU and one W/socket for the whole rack. The measured trays
 are therefore folded into a rack of identical trays at their mean full-tray GPU
