@@ -93,7 +93,17 @@ export default function VideoResultsTable({
       {
         header: s.chip,
         // The pinned cell wraps anywhere, which would split "MI355X".
-        cell: (row) => <span className="whitespace-nowrap">{chip(row)}</span>,
+        cell: (row) => (
+          <>
+            <span className="whitespace-nowrap">{chip(row)}</span>
+            {/* The chart's preview box is not on screen here, so the row says it. */}
+            {row.point.cell.point.preview && (
+              <span className="block text-xs font-normal whitespace-nowrap text-muted-foreground">
+                {s.preview}
+              </span>
+            )}
+          </>
+        ),
         sortValue: chip,
         className: 'font-medium',
         importance: 'key',
