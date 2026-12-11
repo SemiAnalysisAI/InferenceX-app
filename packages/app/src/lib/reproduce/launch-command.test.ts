@@ -193,7 +193,7 @@ describe('buildLaunchCommand', () => {
     );
   });
 
-  it('masks endpoint hosts outside the step hosts, keeps public hosts, and drops repeated flags', () => {
+  it('masks node-like endpoint hosts outside the step hosts and keeps service and public hosts', () => {
     const command = buildLaunchCommand({
       files: [],
       launch_file: 'sweep.log',
@@ -213,15 +213,14 @@ describe('buildLaunchCommand', () => {
             role: 'decode',
             index: 0,
             hosts: ['gpu-7'],
-            env: 'ETCD_ENDPOINTS=http://watchtower-teal-cn01:2379 HF_ENDPOINT=https://huggingface.co',
-            command:
-              'python3 -m x --served-model-name m --mode decode --served-model-name m --mode decode',
+            env: 'ETCD_ENDPOINTS=http://watchtower-teal-cn01:2379 NATS_SERVER=nats://nats:4222 HF_ENDPOINT=https://huggingface.co',
+            command: 'python3 -m x --mode decode',
           },
         ],
       },
     } as never);
     expect(command.kind === 'recorded' && command.script).toBe(
-      '# decode worker 0 (on <node-0>)\nenv \\\n  ETCD_ENDPOINTS=http://<node-1>:2379 \\\n  HF_ENDPOINT=https://huggingface.co \\\n  python3 -m x --served-model-name m --mode decode',
+      '# decode worker 0 (on <node-0>)\nenv \\\n  ETCD_ENDPOINTS=http://<node-1>:2379 \\\n  NATS_SERVER=nats://nats:4222 \\\n  HF_ENDPOINT=https://huggingface.co \\\n  python3 -m x --mode decode',
     );
   });
 

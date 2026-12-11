@@ -147,6 +147,30 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).toContain('corrected from the stored 64');
   });
 
+  it('keeps a GPU count that context parallelism explains, and finds the sampler in JSON configs', () => {
+    expect(
+      build(null, {
+        ...point,
+        decode_tp: 8,
+        decode_ep: 8,
+        decode_pcp_size: 8,
+        physicalChips: 64,
+      } as unknown as InferenceData),
+    ).toContain('"physical_chips": 64');
+    const output = buildAgentDeployInstructions({
+      point: { ...point, spec_decoding: 'mtp' } as InferenceData,
+      payload: {
+        ...payload,
+        logs: {
+          config_files: [{ file: 'c.json', text: '{"rejection_sample_method": "synthetic"}' }],
+        },
+      } as unknown as ReproducePayload,
+      command: { kind: 'recorded', file: 's.log', script: 'x' },
+      origin: 'https://inferencex.semianalysis.com',
+    });
+    expect(output).toContain('change it to `standard`');
+  });
+
   it('omits a legacy disaggregated split that repeats the whole deployment per role', () => {
     const output = build(null, {
       ...point,

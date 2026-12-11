@@ -32,10 +32,11 @@ interface Nodes {
 }
 
 /**
- * Host part of a `scheme://host` endpoint (etcd, NATS, HTTP) that may not be a step host.
- * Only dotless names: cluster node names have none, public hosts such as huggingface.co do.
+ * Host part of a `scheme://host` endpoint (etcd, NATS, HTTP) that may not be a step host: a
+ * dotless name with a digit, as cluster nodes are named (`cn01`, `gpu-3`). Service names such as
+ * `etcd` or `nats` and public hosts such as huggingface.co stay as recorded.
  */
-const URL_HOST = /(?<=[a-z][\w+.-]*:\/\/)[A-Za-z][\w-]*(?=[:/\s"']|$)/gu;
+const URL_HOST = /(?<=[a-z][\w+.-]*:\/\/)[A-Za-z][\w-]*\d[\w-]*(?=[:/\s"']|$)/gu;
 const LOCAL_HOSTS = new Set(['localhost']);
 
 function nodeNumber(list: string[], value: string): number {
@@ -84,24 +85,10 @@ function stepHeading(step: LaunchStep, nodes: Nodes): string {
     : `# ${name} (one process across ${on.length} nodes: ${on.join(', ')})`;
 }
 
-/** Drop a `--flag value` (or bare `--flag`) that repeats an identical earlier one. */
-function dedupeFlags(command: string): string {
-  const seen = new Set<string>();
-  return command.replaceAll(/\s--[\w-]+(?:[= ](?!-)[^\s"'=]+)?(?=\s|$)/gu, (flag) => {
-    const key = flag.trim();
-    if (seen.has(key)) return '';
-    seen.add(key);
-    return flag;
-  });
-}
-
 function stepLines(step: LaunchStep, nodes: Nodes): string[] {
   // A frontend srtctl started without logging its command records an empty one.
   if (!step.command) return ["# (the log does not record this process's command)"];
-  const command = placeholderHosts(
-    dedupeFlags(step.command.replaceAll(RUNNER_PATH_FLAG, '')),
-    nodes,
-  );
+  const command = placeholderHosts(step.command.replaceAll(RUNNER_PATH_FLAG, ''), nodes);
   const assignments = (step.env ?? '')
     .split(ENV_ASSIGNMENT)
     .filter((assignment) => assignment && !RUN_ONLY_ENV.test(assignment))

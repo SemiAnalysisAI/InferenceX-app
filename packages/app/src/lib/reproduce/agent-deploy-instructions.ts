@@ -77,7 +77,15 @@ function deployConfig(point: InferenceData): DeployConfig {
         'This run did not record its prefill/decode split (the stored roles each repeat the whole deployment), so the per-role topology is omitted: take it from the recipe.',
       );
     }
-  } else if (topology.tp && topology.ep && topology.ep > 1 && config.physical_chips) {
+  } else if (
+    topology.tp &&
+    topology.ep &&
+    topology.ep > 1 &&
+    config.physical_chips &&
+    // Context and data parallelism add GPUs, so a product that includes them may be real.
+    (topology.pcp_size ?? 1) <= 1 &&
+    (topology.dp ?? 1) <= 1
+  ) {
     const pp = topology.pp ?? 1;
     // InferenceX counts a worker as tp × pp; expert parallelism and DP attention reuse those GPUs.
     const expected = topology.tp * pp;
@@ -152,7 +160,7 @@ export function buildAgentDeployInstructions({
   const script = recorded ? command.script : '';
   const launchText = [
     recorded ? command.script : engineArgs ? command.text : '',
-    ...(payload?.logs?.config_files ?? []).map((file) => JSON.stringify(file)),
+    ...(payload?.logs?.config_files ?? []).map((file) => file.text),
   ].join('\n');
   const specDecoding = Boolean(config.spec_decoding && config.spec_decoding !== 'none');
   const offload = Boolean(config.offload_mode && config.offload_mode !== 'off');
