@@ -1,3 +1,4 @@
+import type { Locale } from '@/lib/i18n/i18n';
 import type { QueryStatistic } from '@/lib/power/query-energy';
 import {
   changeMeasuredMetricConfig,
@@ -92,7 +93,17 @@ function energyMetric(per: EnergyPer, boundary: PowerXBoundary, from?: string): 
     : metric;
 }
 
-/** The Energy view's Statistic toggle on queries: the mean, or the request median or P90. */
+const MEAN_QUERY_TITLE = {
+  en: 'Measured Wh per Query (Mean)',
+  zh: '每次请求实测瓦时能耗（均值）',
+} as const satisfies Record<Locale, string>;
+
+/** PowerX names the per-query statistic in the GPU mean's title too; /infx keeps the shared title. */
+export function powerXChartTitle(metric: string, title: string, locale: Locale): string {
+  return metric === ENERGY_METRICS.query.gpu ? MEAN_QUERY_TITLE[locale] : title;
+}
+
+/** The Energy view's per-query statistic toggle: the mean, or the request median or P90. */
 export function selectPowerXQueryStatistic(
   next: QueryStatistic,
   current: PowerXSelection,

@@ -1039,7 +1039,7 @@ either `cachedShareMeasured` or `cachedShareAssumed` beside the value, and CSV a
 power omit the metric. The Horace He Metric toggle (uncached token basis) does not rescale it.
 Historical Trends does not offer it, and the `historical` view returns 400 for it: a trend value
 blends points whose cached share may be Measured or Assumed.
-Energy Per: Query adds a Statistic control (Mean | Median | P90) and keeps the Boundary control:
+Energy Per: Query adds a Per-Query Statistic control under Advanced (Mean by default | Median | P90) and keeps the Boundary control:
 GPU (`measuredWhPerSuccessfulQuery`, `measuredMedianWhPerSuccessfulQuery`,
 `measuredP90WhPerSuccessfulQuery`), IT (`itModeled…WhPerSuccessfulQuery`) and Facility
 (`utilityModeled…WhPerSuccessfulQuery`), each the GPU value × modeled W ÷ measured GPU W, as for

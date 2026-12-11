@@ -73,6 +73,7 @@ import { POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
 import type { PowerBreakdownView } from './PowerBreakdownPanel';
 import {
   POWERX_DEFAULT_METRIC,
+  powerXChartTitle,
   powerXShowsHeadroom,
   powerXViewFor,
   type PowerXSelection,
@@ -1424,6 +1425,11 @@ export default function ChartDisplay({
                   >
                     {!minimalChrome && renderChartButtons(graph, graphIndex)}
                     {(() => {
+                      const metricTitle = metricChartTitle(
+                        graph.chartDefinition,
+                        selectedYAxisMetric,
+                        locale,
+                      );
                       const chartHeading = (
                         <>
                           <div
@@ -1445,11 +1451,9 @@ export default function ChartDisplay({
                               {getScenarioLabel(graph.sequence as Scenario, locale)}{' '}
                               {powerXRoleTitle(
                                 surfaceMetricText(
-                                  metricChartTitle(
-                                    graph.chartDefinition,
-                                    selectedYAxisMetric,
-                                    locale,
-                                  ),
+                                  powerXSurface
+                                    ? powerXChartTitle(selectedYAxisMetric, metricTitle, locale)
+                                    : metricTitle,
                                   powerXSurface,
                                   locale,
                                 ),

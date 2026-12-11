@@ -54,27 +54,29 @@ export function joulesPerQuery(
 }
 
 /**
- * Per-request cached counts make the split Measured. The two fallbacks assume every
- * request had the point's engine cache share, or no cached prompt at all; on ATOM
- * runs, where both can be checked, they read the median 8% to 68% high.
+ * Short labels for how a point's window energy was split across its queries; the
+ * Per-Query Statistic help defines each one. Per-request cached counts make the split
+ * Measured. The two fallbacks assume every request had the point's engine cache share,
+ * or no cached prompt at all; on ATOM runs, where both can be checked, they read the
+ * median 8% to 68% high.
  */
 export const QUERY_WEIGHT_SOURCE_LABELS: Record<
   ActiveTokenWeightSource,
   { en: string; zh: string; assumed: boolean }
 > = {
   per_request: {
-    en: 'each request’s cached tokens (Measured)',
-    zh: '每个请求的缓存 token（实测）',
+    en: 'per-request cache (Measured)',
+    zh: '逐请求缓存（实测）',
     assumed: false,
   },
   uniform_share: {
-    en: 'the point’s cached share for every request (Assumed)',
-    zh: '每个请求均取该数据点的缓存占比（假设）',
+    en: 'point cache share (Assumed)',
+    zh: '数据点缓存占比（假设）',
     assumed: true,
   },
   total_tokens: {
-    en: 'all prompt tokens, cache ignored (Assumed)',
-    zh: '全部提示词 token，不计缓存（假设）',
+    en: 'all tokens (Assumed)',
+    zh: '全部 token（假设）',
     assumed: true,
   },
 };

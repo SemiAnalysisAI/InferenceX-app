@@ -131,7 +131,7 @@ describe('InferenceTable sorting logic', () => {
       );
     const html = table('y_measuredP90WhPerSuccessfulQuery');
     expect(html).toContain('Split by');
-    expect(html).toContain('the point’s cached share for every request (Assumed)');
+    expect(html).toContain('point cache share (Assumed)');
     expect(html).toContain('>40<');
     expect(table('y_measuredWhPerSuccessfulQuery')).not.toContain('Split by');
   });

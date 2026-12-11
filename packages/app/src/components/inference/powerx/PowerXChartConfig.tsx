@@ -126,8 +126,9 @@ const STRINGS = {
     statisticHelp:
       'The average draw over the serving window, or its time-weighted P75 or P90 across the fleet.',
     statistics: { average: 'Avg', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
+    queryStatistic: 'Per-Query Statistic',
     queryStatisticHelp:
-      'Mean is window energy ÷ completed queries. Median and P90 split the window’s measured GPU energy across queries by active tokens (uncached prompt + output), so they are Inference; the hover card says whether cached tokens were counted per query (Measured) or assumed. Points without a split are left out.',
+      'Mean is window energy ÷ completed queries. Median and P90 split the window’s measured GPU energy across queries by active tokens (uncached prompt + output), so they are Inference. Split by: per-request cache (Measured) uses each request’s cached tokens; point cache share (Assumed) gives every request the point’s cached share; all tokens (Assumed) ignores the cache. Points without a split are left out.',
     queryStatistics: { average: 'Mean', median: 'Median', p90: 'P90' } satisfies Record<
       QueryStatistic,
       string
@@ -223,8 +224,9 @@ const STRINGS = {
     statistic: '统计量',
     statisticHelp: '服务窗口内的平均功耗，或整个集群按时间加权的 P75 / P90。',
     statistics: { average: '平均', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
+    queryStatistic: '单次请求能耗统计',
     queryStatisticHelp:
-      '均值为窗口能耗 ÷ 完成的查询数。中位数与 P90 按活跃 token（未命中缓存的提示词 + 输出）把窗口内的 GPU 实测能耗分摊到每次查询，属于推算；悬停卡片会注明缓存 token 是逐查询统计（实测）还是假设。没有分摊结果的数据点不显示。',
+      '均值为窗口能耗 ÷ 完成的查询数。中位数与 P90 按活跃 token（未命中缓存的提示词 + 输出）把窗口内的 GPU 实测能耗分摊到每次查询，属于推算。分摊依据：逐请求缓存（实测）用每个请求的缓存 token；数据点缓存占比（假设）让每个请求都取该数据点的缓存占比；全部 token（假设）不计缓存。没有分摊结果的数据点不显示。',
     queryStatistics: { average: '均值', median: '中位数', p90: 'P90' } satisfies Record<
       QueryStatistic,
       string
@@ -604,8 +606,10 @@ export function PowerXChartConfig({
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
   const role: PowerXRole = roleSplit ? pickedRole : 'all';
-  // A link that arrives with a role opens Advanced on it.
-  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all');
+  // A link that arrives with a role or a per-query median or P90 opens Advanced on it.
+  const [advancedOpen, setAdvancedOpen] = useState(
+    pickedRole !== 'all' || queryStatisticOf(selection.metric) !== 'average',
+  );
   const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
@@ -656,6 +660,7 @@ export function PowerXChartConfig({
   );
 
   const cells: ReactNode[] = [];
+  const advancedCells: ReactNode[] = [];
   if (view === 'energy' || view === 'power') {
     const pinned = powerXPinnedControls(view, role);
     const effective = resolvePowerXRole(selection, role);
@@ -734,12 +739,12 @@ export function PowerXChartConfig({
       );
       if (energyPer === 'query') {
         const queryStatistic = queryStatisticOf(effective.metric);
-        cells.push(
-          <Field key="query-statistic" label={t.statistic} tooltip={t.queryStatisticHelp}>
+        advancedCells.push(
+          <Field key="query-statistic" label={t.queryStatistic} tooltip={t.queryStatisticHelp}>
             <SegmentedToggle<QueryStatistic>
               {...toggle}
               value={queryStatistic}
-              ariaLabel={t.statistic}
+              ariaLabel={t.queryStatistic}
               testId="powerx-query-statistic"
               onValueChange={(next) => {
                 if (next === queryStatistic) return;
@@ -931,7 +936,11 @@ export function PowerXChartConfig({
             ))}
         </div>
         {advancedOpen && (
-          <div id={advancedId} className="ml-1 min-w-0 border-l border-border/50 pl-3">
+          <div
+            id={advancedId}
+            className="ml-1 flex min-w-0 flex-col gap-3 border-l border-border/50 pl-3 sm:flex-row sm:flex-wrap sm:items-start"
+          >
+            {advancedCells}
             {roleCell}
           </div>
         )}

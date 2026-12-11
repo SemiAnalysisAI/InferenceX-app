@@ -171,7 +171,7 @@ describe('PowerXChartConfig', () => {
     );
   });
 
-  it('switches the per-query statistic on the same boundary and counts points it leaves out', () => {
+  it('opens Advanced on a per-query median link, switches the statistic on the same boundary and counts points it leaves out', () => {
     const onSelectionChange = vi.fn();
     const view = render(
       <TooltipProvider>

@@ -172,9 +172,9 @@ describe('generateHoverTooltipContent', () => {
       query_energy: { medianJ: 1800, p90J: 7200, requestCount: 40, weightSource: 'uniform_share' },
       measuredP90WhPerSuccessfulQuery: { y: 2, roof: false },
     });
-    const note = 'split by the point’s cached share for every request (Assumed) · 40 queries';
+    const note = 'split by point cache share (Assumed) · 40 queries';
     const axis: Partial<TooltipConfig> = {
-      yLabel: 'P90 Wh per Successful Query (Inference, Wh/query)',
+      yLabel: 'P90 Wh per Query (Inference, Wh/query)',
       selectedYAxisMetric: 'y_measuredP90WhPerSuccessfulQuery',
     };
     expect(hover(config(data, axis)).text).toContain(note);

@@ -102,9 +102,13 @@ stored value.
 
 ## Median and P90 per query
 
-Energy Per: Query keeps the mean Wh per successful query and adds a Statistic control, Mean |
-Median | P90 (`selectPowerXQueryStatistic` in `powerx-views.ts`), at the GPU, IT and Facility
-boundaries.
+Energy Per: Query keeps the mean Wh per successful query and adds a Per-Query Statistic control
+under Advanced, Mean | Median | P90 (`selectPowerXQueryStatistic` in `powerx-views.ts`), at the
+GPU, IT and Facility boundaries. Mean stays the default because every powered point has it, while
+a median or P90 exists only on rows ingested with the split; a link carrying a median or P90 opens
+Advanced. The chart title names the statistic (`Measured Wh per Query (P90)`; on PowerX the GPU
+mean reads `Measured Wh per Query (Mean)` through `powerXChartTitle`), and how the split works is
+the control's (i) help.
 
 - The producer splits a point's window GPU energy across its completed requests by each one's
   active tokens (uncached prompt plus output) and stores the median, P90, request count and
@@ -174,12 +178,12 @@ link still opens that view for locked visitors.
   boundaries and only All tokens and Output the rated ones, `ENERGY_METRICS` in `powerx-views.ts`;
   Active tokens, GPU measured only and enabled on the AgentX scenario only, divide by uncached
   prompt plus output tokens, see [J per active token](#j-per-active-token); Query adds a
-  Statistic control, Mean | Median | P90, see [Median and P90 per query](#median-and-p90-per-query));
+  Per-Query Statistic control under Advanced, see [Median and P90 per query](#median-and-p90-per-query));
   Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
   Concurrency, Highlight and Time Axis controls stay in the chart card), then the GPU Role on every view under an **Advanced**
   disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a
-  role), with its lock, "Set by …" and "Why?" when a role pins a control (they move to the
+  role or a per-query median or P90), with its lock, "Set by …" and "Why?" when a role pins a control (they move to the
   Advanced header while it is closed), then the **Run context** (`WorkflowInfoDisplay`) and
   **Compare history** fieldsets. On phones the title row holds "PowerX" and an icon-only Share
   at its right edge, with the "How we measure power" card under the description, and

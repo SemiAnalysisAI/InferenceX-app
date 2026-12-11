@@ -190,8 +190,8 @@ describe('inferenceChartToCsv', () => {
     const { headers, rows } = csv('measuredP90WhPerSuccessfulQuery.y');
     const column = (header: string) => rows.map((row) => row[headers.indexOf(header)]);
     expect(column('Per-Query Split')).toEqual([
-      'each request’s cached tokens (Measured)',
-      'all prompt tokens, cache ignored (Assumed)',
+      'per-request cache (Measured)',
+      'all tokens (Assumed)',
     ]);
     expect(column('Per-Query Requests')).toEqual([12, 40]);
     // The mean does not depend on the split, so its export keeps its columns.

@@ -107,7 +107,7 @@ export function cachedShareLabel(point: InferenceData, locale: Locale): string {
   return locale === 'zh' ? `${share}（${source}）` : `${share} (${source})`;
 }
 
-/** The request split behind a median or P90 per query, in the cards' words: `all prompt tokens, cache ignored (Assumed)`. */
+/** The request split behind a median or P90 per query, in the cards' words: `all tokens (Assumed)`. */
 export function querySplitLabel(point: InferenceData, locale: Locale): string {
   const split = point.query_energy;
   return split ? QUERY_WEIGHT_SOURCE_LABELS[split.weightSource][locale] : '';

@@ -247,7 +247,7 @@ export default function InferenceTable({
               header: headers.querySplit,
               cell: (row: InferenceData) => querySplitLabel(row, locale),
               sortValue: (row: InferenceData) => querySplitLabel(row, locale),
-              className: 'w-28 min-w-28 sm:w-auto sm:min-w-48',
+              className: 'whitespace-nowrap',
               importance: 'key' as const,
             },
             {
