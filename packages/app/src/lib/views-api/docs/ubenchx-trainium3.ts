@@ -1,13 +1,15 @@
 import { TRAINIUM3_TEST_SLUGS, type Trainium3TestSlug } from '@/components/ubenchx/trainium3/tests';
 
-/** Chart ids named in the notes. Constants keep an id such as `full-chip` out of Chinese prose. */
-const HBM_CHARTS = { one: 'one-neuroncore', whole: 'full-chip' } as const;
+/** Identifiers that contain the word chip, kept out of Chinese prose as constants. */
+const ID = {
+  fullChip: 'full-chip',
+} as const;
 
 /** What `hardware=trainium3&test=<slug>` returns, one entry per Trainium3 microbenchmark. */
 const TEST_NOTES: Record<Trainium3TestSlug, readonly [en: string, zh: string]> = {
   'hbm-bandwidth': [
-    `hbm-bandwidth has charts ${HBM_CHARTS.one} and ${HBM_CHARTS.whole}: DMA load (HBM to SBUF) and store (SBUF to HBM) bandwidth_gbps by transfer_bytes (64 KiB to 4 MiB per copy) for the descriptor modes static, hwdge and swdge, each byte counted once over the burst window of the on-device profiler trace. reference_share_pct divides by the chart reference (4,900 GB/s for all eight NeuronCores, or one eighth of it for one). ${HBM_CHARTS.one} rows add the range over executions, burst_us, dma_engines and whole_kernel_gbps; ${HBM_CHARTS.whole} rows add core_0_gbps to core_7_gbps, alone_gbps and change_from_alone_pct. captured_fraction below 1 marks a partial capture.`,
-    `hbm-bandwidth 包含 ${HBM_CHARTS.one} 和 ${HBM_CHARTS.whole} 两张图表：按 transfer_bytes（每次拷贝 64 KiB 至 4 MiB）给出 static、hwdge、swdge 三种描述符模式下 DMA load（HBM 到 SBUF）与 store（SBUF 到 HBM）的 bandwidth_gbps，按设备端 profiler trace 的突发传输窗口计时，每个字节只计一次。reference_share_pct 以图表参考值为分母（八个 NeuronCore 合计 4,900 GB/s，单个 NeuronCore 为其八分之一）。${HBM_CHARTS.one} 的行另含各次执行的范围、burst_us、dma_engines 和 whole_kernel_gbps；${HBM_CHARTS.whole} 的行另含 core_0_gbps 至 core_7_gbps、alone_gbps 和 change_from_alone_pct。captured_fraction 小于 1 表示采集不完整。`,
+    `hbm-bandwidth has charts one-neuroncore and full-chip: DMA load (HBM to SBUF) and store (SBUF to HBM) bandwidth_gbps by transfer_bytes (64 KiB to 4 MiB per copy) for the descriptor modes static, hwdge and swdge, each byte counted once over the burst window of the on-device profiler trace. reference_share_pct divides by the chart reference (4,900 GB/s for all eight NeuronCores, or one eighth of it for one). one-neuroncore rows add the range over executions, burst_us, dma_engines and whole_kernel_gbps; full-chip rows add core_0_gbps to core_7_gbps, alone_gbps and change_from_alone_pct. captured_fraction below 1 marks a partial capture.`,
+    `hbm-bandwidth 包含 one-neuroncore 和 ${ID.fullChip} 两张图表：按 transfer_bytes（每次拷贝 64 KiB 至 4 MiB）给出 static、hwdge、swdge 三种描述符模式下 DMA load（HBM 到 SBUF）与 store（SBUF 到 HBM）的 bandwidth_gbps，按设备端 profiler trace 的突发传输窗口计时，每个字节只计一次。reference_share_pct 以图表参考值为分母（八个 NeuronCore 合计 4,900 GB/s，单个 NeuronCore 为其八分之一）。one-neuroncore 的行另含各次执行的范围、burst_us、dma_engines 和 whole_kernel_gbps；${ID.fullChip} 的行另含 core_0_gbps 至 core_7_gbps、alone_gbps 和 change_from_alone_pct。captured_fraction 小于 1 表示采集不完整。`,
   ],
 };
 
