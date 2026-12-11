@@ -88,7 +88,8 @@ describe('VideoGenX results routes', () => {
     cy.get('[data-testid="results-overlay-dismiss"]').should('be.visible');
     hardwarePoints('h200').should('exist');
     cy.get('[data-testid="video-results-chart"] .dot-group[data-hardware="h200"]').should('exist');
-    cy.get('label[for="checkbox-h200"]').click();
+    // A row click isolates a GPU, as on the inference legend; its remove button hides only it.
+    cy.get('label[for="checkbox-h200"] [role="button"]').click({ force: true });
     hardwarePoints('h200').should('not.exist');
     cy.get('[data-testid="video-results-chart"] .dot-group[data-hardware="h200"]').should(
       'not.exist',

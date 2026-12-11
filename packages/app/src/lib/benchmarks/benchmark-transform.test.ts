@@ -988,6 +988,93 @@ describe('rowToAggDataEntry — agentic measured power', () => {
   });
 });
 
+describe('rowToAggDataEntry — J per active token', () => {
+  // Row 449273 (H200 vLLM AgentX, conc 1) as the public API returns it.
+  const measured = {
+    ...makeRow().metrics,
+    power_valid: 1,
+    power_metric_schema_version: 2,
+    joules_per_total_token: 0.054569,
+    joules_per_output_token: 8.934663,
+    joules_per_input_token: 0.054905,
+    server_gpu_cache_hit_rate: 0.9836272741337752,
+    server_cpu_cache_hit_rate: 0,
+    theoretical_cache_hit_rate: 0.98442,
+    total_prompt_tokens: 104307738,
+    total_requests_completed: 323,
+    mean_input_tokens: 322934.17337,
+  };
+  const activeRow = (metrics: Record<string, number> = {}, row: Partial<BenchmarkRow> = {}) =>
+    makeRow({
+      benchmark_type: 'agentic_traces',
+      framework: 'vllm',
+      isl: null,
+      osl: null,
+      metrics: { ...measured, ...metrics },
+      ...row,
+    });
+  // E ÷ (input × (1 − s) + output), from the token counts E ÷ J per input and E ÷ J per output.
+  const fromCounts = (s: number) =>
+    1 / ((1 - s) / measured.joules_per_input_token + 1 / measured.joules_per_output_token);
+
+  it('divides window energy by uncached prompt plus output, with the engine share Measured', () => {
+    const entry = rowToAggDataEntry(activeRow());
+    const energy = entry.active_token_energy!;
+    expect(energy.cachedShareSource).toBe('measured');
+    expect(energy.cachedShare).toBe(measured.server_gpu_cache_hit_rate);
+    expect(energy.joulesPerToken / fromCounts(energy.cachedShare)).toBeCloseTo(1, 3);
+    expect(entry.joules_per_total_token).toBe(0.054569);
+
+    const point = transformBenchmarkRows([activeRow()]).chartData[0][0];
+    expect(point.measuredJPerActiveToken?.y).toBe(energy.joulesPerToken);
+    expect(point.measuredJPerTotalToken?.y).toBe(0.054569);
+  });
+
+  it('falls back to the theoretical rate, Assumed, when the engine counters cannot be trusted', () => {
+    // A duplicated scrape doubles the engine prompt counter (row 447344).
+    const doubled = rowToAggDataEntry(activeRow({ total_prompt_tokens: 2 * 104307738 }));
+    // An engine share above what the trace can reuse, by 0.3 points as on row 440922.
+    const above = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0.98742 }));
+    // An engine without a hit counter stores 0 (rows 448584-448596).
+    const zero = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0 }));
+    for (const entry of [doubled, above, zero]) {
+      expect(entry.active_token_energy).toMatchObject({
+        cachedShare: 0.98442,
+        cachedShareSource: 'assumed',
+      });
+      expect(entry.active_token_energy!.joulesPerToken / fromCounts(0.98442)).toBeCloseTo(1, 3);
+    }
+  });
+
+  it('labels a disaggregated row Assumed, as its rate counts decode KV transfers', () => {
+    // Row 449273 passes the counter and rate gates, but on a disaggregated deployment decode
+    // workers count the KV prefill sends them as hits.
+    const disagg = activeRow({}, { framework: 'dynamo-vllm', disagg: true });
+    expect(rowToAggDataEntry(disagg).active_token_energy).toMatchObject({
+      cachedShare: 0.98442,
+      cachedShareSource: 'assumed',
+    });
+  });
+
+  it('adds the CPU tier with offload on', () => {
+    const offload = { server_gpu_cache_hit_rate: 0.6, server_cpu_cache_hit_rate: 0.3 };
+    const entry = rowToAggDataEntry(activeRow(offload, { offload_mode: 'on' }));
+    expect(entry.active_token_energy?.cachedShare).toBeCloseTo(0.9, 12);
+  });
+
+  it('omits the metric for fixed-sequence rows, invalid power and no theoretical rate', () => {
+    const { theoretical_cache_hit_rate: _rate, ...withoutRate } = measured;
+    for (const row of [
+      activeRow({}, { benchmark_type: 'single_turn', isl: 8192, osl: 1024 }),
+      activeRow({ power_valid: 0 }),
+      makeRow({ benchmark_type: 'agentic_traces', framework: 'vllm', metrics: withoutRate }),
+    ]) {
+      expect(rowToAggDataEntry(row).active_token_energy).toBeUndefined();
+      expect(transformBenchmarkRows([row]).chartData[0][0].measuredJPerActiveToken).toBeUndefined();
+    }
+  });
+});
+
 function chipBasisPoint(
   row: BenchmarkRow,
   tokenBasis?: 'total' | 'uncached',

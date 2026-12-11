@@ -120,6 +120,9 @@ describe('deployment', () => {
       { point: cached, overlay: true },
     ]);
     expect(clips.map((p) => p.id)).toEqual(['f']);
+    // A preview result publishes no clips, so the stage never opens on it.
+    const vendor = { ...base, id: 'g', preview: true as const };
+    expect(resultsClipPoints([{ point: vendor, overlay: false }])).toEqual([]);
   });
   it('pairs a lossy cell only with its own run’s lossless cell on the same workload, engine, precision and layout', () => {
     const lossy = { ...base, id: 'lossy', results: results(['cuda-graph', 'first-block-cache']) };

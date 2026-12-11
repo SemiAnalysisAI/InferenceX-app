@@ -173,6 +173,13 @@ const chartViewSkeleton = () => <Skeleton className="h-[600px] w-full" />;
 /** The table's rows: all-in metrics keep the points the chart cannot draw. */
 const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
   source.tableData ?? [...source.data, ...(source.clippedData ?? []).map((entry) => entry.point)];
+const ReproduceLinkHost = dynamic(
+  () =>
+    import('@/components/inference/reproduce/ReproduceLinkHost').then(
+      (module) => module.ReproduceLinkHost,
+    ),
+  { ssr: false },
+);
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
   loading: chartViewSkeleton,
 });
@@ -601,8 +608,18 @@ export default function ChartDisplay({
     activeOverlayHwTypes,
     localOfficialOverride,
   } = useUnofficialRun();
-  const { tcoBasis, chipBasis, selectedDrafter } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, selectedDrafter, scenarioResolved } = useGlobalFilterSelection();
   const { setChipBasis } = useGlobalFilterActions();
+  // Active tokens exist on AgentX only, so a fixed-sequence view falls back to all tokens.
+  useEffect(() => {
+    if (
+      scenarioResolved &&
+      selectedScenario !== Scenario.AgenticTraces &&
+      storedYAxisMetric === 'y_measuredJPerActiveToken'
+    ) {
+      setSelectedYAxisMetric('y_measuredJPerTotalToken');
+    }
+  }, [scenarioResolved, selectedScenario, storedYAxisMetric, setSelectedYAxisMetric]);
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
     [chipBasis, setChipBasis],
@@ -1825,6 +1842,8 @@ export default function ChartDisplay({
   useCenterOnEnter(chartRootRef, '[data-testid="chart-figure"]', {
     enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
     ready: !isFirstLoad && !isDerivedXAxisLoading && renderableGraphs.length > 0,
+    // Half the gap-4 between the controls card and the chart.
+    topPadding: 8,
   });
 
   return (
@@ -1883,6 +1902,7 @@ export default function ChartDisplay({
                               role={storedPowerRole}
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
+                              agentic={selectedScenario === Scenario.AgenticTraces}
                               slots={slots}
                               breakdown={{
                                 view: powerXBreakdownView,
@@ -1941,6 +1961,7 @@ export default function ChartDisplay({
         </section>
       )}
       {!minimalChrome && <ActiveQuickFilters />}
+      {!embedded && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
         data-stale={isRefetching || undefined}

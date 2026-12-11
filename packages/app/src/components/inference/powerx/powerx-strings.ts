@@ -38,6 +38,7 @@ export const POWERX_VOCAB = {
     energyPer: 'Energy Per',
     pers: {
       total: 'All tokens',
+      active: 'Active tokens',
       output: 'Output',
       input: 'Input',
       query: 'Query',
@@ -75,6 +76,7 @@ export const POWERX_VOCAB = {
     energyPer: '能耗计量',
     pers: {
       total: '全部 Token',
+      active: '未缓存 Token',
       output: '输出',
       input: '输入',
       query: '每次查询',

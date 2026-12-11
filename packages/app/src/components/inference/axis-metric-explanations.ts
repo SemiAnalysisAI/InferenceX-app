@@ -372,6 +372,23 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   measuredJPerOutputToken: measuredJoulesPerToken('output'),
   measuredJPerInputToken: measuredJoulesPerToken('input'),
   measuredJPerTotalToken: measuredJoulesPerToken('total'),
+  measuredJPerActiveToken: {
+    description: {
+      en:
+        'Measured accelerator energy per active token of an AgentX point: the same run energy ' +
+        'as J per token, divided by the uncached prompt tokens plus the output tokens. The ' +
+        'cached share is the engine hit rate where its counters check out (Measured), otherwise ' +
+        `the trace's theoretical hit rate (Assumed); each point says which.${MEASURED_TIER_NOTE_EN}`,
+      zh:
+        'AgentX 数据点每个未缓存 token 的加速器实测能耗：与每 token 能耗使用同一段运行能耗，' +
+        '但分母只计未命中前缀缓存的提示词与输出 token。缓存占比在引擎计数可信时取引擎命中率（实测），' +
+        `否则取 trace 的理论命中率（假设），每个数据点都会注明来源。${MEASURED_TIER_NOTE_ZH}`,
+    },
+    formula: {
+      en: 'J/tok = measured accelerator energy over the run ÷ (prompt tokens × (1 − cached share) + output tokens)',
+      zh: 'J/tok = 运行期间加速器实测能耗 ÷（提示词 token 数 ×（1 − 缓存占比）+ 输出 token 数）',
+    },
+  },
   measuredPrefillJPerInputToken: measuredRoleJoulesPerToken('prefill'),
   measuredDecodeJPerOutputToken: measuredRoleJoulesPerToken('decode'),
   measuredJPerSuccessfulQuery: {
@@ -500,7 +517,7 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   itModeledWatts: {
     description: {
       en:
-        'Measured IT power per allocated accelerator, no PUE: measured GPU power plus the InferenceX ' +
+        'Modeled IT power per allocated accelerator, no PUE: measured GPU power plus the InferenceX ' +
         'power model’s CPU, server parts, fans and PSU loss, and the scale-out network share for the ' +
         'run’s workload state. The facility (PUE) overhead is left out. Same hardware coverage as ' +
         'All in Measured.',
@@ -509,29 +526,29 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
         '不计数据中心（PUE）开销。硬件覆盖范围与整体实测功耗相同。',
     },
     formula: {
-      en: 'W/GPU = measured IT power (W) ÷ allocated GPUs = All in Measured W/GPU ÷ PUE',
-      zh: 'W/GPU = 实测 IT 功耗（W）÷ 已分配 GPU 数 = 每 GPU 整体实测功耗 ÷ PUE',
+      en: 'W/GPU = modeled IT power (W) ÷ allocated GPUs = All in Measured W/GPU ÷ PUE',
+      zh: 'W/GPU = IT 功耗估算（W）÷ 已分配 GPU 数 = 每 GPU 整体实测功耗 ÷ PUE',
     },
   },
   itModeledJPerOutputToken: {
     description: {
       en:
-        'Measured energy per output token scaled to the measured IT boundary (no PUE), so its ratio to ' +
-        'measured GPU energy equals the ratio of measured IT power to measured GPU power. ' +
+        'Measured energy per output token scaled to the modeled IT boundary (no PUE), so its ratio to ' +
+        'measured GPU energy equals the ratio of modeled IT power to measured GPU power. ' +
         'Missing where the system power model or validated measured power is unavailable.',
       zh:
-        '将实测每输出 token 能耗按整体实测 IT 功耗边界（不含 PUE）缩放，其与 GPU 实测能耗之比等于实测 IT 功耗与 GPU 实测功耗之比。' +
+        '将实测每输出 token 能耗按整体实测 IT 功耗边界（不含 PUE）缩放，其与 GPU 实测能耗之比等于 IT 功耗估算与 GPU 实测功耗之比。' +
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per output token × measured IT W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU 实测 IT 功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per output token × modeled IT W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU IT 功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
   itModeledJPerTotalToken: {
     description: {
       en:
-        'Measured energy per total token (input + output) scaled to the measured IT boundary (no PUE) ' +
+        'Measured energy per total token (input + output) scaled to the modeled IT boundary (no PUE) ' +
         'by the same power ratio as All in Measured IT J per Output Token. Missing where the system ' +
         'power model or validated measured power is unavailable.',
       zh:
@@ -539,48 +556,48 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per total token × measured IT W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU 实测 IT 功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per total token × modeled IT W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU IT 功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
   utilityModeledWatts: {
     description: {
       en:
-        'Measured facility power per allocated accelerator: the InferenceX power model carries measured ' +
+        'Modeled facility power per allocated accelerator: the InferenceX power model carries measured ' +
         'GPU power to IT power for the run’s workload state and scale-out, then multiplies once by an ' +
         `assumed PUE (${AIR_COOLED_SYSTEM_PUE} air-cooled, ${LIQUID_COOLED_RACK_PUE} liquid-cooled). ` +
         'Supports eight-GPU HGX/OAM chassis and GB200/GB300 NVL72, where every compute tray takes an ' +
         'equal share of a modeled rack. Validated CPU socket power is a second input: Grace sockets on ' +
         'NVL72, RAPL CPU packages on a fully allocated x86 chassis.',
       zh:
-        `每个已分配加速器的实测数据中心功耗：InferenceX 功耗模型根据该次运行的工作负载状态和 scale-out 设置，将 GPU 实测功耗换算为 IT 功耗，再乘以一次假定 PUE（风冷 ${AIR_COOLED_SYSTEM_PUE}，液冷 ${LIQUID_COOLED_RACK_PUE}）。` +
+        `每个已分配加速器的数据中心功耗估算：InferenceX 功耗模型根据该次运行的工作负载状态和 scale-out 设置，将 GPU 实测功耗换算为 IT 功耗，再乘以一次假定 PUE（风冷 ${AIR_COOLED_SYSTEM_PUE}，液冷 ${LIQUID_COOLED_RACK_PUE}）。` +
         '支持八卡 HGX/OAM 机箱和 GB200/GB300 NVL72，NVL72 的每个计算 tray 平均分摊建模机架的功耗。' +
         '通过验证的 CPU 实测功耗作为第二个输入：NVL72 为 Grace socket，完整分配的 x86 机箱为 RAPL 测得的 CPU 封装功耗。',
     },
     formula: {
-      en: 'W/GPU = measured IT power (W) × PUE ÷ allocated GPUs',
-      zh: 'W/GPU = 实测 IT 功耗（W）× PUE ÷ 已分配 GPU 数',
+      en: 'W/GPU = modeled IT power (W) × PUE ÷ allocated GPUs',
+      zh: 'W/GPU = IT 功耗估算（W）× PUE ÷ 已分配 GPU 数',
     },
   },
   utilityModeledJPerOutputToken: {
     description: {
       en:
-        'Measured energy per output token scaled to the measured facility boundary, so its ratio to ' +
-        'measured GPU energy equals the ratio of measured facility power to measured GPU power. ' +
+        'Measured energy per output token scaled to the modeled facility boundary, so its ratio to ' +
+        'measured GPU energy equals the ratio of modeled facility power to measured GPU power. ' +
         'Missing where the system power model or validated measured power is unavailable.',
       zh:
-        '将实测每输出 token 能耗按实测数据中心功耗边界缩放，其与 GPU 实测能耗之比等于实测数据中心功耗与 GPU 实测功耗之比。' +
+        '将实测每输出 token 能耗按整体实测功耗边界缩放，其与 GPU 实测能耗之比等于数据中心功耗估算与 GPU 实测功耗之比。' +
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per output token × measured facility W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU 实测数据中心功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per output token × modeled facility W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每输出 token 能耗 × 每 GPU 数据中心功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
   utilityModeledJPerTotalToken: {
     description: {
       en:
-        'Measured energy per total token (input + output) scaled to the measured facility ' +
+        'Measured energy per total token (input + output) scaled to the modeled facility ' +
         'boundary by the same power ratio as All in Measured J per Output Token. Missing where ' +
         'the system power model or validated measured power is unavailable.',
       zh:
@@ -588,8 +605,8 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
         '系统功耗模型或通过验证的实测功耗缺失时不显示。',
     },
     formula: {
-      en: 'J/tok = measured J per total token × measured facility W per GPU ÷ measured W per GPU',
-      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU 实测数据中心功耗（W）÷ 每 GPU 实测功耗（W）',
+      en: 'J/tok = measured J per total token × modeled facility W per GPU ÷ measured W per GPU',
+      zh: 'J/tok = 实测每总 token 能耗 × 每 GPU 数据中心功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
 };

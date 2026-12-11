@@ -138,6 +138,32 @@ describe('generateHoverTooltipContent', () => {
     expect(hasCacheBar).toBe(true);
   });
 
+  it('shows J per active token beside J per total token, then the cached share', () => {
+    const data = agenticPoint({
+      active_token_energy: {
+        joulesPerToken: 2.44,
+        joulesPerTotalToken: 0.0546,
+        cachedShare: 0.949,
+        cachedShareSource: 'measured',
+      },
+      measuredJPerActiveToken: { y: 2.44, roof: false },
+      y: 2.44,
+    });
+    const axis: Partial<TooltipConfig> = {
+      yLabel: 'Measured J per Active Token (J/tok)',
+      selectedYAxisMetric: 'y_measuredJPerActiveToken',
+    };
+    const { text } = hover(config(data, axis));
+    expect(text).toMatch(/2\.44 J\/active token\s*0\.055 J\/total token/);
+    expect(text).toContain('94.9% of prompt cached (measured)');
+    expect(hover(config(data)).text).not.toContain('of prompt cached');
+    const assumed = agenticPoint({
+      ...data,
+      active_token_energy: { ...data.active_token_energy!, cachedShareSource: 'assumed' },
+    });
+    expect(hover(config(assumed, axis)).text).toContain('94.9% of prompt cached (assumed)');
+  });
+
   it('leaves pinned-only details out of the hover card', () => {
     const { text } = hover(config(agenticPoint()));
     expect(text).not.toContain('sha256');

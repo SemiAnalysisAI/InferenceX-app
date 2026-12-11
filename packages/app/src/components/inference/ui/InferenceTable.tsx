@@ -1,5 +1,6 @@
 'use client';
 
+import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
@@ -8,9 +9,13 @@ import { Button } from '@/components/ui/button';
 import type { ChartDefinition, InferenceData } from '@/components/inference/types';
 import { type DataTableColumn, DataTable } from '@/components/ui/data-table';
 import { metricLabel, xAxisLabel } from '@/lib/charts/chart-utils';
-import { isAllInMeasuredConfigKey } from '@/components/inference/metric-registry';
+import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
+  isAllInMeasuredConfigKey,
+} from '@/components/inference/metric-registry';
 import {
   allInMeasuredStatusLabel,
+  cachedShareLabel,
   inferenceTableYValue,
 } from '@/components/inference/utils/inference-table-data';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
@@ -81,6 +86,8 @@ export function inferenceTableHeaderLabels(
     throughput: locale === 'zh' ? '单芯片吞吐量 (tok/s)' : 'Throughput/Chip (tok/s)',
     measuredGpuPower: locale === 'zh' ? 'GPU 实测功耗 (W/芯片)' : 'Measured GPU Power (W/chip)',
     estimateStatus: locale === 'zh' ? '整体估算状态' : 'All-in Estimate Status',
+    totalTokenEnergy: locale === 'zh' ? 'J/总 token' : 'J/total token',
+    cachedShare: locale === 'zh' ? '提示词缓存占比' : 'Cached prompt share',
     reproduce: locale === 'zh' ? '复现' : 'Reproduce',
   };
   // PowerX says GPU where the shared headers say Chip; /infx keeps the shared headers.
@@ -98,11 +105,13 @@ export default function InferenceTable({
   role,
 }: InferenceTableProps) {
   const locale = useLocale();
-  // PowerX names the measured boundaries the way its Count control does.
+  // PowerX names the boundaries the way its Count control does.
   const powerX = usePowerXSurface();
   const seriesLabelStyle = powerX ? 'count' : 'basis';
   const yPath = chartDefinition[selectedYAxisMetric as keyof ChartDefinition] as string | undefined;
   const showAllInMeasured = isAllInMeasuredConfigKey(selectedYAxisMetric);
+  // J per active token sits beside the J per total token it came from and its cached share's source.
+  const showActiveToken = selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
   const headers = useMemo(
     () => inferenceTableHeaderLabels(chartDefinition, selectedYAxisMetric, locale, powerX),
     [chartDefinition, selectedYAxisMetric, locale, powerX],
@@ -207,6 +216,26 @@ export default function InferenceTable({
             },
           ]
         : []),
+      ...(showActiveToken
+        ? [
+            {
+              header: headers.totalTokenEnergy,
+              align: 'right' as const,
+              cell: (row: InferenceData) =>
+                formatInferenceTableNumber(row.active_token_energy?.joulesPerTotalToken ?? null),
+              sortValue: (row: InferenceData) => row.active_token_energy?.joulesPerTotalToken ?? '',
+              className: 'tabular-nums',
+              importance: 'key' as const,
+            },
+            {
+              header: headers.cachedShare,
+              cell: (row: InferenceData) => cachedShareLabel(row, locale),
+              sortValue: (row: InferenceData) => row.active_token_energy?.cachedShare ?? '',
+              className: 'tabular-nums whitespace-nowrap',
+              importance: 'key' as const,
+            },
+          ]
+        : []),
       ...(showRoleGpus
         ? (['prefill', 'decode'] as const).map((pool) => ({
             header: pool === 'prefill' ? headers.prefillGpus : headers.decodeGpus,
@@ -246,17 +275,18 @@ export default function InferenceTable({
       {
         header: headers.reproduce,
         align: 'right',
-        cell: (row) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="2xs"
-            data-testid="inference-table-reproduce"
-            onClick={() => setReproducePoint(row)}
-          >
-            {headers.reproduce}
-          </Button>
-        ),
+        cell: (row) =>
+          canReproduce(row) ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="2xs"
+              data-testid="inference-table-reproduce"
+              onClick={() => setReproducePoint(row)}
+            >
+              {headers.reproduce}
+            </Button>
+          ) : null,
         className: 'whitespace-nowrap',
         importance: 'key',
       },
@@ -265,6 +295,7 @@ export default function InferenceTable({
       yPath,
       headers,
       showAllInMeasured,
+      showActiveToken,
       powerCompare,
       showRoleGpus,
       selectedYAxisMetric,
