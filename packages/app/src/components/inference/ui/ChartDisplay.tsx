@@ -52,12 +52,11 @@ import { useGlobalFilterActions, useGlobalFilterSelection } from '@/providers/Gl
 import type {
   AggDataEntry,
   ChartDefinition,
-  HardwareConfig,
   InferenceData,
   OverlayData,
   RenderableGraph,
 } from '@/components/inference/types';
-import { processOverlayChartDataWithClipping } from '@/components/inference/utils';
+import { overlayChartData } from '@/components/inference/utils';
 import {
   isRunComparisonEntry,
   makeRunComparisonEntry,
@@ -137,7 +136,7 @@ import {
   type DerivedAgenticMetric,
 } from '@/hooks/api/use-derived-agentic-metrics';
 import { useResidentSequenceLengths } from '@/hooks/api/use-resident-sequence-lengths';
-import { getHardwareConfig, hardwareKeyMatchesAnyBase, isKnownGpu } from '@/lib/catalog/constants';
+import { getHardwareConfig, isKnownGpu } from '@/lib/catalog/constants';
 import { plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -149,7 +148,6 @@ import { UnplottedPowerNote } from '@/components/inference/ui/UnplottedPowerNote
 import { UtilizationHiddenNote } from '@/components/inference/ui/UtilizationHiddenNote';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { unplottedModeledPower } from '@/components/inference/utils/power-chip-coverage';
-import { applyUtilization } from '@/components/inference/utils/utilization';
 import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters';
 import { ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
@@ -586,6 +584,20 @@ export default function ChartDisplay({
     setViewModes((prev) => ({ ...prev, [index]: value }));
     track('inference_view_changed', { view: value, chart_index: index });
   };
+  // A scatter counts the points utilization hides from its own view; other views fall back below.
+  const [scatterUtilizationHidden, setScatterUtilizationHidden] = useState<Record<string, number>>(
+    {},
+  );
+  const reportUtilizationHidden = useCallback((chartId: string, points: number | null) => {
+    setScatterUtilizationHidden((prev) => {
+      if (points === null) {
+        return chartId in prev
+          ? Object.fromEntries(Object.entries(prev).filter(([id]) => id !== chartId))
+          : prev;
+      }
+      return prev[chartId] === points ? prev : { ...prev, [chartId]: points };
+    });
+  }, []);
 
   const viewModeOptions = useMemo<SegmentedToggleOption<InferenceViewMode>[]>(
     () =>
@@ -659,8 +671,6 @@ export default function ChartDisplay({
     ): OverlayData | null => {
       if (!rawData || rawData.data.length === 0) return null;
 
-      const effectiveXMetric = chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric;
-      const isAgentic = scenarioKind(selectedScenario) === 'agentic';
       const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
       // Overlay points follow the selected drafter's graph like official points do.
       const drafterData = rawData.data.filter((point) =>
@@ -671,66 +681,31 @@ export default function ChartDisplay({
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
         ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
         : memoryPricedData;
-      const utilized = applyUtilization(
+      const overlay = overlayChartData(
         pricedData.filter((point) => supportsPointTokenMetric(point, tokenType)),
-        selectedYAxisMetric,
-        utilization,
-      );
-      const processed = processOverlayChartDataWithClipping(
-        utilized.points,
+        rawData.hardwareConfig,
         chartType,
         selectedYAxisMetric,
-        effectiveXMetric,
+        chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric,
         {
-          isAgentic,
+          isAgentic: scenarioKind(selectedScenario) === 'agentic',
           selectedPercentile,
           fixedSequenceStatistic,
           tcoBasis,
           selectedXAxisMode,
           powerCompare,
+          utilization,
+          compareGpuPair,
         },
       );
-
-      let overlayPoints = processed.data;
-      let clippedOverlayPoints = processed.clippedData;
-      let tableOverlayPoints = processed.tableData;
-      if (compareGpuPair?.length === 2) {
-        tableOverlayPoints = tableOverlayPoints?.filter((p) =>
-          hardwareKeyMatchesAnyBase(String(p.hwKey), compareGpuPair),
-        );
-        overlayPoints = overlayPoints.filter((p) =>
-          hardwareKeyMatchesAnyBase(String(p.hwKey), compareGpuPair),
-        );
-        clippedOverlayPoints = clippedOverlayPoints.filter(({ point }) =>
-          hardwareKeyMatchesAnyBase(String(point.hwKey), compareGpuPair),
-        );
-      }
-
-      if (
-        overlayPoints.length === 0 &&
-        clippedOverlayPoints.length === 0 &&
-        !tableOverlayPoints?.length
-      )
-        return null;
-
-      const keySet = new Set([
-        ...(tableOverlayPoints ?? overlayPoints).map((p) => String(p.hwKey)),
-        ...clippedOverlayPoints.map(({ point }) => String(point.hwKey)),
-      ]);
-      const hardwareConfigFiltered = Object.fromEntries(
-        Object.entries(rawData.hardwareConfig).filter(([k]) => keySet.has(k)),
-      ) as HardwareConfig;
-
-      return {
-        data: overlayPoints,
-        clippedData: clippedOverlayPoints,
-        tableData: tableOverlayPoints,
-        ...(utilized.hidden > 0 ? { utilizationHidden: utilized.hidden } : {}),
-        hardwareConfig: hardwareConfigFiltered,
-        label: unofficialRunInfo.branch,
-        runUrl: unofficialRunInfo.url,
-        getRunForRow,
-      };
+      return (
+        overlay && {
+          ...overlay,
+          label: unofficialRunInfo.branch,
+          runUrl: unofficialRunInfo.url,
+          getRunForRow,
+        }
+      );
     };
 
     return {
@@ -1305,11 +1280,22 @@ export default function ChartDisplay({
                 isGpuComparison ? 'none' : powerCompare,
                 (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
               );
+            // Views without a scatter list the hidden points their own selection would show.
+            const hiddenRows = (
+              isGpuComparison ? visibleDateComparisonRows : visibleComparisonRows
+            )(
+              graph.utilizationBaseline?.hidden ?? [],
+              footerOverlay?.utilizationBaseline && {
+                ...footerOverlay,
+                data: footerOverlay.utilizationBaseline.hidden,
+              },
+            );
             // A modeled own metric already names these points, with the reason, in the note above.
             const utilizationHidden =
               unplottedPower?.missing === 'points'
                 ? 0
-                : (graph.utilizationHidden ?? 0) + (footerOverlay?.utilizationHidden ?? 0);
+                : (scatterUtilizationHidden[`chart-${graphIndex}`] ??
+                  hiddenRows.officialRows.length + hiddenRows.overlayRows.length);
             const footerNotices =
               (residentSequenceLengths && !minimalChrome && !powerXSurface) ||
               unplottedPower ||
@@ -1762,7 +1748,8 @@ export default function ChartDisplay({
                               overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
                             }
                             plotHeight={powerXChartHeight}
-                            utilizationHidden={utilizationHidden}
+                            utilizationBaseline={graph.utilizationBaseline}
+                            onUtilizationHiddenChange={reportUtilizationHidden}
                           />
                         </div>
                       );

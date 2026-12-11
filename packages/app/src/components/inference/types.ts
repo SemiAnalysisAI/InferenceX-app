@@ -325,14 +325,22 @@ export interface RenderableGraph {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
-  /** Points the selected energy metric drops below 100% utilization for want of an idle window. */
-  utilizationHidden?: number;
+  utilizationBaseline?: UtilizationBaseline;
+}
+/**
+ * Below 100% utilization: the points the chart draws at 100%, and those of them the chosen
+ * utilization drops for want of an idle window. Each view counts the hidden points it would draw.
+ */
+export interface UtilizationBaseline {
+  data: InferenceData[];
+  /** Entries of `data`, by identity. */
+  hidden: InferenceData[];
 }
 export interface OverlayData {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
-  utilizationHidden?: number;
+  utilizationBaseline?: UtilizationBaseline;
   hardwareConfig: HardwareConfig;
   label: string;
   runUrl?: string;
@@ -361,8 +369,9 @@ export interface ScatterGraphProps {
   runNumbering?: Map<string, number>;
   /** Plot height in px; the default is the shared 600 px chart height. */
   plotHeight?: number;
-  /** Points a utilization below 100% hid for want of an idle window; names that in the empty state. */
-  utilizationHidden?: number;
+  utilizationBaseline?: UtilizationBaseline;
+  /** Reports how many points this view draws at 100% that the chosen utilization hides; null on unmount. */
+  onUtilizationHiddenChange?: (chartId: string, points: number | null) => void;
 }
 
 export interface LegendItemProps {

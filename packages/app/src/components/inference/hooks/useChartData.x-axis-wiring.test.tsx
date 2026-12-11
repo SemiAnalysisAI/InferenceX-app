@@ -380,15 +380,22 @@ const graphAt = (utilization?: number) => {
 };
 
 describe('useChartData utilization', () => {
-  it('scales energy by the idle window and counts the points it hides', () => {
+  it('scales energy by the idle window and keeps the 100% points it hides', () => {
     mocks.rows = [measured(8, true), measured(16, false)];
     const asMeasured = graphAt();
     expect(asMeasured.data.map((point) => point.y)).toEqual([2, 2]);
-    expect(asMeasured.utilizationHidden).toBeUndefined();
+    expect(asMeasured.utilizationBaseline).toBeUndefined();
 
     const half = graphAt(50);
     // 2 J × [1 + (50 / 50) × 150 W / 600 W]
     expect(half.data.map((point) => [point.conc, point.y])).toEqual([[8, 2.5]]);
-    expect(half.utilizationHidden).toBe(1);
+    // A view judges the hidden point among the 100% points, so it reads 100% values.
+    const baseline = half.utilizationBaseline!;
+    expect(baseline.data.map((point) => [point.conc, point.y])).toEqual([
+      [8, 2],
+      [16, 2],
+    ]);
+    expect(baseline.hidden).toHaveLength(1);
+    expect(baseline.hidden[0]).toBe(baseline.data[1]);
   });
 });
