@@ -114,7 +114,17 @@ export async function bulkIngestBenchmarkRows(
       -- kv_cache_pool_tokens: it is derived from the server log at
       -- insertServerLog time (not present in any artifact JSON), so a later
       -- upsert from the aggregated results_bmk artifact would silently wipe it.
-      metrics = excluded.metrics || jsonb_strip_nulls(
+      -- A labelled cache-hit pair is carried over too: trace ingest chose it,
+      -- and a re-ingest does not relink the trace to choose again.
+      metrics = case when benchmark_results.metrics ? 'server_cache_hit_rate_source'
+        then (excluded.metrics - 'server_gpu_cache_hit_rate' - 'server_cpu_cache_hit_rate')
+          || jsonb_strip_nulls(jsonb_build_object(
+            'server_gpu_cache_hit_rate', benchmark_results.metrics->'server_gpu_cache_hit_rate',
+            'server_cpu_cache_hit_rate', benchmark_results.metrics->'server_cpu_cache_hit_rate',
+            'server_cache_hit_rate_source', benchmark_results.metrics->'server_cache_hit_rate_source'
+          ))
+        else excluded.metrics
+      end || jsonb_strip_nulls(
         jsonb_build_object('kv_cache_pool_tokens', benchmark_results.metrics->'kv_cache_pool_tokens')
       ),
       image = excluded.image,
