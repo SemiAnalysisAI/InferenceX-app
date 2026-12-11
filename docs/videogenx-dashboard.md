@@ -82,19 +82,27 @@ metadata. Its existing help control shows the full source label, exact source
 point ID. Matching summaries get distinct source-ID suffixes. This is presentation
 only; query IDs and API projection values remain unchanged.
 
-An info button at the end of the workload summary opens its per-clip DiT work, rule 19 of the
-VideoGenX standard: latent tokens, DiT forwards and estimated PFLOP per clip, and the PFLOP
-multiple of every other listed workload (`WorkloadSizeInfo.tsx`, `workload-size.ts`). Latency alone hides workload size: MiniMax-H3 and Wan2.2 run in 5.17 s and
-5.06 s, but H3 needs about 1.29× the DiT FLOPs (1.71e17 against 1.33e17). Tokens count video
-plus jointly generated audio latents and exclude prompt text; forwards are steps × guidance
-branches. `ARCHITECTURES` records each model's latent compression, patch, layers, attention width
-and per-token weights from the SGLang revision the published runs used. A model it does not list
-shows no button and returns `metadata.size: null`. Every cell carries `metadata.size`, and the CSV
-repeats it as `latent_tokens`, `dit_forwards` and `dit_flops`. The button sits on the desktop
-workload summary and on the phone title's workload line; hover opens it with a mouse, a tap on
-touch.
+An info button at the end of the workload summary, on desktop and on the phone title's workload
+line, shows the workload's estimated DiT work per clip (rule 19 of the VideoGenX standard;
+`WorkloadSizeInfo.tsx`, `workload-size.ts`). It describes the workload and does not rank results.
 
-中文：工作负载摘要末尾的 ⓘ 按钮展示该工作负载每条视频的 DiT 计算量（VideoGenX 标准第 19 条）：latent token 数、DiT 前向次数和估算的 PFLOP，以及相当于其他已列出工作负载的倍数（`WorkloadSizeInfo.tsx`、`workload-size.ts`）。只看延迟无法看出工作负载的大小：MiniMax-H3 和 Wan2.2 的延迟分别为 5.17 s 和 5.06 s，但 H3 的 DiT 计算量约是 Wan2.2 的 1.29 倍（1.71e17 对 1.33e17）。token 数包括视频和联合生成音频的 latent，不含提示词文本；前向次数为步数 × guidance 分支数。`ARCHITECTURES` 按已发布运行所用的 SGLang 版本，记录每个模型的 latent 压缩倍数、patch、层数、attention 宽度和每个 token 经过的参数量。未列出的模型不显示该按钮，`metadata.size` 为 null。每个数据点都带有 `metadata.size`，CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。按钮位于桌面端的工作负载摘要和手机标题区的工作负载行末尾，鼠标悬停或触屏点按即可打开。
+- Latent tokens: video plus jointly generated audio latents, without prompt text.
+- DiT forwards: steps × guidance branches.
+- DiT FLOPs: forwards × (2 × per-token weights × tokens + 4 × tokens² × attention width ×
+  layers), shown in PFLOP and as a multiple of every other listed workload.
+- `ARCHITECTURES` records each model's latent compression, patch, layers, attention width and
+  per-token weights from the SGLang revision the published runs used. A model it does not list
+  shows no button and returns `metadata.size: null`.
+- Every cell carries `metadata.size`; the CSV repeats it as `latent_tokens`, `dit_forwards` and
+  `dit_flops`.
+
+中文：工作负载摘要末尾（桌面端和手机标题区的工作负载行）的 ⓘ 按钮展示每条视频的估算 DiT 计算量（VideoGenX 标准第 19 条；`WorkloadSizeInfo.tsx`、`workload-size.ts`），只描述工作负载，不用于排名。
+
+- latent token 数：视频和联合生成音频的 latent，不含提示词文本。
+- DiT 前向次数：步数 × guidance 分支数。
+- DiT 计算量：前向次数 × (2 × 每个 token 经过的参数量 × token 数 + 4 × token 数² × attention 宽度 × 层数)，以 PFLOP 显示，并给出相当于其他已列出工作负载的倍数。
+- `ARCHITECTURES` 按已发布运行所用的 SGLang 版本，记录每个模型的 latent 压缩倍数、patch、层数、attention 宽度和每个 token 经过的参数量。未列出的模型不显示该按钮，`metadata.size` 为 null。
+- 每个数据点都带有 `metadata.size`，CSV 以 `latent_tokens`、`dit_forwards` 和 `dit_flops` 三列给出相同数值。
 
 ## X-axis metric
 
