@@ -5,10 +5,10 @@ import { getModelSortIndex } from '@/lib/catalog/constants';
 import { globalParetoFrontier } from '@/lib/charts/pareto-frontier';
 import { chipConfigKey, isQueueing, losslessTwin, runtimeKey } from './deployment';
 import { engineSort } from './engines';
-import { hardwareSort, type CostTier } from './hardware';
+import { costPerGpuHour, hardwareSort, type CostTier } from './hardware';
 import { isLossy, optimizationsOf } from './optimizations';
 import { leadPrecisionFirst, precisionOf } from './precision';
-import { videosPerGpuHour, type VideoPoint } from './metrics';
+import { positive, videosPerGpuHour, type VideoPoint } from './metrics';
 import type { ResultCell, ResultsState } from './results';
 
 export type CostBasis = 'participating' | 'allocated';
@@ -205,10 +205,14 @@ export interface ResultsUnplotted {
  * The shown cells the Y metric cannot place for lack of a rate or a power measurement, grouped
  * by reason, as the inference chart's notices name points a metric leaves out. Hidden hardware
  * and, with lossy lines off, lossy cells are not counted, since neither would be drawn anyway.
+ * A cell missing a value for another reason (no throughput, say) is not filed under this one.
  */
 export function resultsUnplotted(
   cells: readonly ResultCell[],
-  state: Pick<ResultsState, 'yMetric' | 'costTier' | 'costBasis' | 'hidden' | 'lossy'>,
+  state: Pick<
+    ResultsState,
+    'yMetric' | 'costTier' | 'costBasis' | 'hidden' | 'lossy' | 'userRates'
+  >,
 ): ResultsUnplotted[] {
   const metric = RESULTS_Y_METRICS[state.yMetric];
   const reason: ResultsUnplottedReason | null = metric.tierLabel
@@ -219,12 +223,18 @@ export function resultsUnplotted(
       ? 'power'
       : null;
   if (!reason) return [];
+  const lacks = (cell: ResultCell, hardwareKey: string) =>
+    reason === 'rate'
+      ? costPerGpuHour(hardwareKey, state.costTier, state.userRates) === null
+      : cell.joulesPerClip === null ||
+        (metric.tierLabel !== undefined && !positive(cell.point.avgPowerW));
   const chips = new Map<string, ResultsUnplotted['chips'][number]>();
   for (const cell of cells) {
     const { hardwareKey } = cell.point;
     if (!hardwareKey || state.hidden.includes(hardwareKey)) continue;
     if (!state.lossy && isLossy(cell.point)) continue;
-    if (metric.value(cell, { basis: state.costBasis }) !== null) continue;
+    if (metric.value(cell, { basis: state.costBasis }) !== null || !lacks(cell, hardwareKey))
+      continue;
     const key = `${hardwareKey}|${cell.overlay}`;
     const chip = chips.get(key) ?? { hardwareKey, overlay: cell.overlay, points: 0 };
     chip.points += 1;

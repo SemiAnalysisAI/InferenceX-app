@@ -286,6 +286,12 @@ returns the same rows from the same transforms (`videoPowerXView`).
   sets and no view compares engines. `videoPowerXPoint` maps a cell onto `InferenceData`; a cell
   whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
   plotted rather than drawn at zero.
+- `video-powerx.ts` reads `/vgx`'s results code, so nothing mounted on every route imports it
+  statically. The global filter, the inference chart and Breakdown read the axes from
+  `video-powerx-axis.ts` (no `components/video-benchmark` imports) and load the transforms with
+  `useVideoPowerXModule` only on `/pwx`; `use-video-history.ts` imports History's parsers inside
+  its query, and the per-GPU split is a `next/dynamic` chunk. A static import there put about
+  70 KB into every route's first-load JS (`check:route-budgets`).
 - Every deployment gets IT and facility power from the same server model token rows use
   (`modelVideoSystemPower` in `modeled-system-power.ts`), fed its measured W per GPU: a
   deployment smaller than one chassis takes its GPUs' share, as AgentX does, and hardware the

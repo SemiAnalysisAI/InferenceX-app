@@ -9,7 +9,7 @@ import {
   VIDEO_X_FIELDS,
   videoGpuCountName,
   type VideoPowerXXMetric,
-} from '@/lib/power/video-powerx';
+} from '@/lib/power/video-powerx-axis';
 import {
   MEASURED_SYSTEM_POWER_CATEGORIES,
   SYSTEM_POWER_CATEGORIES,

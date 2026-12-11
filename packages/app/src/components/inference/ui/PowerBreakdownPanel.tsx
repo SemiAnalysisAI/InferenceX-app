@@ -2,6 +2,7 @@
 
 import * as d3 from 'd3';
 import { ChevronUp } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useMemo, useRef, useState } from 'react';
 
 import {
@@ -13,7 +14,6 @@ import { usePowerLayerHighlight } from './power-layer-highlight';
 import { joinHatchPatterns, LAYER_STROKE_OPACITY, layerStyle } from './power-layer-style';
 import PowerBreakdownReadout, { type PowerBreakdownReadoutSource } from './PowerBreakdownReadout';
 import PowerPartsList from './PowerPartsList';
-import { PowerXVideoGpuSplit } from '../powerx/PowerXVideoDeployment';
 
 import { Button } from '@/components/ui/button';
 import { ChartButtons } from '@/components/ui/chart-buttons';
@@ -85,6 +85,11 @@ import {
 import { powerVariantDash } from '../utils/power-compare';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
 import { POWERX_VOCAB } from '../powerx/powerx-strings';
+
+// The video drill-in reads its deployment's artifact; only the video scenario loads it.
+const PowerXVideoGpuSplit = dynamic(() =>
+  import('../powerx/PowerXVideoDeployment').then((module) => module.PowerXVideoGpuSplit),
+);
 
 export type PowerBreakdownView = 'bars' | 'area';
 

@@ -456,7 +456,7 @@ const videoPoint = (gpus: number, wattsPerGpu: number) => {
 };
 
 describe('PowerAnalysisPanels for the video scenario', () => {
-  it('stacks the modeled parts of the deployment at Compare At, with its GPUs behind the GPU row', () => {
+  it('stacks the modeled parts of the deployment at Compare At, with its GPUs behind the GPU row', async () => {
     unmount();
     container = document.createElement('div');
     document.body.append(container);
@@ -498,8 +498,16 @@ describe('PowerAnalysisPanels for the video scenario', () => {
         .category,
     ).toBe('gpu');
     act(() => toggle.click());
-    expect(
-      document.querySelector(`[id="${toggle.getAttribute('aria-controls')}"] [role="status"]`),
-    ).not.toBeNull();
+    const split = () =>
+      document.querySelector(`[id="${toggle.getAttribute('aria-controls')}"] [role="status"]`);
+    // The per-GPU split is loaded on demand; wait for its chunk.
+    for (let i = 0; i < 50 && !split(); i++)
+      await act(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(resolve, 10);
+          }),
+      );
+    expect(split()).not.toBeNull();
   });
 });

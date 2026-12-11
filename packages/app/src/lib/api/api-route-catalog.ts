@@ -1537,7 +1537,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: '7543c2c053722eac5eb4a1c58245856ea554e6eb16060be8822c9cb41a853e9a',
+    sourceSha256: '7d11d74606e07c7dcc9b2ee987d16871818f9501466fed52fbb2d6a694233add',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -1609,7 +1609,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: '4e3be5fd25233f07740f01ae68e3601644ba78a36f9d8dc7f6358eb5ba5e1881',
+    sourceSha256: '025b152a5063bd69672af28755fb5311c041afb00d52fc266d208cbb424ef0f5',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
@@ -1689,10 +1689,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/power/video-powerx.ts',
-    sourceSha256: 'ca3121d6ec559be7867d98ef10588954986b53efe66ae45a9c20854a0f47ba85',
+    sourceSha256: '9cb4321215a68503da87dd93cb754930c96cf4680769b3266ff2f825bfae9361',
     reviewArea: {
       en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP and GPU-only headroom from the observed peak; invalid power keeps its row with null measurements and the IT, facility, CPU and P90 reasons are named.',
       zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，以及按观测峰值计算、只含 GPU 的余量；功率无效时保留该行、实测值为 null，并说明 IT、数据中心、CPU 与 P90 不可用的原因。',
+    },
+  },
+  {
+    source: 'src/lib/power/video-powerx-axis.ts',
+    sourceSha256: 'a434251e17b7becb94d1f92eb128d86f82c57c2fc3e9512510b0dd51b9543dd0',
+    reviewArea: {
+      en: 'PowerX video x-axis options (P50 clip time, videos per GPU-hour, GPUs per deployment) and the P90 statistic and token units a video row names as unavailable, with their reasons.',
+      zh: 'PowerX 视频场景的 X 轴选项（单条视频耗时 P50、每 GPU 小时视频数、每部署 GPU 数），以及视频数据行标为不可用的 P90 统计量与 token 单位及其原因。',
     },
   },
   {

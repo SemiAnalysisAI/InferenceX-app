@@ -15,7 +15,8 @@ import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import type { FilterChange } from '@/providers/GlobalFilterContext';
 import type { PowerXRole } from './powerx/powerx-role';
-import type { VideoPowerXXMetric, VideoWorkloadOption } from '@/lib/power/video-powerx';
+import type { VideoPowerXXMetric } from '@/lib/power/video-powerx-axis';
+import type { VideoWorkloadOption } from '@/lib/power/video-powerx';
 
 export type { WorkerPower };
 

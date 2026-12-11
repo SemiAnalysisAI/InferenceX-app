@@ -1,7 +1,7 @@
 import type { InferenceData } from '@/components/inference/types';
 import { powerBreakdownInteractivity } from '@/components/inference/utils/power-breakdown';
 import { isPositive } from '@/lib/power/power-basis';
-import type { VideoPowerXXMetric } from '@/lib/power/video-powerx';
+import type { VideoPowerXXMetric } from '@/lib/power/video-powerx-axis';
 
 /**
  * Compare at: the interactivity (tok/s/user) the Breakdown bars read at. It lives in the

@@ -799,6 +799,52 @@ describe('VideoGenX Results', () => {
     labelled().should('deep.equal', ['b200:true']);
   });
 
+  it('keeps deployment labels off the pulse rings before a clip is picked', () => {
+    mount({
+      search: '?r_y=videosPerGpuHour&r_optimal=0',
+      editPage: (page) => {
+        // A second deployment per line gives the playing line a label next to pulsing points;
+        // a recent publish date keeps the clips playable.
+        for (const entry of page.entries) {
+          entry.publishedAt = '2026-11-01T00:00:00.000Z';
+          for (const source of entry.sources) {
+            const first = source.observations[0];
+            if (!first) continue;
+            source.observations.push({
+              ...structuredClone(first),
+              id: `two-gpu-${entry.runId}:${first.cell}`,
+              participating: 2,
+              allocated: 2,
+            });
+          }
+        }
+      },
+    });
+    playing().should('exist');
+    cy.get('[data-testid="video-results-chart"]').should(($chart) => {
+      const rings = [...$chart[0].querySelectorAll('.video-clip-pulse')].map((ring) => {
+        // The ring animates its scale, so take its resting box from the point's mark centre.
+        const mark = ring.parentElement!.querySelector('.visible-shape')!.getBoundingClientRect();
+        const x = (mark.left + mark.right) / 2,
+          y = (mark.top + mark.bottom) / 2;
+        return { left: x - 10, right: x + 10, top: y - 10, bottom: y + 10 };
+      });
+      const labels = [
+        ...$chart[0].querySelectorAll<SVGTextElement>('.dot-group[data-labelled] .point-label'),
+      ];
+      expect(rings.length, 'pulsing points').to.be.greaterThan(0);
+      expect(labels.length, 'labelled points').to.be.greaterThan(0);
+      for (const label of labels)
+        for (const b of rings) {
+          const a = label.getBoundingClientRect();
+          expect(
+            a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+            `"${label.textContent}" clear of every pulse ring`,
+          ).to.equal(true);
+        }
+    });
+  });
+
   it('shows power and the telemetry action without scrolling the details panel', () => {
     cy.viewport(1440, 900);
     mount();

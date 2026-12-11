@@ -2,13 +2,14 @@
 import { act, memo, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
 import type { AvailabilityRow } from '@/lib/api/api';
 import { type AvailabilityIndex, indexAvailability } from '@/lib/benchmarks/availability-index';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
 import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
+import { loadVideoPowerX } from '@/lib/power/use-video-powerx-module';
 import fixture from '../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
@@ -485,6 +486,9 @@ const videoHistory = () => videoPoints([fixture as unknown as VideoHistoryPage])
 
 describe('GlobalFilterProvider video models', () => {
   const H3 = 'MiniMaxAI/MiniMax-H3' as Model;
+
+  // The provider loads the PowerX video transforms on demand; have them loaded before mounting.
+  beforeAll(() => loadVideoPowerX());
 
   it('offers VideoGenX models on PowerX only, under the video scenario', () => {
     mocks.videoHistory = videoHistory();

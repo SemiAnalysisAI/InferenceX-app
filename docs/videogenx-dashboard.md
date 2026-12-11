@@ -134,7 +134,7 @@
   - The ring lives inside its point, so redraws do not restart it; PNG export omits it.
 - Marks are placed in the inference order: clip badges (`badgeBox`), then line pills (`renderLineLabels`), then point labels (`placePointLabels`).
   - A badge takes the first slot around its point that covers no other badge, ringed point (`RING_REACH`) or line: above, below, beside, shifted to a side, then one row further out. When every slot covers something it takes the one that covers least.
-  - Pills and point labels keep off every point mark (`MARK_REACH`, or `RING_REACH` on a ringed point) and the badges; a point label tries above, below, then further out, and hides when no slot is free.
+  - Pills and point labels keep off every point mark (`MARK_REACH`, or `RING_REACH` on a ringed point, its own point's ring included) and the badges; a point label tries above, below, then further out, and hides when no slot is free.
 - Below 480 px plot width, overlay lines outside the focus series get no label pill, so unofficial pills never cover a phone.
   - Official lossless pills outside Chip config history shorten to the hardware name, plus the precision when two show or it is not BF16 (`namedPrecision`).
 - Advanced has the inference Line Labels and Framework Line Label switches: one hides every pill, the other drops the engine from lossless pills, as a narrow plot does.
@@ -143,7 +143,7 @@
   - A click isolates a shown GPU (`computeToggle`), the last shown GPU restores all, and × hides one; hidden rows stay, unchecked.
   - A GPU the Cost Tier has no rate for gets no row; the price table under the chart lists it as n/a.
   - Reset filter, as on inference, is off while every listed GPU shows (hidden keys for unlisted hardware do not count) and clears every hidden key.
-- Points the Y metric cannot place for a missing rate or GPU power measurement are named in the chart notices (`resultsUnplotted`, shared `UnplottedNote`), grouped by reason with a count per GPU, as inference's `UnplottedPowerNote` does.
+- Points the Y metric cannot place for a missing rate or GPU power measurement are named in the chart notices (`resultsUnplotted`, shared `UnplottedNote`), grouped by reason with a count per GPU, as inference's `UnplottedPowerNote` does. A point that has the rate or power but is missing for another reason, such as no throughput, is not counted.
 
 ### Views and loading
 
@@ -597,7 +597,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - 圆环位于数据点内部，重绘不会让它重新开始；PNG 导出不包含它。
 - 标记按推理图表的顺序放置：先放视频徽标（`badgeBox`），再放系列标签（`renderLineLabels`），最后放数据点标签（`placePointLabels`）。
   - 徽标选用其数据点周围第一个不遮挡其他徽标、带圆环的数据点（`RING_REACH`）或曲线的位置：依次为上方、下方、侧边、偏向一侧，再向外一行。所有位置都有遮挡时，选遮挡最少的位置。
-  - 系列标签和数据点标签避开每个数据点标记（`MARK_REACH`，带圆环的数据点为 `RING_REACH`）和徽标；数据点标签依次尝试上方、下方和更远的位置，没有空位时隐藏。
+  - 系列标签和数据点标签避开每个数据点标记（`MARK_REACH`，带圆环的数据点为 `RING_REACH`，包括自身数据点的圆环）和徽标；数据点标签依次尝试上方、下方和更远的位置，没有空位时隐藏。
 - 绘图区窄于 480 px 时，焦点系列以外的叠加曲线不画系列标签，因此手机画面不会被非官方标签覆盖。
   - 芯片配置历史以外的正式无损曲线标签缩短为硬件名称；显示两种精度或该精度不是 BF16 时再附上精度（`namedPrecision`）。
 - “高级”中提供推理图表的“曲线标签”和“曲线框架标签”开关：前者隐藏全部系列标签，后者像窄绘图区一样去掉无损曲线标签中的引擎名。
@@ -606,7 +606,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - 点击某个已显示的 GPU 会只保留它（`computeToggle`），点击最后一个已显示的 GPU 恢复全部，× 隐藏单个 GPU；隐藏的行保留并取消勾选。
   - 当前成本档位没有报价的 GPU 不列入图例；图表下方的价格表将其列为 n/a。
   - 与推理图表一样，所有列出的 GPU 都显示时“重置筛选”禁用（隐藏未列出的硬件不计入），点击后清除全部隐藏项。
-- Y 轴指标因缺少报价或 GPU 功率测量而无法绘制的数据点会写进图表说明（`resultsUnplotted`，共享的 `UnplottedNote`），按原因分组并列出每个 GPU 的数量，与推理的 `UnplottedPowerNote` 一致。
+- Y 轴指标因缺少报价或 GPU 功率测量而无法绘制的数据点会写进图表说明（`resultsUnplotted`，共享的 `UnplottedNote`），按原因分组并列出每个 GPU 的数量，与推理的 `UnplottedPowerNote` 一致。有报价或功率、但因其他原因（例如没有吞吐量）缺失的数据点不计入。
 
 #### 视图与加载
 
