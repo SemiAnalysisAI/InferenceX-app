@@ -141,6 +141,7 @@ describe('GET /api/v1/views/options', () => {
         .filter((model: { category: string }) => model.category === 'default')
         .map((model: { name: string }) => model.name),
     ).toEqual([
+      'Ergo',
       'DeepSeek-V4.1-Flash',
       'Kimi-K3.1-Pro',
       'GLM-5.2',

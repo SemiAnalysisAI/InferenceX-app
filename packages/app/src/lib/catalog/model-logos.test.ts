@@ -81,4 +81,13 @@ describe('model developer logos', () => {
       ).toBe(false);
     }
   });
+
+  it('draws Amazon as the plain black mark with the orange smile and a dark-theme rule', () => {
+    const svg = fs.readFileSync(path.join(LOGOS_DIR, 'amazon-color.svg'), 'utf8');
+    expect(svg).not.toContain('<rect');
+    expect(svg).toContain('fill="#000000"');
+    expect(svg).toContain('fill="#FF9900"');
+    const css = fs.readFileSync(path.join(LOGOS_DIR, '../../src/app/globals.css'), 'utf8');
+    expect(css).toContain("img[src$='/logos/amazon-color.svg']");
+  });
 });

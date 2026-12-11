@@ -6,6 +6,7 @@ import {
 import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntry';
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
@@ -425,7 +426,6 @@ const modeledSystemPowerHTML = (
       ? ''
       : tooltipLine(u.cpuSocket, `${fmtWatts(estimate.measuredCpuSocketWatts)} W/socket`);
   const idleRows = idlePowerRows(d, estimate);
-  // A point without a valid idle window keeps its three per-GPU lines byte for byte.
   const perGpu = idleRows
     ? `${idlePowerTableHTML(idleRows, locale)}
     ${cpuSocket}`
@@ -1015,7 +1015,7 @@ const pointLinks = ({
       href: powerTraceHref(point),
     });
   }
-  links.push({ action: 'reproduce', label: t.reproduce });
+  if (canReproduce(point)) links.push({ action: 'reproduce', label: t.reproduce });
   return links;
 };
 

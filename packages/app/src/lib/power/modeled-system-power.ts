@@ -134,11 +134,8 @@ function operatingState(row: BenchmarkRow, systems: number): SystemPowerOperatin
 }
 
 /**
- * Models every unit at the measured idle GPU watts, which the producer records
- * as one mean over all GPUs. The CPUs take the same basis as the serving
- * estimate, so the idle-to-serving ratio never compares a measured socket
- * with a modeled one; without a measured idle socket a measured deployment
- * has no idle estimate.
+ * Models every unit at the measured idle GPU watts. The CPUs keep the serving estimate's basis,
+ * so the idle-to-serving ratio never compares a measured socket with a modeled one.
  */
 function modelIdleSystemPower(
   system:
