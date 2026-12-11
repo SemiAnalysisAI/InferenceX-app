@@ -12,7 +12,8 @@ import {
  *
  * Whole-run figures: peak, min, max 1 s and 5 s change, ramp up / down.
  * Validated-window figures: mean, P5 / P95, volatility (std ÷ mean).
- * Idle floor: P5 of the samples before the serving window starts.
+ * Pre-window P5: the 5th percentile of the samples before the serving window starts. Those
+ * seconds can carry requests, so it is not an idle measurement.
  * Gaps in the trace (a bucket more than 1.5× the sample interval after the
  * previous one) are counted, never interpolated over, and no delta is read
  * across one.
@@ -40,7 +41,7 @@ export interface LoadSwingStats {
   peak: number;
   min: number;
   /** P5 of the samples before the serving window; null without a recorded window or pre-window samples. */
-  idleFloor: number | null;
+  preWindowP5: number | null;
   /** Validated window only; null without a recorded window. */
   mean: number | null;
   p5: number | null;
@@ -135,7 +136,7 @@ export function computeLoadSwingStats(input: LoadSwingInput): LoadSwingStats | n
     gapCount,
     peak: Math.max(...all),
     min: Math.min(...all),
-    idleFloor: quantile(
+    preWindowP5: quantile(
       before.map((p) => p.v),
       0.05,
     ),
@@ -153,7 +154,7 @@ export function computeLoadSwingStats(input: LoadSwingInput): LoadSwingStats | n
 const SCALED_KEYS = [
   'peak',
   'min',
-  'idleFloor',
+  'preWindowP5',
   'mean',
   'p5',
   'p95',
