@@ -138,6 +138,7 @@
 - The legend follows the inference `ScatterGraph` legend. It lists only hardware with cells the Y metric can place, in `getModelSortIndex` order, labelled `getDisplayLabel` "GPU (Engine)".
   - A click isolates a shown GPU (`computeToggle`), the last shown GPU restores all, and × hides one; hidden rows stay, unchecked.
   - A GPU the Cost Tier has no rate for gets no row; the price table under the chart lists it as n/a.
+  - Reset filter, as on inference, is off while every listed GPU shows (hidden keys for unlisted hardware do not count) and clears every hidden key.
 - Points the Y metric cannot place for a missing rate or GPU power measurement are named in the chart notices (`resultsUnplotted`, shared `UnplottedNote`), grouped by reason with a count per GPU, as inference's `UnplottedPowerNote` does.
 
 ### Views and loading

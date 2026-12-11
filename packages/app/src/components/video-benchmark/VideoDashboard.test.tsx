@@ -112,6 +112,7 @@ async function mount({
 
 const points = (selector = '') => $$(`[data-testid="video-results-chart"] .dot-group${selector}`);
 const hardwarePoints = (hardware: string) => points(`[data-hardware="${hardware}"]`);
+const legendReset = () => get<HTMLButtonElement>('[data-testid="video-results-legend-reset"]');
 const offStage = (hardware: string) =>
   hardwarePoints(hardware).filter((point) => !Object.hasOwn(point.dataset, 'clipRole'));
 const playing = () => points('[data-clip-role="playing"]');
@@ -1061,6 +1062,21 @@ describe('VideoGenX Results', () => {
     toggleHardware('h100');
     await eventually(() => expect(hardwarePoints('h100').length).toBeGreaterThan(0));
     expect(hardwarePoints('b200').length).toBeGreaterThan(0);
+  });
+
+  it('resets the legend the way the inference legend does', async () => {
+    // A link may hide hardware this chart does not list; with every listed GPU shown, Reset is off.
+    await mount({ search: '?r_hidden=b300' });
+    await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
+    expect(legendReset().disabled).toBe(true);
+    toggleHardware('b200');
+    await eventually(() => expect(hardwarePoints('h100')).toHaveLength(0));
+    expect(legendReset().disabled).toBe(false);
+    // Reset shows every GPU again and drops every hidden key, listed or not.
+    click(legendReset());
+    await eventually(() => expect(hardwarePoints('h100').length).toBeGreaterThan(0));
+    expect(searchParam('r_hidden')).toBeNull();
+    expect(legendReset().disabled).toBe(true);
   });
 
   it('names the rented dollar and a GPU without a rental rate in the chart notices', async () => {

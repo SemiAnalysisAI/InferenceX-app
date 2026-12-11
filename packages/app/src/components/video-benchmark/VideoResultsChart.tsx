@@ -46,13 +46,7 @@ import { computeToggle } from '@/lib/shared/toggle-set';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
-import {
-  BADGE_HEIGHT,
-  badgeBox,
-  labelShift,
-  tapTarget,
-  type Box,
-} from './chart-marks';
+import { BADGE_HEIGHT, badgeBox, labelShift, tapTarget, type Box } from './chart-marks';
 import { mayHaveClips, parseStage, writeStage, type StagePair } from './clip-stage';
 import { useStageValue } from './use-stage-value';
 import type { VideoPoint } from './metrics';
@@ -1730,9 +1724,11 @@ function ResultsChart({
               onLegendExpandedChange(expanded);
               track('video_results_legend_expanded', { enabled: expanded });
             }}
+            // As on the inference chart, Reset is off while every listed GPU is shown, even when
+            // the link hides hardware this chart does not list, and it shows every GPU again.
             reset={{
               id: 'video-results-legend-reset',
-              disabled: state.hidden.length === 0,
+              disabled: active.size >= withData.size,
               onClick: () => {
                 onUpdate({ hidden: [] });
                 track('video_results_legend_reset');
