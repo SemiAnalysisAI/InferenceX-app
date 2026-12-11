@@ -76,8 +76,8 @@ describe('buildLaunchCommand', () => {
       file: 'sweep_1.log',
       script: [
         '# Container: lmsysorg/sglang:v0.5.22\n# srtctl 2.59.1',
-        '# prefill worker 0\nenv \\\n  DYN_LOG=info,x=warn \\\n  HF_HOME=/hf \\\n  python3 -m sglang.launch_server --tp 8',
-        '# sglang-router 0\npython -m sglang_router.launch_router --pd-disaggregation',
+        '# prefill worker 0 (one process across 2 nodes: <node-0>, <node-1>)\nenv \\\n  DYN_LOG=info,x=warn \\\n  HF_HOME=/hf \\\n  python3 -m sglang.launch_server --tp 8',
+        '# sglang-router 0 (on <node-0>)\npython -m sglang_router.launch_router --pd-disaggregation',
         '# benchmark client\nagentx profile --concurrency 8',
       ].join('\n\n'),
     });
@@ -167,7 +167,7 @@ describe('buildLaunchCommand', () => {
       },
     } as never);
     expect(command.kind === 'recorded' && command.script).toBe(
-      '# Container: img\n\n# prefill worker 0\nenv \\\n  ETCD_ENDPOINTS=http://<node-0>:2379 \\\n  HEAD_NODE_IP=<node-ip-0> \\\n  python3 -m dynamo.sglang --host 0.0.0.0 --tp 8',
+      '# Container: img\n\n# prefill worker 0 (on <node-0>)\nenv \\\n  ETCD_ENDPOINTS=http://<node-0>:2379 \\\n  HEAD_NODE_IP=<node-ip-0> \\\n  python3 -m dynamo.sglang --host 0.0.0.0 --tp 8',
     );
   });
 
@@ -189,8 +189,94 @@ describe('buildLaunchCommand', () => {
       },
     } as never);
     expect(command.kind === 'recorded' && command.script).toBe(
-      '# decode worker 0\npython3 -m x --host <node-ip-0> --peer <node-0>\n\n# decode worker 1\npython3 -m x --host <node-ip-1> --peer <node-0>\n\n# benchmark client\nbench --url http://<node-ip-1>:8000 --host <node-1>',
+      '# decode worker 0 (on <node-0>)\npython3 -m x --host <node-ip-0> --peer <node-0>\n\n# decode worker 1 (on <node-1>)\npython3 -m x --host <node-ip-1> --peer <node-0>\n\n# benchmark client\nbench --url http://<node-ip-1>:8000 --host <node-1>',
     );
+  });
+
+  it('masks endpoint hosts outside the step hosts, keeps public hosts, and drops repeated flags', () => {
+    const command = buildLaunchCommand({
+      files: [],
+      launch_file: 'sweep.log',
+      engine_file: null,
+      engine: null,
+      config_files: [],
+      fingerprints: [],
+      benchmark_command: null,
+      launch: {
+        container: null,
+        srtctl_version: null,
+        recipe: null,
+        resources: { nodes: null, cpu: null, gpus: null },
+        steps: [
+          {
+            kind: 'worker',
+            role: 'decode',
+            index: 0,
+            hosts: ['gpu-7'],
+            env: 'ETCD_ENDPOINTS=http://watchtower-teal-cn01:2379 HF_ENDPOINT=https://huggingface.co',
+            command:
+              'python3 -m x --served-model-name m --mode decode --served-model-name m --mode decode',
+          },
+        ],
+      },
+    } as never);
+    expect(command.kind === 'recorded' && command.script).toBe(
+      '# decode worker 0 (on <node-0>)\nenv \\\n  ETCD_ENDPOINTS=http://<node-1>:2379 \\\n  HF_ENDPOINT=https://huggingface.co \\\n  python3 -m x --served-model-name m --mode decode',
+    );
+  });
+
+  it('drops SGLang argument families the run did not enable', () => {
+    const command = buildLaunchCommand({
+      files: [],
+      launch_file: null,
+      engine_file: 'server.log',
+      engine: {
+        engine_args: {
+          source: 'sglang-server-args',
+          args: {
+            tp_size: 8,
+            speculative_algorithm: null,
+            speculative_ngram_max_bfs_breadth: 10,
+            disaggregation_mode: 'null',
+            disaggregation_transfer_backend: 'mooncake',
+            kt_method: 'AMXINT4',
+            offload_mode: 'cpu',
+            offload_group_size: -1,
+          },
+        },
+      },
+      config_files: [],
+      fingerprints: [],
+      benchmark_command: null,
+      launch: null,
+    } as never);
+    expect(command.kind === 'engine-args' && JSON.parse(command.text)).toEqual({ tp_size: 8 });
+  });
+
+  it('cleans vLLM arguments of nested nulls, enum reprs, and the duplicate model tag', () => {
+    const command = buildLaunchCommand({
+      files: [],
+      launch_file: null,
+      engine_file: 'server.log',
+      engine: {
+        engine_args: {
+          source: 'vllm-non-default-args',
+          args: {
+            model: 'm',
+            model_tag: 'm',
+            compilation_config: { cudagraph_mode: 'CUDAGraphMode.FULL_AND_PIECEWISE', level: null },
+          },
+        },
+      },
+      config_files: [],
+      fingerprints: [],
+      benchmark_command: null,
+      launch: null,
+    } as never);
+    expect(command.kind === 'engine-args' && JSON.parse(command.text)).toEqual({
+      model: 'm',
+      compilation_config: { cudagraph_mode: 'FULL_AND_PIECEWISE' },
+    });
   });
 
   it('keeps only the SGLang arguments that are set', () => {

@@ -44,7 +44,7 @@ describe('buildAgentDeployInstructions', () => {
 
   it('adds speculative-decoding, disaggregated, weights, and config-file steps only where they apply', () => {
     const script =
-      '# prefill worker 0\npython3 -m dynamo.trtllm --model-path /model --extra-engine-args /logs/p.yaml';
+      '# prefill worker 0\npython3 -m dynamo.trtllm --model-path /model --extra-engine-args /logs/p.yaml --rejection_sample_method=synthetic --synthetic-acceptance-length 3';
     const output = build({ kind: 'recorded', file: 'sweep.log', script }, {
       ...point,
       spec_decoding: 'mtp',
@@ -52,6 +52,10 @@ describe('buildAgentDeployInstructions', () => {
       is_multinode: true,
     } as InferenceData);
     expect(output).toContain('change it to `standard` and keep any other method as recorded');
+    expect(output).toContain(
+      'remove the fixed-acceptance settings it records (`--synthetic-acceptance-length`)',
+    );
+    expect(output).not.toContain('SGLANG_SIMULATE_ACC_');
     expect(output).toContain('`/model` is the mount point for the dsr1 weights (FP4)');
     expect(output).toContain('`logs.config_files`');
     expect(output).toContain('send one chat completion to the frontend or router port');
@@ -98,7 +102,10 @@ describe('buildAgentDeployInstructions', () => {
   it('sends the agent to the recipe when no launch was recorded', () => {
     const output = build(null, { ...point, image: undefined } as InferenceData);
     expect(output).toContain('No launch was recorded for this point');
-    expect(output).toContain('the container image the recipe for this configuration');
+    expect(output).toContain(
+      'Deploy with the container image and serving flags from the config entry',
+    );
+    expect(output).toContain('`nvidia-master.yaml` or `amd-master.yaml`');
   });
 
   it('points to the reproduce record for a large launch and says when none was recorded', () => {
@@ -107,9 +114,54 @@ describe('buildAgentDeployInstructions', () => {
       'Too long to inline; read it from `https://inferencex.semianalysis.com/api/v1/reproduce?id=42`',
     );
     expect(large).not.toContain('x'.repeat(20_000));
-    expect(build({ kind: 'unavailable', reason: 'not-recorded' })).toContain(
-      'No launch command was recorded',
+    const none = build({ kind: 'unavailable', reason: 'not-recorded' });
+    expect(none).toContain('No launch was recorded for this point');
+    expect(none).not.toContain('No launch command was recorded');
+  });
+
+  it('promises only what the record holds and builds from engine args when that is all there is', () => {
+    const output = buildAgentDeployInstructions({
+      point,
+      payload: {
+        ...payload,
+        logs: { engine: { engine_args: { args: {} } }, config_files: [], fingerprints: [] },
+      } as unknown as ReproducePayload,
+      command: { kind: 'engine-args', file: 'server.log', engine: 'SGLang', text: '{}' },
+      origin: 'https://inferencex.semianalysis.com',
+    });
+    expect(output).toContain(
+      'Reproduce record (stored configuration and run, engine startup arguments)',
     );
+    expect(output).toContain("Only the engine's startup arguments were recorded");
+    expect(output).not.toContain('trust the launch record');
+  });
+
+  it('corrects GPU counts that multiplied tensor by expert parallelism', () => {
+    const output = build(null, {
+      ...point,
+      decode_tp: 8,
+      decode_ep: 8,
+      physicalChips: 64,
+    } as unknown as InferenceData);
+    expect(output).toContain('"physical_chips": 8');
+    expect(output).toContain('corrected from the stored 64');
+  });
+
+  it('omits a legacy disaggregated split that repeats the whole deployment per role', () => {
+    const output = build(null, {
+      ...point,
+      disagg: true,
+      num_prefill_gpu: 72,
+      num_decode_gpu: 72,
+      prefill_tp: 72,
+      decode_tp: 72,
+      prefill_num_workers: 0,
+      decode_num_workers: 0,
+      physicalChips: 72,
+    } as unknown as InferenceData);
+    expect(output).toContain('did not record its prefill/decode split');
+    expect(output).not.toContain('"tp": 72');
+    expect(output).toContain('nodes, ');
   });
 
   it('copies unofficial overlays from the point alone', () => {
