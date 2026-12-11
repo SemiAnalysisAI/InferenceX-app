@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { coincidentTrainium3Points } from './coincident';
+import { coincidentTrainium3Points, insideTrainium3Plot } from './coincident';
 
 const at = (seriesKey: string, x: number, y: number, id = 0) => ({
   point: { seriesKey, id },
@@ -51,5 +51,23 @@ describe('coincidentTrainium3Points', () => {
   it('finds nothing for a marker without a place', () => {
     const hovered = at('a', 100, 200);
     expect(coincidentTrainium3Points(hovered, [hovered, at('b', Number.NaN, 200)], 3)).toEqual([]);
+  });
+});
+
+describe('insideTrainium3Plot', () => {
+  const frame = { left: 100, right: 900, top: 50, bottom: 490 };
+  const margin = { left: 78, right: 20, top: 24, bottom: 62 };
+
+  it('keeps a marker in the plot or on one of its axes', () => {
+    expect(insideTrainium3Plot({ x: 400, y: 200 }, frame, margin)).toBe(true);
+    expect(insideTrainium3Plot({ x: 178, y: 428 }, frame, margin)).toBe(true);
+    expect(insideTrainium3Plot({ x: 880, y: 74 }, frame, margin)).toBe(true);
+  });
+
+  it('drops a marker that zoom moved past an edge of the plot', () => {
+    expect(insideTrainium3Plot({ x: 176, y: 200 }, frame, margin)).toBe(false);
+    expect(insideTrainium3Plot({ x: 882, y: 200 }, frame, margin)).toBe(false);
+    expect(insideTrainium3Plot({ x: 400, y: 72 }, frame, margin)).toBe(false);
+    expect(insideTrainium3Plot({ x: 400, y: 430 }, frame, margin)).toBe(false);
   });
 });

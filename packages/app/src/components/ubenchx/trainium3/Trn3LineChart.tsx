@@ -15,7 +15,7 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { isDarkTheme } from '@/lib/themes/themes';
 
 import type { Trainium3Row } from './dataset';
-import { coincidentTrainium3Points } from './coincident';
+import { coincidentTrainium3Points, insideTrainium3Plot } from './coincident';
 import { trainium3LogAxis } from './log-axis';
 import type { Trainium3Theme } from './palette';
 
@@ -484,18 +484,23 @@ export function Trn3LineChart({
             // Points of other series under this one cannot be reached by the pointer, so each
             // follows as a short card: its heading and its first value. The markers are read
             // where they are drawn, so the zoom level and the axis' rounding are accounted for.
-            const placed = [
+            const circles = [
               ...document.querySelectorAll<SVGCircleElement>(
                 `#${CSS.escape(chartId)} circle.point`,
               ),
-            ].map((element) => {
-              const box = element.getBoundingClientRect();
-              return {
-                point: (element as unknown as { __data__: Trn3Point }).__data__,
-                x: box.left + box.width / 2,
-                y: box.top + box.height / 2,
-              };
-            });
+            ];
+            const frame = circles[0]?.ownerSVGElement?.getBoundingClientRect();
+            const placed = circles
+              .map((element) => {
+                const box = element.getBoundingClientRect();
+                return {
+                  point: (element as unknown as { __data__: Trn3Point }).__data__,
+                  x: box.left + box.width / 2,
+                  y: box.top + box.height / 2,
+                };
+              })
+              // A marker that zoom moved out of the plot is clipped: it is not under anything.
+              .filter((marker) => !frame || insideTrainium3Plot(marker, frame, PLOT_MARGIN));
             const self = placed.find(
               (marker) => marker.point.seriesKey === point.seriesKey && marker.point.x === point.x,
             );
