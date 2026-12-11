@@ -77,6 +77,11 @@ describe('extractIslOsl', () => {
   });
 });
 
+const counter = (endpoint_url: string, rates: number[]) => ({
+  endpoint_url,
+  timeslices: rates.map((rate, start_ns) => ({ start_ns, rate })),
+});
+
 describe('extractServerMetricSamples', () => {
   it('extracts KV cache util gauge and computes per-interval prefix hit rate', () => {
     const json = JSON.stringify({
@@ -120,6 +125,36 @@ describe('extractServerMetricSamples', () => {
     expect(kvCacheUtil).toEqual([0.1, 0.5, 0.9]);
     expect(prefixCacheHitRate).toEqual([0.8, 0.5]);
   });
+
+  it.each(['', '_total'])(
+    'divides TokenSpeed device hits by admitted prompt tokens on prefill endpoints (%s)',
+    (suffix) => {
+      const prefill = 'http://prefill:6800/metrics';
+      const decode = 'http://decode:6801/metrics';
+      const json = JSON.stringify({
+        metrics: {
+          'tokenspeed:kv_cache_usage_perc': {
+            series: [{ endpoint_url: prefill, timeslices: [{ start_ns: 0, avg: 0.25 }] }],
+          },
+          [`tokenspeed:prefix_device_hit_tokens${suffix}`]: {
+            series: [counter(prefill, [900, 300, 0]), counter(decode, [1000, 500, 0])],
+          },
+          [`tokenspeed:prefix_prompt_tokens${suffix}`]: {
+            series: [counter(prefill, [1000, 500, 0]), counter(decode, [1000, 500, 0])],
+          },
+          // Ended-request tokens lag admission and are not the hit-rate denominator.
+          [`tokenspeed:prompt_tokens${suffix}`]: { series: [counter(prefill, [0, 1000, 500])] },
+          [`tokenspeed:decode_prefix_prompt_tokens${suffix}`]: {
+            series: [counter(decode, [1000, 500, 0])],
+          },
+        },
+      });
+
+      const out = extractServerMetricSamples(json);
+      expect(out.kvCacheUtil).toEqual([0.25]);
+      expect(out.prefixCacheHitRate).toEqual([0.9, 0.6]);
+    },
+  );
 
   it('returns empty arrays when the JSON lacks the expected metric series', () => {
     const out = extractServerMetricSamples(JSON.stringify({ metrics: {} }));
