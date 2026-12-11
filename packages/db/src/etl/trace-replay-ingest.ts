@@ -242,10 +242,9 @@ export async function prepareTraceReplay(
 }
 
 /**
- * Store each row's cache-hit rates and their source in `server_cache_hit_rate_source`: `producer`
- * when the row's own pair is valid (each in 0..1, sum at most 1) and `producerSumsRoles` is unset,
- * else `trace_counters` with the pair in `rates`. An unlabelled row that is not `newlyLinked` gets
- * `rates` without a label.
+ * Store each row's cache-hit rates with their source: `producer` when the row's own pair is valid
+ * and `producerSumsRoles` is unset, else `trace_counters` with `rates`. An unlabelled row that is
+ * not `newlyLinked` gets `rates` without a label.
  */
 export async function writeCacheHitMetrics(
   sql: postgres.Sql | postgres.TransactionSql,
