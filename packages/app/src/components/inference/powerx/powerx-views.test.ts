@@ -14,6 +14,8 @@ import {
   selectPowerXRated,
   selectPowerXView,
 } from './powerx-views';
+import { getMeasuredMetricConfig } from '../measured-metric-config';
+import { METRIC_REGISTRY } from '../metric-registry';
 
 describe('powerXViewFor', () => {
   it('maps every measured metric to a view so the tabs never disappear', () => {
@@ -196,41 +198,39 @@ describe('powerXChangedCount', () => {
   });
 });
 
-const video = (metric: string, compare: 'none' | 'boundaries' | 'breakdown' = 'none') =>
-  resolvePowerXScenarioKind({ metric, compare }, 'video');
-
 describe('resolvePowerXScenarioKind', () => {
-  it('moves token energy onto the clip at the same boundary, and P90 onto the average', () => {
-    expect(video(POWERX_DEFAULT_METRIC)).toEqual({
-      metric: 'y_measuredKjPerClip',
-      compare: 'none',
-    });
-    expect(video('y_itModeledJPerOutputToken')).toEqual({
-      metric: 'y_itModeledKjPerClip',
-      compare: 'none',
-    });
-    expect(video('y_measuredJPerTotalToken', 'boundaries')).toEqual({
-      metric: 'y_measuredKjPerClip',
-      compare: 'boundaries',
-    });
-    expect(video('y_measuredP90Power')).toEqual({ metric: 'y_measuredAvgPower', compare: 'none' });
-    // An old `i_pcompare=roles` link keeps its token energy metric on the Breakdown view.
-    expect(video('y_measuredJPerOutputToken', 'breakdown')).toEqual({
-      metric: 'y_measuredAvgPower',
-      compare: 'breakdown',
-    });
-    expect(video('y_utilityModeledWatts')).toEqual({
-      metric: 'y_utilityModeledWatts',
-      compare: 'none',
-    });
-  });
-
-  it('sends a per-clip link opened on a token scenario to the default energy metric', () => {
-    expect(
-      resolvePowerXScenarioKind(
-        { metric: 'y_utilityModeledKjPerClip', compare: 'none' },
-        'agentic',
-      ),
-    ).toEqual({ metric: POWERX_DEFAULT_METRIC, compare: 'none' });
+  it('opens every metric on a scenario kind that draws it, at the same basis', () => {
+    const wrong: string[] = [];
+    for (const metric of Object.keys(METRIC_REGISTRY).map((key) => `y_${key}`)) {
+      const from = getMeasuredMetricConfig(metric);
+      if (!from) continue;
+      const clip = from.family === 'energy' && from.denominator === 'clip';
+      for (const compare of [
+        'none',
+        'boundaries',
+        'provisioned',
+        'all',
+        'roles',
+        'breakdown',
+      ] as const) {
+        const next = resolvePowerXScenarioKind({ metric, compare }, clip ? 'agentic' : 'video');
+        const to = getMeasuredMetricConfig(next.metric)!;
+        // Video rows carry each basis per clip and its average watts, but no GPU role or
+        // percentile; Breakdown always stacks on the GPU watts.
+        const plain =
+          from.family === 'power' &&
+          from.scope === 'all' &&
+          from.statistic === 'average' &&
+          compare !== 'breakdown';
+        const basis = to.family === 'energy' || plain ? from.basis : 'gpu-measured';
+        const unit =
+          to.family === 'power'
+            ? to.scope === 'all' && to.statistic === 'average'
+            : to.denominator === (clip ? 'total' : 'clip');
+        if (to.basis !== basis || !unit || (!clip && next.compare === 'roles'))
+          wrong.push(`${metric} ${compare} -> ${next.metric} ${next.compare}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });

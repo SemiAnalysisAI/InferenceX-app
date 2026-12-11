@@ -1,3 +1,5 @@
+import { CLIP_BASIS_FIELDS, POWER_BASIS_FIELDS } from '@/lib/power/power-basis';
+
 import { getMeasuredMetricConfig } from '../measured-metric-config';
 import type { PowerCompare } from '../types';
 import { powerCompareVariants } from '../utils/power-compare';
@@ -250,30 +252,31 @@ export function powerXChangedCount(selection: PowerXSelection): number {
 }
 
 /**
- * The selection a scenario kind can draw. Video energy is per clip, and video publishes no
- * P75/P90; a token scenario never draws the clip unit. The stored choice is kept, so
- * switching back restores it.
+ * The selection a scenario kind can draw, at the same basis. Video energy is per clip and
+ * video rows carry no GPU role or P75/P90; a token scenario never draws the clip unit, so a
+ * clip metric opens per total token. The stored choice is kept, so switching back restores it.
  */
 export function resolvePowerXScenarioKind(
   selection: PowerXSelection,
   kind: 'fixed-seq' | 'agentic' | 'video',
 ): PowerXSelection {
   const per = energyPerFor(selection.metric);
-  if (kind !== 'video') {
-    return per === 'clip' ? { metric: POWERX_DEFAULT_METRIC, compare: 'none' } : selection;
-  }
   const config = getMeasuredMetricConfig(selection.metric);
+  if (kind !== 'video') {
+    if (per !== 'clip') return selection;
+    const field = config && POWER_BASIS_FIELDS[config.basis].joulesPerTotalToken;
+    return { metric: field ? `y_${field}` : POWERX_DEFAULT_METRIC, compare: selection.compare };
+  }
   const view = powerXViewFor(selection.metric, selection.compare);
+  const compare = selection.compare === 'roles' ? 'none' : selection.compare;
   if (view === 'breakdown')
     return { metric: VIEW_METRICS.breakdown.gpu, compare: BREAKDOWN_COMPARE };
-  if (view === 'energy' && per !== 'clip') {
-    return {
-      metric: ENERGY_METRICS.clip[powerXBoundaryFor(selection.metric)],
-      compare: selection.compare,
-    };
+  if (config && view === 'energy' && per !== 'clip') {
+    // The basis, not `powerXBoundaryFor`: that reads a rated bound as the Facility boundary.
+    return { metric: `y_${CLIP_BASIS_FIELDS[config.basis]}`, compare };
   }
-  if (config?.family === 'power' && config.statistic !== 'average') {
+  if (config?.family === 'power' && (config.statistic !== 'average' || config.scope !== 'all')) {
     return { metric: VIEW_METRICS.power.gpu, compare: 'none' };
   }
-  return selection;
+  return compare === selection.compare ? selection : { metric: selection.metric, compare };
 }
