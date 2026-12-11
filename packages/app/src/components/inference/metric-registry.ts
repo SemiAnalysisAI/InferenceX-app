@@ -1,7 +1,7 @@
 import type { ChartDefinition } from './types';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import type { TokenMetricType } from '@/lib/benchmarks/token-metric-support';
-import { POWER_BASIS_FIELDS } from '@/lib/power/power-basis';
+import { CLIP_BASIS_FIELDS, POWER_BASIS_FIELDS } from '@/lib/power/power-basis';
 
 export type RooflineDirection = 'upper_right' | 'upper_left' | 'lower_left' | 'lower_right';
 
@@ -472,6 +472,42 @@ export const METRIC_REGISTRY = {
     titleZh: '每总 token 整体实测焦耳能耗',
     polarity: 'lower',
   },
+  itModeledKjPerClip: {
+    field: 'itModeledKjPerClip.y',
+    label: 'IT Energy per Clip, no PUE (kJ/clip)',
+    labelZh: '每条视频 IT 能耗，不含 PUE（kJ/clip）',
+    title: 'IT Energy per Valid Clip (no PUE)',
+    titleZh: '每条有效视频 IT 能耗（不含 PUE）',
+    polarity: 'lower',
+    source: 'video',
+  },
+  utilityModeledKjPerClip: {
+    field: 'utilityModeledKjPerClip.y',
+    label: 'Facility Energy per Clip (kJ/clip)',
+    labelZh: '每条视频数据中心能耗（kJ/clip）',
+    title: 'Facility Energy per Valid Clip',
+    titleZh: '每条有效视频数据中心能耗',
+    polarity: 'lower',
+    source: 'video',
+  },
+  gpuProvisionedKjPerClip: {
+    field: 'gpuProvisionedKjPerClip.y',
+    label: 'GPU Level Provisioned Energy per Clip (TDP, kJ/clip)',
+    labelZh: '每条视频 GPU 额定能耗（TDP，kJ/clip）',
+    title: 'GPU Level Provisioned Energy per Valid Clip (TDP)',
+    titleZh: '每条有效视频 GPU 额定能耗（TDP）',
+    polarity: 'lower',
+    source: 'video',
+  },
+  utilityProvisionedKjPerClip: {
+    field: 'utilityProvisionedKjPerClip.y',
+    label: 'All in Provisioned Energy per Clip (kJ/clip)',
+    labelZh: '每条视频整体预配能耗（kJ/clip）',
+    title: 'All in Provisioned Energy per Valid Clip',
+    titleZh: '每条有效视频整体预配能耗',
+    polarity: 'lower',
+    source: 'video',
+  },
 } as const satisfies Record<string, MetricDefinition>;
 
 export type MetricKey = keyof typeof METRIC_REGISTRY;
@@ -732,6 +768,10 @@ export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_utilityModeledWatts',
   'y_utilityModeledJPerOutputToken',
   'y_utilityModeledJPerTotalToken',
+  'y_gpuProvisionedKjPerClip',
+  'y_utilityProvisionedKjPerClip',
+  'y_itModeledKjPerClip',
+  'y_utilityModeledKjPerClip',
 ] as const satisfies readonly MetricConfigKey[];
 
 const POWER_BASIS_METRIC_CONFIG_KEY_SET: ReadonlySet<string> = new Set(
@@ -744,7 +784,9 @@ export function isPowerBasisConfigKey(configKey: string): boolean {
 
 const ALL_IN_MEASURED_CONFIG_KEY_SET: ReadonlySet<string> = new Set(
   (['it-modeled', 'utility-modeled'] as const).flatMap((basis) =>
-    Object.values(POWER_BASIS_FIELDS[basis]).map((field) => `y_${field}`),
+    [...Object.values(POWER_BASIS_FIELDS[basis]), CLIP_BASIS_FIELDS[basis]].map(
+      (field) => `y_${field}`,
+    ),
   ),
 );
 

@@ -1,5 +1,6 @@
 import {
   POWER_BASES,
+  CLIP_BASIS_FIELDS,
   POWER_BASIS_FIELDS,
   POWER_QUANTITIES,
   type PowerBasis,
@@ -116,6 +117,12 @@ const MEASURED_METRIC_CONFIGS: readonly (readonly [MetricConfigKey, MeasuredMetr
       const field = POWER_BASIS_FIELDS[basis][quantity];
       return field ? [[`y_${field}`, { ...POWER_QUANTITY_CONFIGS[quantity], basis }]] : [];
     }),
+  ),
+  ...POWER_BASES.filter((basis) => basis !== 'gpu-measured').map(
+    (basis): readonly [MetricConfigKey, MeasuredMetricConfig] => [
+      `y_${CLIP_BASIS_FIELDS[basis]}`,
+      { family: 'energy', basis, scope: 'all', denominator: 'clip', unit: 'kilojoules' },
+    ],
   ),
 ];
 

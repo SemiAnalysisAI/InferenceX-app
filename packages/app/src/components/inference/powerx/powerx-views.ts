@@ -33,8 +33,8 @@ export type EnergyPer = 'output' | 'input' | 'total' | 'query' | 'clip';
 type BoundaryMetrics = Record<PowerXBoundary, string>;
 
 /**
- * The Energy view's metric for each Energy per unit and boundary. Total and output tokens have
- * IT and facility boundaries; input tokens and queries are GPU-only readings.
+ * The Energy view's metric for each Energy per unit and boundary. Total and output tokens and
+ * video clips have IT and facility boundaries; input tokens and queries are GPU-only readings.
  */
 const ENERGY_METRICS = {
   total: {
@@ -49,8 +49,11 @@ const ENERGY_METRICS = {
   },
   input: { gpu: 'y_measuredJPerInputToken' },
   query: { gpu: 'y_measuredWhPerSuccessfulQuery' },
-  // VideoGenX records GPU board power only.
-  clip: { gpu: 'y_measuredKjPerClip' },
+  clip: {
+    gpu: 'y_measuredKjPerClip',
+    it: 'y_itModeledKjPerClip',
+    system: 'y_utilityModeledKjPerClip',
+  },
 } as const satisfies Record<EnergyPer, Partial<BoundaryMetrics> & Pick<BoundaryMetrics, 'gpu'>>;
 
 /**
@@ -246,31 +249,28 @@ export function powerXChangedCount(selection: PowerXSelection): number {
 }
 
 /**
- * The selection a scenario kind can draw. Video (VideoGenX) charts GPU-only average power per
- * clip: Energy is kJ per clip, Power draw is W per GPU or % of TDP, and no boundary overlay,
- * rated bound or percentile exists. A token scenario never draws the clip unit, so a video
- * link opened on one falls back to the default energy metric. The stored choice is kept, so
+ * The selection a scenario kind can draw. Video energy is per clip, and video publishes no
+ * P75/P90; a token scenario never draws the clip unit. The stored choice is kept, so
  * switching back restores it.
  */
 export function resolvePowerXScenarioKind(
   selection: PowerXSelection,
   kind: 'fixed-seq' | 'agentic' | 'video',
 ): PowerXSelection {
+  const per = energyPerFor(selection.metric);
+  if (kind !== 'video') {
+    return per === 'clip' ? { metric: POWERX_DEFAULT_METRIC, compare: 'none' } : selection;
+  }
+  const config = getMeasuredMetricConfig(selection.metric);
   const view = powerXViewFor(selection.metric, selection.compare);
-  if (kind !== 'video')
-    return energyPerFor(selection.metric) === 'clip'
-      ? { metric: POWERX_DEFAULT_METRIC, compare: 'none' }
-      : selection;
-  if (view === 'breakdown')
-    return { metric: VIEW_METRICS.breakdown.gpu, compare: BREAKDOWN_COMPARE };
-  if (view === 'time') return { metric: POWER_TIMELINE_METRIC, compare: 'none' };
-  if (view === 'power')
+  if (view === 'energy' && per !== 'clip') {
     return {
-      metric:
-        powerXShowAsFor(selection.metric) === 'tdp'
-          ? POWER_PERCENT_TDP_METRIC
-          : VIEW_METRICS.power.gpu,
-      compare: 'none',
+      metric: ENERGY_METRICS.clip[powerXBoundaryFor(selection.metric)],
+      compare: selection.compare,
     };
-  return { metric: ENERGY_METRICS.clip.gpu, compare: 'none' };
+  }
+  if (config?.family === 'power' && config.statistic !== 'average') {
+    return { metric: VIEW_METRICS.power.gpu, compare: 'none' };
+  }
+  return selection;
 }

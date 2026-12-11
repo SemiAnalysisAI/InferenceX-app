@@ -248,6 +248,10 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   utilityModeledWatts?: { y: number; roof: boolean };
   utilityModeledJPerOutputToken?: { y: number; roof: boolean };
   utilityModeledJPerTotalToken?: { y: number; roof: boolean };
+  gpuProvisionedKjPerClip?: { y: number; roof: boolean };
+  utilityProvisionedKjPerClip?: { y: number; roof: boolean };
+  itModeledKjPerClip?: { y: number; roof: boolean };
+  utilityModeledKjPerClip?: { y: number; roof: boolean };
 }
 
 /** A video row's cell and the GPU-only power facts PowerX reads beyond the charted metrics. */

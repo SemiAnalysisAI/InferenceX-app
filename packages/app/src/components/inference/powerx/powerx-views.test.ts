@@ -195,32 +195,36 @@ describe('powerXChangedCount', () => {
   });
 });
 
+const video = (metric: string, compare: 'none' | 'boundaries' = 'none') =>
+  resolvePowerXScenarioKind({ metric, compare }, 'video');
+
 describe('resolvePowerXScenarioKind', () => {
-  it('keeps the view on entering video, landing on its per-clip GPU metric', () => {
-    const energy = resolvePowerXScenarioKind(
-      { metric: POWERX_DEFAULT_METRIC, compare: 'none' },
-      'video',
-    );
-    expect(energy).toEqual({ metric: 'y_measuredKjPerClip', compare: 'none' });
-    expect(energyPerFor(energy.metric)).toBe('clip');
-    for (const metric of ['y_measuredAvgPower', 'y_itModeledWatts', 'y_measuredPowerTimeline']) {
-      const selection = { metric, compare: 'none' } as const;
-      const video = resolvePowerXScenarioKind(selection, 'video');
-      expect(powerXViewFor(video.metric, video.compare)).toBe(
-        powerXViewFor(selection.metric, selection.compare),
-      );
-      expect(powerXBoundaryFor(video.metric)).toBe('gpu');
-    }
+  it('moves token energy onto the clip at the same boundary, and P90 onto the average', () => {
+    expect(video(POWERX_DEFAULT_METRIC)).toEqual({
+      metric: 'y_measuredKjPerClip',
+      compare: 'none',
+    });
+    expect(video('y_itModeledJPerOutputToken')).toEqual({
+      metric: 'y_itModeledKjPerClip',
+      compare: 'none',
+    });
+    expect(video('y_measuredJPerTotalToken', 'boundaries')).toEqual({
+      metric: 'y_measuredKjPerClip',
+      compare: 'boundaries',
+    });
+    expect(video('y_measuredP90Power')).toEqual({ metric: 'y_measuredAvgPower', compare: 'none' });
+    expect(video('y_utilityModeledWatts')).toEqual({
+      metric: 'y_utilityModeledWatts',
+      compare: 'none',
+    });
   });
 
-  it('keeps % of TDP and leaves per-clip energy for token scenarios', () => {
+  it('sends a per-clip link opened on a token scenario to the default energy metric', () => {
     expect(
-      resolvePowerXScenarioKind({ metric: 'y_measuredPowerPercentTdp', compare: 'none' }, 'video'),
-    ).toEqual({ metric: 'y_measuredPowerPercentTdp', compare: 'none' });
-    expect(
-      resolvePowerXScenarioKind({ metric: 'y_measuredKjPerClip', compare: 'none' }, 'agentic'),
+      resolvePowerXScenarioKind(
+        { metric: 'y_utilityModeledKjPerClip', compare: 'none' },
+        'agentic',
+      ),
     ).toEqual({ metric: POWERX_DEFAULT_METRIC, compare: 'none' });
-    const tokens = { metric: 'y_itModeledJPerOutputToken', compare: 'none' } as const;
-    expect(resolvePowerXScenarioKind(tokens, 'fixed-seq')).toBe(tokens);
   });
 });

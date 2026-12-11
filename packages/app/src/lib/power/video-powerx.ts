@@ -20,6 +20,8 @@ import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { chartMetric } from '@/lib/charts/chart-utils';
 import { localePath, type Locale } from '@/lib/i18n/i18n';
+import { modelVideoSystemPower } from '@/lib/power/modeled-system-power';
+import { modeledFacilityWattsPerGpu, modeledItWattsPerGpu } from '@/lib/power/power-basis';
 
 /**
  * VideoGenX measured GPU power as PowerX rows: the `video` scenario kind.
@@ -157,6 +159,40 @@ type VideoInferenceData = Omit<
   'tpPerGpu' | 'tpPerMw' | 'costh' | 'costr' | 'costhi' | 'costri'
 >;
 
+/**
+ * The token boundaries for one clip: the deployment's modeled IT and facility power, and the
+ * rated bounds, each scaled from the measured kJ per clip by its watts over the measured GPU
+ * watts, as token rows scale J per token.
+ */
+function videoBoundaryFields(
+  hardware: string,
+  gpus: number,
+  wattsPerGpu: number,
+  kjPerClip: number,
+  specs: { tdp: number | null; power: number },
+): Partial<InferenceData> {
+  const modeledSystemPower = modelVideoSystemPower(hardware, gpus, wattsPerGpu);
+  const it = modeledItWattsPerGpu({ modeledSystemPower });
+  const facility = modeledFacilityWattsPerGpu({ modeledSystemPower });
+  const perClip = (watts: number | null) =>
+    positive(watts) ? chartMetric((kjPerClip * watts) / wattsPerGpu) : undefined;
+  const fields: Partial<InferenceData> = {
+    modeledSystemPower,
+    gpuProvisionedKjPerClip: perClip(specs.tdp),
+    utilityProvisionedKjPerClip: perClip(specs.power * 1000),
+  };
+  if (it !== null) {
+    fields.itModeledWatts = chartMetric(it);
+    fields.itModeledKjPerClip = perClip(it);
+  }
+  if (facility !== null) {
+    fields.utilityModeledWatts = chartMetric(facility);
+    fields.utilityModeledKjPerClip = perClip(facility);
+  }
+  // The chart reads a metric where a row has its key, so an absent bound has no key at all.
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+
 export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): InferenceData | null {
   const hardware = cell.point.hardwareKey;
   const engine = cell.metadata.engine;
@@ -164,7 +200,8 @@ export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): Infer
   if (!hardware || !engine || xValue === null || !Number.isFinite(xValue)) return null;
   const hwKey = `${hardware}_${engine}`;
   const watts = powerPerGpu(cell);
-  const tdp = getGpuSpecs(hwKey).tdp ?? 0;
+  const specs = getGpuSpecs(hwKey);
+  const tdp = specs.tdp ?? 0;
   const valid = videoCellPowerValid(cell);
   const peak = cell.evidence?.peakPowerW;
   const point: VideoInferenceData = {
@@ -207,6 +244,13 @@ export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): Infer
           // Over Time lists the deployments with a valid trace, as token rows do.
           measuredPowerTimeline: chartMetric(watts),
           ...(tdp > 0 ? { measuredPowerPercentTdp: chartMetric((watts / tdp) * 100) } : {}),
+          ...videoBoundaryFields(
+            hardware,
+            cell.point.participating!,
+            watts,
+            cell.joulesPerClip! / 1000,
+            specs,
+          ),
         }
       : {}),
   };

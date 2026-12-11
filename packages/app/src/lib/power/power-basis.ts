@@ -124,6 +124,16 @@ export const POWER_BASIS_FIELDS: Record<
   },
 };
 
+/** Video energy per clip at each basis: the token boundaries, charged to a clip. */
+export const CLIP_BASIS_FIELDS = {
+  'gpu-measured': 'measuredKjPerClip',
+  'gpu-provisioned': 'gpuProvisionedKjPerClip',
+  'utility-provisioned': 'utilityProvisionedKjPerClip',
+  'it-modeled': 'itModeledKjPerClip',
+  'utility-modeled': 'utilityModeledKjPerClip',
+} as const satisfies Record<PowerBasis, keyof InferenceData>;
+export type ClipBasisField = (typeof CLIP_BASIS_FIELDS)[PowerBasis];
+
 export const isPositive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 const count = (value: unknown): value is number => isPositive(value) && Number.isSafeInteger(value);
