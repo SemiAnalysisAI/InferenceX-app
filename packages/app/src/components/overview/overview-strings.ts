@@ -80,7 +80,7 @@ export const OVERVIEW_STRINGS = {
     historicalEvenAria: (baselineDate: string) =>
       `About the same cost as this platform’s ${baselineDate} result`,
     historyCellStateLegend: (days: number) =>
-      `Platforms without a valid ${days}-day comparison show current cost only.`,
+      `Platforms without a valid ${days}-day comparison show current cost only. Select a change to compare its curves.`,
     referenceHeader: 'Reference',
     noResultsRow: 'No results at this SLO',
     modelScopeNavLabel: 'Inactive models',
@@ -244,7 +244,8 @@ export const OVERVIEW_STRINGS = {
     historicalDeltaAria: (pct: string, cheaper: boolean, baselineDate: string) =>
       `成本比该平台 ${baselineDate} 的结果${cheaper ? '低' : '高'} ${pct}`,
     historicalEvenAria: (baselineDate: string) => `与该平台 ${baselineDate} 的结果成本基本持平`,
-    historyCellStateLegend: (days: number) => `缺少有效 ${days} 天对比的平台仅显示当前成本。`,
+    historyCellStateLegend: (days: number) =>
+      `缺少有效 ${days} 天对比的平台仅显示当前成本。点击变化百分比可对比前后曲线。`,
     referenceHeader: '基准',
     noResultsRow: '此 SLO 下暂无结果',
     modelScopeNavLabel: '非活跃模型',
