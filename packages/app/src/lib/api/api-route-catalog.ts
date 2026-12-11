@@ -221,7 +221,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: 'e5acbc50e518adacfd56de9e96720dc5b4c411c71fb2145635ccf9272fc44fc3',
+    sourceSha256: 'c6c637b449646b1aa3bc1c8a887f0bfe13ad6fe29bf07356d051c3bef8888209',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1537,7 +1537,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: 'a0e849039dfa4287ea676ea4db3622204bcff2e2329a9eebf33c5c7d19396721',
+    sourceSha256: '7543c2c053722eac5eb4a1c58245856ea554e6eb16060be8822c9cb41a853e9a',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -1689,7 +1689,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/power/video-powerx.ts',
-    sourceSha256: 'c61cc473f384b68fe16394426ee6efae824397a13633d33a7fb6b13df6e7663b',
+    sourceSha256: '0b68567fe786dfefaab5be451913bb476110d47e627f9ad2bd0afff05e79d6c5',
     reviewArea: {
       en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP and GPU-only headroom from the observed peak; invalid power keeps its row with null measurements and the IT, facility, CPU and P90 reasons are named.',
       zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，以及按观测峰值计算、只含 GPU 的余量；功率无效时保留该行、实测值为 null，并说明 IT、数据中心、CPU 与 P90 不可用的原因。',

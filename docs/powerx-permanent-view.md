@@ -286,22 +286,29 @@ returns the same rows from the same transforms (`videoPowerXView`).
   sets and no view compares engines. `videoPowerXPoint` maps a cell onto `InferenceData`; a cell
   whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
   plotted rather than drawn at zero.
-- Units are per clip. Energy plots `y_measuredKjPerClip` (History's GPU energy over valid clips).
-  The x axis swaps as agentic's does (`i_vx`): time to generate one clip (P50 s, default),
-  videos per GPU-hour, or GPUs. `i_vwork` picks the `/vgx` workload. Energy per token opens
-  without H200 because its joules per token flatten the other chips; per clip it sits beside them,
-  so the video scenario opens with every GPU. The page description and Energy tab say per clip,
-  and Chart Config has no Energy Per toggle: a clip is the only unit.
-- Power Draw plots W per participating GPU and % of TDP. Draw vs Rating and Headroom read the
-  observed peak History records (no P90 exists), GPU board power only and labelled so
-  (`PowerXVideoHeadroom`); sizing gain is `tdp ÷ peak − 1`.
-- Breakdown compares GPUs first, as the token Breakdown does (`PowerChipCompare` →
-  `PowerBreakdownPanel`): each GPU's bar is its deployment nearest Compare At (`i_vat`, on the
-  X-Axis Metric's axis and step, no presets, default the geometric middle of the covered span,
-  cleared when the axis changes), measured GPU power only, labelled so. Held points
-  (`i_pbpoint`), Follow slider and the linked drill-in chart behave as for tokens; the drill-in's
-  parts list is the deployment's per-GPU kJ per clip by role (`PowerXVideoGpuSplit`) with
-  everything past the GPU boards listed as not measured.
+- Every deployment gets IT and facility power from the same server model token rows use
+  (`modelVideoSystemPower` in `modeled-system-power.ts`), fed its measured W per GPU: a
+  deployment smaller than one chassis takes its GPUs' share, as AgentX does, and hardware the
+  model does not cover (A100) shows the same unavailable reason. The model has no video
+  operating state, so video assumes `fixed-seq-len` with the CPU modeled and scale-out off
+  (Assumed); the scatter tooltip's power-model block says so on its Operating state line.
+- Units are per clip. Energy plots `y_measuredKjPerClip` (History's GPU energy over valid
+  clips); IT and facility per clip are that energy × modeled W ÷ measured W
+  (`CLIP_BASIS_FIELDS` in `power-basis.ts`), so the Boundary control (GPU, IT, Facility, All)
+  and the provisioned bound work as for tokens. The x axis swaps as agentic's does (`i_vx`):
+  time to generate one clip (P50 s, default), videos per GPU-hour, or GPUs. `i_vwork` picks the
+  `/vgx` workload. Energy per token opens without H200 because its joules per token flatten the
+  other chips; per clip it sits beside them, so the video scenario opens with every GPU. Chart
+  Config has no Energy Per toggle (a clip is the only unit), no Statistic (no P75/P90) and no
+  GPU role; Provisioned sits under Advanced.
+- Power Draw plots W per participating GPU and % of TDP. Headroom (`PowerXVideoHeadroom`) is one
+  row per deployment, because a video deployment has no interactivity axis to read the token
+  grid at; it uses the token formulas with the observed peak History records in place of P90.
+- Breakdown is the token Breakdown (`PowerChipCompare` → `PowerBreakdownPanel`): each GPU's bar
+  is its deployment nearest Compare At (`i_vat`, on the X-Axis Metric's axis and step, no
+  presets, default the geometric middle of the covered span, cleared when the axis changes),
+  stacked as the modeled parts on the measured GPU watts. The GPU row of the parts list opens
+  the deployment's per-GPU kJ per clip by role (`PowerXVideoGpuSplit`).
 - Over Time (per-GPU traces) reads one deployment's artifact through `videoPowerTelemetry`,
   chosen in a deployment select (`i_vpoint`, registry GPU order). It opens on the point pinned on
   the chart, else the GPU count most GPUs ran on the first GPU in legend order
@@ -309,9 +316,6 @@ returns the same rows from the same transforms (`videoPowerXView`).
 - The workload menu names workloads as `/vgx` does (`workloadMenuLabels`: by resolution unless
   two share one). Run date and Compare history pick benchmark runs and are hidden; a benchmark
   availability or workflow failure does not fail the video chart (`chartLoadState`).
-- Video runs collect GPU power only. Chart Config shows the IT and facility boundaries and P75/P90
-  disabled with the reason and hides Provisioned; Breakdown lists CPU and host memory, NIC, fans and
-  PSU, and facility PUE as not measured. Nothing is modelled for video.
 
 ## Article figure → share link
 

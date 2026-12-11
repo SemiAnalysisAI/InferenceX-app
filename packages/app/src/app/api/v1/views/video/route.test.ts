@@ -412,6 +412,11 @@ describe('VideoGenX view API', () => {
     expect(body.rows.map((row: { engine: string }) => row.engine)).toEqual(['sglang']);
     expect(body.rows[0]).toMatchObject({ kjPerClip: 400, wattsPerGpu: 500 });
     expect(body.headroom[0]).toMatchObject({ peakWatts: 600, tdpWatts: 700 });
+    // The Breakdown stack sits on the measured GPU watts and sums to the row's facility watts.
+    const [stack] = body.powerBreakdowns[0].points;
+    expect(stack).toMatchObject({ key: body.rows[0].key, gpus: body.rows[0].gpus });
+    expect(stack.wattsPerGpu.gpu).toBe(500);
+    expect(stack.totalWattsPerGpu).toBeCloseTo(body.rows[0].facilityWattsPerGpu, 6);
     expect(body.params).toMatchObject({ view: 'powerx', r_x: 'videosPerGpuHour' });
     for (const rejected of ['view=powerx', `view=powerx&r_model=x&unofficialrun=123`]) {
       source.mockClear();

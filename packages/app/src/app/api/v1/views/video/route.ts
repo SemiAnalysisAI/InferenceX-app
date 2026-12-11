@@ -43,8 +43,16 @@ import { publishedHistoryPage } from '@/lib/video/video-runs-read';
 import {
   isVideoPowerXXMetric,
   VIDEO_POWERX_DEFAULT_X,
+  VIDEO_X_FIELDS,
+  videoPowerXCells,
+  videoPowerXData,
   videoPowerXView,
 } from '@/lib/power/video-powerx';
+import {
+  buildPowerBreakdowns,
+  powerBreakdownInteractivity,
+} from '@/components/inference/utils/power-breakdown';
+import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -256,17 +264,35 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
   if (view === 'powerx') {
     // The rows /pwx draws for the video scenario: /vgx's charted cells, one engine per GPU.
     const x = request.nextUrl.searchParams.get('r_x');
-    const data = videoPowerXView(points, {
+    const selection = {
       model: state.model!,
       workload: state.workload,
       precisions: state.precisions,
       x: isVideoPowerXXMetric(x) ? x : VIDEO_POWERX_DEFAULT_X,
-    });
+    };
+    const data = videoPowerXView(points, selection);
+    // The Breakdown stack, as the inference view returns it for token rows.
+    const powerBreakdowns = buildPowerBreakdowns(
+      videoPowerXData(videoPowerXCells(points, selection).cells, selection.x).points,
+      'en',
+      powerBreakdownInteractivity(VIDEO_X_FIELDS[selection.x]),
+    ).map(({ points: entries, ...series }) => ({
+      ...series,
+      modelRevision: SYSTEM_POWER_MODEL_REVISION,
+      points: entries.map(
+        ({ point, configKey: _key, configLabel: _label, concurrency: _gpus, ...entry }) => ({
+          key: point.video!.key,
+          gpus: point.tp,
+          ...entry,
+        }),
+      ),
+    }));
     return NextResponse.json(
       {
         view: 'video',
         apiVersion: 'v1',
         ...data,
+        powerBreakdowns,
         params: { view, r_model: data.model, r_workload: data.workload, r_x: data.x.metric },
         coverage,
       },
