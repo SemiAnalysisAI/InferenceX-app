@@ -220,15 +220,12 @@ keeps the `idle_*` keys only when it is 1. `power_audit` records the window
 bounds, sample count and reason codes (`idle_gpu_busy`, `idle_not_settled`).
 
 The estimate's `idle` block models the same units in the `idle` operating state
-at the measured idle GPU watts, one mean over every GPU, and reports IT and
-facility W per GPU. The CPUs keep the serving estimate's basis, so the
-idle-to-serving ratio never pairs a measured socket with a modeled one: a
-measured deployment uses `idle_avg_cpu_socket_power_w` and has no idle estimate
-without it. Grace has no calibrated idle profile, so an NVL72 rack has an idle
-estimate only with a measured idle socket. The point tooltip shows idle W per
-GPU at the GPU (Measured), IT and Facility (Modeled) boundaries. A row shows
-none unless its idle window is valid and its positive GPU total covers the GPUs
-the serving window measured.
+at the measured idle GPU watts and reports IT and facility W per GPU. The CPUs
+keep the serving estimate's basis, so a measured-socket deployment needs
+`idle_avg_cpu_socket_power_w` for an idle estimate, and so does every NVL72
+rack, because Grace has no calibrated idle profile. The point tooltip shows idle
+W per GPU at the GPU (Measured), IT and Facility (Modeled) boundaries when the
+window is valid and its GPU total covers the GPUs the serving window measured.
 
 ## Offline comparison export
 

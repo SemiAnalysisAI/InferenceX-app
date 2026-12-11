@@ -8,20 +8,30 @@ import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
-import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
+import {
+  POWER_BASIS_TAG_LABELS,
+  POWER_BASIS_TAG_TITLES,
+  type PowerBasisLabelStyle,
+} from '@/lib/power/power-basis';
 import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import type { CachedShareSource } from '@/lib/power/active-token-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit, chartTooltipShellStyle } from '@/lib/d3-chart/tooltip-shell';
 import { formatNumber, getDisplayLabel } from '@/lib/shared/utils';
 import type {
+  SystemPowerEstimate,
   SystemPowerUnit,
   SystemPowerUnsupportedReason,
 } from '@/lib/power/modeled-system-power';
 import { SYSTEM_POWER_MODEL_SOURCE_URL } from '@/lib/power/system-power-categories';
 import type { SystemPowerWorkload } from '@/lib/power/system-power-model';
 
-import type { HardwareConfig, InferenceData, OverlayData } from '@/components/inference/types';
+import type {
+  HardwareConfig,
+  InferenceData,
+  OverlayData,
+  PointUtilization,
+} from '@/components/inference/types';
 import { powerBasisPillHtml } from '@/components/inference/powerx/PowerBasisPill';
 import {
   X_AXIS_EXPLANATIONS,
@@ -411,12 +421,22 @@ const modeledSystemPowerHTML = (
   }
   const u = t.units[estimate.unit];
   const reading = (watts: number, basis: PowerReadingBasis) => powerReading(watts, basis, locale);
+  const cpuSocket =
+    estimate.measuredCpuSocketWatts === null
+      ? ''
+      : tooltipLine(u.cpuSocket, `${fmtWatts(estimate.measuredCpuSocketWatts)} W/socket`);
+  const idleRows = idlePowerRows(d, estimate);
+  // A point without a valid idle window keeps its three per-GPU lines byte for byte.
+  const perGpu = idleRows
+    ? `${idlePowerTableHTML(idleRows, locale, d.utilization)}
+    ${cpuSocket}`
+    : `${tooltipLine(t.measuredGpu, reading(estimate.measuredGpuWattsPerGpu, 'gpu'))}
+    ${cpuSocket}
+    ${tooltipLine(t.itPerGpu, reading(estimate.itWattsPerGpu, 'it'))}
+    ${tooltipLine(t.facilityPerGpu, reading(estimate.deploymentFacilityWatts / estimate.gpuCount, 'facility'))}`;
   return `<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
     <strong>${t.heading}</strong>
-    ${tooltipLine(t.measuredGpu, reading(estimate.measuredGpuWattsPerGpu, 'gpu'))}
-    ${estimate.measuredCpuSocketWatts === null ? '' : tooltipLine(u.cpuSocket, `${fmtWatts(estimate.measuredCpuSocketWatts)} W/socket`)}
-    ${tooltipLine(t.itPerGpu, reading(estimate.itWattsPerGpu, 'it'))}
-    ${tooltipLine(t.facilityPerGpu, reading(estimate.deploymentFacilityWatts / estimate.gpuCount, 'facility'))}
+    ${perGpu}
     ${tooltipLine(t.state, `${t.workloads[estimate.operatingState.workload]} · ${t.scaleOut(estimate.operatingState.scaleOut)}`)}
     ${tooltipLine(t.deploymentIt, `${fmtWatts(estimate.deploymentItWatts)} W`)}
     ${tooltipLine(`${t.facility} (PUE ${fmt(estimate.pue)})`, `${fmtWatts(estimate.deploymentFacilityWatts)} W`)}
@@ -425,62 +445,111 @@ const modeledSystemPowerHTML = (
     <summary style="cursor: pointer; color: var(--muted-foreground);">${t.details}</summary>
     <div style="color: var(--muted-foreground); margin-bottom: 4px;">${u.assumptions[estimate.cpuBasis]}<br/>${u.network}<br/>${u.normalization}<br/>${u.boundary}</div>
     </details>
-    ${tooltipLine(t.model, `<a href="${escapeHtml(SYSTEM_POWER_MODEL_SOURCE_URL)}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">${escapeHtml(estimate.hardware)} · ${escapeHtml(estimate.modelRevision)}</a>`)}
+    ${tooltipLine(t.model, `<a href="${escapeHtml(SYSTEM_POWER_MODEL_SOURCE_URL)}" title="${escapeHtml(estimate.modelRevision)}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">${escapeHtml(estimate.hardware)} · ${escapeHtml(estimate.modelRevision.slice(0, 7))}</a>`)}
   </div>`;
 };
 
 const IDLE_POWER_STRINGS = {
   en: {
-    label: 'Idle before the first request',
-    utilization: (pct: number) => `Energy at ${pct}% utilization`,
+    caption: 'Serving and idle power per GPU',
+    serving: 'Serving',
+    idle: 'Idle',
+    measured: 'measured',
+    modeled: 'modeled',
+    note: 'Idle: before the first request',
+    utilization: (pct: number) => `Energy at ${pct}%`,
   },
   zh: {
-    label: '首个请求前的空闲功耗',
-    utilization: (pct: number) => `服务时长占比 ${pct}% 时的能耗`,
+    caption: '每 GPU 负载与空闲功耗',
+    serving: '负载',
+    idle: '空闲',
+    measured: '实测',
+    modeled: '估算',
+    note: '空闲：首个请求之前',
+    utilization: (pct: number) => `${pct}% 时能耗`,
   },
 } as const;
 
-// `.tooltip-line` is a two-column grid, so a value of several readings needs one wrapper or each
-// reading takes a row of its own and the text between them lands in the label column.
-const stackedValue = (parts: string[]): string => `<span>${parts.join('<br/>')}</span>`;
+interface IdlePowerRow {
+  basis: PowerReadingBasis;
+  serving: number | undefined;
+  idle: number | null;
+}
 
-/** The factors a utilization below 100% multiplied this point's energy by, per boundary. */
-const utilizationFactors = (d: InferenceData, locale: Locale): string[] => {
-  const { gpu, it } = d.utilization?.multipliers ?? { gpu: null, it: null };
+/**
+ * Serving beside idle W per GPU, or null when the point has no valid idle window. GPU alone
+ * without a supported estimate; IT and facility idle stay null where the model has no idle state.
+ */
+const idlePowerRows = (
+  d: InferenceData,
+  estimate: Extract<SystemPowerEstimate, { status: 'supported' }> | null,
+): IdlePowerRow[] | null => {
+  if (!isRate(d.idle_avg_power_w)) return null;
+  const gpu: IdlePowerRow = {
+    basis: 'gpu',
+    serving: estimate?.measuredGpuWattsPerGpu ?? d.avg_power_w,
+    idle: d.idle_avg_power_w,
+  };
+  if (!estimate) return [gpu];
   return [
-    gpu === null ? '' : `×${gpu.toFixed(3)}${powerBasisPillHtml('gpu', locale)}`,
-    it === null
-      ? ''
-      : `×${it.toFixed(3)}${powerBasisPillHtml('it', locale)}${powerBasisPillHtml('facility', locale)}`,
-  ].filter(Boolean);
+    gpu,
+    {
+      basis: 'it',
+      serving: estimate.itWattsPerGpu,
+      idle: estimate.idle?.itWattsPerGpu ?? null,
+    },
+    {
+      basis: 'facility',
+      serving: estimate.deploymentFacilityWatts / estimate.gpuCount,
+      idle: estimate.idle?.facilityWattsPerGpu ?? null,
+    },
+  ];
 };
 
-/** Idle W per GPU from the window before the first request: measured GPU, modeled IT and facility. */
+const idleWattsCell = (watts: number | null | undefined): string =>
+  `<td>${isRate(watts) ? fmtWatts(watts) : '—'}</td>`;
+
+/** The factor a utilization below 100% multiplied energy by at this boundary; IT sets facility. */
+const utilizationFactorCell = (utilization: PointUtilization, basis: PowerReadingBasis): string => {
+  const factor = utilization.multipliers[basis === 'gpu' ? 'gpu' : 'it'];
+  return `<td>${factor === null ? '—' : `×${factor.toFixed(3)}`}</td>`;
+};
+
+/**
+ * One row per power boundary, laid out like the latency table, with a caption saying what idle is.
+ * Below 100% utilization a last column gives each boundary's energy factor.
+ */
+const idlePowerTableHTML = (
+  rows: IdlePowerRow[],
+  locale: Locale,
+  utilization: PointUtilization | undefined,
+): string => {
+  const t = IDLE_POWER_STRINGS[locale];
+  return `<table data-testid="tooltip-idle-power" class="pinned-topology pinned-latency" aria-label="${t.caption}">
+      <thead><tr><th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th>${utilization ? `<th>${t.utilization(utilization.pct)}</th>` : ''}</tr></thead>
+      <tbody>${rows
+        .map(
+          ({ basis, serving, idle }) =>
+            `<tr><td title="${escapeHtml(POWER_BASIS_TAG_TITLES[basis][locale])}">${POWER_BASIS_TAG_LABELS[basis][locale]} <span class="pinned-latency-unit">${basis === 'gpu' ? t.measured : t.modeled}</span></td>${idleWattsCell(serving)}${idleWattsCell(idle)}${utilization ? utilizationFactorCell(utilization, basis) : ''}</tr>`,
+        )
+        .join('')}</tbody>
+    </table>
+    <div style="color: var(--muted-foreground);">${t.note}</div>`;
+};
+
+/** The idle table of a point the power model does not cover: measured GPU alone. */
 const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Locale): string => {
   if (
-    !isRate(d.idle_avg_power_w) ||
+    d.modeledSystemPower?.status === 'supported' ||
     (!isMeasuredEnergyConfigKey(selectedYAxisMetric) &&
       !isAllInMeasuredConfigKey(selectedYAxisMetric))
   ) {
     return '';
   }
-  const idle = d.modeledSystemPower?.status === 'supported' ? d.modeledSystemPower.idle : null;
-  const readings = [
-    powerReading(d.idle_avg_power_w, 'gpu', locale),
-    ...(idle
-      ? [
-          powerReading(idle.itWattsPerGpu, 'it', locale),
-          powerReading(idle.facilityWattsPerGpu, 'facility', locale),
-        ]
-      : []),
-  ];
-  const t = IDLE_POWER_STRINGS[locale];
-  const factors = utilizationFactors(d, locale);
-  return `<div data-testid="tooltip-idle-power">${tooltipLine(t.label, stackedValue(readings))}${
-    d.utilization && factors.length > 0
-      ? tooltipLine(t.utilization(d.utilization.pct), stackedValue(factors))
-      : ''
-  }</div>`;
+  const rows = idlePowerRows(d, null);
+  return rows
+    ? `<div class="pinned-subsection">${idlePowerTableHTML(rows, locale, d.utilization)}</div>`
+    : '';
 };
 
 const WORKER_POWER_STRINGS = {

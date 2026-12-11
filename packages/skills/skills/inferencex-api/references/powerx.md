@@ -74,20 +74,20 @@ the `gpu-metrics` view and do not change the CLI export format.
 ## Idle measurements
 
 Runs that hold the server idle before the first request may include
-`idle_power_valid`, `idle_duration_s`, `idle_avg_power_w`,
-`idle_avg_total_gpu_power_w`, `idle_avg_cpu_socket_power_w` and
-`idle_avg_total_module_power_w`. Use them only when `idle_power_valid === 1`; the
-verdict is independent of `power_valid`. `power_audit.idle_reason_codes` says why
-a window failed. Idle power is not the pre-window P5 that the power trace calls
+`idle_power_valid` and five `idle_*` metrics (`idle_duration_s`,
+`idle_avg_power_w`, `idle_avg_total_gpu_power_w`, `idle_avg_cpu_socket_power_w`,
+`idle_avg_total_module_power_w`). Use them only when `idle_power_valid === 1`, a
+verdict independent of `power_valid`; `power_audit.idle_reason_codes` says why a
+window failed. Idle power is not the pre-window P5 that the power trace calls
 its idle floor.
 
-`/api/v1/views/inference?utilization=<10-100>` models energy per token at that
-average utilisation: each point's measured and all-in energy-per-work fields are
-multiplied by 1 + ((100 − u) / u) × idle W ÷ loaded W, with the GPU ratio at the
-GPU boundary and the modeled IT ratio at IT and facility. The default, 100,
-returns the measured values. Below 100, points without a valid idle window are
-dropped and counted in `hiddenByUtilization`. GPU-role views and the optional
-panels stay as measured. `historical` rejects the parameter with a 400.
+`/api/v1/views/inference?utilization=<10-100>` multiplies each point's measured
+and all-in energy per unit of work by 1 + ((100 − u) / u) × idle W ÷ loaded W,
+with the GPU ratio at the GPU boundary and the modeled IT ratio at IT and
+facility; the default, 100, returns the measured values. Below 100, points
+without a valid idle window are dropped and counted in `hiddenByUtilization`,
+while GPU-role views and the optional panels stay as measured. `historical`
+rejects the parameter with a 400.
 
 ## GPU temperature telemetry
 
