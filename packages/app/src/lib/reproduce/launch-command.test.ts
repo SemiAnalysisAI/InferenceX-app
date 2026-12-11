@@ -30,6 +30,15 @@ const imageLaunch = (container: string) =>
 const scriptOf = (command: ReturnType<typeof buildLaunchCommand>) =>
   command.kind === 'recorded' ? command.script : '';
 
+const workerOn = (index: number, host: string, ip: string) => ({
+  kind: 'worker',
+  role: 'decode',
+  index,
+  hosts: [host],
+  env: null,
+  command: `python3 -m x --host ${ip} --peer gpu-1`,
+});
+
 describe('buildLaunchCommand', () => {
   it('renders recorded srtctl steps as a runnable script with one env assignment per line', () => {
     const command = buildLaunchCommand(
@@ -158,7 +167,29 @@ describe('buildLaunchCommand', () => {
       },
     } as never);
     expect(command.kind === 'recorded' && command.script).toBe(
-      '# Container: img\n\n# prefill worker 0\nenv \\\n  ETCD_ENDPOINTS=http://<head-node>:2379 \\\n  HEAD_NODE_IP=<head-node-ip> \\\n  python3 -m dynamo.sglang --host 0.0.0.0 --tp 8',
+      '# Container: img\n\n# prefill worker 0\nenv \\\n  ETCD_ENDPOINTS=http://<node-0>:2379 \\\n  HEAD_NODE_IP=<node-ip-0> \\\n  python3 -m dynamo.sglang --host 0.0.0.0 --tp 8',
+    );
+  });
+
+  it('numbers distinct nodes and addresses across steps and the benchmark client', () => {
+    const command = buildLaunchCommand({
+      files: [],
+      launch_file: 'sweep.log',
+      engine_file: null,
+      engine: null,
+      config_files: [],
+      fingerprints: [],
+      benchmark_command: 'bench --url http://10.0.0.2:8000 --host gpu-2',
+      launch: {
+        container: null,
+        srtctl_version: null,
+        recipe: null,
+        resources: { nodes: null, cpu: null, gpus: null },
+        steps: [workerOn(0, 'gpu-1', '10.0.0.1'), workerOn(1, 'gpu-2', '10.0.0.2')],
+      },
+    } as never);
+    expect(command.kind === 'recorded' && command.script).toBe(
+      '# decode worker 0\npython3 -m x --host <node-ip-0> --peer <node-0>\n\n# decode worker 1\npython3 -m x --host <node-ip-1> --peer <node-0>\n\n# benchmark client\nbench --url http://<node-ip-1>:8000 --host <node-1>',
     );
   });
 

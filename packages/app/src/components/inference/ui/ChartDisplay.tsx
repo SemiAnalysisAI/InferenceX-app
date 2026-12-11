@@ -1948,7 +1948,7 @@ export default function ChartDisplay({
         </section>
       )}
       {!minimalChrome && <ActiveQuickFilters />}
-      {!embedded && !powerXSurface && <ReproduceLinkHost />}
+      {!embedded && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
         data-stale={isRefetching || undefined}

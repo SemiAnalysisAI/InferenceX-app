@@ -58,6 +58,41 @@ describe('buildAgentDeployInstructions', () => {
     expect(output).toContain('Slurm with pyxis');
   });
 
+  it('mounts weights only for a bare /model path', () => {
+    const output = build({
+      kind: 'recorded',
+      file: 's.log',
+      script: 'x --model-path /models/dsr1',
+    });
+    expect(output).not.toContain('`/model` is the mount point');
+  });
+
+  it('asks for the frontend when the record names it without a command', () => {
+    const output = buildAgentDeployInstructions({
+      point: { ...point, disagg: true } as InferenceData,
+      payload: {
+        ...payload,
+        logs: { launch: { steps: [{ kind: 'frontend', command: '' }] } },
+      } as unknown as ReproducePayload,
+      command: { kind: 'recorded', file: 's.log', script: 'x' },
+      origin: 'https://inferencex.semianalysis.com',
+    });
+    expect(output).toContain('The record has no frontend command. Start etcd, NATS');
+  });
+
+  it('sends the agent to the reproduce record when it did not load', () => {
+    const output = buildAgentDeployInstructions({
+      point,
+      payload: null,
+      command: null,
+      origin: 'https://inferencex.semianalysis.com',
+    });
+    expect(output).toContain(
+      'The launch record did not load when this prompt was copied. Fetch https://inferencex.semianalysis.com/api/v1/reproduce?id=42 first',
+    );
+    expect(output).not.toContain('No launch was recorded');
+  });
+
   it('sends the agent to the recipe when no launch was recorded', () => {
     const output = build(null, { ...point, image: undefined } as InferenceData);
     expect(output).toContain('No launch was recorded for this point');

@@ -37,29 +37,36 @@ function escapeRegExp(text: string): string {
 }
 
 /**
- * Replace the original cluster's node names and IPs with placeholders, so a copied
- * command cannot reach, or be mistaken for, a host that exists only there.
+ * Replace the original cluster's node names and IPs with numbered placeholders, so a copied
+ * command cannot reach, or be mistaken for, a host that exists only there, while distinct
+ * nodes stay distinct.
  */
-function placeholderHosts(text: string, hosts: readonly string[]): string {
+/** `ips` is shared across one script, so an address keeps its number in every step. */
+function placeholderHosts(text: string, hosts: readonly string[], ips: string[]): string {
   // Skip one- and two-letter names, which would match ordinary words in a command.
-  const names = hosts.filter((host) => host.length >= 3).map(escapeRegExp);
+  const names = hosts.filter((host) => host.length >= 3);
   const named =
     names.length > 0
-      ? text.replaceAll(new RegExp(String.raw`\b(?:${names.join('|')})\b`, 'gu'), '<head-node>')
+      ? text.replaceAll(
+          new RegExp(String.raw`\b(?:${names.map(escapeRegExp).join('|')})\b`, 'gu'),
+          (host) => `<node-${names.indexOf(host)}>`,
+        )
       : text;
-  return named.replaceAll(IPV4, (ip) =>
-    ip === '0.0.0.0' || ip === '127.0.0.1' ? ip : '<head-node-ip>',
-  );
+  return named.replaceAll(IPV4, (ip) => {
+    if (ip === '0.0.0.0' || ip === '127.0.0.1') return ip;
+    if (!ips.includes(ip)) ips.push(ip);
+    return `<node-ip-${ips.indexOf(ip)}>`;
+  });
 }
 
-function stepLines(step: LaunchStep, hosts: readonly string[]): string[] {
+function stepLines(step: LaunchStep, hosts: readonly string[], ips: string[]): string[] {
   // A frontend srtctl started without logging its command records an empty one.
   if (!step.command) return ["# (the log does not record this process's command)"];
-  const command = placeholderHosts(step.command.replaceAll(RUNNER_PATH_FLAG, ''), hosts);
+  const command = placeholderHosts(step.command.replaceAll(RUNNER_PATH_FLAG, ''), hosts, ips);
   const assignments = (step.env ?? '')
     .split(ENV_ASSIGNMENT)
     .filter((assignment) => assignment && !RUN_ONLY_ENV.test(assignment))
-    .map((assignment) => placeholderHosts(assignment, hosts));
+    .map((assignment) => placeholderHosts(assignment, hosts, ips));
   if (assignments.length === 0) return [command];
   return ['env \\', ...assignments.map((assignment) => `  ${assignment} \\`), `  ${command}`];
 }
@@ -102,10 +109,13 @@ export function buildLaunchCommand(
       launch.srtctl_version && `# srtctl ${launch.srtctl_version}`,
     ].filter(Boolean);
     const hosts = [...new Set(launch.steps.flatMap((step) => step.hosts))];
+    const ips: string[] = [];
     const blocks = launch.steps.map((step) =>
-      [stepHeading(step), ...stepLines(step, hosts)].join('\n'),
+      [stepHeading(step), ...stepLines(step, hosts, ips)].join('\n'),
     );
-    const client = logs.benchmark_command && `# benchmark client\n${logs.benchmark_command}`;
+    const client =
+      logs.benchmark_command &&
+      `# benchmark client\n${placeholderHosts(logs.benchmark_command, hosts, ips)}`;
     return {
       kind: 'recorded',
       file: logs.launch_file,

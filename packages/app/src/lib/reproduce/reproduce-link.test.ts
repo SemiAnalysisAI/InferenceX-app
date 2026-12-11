@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
+import { buildReproduceConfig } from './reproduce-config';
+
 import type { ReproducePayload } from './reproduce-payload';
 import { parseReproduceLink, pointFromReproducePayload, withReproduceLink } from './reproduce-link';
 
@@ -52,5 +54,19 @@ describe('reproduce links', () => {
       run_url: 'https://github.com/r/1',
     });
     expect(String(point.hwKey)).toStartWith('b200_dynamo-sglang');
+  });
+
+  it('keeps the context-parallel sizes, so a link reopens the same stored topology', () => {
+    const topology = {
+      prefill: { gpus: 8, workers: 1, tp: 8, dcp_size: 2, pcp_size: 2, dwdp_size: 4 },
+      decode: { gpus: 16, workers: 2, tp: 8, dcp_size: 4, pcp_size: 1 },
+    };
+    const point = pointFromReproducePayload({
+      id: 9,
+      config: { hardware: 'b200', framework: 'dynamo-trt', disagg: true, topology },
+      run: { run_url: null, head_sha: null },
+      logs: null,
+    } as unknown as ReproducePayload);
+    expect(buildReproduceConfig(point).topology).toMatchObject(topology);
   });
 });

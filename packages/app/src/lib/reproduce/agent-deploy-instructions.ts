@@ -34,6 +34,9 @@ function launchBlock(command: LaunchCommand | null, apiUrl: string | null): stri
  * A prompt a coding agent can follow to deploy the serving stack behind a benchmark point. It
  * carries the recorded facts and links to the rest; the agent reads the run itself.
  */
+/** A ` /model` argument, not a longer path such as `/models` or `/model-cache`. */
+const MODEL_MOUNT = /\s\/model(?![\w.-])/u;
+
 export function buildAgentDeployInstructions({
   point,
   payload,
@@ -61,6 +64,8 @@ export function buildAgentDeployInstructions({
     !persisted && '- This point is an unofficial run overlay: no launch records are stored for it.',
   ].filter(Boolean);
   const config = buildReproduceConfig(point);
+  // A stored point whose record did not load may still have a launch: send the agent to fetch it.
+  const unloaded = persisted && !payload;
   const recorded = command?.kind === 'recorded';
   const hasLaunch = recorded || command?.kind === 'engine-args';
   const script = recorded ? command.script : '';
@@ -71,19 +76,21 @@ export function buildAgentDeployInstructions({
     : 'the workflow run above';
   const launchSteps = payload?.logs?.launch?.steps ?? [];
   const instructions = [
-    hasLaunch
-      ? `${apiUrl ? 'Fetch the reproduce record for the full launch steps, config files, and worker fingerprints. ' : ''}Where GPU or node counts differ between the launch record and the configuration, trust the launch record.`
-      : `No launch was recorded for this point: take the launch command, GPU counts, and parallelism from ${recipe}.`,
+    unloaded
+      ? `The launch record did not load when this prompt was copied. Fetch ${apiUrl} first and follow its launch steps; use ${recipe} only if the record has no launch.`
+      : hasLaunch
+        ? `${apiUrl ? 'Fetch the reproduce record for the full launch steps, config files, and worker fingerprints. ' : ''}Where GPU or node counts differ between the launch record and the configuration, trust the launch record.`
+        : `No launch was recorded for this point: take the launch command, GPU counts, and parallelism from ${recipe}.`,
     `Compare the target hardware with the run: GPU SKU and count, ${config.is_multinode ? 'nodes, ' : ''}${offload ? 'host RAM and local SSD for KV offloading, ' : ''}driver, and tooling (${config.is_multinode ? 'Slurm with pyxis, or another multi-node launcher' : 'Docker'}). If the GPU SKU or count differs, ask before deploying.`,
-    `Deploy with ${config.image ? `the container image \`${config.image}\`` : `the container image ${recipe} uses`} and ${hasLaunch ? 'the recorded' : 'its'} serving flags, adapting only the original cluster's hostnames, IPs, ports, paths, GPU indices, and scheduler wrapper.${script.includes('<head-node') ? ' `<head-node>` and `<head-node-ip>` stand for the node that runs etcd, NATS, and the frontend on your cluster.' : ''}`,
-    script.includes(' /model') &&
+    `Deploy with ${config.image ? `the container image \`${config.image}\`` : `the container image ${recipe} uses`} and ${hasLaunch ? 'the recorded' : 'its'} serving flags, adapting only the original cluster's hostnames, IPs, ports, paths, GPU indices, and scheduler wrapper.${script.includes('<node-') ? ' `<node-N>` and `<node-ip-N>` stand for distinct nodes of the original cluster: map each to one of your nodes, keeping distinct numbers on distinct nodes.' : ''}`,
+    MODEL_MOUNT.test(script) &&
       `\`/model\` is the mount point for the ${point.model} weights (${point.precision?.toUpperCase() ?? 'as recorded'}) from Hugging Face; download them and mount them there.`,
     script.includes('/logs/') &&
       "`/logs/...` files passed to the workers are engine configs: use the matching entry in the reproduce record's `logs.config_files`, or the file of the same name in the recipe at the commit.",
     config.disagg &&
       recorded &&
-      !launchSteps.some((step) => step.kind === 'frontend') &&
-      'The record lists only the workers. Start etcd, NATS, and the frontend or router (for Dynamo, `python3 -m dynamo.frontend`) as the recipe does before the workers.',
+      !launchSteps.some((step) => step.kind === 'frontend' && step.command) &&
+      'The record has no frontend command. Start etcd, NATS, and the frontend or router (for Dynamo, `python3 -m dynamo.frontend`) as the recipe does before the workers.',
     specDecoding &&
       "InferenceX configs use synthetic speculative-decoding acceptance for fair benchmarking; real performance depends on the drafter's acceptance length on production text. To serve correct output, remove the fixed-acceptance settings (`synthetic_acceptance_length`, `--synthetic-acceptance-length`, `--spec-decode-acceptance-length`, `SGLANG_SIMULATE_ACC_*`, `TLLM_SPEC_DECODE_FORCE_NUM_ACCEPTED_TOKENS`, `TILERT_SIMULATE_ACC_*`); where vLLM sets `rejection_sample_method: synthetic`, change it to `standard` and keep any other method as recorded.",
     `Wait for \`GET /health\`, then send one chat completion${config.disagg ? ' to the frontend or router port' : ''} and check the answer is coherent.`,

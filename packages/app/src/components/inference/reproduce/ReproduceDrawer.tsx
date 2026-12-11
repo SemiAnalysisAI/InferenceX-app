@@ -164,6 +164,7 @@ export function ReproduceDrawer({ point, source, onClose, initialTab = 'command'
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copies, setCopies] = useState(0);
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [shares, setShares] = useState(0);
   const persistedId = point && isPersistedBenchmarkId(point.id) ? point.id : null;
   const { data: payload, isPending, isError } = useReproduce(persistedId, persistedId !== null);
   const open = point !== null;
@@ -180,7 +181,7 @@ export function ReproduceDrawer({ point, source, onClose, initialTab = 'command'
     if (shareStatus === 'idle') return;
     const timer = setTimeout(() => setShareStatus('idle'), 2000);
     return () => clearTimeout(timer);
-  }, [shareStatus]);
+  }, [shareStatus, shares]);
   // The address bar names the open drawer, so a reload or a copied address reopens it.
   useEffect(() => {
     if (persistedId === null) return;
@@ -326,6 +327,7 @@ export function ReproduceDrawer({ point, source, onClose, initialTab = 'command'
               title={t.shareHint}
               data-testid="reproduce-share"
               onClick={() => {
+                setShares((count) => count + 1);
                 const url = withReproduceLink(window.location.href, { id: persistedId, tab });
                 void Promise.resolve()
                   .then(() => navigator.clipboard.writeText(url))

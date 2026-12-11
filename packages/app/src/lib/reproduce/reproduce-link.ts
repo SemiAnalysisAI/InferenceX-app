@@ -58,12 +58,17 @@ export function pointFromReproducePayload(payload: ReproducePayload): InferenceD
           prefill_ep: topology.prefill.ep,
           prefill_pp: topology.prefill.pp,
           prefill_dp_attention: topology.prefill.dp_attention,
+          prefill_dcp_size: topology.prefill.dcp_size,
+          prefill_pcp_size: topology.prefill.pcp_size,
+          prefill_dwdp_size: topology.prefill.dwdp_size,
           num_decode_gpu: topology.decode.gpus,
           decode_num_workers: topology.decode.workers,
           decode_tp: topology.decode.tp,
           decode_ep: topology.decode.ep,
           decode_pp: topology.decode.pp,
           decode_dp_attention: topology.decode.dp_attention,
+          decode_dcp_size: topology.decode.dcp_size,
+          decode_pcp_size: topology.decode.pcp_size,
         }
       : {
           decode_tp: topology.tp,
@@ -71,6 +76,8 @@ export function pointFromReproducePayload(payload: ReproducePayload): InferenceD
           decode_pp: topology.pp,
           dp: topology.dp,
           decode_dp_attention: topology.dp_attention,
+          decode_dcp_size: topology.dcp_size,
+          decode_pcp_size: topology.pcp_size,
         };
   const hw = config.hardware ?? '';
   return {
