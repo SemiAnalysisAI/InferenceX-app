@@ -11,7 +11,7 @@
     "/chips": 685056,
     "/chips/[slug]": 685056,
     "/colx": 1241088,
-    "/compare": 740352,
+    "/compare": 748544,
     "/compare-per-dollar": 739328,
     "/compare-per-dollar/[slug]": 919552,
     "/compare-per-dollar/[slug]/[scenario]": 919552,
@@ -90,7 +90,7 @@
     "/infx/profit-estimator/[model]/[...filters]": 1562624,
     "/infx/submissions": 1210368,
     "/land-acknowledgement": 673792,
-    "/model": 727040,
+    "/model": 735232,
     "/model/[slug]": 1718272,
     "/opx": 1179648,
     "/opx/[category]": 1179648,
@@ -215,7 +215,7 @@
     "/zh/ubx/sm-l2-distance": 673792,
     "/zh/ubx/tpc-skyline": 904192,
     "/zh/vgx": 1602560,
-    "/zh/vgx/quality": 819200,
+    "/zh/vgx/quality": 828416,
     "/zh/whitepaper": 677888,
     "/zh/whitepaper/[slug]": 683008
   }
