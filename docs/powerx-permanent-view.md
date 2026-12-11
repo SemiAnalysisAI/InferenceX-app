@@ -63,42 +63,42 @@ caption states the same boundary, so the controls row has no separate footnote.
 ## J per active token
 
 `y_measuredJPerActiveToken` divides the same GPU energy as J per total token by the tokens the
-engine had to process: uncached prompt plus output. With `s` the cached share of prompt tokens,
-`1 / J_active = (1 − s) / J_total + s / J_output`, computed from the stored
-`joules_per_total_token` and `joules_per_output_token` (`lib/power/active-token-energy.ts`), so
-it carries the same `power_valid` and disaggregated schema-2 gates and never changes either
-stored value.
+engine had to process: uncached prompt plus output.
 
-- AgentX (`agentic_traces`) only. Fixed-sequence prompts share no cached prefix, so the
-  metric is omitted there and the Per option is disabled outside the AgentX scenario.
-- `s` is Measured on an aggregated row when the engine counted the same prompt tokens as the
-  client (its `total_prompt_tokens` within 1 % of requests × mean input) and its hit rate is
-  above 0 and does not exceed the trace's theoretical rate, the most the trace can reuse. The
-  engine share is the chip rate plus the CPU tier when KV offload is on, counted once for TRT-LLM, as
-  in the tooltip's KV cache bar; each tier must be a share in [0, 1] on its own.
+- With `s` the cached share of prompt tokens, `1 / J_active = (1 − s) / J_total + s / J_output`,
+  computed from the stored `joules_per_total_token` and `joules_per_output_token`
+  (`lib/power/active-token-energy.ts`).
+- It carries the same `power_valid` and disaggregated schema-2 gates and never changes either
+  stored value.
+- AgentX (`agentic_traces`) only. Fixed-sequence prompts share no cached prefix, so the metric
+  is omitted there and the Per option is offered on the AgentX scenario only.
+- `s` is Measured on an aggregated row when all of these hold; otherwise it is the trace's
+  `theoretical_cache_hit_rate`, labelled Assumed:
+  - the engine counted the same prompt tokens as the client: its `total_prompt_tokens` is
+    within 1 % of requests × mean input;
+  - each tier of its hit rate is a share in [0, 1]: the chip rate plus the CPU tier when KV
+    offload is on, counted once for TRT-LLM, as in the tooltip's KV cache bar;
+  - the rate does not exceed the trace's theoretical rate, the most the trace can reuse;
+  - on a trace whose theoretical rate is above 0, the rate is above 0 too, since an engine that
+    exports no hit counter stores 0.
+- The prompt-counter check exists because the engine's counter is summed over every scraped
+  metrics endpoint: a duplicated, double-role or partial scrape makes it disagree with the
+  client totals, so the hit rate from that scrape is not trusted.
 - A disaggregated row is always Assumed: its stored rate averages prefill and decode workers,
   and decode workers count the KV they receive from prefill as hits, so it is not the prompt
-  share prefill skipped computing. An engine that exports no hit counter stores 0, which is no
-  measurement on a trace whose theoretical rate is above 0.
-- Otherwise `s` is the trace's `theoretical_cache_hit_rate`, labelled Assumed. A point with
-  neither is omitted.
-- The check exists because the engine's prompt counter is summed over every scraped metrics
-  endpoint: a duplicated, double-role or partial scrape makes it disagree with the client
-  totals, and the hit rate from that scrape is not trusted.
-- Every point's tooltip lists J/total token and J/active token with their denominators and
-  whether `s` is Measured or Assumed. While the Horace He Metric toggle has rescaled J/total,
-  the pinned card names its denominator as uncached suffix + output at the theoretical hit
-  rate. The
-  table, the chart CSV and the frontier points list carry J/total token and the cached share
-  with its source beside each J/active value. The views API returns the same value under
-  `measuredJPerActiveToken`, with `measuredJPerTotalToken` and `cachedShareMeasured` or
-  `cachedShareAssumed` beside it in the point's `metrics`.
+  share prefill skipped computing.
+- A point without a theoretical rate is omitted.
+- The hover card on this metric, the pinned card, the table, the chart CSV and the frontier
+  points list show J/total token and the cached share with its Measured or Assumed source
+  beside each J/active value.
+- The views API returns the value as `measuredJPerActiveToken`, with `measuredJPerTotalToken`
+  and `cachedShareMeasured` or `cachedShareAssumed` beside it in the point's `metrics`.
 - The value is computed before the Horace He Metric toggle (uncached token basis) rescales
-  the total-token figure, so that toggle does not move it.
-- Historical Trends does not offer it. A trend value interpolates and blends points whose
-  cached share may be Measured or Assumed, so it could not say which. The historical Y-axis
-  picker omits it, a selection carried over from PowerX shows a note instead of a chart, and
-  `/api/v1/views/historical` returns 400 for `metric=measuredJPerActiveToken`.
+  J/total token, so the toggle moves neither it nor the stored J/total token shown beside it.
+- Historical Trends does not offer it: a trend value blends points whose cached share may be
+  Measured or Assumed, so it could not say which. Its Y-axis picker omits it, a selection
+  carried over from PowerX shows a note instead of a chart, and `/api/v1/views/historical`
+  returns 400 for `metric=measuredJPerActiveToken`.
 
 ## Median and P90 per query
 
@@ -177,9 +177,8 @@ link still opens that view for locked visitors.
   toggle where rated lines exist on Energy per Token (the view opens on Energy Per: All tokens,
   J per input + output token, because aggregated serving shares GPUs between prefill and decode
   and cannot split their energy by phase; only All tokens and Output carry the IT, Facility and
-  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`; Active tokens, GPU measured only and
-  enabled on the AgentX scenario only, divide by uncached prompt plus output tokens, see
-  [J per active token](#j-per-active-token)); Boundary, Show As and Statistic on
+  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`; Active tokens, GPU measured on
+  AgentX only, see [J per active token](#j-per-active-token)); Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
   Concurrency, Highlight and Time Axis controls stay in the chart card), then the GPU Role on every view under an **Advanced**
   disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a

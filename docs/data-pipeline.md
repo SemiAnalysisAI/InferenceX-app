@@ -505,10 +505,22 @@ When a disaggregated run's endpoints carry no role at all, the totals still
 count every endpoint, so ingest keeps the run's reported hit rate and records a
 warning instead of writing the doubled-denominator rate.
 
-The same scoped token totals produce chart data and the ingested
-`server_gpu_cache_hit_rate`. `db:backfill-chart-series` refreshes stored chart
-series and linked row rates atomically; failure leaves the previous chart version
-retryable. Merging changes to this parser triggers the existing
+The same scoped token totals produce chart data and the counter-derived row
+rates. Ingest picks each row's cache hit rates and records the choice in
+`server_cache_hit_rate_source`:
+
+- `producer`: the result's own `server_gpu_cache_hit_rate` and
+  `server_cpu_cache_hit_rate`, kept when each is in 0-1 and they sum to at most 1.
+  On aggregated TRT-LLM without `trtllm_prompt_tokens` this is the KV block
+  reuse ratio, not a token ratio.
+- `trace_counters`: the counter-derived pair, written when the result's pair is
+  missing or invalid, and on every ATOM P/D run, whose result sums both roles.
+- No label: the row was ingested before the label existed, or neither source
+  gave a usable rate.
+
+`db:backfill-chart-series` refreshes stored chart series and linked row rates
+atomically and leaves `producer` rates as they are; failure leaves the previous
+chart version retryable. Merging changes to this parser triggers the existing
 `recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
 
 ### TokenSpeed Server Metrics

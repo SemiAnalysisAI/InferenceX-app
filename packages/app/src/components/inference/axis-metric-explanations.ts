@@ -444,7 +444,7 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh:
         'AgentX 数据点每个未缓存 token 的加速器实测能耗：与每 token 能耗使用同一段运行能耗，' +
         '但分母只计未命中前缀缓存的提示词与输出 token。缓存占比在引擎计数可信时取引擎命中率（实测），' +
-        `否则取 trace 的理论命中率（假设），每个数据点都会注明来源。${MEASURED_TIER_NOTE_ZH}`,
+        `否则取 trace 理论命中率（假设），各数据点注明来源。${MEASURED_TIER_NOTE_ZH}`,
     },
     formula: {
       en: 'J/tok = measured accelerator energy over the run ÷ (prompt tokens × (1 − cached share) + output tokens)',
