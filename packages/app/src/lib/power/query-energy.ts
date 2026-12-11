@@ -15,7 +15,7 @@ export interface QueryEnergy {
   weightSource: ActiveTokenWeightSource;
 }
 
-/** Which per-query value a chart shows: `average` is the stored mean, today's value. */
+/** Which per-query value a chart shows: `average` is the stored mean. */
 export type QueryStatistic = 'average' | 'median' | 'p90';
 export const QUERY_STATISTICS = ['average', 'median', 'p90'] as const satisfies QueryStatistic[];
 
@@ -54,11 +54,8 @@ export function joulesPerQuery(
 }
 
 /**
- * Short labels for how a point's window energy was split across its queries; the
- * Per-Query Statistic help defines each one. Per-request cached counts make the split
- * Measured. The two fallbacks assume every request had the point's engine cache share,
- * or no cached prompt at all; on ATOM runs, where both can be checked, they read the
- * median 8% to 68% high.
+ * Labels for how a point's window energy was split across its queries; the Per-Query
+ * Statistic help defines each. The two Assumed fallbacks read the median high.
  */
 export const QUERY_WEIGHT_SOURCE_LABELS: Record<
   ActiveTokenWeightSource,

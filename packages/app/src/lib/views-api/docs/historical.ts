@@ -99,8 +99,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). measuredJPerActiveToken returns 400: each AgentX point labels its cached share Measured or Assumed, and a trend value blends points, so read it per point from the inference view. The per-query median and P90 (measuredMedianWhPerSuccessfulQuery, measuredP90WhPerSuccessfulQuery and their J, IT and Facility forms) return 400 for the same reason: each point labels its request token weights Measured or Assumed.',
-      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。measuredJPerActiveToken 会返回 400：每个 AgentX 数据点都会标明其缓存占比为实测或假设，而趋势值混合了多个数据点，因此请在 inference 视图中按数据点读取。每次请求能耗的中位数与 P90（measuredMedianWhPerSuccessfulQuery、measuredP90WhPerSuccessfulQuery 及其焦耳、IT 与数据中心形式）出于同样原因返回 400：每个数据点都会标明其请求 token 权重为实测或假设。',
+      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). measuredJPerActiveToken returns 400: each AgentX point labels its cached share Measured or Assumed, and a trend value blends points, so read it per point from the inference view. The per-query median and P90 (measuredMedianWhPerSuccessfulQuery, measuredP90WhPerSuccessfulQuery and their J, IT and Facility forms) return 400 too.',
+      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。measuredJPerActiveToken 会返回 400：每个 AgentX 数据点都会标明其缓存占比为实测或假设，而趋势值混合了多个数据点，因此请在 inference 视图中按数据点读取。每次请求能耗的中位数与 P90（measuredMedianWhPerSuccessfulQuery、measuredP90WhPerSuccessfulQuery 及其焦耳、IT 与数据中心形式）同样返回 400。',
     ),
     schema: { type: 'string', default: 'y_tokensPerDollarH' },
     example: 'y_tpPerGpu',

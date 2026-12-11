@@ -241,7 +241,7 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
     'Time-weighted P90 of synchronized total GPU-board watts over the validated benchmark window with piecewise-linear interpolation. Accelerator boards only, not chassis or facility power.',
   joules_per_successful_query: 'Whole-deployment energy in joules divided by successful requests.',
   active_token_joules_per_query_p50:
-    'Median GPU joules per request when the window energy is split across completed requests by active tokens (uncached prompt + output). The split’s mean is joules_per_successful_query. active_token_weight_source says whether the cached tokens were measured per request (per_request) or assumed (uniform_share, total_tokens).',
+    'Median GPU joules per request when the window energy is split across completed requests by active tokens (uncached prompt + output). The split’s mean is joules_per_successful_query; active_token_weight_source says how cached tokens were counted.',
   active_token_joules_per_query_p90:
     'P90 GPU joules per request from the same split as active_token_joules_per_query_p50.',
   active_token_request_count: 'Completed requests the per-request energy split covers.',

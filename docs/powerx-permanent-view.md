@@ -102,26 +102,26 @@ stored value.
 
 ## Median and P90 per query
 
-Energy Per: Query keeps the mean Wh per successful query and adds a Per-Query Statistic control
-under Advanced, Mean | Median | P90 (`selectPowerXQueryStatistic` in `powerx-views.ts`), at the
-GPU, IT and Facility boundaries. Mean stays the default because every powered point has it, while
-a median or P90 exists only on rows ingested with the split; a link carrying a median or P90 opens
-Advanced. The chart title names the statistic (`Measured Wh per Query (P90)`; on PowerX the GPU
-mean reads `Measured Wh per Query (Mean)` through `powerXChartTitle`), and how the split works is
-the control's (i) help.
+Energy Per: Query has a Per-Query Statistic control under Advanced, Mean | Median | P90
+(`selectPowerXQueryStatistic` in `powerx-views.ts`), at the GPU, IT and Facility boundaries.
 
+- Mean is the default because every powered point has it; a median or P90 exists only on rows
+  ingested with the split. A link carrying a median or P90 opens Advanced.
+- The chart title names the statistic (`Measured Wh per Query (P90)`); on PowerX the GPU mean
+  reads `Measured Wh per Query (Mean)` through `powerXChartTitle`.
 - The producer splits a point's window GPU energy across its completed requests by each one's
   active tokens (uncached prompt plus output) and stores the median, P90, request count and
   split source (`active_token_weight_source`). The mean of the split is the stored J per query,
-  so the mean needs no split and is unchanged.
+  so the mean needs no split.
 - The split is Measured when it used each request's cached tokens (`per_request`) and Assumed
   when it gave every request the point's cached share (`uniform_share`) or ignored the cache
   (`total_tokens`). `queryEnergy` in `lib/power/query-energy.ts` keeps a split only with a
   positive median, a P90 at or above it, a whole request count and a known source.
-- GPU median and P90 are Inference: the (i) help and the cards' per-query line say so, while the
-  axis label and table header carry only the unit, because on this site "Inference" reads as the
-  workload and the Split by column already says Measured or Assumed. IT and Facility scale them by
-  the same modeled over measured power ratio as the mean and are Modelled with an Assumed PUE.
+- GPU median and P90 are Inference, as the control's (i) help and the cards' per-query line say.
+  The axis label and table header carry only the unit: "Inference" reads as the workload on
+  this site, and the Split by column says Measured or Assumed.
+- IT and Facility scale the median and P90 by the same modeled over measured power ratio as the
+  mean and are Modelled, Facility with an Assumed PUE.
 - A point with the mean but no split is left out of Median and P90. The note under the control
   counts the rows Mean would show in the same view (the chart with or without Optimal Only, or
   the table, under the same legend, precisions and filters) that have no split.
@@ -176,12 +176,11 @@ link still opens that view for locked visitors.
   and Power Draw, then the view's own controls: Boundary, Energy Per and the Provisioned Bound
   toggle where rated lines exist on Energy per Token (the view opens on Energy Per: All tokens,
   J per input + output token, because aggregated serving shares GPUs between prefill and decode
-  and cannot split their energy by phase; All tokens, Output and Query carry the IT and Facility
-  boundaries and only All tokens and Output the rated ones, `ENERGY_METRICS` in `powerx-views.ts`;
+  and cannot split their energy by phase; All tokens and Output carry the IT, Facility and
+  rated boundaries, Query only the IT and Facility ones, `ENERGY_METRICS` in `powerx-views.ts`;
   Active tokens, GPU measured only and enabled on the AgentX scenario only, divide by uncached
-  prompt plus output tokens, see [J per active token](#j-per-active-token); Query adds a
-  Per-Query Statistic control under Advanced, see [Median and P90 per query](#median-and-p90-per-query));
-  Boundary, Show As and Statistic on
+  prompt plus output tokens, see [J per active token](#j-per-active-token); for Query see
+  [Median and P90 per query](#median-and-p90-per-query)); Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
   Concurrency, Highlight and Time Axis controls stay in the chart card), then the GPU Role on every view under an **Advanced**
   disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a

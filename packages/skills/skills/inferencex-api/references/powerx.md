@@ -367,13 +367,15 @@ uncached prompt plus output tokens, and serves it from the `inference` view as
 Measured or Assumed label. Report it with that label and with J per total token beside it.
 
 The per-request split gives request `i` the energy `E × a_i ÷ Σa`, where `a_i` is its uncached
-prompt plus output tokens, so the split's mean equals `joules_per_successful_query`. The row's
-`active_token_weight_source` column (beside `metrics`, not inside it) says how `a_i` counted
-the cache: `per_request` uses each request's own cached tokens (Measured), `uniform_share`
-applies the row's cached share to every request and `total_tokens` ignores the cache (both
-Assumed). The `inference` view serves the median and P90 as `measuredMedianWhPerSuccessfulQuery`
-and `measuredP90WhPerSuccessfulQuery` (J forms and IT and Facility forms too) and returns 400 for
-them on the `historical` view. Report them with that label and the mean beside them.
+prompt plus output tokens, so the split's mean equals `joules_per_successful_query`.
+
+- The row's `active_token_weight_source` column (beside `metrics`, not inside it) says how `a_i`
+  counted the cache: `per_request` uses each request's own cached tokens (Measured),
+  `uniform_share` applies the row's cached share to every request and `total_tokens` ignores the
+  cache (both Assumed).
+- The `inference` view serves the median and P90 as `measuredMedianWhPerSuccessfulQuery` and
+  `measuredP90WhPerSuccessfulQuery` (J, IT and Facility forms too); the `historical` view returns
+  400 for them. Report them with that label and the mean beside them.
 
 For `joules_per_output_token`, GPU energy across the whole deployment is the
 numerator; generated output-token count is the denominator. "Whole deployment"

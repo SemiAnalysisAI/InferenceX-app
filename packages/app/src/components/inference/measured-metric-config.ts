@@ -305,10 +305,9 @@ export function queryEnergyOmittedRows(
 }
 
 /**
- * The count the PowerX note shows: the graph on screen's omitted rows that Mean would show,
- * in the table or in the chart with or without Optimal Only. `visible` applies the view's
- * legend, precision, filter and date selection. A boundary comparison draws a row once per
- * boundary; the note counts rows.
+ * The PowerX note's count: omitted rows Mean would show in the table, or in the chart with or
+ * without Optimal Only. `visible` applies the view's legend, precision, filter and date
+ * selection; a row a boundary comparison draws once per boundary is counted once.
  */
 export function shownQueryEnergyOmitted(
   omitted: QueryEnergyOmitted | undefined,

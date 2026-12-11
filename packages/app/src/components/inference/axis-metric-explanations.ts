@@ -301,17 +301,15 @@ function measuredQueryPercentile(
   return {
     description: {
       en:
-        `The ${stat.en} request’s share of the measured GPU energy (Inference). The run’s window ` +
-        `energy is split across completed requests in proportion to each one’s active tokens ` +
-        `(uncached prompt + output, OpenAI’s eq. 1), so the split’s mean is J per successful ` +
-        `query. The hover card names how cached tokens were counted: per request (Measured) or from ` +
-        `the point’s cache share or no cache (Assumed, which reads the median high). Points ` +
-        `without a split are omitted.${MEASURED_TIER_NOTE_EN}`,
+        `The ${stat.en} request’s share of the window’s measured GPU energy (Inference), split ` +
+        `by active tokens (uncached prompt + output, OpenAI’s eq. 1), so the split’s mean is J ` +
+        `per successful query. The hover card says whether cached tokens were counted per ` +
+        `request (Measured) or Assumed, which reads the median high. Points without a split ` +
+        `are omitted.${MEASURED_TIER_NOTE_EN}`,
       zh:
-        `各请求分摊到的 GPU 实测能耗的${afterHan(stat.zh)}（推算）。运行窗口内的能耗按每个已完成请求的活跃 token` +
-        `（未命中缓存的提示词 + 输出，即 OpenAI 公式 1）比例分摊，因此分摊结果的均值等于每次成功请求能耗。` +
-        `悬停卡片会注明缓存 token 的计法：逐请求统计（实测），或取该数据点的缓存占比、或不计缓存（假设，` +
-        `中位数会偏高）。没有分摊结果的数据点不显示。${MEASURED_TIER_NOTE_ZH}`,
+        `按活跃 token（未缓存提示词 + 输出，即 OpenAI 公式 1）把窗口 GPU 实测能耗分摊到各请求后的` +
+        `${afterHan(stat.zh)}（推算），其均值即每次成功请求能耗。悬停卡片注明缓存 token 是逐请求统计` +
+        `（实测）还是假设（中位数会偏高）。无分摊结果的数据点不显示。${MEASURED_TIER_NOTE_ZH}`,
     },
     formula: {
       en: `${unit}/query = ${stat.en} of (window GPU J × request active tokens ÷ all active tokens)${toUnit}`,

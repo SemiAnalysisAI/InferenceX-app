@@ -126,7 +126,7 @@ const STRINGS = {
     statistics: { average: 'Avg', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
     queryStatistic: 'Per-Query Statistic',
     queryStatisticHelp:
-      'Mean is window energy ÷ completed queries. Median and P90 split the window’s measured GPU energy across queries by active tokens (uncached prompt + output), so they are Inference. Split by: per-request cache (Measured) uses each request’s cached tokens; point cache share (Assumed) gives every request the point’s cached share; all tokens (Assumed) ignores the cache. Points without a split are left out.',
+      'Mean is window energy ÷ completed queries. Median and P90 (Inference) split that measured GPU energy across queries by active tokens (uncached prompt + output) and leave out points without a split. Split by: per-request cache (Measured) uses each request’s cached tokens; point cache share (Assumed) gives every request the point’s cached share; all tokens (Assumed) ignores the cache.',
     queryStatistics: { average: 'Mean', median: 'Median', p90: 'P90' } satisfies Record<
       QueryStatistic,
       string
@@ -223,7 +223,7 @@ const STRINGS = {
     statistics: { average: '平均', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
     queryStatistic: '单次请求能耗统计',
     queryStatisticHelp:
-      '均值为窗口能耗 ÷ 完成的查询数。中位数与 P90 按活跃 token（未命中缓存的提示词 + 输出）把窗口内的 GPU 实测能耗分摊到每次查询，属于推算。分摊依据：逐请求缓存（实测）用每个请求的缓存 token；数据点缓存占比（假设）让每个请求都取该数据点的缓存占比；全部 token（假设）不计缓存。没有分摊结果的数据点不显示。',
+      '均值 = 窗口能耗 ÷ 完成的查询数。中位数与 P90（推算）按活跃 token（未缓存提示词 + 输出）分摊 GPU 实测能耗，无分摊的点不显示。分摊依据：逐请求缓存（实测）取各请求的缓存 token；数据点缓存占比（假设）各请求均取该点占比；全部 token（假设）不计缓存。',
     queryStatistics: { average: '均值', median: '中位数', p90: 'P90' } satisfies Record<
       QueryStatistic,
       string
