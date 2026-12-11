@@ -51,10 +51,6 @@ export function utilizationAppliesTo(metricConfigKey: string): boolean {
   return UTILIZATION_FIELDS.has(metricConfigKey.slice(2));
 }
 
-/** Whether the point carries a validated idle window, the GPU idle ratio every boundary starts from. */
-export const hasIdleWindow = (point: InferenceData): boolean =>
-  isPositive(point.idle_avg_power_w) && isPositive(point.avg_power_w);
-
 /** Idle ÷ serving watts per boundary; null without a validated idle window (or its IT estimate). */
 function idleRatios(
   point: InferenceData,
@@ -63,9 +59,18 @@ function idleRatios(
   const idleIt =
     point.modeledSystemPower?.status === 'supported' ? point.modeledSystemPower.idle : null;
   return {
-    gpu: hasIdleWindow(point) ? point.idle_avg_power_w! / point.avg_power_w! : null,
+    gpu:
+      isPositive(point.idle_avg_power_w) && isPositive(point.avg_power_w)
+        ? point.idle_avg_power_w / point.avg_power_w
+        : null,
     it: idleIt && servingIt !== null ? idleIt.itWattsPerGpu / servingIt : null,
   };
+}
+
+/** Whether the point has an idle ratio at the boundary of `metricConfigKey`, so a utilization below 100% still draws it. */
+export function hasIdleWindow(point: InferenceData, metricConfigKey: string): boolean {
+  const boundary = UTILIZATION_FIELDS.get(metricConfigKey.slice(2));
+  return boundary !== undefined && idleRatios(point)[boundary] !== null;
 }
 
 /**

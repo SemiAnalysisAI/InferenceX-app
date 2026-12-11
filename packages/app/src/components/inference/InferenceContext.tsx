@@ -1249,21 +1249,22 @@ export function InferenceProvider({
       quickFilters,
     ],
   );
-  // Whether an official or unofficial-run row of the PowerX selection has a validated idle window,
-  // so a utilization below 100% leaves something to draw.
+  // Whether an official or unofficial-run row of the PowerX selection has an idle ratio at the drawn
+  // metric's boundary, so a utilization below 100% leaves something to draw.
   const selectionHasIdleWindow = useMemo(
     () =>
       powerXSurface &&
-      (hwSelectablePoints.some(hasIdleWindow) ||
+      (hwSelectablePoints.some((point) => hasIdleWindow(point, selectedYAxisMetric)) ||
         (getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? []).some(
           (point) =>
             effectivePrecisions.includes(point.precision) &&
             matchesQuickFilters(point, quickFilters) &&
-            hasIdleWindow(point),
+            hasIdleWindow(point, selectedYAxisMetric),
         )),
     [
       powerXSurface,
       hwSelectablePoints,
+      selectedYAxisMetric,
       getOverlayData,
       selectedModel,
       effectiveScenario,

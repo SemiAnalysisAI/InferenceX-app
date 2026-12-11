@@ -9,6 +9,7 @@ import { gb300AggregateRow } from '@/lib/power/nvl72-power.fixture';
 
 import {
   applyUtilization,
+  hasIdleWindow,
   parseUtilization,
   utilizationAppliesTo,
   utilizationMultiplier,
@@ -119,8 +120,9 @@ describe('utilization', () => {
   });
 
   it('hides and counts the points without a valid idle window, per boundary', () => {
+    const noIdleSocket = gb300Point({ ...IDLE, idle_avg_cpu_socket_power_w: 0 });
     const { points, hidden } = applyUtilization(
-      [gb300Point(IDLE), gb300Point(), gb300Point({ ...IDLE, idle_avg_cpu_socket_power_w: 0 })],
+      [gb300Point(IDLE), gb300Point(), noIdleSocket],
       'y_itModeledJPerTotalToken',
       50,
     );
@@ -134,6 +136,9 @@ describe('utilization', () => {
     expect(points.map((p) => p.measuredJPerTotalToken !== undefined)).toEqual([true, false, true]);
     expect(points[2].utilization?.removed).toContain('itModeledJPerTotalToken');
     expect(points[2].utilization?.removed).not.toContain('measuredJPerTotalToken');
+    // The Utilization input's gate reads the same ratio, so it is offered only where a value draws.
+    expect(hasIdleWindow(noIdleSocket, 'y_itModeledJPerTotalToken')).toBe(false);
+    expect(hasIdleWindow(noIdleSocket, 'y_measuredJPerTotalToken')).toBe(true);
   });
 
   it('reads a whole percent from 10 to 100 and rejects the rest', () => {
