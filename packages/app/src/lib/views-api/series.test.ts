@@ -574,7 +574,13 @@ describe('buildInferenceSeries', () => {
       conc: 64,
       metrics: metrics({ ...power, joules_per_successful_query: 3600 }),
     });
-    const result = buildInferenceSeries([split, meanOnly], {
+    // Output-only throughput fails the total-token gate, so the mean chart leaves it out too.
+    const { tput_per_gpu: _total, ...outputOnly } = metrics({
+      ...power,
+      joules_per_successful_query: 3600,
+    });
+    const notDrawnByMean = makeRow({ conc: 128, metrics: outputOnly });
+    const result = buildInferenceSeries([split, meanOnly, notDrawnByMean], {
       ...BASE_OPTIONS,
       metricConfigKey: 'y_measuredP90WhPerSuccessfulQuery',
     });

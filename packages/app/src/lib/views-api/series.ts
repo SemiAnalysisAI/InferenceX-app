@@ -583,7 +583,10 @@ export function buildInferenceSeries(
     : undefined;
 
   const roleAggregated = roleView ? aggregatedEntries(roleView.aggregated, best, bestHwKeys) : null;
-  const queryEnergyOmitted = queryEnergyOmittedCount(scoped, metricConfigKey);
+  const queryEnergyOmitted = queryEnergyOmittedCount(
+    scoped.filter((point) => supportsPointTokenMetric(point, tokenType)),
+    metricConfigKey,
+  );
 
   return {
     series,

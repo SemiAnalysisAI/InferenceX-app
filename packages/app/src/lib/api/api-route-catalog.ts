@@ -1553,7 +1553,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '29aff3029dcd5febfc5ae107c0b4b4553214c6194ca1580e83dd2057ce4f2361',
+    sourceSha256: 'b71bf1eefd7b9a8e9f46360e5a0ab2d1df9664a0a8179c1b13fb873f8478dfef',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1870,7 +1870,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '808f8a42a69c9272ff175c8670c582f2e284a773f912de7a19b87c7c125cd7fc',
+    sourceSha256: 'd7e705d07ec34ee968a88de9d3d2e48af81865d4cbef71a028cf89c9ace95223',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

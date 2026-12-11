@@ -653,7 +653,10 @@ export function useChartData(
           { isTtftX, isAgentic },
         );
 
-        const queryEnergyOmitted = queryEnergyOmittedCount(filteredData, selectedYAxisMetric);
+        const queryEnergyOmitted = queryEnergyOmittedCount(
+          filteredData.filter((d) => supportsPointTokenMetric(d, tokenType)),
+          selectedYAxisMetric,
+        );
         return {
           model: selectedModel,
           sequence: selectedScenario,

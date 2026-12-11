@@ -254,7 +254,11 @@ export function queryStatisticOf(metric: string): QueryStatistic {
   return config?.family === 'energy' ? (config.statistic ?? 'average') : 'average';
 }
 
-/** For a median or P90 per-query metric, the points that show the mean but have no request split. */
+/**
+ * For a median or P90 per-query metric, how many points have the mean but no request split.
+ * Pass the points the mean chart would draw (after the token-coverage gate), so a point
+ * that the mean leaves out as well is not counted.
+ */
 export function queryEnergyOmittedCount(points: readonly InferenceData[], metric: string): number {
   if (queryStatisticOf(metric) === 'average') return 0;
   const field = metric.slice(2) as keyof InferenceData;
