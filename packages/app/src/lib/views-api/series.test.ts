@@ -525,6 +525,15 @@ describe('buildInferenceSeries', () => {
       metrics: { measuredP90WhPerSuccessfulQuery: 2, queryRequestCount: 40 },
     });
     expect(result.queryEnergyOmitted).toBe(1);
+
+    // The mean does not depend on the split, so its points carry neither field.
+    const mean = buildInferenceSeries([split], {
+      ...BASE_OPTIONS,
+      metricConfigKey: 'y_measuredWhPerSuccessfulQuery',
+    }).series.flatMap((entry) => entry.points);
+    expect(mean).toHaveLength(1);
+    expect(mean[0]).not.toHaveProperty('queryWeightSource');
+    expect(mean[0].metrics).not.toHaveProperty('queryRequestCount');
   });
 
   it('assembles one series per hardware config with x-sorted points', () => {

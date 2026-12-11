@@ -16,6 +16,7 @@ import {
 import { queryEnergyOmittedCount } from '@/components/inference/measured-metric-config';
 import chartDefinitions, {
   isAllInMeasuredConfigKey,
+  isQueryPercentileConfigKey,
   METRIC_REGISTRY,
   tokenMetricTypeForConfigKey,
   type MetricConfigKey,
@@ -133,7 +134,7 @@ export interface InferenceSeriesPoint {
   readonly frontier: boolean;
   readonly bestPerSku: boolean;
   readonly metrics: Readonly<Record<string, number>>;
-  /** Per-query metrics: how the request split counted cached tokens (per_request is Measured). */
+  /** Median and P90 per query: how the request split counted cached tokens (per_request is Measured). */
   readonly queryWeightSource?: ActiveTokenWeightSource;
 }
 
@@ -239,8 +240,9 @@ function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string
     const value = extractMetricValue(point, key);
     if (value !== undefined) metrics[key] = value;
   }
-  if (metricKey.endsWith('PerSuccessfulQuery') && point.query_energy)
-    metrics.queryRequestCount = point.query_energy.requestCount;
+  // The mean per query does not depend on the request split, so only the median and P90 carry it.
+  const split = querySplit(point, metricKey);
+  if (split) metrics.queryRequestCount = split.requestCount;
   const active = point.active_token_energy;
   if (metricKey === 'measuredJPerActiveToken' && active) {
     const total = extractMetricValue(point, 'measuredJPerTotalToken');
@@ -252,13 +254,16 @@ function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string
   return metrics;
 }
 
+function querySplit(point: InferenceData, metricKey: MetricKey) {
+  return isQueryPercentileConfigKey(`y_${metricKey}`) ? point.query_energy : undefined;
+}
+
 function queryWeightSource(
   point: InferenceData,
   metricKey: MetricKey,
 ): { queryWeightSource?: ActiveTokenWeightSource } {
-  return metricKey.endsWith('PerSuccessfulQuery') && point.query_energy
-    ? { queryWeightSource: point.query_energy.weightSource }
-    : {};
+  const split = querySplit(point, metricKey);
+  return split ? { queryWeightSource: split.weightSource } : {};
 }
 
 /**

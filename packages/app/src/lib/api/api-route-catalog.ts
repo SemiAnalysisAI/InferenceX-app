@@ -1870,7 +1870,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: 'd7e705d07ec34ee968a88de9d3d2e48af81865d4cbef71a028cf89c9ace95223',
+    sourceSha256: 'd2c7093b4b9f4bc3dd1acafa8847398071c796506d4d19f582172017be38c7be',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
