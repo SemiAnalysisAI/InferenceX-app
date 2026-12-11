@@ -60,7 +60,8 @@ import {
   resultProjection,
   resultsSearch,
   resultMetadata,
-  workloadSettings,
+  workloadMenuLabels,
+  WORKLOAD_SETTINGS_COPY,
   workloadSummary,
   type ResultCell,
   type ResultsState,
@@ -79,7 +80,6 @@ import {
   resultsDetailCell,
   resultsPointKey,
   stageOpenings,
-  type ResultsClip,
 } from './results-chart';
 import { optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingView } from './scaling';
@@ -166,9 +166,7 @@ const STRINGS = {
       'No purchase, depreciation or rental cost is included.',
       'They run one request at a time, with no idle time between requests.',
     ],
-    stepsUnit: 'steps',
-    clipLength: ({ seconds, frames, fps }: ResultsClip) =>
-      `${seconds} s (${frames} frames at ${fps} fps)`,
+    ...WORKLOAD_SETTINGS_COPY.en,
     loading: 'Loading video results…',
     error: 'Could not load video results',
     retry: 'Retry',
@@ -259,9 +257,7 @@ const STRINGS = {
       '不含购置、折旧或租赁成本。',
       '每次只处理一个请求，请求之间没有空闲时间。',
     ],
-    stepsUnit: '步',
-    clipLength: ({ seconds, frames, fps }: ResultsClip) =>
-      `${seconds} s（${frames} 帧，${fps} fps）`,
+    ...WORKLOAD_SETTINGS_COPY.zh,
     loading: '正在加载视频结果…',
     error: '无法加载视频结果',
     retry: '重试',
@@ -549,13 +545,12 @@ export default function VideoDashboard({
   // The model's workloads, named by resolution unless two share one.
   const modelWorkloads = useMemo(() => {
     const listed = listedWorkloads.filter(({ model }) => model === selectedModel);
-    const resolutions = listed.map(({ point }) => resultMetadata(point).resolution);
-    const unique = resolutions.every(Boolean) && new Set(resolutions).size === listed.length;
-    return listed.map(({ key, point }, index) => ({
-      value: key,
-      label: unique ? resolutions[index]! : workloadSettings(point, s),
-    }));
-  }, [listedWorkloads, selectedModel, s]);
+    const names = workloadMenuLabels(
+      listed.map(({ point }) => point),
+      locale,
+    );
+    return listed.map(({ key }, index) => ({ value: key, label: names[index]! }));
+  }, [listedWorkloads, selectedModel, locale]);
   const selectWorkload = (workload: string) => {
     track('video_results_workload_selected', { workload });
     // Run, pinned point, chip configs and workload filters (including

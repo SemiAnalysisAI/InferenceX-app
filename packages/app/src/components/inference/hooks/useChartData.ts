@@ -1,3 +1,4 @@
+import { useLocale } from '@/lib/i18n/use-locale';
 import { useMemo, useRef } from 'react';
 import {
   FLIP_MAP,
@@ -222,6 +223,7 @@ export function useChartData(
   /** The video scenario's x axis and /vgx workload; null for token scenarios. */
   video: { x: VideoPowerXXMetric; workload: string | null } | null = null,
 ) {
+  const locale = useLocale();
   // The video scenario charts VideoGenX History, so no benchmarks query runs for it.
   const videoQuery = useVideoHistoryPoints(enabled && video !== null);
   const tokenEnabled = enabled && !video;
@@ -320,13 +322,13 @@ export function useChartData(
   const videoCells = useMemo(
     () =>
       video && videoQuery.data
-        ? videoPowerXCells(videoQuery.data, {
-            model: selectedModel,
-            workload: video.workload,
-            precisions: selectedPrecisions,
-          })
+        ? videoPowerXCells(
+            videoQuery.data,
+            { model: selectedModel, workload: video.workload, precisions: selectedPrecisions },
+            locale,
+          )
         : null,
-    [video?.workload, videoQuery.data, selectedModel, selectedPrecisions],
+    [video?.workload, videoQuery.data, selectedModel, selectedPrecisions, locale],
   );
 
   const comparisonDataKey = comparisonQueries.map((q) => q.dataUpdatedAt).join(',');

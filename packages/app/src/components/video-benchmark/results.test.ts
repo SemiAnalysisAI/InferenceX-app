@@ -10,6 +10,7 @@ import {
   resultsSearch,
   type ResultCell,
   type ResultsState,
+  workloadMenuLabels,
   workloadSummary,
 } from './results';
 import type { ResultsEvidence } from './results-evidence';
@@ -250,6 +251,27 @@ describe('VideoGenX results contract', () => {
     );
     // No recorded frame count: the requested duration is never shown as the delivered length.
     expect(workloadSummary({ ...wan, frameCount: null }, units)).toContain('832×480 · 50 steps');
+  });
+
+  it('names a model’s workloads by resolution unless two share one, in either language', () => {
+    const identity = JSON.parse(eligible.workloadKey!);
+    Object.assign(identity.plan.generation, { width: 832, height: 480, frame_count: 81, fps: 16 });
+    const small = {
+      ...eligible,
+      id: 'small:c1',
+      frameCount: 81,
+      workloadKey: JSON.stringify(identity),
+    };
+    const [large] = workloadMenuLabels([eligible], 'en');
+    expect(workloadMenuLabels([eligible, small], 'zh')).toEqual([large, '832×480']);
+    // Two workloads at one resolution read by their settings, in the page's language.
+    const twin = { ...small, id: 'twin:c1' };
+    const [en] = workloadMenuLabels([small, twin], 'en');
+    const [zh] = workloadMenuLabels([small, twin], 'zh');
+    expect(en).toStartWith('832×480 · 5.06 s (81 frames at 16 fps) · ');
+    expect(en).toContain(' steps');
+    expect(zh).toStartWith('832×480 · 5.06 s（81 帧，16 fps） · ');
+    expect(zh).toContain(' 步');
   });
 
   it('shows each deployment as of the selected run date and run', () => {

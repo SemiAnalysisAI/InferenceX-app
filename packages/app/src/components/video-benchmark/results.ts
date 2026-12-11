@@ -308,6 +308,29 @@ export function workloadSettings(
     .join(' · ');
 }
 
+/** How workload settings read in each language, on /vgx and in PowerX's workload menu. */
+export const WORKLOAD_SETTINGS_COPY = {
+  en: {
+    stepsUnit: 'steps',
+    clipLength: ({ seconds, frames, fps }: ResultsClip) =>
+      `${seconds} s (${frames} frames at ${fps} fps)`,
+  },
+  zh: {
+    stepsUnit: '步',
+    clipLength: ({ seconds, frames, fps }: ResultsClip) =>
+      `${seconds} s（${frames} 帧，${fps} fps）`,
+  },
+} as const;
+
+/** One model's workloads as its menu names them: by resolution, unless two share one. */
+export function workloadMenuLabels(points: readonly VideoPoint[], locale: 'en' | 'zh'): string[] {
+  const resolutions = points.map((point) => resultMetadata(point).resolution);
+  const unique = resolutions.every(Boolean) && new Set(resolutions).size === points.length;
+  return points.map((point, index) =>
+    unique ? resolutions[index]! : workloadSettings(point, WORKLOAD_SETTINGS_COPY[locale]),
+  );
+}
+
 /** The selected workload in one line: model, then its settings. */
 export function workloadSummary(
   point: VideoPoint,
