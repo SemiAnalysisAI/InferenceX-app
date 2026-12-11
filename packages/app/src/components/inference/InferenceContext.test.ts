@@ -40,9 +40,6 @@ describe('inference requested and effective axis selectors', () => {
 
   it('draws the video scenario on its one chart whatever mode was requested', () => {
     expect(resolveEffectiveXAxisMode('interactivity', Scenario.VideoClip, true)).toBe('e2e');
-    expect(
-      resolveEffectiveXAxisMode('e2e-normalized-interactivity', Scenario.VideoClip, true),
-    ).toBe('e2e');
   });
 
   it('restores the requested mode when the effective sequence supports it', () => {

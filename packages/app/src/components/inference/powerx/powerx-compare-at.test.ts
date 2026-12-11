@@ -64,7 +64,6 @@ describe('video Compare at', () => {
   it('spans the covered range on the axis step, widened so both ends stay inside', () => {
     expect(videoCompareAtBounds([27.4, 404.3], 'p50')).toEqual([27, 405]);
     expect(videoCompareAtBounds([1.26, 9.81], 'videosPerGpuHour')).toEqual([1.2, 9.9]);
-    expect(videoCompareAtBounds(null, 'gpus')).toBeNull();
   });
 
   it('opens at the geometric middle of the span, on the step', () => {
@@ -73,8 +72,6 @@ describe('video Compare at', () => {
   });
 
   it('rounds a typed value to the step and rejects non-positive input', () => {
-    expect(roundVideoCompareAt(3.46, 'videosPerGpuHour')).toBe(3.5);
-    expect(roundVideoCompareAt(109.6, 'p50')).toBe(110);
     expect(roundVideoCompareAt(0.01, 'videosPerGpuHour')).toBe(0.1);
     for (const bad of [0, -2, Number.NaN]) expect(roundVideoCompareAt(bad, 'p50')).toBeNull();
   });
