@@ -185,11 +185,7 @@ const agenticCurve = (date: string, scale: number) =>
 // Kimi K3.1 Pro history on three engines: SGLang (b300), vLLM (h200) and TRT-LLM (b200).
 const kimiHistoryRows = (): BenchmarkRow[] =>
   [
-    {
-      framework: 'dynamo-sglang',
-      hardware: 'b300',
-      spec_method: 'draft_model',
-    },
+    { framework: 'dynamo-sglang', hardware: 'b300', spec_method: 'draft_model' },
     { framework: 'vllm', hardware: 'h200', spec_method: 'mtp' },
     { framework: 'trt', hardware: 'b200', spec_method: 'none' },
   ].flatMap((engine) =>
@@ -260,11 +256,7 @@ describe('GET /api/v1/views/historical', () => {
           selectedYAxisMetric: 'y_tpPerGpu',
           requestedMetrics: ['tpPerGpu'],
         }),
-        {
-          targetInteractivity: target,
-          trendMetricKey: 'tpPerGpu',
-          extendToDate: '2026-03-01',
-        },
+        { targetInteractivity: target, trendMetricKey: 'tpPerGpu', extendToDate: '2026-03-01' },
       );
       expect(
         body.series.map((series: { points: { value: number }[] }) =>
@@ -382,10 +374,7 @@ describe('GET /api/v1/views/historical', () => {
     const mi300x = body.series.find((s: { hwKey: string }) => s.hwKey.startsWith('mi300x'));
     expect(body.params.extendToDate).toBe('2026-03-01');
     expect(mi300x.points).toHaveLength(2);
-    expect(mi300x.points[1]).toMatchObject({
-      date: '2026-03-01',
-      synthetic: true,
-    });
+    expect(mi300x.points[1]).toMatchObject({ date: '2026-03-01', synthetic: true });
     expect(mi300x.points[1].value).toBe(mi300x.points[0].value);
   });
 
@@ -659,10 +648,7 @@ describe('GET /api/v1/views/historical?chart=frontier', () => {
     beforeEach(() => mockGetAllBenchmarksForHistory.mockResolvedValue(kimiHistoryRows()));
 
     it('defaults Kimi K3.1 Pro to the SGLang graph, keeping other engines and dropping vLLM', async () => {
-      expect(await kimiTrendHardware('')).toEqual({
-        engine: 'sglang',
-        hardware: ['b200', 'b300'],
-      });
+      expect(await kimiTrendHardware('')).toEqual({ engine: 'sglang', hardware: ['b200', 'b300'] });
     });
 
     it('returns the vLLM graph for engine=vllm', async () => {

@@ -26,9 +26,7 @@ mock.module('@/components/inference/InferenceContext', () => ({
   useInferenceData: () => ({ availableModels: [] }),
   useInferenceActions: () => ({ setSelectedModel: vi.fn() }),
 }));
-mock.module('@/hooks/api/use-availability', () => ({
-  useAvailability: () => ({}),
-}));
+mock.module('@/hooks/api/use-availability', () => ({ useAvailability: () => ({}) }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -72,10 +70,7 @@ const facilityTotal: PowerXSelection = {
 
 describe('PowerXChartConfig', () => {
   it('disables the modeled boundaries when energy is per input token', () => {
-    const container = markup({
-      metric: 'y_measuredJPerInputToken',
-      compare: 'none',
-    });
+    const container = markup({ metric: 'y_measuredJPerInputToken', compare: 'none' });
     expect(buttons(container, 'powerx-boundary').map((button) => button.disabled)).toEqual([
       false,
       true,
@@ -85,10 +80,7 @@ describe('PowerXChartConfig', () => {
   });
 
   it('offers Active tokens on AgentX only, on the GPU boundary only', () => {
-    const total: PowerXSelection = {
-      metric: 'y_measuredJPerTotalToken',
-      compare: 'none',
-    };
+    const total: PowerXSelection = { metric: 'y_measuredJPerTotalToken', compare: 'none' };
     const perOff = (container: Element) =>
       buttons(container, 'powerx-energy-per').map((button) => [
         button.textContent,
@@ -140,10 +132,7 @@ describe('PowerXChartConfig', () => {
       'Set by Decode GPUs',
     );
     // Stored Input has no provisioned bound of its own; the role still shows it pinned off.
-    const input: PowerXSelection = {
-      metric: 'y_measuredJPerInputToken',
-      compare: 'none',
-    };
+    const input: PowerXSelection = { metric: 'y_measuredJPerInputToken', compare: 'none' };
     expect(pressed(markup(input, 'decode'), 'powerx-compare-boundaries')).toEqual(['Off']);
     expect(markup(input).querySelector('[data-testid="powerx-compare-boundaries"]')).toBeNull();
     const all = markup(facilityTotal);
@@ -214,10 +203,7 @@ describe('PowerXChartConfig', () => {
 
 describe('powerXPinFor', () => {
   it('adds the headroom reason on % of TDP under a role', () => {
-    const tdp: PowerXSelection = {
-      metric: POWER_PERCENT_TDP_METRIC,
-      compare: 'none',
-    };
+    const tdp: PowerXSelection = { metric: POWER_PERCENT_TDP_METRIC, compare: 'none' };
     const pin = powerXPinFor(tdp, 'split', 'en')!;
     expect(pin.what).toBe('Boundary GPU, Statistic Avg');
     expect(pin.reasons.some((reason) => reason.includes('Headroom'))).toBe(true);

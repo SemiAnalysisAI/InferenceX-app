@@ -69,27 +69,15 @@ const BASE_OPTIONS: InferenceSeriesOptions = {
   xmode: 'interactivity',
   xmetric: 'p90_ttft',
   gpus: [],
-  quickFilters: {
-    vendors: [],
-    frameworks: [],
-    deployment: [],
-    spec: [],
-    power: [],
-  },
+  quickFilters: { vendors: [], frameworks: [], deployment: [], spec: [], power: [] },
   optimal: false,
   best: false,
 };
 
 function fixtureRows(): BenchmarkRow[] {
   return [
-    makeRow({
-      conc: 16,
-      metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }),
-    }),
-    makeRow({
-      conc: 64,
-      metrics: metrics({ median_intvty: 12.5, tput_per_gpu: 450.5 }),
-    }),
+    makeRow({ conc: 16, metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }) }),
+    makeRow({ conc: 64, metrics: metrics({ median_intvty: 12.5, tput_per_gpu: 450.5 }) }),
     makeRow({
       hardware: 'mi300x',
       framework: 'vllm',
@@ -151,14 +139,8 @@ describe('buildInferenceSeries', () => {
       makeRow({ hardware: 'gb300', framework: 'tokenspeed' }),
       makeRow({ hardware: 'gb300', framework: 'sglang' }),
     ];
-    const quickFilters = {
-      ...BASE_OPTIONS.quickFilters,
-      frameworks: ['tokenspeed'],
-    };
-    const result = buildInferenceSeries(rows, {
-      ...BASE_OPTIONS,
-      quickFilters,
-    });
+    const quickFilters = { ...BASE_OPTIONS.quickFilters, frameworks: ['tokenspeed'] };
+    const result = buildInferenceSeries(rows, { ...BASE_OPTIONS, quickFilters });
     const { chartData } = transformBenchmarkRows(rows, 'p90');
     const visible = applyQuickFilters(chartData[0], quickFilters);
 
@@ -180,20 +162,13 @@ describe('buildInferenceSeries', () => {
           model,
           conc,
           date,
-          metrics: metrics({
-            median_intvty: 80 - conc,
-            tput_per_gpu: tput + conc,
-          }),
+          metrics: metrics({ median_intvty: 80 - conc, tput_per_gpu: tput + conc }),
         }),
       );
     // The older release ran last, so it holds the line.
     const older = sweep('glm5.2', '2026-03-05', 500);
     const newer = sweep('glm5.3', '2026-03-01', 300);
-    const elsewhere = makeRow({
-      model: 'glm5.2',
-      hardware: 'mi300x',
-      framework: 'vllm',
-    });
+    const elsewhere = makeRow({ model: 'glm5.2', hardware: 'mi300x', framework: 'vllm' });
 
     const result = buildInferenceSeries([...older, ...newer, elsewhere], BASE_OPTIONS);
     const ys = (hwKey: string) =>
@@ -216,17 +191,9 @@ describe('buildInferenceSeries', () => {
       spec_method: 'mtp',
       benchmark_type: 'agentic_traces',
       is_multinode: true,
-      metrics: {
-        ...metrics(),
-        router_name: 'smg',
-      } as unknown as BenchmarkRow['metrics'],
+      metrics: { ...metrics(), router_name: 'smg' } as unknown as BenchmarkRow['metrics'],
     };
-    const agg = makeRow({
-      ...common,
-      conc: 4,
-      num_prefill_gpu: 4,
-      num_decode_gpu: 0,
-    });
+    const agg = makeRow({ ...common, conc: 4, num_prefill_gpu: 4, num_decode_gpu: 0 });
     const pd = makeRow({
       ...common,
       conc: 3456,
@@ -239,11 +206,7 @@ describe('buildInferenceSeries', () => {
       num_decode_gpu: 16,
     });
     const key = 'gb200_tokenspeed';
-    const options = {
-      ...BASE_OPTIONS,
-      sequence: Scenario.AgenticTraces,
-      precisions: ['fp4'],
-    };
+    const options = { ...BASE_OPTIONS, sequence: Scenario.AgenticTraces, precisions: ['fp4'] };
 
     for (const [rows, label] of [
       [[agg], 'TokenSpeed'],
@@ -273,10 +236,7 @@ describe('buildInferenceSeries', () => {
       const smg = makeRow({
         hardware: 'mi355x',
         framework,
-        metrics: {
-          ...metrics(),
-          router_name: 'smg',
-        } as unknown as BenchmarkRow['metrics'],
+        metrics: { ...metrics(), router_name: 'smg' } as unknown as BenchmarkRow['metrics'],
       });
       const rows = [smg, makeRow({ hardware: 'mi355x', framework })];
       for (const input of [[smg], rows, rows.toReversed()]) {
@@ -337,15 +297,8 @@ describe('buildInferenceSeries', () => {
     });
     const supported = makeRow({ metrics: measured });
     const untiled = makeRow({ hardware: 'gb200', metrics: measured });
-    const invalid = makeRow({
-      hardware: 'b200',
-      metrics: { ...measured, power_valid: 0 },
-    });
-    const otherPrecision = makeRow({
-      hardware: 'gb300',
-      precision: 'fp4',
-      metrics: measured,
-    });
+    const invalid = makeRow({ hardware: 'b200', metrics: { ...measured, power_valid: 0 } });
+    const otherPrecision = makeRow({ hardware: 'gb300', precision: 'fp4', metrics: measured });
     const result = buildInferenceSeries([supported, untiled, invalid, otherPrecision], {
       ...BASE_OPTIONS,
       metricConfigKey: 'y_utilityModeledWatts',
@@ -416,26 +369,14 @@ describe('buildInferenceSeries', () => {
     });
     expect(result.series).toEqual([]);
     expect(result.tableRows).toMatchObject([
-      {
-        id: row.id,
-        y: null,
-        status: 'unavailable',
-        unavailableReason: 'energy',
-      },
+      { id: row.id, y: null, status: 'unavailable', unavailableReason: 'energy' },
     ]);
     expect(
       buildInferenceSeries([row], {
         ...BASE_OPTIONS,
         metricConfigKey: 'y_utilityModeledJPerTotalToken',
       }).tableRows,
-    ).toMatchObject([
-      {
-        id: row.id,
-        y: null,
-        status: 'unavailable',
-        unavailableReason: 'energy',
-      },
-    ]);
+    ).toMatchObject([{ id: row.id, y: null, status: 'unavailable', unavailableReason: 'energy' }]);
     expect(
       buildInferenceSeries([row], {
         ...BASE_OPTIONS,
@@ -482,11 +423,7 @@ describe('buildInferenceSeries', () => {
   it('returns null for missing or invalid normalized axes without dropping table rows', () => {
     const row = makeRow({
       benchmark_type: 'agentic_traces',
-      metrics: metrics({
-        avg_power_w: 500,
-        power_valid: 1,
-        power_metric_schema_version: 2,
-      }),
+      metrics: metrics({ avg_power_w: 500, power_valid: 1, power_metric_schema_version: 2 }),
     });
     const result = buildInferenceSeries([row], {
       ...BASE_OPTIONS,
@@ -494,11 +431,7 @@ describe('buildInferenceSeries', () => {
       metricConfigKey: 'y_utilityModeledWatts',
       xmode: 'e2e-normalized-interactivity',
       derivedMetrics: {
-        [row.id]: {
-          id: row.id,
-          p75_e2e_norm_intvty: null,
-          p90_e2e_norm_intvty: 0,
-        },
+        [row.id]: { id: row.id, p75_e2e_norm_intvty: null, p90_e2e_norm_intvty: 0 },
       },
     });
     expect(result.series).toEqual([]);
@@ -651,10 +584,7 @@ describe('buildInferenceSeries', () => {
     expect(amdOnly.series).toHaveLength(1);
     expect(amdOnly.series[0].gpu).toBe('mi300x');
 
-    const bf16 = buildInferenceSeries(rows, {
-      ...BASE_OPTIONS,
-      precisions: ['bf16'],
-    });
+    const bf16 = buildInferenceSeries(rows, { ...BASE_OPTIONS, precisions: ['bf16'] });
     expect(bf16.count).toBe(1);
     expect(bf16.series[0].points[0].concurrency).toBe(128);
   });
@@ -662,44 +592,26 @@ describe('buildInferenceSeries', () => {
   it('accepts base registry keys and full hardware keys in the gpus filter', () => {
     const rows = fixtureRows();
 
-    const baseKey = buildInferenceSeries(rows, {
-      ...BASE_OPTIONS,
-      gpus: ['h200'],
-    });
+    const baseKey = buildInferenceSeries(rows, { ...BASE_OPTIONS, gpus: ['h200'] });
     expect(baseKey.series.map((s) => s.gpu)).toEqual(['h200']);
 
-    const fullKey = buildInferenceSeries(rows, {
-      ...BASE_OPTIONS,
-      gpus: ['mi300x_vllm'],
-    });
+    const fullKey = buildInferenceSeries(rows, { ...BASE_OPTIONS, gpus: ['mi300x_vllm'] });
     expect(fullKey.series.map((s) => s.hwKey)).toEqual(['mi300x_vllm']);
 
-    const unknown = buildInferenceSeries(rows, {
-      ...BASE_OPTIONS,
-      gpus: ['tpu-v7'],
-    });
+    const unknown = buildInferenceSeries(rows, { ...BASE_OPTIONS, gpus: ['tpu-v7'] });
     expect(unknown.series).toHaveLength(0);
   });
 
   it('keeps only Pareto-frontier points when optimal=true', () => {
     const rows = [
-      makeRow({
-        conc: 16,
-        metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }),
-      }),
-      makeRow({
-        conc: 8,
-        metrics: metrics({ median_intvty: 30, tput_per_gpu: 100 }),
-      }),
+      makeRow({ conc: 16, metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }) }),
+      makeRow({ conc: 8, metrics: metrics({ median_intvty: 30, tput_per_gpu: 100 }) }),
     ];
     const all = buildInferenceSeries(rows, BASE_OPTIONS);
     const frontierFlags = all.series[0].points.map((point) => point.frontier);
     expect(frontierFlags).toContain(false);
 
-    const optimal = buildInferenceSeries(rows, {
-      ...BASE_OPTIONS,
-      optimal: true,
-    });
+    const optimal = buildInferenceSeries(rows, { ...BASE_OPTIONS, optimal: true });
     expect(optimal.count).toBe(all.series[0].points.filter((point) => point.frontier).length);
     expect(optimal.series.flatMap((entry) => entry.points).every((point) => point.frontier)).toBe(
       true,
@@ -718,10 +630,7 @@ describe('buildInferenceSeries', () => {
 
   it('builds one frontier per run date for configs of one GPU', () => {
     const rows = [
-      makeRow({
-        conc: 16,
-        metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }),
-      }),
+      makeRow({ conc: 16, metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }) }),
       makeRow({
         conc: 8,
         offload_mode: 'cpu',
@@ -738,20 +647,14 @@ describe('buildInferenceSeries', () => {
 
   it('builds one frontier per precision for configs of one GPU', () => {
     const rows = [
-      makeRow({
-        conc: 16,
-        metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }),
-      }),
+      makeRow({ conc: 16, metrics: metrics({ median_intvty: 40, tput_per_gpu: 200 }) }),
       makeRow({
         conc: 8,
         precision: 'fp4',
         metrics: metrics({ median_intvty: 30, tput_per_gpu: 100 }),
       }),
     ];
-    const result = buildInferenceSeries(rows, {
-      ...BASE_OPTIONS,
-      precisions: ['fp4', 'fp8'],
-    });
+    const result = buildInferenceSeries(rows, { ...BASE_OPTIONS, precisions: ['fp4', 'fp8'] });
     expect(result.series.flatMap((entry) => entry.points.map((point) => point.frontier))).toEqual([
       true,
       true,
@@ -783,10 +686,7 @@ describe('buildInferenceSeries', () => {
       const rows = powerSweepRows();
       const options = { ...BASE_OPTIONS, metricConfigKey, xmode };
       const all = buildInferenceSeries(rows, options);
-      const optimal = buildInferenceSeries(rows, {
-        ...options,
-        optimal: true,
-      });
+      const optimal = buildInferenceSeries(rows, { ...options, optimal: true });
       const expectedConcurrencies = xmode === 'interactivity' ? [128, 2, 1] : [1, 2, 128];
 
       expect(all.count).toBe(5);
@@ -827,10 +727,7 @@ describe('buildInferenceSeries', () => {
 
   it('keeps only the best series per GPU SKU when best=true', () => {
     const rows = [
-      makeRow({
-        conc: 16,
-        metrics: metrics({ median_intvty: 20, tput_per_gpu: 200 }),
-      }),
+      makeRow({ conc: 16, metrics: metrics({ median_intvty: 20, tput_per_gpu: 200 }) }),
       makeRow({
         framework: 'vllm',
         conc: 16,
@@ -869,16 +766,8 @@ describe('buildInferenceSeries', () => {
 
   it('dedupes to the latest run per config and reports metric metadata', () => {
     const rows = [
-      makeRow({
-        conc: 64,
-        date: '2026-02-01',
-        metrics: metrics({ tput_per_gpu: 100 }),
-      }),
-      makeRow({
-        conc: 64,
-        date: '2026-03-01',
-        metrics: metrics({ tput_per_gpu: 450.5 }),
-      }),
+      makeRow({ conc: 64, date: '2026-02-01', metrics: metrics({ tput_per_gpu: 100 }) }),
+      makeRow({ conc: 64, date: '2026-03-01', metrics: metrics({ tput_per_gpu: 450.5 }) }),
     ];
     const result = buildInferenceSeries(rows, BASE_OPTIONS);
     expect(result.count).toBe(1);
