@@ -221,7 +221,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: 'c6c637b449646b1aa3bc1c8a887f0bfe13ad6fe29bf07356d051c3bef8888209',
+    sourceSha256: 'b57d4e85f26a5364c6dfce19445c1cca9b5262d174009e82cf90c5501adea71b',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1689,7 +1689,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/power/video-powerx.ts',
-    sourceSha256: '0b68567fe786dfefaab5be451913bb476110d47e627f9ad2bd0afff05e79d6c5',
+    sourceSha256: 'ca3121d6ec559be7867d98ef10588954986b53efe66ae45a9c20854a0f47ba85',
     reviewArea: {
       en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP and GPU-only headroom from the observed peak; invalid power keeps its row with null measurements and the IT, facility, CPU and P90 reasons are named.',
       zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，以及按观测峰值计算、只含 GPU 的余量；功率无效时保留该行、实测值为 null，并说明 IT、数据中心、CPU 与 P90 不可用的原因。',

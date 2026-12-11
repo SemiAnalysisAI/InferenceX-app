@@ -76,7 +76,6 @@ const X_OPTION_NAMES = {
 export const videoXAxisOption = (x: VideoPowerXXMetric, locale: 'en' | 'zh'): string =>
   X_OPTION_NAMES[x][locale];
 
-/** Lower is better for clip time and GPU count, higher for videos per GPU-hour. */
 export const videoXBetter = (x: VideoPowerXXMetric) => X_METRICS[x].better;
 
 export type VideoWorkloadOption = ReturnType<
@@ -232,10 +231,6 @@ export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): Infer
         valid && positive(peak) && wholeGpus(cell.point.participating)
           ? peak / cell.point.participating
           : null,
-      enforcedLimitWattsPerGpu:
-        positive(cell.point.enforcedLimitW) && wholeGpus(cell.point.participating)
-          ? cell.point.enforcedLimitW / cell.point.participating
-          : null,
       tdpWatts: tdp > 0 ? tdp : null,
     },
     ...(valid && watts !== null
@@ -285,7 +280,6 @@ export function videoPowerXData(
   return { points, hardwareConfig };
 }
 
-/** One deployment's headroom and sizing, on the token formulas with the peak in place of P90. */
 export interface VideoHeadroomRow {
   key: string;
   hwKey: string;
@@ -362,11 +356,11 @@ export function videoGpuBreakdown(
   }));
 }
 
-/** "B200 · SGLang · 2 GPUs · BF16": the deployment a video row stands for. */
 /** A deployment named by its GPU count: `8 GPUs`, `8 块 GPU`. */
 export const videoGpuCountName = (gpus: number, locale: 'en' | 'zh'): string =>
   locale === 'zh' ? `${gpus} 块 GPU` : `${gpus} GPU${gpus === 1 ? '' : 's'}`;
 
+/** "B200 · SGLang · 2 GPUs · BF16": the deployment a video row stands for. */
 export function videoDeploymentLabel(
   point: Pick<InferenceData, 'hwKey' | 'framework' | 'tp' | 'precision'>,
   locale: 'en' | 'zh',

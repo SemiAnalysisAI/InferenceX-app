@@ -450,7 +450,6 @@ const videoPoint = (gpus: number, wattsPerGpu: number) => {
       powerValid: true,
       powerSamples: 100,
       peakWattsPerGpu: wattsPerGpu + 50,
-      enforcedLimitWattsPerGpu: 700,
       tdpWatts: 700,
     },
   } as unknown as InferenceData;

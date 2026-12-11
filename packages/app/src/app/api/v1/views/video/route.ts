@@ -262,7 +262,6 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
   };
   const points = videoPoints([history]);
   if (view === 'powerx') {
-    // The rows /pwx draws for the video scenario: /vgx's charted cells, one engine per GPU.
     const x = request.nextUrl.searchParams.get('r_x');
     const selection = {
       model: state.model!,

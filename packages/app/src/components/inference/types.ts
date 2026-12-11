@@ -273,8 +273,6 @@ export interface VideoPowerXIdentity {
   powerSamples: number | null;
   /** History's observed aggregate peak ÷ GPUs; null unless power is valid. */
   peakWattsPerGpu: number | null;
-  /** The enforced board power limit per GPU the run recorded. */
-  enforcedLimitWattsPerGpu: number | null;
   tdpWatts: number | null;
 }
 

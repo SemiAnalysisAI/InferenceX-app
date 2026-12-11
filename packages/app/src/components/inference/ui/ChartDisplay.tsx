@@ -1702,7 +1702,6 @@ export default function ChartDisplay({
                         );
                       }
 
-                      // Video Over Time: one deployment's artifact, per GPU over the run.
                       if (video && isPowerTimeline) {
                         return (
                           <>

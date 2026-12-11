@@ -78,7 +78,6 @@ export type PowerXCompareAxis = 'tokens' | VideoPowerXXMetric;
 export const powerXCompareAtStep = (axis: PowerXCompareAxis): number =>
   axis === 'videosPerGpuHour' ? 0.1 : 1;
 
-/** A video Compare at on its axis' step; null when not a positive number. */
 export function roundVideoCompareAt(value: number, axis: VideoPowerXXMetric): number | null {
   if (!Number.isFinite(value) || value <= 0) return null;
   const step = powerXCompareAtStep(axis);
@@ -102,7 +101,6 @@ export function videoCompareAtBounds(
   return [lo, hi];
 }
 
-/** The video default: the geometric middle of the span, on the axis' step. */
 export function videoCompareAtDefault(
   bounds: readonly [number, number],
   axis: VideoPowerXXMetric,
