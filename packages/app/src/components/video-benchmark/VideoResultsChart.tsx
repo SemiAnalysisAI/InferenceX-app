@@ -42,12 +42,8 @@ import type {
 } from '@/lib/d3-chart/D3Chart/types';
 import { readableTextColor } from '@/lib/d3-chart/contrast-colors';
 import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
-import {
-  axisLabelUnit,
-  chartHoverCardImage,
-  SCATTER_HOVER_HINT,
-  scatterHoverCard,
-} from '@/lib/d3-chart/tooltip-shell';
+import { axisLabelUnit, chartHoverCardImage } from '@/lib/d3-chart/tooltip-shell';
+import { SCATTER_HOVER_HINT, scatterHoverCard } from '@/lib/d3-chart/scatter-hover-card';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
