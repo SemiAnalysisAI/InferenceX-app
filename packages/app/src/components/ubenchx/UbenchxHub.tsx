@@ -55,6 +55,7 @@ const STRINGS = {
       'systolic-array': 'Systolic Array Model',
       'matmul-performance': 'Matmul Performance',
       'power-throttling': 'Power Throttling',
+      'transcendental-functions': 'Transcendental Functions',
       'intra-chip-collectives': 'Intra-Chip Collectives',
     },
     set: 'Benchmark set',
@@ -86,6 +87,7 @@ const STRINGS = {
       'systolic-array': '脉动阵列模型',
       'matmul-performance': 'Matmul 性能',
       'power-throttling': '功耗降频',
+      'transcendental-functions': '超越函数',
       'intra-chip-collectives': '芯片内集合通信',
     },
     // zh pending: English placeholders below until the final translation pass.
