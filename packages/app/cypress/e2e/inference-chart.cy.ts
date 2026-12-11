@@ -26,6 +26,7 @@ import {
   b300Rows,
   singleTurnRows,
 } from '../support/overlay-fixtures';
+import { captureCsvDownloads, exportFirstChart, readCapturedCsv } from '../support/csv-download';
 import { pointsIn } from '../support/scatter-points';
 
 function openYAxisHelp(metric: string) {
@@ -713,7 +714,10 @@ describe('PowerX utilization', () => {
       interceptMeasuredComparison(idleRows, []);
       cy.viewport(width, 900);
       cy.visit(`${locale === 'zh' ? '/zh' : ''}/pwx?${query}&i_putil=50`, {
-        onBeforeLoad: unlockAgenticGate,
+        onBeforeLoad: (win) => {
+          unlockAgenticGate(win);
+          captureCsvDownloads(win);
+        },
       });
       if (width < 768) {
         cy.get(SECONDARY_CONTROLS_TOGGLE)
@@ -724,6 +728,11 @@ describe('PowerX utilization', () => {
       }
       showAllPoints();
       cy.get('[data-testid="utilization-value"]').should('have.value', '50');
+      // The link opens Advanced on Utilization, and the chart title names it.
+      cy.get('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]').should('exist');
+      cy.get('[data-testid="chart-utilization-qualifier"]')
+        .first()
+        .should('have.text', locale === 'en' ? ' at 50% utilization' : '（服务时长占比 50%）');
       // Each slider label clears its neighbour in the narrow Chart Config cell.
       cy.get('[data-testid="powerx-utilization"] .tabular-nums span:visible').should(($labels) => {
         const boxes = $labels.toArray().map((label) => label.getBoundingClientRect());
@@ -743,6 +752,14 @@ describe('PowerX utilization', () => {
           : '服务时长占比为 50% 时未绘制 2 个点：这些点缺少有效的空闲窗口。',
       );
       expectNoPageOverflow();
+      // The CSV states the assumed utilization and the points it leaves without a value.
+      exportFirstChart();
+      readCapturedCsv().should(
+        'contain',
+        locale === 'en'
+          ? 'Energy is scaled to 50% utilization (Assumed): each value adds the idle power between requests. 2 points have no valid idle window and no value at this utilization.'
+          : '能耗按服务时长占比 50%（假设值）换算：每个数值计入请求间隙的空闲功耗。2 个点缺少有效的空闲窗口，在此服务时长占比下没有数值。',
+      );
 
       typeUtilization('5');
       cy.get('[data-testid="utilization-value"]').should('have.value', '10');
@@ -753,6 +770,7 @@ describe('PowerX utilization', () => {
       cy.location('search').should('not.contain', 'i_putil');
       assertMeasuredValues('scatter', [2, 3, 4, 5]);
       cy.get('[data-testid="utilization-hidden-note"]').should('not.exist');
+      cy.get('[data-testid="chart-utilization-qualifier"]').should('not.exist');
       if (width < 768) {
         cy.get('@changedAt50').then((changedAt50) => {
           cy.get(SECONDARY_CONTROLS_TOGGLE).should(($toggle) => {

@@ -152,9 +152,18 @@ describe('PowerXChartConfig', () => {
     expect(all.querySelector('[data-testid="powerx-pin-line"]')).toBeNull();
   });
 
-  it('shows Utilization on whole-deployment energy under All GPUs only', () => {
+  it('keeps Utilization under Advanced on whole-deployment energy under All GPUs only', () => {
+    const atDefault = markup(facilityTotal, 'all', true, false, { value: 100, onChange: noop });
+    expect(
+      atDefault.querySelector('[data-testid="powerx-advanced-toggle"][aria-expanded="false"]'),
+    ).not.toBeNull();
+    expect(utilizationCell(atDefault)).toBeNull();
+    // A link below 100% opens Advanced on it.
     const utilization = { value: 50, onChange: noop };
-    expect(utilizationCell(markup(facilityTotal, 'all', true, false, utilization))).not.toBeNull();
+    const scaled = markup(facilityTotal, 'all', true, false, utilization);
+    expect(
+      scaled.querySelector('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]'),
+    ).not.toBeNull();
     // A GPU role draws per-pool energy, which stays as measured.
     expect(utilizationCell(markup(facilityTotal, 'decode', true, false, utilization))).toBeNull();
   });

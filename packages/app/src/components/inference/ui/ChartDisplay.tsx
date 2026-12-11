@@ -145,7 +145,15 @@ import { PowerXTutorialCta } from '@/components/powerx/powerx-tutorial-cta';
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { OffloadHaloLegendKey } from '@/components/inference/ui/OffloadHaloLegendKey';
 import { UnplottedPowerNote } from '@/components/inference/ui/UnplottedPowerNote';
-import { UtilizationHiddenNote } from '@/components/inference/ui/UtilizationHiddenNote';
+import {
+  UtilizationHiddenNote,
+  utilizationCsvNote,
+} from '@/components/inference/ui/UtilizationHiddenNote';
+import {
+  UTILIZATION_DEFAULT,
+  UTILIZATION_QUALIFIER,
+  utilizationAppliesTo,
+} from '@/components/inference/utils/utilization';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { unplottedModeledPower } from '@/components/inference/utils/power-chip-coverage';
 import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters';
@@ -1090,6 +1098,25 @@ export default function ChartDisplay({
     selectedPercentile,
   ]);
 
+  /** Points the selected view draws at 100% that the current utilization leaves without a value. */
+  const utilizationHiddenPoints = (
+    graph: (typeof renderableGraphs)[number],
+    graphIndex: number,
+  ): number => {
+    const reported = scatterUtilizationHidden[`chart-${graphIndex}`];
+    if (reported !== undefined) return reported;
+    // Views without a scatter list the hidden points their own selection would show.
+    const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
+    const isGpuComparison =
+      selectedGPUs.length > 0 &&
+      ((selectedDateRange.startDate && selectedDateRange.endDate) || selectedDates.length > 0);
+    const hiddenRows = (isGpuComparison ? visibleDateComparisonRows : visibleComparisonRows)(
+      graph.utilizationBaseline?.hidden ?? [],
+      overlay?.utilizationBaseline && { ...overlay, data: overlay.utilizationBaseline.hidden },
+    );
+    return hiddenRows.officialRows.length + hiddenRows.overlayRows.length;
+  };
+
   const renderChartButtons = (graph: (typeof renderableGraphs)[number], graphIndex: number) => {
     const resolvedXLabel = xAxisLabel(graph.chartDefinition, locale);
     const isTimelineMode = Boolean(
@@ -1166,7 +1193,19 @@ export default function ChartDisplay({
             rows,
             // The fixed input/output throughput columns follow the chip basis on
             // every metric, not just the plotted one.
-            [...issueNotes, chipBasisCsvNote(chipBasis, locale)],
+            [
+              ...issueNotes,
+              chipBasisCsvNote(chipBasis, locale),
+              ...(utilization < UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)
+                ? [
+                    utilizationCsvNote(
+                      utilization,
+                      utilizationHiddenPoints(graph, graphIndex),
+                      locale,
+                    ),
+                  ]
+                : []),
+            ],
           );
         }}
       />
@@ -1296,22 +1335,9 @@ export default function ChartDisplay({
                 isGpuComparison ? 'none' : powerCompare,
                 (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
               );
-            // Views without a scatter list the hidden points their own selection would show.
-            const hiddenRows = (
-              isGpuComparison ? visibleDateComparisonRows : visibleComparisonRows
-            )(
-              graph.utilizationBaseline?.hidden ?? [],
-              footerOverlay?.utilizationBaseline && {
-                ...footerOverlay,
-                data: footerOverlay.utilizationBaseline.hidden,
-              },
-            );
             // A modeled own metric already names these points, with the reason, in the note above.
             const utilizationHidden =
-              unplottedPower?.missing === 'points'
-                ? 0
-                : (scatterUtilizationHidden[`chart-${graphIndex}`] ??
-                  hiddenRows.officialRows.length + hiddenRows.overlayRows.length);
+              unplottedPower?.missing === 'points' ? 0 : utilizationHiddenPoints(graph, graphIndex);
             const footerNotices =
               (residentSequenceLengths && !minimalChrome && !powerXSurface) ||
               unplottedPower ||
@@ -1439,6 +1465,12 @@ export default function ChartDisplay({
                                 powerRole,
                                 locale,
                               )}
+                              {utilization < UTILIZATION_DEFAULT &&
+                                utilizationAppliesTo(selectedYAxisMetric) && (
+                                  <span data-testid="chart-utilization-qualifier">
+                                    {UTILIZATION_QUALIFIER[locale](utilization)}
+                                  </span>
+                                )}
                               <HeadingQualifier>
                                 {(() => {
                                   // Neither the trace nor the Breakdown bars plot against x.

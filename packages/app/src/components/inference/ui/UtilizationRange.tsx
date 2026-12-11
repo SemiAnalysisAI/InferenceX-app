@@ -10,13 +10,15 @@ import { UTILIZATION_DEFAULT, UTILIZATION_MIN } from '../utils/utilization';
 export const UTILIZATION_STRINGS = {
   en: {
     label: 'Utilization (%)',
+    current: (pct: number) => `Utilization ${pct}%`,
     help: 'Share of wall time the deployment serves at this load. Below 100%, energy per token or request adds the idle power between requests, based on the idle window recorded before the first request. Watts stay as measured.',
   },
   zh: {
     label: '服务时长占比（%）',
+    current: (pct: number) => `服务时长占比 ${pct}%`,
     help: '部署以当前负载服务的时间占比。低于 100% 时，每 token 或每请求能耗会计入请求间隙的空闲功耗，空闲功耗依据首个请求前记录的空闲窗口得出。功耗（W）保持实测值。',
   },
-} satisfies Record<Locale, { label: string; help: string }>;
+} satisfies Record<Locale, { label: string; current: (pct: number) => string; help: string }>;
 
 // Generated ticks put 20 beside the 10% minimum, where the narrow cell overlaps their labels.
 const UTILIZATION_TICKS = [UTILIZATION_MIN, 25, 50, 75, UTILIZATION_DEFAULT] as const;

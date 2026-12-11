@@ -15,7 +15,10 @@ import {
   useSetPowerXCompareTarget,
 } from '@/components/inference/ui/powerx-surface';
 import { powerVariantDash } from '@/components/inference/utils/power-compare';
-import { utilizationAppliesTo } from '@/components/inference/utils/utilization';
+import {
+  UTILIZATION_DEFAULT,
+  utilizationAppliesTo,
+} from '@/components/inference/utils/utilization';
 import { UTILIZATION_STRINGS, UtilizationRange } from '@/components/inference/ui/UtilizationRange';
 import { Button } from '@/components/ui/button';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
@@ -584,8 +587,10 @@ export function PowerXChartConfig({
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
   const role: PowerXRole = roleSplit ? pickedRole : 'all';
-  // A link that arrives with a role opens Advanced on it.
-  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all');
+  // A link that arrives with a role or a utilization below 100% opens Advanced on it.
+  const [advancedOpen, setAdvancedOpen] = useState(
+    pickedRole !== 'all' || (utilization !== undefined && utilization.value < UTILIZATION_DEFAULT),
+  );
   const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
@@ -632,6 +637,26 @@ export function PowerXChartConfig({
         }))}
       />
       {!roleSplit && <PowerXRoleNoData role={pickedRole} />}
+    </Field>
+  );
+
+  // Utilization scales whole-deployment energy, so it sits under Advanced beside the role,
+  // only where it changes the chart.
+  const utilizationShown =
+    utilization !== undefined &&
+    role === 'all' &&
+    (view === 'energy' || view === 'power') &&
+    utilizationAppliesTo(resolvePowerXRole(selection, role).metric);
+  const utilizationCell = utilizationShown && (
+    <Field
+      label={UTILIZATION_STRINGS[locale].label}
+      tooltip={UTILIZATION_STRINGS[locale].help}
+      testId="powerx-utilization"
+    >
+      <UtilizationRange
+        utilization={utilization.value}
+        onUtilizationChange={utilization.onChange}
+      />
     </Field>
   );
 
@@ -733,21 +758,6 @@ export function PowerXChartConfig({
                   testId: 'powerx-compare-boundaries-provisioned',
                 },
               ]}
-            />
-          </Field>,
-        );
-      }
-      if (utilization && role === 'all' && utilizationAppliesTo(effective.metric)) {
-        cells.push(
-          <Field
-            key="utilization"
-            label={UTILIZATION_STRINGS[locale].label}
-            tooltip={UTILIZATION_STRINGS[locale].help}
-            testId="powerx-utilization"
-          >
-            <UtilizationRange
-              utilization={utilization.value}
-              onUtilizationChange={utilization.onChange}
             />
           </Field>,
         );
@@ -874,6 +884,14 @@ export function PowerXChartConfig({
           >
             {t.advanced}
           </DisclosureToggle>
+          {!advancedOpen && utilizationShown && utilization.value < UTILIZATION_DEFAULT && (
+            <span
+              className="text-xs text-muted-foreground tabular-nums"
+              data-testid="powerx-advanced-utilization"
+            >
+              {UTILIZATION_STRINGS[locale].current(utilization.value)}
+            </span>
+          )}
           {!advancedOpen &&
             role !== 'all' &&
             (pin ? (
@@ -889,8 +907,12 @@ export function PowerXChartConfig({
             ))}
         </div>
         {advancedOpen && (
-          <div id={advancedId} className="ml-1 min-w-0 border-l border-border/50 pl-3">
+          <div
+            id={advancedId}
+            className="ml-1 flex min-w-0 flex-wrap gap-x-4 gap-y-2 border-l border-border/50 pl-3"
+          >
             {roleCell}
+            {utilizationCell}
           </div>
         )}
       </div>
