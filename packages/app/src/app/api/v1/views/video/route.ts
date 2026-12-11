@@ -12,7 +12,8 @@ import {
 import { enginesView } from '@/components/video-benchmark/engine-rows';
 import { cardMemoryGb, enginePeakMemoryMb } from '@/components/video-benchmark/peak-memory';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
-import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
+import { namedRunPoints } from '@/components/video-benchmark/points';
+import { dashboardPoints } from '@/components/video-benchmark/preview-points';
 import {
   parseResultsState,
   resultProjection,
@@ -197,7 +198,7 @@ async function projectedView(
           : null,
     };
   }
-  const published = videoPoints([history, ...(await laterPages(request, history))]);
+  const published = dashboardPoints([history, ...(await laterPages(request, history))]);
   const withRepeatability = (list: ResultCell[]) =>
     list
       .filter((item) => !state.hidden.includes(item.point.hardwareKey ?? ''))
@@ -247,7 +248,7 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
     nextPage,
     truncated: nextPage !== null,
   };
-  const points = videoPoints([history]);
+  const points = dashboardPoints([history]);
   if (view !== 'overview') {
     const all = resultProjection(points, { ...state, hidden: [] }, named);
     const data = await projectedView(request, view, history, state, points, named, all);

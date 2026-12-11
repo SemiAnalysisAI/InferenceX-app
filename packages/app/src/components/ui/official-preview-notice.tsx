@@ -61,6 +61,20 @@ export const TRAINIUM3_PREVIEW_STRINGS = {
   },
 } as const;
 
+/** VideoGenX: Huawei ran the benchmark itself, so the notice says what stands behind the numbers. */
+export const ASCEND_950PR_PREVIEW_STRINGS = {
+  en: {
+    title: 'InferenceX Official Preview',
+    description:
+      'Ascend 950PR results are an official preview: Huawei ran the InferenceX video client on its own cluster, so they carry no InferenceX CI run, measured power or clips, and may change as validation and publication continue.',
+  },
+  zh: {
+    title: 'InferenceX 官方预览',
+    description:
+      'Ascend 950PR 结果为官方预览：由 Huawei 在自有集群上运行 InferenceX 视频客户端测得，因此没有 InferenceX CI 运行记录、实测功耗和视频；随着验证和发布工作的推进，数据可能会调整。',
+  },
+} as const;
+
 export const OFFICIAL_PREVIEW_SERIES = [
   {
     id: 'jalapeno-official-preview',
@@ -130,7 +144,8 @@ interface OfficialPreviewNoticeProps {
     | typeof JALAPENO_PREVIEW_STRINGS
     | typeof VERA_RUBIN_PREVIEW_STRINGS
     | typeof TPUV7_PREVIEW_STRINGS
-    | typeof TRAINIUM3_PREVIEW_STRINGS;
+    | typeof TRAINIUM3_PREVIEW_STRINGS
+    | typeof ASCEND_950PR_PREVIEW_STRINGS;
   testId: string;
   variant?: OfficialPreviewNoticeVariant;
 }
@@ -219,6 +234,18 @@ export function Trainium3OfficialPreviewNotice({
     <OfficialPreviewNotice
       strings={TRAINIUM3_PREVIEW_STRINGS}
       testId="trainium3-official-preview-notice"
+      variant={variant}
+    />
+  );
+}
+
+export function Ascend950prOfficialPreviewNotice({
+  variant,
+}: { variant?: OfficialPreviewNoticeVariant } = {}) {
+  return (
+    <OfficialPreviewNotice
+      strings={ASCEND_950PR_PREVIEW_STRINGS}
+      testId="ascend950pr-official-preview-notice"
       variant={variant}
     />
   );

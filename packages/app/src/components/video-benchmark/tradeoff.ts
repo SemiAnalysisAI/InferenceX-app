@@ -25,7 +25,7 @@ const positive = (value: Json) => {
   return n !== null && n > 0 ? n : null;
 };
 
-function workloadInfo(plan: Json, identity: string, semantics: Json) {
+export function workloadInfo(plan: Json, identity: string, semantics: Json) {
   const workload = Object.fromEntries(
     entries(plan).filter(([key]) => !['plan_id', 'repetitions', 'warmup_runs'].includes(key)),
   );
@@ -59,7 +59,7 @@ function workloadInfo(plan: Json, identity: string, semantics: Json) {
   };
 }
 
-function measurementInfo(
+export function measurementInfo(
   recordsInput: Json,
   completion: Json,
   measurement: Json,
@@ -273,7 +273,10 @@ export function tradeoffPoints(bundle: TradeoffBundle): TradeoffPoint[] {
   return serving.length > 0 ? serving : pairedTradeoffPoints(bundle);
 }
 
-export function latencyValue(point: TradeoffPoint, axis: LatencyAxis): number | null {
+export function latencyValue(
+  point: Pick<TradeoffPoint, 'latencies' | 'medianSeconds'>,
+  axis: LatencyAxis,
+): number | null {
   const a = point.latencies;
   if (axis === 'p90') return a.length >= 10 ? a[Math.ceil(a.length * 0.9) - 1] : null;
   if (a.length === 0) return point.medianSeconds;

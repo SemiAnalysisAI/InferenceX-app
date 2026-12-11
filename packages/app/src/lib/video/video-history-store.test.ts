@@ -329,8 +329,9 @@ describe('history projection version', () => {
       // plan and, for Wan2.2, GPU generation; entries do not read quality, so they are unchanged.
       // Re-pinned after powerTrace samples gained their Unix time and per-GPU watts for the
       // telemetry view; entries keep only the sample count, so they are unchanged.
-      // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
-      sources: 'e90cb85c88f6b5bfe596479c5a7328c0684fba4822f4f6936549d4f5353b8482',
+      // Re-pinned after a point gained the optional preview flag, which no recorded entry carries,
+      // and after the hardware lists gained Ascend 950PR, a preview-only chip no entry names.
+      sources: '022e060c51bf27fb798d0414c09495055d3e4831221393261ac0cd04c7d29eae',
     });
   });
 });

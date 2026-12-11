@@ -1176,6 +1176,15 @@ not present a preview cell as a CI-verified InferenceX result.
 `view=detail` 返回该数据点，`detail` 为 null。引用时不要把预览数据点当作经 CI 校验的
 InferenceX 结果。
 
+The current preview is Ascend 950PR: four cells (1, 2, 4 and 8 chips) that Huawei
+ran on its own cluster. They carry no measured power (`evidence.verified` is false
+and `manifestHash` is empty). No ownership or rental rate is registered, so their
+cost metrics are null and they plot only on non-cost metrics.
+
+目前的预览为 Ascend 950PR：共四个数据点（1、2、4、8 颗芯片），由 Huawei 在自有集群上测得，没有
+实测功耗（`evidence.verified` 为 false，`manifestHash` 为空）。由于尚未登记自有成本或租用价格，
+其成本指标为 null，只能在非成本指标上绘制。
+
 | UI controls                       | API parameters                                       | Contract                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Model and frozen workload         | `r_model`, `r_workload`                              | Model slug (`options.workloads[].slug`, such as `minimax-h3`) selects that model's best-covered workload; a compact key from options.workloads selects any other. Both resolve to full canonical identity; one 20-scheduled-clip C1 spec, at least 10 valid samples on every hardware; shorter historical runs remain History-only.                      |

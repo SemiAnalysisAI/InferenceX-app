@@ -5,6 +5,7 @@ describe('video hardware mapping', () => {
   it('does not confuse H100 with H1000-style names or MI300X with MI355X', () => {
     expect(hardwareKey('NVIDIA H1000')).toBeNull();
     expect(hardwareKey('AMD Instinct MI300X')).toBe('mi300x');
+    expect(hardwareKey('Ascend 950PR')).toBe('ascend950pr');
   });
   it('exposes label, sort and TCO tiers from HW_REGISTRY', () => {
     expect(hardwareLabel('h200')).toBe('H200');
