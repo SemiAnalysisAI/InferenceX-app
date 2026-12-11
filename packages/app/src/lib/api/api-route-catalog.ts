@@ -980,7 +980,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-metrics-point-stats',
-    sourceSha256: 'f8d87e695f958e60230cfe035f564766e482386f868de36a03a644d62c8619c4',
+    sourceSha256: '36566f5929c80d2023afb6cc6a41f8c3ed2840577d51acec1c9fa64a45a8db47',
   },
   {
     source: 'src/app/api/v1/reproduce/route.ts',

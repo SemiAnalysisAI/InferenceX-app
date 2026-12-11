@@ -12,13 +12,8 @@ import {
  *
  * Whole-run figures: peak, min, max 1 s and 5 s change, ramp up / down.
  * Validated-window figures: mean, P5 / P95, volatility (std ÷ mean).
- * Pre-window P5: the 5th percentile of the samples before the serving window starts: the
- * whole startup and warmup on a single-node `gpu_metrics_*` artifact, and up to 60 s before
- * each window (`BUNDLE_WINDOW_PAD_SECONDS`) on a `power_audit_*` bundle. Nothing checks that
- * those seconds carry no requests, so it is not an idle measurement. On an AgentX bundle they
- * are the end of warmup and the value can exceed the window mean. On a fixed-sequence sweep
- * they span the previous concurrency point's serving window and the gap between runs (the end
- * of warmup before the first window), and the value usually lands near the no-traffic level.
+ * Pre-window P5: the 5th percentile of the samples before the serving window starts. Those
+ * seconds can carry requests, so it is not an idle measurement.
  * Gaps in the trace (a bucket more than 1.5× the sample interval after the
  * previous one) are counted, never interpolated over, and no delta is read
  * across one.

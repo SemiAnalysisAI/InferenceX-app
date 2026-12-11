@@ -53,7 +53,7 @@ const STRINGS = {
     unitGpu: 'W per GPU',
     unitRack: `kW per NVL72 rack (× ${NVL72_GPUS_PER_RACK} upper bound, assumed)`,
     definitions:
-      'Peak, min and the Δ and ramp columns use the whole run; mean, P5/P95 and volatility use the validated window; pre-window P5 is the 5th percentile of the samples before that window (startup and warmup on a single-node run, otherwise up to 60 s). Nothing checks those seconds for requests, so it is not an idle reading: on AgentX it can exceed the mean, and on a fixed-sequence sweep it usually lands near the no-traffic level.',
+      'Peak, min and the Δ and ramp columns use the whole run; mean, P5/P95 and volatility use the validated window; pre-window P5 is the 5th percentile of the samples before that window, which can carry requests, so it is not an idle reading.',
     gaps: (count: number) => `${count} telemetry gap${count === 1 ? '' : 's'} skipped`,
     noWindow: 'window not recorded',
     fixed: '1 s samples · single node · inference only · sub-second swings not captured',
@@ -88,7 +88,7 @@ const STRINGS = {
     unitGpu: '每 GPU 功耗（W）',
     unitRack: `每 NVL72 机架功耗（kW，× ${NVL72_GPUS_PER_RACK} 上限，假设值）`,
     definitions:
-      '峰值、最小值以及 Δ 与速率列使用整个运行；均值、P5/P95 与波动率使用有效测量窗口；窗口前 P5 为该窗口之前各采样的第 5 百分位（单节点运行取启动与 warmup 阶段，其余运行取窗口前最多 60 秒）。由于不检查这些时段内是否有请求，它并非空闲读数：在 AgentX 上可能高于均值，在固定序列 sweep 上通常接近无流量水平。',
+      '峰值、最小值以及 Δ 与速率列使用整个运行；均值、P5/P95 与波动率使用有效测量窗口；窗口前 P5 为该窗口之前各采样的第 5 百分位，这些时段内可能有请求，因此并非空闲读数。',
     gaps: (count: number) => `跳过 ${count} 处遥测间断`,
     noWindow: '未记录测量窗口',
     fixed: '1 秒采样 · 单节点 · 仅推理 · 不包含亚秒级波动',
