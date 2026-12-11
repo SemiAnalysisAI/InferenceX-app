@@ -1,7 +1,7 @@
 ---
 title: 'How we score the quality of a lossy speedup'
 description: 'Cross-step caching and sparse attention speed up video generation by skipping work, so the output changes. Each lossy config will be scored against the same engine’s lossless output on the same GPU, and the dashboard will show the scores without a pass line.'
-updated: '2026-11-11'
+updated: '2026-12-11'
 ---
 
 <Widget
@@ -13,7 +13,7 @@ updated: '2026-11-11'
 
 Today the dashboard scores each clip by PSNR against the official Diffusers reference, with the same prompt and seed, over every decoded frame. A simple rule would grade lossy configs on that scale, for example by treating 10 to 17 dB as poor.
 
-The chart above shows why that rule fails. No clip in it uses a lossy optimization, yet many fall inside the example band. Both GPU models ran the same engine, SGLang, and each one alone spans most of the range. Most prompts also land at nearly the same score on both GPUs. The spread follows the prompt more than the hardware.
+The chart above shows why that rule fails. No clip in it uses a lossy optimization, yet several fall inside the example band. Both GPU models ran the same engine, SGLang, and each one alone spans most of the range. Most prompts also land at nearly the same score on both GPUs. The spread follows the prompt more than the hardware.
 
 Different engines and parallel layouts also produce different pixels from the same prompt and seed. A fixed cut-off against the reference would grade the prompt and the implementation, not the optimization.
 

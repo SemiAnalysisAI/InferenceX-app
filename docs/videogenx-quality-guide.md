@@ -14,7 +14,7 @@ The page answers one question: why the dashboard draws no PSNR cut-off against t
 reference. Its order follows that argument.
 
 1. `reference-psnr` shows every lossless clip of one published run against an example 10–17 dB
-   cut-off. Many clips fall inside the band with no lossy optimization. Each GPU spans most of the
+   cut-off. Several clips fall inside the band with no lossy optimization. Each GPU spans most of the
    range on its own, and most prompts score about the same on both GPUs, so the spread follows the
    prompt, not the hardware or the engine.
 2. `method` renders `MethodDiagram` from `QualityMethod.tsx`, the diagram the dashboard's "How we
@@ -31,13 +31,15 @@ results at render time.
 History and the run's published artifacts through the in-process `/api/video-runs` transport, the
 same read the dashboard's first document uses. History is newest first and the dashboard reads only
 its first window, which the pinned run leaves as newer runs publish, so the loader follows
-`nextPage` to the end. It keeps approved observations of the pinned run,
+`nextPage` to the end. It keeps approved observations of the pinned cells,
 builds each side with `publishedResultsSide`, and extracts scores with `referencePsnrScores`
 (`quality-method.ts`). `referencePsnrRange`, which the dashboard panel shows, derives from the same
 function, so lossy leads and identical or unscored pairs are excluded in both places.
 
-The run is pinned (`REFERENCE_PSNR_RUN_ID`) because the argument needs one engine across GPUs.
-Hardware labels come from the data. Any failed or incomplete read returns `hardware: null`, and the
+`REFERENCE_PSNR_CELLS` pins the run, model, engine, GPU count and GPUs (lossless SGLang
+MiniMax-H3 on B200 and H100, four GPUs each, from release-v2 run 46727428714), because the argument
+needs one engine across GPUs and that run also holds vLLM-Omni, other GPU counts, other GPUs and
+Wan2.2. Hardware labels come from the data. Any failed or incomplete read returns `hardware: null`, and the
 widget shows a "published scores unavailable" box at the chart's height instead of failing the page.
 The loader rethrows Next's dynamic-rendering signal (`unstable_rethrow`), so a dynamic bailout is
 not mistaken for a failed read. A real failed read, such as a storage error, does render the
@@ -46,7 +48,7 @@ video read cache (`VIDEO_CACHE_REVALIDATE_SECONDS`, five minutes) sets the actua
 build lists them at 5m. The plotted run never changes, so a refresh only retries a failed read and
 is otherwise a cache hit.
 
-The browser receives the scores, not the published results: the two artifacts are about 1.6 MB
+The browser receives the scores, not the published results: the two artifacts are about 2 MB
 for 40 numbers. Under `E2E_FIXTURES=1` the run is absent from the fixture History, so local
 fixture servers show the unavailable state.
 
