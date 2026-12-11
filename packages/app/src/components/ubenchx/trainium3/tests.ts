@@ -21,7 +21,7 @@ export const TRAINIUM3_TESTS = [
   { slug: 'power-throttling', group: 'tensorEngine' },
   { slug: 'transcendental-functions', group: 'transcendental' },
   { slug: 'intra-lnc-communication', group: 'communication' },
-  { slug: 'intra-chip-collectives', group: 'communication' },
+  { slug: 'collectives', group: 'communication' },
 ] as const satisfies readonly {
   slug: string;
   group: Trainium3TestGroup;
