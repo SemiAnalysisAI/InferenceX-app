@@ -196,7 +196,7 @@ describe('powerXChangedCount', () => {
   });
 });
 
-const video = (metric: string, compare: 'none' | 'boundaries' = 'none') =>
+const video = (metric: string, compare: 'none' | 'boundaries' | 'breakdown' = 'none') =>
   resolvePowerXScenarioKind({ metric, compare }, 'video');
 
 describe('resolvePowerXScenarioKind', () => {
@@ -214,6 +214,11 @@ describe('resolvePowerXScenarioKind', () => {
       compare: 'boundaries',
     });
     expect(video('y_measuredP90Power')).toEqual({ metric: 'y_measuredAvgPower', compare: 'none' });
+    // An old `i_pcompare=roles` link keeps its token energy metric on the Breakdown view.
+    expect(video('y_measuredJPerOutputToken', 'breakdown')).toEqual({
+      metric: 'y_measuredAvgPower',
+      compare: 'breakdown',
+    });
     expect(video('y_utilityModeledWatts')).toEqual({
       metric: 'y_utilityModeledWatts',
       compare: 'none',

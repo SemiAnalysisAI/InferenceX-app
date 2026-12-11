@@ -264,6 +264,8 @@ export function resolvePowerXScenarioKind(
   }
   const config = getMeasuredMetricConfig(selection.metric);
   const view = powerXViewFor(selection.metric, selection.compare);
+  if (view === 'breakdown')
+    return { metric: VIEW_METRICS.breakdown.gpu, compare: BREAKDOWN_COMPARE };
   if (view === 'energy' && per !== 'clip') {
     return {
       metric: ENERGY_METRICS.clip[powerXBoundaryFor(selection.metric)],
