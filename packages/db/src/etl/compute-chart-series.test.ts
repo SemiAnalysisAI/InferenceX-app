@@ -1442,6 +1442,63 @@ describe('TokenSpeed prompt and prefix-cache counters', () => {
     },
   );
 
+  // TokenSpeed exports the Host pool and the Host hit histogram with the Host cache off too.
+  const hostCacheMetrics = (totalBlocks: number, hostHitTokens: number[]): MetricsMap => ({
+    'tokenspeed:host_cache_blocks': {
+      series: [
+        {
+          endpoint_url: engineUrl,
+          labels: { state: 'total' },
+          timeslices: [{ start_ns: 0, end_ns: 1e9, avg: totalBlocks }],
+        },
+        {
+          endpoint_url: engineUrl,
+          labels: { state: 'free' },
+          timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 0 }],
+        },
+      ],
+    },
+    'tokenspeed:prefix_host_hit_ratio': {
+      series: [
+        {
+          endpoint_url: engineUrl,
+          labels: {},
+          timeslices: hostHitTokens.map((sum, i) => ({
+            start_ns: i * 1e9,
+            end_ns: (i + 1) * 1e9,
+            sum,
+          })),
+        },
+      ],
+    },
+  });
+
+  it.each([
+    ['a configured Host cache that served no hits', 12283, [0, 0], 0, 0],
+    ['a configured Host cache whose hits only reach the histogram', 12283, [50, 100], 150, 0.1],
+  ] as const)('reports a CPU hit rate for %s', async (_name, blocks, hostHits, hostTotal, cpu) => {
+    const metrics = { ...tokenSpeedMetrics(), ...hostCacheMetrics(blocks, [...hostHits]) };
+    const blob = gzipSync(Buffer.from(JSON.stringify({ metrics })));
+    const { promptTokenTotals } = (await computeChartData(blob, { framework: 'tokenspeed' }))!;
+
+    expect(promptTokenTotals).toEqual({
+      prompt: 1500,
+      prefixCacheHits: 1200,
+      bySource: { 'cache hit (HBM)': 1200, 'cache hit (CPU offload)': hostTotal },
+      hostCacheConfigured: true,
+    });
+    expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu });
+  });
+
+  it('leaves the CPU hit rate empty when no Host cache is configured', async () => {
+    const metrics = { ...tokenSpeedMetrics(), ...hostCacheMetrics(0, [0, 0]) };
+    const blob = gzipSync(Buffer.from(JSON.stringify({ metrics })));
+    const { promptTokenTotals } = (await computeChartData(blob, { framework: 'tokenspeed' }))!;
+
+    expect(promptTokenTotals.bySource).toEqual({ 'cache hit (HBM)': 1200 });
+    expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toEqual({ gpu: 0.8, cpu: null });
+  });
+
   it.each(['', '_total'] as const)(
     'reads prompt counters from prefill when decode exposes "decode_prefix_prompt_tokens%s"',
     (suffix) => {

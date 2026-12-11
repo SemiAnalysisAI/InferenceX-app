@@ -90,6 +90,10 @@ const TOKENSPEED_ADMITTED_COUNTERS = tokenspeedCounter('prefix_prompt_tokens');
 const TOKENSPEED_DEVICE_HIT_COUNTERS = tokenspeedCounter('prefix_device_hit_tokens');
 /** Absent until a Host cache serves a hit. */
 const TOKENSPEED_HOST_HIT_COUNTERS = tokenspeedCounter('prefix_host_hit_tokens');
+/** Admission histogram weighted by prompt tokens, so its sum is Host hit tokens. */
+const TOKENSPEED_HOST_HIT_HISTOGRAM = 'tokenspeed:prefix_host_hit_ratio';
+/** Host pool size by state; its total is zero when no Host cache is configured. */
+const TOKENSPEED_HOST_CACHE_BLOCKS = 'tokenspeed:host_cache_blocks';
 /** Exported by the decode side of a prefill/decode-disaggregated deployment only. */
 const TOKENSPEED_DECODE_ADMISSION_COUNTERS = tokenspeedCounter('decode_prefix_prompt_tokens');
 const TOKENSPEED_PREFILL_COUNTERS = [
@@ -97,6 +101,7 @@ const TOKENSPEED_PREFILL_COUNTERS = [
   ...TOKENSPEED_ADMITTED_COUNTERS,
   ...TOKENSPEED_DEVICE_HIT_COUNTERS,
   ...TOKENSPEED_HOST_HIT_COUNTERS,
+  TOKENSPEED_HOST_HIT_HISTOGRAM,
 ];
 
 export const CHART_METRIC_KEYS = new Set([
@@ -115,6 +120,7 @@ export const CHART_METRIC_KEYS = new Set([
   ...TOKENSPEED_PREFILL_COUNTERS,
   ...TOKENSPEED_GENERATION_COUNTERS,
   ...TOKENSPEED_DECODE_ADMISSION_COUNTERS,
+  TOKENSPEED_HOST_CACHE_BLOCKS,
   'sglang:token_usage',
   'sglang:cached_tokens',
   'sglang:prompt_tokens',
@@ -176,6 +182,8 @@ export interface PromptTokenTotals {
   bySource: Record<string, number>;
   /** Disaggregated TRT-LLM run whose endpoints carry no role, so the totals count every endpoint. */
   rolesUnidentified?: true;
+  /** TokenSpeed Host cache that is configured, so zero CPU offload hits is a measured zero. */
+  hostCacheConfigured?: true;
 }
 
 export interface ChartData {
@@ -1024,6 +1032,18 @@ function buildChartData(
       : pickSeries(...TOKENSPEED_HOST_HIT_COUNTERS);
     if (atomPd || offloadSeries) {
       promptTokenTotals.bySource['cache hit (CPU offload)'] = countTotal(offloadSeries);
+    } else if (
+      metrics[TOKENSPEED_HOST_CACHE_BLOCKS]?.series?.some(
+        (s) =>
+          s.labels?.['state'] === 'total' && s.timeslices?.some((slice) => (slice.avg ?? 0) > 0),
+      )
+    ) {
+      // The Host hit counter has not been created yet, so read the admission histogram.
+      promptTokenTotals.bySource['cache hit (CPU offload)'] = countTotal(
+        pickSeries(TOKENSPEED_HOST_HIT_HISTOGRAM),
+        'sum',
+      );
+      promptTokenTotals.hostCacheConfigured = true;
     }
     const cached = prefixCacheHitsTps.filter((point) => point.value > 0);
     const offloadTps = summedSeries(offloadSeries, tOf, 'rate', tickS);
