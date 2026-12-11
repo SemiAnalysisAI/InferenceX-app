@@ -17,12 +17,14 @@ const STRINGS = {
       'Important InferenceX updates: new hardware, models, and results on the dashboard. Subscribe with the',
     feed: 'news RSS feed',
     open: 'Open',
+    empty: 'No news yet.',
   },
   zh: {
     title: '动态',
     intro: 'InferenceX 的重要更新：仪表板上新增的硬件、模型和结果。可通过',
     feed: '动态 RSS 订阅源',
     open: '查看',
+    empty: '暂无动态。',
   },
 } as const;
 
@@ -42,6 +44,7 @@ function EntryLink({ entry, locale }: { entry: NewsEntry; locale: Locale }) {
 
 export function NewsIndexContent({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
+  const entries = getAllNews();
   return (
     <div
       className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-8 lg:gap-10')}
@@ -59,20 +62,24 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
           {locale === 'zh' ? '订阅。' : '.'}
         </p>
       </header>
-      <ol className="flex max-w-measure flex-col gap-8">
-        {getAllNews().map((entry) => (
-          <li key={entry.id} id={entry.id} className="flex scroll-mt-24 flex-col gap-2">
-            <time dateTime={entry.date} className="text-sm text-muted-foreground">
-              {formatBlogDate(entry.date, locale)}
-            </time>
-            <Heading as="h2" level="section">
-              {entry[locale].title}
-            </Heading>
-            <p className="text-base text-foreground">{entry[locale].summary}</p>
-            <EntryLink entry={entry} locale={locale} />
-          </li>
-        ))}
-      </ol>
+      {entries.length === 0 ? (
+        <p className="text-base text-muted-foreground">{t.empty}</p>
+      ) : (
+        <ol className="flex max-w-measure flex-col gap-8">
+          {entries.map((entry) => (
+            <li key={entry.id} id={entry.id} className="flex scroll-mt-24 flex-col gap-2">
+              <time dateTime={entry.date} className="text-sm text-muted-foreground">
+                {formatBlogDate(entry.date, locale)}
+              </time>
+              <Heading as="h2" level="section">
+                {entry[locale].title}
+              </Heading>
+              <p className="text-base text-foreground">{entry[locale].summary}</p>
+              <EntryLink entry={entry} locale={locale} />
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }
