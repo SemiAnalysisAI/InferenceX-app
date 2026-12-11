@@ -1,8 +1,6 @@
 /**
- * Rebuild src/components/video-benchmark/preview-ascend950pr.json from a vendor-run H3 bundle:
- * one folder per chip count, each holding the `run.json` the InferenceX video client wrote.
- * Only the fields History projects are written, so the vendor's hosts, paths and endpoints stay
- * out of the repository.
+ * Rebuild preview-ascend950pr.json from a vendor H3 bundle (one folder per chip count, each with
+ * its `run.json`). Only History's fields are written, keeping vendor hosts and paths out.
  *
  * Usage, from packages/app (the formatter folds the latency arrays):
  *   bun scripts/build-video-preview.ts <bundle-dir>
