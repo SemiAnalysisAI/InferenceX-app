@@ -2143,11 +2143,12 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/etl/compute-chart-series.ts',
-    // Reviewed for version 23: warmup series stay in the chart series, but the prompt-token totals
-    // behind the stored cache hit rates count only the profiling window. Served source ids,
-    // endpoint URLs and engine labels stay log-style sanitized (documented on
-    // /api/v1/trace-server-metrics); the response fields and their semantics are unchanged.
-    sourceSha256: '6233be5909a4f60b6b0a128b9a392004cff7eadc91bad494892fe198733356e0',
+    // Reviewed for version 24: TokenSpeed prompt, generation and prefix-hit counters now fill the
+    // cache-hit, throughput and prompt-token source series, with hit rates over admitted prompt
+    // tokens (documented on /api/v1/trace-server-metrics). Other engines' series, the response
+    // fields and the log-style sanitizing of source ids, endpoint URLs and engine labels are
+    // unchanged.
+    sourceSha256: '3dfdb054422fc9807ebe04128bf9f3db3889a61e6946a265c1a582d43cabb969',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2155,7 +2156,9 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/agentic-aggregates.ts',
-    sourceSha256: 'd067f4cdf79aca553bcc42d3e29de096beb6f978831d1bb3f36471b507ae11c4',
+    // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
+    // nullability and response shape are unchanged.
+    sourceSha256: '4ed85ccc8cbc663cdfc9930f89132da0da858a80fe32565862a0154a595aa7cb',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
