@@ -368,6 +368,18 @@ const parameters: readonly ApiParameter[] = [
     example: '10',
   },
   {
+    name: 'utilization',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Percent of wall time the deployment serves at each point’s measured load; it idles the rest. A whole number from 10 to 100; default 100 leaves every value as measured. Below 100, whole-deployment energy per unit of work (J or Wh per token or query, at GPU, IT and Facility) is multiplied by 1 + ((100 − utilization) ÷ utilization) × idle ÷ serving watts: GPU idle W from the validated window before the first request at GPU; the idle state of the power model at IT and Facility (PUE cancels). Watts, rated and prefill or decode metrics do not change. Points without a valid idle window lose those metrics and are counted in hiddenByUtilization.',
+      '部署按每个点的实测负载提供服务的时间占比（百分比），其余时间空闲。取 10 至 100 的整数，默认 100，即保持实测值。低于 100 时，整个部署每单位工作的能耗（每 token 或每请求的 J 或 Wh，GPU、IT 与 Facility 边界）乘以 1 + ((100 − utilization) ÷ utilization) × 空闲功耗 ÷ 服务功耗：GPU 边界用首个请求前经过验证的空闲窗口测得的 GPU 功耗；IT 与 Facility 边界用功耗模型的空闲状态（PUE 相互抵消）。功率、额定值以及 prefill 或 decode 指标不变。没有有效空闲窗口的点不返回这些指标，并计入 hiddenByUtilization。',
+    ),
+    schema: { type: 'integer', default: 100, minimum: 10, maximum: 100 },
+    example: '50',
+  },
+  {
     name: 'format',
     location: 'query',
     required: false,
@@ -642,6 +654,11 @@ const responseSchema = objectSchema(
         'All in Measured only: GPU-valid observations in the selected scope, including unavailable estimates. Honors hardware/best selection; under best=true, SKUs with no rankable estimate keep their rows. Not clipped by optimal or chart axes. Also returned per comparison and overlay. count remains the numeric series point count.',
     },
     count: integerSchema,
+    hiddenByUtilization: {
+      ...integerSchema,
+      description:
+        'Present only when utilization is below 100: points in the selected scope that lose the selected energy metric because they have no valid idle window (or, at IT and Facility, no idle estimate). Comparisons and overlays carry their own.',
+    },
     serviceSources: arraySchema(sourceSchema),
     equalServiceComparison: { ...comparisonSchema, type: ['object', 'null'] },
     equalServiceCurve: arraySchema(comparisonSchema),

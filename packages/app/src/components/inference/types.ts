@@ -174,6 +174,12 @@ type AggDataConflictKeys =
   | 'num_prefill_gpu'
   | 'num_decode_gpu';
 
+/** The utilization a point's energy was scaled to, and the factor per boundary (null without idle data). */
+export interface PointUtilization {
+  pct: number;
+  multipliers: { gpu: number | null; it: number | null };
+}
+
 export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflictKeys>> {
   x: number;
   y: number;
@@ -238,6 +244,8 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   measuredPowerTimeline?: { y: number; roof: boolean };
   reconstructedPrefillJPerOutputToken?: { y: number; roof: boolean };
   powerVariant?: PowerVariant;
+  /** Set when a utilization below 100% scaled this point's energy-per-work fields. */
+  utilization?: PointUtilization;
 
   gpuProvisionedJPerOutputToken?: { y: number; roof: boolean };
   gpuProvisionedJPerTotalToken?: { y: number; roof: boolean };

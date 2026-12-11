@@ -5,6 +5,7 @@ import {
 } from '@/components/inference/utils/model-defaults';
 import { preferVrDefaultRun, VR_DEFAULT_RUN } from '@/components/inference/default-run-preference';
 import { NORMALIZED_TOKEN_REVENUE_PRICING } from '@/components/inference/token-revenue';
+import { UTILIZATION_DEFAULT, UTILIZATION_MIN } from '@/components/inference/utils/utilization';
 import {
   buildEqualServiceComparison,
   equalServiceSourceKey,
@@ -171,6 +172,7 @@ interface InferenceViewParams {
   readonly userPowers: Record<string, number>;
   readonly pricing?: TokenRevenuePricing;
   readonly powerRole: PowerRoleSelection;
+  readonly utilization: number;
 }
 
 interface InferenceViewData {
@@ -239,6 +241,7 @@ function buildView(
     pricing: params.pricing,
     derivedMetrics,
     powerRole: params.powerRole,
+    utilization: params.utilization,
   });
 
   return { resolvedPrecisions, result };
@@ -442,6 +445,12 @@ export function GET(request: NextRequest) {
       ),
     ].toSorted();
     const allPoints = parseBoolParam(search.get('allPoints'), 'allPoints', false);
+    const utilization = parseNumberParam(
+      search.get('utilization'),
+      'utilization',
+      UTILIZATION_DEFAULT,
+      { integer: true, min: UTILIZATION_MIN, max: UTILIZATION_DEFAULT },
+    );
     const userCosts = parseNumberMap(search.get('userCosts'), 'userCosts');
     const userPowers = parseNumberMap(search.get('userPowers'), 'userPowers');
     const priceSource = parseEnumParam(
@@ -488,6 +497,7 @@ export function GET(request: NextRequest) {
       userPowers,
       pricing,
       powerRole,
+      utilization,
     };
 
     async function project(rows: BenchmarkRow[], scope: InferenceViewParams) {
@@ -725,6 +735,7 @@ export function GET(request: NextRequest) {
       userCosts,
       userPowers,
       priceSource,
+      utilization,
       dates,
       unofficialrun: search.get('unofficialrun') ?? null,
       serviceCompare,
@@ -766,6 +777,9 @@ export function GET(request: NextRequest) {
         : { roleAggregated: data.result.roleAggregated }),
       ...(data.result.tableRows === undefined ? {} : { tableRows: data.result.tableRows }),
       count: data.result.count,
+      ...(data.result.hiddenByUtilization === undefined
+        ? {}
+        : { hiddenByUtilization: data.result.hiddenByUtilization }),
       comparisons,
       overlays,
       pricing,

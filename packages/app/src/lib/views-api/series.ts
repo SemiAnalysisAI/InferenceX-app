@@ -38,6 +38,7 @@ import {
 import { isPowerCurveMetric, upperPowerEnvelope } from '@/components/inference/utils/powerCurves';
 import { pointDeploymentMode, type QuickFilters } from '@/components/inference/utils/quickFilters';
 import { pointTopologyKey } from '@/components/inference/utils/topology-filter';
+import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import {
   resolveXAxisField,
   type FixedSequenceStatistic,
@@ -113,6 +114,8 @@ export interface InferenceSeriesOptions {
    * `metricConfigKey`). Omitted or `all`: every GPU, as before.
    */
   readonly powerRole?: PowerRoleSelection;
+  /** Percent of wall time serving at the measured load; 100 (the default) leaves energy as measured. */
+  readonly utilization?: number;
 }
 
 export interface InferenceSeriesPoint {
@@ -197,6 +200,8 @@ export interface InferenceSeriesResult {
   /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
   readonly roleSplit: boolean;
   readonly count: number;
+  /** Points the selected energy metric drops below 100% utilization for want of a valid idle window. */
+  readonly hiddenByUtilization?: number;
 }
 
 /** GitHub Actions run id parsed from a point's run_url, when present. */
@@ -339,6 +344,9 @@ export function buildInferenceSeries(
     scoped = calculatePowerForGpus(scoped, options.userPowers);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
+  const utilization = options.utilization ?? UTILIZATION_DEFAULT;
+  const utilized = applyUtilization(scoped, metricConfigKey, utilization);
+  scoped = utilized.points;
 
   // 5. Metric coverage filter, then remap x/y to the selected metric and x field.
   const tokenType = tokenMetricTypeForConfigKey(metricConfigKey);
@@ -606,6 +614,7 @@ export function buildInferenceSeries(
     observedPoints: observed,
     roleSplit: scoped.some(hasPowerRoleData),
     count,
+    ...(utilization === UTILIZATION_DEFAULT ? {} : { hiddenByUtilization: utilized.hidden }),
   };
 }
 

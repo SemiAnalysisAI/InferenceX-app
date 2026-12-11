@@ -68,6 +68,7 @@ const drawn = (entry: RoleEntry) =>
   entry.series.flatMap(({ hwKey, powerRole, points }) =>
     points.map(({ x, y }) => [hwKey, powerRole ?? null, x, y]),
   );
+const drawnY = (entry: RoleEntry) => drawn(entry).map((point) => point[3]);
 const sorted = (points: unknown[][]) => points.map(String).toSorted();
 const viewsUrl = (params: string) => `/api/v1/views/inference?model=DeepSeek-R1-0528&${params}`;
 
@@ -774,6 +775,40 @@ describe('GET /api/v1/views/inference', () => {
     const body = await badMode.json();
     expect(body.param).toBe('xmode');
     expect(body.allowed).toContain('interactivity');
+  });
+
+  it('scales energy to utilization from the idle window, counting the points it hides', async () => {
+    const power = {
+      ...makeRow().metrics,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 600,
+      avg_total_gpu_power_w: 4800,
+      joules_per_total_token: 0.5,
+    };
+    const idle = { idle_power_valid: 1, idle_avg_power_w: 150, idle_avg_total_gpu_power_w: 1200 };
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({ conc: 16, metrics: { ...power, ...idle, median_intvty: 40 } }),
+      makeRow({ conc: 64, metrics: power }),
+    ]);
+    const url = viewsUrl('metric=measuredJPerTotalToken&optimal=false&best=false');
+    const asMeasured = await getResponse(url);
+    expect(asMeasured.params.utilization).toBe(100);
+    expect(asMeasured).not.toHaveProperty('hiddenByUtilization');
+    expect(drawnY(asMeasured)).toEqual([0.5, 0.5]);
+
+    const half = await getResponse(`${url}&utilization=50`);
+    expect(half.params.utilization).toBe(50);
+    expect(half.hiddenByUtilization).toBe(1);
+    // 0.5 J × [1 + (50 / 50) × 150 W / 600 W]
+    expect(drawnY(half)).toEqual([0.625]);
+
+    for (const bad of ['5', '50.5', '101']) {
+      const response = await GET(request(`${url}&utilization=${bad}`));
+      const body = await response.json();
+      expect(response.status).toBe(400);
+      expect(body.param).toBe('utilization');
+    }
   });
 
   it('resolves e2e-normalized-interactivity to the interactivity chart', async () => {
