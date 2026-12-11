@@ -1178,7 +1178,7 @@ describe('NVL72 rack estimate from measured GPU boards and Grace sockets', () =>
     if (result.status !== 'supported') throw new Error(result.reason);
     const perGpu = upstreamRackWattsPerGpu('gb300', 594.191, 98.066, false);
     expect(result.deploymentFacilityWatts / result.gpuCount / perGpu - 1).toBeCloseTo(0, 12);
-    expect(perGpu).toBeCloseTo(1013.828, 3);
+    expect(perGpu).toBeCloseTo(1037.194, 3);
     expect(modelSystemPower(gb300AggregateRow(20))).toMatchObject({
       chassisCount: 20,
       operatingState: { scaleOut: true },
@@ -1356,7 +1356,7 @@ describe('idle estimate from the window before the first request', () => {
       facilityWattsPerGpu: rack.facilityWatts / 72,
       measuredCpuSocketWatts: 94.8,
     });
-    expect(result.idle!.itWattsPerGpu).toBeCloseTo(523.57, 2);
+    expect(result.idle!.itWattsPerGpu).toBeCloseTo(544.73, 2);
     expect({ ...result, idle: null }).toEqual(serving);
   });
 

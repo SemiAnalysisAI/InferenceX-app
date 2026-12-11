@@ -63,11 +63,12 @@ describe('clip stage', () => {
         clip: null,
         vs: null,
         swap: false,
-        sheet: null,
         log: false,
         hc: false,
+        lineLabels: true,
+        frameworkLabel: true,
       },
-      '?r_y=videosPerGpuHour&r_view=side&r_clip=1:old&r_vs=h200&r_swap=1&r_log=1&r_hc=1',
+      '?r_y=videosPerGpuHour&r_view=side&r_clip=1:old&r_vs=h200&r_swap=1&r_log=1&r_hc=1&r_linelabel=0',
     );
     expect(Object.fromEntries(search)).toEqual({ r_y: 'videosPerGpuHour', r_prompt: 'crane' });
     expect(parseStage('?r_view=zoom&r_prompt=')).toEqual({
@@ -76,9 +77,10 @@ describe('clip stage', () => {
       clip: null,
       vs: null,
       swap: false,
-      sheet: null,
       log: false,
       hc: false,
+      lineLabels: true,
+      frameworkLabel: true,
     });
     const clip = stageSearch(
       {
@@ -87,21 +89,26 @@ describe('clip stage', () => {
         clip: '34341996789:abc:c1',
         vs: null,
         swap: false,
-        sheet: null,
         log: true,
         hc: true,
+        lineLabels: false,
+        frameworkLabel: false,
       },
       '',
     );
+    // Line Labels and Framework Line Label are on by default, so only switching one off is written.
+    expect(clip.get('r_linelabel')).toBe('0');
+    expect(clip.get('r_frameworklabel')).toBe('0');
     expect(parseStage(`?${clip}`)).toEqual({
       prompt: null,
       view: 'side',
       clip: '34341996789:abc:c1',
       vs: null,
       swap: false,
-      sheet: null,
       log: true,
       hc: true,
+      lineLabels: false,
+      frameworkLabel: false,
     });
   });
 

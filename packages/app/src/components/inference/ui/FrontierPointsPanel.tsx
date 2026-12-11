@@ -10,6 +10,7 @@ import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { overlayRunColor, overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { cn } from '@/lib/shared/utils';
 import type { InferenceData } from '../types';
 import {
   FRONTIER_ACTIVE_TOKEN_HEADERS,
@@ -33,7 +34,7 @@ const STRINGS = {
     unofficial: 'unofficial',
     noRun: 'No run recorded',
     totalToken: 'J/total token',
-    cached: (share: string) => `Cached prompt share ${share}`,
+    cachedShare: 'Cached prompt share',
   },
   zh: {
     title: '前沿点',
@@ -46,7 +47,7 @@ const STRINGS = {
     unofficial: '非官方',
     noRun: '未记录运行',
     totalToken: 'J/总 token',
-    cached: (share: string) => `提示词缓存占比 ${share}`,
+    cachedShare: '提示词缓存占比',
   },
 };
 
@@ -114,7 +115,10 @@ export default function FrontierPointsPanel({
       </Heading>
       <div className="max-h-96 min-w-0 overflow-auto">
         <table
-          className="w-full min-w-[48rem] table-fixed break-words text-left text-sm"
+          className={cn(
+            'w-full table-fixed break-words text-left text-sm',
+            cachedShare ? 'min-w-[60rem]' : 'min-w-[48rem]',
+          )}
           data-testid="frontier-points-table"
         >
           <thead className="sticky top-0 bg-background align-bottom">
@@ -124,6 +128,12 @@ export default function FrontierPointsPanel({
               <th className="w-16 p-2">{t.concurrency}</th>
               <th className="p-2">{xLabel}</th>
               <th className="p-2">{yLabel}</th>
+              {cachedShare && (
+                <>
+                  <th className="p-2">{t.totalToken}</th>
+                  <th className="p-2">{t.cachedShare}</th>
+                </>
+              )}
               <th className="p-2">{t.run}</th>
               <th className="w-24 p-2">{t.date}</th>
             </tr>
@@ -156,15 +166,17 @@ export default function FrontierPointsPanel({
                   </td>
                   <td className="p-2 align-top">{point.conc}</td>
                   <td className="p-2 align-top">{number(point.x)}</td>
-                  <td className="p-2 align-top">
-                    {number(point.y)}
-                    {cachedShare && point.active_token_energy && (
-                      <span className="block text-xs text-muted-foreground">
-                        {number(point.active_token_energy.joulesPerTotalToken)} {t.totalToken} ·{' '}
-                        {t.cached(cachedShareLabel(point, locale))}
-                      </span>
-                    )}
-                  </td>
+                  <td className="p-2 align-top">{number(point.y)}</td>
+                  {cachedShare && (
+                    <>
+                      <td className="p-2 align-top">
+                        {point.active_token_energy
+                          ? number(point.active_token_energy.joulesPerTotalToken)
+                          : '—'}
+                      </td>
+                      <td className="p-2 align-top">{cachedShareLabel(point, locale) || '—'}</td>
+                    </>
+                  )}
                   <td className="p-2 align-top">
                     {point.run_url && runId ? (
                       <a

@@ -1,18 +1,21 @@
 import type { resultProjection, ResultCell } from './results';
 
-/** One row per selected official or named cell. Values come from the overview projection. */
+/**
+ * One row per selected official, preview or named cell. Values come from the overview projection.
+ */
 export function resultCsvRows(
   projection: Pick<ReturnType<typeof resultProjection>, 'cells' | 'overlayCells' | 'state'>,
 ) {
   const row = (cell: ResultCell) => {
     const { point, metadata, evidence } = cell;
     return {
-      channel: cell.overlay ? 'named' : 'official',
+      channel: cell.overlay ? 'named' : point.preview ? 'preview' : 'official',
       approved: point.approved ?? false,
       published_at: point.publishedAt ?? null,
       run_id: point.runId,
       artifact_id: point.artifactId,
-      source_manifest_sha256: point.id.split(':')[0],
+      // A preview result was sealed by no CI run, so it has no manifest.
+      source_manifest_sha256: point.preview ? null : point.id.split(':')[0],
       point_id: point.id,
       cell_id: point.cell,
       workload_key: point.workloadKey ?? null,

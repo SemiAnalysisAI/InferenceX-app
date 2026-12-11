@@ -11,6 +11,7 @@ import { referenceQualityFixture } from '@/components/video-benchmark/reference-
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
 import { videoReproduce } from '@/components/video-benchmark/reproduce';
+import { videoPowerChips } from '@/components/video-benchmark/power-telemetry';
 import { pointCell, withQuality } from '@/components/video-benchmark/stored';
 import { timeSplit } from '@/components/video-benchmark/time-split';
 import { NextRequest } from 'next/server';
@@ -503,6 +504,8 @@ describe('VideoGenX qualification', () => {
       expect(detail.timeSplit).toEqual(timeSplit(stored.cell));
       // The Reproduce sheet's command, configs and environment, from the same builder.
       expect(detail.reproduce).toEqual(videoReproduce(stored.bundle, stored.cell));
+      // The per-chip power statistics the telemetry table computes.
+      expect(detail.powerChips).toEqual(videoPowerChips(stored.bundle, stored.cell));
       expect(
         detail.settings.find((setting: { id: string }) => setting.id === 'gpus').value,
       ).toEqual({ state: 'recorded', value: first.point.participating });

@@ -824,7 +824,9 @@ rows and reasons.
 NVL72 rows need valid GPU power and take an equal compute-tray share of the InferenceX
 `power_model` rack at PUE 1.1. Validated Grace-socket power with complete socket
 coverage replaces the modeled Grace CPU and memory; otherwise (including CPU-rail-only
-and module readings) the rack's modeled Grace profile is used. A fully measured x86
+and module readings) the rack's modeled Grace profile is used. Either way each two-GPU
+board adds the model's fixed 39.3 W `Other module power`, the module power its GPU and
+socket meters miss (median of 12 measured hosts), reported under `other`. A fully measured x86
 chassis with validated RAPL package power for every host socket uses it for the host CPUs
 (DRAM stays modeled); partially allocated chassis and rows without that telemetry keep the
 modeled CPU. Read `powerSource` for
@@ -920,7 +922,7 @@ the chart legend grouping), each point's All in Measured W/GPU split into `gpu`
 (measured board power), `measuredCpu` (Grace sockets on NVL72, or RAPL packages on fully
 measured x86 chassis, when socket telemetry is valid), and the modeled `cpu` (host sockets), `memory` (host DRAM), `nic` (NIC cards +
 system-side optics), `nvswitch` (NVLink switch ASICs and trays), `storage` (NVMe), `other`
-(PCIe switches, retimers, shelf controllers), `fans`, `psuLoss` (AC/DC + DC/DC conversion
+(PCIe switches, retimers, shelf controllers, NVL72 board other module power), `fans`, `psuLoss` (AC/DC + DC/DC conversion
 loss), `network` (scale-out share) and `facility` (PUE overhead), in that stack order.
 `categories` lists the parts with watts on at least one point: an NVL72 line with measured
 sockets has no `cpu` or `memory` (the socket figure covers both), an x86 line with RAPL
@@ -1171,6 +1173,24 @@ A100, RTX 5090 and RTX 4090 have no default slot; each appears only with qualifi
 evidence or the named run. RTX 5090 and RTX 4090 have no published ownership or
 rental rate, so their cost metrics are null and they plot only on non-cost metrics.
 
+A cell with `point.preview: true` is an InferenceX Official Preview: a result a
+vendor ran itself with the InferenceX video client. It joins `cells` only while the
+latest run is selected and only for hardware no CI run of the workload measured; an
+earlier `r_date`/`r_run` leaves it out. It never appears in `runs`, `history`,
+`chipConfigs` or `workloadMix`, and never changes a default or an option. It carries
+a `runId` that names no CI run, `artifactId: 0` and no approval, clips or stored
+artifact. The CSV marks the row `channel=preview` with an empty
+`source_manifest_sha256`, and `view=detail` returns the cell with `detail: null`. Do
+not present a preview cell as a CI-verified InferenceX result.
+
+中文：`point.preview: true` 的数据点是 InferenceX 官方预览，即厂商用 InferenceX 视频客户端自测的
+结果。只有选中最新运行、且该硬件在此工作负载下没有 CI 运行结果时才加入 `cells`；选择更早的
+`r_date`/`r_run` 时不返回。它不会出现在 `runs`、`history`、`chipConfigs` 和 `workloadMix`
+中，也不影响任何默认值和选项。数据点的 `runId` 不对应任何 CI 运行，`artifactId` 为 0，没有批准
+回执、视频和已存产物。CSV 中该行 `channel=preview`，`source_manifest_sha256` 为空；
+`view=detail` 返回该数据点，`detail` 为 null。引用时不要把预览数据点当作经 CI 校验的
+InferenceX 结果。
+
 | UI controls                       | API parameters                                       | Contract                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Model and frozen workload         | `r_model`, `r_workload`                              | Model slug (`options.workloads[].slug`, such as `minimax-h3`) selects that model's best-covered workload; a compact key from options.workloads selects any other. Both resolve to full canonical identity; one 20-scheduled-clip C1 spec, at least 10 valid samples on every hardware; shorter historical runs remain History-only.                      |
@@ -1231,25 +1251,33 @@ separate receipt/plan/media hashes and pinned Diffusers/model/schedule identity;
 the scorer revision/hash/method. `decoded-rgb24-all-frames` compares every decoded
 RGB pixel/frame using full-stream MSE, peak=1 after division by 255. `measured` has
 finite `psnrDb` in dB; `identical` means exact decoded equality with null PSNR;
-`incompatible` also withholds PSNR and retains safe public checks. Missing pairs
+`incompatible` also withholds PSNR and retains safe public checks. A check is
+`not_applicable` when neither clip has that stream, as for silent Wan2.2 clips. Missing pairs
 are null. A clip the scorer listed without comparing carries `unscored: { reason, fields }`:
 `invalid_candidate`, `checksum_mismatch`, `no_reference`, `settings_mismatch` (with the
 differing plan or case fields), or `unreadable` when the scorer could not read the artifact.
-Published pairs come from the trusted `h3-quality` artifact of the InferenceX Video Quality
-workflow, attached once at publication, and the reference `url` is the stored copy of the
+Published pairs come from the trusted Video Quality artifact of the bundle's workload, chosen by
+its `workload_plan.plan_id` and, for Wan2.2, GPU generation (`h3-quality` for
+`h3-native-engine-release-v2`, `h3-v2-release-v2-quality` for `h3-shared-release-v2`,
+`wan22-hopper-quality` for `wan22-t2v-a14b-release-v1` on H100/H200, `wan22-v2-hopper-quality`
+or `wan22-v2-blackwell-quality` for `wan22-t2v-a14b-720p-shared-release-v1` on H100/H200 or
+B200/B300, none for any other plan or hardware), attached once at publication. A Wan2.2 reference
+is the official Diffusers pipeline run on the same GPU generation with the engines'
+CUDA-generator noise; its `reference.hardware`
+lists the covered hardware keys, and the reference `url` is the stored copy of the
 public release MP4. A named run absent from History gets its pairs and reasons read live,
 without media, so its clip and reference URLs are empty. `qualityStatus=unjudged` and `releaseQualified=false` remain explicit.
 No threshold, semantic score or cohort average is implied.
 
 The reference plays separately with shared playback/scrub and its recorded schedule
-(currently 49 updates / 50 sigma points). It is not a hardware serving result.
+(H3: 49 updates / 50 sigma points; Wan2.2: 40 / 41). It is not a hardware serving result.
 Original plan hashes remain separate even when an unrelated case differs; selected
 case, model, generation and fairness must match exactly. Cell-granularity CSV
 excludes per-clip quality. Original-artifact development replay can attach locally
 sealed pairs under its existing gate, without publishing or approving them. Private
 filesystem paths, raw decoder error text and reference arrays are excluded.
 
-中文：overview 的 `clipQuality` 与界面共用逐条视频匹配投影，返回全部用例组；status 仅表示产物读取覆盖情况，不是质量结论。缺失配对为 null；有证据时保留候选与参考各自的完整身份、原始计划哈希及 scorer 版本。评分器未比较的视频返回 `unscored: { reason, fields }`，原因为 invalid_candidate、checksum_mismatch、no_reference、settings_mismatch（附不一致的计划或用例字段），评分器无法读取产物时为 unreadable。已发布的配对来自 InferenceX Video Quality 工作流上传的可信 h3-quality 产物，在发布时一次性附加，参考视频 url 指向公开 release MP4 的已存副本。History 中没有的指定运行实时读取配对和未评分原因，不含媒体，因此视频与参考 url 为空。PSNR 使用全部解码 RGB24 像素和帧。measured 返回有限 dB 值；identical 表示完全一致、PSNR 为 null；incompatible 保留安全的检查字段并隐藏数值。质量仍为 unjudged、releaseQualified=false，不设合格阈值或样本组均值。参考视频独立同步播放，不冒充硬件 serving 结果。CSV 不包含逐条质量汇总；开发回放不会发布或批准附件，本机路径、原始解码错误及参考数组不对外返回。
+中文：overview 的 `clipQuality` 与界面共用逐条视频匹配投影，返回全部用例组；status 仅表示产物读取覆盖情况，不是质量结论。缺失配对为 null；有证据时保留候选与参考各自的完整身份、原始计划哈希及 scorer 版本。评分器未比较的视频返回 `unscored: { reason, fields }`，原因为 invalid_candidate、checksum_mismatch、no_reference、settings_mismatch（附不一致的计划或用例字段），评分器无法读取产物时为 unreadable。已发布的配对来自 InferenceX Video Quality 工作流为结果包工作负载上传的可信质量产物，按 `workload_plan.plan_id` 选择，Wan2.2 再按 GPU 代际选择（h3-native-engine-release-v2 读取 h3-quality，h3-shared-release-v2 读取 h3-v2-release-v2-quality，wan22-t2v-a14b-release-v1 在 H100/H200 上读取 wan22-hopper-quality，wan22-t2v-a14b-720p-shared-release-v1 在 H100/H200 上读取 wan22-v2-hopper-quality、在 B200/B300 上读取 wan22-v2-blackwell-quality，其他计划或硬件不读取；Wan2.2 参考视频由官方 Diffusers pipeline 在同一代 GPU 上、使用与引擎相同的 CUDA generator 噪声生成，`reference.hardware` 列出所覆盖的硬件 key），在发布时一次性附加，参考视频 url 指向公开 release MP4 的已存副本。History 中没有的指定运行实时读取配对和未评分原因，不含媒体，因此视频与参考 url 为空。PSNR 使用全部解码 RGB24 像素和帧。measured 返回有限 dB 值；identical 表示完全一致、PSNR 为 null；incompatible 保留安全的检查字段并隐藏数值。两段视频都没有某条流时（如无声的 Wan2.2 视频），对应检查为 not_applicable。质量仍为 unjudged、releaseQualified=false，不设合格阈值或样本组均值。参考视频独立同步播放，不冒充硬件 serving 结果。CSV 不包含逐条质量汇总；开发回放不会发布或批准附件，本机路径、原始解码错误及参考数组不对外返回。
 
 Play/pause, scrub time, clip/difference rendering, theme, and expand controls are
 presentation-only exclusions. Media is read through the existing published-only
@@ -1289,12 +1317,12 @@ retains a workload selector only if it remains in the approved choices. Approved
 cohorts retain default preference; a workload found only in the named run requires
 explicit selection or no matching approved cohort. Both channels use the same
 qualification and metric rules.
-The overview returns JSON by default. `format=csv` exports the current official and named cells with exact source/workload/run/artifact identity, approval, units and participating/allocated GPU costs. `gpu_seconds_per_clip` (`gpuSecondsPerClip` in JSON) is measurement wall seconds × participating GPUs over valid clips, the GPU time the cost per clip charges. `duration_s` retains the requested plan duration; `video_seconds_per_s`, next to `clips_per_s`, reports validated decoded output seconds per wall second. Empty CSV cells mean missing evidence. The response is private and no-store.
+The overview returns JSON by default. `format=csv` exports the current official, preview and named cells with exact source/workload/run/artifact identity, approval, units and participating/allocated GPU costs. `gpu_seconds_per_clip` (`gpuSecondsPerClip` in JSON) is measurement wall seconds × participating GPUs over valid clips, the GPU time the cost per clip charges. `duration_s` retains the requested plan duration; `video_seconds_per_s`, next to `clips_per_s`, reports validated decoded output seconds per wall second. Empty CSV cells mean missing evidence. The response is private and no-store.
 
 中文：默认结果必须有匹配的发布批准记录。指定运行的通道只包含该运行，保留实际批准状态；
 清除叠加运行后不会将未批准数据转为正式结果。移除时，工作负载选择仅在已批准选项中仍然有效时保留。默认优先选择有已批准结果的工作负载；
 仅由指定运行提供的工作负载须明确选择，或在没有匹配的已批准结果时作为回退。两条通道共用准入和计算规则。
-overview 默认返回 JSON；`format=csv` 导出当前筛选的正式及指定运行数据点，保留来源与批准状态、单位及参与/已分配 GPU 成本。`gpu_seconds_per_clip`（JSON 中为 `gpuSecondsPerClip`）为测量墙钟秒数 × 参与计算的 GPU 数 ÷ 有效视频数，即每条视频成本所计的 GPU 时间。`duration_s` 保留计划请求时长；紧邻 `clips_per_s` 的 `video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。空单元格表示缺失数据，CSV 响应设置 `Cache-Control: private, no-store`。
+overview 默认返回 JSON；`format=csv` 导出当前筛选的正式、预览及指定运行数据点，保留来源与批准状态、单位及参与/已分配 GPU 成本。`gpu_seconds_per_clip`（JSON 中为 `gpuSecondsPerClip`）为测量墙钟秒数 × 参与计算的 GPU 数 ÷ 有效视频数，即每条视频成本所计的 GPU 时间。`duration_s` 保留计划请求时长；紧邻 `clips_per_s` 的 `video_seconds_per_s` 表示每测量秒生成的有效解码视频秒数。空单元格表示缺失数据，CSV 响应设置 `Cache-Control: private, no-store`。
 
 ### VideoGenX Scaling, Engines, repeatability and detail
 
@@ -1364,14 +1392,23 @@ does, and returns 400 with `format=csv`.
   - `peakMemoryMb` (the peak one engine process reported) beside `cardMemoryGb` (one
     card's memory for that hardware);
   - `powerTrace`: valid GPU power samples in the measurement window as
-    `{ seconds, watts }`, `[]` when power is invalid.
+    `{ seconds, watts, perGpuWatts }` (`perGpuWatts` maps each GPU UUID to its
+    board watts), `[]` when power is invalid;
+  - `powerChips`: one entry per GPU the power document lists, in its order, then
+    any unlisted GPU with per-GPU readings, numbered as the telemetry chart's
+    Chip N: `{ index, uuid, role, energyJ, maxSampleGapS, stats }`, where `stats`
+    is the per-chip table's `{ count, min, max, mean, median, p95, p99, stddev }`
+    power statistics over the measurement window (null for a listed GPU without
+    readings), `[]` when power
+    is invalid or only totals were recorded. Smoothing, the per-chip/mean line
+    choice and chip toggles are presentation-only and change no returned data.
 
   `detail` is null when the artifact does not publish the cell; a failed artifact
   read returns the source status.
   Example: `/api/v1/views/video?view=detail&r_point=<runId>:<id>`, from the `runId`
   and `id` of an overview `cells[].point`.
 
-中文：`view=scaling`、`view=engines`、`view=repeatability` 和 `view=detail` 分别返回 `/vgx` 的扩展性视图、引擎视图、部署详情中的可重复性和部署详情，调用页面所用的同一组函数（`scalingView`、`enginesView`、`repeatability`、`resultsDetailCell` 及详情函数），输入也是页面生成的同一份投影：隐藏的硬件仍留在投影中，由各视图把 `r_hidden` 中的芯片排除在返回结果之外。每个视图都返回 `params`（含 `view`）和 `coverage`，响应为 `private, no-store`，与 overview 一样用工作负载短 key，传入 `format=csv` 返回 400。`view=scaling` 返回 `lines[]`：可见芯片中测过至少两种 GPU 数的每条已绘制曲线（正式结果或 `unofficialrun` 叠加）各一项；「仅最优」不会删减其中的点，指定 `r_configs`（芯片配置历史）时不返回曲线。每条曲线带有系列身份、GPU 数最少的 `baseline` 数据点（同一 GPU 数取较快的并行配置）和 `steps[]`：`ideal` 是 GPU 数之比，`speedup` 是基线中位耗时除以该步的中位耗时，`efficiency` 是基线每条视频的 GPU 秒数除以该步的值（1 表示线性扩展），`relativeCost` 是按参与计算的 GPU 口径和所选 `r_tier` 计算的该步与基线每条视频的成本之比，无法建模时为 null；与 overview 一样，每个数据点都带 `gpuSecondsPerClip`。`view=engines` 返回 `engines[]` 和 `rows[]`，每个芯片、精度和 GPU 数组合一行，只含无损数据点，`unofficialrun` 叠加的数据点单独成行（`overlay: true`），`engines[]` 只列出可见芯片测过的引擎；即使 `r_engine` 限定了图表，也并排列出所有引擎。`cells` 按中位耗时从低到高把引擎映射到数据点；`measured` 列出在任一 GPU 数下有结果的引擎；`speedup` 是下一个引擎的中位耗时除以最低中位耗时；`faster` 在中位耗时相同或只有一个引擎时为 null；`drawn` 是「最优」为该芯片绘制的引擎；`behind` 为 `'slower'`、`'missing'` 或 null；`relativeCost` 是排在第一的引擎与下一个引擎每条视频的成本之比。没有可见芯片在同一 GPU 数下有两个引擎时，两个数组都为空。`view=repeatability` 返回与 overview 选择相同的 `cells`、`overlayCells` 和 `history`（不含隐藏芯片），每个数据点带 `repeatability`：不在已发布 History 中的数据点（如未批准或实时读取的 `unofficialrun` 叠加）为 null，其余为 `{ runs, since, min, max, otherRevisions }`，分别是同一工作负载、硬件、部署和Runtime 版本的运行次数、最早一次运行的执行日期、这些运行每条视频中位耗时的最小值和最大值，以及不计入该范围的其他Runtime 版本运行次数。它会像 `/vgx` 在首屏之后那样读取前五页之后的全部 History 页，因此响应较慢；History 页不完整时返回 502。`view=detail` 必须带 `r_point=runId:pointId`（缺少时返回 400），打开 `/vgx` 部署详情所打开的同一个数据点（`resultsDetailCell`）：可见的部署或芯片配置历史中的运行；芯片被隐藏或 key 未知时返回 `cell: null, detail: null`。它读取该数据点已发布的产物（未存储的 `unofficialrun` 则实时读取），返回 `cell` 和 `detail`：`settings` 列出启动、镜像、runtime、工作负载和测量的每项设置，`value` 的 `state` 为 `recorded`（附 `value`）、`unset`（启动时未传入该参数，使用引擎默认值）或 `unrecorded`；`gpuLayout` `{ cfg, product, gpus }` 表示 TP × CFG × Ulysses × ring 各并行因子之积能否对上 GPU 数；`launchArgv` 是记录的服务启动命令行；`reproduce` 是复现面板展示的内容：`command` 是 GPU 作业记录的服务端环境变量导出和启动命令，较早的产物只有 spec 中的 argv、没有环境变量，两者都未记录时为 null；`commandFile` 是命令所在的产物文件；`configs[]` 是 `spec.json`、`plan.json` 和 `configuration.json` 的 `{ file, text }`；`environment[]` 是引擎镜像、引擎、Runtime 版本、模型与模型版本、GPU、集群、Slurm 资源分配、启动器、客户端环境与构建、InferenceX commit、工作流和工作流运行的 `{ key, value, href }`，产物未记录时 `value` 为 null；`timeSplit` 包含首条视频与稳态中位耗时的对比、客户端 accepted/engine/download 中位耗时、引擎各阶段中位耗时、未归入阶段的秒数和 `startupSeconds`，未记录的字段为 null，不作估算；`peakMemoryMb` 是单个引擎进程上报的峰值显存，`cardMemoryGb` 是该硬件单张卡的显存容量；`powerTrace` 是测量窗口内有效的 GPU 功率样本 `{ seconds, watts }`，功率无效时为 `[]`。产物中没有该数据点时 `detail` 为 null；产物读取失败时返回上游状态码。
+中文：`view=scaling`、`view=engines`、`view=repeatability` 和 `view=detail` 分别返回 `/vgx` 的扩展性视图、引擎视图、部署详情中的可重复性和部署详情，调用页面所用的同一组函数（`scalingView`、`enginesView`、`repeatability`、`resultsDetailCell` 及详情函数），输入也是页面生成的同一份投影：隐藏的硬件仍留在投影中，由各视图把 `r_hidden` 中的芯片排除在返回结果之外。每个视图都返回 `params`（含 `view`）和 `coverage`，响应为 `private, no-store`，与 overview 一样用工作负载短 key，传入 `format=csv` 返回 400。`view=scaling` 返回 `lines[]`：可见芯片中测过至少两种 GPU 数的每条已绘制曲线（正式结果或 `unofficialrun` 叠加）各一项；「仅最优」不会删减其中的点，指定 `r_configs`（芯片配置历史）时不返回曲线。每条曲线带有系列身份、GPU 数最少的 `baseline` 数据点（同一 GPU 数取较快的并行配置）和 `steps[]`：`ideal` 是 GPU 数之比，`speedup` 是基线中位耗时除以该步的中位耗时，`efficiency` 是基线每条视频的 GPU 秒数除以该步的值（1 表示线性扩展），`relativeCost` 是按参与计算的 GPU 口径和所选 `r_tier` 计算的该步与基线每条视频的成本之比，无法建模时为 null；与 overview 一样，每个数据点都带 `gpuSecondsPerClip`。`view=engines` 返回 `engines[]` 和 `rows[]`，每个芯片、精度和 GPU 数组合一行，只含无损数据点，`unofficialrun` 叠加的数据点单独成行（`overlay: true`），`engines[]` 只列出可见芯片测过的引擎；即使 `r_engine` 限定了图表，也并排列出所有引擎。`cells` 按中位耗时从低到高把引擎映射到数据点；`measured` 列出在任一 GPU 数下有结果的引擎；`speedup` 是下一个引擎的中位耗时除以最低中位耗时；`faster` 在中位耗时相同或只有一个引擎时为 null；`drawn` 是「最优」为该芯片绘制的引擎；`behind` 为 `'slower'`、`'missing'` 或 null；`relativeCost` 是排在第一的引擎与下一个引擎每条视频的成本之比。没有可见芯片在同一 GPU 数下有两个引擎时，两个数组都为空。`view=repeatability` 返回与 overview 选择相同的 `cells`、`overlayCells` 和 `history`（不含隐藏芯片），每个数据点带 `repeatability`：不在已发布 History 中的数据点（如未批准或实时读取的 `unofficialrun` 叠加）为 null，其余为 `{ runs, since, min, max, otherRevisions }`，分别是同一工作负载、硬件、部署和Runtime 版本的运行次数、最早一次运行的执行日期、这些运行每条视频中位耗时的最小值和最大值，以及不计入该范围的其他Runtime 版本运行次数。它会像 `/vgx` 在首屏之后那样读取前五页之后的全部 History 页，因此响应较慢；History 页不完整时返回 502。`view=detail` 必须带 `r_point=runId:pointId`（缺少时返回 400），打开 `/vgx` 部署详情所打开的同一个数据点（`resultsDetailCell`）：可见的部署或芯片配置历史中的运行；芯片被隐藏或 key 未知时返回 `cell: null, detail: null`。它读取该数据点已发布的产物（未存储的 `unofficialrun` 则实时读取），返回 `cell` 和 `detail`：`settings` 列出启动、镜像、runtime、工作负载和测量的每项设置，`value` 的 `state` 为 `recorded`（附 `value`）、`unset`（启动时未传入该参数，使用引擎默认值）或 `unrecorded`；`gpuLayout` `{ cfg, product, gpus }` 表示 TP × CFG × Ulysses × ring 各并行因子之积能否对上 GPU 数；`launchArgv` 是记录的服务启动命令行；`reproduce` 是复现面板展示的内容：`command` 是 GPU 作业记录的服务端环境变量导出和启动命令，较早的产物只有 spec 中的 argv、没有环境变量，两者都未记录时为 null；`commandFile` 是命令所在的产物文件；`configs[]` 是 `spec.json`、`plan.json` 和 `configuration.json` 的 `{ file, text }`；`environment[]` 是引擎镜像、引擎、Runtime 版本、模型与模型版本、GPU、集群、Slurm 资源分配、启动器、客户端环境与构建、InferenceX commit、工作流和工作流运行的 `{ key, value, href }`，产物未记录时 `value` 为 null；`timeSplit` 包含首条视频与稳态中位耗时的对比、客户端 accepted/engine/download 中位耗时、引擎各阶段中位耗时、未归入阶段的秒数和 `startupSeconds`，未记录的字段为 null，不作估算；`peakMemoryMb` 是单个引擎进程上报的峰值显存，`cardMemoryGb` 是该硬件单张卡的显存容量；`powerTrace` 是测量窗口内有效的 GPU 功率样本 `{ seconds, watts, perGpuWatts }`（`perGpuWatts` 按 GPU UUID 给出各板卡功率），功率无效时为 `[]`；`powerChips` 按功率文档列出的 GPU 顺序各一项，其后是未列出但有单卡读数的 GPU，编号与遥测图的「芯片 N」一致：`{ index, uuid, role, energyJ, maxSampleGapS, stats }`，`stats` 即单芯片统计表在测量窗口内的功率统计 `{ count, min, max, mean, median, p95, p99, stddev }`（列出但没有读数的 GPU 为 null），功率无效或只记录了总功率时为 `[]`。平滑、单芯片/均值曲线选择和芯片开关只影响展示，不改变返回数据。产物中没有该数据点时 `detail` 为 null；产物读取失败时返回上游状态码。
 
 ### Landing-page Huawei link
 

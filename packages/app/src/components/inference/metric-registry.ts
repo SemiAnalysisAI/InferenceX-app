@@ -353,8 +353,8 @@ export const METRIC_REGISTRY = {
     field: 'measuredJPerActiveToken.y',
     label: 'Measured J per Active Token (J/tok)',
     labelZh: '每未缓存 token 实测能耗（J/tok）',
-    title: 'Measured Joules per Active Token (uncached prompt + output)',
-    titleZh: '每未缓存 token 实测焦耳能耗（未命中缓存的提示词 + 输出）',
+    title: 'Measured Joules per Active Token',
+    titleZh: '每未缓存 token 实测焦耳能耗',
     polarity: 'lower',
   },
   measuredJPerSuccessfulQuery: {

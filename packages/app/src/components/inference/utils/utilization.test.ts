@@ -43,18 +43,18 @@ const IDLE = {
 
 describe('utilization', () => {
   it.each([
-    [75, 1.135, 1.08],
-    [50, 1.406, 1.241],
-    [25, 2.219, 1.723],
+    [75, 1.1385, 1.08],
+    [50, 1.4156, 1.241],
+    [25, 2.2467, 1.723],
   ])('reproduces the GB300 example at %i%%: IT %d, GPU %d', (pct, itMultiplier, gpu) => {
-    expect(utilizationMultiplier(pct, 523.9 / 1289.5)).toBeCloseTo(itMultiplier, 3);
+    expect(utilizationMultiplier(pct, 544.7 / 1310.8)).toBeCloseTo(itMultiplier, 3);
     expect(utilizationMultiplier(pct, 224 / 929.2)).toBeCloseTo(gpu, 3);
   });
 
   it.each([
-    [75, 1.135],
-    [50, 1.406],
-    [25, 2.218],
+    [75, 1.1385],
+    [50, 1.4156],
+    [25, 2.2467],
   ])('scales GB300 energy at %i%% by the idle-state model (IT %d)', (pct, expectedIt) => {
     const point = gb300Point(IDLE);
     const { points, hidden } = applyUtilization([point], 'y_utilityModeledJPerTotalToken', pct);
