@@ -1,0 +1,737 @@
+{
+  "test": "power-throttling",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/full_chip_matmul/results/trn3n_48xlarge_rev2_2026-11-24_full_chip_cores.csv",
+      "sha256": "c7a32e4642e3a8e7c4df6a38baf341966257fbc259e257d06a7a60d3ca59bd07"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/full_chip_matmul/results/trn3n_48xlarge_rev2_2026-11-24_full_chip_probes.csv",
+      "sha256": "20c263968693ea0cc4ec4d4a817e4af20f56a5d5ad02bbe9042503c8c2369c84"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/full_chip_matmul/results/trn3n_48xlarge_rev2_2026-11-24_full_chip_throttle.csv.gz",
+      "sha256": "b0b6040840a196ddec3d3054d048379ec5b32e7cb9148d6a83ed8ca97bdd623f"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/full_chip_matmul/results/trn3n_48xlarge_rev2_2026-11-24_full_chip_mxfp4_cores.csv",
+      "sha256": "4b0df7c23a1f4f78da155c82ef97ba696e654df111f58505f59d17ce5ec0f435"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/full_chip_matmul/results/trn3n_48xlarge_rev2_2026-11-24_full_chip_mxfp4_probes.csv",
+      "sha256": "30de5233da9eccc94c64b36964fd363bf3b77f171eeab9a84511838d3ecd5d8c"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/full_chip_matmul/results/trn3n_48xlarge_rev2_2026-11-24_full_chip_mxfp4_throttle.csv.gz",
+      "sha256": "952558b0a8e2184aea35ad4aa5a8b24136abead1f6ec82ca6f327731decad5e5"
+    }
+  ],
+  "run": {
+    "instance": "trn3n.48xlarge",
+    "silicon": "Trainium3 revision v2",
+    "device": "chip 0 of one node; runtime core 0 (sysfs neuron_core 4) for the one-NeuronCore runs",
+    "logical_neuroncore_config": "LNC=1",
+    "kernels": "NKI matmul with a fixed stationary tile, M = 128, N = 512: bf16 (K = 128), fp8 double_row (K = 256), MXFP8 and MXFP4 (K = 512); 8,192 matmuls per loop iteration, 128 iterations per execution",
+    "runs": "one NeuronCore for 60 s, then eight NeuronCores for 180 s; sysfs sampled every 0.5 s",
+    "profiles": "2400mhz: the node as found (TensorE clock measured at 2.4 GHz) for bf16, fp8 double_row and MXFP8, and 2.4ghz_tpb_1.2ghz_soc set explicitly for MXFP4 in a separate session; 2000mhz: 2.0ghz_tpb_1.2ghz_soc",
+    "software": "Neuron SDK 2.33, NKI 0.7 (trn3-ubench image); AWS performance_profile_tool",
+    "date": "2026-11-24"
+  },
+  "method": "Each NeuronCore runs one NKI kernel that streams matmuls in an on-device loop. A host process reads two sysfs records per core every 0.5 s: the driver's throttle level out of 255 (ham_throttle) and the TensorE counters (pe_cntrs). duty is the share of TensorE clock cycles that stream a matmul column, a ratio of two counter differences; 1 is the TensorE peak of 2 K M FLOPs in every clock cycle on every NeuronCore. level_255 is the throttle level the driver reports, the rate the chip allows; 255 is full rate. Eight NeuronCores: duty and level_255 are means over the eight cores, and the overview value is their mean over the samples from 90 s to the start of the profiler probe at 168 s. One NeuronCore: the running core's samples from 3 s to 48 s. te_clock_ghz is the TensorE clock measured from the same counters. host_tflops is FLOPs over the time inside nrt_execute for the whole window before the probe, summed over the cores. The probes table is one profiled execution of about 2 s on runtime core 0, started 12 s before the end of each run.",
+  "limitations": [
+    "The sysfs throttle record printed 'Source attribution unavailable' in every sample, so the level over a run carries no cause. The cause is known only from the profiler probe of about 2 s on runtime core 0 near the end of each run (tables probes and probe_sources); the source names are the profiler's and are read as activity, power and temperature by name.",
+    "One chip of one node on one day. Upstream repeated the as-found runs on a second node, whose chip was throttled more in every mode; those runs are shorter and are not in this dataset.",
+    "The 100% level is a model: 2 K M FLOPs in every TensorE clock cycle. The units of the pe_cntrs counters are inferred from the measurements, not documented by AWS.",
+    "A running, unthrottled NeuronCore reads level 253 of 255 (99.2%), because the level drops to one half for about 20 us between loop iterations; an idle NeuronCore reads 128 (50.2%).",
+    "The last 12 s of each run are disturbed by the probe: runtime core 0 pauses, the other cores speed up and the probed core's sysfs level stops updating. Overview values use only samples before the probe.",
+    "The first sample of a one-NeuronCore run covers a partial interval, and for about 1.5 s after a start the driver's level still includes idle time.",
+    "Three of the four 2.4 GHz runs are the node as found; its active profile could not be read, and the clock was measured at 2.4 GHz. MXFP4 was measured in a separate session with 2.4ghz_tpb_1.2ghz_soc set.",
+    "Host-timed utilization over the whole window differs slightly from the counter-based values where the throttle was still settling (MXFP8: 68.7% and 84.3% against 68.6% and 84.5%).",
+    "Power and temperature were not measured, results are not checked against a reference, and the host driver and firmware versions were not recorded."
+  ],
+  "charts": [
+    {
+      "id": "overview",
+      "x": {
+        "key": "precision_index",
+        "unit": "",
+        "scale": "linear"
+      },
+      "metrics": [
+        {
+          "key": "duty",
+          "unit": "fraction"
+        },
+        {
+          "key": "level_255",
+          "unit": "of 255"
+        },
+        {
+          "key": "te_clock_ghz",
+          "unit": "GHz"
+        },
+        {
+          "key": "host_tflops",
+          "unit": "TFLOP/s"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "scope",
+          "values": ["one-neuroncore", "eight-neuroncores"]
+        },
+        {
+          "key": "clock",
+          "values": ["2400mhz", "2000mhz"]
+        }
+      ],
+      "references": [
+        {
+          "key": "tensor_engine_peak",
+          "metric": "duty",
+          "value": 1,
+          "source": "TensorE peak: 2 K M FLOPs in every clock cycle on every NeuronCore (modes.py:11-13); a model, not a measurement"
+        },
+        {
+          "key": "full_rate",
+          "metric": "level_255",
+          "value": 255,
+          "source": "sysfs ham_throttle level at full rate (README.md:350-351)"
+        },
+        {
+          "key": "reference_clock",
+          "metric": "te_clock_ghz",
+          "value": 2.4,
+          "source": "the TensorE clock whose peak is 100% in the published figure (plot_mfu.py --ref-clock-ghz 2.4)"
+        }
+      ],
+      "columns": [
+        "precision_index",
+        "precision",
+        "run",
+        "kernel",
+        "profile",
+        "k",
+        "m",
+        "n",
+        "neuroncores",
+        "duty",
+        "level_255",
+        "samples",
+        "window_from_s",
+        "window_to_s",
+        "run_s",
+        "te_clock_ghz",
+        "host_tflops",
+        "one_neuroncore_host_tflops"
+      ],
+      "series": [
+        {
+          "key": "one-neuroncore_2400mhz",
+          "dimensions": {
+            "scope": "one-neuroncore",
+            "clock": "2400mhz"
+          },
+          "rows": [
+            [
+              0,
+              "bf16",
+              "bf16_one-neuroncore_2400mhz",
+              "mm_bf16",
+              "as_found",
+              128,
+              128,
+              512,
+              1,
+              0.9772723555555555,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              2.39999615625,
+              76.8559,
+              76.8559
+            ],
+            [
+              1,
+              "fp8-double-row",
+              "fp8-double-row_one-neuroncore_2400mhz",
+              "mm_fp8dr",
+              "as_found",
+              256,
+              128,
+              512,
+              1,
+              0.9773248111111111,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              2.39999353125,
+              153.72,
+              153.72
+            ],
+            [
+              2,
+              "mxfp8",
+              "mxfp8_one-neuroncore_2400mhz",
+              "mm_mx",
+              "as_found",
+              512,
+              128,
+              512,
+              1,
+              0.9444176333333333,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              2.3999966875,
+              297.084,
+              297.084
+            ],
+            [
+              3,
+              "mxfp4",
+              "mxfp4_one-neuroncore_2400mhz",
+              "mm_mxfp4",
+              "2.4ghz_tpb_1.2ghz_soc",
+              512,
+              128,
+              512,
+              1,
+              0.9768388,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              2.3999911764705883,
+              307.287,
+              307.287
+            ]
+          ]
+        },
+        {
+          "key": "one-neuroncore_2000mhz",
+          "dimensions": {
+            "scope": "one-neuroncore",
+            "clock": "2000mhz"
+          },
+          "rows": [
+            [
+              0,
+              "bf16",
+              "bf16_one-neuroncore_2000mhz",
+              "mm_bf16",
+              "2.0ghz_tpb_1.2ghz_soc",
+              128,
+              128,
+              512,
+              1,
+              0.9774842666666667,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              1.99999859375,
+              64.0603,
+              64.0603
+            ],
+            [
+              1,
+              "fp8-double-row",
+              "fp8-double-row_one-neuroncore_2000mhz",
+              "mm_fp8dr",
+              "2.0ghz_tpb_1.2ghz_soc",
+              256,
+              128,
+              512,
+              1,
+              0.9776758888888889,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              1.9999912916666667,
+              128.146,
+              128.146
+            ],
+            [
+              2,
+              "mxfp8",
+              "mxfp8_one-neuroncore_2000mhz",
+              "mm_mx",
+              "2.0ghz_tpb_1.2ghz_soc",
+              512,
+              128,
+              512,
+              1,
+              0.947401111111111,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              1.9999933854166665,
+              248.353,
+              248.353
+            ],
+            [
+              3,
+              "mxfp4",
+              "mxfp4_one-neuroncore_2000mhz",
+              "mm_mxfp4",
+              "2.0ghz_tpb_1.2ghz_soc",
+              512,
+              128,
+              512,
+              1,
+              0.9768733333333333,
+              253.0,
+              90,
+              3,
+              48,
+              60,
+              1.9999922916666668,
+              256.081,
+              256.081
+            ]
+          ]
+        },
+        {
+          "key": "eight-neuroncores_2400mhz",
+          "dimensions": {
+            "scope": "eight-neuroncores",
+            "clock": "2400mhz"
+          },
+          "rows": [
+            [
+              0,
+              "bf16",
+              "bf16_eight-neuroncores_2400mhz",
+              "mm_bf16",
+              "as_found",
+              128,
+              128,
+              512,
+              8,
+              0.977243,
+              253.0,
+              156,
+              90,
+              168,
+              180,
+              2.399994159722222,
+              613.9689,
+              76.8559
+            ],
+            [
+              1,
+              "fp8-double-row",
+              "fp8-double-row_eight-neuroncores_2400mhz",
+              "mm_fp8dr",
+              "as_found",
+              256,
+              128,
+              512,
+              8,
+              0.9003483830128206,
+              233.10016025641025,
+              156,
+              90,
+              168,
+              180,
+              2.399993465277778,
+              1127.541,
+              153.72
+            ],
+            [
+              2,
+              "mxfp8",
+              "mxfp8_eight-neuroncores_2400mhz",
+              "mm_mx",
+              "as_found",
+              512,
+              128,
+              512,
+              8,
+              0.6863465753205128,
+              188.54567307692307,
+              156,
+              90,
+              168,
+              180,
+              2.399993263888889,
+              1727.754,
+              297.084
+            ],
+            [
+              3,
+              "mxfp4",
+              "mxfp4_eight-neuroncores_2400mhz",
+              "mm_mxfp4",
+              "2.4ghz_tpb_1.2ghz_soc",
+              512,
+              128,
+              512,
+              8,
+              0.8614847067307693,
+              223.12660256410257,
+              156,
+              90,
+              168,
+              180,
+              2.3999926319444445,
+              2159.109,
+              307.287
+            ]
+          ]
+        },
+        {
+          "key": "eight-neuroncores_2000mhz",
+          "dimensions": {
+            "scope": "eight-neuroncores",
+            "clock": "2000mhz"
+          },
+          "rows": [
+            [
+              0,
+              "bf16",
+              "bf16_eight-neuroncores_2000mhz",
+              "mm_bf16",
+              "2.0ghz_tpb_1.2ghz_soc",
+              128,
+              128,
+              512,
+              8,
+              0.9774371674679486,
+              253.0,
+              156,
+              90,
+              168,
+              180,
+              1.9999936006944443,
+              512.4484,
+              64.0603
+            ],
+            [
+              1,
+              "fp8-double-row",
+              "fp8-double-row_eight-neuroncores_2000mhz",
+              "mm_fp8dr",
+              "2.0ghz_tpb_1.2ghz_soc",
+              256,
+              128,
+              512,
+              8,
+              0.9775890729166667,
+              253.0,
+              156,
+              90,
+              168,
+              180,
+              1.9999937256944444,
+              1025.051,
+              128.146
+            ],
+            [
+              2,
+              "mxfp8",
+              "mxfp8_eight-neuroncores_2000mhz",
+              "mm_mx",
+              "2.0ghz_tpb_1.2ghz_soc",
+              512,
+              128,
+              512,
+              8,
+              0.8454549391025642,
+              232.77483974358975,
+              156,
+              90,
+              168,
+              180,
+              1.9999953098885794,
+              1766.924,
+              248.353
+            ],
+            [
+              3,
+              "mxfp4",
+              "mxfp4_eight-neuroncores_2000mhz",
+              "mm_mxfp4",
+              "2.0ghz_tpb_1.2ghz_soc",
+              512,
+              128,
+              512,
+              8,
+              0.9768735761217948,
+              253.0,
+              156,
+              90,
+              168,
+              180,
+              1.9999954722222222,
+              2048.616,
+              256.081
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "probes",
+      "columns": [
+        "run",
+        "runtime_core",
+        "sysfs_core",
+        "start_s",
+        "duration_ms",
+        "level_mean",
+        "level_first_200ms",
+        "level_last_1s",
+        "sources"
+      ],
+      "rows": [
+        [
+          "bf16_one-neuroncore_2400mhz",
+          0,
+          4,
+          48.469,
+          1830.69,
+          0.994976,
+          0.99502,
+          0.99497,
+          "activity_0 8-8/8 99.0% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "bf16_eight-neuroncores_2400mhz",
+          0,
+          4,
+          168.415,
+          1830.74,
+          0.994964,
+          0.995008,
+          0.99496,
+          "activity_0 8-8/8 99.0% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "fp8-double-row_one-neuroncore_2400mhz",
+          0,
+          4,
+          48.4714,
+          1830.61,
+          0.994993,
+          0.995012,
+          0.994991,
+          "activity_0 8-8/8 99.0% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "fp8-double-row_eight-neuroncores_2400mhz",
+          0,
+          4,
+          168.412,
+          1955.88,
+          0.93096,
+          0.995055,
+          0.916963,
+          "power_3 232-249/254 87.1% x902; activity_0 8-8/8 12.0% x133; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "mxfp8_one-neuroncore_2400mhz",
+          0,
+          4,
+          48.4689,
+          1891.92,
+          0.994224,
+          0.994248,
+          0.994229,
+          "activity_0 8-8/8 98.8% x1024; activity_1 4-4/8 1.2% x1024"
+        ],
+        [
+          "mxfp8_eight-neuroncores_2400mhz",
+          0,
+          4,
+          168.535,
+          2583.7,
+          0.743425,
+          0.832034,
+          0.739073,
+          "power_3 184-214/254 99.1% x1039; activity_1 4-4/8 0.9% x1024"
+        ],
+        [
+          "mxfp4_one-neuroncore_2400mhz",
+          0,
+          4,
+          48.4786,
+          1831.52,
+          0.994753,
+          0.99479,
+          0.994745,
+          "activity_0 8-8/8 98.9% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "mxfp4_eight-neuroncores_2400mhz",
+          0,
+          4,
+          168.5,
+          2045.81,
+          0.890176,
+          0.988377,
+          0.876446,
+          "power_3 219-252/254 91.4% x949; activity_0 8-8/8 4.9% x58; temp_0 239-247/254 2.8% x39; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "bf16_one-neuroncore_2000mhz",
+          0,
+          4,
+          48.4667,
+          2196.45,
+          0.995059,
+          0.995069,
+          0.995048,
+          "activity_0 8-8/8 99.0% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "bf16_eight-neuroncores_2000mhz",
+          0,
+          4,
+          168.483,
+          2196.46,
+          0.99506,
+          0.995069,
+          0.99505,
+          "activity_0 8-8/8 99.0% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "fp8-double-row_one-neuroncore_2000mhz",
+          0,
+          4,
+          48.4509,
+          2196,
+          0.995158,
+          0.995166,
+          0.995152,
+          "activity_0 8-8/8 99.0% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "fp8-double-row_eight-neuroncores_2000mhz",
+          0,
+          4,
+          168.449,
+          2196.02,
+          0.995153,
+          0.995176,
+          0.99515,
+          "activity_0 8-8/8 99.0% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "mxfp8_one-neuroncore_2000mhz",
+          0,
+          4,
+          48.573,
+          2266.01,
+          0.994414,
+          0.994413,
+          0.994411,
+          "activity_0 8-8/8 98.9% x1024; activity_1 4-4/8 1.1% x1024"
+        ],
+        [
+          "mxfp8_eight-neuroncores_2000mhz",
+          0,
+          4,
+          168.398,
+          2510.71,
+          0.920359,
+          0.991567,
+          0.912286,
+          "power_3 231-245/254 91.6% x952; activity_0 8-8/8 6.9% x79; activity_1 4-4/8 1.0% x1024; temp_0 251-253/254 0.4% x8"
+        ],
+        [
+          "mxfp4_one-neuroncore_2000mhz",
+          0,
+          4,
+          48.4731,
+          2197.82,
+          0.994753,
+          0.994762,
+          0.994753,
+          "activity_0 8-8/8 98.9% x1024; activity_1 4-4/8 1.0% x1024"
+        ],
+        [
+          "mxfp4_eight-neuroncores_2000mhz",
+          0,
+          4,
+          168.577,
+          2197.82,
+          0.994753,
+          0.994762,
+          0.994753,
+          "activity_0 8-8/8 98.9% x1024; activity_1 4-4/8 1.0% x1024"
+        ]
+      ]
+    },
+    {
+      "id": "probe_sources",
+      "columns": ["run", "source", "k_min", "k_max", "n", "share_pct", "events"],
+      "rows": [
+        ["bf16_one-neuroncore_2400mhz", "activity_0", 8, 8, 8, 99.0, 1024],
+        ["bf16_one-neuroncore_2400mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["bf16_eight-neuroncores_2400mhz", "activity_0", 8, 8, 8, 99.0, 1024],
+        ["bf16_eight-neuroncores_2400mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["fp8-double-row_one-neuroncore_2400mhz", "activity_0", 8, 8, 8, 99.0, 1024],
+        ["fp8-double-row_one-neuroncore_2400mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["fp8-double-row_eight-neuroncores_2400mhz", "power_3", 232, 249, 254, 87.1, 902],
+        ["fp8-double-row_eight-neuroncores_2400mhz", "activity_0", 8, 8, 8, 12.0, 133],
+        ["fp8-double-row_eight-neuroncores_2400mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["mxfp8_one-neuroncore_2400mhz", "activity_0", 8, 8, 8, 98.8, 1024],
+        ["mxfp8_one-neuroncore_2400mhz", "activity_1", 4, 4, 8, 1.2, 1024],
+        ["mxfp8_eight-neuroncores_2400mhz", "power_3", 184, 214, 254, 99.1, 1039],
+        ["mxfp8_eight-neuroncores_2400mhz", "activity_1", 4, 4, 8, 0.9, 1024],
+        ["mxfp4_one-neuroncore_2400mhz", "activity_0", 8, 8, 8, 98.9, 1024],
+        ["mxfp4_one-neuroncore_2400mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["mxfp4_eight-neuroncores_2400mhz", "power_3", 219, 252, 254, 91.4, 949],
+        ["mxfp4_eight-neuroncores_2400mhz", "activity_0", 8, 8, 8, 4.9, 58],
+        ["mxfp4_eight-neuroncores_2400mhz", "temp_0", 239, 247, 254, 2.8, 39],
+        ["mxfp4_eight-neuroncores_2400mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["bf16_one-neuroncore_2000mhz", "activity_0", 8, 8, 8, 99.0, 1024],
+        ["bf16_one-neuroncore_2000mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["bf16_eight-neuroncores_2000mhz", "activity_0", 8, 8, 8, 99.0, 1024],
+        ["bf16_eight-neuroncores_2000mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["fp8-double-row_one-neuroncore_2000mhz", "activity_0", 8, 8, 8, 99.0, 1024],
+        ["fp8-double-row_one-neuroncore_2000mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["fp8-double-row_eight-neuroncores_2000mhz", "activity_0", 8, 8, 8, 99.0, 1024],
+        ["fp8-double-row_eight-neuroncores_2000mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["mxfp8_one-neuroncore_2000mhz", "activity_0", 8, 8, 8, 98.9, 1024],
+        ["mxfp8_one-neuroncore_2000mhz", "activity_1", 4, 4, 8, 1.1, 1024],
+        ["mxfp8_eight-neuroncores_2000mhz", "power_3", 231, 245, 254, 91.6, 952],
+        ["mxfp8_eight-neuroncores_2000mhz", "activity_0", 8, 8, 8, 6.9, 79],
+        ["mxfp8_eight-neuroncores_2000mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["mxfp8_eight-neuroncores_2000mhz", "temp_0", 251, 253, 254, 0.4, 8],
+        ["mxfp4_one-neuroncore_2000mhz", "activity_0", 8, 8, 8, 98.9, 1024],
+        ["mxfp4_one-neuroncore_2000mhz", "activity_1", 4, 4, 8, 1.0, 1024],
+        ["mxfp4_eight-neuroncores_2000mhz", "activity_0", 8, 8, 8, 98.9, 1024],
+        ["mxfp4_eight-neuroncores_2000mhz", "activity_1", 4, 4, 8, 1.0, 1024]
+      ]
+    }
+  ]
+}

@@ -18,6 +18,7 @@ export const TRAINIUM3_TESTS = [
   { slug: 'psum-sbuf-bandwidth', group: 'memory' },
   { slug: 'systolic-array', group: 'tensorEngine' },
   { slug: 'matmul-performance', group: 'tensorEngine' },
+  { slug: 'power-throttling', group: 'tensorEngine' },
   { slug: 'intra-chip-collectives', group: 'communication' },
 ] as const satisfies readonly {
   slug: string;
