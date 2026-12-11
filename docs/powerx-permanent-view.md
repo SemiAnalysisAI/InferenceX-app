@@ -138,7 +138,7 @@ link still opens that view for locked visitors.
   `powerx/powerx-compare-at.ts`). It is presentation-only like
   `i_pbpoint` below, so the views API has no matching parameter. The stack
   legend above the bars is the only one. There is no boundary line chart on this view: the
-  three measured boundaries are compared on Power Draw under Boundary: All.
+  three boundaries are compared on Power Draw under Boundary: All.
 - Chip rows keep a fixed order: official lines in `HW_REGISTRY` order (the chart legend's,
   `orderBreakdownSeriesForDisplay`), unofficial-run lines after them in run order. A row
   never changes place when the slider moves or a chip is pinned; a chip with no point
@@ -215,7 +215,7 @@ link still opens that view for locked visitors.
   `facility` part, never a new formula; `utilityModeledWatts = itModeledWatts × PUE` at every
   point. Metric keys `y_itModeledWatts` / `y_itModeledJPerOutputToken` carry the boundary
   through `i_metric` like the other bases (no new URL parameter; old links are unchanged).
-  `POWER_COUNT_LABELS` names the three measured boundaries GPU only / IT (no PUE) / Facility
+  `POWER_COUNT_LABELS` names the three boundaries GPU only / IT (no PUE) / Facility
   on PowerX (legend rows, pills, table series column, CSV; the scatter's line labels are the
   inference chart's label pills, one per GPU); the registry label is
   "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per Token under Energy Per: All tokens or Output)
@@ -227,14 +227,14 @@ link still opens that view for locked visitors.
   (`PROVISIONED_COMPARE_BASES`: GPU Level Measured solid, All in Provisioned dashed; no IT,
   Facility or GPU-level TDP line, to keep the chart readable); turning it off returns to the
   single GPU-only series. The five-line `all` is reachable from share links only; turning
-  the toggle off there returns to the measured three.
+  the toggle off there returns to the three boundaries.
 - **Pinned point**: changing the view or GPU Role releases the chart's pin
   (`PowerXChartPinSync`).
 - **Breakdown** stacks IT plus the facility (PUE) part by default; the Include facility
   switch in Chart Config's Facility cell (`PowerXFacilitySwitch`, context state, not a URL
   parameter) turns the PUE part off for IT only. `breakdownSeriesAtBoundary` derives the IT
   series from the breakdown so the chip comparison, the drill-down and the tooltips agree;
-  `FACILITY_PUE_NOTE` ("Facility = measured IT power × assumed PUE") is the cell's tooltip
+  `FACILITY_PUE_NOTE` ("Facility = modeled IT power × assumed PUE") is the cell's tooltip
   and stays under the bars. Storage and
   out-of-rack networking are not listed as out of scope because they round to 0 %.
 - **Headroom** (Power Draw shown as % of TDP, no comparison): `ScatterGraph` adds a
@@ -267,11 +267,11 @@ link still opens that view for locked visitors.
   the legend's × 72 per NVL72 Rack switch (which also rescales the y-axis), and
   per-point CSV / JSON links to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
   [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the same stored buckets
-  (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s DCGM samples ·
+  (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s samples ·
   single node · inference only · sub-second swings not captured".
 - **Labels**: `PowerBasisPill` (GPU / IT / Facility) on readouts, table headers, the breakdown
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
-  meaning (GPU board power, measured by DCGM · GPU + modeled server, no PUE · IT × PUE).
+  meaning (Measured GPU power · GPU + modeled server, no PUE · IT × PUE).
 
 ## Article figure → share link
 
@@ -284,7 +284,7 @@ no longer offers power metrics. Append:
 
 | Figure | Content                                       | Parameters                                                                                                                                                                                                   |
 | ------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2      | H200 W/GPU, measured boundaries + rated lines | `&i_metric=y_measuredAvgPower&i_pcompare=boundaries` draws GPU Level Measured and All in Measured; the rated lines are on the timeline (`&i_metric=y_measuredPowerTimeline`, all-in switch `&i_ptutility=1`) |
+| 2      | H200 W/GPU, GPU / IT / Facility + rated lines | `&i_metric=y_measuredAvgPower&i_pcompare=boundaries` draws GPU Level Measured and All in Measured; the rated lines are on the timeline (`&i_metric=y_measuredPowerTimeline`, all-in switch `&i_ptutility=1`) |
 | 3      | H200 J/output token, all four boundaries      | `&i_metric=y_measuredJPerOutputToken&i_pcompare=all` (single boundary: the matching `…JPerOutputToken` key)                                                                                                  |
 | 3b     | H200 J/total token, all four boundaries       | `&i_metric=y_measuredJPerTotalToken&i_pcompare=all` (single boundary: the matching `…JPerTotalToken` key)                                                                                                    |
 | 4 / 5  | B200 vs B300, GB200 vs GB300 at fixed X       | `&i_metric=<measured key>&i_rulers=<x>` (Perf Ruler, T1)                                                                                                                                                     |
@@ -307,7 +307,7 @@ resolves their run/audit provenance automatically.
 metric without changing it. `boundaries` draws GPU Level Measured, All in Measured IT (no PUE)
 and All in Measured; `provisioned` (the PowerX Provisioned Bound toggle) draws GPU Level
 Measured and All in Provisioned only; `all` (share links only) adds both provisioned bounds
-to the measured three. `i_pcompare=breakdown` is the PowerX
+to the three boundaries. `i_pcompare=breakdown` is the PowerX
 Breakdown view (per-chip stacks at one interactivity) and overlays nothing. `utils/power-compare.ts` is the single source: `useChartData` and
 the `?unofficialrun=` processor (`processOverlayChartDataWithClipping`) both call
 `expandPowerCompareSeries`, which appends one clone per sibling to every base point — same
