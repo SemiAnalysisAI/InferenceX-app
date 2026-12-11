@@ -6,6 +6,11 @@ import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
 import { chartedCells, RESULTS_Y_METRICS } from '@/components/video-benchmark/results-chart';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
+import {
+  buildPowerBreakdowns,
+  powerBreakdownAxis,
+  powerBreakdownInteractivity,
+} from '@/components/inference/utils/power-breakdown';
 
 import {
   powerXVideoHref,
@@ -13,8 +18,10 @@ import {
   videoHeadroomRows,
   videoPowerXAvailability,
   videoPowerXCells,
+  videoPowerDeployments,
   videoPowerXData,
   videoPowerXView,
+  VIDEO_X_FIELDS,
 } from './video-powerx';
 
 const eligible = videoPoints([fixture as unknown as VideoHistoryPage]).find(
@@ -72,6 +79,11 @@ describe('videoPowerXCells', () => {
   });
 });
 
+const lateDeployment = (gpus: number, observedAt: string): VideoPoint => ({
+  ...deployment(`h200-${gpus}`, 'h200', 'sglang', 240 / gpus, { gpus }),
+  observedAt,
+});
+
 describe('videoPowerXData', () => {
   const [row] = videoPowerXData(
     videoPowerXCells([deployment('h200', 'h200', 'sglang', 60)], selection).cells,
@@ -101,6 +113,18 @@ describe('videoPowerXData', () => {
     const perHour = RESULTS_Y_METRICS.videosPerGpuHour.value(cells[0], { basis: 'participating' });
     expect(perHour).toBeGreaterThan(0);
     expect(videoPowerXData(cells, 'videosPerGpuHour').points[0].x).toBe(perHour!);
+  });
+
+  it('dates every row of one workflow run by its first day, so one run draws one line', () => {
+    const cells = videoPowerXCells(
+      [lateDeployment(2, '2026-12-02T00:40:00Z'), lateDeployment(4, '2026-12-01T23:10:00Z')],
+      selection,
+    ).cells;
+    expect(cells).toHaveLength(2);
+    expect(videoPowerXData(cells, 'p50').points.map((point) => point.date)).toEqual([
+      '2026-12-01',
+      '2026-12-01',
+    ]);
   });
 
   it('keeps a deployment with invalid power as a row without any measured field', () => {
@@ -243,5 +267,82 @@ describe('powerXVideoHref', () => {
       i_metric: 'y_measuredPowerTimeline',
       i_vpoint: '100:h200:c1',
     });
+  });
+});
+
+const deploymentRows = (...specs: [string, number, boolean?][]) =>
+  videoPowerXData(
+    videoPowerXCells(
+      specs.map(([hw, gpus, valid = true]) =>
+        deployment(`${hw}-${gpus}`, hw, 'sglang', 240 / gpus, { gpus }, { powerValid: valid }),
+      ),
+      selection,
+    ).cells,
+    'p50',
+  ).points;
+
+describe('videoPowerDeployments', () => {
+  it('offers only measured deployments, GPU by GPU, and opens on the most shared GPU count', () => {
+    const { deployments, preferred } = videoPowerDeployments(
+      deploymentRows(['h200', 8], ['h200', 2], ['h100', 4], ['h200', 4], ['h100', 8, false]),
+    );
+    expect(deployments.map((point) => [point.hwKey.split('_')[0], point.tp])).toEqual([
+      ['h200', 2],
+      ['h200', 4],
+      ['h200', 8],
+      ['h100', 4],
+    ]);
+    // 4 GPUs is the one count both GPUs ran; it opens on the first GPU in legend order.
+    expect(preferred).toBe(deployments[1]);
+  });
+
+  it('has nothing to open without a measured deployment', () => {
+    expect(videoPowerDeployments(deploymentRows(['h200', 8, false]))).toEqual({
+      deployments: [],
+      preferred: null,
+    });
+  });
+});
+
+describe('video Breakdown', () => {
+  const points = videoPowerXData(
+    videoPowerXCells(
+      [
+        deployment('h200-4', 'h200', 'sglang', 60, { gpus: 4 }),
+        deployment('h200-8', 'h200', 'sglang', 30, { gpus: 8, avgPowerW: 4800 }),
+      ],
+      selection,
+    ).cells,
+    'p50',
+  ).points;
+
+  it('stacks measured GPU watts alone, keyed by GPU count on the X-Axis Metric', () => {
+    const [series] = buildPowerBreakdowns(
+      points,
+      'en',
+      powerBreakdownInteractivity(VIDEO_X_FIELDS.p50),
+    );
+    expect(
+      series.points.map(({ concurrency, interactivity, totalWattsPerGpu, pue, wattsPerGpu }) => ({
+        concurrency,
+        interactivity,
+        totalWattsPerGpu,
+        pue,
+        other: Object.entries(wattsPerGpu).filter(([key, watts]) => key !== 'gpu' && watts !== 0),
+      })),
+    ).toEqual([
+      { concurrency: 8, interactivity: 30, totalWattsPerGpu: 600, pue: 1, other: [] },
+      { concurrency: 4, interactivity: 60, totalWattsPerGpu: 500, pue: 1, other: [] },
+    ]);
+  });
+
+  it('names points by GPU count in the axis unit, tokens unchanged', () => {
+    const point = { concurrency: 8, interactivity: 30 };
+    expect(powerBreakdownAxis(VIDEO_X_FIELDS.p50).at(point)).toBe('8 GPUs · 30 s');
+    expect(powerBreakdownAxis(VIDEO_X_FIELDS.gpus, 'zh').at(point)).toBe('8 块 GPU');
+    expect(powerBreakdownAxis(VIDEO_X_FIELDS.videosPerGpuHour, 'zh').unit).toBe(' 条/GPU 小时');
+    expect(powerBreakdownAxis('p50_intvty').at({ concurrency: 16, interactivity: 45 })).toBe(
+      'c16 · 45 tok/s/user',
+    );
   });
 });

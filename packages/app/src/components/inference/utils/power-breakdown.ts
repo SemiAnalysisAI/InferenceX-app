@@ -6,11 +6,17 @@ import { getOverlayLineLabel, type OverlayRunIdentity } from '@/lib/benchmarks/i
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { isPositive, modeledFacilityWattsPerGpu } from '@/lib/power/power-basis';
 import {
+  VIDEO_X_FIELDS,
+  videoGpuCountName,
+  type VideoPowerXXMetric,
+} from '@/lib/power/video-powerx';
+import {
   MEASURED_SYSTEM_POWER_CATEGORIES,
   SYSTEM_POWER_CATEGORIES,
   type SystemPowerBreakdown,
   type SystemPowerCategory,
 } from '@/lib/power/system-power-categories';
+import { formatInteractivity } from './interactivity-format';
 import {
   equalServiceSourceKey,
   getEqualServiceSources,
@@ -258,7 +264,8 @@ export function powerBreakdownInteractivity(
   xField?: keyof AggDataEntry | string,
 ): PowerBreakdownInteractivity {
   const field = xField === undefined ? '' : String(xField);
-  if (DERIVED_INTERACTIVITY.test(field)) {
+  // The video scenario reads its own X-Axis Metric, stored on `point.x`.
+  if (DERIVED_INTERACTIVITY.test(field) || videoAxisOf(field) !== null) {
     return { field, fromChart: true, value: (point) => point.x };
   }
   if (/(?:^|_)intvty$/u.test(field)) {
@@ -271,6 +278,35 @@ export function powerBreakdownInteractivity(
   return { field: 'median_intvty', fromChart: false, value: (point) => point.median_intvty };
 }
 
+const videoAxisOf = (field: string): VideoPowerXXMetric | null =>
+  (Object.entries(VIDEO_X_FIELDS).find(([, videoField]) => videoField === field)?.[0] as
+    | VideoPowerXXMetric
+    | undefined) ?? null;
+
+/**
+ * A video deployment measures GPU board power only: its stack is the measured GPU layer alone
+ * (no modeled part, no PUE), keyed by its GPU count, the one deployment per GPU count /vgx draws.
+ */
+function videoBreakdownForPoint(point: InferenceData, x: number): PowerBreakdownPoint | null {
+  const gpuWatts = point.measuredAvgPower?.y;
+  if (!point.video?.powerValid || !isPositive(gpuWatts)) return null;
+  const wattsPerGpu = Object.fromEntries(
+    SYSTEM_POWER_CATEGORIES.map((key) => [key, key === 'gpu' ? gpuWatts : 0]),
+  ) as SystemPowerBreakdown;
+  return {
+    point,
+    concurrency: point.tp,
+    interactivity: x,
+    configKey: '',
+    configLabel: '',
+    wattsPerGpu,
+    totalWattsPerGpu: gpuWatts,
+    pue: 1,
+    cpuBasis: 'measured',
+    chassisBasis: 'full',
+  };
+}
+
 function powerBreakdownForPoint(
   point: InferenceData,
   config?: EqualServiceSource,
@@ -278,6 +314,7 @@ function powerBreakdownForPoint(
 ): PowerBreakdownPoint | null {
   const x = interactivity.value(point);
   if (!isPositive(x)) return null;
+  if (point.video) return videoBreakdownForPoint(point, x);
   const model = point.modeledSystemPower;
   if (model?.status !== 'supported') return null;
   const total = modeledFacilityWattsPerGpu(point);
@@ -352,7 +389,9 @@ export function buildPowerBreakdowns(
           sorted.some((entry) => entry.wattsPerGpu[category] > 0),
         ),
         tdpWattsPerGpu: isPositive(specs.tdp) ? specs.tdp : null,
-        allInProvisionedWattsPerGpu: isPositive(specs.power) ? specs.power * 1000 : null,
+        // Video measures no system part, so it draws no all-in provisioned reference.
+        allInProvisionedWattsPerGpu:
+          isPositive(specs.power) && !first.video ? specs.power * 1000 : null,
       };
     })
     .toSorted((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
@@ -431,10 +470,67 @@ export function orderBreakdownSeriesForDisplay<S extends PowerBreakdownDisplaySe
 }
 
 /**
- * Category labels for x ticks: `c16`, disambiguated as `c16 · 2` when a source
- * has more than one point at one concurrency.
+ * What the Breakdown's x reads in: interactivity (tok/s/user) with points named by
+ * concurrency, or the video X-Axis Metric with deployments named by GPU count.
  */
-export function powerBreakdownPointLabels(points: readonly PowerBreakdownPoint[]): string[] {
+export interface PowerBreakdownAxis {
+  /** The video X-Axis Metric, or null for interactivity. */
+  video: VideoPowerXXMetric | null;
+  /** The unit after a value, with its leading space. */
+  unit: string;
+  format: (x: number) => string;
+  /** A point's short name: `c16`, or `8 GPUs`. */
+  pointName: (concurrency: number) => string;
+  /** A point and where it sits: `c16 · 42 tok/s/user`, `8 GPUs · 109 s`, or `8 GPUs`. */
+  at: (entry: Pick<PowerBreakdownPoint, 'concurrency' | 'interactivity'>) => string;
+}
+
+const VIDEO_AXIS_UNITS = {
+  p50: { en: ' s', zh: ' s' },
+  videosPerGpuHour: { en: ' videos/GPU-h', zh: ' 条/GPU 小时' },
+  gpus: { en: ' GPUs', zh: ' 块 GPU' },
+} as const satisfies Record<VideoPowerXXMetric, Record<'en' | 'zh', string>>;
+
+export function powerBreakdownAxis(
+  xField: keyof AggDataEntry | string | undefined,
+  locale: 'en' | 'zh' = 'en',
+): PowerBreakdownAxis {
+  const video = videoAxisOf(xField === undefined ? '' : String(xField));
+  if (video === null) {
+    return {
+      video,
+      unit: ' tok/s/user',
+      format: formatInteractivity,
+      pointName: (concurrency) => `c${concurrency}`,
+      at: (entry) =>
+        `c${entry.concurrency} · ${formatInteractivity(entry.interactivity)} tok/s/user`,
+    };
+  }
+  const unit = VIDEO_AXIS_UNITS[video][locale];
+  const format = video === 'gpus' ? (x: number) => String(Math.round(x)) : formatInteractivity;
+  const pointName = (gpus: number) => videoGpuCountName(gpus, locale);
+  return {
+    video,
+    unit,
+    format,
+    pointName,
+    at: (entry) =>
+      video === 'gpus'
+        ? pointName(entry.concurrency)
+        : `${pointName(entry.concurrency)} · ${format(entry.interactivity)}${unit}`,
+  };
+}
+
+/**
+ * Category labels for x ticks: `c16`, disambiguated as `c16 · 2` when a source
+ * has more than one point at one concurrency. A video axis names its deployments
+ * by GPU count instead.
+ */
+export function powerBreakdownPointLabels(
+  points: readonly PowerBreakdownPoint[],
+  axis?: Pick<PowerBreakdownAxis, 'pointName'>,
+): string[] {
+  const name = axis?.pointName ?? ((concurrency: number) => `c${concurrency}`);
   const totals = new Map<number, number>();
   for (const entry of points) {
     totals.set(entry.concurrency, (totals.get(entry.concurrency) ?? 0) + 1);
@@ -444,8 +540,8 @@ export function powerBreakdownPointLabels(points: readonly PowerBreakdownPoint[]
     const index = (seen.get(entry.concurrency) ?? 0) + 1;
     seen.set(entry.concurrency, index);
     return (totals.get(entry.concurrency) ?? 0) > 1
-      ? `c${entry.concurrency} · ${index}`
-      : `c${entry.concurrency}`;
+      ? `${name(entry.concurrency)} · ${index}`
+      : name(entry.concurrency);
   });
 }
 

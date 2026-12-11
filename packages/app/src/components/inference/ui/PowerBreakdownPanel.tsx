@@ -13,6 +13,8 @@ import { usePowerLayerHighlight } from './power-layer-highlight';
 import { joinHatchPatterns, LAYER_STROKE_OPACITY, layerStyle } from './power-layer-style';
 import PowerBreakdownReadout, { type PowerBreakdownReadoutSource } from './PowerBreakdownReadout';
 import PowerPartsList from './PowerPartsList';
+import { PowerXVideoGpuSplit } from '../powerx/PowerXVideoDeployment';
+import { VIDEO_POWERX_NOT_MEASURED } from '@/lib/power/video-powerx';
 
 import { Button } from '@/components/ui/button';
 import { ChartButtons } from '@/components/ui/chart-buttons';
@@ -46,7 +48,7 @@ import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { escapeHtml } from '@/lib/shared/utils';
 import type { AggDataEntry, InferenceData } from '../types';
-import { formatInteractivity, interactivityAxisTicks } from '../utils/interactivity-format';
+import { interactivityAxisTicks } from '../utils/interactivity-format';
 import {
   bandAtWatts,
   bandPartsAt,
@@ -65,7 +67,9 @@ import {
   POWER_BAND_OPACITY,
   powerBandsOf,
   powerBreakdownInteractivity,
+  powerBreakdownAxis,
   powerBreakdownPointLabels,
+  type PowerBreakdownAxis,
   stackedBandsAt,
   stackPowerBands,
   type GpuPool,
@@ -107,10 +111,10 @@ const STRINGS = {
     graceModeled: 'Grace sockets are modeled (no validated socket telemetry).',
     clickToCompare: (label: string) => `Click to compare at ${label}`,
     comparedHere: 'Compared here',
-    compareAt: (x: string) => `Compare GPUs at ${x} tok/s/user`,
-    sliderAt: (x: string) => `Compare At ${x} tok/s/user`,
-    sliderAbove: (x: string) => `Compare At ${x} tok/s/user →`,
-    sliderBelow: (x: string) => `← Compare At ${x} tok/s/user`,
+    compareAt: (x: string) => `Compare GPUs at ${x}`,
+    sliderAt: (x: string) => `Compare At ${x}`,
+    sliderAbove: (x: string) => `Compare At ${x} →`,
+    sliderBelow: (x: string) => `← Compare At ${x}`,
     note: (revision: string) =>
       `Power model revision ${revision}. Every part is the deployment's share divided by its allocated GPUs, so the stack equals the chart's All in Measured W/GPU. TDP and All in Provisioned are rated references, not measurements.`,
     empty:
@@ -161,10 +165,10 @@ const STRINGS = {
     graceModeled: 'Grace 插槽功耗为建模值（无有效插槽遥测）。',
     clickToCompare: (label: string) => `点击以在 ${label} 处对比`,
     comparedHere: '当前对比点',
-    compareAt: (x: string) => `在 ${x} tok/s/user 处对比各 GPU`,
-    sliderAt: (x: string) => `对比点 ${x} tok/s/user`,
-    sliderAbove: (x: string) => `对比点 ${x} tok/s/user →`,
-    sliderBelow: (x: string) => `← 对比点 ${x} tok/s/user`,
+    compareAt: (x: string) => `在 ${x} 处对比各 GPU`,
+    sliderAt: (x: string) => `对比点 ${x}`,
+    sliderAbove: (x: string) => `对比点 ${x} →`,
+    sliderBelow: (x: string) => `← 对比点 ${x}`,
     note: (revision: string) =>
       `功耗模型版本 ${revision}。各部分均为部署分摊值除以已分配 GPU 数，因此堆叠总和等于图表中的 All in Measured W/GPU。TDP 和 All in Provisioned 为额定参考值，并非实测。`,
     empty: '当前视图中没有同时具备有效 GPU 遥测和受支持系统功耗模型的数据点',
@@ -325,6 +329,7 @@ function tooltipHtml(
   totalLabel: string = t.total,
   highlight: PowerLayerHighlight | null = null,
   pools: readonly GpuPool[] = [],
+  locale: 'en' | 'zh' = 'en',
 ) {
   const { entry } = column;
   const poolSegments = pools.length > 0 ? gpuPoolSegments(entry) : null;
@@ -367,16 +372,21 @@ function tooltipHtml(
     .join('');
   // The model revision and the rated-reference caveat live here rather than
   // under the chart, so the panel reads as data first.
-  const notes = [
-    entry.chassisBasis === 'extrapolated' ? t.extrapolated : null,
-    // Flag a missing Grace reading only: most x86 hosts have no CPU telemetry.
-    entry.cpuBasis === 'modeled' &&
-    entry.point.modeledSystemPower?.status === 'supported' &&
-    entry.point.modeledSystemPower.unit === 'nvl72-tray'
-      ? t.graceModeled
-      : null,
-    t.note(SYSTEM_POWER_MODEL_REVISION.slice(0, 7)),
-  ]
+  // A video deployment measures the GPU boards only: no model revision applies to it.
+  const notes = (
+    entry.point.video
+      ? [VIDEO_POWERX_NOT_MEASURED[locale]]
+      : [
+          entry.chassisBasis === 'extrapolated' ? t.extrapolated : null,
+          // Flag a missing Grace reading only: most x86 hosts have no CPU telemetry.
+          entry.cpuBasis === 'modeled' &&
+          entry.point.modeledSystemPower?.status === 'supported' &&
+          entry.point.modeledSystemPower.unit === 'nvl72-tray'
+            ? t.graceModeled
+            : null,
+          t.note(SYSTEM_POWER_MODEL_REVISION.slice(0, 7)),
+        ]
+  )
     .filter(Boolean)
     .map(
       (note) =>
@@ -536,10 +546,13 @@ function BreakdownChart({
   plotHeight = PLOT_HEIGHT,
   pools,
   unofficial,
+  axis,
 }: {
   sectionId: string;
   /** An overlay (unofficial) run's series: stamped with the unofficial watermark. */
   unofficial: boolean;
+  /** What the x reads in: interactivity, or the video X-Axis Metric. */
+  axis: PowerBreakdownAxis;
   series: PowerBreakdownSeries;
   color: string;
   view: PowerBreakdownView;
@@ -575,7 +588,8 @@ function BreakdownChart({
    */
   pools: readonly GpuPool[];
 }) {
-  const labels = powerBreakdownPointLabels(series.points);
+  const locale = useLocale();
+  const labels = powerBreakdownPointLabels(series.points, axis);
   const splitByRole = pools.length > 0;
   const poolsAt = (entry: PowerBreakdownPoint): GpuPoolSegment[] | null =>
     splitByRole ? gpuPoolSegments(entry) : null;
@@ -1426,7 +1440,7 @@ function BreakdownChart({
     // range, so the label then says where the slider is and points the way, its end (or
     // start) on the line; inside the range it centres on the line.
     const offRange = sliderGuideRange(guideAt, interactivities);
-    const guideValue = guideAt === null ? '' : formatInteractivity(guideAt);
+    const guideValue = guideAt === null ? '' : `${axis.format(guideAt)}${axis.unit}`;
     const guideText =
       offRange === 'above'
         ? t.sliderAbove(guideValue)
@@ -1510,11 +1524,17 @@ function BreakdownChart({
         // Each slot is labelled with its point's interactivity, thinned to fit the plot,
         // at the precision that keeps every shown label distinct.
         tickFormat: (d: d3.AxisDomain) =>
-          tickLabels.get(Number(d)) ?? formatInteractivity(interactivities[Number(d)] ?? 0),
+          tickLabels.get(Number(d)) ?? axis.format(interactivities[Number(d)] ?? 0),
         tickValues: (scale) => {
           const [start, end] = (scale as d3.ScaleLinear<number, number>).range();
           const ticks = interactivityAxisTicks(interactivities, end - start);
-          tickLabels = new Map(ticks.map((tick) => [tick.index, tick.label]));
+          // A video axis prints its own values: whole GPUs, not one decimal.
+          tickLabels = new Map(
+            ticks.map((tick) => [
+              tick.index,
+              axis.video ? axis.format(interactivities[tick.index]) : tick.label,
+            ]),
+          );
           return ticks.map((tick) => tick.index);
         },
       }}
@@ -1537,6 +1557,7 @@ function BreakdownChart({
                   totalLabel,
                   liveHighlight.current,
                   pools,
+                  locale,
                 ),
               attachToLayer: 4,
               onHoverStart: (selection) => selection.attr('fill-opacity', 0.05),
@@ -1622,6 +1643,7 @@ export default function PowerBreakdownPanel({
   const analyticsContext = useInferenceAnalyticsContext();
   const t = STRINGS[locale];
   const interactivity = useMemo(() => powerBreakdownInteractivity(xField), [xField]);
+  const axis = useMemo(() => powerBreakdownAxis(xField, locale), [xField, locale]);
   const interactivityLabel = interactivity.fromChart && xLabel ? xLabel : t.xAxis;
   // PowerX drops the facility part while Include facility is off; elsewhere it always counts.
   const includeFacility = usePowerXIncludeFacility();
@@ -1866,6 +1888,7 @@ export default function PowerBreakdownPanel({
                 <PowerBreakdownReadout
                   series={series}
                   entry={readoutEntry}
+                  at={axis.at(readoutEntry)}
                   color={color}
                   includeFacility={includeFacility}
                   source={readoutSource}
@@ -1885,7 +1908,7 @@ export default function PowerBreakdownPanel({
                 view={view}
                 xLabel={interactivityLabel}
                 t={t}
-                totalLabel={includeFacility ? t.total : t.totalIt}
+                totalLabel={axis.video ? t.bands.gpu : includeFacility ? t.total : t.totalIt}
                 markedIndex={markedIndex >= 0 ? markedIndex : null}
                 onColumnClick={
                   onPinComparedPoint ? (entry) => onPinComparedPoint(series, entry) : undefined
@@ -1899,6 +1922,7 @@ export default function PowerBreakdownPanel({
                 scrub={touchScrub ? { index: scrubIndex, onScrub } : undefined}
                 plotHeight={touchScrub && phone ? PHONE_PLOT_HEIGHT : PLOT_HEIGHT}
                 pools={pools}
+                axis={axis}
               />
               {touchScrub && readoutEntry && setCompareTarget && (
                 <Button
@@ -1910,20 +1934,25 @@ export default function PowerBreakdownPanel({
                   // Touch-only, so it keeps a 44px target from md up too.
                   className="no-export mt-2 w-full md:h-11"
                 >
-                  {t.compareAt(formatInteractivity(readoutEntry.interactivity))}
+                  {t.compareAt(`${axis.format(readoutEntry.interactivity)}${axis.unit}`)}
                 </Button>
               )}
             </div>
-            {listEntry && (
-              <PowerPartsList
-                series={series}
-                entry={listEntry}
-                color={color}
-                highlight={layers.highlight}
-                onHover={layers.hover}
-                onTogglePin={layers.togglePin}
-                pools={pools}
-              />
+            {listEntry && axis.video ? (
+              <PowerXVideoGpuSplit key={listEntry.point.video?.key} point={listEntry.point} />
+            ) : (
+              listEntry && (
+                <PowerPartsList
+                  series={series}
+                  entry={listEntry}
+                  color={color}
+                  highlight={layers.highlight}
+                  onHover={layers.hover}
+                  onTogglePin={layers.togglePin}
+                  pools={pools}
+                  at={axis.at(listEntry)}
+                />
+              )
             )}
           </div>
           <div className="max-h-0 overflow-hidden">

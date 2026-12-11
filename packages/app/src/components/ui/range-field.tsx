@@ -16,6 +16,7 @@ export function RangeField({
   input,
   compact = false,
   className,
+  step = 1,
 }: {
   label: string;
   min: number;
@@ -27,6 +28,7 @@ export function RangeField({
   input: Omit<ComponentProps<typeof Input>, 'type'> & { 'data-testid'?: string };
   compact?: boolean;
   className?: string;
+  step?: number;
 }) {
   return (
     <div className={cn('flex items-start gap-3 sm:gap-4', className)}>
@@ -35,7 +37,7 @@ export function RangeField({
           type="range"
           min={min}
           max={max}
-          step={1}
+          step={step}
           value={value}
           aria-label={label}
           data-testid={sliderTestId}
