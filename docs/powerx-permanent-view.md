@@ -100,6 +100,31 @@ stored value.
   picker omits it, a selection carried over from PowerX shows a note instead of a chart, and
   `/api/v1/views/historical` returns 400 for `metric=measuredJPerActiveToken`.
 
+## Median and P90 per query
+
+Energy Per: Query keeps the mean Wh per successful query and adds a Statistic control, Mean |
+Median | P90 (`selectPowerXQueryStatistic` in `powerx-views.ts`), at the GPU, IT and Facility
+boundaries.
+
+- The producer splits a point's window GPU energy across its completed requests by each one's
+  active tokens (uncached prompt plus output) and stores the median, P90, request count and
+  split source (`active_token_weight_source`). The mean of the split is the stored J per query,
+  so the mean needs no split and is unchanged.
+- The split is Measured when it used each request's cached tokens (`per_request`) and Assumed
+  when it gave every request the point's cached share (`uniform_share`) or ignored the cache
+  (`total_tokens`). `queryEnergy` in `lib/power/query-energy.ts` keeps a split only with a
+  positive median, a P90 at or above it, a whole request count and a known source.
+- GPU median and P90 are labelled Inference; IT and Facility scale them by the same modeled
+  over measured power ratio as the mean and are Modelled with an Assumed PUE.
+- A point with the mean but no split is left out of Median and P90, and the note under the
+  control counts the points left out on the chart and precisions shown.
+- The hover card names the split and its request count when Median or P90 is plotted; the
+  pinned card lists them on every point that has a split. The table and the chart CSV add the
+  split and the request count beside a median or P90. The views API returns `queryWeightSource`
+  and `metrics.queryRequestCount` on median and P90 points only, and `queryEnergyOmitted`.
+- Historical Trends does not offer the median or P90, for the same reason as J per active
+  token, and `/api/v1/views/historical` returns 400 for them.
+
 ## Missing values
 
 A point without a value for the selected boundary is omitted from that series only (the
@@ -144,10 +169,12 @@ link still opens that view for locked visitors.
   and Power Draw, then the view's own controls: Boundary, Energy Per and the Provisioned Bound
   toggle where rated lines exist on Energy per Token (the view opens on Energy Per: All tokens,
   J per input + output token, because aggregated serving shares GPUs between prefill and decode
-  and cannot split their energy by phase; only All tokens and Output carry the IT, Facility and
-  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`; Active tokens, GPU measured only and
-  enabled on the AgentX scenario only, divide by uncached prompt plus output tokens, see
-  [J per active token](#j-per-active-token)); Boundary, Show As and Statistic on
+  and cannot split their energy by phase; All tokens, Output and Query carry the IT and Facility
+  boundaries and only All tokens and Output the rated ones, `ENERGY_METRICS` in `powerx-views.ts`;
+  Active tokens, GPU measured only and enabled on the AgentX scenario only, divide by uncached
+  prompt plus output tokens, see [J per active token](#j-per-active-token); Query adds a
+  Statistic control, Mean | Median | P90, see [Median and P90 per query](#median-and-p90-per-query));
+  Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
   Concurrency, Highlight and Time Axis controls stay in the chart card), then the GPU Role on every view under an **Advanced**
   disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a
@@ -260,7 +287,7 @@ link still opens that view for locked visitors.
   `POWER_COUNT_LABELS` names the three boundaries GPU only / IT (no PUE) / Facility
   on PowerX (legend rows, pills, table series column, CSV; the scatter's line labels are the
   inference chart's label pills, one per GPU); the registry label is
-  "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per Token under Energy Per: All tokens or Output)
+  "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per Token under Energy Per: All tokens, Output or Query)
   sets `i_pcompare=boundaries`, which draws all three per chip on the one scatter
   (`COUNT_COMPARE_BASES`: GPU only solid, IT dashed, Facility dash-dot) with the Boundary
   legend section; the X-Axis Metric and Show As controls apply as on any Power Draw chart.

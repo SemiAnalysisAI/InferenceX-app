@@ -77,7 +77,7 @@ export const VIEW_METRICS: Record<Exclude<PowerXView, 'time'>, BoundaryMetrics> 
   breakdown: { gpu: 'y_measuredAvgPower', it: 'y_measuredAvgPower', system: 'y_measuredAvgPower' },
 };
 
-/** True when the unit has IT and facility boundaries (and the all-in provisioned bound). */
+/** True when the unit has IT and facility boundaries; only token units also have the provisioned bound. */
 export function energyPerHasBoundaries(per: EnergyPer): boolean {
   return 'it' in ENERGY_METRICS[per];
 }
