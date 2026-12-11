@@ -492,7 +492,6 @@ const videoHistory = () => videoPoints([fixture as unknown as VideoHistoryPage])
 describe('GlobalFilterProvider video models', () => {
   const H3 = 'MiniMaxAI/MiniMax-H3' as Model;
 
-  // PowerX's page loads the video transforms on demand; have them loaded before mounting.
   beforeAll(() => loadVideoPowerX());
 
   it('offers VideoGenX models only while PowerX offers them, under the video scenario', () => {
@@ -510,7 +509,6 @@ describe('GlobalFilterProvider video models', () => {
     expect(mocks.videoHistoryEnabled).toHaveBeenLastCalledWith(true);
     expect(availabilitySnapshot?.availableModels).toContain(H3);
 
-    // Leaving the page withdraws them.
     mocks.powerXPage = false;
     act(() => rerenderProvider?.());
     expect(availabilitySnapshot?.availableModels).not.toContain(H3);

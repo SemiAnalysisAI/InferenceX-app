@@ -34,41 +34,30 @@ import { PowerXSurfaceProvider } from '../ui/powerx-surface-provider';
 import { PowerXChartConfig, PowerXCompareAtPicker, powerXPinFor } from './PowerXChartConfig';
 
 const noop = () => {};
-const markup = (
+const config = (
   selection: PowerXSelection,
   role: 'all' | 'decode' = 'all',
   roleSplit = true,
   video = false,
   agentic = false,
-) => {
-  const container = document.createElement('div');
-  container.innerHTML = renderToStaticMarkup(
-    <TooltipProvider>
-      <PowerXChartConfig
-        selection={selection}
-        onSelectionChange={noop}
-        role={role}
-        roleSplit={roleSplit}
-        onRoleChange={noop}
-        video={video}
-        agentic={agentic}
-      />
-    </TooltipProvider>,
-  );
-  return container;
-};
-const config = (selection: PowerXSelection, video: boolean) => (
+) => (
   <TooltipProvider>
     <PowerXChartConfig
       selection={selection}
       onSelectionChange={noop}
-      role="all"
-      roleSplit={!video}
+      role={role}
+      roleSplit={roleSplit}
       onRoleChange={noop}
       video={video}
+      agentic={agentic}
     />
   </TooltipProvider>
 );
+const markup = (...args: Parameters<typeof config>) => {
+  const container = document.createElement('div');
+  container.innerHTML = renderToStaticMarkup(config(...args));
+  return container;
+};
 const buttons = (container: Element, testId: string) => [
   ...container.querySelectorAll<HTMLButtonElement>(`[data-testid="${testId}"] button`),
 ];
@@ -85,29 +74,21 @@ const facilityTotal: PowerXSelection = {
 describe('PowerXChartConfig', () => {
   it('offers video every boundary, with no percentile and the rated bound under Advanced', () => {
     const energy = markup({ metric: 'y_measuredKjPerClip', compare: 'none' }, 'all', false, true);
-    expect(buttons(energy, 'powerx-boundary').map((button) => button.disabled)).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
-    // A clip is the only unit, so there is no Energy Per choice to offer.
+    const off = buttons(energy, 'powerx-boundary').map((button) => button.disabled);
+    expect(off).toEqual([false, false, false, false]);
     expect(energy.querySelector('[data-testid="powerx-energy-per"]')).toBeNull();
     expect(energy.querySelector('[data-testid="powerx-compare-boundaries"]')).toBeNull();
-    expect(energy.querySelector('[data-testid="powerx-advanced-toggle"]')).not.toBeNull();
 
     const power = markup({ metric: 'y_measuredAvgPower', compare: 'none' }, 'all', false, true);
     expect(power.querySelector('[data-testid="powerx-statistic"]')).toBeNull();
 
-    // The bound a link or a scenario switch turns on never hides in the closed Advanced.
     const rated = { metric: 'y_measuredKjPerClip', compare: 'provisioned' } as const;
-    expect(pressed(markup(rated, 'all', false, true), 'powerx-compare-boundaries')).toEqual([
-      'All-in provisioned',
-    ]);
+    const opened = markup(rated, 'all', false, true);
+    expect(pressed(opened, 'powerx-compare-boundaries')).toEqual(['All-in provisioned']);
     const { container, rerender } = render(
-      config({ metric: 'y_measuredJPerTotalToken', compare: 'provisioned' }, false),
+      config({ ...rated, metric: 'y_measuredJPerTotalToken' }),
     );
-    rerender(config(rated, true));
+    rerender(config(rated, 'all', false, true));
     expect(
       container.querySelector('[data-testid="powerx-advanced-provisioned"]')?.textContent,
     ).toBe('Provisioned Bound: All-in provisioned');

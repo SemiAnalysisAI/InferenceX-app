@@ -205,18 +205,12 @@ describe('powerXChangedCount', () => {
 describe('resolvePowerXScenarioKind', () => {
   it('opens every metric on a scenario kind that draws it, at the same basis', () => {
     const wrong: string[] = [];
+    const compares = ['none', 'boundaries', 'provisioned', 'all', 'roles', 'breakdown'] as const;
     for (const metric of Object.keys(METRIC_REGISTRY).map((key) => `y_${key}`)) {
       const from = getMeasuredMetricConfig(metric);
       if (!from) continue;
       const clip = from.family === 'energy' && from.denominator === 'clip';
-      for (const compare of [
-        'none',
-        'boundaries',
-        'provisioned',
-        'all',
-        'roles',
-        'breakdown',
-      ] as const) {
+      for (const compare of compares) {
         const next = resolvePowerXScenarioKind({ metric, compare }, clip ? 'agentic' : 'video');
         const to = getMeasuredMetricConfig(next.metric)!;
         // Video rows carry each basis per clip and its average watts, but no GPU role or

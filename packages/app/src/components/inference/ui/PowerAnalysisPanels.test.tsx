@@ -1,5 +1,6 @@
 // @test-environment jsdom
 
+import { setTimeout as wait } from 'node:timers/promises';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
@@ -486,9 +487,7 @@ describe('PowerAnalysisPanels for the video scenario', () => {
     expect(row.textContent).toContain('8 GPUs');
     setCompareAt(4);
     expect(row.textContent).toContain('4 GPUs');
-    const categories = [
-      ...container.querySelectorAll<HTMLElement>('[data-testid="power-part-row"]'),
-    ].map((part) => part.dataset.category);
+    const categories = partRows().map((part) => part.dataset.category);
     expect(categories).toContain('cpu');
     expect(categories).toContain('facility');
     const toggle = container.querySelector<HTMLButtonElement>(
@@ -502,13 +501,7 @@ describe('PowerAnalysisPanels for the video scenario', () => {
     const split = () =>
       document.querySelector(`[id="${toggle.getAttribute('aria-controls')}"] [role="status"]`);
     // The per-GPU split is loaded on demand; wait for its chunk.
-    for (let i = 0; i < 50 && !split(); i++)
-      await act(
-        () =>
-          new Promise<void>((resolve) => {
-            setTimeout(resolve, 10);
-          }),
-      );
+    for (let i = 0; i < 50 && !split(); i++) await act(() => wait(10));
     expect(split()).not.toBeNull();
   });
 });
