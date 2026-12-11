@@ -221,7 +221,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '40770692163ebe3624181c9c7ce84dc7c8cc5cc8e079e99c27a7f00f96aa6305',
+    sourceSha256: '64e604282fdb469e4086e7612837b9b603ef318d026fa36df646f62c2faf77cb',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1609,7 +1609,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: '28360bfcac95b5fce7846c3e36cc92d8966007697a4f196cdf4ae496991b8a8a',
+    sourceSha256: '025b152a5063bd69672af28755fb5311c041afb00d52fc266d208cbb424ef0f5',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',
@@ -1673,10 +1673,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-evidence.ts',
-    sourceSha256: '0ec6a84ffa73f1041bf830ac94c5229317de77cea9883b17d66725252f118bd6',
+    sourceSha256: '98ec0ddf46241a55a998eb72a4efba3aded693bd020c05992a9c04371d5847f3',
     reviewArea: {
       en: 'Sealed video completion, client timing and valid power metadata; absent measurements remain null.',
       zh: '封印视频的完成数、客户端计时及有效功率元数据；缺失测量保留 null。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/power-telemetry.ts',
+    sourceSha256: 'eee1cb5589a55f6fbf971fd1f00db84095dea04b81a8199e625ceb9d3ae8ed48',
+    reviewArea: {
+      en: 'Per-GPU video power telemetry and per-chip statistics over the measurement window; invalid power and total-only traces return none.',
+      zh: '测量窗口内的视频单 GPU 功率遥测与单芯片统计；功率无效或只记录总功率时不返回数据。',
     },
   },
   {

@@ -302,7 +302,7 @@ export default function VideoResultsClips({
   const [inspectSlot, setInspectSlot] = useState<HTMLElement | null>(null);
   const touch = useIsCoarsePointer();
   const viewHelp = touch ? s.viewHelpTouch : s.viewHelp;
-  // Key by key, so the open chart point (`r_sheet`) does not render the clips again.
+  // Key by key, so a chart display switch does not render the clips again.
   const stage = {
     prompt: useStageValue('prompt'),
     view: useStageValue('view'),

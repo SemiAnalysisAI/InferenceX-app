@@ -24,23 +24,25 @@ export interface StageState {
   vs: string | null;
   /** The two sides have exchanged places on the stage. */
   swap: boolean;
-  /** `resultsPointKey` of the chart point whose sheet a touch screen has open; null with none. */
-  sheet: string | null;
   /** The chart's Log Scale and High Contrast switches, kept as the inference page keeps `i_log` and `i_hc`. */
   log: boolean;
   hc: boolean;
+  /** Line Labels and Framework Line Label, on by default and kept as `i_linelabel` and `i_frameworklabel`. */
+  lineLabels: boolean;
+  frameworkLabel: boolean;
 }
 
-/** The stage's own URL keys and the chart's two display switches. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
+/** The stage's own URL keys and the chart's display switches. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
 const STAGE_PARAMS: readonly string[] = [
   'r_prompt',
   'r_view',
   'r_clip',
   'r_vs',
   'r_swap',
-  'r_sheet',
   'r_log',
   'r_hc',
+  'r_linelabel',
+  'r_frameworklabel',
 ];
 export const isStageParam = (key: string) => STAGE_PARAMS.includes(key);
 
@@ -53,9 +55,10 @@ export function parseStage(search: string): StageState {
     clip: params.get('r_clip') || null,
     vs: params.get('r_vs') || null,
     swap: params.get('r_swap') === '1',
-    sheet: params.get('r_sheet') || null,
     log: params.get('r_log') === '1',
     hc: params.get('r_hc') === '1',
+    lineLabels: params.get('r_linelabel') !== '0',
+    frameworkLabel: params.get('r_frameworklabel') !== '0',
   };
 }
 
@@ -72,12 +75,14 @@ export function stageSearch(state: StageState, search: string): URLSearchParams 
   else params.delete('r_vs');
   if (state.swap) params.set('r_swap', '1');
   else params.delete('r_swap');
-  if (state.sheet) params.set('r_sheet', state.sheet);
-  else params.delete('r_sheet');
   if (state.log) params.set('r_log', '1');
   else params.delete('r_log');
   if (state.hc) params.set('r_hc', '1');
   else params.delete('r_hc');
+  if (state.lineLabels) params.delete('r_linelabel');
+  else params.set('r_linelabel', '0');
+  if (state.frameworkLabel) params.delete('r_frameworklabel');
+  else params.set('r_frameworklabel', '0');
   return params;
 }
 
