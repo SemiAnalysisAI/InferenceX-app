@@ -14,6 +14,7 @@ import { videoReproduce } from '@/components/video-benchmark/reproduce';
 import { videoPowerChips } from '@/components/video-benchmark/power-telemetry';
 import { pointCell, withQuality } from '@/components/video-benchmark/stored';
 import { timeSplit } from '@/components/video-benchmark/time-split';
+import { videoPowerXView } from '@/lib/power/video-powerx';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { GET } from './route';
@@ -389,6 +390,35 @@ describe('VideoGenX view API', () => {
     const response = await GET(request());
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'Source data unavailable' });
+  });
+
+  it('returns the PowerX video rows from the same transform, one engine per GPU', async () => {
+    const sglang = engine('sglang', 100, 3600);
+    sglang.results = { ...sglang.results, powerValid: true, peakPowerW: 2400 };
+    const history = page([sglang, engine('vllm-omni', 120, 3600)], null);
+    source.mockImplementation(() => Response.json(history));
+    const query = `view=powerx&r_model=${encodeURIComponent(observation.model)}&r_x=videosPerGpuHour`;
+    const response = await GET(request(query));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const body = await response.json();
+    const expected = videoPowerXView(videoPoints([history]), {
+      model: observation.model,
+      workload: null,
+      precisions: [],
+      x: 'videosPerGpuHour',
+    });
+    expect(body).toMatchObject(structuredClone(expected));
+    expect(body.rows.map((row: { engine: string }) => row.engine)).toEqual(['sglang']);
+    expect(body.rows[0]).toMatchObject({ kjPerClip: 400, wattsPerGpu: 500 });
+    expect(body.headroom[0]).toMatchObject({ peakWatts: 600, tdpWatts: 700 });
+    expect(body.params).toMatchObject({ view: 'powerx', r_x: 'videosPerGpuHour' });
+    for (const rejected of ['view=powerx', `view=powerx&r_model=x&unofficialrun=123`]) {
+      source.mockClear();
+      const refused = await GET(request(rejected));
+      expect(refused.status).toBe(400);
+      expect(source).not.toHaveBeenCalled();
+    }
   });
 
   it('answers 502 when the History read is incomplete', async () => {

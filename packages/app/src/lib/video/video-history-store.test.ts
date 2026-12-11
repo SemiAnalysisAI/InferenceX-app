@@ -330,7 +330,9 @@ describe('history projection version', () => {
       // Re-pinned after powerTrace samples gained their Unix time and per-GPU watts for the
       // telemetry view; entries keep only the sample count, so they are unchanged.
       // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
-      sources: 'e90cb85c88f6b5bfe596479c5a7328c0684fba4822f4f6936549d4f5353b8482',
+      // Re-pinned again when the video model and results modules gained PowerX labels and workload
+      // menu copy; entries read neither, so they are unchanged.
+      sources: 'f61a477ea9309a6ac2c4fd80056145414eb51c8c626cee9b349f3684e4954380',
     });
   });
 });

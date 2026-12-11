@@ -3,6 +3,7 @@
 import { ChevronLeft } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { Distribution } from '@/components/inference/agentic-point/distribution';
 import { GpuTelemetryPanels } from '@/components/gpu-power/GpuTelemetryPanels';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { powerXVideoHref } from '@/lib/power/video-powerx';
 import { layoutLabel } from './deployment';
 import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
@@ -74,6 +76,7 @@ const STRINGS = {
     traceLoading: 'Loading power trace…',
     traceFailed: 'Power trace could not be loaded',
     traceWindow: 'Measurement window',
+    powerX: 'Compare GPU power across chips in PowerX',
     traceNote:
       'Measurement window only: first measurement submit to last downloaded clip. Server start-up and warmup are excluded.',
     traceStatsScope:
@@ -187,6 +190,7 @@ const STRINGS = {
     traceLoading: '正在加载功率时间序列…',
     traceFailed: '无法加载功率时间序列',
     traceWindow: '测量窗口',
+    powerX: '在 PowerX 中对比各芯片的 GPU 功耗',
     traceNote: '仅含测量窗口：从首个测量请求提交到最后一条视频下载完成，不含服务启动与 warmup。',
     traceStatsScope: '测量窗口内的统计，不含服务启动与 warmup；不随图表所选时间窗口变化。',
     energy: '能耗',
@@ -865,6 +869,16 @@ export default function VideoDeploymentDetail({
                     windowLabel={s.traceWindow}
                     statsScope={s.traceStatsScope}
                   />
+                  <Link
+                    href={powerXVideoHref(cell, state.workload, locale)}
+                    className="self-start text-xs text-primary underline-offset-4 hover:underline"
+                    data-testid="results-power-trace-powerx"
+                    onClick={() =>
+                      track('video_results_power_powerx_opened', { gpu: point.hardwareKey ?? '' })
+                    }
+                  >
+                    {s.powerX} →
+                  </Link>
                 </div>
               ) : traced && (read.status === 'loading' || stale) ? (
                 <Skeleton className="h-150 w-full" role="status" aria-label={s.traceLoading} />

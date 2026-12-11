@@ -23,8 +23,8 @@ export type MeasuredMetricConfig =
       family: 'energy';
       basis: PowerBasis;
       scope: MeasuredScope;
-      denominator: 'input' | 'output' | 'total' | 'query';
-      unit: 'joules' | 'wattHours';
+      denominator: 'input' | 'output' | 'total' | 'query' | 'clip';
+      unit: 'joules' | 'wattHours' | 'kilojoules';
     };
 
 export type MeasuredMetricConfigChange = Partial<{
@@ -33,8 +33,8 @@ export type MeasuredMetricConfigChange = Partial<{
   scope: MeasuredScope;
   statistic: 'average' | 'p75' | 'p90';
   display: MeasuredPowerDisplay;
-  denominator: 'input' | 'output' | 'total' | 'query';
-  unit: 'joules' | 'wattHours';
+  denominator: 'input' | 'output' | 'total' | 'query' | 'clip';
+  unit: 'joules' | 'wattHours' | 'kilojoules';
 }>;
 
 export const MEASURED_METRIC_DEFAULTS = {
@@ -107,6 +107,10 @@ const MEASURED_METRIC_CONFIGS: readonly (readonly [MetricConfigKey, MeasuredMetr
     'y_measuredWhPerSuccessfulQuery',
     { family: 'energy', ...measured, scope: 'all', denominator: 'query', unit: 'wattHours' },
   ],
+  [
+    'y_measuredKjPerClip',
+    { family: 'energy', ...measured, scope: 'all', denominator: 'clip', unit: 'kilojoules' },
+  ],
   ...POWER_BASES.filter((basis) => basis !== 'gpu-measured').flatMap((basis) =>
     POWER_QUANTITIES.flatMap((quantity): (readonly [MetricConfigKey, MeasuredMetricConfig])[] => {
       const field = POWER_BASIS_FIELDS[basis][quantity];
@@ -177,7 +181,12 @@ export function changeMeasuredMetricConfig(
   ) {
     scope = 'all';
   }
-  const unit = denominator === 'query' ? (change.unit ?? config.unit) : 'joules';
+  const unit =
+    denominator === 'query'
+      ? (change.unit ?? config.unit)
+      : denominator === 'clip'
+        ? 'kilojoules'
+        : 'joules';
   return (
     MEASURED_METRIC_CONFIGS.find(
       ([, candidate]) =>

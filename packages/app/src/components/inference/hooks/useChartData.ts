@@ -54,6 +54,7 @@ import {
   type FixedSequenceStatistic,
 } from '@/components/inference/utils/resolveXAxisField';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
+import { useVideoHistoryPoints } from '@/hooks/api/use-video-history';
 import type { BenchmarkRow } from '@/lib/api/api';
 import {
   benchmarkCurveDate,
@@ -81,6 +82,15 @@ import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catal
 import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
+import {
+  VIDEO_X_FIELDS,
+  videoPowerXCells,
+  videoPowerXData,
+  videoXAxisLabel,
+  videoXAxisName,
+  videoXBetter,
+  type VideoPowerXXMetric,
+} from '@/lib/power/video-powerx';
 import { isPreferredVrLine, preferVrDefaultRun, VR_DEFAULT_RUN } from '../default-run-preference';
 
 export {
@@ -209,15 +219,20 @@ export function useChartData(
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
   drafter: DrafterVariant | null = null,
   memoryBasis: MemoryBasis = DEFAULT_MEMORY_BASIS,
+  /** The video scenario's x axis and /vgx workload; null for token scenarios. */
+  video: { x: VideoPowerXXMetric; workload: string | null } | null = null,
 ) {
+  // The video scenario charts VideoGenX History, so no benchmarks query runs for it.
+  const videoQuery = useVideoHistoryPoints(enabled && video !== null);
+  const tokenEnabled = enabled && !video;
   const queryDate = chartBenchmarkQueryDate(selectedRunDate, latestAvailableDate, asOfRunId);
   const queries = chartBenchmarkQueries({
     model: selectedModel,
     queryDate,
     asOfRunId,
     runId: selectedRunId,
-    enabled,
-    prefetchLatestRows,
+    enabled: tokenEnabled,
+    prefetchLatestRows: prefetchLatestRows && !video,
     scope: benchmarkQueryScope,
     initialRows: initialBenchmarkRows,
   });
@@ -251,7 +266,7 @@ export function useChartData(
     !selectedDateRange.endDate &&
     Boolean(baseRows?.some(isPreferredVrLine));
   const { data: preferredRows, isLoading: preferredLoading } = useQuery(
-    benchmarkQueryOptions(selectedModel, VR_DEFAULT_RUN.date, enabled && preferVr, true),
+    benchmarkQueryOptions(selectedModel, VR_DEFAULT_RUN.date, tokenEnabled && preferVr, true),
   );
 
   const allRows = useMemo(() => {
@@ -278,8 +293,8 @@ export function useChartData(
     queries: comparisonDates.map((entry) => {
       const parsed = parseComparisonEntry(entry);
       return parsed.runId
-        ? benchmarkQueryOptions(selectedModel, '', enabled, false, parsed.runId, true)
-        : benchmarkQueryOptions(selectedModel, entry, enabled, true);
+        ? benchmarkQueryOptions(selectedModel, '', tokenEnabled, false, parsed.runId, true)
+        : benchmarkQueryOptions(selectedModel, entry, tokenEnabled, true);
     }),
   });
 
@@ -287,13 +302,32 @@ export function useChartData(
 
   // Points carry modeled system power, so the chart waits for the lazily loaded model too.
   const modelSystemPower = useSystemPowerModeler();
-  const loading =
-    queryLoading ||
-    !allRows ||
-    !modelSystemPower ||
-    (comparisonDates.length > 0 && comparisonLoading);
-  const refreshing = !loading && (basePlaceholder || baseFetching);
-  const error = queryError ? queryError.message : null;
+  const loading = video
+    ? !videoQuery.data && !videoQuery.error
+    : queryLoading ||
+      !allRows ||
+      !modelSystemPower ||
+      (comparisonDates.length > 0 && comparisonLoading);
+  const refreshing = video
+    ? !loading && videoQuery.isFetching
+    : !loading && (basePlaceholder || baseFetching);
+  const error = video
+    ? (videoQuery.error?.message ?? null)
+    : queryError
+      ? queryError.message
+      : null;
+
+  const videoCells = useMemo(
+    () =>
+      video && videoQuery.data
+        ? videoPowerXCells(videoQuery.data, {
+            model: selectedModel,
+            workload: video.workload,
+            precisions: selectedPrecisions,
+          })
+        : null,
+    [video?.workload, videoQuery.data, selectedModel, selectedPrecisions],
+  );
 
   const comparisonDataKey = comparisonQueries.map((q) => q.dataUpdatedAt).join(',');
 
@@ -348,6 +382,11 @@ export function useChartData(
   ]);
 
   const { chartData, hardwareConfig: rawHardwareConfig } = useMemo(() => {
+    if (video) {
+      const { points, hardwareConfig } = videoPowerXData(videoCells?.cells ?? [], video.x);
+      // Both chart definitions read the same rows; the video scenario always draws `e2e`.
+      return { chartData: chartDefinitions.map(() => points), hardwareConfig };
+    }
     if (rows.length === 0 || !modelSystemPower)
       return {
         chartData: [] as InferenceData[][],
@@ -361,7 +400,16 @@ export function useChartData(
       chipBasis,
       modelSystemPower,
     );
-  }, [rows, selectedPercentile, tcoBasis, tokenBasis, chipBasis, modelSystemPower]);
+  }, [
+    video?.x,
+    videoCells,
+    rows,
+    selectedPercentile,
+    tcoBasis,
+    tokenBasis,
+    chipBasis,
+    modelSystemPower,
+  ]);
 
   const prevHardwareConfigRef = useRef<{ key: string; config: HardwareConfig }>({
     key: '',
@@ -397,6 +445,7 @@ export function useChartData(
     () =>
       (chartDefinitions as ChartDefinition[]).map((chartDef) => {
         const metricKey = selectedYAxisMetric.replace('y_', '') as YAxisMetricKey;
+        if (video) return videoChartDefinition(chartDef, video.x, metricKey, selectedYAxisMetric);
 
         const isAgentic = selectedScenario === Scenario.AgenticTraces;
         const effectiveXMetric =
@@ -590,6 +639,7 @@ export function useChartData(
       tokenRevenuePriceSource,
       tokenBasis,
       chipBasis,
+      video?.x,
     ],
   );
 
@@ -704,5 +754,37 @@ export function useChartData(
     error,
     hardwareConfig,
     availableQuickFilters,
+    videoWorkloads: videoCells?.workloads ?? [],
+    videoWorkload: videoCells?.workload ?? null,
+  };
+}
+
+/** A chart definition plotting the video scenario's x axis, with no token-chart clip limits. */
+export function videoChartDefinition(
+  chartDef: ChartDefinition,
+  x: VideoPowerXXMetric,
+  metricKey: YAxisMetricKey,
+  configKey: string,
+) {
+  const xAxisField = VIDEO_X_FIELDS[x] as keyof AggDataEntry;
+  const rooflineKey = `${configKey}_roofline`;
+  const direction = chartDef[rooflineKey] as RooflineDirection | undefined;
+  // Token e2e rooflines assume a lower-is-better x; videos per GPU-hour is higher-is-better.
+  const flip = videoXBetter(x) === 'higher' && direction && direction in FLIP_MAP;
+  return {
+    chartDefinition: {
+      ...chartDef,
+      ...(flip ? { [rooflineKey]: flipRooflineDirection(direction) } : {}),
+      heading: `vs. ${videoXAxisName(x, 'en')}`,
+      headingZh: `vs. ${videoXAxisName(x, 'zh')}`,
+      x_scale_field: xAxisField,
+      x_label: videoXAxisLabel(x, 'en'),
+      x_labelZh: videoXAxisLabel(x, 'zh'),
+      y_label: String(chartDef[`${configKey}_label`] ?? ''),
+      y_cost_limit: undefined,
+      y_latency_limit: undefined,
+    },
+    metricKey,
+    xAxisField,
   };
 }
