@@ -26,7 +26,7 @@ import {
   b300Rows,
   singleTurnRows,
 } from '../support/overlay-fixtures';
-import { captureCsvDownloads, exportFirstChart, readCapturedCsv } from '../support/csv-download';
+import { captureCsvDownloads, readCapturedCsv } from '../support/csv-download';
 import { pointsIn } from '../support/scatter-points';
 
 function openYAxisHelp(metric: string) {
@@ -753,7 +753,8 @@ describe('PowerX utilization', () => {
       );
       expectNoPageOverflow();
       // The CSV states the assumed utilization and the points it leaves without a value.
-      exportFirstChart();
+      cy.get('[data-testid="export-button"]').first().click();
+      cy.get('[data-testid="export-csv-button"]').should('be.visible').click();
       readCapturedCsv().should(
         'contain',
         locale === 'en'
