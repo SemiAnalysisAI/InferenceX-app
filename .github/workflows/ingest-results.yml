@@ -59,7 +59,7 @@ on:
         required: false
     outputs:
       ingest-report:
-        description: Ingest report counts, detail and unmapped names as compact JSON; empty when no report was written
+        description: Ingest report counts, detail and unmapped names as compact JSON; empty when no report was written or it is 32 KB or larger
         value: ${{ jobs.ingest.outputs.ingest-report }}
   workflow_dispatch:
     inputs:
@@ -402,7 +402,12 @@ jobs:
           INGEST_REPORT: ${{ github.workspace }}/ingest-report.json
         run: |
           if [ -f "$INGEST_REPORT" ]; then
-            echo "json=$(jq -c '{counts, detail, unmapped}' "$INGEST_REPORT")" >> "$GITHUB_OUTPUT"
+            json=$(jq -c '{counts, detail, unmapped}' "$INGEST_REPORT") || json=""
+            # repository_dispatch refuses a client_payload of 64 KB or more, so
+            # an oversized report is left out and the callback sends the status.
+            if [ -n "$json" ] && [ "$(printf '%s' "$json" | wc -c)" -lt 32768 ]; then
+              echo "json=$json" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       # Skipped once an earlier step has failed; the failure message below
