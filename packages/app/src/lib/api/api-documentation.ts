@@ -282,13 +282,21 @@ const benchmarkMetricsSchema: ApiSchema = {
   type: 'object',
   additionalProperties: numberSchema,
   description:
-    'Scalar metric map. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
-  properties: Object.fromEntries(
-    POWER_METRIC_KEYS.map((key): [string, ApiSchema] => [
-      key,
-      { type: 'number', description: powerMetricDescriptions[key] },
-    ]),
-  ),
+    'Scalar metric map. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. Keys evolve independently; measured power / energy / GPU-telemetry keys and the cache-hit-rate source are typed below.',
+  properties: {
+    ...Object.fromEntries(
+      POWER_METRIC_KEYS.map((key): [string, ApiSchema] => [
+        key,
+        { type: 'number', description: powerMetricDescriptions[key] },
+      ]),
+    ),
+    server_cache_hit_rate_source: {
+      type: 'string',
+      enum: ['producer', 'trace_counters'],
+      description:
+        'Agentic rows: where server_gpu_cache_hit_rate and server_cpu_cache_hit_rate come from. producer = the benchmark result’s own rates, kept because each is in 0-1 and they sum to at most 1. trace_counters = rates ingest derived from the trace’s prompt-token counters, because the result’s rates were missing or invalid, or because the run is ATOM prefill/decode, whose result sums both roles. Absent on rows ingested before this key existed and on rows whose trace yields no rate.',
+    },
+  },
 };
 const powerAuditSchema: ApiSchema = {
   type: 'object',

@@ -563,6 +563,61 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
     const after = await storedTrace(43);
     expect(after.trace_replay_id).toBe(row.trace_replay_id);
   }, 30_000);
+
+  const derived = { gpu: 0.5, cpu: 0.25 };
+  const derivedStored = {
+    server_gpu_cache_hit_rate: 0.5,
+    server_cpu_cache_hit_rate: 0.25,
+    server_cache_hit_rate_source: 'trace_counters',
+  };
+  let nextRowId = 51;
+  it.each<[string, Record<string, unknown>, PreparedTraceReplay['cacheHitRates'], unknown]>([
+    [
+      'keeps a valid producer GPU rate',
+      { server_gpu_cache_hit_rate: 0.9565 },
+      derived,
+      { server_gpu_cache_hit_rate: 0.9565, server_cache_hit_rate_source: 'producer' },
+    ],
+    [
+      'keeps a valid producer GPU and CPU pair',
+      { server_gpu_cache_hit_rate: 0.74518, server_cpu_cache_hit_rate: 0.22044 },
+      derived,
+      {
+        server_gpu_cache_hit_rate: 0.74518,
+        server_cpu_cache_hit_rate: 0.22044,
+        server_cache_hit_rate_source: 'producer',
+      },
+    ],
+    ['derives a missing rate', {}, derived, derivedStored],
+    [
+      'derives a pair summing above 1',
+      { server_gpu_cache_hit_rate: 0.9, server_cpu_cache_hit_rate: 0.2 },
+      derived,
+      derivedStored,
+    ],
+    ['derives a rate above 1', { server_gpu_cache_hit_rate: 1.2 }, derived, derivedStored],
+    ['derives a non-numeric rate', { server_gpu_cache_hit_rate: 'n/a' }, derived, derivedStored],
+    // The producer sums ATOM P/D prefill and decode counters; decode counts received KV as cached.
+    [
+      'derives over a valid ATOM P/D producer rate',
+      { server_gpu_cache_hit_rate: 0.825 },
+      { ...derived, replacesProducer: true },
+      derivedStored,
+    ],
+  ])('%s at ingest', async (_name, producerMetrics, cacheHitRates, stored) => {
+    const id = nextRowId++;
+    await pg`
+      insert into benchmark_results (id, workflow_run_id, config_id, benchmark_type, date, conc, metrics)
+      values (${id}, 1, 1, 'agentic_traces', '2026-10-01', ${id}, ${producerMetrics}::jsonb)
+    `;
+    await persistPreparedTraceReplay(pg, [id], {
+      ...preparedFixture(),
+      fullResponseMetrics: {},
+      cacheHitRates,
+    });
+    const [row] = await pg`select metrics from benchmark_results where id = ${id}`;
+    expect(row!.metrics).toEqual(stored);
+  });
 });
 
 const trtllmMetric = (prefill: number, decode: number) => ({

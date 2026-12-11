@@ -505,10 +505,14 @@ When a disaggregated run's endpoints carry no role at all, the totals still
 count every endpoint, so ingest keeps the run's reported hit rate and records a
 warning instead of writing the doubled-denominator rate.
 
-The same scoped token totals produce chart data and the ingested
-`server_gpu_cache_hit_rate`. `db:backfill-chart-series` refreshes stored chart
-series and linked row rates atomically; failure leaves the previous chart version
-retryable. Merging changes to this parser triggers the existing
+The same scoped token totals produce chart data and the counter-derived row
+rates. Ingest keeps the result's own `server_gpu_cache_hit_rate` and
+`server_cpu_cache_hit_rate` when each is in 0-1 and they sum to at most 1, and
+writes the counter-derived rates only when the result's are missing or invalid,
+or on an ATOM P/D run, whose result sums both roles. `server_cache_hit_rate_source`
+records `producer` or `trace_counters`. `db:backfill-chart-series` refreshes stored
+chart series and linked row rates atomically, keeping rates labelled `producer`;
+failure leaves the previous chart version retryable. Merging changes to this parser triggers the existing
 `recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
 
 ### ATOM Server Metrics

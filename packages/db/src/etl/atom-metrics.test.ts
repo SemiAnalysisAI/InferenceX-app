@@ -11,6 +11,7 @@ import {
 } from './compute-chart-series';
 import { AGGREGATE_SERVER_METRIC_KEYS, computeAggregateStats } from './compute-aggregate-stats';
 import { collectMetricPhases } from './gzip-json-stream';
+import { prepareTraceReplay } from './trace-replay-ingest';
 import { extractServerMetricSamples } from '../queries/agentic-aggregates';
 
 function metric(field: 'avg' | 'rate', values: number[], start = 0): RawMetric {
@@ -171,6 +172,17 @@ describe('ATOM server metrics', () => {
     ]);
     expect(result.promptTokensBySource['compute (miss)']?.map((p) => p.value)).toEqual([10, 10]);
     expect(result.decodeTps.map((p) => p.value)).toEqual([51, 51]);
+  });
+
+  it('marks P/D rates to replace the producer, whose sum over both endpoints is 330 / 400', async () => {
+    const json = Buffer.from(JSON.stringify({ metrics: atomPdMetrics() }));
+    const pd = await prepareTraceReplay(null, null, json, {
+      framework: 'mooncake-atom',
+      disagg: true,
+    });
+    expect(pd.cacheHitRates).toEqual({ gpu: 0.75, cpu: 0.15, replacesProducer: true });
+    const aggregated = await prepareTraceReplay(null, null, json, { framework: 'atom' });
+    expect(aggregated.cacheHitRates?.replacesProducer).toBeUndefined();
   });
 
   it('keeps every endpoint when no ATOM prefill marker is exported', async () => {
