@@ -570,6 +570,13 @@ describe('mapBenchmarkRow', () => {
         { power_valid: 1, active_token_joules_per_query_p90: 1 },
         undefined,
       ],
+      ['no request count', { power_valid: 1, active_token_request_count: undefined }, undefined],
+      ['a zero request count', { power_valid: 1, active_token_request_count: 0 }, undefined],
+      [
+        'a fractional request count',
+        { power_valid: 1, active_token_request_count: 1.5 },
+        undefined,
+      ],
     ])(
       'keeps the per-query weight source outside metrics only beside both percentiles: %s',
       (_case, patch, expected) => {

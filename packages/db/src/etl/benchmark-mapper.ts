@@ -295,7 +295,8 @@ export function mapBenchmarkRow(
   const powerAudit = extractPowerAudit(row.power_audit);
   const p50 = metrics.active_token_joules_per_query_p50;
   const p90 = metrics.active_token_joules_per_query_p90;
-  // Same test the app applies before it draws a percentile, so the label never outlives them.
+  const requestCount = metrics.active_token_request_count;
+  // The app's `queryEnergy` test, so the label is never stored without a split the app draws.
   const activeTokenWeightSource =
     isActiveTokenWeightSource(row.active_token_weight_source) &&
     p50 !== undefined &&
@@ -303,7 +304,10 @@ export function mapBenchmarkRow(
     Number.isFinite(p50) &&
     p50 > 0 &&
     Number.isFinite(p90) &&
-    p90 >= p50
+    p90 >= p50 &&
+    requestCount !== undefined &&
+    Number.isSafeInteger(requestCount) &&
+    requestCount > 0
       ? row.active_token_weight_source
       : undefined;
 
