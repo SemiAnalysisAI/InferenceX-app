@@ -7,6 +7,7 @@ import { POWER_THROTTLING_FULL_RESULT } from './power-throttling/timelines';
 import { TRANSCENDENTAL_FUNCTIONS_RESULT } from './transcendental-functions/result';
 import { INTRA_LNC_COMMUNICATION_RESULT } from './intra-lnc-communication/result';
 import { COLLECTIVES_RESULT } from './collectives/result';
+import { TOPOLOGY_RESULT } from './topology/result';
 import type { Trainium3TestSlug } from './tests';
 
 /**
@@ -22,4 +23,5 @@ export const TRAINIUM3_RESULTS: Record<Trainium3TestSlug, Trainium3Result> = {
   'transcendental-functions': TRANSCENDENTAL_FUNCTIONS_RESULT,
   'intra-lnc-communication': INTRA_LNC_COMMUNICATION_RESULT,
   collectives: COLLECTIVES_RESULT,
+  topology: TOPOLOGY_RESULT,
 };

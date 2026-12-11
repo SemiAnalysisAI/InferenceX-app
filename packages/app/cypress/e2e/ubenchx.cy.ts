@@ -8,6 +8,7 @@ import { powerThrottlingTests } from '../support/ubenchx-trainium3/power-throttl
 import { transcendentalFunctionsTests } from '../support/ubenchx-trainium3/transcendental-functions';
 import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-lnc-communication';
 import { collectivesTests } from '../support/ubenchx-trainium3/collectives';
+import { topologyTests } from '../support/ubenchx-trainium3/topology';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -137,6 +138,11 @@ describe('uBenchX hub and test routes', () => {
         '/ubx/trainium3/collectives',
         'trainium3-collectives',
         'Sizes follow the nccl-tests grid from 8 B to 4 GiB',
+      ],
+      [
+        '/ubx/trainium3/topology',
+        'trainium3-topology',
+        'the other pairs were reached with an LD_PRELOAD shim',
       ],
     ] as const;
     for (const [path, testId, text] of cases) {
@@ -650,4 +656,5 @@ describe('Trainium3 microbenchmark set', () => {
   transcendentalFunctionsTests();
   intraLncCommunicationTests();
   collectivesTests();
+  topologyTests();
 });
