@@ -6,9 +6,10 @@ The switcher is driven by `UBENCHX_SETS` in `UbenchxHub.tsx`, one entry per set 
 
 ## Views
 
-| Test            | Page                           | Notes                                                 |
-| --------------- | ------------------------------ | ----------------------------------------------------- |
-| `hbm-bandwidth` | `/ubx/trainium3/hbm-bandwidth` | [HBM bandwidth](./ubenchx-trainium3/hbm-bandwidth.md) |
+| Test                     | Page                                    | Notes                                                                   |
+| ------------------------ | --------------------------------------- | ----------------------------------------------------------------------- |
+| `hbm-bandwidth`          | `/ubx/trainium3/hbm-bandwidth`          | [HBM bandwidth](./ubenchx-trainium3/hbm-bandwidth.md)                   |
+| `intra-chip-collectives` | `/ubx/trainium3/intra-chip-collectives` | [Intra-chip collectives](./ubenchx-trainium3/intra-chip-collectives.md) |
 
 The two Trainium3 series on the cross-vendor `/ubx/mem-bw` chart (HBM-to-HBM copy) are documented in [Trainium3 copy bandwidth](./ubenchx-trainium3-bandwidth.md).
 
