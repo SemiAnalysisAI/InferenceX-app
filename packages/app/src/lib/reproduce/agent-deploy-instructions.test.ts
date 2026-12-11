@@ -206,6 +206,18 @@ describe('buildAgentDeployInstructions', () => {
     );
   });
 
+  it('counts a service step on its own node, and flags addresses it cannot place', () => {
+    const service =
+      '# decode worker 0 (on <node-0>)\nx\n\n# frontend 0 (on <node-1>)\npython3 -m dynamo.frontend';
+    expect(build({ kind: 'recorded', file: 's.log', script: service })).toContain(
+      'The launch also needs one node besides the GPU workers (<node-1>)',
+    );
+    const address = '# decode worker 0 (on <node-0>)\nenv \\\n  HEAD_NODE_IP=<node-ip-0> \\\n  x';
+    expect(build({ kind: 'recorded', file: 's.log', script: address })).toContain(
+      'do not say which node they belong to',
+    );
+  });
+
   it('omits a legacy disaggregated split that repeats the whole deployment per role', () => {
     const output = build(null, {
       ...point,

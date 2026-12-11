@@ -190,10 +190,13 @@ export function buildAgentDeployInstructions({
   /** Later steps name the recipe briefly once step 1 has located it. */
   const thatRecipe = sha ? 'that recipe' : 'the workflow run above';
   const launchSteps = payload?.logs?.launch?.steps ?? [];
-  // Endpoint hosts that are no worker's node (etcd, NATS, a frontend) need nodes of their own.
+  // Nodes no GPU worker runs on (etcd, NATS, a frontend) need machines of their own. Only worker
+  // headings name GPU nodes; a service step's heading names a node it needs beside them.
   const workerNodes = new Set(
     [
-      ...script.matchAll(/^# .*\((?:on |one process across \d+ nodes: )(?<nodes>[^)]*)\)$/gmu),
+      ...script.matchAll(
+        /^# \S+ worker \d+ \((?:on |one process across \d+ nodes: )(?<nodes>[^)]*)\)$/gmu,
+      ),
     ].flatMap((match) => match.groups?.nodes.split(', ') ?? []),
   );
   const otherNodes = [...new Set(script.match(/<node-\d+>/gu))].filter(
@@ -238,7 +241,7 @@ export function buildAgentDeployInstructions({
         : engineArgs
           ? `Only the engine's startup arguments were recorded, not the launch command or its environment variables: build the launch from them, and take environment variables from ${recipe}. ${RECIPE_CLUSTER_PARTS}`
           : `No launch was recorded for this point: take the launch command, environment, GPU counts, and parallelism from ${recipe}. ${RECIPE_CLUSTER_PARTS}`,
-    `Compare the target hardware with the run: GPU SKU and count, ${multinode ? 'nodes, ' : ''}${offload ? 'host RAM and local SSD for KV offloading, ' : ''}driver, and tooling (${multinode ? 'Slurm with pyxis, or another multi-node launcher' : 'Docker'}${AMD_HARDWARE.test(config.hardware ?? '') ? ', with ROCm and its GPU device flags' : ''}).${extraNodes > 0 ? ` The launch also needs ${extraNodes === 1 ? 'one node' : `${extraNodes} nodes`} besides the GPU workers (${extraNodeNames}) for etcd, NATS, or the frontend.` : ''} If the GPU SKU or count differs, ask before deploying.`,
+    `Compare the target hardware with the run: GPU SKU and count, ${multinode ? 'nodes, ' : ''}${offload ? 'host RAM and local SSD for KV offloading, ' : ''}driver, and tooling (${multinode ? 'Slurm with pyxis, or another multi-node launcher' : 'Docker'}${AMD_HARDWARE.test(config.hardware ?? '') ? ', with ROCm and its GPU device flags' : ''}).${extraNodes > 0 ? ` The launch also needs ${extraNodes === 1 ? 'one node' : `${extraNodes} nodes`} besides the GPU workers (${extraNodeNames}) for etcd, NATS, or the frontend.` : ''}${extraNodes === 0 && workerNodes.size > 0 && /<node-ip-\d+>/u.test(script) ? ' The recorded addresses (`<node-ip-N>`) do not say which node they belong to: check in the recipe whether etcd, NATS, or the frontend ran on a GPU worker or on a node of its own.' : ''} If the GPU SKU or count differs, ask before deploying.`,
     `${config.image ? `Deploy with the container image \`${config.image}\` and ${recorded || engineArgs ? 'the recorded serving flags' : `the serving flags from ${thatRecipe}`}.` : `Deploy with the container image and serving flags from ${thatRecipe}.`}${recorded ? " Adapt only the original cluster's hostnames, IPs, ports, paths, GPU indices, and scheduler wrapper." : ' Use your own model path, ports, and scheduler.'}${script.includes('<node-') ? ' `<node-N>` and `<node-ip-N>` stand for distinct nodes of the original cluster: map each to one of your nodes, keeping distinct numbers on distinct nodes.' : ''}`,
     spansNodes &&
       'A worker whose heading lists several nodes is one process spread across them: start it on all of those nodes at once (srun or mpirun, one rank per GPU), as the recipe does.',
