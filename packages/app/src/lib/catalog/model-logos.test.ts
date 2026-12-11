@@ -9,6 +9,7 @@ import {
   MODEL_DEVELOPER_LOGOS,
   getModelDeveloperLogo,
   isMonochromeLogo,
+  logoDarkModeClass,
 } from '@/lib/catalog/model-logos';
 
 const MODELS_DIR = path.join(process.cwd(), 'content', 'models');
@@ -80,5 +81,15 @@ describe('model developer logos', () => {
         `logo '${logo}' for model '${model}' is not full-color`,
       ).toBe(false);
     }
+  });
+
+  it('draws Amazon as the plain black mark with the orange smile, inverted for dark mode', () => {
+    const svg = fs.readFileSync(path.join(LOGOS_DIR, 'amazon-color.svg'), 'utf8');
+    expect(svg).not.toContain('<rect');
+    expect(svg).toContain('fill="#000000"');
+    expect(svg).toContain('fill="#FF9900"');
+    expect(logoDarkModeClass('amazon-color.svg')).toBe('dark:invert dark:hue-rotate-180');
+    expect(logoDarkModeClass('openai.svg')).toBe('dark:invert');
+    expect(logoDarkModeClass('kimi-color.svg')).toBeUndefined();
   });
 });

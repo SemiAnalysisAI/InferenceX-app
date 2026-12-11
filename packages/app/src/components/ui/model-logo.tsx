@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { getModelLogo, type Model } from '@/lib/catalog/data-mappings';
-import { isMonochromeLogo } from '@/lib/catalog/model-logos';
+import { logoDarkModeClass } from '@/lib/catalog/model-logos';
 import { cn } from '@/lib/shared/utils';
 
 export function ModelLogo({ model, className }: { model: Model; className?: string }) {
@@ -25,7 +25,7 @@ export function LogoImage({ logo, className }: { logo: string | null; className?
       height={16}
       className={cn(
         'inline-block size-4 shrink-0 object-contain align-text-bottom',
-        isMonochromeLogo(logo) && 'dark:invert',
+        logoDarkModeClass(logo),
         className,
       )}
       onError={() => setFailedSrc(logo)}
