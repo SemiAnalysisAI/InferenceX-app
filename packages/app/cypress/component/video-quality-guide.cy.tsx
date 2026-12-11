@@ -71,6 +71,26 @@ const recordShifts = () =>
   });
 
 describe('VideoGenX quality guide widgets', () => {
+  it('titles the strip with whole dB that contain every plotted score', () => {
+    cy.mount(
+      <div>
+        <Widgets locale="en" />
+        <Widgets locale="zh" />
+      </div>,
+    );
+    cy.get('[data-testid="video-widget-reference-psnr"]').then(($widgets) => {
+      const titles = [...$widgets].map(
+        (widget) => widget.querySelector('figure span')?.textContent,
+      );
+      expect(titles).to.deep.equal([
+        'Lossless clips alone score 12 to 28 dB against the Diffusers reference',
+        'PSNR against the official Diffusers reference, lossless clips only',
+        '单是无损视频，与 Diffusers 参考视频比较的 PSNR 就横跨 12–28 dB',
+        '与官方 Diffusers 参考视频比较的 PSNR，仅含无损视频',
+      ]);
+    });
+  });
+
   for (const width of [390, 1280]) {
     it(`never move the page while hovering clips or switching scores at ${width}px`, () => {
       cy.viewport(width, 900);

@@ -13,10 +13,11 @@ guide's eyebrow, back link and test ids. The InferenceX
 The page answers one question: why the dashboard draws no PSNR cut-off against the Diffusers
 reference. Its order follows that argument.
 
-1. `reference-psnr` shows every lossless clip of one published run against an example 10–17 dB
-   cut-off. Several clips fall inside the band with no lossy optimization. Each GPU spans most of the
-   range on its own, and most prompts score about the same on both GPUs, so the spread follows the
-   prompt, not the hardware.
+1. `reference-psnr` shows every lossless clip of one published run. Its title states their PSNR
+   range, read from the plotted scores, and the shaded band marks the clips an example 17 dB
+   cut-off would fail. Several clips fall inside the band with no lossy optimization. Each GPU spans
+   most of the range on its own, and most prompts score about the same on both GPUs, so the spread
+   follows the prompt, not the hardware.
 2. `method` renders `MethodDiagram` from `QualityMethod.tsx`, the diagram the dashboard's "How we
    score quality" panel draws, so the two never disagree.
 3. `tradeoff` shows how the future speedup-against-quality chart will read.

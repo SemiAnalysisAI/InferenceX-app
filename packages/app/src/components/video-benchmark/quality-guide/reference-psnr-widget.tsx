@@ -18,11 +18,13 @@ import type { ReferencePsnrScore } from '../quality-method';
 
 const STRINGS = {
   en: {
-    title: 'PSNR against the official Diffusers reference, lossless clips only',
+    title: (from: number, to: number) =>
+      `Lossless clips alone score ${from} to ${to} dB against the Diffusers reference`,
+    titleWithoutScores: 'PSNR against the official Diffusers reference, lossless clips only',
     measured: 'Measured',
-    band: (from: number, to: number) => `Example cut-off · ${from}–${to} dB`,
+    band: (cutoff: number) => `A ${cutoff} dB cut-off would fail these lossless clips`,
     median: (value: string) => `median ${value} dB`,
-    axis: 'PSNR against the official Diffusers reference (dB)',
+    axis: 'PSNR against the official Diffusers reference (dB) · right is closer to the reference',
     below: (hardware: string, cutoff: number) =>
       `${hardware} clips below ${cutoff} dB, with no lossy optimization`,
     spread: 'From the lowest to the highest lossless clip',
@@ -33,11 +35,13 @@ const STRINGS = {
     prompt: 'Prompt',
   },
   zh: {
-    title: '与官方 Diffusers 参考视频比较的 PSNR，仅含无损视频',
+    title: (from: number, to: number) =>
+      `单是无损视频，与 Diffusers 参考视频比较的 PSNR 就横跨 ${from}–${to} dB`,
+    titleWithoutScores: '与官方 Diffusers 参考视频比较的 PSNR，仅含无损视频',
     measured: '实测',
-    band: (from: number, to: number) => `示例分档线 · ${from}–${to} dB`,
+    band: (cutoff: number) => `以 ${cutoff} dB 为分档线，这些无损视频都会被判不合格`,
     median: (value: string) => `中位数 ${value} dB`,
-    axis: '与官方 Diffusers 参考视频比较的 PSNR（dB）',
+    axis: '与官方 Diffusers 参考视频比较的 PSNR（dB）· 越靠右越接近参考视频',
     below: (hardware: string, cutoff: number) =>
       `${hardware} 上低于 ${cutoff} dB 的视频，均未开启有损优化`,
     spread: '无损视频中最低分与最高分的差距',
@@ -148,13 +152,18 @@ export function ReferencePsnrWidget({
     };
   }, [touch, shown]);
   const hardware = evidence.hardware;
+  const values = hardware?.flatMap((lead) => lead.scores.map((score) => score.psnrDb));
+  // The finding, read off the plotted scores: whole dB that contain every clip.
+  const title = values
+    ? t.title(Math.floor(Math.min(...values)), Math.ceil(Math.max(...values)))
+    : t.titleWithoutScores;
   const runUrl = `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${evidence.runId}`;
 
   return (
     <WidgetFrame scope="video" name="reference-psnr" alt={alt}>
       <figure className="m-0">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-medium">{t.title}</span>
+          <span className="font-medium">{title}</span>
           <span className="pill pill-px-2 pill-py-0.5 border border-border/60 text-xs text-muted-foreground">
             {t.measured}
           </span>
@@ -260,7 +269,13 @@ function Strip({
       }}
     >
       <span />
-      <svg aria-hidden="true" width="100%" height={BAND_LABEL_HEIGHT} className="block">
+      {/* Below about 370 px the band label runs past the strip into the page gutter. */}
+      <svg
+        aria-hidden="true"
+        width="100%"
+        height={BAND_LABEL_HEIGHT}
+        className="block overflow-visible"
+      >
         {band}
         <text
           x={`${x(lo) + 0.8}%`}
@@ -269,7 +284,7 @@ function Strip({
           fontWeight={600}
           fill="var(--warning)"
         >
-          {t.band(EXAMPLE_BAND.from, EXAMPLE_BAND.to)}
+          {t.band(EXAMPLE_BAND.to)}
         </text>
       </svg>
       {rows.map((row) => (
@@ -361,7 +376,7 @@ function Strip({
         ))}
       </svg>
       <span />
-      <p className="h-5 text-center text-xs text-muted-foreground">{t.axis}</p>
+      <p className="min-h-5 text-center text-xs break-keep text-muted-foreground">{t.axis}</p>
       {/* A fresh tooltip per clip is placed before its first paint, so it never shifts. */}
       {active && <PsnrTooltip key={active.prompt} active={active} hardware={hardware} />}
     </div>
