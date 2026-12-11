@@ -58,6 +58,7 @@ const STRINGS = {
       'transcendental-functions': 'Transcendental Functions',
       'intra-lnc-communication': 'Intra-LNC Communication',
       collectives: 'Collectives',
+      topology: 'UltraServer Topology',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -91,6 +92,7 @@ const STRINGS = {
       'transcendental-functions': '超越函数',
       'intra-lnc-communication': 'LNC 内通信',
       collectives: '集合通信',
+      topology: 'UltraServer 拓扑',
     },
     // zh pending: English placeholders below until the final translation pass.
     set: 'Benchmark set',

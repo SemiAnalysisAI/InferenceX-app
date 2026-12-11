@@ -1,0 +1,104 @@
+# Trainium3 UltraServer topology
+
+`/ubx/trainium3/topology` and its `/zh` sibling show what it costs to move data between any two NeuronCores of one AWS Trainium3 UltraServer: a latency in cycles for a 512 B message and a rate in GB/s for a large one. The page is an interactive 3D model in which every node is a NeuronCore, with a selection panel and a heatmap under it. The read-only API returns the same result as `hardware=trainium3&test=topology`.
+
+## Source
+
+All data come from `ubenchX/trn3_core_membw/` in [InferenceX](https://github.com/SemiAnalysisAI/InferenceX) at commit `4998be6aaa5d45258471178082ee7935ceb4fa60`.
+
+| File                               | SHA-256                                                            | Used for                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `results/core-sendrecv-xseng.json` | `25a2784d98522c3e708dc3abfe7b8af69b983db113c5258d046966f3d62bc45e` | Every value inside a chip (chart `core-pairs`)                               |
+| `results/core-nccom.json`          | `a6e53355aac8e69ecaad7710ef3b0ad14f1e9b5c141e78cf9bbaa60ffce676fe` | 512 B latency and 64 MiB rates between chips (chart `chip-pairs`)            |
+| `results/chain-steady.json`        | `0a3adbce4c3db1b9179998bb8b895d3210ac9aa33d6f9ab0b8da9bb8ade48e30` | Steady-state rates that replace the `core-nccom.json` rates where they exist |
+| `results/core-xchip.json`          | `6c465d3cb8afc118325ffae538235c0d75d36a65fd1a27c68b6a025ab6ea2d6c` | The second 512 B clock inside node 0, and pairs with different core indices  |
+| `c2c/figure_numbering.py`          | `536b3fb79a99ac3caff2b27878284ac051c84cd2c934e0420934504f96de30ab` | Logical-to-physical NeuronCore numbering                                     |
+| `c2c/figure_rack_sketch.py`        | `86c25d60084f1f97410c0dbedf2af740549b0d38ea73192990e699b869da3d0c` | Rack and slot of each node                                                   |
+| `README.md`                        | `b724481a663bfbeb1a63b9184705c8f28f676d7573607962a7db03d7bbc7129e` | Link budgets and the rate with the tray link and the switch plane at once    |
+
+`packages/app/scripts/ubenchx-trainium3/topology.py` regenerates `data.json`:
+
+```bash
+python3 packages/app/scripts/ubenchx-trainium3/topology.py /path/to/InferenceX
+bun run fmt:fix
+```
+
+It refuses to run unless the clone is at the commit above and every file has the SHA-256 above. The output is byte-identical between runs.
+
+## Protocol
+
+The machine is one four-node `trn3.48xlarge` UltraServer ("NL32x2 Switched", Gen1 switch trays, two switch planes per rack): 2 racks × 2 nodes × 8 trays × 2 chips × 8 NeuronCores = 512 NeuronCores. The software is Neuron SDK 2.33, NKI 0.7, runtime 2.35.30, driver `aws-neuronx-2.31.7.0` and GPSIMD firmware 1.25.36.0. The runs are dated 2026-11-11 to 2026-11-13.
+
+A NeuronCore has the id `128 × node + 8 × chip + core`. Upstream measured one or two placements per XOR mask of the two ids, not every pair.
+
+Two experiments are involved, and their numbers cannot be compared or subtracted:
+
+- **Inside a chip.** `nisa.sendrecv` between logical NC0 and NCb of one chip, default DMA engine, at LNC=2. The stock runtime only pairs a NeuronCore with the other NeuronCore of its SEngine; the other six pairs were reached with an `LD_PRELOAD` shim that swaps entries of the driver's core map. Latency is the slope of profiled device time against the length of a chain of 512 B exchanges. Bandwidth is GB/s per NeuronCore pair, per direction, at 2 MiB per exchange; it is still latency-bound and is not a link rate. The GPSIMD engine was also timed inside an SEngine; it stops at 128 KiB.
+- **Between chips.** An HBM `all_gather` between the same NeuronCore index of two chips, as 2-rank groups at LNC=1. Latency is the median time of one 512 B operation reported by `nccom-test` (50 operations after 10 warm-up operations): host and runtime time, not device time. Bandwidth is GB/s per chip, one direction, with all 8 NeuronCore pairs of the chip pair sending 64 MiB each.
+
+Cycles are at the 1.2 GHz NeuronCore clock. That clock is a configured value: every time was measured in nanoseconds and multiplied by 1.2.
+
+Inside node 0 a second 512 B clock exists between chips: a dependent chain of `all_gather` operations under the profiler. It reads about 1,800 cycles above the `nccom-test` value and is kept in separate columns (`chain_latency_*`).
+
+## Reduction
+
+The generator follows the upstream figure scripts, and its comments cite their lines.
+
+- **Inside a chip** (`c2c/figure_xseng.py`): one row per core mask 1 to 7 from the rows with `kernel == "xchg_dma"` and `deviceOk`, at 512 B, 128 KiB and 2 MiB; one more row for the GPSIMD engine on mask 1. GB/s = bytes × 1.2 / cycles.
+- **Between chips** (`c2c/figure_scale.py`): rows with `kernel == "ag_hbm"`, `coreMask == 0`, checked outputs and the default scopes. The 512 B latency is the mean of `cyclesP50` over the rows of a mask. For the 64 MiB rate, the fastest forced-ring row replaces the mean of the rows, and a `chain-steady.json` value replaces both. GB/s per chip = 8 × 67,108,864 B / operation time.
+- **Classes**: the 7 core masks and 63 (node mask, chip mask) pairs fall into 12 classes. A class value is the median over its masks; the table also holds the minimum and maximum.
+
+The page and the API read one result module, `topology/result.ts`. It adds `latency_ns` (cycles / 1.2) and `budget_share_pct` (the measured rate as a share of the link's design budget).
+
+| Class            | Pair                                                    | 512 B latency (cycles) | Bandwidth (GB/s)          |
+| ---------------- | ------------------------------------------------------- | ---------------------: | ------------------------- |
+| `seng`           | The two NeuronCores of one SEngine                      |                  2,254 | 405 per NeuronCore pair   |
+| `r`              | Two SEngines of one die (R link)                        |                  2,682 | 378 per NeuronCore pair   |
+| `d2d`            | Facing SEngines of the two dies (D2D link)              |                  2,706 | 289 per NeuronCore pair   |
+| `diagonal`       | Different die and column: no direct link, two hops      |                  3,142 | 281 per NeuronCore pair   |
+| `tray`           | The two chips of one tray                               |                  5,167 | 385 per chip (budget 512) |
+| `plane-node`     | Same-parity chips of one node, through the switch plane |                  4,058 | 245 per chip (budget 512) |
+| `twohop-node`    | Different-parity chips in different trays of one node   |                  6,108 | 112 per chip              |
+| `plane-rack`     | Same-parity chips in the two nodes of one rack          |                  4,058 | 149 per chip (budget 512) |
+| `twohop-rack`    | Different-parity chips in the two nodes of one rack     |                  6,113 | 34.4 per chip, over EFA   |
+| `cable`          | Same chip index, same slot, other rack                  |                  5,497 | 100 per chip (budget 128) |
+| `efa-same-slot`  | Other rack, same slot, another chip index               |                 37,817 | 34.6 per chip, over EFA   |
+| `efa-other-slot` | Other rack, other slot                                  |                 36,193 | 27.4 per chip, over EFA   |
+
+## Presentation
+
+One card holds the scene, its legend and a selection panel; a second card holds a heatmap.
+
+- **The scene** draws 512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks, with 1,088 links: 256 inside SEngines, 128 R links, 128 D2D links, 64 tray lines (two per tray), 224 switch-plane paths inside a node, 256 switch-plane paths between the nodes of a rack and 32 rack-to-rack cables. Switch trays are not drawn. Classes with no direct link (`diagonal`, the two-hop classes and the EFA classes) have no line; a dashed chord joins such a pair while it is selected.
+- **Class measurement.** A value measured for one mask is shown on every link or pair with that mask, and the panel says where it was measured.
+- **3D model and 2D schematic.** The 3D model uses three.js, which is fetched only when the model is shown. A flat schematic of the same structure is the first render and the fallback: with `?view=2d`, when reduced motion is requested, and where WebGL 2 is unavailable. The **View** control switches between them.
+- **Colour links by**: link class (seven colours), 512 B latency, or bandwidth. The value modes use two one-hue scales, one for links inside a chip and one for links between chips, because the two are different experiments.
+- **Show links**: all classes, inside chips only, or between chips only. The legend turns single classes on and off.
+- **Selection.** Clicking a link, a chip, or one NeuronCore and then another fills the panel: class, 512 B latency with its clock, bandwidth with its definition, the range in the class, the link budget, the other clock where it exists, and where the value was measured. The schematic can be driven from the keyboard.
+- **Heatmap**: the 8 × 8 NeuronCores of one chip, the 16 × 16 chips of one node, or all 64 × 64 chips. Latency is above the diagonal and bandwidth below. A cell selects its pair in the scene. EFA pairs are hatched and two-hop pairs are framed.
+- **Auto-rotate** and **Reset view** act on the 3D camera only.
+- The CSV download has one row per drawn link, with the measurement of its class.
+
+Positions are schematic: rack membership and node numbering come from the driver source, but the order of trays, the side of each chip, the place of the SEngines on a die and the cable port are not known.
+
+## View/API coverage
+
+- `hardware=trainium3&test=topology` returns chart `core-pairs` (series `dma` with 7 rows and `gpsimd` with 1), chart `chip-pairs` (series `node-mask-0` to `node-mask-3`, 63 rows), table `classes` (12 rows), table `cross-chip-core-pairs` (9 rows) and `extras` (structure, clock, message sizes, link budgets, the rate with both links at once and the heatmap scales).
+- Every control is presentation-only: colour mode, shown classes, 3D or 2D, heatmap kind, auto-rotate, camera, legend toggles and the selection pick rows and columns of that one result.
+- The scene's layout (where a NeuronCore is drawn) is presentation and is not in the API; the structure counts and the id rule are in `extras.structure`.
+- No inference data or unofficial-run overlay is involved: this is static microbenchmark evidence.
+
+## Not included
+
+- Switch trays, by the product owner's decision.
+- The article's Trainium3n node heatmap (Gen2 switch tray, one switch plane). No file upstream holds its values.
+- A per-link or per-chip spread. Upstream measured one or two placements per mask.
+- Per-NeuronCore shares of a chip-to-chip rate. They were not published as data.
+- Chip-to-chip values between different core indices as lines. They exist for three chip offsets of node 0 only and are in table `cross-chip-core-pairs` and in the panel.
+
+## Differences from the article
+
+- The article's core-to-core figure was drawn from a newer run that is not published. 14 of its 15 cycle values and 5 of its 7 GB/s labels differ from `core-sendrecv-xseng.json`, by up to 0.47%. The page shows the public file and says so.
+- The article's node figure reproduces exactly from the files (5,167, 4,058 and 6,108 to 6,113 cycles; 385, 245 and 112 GB/s).
+- The steady-state rates (385, 245, 112, 149 and 100 GB/s) were entered by hand upstream; their raw captures are not in the repository. 112 GB/s was measured on one two-hop offset and entered for all seven, and 149 GB/s on two same-plane offsets and entered for all eight. The page states this.
+- The link budgets (512, 512 and 128 GB/s per chip) are design values quoted from an earlier SemiAnalysis article, not measurements.
