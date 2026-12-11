@@ -79,7 +79,8 @@ function deployConfig(point: InferenceData): DeployConfig {
     }
   } else if (topology.tp && topology.ep && topology.ep > 1 && config.physical_chips) {
     const pp = topology.pp ?? 1;
-    const expected = topology.tp * pp * (topology.dp_attention ? 1 : (topology.dp ?? 1));
+    // InferenceX counts a worker as tp × pp; expert parallelism and DP attention reuse those GPUs.
+    const expected = topology.tp * pp;
     if (
       config.physical_chips === topology.tp * topology.ep * pp &&
       expected < config.physical_chips
