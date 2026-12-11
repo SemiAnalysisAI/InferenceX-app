@@ -46,11 +46,11 @@ const STRINGS = {
     timeline: 'Timeline',
     denominator: 'Per',
     denominatorHelp:
-      'Choose the energy denominator. All-GPU energy per input or output token includes the whole deployment; role energy is selected separately under Scope. Active tokens (uncached prompt plus output) are shown per AgentX point on PowerX only, because a trend value blends points whose cached share is Measured or Assumed.',
+      'Choose the energy denominator. All-GPU energy per input or output token includes the whole deployment; role energy is selected separately under Scope. Active tokens (uncached prompt plus output) appear on PowerX only, since a trend would mix measured and assumed cached shares.',
     input: 'Input token',
     output: 'Output token',
     total: 'All tokens (incl. prompt)',
-    active: 'Active tokens (uncached prompt + output)',
+    active: 'Active tokens',
     query: 'Successful query',
     unit: 'Unit',
     unitHelp:
@@ -84,11 +84,11 @@ const STRINGS = {
     timeline: '时间线',
     denominator: '能耗分母',
     denominatorHelp:
-      '选择能耗的分母。按输入或输出 token 归一化的全部 GPU 能耗仍包含整个部署；预填充或解码能耗需在统计范围中单独选择。未缓存 token（未命中缓存的提示词加输出）仅在 PowerX 中按 AgentX 数据点显示，因为趋势值会混合缓存占比为实测或假设的数据点。',
+      '选择能耗的分母。按输入或输出 token 归一化的全部 GPU 能耗仍包含整个部署；预填充或解码能耗需在统计范围中单独选择。未缓存 token（未命中缓存的提示词加输出）仅在 PowerX 中显示，因为趋势会混合实测与假设的缓存占比。',
     input: '输入 token',
     output: '输出 token',
     total: '全部 token（含提示词）',
-    active: '未缓存 token（未命中缓存的提示词 + 输出）',
+    active: '未缓存 token',
     query: '成功请求',
     unit: '单位',
     unitHelp: '能耗以焦耳显示；每个成功请求的能耗也可显示为瓦时。',

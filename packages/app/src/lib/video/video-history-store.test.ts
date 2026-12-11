@@ -325,7 +325,12 @@ describe('history projection version', () => {
       // bundle, so approvals can differ from 8. Projection 10: a cell's energy and power need a
       // power document whose verdict is true, and entries no longer carry clipsGpuHour, so entries
       // recorded under 9 must be projected again.
-      sources: '428522ed964e4b6b793e619e08546627a2f74d19313342cde3605e5e9e3ebcbd',
+      // Re-pinned after stored quality was keyed by the quality family of each result's workload
+      // plan and, for Wan2.2, GPU generation; entries do not read quality, so they are unchanged.
+      // Re-pinned after powerTrace samples gained their Unix time and per-GPU watts for the
+      // telemetry view; entries keep only the sample count, so they are unchanged.
+      // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
+      sources: 'e90cb85c88f6b5bfe596479c5a7328c0684fba4822f4f6936549d4f5353b8482',
     });
   });
 });

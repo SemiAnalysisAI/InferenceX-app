@@ -35,7 +35,7 @@
 - `r_workload`: a model slug (`minimax-h3`, its best-covered approved workload) or a source point ID.
 - `r_model`, `r_resolution`, `r_duration`, `r_mode`, `r_steps` still filter workloads and cells; no control writes them.
 - Accepted and ignored: `r_gpus` and `r_basis` (every GPU count shows; cost uses participating GPUs), `r_compare`, and the profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization`.
-- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_sheet`, `r_log`, `r_hc` ([Stage URL keys](#stage-url-keys)).
+- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_log`, `r_hc`, `r_linelabel`, `r_frameworklabel` ([Stage URL keys](#stage-url-keys)).
 - `resultsSearch` drops ignored keys and defaults from URL writes and API/CSV links.
 - Share copies the address bar's `v_` and `r_` keys (`shareParamScopes`), not `resultsSearch`, so a link shared before any URL write keeps retired keys.
 
@@ -97,6 +97,7 @@
 - `r_x` is `p50` (default) or `gpus`; other values, including old `p90`, open on `p50`.
 - 20 clips are too few for a tail percentile, so there is no P90 or P95.
 - `gpus` plots participating GPUs on a log scale, ticked at measured counts. Point labels are hidden because they name GPU counts.
+- Axes use the inference scatter's tick logic: ten ticks, `formatNumber` on x, `compactAxisTickFormat` on a linear y and `logTickFormat` on a log y; both keep three significant figures under 1, so sub-cent electricity ticks stay apart.
 - `gpus` sets `rankOn: 'p50'` because a GPU count describes a deployment, so frontiers and Best match the median view.
 - A cell without a recorded GPU count is neither placed nor ranked on the `gpus` axis, so it cannot dominate a sibling and then vanish.
 - Chip config history fixes each deployment's GPU count, so it offers and plots only `p50` (`plottedXMetric`) while `r_x=gpus` stays in the URL.
@@ -120,19 +121,29 @@
 
 - Only stored cells (`publishedAt` set) may have clips. A live named run's points draw hollow, and a click only pins details.
 - A stored cell without clips still plays, to the stage's empty state.
+- The hover card is the inference scatter's `scatterHoverCard`: GPU (framework), precision and concurrency, the two readings and the setup line. The video rows are the clip sample and what a click does to the clips, above the shared pin hint.
 - Resting 250 ms on a point starts the clip read a click would make, for the hover card's poster.
   - Moving to another point aborts it, and it never counts as stage loading.
   - No poster or a failed read closes the reserved box; a click reads again.
-- A click plays the deployment (`r_clip`) and never scrolls the page.
+- A mouse click plays the deployment (`r_clip`) and never scrolls the page; a tap only pins it ([Touch screens and phones](#touch-screens-and-phones)).
 - The pinned panel's Compare above scrolls to and focuses the stage only after every stage read lands, because a landing read shifts the stage.
 - Badges, hollow points, rings and labels form a custom layer that reads the selection from a ref and redraws via `D3ChartHandle`.
 - Keep the selection out of the plot's data, layers, tooltip and scales: a new config rebuilds the plot and closes the pinned panel.
 - Points glide 300 ms to new data (none under `prefers-reduced-motion`). The custom layer redraws every frame, so badges and label pills stay on their points.
 - Until the first clip pick, every playable point except the playing and baseline ones pulses a ring; under `prefers-reduced-motion` it stays still.
   - The ring lives inside its point, so redraws do not restart it; PNG export omits it.
+- Marks are placed in the inference order: clip badges (`badgeBox`), then line pills (`renderLineLabels`), then point labels (`placePointLabels`).
+  - A badge takes the first slot around its point that covers no other badge, ringed point (`RING_REACH`) or line: above, below, beside, shifted to a side, then one row further out. When every slot covers something it takes the one that covers least.
+  - Pills and point labels keep off every point mark (`MARK_REACH`, or `RING_REACH` on a ringed point, its own point's ring included) and the badges; a point label tries above, below, then further out, and hides when no slot is free.
 - Below 480 px plot width, overlay lines outside the focus series get no label pill, so unofficial pills never cover a phone.
   - Official lossless pills outside Chip config history shorten to the hardware name, plus the precision when two show or it is not BF16 (`namedPrecision`).
+- Advanced has the inference Line Labels and Framework Line Label switches: one hides every pill, the other drops the engine from lossless pills, as a narrow plot does.
 - Chart marks, legend, pills and the stage, Compare row and readout dots all take `colorFor` from `useThemeColors`, so one hardware has one color everywhere.
+- The legend follows the inference `ScatterGraph` legend. It lists only hardware with cells the Y metric can place, in `getModelSortIndex` order, labelled `getDisplayLabel` "GPU (Engine)".
+  - A click isolates a shown GPU (`computeToggle`), the last shown GPU restores all, and × hides one; hidden rows stay, unchecked.
+  - A GPU the Cost Tier has no rate for gets no row; the price table under the chart lists it as n/a.
+  - Reset filter, as on inference, is off while every listed GPU shows (hidden keys for unlisted hardware do not count) and clears every hidden key.
+- Points the Y metric cannot place for a missing rate or GPU power measurement are named in the chart notices (`resultsUnplotted`, shared `UnplottedNote`), grouped by reason with a count per GPU, as inference's `UnplottedPowerNote` does. A point that has the rate or power but is missing for another reason, such as no throughput, is not counted.
 
 ### Views and loading
 
@@ -168,6 +179,10 @@
 
 - History omits the power trace, launch record, peak memory and time split ([History snapshot](./video-history.md#history-snapshot)). The detail reads them from the artifact on open (`use-published-cell.ts`).
 - The read uses `format=published`; a 204 for the named run retries with `format=live`. A non-OK status shows a "could not be loaded" notice.
+- The power panel is the PowerX per-chip telemetry view the AgentX point uses (`GpuTelemetryPanels`), fed by `videoPowerTelemetry` (`power-telemetry.ts`): one line per GPU from `per_gpu_watts`, measurement window only, under `powerTrace`'s validity rules.
+  - A trace with only totals and no `per_gpu_watts` says Not recorded rather than drawing a total as a chip.
+  - Collector comes from `power.semantics.scope` (DCGM on NVIDIA, the AMD device metrics exporter on MI355X); `power.source` names only the harness (`srt-slurm`).
+  - GPUs are numbered in `power.gpu_uuids` order. `videoPowerSeries` buckets the same rows into a PowerX `GpuPowerSeries`.
 - The trace `Skeleton` shows only when History marks power valid and does not record zero samples (older History has no count). Otherwise the panel says Not recorded.
 - Switching deployments keeps the previous read's trace, time split, peak memory and Configuration on screen, dimmed by `motion-stale`, until the new read lands. `Skeleton`s show only on the first read.
 
@@ -220,8 +235,8 @@
   - `r_prompt`: case id, plus `~take` after take 1;
   - `r_view`: omitted for Wipe;
   - `r_clip`: the subject's `resultsPointKey`;
-  - `r_vs`, `r_sheet`, and `r_swap` (`1` while on);
-  - the chart's `r_log` and `r_hc`.
+  - `r_vs` and `r_swap` (`1` while on);
+  - the chart's `r_log` and `r_hc`, plus `r_linelabel` and `r_frameworklabel` (`0` while off).
 - `r_vs` is `reference`, `twin` or a `resultsPointKey`; an old hardware key resolves to that hardware's opening (`pairingValue`).
 - The dashboard's `commit` keeps these keys while rewriting results keys.
 - An unknown prompt shows the first; an unknown or undrawn `r_clip` plays the default subject. Both stay in the URL.
@@ -326,7 +341,14 @@
 
 ### Per-clip PSNR
 
-- PSNR comes from the trusted `h3-quality-<run>-<attempt>` artifact, not the candidate ZIP. Trust and binding rules are in [Per-clip reference quality](./video-history.md#per-clip-reference-quality).
+- PSNR comes from a trusted Video Quality artifact, not the candidate ZIP. Trust and binding rules are in [Per-clip reference quality](./video-history.md#per-clip-reference-quality).
+  - Each reference descriptor has its own `<family>-<run>-<attempt>` artifact. `quality-family.ts` picks it by `workload_plan.plan_id` in the sealed manifest and, for Wan2.2, the GPU generation:
+    - `h3-quality` for `h3-native-engine-release-v2` (H3 `release-v1`) on every GPU;
+    - `h3-v2-release-v2-quality` for `h3-shared-release-v2` (H3 `release-v2`) on every GPU;
+    - `wan22-hopper-quality` for `wan22-t2v-a14b-release-v1` (Wan2.2 480p) on H100 and H200;
+    - `wan22-v2-hopper-quality` on H100 and H200 and `wan22-v2-blackwell-quality` on B200 and B300 for `wan22-t2v-a14b-720p-shared-release-v1` (Wan2.2 720p).
+  - Any other plan or hardware reads none, so its clips show no PSNR.
+  - A Wan2.2 reference is the official Diffusers pipeline run on the same GPU generation with the engines' CUDA-generator noise; the reference help note names that generation.
 - The plan's `model_id`, `model_revision`, `generation` and `fairness` must equal the descriptor's. The reference is the descriptor case with the same prompt, seed and case settings.
 - Matching is per plan field and per case, not by plan hash, so an edit to another case does not unpair a clip. Both `plan_sha256` values are kept as provenance.
 - A skipped clip shows `invalid_candidate`, `checksum_mismatch`, `no_reference` or `settings_mismatch` in place of PSNR. Every clip of an artifact the scorer could not read shows `unreadable`.
@@ -382,7 +404,7 @@ All presentation only; mouse and keyboard behavior is unchanged. Touch follows `
 - Under 768 px the stage leads by CSS order alone, so DOM order matches desktop.
 - With no `r_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
 - The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `r_vs` once its clips load.
-- A tap opens `VideoPointSheet` (`r_sheet`) for the nearest point within 22 px (`tapTarget`).
+- A tap pins the point in the shared `ChartPointDetails` panel, in the legend slot (under the plot on a phone), as on the inference chart. The tap leaves the stage alone; the panel leads with the point's clip (`VideoPointClip`, in the panel's `media` slot at the top of its scrolling details, narrow enough that the clip and its caption show in full on a phone), and its Compare above stages the point and closes the panel.
 - Small controls get a 44 px hit area (`results.module.css`).
 - Phones start with deployment labels off, a compact legend and How to read folded; wide tables fade at the cut edge (`use-scroll-fade.tsx`).
 - `format.ts` gives latency and energy about three significant figures at every width, not only on phones. Dollars keep enough digits never to show $0. API and CSV keep every digit.
@@ -415,11 +437,12 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 | Profit estimator keys (retired)                                       | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` parsed and ignored                  |
 | Deployment labels, legend-row highlight, detail tab, pinned point     | Presentation only                                                                                         |
 | Chart/Table view, legend points table, Log Scale, High Contrast       | Presentation; `r_log`, `r_hc` page state; the table lists cells the API returns                           |
+| Line Labels, Framework Line Label (Advanced)                          | Presentation; `r_linelabel`, `r_frameworklabel` page state                                                |
 | Clip transport, audio, Difference, case navigation, theme, Share      | Presentation; published media contract                                                                    |
 | Clip subject, baseline (any listed deployment), Swap                  | Presentation; `r_clip`, `r_vs` (point key; old hardware keys resolve), `r_swap`                           |
 | Readout population, limits, scaling efficiency, speedup               | Presentation; `comparison.ts` over cell fields                                                            |
 | Failed-request list                                                   | Presentation; the side's published artifact                                                               |
-| Phone order, opening pair, stage sentence, prompt strip, point sheet  | Presentation; `r_sheet` page state; every figure is in the point's cell                                   |
+| Phone order, opening pair, stage sentence, prompt strip, point clip   | Presentation; every figure is in the point's cell                                                         |
 | Number format, readout lines, compact legend, phone label default     | Presentation; rounding of cell values                                                                     |
 | How we score quality, Show me, See what changes                       | Presentation; published media reads                                                                       |
 | Cohort help, prompt/source and hash disclosures, media link           | Presentation; History and published media reads                                                           |
@@ -474,7 +497,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `r_workload`：模型 slug（如 `minimax-h3`，指向该模型覆盖最好的已批准工作负载）或来源数据点 ID。
 - `r_model`、`r_resolution`、`r_duration`、`r_mode`、`r_steps` 仍会筛选工作负载和测量单元，但没有控件写入它们。
 - 接受但忽略：`r_gpus` 和 `r_basis`（始终显示全部 GPU 数量；成本按参与计算的 GPU 估算）、`r_compare`，以及利润估算器的 `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`。
-- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_sheet`、`r_log`、`r_hc`（见[对比区 URL 参数](#对比区-url-参数)）。
+- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_log`、`r_hc`、`r_linelabel`、`r_frameworklabel`（见[对比区 URL 参数](#对比区-url-参数)）。
 - `resultsSearch` 在写入 URL 和生成 API/CSV 链接时去掉被忽略的参数和默认值。
 - 分享复制的是地址栏中的 `v_` 和 `r_` 参数（`shareParamScopes`），而不是 `resultsSearch`，因此在任何 URL 写入之前分享的链接会保留已停用的参数。
 
@@ -536,6 +559,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `r_x` 可取 `p50`（默认）或 `gpus`；其他值（包括旧的 `p90`）按 `p50` 打开。
 - 20 条视频不足以计算尾部分位数，因此没有 P90 或 P95。
 - `gpus` 以对数刻度绘制参与计算的 GPU 数，刻度落在实测的数量上。数据点标签隐藏，因为它们写的就是 GPU 数。
+- 坐标轴沿用推理散点图的刻度逻辑：十个刻度，x 轴用 `formatNumber`，线性 y 轴用 `compactAxisTickFormat`，对数 y 轴用 `logTickFormat`；两者对小于 1 的刻度保留三位有效数字，因此不足一美分的电费刻度不会合并。
 - `gpus` 设置 `rankOn: 'p50'`，因为 GPU 数描述的是部署本身，前沿和“最优”因此与中位数视图一致。
 - 未记录 GPU 数的测量单元在 `gpus` 轴上既不绘制也不参与排名，因此不会先支配同组部署、随后又消失。
 - 芯片配置历史固定了每个部署的 GPU 数，因此只提供并绘制 `p50`（`plottedXMetric`），`r_x=gpus` 仍留在 URL 中。
@@ -559,19 +583,29 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 - 只有已存储的测量单元（有 `publishedAt`）可能有视频。实时读取的指定运行数据点画成空心，点击只固定其详情。
 - 已存储但没有视频的测量单元仍会播放，结果是对比区的空状态。
+- 悬停卡片使用推理散点图的 `scatterHoverCard`：GPU（框架）、精度与并发、两项读数和部署行。视频专属的行是视频样本说明，以及点击对视频的作用，位于共享的固定提示之上。
 - 指针在数据点上停留 250 ms，会发起与点击相同的视频读取，为悬停卡片取得封面。
   - 移到其他数据点会中止这次读取，它也不计入对比区的加载状态。
   - 没有封面或读取失败时收起预留的位置；点击会重新读取。
-- 点击会播放该部署（`r_clip`），不会滚动页面。
+- 鼠标点击会播放该部署（`r_clip`），不会滚动页面；轻点只固定其详情（见[触屏与手机](#触屏与手机)）。
 - 点击固定面板中的“在上方对比”后，要等对比区的所有读取完成，才滚动到对比区并聚焦，因为读取结果到达会让对比区位移。
 - 标记、空心点、圆环和标签组成自定义图层，从 ref 读取选择并通过 `D3ChartHandle` 重绘。
 - 选择不得进入图表的数据、图层、悬停提示（tooltip）或坐标轴：配置一变就会重建图表，并关闭固定的详情面板。
 - 数据点用 300 ms 平滑移动到新数据（`prefers-reduced-motion` 下直接跳转）。自定义图层每帧重绘，因此标记和系列标签始终贴着数据点。
 - 读者第一次选择视频之前，除播放中和基线外，每个可播放的数据点都会闪动圆环；`prefers-reduced-motion` 下保持静止。
   - 圆环位于数据点内部，重绘不会让它重新开始；PNG 导出不包含它。
+- 标记按推理图表的顺序放置：先放视频徽标（`badgeBox`），再放系列标签（`renderLineLabels`），最后放数据点标签（`placePointLabels`）。
+  - 徽标选用其数据点周围第一个不遮挡其他徽标、带圆环的数据点（`RING_REACH`）或曲线的位置：依次为上方、下方、侧边、偏向一侧，再向外一行。所有位置都有遮挡时，选遮挡最少的位置。
+  - 系列标签和数据点标签避开每个数据点标记（`MARK_REACH`，带圆环的数据点为 `RING_REACH`，包括自身数据点的圆环）和徽标；数据点标签依次尝试上方、下方和更远的位置，没有空位时隐藏。
 - 绘图区窄于 480 px 时，焦点系列以外的叠加曲线不画系列标签，因此手机画面不会被非官方标签覆盖。
   - 芯片配置历史以外的正式无损曲线标签缩短为硬件名称；显示两种精度或该精度不是 BF16 时再附上精度（`namedPrecision`）。
+- “高级”中提供推理图表的“曲线标签”和“曲线框架标签”开关：前者隐藏全部系列标签，后者像窄绘图区一样去掉无损曲线标签中的引擎名。
 - 图表标记、图例、系列标签，以及对比区、“对比”一行和读数区的色点都从 `useThemeColors` 取 `colorFor`，因此同一硬件在各处颜色一致。
+- 图例沿用推理 `ScatterGraph` 的图例：只列出 Y 轴指标能绘制的硬件，按 `getModelSortIndex` 排序，标签为 `getDisplayLabel` 的“GPU (Engine)”。
+  - 点击某个已显示的 GPU 会只保留它（`computeToggle`），点击最后一个已显示的 GPU 恢复全部，× 隐藏单个 GPU；隐藏的行保留并取消勾选。
+  - 当前成本档位没有报价的 GPU 不列入图例；图表下方的价格表将其列为 n/a。
+  - 与推理图表一样，所有列出的 GPU 都显示时“重置筛选”禁用（隐藏未列出的硬件不计入），点击后清除全部隐藏项。
+- Y 轴指标因缺少报价或 GPU 功率测量而无法绘制的数据点会写进图表说明（`resultsUnplotted`，共享的 `UnplottedNote`），按原因分组并列出每个 GPU 的数量，与推理的 `UnplottedPowerNote` 一致。有报价或功率、但因其他原因（例如没有吞吐量）缺失的数据点不计入。
 
 #### 视图与加载
 
@@ -659,8 +693,8 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - `r_prompt`：用例 ID，第二次及之后的重复加 `~take`；
   - `r_view`：卷帘视图时省略；
   - `r_clip`：对比对象的 `resultsPointKey`；
-  - `r_vs`、`r_sheet`，以及 `r_swap`（开启时为 `1`）；
-  - 图表的 `r_log` 和 `r_hc`。
+  - `r_vs` 和 `r_swap`（开启时为 `1`）；
+  - 图表的 `r_log` 和 `r_hc`，以及 `r_linelabel` 和 `r_frameworklabel`（关闭时为 `0`）。
 - `r_vs` 取 `reference`、`twin` 或某个 `resultsPointKey`；旧链接中的硬件 key 解析为该硬件的起始部署（`pairingValue`）。
 - 仪表板的 `commit` 改写结果参数时会保留这些参数。
 - 未知的 prompt 显示第一条；未知或未绘制的 `r_clip` 播放默认对象。两者都仍留在 URL 中。
@@ -765,7 +799,14 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 #### 逐条视频 PSNR
 
-- PSNR 来自可信的 `h3-quality-<run>-<attempt>` 产物，而不是候选 ZIP。信任与绑定规则见 [Per-clip reference quality](./video-history.md#per-clip-reference-quality)。
+- PSNR 来自可信的 Video Quality 产物，而不是候选 ZIP。信任与绑定规则见 [Per-clip reference quality](./video-history.md#per-clip-reference-quality)。
+  - 每个参考描述文件有自己的 `<family>-<run>-<attempt>` 产物。`quality-family.ts` 按封存 manifest 中的 `workload_plan.plan_id` 选择，Wan2.2 再按 GPU 代际选择：
+    - `h3-native-engine-release-v2`（H3 `release-v1`）在所有 GPU 上读取 `h3-quality`；
+    - `h3-shared-release-v2`（H3 `release-v2`）在所有 GPU 上读取 `h3-v2-release-v2-quality`；
+    - `wan22-t2v-a14b-release-v1`（Wan2.2 480p）在 H100 和 H200 上读取 `wan22-hopper-quality`；
+    - `wan22-t2v-a14b-720p-shared-release-v1`（Wan2.2 720p）在 H100 和 H200 上读取 `wan22-v2-hopper-quality`，在 B200 和 B300 上读取 `wan22-v2-blackwell-quality`。
+  - 其他计划或硬件不读取任何产物，其视频不显示 PSNR。
+  - Wan2.2 参考视频由官方 Diffusers pipeline 在同一代 GPU 上、使用与引擎相同的 CUDA generator 噪声生成；参考说明会注明该 GPU 代际。
 - 计划中的 `model_id`、`model_revision`、`generation` 和 `fairness` 必须与描述文件一致。参考是描述文件中 prompt、seed 和用例配置都相同的用例。
 - 按计划字段和用例逐项匹配，而不是按计划哈希，因此修改其他用例不会让视频失去配对。两侧的 `plan_sha256` 都保留作溯源。
 - 跳过的视频在 PSNR 位置显示 `invalid_candidate`、`checksum_mismatch`、`no_reference` 或 `settings_mismatch`。评分器无法读取的产物，其所有视频都显示 `unreadable`。
@@ -821,7 +862,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 宽度小于 768 px 时，对比区只通过 CSS 顺序排到最前，DOM 顺序与桌面端一致。
 - 没有 `r_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
 - 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `r_vs`。
-- 轻点会为 22 px 内最近的数据点（`tapTarget`）打开 `VideoPointSheet`（`r_sheet`）。
+- 轻点会把数据点固定到共享的 `ChartPointDetails` 面板中，面板位于图例位置（手机上在图表下方），与推理图表相同。轻点不改变对比区；面板先显示该数据点的视频（`VideoPointClip`，位于面板可滚动详情顶部的 `media` 位置，宽度较窄，手机上视频和说明文字都能完整显示），其中的“在上方对比”会把该点放到对比区并关闭面板。
 - 较小的控件有 44 px 的点按区域（`results.module.css`）。
 - 手机默认关闭部署标签、使用紧凑图例并折叠“如何解读这些结果”；较宽的表格在截断边缘渐隐（`use-scroll-fade.tsx`）。
 - `format.ts` 在所有宽度下（不只是手机）把延迟和能耗写成约三位有效数字。美元保留足够的位数，不会显示 $0。API 和 CSV 保留全部位数。
@@ -854,11 +895,12 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 | 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                          |
 | 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                    |
 | 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`r_log`、`r_hc` 为页面状态；表格只列出 API 返回的测量单元                                           |
+| 曲线标签、曲线框架标签（高级）                             | 展示；`r_linelabel`、`r_frameworklabel` 为页面状态                                                        |
 | 视频播放控制、音频、差异视图、用例切换、主题、分享         | 展示；已发布媒体契约                                                                                      |
 | 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`r_clip`、`r_vs`（数据点 key；旧硬件 key 可解析）、`r_swap`                                         |
 | 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |
 | 失败请求列表                                               | 展示；该侧已发布的产物                                                                                    |
-| 手机顺序、起始配对、对比区说明句、prompt 条、数据点面板    | 展示；`r_sheet` 为页面状态；所有数字都在该数据点的测量单元中                                              |
+| 手机顺序、起始配对、对比区说明句、prompt 条、数据点视频    | 展示；所有数字都在该数据点的测量单元中                                                                    |
 | 数字格式、读数区说明行、紧凑图例、手机标签默认值           | 展示；测量单元数值的取整                                                                                  |
 | 质量评分方法、播放示例、查看画面变化                       | 展示；已发布媒体读取                                                                                      |
 | 样本组说明、prompt/来源与哈希说明、视频文件链接            | 展示；History 和已发布媒体读取                                                                            |

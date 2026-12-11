@@ -137,6 +137,29 @@ describe('PowerX telemetry interactions', () => {
     });
   });
 
+  it('wraps a long collector name on a phone instead of cutting it off', () => {
+    cy.viewport(393, 900);
+    const exporter = {
+      ...payload,
+      series: [
+        {
+          ...payload.series[0],
+          vendor: 'amd',
+          sidecars: { context: { producer: 'amd_device_metrics_exporter' } },
+        },
+      ],
+    };
+    cy.intercept('GET', endpoint, { body: exporter });
+    mountPoint();
+    cy.get('[data-testid="power-telemetry-sample-count"]')
+      .closest('dl')
+      .find('dd[title="amd_device_metrics_exporter"]')
+      .should('have.text', 'AMD Device Metrics Exporter')
+      .and(($name) => {
+        expect($name[0].scrollWidth).to.be.at.most($name[0].clientWidth + 1);
+      });
+  });
+
   it('changes display, window and chip aggregation independently and tracks each action', () => {
     cy.mount(<Controls />);
     cy.get('[data-testid="display-mode-points"]').click();

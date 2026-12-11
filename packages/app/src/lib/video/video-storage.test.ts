@@ -11,9 +11,14 @@ import {
   requireSelectedSource,
   derivedMedia,
   storeVideoArtifact,
+  storeVideoQuality,
 } from './video-storage';
 import { publishedVideoHistory } from './video-history-store';
 import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
+import {
+  referenceQualityFixture,
+  wan22QualityFixture,
+} from '@/components/video-benchmark/reference-quality.fixture';
 import {
   storedBundle,
   storedFidelityBundle,
@@ -38,6 +43,16 @@ mock.module('@vercel/blob', () => ({
   ),
 }));
 const artifact = { id: 20, name: 'h3-video-10-1', size_in_bytes: 100, expired: false };
+/** A stored quality attachment of `artifact` from the named Video Quality artifact. */
+const quality = (name: string, runId = '10', artifactId = 20) => ({
+  version: 1 as const,
+  runId,
+  artifactId,
+  source: { artifactId: 1, name, workflowRunId: 1 },
+  pairs: [],
+  unscored: [],
+  unreadable: false,
+});
 const digest = (s: string | Uint8Array) => createHash('sha256').update(s).digest('hex');
 function archive(corrupt = false, extra: Record<string, string> = {}) {
   const files = {
@@ -272,7 +287,7 @@ describe('persistent H3 media', () => {
     stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
     const indexUrl =
       'https://test.public.blob.vercel-storage.com/h3-video-media/v1/runs/10/h3-video-10-1_20.json';
-    const saved = { storageVersion: 1, runId: '10', artifact, sources: [] };
+    const { stored: saved } = referenceQualityFixture(4, '10', artifact.id);
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
       Promise.resolve(
         url === indexUrl ? Response.json(saved) : new Response('unavailable', { status: 500 }),
@@ -281,6 +296,37 @@ describe('persistent H3 media', () => {
     expect(await readPublishedArtifact('10', { ...artifact, indexUrl })).toEqual({
       saved,
       complete: false,
+    });
+  });
+  it("stores and reads an H200 Wan2.2 artifact's wan22-hopper-quality, not its h3-quality record", async () => {
+    stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
+    const { stored: saved } = wan22QualityFixture();
+    const indexUrl = `https://test.public.blob.vercel-storage.com/h3-video-media/v1/runs/123/${saved.artifact.name}_7.json`;
+    const hopper = quality('wan22-hopper-quality-123-1', '123', 7);
+    // An h3-quality record listing the clip as no_reference holds the shared path.
+    const h3 = {
+      ...quality('h3-quality-123-1', '123', 7),
+      unscored: [{ candidate: { slot_id: 'measurement-r001-c001' }, reason: 'no_reference' }],
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      Promise.resolve(
+        Response.json(
+          url === indexUrl
+            ? saved
+            : String(url).endsWith('.wan22-hopper-quality.json')
+              ? hopper
+              : h3,
+        ),
+      ),
+    );
+    const written = await storeVideoQuality(saved.artifact, hopper, new AbortController().signal);
+    expect(written.source.name).toBe('wan22-hopper-quality-123-1');
+    expect(mocked(put).mock.calls.at(-1)?.[0]).toBe(
+      `h3-video-media/v1/quality/123/${saved.artifact.name}_7.wan22-hopper-quality.json`,
+    );
+    expect(await readPublishedArtifact('123', { ...saved.artifact, indexUrl })).toEqual({
+      saved: { ...saved, quality: [], unscored: [] },
+      complete: true,
     });
   });
   it('publishes verified files before the index and restores metadata without media bytes', async () => {

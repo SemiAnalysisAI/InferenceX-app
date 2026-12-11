@@ -174,7 +174,7 @@ describe('AgentX All in Measured chart and table', () => {
         .find('[data-reason="topology"]')
         .should('contain.text', locale === 'en' ? 'Unsupported topology' : '不支持此拓扑')
         .and('contain.text', 'GB200')
-        .find('[data-testid="unplotted-power-run-swatch"]')
+        .find('[data-testid="unplotted-run-swatch"]')
         .should('have.length', 1)
         .and('have.attr', 'style')
         .and('contain', 'var(--overlay-run-0)');

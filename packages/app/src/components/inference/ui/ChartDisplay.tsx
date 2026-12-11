@@ -607,8 +607,18 @@ export default function ChartDisplay({
     activeOverlayHwTypes,
     localOfficialOverride,
   } = useUnofficialRun();
-  const { tcoBasis, chipBasis, selectedDrafter } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, selectedDrafter, scenarioResolved } = useGlobalFilterSelection();
   const { setChipBasis } = useGlobalFilterActions();
+  // Active tokens exist on AgentX only, so a fixed-sequence view falls back to all tokens.
+  useEffect(() => {
+    if (
+      scenarioResolved &&
+      selectedScenario !== Scenario.AgenticTraces &&
+      storedYAxisMetric === 'y_measuredJPerActiveToken'
+    ) {
+      setSelectedYAxisMetric('y_measuredJPerTotalToken');
+    }
+  }, [scenarioResolved, selectedScenario, storedYAxisMetric, setSelectedYAxisMetric]);
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
     [chipBasis, setChipBasis],

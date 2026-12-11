@@ -10,10 +10,14 @@ import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
 import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
-import type { CachedShareSource } from '@/lib/power/active-token-energy';
 import { QUERY_WEIGHT_SOURCE_LABELS } from '@/lib/power/query-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
-import { axisLabelUnit, chartTooltipShellStyle } from '@/lib/d3-chart/tooltip-shell';
+import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
+import {
+  hoverSwatch,
+  SCATTER_HOVER_HINT,
+  scatterHoverCard,
+} from '@/lib/d3-chart/scatter-hover-card';
 import { formatNumber, getDisplayLabel } from '@/lib/shared/utils';
 import type {
   SystemPowerUnit,
@@ -265,9 +269,9 @@ const SYSTEM_POWER_STRINGS = {
         cpuSocket: 'Measured Grace socket power',
         assumptions: {
           measured:
-            'Measured: GPU boards and whole Grace sockets (CPU, SysIO, LPDDR5X). Modeled: tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
+            'Measured: GPU boards and whole Grace sockets (CPU, SysIO, LPDDR5X). Modeled: each board’s fixed 39.3 W other module power, tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
           modeled:
-            'Measured: GPU boards. Modeled: Grace CPUs and LPDDR5X for the operating state (no validated Grace-socket telemetry for this run), tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
+            'Measured: GPU boards. Modeled: Grace CPUs and LPDDR5X for the operating state (no validated Grace-socket telemetry for this run), each board’s fixed 39.3 W other module power, tray NICs, optics, drives, fans, and 48 V conversion; NVSwitch trays and power shelves.',
         },
         network:
           'IT power adds the rack share of scale-out switches, at idle power when scale-out is off.',
@@ -337,9 +341,9 @@ const SYSTEM_POWER_STRINGS = {
         cpuSocket: 'Grace socket 实测功耗',
         assumptions: {
           measured:
-            '实测：GPU 板卡和整个 Grace socket（CPU、SysIO、LPDDR5X）。建模：tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
+            '实测：GPU 板卡和整个 Grace socket（CPU、SysIO、LPDDR5X）。建模：每块板卡固定 39.3 W 的模组其余功耗，tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
           modeled:
-            '实测：GPU 板卡。建模：按运行状态估算的 Grace CPU 和 LPDDR5X（该运行没有通过验证的 Grace socket 遥测），tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
+            '实测：GPU 板卡。建模：按运行状态估算的 Grace CPU 和 LPDDR5X（该运行没有通过验证的 Grace socket 遥测），每块板卡固定 39.3 W 的模组其余功耗，tray 内的网卡、光模块、硬盘、风扇和 48 V 转换损耗，以及 NVSwitch tray 和电源架。',
         },
         network: 'IT 功耗包含机架分摊的 scale-out 交换机功耗；scale-out 关闭时按空闲功耗计。',
         topology: (units: number, measured: number, modeled: number) =>
@@ -507,34 +511,34 @@ const MEASURED_POWER_STRINGS = {
 } as const;
 
 /**
- * The two token denominators a measured energy point carries. Active tokens drop the prompt
- * share the prefix cache served, so the line names that share and where it came from.
+ * J per active token drops the prompt share the prefix cache served. Cards show that share
+ * with its Measured or Assumed label; the definitions live in the Energy Per (i) help.
  */
 const ACTIVE_TOKEN_STRINGS = {
   en: {
     unit: 'J/active token',
-    perToken: 'Per token',
-    total: 'total = prompt + output',
-    totalUncached: 'total = uncached suffix + output (theoretical hit rate)',
-    active: (share: string, source: CachedShareSource) =>
-      `active = uncached prompt + output, ${share} of prompt cached (${source === 'measured' ? 'Measured: engine hit rate' : 'Assumed: theoretical hit rate'})`,
+    source: { measured: 'measured', assumed: 'assumed' },
+    /** On its own line in the hover card. */
+    cached: (share: string, source: string) => `${share} of prompt cached (${source})`,
+    /** Right after the J per active token value in the pinned card. */
+    inline: (share: string, source: string) => ` (${share} of prompt cached, ${source})`,
   },
   zh: {
     unit: 'J/未缓存 token',
-    perToken: '每 token',
-    total: '总 token = 提示词 + 输出',
-    totalUncached: '总 token = 未缓存 suffix + 输出（理论命中率）',
-    active: (share: string, source: CachedShareSource) =>
-      `未缓存 token = 未命中缓存的提示词 + 输出，提示词缓存占比 ${share}（${source === 'measured' ? '实测：引擎命中率' : '假设：理论命中率'}）`,
+    source: { measured: '实测', assumed: '假设' },
+    cached: (share: string, source: string) => `提示词缓存占比 ${share}（${source}）`,
+    inline: (share: string, source: string) => `（提示词缓存占比 ${share}，${source}）`,
   },
 } as const;
 
-const activeTokenNote = (d: InferenceData, locale: Locale): string | undefined => {
+const cachedShareLabel = (
+  d: InferenceData,
+  locale: Locale,
+  form: 'cached' | 'inline',
+): string | undefined => {
   const energy = d.active_token_energy;
-  return (
-    energy &&
-    ACTIVE_TOKEN_STRINGS[locale].active(formatPct(energy.cachedShare)!, energy.cachedShareSource)
-  );
+  const t = ACTIVE_TOKEN_STRINGS[locale];
+  return energy && t[form](formatPct(energy.cachedShare)!, t.source[energy.cachedShareSource]);
 };
 
 const factsLineHTML = (label: string, facts: (string | false | undefined)[]): string => {
@@ -552,7 +556,8 @@ const joulesFact = (v: number | undefined, unit: string, label = '') =>
 const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const active = ACTIVE_TOKEN_STRINGS[locale];
-  const activeNote = activeTokenNote(d, locale);
+  const cached = cachedShareLabel(d, locale, 'inline');
+  const activeFact = joulesFact(d.active_token_energy?.joulesPerToken, active.unit);
   return (
     factsLineHTML(t.power, [
       wattsFact(t.avg, d.avg_power_w),
@@ -563,8 +568,13 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
     ]) +
     factsLineHTML(t.energy, [
       joulesFact(d.joules_per_output_token, t.outputToken),
-      joulesFact(d.joules_per_total_token, t.totalToken),
-      joulesFact(d.active_token_energy?.joulesPerToken, active.unit),
+      // The uncached token basis rescales joules_per_total_token in place; the active energy keeps
+      // the stored value, which the hover card, frontier table and CSV also show as J/total token.
+      joulesFact(
+        d.active_token_energy?.joulesPerTotalToken ?? d.joules_per_total_token,
+        t.totalToken,
+      ),
+      activeFact && cached ? `${activeFact}${escapeHtml(cached)}` : activeFact,
       joulesFact(d.joules_per_input_token, t.inputToken),
       joulesFact(d.joules_per_successful_query, t.query),
       joulesFact(d.prefill_joules_per_input_token, t.inputToken, t.prefill),
@@ -576,16 +586,6 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
           joulesFact(d.query_energy.p90J, t.query, 'P90'),
           t.queries(d.query_energy.requestCount),
           `${t.splitBy} ${escapeHtml(QUERY_WEIGHT_SOURCE_LABELS[d.query_energy.weightSource][locale])}`,
-        ])
-      : '') +
-    (activeNote
-      ? factsLineHTML(active.perToken, [
-          // The uncached token basis rescales J/total to uncached suffix + output at the theoretical rate.
-          isRate(d.joules_per_total_token) &&
-            (d.joules_per_total_token === d.active_token_energy?.joulesPerTotalToken
-              ? active.total
-              : active.totalUncached),
-          escapeHtml(activeNote),
         ])
       : '') +
     factsLineHTML(t.telemetry, [
@@ -1259,12 +1259,10 @@ const HOVER_STRINGS = {
   en: {
     conc: (n: number | string) => `conc ${n}`,
     chips: (n: number) => `${n} ${n === 1 ? 'chip' : 'chips'}`,
-    details: 'Click for full details',
   },
   zh: {
     conc: (n: number | string) => `并发 ${n}`,
     chips: (n: number) => `${n} 芯片`,
-    details: '点击查看完整信息',
   },
 } as const;
 
@@ -1282,9 +1280,6 @@ export const formatHoverValue = (value: number, metric?: string): string => {
     return String(parseFloat(value.toPrecision(2)));
   return String(parseFloat(value.toFixed(2)));
 };
-
-const hoverSwatch = (color: string, size: number, opacity = 1) =>
-  `<span style="display: inline-block; flex: none; width: ${size}px; height: ${size}px; border-radius: 50%; background: ${color}; opacity: ${opacity}; margin-right: 5px;"></span>`;
 
 const cacheBarHTML = (cache: PointCacheHit, color: string, height: number): string => `
       <div data-hover-cache-bar style="position: relative; display: flex; height: ${height}px; border-radius: ${height / 2}px; overflow: hidden; background: var(--border);">
@@ -1333,14 +1328,8 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const cache = pointCacheHit(d, locale);
   const activeEnergy =
     selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? d.active_token_energy : undefined;
-  // J per active token sits beside the J per total token it came from, each with its denominator.
-  const activeNote =
-    activeEnergy &&
-    [
-      `${formatHoverValue(activeEnergy.joulesPerTotalToken, selectedYAxisMetric)} ${MEASURED_POWER_STRINGS[locale].totalToken}`,
-      ACTIVE_TOKEN_STRINGS[locale].total,
-      activeTokenNote(d, locale),
-    ].join(' · ');
+  // J per active token sits beside the J per total token it came from, then the cached share.
+  const cachedNote = activeEnergy && cachedShareLabel(d, locale, 'cached');
   // A median or P90 per query names how the window energy was split, Measured or Assumed.
   const queryEnergy = isQueryPercentileConfigKey(selectedYAxisMetric) ? d.query_energy : undefined;
   const queryNote =
@@ -1357,31 +1346,36 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const context = config.comparisonLabel
     ? `${detailStrings.date}${labelColon(detailStrings.date)} ${config.comparisonLabel}${sourceDate}`
     : '';
-  const value = (v: string, label: string) =>
-    `<span style="white-space: nowrap;"><span style="color: var(--foreground); font-weight: 600;">${v}</span> <span style="color: var(--muted-foreground);">${escapeHtml(axisLabelUnit(label))}</span></span>`;
-  const shell = chartTooltipShellStyle({
-    pinned: false,
-    minWidth: 240,
-    maxWidth: 320,
+  return scatterHoverCard({
+    notice,
+    title: system,
+    color,
+    aside: `${d.precision.toUpperCase()} · ${t.conc(d.conc)}`,
+    context,
+    values: [
+      {
+        value: formatHoverValue(d.y, selectedYAxisMetric),
+        label: activeEnergy ? ACTIVE_TOKEN_STRINGS[locale].unit : axisLabelUnit(yLabel),
+      },
+      ...(activeEnergy
+        ? [
+            {
+              value: formatHoverValue(activeEnergy.joulesPerTotalToken, selectedYAxisMetric),
+              label: MEASURED_POWER_STRINGS[locale].totalToken,
+            },
+          ]
+        : []),
+      { value: formatHoverValue(d.x), label: axisLabelUnit(xLabel) },
+    ],
+    setup: setup.join(' · '),
+    body:
+      (cachedNote
+        ? `<div data-hover-active-tokens style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(cachedNote)}</div>`
+        : '') +
+      (queryNote
+        ? `<div data-hover-query-split style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(queryNote)}</div>`
+        : '') +
+      (cache ? hoverCacheHTML(cache, color) : ''),
+    hint: SCATTER_HOVER_HINT[locale],
   });
-
-  return `
-    <div data-hover-tooltip style="${shell}; font-variant-numeric: tabular-nums; line-height: 1.35;">
-      ${notice ? `<div data-hover-notice style="color: #dc2626; font-size: 11px; font-weight: 600; margin-bottom: 4px;">${escapeHtml(notice)}</div>` : ''}
-      <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px;">
-        <span style="display: inline-flex; align-items: center; min-width: 0; color: var(--foreground); font-size: 12px; font-weight: 600;">${hoverSwatch(color, 8)}<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(system)}</span></span>
-        <span style="flex: none; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(d.precision.toUpperCase())} · ${t.conc(d.conc)}</span>
-      </div>
-      ${context ? `<div data-hover-context style="color: var(--muted-foreground); font-size: 11px; margin-bottom: 6px;">${escapeHtml(context)}</div>` : ''}
-      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; font-size: 12px;">
-        ${value(formatHoverValue(d.y, selectedYAxisMetric), yLabel)}
-        ${value(formatHoverValue(d.x), xLabel)}
-      </div>
-      <div style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(setup.join(' · '))}</div>
-      ${activeNote ? `<div data-hover-active-tokens style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(activeNote)}</div>` : ''}
-      ${queryNote ? `<div data-hover-query-split style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(queryNote)}</div>` : ''}
-      ${cache ? hoverCacheHTML(cache, color) : ''}
-      <div style="margin-top: 8px; color: var(--muted-foreground); font-size: 10px; opacity: 0.75;">${t.details}</div>
-    </div>
-  `;
 };
