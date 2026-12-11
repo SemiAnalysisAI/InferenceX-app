@@ -56,6 +56,7 @@ const STRINGS = {
       'matmul-performance': 'Matmul Performance',
       'power-throttling': 'Power Throttling',
       'transcendental-functions': 'Transcendental Functions',
+      'intra-lnc-communication': 'Intra-LNC Communication',
       'intra-chip-collectives': 'Intra-Chip Collectives',
     },
     set: 'Benchmark set',
@@ -88,6 +89,7 @@ const STRINGS = {
       'matmul-performance': 'Matmul 性能',
       'power-throttling': '功耗降频',
       'transcendental-functions': '超越函数',
+      'intra-lnc-communication': 'LNC 内通信',
       'intra-chip-collectives': '芯片内集合通信',
     },
     // zh pending: English placeholders below until the final translation pass.

@@ -6,6 +6,7 @@ import { systolicArrayTests } from '../support/ubenchx-trainium3/systolic-array'
 import { matmulPerformanceTests } from '../support/ubenchx-trainium3/matmul-performance';
 import { powerThrottlingTests } from '../support/ubenchx-trainium3/power-throttling';
 import { transcendentalFunctionsTests } from '../support/ubenchx-trainium3/transcendental-functions';
+import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-lnc-communication';
 import { intraChipCollectivesTests } from '../support/ubenchx-trainium3/intra-chip-collectives';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
@@ -126,6 +127,11 @@ describe('uBenchX hub and test routes', () => {
         '/ubx/trainium3/transcendental-functions',
         'trainium3-transcendental-functions',
         'It is an initiation interval, not the duration of one instruction',
+      ],
+      [
+        '/ubx/trainium3/intra-lnc-communication',
+        'trainium3-intra-lnc-communication',
+        'the 4th, 8th and 12th of 12 executions are profiled',
       ],
       [
         '/ubx/trainium3/intra-chip-collectives',
@@ -642,5 +648,6 @@ describe('Trainium3 microbenchmark set', () => {
   matmulPerformanceTests();
   powerThrottlingTests();
   transcendentalFunctionsTests();
+  intraLncCommunicationTests();
   intraChipCollectivesTests();
 });
