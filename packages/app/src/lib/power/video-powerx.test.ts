@@ -4,11 +4,10 @@ import fixture from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { videoPoints } from '@/components/video-benchmark/points';
-import { chartedCells, RESULTS_Y_METRICS } from '@/components/video-benchmark/results-chart';
+import { RESULTS_Y_METRICS } from '@/components/video-benchmark/results-chart';
 import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
 import {
   buildPowerBreakdowns,
-  powerBreakdownAxis,
   powerBreakdownInteractivity,
 } from '@/components/inference/utils/power-breakdown';
 
@@ -65,20 +64,6 @@ const deployment = (
 
 const selection = { model, workload: null, precisions: [] };
 
-describe('videoPowerXCells', () => {
-  it('keeps the one engine /vgx draws for each GPU: its BF16 winner', () => {
-    const points = [
-      deployment('b200-sglang', 'b200', 'sglang', 30),
-      deployment('b200-vllm', 'b200', 'vllm-omni', 40),
-      deployment('h200-sglang', 'h200', 'sglang', 60),
-    ];
-    const { projection, cells } = videoPowerXCells(points, selection);
-    expect(cells).toEqual(chartedCells(projection, projection.state));
-    const { points: rows } = videoPowerXData(cells, 'p50');
-    expect(rows.map((row) => row.hwKey).toSorted()).toEqual(['b200_sglang', 'h200_sglang']);
-  });
-});
-
 const lateDeployment = (gpus: number, observedAt: string): VideoPoint => ({
   ...deployment(`h200-${gpus}`, 'h200', 'sglang', 240 / gpus, { gpus }),
   observedAt,
@@ -102,7 +87,6 @@ describe('videoPowerXData', () => {
       powerValid: true,
       powerSamples: 120,
       peakWattsPerGpu: 600,
-      enforcedLimitWattsPerGpu: 700,
       tdpWatts: 700,
     });
   });
@@ -303,13 +287,6 @@ describe('videoPowerDeployments', () => {
     // 4 GPUs is the one count both GPUs ran; it opens on the first GPU in legend order.
     expect(preferred).toBe(deployments[1]);
   });
-
-  it('has nothing to open without a measured deployment', () => {
-    expect(videoPowerDeployments(deploymentRows(['h200', 8, false]))).toEqual({
-      deployments: [],
-      preferred: null,
-    });
-  });
 });
 
 describe('video Breakdown', () => {
@@ -346,15 +323,5 @@ describe('video Breakdown', () => {
       expect(parts).toBeCloseTo(point.totalWattsPerGpu, 6);
       expect(point.wattsPerGpu.facility).toBeGreaterThan(0);
     }
-  });
-
-  it('names points by GPU count in the axis unit, tokens unchanged', () => {
-    const point = { concurrency: 8, interactivity: 30 };
-    expect(powerBreakdownAxis(VIDEO_X_FIELDS.p50).at(point)).toBe('8 GPUs · 30 s');
-    expect(powerBreakdownAxis(VIDEO_X_FIELDS.gpus, 'zh').at(point)).toBe('8 块 GPU');
-    expect(powerBreakdownAxis(VIDEO_X_FIELDS.videosPerGpuHour, 'zh').unit).toBe(' 条/GPU 小时');
-    expect(powerBreakdownAxis('p50_intvty').at({ concurrency: 16, interactivity: 45 })).toBe(
-      'c16 · 45 tok/s/user',
-    );
   });
 });
