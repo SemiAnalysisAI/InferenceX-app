@@ -81,13 +81,13 @@ verdict independent of `power_valid`; `power_audit.idle_reason_codes` says why a
 window failed. Idle power is not the pre-window P5 that the power trace calls
 its idle floor.
 
-`/api/v1/views/inference?utilization=<10-100>` models energy per token at that
-average utilisation: each point's measured and all-in energy-per-work fields are
-multiplied by 1 + ((100 − u) / u) × idle W ÷ loaded W, with the GPU ratio at the
-GPU boundary and the modeled IT ratio at IT and facility. The default, 100,
-returns the measured values. Below 100, points without a valid idle window are
-dropped and counted in `hiddenByUtilization`. GPU-role views and the optional
-panels stay as measured. `historical` rejects the parameter with a 400.
+`/api/v1/views/inference?utilization=<10-100>` multiplies each point's measured
+and all-in energy per unit of work by 1 + ((100 − u) / u) × idle W ÷ loaded W,
+with the GPU ratio at the GPU boundary and the modeled IT ratio at IT and
+facility; the default, 100, returns the measured values. Below 100, points
+without a valid idle window are dropped and counted in `hiddenByUtilization`,
+while GPU-role views and the optional panels stay as measured. `historical`
+rejects the parameter with a 400.
 
 ## GPU temperature telemetry
 
