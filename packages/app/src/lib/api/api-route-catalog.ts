@@ -221,7 +221,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '891f8db0f4695db0147154d511eb828e14536fac96817b062cea0ff3fa9582d6',
+    sourceSha256: '27deee210dddca1fc3cd121b86117dbe0904eb47430b5c7dffa6fb57559e1327',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1673,10 +1673,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-evidence.ts',
-    sourceSha256: '0ec6a84ffa73f1041bf830ac94c5229317de77cea9883b17d66725252f118bd6',
+    sourceSha256: '98ec0ddf46241a55a998eb72a4efba3aded693bd020c05992a9c04371d5847f3',
     reviewArea: {
       en: 'Sealed video completion, client timing and valid power metadata; absent measurements remain null.',
       zh: '封印视频的完成数、客户端计时及有效功率元数据；缺失测量保留 null。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/power-telemetry.ts',
+    sourceSha256: 'a68f4d6b18f1aa4097b0601fa3c083c124827afdedcec05dc96ac04226525c26',
+    reviewArea: {
+      en: 'Per-GPU video power telemetry and per-chip statistics over the measurement window; invalid power and total-only traces return none.',
+      zh: '测量窗口内的视频单 GPU 功率遥测与单芯片统计；功率无效或只记录总功率时不返回数据。',
     },
   },
   {

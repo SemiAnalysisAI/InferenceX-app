@@ -192,6 +192,32 @@ const evidence = (observation: VideoHistoryObservation): ResultsEvidence => ({
 });
 
 /** Publishes the B200 run with the two-sample power trace the detail view reads when it opens. */
+const B200_GPUS = [0, 1, 2, 3].map((index) => `GPU-b200-${index}`);
+/** A 4-GPU measurement window, one sample a second, with a sample on either side outside it. */
+const b200Power = {
+  source: 'srt-slurm.dcgm-power',
+  gpu_uuids: B200_GPUS,
+  window: { start_unix: 100, end_unix: 400 },
+  per_gpu: Object.fromEntries(
+    B200_GPUS.map((uuid) => [uuid, { role: 'h3-server', max_sample_gap_s: 1 }]),
+  ),
+  sample_series: Array.from({ length: 303 }, (_, step) => {
+    const second = 99 + step;
+    const perGpu = Object.fromEntries(
+      B200_GPUS.map((uuid, index) => [
+        uuid,
+        Math.round(900 + index * 40 + 60 * Math.sin((second + index * 25) / 18)),
+      ]),
+    );
+    return {
+      unix_seconds: second,
+      aggregate_watts: Object.values(perGpu).reduce((a, b) => a + b, 0),
+      per_gpu_watts: perGpu,
+      valid: true,
+    };
+  }),
+};
+
 const b200PowerTrace = (page: VideoHistoryPage) => {
   const entry = page.entries.find((item) => item.runId === B200_RUN)!;
   const saved = servingArtifact(Number(B200_RUN), entry.artifact.id, 'NVIDIA B200');
@@ -206,11 +232,7 @@ const b200PowerTrace = (page: VideoHistoryPage) => {
     /^gpu\/c\d+\/power\.json$/u.test(path)
       ? {
           ...(document as Record<string, unknown>),
-          window: { start_unix: 100, end_unix: 101 },
-          sample_series: [
-            { unix_seconds: 100, aggregate_watts: 3800, valid: true },
-            { unix_seconds: 101, aggregate_watts: 3900, valid: true },
-          ],
+          ...b200Power,
         }
       : /^gpu\/c\d+\/gpu-job\.json$/u.test(path)
         ? {
@@ -322,14 +344,33 @@ describe('VideoGenX Results', () => {
       'GitHub Actions Run',
     );
     cy.viewport(1280, 900);
-    cy.get('[data-testid="results-power-trace"] svg').should('exist');
+    // The power panel is the PowerX per-chip telemetry view over the measurement window only.
+    cy.get('[data-testid="results-power-trace"]').within(() => {
+      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('exist');
+      cy.get('[data-testid="power-telemetry-sample-count"]').should('have.text', '1,204');
+      cy.contains('NVIDIA DCGM').should('be.visible');
+      cy.get('[data-testid="gpu-stats-scope"]').should('contain', 'Measurement-window');
+      cy.get('table tbody tr').should('have.length', 4);
+      // One line per GPU from per_gpu_watts; the two samples outside the window are dropped.
+      cy.get('[data-testid="power-telemetry-display-mode-points"]').click();
+      cy.get('[data-testid="power-telemetry-display-series-chips"]').click();
+      cy.get('[data-testid="gpu-metrics-chart-svg"] .point').should('have.length', 1204);
+      cy.get('[data-testid="chart-legend"]').contains('Chip 3').click();
+      cy.get('[data-testid="gpu-metrics-chart-svg"] .point').should('have.length', 903);
+    });
+    cy.get('[data-testid="video-results-detail"]').should(($detail) => {
+      expect($detail[0].scrollWidth).to.be.at.most($detail[0].clientWidth + 1);
+    });
     cy.get('[data-testid="results-detail-latency"]')
       .invoke('text')
       .should('match', /^Recorded median \d/u);
     // Twenty clips have no meaningful tail, so neither the readout nor the histogram names one.
-    cy.get('[data-testid="video-results-detail"]')
-      .invoke('text')
-      .should('not.match', /p9[05]/iu);
+    // The power panel's P95 column is per-chip watts, not a latency tail.
+    cy.get('[data-testid="video-results-detail"]').should(($detail) => {
+      const latency = $detail.clone();
+      latency.find('[data-testid="results-power-trace"]').remove();
+      expect(latency.text()).not.to.match(/p9[05]/iu);
+    });
     cy.get('[data-testid="video-results-detail"]').should('contain', 'of valid clips met it');
     cy.get('[data-testid="results-detail-time"]').should('contain', 'first clip after load');
     cy.get('[data-testid="results-detail-tab-validity"]').click();

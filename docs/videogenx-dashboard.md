@@ -168,6 +168,9 @@
 
 - History omits the power trace, launch record, peak memory and time split ([History snapshot](./video-history.md#history-snapshot)). The detail reads them from the artifact on open (`use-published-cell.ts`).
 - The read uses `format=published`; a 204 for the named run retries with `format=live`. A non-OK status shows a "could not be loaded" notice.
+- The power panel is the PowerX per-chip telemetry view the AgentX point uses (`GpuTelemetryPanels`), fed by `videoPowerTelemetry` (`power-telemetry.ts`): one line per GPU from `per_gpu_watts`, measurement window only, under `powerTrace`'s validity rules.
+  - A trace with only totals and no `per_gpu_watts` says Not recorded rather than drawing a total as a chip.
+  - GPUs are numbered in `power.gpu_uuids` order. `videoPowerSeries` buckets the same rows into a PowerX `GpuPowerSeries`.
 - The trace `Skeleton` shows only when History marks power valid and does not record zero samples (older History has no count). Otherwise the panel says Not recorded.
 - Switching deployments keeps the previous read's trace, time split, peak memory and Configuration on screen, dimmed by `motion-stale`, until the new read lands. `Skeleton`s show only on the first read.
 

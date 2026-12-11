@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Distribution } from '@/components/inference/agentic-point/distribution';
+import { GpuTelemetryPanels } from '@/components/gpu-power/GpuTelemetryPanels';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
@@ -22,14 +23,14 @@ import { cardMemoryGb, enginePeakMemoryMb } from './peak-memory';
 import { repeatability, repeatabilityRows } from './repeatability';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
 import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
-import { powerTrace } from './results-evidence';
+import { videoPowerTelemetry } from './power-telemetry';
 import { deploymentSettings, gpuLayout } from './settings';
 import { timeSplit, type TimeSplit } from './time-split';
 import { usePublishedCell } from './use-published-cell';
 import { ScrollFade } from './use-scroll-fade';
 import { dollarFigures, kwhText, reading, signedPercent } from './format';
 import VideoDeploymentConfig, { Panel } from './VideoDeploymentConfig';
-import { ResultsLines, resultsNumber as n } from './VideoResultsCharts';
+import { resultsNumber as n } from './VideoResultsCharts';
 import styles from './results.module.css';
 
 const VideoReproduceSheet = dynamic(
@@ -70,8 +71,11 @@ const STRINGS = {
     trace: 'GPU Board Power over Time',
     traceLoading: 'Loading power trace…',
     traceFailed: 'Power trace could not be loaded',
-    time: 'Time (s)',
-    powerSummary: (avg: string, peak: string) => `Average ${avg} · observed peak ${peak}`,
+    traceWindow: 'Measurement window',
+    traceNote:
+      'Measurement window only: first measurement submit to last downloaded clip. Server start-up and warmup are excluded.',
+    traceStatsScope:
+      'Measurement-window statistics; server start-up and warmup are excluded, and the selected chart window does not change this table.',
     energy: 'Energy',
     perClip: 'kJ per valid clip',
     perFrame: 'J per frame',
@@ -178,8 +182,9 @@ const STRINGS = {
     trace: 'GPU 板卡功率时间序列',
     traceLoading: '正在加载功率时间序列…',
     traceFailed: '无法加载功率时间序列',
-    time: '时间（s）',
-    powerSummary: (avg: string, peak: string) => `平均 ${avg} · 观测峰值 ${peak}`,
+    traceWindow: '测量窗口',
+    traceNote: '仅含测量窗口：从首个测量请求提交到最后一条视频下载完成，不含服务启动与 warmup。',
+    traceStatsScope: '测量窗口内的统计，不含服务启动与 warmup；不随图表所选时间窗口变化。',
     energy: '能耗',
     perClip: '每条有效视频能耗（kJ）',
     perFrame: '每帧能耗（J）',
@@ -257,9 +262,6 @@ const STRINGS = {
 /** A cost under a "$" column heading, or a dash when it could not be modelled. */
 const costFigures = (value: number | null | undefined) =>
   finite(value) ? dollarFigures(value) : '—';
-
-const withUnit = (value: number | null | undefined, unit: string, digits: number) =>
-  value === null || value === undefined ? '—' : `${n(value, digits)} ${unit}`;
 
 /** Pairs two facts per row on phones; a `wide` fact (long prose) takes the full row there. */
 function Facts({ rows }: { rows: [string, ReactNode, { wide?: boolean }?][] }) {
@@ -497,8 +499,8 @@ export default function VideoDeploymentDetail({
   );
   // Older History has no sample count, so only a recorded zero rules a trace out.
   const traced = evidence?.powerValid === true && evidence.powerSamples !== 0;
-  const samples = useMemo(
-    () => (traced && stored ? powerTrace(stored.bundle, stored.cell) : []),
+  const telemetry = useMemo(
+    () => (traced && stored ? videoPowerTelemetry(stored.bundle, stored.cell) : null),
     [traced, stored],
   );
   const peakMb = useMemo(
@@ -726,46 +728,6 @@ export default function VideoDeploymentDetail({
                   )}
                 </p>
               </Panel>
-              <Panel title={s.trace} stale={stale}>
-                <div data-testid="results-power-trace">
-                  {samples.length > 0 ? (
-                    <ResultsLines
-                      series={[
-                        {
-                          key: point.hardwareKey ?? '',
-                          label: hardware,
-                          color,
-                          points: samples.map((sample) => ({
-                            x: sample.seconds,
-                            y: sample.watts,
-                          })),
-                        },
-                      ]}
-                      label={s.trace}
-                      xLabel={s.time}
-                      yLabel="W"
-                      width={phone ? 380 : 630}
-                    />
-                  ) : traced && (read.status === 'loading' || stale) ? (
-                    // Holds the chart's canvas, so the panel does not grow when the trace arrives.
-                    <Skeleton
-                      className={phone ? 'aspect-[380/262] w-full' : 'aspect-[630/262] w-full'}
-                      role="status"
-                      aria-label={s.traceLoading}
-                    />
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {traced && read.status === 'failed' ? s.traceFailed : s.notRecorded}
-                    </p>
-                  )}
-                </div>
-                <p className="text-xs">
-                  {s.powerSummary(
-                    withUnit(point.avgPowerW, 'W', 0),
-                    withUnit(evidence?.peakPowerW, 'W', 0),
-                  )}
-                </p>
-              </Panel>
               <Panel title={s.energy}>
                 <div className="grid grid-cols-2 gap-4">
                   <Stat
@@ -876,6 +838,32 @@ export default function VideoDeploymentDetail({
                 {peakMb !== null && <p className="text-xs text-muted-foreground">{s.memoryNote}</p>}
               </Panel>
             </div>
+            <Panel
+              title={s.trace}
+              stale={stale}
+              className="border-0 p-0 sm:p-0"
+              data-testid="results-power-trace"
+            >
+              {telemetry ? (
+                <div className="flex min-w-0 flex-col gap-4">
+                  <GpuTelemetryPanels
+                    series={telemetry}
+                    hardware={point.hardwareKey ?? undefined}
+                    analyticsPrefix="video_results_power"
+                    analyticsProps={{ gpu: point.hardwareKey ?? '' }}
+                    note={s.traceNote}
+                    windowLabel={s.traceWindow}
+                    statsScope={s.traceStatsScope}
+                  />
+                </div>
+              ) : traced && (read.status === 'loading' || stale) ? (
+                <Skeleton className="h-150 w-full" role="status" aria-label={s.traceLoading} />
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {traced && read.status === 'failed' ? s.traceFailed : s.notRecorded}
+                </p>
+              )}
+            </Panel>
             <p className="text-xs text-muted-foreground">{notMeasured}</p>
           </TabsContent>
           <TabsContent value="configuration" className="pt-2">
