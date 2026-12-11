@@ -159,6 +159,19 @@ describe('videoHeadroomRows', () => {
     expect(row.sizingGainPercent).toBeCloseTo((700 / 600 - 1) * 100, 6);
   });
 
+  it('lists every measured deployment, GPU by GPU in registry order, then by GPU count', () => {
+    expect(
+      videoHeadroomRows(
+        deploymentRows(['h100', 8], ['h200', 8], ['h100', 2], ['h200', 1], ['h200', 4, false]),
+      ).map((row) => [row.hwKey.split('_')[0], row.gpus]),
+    ).toEqual([
+      ['h200', 1],
+      ['h200', 8],
+      ['h100', 2],
+      ['h100', 8],
+    ]);
+  });
+
   it('leaves headroom and sizing null without a recorded peak', () => {
     const { points } = videoPowerXData(
       videoPowerXCells(
