@@ -57,21 +57,27 @@ const STRINGS = {
       'Load moves data from HBM into the on-chip SBUF; store moves it from SBUF back to HBM. The graph draws one direction at a time, for 1 chip and for 1 NeuronCore.',
     metric: 'Y-axis',
     metricTooltip:
-      'Achieved bandwidth in GB/s, or the same value as a share of the reference: AWS’s 4.9 TB/s HBM bandwidth for the full chip, and one eighth of it (612.5 GB/s) for one NeuronCore.',
+      'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is AWS’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore.',
     metrics: {
       bandwidth_gbps: 'Bandwidth (GB/s)',
-      reference_share_pct: 'Share of reference (%)',
+      mbu_pct: 'Memory bandwidth utilization (MBU)',
     },
     titles: {
-      load: 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF)',
-      store: 'HBM bandwidth by DMA descriptor mode: store (SBUF → HBM)',
+      bandwidth_gbps: {
+        load: 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF)',
+        store: 'HBM bandwidth by DMA descriptor mode: store (SBUF → HBM)',
+      },
+      mbu_pct: {
+        load: 'Memory bandwidth utilization (MBU) by DMA descriptor mode: load (HBM → SBUF)',
+        store: 'Memory bandwidth utilization (MBU) by DMA descriptor mode: store (SBUF → HBM)',
+      },
     },
     subtitle:
       'trn3.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · fp16, LNC=1 · 1 NeuronCore 2026-11-04, 1 chip 2026-11-05',
     xLabel: 'DMA copy message size',
     yLabels: {
       bandwidth_gbps: 'Achieved bandwidth (GB/s)',
-      reference_share_pct: 'Share of reference bandwidth (%)',
+      mbu_pct: 'Memory bandwidth utilization (MBU, %)',
     },
     directions: { load: 'Load (HBM → SBUF)', store: 'Store (SBUF → HBM)' },
     modes: { static: 'Static descriptors', hwdge: 'Hardware DGE', swdge: 'Software DGE' },
@@ -81,11 +87,11 @@ const STRINGS = {
       'one-neuroncore': '1 NeuronCore’s share: 612.5 GB/s',
       'full-chip': 'Chip HBM (AWS): 4.9 TB/s',
     },
-    referenceShare: 'Reference: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore',
+    mbuReference: '100% MBU: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore',
     perCopy: (size: string) => `${size} per copy`,
     bandwidth: 'Bandwidth',
     chipBandwidth: 'Chip bandwidth',
-    shareOf: { 'one-neuroncore': 'Share of 612.5 GB/s', 'full-chip': 'Share of 4.9 TB/s' },
+    mbuOf: { 'one-neuroncore': 'MBU (of 612.5 GB/s)', 'full-chip': 'MBU (of 4.9 TB/s)' },
     range: 'Range over executions',
     burst: 'Burst',
     burstValue: (copies: string, total: string) => `${copies} copies, ${total}`,
@@ -110,8 +116,8 @@ const STRINGS = {
       reference: {
         bandwidth_gbps:
           'The dotted lines are shares of AWS’s specification, not measured limits: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore.',
-        reference_share_pct:
-          'The dotted line at 100% is each series’ own reference, a share of AWS’s specification and not a measured limit: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore.',
+        mbu_pct:
+          'MBU is each series’ bandwidth as a percentage of its own reference, which is a share of AWS’s specification and not a measured limit: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore. The dotted line marks 100%.',
       },
       partial:
         'The ringed points (static stores at 128 KiB, 1 chip and 1 NeuronCore) are partial captures: the trace holds half of the burst, and the value covers that half.',
@@ -135,21 +141,27 @@ const STRINGS = {
       'Load moves data from HBM into the on-chip SBUF; store moves it from SBUF back to HBM. The graph draws one direction at a time, for 1 chip and for 1 NeuronCore.',
     metric: 'Y 轴',
     metricTooltip:
-      '实测带宽（GB/s），或该带宽占参考值的比例：整颗芯片的参考值为 AWS 公布的 4.9 TB/s HBM 带宽，单个 NeuronCore 的参考值为其八分之一（612.5 GB/s）。',
+      'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is AWS’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore.',
     metrics: {
       bandwidth_gbps: '带宽（GB/s）',
-      reference_share_pct: '占参考值比例（%）',
+      mbu_pct: 'Memory bandwidth utilization (MBU)',
     },
     titles: {
-      load: 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF)',
-      store: 'HBM bandwidth by DMA descriptor mode: store (SBUF → HBM)',
+      bandwidth_gbps: {
+        load: 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF)',
+        store: 'HBM bandwidth by DMA descriptor mode: store (SBUF → HBM)',
+      },
+      mbu_pct: {
+        load: 'Memory bandwidth utilization (MBU) by DMA descriptor mode: load (HBM → SBUF)',
+        store: 'Memory bandwidth utilization (MBU) by DMA descriptor mode: store (SBUF → HBM)',
+      },
     },
     subtitle:
       'trn3.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · fp16, LNC=1 · 1 NeuronCore 2026-11-04, 1 chip 2026-11-05',
     xLabel: '单次 DMA 拷贝的消息大小',
     yLabels: {
       bandwidth_gbps: '实测带宽（GB/s）',
-      reference_share_pct: '占参考带宽的比例（%）',
+      mbu_pct: 'Memory bandwidth utilization (MBU, %)',
     },
     directions: { load: 'Load（HBM → SBUF）', store: 'Store（SBUF → HBM）' },
     modes: { static: '静态描述符', hwdge: '硬件 DGE', swdge: '软件 DGE' },
@@ -159,11 +171,11 @@ const STRINGS = {
       'one-neuroncore': '1 NeuronCore’s share: 612.5 GB/s',
       'full-chip': '整颗芯片的 HBM 带宽（AWS）：4.9 TB/s',
     },
-    referenceShare: 'Reference: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore',
+    mbuReference: '100% MBU: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore',
     perCopy: (size: string) => `每次拷贝 ${size}`,
     bandwidth: '带宽',
     chipBandwidth: '整颗芯片带宽',
-    shareOf: { 'one-neuroncore': '占 612.5 GB/s 的比例', 'full-chip': '占 4.9 TB/s 的比例' },
+    mbuOf: { 'one-neuroncore': 'MBU (of 612.5 GB/s)', 'full-chip': 'MBU (of 4.9 TB/s)' },
     range: '各次执行的范围',
     burst: '突发传输',
     burstValue: (copies: string, total: string) => `${copies} 次拷贝，共 ${total}`,
@@ -186,8 +198,8 @@ const STRINGS = {
       reference: {
         bandwidth_gbps:
           'The dotted lines are shares of AWS’s specification, not measured limits: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore.',
-        reference_share_pct:
-          'The dotted line at 100% is each series’ own reference, a share of AWS’s specification and not a measured limit: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore.',
+        mbu_pct:
+          'MBU is each series’ bandwidth as a percentage of its own reference, which is a share of AWS’s specification and not a measured limit: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore. The dotted line marks 100%.',
       },
       partial:
         'The ringed points (static stores at 128 KiB, 1 chip and 1 NeuronCore) are partial captures: the trace holds half of the burst, and the value covers that half.',
@@ -235,7 +247,7 @@ export function HbmBandwidthContent() {
       hbmReferences(HBM_BANDWIDTH_RESULT, direction, metric).map((reference) => ({
         key: reference.key,
         value: reference.value,
-        label: reference.scope ? t.references[reference.scope] : t.referenceShare,
+        label: reference.scope ? t.references[reference.scope] : t.mbuReference,
         series: reference.series,
       })),
     [direction, metric, t],
@@ -260,7 +272,7 @@ export function HbmBandwidthContent() {
         scope === 'one-neuroncore'
           ? [
               { label: t.bandwidth, value: `${gbps(number('bandwidth_gbps'))} GB/s` },
-              { label: t.shareOf[scope], value: percent(number('reference_share_pct')) },
+              { label: t.mbuOf[scope], value: percent(number('mbu_pct')) },
               {
                 label: t.range,
                 value: `${gbps(number('bandwidth_min_gbps'))}–${gbps(number('bandwidth_max_gbps'))} GB/s`,
@@ -272,7 +284,7 @@ export function HbmBandwidthContent() {
             ]
           : [
               { label: t.chipBandwidth, value: `${gbps(number('bandwidth_gbps'))} GB/s` },
-              { label: t.shareOf[scope], value: percent(number('reference_share_pct')) },
+              { label: t.mbuOf[scope], value: percent(number('mbu_pct')) },
               { label: t.perCore, value: `${gbps(number('per_neuroncore_gbps'))} GB/s` },
               {
                 label: t.coreRange,
@@ -337,7 +349,7 @@ export function HbmBandwidthContent() {
         caption={
           <div className="md:pr-24">
             <Heading as="h2" level="card">
-              {t.titles[direction]}
+              {t.titles[metric][direction]}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>
             </Heading>
           </div>

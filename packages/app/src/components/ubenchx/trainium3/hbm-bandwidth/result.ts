@@ -8,18 +8,18 @@ import data from './data.json';
 
 const CORE_COLUMNS = Array.from({ length: 8 }, (_, core) => `core_${core}_gbps`);
 
-/** Bandwidth as a share of the chart's reference value (AWS's chip figure, or one eighth of it). */
+/** Memory bandwidth utilization: bandwidth as a percentage of the chart's reference value (AWS's chip figure, or one eighth of it). */
 const referenceShare: Trainium3Derivation['row'] = (row, _series, chart) => ({
-  reference_share_pct: (trainium3Number(row, 'bandwidth_gbps')! / chart.references[0].value) * 100,
+  mbu_pct: (trainium3Number(row, 'bandwidth_gbps')! / chart.references[0].value) * 100,
 });
 
 const DERIVATIONS: Record<string, Trainium3Derivation> = {
   'one-neuroncore': {
-    metrics: [{ key: 'reference_share_pct', unit: '%' }],
+    metrics: [{ key: 'mbu_pct', unit: '%' }],
     row: referenceShare,
   },
   'full-chip': {
-    metrics: [{ key: 'reference_share_pct', unit: '%' }],
+    metrics: [{ key: 'mbu_pct', unit: '%' }],
     row: (row, series, chart) => {
       const perCore = CORE_COLUMNS.map((column) => trainium3Number(row, column)!);
       const mean = trainium3Number(row, 'bandwidth_gbps')! / trainium3Number(row, 'cores')!;

@@ -22,7 +22,7 @@ export type HbmDirection = (typeof HBM_DIRECTIONS)[number];
 export const HBM_MODES = ['static', 'hwdge', 'swdge'] as const;
 export type HbmMode = (typeof HBM_MODES)[number];
 
-export const HBM_METRICS = ['bandwidth_gbps', 'reference_share_pct'] as const;
+export const HBM_METRICS = ['bandwidth_gbps', 'mbu_pct'] as const;
 export type HbmMetric = (typeof HBM_METRICS)[number];
 
 export interface HbmPoint {
@@ -91,16 +91,16 @@ export function hbmSeries(
 }
 
 /**
- * In GB/s each scope has its own specification line, which belongs to that scope's series. As a
- * share of reference every series is divided by its own scope's value, so one line at 100% serves
- * all of them.
+ * In GB/s each scope has its own specification line, which belongs to that scope's series. As
+ * memory bandwidth utilization (MBU) every series is divided by its own scope's value, so one line
+ * at 100% serves all of them.
  */
 export function hbmReferences(
   result: Trainium3Result,
   direction: HbmDirection,
   metric: HbmMetric,
 ): HbmReference[] {
-  if (metric === 'reference_share_pct') return [{ key: 'reference_share', value: 100 }];
+  if (metric === 'mbu_pct') return [{ key: 'mbu_reference', value: 100 }];
   const series = hbmSeries(result, direction, metric);
   return HBM_SCOPES.map((scope) => {
     const reference = trainium3Chart(result, scope).references[0];

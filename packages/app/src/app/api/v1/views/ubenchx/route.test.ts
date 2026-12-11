@@ -556,12 +556,12 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
       bandwidth_gbps: 544.4982433934555,
       captured_fraction: 1,
     });
-    expect(store.rows[0].reference_share_pct).toBeCloseTo((544.4982433934555 / 612.5) * 100, 12);
+    expect(store.rows[0].mbu_pct).toBeCloseTo((544.4982433934555 / 612.5) * 100, 12);
     expect(store.rows[1]).toMatchObject({ transfer_bytes: 131072, captured_fraction: 0.5 });
     const load = chip.series.find((series: { key: string }) => series.key === 'load_static');
     const row = load.rows.find((r: { transfer_bytes: number }) => r.transfer_bytes === 2097152);
     expect(row.bandwidth_gbps).toBeCloseTo(4805.787685254275, 9);
-    expect(row.reference_share_pct).toBeCloseTo((row.bandwidth_gbps / 4900) * 100, 12);
+    expect(row.mbu_pct).toBeCloseTo((row.bandwidth_gbps / 4900) * 100, 12);
     expect(row.change_from_alone_pct).toBeCloseTo(
       (row.bandwidth_gbps / 8 / row.alone_gbps - 1) * 100,
       12,

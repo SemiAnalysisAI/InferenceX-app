@@ -57,7 +57,7 @@ describe('Trainium3 HBM bandwidth result', () => {
     expect(chart.x).toEqual({ key: 'transfer_bytes', unit: 'B', scale: 'log' });
     expect(chart.metrics).toEqual([
       { key: 'bandwidth_gbps', unit: 'GB/s' },
-      { key: 'reference_share_pct', unit: '%', derived: true },
+      { key: 'mbu_pct', unit: '%', derived: true },
     ]);
   });
 
@@ -84,8 +84,8 @@ describe('Trainium3 HBM bandwidth result', () => {
       },
     ]);
     const row = rowAt(one, 'store_static', 65536);
-    expect(value(row, 'reference_share_pct')).toBeCloseTo(88.89767, 4);
-    expect(value(rowAt(one, 'load_static', 65536), 'reference_share_pct')).toBeCloseTo(80.36255, 4);
+    expect(value(row, 'mbu_pct')).toBeCloseTo(88.89767, 4);
+    expect(value(rowAt(one, 'load_static', 65536), 'mbu_pct')).toBeCloseTo(80.36255, 4);
     expect(row).toMatchObject({
       fdim: 256,
       copies: 1024,
@@ -112,7 +112,7 @@ describe('Trainium3 HBM bandwidth result', () => {
       }
     const row = rowAt(chip, 'load_static', 2097152);
     expect(value(row, 'bandwidth_gbps')).toBeCloseTo(4805.787685254275, 9);
-    expect(value(row, 'reference_share_pct')).toBeCloseTo(98.0773, 4);
+    expect(value(row, 'mbu_pct')).toBeCloseTo(98.0773, 4);
     expect(value(row, 'per_neuroncore_gbps')).toBeCloseTo(600.7235, 4);
     expect(row.alone_gbps).toBe(608.2020689088528);
     expect(value(row, 'change_from_alone_pct')).toBeCloseTo(-1.2296, 4);
@@ -124,7 +124,7 @@ describe('Trainium3 HBM bandwidth result', () => {
       for (const series of chart.series)
         for (const row of series.rows) {
           expect(value(row, 'bandwidth_gbps')).toBeLessThan(chart.references[0].value);
-          expect(value(row, 'reference_share_pct')).toBeLessThan(100);
+          expect(value(row, 'mbu_pct')).toBeLessThan(100);
         }
   });
 
