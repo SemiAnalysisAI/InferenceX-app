@@ -16,7 +16,7 @@ reference. Its order follows that argument.
 1. `reference-psnr` shows every lossless clip of one published run against an example 10–17 dB
    cut-off. Several clips fall inside the band with no lossy optimization. Each GPU spans most of the
    range on its own, and most prompts score about the same on both GPUs, so the spread follows the
-   prompt, not the hardware or the engine.
+   prompt, not the hardware.
 2. `method` renders `MethodDiagram` from `QualityMethod.tsx`, the diagram the dashboard's "How we
    score quality" panel draws, so the two never disagree.
 3. `tradeoff` shows how the future speedup-against-quality chart will read.

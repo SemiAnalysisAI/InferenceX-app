@@ -23,8 +23,8 @@ function published(artifactId: number, hardware: string, manifestSha256: string,
 
 const B200 = published(7, 'NVIDIA B200', 'a'.repeat(64));
 const H100 = published(8, 'NVIDIA H100', 'b'.repeat(64));
-/** Published but never approved for the dashboard. */
-const H200 = published(9, 'NVIDIA H200', 'c'.repeat(64));
+/** A pinned H100 cell published but never approved for the dashboard, scoring 12 dB and sorting first. */
+const UNAPPROVED = published(9, 'NVIDIA H100', '4'.repeat(64), 12);
 
 interface Cell {
   engine?: string;
@@ -38,7 +38,7 @@ interface Cell {
  */
 const OUTSIDE: [StoredArtifact, Cell][] = [
   [published(10, 'NVIDIA B200', '0'.repeat(64), 12), { engine: 'vllm-omni' }],
-  [published(11, 'NVIDIA B200', '1'.repeat(64), 12), { gpus: 2 }],
+  [published(11, 'NVIDIA B200', '1'.repeat(64), 12), { gpus: 8 }],
   [published(12, 'NVIDIA B200', '2'.repeat(64), 12), { model: 'Wan-AI/Wan2.2-T2V-A14B-Diffusers' }],
   [published(13, 'NVIDIA A100', '3'.repeat(64), 12), {}],
 ];
@@ -48,7 +48,7 @@ const OUTSIDE: [StoredArtifact, Cell][] = [
  * carries a second cell, which must not draw a second B200 row.
  */
 function entry(saved: StoredArtifact, cell: Cell = {}) {
-  const history = { ...videoHistoryEntry(saved, null), approved: saved !== H200 };
+  const history = { ...videoHistoryEntry(saved, null), approved: saved !== UNAPPROVED };
   const [source] = history.sources;
   const [observation] = source.observations;
   const served = {
@@ -74,7 +74,7 @@ function respond(query: URLSearchParams, failing?: number) {
             schemaVersion: 1,
             nextPage: 6,
             entries: [
-              ...[H100, H200].map((saved) => entry(saved)),
+              ...[H100, UNAPPROVED].map((saved) => entry(saved)),
               ...OUTSIDE.map(([saved, cell]) => entry(saved, cell)),
             ],
           }
@@ -83,7 +83,7 @@ function respond(query: URLSearchParams, failing?: number) {
   const id = Number(query.get('artifact'));
   if (id === failing) return new Response(null, { status: 503 });
   return Response.json(
-    [B200, H100, H200, ...OUTSIDE.map(([saved]) => saved)].find(
+    [B200, H100, UNAPPROVED, ...OUTSIDE.map(([saved]) => saved)].find(
       (saved) => saved.artifact.id === id,
     ),
   );
