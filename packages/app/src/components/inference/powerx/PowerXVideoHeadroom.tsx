@@ -47,7 +47,11 @@ type Strings = (typeof STRINGS)[keyof typeof STRINGS];
 
 const int = (value: number) => Math.round(value).toLocaleString('en-US');
 const pct = (value: number) => `${Math.round(value)}%`;
-const signed = (value: number) => `${value >= 0 ? '+' : '−'}${Math.round(Math.abs(value))}%`;
+/** A signed whole percent; one that rounds to zero reads 0%, never +0% or −0%. */
+export const signed = (value: number) => {
+  const whole = Math.round(Math.abs(value));
+  return whole === 0 ? '0%' : `${value > 0 ? '+' : '−'}${whole}%`;
+};
 const dash = <span className="text-muted-foreground/60">—</span>;
 
 function numberColumn(

@@ -1,4 +1,5 @@
 'use client';
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
@@ -1408,7 +1409,7 @@ export default function ChartDisplay({
                               logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                             >
                               {getModelLabel(graph.model as Model)}
-                              {isRegisteredModel(graph.model) ? (
+                              {isRegisteredModel(graph.model) || isVideoModelId(graph.model) ? (
                                 ' '
                               ) : (
                                 <span data-testid="unregistered-model-label">
@@ -1420,7 +1421,10 @@ export default function ChartDisplay({
                                 surfaceMetricText(
                                   metricChartTitle(
                                     graph.chartDefinition,
-                                    selectedYAxisMetric,
+                                    // Video Breakdown splits one deployment's energy per clip.
+                                    video && powerXTab === 'breakdown'
+                                      ? 'y_measuredKjPerClip'
+                                      : selectedYAxisMetric,
                                     locale,
                                   ),
                                   powerXSurface,
@@ -1884,7 +1888,9 @@ export default function ChartDisplay({
                     title={powerXSurface ? POWERX_VOCAB[locale].title : t.inferencePerformance}
                     level={headerLevel}
                     description={
-                      powerXSurface ? POWERX_VOCAB[locale].description : t.inferencePerformanceDesc
+                      powerXSurface
+                        ? POWERX_VOCAB[locale][video === null ? 'description' : 'videoDescription']
+                        : t.inferencePerformanceDesc
                     }
                     actions={
                       powerXSurface ? (
@@ -1906,12 +1912,20 @@ export default function ChartDisplay({
                     <PowerXViewTabs
                       selection={powerXSelection}
                       onSelectionChange={setPowerXSelection}
+                      video={video !== null}
                     />
                   )}
                   <ChartControls
                     scenarioInFooter={!powerXSurface}
                     showXAxisMode
-                    runContext={selectedGPUs.length === 0 ? <WorkflowInfoDisplay /> : undefined}
+                    // Run date and Compare history pick benchmark runs; the video scenario reads
+                    // VideoGenX History, so neither applies to it.
+                    runContext={
+                      video === null && selectedGPUs.length === 0 ? (
+                        <WorkflowInfoDisplay />
+                      ) : undefined
+                    }
+                    hideGpuComparison={video !== null}
                     powerXControls={
                       powerXLayout && powerXMounted
                         ? (slots) => (

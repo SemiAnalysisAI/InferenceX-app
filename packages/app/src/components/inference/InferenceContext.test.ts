@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import {
+  chartLoadState,
   InferenceContextsProvider,
   matchRequestedHw,
   openedUrlNamesParam,
@@ -63,6 +64,38 @@ describe('inference requested and effective axis selectors', () => {
     expect(resolveE2eXAxisMetric('p90_ttft', 'e2e', Scenario.AgenticTraces, 'p75')).toBeNull();
     expect(resolveE2eXAxisMetric('p90_ttft', 'interactivity', Scenario.AgenticTraces, 'p75')).toBe(
       'p90_ttft',
+    );
+  });
+});
+
+describe('chart load state', () => {
+  const failed = {
+    availabilityError: 'availability down',
+    workflowError: 'workflow down',
+    chartDataError: null,
+    loading: true,
+    refreshing: true,
+  };
+
+  it('fails a token scenario on benchmark availability or workflow errors', () => {
+    expect(chartLoadState('fixed-seq', failed)).toEqual({
+      loading: false,
+      refreshing: false,
+      error: 'availability down',
+    });
+    expect(chartLoadState('agentic', { ...failed, availabilityError: null }).error).toBe(
+      'workflow down',
+    );
+  });
+
+  it('holds or fails the video scenario on its own VideoGenX read only', () => {
+    expect(chartLoadState('video', failed)).toEqual({
+      loading: true,
+      refreshing: true,
+      error: null,
+    });
+    expect(chartLoadState('video', { ...failed, chartDataError: 'history down' }).error).toBe(
+      'history down',
     );
   });
 });

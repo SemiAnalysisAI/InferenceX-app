@@ -6,6 +6,7 @@ import { positive, wholeGpus, type VideoPoint } from '@/components/video-benchma
 import {
   DEFAULT_RESULTS_STATE,
   resultProjection,
+  workloadMenuLabels,
   type ResultCell,
 } from '@/components/video-benchmark/results';
 import {
@@ -75,18 +76,31 @@ export interface VideoPowerXSelection {
   precisions: readonly string[];
 }
 
-/** One model's workload as /vgx projects it, cut to the engine /vgx draws on each GPU. */
-export function videoPowerXCells(points: VideoPoint[], selection: VideoPowerXSelection) {
+/**
+ * One model's workload as /vgx projects it, cut to the engine /vgx draws on each GPU; its
+ * workloads carry the label /vgx's menu shows.
+ */
+export function videoPowerXCells(
+  points: VideoPoint[],
+  selection: VideoPowerXSelection,
+  locale: Locale = 'en',
+) {
   const projection = resultProjection(points, {
     ...DEFAULT_RESULTS_STATE,
     model: selection.model,
     workload: selection.workload,
     precisions: [...selection.precisions],
   });
+  const { workloads } = projection.options;
+  const byId = new Map(points.map((point) => [point.id, point]));
+  const labels = workloadMenuLabels(
+    workloads.map(({ key }) => byId.get(key)!),
+    locale,
+  );
   return {
     projection,
     cells: chartedCells(projection, projection.state),
-    workloads: projection.options.workloads,
+    workloads: workloads.map((workload, index) => ({ ...workload, label: labels[index]! })),
     workload: projection.state.workload,
   };
 }
