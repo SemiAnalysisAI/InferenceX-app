@@ -2,8 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 
 /**
  * The first History read /vgx and `/api/v1/views/video` make (`VIDEO_HISTORY_MAX_PAGES` pages
- * from page 1), as video points. PowerX's video scenario charts these; a partial read fails, as
- * every History reader treats it.
+ * from page 1), as video points for PowerX's video scenario; a partial read fails.
  */
 export function videoHistoryQueryOptions(enabled = true) {
   return queryOptions({

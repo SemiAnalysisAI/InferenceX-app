@@ -1689,7 +1689,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/power/video-powerx.ts',
-    sourceSha256: '5d376f6530f679f3cc964e7638714eb7ba3b153fd9f507d1351eac3e81834374',
+    sourceSha256: 'e5b34eccd93f2c096d70184c9dbfef79bb6747466e006356e27b69d778b33e43',
     reviewArea: {
       en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP, IT and facility power and kJ per clip modeled from the chassis model at an assumed fixed-seq-len state, and headroom from the observed peak; invalid power keeps its row with null measurements, and the P90 and token-unit gaps are named.',
       zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，按假定的 fixed-seq-len 运行状态由机箱模型估算的 IT 与数据中心功耗及每条视频能耗，以及按观测峰值计算的余量；功率无效时保留该行、实测值为 null，并说明 P90 与 token 单位不可用的原因。',
@@ -1697,7 +1697,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/power/video-powerx-axis.ts',
-    sourceSha256: 'a434251e17b7becb94d1f92eb128d86f82c57c2fc3e9512510b0dd51b9543dd0',
+    sourceSha256: '16b89e67be04f501d85827a534d8a890e18ab2b93152e091d120d498ea21e2fc',
     reviewArea: {
       en: 'PowerX video x-axis options (P50 clip time, videos per GPU-hour, GPUs per deployment) and the P90 statistic and token units a video row names as unavailable, with their reasons.',
       zh: 'PowerX 视频场景的 X 轴选项（单条视频耗时 P50、每 GPU 小时视频数、每部署 GPU 数），以及视频数据行标为不可用的 P90 统计量与 token 单位及其原因。',
@@ -1911,7 +1911,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'd8ac3a52fdec8a6adfc9d067474887208394b7e175781c21623a94bec5e9509f',
+    sourceSha256: '0972d74c4cb8bcdc9cb4e10a33a8f1a2b7402fd58231d8b5deb2795ff9b83cdf',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

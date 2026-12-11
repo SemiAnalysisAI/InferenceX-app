@@ -302,7 +302,7 @@ export const DASHBOARD_API_COVERAGE = {
   powerx: {
     view: 'inference',
     exclusion:
-      'The Video scenario (i_seq=video-clip) is served by video view=powerx: i_vwork, i_prec and i_vx map to r_workload, r_prec and r_x. Its Breakdown compares the returned rows at Compare At (i_vat, on the r_x axis) and its Over Time deployment select (i_vpoint) picks which row to open, both presentation only; a row’s per-GPU chips and trace come from video view=detail with r_point.',
+      'The Video scenario (i_seq=video-clip) is served by video view=powerx: i_vwork, i_prec and i_vx map to r_workload, r_prec and r_x; i_vat and i_vpoint are presentation only. Per-GPU chips and traces come from video view=detail with r_point.',
   },
   operatorx: { view: 'operatorx' },
   collectivex: { view: 'collectivex' },

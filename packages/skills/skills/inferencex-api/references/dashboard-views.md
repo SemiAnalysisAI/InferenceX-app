@@ -1397,51 +1397,55 @@ does, and returns 400 with `format=csv`.
 
 ### PowerX video scenario
 
-`/pwx` offers the VideoGenX models (Wan2.2-T2V-A14B, MiniMax-H3) under a third scenario
-kind, Video (`i_seq=video-clip`), beside fixed-seq and agentic. The inference views reject
-`scenario=video-clip` with a pointer here; `GET /api/v1/views/video?view=powerx` returns
-what the page draws. It requires `r_model` (400 without it; `unofficialrun` is rejected) and
-reads the cells `/vgx` charts for `r_workload` and `r_prec` under its default selection, so
-each GPU keeps the one engine its BF16 winner sets and no engine is compared. An
-`r_workload` that names another model's workload opens `r_model`'s default one instead of
-returning no rows. `r_x` picks
-the x axis: `p50` seconds per clip (default), `videosPerGpuHour` or `gpus`; unknown values
-use the default. On the page these are `i_vwork` (workload), `i_vx` (x axis) and
-`i_vpoint` (the deployment Over Time opens); Breakdown compares the GPUs at Compare At
-(`i_vat`, on the `r_x` axis), presentation only. Energy per Clip and Power Draw take the
-GPU, IT, Facility and All boundaries as token rows do.
+`/pwx` offers the VideoGenX models (Wan2.2-T2V-A14B, MiniMax-H3) under a third scenario kind,
+Video (`i_seq=video-clip`). The inference views reject `scenario=video-clip` with a pointer
+here; `GET /api/v1/views/video?view=powerx` returns what the page draws.
 
-- `rows[]`, one per deployment: `{ key, runId, pointId, hwKey, engine, gpus, concurrency,
-  precision, date, x, validClips, powerValid, powerSamples, kjPerClip, itKjPerClip,
-  facilityKjPerClip, wattsPerGpu, itWattsPerGpu, facilityWattsPerGpu, systemPower,
-  percentTdp, peakWattsPerGpu, tdpWatts }`. `kjPerClip`, `wattsPerGpu` and `percentTdp`
-  are measured GPU values from History. The IT and facility fields come from the server
-  power model token rows use, fed the measured W per GPU (a deployment smaller than one
-  chassis takes its GPUs' share, as AgentX does); facility is IT × PUE, and the per-clip
-  values scale `kjPerClip` by those watts over the measured watts. The model has no video
-  operating state, so video assumes `fixed-seq-len` with the CPU modeled and scale-out off.
-  `systemPower` names the model revision, state, PUE and chassis basis, or
-  `{ status: 'unsupported', reason }` (A100: `hardware`) with the IT and facility fields
-  null. A deployment with invalid power keeps its row with every power field null, never
-  zero, and the chart lists it as not plotted.
-- `powerBreakdowns` has the inference view's `powerBreakdowns` shape, one series per GPU
-  and precision; each point carries its deployment `key` and `gpus`, the measured GPU part
-  and the modeled server and facility parts per GPU, summing to `totalWattsPerGpu`. The
-  page's Breakdown reads the point nearest Compare At; its By GPU drill-in (per-GPU kJ per
-  clip by role) and Over Time (per-GPU traces) read the deployment's artifact as
-  `view=detail` does, so call `view=detail` for its `powerChips` and `powerTrace`.
-- `headroom[]` is the Headroom table, one row per measured deployment in hardware registry
-  order then GPU count: `{ key, hwKey, gpus, precision, avgWatts, peakWatts, tdpWatts,
-  peakPercentTdp, headroomPercent, sizingGainPercent }`. History records an average and an
-  observed peak, not a P90, so the peak stands in for P90: `headroomPercent = 100 −
-  peakPercentTdp`, and `sizingGainPercent` compares GPUs per GW sized at the peak plus the
-  token default 10% margin with sizing at TDP. Peak fields are null without a recorded peak.
-- `unavailable` gives the reason P75/P90 (`p90`) and token units (`tokenUnits`) do not
-  apply; the page hides those controls for video.
+- Selection: `r_model` is required (400 without it) and `unofficialrun` is rejected. The view
+  reads the cells `/vgx` charts for `r_workload` and `r_prec` under its default selection, one
+  engine per GPU. An `r_workload` of another model opens `r_model`'s default workload.
+- `r_x` picks the x axis: `p50` seconds per clip (default), `videosPerGpuHour` or `gpus`;
+  unknown values use the default. The page's `i_vwork`, `i_prec` and `i_vx` map to
+  `r_workload`, `r_prec` and `r_x`; `i_vpoint` and `i_vat` are presentation only.
+- `rows[]` has one entry per deployment: `{ key, runId, pointId, hwKey, engine, gpus,
+  concurrency, precision, date, x, validClips, powerValid, powerSamples, kjPerClip,
+  itKjPerClip, facilityKjPerClip, wattsPerGpu, itWattsPerGpu, facilityWattsPerGpu,
+  systemPower, percentTdp, peakWattsPerGpu, tdpWatts }`. `kjPerClip`, `wattsPerGpu` and
+  `percentTdp` are measured GPU values from History. A deployment with invalid power keeps its
+  row with every power field null, never zero.
+- The IT and facility fields come from the server power model token rows use, fed the measured
+  W per GPU; a deployment smaller than one chassis takes its GPUs' share.
+- Facility is IT × PUE; the per-clip values scale `kjPerClip` by those watts over the measured
+  watts.
+- The model has no video state, so video assumes `fixed-seq-len` (CPU modeled, scale-out off).
+- `systemPower` names the model revision, state, PUE and chassis basis, or is
+  `{ status: 'unsupported', reason }` (A100: `hardware`) with the IT and facility fields null.
+- `powerBreakdowns` has the inference view's `powerBreakdowns` shape, one series per GPU and
+  precision; each point carries its deployment `key` and `gpus` and the per-GPU measured GPU,
+  modeled server and modeled facility parts, summing to `totalWattsPerGpu`. Per-GPU chips and
+  traces come from `view=detail` (`powerChips`, `powerTrace`).
+- `headroom[]` has one row per measured deployment, in hardware registry order then GPU count:
+  `{ key, hwKey, gpus, precision, avgWatts, peakWatts, tdpWatts, peakPercentTdp,
+  headroomPercent, sizingGainPercent }`. History records no P90, so the observed peak stands
+  in: `headroomPercent = 100 − peakPercentTdp`, and `sizingGainPercent` compares GPUs per GW
+  sized at the peak plus the token default 10% margin with sizing at TDP. Peak fields are null
+  without a recorded peak.
+- `unavailable` gives the reason P75/P90 (`p90`) and token units (`tokenUnits`) do not apply.
 
 Example: `/api/v1/views/video?view=powerx&r_model=Wan-AI/Wan2.2-T2V-A14B-Diffusers&r_x=videosPerGpuHour`.
 
-中文：`/pwx` 在第三种场景类型“视频”（`i_seq=video-clip`）下提供 VideoGenX 模型（Wan2.2-T2V-A14B、MiniMax-H3），与固定序列和智能体场景并列。推理类视图会拒绝 `scenario=video-clip` 并指向此处；`GET /api/v1/views/video?view=powerx` 返回页面绘制的数据。该视图必须带 `r_model`（缺少时返回 400；不接受 `unofficialrun`），读取 `/vgx` 在默认选择下为 `r_workload` 和 `r_prec` 绘制的数据点，每种 GPU 只保留由 BF16 胜者决定的一个引擎，不做引擎比较。若 `r_workload` 指向其他模型的工作负载，则改为打开 `r_model` 的默认工作负载，而不是返回空结果。`r_x` 选择 X 轴：`p50` 单条视频耗时（默认）、`videosPerGpuHour` 或 `gpus`，未知取值使用默认值。页面上对应 `i_vwork`（工作负载）、`i_vx`（X 轴）和 `i_vpoint`（“随时间变化”打开的部署）；“功耗构成”在对比点（`i_vat`，位于 `r_x` 轴上）处对比各 GPU，仅为展示。“每条视频能耗”和“功耗”视图与 token 数据一样提供 GPU、IT、数据中心和“全部”边界。`rows[]` 每个部署一项：`kjPerClip`、`wattsPerGpu` 与 `percentTdp` 为 History 中的 GPU 实测值；IT 与数据中心字段由 token 数据所用的同一服务器功耗模型根据每 GPU 实测功率估算（不足一台机箱的部署按其 GPU 数分摊，与 AgentX 相同），数据中心功耗 = IT × PUE，每条视频的 IT 与数据中心能耗按这两项功率与实测功率之比缩放 `kjPerClip`。功耗模型没有视频运行状态，因此视频按 `fixed-seq-len` 状态估算：CPU 为建模值，scale-out 关闭。`systemPower` 给出模型版本、运行状态、PUE 与机箱口径，或 `{ status: 'unsupported', reason }`（A100 为 `hardware`），此时 IT 与数据中心字段为 null。功率无效的部署保留该行，所有功耗字段为 null，不填 0，图表将其列为未绘制。`powerBreakdowns` 与 inference 视图的 `powerBreakdowns` 结构相同，每种 GPU 与精度一条序列，各点带部署 `key` 与 `gpus`，以及每 GPU 的实测 GPU 部分和建模的服务器与数据中心部分，总和等于 `totalWattsPerGpu`。页面的“功耗构成”取最接近对比点的点；其“按 GPU 拆分”下钻（按角色列出每块 GPU 的每条视频 kJ）与“随时间变化”（每块 GPU 的功率曲线）像 `view=detail` 一样读取该部署的产物；如需这些数据，请调用 `view=detail` 并读取其 `powerChips` 与 `powerTrace`。`headroom[]` 即余量表，每个有实测功率的部署一行，按硬件注册表顺序再按 GPU 数排列；History 只记录平均值和观测峰值，没有 P90，因此以峰值代替 P90：`headroomPercent` 为 100 减去峰值占 TDP 的百分比，`sizingGainPercent` 比较两种规划方式下每 GW 的 GPU 数：按峰值加 token 数据默认的 10% 余量规划，与按 TDP 规划；没有峰值记录时峰值字段为 null。`unavailable` 说明 P75/P90（`p90`）与 token 单位（`tokenUnits`）为何不适用，页面对视频隐藏这些控件。
+中文：`/pwx` 在第三种场景类型“视频”（`i_seq=video-clip`）下提供 VideoGenX 模型（Wan2.2-T2V-A14B、MiniMax-H3）。推理类视图拒绝 `scenario=video-clip` 并指向此处；`GET /api/v1/views/video?view=powerx` 返回页面绘制的数据。
+
+- 选择：必须带 `r_model`（缺少时返回 400），不接受 `unofficialrun`。该视图读取 `/vgx` 在默认选择下为 `r_workload` 和 `r_prec` 绘制的数据点，每种 GPU 一个引擎。`r_workload` 指向其他模型的工作负载时，改为打开 `r_model` 的默认工作负载。
+- `r_x` 选择 X 轴：`p50` 单条视频耗时（默认）、`videosPerGpuHour` 或 `gpus`，未知取值使用默认值。页面的 `i_vwork`、`i_prec` 和 `i_vx` 对应 `r_workload`、`r_prec` 和 `r_x`；`i_vpoint` 与 `i_vat` 仅影响展示。
+- `rows[]` 每个部署一项：`{ key, runId, pointId, hwKey, engine, gpus, concurrency, precision, date, x, validClips, powerValid, powerSamples, kjPerClip, itKjPerClip, facilityKjPerClip, wattsPerGpu, itWattsPerGpu, facilityWattsPerGpu, systemPower, percentTdp, peakWattsPerGpu, tdpWatts }`。`kjPerClip`、`wattsPerGpu` 与 `percentTdp` 为 History 中的 GPU 实测值。功率无效的部署保留该行，所有功耗字段为 null，不填 0。
+- IT 与数据中心字段由 token 数据所用的服务器功耗模型根据每 GPU 实测功率估算；不足一台机箱的部署按其 GPU 数分摊。
+- 数据中心 = IT × PUE；每条视频的值按这两项功率与实测功率之比缩放 `kjPerClip`。
+- 功耗模型没有视频状态，因此视频按 `fixed-seq-len` 估算（CPU 为建模值，scale-out 关闭）。
+- `systemPower` 给出模型版本、运行状态、PUE 与机箱口径，或为 `{ status: 'unsupported', reason }`（A100 为 `hardware`），此时 IT 与数据中心字段为 null。
+- `powerBreakdowns` 与 inference 视图结构相同，每种 GPU 与精度一条序列。各点带部署 `key`、`gpus` 及每 GPU 的实测 GPU、建模服务器与数据中心部分，总和为 `totalWattsPerGpu`。单 GPU 数据与功率曲线由 `view=detail` 提供（`powerChips`、`powerTrace`）。
+- `headroom[]` 每个有实测功率的部署一行，按硬件注册表顺序再按 GPU 数排列：`{ key, hwKey, gpus, precision, avgWatts, peakWatts, tdpWatts, peakPercentTdp, headroomPercent, sizingGainPercent }`。History 没有 P90，因此以观测峰值代替：`headroomPercent = 100 − peakPercentTdp`。`sizingGainPercent` 比较按峰值加 token 默认 10% 余量规划与按 TDP 规划时每 GW 的 GPU 数。没有峰值记录时峰值字段为 null。
+- `unavailable` 说明 P75/P90（`p90`）与 token 单位（`tokenUnits`）为何不适用。
 
 ### Landing-page Huawei link
 

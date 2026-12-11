@@ -1,8 +1,6 @@
 /**
- * The PowerX video scenario's axes and fixed copy, without the VideoGenX History transforms.
- * Global providers, the chart config and the breakdown read these on every inference route, so
- * this module imports nothing from `components/video-benchmark`; `video-powerx.ts` (the rows,
- * loaded only when the video scenario is open) re-exports it.
+ * The PowerX video scenario's axes and fixed copy. Every inference route reads these, so this
+ * module imports nothing from `components/video-benchmark`; `video-powerx.ts` re-exports it.
  */
 
 /** The video scenario's x axes, as agentic swaps in its own: /vgx's two plus its throughput. */

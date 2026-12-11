@@ -23,8 +23,7 @@ export function loadVideoPowerX(): Promise<VideoPowerXModule> {
 
 /**
  * Loads `video-powerx.ts` and the /vgx results code it reads in their own chunk, only where the
- * video scenario needs them. The global filter and the inference chart mount on every route, so
- * a static import would put them in every page's first JavaScript. It does not need a
+ * video scenario needs them, so they stay out of every route's first JavaScript. It needs no
  * QueryClient because the global filter provider mounts outside one in tests.
  */
 export function useVideoPowerXModule(enabled: boolean): {

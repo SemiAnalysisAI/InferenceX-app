@@ -886,9 +886,8 @@ export function GlobalFilterProvider({
     void refetchAvailability();
   }, [refetchAvailability]);
   const { availableModelsAndScenarios: unofficialAvailable } = useUnofficialRun();
-  // PowerX also offers VideoGenX models, as the video-clip scenario. Its page reads History and
-  // sets them (`VideoPowerXOffers`), so other routes carry none of that code. They join what the
-  // model, scenario and precision selectors offer, not the unofficial-run overlay logic.
+  // PowerX's page sets its VideoGenX models here (`VideoPowerXOffers`); they join the model,
+  // scenario and precision selectors' offers, not the unofficial-run overlay logic.
   const [videoOffers, setVideoOffers] = useState<readonly AvailableModelScenario[]>();
   const offeredAvailable = useMemo<readonly AvailableModelScenario[]>(
     () => (videoOffers ? [...unofficialAvailable, ...videoOffers] : unofficialAvailable),

@@ -43,13 +43,9 @@ export {
 } from './video-powerx-axis';
 
 /**
- * VideoGenX measured GPU power as PowerX rows: the `video` scenario kind.
- *
- * The cells are /vgx's own: `resultProjection` of one model and workload, cut by `chartedCells`
- * under /vgx's default chart selection, so each GPU shows the one engine /vgx draws for it (the
- * BF16 winner) and no view compares engines. Values come only from what History recorded for a
- * cell whose power passed `cellPower`; a cell without valid power keeps its row and carries no
- * measured field, so it is listed as unplotted instead of drawn at zero.
+ * VideoGenX measured GPU power as PowerX rows (the `video` scenario kind), from /vgx's charted
+ * cells: one engine per GPU. A cell without valid power keeps its row with no measured field,
+ * so it is listed as unplotted, not drawn at zero. See docs/powerx-permanent-view.md.
  */
 
 const X_METRICS = {
@@ -97,8 +93,8 @@ export function videoPowerXCells(
       precisions: [...selection.precisions],
     });
   let projection = project(selection.workload);
-  // A workload another model owns (a pick kept across a model switch) would select that
-  // model's workload and chart none of this one's points: open this model's default instead.
+  // Another model's workload (kept across a model switch) would chart none of this model's
+  // points, so open this model's default.
   if (
     selection.workload !== null &&
     !projection.options.workloads.some(({ key }) => key === projection.state.workload)
@@ -160,9 +156,8 @@ type VideoInferenceData = Omit<
 >;
 
 /**
- * The token boundaries for one clip: the deployment's modeled IT and facility power, and the
- * rated bounds, each scaled from the measured kJ per clip by its watts over the measured GPU
- * watts, as token rows scale J per token.
+ * Per-clip IT, facility and rated bounds: the measured kJ per clip scaled by each one's watts
+ * over the measured GPU watts, as token rows scale J per token.
  */
 function videoBoundaryFields(
   hardware: string,
@@ -296,9 +291,9 @@ export interface VideoHeadroomRow {
 }
 
 /**
- * Headroom and sizing per deployment. History publishes each run's average and observed peak,
- * not the P90 token rows have, so the peak stands in for P90; a deployment without a recorded
- * peak keeps its row with the peak columns empty.
+ * Headroom and sizing per deployment. History records an average and observed peak but no P90,
+ * so the peak stands in for P90; a deployment without a recorded peak keeps its row with the
+ * peak columns null.
  */
 export function videoHeadroomRows(points: readonly InferenceData[]): VideoHeadroomRow[] {
   return videoPowerDeployments(points).deployments.flatMap((point) => {
@@ -374,9 +369,8 @@ export function videoDeploymentLabel(
 }
 
 /**
- * The deployments with valid measured power, in the legend's hardware order and then by GPU
- * count, and the one Over Time opens on: as token Over Time opens on the load most GPUs cover,
- * the GPU count most GPUs ran (the larger on a tie), on the first GPU in legend order.
+ * Deployments with valid measured power, in legend hardware order then GPU count, and the one
+ * Over Time opens on: the first GPU's deployment at the GPU count most GPUs ran.
  */
 export function videoPowerDeployments<T extends Pick<InferenceData, 'hwKey' | 'tp' | 'video'>>(
   points: readonly T[],

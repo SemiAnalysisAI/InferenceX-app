@@ -58,10 +58,9 @@ const STRINGS = {
 } as const;
 
 /**
- * Over Time for the video scenario: one deployment's artifact, read on demand, as the PowerX
- * per-chip telemetry view. Only deployments with valid History power are offered. It opens on
- * the shared link's deployment, else the point pinned on the chart, else the GPU count most
- * GPUs ran on the first GPU in legend order, as token Over Time opens on its most covered load.
+ * Over Time for the video scenario: one deployment's artifact, read on demand. It offers only
+ * deployments with valid power and opens on `i_vpoint`, else the pinned point, else
+ * `videoPowerDeployments`' preferred one.
  */
 export function PowerXVideoDeployment({ points }: { points: readonly InferenceData[] }) {
   const locale = useLocale();
