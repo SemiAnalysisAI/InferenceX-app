@@ -1211,6 +1211,15 @@ describe('URL state ordering, debounce and route sync', () => {
     expect(readUrlParams()).toEqual({ c_mw: '20' });
   });
 
+  it('keeps the first of a repeated i_putil, as the views API does', async () => {
+    setupWindow('?i_putil=50&i_putil=20', '/pwx');
+    const { peekNavigationUrlParams, readUrlParams } = await importUrlState();
+    const { parseUtilization } = await import('@/components/inference/utils/utilization');
+
+    expect(parseUtilization(readUrlParams().i_putil)).toBe(50);
+    expect(peekNavigationUrlParams('/pwx', '?i_putil=40&i_putil=20').params.i_putil).toBe('40');
+  });
+
   it('syncs a profit route path 150 ms after the last edit, once', async () => {
     const { history } = setupWindow('', '/infx/profit-estimator/deepseek-v4');
     const { writeUrlParams } = await importUrlState();
