@@ -105,6 +105,11 @@ function collectorDisplayName(producer: string): string {
 interface Props {
   series: TelemetrySeries;
   hardware?: string;
+  /**
+   * Offer the registry's all-in provisioned reference line. Off where the series is measured GPU
+   * board power and nothing else may be modelled (VideoGenX in PowerX).
+   */
+  provisionedLine?: boolean;
   /** Event prefix (`<prefix>_metric_changed`, …) and properties every event carries. */
   analyticsPrefix: string;
   analyticsProps: Record<string, string | number>;
@@ -129,6 +134,7 @@ interface Props {
 export function GpuTelemetryPanels({
   series,
   hardware,
+  provisionedLine = true,
   analyticsPrefix,
   analyticsProps,
   note,
@@ -295,7 +301,10 @@ export function GpuTelemetryPanels({
                 });
               }}
               switches={
-                metricKey === 'power' && hardware && allInWattsForHardware(hardware) !== null
+                metricKey === 'power' &&
+                provisionedLine &&
+                hardware &&
+                allInWattsForHardware(hardware) !== null
                   ? [
                       {
                         id: 'power-telemetry-all-in',

@@ -109,6 +109,7 @@ export default function PowerBreakdownReadout({
   entry,
   color,
   includeFacility,
+  gpuOnly = false,
   source,
   highlight,
   onTogglePin,
@@ -122,6 +123,8 @@ export default function PowerBreakdownReadout({
   color: string;
   /** Whether the stack counts the facility (PUE) part; names the total's basis pill. */
   includeFacility: boolean;
+  /** The stack is measured GPU board power only (a video deployment): the total reads GPU. */
+  gpuOnly?: boolean;
   source: PowerBreakdownReadoutSource;
   highlight: PowerLayerHighlight | null;
   onTogglePin: (target: PowerLayerTarget) => void;
@@ -149,7 +152,7 @@ export default function PowerBreakdownReadout({
           data-testid="power-breakdown-readout-total"
         >
           {watts(entry.totalWattsPerGpu)} {t.wPerGpu}
-          <PowerBasisPill tag={includeFacility ? 'facility' : 'it'} />
+          <PowerBasisPill tag={gpuOnly ? 'gpu' : includeFacility ? 'facility' : 'it'} />
         </span>
         <span
           className="text-sm font-medium text-muted-foreground tabular-nums"

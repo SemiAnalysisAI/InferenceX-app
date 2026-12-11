@@ -166,6 +166,7 @@ function VideoDeploymentTimeline({
       <GpuTelemetryPanels
         series={telemetry}
         hardware={hardware}
+        provisionedLine={false}
         analyticsPrefix="powerx_video_power"
         analyticsProps={{ gpu: hardware }}
         note={t.traceNote}
