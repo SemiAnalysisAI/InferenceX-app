@@ -239,7 +239,7 @@ const SYSTEM_POWER_STRINGS = {
       'agentic-cpu-offloading': 'agentic with KV cache offload',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out on' : 'scale-out off'),
-    videoState: ' (assumed: the model has no video state)',
+    videoState: ' (assumed: the power model has no video state)',
     units: {
       chassis: {
         cpuSocket: 'Measured CPU package power (RAPL)',
@@ -316,7 +316,7 @@ const SYSTEM_POWER_STRINGS = {
       'agentic-cpu-offloading': '智能体（含 KV cache offload）',
     } satisfies Record<SystemPowerWorkload, string>,
     scaleOut: (on: boolean) => (on ? 'scale-out 开启' : 'scale-out 关闭'),
-    videoState: '（假设值：功耗模型没有视频状态）',
+    videoState: '（假定：功耗模型没有视频运行状态）',
     units: {
       chassis: {
         cpuSocket: 'CPU 封装实测功耗（RAPL）',

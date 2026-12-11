@@ -53,7 +53,7 @@ const STRINGS = {
     gpu: (index: number) => `GPU ${index}`,
     perClip: 'kJ/clip',
     noRole: '未记录角色',
-    noPerGpu: '该部署没有记录每块 GPU 的能耗，无法按 GPU 拆分。',
+    noPerGpu: '该部署有 GPU 未记录能耗，因此无法按 GPU 拆分。',
   },
 } as const;
 
@@ -112,7 +112,6 @@ export function PowerXVideoDeployment({ points }: { points: readonly InferenceDa
   return <VideoDeploymentTimeline key={selected.video!.key} point={selected} selector={selector} />;
 }
 
-/** One deployment's stored artifact and the per-GPU telemetry read from it. */
 function useVideoDeploymentTelemetry(point: InferenceData) {
   const video = point.video!;
   const read = usePublishedCell(video, null);
@@ -178,7 +177,6 @@ function VideoDeploymentTimeline({
   );
 }
 
-/** The GPU part's drill-in in Breakdown: the deployment's measured energy per clip, GPU by GPU. */
 export function PowerXVideoGpuSplit({ point }: { point: InferenceData }) {
   const t = STRINGS[useLocale()];
   const { status, telemetry } = useVideoDeploymentTelemetry(point);

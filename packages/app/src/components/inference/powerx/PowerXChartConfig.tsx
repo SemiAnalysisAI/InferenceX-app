@@ -237,7 +237,7 @@ const STRINGS = {
     compareAt: POWERX_VOCAB.zh.compareAt,
     compareAtHelp: '功耗构成读取的交互性：每块 GPU 的条形取最接近该值的数据点。',
     compareAtVideoHelp:
-      '功耗构成在 X 轴指标上对比各 GPU 的位置：每块 GPU 的条形取最接近该值的部署。',
+      '功耗构成在 X 轴指标的这个取值处对比各 GPU：每块 GPU 的条形取该 GPU 最接近此值的部署。',
     presets: '预设',
     facility: POWERX_VOCAB.zh.boundaries.system,
     chartStyle: '图表样式',

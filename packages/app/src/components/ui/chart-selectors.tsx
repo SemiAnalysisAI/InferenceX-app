@@ -72,7 +72,7 @@ const STRINGS = {
       'Only present in an unofficial run. InferenceX has no registry entry for it, so it is shown by its raw model prefix.',
     videoModels: 'Video generation',
     videoModelReason:
-      'VideoGenX runs, charted per generated clip. They record GPU board power only, not CPU, IT or facility power.',
+      'VideoGenX runs, charted per generated clip. GPU power is measured; IT and facility power are modeled from it.',
   },
   zh: {
     model: '模型',
@@ -104,7 +104,7 @@ const STRINGS = {
       '仅出现在非官方运行中。InferenceX 的模型注册表中尚无该模型，因此直接显示其原始模型前缀。',
     videoModels: '视频生成',
     videoModelReason:
-      'VideoGenX 的运行，按每条生成的视频计。只记录 GPU 板卡功耗，不含 CPU、IT 或设施功耗。',
+      'VideoGenX 的运行结果，按每条生成的视频绘制。GPU 功耗为实测值，IT 与数据中心功耗据此建模估算。',
   },
 } as const;
 

@@ -405,11 +405,11 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
     description: {
       en:
         'Measured GPU energy per clip scaled to the IT boundary (no PUE) by the power model, fed ' +
-        'the measured W per GPU. Video has no model state of its own, so it is modeled in the ' +
-        'fixed-sequence state with modeled CPUs and no scale-out network (assumed).',
+        'the measured W per GPU. The power model has no video operating state, so video assumes ' +
+        'fixed-seq-len: CPUs modeled, scale-out off.',
       zh:
         '将每条视频的 GPU 实测能耗按功耗模型缩放到 IT 边界（不含 PUE），模型输入为每 GPU 实测功耗。' +
-        '视频没有专属的模型状态，因此按固定序列状态建模，CPU 为建模值，不含 scale-out 网络（假设）。',
+        '功耗模型没有视频专用的运行状态，因此假定视频按 fixed-seq-len 状态估算：CPU 为建模值，scale-out 关闭。',
     },
     formula: {
       en: 'kJ/clip = measured GPU kJ per clip × modeled IT W per GPU ÷ measured W per GPU',
@@ -418,10 +418,8 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   },
   utilityModeledKjPerClip: {
     description: {
-      en:
-        'Measured GPU energy per clip scaled to the facility boundary: the IT energy per clip ' +
-        'times the assumed PUE, by the same power ratio as IT Energy per Clip.',
-      zh: '将每条视频的 GPU 实测能耗缩放到数据中心边界：每条视频 IT 能耗乘以假定 PUE，缩放比例与每条视频 IT 能耗相同。',
+      en: 'Measured GPU energy per clip scaled to the facility boundary: IT energy per clip times the assumed PUE.',
+      zh: '将每条视频的 GPU 实测能耗换算到数据中心边界，即每条视频 IT 能耗乘以假定的 PUE。',
     },
     formula: {
       en: 'kJ/clip = measured GPU kJ per clip × modeled facility W per GPU ÷ measured W per GPU',
@@ -441,7 +439,7 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   utilityProvisionedKjPerClip: {
     description: {
       en: 'Energy per clip at the all-in provisioned power boundary, per GPU that generated clips.',
-      zh: '在整体预配功耗边界下、按参与生成的 GPU 计的每条视频能耗。',
+      zh: '在整体预配功耗边界下的每条视频能耗，按参与生成视频的 GPU 归一。',
     },
     formula: {
       en: 'kJ/clip = measured GPU kJ per clip × all-in provisioned W per GPU ÷ measured W per GPU',
