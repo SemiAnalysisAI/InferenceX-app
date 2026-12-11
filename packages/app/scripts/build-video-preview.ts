@@ -1,10 +1,10 @@
 /**
  * Rebuild src/components/video-benchmark/preview-ascend950pr.json from a vendor-run H3 bundle:
- * one folder per chip count, each holding the `run.json` the InferenceX video client wrote (no
- * new benchmark and no publication). Only the fields History projects are written, so the
- * vendor's hosts, paths and endpoints stay out of the repository.
+ * one folder per chip count, each holding the `run.json` the InferenceX video client wrote.
+ * Only the fields History projects are written, so the vendor's hosts, paths and endpoints stay
+ * out of the repository.
  *
- * Usage, from packages/app (the formatter then folds the latency arrays):
+ * Usage, from packages/app (the formatter folds the latency arrays):
  *   bun scripts/build-video-preview.ts <bundle-dir>
  *   bunx oxfmt --write src/components/video-benchmark/preview-ascend950pr.json
  */
@@ -50,7 +50,7 @@ type Run = Omit<VideoHistoryObservation, 'workload' | 'workloadKey'> & {
   observedAt: string | null;
 };
 const runs: Run[] = [];
-// The four runs share one plan, so its 20 prompts are written once.
+// The runs share one plan, so its workload is written once.
 const workloads = new Map<string | null, string>();
 for (const chips of chipCounts) {
   const raw = await readFile(resolve(source, String(chips), 'run.json'));
