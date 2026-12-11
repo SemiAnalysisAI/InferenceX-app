@@ -28,3 +28,30 @@ export function coincidentTrainium3Points<TPoint extends { seriesKey: string }>(
   }
   return [...nearest.values()].map((entry) => entry.point);
 }
+
+/** A rectangle on screen, as `getBoundingClientRect` gives it. */
+export interface ScreenFrame {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Whether a marker's centre lies in the plot: the chart's frame less its margins. Zoom moves
+ * markers out of the plot, where they are clipped but keep their place in the document; such a
+ * marker is not on screen and cannot sit under a visible one.
+ */
+export function insideTrainium3Plot(
+  { x, y }: { x: number; y: number },
+  frame: ScreenFrame,
+  margin: ScreenFrame,
+): boolean {
+  // Half a pixel of slack keeps a marker that sits exactly on an axis.
+  return (
+    x >= frame.left + margin.left - 0.5 &&
+    x <= frame.right - margin.right + 0.5 &&
+    y >= frame.top + margin.top - 0.5 &&
+    y <= frame.bottom - margin.bottom + 0.5
+  );
+}
