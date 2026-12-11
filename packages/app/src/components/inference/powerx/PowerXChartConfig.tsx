@@ -649,6 +649,7 @@ export function PowerXChartConfig({
 
   const roleCell = (
     <Field
+      key="role"
       label={t.role}
       tooltip={t.roleHelp}
       aside={pin && <PowerXPinLine pin={pin} />}
