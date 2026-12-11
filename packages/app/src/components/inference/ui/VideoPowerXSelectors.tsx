@@ -9,7 +9,7 @@ import {
   VIDEO_POWERX_X_METRICS,
   videoXAxisOption,
   type VideoPowerXXMetric,
-} from '@/lib/power/video-powerx';
+} from '@/lib/power/video-powerx-axis';
 
 import { useInferenceActions, useInferenceDisplay } from '../InferenceContext';
 

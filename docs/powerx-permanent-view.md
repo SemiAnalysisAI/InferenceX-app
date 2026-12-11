@@ -286,6 +286,12 @@ returns the same rows from the same transforms (`videoPowerXView`).
   sets and no view compares engines. `videoPowerXPoint` maps a cell onto `InferenceData`; a cell
   whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
   plotted rather than drawn at zero.
+- `video-powerx.ts` reads `/vgx`'s results code, so nothing mounted on every route imports it
+  statically. The global filter, the inference chart and Breakdown read the axes and the
+  not-measured copy from `video-powerx-axis.ts` (no `components/video-benchmark` imports) and
+  load the transforms with `useVideoPowerXModule` only on `/pwx`; `use-video-history.ts` imports
+  History's parsers inside its query, and the per-GPU split is a `next/dynamic` chunk. A static
+  import there put about 70 KB into every route's first-load JS (`check:route-budgets`).
 - Units are per clip. Energy plots `y_measuredKjPerClip` (History's GPU energy over valid clips).
   The x axis swaps as agentic's does (`i_vx`): time to generate one clip (P50 s, default),
   videos per GPU-hour, or GPUs. `i_vwork` picks the `/vgx` workload. Energy per token opens

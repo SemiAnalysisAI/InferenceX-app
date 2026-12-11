@@ -83,15 +83,8 @@ import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catal
 import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
-import {
-  VIDEO_X_FIELDS,
-  videoPowerXCells,
-  videoPowerXData,
-  videoXAxisLabel,
-  videoXAxisName,
-  videoXBetter,
-  type VideoPowerXXMetric,
-} from '@/lib/power/video-powerx';
+import { VIDEO_X_FIELDS, type VideoPowerXXMetric } from '@/lib/power/video-powerx-axis';
+import { useVideoPowerXModule, type VideoPowerXModule } from '@/lib/power/use-video-powerx-module';
 import { isPreferredVrLine, preferVrDefaultRun, VR_DEFAULT_RUN } from '../default-run-preference';
 
 export {
@@ -226,6 +219,7 @@ export function useChartData(
   const locale = useLocale();
   // The video scenario charts VideoGenX History, so no benchmarks query runs for it.
   const videoQuery = useVideoHistoryPoints(enabled && video !== null);
+  const { module: videoPowerX, error: videoModuleError } = useVideoPowerXModule(video !== null);
   const tokenEnabled = enabled && !video;
   const queryDate = chartBenchmarkQueryDate(selectedRunDate, latestAvailableDate, asOfRunId);
   const queries = chartBenchmarkQueries({
@@ -305,7 +299,7 @@ export function useChartData(
   // Points carry modeled system power, so the chart waits for the lazily loaded model too.
   const modelSystemPower = useSystemPowerModeler();
   const loading = video
-    ? !videoQuery.data && !videoQuery.error
+    ? (!videoQuery.data || !videoPowerX) && !videoQuery.error && !videoModuleError
     : queryLoading ||
       !allRows ||
       !modelSystemPower ||
@@ -314,21 +308,21 @@ export function useChartData(
     ? !loading && videoQuery.isFetching
     : !loading && (basePlaceholder || baseFetching);
   const error = video
-    ? (videoQuery.error?.message ?? null)
+    ? (videoQuery.error?.message ?? videoModuleError?.message ?? null)
     : queryError
       ? queryError.message
       : null;
 
   const videoCells = useMemo(
     () =>
-      video && videoQuery.data
-        ? videoPowerXCells(
+      video && videoQuery.data && videoPowerX
+        ? videoPowerX.videoPowerXCells(
             videoQuery.data,
             { model: selectedModel, workload: video.workload, precisions: selectedPrecisions },
             locale,
           )
         : null,
-    [video?.workload, videoQuery.data, selectedModel, selectedPrecisions, locale],
+    [video?.workload, videoQuery.data, videoPowerX, selectedModel, selectedPrecisions, locale],
   );
 
   const comparisonDataKey = comparisonQueries.map((q) => q.dataUpdatedAt).join(',');
@@ -385,7 +379,9 @@ export function useChartData(
 
   const { chartData, hardwareConfig: rawHardwareConfig } = useMemo(() => {
     if (video) {
-      const { points, hardwareConfig } = videoPowerXData(videoCells?.cells ?? [], video.x);
+      const { points, hardwareConfig } = videoPowerX
+        ? videoPowerX.videoPowerXData(videoCells?.cells ?? [], video.x)
+        : { points: [] as InferenceData[], hardwareConfig: {} as HardwareConfig };
       // Both chart definitions read the same rows; the video scenario always draws `e2e`.
       return { chartData: chartDefinitions.map(() => points), hardwareConfig };
     }
@@ -404,6 +400,7 @@ export function useChartData(
     );
   }, [
     video?.x,
+    videoPowerX,
     videoCells,
     rows,
     selectedPercentile,
@@ -447,7 +444,14 @@ export function useChartData(
     () =>
       (chartDefinitions as ChartDefinition[]).map((chartDef) => {
         const metricKey = selectedYAxisMetric.replace('y_', '') as YAxisMetricKey;
-        if (video) return videoChartDefinition(chartDef, video.x, metricKey, selectedYAxisMetric);
+        if (video)
+          return videoChartDefinition(
+            chartDef,
+            video.x,
+            metricKey,
+            selectedYAxisMetric,
+            videoPowerX,
+          );
 
         const isAgentic = selectedScenario === Scenario.AgenticTraces;
         const effectiveXMetric =
@@ -642,6 +646,7 @@ export function useChartData(
       tokenBasis,
       chipBasis,
       video?.x,
+      videoPowerX,
     ],
   );
 
@@ -761,27 +766,36 @@ export function useChartData(
   };
 }
 
-/** A chart definition plotting the video scenario's x axis, with no token-chart clip limits. */
+/**
+ * A chart definition plotting the video scenario's x axis, with no token-chart clip limits. Its
+ * axis names come from the lazily loaded video module; until it arrives the chart is loading and
+ * the names are empty.
+ */
 export function videoChartDefinition(
   chartDef: ChartDefinition,
   x: VideoPowerXXMetric,
   metricKey: YAxisMetricKey,
   configKey: string,
+  videoPowerX:
+    | Pick<VideoPowerXModule, 'videoXAxisLabel' | 'videoXAxisName' | 'videoXBetter'>
+    | undefined,
 ) {
+  const name = (locale: 'en' | 'zh') => videoPowerX?.videoXAxisName(x, locale) ?? '';
+  const label = (locale: 'en' | 'zh') => videoPowerX?.videoXAxisLabel(x, locale) ?? '';
   const xAxisField = VIDEO_X_FIELDS[x] as keyof AggDataEntry;
   const rooflineKey = `${configKey}_roofline`;
   const direction = chartDef[rooflineKey] as RooflineDirection | undefined;
   // Token e2e rooflines assume a lower-is-better x; videos per GPU-hour is higher-is-better.
-  const flip = videoXBetter(x) === 'higher' && direction && direction in FLIP_MAP;
+  const flip = videoPowerX?.videoXBetter(x) === 'higher' && direction && direction in FLIP_MAP;
   return {
     chartDefinition: {
       ...chartDef,
       ...(flip ? { [rooflineKey]: flipRooflineDirection(direction) } : {}),
-      heading: `vs. ${videoXAxisName(x, 'en')}`,
-      headingZh: `vs. ${videoXAxisName(x, 'zh')}`,
+      heading: `vs. ${name('en')}`,
+      headingZh: `vs. ${name('zh')}`,
       x_scale_field: xAxisField,
-      x_label: videoXAxisLabel(x, 'en'),
-      x_labelZh: videoXAxisLabel(x, 'zh'),
+      x_label: label('en'),
+      x_labelZh: label('zh'),
       y_label: String(chartDef[`${configKey}_label`] ?? ''),
       y_cost_limit: undefined,
       y_latency_limit: undefined,

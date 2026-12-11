@@ -33,7 +33,7 @@ function isEnumValue<T extends Record<string, string>>(e: T, v: string): v is T[
 import { useAvailability } from '@/hooks/api/use-availability';
 import { useVideoHistoryPoints } from '@/hooks/api/use-video-history';
 import { isVideoModelId } from '@/components/video-benchmark/models';
-import { videoPowerXAvailability } from '@/lib/power/video-powerx';
+import { useVideoPowerXModule } from '@/lib/power/use-video-powerx-module';
 import { isPowerXPathname } from '@/lib/routing/dashboard-routes';
 import { useWorkflowInfo, workflowInfoQueryOptions } from '@/hooks/api/use-workflow-info';
 import { useUrlState } from '@/hooks/useUrlState';
@@ -890,15 +890,18 @@ export function GlobalFilterProvider({
   // scenario and precision selectors offer, not the unofficial-run overlay logic.
   const powerXRoute = isPowerXPathname(pathname);
   const { data: videoHistoryPoints } = useVideoHistoryPoints(powerXRoute);
+  const { module: videoPowerX } = useVideoPowerXModule(powerXRoute);
   const offeredAvailable = useMemo<readonly AvailableModelScenario[]>(
     () =>
-      powerXRoute && videoHistoryPoints
+      powerXRoute && videoHistoryPoints && videoPowerX
         ? [
             ...unofficialAvailable,
-            ...(videoPowerXAvailability(videoHistoryPoints) as AvailableModelScenario[]),
+            ...(videoPowerX.videoPowerXAvailability(
+              videoHistoryPoints,
+            ) as AvailableModelScenario[]),
           ]
         : unofficialAvailable,
-    [powerXRoute, videoHistoryPoints, unofficialAvailable],
+    [powerXRoute, videoHistoryPoints, videoPowerX, unofficialAvailable],
   );
 
   const dbModelKeys = useMemo<string[]>(() => modelDbKeys(selectedModel), [selectedModel]);

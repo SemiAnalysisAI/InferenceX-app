@@ -39,7 +39,7 @@ import {
   roundVideoCompareAt,
   videoCompareAtDefault,
 } from './powerx-compare-at';
-import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx';
+import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx-axis';
 import { PowerXFacilitySwitch } from './PowerXFacilitySwitch';
 import { PowerXRoleNoData } from './PowerXRoleNoData';
 import {

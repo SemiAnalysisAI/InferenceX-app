@@ -452,7 +452,7 @@ const videoPoint = (gpus: number, wattsPerGpu: number) =>
   }) as unknown as InferenceData;
 
 describe('PowerAnalysisPanels for the video scenario', () => {
-  it('compares measured GPU power at Compare At, naming what is not measured', () => {
+  it('compares measured GPU power at Compare At, naming what is not measured', async () => {
     unmount();
     container = document.createElement('div');
     document.body.append(container);
@@ -487,6 +487,13 @@ describe('PowerAnalysisPanels for the video scenario', () => {
     expect(row.textContent).toContain('4 GPUs');
     // The drill-in's parts list is the deployment's per-GPU split, not modeled server parts.
     expect(container.querySelector('[data-testid="power-part-row"]')).toBeNull();
+    // The per-GPU split is loaded on demand; wait for its chunk.
+    for (
+      let i = 0;
+      i < 50 && !container.querySelector('[data-testid="powerx-video-breakdown"]');
+      i++
+    )
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
     expect(
       container.querySelector('[data-testid="powerx-video-breakdown"] h3')?.textContent,
     ).toContain('4 GPUs');
