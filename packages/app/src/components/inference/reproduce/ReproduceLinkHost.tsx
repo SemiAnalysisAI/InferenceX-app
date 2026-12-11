@@ -30,7 +30,7 @@ const STRINGS = {
  * Opens the reproduce drawer a shared link names (`?reproduce=<id>&reproduce_tab=<tab>`). The
  * point is rebuilt from the stored record, so the link works whatever the charts are showing.
  * Read once on load: drawers opened from a chart afterwards manage the address bar themselves,
- * and a click while the record loads drops the link.
+ * and a click or key press while the record loads drops the link.
  */
 export function ReproduceLinkHost() {
   const t = STRINGS[useLocale()];
@@ -39,20 +39,40 @@ export function ReproduceLinkHost() {
   const { data, isError, isPending } = useReproduce(link?.id ?? null, link !== null);
   // One point per record: a new object each render would reopen the drawer on its first tab.
   const point = useMemo(() => (data ? pointFromReproducePayload(data) : null), [data]);
-  // A reader who clicks the page while the record loads (say, to open a chart's drawer, which
-  // loads lazily) has moved on: drop the link rather than open a second drawer over theirs.
+  // A reader who clicks or presses a key while the record loads (say, to open a chart's drawer,
+  // which loads lazily) has moved on: drop the link rather than open a drawer over theirs.
+  // Scrolling and panning fire neither, so they keep the link.
   const waiting = link !== null && !point;
   useEffect(() => {
     if (!waiting) return;
-    const cancel = (event: PointerEvent) => {
+    const outside = (event: Event) => {
       const status = document.querySelector('[data-testid="reproduce-link-status"]');
-      if (!(event.target instanceof Node && status?.contains(event.target))) setLink(null);
+      return !(event.target instanceof Node && status?.contains(event.target));
     };
-    document.addEventListener('pointerdown', cancel, true);
-    return () => document.removeEventListener('pointerdown', cancel, true);
+    const onClick = (event: MouseEvent) => {
+      if (outside(event)) setLink(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.key === 'Enter' || event.key === ' ') && outside(event)) setLink(null);
+    };
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
   }, [waiting]);
+  // Checked once, when the record first arrives: a drawer already open (opened before this host
+  // mounted, say) keeps the page. Later refreshes of the record skip the check.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!point || shown) return;
+    if (document.querySelector('[data-testid="reproduce-drawer"]')) setLink(null);
+    else setShown(true);
+  }, [point, shown]);
   if (!link) return null;
   if (point) {
+    if (!shown) return null;
     return (
       <ReproduceDrawer
         point={point}

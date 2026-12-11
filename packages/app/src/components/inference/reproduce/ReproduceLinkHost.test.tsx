@@ -49,13 +49,17 @@ describe('ReproduceLinkHost', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('drops the link when the reader clicks the page while it loads', () => {
+  it('keeps the link through scrolling and drops it when the reader clicks the page while it loads', () => {
     window.history.replaceState(null, '', '/infx?reproduce=5');
     globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch;
     renderHost();
     expect(document.querySelector('[data-testid="reproduce-link-status"]')).not.toBeNull();
     act(() => {
       document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(document.querySelector('[data-testid="reproduce-link-status"]')).not.toBeNull();
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(document.querySelector('[data-testid="reproduce-link-status"]')).toBeNull();
     window.history.replaceState(null, '', '/');
