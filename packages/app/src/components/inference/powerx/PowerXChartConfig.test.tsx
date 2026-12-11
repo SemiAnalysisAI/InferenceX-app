@@ -20,7 +20,7 @@ mock.module('@/components/inference/InferenceContext', () => ({
   useInferenceAnalyticsContext: () => ({}),
   useInferenceFilters: () => ({
     selectedModel: 'DeepSeek-V4-Pro',
-    selectedSequence: '8k/1k',
+    selectedScenario: '8k/1k',
     selectedPrecisions: ['fp4'],
   }),
   useInferenceData: () => ({ availableModels: [] }),
@@ -34,7 +34,12 @@ import { PowerXSurfaceProvider } from '../ui/powerx-surface-provider';
 import { PowerXChartConfig, PowerXCompareAtPicker, powerXPinFor } from './PowerXChartConfig';
 
 const noop = () => {};
-const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all', roleSplit = true) => {
+const markup = (
+  selection: PowerXSelection,
+  role: 'all' | 'decode' = 'all',
+  roleSplit = true,
+  video = false,
+) => {
   const container = document.createElement('div');
   container.innerHTML = renderToStaticMarkup(
     <TooltipProvider>
@@ -44,6 +49,7 @@ const markup = (selection: PowerXSelection, role: 'all' | 'decode' = 'all', role
         role={role}
         roleSplit={roleSplit}
         onRoleChange={noop}
+        video={video}
       />
     </TooltipProvider>,
   );
@@ -63,6 +69,31 @@ const facilityTotal: PowerXSelection = {
 };
 
 describe('PowerXChartConfig', () => {
+  it('names why the video scenario has GPU power per clip only', () => {
+    const energy = markup({ metric: 'y_measuredKjPerClip', compare: 'none' }, 'all', false, true);
+    const boundaries = buttons(energy, 'powerx-boundary');
+    expect(boundaries.filter((button) => button.disabled).length).toBe(boundaries.length - 1);
+    expect(pressed(energy, 'powerx-boundary')).toEqual(['GPU']);
+    for (const button of boundaries.filter((item) => item.disabled))
+      expect(button.closest('[title]')?.getAttribute('title') ?? button.title).toContain(
+        'GPU board power only',
+      );
+    expect(buttons(energy, 'powerx-energy-per').map((button) => button.textContent)).toEqual([
+      'Clip',
+    ]);
+    expect(energy.querySelector('[data-testid="powerx-video-gpu-only"]')?.textContent).toContain(
+      'GPU power only',
+    );
+    expect(energy.textContent).not.toContain('Provisioned');
+
+    const power = markup({ metric: 'y_measuredAvgPower', compare: 'none' }, 'all', false, true);
+    const statistic = buttons(power, 'powerx-statistic');
+    expect(statistic.map((button) => button.disabled)).toEqual([false, true, true]);
+    expect(statistic[2].closest('[title]')?.getAttribute('title') ?? statistic[2].title).toContain(
+      'not time-weighted P75 or P90',
+    );
+  });
+
   it('disables the modeled boundaries when energy is per input token', () => {
     const container = markup({ metric: 'y_measuredJPerInputToken', compare: 'none' });
     expect(buttons(container, 'powerx-boundary').map((button) => button.disabled)).toEqual([

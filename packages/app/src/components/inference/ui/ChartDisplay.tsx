@@ -188,6 +188,18 @@ const PowerXHeadroomTable = dynamic(() =>
     (module) => module.PowerXHeadroomTable,
   ),
 );
+const PowerXVideoHeadroom = dynamic(() =>
+  import('@/components/inference/powerx/PowerXVideoHeadroom').then(
+    (module) => module.PowerXVideoHeadroom,
+  ),
+);
+const PowerXVideoDeployment = dynamic(
+  () =>
+    import('@/components/inference/powerx/PowerXVideoDeployment').then(
+      (module) => module.PowerXVideoDeployment,
+    ),
+  { loading: chartViewSkeleton },
+);
 const ComparisonChangelog = dynamic(() => import('./ComparisonChangelog'));
 const PowerXRoleSplitBars = dynamic(
   () => import('@/components/inference/powerx/PowerXRoleSplitBars'),
@@ -392,6 +404,7 @@ export default function ChartDisplay({
     tokenBasis,
     memoryBasis,
     highContrast,
+    video,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
   const highContrastKeys = useMemo(
@@ -1422,7 +1435,8 @@ export default function ChartDisplay({
                                   if (isPowerTimeline || powerXBreakdownOnly) return null;
                                   if (!isAgenticScenario) {
                                     const heading = String(graph.chartDefinition.heading);
-                                    return locale === 'zh' ? zhHeading(heading) : heading;
+                                    if (locale !== 'zh') return heading;
+                                    return graph.chartDefinition.headingZh ?? zhHeading(heading);
                                   }
                                   const xField = graph.chartDefinition.x_scale_field;
                                   if (xField?.endsWith('_ttft')) {
@@ -1686,6 +1700,20 @@ export default function ChartDisplay({
                         );
                       }
 
+                      // Video: one deployment's artifact, by GPU and role or over time.
+                      if (video && (isPowerTimeline || powerXTab === 'breakdown')) {
+                        return (
+                          <>
+                            <div className="order-first md:min-h-12">{chartCaption}</div>
+                            <PowerXVideoDeployment
+                              points={graph.data.filter((point) => !point.powerVariant)}
+                              view={isPowerTimeline ? 'time' : 'breakdown'}
+                            />
+                            {chartFooter}
+                          </>
+                        );
+                      }
+
                       if (isPowerTimeline) {
                         return (
                           <div className="relative">
@@ -1785,6 +1813,13 @@ export default function ChartDisplay({
                         const { officialRows, overlayRows } = isGpuComparison
                           ? visibleDateComparisonRows(graph.data, footerOverlay)
                           : visibleComparisonRows(graph.data, footerOverlay);
+                        if (video)
+                          return (
+                            <>
+                              {scatter}
+                              <PowerXVideoHeadroom points={officialRows} />
+                            </>
+                          );
                         return (
                           <>
                             {scatter}
@@ -1802,6 +1837,7 @@ export default function ChartDisplay({
                     {powerXSurface &&
                       powerXTab === 'breakdown' &&
                       !powerXBreakdownOnly &&
+                      !video &&
                       getViewMode(graphIndex) !== 'table' &&
                       renderBreakdownPanels()}
                     <ChartNotices chartId={`chart-${graphIndex}`} notices={footerNotices} />
@@ -1886,6 +1922,7 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               slots={slots}
+                              video={video !== null}
                               breakdown={{
                                 view: powerXBreakdownView,
                                 onViewChange: changePowerXBreakdownView,

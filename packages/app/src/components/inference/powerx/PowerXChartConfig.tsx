@@ -162,6 +162,13 @@ const STRINGS = {
     setBy: (by: string) => `Set by ${by}`,
     pinned: (by: string, what: string) => `Set by ${by}: ${what}.`,
     picksReturn: 'Your picks return on All GPUs.',
+    video: {
+      boundary:
+        'VideoGenX runs record GPU board power only: CPU, IT and facility power are not measured.',
+      statistic:
+        'VideoGenX runs publish each run’s average draw and its peak, not time-weighted P75 or P90.',
+      note: 'GPU power only. VideoGenX runs do not measure CPU, IT or facility power, so the IT, Facility and All-in provisioned boundaries are unavailable for this model.',
+    },
   },
   zh: {
     views: 'PowerX 视图',
@@ -245,6 +252,11 @@ const STRINGS = {
     setBy: zhSetBy,
     pinned: (by: string, what: string) => `${zhSetBy(by)}：${what}。`,
     picksReturn: '切回“全部 GPU”后恢复你的选择。',
+    video: {
+      boundary: 'VideoGenX 运行只记录 GPU 板卡功耗，不测量 CPU、IT 与数据中心功耗。',
+      statistic: 'VideoGenX 运行只公布每次运行的平均功耗与峰值，没有按时间加权的 P75 或 P90。',
+      note: '仅含 GPU 功耗。VideoGenX 运行不测量 CPU、IT 与数据中心功耗，因此该模型无法使用 IT、数据中心与整体预配边界。',
+    },
   },
 } as const;
 
@@ -554,6 +566,8 @@ interface PowerXChartConfigProps {
     onViewChange: (next: PowerBreakdownView) => void;
     pues: readonly number[];
   };
+  /** The video scenario: GPU power per clip, so the modeled boundaries and percentiles are off. */
+  video?: boolean;
 }
 
 /**
@@ -571,6 +585,7 @@ export function PowerXChartConfig({
   onRoleChange,
   slots,
   breakdown,
+  video = false,
 }: PowerXChartConfigProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -651,14 +666,16 @@ export function PowerXChartConfig({
             onSelectionChange(selectPowerXCount(next, selection));
           }}
           options={(['gpu', 'it', 'system', 'both'] as const).map((value) => {
-            const off = value !== 'gpu' && (countLocked || modeledDisabled);
+            const off = value !== 'gpu' && (video || countLocked || modeledDisabled);
             return {
               value,
               label: t.boundaries[value],
               title: off
-                ? countLocked
-                  ? t.reasons.count
-                  : t.systemTokensOnly
+                ? video
+                  ? t.video.boundary
+                  : countLocked
+                    ? t.reasons.count
+                    : t.systemTokensOnly
                 : t.boundaryHints[value],
               disabled: off,
               testId: `powerx-boundary-${value}`,
@@ -684,7 +701,10 @@ export function PowerXChartConfig({
               track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
               onSelectionChange(selectPowerXPer(next, selection));
             }}
-            options={(['total', 'output', 'input', 'query'] as const).map((value) => {
+            options={(video
+              ? (['clip'] as const)
+              : (['total', 'output', 'input', 'query'] as const)
+            ).map((value) => {
               const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
               return {
                 value,
@@ -698,7 +718,7 @@ export function PowerXChartConfig({
         </Field>,
       );
       const ratedPinned = pinned.includes('rated');
-      if (ratedPinned || powerXRatedAvailable(selection.metric)) {
+      if (!video && (ratedPinned || powerXRatedAvailable(selection.metric))) {
         const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);
         cells.push(
           <Field key="provisioned" label={t.provisioned} tooltip={t.provisionedHelp}>
@@ -786,8 +806,15 @@ export function PowerXChartConfig({
               options={(['average', 'p75', 'p90'] as const).map((value) => ({
                 value,
                 label: t.statistics[value],
-                title: statisticLocked && value !== 'average' ? t.reasons.statistic : undefined,
-                disabled: statisticLocked && value !== 'average',
+                title:
+                  value === 'average'
+                    ? undefined
+                    : video
+                      ? t.video.statistic
+                      : statisticLocked
+                        ? t.reasons.statistic
+                        : undefined,
+                disabled: (video || statisticLocked) && value !== 'average',
                 testId: `measured-power-statistic-${value}`,
               }))}
             />
@@ -796,7 +823,8 @@ export function PowerXChartConfig({
       }
     }
   }
-  if (view === 'breakdown' && breakdown) {
+  // Compare at reads interactivity and the facility switch modeled power: neither applies to video.
+  if (view === 'breakdown' && breakdown && !video) {
     cells.push(
       <PowerXCompareAtCell key="compare-at" />,
       <Field
@@ -834,6 +862,15 @@ export function PowerXChartConfig({
         <div className="min-w-0 sm:w-56">{slots.xAxisSelector}</div>
       )}
       {cells}
+      {video && (
+        <p
+          role="note"
+          className="min-w-0 text-xs text-muted-foreground sm:basis-full"
+          data-testid="powerx-video-gpu-only"
+        >
+          {t.video.note}
+        </p>
+      )}
       <div className="flex min-w-0 flex-col gap-2 sm:basis-full" data-testid="powerx-advanced">
         <div className="flex min-w-0 items-center gap-3">
           <DisclosureToggle

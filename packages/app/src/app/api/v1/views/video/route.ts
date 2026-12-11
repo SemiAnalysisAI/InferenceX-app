@@ -40,6 +40,11 @@ import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import { readResponse, sourceRequest } from '@/lib/views-api/source';
 import { toCsv } from '@/lib/views-api/csv';
 import { publishedHistoryPage } from '@/lib/video/video-runs-read';
+import {
+  isVideoPowerXXMetric,
+  VIDEO_POWERX_DEFAULT_X,
+  videoPowerXView,
+} from '@/lib/power/video-powerx';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -83,7 +88,7 @@ function compactOverview({ compactWorkloadKeys: keys, ...projection }: Projectio
   };
 }
 
-const VIEWS = ['overview', 'scaling', 'engines', 'repeatability', 'detail'] as const;
+const VIEWS = ['overview', 'scaling', 'engines', 'repeatability', 'detail', 'powerx'] as const;
 type View = (typeof VIEWS)[number];
 
 /**
@@ -247,6 +252,26 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
     truncated: nextPage !== null,
   };
   const points = videoPoints([history]);
+  if (view === 'powerx') {
+    // The rows /pwx draws for the video scenario: /vgx's charted cells, one engine per GPU.
+    const x = request.nextUrl.searchParams.get('r_x');
+    const data = videoPowerXView(points, {
+      model: state.model!,
+      workload: state.workload,
+      precisions: state.precisions,
+      x: isVideoPowerXXMetric(x) ? x : VIDEO_POWERX_DEFAULT_X,
+    });
+    return NextResponse.json(
+      {
+        view: 'video',
+        apiVersion: 'v1',
+        ...data,
+        params: { view, r_model: data.model, r_workload: data.workload, r_x: data.x.metric },
+        coverage,
+      },
+      { headers },
+    );
+  }
   if (view !== 'overview') {
     const all = resultProjection(points, { ...state, hidden: [] }, named);
     const data = await projectedView(request, view, history, state, points, named, all);
@@ -317,6 +342,12 @@ export function GET(request: NextRequest) {
     const format = parseEnumParam(s.get('format'), 'format', ['json', 'csv'], 'json');
     if (format === 'csv' && view !== 'overview')
       throw new ViewsApiParamError('format', 'CSV is only available for view=overview');
+    if (view === 'powerx') {
+      if (!s.get('r_model'))
+        throw new ViewsApiParamError('r_model', 'view=powerx needs r_model, a video model id');
+      if (s.has('unofficialrun') || s.has('unofficialruns'))
+        throw new ViewsApiParamError('unofficialruns', 'view=powerx charts published runs only');
+    }
     if (view === 'detail' && !s.get('r_point'))
       throw new ViewsApiParamError('r_point', 'view=detail needs r_point=runId:pointId');
     if (s.has('unofficialrun') && s.has('unofficialruns'))

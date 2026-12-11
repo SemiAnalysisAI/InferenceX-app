@@ -273,6 +273,31 @@ link still opens that view for locked visitors.
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
   meaning (GPU board power, measured by DCGM · GPU + modeled server, no PUE · IT × PUE).
 
+## Video scenario (`i_seq=video-clip`)
+
+VideoGenX measured power is a third scenario kind, Video (`video-clip`, `scenarios.ts`), next to
+fixed-seq and agentic. Picking a video model in the model selector (its own "Video generation"
+group, offered on `/pwx` only) selects it; picking a token model leaves it. The inference views
+API rejects `scenario=video-clip` and points at `GET /api/v1/views/video?view=powerx`, which
+returns the same rows from the same transforms (`videoPowerXView`).
+
+- Rows come from `video-powerx.ts`: `videoPowerXCells` is `/vgx`'s `resultProjection` cut by
+  `chartedCells` under its default selection, so each GPU shows the one engine its BF16 winner
+  sets and no view compares engines. `videoPowerXPoint` maps a cell onto `InferenceData`; a cell
+  whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
+  plotted rather than drawn at zero.
+- Units are per clip. Energy plots `y_measuredKjPerClip` (History's GPU energy over valid clips).
+  The x axis swaps as agentic's does (`i_vx`): time to generate one clip (P50 s, default),
+  videos per GPU-hour, or GPUs. `i_vwork` picks the `/vgx` workload.
+- Power Draw plots W per participating GPU and % of TDP. Draw vs Rating and Headroom read the
+  observed peak History records (no P90 exists), GPU board power only and labelled so
+  (`PowerXVideoHeadroom`); sizing gain is `tdp ÷ peak − 1`.
+- Breakdown (per-GPU kJ per clip, by role) and Over Time (per-GPU traces) read one deployment's
+  artifact through `videoPowerTelemetry`, chosen in a deployment select (`i_vpoint`).
+- Video runs collect GPU power only. Chart Config shows the IT and facility boundaries and P75/P90
+  disabled with the reason and hides Provisioned; Breakdown lists CPU and host memory, NIC, fans and
+  PSU, and facility PUE as not measured. Nothing is modelled for video.
+
 ## Article figure → share link
 
 Base: `/pwx?g_model=<model>&i_seq=8k/1k&i_prec=<precision>` plus the hardware legend

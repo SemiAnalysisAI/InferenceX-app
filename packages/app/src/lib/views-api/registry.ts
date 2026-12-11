@@ -299,7 +299,11 @@ export const DASHBOARD_API_COVERAGE = {
     exclusion:
       'Feature-gated Agentic Workload Explorer reads a frozen, anonymized ProxyTrace snapshot from a separate database through page-owned /api/v1/agentic-workload-explorer/* routes whose shapes follow the pages; no stable public read-only view is published.',
   },
-  powerx: { view: 'inference' },
+  powerx: {
+    view: 'inference',
+    exclusion:
+      'The Video scenario (i_seq=video-clip) is served by video view=powerx: i_vwork, i_prec and i_vx map to r_workload, r_prec and r_x. Its Breakdown and Over Time deployment select (i_vpoint) only picks which returned row to open; that row’s per-GPU chips and trace come from video view=detail with r_point.',
+  },
   operatorx: { view: 'operatorx' },
   collectivex: { view: 'collectivex' },
   'current-inferencex-image': { view: 'current-inferencex-image' },

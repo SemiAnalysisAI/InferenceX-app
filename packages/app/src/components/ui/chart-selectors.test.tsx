@@ -70,6 +70,38 @@ it.each([
 });
 
 it.each([
+  ['/pwx', 'Video generation', 'Wan2.2 T2V A14B'],
+  ['/zh/pwx', '视频生成', 'Wan2.2 T2V A14B'],
+])('lists VideoGenX models in their own section, by label, on %s', (pathname, header, label) => {
+  route.pathname = pathname;
+  const container = document.createElement('div');
+  container.innerHTML = renderToString(
+    <TooltipProvider>
+      <ModelSelector
+        value="Wan-AI/Wan2.2-T2V-A14B-Diffusers"
+        availableModels={[
+          Model.Kimi_K3,
+          'Wan-AI/Wan2.2-T2V-A14B-Diffusers',
+          'MiniMaxAI/MiniMax-H3',
+        ]}
+        onChange={() => {}}
+        open
+        data-testid="model-selector"
+      />
+    </TooltipProvider>,
+  );
+  expect(container.textContent).toContain(header);
+  expect(container.textContent).not.toContain(
+    pathname.startsWith('/zh') ? '未注册模型' : 'Unregistered',
+  );
+  const options = [...container.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+  expect(options.slice(1)).toEqual([
+    expect.stringContaining(label),
+    expect.stringContaining('MiniMax H3'),
+  ]);
+});
+
+it.each([
   ['/infx/inference', Scenario.AgenticTraces],
   ['/zh/infx/inference', Scenario.AgenticTraces],
   ['/infx/inference', Scenario.EightK_OneK],

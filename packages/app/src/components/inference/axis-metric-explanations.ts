@@ -389,6 +389,18 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh: 'J/query = 运行期间加速器实测能耗 ÷ 成功完成的请求数',
     },
   },
+  measuredKjPerClip: {
+    description: {
+      en:
+        'Measured GPU board energy of a VideoGenX run divided by the clips it generated ' +
+        'successfully. GPU power only: these runs do not collect CPU, IT or facility power.',
+      zh: 'VideoGenX 运行的 GPU 板卡实测能耗除以成功生成的视频条数。只含 GPU 功耗，这类运行不采集 CPU、IT 或设施功耗。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU energy over the run ÷ valid clips ÷ 1,000',
+      zh: 'kJ/clip = 运行期间 GPU 实测能耗 ÷ 有效视频条数 ÷ 1,000',
+    },
+  },
   measuredWhPerSuccessfulQuery: {
     description: {
       en:

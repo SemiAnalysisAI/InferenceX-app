@@ -28,7 +28,7 @@ type PowerXBoundary = 'gpu' | 'it' | 'system';
 /** Boundary on the Energy view: one boundary, or all three on one chart. */
 export type PowerXCount = PowerXBoundary | 'both';
 /** What one unit of energy is charged to on the Energy view. */
-export type EnergyPer = 'output' | 'input' | 'total' | 'query';
+export type EnergyPer = 'output' | 'input' | 'total' | 'query' | 'clip';
 
 type BoundaryMetrics = Record<PowerXBoundary, string>;
 
@@ -49,6 +49,8 @@ const ENERGY_METRICS = {
   },
   input: { gpu: 'y_measuredJPerInputToken' },
   query: { gpu: 'y_measuredWhPerSuccessfulQuery' },
+  // VideoGenX records GPU board power only.
+  clip: { gpu: 'y_measuredKjPerClip' },
 } as const satisfies Record<EnergyPer, Partial<BoundaryMetrics> & Pick<BoundaryMetrics, 'gpu'>>;
 
 /**
@@ -93,6 +95,7 @@ export function energyPerFor(metric: string): EnergyPer {
   if (metric.endsWith('JPerInputToken')) return 'input';
   if (metric.endsWith('JPerTotalToken')) return 'total';
   if (metric.endsWith('PerSuccessfulQuery')) return 'query';
+  if (metric.endsWith('PerClip')) return 'clip';
   return 'output';
 }
 
@@ -240,4 +243,34 @@ export function powerXChangedCount(selection: PowerXSelection): number {
     if (config?.family === 'power' && config.statistic !== 'average') changed += 1;
   }
   return changed;
+}
+
+/**
+ * The selection a scenario kind can draw. Video (VideoGenX) charts GPU-only average power per
+ * clip: Energy is kJ per clip, Power draw is W per GPU or % of TDP, and no boundary overlay,
+ * rated bound or percentile exists. A token scenario never draws the clip unit, so a video
+ * link opened on one falls back to the default energy metric. The stored choice is kept, so
+ * switching back restores it.
+ */
+export function resolvePowerXScenarioKind(
+  selection: PowerXSelection,
+  kind: 'fixed-seq' | 'agentic' | 'video',
+): PowerXSelection {
+  const view = powerXViewFor(selection.metric, selection.compare);
+  if (kind !== 'video')
+    return energyPerFor(selection.metric) === 'clip'
+      ? { metric: POWERX_DEFAULT_METRIC, compare: 'none' }
+      : selection;
+  if (view === 'breakdown')
+    return { metric: VIEW_METRICS.breakdown.gpu, compare: BREAKDOWN_COMPARE };
+  if (view === 'time') return { metric: POWER_TIMELINE_METRIC, compare: 'none' };
+  if (view === 'power')
+    return {
+      metric:
+        powerXShowAsFor(selection.metric) === 'tdp'
+          ? POWER_PERCENT_TDP_METRIC
+          : VIEW_METRICS.power.gpu,
+      compare: 'none',
+    };
+  return { metric: ENERGY_METRICS.clip.gpu, compare: 'none' };
 }

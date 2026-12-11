@@ -9,6 +9,10 @@ import { type AvailabilityIndex, indexAvailability } from '@/lib/benchmarks/avai
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
 import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
+import fixture from '../../cypress/fixtures/api/video-history.json';
+import type { VideoHistoryPage } from '@/components/video-benchmark/history';
+import type { VideoPoint } from '@/components/video-benchmark/metrics';
+import { videoPoints } from '@/components/video-benchmark/points';
 
 const indexRows = (rows: readonly object[]) =>
   indexAvailability(compactAvailability(rows as AvailabilityRow[]));
@@ -41,6 +45,9 @@ const mocks = {
   setUrlParams: vi.fn(),
   setNavigationModel: vi.fn(),
   workflowDates: vi.fn(),
+  pathname: null as string | null,
+  videoHistory: undefined as VideoPoint[] | undefined,
+  videoHistoryEnabled: vi.fn<(enabled: boolean) => void>(),
 };
 
 mock.module('@/lib/runtime/use-feature-gate', async () => {
@@ -66,6 +73,13 @@ mock.module('@/hooks/api/use-workflow-info', () => ({
     return mocks.workflow;
   },
 }));
+mock.module('@/hooks/api/use-video-history', () => ({
+  useVideoHistoryPoints: (enabled: boolean) => {
+    mocks.videoHistoryEnabled(enabled);
+    return { data: enabled ? mocks.videoHistory : undefined };
+  },
+}));
+mock.module('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 mock.module('@/lib/routing/inference-navigation-state', () => ({
   setInferenceNavigationModel: mocks.setNavigationModel,
 }));
@@ -186,6 +200,9 @@ beforeEach(() => {
   mocks.workflow.isLoading = false;
   mocks.workflow.error = null;
   mocks.unofficialAvailable = [];
+  mocks.pathname = null;
+  mocks.videoHistory = undefined;
+  mocks.videoHistoryEnabled.mockClear();
   mocks.getUrlParam.mockReset();
   mocks.getUrlParam.mockReturnValue(undefined);
   mocks.setUrlParams.mockReset();
@@ -463,6 +480,40 @@ function EngineSplitProbe() {
   const setter = useSetSelectedModelDrafter();
   return <span>{`${drafter?.id ?? 'none'}|${setter ? 'split' : 'single'}`}</span>;
 }
+
+const videoHistory = () => videoPoints([fixture as unknown as VideoHistoryPage]);
+
+describe('GlobalFilterProvider video models', () => {
+  const H3 = 'MiniMaxAI/MiniMax-H3' as Model;
+
+  it('offers VideoGenX models on PowerX only, under the video scenario', () => {
+    mocks.videoHistory = videoHistory();
+    mocks.pathname = '/infx/inference';
+    mountProvider();
+    expect(mocks.videoHistoryEnabled).not.toHaveBeenCalledWith(true);
+    expect(availabilitySnapshot?.availableModels).not.toContain(H3);
+    act(() => root?.unmount());
+    root = undefined;
+
+    mocks.pathname = '/zh/pwx';
+    mountProvider();
+    expect(mocks.videoHistoryEnabled).toHaveBeenLastCalledWith(true);
+    expect(availabilitySnapshot?.availableModels).toContain(H3);
+  });
+
+  it('moves onto the video scenario and back when a video, then a token model is picked', () => {
+    mocks.videoHistory = videoHistory();
+    mocks.pathname = '/pwx';
+    mountProvider();
+    act(() => selectModel?.(H3));
+    expect(selectionSnapshot?.selectedModel).toBe(H3);
+    expect(selectionSnapshot?.effectiveScenario).toBe(Scenario.VideoClip);
+    expect(selectionSnapshot?.effectivePrecisions).toEqual(['bf16']);
+    expect(availabilitySnapshot?.availableScenarios).toEqual([Scenario.VideoClip]);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    expect(selectionSnapshot?.effectiveScenario).not.toBe(Scenario.VideoClip);
+  });
+});
 
 describe('GlobalFilterProvider engine split', () => {
   it('lists Kimi K3.1 Pro per engine on the dashboard and once on compare pages', () => {

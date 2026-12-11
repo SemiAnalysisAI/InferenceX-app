@@ -8,6 +8,7 @@ import {
   powerXCountFor,
   powerXRatedOn,
   powerXViewFor,
+  resolvePowerXScenarioKind,
   selectPowerXCount,
   selectPowerXPer,
   selectPowerXRated,
@@ -191,5 +192,35 @@ describe('powerXChangedCount', () => {
       1,
     );
     expect(powerXChangedCount({ metric: 'y_measuredJPerTotalToken', compare: 'all' })).toBe(2);
+  });
+});
+
+describe('resolvePowerXScenarioKind', () => {
+  it('keeps the view on entering video, landing on its per-clip GPU metric', () => {
+    const energy = resolvePowerXScenarioKind(
+      { metric: POWERX_DEFAULT_METRIC, compare: 'none' },
+      'video',
+    );
+    expect(energy).toEqual({ metric: 'y_measuredKjPerClip', compare: 'none' });
+    expect(energyPerFor(energy.metric)).toBe('clip');
+    for (const metric of ['y_measuredAvgPower', 'y_itModeledWatts', 'y_measuredPowerTimeline']) {
+      const selection = { metric, compare: 'none' } as const;
+      const video = resolvePowerXScenarioKind(selection, 'video');
+      expect(powerXViewFor(video.metric, video.compare)).toBe(
+        powerXViewFor(selection.metric, selection.compare),
+      );
+      expect(powerXBoundaryFor(video.metric)).toBe('gpu');
+    }
+  });
+
+  it('keeps % of TDP and leaves per-clip energy for token scenarios', () => {
+    expect(
+      resolvePowerXScenarioKind({ metric: 'y_measuredPowerPercentTdp', compare: 'none' }, 'video'),
+    ).toEqual({ metric: 'y_measuredPowerPercentTdp', compare: 'none' });
+    expect(
+      resolvePowerXScenarioKind({ metric: 'y_measuredKjPerClip', compare: 'none' }, 'agentic'),
+    ).toEqual({ metric: POWERX_DEFAULT_METRIC, compare: 'none' });
+    const tokens = { metric: 'y_itModeledJPerOutputToken', compare: 'none' } as const;
+    expect(resolvePowerXScenarioKind(tokens, 'fixed-seq')).toBe(tokens);
   });
 });

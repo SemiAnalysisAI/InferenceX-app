@@ -40,7 +40,8 @@ export interface MetricDefinition {
   costTier?: CostTier;
   polarity?: 'higher' | 'lower';
   x?: string;
-  source?: 'custom';
+  /** `custom`: computed from the user's own values; `video`: VideoGenX rows only. */
+  source?: 'custom' | 'video';
   xLabel?: string;
   xLabelZh?: string;
   heading?: string;
@@ -365,6 +366,15 @@ export const METRIC_REGISTRY = {
     titleZh: '每次成功请求实测瓦时能耗',
     polarity: 'lower',
   },
+  measuredKjPerClip: {
+    field: 'measuredKjPerClip.y',
+    label: 'Measured GPU Energy per Clip (kJ/clip)',
+    labelZh: '每条视频实测 GPU 能耗（kJ/clip）',
+    title: 'Measured GPU Energy per Valid Clip',
+    titleZh: '每条有效视频实测 GPU 能耗',
+    polarity: 'lower',
+    source: 'video',
+  },
   measuredPowerPercentTdp: {
     field: 'measuredPowerPercentTdp.y',
     label: 'Measured Average Power (% TDP)',
@@ -466,10 +476,10 @@ export const METRIC_REGISTRY = {
 
 export type MetricKey = keyof typeof METRIC_REGISTRY;
 export type MetricConfigKey = `y_${MetricKey}`;
-export type CustomMetricKey = {
-  [Key in MetricKey]: (typeof METRIC_REGISTRY)[Key] extends { source: 'custom' } ? Key : never;
+/** Metrics with any `source` are not read from token benchmark rows. */
+export type BenchmarkMetricKey = {
+  [Key in MetricKey]: (typeof METRIC_REGISTRY)[Key] extends { source: string } ? never : Key;
 }[MetricKey];
-export type BenchmarkMetricKey = Exclude<MetricKey, CustomMetricKey>;
 export type BenchmarkMetricConfigKey = `y_${BenchmarkMetricKey}`;
 
 export const DEFAULT_METRIC_CONFIG_KEY = 'y_tokensPerDollarH' satisfies MetricConfigKey;
@@ -689,6 +699,7 @@ export const MEASURED_ENERGY_METRIC_CONFIG_KEYS = [
   'y_measuredJPerTotalToken',
   'y_measuredJPerSuccessfulQuery',
   'y_measuredWhPerSuccessfulQuery',
+  'y_measuredKjPerClip',
   'y_measuredPowerPercentTdp',
   'y_measuredPowerTimeline',
 ] as const satisfies readonly MetricConfigKey[];

@@ -221,7 +221,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '27deee210dddca1fc3cd121b86117dbe0904eb47430b5c7dffa6fb57559e1327',
+    sourceSha256: '80a702448708cac4f49036cac33a1db23ec12d2dd40df721e1c1ae604f75e730',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1301,7 +1301,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: '../constants/src/framework-aliases.ts',
-    sourceSha256: '368126e95fccb5a8c684eef1e8ffb5a335e3b05c70f2bd0db7737e0aaf8a60e5',
+    sourceSha256: 'd3eabfbf49ff0b099e6bb7293c692db5dbf65e02f39edffc6d7caff64162d0a8',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1688,6 +1688,14 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: 'src/lib/power/video-powerx.ts',
+    sourceSha256: 'd4b6cee9489763b4a76ee34b94d26269534d9f632147a06b983d6b180fb58b4b',
+    reviewArea: {
+      en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP and GPU-only headroom from the observed peak; invalid power keeps its row with null measurements and the IT, facility, CPU and P90 reasons are named.',
+      zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，以及按观测峰值计算、只含 GPU 的余量；功率无效时保留该行、实测值为 null，并说明 IT、数据中心、CPU 与 P90 不可用的原因。',
+    },
+  },
+  {
     source: 'src/components/video-benchmark/reference-quality.ts',
     sourceSha256: '7e9ae672c0c3749b61363ee0c00f50685890c9aa308401af1434ac73f86aee41',
     reviewArea: {
@@ -1895,7 +1903,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '54497c3dea2bc16434db40c029ff2abc8f91cfec92cb454e71e2db6c3c80123c',
+    sourceSha256: '6f39f615f81540204fc2db7906e0e21c6be7b53bbc945717c8dbf6799ffb2789',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1904,7 +1912,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: 'dfd228fe3ce2e88bf4465bf5e6fa1d25d0d191bf58152265632db09b33e8ec9c',
+    sourceSha256: '23e3ab8c48c9bd1d4287006056eb0776ab3c8ee7fd862ede1edfd9aced8b3a49',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2116,7 +2124,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/scenarios.ts',
-    sourceSha256: '16ccd084bca8144be29f649a86c7fb23702277a2c4fa95112c65c14d5177fc87',
+    sourceSha256: 'e2ba406912a3ba9a96f9e34227a02511aa39c31fae6ef472fb4f9281342c5aa7',
     reviewArea: {
       en: 'Published scenario values, their URL-segment aliases, and ISL/OSL mappings.',
       zh: '已发布的场景取值、对应的 URL 路径段别名，以及 ISL/OSL 映射。',
