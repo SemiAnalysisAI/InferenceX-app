@@ -38,8 +38,10 @@ export interface Trn3Series {
   /**
    * `open` draws a ring in the series colour instead of a filled dot. A series whose points lie
    * on another series' points stays visible that way: the ring surrounds the other series' dot.
+   * `none` draws the line alone, for a series sampled so densely that its markers would hide the
+   * dash pattern; every point still answers to the pointer and has its tooltip.
    */
-  marker?: 'open';
+  marker?: 'open' | 'none';
   points: readonly Trn3Point[];
 }
 
@@ -109,6 +111,8 @@ type Scale = d3.ScaleContinuousNumeric<number, number>;
 const DENSE_SERIES_POINTS = 64;
 const MARKER_RADIUS = 4;
 const OPEN_MARKER_RADIUS = 6;
+/** The unpainted hover target of a point whose series draws no marker. */
+const UNMARKED_HIT_RADIUS = 4;
 /** The position of the point layer in the chart's layers; the tooltip attaches to it. */
 const POINT_LAYER = 3;
 
@@ -353,6 +357,11 @@ export function Trn3LineChart({
     };
   }, [visiblePoints, openKeys, seriesByKey, chartId]);
 
+  const unmarkedKeys = useMemo(
+    () => new Set(series.filter((entry) => entry.marker === 'none').map((entry) => entry.key)),
+    [series],
+  );
+
   // When a dash pattern carries meaning, every legend swatch is a line sample, not a dot.
   const lineSwatches = series.some((entry) => entry.dash !== undefined);
 
@@ -428,18 +437,24 @@ export function Trn3LineChart({
               getCy: () => 0,
               getX: (point) => point.x,
               getY: (point) => point.y,
-              // An open marker's own circle is an unpainted hover target over its ring.
+              // An open marker's own circle is an unpainted hover target over its ring, and so
+              // is the circle of a series that draws no marker.
               getColor: (point) =>
-                openKeys.has(point.seriesKey)
+                openKeys.has(point.seriesKey) || unmarkedKeys.has(point.seriesKey)
                   ? 'transparent'
                   : (seriesByKey.get(point.seriesKey)?.color ?? '#888'),
               getRadius: (point) => {
                 if (openKeys.has(point.seriesKey)) return OPEN_MARKER_RADIUS;
+                if (unmarkedKeys.has(point.seriesKey)) return UNMARKED_HIT_RADIUS;
                 return denseKeys.has(point.seriesKey) ? 1.75 : MARKER_RADIUS;
               },
               stroke: 'var(--card)',
               getStrokeWidth: (point) =>
-                denseKeys.has(point.seriesKey) || openKeys.has(point.seriesKey) ? 0 : 1.5,
+                denseKeys.has(point.seriesKey) ||
+                openKeys.has(point.seriesKey) ||
+                unmarkedKeys.has(point.seriesKey)
+                  ? 0
+                  : 1.5,
               keyFn: (point) => `${point.seriesKey}-${point.x}`,
               maxPoints: Infinity,
             },
