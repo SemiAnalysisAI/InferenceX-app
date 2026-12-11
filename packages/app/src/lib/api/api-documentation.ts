@@ -294,7 +294,7 @@ const benchmarkMetricsSchema: ApiSchema = {
       type: 'string',
       enum: ['producer', 'trace_counters'],
       description:
-        'Agentic rows: where server_gpu_cache_hit_rate and server_cpu_cache_hit_rate come from. producer = the benchmark result’s own rates, kept because each is in 0-1 and they sum to at most 1; on aggregated TRT-LLM without a prompt-token counter this is the KV block reuse ratio. trace_counters = both rates derived from the trace’s prompt-token counters, because the result’s rates were missing or invalid, or because the run is ATOM prefill/decode, whose result sums both roles; server_cpu_cache_hit_rate is absent when the trace has no CPU counters. Absent on rows ingested before this key existed and on rows whose trace yields no rate.',
+        'Agentic rows: where server_gpu_cache_hit_rate and server_cpu_cache_hit_rate come from. producer = the benchmark result’s own rates, including a run override applied at ingest, kept because each is in 0-1 and they sum to at most 1; on aggregated TRT-LLM without a prompt-token counter this is the KV block reuse ratio. trace_counters = both rates derived from the trace’s prompt-token counters, because the result’s rates were missing or invalid, or because the run is ATOM prefill/decode, whose result sums both roles; server_cpu_cache_hit_rate is absent when the trace has no CPU counters. Absent on rows ingested before this key existed and on rows whose result had no valid pair and whose trace yielded no rate at ingest.',
     },
   },
 };

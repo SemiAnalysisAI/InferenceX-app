@@ -180,9 +180,10 @@ describe('ATOM server metrics', () => {
       framework: 'mooncake-atom',
       disagg: true,
     });
-    expect(pd.cacheHitRates).toEqual({ gpu: 0.75, cpu: 0.15, replacesProducer: true });
+    expect(pd.cacheHitRates).toEqual({ gpu: 0.75, cpu: 0.15 });
+    expect(pd.producerCacheHitRatesSumRoles).toBe(true);
     const aggregated = await prepareTraceReplay(null, null, json, { framework: 'atom' });
-    expect(aggregated.cacheHitRates?.replacesProducer).toBeUndefined();
+    expect(aggregated.producerCacheHitRatesSumRoles).toBeUndefined();
   });
 
   it('keeps every endpoint when no ATOM prefill marker is exported', async () => {

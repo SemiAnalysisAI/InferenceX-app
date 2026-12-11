@@ -67,8 +67,10 @@ export interface PreparedTraceReplay {
   timelineRequests: number;
   compressionMs: number;
   computeMs: number;
-  /** Rates from the trace's prompt-token counters; `replacesProducer` on an ATOM P/D run. */
-  cacheHitRates: { gpu: number; cpu: number | null; replacesProducer?: true } | null;
+  /** Rates from the trace's prompt-token counters, or null when it has none. */
+  cacheHitRates: { gpu: number; cpu: number | null } | null;
+  /** ATOM P/D: the producer's rates sum both roles, so ingest never keeps them. */
+  producerCacheHitRatesSumRoles?: true;
   fullResponseMetrics: Record<string, number>;
   atomKvCacheBlocks?: number | null;
   /** Unreadable inputs whose derived payloads were left empty (see TraceDerivedPayloads). */
@@ -213,7 +215,6 @@ export async function prepareTraceReplay(
     : null;
   const computeMs = Date.now() - computeStart;
   const fullResponseMetrics = fullResponseMetricsFromGzip(profile.data);
-  const cacheHitRates = cacheHitRatesFromPromptTokenTotals(promptTokenTotals);
 
   return {
     profileGz: profile.data,
@@ -232,10 +233,8 @@ export async function prepareTraceReplay(
     timelineRequests: requestTimeline?.requests.length ?? 0,
     compressionMs,
     computeMs,
-    cacheHitRates:
-      cacheHitRates && producerSumsAtomRoles(metricsContext)
-        ? { ...cacheHitRates, replacesProducer: true }
-        : cacheHitRates,
+    cacheHitRates: cacheHitRatesFromPromptTokenTotals(promptTokenTotals),
+    ...(producerSumsAtomRoles(metricsContext) && { producerCacheHitRatesSumRoles: true as const }),
     fullResponseMetrics,
     atomKvCacheBlocks,
     warnings,
@@ -245,16 +244,17 @@ export async function prepareTraceReplay(
 /**
  * Store each row's cache-hit rates and their source in `server_cache_hit_rate_source`. A row keeps
  * the producer's pair, labelled `producer`, when each rate is in 0..1, they sum to at most 1 and
- * `rates.replacesProducer` is unset; otherwise it takes exactly the pair in `rates`, derived from the
- * trace's prompt-token counters, labelled `trace_counters`. Only rows `newlyLinked` by ingest hold an
- * unlabelled producer pair: an unlabelled row linked before this label holds rates an earlier ingest
- * may have derived, so it is updated as before and stays unlabelled.
+ * `producerSumsRoles` is unset, whether or not the trace has `rates`; otherwise it takes exactly the
+ * pair in `rates`, derived from the trace's prompt-token counters, labelled `trace_counters`, and
+ * with no `rates` it is left as it is. Only rows `newlyLinked` by ingest hold an unlabelled producer
+ * pair: an unlabelled row linked before this label holds rates an earlier ingest may have derived,
+ * so it is updated as before and stays unlabelled.
  */
 export async function writeCacheHitMetrics(
   sql: postgres.Sql | postgres.TransactionSql,
   benchmarkIds: readonly (number | string)[],
-  rates: NonNullable<PreparedTraceReplay['cacheHitRates']>,
-  { newlyLinked }: { newlyLinked: boolean },
+  rates: PreparedTraceReplay['cacheHitRates'],
+  { newlyLinked, producerSumsRoles = false }: { newlyLinked: boolean; producerSumsRoles?: boolean },
 ): Promise<void> {
   await sql`
     with stored as (
@@ -274,14 +274,15 @@ export async function writeCacheHitMetrics(
     decided as (
       select id, case
         when coalesce(
-          not ${rates.replacesProducer === true}::boolean
+          not ${producerSumsRoles}::boolean
             and (${newlyLinked}::boolean or source = 'producer')
             and gpu between 0 and 1
             and cpu between 0 and 1
             and gpu + cpu <= 1 + 1e-9,
           false
         ) then 'producer'
-        when ${newlyLinked}::boolean or source is not null then 'trace_counters'
+        when ${rates !== null}::boolean and (${newlyLinked}::boolean or source is not null)
+          then 'trace_counters'
       end as source
       from stored
     )
@@ -290,26 +291,26 @@ export async function writeCacheHitMetrics(
       when 'producer' then br.metrics || '{"server_cache_hit_rate_source":"producer"}'
       when 'trace_counters' then (br.metrics - 'server_cpu_cache_hit_rate') || jsonb_strip_nulls(
         jsonb_build_object(
-          'server_gpu_cache_hit_rate', ${rates.gpu}::numeric,
-          'server_cpu_cache_hit_rate', ${rates.cpu}::numeric,
+          'server_gpu_cache_hit_rate', ${rates?.gpu ?? null}::numeric,
+          'server_cpu_cache_hit_rate', ${rates?.cpu ?? null}::numeric,
           'server_cache_hit_rate_source', 'trace_counters'
         )
       )
       else jsonb_set(
-        case when ${rates.cpu}::numeric is not null
+        case when ${rates?.cpu ?? null}::numeric is not null
           then jsonb_set(
             br.metrics,
             '{server_cpu_cache_hit_rate}',
-            to_jsonb(${rates.cpu}::numeric)
+            to_jsonb(${rates?.cpu ?? null}::numeric)
           )
           else br.metrics
         end,
         '{server_gpu_cache_hit_rate}',
-        to_jsonb(${rates.gpu}::numeric)
+        to_jsonb(${rates?.gpu ?? null}::numeric)
       )
     end
     from decided
-    where br.id = decided.id
+    where br.id = decided.id and (decided.source is not null or ${rates !== null}::boolean)
   `;
 }
 
@@ -340,6 +341,7 @@ export async function persistPreparedTraceReplay(
     requestChartDataGz,
     timelineRequests,
     cacheHitRates,
+    producerCacheHitRatesSumRoles,
     fullResponseMetrics,
   } = prepared;
 
@@ -477,15 +479,13 @@ export async function persistPreparedTraceReplay(
     `;
     log(`linked benchmark rows (${elapsed(updateStart)})`);
 
-    if (cacheHitRates) {
-      await writeCacheHitMetrics(
-        tx,
-        unlinked.map((row) => row.id),
-        cacheHitRates,
-        { newlyLinked: true },
-      );
-      log('stored cache-hit metrics and their source');
-    }
+    await writeCacheHitMetrics(
+      tx,
+      unlinked.map((row) => row.id),
+      cacheHitRates,
+      { newlyLinked: true, producerSumsRoles: producerCacheHitRatesSumRoles === true },
+    );
+    log('stored cache-hit metrics and their source');
     if (Object.keys(fullResponseMetrics).length > 0) {
       await tx`
         update benchmark_results

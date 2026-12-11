@@ -573,7 +573,15 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
     server_cache_hit_rate_source: 'trace_counters',
   };
   let nextRowId = 51;
-  it.each<[string, Record<string, unknown>, PreparedTraceReplay['cacheHitRates'], unknown]>([
+  it.each<
+    [
+      string,
+      Record<string, unknown>,
+      PreparedTraceReplay['cacheHitRates'],
+      unknown,
+      Partial<PreparedTraceReplay>?,
+    ]
+  >([
     [
       'keeps a valid producer GPU rate',
       { server_gpu_cache_hit_rate: 0.9565 },
@@ -609,10 +617,18 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
     [
       'derives over a valid ATOM P/D producer rate',
       { server_gpu_cache_hit_rate: 0.825 },
-      { ...derived, replacesProducer: true },
+      derived,
       derivedStored,
+      { producerCacheHitRatesSumRoles: true },
     ],
-  ])('%s at ingest', async (_name, producerMetrics, cacheHitRates, stored) => {
+    [
+      'leaves an ATOM P/D producer rate unlabelled when the trace has no rate',
+      { server_gpu_cache_hit_rate: 0.825 },
+      null,
+      { server_gpu_cache_hit_rate: 0.825 },
+      { producerCacheHitRatesSumRoles: true },
+    ],
+  ])('%s at ingest', async (_name, producerMetrics, cacheHitRates, stored, prepared = {}) => {
     const id = nextRowId++;
     await pg`
       insert into benchmark_results (id, workflow_run_id, config_id, benchmark_type, date, conc, metrics)
@@ -622,24 +638,44 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
       ...preparedFixture(),
       fullResponseMetrics: {},
       cacheHitRates,
+      ...prepared,
     });
     const [row] = await pg`select metrics from benchmark_results where id = ${id}`;
     expect(row!.metrics).toEqual(stored);
   });
 
+  const producerStored = {
+    server_gpu_cache_hit_rate: 0.9565,
+    server_cache_hit_rate_source: 'producer',
+  };
+  // Ingest rates, then the rates a later backfill derives once the parser reads the trace.
   it.each<
-    [string, Record<string, number>, NonNullable<PreparedTraceReplay['cacheHitRates']>, unknown]
+    [
+      string,
+      Record<string, number>,
+      PreparedTraceReplay['cacheHitRates'],
+      NonNullable<PreparedTraceReplay['cacheHitRates']>,
+      unknown,
+    ]
   >([
     [
       'a kept producer pair',
       { server_gpu_cache_hit_rate: 0.9565 },
       { gpu: 0, cpu: null },
-      { server_gpu_cache_hit_rate: 0.9565, server_cache_hit_rate_source: 'producer' },
+      { gpu: 0, cpu: null },
+      producerStored,
     ],
-    ['a derived pair', {}, derived, derivedStored],
+    [
+      'a producer pair whose trace had no rate at ingest',
+      { server_gpu_cache_hit_rate: 0.9565 },
+      null,
+      derived,
+      producerStored,
+    ],
+    ['a derived pair', {}, derived, derived, derivedStored],
   ])(
     'keeps %s through re-ingest and the chart-series backfill',
-    async (_name, producerMetrics, cacheHitRates, stored) => {
+    async (_name, producerMetrics, cacheHitRates, backfillRates, stored) => {
       const row = {
         configId: 1,
         benchmarkType: 'agentic_traces' as const,
@@ -676,7 +712,7 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
         pg,
         afterReingest.trace,
         emptySeries,
-        cacheHitRates,
+        backfillRates,
       );
       expect(backfilled).toBe(true);
       const afterBackfill = await read();
