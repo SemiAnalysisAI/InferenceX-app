@@ -82,13 +82,14 @@ chrome as `/infx/inference`, so the two tabs read as one dashboard. PowerX write
 `i_metric` and `i_pcompare` state plus its own `i_role` ([GPU Role](#gpu-role-i_role)), so share
 links and `?unofficialrun=` overlays work as on `/infx/inference`.
 
-PowerX is public. `/pwx` is a `primary` route, so every visitor finds it as the last tab of
-the dashboard strip, in site search and in the sitemap, and both tutorial pages are indexed
-with it (`tutorialIndexable` in `lib/tutorial/tutorial-content.ts`). The ↑↑↓↓←→←→BA feature
-gate no longer decides whether the page opens. It still decides three PowerX entry points on
-other pages: the AgentX point detail's PowerX view, **View PowerX** on a pinned Inference
-Performance point, and the **Measured Energy** group in Historical Trends. Each one also opens
-for a locked visitor whose link already selects it (`?view=power`, a measured `i_metric`).
+PowerX is public: `/pwx` is a `primary` route, the last tab of the dashboard strip, listed in
+site search and the sitemap, and both tutorial pages are indexed with it (`tutorialIndexable`
+in `lib/tutorial/tutorial-content.ts`).
+
+The ↑↑↓↓←→←→BA feature gate decides three PowerX entry points on other pages: the AgentX point
+detail's PowerX view, **View PowerX** on a pinned Inference Performance point and the
+**Measured Energy** group in Historical Trends. A locked visitor sees one when the link already
+selects it (`?view=power`, a measured `i_metric`).
 
 - Header card (`DashboardSectionHeader` + `ChartControls`, as on `/infx/inference`): title and
   description, then the four views as a tab strip (`PowerXViewTabs`: Energy per Token, Power

@@ -121,7 +121,6 @@ export function tutorialMetadata(
     title,
     description: meta.description,
     alternates: locale === 'zh' ? zhAlternates(guide.path) : enAlternates(guide.path),
-    // A guide is indexed exactly when the dashboard tab it explains is.
     ...(tutorialIndexable(guide) ? {} : { robots: { index: false, follow: true } }),
     openGraph: {
       title: `${title} | ${SITE_NAME}`,
