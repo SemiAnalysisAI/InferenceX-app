@@ -36,7 +36,7 @@ import tarfile
 import tempfile
 
 sys.dont_write_bytecode = True
-REVISION = "6496b4cf24765609a94af2e09b1425bf45fe47c8"
+REVISION = "18d03559404e7ea568ab1b9b7fedb8a992b5d7dd"
 SOURCE_PATH = "power_model"
 PACKAGE_PATH = "power_model/src/power_model"
 THRESHOLDS_PATH = "inferencex-e2e/infx/results/power/thresholds.json"
