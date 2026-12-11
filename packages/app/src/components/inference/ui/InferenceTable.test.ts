@@ -116,6 +116,26 @@ describe('InferenceTable sorting logic', () => {
     expect(html).toContain('98.4% (Measured)');
   });
 
+  it('shows a P90 per query with its request split and count, and the mean without them', () => {
+    const point = makePoint({
+      measuredP90WhPerSuccessfulQuery: { y: 2, roof: false },
+      query_energy: { medianJ: 1800, p90J: 7200, requestCount: 40, weightSource: 'uniform_share' },
+    });
+    const table = (selectedYAxisMetric: string) =>
+      renderToStaticMarkup(
+        createElement(InferenceTable, {
+          data: [point],
+          chartDefinition: chartDefinitions[0],
+          selectedYAxisMetric,
+        }),
+      );
+    const html = table('y_measuredP90WhPerSuccessfulQuery');
+    expect(html).toContain('Split by');
+    expect(html).toContain('the point’s cached share for every request (Assumed)');
+    expect(html).toContain('>40<');
+    expect(table('y_measuredWhPerSuccessfulQuery')).not.toContain('Split by');
+  });
+
   it('provides locale-aware table headers without changing the English source', () => {
     const headerLabels = (
       inferenceTableModule as typeof inferenceTableModule & {

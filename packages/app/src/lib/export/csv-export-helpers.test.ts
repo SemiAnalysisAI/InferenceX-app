@@ -52,6 +52,12 @@ const makePoint = (overrides: Partial<InferenceData> = {}): InferenceData => ({
   ...overrides,
 });
 
+const querySplitPoint = (weightSource: 'per_request' | 'total_tokens', requestCount: number) =>
+  makePoint({
+    measuredP90WhPerSuccessfulQuery: { y: 2, roof: false },
+    query_energy: { medianJ: 1800, p90J: 7200, requestCount, weightSource },
+  });
+
 const activeTokenPoint = (cachedShareSource: 'measured' | 'assumed') =>
   makePoint({
     measuredJPerActiveToken: { y: 2.44, roof: false },
@@ -175,6 +181,21 @@ describe('inferenceChartToCsv', () => {
     expect(column('Cached Share Source')).toEqual(['Measured', 'Assumed']);
     // J per total token exports keep their columns.
     expect(csv('measuredJPerTotalToken.y').headers).not.toContain('Cached Share Source');
+  });
+
+  it('exports a median or P90 per query beside its request split, Measured or Assumed', () => {
+    const data = [querySplitPoint('per_request', 12), querySplitPoint('total_tokens', 40)];
+    const csv = (yPath: string) =>
+      inferenceChartToCsv(data, 'dsr1', '8k/1k', [], { yHeader: 'Y', yPath, xHeader: 'X' });
+    const { headers, rows } = csv('measuredP90WhPerSuccessfulQuery.y');
+    const column = (header: string) => rows.map((row) => row[headers.indexOf(header)]);
+    expect(column('Per-Query Split')).toEqual([
+      'each request’s cached tokens (Measured)',
+      'all prompt tokens, cache ignored (Assumed)',
+    ]);
+    expect(column('Per-Query Requests')).toEqual([12, 40]);
+    // The mean does not depend on the split, so its export keeps its columns.
+    expect(csv('measuredWhPerSuccessfulQuery.y').headers).not.toContain('Per-Query Split');
   });
 
   it('does not duplicate an agentic P99 X metric already in the fixed schema', () => {

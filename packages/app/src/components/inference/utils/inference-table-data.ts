@@ -7,6 +7,7 @@ import type {
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { CachedShareSource } from '@/lib/power/active-token-energy';
+import { QUERY_WEIGHT_SOURCE_LABELS } from '@/lib/power/query-energy';
 import type { SystemPowerUnsupportedReason } from '@/lib/power/modeled-system-power';
 
 /** Table candidates keep GPU measurements even when the all-in model cannot run. */
@@ -104,4 +105,10 @@ export function cachedShareLabel(point: InferenceData, locale: Locale): string {
   const share = `${(energy.cachedShare * 100).toFixed(1)}%`;
   const source = cachedShareSourceLabel(energy.cachedShareSource, locale);
   return locale === 'zh' ? `${share}（${source}）` : `${share} (${source})`;
+}
+
+/** The request split behind a median or P90 per query, in the cards' words: `all prompt tokens, cache ignored (Assumed)`. */
+export function querySplitLabel(point: InferenceData, locale: Locale): string {
+  const split = point.query_energy;
+  return split ? QUERY_WEIGHT_SOURCE_LABELS[split.weightSource][locale] : '';
 }
