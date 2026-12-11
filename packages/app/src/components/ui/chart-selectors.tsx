@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { InfoHelp } from '@/components/ui/option-info';
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import {
   type Model,
   type Precision,
@@ -69,6 +70,9 @@ const STRINGS = {
     unregisteredModels: 'Unregistered models',
     unregisteredModelReason:
       'Only present in an unofficial run. InferenceX has no registry entry for it, so it is shown by its raw model prefix.',
+    videoModels: 'Video generation',
+    videoModelReason:
+      'VideoGenX runs, charted per generated clip. They record GPU board power only, not CPU, IT or facility power.',
   },
   zh: {
     model: '模型',
@@ -98,6 +102,9 @@ const STRINGS = {
     unregisteredModels: '未注册模型',
     unregisteredModelReason:
       '仅出现在非官方运行中。InferenceX 的模型注册表中尚无该模型，因此直接显示其原始模型前缀。',
+    videoModels: '视频生成',
+    videoModelReason:
+      'VideoGenX 的运行，按每条生成的视频计。只记录 GPU 板卡功耗，不含 CPU、IT 或设施功耗。',
   },
 } as const;
 
@@ -203,7 +210,8 @@ export function ModelSelector({
   const groups = groupByCategory(availableModels.filter(isRegisteredModel), (m) =>
     getModelCategory(m),
   );
-  const unregistered = availableModels.filter((m) => !isRegisteredModel(m));
+  const video = availableModels.filter(isVideoModelId);
+  const unregistered = availableModels.filter((m) => !isRegisteredModel(m) && !isVideoModelId(m));
   const optionsFor = (model: string) => {
     const variants = splitDrafters ? modelDrafterVariants(model) : [];
     return variants.length === 0
@@ -266,6 +274,21 @@ export function ModelSelector({
               />
             ),
             options: groups.deprecated.flatMap(optionsFor),
+          },
+        ]
+      : []),
+    ...(video.length > 0
+      ? [
+          {
+            id: 'video',
+            header: (
+              <CategorySectionTitle
+                id="video-models"
+                label={t.videoModels}
+                reason={t.videoModelReason}
+              />
+            ),
+            options: video.map(optionFor),
           },
         ]
       : []),

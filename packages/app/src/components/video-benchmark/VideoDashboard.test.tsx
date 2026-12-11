@@ -662,7 +662,7 @@ describe('VideoGenX Results', () => {
       return { status: 204 };
     });
     click(get('#results-workload'));
-    click(await eventually(() => contains('[role="option"]', 'Wan-AI/Wan2.2-T2V-A14B-Diffusers')));
+    click(await eventually(() => contains('[role="option"]', 'Wan2.2 T2V A14B')));
     await eventually(() => {
       expect(hardwarePoints('b200').length).toBeGreaterThan(0);
       expect(hardwarePoints('h200')).toHaveLength(0);
@@ -676,9 +676,7 @@ describe('VideoGenX Results', () => {
     expect($('[data-testid="video-results-clips"] [data-slot="skeleton"]')).toBeNull();
     reads.resolve();
     await eventually(() => expect(get(pair).dataset.stale).toBeUndefined());
-    await eventually(() =>
-      expect(text('#video-results-chart-title')).toContain('Wan-AI/Wan2.2-T2V-A14B-Diffusers'),
-    );
+    await eventually(() => expect(text('#video-results-chart-title')).toContain('Wan2.2 T2V A14B'));
     expect(searchParam('r_workload')).toBe('wan2.2-t2v-a14b-diffusers');
     expect(searchParam('r_steps')).toBeNull();
   });
@@ -704,9 +702,9 @@ describe('VideoGenX Results', () => {
         $$('[role="option"]')
           .map((option) => option.textContent)
           .sort(),
-      ).toEqual(['MiniMax H3', 'Wan-AI/Wan2.2-T2V-A14B-Diffusers']),
+      ).toEqual(['MiniMax H3', 'Wan2.2 T2V A14B']),
     );
-    click(contains('[role="option"]', 'Wan-AI/Wan2.2-T2V-A14B-Diffusers'));
+    click(contains('[role="option"]', 'Wan2.2 T2V A14B'));
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     const chosen = text('#results-video-workload');
     const link = searchParam('r_workload');
@@ -717,7 +715,7 @@ describe('VideoGenX Results', () => {
     click(contains('[data-select-option]', other));
     await eventually(() => expect(text('#results-video-workload')).toBe(other));
     expect(searchParam('r_workload')).not.toBe(link);
-    expect(text('#results-workload')).toContain('Wan-AI/Wan2.2-T2V-A14B-Diffusers');
+    expect(text('#results-workload')).toContain('Wan2.2 T2V A14B');
   });
 
   it('opens the named re-export, not the official cell, when both share an observation ID', async () => {

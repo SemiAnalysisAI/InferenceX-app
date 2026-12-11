@@ -71,6 +71,7 @@ import {
   MEASURED_METRIC_DEFAULTS,
   type MeasuredMetricFamily,
 } from '../measured-metric-config';
+import { VideoWorkloadSelector } from './VideoPowerXSelectors';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import { TokenBasisToggle } from './TokenBasisToggle';
 import {
@@ -245,6 +246,7 @@ export default function ChartControls({
     scaleType,
     powerCompare,
     powerRole,
+    video,
   } = useInferenceDisplay();
   const {
     setSelectedModel,
@@ -602,8 +604,11 @@ export default function ChartControls({
             {/* PowerX keeps Scenario in Benchmark Config on phones too, so the fold opens on
                 Chart Config as on Infx. */}
             {powerXSurface
-              ? scenarioSelector && (
-                  <div className="col-span-2 min-w-0 md:col-span-1">{scenarioSelector}</div>
+              ? (video ? video.workloads.length > 1 : scenarioSelector) && (
+                  <div className="col-span-2 min-w-0 md:col-span-1">
+                    {/* A video model has one scenario; its workloads take the cell instead. */}
+                    {video ? <VideoWorkloadSelector /> : scenarioSelector}
+                  </div>
                 )
               : !isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
             <div className="min-w-0 col-span-2 md:col-span-1">

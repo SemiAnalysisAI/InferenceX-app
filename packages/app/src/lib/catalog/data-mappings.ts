@@ -16,6 +16,10 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import type { ExclusionConflictPolicy, ExclusionSpec } from '../benchmarks/exclusion';
+import {
+  modelLabel as videoModelLabel,
+  modelLogo as videoModelLogo,
+} from '@/components/video-benchmark/models';
 
 export enum Model {
   Llama3_3_70B = 'Llama-3.3-70B-Instruct-FP8',
@@ -139,8 +143,9 @@ export function getModelCategory(model: Model): CategoryTag {
   return MODEL_CONFIG[model]?.category ?? 'default';
 }
 
+/** A registered model's label, else a listed video model's (PowerX's video scenario), else the id. */
 export function getModelLabel(model: Model): string {
-  return MODEL_CONFIG[model]?.label ?? model;
+  return MODEL_CONFIG[model]?.label ?? videoModelLabel(model);
 }
 
 export function getOpenRouterModelId(model: Model): string | null {
@@ -148,7 +153,7 @@ export function getOpenRouterModelId(model: Model): string | null {
 }
 
 export function getModelLogo(model: Model): string | null {
-  return MODEL_CONFIG[model]?.logo ?? null;
+  return MODEL_CONFIG[model]?.logo ?? videoModelLogo(model);
 }
 
 export function modelRequiresObservations(model: Model): boolean {
@@ -194,6 +199,7 @@ export enum Scenario {
   OneK_EightK = '1k/8k',
   EightK_OneK = '8k/1k',
   AgenticTraces = 'agentic-traces',
+  VideoClip = 'video-clip',
 }
 
 const SCENARIO_CONFIG: EnumKeyed<Scenario, ScenarioKey, ScenarioEntry> = SCENARIO_REGISTRY;
@@ -262,7 +268,10 @@ export function getScenarioExclusionFamilies(
   return SCENARIO_EXCLUSIONS[scenario as Scenario]?.exclusionFamilies ?? null;
 }
 
-export const SCENARIO_OPTIONS = Object.keys(SCENARIO_CONFIG) as Scenario[];
+/** The token scenarios, in selector order; PowerX offers `video-clip` from VideoGenX data. */
+export const SCENARIO_OPTIONS = (Object.keys(SCENARIO_CONFIG) as Scenario[]).filter(
+  (scenario) => SCENARIO_CONFIG[scenario].kind !== 'video',
+);
 
 export enum Percentile {
   P75 = 'p75',
