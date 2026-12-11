@@ -744,7 +744,7 @@ export function PowerXChartConfig({
           </Field>,
         );
       }
-      if (utilization && utilizationAppliesTo(effective.metric)) {
+      if (utilization && role === 'all' && utilizationAppliesTo(effective.metric)) {
         cells.push(
           <Field
             key="utilization"

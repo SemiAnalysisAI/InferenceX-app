@@ -39,6 +39,7 @@ const markup = (
   role: 'all' | 'decode' = 'all',
   roleSplit = true,
   agentic = false,
+  utilization?: { value: number; onChange: (next: number) => void },
 ) => {
   const container = document.createElement('div');
   container.innerHTML = renderToStaticMarkup(
@@ -50,6 +51,7 @@ const markup = (
         roleSplit={roleSplit}
         onRoleChange={noop}
         agentic={agentic}
+        utilization={utilization}
       />
     </TooltipProvider>,
   );
@@ -62,6 +64,9 @@ const pressed = (container: Element, testId: string) =>
   buttons(container, testId)
     .filter((button) => button.getAttribute('aria-pressed') === 'true')
     .map((button) => button.textContent);
+
+const utilizationCell = (container: Element) =>
+  container.querySelector('[data-testid="powerx-utilization"]');
 
 const facilityTotal: PowerXSelection = {
   metric: 'y_utilityModeledJPerTotalToken',
@@ -140,6 +145,13 @@ describe('PowerXChartConfig', () => {
     expect(pressed(all, 'powerx-energy-per')).toEqual(['All tokens']);
     expect(buttons(all, 'powerx-boundary').some((button) => button.disabled)).toBe(false);
     expect(all.querySelector('[data-testid="powerx-pin-line"]')).toBeNull();
+  });
+
+  it('shows Utilization on whole-deployment energy under All GPUs only', () => {
+    const utilization = { value: 50, onChange: noop };
+    expect(utilizationCell(markup(facilityTotal, 'all', true, false, utilization))).not.toBeNull();
+    // A GPU role draws per-pool energy, which stays as measured.
+    expect(utilizationCell(markup(facilityTotal, 'decode', true, false, utilization))).toBeNull();
   });
 
   it('keeps GPU Role under Advanced: closed on All GPUs, open on a picked role', () => {

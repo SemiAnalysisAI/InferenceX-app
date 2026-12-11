@@ -131,10 +131,6 @@ import {
 } from '@/lib/charts/chart-utils';
 import { frontierHardwareKeys } from '@/components/inference/utils/pareto-series';
 import {
-  UTILIZATION_DEFAULT,
-  utilizationAppliesTo,
-} from '@/components/inference/utils/utilization';
-import {
   betterDirectionFor,
   globalParetoFrontier,
   paretoHighlightArea,
@@ -620,6 +616,7 @@ const ScatterGraph = React.memo(
     xExtentOverride,
     yExtentOverride,
     plotHeight,
+    utilizationHidden = 0,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
@@ -4283,7 +4280,7 @@ const ScatterGraph = React.memo(
         reason={emptyReason}
         description={
           emptyReason === 'selection'
-            ? utilization !== UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)
+            ? utilizationHidden > 0
               ? legendT.noIdleWindowHint(utilization)
               : isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
                 ? legendT.noRoleEnergyDataHint

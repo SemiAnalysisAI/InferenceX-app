@@ -361,6 +361,8 @@ export interface ScatterGraphProps {
   runNumbering?: Map<string, number>;
   /** Plot height in px; the default is the shared 600 px chart height. */
   plotHeight?: number;
+  /** Points a utilization below 100% hid for want of an idle window; names that in the empty state. */
+  utilizationHidden?: number;
 }
 
 export interface LegendItemProps {

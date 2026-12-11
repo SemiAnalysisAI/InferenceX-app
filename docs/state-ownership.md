@@ -346,8 +346,9 @@ tab: a whole percent from 10 to 100, owned by `InferenceProvider` as
 `utilization` (display context) with `setUtilization` (actions). It is read once on mount, a
 malformed or out-of-range value reading as 100, and written on each change, so 100 leaves the
 link. It persists across metric changes; `useChartData` and the unofficial-run overlay apply it
-only to energy-per-work metrics (`utilizationAppliesTo`), where the input shows. Off PowerX it
-reads as 100, so the next URL-state write drops it from the Share link, as with `i_role`.
+only to energy-per-work metrics (`utilizationAppliesTo`), where the input shows. Off PowerX, and
+under a GPU role, whose per-pool energy stays as measured, it reads as 100, so the next URL-state
+write drops it from the Share link, as with `i_role`.
 
 ### Staged-result chart links
 

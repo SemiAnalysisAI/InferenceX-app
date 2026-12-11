@@ -753,6 +753,48 @@ describe('PowerX utilization', () => {
     });
   }
 
+  it('leaves GPU-role views as measured', () => {
+    // Disaggregated rows with pool telemetry; only two carry an idle window.
+    const roleRows = idleRows.map((row) => ({
+      ...row,
+      disagg: true,
+      is_multinode: true,
+      num_prefill_gpu: 4,
+      num_decode_gpu: 4,
+      metrics: {
+        ...row.metrics,
+        prefill_avg_power_w: 500,
+        decode_avg_power_w: 400,
+        prefill_joules_per_input_token: 0.1,
+        decode_joules_per_output_token: 1,
+      },
+    }));
+    interceptMeasuredComparison(roleRows, []);
+    cy.viewport(1440, 900);
+    cy.visit(`/pwx?${query}&i_putil=50&i_role=decode`, { onBeforeLoad: unlockAgenticGate });
+    showAllPoints();
+    assertMeasuredValues('scatter', [1, 1, 1, 1]);
+    cy.get('[data-testid="utilization-value"]').should('not.exist');
+    cy.get('[data-testid="utilization-hidden-note"]').should('not.exist');
+  });
+
+  it('blames the idle window for an empty chart only when utilization hid its points', () => {
+    const description = '[data-testid="scatter-empty-state"]';
+    interceptMeasuredComparison(
+      idleRows.map((row) => ({ ...row, metrics: { ...measuredRows(null)[0].metrics } })),
+      [],
+    );
+    cy.viewport(1440, 900);
+    cy.visit(`/pwx?${query}&i_putil=50`, { onBeforeLoad: unlockAgenticGate });
+    cy.get(description).should('contain', 'No point in this selection has a valid idle window');
+    // No measured power at all: the chart is empty at 100% too, so it says that instead.
+    interceptMeasuredComparison(singleTurnRows(null), []);
+    cy.visit(`/pwx?${query}&i_putil=50`, { onBeforeLoad: unlockAgenticGate });
+    cy.get(description)
+      .should('contain', 'No measured GPU power is reported for this selection.')
+      .and('not.contain', 'idle window');
+  });
+
   it('shows no Utilization input off PowerX', () => {
     // Energy metrics open PowerX, so Inference Performance keeps its default metric here.
     interceptMeasuredComparison(idleRows, []);

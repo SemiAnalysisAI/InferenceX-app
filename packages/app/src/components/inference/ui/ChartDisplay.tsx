@@ -1762,6 +1762,7 @@ export default function ChartDisplay({
                               overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
                             }
                             plotHeight={powerXChartHeight}
+                            utilizationHidden={utilizationHidden}
                           />
                         </div>
                       );
