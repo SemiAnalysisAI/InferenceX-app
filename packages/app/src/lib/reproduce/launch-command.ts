@@ -7,6 +7,11 @@ export type LaunchCommand =
   | { kind: 'unavailable'; reason: 'no-logs' | 'not-recorded' };
 
 const ENV_ASSIGNMENT = /\s+(?=[A-Za-z_]\w*=)/u;
+/** Variables that only name one run's resources, which another cluster must not reuse. */
+const RUN_ONLY_ENV = /^TRTLLM_EPLB_SHM_NAME=/u;
+/** Flags whose value is a path on the original runner and that serving does not need. */
+const RUNNER_PATH_FLAG = /\s--dump-config-to(?:=|\s+)\S+/gu;
+const IPV4 = /\b\d{1,3}(?:\.\d{1,3}){3}\b/gu;
 
 /**
  * True for an image file a runner imported for pyxis (e.g. a `.sqsh` on its shared
@@ -27,12 +32,52 @@ function stepHeading(step: LaunchStep): string {
   return `# ${name}`;
 }
 
-function stepLines(step: LaunchStep): string[] {
+function escapeRegExp(text: string): string {
+  return text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
+}
+
+/**
+ * Replace the original cluster's node names and IPs with placeholders, so a copied
+ * command cannot reach, or be mistaken for, a host that exists only there.
+ */
+function placeholderHosts(text: string, hosts: readonly string[]): string {
+  // Skip one- and two-letter names, which would match ordinary words in a command.
+  const names = hosts.filter((host) => host.length >= 3).map(escapeRegExp);
+  const named =
+    names.length > 0
+      ? text.replaceAll(new RegExp(String.raw`\b(?:${names.join('|')})\b`, 'gu'), '<head-node>')
+      : text;
+  return named.replaceAll(IPV4, (ip) =>
+    ip === '0.0.0.0' || ip === '127.0.0.1' ? ip : '<head-node-ip>',
+  );
+}
+
+function stepLines(step: LaunchStep, hosts: readonly string[]): string[] {
   // A frontend srtctl started without logging its command records an empty one.
   if (!step.command) return ["# (the log does not record this process's command)"];
-  if (!step.env) return [step.command];
-  const assignments = step.env.split(ENV_ASSIGNMENT).filter(Boolean);
-  return ['env \\', ...assignments.map((assignment) => `  ${assignment} \\`), `  ${step.command}`];
+  const command = placeholderHosts(step.command.replaceAll(RUNNER_PATH_FLAG, ''), hosts);
+  const assignments = (step.env ?? '')
+    .split(ENV_ASSIGNMENT)
+    .filter((assignment) => assignment && !RUN_ONLY_ENV.test(assignment))
+    .map((assignment) => placeholderHosts(assignment, hosts));
+  if (assignments.length === 0) return [command];
+  return ['env \\', ...assignments.map((assignment) => `  ${assignment} \\`), `  ${command}`];
+}
+
+/** SGLang prints every server argument; keep the ones that are set and drop CUDA-only `device`. */
+function setEngineArgs(args: unknown): unknown {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return args;
+  return Object.fromEntries(
+    Object.entries(args).filter(
+      ([key, value]) =>
+        key !== 'device' &&
+        value !== null &&
+        value !== false &&
+        value !== '' &&
+        value !== 'null' &&
+        !(Array.isArray(value) && value.length === 0),
+    ),
+  );
 }
 
 /**
@@ -55,9 +100,11 @@ export function buildLaunchCommand(
     const header = [
       container && `# Container: ${container}`,
       launch.srtctl_version && `# srtctl ${launch.srtctl_version}`,
-      launch.recipe && `# Recipe: ${launch.recipe}`,
     ].filter(Boolean);
-    const blocks = launch.steps.map((step) => [stepHeading(step), ...stepLines(step)].join('\n'));
+    const hosts = [...new Set(launch.steps.flatMap((step) => step.hosts))];
+    const blocks = launch.steps.map((step) =>
+      [stepHeading(step), ...stepLines(step, hosts)].join('\n'),
+    );
     const client = logs.benchmark_command && `# benchmark client\n${logs.benchmark_command}`;
     return {
       kind: 'recorded',
@@ -67,11 +114,12 @@ export function buildLaunchCommand(
   }
   const args = logs.engine?.engine_args;
   if (args && logs.engine_file) {
+    const vllm = args.source === 'vllm-non-default-args';
     return {
       kind: 'engine-args',
       file: logs.engine_file,
-      engine: args.source === 'vllm-non-default-args' ? 'vLLM' : 'SGLang',
-      text: JSON.stringify(args.args, null, 2),
+      engine: vllm ? 'vLLM' : 'SGLang',
+      text: JSON.stringify(vllm ? args.args : setEngineArgs(args.args), null, 2),
     };
   }
   return { kind: 'unavailable', reason: 'not-recorded' };

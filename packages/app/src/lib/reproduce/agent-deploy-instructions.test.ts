@@ -37,8 +37,31 @@ describe('buildAgentDeployInstructions', () => {
       '## Recorded Launch Command (from `sweep.log`)\n\n```bash\npython3 -m x --tp 8\n```',
     );
     expect(output).toContain('"image": "lmsysorg/sglang:v0.5.0"');
-    expect(output).toContain('for fair benchmarking');
+    expect(output).not.toContain('for fair benchmarking');
+    expect(output).not.toContain('frontend or router');
+    expect(output).toContain('tooling (Docker)');
+  });
+
+  it('adds speculative-decoding, disaggregated, weights, and config-file steps only where they apply', () => {
+    const script =
+      '# prefill worker 0\npython3 -m dynamo.trtllm --model-path /model --extra-engine-args /logs/p.yaml';
+    const output = build({ kind: 'recorded', file: 'sweep.log', script }, {
+      ...point,
+      spec_decoding: 'mtp',
+      disagg: true,
+      is_multinode: true,
+    } as InferenceData);
     expect(output).toContain('change it to `standard` and keep any other method as recorded');
+    expect(output).toContain('`/model` is the mount point for the dsr1 weights (FP4)');
+    expect(output).toContain('`logs.config_files`');
+    expect(output).toContain('send one chat completion to the frontend or router port');
+    expect(output).toContain('Slurm with pyxis');
+  });
+
+  it('sends the agent to the recipe when no launch was recorded', () => {
+    const output = build(null, { ...point, image: undefined } as InferenceData);
+    expect(output).toContain('No launch was recorded for this point');
+    expect(output).toContain('the container image the recipe for this configuration');
   });
 
   it('points to the reproduce record for a large launch and says when none was recorded', () => {

@@ -66,7 +66,7 @@ describe('buildLaunchCommand', () => {
       kind: 'recorded',
       file: 'sweep_1.log',
       script: [
-        '# Container: lmsysorg/sglang:v0.5.22\n# srtctl 2.59.1\n# Recipe: inferencex-mi355x_06',
+        '# Container: lmsysorg/sglang:v0.5.22\n# srtctl 2.59.1',
         '# prefill worker 0\nenv \\\n  DYN_LOG=info,x=warn \\\n  HF_HOME=/hf \\\n  python3 -m sglang.launch_server --tp 8',
         '# sglang-router 0\npython -m sglang_router.launch_router --pd-disaggregation',
         '# benchmark client\nagentx profile --concurrency 8',
@@ -128,5 +128,56 @@ describe('buildLaunchCommand', () => {
       kind: 'unavailable',
       reason: 'not-recorded',
     });
+  });
+
+  it('replaces cluster hosts and IPs, and drops runner paths and per-run names', () => {
+    const command = buildLaunchCommand({
+      files: [],
+      launch_file: 'sweep.log',
+      engine_file: null,
+      engine: null,
+      config_files: [],
+      fingerprints: [],
+      benchmark_command: null,
+      launch: {
+        container: 'img',
+        srtctl_version: null,
+        recipe: 'b200-dgxc-slurm_7',
+        resources: { nodes: null, cpu: null, gpus: null },
+        steps: [
+          {
+            kind: 'worker',
+            role: 'prefill',
+            index: 0,
+            hosts: ['gpu-3'],
+            env: 'ETCD_ENDPOINTS=http://gpu-3:2379 HEAD_NODE_IP=192.168.2.54 TRTLLM_EPLB_SHM_NAME=moe_shared_ab12',
+            command:
+              'python3 -m dynamo.sglang --host 0.0.0.0 --dump-config-to /home/sa-shared/gharunners/x/gpu-3_config.json --tp 8',
+          },
+        ],
+      },
+    } as never);
+    expect(command.kind === 'recorded' && command.script).toBe(
+      '# Container: img\n\n# prefill worker 0\nenv \\\n  ETCD_ENDPOINTS=http://<head-node>:2379 \\\n  HEAD_NODE_IP=<head-node-ip> \\\n  python3 -m dynamo.sglang --host 0.0.0.0 --tp 8',
+    );
+  });
+
+  it('keeps only the SGLang arguments that are set', () => {
+    const command = buildLaunchCommand({
+      files: [],
+      launch_file: null,
+      engine_file: 'server.log',
+      engine: {
+        engine_args: {
+          source: 'sglang-server-args',
+          args: { tp_size: 8, device: 'cuda', seed: null, enable_x: false, mode: 'null', list: [] },
+        },
+      },
+      config_files: [],
+      fingerprints: [],
+      benchmark_command: null,
+      launch: null,
+    } as never);
+    expect(command.kind === 'engine-args' && JSON.parse(command.text)).toEqual({ tp_size: 8 });
   });
 });
