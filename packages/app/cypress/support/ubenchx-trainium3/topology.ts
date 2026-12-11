@@ -124,6 +124,20 @@ export function topologyTests() {
       cy.get(field('other-index')).should('contain', 'not measured');
       cy.get(`[data-testid="${ID}-chord"]`).should('exist');
 
+      // Keyboard: Esc clears, an arrow key moves a cursor whose tooltip follows it, Enter selects
+      // that NeuronCore, and the tooltip leaves with the focus.
+      cy.get(SCHEMATIC).focus();
+      cy.get(SCHEMATIC).trigger('keydown', { key: 'Escape' });
+      cy.get(PANEL).should('have.attr', 'data-selection', 'none');
+      cy.get(SCHEMATIC).trigger('keydown', { key: 'ArrowRight' });
+      cy.get(`[data-testid="${ID}-tooltip"]`).should('be.visible').and('contain', 'NC');
+      cy.get(SCHEMATIC).trigger('keydown', { key: 'Enter' });
+      cy.get(PANEL)
+        .invoke('attr', 'data-selection')
+        .should('match', /^core:\d+$/);
+      cy.get(SCHEMATIC).blur();
+      cy.get(`[data-testid="${ID}-tooltip"]`).should('not.exist');
+
       cy.get(`[data-testid="${ID}-notes"]`)
         .should('contain', 'Every value is a class measurement, not a measurement of that link')
         .and('contain', 'Do not compare or subtract across the two')
