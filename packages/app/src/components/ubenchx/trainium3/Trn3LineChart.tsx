@@ -43,6 +43,11 @@ export interface Trn3ReferenceLine {
   label: string;
   /** `y` (default): a horizontal line at a y value. `x`: a vertical line at an x value. */
   axis?: 'x' | 'y';
+  /**
+   * Drawn, and included in the y range, only while at least one of these series is visible;
+   * always when omitted.
+   */
+  series?: readonly string[];
 }
 
 const CURVES = {
@@ -150,6 +155,16 @@ export function Trn3LineChart({
     [visibleSeries],
   );
 
+  // A reference that names its series leaves the chart and the y range once all of them are hidden.
+  const shownReferences = useMemo(() => {
+    const shown = references.filter(
+      ({ series: owners }) =>
+        owners === undefined || visibleSeries.some((entry) => owners.includes(entry.key)),
+    );
+    // The same array when nothing is filtered, so charts without such references redraw as before.
+    return shown.length === references.length ? references : shown;
+  }, [references, visibleSeries]);
+
   const lines = useMemo(() => {
     const result: Record<string, { x: number; y: number }[]> = {};
     for (const entry of visibleSeries)
@@ -176,13 +191,13 @@ export function Trn3LineChart({
   const yDomain = useMemo<[number, number]>(() => {
     const values = [
       ...visiblePoints.map((point) => point.y),
-      ...references.filter((r) => r.axis !== 'x').map((r) => r.value),
+      ...shownReferences.filter((r) => r.axis !== 'x').map((r) => r.value),
     ];
     const [min, max] = d3.extent(values);
     if (min === undefined || max === undefined) return y.scale === 'log' ? [1, 10] : [0, 1];
     if (y.scale === 'log') return min === max ? [min / 2, max * 2] : [min / 1.3, max * 1.3];
     return [Math.min(0, min), Math.max(y.max ?? 0, max * 1.08)];
-  }, [visiblePoints, references, y.scale, y.max]);
+  }, [visiblePoints, shownReferences, y.scale, y.max]);
 
   const yTickValues = useMemo(() => {
     if (y.scale !== 'log') return undefined;
@@ -220,7 +235,7 @@ export function Trn3LineChart({
       const vertical = (reference: Trn3ReferenceLine) => reference.axis === 'x';
       const rows = group
         .selectAll<SVGGElement, Trn3ReferenceLine>('g.trn3-reference')
-        .data(references, (reference) => reference.key)
+        .data(shownReferences, (reference) => reference.key)
         .join((enter) => {
           const row = enter.append('g').attr('class', 'trn3-reference');
           row
@@ -259,7 +274,7 @@ export function Trn3LineChart({
       onZoom: (group, ctx) =>
         draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale, ctx.width),
     };
-  }, [references, chartId]);
+  }, [shownReferences, chartId]);
 
   const flagLayer = useMemo<CustomLayerConfig>(() => {
     const flagged = visiblePoints.filter((point) => point.flagged);
