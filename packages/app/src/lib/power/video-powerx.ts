@@ -20,6 +20,7 @@ import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { chartMetric } from '@/lib/charts/chart-utils';
 import { localePath, type Locale } from '@/lib/i18n/i18n';
+import { gpusPerGw, SIZING_DEFAULT_HEADROOM, sizedGpusPerGw } from '@/lib/power/gw-sizing';
 import { modelVideoSystemPower } from '@/lib/power/modeled-system-power';
 import { modeledFacilityWattsPerGpu, modeledItWattsPerGpu } from '@/lib/power/power-basis';
 
@@ -284,7 +285,7 @@ export function videoPowerXData(
   return { points, hardwareConfig };
 }
 
-/** One deployment's GPU-only headroom, from History's average and observed peak draw. */
+/** One deployment's headroom and sizing, on the token formulas with the peak in place of P90. */
 export interface VideoHeadroomRow {
   key: string;
   hwKey: string;
@@ -293,29 +294,25 @@ export interface VideoHeadroomRow {
   avgWatts: number;
   peakWatts: number | null;
   tdpWatts: number;
-  avgPercentTdp: number;
   peakPercentTdp: number | null;
-  /** 100 − observed peak % of TDP; null without a recorded peak. */
+  /** 100 − peak % of TDP; null without a recorded peak. */
   headroomPercent: number | null;
-  /** The limit the run enforced per GPU, when it recorded one. */
-  enforcedLimitWatts: number | null;
-  /** More GPUs per GW of GPU power sized at the observed peak than at the TDP rating, in %. */
+  /** More GPUs per GW sized at peak × (1 + the token default margin) than at TDP, in percent. */
   sizingGainPercent: number | null;
 }
 
 /**
- * Headroom and sizing for the video scenario, GPU board power only. History records each run's
- * average and observed aggregate peak (÷ GPUs), not the P90 token rows publish, so these read
- * the observed peak; rows without valid power or a TDP are left out, never filled in.
+ * Headroom and sizing per deployment. History publishes each run's average and observed peak,
+ * not the P90 token rows have, so the peak stands in for P90; a deployment without a recorded
+ * peak keeps its row with the peak columns empty.
  */
 export function videoHeadroomRows(points: readonly InferenceData[]): VideoHeadroomRow[] {
-  // GPU by GPU in registry order, then by GPU count, as the deployment menus list them.
   return videoPowerDeployments(points).deployments.flatMap((point) => {
     const avg = point.measuredAvgPower?.y;
-    const tdp = point.video?.tdpWatts ?? null;
-    if (!point.video?.powerValid || !positive(avg) || tdp === null) return [];
-    const peak = point.video.peakWattsPerGpu;
-    const peakPercent = peak === null ? null : (peak / tdp) * 100;
+    const tdp = point.video?.tdpWatts;
+    if (!point.video?.powerValid || !positive(avg) || !positive(tdp)) return [];
+    const peak = positive(point.video.peakWattsPerGpu) ? point.video.peakWattsPerGpu : null;
+    const peakPercentTdp = peak === null ? null : (peak / tdp) * 100;
     return [
       {
         key: point.video.key,
@@ -325,11 +322,12 @@ export function videoHeadroomRows(points: readonly InferenceData[]): VideoHeadro
         avgWatts: avg,
         peakWatts: peak,
         tdpWatts: tdp,
-        avgPercentTdp: (avg / tdp) * 100,
-        peakPercentTdp: peakPercent,
-        headroomPercent: peakPercent === null ? null : 100 - peakPercent,
-        enforcedLimitWatts: point.video.enforcedLimitWattsPerGpu,
-        sizingGainPercent: peak === null ? null : (tdp / peak - 1) * 100,
+        peakPercentTdp,
+        headroomPercent: peakPercentTdp === null ? null : 100 - peakPercentTdp,
+        sizingGainPercent:
+          peak === null
+            ? null
+            : (sizedGpusPerGw(peak, SIZING_DEFAULT_HEADROOM) / gpusPerGw(tdp) - 1) * 100,
       },
     ];
   });
@@ -410,32 +408,8 @@ export function videoPowerDeployments<T extends Pick<InferenceData, 'hwKey' | 't
   };
 }
 
-/** The server and facility parts video runs never measure, as Breakdown lists them. */
-export const VIDEO_POWERX_NOT_MEASURED_PARTS = {
-  en: [
-    'CPU and host memory',
-    'NIC and network share',
-    'Fans and PSU loss',
-    'Facility overhead (PUE)',
-  ],
-  zh: ['CPU 与主机内存', 'NIC 与网络分摊', '风扇与电源损耗', '数据中心开销（PUE）'],
-} as const;
-
-export const VIDEO_POWERX_NOT_MEASURED_REASON = {
-  en: 'VideoGenX runs record GPU board power only, so these parts of the server and facility are neither measured nor modeled here.',
-  zh: 'VideoGenX 运行只记录 GPU 板卡功耗，因此服务器与数据中心的这些部分既未测量，也未在此建模。',
-} as const;
-
-/** One line for the GPU comparison: the parts not measured and why. */
-export const VIDEO_POWERX_NOT_MEASURED = {
-  en: `Not measured: ${VIDEO_POWERX_NOT_MEASURED_PARTS.en.join(', ')}. ${VIDEO_POWERX_NOT_MEASURED_REASON.en}`,
-  zh: `未测量：${VIDEO_POWERX_NOT_MEASURED_PARTS.zh.join('、')}。${VIDEO_POWERX_NOT_MEASURED_REASON.zh}`,
-} as const;
-
-/** What video runs never collect, named wherever a PowerX row would otherwise show it. */
+/** What video History cannot give PowerX, named wherever a token PowerX row would show it. */
 export const VIDEO_POWERX_UNAVAILABLE = {
-  it: 'Video runs collect GPU board power only; no CPU, host memory, NIC or fan components are measured.',
-  facility: 'Video runs record no IT draw, so there is no facility (PUE) boundary to apply.',
   p90: 'Video History records each run’s average and observed peak power, not a P75/P90 sample statistic.',
   tokenUnits: 'Video workloads generate clips, not tokens: energy is per clip.',
 } as const;
@@ -475,14 +449,32 @@ export function videoPowerXView(
       powerValid: row.video!.powerValid,
       powerSamples: row.video!.powerSamples,
       kjPerClip: row.measuredKjPerClip?.y ?? null,
+      itKjPerClip: row.itModeledKjPerClip?.y ?? null,
+      facilityKjPerClip: row.utilityModeledKjPerClip?.y ?? null,
       wattsPerGpu: row.measuredAvgPower?.y ?? null,
+      itWattsPerGpu: row.itModeledWatts?.y ?? null,
+      facilityWattsPerGpu: row.utilityModeledWatts?.y ?? null,
+      systemPower: systemPowerSummary(row.modeledSystemPower),
       percentTdp: row.measuredPowerPercentTdp?.y ?? null,
       peakWattsPerGpu: row.video!.peakWattsPerGpu,
       tdpWatts: row.video!.tdpWatts,
     })),
     headroom: videoHeadroomRows(rows),
-    boundary: 'gpu' as const,
     unavailable: VIDEO_POWERX_UNAVAILABLE,
+  };
+}
+
+/** The model facts a row's IT and facility values rest on, or why it has none. */
+function systemPowerSummary(estimate: InferenceData['modeledSystemPower']) {
+  if (!estimate) return null;
+  if (estimate.status === 'unsupported')
+    return { status: estimate.status, reason: estimate.reason };
+  return {
+    status: estimate.status,
+    modelRevision: estimate.modelRevision,
+    operatingState: estimate.operatingState,
+    pue: estimate.pue,
+    chassisBasis: estimate.chassisBasis,
   };
 }
 

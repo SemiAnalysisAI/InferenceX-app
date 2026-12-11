@@ -56,7 +56,6 @@ import {
 import { chipsWithoutSystemModel } from '../utils/power-chip-coverage';
 import { PowerBasisPill } from '../powerx/PowerBasisPill';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
-import { VIDEO_POWERX_NOT_MEASURED } from '@/lib/power/video-powerx';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
 import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import {
@@ -103,9 +102,7 @@ const STRINGS = {
       `Not shown: ${labels}. Its GPU power is measured, but there is no whole-system model for this setup yet.`,
     video: {
       outOfRange: (labels: string) => `No deployment near this Compare At: ${labels}`,
-      perGpu: 'W per GPU, measured GPU board power',
-      share: 'GPU only',
-      empty: 'No GPU has a deployment with valid measured GPU power near Compare At',
+      empty: 'No GPU has a deployment near Compare At',
     },
     categories: {
       gpu: 'GPU',
@@ -156,9 +153,7 @@ const STRINGS = {
     noModel: (labels: string) => `未显示：${labels}。其 GPU 功耗为实测，但该配置暂无整机功耗模型。`,
     video: {
       outOfRange: (labels: string) => `该对比点附近没有部署：${labels}`,
-      perGpu: '每 GPU 实测 GPU 板卡功耗（W）',
-      share: '仅 GPU',
-      empty: '没有 GPU 在对比点附近有具备有效 GPU 实测功耗的部署',
+      empty: '没有 GPU 在对比点附近有部署',
     },
     categories: {
       gpu: 'GPU',
@@ -722,7 +717,7 @@ export default function PowerChipCompare({
                     data-testid="power-chip-compare-total"
                   >
                     {watts(point.totalWattsPerGpu)} W
-                    <PowerBasisPill tag={video ? 'gpu' : includeFacility ? 'facility' : 'it'} />
+                    <PowerBasisPill tag={includeFacility ? 'facility' : 'it'} />
                   </span>
                   {/* IT subtotal (facility basis), then the GPU share, or the prefill and
                       decode shares when the GPU layer splits by pool. */}
@@ -733,17 +728,13 @@ export default function PowerChipCompare({
                     )}
                     data-testid="power-chip-compare-share"
                   >
-                    {includeFacility &&
-                      !video &&
-                      `${t.itSubtotal(watts(breakdownItWattsPerGpu(point)))} · `}
-                    {video
-                      ? t.video.share
-                      : poolSegments
-                        ? t.poolShare(
-                            pct(poolSegments[0].layerWatts / point.totalWattsPerGpu),
-                            pct(poolSegments[1].layerWatts / point.totalWattsPerGpu),
-                          )
-                        : t.gpuShare(pct(point.wattsPerGpu.gpu / point.totalWattsPerGpu))}
+                    {includeFacility && `${t.itSubtotal(watts(breakdownItWattsPerGpu(point)))} · `}
+                    {poolSegments
+                      ? t.poolShare(
+                          pct(poolSegments[0].layerWatts / point.totalWattsPerGpu),
+                          pct(poolSegments[1].layerWatts / point.totalWattsPerGpu),
+                        )
+                      : t.gpuShare(pct(point.wattsPerGpu.gpu / point.totalWattsPerGpu))}
                   </span>
                 </button>
                 {expanded && (
@@ -803,7 +794,7 @@ export default function PowerChipCompare({
         </div>
       )}
       <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-basis">
-        {video ? t.video.perGpu : includeFacility ? t.perGpu : t.perGpuIt}
+        {includeFacility ? t.perGpu : t.perGpuIt}
         {outOfRange.length > 0 &&
           ` · ${(video ? t.video.outOfRange : t.outOfRange)(outOfRange.map((entry) => entry.label).join(', '))}`}
       </p>
@@ -826,15 +817,9 @@ export default function PowerChipCompare({
           {t.roleNote}
         </p>
       )}
-      {video ? (
-        <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-not-measured">
-          {VIDEO_POWERX_NOT_MEASURED[locale]}
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-facility-note">
-          {FACILITY_PUE_NOTE[locale]}
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-facility-note">
+        {FACILITY_PUE_NOTE[locale]}
+      </p>
       {unmodeled.length > 0 && (
         <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-unmodeled">
           {t.noModel(unmodeled.join(', '))}

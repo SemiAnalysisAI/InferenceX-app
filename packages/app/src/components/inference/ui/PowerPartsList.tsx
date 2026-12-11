@@ -1,7 +1,7 @@
 'use client';
 
 import * as d3 from 'd3';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
@@ -33,6 +33,7 @@ import { surfaceMetricText } from '../powerx/powerx-gpu-wording';
 const STRINGS = {
   en: {
     list: 'Power parts at the compared point',
+    byGpu: 'By GPU',
     measured: 'Measured',
     modeledLoad: 'Modeled · moves with load',
     modeledFixed: 'Modeled · fixed',
@@ -46,6 +47,7 @@ const STRINGS = {
   },
   zh: {
     list: '对比点处的功耗部件',
+    byGpu: '按 GPU 拆分',
     measured: '实测',
     modeledLoad: '建模 · 随负载变化',
     modeledFixed: '建模 · 固定',
@@ -122,6 +124,7 @@ export default function PowerPartsList({
   onTogglePin,
   pools = [],
   at,
+  gpuDetail,
 }: {
   series: PowerBreakdownSeries;
   /** The compared point of `series`. */
@@ -137,6 +140,8 @@ export default function PowerPartsList({
    * point's GPU row becomes one row per pool; a pool the role leaves out is dimmed.
    */
   pools?: readonly GpuPool[];
+  /** A drill-in under the GPU row, opened on demand (a video deployment's GPU-by-GPU split). */
+  gpuDetail?: ReactNode;
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -154,7 +159,9 @@ export default function PowerPartsList({
   const acrossLoad = surfaceMetricText(t.acrossLoad, powerX, locale);
   const folded = phone && rows.length > PHONE_VISIBLE_PARTS;
   const [expanded, setExpanded] = useState(false);
+  const [gpuOpen, setGpuOpen] = useState(false);
   const restId = useId();
+  const gpuDetailId = useId();
   // A pinned part joins the visible rows only once the list folds: while it is open a
   // tap pins a row where it is, without moving it.
   const pinnedCategory = highlight?.pinned === true && !expanded ? highlight.category : null;
@@ -287,6 +294,25 @@ export default function PowerPartsList({
             </>
           )}
         </button>
+        {gpuDetail && row.category === 'gpu' && !row.pool && (
+          <div className="px-1.5">
+            <DisclosureToggle
+              open={gpuOpen}
+              aria-controls={gpuDetailId}
+              data-testid="power-part-gpu-detail-toggle"
+              onClick={() => {
+                setGpuOpen(!gpuOpen);
+                track('powerx_parts_gpu_detail_expanded', { enabled: !gpuOpen, gpu: series.hwKey });
+              }}
+              className="text-xs"
+            >
+              {t.byGpu}
+            </DisclosureToggle>
+            <div id={gpuDetailId} className="pt-1 pb-2">
+              {gpuOpen && gpuDetail}
+            </div>
+          </div>
+        )}
       </li>
     );
   };

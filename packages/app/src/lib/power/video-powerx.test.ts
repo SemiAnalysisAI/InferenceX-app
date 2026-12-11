@@ -147,7 +147,7 @@ describe('videoPowerXData', () => {
 });
 
 describe('videoHeadroomRows', () => {
-  it('reads GPU-only headroom and sizing from the observed peak', () => {
+  it('reads headroom and sizing from the observed peak in place of P90', () => {
     const { points } = videoPowerXData(
       videoPowerXCells([deployment('h200', 'h200', 'sglang', 60)], selection).cells,
       'p50',
@@ -156,7 +156,8 @@ describe('videoHeadroomRows', () => {
     expect(row).toMatchObject({ hwKey: 'h200_sglang', gpus: 4, avgWatts: 500, peakWatts: 600 });
     expect(row.peakPercentTdp).toBeCloseTo((600 / 700) * 100, 6);
     expect(row.headroomPercent).toBeCloseTo(100 - (600 / 700) * 100, 6);
-    expect(row.sizingGainPercent).toBeCloseTo((700 / 600 - 1) * 100, 6);
+    // Sized like a token row at P90: 700 W rated vs 600 W peak plus the 10% margin.
+    expect(row.sizingGainPercent).toBeCloseTo(6.0606, 3);
   });
 
   it('lists every measured deployment, GPU by GPU in registry order, then by GPU count', () => {
@@ -244,13 +245,7 @@ describe('videoPowerXView', () => {
       kjPerClip: null,
     });
     expect(view.headroom.map((row) => row.hwKey)).toEqual(['b200_sglang']);
-    expect(view.boundary).toBe('gpu');
-    expect(Object.keys(view.unavailable).toSorted()).toEqual([
-      'facility',
-      'it',
-      'p90',
-      'tokenUnits',
-    ]);
+    expect(Object.keys(view.unavailable).toSorted()).toEqual(['p90', 'tokenUnits']);
   });
 });
 
@@ -329,24 +324,28 @@ describe('video Breakdown', () => {
     'p50',
   ).points;
 
-  it('stacks measured GPU watts alone, keyed by GPU count on the X-Axis Metric', () => {
+  it('stacks the modeled server and facility on the measured GPU watts, keyed by GPU count', () => {
     const [series] = buildPowerBreakdowns(
       points,
       'en',
       powerBreakdownInteractivity(VIDEO_X_FIELDS.p50),
     );
     expect(
-      series.points.map(({ concurrency, interactivity, totalWattsPerGpu, pue, wattsPerGpu }) => ({
+      series.points.map(({ concurrency, interactivity, pue, wattsPerGpu }) => ({
         concurrency,
         interactivity,
-        totalWattsPerGpu,
         pue,
-        other: Object.entries(wattsPerGpu).filter(([key, watts]) => key !== 'gpu' && watts !== 0),
+        gpu: wattsPerGpu.gpu,
       })),
     ).toEqual([
-      { concurrency: 8, interactivity: 30, totalWattsPerGpu: 600, pue: 1, other: [] },
-      { concurrency: 4, interactivity: 60, totalWattsPerGpu: 500, pue: 1, other: [] },
+      { concurrency: 8, interactivity: 30, pue: 1.3, gpu: 600 },
+      { concurrency: 4, interactivity: 60, pue: 1.3, gpu: 500 },
     ]);
+    for (const point of series.points) {
+      const parts = Object.values(point.wattsPerGpu).reduce((sum, watts) => sum + watts, 0);
+      expect(parts).toBeCloseTo(point.totalWattsPerGpu, 6);
+      expect(point.wattsPerGpu.facility).toBeGreaterThan(0);
+    }
   });
 
   it('names points by GPU count in the axis unit, tokens unchanged', () => {

@@ -1838,7 +1838,6 @@ export default function ChartDisplay({
                     {powerXSurface &&
                       powerXTab === 'breakdown' &&
                       !powerXBreakdownOnly &&
-                      !video &&
                       getViewMode(graphIndex) !== 'table' &&
                       renderBreakdownPanels()}
                     <ChartNotices chartId={`chart-${graphIndex}`} notices={footerNotices} />

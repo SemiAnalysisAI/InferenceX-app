@@ -69,28 +69,21 @@ const facilityTotal: PowerXSelection = {
 };
 
 describe('PowerXChartConfig', () => {
-  it('names why the video scenario has GPU power per clip only', () => {
+  it('offers video every boundary, with no percentile and the rated bound under Advanced', () => {
     const energy = markup({ metric: 'y_measuredKjPerClip', compare: 'none' }, 'all', false, true);
-    const boundaries = buttons(energy, 'powerx-boundary');
-    expect(boundaries.filter((button) => button.disabled).length).toBe(boundaries.length - 1);
-    expect(pressed(energy, 'powerx-boundary')).toEqual(['GPU']);
-    for (const button of boundaries.filter((item) => item.disabled))
-      expect(button.closest('[title]')?.getAttribute('title') ?? button.title).toContain(
-        'GPU board power only',
-      );
+    expect(buttons(energy, 'powerx-boundary').map((button) => button.disabled)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
     // A clip is the only unit, so there is no Energy Per choice to offer.
     expect(energy.querySelector('[data-testid="powerx-energy-per"]')).toBeNull();
-    expect(energy.querySelector('[data-testid="powerx-video-gpu-only"]')?.textContent).toContain(
-      'GPU power only',
-    );
-    expect(energy.textContent).not.toContain('Provisioned');
+    expect(energy.querySelector('[data-testid="powerx-compare-boundaries"]')).toBeNull();
+    expect(energy.querySelector('[data-testid="powerx-advanced-toggle"]')).not.toBeNull();
 
     const power = markup({ metric: 'y_measuredAvgPower', compare: 'none' }, 'all', false, true);
-    const statistic = buttons(power, 'powerx-statistic');
-    expect(statistic.map((button) => button.disabled)).toEqual([false, true, true]);
-    expect(statistic[2].closest('[title]')?.getAttribute('title') ?? statistic[2].title).toContain(
-      'not time-weighted P75 or P90',
-    );
+    expect(power.querySelector('[data-testid="powerx-statistic"]')).toBeNull();
   });
 
   it('disables the modeled boundaries when energy is per input token', () => {

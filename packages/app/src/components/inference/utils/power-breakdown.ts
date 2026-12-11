@@ -283,30 +283,6 @@ const videoAxisOf = (field: string): VideoPowerXXMetric | null =>
     | VideoPowerXXMetric
     | undefined) ?? null;
 
-/**
- * A video deployment measures GPU board power only: its stack is the measured GPU layer alone
- * (no modeled part, no PUE), keyed by its GPU count, the one deployment per GPU count /vgx draws.
- */
-function videoBreakdownForPoint(point: InferenceData, x: number): PowerBreakdownPoint | null {
-  const gpuWatts = point.measuredAvgPower?.y;
-  if (!point.video?.powerValid || !isPositive(gpuWatts)) return null;
-  const wattsPerGpu = Object.fromEntries(
-    SYSTEM_POWER_CATEGORIES.map((key) => [key, key === 'gpu' ? gpuWatts : 0]),
-  ) as SystemPowerBreakdown;
-  return {
-    point,
-    concurrency: point.tp,
-    interactivity: x,
-    configKey: '',
-    configLabel: '',
-    wattsPerGpu,
-    totalWattsPerGpu: gpuWatts,
-    pue: 1,
-    cpuBasis: 'measured',
-    chassisBasis: 'full',
-  };
-}
-
 function powerBreakdownForPoint(
   point: InferenceData,
   config?: EqualServiceSource,
@@ -314,7 +290,6 @@ function powerBreakdownForPoint(
 ): PowerBreakdownPoint | null {
   const x = interactivity.value(point);
   if (!isPositive(x)) return null;
-  if (point.video) return videoBreakdownForPoint(point, x);
   const model = point.modeledSystemPower;
   if (model?.status !== 'supported') return null;
   const total = modeledFacilityWattsPerGpu(point);
@@ -329,7 +304,8 @@ function powerBreakdownForPoint(
   }
   return {
     point,
-    concurrency: point.conc,
+    // A video deployment is named by its GPU count, the one deployment per count /vgx draws.
+    concurrency: point.video ? point.tp : point.conc,
     interactivity: x,
     configKey: config?.key ?? '',
     configLabel: config?.label ?? '',
@@ -389,9 +365,7 @@ export function buildPowerBreakdowns(
           sorted.some((entry) => entry.wattsPerGpu[category] > 0),
         ),
         tdpWattsPerGpu: isPositive(specs.tdp) ? specs.tdp : null,
-        // Video measures no system part, so it draws no all-in provisioned reference.
-        allInProvisionedWattsPerGpu:
-          isPositive(specs.power) && !first.video ? specs.power * 1000 : null,
+        allInProvisionedWattsPerGpu: isPositive(specs.power) ? specs.power * 1000 : null,
       };
     })
     .toSorted((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));

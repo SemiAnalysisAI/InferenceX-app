@@ -9,7 +9,8 @@ import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-
 import type { BenchmarkRow } from '@/lib/api/api';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
-import { modelSystemPower } from '@/lib/power/modeled-system-power';
+import { modelSystemPower, modelVideoSystemPower } from '@/lib/power/modeled-system-power';
+import { modeledFacilityWattsPerGpu } from '@/lib/power/power-basis';
 import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import {
@@ -422,8 +423,9 @@ describe('PowerAnalysisPanels under a GPU role', () => {
 });
 
 /** A video deployment row as `videoPowerXData` draws it, on the GPU-count axis. */
-const videoPoint = (gpus: number, wattsPerGpu: number) =>
-  ({
+const videoPoint = (gpus: number, wattsPerGpu: number) => {
+  const modeledSystemPower = modelVideoSystemPower('h200', gpus, wattsPerGpu);
+  return {
     hwKey: 'h200_sglang',
     framework: 'sglang',
     precision: 'bf16',
@@ -433,6 +435,8 @@ const videoPoint = (gpus: number, wattsPerGpu: number) =>
     y: 400,
     date: '2026-12-01',
     measuredAvgPower: metric(wattsPerGpu),
+    modeledSystemPower,
+    utilityModeledWatts: metric(modeledFacilityWattsPerGpu({ modeledSystemPower })!),
     video: {
       key: `run:h200:${gpus}`,
       id: `h200-${gpus}:c1`,
@@ -449,10 +453,11 @@ const videoPoint = (gpus: number, wattsPerGpu: number) =>
       enforcedLimitWattsPerGpu: 700,
       tdpWatts: 700,
     },
-  }) as unknown as InferenceData;
+  } as unknown as InferenceData;
+};
 
 describe('PowerAnalysisPanels for the video scenario', () => {
-  it('compares measured GPU power at Compare At, naming what is not measured', () => {
+  it('stacks the modeled parts of the deployment at Compare At, with its GPUs behind the GPU row', () => {
     unmount();
     container = document.createElement('div');
     document.body.append(container);
@@ -479,19 +484,23 @@ describe('PowerAnalysisPanels for the video scenario', () => {
     // The default is the geometric middle of 4–8 GPUs, 6, nearest the 8-GPU deployment.
     expect(compareAt.value).toBe(6);
     expect(row.textContent).toContain('8 GPUs');
-    expect(row.textContent).toContain('GPU only');
-    expect(
-      container.querySelector('[data-testid="power-chip-compare-not-measured"]')?.textContent,
-    ).toContain('Facility overhead (PUE)');
     setCompareAt(4);
     expect(row.textContent).toContain('4 GPUs');
-    // The drill-in's parts list is the deployment's per-GPU split, not modeled server parts.
-    expect(container.querySelector('[data-testid="power-part-row"]')).toBeNull();
+    const categories = [
+      ...container.querySelectorAll<HTMLElement>('[data-testid="power-part-row"]'),
+    ].map((part) => part.dataset.category);
+    expect(categories).toContain('cpu');
+    expect(categories).toContain('facility');
+    const toggle = container.querySelector<HTMLButtonElement>(
+      '[data-testid="power-part-gpu-detail-toggle"]',
+    )!;
     expect(
-      container.querySelector('[data-testid="powerx-video-breakdown"] h3')?.textContent,
-    ).toContain('4 GPUs');
-    expect(container.querySelectorAll('[data-testid="powerx-video-not-measured"] li')).toHaveLength(
-      4,
-    );
+      toggle.closest('li')?.querySelector<HTMLElement>('[data-testid="power-part-row"]')?.dataset
+        .category,
+    ).toBe('gpu');
+    act(() => toggle.click());
+    expect(
+      document.querySelector(`[id="${toggle.getAttribute('aria-controls')}"] [role="status"]`),
+    ).not.toBeNull();
   });
 });

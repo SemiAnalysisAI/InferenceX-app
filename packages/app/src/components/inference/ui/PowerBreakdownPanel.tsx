@@ -14,7 +14,6 @@ import { joinHatchPatterns, LAYER_STROKE_OPACITY, layerStyle } from './power-lay
 import PowerBreakdownReadout, { type PowerBreakdownReadoutSource } from './PowerBreakdownReadout';
 import PowerPartsList from './PowerPartsList';
 import { PowerXVideoGpuSplit } from '../powerx/PowerXVideoDeployment';
-import { VIDEO_POWERX_NOT_MEASURED } from '@/lib/power/video-powerx';
 
 import { Button } from '@/components/ui/button';
 import { ChartButtons } from '@/components/ui/chart-buttons';
@@ -329,7 +328,6 @@ function tooltipHtml(
   totalLabel: string = t.total,
   highlight: PowerLayerHighlight | null = null,
   pools: readonly GpuPool[] = [],
-  locale: 'en' | 'zh' = 'en',
 ) {
   const { entry } = column;
   const poolSegments = pools.length > 0 ? gpuPoolSegments(entry) : null;
@@ -372,21 +370,16 @@ function tooltipHtml(
     .join('');
   // The model revision and the rated-reference caveat live here rather than
   // under the chart, so the panel reads as data first.
-  // A video deployment measures the GPU boards only: no model revision applies to it.
-  const notes = (
-    entry.point.video
-      ? [VIDEO_POWERX_NOT_MEASURED[locale]]
-      : [
-          entry.chassisBasis === 'extrapolated' ? t.extrapolated : null,
-          // Flag a missing Grace reading only: most x86 hosts have no CPU telemetry.
-          entry.cpuBasis === 'modeled' &&
-          entry.point.modeledSystemPower?.status === 'supported' &&
-          entry.point.modeledSystemPower.unit === 'nvl72-tray'
-            ? t.graceModeled
-            : null,
-          t.note(SYSTEM_POWER_MODEL_REVISION.slice(0, 7)),
-        ]
-  )
+  const notes = [
+    entry.chassisBasis === 'extrapolated' ? t.extrapolated : null,
+    // Flag a missing Grace reading only: most x86 hosts have no CPU telemetry.
+    entry.cpuBasis === 'modeled' &&
+    entry.point.modeledSystemPower?.status === 'supported' &&
+    entry.point.modeledSystemPower.unit === 'nvl72-tray'
+      ? t.graceModeled
+      : null,
+    t.note(SYSTEM_POWER_MODEL_REVISION.slice(0, 7)),
+  ]
     .filter(Boolean)
     .map(
       (note) =>
@@ -588,7 +581,6 @@ function BreakdownChart({
    */
   pools: readonly GpuPool[];
 }) {
-  const locale = useLocale();
   const labels = powerBreakdownPointLabels(series.points, axis);
   const splitByRole = pools.length > 0;
   const poolsAt = (entry: PowerBreakdownPoint): GpuPoolSegment[] | null =>
@@ -1557,7 +1549,6 @@ function BreakdownChart({
                   totalLabel,
                   liveHighlight.current,
                   pools,
-                  locale,
                 ),
               attachToLayer: 4,
               onHoverStart: (selection) => selection.attr('fill-opacity', 0.05),
@@ -1908,7 +1899,7 @@ export default function PowerBreakdownPanel({
                 view={view}
                 xLabel={interactivityLabel}
                 t={t}
-                totalLabel={axis.video ? t.bands.gpu : includeFacility ? t.total : t.totalIt}
+                totalLabel={includeFacility ? t.total : t.totalIt}
                 markedIndex={markedIndex >= 0 ? markedIndex : null}
                 onColumnClick={
                   onPinComparedPoint ? (entry) => onPinComparedPoint(series, entry) : undefined
@@ -1938,21 +1929,22 @@ export default function PowerBreakdownPanel({
                 </Button>
               )}
             </div>
-            {listEntry && axis.video ? (
-              <PowerXVideoGpuSplit key={listEntry.point.video?.key} point={listEntry.point} />
-            ) : (
-              listEntry && (
-                <PowerPartsList
-                  series={series}
-                  entry={listEntry}
-                  color={color}
-                  highlight={layers.highlight}
-                  onHover={layers.hover}
-                  onTogglePin={layers.togglePin}
-                  pools={pools}
-                  at={axis.at(listEntry)}
-                />
-              )
+            {listEntry && (
+              <PowerPartsList
+                series={series}
+                entry={listEntry}
+                color={color}
+                highlight={layers.highlight}
+                onHover={layers.hover}
+                onTogglePin={layers.togglePin}
+                pools={pools}
+                at={axis.at(listEntry)}
+                gpuDetail={
+                  listEntry.point.video && (
+                    <PowerXVideoGpuSplit key={listEntry.point.video.key} point={listEntry.point} />
+                  )
+                }
+              />
             )}
           </div>
           <div className="max-h-0 overflow-hidden">

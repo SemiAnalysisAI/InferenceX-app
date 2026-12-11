@@ -14,7 +14,7 @@ export const POWERX_VOCAB = {
     description:
       'Measured GPU power and energy per token for every benchmark point, with a modeled IT and facility breakdown.',
     videoDescription:
-      'Measured GPU power and GPU energy per clip for every video deployment. Video runs record GPU power only, so there is no IT or facility breakdown.',
+      'Measured GPU power and energy per clip for every video deployment, with a modeled IT and facility breakdown.',
     tabs: {
       energy: 'Energy per Token',
       power: 'Power Draw',
@@ -54,7 +54,7 @@ export const POWERX_VOCAB = {
     description:
       '每个基准测试点的实测 GPU 功耗与每 Token 能耗，并附模型估算的 IT 与数据中心功耗构成。',
     videoDescription:
-      '每个视频部署的实测 GPU 功耗与每条视频的 GPU 能耗。视频运行只记录 GPU 功耗，因此没有 IT 与数据中心功耗构成。',
+      '每个视频部署的实测 GPU 功耗与每条视频能耗，并附模型估算的 IT 与数据中心功耗构成。',
     tabs: {
       energy: '每 Token 能耗',
       power: '功耗',
