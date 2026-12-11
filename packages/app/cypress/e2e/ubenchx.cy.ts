@@ -1,6 +1,5 @@
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 
-import { chooseOption } from '../support/ubenchx-trainium3/common';
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
@@ -164,7 +163,6 @@ describe('Ascend core memory-access profiles', () => {
         'All hardware',
         'Huawei 950PR',
         'B200 SXM',
-        'Trainium3',
       ]);
     });
     cy.contains('[role="option"]', 'B200 SXM').click();
@@ -503,35 +501,98 @@ describe('Huawei SKU configurations alongside measured TPC groups', () => {
   });
 });
 
+/** The benchmark-set switcher at the top of the hub card, and which segment is selected. */
+const SET_TOGGLE = '[data-testid="ubenchx-set-toggle"]';
+const setSegment = (set: 'all' | 'trainium3') => cy.get(`[data-testid="ubenchx-set-${set}"]`);
+const topOf = (selector: string) => Cypress.$(selector)[0].getBoundingClientRect().top;
+const assertSelectedSet = (set: 'all' | 'trainium3') =>
+  cy.get(`${SET_TOGGLE} button`).should(($segments) => {
+    expect([...$segments].map((segment) => segment.textContent?.trim())).to.deep.eq([
+      'Cross-hardware',
+      'Trainium3',
+    ]);
+    expect([...$segments].map((segment) => segment.getAttribute('aria-pressed'))).to.deep.eq([
+      String(set === 'all'),
+      String(set === 'trainium3'),
+    ]);
+  });
+
 describe('Trainium3 microbenchmark set', () => {
-  it('opens from the Hardware menu with its own grouped test menu and returns to all hardware', () => {
+  it('opens from the benchmark-set switcher with its own grouped test menu and returns to cross-hardware', () => {
     cy.visit('/ubx/mem-bw', dismiss);
-    cy.get('[data-testid="ubenchx-hardware-select"]').should('contain', 'All hardware').click();
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
-        'All hardware',
-        'Trainium3',
-      ]);
+    cy.get('[data-testid="ubenchx-hardware-select"]').should('not.exist');
+    cy.contains('label', 'Benchmark set').should('be.visible');
+    cy.get(SET_TOGGLE).should('be.visible').and('have.attr', 'aria-label', 'Benchmark set');
+    assertSelectedSet('all');
+    // The switcher sits between the page header and the control panels.
+    cy.get(SET_TOGGLE).should(($toggle) => {
+      expect($toggle[0].getBoundingClientRect().top).to.be.within(
+        topOf('h1'),
+        topOf('[data-slot="control-panel"]'),
+      );
     });
-    cy.contains('[role="option"]', 'Trainium3').click();
+    // The selected segment does nothing: only the Trainium3 click pushes a history entry.
+    cy.window().then((win) => cy.spy(win.history, 'pushState').as('pushState'));
+    setSegment('all').click();
+    setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
-    cy.get('[data-testid="ubenchx-hardware-select"]').should('contain', 'Trainium3');
+    cy.get('@pushState').should('have.been.calledOnce');
+    assertSelectedSet('trainium3');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.get('[role="listbox"] [role="group"]').first().should('contain', 'Memory');
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
     cy.get('body').type('{esc}');
-    chooseOption('ubenchx-hardware-select', 'All hardware');
+    setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');
+    assertSelectedSet('all');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.contains('[role="option"]', 'TPC Skyline').should('be.visible');
+    cy.get('body').type('{esc}');
   });
 
-  it('opens the Trainium3 set from a page that has its own hardware filter', () => {
+  it('keeps the /zh prefix in the switcher and leaves the core-profile hardware filter as it was', () => {
     cy.visit('/zh/ubx/core-memory-profiles', dismiss);
-    cy.get('[data-testid="core-profile-hardware"]').should('contain', '全部硬件').click();
-    cy.contains('[role="option"]', 'Trainium3').click();
+    cy.get('[data-testid="core-profile-hardware"]').click();
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      const labels = [...$options].map((option) => option.textContent?.trim());
+      expect(labels).to.have.length(3);
+      expect(labels.slice(1)).to.deep.eq(['Huawei 950PR', 'B200 SXM']);
+    });
+    cy.get('body').type('{esc}');
+    cy.get(`${SET_TOGGLE} button`).should('have.length', 2);
+    setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
+    setSegment('trainium3').should('have.attr', 'aria-pressed', 'true');
+    setSegment('all').click();
+    cy.location('pathname').should('equal', '/zh/ubx/mem-bw');
+    setSegment('all').should('have.attr', 'aria-pressed', 'true');
+  });
+
+  it('switches sets from the keyboard and fits a phone screen', () => {
+    cy.viewport(390, 844);
+    cy.visit('/ubx/tpc-skyline', dismiss);
+    assertSelectedSet('all');
+    // Both segments are on the first screen, inside its width, as 44 px touch targets.
+    cy.get(`${SET_TOGGLE} button`).each(($segment) => {
+      const box = $segment[0].getBoundingClientRect();
+      expect(box.left).to.be.at.least(0);
+      expect(box.right).to.be.at.most(390);
+      expect(box.bottom).to.be.at.most(844);
+      expect(box.height).to.be.at.least(44);
+    });
+    // Real key presses: Tab moves from one segment to the next, Space activates the focused one.
+    setSegment('all').focus();
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.focused().should('have.attr', 'data-testid', 'ubenchx-set-trainium3');
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    assertSelectedSet('trainium3');
+    setSegment('all').focus();
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    cy.location('pathname').should('equal', '/ubx/mem-bw');
+    assertSelectedSet('all');
+    cy.viewport(1280, 720);
   });
 
   it('sends the bare Trainium3 path to its first microbenchmark', () => {

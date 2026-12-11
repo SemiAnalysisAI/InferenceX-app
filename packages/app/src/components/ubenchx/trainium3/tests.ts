@@ -26,7 +26,7 @@ export const TRAINIUM3_TEST_SLUGS: readonly Trainium3TestSlug[] = TRAINIUM3_TEST
   (test) => test.slug,
 );
 
-/** The view the Hardware menu opens when Trainium3 is chosen. */
+/** The view the hub's benchmark-set switcher opens when Trainium3 is chosen. */
 export const TRAINIUM3_DEFAULT_TEST: Trainium3TestSlug = TRAINIUM3_TESTS[0].slug;
 
 export const TRAINIUM3_ROUTE_PREFIX = '/ubx/trainium3';
