@@ -32,6 +32,8 @@ export interface Trn3Series {
   color: string;
   /** SVG dash pattern; solid when absent. */
   dash?: string;
+  /** `false` draws the markers without a connecting line. */
+  line?: boolean;
   points: readonly Trn3Point[];
 }
 
@@ -39,7 +41,15 @@ export interface Trn3ReferenceLine {
   key: string;
   value: number;
   label: string;
+  /** `y` (default): a horizontal line at a y value. `x`: a vertical line at an x value. */
+  axis?: 'x' | 'y';
 }
+
+const CURVES = {
+  monotone: d3.curveMonotoneX,
+  linear: d3.curveLinear,
+  step: d3.curveStepAfter,
+} as const;
 
 export interface Trn3TooltipContent {
   title: string;
@@ -95,6 +105,7 @@ export function Trn3LineChart({
   csv,
   instructions,
   height = 440,
+  curve = 'monotone',
 }: {
   chartId: string;
   /** The Trainium3 test slug, for analytics. */
@@ -121,6 +132,8 @@ export function Trn3LineChart({
   csv?: () => Trn3Csv;
   instructions?: string;
   height?: number;
+  /** How a line joins its points: a smooth monotone curve, straight segments, or steps. */
+  curve?: keyof typeof CURVES;
 }) {
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
@@ -140,7 +153,7 @@ export function Trn3LineChart({
   const lines = useMemo(() => {
     const result: Record<string, { x: number; y: number }[]> = {};
     for (const entry of visibleSeries)
-      if (entry.points.length > 0)
+      if (entry.points.length > 0 && entry.line !== false)
         result[entry.key] = entry.points
           .map((point) => ({ x: point.x, y: point.y }))
           .toSorted((a, b) => a.x - b.x);
@@ -161,7 +174,10 @@ export function Trn3LineChart({
   }, [allPoints, x.scale]);
 
   const yDomain = useMemo<[number, number]>(() => {
-    const values = [...visiblePoints.map((point) => point.y), ...references.map((r) => r.value)];
+    const values = [
+      ...visiblePoints.map((point) => point.y),
+      ...references.filter((r) => r.axis !== 'x').map((r) => r.value),
+    ];
     const [min, max] = d3.extent(values);
     if (min === undefined || max === undefined) return y.scale === 'log' ? [1, 10] : [0, 1];
     if (y.scale === 'log') return min === max ? [min / 2, max * 2] : [min / 1.3, max * 1.3];
@@ -197,9 +213,11 @@ export function Trn3LineChart({
   const referenceLayer = useMemo<CustomLayerConfig>(() => {
     const draw = (
       group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
       yScale: Scale,
       width: number,
     ) => {
+      const vertical = (reference: Trn3ReferenceLine) => reference.axis === 'x';
       const rows = group
         .selectAll<SVGGElement, Trn3ReferenceLine>('g.trn3-reference')
         .data(references, (reference) => reference.key)
@@ -219,24 +237,27 @@ export function Trn3LineChart({
             .attr('pointer-events', 'none');
           return row;
         });
+      const [top, bottom] = [...yScale.range()].toSorted((a, b) => a - b);
       rows.attr('data-reference', (reference) => reference.key);
       rows
         .select('line')
-        .attr('x1', 0)
-        .attr('x2', width)
-        .attr('y1', (reference) => yScale(reference.value))
-        .attr('y2', (reference) => yScale(reference.value));
+        .attr('x1', (reference) => (vertical(reference) ? xScale(reference.value) : 0))
+        .attr('x2', (reference) => (vertical(reference) ? xScale(reference.value) : width))
+        .attr('y1', (reference) => (vertical(reference) ? top : yScale(reference.value)))
+        .attr('y2', (reference) => (vertical(reference) ? bottom : yScale(reference.value)));
       rows
         .select('text')
-        .attr('x', width - 4)
-        .attr('y', (reference) => yScale(reference.value) - 5)
+        .attr('x', (reference) => (vertical(reference) ? xScale(reference.value) - 4 : width - 4))
+        .attr('y', (reference) => (vertical(reference) ? top + 10 : yScale(reference.value) - 5))
         .text((reference) => reference.label);
     };
     return {
       type: 'custom',
       key: `trn3-references-${chartId}`,
-      render: (group, ctx: RenderContext) => draw(group, ctx.yScale as Scale, ctx.width),
-      onZoom: (group, ctx) => draw(group, ctx.newYScale as Scale, ctx.width),
+      render: (group, ctx: RenderContext) =>
+        draw(group, ctx.xScale as Scale, ctx.yScale as Scale, ctx.width),
+      onZoom: (group, ctx) =>
+        draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale, ctx.width),
     };
   }, [references, chartId]);
 
@@ -330,7 +351,7 @@ export function Trn3LineChart({
               getColor: (key) => seriesByKey.get(key)?.color ?? '#888',
               getStrokeDasharray: (key) => seriesByKey.get(key)?.dash ?? 'none',
               strokeWidth: 2,
-              curve: d3.curveMonotoneX,
+              curve: CURVES[curve],
             },
           },
           {
