@@ -724,6 +724,16 @@ describe('PowerX utilization', () => {
       }
       showAllPoints();
       cy.get('[data-testid="utilization-value"]').should('have.value', '50');
+      // Each slider label clears its neighbour in the narrow Chart Config cell.
+      cy.get('[data-testid="powerx-utilization"] .tabular-nums span:visible').should(($labels) => {
+        const boxes = $labels.toArray().map((label) => label.getBoundingClientRect());
+        expect(boxes.length).to.be.at.least(3);
+        for (let index = 1; index < boxes.length; index++) {
+          expect(boxes[index].left, 'label clears its left neighbour').to.be.at.least(
+            boxes[index - 1].right + 2,
+          );
+        }
+      });
       // 2 and 3 J × [1 + (50 / 50) × 1/4]; the configs without a window are named, not drawn.
       assertMeasuredValues('scatter', [2.5, 3.75]);
       cy.get('[data-testid="utilization-hidden-note"]').should(

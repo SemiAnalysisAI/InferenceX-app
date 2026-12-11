@@ -18,6 +18,9 @@ export const UTILIZATION_STRINGS = {
   },
 } satisfies Record<Locale, { label: string; help: string }>;
 
+// Generated ticks put 20 beside the 10% minimum, where the narrow cell overlaps their labels.
+const UTILIZATION_TICKS = [UTILIZATION_MIN, 25, 50, 75, UTILIZATION_DEFAULT] as const;
+
 const trackChange = (utilization: number, how: 'slider' | 'input') =>
   track('inference_utilization_changed', { utilization, how });
 
@@ -60,6 +63,7 @@ export function UtilizationRange({
       onSliderCommit={() => trackChange(utilization, 'slider')}
       sliderTestId="utilization-slider"
       compact
+      ticks={UTILIZATION_TICKS}
       input={{
         id,
         value: draft ?? String(utilization),
