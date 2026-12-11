@@ -1414,7 +1414,8 @@ use the default. On the page these are `i_vwork` (workload), `i_vx` (x axis) and
   clip; `wattsPerGpu` is average draw over participating GPUs; `percentTdp` is that over
   TDP. A deployment with invalid power keeps its row with these null, never zero or
   modelled, and the chart lists it as not plotted.
-- `headroom[]` is the Headroom table, GPU board power only: `{ key, hwKey, gpus, precision,
+- `headroom[]` is the Headroom table, one row per measured deployment in hardware registry
+  order then GPU count, GPU board power only: `{ key, hwKey, gpus, precision,
   avgWatts, peakWatts, tdpWatts, avgPercentTdp, peakPercentTdp, headroomPercent,
   enforcedLimitWatts, sizingGainPercent }`. History records an average and an observed
   peak, not a P90, so `headroomPercent = 100 − peakPercentTdp` and `sizingGainPercent =
@@ -1429,7 +1430,7 @@ use the default. On the page these are `i_vwork` (workload), `i_vx` (x axis) and
 
 Example: `/api/v1/views/video?view=powerx&r_model=Wan-AI/Wan2.2-T2V-A14B-Diffusers&r_x=videosPerGpuHour`.
 
-中文：`/pwx` 在第三种场景类型“视频”（`i_seq=video-clip`）下提供 VideoGenX 模型（Wan2.2-T2V-A14B、MiniMax-H3），与固定序列和智能体场景并列。推理类视图会拒绝 `scenario=video-clip` 并指向此处；`GET /api/v1/views/video?view=powerx` 返回页面绘制的数据。该视图必须带 `r_model`（缺少时返回 400；不接受 `unofficialrun`），读取 `/vgx` 在默认选择下为 `r_workload` 和 `r_prec` 绘制的数据点，每种 GPU 只保留由 BF16 胜者决定的一个引擎，不做引擎比较。`r_x` 选择 X 轴：`p50` 单条视频耗时（默认）、`videosPerGpuHour` 或 `gpus`，未知取值使用默认值。页面上对应 `i_vwork`（工作负载）、`i_vx`（X 轴）和 `i_vpoint`（“随时间变化”打开的部署）；“功耗构成”在对比点（`i_vat`，位于 `r_x` 轴上）处对比各 GPU，仅为展示。`rows[]` 每个部署一项，`kjPerClip` 为 History 记录的每条有效视频 GPU 能耗，`wattsPerGpu` 为参与计算的 GPU 平均功率，`percentTdp` 为其占 TDP 的比例；功率无效的部署保留该行，这些字段为 null，不填 0 也不建模，图表将其列为未绘制。`headroom[]` 即余量表，只计 GPU 板卡功率；History 只记录平均值和观测峰值，没有 P90，因此 `headroomPercent` 与 `sizingGainPercent` 均按观测峰值计算。`boundary` 为 `gpu`，`unavailable` 说明不适用的边界与统计量（`it`、`facility`、`p90`、`tokenUnits`）；页面以同样的原因将 IT 与数据中心边界、CPU 组件、P75/P90 和 token 单位显示为不可用。“功耗构成”取各 GPU 最接近对比点的行，只计 GPU 功率；其下钻（按角色列出每块 GPU 的每条视频 kJ）与“随时间变化”（每块 GPU 的功率曲线）像 `view=detail` 一样读取该部署的产物，请使用其 `powerChips` 与 `powerTrace`。
+中文：`/pwx` 在第三种场景类型“视频”（`i_seq=video-clip`）下提供 VideoGenX 模型（Wan2.2-T2V-A14B、MiniMax-H3），与固定序列和智能体场景并列。推理类视图会拒绝 `scenario=video-clip` 并指向此处；`GET /api/v1/views/video?view=powerx` 返回页面绘制的数据。该视图必须带 `r_model`（缺少时返回 400；不接受 `unofficialrun`），读取 `/vgx` 在默认选择下为 `r_workload` 和 `r_prec` 绘制的数据点，每种 GPU 只保留由 BF16 胜者决定的一个引擎，不做引擎比较。`r_x` 选择 X 轴：`p50` 单条视频耗时（默认）、`videosPerGpuHour` 或 `gpus`，未知取值使用默认值。页面上对应 `i_vwork`（工作负载）、`i_vx`（X 轴）和 `i_vpoint`（“随时间变化”打开的部署）；“功耗构成”在对比点（`i_vat`，位于 `r_x` 轴上）处对比各 GPU，仅为展示。`rows[]` 每个部署一项，`kjPerClip` 为 History 记录的每条有效视频 GPU 能耗，`wattsPerGpu` 为参与计算的 GPU 平均功率，`percentTdp` 为其占 TDP 的比例；功率无效的部署保留该行，这些字段为 null，不填 0 也不建模，图表将其列为未绘制。`headroom[]` 即余量表，每个有实测功率的部署一行，按硬件注册表顺序再按 GPU 数排列，只计 GPU 板卡功率；History 只记录平均值和观测峰值，没有 P90，因此 `headroomPercent` 与 `sizingGainPercent` 均按观测峰值计算。`boundary` 为 `gpu`，`unavailable` 说明不适用的边界与统计量（`it`、`facility`、`p90`、`tokenUnits`）；页面以同样的原因将 IT 与数据中心边界、CPU 组件、P75/P90 和 token 单位显示为不可用。“功耗构成”取各 GPU 最接近对比点的行，只计 GPU 功率；其下钻（按角色列出每块 GPU 的每条视频 kJ）与“随时间变化”（每块 GPU 的功率曲线）像 `view=detail` 一样读取该部署的产物，请使用其 `powerChips` 与 `powerTrace`。
 
 ### Landing-page Huawei link
 

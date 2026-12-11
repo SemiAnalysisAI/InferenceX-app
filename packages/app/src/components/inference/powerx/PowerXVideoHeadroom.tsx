@@ -123,6 +123,8 @@ export function PowerXVideoHeadroom({ points }: { points: readonly InferenceData
           {t.empty}
         </EmptyState>
       ) : (
+        // One row per deployment, several per GPU, so unlike the per-chip token table it is
+        // not height-capped: every deployment the chart draws stays in view.
         <DataTable
           data={rows}
           columns={columns(t, label)}
@@ -135,7 +137,6 @@ export function PowerXVideoHeadroom({ points }: { points: readonly InferenceData
             'data-testid': 'powerx-video-headroom-row',
             'data-key': row.key,
           })}
-          scrollClassName="max-h-96"
           tableClassName="min-w-[48rem] text-xs"
         />
       )}
