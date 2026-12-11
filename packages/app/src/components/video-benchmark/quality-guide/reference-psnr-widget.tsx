@@ -269,24 +269,19 @@ function Strip({
       }}
     >
       <span />
-      {/* Below about 370 px the band label runs past the strip into the page gutter. */}
-      <svg
-        aria-hidden="true"
-        width="100%"
-        height={BAND_LABEL_HEIGHT}
-        className="block overflow-visible"
-      >
-        {band}
-        <text
-          x={`${x(lo) + 0.8}%`}
-          y={15}
-          fontSize={CHART_TYPE.annotation}
-          fontWeight={600}
-          fill="var(--warning)"
+      {/* HTML text, so below about 370 px the band label wraps inside the strip. */}
+      <div aria-hidden="true" className="relative" style={{ minHeight: BAND_LABEL_HEIGHT }}>
+        <svg width="100%" height="100%" className="absolute inset-0 block">
+          {band}
+        </svg>
+        <p
+          style={{ paddingLeft: `${x(lo) + 0.8}%` }}
+          className="relative py-1 text-2xs leading-3.5 font-semibold text-warning"
+          data-testid="video-quality-guide-psnr-band-label"
         >
           {t.band(EXAMPLE_BAND.to)}
-        </text>
-      </svg>
+        </p>
+      </div>
       {rows.map((row) => (
         <Fragment key={row.hardwareKey}>
           <div
