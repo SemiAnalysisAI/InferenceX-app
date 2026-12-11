@@ -152,7 +152,7 @@ import {
   isVideoPowerXXMetric,
   VIDEO_POWERX_DEFAULT_X,
   type VideoPowerXXMetric,
-} from '@/lib/power/video-powerx';
+} from '@/lib/power/video-powerx-axis';
 import { usePowerXSurface } from './ui/powerx-surface';
 import { bestSeriesPerSku, skuColumns, withUnrankedSkus } from './utils/best-series-per-sku';
 import { resolveBenchmarkSeed } from './utils/benchmark-seed';

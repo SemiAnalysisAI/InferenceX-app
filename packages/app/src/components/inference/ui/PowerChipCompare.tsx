@@ -56,7 +56,7 @@ import {
 import { chipsWithoutSystemModel } from '../utils/power-chip-coverage';
 import { PowerBasisPill } from '../powerx/PowerBasisPill';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
-import { VIDEO_POWERX_NOT_MEASURED } from '@/lib/power/video-powerx';
+import { VIDEO_POWERX_NOT_MEASURED } from '@/lib/power/video-powerx-axis';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
 import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import {
