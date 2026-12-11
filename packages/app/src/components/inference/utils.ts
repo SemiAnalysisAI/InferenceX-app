@@ -98,7 +98,9 @@ export function partitionChartDataByLimits(
   return { data: visible, clippedData };
 }
 
-const datedPointId = (point: InferenceData) => scatterPointJoinId(point, true);
+// Two runs of one config can share a date, so the run and the row tell their points apart.
+const datedPointId = (point: InferenceData) =>
+  `${scatterPointJoinId(point, true)}|${point.run_url ?? ''}|${point.id ?? ''}`;
 
 /**
  * Charts `rows` at `utilizationPct`. Below 100% it also charts them as measured and marks the
