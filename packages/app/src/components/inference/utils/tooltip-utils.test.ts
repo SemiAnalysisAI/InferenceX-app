@@ -78,23 +78,24 @@ function tooltipConfig(overrides: Partial<TooltipConfig> = {}): TooltipConfig {
   };
 }
 
-// `.tooltip-line` is a two-column grid: each direct child, text included, takes a cell.
-function idleGridCells(config: TooltipConfig) {
-  const lines = new DOMParser()
-    .parseFromString(detailsHtml(config), 'text/html')
-    .querySelectorAll('[data-testid="tooltip-idle-power"] .tooltip-line');
-  return [...lines].map(
-    (line) => [...line.childNodes].filter((node) => node.textContent?.trim()).length,
-  );
-}
-
-function latencyCells(config: TooltipConfig) {
+function tableCells(config: TooltipConfig, selector: string) {
   const table = new DOMParser()
     .parseFromString(detailsHtml(config), 'text/html')
-    .querySelector('[data-pinned-latency]')!;
+    .querySelector(selector)!;
   return [...table.querySelectorAll('tr')].map((tr) =>
     [...tr.children].map((cell) => cell.textContent),
   );
+}
+
+const latencyCells = (config: TooltipConfig) => tableCells(config, '[data-pinned-latency]');
+const idleCells = (config: TooltipConfig) =>
+  tableCells(config, '[data-testid="tooltip-idle-power"]');
+
+/** The modeled power section from its heading through the topology line. */
+function modeledPowerLines(config: TooltipConfig) {
+  const html = detailsHtml(config);
+  const start = html.indexOf('<div data-testid="tooltip-modeled-system-power"');
+  return html.slice(start, html.indexOf('<details', start));
 }
 
 const systemPower = {
@@ -289,23 +290,116 @@ describe('modeled system-power tooltip', () => {
     }
   });
 
-  it('shows idle W per GPU at the GPU, IT and facility boundaries, and GPU alone without a model (en/zh)', () => {
-    const idle = { itWattsPerGpu: 523.6, facilityWattsPerGpu: 575.9, measuredCpuSocketWatts: 94.8 };
-    const data = pt({ idle_avg_power_w: 224, modeledSystemPower: { ...systemPower, idle } });
-    const html = detailsText(makeTooltipConfig({ data }));
-    expect(html).toMatch(
-      /Idle before the first request:\s*224 W\/GPU\s*GPU\s*524 W\/GPU\s*IT\s*576 W\/GPU\s*Facility/u,
-    );
-    expect(idleGridCells(makeTooltipConfig({ data }))).toEqual([2]);
-    const zh = detailsText(makeTooltipConfig({ data, locale: 'zh' }));
-    expect(zh).toContain('首个请求前的空闲功耗');
-    expect(zh).toContain('524 W/GPU');
+  it('renders the power lines of a point without a valid idle window as before the idle table', () => {
+    const rapl = {
+      ...systemPower,
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 210.25,
+    } as const;
+    expect(modeledPowerLines(makeTooltipConfig())).toMatchInlineSnapshot(`
+      "<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
+          <strong>InferenceX Power Model (beta)</strong>
+          <div class="tooltip-line"><strong>Measured GPU power:</strong> <span data-power-reading>500 W/GPU<span data-testid="power-basis-pill" data-basis="gpu" title="Measured GPU power" class="inline-flex items-center justify-center rounded-md border font-medium w-fit whitespace-nowrap shrink-0 [&amp;&gt;svg]:size-3 gap-1 [&amp;&gt;svg]:pointer-events-none aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-colors overflow-hidden border-border/40 text-muted-foreground [a&amp;]:hover:bg-muted/40 [a&amp;]:hover:text-foreground ml-1 px-1.5 py-0 align-baseline text-[length:inherit] leading-snug" style="background:var(--muted);color:var(--foreground);border-color:transparent">GPU</span></span></div>
+          
+          <div class="tooltip-line"><strong>Modeled IT power per GPU (no PUE):</strong> <span data-power-reading>750 W/GPU<span data-testid="power-basis-pill" data-basis="it" title="GPU + modeled server, no PUE" class="inline-flex items-center justify-center rounded-md border font-medium w-fit whitespace-nowrap shrink-0 [&amp;&gt;svg]:size-3 gap-1 [&amp;&gt;svg]:pointer-events-none aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-colors overflow-hidden border-border/40 text-muted-foreground [a&amp;]:hover:bg-muted/40 [a&amp;]:hover:text-foreground ml-1 px-1.5 py-0 align-baseline text-[length:inherit] leading-snug" style="background:transparent;color:var(--muted-foreground);border-color:var(--border)">IT</span></span></div>
+          <div class="tooltip-line"><strong>Modeled facility power per GPU:</strong> <span data-power-reading>900 W/GPU<span data-testid="power-basis-pill" data-basis="facility" title="IT × PUE" class="inline-flex items-center justify-center rounded-md border font-medium w-fit whitespace-nowrap shrink-0 [&amp;&gt;svg]:size-3 gap-1 [&amp;&gt;svg]:pointer-events-none aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-colors overflow-hidden border-border/40 text-muted-foreground [a&amp;]:hover:bg-muted/40 [a&amp;]:hover:text-foreground ml-1 px-1.5 py-0 align-baseline text-[length:inherit] leading-snug" style="background:transparent;color:var(--muted-foreground);border-color:var(--border)">Facility</span></span></div>
+          <div class="tooltip-line"><strong>Operating state:</strong> agentic · scale-out on</div>
+          <div class="tooltip-line"><strong>Modeled deployment IT power:</strong> 12,000 W</div>
+          <div class="tooltip-line"><strong>Modeled facility power (PUE 1.2):</strong> 14,400 W</div>
+          <div style="color: var(--muted-foreground);">2 full eight-GPU chassis · 16 GPUs</div>
+          "
+    `);
+    expect(
+      modeledPowerLines(
+        makeTooltipConfig({
+          data: pt({ modeledSystemPower: rapl }),
+          locale: 'zh',
+        }),
+      ),
+    ).toMatchInlineSnapshot(`
+      "<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
+          <strong>InferenceX 功耗模型（Beta）</strong>
+          <div class="tooltip-line"><strong>GPU 实测功耗：</strong> <span data-power-reading>500 W/GPU<span data-testid="power-basis-pill" data-basis="gpu" title="GPU 实测功耗" class="inline-flex items-center justify-center rounded-md border font-medium w-fit whitespace-nowrap shrink-0 [&amp;&gt;svg]:size-3 gap-1 [&amp;&gt;svg]:pointer-events-none aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-colors overflow-hidden border-border/40 text-muted-foreground [a&amp;]:hover:bg-muted/40 [a&amp;]:hover:text-foreground ml-1 px-1.5 py-0 align-baseline text-[length:inherit] leading-snug" style="background:var(--muted);color:var(--foreground);border-color:transparent">GPU</span></span></div>
+          <div class="tooltip-line"><strong>CPU 封装实测功耗（RAPL）：</strong> 210 W/socket</div>
+          <div class="tooltip-line"><strong>每 GPU IT 功耗估算（不含 PUE）：</strong> <span data-power-reading>750 W/GPU<span data-testid="power-basis-pill" data-basis="it" title="GPU + 模型估算的服务器功耗，不含 PUE" class="inline-flex items-center justify-center rounded-md border font-medium w-fit whitespace-nowrap shrink-0 [&amp;&gt;svg]:size-3 gap-1 [&amp;&gt;svg]:pointer-events-none aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-colors overflow-hidden border-border/40 text-muted-foreground [a&amp;]:hover:bg-muted/40 [a&amp;]:hover:text-foreground ml-1 px-1.5 py-0 align-baseline text-[length:inherit] leading-snug" style="background:transparent;color:var(--muted-foreground);border-color:var(--border)">IT</span></span></div>
+          <div class="tooltip-line"><strong>每 GPU 数据中心功耗估算：</strong> <span data-power-reading>900 W/GPU<span data-testid="power-basis-pill" data-basis="facility" title="IT × PUE" class="inline-flex items-center justify-center rounded-md border font-medium w-fit whitespace-nowrap shrink-0 [&amp;&gt;svg]:size-3 gap-1 [&amp;&gt;svg]:pointer-events-none aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-colors overflow-hidden border-border/40 text-muted-foreground [a&amp;]:hover:bg-muted/40 [a&amp;]:hover:text-foreground ml-1 px-1.5 py-0 align-baseline text-[length:inherit] leading-snug" style="background:transparent;color:var(--muted-foreground);border-color:var(--border)">数据中心</span></span></div>
+          <div class="tooltip-line"><strong>运行状态：</strong> 智能体 · scale-out 开启</div>
+          <div class="tooltip-line"><strong>整个部署的 IT 功耗估算：</strong> 12,000 W</div>
+          <div class="tooltip-line"><strong>数据中心功耗估算 (PUE 1.2)：</strong> 14,400 W</div>
+          <div style="color: var(--muted-foreground);">2 个完整八卡机箱 · 16 张 GPU</div>
+          "
+    `);
+    expect(detailsHtml(makeTooltipConfig())).not.toContain('tooltip-idle-power');
+  });
 
-    const gpuOnly = detailsText(
-      makeTooltipConfig({ data: pt({ idle_avg_power_w: 224, modeledSystemPower: systemPower }) }),
+  it('tabulates serving beside idle W per GPU in place of the three per-GPU lines (en/zh)', () => {
+    const idle = {
+      itWattsPerGpu: 523.6,
+      facilityWattsPerGpu: 575.9,
+      measuredCpuSocketWatts: 94.8,
+    };
+    const data = pt({
+      idle_avg_power_w: 224,
+      modeledSystemPower: { ...systemPower, idle },
+    });
+    expect(idleCells(makeTooltipConfig({ data }))).toEqual([
+      ['W/GPU', 'Serving', 'Idle'],
+      ['GPU measured', '500', '224'],
+      ['IT modeled', '750', '524'],
+      ['Facility modeled', '900', '576'],
+    ]);
+    expect(idleCells(makeTooltipConfig({ data, locale: 'zh' }))).toEqual([
+      ['W/GPU', '负载', '空闲'],
+      ['GPU 实测', '500', '224'],
+      ['IT 估算', '750', '524'],
+      ['数据中心 估算', '900', '576'],
+    ]);
+    const text = detailsText(makeTooltipConfig({ data }));
+    expect(text).toContain('Idle: before the first request');
+    expect(text).not.toContain('Measured GPU power:');
+    expect(text).not.toContain('W/GPU GPU');
+
+    // The measured CPU socket line follows the table.
+    const rapl = {
+      ...systemPower,
+      idle,
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 210.25,
+    } as const;
+    const withSocket = detailsText(
+      makeTooltipConfig({
+        data: pt({ idle_avg_power_w: 224, modeledSystemPower: rapl }),
+      }),
     );
-    expect(gpuOnly).toMatch(/Idle before the first request:\s*224 W\/GPU\s*GPU\s*$/mu);
-    expect(detailsText(makeTooltipConfig())).not.toContain('Idle before the first request');
+    expect(withSocket).toMatch(
+      /Facility modeled 900 576 Idle: before the first request\s*Measured CPU package power \(RAPL\): 210 W\/socket/u,
+    );
+  });
+
+  it('dashes idle the model cannot reach and keeps GPU alone without a supported model', () => {
+    const noModeledIdle = pt({
+      idle_avg_power_w: 224,
+      modeledSystemPower: systemPower,
+    });
+    expect(idleCells(makeTooltipConfig({ data: noModeledIdle })).slice(1)).toEqual([
+      ['GPU measured', '500', '224'],
+      ['IT modeled', '750', '—'],
+      ['Facility modeled', '900', '—'],
+    ]);
+    const unsupported = {
+      status: 'unsupported',
+      reason: 'hardware',
+      modelRevision: systemPower.modelRevision,
+    } as const;
+    const gpuOnly = pt({
+      idle_avg_power_w: 224,
+      avg_power_w: 450,
+      modeledSystemPower: unsupported,
+    });
+    expect(idleCells(makeTooltipConfig({ data: gpuOnly }))).toEqual([
+      ['W/GPU', 'Serving', 'Idle'],
+      ['GPU measured', '450', '224'],
+    ]);
   });
 
   it('explains unsupported hardware on the measured baseline without substituting zero', () => {
