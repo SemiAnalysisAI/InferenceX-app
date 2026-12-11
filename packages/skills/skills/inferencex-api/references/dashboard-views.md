@@ -1576,6 +1576,30 @@ DMA bandwidth between HBM and the on-chip SBUF on one `trn3.48xlarge` (silicon r
 
 The page draws both charts in one graph. Its Direction selector shows the `load_*` or the `store_*` series of both charts, its Y-axis selector plots `bandwidth_gbps` or `mbu_pct`, and a legend entry `<mode> (1 chip)` is the `full-chip` series of that mode while `<mode> (1 NeuronCore)` is the `one-neuroncore` series. All three are presentation-only: one response holds both directions, both charts and both metrics.
 
+#### `psum-sbuf-bandwidth`
+
+- What it is: how fast VectorE and ScalarE read fp32 tiles from PSUM into SBUF with `tensor_copy` on one NeuronCore (trn3.48xlarge, Trainium3 silicon revision v2, LNC=1, Neuron SDK 2.33, NKI 0.7). Each point is one burst of 1,024 back-to-back copies per engine, timed by the on-device profiler. This is not HBM bandwidth; that is `test=hbm-bandwidth` and stays in GB/s.
+- Charts: `each-engine-alone` (series `scalar`, `vector`; 7 points each, 32 KiB to 2 MiB; 2026-11-05; median of 6 profiled executions), `both-engines` (series `scalar`, `vector`; 6 points each, 32 KiB to 1 MiB per engine; 2026-11-06; median of 3), `both-engines-combined` (series `combined`; 6 points).
+- Dimension: `engine` with values `scalar`, `vector` (per-engine charts) and `vector+scalar` (combined chart).
+- X axis: `copy_bytes` (B, log scale), the bytes of one copy = 128 partitions x 4 bytes x `fdim`. Rows also carry `fdim`, `partition_bytes`, `copies` (1,024 per engine; 2,048 in the combined chart) and `traces`.
+- Measured metrics, per-engine charts: `bandwidth_gbps` (GB/s) and `copy_time_ns` (ns), each with `_min_` and `_max_` columns across the profiled executions. `both-engines` rows also carry `alone_bandwidth_gbps`, the same engine's median from the single-engine sweep.
+- Measured metrics, combined chart: `scalar_bandwidth_gbps`, `vector_bandwidth_gbps`, `window_bandwidth_gbps` (all bytes over the merged busy window, with min and max) and `window_overlap_fraction`.
+- Derived columns (computed once in `result.ts` with the 1.2 GHz clock, marked `derived`): `bytes_per_cycle` = `bandwidth_gbps` / 1.2 (B/cycle); `copy_time_cycles` = `copy_time_ns` x 1.2 (cycles); `mbu_pct` (memory bandwidth utilization, MBU: `bytes_per_cycle` as a percentage of 512, or of 1,024 in the combined chart); `overhead_cycles` = `copy_time_cycles` - `copy_bytes` / 512; `trace_spread_pct` = (max - min) / median x 100; in `both-engines` also `alone_bytes_per_cycle` and `change_from_alone_pct`; in `both-engines-combined`: `scalar_bytes_per_cycle`, `vector_bytes_per_cycle`, `bytes_per_cycle` (their sum), `bandwidth_gbps` (the sum in GB/s), `window_bytes_per_cycle`, `window_overlap_pct`.
+- References: `engine_ceiling` = 512 B/cycle and `engine_ceiling_gbps` = 614.4 GB/s on the per-engine charts; `both_engines_ceiling` = 1,024 B/cycle and `both_engines_ceiling_gbps` = 1,228.8 GB/s on the combined chart. They are a model ceiling (one fp32 per partition per cycle on 128 partitions), not measurements.
+- Table `per-copy-fit` (one row per engine, least-squares line of time per copy against copy size over the 7 single-engine points): `fixed_ns`, `streaming_gbps`, `max_abs_error_ns`, `points`, `fixed_cycles`, `streaming_bytes_per_cycle`. ScalarE: 6.827 ns = 8.19 cycles; VectorE: 12.603 ns = 15.12 cycles; both stream at 512.0 B/cycle.
+- Extras: `engine_clock_ghz` 1.2, `partitions` 128, `bytes_per_partition_per_cycle` 4, `engine_ceiling_bytes_per_cycle` 512.
+- Flags: none. No point is flagged or missing inside the measured sweeps; executions of one point agree within 0.003%.
+- Headline values: alone, ScalarE reads 453.9 B/cycle at 32 KiB and 511.0 at 2 MiB; VectorE 413.9 and 510.1. With both engines, the sum is 867.8 B/cycle at 32 KiB and 1,018.2 at 1 MiB per engine. The largest change from running both engines is ScalarE at 256 KiB: -0.21%.
+- Caveats an agent must state:
+  - Cycle units use a configured 1.2 GHz engine clock from the profiler metadata, not a measured live clock. GB/s values are the profiler's own; B/cycle values are GB/s divided by 1.2.
+  - 512 and 1,024 B/cycle (614.4 and 1,228.8 GB/s) are model ceilings. No measured point reaches them: the highest are 511.0 B/cycle for one engine and 1,018.2 for both.
+  - The combined series is a sum of two per-engine rates, each over its own busy window, computed by the dashboard; upstream publishes no script for it. The measured merged-window aggregate (`window_bytes_per_cycle`, 827.8 to 1,016.0) is lower because the windows overlap 91.2% to 99.6%.
+  - The both-engines sweep stops at 1 MiB per engine; there is no 2 MiB point with both engines and none may be inferred.
+  - The fixed cost per copy is the intercept of a fit, not a directly timed quantity.
+  - One NeuronCore, LNC=1, fp32 only, 128 partitions; other data types, LNC settings and NeuronCores were not measured. The copied data is not checked against a reference. PSUM holds memset constants and the kernels run no matmul.
+  - GpSimd cannot access PSUM, so it has no series.
+- The page draws the three charts in one graph. A legend entry `<engine> (alone)` is the `each-engine-alone` series of that engine, `<engine> (both at once)` its `both-engines` series, and `ScalarE + VectorE (both at once)` the `both-engines-combined` series. Its Y-axis selector plots `bytes_per_cycle`, `mbu_pct` or `copy_time_cycles` (which the combined chart does not have). The selector and the legend toggles are presentation-only: one response holds all three charts and every metric.
+
 #### `intra-chip-collectives`
 
 - One chart, id `one-chip`: 8 series keyed `<collective>_<memory>` (for example `all_reduce_hbm`), 199 points. Source: three pre-release result files of `ubenchX/trn3_intrachip_cc` at InferenceX `4998be6a`, placement `lnc2_r4`.

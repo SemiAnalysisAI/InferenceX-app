@@ -15,6 +15,7 @@ export type Trainium3TestGroup = (typeof TRAINIUM3_TEST_GROUPS)[number];
 
 export const TRAINIUM3_TESTS = [
   { slug: 'hbm-bandwidth', group: 'memory' },
+  { slug: 'psum-sbuf-bandwidth', group: 'memory' },
   { slug: 'intra-chip-collectives', group: 'communication' },
 ] as const satisfies readonly {
   slug: string;

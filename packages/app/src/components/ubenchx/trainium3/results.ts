@@ -1,5 +1,6 @@
 import type { Trainium3Result } from './dataset';
 import { HBM_BANDWIDTH_RESULT } from './hbm-bandwidth/result';
+import { PSUM_SBUF_BANDWIDTH_RESULT } from './psum-sbuf-bandwidth/result';
 import { INTRA_CHIP_COLLECTIVES_RESULT } from './intra-chip-collectives/result';
 import type { Trainium3TestSlug } from './tests';
 
@@ -9,5 +10,6 @@ import type { Trainium3TestSlug } from './tests';
  */
 export const TRAINIUM3_RESULTS: Record<Trainium3TestSlug, Trainium3Result> = {
   'hbm-bandwidth': HBM_BANDWIDTH_RESULT,
+  'psum-sbuf-bandwidth': PSUM_SBUF_BANDWIDTH_RESULT,
   'intra-chip-collectives': INTRA_CHIP_COLLECTIVES_RESULT,
 };

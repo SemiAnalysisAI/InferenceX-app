@@ -1,0 +1,351 @@
+{
+  "test": "psum-sbuf-bandwidth",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/trn3_psum_bw/results/trn3_48xlarge_rev2_2026-11-05_psum.csv",
+      "sha256": "ee2548b434c2fe8598ab20655afe6fbcc159acb2e054cea045bb7e7017fb9292"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/trn3_psum_bw/results/trn3_48xlarge_rev2_2026-11-06_dual.csv",
+      "sha256": "b63db37ec9d7102caed661a982d04fe5be04b9f4a2238036ff4c9320fefb7667"
+    }
+  ],
+  "run": {
+    "instance": "trn3.48xlarge",
+    "silicon": "Trainium3 revision v2",
+    "device": "NeuronCore 0",
+    "logical_neuroncore_config": "LNC=1",
+    "data": "fp32 to fp32, 128 partitions per copy",
+    "kernels": "copy_scalar, copy_vector (each engine alone), dual_alternate (both engines)",
+    "software": "Neuron SDK 2.33, NKI 0.7 (trn3-ubench image)",
+    "profiler": "neuron-explorer per-instruction trace, on-device nanosecond timestamps",
+    "engine_clock": "1.2 GHz for VectorE and ScalarE, a configured value from the profiler metadata",
+    "dates": "2026-11-05 (each engine alone), 2026-11-06 (both engines)"
+  },
+  "method": "Each kernel is one burst of 1,024 back-to-back NKI tensor_copy instructions per engine, each copying one fp32 tile of 128 partitions from PSUM to SBUF; copy_bytes is the bytes of one copy. bandwidth_gbps is PSUM bytes read divided by the time from the first copy's start to the last copy's end in the profiler's per-instruction trace, and copy_time_ns is that time divided by the number of copies. Each engine alone: median over 6 profiled executions (2 sweep repeats, executions 4, 8 and 12 of 12). Both engines: one kernel alternates VectorE and ScalarE copies in program order, 1,024 each, reading different PSUM tiles and writing separate SBUF rings; each engine's value is its own bytes over its own busy window, median over 3 profiled executions. Derived columns divide GB/s by the 1.2 GHz engine clock (bytes_per_cycle) and multiply ns by it (copy_time_cycles). The combined bytes_per_cycle is the sum of the two engines' rates from the same executions; window_bandwidth_gbps is all bytes of both engines over the combined window. alone_bandwidth_gbps is the same engine and size from the single-engine sweep. The per-copy-fit table is a least-squares line of copy_time_ns against copy_bytes for each engine alone.",
+  "limitations": [
+    "The 512 and 1,024 bytes-per-cycle references are model ceilings (128 partitions x 4 bytes per cycle per engine), not measurements. No measured point reaches them.",
+    "Cycle units assume the 1.2 GHz VectorE and ScalarE clock. It is a configured value recorded in the profiler metadata and a constant in the upstream plot scripts, not a live clock measurement.",
+    "The both-engines sweep stops at 1048576 bytes per engine: the two engines read different PSUM tiles and PSUM holds 2 MiB, so there is no 2097152-byte point with both engines.",
+    "The combined series adds each engine's rate over its own busy window. Upstream has no script for it; all bytes over the combined window (window_bandwidth_gbps) is lower because ScalarE finishes first and the two windows do not fully overlap.",
+    "The fixed cost per copy is the intercept of a straight-line fit through seven sizes, not a directly timed quantity.",
+    "One NeuronCore of one instance at LNC=1, fp32 to fp32 only. PSUM holds constants written by memset, not matmul output, and the kernels run no matmul.",
+    "The kernels do not check the copied data against a reference. Every trace used holds every copy of its burst.",
+    "Power, temperature and throttle state, and the exact driver, compiler, runtime and profiler builds were not recorded for these runs."
+  ],
+  "charts": [
+    {
+      "id": "each-engine-alone",
+      "x": {
+        "key": "copy_bytes",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "bandwidth_gbps",
+          "unit": "GB/s"
+        },
+        {
+          "key": "copy_time_ns",
+          "unit": "ns"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "engine",
+          "values": ["scalar", "vector"]
+        }
+      ],
+      "references": [],
+      "columns": [
+        "copy_bytes",
+        "fdim",
+        "partition_bytes",
+        "copies",
+        "bandwidth_gbps",
+        "bandwidth_min_gbps",
+        "bandwidth_max_gbps",
+        "copy_time_ns",
+        "copy_time_min_ns",
+        "copy_time_max_ns",
+        "traces"
+      ],
+      "series": [
+        {
+          "key": "scalar",
+          "dimensions": {
+            "engine": "scalar"
+          },
+          "rows": [
+            [
+              32768, 64, 256, 1024, 544.6794364002337, 544.6794364002337, 544.688278168271,
+              60.16015625, 60.1591796875, 60.16015625, 6
+            ],
+            [
+              65536, 128, 512, 1024, 577.4395016262541, 577.4395016262541, 577.4444702582239,
+              113.494140625, 113.4931640625, 113.494140625, 6
+            ],
+            [
+              131072, 256, 1024, 1024, 595.3497350806751, 595.3484146839127, 595.3510554774377,
+              220.15966796875, 220.1591796875, 220.16015625, 6
+            ],
+            [
+              262144, 512, 2048, 1024, 604.7246455821959, 604.7246455821959, 604.7246455821959,
+              433.4931640625, 433.4931640625, 433.4931640625, 6
+            ],
+            [
+              524288, 1024, 4096, 1024, 609.5250828222461, 609.5243908115663, 609.5250828222461,
+              860.158203125, 860.158203125, 860.1591796875, 6
+            ],
+            [
+              1048576, 2048, 8192, 1024, 611.952949222479, 611.9526004550283, 611.952949222479,
+              1713.4912109375, 1713.4912109375, 1713.4921875, 6
+            ],
+            [
+              2097152, 4096, 16384, 1024, 613.1746751648517, 613.1745000840891, 613.1746751648517,
+              3420.154296875, 3420.154296875, 3420.1552734375, 6
+            ]
+          ]
+        },
+        {
+          "key": "vector",
+          "dimensions": {
+            "engine": "vector"
+          },
+          "rows": [
+            [
+              32768, 64, 256, 1024, 496.69430322976064, 496.6906270353484, 496.70533203067174,
+              65.97216796875, 65.970703125, 65.97265625, 6
+            ],
+            [
+              65536, 128, 512, 1024, 549.5298823794938, 549.5276324301308, 549.5321323288568,
+              119.25830078125, 119.2578125, 119.2587890625, 6
+            ],
+            [
+              131072, 256, 1024, 1024, 580.1576333386645, 580.1551256116327, 580.1576333386645,
+              225.9248046875, 225.9248046875, 225.92578125, 6
+            ],
+            [
+              262144, 512, 2048, 1024, 596.7898016669668, 596.7898016669668, 596.7898016669668,
+              439.2568359375, 439.2568359375, 439.2568359375, 6
+            ],
+            [
+              524288, 1024, 4096, 1024, 605.4666507275241, 605.4666507275241, 605.4666507275241,
+              865.923828125, 865.923828125, 865.923828125, 6
+            ],
+            [
+              1048576, 2048, 8192, 1024, 609.9014232750948, 609.9010768421567, 609.9014232750948,
+              1719.2548828125, 1719.2548828125, 1719.255859375, 6
+            ],
+            [
+              2097152, 4096, 16384, 1024, 612.1429121577496, 612.1429121577496, 612.1430866499056,
+              3425.9189453125, 3425.91796875, 3425.9189453125, 6
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "both-engines",
+      "x": {
+        "key": "copy_bytes",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "bandwidth_gbps",
+          "unit": "GB/s"
+        },
+        {
+          "key": "copy_time_ns",
+          "unit": "ns"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "engine",
+          "values": ["scalar", "vector"]
+        }
+      ],
+      "references": [],
+      "columns": [
+        "copy_bytes",
+        "fdim",
+        "partition_bytes",
+        "copies",
+        "bandwidth_gbps",
+        "bandwidth_min_gbps",
+        "bandwidth_max_gbps",
+        "copy_time_ns",
+        "copy_time_min_ns",
+        "copy_time_max_ns",
+        "traces",
+        "alone_bandwidth_gbps"
+      ],
+      "series": [
+        {
+          "key": "scalar",
+          "dimensions": {
+            "engine": "scalar"
+          },
+          "rows": [
+            [
+              32768, 64, 256, 1024, 544.688278168271, 544.6794364002337, 544.688278168271,
+              60.1591796875, 60.1591796875, 60.16015625, 3, 544.6794364002337
+            ],
+            [
+              65536, 128, 512, 1024, 577.4395016262541, 577.4395016262541, 577.4444702582239,
+              113.494140625, 113.4931640625, 113.494140625, 3, 577.4395016262541
+            ],
+            [
+              131072, 256, 1024, 1024, 595.3457739138149, 595.3457739138149, 595.3484146839127,
+              220.1611328125, 220.16015625, 220.1611328125, 3, 595.3497350806751
+            ],
+            [
+              262144, 512, 2048, 1024, 603.4494947564827, 603.4494947564827, 603.4522079072372,
+              434.4091796875, 434.4072265625, 434.4091796875, 3, 604.7246455821959
+            ],
+            [
+              524288, 1024, 4096, 1024, 608.9284614904755, 608.9284614904755, 608.9291521486643,
+              861.0009765625, 861.0, 861.0009765625, 3, 609.5250828222461
+            ],
+            [
+              1048576, 2048, 8192, 1024, 611.9526004550283, 611.9526004550283, 611.952949222479,
+              1713.4921875, 1713.4912109375, 1713.4921875, 3, 611.952949222479
+            ]
+          ]
+        },
+        {
+          "key": "vector",
+          "dimensions": {
+            "engine": "vector"
+          },
+          "rows": [
+            [
+              32768, 64, 256, 1024, 496.6979794241729, 496.6906270353484, 496.70533203067174,
+              65.9716796875, 65.970703125, 65.97265625, 3, 496.69430322976064
+            ],
+            [
+              65536, 128, 512, 1024, 549.5321323288568, 549.5276324301308, 549.5321323288568,
+              119.2578125, 119.2578125, 119.2587890625, 3, 549.5298823794938
+            ],
+            [
+              131072, 256, 1024, 1024, 580.1601410873756, 580.1601410873756, 580.1626488577665,
+              225.923828125, 225.9228515625, 225.923828125, 3, 580.1576333386645
+            ],
+            [
+              262144, 512, 2048, 1024, 596.7884748777234, 596.7884748777234, 596.7911284621097,
+              439.2578125, 439.255859375, 439.2578125, 3, 596.7898016669668
+            ],
+            [
+              524288, 1024, 4096, 1024, 605.4666507275241, 605.4666507275241, 605.4673335551282,
+              865.923828125, 865.9228515625, 865.923828125, 3, 605.4666507275241
+            ],
+            [
+              1048576, 2048, 8192, 1024, 609.9014232750948, 609.9014232750948, 609.9014232750948,
+              1719.2548828125, 1719.2548828125, 1719.2548828125, 3, 609.9014232750948
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "both-engines-combined",
+      "x": {
+        "key": "copy_bytes",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "scalar_bandwidth_gbps",
+          "unit": "GB/s"
+        },
+        {
+          "key": "vector_bandwidth_gbps",
+          "unit": "GB/s"
+        },
+        {
+          "key": "window_bandwidth_gbps",
+          "unit": "GB/s"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "engine",
+          "values": ["vector+scalar"]
+        }
+      ],
+      "references": [],
+      "columns": [
+        "copy_bytes",
+        "fdim",
+        "partition_bytes",
+        "copies",
+        "scalar_bandwidth_gbps",
+        "vector_bandwidth_gbps",
+        "window_bandwidth_gbps",
+        "window_bandwidth_min_gbps",
+        "window_bandwidth_max_gbps",
+        "window_overlap_fraction",
+        "traces"
+      ],
+      "series": [
+        {
+          "key": "combined",
+          "dimensions": {
+            "engine": "vector+scalar"
+          },
+          "rows": [
+            [
+              32768, 64, 256, 2048, 544.688278168271, 496.6979794241729, 993.3959588483458,
+              993.3812540706969, 993.4106640613435, 0.9118953164781811, 3
+            ],
+            [
+              65536, 128, 512, 2048, 577.4395016262541, 549.5321323288568, 1099.0642646577137,
+              1099.0552648602616, 1099.0642646577137, 0.9516626951957485, 3
+            ],
+            [
+              131072, 256, 1024, 2048, 595.3457739138149, 580.1601410873756, 1157.3586734385913,
+              1157.3536835116129, 1157.3586734385913, 0.9694487319887212, 3
+            ],
+            [
+              262144, 512, 2048, 2048, 603.4494947564827, 596.7884748777234, 1187.2264233557273,
+              1187.2264233557273, 1187.2342996397635, 0.9783793226980624, 3
+            ],
+            [
+              524288, 1024, 4096, 2048, 608.9284614904755, 605.4666507275241, 1208.0681271229253,
+              1208.0667679256535, 1208.0681271229253, 0.989595064856454, 3
+            ],
+            [
+              1048576, 2048, 8192, 2048, 611.9526004550283, 609.9014232750948, 1219.2425751961873,
+              1219.2425751961873, 1219.2432674265112, 0.995731057169428, 3
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "per-copy-fit",
+      "columns": ["engine", "fixed_ns", "streaming_gbps", "max_abs_error_ns", "points"],
+      "rows": [
+        ["scalar", 6.827061444863506, 614.4010815760283, 0.0006894669130124898, 7],
+        ["vector", 12.60303014996408, 614.4040618480585, 0.03615707409890035, 7]
+      ]
+    }
+  ],
+  "extras": {
+    "engine_clock_ghz": 1.2,
+    "partitions": 128,
+    "bytes_per_partition_per_cycle": 4,
+    "engine_ceiling_bytes_per_cycle": 512
+  }
+}

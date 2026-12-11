@@ -9,6 +9,7 @@ The switcher is driven by `UBENCHX_SETS` in `UbenchxHub.tsx`, one entry per set 
 | Test                     | Page                                    | Notes                                                                   |
 | ------------------------ | --------------------------------------- | ----------------------------------------------------------------------- |
 | `hbm-bandwidth`          | `/ubx/trainium3/hbm-bandwidth`          | [HBM bandwidth](./ubenchx-trainium3/hbm-bandwidth.md)                   |
+| `psum-sbuf-bandwidth`    | `/ubx/trainium3/psum-sbuf-bandwidth`    | [PSUM and SBUF bandwidth](./ubenchx-trainium3/psum-sbuf-bandwidth.md)   |
 | `intra-chip-collectives` | `/ubx/trainium3/intra-chip-collectives` | [Intra-chip collectives](./ubenchx-trainium3/intra-chip-collectives.md) |
 
 The two Trainium3 series on the cross-vendor `/ubx/mem-bw` chart (HBM-to-HBM copy) are documented in [Trainium3 copy bandwidth](./ubenchx-trainium3-bandwidth.md).
@@ -22,6 +23,8 @@ Everything lives under `packages/app/src/components/ubenchx/trainium3/`:
 - `<test>/data.json`, `<test>/result.ts`, `<test>/<Name>Content.tsx`: one folder per view. The view and the API both read the result module, so they cannot disagree; a view must not compute a displayed quantity anywhere else.
 - `results.ts`: every result by slug, for the API. No page may import it, because it pulls in every data file.
 - `Trn3LineChart.tsx`, `Trn3Select.tsx`, `Trn3Footer.tsx`, `palette.ts`: the shared chart (legend toggles, tooltips, zoom, CSV export, dotted reference lines, ringed flagged points), a labelled select for the "Chart config" panel, the notes/methodology/sources block, and a fixed eight-slot categorical palette validated for light and dark surfaces. A colour follows its entity: a series keeps its slot in every selector state.
+- A graph that draws several API charts at once puts them in a `<test>/view-model.ts`: pure functions that pick the drawn series (keyed `<API chart id>/<API series key>`), their references and the CSV table from the result, tested against the API rows. `merge-tables.ts` stacks the charts' tables into one CSV table.
+- Chart conventions: a dash pattern distinguishes a second scope or condition of the same entity; a series may name the series a reference line belongs to, so the line and its share of the y range leave with them; `marker: 'open'` draws rings instead of filled dots for a series that lies on another one; and a log y axis (`log-axis.ts`) labels 1, 2 and 5 of each decade while that gives at most ten labels, and whole decades beyond.
 
 ## Data provenance
 
