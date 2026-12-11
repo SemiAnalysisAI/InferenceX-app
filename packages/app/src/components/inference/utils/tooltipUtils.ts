@@ -11,12 +11,12 @@ import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { chartStateHref } from '@/lib/routing/url-state';
+import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
 import {
-  axisLabelUnit,
   hoverSwatch,
   SCATTER_HOVER_HINT,
   scatterHoverCard,
-} from '@/lib/d3-chart/tooltip-shell';
+} from '@/lib/d3-chart/scatter-hover-card';
 import { formatNumber, getDisplayLabel } from '@/lib/shared/utils';
 import type {
   SystemPowerUnit,

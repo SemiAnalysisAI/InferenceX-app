@@ -174,7 +174,8 @@ opens the full point details panel. Unofficial history points use compact hover 
 retaining the unofficial warning, branch identity and per-run color. These are
 presentation-only changes with no API or `inferencex-skills` contract changes.
 
-The scatter hover card layout is `scatterHoverCard` in `tooltip-shell.ts`: an optional red
+The scatter hover card layout is `scatterHoverCard` in `scatter-hover-card.ts`, kept out of
+`tooltip-shell.ts` so routes that draw only the compact card do not load it: an optional red
 notice and image, series and qualifiers, an optional context line, the two readings, the setup
 line, the chart's own rows and the `SCATTER_HOVER_HINT` hint. The inference scatter and the
 /vgx results chart both build their cards with it.
