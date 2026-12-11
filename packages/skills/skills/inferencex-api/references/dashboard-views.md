@@ -1600,6 +1600,18 @@ The page draws both charts in one graph. Its Direction selector shows the `load_
   - GpSimd cannot access PSUM, so it has no series.
 - The page draws the three charts in one graph. A legend entry `<engine> (alone)` is the `each-engine-alone` series of that engine, `<engine> (both at once)` its `both-engines` series, and `ScalarE + VectorE (both at once)` the `both-engines-combined` series. Its Y-axis selector plots `bytes_per_cycle`, `mbu_pct` or `copy_time_cycles` (which the combined chart does not have). The selector and the legend toggles are presentation-only: one response holds all three charts and every metric.
 
+#### `systolic-array`
+
+- An explanatory model, not a measurement. `charts` is `[]`, `metadata.sources` is `[]` and `metadata.run` is `{}`. State that nothing in it was observed on hardware, and do not present its cycle counts as Trainium3 timings.
+- `extras.model` is the page's default: `k` = 4 array rows, `m` = 4 array columns, `n` = 5 moving columns, `steps` = `n + k + m - 2` = 11 MultiplyMoving cycles, `stationary` and `schedule`.
+- `stationary` has K x M entries `{ row, column, i, k }`: the processing element (PE) at array row `row` (= k), column `column` (= i) holds xT[i][k], the stored element x[k][i].
+- `schedule` has `steps + 2` frames (13 at N = 5): the empty array, LoadStationary, then one frame per MultiplyMoving cycle. A frame has `step` (its index), `phase` (`empty`, `LoadStationary` or `MultiplyMoving`), `cycle` (null in the first two frames, then 0 to `steps - 1`), `loaded`, `waiting` (`{ k, j, slot }`: y[k][j] is still queued and enters in `slot` cycles), `entering` (`{ k, j }`), `products` (`{ i, k, j, terms }`: the PE at row k, column i adds xT[i][k] * y[k][j] to z[i][j], which then holds `terms` of its K products), `written` (`{ i, j }`: written to PSUM row i, column j at the end of this cycle) and `accumulated` (M x N matrix of products added to each output so far).
+- Timing rules of the model: y[k][j] enters row k at cycle `j + k`; the row-k product of z[i][j] is added at cycle `i + j + k`; z[i][j] is written at the end of cycle `i + j + K - 1`; the last output is written in cycle `N + K + M - 3`.
+- `extras.variants` holds the same model at `n` = 3 (9 cycles, 11 frames) and `n` = 8 (14 cycles, 16 frames). These are the page's "Moving columns (N)" options; there is no request parameter for N.
+- Instruction names are `LoadStationary` and `MultiplyMoving`, as in AWS's NKI documentation; the Neuron profiler lists them as LDWEIGHTS and MATMUL. The article spells the second one "MovingMultiply".
+- For the engine's 128 x 128 array the same model gives N + 254 cycles. That is a model count; measured latency and initiation interval are in `test=matmul-performance`. The 4 x 4 drawing's N + 6 is the model's total for a 4 x 4 array and is not the measured initiation interval.
+- Not modelled, and to be said when the model is quoted: pipeline stages inside a PE, fixed per-instruction overhead, the time LoadStationary takes, overlapping instructions and several matmuls in flight, row tiling, the FP8 double-row and MX modes, data types and precision, PSUM accumulation across matmuls, throttling.
+
 #### `intra-chip-collectives`
 
 - One chart, id `one-chip`: 8 series keyed `<collective>_<memory>` (for example `all_reduce_hbm`), 199 points. Source: three pre-release result files of `ubenchX/trn3_intrachip_cc` at InferenceX `4998be6a`, placement `lnc2_r4`.
