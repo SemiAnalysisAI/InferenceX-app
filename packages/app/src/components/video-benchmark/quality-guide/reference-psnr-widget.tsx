@@ -271,7 +271,7 @@ function Strip({
       }}
     >
       <span />
-      {/* HTML text, so below about 370 px the band label wraps inside the strip. */}
+      {/* HTML text, so the band label wraps inside the strip on narrow screens. */}
       <div aria-hidden="true" className="relative" style={{ minHeight: BAND_LABEL_HEIGHT }}>
         <svg width="100%" height="100%" className="absolute inset-0 block">
           {band}

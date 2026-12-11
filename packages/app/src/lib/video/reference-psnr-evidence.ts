@@ -14,9 +14,8 @@ import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { publishedHistoryPage, videoRunsRead } from './video-runs-read';
 
 /**
- * The cells the quality guide plots: lossless SGLang MiniMax-H3 on B200 and H100, four GPUs each,
- * from one release-v2 run. The run also holds another engine, other GPU counts, other GPUs and
- * Wan2.2, which the guide's one-engine comparison leaves out.
+ * The cells the quality guide plots, lossless only. Their run also holds cells the guide's
+ * one-engine comparison leaves out, so the run id alone does not select them.
  */
 export const REFERENCE_PSNR_CELLS = {
   runId: '46727428714',

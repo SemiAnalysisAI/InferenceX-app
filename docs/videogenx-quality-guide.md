@@ -37,10 +37,11 @@ builds each side with `publishedResultsSide`, and extracts scores with `referenc
 (`quality-method.ts`). `referencePsnrRange`, which the dashboard panel shows, derives from the same
 function, so lossy leads and identical or unscored pairs are excluded in both places.
 
-`REFERENCE_PSNR_CELLS` pins the run, model, engine, GPU count and GPUs (lossless SGLang
-MiniMax-H3 on B200 and H100, four GPUs each, from release-v2 run 46727428714), because the argument
-needs one engine across GPUs and that run also holds vLLM-Omni, other GPU counts, other GPUs and
-Wan2.2. Hardware labels come from the data. Any failed or incomplete read returns `hardware: null`, and the
+`REFERENCE_PSNR_CELLS` pins the run, model, engine, GPU count and GPUs: lossless SGLang
+MiniMax-H3 on B200 and H100, four GPUs each, from one release-v2 run. The argument needs one engine
+across GPUs, and that run also holds vLLM-Omni, other GPU counts, other GPUs and Wan2.2.
+
+Hardware labels come from the data. Any failed or incomplete read returns `hardware: null`, and the
 widget shows a "published scores unavailable" box at the chart's height instead of failing the page.
 The loader rethrows Next's dynamic-rendering signal (`unstable_rethrow`), so a dynamic bailout is
 not mistaken for a failed read. A real failed read, such as a storage error, does render the
