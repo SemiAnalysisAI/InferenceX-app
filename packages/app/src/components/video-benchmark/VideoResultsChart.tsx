@@ -16,6 +16,8 @@ import { placeLineLabels, renderLineLabels } from '@/components/inference/ui/lin
 import ChartLegend, { type CommonLegendItemProps } from '@/components/ui/chart-legend';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { EmptyState } from '@/components/ui/empty-state';
+import { UnplottedNote } from '@/components/ui/unplotted-note';
+import ChartNotices from '@/components/inference/ui/ChartNotices';
 import { ChartCardSkeleton } from '@/components/ui/skeleton';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type {
@@ -65,11 +67,12 @@ import {
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
   plottedXMetric,
+  costTierName,
   resultsClip,
   resultsMetricLabel,
   resultsMetricName,
   resultsPlotSeries,
-  unpriced,
+  resultsUnplotted,
   type ResultsChartPoint,
   type ResultsChartSeries,
 } from './results-chart';
@@ -85,6 +88,13 @@ export const VIDEO_RESULTS_CHART_ID = 'video-results-chart';
 
 export const STRINGS = {
   en: {
+    unplotted: {
+      rate: (points: number, tier: string) =>
+        `Not drawn: ${points} ${points === 1 ? 'point has' : 'points have'} no published “${tier}” rate.`,
+      power: (points: number) =>
+        `Not drawn: ${points} ${points === 1 ? 'point has' : 'points have'} no valid GPU power measurement.`,
+    },
+    unplottedReason: { rate: 'No published rate', power: 'No GPU power measurement' },
     gpus: (count: number | null) => (count === null ? 'GPU count not recorded' : `${count} GPU`),
     optimal: 'Optimal Only',
     optimalHelp:
@@ -148,6 +158,12 @@ export const STRINGS = {
     perClip: '$ per clip',
   },
   zh: {
+    unplotted: {
+      rate: (points: number, tier: string) =>
+        `图中未绘制 ${points} 个点：“${tier}”下没有公开价格。`,
+      power: (points: number) => `图中未绘制 ${points} 个点：没有有效的 GPU 功耗测量。`,
+    },
+    unplottedReason: { rate: '暂无公开价格', power: '无有效 GPU 功耗测量' },
     gpus: (count: number | null) => (count === null ? '未记录 GPU 数量' : `${count} 张 GPU`),
     optimal: '仅最优',
     optimalHelp: '开启时只显示各硬件的 Pareto 最优部署；关闭时以淡色显示被支配的部署。',
@@ -1391,12 +1407,16 @@ function ResultsChart({
 
   const hidden = new Set(state.hidden);
   // As on the inference chart, the legend lists only hardware with data on this chart: a GPU
-  // without a run, or without a rate or power measurement the Y metric needs, has no row.
+  // without a run, or without a rate or power measurement the Y metric needs, has no row; the
+  // chart notices below say which GPUs a missing rate or measurement left out.
   const withData = new Set(
-    cells.flatMap(({ point: { hardwareKey } }) =>
-      hardwareKey && !unpriced(y, cells, hardwareKey) ? [hardwareKey] : [],
+    cells.flatMap((cell) =>
+      cell.point.hardwareKey && y.value(cell, { basis: state.costBasis }) !== null
+        ? [cell.point.hardwareKey]
+        : [],
     ),
   );
+  const unplotted = resultsUnplotted(history ?? cells, state);
   /** Hides every listed GPU outside `active`; hidden GPUs this chart does not list stay hidden. */
   const show = (active: ReadonlySet<string>) => {
     // A hidden row no longer reports the pointer leaving it.
@@ -1641,8 +1661,40 @@ function ResultsChart({
       }
       caption={heading}
       footer={
-        single || footer ? (
+        single || footer || unplotted.length > 0 ? (
           <>
+            <ChartNotices
+              chartId={VIDEO_RESULTS_CHART_ID}
+              notices={
+                unplotted.length > 0 &&
+                unplotted.map(({ reason, chips }) => {
+                  const points = chips.reduce((sum, chip) => sum + chip.points, 0);
+                  return (
+                    <UnplottedNote
+                      key={reason}
+                      testId="video-unplotted-note"
+                      heading={
+                        reason === 'rate'
+                          ? s.unplotted.rate(points, costTierName(state.costTier, locale))
+                          : s.unplotted.power(points)
+                      }
+                      groups={[
+                        {
+                          reason,
+                          label: s.unplottedReason[reason],
+                          chips: chips.map((chip) => ({
+                            label: hardwareLabel(chip.hardwareKey),
+                            points: chip.points,
+                            overlayRunIndex: chip.overlay ? 0 : undefined,
+                          })),
+                        },
+                      ]}
+                      unofficial={s.unofficial}
+                    />
+                  );
+                })
+              }
+            />
             {single && (
               <p
                 className="mb-3 text-xs text-muted-foreground"

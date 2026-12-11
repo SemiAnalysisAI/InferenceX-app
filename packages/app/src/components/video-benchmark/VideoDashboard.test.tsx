@@ -1063,7 +1063,7 @@ describe('VideoGenX Results', () => {
     expect(hardwarePoints('b200').length).toBeGreaterThan(0);
   });
 
-  it('names the rented dollar and lists a GPU without a rental rate only in the price table', async () => {
+  it('names the rented dollar and a GPU without a rental rate in the chart notices', async () => {
     await mount({
       search: '?r_tier=r',
       edit: (observation) => {
@@ -1085,13 +1085,18 @@ describe('VideoGenX Results', () => {
     // table says the tier publishes no rate for it.
     expect($('#checkbox-a100')).toBeNull();
     expect(text('[data-testid="results-cost-context"]')).toMatch(/A100.*n\/a/);
+    // As the inference chart's notices do, the chart says which points the missing rate left out.
+    expect(get('[data-testid="video-unplotted-note"] [data-reason="rate"]').textContent).toMatch(
+      /^No published rate: A100 \(\d+\)$/,
+    );
     // Owning has a rate for it, so its line and its legend row return.
     await chooseOption('[data-testid="results-cost-tier"]', 'Owning at Large Hyperscaler Volume');
     await eventually(() => expect(hardwarePoints('a100').length).toBeGreaterThan(0));
     expect($('#checkbox-a100')).not.toBeNull();
+    expect($('[data-testid="video-unplotted-note"]')).toBeNull();
   });
 
-  it('prices clips by measured electricity at the reader’s $/kWh and drops a GPU without power', async () => {
+  it('prices clips by measured electricity at the reader’s $/kWh and names a GPU without power', async () => {
     await mount({
       search: '?r_tier=e',
       edit: (observation) => {
@@ -1107,6 +1112,12 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect(hardwarePoints('h100')).toHaveLength(0);
     expect($('#checkbox-h100')).toBeNull();
+    expect(text('[data-testid="video-unplotted-note"]')).toContain(
+      'no valid GPU power measurement.',
+    );
+    expect(get('[data-testid="video-unplotted-note"] [data-reason="power"]').textContent).toMatch(
+      /^No GPU power measurement: H100 \(\d+\)$/,
+    );
     // Ten times the default $0.10 per kWh makes each clip cost ten times as much.
     const atDefault = plottedY('b200');
     type(get('[data-testid="results-tco-kwh"]'), '{selectall}1');

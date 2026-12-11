@@ -1609,7 +1609,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results-chart.ts',
-    sourceSha256: '28360bfcac95b5fce7846c3e36cc92d8966007697a4f196cdf4ae496991b8a8a',
+    sourceSha256: '4e3be5fd25233f07740f01ae68e3601644ba78a36f9d8dc7f6358eb5ba5e1881',
     reviewArea: {
       en: 'VideoGenX results chart axes, accepted r_x/r_y metric keys, GPU basis and deployment detail key.',
       zh: 'VideoGenX 结果图表的坐标轴、r_x/r_y 可接受的指标键、GPU 口径及部署详情键。',

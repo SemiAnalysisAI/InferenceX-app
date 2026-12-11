@@ -9,11 +9,10 @@ import { leadCell } from './deployment';
 import {
   chartedCells,
   RESULTS_X_METRICS,
-  RESULTS_Y_METRICS,
   resultsChartSeries,
   resultsClip,
   resultsMetricLabel,
-  unpriced,
+  resultsUnplotted,
   type ResultsChartSelection,
 } from './results-chart';
 
@@ -55,6 +54,7 @@ const cells = (
   const projection = resultProjection(points, { ...DEFAULT_RESULTS_STATE, ...state }, named);
   return [...projection.cells, ...projection.overlayCells];
 };
+const withState = (change: Partial<ResultsState>) => ({ ...DEFAULT_RESULTS_STATE, ...change });
 const selection = (change: Partial<ResultsChartSelection> = {}): ResultsChartSelection => ({
   x: 'p50',
   y: 'videoSecondsPerDollar',
@@ -209,17 +209,30 @@ describe('resultsMetricLabel', () => {
     expect(resultsClip(unrecorded)).toBeNull();
   });
 
-  it('flags hardware a cost metric cannot place: no rate for the tier, or no power for electricity', () => {
-    const { videoSecondsPerDollar, videosPerGpuHour } = RESULTS_Y_METRICS;
+  it('names the shown cells a missing rate or power measurement leaves off the chart', () => {
     const a100 = deployment('a100', 2, 60, 200, 100, { hardwareKey: 'a100' });
-    const rented = cells([a100, mid], { costTier: 'r' });
-    expect(unpriced(videoSecondsPerDollar, rented, 'a100')).toBe(true);
-    expect(unpriced(videoSecondsPerDollar, rented, 'h200')).toBe(false);
-    expect(unpriced(videosPerGpuHour, rented, 'a100')).toBe(false);
-    expect(unpriced(videoSecondsPerDollar, cells([a100, mid]), 'a100')).toBe(false);
+    const a100Wide = deployment('a100-wide', 4, 40, 300, 100, { hardwareKey: 'a100' });
+    const rented = withState({ costTier: 'r', yMetric: 'videoSecondsPerDollar' });
+    expect(resultsUnplotted(cells([a100, a100Wide, mid], rented), rented)).toEqual([
+      { reason: 'rate', chips: [{ hardwareKey: 'a100', overlay: false, points: 2 }] },
+    ]);
+    // Owning has an A100 rate, a non-cost metric needs none, and hidden hardware is not drawn anyway.
+    const owned = withState({ costTier: 'h', yMetric: 'videoSecondsPerDollar' });
+    expect(resultsUnplotted(cells([a100, mid], owned), owned)).toEqual([]);
+    const perHour = withState({ costTier: 'r', yMetric: 'videosPerGpuHour' });
+    expect(resultsUnplotted(cells([a100, mid], perHour), perHour)).toEqual([]);
+    const hidden = { ...rented, hidden: ['a100'] };
+    expect(resultsUnplotted(cells([a100, mid], hidden), hidden)).toEqual([]);
+    // Electricity and energy both need a power measurement; only the unmetered cell drops.
     const unmetered = deployment('unmetered', 1, 60, 200, 100, { energyKj: null });
-    const electricity = cells([a100, unmetered], { costTier: 'e' });
-    expect(unpriced(videoSecondsPerDollar, electricity, 'h200')).toBe(true);
-    expect(unpriced(videoSecondsPerDollar, electricity, 'a100')).toBe(false);
+    for (const change of [
+      { costTier: 'e', yMetric: 'videoSecondsPerDollar' },
+      { yMetric: 'kjPerClip' },
+    ] as const) {
+      const current = withState(change);
+      expect(resultsUnplotted(cells([a100, unmetered, fast], current), current)).toEqual([
+        { reason: 'power', chips: [{ hardwareKey: 'h200', overlay: false, points: 1 }] },
+      ]);
+    }
   });
 });
