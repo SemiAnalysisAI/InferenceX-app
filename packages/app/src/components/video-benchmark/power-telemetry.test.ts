@@ -68,6 +68,21 @@ describe('videoPowerTelemetry', () => {
     expect(telemetry.chips.map((chip) => chip.uuid)).toEqual(uuids.toReversed());
   });
 
+  it('keeps chip numbers when a listed GPU has no samples', async () => {
+    const { bundle, cell } = await firstCell();
+    const uuids = rows(at(cell.power, 'gpu_uuids')) as string[];
+    const missing = uuids[1];
+    for (const sample of rows(at(cell.power, 'sample_series')))
+      delete record(record(sample).per_gpu_watts)[missing];
+    const telemetry = videoPowerTelemetry(bundle, cell)!;
+    expect(telemetry.chips.map((chip) => chip.uuid)).toEqual(uuids);
+    expect(telemetry.gpuCount).toBe(uuids.length);
+    expect(telemetry.data.some((row) => row.index === 1)).toBe(false);
+    expect(new Set(telemetry.data.map((row) => row.index))).toEqual(
+      new Set(uuids.flatMap((_, index) => (index === 1 ? [] : [index]))),
+    );
+  });
+
   it('names the collector from the sensor scope, not the harness source', async () => {
     const { bundle, cell } = await firstCell();
     const scope = (value: string) => ({
