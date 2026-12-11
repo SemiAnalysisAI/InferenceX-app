@@ -1675,9 +1675,12 @@ const ScatterGraph = React.memo(
       let count = 0;
       if (utilizationBaseline) {
         // A series the utilization empties leaves `hwTypesWithData`, not the reader's selection.
+        // When it empties every series, Best per SKU has nothing to rank and selects no
+        // hardware; an empty selection excludes nothing.
         const selection = localOfficialOverride ?? activeHwTypes;
         const selected = (key: string) =>
           showAllHardwareTypes ||
+          selection.size === 0 ||
           (hwTypesWithData.has(key) ? effectiveActiveHwTypes.has(key) : selection.has(key));
         const groups = groupBySeries(utilizationBaseline.data);
         const optimal = hideNonOptimal
