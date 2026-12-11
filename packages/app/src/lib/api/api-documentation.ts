@@ -274,7 +274,7 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
   total_cpu_rail_energy_j:
     'CPU core rail energy in joules over the validated window across every socket; emitted with avg_total_cpu_rail_power_w and already included in total_cpu_energy_j.',
   idle_power_valid:
-    'Idle-window verdict, independent of power_valid: 1 = the server sat idle (median and mean GPU utilization at most 5%, power settled) for the window recorded after startup and before the first request; 0 = the window failed and no idle_* keys are emitted; absent = the run recorded no idle window. Ingest withholds the idle_* keys unless this verdict is 1.',
+    "Idle-window verdict, independent of power_valid: 1 = the window recorded after startup and before the first request passed the producer's idle gate (GPUs near 0% utilization throughout, power settled); 0 = the window failed and no idle_* keys are emitted; absent = the run recorded no idle window. Ingest withholds the idle_* keys unless this verdict is 1.",
   idle_duration_s:
     'Seconds of idle window averaged into the idle_* keys, after the first 15 seconds are dropped to let power settle.',
   idle_avg_power_w: 'Mean per-GPU power draw in watts over the validated idle window.',
