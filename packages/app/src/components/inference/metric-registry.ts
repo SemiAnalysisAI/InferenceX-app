@@ -373,6 +373,38 @@ export const METRIC_REGISTRY = {
     titleZh: '每次成功请求实测瓦时能耗',
     polarity: 'lower',
   },
+  measuredMedianJPerSuccessfulQuery: {
+    field: 'measuredMedianJPerSuccessfulQuery.y',
+    label: 'Median J per Successful Query (Inference, J/query)',
+    labelZh: '每次成功请求能耗中位数（推算，J/query）',
+    title: 'Median J per Successful Query, Measured GPU Energy Split by Active Tokens',
+    titleZh: '每次成功请求焦耳能耗中位数（按活跃 token 分摊 GPU 实测能耗）',
+    polarity: 'lower',
+  },
+  measuredMedianWhPerSuccessfulQuery: {
+    field: 'measuredMedianWhPerSuccessfulQuery.y',
+    label: 'Median Wh per Successful Query (Inference, Wh/query)',
+    labelZh: '每次成功请求能耗中位数（推算，Wh/query）',
+    title: 'Median Wh per Successful Query, Measured GPU Energy Split by Active Tokens',
+    titleZh: '每次成功请求瓦时能耗中位数（按活跃 token 分摊 GPU 实测能耗）',
+    polarity: 'lower',
+  },
+  measuredP90JPerSuccessfulQuery: {
+    field: 'measuredP90JPerSuccessfulQuery.y',
+    label: 'P90 J per Successful Query (Inference, J/query)',
+    labelZh: '每次成功请求能耗P90（推算，J/query）',
+    title: 'P90 J per Successful Query, Measured GPU Energy Split by Active Tokens',
+    titleZh: '每次成功请求焦耳能耗P90（按活跃 token 分摊 GPU 实测能耗）',
+    polarity: 'lower',
+  },
+  measuredP90WhPerSuccessfulQuery: {
+    field: 'measuredP90WhPerSuccessfulQuery.y',
+    label: 'P90 Wh per Successful Query (Inference, Wh/query)',
+    labelZh: '每次成功请求能耗P90（推算，Wh/query）',
+    title: 'P90 Wh per Successful Query, Measured GPU Energy Split by Active Tokens',
+    titleZh: '每次成功请求瓦时能耗P90（按活跃 token 分摊 GPU 实测能耗）',
+    polarity: 'lower',
+  },
   measuredPowerPercentTdp: {
     field: 'measuredPowerPercentTdp.y',
     label: 'Measured Average Power (% TDP)',
@@ -446,6 +478,30 @@ export const METRIC_REGISTRY = {
     titleZh: '每总 token 整体实测 IT 焦耳能耗（不含 PUE）',
     polarity: 'lower',
   },
+  itModeledWhPerSuccessfulQuery: {
+    field: 'itModeledWhPerSuccessfulQuery.y',
+    label: 'All in Measured IT Wh per Successful Query, no PUE (Wh/query)',
+    labelZh: '每次成功请求整体实测 IT 能耗，不含 PUE（Wh/query）',
+    title: 'All in Measured IT Watt-hours per Successful Query (no PUE)',
+    titleZh: '每次成功请求整体实测 IT 瓦时能耗（不含 PUE）',
+    polarity: 'lower',
+  },
+  itModeledMedianWhPerSuccessfulQuery: {
+    field: 'itModeledMedianWhPerSuccessfulQuery.y',
+    label: 'All in Measured IT Median Wh per Successful Query, no PUE (Wh/query)',
+    labelZh: '每次成功请求整体实测 IT 能耗中位数，不含 PUE（Wh/query）',
+    title: 'All in Measured IT Median Watt-hours per Successful Query (no PUE)',
+    titleZh: '每次成功请求整体实测 IT 瓦时能耗中位数（不含 PUE）',
+    polarity: 'lower',
+  },
+  itModeledP90WhPerSuccessfulQuery: {
+    field: 'itModeledP90WhPerSuccessfulQuery.y',
+    label: 'All in Measured IT P90 Wh per Successful Query, no PUE (Wh/query)',
+    labelZh: '每次成功请求整体实测 IT 能耗P90，不含 PUE（Wh/query）',
+    title: 'All in Measured IT P90 Watt-hours per Successful Query (no PUE)',
+    titleZh: '每次成功请求整体实测 IT 瓦时能耗P90（不含 PUE）',
+    polarity: 'lower',
+  },
   utilityModeledWatts: {
     field: 'utilityModeledWatts.y',
     label: 'All in Measured Power per Chip (W)',
@@ -468,6 +524,30 @@ export const METRIC_REGISTRY = {
     labelZh: '每总 token 整体实测能耗（J/tok）',
     title: 'All in Measured Joules per Total Token',
     titleZh: '每总 token 整体实测焦耳能耗',
+    polarity: 'lower',
+  },
+  utilityModeledWhPerSuccessfulQuery: {
+    field: 'utilityModeledWhPerSuccessfulQuery.y',
+    label: 'All in Measured Wh per Successful Query (Wh/query)',
+    labelZh: '每次成功请求整体实测能耗（Wh/query）',
+    title: 'All in Measured Watt-hours per Successful Query',
+    titleZh: '每次成功请求整体实测瓦时能耗',
+    polarity: 'lower',
+  },
+  utilityModeledMedianWhPerSuccessfulQuery: {
+    field: 'utilityModeledMedianWhPerSuccessfulQuery.y',
+    label: 'All in Measured Median Wh per Successful Query (Wh/query)',
+    labelZh: '每次成功请求整体实测能耗中位数（Wh/query）',
+    title: 'All in Measured Median Watt-hours per Successful Query',
+    titleZh: '每次成功请求整体实测瓦时能耗中位数',
+    polarity: 'lower',
+  },
+  utilityModeledP90WhPerSuccessfulQuery: {
+    field: 'utilityModeledP90WhPerSuccessfulQuery.y',
+    label: 'All in Measured P90 Wh per Successful Query (Wh/query)',
+    labelZh: '每次成功请求整体实测能耗P90（Wh/query）',
+    title: 'All in Measured P90 Watt-hours per Successful Query',
+    titleZh: '每次成功请求整体实测瓦时能耗P90',
     polarity: 'lower',
   },
 } as const satisfies Record<string, MetricDefinition>;
@@ -698,6 +778,10 @@ export const MEASURED_ENERGY_METRIC_CONFIG_KEYS = [
   'y_measuredJPerActiveToken',
   'y_measuredJPerSuccessfulQuery',
   'y_measuredWhPerSuccessfulQuery',
+  'y_measuredMedianJPerSuccessfulQuery',
+  'y_measuredP90JPerSuccessfulQuery',
+  'y_measuredMedianWhPerSuccessfulQuery',
+  'y_measuredP90WhPerSuccessfulQuery',
   'y_measuredPowerPercentTdp',
   'y_measuredPowerTimeline',
 ] as const satisfies readonly MetricConfigKey[];
@@ -722,6 +806,30 @@ export function isRoleLocalMeasuredEnergyConfigKey(configKey: string): boolean {
 /** J per active token exists on AgentX points only, so other scenarios plot nothing for it. */
 export const ACTIVE_TOKEN_ENERGY_CONFIG_KEY = 'y_measuredJPerActiveToken' satisfies MetricConfigKey;
 
+const QUERY_PERCENTILE_METRIC_CONFIG_KEY_SET: ReadonlySet<string> = new Set([
+  'y_measuredMedianJPerSuccessfulQuery',
+  'y_measuredP90JPerSuccessfulQuery',
+  'y_measuredMedianWhPerSuccessfulQuery',
+  'y_measuredP90WhPerSuccessfulQuery',
+  'y_itModeledMedianWhPerSuccessfulQuery',
+  'y_itModeledP90WhPerSuccessfulQuery',
+  'y_utilityModeledMedianWhPerSuccessfulQuery',
+  'y_utilityModeledP90WhPerSuccessfulQuery',
+] satisfies MetricConfigKey[]);
+
+/** The request median and P90 per query, whose token weights each point labels Measured or Assumed. */
+export function isQueryPercentileConfigKey(configKey: string): boolean {
+  return QUERY_PERCENTILE_METRIC_CONFIG_KEY_SET.has(configKey);
+}
+
+/**
+ * Metrics read per point only: each point labels its basis Measured or Assumed, and a trend
+ * value blends points, so Historical Trends cannot say which it is.
+ */
+export function isPerPointOnlyMetric(configKey: string): boolean {
+  return configKey === ACTIVE_TOKEN_ENERGY_CONFIG_KEY || isQueryPercentileConfigKey(configKey);
+}
+
 export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_gpuProvisionedJPerOutputToken',
   'y_gpuProvisionedJPerTotalToken',
@@ -730,9 +838,15 @@ export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_itModeledWatts',
   'y_itModeledJPerOutputToken',
   'y_itModeledJPerTotalToken',
+  'y_itModeledWhPerSuccessfulQuery',
+  'y_itModeledMedianWhPerSuccessfulQuery',
+  'y_itModeledP90WhPerSuccessfulQuery',
   'y_utilityModeledWatts',
   'y_utilityModeledJPerOutputToken',
   'y_utilityModeledJPerTotalToken',
+  'y_utilityModeledWhPerSuccessfulQuery',
+  'y_utilityModeledMedianWhPerSuccessfulQuery',
+  'y_utilityModeledP90WhPerSuccessfulQuery',
 ] as const satisfies readonly MetricConfigKey[];
 
 const POWER_BASIS_METRIC_CONFIG_KEY_SET: ReadonlySet<string> = new Set(

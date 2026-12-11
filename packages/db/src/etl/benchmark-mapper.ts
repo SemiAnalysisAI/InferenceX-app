@@ -3,9 +3,11 @@ import { resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
+  isActiveTokenWeightSource,
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
   PRECISION_KEYS,
+  type ActiveTokenWeightSource,
 } from '@semianalysisai/inferencex-constants';
 import { flattenAgenticAggRow } from './agentic-v3-flatten';
 import { hasRealPoolSplit, perPoolThroughputPatch } from './disagg-throughput';
@@ -74,6 +76,7 @@ const NON_METRIC_KEYS = new Set([
   'workers',
   'power_invalid_reasons',
   'power_audit',
+  'active_token_weight_source',
   'benchmark_outcome',
   'require_power',
 ]);
@@ -141,6 +144,8 @@ export interface BenchmarkParams {
   workers?: WorkerPower[];
   powerInvalidReasons?: string[];
   powerAudit?: PowerAudit;
+  /** Set only when the row also keeps both per-query energy percentiles. */
+  activeTokenWeightSource?: ActiveTokenWeightSource;
 }
 
 export interface MapBenchmarkRowOptions {
@@ -288,6 +293,12 @@ export function mapBenchmarkRow(
   const workers = powerWithheld ? undefined : extractWorkers(row.workers);
   const powerInvalidReasons = extractPowerInvalidReasons(row.power_invalid_reasons);
   const powerAudit = extractPowerAudit(row.power_audit);
+  const activeTokenWeightSource =
+    isActiveTokenWeightSource(row.active_token_weight_source) &&
+    metrics.active_token_joules_per_query_p50 !== undefined &&
+    metrics.active_token_joules_per_query_p90 !== undefined
+      ? row.active_token_weight_source
+      : undefined;
 
   return {
     config: {
@@ -309,6 +320,7 @@ export function mapBenchmarkRow(
     workers,
     powerInvalidReasons,
     powerAudit,
+    activeTokenWeightSource,
   };
 }
 

@@ -1,3 +1,4 @@
+import type { ActiveTokenWeightSource } from '@semianalysisai/inferencex-constants';
 import type { DbClient } from '../connection.js';
 import type { PowerAudit, WorkerPower } from '../etl/benchmark-mapper.js';
 import { withStoredPerPoolBasis } from '../etl/disagg-throughput';
@@ -52,6 +53,8 @@ export interface BenchmarkRow {
   power_invalid_reasons?: string[] | null;
   /** Narrowed measurement-window audit; null/undefined on legacy rows. */
   power_audit?: PowerAudit | null;
+  /** How `active_token_joules_per_query_p50/p90` weighted requests; null without them. */
+  active_token_weight_source?: ActiveTokenWeightSource | null;
   date: string;
   /** Producer identity and timestamp; preserved for per-point provenance. */
   workflow_run_id?: number;
@@ -230,6 +233,7 @@ function executeRecursiveBenchmarkQuery(
       br.workers,
       br.power_invalid_reasons,
       br.power_audit,
+      br.active_token_weight_source,
       br.date::text,
       br.workflow_run_id,
       wr.run_started_at::text,
@@ -437,6 +441,7 @@ export async function getLatestBenchmarks(
       lb.workers,
       lb.power_invalid_reasons,
       lb.power_audit,
+      lb.active_token_weight_source,
       lb.date::text,
       lb.workflow_run_id,
       wr.run_started_at::text,

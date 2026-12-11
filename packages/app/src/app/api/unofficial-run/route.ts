@@ -208,6 +208,7 @@ export function normalizeArtifactRows(
       workers: params.workers,
       power_invalid_reasons: params.powerInvalidReasons,
       power_audit: params.powerAudit,
+      active_token_weight_source: params.activeTokenWeightSource,
       date,
       run_url: runUrl,
     });

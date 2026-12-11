@@ -10,6 +10,7 @@ import {
   powerXViewFor,
   selectPowerXCount,
   selectPowerXPer,
+  selectPowerXQueryStatistic,
   selectPowerXRated,
   selectPowerXView,
 } from './powerx-views';
@@ -144,8 +145,8 @@ describe('Boundary, Energy per and Show as', () => {
 
   it('drops a boundary overlay when the unit has no whole-system basis', () => {
     const both = { metric: 'y_measuredJPerOutputToken', compare: 'boundaries' as const };
-    expect(selectPowerXPer('query', both)).toEqual({
-      metric: 'y_measuredWhPerSuccessfulQuery',
+    expect(selectPowerXPer('input', both)).toEqual({
+      metric: 'y_measuredJPerInputToken',
       compare: 'none',
     });
     const system = { metric: 'y_utilityModeledJPerOutputToken', compare: 'none' as const };
@@ -159,6 +160,33 @@ describe('Boundary, Energy per and Show as', () => {
     expect(
       selectPowerXPer('active', { metric: 'y_itModeledJPerTotalToken', compare: 'boundaries' }),
     ).toEqual({ metric: 'y_measuredJPerActiveToken', compare: 'none' });
+  });
+
+  it('keeps the boundary overlay and the request statistic on queries, but not the rated pair', () => {
+    const both = { metric: 'y_measuredJPerOutputToken', compare: 'boundaries' as const };
+    expect(selectPowerXPer('query', both)).toEqual({
+      metric: 'y_measuredWhPerSuccessfulQuery',
+      compare: 'boundaries',
+    });
+    expect(
+      selectPowerXPer('query', { metric: 'y_measuredJPerTotalToken', compare: 'provisioned' }),
+    ).toEqual({ metric: 'y_measuredWhPerSuccessfulQuery', compare: 'none' });
+    const p90 = selectPowerXQueryStatistic('p90', {
+      metric: 'y_measuredWhPerSuccessfulQuery',
+      compare: 'none',
+    });
+    expect(p90).toEqual({ metric: 'y_measuredP90WhPerSuccessfulQuery', compare: 'none' });
+    expect(selectPowerXCount('system', p90)).toEqual({
+      metric: 'y_utilityModeledP90WhPerSuccessfulQuery',
+      compare: 'none',
+    });
+    expect(
+      selectPowerXCount('it', { metric: 'y_measuredMedianWhPerSuccessfulQuery', compare: 'none' }),
+    ).toEqual({ metric: 'y_itModeledMedianWhPerSuccessfulQuery', compare: 'none' });
+    expect(selectPowerXQueryStatistic('average', p90)).toEqual({
+      metric: 'y_measuredWhPerSuccessfulQuery',
+      compare: 'none',
+    });
   });
 
   it('keeps the boundary and the overlay between all tokens and output tokens', () => {

@@ -35,8 +35,14 @@ export type AllInUnavailableReason = SystemPowerUnsupportedReason | 'energy' | '
 const ALL_IN_MEASURED_ENERGY_FIELDS: ReadonlySet<string> = new Set<PowerBasisFieldKey>([
   'itModeledJPerOutputToken',
   'itModeledJPerTotalToken',
+  'itModeledWhPerSuccessfulQuery',
+  'itModeledMedianWhPerSuccessfulQuery',
+  'itModeledP90WhPerSuccessfulQuery',
   'utilityModeledJPerOutputToken',
   'utilityModeledJPerTotalToken',
+  'utilityModeledWhPerSuccessfulQuery',
+  'utilityModeledMedianWhPerSuccessfulQuery',
+  'utilityModeledP90WhPerSuccessfulQuery',
 ]);
 
 export function allInMeasuredUnavailableReason(

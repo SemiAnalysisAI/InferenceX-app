@@ -765,6 +765,9 @@ export function GET(request: NextRequest) {
         ? {}
         : { roleAggregated: data.result.roleAggregated }),
       ...(data.result.tableRows === undefined ? {} : { tableRows: data.result.tableRows }),
+      ...(data.result.queryEnergyOmitted === undefined
+        ? {}
+        : { queryEnergyOmitted: data.result.queryEnergyOmitted }),
       count: data.result.count,
       comparisons,
       overlays,

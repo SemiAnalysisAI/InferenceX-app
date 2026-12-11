@@ -5,7 +5,9 @@ import {
   type PowerBasis,
   type PowerQuantity,
 } from '@/lib/power/power-basis';
+import type { QueryStatistic } from '@/lib/power/query-energy';
 import type { MetricConfigKey } from './metric-registry';
+import type { InferenceData } from './types';
 
 export type MeasuredMetricFamily = 'power' | 'energy';
 type MeasuredScope = 'all' | 'prefill' | 'decode';
@@ -27,13 +29,15 @@ export type MeasuredMetricConfig =
       scope: MeasuredScope;
       denominator: MeasuredEnergyDenominator;
       unit: 'joules' | 'wattHours';
+      /** Per-query energy only: the request median or P90. Absent means the mean. */
+      statistic?: Exclude<QueryStatistic, 'average'>;
     };
 
 export type MeasuredMetricConfigChange = Partial<{
   family: MeasuredMetricFamily;
   basis: PowerBasis;
   scope: MeasuredScope;
-  statistic: 'average' | 'p75' | 'p90';
+  statistic: 'average' | 'p75' | 'p90' | 'median';
   display: MeasuredPowerDisplay;
   denominator: MeasuredEnergyDenominator;
   unit: 'joules' | 'wattHours';
@@ -50,6 +54,21 @@ const POWER_QUANTITY_CONFIGS = {
   watts: { family: 'power', scope: 'all', statistic: 'average', display: 'watts' },
   joulesPerOutputToken: { family: 'energy', scope: 'all', denominator: 'output', unit: 'joules' },
   joulesPerTotalToken: { family: 'energy', scope: 'all', denominator: 'total', unit: 'joules' },
+  whPerQuery: { family: 'energy', scope: 'all', denominator: 'query', unit: 'wattHours' },
+  medianWhPerQuery: {
+    family: 'energy',
+    scope: 'all',
+    denominator: 'query',
+    unit: 'wattHours',
+    statistic: 'median',
+  },
+  p90WhPerQuery: {
+    family: 'energy',
+    scope: 'all',
+    denominator: 'query',
+    unit: 'wattHours',
+    statistic: 'p90',
+  },
 } as const satisfies Record<PowerQuantity, MeasuredMetricConfigChange>;
 
 const MEASURED_METRIC_CONFIGS: readonly (readonly [MetricConfigKey, MeasuredMetricConfig])[] = [
@@ -113,6 +132,14 @@ const MEASURED_METRIC_CONFIGS: readonly (readonly [MetricConfigKey, MeasuredMetr
     'y_measuredWhPerSuccessfulQuery',
     { family: 'energy', ...measured, scope: 'all', denominator: 'query', unit: 'wattHours' },
   ],
+  ...(['median', 'p90'] as const).flatMap((statistic) =>
+    (['joules', 'wattHours'] as const).map(
+      (unit): readonly [MetricConfigKey, MeasuredMetricConfig] => [
+        `y_measured${statistic === 'median' ? 'Median' : 'P90'}${unit === 'joules' ? 'J' : 'Wh'}PerSuccessfulQuery`,
+        { family: 'energy', ...measured, scope: 'all', denominator: 'query', unit, statistic },
+      ],
+    ),
+  ),
   ...POWER_BASES.filter((basis) => basis !== 'gpu-measured').flatMap((basis) =>
     POWER_QUANTITIES.flatMap((quantity): (readonly [MetricConfigKey, MeasuredMetricConfig])[] => {
       const field = POWER_BASIS_FIELDS[basis][quantity];
@@ -149,11 +176,20 @@ export function changeMeasuredMetricConfig(
   const basis = change.basis ?? (current ?? config).basis;
   if (basis !== 'gpu-measured') {
     const unchanged: MeasuredMetricConfigChange = config;
+    const wanted = { ...unchanged, ...definedFields(change) };
+    if (family === 'energy') {
+      // A query keeps its median or P90 across boundaries. On any other energy metric a requested
+      // statistic matches nothing here, so it falls back to GPU measured below.
+      const statistic =
+        change.statistic ?? (wanted.denominator === 'query' ? unchanged.statistic : undefined);
+      wanted.statistic =
+        statistic === 'average' && wanted.denominator === 'query' ? undefined : statistic;
+    }
     const onBasis = MEASURED_METRIC_CONFIGS.filter(
       ([, candidate]) => candidate.family === family && candidate.basis === basis,
     );
     const published = onBasis.find(([, candidate]: readonly [string, MeasuredMetricConfigChange]) =>
-      OTHER_DIMENSIONS.every((key) => candidate[key] === (change[key] ?? unchanged[key])),
+      OTHER_DIMENSIONS.every((key) => candidate[key] === wanted[key]),
     );
     if (published) return published[0];
     if (change.basis !== undefined) return onBasis[0]?.[0] ?? MEASURED_METRIC_DEFAULTS[family];
@@ -184,6 +220,7 @@ export function changeMeasuredMetricConfig(
     scope = 'all';
   }
   const unit = denominator === 'query' ? (change.unit ?? config.unit) : 'joules';
+  const statistic = energyStatistic(denominator, change.statistic ?? config.statistic);
   return (
     MEASURED_METRIC_CONFIGS.find(
       ([, candidate]) =>
@@ -191,7 +228,38 @@ export function changeMeasuredMetricConfig(
         candidate.basis === 'gpu-measured' &&
         candidate.scope === scope &&
         candidate.denominator === denominator &&
-        candidate.unit === unit,
+        candidate.unit === unit &&
+        (candidate.statistic ?? 'average') === statistic,
     )?.[0] ?? MEASURED_METRIC_DEFAULTS.energy
   );
+}
+
+/** Only per-query energy has a median and P90; every other energy metric is a mean. */
+function energyStatistic(
+  denominator: MeasuredEnergyDenominator | undefined,
+  requested: MeasuredMetricConfigChange['statistic'],
+): QueryStatistic {
+  return denominator === 'query' && (requested === 'median' || requested === 'p90')
+    ? requested
+    : 'average';
+}
+
+function definedFields(change: MeasuredMetricConfigChange): MeasuredMetricConfigChange {
+  return Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined));
+}
+
+/** The per-query statistic a metric shows: the request median or P90, or the mean. */
+export function queryStatisticOf(metric: string): QueryStatistic {
+  const config = getMeasuredMetricConfig(metric);
+  return config?.family === 'energy' ? (config.statistic ?? 'average') : 'average';
+}
+
+/** For a median or P90 per-query metric, the points that show the mean but have no request split. */
+export function queryEnergyOmittedCount(points: readonly InferenceData[], metric: string): number {
+  if (queryStatisticOf(metric) === 'average') return 0;
+  const field = metric.slice(2) as keyof InferenceData;
+  const mean = changeMeasuredMetricConfig(metric, { statistic: 'average' }).slice(
+    2,
+  ) as keyof InferenceData;
+  return points.filter((point) => point[mean] !== undefined && point[field] === undefined).length;
 }

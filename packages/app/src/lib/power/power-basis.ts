@@ -1,4 +1,5 @@
 import type { AggDataEntry, InferenceData, PowerBasisFieldKey } from '@/components/inference/types';
+import { joulesPerQuery, QUERY_STATISTICS, type QueryStatistic } from '@/lib/power/query-energy';
 import {
   disaggDeploymentChips,
   exactPerTotalChipRates,
@@ -13,7 +14,14 @@ export const POWER_BASES = [
   'utility-modeled',
 ] as const;
 export type PowerBasis = (typeof POWER_BASES)[number];
-export const POWER_QUANTITIES = ['watts', 'joulesPerOutputToken', 'joulesPerTotalToken'] as const;
+export const POWER_QUANTITIES = [
+  'watts',
+  'joulesPerOutputToken',
+  'joulesPerTotalToken',
+  'whPerQuery',
+  'medianWhPerQuery',
+  'p90WhPerQuery',
+] as const;
 export type PowerQuantity = (typeof POWER_QUANTITIES)[number];
 
 export const POWER_BASIS_LABELS: Record<PowerBasis, { en: string; zh: string }> = {
@@ -93,6 +101,9 @@ export type PowerBasisField =
   | 'measuredAvgPower'
   | 'measuredJPerOutputToken'
   | 'measuredJPerTotalToken'
+  | 'measuredWhPerSuccessfulQuery'
+  | 'measuredMedianWhPerSuccessfulQuery'
+  | 'measuredP90WhPerSuccessfulQuery'
   | PowerBasisFieldKey;
 
 export const POWER_BASIS_FIELDS: Record<
@@ -103,6 +114,9 @@ export const POWER_BASIS_FIELDS: Record<
     watts: 'measuredAvgPower',
     joulesPerOutputToken: 'measuredJPerOutputToken',
     joulesPerTotalToken: 'measuredJPerTotalToken',
+    whPerQuery: 'measuredWhPerSuccessfulQuery',
+    medianWhPerQuery: 'measuredMedianWhPerSuccessfulQuery',
+    p90WhPerQuery: 'measuredP90WhPerSuccessfulQuery',
   },
   'gpu-provisioned': {
     joulesPerOutputToken: 'gpuProvisionedJPerOutputToken',
@@ -116,11 +130,17 @@ export const POWER_BASIS_FIELDS: Record<
     watts: 'itModeledWatts',
     joulesPerOutputToken: 'itModeledJPerOutputToken',
     joulesPerTotalToken: 'itModeledJPerTotalToken',
+    whPerQuery: 'itModeledWhPerSuccessfulQuery',
+    medianWhPerQuery: 'itModeledMedianWhPerSuccessfulQuery',
+    p90WhPerQuery: 'itModeledP90WhPerSuccessfulQuery',
   },
   'utility-modeled': {
     watts: 'utilityModeledWatts',
     joulesPerOutputToken: 'utilityModeledJPerOutputToken',
     joulesPerTotalToken: 'utilityModeledJPerTotalToken',
+    whPerQuery: 'utilityModeledWhPerSuccessfulQuery',
+    medianWhPerQuery: 'utilityModeledMedianWhPerSuccessfulQuery',
+    p90WhPerQuery: 'utilityModeledP90WhPerSuccessfulQuery',
   },
 };
 
@@ -138,9 +158,15 @@ export const POWER_BASIS_FIELD_KEYS: Readonly<Record<PowerBasisFieldKey, true>> 
   itModeledWatts: true,
   itModeledJPerOutputToken: true,
   itModeledJPerTotalToken: true,
+  itModeledWhPerSuccessfulQuery: true,
+  itModeledMedianWhPerSuccessfulQuery: true,
+  itModeledP90WhPerSuccessfulQuery: true,
   utilityModeledWatts: true,
   utilityModeledJPerOutputToken: true,
   utilityModeledJPerTotalToken: true,
+  utilityModeledWhPerSuccessfulQuery: true,
+  utilityModeledMedianWhPerSuccessfulQuery: true,
+  utilityModeledP90WhPerSuccessfulQuery: true,
 };
 
 type PowerBasisEntry = Pick<
@@ -159,6 +185,8 @@ type PowerBasisEntry = Pick<
   | 'avg_power_w'
   | 'joules_per_output_token'
   | 'joules_per_total_token'
+  | 'joules_per_successful_query'
+  | 'query_energy'
   | 'modeledSystemPower'
 >;
 
@@ -295,6 +323,7 @@ export function writePowerBasisChartFields(
         fields.itModeledJPerTotalToken = { y, roof: false };
     }
   }
+  writeModeledQueryFields(fields, entry, measuredWatts, modeledIt, modeled, request);
   if (modeled !== null) {
     if (all || request.utilityModeledWatts)
       fields.utilityModeledWatts = { y: modeled, roof: false };
@@ -307,6 +336,43 @@ export function writePowerBasisChartFields(
       const y = orNull((perTotalJ * modeled) / measuredWatts);
       if (y !== null && (all || request.utilityModeledJPerTotalToken))
         fields.utilityModeledJPerTotalToken = { y, roof: false };
+    }
+  }
+}
+
+const MODELED_QUERY_FIELDS = {
+  'it-modeled': {
+    average: 'itModeledWhPerSuccessfulQuery',
+    median: 'itModeledMedianWhPerSuccessfulQuery',
+    p90: 'itModeledP90WhPerSuccessfulQuery',
+  },
+  'utility-modeled': {
+    average: 'utilityModeledWhPerSuccessfulQuery',
+    median: 'utilityModeledMedianWhPerSuccessfulQuery',
+    p90: 'utilityModeledP90WhPerSuccessfulQuery',
+  },
+} as const satisfies Record<string, Record<QueryStatistic, PowerBasisFieldKey>>;
+
+/** Wh per query at IT and Facility: GPU joules per query scaled by the same power ratio as J per token. */
+function writeModeledQueryFields(
+  fields: PowerBasisChartFields,
+  entry: PowerBasisEntry,
+  measuredWatts: number,
+  modeledIt: number | null,
+  modeledFacility: number | null,
+  request: Readonly<Partial<Record<PowerBasisFieldKey, true>>> | undefined,
+): void {
+  for (const [basis, watts] of [
+    ['it-modeled', modeledIt],
+    ['utility-modeled', modeledFacility],
+  ] as const) {
+    if (watts === null) continue;
+    for (const statistic of QUERY_STATISTICS) {
+      const field = MODELED_QUERY_FIELDS[basis][statistic];
+      const joules = joulesPerQuery(entry, statistic);
+      if (!isPositive(joules) || !(request === undefined || request[field])) continue;
+      const y = orNull((joules * watts) / measuredWatts / 3600);
+      if (y !== null) fields[field] = { y, roof: false };
     }
   }
 }

@@ -11,6 +11,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
 import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import type { CachedShareSource } from '@/lib/power/active-token-energy';
+import { QUERY_WEIGHT_SOURCE_LABELS } from '@/lib/power/query-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit, chartTooltipShellStyle } from '@/lib/d3-chart/tooltip-shell';
 import { formatNumber, getDisplayLabel } from '@/lib/shared/utils';
@@ -473,6 +474,10 @@ const MEASURED_POWER_STRINGS = {
     totalToken: 'J/total token',
     inputToken: 'J/input token',
     query: 'J/query',
+    perQuery: 'Per query (Inference)',
+    median: 'median',
+    queries: (n: number) => `${n.toLocaleString('en-US')} queries`,
+    splitBy: 'split by',
     avgTemp: (v: string) => `${v} °C avg`,
     peakTemp: (v: string) => `${v} °C peak`,
     util: (v: string) => `${v}% util`,
@@ -489,6 +494,10 @@ const MEASURED_POWER_STRINGS = {
     totalToken: 'J/总 token',
     inputToken: 'J/输入 token',
     query: 'J/请求',
+    perQuery: '每次请求（推算）',
+    median: '中位数',
+    queries: (n: number) => `${n.toLocaleString('en-US')} 次请求`,
+    splitBy: '分摊依据',
     avgTemp: (v: string) => `平均 ${v} °C`,
     peakTemp: (v: string) => `峰值 ${v} °C`,
     util: (v: string) => `利用率 ${v}%`,
@@ -560,6 +569,14 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
       joulesFact(d.prefill_joules_per_input_token, t.inputToken, t.prefill),
       joulesFact(d.decode_joules_per_output_token, t.outputToken, t.decode),
     ]) +
+    (d.query_energy
+      ? factsLineHTML(t.perQuery, [
+          joulesFact(d.query_energy.medianJ, t.query, t.median),
+          joulesFact(d.query_energy.p90J, t.query, 'P90'),
+          t.queries(d.query_energy.requestCount),
+          `${t.splitBy} ${escapeHtml(QUERY_WEIGHT_SOURCE_LABELS[d.query_energy.weightSource][locale])}`,
+        ])
+      : '') +
     (activeNote
       ? factsLineHTML(active.perToken, [
           // The uncached token basis rescales J/total to uncached suffix + output at the theoretical rate.

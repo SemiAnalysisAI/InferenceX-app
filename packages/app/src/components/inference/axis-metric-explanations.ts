@@ -283,6 +283,67 @@ function measuredRoleJoulesPerToken(role: 'prefill' | 'decode'): MetricExplanati
   };
 }
 
+const QUERY_STATISTIC_TEXT = {
+  median: { en: 'median', zh: '中位数' },
+  p90: { en: 'P90', zh: 'P90' },
+} as const;
+
+/** GPU energy per query at one percentile of the request split (Inference from Measured energy). */
+function measuredQueryPercentile(
+  statistic: keyof typeof QUERY_STATISTIC_TEXT,
+  unit: 'J' | 'Wh',
+): MetricExplanation {
+  const stat = QUERY_STATISTIC_TEXT[statistic];
+  const toUnit = unit === 'Wh' ? ' ÷ 3,600' : '';
+  return {
+    description: {
+      en:
+        `The ${stat.en} request’s share of the measured GPU energy (Inference). The run’s window ` +
+        `energy is split across completed requests in proportion to each one’s active tokens ` +
+        `(uncached prompt + output, OpenAI’s eq. 1), so the split’s mean is J per successful ` +
+        `query. The hover card names how cached tokens were counted: per request (Measured) or from ` +
+        `the point’s cache share or no cache (Assumed, which reads the median high). Points ` +
+        `without a split are omitted.${MEASURED_TIER_NOTE_EN}`,
+      zh:
+        `${stat.zh}请求分摊到的 GPU 实测能耗（推算）。运行窗口内的能耗按每个已完成请求的活跃 token` +
+        `（未命中缓存的提示词 + 输出，即 OpenAI 公式 1）比例分摊，因此分摊结果的均值等于每次成功请求能耗。` +
+        `悬停卡片会注明缓存 token 的计法：逐请求统计（实测），或取该数据点的缓存占比、或不计缓存（假设，` +
+        `中位数会偏高）。没有分摊结果的数据点不显示。${MEASURED_TIER_NOTE_ZH}`,
+    },
+    formula: {
+      en: `${unit}/query = ${stat.en} of (window GPU J × request active tokens ÷ all active tokens)${toUnit}`,
+      zh: `${unit}/query = （窗口 GPU 能耗 × 该请求活跃 token ÷ 全部活跃 token）的${stat.zh}${toUnit}`,
+    },
+  };
+}
+
+/** Per-query energy carried to the IT or facility boundary by the J-per-token power ratio. */
+function modeledQuery(
+  boundary: 'it' | 'facility',
+  statistic: 'average' | keyof typeof QUERY_STATISTIC_TEXT,
+): MetricExplanation {
+  const stat =
+    statistic === 'average' ? { en: 'mean', zh: '均值' } : QUERY_STATISTIC_TEXT[statistic];
+  const it = boundary === 'it';
+  const watts = it ? 'modeled IT W per GPU' : 'modeled facility W per GPU';
+  return {
+    description: {
+      en:
+        `The ${stat.en} GPU energy per successful query scaled to the ${
+          it ? 'modeled IT boundary (no PUE)' : 'facility boundary (modeled IT × assumed PUE)'
+        } by the same power ratio as the per-token All in Measured metrics. Missing where the system ` +
+        'power model, validated measured power or, for the median and P90, the request split is unavailable.',
+      zh: `将每次成功请求的 GPU 能耗${stat.zh}缩放到${
+        it ? '整体实测 IT 功耗边界（不含 PUE）' : '数据中心边界（IT 估算 × 假设 PUE）'
+      }，缩放比例与按 token 计的整体实测能耗相同。系统功耗模型、通过验证的实测功耗，或（中位数与 P90）请求分摊结果缺失时不显示。`,
+    },
+    formula: {
+      en: `Wh/query = GPU J per query (${stat.en}) × ${watts} ÷ measured W per GPU ÷ 3,600`,
+      zh: `Wh/query = 每次请求 GPU 能耗（${stat.zh}）× 每 GPU ${it ? 'IT' : '数据中心'}功耗估算（W）÷ 每 GPU 实测功耗（W）÷ 3,600`,
+    },
+  };
+}
+
 export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
   tpPerGpu: throughputPerChip('total'),
   inputTputPerGpu: throughputPerChip('input'),
@@ -426,6 +487,10 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh: 'Wh/query = 每次成功请求实测能耗（J）÷ 3,600',
     },
   },
+  measuredMedianJPerSuccessfulQuery: measuredQueryPercentile('median', 'J'),
+  measuredP90JPerSuccessfulQuery: measuredQueryPercentile('p90', 'J'),
+  measuredMedianWhPerSuccessfulQuery: measuredQueryPercentile('median', 'Wh'),
+  measuredP90WhPerSuccessfulQuery: measuredQueryPercentile('p90', 'Wh'),
   measuredPowerPercentTdp: {
     description: {
       en:
@@ -568,6 +633,12 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh: 'J/tok = 实测每总 token 能耗 × 每 GPU IT 功耗估算（W）÷ 每 GPU 实测功耗（W）',
     },
   },
+  itModeledWhPerSuccessfulQuery: modeledQuery('it', 'average'),
+  itModeledMedianWhPerSuccessfulQuery: modeledQuery('it', 'median'),
+  itModeledP90WhPerSuccessfulQuery: modeledQuery('it', 'p90'),
+  utilityModeledWhPerSuccessfulQuery: modeledQuery('facility', 'average'),
+  utilityModeledMedianWhPerSuccessfulQuery: modeledQuery('facility', 'median'),
+  utilityModeledP90WhPerSuccessfulQuery: modeledQuery('facility', 'p90'),
   utilityModeledWatts: {
     description: {
       en:

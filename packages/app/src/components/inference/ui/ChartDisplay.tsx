@@ -1886,6 +1886,10 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
+                              queryEnergyOmitted={graphs.reduce(
+                                (sum, graph) => sum + (graph.queryEnergyOmitted ?? 0),
+                                0,
+                              )}
                               slots={slots}
                               breakdown={{
                                 view: powerXBreakdownView,

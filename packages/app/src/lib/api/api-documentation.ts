@@ -240,6 +240,11 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
   p90_total_gpu_power_w:
     'Time-weighted P90 of synchronized total GPU-board watts over the validated benchmark window with piecewise-linear interpolation. Accelerator boards only, not chassis or facility power.',
   joules_per_successful_query: 'Whole-deployment energy in joules divided by successful requests.',
+  active_token_joules_per_query_p50:
+    'Median GPU joules per request when the window energy is split across completed requests by active tokens (uncached prompt + output). The split’s mean is joules_per_successful_query. active_token_weight_source says whether the cached tokens were measured per request (per_request) or assumed (uniform_share, total_tokens).',
+  active_token_joules_per_query_p90:
+    'P90 GPU joules per request from the same split as active_token_joules_per_query_p50.',
+  active_token_request_count: 'Completed requests the per-request energy split covers.',
   joules_per_output_token:
     'Energy per generated output token in joules; cluster-wide on schema-version-2 rows, including disaggregated runs.',
   joules_per_total_token:
@@ -396,12 +401,24 @@ const benchmarkRowSchema = objectSchemaWithOptional(
         'Producer snake_case reason codes explaining a withheld measurement, present when metrics.power_valid == 0. Absent on legacy rows and validated rows.',
     },
     power_audit: powerAuditSchema,
+    active_token_weight_source: {
+      type: ['string', 'null'],
+      description:
+        'How metrics.active_token_joules_per_query_p50/p90 counted cached prompt tokens: per_request = each request’s reported cached tokens (Measured); uniform_share = the point’s engine cache share for every request (Assumed); total_tokens = no cached tokens (Assumed). Null without those metrics.',
+    },
     date: { type: 'string', format: 'date' },
     workflow_run_id: integerSchema,
     run_started_at: { type: ['string', 'null'], format: 'date-time' },
     run_url: nullableStringSchema,
   },
-  ['workers', 'power_invalid_reasons', 'power_audit', 'workflow_run_id', 'run_started_at'],
+  [
+    'workers',
+    'power_invalid_reasons',
+    'power_audit',
+    'active_token_weight_source',
+    'workflow_run_id',
+    'run_started_at',
+  ],
 );
 const benchmarkRowsSchema = arraySchema(benchmarkRowSchema);
 const paretoBoundarySchema = arraySchema(

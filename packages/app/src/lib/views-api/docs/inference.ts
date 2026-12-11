@@ -1,4 +1,4 @@
-import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+import { ACTIVE_TOKEN_WEIGHT_SOURCES, SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
 import {
@@ -398,7 +398,13 @@ const pointSchema = objectSchema(
       type: 'object',
       additionalProperties: numberSchema,
       description:
-        'The selected metric plus tpPerGpu, outputTputPerGpu and inputTputPerGpu. With metric=measuredJPerActiveToken (AgentX only) it also holds measuredJPerTotalToken and the cached prompt share removed from the denominator, as cachedShareMeasured (an aggregated row’s nonzero engine hit rate whose prompt counter is within 1% of requests × mean input tokens and which is at most the theoretical rate) or cachedShareAssumed (the trace’s theoretical hit rate, always used for disaggregated rows).',
+        'The selected metric plus tpPerGpu, outputTputPerGpu and inputTputPerGpu. With metric=measuredJPerActiveToken (AgentX only) it also holds measuredJPerTotalToken and the cached prompt share removed from the denominator, as cachedShareMeasured (an aggregated row’s nonzero engine hit rate whose prompt counter is within 1% of requests × mean input tokens and which is at most the theoretical rate) or cachedShareAssumed (the trace’s theoretical hit rate, always used for disaggregated rows). With a per-query metric it also holds queryRequestCount, the successful requests behind the median and P90, when the point carries them.',
+    },
+    queryWeightSource: {
+      type: 'string',
+      enum: [...ACTIVE_TOKEN_WEIGHT_SOURCES],
+      description:
+        'Per-query metrics only, when the point carries a request split: how each request’s active tokens counted cached prompt tokens when its share of the window GPU energy was set. per_request uses each request’s own cached tokens (Measured); uniform_share applies the point’s cached share to every request and total_tokens ignores the cache (both Assumed).',
     },
   },
   ['x', 'y', 'concurrency', 'topologyKey', 'tp', 'date', 'frontier', 'bestPerSku', 'metrics'],
@@ -640,6 +646,11 @@ const responseSchema = objectSchema(
       ...arraySchema(tableRowSchema),
       description:
         'All in Measured only: GPU-valid observations in the selected scope, including unavailable estimates. Honors hardware/best selection; under best=true, SKUs with no rankable estimate keep their rows. Not clipped by optimal or chart axes. Also returned per comparison and overlay. count remains the numeric series point count.',
+    },
+    queryEnergyOmitted: {
+      ...integerSchema,
+      description:
+        'Median or P90 per query only: points in the selected scope that have the mean energy per query but no per-request split, so they are left out of the series rather than drawn at the mean. Absent when 0.',
     },
     count: integerSchema,
     serviceSources: arraySchema(sourceSchema),

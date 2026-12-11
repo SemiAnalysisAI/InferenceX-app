@@ -37,7 +37,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/shared/utils';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import {
-  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
+  isPerPointOnlyMetric,
   METRIC_CONTROL_GROUPS,
   METRIC_REGISTRY,
   costMetricFamily,
@@ -309,9 +309,9 @@ export default function ChartControls({
     return visibleGroups
       .map((group) => {
         const options = group.metrics.flatMap((m) => {
-          // A trend value blends points whose cached share is Measured or Assumed, so J per
-          // active token is offered only per point on PowerX.
-          if (!METRIC_TITLE_MAP.has(m) || m === ACTIVE_TOKEN_ENERGY_CONFIG_KEY) return [];
+          // A trend value blends points whose basis is Measured or Assumed, so J per active
+          // token and the per-query percentiles are offered only per point on PowerX.
+          if (!METRIC_TITLE_MAP.has(m) || isPerPointOnlyMetric(m)) return [];
           const key = m.replace(/^y_/u, '') as MetricKey;
           const family = costMetricFamily(key);
           if (family) {

@@ -379,6 +379,10 @@ const MEASURED_POWER_FIELD_KEYS = {
   measuredDecodeJPerOutputToken: true,
   measuredJPerSuccessfulQuery: true,
   measuredWhPerSuccessfulQuery: true,
+  measuredMedianJPerSuccessfulQuery: true,
+  measuredP90JPerSuccessfulQuery: true,
+  measuredMedianWhPerSuccessfulQuery: true,
+  measuredP90WhPerSuccessfulQuery: true,
   measuredPowerPercentTdp: true,
   measuredPowerTimeline: true,
   reconstructedPrefillJPerOutputToken: true,
@@ -443,6 +447,17 @@ function writeMeasuredPowerChartFields(
       fields.measuredJPerSuccessfulQuery = chartMetric(entry.joules_per_successful_query);
     if (all || request.measuredWhPerSuccessfulQuery)
       fields.measuredWhPerSuccessfulQuery = chartMetric(entry.joules_per_successful_query / 3600);
+  }
+  if (entry.query_energy) {
+    const { medianJ, p90J } = entry.query_energy;
+    if (all || request.measuredMedianJPerSuccessfulQuery)
+      fields.measuredMedianJPerSuccessfulQuery = chartMetric(medianJ);
+    if (all || request.measuredP90JPerSuccessfulQuery)
+      fields.measuredP90JPerSuccessfulQuery = chartMetric(p90J);
+    if (all || request.measuredMedianWhPerSuccessfulQuery)
+      fields.measuredMedianWhPerSuccessfulQuery = chartMetric(medianJ / 3600);
+    if (all || request.measuredP90WhPerSuccessfulQuery)
+      fields.measuredP90WhPerSuccessfulQuery = chartMetric(p90J / 3600);
   }
   if (
     typeof entry.avg_power_w === 'number' &&

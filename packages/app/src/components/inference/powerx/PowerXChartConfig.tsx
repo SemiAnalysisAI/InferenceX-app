@@ -7,6 +7,7 @@ import { useInferenceAnalyticsContext } from '@/components/inference/InferenceCo
 import {
   changeMeasuredMetricConfig,
   getMeasuredMetricConfig,
+  queryStatisticOf,
 } from '@/components/inference/measured-metric-config';
 import type { PowerBreakdownView } from '@/components/inference/ui/PowerBreakdownPanel';
 import {
@@ -27,6 +28,7 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
+import { QUERY_STATISTICS, type QueryStatistic } from '@/lib/power/query-energy';
 import { cn } from '@/lib/shared/utils';
 
 import {
@@ -57,6 +59,7 @@ import {
   powerXViewFor,
   selectPowerXCount,
   selectPowerXPer,
+  selectPowerXQueryStatistic,
   selectPowerXRated,
   selectPowerXShowAs,
   selectPowerXView,
@@ -104,7 +107,7 @@ const STRINGS = {
       system: 'IT × PUE: GPU measured, rest of server and the facility overhead modeled',
       both: 'GPU (solid), IT (dashed) and Facility (dash-dot) per GPU on one chart',
     } satisfies Record<PowerXCount, string>,
-    systemTokensOnly: 'IT and Facility are available for All tokens and Output only',
+    systemTokensOnly: 'IT and Facility are available for All tokens, Output and Query only',
     energyPer: POWERX_VOCAB.en.energyPer,
     energyPerHelp:
       'What one unit of energy is charged to: every token including the prompt (the default), an output token, an input token, an active token (AgentX only: the uncached prompt plus output), or one successful query in watt-hours.',
@@ -123,6 +126,14 @@ const STRINGS = {
     statisticHelp:
       'The average draw over the serving window, or its time-weighted P75 or P90 across the fleet.',
     statistics: { average: 'Avg', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
+    queryStatisticHelp:
+      'Mean is window energy ÷ completed queries. Median and P90 split the window’s measured GPU energy across queries by active tokens (uncached prompt + output), so they are Inference; the hover card says whether cached tokens were counted per query (Measured) or assumed. Points without a split are left out.',
+    queryStatistics: { average: 'Mean', median: 'Median', p90: 'P90' } satisfies Record<
+      QueryStatistic,
+      string
+    >,
+    queryOmitted: (count: number) =>
+      `${count} point${count === 1 ? '' : 's'} without a per-query split ${count === 1 ? 'is' : 'are'} left out; Mean shows ${count === 1 ? 'it' : 'them'}.`,
     provisioned: POWERX_VOCAB.en.provisioned,
     provisionedHelp:
       'Draws two lines per GPU: measured GPU power (solid) and the all-in provisioned bound (dashed), nothing else.',
@@ -196,7 +207,7 @@ const STRINGS = {
       system: 'IT × PUE：GPU 为实测，服务器其他组件与数据中心开销为模型估算',
       both: '在同一图中按 GPU 对比 GPU（实线）、IT（虚线）与数据中心（点划线）',
     } satisfies Record<PowerXCount, string>,
-    systemTokensOnly: 'IT 与数据中心能耗仅支持“全部 Token”和“输出”',
+    systemTokensOnly: 'IT 与数据中心能耗仅支持“全部 Token”“输出”和“每次查询”',
     energyPer: POWERX_VOCAB.zh.energyPer,
     energyPerHelp:
       '能耗的计量单位：含提示词的全部 Token（默认）、每输出 Token、每输入 Token、每未缓存 Token（仅 AgentX：未命中缓存的提示词加输出），或每次成功查询（以 Wh 计）。',
@@ -212,6 +223,14 @@ const STRINGS = {
     statistic: '统计量',
     statisticHelp: '服务窗口内的平均功耗，或整个集群按时间加权的 P75 / P90。',
     statistics: { average: '平均', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
+    queryStatisticHelp:
+      '均值为窗口能耗 ÷ 完成的查询数。中位数与 P90 按活跃 token（未命中缓存的提示词 + 输出）把窗口内的 GPU 实测能耗分摊到每次查询，属于推算；悬停卡片会注明缓存 token 是逐查询统计（实测）还是假设。没有分摊结果的数据点不显示。',
+    queryStatistics: { average: '均值', median: '中位数', p90: 'P90' } satisfies Record<
+      QueryStatistic,
+      string
+    >,
+    queryOmitted: (count: number) =>
+      `${count} 个数据点没有逐查询分摊结果，未显示；选择均值可查看。`,
     provisioned: POWERX_VOCAB.zh.provisioned,
     provisionedHelp: '每块 GPU 仅绘制两条线：GPU 实测功耗（实线）与整体预配上限（虚线）。',
     provisionedOff: '关闭',
@@ -552,6 +571,8 @@ interface PowerXChartConfigProps {
   onRoleChange: (role: PowerXRole) => void;
   /** True on the AgentX scenario, the only one whose points have active tokens. */
   agentic?: boolean;
+  /** Points a median or P90 per-query chart leaves out for lack of a request split. */
+  queryEnergyOmitted?: number;
   slots?: PowerXChartConfigSlots;
   /** Breakdown's own cells: the drill-down style and the PUEs its facility switch names. */
   breakdown?: {
@@ -575,6 +596,7 @@ export function PowerXChartConfig({
   roleSplit,
   onRoleChange,
   agentic = false,
+  queryEnergyOmitted = 0,
   slots,
   breakdown,
 }: PowerXChartConfigProps) {
@@ -710,6 +732,39 @@ export function PowerXChartConfig({
           />
         </Field>,
       );
+      if (energyPer === 'query') {
+        const queryStatistic = queryStatisticOf(effective.metric);
+        cells.push(
+          <Field key="query-statistic" label={t.statistic} tooltip={t.queryStatisticHelp}>
+            <SegmentedToggle<QueryStatistic>
+              {...toggle}
+              value={queryStatistic}
+              ariaLabel={t.statistic}
+              testId="powerx-query-statistic"
+              onValueChange={(next) => {
+                if (next === queryStatistic) return;
+                const nextSelection = selectPowerXQueryStatistic(next, selection);
+                track('inference_powerx_measured_metric_selected', {
+                  ...analyticsContext,
+                  metric: nextSelection.metric,
+                  previous_metric: selection.metric,
+                });
+                onSelectionChange(nextSelection);
+              }}
+              options={QUERY_STATISTICS.map((value) => ({
+                value,
+                label: t.queryStatistics[value],
+                testId: `powerx-query-statistic-${value}`,
+              }))}
+            />
+            {queryEnergyOmitted > 0 && (
+              <p className="text-muted-foreground text-xs" data-testid="powerx-query-omitted">
+                {t.queryOmitted(queryEnergyOmitted)}
+              </p>
+            )}
+          </Field>,
+        );
+      }
       const ratedPinned = pinned.includes('rated');
       if (ratedPinned || powerXRatedAvailable(selection.metric)) {
         const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);

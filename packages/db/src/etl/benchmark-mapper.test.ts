@@ -77,6 +77,10 @@ function dirtyPowerPayload(): Record<string, any> {
     p90_power_w: 710,
     p90_total_gpu_power_w: 5680,
     joules_per_successful_query: 1542.75,
+    active_token_joules_per_query_p50: 980.5,
+    active_token_joules_per_query_p90: 3120.25,
+    active_token_request_count: 40,
+    active_token_weight_source: 'per_request',
     joules_per_output_token: 8.4,
     joules_per_total_token: 0.8,
     prefill_avg_power_w: 612.3,
@@ -98,8 +102,20 @@ function dirtyPowerPayload(): Record<string, any> {
     avg_total_cpu_sysio_power_w: 64.6,
     total_cpu_sysio_energy_j: 38760,
     workers: [
-      { role: 'prefill', worker_idx: 0, hosts: ['pn0'], num_gpus: 4, avg_power_w: 612.3 },
-      { role: 'decode', worker_idx: 0, hosts: ['dn0'], num_gpus: 8, avg_power_w: 701.5 },
+      {
+        role: 'prefill',
+        worker_idx: 0,
+        hosts: ['pn0'],
+        num_gpus: 4,
+        avg_power_w: 612.3,
+      },
+      {
+        role: 'decode',
+        worker_idx: 0,
+        hosts: ['dn0'],
+        num_gpus: 8,
+        avg_power_w: 701.5,
+      },
     ],
   };
 }
@@ -403,7 +419,12 @@ describe('mapBenchmarkRow', () => {
         const tracker = createSkipTracker();
         const dirty = dirtyPowerPayload();
         const result = mapBenchmarkRow(
-          makeV2Row({ power_valid, power_metric_schema_version: 2, cpu_power_valid, ...dirty }),
+          makeV2Row({
+            power_valid,
+            power_metric_schema_version: 2,
+            cpu_power_valid,
+            ...dirty,
+          }),
           tracker,
         );
 
@@ -451,7 +472,12 @@ describe('mapBenchmarkRow', () => {
       const tracker = createSkipTracker();
       const dirty = dirtyPowerPayload();
       const result = mapBenchmarkRow(
-        makeV2Row({ power_valid: 1, power_metric_schema_version: 2, cpu_power_valid: 1, ...dirty }),
+        makeV2Row({
+          power_valid: 1,
+          power_metric_schema_version: 2,
+          cpu_power_valid: 1,
+          ...dirty,
+        }),
         tracker,
       );
 
@@ -494,7 +520,11 @@ describe('mapBenchmarkRow', () => {
     it('converges a dirty pv=0 artifact to exactly what a clean producer would ship', () => {
       const tracker = createSkipTracker();
       const dirtyResult = mapBenchmarkRow(
-        makeV2Row({ power_valid: 0, power_metric_schema_version: 2, ...dirtyPowerPayload() }),
+        makeV2Row({
+          power_valid: 0,
+          power_metric_schema_version: 2,
+          ...dirtyPowerPayload(),
+        }),
         tracker,
       );
       const cleanResult = mapBenchmarkRow(
@@ -555,13 +585,37 @@ describe('mapBenchmarkRow', () => {
         exporter_image_sha256: null,
       });
     });
+
+    it.each([
+      ['a valid verdict', { power_valid: 1 }, 'per_request'],
+      ['an invalid verdict, which strips the percentiles', { power_valid: 0 }, undefined],
+      ['an unknown source', { power_valid: 1, active_token_weight_source: 'mean' }, undefined],
+    ])(
+      'keeps the per-query weight source outside metrics only beside both percentiles: %s',
+      (_case, patch, expected) => {
+        const result = mapBenchmarkRow(
+          makeV2Row({
+            power_metric_schema_version: 2,
+            ...dirtyPowerPayload(),
+            ...patch,
+          }),
+          createSkipTracker(),
+        );
+
+        expect(result!.activeTokenWeightSource).toBe(expected);
+        expect(result!.metrics).not.toHaveProperty('active_token_weight_source');
+      },
+    );
   });
 
   describe('skip tracking', () => {
     it('skips and counts unmapped model', () => {
       const tracker = createSkipTracker();
       const result = mapBenchmarkRow(
-        makeV1Row({ infmax_model_prefix: 'nonexistent_model_xyz', model: undefined }),
+        makeV1Row({
+          infmax_model_prefix: 'nonexistent_model_xyz',
+          model: undefined,
+        }),
         tracker,
       );
 
@@ -1030,7 +1084,10 @@ function supplementalMetrics(overrides: Record<string, any> = {}): Record<string
 
 describe('scrubWithheldPowerMetrics (direct)', () => {
   it('strips every measured key on power_valid=0 and reports withheld', () => {
-    const metrics = supplementalMetrics({ power_valid: 0, power_metric_schema_version: 2 });
+    const metrics = supplementalMetrics({
+      power_valid: 0,
+      power_metric_schema_version: 2,
+    });
 
     expect(scrubWithheldPowerMetrics(metrics)).toBe(true);
     for (const key of MEASURED_POWER_METRIC_KEYS) {
@@ -1071,13 +1128,19 @@ describe('scrubWithheldPowerMetrics (direct)', () => {
   });
 
   it('normalizes cpu_power_valid as a verdict, independent of power_valid', () => {
-    const metrics = supplementalMetrics({ power_valid: 1, cpu_power_valid: '1' });
+    const metrics = supplementalMetrics({
+      power_valid: 1,
+      cpu_power_valid: '1',
+    });
     normalizePowerContractMetrics(metrics, metrics);
     expect(metrics.cpu_power_valid).toBe(1);
     expect(scrubWithheldPowerMetrics(metrics)).toBe(false);
     expect(metrics.avg_total_cpu_power_w).toBe(1002);
 
-    const malformed = supplementalMetrics({ power_valid: 1, cpu_power_valid: 2 });
+    const malformed = supplementalMetrics({
+      power_valid: 1,
+      cpu_power_valid: 2,
+    });
     normalizePowerContractMetrics(malformed, malformed);
     expect(malformed.cpu_power_valid).toBe(0);
     expect(malformed.avg_total_cpu_power_w).toBe(1002);
@@ -1310,14 +1373,22 @@ describe('extractPowerAudit', () => {
         producer_sha: '  abc123  ',
         exporter_image_sha256: null,
       }),
-    ).toEqual({ sample_count: 1, producer_sha: 'abc123', exporter_image_sha256: null });
+    ).toEqual({
+      sample_count: 1,
+      producer_sha: 'abc123',
+      exporter_image_sha256: null,
+    });
     expect(
       extractPowerAudit({
         sample_count: 1,
         producer_sha: 42,
         exporter_image_sha256: 'x'.repeat(129),
       }),
-    ).toEqual({ sample_count: 1, producer_sha: null, exporter_image_sha256: null });
+    ).toEqual({
+      sample_count: 1,
+      producer_sha: null,
+      exporter_image_sha256: null,
+    });
   });
 
   it('nulls the explicit-null numeric fields a producer emits without a benchmark window', () => {
@@ -1350,7 +1421,10 @@ describe('extractPowerAudit', () => {
       sample_row_count: 2400,
       reason_codes: [],
     };
-    expect(extractPowerAudit({ ...fullAudit, cpu })).toEqual({ ...fullAudit, cpu });
+    expect(extractPowerAudit({ ...fullAudit, cpu })).toEqual({
+      ...fullAudit,
+      cpu,
+    });
     expect(
       extractPowerAudit({
         sample_count: 1,
@@ -1367,7 +1441,10 @@ describe('extractPowerAudit', () => {
       sample_count: 1,
       producer_sha: null,
       exporter_image_sha256: null,
-      cpu: { sample_row_count: 12, reason_codes: ['cpu_socket_count_mismatch'] },
+      cpu: {
+        sample_row_count: 12,
+        reason_codes: ['cpu_socket_count_mismatch'],
+      },
     });
     expect(extractPowerAudit({ sample_count: 1, cpu: {} })).toEqual({
       sample_count: 1,
@@ -1422,7 +1499,11 @@ describe('mapBenchmarkRow — power audit provenance', () => {
   ])('lands the contract fields on BenchmarkParams for %s rows', (_name, makeRow) => {
     const tracker = createSkipTracker();
     const result = mapBenchmarkRow(
-      makeRow({ power_valid: 0, power_invalid_reasons: reasons, power_audit: audit }),
+      makeRow({
+        power_valid: 0,
+        power_invalid_reasons: reasons,
+        power_audit: audit,
+      }),
       tracker,
     );
     expect(result!.powerInvalidReasons).toEqual(reasons);
@@ -1624,7 +1705,11 @@ function makeV3AgenticRow(overrides: Record<string, any> = {}): Record<string, a
         prefix_cache_queries: 261750519,
         frontend_cache_hit_rate: null,
       },
-      kv_cache: { gpu_usage_pct: 0.82134, cpu_usage_pct: null, cpu_used_tokens: null },
+      kv_cache: {
+        gpu_usage_pct: 0.82134,
+        cpu_usage_pct: null,
+        cpu_used_tokens: null,
+      },
       tokens: {
         prompt_total: 261750519,
         generation_total: 1422696,
@@ -1635,7 +1720,12 @@ function makeV3AgenticRow(overrides: Record<string, any> = {}): Record<string, a
           computed: 56173559,
         },
       },
-      sources: [{ id: 'combined|http://localhost:8888/metrics|engine=0', role: 'combined' }],
+      sources: [
+        {
+          id: 'combined|http://localhost:8888/metrics|engine=0',
+          role: 'combined',
+        },
+      ],
     },
     ...overrides,
   };
@@ -1840,7 +1930,12 @@ describe('mapBenchmarkRow — v3 agentic nested agg schema', () => {
   it('flattens the run-reported E2E normalized interactivity percentiles', () => {
     const tracker = createSkipTracker();
     const row = makeV3AgenticRow();
-    row.request_metrics.latency.e2e_norm_intvty = { mean: 21.9, p50: 29.8, p75: 22.6, p90: 16.2 };
+    row.request_metrics.latency.e2e_norm_intvty = {
+      mean: 21.9,
+      p50: 29.8,
+      p75: 22.6,
+      p90: 16.2,
+    };
 
     const metrics = mapBenchmarkRow(row, tracker)!.metrics;
 
@@ -1859,7 +1954,11 @@ describe('mapBenchmarkRow — v3 agentic nested agg schema', () => {
   it("maps kv_offloading 'dram' + backend to offload on with the backend preserved", () => {
     const tracker = createSkipTracker();
     const result = mapBenchmarkRow(
-      makeV3AgenticRow({ kv_offloading: 'dram', kv_offload_backend: 'mooncake', conc: 32 }),
+      makeV3AgenticRow({
+        kv_offloading: 'dram',
+        kv_offload_backend: 'mooncake',
+        conc: 32,
+      }),
       tracker,
     );
     expect(result!.offloadMode).toBe('on');
@@ -1984,7 +2083,10 @@ describe('CPU-side power ingestion', () => {
       sample_count: 1,
       producer_sha: null,
       exporter_image_sha256: null,
-      cpu: { sample_row_count: 12, reason_codes: ['cpu_socket_count_mismatch'] },
+      cpu: {
+        sample_row_count: 12,
+        reason_codes: ['cpu_socket_count_mismatch'],
+      },
     });
     expect(extractPowerAudit({ sample_count: 1, cpu: 'acpi' })).not.toHaveProperty('cpu');
   });

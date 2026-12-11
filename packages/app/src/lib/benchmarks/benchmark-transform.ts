@@ -30,6 +30,7 @@ import { Percentile } from '@/lib/catalog/data-mappings';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { activeTokenEnergy } from '@/lib/power/active-token-energy';
+import { queryEnergy } from '@/lib/power/query-energy';
 import { resolvePowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerModeler } from '@/lib/power/system-power-modeler';
 import type { BenchmarkRow } from '@/lib/api/api';
@@ -470,6 +471,12 @@ export function rowToAggDataEntry(
     mean_input_tokens: m.mean_input_tokens,
   });
   if (activeEnergy) entry.active_token_energy = activeEnergy;
+  // The split's mean is joules_per_successful_query, so it needs the same validity.
+  const perQuery =
+    joulesPerSuccessfulQuery === undefined
+      ? undefined
+      : queryEnergy(m, row.active_token_weight_source);
+  if (perQuery) entry.query_energy = perQuery;
   return entry;
 }
 
