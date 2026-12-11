@@ -122,37 +122,110 @@ export function pillWidthBudget(plotWidth: number): number {
   return plotWidth < NARROW_PLOT_WIDTH ? plotWidth * NARROW_PILL_SHARE : Infinity;
 }
 
-export function fitPillSegments<TSegment extends { text: string; weight: string }>(
+const MAX_PILL_LINES = 3;
+
+type FittedSegment<TSegment> = TSegment & { lineBreak?: true };
+
+/**
+ * Fits a pill's segments into `maxWidth` on up to three lines. The first segment always stays. A
+ * segment that overflows moves whole to the next line, or breaks between words when it is wider
+ * than a line, so a framework such as "(Dynamo SGLang)" keeps every word. Only what still does
+ * not fit on the last line is shortened. Pieces after a break carry `lineBreak`; the second and
+ * later pieces of one segment get an `ll-cont<n>` class so each piece keeps a distinct class.
+ */
+export function fitPillSegments<
+  TSegment extends { className: string; text: string; weight: string },
+>(
   segments: readonly TSegment[],
   maxWidth: number,
   measure: (text: string, weight: string) => number,
-): TSegment[] {
+): FittedSegment<TSegment>[] {
   if (segments.length === 0 || !Number.isFinite(maxWidth)) return [...segments];
-  const fitted = [segments[0]];
-  let used = measure(segments[0].text, segments[0].weight);
+  const fitted: FittedSegment<TSegment>[] = [segments[0]];
+  const state = {
+    used: measure(segments[0].text, segments[0].weight),
+    line: 1,
+    atLineStart: false,
+  };
+  const newLine = () => {
+    state.line += 1;
+    state.used = 0;
+    state.atLineStart = true;
+  };
   for (const segment of segments.slice(1)) {
-    const width = measure(segment.text, segment.weight);
-    if (used + width <= maxWidth) {
-      fitted.push(segment);
-      used += width;
-      continue;
-    }
-    const wrapped = /^(?<lead>\s*\()(?<body>.*)\)$/u.exec(segment.text)?.groups;
-    const lead = wrapped?.lead ?? '';
-    const body = wrapped?.body ?? segment.text;
-    const close = wrapped ? ')' : '';
-    for (let length = body.length - 1; length > 0; length--) {
-      const prefix = body.slice(0, length).trimEnd();
-      if (!prefix.trim()) break;
-      const text = `${lead}${prefix}…${close}`;
-      if (used + measure(text, segment.weight) <= maxWidth) {
-        fitted.push({ ...segment, text });
-        break;
+    let rest = segment.text;
+    let piece = 0;
+    while (rest) {
+      const text = state.atLineStart ? rest.trimStart() : rest;
+      const room = maxWidth - state.used;
+      const canWrap = state.line < MAX_PILL_LINES;
+      let placed = '';
+      if (measure(text, segment.weight) <= room) placed = text;
+      else if (canWrap && state.used > 0 && measure(text.trimStart(), segment.weight) <= maxWidth) {
+        newLine();
+        continue;
+      } else if (canWrap) placed = wordPrefix(text, room, segment.weight, measure);
+      if (!placed && canWrap && state.used > 0) {
+        newLine();
+        continue;
       }
+      const last = !placed;
+      if (last) placed = shortenText(text, room, segment.weight, measure);
+      if (placed) {
+        fitted.push({
+          ...segment,
+          text: placed,
+          ...(state.atLineStart ? { lineBreak: true as const } : {}),
+          ...(piece > 0 ? { className: `${segment.className} ll-cont${piece}` } : {}),
+        });
+        piece += 1;
+        state.atLineStart = false;
+        state.used += measure(placed, segment.weight);
+      }
+      if (last) return fitted;
+      rest = text.slice(placed.length);
+      if (rest) newLine();
     }
-    break;
   }
   return fitted;
+}
+
+const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
+
+/** The longest run of whole words from the start of `text` that fits in `room`. */
+function wordPrefix(
+  text: string,
+  room: number,
+  weight: string,
+  measure: (text: string, weight: string) => number,
+): string {
+  const ends = [...text.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  for (const end of ends) {
+    const head = text.slice(0, end);
+    if (hasWord(head) && measure(head, weight) <= room) return head;
+  }
+  return '';
+}
+
+/** Ellipsizes `text` into `room`, at a word when one fits, keeping a wrapping bracket. */
+function shortenText(
+  text: string,
+  room: number,
+  weight: string,
+  measure: (text: string, weight: string) => number,
+): string {
+  const lead = /^\s*\(/u.exec(text)?.[0] ?? '';
+  const close = text.endsWith(')') ? ')' : '';
+  const body = text.slice(lead.length, text.length - close.length);
+  const wordEnds = [...body.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  const charEnds = Array.from({ length: body.length - 1 }, (_, index) => body.length - 1 - index);
+  for (const length of [...wordEnds, ...charEnds]) {
+    const prefix = body.slice(0, length).trimEnd();
+    if (!hasWord(prefix)) continue;
+    const shortened = `${lead}${prefix}…${close}`;
+    if (measure(shortened, weight) <= room) return shortened;
+  }
+  return '';
 }
 
 function segmentHitsRect(a: CartesianPoint, b: CartesianPoint, rect: RectBounds): boolean {
