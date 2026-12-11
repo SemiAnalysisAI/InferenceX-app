@@ -373,10 +373,10 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'enum',
     description: text(
-      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank. png draws the same official, compared and unofficial points as a 2400x1350 chart, each labeled with its concurrency and parallelism; it returns 400 when the selection plots no points. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV or PNG.',
-      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空。png 将同一批官方、对比及非官方数据点绘制为 2400x1350 的图表，每个点标注并发数和并行配置；所选范围没有数据点时返回 400。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 或 PNG 同用时返回 400。',
+      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV.',
+      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
     ),
-    schema: { type: 'string', enum: ['json', 'csv', 'png'], default: 'json' },
+    schema: { type: 'string', enum: ['json', 'csv'], default: 'json' },
     example: 'csv',
   },
 ];
@@ -966,11 +966,6 @@ const responses: readonly ApiResponse[] = [
         schema: stringSchema,
         example:
           'hwKey,gpu,framework,specMethod,label,vendor,deployment,kvOffload,x,y,concurrency,topologyKey,tp,date,runId,frontier,bestPerSku,metric_tpPerGpu\r\nh200_trt,h200,trt,none,H200 (TRTLLM),NVIDIA,single-node,false,12.5,450.5,64,Single|GPU=8|DP=?|TP=8|EP=1|PP=?|DCP=?|PCP=?|DPA=0|offload=off,8,2026-08-20,12345678,true,true,450.5',
-      },
-      {
-        mediaType: 'image/png',
-        schema: { type: 'string', format: 'binary' },
-        example: '2400x1350 PNG of the plotted points',
       },
     ],
   },
