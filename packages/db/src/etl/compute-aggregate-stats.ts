@@ -5,6 +5,7 @@ import { createGunzip } from 'node:zlib';
 import { gunzipJsonWithinLimit, streamCollectKeys } from './gzip-json-stream';
 import {
   STATS_VERSION,
+  TOKENSPEED_AGGREGATE_METRIC_KEYS,
   extractServerMetricSamples,
   percentilesOf,
   sequenceLengthSketches,
@@ -178,7 +179,7 @@ export const AGGREGATE_SERVER_METRIC_KEYS = new Set([
   'vllm:gpu_prefix_cache_hits',
   'vllm:gpu_prefix_cache_queries',
   'atom:kv_cache_usage_ratio',
-  'tokenspeed:kv_cache_usage_perc',
+  ...TOKENSPEED_AGGREGATE_METRIC_KEYS,
   'atom:prefix_cache_cached_tokens',
   'atom:prefix_cache_full_tokens',
   'atom:prefix_cache_hit_ratio',

@@ -74,6 +74,7 @@ interface TimeSlice {
   sum?: number;
 }
 interface Series {
+  endpoint_url?: string;
   labels?: Record<string, string>;
   timeslices?: TimeSlice[];
 }
@@ -117,6 +118,28 @@ function aggregateSeriesByStart(
   for (const [t, s] of sums) out.set(t, s / (counts.get(t) ?? 1));
   return out;
 }
+
+/** TokenSpeed counters, exported with or without Prometheus' `_total` suffix. */
+const TOKENSPEED_DEVICE_HIT_COUNTERS = [
+  'tokenspeed:prefix_device_hit_tokens',
+  'tokenspeed:prefix_device_hit_tokens_total',
+];
+/** Prefix hits are counted at admission, against the prompt tokens of admitted requests. */
+const TOKENSPEED_ADMITTED_COUNTERS = [
+  'tokenspeed:prefix_prompt_tokens',
+  'tokenspeed:prefix_prompt_tokens_total',
+];
+/** Exported by the decode side of a prefill/decode-disaggregated deployment only. */
+const TOKENSPEED_DECODE_ADMISSION_COUNTERS = [
+  'tokenspeed:decode_prefix_prompt_tokens',
+  'tokenspeed:decode_prefix_prompt_tokens_total',
+];
+export const TOKENSPEED_AGGREGATE_METRIC_KEYS = [
+  'tokenspeed:kv_cache_usage_perc',
+  ...TOKENSPEED_DEVICE_HIT_COUNTERS,
+  ...TOKENSPEED_ADMITTED_COUNTERS,
+  ...TOKENSPEED_DECODE_ADMISSION_COUNTERS,
+];
 
 /**
  * Parse the server_metrics_json → time-series arrays for KV cache util and
@@ -168,6 +191,7 @@ export function extractServerMetricSamples(json: string): {
     'atom:prefix_cache_cached_tokens',
     'trtllm_prompt_cached_tokens',
     'trtllm_prompt_cached_tokens_total',
+    ...TOKENSPEED_DEVICE_HIT_COUNTERS,
   );
   const queriesAll = pickFirstNonEmpty(
     metrics,
@@ -178,9 +202,16 @@ export function extractServerMetricSamples(json: string): {
     'atom:prefix_cache_full_tokens',
     'trtllm_prompt_tokens',
     'trtllm_prompt_tokens_total',
+    ...TOKENSPEED_ADMITTED_COUNTERS,
   );
-  const hitsByT = aggregateSeriesByStart(hitsAll, 'rate', 'sum');
-  const qByT = aggregateSeriesByStart(queriesAll, 'rate', 'sum');
+  // A disaggregated TokenSpeed decode engine reports the transferred prompt again.
+  const tokenspeedDecode = new Set(
+    pickFirstNonEmpty(metrics, ...TOKENSPEED_DECODE_ADMISSION_COUNTERS)?.map((s) => s.endpoint_url),
+  );
+  const servesPrefill = (s: Series): boolean =>
+    s.endpoint_url === undefined || !tokenspeedDecode.has(s.endpoint_url);
+  const hitsByT = aggregateSeriesByStart(hitsAll?.filter(servesPrefill), 'rate', 'sum');
+  const qByT = aggregateSeriesByStart(queriesAll?.filter(servesPrefill), 'rate', 'sum');
   const prefixCacheHitRate: number[] = [];
   for (const [t, h] of hitsByT) {
     const q = qByT.get(t);
@@ -217,8 +248,8 @@ const TARGET_METRIC_KEYS = new Set([
   'atom:prefix_cache_cached_tokens',
   'atom:prefix_cache_full_tokens',
   'atom:prefix_cache_hit_ratio',
-  // TokenSpeed (device KV utilization only; no prefix-hit counter is exported)
-  'tokenspeed:kv_cache_usage_perc',
+  // TokenSpeed
+  ...TOKENSPEED_AGGREGATE_METRIC_KEYS,
   // TensorRT-LLM
   'trtllm_kv_cache_utilization',
   'trtllm_kv_cache_hit_rate',
