@@ -7,12 +7,7 @@ import { DEFAULT_TCO_BASIS } from '@/lib/catalog/constants';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import { gb300AggregateRow } from '@/lib/power/nvl72-power.fixture';
 
-import {
-  applyUtilization,
-  parseUtilization,
-  utilizationAppliesTo,
-  utilizationMultiplier,
-} from './utilization';
+import { applyUtilization, utilizationAppliesTo, utilizationMultiplier } from './utilization';
 
 /** One full GB300 NVL72 rack at the design example's serving point (929.2 W GPU, 109.3 W socket). */
 function gb300Point(idle: Record<string, number> = {}): InferenceData {
@@ -132,12 +127,5 @@ describe('utilization', () => {
     ]);
     // Without an idle socket the GPU ratio still exists, so GPU-level energy stays drawn.
     expect(points.map((p) => p.measuredJPerTotalToken !== undefined)).toEqual([true, false, true]);
-  });
-
-  it('reads a whole percent from 10 to 100 and rejects the rest', () => {
-    expect(['10', '55', '100'].map(parseUtilization)).toEqual([10, 55, 100]);
-    expect(['9', '101', '50.5', ' 50', '', null, '1e2'].map(parseUtilization)).toEqual(
-      Array.from({ length: 7 }, () => null),
-    );
   });
 });

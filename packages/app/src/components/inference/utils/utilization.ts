@@ -11,13 +11,6 @@ import { isPositive, modeledItWattsPerGpu, type PowerBasis } from '@/lib/power/p
 export const UTILIZATION_DEFAULT = 100;
 export const UTILIZATION_MIN = 10;
 
-/** A whole percent from UTILIZATION_MIN to 100, or null for anything else. */
-export function parseUtilization(raw: string | null | undefined): number | null {
-  if (raw === null || raw === undefined || !/^\d{1,3}$/u.test(raw)) return null;
-  const value = Number(raw);
-  return value >= UTILIZATION_MIN && value <= UTILIZATION_DEFAULT ? value : null;
-}
-
 /** `idleRatio` is idle ÷ serving watts at one boundary. */
 export function utilizationMultiplier(utilizationPct: number, idleRatio: number): number {
   return 1 + ((100 - utilizationPct) / utilizationPct) * idleRatio;
