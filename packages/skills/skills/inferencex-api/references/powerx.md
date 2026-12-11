@@ -81,15 +81,20 @@ verdict independent of `power_valid`; `power_audit.idle_reason_codes` says why a
 window failed. Idle power is not the pre-window P5 that the power trace calls
 its idle floor.
 
-`/api/v1/views/inference?utilization=<10-100>` multiplies each point's measured
-and all-in energy per unit of work by 1 + ((100 − u) / u) × idle W ÷ loaded W,
-with the GPU ratio at the GPU boundary and the modeled IT ratio at IT and
-facility; the default, 100, returns the measured values. Below 100, points
-without a valid idle window are dropped; `hiddenByUtilization` counts those the
-same view returns at 100, and CSV rows add `utilization` and the count. The
-utilization is Assumed, the GPU factor Measured and the IT and facility factor
-Modelled. GPU-role views and the optional panels stay as measured. `historical`
-rejects the parameter with a 400.
+`/api/v1/views/inference?utilization=<10-100>` is the percent of wall time a
+deployment serves at each point's measured load, idling the rest. The default,
+100, returns the measured values; below it:
+
+- Measured and all-in energy per unit of work is multiplied by
+  1 + ((100 − u) / u) × idle W ÷ serving W, with the idle window's GPU ratio at
+  the GPU boundary and the power model's idle-state IT ratio at IT and facility.
+- The utilization is Assumed, the GPU factor Measured and the IT and facility
+  factor Modelled.
+- A point without a valid idle window, or at IT and facility without an idle
+  estimate, loses the metric. `hiddenByUtilization` counts those the same view
+  returns at 100; CSV rows add `utilization` and the count.
+- Watts, rated and prefill or decode metrics, GPU-role views and the optional
+  panels stay as measured. `historical` rejects the parameter with a 400.
 
 ## GPU temperature telemetry
 

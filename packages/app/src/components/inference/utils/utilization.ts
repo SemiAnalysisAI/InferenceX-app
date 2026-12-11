@@ -4,9 +4,8 @@ import { METRIC_CONFIG_KEYS } from '../metric-registry';
 import { isPositive, modeledItWattsPerGpu, type PowerBasis } from '@/lib/power/power-basis';
 
 /**
- * Utilization: the share of wall time a deployment serves at the measured load. Over time T it
- * serves for uT at serving watts P_L and idles for (1 - u)T at idle watts P_I, so energy per unit
- * of work is today's figure × [1 + ((1 - u) / u) × P_I / P_L]. At 100% the bracket is exactly 1.
+ * Utilization u: the share of wall time a deployment serves at the measured load P_L, idling at
+ * P_I the rest, so energy per unit of work scales by 1 + ((1 - u) / u) × P_I / P_L.
  */
 export const UTILIZATION_DEFAULT = 100;
 export const UTILIZATION_MIN = 10;
@@ -62,10 +61,9 @@ function idleRatios(
 }
 
 /**
- * Scales every energy-per-work field of each point to `utilizationPct`, so compare lines drawn
- * from the same point agree. A field whose boundary has no idle ratio is removed, which hides
- * the point for that metric; `hidden` counts the points the selected metric loses. At 100%, or
- * for a metric utilization does not change, the points come back untouched.
+ * Scales each point's energy-per-work fields to `utilizationPct`, so compare lines from one point
+ * agree. A field whose boundary has no idle ratio is removed; `hidden` counts the points the
+ * selected metric loses.
  */
 export function applyUtilization(
   points: InferenceData[],
