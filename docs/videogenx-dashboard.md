@@ -121,6 +121,7 @@
 
 - Only stored cells (`publishedAt` set) may have clips. A live named run's points draw hollow, and a click only pins details.
 - A stored cell without clips still plays, to the stage's empty state.
+- The hover card is the inference scatter's `scatterHoverCard`: GPU (framework), precision and concurrency, the two readings and the setup line. The video rows are the clip sample and what a click does to the clips, above the shared pin hint.
 - Resting 250 ms on a point starts the clip read a click would make, for the hover card's poster.
   - Moving to another point aborts it, and it never counts as stage loading.
   - No poster or a failed read closes the reserved box; a click reads again.
@@ -574,6 +575,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 - 只有已存储的测量单元（有 `publishedAt`）可能有视频。实时读取的指定运行数据点画成空心，点击只固定其详情。
 - 已存储但没有视频的测量单元仍会播放，结果是对比区的空状态。
+- 悬停卡片使用推理散点图的 `scatterHoverCard`：GPU（框架）、精度与并发、两项读数和部署行。视频专属的行是视频样本说明，以及点击对视频的作用，位于共享的固定提示之上。
 - 指针在数据点上停留 250 ms，会发起与点击相同的视频读取，为悬停卡片取得封面。
   - 移到其他数据点会中止这次读取，它也不计入对比区的加载状态。
   - 没有封面或读取失败时收起预留的位置；点击会重新读取。
@@ -877,7 +879,7 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 | 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                          |
 | 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                    |
 | 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`r_log`、`r_hc` 为页面状态；表格只列出 API 返回的测量单元                                           |
-| 曲线标签、曲线框架标签（高级）                              | 展示；`r_linelabel`、`r_frameworklabel` 为页面状态                                                        |
+| 曲线标签、曲线框架标签（高级）                             | 展示；`r_linelabel`、`r_frameworklabel` 为页面状态                                                        |
 | 视频播放控制、音频、差异视图、用例切换、主题、分享         | 展示；已发布媒体契约                                                                                      |
 | 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`r_clip`、`r_vs`（数据点 key；旧硬件 key 可解析）、`r_swap`                                         |
 | 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |

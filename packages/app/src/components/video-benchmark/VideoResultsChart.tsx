@@ -40,7 +40,12 @@ import type {
 } from '@/lib/d3-chart/D3Chart/types';
 import { readableTextColor } from '@/lib/d3-chart/contrast-colors';
 import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
-import { axisLabelUnit, chartHoverCard, chartHoverCardImage } from '@/lib/d3-chart/tooltip-shell';
+import {
+  axisLabelUnit,
+  chartHoverCardImage,
+  SCATTER_HOVER_HINT,
+  scatterHoverCard,
+} from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
@@ -1304,14 +1309,22 @@ function ResultsChart({
               : plot.clips
                 ? s.tipClick
                 : s.tipHollow);
-        return chartHoverCard({
+        const runtime = runtimeLabel(plot.cell.metadata.engine, plot.cell.metadata.optimizations);
+        return scatterHoverCard({
+          notice: d.warning,
           image: pair?.posters[plot.key] ?? undefined,
           imagePending: Boolean(pair && plot.clips && !(plot.key in pair.posters)),
-          title: d.title,
-          subtitle: [d.subtitle, history ? d.date : null].filter(Boolean).join(' · ') || undefined,
+          // Named as the inference scatter names a point: GPU (framework), then what qualifies it.
+          title: runtime ? `${d.title} (${runtime})` : d.title,
           color: plot.color,
-          warning: d.warning,
-          metrics: [
+          aside: [
+            namedPrecision(plot.cell.metadata.precision, precisions),
+            point.concurrency === null ? null : s.conc(point.concurrency),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          context: history ? d.date : undefined,
+          values: [
             { value: d.yValue, label: axisLabelUnit(yLabel) },
             {
               value: reading(hoverLatency.value(plot.cell, selection)) ?? '—',
@@ -1320,15 +1333,8 @@ function ResultsChart({
                 axisLabelUnit(resultsMetricLabel(hoverLatency, locale, clip)),
             },
           ],
-          summary: [
-            s.gpus(point.participating),
-            d.strategy,
-            d.replicas,
-            point.concurrency === null ? null : s.conc(point.concurrency),
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          // The sample sits under the median it qualifies, ahead of the click hint.
+          setup: [s.gpus(point.participating), d.strategy, d.replicas].filter(Boolean).join(' · '),
+          // Video rows: the sample under the median it qualifies, and what a click does to the clips.
           body:
             [
               ['data-clip-sample', sampleLine(plot.cell, s)],
@@ -1336,10 +1342,11 @@ function ResultsChart({
             ]
               .map(([slot, line]) =>
                 line
-                  ? `<div ${slot} style="font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${line}</div>`
+                  ? `<div ${slot} style="margin-top: 2px; font-size: ${px(CHART_TYPE.annotationSub)}; color: var(--muted-foreground);">${line}</div>`
                   : '',
               )
               .join('') || undefined,
+          hint: SCATTER_HOVER_HINT[locale],
         });
       },
       details: (plot, _isOverlay, close) => {

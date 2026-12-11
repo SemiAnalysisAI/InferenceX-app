@@ -174,6 +174,11 @@ opens the full point details panel. Unofficial history points use compact hover 
 retaining the unofficial warning, branch identity and per-run color. These are
 presentation-only changes with no API or `inferencex-skills` contract changes.
 
+The scatter hover card layout is `scatterHoverCard` in `tooltip-shell.ts`: an optional red
+notice and image, series and qualifiers, an optional context line, the two readings, the setup
+line, the chart's own rows and the `SCATTER_HOVER_HINT` hint. The inference scatter and the
+/vgx results chart both build their cards with it.
+
 Tooltips are built as HTML template literal strings, injected via D3's `.html()`. Using React elements would require:
 
 1. `ReactDOM.render()` inside a D3 event handler (breaks React's lifecycle)

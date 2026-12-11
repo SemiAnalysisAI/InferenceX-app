@@ -11,7 +11,12 @@ import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { chartStateHref } from '@/lib/routing/url-state';
-import { axisLabelUnit, chartTooltipShellStyle } from '@/lib/d3-chart/tooltip-shell';
+import {
+  axisLabelUnit,
+  hoverSwatch,
+  SCATTER_HOVER_HINT,
+  scatterHoverCard,
+} from '@/lib/d3-chart/tooltip-shell';
 import { formatNumber, getDisplayLabel } from '@/lib/shared/utils';
 import type {
   SystemPowerUnit,
@@ -1199,12 +1204,10 @@ const HOVER_STRINGS = {
   en: {
     conc: (n: number | string) => `conc ${n}`,
     chips: (n: number) => `${n} ${n === 1 ? 'chip' : 'chips'}`,
-    details: 'Click for full details',
   },
   zh: {
     conc: (n: number | string) => `并发 ${n}`,
     chips: (n: number) => `${n} 芯片`,
-    details: '点击查看完整信息',
   },
 } as const;
 
@@ -1222,9 +1225,6 @@ export const formatHoverValue = (value: number, metric?: string): string => {
     return String(parseFloat(value.toPrecision(2)));
   return String(parseFloat(value.toFixed(2)));
 };
-
-const hoverSwatch = (color: string, size: number, opacity = 1) =>
-  `<span style="display: inline-block; flex: none; width: ${size}px; height: ${size}px; border-radius: 50%; background: ${color}; opacity: ${opacity}; margin-right: 5px;"></span>`;
 
 const cacheBarHTML = (cache: PointCacheHit, color: string, height: number): string => `
       <div data-hover-cache-bar style="position: relative; display: flex; height: ${height}px; border-radius: ${height / 2}px; overflow: hidden; background: var(--border);">
@@ -1279,29 +1279,18 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const context = config.comparisonLabel
     ? `${detailStrings.date}${labelColon(detailStrings.date)} ${config.comparisonLabel}${sourceDate}`
     : '';
-  const value = (v: string, label: string) =>
-    `<span style="white-space: nowrap;"><span style="color: var(--foreground); font-weight: 600;">${v}</span> <span style="color: var(--muted-foreground);">${escapeHtml(axisLabelUnit(label))}</span></span>`;
-  const shell = chartTooltipShellStyle({
-    pinned: false,
-    minWidth: 240,
-    maxWidth: 320,
+  return scatterHoverCard({
+    notice,
+    title: system,
+    color,
+    aside: `${d.precision.toUpperCase()} · ${t.conc(d.conc)}`,
+    context,
+    values: [
+      { value: formatHoverValue(d.y, selectedYAxisMetric), label: axisLabelUnit(yLabel) },
+      { value: formatHoverValue(d.x), label: axisLabelUnit(xLabel) },
+    ],
+    setup: setup.join(' · '),
+    body: cache ? hoverCacheHTML(cache, color) : undefined,
+    hint: SCATTER_HOVER_HINT[locale],
   });
-
-  return `
-    <div data-hover-tooltip style="${shell}; font-variant-numeric: tabular-nums; line-height: 1.35;">
-      ${notice ? `<div data-hover-notice style="color: #dc2626; font-size: 11px; font-weight: 600; margin-bottom: 4px;">${escapeHtml(notice)}</div>` : ''}
-      <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px;">
-        <span style="display: inline-flex; align-items: center; min-width: 0; color: var(--foreground); font-size: 12px; font-weight: 600;">${hoverSwatch(color, 8)}<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(system)}</span></span>
-        <span style="flex: none; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(d.precision.toUpperCase())} · ${t.conc(d.conc)}</span>
-      </div>
-      ${context ? `<div data-hover-context style="color: var(--muted-foreground); font-size: 11px; margin-bottom: 6px;">${escapeHtml(context)}</div>` : ''}
-      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; font-size: 12px;">
-        ${value(formatHoverValue(d.y, selectedYAxisMetric), yLabel)}
-        ${value(formatHoverValue(d.x), xLabel)}
-      </div>
-      <div style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(setup.join(' · '))}</div>
-      ${cache ? hoverCacheHTML(cache, color) : ''}
-      <div style="margin-top: 8px; color: var(--muted-foreground); font-size: 10px; opacity: 0.75;">${t.details}</div>
-    </div>
-  `;
 };

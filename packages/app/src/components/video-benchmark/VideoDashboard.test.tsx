@@ -475,6 +475,25 @@ describe('VideoGenX Results', () => {
     );
   });
 
+  it('lays the hover card out as the inference scatter does, ending on its pin hint', async () => {
+    await mount({
+      edit: (observation) => {
+        observation.results = evidence(observation);
+      },
+    });
+    enter(
+      await eventually(() =>
+        get('[data-testid="video-results-chart"] .dot-group[data-hardware="b200"]'),
+      ),
+    );
+    const card = '[data-chart-tooltip="video-results-chart"] [data-hover-tooltip]';
+    await eventually(() => expect($(card)).not.toBeNull());
+    expect(text(card)).toMatch(/B200 \(.+\)/);
+    expect(text(card)).toContain('Conc 1');
+    expect(text(`${card} [data-hover-hint]`)).toBe('Click for full details');
+    expect($(`${card} [data-clip-sample]`)).not.toBeNull();
+  });
+
   it('says what a median summarises in the hover card and the pinned panel', async () => {
     await mount({
       edit: (observation) => {
