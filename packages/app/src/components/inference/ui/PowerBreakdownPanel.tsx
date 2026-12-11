@@ -1891,7 +1891,6 @@ export default function PowerBreakdownPanel({
                   at={axis.at(readoutEntry)}
                   color={color}
                   includeFacility={includeFacility}
-                  gpuOnly={Boolean(axis.video)}
                   source={readoutSource}
                   highlight={layers.highlight}
                   onTogglePin={layers.togglePin}
