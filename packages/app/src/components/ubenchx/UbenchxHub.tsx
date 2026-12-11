@@ -51,6 +51,7 @@ const STRINGS = {
     },
     trainium3Tests: {
       'hbm-bandwidth': 'HBM Bandwidth',
+      'intra-chip-collectives': 'Intra-Chip Collectives',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -77,6 +78,7 @@ const STRINGS = {
     },
     trainium3Tests: {
       'hbm-bandwidth': 'HBM 带宽',
+      'intra-chip-collectives': '芯片内集合通信',
     },
     // zh pending: English placeholders below until the final translation pass.
     set: 'Benchmark set',
