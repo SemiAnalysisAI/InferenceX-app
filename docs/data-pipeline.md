@@ -506,24 +506,21 @@ count every endpoint, so ingest keeps the run's reported hit rate and records a
 warning instead of writing the doubled-denominator rate.
 
 The same scoped token totals produce chart data and the counter-derived row
-rates. Ingest keeps the result's own `server_gpu_cache_hit_rate` and
-`server_cpu_cache_hit_rate` when each is in 0-1 and they sum to at most 1, and
-writes the counter-derived pair only when the result's are missing or invalid,
-or on an ATOM P/D run, whose result sums both roles. The result's rates include a
-`run-overrides.ts` point backfill applied at ingest. A kept pair is labelled even when
-the trace yields no rate. `server_cache_hit_rate_source`
-records `producer` or `trace_counters`; a `trace_counters` row holds only derived
-rates, with no CPU rate when the trace has no CPU counters. On aggregated TRT-LLM
-without `trtllm_prompt_tokens`, the result's rate is the KV block reuse ratio
-(`trtllm_kv_cache_reused_blocks` over reused plus missed), while the counter-derived
-rate divides cached tokens by `trtllm_prefill_batch_tokens` plus cached tokens.
-A re-ingest carries a labelled pair over, because a row already linked to its
-trace skips the trace step. `db:backfill-chart-series` refreshes stored chart
-series and linked row rates atomically: it keeps rates labelled `producer`,
-rewrites `trace_counters` rates, and updates unlabelled rows as before, leaving
-them unlabelled: rows linked before the label, and rows whose result had no valid
-pair and whose trace yielded no rate at ingest;
-failure leaves the previous chart version retryable. Merging changes to this parser triggers the existing
+rates. Ingest picks each row's cache hit rates and records the choice in
+`server_cache_hit_rate_source`:
+
+- `producer`: the result's own `server_gpu_cache_hit_rate` and
+  `server_cpu_cache_hit_rate`, kept when each is in 0-1 and they sum to at most 1.
+  On aggregated TRT-LLM without `trtllm_prompt_tokens` this is the KV block
+  reuse ratio, not a token ratio.
+- `trace_counters`: the counter-derived pair, written when the result's pair is
+  missing or invalid, and on every ATOM P/D run, whose result sums both roles.
+- No label: the row was ingested before the label existed, or neither source
+  gave a usable rate.
+
+`db:backfill-chart-series` refreshes stored chart series and linked row rates
+atomically and leaves `producer` rates as they are; failure leaves the previous
+chart version retryable. Merging changes to this parser triggers the existing
 `recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
 
 ### ATOM Server Metrics

@@ -242,13 +242,10 @@ export async function prepareTraceReplay(
 }
 
 /**
- * Store each row's cache-hit rates and their source in `server_cache_hit_rate_source`. A row keeps
- * the producer's pair, labelled `producer`, when each rate is in 0..1, they sum to at most 1 and
- * `producerSumsRoles` is unset, whether or not the trace has `rates`; otherwise it takes exactly the
- * pair in `rates`, derived from the trace's prompt-token counters, labelled `trace_counters`, and
- * with no `rates` it is left as it is. Only rows `newlyLinked` by ingest hold an unlabelled producer
- * pair: an unlabelled row linked before this label holds rates an earlier ingest may have derived,
- * so it is updated as before and stays unlabelled.
+ * Store each row's cache-hit rates and their source in `server_cache_hit_rate_source`: `producer`
+ * when the row's own pair is valid (each in 0..1, sum at most 1) and `producerSumsRoles` is unset,
+ * else `trace_counters` with the pair in `rates`. An unlabelled row that is not `newlyLinked` gets
+ * `rates` without a label.
  */
 export async function writeCacheHitMetrics(
   sql: postgres.Sql | postgres.TransactionSql,
