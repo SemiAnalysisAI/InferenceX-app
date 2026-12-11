@@ -22,7 +22,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import { MethodologyFold } from '../../MethodologyFold';
 import { UbenchxHub } from '../../UbenchxHub';
-import { TRAINIUM3_TESTS } from '../tests';
+import { hasTrainium3Test } from '../tests';
 import { Trn3Select } from '../Trn3Select';
 import {
   SYSTOLIC_ROLE_CLASSES,
@@ -46,9 +46,7 @@ const TEST_ID = `trainium3-${TEST}`;
 const MATMUL_TEST = 'matmul-performance';
 const MATMUL_PATH = `/ubx/trainium3/${MATMUL_TEST}`;
 /** The notes point to the measured values only once that view is in the menu. */
-const HAS_MATMUL_VIEW = (TRAINIUM3_TESTS as readonly { slug: string }[]).some(
-  (test) => test.slug === MATMUL_TEST,
-);
+const HAS_MATMUL_VIEW = hasTrainium3Test(MATMUL_TEST);
 
 /** The shared Button draws no focus indicator of its own. */
 const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-ring';

@@ -3,6 +3,7 @@ import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
 import { psumSbufBandwidthTests } from '../support/ubenchx-trainium3/psum-sbuf-bandwidth';
 import { systolicArrayTests } from '../support/ubenchx-trainium3/systolic-array';
+import { matmulPerformanceTests } from '../support/ubenchx-trainium3/matmul-performance';
 import { intraChipCollectivesTests } from '../support/ubenchx-trainium3/intra-chip-collectives';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
@@ -108,6 +109,11 @@ describe('uBenchX hub and test routes', () => {
         '/ubx/trainium3/systolic-array',
         'trainium3-systolic-array',
         'The queue is skewed, each row starting one cycle after the row above',
+      ],
+      [
+        '/ubx/trainium3/matmul-performance',
+        'trainium3-matmul-performance',
+        'Each kernel ran 12 times and every fourth execution was profiled',
       ],
       [
         '/ubx/trainium3/intra-chip-collectives',
@@ -621,5 +627,6 @@ describe('Trainium3 microbenchmark set', () => {
   hbmBandwidthTests();
   psumSbufBandwidthTests();
   systolicArrayTests();
+  matmulPerformanceTests();
   intraChipCollectivesTests();
 });
