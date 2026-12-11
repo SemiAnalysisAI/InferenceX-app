@@ -46,4 +46,4 @@ Series with more than 64 points draw small markers without an outline, underneat
 
 ## Not included
 
-The other Trainium3 microbenchmarks in `ubenchX/` (DMA, PSUM and activation throughput, TensorE matmul, core and chip collectives, core memory-access profiles) have no matching dashboard view yet.
+The other Trainium3 microbenchmarks in `ubenchX/` are not on this chart. They have their own views under `/ubx/trainium3`; see [Trainium3 microbenchmark set](./ubenchx-trainium3.md).

@@ -1,0 +1,11 @@
+import type { Trainium3Result } from './dataset';
+import { HBM_BANDWIDTH_RESULT } from './hbm-bandwidth/result';
+import type { Trainium3TestSlug } from './tests';
+
+/**
+ * Every Trainium3 result by test slug, for the read-only API. Each view imports only its own
+ * result module; this registry pulls in every data file, so no page may import it.
+ */
+export const TRAINIUM3_RESULTS: Record<Trainium3TestSlug, Trainium3Result> = {
+  'hbm-bandwidth': HBM_BANDWIDTH_RESULT,
+};
