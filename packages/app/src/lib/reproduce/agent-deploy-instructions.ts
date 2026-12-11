@@ -15,7 +15,12 @@ function fenced(text: string, lang: string): string {
   return `${fence}${lang}\n${text}\n${fence}`;
 }
 
-function launchBlock(command: LaunchCommand | null, apiUrl: string | null): string[] {
+function launchBlock(
+  command: LaunchCommand | null,
+  apiUrl: string | null,
+  unloaded: boolean,
+): string[] {
+  if (unloaded) return [`The launch record did not load here; read it from \`${apiUrl}\`.`];
   if (!command || command.kind === 'unavailable') {
     return ['No launch command was recorded; build it from the configuration below and the run.'];
   }
@@ -100,7 +105,7 @@ export function buildAgentDeployInstructions({
     '# Deploy InferenceX Benchmark Configuration',
     `Deploy the inference serving stack that produced this SemiAnalysis InferenceX result (${summary}, concurrency ${point.conc}).`,
     ['## Sources', ...sources].join('\n'),
-    ...launchBlock(command, apiUrl),
+    ...launchBlock(command, apiUrl, unloaded),
     '## Configuration',
     fenced(JSON.stringify(config, null, 2), 'json'),
     ['## Instructions', ...instructions.map((step, index) => `${index + 1}. ${step}`)].join('\n'),

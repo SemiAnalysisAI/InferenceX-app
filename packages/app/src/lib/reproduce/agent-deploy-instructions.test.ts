@@ -91,6 +91,8 @@ describe('buildAgentDeployInstructions', () => {
       'The launch record did not load when this prompt was copied. Fetch https://inferencex.semianalysis.com/api/v1/reproduce?id=42 first',
     );
     expect(output).not.toContain('No launch was recorded');
+    expect(output).not.toContain('No launch command was recorded');
+    expect(output).toContain('The launch record did not load here');
   });
 
   it('sends the agent to the recipe when no launch was recorded', () => {
