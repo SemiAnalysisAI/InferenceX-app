@@ -54,7 +54,7 @@ export const LOAD_SWING_DEFINITIONS = {
   peak_min_delta_ramp: 'whole run, per-GPU mean of each one-second bucket',
   mean_p5_p95_volatility: 'validated serving window only',
   pre_window_p5:
-    'interpolated 5th percentile of the samples before the serving window starts (startup / warmup; sweep bundles keep the last 60 s before the window)',
+    'interpolated 5th percentile of the samples before the serving window starts: the whole startup and warmup on a single-node artifact, up to 60 s before each window on a sweep bundle. Nothing checks that those seconds carry no requests, so it is not an idle measurement: on AgentX the samples are the end of warmup and the value can exceed the window mean; on a fixed-sequence sweep they span the serving window of the previous concurrency point and the gap between runs, and the value usually lands near the no-traffic level',
   ramp: 'largest change over a 5-second span divided by that span',
   gaps: 'buckets more than 1.5× the sample interval apart are counted and never bridged',
 } as const;

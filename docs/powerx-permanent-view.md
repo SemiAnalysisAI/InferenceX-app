@@ -269,12 +269,16 @@ link still opens that view for locked visitors.
   per-point CSV / JSON links to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
   [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the same stored buckets
   (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s DCGM samples ·
-  single node · inference only · sub-second swings not captured". The pre-window samples are
-  startup and warmup, and on `power_audit_*` bundles only the 60 s that
-  `BUNDLE_WINDOW_PAD_SECONDS` keeps before the window (the end of warmup, model loaded). The
-  pre-window P5 (`stats.preWindowP5`) is therefore not a no-load floor: it reads above the
-  window mean on some AgentX points (ids 444989, 446925 and 446929 on 2026-12-09). Do not
-  feed it to a utilisation or energy-per-token model.
+  single node · inference only · sub-second swings not captured". The pre-window P5
+  (`stats.preWindowP5`) is the 5th percentile of the samples before the window: the whole
+  startup and warmup on a single-node `gpu_metrics_*` artifact, and up to 60 s before each
+  window (`BUNDLE_WINDOW_PAD_SECONDS`) on a `power_audit_*` bundle. Nothing checks that those
+  seconds carry no requests, so it is not an idle measurement. On an AgentX bundle they are the
+  end of warmup, and the value can exceed the window mean (ids 444989, 446925 and 446929 on
+  2026-12-09). On a fixed-sequence sweep they span the previous concurrency point's serving
+  window and the gap between runs (the end of warmup before the first window), and the value
+  usually lands near the no-traffic level (point 445450: 223.1 to 223.8 W on all 7 series, each
+  within 0.3 W of its trace minimum). Do not feed it to a utilisation or energy-per-token model.
 - **Labels**: `PowerBasisPill` (GPU / IT / Facility) on readouts, table headers, the breakdown
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
   meaning (GPU board power, measured by DCGM · GPU + modeled server, no PUE · IT × PUE).
