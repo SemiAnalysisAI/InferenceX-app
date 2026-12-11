@@ -422,8 +422,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'uBenchX 测试选择：mem-bw、sm-l2-distance、tpc-skyline、core-memory-profiles 或 all（默认），决定返回哪种基准测试数据。',
   ],
   view: [
-    'Video view, selected with the same r_* parameters: overview (default; chart, results table and deployment detail), scaling (speedup, efficiency and relative cost per added GPU on each drawn line), engines (every engine side by side per chip, precision and GPU count), repeatability (the overview cells, each with the run-to-run range of its deployment), detail (settings, time split, peak memory and power trace of the r_point deployment) or powerx (the GPU, IT and facility power rows, Breakdown and headroom PowerX draws for the r_model video scenario).',
-    '视频视图，均用相同的 r_* 参数选择：overview（默认；图表、结果表格和部署详情）、scaling（每条已绘制曲线每增加 GPU 的加速比、效率和相对成本）、engines（按芯片、精度和 GPU 数并排列出所有引擎）、repeatability（overview 的数据点，各附该部署多次运行之间的波动范围）、detail（r_point 所指部署的设置、耗时拆分、峰值显存和功率曲线）或 powerx（PowerX 视频场景为 r_model 绘制的 GPU、IT 与数据中心功耗数据、功耗构成和余量）。',
+    'Video view, selected with the same r_* parameters: overview (default; chart, results table, deployment detail), scaling (speedup, efficiency and cost per added GPU), engines (side by side), repeatability (run-to-run range), detail (r_point deployment) or powerx (power rows and breakdown for r_model).',
+    '视频视图，均用相同的 r_* 参数选择：overview（默认；图表、结果表格、部署详情）、scaling（每增加 GPU 的加速比、效率和成本）、engines（引擎并排）、repeatability（运行间波动范围）、detail（r_point 所指部署）或 powerx（r_model 的功耗数据行与构成）。',
   ],
   r_model: [
     'Exact model identifier; omitted selects the best-covered eligible workload.',
