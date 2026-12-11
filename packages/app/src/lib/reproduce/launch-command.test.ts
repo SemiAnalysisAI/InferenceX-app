@@ -234,8 +234,11 @@ describe('buildLaunchCommand', () => {
           source: 'sglang-server-args',
           args: {
             tp_size: 8,
-            speculative_algorithm: null,
+            speculative_algorithm: 'EAGLE',
+            speculative_num_steps: 2,
             speculative_ngram_max_bfs_breadth: 10,
+            random_seed: 123,
+            eplb_rebalance_num_iterations: 1000,
             disaggregation_mode: 'null',
             disaggregation_transfer_backend: 'mooncake',
             kt_method: 'AMXINT4',
@@ -249,7 +252,11 @@ describe('buildLaunchCommand', () => {
       benchmark_command: null,
       launch: null,
     } as never);
-    expect(command.kind === 'engine-args' && JSON.parse(command.text)).toEqual({ tp_size: 8 });
+    expect(command.kind === 'engine-args' && JSON.parse(command.text)).toEqual({
+      tp_size: 8,
+      speculative_algorithm: 'EAGLE',
+      speculative_num_steps: 2,
+    });
   });
 
   it('cleans vLLM arguments of nested nulls, enum reprs, and the duplicate model tag', () => {
@@ -263,7 +270,13 @@ describe('buildLaunchCommand', () => {
           args: {
             model: 'm',
             model_tag: 'm',
-            compilation_config: { cudagraph_mode: 'CUDAGraphMode.FULL_AND_PIECEWISE', level: null },
+            compilation_config: {
+              cudagraph_mode: 'CUDAGraphMode.FULL_AND_PIECEWISE',
+              level: null,
+              cache_dir: '',
+              static_all_moe_layers: [],
+              use_inductor: false,
+            },
           },
         },
       },
@@ -274,7 +287,7 @@ describe('buildLaunchCommand', () => {
     } as never);
     expect(command.kind === 'engine-args' && JSON.parse(command.text)).toEqual({
       model: 'm',
-      compilation_config: { cudagraph_mode: 'FULL_AND_PIECEWISE' },
+      compilation_config: { cudagraph_mode: 'FULL_AND_PIECEWISE', use_inductor: false },
     });
   });
 

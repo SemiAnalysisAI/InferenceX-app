@@ -102,9 +102,8 @@ describe('buildAgentDeployInstructions', () => {
   it('sends the agent to the recipe when no launch was recorded', () => {
     const output = build(null, { ...point, image: undefined } as InferenceData);
     expect(output).toContain('No launch was recorded for this point');
-    expect(output).toContain(
-      'Deploy with the container image and serving flags from the config entry',
-    );
+    expect(output).toContain('Deploy with the container image and serving flags from that recipe');
+    expect(output).toContain('ignore the `runners/launch_*` scripts');
     expect(output).toContain('`nvidia-master.yaml` or `amd-master.yaml`');
   });
 
@@ -181,6 +180,30 @@ describe('buildAgentDeployInstructions', () => {
       physicalChips: 64,
     } as unknown as InferenceData);
     expect(output).toContain('"physical_chips": 8');
+  });
+
+  it('points runs from before the master configs to the workflow templates', () => {
+    const output = build(null, { ...point, date: '2025-10-01' } as InferenceData);
+    expect(output).toContain('`.github/workflows/*-tmpl.yml`');
+    expect(output).not.toContain('nvidia-master.yaml');
+  });
+
+  it('flags a disaggregated row stored as single-node', () => {
+    const output = build(null, {
+      ...point,
+      disagg: true,
+      is_multinode: false,
+      physicalChips: 36,
+    } as unknown as InferenceData);
+    expect(output).toContain('`is_multinode` is stored as false, but 36 GPUs');
+  });
+
+  it('counts the etcd and NATS node beside the GPU workers', () => {
+    const script =
+      '# decode worker 0 (on <node-0>)\nenv \\\n  ETCD_ENDPOINTS=http://<node-1>:2379 \\\n  x';
+    expect(build({ kind: 'recorded', file: 's.log', script })).toContain(
+      'The launch also needs one node besides the GPU workers (<node-1>)',
+    );
   });
 
   it('omits a legacy disaggregated split that repeats the whole deployment per role', () => {

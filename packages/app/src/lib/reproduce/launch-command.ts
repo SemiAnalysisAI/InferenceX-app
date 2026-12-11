@@ -118,7 +118,14 @@ const SGLANG_FAMILIES: readonly {
   prefix: RegExp;
   enabledBy: (args: Record<string, unknown>) => boolean;
 }[] = [
+  // N-gram settings apply only to the NGRAM algorithm; listed first so it wins for those keys.
+  { prefix: /^speculative_ngram_/u, enabledBy: (args) => args.speculative_algorithm === 'NGRAM' },
   { prefix: /^speculative_/u, enabledBy: (args) => !isUnset(args.speculative_algorithm) },
+  {
+    prefix: /^(?:eplb_|expert_distribution_|init_expert_location)/u,
+    enabledBy: (args) =>
+      args.enable_eplb === true || (typeof args.ep_size === 'number' && args.ep_size > 1),
+  },
   {
     prefix: /^disaggregation_/u,
     enabledBy: (args) => !isUnset(args.disaggregation_mode) && args.disaggregation_mode !== 'null',
@@ -141,6 +148,9 @@ const SGLANG_FAMILIES: readonly {
   },
 ];
 
+/** Values that differ on every run or name the original server's working files. */
+const SGLANG_PER_RUN = new Set(['random_seed', 'file_storage_path']);
+
 /** SGLang prints every server argument; keep the ones that are set and apply to this run. */
 function setEngineArgs(args: unknown): unknown {
   if (!isObject(args)) return args;
@@ -148,6 +158,7 @@ function setEngineArgs(args: unknown): unknown {
     Object.entries(args).filter(
       ([key, value]) =>
         key !== 'device' &&
+        !SGLANG_PER_RUN.has(key) &&
         !isUnset(value) &&
         !SGLANG_FAMILIES.some((family) => family.prefix.test(key) && !family.enabledBy(args)),
     ),
@@ -157,19 +168,22 @@ function setEngineArgs(args: unknown): unknown {
 /** `CUDAGraphMode.FULL_AND_PIECEWISE` is Python's repr; vLLM's JSON flags take the bare name. */
 const ENUM_REPR = /^[A-Z][A-Za-z]+\.(?<value>[A-Z][A-Z0-9_]*)$/u;
 
-/** vLLM's non-default args, with nested nulls dropped and enum reprs turned into values. */
+/**
+ * vLLM's non-default args with enum reprs turned into values. Nested configs such as
+ * `compilation_config` print fully resolved, so their unset fields (null, empty) are dropped.
+ */
 function vllmArgs(args: unknown): unknown {
-  const clean = (value: unknown): unknown => {
+  const clean = (value: unknown, nested: boolean): unknown => {
     if (typeof value === 'string') return value.replace(ENUM_REPR, '$<value>');
-    if (Array.isArray(value)) return value.map(clean);
+    if (Array.isArray(value)) return value.map((inner) => clean(inner, true));
     if (!isObject(value)) return value;
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([, inner]) => inner !== null)
-        .map(([key, inner]) => [key, clean(inner)]),
+        .filter(([, inner]) => inner !== null && !(nested && inner !== false && isUnset(inner)))
+        .map(([key, inner]) => [key, clean(inner, true)]),
     );
   };
-  const cleaned = clean(args);
+  const cleaned = clean(args, false);
   // `model_tag` is the positional copy of `model`; showing both invites passing it twice.
   if (isObject(cleaned) && cleaned.model_tag !== undefined && cleaned.model_tag === cleaned.model) {
     delete cleaned.model_tag;
