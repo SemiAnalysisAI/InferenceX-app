@@ -267,6 +267,12 @@ describe('VideoGenX results contract', () => {
         participating: eligible.participating! * 2,
         preview: true,
       },
+      // Hardware a CI run measured in FP8 only: the BF16 view holds no CI cell of it.
+      {
+        ...run('h100:fp8', '200', '2026-11-03T01:00:00Z', 'h100'),
+        results: { ...eligible.results!, precision: 'fp8' },
+      },
+      { ...run('h100:preview', 'preview-run', '2026-11-06T00:00:00Z', 'h100'), preview: true },
     ] satisfies VideoPoint[];
     const latest = resultProjection(input, state());
     expect(latest.runs.map((r) => r.id)).toEqual(['100', '200']);
@@ -277,6 +283,12 @@ describe('VideoGenX results contract', () => {
     expect(ids(earlier.cells)).toEqual(['h200']);
     // With no CI run in view there is nothing to show it beside.
     expect(resultProjection([preview], state()).cells).toEqual([]);
+    // A numeric label that equals the named run does not make the preview that run's overlay.
+    const labelled = resultProjection([{ ...preview, runId: '200' }, ...input.slice(1)], {
+      ...state(),
+      unofficialRun: '200',
+    });
+    expect(labelled.cells.find((cell) => cell.point.preview)?.overlay).toBe(false);
   });
 
   it('leaves the default workload and a workload’s version to CI runs, whatever a preview adds', () => {

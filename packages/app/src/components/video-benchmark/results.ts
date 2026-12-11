@@ -386,7 +386,8 @@ function resultCell(point: VideoPoint, state: ResultsState): ResultCell {
   const times = point.results?.latencies?.length === point.valid ? point.results.latencies : null;
   const delivered = times ? times.filter((t) => t <= state.deadlineSeconds).length : null;
   return {
-    overlay: point.runId === state.unofficialRun,
+    // A preview's run ID is a label, so it never names the selected run, whatever it reads.
+    overlay: !point.preview && point.runId === state.unofficialRun,
     point,
     metadata,
     clipsPerSecond: perSecond,
@@ -617,7 +618,11 @@ export function resultProjection(
     ),
   ].map((p) => resultCell(p, state));
   // Preview results show beside the latest run only, and only for hardware no CI run of this
-  // workload measured, so they never replace a CI cell or show without one.
+  // workload measured in any engine or precision, so they never replace a CI cell or show
+  // without one.
+  const measured = new Set(
+    qualified.filter((p) => p.workloadKey === workloadKey).map((p) => p.hardwareKey),
+  );
   const shownPreviews =
     run === runs.at(-1)
       ? previews.filter(
@@ -625,7 +630,7 @@ export function resultProjection(
             p.workloadKey === workloadKey &&
             matchesEngine(p) &&
             matchesPrecision(p) &&
-            !inView.some((ci) => ci.hardwareKey === p.hardwareKey),
+            !measured.has(p.hardwareKey),
         )
       : [];
   const cells = latestResultCells(
