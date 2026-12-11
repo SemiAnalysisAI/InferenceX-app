@@ -31,6 +31,24 @@ export function hbmBandwidthTests() {
       );
       chartPoints(ONE).should('have.length', 42);
       for (const kernel of KERNELS) chartPoints(ONE, kernel).should('have.length', 7);
+      // The drawn points are the rows the read-only API returns, value for value.
+      cy.request('/api/v1/views/ubenchx?hardware=trainium3&test=hbm-bandwidth').then(({ body }) => {
+        expect(body.params).to.deep.eq({ hardware: 'trainium3', test: 'hbm-bandwidth' });
+        const chart = body.charts.find((c: { id: string }) => c.id === 'one-neuroncore');
+        for (const series of chart.series as {
+          key: string;
+          rows: { transfer_bytes: number; bandwidth_gbps: number }[];
+        }[])
+          chartPoints(ONE, series.key).should(($points) => {
+            const drawn = [...$points]
+              .map((point) => (point as unknown as { __data__: { x: number; y: number } }).__data__)
+              .toSorted((a, b) => a.x - b.x)
+              .map(({ x, y }) => [x, y]);
+            expect(drawn).to.deep.eq(
+              series.rows.map((row) => [row.transfer_bytes, row.bandwidth_gbps]),
+            );
+          });
+      });
       cy.get(`#${ONE} g.trn3-reference`)
         .should('have.length', 1)
         .and('contain', 'One NeuronCore’s share of chip HBM: 612.5 GB/s');

@@ -536,7 +536,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: '9a0d19efcf5a8ef8949fd0439740c16de2a59aa66be4f9e5e77e89927ada0475',
+    sourceSha256: 'e31944054d67ba1af05d47d0d612b2cb27f71d154493426e52e860b9dff78c3c',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1341,6 +1341,22 @@ export const apiContractSourceDigests = [
   },
 
   {
+    source: 'src/components/ubenchx/trainium3/results.ts',
+    sourceSha256: '312d0e9c2905648ac3af7c32b8c06421b282bfce9a51e544feaecd90e8d49fce',
+    reviewArea: {
+      en: 'The Trainium3 microbenchmark results the uBenchX API serves for hardware=trainium3, one per test.',
+      zh: 'uBenchX API 在 hardware=trainium3 时返回的 Trainium3 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/trainium3/dataset.ts',
+    sourceSha256: 'f73771b7aa0ea3557e16eb1e6079a424234352eb5333f39ff00701362bb528b3',
+    reviewArea: {
+      en: 'Shape of a Trainium3 microbenchmark result (metadata, charts, tables, extras) shared by the pages and the API.',
+      zh: 'Trainium3 微基准测试结果的结构（metadata、charts、tables、extras），页面与 API 共用。',
+    },
+  },
+  {
     source: 'src/components/ubenchx/huawei-sku-configurations.ts',
     sourceSha256: 'b1ef962920ae1127aba42421eb47411df26935bc600de2723a09754d482f0c85',
     reviewArea: {
@@ -1879,7 +1895,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '54497c3dea2bc16434db40c029ff2abc8f91cfec92cb454e71e2db6c3c80123c',
+    sourceSha256: 'db5f6153cb7cb3942d99b228dfe0a9c231da783faebf74c664cb0e822856ef6b',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
