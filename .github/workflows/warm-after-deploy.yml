@@ -140,7 +140,10 @@ jobs:
             "${APP_URL%/}/api/v1/news/notify" "${headers[@]}")
           cat "$RUNNER_TEMP/news-notify.json"
           echo
-          if [ "$status" != 200 ]; then
+          # A rollback can promote a deployment that predates the route.
+          if [ "$status" = 404 ]; then
+            echo '::notice::This deployment has no news notification route; skipped'
+          elif [ "$status" != 200 ]; then
             echo "::error::News notification returned HTTP $status"
             exit 1
           fi

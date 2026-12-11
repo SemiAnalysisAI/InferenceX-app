@@ -20,14 +20,16 @@ function entry(id: string, date: string, title = id): NewsEntry {
 
 function memoryStore(initial: Record<string, string[]> = {}) {
   const sent = new Map(Object.entries(initial).map(([key, ids]) => [key, new Set(ids)]));
+  const markSent: SentStore['markSent'] = (key, ids) => {
+    const set = sent.get(key) ?? new Set<string>();
+    for (const id of ids) set.add(id);
+    sent.set(key, set);
+    return Promise.resolve();
+  };
   const store: SentStore = {
     sentIds: (key) => Promise.resolve(sent.has(key) ? new Set(sent.get(key)) : null),
-    markSent: (key, ids) => {
-      const set = sent.get(key) ?? new Set<string>();
-      for (const id of ids) set.add(id);
-      sent.set(key, set);
-      return Promise.resolve();
-    },
+    markSent,
+    seed: markSent,
   };
   return { store, sent };
 }

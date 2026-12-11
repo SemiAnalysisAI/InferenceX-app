@@ -8,9 +8,11 @@ const BLOB_PREFIX = 'news-slack/v1';
 const POST_TIMEOUT_MS = 10_000;
 
 export interface SentStore {
-  /** Ids already announced to the webhook, or null when it has never been seeded. */
+  /** Ids already announced to the webhook, or null until a seed has completed. */
   sentIds: (webhookKey: string) => Promise<Set<string> | null>;
   markSent: (webhookKey: string, ids: readonly string[]) => Promise<void>;
+  /** Mark `ids` sent, then record the seed as complete. */
+  seed: (webhookKey: string, ids: readonly string[]) => Promise<void>;
 }
 
 export type PostToWebhook = (url: string, payload: { text: string }) => Promise<void>;
@@ -64,7 +66,7 @@ export function notifyNews({
       try {
         const sent = await store.sentIds(key);
         if (sent === null) {
-          await store.markSent(
+          await store.seed(
             key,
             oldestFirst.map((entry) => entry.id),
           );
@@ -85,29 +87,42 @@ export function notifyNews({
   );
 }
 
+const SEEDED = 'seeded';
+const SENT_DIR = 'sent/';
+
+function putMarker(pathname: string) {
+  return put(pathname, '1', {
+    access: 'public',
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: 'text/plain',
+  });
+}
+
+/** Layout: `<key>/sent/<id>` per announced entry and `<key>/seeded`, written last when seeding. */
 export const blobSentStore: SentStore = {
   async sentIds(key) {
     const prefix = `${BLOB_PREFIX}/${key}/`;
     const ids = new Set<string>();
+    let seeded = false;
     let cursor: string | undefined;
     do {
       const page = await list({ prefix, cursor });
-      for (const blob of page.blobs) ids.add(blob.pathname.slice(prefix.length));
+      for (const blob of page.blobs) {
+        const name = blob.pathname.slice(prefix.length);
+        if (name === SEEDED) seeded = true;
+        else if (name.startsWith(SENT_DIR)) ids.add(name.slice(SENT_DIR.length));
+      }
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
-    return ids.size > 0 ? ids : null;
+    return seeded ? ids : null;
   },
   async markSent(key, ids) {
-    await Promise.all(
-      ids.map((id) =>
-        put(`${BLOB_PREFIX}/${key}/${id}`, '1', {
-          access: 'public',
-          addRandomSuffix: false,
-          allowOverwrite: true,
-          contentType: 'text/plain',
-        }),
-      ),
-    );
+    await Promise.all(ids.map((id) => putMarker(`${BLOB_PREFIX}/${key}/${SENT_DIR}${id}`)));
+  },
+  async seed(key, ids) {
+    await blobSentStore.markSent(key, ids);
+    await putMarker(`${BLOB_PREFIX}/${key}/${SEEDED}`);
   },
 };
 
