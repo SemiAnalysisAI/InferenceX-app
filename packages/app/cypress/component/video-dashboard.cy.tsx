@@ -123,6 +123,9 @@ const stageInView = () =>
     );
   });
 const toggleHardware = (hardware: string) => cy.get(`label[for="checkbox-${hardware}"]`).click();
+/** The legend row's remove button, which hides only that GPU. */
+const removeHardware = (hardware: string) =>
+  cy.get(`label[for="checkbox-${hardware}"] [role="button"]`).click({ force: true });
 const searchParam = (key: string) =>
   cy.location('search').then((search) => new URLSearchParams(search).get(key));
 
@@ -192,6 +195,32 @@ const evidence = (observation: VideoHistoryObservation): ResultsEvidence => ({
 });
 
 /** Publishes the B200 run with the two-sample power trace the detail view reads when it opens. */
+const B200_GPUS = [0, 1, 2, 3].map((index) => `GPU-b200-${index}`);
+/** A 4-GPU measurement window, one sample a second, with a sample on either side outside it. */
+const b200Power = {
+  source: 'srt-slurm.dcgm-power',
+  gpu_uuids: B200_GPUS,
+  window: { start_unix: 100, end_unix: 400 },
+  per_gpu: Object.fromEntries(
+    B200_GPUS.map((uuid) => [uuid, { role: 'h3-server', max_sample_gap_s: 1 }]),
+  ),
+  sample_series: Array.from({ length: 303 }, (_, step) => {
+    const second = 99 + step;
+    const perGpu = Object.fromEntries(
+      B200_GPUS.map((uuid, index) => [
+        uuid,
+        Math.round(900 + index * 40 + 60 * Math.sin((second + index * 25) / 18)),
+      ]),
+    );
+    return {
+      unix_seconds: second,
+      aggregate_watts: Object.values(perGpu).reduce((a, b) => a + b, 0),
+      per_gpu_watts: perGpu,
+      valid: true,
+    };
+  }),
+};
+
 const b200PowerTrace = (page: VideoHistoryPage) => {
   const entry = page.entries.find((item) => item.runId === B200_RUN)!;
   const saved = servingArtifact(Number(B200_RUN), entry.artifact.id, 'NVIDIA B200');
@@ -206,11 +235,7 @@ const b200PowerTrace = (page: VideoHistoryPage) => {
     /^gpu\/c\d+\/power\.json$/u.test(path)
       ? {
           ...(document as Record<string, unknown>),
-          window: { start_unix: 100, end_unix: 101 },
-          sample_series: [
-            { unix_seconds: 100, aggregate_watts: 3800, valid: true },
-            { unix_seconds: 101, aggregate_watts: 3900, valid: true },
-          ],
+          ...b200Power,
         }
       : /^gpu\/c\d+\/gpu-job\.json$/u.test(path)
         ? {
@@ -322,14 +347,33 @@ describe('VideoGenX Results', () => {
       'GitHub Actions Run',
     );
     cy.viewport(1280, 900);
-    cy.get('[data-testid="results-power-trace"] svg').should('exist');
+    // The power panel is the PowerX per-chip telemetry view over the measurement window only.
+    cy.get('[data-testid="results-power-trace"]').within(() => {
+      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('exist');
+      cy.get('[data-testid="power-telemetry-sample-count"]').should('have.text', '1,204');
+      cy.contains('NVIDIA DCGM').should('be.visible');
+      cy.get('[data-testid="gpu-stats-scope"]').should('contain', 'Measurement-window');
+      cy.get('table tbody tr').should('have.length', 4);
+      // One line per GPU from per_gpu_watts; the two samples outside the window are dropped.
+      cy.get('[data-testid="power-telemetry-display-mode-points"]').click();
+      cy.get('[data-testid="power-telemetry-display-series-chips"]').click();
+      cy.get('[data-testid="gpu-metrics-chart-svg"] .point').should('have.length', 1204);
+      cy.get('[data-testid="chart-legend"]').contains('Chip 3').click();
+      cy.get('[data-testid="gpu-metrics-chart-svg"] .point').should('have.length', 903);
+    });
+    cy.get('[data-testid="video-results-detail"]').should(($detail) => {
+      expect($detail[0].scrollWidth).to.be.at.most($detail[0].clientWidth + 1);
+    });
     cy.get('[data-testid="results-detail-latency"]')
       .invoke('text')
       .should('match', /^Recorded median \d/u);
     // Twenty clips have no meaningful tail, so neither the readout nor the histogram names one.
-    cy.get('[data-testid="video-results-detail"]')
-      .invoke('text')
-      .should('not.match', /p9[05]/iu);
+    // The power panel's P95 column is per-chip watts, not a latency tail.
+    cy.get('[data-testid="video-results-detail"]').should(($detail) => {
+      const latency = $detail.clone();
+      latency.find('[data-testid="results-power-trace"]').remove();
+      expect(latency.text()).not.to.match(/p9[05]/iu);
+    });
     cy.get('[data-testid="video-results-detail"]').should('contain', 'of valid clips met it');
     cy.get('[data-testid="results-detail-time"]').should('contain', 'first clip after load');
     cy.get('[data-testid="results-detail-tab-validity"]').click();
@@ -378,7 +422,7 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="point-details-panel"]').should('contain', 'H200');
     // Hidden hardware stops playing; the stage falls back to the named run until it returns.
     cy.get('[data-testid="point-details-close"]').click();
-    toggleHardware('h200');
+    removeHardware('h200');
     stagePill('a').should('contain', 'B200').and('contain', 'Unofficial run');
     playing().should('have.attr', 'data-hardware', 'b200').and('have.attr', 'data-overlay', 'true');
     toggleHardware('h200');
@@ -563,7 +607,7 @@ describe('VideoGenX Results', () => {
       win.requestAnimationFrame(tick);
     });
     // Hiding H100 rescales the plot, so the B200 point moves.
-    toggleHardware('h100');
+    removeHardware('h100');
     cy.wait(1600).then(() => {
       expect(new Set(frames.map(([point]) => point)).size, 'positions').to.be.greaterThan(3);
       for (const [point, badge] of frames) expect(badge).to.equal(point);
@@ -620,6 +664,26 @@ describe('VideoGenX Results', () => {
           .find('rect')
           .should('not.have.attr', 'fill', $h200.attr('fill')),
       );
+  });
+
+  it('drops the engine, then every pill, with the inference line-label switches', () => {
+    cy.viewport(1440, 900);
+    mount({
+      search: '?r_y=videosPerGpuHour',
+      edit: (observation) => {
+        observation.results = evidence(observation);
+      },
+    });
+    cy.contains('[data-series-pill]', 'H200 (SGLang)').should('exist');
+    cy.contains('button', 'Advanced').click();
+    cy.get('label[for="video-results-framework-label"]').click();
+    seriesPills().should('have.length', 3);
+    seriesPills().each(($pill) => expect($pill.text()).not.to.contain('('));
+    cy.contains('[data-series-pill]', 'H200').should('exist');
+    // Line Labels hides the pills; the point labels stay with Deployment Labels.
+    cy.get('label[for="video-results-line-labels"]').click();
+    seriesPills().should('not.exist');
+    cy.get('#video-results-labels').should('have.attr', 'data-state', 'checked');
   });
 
   it('dims the other hardware while a legend row is hovered, also for an unofficial run', () => {
@@ -733,6 +797,52 @@ describe('VideoGenX Results', () => {
     cy.wrap(hiddenMeasures).should('have.length', 0);
     points('[data-hardware="h200"]').first().trigger('mouseleave', { force: true });
     labelled().should('deep.equal', ['b200:true']);
+  });
+
+  it('keeps deployment labels off the pulse rings before a clip is picked', () => {
+    mount({
+      search: '?r_y=videosPerGpuHour&r_optimal=0',
+      editPage: (page) => {
+        // A second deployment per line gives the playing line a label next to pulsing points;
+        // a recent publish date keeps the clips playable.
+        for (const entry of page.entries) {
+          entry.publishedAt = '2026-11-01T00:00:00.000Z';
+          for (const source of entry.sources) {
+            const first = source.observations[0];
+            if (!first) continue;
+            source.observations.push({
+              ...structuredClone(first),
+              id: `two-gpu-${entry.runId}:${first.cell}`,
+              participating: 2,
+              allocated: 2,
+            });
+          }
+        }
+      },
+    });
+    playing().should('exist');
+    cy.get('[data-testid="video-results-chart"]').should(($chart) => {
+      const rings = [...$chart[0].querySelectorAll('.video-clip-pulse')].map((ring) => {
+        // The ring animates its scale, so take its resting box from the point's mark centre.
+        const mark = ring.parentElement!.querySelector('.visible-shape')!.getBoundingClientRect();
+        const x = (mark.left + mark.right) / 2,
+          y = (mark.top + mark.bottom) / 2;
+        return { left: x - 10, right: x + 10, top: y - 10, bottom: y + 10 };
+      });
+      const labels = [
+        ...$chart[0].querySelectorAll<SVGTextElement>('.dot-group[data-labelled] .point-label'),
+      ];
+      expect(rings.length, 'pulsing points').to.be.greaterThan(0);
+      expect(labels.length, 'labelled points').to.be.greaterThan(0);
+      for (const label of labels)
+        for (const b of rings) {
+          const a = label.getBoundingClientRect();
+          expect(
+            a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+            `"${label.textContent}" clear of every pulse ring`,
+          ).to.equal(true);
+        }
+    });
   });
 
   it('shows power and the telemetry action without scrolling the details panel', () => {

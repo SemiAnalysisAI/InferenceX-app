@@ -327,8 +327,10 @@ describe('history projection version', () => {
       // recorded under 9 must be projected again.
       // Re-pinned after stored quality was keyed by the quality family of each result's workload
       // plan and, for Wan2.2, GPU generation; entries do not read quality, so they are unchanged.
+      // Re-pinned after powerTrace samples gained their Unix time and per-GPU watts for the
+      // telemetry view; entries keep only the sample count, so they are unchanged.
       // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
-      sources: '7be41599fd78323070361a62266e0b177efa5fae940f6e88b84da9a417c00cec',
+      sources: 'e90cb85c88f6b5bfe596479c5a7328c0684fba4822f4f6936549d4f5353b8482',
     });
   });
 });
