@@ -286,7 +286,6 @@ describe('modeled system-power tooltip', () => {
       });
       for (const html of [overlay, detailsHtml({ ...official, comparisonDate: true })]) {
         for (const text of expected) expect(html).toContain(text);
-        // The label shows the short revision; the link title keeps the full hash.
         const link = new DOMParser()
           .parseFromString(html, 'text/html')
           .querySelector('[data-testid="tooltip-modeled-system-power"] a')!;
@@ -835,6 +834,11 @@ describe('buildPointDetails', () => {
       }),
     );
     expect(details.links.map((link) => link.action)).toEqual(['reproduce']);
+  });
+
+  it('offers no Reproduce for accelerators other than NVIDIA and AMD GPUs', () => {
+    const details = buildPointDetails(tooltipConfig({ data: pt({ id: undefined, hw: 'tpuv7' }) }));
+    expect(details.links.map((link) => link.action)).not.toContain('reproduce');
   });
 
   it('includes date, xLabel, and yLabel', () => {

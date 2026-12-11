@@ -376,21 +376,13 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
     description: {
       en:
         'Measured accelerator energy per active token of an AgentX point: the same run energy ' +
-        'as J per token, divided only by the prompt tokens the prefix cache did not serve plus ' +
-        "the output tokens. On an aggregated deployment the cached share is the engine's nonzero " +
-        "hit rate where its prompt counter matches the client's prompt total and the rate stays " +
-        "within the trace's theoretical hit rate (Measured). Otherwise, and on every " +
-        'disaggregated deployment, whose decode workers count KV received from prefill as hits, ' +
-        "it is the trace's theoretical hit rate (Assumed); each point says which. " +
-        'Fixed-sequence points have no cached prefix and are ' +
-        `omitted.${MEASURED_TIER_NOTE_EN}`,
+        'as J per token, divided by the uncached prompt tokens plus the output tokens. The ' +
+        'cached share is the engine hit rate where its counters check out (Measured), otherwise ' +
+        `the trace's theoretical hit rate (Assumed); each point says which.${MEASURED_TIER_NOTE_EN}`,
       zh:
         'AgentX 数据点每个未缓存 token 的加速器实测能耗：与每 token 能耗使用同一段运行能耗，' +
-        '但分母只计未命中前缀缓存的提示词与输出 token。聚合式部署中，若引擎命中率非零、' +
-        '提示词计数与客户端的提示词总数一致，且命中率不超过 trace 的理论命中率，缓存占比取引擎命中率（实测）；' +
-        '其余情况以及所有分离式部署（decode worker 会把从 prefill 收到的 KV 计为命中）均取理论命中率（假设），' +
-        '每个数据点都会注明来源。' +
-        `固定序列数据点没有可缓存的前缀，不予绘制。${MEASURED_TIER_NOTE_ZH}`,
+        '但分母只计未命中前缀缓存的提示词与输出 token。缓存占比在引擎计数可信时取引擎命中率（实测），' +
+        `否则取 trace 的理论命中率（假设），每个数据点都会注明来源。${MEASURED_TIER_NOTE_ZH}`,
     },
     formula: {
       en: 'J/tok = measured accelerator energy over the run ÷ (prompt tokens × (1 − cached share) + output tokens)',

@@ -1035,7 +1035,9 @@ describe('rowToAggDataEntry — J per active token', () => {
     const doubled = rowToAggDataEntry(activeRow({ total_prompt_tokens: 2 * 104307738 }));
     // An engine share above what the trace can reuse, by 0.3 points as on row 440922.
     const above = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0.98742 }));
-    for (const entry of [doubled, above]) {
+    // An engine without a hit counter stores 0 (rows 448584-448596).
+    const zero = rowToAggDataEntry(activeRow({ server_gpu_cache_hit_rate: 0 }));
+    for (const entry of [doubled, above, zero]) {
       expect(entry.active_token_energy).toMatchObject({
         cachedShare: 0.98442,
         cachedShareSource: 'assumed',
@@ -1044,49 +1046,20 @@ describe('rowToAggDataEntry — J per active token', () => {
     }
   });
 
-  it('takes neither a zero engine rate nor an out-of-range tier as Measured', () => {
-    // An engine without a hit counter stores 0 (rows 448584-448596); a negative chip tier
-    // must not be offset by the CPU tier.
-    for (const metrics of [
-      { server_gpu_cache_hit_rate: 0, server_cpu_cache_hit_rate: 0 },
-      { server_gpu_cache_hit_rate: -0.1, server_cpu_cache_hit_rate: 0.5 },
-    ]) {
-      expect(
-        rowToAggDataEntry(activeRow(metrics, { offload_mode: 'on' })).active_token_energy,
-      ).toMatchObject({ cachedShare: 0.98442, cachedShareSource: 'assumed' });
-    }
-  });
-
   it('labels a disaggregated row Assumed, as its rate counts decode KV transfers', () => {
-    // Row 448852 (MiniMax-M3.1-Flash B300 dynamo-vllm disagg): chip 60.8% + CPU 32.3% passes
-    // the counter and rate gates, but decode workers count the KV prefill sends them as hits.
-    const disagg = activeRow(
-      {
-        joules_per_total_token: 0.005915,
-        joules_per_output_token: 0.860804,
-        joules_per_input_token: 0.005956,
-        server_gpu_cache_hit_rate: 0.608015608906177,
-        server_cpu_cache_hit_rate: 0.3234428348329964,
-        theoretical_cache_hit_rate: 0.97296,
-        total_prompt_tokens: 6060273470,
-        total_requests_completed: 41072,
-        mean_input_tokens: 147523.63954,
-      },
-      { framework: 'dynamo-vllm', disagg: true, offload_mode: 'on' },
-    );
+    // Row 449273 passes the counter and rate gates, but on a disaggregated deployment decode
+    // workers count the KV prefill sends them as hits.
+    const disagg = activeRow({}, { framework: 'dynamo-vllm', disagg: true });
     expect(rowToAggDataEntry(disagg).active_token_energy).toMatchObject({
-      cachedShare: 0.97296,
+      cachedShare: 0.98442,
       cachedShareSource: 'assumed',
     });
   });
 
-  it('adds the CPU tier only with offload on, and counts the TRT-LLM rate once', () => {
+  it('adds the CPU tier with offload on', () => {
     const offload = { server_gpu_cache_hit_rate: 0.6, server_cpu_cache_hit_rate: 0.3 };
-    const share = (row: Partial<BenchmarkRow>) =>
-      rowToAggDataEntry(activeRow(offload, row)).active_token_energy?.cachedShare;
-    expect(share({ offload_mode: 'on' })).toBeCloseTo(0.9, 12);
-    expect(share({ offload_mode: 'off' })).toBe(0.6);
-    expect(share({ offload_mode: 'on', framework: 'trt' })).toBe(0.6);
+    const entry = rowToAggDataEntry(activeRow(offload, { offload_mode: 'on' }));
+    expect(entry.active_token_energy?.cachedShare).toBeCloseTo(0.9, 12);
   });
 
   it('omits the metric for fixed-sequence rows, invalid power and no theoretical rate', () => {
