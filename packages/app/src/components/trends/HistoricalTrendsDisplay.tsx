@@ -150,8 +150,7 @@ const STRINGS = {
     targetHint: 'Adjust the operating point used by the trend interpolation.',
     targetGroup: 'Trend target',
     targetNotUsed: 'Frontier views cover every interactivity, so this target does not apply.',
-    activeTokenUnavailable:
-      'J per active token is shown per point on PowerX only. A trend value blends points whose cached share is Measured or Assumed, so choose another energy denominator here.',
+    activeTokenUnavailable: 'J per active token has no trend. Choose another option under Per.',
   },
   zh: {
     chartView: '图表视图',
@@ -187,8 +186,7 @@ const STRINGS = {
     targetHint: '调整趋势插值所使用的交互性水平。',
     targetGroup: '趋势目标',
     targetNotUsed: '前沿视图覆盖全部交互性水平，因此该目标不适用。',
-    activeTokenUnavailable:
-      '每未缓存 token 能耗仅在 PowerX 中按数据点显示。趋势值会混合缓存占比为实测或假设的数据点，因此请在此处选择其他能耗分母。',
+    activeTokenUnavailable: '每未缓存 token 能耗没有趋势图，请在“能耗分母”中选择其他选项。',
   },
 };
 

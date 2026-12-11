@@ -1,5 +1,5 @@
 import { track } from '@/lib/analytics/analytics';
-import { overlayRunColor } from '@/lib/charts/overlay-run-style';
+import { UnplottedNote } from '@/components/ui/unplotted-note';
 import type { Locale } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { powerBasisLabel, type PowerBasisLabelStyle } from '@/lib/power/power-basis';
@@ -18,9 +18,6 @@ const STRINGS = {
         `No ${boundary} line for ${points} ${points === 1 ? 'point' : 'points'} with measured GPU power but no estimate.`,
     },
     either: (labels: string[]) => labels.join(' or '),
-    colon: ': ',
-    separator: ', ',
-    count: (points: number) => ` (${points})`,
     unofficial: 'unofficial',
     showTable: 'Show in table',
   },
@@ -33,9 +30,6 @@ const STRINGS = {
     },
     either: (labels: string[]) =>
       labels.map((label, index) => (index > 0 ? `或${latinGap(label)}${label}` : label)).join(''),
-    colon: '：',
-    separator: '、',
-    count: (points: number) => `（${points}）`,
     unofficial: '非官方',
     showTable: '在表格中查看',
   },
@@ -63,54 +57,26 @@ export function UnplottedPowerNote({
     summary.bases.map((basis) => powerBasisLabel(basis, locale, labelStyle)),
   );
   return (
-    <div data-testid="unplotted-power-note" className="text-xs leading-5 text-muted-foreground">
-      <p>
-        {t.heading[summary.missing](points, boundary)}
-        {onShowTable && (
-          <>
-            {' '}
-            <button
-              type="button"
-              className="underline underline-offset-2 hover:text-foreground"
-              onClick={() => {
-                track('inference_unplotted_power_table_opened', {
-                  points,
-                  reasons: groups.map((group) => group.reason).join(','),
-                });
-                onShowTable();
-              }}
-            >
-              {t.showTable}
-            </button>
-          </>
-        )}
-      </p>
-      <ul>
-        {groups.map((group) => (
-          <li key={group.reason} data-reason={group.reason}>
-            <span className="font-medium text-foreground">
-              {allInMeasuredReasonLabel(group.reason, locale)}
-            </span>
-            {t.colon}
-            {group.chips.map((chip, index) => (
-              <span key={`${chip.label}|${chip.overlayRunIndex ?? ''}`}>
-                {index > 0 && t.separator}
-                {chip.overlayRunIndex !== undefined && (
-                  <span
-                    aria-hidden="true"
-                    data-testid="unplotted-power-run-swatch"
-                    className="mr-1 inline-block size-2 rounded-full align-middle"
-                    style={{ backgroundColor: overlayRunColor(chip.overlayRunIndex) }}
-                  />
-                )}
-                {chip.label}
-                {chip.overlayRunIndex !== undefined && ` · ${t.unofficial}`}
-                {t.count(chip.points)}
-              </span>
-            ))}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <UnplottedNote
+      testId="unplotted-power-note"
+      heading={t.heading[summary.missing](points, boundary)}
+      groups={groups.map((group) => ({
+        ...group,
+        label: allInMeasuredReasonLabel(group.reason, locale),
+      }))}
+      unofficial={t.unofficial}
+      action={
+        onShowTable && {
+          label: t.showTable,
+          onClick: () => {
+            track('inference_unplotted_power_table_opened', {
+              points,
+              reasons: groups.map((group) => group.reason).join(','),
+            });
+            onShowTable();
+          },
+        }
+      }
+    />
   );
 }

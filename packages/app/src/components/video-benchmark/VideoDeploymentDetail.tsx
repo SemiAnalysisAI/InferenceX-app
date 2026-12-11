@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Distribution } from '@/components/inference/agentic-point/distribution';
+import { GpuTelemetryPanels } from '@/components/gpu-power/GpuTelemetryPanels';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
@@ -22,14 +23,14 @@ import { cardMemoryGb, enginePeakMemoryMb } from './peak-memory';
 import { repeatability, repeatabilityRows } from './repeatability';
 import { precisionTag, type ResultCell, type ResultsState } from './results';
 import { COST_BASES, costTierName, resultsPointKey } from './results-chart';
-import { powerTrace } from './results-evidence';
+import { videoPowerTelemetry } from './power-telemetry';
 import { deploymentSettings, gpuLayout } from './settings';
 import { timeSplit, type TimeSplit } from './time-split';
 import { usePublishedCell } from './use-published-cell';
 import { ScrollFade } from './use-scroll-fade';
 import { dollarFigures, kwhText, reading, signedPercent } from './format';
 import VideoDeploymentConfig, { Panel } from './VideoDeploymentConfig';
-import { ResultsLines, resultsNumber as n } from './VideoResultsCharts';
+import { resultsNumber as n } from './VideoResultsCharts';
 import styles from './results.module.css';
 
 const VideoReproduceSheet = dynamic(
@@ -41,6 +42,8 @@ const STRINGS = {
   en: {
     back: 'Back to Overview',
     unofficial: 'Unofficial run',
+    preview: 'InferenceX Official Preview',
+    previewRun: 'None (vendor-run official preview)',
     deployments: 'Deployments',
     clips: 'clips',
     notMeasuredGpus: (count: number) => `${count} GPU · not measured`,
@@ -70,8 +73,11 @@ const STRINGS = {
     trace: 'GPU Board Power over Time',
     traceLoading: 'Loading power trace…',
     traceFailed: 'Power trace could not be loaded',
-    time: 'Time (s)',
-    powerSummary: (avg: string, peak: string) => `Average ${avg} · observed peak ${peak}`,
+    traceWindow: 'Measurement window',
+    traceNote:
+      'Measurement window only: first measurement submit to last downloaded clip. Server start-up and warmup are excluded.',
+    traceStatsScope:
+      'Measurement-window statistics; server start-up and warmup are excluded, and the selected chart window does not change this table.',
     energy: 'Energy',
     perClip: 'kJ per valid clip',
     perFrame: 'J per frame',
@@ -149,6 +155,8 @@ const STRINGS = {
   zh: {
     back: '返回概览',
     unofficial: '非官方运行',
+    preview: 'InferenceX 官方预览',
+    previewRun: '无（厂商自测的官方预览）',
     deployments: '部署',
     clips: '条视频',
     notMeasuredGpus: (count: number) => `${count} 张 GPU · 未测量`,
@@ -178,8 +186,9 @@ const STRINGS = {
     trace: 'GPU 板卡功率时间序列',
     traceLoading: '正在加载功率时间序列…',
     traceFailed: '无法加载功率时间序列',
-    time: '时间（s）',
-    powerSummary: (avg: string, peak: string) => `平均 ${avg} · 观测峰值 ${peak}`,
+    traceWindow: '测量窗口',
+    traceNote: '仅含测量窗口：从首个测量请求提交到最后一条视频下载完成，不含服务启动与 warmup。',
+    traceStatsScope: '测量窗口内的统计，不含服务启动与 warmup；不随图表所选时间窗口变化。',
     energy: '能耗',
     perClip: '每条有效视频能耗（kJ）',
     perFrame: '每帧能耗（J）',
@@ -258,11 +267,10 @@ const STRINGS = {
 const costFigures = (value: number | null | undefined) =>
   finite(value) ? dollarFigures(value) : '—';
 
-const withUnit = (value: number | null | undefined, unit: string, digits: number) =>
-  value === null || value === undefined ? '—' : `${n(value, digits)} ${unit}`;
-
 /** Pairs two facts per row on phones; a `wide` fact (long prose) takes the full row there. */
-function Facts({ rows }: { rows: [string, ReactNode, { wide?: boolean }?][] }) {
+type FactRow = [string, ReactNode, { wide?: boolean }?];
+
+function Facts({ rows }: { rows: FactRow[] }) {
   return (
     <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-2 text-sm sm:gap-x-6 lg:grid-cols-4">
       {rows.map(([label, value, options]) => (
@@ -497,8 +505,8 @@ export default function VideoDeploymentDetail({
   );
   // Older History has no sample count, so only a recorded zero rules a trace out.
   const traced = evidence?.powerValid === true && evidence.powerSamples !== 0;
-  const samples = useMemo(
-    () => (traced && stored ? powerTrace(stored.bundle, stored.cell) : []),
+  const telemetry = useMemo(
+    () => (traced && stored ? videoPowerTelemetry(stored.bundle, stored.cell) : null),
     [traced, stored],
   );
   const peakMb = useMemo(
@@ -553,6 +561,7 @@ export default function VideoDeploymentDetail({
             description={[
               cell.metadata.date ?? s.notRecorded,
               ...(cell.overlay ? [`${s.unofficial} #${point.runId}`] : []),
+              ...(point.preview ? [s.preview] : []),
             ].join(' · ')}
             actions={<ShareButton />}
           />
@@ -618,7 +627,7 @@ export default function VideoDeploymentDetail({
             ]}
           />
           <div
-            className="grid grid-cols-3 gap-2 border-t border-border/70 pt-4 sm:flex sm:flex-wrap"
+            className="grid grid-cols-3 gap-2 border-t border-border/70 pt-4 empty:hidden sm:flex sm:flex-wrap"
             role="group"
             aria-label={s.actions}
             data-testid="results-detail-actions"
@@ -640,19 +649,22 @@ export default function VideoDeploymentDetail({
                 </a>
               </Button>
             ))}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="min-w-0"
-              data-action="reproduce"
-              onClick={() => {
-                setReproducing(true);
-                track('video_results_detail_action_opened', { action: 'reproduce' });
-              }}
-            >
-              <span className="truncate">{s.actionReproduce}</span>
-            </Button>
+            {/* A preview result has no CI run to reproduce from. */}
+            {!point.preview && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-w-0"
+                data-action="reproduce"
+                onClick={() => {
+                  setReproducing(true);
+                  track('video_results_detail_action_opened', { action: 'reproduce' });
+                }}
+              >
+                <span className="truncate">{s.actionReproduce}</span>
+              </Button>
+            )}
           </div>
           {reproducing && (
             <VideoReproduceSheet
@@ -723,46 +735,6 @@ export default function VideoDeploymentDetail({
                     cell.deadlineAttainment === null
                       ? null
                       : `${n(cell.deadlineAttainment * 100, 0)}%`,
-                  )}
-                </p>
-              </Panel>
-              <Panel title={s.trace} stale={stale}>
-                <div data-testid="results-power-trace">
-                  {samples.length > 0 ? (
-                    <ResultsLines
-                      series={[
-                        {
-                          key: point.hardwareKey ?? '',
-                          label: hardware,
-                          color,
-                          points: samples.map((sample) => ({
-                            x: sample.seconds,
-                            y: sample.watts,
-                          })),
-                        },
-                      ]}
-                      label={s.trace}
-                      xLabel={s.time}
-                      yLabel="W"
-                      width={phone ? 380 : 630}
-                    />
-                  ) : traced && (read.status === 'loading' || stale) ? (
-                    // Holds the chart's canvas, so the panel does not grow when the trace arrives.
-                    <Skeleton
-                      className={phone ? 'aspect-[380/262] w-full' : 'aspect-[630/262] w-full'}
-                      role="status"
-                      aria-label={s.traceLoading}
-                    />
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {traced && read.status === 'failed' ? s.traceFailed : s.notRecorded}
-                    </p>
-                  )}
-                </div>
-                <p className="text-xs">
-                  {s.powerSummary(
-                    withUnit(point.avgPowerW, 'W', 0),
-                    withUnit(evidence?.peakPowerW, 'W', 0),
                   )}
                 </p>
               </Panel>
@@ -876,6 +848,32 @@ export default function VideoDeploymentDetail({
                 {peakMb !== null && <p className="text-xs text-muted-foreground">{s.memoryNote}</p>}
               </Panel>
             </div>
+            <Panel
+              title={s.trace}
+              stale={stale}
+              className="border-0 p-0 sm:p-0"
+              data-testid="results-power-trace"
+            >
+              {telemetry ? (
+                <div className="flex min-w-0 flex-col gap-4">
+                  <GpuTelemetryPanels
+                    series={telemetry}
+                    hardware={point.hardwareKey ?? undefined}
+                    analyticsPrefix="video_results_power"
+                    analyticsProps={{ gpu: point.hardwareKey ?? '' }}
+                    note={s.traceNote}
+                    windowLabel={s.traceWindow}
+                    statsScope={s.traceStatsScope}
+                  />
+                </div>
+              ) : traced && (read.status === 'loading' || stale) ? (
+                <Skeleton className="h-150 w-full" role="status" aria-label={s.traceLoading} />
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {traced && read.status === 'failed' ? s.traceFailed : s.notRecorded}
+                </p>
+              )}
+            </Panel>
             <p className="text-xs text-muted-foreground">{notMeasured}</p>
           </TabsContent>
           <TabsContent value="configuration" className="pt-2">
@@ -933,17 +931,19 @@ export default function VideoDeploymentDetail({
                   [s.runtime, code(point.runtime), { wide: true }],
                 ]}
               />
-              <a
-                href="#comparison-clips"
-                className="text-sm underline"
-                onClick={(event) => {
-                  event.preventDefault();
-                  track('video_results_quality_clips_opened', { metric: 'psnr' });
-                  onPsnr();
-                }}
-              >
-                {s.psnr}
-              </a>
+              {!point.preview && (
+                <a
+                  href="#comparison-clips"
+                  className="text-sm underline"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    track('video_results_quality_clips_opened', { metric: 'psnr' });
+                    onPsnr();
+                  }}
+                >
+                  {s.psnr}
+                </a>
+              )}
             </Panel>
           </TabsContent>
           <TabsContent value="sources" className="pt-2">
@@ -953,10 +953,15 @@ export default function VideoDeploymentDetail({
                   [s.model, cell.metadata.model],
                   [s.workload, point.workload, { wide: true }],
                   [s.runtime, code(point.runtime), { wide: true }],
-                  [s.run, code(point.runId)],
-                  [s.artifact, code(String(point.artifactId))],
+                  // A preview result has no CI run, so no artifact or approval receipt either.
+                  [s.run, point.preview ? s.previewRun : code(point.runId)],
+                  ...(point.preview
+                    ? []
+                    : [[s.artifact, code(String(point.artifactId))] satisfies FactRow]),
                   [s.point, code(point.id)],
-                  [s.approval, point.approved ? s.approved : s.unapproved],
+                  ...(point.preview
+                    ? []
+                    : [[s.approval, point.approved ? s.approved : s.unapproved] satisfies FactRow]),
                 ]}
               />
             </Panel>

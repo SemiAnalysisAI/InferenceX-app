@@ -138,7 +138,7 @@ describe('generateHoverTooltipContent', () => {
     expect(hasCacheBar).toBe(true);
   });
 
-  it('shows J per total token beside J per active token, each with its denominator', () => {
+  it('shows J per active token beside J per total token, then the cached share', () => {
     const data = agenticPoint({
       active_token_energy: {
         joulesPerToken: 2.44,
@@ -147,24 +147,21 @@ describe('generateHoverTooltipContent', () => {
         cachedShareSource: 'measured',
       },
       measuredJPerActiveToken: { y: 2.44, roof: false },
+      y: 2.44,
     });
-    const note =
-      'active = uncached prompt + output, 94.9% of prompt cached (Measured: engine hit rate)';
     const axis: Partial<TooltipConfig> = {
       yLabel: 'Measured J per Active Token (J/tok)',
       selectedYAxisMetric: 'y_measuredJPerActiveToken',
     };
-    expect(hover(config(data, axis)).text).toContain(
-      `0.055 J/total token · total = prompt + output · ${note}`,
-    );
-    expect(hover(config(data)).text).not.toContain(note);
+    const { text } = hover(config(data, axis));
+    expect(text).toMatch(/2\.44 J\/active token\s*0\.055 J\/total token/);
+    expect(text).toContain('94.9% of prompt cached (measured)');
+    expect(hover(config(data)).text).not.toContain('of prompt cached');
     const assumed = agenticPoint({
       ...data,
       active_token_energy: { ...data.active_token_energy!, cachedShareSource: 'assumed' },
     });
-    expect(hover(config(assumed, axis)).text).toContain(
-      '94.9% of prompt cached (Assumed: theoretical hit rate)',
-    );
+    expect(hover(config(assumed, axis)).text).toContain('94.9% of prompt cached (assumed)');
   });
 
   it('leaves pinned-only details out of the hover card', () => {

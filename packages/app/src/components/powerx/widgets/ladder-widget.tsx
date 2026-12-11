@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { track } from '@/lib/analytics/analytics';
 import { AIR_COOLED_SYSTEM_PUE, LIQUID_COOLED_RACK_PUE } from '@/lib/power/facility-pue';
+import { OTHER_MODULE_POWER_W } from '@/lib/power/power_model/models/advanced/components/bianca/bianca';
 import {
   buildLadder,
   exampleGpuWatts,
@@ -69,8 +70,8 @@ const STRINGS = {
       h200: `H200 sits in the same Hopper HGX chassis as H100, so the model around its measured board is the same: ${HGX_PARTS_EN}, with PUE ${AIR_COOLED_SYSTEM_PUE} for air cooling.`,
       b200: `On a B200 HGX chassis the exporter reports GPU board power. The model adds ${HGX_PARTS_EN} around it, and PUE ${AIR_COOLED_SYSTEM_PUE} covers air cooling.`,
       b300: `On a B300 HGX chassis the exporter reports GPU board power. Its ConnectX-8 NICs sit on the GPU baseboard and there are no chassis PCIe switches; two x86 CPUs, 32 DIMMs, ten NVMe drives, the baseboard NICs, fans and PSU loss are modeled, and PUE ${AIR_COOLED_SYSTEM_PUE} covers air cooling.`,
-      gb200: `On NVL72 the GPU module is measured per compute tray. Each Bianca board pairs two GPUs with one Grace CPU and its LPDDR5X; the Grace socket is measured when the window passes the Grace check and modeled otherwise. NVSwitch trays, fans and power shelves are modeled, and PUE ${LIQUID_COOLED_RACK_PUE} covers liquid cooling.`,
-      gb300: `GB300 NVL72 is read like GB200: the GPU module measured per compute tray, two GPUs per Grace CPU on each Bianca board, the Grace socket measured when its window passes the Grace check, and NVSwitch trays, fans and power shelves modeled, with PUE ${LIQUID_COOLED_RACK_PUE} for liquid cooling.`,
+      gb200: `On NVL72 the GPU module is measured per compute tray. Each Bianca board pairs two GPUs with one Grace CPU and its LPDDR5X; the Grace socket is measured when the window passes the Grace check and modeled otherwise. Each board also carries a fixed ${OTHER_MODULE_POWER_W} W of other module power, the module draw outside the GPU and Grace meters. NVSwitch trays, fans and power shelves are modeled, and PUE ${LIQUID_COOLED_RACK_PUE} covers liquid cooling.`,
+      gb300: `GB300 NVL72 is read like GB200: the GPU module measured per compute tray, two GPUs per Grace CPU on each Bianca board, the Grace socket measured when its window passes the Grace check, a fixed ${OTHER_MODULE_POWER_W} W of other module power per board, and NVSwitch trays, fans and power shelves modeled, with PUE ${LIQUID_COOLED_RACK_PUE} for liquid cooling.`,
       mi300x: amdEn(16, 'Broadcom Thor 2'),
       mi325x: amdEn(24, 'Broadcom Thor 2'),
       mi355x: amdEn(24, 'AMD Pollara'),
@@ -100,8 +101,8 @@ const STRINGS = {
       h200: `H200 与 H100 使用同一款 Hopper HGX 机箱，实测板卡周围的模型相同：${HGX_PARTS_ZH}，风冷按 PUE ${AIR_COOLED_SYSTEM_PUE} 计。`,
       b200: `B200 HGX 机箱上 exporter 上报的是 GPU 板卡功耗。周围的${HGX_PARTS_ZH}都由模型估算，风冷按 PUE ${AIR_COOLED_SYSTEM_PUE} 计。`,
       b300: `B300 HGX 机箱上 exporter 上报的是 GPU 板卡功耗。ConnectX-8 NIC 位于 GPU 基板上，机箱没有 PCIe 交换芯片；2 颗 x86 CPU、32 条 DIMM、10 块 NVMe 盘、基板 NIC、风扇和 PSU 损耗都由模型估算，风冷按 PUE ${AIR_COOLED_SYSTEM_PUE} 计。`,
-      gb200: `NVL72 上按计算托盘实测 GPU 模组功耗。每块 Bianca 板卡搭载 2 颗 GPU、1 颗 Grace CPU 及其 LPDDR5X；窗口通过 Grace 校验时 Grace socket 也是实测值，否则由模型估算。NVSwitch 托盘、风扇和电源架由模型估算，液冷按 PUE ${LIQUID_COOLED_RACK_PUE} 计。`,
-      gb300: `GB300 NVL72 的读法与 GB200 相同：按计算托盘实测 GPU 模组功耗，每块 Bianca 板卡上 2 颗 GPU 搭配 1 颗 Grace CPU，窗口通过 Grace 校验时 Grace socket 为实测值；NVSwitch 托盘、风扇和电源架由模型估算，液冷按 PUE ${LIQUID_COOLED_RACK_PUE} 计。`,
+      gb200: `NVL72 上按计算托盘实测 GPU 模组功耗。每块 Bianca 板卡搭载 2 颗 GPU、1 颗 Grace CPU 及其 LPDDR5X；窗口通过 Grace 校验时 Grace socket 也是实测值，否则由模型估算。每块板卡另计固定 ${OTHER_MODULE_POWER_W} W 的模组其余功耗，即模组功耗中 GPU 和 Grace 读数都未覆盖的部分。NVSwitch 托盘、风扇和电源架由模型估算，液冷按 PUE ${LIQUID_COOLED_RACK_PUE} 计。`,
+      gb300: `GB300 NVL72 的读法与 GB200 相同：按计算托盘实测 GPU 模组功耗，每块 Bianca 板卡上 2 颗 GPU 搭配 1 颗 Grace CPU，窗口通过 Grace 校验时 Grace socket 为实测值，每块板卡另计固定 ${OTHER_MODULE_POWER_W} W 的模组其余功耗；NVSwitch 托盘、风扇和电源架由模型估算，液冷按 PUE ${LIQUID_COOLED_RACK_PUE} 计。`,
       mi300x: amdZh(16, 'Broadcom Thor 2'),
       mi325x: amdZh(24, 'Broadcom Thor 2'),
       mi355x: amdZh(24, 'AMD Pollara'),

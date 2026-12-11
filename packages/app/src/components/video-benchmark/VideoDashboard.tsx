@@ -1353,7 +1353,6 @@ export default function VideoDashboard({
                     cells={deploymentCells}
                     published={published}
                     history={chipHistory ? projection.history : null}
-                    roster={roster}
                     state={state}
                     colorFor={colorFor}
                     labels={labels}
