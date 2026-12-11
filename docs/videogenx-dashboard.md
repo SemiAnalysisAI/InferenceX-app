@@ -183,7 +183,7 @@
   - A trace with only totals and no `per_gpu_watts` says Not recorded rather than drawing a total as a chip.
   - Collector comes from `power.semantics.scope` (DCGM on NVIDIA, the AMD device metrics exporter on MI355X); `power.source` names only the harness (`srt-slurm`).
   - GPUs are numbered in `power.gpu_uuids` order. `videoPowerSeries` buckets the same rows into a PowerX `GpuPowerSeries`.
-- Under a drawn trace, a link opens the deployment in PowerX's video scenario (`powerXVideoHref`, `video-powerx.ts`): `/pwx` Over Time with its model, workload, precision and `i_vpoint`. An engine `/vgx` does not chart for that GPU opens PowerX's first deployment instead. See [PowerX video scenario](./powerx-permanent-view.md#video-scenario-i_seqvideo-clip).
+- Under a drawn trace, a link opens the deployment in PowerX's video scenario (`powerXVideoHref`, `video-powerx-href.ts`, a leaf so `/vgx` does not load the PowerX transforms): `/pwx` Over Time with its model, workload, precision and `i_vpoint`. An engine `/vgx` does not chart for that GPU opens PowerX's first deployment instead. See [PowerX video scenario](./powerx-permanent-view.md#video-scenario-i_seqvideo-clip).
 - The trace `Skeleton` shows only when History marks power valid and does not record zero samples (older History has no count). Otherwise the panel says Not recorded.
 - Switching deployments keeps the previous read's trace, time split, peak memory and Configuration on screen, dimmed by `motion-stale`, until the new read lands. `Skeleton`s show only on the first read.
 

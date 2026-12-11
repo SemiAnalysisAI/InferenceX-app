@@ -287,11 +287,18 @@ returns the same rows from the same transforms (`videoPowerXView`).
   whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
   plotted rather than drawn at zero.
 - `video-powerx.ts` reads `/vgx`'s results code, so nothing mounted on every route imports it
-  statically. The global filter, the inference chart and Breakdown read the axes from
-  `video-powerx-axis.ts` (no `components/video-benchmark` imports) and load the transforms with
-  `useVideoPowerXModule` only on `/pwx`; `use-video-history.ts` imports History's parsers inside
-  its query, and the per-GPU split is a `next/dynamic` chunk. A static import there put about
-  70 KB into every route's first-load JS (`check:route-budgets`).
+  statically. The inference chart and Breakdown read the axes from `video-powerx-axis.ts` (no
+  `components/video-benchmark` imports) and load the transforms with `useVideoPowerXModule` only
+  on `/pwx`; `use-video-history.ts` loads the leaf `read-first-history.ts` inside its query (an
+  `import()` of History's own modules kept all their exports in `/vgx`), and the per-GPU split is
+  a `next/dynamic` chunk. A static import there put about 70 KB into every route's first-load JS
+  (`check:route-budgets`).
+- The global filter holds only a slot for the video models it offers (`setVideoOffers`). The
+  `/pwx` pages fill it (`VideoPowerXOffers`, which reads History and the transforms) and clear it
+  on unmount, so no other route carries that code. `/vgx`'s PowerX link comes from the leaf
+  `video-powerx-href.ts` for the same reason. What every route still carries is the video
+  entries in shared registries: the `video-clip` scenario, the per-clip metrics, the video model
+  names and the `i_vx`/`i_vwork`/`i_vpoint`/`i_vat` URL keys, about {{KB}} KB.
 - Every deployment gets IT and facility power from the same server model token rows use
   (`modelVideoSystemPower` in `modeled-system-power.ts`), fed its measured W per GPU: a
   deployment smaller than one chassis takes its GPUs' share, as AgentX does, and hardware the

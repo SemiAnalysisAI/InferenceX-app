@@ -31,9 +31,7 @@ function isEnumValue<T extends Record<string, string>>(e: T, v: string): v is T[
 }
 
 import { useAvailability } from '@/hooks/api/use-availability';
-import { useVideoHistoryPoints } from '@/hooks/api/use-video-history';
 import { isVideoModelId } from '@/components/video-benchmark/models';
-import { useVideoPowerXModule } from '@/lib/power/use-video-powerx-module';
 import { isPowerXPathname } from '@/lib/routing/dashboard-routes';
 import { useWorkflowInfo, workflowInfoQueryOptions } from '@/hooks/api/use-workflow-info';
 import { useUrlState } from '@/hooks/useUrlState';
@@ -126,6 +124,8 @@ export interface GlobalFilterActionsContextType {
   setSelectedRunId: (id: string) => void;
   /** The provider's request and selection after `change`, or null when it would ignore it. */
   previewFilterChange: (change: FilterChange) => FilterPreview | null;
+  /** PowerX's video page sets the VideoGenX models it offers; `undefined` when it unmounts. */
+  setVideoOffers: (offers: readonly AvailableModelScenario[] | undefined) => void;
 }
 
 export interface GlobalFilterRunContextType {
@@ -886,22 +886,13 @@ export function GlobalFilterProvider({
     void refetchAvailability();
   }, [refetchAvailability]);
   const { availableModelsAndScenarios: unofficialAvailable } = useUnofficialRun();
-  // PowerX also offers VideoGenX models, as the video-clip scenario. They join what the model,
-  // scenario and precision selectors offer, not the unofficial-run overlay logic.
-  const powerXRoute = isPowerXPathname(pathname);
-  const { data: videoHistoryPoints } = useVideoHistoryPoints(powerXRoute);
-  const { module: videoPowerX } = useVideoPowerXModule(powerXRoute);
+  // PowerX also offers VideoGenX models, as the video-clip scenario. Its page reads History and
+  // sets them (`VideoPowerXOffers`), so other routes carry none of that code. They join what the
+  // model, scenario and precision selectors offer, not the unofficial-run overlay logic.
+  const [videoOffers, setVideoOffers] = useState<readonly AvailableModelScenario[]>();
   const offeredAvailable = useMemo<readonly AvailableModelScenario[]>(
-    () =>
-      powerXRoute && videoHistoryPoints && videoPowerX
-        ? [
-            ...unofficialAvailable,
-            ...(videoPowerX.videoPowerXAvailability(
-              videoHistoryPoints,
-            ) as AvailableModelScenario[]),
-          ]
-        : unofficialAvailable,
-    [powerXRoute, videoHistoryPoints, videoPowerX, unofficialAvailable],
+    () => (videoOffers ? [...unofficialAvailable, ...videoOffers] : unofficialAvailable),
+    [videoOffers, unofficialAvailable],
   );
 
   const dbModelKeys = useMemo<string[]>(() => modelDbKeys(selectedModel), [selectedModel]);
@@ -1167,6 +1158,7 @@ export function GlobalFilterProvider({
       setSelectedRunDate: setSelectedRunDateManual,
       setSelectedRunId,
       previewFilterChange,
+      setVideoOffers,
     }),
     [
       selectModel,

@@ -10,14 +10,9 @@ export function videoHistoryQueryOptions(enabled = true) {
     queryKey: ['video-history', 'first-read'],
     queryFn: async ({ signal }) => {
       // Loaded on use: global providers mount this hook on every route, and only PowerX reads it.
-      const [{ historyIncomplete }, { videoPoints }, { readHistory }] = await Promise.all([
-        import('@/components/video-benchmark/history'),
-        import('@/components/video-benchmark/points'),
-        import('@/components/video-benchmark/use-video-points'),
-      ]);
-      const { data, response } = await readHistory(1, signal);
-      if (historyIncomplete(response)) throw new Error('Published history incomplete');
-      return videoPoints([data]);
+      const { readFirstHistoryPoints } =
+        await import('@/components/video-benchmark/read-first-history');
+      return readFirstHistoryPoints(signal);
     },
     enabled,
     staleTime: 5 * 60_000,

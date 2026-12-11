@@ -11,8 +11,8 @@ import {
   powerBreakdownInteractivity,
 } from '@/components/inference/utils/power-breakdown';
 
+import { powerXVideoHref } from './video-powerx-href';
 import {
-  powerXVideoHref,
   videoGpuBreakdown,
   videoHeadroomRows,
   videoPowerXAvailability,
@@ -63,6 +63,23 @@ const deployment = (
 };
 
 const selection = { model, workload: null, precisions: [] };
+
+describe('videoPowerXCells', () => {
+  it("opens a model's own workload when the pick belongs to another model", () => {
+    const wan = 'Wan-AI/Wan2.2-T2V-A14B-Diffusers';
+    const key = JSON.parse(eligible.workloadKey!) as { plan: { model_id: string } };
+    const wanKey = JSON.stringify({ ...key, plan: { ...key.plan, model_id: wan } });
+    const points = [
+      deployment('h3-h200', 'h200', 'sglang', 60),
+      { ...deployment('wan-h200', 'h200', 'sglang', 90), model: wan, workloadKey: wanKey },
+    ];
+    // A Wan workload pick, kept after switching the model to MiniMax-H3.
+    const wanWorkload = videoPowerXCells(points, { ...selection, model: wan }).workload;
+    const { cells, workload } = videoPowerXCells(points, { ...selection, workload: wanWorkload });
+    expect(videoPowerXData(cells, 'p50').points.map((row) => row.hwKey)).toEqual(['h200_sglang']);
+    expect(workload).toBe(videoPowerXCells(points, selection).workload);
+  });
+});
 
 const lateDeployment = (gpus: number, observedAt: string): VideoPoint => ({
   ...deployment(`h200-${gpus}`, 'h200', 'sglang', 240 / gpus, { gpus }),

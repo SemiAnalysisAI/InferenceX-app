@@ -49,6 +49,8 @@ const mocks = {
   pathname: null as string | null,
   videoHistory: undefined as VideoPoint[] | undefined,
   videoHistoryEnabled: vi.fn<(enabled: boolean) => void>(),
+  /** Mount `VideoPowerXOffers`, as PowerX's page does. */
+  powerXPage: false,
 };
 
 mock.module('@/lib/runtime/use-feature-gate', async () => {
@@ -75,7 +77,7 @@ mock.module('@/hooks/api/use-workflow-info', () => ({
   },
 }));
 mock.module('@/hooks/api/use-video-history', () => ({
-  useVideoHistoryPoints: (enabled: boolean) => {
+  useVideoHistoryPoints: (enabled = true) => {
     mocks.videoHistoryEnabled(enabled);
     return { data: enabled ? mocks.videoHistory : undefined };
   },
@@ -91,6 +93,7 @@ mock.module('@/providers/unofficial-run-provider', () => ({
   useUnofficialRun: () => ({ availableModelsAndScenarios: mocks.unofficialAvailable }),
 }));
 
+import { VideoPowerXOffers } from '@/components/inference/powerx/VideoPowerXOffers';
 import {
   GlobalFilterProvider,
   useGlobalFilterActions,
@@ -173,6 +176,7 @@ function ProviderHarness({
       <WorkflowProbe />
       <AvailabilityProbe />
       <ActionIdentityProbe />
+      {mocks.powerXPage && <VideoPowerXOffers />}
     </GlobalFilterProvider>
   );
 }
@@ -204,6 +208,7 @@ beforeEach(() => {
   mocks.pathname = null;
   mocks.videoHistory = undefined;
   mocks.videoHistoryEnabled.mockClear();
+  mocks.powerXPage = false;
   mocks.getUrlParam.mockReset();
   mocks.getUrlParam.mockReturnValue(undefined);
   mocks.setUrlParams.mockReset();
@@ -487,27 +492,34 @@ const videoHistory = () => videoPoints([fixture as unknown as VideoHistoryPage])
 describe('GlobalFilterProvider video models', () => {
   const H3 = 'MiniMaxAI/MiniMax-H3' as Model;
 
-  // The provider loads the PowerX video transforms on demand; have them loaded before mounting.
+  // PowerX's page loads the video transforms on demand; have them loaded before mounting.
   beforeAll(() => loadVideoPowerX());
 
-  it('offers VideoGenX models on PowerX only, under the video scenario', () => {
+  it('offers VideoGenX models only while PowerX offers them, under the video scenario', () => {
     mocks.videoHistory = videoHistory();
     mocks.pathname = '/infx/inference';
     mountProvider();
-    expect(mocks.videoHistoryEnabled).not.toHaveBeenCalledWith(true);
+    expect(mocks.videoHistoryEnabled).not.toHaveBeenCalled();
     expect(availabilitySnapshot?.availableModels).not.toContain(H3);
     act(() => root?.unmount());
     root = undefined;
 
     mocks.pathname = '/zh/pwx';
+    mocks.powerXPage = true;
     mountProvider();
     expect(mocks.videoHistoryEnabled).toHaveBeenLastCalledWith(true);
     expect(availabilitySnapshot?.availableModels).toContain(H3);
+
+    // Leaving the page withdraws them.
+    mocks.powerXPage = false;
+    act(() => rerenderProvider?.());
+    expect(availabilitySnapshot?.availableModels).not.toContain(H3);
   });
 
   it('moves onto the video scenario and back when a video, then a token model is picked', () => {
     mocks.videoHistory = videoHistory();
     mocks.pathname = '/pwx';
+    mocks.powerXPage = true;
     mountProvider();
     act(() => selectModel?.(H3));
     expect(selectionSnapshot?.selectedModel).toBe(H3);
