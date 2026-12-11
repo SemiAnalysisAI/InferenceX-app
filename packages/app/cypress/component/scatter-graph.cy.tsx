@@ -1367,6 +1367,59 @@ describe('ScatterGraph', () => {
       });
   });
 
+  it('wraps a long framework onto more lines on a phone-width chart instead of cutting it', () => {
+    cy.viewport(390, 800);
+    const hwKey = 'gb300_dynamo-sglang';
+    const data = [8, 16].map((x, index) =>
+      createMockInferenceData({ hwKey, x, y: 300 - index * 60, precision: Precision.FP4 }),
+    );
+    mountWithProviders(
+      <div style={{ width: 300, height: 420 }}>
+        <ScatterGraph
+          chartId="test-scatter-phone-engine"
+          modelLabel="DeepSeek R1"
+          data={data}
+          xLabel="Concurrency"
+          yLabel="Throughput / Chip (tok/s)"
+          chartDefinition={createMockChartDefinition({ chartType: 'interactivity' })}
+        />
+      </div>,
+      {
+        inference: {
+          hardwareConfig: {
+            [hwKey]: {
+              name: 'gb300-dynamo-sglang',
+              label: 'GB300 NVL72',
+              suffix: '(Dynamo SGLang)',
+              gpu: 'GB300',
+            },
+          },
+          activeHwTypes: new Set([hwKey]),
+          hwTypesWithData: new Set([hwKey]),
+          selectedPrecisions: [Precision.FP4],
+          showLineLabels: true,
+        },
+        unofficial: {},
+      },
+    );
+    cy.get(`#test-scatter-phone-engine svg .line-label[data-hw-key="${hwKey}"]`)
+      .should('have.attr', 'data-visible', '1')
+      .find('.ll-text')
+      .should(($text) => {
+        const label = $text[0];
+        const pieces = [...label.querySelectorAll(':scope > tspan')];
+        expect(pieces.map((tspan) => tspan.textContent?.trim()).join(' ')).to.equal(
+          'GB300 NVL72 (Dynamo SGLang)',
+        );
+        expect(label.textContent).not.to.contain('…');
+        const lines = new Set(pieces.map((tspan) => Math.round(tspan.getBoundingClientRect().top)));
+        expect(lines.size).to.be.greaterThan(1);
+      });
+    cy.get(
+      `#test-scatter-phone-engine svg .line-label[data-hw-key="${hwKey}"] [data-engine="sglang"]`,
+    ).should('exist');
+  });
+
   it('renders a line label for a singleton unofficial overlay series', () => {
     const runUrl = 'https://github.com/x/y/actions/runs/31266452885';
     const interactivityChartDef = createMockChartDefinition({
