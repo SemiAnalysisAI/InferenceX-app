@@ -176,15 +176,14 @@ link still opens that view for locked visitors.
   and Power Draw, then the view's own controls: Boundary, Energy Per and the Provisioned Bound
   toggle where rated lines exist on Energy per Token (the view opens on Energy Per: All tokens,
   J per input + output token, because aggregated serving shares GPUs between prefill and decode
-  and cannot split their energy by phase; All tokens and Output carry the IT, Facility and
-  rated boundaries, Query only the IT and Facility ones, `ENERGY_METRICS` in `powerx-views.ts`;
-  Active tokens, GPU measured only and enabled on the AgentX scenario only, divide by uncached
-  prompt plus output tokens, see [J per active token](#j-per-active-token); for Query see
-  [Median and P90 per query](#median-and-p90-per-query)); Boundary, Show As and Statistic on
+  and cannot split their energy by phase; only All tokens and Output carry the IT, Facility and
+  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`; Active tokens, GPU measured only and
+  enabled on the AgentX scenario only, divide by uncached prompt plus output tokens, see
+  [J per active token](#j-per-active-token)); Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
   Concurrency, Highlight and Time Axis controls stay in the chart card), then the GPU Role on every view under an **Advanced**
   disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a
-  role or a per-query median or P90), with its lock, "Set by …" and "Why?" when a role pins a control (they move to the
+  role), with its lock, "Set by …" and "Why?" when a role pins a control (they move to the
   Advanced header while it is closed), then the **Run context** (`WorkflowInfoDisplay`) and
   **Compare history** fieldsets. On phones the title row holds "PowerX" and an icon-only Share
   at its right edge, with the "How we measure power" card under the description, and
@@ -194,6 +193,8 @@ link still opens that view for locked visitors.
   that fits 390 px without scrolling, and each Chart Config cell is the shared full-width
   native select (`SegmentedToggle variant="select"`), whose options read "label — hint"
   (`segmentedSelectOptionLabel`). On Run context, Changelog sits at the far right as on `/infx/inference`.
+- Energy Per: Query also carries the IT and Facility boundaries, and a link with its Median or P90
+  opens Advanced; see [Median and P90 per query](#median-and-p90-per-query).
 - The chart card is AgentX's: the h2 caption (model logo + title) and the Updated / Source line,
   with Chart/Table, Export and Reset at its top right, the shared legend (no PowerX controls in
   the rail) or a clicked point's details beside the plot in one 276 px column, and the footer
