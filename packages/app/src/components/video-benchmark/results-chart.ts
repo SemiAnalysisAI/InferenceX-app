@@ -226,7 +226,8 @@ export function resultsUnplotted(
   const lacks = (cell: ResultCell, hardwareKey: string) =>
     reason === 'rate'
       ? costPerGpuHour(hardwareKey, state.costTier, state.userRates) === null
-      : cell.joulesPerClip === null || (!!metric.tierLabel && !positive(cell.point.avgPowerW));
+      : cell.joulesPerClip === null ||
+        (metric.tierLabel !== undefined && !positive(cell.point.avgPowerW));
   const chips = new Map<string, ResultsUnplotted['chips'][number]>();
   for (const cell of cells) {
     const { hardwareKey } = cell.point;
