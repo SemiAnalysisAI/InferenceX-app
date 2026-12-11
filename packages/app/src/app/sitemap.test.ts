@@ -55,7 +55,7 @@ mock.module('@/lib/cache/api-cache', () => ({
   cachedQuery: <Args extends unknown[], T>(fn: (...args: Args) => Promise<T>) => fn,
 }));
 mock.module('@/lib/agentx/agentx-optimizations', () => ({ AGENTX_OPTIMIZATION_SLUGS: [] }));
-mock.module('@/lib/blog/blog', () => ({ getAllPosts: () => [] }));
+mock.module('@/lib/blog/blog', () => ({ getAllPosts: () => [], blogDescription: () => '' }));
 mock.module('@/lib/hardware/hardware', () => ({
   getAllHardwarePages: (locale: 'en' | 'zh' = 'en') => mocks.hardwarePages[locale],
 }));

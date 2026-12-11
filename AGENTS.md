@@ -211,7 +211,7 @@ Create `packages/app/content/hardware/<slug>.mdx` and its Chinese sibling `packa
 
 ### Add a news entry
 
-Append an entry to `NEWS_ENTRIES` in `packages/app/src/lib/news/news.ts` with a unique, permanent `id`, the `date`, an optional `href`, and both `en` and `zh` copy. `/news`, `/zh/news`, `/news/feed.xml`, and the sitemap pick it up. After the production promotion, `Warm After Deploy` posts it once to every Slack webhook in `NEWS_SLACK_WEBHOOK_URLS` (see [Deployment configuration](./docs/deployment-configuration.md#feature-variables)). Renaming an `id` posts the entry again.
+Published blog posts appear as news automatically. For anything else, append an entry to `NEWS_ENTRIES` in `packages/app/src/lib/news/news.ts` with a unique, permanent `id`, the `date`, its `kind`, an optional `href`, and both `en` and `zh` copy (use `xPost()` for a SemiAnalysis post on X). `/news`, `/zh/news`, `/news/feed.xml`, the landing page news ticker, and the sitemap pick it up. After the production promotion, `Warm After Deploy` posts it once to every Slack webhook in `NEWS_SLACK_WEBHOOK_URLS` (see [Deployment configuration](./docs/deployment-configuration.md#feature-variables)). Renaming an `id` posts the entry again.
 
 ### Write or update a whitepaper
 

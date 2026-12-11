@@ -1290,6 +1290,46 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   }
 }
 
+/* Landing news ticker: the track holds two copies of the items and slides by one copy. */
+@keyframes news-ticker-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.news-ticker {
+  overflow: hidden;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 2rem,
+    #000 calc(100% - 2rem),
+    transparent
+  );
+}
+
+.news-ticker-track {
+  animation: news-ticker-scroll var(--news-ticker-duration) linear infinite;
+}
+
+.news-ticker:hover .news-ticker-track,
+.news-ticker:focus-within .news-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .news-ticker {
+    overflow-x: auto;
+    mask-image: none;
+  }
+  .news-ticker-track {
+    animation: none;
+  }
+  .news-ticker-track > [aria-hidden='true'] {
+    display: none;
+  }
+}
+
 /* VideoGenX: a ring spreading from each playable chart point until the reader picks a clip. */
 @keyframes video-clip-pulse {
   0% {
