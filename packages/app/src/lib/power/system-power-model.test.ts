@@ -242,8 +242,8 @@ describe('system power model adapter', () => {
 
   it('names the PUEs the tutorial and the facility note quote', () => {
     expect(FACILITY_PUE_NOTE).toEqual({
-      en: 'Facility = measured IT power × assumed PUE (1.3 air-cooled, 1.1 liquid-cooled).',
-      zh: '数据中心功耗 = 实测 IT 功耗 × 假定 PUE（风冷 1.3，液冷 1.1）。',
+      en: 'Facility = modeled IT power × assumed PUE (1.3 air-cooled, 1.1 liquid-cooled).',
+      zh: '数据中心功耗 = IT 功耗估算 × 假定 PUE（风冷 1.3，液冷 1.1）。',
     });
   });
 

@@ -12,7 +12,7 @@ const ids = (metric: string, mode: 'boundaries' | 'provisioned' | 'all') =>
   powerCompareVariants(metric, mode).map((series) => series.variant.id);
 
 describe('power comparison on J per total token', () => {
-  it('draws the measured boundaries and the rated bound on total-token fields', () => {
+  it('draws the modeled boundaries and the rated bound on total-token fields', () => {
     expect(powerCompareVariants('y_measuredJPerTotalToken', 'boundaries')).toMatchObject([
       { variant: { kind: 'basis', id: 'it-modeled' }, field: 'itModeledJPerTotalToken' },
       { variant: { kind: 'basis', id: 'utility-modeled' }, field: 'utilityModeledJPerTotalToken' },
