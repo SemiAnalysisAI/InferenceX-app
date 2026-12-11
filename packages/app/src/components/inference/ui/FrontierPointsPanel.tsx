@@ -10,8 +10,15 @@ import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { overlayRunColor, overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { cn } from '@/lib/shared/utils';
 import type { InferenceData } from '../types';
-import { FRONTIER_EXPORT_HEADERS, frontierExportRow } from '../utils/frontier-points';
+import {
+  FRONTIER_ACTIVE_TOKEN_HEADERS,
+  FRONTIER_EXPORT_HEADERS,
+  frontierActiveTokenRow,
+  frontierExportRow,
+} from '../utils/frontier-points';
+import { cachedShareLabel } from '../utils/inference-table-data';
 import { runAttemptFromUrl, runIdFromUrl } from '../utils/powerTimeline';
 import { pointTopologyKey, topologyLabel } from '../utils/topology-filter';
 
@@ -26,6 +33,8 @@ const STRINGS = {
     attempt: (attempt: number) => `attempt ${attempt}`,
     unofficial: 'unofficial',
     noRun: 'No run recorded',
+    totalToken: 'J/total token',
+    cachedShare: 'Cached prompt share',
   },
   zh: {
     title: '前沿点',
@@ -37,6 +46,8 @@ const STRINGS = {
     attempt: (attempt: number) => `第 ${attempt} 次尝试`,
     unofficial: '非官方',
     noRun: '未记录运行',
+    totalToken: 'J/总 token',
+    cachedShare: '提示词缓存占比',
   },
 };
 
@@ -51,6 +62,7 @@ export default function FrontierPointsPanel({
   overlayPoints,
   hardwareLabel,
   hardwareColor,
+  cachedShare = false,
 }: {
   chartId: string;
   eligible: readonly InferenceData[];
@@ -60,6 +72,8 @@ export default function FrontierPointsPanel({
   overlayPoints: readonly InferenceData[];
   hardwareLabel: (point: InferenceData) => string;
   hardwareColor: (point: InferenceData) => string;
+  /** Y is J per active token: each value names its J per total token and its cached prompt share's source. */
+  cachedShare?: boolean;
 }) {
   const locale = useLocale();
   const analyticsContext = useInferenceAnalyticsContext();
@@ -76,8 +90,16 @@ export default function FrontierPointsPanel({
   const exportCsv = () => {
     exportToCsv(
       'InferenceX_frontier_points',
-      [...FRONTIER_EXPORT_HEADERS, 'unofficial'],
-      frontier.map((point) => [...frontierExportRow(point), overlaySet.has(point)]),
+      [
+        ...FRONTIER_EXPORT_HEADERS,
+        'unofficial',
+        ...(cachedShare ? FRONTIER_ACTIVE_TOKEN_HEADERS : []),
+      ],
+      frontier.map((point) => [
+        ...frontierExportRow(point),
+        overlaySet.has(point),
+        ...(cachedShare ? frontierActiveTokenRow(point) : []),
+      ]),
       [`x: ${xLabel}`, `y: ${yLabel}`],
     );
   };
@@ -93,7 +115,10 @@ export default function FrontierPointsPanel({
       </Heading>
       <div className="max-h-96 min-w-0 overflow-auto">
         <table
-          className="w-full min-w-[48rem] table-fixed break-words text-left text-sm"
+          className={cn(
+            'w-full table-fixed break-words text-left text-sm',
+            cachedShare ? 'min-w-[60rem]' : 'min-w-[48rem]',
+          )}
           data-testid="frontier-points-table"
         >
           <thead className="sticky top-0 bg-background align-bottom">
@@ -103,6 +128,12 @@ export default function FrontierPointsPanel({
               <th className="w-16 p-2">{t.concurrency}</th>
               <th className="p-2">{xLabel}</th>
               <th className="p-2">{yLabel}</th>
+              {cachedShare && (
+                <>
+                  <th className="p-2">{t.totalToken}</th>
+                  <th className="p-2">{t.cachedShare}</th>
+                </>
+              )}
               <th className="p-2">{t.run}</th>
               <th className="w-24 p-2">{t.date}</th>
             </tr>
@@ -136,6 +167,16 @@ export default function FrontierPointsPanel({
                   <td className="p-2 align-top">{point.conc}</td>
                   <td className="p-2 align-top">{number(point.x)}</td>
                   <td className="p-2 align-top">{number(point.y)}</td>
+                  {cachedShare && (
+                    <>
+                      <td className="p-2 align-top">
+                        {point.active_token_energy
+                          ? number(point.active_token_energy.joulesPerTotalToken)
+                          : '—'}
+                      </td>
+                      <td className="p-2 align-top">{cachedShareLabel(point, locale) || '—'}</td>
+                    </>
+                  )}
                   <td className="p-2 align-top">
                     {point.run_url && runId ? (
                       <a

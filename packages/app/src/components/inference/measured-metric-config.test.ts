@@ -28,7 +28,7 @@ describe('measured metric configuration', () => {
 
   it('does not group unrelated metrics or unknown persisted values', () => {
     const grouped = METRIC_CONFIG_KEYS.filter((key) => getMeasuredMetricConfig(key));
-    expect(grouped).toHaveLength(24);
+    expect(grouped).toHaveLength(25);
     expect(new Set(grouped)).toEqual(
       new Set([...MEASURED_ENERGY_METRIC_CONFIG_KEYS, ...POWER_BASIS_METRIC_CONFIG_KEYS]),
     );
@@ -63,6 +63,12 @@ describe('measured metric configuration', () => {
     );
     expect(resolveMetricConfigKey('y_gpuProvisionedWatts')).toBe('y_measuredAvgPower');
     expect(resolveMetricConfigKey('y_utilityProvisionedWatts')).toBe('y_measuredAvgPower');
+  });
+
+  it('lands Active tokens on GPU measured, the only boundary that has it', () => {
+    expect(changeMeasuredMetricConfig('y_itModeledJPerTotalToken', { denominator: 'active' })).toBe(
+      'y_measuredJPerActiveToken',
+    );
   });
 
   it('starts newly selected families at whole-deployment average power or total-token energy', () => {

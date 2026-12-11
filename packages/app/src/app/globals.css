@@ -1378,3 +1378,9 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
 .chart-zoom svg:not(.lucide) :is(line, path, polyline, polygon, rect, circle, ellipse) {
   vector-effect: non-scaling-stroke;
 }
+
+/* The Amazon model mark is a black "a" on transparent. On dark themes, flip it
+   to white and rotate the hue back so the smile stays orange. */
+:is(.dark, .minecraft, .csgo, .gta, .doom, .halo) img[src$='/logos/amazon-color.svg'] {
+  filter: invert(1) hue-rotate(180deg);
+}

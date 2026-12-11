@@ -107,7 +107,7 @@ const STRINGS = {
     systemTokensOnly: 'IT and Facility are available for All tokens and Output only',
     energyPer: POWERX_VOCAB.en.energyPer,
     energyPerHelp:
-      'What one unit of energy is charged to: every token including the prompt (the default), an output token, an input token, or one successful query in watt-hours.',
+      'What one unit of energy is charged to: every token including the prompt (the default), an active token, an output token, an input token, or one successful query in watt-hours. Active tokens (AgentX only) are the prompt tokens the prefix cache did not serve plus the output. The cached share is the engine hit rate where its counters check out (measured), otherwise the trace theoretical hit rate (assumed).',
     pers: POWERX_VOCAB.en.pers,
     showAs: 'Show As',
     showAsHelp:
@@ -197,7 +197,7 @@ const STRINGS = {
     systemTokensOnly: 'IT 与数据中心能耗仅支持“全部 Token”和“输出”',
     energyPer: POWERX_VOCAB.zh.energyPer,
     energyPerHelp:
-      '能耗的计量单位：含提示词的全部 Token（默认）、每输出 Token、每输入 Token，或每次成功查询（以 Wh 计）。',
+      '能耗的计量单位：含提示词的全部 Token（默认）、每未缓存 Token、每输出 Token、每输入 Token，或每次成功查询（以 Wh 计）。未缓存 Token（仅 AgentX）指未命中前缀缓存的提示词加输出。缓存占比在引擎计数可信时取引擎命中率（实测），否则取 trace 的理论命中率（假设）。',
     pers: POWERX_VOCAB.zh.pers,
     showAs: '显示为',
     showAsHelp: '每 GPU 瓦数，或平均功耗占 GPU 额定 TDP 的百分比；TDP 占比仅针对 GPU。',
@@ -547,6 +547,8 @@ interface PowerXChartConfigProps {
   /** Whether the selection has prefill/decode data; without it the role options are off. */
   roleSplit: boolean;
   onRoleChange: (role: PowerXRole) => void;
+  /** True on the AgentX scenario, the only one whose points have active tokens. */
+  agentic?: boolean;
   slots?: PowerXChartConfigSlots;
   /** Breakdown's own cells: the drill-down style and the PUEs its facility switch names. */
   breakdown?: {
@@ -569,6 +571,7 @@ export function PowerXChartConfig({
   role: pickedRole,
   roleSplit,
   onRoleChange,
+  agentic = false,
   slots,
   breakdown,
 }: PowerXChartConfigProps) {
@@ -684,7 +687,10 @@ export function PowerXChartConfig({
               track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
               onSelectionChange(selectPowerXPer(next, selection));
             }}
-            options={(['total', 'output', 'input', 'query'] as const).map((value) => {
+            options={(agentic
+              ? (['total', 'active', 'output', 'input', 'query'] as const)
+              : (['total', 'output', 'input', 'query'] as const)
+            ).map((value) => {
               const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
               return {
                 value,
