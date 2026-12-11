@@ -123,6 +123,9 @@ const stageInView = () =>
     );
   });
 const toggleHardware = (hardware: string) => cy.get(`label[for="checkbox-${hardware}"]`).click();
+/** The legend row's remove button, which hides only that GPU. */
+const removeHardware = (hardware: string) =>
+  cy.get(`label[for="checkbox-${hardware}"] [role="button"]`).click({ force: true });
 const searchParam = (key: string) =>
   cy.location('search').then((search) => new URLSearchParams(search).get(key));
 
@@ -419,7 +422,7 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="point-details-panel"]').should('contain', 'H200');
     // Hidden hardware stops playing; the stage falls back to the named run until it returns.
     cy.get('[data-testid="point-details-close"]').click();
-    toggleHardware('h200');
+    removeHardware('h200');
     stagePill('a').should('contain', 'B200').and('contain', 'Unofficial run');
     playing().should('have.attr', 'data-hardware', 'b200').and('have.attr', 'data-overlay', 'true');
     toggleHardware('h200');
@@ -604,7 +607,7 @@ describe('VideoGenX Results', () => {
       win.requestAnimationFrame(tick);
     });
     // Hiding H100 rescales the plot, so the B200 point moves.
-    toggleHardware('h100');
+    removeHardware('h100');
     cy.wait(1600).then(() => {
       expect(new Set(frames.map(([point]) => point)).size, 'positions').to.be.greaterThan(3);
       for (const [point, badge] of frames) expect(badge).to.equal(point);

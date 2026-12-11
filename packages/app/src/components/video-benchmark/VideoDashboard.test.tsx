@@ -189,6 +189,9 @@ const openPoint = async (hardware: string, overlay = false) => {
   );
 };
 const toggleHardware = (hardware: string) => click(get(`label[for="checkbox-${hardware}"]`));
+/** The legend row's remove button, which hides only that GPU. */
+const removeHardware = (hardware: string) =>
+  click(get(`label[for="checkbox-${hardware}"] [role="button"]`));
 /** A chart point as its table row names it: "b200", or "b200 · unofficial" for a named run. */
 const drawnChip = (point: HTMLElement) =>
   point.dataset.overlay === 'true'
@@ -444,7 +447,7 @@ describe('VideoGenX Results', () => {
     );
     expect(text('[data-chart-tooltip="video-results-chart"]')).toContain('Median s');
     leave(points(overlay)[0]);
-    toggleHardware('b200');
+    removeHardware('b200');
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
     expect(points(overlay)).toHaveLength(0);
   });
@@ -770,7 +773,7 @@ describe('VideoGenX Results', () => {
     // Back is a history traversal whose popstate lands tasks later, restoring the overview's URL;
     // a legend toggle made before then would be undone, so wait for the detail to close.
     await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
-    toggleHardware('b200');
+    removeHardware('b200');
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
     toggleHardware('b200');
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(2));
@@ -1027,7 +1030,40 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(Math.abs(plottedY('b200') - 301.1)).toBeLessThanOrEqual(0.1));
   });
 
-  it('names the rented dollar and keeps a GPU without a rental rate on the legend', async () => {
+  it('isolates, restores and removes legend rows the way the inference legend does', async () => {
+    await mount({});
+    await eventually(() => {
+      expect(hardwarePoints('b200').length).toBeGreaterThan(0);
+      expect(hardwarePoints('h100').length).toBeGreaterThan(0);
+    });
+    // Only hardware with data has a row, in the catalog's hardware order.
+    expect($$('[data-testid="chart-legend"] input[type="checkbox"]').map((box) => box.id)).toEqual([
+      'checkbox-b200',
+      'checkbox-h200',
+      'checkbox-h100',
+    ]);
+    // Clicking a shown GPU isolates it.
+    toggleHardware('b200');
+    await eventually(() => expect(hardwarePoints('h100')).toHaveLength(0));
+    expect(hardwarePoints('b200').length).toBeGreaterThan(0);
+    expect(hardwarePoints('h200')).toHaveLength(0);
+    expect(searchParam('r_hidden')?.split(',').toSorted()).toEqual(['h100', 'h200']);
+    // Clicking the only shown GPU shows every GPU again.
+    toggleHardware('b200');
+    await eventually(() => expect(hardwarePoints('h100').length).toBeGreaterThan(0));
+    expect(searchParam('r_hidden')).toBeNull();
+    // The remove button hides just its own GPU.
+    removeHardware('h100');
+    await eventually(() => expect(hardwarePoints('h100')).toHaveLength(0));
+    expect(hardwarePoints('b200').length).toBeGreaterThan(0);
+    // A hidden GPU keeps its row, unchecked, and a click adds it back.
+    expect(($('#checkbox-h100') as HTMLInputElement).checked).toBe(false);
+    toggleHardware('h100');
+    await eventually(() => expect(hardwarePoints('h100').length).toBeGreaterThan(0));
+    expect(hardwarePoints('b200').length).toBeGreaterThan(0);
+  });
+
+  it('names the rented dollar and lists a GPU without a rental rate only in the price table', async () => {
     await mount({
       search: '?r_tier=r',
       edit: (observation) => {
@@ -1045,14 +1081,17 @@ describe('VideoGenX Results', () => {
     );
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect(hardwarePoints('a100')).toHaveLength(0);
-    expect(text('label[for="checkbox-a100"]')).toBe('A100 · no rental rate');
-    // Owning has a rate for it, so its line and its plain legend row return.
+    // As on the inference chart, the legend lists only hardware the chart can place; the price
+    // table says the tier publishes no rate for it.
+    expect($('#checkbox-a100')).toBeNull();
+    expect(text('[data-testid="results-cost-context"]')).toMatch(/A100.*n\/a/);
+    // Owning has a rate for it, so its line and its legend row return.
     await chooseOption('[data-testid="results-cost-tier"]', 'Owning at Large Hyperscaler Volume');
     await eventually(() => expect(hardwarePoints('a100').length).toBeGreaterThan(0));
-    expect(text('label[for="checkbox-a100"]')).not.toContain('no rental rate');
+    expect($('#checkbox-a100')).not.toBeNull();
   });
 
-  it('prices clips by measured electricity at the reader’s $/kWh and names a GPU without power', async () => {
+  it('prices clips by measured electricity at the reader’s $/kWh and drops a GPU without power', async () => {
     await mount({
       search: '?r_tier=e',
       edit: (observation) => {
@@ -1067,7 +1106,7 @@ describe('VideoGenX Results', () => {
     );
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect(hardwarePoints('h100')).toHaveLength(0);
-    expect(text('label[for="checkbox-h100"]')).toBe('H100 · no power measurement');
+    expect($('#checkbox-h100')).toBeNull();
     // Ten times the default $0.10 per kWh makes each clip cost ten times as much.
     const atDefault = plottedY('b200');
     type(get('[data-testid="results-tco-kwh"]'), '{selectall}1');

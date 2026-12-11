@@ -33,7 +33,10 @@ import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { getShapeKeyForPrecision, type ShapeKey } from '@/lib/charts/chart-rendering';
 import { comparePrecisions } from '@/lib/benchmarks/default-precisions';
+import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
+import { getDisplayLabel } from '@/lib/shared/utils';
+import { computeToggle } from '@/lib/shared/toggle-set';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { logDomain, zeroAnchoredDomain } from './chart-domain';
@@ -55,13 +58,12 @@ import { figures, kilojoules, reading, usd } from './format';
 import { isLossy, lossyLabel, runtimeLabel } from './optimizations';
 import { REFERENCE_PRECISION } from './precision';
 import { repeatability, repeatabilityRows } from './repeatability';
-import { hardwareLabel, hardwareSort } from './hardware';
+import { hardwareLabel } from './hardware';
 import type { ResultCell, ResultsState } from './results';
 import {
   RESULTS_X_METRICS,
   RESULTS_Y_METRIC_KEYS,
   RESULTS_Y_METRICS,
-  costTierName,
   plottedXMetric,
   resultsClip,
   resultsMetricLabel,
@@ -84,18 +86,6 @@ export const VIDEO_RESULTS_CHART_ID = 'video-results-chart';
 export const STRINGS = {
   en: {
     gpus: (count: number | null) => (count === null ? 'GPU count not recorded' : `${count} GPU`),
-    noMatchedRun: 'no matched run',
-    noMatchedRunHelp: 'No qualifying run for this workload on this hardware.',
-    noRate: {
-      h: 'no ownership rate',
-      r: 'no rental rate',
-      u: 'no rate',
-      e: 'no power measurement',
-    },
-    noRateHelp: (tier: string) =>
-      `No published “${tier}” rate for this GPU, so its cost cannot be plotted. Another Cost Tier or Y-axis metric shows its measurements.`,
-    noPowerHelp:
-      'No valid GPU power measurement for this GPU, so its electricity cost cannot be plotted. Another Cost Tier or Y-axis metric shows its measurements.',
     optimal: 'Optimal Only',
     optimalHelp:
       "On: each hardware's Pareto-optimal deployments only. Off: dominated deployments are shown faded.",
@@ -159,13 +149,6 @@ export const STRINGS = {
   },
   zh: {
     gpus: (count: number | null) => (count === null ? '未记录 GPU 数量' : `${count} 张 GPU`),
-    noMatchedRun: '无匹配运行',
-    noMatchedRunHelp: '该硬件在此工作负载下没有符合条件的运行。',
-    noRate: { h: '暂无自有成本价格', r: '暂无租赁价格', u: '暂无价格', e: '暂无功率测量' },
-    noPowerHelp:
-      '该 GPU 没有有效的 GPU 功率测量，因此无法绘制其电费成本。切换成本层级或 Y 轴指标即可查看其测量结果。',
-    noRateHelp: (tier: string) =>
-      `该 GPU 没有公开的“${tier}”价格，因此无法绘制其成本。切换成本层级或 Y 轴指标即可查看其测量结果。`,
     optimal: '仅最优',
     optimalHelp: '开启时只显示各硬件的 Pareto 最优部署；关闭时以淡色显示被支配的部署。',
     labels: '部署标签',
@@ -732,23 +715,10 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** A legend row for a GPU the chart draws no line for, naming why. */
-const blockedRow = (key: string, note: string, blockedReason: string): CommonLegendItemProps => ({
-  name: key,
-  hw: key,
-  label: `${hardwareLabel(key)} · ${note}`,
-  color: 'var(--muted-foreground)',
-  lineDasharray: 'none',
-  isActive: false,
-  blockedReason,
-  onClick: () => {},
-});
-
 function ResultsChart({
   cells,
   published,
   history,
-  roster,
   state,
   colorFor,
   labels,
@@ -770,7 +740,6 @@ function ResultsChart({
   published: readonly VideoPoint[] | null;
   /** Chip config runs to compare over time; null plots the selected run's deployments. */
   history: ResultCell[] | null;
-  roster: readonly string[];
   state: ResultsState;
   colorFor: (hardwareKey: string) => string;
   labels: boolean;
@@ -1421,17 +1390,37 @@ function ResultsChart({
   ]);
 
   const hidden = new Set(state.hidden);
-  const measured = new Set(cells.map((cell) => cell.point.hardwareKey));
-  const toggle = (key: string) => {
-    const next = new Set(hidden);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
+  // As on the inference chart, the legend lists only hardware with data on this chart: a GPU
+  // without a run, or without a rate or power measurement the Y metric needs, has no row.
+  const withData = new Set(
+    cells.flatMap(({ point: { hardwareKey } }) =>
+      hardwareKey && !unpriced(y, cells, hardwareKey) ? [hardwareKey] : [],
+    ),
+  );
+  /** Hides every listed GPU outside `active`; hidden GPUs this chart does not list stay hidden. */
+  const show = (active: ReadonlySet<string>) => {
     // A hidden row no longer reports the pointer leaving it.
     spotlightHardware(null);
-    onUpdate({ hidden: [...next] });
-    track('video_results_hardware_toggled', { gpu: key, enabled: !next.has(key) });
+    onUpdate({
+      hidden: [
+        ...state.hidden.filter((key) => !withData.has(key)),
+        ...[...withData].filter((key) => !active.has(key)),
+      ],
+    });
   };
-  /** "H100 (NVIDIA Sol Engine)": the engines of the GPU's lossless lines. */
+  const active = new Set([...withData].filter((key) => !hidden.has(key)));
+  // The inference legend's toggle: a click isolates a shown GPU, restores all from the last one
+  // and adds a hidden one back; the row's remove button hides only that GPU.
+  const toggle = (key: string) => {
+    const next = computeToggle(active, key, withData);
+    show(next);
+    track('video_results_hardware_toggled', { gpu: key, enabled: next.has(key) });
+  };
+  const remove = (key: string) => {
+    show(new Set([...active].filter((item) => item !== key)));
+    track('video_results_hardware_removed', { gpu: key });
+  };
+  /** "H100 (NVIDIA Sol Engine)": the engines of the GPU's lossless lines, as inference labels a framework. */
   const legendLabel = (key: string) => {
     const engines = [
       ...new Set(
@@ -1440,39 +1429,25 @@ function ResultsChart({
         ),
       ),
     ];
-    return engines.length > 0
-      ? `${hardwareLabel(key)} (${engines.join(', ')})`
-      : hardwareLabel(key);
+    return getDisplayLabel({
+      label: hardwareLabel(key),
+      suffix: engines.length > 0 ? `(${engines.join(', ')})` : '',
+    });
   };
   const lossySeries = series.filter((item) => item.lossy);
-  // Hardware without a run comes last; a hidden GPU keeps its row, so no row moves under the pointer.
-  const legendItems: CommonLegendItemProps[] = roster
-    .toSorted(
-      (a, b) =>
-        Number(measured.has(b)) - Number(measured.has(a)) || hardwareSort(a) - hardwareSort(b),
-    )
-    .map((key) => {
-      if (!measured.has(key)) return blockedRow(key, s.noMatchedRun, s.noMatchedRunHelp);
-      // A GPU the tier has no rate for stays listed and says why, instead of losing its line unexplained.
-      if (unpriced(y, cells, key))
-        return blockedRow(
-          key,
-          s.noRate[state.costTier],
-          state.costTier === 'e'
-            ? s.noPowerHelp
-            : s.noRateHelp(costTierName(state.costTier, locale)),
-        );
-      return {
-        name: key,
-        hw: key,
-        label: legendLabel(key),
-        color: colorFor(key),
-        lineDasharray: 'none',
-        isActive: !hidden.has(key),
-        onClick: toggle,
-        onShowPoints,
-      };
-    });
+  const legendItems: CommonLegendItemProps[] = [...withData]
+    .toSorted((a, b) => getModelSortIndex(a) - getModelSortIndex(b) || a.localeCompare(b))
+    .map((key) => ({
+      name: key,
+      hw: key,
+      label: legendLabel(key),
+      color: colorFor(key),
+      lineDasharray: 'none',
+      title: getHardwareConfig(key).gpu,
+      isActive: !hidden.has(key),
+      onClick: toggle,
+      onShowPoints,
+    }));
   // New scale objects rebuild the plot, which closes a pinned panel, so they change only with the data.
   const xScale = useMemo<ScaleConfig>(
     () =>
@@ -1687,8 +1662,8 @@ function ResultsChart({
           <ChartLegend
             variant="sidebar"
             legendItems={legendItems}
-            disableActiveSort
-            onItemRemove={toggle}
+            disableActiveSort={false}
+            onItemRemove={remove}
             onItemHover={spotlightHardware}
             onItemHoverEnd={() => spotlightHardware(null)}
             isLegendExpanded={legendExpanded}

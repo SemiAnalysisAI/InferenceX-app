@@ -133,6 +133,9 @@
 - Below 480 px plot width, overlay lines outside the focus series get no label pill, so unofficial pills never cover a phone.
   - Official lossless pills outside Chip config history shorten to the hardware name, plus the precision when two show or it is not BF16 (`namedPrecision`).
 - Chart marks, legend, pills and the stage, Compare row and readout dots all take `colorFor` from `useThemeColors`, so one hardware has one color everywhere.
+- The legend follows the inference `ScatterGraph` legend. It lists only hardware with cells the Y metric can place, in `getModelSortIndex` order, labelled `getDisplayLabel` "GPU (Engine)".
+  - A click isolates a shown GPU (`computeToggle`), the last shown GPU restores all, and × hides one; hidden rows stay, unchecked.
+  - A GPU the Cost Tier has no rate for gets no row; the price table under the chart lists it as n/a.
 
 ### Views and loading
 
