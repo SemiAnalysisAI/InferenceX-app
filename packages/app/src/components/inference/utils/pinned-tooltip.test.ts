@@ -352,21 +352,6 @@ describe('reader-facing fields', () => {
     },
   );
 
-  it('labels a theoretical cached share Assumed', () => {
-    const assumed = point({
-      ...full,
-      active_token_energy: {
-        joulesPerToken: 2.4,
-        joulesPerTotalToken: 0.12,
-        cachedShare: 0.973,
-        cachedShareSource: 'assumed',
-      },
-    });
-    expect(pointDetailsText(buildPointDetails(config({ data: assumed })))).toContain(
-      'active = uncached prompt + output, 97.3% of prompt cached (Assumed: theoretical hit rate)',
-    );
-  });
-
   it('names the uncached denominator once the uncached token basis rescales J/total', () => {
     const rescaled = point({ ...full, tput_per_gpu: 1000, input_tput_per_gpu: 990 });
     expect(applyUncachedTokenBasis(rescaled as AggDataEntry)).toBe(true);

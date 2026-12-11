@@ -150,12 +150,21 @@ describe('generateHoverTooltipContent', () => {
     });
     const note =
       'active = uncached prompt + output, 94.9% of prompt cached (Measured: engine hit rate)';
-    const active = config(data, {
+    const axis: Partial<TooltipConfig> = {
       yLabel: 'Measured J per Active Token (J/tok)',
       selectedYAxisMetric: 'y_measuredJPerActiveToken',
-    });
-    expect(hover(active).text).toContain(`0.055 J/total token · total = prompt + output · ${note}`);
+    };
+    expect(hover(config(data, axis)).text).toContain(
+      `0.055 J/total token · total = prompt + output · ${note}`,
+    );
     expect(hover(config(data)).text).not.toContain(note);
+    const assumed = agenticPoint({
+      ...data,
+      active_token_energy: { ...data.active_token_energy!, cachedShareSource: 'assumed' },
+    });
+    expect(hover(config(assumed, axis)).text).toContain(
+      '94.9% of prompt cached (Assumed: theoretical hit rate)',
+    );
   });
 
   it('leaves pinned-only details out of the hover card', () => {
