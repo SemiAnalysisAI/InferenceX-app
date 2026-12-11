@@ -466,7 +466,10 @@ export function resultProjection(
   state: ResultsState,
   namedPoints: VideoPoint[] = [],
 ) {
-  const qualified = points.filter(qualifies);
+  // A preview result is a vendor's own run. It decides nothing below: CI runs alone pick the
+  // workload, its version, the precisions, the runs and every option. It only joins `cells`.
+  const previews = points.filter((p) => p.preview && qualifies(p));
+  const qualified = points.filter((p) => !p.preview && qualifies(p));
   const named =
     state.unofficialRun === null
       ? []
@@ -613,8 +616,22 @@ export function resultProjection(
       ),
     ),
   ].map((p) => resultCell(p, state));
+  // Preview results show beside the latest run only, and only for hardware no CI run of this
+  // workload measured, so they never replace a CI cell or show without one.
+  const shownPreviews =
+    run === runs.at(-1)
+      ? previews.filter(
+          (p) =>
+            p.workloadKey === workloadKey &&
+            matchesEngine(p) &&
+            matchesPrecision(p) &&
+            !inView.some((ci) => ci.hardwareKey === p.hardwareKey),
+        )
+      : [];
   const cells = latestResultCells(
-    inView.filter((p) => !state.hidden.includes(p.hardwareKey ?? '') && shownRuns.has(p.runId)),
+    [...inView.filter((p) => shownRuns.has(p.runId)), ...shownPreviews].filter(
+      (p) => !state.hidden.includes(p.hardwareKey ?? ''),
+    ),
   ).map((p) => resultCell(p, state));
   const overlayCells = latestResultCells(
     namedMatches.filter(
@@ -685,9 +702,9 @@ export function resultProjection(
           ...(slug && slugged(slug) === of ? { slug } : {}),
         })),
     },
-    excludedCount: points.length - qualified.length,
+    excludedCount: points.length - qualified.length - previews.length,
     sampleFloor: DASHBOARD_SAMPLE_FLOOR,
     scheduledClips: 20,
-    roster: resultsHardwareRoster(available),
+    roster: resultsHardwareRoster([...available, ...previews]),
   };
 }
