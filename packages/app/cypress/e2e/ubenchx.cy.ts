@@ -1,5 +1,8 @@
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 
+import { chooseOption } from '../support/ubenchx-trainium3/common';
+import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
+
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
 const dismissModal = {
@@ -89,6 +92,11 @@ describe('uBenchX hub and test routes', () => {
       ['/ubx/tpc-skyline', 'tpc-skyline', null],
       ['/ubx/core-memory-profiles', 'sm-l2', null],
       ['/ubx/core-memory-profiles', 'core-profile', 'Six passes are averaged'],
+      [
+        '/ubx/trainium3/hbm-bandwidth',
+        'trainium3-hbm-bandwidth',
+        'Hardware DGE generates them in a dedicated block at run time',
+      ],
     ] as const;
     for (const [path, testId, text] of cases) {
       cy.visit(path, dismissModal);
@@ -156,6 +164,7 @@ describe('Ascend core memory-access profiles', () => {
         'All hardware',
         'Huawei 950PR',
         'B200 SXM',
+        'Trainium3',
       ]);
     });
     cy.contains('[role="option"]', 'B200 SXM').click();
@@ -492,4 +501,43 @@ describe('Huawei SKU configurations alongside measured TPC groups', () => {
     );
     cy.viewport(1280, 720);
   });
+});
+
+describe('Trainium3 microbenchmark set', () => {
+  it('opens from the Hardware menu with its own grouped test menu and returns to all hardware', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    cy.get('[data-testid="ubenchx-hardware-select"]').should('contain', 'All hardware').click();
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
+        'All hardware',
+        'Trainium3',
+      ]);
+    });
+    cy.contains('[role="option"]', 'Trainium3').click();
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    cy.get('[data-testid="ubenchx-hardware-select"]').should('contain', 'Trainium3');
+    cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
+    cy.get('[role="listbox"] [role="group"]').first().should('contain', 'Memory');
+    cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
+    cy.get('body').type('{esc}');
+    chooseOption('ubenchx-hardware-select', 'All hardware');
+    cy.location('pathname').should('equal', '/ubx/mem-bw');
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
+    cy.contains('[role="option"]', 'TPC Skyline').should('be.visible');
+  });
+
+  it('opens the Trainium3 set from a page that has its own hardware filter', () => {
+    cy.visit('/zh/ubx/core-memory-profiles', dismiss);
+    cy.get('[data-testid="core-profile-hardware"]').should('contain', '全部硬件').click();
+    cy.contains('[role="option"]', 'Trainium3').click();
+    cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
+  });
+
+  it('sends the bare Trainium3 path to its first microbenchmark', () => {
+    cy.visit('/ubx/trainium3', dismiss);
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+  });
+
+  hbmBandwidthTests();
 });
