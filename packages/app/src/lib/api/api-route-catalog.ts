@@ -2108,7 +2108,7 @@ export const apiContractSourceDigests = [
     // Reviewed for routing Kimi-K3.1-Pro's TokenSpeed rows by spec method: the
     // engine parameter descriptions and skill reference say which TokenSpeed rows
     // each engine keeps; names, aliases and parameter enums are unchanged.
-    sourceSha256: 'ae5be7bd6cadd4bfbf6a6a574fcfdb5fe1b91e05ea323cae1029802b539b44eb',
+    sourceSha256: '90609338e7c97dd527dfc9ff083fb0b8081f0677246a37212d62a882ad51a36c',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',

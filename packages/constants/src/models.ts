@@ -363,6 +363,18 @@ const MODELS = {
     logo: 'qwen-color.svg',
     openRouterModelId: 'qwen/qwen3.8-27b',
   },
+  Ergo: {
+    // Amazon-FMR/Ergo (native MXFP4 routed experts, DSpark drafter), which InferenceX
+    // reports under the `ergo` prefix on AgentX (InferenceX#5545, #5546). Registered
+    // so ingest and PowerX map its results; hidden until it has a sourced release
+    // date, architecture data and a model page, like Llama 3.1 70B above.
+    dbKeys: ['ergo'],
+    label: 'Amazon Ergo',
+    slug: 'amazon-ergo',
+    seoName: 'Amazon Ergo',
+    category: 'hidden',
+    specMethodLabels: { mtp: 'DSpark' },
+  },
   'gpt-oss-120b': {
     dbKeys: ['gptoss120b'],
     label: 'gpt-oss 120B',
@@ -529,6 +541,7 @@ export const MODEL_TO_KEY: Record<string, DbModelKey> = {
   'deepseek-ai/DeepSeek-V4.1-Flash': 'dsv41flash',
   'amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4': 'musespark',
   'meta-models/Muse-Spark-Open-816B-A42B-NVFP4': 'musespark',
+  'Amazon-FMR/Ergo': 'ergo',
 };
 
 /** The model's drafter variants, or an empty list for a model served with one drafter. */

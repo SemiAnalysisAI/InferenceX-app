@@ -38,6 +38,7 @@ export enum Model {
   DeepSeek_V4_Pro = 'DeepSeek-V4-Pro',
   DeepSeek_V4_1_Flash = 'DeepSeek-V4.1-Flash',
   Muse_Spark_Open = 'Muse-Spark-Open',
+  Ergo = 'Ergo',
 }
 
 export function groupByCategory<T>(
