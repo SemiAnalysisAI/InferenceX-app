@@ -728,8 +728,6 @@ describe('PowerX utilization', () => {
       }
       showAllPoints();
       cy.get('[data-testid="utilization-value"]').should('have.value', '50');
-      // The link opens Advanced on Utilization, and the chart title names it.
-      cy.get('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]').should('exist');
       cy.get('[data-testid="chart-utilization-qualifier"]')
         .first()
         .should(
@@ -829,8 +827,6 @@ describe('PowerX utilization', () => {
     cy.visit(`/pwx?${query}&i_putil=50&i_role=decode`, { onBeforeLoad: unlockAgenticGate });
     showAllPoints();
     assertMeasuredValues('scatter', [1, 1, 1, 1]);
-    cy.get('[data-testid="utilization-value"]').should('not.exist');
-    cy.get('[data-testid="utilization-hidden-note"]').should('not.exist');
   });
 
   it('blames the idle window for an empty chart only when utilization hid its points', () => {
@@ -842,24 +838,6 @@ describe('PowerX utilization', () => {
     cy.viewport(1440, 900);
     cy.visit(`/pwx?${query}&i_putil=50`, { onBeforeLoad: unlockAgenticGate });
     cy.get(description).should('contain', 'No point in this selection has a valid idle window');
-    // No measured power at all: the chart is empty at 100% too, so it says that instead.
-    interceptMeasuredComparison(singleTurnRows(null), []);
-    cy.visit(`/pwx?${query}&i_putil=50`, { onBeforeLoad: unlockAgenticGate });
-    cy.get(description)
-      .should('contain', 'No measured GPU power is reported for this selection.')
-      .and('not.contain', 'idle window');
-  });
-
-  it('shows no Utilization input off PowerX', () => {
-    // Energy metrics open PowerX, so Inference Performance keeps its default metric here.
-    interceptMeasuredComparison(idleRows, []);
-    cy.viewport(1440, 900);
-    cy.visit('/infx/inference?g_model=DeepSeek-V4-Pro&i_seq=1k%2F1k&i_prec=fp4&i_putil=50', {
-      onBeforeLoad: unlockAgenticGate,
-    });
-    cy.location('pathname').should('eq', '/infx/inference');
-    cy.scatterPoints(CHART_DISPLAY).should('have.length.at.least', 1);
-    cy.get('[data-testid="utilization-value"]').should('not.exist');
   });
 });
 

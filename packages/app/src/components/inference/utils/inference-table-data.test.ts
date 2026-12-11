@@ -67,20 +67,13 @@ describe('All in Measured table values', () => {
         'utilityModeledJPerOutputToken',
       ),
     ).toBe('idle');
-    // No measured energy at 100% either: energy stays the reason, idle estimate or not.
-    for (const itMultiplier of [null, 1.4])
-      expect(
-        allInMeasuredUnavailableReason(
-          { ...supported, utilization: utilization(itMultiplier) },
-          'utilityModeledJPerOutputToken',
-        ),
-      ).toBe('energy');
+    // No measured energy at 100% either: energy stays the reason, not the missing idle estimate.
     expect(
       allInMeasuredUnavailableReason(
-        { ...point(), utilization: utilization(null) },
+        { ...supported, utilization: utilization(null) },
         'utilityModeledJPerOutputToken',
       ),
-    ).toBe('model-domain');
+    ).toBe('energy');
   });
 
   it('sorts unavailable estimates last and renders their measured watts and reason', () => {

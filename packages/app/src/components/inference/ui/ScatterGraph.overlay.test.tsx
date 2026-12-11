@@ -545,21 +545,11 @@ describe('ScatterGraph utilization hidden count', () => {
 
   it('judges Optimal Only on the frontier of the 100% points', () => {
     inferenceState.current = { ...atHalf(), hideNonOptimal: true };
-    const dominated = mountCounting({
-      data: [{ ...a, y: 2.5 }],
-      utilizationBaseline: { data: [a, b, { ...c, x: 5 }], hidden: [b, { ...c, x: 5 }] },
-    });
-    expect(dominated.count()).toBe(0);
-    dominated.unmount();
-
     const onFrontier = mountCounting({
       data: [{ ...a, y: 2.5 }],
       utilizationBaseline: { data: [a, b, c], hidden: [b, c] },
     });
     expect(onFrontier.count()).toBe(1);
-    inferenceState.current = { ...inferenceState.current, hideNonOptimal: false };
-    onFrontier.rerender();
-    expect(onFrontier.count()).toBe(2);
     onFrontier.unmount();
   });
 

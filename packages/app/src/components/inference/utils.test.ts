@@ -635,7 +635,10 @@ describe('unofficial overlays below 100% utilization', () => {
     const metric = 'y_measuredJPerOutputToken';
     const overlay = overlayChartData(rows, hw, 'interactivity', metric, null, { utilization: 50 });
     expect(overlay?.data).toEqual([]);
-    expect(overlay?.utilizationBaseline?.hidden.map((point) => point.conc)).toEqual([8, 16]);
+    const baseline = overlay?.utilizationBaseline;
+    expect(baseline?.hidden.map((point) => point.conc)).toEqual([8, 16]);
+    // Views find a hidden point among the 100% points by identity.
+    expect(baseline?.hidden[1]).toBe(baseline?.data[1]);
     expect(Object.keys(overlay?.hardwareConfig ?? {})).toEqual(Object.keys(hw));
   });
 });

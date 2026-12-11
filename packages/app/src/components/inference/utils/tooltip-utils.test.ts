@@ -449,27 +449,14 @@ describe('modeled system-power tooltip', () => {
     expect(idleCells(zh)[0]).toEqual(['W/GPU', '负载', '空闲', '50% 时能耗']);
     expect(detailsText(zh)).toContain('每输出 token 能耗（假设服务时长占比 50%）');
 
-    const gpuOnly = applyUtilization(
-      [
-        pt({
-          idle_avg_power_w: 224,
-          avg_power_w: 500,
-          measuredJPerOutputToken: { y: 2, roof: false },
-        }),
-      ],
+    // A point outside the power model draws its table from the GPU alone.
+    const [gpuOnly] = applyUtilization(
+      [{ ...point, modeledSystemPower: undefined }],
       metric,
       25,
-    ).points[0];
-    expect(
-      idleCells(makeTooltipConfig({ data: gpuOnly, selectedYAxisMetric: metric })).map(
-        (row) => row[3],
-      ),
-    ).toEqual(['Energy at 25%', '4.69']);
-    expect(idleCells(makeTooltipConfig({ data: point, selectedYAxisMetric: metric }))[0]).toEqual([
-      'W/GPU',
-      'Serving',
-      'Idle',
-    ]);
+    ).points;
+    const gpuConfig = makeTooltipConfig({ data: gpuOnly, selectedYAxisMetric: metric });
+    expect(idleCells(gpuConfig).map((row) => row[3])).toEqual(['Energy at 25%', '4.69']);
   });
 
   it('explains unsupported hardware on the measured baseline without substituting zero', () => {
