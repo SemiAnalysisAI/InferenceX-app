@@ -243,10 +243,13 @@ export function selectPowerXPer(next: EnergyPer, current: PowerXSelection): Powe
   if (next === energyPerFor(current.metric)) return current;
   const keepsBoundaries = energyPerHasBoundaries(next);
   const metric = energyMetric(next, keepsBoundaries ? powerXBoundaryFor(current.metric) : 'gpu');
-  // Queries have no rated bound, so the rated pair turns off rather than draw one line.
-  const keepsCompare =
-    keepsBoundaries && (!powerXRatedOn(current.compare) || powerXRatedAvailable(metric));
-  return { metric, compare: keepsCompare ? current.compare : 'none' };
+  if (!keepsBoundaries) return { metric, compare: 'none' };
+  if (!powerXRatedOn(current.compare) || powerXRatedAvailable(metric)) {
+    return { metric, compare: current.compare };
+  }
+  // Queries have no rated bound, so the rated pair turns off as the Provisioned bound toggle
+  // does: a share link's `all` keeps its three boundaries, `provisioned` its one GPU line.
+  return { metric, compare: current.compare === 'all' ? 'boundaries' : 'none' };
 }
 
 export type PowerXShowAs = 'watts' | 'tdp';

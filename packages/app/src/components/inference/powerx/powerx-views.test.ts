@@ -171,6 +171,10 @@ describe('Boundary, Energy per and Show as', () => {
     expect(
       selectPowerXPer('query', { metric: 'y_measuredJPerTotalToken', compare: 'provisioned' }),
     ).toEqual({ metric: 'y_measuredWhPerSuccessfulQuery', compare: 'none' });
+    // A share link's five lines keep their three boundaries; only the rated pair goes.
+    expect(
+      selectPowerXPer('query', { metric: 'y_measuredJPerTotalToken', compare: 'all' }),
+    ).toEqual({ metric: 'y_measuredWhPerSuccessfulQuery', compare: 'boundaries' });
     const p90 = selectPowerXQueryStatistic('p90', {
       metric: 'y_measuredWhPerSuccessfulQuery',
       compare: 'none',
