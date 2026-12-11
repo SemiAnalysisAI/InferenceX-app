@@ -425,7 +425,6 @@ const modeledSystemPowerHTML = (
       ? ''
       : tooltipLine(u.cpuSocket, `${fmtWatts(estimate.measuredCpuSocketWatts)} W/socket`);
   const idleRows = idlePowerRows(d, estimate);
-  // A point without a valid idle window keeps its three per-GPU lines byte for byte.
   const perGpu = idleRows
     ? `${idlePowerTableHTML(idleRows, locale)}
     ${cpuSocket}`
