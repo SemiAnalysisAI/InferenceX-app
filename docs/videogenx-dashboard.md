@@ -35,7 +35,7 @@
 - `r_workload`: a model slug (`minimax-h3`, its best-covered approved workload) or a source point ID.
 - `r_model`, `r_resolution`, `r_duration`, `r_mode`, `r_steps` still filter workloads and cells; no control writes them.
 - Accepted and ignored: `r_gpus` and `r_basis` (every GPU count shows; cost uses participating GPUs), `r_compare`, and the profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization`.
-- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_sheet`, `r_log`, `r_hc` ([Stage URL keys](#stage-url-keys)).
+- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_sheet`, `r_log`, `r_hc`, `r_linelabel`, `r_frameworklabel` ([Stage URL keys](#stage-url-keys)).
 - `resultsSearch` drops ignored keys and defaults from URL writes and API/CSV links.
 - Share copies the address bar's `v_` and `r_` keys (`shareParamScopes`), not `resultsSearch`, so a link shared before any URL write keeps retired keys.
 
@@ -135,6 +135,7 @@
   - Pills and point labels keep off every point mark (`MARK_REACH`) and the badges; a point label tries above, below, then further out, and hides when no slot is free.
 - Below 480 px plot width, overlay lines outside the focus series get no label pill, so unofficial pills never cover a phone.
   - Official lossless pills outside Chip config history shorten to the hardware name, plus the precision when two show or it is not BF16 (`namedPrecision`).
+- Advanced has the inference Line Labels and Framework Line Label switches: one hides every pill, the other drops the engine from lossless pills, as a narrow plot does.
 - Chart marks, legend, pills and the stage, Compare row and readout dots all take `colorFor` from `useThemeColors`, so one hardware has one color everywhere.
 - The legend follows the inference `ScatterGraph` legend. It lists only hardware with cells the Y metric can place, in `getModelSortIndex` order, labelled `getDisplayLabel` "GPU (Engine)".
   - A click isolates a shown GPU (`computeToggle`), the last shown GPU restores all, and × hides one; hidden rows stay, unchecked.
@@ -233,7 +234,7 @@
   - `r_view`: omitted for Wipe;
   - `r_clip`: the subject's `resultsPointKey`;
   - `r_vs`, `r_sheet`, and `r_swap` (`1` while on);
-  - the chart's `r_log` and `r_hc`.
+  - the chart's `r_log` and `r_hc`, plus `r_linelabel` and `r_frameworklabel` (`0` while off).
 - `r_vs` is `reference`, `twin` or a `resultsPointKey`; an old hardware key resolves to that hardware's opening (`pairingValue`).
 - The dashboard's `commit` keeps these keys while rewriting results keys.
 - An unknown prompt shows the first; an unknown or undrawn `r_clip` plays the default subject. Both stay in the URL.
@@ -427,6 +428,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 | Profit estimator keys (retired)                                       | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` parsed and ignored                  |
 | Deployment labels, legend-row highlight, detail tab, pinned point     | Presentation only                                                                                         |
 | Chart/Table view, legend points table, Log Scale, High Contrast       | Presentation; `r_log`, `r_hc` page state; the table lists cells the API returns                           |
+| Line Labels, Framework Line Label (Advanced)                          | Presentation; `r_linelabel`, `r_frameworklabel` page state                                                |
 | Clip transport, audio, Difference, case navigation, theme, Share      | Presentation; published media contract                                                                    |
 | Clip subject, baseline (any listed deployment), Swap                  | Presentation; `r_clip`, `r_vs` (point key; old hardware keys resolve), `r_swap`                           |
 | Readout population, limits, scaling efficiency, speedup               | Presentation; `comparison.ts` over cell fields                                                            |
@@ -486,7 +488,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `r_workload`：模型 slug（如 `minimax-h3`，指向该模型覆盖最好的已批准工作负载）或来源数据点 ID。
 - `r_model`、`r_resolution`、`r_duration`、`r_mode`、`r_steps` 仍会筛选工作负载和测量单元，但没有控件写入它们。
 - 接受但忽略：`r_gpus` 和 `r_basis`（始终显示全部 GPU 数量；成本按参与计算的 GPU 估算）、`r_compare`，以及利润估算器的 `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`。
-- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_sheet`、`r_log`、`r_hc`（见[对比区 URL 参数](#对比区-url-参数)）。
+- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_sheet`、`r_log`、`r_hc`、`r_linelabel`、`r_frameworklabel`（见[对比区 URL 参数](#对比区-url-参数)）。
 - `resultsSearch` 在写入 URL 和生成 API/CSV 链接时去掉被忽略的参数和默认值。
 - 分享复制的是地址栏中的 `v_` 和 `r_` 参数（`shareParamScopes`），而不是 `resultsSearch`，因此在任何 URL 写入之前分享的链接会保留已停用的参数。
 
@@ -548,6 +550,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `r_x` 可取 `p50`（默认）或 `gpus`；其他值（包括旧的 `p90`）按 `p50` 打开。
 - 20 条视频不足以计算尾部分位数，因此没有 P90 或 P95。
 - `gpus` 以对数刻度绘制参与计算的 GPU 数，刻度落在实测的数量上。数据点标签隐藏，因为它们写的就是 GPU 数。
+- 坐标轴沿用推理散点图的刻度逻辑：十个刻度，x 轴用 `formatNumber`，线性 y 轴用 `compactAxisTickFormat`，对数 y 轴用 `logTickFormat`；两者对小于 1 的刻度保留三位有效数字，因此不足一美分的电费刻度不会合并。
 - `gpus` 设置 `rankOn: 'p50'`，因为 GPU 数描述的是部署本身，前沿和“最优”因此与中位数视图一致。
 - 未记录 GPU 数的测量单元在 `gpus` 轴上既不绘制也不参与排名，因此不会先支配同组部署、随后又消失。
 - 芯片配置历史固定了每个部署的 GPU 数，因此只提供并绘制 `p50`（`plottedXMetric`），`r_x=gpus` 仍留在 URL 中。
@@ -581,9 +584,17 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 数据点用 300 ms 平滑移动到新数据（`prefers-reduced-motion` 下直接跳转）。自定义图层每帧重绘，因此标记和系列标签始终贴着数据点。
 - 读者第一次选择视频之前，除播放中和基线外，每个可播放的数据点都会闪动圆环；`prefers-reduced-motion` 下保持静止。
   - 圆环位于数据点内部，重绘不会让它重新开始；PNG 导出不包含它。
+- 标记按推理图表的顺序放置：先放视频徽标（`badgeBox`），再放系列标签（`renderLineLabels`），最后放数据点标签（`placePointLabels`）。
+  - 系列标签和数据点标签避开每个数据点标记（`MARK_REACH`）和徽标；数据点标签依次尝试上方、下方和更远的位置，没有空位时隐藏。
 - 绘图区窄于 480 px 时，焦点系列以外的叠加曲线不画系列标签，因此手机画面不会被非官方标签覆盖。
   - 芯片配置历史以外的正式无损曲线标签缩短为硬件名称；显示两种精度或该精度不是 BF16 时再附上精度（`namedPrecision`）。
+- “高级”中提供推理图表的“曲线标签”和“曲线框架标签”开关：前者隐藏全部系列标签，后者像窄绘图区一样去掉无损曲线标签中的引擎名。
 - 图表标记、图例、系列标签，以及对比区、“对比”一行和读数区的色点都从 `useThemeColors` 取 `colorFor`，因此同一硬件在各处颜色一致。
+- 图例沿用推理 `ScatterGraph` 的图例：只列出 Y 轴指标能绘制的硬件，按 `getModelSortIndex` 排序，标签为 `getDisplayLabel` 的“GPU (Engine)”。
+  - 点击某个已显示的 GPU 会只保留它（`computeToggle`），点击最后一个已显示的 GPU 恢复全部，× 隐藏单个 GPU；隐藏的行保留并取消勾选。
+  - 当前成本档位没有报价的 GPU 不列入图例；图表下方的价格表将其列为 n/a。
+  - 与推理图表一样，所有列出的 GPU 都显示时“重置筛选”禁用（隐藏未列出的硬件不计入），点击后清除全部隐藏项。
+- Y 轴指标因缺少报价或 GPU 功率测量而无法绘制的数据点会写进图表说明（`resultsUnplotted`，共享的 `UnplottedNote`），按原因分组并列出每个 GPU 的数量，与推理的 `UnplottedPowerNote` 一致。
 
 #### 视图与加载
 
@@ -672,7 +683,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - `r_view`：卷帘视图时省略；
   - `r_clip`：对比对象的 `resultsPointKey`；
   - `r_vs`、`r_sheet`，以及 `r_swap`（开启时为 `1`）；
-  - 图表的 `r_log` 和 `r_hc`。
+  - 图表的 `r_log` 和 `r_hc`，以及 `r_linelabel` 和 `r_frameworklabel`（关闭时为 `0`）。
 - `r_vs` 取 `reference`、`twin` 或某个 `resultsPointKey`；旧链接中的硬件 key 解析为该硬件的起始部署（`pairingValue`）。
 - 仪表板的 `commit` 改写结果参数时会保留这些参数。
 - 未知的 prompt 显示第一条；未知或未绘制的 `r_clip` 播放默认对象。两者都仍留在 URL 中。
@@ -866,6 +877,7 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 | 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                          |
 | 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                    |
 | 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`r_log`、`r_hc` 为页面状态；表格只列出 API 返回的测量单元                                           |
+| 曲线标签、曲线框架标签（高级）                              | 展示；`r_linelabel`、`r_frameworklabel` 为页面状态                                                        |
 | 视频播放控制、音频、差异视图、用例切换、主题、分享         | 展示；已发布媒体契约                                                                                      |
 | 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`r_clip`、`r_vs`（数据点 key；旧硬件 key 可解析）、`r_swap`                                         |
 | 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |

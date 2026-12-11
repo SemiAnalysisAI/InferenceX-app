@@ -666,6 +666,26 @@ describe('VideoGenX Results', () => {
       );
   });
 
+  it('drops the engine, then every pill, with the inference line-label switches', () => {
+    cy.viewport(1440, 900);
+    mount({
+      search: '?r_y=videosPerGpuHour',
+      edit: (observation) => {
+        observation.results = evidence(observation);
+      },
+    });
+    cy.contains('[data-series-pill]', 'H200 (SGLang)').should('exist');
+    cy.contains('button', 'Advanced').click();
+    cy.get('label[for="video-results-framework-label"]').click();
+    seriesPills().should('have.length', 3);
+    seriesPills().each(($pill) => expect($pill.text()).not.to.contain('('));
+    cy.contains('[data-series-pill]', 'H200').should('exist');
+    // Line Labels hides the pills; the point labels stay with Deployment Labels.
+    cy.get('label[for="video-results-line-labels"]').click();
+    seriesPills().should('not.exist');
+    cy.get('#video-results-labels').should('have.attr', 'data-state', 'checked');
+  });
+
   it('dims the other hardware while a legend row is hovered, also for an unofficial run', () => {
     cy.viewport(1440, 900);
     mount({ search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`, editPage: addNamedRun });

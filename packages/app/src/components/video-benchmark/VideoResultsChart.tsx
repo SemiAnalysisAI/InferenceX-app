@@ -112,6 +112,8 @@ export const STRINGS = {
     labels: 'Deployment Labels',
     logScale: 'Log Scale',
     highContrast: 'High Contrast',
+    lineLabels: 'Line Labels',
+    frameworkLabel: 'Framework Line Label',
     singleDeployment:
       'Each hardware has one measured deployment for this workload so far. Frontier curves appear once more GPU counts are measured.',
     noData:
@@ -180,6 +182,8 @@ export const STRINGS = {
     labels: '部署标签',
     logScale: '对数缩放',
     highContrast: '高对比度',
+    lineLabels: '曲线标签',
+    frameworkLabel: '曲线框架标签',
     singleDeployment:
       '目前该工作负载在每种硬件上只测得一种部署。测得更多 GPU 数量的部署后，将显示前沿曲线。',
     noData: '当前工作负载下，没有可见硬件同时具备所选的两项指标。请更换坐标轴指标或显示更多硬件。',
@@ -272,6 +276,9 @@ interface MarkInputs {
   pills: readonly SeriesPill[];
   /** The point whose sheet a touch screen has open. */
   sheet: string | null;
+  /** Line Labels: the pills at all. Framework Line Label: each lossless pill names its engine. */
+  lineLabels: boolean;
+  frameworkLabel: boolean;
 }
 
 interface PlotSize {
@@ -483,13 +490,14 @@ function drawMarks(root: Element, size: PlotSize, inputs: MarkInputs, s: Strings
     placeLineLabels(
       inputs.pills.flatMap((pill, index) =>
         // A narrow plot has no room to name every overlay line; it names the focus ones.
-        pill.overlay && narrow && !focus.has(pill.key)
+        !inputs.lineLabels || (pill.overlay && narrow && !focus.has(pill.key))
           ? []
           : {
               key: pill.key,
               seriesId: pill.key,
-              // A narrow plot names the hardware alone; the legend under it names the engine.
-              label: narrow ? pill.short : pill.text,
+              // A narrow plot, or Framework Line Label off, names the hardware alone; the legend
+              // names the engine.
+              label: narrow || !inputs.frameworkLabel ? pill.short : pill.text,
               color: pill.color,
               points: lines[index],
             },
@@ -883,7 +891,9 @@ function ResultsChart({
     [series, s, history, colorFor, better, precisions],
   );
   const logScale = useStageValue('log'),
-    highContrast = useStageValue('hc');
+    highContrast = useStageValue('hc'),
+    lineLabels = useStageValue('lineLabels'),
+    frameworkLabel = useStageValue('frameworkLabel');
   // A touch screen opens a point in a sheet (`r_sheet`); a mouse keeps the pinned panel.
   const touch = useIsCoarsePointer();
   const sheetKey = useStageValue('sheet');
@@ -909,8 +919,17 @@ function ResultsChart({
     spotlight: null,
     pills,
     sheet: null,
+    lineLabels,
+    frameworkLabel,
   });
-  marks.current = { ...marks.current, link: clipLink, pills, sheet: sheetPoint?.key ?? null };
+  marks.current = {
+    ...marks.current,
+    link: clipLink,
+    pills,
+    sheet: sheetPoint?.key ?? null,
+    lineLabels,
+    frameworkLabel,
+  };
   // On a touch screen a tap opens the sheet of the point `tapTarget` picks; the plot's own
   // handlers, which pin the panel a mouse uses, never see it.
   const openAt = useCallback((clientX: number, clientY: number) => {
@@ -1072,7 +1091,16 @@ function ResultsChart({
     const svg = chart.current?.getSvgElement();
     if (svg) drawMarks(svg, size.current, marks.current, s);
   }, [s]);
-  useLayoutEffect(redraw, [playing, baseline, pulse, pills, sheetPoint?.key, redraw]);
+  useLayoutEffect(redraw, [
+    playing,
+    baseline,
+    pulse,
+    pills,
+    sheetPoint?.key,
+    lineLabels,
+    frameworkLabel,
+    redraw,
+  ]);
   const spotlightHardware = useCallback(
     (key: string | null) => {
       marks.current = { ...marks.current, spotlight: key };
@@ -1800,6 +1828,26 @@ function ResultsChart({
                 onCheckedChange: (enabled) => {
                   writeStage({ ...parseStage(location.search), hc: enabled });
                   track('video_results_high_contrast_toggled', { enabled });
+                },
+              },
+              {
+                id: 'video-results-line-labels',
+                label: s.lineLabels,
+                advanced: true,
+                checked: lineLabels,
+                onCheckedChange: (enabled) => {
+                  writeStage({ ...parseStage(location.search), lineLabels: enabled });
+                  track('video_results_line_labels_toggled', { enabled });
+                },
+              },
+              {
+                id: 'video-results-framework-label',
+                label: s.frameworkLabel,
+                advanced: true,
+                checked: frameworkLabel,
+                onCheckedChange: (enabled) => {
+                  writeStage({ ...parseStage(location.search), frameworkLabel: enabled });
+                  track('video_results_framework_label_toggled', { enabled });
                 },
               },
             ]}

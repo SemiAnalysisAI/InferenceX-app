@@ -112,6 +112,7 @@ async function mount({
 
 const points = (selector = '') => $$(`[data-testid="video-results-chart"] .dot-group${selector}`);
 const hardwarePoints = (hardware: string) => points(`[data-hardware="${hardware}"]`);
+const seriesPills = () => $$('[data-series-pill]');
 const legendReset = () => get<HTMLButtonElement>('[data-testid="video-results-legend-reset"]');
 const offStage = (hardware: string) =>
   hardwarePoints(hardware).filter((point) => !Object.hasOwn(point.dataset, 'clipRole'));
@@ -1653,5 +1654,14 @@ describe('VideoGenX Results', () => {
     click(await eventually(() => get('label[for="video-results-high-contrast"]')));
     await eventually(() => expect(fillOf('b200')).not.toBe(standard));
     expect(searchParam('r_hc')).toBe('1');
+  });
+
+  it('hides every pill from the inference Line Labels switch', async () => {
+    await mount();
+    await eventually(() => expect(seriesPills().length).toBeGreaterThan(0));
+    click(contains('button', 'Advanced'));
+    click(await eventually(() => get('label[for="video-results-line-labels"]')));
+    await eventually(() => expect(seriesPills()).toHaveLength(0));
+    expect(searchParam('r_linelabel')).toBe('0');
   });
 });
