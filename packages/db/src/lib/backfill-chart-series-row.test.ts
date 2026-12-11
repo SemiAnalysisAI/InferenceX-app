@@ -87,14 +87,10 @@ describe('writeChartSeriesBackfill', () => {
       prefixCacheHitRate: [],
     });
     const rows = await sql`select metrics from benchmark_results order by id`;
-    // An unlabelled linked row's rate may come from an earlier ingest, so only a producer label is kept.
+    // Unlabelled rows linked before the label are updated as before; a producer label is kept.
     expect(rows.map((entry) => entry.metrics)).toEqual([
-      {
-        server_gpu_cache_hit_rate: 0.97,
-        other: 42,
-        server_cache_hit_rate_source: 'trace_counters',
-      },
-      { server_gpu_cache_hit_rate: 0.97, server_cache_hit_rate_source: 'trace_counters' },
+      { server_gpu_cache_hit_rate: 0.97, other: 42 },
+      { server_gpu_cache_hit_rate: 0.97 },
       { server_gpu_cache_hit_rate: 0.2 },
       { server_gpu_cache_hit_rate: 0.85, server_cache_hit_rate_source: 'producer' },
     ]);

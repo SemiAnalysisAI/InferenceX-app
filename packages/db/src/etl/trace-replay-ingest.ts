@@ -243,11 +243,12 @@ export async function prepareTraceReplay(
 }
 
 /**
- * Store each row's cache-hit rates and their source in `server_cache_hit_rate_source`. A row
- * keeps the producer's rates when they form a valid share (each in 0..1, sum at most 1) unless
- * `rates.replacesProducer`; otherwise it takes `rates`, derived from the trace's prompt-token
- * counters. Only rows `newlyLinked` by ingest hold unlabelled producer rates: before this label,
- * ingest replaced every linked row's rates.
+ * Store each row's cache-hit rates and their source in `server_cache_hit_rate_source`. A row keeps
+ * the producer's pair, labelled `producer`, when each rate is in 0..1, they sum to at most 1 and
+ * `rates.replacesProducer` is unset; otherwise it takes exactly the pair in `rates`, derived from the
+ * trace's prompt-token counters, labelled `trace_counters`. Only rows `newlyLinked` by ingest hold an
+ * unlabelled producer pair: an unlabelled row linked before this label holds rates an earlier ingest
+ * may have derived, so it is updated as before and stays unlabelled.
  */
 export async function writeCacheHitMetrics(
   sql: postgres.Sql | postgres.TransactionSql,
@@ -270,39 +271,45 @@ export async function writeCacheHitMetrics(
       from benchmark_results
       where id = any(${[...benchmarkIds]}::bigint[])
     ),
-    keep as (
-      select id, coalesce(
-        not ${rates.replacesProducer === true}::boolean
-          and (${newlyLinked}::boolean or source = 'producer')
-          and gpu between 0 and 1
-          and cpu between 0 and 1
-          and gpu + cpu <= 1 + 1e-9,
-        false
-      ) as producer
+    decided as (
+      select id, case
+        when coalesce(
+          not ${rates.replacesProducer === true}::boolean
+            and (${newlyLinked}::boolean or source = 'producer')
+            and gpu between 0 and 1
+            and cpu between 0 and 1
+            and gpu + cpu <= 1 + 1e-9,
+          false
+        ) then 'producer'
+        when ${newlyLinked}::boolean or source is not null then 'trace_counters'
+      end as source
       from stored
     )
     update benchmark_results br
-    set metrics = (
-      case when keep.producer then br.metrics
-        else jsonb_set(
-          case when ${rates.cpu}::numeric is not null
-            then jsonb_set(
-              br.metrics,
-              '{server_cpu_cache_hit_rate}',
-              to_jsonb(${rates.cpu}::numeric)
-            )
-            else br.metrics
-          end,
-          '{server_gpu_cache_hit_rate}',
-          to_jsonb(${rates.gpu}::numeric)
+    set metrics = case decided.source
+      when 'producer' then br.metrics || '{"server_cache_hit_rate_source":"producer"}'
+      when 'trace_counters' then (br.metrics - 'server_cpu_cache_hit_rate') || jsonb_strip_nulls(
+        jsonb_build_object(
+          'server_gpu_cache_hit_rate', ${rates.gpu}::numeric,
+          'server_cpu_cache_hit_rate', ${rates.cpu}::numeric,
+          'server_cache_hit_rate_source', 'trace_counters'
         )
-      end
-    ) || jsonb_build_object(
-      'server_cache_hit_rate_source',
-      case when keep.producer then 'producer' else 'trace_counters' end
-    )
-    from keep
-    where br.id = keep.id
+      )
+      else jsonb_set(
+        case when ${rates.cpu}::numeric is not null
+          then jsonb_set(
+            br.metrics,
+            '{server_cpu_cache_hit_rate}',
+            to_jsonb(${rates.cpu}::numeric)
+          )
+          else br.metrics
+        end,
+        '{server_gpu_cache_hit_rate}',
+        to_jsonb(${rates.gpu}::numeric)
+      )
+    end
+    from decided
+    where br.id = decided.id
   `;
 }
 

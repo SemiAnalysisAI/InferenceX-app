@@ -597,6 +597,12 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
       derived,
       derivedStored,
     ],
+    [
+      'derives over a rejected pair when the trace has no CPU rate',
+      { server_gpu_cache_hit_rate: 0.9, server_cpu_cache_hit_rate: 0.2 },
+      { gpu: 0.95, cpu: null },
+      { server_gpu_cache_hit_rate: 0.95, server_cache_hit_rate_source: 'trace_counters' },
+    ],
     ['derives a rate above 1', { server_gpu_cache_hit_rate: 1.2 }, derived, derivedStored],
     ['derives a non-numeric rate', { server_gpu_cache_hit_rate: 'n/a' }, derived, derivedStored],
     // The producer sums ATOM P/D prefill and decode counters; decode counts received KV as cached.
