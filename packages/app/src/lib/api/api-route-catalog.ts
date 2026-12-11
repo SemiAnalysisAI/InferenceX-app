@@ -1537,7 +1537,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: '6ada191c0d246e0126f7332c083b53581b2ddc3f7a7f67988c2480fad336be80',
+    sourceSha256: 'a0e849039dfa4287ea676ea4db3622204bcff2e2329a9eebf33c5c7d19396721',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -1689,7 +1689,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/power/video-powerx.ts',
-    sourceSha256: '112d5935b918aafbe298ee9a4476daf0c98d0498e9004b6e22090d2511f31af3',
+    sourceSha256: 'ca78e59c4ec0c8c9df12e645466a40a5c38a25e147befd0126bb5f7e4381c08c',
     reviewArea: {
       en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP and GPU-only headroom from the observed peak; invalid power keeps its row with null measurements and the IT, facility, CPU and P90 reasons are named.',
       zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，以及按观测峰值计算、只含 GPU 的余量；功率无效时保留该行、实测值为 null，并说明 IT、数据中心、CPU 与 P90 不可用的原因。',
@@ -1903,7 +1903,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '6f39f615f81540204fc2db7906e0e21c6be7b53bbc945717c8dbf6799ffb2789',
+    sourceSha256: 'd8ac3a52fdec8a6adfc9d067474887208394b7e175781c21623a94bec5e9509f',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

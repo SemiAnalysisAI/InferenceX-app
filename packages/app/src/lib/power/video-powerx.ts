@@ -15,7 +15,8 @@ import {
   RESULTS_X_METRICS,
   RESULTS_Y_METRICS,
 } from '@/components/video-benchmark/results-chart';
-import { getGpuSpecs, getHardwareConfig } from '@/lib/catalog/constants';
+import { mostCoveredConcurrency } from '@/components/inference/utils/powerTimeline';
+import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import { Scenario } from '@/lib/catalog/data-mappings';
 import { chartMetric } from '@/lib/charts/chart-utils';
 import { localePath, type Locale } from '@/lib/i18n/i18n';
@@ -61,6 +62,16 @@ export function videoXAxisLabel(x: VideoPowerXXMetric, locale: 'en' | 'zh'): str
 export function videoXAxisName(x: VideoPowerXXMetric, locale: 'en' | 'zh'): string {
   return X_METRICS[x].label[locale];
 }
+
+/** The X-Axis Metric menu's names: short enough for the Chart Config cell at every width. */
+const X_OPTION_NAMES = {
+  p50: { en: 'Clip time (P50)', zh: '单条视频耗时（P50）' },
+  videosPerGpuHour: { en: 'Videos per GPU-hour', zh: '每 GPU 小时视频数' },
+  gpus: { en: 'GPUs per deployment', zh: '每部署 GPU 数' },
+} as const satisfies Record<VideoPowerXXMetric, Record<'en' | 'zh', string>>;
+
+export const videoXAxisOption = (x: VideoPowerXXMetric, locale: 'en' | 'zh'): string =>
+  X_OPTION_NAMES[x][locale];
 
 /** Lower is better for clip time and GPU count, higher for videos per GPU-hour. */
 export const videoXBetter = (x: VideoPowerXXMetric) => X_METRICS[x].better;
@@ -207,7 +218,19 @@ export function videoPowerXData(
   cells: readonly ResultCell[],
   x: VideoPowerXXMetric,
 ): { points: InferenceData[]; hardwareConfig: HardwareConfig } {
-  const points = cells.flatMap((cell) => videoPowerXPoint(cell, x) ?? []);
+  // The chart draws a line per GPU and run date; one workflow run that crosses midnight must
+  // stay one line, so every row carries its run's first date.
+  const runDates = new Map<string, string>();
+  for (const cell of cells) {
+    const date = cell.metadata.date ?? '';
+    const first = runDates.get(cell.point.runId);
+    if (first === undefined || (date !== '' && (first === '' || date < first)))
+      runDates.set(cell.point.runId, date);
+  }
+  const points = cells.flatMap((cell) => {
+    const point = videoPowerXPoint(cell, x);
+    return point ? [{ ...point, date: runDates.get(cell.point.runId) ?? point.date }] : [];
+  });
   const hardwareConfig: HardwareConfig = {};
   for (const point of points)
     hardwareConfig[point.hwKey] ??= {
@@ -297,18 +320,72 @@ export function videoGpuBreakdown(
 }
 
 /** "B200 · SGLang · 2 GPUs · BF16": the deployment a video row stands for. */
+/** A deployment named by its GPU count: `8 GPUs`, `8 块 GPU`. */
+export const videoGpuCountName = (gpus: number, locale: 'en' | 'zh'): string =>
+  locale === 'zh' ? `${gpus} 块 GPU` : `${gpus} GPU${gpus === 1 ? '' : 's'}`;
+
 export function videoDeploymentLabel(
   point: Pick<InferenceData, 'hwKey' | 'framework' | 'tp' | 'precision'>,
   locale: 'en' | 'zh',
 ): string {
   const engine = point.framework ?? '';
   const hardware = String(point.hwKey).slice(0, engine ? -(engine.length + 1) : undefined);
-  const gpus =
-    locale === 'zh' ? `${point.tp} 块 GPU` : `${point.tp} GPU${point.tp === 1 ? '' : 's'}`;
-  return [hardwareLabel(hardware), runtimeLabel(engine, []), gpus, point.precision.toUpperCase()]
+  return [
+    hardwareLabel(hardware),
+    runtimeLabel(engine, []),
+    videoGpuCountName(point.tp, locale),
+    point.precision.toUpperCase(),
+  ]
     .filter(Boolean)
     .join(' · ');
 }
+
+/**
+ * The deployments with valid measured power, in the legend's hardware order and then by GPU
+ * count, and the one Over Time opens on: as token Over Time opens on the load most GPUs cover,
+ * the GPU count most GPUs ran (the larger on a tie), on the first GPU in legend order.
+ */
+export function videoPowerDeployments<T extends Pick<InferenceData, 'hwKey' | 'tp' | 'video'>>(
+  points: readonly T[],
+): { deployments: T[]; preferred: T | null } {
+  const deployments = points
+    .filter((point) => point.video?.powerValid)
+    .toSorted(
+      (a, b) =>
+        getModelSortIndex(a.hwKey) - getModelSortIndex(b.hwKey) ||
+        a.hwKey.localeCompare(b.hwKey) ||
+        a.tp - b.tp,
+    );
+  const gpus = mostCoveredConcurrency(
+    deployments.map((point) => ({ conc: point.tp, hwKey: point.hwKey })),
+  );
+  return {
+    deployments,
+    preferred: deployments.find((point) => point.tp === gpus) ?? deployments[0] ?? null,
+  };
+}
+
+/** The server and facility parts video runs never measure, as Breakdown lists them. */
+export const VIDEO_POWERX_NOT_MEASURED_PARTS = {
+  en: [
+    'CPU and host memory',
+    'NIC and network share',
+    'Fans and PSU loss',
+    'Facility overhead (PUE)',
+  ],
+  zh: ['CPU 与主机内存', 'NIC 与网络分摊', '风扇与电源损耗', '数据中心开销（PUE）'],
+} as const;
+
+export const VIDEO_POWERX_NOT_MEASURED_REASON = {
+  en: 'VideoGenX runs record GPU board power only, so these parts of the server and facility are neither measured nor modeled here.',
+  zh: 'VideoGenX 运行只记录 GPU 板卡功耗，因此服务器与数据中心的这些部分既未测量，也未在此建模。',
+} as const;
+
+/** One line for the GPU comparison: the parts not measured and why. */
+export const VIDEO_POWERX_NOT_MEASURED = {
+  en: `Not measured: ${VIDEO_POWERX_NOT_MEASURED_PARTS.en.join(', ')}. ${VIDEO_POWERX_NOT_MEASURED_REASON.en}`,
+  zh: `未测量：${VIDEO_POWERX_NOT_MEASURED_PARTS.zh.join('、')}。${VIDEO_POWERX_NOT_MEASURED_REASON.zh}`,
+} as const;
 
 /** What video runs never collect, named wherever a PowerX row would otherwise show it. */
 export const VIDEO_POWERX_UNAVAILABLE = {
