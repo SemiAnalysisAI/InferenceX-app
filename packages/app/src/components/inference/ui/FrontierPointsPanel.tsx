@@ -174,9 +174,7 @@ export default function FrontierPointsPanel({
                           ? number(point.active_token_energy.joulesPerTotalToken)
                           : '—'}
                       </td>
-                      <td className="p-2 align-top whitespace-nowrap">
-                        {cachedShareLabel(point, locale) || '—'}
-                      </td>
+                      <td className="p-2 align-top">{cachedShareLabel(point, locale) || '—'}</td>
                     </>
                   )}
                   <td className="p-2 align-top">
