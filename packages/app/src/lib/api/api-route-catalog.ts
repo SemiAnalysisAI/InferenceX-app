@@ -221,7 +221,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '64e604282fdb469e4086e7612837b9b603ef318d026fa36df646f62c2faf77cb',
+    sourceSha256: 'b57d4e85f26a5364c6dfce19445c1cca9b5262d174009e82cf90c5501adea71b',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -923,6 +923,17 @@ export const apiRouteCatalog = [
     sourceSha256: '6aed139b34cef1ff8390de220c9bd12f6fcee2263c8e337946491cb7a4842570',
   },
   {
+    source: 'src/app/api/v1/news/notify/route.ts',
+    path: '/api/v1/news/notify',
+    method: 'POST',
+    classification: 'admin',
+    exclusionReason: {
+      en: 'Secret-protected operator action that posts new news entries to the Slack webhooks configured on the deployment; it is not a public application contract.',
+      zh: '供运维人员使用的密钥保护操作，将新的动态条目推送到部署中配置的 Slack webhook；它不是公开应用契约。',
+    },
+    sourceSha256: 'a0bc920983ed7a8f64430edba9def60260ddb88df76110f0e98160112c6ba508',
+  },
+  {
     source: 'src/app/api/v1/openrouter-pricing/route.ts',
     path: '/api/v1/openrouter-pricing',
     method: 'GET',
@@ -1301,7 +1312,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: '../constants/src/framework-aliases.ts',
-    sourceSha256: '368126e95fccb5a8c684eef1e8ffb5a335e3b05c70f2bd0db7737e0aaf8a60e5',
+    sourceSha256: 'd3eabfbf49ff0b099e6bb7293c692db5dbf65e02f39edffc6d7caff64162d0a8',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1537,7 +1548,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: '6ada191c0d246e0126f7332c083b53581b2ddc3f7a7f67988c2480fad336be80',
+    sourceSha256: '7d11d74606e07c7dcc9b2ee987d16871818f9501466fed52fbb2d6a694233add',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -1601,7 +1612,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: 'e69dfff67a10423ecf9526589b35099a12a720426b431b151e478dfd54feafa1',
+    sourceSha256: '6693e84fe1915f7735694b0d3182b4eeeee78bf734f60905b13743e246c3ce03',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1685,6 +1696,22 @@ export const apiContractSourceDigests = [
     reviewArea: {
       en: 'Per-GPU video power telemetry and per-chip statistics over the measurement window; invalid power and total-only traces return none.',
       zh: '测量窗口内的视频单 GPU 功率遥测与单芯片统计；功率无效或只记录总功率时不返回数据。',
+    },
+  },
+  {
+    source: 'src/lib/power/video-powerx.ts',
+    sourceSha256: 'e5b34eccd93f2c096d70184c9dbfef79bb6747466e006356e27b69d778b33e43',
+    reviewArea: {
+      en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP, IT and facility power and kJ per clip modeled from the chassis model at an assumed fixed-seq-len state, and headroom from the observed peak; invalid power keeps its row with null measurements, and the P90 and token-unit gaps are named.',
+      zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，按假定的 fixed-seq-len 运行状态由机箱模型估算的 IT 与数据中心功耗及每条视频能耗，以及按观测峰值计算的余量；功率无效时保留该行、实测值为 null，并说明 P90 与 token 单位不可用的原因。',
+    },
+  },
+  {
+    source: 'src/lib/power/video-powerx-axis.ts',
+    sourceSha256: '16b89e67be04f501d85827a534d8a890e18ab2b93152e091d120d498ea21e2fc',
+    reviewArea: {
+      en: 'PowerX video x-axis options (P50 clip time, videos per GPU-hour, GPUs per deployment) and the P90 statistic and token units a video row names as unavailable, with their reasons.',
+      zh: 'PowerX 视频场景的 X 轴选项（单条视频耗时 P50、每 GPU 小时视频数、每部署 GPU 数），以及视频数据行标为不可用的 P90 统计量与 token 单位及其原因。',
     },
   },
   {
@@ -1895,7 +1922,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '54497c3dea2bc16434db40c029ff2abc8f91cfec92cb454e71e2db6c3c80123c',
+    sourceSha256: '0972d74c4cb8bcdc9cb4e10a33a8f1a2b7402fd58231d8b5deb2795ff9b83cdf',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1904,7 +1931,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: 'dfd228fe3ce2e88bf4465bf5e6fa1d25d0d191bf58152265632db09b33e8ec9c',
+    sourceSha256: '23e3ab8c48c9bd1d4287006056eb0776ab3c8ee7fd862ede1edfd9aced8b3a49',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2121,7 +2148,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/scenarios.ts',
-    sourceSha256: '16ccd084bca8144be29f649a86c7fb23702277a2c4fa95112c65c14d5177fc87',
+    sourceSha256: 'e2ba406912a3ba9a96f9e34227a02511aa39c31fae6ef472fb4f9281342c5aa7',
     reviewArea: {
       en: 'Published scenario values, their URL-segment aliases, and ISL/OSL mappings.',
       zh: '已发布的场景取值、对应的 URL 路径段别名，以及 ISL/OSL 映射。',

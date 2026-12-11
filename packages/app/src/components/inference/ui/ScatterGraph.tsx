@@ -294,6 +294,9 @@ const formatChangelogDescription = (desc: string | string[]): React.JSX.Element 
   );
 };
 
+/** Half the box a video point's mark keeps line pills off, the /vgx results chart's reach. */
+const VIDEO_MARK_REACH = 7;
+
 const CHART_MARGIN = { top: 24, right: 10, bottom: 60, left: 72 };
 const Y_AXIS_LABEL_GUTTER = 32;
 const Y_AXIS_MARGIN_STEP = 12;
@@ -663,6 +666,7 @@ const ScatterGraph = React.memo(
       setQuickFilterPower,
       setQuickFilterTopologies,
     } = useInferenceActions();
+    const videoChart = useMemo(() => data.some((point) => point.video), [data]);
     const paretoDirection = chartDefinition[`${selectedYAxisMetric}_roofline`] as
       | ParetoDirection
       | undefined;
@@ -2963,9 +2967,21 @@ const ScatterGraph = React.memo(
             }
           }
 
+          const occluders = showLineLabels ? pillOccluders(xScale, yScale) : [];
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
-            occluders: showLineLabels ? pillOccluders(xScale, yScale) : [],
+            occluders,
+            // Video deployments keep pills off every drawn point, as /vgx does.
+            obstacles: videoChart
+              ? occluders.flatMap(({ points }) =>
+                  points.map((at) => ({
+                    left: at.x - VIDEO_MARK_REACH,
+                    right: at.x + VIDEO_MARK_REACH,
+                    top: at.y - VIDEO_MARK_REACH,
+                    bottom: at.y + VIDEO_MARK_REACH,
+                  })),
+                )
+              : undefined,
             labelEverySeries: true,
             iconFor: (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
             configureGroup: (labelGroup, label) => {

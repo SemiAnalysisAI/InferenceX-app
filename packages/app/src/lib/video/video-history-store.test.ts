@@ -330,8 +330,9 @@ describe('history projection version', () => {
       // Re-pinned after powerTrace samples gained their Unix time and per-GPU watts for the
       // telemetry view; entries keep only the sample count, so they are unchanged.
       // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
+      // Re-pinned after video model and results modules gained PowerX copy; entries read neither.
       // Re-pinned after the LLM model registry gained Amazon Ergo; video entries do not read it.
-      sources: '966cb20cbd793c62d02ff80045ddfe0a26b9152168d5106b58bef6a0f26172f3',
+      sources: 'c33b5a3ac6555828848e7dd6c84ab685b06976c715b188619d1333ece6752645',
     });
   });
 });

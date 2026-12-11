@@ -75,6 +75,12 @@ export function parseScenarioValue(
 ): Scenario {
   if (!value) return fallback;
   const alias = value.toLowerCase();
+  if (alias === Scenario.VideoClip || alias === 'video')
+    throw new ViewsApiParamError(
+      param,
+      `${value} is VideoGenX's PowerX scenario; read it from /api/v1/views/video?view=powerx`,
+      SCENARIO_OPTIONS,
+    );
   if (!Object.hasOwn(SCENARIO_ALIASES, alias)) {
     throw new ViewsApiParamError(param, `Unknown ${param}: ${value}`, SCENARIO_OPTIONS);
   }

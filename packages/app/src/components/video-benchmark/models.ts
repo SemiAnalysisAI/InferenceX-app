@@ -1,7 +1,11 @@
 /** Video models by Hugging Face id. An unlisted model shows its id and no logo. */
-const MODELS: Record<string, { label: string; logo: string }> = {
+const MODELS: Record<string, { label: string; logo?: string }> = {
   'MiniMaxAI/MiniMax-H3': { label: 'MiniMax H3', logo: 'minimax-color.svg' },
+  'Wan-AI/Wan2.2-T2V-A14B-Diffusers': { label: 'Wan2.2 T2V A14B' },
 };
+
+/** A listed video model, the ones a PowerX link can name in `g_model`. */
+export const isVideoModelId = (id: string): boolean => Object.hasOwn(MODELS, id);
 
 export const modelLabel = (id: string): string => MODELS[id]?.label ?? id;
 

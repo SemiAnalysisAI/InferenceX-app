@@ -468,6 +468,63 @@ export const METRIC_EXPLANATIONS: Record<MetricKey, MetricExplanation> = {
       zh: 'J/query = 运行期间加速器实测能耗 ÷ 成功完成的请求数',
     },
   },
+  measuredKjPerClip: {
+    description: {
+      en:
+        'Measured GPU board energy of a VideoGenX run divided by the clips it generated ' +
+        'successfully.',
+      zh: 'VideoGenX 运行的 GPU 板卡实测能耗除以成功生成的视频条数。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU energy over the run ÷ valid clips ÷ 1,000',
+      zh: 'kJ/clip = 运行期间 GPU 实测能耗 ÷ 有效视频条数 ÷ 1,000',
+    },
+  },
+  itModeledKjPerClip: {
+    description: {
+      en:
+        'Measured GPU energy per clip scaled to the IT boundary (no PUE) by the power model, fed ' +
+        'the measured W per GPU. The power model has no video operating state, so video assumes ' +
+        'fixed-seq-len: CPUs modeled, scale-out off.',
+      zh:
+        '将每条视频的 GPU 实测能耗按功耗模型缩放到 IT 边界（不含 PUE），模型输入为每 GPU 实测功耗。' +
+        '功耗模型没有视频专用的运行状态，因此假定视频按 fixed-seq-len 状态估算：CPU 为建模值，scale-out 关闭。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × modeled IT W per GPU ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 每 GPU 建模 IT 功耗（W）÷ 每 GPU 实测功耗（W）',
+    },
+  },
+  utilityModeledKjPerClip: {
+    description: {
+      en: 'Measured GPU energy per clip scaled to the facility boundary: IT energy per clip times the assumed PUE.',
+      zh: '将每条视频的 GPU 实测能耗换算到数据中心边界，即每条视频 IT 能耗乘以假定的 PUE。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × modeled facility W per GPU ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 每 GPU 建模数据中心功耗（W）÷ 每 GPU 实测功耗（W）',
+    },
+  },
+  gpuProvisionedKjPerClip: {
+    description: {
+      en: 'Energy per clip if every GPU that generated clips drew exactly its rated TDP for the whole run.',
+      zh: '假设每块参与生成的 GPU 在整个运行中恒以额定 TDP 耗电时的每条视频能耗。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × rated TDP ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 额定 TDP ÷ 每 GPU 实测功耗（W）',
+    },
+  },
+  utilityProvisionedKjPerClip: {
+    description: {
+      en: 'Energy per clip at the all-in provisioned power boundary, per GPU that generated clips.',
+      zh: '在整体预配功耗边界下的每条视频能耗，按参与生成视频的 GPU 归一。',
+    },
+    formula: {
+      en: 'kJ/clip = measured GPU kJ per clip × all-in provisioned W per GPU ÷ measured W per GPU',
+      zh: 'kJ/clip = 每条视频 GPU 实测能耗 × 每 GPU 整体预配功耗（W）÷ 每 GPU 实测功耗（W）',
+    },
+  },
   measuredWhPerSuccessfulQuery: {
     description: {
       en:
