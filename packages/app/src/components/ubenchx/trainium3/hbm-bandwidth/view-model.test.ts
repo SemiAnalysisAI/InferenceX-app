@@ -105,11 +105,8 @@ describe('Trainium3 HBM bandwidth view model', () => {
     expect(y('load', 'bandwidth_gbps', 'one-neuroncore/load_static')[0]).toBe(492.22059718789194);
     expect(y('store', 'bandwidth_gbps', 'one-neuroncore/store_static')[6]).toBe(611.1820986459687);
     expect(y('store', 'bandwidth_gbps', 'full-chip/store_swdge')[0]).toBe(741.3358281003246);
-    expect(y('load', 'reference_share_pct', 'full-chip/load_static')[5]).toBeCloseTo(98.0773, 4);
-    expect(y('store', 'reference_share_pct', 'one-neuroncore/store_static')[0]).toBeCloseTo(
-      88.89767,
-      4,
-    );
+    expect(y('load', 'mbu_pct', 'full-chip/load_static')[5]).toBeCloseTo(98.0773, 4);
+    expect(y('store', 'mbu_pct', 'one-neuroncore/store_static')[0]).toBeCloseTo(88.89767, 4);
   });
 
   it('flags the half-captured static stores of both scopes and no load point', () => {
@@ -140,12 +137,12 @@ describe('Trainium3 HBM bandwidth view model', () => {
     }
   });
 
-  it.each(HBM_DIRECTIONS)('draws one 100% line for every series of %s as a share', (direction) => {
-    const references = hbmReferences(HBM_BANDWIDTH_RESULT, direction, 'reference_share_pct');
-    expect(references).toEqual([{ key: 'reference_share', value: 100 }]);
+  it.each(HBM_DIRECTIONS)('draws one 100% line for every series of %s as MBU', (direction) => {
+    const references = hbmReferences(HBM_BANDWIDTH_RESULT, direction, 'mbu_pct');
+    expect(references).toEqual([{ key: 'mbu_reference', value: 100 }]);
     // No `series` list and no scope: the line stays whichever series are hidden.
     expect(Object.keys(references[0])).toEqual(['key', 'value']);
-    for (const entry of hbmSeries(HBM_BANDWIDTH_RESULT, direction, 'reference_share_pct'))
+    for (const entry of hbmSeries(HBM_BANDWIDTH_RESULT, direction, 'mbu_pct'))
       for (const point of entry.points) expect(point.y).toBeLessThan(100);
   });
 
@@ -162,7 +159,7 @@ describe('Trainium3 HBM bandwidth view model', () => {
       'total_bytes',
       'bandwidth_gbps',
       'captured_fraction',
-      'reference_share_pct',
+      'mbu_pct',
       'core_0_gbps',
       'core_1_gbps',
       'core_2_gbps',

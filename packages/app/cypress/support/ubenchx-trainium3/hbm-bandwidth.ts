@@ -14,7 +14,7 @@ const TOOLTIP = `[data-chart-tooltip="${CHART}"]`;
 const API = '/api/v1/views/ubenchx?hardware=trainium3&test=hbm-bandwidth';
 
 type Direction = 'load' | 'store';
-type Metric = 'bandwidth_gbps' | 'reference_share_pct';
+type Metric = 'bandwidth_gbps' | 'mbu_pct';
 
 const LEGEND = [
   'Static descriptors (1 chip)',
@@ -144,7 +144,7 @@ export function hbmBandwidthTests() {
         );
     });
 
-    it('switches the direction to store and the y axis to a share of reference', () => {
+    it('switches the direction to store and the y axis to memory bandwidth utilization', () => {
       cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
       chartPoints(CHART).should('have.length', 42);
 
@@ -173,22 +173,22 @@ export function hbmBandwidthTests() {
         .should('contain', 'Store (SBUF → HBM) · Static descriptors · 1 NeuronCore')
         .and('contain', 'Partial capture: the trace holds 50% of the burst');
 
-      chooseOption('trainium3-hbm-metric', 'Share of reference (%)');
-      cy.contains(`#${CHART} text`, 'Share of reference bandwidth (%)').should('exist');
+      chooseOption('trainium3-hbm-metric', 'Memory bandwidth utilization (MBU)');
+      cy.contains(`#${CHART} text`, 'Memory bandwidth utilization (MBU, %)').should('exist');
       chartPoints(CHART).should('have.length', 42);
-      expectApiParity('store', 'reference_share_pct');
+      expectApiParity('store', 'mbu_pct');
       references()
         .should('have.length', 1)
-        .and('have.text', 'Reference: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore')
+        .and('have.text', '100% MBU: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore')
         .and(($line) => expect(datum<{ value: number }>($line[0]).value).to.eq(100));
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(100, 120));
       cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]').should(
         'contain',
-        'The dotted line at 100% is each series’ own reference',
+        'MBU is each series’ bandwidth as a percentage of its own reference',
       );
 
       chooseOption('trainium3-hbm-direction', 'Load (HBM → SBUF)');
-      expectApiParity('load', 'reference_share_pct');
+      expectApiParity('load', 'mbu_pct');
       cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 0);
     });
 
@@ -249,7 +249,7 @@ export function hbmBandwidthTests() {
         .and('contain', '4,805.8 GB/s')
         .and('contain', 'Chip bandwidth')
         .and('contain', '98.1%')
-        .and('contain', 'Share of 4.9 TB/s')
+        .and('contain', 'MBU (of 4.9 TB/s)')
         .and('contain', '600.7 GB/s')
         .and('contain', '590.3–608.3 GB/s')
         .and('contain', '608.2 GB/s')
@@ -270,7 +270,7 @@ export function hbmBandwidthTests() {
         .and('contain', 'Load (HBM → SBUF) · Software DGE · 1 NeuronCore')
         .and('contain', '94.8 GB/s')
         .and('contain', '15.5%')
-        .and('contain', 'Share of 612.5 GB/s')
+        .and('contain', 'MBU (of 612.5 GB/s)')
         .and('contain', '94.7–94.8 GB/s')
         .and('contain', '1,024 copies, 64 MiB')
         .and('contain', '708 µs')
