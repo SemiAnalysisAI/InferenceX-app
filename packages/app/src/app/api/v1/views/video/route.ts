@@ -22,6 +22,7 @@ import {
 } from '@/components/video-benchmark/results';
 import { chartedCells, resultsDetailCell } from '@/components/video-benchmark/results-chart';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
+import { videoPowerChips } from '@/components/video-benchmark/power-telemetry';
 import { powerTrace } from '@/components/video-benchmark/results-evidence';
 import { repeatability } from '@/components/video-benchmark/repeatability';
 import { scalingView } from '@/components/video-benchmark/scaling';
@@ -188,7 +189,10 @@ async function projectedView(
               timeSplit: timeSplit(stored.cell),
               peakMemoryMb: enginePeakMemoryMb(stored.bundle, stored.cell),
               cardMemoryGb: cardMemoryGb(opened.point.hardwareKey ?? ''),
-              powerTrace: powerTrace(stored.bundle, stored.cell),
+              powerTrace: powerTrace(stored.bundle, stored.cell).map(
+                ({ seconds, watts, perGpuWatts }) => ({ seconds, watts, perGpuWatts }),
+              ),
+              powerChips: videoPowerChips(stored.bundle, stored.cell),
             }
           : null,
     };
