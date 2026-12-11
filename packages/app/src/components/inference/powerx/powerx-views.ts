@@ -258,8 +258,8 @@ export function powerXShowsHeadroom(metric: string, compare: PowerCompare): bool
 /**
  * How many PowerX Chart Config controls are off their default, for the mobile
  * "More chart controls (N changed)" fold: Boundary (GPU only), Energy per (all tokens),
- * Show as (W per GPU), Power statistic (average) and Provisioned bound (off). The GPU
- * role is counted by the caller.
+ * the per-query Statistic (mean), Show as (W per GPU), Power statistic (average) and
+ * Provisioned bound (off). The GPU role is counted by the caller.
  */
 export function powerXChangedCount(selection: PowerXSelection): number {
   const view = powerXViewFor(selection.metric, selection.compare);
@@ -268,6 +268,7 @@ export function powerXChangedCount(selection: PowerXSelection): number {
   let changed = powerXCountFor(selection.metric, selection.compare) === 'gpu' ? 0 : 1;
   if (view === 'energy') {
     if (energyPerFor(selection.metric) !== DEFAULT_ENERGY_PER) changed += 1;
+    if (queryStatisticOf(selection.metric) !== 'average') changed += 1;
     if (powerXRatedOn(selection.compare)) changed += 1;
   } else {
     if (powerXShowAsFor(selection.metric) === 'tdp') changed += 1;

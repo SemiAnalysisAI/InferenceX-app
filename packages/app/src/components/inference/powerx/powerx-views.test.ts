@@ -224,4 +224,13 @@ describe('powerXChangedCount', () => {
     );
     expect(powerXChangedCount({ metric: 'y_measuredJPerTotalToken', compare: 'all' })).toBe(2);
   });
+
+  it('counts a Median or P90 query statistic beside Energy per', () => {
+    expect(powerXChangedCount({ metric: 'y_measuredWhPerSuccessfulQuery', compare: 'none' })).toBe(
+      1,
+    );
+    expect(
+      powerXChangedCount({ metric: 'y_itModeledP90WhPerSuccessfulQuery', compare: 'none' }),
+    ).toBe(3);
+  });
 });
