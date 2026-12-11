@@ -19,14 +19,22 @@ import { buildInferenceSeries } from '@/lib/views-api/series';
 import { Scenario } from '@/lib/catalog/data-mappings';
 import type { BenchmarkRow } from '@/lib/api/api';
 
-const { mockGetLatestBenchmarks, mockGetBenchmarksForRun, mockUnofficialRun, mockGetDb } = {
+const {
+  mockGetLatestBenchmarks,
+  mockGetBenchmarksForRun,
+  mockUnofficialRun,
+  mockDerivedMetrics,
+  mockGetDb,
+} = {
   mockGetLatestBenchmarks: vi.fn(),
   mockGetBenchmarksForRun: vi.fn(),
   mockUnofficialRun: vi.fn(),
+  mockDerivedMetrics: vi.fn(),
   mockGetDb: vi.fn(() => 'mock-sql'),
 };
 
 mock.module('@/app/api/unofficial-run/route', () => ({ GET: mockUnofficialRun }));
+mock.module('@/app/api/v1/derived-agentic-metrics/route', () => ({ GET: mockDerivedMetrics }));
 
 mock.module('@semianalysisai/inferencex-db/connection', () => ({
   getDb: mockGetDb,
@@ -778,6 +786,39 @@ describe('GET /api/v1/views/inference', () => {
     const body = await res.json();
     expect(body.params.xmode).toBe('interactivity');
     expect(body.xAxis.mode).toBe('interactivity');
+  });
+
+  it('plots e2e-normalized-interactivity for agentic rows whose ids arrive as strings', async () => {
+    const row = makeRow({
+      model: 'dsv41flash',
+      precision: 'fp4',
+      benchmark_type: 'agentic_traces',
+      isl: null,
+      osl: null,
+      conc: 28,
+      metrics: {
+        tput_per_gpu: 21089.85878,
+        output_tput_per_gpu: 135.93515,
+        median_full_response_itl: 0.00775,
+        p90_full_response_itl: 0.01509,
+      },
+    });
+    mockGetLatestBenchmarks.mockResolvedValue([{ ...row, id: String(row.id) }]);
+    mockDerivedMetrics.mockImplementation((derivedRequest: NextRequest) => {
+      expect(derivedRequest.nextUrl.searchParams.get('ids')).toBe(String(row.id));
+      return Response.json({
+        [row.id]: { id: row.id, p75_e2e_norm_intvty: 40, p90_e2e_norm_intvty: 30 },
+      });
+    });
+    const res = await GET(
+      request(
+        '/api/v1/views/inference?model=DeepSeek-V4.1-Flash&sequence=agentic-traces&metric=tpPerGpu&optimal=false&xmode=e2e-normalized-interactivity',
+      ),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.xAxis.mode).toBe('e2e-normalized-interactivity');
+    expect(drawn(body).map((point) => point[2])).toEqual([30]);
   });
 
   it('fetches an exact run snapshot when runId is given', async () => {

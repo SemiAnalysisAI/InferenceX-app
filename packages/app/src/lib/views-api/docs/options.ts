@@ -3,7 +3,6 @@ import { API_BASE_URL } from '@/lib/api/api-documentation-base';
 import {
   text,
   stringSchema,
-  numberSchema,
   booleanSchema,
   nullableStringSchema,
   nullableNumberSchema,
@@ -51,7 +50,15 @@ const responseSchema = objectSchema(
       ...arraySchema(
         objectSchema({
           name: stringSchema,
-          dbKeys: arraySchema(stringSchema),
+          dbKeys: {
+            ...arraySchema(stringSchema),
+            description: 'The DB model keys this model groups, oldest point release first.',
+          },
+          interchangeableReleases: {
+            ...booleanSchema,
+            description:
+              'Whether the keys in dbKeys stand in for one another. When true, a hardware, framework, and precision line that several of them have run shows only the one that ran there last in the dashboard and /api/v1/views/*. When false, each key keeps its latest curve on the line.',
+          },
           category: stringSchema,
           releaseDate: nullableStringSchema,
           compareSlug: nullableStringSchema,
@@ -82,8 +89,9 @@ const responseSchema = objectSchema(
         vendor: stringSchema,
         arch: stringSchema,
         tdpW: {
-          ...numberSchema,
-          description: 'Per-chip rated TDP in watts, shared with chip pages. B300 uses 1100 W.',
+          ...nullableNumberSchema,
+          description:
+            'Per-chip rated TDP in watts, shared with chip pages. B300 uses 1100 W. null means no verified TDP yet, and every TDP-based metric is omitted for that chip; Trainium3 has none.',
         },
         costPerHour: {
           ...objectSchema({ h: nullableNumberSchema, r: nullableNumberSchema }),

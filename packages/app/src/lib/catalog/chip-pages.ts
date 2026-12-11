@@ -370,7 +370,9 @@ export function getChipHw(entry: ChipPageEntry): PublishedHwEntry {
   const hw = HW_REGISTRY[entry.hwKey];
   if (!hw) throw new Error(`No HW_REGISTRY entry for ${entry.hwKey}`);
   if (!isPublishedHwEntry(hw)) {
-    throw new Error(`Chip page ${entry.hwKey} needs published power and cost rates`);
+    throw new Error(
+      `Chip page ${entry.hwKey} needs a verified TDP and published power and cost rates`,
+    );
   }
   return hw;
 }

@@ -30,6 +30,15 @@ describe('GET /api/v1/views/options', () => {
     });
   });
 
+  it('returns a null tdpW for a chip whose TDP is unverified', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    expect(body.hardware.find((hw: { key: string }) => hw.key === 'trn3')).toMatchObject({
+      tdpW: null,
+      costPerHour: { h: 1.05, r: 1.05 },
+    });
+  });
+
   it('returns every option domain with the envelope', async () => {
     const res = await GET(request('/api/v1/views/options'));
     expect(res.status).toBe(200);
@@ -66,6 +75,10 @@ describe('GET /api/v1/views/options', () => {
     const body = await bodyRes.json();
     const dsv4 = body.models.find((m: { name: string }) => m.name === 'DeepSeek-V4-Pro');
     expect(dsv4).toBeDefined();
+    const interchangeable = (name: string) =>
+      body.models.find((m: { name: string }) => m.name === name).interchangeableReleases;
+    expect(interchangeable('GLM-5.2')).toBe(true);
+    expect(interchangeable('Kimi-K2.5')).toBe(false);
     expect(dsv4.dbKeys).toContain('dsv4');
     expect(dsv4.category).toBe('deprecated');
     expect(body.models.find((m: { name: string }) => m.name === 'Kimi-K3')).toMatchObject({

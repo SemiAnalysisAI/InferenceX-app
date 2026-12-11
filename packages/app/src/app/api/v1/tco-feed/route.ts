@@ -6,6 +6,7 @@ import { getReadDbs } from '@semianalysisai/inferencex-db/lib/payload-db';
 
 import { getLatestBenchmarksAcross } from '@semianalysisai/inferencex-db/queries/across-dbs';
 
+import { keepLatestReleaseRunPerLine } from '@/lib/benchmarks/benchmark-run-selection';
 import { cachedJson, cachedQuery, cachedText } from '@/lib/cache/api-cache';
 import { loadFixture } from '@/lib/testing/test-fixtures';
 
@@ -81,9 +82,9 @@ const getCachedTcoFeed = cachedQuery(
     tiers: number[],
   ): Promise<TcoFeedRow[]> => {
     const rows = await getLatestBenchmarksAcross(await getReadDbs(), dbModelKeys, date);
-    return computeTcoFeed(rows, workloads, tiers);
+    return computeTcoFeed(keepLatestReleaseRunPerLine(rows), workloads, tiers);
   },
-  'tco-feed-v2',
+  'tco-feed-v4',
 );
 
 /** Resolve a `model` param that may be a DB key or a display name. */

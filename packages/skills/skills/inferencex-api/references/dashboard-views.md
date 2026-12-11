@@ -288,6 +288,11 @@ Qwen3.5 workload-retirement coverage:
    MiniMax M3.1 Flash, Muse Spark 1.3/Open, then
    Qwen3.8 Flash Next. This presentation order does not change `defaults.model`
    or the overview's model order.
+   GLM5.2/GLM5.3 groups raw keys `glm5.2` and `glm5.3` as interchangeable releases
+   (`interchangeableReleases: true`). A hardware, framework and precision line that both
+   have run shows only the one that ran there last in the dashboard and
+   `/api/v1/views/*`; a line only one has run shows that one. `/api/v1/benchmarks` still
+   returns both keys' rows. Other grouped models keep every key's latest curve.
    GLM-5.3-Flash supports `8k/1k` and `agentic-traces` with raw key `glm5.3flash`,
    distinct from the historical GLM-5.2/5.3 bucket. The inference model selector
    lists it after GLM5.2/GLM5.3. It can be selected before published observations exist and preserves an
@@ -1528,7 +1533,10 @@ model-specific; retain the registry's accompanying features and source link.
 For rated per-chip TDP, read `hardware[].tdpW` from
 `GET /api/v1/views/options`. B300 (`key=b300`) uses 1100 W, matching the
 English/Chinese chip tables and SEO descriptions. This is separate from its
-unchanged 1.9 kW all-in provisioned power reference.
+unchanged 1.9 kW all-in provisioned power reference. `tdpW` is `null` for a chip
+without a verified TDP (Trainium3, `key=trn3`): its points are omitted from GPU
+Level Provisioned (TDP) energy and from every % of TDP, headroom and sizing
+result, while All in Provisioned still uses its published all-in power.
 
 `GET /api/v1/views/gpu-specs` shares its hardware source with `/infx/gpu-specs` and the
 English/Chinese chip pages. GB200 NVL72 includes ConnectX-7 400G InfiniBand NDR per

@@ -1825,6 +1825,8 @@ export default function ChartDisplay({
   useCenterOnEnter(chartRootRef, '[data-testid="chart-figure"]', {
     enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
     ready: !isFirstLoad && !isDerivedXAxisLoading && renderableGraphs.length > 0,
+    // Half the gap-4 between the controls card and the chart.
+    topPadding: 8,
   });
 
   return (
