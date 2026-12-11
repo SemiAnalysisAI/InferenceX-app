@@ -303,18 +303,16 @@ link still opens that view for locked visitors.
   controls, and the headline counts the lines that gain nothing at the chosen headroom. The views API serves
   the official rows with `sizing=true` (`sizingAt`, `sizingHeadroom`).
 - **Load swings** (Over Time, PowerX only): `PowerLoadSwings` computes
-  `lib/power/load-swing-stats.ts` per visible trace (peak, min, pre-window P5, window mean, P5/P95, max Δ1s / Δ5s in W and
-  % TDP, ramp up/down W/s, volatility = std ÷ mean; telemetry gaps are counted, never
-  bridged) in a table under the chart, scaled by the legend's × 72 per NVL72 Rack switch
-  (which also rescales the y-axis), and
+  `lib/power/load-swing-stats.ts` per visible trace (peak, min, pre-window P5, window mean,
+  P5/P95, max Δ1s / Δ5s in W and % TDP, ramp up/down W/s, volatility = std ÷ mean; telemetry
+  gaps are counted, never bridged) in a table under the chart, scaled by the legend's × 72 per
+  NVL72 Rack switch (which also rescales the y-axis), and
   per-point CSV / JSON links to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
   [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the same stored buckets
   (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s samples ·
   single node · inference only · sub-second swings not captured". The pre-window P5
-  (`stats.preWindowP5`) is the 5th percentile of the samples before the window: all of
-  startup and warmup on a single-node `gpu_metrics_*` artifact, up to 60 s
-  (`BUNDLE_WINDOW_PAD_SECONDS`) on a `power_audit_*` bundle. Those seconds can carry requests,
-  so it is not an idle measurement.
+  (`stats.preWindowP5`) reads the samples before the window (startup and warmup, or up to 60 s
+  on a `power_audit_*` bundle), which can include requests, so it is not an idle measurement.
 - **Labels**: `PowerBasisPill` (GPU / IT / Facility) on readouts, table headers, the breakdown
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
   meaning (Measured GPU power · GPU + modeled server, no PUE · IT × PUE).
