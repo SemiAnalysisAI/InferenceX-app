@@ -47,8 +47,6 @@ const STRINGS = {
     linkCopied: 'Link copied',
     loading: 'Loading launch record…',
     error: 'The launch record could not be loaded.',
-    recorded: (file: string) =>
-      `Exact environment and command for each process, as srtctl logged them in ${file}.`,
     engineArgs: (engine: string, file: string) =>
       `This run's logs record no launch command. These are the arguments ${engine} printed at startup in ${file}.`,
     noLogs: 'No logs are stored for this result, so its launch command is unknown.',
@@ -103,7 +101,6 @@ const STRINGS = {
     linkCopied: '链接已复制',
     loading: '正在加载启动记录…',
     error: '无法加载启动记录。',
-    recorded: (file: string) => `srtctl 在 ${file} 中记录的各进程完整环境变量和启动命令。`,
     engineArgs: (engine: string, file: string) =>
       `该运行的日志未记录启动命令。以下是 ${engine} 启动时在 ${file} 中输出的参数。`,
     noLogs: '该结果没有已存储的日志，因此无法得知其启动命令。',
@@ -246,10 +243,7 @@ export function ReproduceDrawer({ point, source, onClose, initialTab = 'command'
   } else if (isError) {
     commandFallback = <p className="py-8 text-center text-sm text-destructive">{t.error}</p>;
   } else if (command?.kind === 'recorded' || command?.kind === 'engine-args') {
-    commandNote =
-      command.kind === 'recorded'
-        ? t.recorded(command.file)
-        : t.engineArgs(command.engine, command.file);
+    commandNote = command.kind === 'recorded' ? null : t.engineArgs(command.engine, command.file);
   } else {
     commandFallback = (
       <EmptyState
