@@ -265,7 +265,8 @@ export interface VideoHeadroomRow {
  * the observed peak; rows without valid power or a TDP are left out, never filled in.
  */
 export function videoHeadroomRows(points: readonly InferenceData[]): VideoHeadroomRow[] {
-  return points.flatMap((point) => {
+  // GPU by GPU in registry order, then by GPU count, as the deployment menus list them.
+  return videoPowerDeployments(points).deployments.flatMap((point) => {
     const avg = point.measuredAvgPower?.y;
     const tdp = point.video?.tdpWatts ?? null;
     if (!point.video?.powerValid || !positive(avg) || tdp === null) return [];
