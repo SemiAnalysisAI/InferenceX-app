@@ -590,6 +590,12 @@ describe('mapBenchmarkRow', () => {
       ['a valid verdict', { power_valid: 1 }, 'per_request'],
       ['an invalid verdict, which strips the percentiles', { power_valid: 0 }, undefined],
       ['an unknown source', { power_valid: 1, active_token_weight_source: 'mean' }, undefined],
+      ['a negative median', { power_valid: 1, active_token_joules_per_query_p50: -5 }, undefined],
+      [
+        'a P90 below the median',
+        { power_valid: 1, active_token_joules_per_query_p90: 1 },
+        undefined,
+      ],
     ])(
       'keeps the per-query weight source outside metrics only beside both percentiles: %s',
       (_case, patch, expected) => {

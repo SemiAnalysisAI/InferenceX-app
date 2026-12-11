@@ -293,10 +293,17 @@ export function mapBenchmarkRow(
   const workers = powerWithheld ? undefined : extractWorkers(row.workers);
   const powerInvalidReasons = extractPowerInvalidReasons(row.power_invalid_reasons);
   const powerAudit = extractPowerAudit(row.power_audit);
+  const p50 = metrics.active_token_joules_per_query_p50;
+  const p90 = metrics.active_token_joules_per_query_p90;
+  // Same test the app applies before it draws a percentile, so the label never outlives them.
   const activeTokenWeightSource =
     isActiveTokenWeightSource(row.active_token_weight_source) &&
-    metrics.active_token_joules_per_query_p50 !== undefined &&
-    metrics.active_token_joules_per_query_p90 !== undefined
+    p50 !== undefined &&
+    p90 !== undefined &&
+    Number.isFinite(p50) &&
+    p50 > 0 &&
+    Number.isFinite(p90) &&
+    p90 >= p50
       ? row.active_token_weight_source
       : undefined;
 
