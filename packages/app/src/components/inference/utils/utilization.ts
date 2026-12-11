@@ -19,10 +19,10 @@ export function parseUtilization(raw: string | null | undefined): number | null 
   return value >= UTILIZATION_MIN && value <= UTILIZATION_DEFAULT ? value : null;
 }
 
-/** What a chart title or a scaled value appends below 100% so it never reads as measured. */
+/** What a chart title or a scaled value appends below 100%: the value rests on an Assumed utilization. */
 export const UTILIZATION_QUALIFIER: Record<Locale, (pct: number) => string> = {
-  en: (pct) => ` at ${pct}% utilization`,
-  zh: (pct) => `（服务时长占比 ${pct}%）`,
+  en: (pct) => ` at an assumed ${pct}% utilization`,
+  zh: (pct) => `（假设服务时长占比 ${pct}%）`,
 };
 
 /** `idleRatio` is idle ÷ serving watts at one boundary. */

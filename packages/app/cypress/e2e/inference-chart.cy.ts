@@ -27,7 +27,7 @@ import {
   singleTurnRows,
 } from '../support/overlay-fixtures';
 import { captureCsvDownloads, readCapturedCsv } from '../support/csv-download';
-import { pointsIn } from '../support/scatter-points';
+import { clickScatterPoint, pointsIn } from '../support/scatter-points';
 
 function openYAxisHelp(metric: string) {
   cy.get('[data-testid="inference-secondary-controls"] > button').then(($toggle) => {
@@ -732,7 +732,10 @@ describe('PowerX utilization', () => {
       cy.get('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]').should('exist');
       cy.get('[data-testid="chart-utilization-qualifier"]')
         .first()
-        .should('have.text', locale === 'en' ? ' at 50% utilization' : '（服务时长占比 50%）');
+        .should(
+          'have.text',
+          locale === 'en' ? ' at an assumed 50% utilization' : '（假设服务时长占比 50%）',
+        );
       // Each slider label clears its neighbour in the narrow Chart Config cell.
       cy.get('[data-testid="powerx-utilization"] .tabular-nums span:visible').should(($labels) => {
         const boxes = $labels.toArray().map((label) => label.getBoundingClientRect());
@@ -761,6 +764,29 @@ describe('PowerX utilization', () => {
           ? 'Energy is scaled to 50% utilization (Assumed): each value adds the idle power between requests. 2 points have no valid idle window and no value at this utilization.'
           : '能耗按服务时长占比 50%（假设值）换算：每个数值计入请求间隙的空闲功耗。2 个点缺少有效的空闲窗口，在此服务时长占比下没有数值。',
       );
+      // The pinned card's idle table keeps each row label and the short headers on one line
+      // beside the energy column, whose header may wrap.
+      cy.get(CHART_DISPLAY).then(($display) => {
+        const point = pointsIn($display).find(({ datum }) => datum.y === 2.5);
+        if (!point) throw new Error('no point at 2.5 J');
+        clickScatterPoint(point);
+      });
+      const idleTable = '[data-testid="point-details-panel"] [data-testid="tooltip-idle-power"]';
+      cy.get(
+        `${idleTable} tbody td:first-child, ${idleTable} thead th:not(.pinned-idle-energy)`,
+      ).should(($labels) => {
+        expect($labels).to.have.length.at.least(1);
+        for (const label of $labels) {
+          // The text's own box, since a header cell stretches to the wrapped energy header.
+          const text = label.ownerDocument.createRange();
+          text.selectNodeContents(label);
+          const lineHeight = Number.parseFloat(getComputedStyle(label).lineHeight);
+          expect(text.getBoundingClientRect().height, label.textContent ?? '').to.be.below(
+            1.5 * lineHeight,
+          );
+        }
+      });
+      cy.get('[data-testid="point-details-close"]').click();
 
       typeUtilization('5');
       cy.get('[data-testid="utilization-value"]').should('have.value', '10');

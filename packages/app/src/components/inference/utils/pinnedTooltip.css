@@ -46,6 +46,18 @@
   white-space: normal;
 }
 
+.inferencex-pinned-tooltip .pinned-idle td:first-child {
+  white-space: nowrap;
+}
+
+.inferencex-pinned-tooltip .pinned-idle .pinned-idle-energy {
+  white-space: normal;
+}
+
+.inferencex-pinned-tooltip .pinned-idle-energy > span {
+  white-space: nowrap;
+}
+
 .inferencex-pinned-tooltip .pinned-latency-unit {
   font-size: 11px;
   white-space: nowrap;

@@ -460,7 +460,8 @@ const IDLE_POWER_STRINGS = {
     measured: 'measured',
     modeled: 'modeled',
     note: 'Idle: before the first request',
-    utilization: (pct: number) => `Energy at ${pct}%`,
+    // Each part stays whole; en wraps between them so the row labels keep one line.
+    utilization: (pct: number) => ['Energy', `at ${pct}%`],
   },
   zh: {
     caption: '每 GPU 负载与空闲功耗',
@@ -469,7 +470,7 @@ const IDLE_POWER_STRINGS = {
     measured: '实测',
     modeled: '估算',
     note: '空闲：首个请求之前',
-    utilization: (pct: number) => `${pct}% 时能耗`,
+    utilization: (pct: number) => [`${pct}% 时能耗`],
   },
 } as const;
 
@@ -564,8 +565,14 @@ const idlePowerTableHTML = (
     const value = energy?.at(basis);
     return `<td>${isRate(value) ? formatHoverValue(value, energy?.metric) : '—'}</td>`;
   };
-  return `<table data-testid="tooltip-idle-power" class="pinned-topology pinned-latency" aria-label="${t.caption}">
-      <thead><tr><th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th>${energy ? `<th>${t.utilization(energy.pct)}</th>` : ''}</tr></thead>
+  const energyHeader = energy
+    ? `<th class="pinned-idle-energy">${t
+        .utilization(energy.pct)
+        .map((part) => `<span>${part}</span>`)
+        .join(' ')}</th>`
+    : '';
+  return `<table data-testid="tooltip-idle-power" class="pinned-topology pinned-latency pinned-idle" aria-label="${t.caption}">
+      <thead><tr><th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th>${energyHeader}</tr></thead>
       <tbody>${rows
         .map(
           ({ basis, serving, idle }) =>
