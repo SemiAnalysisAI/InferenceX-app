@@ -190,7 +190,7 @@ export function GpuTelemetryPanels({
         <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
           <div className="min-w-0">
             <dt className="text-xs text-muted-foreground">{t.vendor}</dt>
-            <dd className="truncate font-medium" title={collectorLabel(series)}>
+            <dd className="font-medium break-words" title={collectorLabel(series)}>
               {collectorDisplayName(collectorLabel(series))}
             </dd>
           </div>
