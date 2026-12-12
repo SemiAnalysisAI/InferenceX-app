@@ -773,8 +773,6 @@ export function Trn3LineChart({
           onExpandedChange={setLegendExpanded}
           legendItems={series.map((entry) => ({
             name: entry.key,
-            // A page draws several charts, and two of them may name a series alike.
-            idScope: chartId,
             label: entry.label,
             // The same label can stand under two headings; the heading tells them apart.
             accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),

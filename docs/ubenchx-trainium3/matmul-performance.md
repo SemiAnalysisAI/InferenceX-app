@@ -1,6 +1,6 @@
 # Trainium3 matmul performance (Tensor Engine modes)
 
-`/ubx/trainium3/compute-throughput#matmul-performance` and its `/zh` sibling show how fast one Trainium3 NeuronCore's Tensor Engine runs a matmul in each of its modes (BF16, FP8 double-row, MXFP8 on the full array, and MXFP8 row-tiled at Kp = 64 and Kp = 32) as the matmul gets wider, against each mode's theoretical peak. The data also holds the untiled Kp = 64 and Kp = 32 kernels, which use part of the array; the page does not draw them and the read-only API returns them.
+`/ubx/trainium3/matmul-performance` and its `/zh` sibling show how fast one Trainium3 NeuronCore's Tensor Engine runs a matmul in each of its modes (BF16, FP8 double-row, MXFP8 on the full array, and MXFP8 row-tiled at Kp = 64 and Kp = 32) as the matmul gets wider, against each mode's theoretical peak. The data also holds the untiled Kp = 64 and Kp = 32 kernels, which use part of the array; the page does not draw them and the read-only API returns them.
 
 ## Source
 

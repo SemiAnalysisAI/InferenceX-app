@@ -1,9 +1,5 @@
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
-import {
-  TRAINIUM3_PAGES,
-  TRAINIUM3_UNLISTED_TESTS,
-  trainium3PageTests,
-} from '@/components/ubenchx/trainium3/tests';
+import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
 import { psumSbufBandwidthTests } from '../support/ubenchx-trainium3/psum-sbuf-bandwidth';
@@ -147,20 +143,6 @@ describe('uBenchX hub and test routes', () => {
 const dismiss = {
   onBeforeLoad(win: Cypress.AUTWindow) {
     win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-  },
-};
-
-/** Opens a page as a browser without scroll anchoring (Safari) lays it out. */
-const withoutScrollAnchoring = {
-  onBeforeLoad(win: Cypress.AUTWindow) {
-    dismiss.onBeforeLoad(win);
-    new win.MutationObserver((_, observer) => {
-      if (!win.document.head) return;
-      const style = win.document.createElement('style');
-      style.textContent = '* { overflow-anchor: none !important; }';
-      win.document.head.append(style);
-      observer.disconnect();
-    }).observe(win.document, { childList: true, subtree: true });
   },
 };
 
@@ -541,7 +523,7 @@ const assertSelectedSet = (set: 'all' | 'trainium3') =>
   });
 
 describe('Trainium3 microbenchmark set', () => {
-  it('opens from the benchmark-set switcher with its own menu of three pages and returns to cross-hardware', () => {
+  it('opens from the benchmark-set switcher with its own grouped test menu and returns to cross-hardware', () => {
     cy.visit('/ubx/mem-bw', dismiss);
     cy.get('[data-testid="ubenchx-hardware-select"]').should('not.exist');
     cy.contains('label', 'Benchmark set').should('be.visible');
@@ -558,22 +540,33 @@ describe('Trainium3 microbenchmark set', () => {
     cy.window().then((win) => cy.spy(win.history, 'pushState').as('pushState'));
     setSegment('all').click();
     setSegment('trainium3').click();
-    cy.location('pathname').should('equal', '/ubx/trainium3/memory-bandwidth');
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
     cy.get('@pushState').should('have.been.calledOnce');
     assertSelectedSet('trainium3');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
-    cy.get('[data-testid="ubenchx-test-select"]').should('have.text', 'Memory Bandwidth').click();
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
-    // Three pages, one per group of views, without section headings. Intra-LNC Communication is
-    // on none of them: Collectives draws its measurement as a world size.
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
-        'Memory Bandwidth',
-        'Compute Throughput',
-        'Communication Bandwidth',
+    // Nine views in three sections: Memory, Compute (the tensor engine and the transcendental
+    // functions) and Communication (the collectives, the topology and its heatmaps). Intra-LNC
+    // Communication is not one of them: Collectives draws its measurement as a world size.
+    cy.get('[role="listbox"] [role="group"]').should(($groups) => {
+      const menu = [...$groups].map((group) =>
+        [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
+          item.textContent?.trim(),
+        ),
+      );
+      expect(menu).to.deep.eq([
+        ['Memory', 'HBM Bandwidth', 'PSUM and SBUF Bandwidth'],
+        [
+          'Compute',
+          'Systolic Array Model',
+          'Matmul Performance',
+          'Power Throttling',
+          'Transcendental Functions',
+        ],
+        ['Communication', 'Collectives', 'UltraServer Topology', 'Heatmap'],
       ]);
     });
-    cy.get('[role="listbox"] [data-slot="select-label"]').should('not.exist');
     cy.get('body').type('{esc}');
     setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');
@@ -594,7 +587,7 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('body').type('{esc}');
     cy.get(`${SET_TOGGLE} button`).should('have.length', 2);
     setSegment('trainium3').click();
-    cy.location('pathname').should('equal', '/zh/ubx/trainium3/memory-bandwidth');
+    cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
     setSegment('trainium3').should('have.attr', 'aria-pressed', 'true');
     setSegment('all').click();
     cy.location('pathname').should('equal', '/zh/ubx/mem-bw');
@@ -618,7 +611,7 @@ describe('Trainium3 microbenchmark set', () => {
     cy.press(Cypress.Keyboard.Keys.TAB);
     cy.focused().should('have.attr', 'data-testid', 'ubenchx-set-trainium3');
     cy.press(Cypress.Keyboard.Keys.SPACE);
-    cy.location('pathname').should('equal', '/ubx/trainium3/memory-bandwidth');
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
     assertSelectedSet('trainium3');
     setSegment('all').focus();
     cy.press(Cypress.Keyboard.Keys.SPACE);
@@ -627,116 +620,29 @@ describe('Trainium3 microbenchmark set', () => {
     cy.viewport(1280, 720);
   });
 
-  it('sends the bare Trainium3 path to its first page', () => {
+  it('sends the bare Trainium3 path to its first microbenchmark', () => {
     cy.visit('/ubx/trainium3', dismiss);
-    cy.location('pathname').should('equal', '/ubx/trainium3/memory-bandwidth');
-  });
-
-  it('draws the views of a group on one page, one after another, each with its own controls', () => {
-    for (const page of TRAINIUM3_PAGES) {
-      cy.visit(`/ubx/trainium3/${page.slug}`, dismiss);
-      cy.get('h1').should('have.length', 1);
-      cy.get(
-        `[data-testid="trainium3-page-${page.slug}"] > section[data-testid^="trainium3-view-"]`,
-      ).should(($sections) => {
-        expect([...$sections].map((section) => section.id)).to.deep.eq(
-          trainium3PageTests(page.slug),
-        );
-      });
-      // The hub holds the menu alone: every selector of a graph is in the section of its view.
-      cy.get('[data-testid="ubenchx-test-select"]')
-        .closest('section')
-        .find('[data-slot="control-panel"]')
-        .should('have.length', 1);
-    }
-    // The menu goes from one page to another.
-    cy.get('[data-testid="ubenchx-test-select"]')
-      .should('have.text', 'Communication Bandwidth')
-      .click();
-    cy.contains('[role="option"]', 'Compute Throughput').click();
-    cy.location('pathname').should('equal', '/ubx/trainium3/compute-throughput');
-    cy.get('[data-testid="ubenchx-test-select"]').should('have.text', 'Compute Throughput');
-    cy.get('section#systolic-array h2').should('have.text', 'Systolic Array Model');
-  });
-
-  it('opens a page at the section of a view from the view’s anchor', () => {
-    // The last test ended on this page, and a visit that changes only the anchor would not load
-    // it again: leave the page first.
-    cy.window().then((win) => {
-      win.location.href = 'about:blank';
-    });
-    cy.visit('/ubx/trainium3/compute-throughput#power-throttling', dismiss);
-    cy.get('section#power-throttling h2').should('have.text', 'Power Throttling');
-    // The section's name is at the top of the window, under the site header.
-    cy.get('section#power-throttling').should(($section) => {
-      expect($section[0].getBoundingClientRect().top).to.be.within(0, 200);
-    });
-  });
-
-  it('keeps the section of an anchor in place while a view above it loads', () => {
-    // Power Throttling, above the section, fetches its timelines after the first paint and then
-    // grows. First in this browser as it is.
-    cy.window().then((win) => {
-      win.location.href = 'about:blank';
-    });
-    cy.visit('/ubx/trainium3/compute-throughput#transcendental-functions', dismiss);
-    cy.get('[data-testid="trainium3-power-throttling-pending"]').should('not.exist');
-    cy.get('section#power-throttling path.line-path').should('have.length.at.least', 1);
-    // 80 px under the top of the window: the section's scroll margin, below the site header.
-    cy.get('section#transcendental-functions').should(($section) => {
-      expect($section[0].getBoundingClientRect().top).to.be.within(72, 88);
-    });
-
-    // Then with scroll anchoring switched off for every element, as in a browser that has none.
-    cy.window().then((win) => {
-      win.location.href = 'about:blank';
-    });
-    cy.visit('/ubx/trainium3/compute-throughput#transcendental-functions', withoutScrollAnchoring);
-    cy.get('[data-testid="trainium3-power-throttling-pending"]').should('not.exist');
-    cy.get('section#power-throttling path.line-path').should('have.length.at.least', 1);
-    cy.get('section#transcendental-functions').should(($section) => {
-      expect($section[0].getBoundingClientRect().top).to.be.within(72, 88);
-    });
-
-    // A scroll that raises no input event, as a drag of the scrollbar does: the section is not
-    // pulled back to its anchor, and it is held at its new place when the page grows above it.
-    cy.window().then((win) => {
-      win.scrollBy({ top: -300, behavior: 'instant' });
-    });
-    cy.get('section#transcendental-functions').should(($section) => {
-      expect($section[0].getBoundingClientRect().top).to.be.within(372, 388);
-    });
-    cy.get('section#systolic-array').invoke('css', 'padding-top', '120px');
-    cy.get('section#systolic-array').should('have.css', 'padding-top', '120px');
-    cy.get('section#transcendental-functions').should(($section) => {
-      expect($section[0].getBoundingClientRect().top).to.be.within(372, 388);
-    });
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
   });
 
   it('shows only the source links under a Trainium3 view: no notes and no methodology fold', () => {
-    const pages = [
-      ...TRAINIUM3_PAGES.map((page) => ({ slug: page.slug, views: trainium3PageTests(page.slug) })),
-      ...TRAINIUM3_UNLISTED_TESTS.map((test) => ({ slug: test.slug, views: [test.slug] })),
-    ];
-    for (const page of pages) {
-      cy.visit(`/ubx/trainium3/${page.slug}`, dismiss);
-      for (const slug of page.views) {
-        const sources = `section#${slug} [data-testid="trainium3-${slug}-sources"]`;
-        if (slug === 'systolic-array') {
-          // A model has no source files, so nothing follows its diagram.
-          cy.get('[data-testid="systolic-cycle"]').should('exist');
-          cy.get(sources).should('not.exist');
-        } else {
-          cy.get(sources)
-            .should('contain', 'Source data: ')
-            .find('a')
-            .should('have.length.at.least', 1)
-            .each(($link) => {
-              expect($link.attr('href')).to.match(
-                /^https:\/\/github\.com\/SemiAnalysisAI\/InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\//u,
-              );
-            });
-        }
+    for (const slug of TRAINIUM3_TEST_SLUGS) {
+      cy.visit(`/ubx/trainium3/${slug}`, dismiss);
+      const sources = `[data-testid="trainium3-${slug}-sources"]`;
+      if (slug === 'systolic-array') {
+        // A model has no source files, so nothing follows its diagram.
+        cy.get('[data-testid="systolic-cycle"]').should('be.visible');
+        cy.get(sources).should('not.exist');
+      } else {
+        cy.get(sources)
+          .should('contain', 'Source data: ')
+          .find('a')
+          .should('have.length.at.least', 1)
+          .each(($link) => {
+            expect($link.attr('href')).to.match(
+              /^https:\/\/github\.com\/SemiAnalysisAI\/InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\//u,
+            );
+          });
       }
       cy.get('[data-testid$="-notes"]').should('not.exist');
       cy.get('[data-testid$="-methodology-toggle"]').should('not.exist');

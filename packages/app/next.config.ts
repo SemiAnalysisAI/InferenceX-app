@@ -49,7 +49,7 @@ const SEO_REDIRECTS = [
     { source: `${prefix}/ubx`, destination: `${prefix}/ubx/mem-bw` },
     {
       source: `${prefix}/ubx/trainium3`,
-      destination: `${prefix}/ubx/trainium3/memory-bandwidth`,
+      destination: `${prefix}/ubx/trainium3/hbm-bandwidth`,
     },
     { source: `${prefix}/run/glm-5-2-on-:chip`, destination: `${prefix}/run/glm-5-3-on-:chip` },
     {

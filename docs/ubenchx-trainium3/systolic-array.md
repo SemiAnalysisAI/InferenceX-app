@@ -1,8 +1,8 @@
 # Trainium3 systolic array model
 
-`/ubx/trainium3/compute-throughput#systolic-array` and its `/zh` sibling show, step by step, how a weight-stationary systolic array computes `z = xT @ y`, the way the Trainium3 Tensor Engine runs one `nki.isa.nc_matmul(stationary[K, M], moving[K, N])`. It is the "Systolic Array Model" entry of the Tensor Engine group in the Trainium3 microbenchmark menu.
+`/ubx/trainium3/systolic-array` and its `/zh` sibling show, step by step, how a weight-stationary systolic array computes `z = xT @ y`, the way the Trainium3 Tensor Engine runs one `nki.isa.nc_matmul(stationary[K, M], moving[K, N])`. It is the "Systolic Array Model" entry of the Tensor Engine group in the Trainium3 microbenchmark menu.
 
-**This view is an explanatory model, not a measurement.** It has no source data, no generator and no `data.json`. Nothing in it was observed on hardware. The measured matmul latency, initiation interval and throughput belong to the Matmul Performance view (`/ubx/trainium3/compute-throughput#matmul-performance`); the page's notes link to it once that view is in the Trainium3 menu (`tests.ts`), and say nothing about measured values before.
+**This view is an explanatory model, not a measurement.** It has no source data, no generator and no `data.json`. Nothing in it was observed on hardware. The measured matmul latency, initiation interval and throughput belong to the Matmul Performance view (`/ubx/trainium3/matmul-performance`); the page's notes link to it once that view is in the Trainium3 menu (`tests.ts`), and say nothing about measured values before.
 
 ## Source
 

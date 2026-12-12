@@ -1,6 +1,6 @@
 # Trainium3 collectives (by world size and by two-node connection)
 
-`/ubx/trainium3/communication-bandwidth#collectives` and its `/zh` sibling plot `nccom-test` collectives (all-gather, all-reduce, reduce-scatter, all-to-all) against message size on one graph, on Trainium3 and on Trainium3n. The graph compares either world sizes, from the four logical NeuronCores of one chip to the 256 of a four-node UltraServer, or the three connections between two nodes. For all-gather the world sizes start one step lower, with the exchange between the two physical NeuronCores of one logical NeuronCore (intra-LNC), which comes from another benchmark. The view covers the article sections "Intra-Chip LNC Collective Communication" and the cross-node collectives with their Trainium3n comparison. It replaces the earlier `intra-chip-collectives` view.
+`/ubx/trainium3/collectives` and its `/zh` sibling plot `nccom-test` collectives (all-gather, all-reduce, reduce-scatter, all-to-all) against message size on one graph, on Trainium3 and on Trainium3n. The graph compares either world sizes, from the four logical NeuronCores of one chip to the 256 of a four-node UltraServer, or the three connections between two nodes. For all-gather the world sizes start one step lower, with the exchange between the two physical NeuronCores of one logical NeuronCore (intra-LNC), which comes from another benchmark. The view covers the article sections "Intra-Chip LNC Collective Communication" and the cross-node collectives with their Trainium3n comparison. It replaces the earlier `intra-chip-collectives` view.
 
 Everything on the page is measured. There is no specification or model line for this benchmark.
 
@@ -77,7 +77,7 @@ In total: 4 charts, 45 series, 1,083 points.
 
 ## Presentation
 
-One chart card with one graph. x is the message size on a logarithmic axis; y is the chosen metric. The controls are in the view's "Chart config" panel, in this order:
+One chart card with one graph. x is the message size on a logarithmic axis; y is the chosen metric. The controls are in the hub's "Chart config" panel, in this order:
 
 | Control              | Kind         | Options                                                         | Default       |
 | -------------------- | ------------ | --------------------------------------------------------------- | ------------- |

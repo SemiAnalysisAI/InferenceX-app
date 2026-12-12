@@ -13,13 +13,7 @@ import {
 import { LINK_CLASSES } from '@/components/ubenchx/trainium3/topology/structure';
 import type { Selection } from '@/components/ubenchx/trainium3/topology/view-model';
 
-import {
-  chooseOption,
-  dismissStarModal,
-  emulateReducedMotion,
-  expectView,
-  visitView,
-} from './common';
+import { chooseOption, dismissStarModal, emulateReducedMotion, trainium3Path } from './common';
 
 const ID = 'trainium3-topology';
 const PANEL = `[data-testid="${ID}-panel"]`;
@@ -129,7 +123,7 @@ const selectByAddress = (key: string) =>
 
 /** The flat schematic stands in for the 3D model, so the tests can reach every mark in the DOM. */
 const visitSchematic = (locale: 'en' | 'zh' = 'en') => {
-  visitView('topology', locale, dismissStarModal, '?view=2d');
+  cy.visit(`${trainium3Path('topology', locale)}?view=2d`, dismissStarModal);
   cy.get(SCHEMATIC).should('be.visible');
 };
 
@@ -143,9 +137,12 @@ export function topologyTests() {
     it('draws the whole UltraServer and reads a link and a pair of NeuronCores', () => {
       visitSchematic();
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      expectView('topology', 'UltraServer Topology');
+      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
+        .invoke('attr', 'href')
+        .should('include', '/zh/ubx/trainium3/topology');
+      cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'UltraServer Topology');
       cy.contains(
-        'h3',
+        'h2',
         'Trainium3 UltraServer topology: latency and bandwidth between any two NeuronCores',
       ).should('be.visible');
       cy.get(`[data-testid="${ID}-scene"]`).should('have.attr', 'data-view', '2d');
@@ -174,8 +171,8 @@ export function topologyTests() {
       cy.get(SCHEMATIC).should('contain', 'Rack 0').and('contain', 'Node 3');
       cy.get(SCHEMATIC).should('contain', 'switch trays (not drawn)');
 
-      // The controls of the view are in the scene's menu: its section has no chart config.
-      cy.get('[data-testid="trainium3-view-topology-controls"]').should('not.exist');
+      // The controls of the view are in the scene's menu, not in the hub's chart config.
+      cy.contains('legend', 'Chart config').should('not.exist');
       cy.get(MENU).should('not.exist');
       cy.get(MENU_TOGGLE).should('have.attr', 'aria-expanded', 'false').and('contain', 'Menu');
       openSettings();
@@ -315,14 +312,14 @@ export function topologyTests() {
       cy.get(`${SCHEMATIC} path.trn3-link`).should('have.length', 1088);
       cy.get(`[data-testid="${ID}-show"]`).should('contain', 'All link classes');
 
-      // The heatmaps are a view of their own: this section is the scene alone.
+      // The heatmaps are a view of their own: this page is the scene alone.
       cy.get(`[data-testid="${ID}-heatmap-figure"]`).should('not.exist');
-      cy.get('section#topology rect.trn3-heat-cell').should('not.exist');
+      cy.get('rect.trn3-heat-cell').should('not.exist');
     });
 
     it('opens on the selection its address names, and keeps the address in step', () => {
       // A link to a pair of NeuronCores: the view opens with the pair selected and its details.
-      visitView('topology', 'en', dismissStarModal, '?view=2d&select=pair:0-6');
+      cy.visit(`${trainium3Path('topology')}?view=2d&select=pair:0-6`, dismissStarModal);
       cy.get(SCHEMATIC).should('be.visible');
       cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-6').and('be.visible');
       cy.get(field('class'))
@@ -366,7 +363,7 @@ export function topologyTests() {
     });
 
     it('opens the 3D model without console errors, and falls back to the schematic', () => {
-      visitView('topology', 'en', {
+      cy.visit(trainium3Path('topology'), {
         onBeforeLoad(win) {
           dismissStarModal.onBeforeLoad(win);
           cy.stub(win.console, 'error').as('consoleError');
@@ -752,7 +749,7 @@ export function topologyTests() {
     });
 
     it('draws the node over a selection see-through in the 3D model', () => {
-      visitView('topology', 'en', dismissStarModal, '?view=2d');
+      cy.visit(`${trainium3Path('topology')}?view=2d`, dismissStarModal);
       cy.window().then((win) => {
         // Without WebGL 2 there is no model to test.
         if (win.document.createElement('canvas').getContext('webgl2') === null) return;
@@ -788,7 +785,7 @@ export function topologyTests() {
       // Chromium only: the DevTools protocol lifts the reduced-motion setting of the test browser.
       if (Cypress.browser.family !== 'chromium') return;
       emulateReducedMotion('no-preference');
-      visitView('topology');
+      cy.visit(trainium3Path('topology'), dismissStarModal);
       cy.get(`[data-testid="${ID}-scene"]`).should('exist');
       cy.window().then((win) => {
         if (win.document.createElement('canvas').getContext('webgl2') === null) return;

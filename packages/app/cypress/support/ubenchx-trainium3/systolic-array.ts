@@ -4,7 +4,7 @@ import {
   type SystolicColumns,
 } from '@/components/ubenchx/trainium3/systolic-array/result';
 
-import { chooseOption, dismissStarModal, expectView, visitView } from './common';
+import { chooseOption, dismissStarModal, trainium3Path } from './common';
 
 const id = (name: string) => `[data-testid="${name}"]`;
 const diagram = () => cy.get(id('systolic-array'));
@@ -78,7 +78,7 @@ function assertFrame(n: SystolicColumns, step: number, isolated?: { i: number; j
 export function systolicArrayTests() {
   describe('Trainium3 systolic array model', () => {
     it('steps forward and back through LoadStationary, the first products and the first write', () => {
-      visitView('systolic-array', 'en', {
+      cy.visit(trainium3Path('systolic-array'), {
         onBeforeLoad(win) {
           dismissStarModal.onBeforeLoad(win);
           win.localStorage.setItem('theme', 'light');
@@ -86,8 +86,11 @@ export function systolicArrayTests() {
       });
       cy.get('html').should('not.have.class', 'dark');
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      expectView('systolic-array', 'Systolic Array Model', ['trainium3-systolic-columns']);
-      cy.contains('h3', 'Systolic array model of the Tensor Engine: z = xT @ y, step by step')
+      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
+        .invoke('attr', 'href')
+        .should('include', '/zh/ubx/trainium3/systolic-array');
+      cy.get(id('ubenchx-test-select')).should('contain', 'Systolic Array Model');
+      cy.contains('h2', 'Systolic array model of the Tensor Engine: z = xT @ y, step by step')
         .should('be.visible')
         .and('contain', 'K = 4, M = 4, N = 5 · 11 MultiplyMoving cycles')
         .and('contain', 'an explanatory model, not a measurement');
@@ -172,7 +175,7 @@ export function systolicArrayTests() {
     });
 
     it('isolates one output, steps through its cycles, shows all again and plays', () => {
-      visitView('systolic-array');
+      cy.visit(trainium3Path('systolic-array'), dismissStarModal);
       assertFrame(5, 0);
       const timeline = systolicOutputTimeline(SYSTOLIC_ARRAY_MODELS[5], 1, 2);
 
@@ -252,7 +255,7 @@ export function systolicArrayTests() {
     });
 
     it('steps with the arrow keys and redraws for another N, in the dark theme', () => {
-      visitView('systolic-array', 'en', {
+      cy.visit(trainium3Path('systolic-array'), {
         onBeforeLoad(win) {
           dismissStarModal.onBeforeLoad(win);
           win.localStorage.setItem('theme', 'dark');
@@ -298,7 +301,7 @@ export function systolicArrayTests() {
 
       chooseOption('trainium3-systolic-columns', 'N = 8 (14 cycles)');
       assertFrame(8, 0);
-      cy.contains('h3', 'K = 4, M = 4, N = 8 · 14 MultiplyMoving cycles').should('be.visible');
+      cy.contains('h2', 'K = 4, M = 4, N = 8 · 14 MultiplyMoving cycles').should('be.visible');
       // The list keeps the focus, and with it the keys, until it has closed.
       cy.get('[role="listbox"]').should('not.exist');
       cy.get(id('trainium3-systolic-columns')).should('have.focus');
@@ -327,7 +330,7 @@ export function systolicArrayTests() {
     });
 
     it('scrolls the drawing sideways on a narrow screen and says so', () => {
-      visitView('systolic-array');
+      cy.visit(trainium3Path('systolic-array'), dismissStarModal);
       assertFrame(5, 0);
       // The default window fits the whole drawing, at N = 5 and at the widest N.
       cy.get(id('systolic-scroll-hint')).should('not.exist');
@@ -360,7 +363,7 @@ export function systolicArrayTests() {
 
     // Chinese copy is pending the translation pass: check only that the page draws the model.
     it('draws the model on /zh and steps it', () => {
-      visitView('systolic-array', 'zh');
+      cy.visit(trainium3Path('systolic-array', 'zh'), dismissStarModal);
       assertFrame(5, 0);
       press('next', 2);
       assertFrame(5, 2);

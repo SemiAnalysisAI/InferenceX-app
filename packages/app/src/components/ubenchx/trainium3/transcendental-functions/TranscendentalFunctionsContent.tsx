@@ -6,6 +6,7 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
+import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
@@ -19,7 +20,6 @@ import {
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
 import { Trn3Select } from '../Trn3Select';
-import { Trn3View } from '../Trn3View';
 import { TRANSCENDENTAL_FUNCTIONS_RESULT, activationAgreement, transcendentalFit } from './result';
 import {
   TRANSCENDENTAL_METRICS,
@@ -331,22 +331,24 @@ export function TranscendentalFunctionsContent() {
   };
 
   return (
-    <Trn3View
-      test={TEST}
-      label={t.aria}
-      controls={
-        <Trn3Select
-          id="trainium3-transcendental-metric"
-          label={t.metric}
-          tooltip={t.metricTooltip}
-          value={metric}
-          options={TRANSCENDENTAL_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
-          onChange={setMetric}
-          test={TEST}
-          control="metric"
-        />
-      }
-    >
+    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
+      <UbenchxHub
+        hardware="trainium3"
+        current={TEST}
+        chartControls={
+          <Trn3Select
+            id="trainium3-transcendental-metric"
+            label={t.metric}
+            tooltip={t.metricTooltip}
+            value={metric}
+            options={TRANSCENDENTAL_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
+            onChange={setMetric}
+            test={TEST}
+            control="metric"
+          />
+        }
+      />
+
       <Trn3LineChart
         key={metric}
         chartId={CHART_ID}
@@ -371,7 +373,7 @@ export function TranscendentalFunctionsContent() {
         })}
         caption={
           <div className="md:pr-24">
-            <Heading as="h3" level="card">
+            <Heading as="h2" level="card">
               {t.titles[metric]}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>
             </Heading>
@@ -379,6 +381,6 @@ export function TranscendentalFunctionsContent() {
         }
         footer={<Trn3Footer result={TRANSCENDENTAL_FUNCTIONS_RESULT} />}
       />
-    </Trn3View>
+    </div>
   );
 }

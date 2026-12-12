@@ -1,6 +1,6 @@
 # Trainium3 power throttling (TensorE utilization under full-chip matmul)
 
-`/ubx/trainium3/compute-throughput#power-throttling` and its `/zh` sibling show how much of the TensorE peak a Trainium3 delivers when its NeuronCores run matmuls continuously: one NeuronCore alone and all eight together (1 chip), for four precisions, at the 2.4 GHz TensorE clock and under the 2.0 GHz clock-limited profile. The page draws one profile at a time: for one scope and one profile, the four precisions, each as the line it achieved with a shaded band above it up to what the chip allowed, on one of three y axes (throughput, FLOP utilization against the 2.4 GHz peak, or normalized FLOP utilization against the peak at the profile's clock).
+`/ubx/trainium3/power-throttling` and its `/zh` sibling show how much of the TensorE peak a Trainium3 delivers when its NeuronCores run matmuls continuously: one NeuronCore alone and all eight together (1 chip), for four precisions, at the 2.4 GHz TensorE clock and under the 2.0 GHz clock-limited profile. The page draws one profile at a time: for one scope and one profile, the four precisions, each as the line it achieved with a shaded band above it up to what the chip allowed, on one of three y axes (throughput, FLOP utilization against the 2.4 GHz peak, or normalized FLOP utilization against the peak at the profile's clock).
 
 ## Source
 

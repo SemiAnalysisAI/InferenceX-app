@@ -6,6 +6,7 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
+import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Chart, trainium3Number, type Trainium3Row } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
@@ -19,7 +20,6 @@ import {
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
 import { Trn3Select } from '../Trn3Select';
-import { Trn3View } from '../Trn3View';
 import { PSUM_SBUF_BANDWIDTH_RESULT } from './result';
 import {
   PSUM_METRICS,
@@ -305,22 +305,24 @@ export function PsumSbufBandwidthContent() {
   };
 
   return (
-    <Trn3View
-      test={TEST}
-      label={t.aria}
-      controls={
-        <Trn3Select
-          id="trainium3-psum-metric"
-          label={t.metric}
-          tooltip={t.metricTooltip}
-          value={metric}
-          options={PSUM_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
-          onChange={setMetric}
-          test={TEST}
-          control="metric"
-        />
-      }
-    >
+    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
+      <UbenchxHub
+        hardware="trainium3"
+        current={TEST}
+        chartControls={
+          <Trn3Select
+            id="trainium3-psum-metric"
+            label={t.metric}
+            tooltip={t.metricTooltip}
+            value={metric}
+            options={PSUM_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
+            onChange={setMetric}
+            test={TEST}
+            control="metric"
+          />
+        }
+      />
+
       <Trn3LineChart
         key={metric}
         chartId="trainium3-psum-sbuf-bandwidth"
@@ -344,7 +346,7 @@ export function PsumSbufBandwidthContent() {
         })}
         caption={
           <div className="md:pr-24">
-            <Heading as="h3" level="card">
+            <Heading as="h2" level="card">
               {t.titles[metric]}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>
             </Heading>
@@ -352,6 +354,6 @@ export function PsumSbufBandwidthContent() {
         }
         footer={<Trn3Footer result={PSUM_SBUF_BANDWIDTH_RESULT} />}
       />
-    </Trn3View>
+    </div>
   );
 }
