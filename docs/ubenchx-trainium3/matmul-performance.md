@@ -50,7 +50,7 @@ The generator applies the rule the upstream comparison figures share (`trn3_doub
 
 The M sweep keys step 1 on (N, M); no (N, M) pair repeats across its files.
 
-`result.ts` derives the rest, so the page and the API read the same numbers: `peak_share_pct` (throughput over the row's `peak_tflops`), `speedup_over_bf16` (throughput over BF16's at the same N and workload; null where BF16 has no point), `sustained_tflops` (`2 K M N` per sustained interval, from `sustained_ii_cycles` and the trace's clock), `executions_dropped`, `chip`, `source_file`, and the model values `ii_model_cycles` (N), `ii_fit_cycles` (N + 6), `latency_model_cycles` (N + 254) and `latency_fit_cycles` (N + 393).
+`result.ts` derives the rest, so the page and the API read the same numbers: `flop_utilization_pct` (throughput over the row's `peak_tflops`, the page's FLOP Utilization), `speedup_over_bf16` (throughput over BF16's at the same N and workload; null where BF16 has no point), `sustained_tflops` (`2 K M N` per sustained interval, from `sustained_ii_cycles` and the trace's clock), `executions_dropped`, `chip`, `source_file`, and the model values `ii_model_cycles` (N), `ii_fit_cycles` (N + 6), `latency_model_cycles` (N + 254) and `latency_fit_cycles` (N + 393).
 
 Point counts: 87 alternating and 36 back-to-back points over N; 15 back-to-back and 5 alternating points over M.
 
@@ -58,7 +58,7 @@ Point counts: 87 alternating and 36 back-to-back points over N; 15 back-to-back 
 
 One chart with two selectors. The page draws the sweep over N; the sweep over the stationary width M (BF16 only) is not drawn and stays in the API.
 
-- **Y-axis**: throughput (TFLOP/s, default), share of the mode's peak (%), speed-up over BF16, initiation interval (cycles, log axis), latency (cycles, log axis).
+- **Y-axis**: throughput (TFLOP/s, default), FLOP Utilization (%, the throughput as a percentage of the mode's peak), initiation interval (cycles, log axis), latency (cycles, log axis). The speed-up over BF16 has no graph: it is a line of each point's tooltip and the API column `speedup_over_bf16`.
 - **Workload**: alternating (default; it carries all seven modes) or back-to-back (BF16, FP8 double-row and MXFP8 on the full array).
 
 Colour follows the number format and array shape, in a fixed palette slot in every state: BF16, FP8 double-row, MXFP8 full array, MXFP8 Kp = 64 and MXFP8 Kp = 32. The untiled Kp = 64 and Kp = 32 kernels share the hue of their row-tiled twins and are dashed, as in the upstream row-tiling figure.
@@ -66,7 +66,7 @@ Colour follows the number format and array shape, in a fixed palette slot in eve
 Dotted lines are models, not measurements:
 
 - Throughput: the three peaks, 128 x 128 PEs x 2 FLOP x 2.4 GHz x 1, 2 or 4 values per PE. A peak is drawn only while a mode that uses it is visible. For untiled Kp = 64 and Kp = 32 the ceiling is the busy share of the 4-value peak, which upstream does not draw.
-- Speed-up: 1x, 2x and 4x, the ratios of those peaks.
+- FLOP Utilization: one line at 100%, each mode's own peak.
 - Initiation interval: N (the article's model) and N + 6 (upstream's fit). Latency: N + 254 (the article's systolic-array model) and N + 393 (upstream's fit). The fits are constants upstream chose for BF16, not regression outputs.
 
 A ringed point is one whose kept executions were re-throttled inside the burst: the plotted value is the full-rate window only, and the tooltip gives how many of the 1,024 matmuls ran at full rate and the sustained interval and throughput. BF16 alternating at N = 8 plots 13.74 TFLOP/s at full rate and sustains 7.86 TFLOP/s (80 cycles per matmul).
@@ -97,7 +97,7 @@ Lines are straight segments between measured widths. Under the graph the page sh
 - BF16 alternating at N = 8: the page plots the full-rate 13.74 TFLOP/s (17% of peak) from the warm-up re-run, as the two published comparison figures do. The BF16-only upstream script and the README report the throttled rate instead (80 cycles, 7.86 TFLOP/s, 10%). The article's BF16-only alternating figure is not in the repository, so which value it printed cannot be checked.
 - "Quad-MX reaches 4x throughput for N greater than 128": alternating, MXFP8 is 3.64x BF16 at N = 128 and 3.86x to 3.92x from N = 256 up, never 4.00x. Back-to-back it is 4.00x at N = 64 and 128 and 3.47x to 3.48x at N >= 1,024.
 - "Similar latency and initiation interval as BF16 with minor overhead" holds up to N = 512 (interval at most 3.4% longer). Back-to-back at N >= 1,024 the MXFP8 interval is 15% above BF16's (1,184, 2,368 and 4,735 cycles against 1,030, 2,054 and 4,102) and throughput is 272 TFLOP/s, 10% to 11% below the alternating kernel at the same N (303 to 306 TFLOP/s). The page plots it as measured.
-- "FP8 underperforms BF16 until around N = 96" and "reaches 2x after around N = 256": FP8 over BF16 is 0.51x at N = 32, 0.76x at 64, 1.46x at 128 and 2.00x at 256. BF16 was not measured at N = 96 or 192, so the crossing falls between plotted points and the page draws no speed-up there.
+- "FP8 underperforms BF16 until around N = 96" and "reaches 2x after around N = 256": FP8 over BF16 is 0.51x at N = 32, 0.76x at 64, 1.46x at 128 and 2.00x at 256. BF16 was not measured at N = 96 or 192, so the crossing falls between measured points.
 - "Row tiling reaches near the theoretical 2x or 4x boost for N >= 128": tiled over untiled is 2.00x to 2.09x at Kp = 64. At Kp = 32 it is 3.69x at N = 128 and 3.96x to 4.43x above, because the untiled baseline is itself a full-rate window of 5 to 41 matmuls before a re-throttle.
 - "FP8 power throttles more frequently": the frequency is visible in the data (cold, FP8 alternating never left the throttle at N 16 to 64; BF16 only at N = 8), but these files do not record why the engine throttles, so the page does not attribute it to power.
 - "If we consider the effective N size, double row mode FP8 only starts showing throughput benefits at N = 64" cannot be reproduced without the article's definition of effective N, so the page does not repeat it.

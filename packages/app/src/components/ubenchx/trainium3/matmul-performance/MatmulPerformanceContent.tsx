@@ -34,8 +34,7 @@ const TEST = 'matmul-performance';
 
 const METRICS = [
   'throughput_tflops',
-  'peak_share_pct',
-  'speedup_over_bf16',
+  'flop_utilization_pct',
   'ii_cycles',
   'latency_cycles',
 ] as const;
@@ -82,11 +81,10 @@ const STRINGS = {
     aria: 'Trainium3 matmul performance chart: Tensor Engine throughput, initiation interval and latency by matmul mode',
     metric: 'Y-axis',
     metricTooltip:
-      'Throughput in TFLOP/s; the same value as a share of the mode’s theoretical peak, or as a speed-up over BF16 at the same N; or the initiation interval and the latency of one matmul in Tensor Engine cycles.',
+      'Throughput in TFLOP/s; FLOP utilization, the same value as a percentage of the mode’s theoretical peak; or the initiation interval and the latency of one matmul in Tensor Engine cycles.',
     metrics: {
       throughput_tflops: 'Throughput (TFLOP/s)',
-      peak_share_pct: 'Share of the mode’s peak (%)',
-      speedup_over_bf16: 'Speed-up over BF16 (×)',
+      flop_utilization_pct: 'FLOP Utilization (%)',
       ii_cycles: 'Initiation interval (cycles)',
       latency_cycles: 'Latency (cycles)',
     },
@@ -99,8 +97,7 @@ const STRINGS = {
     },
     titles: {
       throughput_tflops: 'Tensor Engine matmul throughput by mode',
-      peak_share_pct: 'Matmul throughput as a share of each mode’s peak',
-      speedup_over_bf16: 'Matmul speed-up over BF16 by mode',
+      flop_utilization_pct: 'Matmul FLOP utilization by mode',
       ii_cycles: 'Matmul initiation interval by mode',
       latency_cycles: 'Matmul latency by mode',
     },
@@ -114,8 +111,7 @@ const STRINGS = {
     xLabel: 'N: moving columns per matmul',
     yLabels: {
       throughput_tflops: 'Throughput (TFLOP/s)',
-      peak_share_pct: 'Share of the mode’s peak throughput (%)',
-      speedup_over_bf16: 'Speed-up over BF16 at the same N (×)',
+      flop_utilization_pct: 'FLOP utilization (% of the mode’s peak)',
       ii_cycles: 'Initiation interval (Tensor Engine cycles at 2.4 GHz)',
       latency_cycles: 'Latency (Tensor Engine cycles at 2.4 GHz)',
     },
@@ -132,8 +128,6 @@ const STRINGS = {
     peakLine: (values: number, peak: string) =>
       `Peak at ${values} ${values === 1 ? 'value' : 'values'} per PE: ${peak} TFLOP/s`,
     ownPeak: 'Each mode’s own peak: 100%',
-    ratioLine: (ratio: number) =>
-      ratio === 1 ? '1× (BF16)' : `${ratio}× ceiling: ${ratio} values per PE`,
     modelLines: {
       ii_model: 'Model: N',
       ii_fit: 'Fit: N + 6',
@@ -142,7 +136,7 @@ const STRINGS = {
     },
     tooltipTitle: (value: string) => `N = ${value}`,
     throughput: 'Throughput',
-    shareOf: (peak: string) => `Share of the ${peak} TFLOP/s peak`,
+    utilizationOf: (peak: string) => `FLOP utilization (of ${peak} TFLOP/s)`,
     speedup: 'Speed-up over BF16',
     noBf16: 'BF16 not measured at this N',
     interval: (ns: string) => `Initiation interval (${ns} ns)`,
@@ -178,12 +172,13 @@ const STRINGS = {
   zh: {
     aria: 'Trainium3 matmul 性能图表：不同 matmul 模式下 Tensor Engine 的吞吐量、启动间隔与延迟',
     metric: 'Y 轴',
+    // zh pending: English placeholder until the final translation pass.
     metricTooltip:
-      '吞吐量（TFLOP/s）；同一数值占该模式理论峰值的比例，或相对同一 N 下 BF16 的加速比；以及单次 matmul 的启动间隔和延迟（以 Tensor Engine 时钟周期计）。',
+      'Throughput in TFLOP/s; FLOP utilization, the same value as a percentage of the mode’s theoretical peak; or the initiation interval and the latency of one matmul in Tensor Engine cycles.',
     metrics: {
       throughput_tflops: '吞吐量（TFLOP/s）',
-      peak_share_pct: '占该模式峰值的比例（%）',
-      speedup_over_bf16: '相对 BF16 的加速比（×）',
+      // zh pending
+      flop_utilization_pct: 'FLOP Utilization (%)',
       ii_cycles: '启动间隔（周期）',
       latency_cycles: '延迟（周期）',
     },
@@ -196,8 +191,8 @@ const STRINGS = {
     },
     titles: {
       throughput_tflops: '不同模式下 Tensor Engine 的 matmul 吞吐量',
-      peak_share_pct: 'matmul 吞吐量占各模式峰值的比例',
-      speedup_over_bf16: '不同模式下 matmul 相对 BF16 的加速比',
+      // zh pending
+      flop_utilization_pct: 'Matmul FLOP utilization by mode',
       ii_cycles: '不同模式下 matmul 的启动间隔',
       latency_cycles: '不同模式下 matmul 的延迟',
     },
@@ -211,8 +206,8 @@ const STRINGS = {
     xLabel: 'N：每次 matmul 的 moving 列数',
     yLabels: {
       throughput_tflops: '吞吐量（TFLOP/s）',
-      peak_share_pct: '吞吐量占该模式峰值的比例（%）',
-      speedup_over_bf16: '同一 N 下相对 BF16 的加速比（×）',
+      // zh pending
+      flop_utilization_pct: 'FLOP utilization (% of the mode’s peak)',
       ii_cycles: '启动间隔（Tensor Engine 时钟周期，2.4 GHz）',
       latency_cycles: '延迟（Tensor Engine 时钟周期，2.4 GHz）',
     },
@@ -228,8 +223,6 @@ const STRINGS = {
     workloadsShort: { alternating: '交替', 'back-to-back': '连续' },
     peakLine: (values: number, peak: string) => `每个 PE ${values} 个值时的峰值：${peak} TFLOP/s`,
     ownPeak: '各模式自身的峰值：100%',
-    ratioLine: (ratio: number) =>
-      ratio === 1 ? '1×（BF16）' : `${ratio}× 上限：每个 PE ${ratio} 个值`,
     modelLines: {
       ii_model: '模型：N',
       ii_fit: '拟合：N + 6',
@@ -238,7 +231,8 @@ const STRINGS = {
     },
     tooltipTitle: (value: string) => `N = ${value}`,
     throughput: '吞吐量',
-    shareOf: (peak: string) => `占 ${peak} TFLOP/s 峰值的比例`,
+    // zh pending
+    utilizationOf: (peak: string) => `FLOP utilization (of ${peak} TFLOP/s)`,
     speedup: '相对 BF16 的加速比',
     noBf16: 'BF16 在该 N 下没有测量',
     interval: (ns: string) => `启动间隔（${ns} ns）`,
@@ -294,7 +288,7 @@ export function MatmulPerformanceContent() {
           color: trainium3SeriesColor(MODE_STYLE[mode].slot, theme),
           dash: MODE_STYLE[mode].dash,
           points: entry.rows.flatMap((row) => {
-            // A speed-up exists only where BF16 was measured at the same N: no point otherwise.
+            // A row without a value for the metric has no point.
             const y = trainium3Number(row, metric);
             return y === null
               ? []
@@ -314,16 +308,14 @@ export function MatmulPerformanceContent() {
   );
 
   const references = useMemo<MatmulReference[]>(() => {
-    if (metric === 'peak_share_pct') return [{ key: 'own_peak', value: 100, label: t.ownPeak }];
-    if (metric === 'throughput_tflops' || metric === 'speedup_over_bf16') {
+    if (metric === 'flop_utilization_pct')
+      return [{ key: 'own_peak', value: 100, label: t.ownPeak }];
+    if (metric === 'throughput_tflops') {
       const ratios = matmulPeakRatios(chart);
       return chart.references.map((reference, index) => ({
         key: reference.key,
-        value: metric === 'throughput_tflops' ? reference.value : ratios[index].value,
-        label:
-          metric === 'throughput_tflops'
-            ? t.peakLine(ratios[index].value, peakRate(reference.value))
-            : t.ratioLine(ratios[index].value),
+        value: reference.value,
+        label: t.peakLine(ratios[index].value, peakRate(reference.value)),
         seriesKeys: MATMUL_MODES.filter((mode) => mode.peak_tflops === reference.value).map(
           (mode) => mode.key,
         ),
@@ -360,8 +352,8 @@ export function MatmulPerformanceContent() {
       metrics: [
         { label: t.throughput, value: `${rate(number('throughput_tflops'))} TFLOP/s` },
         {
-          label: t.shareOf(peakRate(number('peak_tflops'))),
-          value: percent(number('peak_share_pct')),
+          label: t.utilizationOf(peakRate(number('peak_tflops'))),
+          value: percent(number('flop_utilization_pct')),
         },
         // BF16 against itself is 1 by definition, so its own tooltips leave the speed-up out.
         ...(mode.key === 'bf16'
@@ -470,7 +462,7 @@ export function MatmulPerformanceContent() {
         y={{
           label: t.yLabels[metric],
           scale: metric === 'ii_cycles' || metric === 'latency_cycles' ? 'log2' : 'linear',
-          max: metric === 'peak_share_pct' ? 100 : undefined,
+          max: metric === 'flop_utilization_pct' ? 100 : undefined,
           tickFormat: metric === 'ii_cycles' || metric === 'latency_cycles' ? count : undefined,
         }}
         references={references}

@@ -83,7 +83,7 @@ export function matmulPerformanceTests() {
         .and('contain', 'BF16 (K=128) · alternating')
         .and('contain', '13.7 TFLOP/s')
         .and('contain', '17.5%')
-        .and('contain', 'Share of the 78.6 TFLOP/s peak')
+        .and('contain', 'FLOP utilization (of 78.6 TFLOP/s)')
         .and('contain', '46 cycles')
         .and('contain', 'Initiation interval (19.1 ns)')
         .and('contain', '427 cycles')
@@ -148,24 +148,16 @@ export function matmulPerformanceTests() {
       chartPoints(BACK_TO_BACK).should('have.length', 36);
       cy.get(`#${BACK_TO_BACK} g.trn3-reference`).should('have.length', 3);
 
-      chooseOption('trainium3-matmul-metric', 'Speed-up over BF16 (×)');
-      cy.contains('h2', 'Matmul speed-up over BF16 by mode').should('be.visible');
-      // No point where BF16 has no measurement: 9 + 8 + 9 of the 36.
-      expect(pointCount(backToBack, 'speedup_over_bf16')).to.eq(26);
-      chartPoints(BACK_TO_BACK).should('have.length', 26);
-      chartPoints(BACK_TO_BACK, 'fp8_double_row').should('have.length', 8);
-      chartPoint(BACK_TO_BACK, 'mxfp8_full_array', 1024).should(($point) => {
-        expectPlotted($point, cell(backToBack, 'mxfp8_full_array', 1024, 'speedup_over_bf16'));
-      });
-      cy.get(`#${BACK_TO_BACK} g.trn3-reference`)
-        .should('have.length', 3)
-        .and('contain', '1× (BF16)')
-        .and('contain', '4× ceiling: 4 values per PE');
-
-      chooseOption('trainium3-matmul-metric', 'Share of the mode’s peak (%)');
+      chooseOption('trainium3-matmul-metric', 'FLOP Utilization (%)');
+      cy.contains('h2', 'Matmul FLOP utilization by mode: back-to-back MultiplyMoving').should(
+        'be.visible',
+      );
+      cy.contains(`#${BACK_TO_BACK} text`, 'FLOP utilization (% of the mode’s peak)').should(
+        'exist',
+      );
       chartPoints(BACK_TO_BACK).should('have.length', 36);
       chartPoint(BACK_TO_BACK, 'bf16', 512).should(($point) => {
-        expectPlotted($point, cell(backToBack, 'bf16', 512, 'peak_share_pct'));
+        expectPlotted($point, cell(backToBack, 'bf16', 512, 'flop_utilization_pct'));
       });
       cy.get(`#${BACK_TO_BACK} g.trn3-reference`)
         .should('have.length', 1)
@@ -214,7 +206,7 @@ export function matmulPerformanceTests() {
         .and('contain', '1,024 / 1,030');
 
       // The page draws the sweep over N only: no X-axis control and no M-sweep graph, in either
-      // workload, and every Y-axis choice stays offered.
+      // workload, and the Y-axis has its four choices in both.
       cy.get('[data-testid="trainium3-matmul-axis"]').should('not.exist');
       cy.contains('label', 'X-axis').should('not.exist');
       cy.get('[id^="trainium3-matmul-m-sweep"]').should('not.exist');
@@ -222,11 +214,11 @@ export function matmulPerformanceTests() {
       cy.get(`#${BACK_TO_BACK}`).should('exist');
       cy.get('[id^="trainium3-matmul-m-sweep"]').should('not.exist');
       cy.get('[data-testid="trainium3-matmul-metric"]').click();
+      // The speed-up over BF16 is a tooltip value only: the Y-axis has no graph of it.
       cy.get('[role="listbox"] [role="option"]').should(($options) => {
         expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
           'Throughput (TFLOP/s)',
-          'Share of the mode’s peak (%)',
-          'Speed-up over BF16 (×)',
+          'FLOP Utilization (%)',
           'Initiation interval (cycles)',
           'Latency (cycles)',
         ]);
