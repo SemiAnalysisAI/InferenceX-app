@@ -1,10 +1,14 @@
 /**
- * Where everything is drawn, as pure geometry: the 3D scene and the 2D schematic share one
- * arrangement. Two racks stand side by side; in each, the slot-0 node is below the slot-1 node
- * with an empty gap where the switch trays are (they are not drawn). A node is eight stacked
- * trays; a tray holds an even chip on the left and an odd chip, mirrored, on the right, so the
- * SEngines that own the tray ports face each other and the ones that own the plane ports face
- * outward. A chip is two rows of four NeuronCores: one row per die, two NeuronCores per SEngine.
+ * Where everything is drawn, as pure geometry, for the 3D scene and for the 2D schematic. In
+ * both, two racks stand side by side, and in each the slot-0 node is below the slot-1 node. A
+ * tray holds an even chip and an odd chip, mirrored, so the SEngines that own the tray ports
+ * face each other and the ones that own the plane ports face outward. A chip is two rows of four
+ * NeuronCores: one row per die, two NeuronCores per SEngine.
+ *
+ * The two drawings arrange a node differently. The 3D scene lays the eight trays of a node side
+ * by side on one flat board and stacks plates to show the hierarchy (see below). The 2D
+ * schematic is a front view of the rack as it is built: a node is eight trays one above another,
+ * with an empty gap between the two nodes where the switch trays are (they are not drawn).
  *
  * Positions are schematic. Upstream does not know where SEngines sit on a die, which package edge
  * a port is on, the order of trays in a node, or which port carries the rack-to-rack cable.
@@ -46,119 +50,177 @@ export const dieRow = (core: number) => core >> 2;
 /** Trays below this one in its rack: slot-0 trays 0 to 7, then slot-1 trays 8 to 15. */
 export const rackLevel = (slot: number, tray: number) => 8 * slot + tray;
 
-// ---- 3D scene, in world units (one unit = the pitch of two NeuronCores of an SEngine) ---------
+// ---- 3D scene, in world units (one unit = the pitch of the two NeuronCores of an SEngine) -----
+//
+// The scene stacks flat plates to show what holds what: two NeuronCores stand on the plate of
+// their SEngine, four SEngine plates lie on the plate of their chip, and the sixteen chip plates
+// of a node lie on the node's board. On a board the eight trays stand side by side; the even chip
+// of a tray is at the back and the odd chip, mirrored, at the front, so the SEngines that own the
+// tray ports face each other across the middle and those that own the plane ports are at the two
+// long edges of the board. Every chip so touches an edge, where its paths to other chips attach.
 
 export const SCENE = {
   core: 0.6,
   coreHeight: 0.34,
-  /** x of the eight tray columns: a gap between SEngines, a wider one between the two chips. */
-  columns: [0, 1, 2.7, 3.7, 6.9, 7.9, 9.6, 10.6],
+  /**
+   * z of the eight NeuronCore columns of a tray, from the back of the board to its front: a gap
+   * between SEngines, a wider one between the two chips.
+   */
+  columns: [-5.3, -4.3, -2.6, -1.6, 1.6, 2.6, 4.3, 5.3],
+  /** x of the two dies of a chip, about the middle of its tray. */
   rows: [-0.95, 0.95],
-  trayPitch: 1.25,
-  /** Extra height between the two nodes of a rack, where the switch trays are. */
-  nodeGap: 2.5,
-  rackPitch: 22.6,
+  /** x from one tray to the next on a board. */
+  trayPitch: 3.6,
+  /** Height from the board of a node to the board of the node above it in the rack. */
+  storey: 11,
+  rackPitch: 35,
+  /** How thick the plates are: a node's board, a chip on it, an SEngine on the chip. */
+  board: 0.18,
+  chip: 0.2,
+  sengine: 0.2,
+  /** How far a plate reaches beyond what lies on it. */
+  margin: { sengine: 0.15, chip: 0.2, board: 0.6 },
 } as const;
 
-const levelY = (slot: number, tray: number) =>
-  rackLevel(slot, tray) * SCENE.trayPitch + (slot > 0 ? SCENE.nodeGap : 0);
+/** Where the paths between chips run, outside the long edges of the boards. */
+const WIRING = {
+  /** z from a board's edge to the first cable lane, and from one lane to the next. */
+  lane: { first: 0.9, pitch: 0.34 },
+  /** How far a switched path between two chips of a node bows out, by the x it spans. */
+  bulge: { base: 0.7, perUnit: 0.16, max: 4.6 },
+  /** How far a switched path between the two nodes of a rack bows out, by the x it spans. */
+  rise: { base: 1.6, perUnit: 0.08 },
+} as const;
+
+/** The top face of a node's board. */
+const boardTop = (slot: number) => slot * SCENE.storey;
+/** How far above its board the middle of a NeuronCore is. */
+const CORE_LIFT = SCENE.chip + SCENE.sengine + SCENE.coreHeight / 2;
 
 const TOP = SCENE.coreHeight / 2 + 0.03;
 
 export interface Layout3D {
   /** Centre of each NeuronCore, by id. */
   cores: readonly Vec3[];
-  /** One slab per chip, by chip id (16 * node + chip). */
+  /** One plate per SEngine, by 4 * chip id + pair: under its two NeuronCores. */
+  sengines: readonly Box3[];
+  /** One plate per chip, by chip id (16 * node + chip): under its four SEngines. */
   chips: readonly Box3[];
-  /** One board per tray, by 8 * node + tray. */
-  trays: readonly Box3[];
+  /** One board per node: under its sixteen chips. */
+  boards: readonly Box3[];
   labels: readonly SceneLabel[];
   center: Vec3;
   /** Radius of the sphere around `center` that holds the scene. */
   radius: number;
 }
 
+/** The box around some boxes or points in x and z, grown by a margin; y is set by the caller. */
+const footprint = (
+  items: readonly { center: Vec3; size: Vec3 }[],
+  margin: number,
+): { minX: number; maxX: number; minZ: number; maxZ: number } => ({
+  minX: Math.min(...items.map((item) => item.center[0] - item.size[0] / 2)) - margin,
+  maxX: Math.max(...items.map((item) => item.center[0] + item.size[0] / 2)) + margin,
+  minZ: Math.min(...items.map((item) => item.center[2] - item.size[2] / 2)) - margin,
+  maxZ: Math.max(...items.map((item) => item.center[2] + item.size[2] / 2)) + margin,
+});
+
+const plate = (
+  items: readonly { center: Vec3; size: Vec3 }[],
+  margin: number,
+  bottom: number,
+  thickness: number,
+): Box3 => {
+  const { minX, maxX, minZ, maxZ } = footprint(items, margin);
+  return {
+    center: [(minX + maxX) / 2, bottom + thickness / 2, (minZ + maxZ) / 2],
+    size: [maxX - minX, thickness, maxZ - minZ],
+  };
+};
+
 export function buildLayout3D(structure: TopologyStructure): Layout3D {
   const cores: Vec3[] = [];
+  const slots: number[] = [];
   for (let id = 0; id < coreCount(structure); id++) {
     const info = coreInfo(structure, id);
+    slots.push(info.slot);
     cores.push([
-      info.rack * SCENE.rackPitch + SCENE.columns[trayColumn(info.parity, info.core)],
-      levelY(info.slot, info.tray),
-      SCENE.rows[dieRow(info.core)],
+      info.rack * SCENE.rackPitch + info.tray * SCENE.trayPitch + SCENE.rows[dieRow(info.core)],
+      boardTop(info.slot) + CORE_LIFT,
+      SCENE.columns[trayColumn(info.parity, info.core)],
     ]);
   }
+  const coreBox = (id: number) => ({
+    center: cores[id],
+    size: [SCENE.core, SCENE.coreHeight, SCENE.core] as Vec3,
+  });
+  const sengines: Box3[] = [];
   const chips: Box3[] = [];
   for (let chip = 0; chip < chipCount(structure); chip++) {
-    const own = cores.slice(firstCoreOfChip(chip), firstCoreOfChip(chip) + 8);
-    const xs = own.map((position) => position[0]);
-    const [minX, maxX] = [Math.min(...xs), Math.max(...xs)];
-    chips.push({
-      center: [(minX + maxX) / 2, own[0][1] - SCENE.coreHeight / 2 - 0.06, 0],
-      size: [
-        maxX - minX + SCENE.core + 0.5,
-        0.12,
-        SCENE.rows[1] - SCENE.rows[0] + SCENE.core + 0.5,
-      ],
-    });
+    const first = firstCoreOfChip(chip);
+    const top = boardTop(slots[first]);
+    const own: Box3[] = [];
+    for (let pair = 0; pair < 4; pair++)
+      own.push(
+        plate(
+          [coreBox(first + 2 * pair), coreBox(first + 2 * pair + 1)],
+          SCENE.margin.sengine,
+          top + SCENE.chip,
+          SCENE.sengine,
+        ),
+      );
+    sengines.push(...own);
+    chips.push(plate(own, SCENE.margin.chip, top, SCENE.chip));
   }
-  const trays: Box3[] = [];
-  for (let node = 0; node < structure.nodes; node++)
-    for (let tray = 0; tray < structure.chips_per_node / 2; tray++) {
-      const [left, right] = [chips[16 * node + 2 * tray], chips[16 * node + 2 * tray + 1]];
-      const minX = left.center[0] - left.size[0] / 2 - 0.35;
-      const maxX = right.center[0] + right.size[0] / 2 + 0.35;
-      trays.push({
-        center: [(minX + maxX) / 2, left.center[1] - 0.11, 0],
-        size: [maxX - minX, 0.08, left.size[2] + 0.6],
-      });
-    }
-  const xs = cores.map((position) => position[0]);
-  const ys = cores.map((position) => position[1]);
-  const [minX, maxX, minY, maxY] = [
-    Math.min(...xs),
-    Math.max(...xs),
-    Math.min(...ys),
-    Math.max(...ys),
-  ];
+  const boards: Box3[] = [];
+  for (let node = 0; node < structure.nodes; node++) {
+    const own = chips.slice(structure.chips_per_node * node, structure.chips_per_node * (node + 1));
+    boards.push(
+      plate(
+        own,
+        SCENE.margin.board,
+        boardTop(structure.slot_of_node[node]) - SCENE.board,
+        SCENE.board,
+      ),
+    );
+  }
+  const all = footprint(boards, 0);
+  const minY = Math.min(...boards.map((board) => board.center[1] - board.size[1] / 2));
+  const maxY = Math.max(...cores.map((position) => position[1])) + SCENE.coreHeight / 2;
   const labels: SceneLabel[] = [];
-  const trayWidth = SCENE.columns[7] - SCENE.columns[0];
-  for (let rack = 0; rack < structure.racks; rack++)
+  for (let rack = 0; rack < structure.racks; rack++) {
+    const own = boards.filter((_, node) => structure.rack_of_node[node] === rack);
+    const { minX, maxX, minZ } = footprint(own, 0);
     labels.push({
       key: `rack-${rack}`,
       kind: 'rack',
       index: rack,
-      position: [rack * SCENE.rackPitch + trayWidth / 2, maxY + 3.2, 0],
+      // Above the back edge of the rack's top board.
+      position: [(minX + maxX) / 2, maxY + 4.6, minZ],
     });
+  }
   for (let node = 0; node < structure.nodes; node++) {
-    const slot = structure.slot_of_node[node];
+    const { minX, minZ } = footprint([boards[node]], 0);
     labels.push({
       key: `node-${node}`,
       kind: 'node',
       index: node,
-      // Above the node's top tray: in the gap between the two nodes for the lower one.
-      position: [
-        structure.rack_of_node[node] * SCENE.rackPitch + trayWidth / 2,
-        levelY(slot, 7) + 1.5,
-        0,
-      ],
+      // Over the back left corner of the node's board.
+      position: [minX + 2.2, boardTop(structure.slot_of_node[node]) + 2.1, minZ],
     });
   }
-  const center: Vec3 = [(minX + maxX) / 2, (minY + maxY) / 2, 0];
+  const center: Vec3 = [(all.minX + all.maxX) / 2, (minY + maxY) / 2, 0];
+  const reach = all.maxZ + WIRING.lane.first + 8 * WIRING.lane.pitch + WIRING.bulge.max;
   return {
     cores,
+    sengines,
     chips,
-    trays,
+    boards,
     labels,
     center,
-    radius: Math.hypot(maxX - minX, maxY - minY + 4, 6) / 2 + PLANE_BULGE.max,
+    radius: Math.hypot(all.maxX - all.minX, maxY - minY, 2 * reach) / 2,
   };
 }
-
-/** How far a switched path bows out of its rack, by the height it spans. */
-const PLANE_BULGE = { base: 0.5, perUnit: 0.17, max: 4.2 } as const;
-/** How far behind the racks a rack-to-rack cable runs: even chips nearer, odd chips farther. */
-const CABLE_DEPTH = [3.4, 4.8] as const;
 
 const quadratic = (a: Vec3, control: Vec3, b: Vec3, segments: number): Vec3[] => {
   const points: Vec3[] = [];
@@ -176,13 +238,13 @@ const quadratic = (a: Vec3, control: Vec3, b: Vec3, segments: number): Vec3[] =>
 
 const lifted = (position: Vec3): Vec3 => [position[0], position[1] + TOP, position[2]];
 
-/** The facing edges of two NeuronCores in one row, at the height of their top faces. */
+/** The facing sides of two NeuronCores in one die row, which a tray runs along from back to front. */
 const facing = (a: Vec3, b: Vec3): [Vec3, Vec3] => {
-  const sign = Math.sign(b[0] - a[0]) || 1;
+  const sign = Math.sign(b[2] - a[2]) || 1;
   const half = SCENE.core / 2;
   return [
-    [a[0] + sign * half, a[1], a[2]],
-    [b[0] - sign * half, b[1], b[2]],
+    [a[0], a[1], a[2] + sign * half],
+    [b[0], b[1], b[2] - sign * half],
   ];
 };
 
@@ -192,72 +254,143 @@ const sengineCores = (sengine: number): [number, number] => {
   return [first, first + 1];
 };
 
-/** The height at which a path attaches to a chip body: just above its NeuronCores. */
-const chipTop = (box: Box3) => box.center[1] + 0.06 + SCENE.coreHeight / 2;
+/** The side of its board a chip is on: even chips at the back (-1), odd chips at the front (+1). */
+const edgeSide = (chip: number) => (chip & 1 ? 1 : -1);
 
 /**
- * The polyline of a link in the 3D scene. Links inside a chip and tray lines are straight;
- * switched paths bow out of the side of the rack their plane's chips are on; cables run behind
- * the racks.
+ * Where a path to another chip attaches to a chip: the middle of the plate's outer edge, which is
+ * at the edge of the board, on the plate's top face. No path so crosses a NeuronCore.
+ */
+const chipPort = (box: Box3, side: number): Vec3 => [
+  box.center[0],
+  box.center[1] + box.size[1] / 2 + 0.02,
+  box.center[2] + (side * box.size[2]) / 2,
+];
+
+/**
+ * The polyline of a link in the 3D scene. Links inside a chip and tray lines are straight and lie
+ * on the NeuronCores they join. Paths between chips leave from the edge of the board: a switched
+ * path bows out of the edge its plane's chips are on, and a rack-to-rack cable runs along that
+ * edge in a lane of its own, outside the board, to the same chip of the other rack.
  */
 export function linkPolyline3D(layout: Layout3D, entry: TopologyLink): Vec3[] {
-  const { cores, chips } = layout;
+  const { cores, chips, boards } = layout;
   if (entry.class === 'seng') return [lifted(cores[entry.a]), lifted(cores[entry.b])];
   if (entry.class === 'r' || entry.class === 'tray') {
-    // The nearest NeuronCores of the two SEngines, which sit in the same row.
+    // The nearest NeuronCores of the two SEngines, which sit in the same die row.
     let best: [Vec3, Vec3] | undefined;
     for (const a of sengineCores(entry.a))
       for (const b of sengineCores(entry.b))
-        if (!best || Math.abs(cores[a][0] - cores[b][0]) < Math.abs(best[0][0] - best[1][0]))
+        if (!best || Math.abs(cores[a][2] - cores[b][2]) < Math.abs(best[0][2] - best[1][2]))
           best = [cores[a], cores[b]];
     return facing(best![0], best![1]);
   }
   if (entry.class === 'd2d') {
+    // Across the two dies, between the middles of the two SEngines.
     const [a0, a1] = sengineCores(entry.a);
     const [b0, b1] = sengineCores(entry.b);
-    const x = (cores[a0][0] + cores[a1][0]) / 2;
+    const sign = Math.sign(cores[b0][0] - cores[a0][0]) || 1;
     const half = SCENE.core / 2;
-    const from: Vec3 = [x, cores[a0][1], cores[a0][2] + half];
-    const to: Vec3 = [(cores[b0][0] + cores[b1][0]) / 2, cores[b0][1], cores[b0][2] - half];
-    return [from, to];
+    return [
+      [cores[a0][0] + sign * half, cores[a0][1], (cores[a0][2] + cores[a1][2]) / 2],
+      [cores[b0][0] - sign * half, cores[b0][1], (cores[b0][2] + cores[b1][2]) / 2],
+    ];
   }
-  const [a, b] = [chips[entry.a], chips[entry.b]];
+  const side = edgeSide(entry.a);
+  const from = chipPort(chips[entry.a], side);
+  const to = chipPort(chips[entry.b], side);
   if (entry.class === 'cable') {
-    const depth = CABLE_DEPTH[entry.a & 1];
-    const from: Vec3 = [a.center[0], chipTop(a), 0];
-    const to: Vec3 = [b.center[0], chipTop(b), 0];
+    const board = boards[entry.a >> 4];
+    const tray = (entry.a & 15) >> 1;
+    const lane =
+      board.center[2] + side * (board.size[2] / 2 + WIRING.lane.first + tray * WIRING.lane.pitch);
+    return [from, [from[0], from[1], lane], [to[0], to[1], lane], to];
+  }
+  const span = Math.abs(to[0] - from[0]);
+  if (entry.class === 'plane-node') {
+    const bulge = Math.min(WIRING.bulge.max, WIRING.bulge.base + WIRING.bulge.perUnit * span);
     return quadratic(
       from,
-      [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 + 0.5, -2 * depth],
+      [(from[0] + to[0]) / 2, from[1] + bulge / 2, from[2] + side * 2 * bulge],
       to,
-      24,
+      Math.max(6, Math.min(20, Math.ceil(span * 0.8))),
     );
   }
-  // Even chips sit on the left of their tray and odd chips on the right: the plane side.
-  const side = entry.a & 1 ? 1 : -1;
-  const from: Vec3 = [a.center[0] + (side * a.size[0]) / 2, chipTop(a), 0];
-  const to: Vec3 = [b.center[0] + (side * b.size[0]) / 2, chipTop(b), 0];
-  const span = Math.abs(to[1] - from[1]);
-  const bulge = PLANE_BULGE.base + PLANE_BULGE.perUnit * span;
+  // Between the two nodes of a rack: from one board's edge up to the other's.
+  const rise = WIRING.rise.base + WIRING.rise.perUnit * span;
   return quadratic(
     from,
-    [(from[0] + to[0]) / 2 + side * 2 * bulge, (from[1] + to[1]) / 2, 0],
+    [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, from[2] + side * 2 * rise],
     to,
-    Math.max(6, Math.min(20, Math.ceil(span * 1.2))),
+    16,
   );
 }
 
-/** A chord between two NeuronCores with no direct link, bowed toward the viewer. */
+/** A chord between two NeuronCores with no direct link, raised over what lies between them. */
 export function pairChord3D(layout: Layout3D, a: number, b: number): Vec3[] {
   const from = lifted(layout.cores[a]);
   const to = lifted(layout.cores[b]);
-  const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  const flat = Math.hypot(to[0] - from[0], to[2] - from[2]);
+  const height = Math.abs(to[1] - from[1]);
   return quadratic(
     from,
-    [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2 + 0.8 + 0.3 * length],
+    // Up for two NeuronCores on one level; toward the front as well for two on different
+    // levels, so the chord passes in front of the board between them.
+    [
+      (from[0] + to[0]) / 2,
+      (from[1] + to[1]) / 2 + 0.8 + 0.3 * flat,
+      (from[2] + to[2]) / 2 + 0.7 * height,
+    ],
     to,
-    Math.max(8, Math.min(28, Math.ceil(length))),
+    Math.max(8, Math.min(28, Math.ceil(flat + height))),
   );
+}
+
+/** What the scene draws see-through, so that the selection under it can be seen. */
+export interface SeeThrough {
+  /** The nodes that stand over a selected component, in ascending order. */
+  nodes: readonly number[];
+  /** Whether a chip, with its SEngine plates, is drawn see-through. */
+  chip: (id: number) => boolean;
+  /** Whether a NeuronCore is drawn see-through. */
+  core: (id: number) => boolean;
+}
+
+/**
+ * What stands over a selection: in the rack of a node that holds a selected component, every
+ * node in a higher slot. Such a node is drawn see-through, board and all, except for the
+ * selected components it holds itself: a selected chip keeps its plates and its NeuronCores,
+ * a selected NeuronCore keeps itself.
+ */
+export function seeThrough(
+  structure: TopologyStructure,
+  selected: { cores: Iterable<number>; chips: Iterable<number> },
+): SeeThrough {
+  const cores = new Set(selected.cores);
+  const chips = new Set(selected.chips);
+  const nodeOfChip = (id: number) => Math.floor(id / structure.chips_per_node);
+  const chipOfCore = (id: number) => Math.floor(id / structure.cores_per_chip);
+  const holding = new Set([
+    ...[...chips].map(nodeOfChip),
+    ...[...cores].map((id) => nodeOfChip(chipOfCore(id))),
+  ]);
+  const nodes: number[] = [];
+  for (let node = 0; node < structure.nodes; node++)
+    if (
+      [...holding].some(
+        (other) =>
+          structure.rack_of_node[other] === structure.rack_of_node[node] &&
+          structure.slot_of_node[other] < structure.slot_of_node[node],
+      )
+    )
+      nodes.push(node);
+  const over = new Set(nodes);
+  const chip = (id: number) => over.has(nodeOfChip(id)) && !chips.has(id);
+  return {
+    nodes,
+    chip,
+    core: (id) => chip(chipOfCore(id)) && !cores.has(id),
+  };
 }
 
 // ---- picking -----------------------------------------------------------------------------------

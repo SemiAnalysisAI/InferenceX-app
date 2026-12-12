@@ -1,4 +1,8 @@
-import { boundingSphere, selectionPoints3D } from '@/components/ubenchx/trainium3/topology/camera';
+import {
+  boundingSphere,
+  HOME_DIRECTION,
+  selectionPoints3D,
+} from '@/components/ubenchx/trainium3/topology/camera';
 import { rampColor } from '@/components/ubenchx/trainium3/topology/colors';
 import { buildLayout3D } from '@/components/ubenchx/trainium3/topology/layout';
 import {
@@ -651,13 +655,19 @@ export function topologyTests() {
               target: $home.attr('data-target')!.split(',').map(Number),
             };
             expect($home.attr('data-views')).to.equal('0');
-            // The home view looks from a little above and to the side, also after the open
-            // menu made the scene fit itself again beside it.
-            expect(Number($home.attr('data-azimuth'))).to.be.closeTo(Math.atan2(0.34, 1), 0.01);
-            expect(Number($home.attr('data-polar'))).to.be.closeTo(
-              Math.acos(0.26 / Math.hypot(0.34, 0.26, 1)),
+            // The home view looks from the front, a little to the side and well above, also
+            // after the open menu made the scene fit itself again beside it.
+            const [homeX, homeY, homeZ] = HOME_DIRECTION;
+            expect(Number($home.attr('data-azimuth'))).to.be.closeTo(
+              Math.atan2(homeX, homeZ),
               0.01,
             );
+            expect(Number($home.attr('data-polar'))).to.be.closeTo(
+              Math.acos(homeY / Math.hypot(homeX, homeY, homeZ)),
+              0.01,
+            );
+            // From there the boards show their tops: the camera is more than 30° above them.
+            expect(Number($home.attr('data-polar'))).to.be.lessThan(Math.PI / 3);
 
             // A pair of NeuronCores: the camera goes to the two and comes close.
             const first: Selection = { kind: 'pair', a: 0, b: 1 };
@@ -738,6 +748,39 @@ export function topologyTests() {
             });
             cy.get(RETURN_VIEW).should('be.disabled');
           });
+      });
+    });
+
+    it('draws the node over a selection see-through in the 3D model', () => {
+      visitView('topology', 'en', dismissStarModal, '?view=2d');
+      cy.window().then((win) => {
+        // Without WebGL 2 there is no model to test.
+        if (win.document.createElement('canvas').getContext('webgl2') === null) return;
+        openSettings();
+        chooseOption(`${ID}-view`, '3D model');
+        cy.get(MODEL, { timeout: 30000 }).should('have.attr', 'data-ready', 'true');
+        // Nothing is selected: every node is solid.
+        cy.get(MODEL).should('have.attr', 'data-faded', '');
+        // Rack 0 holds node 0 under node 1. A chip of node 0: node 1 stands over it.
+        selectByAddress('chip:5');
+        cy.get(PANEL).should('have.attr', 'data-selection', 'chip:5');
+        cy.get(MODEL).should('have.attr', 'data-faded', '1');
+        // A NeuronCore of node 1 itself: nothing stands over the top node.
+        selectByAddress('core:139');
+        cy.get(MODEL).should('have.attr', 'data-faded', '');
+        // Rack 1 holds node 3 under node 2.
+        selectByAddress('core:400');
+        cy.get(MODEL).should('have.attr', 'data-faded', '2');
+        // A pair with one NeuronCore in each node of rack 0: node 1 stands over the lower one,
+        // and goes see-through around its own selected NeuronCore.
+        selectByAddress('pair:0-139');
+        cy.get(MODEL).should('have.attr', 'data-faded', '1');
+        // A cable between the two bottom nodes: both top nodes go see-through.
+        selectByAddress('link:cable:0-48');
+        cy.get(MODEL).should('have.attr', 'data-faded', '1,2');
+        // Clearing the selection brings them back.
+        cy.get(field('clear')).click();
+        cy.get(MODEL).should('have.attr', 'data-faded', '');
       });
     });
 

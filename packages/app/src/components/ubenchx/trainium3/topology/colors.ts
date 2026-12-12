@@ -29,8 +29,11 @@ export function classColor(name: TopologyClass): string {
 /** Surfaces and marks of the dark viewport, shared by the 3D scene and the 2D schematic. */
 export const SCENE_COLORS = {
   background: '#0c1016',
+  /** A tray of the 2D schematic, and a node's board of the 3D scene. */
   tray: '#151b24',
   chip: '#222b38',
+  /** The plate of an SEngine, on its chip. */
+  sengine: '#313d50',
   chipSelected: '#3a4a63',
   core: '#8e9bad',
   coreDim: '#56616f',
