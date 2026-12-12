@@ -10,7 +10,7 @@ import {
   buildRunInfo,
   drafterLines,
   resolveFilterSelection,
-  overlayFrameworksKey,
+  overlayEnginesKey,
   overlayOnlyDrafter,
   resolveMountedFilterRequest,
   getRequestedRunUrlParams,
@@ -240,6 +240,7 @@ describe('engine-scoped availability', () => {
       availabilityRow('dynamo-sglang', 'draft_model', 'fp8', 'mi355x', '2026-11-25'),
       availabilityRow('vllm', 'none', 'fp4', 'h200', '2026-11-22'),
       availabilityRow('atom', 'mtp', 'fp8', 'mi355x', '2026-11-26'),
+      availabilityRow('tokenspeed', 'draft_model', 'fp8', 'mi355x', '2026-11-27'),
     ]),
   );
 
@@ -250,19 +251,20 @@ describe('engine-scoped availability', () => {
     expect(drafterLines(lines, sglang).map((line) => line.framework)).toEqual([
       'dynamo-sglang',
       'atom',
+      'tokenspeed',
     ]);
     expect(drafterLines(lines, vllm).map((line) => line.framework)).toEqual([
       'vllm',
       'vllm',
       'atom',
     ]);
-    expect(drafterLines(lines, null)).toHaveLength(4);
+    expect(drafterLines(lines, null)).toHaveLength(5);
   });
 
   it('resolves precisions and dates from the selected engine’s graph only', () => {
     const sglang = resolveFilterSelection(availability, filterRequest(null));
     expect(sglang.effectivePrecisions).toEqual(['fp8']);
-    expect(sglang.availableDates).toEqual(['2026-11-25', '2026-11-26']);
+    expect(sglang.availableDates).toEqual(['2026-11-25', '2026-11-26', '2026-11-27']);
     const vllm = resolveFilterSelection(availability, filterRequest('vllm'));
     expect(vllm.availableDates).toEqual(['2026-11-20', '2026-11-22', '2026-11-26']);
   });
@@ -289,44 +291,85 @@ describe('mounted filter request engine', () => {
   });
 });
 
-const overlayEntry = (frameworks: string[], model = Model.Kimi_K3_1_Pro) => ({
+const powerx = (
+  pathname: string,
+  params: Record<string, string> = {},
+  remembered: Record<string, string> = {},
+) =>
+  resolveMountedFilterRequest({
+    pathname,
+    getUrlParam: (key) => params[key] ?? remembered[key],
+    hasExplicitUrlParam: (key) => key in params,
+    featureGateUnlocked: false,
+  }).model;
+
+describe('PowerX default model', () => {
+  it.each(['/pwx', '/zh/pwx'])('opens %s on Kimi K3.1 Pro', (pathname) => {
+    expect(powerx(pathname)).toBe(Model.Kimi_K3_1_Pro);
+  });
+
+  it('lets an explicit g_model win on PowerX', () => {
+    expect(powerx('/pwx', { g_model: Model.DeepSeek_V4_Pro })).toBe(Model.DeepSeek_V4_Pro);
+  });
+
+  it('ignores a model remembered from another page on PowerX', () => {
+    expect(powerx('/pwx', {}, { g_model: Model.DeepSeek_V4_Pro })).toBe(Model.Kimi_K3_1_Pro);
+  });
+
+  it('keeps the global default on tabs without their own', () => {
+    expect(powerx('/infx/historical')).toBe(Model.DeepSeek_V4_Pro);
+  });
+});
+
+const overlayEntry = (engines: string[], model = Model.Kimi_K3_1_Pro) => ({
   model,
   sequence: Scenario.AgenticTraces,
   precisions: ['fp4'],
-  frameworks,
+  engines: engines.map((engine) => {
+    const [framework = '', specMethod = ''] = engine.split(':');
+    return { framework, specMethod };
+  }),
 });
 
 describe('overlayOnlyDrafter', () => {
   it('opens the engine graph of an overlay that ran only that engine', () => {
-    expect(overlayOnlyDrafter([overlayEntry(['vllm'])], Model.Kimi_K3_1_Pro)).toBe('vllm');
-    expect(overlayOnlyDrafter([overlayEntry(['infera-sglang', 'atom'])], Model.Kimi_K3_1_Pro)).toBe(
+    const kimi = Model.Kimi_K3_1_Pro;
+    expect(overlayOnlyDrafter([overlayEntry(['vllm:mtp'])], kimi)).toBe('vllm');
+    expect(overlayOnlyDrafter([overlayEntry(['infera-sglang:none', 'atom:mtp'])], kimi)).toBe(
       'sglang',
     );
-    expect(overlayOnlyDrafter([overlayEntry(['tokenspeed'])], Model.Kimi_K3_1_Pro)).toBe('vllm');
+    expect(overlayOnlyDrafter([overlayEntry(['tokenspeed:mtp'])], kimi)).toBe('vllm');
+    expect(overlayOnlyDrafter([overlayEntry(['tokenspeed:draft_model'])], kimi)).toBe('sglang');
   });
 
   it('leaves the default when the overlay ran both engines, neither, or another model', () => {
+    const kimi = Model.Kimi_K3_1_Pro;
     expect(
-      overlayOnlyDrafter([overlayEntry(['vllm', 'dynamo-sglang'])], Model.Kimi_K3_1_Pro),
+      overlayOnlyDrafter([overlayEntry(['vllm:mtp', 'dynamo-sglang:draft_model'])], kimi),
     ).toBeNull();
     expect(
-      overlayOnlyDrafter([overlayEntry(['infera-sglang', 'tokenspeed'])], Model.Kimi_K3_1_Pro),
+      overlayOnlyDrafter([overlayEntry(['infera-sglang:draft_model', 'tokenspeed:mtp'])], kimi),
     ).toBeNull();
-    expect(overlayOnlyDrafter([overlayEntry(['atom'])], Model.Kimi_K3_1_Pro)).toBeNull();
     expect(
-      overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3_1_Pro),
+      overlayOnlyDrafter([overlayEntry(['tokenspeed:mtp', 'tokenspeed:draft_model'])], kimi),
     ).toBeNull();
-    expect(overlayOnlyDrafter([overlayEntry(['vllm'], Model.Kimi_K3)], Model.Kimi_K3)).toBeNull();
+    expect(overlayOnlyDrafter([overlayEntry(['atom:mtp', 'tokenspeed:none'])], kimi)).toBeNull();
+    expect(overlayOnlyDrafter([overlayEntry(['vllm:mtp'], Model.Kimi_K3)], kimi)).toBeNull();
+    expect(
+      overlayOnlyDrafter([overlayEntry(['vllm:mtp'], Model.Kimi_K3)], Model.Kimi_K3),
+    ).toBeNull();
   });
 });
 
-describe('overlayFrameworksKey', () => {
+const overlayKey = (engines: string[]) =>
+  overlayEnginesKey([overlayEntry(engines)], Model.Kimi_K3_1_Pro);
+
+describe('overlayEnginesKey', () => {
   it('changes when a different overlay is loaded, so the engine pick re-runs', () => {
-    const vllmRun = overlayFrameworksKey([overlayEntry(['vllm'])], Model.Kimi_K3_1_Pro);
-    const sglangRun = overlayFrameworksKey([overlayEntry(['dynamo-sglang'])], Model.Kimi_K3_1_Pro);
-    expect(vllmRun).not.toBe(sglangRun);
-    expect(overlayFrameworksKey([overlayEntry(['vllm', 'tokenspeed'])], Model.Kimi_K3_1_Pro)).toBe(
-      overlayFrameworksKey([overlayEntry(['tokenspeed', 'vllm'])], Model.Kimi_K3_1_Pro),
+    expect(overlayKey(['vllm:mtp'])).not.toBe(overlayKey(['dynamo-sglang:draft_model']));
+    expect(overlayKey(['tokenspeed:mtp'])).not.toBe(overlayKey(['tokenspeed:draft_model']));
+    expect(overlayKey(['vllm:mtp', 'tokenspeed:mtp'])).toBe(
+      overlayKey(['tokenspeed:mtp', 'vllm:mtp']),
     );
   });
 });

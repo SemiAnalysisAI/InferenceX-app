@@ -1,4 +1,5 @@
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
+import VideoPointClip from '@/components/video-benchmark/VideoPointClip';
 
 const expectChromeInView = () =>
   cy.get('[data-testid="point-details-panel"]').should(($panel) => {
@@ -48,5 +49,64 @@ describe('ChartPointDetails', () => {
     expectChromeInView();
     cy.get('[data-slot="point-details-body"]').scrollTo('bottom');
     expectChromeInView();
+  });
+
+  it('shows a pinned clip and its caption in full on a phone, above details that scroll', () => {
+    cy.viewport(393, 852);
+    // The /vgx panel on a phone: the legend slot's 24rem frame, two metrics, setup rows and the
+    // five actions wrapping onto three rows.
+    cy.mount(
+      <div style={{ display: 'flex', flexDirection: 'column', width: 361, maxHeight: 384 }}>
+        <ChartPointDetails
+          title="B200"
+          subtitle="SGLang"
+          date="2026-12-01"
+          metrics={[
+            { value: '0.0653', label: '$ per clip (owned-GPU TCO)' },
+            { value: '136 s', label: 'Median time to generate one clip' },
+          ]}
+          rows={Array.from({ length: 8 }, (_, index) => ({
+            label: `Setup ${index + 1}`,
+            value: `Value ${index + 1}`,
+            wide: true,
+          }))}
+          links={[
+            {
+              action: 'run',
+              label: 'GitHub Actions Run',
+              href: 'https://example.com',
+              external: true,
+            },
+            {
+              action: 'artifact',
+              label: 'Download artifact',
+              href: 'https://example.com',
+              external: true,
+            },
+            { action: 'reproduce', label: 'Reproduce' },
+            { action: 'compare-above', label: 'Compare above' },
+            { action: 'view-telemetry', label: 'View telemetry' },
+          ]}
+          onClose={() => {}}
+          media={
+            <VideoPointClip
+              clip={{ poster: null, src: null }}
+              prompt={{ id: 'pottery wheel', seed: 11 }}
+              context={{ gpu: 'b200', overlay: false }}
+            />
+          }
+        />
+      </div>,
+    );
+
+    cy.get('[data-slot="point-details-body"]').should(($body) => {
+      const body = $body[0];
+      expect(body.scrollHeight, 'details scroll').to.be.greaterThan(body.clientHeight);
+      const frame = body.getBoundingClientRect();
+      const clip = body.querySelector('[data-testid="video-point-clip"]')!;
+      const caption = clip.querySelector('p')!.getBoundingClientRect();
+      expect(clip.getBoundingClientRect().top, 'clip top').to.be.at.least(frame.top);
+      expect(caption.bottom, 'caption bottom').to.be.at.most(frame.bottom);
+    });
   });
 });

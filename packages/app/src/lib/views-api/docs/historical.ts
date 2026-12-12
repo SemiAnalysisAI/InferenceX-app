@@ -1,7 +1,11 @@
-import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+import { TOKEN_SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
+} from '@/lib/api/api-documentation-base';
 import {
   text,
   stringSchema,
@@ -55,8 +59,8 @@ const parameters: readonly ApiParameter[] = [
     required: true,
     type: 'string',
     description: text(
-      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en}`,
-      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}`,
+      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en}`,
+      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}`,
     ),
     schema: stringSchema,
     example: 'DeepSeek-V4-Pro',
@@ -72,7 +76,7 @@ const parameters: readonly ApiParameter[] = [
     ),
     schema: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       default: '8k/1k',
     },
     example: 'agentic-traces',
@@ -86,7 +90,7 @@ const parameters: readonly ApiParameter[] = [
       'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
       'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
     ),
-    schema: { type: 'string', enum: SCENARIO_KEYS },
+    schema: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {
@@ -95,8 +99,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'string',
     description: text(
-      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics).',
-      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。',
+      'Trend metric key or config key, e.g. tpPerGpu or y_tokensPerDollarN (see options → metrics). measuredJPerActiveToken returns 400, since a trend blends Measured and Assumed cached shares; read it per point from the inference view.',
+      '趋势指标键或配置键，如 tpPerGpu 或 y_tokensPerDollarN（见 options → metrics）。measuredJPerActiveToken 会返回 400，因为趋势会混合实测与假设的缓存占比；请在 inference 视图中按数据点读取。',
     ),
     schema: { type: 'string', default: 'y_tokensPerDollarH' },
     example: 'y_tpPerGpu',

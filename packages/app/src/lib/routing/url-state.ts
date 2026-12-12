@@ -5,7 +5,7 @@ import {
   getDashboardRoute,
   shareLiveParamsFor,
 } from '@/lib/routing/dashboard-routes';
-import { routeModelForPathname } from '@/lib/routing/model-routes';
+import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
 import {
@@ -30,11 +30,14 @@ const URL_STATE_KEYS = [
   'i_pctl',
   'i_mstat',
   'i_tokens',
+  'i_mem',
   'i_pbview',
   'i_pbpoint',
   'i_xmetric',
   'i_e2e_xmetric',
   'i_xmode',
+  'i_vx',
+  'i_vwork',
   'i_scale',
   'i_gpus',
   'i_dates',
@@ -75,6 +78,9 @@ const URL_STATE_KEYS = [
   'i_szat',
   'i_szhr',
   'i_szgpu',
+  'i_vpoint',
+  'i_vat',
+  'i_szmetric',
   'i_overview_current',
   'i_overview_baseline',
   'e_rundate',
@@ -129,11 +135,14 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_pctl: 'p90',
   i_mstat: 'median',
   i_tokens: 'total',
+  i_mem: 'provisioned',
   i_pbview: 'area',
   i_pbpoint: '',
   i_xmetric: 'p90_ttft',
   i_e2e_xmetric: 'p90_ttft',
   i_xmode: '',
+  i_vx: 'p50',
+  i_vwork: '',
   i_scale: 'auto',
   i_gpus: '',
   i_dates: '',
@@ -174,6 +183,9 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_szat: '',
   i_szhr: '',
   i_szgpu: '',
+  i_vpoint: '',
+  i_vat: '',
+  i_szmetric: '',
   i_overview_current: '',
   i_overview_baseline: '',
   e_rundate: '',
@@ -354,12 +366,24 @@ function syncProfitRoute(): void {
   ]);
 }
 
+/**
+ * A tab with its own default model (PowerX) keeps a pick of the global default in the URL and
+ * drops its own default, so that default never follows the reader to other tabs.
+ */
+function defaultParamValue(key: UrlStateKey): string {
+  const tabModel =
+    key === 'g_model' && typeof window !== 'undefined'
+      ? tabDefaultModelForPathname(window.location.pathname)
+      : null;
+  return tabModel ?? PARAM_DEFAULTS[key];
+}
+
 function flushPendingParams(): void {
   if (Object.keys(pendingParams).length === 0) return;
 
   for (const [key, value] of Object.entries(pendingParams)) {
     const urlKey = key as UrlStateKey;
-    const defaultValue = PARAM_DEFAULTS[urlKey];
+    const defaultValue = defaultParamValue(urlKey);
 
     if (value === undefined || value === defaultValue) {
       delete currentState[urlKey];

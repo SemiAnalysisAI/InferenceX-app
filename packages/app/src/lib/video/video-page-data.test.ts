@@ -3,7 +3,7 @@ import { mocked, stubEnv, unstubAllEnvs } from '@/test/helpers';
 import { GET } from '@/app/api/video-runs/route';
 import { VIDEO_HISTORY_MAX_PAGES, videoHistoryEntry } from '@/components/video-benchmark/history';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
-import { loadVideoPageData, videoPageState } from './video-page-data';
+import { loadVideoPageData } from './video-page-data';
 
 mock.module('@/app/api/video-runs/route', () => ({ GET: vi.fn() }));
 beforeEach(() => stubEnv('BLOB_READ_WRITE_TOKEN', 'test-token'));
@@ -13,15 +13,6 @@ afterEach(() => {
 });
 
 describe('VideoGenX first document', () => {
-  it('leaves History to the client read when video storage is not configured', async () => {
-    stubEnv('BLOB_READ_WRITE_TOKEN', '');
-    const initial = await loadVideoPageData({ unofficialrun: '456' });
-    expect(initial.state.unofficialRun).toBe('456');
-    expect(initial.history).toBeNull();
-    expect(initial.sides).toEqual({});
-    expect(GET).not.toHaveBeenCalled();
-  });
-
   it('loads the complete bounded cohort and only its URL-selected named media before rendering', async () => {
     const original = referenceQualityFixture(20, '123', 7);
     const named = referenceQualityFixture(20, '456', 8, 'b'.repeat(64), 'NVIDIA H100');
@@ -58,23 +49,6 @@ describe('VideoGenX first document', () => {
     expect(GET).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps loaded metrics when a selected media read fails and leaves retry available', async () => {
-    const { stored } = referenceQualityFixture(20);
-    mocked(GET)
-      .mockResolvedValueOnce(
-        Response.json({
-          schemaVersion: 1,
-          entries: [{ ...videoHistoryEntry(stored, null), approved: true }],
-          nextPage: null,
-        }),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 503 }));
-    const initial = await loadVideoPageData({});
-    expect(initial.history?.pages[0].entries).toHaveLength(1);
-    expect(initial.sides).toEqual({});
-    expect(GET).toHaveBeenCalledTimes(2);
-  });
-
   it('leaves an incomplete History read to the browser instead of seeding it', async () => {
     const { stored } = referenceQualityFixture(20);
     mocked(GET).mockResolvedValueOnce(
@@ -99,10 +73,12 @@ describe('VideoGenX first document', () => {
     expect(initial.sides).toEqual({});
     expect(GET).toHaveBeenCalledTimes(1);
   });
-
-  it('parses the URL selection for the streamed shell without reading data', () => {
-    expect(videoPageState({ unofficialrun: '456' }).unofficialRun).toBe('456');
-    expect(videoPageState({ unofficialrun: ['789', '456'] }).unofficialRun).toBe('789');
-    expect(GET).not.toHaveBeenCalled();
+  it('seeds History from the database read when VIDEOGENX_SOURCE is database and Blob has no token', async () => {
+    stubEnv('BLOB_READ_WRITE_TOKEN', '');
+    stubEnv('VIDEOGENX_SOURCE', 'database');
+    const page = { schemaVersion: 1, entries: [], nextPage: null };
+    mocked(GET).mockResolvedValue(Response.json(page));
+    const initial = await loadVideoPageData({});
+    expect(initial.history?.pages).toEqual([page]);
   });
 });

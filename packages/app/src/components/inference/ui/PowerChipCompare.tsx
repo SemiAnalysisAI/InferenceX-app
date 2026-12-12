@@ -43,6 +43,7 @@ import {
   layerHighlightOn,
   MEASURED_POWER_BANDS,
   POWER_BANDS,
+  powerBreakdownAxis,
   powerBreakdownInteractivity,
   powerLayerEmphasis,
   type PowerBand,
@@ -53,7 +54,6 @@ import {
   type SystemPowerCategory,
 } from '../utils/power-breakdown';
 import { chipsWithoutSystemModel } from '../utils/power-chip-coverage';
-import { formatInteractivity } from '../utils/interactivity-format';
 import { PowerBasisPill } from '../powerx/PowerBasisPill';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
 import { powerXRolePools, type PowerXRole } from '../powerx/powerx-role';
@@ -66,21 +66,19 @@ import {
 
 const STRINGS = {
   en: {
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     gpuShare: (pct: string) => `GPU ${pct}`,
     outOfRange: (labels: string) => `Not benchmarked near this interactivity: ${labels}`,
     measured: 'Measured',
     modeled: 'Modeled (hatched)',
-    pinnedPoint: (conc: number) => `Pinned to c${conc} · click to follow Compare At`,
-    comparedAt: (x: string, at: string) =>
-      `Pinned point at ${x} tok/s/user · Compare At ${at} tok/s/user`,
+    pinnedPoint: (name: string) => `Pinned to ${name} · click to follow Compare At`,
+    comparedAt: (x: string, at: string) => `Pinned point at ${x} · Compare At ${at}`,
     legend: 'Power layers',
     key: 'Key',
     unpin: 'Follow Compare At again',
     ofTotal: 'of total',
     bands: {
       gpu: 'GPU',
-      measuredCpu: 'Grace CPU',
+      measuredCpu: 'Measured CPU',
       server: 'Server parts',
       fansPsu: 'Fans + PSU loss',
       network: 'Network share',
@@ -102,9 +100,13 @@ const STRINGS = {
     empty: 'No GPU has a benchmark point near Compare At',
     noModel: (labels: string) =>
       `Not shown: ${labels}. Its GPU power is measured, but there is no whole-system model for this setup yet.`,
+    video: {
+      outOfRange: (labels: string) => `No deployment near this Compare At: ${labels}`,
+      empty: 'No GPU has a deployment near Compare At',
+    },
     categories: {
       gpu: 'GPU',
-      measuredCpu: 'Grace CPU',
+      measuredCpu: 'Measured CPU',
       cpu: 'CPU',
       memory: 'Memory',
       nic: 'NICs',
@@ -118,20 +120,19 @@ const STRINGS = {
     } satisfies Record<SystemPowerCategory, string>,
   },
   zh: {
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     gpuShare: (pct: string) => `GPU ${pct}`,
     outOfRange: (labels: string) => `未在该交互性附近测试：${labels}`,
     measured: '实测',
     modeled: '建模（斜线）',
-    pinnedPoint: (conc: number) => `已固定在 c${conc} · 点击后跟随对比点`,
-    comparedAt: (x: string, at: string) => `固定点 ${x} tok/s/user · 对比点 ${at} tok/s/user`,
+    pinnedPoint: (name: string) => `已固定在 ${name} · 点击后跟随对比点`,
+    comparedAt: (x: string, at: string) => `固定点 ${x} · 对比点 ${at}`,
     legend: '功耗分层',
     key: '图例',
     unpin: '重新跟随对比点',
     ofTotal: '占总功耗',
     bands: {
       gpu: 'GPU',
-      measuredCpu: 'Grace CPU',
+      measuredCpu: '实测 CPU',
       server: '服务器部件',
       fansPsu: '风扇 + 电源损耗',
       network: '网络分摊',
@@ -150,9 +151,13 @@ const STRINGS = {
     itSubtotal: (watts: string) => `IT ${watts} W`,
     empty: '没有 GPU 在对比点附近有基准测试点',
     noModel: (labels: string) => `未显示：${labels}。其 GPU 功耗为实测，但该配置暂无整机功耗模型。`,
+    video: {
+      outOfRange: (labels: string) => `该对比点附近没有部署：${labels}`,
+      empty: '没有 GPU 在对比点附近有部署',
+    },
     categories: {
       gpu: 'GPU',
-      measuredCpu: 'Grace CPU',
+      measuredCpu: '实测 CPU',
       cpu: 'CPU',
       memory: '内存',
       nic: '网卡',
@@ -169,8 +174,6 @@ const STRINGS = {
 
 const watts = d3.format(',.0f');
 const pct = d3.format('.0%');
-/** The rows and the drill-down print interactivity alike. */
-const rate = formatInteractivity;
 const MIN_LABEL_SHARE = 0.08;
 
 /** One hue for the shared legend: the layers are told apart by name, not by chip colour. */
@@ -316,6 +319,10 @@ export default function PowerChipCompare({
   const analyticsContext = useInferenceAnalyticsContext();
   const t = STRINGS[locale];
   const interactivity = useMemo(() => powerBreakdownInteractivity(xField), [xField]);
+  // The rows and the drill-down print the x alike: interactivity, or the video X-Axis Metric.
+  const axis = useMemo(() => powerBreakdownAxis(xField, locale), [xField, locale]);
+  const video = axis.video !== null;
+  const empty = video ? t.video.empty : t.empty;
   const powerX = usePowerXSurface();
   // PowerX under `md`: each chip is a two-line card over a thin bar with no in-bar watt
   // labels (the readout and the parts rows carry the numbers).
@@ -422,7 +429,7 @@ export default function PowerChipCompare({
     return (
       <section className="min-w-0 space-y-3" data-testid="power-chip-compare">
         <EmptyState bare className="py-4">
-          {t.empty}
+          {empty}
         </EmptyState>
         {unmodeled.length > 0 && (
           <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-unmodeled">
@@ -506,7 +513,7 @@ export default function PowerChipCompare({
 
       {rows.length === 0 ? (
         <EmptyState bare className="py-4">
-          {t.empty}
+          {empty}
         </EmptyState>
       ) : (
         <ol
@@ -609,7 +616,7 @@ export default function PowerChipCompare({
                     {pinned && onUnpinComparedPoint && (
                       <span
                         data-testid="power-chip-compare-unpin"
-                        title={t.pinnedPoint(point.concurrency)}
+                        title={t.pinnedPoint(axis.pointName(point.concurrency))}
                         aria-label={t.unpin}
                         className={cn(
                           'inline-flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted hover:text-foreground',
@@ -623,10 +630,15 @@ export default function PowerChipCompare({
                       className="truncate"
                       data-testid="power-chip-compare-point"
                       title={
-                        pinned ? t.comparedAt(rate(point.interactivity), rate(value)) : undefined
+                        pinned
+                          ? t.comparedAt(
+                              `${axis.format(point.interactivity)}${axis.unit}`,
+                              `${axis.format(value)}${axis.unit}`,
+                            )
+                          : undefined
                       }
                     >
-                      {t.at(point.concurrency, rate(point.interactivity))}
+                      {axis.at(point)}
                     </span>
                     {unsplit && (
                       <span
@@ -766,7 +778,7 @@ export default function PowerChipCompare({
                     (part) => `${t.categories[part.category]} ${watts(part.watts)} W`,
                   )
                 : []),
-              t.at(segmentHover.point.concurrency, rate(segmentHover.point.interactivity)),
+              axis.at(segmentHover.point),
             ].join(' · ')}
           />
         </FloatingTooltip>
@@ -784,7 +796,7 @@ export default function PowerChipCompare({
       <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-basis">
         {includeFacility ? t.perGpu : t.perGpuIt}
         {outOfRange.length > 0 &&
-          ` · ${t.outOfRange(outOfRange.map((entry) => entry.label).join(', '))}`}
+          ` · ${(video ? t.video.outOfRange : t.outOfRange)(outOfRange.map((entry) => entry.label).join(', '))}`}
       </p>
       {splitByRole && rows.some((row) => !row.entry.point.disagg) && (
         <p className="text-xs text-muted-foreground" data-testid="power-chip-compare-unsplit-note">

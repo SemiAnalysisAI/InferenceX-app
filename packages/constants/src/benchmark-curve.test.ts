@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { benchmarkCurveScope, curveLineImages, type BenchmarkCurveInput } from './benchmark-curve';
+import {
+  benchmarkCurveScope,
+  benchmarkLineScope,
+  curveLineImages,
+  type BenchmarkCurveInput,
+} from './benchmark-curve';
 
 const agg: BenchmarkCurveInput = {
   model: 'glm5.2',
@@ -43,6 +48,34 @@ describe('benchmarkCurveScope', () => {
   );
 });
 
+describe('benchmarkLineScope', () => {
+  it('puts interchangeable point releases on one line while their curves stay apart', () => {
+    const newer = { ...agg, model: 'glm5.3' };
+    expect(benchmarkLineScope(newer)).toBe(benchmarkLineScope(agg));
+    expect(benchmarkCurveScope(newer)).not.toBe(benchmarkCurveScope(agg));
+  });
+  it.each([
+    { model: 'glm5.3flash' },
+    { model: 'glm5.1' },
+    { model: 'not-a-registered-key' },
+    { hardware: 'gb200' },
+    { framework: 'dynamo-sglang' },
+    { precision: 'fp8' },
+    { benchmark_type: 'single_turn', isl: 8192, osl: 1024 },
+  ])('keeps a separate line for %j', (change) => {
+    expect(benchmarkLineScope({ ...agg, ...change })).not.toBe(benchmarkLineScope(agg));
+  });
+  it('keeps the releases of a model that does not mark them interchangeable apart', () => {
+    expect(benchmarkLineScope({ ...agg, model: 'kimik2.6' })).not.toBe(
+      benchmarkLineScope({ ...agg, model: 'kimik2.5' }),
+    );
+  });
+  it('gives two rows of one unregistered key the same line', () => {
+    const unknown = { ...agg, model: 'not-a-registered-key' };
+    expect(benchmarkLineScope(unknown)).toBe(benchmarkLineScope({ ...unknown, disagg: true }));
+  });
+});
+
 describe('curveLineImages', () => {
   it('splits AgentX lines by AGG/disagg and offload, as InferenceX does', () => {
     expect(
@@ -57,11 +90,27 @@ describe('curveLineImages', () => {
         { ...agg, image: 'a' },
         { ...agg, spec_method: 'none', image: 'b' },
       ]),
-    ).toBeNull();
+    ).toEqual(new Map());
     expect(
       curveLineImages([
         { ...agg, offload_mode: null, image: 'a' },
         { ...agg, image: 'b' },
+      ]),
+    ).toEqual(new Map());
+  });
+
+  it('leaves out a line that mixes images and still pins the single-image lines', () => {
+    expect(
+      curveLineImages([
+        { ...agg, image: 'a' },
+        { ...agg, image: 'b' },
+        { ...agg, disagg: true, image: 'd' },
+      ]),
+    ).toEqual(new Map([[JSON.stringify([true, agg.offload_mode ?? 'off']), 'd']]));
+    expect(
+      curveLineImages([
+        { ...agg, image: 'a' },
+        { ...agg, image: null },
       ]),
     ).toBeNull();
   });

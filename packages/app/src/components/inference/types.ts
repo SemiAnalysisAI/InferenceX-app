@@ -3,6 +3,7 @@ import type { PowerAudit, WorkerPower } from '@semianalysisai/inferencex-db/quer
 
 import type { HardwareEntry } from '@/lib/catalog/constants';
 import type { Model, Scenario } from '@/lib/catalog/data-mappings';
+import type { ActiveTokenEnergy } from '@/lib/power/active-token-energy';
 import type { PowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerEstimate } from '@/lib/power/modeled-system-power';
 import type { MetricKey } from './metric-registry';
@@ -11,9 +12,12 @@ import type { BlockedComparisonToggle } from './utils/comparison-exclusion';
 import type { XAxisMode } from './hooks/chart-data-core';
 import type { PowerBasis } from '@/lib/power/power-basis';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import type { FilterChange } from '@/providers/GlobalFilterContext';
 import type { PowerXRole } from './powerx/powerx-role';
+import type { VideoPowerXXMetric } from '@/lib/power/video-powerx-axis';
+import type { VideoWorkloadOption } from '@/lib/power/video-powerx';
 
 export type { WorkerPower };
 
@@ -92,6 +96,8 @@ export interface AggDataEntry {
   joules_per_successful_query?: number;
   joules_per_output_token?: number;
   joules_per_total_token?: number;
+  /** AgentX only: window GPU energy per uncached prompt plus output token. */
+  active_token_energy?: ActiveTokenEnergy;
   prefill_avg_power_w?: number;
   decode_avg_power_w?: number;
   joules_per_input_token?: number;
@@ -138,6 +144,10 @@ export interface AggDataEntry {
   osl?: number | null;
   offload_mode?: string;
   kv_offloading?: string;
+  /** Declared host DRAM offload pool for the whole deployment, in decimal GB. */
+  kv_offload_dram_gb?: number;
+  /** Declared NVMe offload pool for the whole deployment, in decimal GB. */
+  kv_offload_nvme_gb?: number;
   kv_offload_backend?: string;
   kv_offload_backend_version?: string;
   kv_p2p_transfer?: string;
@@ -218,6 +228,7 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   measuredDecodeAvgPower?: { y: number; roof: boolean };
   measuredJPerOutputToken?: { y: number; roof: boolean };
   measuredJPerTotalToken?: { y: number; roof: boolean };
+  measuredJPerActiveToken?: { y: number; roof: boolean };
   measuredJPerInputToken?: { y: number; roof: boolean };
   measuredPrefillJPerInputToken?: { y: number; roof: boolean };
   measuredDecodeJPerOutputToken?: { y: number; roof: boolean };
@@ -225,6 +236,10 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   measuredWhPerSuccessfulQuery?: { y: number; roof: boolean };
   measuredPowerPercentTdp?: { y: number; roof: boolean };
   measuredPowerTimeline?: { y: number; roof: boolean };
+  /** VideoGenX: GPU-board kJ per valid clip (the `video` scenario kind). */
+  measuredKjPerClip?: { y: number; roof: boolean };
+  /** Set on `video` scenario rows only; see `lib/power/video-powerx.ts`. */
+  video?: VideoPowerXIdentity;
   reconstructedPrefillJPerOutputToken?: { y: number; roof: boolean };
   powerVariant?: PowerVariant;
 
@@ -238,6 +253,32 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   utilityModeledWatts?: { y: number; roof: boolean };
   utilityModeledJPerOutputToken?: { y: number; roof: boolean };
   utilityModeledJPerTotalToken?: { y: number; roof: boolean };
+  gpuProvisionedKjPerClip?: { y: number; roof: boolean };
+  utilityProvisionedKjPerClip?: { y: number; roof: boolean };
+  itModeledKjPerClip?: { y: number; roof: boolean };
+  utilityModeledKjPerClip?: { y: number; roof: boolean };
+}
+
+/** A video row's cell and the GPU-only power facts PowerX reads beyond the charted metrics. */
+export interface VideoPowerXIdentity {
+  /** /vgx's point key (`resultsPointKey`), the deployment detail's address. */
+  key: string;
+  /** The video point's id; with `runId`, `artifactId` and `cell` it reads the artifact. */
+  id: string;
+  runId: string;
+  artifactId: number;
+  cell: string | null;
+  allocated: number | null;
+  validClips: number | null;
+  /** Median seconds to generate one clip, GPU count and videos per GPU-hour: the x axes. */
+  p50Seconds: number | null;
+  videosPerGpuHour: number | null;
+  powerValid: boolean;
+  /** Samples History recorded in the window; only a recorded zero rules a trace out. */
+  powerSamples: number | null;
+  /** History's observed aggregate peak ÷ GPUs; null unless power is valid. */
+  peakWattsPerGpu: number | null;
+  tdpWatts: number | null;
 }
 
 /**
@@ -288,6 +329,8 @@ export interface ChartDefinition {
   [key: string]: string | number | undefined;
   chartType: InferenceChartType;
   heading: string;
+  /** A heading `zhHeading` can't translate, such as the video scenario's x axes. */
+  headingZh?: string;
   x: keyof AggDataEntry;
   x_scale_field: string;
   x_label: string;
@@ -425,6 +468,13 @@ export interface InferenceFiltersContextType {
   minimalChrome: boolean;
 }
 
+export interface InferenceVideoSelection {
+  x: VideoPowerXXMetric;
+  /** The workload drawn: the requested one, or /vgx's default when none is. */
+  workload: string | null;
+  workloads: readonly VideoWorkloadOption[];
+}
+
 export interface InferenceDisplayContextType {
   selectedYAxisMetric: string;
   tokenRevenuePriceSource: TokenRevenuePriceSource;
@@ -435,10 +485,14 @@ export interface InferenceDisplayContextType {
   selectedPercentile: string;
   fixedSequenceStatistic: FixedSequenceStatistic;
   tokenBasis: TokenBasis;
+  /** How owning TCO prices host memory; `by-use` applies only to AgentX. */
+  memoryBasis: MemoryBasis;
   selectedXAxisMetric: string | null;
   selectedE2eXAxisMetric: string | null;
   selectedXAxisMode: XAxisMode;
   defaultXAxisMode: XAxisMode;
+  /** The video scenario's x axis and /vgx workload; null for token scenarios. */
+  video: InferenceVideoSelection | null;
   scaleType: 'auto' | 'linear' | 'log';
   /** The compare the chart draws: the stored one, or `roles` under a PowerX GPU role. */
   powerCompare: PowerCompare;
@@ -490,8 +544,12 @@ export interface InferenceActionsContextType {
   setTokenRevenuePriceSource: (source: TokenRevenuePriceSource) => void;
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
+  setMemoryBasis: (basis: MemoryBasis) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;
+  setVideoXAxisMetric: (metric: VideoPowerXXMetric) => void;
+  /** A /vgx workload key, or null for /vgx's best-covered workload of the model. */
+  setVideoWorkload: (workload: string | null) => void;
   setScaleType: (type: 'auto' | 'linear' | 'log') => void;
   setPowerCompare: (mode: PowerCompare) => void;
   setPowerRole: (role: PowerXRole) => void;

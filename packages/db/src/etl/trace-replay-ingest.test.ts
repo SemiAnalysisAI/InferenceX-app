@@ -20,7 +20,9 @@ import {
   requestChartDataFromTimelineGz,
 } from '../queries/request-chart-data';
 import { CHART_SERIES_SUMMARY_VERSION } from './chart-series-summary';
-import { computeChartData } from './compute-chart-series';
+import { writeChartSeriesBackfill } from '../lib/backfill-chart-series-row';
+import { bulkIngestBenchmarkRows } from './benchmark-ingest';
+import { computeChartData, computeChartDataFromMetricPhases } from './compute-chart-series';
 import { encodeRequestChartColumns } from './request-chart-columns';
 import {
   REQUEST_TIMELINE_VERSION,
@@ -563,6 +565,163 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
     const after = await storedTrace(43);
     expect(after.trace_replay_id).toBe(row.trace_replay_id);
   }, 30_000);
+
+  const derived = { gpu: 0.5, cpu: 0.25 };
+  const derivedStored = {
+    server_gpu_cache_hit_rate: 0.5,
+    server_cpu_cache_hit_rate: 0.25,
+    server_cache_hit_rate_source: 'trace_counters',
+  };
+  let nextRowId = 51;
+  it.each<
+    [
+      string,
+      Record<string, unknown>,
+      PreparedTraceReplay['cacheHitRates'],
+      unknown,
+      Partial<PreparedTraceReplay>?,
+    ]
+  >([
+    [
+      'keeps a valid producer GPU rate',
+      { server_gpu_cache_hit_rate: 0.9565 },
+      derived,
+      { server_gpu_cache_hit_rate: 0.9565, server_cache_hit_rate_source: 'producer' },
+    ],
+    [
+      'keeps a valid producer GPU and CPU pair',
+      { server_gpu_cache_hit_rate: 0.74518, server_cpu_cache_hit_rate: 0.22044 },
+      derived,
+      {
+        server_gpu_cache_hit_rate: 0.74518,
+        server_cpu_cache_hit_rate: 0.22044,
+        server_cache_hit_rate_source: 'producer',
+      },
+    ],
+    ['derives a missing rate', {}, derived, derivedStored],
+    [
+      'derives a pair summing above 1',
+      { server_gpu_cache_hit_rate: 0.9, server_cpu_cache_hit_rate: 0.2 },
+      derived,
+      derivedStored,
+    ],
+    [
+      'derives over a rejected pair when the trace has no CPU rate',
+      { server_gpu_cache_hit_rate: 0.9, server_cpu_cache_hit_rate: 0.2 },
+      { gpu: 0.95, cpu: null },
+      { server_gpu_cache_hit_rate: 0.95, server_cache_hit_rate_source: 'trace_counters' },
+    ],
+    ['derives a rate above 1', { server_gpu_cache_hit_rate: 1.2 }, derived, derivedStored],
+    ['derives a non-numeric rate', { server_gpu_cache_hit_rate: 'n/a' }, derived, derivedStored],
+    // The producer sums ATOM P/D prefill and decode counters; decode counts received KV as cached.
+    [
+      'derives over a valid ATOM P/D producer rate',
+      { server_gpu_cache_hit_rate: 0.825 },
+      derived,
+      derivedStored,
+      { producerCacheHitRatesSumRoles: true },
+    ],
+    [
+      'leaves an ATOM P/D producer rate unlabelled when the trace has no rate',
+      { server_gpu_cache_hit_rate: 0.825 },
+      null,
+      { server_gpu_cache_hit_rate: 0.825 },
+      { producerCacheHitRatesSumRoles: true },
+    ],
+  ])('%s at ingest', async (_name, producerMetrics, cacheHitRates, stored, prepared = {}) => {
+    const id = nextRowId++;
+    await pg`
+      insert into benchmark_results (id, workflow_run_id, config_id, benchmark_type, date, conc, metrics)
+      values (${id}, 1, 1, 'agentic_traces', '2026-10-01', ${id}, ${producerMetrics}::jsonb)
+    `;
+    await persistPreparedTraceReplay(pg, [id], {
+      ...preparedFixture(),
+      fullResponseMetrics: {},
+      cacheHitRates,
+      ...prepared,
+    });
+    const [row] = await pg`select metrics from benchmark_results where id = ${id}`;
+    expect(row!.metrics).toEqual(stored);
+  });
+
+  const producerStored = {
+    server_gpu_cache_hit_rate: 0.9565,
+    server_cache_hit_rate_source: 'producer',
+  };
+  // Ingest rates, then the rates a later backfill derives once the parser reads the trace.
+  it.each<
+    [
+      string,
+      Record<string, number>,
+      PreparedTraceReplay['cacheHitRates'],
+      NonNullable<PreparedTraceReplay['cacheHitRates']>,
+      unknown,
+    ]
+  >([
+    [
+      'a kept producer pair',
+      { server_gpu_cache_hit_rate: 0.9565 },
+      { gpu: 0, cpu: null },
+      { gpu: 0, cpu: null },
+      producerStored,
+    ],
+    [
+      'a producer pair whose trace had no rate at ingest',
+      { server_gpu_cache_hit_rate: 0.9565 },
+      null,
+      derived,
+      producerStored,
+    ],
+    ['a derived pair', {}, derived, derived, derivedStored],
+  ])(
+    'keeps %s through re-ingest and the chart-series backfill',
+    async (_name, producerMetrics, cacheHitRates, backfillRates, stored) => {
+      const row = {
+        configId: 1,
+        benchmarkType: 'agentic_traces' as const,
+        isl: null,
+        osl: null,
+        conc: nextRowId++,
+        offloadMode: 'off',
+        image: null,
+        recipeFingerprint: null,
+        metrics: { ...producerMetrics, tput_per_gpu: 100 },
+      };
+      const reingest = () => bulkIngestBenchmarkRows(pg, [row], 1, '2026-10-01');
+      const first = await reingest();
+      const id = Number(first.insertedIds[0]);
+      await persistPreparedTraceReplay(pg, [id], {
+        ...preparedFixture(),
+        fullResponseMetrics: {},
+        cacheHitRates,
+      });
+      const read = async () => {
+        const [found] = await pg<{ metrics: unknown; trace: number }[]>`
+          select metrics, trace_replay_id::int as trace from benchmark_results where id = ${id}
+        `;
+        return found!;
+      };
+      const expected = { ...(stored as object), tput_per_gpu: 100 };
+      const afterIngest = await read();
+      expect(afterIngest.metrics).toEqual(expected);
+      await reingest();
+      const afterReingest = await read();
+      expect(afterReingest.metrics).toEqual(expected);
+      const emptySeries = computeChartDataFromMetricPhases({}, {}).series;
+      const backfilled = await writeChartSeriesBackfill(
+        pg,
+        afterReingest.trace,
+        emptySeries,
+        backfillRates,
+      );
+      expect(backfilled).toBe(true);
+      const afterBackfill = await read();
+      expect(afterBackfill.metrics).toEqual(expected);
+      await reingest();
+      const afterSecondReingest = await read();
+      expect(afterSecondReingest.metrics).toEqual(expected);
+    },
+  );
 });
 
 const trtllmMetric = (prefill: number, decode: number) => ({

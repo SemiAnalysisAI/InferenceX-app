@@ -321,7 +321,7 @@ export const UBENCHX_ROUTE = { path: '/ubx', legacyPath: '/ubenchx' } as const;
  * The featured model the bare Inference URL redirects to, and the model the header's Dashboard
  * link opens directly. It can change, so the redirect is temporary.
  */
-export const DEFAULT_INFERENCE_MODEL_SLUG = 'kimi-k31-pro';
+export const DEFAULT_INFERENCE_MODEL_SLUG = 'deepseek-v41-flash';
 
 export type DashboardRoute = (typeof DASHBOARD_ROUTES)[number];
 export type DashboardRouteKey = DashboardRoute['key'];
@@ -356,6 +356,11 @@ export function dashboardRouteForPathname(pathname: string): DashboardRoute | un
       enPath.startsWith(`${route.path}/`) ||
       enPath === route.canonicalPath,
   );
+}
+
+/** True on /pwx and /zh/pwx, where the filters also offer VideoGenX models. */
+export function isPowerXPathname(pathname: string | null | undefined): boolean {
+  return pathname ? dashboardRouteForPathname(pathname)?.key === 'powerx' : false;
 }
 
 const MERGED_DASHBOARD_TABS: Partial<Record<DashboardRouteKey, DashboardRouteKey>> = {

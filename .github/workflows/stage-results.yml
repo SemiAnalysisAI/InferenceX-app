@@ -332,6 +332,7 @@ jobs:
           REQUESTED_BY: ${{ needs.validate.outputs.requested-by }}
           COMMENT_ID: ${{ needs.validate.outputs.comment-id }}
           CHART_LINKS: ${{ needs['refresh-chart-series'].outputs.chart-links }}
+          INGEST_REPORT: ${{ needs.ingest.outputs.ingest-report }}
           STAGE_SUCCEEDED: ${{ needs['sync-staging-branch'].result == 'success' && needs['prepare-staging-database'].result == 'success' && needs.ingest.result == 'success' && needs['refresh-chart-series'].result == 'success' }}
           BENCHMARK_REPO: ${{ vars.BENCHMARK_REPO }}
         with:
@@ -341,6 +342,12 @@ jobs:
               throw new Error('BENCHMARK_REPO repository variable is not set');
             }
             const [owner, repo] = process.env.BENCHMARK_REPO.split('/');
+            let report = null;
+            try {
+              report = JSON.parse(process.env.INGEST_REPORT || 'null');
+            } catch {
+              core.warning('Ingest report is not valid JSON; reporting status only');
+            }
             await github.rest.repos.createDispatchEvent({
               owner,
               repo,
@@ -355,5 +362,7 @@ jobs:
                 'stage-succeeded': process.env.STAGE_SUCCEEDED,
                 'chart-links': JSON.parse(process.env.CHART_LINKS || '[]'),
                 'app-run-id': String(context.runId),
+                // GitHub allows ten top-level client_payload keys; this is the tenth.
+                report,
               },
             });

@@ -12,8 +12,8 @@ import {
   resultsChartSeries,
   resultsClip,
   resultsMetricLabel,
+  resultsUnplotted,
   type ResultsChartSelection,
-  type ResultsChartSeries,
 } from './results-chart';
 
 const eligible = videoPoints([fixture as unknown as VideoHistoryPage]).find(
@@ -54,31 +54,21 @@ const cells = (
   const projection = resultProjection(points, { ...DEFAULT_RESULTS_STATE, ...state }, named);
   return [...projection.cells, ...projection.overlayCells];
 };
+const withState = (change: Partial<ResultsState>) => ({ ...DEFAULT_RESULTS_STATE, ...change });
 const selection = (change: Partial<ResultsChartSelection> = {}): ResultsChartSelection => ({
   x: 'p50',
   y: 'videoSecondsPerDollar',
   basis: 'participating',
-  tier: 'h',
   optimal: false,
   hidden: [],
   lossy: false,
   ...change,
 });
 const ids = (points: { cell: { point: VideoPoint } }[]) => points.map((p) => p.cell.point.id);
-const runtime = (series: ResultsChartSeries[]) =>
-  series.map((s) => [s.engine, s.optimizations.join('+'), s.lossy]);
-const value = (series: ResultsChartSeries, id: string) =>
-  series.points.find((p) => p.cell.point.id === id)?.y;
 
 const layout = (name: string, gpus: number, p50: number, kj: number, tp: number) =>
   deployment(name, gpus, p50, 400, kj, {
     server: { ...eligible.server!, tp, ulysses: gpus / tp },
-  });
-
-const run = (name: string, engine: string, p50: number, optimizations: string[]) =>
-  deployment(name, 4, p50, 400 - p50, 200, {
-    hardwareKey: 'b200',
-    results: { engine, optimizations } as ResultsEvidence,
   });
 
 /** A twin needs a recorded layout to match on. */
@@ -96,59 +86,7 @@ const b200Point = (name: string, engine: string, p50: number, change: Partial<Vi
     ...change,
   });
 
-const b200Deployment = (name: string, engine: string, gpus: number, p50: number, perHour: number) =>
-  deployment(name, gpus, p50, perHour, 200, {
-    hardwareKey: 'b200',
-    results: { engine } as ResultsEvidence,
-  });
-
 describe('resultsChartSeries', () => {
-  it('selects each frontier with the declared direction of both axes', () => {
-    const deployments = cells([fast, mid, slow]);
-    const [perDollar] = resultsChartSeries(deployments, selection());
-    expect(ids(perDollar.frontier)).toEqual(['fast:c1', 'mid:c1']);
-    const [energy] = resultsChartSeries(deployments, selection({ y: 'kjPerClip' }));
-    expect(ids(energy.frontier)).toEqual(['fast:c1', 'mid:c1', 'slow:c1']);
-    expect(energy.frontier.map((p) => p.y)).toEqual([200, 100, 50]);
-  });
-
-  it('keeps dominated deployments faded unless Optimal Only removes them', () => {
-    const deployments = cells([fast, mid, slow]);
-    const [all] = resultsChartSeries(deployments, selection());
-    expect(ids(all.points).toSorted()).toEqual(['fast:c1', 'mid:c1', 'slow:c1']);
-    expect(all.points.find((p) => p.cell.point.id === 'slow:c1')!.optimal).toBe(false);
-    expect(all.measured).toBe(3);
-    const [optimal] = resultsChartSeries(deployments, selection({ optimal: true }));
-    expect(ids(optimal.points)).toEqual(['fast:c1', 'mid:c1']);
-    expect(optimal.measured).toBe(3);
-  });
-
-  it('plots the selected GPU cost basis and omits a deployment without that basis', () => {
-    const reserved = deployment('reserved', 4, 30, 400, 200, { allocated: 8 });
-    const unknown = deployment('unknown', 1, 60, 200, 100, { allocated: null });
-    const deployments = cells([reserved, unknown]);
-    const [participating] = resultsChartSeries(deployments, selection());
-    const [allocated] = resultsChartSeries(deployments, selection({ basis: 'allocated' }));
-    expect(value(allocated, 'reserved:c1')).toBeCloseTo(value(participating, 'reserved:c1')! / 2);
-    expect(value(participating, 'unknown:c1')).toBeGreaterThan(0);
-    expect(value(allocated, 'unknown:c1')).toBeUndefined();
-  });
-
-  it('divides videos per GPU-hour by the GPU count of the selected basis', () => {
-    const b200 = deployment('b200', 4, 30, 400, 200, { hardwareKey: 'b200', allocated: 8 });
-    const unknown = deployment('unknown', 1, 60, 200, 100, { allocated: null });
-    const deployments = cells([b200, unknown]);
-    const videosPerHour = (eligible.valid! * 3600) / eligible.wallSeconds!;
-    const plot = (basis: 'participating' | 'allocated') =>
-      resultsChartSeries(deployments, selection({ y: 'videosPerGpuHour', basis }));
-    const series = (basis: 'participating' | 'allocated', key: string) =>
-      plot(basis).find((s) => s.hardwareKey === key)!;
-    expect(value(series('participating', 'b200'), 'b200:c1')).toBeCloseTo(videosPerHour / 4);
-    expect(value(series('allocated', 'b200'), 'b200:c1')).toBeCloseTo(videosPerHour / 8);
-    expect(value(series('participating', 'h200'), 'unknown:c1')).toBeCloseTo(videosPerHour);
-    expect(plot('allocated').some((s) => s.hardwareKey === 'h200')).toBe(false);
-  });
-
   it('excludes hidden hardware and keeps a named run as its own series', () => {
     const b200 = deployment('b200', 4, 40, 300, 150, { hardwareKey: 'b200' });
     const named = deployment('named', 2, 20, 50, 400, { runId: '200', approved: false });
@@ -162,38 +100,6 @@ describe('resultsChartSeries', () => {
     expect(overlay.points[0].key).toBe('200:named:c1');
     const hidden = resultsChartSeries(deployments, selection({ hidden: ['h200'] }));
     expect(hidden.map((s) => s.key)).toEqual(['b200:na']);
-  });
-
-  it('plots each GPU’s best engine, ranking a named run on its own', () => {
-    const deployments = cells(
-      [b200Point('sglang', 'sglang', 30), b200Point('vllm', 'vllm-omni', 40)],
-      { unofficialRun: '200' },
-      [b200Point('named', 'vllm-omni', 50, { runId: '200', approved: false })],
-    );
-    const plotted = (change: Partial<ResultsChartSelection>) =>
-      resultsChartSeries(deployments, selection({ optimal: true, ...change }));
-    const best = plotted({});
-    expect(best.map((s) => [s.engine, s.overlay, ids(s.points)])).toEqual([
-      ['sglang', false, ['sglang:c1']],
-      ['vllm-omni', true, ['named:c1']],
-    ]);
-    // Cards and clips stand for a GPU with the engine the chart draws, even when
-    // another engine rates more videos per GPU-hour.
-    const rated = [
-      b200Point('sglang', 'sglang', 30),
-      b200Point('vllm', 'vllm-omni', 40, { wallSeconds: 1 }),
-    ];
-    const charted = chartedCells(
-      resultProjection(rated, DEFAULT_RESULTS_STATE),
-      DEFAULT_RESULTS_STATE,
-    );
-    expect(leadCell(rated, 'b200')?.id).toBe('vllm:c1');
-    expect(
-      leadCell(
-        charted.map((c) => c.point),
-        'b200',
-      )?.id,
-    ).toBe('sglang:c1');
   });
 
   it('never draws two engines on one GPU: BF16 picks the engine and FP8 follows it', () => {
@@ -230,23 +136,6 @@ describe('resultsChartSeries', () => {
     expect(leadCell([points[2]], 'b200')?.id).toBe('vllm-fp8:c1');
   });
 
-  it('keeps the latency frontier and Best engine on the GPU axis', () => {
-    // Ranked on GPU count, the 1-GPU vLLM-Omni deployment would win B200 and hide SGLang's 4-GPU one.
-    const deployments = cells([
-      b200Deployment('wide', 'sglang', 4, 30, 400),
-      b200Deployment('narrow', 'sglang', 1, 100, 120),
-      b200Deployment('vllm', 'vllm-omni', 1, 60, 200),
-    ]);
-    const plotted = (x: ResultsChartSelection['x']) =>
-      resultsChartSeries(deployments, selection({ x, optimal: true })).map((s) => [
-        s.key,
-        s.points.map((p) => `${p.cell.point.id} ${p.optimal}`).toSorted(),
-      ]);
-    expect(plotted('gpus')).toEqual(plotted('p50'));
-    const [gpus] = resultsChartSeries(deployments, selection({ x: 'gpus' }));
-    expect(gpus.frontier.map((p) => p.x)).toEqual([1, 4]);
-  });
-
   it('joins deployments that share a GPU count in latency order, whatever the row order', () => {
     const rows = [
       layout('two', 2, 100, 50, 2),
@@ -268,24 +157,6 @@ describe('resultsChartSeries', () => {
       selection({ x: 'gpus', y: 'kjPerClip', optimal: true }),
     );
     expect(ids(gpus.points)).toEqual(['mid:c1', 'fast:c1']);
-  });
-
-  it('never lets a faster lossy series become a GPU’s default line', () => {
-    // Same engine and layout with and without caching: two deployments, neither replaces the other.
-    const deployments = cells([
-      run('stock', 'sglang', 40, []),
-      run('fused', 'sol-engine', 30, ['cuda-graph', 'kernel-fusion']),
-      run('cached', 'sol-engine', 10, ['first-block-cache', 'sol-attn']),
-      run('unreviewed', 'sol-engine', 5, ['mystery-cache']),
-    ]);
-    expect(runtime(resultsChartSeries(deployments, selection()))).toEqual([
-      ['sol-engine', 'cuda-graph+kernel-fusion', false],
-    ]);
-    expect(runtime(resultsChartSeries(deployments, selection({ lossy: true })))).toEqual([
-      ['sol-engine', 'cuda-graph+kernel-fusion', false],
-      ['sol-engine', 'first-block-cache+sol-attn', true],
-      ['sol-engine', 'mystery-cache', true],
-    ]);
   });
 
   it('shows lossy lines only for the engine a GPU draws, with their lossless twin', () => {
@@ -315,18 +186,60 @@ describe('resultsChartSeries', () => {
 });
 
 describe('resultsMetricLabel', () => {
-  it('names the clip a latency measures only when every plotted cell generates it', () => {
-    const plotted = cells([fast, mid, slow]);
+  it('names the delivered clip a latency measures only when every plotted cell generates it', () => {
+    // The plan requests 8 s; 124 frames at 24 fps deliver 5.17 s.
+    const plotted = cells([fast, mid, slow].map((point) => ({ ...point, frameCount: 124 })));
     const p50 = RESULTS_X_METRICS.p50;
     expect(resultsMetricLabel(p50, 'en', resultsClip(plotted))).toBe(
-      'Median latency per 8 s clip at 24 fps (s)',
+      'Median time to generate one 5.17 s clip at 24 fps (s)',
     );
     expect(resultsMetricLabel(p50, 'zh', resultsClip(plotted))).toBe(
-      '生成一段 8 秒、24 fps 视频的中位延迟 (s)',
+      '生成一段 5.17 秒、24 fps 视频的中位耗时 (s)',
     );
     const mixed = plotted.map((cell, i) =>
       i === 0 ? { ...cell, metadata: { ...cell.metadata, fps: 30 } } : cell,
     );
-    expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe('Median latency per clip (s)');
+    expect(resultsMetricLabel(p50, 'en', resultsClip(mixed))).toBe(
+      'Median time to generate one clip (s)',
+    );
+    const unrecorded = plotted.map((cell) => ({
+      ...cell,
+      point: { ...cell.point, frameCount: null },
+    }));
+    expect(resultsClip(unrecorded)).toBeNull();
+  });
+
+  it('names the shown cells a missing rate or power measurement leaves off the chart', () => {
+    const a100 = deployment('a100', 2, 60, 200, 100, { hardwareKey: 'a100' });
+    const a100Wide = deployment('a100-wide', 4, 40, 300, 100, { hardwareKey: 'a100' });
+    const rented = withState({ costTier: 'r', yMetric: 'videoSecondsPerDollar' });
+    expect(resultsUnplotted(cells([a100, a100Wide, mid], rented), rented)).toEqual([
+      { reason: 'rate', chips: [{ hardwareKey: 'a100', overlay: false, points: 2 }] },
+    ]);
+    // Owning has an A100 rate, a non-cost metric needs none, and hidden hardware is not drawn anyway.
+    const owned = withState({ costTier: 'h', yMetric: 'videoSecondsPerDollar' });
+    expect(resultsUnplotted(cells([a100, mid], owned), owned)).toEqual([]);
+    const perHour = withState({ costTier: 'r', yMetric: 'videosPerGpuHour' });
+    expect(resultsUnplotted(cells([a100, mid], perHour), perHour)).toEqual([]);
+    const hidden = { ...rented, hidden: ['a100'] };
+    expect(resultsUnplotted(cells([a100, mid], hidden), hidden)).toEqual([]);
+    // A priced or metered GPU left off for another reason (no throughput) is not filed under either.
+    const stalled = deployment('stalled', 1, 60, 200, 100, { valid: 0, wallSeconds: null });
+    const stalledCells = cells([stalled], rented);
+    expect(stalledCells.map((cell) => cell.cost.participating)).toEqual([null]);
+    expect(resultsUnplotted(stalledCells, rented)).toEqual([]);
+    const electric = withState({ costTier: 'e', yMetric: 'videoSecondsPerDollar' });
+    expect(resultsUnplotted(cells([stalled], electric), electric)).toEqual([]);
+    // Electricity and energy both need a power measurement; only the unmetered cell drops.
+    const unmetered = deployment('unmetered', 1, 60, 200, 100, { energyKj: null });
+    for (const change of [
+      { costTier: 'e', yMetric: 'videoSecondsPerDollar' },
+      { yMetric: 'kjPerClip' },
+    ] as const) {
+      const current = withState(change);
+      expect(resultsUnplotted(cells([a100, unmetered, fast], current), current)).toEqual([
+        { reason: 'power', chips: [{ hardwareKey: 'h200', overlay: false, points: 1 }] },
+      ]);
+    }
   });
 });

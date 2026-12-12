@@ -13,11 +13,14 @@ import {
   isRackPowerHardware,
   isSystemPowerHardware,
   rackComputeTrayCount,
+  type RackPowerHardware,
+  type SystemPowerHardware,
   type SystemPowerOperatingState,
   type SystemUnitPower,
 } from '@/lib/power/system-power-model';
 
 const CHASSIS_GPU_COUNT = 8;
+const CHASSIS_CPU_SOCKETS = 2;
 const TRAY_GPU_COUNT = 4;
 const TRAY_GRACE_SOCKETS = 2;
 
@@ -37,6 +40,7 @@ export type SystemPowerUnit = 'chassis' | 'nvl72-tray';
 
 interface SupportedSystemPower {
   status: 'supported';
+  unit: SystemPowerUnit;
   hardware: string;
   modelRevision: string;
   operatingState: SystemPowerOperatingState;
@@ -52,19 +56,22 @@ interface SupportedSystemPower {
   /** `deploymentFacilityWatts` split by category; the parts sum to it. */
   deploymentBreakdownWatts: SystemPowerBreakdown;
   pue: number;
-  telemetryBasis: 'validated-v2' | 'validated-unversioned-single-node';
+  telemetryBasis: 'validated-v2' | 'validated-unversioned-single-node' | 'video-history';
   topologyBasis: 'single-node' | 'worker-hosts' | 'uniform-hosts';
   chassisBasis: 'full' | 'extrapolated';
+  /**
+   * `measured` when validated same-window socket telemetry replaces the
+   * modeled CPUs: whole Grace sockets on NVL72 trays, RAPL packages (no DRAM)
+   * on x86 chassis.
+   */
+  cpuBasis: 'measured' | 'modeled';
+  /** Mean power of one measured CPU socket, the model's input; null when modeled. */
+  measuredCpuSocketWatts: number | null;
 }
 
 export type SystemPowerEstimate =
   | { status: 'unsupported'; reason: SystemPowerUnsupportedReason; modelRevision: string }
-  | (SupportedSystemPower & { unit: 'chassis' })
-  | (SupportedSystemPower & {
-      unit: 'nvl72-tray';
-      cpuBasis: 'measured' | 'modeled';
-      measuredGraceSocketWatts: number | null;
-    });
+  | SupportedSystemPower;
 
 interface MeasuredChassis {
   measuredGpus: number;
@@ -77,6 +84,14 @@ interface MeasuredWorker {
   watts: number;
 }
 
+/** The measured workers on one host, which is one chassis or one NVL72 tray. */
+interface HostWorkers {
+  gpus: number;
+  watts: number;
+  /** Set while the host has one worker, so its recorded mean is used as is. */
+  soleWorkerWattsPerGpu: number | null;
+}
+
 const sumGpus = (items: MeasuredWorker[]) => items.reduce((sum, c) => sum + c.gpus, 0);
 const sumWatts = (items: MeasuredWorker[]) => items.reduce((sum, c) => sum + c.watts, 0);
 
@@ -87,7 +102,7 @@ function matchingWatts(a: number, b: number, gpus: number): boolean {
   return Math.abs(a - b) <= (gpus + 1) * 0.0005 + 1e-6;
 }
 
-function unavailable(reason: SystemPowerUnsupportedReason): SystemPowerEstimate {
+export function unavailable(reason: SystemPowerUnsupportedReason): SystemPowerEstimate {
   return { status: 'unsupported', reason, modelRevision: SYSTEM_POWER_MODEL_REVISION };
 }
 
@@ -110,14 +125,23 @@ function operatingState(row: BenchmarkRow, systems: number): SystemPowerOperatin
   return { workload, scaleOut: row.disagg || systems > 1 || mooncake };
 }
 
+export type PowerSystem =
+  | { unit: 'nvl72-tray'; hardware: RackPowerHardware }
+  | { unit: 'chassis'; hardware: SystemPowerHardware };
+
+/** The unit a lowercase hardware key is modeled as, or null when the model does not cover it. */
+export function powerSystem(hardware: string): PowerSystem | null {
+  if (isRackPowerHardware(hardware)) return { unit: 'nvl72-tray', hardware };
+  return isSystemPowerHardware(hardware) ? { unit: 'chassis', hardware } : null;
+}
+
+export const powerUnitGpuCount = (system: PowerSystem): number =>
+  system.unit === 'nvl72-tray' ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
+
 export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
   if (typeof row.hardware !== 'string') return unavailable('hardware');
   const hardware = row.hardware.toLowerCase();
-  const system = isRackPowerHardware(hardware)
-    ? ({ unit: 'nvl72-tray', hardware } as const)
-    : isSystemPowerHardware(hardware)
-      ? ({ unit: 'chassis', hardware } as const)
-      : null;
+  const system = powerSystem(hardware);
   if (!system) return unavailable('hardware');
   const rack = system.unit === 'nvl72-tray';
   const unitGpuCount = rack ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
@@ -148,19 +172,20 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     return unavailable('gpu-count');
   }
 
+  // Each unit's model takes one kind of socket reading: the whole Grace socket
+  // on a tray, the RAPL package (which has no DRAM domain) on an x86 chassis.
   const cpuAudit = row.power_audit?.cpu;
-  const graceSocketWatts = m.avg_cpu_socket_power_w;
+  const socketWatts = m.avg_cpu_socket_power_w;
   let measuredSockets =
-    rack &&
     m.cpu_power_valid === 1 &&
-    cpuAudit?.sensor_kind === 'grace_socket' &&
+    cpuAudit?.sensor_kind === (rack ? 'grace_socket' : 'rapl_package') &&
     count(cpuAudit.expected_sockets) &&
     cpuAudit.observed_sockets === cpuAudit.expected_sockets &&
     positive(m.avg_total_cpu_power_w) &&
-    positive(graceSocketWatts) &&
+    positive(socketWatts) &&
     matchingWatts(
       m.avg_total_cpu_power_w,
-      graceSocketWatts * cpuAudit.observed_sockets,
+      socketWatts * cpuAudit.observed_sockets,
       cpuAudit.observed_sockets,
     );
 
@@ -218,7 +243,9 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     if (!Array.isArray(row.workers) || row.workers.length === 0) {
       return unavailable('topology');
     }
-    const hosts = new Set<string>();
+    // Workers that share one host are one chassis or tray: 2-GPU prefill
+    // workers are placed two to an NVL72 tray, for example.
+    const hosts = new Map<string, HostWorkers>();
     const measured: MeasuredWorker[] = [];
     for (const worker of row.workers) {
       if (worker.role === 'frontend' && worker.num_gpus === 0) continue;
@@ -227,8 +254,7 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
         !Array.isArray(worker.hosts) ||
         worker.hosts.length !== 1 ||
         typeof worker.hosts[0] !== 'string' ||
-        worker.hosts[0].trim() === '' ||
-        hosts.has(worker.hosts[0])
+        worker.hosts[0].trim() === ''
       ) {
         return unavailable('topology');
       }
@@ -240,12 +266,27 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
       ) {
         return unavailable('role-power');
       }
-      hosts.add(worker.hosts[0]);
+      const watts = worker.avg_power_w * worker.num_gpus;
       const role = row.disagg ? worker.role : 'aggregate';
-      measured.push({ role, gpus: worker.num_gpus, watts: worker.avg_power_w * worker.num_gpus });
+      measured.push({ role, gpus: worker.num_gpus, watts });
+      const host = hosts.get(worker.hosts[0]);
+      if (host) {
+        host.gpus += worker.num_gpus;
+        host.watts += watts;
+        host.soleWorkerWattsPerGpu = null;
+      } else {
+        hosts.set(worker.hosts[0], {
+          gpus: worker.num_gpus,
+          watts,
+          soleWorkerWattsPerGpu: worker.avg_power_w,
+        });
+      }
+    }
+    for (const host of hosts.values()) {
+      if (host.gpus > unitGpuCount) return unavailable('topology');
       chassis.push({
-        measuredGpus: worker.num_gpus,
-        modelInputWatts: worker.avg_power_w * unitGpuCount,
+        measuredGpus: host.gpus,
+        modelInputWatts: (host.soleWorkerWattsPerGpu ?? host.watts / host.gpus) * unitGpuCount,
       });
     }
     if (sumGpus(measured) !== gpuCount) return unavailable('gpu-count');
@@ -269,15 +310,46 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     }
     topologyBasis = 'worker-hosts';
   }
-  measuredSockets &&= cpuAudit?.observed_sockets === chassis.length * TRAY_GRACE_SOCKETS;
-  const socketInput = measuredSockets ? graceSocketWatts! : null;
+  const extrapolated = chassis.some((c) => c.measuredGpus !== unitGpuCount);
+  // A host's RAPL packages also serve GPUs, and possibly jobs, a partial
+  // allocation did not measure, so only a whole x86 chassis takes them.
+  measuredSockets &&=
+    cpuAudit?.observed_sockets ===
+      chassis.length * (rack ? TRAY_GRACE_SOCKETS : CHASSIS_CPU_SOCKETS) &&
+    (rack || !extrapolated);
+  const socketInput = measuredSockets ? socketWatts! : null;
+  const state = operatingState(
+    row,
+    rack ? Math.ceil(chassis.length / rackComputeTrayCount(system.hardware)) : chassis.length,
+  );
+  if (!state) return unavailable('workload');
+  return estimateUnits(system, chassis, state, socketInput, {
+    gpuCount,
+    measuredGpuWattsPerGpu: m.avg_power_w,
+    telemetryBasis: unversionedSingleNode ? 'validated-unversioned-single-node' : 'validated-v2',
+    topologyBasis,
+  });
+}
 
+/**
+ * IT and facility power for `chassis` measured units of one system in `state`; the unit-level
+ * path the token rows and VideoGenX deployments share.
+ */
+export function estimateUnits(
+  system: PowerSystem,
+  chassis: MeasuredChassis[],
+  state: SystemPowerOperatingState,
+  socketInput: number | null,
+  facts: Pick<
+    SupportedSystemPower,
+    'gpuCount' | 'measuredGpuWattsPerGpu' | 'telemetryBasis' | 'topologyBasis'
+  >,
+): SystemPowerEstimate {
+  const unitGpuCount = powerUnitGpuCount(system);
+  const extrapolated = chassis.some((c) => c.measuredGpus !== unitGpuCount);
   let models: (SystemUnitPower | null)[];
-  let state: SystemPowerOperatingState | null;
   if (system.unit === 'nvl72-tray') {
     const traysPerRack = rackComputeTrayCount(system.hardware);
-    state = operatingState(row, Math.ceil(chassis.length / traysPerRack));
-    if (!state) return unavailable('workload');
     const trayInputs = chassis.reduce((sum, c) => sum + c.modelInputWatts, 0);
     const rackModel = estimateRackPower(
       system.hardware,
@@ -293,17 +365,13 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     };
     models = chassis.map(() => tray);
   } else {
-    state = operatingState(row, chassis.length);
-    if (!state) return unavailable('workload');
-    const operating = state;
     models = chassis.map((c) =>
-      estimateChassisPower(system.hardware, c.modelInputWatts, operating),
+      estimateChassisPower(system.hardware, c.modelInputWatts, socketInput, state),
     );
   }
   if (models.some((model) => model === null)) return unavailable('model-domain');
   const results = chassis.map((c, i) => ({ ...c, model: models[i]! }));
   const modeledGpuCount = chassis.length * unitGpuCount;
-  const extrapolated = chassis.some((c) => c.measuredGpus !== unitGpuCount);
   const itWatts = results.reduce((sum, r) => sum + r.model.itWatts, 0);
   const facilityWatts = results.reduce((sum, r) => sum + r.model.facilityWatts, 0);
   const share = (watts: (r: (typeof results)[number]) => number) =>
@@ -314,15 +382,16 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
       ? share((r) => r.model.breakdown[key])
       : results.reduce((sum, r) => sum + r.model.breakdown[key], 0);
   }
-  const estimate: SupportedSystemPower = {
+  return {
     status: 'supported',
-    hardware,
+    unit: system.unit,
+    hardware: system.hardware,
     modelRevision: SYSTEM_POWER_MODEL_REVISION,
     operatingState: state,
-    gpuCount,
+    gpuCount: facts.gpuCount,
     chassisCount: chassis.length,
     modeledGpuCount,
-    measuredGpuWattsPerGpu: m.avg_power_w,
+    measuredGpuWattsPerGpu: facts.measuredGpuWattsPerGpu,
     itWatts,
     itWattsPerGpu: itWatts / modeledGpuCount,
     facilityWatts,
@@ -330,16 +399,10 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     deploymentFacilityWatts: extrapolated ? share((r) => r.model.facilityWatts) : facilityWatts,
     deploymentBreakdownWatts,
     pue: results[0].model.pue,
-    telemetryBasis: unversionedSingleNode ? 'validated-unversioned-single-node' : 'validated-v2',
-    topologyBasis,
+    telemetryBasis: facts.telemetryBasis,
+    topologyBasis: facts.topologyBasis,
     chassisBasis: extrapolated ? 'extrapolated' : 'full',
+    cpuBasis: socketInput === null ? 'modeled' : 'measured',
+    measuredCpuSocketWatts: socketInput,
   };
-  return system.unit === 'nvl72-tray'
-    ? {
-        ...estimate,
-        unit: 'nvl72-tray',
-        cpuBasis: socketInput === null ? 'modeled' : 'measured',
-        measuredGraceSocketWatts: socketInput,
-      }
-    : { ...estimate, unit: 'chassis' };
 }

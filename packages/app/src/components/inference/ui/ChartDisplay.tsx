@@ -1,5 +1,7 @@
 'use client';
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
+import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
@@ -143,6 +145,9 @@ import { PowerXTutorialCta } from '@/components/powerx/powerx-tutorial-cta';
 
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { OffloadHaloLegendKey } from '@/components/inference/ui/OffloadHaloLegendKey';
+import { UnplottedPowerNote } from '@/components/inference/ui/UnplottedPowerNote';
+import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
+import { unplottedModeledPower } from '@/components/inference/utils/power-chip-coverage';
 import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters';
 import { ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
@@ -154,6 +159,7 @@ import { OptionInfo } from '@/components/ui/option-info';
 import ChartControls from './ChartControls';
 import { CostTierSelector } from './CostTierSelector';
 import { TcoBasisCaption } from './TcoBasisCaption';
+import { MemoryBasisCaption } from './MemoryBasisCaption';
 import { InferenceTcoBadges } from './InferenceTcoBadges';
 import { XAxisModeSelector } from './XAxisModeSelector';
 import CustomPowers from './CustomPowers';
@@ -164,6 +170,17 @@ import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
 
 const chartViewSkeleton = () => <Skeleton className="h-[600px] w-full" />;
+
+/** The table's rows: all-in metrics keep the points the chart cannot draw. */
+const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
+  source.tableData ?? [...source.data, ...(source.clippedData ?? []).map((entry) => entry.point)];
+const ReproduceLinkHost = dynamic(
+  () =>
+    import('@/components/inference/reproduce/ReproduceLinkHost').then(
+      (module) => module.ReproduceLinkHost,
+    ),
+  { ssr: false },
+);
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
   loading: chartViewSkeleton,
 });
@@ -178,6 +195,18 @@ const PowerXHeadroomTable = dynamic(() =>
   import('@/components/inference/powerx/PowerXHeadroomTable').then(
     (module) => module.PowerXHeadroomTable,
   ),
+);
+const PowerXVideoHeadroom = dynamic(() =>
+  import('@/components/inference/powerx/PowerXVideoHeadroom').then(
+    (module) => module.PowerXVideoHeadroom,
+  ),
+);
+const PowerXVideoDeployment = dynamic(
+  () =>
+    import('@/components/inference/powerx/PowerXVideoDeployment').then(
+      (module) => module.PowerXVideoDeployment,
+    ),
+  { loading: chartViewSkeleton },
 );
 const ComparisonChangelog = dynamic(() => import('./ComparisonChangelog'));
 const PowerXRoleSplitBars = dynamic(
@@ -209,7 +238,7 @@ const STRINGS = {
     e2eNormIntvtyDisclaimer:
       'E2E Normalized Interactivity requires persisted per-request traces, so unofficial-run overlays are unavailable for this experimental view.',
     engineSplitDisclaimer:
-      'Kimi K3.1 Pro’s vLLM/TokenSpeed results (Inferact DSpark) and SGLang results (RadixArk DFlash) use different speculative drafters, so the two graphs are not comparable with each other.',
+      'Kimi K3.1 Pro’s Inferact DSpark results (vLLM and TokenSpeed) and RadixArk DFlash results (SGLang and TokenSpeed) use different speculative drafters, so the two graphs are not comparable with each other.',
     completedSequenceLengths: (count: string) =>
       `Completed requests across all resident points (n=${count})`,
     viewMode: 'View mode',
@@ -221,8 +250,8 @@ const STRINGS = {
         'GPU Level Provisioned (TDP) · Joules per output token = rated TDP per GPU from the hardware registry × allocated GPUs ÷ whole-deployment output tok/s, and joules per total token divides by input + output tok/s instead; disaggregated configurations count prefill and decode GPUs together. Hardware without a published TDP is omitted.',
       'utility-provisioned':
         'All in Provisioned · Joules per output token = all-in provisioned utility W per GPU from the hardware registry (SemiAnalysis Datacenter Industry Model) × allocated GPUs ÷ whole-deployment output tok/s, and joules per total token divides by input + output tok/s instead; disaggregated configurations count prefill and decode GPUs together, unlike the ungated All-in Provisioned J per Output Token, which divides per decode GPU.',
-      'it-modeled': `All in Measured IT (no PUE) · Measured GPU power carried through the InferenceX power model to the IT boundary: modeled IT power (chassis CPU, DRAM, NICs, fans, and PSU losses, plus the chassis share of scale-out switches; on NVL72, measured or modeled Grace sockets and the tray's share of NVSwitch trays, power shelves and scale-out switches) divided by the measured GPUs, with no PUE applied; joules per output token and per total token scale measured joules by the same ratio. Facility = IT × PUE. Same coverage and admission rules as All in Measured.`,
-      'utility-modeled': `All in Measured · Measured GPU power carried through the InferenceX power model to the utility meter: modeled IT power (chassis CPU, DRAM, NICs, fans, and PSU losses, plus the chassis share of scale-out switches) × assumed PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled, applied once), divided by the measured GPUs; joules per output token and per total token scale measured joules by the same ratio. On GB200/GB300 NVL72, measured Grace-socket power replaces the modeled CPU and memory when the run has validated socket telemetry (otherwise both are modeled); each tray adds NICs, drives, fans, and conversion loss and an equal share of its rack's NVSwitch trays, power shelves, and scale-out switches, × assumed PUE ${LIQUID_COOLED_RACK_PUE} (liquid-cooled). Host power follows each run's workload state (fixed sequence length, agentic, or agentic with KV cache offload) and whether scale-out is on (more than one chassis or NVL72 rack, disaggregated, or Mooncake KV store runs). Power model revision ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}. Requires validated GPU telemetry on supported eight-GPU HGX/OAM or NVL72 hardware; points without values are omitted from the chart, while the table keeps them with their measured GPU power and reason.`,
+      'it-modeled': `All in Measured IT (no PUE) · Measured GPU power carried through the InferenceX power model to the IT boundary: modeled IT power (chassis CPU, DRAM, NICs, fans, and PSU losses, plus the chassis share of scale-out switches; on a whole x86 chassis with validated RAPL telemetry, measured CPU package power replaces the modeled CPU; on NVL72, measured or modeled Grace sockets and the tray's share of NVSwitch trays, power shelves and scale-out switches) divided by the measured GPUs, with no PUE applied; joules per output token and per total token scale measured joules by the same ratio. Facility = IT × PUE. Same coverage and admission rules as All in Measured.`,
+      'utility-modeled': `All in Measured · Measured GPU power carried through the InferenceX power model to the utility meter: modeled IT power (chassis CPU, DRAM, NICs, fans, and PSU losses, plus the chassis share of scale-out switches) × assumed PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled, applied once), divided by the measured GPUs; joules per output token and per total token scale measured joules by the same ratio. On a whole x86 chassis whose run has validated RAPL telemetry, measured CPU package power replaces the modeled host CPU (DRAM stays modeled). On GB200/GB300 NVL72, measured Grace-socket power replaces the modeled CPU and memory when the run has validated socket telemetry (otherwise both are modeled); each tray adds NICs, drives, fans, and conversion loss and an equal share of its rack's NVSwitch trays, power shelves, and scale-out switches, × assumed PUE ${LIQUID_COOLED_RACK_PUE} (liquid-cooled). Host power follows each run's workload state (fixed sequence length, agentic, or agentic with KV cache offload) and whether scale-out is on (more than one chassis or NVL72 rack, disaggregated, or Mooncake KV store runs). Power model revision ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}. Requires validated GPU telemetry on supported eight-GPU HGX/OAM or NVL72 hardware; points without values are omitted from the chart, while the table keeps them with their measured GPU power and reason.`,
     },
     vsTtft: (word: string) => `vs. ${word} Time To First Token`,
     vsE2eLatency: (pctl?: string) =>
@@ -245,7 +274,7 @@ const STRINGS = {
     e2eNormIntvtyDisclaimer:
       '端到端归一化交互性需要持久化的逐请求 trace 数据，因此该实验性视图不支持非官方运行覆盖。',
     engineSplitDisclaimer:
-      'Kimi K3.1 Pro 的 vLLM 和 TokenSpeed 结果（Inferact DSpark）与 SGLang 结果（RadixArk DFlash）使用不同的推测解码 drafter，acceptance length 不同，因此两个图表之间不可直接比较。',
+      'Kimi K3.1 Pro 的 Inferact DSpark 结果（vLLM 和 TokenSpeed）与 RadixArk DFlash 结果（SGLang 和 TokenSpeed）使用不同的投机解码 drafter，acceptance length 不同，因此两个图表之间不可直接比较。',
     completedSequenceLengths: (count: string) => `当前所有数据点的已完成请求（n=${count}）`,
     viewMode: '视图模式',
     noChartData: '当前模型、场景与筛选条件下没有匹配的基准测试数据。请调整上方筛选条件查看结果。',
@@ -254,8 +283,8 @@ const STRINGS = {
         'GPU 额定功耗（TDP）· 每输出 token 能耗 = 硬件注册表中每 GPU 的额定 TDP × 分配的 GPU 数 ÷ 整个部署的输出 tok/s，每总 token 能耗则改为除以输入 + 输出 tok/s；分离式配置将 prefill 与 decode GPU 一并计入。未公布 TDP 的硬件不绘制。',
       'utility-provisioned':
         '整体预配功耗 · 每输出 token 能耗 = 硬件注册表中每 GPU 的整体预配市电功率（来源：SemiAnalysis Datacenter Industry Model）× 分配的 GPU 数 ÷ 整个部署的输出 tok/s，每总 token 能耗则改为除以输入 + 输出 tok/s；分离式配置将 prefill 与 decode GPU 一并计入，这与未加门控的“每输出 token 全电源配置能耗”按 decode GPU 计算不同。',
-      'it-modeled': `整体实测 IT 功耗（不含 PUE）· 将 GPU 实测功耗经 InferenceX 功耗模型推算至 IT 边界：IT 功耗估算（机箱内 CPU、DRAM、NIC、风扇与 PSU 损耗，加上该机箱分摊的 scale-out 交换机功耗；NVL72 上为实测或建模的 Grace socket 以及该 tray 分摊的 NVSwitch tray、电源架和 scale-out 交换机）除以实测 GPU 数，不乘 PUE；每输出 token 与每总 token 能耗均按同一比例放大实测能耗。数据中心功耗 = IT × PUE。覆盖范围与准入规则与整体实测功耗相同。`,
-      'utility-modeled': `整体实测功耗 · 将 GPU 实测功耗经 InferenceX 功耗模型推算至市电侧：IT 功耗估算（机箱内 CPU、DRAM、NIC、风扇与 PSU 损耗，加上该机箱分摊的 scale-out 交换机功耗）× 假定 PUE ${AIR_COOLED_SYSTEM_PUE}（风冷，仅应用一次），再除以实测 GPU 数；每输出 token 与每总 token 能耗均按同一比例放大实测能耗。GB200/GB300 NVL72 的运行带有已验证的 Grace socket 遥测时，以实测功耗代替 CPU 和内存的估算值（否则二者均按模型估算）；每个 tray 另计网卡、硬盘、风扇和转换损耗，并平均分摊所在机架的 NVSwitch tray、电源架和 scale-out 交换机功耗，再 × 假定 PUE ${LIQUID_COOLED_RACK_PUE}（液冷）。主机功耗按每次运行的工作负载状态（固定序列长度、智能体，或带 KV cache offload 的智能体）以及是否开启 scale-out（跨多个机箱或 NVL72 机架、分离式部署或使用 Mooncake KV 存储的运行）建模。功耗模型版本 ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}。需要已验证的 GPU 遥测数据及受支持的八卡 HGX/OAM 或 NVL72 硬件；缺少数值的数据点不绘制，但表格仍保留这些数据点，并显示实测 GPU 功耗和不可用原因。`,
+      'it-modeled': `整体实测 IT 功耗（不含 PUE）· 将 GPU 实测功耗经 InferenceX 功耗模型推算至 IT 边界：IT 功耗估算（机箱内 CPU、DRAM、NIC、风扇与 PSU 损耗，加上该机箱分摊的 scale-out 交换机功耗；完整分配且带有已验证 RAPL 遥测的 x86 机箱以实测 CPU 封装功耗代替 CPU 估算值；NVL72 上为实测或建模的 Grace socket 以及该 tray 分摊的 NVSwitch tray、电源架和 scale-out 交换机）除以实测 GPU 数，不乘 PUE；每输出 token 与每总 token 能耗均按同一比例放大实测能耗。数据中心功耗 = IT × PUE。覆盖范围与准入规则与整体实测功耗相同。`,
+      'utility-modeled': `整体实测功耗 · 将 GPU 实测功耗经 InferenceX 功耗模型推算至市电侧：IT 功耗估算（机箱内 CPU、DRAM、NIC、风扇与 PSU 损耗，加上该机箱分摊的 scale-out 交换机功耗）× 假定 PUE ${AIR_COOLED_SYSTEM_PUE}（风冷，仅应用一次），再除以实测 GPU 数；每输出 token 与每总 token 能耗均按同一比例放大实测能耗。完整分配的 x86 机箱带有已验证的 RAPL 遥测时，以实测 CPU 封装功耗代替主机 CPU 估算值（DRAM 仍为估算值）。GB200/GB300 NVL72 的运行带有已验证的 Grace socket 遥测时，以实测功耗代替 CPU 和内存的估算值（否则二者均按模型估算）；每个 tray 另计网卡、硬盘、风扇和转换损耗，并平均分摊所在机架的 NVSwitch tray、电源架和 scale-out 交换机功耗，再 × 假定 PUE ${LIQUID_COOLED_RACK_PUE}（液冷）。主机功耗按每次运行的工作负载状态（固定序列长度、智能体，或带 KV cache offload 的智能体）以及是否开启 scale-out（跨多个机箱或 NVL72 机架、分离式部署或使用 Mooncake KV 存储的运行）建模。功耗模型版本 ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}。需要已验证的 GPU 遥测数据及受支持的八卡 HGX/OAM 或 NVL72 硬件；缺少数值的数据点不绘制，但表格仍保留这些数据点，并显示实测 GPU 功耗和不可用原因。`,
     },
     vsTtft: (word: string) => `vs. ${word === 'Median' ? '中位' : word} 首 token 延迟（TTFT）`,
     vsE2eLatency: (pctl?: string) => (pctl ? `vs. ${pctl} 端到端延迟` : 'vs. 端到端延迟'),
@@ -381,7 +410,9 @@ export default function ChartDisplay({
     storedPowerRole,
     powerRoleSplit,
     tokenBasis,
+    memoryBasis,
     highContrast,
+    video,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
   const highContrastKeys = useMemo(
@@ -591,8 +622,18 @@ export default function ChartDisplay({
     activeOverlayHwTypes,
     localOfficialOverride,
   } = useUnofficialRun();
-  const { tcoBasis, chipBasis, selectedDrafter } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, selectedDrafter, scenarioResolved } = useGlobalFilterSelection();
   const { setChipBasis } = useGlobalFilterActions();
+  // Active tokens exist on AgentX only, so a fixed-sequence view falls back to all tokens.
+  useEffect(() => {
+    if (
+      scenarioResolved &&
+      selectedScenario !== Scenario.AgenticTraces &&
+      storedYAxisMetric === 'y_measuredJPerActiveToken'
+    ) {
+      setSelectedYAxisMetric('y_measuredJPerTotalToken');
+    }
+  }, [scenarioResolved, selectedScenario, storedYAxisMetric, setSelectedYAxisMetric]);
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
     [chipBasis, setChipBasis],
@@ -651,9 +692,11 @@ export default function ChartDisplay({
       const drafterData = rawData.data.filter((point) =>
         rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework),
       );
+      const memoryPricedData =
+        memoryBasis === 'by-use' ? applyByUseMemoryCost(drafterData, tcoBasis) : drafterData;
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
-        ? applyTokenRevenuePricing(drafterData, tokenRevenuePricing)
-        : drafterData;
+        ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
+        : memoryPricedData;
       const capableData = pricedData.filter((point) => supportsPointTokenMetric(point, tokenType));
       const processed = processOverlayChartDataWithClipping(
         capableData,
@@ -733,6 +776,7 @@ export default function ChartDisplay({
     tokenRevenuePricing,
     tcoBasis,
     tokenBasis,
+    memoryBasis,
     chipBasis,
     compareGpuPair,
   ]);
@@ -908,6 +952,21 @@ export default function ChartDisplay({
     }),
     [selectedPrecisions, quickFilters, activeDates, visibleComparisonRows],
   );
+  const visibleTableRows = useCallback(
+    (
+      graph: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>,
+      overlay: OverlayData | null | undefined,
+      dateComparison: boolean,
+    ) =>
+      (dateComparison ? visibleDateComparisonRows : visibleComparisonRows)(
+        tableRows(graph),
+        overlay && { ...overlay, data: tableRows(overlay) },
+      ),
+    [visibleComparisonRows, visibleDateComparisonRows],
+  );
+  // The rows the table, CSV and power note list under the PowerX GPU role.
+  const roleRows = <T extends InferenceData>(rows: T[]) =>
+    powerXSurface ? powerRoleTableRows(rows, powerRole, selectedYAxisMetric) : rows;
 
   const isFirstLoad = loading && graphs.length === 0;
   const isRefetching = refreshing && graphs.length > 0;
@@ -1106,29 +1165,12 @@ export default function ChartDisplay({
         onExportCsv={async () => {
           const { inferenceChartToCsv } = await import('@/lib/export/csv-export-helpers');
           const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
-          const tableMode = getViewMode(graphIndex) === 'table';
-          const exportData = tableMode
-            ? (graph.tableData ?? [
-                ...graph.data,
-                ...(graph.clippedData ?? []).map((entry) => entry.point),
-              ])
-            : graph.data;
-          const exportOverlay =
-            tableMode && overlay
-              ? {
-                  ...overlay,
-                  data: overlay.tableData ?? [
-                    ...overlay.data,
-                    ...(overlay.clippedData ?? []).map((entry) => entry.point),
-                  ],
-                }
-              : overlay;
           const { officialRows: visibleData, overlayRows: visibleOverlayRowsForExport } =
-            isGpuComparison
-              ? visibleDateComparisonRows(exportData, exportOverlay)
-              : visibleComparisonRows(exportData, exportOverlay);
-          const roleRows = <T extends InferenceData>(rows: T[]) =>
-            powerXSurface ? powerRoleTableRows(rows, powerRole, selectedYAxisMetric) : rows;
+            getViewMode(graphIndex) === 'table'
+              ? visibleTableRows(graph, overlay, Boolean(isGpuComparison))
+              : isGpuComparison
+                ? visibleDateComparisonRows(graph.data, overlay)
+                : visibleComparisonRows(graph.data, overlay);
           const { headers, rows } = inferenceChartToCsv(
             roleRows(visibleData),
             graph.model,
@@ -1195,9 +1237,10 @@ export default function ChartDisplay({
       ),
     [powerXVisibleRows, renderableGraphs],
   );
+  const powerXCompareAxis = video?.x ?? 'tokens';
   useEffect(() => {
-    setPowerXCompareRange?.(powerXCoveredInteractivity);
-  }, [setPowerXCompareRange, powerXCoveredInteractivity]);
+    setPowerXCompareRange?.(powerXCoveredInteractivity, powerXCompareAxis);
+  }, [setPowerXCompareRange, powerXCoveredInteractivity, powerXCompareAxis]);
   // The PUEs Breakdown's Facility switch names: one per visible system with a modeled stack.
   const powerXBreakdownPues = useMemo(
     () =>
@@ -1268,28 +1311,60 @@ export default function ChartDisplay({
                 point.framework !== undefined &&
                 getFrameworkLabel(point.framework).includes(ATOM_FOOTNOTE_MARKER),
             );
+            // Only a drawn scatter can leave points out; the Breakdown panels carry their own note.
+            const unplottedRows =
+              getViewMode(graphIndex) === 'chart' && !powerXBreakdownOnly
+                ? visibleTableRows(graph, footerOverlay, Boolean(isGpuComparison))
+                : null;
+            const unplottedPower =
+              unplottedRows &&
+              unplottedModeledPower(
+                roleRows(unplottedRows.officialRows),
+                roleRows(unplottedRows.overlayRows),
+                selectedYAxisMetric,
+                // GPU and date comparisons draw no compare lines (`GPUGraph` gets base points only).
+                isGpuComparison ? 'none' : powerCompare,
+                (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
+              );
             const footerNotices =
-              residentSequenceLengths && !minimalChrome && !powerXSurface ? (
-                <p
-                  className="text-3xs leading-tight text-muted-foreground/70"
-                  data-testid="resident-sequence-lengths"
-                >
-                  {t.completedSequenceLengths(
-                    residentSequenceLengths.isl.n.toLocaleString(
-                      locale === 'zh' ? 'zh-CN' : 'en-US',
-                    ),
-                  )}{' '}
-                  · ISL p50 {formatTokenLength(residentSequenceLengths.isl.p50)} · p75{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p75)} · p90{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p90)} · p95{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p95)} · p99{' '}
-                  {formatTokenLength(residentSequenceLengths.isl.p99)} | OSL p50{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p50)} · p75{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p75)} · p90{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p90)} · p95{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p95)} · p99{' '}
-                  {formatTokenLength(residentSequenceLengths.osl.p99)}
-                </p>
+              (residentSequenceLengths && !minimalChrome && !powerXSurface) || unplottedPower ? (
+                <>
+                  {unplottedPower && (
+                    <UnplottedPowerNote
+                      summary={unplottedPower}
+                      labelStyle={powerXSurface ? 'count' : 'basis'}
+                      // The table shows the status column only for an all-in metric, and an
+                      // embed hides the Chart/Table toggle that leads back.
+                      onShowTable={
+                        unplottedPower.missing === 'points' && !minimalChrome
+                          ? () => handleViewModeChange(graphIndex, 'table')
+                          : undefined
+                      }
+                    />
+                  )}
+                  {residentSequenceLengths && !minimalChrome && !powerXSurface && (
+                    <p
+                      className="text-3xs leading-tight text-muted-foreground/70"
+                      data-testid="resident-sequence-lengths"
+                    >
+                      {t.completedSequenceLengths(
+                        residentSequenceLengths.isl.n.toLocaleString(
+                          locale === 'zh' ? 'zh-CN' : 'en-US',
+                        ),
+                      )}{' '}
+                      · ISL p50 {formatTokenLength(residentSequenceLengths.isl.p50)} · p75{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p75)} · p90{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p90)} · p95{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p95)} · p99{' '}
+                      {formatTokenLength(residentSequenceLengths.isl.p99)} | OSL p50{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p50)} · p75{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p75)} · p90{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p90)} · p95{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p95)} · p99{' '}
+                      {formatTokenLength(residentSequenceLengths.osl.p99)}
+                    </p>
+                  )}
+                </>
               ) : undefined;
             const costAssumptions = minimalChrome
               ? null
@@ -1352,7 +1427,7 @@ export default function ChartDisplay({
                               logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                             >
                               {getModelLabel(graph.model as Model)}
-                              {isRegisteredModel(graph.model) ? (
+                              {isRegisteredModel(graph.model) || isVideoModelId(graph.model) ? (
                                 ' '
                               ) : (
                                 <span data-testid="unregistered-model-label">
@@ -1379,7 +1454,8 @@ export default function ChartDisplay({
                                   if (isPowerTimeline || powerXBreakdownOnly) return null;
                                   if (!isAgenticScenario) {
                                     const heading = String(graph.chartDefinition.heading);
-                                    return locale === 'zh' ? zhHeading(heading) : heading;
+                                    if (locale !== 'zh') return heading;
+                                    return graph.chartDefinition.headingZh ?? zhHeading(heading);
                                   }
                                   const xField = graph.chartDefinition.x_scale_field;
                                   if (xField?.endsWith('_ttft')) {
@@ -1479,12 +1555,15 @@ export default function ChartDisplay({
                               embedded || minimalChrome ? undefined : <CostTierSelector footer />
                             }
                             tcoBasis={
-                              <TcoBasisCaption
-                                hardwareKeys={captionHwKeys}
-                                source="inference"
-                                interactive={!embedded && !minimalChrome}
-                                footer
-                              />
+                              <>
+                                <TcoBasisCaption
+                                  hardwareKeys={captionHwKeys}
+                                  source="inference"
+                                  interactive={!embedded && !minimalChrome}
+                                  footer
+                                />
+                                <MemoryBasisCaption interactive={!embedded && !minimalChrome} />
+                              </>
                             }
                             chipBasis={
                               !minimalChrome && CHIP_BASIS_METRICS.has(selectedYAxisMetric) ? (
@@ -1621,39 +1700,31 @@ export default function ChartDisplay({
                       );
 
                       if (getViewMode(graphIndex) === 'table') {
-                        const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
-                        const tableOfficialData = graph.tableData ?? [
-                          ...graph.data,
-                          ...(graph.clippedData ?? []).map((entry) => entry.point),
-                        ];
-                        const tableOverlay = overlay
-                          ? {
-                              ...overlay,
-                              data: overlay.tableData ?? [
-                                ...overlay.data,
-                                ...(overlay.clippedData ?? []).map((entry) => entry.point),
-                              ],
-                            }
-                          : overlay;
-                        const { officialRows, overlayRows } = isGpuComparison
-                          ? visibleDateComparisonRows(tableOfficialData, tableOverlay)
-                          : visibleComparisonRows(tableOfficialData, tableOverlay);
+                        const { officialRows, overlayRows } = visibleTableRows(
+                          graph,
+                          overlayDataByChartType[graph.chartDefinition.chartType],
+                          Boolean(isGpuComparison),
+                        );
                         return (
                           <>
                             {chartCaption}
                             <InferenceTable
-                              data={
-                                powerXSurface
-                                  ? powerRoleTableRows(
-                                      [...officialRows, ...overlayRows],
-                                      powerRole,
-                                      selectedYAxisMetric,
-                                    )
-                                  : [...officialRows, ...overlayRows]
-                              }
+                              data={roleRows([...officialRows, ...overlayRows])}
                               chartDefinition={graph.chartDefinition}
                               selectedYAxisMetric={selectedYAxisMetric}
                               role={powerRole}
+                            />
+                            {chartFooter}
+                          </>
+                        );
+                      }
+
+                      if (video && isPowerTimeline) {
+                        return (
+                          <>
+                            <div className="order-first md:min-h-12">{chartCaption}</div>
+                            <PowerXVideoDeployment
+                              points={graph.data.filter((point) => !point.powerVariant)}
                             />
                             {chartFooter}
                           </>
@@ -1759,6 +1830,13 @@ export default function ChartDisplay({
                         const { officialRows, overlayRows } = isGpuComparison
                           ? visibleDateComparisonRows(graph.data, footerOverlay)
                           : visibleComparisonRows(graph.data, footerOverlay);
+                        if (video)
+                          return (
+                            <>
+                              {scatter}
+                              <PowerXVideoHeadroom points={officialRows} />
+                            </>
+                          );
                         return (
                           <>
                             {scatter}
@@ -1799,6 +1877,8 @@ export default function ChartDisplay({
   useCenterOnEnter(chartRootRef, '[data-testid="chart-figure"]', {
     enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
     ready: !isFirstLoad && !isDerivedXAxisLoading && renderableGraphs.length > 0,
+    // Half the gap-4 between the controls card and the chart.
+    topPadding: 8,
   });
 
   return (
@@ -1820,7 +1900,9 @@ export default function ChartDisplay({
                     title={powerXSurface ? POWERX_VOCAB[locale].title : t.inferencePerformance}
                     level={headerLevel}
                     description={
-                      powerXSurface ? POWERX_VOCAB[locale].description : t.inferencePerformanceDesc
+                      powerXSurface
+                        ? POWERX_VOCAB[locale][video === null ? 'description' : 'videoDescription']
+                        : t.inferencePerformanceDesc
                     }
                     actions={
                       powerXSurface ? (
@@ -1842,12 +1924,20 @@ export default function ChartDisplay({
                     <PowerXViewTabs
                       selection={powerXSelection}
                       onSelectionChange={setPowerXSelection}
+                      video={video !== null}
                     />
                   )}
                   <ChartControls
                     scenarioInFooter={!powerXSurface}
                     showXAxisMode
-                    runContext={selectedGPUs.length === 0 ? <WorkflowInfoDisplay /> : undefined}
+                    // Run date and Compare history pick benchmark runs; the video scenario reads
+                    // VideoGenX History, so neither applies to it.
+                    runContext={
+                      video === null && selectedGPUs.length === 0 ? (
+                        <WorkflowInfoDisplay />
+                      ) : undefined
+                    }
+                    hideGpuComparison={video !== null}
                     powerXControls={
                       powerXLayout && powerXMounted
                         ? (slots) => (
@@ -1857,7 +1947,9 @@ export default function ChartDisplay({
                               role={storedPowerRole}
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
+                              agentic={selectedScenario === Scenario.AgenticTraces}
                               slots={slots}
+                              video={video !== null}
                               breakdown={{
                                 view: powerXBreakdownView,
                                 onViewChange: changePowerXBreakdownView,
@@ -1915,6 +2007,7 @@ export default function ChartDisplay({
         </section>
       )}
       {!minimalChrome && <ActiveQuickFilters />}
+      {!embedded && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
         data-stale={isRefetching || undefined}

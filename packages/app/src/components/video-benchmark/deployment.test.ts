@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import { deploymentKey, isQueueing, layoutLabel, leadCell, losslessTwin } from './deployment';
+import {
+  deploymentKey,
+  layoutLabel,
+  leadCell,
+  losslessTwin,
+  unrecordedParallelism,
+} from './deployment';
 import type { VideoPoint } from './metrics';
 import { resultsClipPoints } from './results-clips';
 import type { ResultsEvidence } from './results-evidence';
@@ -39,6 +45,12 @@ const base: VideoPoint = {
 const results = (optimizations: string[]) =>
   ({ engine: 'sol-engine', optimizations }) as unknown as ResultsEvidence;
 
+const layout = (participating: number, tp: number | null, ulysses: number | null) => ({
+  participating,
+  server: { tp, ulysses, attention: null },
+  replicas: null,
+});
+
 describe('deployment', () => {
   it('keys a deployment by boards and model split, not by concurrency', () => {
     const c4: VideoPoint = { ...base, concurrency: 4 };
@@ -52,13 +64,6 @@ describe('deployment', () => {
     ).toBe('na:4g:tp1:u4');
     expect(deploymentKey({ ...base, participating: null, server: null })).toBe('na:nag:tpna:una');
   });
-  it('treats concurrency above the replica count as queueing, with one replica when unknown', () => {
-    expect(isQueueing(base)).toBe(false);
-    expect(isQueueing({ ...base, concurrency: 2 })).toBe(true);
-    expect(isQueueing({ ...base, concurrency: 4, replicas: 4 })).toBe(false);
-    expect(isQueueing({ ...base, concurrency: 8, replicas: 4 })).toBe(true);
-    expect(isQueueing({ ...base, concurrency: null })).toBe(false);
-  });
   it('labels the layout in both locales and omits unknown parts', () => {
     expect(layoutLabel(base, 'en')).toBe('4 GPU · TP2 × Ulysses 2');
     expect(layoutLabel({ ...base, replicas: 2 }, 'zh')).toBe(
@@ -66,6 +71,22 @@ describe('deployment', () => {
     );
     expect(layoutLabel({ ...base, server: null }, 'en')).toBe('4 GPU');
     expect(layoutLabel({ ...base, participating: null, server: null }, 'en')).toBe('—');
+  });
+  it('prints a known CFG factor and marks what the named factors leave of the GPUs', () => {
+    // The published 8-GPU B200 Wan2.2 cell: the point carries TP 1 and Ulysses 4, its launch CFG 2.
+    const wan = { ...base, participating: 8, server: { tp: 1, ulysses: 4, attention: null } };
+    expect(layoutLabel(wan, 'en', 2)).toBe('8 GPU · TP1 × CFG 2 × Ulysses 4');
+    expect(layoutLabel(wan, 'en')).toBe('8 GPU · TP1 × Ulysses 4 × other 2');
+    expect(layoutLabel(wan, 'zh')).toBe('8 张 GPU · TP1 × Ulysses 4 × 其他 2');
+    expect(layoutLabel({ ...wan, participating: 4 }, 'zh')).toBe('4 张 GPU · TP1 × Ulysses 4');
+    // Factors beyond the GPU count leave no whole factor to number.
+    expect(layoutLabel({ ...wan, participating: 2 }, 'en')).toBe('2 GPU · TP1 × Ulysses 4 × other');
+  });
+  it('has no remainder to state without a recorded split or across replicas', () => {
+    expect(unrecordedParallelism(layout(4, null, 4))).toBeNull();
+    expect(unrecordedParallelism({ participating: 4, server: null, replicas: null })).toBeNull();
+    // Replicas multiply the GPUs outside one request's layout.
+    expect(unrecordedParallelism({ ...layout(8, 1, 4), replicas: 2 })).toBeNull();
   });
   it('leads with the most efficient non-queued, lossless deployment of the hardware', () => {
     const eightBoards = {
@@ -99,6 +120,9 @@ describe('deployment', () => {
       { point: cached, overlay: true },
     ]);
     expect(clips.map((p) => p.id)).toEqual(['f']);
+    // A preview result publishes no clips, so the stage never opens on it.
+    const vendor = { ...base, id: 'g', preview: true as const };
+    expect(resultsClipPoints([{ point: vendor, overlay: false }])).toEqual([]);
   });
   it('pairs a lossy cell only with its own run’s lossless cell on the same workload, engine, precision and layout', () => {
     const lossy = { ...base, id: 'lossy', results: results(['cuda-graph', 'first-block-cache']) };

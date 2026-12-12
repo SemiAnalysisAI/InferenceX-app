@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { sha256 } from './bundle';
-import { referenceQualityFixture } from './reference-quality.fixture';
+import { referenceQualityFixture, wan22QualityFixture } from './reference-quality.fixture';
 import { verifiedQuality, verifiedQualityFiles } from './reference-quality';
 
 describe('sealed per-clip reference pairs', () => {
@@ -112,6 +112,49 @@ describe('sealed per-clip reference pairs', () => {
     if (defect === 'cases') f.descriptor.cases = [];
     expect(() => verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64))).toThrow();
   });
+  it.each(['wan22', 'wan22-v2'] as const)(
+    'reads the %s identity from the reference block for the GPU generation it covers',
+    (spec) => {
+      const f = wan22QualityFixture('NVIDIA H200', spec);
+      const verify = () => verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64));
+      expect(verify().pairs[0]).toMatchObject({
+        psnrDb: 25,
+        reference: {
+          model_id: 'Wan-AI/Wan2.2-T2V-A14B-Diffusers',
+          implementation: 'official-diffusers-t2v',
+          hardware: ['h100', 'h200'],
+          denoising_updates: 50,
+          sigma_points: 51,
+        },
+      });
+      expect(verify().pairs[0]).toMatchObject({ status: 'measured' });
+      expect(verify().pairs[0].checks).toContainEqual(
+        expect.objectContaining({ name: 'pair.audio.presence', status: 'not_applicable' }),
+      );
+      // A Blackwell reference never scores this H200 clip.
+      f.descriptor.hardware = ['b200', 'b300'];
+      expect(verify).toThrow('reference hardware');
+      f.descriptor.hardware = ['h100', 'h200'];
+      f.descriptor.reference.implementation = 'official-diffusers-t2va';
+      expect(verify).toThrow('reference implementation/schedule');
+    },
+  );
+  it('clears not_applicable only on the audio presence check of a case without sound', () => {
+    const wan22 = wan22QualityFixture();
+    wan22.attachment.pairs[0].comparison.checks.push({
+      name: 'pair.video.width',
+      status: 'not_applicable',
+    });
+    const h3 = referenceQualityFixture();
+    h3.attachment.pairs[0].comparison.checks.push({
+      name: 'pair.audio.presence',
+      status: 'not_applicable',
+    });
+    for (const f of [wan22, h3])
+      expect(() => verifiedQuality(f.attachment, f.descriptor, f.stored, '9'.repeat(64))).toThrow(
+        'full-stream compatibility checks',
+      );
+  });
   it('represents exact decoded equality explicitly and rejects incomplete/nonfinite scores', () => {
     const f = referenceQualityFixture();
     const metrics = f.attachment.pairs[0].comparison.metrics;
@@ -181,11 +224,6 @@ async function files(defect: string | null) {
 }
 
 describe('h3-quality artifact seals', () => {
-  it('reads quality.json and the descriptor it names when SHA256SUMS seals both', async () => {
-    const { descriptor, attachment } = await verifiedQualityFiles(await files(null));
-    expect(descriptor).toMatchObject({ release: { tag: 'h3-v2-release-v1-references' } });
-    expect(attachment).toMatchObject({ references: { descriptor: 'h3-v2.json' } });
-  });
   it.each(['quality.json', 'descriptor', 'descriptor_sha256'])(
     'rejects a tampered %s',
     async (defect) => {

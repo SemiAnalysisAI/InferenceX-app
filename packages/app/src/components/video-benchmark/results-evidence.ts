@@ -1,9 +1,15 @@
-import { at, number, rows, text, type Bundle, type Json } from './bundle';
+import { at, entries, number, rows, text, type Bundle, type Json } from './bundle';
 import type { ServingCell } from './serving';
 
 export interface PowerSample {
+  /** Seconds since the measurement window opened. */
   seconds: number;
+  /** Head-node Unix clock of the scrape, in seconds. */
+  unixSeconds: number;
+  /** Total board power of every sampled GPU. */
   watts: number;
+  /** Board power per GPU UUID, as InferenceX's `srt_bundle.py` recorded it. */
+  perGpuWatts: Record<string, number>;
 }
 
 export interface ResultsEvidence {
@@ -61,6 +67,15 @@ export function cellPower(bundle: PowerBundle, cell: ServingCell): Json {
     : null;
 }
 
+function perGpuWatts(sample: Json): Record<string, number> {
+  const watts: Record<string, number> = {};
+  for (const [uuid, value] of entries(at(sample, 'per_gpu_watts'))) {
+    const reading = number(value);
+    if (reading !== null && reading >= 0) watts[uuid] = reading;
+  }
+  return watts;
+}
+
 /** A cell's valid GPU power samples inside its measurement window; empty when its power is invalid. */
 export function powerTrace(bundle: PowerBundle, cell: ServingCell): PowerSample[] {
   const start = number(at(cell.power, 'window', 'start_unix'));
@@ -76,7 +91,7 @@ export function powerTrace(bundle: PowerBundle, cell: ServingCell): PowerSample[
       time <= end &&
       watts !== null &&
       watts >= 0
-      ? [{ seconds: time - start, watts }]
+      ? [{ seconds: time - start, unixSeconds: time, watts, perGpuWatts: perGpuWatts(sample) }]
       : [];
   });
 }

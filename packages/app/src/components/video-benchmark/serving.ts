@@ -9,10 +9,16 @@ export interface ServingCell {
   power: Json;
   spec: Json;
   runPath: string;
-  jobPath: string;
-  powerPath: string;
-  specPath: string;
 }
+
+/** A run's measured clips that succeeded with valid media, in record order. */
+export const validMeasuredRecords = (run: Json): Json[] =>
+  rows(at(run, 'records')).filter(
+    (record) =>
+      at(record, 'phase') === 'measurement' &&
+      at(record, 'status') === 'succeeded' &&
+      at(record, 'media', 'valid') === true,
+  );
 
 /** Evidence kind the native srt-slurm launcher stamps on its matrix, receipts and power documents. */
 export const NATIVE_EVIDENCE_KIND = 'srt_slurm_h3_service';
@@ -231,6 +237,6 @@ export function servingCells(
       );
     // InferenceX's per-cell aggregate rides along when the launcher produced one.
     linked('aggregate', `${root}/aggregate.json`);
-    return { id, concurrency, cell, run, job, power, spec, runPath, jobPath, powerPath, specPath };
+    return { id, concurrency, cell, run, job, power, spec, runPath };
   });
 }

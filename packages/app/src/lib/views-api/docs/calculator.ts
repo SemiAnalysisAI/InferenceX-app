@@ -1,5 +1,9 @@
 import type { ApiOperation, ApiResponse, ApiSchema } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
+} from '@/lib/api/api-documentation-base';
 import {
   text,
   queryParameter as parameter,
@@ -213,8 +217,8 @@ export const operations: ApiOperation[] = [
         'model',
         true,
         'string',
-        MODEL_PARAM_FORMS.en,
-        MODEL_PARAM_FORMS.zh,
+        `${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en}`,
+        `${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}`,
         { type: 'string' },
         'DeepSeek-V4-Pro',
       ),

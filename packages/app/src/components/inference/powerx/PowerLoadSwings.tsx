@@ -12,6 +12,7 @@ import {
   type PowerTimelineTrace,
 } from '@/components/inference/utils/powerTimeline';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { InfoHelp } from '@/components/ui/option-info';
 import { Stat } from '@/components/ui/stat';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
@@ -34,7 +35,7 @@ const STRINGS = {
     trace: 'Trace',
     peak: 'Peak',
     min: 'Min',
-    idle: 'Idle floor',
+    preWindowP5: 'Pre-window P5',
     mean: 'Mean',
     p5p95: 'P5 / P95',
     d1: 'Max Δ1s',
@@ -49,11 +50,13 @@ const STRINGS = {
     jsonShort: 'JSON',
     perGpu: 'W per GPU: the mean of each 1 s sample across the config’s GPUs.',
     perRack: `kW per NVL72 rack: the per-GPU trace × ${NVL72_GPUS_PER_RACK}, assuming every GPU swings together (an upper bound).`,
+    unitGpu: 'W per GPU',
+    unitRack: `kW per NVL72 rack (× ${NVL72_GPUS_PER_RACK} upper bound, assumed)`,
     definitions:
-      'Peak, min and the Δ and ramp columns use the whole run; mean, P5/P95 and volatility use the validated window; idle floor is P5 before serving starts.',
+      'Peak, min and the Δ and ramp columns use the whole run; mean, P5/P95 and volatility use the validated window; pre-window P5 is the 5th percentile of the samples before that window, which can carry requests, so it is not an idle reading.',
     gaps: (count: number) => `${count} telemetry gap${count === 1 ? '' : 's'} skipped`,
     noWindow: 'window not recorded',
-    fixed: '1 s DCGM samples · single node · inference only · sub-second swings not captured',
+    fixed: '1 s samples · single node · inference only · sub-second swings not captured',
     tdp: 'TDP',
     at: (conc: number) => `c${conc}`,
     lane: POWERX_VOCAB.en.lanes,
@@ -67,7 +70,7 @@ const STRINGS = {
     trace: '曲线',
     peak: '峰值',
     min: '最小值',
-    idle: '空闲底线',
+    preWindowP5: '窗口前 P5',
     mean: '均值',
     p5p95: 'P5 / P95',
     d1: '最大 Δ1s',
@@ -82,11 +85,13 @@ const STRINGS = {
     jsonShort: 'JSON',
     perGpu: '每 GPU 瓦数：该配置所有 GPU 每个 1 秒采样的均值。',
     perRack: `每 NVL72 机架 kW：每 GPU 曲线 × ${NVL72_GPUS_PER_RACK}，假设全部 GPU 同步波动（上限）。`,
+    unitGpu: '每 GPU 功耗（W）',
+    unitRack: `每 NVL72 机架功耗（kW，× ${NVL72_GPUS_PER_RACK} 上限，假设值）`,
     definitions:
-      '峰值、最小值以及 Δ 与速率列使用整个运行；均值、P5/P95 与波动率使用有效测量窗口；空闲底线为服务开始前的 P5。',
+      '峰值、最小值以及 Δ 与速率列使用整个运行；均值、P5/P95 与波动率使用有效测量窗口；窗口前 P5 为该窗口之前各采样的第 5 百分位，这些时段内可能有请求，因此并非空闲读数。',
     gaps: (count: number) => `跳过 ${count} 处遥测间断`,
     noWindow: '未记录测量窗口',
-    fixed: '1 秒 DCGM 采样 · 单节点 · 仅推理 · 不包含亚秒级波动',
+    fixed: '1 秒采样 · 单节点 · 仅推理 · 不包含亚秒级波动',
     tdp: 'TDP',
     at: (conc: number) => `c${conc}`,
     lane: POWERX_VOCAB.zh.lanes,
@@ -187,7 +192,7 @@ export function PowerLoadSwings({
   const statCells = ({ stats, tdpWatts }: LoadSwingTraceRow) => [
     { key: 'peak', label: t.peak, value: value(stats.peak) },
     { key: 'min', label: t.min, value: value(stats.min) },
-    { key: 'idle', label: t.idle, value: value(stats.idleFloor) },
+    { key: 'preWindowP5', label: t.preWindowP5, value: value(stats.preWindowP5) },
     { key: 'mean', label: t.mean, value: value(stats.mean) },
     { key: 'p5p95', label: t.p5p95, value: `${value(stats.p5)} / ${value(stats.p95)}` },
     {
@@ -293,7 +298,7 @@ export function PowerLoadSwings({
   const statSort: Record<string, (stats: LoadSwingTraceRow['stats']) => number | null> = {
     peak: (stats) => stats.peak,
     min: (stats) => stats.min,
-    idle: (stats) => stats.idleFloor,
+    preWindowP5: (stats) => stats.preWindowP5,
     mean: (stats) => stats.mean,
     p5p95: (stats) => stats.p95,
     d1: (stats) => stats.maxDelta1s,
@@ -305,13 +310,6 @@ export function PowerLoadSwings({
   // Headers come from the same stat list as the cells, so their order cannot drift.
   const statColumns = statCells(rows[0]).map((head, index): DataTableColumn<LoadSwingTraceRow> => ({
     header: head.label,
-    headerContent:
-      head.key === 'peak' ? (
-        <>
-          {head.label}
-          <PowerBasisPill tag="gpu" />
-        </>
-      ) : undefined,
     align: 'right',
     className: 'align-top whitespace-nowrap',
     cell: (row) => statCells(row)[index].value,
@@ -334,7 +332,25 @@ export function PowerLoadSwings({
   ];
   return (
     <section className="min-w-0 space-y-2 px-1 pb-2" data-testid="powerx-load-swings">
-      <h3 className="text-sm font-medium">{t.title}</h3>
+      <div className="flex items-center gap-1.5">
+        <h3 className="text-sm font-medium">{t.title}</h3>
+        <span className="text-xs text-muted-foreground" data-testid="powerx-load-swings-unit">
+          {rack ? t.unitRack : t.unitGpu}
+          <PowerBasisPill tag="gpu" />
+        </span>
+        <InfoHelp
+          label={t.title}
+          value="powerx-load-swings"
+          analyticsEvent="selector_help_opened"
+          align="start"
+          triggerTestId="powerx-load-swings-help"
+          contentTestId="powerx-load-swings-help-content"
+        >
+          <p>{rack ? t.perRack : t.perGpu}</p>
+          {role !== 'all' && <p>{t.perLane}</p>}
+          <p>{t.definitions}</p>
+        </InfoHelp>
+      </div>
       {isPhone ? (
         // Eleven columns cannot fit a phone, so each trace gets its own row with a two-column stat grid.
         <ul className="divide-y divide-border/30" data-testid="powerx-load-swings-cards">
@@ -375,11 +391,6 @@ export function PowerLoadSwings({
           tableClassName="min-w-[64rem] text-xs [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-normal"
         />
       )}
-      <p className="text-xs text-muted-foreground">
-        {rack ? t.perRack : t.perGpu} {role !== 'all' && `${t.perLane} `}
-        {t.definitions}
-        <PowerBasisPill tag="gpu" />
-      </p>
     </section>
   );
 }

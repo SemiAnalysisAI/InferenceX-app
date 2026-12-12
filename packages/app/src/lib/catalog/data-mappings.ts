@@ -16,6 +16,10 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import type { ExclusionConflictPolicy, ExclusionSpec } from '../benchmarks/exclusion';
+import {
+  modelLabel as videoModelLabel,
+  modelLogo as videoModelLogo,
+} from '../../components/video-benchmark/models';
 
 export enum Model {
   Llama3_3_70B = 'Llama-3.3-70B-Instruct-FP8',
@@ -38,6 +42,7 @@ export enum Model {
   DeepSeek_V4_Pro = 'DeepSeek-V4-Pro',
   DeepSeek_V4_1_Flash = 'DeepSeek-V4.1-Flash',
   Muse_Spark_Open = 'Muse-Spark-Open',
+  Ergo = 'Ergo',
 }
 
 export function groupByCategory<T>(
@@ -91,8 +96,9 @@ function modelsByCategory(cat: CategoryTag): ReadonlySet<Model> {
 
 // Selector order is independent of the overview registry order and selected defaults.
 const MODEL_SELECTOR_ORDER: readonly Model[] = [
-  Model.Kimi_K3_1_Pro,
+  Model.Ergo,
   Model.DeepSeek_V4_1_Flash,
+  Model.Kimi_K3_1_Pro,
   Model.GLM_5_2,
   Model.GLM_5_3_Flash,
   Model.MiniMax_M3_1_Flash,
@@ -139,8 +145,9 @@ export function getModelCategory(model: Model): CategoryTag {
   return MODEL_CONFIG[model]?.category ?? 'default';
 }
 
+/** A registered model's label, else a listed video model's (PowerX's video scenario), else the id. */
 export function getModelLabel(model: Model): string {
-  return MODEL_CONFIG[model]?.label ?? model;
+  return MODEL_CONFIG[model]?.label ?? videoModelLabel(model);
 }
 
 export function getOpenRouterModelId(model: Model): string | null {
@@ -148,7 +155,7 @@ export function getOpenRouterModelId(model: Model): string | null {
 }
 
 export function getModelLogo(model: Model): string | null {
-  return MODEL_CONFIG[model]?.logo ?? null;
+  return MODEL_CONFIG[model]?.logo ?? videoModelLogo(model);
 }
 
 export function modelRequiresObservations(model: Model): boolean {
@@ -194,6 +201,7 @@ export enum Scenario {
   OneK_EightK = '1k/8k',
   EightK_OneK = '8k/1k',
   AgenticTraces = 'agentic-traces',
+  VideoClip = 'video-clip',
 }
 
 const SCENARIO_CONFIG: EnumKeyed<Scenario, ScenarioKey, ScenarioEntry> = SCENARIO_REGISTRY;
@@ -262,7 +270,10 @@ export function getScenarioExclusionFamilies(
   return SCENARIO_EXCLUSIONS[scenario as Scenario]?.exclusionFamilies ?? null;
 }
 
-export const SCENARIO_OPTIONS = Object.keys(SCENARIO_CONFIG) as Scenario[];
+/** The token scenarios, in selector order; PowerX offers `video-clip` from VideoGenX data. */
+export const SCENARIO_OPTIONS = (Object.keys(SCENARIO_CONFIG) as Scenario[]).filter(
+  (scenario) => SCENARIO_CONFIG[scenario].kind !== 'video',
+);
 
 export enum Percentile {
   P75 = 'p75',
@@ -344,6 +355,8 @@ const MODEL_TCO_BASIS_SELECTOR: Partial<Record<Model, ReadonlySet<Scenario>>> = 
   [Model.GLM_5_3_Flash]: new Set([Scenario.AgenticTraces]),
   // Qwen3.8 Flash Next has TPUv7 results on Agentic Traces only.
   [Model.Qwen3_8_Flash_Next]: new Set([Scenario.AgenticTraces]),
+  // Kimi K3.1 Pro has TPUv7 results on Agentic Traces only.
+  [Model.Kimi_K3_1_Pro]: new Set([Scenario.AgenticTraces]),
 };
 
 export function showsTcoBasisSelector(
@@ -386,6 +399,7 @@ const MODEL_DEFAULT_PRECISIONS: Partial<
   Record<Model, Partial<Record<Scenario, readonly Precision[]>>>
 > = {
   [Model.GLM_5_2]: { [Scenario.AgenticTraces]: [Precision.FP4, Precision.FP8] },
+  [Model.GLM_5_3_Flash]: { [Scenario.AgenticTraces]: [Precision.FP4, Precision.FP8] },
   [Model.Qwen3_5]: { [Scenario.AgenticTraces]: [Precision.FP4, Precision.FP8] },
 };
 

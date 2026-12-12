@@ -8,6 +8,11 @@ import { childPointLabel } from '@/lib/d3-chart/layers/scatter-points';
 import { plotClipSize } from '@/lib/d3-chart/plot-bounds';
 import { svgBBox } from '@/lib/d3-chart/svg-measure';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
+import {
+  drawEngineLogos,
+  engineLogoWidthDelta,
+  reserveEngineLogos,
+} from '@/lib/d3-chart/engine-logos';
 
 export interface CartesianPoint {
   x: number;
@@ -121,37 +126,132 @@ export function pillWidthBudget(plotWidth: number): number {
   return plotWidth < NARROW_PLOT_WIDTH ? plotWidth * NARROW_PILL_SHARE : Infinity;
 }
 
-export function fitPillSegments<TSegment extends { text: string; weight: string }>(
+const MAX_PILL_LINES = 3;
+
+type FittedSegment<TSegment> = TSegment & { lineBreak?: true };
+
+/** Width of pill text as drawn, with engine names swapped for or prefixed by their logos. */
+export function pillTextWidth(
+  text: string,
+  weight: string,
+  measureText: (text: string, weight: string) => number,
+): number {
+  const plain = (value: string) => measureText(value, weight);
+  return plain(text) + engineLogoWidthDelta(text, CHART_TYPE.lineLabel, plain);
+}
+
+/**
+ * Fits a pill's segments into `maxWidth` on up to three lines. The first segment always stays. A
+ * segment that overflows moves whole to the next line, or breaks between words when it is wider
+ * than a line, so a framework such as "(Dynamo SGLang)" keeps every word. Only what still does
+ * not fit on the last line is shortened. Pieces after a break carry `lineBreak`; the second and
+ * later pieces of one segment get an `ll-cont<n>` class so each piece keeps a distinct class.
+ */
+export function fitPillSegments<
+  TSegment extends { className: string; text: string; weight: string },
+>(
   segments: readonly TSegment[],
   maxWidth: number,
-  measure: (text: string, weight: string) => number,
-): TSegment[] {
+  measureText: (text: string, weight: string) => number,
+): FittedSegment<TSegment>[] {
   if (segments.length === 0 || !Number.isFinite(maxWidth)) return [...segments];
-  const fitted = [segments[0]];
-  let used = measure(segments[0].text, segments[0].weight);
+  const measure = (text: string, weight: string) => pillTextWidth(text, weight, measureText);
+  const fitted: FittedSegment<TSegment>[] = [segments[0]];
+  const state = {
+    used: measure(segments[0].text, segments[0].weight),
+    line: 1,
+    atLineStart: false,
+  };
+  const newLine = () => {
+    state.line += 1;
+    state.used = 0;
+    state.atLineStart = true;
+  };
   for (const segment of segments.slice(1)) {
-    const width = measure(segment.text, segment.weight);
-    if (used + width <= maxWidth) {
-      fitted.push(segment);
-      used += width;
-      continue;
-    }
-    const wrapped = /^(?<lead>\s*\()(?<body>.*)\)$/u.exec(segment.text)?.groups;
-    const lead = wrapped?.lead ?? '';
-    const body = wrapped?.body ?? segment.text;
-    const close = wrapped ? ')' : '';
-    for (let length = body.length - 1; length > 0; length--) {
-      const prefix = body.slice(0, length).trimEnd();
-      if (!prefix.trim()) break;
-      const text = `${lead}${prefix}…${close}`;
-      if (used + measure(text, segment.weight) <= maxWidth) {
-        fitted.push({ ...segment, text });
-        break;
+    let rest = segment.text;
+    let piece = 0;
+    while (rest) {
+      const text = state.atLineStart ? rest.trimStart() : rest;
+      const room = maxWidth - state.used;
+      const canWrap = state.line < MAX_PILL_LINES;
+      let placed = '';
+      if (measure(text, segment.weight) <= room) placed = text;
+      else if (canWrap && state.used > 0 && measure(text.trimStart(), segment.weight) <= maxWidth) {
+        newLine();
+        continue;
+      } else if (canWrap) placed = wordPrefix(text, room, segment.weight, measure);
+      if (!placed && canWrap && state.used > 0) {
+        newLine();
+        continue;
       }
+      let consumed = placed.length;
+      let last = false;
+      if (!placed) {
+        // A line is free here but not even its first word fits: shorten that word alone and
+        // carry on with the next line, or shorten everything left on the last line.
+        const word = canWrap ? (/^\s*\S+/u.exec(text)?.[0] ?? text) : text;
+        placed = shortenText(word, room, segment.weight, measure);
+        // A word cut to a single letter mid-label reads as noise; drop the rest instead.
+        if (word.length < text.length && (placed.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2)
+          placed = '';
+        consumed = word.length;
+        last = !placed || consumed === text.length || !canWrap;
+      }
+      if (placed) {
+        fitted.push({
+          ...segment,
+          text: placed,
+          ...(state.atLineStart ? { lineBreak: true as const } : {}),
+          ...(piece > 0 ? { className: `${segment.className} ll-cont${piece}` } : {}),
+        });
+        piece += 1;
+        state.atLineStart = false;
+        state.used += measure(placed, segment.weight);
+      }
+      if (last) return fitted;
+      rest = text.slice(consumed);
+      if (rest) newLine();
     }
-    break;
   }
   return fitted;
+}
+
+const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
+
+/** The longest run of whole words from the start of `text` that fits in `room`. */
+function wordPrefix(
+  text: string,
+  room: number,
+  weight: string,
+  measure: (text: string, weight: string) => number,
+): string {
+  const ends = [...text.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  for (const end of ends) {
+    const head = text.slice(0, end);
+    if (hasWord(head) && measure(head, weight) <= room) return head;
+  }
+  return '';
+}
+
+/** Ellipsizes `text` into `room`, at a word when one fits, keeping a wrapping bracket. */
+function shortenText(
+  text: string,
+  room: number,
+  weight: string,
+  measure: (text: string, weight: string) => number,
+): string {
+  const lead = /^\s*\(/u.exec(text)?.[0] ?? '';
+  const close = text.endsWith(')') ? ')' : '';
+  const body = text.slice(lead.length, text.length - close.length);
+  const wordEnds = [...body.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  const charEnds = Array.from({ length: body.length - 1 }, (_, index) => body.length - 1 - index);
+  for (const length of [...wordEnds, ...charEnds]) {
+    const prefix = body.slice(0, length).trimEnd();
+    if (!hasWord(prefix)) continue;
+    const shortened = `${lead}${prefix}…${close}`;
+    if (measure(shortened, weight) <= room) return shortened;
+  }
+  return '';
 }
 
 function segmentHitsRect(a: CartesianPoint, b: CartesianPoint, rect: RectBounds): boolean {
@@ -720,6 +820,8 @@ export function renderLineLabels(
     else text.attr('x', null);
     if (options.configureText) options.configureText(text, label);
     else text.text(label.label);
+    const textNode = text.node();
+    if (textNode) reserveEngineLogos(textNode);
   });
 
   const measured: { node: SVGGElement; label: LineLabelPlacement; bbox: DOMRect }[] = [];
@@ -750,6 +852,10 @@ export function renderLineLabels(
       .attr('y', (d) => bbox.y + bbox.height / 2 - d.height / 2)
       .attr('width', (d) => d.width)
       .attr('height', (d) => d.height);
+
+    const textNode = node.querySelector<SVGTextElement>(':scope > text.ll-text');
+    if (textNode)
+      drawEngineLogos(node, textNode, textNode.getAttribute('fill') ?? 'white', { onColor: true });
   }
 
   layoutPills(
@@ -810,6 +916,10 @@ export const PLACEMENT_HIDDEN_ATTR = 'data-placement-hidden';
 export interface PointLabelPlacementOptions {
   bounds?: RectBounds | null;
   avoidCollisions?: boolean;
+  /** Boxes a label must also keep off, such as badges drawn outside the pill layers. */
+  obstacles?: readonly RectBounds[];
+  /** When set, every other point's mark, this many px around its centre, is an obstacle too. */
+  markerReach?: number;
 }
 
 const POINT_LABEL_HOSTS = `.dot-group, .${POINT_LABEL_ANCHOR_CLASS}`;
@@ -821,6 +931,7 @@ export function placePointLabels(
   const bounds = options.bounds === undefined ? plotAreaBounds(zoomGroup) : options.bounds;
   const avoidCollisions = options.avoidCollisions ?? true;
   interface LabelInfo {
+    host: Element;
     element: SVGTextElement;
     tspans: Element[];
     centerX: number;
@@ -831,12 +942,26 @@ export function placePointLabels(
     placementHidden: boolean;
   }
   const pending: Omit<LabelInfo, 'width'>[] = [];
+  const markers: { host: Element; box: RectBounds }[] = [];
+  const reach = options.markerReach;
   const ascent = 9;
   const descent = 3;
   const lineHeight = 11;
   const padding = 2;
 
   zoomGroup.selectAll<SVGGElement, unknown>(POINT_LABEL_HOSTS).each(function () {
+    if (reach !== undefined) {
+      const at = /translate\((?<tx>[^,]+),(?<ty>[^)]+)\)/u.exec(
+        this.getAttribute('transform') ?? '',
+      );
+      const x = Number(at?.groups?.tx);
+      const y = Number(at?.groups?.ty);
+      if (Number.isFinite(x) && Number.isFinite(y))
+        markers.push({
+          host: this,
+          box: { left: x - reach, right: x + reach, top: y - reach, bottom: y + reach },
+        });
+    }
     const label = childPointLabel(this);
     if (!label) return;
     const placementHidden = label.hasAttribute(PLACEMENT_HIDDEN_ATTR);
@@ -866,6 +991,7 @@ export function placePointLabels(
     }
     const lineCount = tspans.length;
     pending.push({
+      host: this,
       element: label,
       tspans,
       centerX: Number.parseFloat(match[1]),
@@ -882,7 +1008,9 @@ export function placePointLabels(
     if (bbox) labels.push({ ...label, width: bbox.width });
   }
   labels.sort((a, b) => a.centerX - b.centerX);
-  const placed: RectBounds[] = avoidCollisions ? pillObstacles(zoomGroup) : [];
+  const placed: RectBounds[] = avoidCollisions
+    ? [...pillObstacles(zoomGroup), ...(options.obstacles ?? [])]
+    : [];
 
   for (const label of labels) {
     const blockHeight = (label.lineCount - 1) * lineHeight + ascent + descent;
@@ -916,7 +1044,9 @@ export function placePointLabels(
     const index = avoidCollisions
       ? firstNonCollidingRect(
           candidates.map((candidate) => candidate.box),
-          placed,
+          markers.length > 0
+            ? [...placed, ...markers.flatMap((mark) => (mark.host === label.host ? [] : mark.box))]
+            : placed,
         )
       : candidates.length > 0
         ? 0

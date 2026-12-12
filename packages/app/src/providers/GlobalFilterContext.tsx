@@ -17,8 +17,7 @@ import {
 import {
   DISPLAY_MODEL_TO_DB,
   type DrafterVariant,
-  drafterVariantEngines,
-  engineFamilyOf,
+  drafterVariantClaims,
   modelDrafterVariants,
   resolveDrafterVariant,
   rowInDrafterVariant,
@@ -32,6 +31,8 @@ function isEnumValue<T extends Record<string, string>>(e: T, v: string): v is T[
 }
 
 import { useAvailability } from '@/hooks/api/use-availability';
+import { isVideoModelId } from '@/components/video-benchmark/models';
+import { isPowerXPathname } from '@/lib/routing/dashboard-routes';
 import { useWorkflowInfo, workflowInfoQueryOptions } from '@/hooks/api/use-workflow-info';
 import { useUrlState } from '@/hooks/useUrlState';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
@@ -42,7 +43,11 @@ import {
   type UrlStateKey,
   type UrlStateParams,
 } from '@/lib/routing/url-state';
-import { modelRoutePathnameRewrite, routeModelForPathname } from '@/lib/routing/model-routes';
+import {
+  modelRoutePathnameRewrite,
+  routeModelForPathname,
+  tabDefaultModelForPathname,
+} from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { type AvailableModelScenario, useUnofficialRun } from '@/providers/unofficial-run-provider';
 import type { RunInfo } from '@/components/inference/types';
@@ -119,6 +124,8 @@ export interface GlobalFilterActionsContextType {
   setSelectedRunId: (id: string) => void;
   /** The provider's request and selection after `change`, or null when it would ignore it. */
   previewFilterChange: (change: FilterChange) => FilterPreview | null;
+  /** PowerX's video page sets the VideoGenX models it offers; `undefined` when it unmounts. */
+  setVideoOffers: (offers: readonly AvailableModelScenario[] | undefined) => void;
 }
 
 export interface GlobalFilterRunContextType {
@@ -250,7 +257,12 @@ export function initialRequestedModel(
   initialModel: Model | undefined,
   pathname: string | null | undefined,
 ): Model {
-  return initialModel ?? routeModelForPathname(pathname) ?? Model.DeepSeek_V4_Pro;
+  return (
+    initialModel ??
+    routeModelForPathname(pathname) ??
+    tabDefaultModelForPathname(pathname) ??
+    Model.DeepSeek_V4_Pro
+  );
 }
 
 /** The scenario the provider selects on mount. `urlScenario` is an explicit `i_seq` value. */
@@ -267,7 +279,7 @@ export function initialSelectedScenario(
 
 /** A gated model renders as a public one until the gate unlocks. */
 export function visibleSelectedModel(requested: Model, featureGateUnlocked: boolean): Model {
-  return isModelVisible(requested, featureGateUnlocked) ? requested : Model.Kimi_K3_1_Pro;
+  return isModelVisible(requested, featureGateUnlocked) ? requested : Model.DeepSeek_V4_1_Flash;
 }
 
 export interface FilterNavigationOverrides {
@@ -306,13 +318,20 @@ export function resolveFilterNavigationOverrides({
     tcoBasis: getUrlParam('g_tco') === 'external' ? 'external' : DEFAULT_TCO_BASIS,
   };
 
+  const tabModel = tabDefaultModelForPathname(pathname);
+  if (tabModel) overrides.model = tabModel;
   const routeModel = routeModelForPathname(pathname);
   if (routeModel) overrides.model = routeModel;
   const pathModel = inferenceModelForPathname(pathname);
   if (pathModel !== null) overrides.model = pathModel;
-  if (pathModel === null || isExplicit('g_model')) {
+  // A tab with its own default ignores a model remembered from another page.
+  if (isExplicit('g_model') || (pathModel === null && tabModel === null)) {
     const urlModel = getUrlParam('g_model');
-    if (urlModel !== undefined && isEnumValue(Model, urlModel)) overrides.model = urlModel;
+    if (
+      urlModel !== undefined &&
+      (isEnumValue(Model, urlModel) || (isPowerXPathname(pathname) && isVideoModelId(urlModel)))
+    )
+      overrides.model = urlModel as Model;
   }
 
   if (isExplicit('i_seq')) {
@@ -424,8 +443,8 @@ export function resolveMountedFilterRequest({
   };
 }
 
-/** A stable key of the overlay frameworks loaded for `model`. */
-export function overlayFrameworksKey(
+/** A stable key of the overlay engines loaded for `model`. */
+export function overlayEnginesKey(
   unofficialAvailable: readonly AvailableModelScenario[],
   model: string,
 ): string {
@@ -433,7 +452,8 @@ export function overlayFrameworksKey(
     ...new Set(
       unofficialAvailable
         .filter((entry) => entry.model === model)
-        .flatMap((entry) => entry.frameworks ?? []),
+        .flatMap((entry) => entry.engines ?? [])
+        .map((engine) => `${engine.framework}|${engine.specMethod}`),
     ),
   ]
     .toSorted()
@@ -442,7 +462,7 @@ export function overlayFrameworksKey(
 
 /**
  * The engine variant an unofficial run's overlay belongs to when every one of its points for
- * `model` runs a single variant's engine; null otherwise.
+ * `model` that a variant claims is claimed by that one variant; null otherwise.
  */
 export function overlayOnlyDrafter(
   unofficialAvailable: readonly AvailableModelScenario[],
@@ -450,13 +470,13 @@ export function overlayOnlyDrafter(
 ): string | null {
   const variants = modelDrafterVariants(model);
   if (variants.length === 0) return null;
-  const frameworks = unofficialAvailable
+  const engines = unofficialAvailable
     .filter((entry) => entry.model === model)
-    .flatMap((entry) => entry.frameworks ?? []);
+    .flatMap((entry) => entry.engines ?? []);
   const matched = new Set(
     variants
       .filter((v) =>
-        frameworks.some((fw) => drafterVariantEngines(v).includes(engineFamilyOf(fw) ?? '')),
+        engines.some((engine) => drafterVariantClaims(v, engine.specMethod, engine.framework)),
       )
       .map((v) => v.id),
   );
@@ -866,6 +886,13 @@ export function GlobalFilterProvider({
     void refetchAvailability();
   }, [refetchAvailability]);
   const { availableModelsAndScenarios: unofficialAvailable } = useUnofficialRun();
+  // PowerX's page sets its VideoGenX models here (`VideoPowerXOffers`); they join the model,
+  // scenario and precision selectors' offers, not the unofficial-run overlay logic.
+  const [videoOffers, setVideoOffers] = useState<readonly AvailableModelScenario[]>();
+  const offeredAvailable = useMemo<readonly AvailableModelScenario[]>(
+    () => (videoOffers ? [...unofficialAvailable, ...videoOffers] : unofficialAvailable),
+    [videoOffers, unofficialAvailable],
+  );
 
   const dbModelKeys = useMemo<string[]>(() => modelDbKeys(selectedModel), [selectedModel]);
 
@@ -886,15 +913,15 @@ export function GlobalFilterProvider({
     const key =
       variant === null
         ? ''
-        : `${selectedModel}|${variant}|${overlayFrameworksKey(unofficialAvailable, selectedModel)}`;
+        : `${selectedModel}|${variant}|${overlayEnginesKey(unofficialAvailable, selectedModel)}`;
     if (key === overlayEngineKeyRef.current) return;
     overlayEngineKeyRef.current = key;
     if (variant !== null) setRequestedDrafter(variant);
   }, [unofficialAvailable, selectedModel]);
 
   const availableModels = useMemo(
-    () => resolveAvailableModels(availability, unofficialAvailable, featureGateUnlocked),
-    [availability, unofficialAvailable, featureGateUnlocked],
+    () => resolveAvailableModels(availability, offeredAvailable, featureGateUnlocked),
+    [availability, offeredAvailable, featureGateUnlocked],
   );
 
   const lastAutoSwitchKeyRef = useRef<string>('');
@@ -912,13 +939,13 @@ export function GlobalFilterProvider({
   }, [unofficialAvailable, selectedModel, featureGateUnlocked]);
 
   const availableScenarios = useMemo(
-    () => resolveAvailableScenarios(modelLines, unofficialAvailable, selectedModel),
-    [modelLines, unofficialAvailable, selectedModel],
+    () => resolveAvailableScenarios(modelLines, offeredAvailable, selectedModel),
+    [modelLines, offeredAvailable, selectedModel],
   );
 
   const availabilityLoaded = useMemo(
-    () => isAvailabilityLoaded(availability, unofficialAvailable, selectedModel),
-    [availability, unofficialAvailable, selectedModel],
+    () => isAvailabilityLoaded(availability, offeredAvailable, selectedModel),
+    [availability, offeredAvailable, selectedModel],
   );
 
   const resolvedScenario = useMemo(
@@ -940,8 +967,8 @@ export function GlobalFilterProvider({
   );
 
   const unofficialPrecisionsForSelection = useMemo(
-    () => unofficialPrecisionsFor(unofficialAvailable, selectedModel, effectiveScenario),
-    [unofficialAvailable, selectedModel, effectiveScenario],
+    () => unofficialPrecisionsFor(offeredAvailable, selectedModel, effectiveScenario),
+    [offeredAvailable, selectedModel, effectiveScenario],
   );
 
   const availablePrecisions = useMemo(
@@ -1098,7 +1125,7 @@ export function GlobalFilterProvider({
       requestedRunId,
     },
     availability,
-    unofficialAvailable,
+    unofficialAvailable: offeredAvailable,
     featureGateUnlocked,
     initialPrecisions: initialValidPrecisions,
   };
@@ -1130,6 +1157,7 @@ export function GlobalFilterProvider({
       setSelectedRunDate: setSelectedRunDateManual,
       setSelectedRunId,
       previewFilterChange,
+      setVideoOffers,
     }),
     [
       selectModel,

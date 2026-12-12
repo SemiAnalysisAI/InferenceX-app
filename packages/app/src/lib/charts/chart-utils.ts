@@ -373,6 +373,7 @@ const MEASURED_POWER_FIELD_KEYS = {
   measuredDecodeAvgPower: true,
   measuredJPerOutputToken: true,
   measuredJPerTotalToken: true,
+  measuredJPerActiveToken: true,
   measuredJPerInputToken: true,
   measuredPrefillJPerInputToken: true,
   measuredDecodeJPerOutputToken: true,
@@ -390,7 +391,7 @@ type MeasuredPowerChartFields = Partial<
 function writeMeasuredPowerChartFields(
   fields: MeasuredPowerChartFields,
   entry: AggDataEntry,
-  tdpWatts: number,
+  tdpWatts: number | null,
   request: DerivedMetricRequest | undefined,
 ): void {
   const all = request === undefined;
@@ -419,6 +420,8 @@ function writeMeasuredPowerChartFields(
     fields.measuredJPerOutputToken = chartMetric(entry.joules_per_output_token);
   if (typeof entry.joules_per_total_token === 'number' && (all || request.measuredJPerTotalToken))
     fields.measuredJPerTotalToken = chartMetric(entry.joules_per_total_token);
+  if (entry.active_token_energy && (all || request.measuredJPerActiveToken))
+    fields.measuredJPerActiveToken = chartMetric(entry.active_token_energy.joulesPerToken);
   if (typeof entry.joules_per_input_token === 'number' && (all || request.measuredJPerInputToken))
     fields.measuredJPerInputToken = chartMetric(entry.joules_per_input_token);
   if (
@@ -443,6 +446,7 @@ function writeMeasuredPowerChartFields(
   }
   if (
     typeof entry.avg_power_w === 'number' &&
+    tdpWatts !== null &&
     tdpWatts > 0 &&
     (all || request.measuredPowerPercentTdp)
   )

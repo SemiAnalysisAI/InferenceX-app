@@ -5,6 +5,8 @@ import { legendSwatchDasharray } from '@/lib/charts/framework-dash';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 
+import { LegendLabel } from './legend-label';
+
 const STRINGS = {
   en: {
     hide: (label: string) => `Hide ${label}`,
@@ -204,7 +206,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
             sidebarMode && !isActive && 'opacity-50',
           )}
         >
-          {label}
+          <LegendLabel label={label} />
         </span>
       </label>
       {onShowPoints && (

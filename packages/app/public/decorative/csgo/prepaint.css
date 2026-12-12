@@ -1,0 +1,286 @@
+/* CS:GO first paint. Loaded before the header is parsed, only for visitors on this theme, so the page
+   is laid out from the first frame the way it settles once the lazy theme chunk has mounted. */
+
+/* The boxes the theme's lazy sheet gives stock elements (borders, padding, heading case and tracking).
+   :where() keeps them at zero specificity, so the theme's own rules still decide once its sheet is in. */
+:where(html.csgo) header {
+  border-bottom: 2px solid var(--primary);
+}
+:where(html.csgo) [data-testid='header-brand'] {
+  border: 1px solid #e6bd6888;
+  padding: 0.15rem 0.4rem;
+}
+:where(html.csgo) :is(h1, h2, h3, [data-slot='card-title'], [data-testid='inferencex-wordmark']) {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(html.csgo) [data-slot='badge'] {
+  border: 1px solid #8eb7d4;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+:where(html.csgo) :is(code, kbd, samp) {
+  border: 1px solid #e6bd68;
+  padding: 0 0.3em;
+}
+:where(html.csgo) :is(button, [data-slot='button'], [role='button']) {
+  border: 1px solid #e6bd6888;
+}
+:where(html.csgo) [data-slot='card'] {
+  border-top: 2px solid var(--primary);
+}
+:where(html.csgo) :is([data-slot='tabs-list'], [data-slot='dashboard-navigation']) {
+  border: 1px solid #60707c;
+  padding: 2px;
+}
+:where(html.csgo)
+  :is(input, textarea, [data-slot='select-trigger'], [data-slot='input'], [data-slot='switch']) {
+  border: 1px solid #60707c;
+}
+:where(html.csgo) :is([data-slot='empty-state'], [data-testid='scatter-empty-state']) {
+  border: 1px dashed #7dffb3;
+}
+:where(html.csgo) [data-testid='scatter-empty-state'] button {
+  min-height: 2.5rem;
+}
+:where(html.csgo) table.w-full :is(th, td) {
+  border-bottom: 1px solid #60707c66;
+}
+:where(html.csgo) table.w-full th {
+  text-transform: uppercase;
+}
+:where(html.csgo) div.flex.grow.flex-col.items-center.justify-center {
+  border: 1px solid #de4b4b;
+  margin: 1rem;
+}
+:where(html.csgo) div.flex.grow.flex-col.items-center.justify-center [data-slot='eyebrow'] {
+  font-size: 2rem;
+}
+:where(html.csgo) label.group\/item > span.relative,
+:where(html.csgo) label.group\/item > span.relative > span.rounded-full {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 700px) {
+  :where(html.csgo) [data-testid='inference-chart-display'] {
+    gap: 0.35rem;
+  }
+  :where(html.csgo)
+    [data-testid='inference-chart-display']
+    > section:first-child
+    [data-slot='card'] {
+    padding: 0.45rem 0.55rem;
+  }
+  :where(html.csgo) [data-testid='unofficial-domain-notice'] {
+    margin-bottom: 0.2rem;
+  }
+}
+@media (max-width: 640px) {
+  :where(html.csgo) [data-testid='mobile-chart-select'] {
+    gap: 0.5rem;
+  }
+}
+
+/* The header slot the theme fills with its two 44px sound switches (none from 640 to 700 px, where they
+   sit in the banner instead, and no gap between them from 701 to 719 px). */
+@media (min-width: 640px) {
+  html.csgo header span[data-theme-toggles]:empty {
+    min-width: 6rem;
+  }
+}
+@media (min-width: 640px) and (max-width: 700px) {
+  html.csgo header span[data-theme-toggles]:empty {
+    min-width: 0;
+  }
+}
+@media (min-width: 701px) and (max-width: 719px) {
+  html.csgo header span[data-theme-toggles]:empty {
+    min-width: 5.5rem;
+  }
+}
+
+/* The banner the theme puts between the header and the page. Until it is in, the page body is held down
+   by its settled height. Off Home it is one strip: a fixed phone layout up to 700 px, then the logo row,
+   which scales with the logo (clamp(10rem, 22vw, 15rem) at 243:69). On Home the height follows how its
+   rows wrap, so it is held per width band. */
+html.csgo {
+  --csgo-logo-row: calc(14.37px + clamp(10rem, 22vw, 15rem) * 69 / 243);
+  --csgo-hold: var(--csgo-logo-row);
+}
+@media (max-width: 700px) {
+  html.csgo {
+    --csgo-hold: 143.27px;
+  }
+}
+html.csgo body:not(:has(> [data-testid='csgo-theme-banner'])) > div.grow {
+  margin-top: var(--csgo-hold);
+}
+
+/* Home, by width band: English (--csgo-en) and Chinese (--csgo-zh) copy wrap at different widths. From
+   960 px the banner has the logo row's scale, with one row more in the bands that wrap its buttons. */
+html.csgo:has(a[aria-current='page'][href='/']) {
+  --csgo-hold: var(--csgo-en, calc(var(--csgo-logo-row) + 187.64px));
+}
+html.csgo:has(a[aria-current='page'][href='/zh']) {
+  --csgo-hold: var(--csgo-zh, calc(var(--csgo-logo-row) + 187.64px));
+}
+@media (width < 349px) {
+  html.csgo {
+    --csgo-en: 666.58px;
+  }
+}
+@media (349px <= width < 354px) {
+  html.csgo {
+    --csgo-en: 642.58px;
+  }
+}
+@media (354px <= width < 360px) {
+  html.csgo {
+    --csgo-en: 623.86px;
+  }
+}
+@media (360px <= width < 361px) {
+  html.csgo {
+    --csgo-en: 605.83px;
+  }
+}
+@media (361px <= width < 371px) {
+  html.csgo {
+    --csgo-en: 587.11px;
+  }
+}
+@media (371px <= width < 382px) {
+  html.csgo {
+    --csgo-en: 568.39px;
+  }
+}
+@media (382px <= width < 390px) {
+  html.csgo {
+    --csgo-en: 565.95px;
+  }
+}
+@media (390px <= width < 414px) {
+  html.csgo {
+    --csgo-en: 517.95px;
+  }
+}
+@media (414px <= width < 449px) {
+  html.csgo {
+    --csgo-en: 499.92px;
+  }
+}
+@media (449px <= width < 546px) {
+  html.csgo {
+    --csgo-en: 454.33px;
+  }
+}
+@media (546px <= width < 561px) {
+  html.csgo {
+    --csgo-en: 436.3px;
+  }
+}
+@media (561px <= width < 662px) {
+  html.csgo {
+    --csgo-en: 386.88px;
+  }
+}
+@media (662px <= width < 701px) {
+  html.csgo {
+    --csgo-en: 338.88px;
+  }
+}
+@media (701px <= width < 877px) {
+  html.csgo {
+    --csgo-en: 334.88px;
+  }
+}
+@media (877px <= width < 960px) {
+  html.csgo {
+    --csgo-en: 316.84px;
+  }
+}
+@media (960px <= width < 1008px), (1024px <= width < 1040px) {
+  html.csgo {
+    --csgo-en: calc(var(--csgo-logo-row) + 235.64px);
+  }
+}
+@media (width < 321px) {
+  html.csgo {
+    --csgo-zh: 651.27px;
+  }
+}
+@media (321px <= width < 349px) {
+  html.csgo {
+    --csgo-zh: 643.27px;
+  }
+}
+@media (349px <= width < 354px) {
+  html.csgo {
+    --csgo-zh: 595.27px;
+  }
+}
+@media (354px <= width < 361px) {
+  html.csgo {
+    --csgo-zh: 576.55px;
+  }
+}
+@media (361px <= width < 365px) {
+  html.csgo {
+    --csgo-zh: 539.11px;
+  }
+}
+@media (365px <= width < 375px) {
+  html.csgo {
+    --csgo-zh: 521.08px;
+  }
+}
+@media (375px <= width < 386px) {
+  html.csgo {
+    --csgo-zh: 502.36px;
+  }
+}
+@media (386px <= width < 449px) {
+  html.csgo {
+    --csgo-zh: 499.92px;
+  }
+}
+@media (449px <= width < 479px) {
+  html.csgo {
+    --csgo-zh: 454.33px;
+  }
+}
+@media (479px <= width < 561px) {
+  html.csgo {
+    --csgo-zh: 436.3px;
+  }
+}
+@media (561px <= width < 587px) {
+  html.csgo {
+    --csgo-zh: 386.88px;
+  }
+}
+@media (587px <= width < 680px) {
+  html.csgo {
+    --csgo-zh: 338.88px;
+  }
+}
+@media (680px <= width < 701px) {
+  html.csgo {
+    --csgo-zh: 320.84px;
+  }
+}
+@media (701px <= width < 771px) {
+  html.csgo {
+    --csgo-zh: 334.88px;
+  }
+}
+@media (771px <= width < 960px) {
+  html.csgo {
+    --csgo-zh: 316.84px;
+  }
+}
+@media (960px <= width < 1011px), (1024px <= width < 1043px) {
+  html.csgo {
+    --csgo-zh: calc(var(--csgo-logo-row) + 235.64px);
+  }
+}

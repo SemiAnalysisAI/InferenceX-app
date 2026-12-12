@@ -60,12 +60,14 @@ describe('EngineComparisonConflictNotice', () => {
       // Opaque card like the other bottom-right toasts, always expanded.
       expect(notices[0].className).toContain('bg-card');
       expect(notices[0].querySelector('button[aria-expanded]')).toBeNull();
-      expect(notices[0].textContent).toContain(
-        describeEngineComparisonConflict(
-          { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
-          locale,
-        ),
-      );
+      // Each `\n\n`-separated paragraph renders as its own <p>.
+      const paragraphs = describeEngineComparisonConflict(
+        { kind: 'blocked', attempted: 'vllm', existing: 'sglang' },
+        locale,
+      ).split('\n\n');
+      expect(paragraphs).toHaveLength(2);
+      const rendered = [...notices[0].querySelectorAll('p')].map((p) => p.textContent);
+      for (const paragraph of paragraphs) expect(rendered).toContain(paragraph);
       act(() => root.unmount());
     },
   );
@@ -124,10 +126,10 @@ describe('describeEngineComparisonConflict', () => {
     ['sglang', 'vllm'],
   ])('blocks %s while %s is shown and says to remove one first', (attempted, existing) => {
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'en')).toBe(
-      'vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the vLLM or SGLang configs first to switch. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.',
+      'vLLM and SGLang take different approaches to inference, so their numbers aren’t directly comparable on the same SKU. Remove the vLLM or SGLang configs first to switch.\n\nWe tried having vLLM & SGLang on the same SKU in November 2026, but that resulted in flare-ups and folks having negative emotions. Also, we don’t want to start or be involved in vLLM vs SGLang WW3 drama.',
     );
     expect(describeEngineComparisonConflict({ kind: 'blocked', attempted, existing }, 'zh')).toBe(
-      'vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 vLLM 或 SGLang 配置再切换。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。',
+      'vLLM 和 SGLang 采用不同的推理方式，因此同一 SKU 上的数据无法直接比较。请先移除 vLLM 或 SGLang 配置再切换。\n\n我们曾在 2026 年 11 月尝试将 vLLM 和 SGLang 放在同一 SKU 上，但结果引发了争执，也让大家产生了负面情绪。另外，我们也不想挑起或卷入 vLLM 与 SGLang 之间的“第三次世界大战”式争论。',
     );
   });
 

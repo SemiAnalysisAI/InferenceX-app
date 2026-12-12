@@ -22,10 +22,9 @@ import {
 } from './telemetry-smoothing';
 import {
   ALL_METRIC_OPTIONS,
-  detectTdpFromArtifactName,
-  tdpForHardware,
   getGpuMetricLabel,
   getGpuMetricYAxisLabel,
+  tdpLineFor,
   type GpuMetricKey,
   type GpuMetricRow,
 } from './types';
@@ -301,10 +300,7 @@ const GpuMetricsChart = React.memo(
       return ext;
     }, [allPoints]);
 
-    const tdpInfo =
-      metricKey === 'power'
-        ? (tdpForHardware(hardware) ?? detectTdpFromArtifactName(artifactName))
-        : null;
+    const tdpInfo = metricKey === 'power' ? tdpLineFor(hardware, artifactName) : null;
     const allInWatts =
       metricKey === 'power' && showAllIn && hardware ? allInWattsForHardware(hardware) : null;
 

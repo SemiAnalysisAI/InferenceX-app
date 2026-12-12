@@ -67,7 +67,10 @@ export interface PreparedTraceReplay {
   timelineRequests: number;
   compressionMs: number;
   computeMs: number;
+  /** Rates from the trace's prompt-token counters, or null when it has none. */
   cacheHitRates: { gpu: number; cpu: number | null } | null;
+  /** ATOM P/D: the producer's rates sum both roles, so ingest never keeps them. */
+  producerCacheHitRatesSumRoles?: true;
   fullResponseMetrics: Record<string, number>;
   atomKvCacheBlocks?: number | null;
   /** Unreadable inputs whose derived payloads were left empty (see TraceDerivedPayloads). */
@@ -109,8 +112,16 @@ export function cacheHitRatesFromPromptTokenTotals(
 
   return {
     gpu: gpuHits / sumPrompts,
-    cpu: cpuHits > 0 ? cpuHits / sumPrompts : null,
+    cpu: cpuHits > 0 || totals.hostCacheConfigured ? cpuHits / sumPrompts : null,
   };
+}
+
+/**
+ * The producer's ATOM adapter sums every endpoint, and ATOM P/D endpoints carry no role, so its
+ * rate counts decode's re-reported prompts and received KV. The trace counters read prefill only.
+ */
+function producerSumsAtomRoles({ framework, disagg }: ServerMetricsContext): boolean {
+  return disagg === true && (framework?.includes('atom') ?? false);
 }
 
 export async function gzipTraceReplayInput(
@@ -223,33 +234,79 @@ export async function prepareTraceReplay(
     compressionMs,
     computeMs,
     cacheHitRates: cacheHitRatesFromPromptTokenTotals(promptTokenTotals),
+    ...(producerSumsAtomRoles(metricsContext) && { producerCacheHitRatesSumRoles: true as const }),
     fullResponseMetrics,
     atomKvCacheBlocks,
     warnings,
   };
 }
 
-/** Overwrite row cache-hit metrics with rates derived from the trace replay's chart series. */
+/**
+ * Store each row's cache-hit rates with their source: `producer` when the row's own pair is valid
+ * and `producerSumsRoles` is unset, else `trace_counters` with `rates`. An unlabelled row that is
+ * not `newlyLinked` gets `rates` without a label.
+ */
 export async function writeCacheHitMetrics(
   sql: postgres.Sql | postgres.TransactionSql,
   benchmarkIds: readonly (number | string)[],
-  rates: NonNullable<PreparedTraceReplay['cacheHitRates']>,
+  rates: PreparedTraceReplay['cacheHitRates'],
+  { newlyLinked, producerSumsRoles = false }: { newlyLinked: boolean; producerSumsRoles?: boolean },
 ): Promise<void> {
   await sql`
-    update benchmark_results
-    set metrics = jsonb_set(
-      case when ${rates.cpu}::numeric is not null
-        then jsonb_set(
-          metrics,
-          '{server_cpu_cache_hit_rate}',
-          to_jsonb(${rates.cpu}::numeric)
-        )
-        else metrics
-      end,
-      '{server_gpu_cache_hit_rate}',
-      to_jsonb(${rates.gpu}::numeric)
+    with stored as (
+      select
+        id,
+        metrics->>'server_cache_hit_rate_source' as source,
+        case when jsonb_typeof(metrics->'server_gpu_cache_hit_rate') = 'number'
+          then (metrics->>'server_gpu_cache_hit_rate')::numeric
+        end as gpu,
+        case coalesce(jsonb_typeof(metrics->'server_cpu_cache_hit_rate'), 'null')
+          when 'null' then 0
+          when 'number' then (metrics->>'server_cpu_cache_hit_rate')::numeric
+        end as cpu
+      from benchmark_results
+      where id = any(${[...benchmarkIds]}::bigint[])
+    ),
+    decided as (
+      select id, case
+        when coalesce(
+          not ${producerSumsRoles}::boolean
+            and (${newlyLinked}::boolean or source = 'producer')
+            and gpu between 0 and 1
+            and cpu between 0 and 1
+            and gpu + cpu <= 1 + 1e-9,
+          false
+        ) then 'producer'
+        when ${rates !== null}::boolean and (${newlyLinked}::boolean or source is not null)
+          then 'trace_counters'
+      end as source
+      from stored
     )
-    where id = any(${[...benchmarkIds]}::bigint[])
+    update benchmark_results br
+    set metrics = case decided.source
+      when 'producer' then br.metrics || '{"server_cache_hit_rate_source":"producer"}'
+      when 'trace_counters' then (br.metrics - 'server_cpu_cache_hit_rate') || jsonb_strip_nulls(
+        jsonb_build_object(
+          'server_gpu_cache_hit_rate', ${rates?.gpu ?? null}::numeric,
+          'server_cpu_cache_hit_rate', ${rates?.cpu ?? null}::numeric,
+          'server_cache_hit_rate_source', 'trace_counters'
+        )
+      )
+      else jsonb_set(
+        case when ${rates?.cpu ?? null}::numeric is not null
+          then jsonb_set(
+            br.metrics,
+            '{server_cpu_cache_hit_rate}',
+            to_jsonb(${rates?.cpu ?? null}::numeric)
+          )
+          else br.metrics
+        end,
+        '{server_gpu_cache_hit_rate}',
+        to_jsonb(${rates?.gpu ?? null}::numeric)
+      )
+    end
+    from decided
+    where br.id = decided.id and (decided.source is not null or ${rates !== null}::boolean)
   `;
 }
 
@@ -280,6 +337,7 @@ export async function persistPreparedTraceReplay(
     requestChartDataGz,
     timelineRequests,
     cacheHitRates,
+    producerCacheHitRatesSumRoles,
     fullResponseMetrics,
   } = prepared;
 
@@ -417,14 +475,13 @@ export async function persistPreparedTraceReplay(
     `;
     log(`linked benchmark rows (${elapsed(updateStart)})`);
 
-    if (cacheHitRates) {
-      await writeCacheHitMetrics(
-        tx,
-        unlinked.map((row) => row.id),
-        cacheHitRates,
-      );
-      log('updated cache-hit metrics from chart series');
-    }
+    await writeCacheHitMetrics(
+      tx,
+      unlinked.map((row) => row.id),
+      cacheHitRates,
+      { newlyLinked: true, producerSumsRoles: producerCacheHitRatesSumRoles === true },
+    );
+    log('stored cache-hit metrics and their source');
     if (Object.keys(fullResponseMetrics).length > 0) {
       await tx`
         update benchmark_results

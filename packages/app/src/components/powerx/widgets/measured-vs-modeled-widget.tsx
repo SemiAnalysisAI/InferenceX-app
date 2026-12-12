@@ -8,6 +8,7 @@ import { useThemeColors } from '@/hooks/useThemeColors';
 import { track } from '@/lib/analytics/analytics';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
+import { TUTORIAL_PRESET } from '@/lib/powerx/views-api';
 import {
   decodeMmView,
   encodeMmView,
@@ -31,7 +32,7 @@ const STRINGS = {
     view: 'Energy per token',
     views: {
       measured: 'Measured GPU',
-      modeled: 'Measured facility',
+      modeled: 'Modeled facility',
     },
     viewTitles: {
       measured: 'Joules per token (input + output) from GPU telemetry alone',
@@ -40,7 +41,7 @@ const STRINGS = {
     },
     x: 'Interactivity (tok/s/user)',
     y: 'J per token, log',
-    preset: 'DeepSeek-V4-Pro · AgentX traces · FP4',
+    preset: `${TUTORIAL_PRESET.model} · AgentX traces · FP4`,
     open: 'Open in PowerX',
     copy: 'Copy API URL',
     loading: 'Loading validated points…',
@@ -48,19 +49,19 @@ const STRINGS = {
     failed: 'The views API did not answer. Reload to try again',
     tooltip: {
       measured: 'Measured GPU',
-      modeled: 'Measured facility',
+      modeled: 'Modeled facility',
       ratio: (ratio: number) => `×${ratio.toFixed(2)}`,
       point: (x: number, concurrency: number) =>
         `${x.toFixed(1)} tok/s/user · concurrency ${concurrency}`,
     },
     aria: (count: number) =>
-      `${count} validated points; the measured facility curve sits above the measured GPU curve with the same shape`,
+      `${count} validated points; the modeled facility curve sits above the measured GPU curve with the same shape`,
   },
   zh: {
     view: '每 token 能耗',
     views: {
       measured: '实测 GPU',
-      modeled: '实测数据中心',
+      modeled: '建模数据中心',
     },
     viewTitles: {
       measured: '仅由 GPU 遥测得到的每 token（输入 + 输出）焦耳数',
@@ -68,7 +69,7 @@ const STRINGS = {
     },
     x: '交互性（tok/s/user）',
     y: '每 token 焦耳数，对数坐标',
-    preset: 'DeepSeek-V4-Pro · AgentX traces · FP4',
+    preset: `${TUTORIAL_PRESET.model} · AgentX traces · FP4`,
     open: '在 PowerX 中打开',
     copy: '复制 API URL',
     loading: '正在加载通过校验的数据点…',
@@ -76,12 +77,12 @@ const STRINGS = {
     failed: 'views API 没有响应，请刷新页面重试',
     tooltip: {
       measured: '实测 GPU',
-      modeled: '实测数据中心',
+      modeled: '建模数据中心',
       ratio: (ratio: number) => `×${ratio.toFixed(2)}`,
       point: (x: number, concurrency: number) => `${x.toFixed(1)} tok/s/user · 并发 ${concurrency}`,
     },
     aria: (count: number) =>
-      `${count} 个通过校验的数据点；实测数据中心曲线位于实测 GPU 曲线之上，形状相同`,
+      `${count} 个通过校验的数据点；建模数据中心曲线位于实测 GPU 曲线之上，形状相同`,
   },
 } as const;
 

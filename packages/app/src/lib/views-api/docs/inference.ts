@@ -1,7 +1,11 @@
-import { SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+import { TOKEN_SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
-import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import {
+  API_BASE_URL,
+  MODEL_PARAM_FORMS,
+  MODEL_RELEASE_LINE_NOTE,
+} from '@/lib/api/api-documentation-base';
 import { SYSTEM_POWER_CATEGORIES } from '@/lib/power/system-power-categories';
 import {
   text,
@@ -26,8 +30,8 @@ const parameters: readonly ApiParameter[] = [
     required: true,
     type: 'string',
     description: text(
-      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en}`,
-      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}`,
+      `Frontend model (see /api/v1/views/options → models). ${MODEL_PARAM_FORMS.en} ${MODEL_RELEASE_LINE_NOTE.en}`,
+      `前端模型（见 /api/v1/views/options → models）。${MODEL_PARAM_FORMS.zh}${MODEL_RELEASE_LINE_NOTE.zh}`,
     ),
     schema: stringSchema,
     example: 'DeepSeek-V4-Pro',
@@ -43,7 +47,7 @@ const parameters: readonly ApiParameter[] = [
     ),
     schema: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       default: '8k/1k',
     },
     example: 'agentic-traces',
@@ -57,7 +61,7 @@ const parameters: readonly ApiParameter[] = [
       'Older name of scenario, still accepted. scenario takes precedence when both are sent, and params returns the resolved value under both names.',
       'scenario 的旧参数名，仍可使用。两者同时传入时以 scenario 为准；解析后的值在 params 中以两个名称同时返回。',
     ),
-    schema: { type: 'string', enum: SCENARIO_KEYS },
+    schema: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     example: 'agentic-traces',
   },
   {
@@ -309,8 +313,8 @@ const parameters: readonly ApiParameter[] = [
     required: false,
     type: 'boolean',
     description: text(
-      'Include powerBreakdowns: per hardware line (hwKey + precision, as in the chart legend), each point’s All in Measured W/GPU split into measured GPU, measured Grace CPU (NVL72 with valid socket telemetry), and the modeled host CPU, memory, NICs, NVSwitch, storage, PCIe and misc parts, fans, PSU loss, scale-out network share and PUE facility overhead. Parts are the deployment share ÷ allocated GPUs and sum to totalWattsPerGpu. Points without validated GPU telemetry or a supported system model are omitted. JSON only.',
-      '返回 powerBreakdowns：按硬件曲线（hwKey + 精度，与图例一致）将每个点的 All in Measured W/GPU 拆分为实测 GPU、实测 Grace CPU（NVL72 且插槽遥测有效时），以及建模的主机 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他部件、风扇、电源损耗、Scale-out 网络分摊和 PUE 机房开销。各部分为部署分摊值 ÷ 已分配 GPU 数，总和等于 totalWattsPerGpu。缺少有效 GPU 遥测或系统模型不支持的点会被省略。仅支持 JSON。',
+      'Include powerBreakdowns: per hardware line (hwKey + precision, as in the chart legend), each point’s All in Measured W/GPU split into measured GPU, measured CPU (Grace sockets on NVL72, or RAPL packages on fully measured x86 chassis, when socket telemetry is valid), and the modeled host CPU, memory, NICs, NVSwitch, storage, PCIe and misc parts, fans, PSU loss, scale-out network share and PUE facility overhead. Parts are the deployment share ÷ allocated GPUs and sum to totalWattsPerGpu. Points without validated GPU telemetry or a supported system model are omitted. JSON only.',
+      '返回 powerBreakdowns：按硬件曲线（hwKey + 精度，与图例一致）将每个点的 All in Measured W/GPU 拆分为实测 GPU、实测 CPU（socket 遥测有效时计入：NVL72 为 Grace socket，完整分配的 x86 机箱为 RAPL 测得的 CPU 封装功耗），以及建模的主机 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他部件、风扇、电源损耗、Scale-out 网络分摊和 PUE 机房开销。各部分为部署分摊值 ÷ 已分配 GPU 数，总和等于 totalWattsPerGpu。缺少有效 GPU 遥测或系统模型不支持的点会被省略。仅支持 JSON。',
     ),
     schema: { type: 'boolean', default: false },
     example: 'true',
@@ -390,7 +394,12 @@ const pointSchema = objectSchema(
     runId: integerSchema,
     frontier: booleanSchema,
     bestPerSku: booleanSchema,
-    metrics: { type: 'object', additionalProperties: numberSchema },
+    metrics: {
+      type: 'object',
+      additionalProperties: numberSchema,
+      description:
+        'The selected metric plus tpPerGpu, outputTputPerGpu and inputTputPerGpu. With metric=measuredJPerActiveToken (AgentX only) it also holds measuredJPerTotalToken and the cached prompt share removed from the denominator, as cachedShareMeasured (the engine hit rate, where its counters check out) or cachedShareAssumed (the trace’s theoretical hit rate).',
+    },
   },
   ['x', 'y', 'concurrency', 'topologyKey', 'tp', 'date', 'frontier', 'bestPerSku', 'metrics'],
 );
@@ -404,7 +413,7 @@ const seriesSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Chart display label. If any point in a plain SGLang/vLLM series has router_name=smg, the entire series is labeled SMG SGLang/SMG vLLM. Canonical framework and hwKey are unchanged.',
+        'Chart display label. A plain SGLang/vLLM series is labeled SMG SGLang/SMG vLLM when any point uses SMG. A TokenSpeed series is labeled SMG TokenSpeed when any point uses SMG with P/D disaggregation. An aggregate-only TokenSpeed series keeps its original label. Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,
@@ -442,7 +451,7 @@ const tableRowSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Point-specific chart display label, including SMG SGLang/SMG vLLM when this point has router_name=smg. Canonical framework and hwKey are unchanged.',
+        'Point-specific chart display label, including SMG SGLang/SMG vLLM when the point uses SMG and SMG TokenSpeed when the TokenSpeed point uses SMG with P/D disaggregation. Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,
@@ -754,8 +763,10 @@ const responseSchema = objectSchema(
             totalWattsPerGpu: { ...numberSchema, description: 'All in Measured W/GPU.' },
             pue: numberSchema,
             cpuBasis: {
-              type: ['string', 'null'],
-              description: '`measured` or `modeled` Grace sockets on NVL72 trays; null otherwise.',
+              type: 'string',
+              enum: ['measured', 'modeled'],
+              description:
+                '`measured` when validated socket telemetry replaces the modeled CPUs (Grace sockets on NVL72 trays, RAPL packages on fully measured x86 chassis); `modeled` otherwise, including partially allocated x86 chassis.',
             },
             chassisBasis: { type: 'string', enum: ['full', 'extrapolated'] },
             point: identitySchema,
@@ -827,6 +838,21 @@ const responseSchema = objectSchema(
             description: '(gpusPerGw ÷ gpusPerGwAtRating − 1) × 100.',
           },
           breakEvenHeadroomPercent: { ...numberSchema, description: '(TDP ÷ P90 − 1) × 100.' },
+          tpPerGpu: {
+            type: ['number', 'null'],
+            description:
+              'Interpolated total (input + output) tok/s per GPU at the sizing interactivity.',
+          },
+          tpPerMwAtRating: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ TDP: total tok/s per MW of GPU power sized at the rating.',
+          },
+          tpPerMw: {
+            type: ['number', 'null'],
+            description:
+              'tpPerGpu × 1 MW ÷ (P90 × (1 + headroom)): total tok/s per MW of GPU power sized to measured power.',
+          },
         }),
       ),
     }),

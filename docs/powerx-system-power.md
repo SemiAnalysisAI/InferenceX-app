@@ -55,7 +55,7 @@ views API transforms a benchmark row. Changing the model does not rewrite the
 original GPU measurements or require a per-run database backfill.
 
 1. Port the upstream change module for module, map any new upstream system in
-   `system-power-model.ts`, and regenerate the manifest and parity fixture as the
+   `system-power-model.ts`, and regenerate the manifest, parity fixture and thresholds copy as the
    [power model sync rule](../AGENTS.md#power-model--ts-port-and-upstream-python-must-stay-in-sync)
    and the `packages/app/scripts/generate-power-model-parity.py` docstring describe.
 2. Run `src/lib/power/power-model-parity.test.ts` and the admission tests: a
@@ -74,14 +74,15 @@ original GPU measurements or require a per-run database backfill.
 A supported estimate also carries `deploymentBreakdownWatts`, the same deployment watts split
 by component class, in the stack order PowerX draws them. `breakdownPowerEstimate` in
 `system-power-model.ts` sums the pinned model's leaf components by name
-(`systemPowerLeafCategory`): `GPUs` is `gpu` (measured), `Grace socket (measured)` is
-`measuredCpu`, `X86CPU` / `GraceCPU` are `cpu`, `DDR5DIMM` / `LPDDR5XMemory` are `memory`, NIC
+(`systemPowerLeafCategory`): `GPUs` is `gpu` (measured), `Grace socket (measured)` and the
+measured x86 socket input `CPU` are `measuredCpu`, `X86CPU` / `GraceCPU` are `cpu`, `DDR5DIMM` / `LPDDR5XMemory` are `memory`, NIC
 cards and system-side transceivers are `nic`, NVSwitch ASICs plus the NVL72 switch tray's
-embedded EPYC are `nvswitch`, `NVMeDrive` is `storage`, PCIe switches, retimers and the shelf
-controller are `other`, fan components are `fans`, AC/DC, DC/DC and generic conversion losses are
+embedded EPYC are `nvswitch`, `NVMeDrive` is `storage`, PCIe switches, retimers, the shelf
+controller and the NVL72 board's `Other module power` are `other`, fan components are `fans`, AC/DC, DC/DC and generic conversion losses are
 `psuLoss`, and everything under `Scale-out networking` is `network`. `facility` is the model's
 PUE overhead. A measured Grace socket covers CPU + LPDDR, so NVL72 rows with socket telemetry
-carry no `cpu` or `memory` part; AMD chassis carry no `nvswitch` part and the B300 chassis no
+carry no `cpu` or `memory` part; a measured RAPL package covers the CPU only, so x86 rows with
+RAPL telemetry carry no `cpu` part but keep the modeled `memory`; AMD chassis carry no `nvswitch` part and the B300 chassis no
 `other` part. Extrapolated chassis
 attribute each part by the same measured-GPU share as `deploymentFacilityWatts`, so the parts
 always sum to it, and divided by allocated GPUs they sum to All in Measured W/GPU. The leaf
@@ -105,6 +106,36 @@ The chassis profiles describe a complete eight-GPU chassis. GB200 and GB300 are
 rack-scale systems upstream and use their own rack profiles; their topology is
 never substituted with B200 or B300.
 
+### x86 chassis CPUs
+
+AMD MI300X, MI325X and MI355X rows can carry RAPL package power for the host
+EPYC sockets. The chassis model takes it as `cpu_measured_power_per_socket`
+when the same validated window also passes a CPU-side check:
+
+- `cpu_power_valid=1`.
+- `power_audit.cpu.sensor_kind: 'rapl_package'` with matching `expected_sockets`
+  and `observed_sockets`.
+- Positive `avg_total_cpu_power_w` that equals `avg_cpu_socket_power_w` ×
+  sockets within producer rounding.
+- The socket count equals chassis × 2. Workers that share a host form one
+  chassis, and InferenceX expects two packages per distinct host, so the host's
+  sockets count once.
+- Every chassis is fully measured (`chassisBasis: 'full'`). A partial allocation
+  keeps the modeled CPU: the host's packages also serve GPUs, and possibly jobs,
+  it did not measure, so the reading cannot be attributed to it.
+
+RAPL package power has no DRAM domain, so it replaces only the modeled `X86CPU`;
+the DDR5 DIMMs stay modeled, and fans and PSU loss respond to the measured CPU
+load. It never feeds `cpu_and_dram_measured_power_per_socket`. Rows without the
+check, including every row stored before the CPU leg existed, keep the modeled
+CPU for the operating state. The estimate records which with the same `cpuBasis`
+and `measuredCpuSocketWatts` as NVL72 trays, and a measured row's CPU draws in
+the measured `measuredCpu` layer. Because a partial chassis never measures its
+CPU, an x86 Profit Estimator curve that crosses from four to eight GPUs would
+always pair a modeled and a measured knot; between such knots it uses the
+modeled CPU at both, the estimate it gave before RAPL was read, rather than
+dropping the row.
+
 ### NVL72 racks
 
 GB200 and GB300 NVL72 rows pass the same GPU contract. Their Grace sockets are
@@ -119,7 +150,7 @@ measured when the same validated window also passes a Grace-side check:
 
 Otherwise the rack model's own Grace CPU and LPDDR5X profile for the operating
 state stands in for the sockets. The estimate records which with `cpuBasis:
-'measured' | 'modeled'` (`measuredGraceSocketWatts` is null when modeled); the
+'measured' | 'modeled'` (`measuredCpuSocketWatts` is null when modeled); the
 tooltip, Profit Estimator and export label it, and the Profit Estimator never
 interpolates between a measured-Grace and a modeled-Grace knot. The CPU rail
 alone (`dcgm_cpu_rail`) omits SysIO and LPDDR5X. A `module` audit names only
@@ -137,9 +168,12 @@ curve, is unavailable (`reason: 'model-domain'`).
 NVIDIA defines the
 socket sensor only as "Power of Grace socket"; upstream treats it as the CPU and
 SysIO rails, LPDDR5X, and socket regulation (see the `power_model` README), so it
-replaces the modeled Grace CPU and LPDDR5X; nothing is added on top of either input. GPU
-board telemetry already includes the GPU module's own regulation. Tray fans still
-take the modeled LPDDR5X heat as air heat, as upstream does.
+replaces the modeled Grace CPU and LPDDR5X. GPU board telemetry already includes the GPU
+module's own regulation. Each board (one Grace socket, two GPUs) also carries upstream's
+fixed `Other module power`, 39.3 W: NVML module power less both GPU meters and the socket
+meter, the median of 12 published points (40.2 W on 13 held-out points). It applies with a
+measured or a modeled socket, sits downstream of the tray converter so conversion and shelf
+loss respond to it, and counts as cold-plate heat, as upstream does.
 
 Upstream takes one W/GPU and one W/socket for the whole rack. The measured trays
 are therefore folded into a rack of identical trays at their mean full-tray GPU
@@ -163,12 +197,15 @@ For a single-node deployment, the producer's physical width is `TP * PP * PCP`.
 EP partitions that width. Some existing API configuration aliases contain
 `TP * EP`; the model cross-checks the physical width against measured total and
 per-GPU watts instead of trusting or summing those aliases. Multi-node and
-disaggregated inputs require one chassis (one to eight GPUs) per measured
-worker, distinct worker hosts, and consistent total/role watts. A role average
-alone cannot establish physical placement or evaluate each host's nonlinear
-model. CPU-only frontend workers are excluded from GPU-chassis counting. Separate CPU-only
+disaggregated inputs require one host per measured worker, at most one chassis
+(one to eight GPUs) or one tray (one to four GPUs) per host, and consistent
+total/role watts. Workers that share a host are one chassis or tray, modeled at
+their combined GPU count and measured watts: 2-GPU prefill workers are placed
+two to an NVL72 tray, for example. A role average alone cannot establish
+physical placement or evaluate each host's nonlinear model. CPU-only frontend workers are excluded from GPU-chassis counting. Separate CPU-only
 frontend/router hosts are outside this estimate; CPU power within GPU chassis
-follows the operating state.
+follows the operating state unless validated socket telemetry replaces it (see
+the CPU sections above).
 
 The default measured contract is numeric `power_valid=1` and metric schema 2.
 The original validated single-node producer predates the schema marker but

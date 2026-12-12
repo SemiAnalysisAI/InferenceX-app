@@ -120,6 +120,8 @@ const systemPower = {
   topologyBasis: 'worker-hosts',
   chassisBasis: 'full',
   telemetryBasis: 'validated-v2',
+  cpuBasis: 'modeled',
+  measuredCpuSocketWatts: null,
 } satisfies SystemPowerEstimate;
 
 describe('run-specific framework tooltip labels', () => {
@@ -173,9 +175,9 @@ describe('modeled system-power tooltip', () => {
     expect(html).toContain('12,000 W');
     expect(html).toContain('14,400 W');
     expect(html).toContain('PUE 1.2');
-    expect(html).toContain('Measured IT power per GPU (no PUE)');
-    expect(html).toContain('Measured facility power');
-    expect(html).not.toContain('Modeled');
+    expect(html).toContain('Modeled IT power per GPU (no PUE)');
+    expect(html).toContain('Modeled facility power');
+    expect(html).not.toMatch(/Measured (?:deployment )?(?:IT|facility)/u);
     expect(html).toContain('2 full eight-GPU chassis · 16 GPUs');
     expect(html).toContain('Operating state: agentic · scale-out on');
     expect(html).toContain(
@@ -244,6 +246,21 @@ describe('modeled system-power tooltip', () => {
         pt({ hwKey: 'gb300', modeledSystemPower: modelSystemPower(gb300DisaggRow()) }),
         ['2 full NVL72 compute trays · 8 GPUs', '98 W/socket', 'PUE 1.1'],
       ],
+      [
+        pt({
+          hwKey: 'mi355x',
+          modeledSystemPower: {
+            ...systemPower,
+            hardware: 'mi355x',
+            cpuBasis: 'measured',
+            measuredCpuSocketWatts: 210.25,
+          },
+        }),
+        [
+          'Measured CPU package power (RAPL):</strong> 210 W/socket',
+          'Measured: GPU boards and host CPU packages',
+        ],
+      ],
     ];
     for (const [data, expected] of cases) {
       const official = makeTooltipConfig({ data });
@@ -306,6 +323,8 @@ describe('modeled system-power tooltip', () => {
       expect(html).toContain(`<span data-power-reading>${watts} W/GPU${pill}</span>`);
       expect(html).not.toContain(`<span data-power-reading>${watts} W/GPU</span>${pill}`);
     }
+    // The pills label NVIDIA and AMD rows alike, so their tooltips name no collector.
+    expect(html).not.toContain('DCGM');
   });
 
   it('keeps the hover card compact and leaves unrelated metrics unchanged', () => {
@@ -320,9 +339,9 @@ describe('modeled system-power tooltip', () => {
   it('localizes the measurement boundary and occupancy assumptions', () => {
     const html = detailsText(makeTooltipConfig({ locale: 'zh' }));
     expect(html).toContain('GPU 实测功耗');
-    expect(html).toContain('整个部署的实测 IT 功耗');
-    expect(html).toContain('实测数据中心功耗');
-    expect(html).not.toContain('功耗估算');
+    expect(html).toContain('整个部署的 IT 功耗估算');
+    expect(html).toContain('数据中心功耗估算');
+    expect(html).not.toMatch(/实测 ?(?:IT|数据中心)/u);
     expect(html).toContain('2 个完整八卡机箱 · 16 张 GPU');
     expect(html).toContain('运行状态： 智能体 · scale-out 开启');
     expect(html).toContain('计入 GPU 机箱内的 CPU');
@@ -635,6 +654,11 @@ describe('buildPointDetails', () => {
       }),
     );
     expect(details.links.map((link) => link.action)).toEqual(['reproduce']);
+  });
+
+  it('offers no Reproduce for accelerators other than NVIDIA and AMD GPUs', () => {
+    const details = buildPointDetails(tooltipConfig({ data: pt({ id: undefined, hw: 'tpuv7' }) }));
+    expect(details.links.map((link) => link.action)).not.toContain('reproduce');
   });
 
   it('includes date, xLabel, and yLabel', () => {

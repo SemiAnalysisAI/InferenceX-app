@@ -3,13 +3,13 @@ import { cycleToTheme } from '../support/theme';
 
 const optionalThemes = APP_THEMES.filter((theme) => !['light', 'dark', 'system'].includes(theme));
 const featureCode =
-  /THREE\.WebGLRenderer|WebGLRenderer:|LOS SANTOS 3D|minecraft-click\.mp3|ender-dragon\.mp3|Loading Luigi Circuit|inferencex-minecraft-worlds|mc-panorama-cube|\.mc-hotbar-wrap|\.mc-boss|\.mc-endgame-guide|\.csgo-scene|\.gta-scene|\.mc-dragon-flyacross|\.kart-scene|\.doom-scene|\.halo-scene|halo-theme\.css|\.excalidraw-scene|excalidraw-theme\.css|orange-chicken-theme\.css|\.orange-chicken-marker|\.orange-chicken-theme-banner|font-family:\s*["']?(?:Monocraft|Pricedown|ChaletComprime|Industry|Halo|Excalifont)/i;
+  /THREE\.WebGLRenderer|WebGLRenderer:|LOS SANTOS 3D|minecraft-click\.mp3|ender-dragon\.mp3|Loading Luigi Circuit|inferencex-minecraft-worlds|mc-panorama-cube|\.mc-hotbar-wrap|\.mc-boss|\.mc-endgame-guide|\.csgo-scene|\.gta-scene|\.mc-dragon-flyacross|\.kart-scene|\.excalidraw-(?:scene|relay|board-toggles|ip-workbench)|excalidraw-theme\.css|orange-chicken-theme\.css|lego-theme\.css|\.lego-scene|ghibli-theme\.css|\.ghibli-scene|simpsons-theme\.css|\.simpsons-scene|south-park-theme\.css|\.south-park-scene|\.orange-chicken-marker|\.orange-chicken-theme-banner|font-family:\s*["']?(?:Monocraft|Pricedown|ChaletComprime|Excalifont|Lego|Ghibli|Simpsons|Springfield|SouthPark|Virgil|Csgo|OrangeChicken)/i;
 const featureAsset = new RegExp(
-  `/decorative/(?:${optionalThemes.join('|')})/|minecraft-click\\.mp3|Monocraft-|Pricedown|ChaletComprime|Industry-|Excalifont-|halo[^/]*\\.(?:woff2?|ttf|otf|mp3|ogg|wav)|youtube(?:-nocookie)?\\.com|ytimg\\.com`,
+  `/decorative/(?:${optionalThemes.join('|')})/|minecraft-click\\.mp3|Monocraft-|Pricedown|ChaletComprime|Excalifont-|Lego-|Ghibli-|Simpsons-|springfield-|SouthPark-|Virgil-|Csgo-|OrangeChicken-|youtube(?:-nocookie)?\\.com|ytimg\\.com`,
   'i',
 );
 const featureElements =
-  '[data-testid="minecraft-game"], [data-testid="minecraft-play-banner"], [data-testid="kart-game"], [data-testid$="-theme-banner"], .mc-dragon-flyacross, .orange-chicken-marker';
+  '[data-testid="minecraft-game"], [data-testid="minecraft-play-banner"], [data-testid="kart-game"], [data-testid$="-theme-banner"], .mc-dragon-flyacross, .orange-chicken-marker, .oc-marker, .orange-chicken-scene';
 const isFeatureAsset = (url: string) => featureAsset.test(decodeURIComponent(url));
 
 function saveMediaOptIns(win: Window, enabled: boolean) {
@@ -29,7 +29,9 @@ function expectNoOptionalResources(requests: string[]) {
     expect(resources.filter((entry) => isFeatureAsset(entry.name))).to.have.length(0);
     expect(
       [...win.document.fonts].filter((font) =>
-        /monocraft|pricedown|chalet|industry|halo|excalifont/i.test(font.family),
+        /monocraft|pricedown|chalet|excalifont|lego|ghibli|simpsons|southpark|virgil|csgo|orangechicken|springfield/i.test(
+          font.family,
+        ),
       ),
     ).to.have.length(0);
     for (const resource of resources.filter((entry) => /\.(?:js|css)(?:\?|$)/.test(entry.name))) {
@@ -59,6 +61,19 @@ const seo = (doc: Document) => [
 ];
 
 describe('optional themes stay off the default page', () => {
+  for (const retired of ['doom', 'halo']) {
+    it(`migrates a retired ${retired} preference to dark`, () => {
+      cy.visit('/', {
+        onBeforeLoad(win) {
+          win.localStorage.setItem('theme', retired);
+          saveMediaOptIns(win, false);
+        },
+      });
+      cy.get('html').should('have.class', 'dark').and('not.have.class', retired);
+      cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal('dark'));
+    });
+  }
+
   for (const route of ['/', '/zh']) {
     it(`${route} migrates a retired kart preference and keeps the toggle usable`, () => {
       const requests: string[] = [];

@@ -2,7 +2,7 @@ import {
   DB_MODEL_TO_DISPLAY,
   DISPLAY_MODEL_TO_DB,
   POWER_METRIC_KEYS,
-  SCENARIO_KEYS,
+  TOKEN_SCENARIO_KEYS,
 } from '@semianalysisai/inferencex-constants';
 import { COLLECTIVEX_VERSIONS } from '@semianalysisai/inferencex-db/collectivex/types';
 
@@ -283,12 +283,20 @@ const benchmarkMetricsSchema: ApiSchema = {
   additionalProperties: numberSchema,
   description:
     'Scalar metric map. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
-  properties: Object.fromEntries(
-    POWER_METRIC_KEYS.map((key): [string, ApiSchema] => [
-      key,
-      { type: 'number', description: powerMetricDescriptions[key] },
-    ]),
-  ),
+  properties: {
+    ...Object.fromEntries(
+      POWER_METRIC_KEYS.map((key): [string, ApiSchema] => [
+        key,
+        { type: 'number', description: powerMetricDescriptions[key] },
+      ]),
+    ),
+    server_cache_hit_rate_source: {
+      type: 'string',
+      enum: ['producer', 'trace_counters'],
+      description:
+        'Agentic rows: where the cache hit rates came from. producer = the benchmark result’s own valid rates; trace_counters = rates derived from the trace’s prompt-token counters. Absent on older rows.',
+    },
+  },
 };
 const powerAuditSchema: ApiSchema = {
   type: 'object',
@@ -324,10 +332,19 @@ const powerAuditSchema: ApiSchema = {
       description:
         'CPU-side leg provenance emitted alongside cpu_power_valid: the sensor kind that fed the CPU-side keys (on NVL72, module preferred over grace_socket over dcgm_cpu_rail; rapl_package on single-node AMD EPYC hosts), its collector, expected vs. observed sockets (two per compute tray or AMD host), stored sample rows, and the leg’s reason codes (empty when valid). Absent on runs without the CPU-side leg.',
     },
+    warnings: {
+      ...arraySchema(stringSchema),
+      description:
+        'Producer warning codes that do not withhold power by themselves; power_valid and power_invalid_reasons still carry the verdict. topology_env_mismatch_warning means the job’s declared role GPU counts differed from the srt-slurm manifest placement, and the row took its GPU counts from the placement.',
+    },
+    warning_details: {
+      ...arraySchema(stringSchema),
+      description: 'Human-readable text for the warnings, such as both role GPU counts.',
+    },
   },
   additionalProperties: true,
   description:
-    'Compact power measurement-window audit emitted alongside the power_valid verdict: window bounds, expected vs. observed GPU counts, sample statistics, and producer identity (producer_sha / exporter_image_sha256 are null for single-node telemetry without an srt-slurm producer). source names the validation document: a relative path within the source run artifact bundle or, on AgentX rows whose retained window ingest or backfill recovered, the alias power_validation_<stem>_conc<N>.json for LOGS/agentic/conc_<N>/power_validation.json in the power_audit_<stem> artifact (such rows carry only source and the window bounds); observed_gpu_ids contains producer device identifiers, which may be indices rather than physical UUIDs. cpu carries the CPU-side leg’s provenance (NVL72 or single-node AMD) when that leg ran. Present on valid and invalid rows when emitted; absence alone does not establish age or validity.',
+    'Compact power measurement-window audit emitted alongside the power_valid verdict: window bounds, expected vs. observed GPU counts, sample statistics, and producer identity (producer_sha / exporter_image_sha256 are null for single-node telemetry without an srt-slurm producer). source names the validation document: a relative path within the source run artifact bundle or, on AgentX rows whose retained window ingest or backfill recovered, the alias power_validation_<stem>_conc<N>.json for LOGS/agentic/conc_<N>/power_validation.json in the power_audit_<stem> artifact (such rows carry only source and the window bounds); observed_gpu_ids contains producer device identifiers, which may be indices rather than physical UUIDs. cpu carries the CPU-side leg’s provenance (NVL72 or single-node AMD) when that leg ran. warnings and warning_details list producer warnings that do not withhold power by themselves, such as topology_env_mismatch_warning. Present on valid and invalid rows when emitted; absence alone does not establish age or validity.',
 };
 const workerPowerSchema = objectSchemaWithOptional(
   {
@@ -411,10 +428,10 @@ const paretoResponseSchema = objectSchema({
   selection: objectSchema({
     model: stringSchema,
     rawModel: stringSchema,
-    scenario: { type: 'string', enum: SCENARIO_KEYS },
+    scenario: { type: 'string', enum: TOKEN_SCENARIO_KEYS },
     sequence: {
       type: 'string',
-      enum: SCENARIO_KEYS,
+      enum: TOKEN_SCENARIO_KEYS,
       description: 'Older name of scenario, kept for existing clients.',
     },
     xMetric: stringSchema,
@@ -903,7 +920,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Exact workload scenario. AgentX uses benchmark_type=agentic_traces; fixed workloads use single_turn and matching ISL/OSL.',
         '精确匹配的工作负载场景。AgentX 对应 benchmark_type=agentic_traces；固定长度工作负载对应 single_turn 和匹配的 ISL/OSL。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -913,7 +930,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent.',
         'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       ...(['xMetric', 'yMetric'] as const).map((key) =>
@@ -1099,8 +1116,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/benchmarks',
     summary: text('Read benchmark results', '读取基准结果'),
     description: text(
-      'Returns raw benchmark rows for a display model. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. An AgentX curve is scoped by model, hardware, framework, precision, and workload: a normal run replaces all prior topology, speculative-decoding, and offload variants in that curve. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity.',
-      '返回指定展示模型的原始基准测试数据行。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线；常规运行会整体替换同一曲线中此前的所有拓扑、推测解码和 offload 变体。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。',
+      'Returns raw benchmark rows for a display model. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. An AgentX curve is scoped by model, hardware, framework, precision, and workload: a normal run replaces all prior topology, speculative-decoding, and offload variants in that curve. Each point release of a grouped model (for example glm5.2 and glm5.3 under GLM-5.2) keeps its own curve here; where a model marks its releases interchangeable (interchangeableReleases in /api/v1/views/options, today only GLM-5.2), the dashboard and /api/v1/views/* draw only the release that ran last on a hardware, framework, and precision line that more than one has run. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity.',
+      '返回指定展示模型的原始基准测试数据行。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线；常规运行会整体替换同一曲线中此前的所有拓扑、推测解码和 offload 变体。归入同一展示模型的各个小版本（point release，例如 GLM-5.2 下的 glm5.2 和 glm5.3）在本接口中各自保留自己的曲线；如果模型把小版本标记为可互换（/api/v1/views/options 中的 interchangeableReleases，目前只有 GLM-5.2），且多个小版本在同一硬件、框架和精度下都有数据，仪表板和 /api/v1/views/* 只绘制最近一次运行的那个小版本。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -1172,7 +1189,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Required when view=calculator and ignored otherwise. Unknown values yield 400 Unknown calculator scenario.',
         '当 view=calculator 时必填，其余情况会被忽略。未知值返回 400 Unknown calculator scenario。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -1182,7 +1199,7 @@ export const apiOperations: readonly ApiOperation[] = [
         'enum',
         'Older name of scenario, still accepted in its place. scenario takes precedence when both are sent. Unknown values yield 400 Unknown calculator sequence.',
         'scenario 的旧参数名，仍可代替 scenario 使用。同时传入时以 scenario 为准。未知值返回 400 Unknown calculator sequence。',
-        { type: 'string', enum: SCENARIO_KEYS },
+        { type: 'string', enum: TOKEN_SCENARIO_KEYS },
         '1k/1k',
       ),
       parameter(
@@ -1200,8 +1217,8 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         false,
         'enum',
-        'For Kimi-K3.1-Pro, whose vLLM/TokenSpeed results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM/TokenSpeed rows (wrappers such as dynamo-, llmd- and -disagg count as their engine), and both keep rows from other engines, the rows the dashboard plots on that engine’s graph. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
-        '适用于 Kimi-K3.1-Pro：其 vLLM 和 TokenSpeed 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 vLLM 和 TokenSpeed 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），两者都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
+        'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM rows (wrappers such as dynamo-, llmd- and -disagg count as their engine), and both keep rows from other engines, the rows the dashboard plots on that engine’s graph. TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with both. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
+        '适用于 Kimi-K3.1-Pro：其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 vLLM 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），两者都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。TokenSpeed 同时支持这两种 drafter，因此其数据行按 spec_method 划分：draft_model 归入 sglang，mtp 归入 vllm，其他 TokenSpeed 数据行两者都保留。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
         { type: 'string', enum: ['sglang', 'vllm'] },
         'sglang',
       ),
@@ -1474,8 +1491,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/tco-feed',
     summary: text('Compute a TCO feed', '计算 TCO 数据源'),
     description: text(
-      'Computes Pareto-frontier throughput points or weighted scores for spreadsheet TCO models. Every scoring assumption is encoded in the URL. CSV returns the same selected view as a flat table.',
-      '为电子表格中的 TCO 模型计算帕累托前沿上的吞吐量数据点或加权分数。所有评分假设都编码在 URL 中。CSV 会以扁平表格形式返回当前所选视图中的相同数据。',
+      'Computes Pareto-frontier throughput points or weighted scores for spreadsheet TCO models. GLM-5.2 and GLM-5.3 are interchangeable releases of one model: a hardware, framework, and precision line that both have run contributes only the release that ran there last. Every scoring assumption is encoded in the URL. CSV returns the same selected view as a flat table.',
+      '为电子表格中的 TCO 模型计算帕累托前沿上的吞吐量数据点或加权分数。GLM-5.2 与 GLM-5.3 是同一模型下可互换的小版本（point release）：两者在同一硬件、框架和精度下都有数据时，只取最近一次运行的那个小版本。所有评分假设都编码在 URL 中。CSV 会以扁平表格形式返回当前所选视图中的相同数据。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -3196,8 +3213,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/gpu-metrics-point/stats',
     summary: text('Read power load-swing statistics', '读取功耗负载波动统计'),
     description: text(
-      'Load-swing statistics of the PowerX power trace recorded while one benchmark point ran, from the stored one-second buckets of the per-GPU mean: peak, min, idle floor (P5 before the serving window), window mean, P5/P95, largest 1 s and 5 s change, ramp up/down per second and volatility (std ÷ mean), with the recorded serving window and the count of telemetry gaps that were skipped rather than bridged. One entry per linked power series (a single-node artifact, or one validation window of a sweep bundle). The same function serves the PowerX Over time view. scale=nvl72 multiplies by 72 into kW per rack as an upper bound that assumes every GPU swings together. format=csv returns the per-second trace instead. role=prefill|decode|split reads only that worker pool’s GPUs of disaggregated traces. Every read checks the live telemetry revision; responses are no-store.',
-      '一个基准测试点运行期间记录的 PowerX 功耗曲线的负载波动统计，基于已存的每 GPU 均值一秒桶：峰值、最小值、空闲底线（服务窗口前的 P5）、窗口均值、P5/P95、最大 1 秒与 5 秒变化、每秒上升/下降速率以及波动率（标准差 ÷ 均值），并附记录的服务窗口和被跳过（而非补插）的遥测间断数。每个关联功耗序列（单节点产物，或 sweep bundle 的一个验证窗口）各一条。PowerX 的“随时间变化”视图使用同一函数。scale=nvl72 乘以 72 换算为每机架 kW，是假设全部 GPU 同步波动的上限。format=csv 改为返回逐秒曲线。role=prefill|decode|split 仅读取分离式曲线中该工作池的 GPU。每次读取都核对实时遥测版本；响应为 no-store。',
+      'Load-swing statistics of one benchmark point’s power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility and skipped telemetry gaps. One entry per power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace. Responses are no-store.',
+      '某基准测试点的功耗负载波动统计，基于每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1 秒与 5 秒变化、升降速率、波动率及遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。响应为 no-store。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3277,7 +3294,7 @@ export const apiOperations: readonly ApiOperation[] = [
                 gapCount: integerSchema,
                 peak: numberSchema,
                 min: numberSchema,
-                idleFloor: nullableNumberSchema,
+                preWindowP5: nullableNumberSchema,
                 mean: nullableNumberSchema,
                 p5: nullableNumberSchema,
                 p95: nullableNumberSchema,
@@ -3300,7 +3317,8 @@ export const apiOperations: readonly ApiOperation[] = [
           definitions: {
             peak_min_delta_ramp: 'whole run, per-GPU mean of each one-second bucket',
             mean_p5_p95_volatility: 'validated serving window only',
-            idle_floor: 'P5 of the samples before the serving window starts',
+            pre_window_p5:
+              '5th percentile of the samples before the serving window starts; those seconds can carry requests, so it is not an idle measurement',
             ramp: 'largest change over a 5-second span divided by that span',
             gaps: 'buckets more than 1.5× the sample interval apart are counted and never bridged',
           },
@@ -3311,29 +3329,31 @@ export const apiOperations: readonly ApiOperation[] = [
           ],
           series: [
             {
-              artifact: 'gpu_metrics_dsv4pro_8k1k_fp4_vllm_tp8_c64',
+              artifact:
+                'power_audit_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590',
               role: 'all',
-              source: null,
+              source:
+                'power_validation_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590.json',
               gpuCount: 8,
-              window: { startSeconds: 212, endSeconds: 1407 },
+              window: { startSeconds: 59.4, endSeconds: 3699.4 },
               stats: {
                 unit: 'W per GPU',
                 sampleIntervalSeconds: 1,
-                sampleCount: 1480,
-                windowSampleCount: 1196,
-                preServingSampleCount: 212,
+                sampleCount: 3760,
+                windowSampleCount: 3640,
+                preServingSampleCount: 60,
                 gapCount: 0,
-                peak: 1012.4,
-                min: 141.2,
-                idleFloor: 143.8,
-                mean: 871.5,
-                p5: 744.1,
-                p95: 968.3,
-                maxDelta1s: 318.6,
-                maxDelta5s: 612.9,
-                rampUpPerSecond: 122.6,
-                rampDownPerSecond: 97.4,
-                volatility: 0.071,
+                peak: 773.9,
+                min: 291.5,
+                preWindowP5: 384.9,
+                mean: 658,
+                p5: 448.8,
+                p95: 738.6,
+                maxDelta1s: 273.8,
+                maxDelta5s: 319.2,
+                rampUpPerSecond: 63.4,
+                rampDownPerSecond: 62.5,
+                volatility: 0.126,
               },
             },
           ],
@@ -3343,7 +3363,7 @@ export const apiOperations: readonly ApiOperation[] = [
             mediaType: 'text/csv',
             schema: stringSchema,
             example:
-              'artifact,source,t_s,since_serving_s,in_validated_window,w_per_gpu\r\ngpu_metrics_dsv4pro_8k1k_fp4_vllm_tp8_c64,,0,-212,0,143.8',
+              'artifact,source,t_s,since_serving_s,in_validated_window,w_per_gpu\r\npower_audit_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590,power_validation_dsv4_tp8_conc64_kvdram-vllm-simple_spec-draft_model_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpatrue_disagg-f-157e2edfb5381ab6c590.json,0.3,-59.1,0,513.3',
           },
         ],
       ),
@@ -3429,8 +3449,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/trace-server-metrics',
     summary: text('Read trace server metrics', '读取跟踪服务器指标'),
     description: text(
-      'Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. TokenSpeed exports device KV utilization and running/waiting request gauges; unavailable cache-hit and token-throughput measurements remain empty. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
-      '返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 提供设备 KV 使用率以及运行中和排队请求数；未提供的缓存命中率和 token 吞吐量指标保留为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
+      'Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
+      '返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
     ),
     audience: 'public',
     stability: 'beta',

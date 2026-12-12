@@ -461,6 +461,18 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
       appendOnly: true,
     },
   },
+  {
+    id: 'run-47059382670-restore-append-only',
+    reason:
+      'Audited exception: PR #5313 added five Kimi-K3.1-Pro MI355X vLLM MoRI disaggregated points under a new config key, which the sweep planner does not accept as append-only. It was ingested as a full replacement, which hid the six single-node points from run 47089346632 (PR #5360) on the same curve; those points run a separate line and image, were not affected, and carry forward.',
+    githubRunId: 47059382670,
+    runAttempt: 2,
+    baseRef: '470a9f1e5785a65409faa8a7adcbfd7ec3cf1c52',
+    headRef: '95e548ee401f8c982e62831c3b185b3cc8863e6d',
+    set: {
+      appendOnly: true,
+    },
+  },
 ];
 
 export type JsonValue =
@@ -1420,17 +1432,6 @@ export function planBenchmarkPoint<T extends BackfillablePoint>(
   const applied = applyBenchmarkPointBackfill(run.githubRunId, run.runAttempt, point);
   recordBackfilledPointIdentity(seen, applied.sourceIdentity, applied.desiredIdentity);
   return { kind: 'planned', point: applied.point, backfillId: applied.backfillId };
-}
-
-export function backfilledPoints<T extends Omit<BackfillablePoint, 'configId'>>(
-  run: { githubRunId: number; runAttempt: number | null | undefined },
-  points: readonly T[],
-): T[] {
-  return points.map(
-    (point) =>
-      applyBenchmarkPointBackfill(run.githubRunId, run.runAttempt, { ...point, configId: -1 })
-        .point,
-  );
 }
 
 export function isRunAttemptPurged(githubRunId: number, runAttempt?: number): boolean {

@@ -30,6 +30,7 @@ import {
   fitPillSegments,
   parallelismLabelBoxes,
   pillObstacles,
+  pillTextWidth,
   pillWidthBudget,
   placeLineLabels,
   updateRenderedLineLabels,
@@ -131,10 +132,12 @@ import {
 } from '@/lib/charts/chart-utils';
 import { frontierHardwareKeys } from '@/components/inference/utils/pareto-series';
 import {
+  betterDirectionFor,
   globalParetoFrontier,
   paretoHighlightArea,
   paretoHighlightGeometry,
 } from '@/components/inference/utils/global-pareto';
+import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
   upperPowerEnvelope,
@@ -186,6 +189,7 @@ import {
 } from '@/components/inference/powerx/powerx-role';
 import { renderOffloadHalo } from '@/components/inference/utils/offload-halo';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
   isRoleLocalMeasuredEnergyConfigKey,
@@ -228,6 +232,9 @@ import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
 } from '@/components/inference/utils/overflowContinuations';
+
+const measurePillText = (value: string, weight: string) =>
+  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
 
 const PowerTelemetryDialog = dynamic(
   () =>
@@ -288,6 +295,9 @@ const formatChangelogDescription = (desc: string | string[]): React.JSX.Element 
     </div>
   );
 };
+
+/** Half the box a video point's mark keeps line pills off, the /vgx results chart's reach. */
+const VIDEO_MARK_REACH = 7;
 
 const CHART_MARGIN = { top: 24, right: 10, bottom: 60, left: 72 };
 const Y_AXIS_LABEL_GUTTER = 32;
@@ -523,6 +533,8 @@ const SCATTER_STRINGS = {
       'This dataset does not report role-level prefill/decode energy. Choose a different model, scenario, precision, date, or measured-energy metric.',
     noMeasuredDataHint:
       'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
+    noActiveTokenDataHint:
+      'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
     unofficialRun: 'Unofficial run',
     branch: 'Branch',
@@ -562,6 +574,8 @@ const SCATTER_STRINGS = {
       '当前数据集未提供 Prefill/Decode 各角色的能耗数据。请选择其他模型、场景、精度、日期或实测能耗指标。',
     noMeasuredDataHint:
       '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
+    noActiveTokenDataHint:
+      '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
     unofficialTitle: (branch: string) => `非官方：${branch}`,
     unofficialRun: '非官方运行',
     branch: '分支',
@@ -667,6 +681,7 @@ const ScatterGraph = React.memo(
       setQuickFilterPower,
       setQuickFilterTopologies,
     } = useInferenceActions();
+    const videoChart = useMemo(() => data.some((point) => point.video), [data]);
     const paretoDirection = chartDefinition[`${selectedYAxisMetric}_roofline`] as
       | ParetoDirection
       | undefined;
@@ -692,7 +707,7 @@ const ScatterGraph = React.memo(
       [showPowerEnvelope, paretoDirection, selectedYAxisMetric],
     );
     const locale = useLocale();
-    // PowerX names the measured boundaries the way its Count control does.
+    // PowerX names the boundaries the way its Count control does.
     const powerXSurface = usePowerXSurface();
     const powerLabelStyle: PowerBasisLabelStyle = powerXSurface ? 'count' : 'basis';
     // PowerX, Power draw as % of TDP: shade each chip's headroom from its P90 draw to 100 %.
@@ -1839,6 +1854,15 @@ const ScatterGraph = React.memo(
       getCssColor,
     ]);
 
+    const betterDirection = useMemo(
+      () => betterDirectionFor(paretoDirection, selectedYAxisMetric),
+      [paretoDirection, selectedYAxisMetric],
+    );
+    const betterCorner = useMemo(
+      () => betterCornerLayer(betterDirection, locale),
+      [betterDirection, locale],
+    );
+
     const powerCompareMode = useMemo(() => {
       const official = inferPowerCompare(pointsData);
       return official === 'none' ? inferPowerCompare(processedOverlayData) : official;
@@ -2964,9 +2988,21 @@ const ScatterGraph = React.memo(
             }
           }
 
+          const occluders = showLineLabels ? pillOccluders(xScale, yScale) : [];
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
-            occluders: showLineLabels ? pillOccluders(xScale, yScale) : [],
+            occluders,
+            // Video deployments keep pills off every drawn point, as /vgx does.
+            obstacles: videoChart
+              ? occluders.flatMap(({ points }) =>
+                  points.map((at) => ({
+                    left: at.x - VIDEO_MARK_REACH,
+                    right: at.x + VIDEO_MARK_REACH,
+                    top: at.y - VIDEO_MARK_REACH,
+                    bottom: at.y + VIDEO_MARK_REACH,
+                  })),
+                )
+              : undefined,
             labelEverySeries: true,
             iconFor: (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
             configureGroup: (labelGroup, label) => {
@@ -3041,14 +3077,11 @@ const ScatterGraph = React.memo(
               const fitted = fitPillSegments(
                 segments,
                 pillWidthBudget(ctx.width) - textX - 10,
-                (value, weight) =>
-                  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), {
-                    whiteSpace: 'pre-wrap',
-                  }),
+                measurePillText,
               );
               // Translators can insert tspans without bound data; those match no key and exit.
               text
-                .selectAll<SVGTSpanElement, (typeof segments)[number] | undefined>('tspan')
+                .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
                 .data(fitted, (segment) => segment?.className ?? '')
                 .join('tspan')
                 .attr('class', (segment) => segment.className)
@@ -3060,14 +3093,13 @@ const ScatterGraph = React.memo(
               const maxLineWidth = ctx.width - textX - 10;
               let lineWidth = 0;
               text
-                .selectAll<SVGTSpanElement, (typeof segments)[number]>('tspan')
+                .selectAll<SVGTSpanElement, (typeof fitted)[number]>('tspan')
                 .each(function (segment) {
-                  const width = measureTextWidth(
-                    segment.text,
-                    chartFont(CHART_TYPE.lineLabel, segment.weight),
-                    { whiteSpace: 'pre-wrap' },
-                  );
-                  if (lineWidth > 0 && lineWidth + width > maxLineWidth) {
+                  const width = pillTextWidth(segment.text, segment.weight, measurePillText);
+                  if (
+                    lineWidth > 0 &&
+                    (segment.lineBreak === true || lineWidth + width > maxLineWidth)
+                  ) {
                     d3.select(this)
                       .attr('x', textX)
                       .attr('dy', CHART_TYPE.lineLabel + 3);
@@ -3668,6 +3700,7 @@ const ScatterGraph = React.memo(
           background: current.getCssColor('--background'),
           foreground: current.getCssColor('--foreground'),
           mutedForeground: current.getCssColor('--muted-foreground'),
+          topInset: betterCornerTopInset(betterDirection),
           onLinkClick: (annotation) =>
             annotation.issue &&
             track('inference_known_issue_clicked', {
@@ -3833,10 +3866,13 @@ const ScatterGraph = React.memo(
         perfRulerLayer,
         knownIssueLayer,
         ceilingLayer,
+        betterCorner,
       );
       return result;
     }, [
       displayedRooflines,
+      betterCorner,
+      betterDirection,
       paretoHighlightLayer,
       groupDisplayedPoints,
       showPowerEnvelope,
@@ -4256,11 +4292,14 @@ const ScatterGraph = React.memo(
           emptyReason === 'selection'
             ? isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
               ? legendT.noRoleEnergyDataHint
-              : isAllInMeasuredConfigKey(selectedYAxisMetric)
-                ? ALL_IN_MEASURED_EMPTY[locale]
-                : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-                  ? legendT.noMeasuredDataHint
-                  : undefined
+              : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+                  selectedScenario !== Scenario.AgenticTraces
+                ? legendT.noActiveTokenDataHint
+                : isAllInMeasuredConfigKey(selectedYAxisMetric)
+                  ? ALL_IN_MEASURED_EMPTY[locale]
+                  : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+                    ? legendT.noMeasuredDataHint
+                    : undefined
             : undefined
         }
         onShowChips={() => {
@@ -4720,6 +4759,7 @@ const ScatterGraph = React.memo(
             overlayPoints={processedOverlayData}
             hardwareLabel={frontierHardwareLabel}
             hardwareColor={frontierHardwareColor}
+            cachedShare={selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY}
           />
         )}
         {powerTelemetryPoint === null ? null : (

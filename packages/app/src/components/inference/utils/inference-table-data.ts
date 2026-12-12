@@ -6,6 +6,7 @@ import type {
 } from '@/components/inference/types';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import type { Locale } from '@/lib/i18n/i18n';
+import type { CachedShareSource } from '@/lib/power/active-token-energy';
 import type { SystemPowerUnsupportedReason } from '@/lib/power/modeled-system-power';
 
 /** Table candidates keep GPU measurements even when the all-in model cannot run. */
@@ -29,7 +30,7 @@ export function inferenceTableYValue(point: InferenceData, yPath?: string): numb
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-type UnavailableReason = SystemPowerUnsupportedReason | 'energy' | 'model-unavailable';
+export type AllInUnavailableReason = SystemPowerUnsupportedReason | 'energy' | 'model-unavailable';
 
 const ALL_IN_MEASURED_ENERGY_FIELDS: ReadonlySet<string> = new Set<PowerBasisFieldKey>([
   'itModeledJPerOutputToken',
@@ -41,7 +42,7 @@ const ALL_IN_MEASURED_ENERGY_FIELDS: ReadonlySet<string> = new Set<PowerBasisFie
 export function allInMeasuredUnavailableReason(
   point: InferenceData,
   metricKey: string,
-): UnavailableReason | null {
+): AllInUnavailableReason | null {
   if (Number.isFinite(point[metricKey as YAxisMetricKey]?.y)) return null;
   if (point.modeledSystemPower?.status === 'unsupported') return point.modeledSystemPower.reason;
   if (
@@ -52,7 +53,7 @@ export function allInMeasuredUnavailableReason(
   return 'model-unavailable';
 }
 
-const REASONS: Record<UnavailableReason, Record<Locale, string>> = {
+const REASONS: Record<AllInUnavailableReason, Record<Locale, string>> = {
   workload: { en: 'Unsupported workload', zh: '不支持此工作负载' },
   hardware: { en: 'Unsupported hardware', zh: '不支持此硬件' },
   telemetry: { en: 'GPU telemetry missing or invalid', zh: 'GPU 遥测缺失或无效' },
@@ -64,11 +65,37 @@ const REASONS: Record<UnavailableReason, Record<Locale, string>> = {
   'model-unavailable': { en: 'All-in estimate unavailable', zh: '整体功耗估算不可用' },
 };
 
+export function allInMeasuredReasonLabel(reason: AllInUnavailableReason, locale: Locale): string {
+  return REASONS[reason][locale];
+}
+
 export function allInMeasuredStatusLabel(
   point: InferenceData,
   metricKey: string,
   locale: Locale,
 ): string {
   const reason = allInMeasuredUnavailableReason(point, metricKey);
-  return reason === null ? (locale === 'zh' ? '可用' : 'Available') : REASONS[reason][locale];
+  return reason === null
+    ? locale === 'zh'
+      ? '可用'
+      : 'Available'
+    : allInMeasuredReasonLabel(reason, locale);
+}
+
+const CACHED_SHARE_SOURCE: Record<CachedShareSource, Record<Locale, string>> = {
+  measured: { en: 'Measured', zh: '实测' },
+  assumed: { en: 'Assumed', zh: '假设' },
+};
+
+export function cachedShareSourceLabel(source: CachedShareSource, locale: Locale): string {
+  return CACHED_SHARE_SOURCE[source][locale];
+}
+
+/** The prompt share a J per active token point drops as cached, with its source: `98.4% (Measured)`. */
+export function cachedShareLabel(point: InferenceData, locale: Locale): string {
+  const energy = point.active_token_energy;
+  if (!energy) return '';
+  const share = `${(energy.cachedShare * 100).toFixed(1)}%`;
+  const source = cachedShareSourceLabel(energy.cachedShareSource, locale);
+  return locale === 'zh' ? `${share}（${source}）` : `${share} (${source})`;
 }

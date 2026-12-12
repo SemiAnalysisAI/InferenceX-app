@@ -1,7 +1,7 @@
 import type { ChartDefinition } from './types';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import type { TokenMetricType } from '@/lib/benchmarks/token-metric-support';
-import { POWER_BASIS_FIELDS } from '@/lib/power/power-basis';
+import { CLIP_BASIS_FIELDS, POWER_BASIS_FIELDS } from '@/lib/power/power-basis';
 
 export type RooflineDirection = 'upper_right' | 'upper_left' | 'lower_left' | 'lower_right';
 
@@ -40,7 +40,8 @@ export interface MetricDefinition {
   costTier?: CostTier;
   polarity?: 'higher' | 'lower';
   x?: string;
-  source?: 'custom';
+  /** `custom`: computed from the user's own values; `video`: VideoGenX rows only. */
+  source?: 'custom' | 'video';
   xLabel?: string;
   xLabelZh?: string;
   heading?: string;
@@ -349,6 +350,14 @@ export const METRIC_REGISTRY = {
     titleZh: '每 token 实测焦耳能耗（含提示词）',
     polarity: 'lower',
   },
+  measuredJPerActiveToken: {
+    field: 'measuredJPerActiveToken.y',
+    label: 'Measured J per Active Token (J/tok)',
+    labelZh: '每未缓存 token 实测能耗（J/tok）',
+    title: 'Measured Joules per Active Token',
+    titleZh: '每未缓存 token 实测焦耳能耗',
+    polarity: 'lower',
+  },
   measuredJPerSuccessfulQuery: {
     field: 'measuredJPerSuccessfulQuery.y',
     label: 'Measured J per Successful Query (J/query)',
@@ -364,6 +373,15 @@ export const METRIC_REGISTRY = {
     title: 'Measured Watt-hours per Successful Query',
     titleZh: '每次成功请求实测瓦时能耗',
     polarity: 'lower',
+  },
+  measuredKjPerClip: {
+    field: 'measuredKjPerClip.y',
+    label: 'Measured GPU Energy per Clip (kJ/clip)',
+    labelZh: '每条视频实测 GPU 能耗（kJ/clip）',
+    title: 'Measured GPU Energy per Valid Clip',
+    titleZh: '每条有效视频实测 GPU 能耗',
+    polarity: 'lower',
+    source: 'video',
   },
   measuredPowerPercentTdp: {
     field: 'measuredPowerPercentTdp.y',
@@ -462,14 +480,50 @@ export const METRIC_REGISTRY = {
     titleZh: '每总 token 整体实测焦耳能耗',
     polarity: 'lower',
   },
+  itModeledKjPerClip: {
+    field: 'itModeledKjPerClip.y',
+    label: 'IT Energy per Clip, no PUE (kJ/clip)',
+    labelZh: '每条视频 IT 能耗，不含 PUE（kJ/clip）',
+    title: 'IT Energy per Valid Clip (no PUE)',
+    titleZh: '每条有效视频 IT 能耗（不含 PUE）',
+    polarity: 'lower',
+    source: 'video',
+  },
+  utilityModeledKjPerClip: {
+    field: 'utilityModeledKjPerClip.y',
+    label: 'Facility Energy per Clip (kJ/clip)',
+    labelZh: '每条视频数据中心能耗（kJ/clip）',
+    title: 'Facility Energy per Valid Clip',
+    titleZh: '每条有效视频数据中心能耗',
+    polarity: 'lower',
+    source: 'video',
+  },
+  gpuProvisionedKjPerClip: {
+    field: 'gpuProvisionedKjPerClip.y',
+    label: 'GPU Level Provisioned Energy per Clip (TDP, kJ/clip)',
+    labelZh: '每条视频 GPU 额定能耗（TDP，kJ/clip）',
+    title: 'GPU Level Provisioned Energy per Valid Clip (TDP)',
+    titleZh: '每条有效视频 GPU 额定能耗（TDP）',
+    polarity: 'lower',
+    source: 'video',
+  },
+  utilityProvisionedKjPerClip: {
+    field: 'utilityProvisionedKjPerClip.y',
+    label: 'All in Provisioned Energy per Clip (kJ/clip)',
+    labelZh: '每条视频整体预配能耗（kJ/clip）',
+    title: 'All in Provisioned Energy per Valid Clip',
+    titleZh: '每条有效视频整体预配能耗',
+    polarity: 'lower',
+    source: 'video',
+  },
 } as const satisfies Record<string, MetricDefinition>;
 
 export type MetricKey = keyof typeof METRIC_REGISTRY;
 export type MetricConfigKey = `y_${MetricKey}`;
-export type CustomMetricKey = {
-  [Key in MetricKey]: (typeof METRIC_REGISTRY)[Key] extends { source: 'custom' } ? Key : never;
+/** Metrics with any `source` are not read from token benchmark rows. */
+export type BenchmarkMetricKey = {
+  [Key in MetricKey]: (typeof METRIC_REGISTRY)[Key] extends { source: string } ? never : Key;
 }[MetricKey];
-export type BenchmarkMetricKey = Exclude<MetricKey, CustomMetricKey>;
 export type BenchmarkMetricConfigKey = `y_${BenchmarkMetricKey}`;
 
 export const DEFAULT_METRIC_CONFIG_KEY = 'y_tokensPerDollarH' satisfies MetricConfigKey;
@@ -687,8 +741,10 @@ export const MEASURED_ENERGY_METRIC_CONFIG_KEYS = [
   'y_measuredJPerOutputToken',
   'y_measuredDecodeJPerOutputToken',
   'y_measuredJPerTotalToken',
+  'y_measuredJPerActiveToken',
   'y_measuredJPerSuccessfulQuery',
   'y_measuredWhPerSuccessfulQuery',
+  'y_measuredKjPerClip',
   'y_measuredPowerPercentTdp',
   'y_measuredPowerTimeline',
 ] as const satisfies readonly MetricConfigKey[];
@@ -710,6 +766,9 @@ export function isRoleLocalMeasuredEnergyConfigKey(configKey: string): boolean {
   return ROLE_LOCAL_MEASURED_ENERGY_METRIC_CONFIG_KEY_SET.has(configKey);
 }
 
+/** J per active token exists on AgentX points only, so other scenarios plot nothing for it. */
+export const ACTIVE_TOKEN_ENERGY_CONFIG_KEY = 'y_measuredJPerActiveToken' satisfies MetricConfigKey;
+
 export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_gpuProvisionedJPerOutputToken',
   'y_gpuProvisionedJPerTotalToken',
@@ -721,6 +780,10 @@ export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_utilityModeledWatts',
   'y_utilityModeledJPerOutputToken',
   'y_utilityModeledJPerTotalToken',
+  'y_gpuProvisionedKjPerClip',
+  'y_utilityProvisionedKjPerClip',
+  'y_itModeledKjPerClip',
+  'y_utilityModeledKjPerClip',
 ] as const satisfies readonly MetricConfigKey[];
 
 const POWER_BASIS_METRIC_CONFIG_KEY_SET: ReadonlySet<string> = new Set(
@@ -733,11 +796,13 @@ export function isPowerBasisConfigKey(configKey: string): boolean {
 
 const ALL_IN_MEASURED_CONFIG_KEY_SET: ReadonlySet<string> = new Set(
   (['it-modeled', 'utility-modeled'] as const).flatMap((basis) =>
-    Object.values(POWER_BASIS_FIELDS[basis]).map((field) => `y_${field}`),
+    [...Object.values(POWER_BASIS_FIELDS[basis]), CLIP_BASIS_FIELDS[basis]].map(
+      (field) => `y_${field}`,
+    ),
   ),
 );
 
-/** The modeled measured boundaries (IT without PUE and the facility meter); both share the All in Measured table rules. */
+/** The modeled boundaries (IT without PUE and the facility meter); both share the All in Measured table rules. */
 export function isAllInMeasuredConfigKey(configKey: string): boolean {
   return ALL_IN_MEASURED_CONFIG_KEY_SET.has(configKey);
 }

@@ -237,7 +237,15 @@ export function animateTransitionGeometry(
   isVisible: GeometryVisibility = isGeometryVisible,
   isPointVisible: ((datum: ScatterDatum) => boolean) | null = null,
 ): void {
-  if (!previous || durationMs <= 0) return;
+  if (!previous || durationMs <= 0) {
+    // The render just wrote final geometry; an earlier transition would overwrite it with a stale target.
+    group
+      .selectAll<SVGElement, unknown>(
+        `${TRANSITION_POINT_SELECTOR}, ${TRANSITION_ROOFLINE_SELECTOR}`,
+      )
+      .interrupt('data-update');
+    return;
+  }
   if (previous.points) {
     canvasPointLayerOf(group.node())?.animateFrom(previous.points, durationMs, isPointVisible);
   }

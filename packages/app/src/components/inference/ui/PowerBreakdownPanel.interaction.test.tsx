@@ -476,6 +476,58 @@ describe('PowerChipCompare legend highlight', () => {
   });
 });
 
+/** A single-node MI355X point whose window also passed the RAPL package check. */
+const raplPoint = (
+  id: number,
+  conc: number,
+  interactivity: number,
+  watts: number,
+  runUrl?: string,
+) =>
+  ({
+    ...point(id, 'b200_sglang', conc, interactivity, watts, runUrl),
+    hwKey: 'mi355x_sglang',
+    hw: 'MI355X',
+    modeledSystemPower: modelSystemPower({
+      ...breakdownRow(watts, 'sglang'),
+      hardware: 'mi355x',
+      power_audit: {
+        cpu: { sensor_kind: 'rapl_package', expected_sockets: 2, observed_sockets: 2 },
+      },
+      metrics: {
+        power_valid: 1,
+        power_metric_schema_version: 2,
+        avg_power_w: watts,
+        avg_total_gpu_power_w: watts * 8,
+        cpu_power_valid: 1,
+        avg_cpu_socket_power_w: 210.25,
+        avg_total_cpu_power_w: 420.5,
+      },
+    }),
+  }) as InferenceData;
+
+// Text and presence only: a failed match on a DOM node prints the whole jsdom tree.
+const cpuParts = () => [partRow('measuredCpu')?.textContent ?? null, partRow('cpu') !== null];
+
+describe('PowerAnalysisPanels measured x86 CPU', () => {
+  it('lists RAPL packages as the measured CPU part, for official points and an unofficial run', () => {
+    renderPanelInline([raplPoint(31, 64, 25, 600), raplPoint(32, 4, 90, 400)]);
+    expect(drilldownTitle()).toBe('MI355X (SGLang) FP8 across load');
+    expect(cpuParts()).toEqual([expect.stringContaining('Measured CPU'), false]);
+
+    const overlayRapl = [raplPoint(41, 64, 25, 610, RUN_URL), raplPoint(42, 4, 90, 410, RUN_URL)];
+    renderPanelInline([...sglang, ...overlayRapl], overlayRapl);
+    // The official B200 rows model their host CPUs.
+    expect(cpuParts()).toEqual([null, true]);
+    mouse(
+      chipRows().find((row) => row.textContent?.includes('single-hue'))!,
+      'click',
+    );
+    expect(drilldownTitle()).toContain('single-hue');
+    expect(cpuParts()).toEqual([expect.stringContaining('Measured CPU'), false]);
+  });
+});
+
 describe('sliderGuideRange', () => {
   it("says whether the slider is past, before or within a chip's points", () => {
     const xs = [2.1, 2.4, 5.2];

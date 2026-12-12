@@ -1,0 +1,414 @@
+/*
+ * Orange Chicken (Panda Express) first paint. The root layout links this file, render-blocking,
+ * ahead of the header for visitors already on the theme, so the page paints with the frame the
+ * lazy theme chunk settles on. Every rule repeats a size or face from
+ * components/orange-chicken/orange-chicken-theme.css, so keep the two in step. Nothing here paints
+ * over the page or takes input.
+ *
+ * The scope sits in :where(), so each copied rule ranks below its original in the theme sheet
+ * (which loads earlier in the document) and the theme's own rules decide once it has mounted.
+ */
+
+/* Same files as the lazy faces (the built URLs of src/app/fonts/OrangeChicken-*.woff2), so the
+   chunk's own rules reuse these downloads. */
+@font-face {
+  font-family: 'OrangeChickenDisplay';
+  src: url('/_next/static/media/OrangeChicken-LilitaOne.21av3mfw80d2g.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OrangeChickenBody';
+  src: url('/_next/static/media/OrangeChicken-Baloo2.1amr5hxd7xsh5.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OrangeChickenBrush';
+  src: url('/_next/static/media/OrangeChicken-MaShanZheng-subset.3cm9zjjwcc-4j.woff2')
+    format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OrangeChickenCaps';
+  src: url('/_next/static/media/OrangeChicken-Montserrat800.0fhhd1jq36v57.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Counter copy fallback';
+  src: local('Liberation Sans'), local('Arial');
+  size-adjust: 94%;
+  ascent-override: 99%;
+  descent-override: 49%;
+}
+@font-face {
+  font-family: 'Counter title fallback';
+  src: local('Liberation Sans'), local('Arial');
+  size-adjust: 93%;
+  ascent-override: 94%;
+  descent-override: 32%;
+}
+@font-face {
+  font-family: 'Counter reading fallback';
+  src: local('Liberation Sans'), local('Arial');
+  size-adjust: 96%;
+  ascent-override: 99%;
+  descent-override: 49%;
+}
+@font-face {
+  font-family: 'Counter dish fallback';
+  src: local('Liberation Sans'), local('Arial');
+  size-adjust: 84%;
+}
+
+:where(html.orange-chicken:not([data-inferencex-embed])) {
+  /* ------------------------------------------------------------ banner space */
+  /* The banner's height per route, from --oc-strip-space and --oc-home-space. */
+  --oc-pre-banner: 114px;
+  --oc-pre-home: clamp(845px, calc(391px + 35.42vw), 935px);
+  @media (min-width: 641px) and (max-width: 859px) {
+    --oc-pre-banner: 142px;
+  }
+  @media (min-width: 641px) and (max-width: 1099px) {
+    --oc-pre-home: 1208px;
+  }
+  @media (max-width: 640px) {
+    --oc-pre-banner: 176px;
+    --oc-pre-home: calc(745px + 148px);
+  }
+
+  /* The banner mounts between the domain notice and the page shell. Until it does, the shell
+     holds its space. A sibling test, not body:has(), so DOM changes do not restyle the page. */
+  body > .grow:not([data-testid='orange-chicken-theme-banner'] ~ *) {
+    margin-block-start: var(--oc-pre-banner);
+  }
+  body
+    > .grow:has(> main > div > div > [data-testid='compare-agentx-primary']):not(
+      [data-testid='orange-chicken-theme-banner'] ~ *
+    ) {
+    margin-block-start: var(--oc-pre-home);
+    /* Starts the plate card's caps face now, clipped to nothing, so it does not arrive after
+       the kitchen mounts and rewrap the plate rows. */
+    &::after {
+      content: 'PANDA' / '';
+      position: absolute;
+      inline-size: 0;
+      block-size: 0;
+      overflow: hidden;
+      pointer-events: none;
+      font: 800 1rem var(--oc-caps);
+    }
+  }
+  /* Articles add the 148px pickup window on narrow screens. */
+  @media (max-width: 859px) {
+    body
+      > .grow:has(> main > div > section > h1 + .leading-reading):not(
+        [data-testid='orange-chicken-theme-banner'] ~ *
+      ) {
+      margin-block-start: calc(var(--oc-pre-banner) + 148px);
+    }
+  }
+
+  /* -------------------------------------------------------------- typefaces */
+  --oc-about-title: 'OrangeChickenDisplay', 'Counter title fallback', system-ui, sans-serif;
+  --oc-about-copy: 'OrangeChickenBody', 'Counter copy fallback', Arial, sans-serif;
+  --oc-display:
+    'OrangeChickenDisplay', 'OrangeChickenBody', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC',
+    system-ui, sans-serif;
+  --oc-text:
+    'OrangeChickenBody', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --oc-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Consolas', monospace;
+  --oc-brush: 'OrangeChickenBrush', 'STKaiti', 'Kaiti SC', 'KaiTi', 'PingFang SC', serif;
+  --oc-caps: 'OrangeChickenCaps', 'OrangeChickenBody', system-ui, sans-serif;
+  @media (min-width: 400px) and (max-width: 1119px) {
+    --oc-face-copy:
+      'OrangeChickenBody', 'Counter copy fallback', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --oc-face-title:
+      'OrangeChickenDisplay', 'Counter title fallback', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --oc-text: var(--oc-face-copy);
+    --oc-display: var(--oc-face-title);
+    --oc-about-title: var(--oc-face-title);
+    --oc-about-copy: var(--oc-face-copy);
+  }
+  body {
+    --oc-stock-sans: var(--font-dm-sans);
+    font-family: var(--oc-text);
+  }
+  body > * {
+    --font-dm-sans:
+      'OrangeChickenBody', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  }
+  :is(.chart-root, [data-testid='chart-figure'] svg) {
+    --font-dm-sans: var(--oc-stock-sans);
+  }
+  :is(h1, h2, h3, [data-slot='card-title']) {
+    font-family: var(--oc-display);
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+  :is(code, pre, kbd, samp) {
+    font-family: var(--oc-mono);
+  }
+  [data-testid='inference-chart-display'] > section .grid:has(> p.basis-full),
+  [data-testid='inference-chart-display'] > section p.basis-full,
+  [data-testid='compare-agentx-primary'] p.leading-7 {
+    font-family: var(--oc-stock-sans) !important;
+    letter-spacing: normal !important;
+  }
+  @media (min-width: 641px) and (max-width: 859px) {
+    [data-testid='inference-chart-display'] [data-slot='heading'] {
+      font-family:
+        'OrangeChickenDisplay', 'Counter dish fallback', 'PingFang SC', 'Microsoft YaHei',
+        sans-serif;
+    }
+  }
+  @media (min-width: 400px) {
+    section:has(> h1 + .leading-reading) {
+      > h1 {
+        font-family: var(--oc-about-title);
+        @media (min-width: 641px) {
+          font-size: 2.475rem;
+          line-height: 2.8125rem;
+          letter-spacing: 0.015625rem;
+        }
+        @media (min-width: 1024px) {
+          font-size: 3.36rem;
+          line-height: 3.24rem;
+          letter-spacing: 0;
+        }
+      }
+      > .leading-reading {
+        font-family: var(--oc-about-copy);
+        @media (min-width: 768px) and (max-width: 839px) {
+          font-family: 'OrangeChickenBody', 'Counter reading fallback', Arial, sans-serif;
+        }
+        @media (min-width: 768px) {
+          > p {
+            letter-spacing: 0.03125rem;
+          }
+          > p:first-child {
+            letter-spacing: 0.046875rem;
+          }
+          > p:nth-child(2) {
+            font-size: 1.02rem;
+            line-height: 1.65rem;
+            min-block-size: 4lh;
+          }
+        }
+      }
+    }
+  }
+  @media (min-width: 1120px) {
+    body
+      > div[data-testid='unofficial-domain-notice']:has(
+        ~ .grow > main > div > [data-testid='inference-chart-display']
+      )
+      p,
+    body > .grow > main > div > [data-testid='inference-chart-display'] > section p.basis-full {
+      font-family: 'OrangeChickenBody', 'Counter copy fallback', system-ui, sans-serif;
+      letter-spacing: 0.033rem;
+    }
+  }
+  @media (max-width: 640px) {
+    [data-testid='inference-chart-display'] > section p.basis-full {
+      min-block-size: 4lh;
+    }
+  }
+  /* The phone article keeps the stock reading face. */
+  @media (max-width: 449px) {
+    body
+      > [data-testid='unofficial-domain-notice']:has(
+        ~ :where(.grow) > main > div > section > h1 + .leading-reading
+      )
+      ~ footer[data-testid='footer'] {
+      --oc-text: var(--oc-stock-sans);
+      --oc-display: var(--oc-stock-sans);
+      --font-dm-sans: var(--oc-stock-sans);
+      font-family: var(--oc-stock-sans);
+    }
+    main:has(> div > section > h1 + .leading-reading) {
+      --font-dm-sans: var(--oc-stock-sans);
+      --oc-about-copy: var(--oc-stock-sans);
+      font-family: var(--oc-stock-sans);
+      :is(h2, h3) {
+        font-family: var(--oc-stock-sans);
+      }
+      pre {
+        border-width: 0;
+      }
+    }
+  }
+
+  /* ----------------------------------------------------------------- header */
+  [data-testid='header'] {
+    min-height: 59px;
+    border-bottom-width: 3px;
+  }
+  [data-testid='header-brand'] {
+    white-space: nowrap;
+  }
+  [data-testid='header'] [data-testid='inferencex-wordmark'] {
+    font-family: var(--oc-display);
+    font-weight: 400;
+    font-size: 1.2rem;
+    letter-spacing: 0.01em;
+    padding-right: 0.5rem;
+    /* The chop seal's box, unpainted; the theme sheet draws it. */
+    &::after {
+      content: '鸡';
+      display: inline-block;
+      margin-left: 6px;
+      width: 1.15em;
+      height: 1.15em;
+      line-height: 1.15em;
+      font-family: var(--oc-brush);
+      font-size: 0.95em;
+      color: transparent;
+    }
+  }
+  [data-testid='header'] nav a {
+    font-family: var(--oc-text);
+    font-weight: 700;
+  }
+  @media (min-width: 900px) {
+    [data-testid='header'] .ml-auto > [data-theme-toggles] {
+      inline-size: 208px;
+      justify-content: flex-end;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 899px) {
+    [data-testid='header'] .ml-auto > [data-theme-toggles] {
+      display: none;
+    }
+    [data-testid='header'] .h-14 {
+      column-gap: 4px;
+    }
+    [data-testid='header'] .ml-auto {
+      gap: 4px;
+    }
+  }
+  @media (min-width: 641px) and (max-width: 799px) {
+    [data-testid='header'] > .container {
+      padding-inline: 4px;
+    }
+  }
+  @media (min-width: 1120px) {
+    [data-testid='header'] nav > a {
+      flex: none;
+      justify-content: center;
+      white-space: nowrap;
+    }
+  }
+  @media (min-width: 1120px) and (max-width: 1399px) {
+    [data-testid='header'] {
+      padding-block-end: 48px;
+      > .container {
+        padding-inline: 16px;
+      }
+      .h-14 {
+        column-gap: 8px;
+      }
+      .ml-auto > [data-theme-toggles] {
+        position: absolute;
+        inset-inline-end: 16px;
+        inset-block-end: 3px;
+        block-size: 44px;
+      }
+    }
+  }
+  @media (max-width: 359px) {
+    [data-testid='header'] > .container {
+      padding-inline: 4px;
+    }
+    [data-testid='header'] .h-14 {
+      gap: 2px;
+    }
+    [data-testid='header-brand'] [data-testid='inferencex-wordmark'] {
+      transform: scale(0.9);
+      transform-origin: left center;
+    }
+  }
+
+  /* ------------------------------------------------------ notice, pages, footer */
+  [data-testid='unofficial-domain-notice'] > [role='note'] {
+    border-width: 2px;
+  }
+  [data-slot='dashboard-navigation'] nav {
+    gap: 4px;
+  }
+  [data-slot='dashboard-navigation'] nav a {
+    font-weight: 700;
+  }
+  @media (min-width: 768px) and (max-width: 839px) {
+    [data-slot='dashboard-navigation'] nav a {
+      align-content: center;
+      justify-content: center;
+      &[data-testid='mobile-tab-inference'] {
+        min-inline-size: 152px;
+      }
+      &[data-testid='mobile-tab-profit-estimator'] {
+        min-inline-size: 110px;
+      }
+      &[data-testid='mobile-tab-evaluation'] {
+        min-inline-size: 104px;
+      }
+      &[data-testid='mobile-tab-submissions'] {
+        min-inline-size: 88px;
+      }
+    }
+  }
+  [data-testid='inference-chart-display'] > section > [data-slot='card'],
+  [data-testid='inference-chart-display'] > section [data-slot='control-panel'],
+  [data-testid='compare-agentx-primary'] [data-slot='card'] {
+    border-width: 2px;
+  }
+  @media (min-width: 641px) and (max-width: 859px), (min-width: 1120px) {
+    [data-testid='inference-chart-display'] [data-slot='card'],
+    [data-testid='inference-chart-display']
+      [data-slot='button']:is(.border, .bg-card, .bg-secondary):not(:disabled) {
+      border-width: 2px;
+    }
+  }
+  @media (max-width: 1119px) {
+    [data-testid='chart-figure'] > [data-slot='card'] {
+      border-width: 2px;
+    }
+  }
+  @media (min-width: 1120px) {
+    [data-testid='scatter-graph'] [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+      flex: 0 0 19.375rem;
+      min-inline-size: 19.375rem;
+      max-inline-size: 19.375rem;
+    }
+    [data-slot='dashboard-navigation'] [data-testid='chart-section-tabs'] > a {
+      min-inline-size: 8rem;
+      justify-content: center;
+    }
+  }
+  @media (min-width: 1024px) and (max-width: 1119px) {
+    [data-testid='scatter-graph'] [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+      flex: 0 0 24rem;
+      min-inline-size: 24rem;
+      max-inline-size: 24rem;
+    }
+  }
+  /* --oc-caption-space where the theme leaves it on the plot title. */
+  @media (min-width: 641px) and (max-width: 1099px) {
+    [data-testid='scatter-graph'] > figcaption {
+      padding-block-end: 3px;
+    }
+  }
+  [data-testid='compare-agentx-primary'] .justify-center:has(> div > h1) {
+    justify-content: flex-start;
+    padding-block-start: 70px;
+    @media (max-width: 640px) {
+      padding-block-start: 24px;
+    }
+  }
+  footer[data-testid='footer'] {
+    margin-top: 28px;
+    border-top-width: 4px;
+  }
+}

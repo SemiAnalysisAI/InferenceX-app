@@ -10,7 +10,6 @@ import { PIN_ACCENT_CLASS } from './PowerChipCompare';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
-import { formatInteractivity } from '../utils/interactivity-format';
 import {
   bandTarget,
   bandWattsPerGpu,
@@ -29,7 +28,6 @@ export type PowerBreakdownReadoutSource = 'scrub' | 'pinned' | 'compared';
 
 const STRINGS = {
   en: {
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     wPerGpu: 'W/GPU',
     measured: 'Measured',
     modeled: 'Modeled',
@@ -44,7 +42,7 @@ const STRINGS = {
     parts: 'Power layers at this point',
     bands: {
       gpu: 'GPU',
-      measuredCpu: 'Grace CPU',
+      measuredCpu: 'CPU',
       server: 'Server',
       fansPsu: 'Fans + PSU',
       network: 'Network',
@@ -52,7 +50,7 @@ const STRINGS = {
     } satisfies Record<PowerBand, string>,
     bandTitles: {
       gpu: 'Measured GPU',
-      measuredCpu: 'Measured Grace CPU',
+      measuredCpu: 'Measured CPU',
       server: 'Server parts',
       fansPsu: 'Fans + PSU loss',
       network: 'Network share',
@@ -60,7 +58,6 @@ const STRINGS = {
     } satisfies Record<PowerBand, string>,
   },
   zh: {
-    at: (conc: number, x: string) => `c${conc} · ${x} tok/s/user`,
     wPerGpu: 'W/GPU',
     measured: '实测',
     modeled: '建模',
@@ -75,7 +72,7 @@ const STRINGS = {
     parts: '该点的功耗分层',
     bands: {
       gpu: 'GPU',
-      measuredCpu: 'Grace CPU',
+      measuredCpu: 'CPU',
       server: '服务器',
       fansPsu: '风扇 + 电源',
       network: '网络',
@@ -83,7 +80,7 @@ const STRINGS = {
     } satisfies Record<PowerBand, string>,
     bandTitles: {
       gpu: '实测 GPU',
-      measuredCpu: '实测 Grace CPU',
+      measuredCpu: '实测 CPU',
       server: '服务器部件',
       fansPsu: '风扇 + 电源损耗',
       network: '网络分摊',
@@ -116,9 +113,12 @@ export default function PowerBreakdownReadout({
   highlight,
   onTogglePin,
   onFollowSlider,
+  at,
 }: {
   series: PowerBreakdownSeries;
   entry: PowerBreakdownPoint;
+  /** Where the point sits, as the breakdown axis names it (`PowerBreakdownAxis.at`). */
+  at: string;
   color: string;
   /** Whether the stack counts the facility (PUE) part; names the total's basis pill. */
   includeFacility: boolean;
@@ -155,7 +155,7 @@ export default function PowerBreakdownReadout({
           className="text-sm font-medium text-muted-foreground tabular-nums"
           data-testid="power-breakdown-readout-point"
         >
-          {t.at(entry.concurrency, formatInteractivity(entry.interactivity))}
+          {at}
         </span>
       </div>
       {/* The layers' proportions at a glance; the tiles below carry the numbers. */}

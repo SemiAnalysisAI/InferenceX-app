@@ -60,6 +60,46 @@ existing `inference_y_axis_metric_selected` fired by `ChartControls`. Its All in
 carries the (i) help `ALL_IN_MEASURED_NOTE` (unmeasured components are modeled); the chart
 caption states the same boundary, so the controls row has no separate footnote.
 
+## J per active token
+
+`y_measuredJPerActiveToken` divides the same GPU energy as J per total token by the tokens the
+engine had to process: uncached prompt plus output.
+
+- With `s` the cached share of prompt tokens, `1 / J_active = (1 − s) / J_total + s / J_output`,
+  computed from the stored `joules_per_total_token` and `joules_per_output_token`
+  (`lib/power/active-token-energy.ts`).
+- It carries the same `power_valid` and disaggregated schema-2 gates and never changes either
+  stored value.
+- AgentX (`agentic_traces`) only. Fixed-sequence prompts share no cached prefix, so the metric
+  is omitted there and the Per option is offered on the AgentX scenario only.
+- `s` is Measured on an aggregated row when all of these hold; otherwise it is the trace's
+  `theoretical_cache_hit_rate`, labelled Assumed:
+  - the engine counted the same prompt tokens as the client: its `total_prompt_tokens` is
+    within 1 % of requests × mean input;
+  - each tier of its hit rate is a share in [0, 1]: the chip rate plus the CPU tier when KV
+    offload is on, counted once for TRT-LLM, as in the tooltip's KV cache bar;
+  - the rate does not exceed the trace's theoretical rate, the most the trace can reuse;
+  - on a trace whose theoretical rate is above 0, the rate is above 0 too, since an engine that
+    exports no hit counter stores 0.
+- The prompt-counter check exists because the engine's counter is summed over every scraped
+  metrics endpoint: a duplicated, double-role or partial scrape makes it disagree with the
+  client totals, so the hit rate from that scrape is not trusted.
+- A disaggregated row is always Assumed: its stored rate averages prefill and decode workers,
+  and decode workers count the KV they receive from prefill as hits, so it is not the prompt
+  share prefill skipped computing.
+- A point without a theoretical rate is omitted.
+- The hover card on this metric, the pinned card, the table, the chart CSV and the frontier
+  points list show J/total token and the cached share with its Measured or Assumed source
+  beside each J/active value.
+- The views API returns the value as `measuredJPerActiveToken`, with `measuredJPerTotalToken`
+  and `cachedShareMeasured` or `cachedShareAssumed` beside it in the point's `metrics`.
+- The value is computed before the Horace He Metric toggle (uncached token basis) rescales
+  J/total token, so the toggle moves neither it nor the stored J/total token shown beside it.
+- Historical Trends does not offer it: a trend value blends points whose cached share may be
+  Measured or Assumed, so it could not say which. Its Y-axis picker omits it, a selection
+  carried over from PowerX shows a note instead of a chart, and `/api/v1/views/historical`
+  returns 400 for `metric=measuredJPerActiveToken`.
+
 ## Missing values
 
 A point without a value for the selected boundary is omitted from that series only (the
@@ -101,7 +141,8 @@ selects it (`?view=power`, a measured `i_metric`).
   toggle where rated lines exist on Energy per Token (the view opens on Energy Per: All tokens,
   J per input + output token, because aggregated serving shares GPUs between prefill and decode
   and cannot split their energy by phase; only All tokens and Output carry the IT, Facility and
-  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`); Boundary, Show As and Statistic on
+  rated boundaries, `ENERGY_METRICS` in `powerx-views.ts`; Active tokens, GPU measured on
+  AgentX only, see [J per active token](#j-per-active-token)); Boundary, Show As and Statistic on
   Power Draw; Compare At, Facility and Chart Style on Breakdown; nothing more on Over Time, whose
   Concurrency, Highlight and Time Axis controls stay in the chart card), then the GPU Role on every view under an **Advanced**
   disclosure (the legend's `DisclosureToggle`; closed on All GPUs, open when a link carries a
@@ -134,7 +175,7 @@ selects it (`?view=power`, a measured `i_metric`).
   `powerx/powerx-compare-at.ts`). It is presentation-only like
   `i_pbpoint` below, so the views API has no matching parameter. The stack
   legend above the bars is the only one. There is no boundary line chart on this view: the
-  three measured boundaries are compared on Power Draw under Boundary: All.
+  three boundaries are compared on Power Draw under Boundary: All.
 - Chip rows keep a fixed order: official lines in `HW_REGISTRY` order (the chart legend's,
   `orderBreakdownSeriesForDisplay`), unofficial-run lines after them in run order. A row
   never changes place when the slider moves or a chip is pinned; a chip with no point
@@ -180,6 +221,29 @@ selects it (`?view=power`, a measured `i_metric`).
 - The footer carries no PowerX-specific note: the former collapsed "How we measure" details
   is gone, and only the shared /infx/inference footer notes remain. The meaning of the GPU /
   IT / Facility tags lives in each pill's `title` (`POWER_BASIS_TAG_TITLES`), not in prose.
+- Points with measured GPU power but no modeled IT or Facility value are named, not dropped
+  silently. Every unavailable reason (`modelSystemPower` returning `unsupported`, including
+  `model-domain`) leaves no modeled watt figure, so there is no honest y position for a hollow
+  marker. Instead the chart notices carry `UnplottedPowerNote`, built by `unplottedModeledPower`
+  in `power-chip-coverage.ts` from the table's rows (same chip, precision, quick-filter,
+  overlay-visibility and GPU Role scope): a count, then one line per reason (the table's
+  All-in Estimate Status labels) naming each chip with its point count; `?unofficialrun=`
+  chips carry their run's legend color. The wording follows what is on the plot:
+  - On the IT or Facility boundary (Boundary: IT or Facility) the points are not drawn at all
+    ("Not drawn: N points …"), and "Show in table" opens the table, whose All-in Estimate
+    Status column gives the reason per row.
+  - Under Boundary: All the points keep their GPU position and only their IT and Facility lines
+    are missing ("No IT (no PUE) or Facility line for N points with measured GPU power but no
+    estimate"). The note does not claim they are drawn, because Optimal Only and axis limits
+    can still hide a GPU point. That table lists GPU rows without the status column, so the note
+    has no table link.
+  - GPU and date comparisons draw no compare lines, so there the note only names points an
+    IT or Facility chart leaves out.
+  - Embeds (`minimalChrome`) hide the Chart/Table toggle, so the note has no table link there
+    either. The Breakdown view draws no scatter and keeps only its own "no system model" note.
+  - The note is presentation only and adds no API selector or field: the views API returns
+    the same rows and reasons as `tableRows[].unavailableReason` for the IT and All in Measured
+    metrics.
 
 ### P0 additions (IT basis, headroom, load swings, labels)
 
@@ -188,7 +252,7 @@ selects it (`?view=power`, a measured `i_metric`).
   `facility` part, never a new formula; `utilityModeledWatts = itModeledWatts × PUE` at every
   point. Metric keys `y_itModeledWatts` / `y_itModeledJPerOutputToken` carry the boundary
   through `i_metric` like the other bases (no new URL parameter; old links are unchanged).
-  `POWER_COUNT_LABELS` names the three measured boundaries GPU only / IT (no PUE) / Facility
+  `POWER_COUNT_LABELS` names the three boundaries GPU only / IT (no PUE) / Facility
   on PowerX (legend rows, pills, table series column, CSV; the scatter's line labels are the
   inference chart's label pills, one per GPU); the registry label is
   "All in Measured IT (no PUE)". Boundary: All on Power Draw (and on Energy per Token under Energy Per: All tokens or Output)
@@ -200,14 +264,14 @@ selects it (`?view=power`, a measured `i_metric`).
   (`PROVISIONED_COMPARE_BASES`: GPU Level Measured solid, All in Provisioned dashed; no IT,
   Facility or GPU-level TDP line, to keep the chart readable); turning it off returns to the
   single GPU-only series. The five-line `all` is reachable from share links only; turning
-  the toggle off there returns to the measured three.
+  the toggle off there returns to the three boundaries.
 - **Pinned point**: changing the view or GPU Role releases the chart's pin
   (`PowerXChartPinSync`).
 - **Breakdown** stacks IT plus the facility (PUE) part by default; the Include facility
   switch in Chart Config's Facility cell (`PowerXFacilitySwitch`, context state, not a URL
   parameter) turns the PUE part off for IT only. `breakdownSeriesAtBoundary` derives the IT
   series from the breakdown so the chip comparison, the drill-down and the tooltips agree;
-  `FACILITY_PUE_NOTE` ("Facility = measured IT power × assumed PUE") is the cell's tooltip
+  `FACILITY_PUE_NOTE` ("Facility = modeled IT power × assumed PUE") is the cell's tooltip
   and stays under the bars. Storage and
   out-of-rack networking are not listed as out of scope because they round to 0 %.
 - **Headroom** (Power Draw shown as % of TDP, no comparison): `ScatterGraph` adds a
@@ -233,18 +297,85 @@ selects it (`?view=power`, a measured `i_metric`).
   with a note, without rewriting `i_szat`. Lines left out at the Read at are named under the
   controls, and the headline counts the lines that gain nothing at the chosen headroom. The views API serves
   the official rows with `sizing=true` (`sizingAt`, `sizingHeadroom`).
-- **Load swings** (Over Time, PowerX only): `PowerLoadSwings` computes
-  `lib/power/load-swing-stats.ts` per visible trace (peak, min, idle floor = P5 before the
-  window, window mean, P5/P95, max Δ1s / Δ5s in W and % TDP, ramp up/down W/s, volatility =
-  std ÷ mean; telemetry gaps are counted, never bridged) in a table under the chart, scaled by
-  the legend's × 72 per NVL72 Rack switch (which also rescales the y-axis), and
-  per-point CSV / JSON links to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
-  [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the same stored buckets
-  (`storedPowerSeries`). The fixed caveat line under the chart reads "1 s DCGM samples ·
-  single node · inference only · sub-second swings not captured".
+- **Load swings** (Over Time, PowerX only): `PowerLoadSwings` shows `lib/power/load-swing-stats.ts`
+  per visible trace in a table under the chart.
+  - Columns: peak, min, pre-window P5, window mean, P5/P95, max Δ1s / Δ5s in W and % TDP, ramp
+    up/down W/s, volatility = std ÷ mean. Telemetry gaps are counted, never bridged.
+  - Pre-window P5 (`stats.preWindowP5`) reads the samples before the window (startup and warmup,
+    or up to 60 s on a `power_audit_*` bundle), which can include requests, so it is not an idle
+    measurement.
+  - The legend's × 72 per NVL72 Rack switch scales the table and rescales the y-axis.
+  - Per-point CSV / JSON links go to `GET /api/v1/gpu-metrics-point/stats?id=N[&format=csv|json]
+    [&scale=gpu|nvl72][&role=all|prefill|decode|split]`, which runs the same function over the
+    same stored buckets (`storedPowerSeries`).
+  - The caveat line under the chart reads "1 s samples · single node · inference only ·
+    sub-second swings not captured".
 - **Labels**: `PowerBasisPill` (GPU / IT / Facility) on readouts, table headers, the breakdown
   totals and the tooltip's power-model block; each pill's `title` is the tag's one-clause
-  meaning (GPU board power, measured by DCGM · GPU + modeled server, no PUE · IT × PUE).
+  meaning (Measured GPU power · GPU + modeled server, no PUE · IT × PUE).
+
+## Video scenario (`i_seq=video-clip`)
+
+VideoGenX measured power is a third scenario kind, Video (`video-clip`, `scenarios.ts`), next to
+fixed-seq and agentic. Picking a video model in the model selector (its own "Video generation"
+group, offered on `/pwx` only) selects it; picking a token model leaves it. The inference views
+API rejects `scenario=video-clip` and points at `GET /api/v1/views/video?view=powerx`, which
+returns the same rows from the same transforms (`videoPowerXView`).
+
+- Rows come from `video-powerx.ts`: `videoPowerXCells` is `/vgx`'s `resultProjection` cut by
+  `chartedCells` under its default selection, so each GPU shows one engine, its BF16 winner's
+  (else the first selected precision's), and no view compares engines. `videoPowerXPoint` maps a cell onto `InferenceData`; a cell
+  whose power fails `cellPower` keeps its row without measured fields, so it is listed as not
+  plotted rather than drawn at zero.
+- `video-powerx.ts` reads `/vgx`'s results code, so nothing mounted on every route imports it
+  statically; a static import would add it to every route's first-load JS, which
+  `check:route-budgets` measures. The lazy paths:
+  - The inference chart and Breakdown read the axes from `video-powerx-axis.ts` (no
+    `components/video-benchmark` imports) and load the transforms with `useVideoPowerXModule`
+    only on `/pwx`.
+  - `use-video-history.ts` loads the leaf `read-first-history.ts` inside its query, because an
+    `import()` of History's own modules keeps all their exports in every bundle that imports
+    them statically, such as `/vgx`'s.
+  - The per-GPU split is a `next/dynamic` chunk.
+- The global filter holds only a slot for the video models it offers (`setVideoOffers`). The
+  `/pwx` pages fill it (`VideoPowerXOffers`) and clear it on unmount, so no other route carries
+  History or the transforms. `/vgx`'s PowerX link comes from the leaf `video-powerx-href.ts` for
+  the same reason.
+- Every route still carries the video entries in shared registries: the `video-clip` scenario,
+  the per-clip metrics, the video model names and the `i_vx`/`i_vwork`/`i_vpoint`/`i_vat` URL
+  keys. The `check:route-budgets` limits include them.
+- IT and facility power come from the server model token rows use (`modelVideoSystemPower` in
+  `video-system-power.ts`, imported only by `video-powerx.ts`), fed each deployment's measured W
+  per GPU. A deployment smaller than one chassis takes its GPUs' share, as AgentX does; hardware
+  the model does not cover (A100) shows the same unavailable reason.
+- The model has no video operating state, so video assumes `fixed-seq-len` with the CPU modeled
+  and scale-out off. The scatter tooltip's Operating state line marks it "(assumed)".
+- Energy is per clip: `y_measuredKjPerClip` is History's GPU energy over valid clips, and IT and
+  facility per clip are that energy × modeled W ÷ measured W (`CLIP_BASIS_FIELDS` in
+  `power-basis.ts`). The Boundary control (GPU, IT, Facility, All) and the provisioned bound work
+  as for tokens.
+- The x axis swaps as agentic's does (`i_vx`): time to generate one clip (P50 s, default), videos
+  per GPU-hour, or GPUs. `i_vwork` picks the `/vgx` workload.
+- The video scenario opens with every GPU. Energy per token opens without H200 because its joules
+  per token flatten the other chips; per clip it sits beside them.
+- Chart Config has no Energy Per toggle (a clip is the only unit), no Statistic (no P75/P90) and
+  no GPU role; Provisioned sits under Advanced.
+- Power Draw plots W per participating GPU and % of TDP. Headroom (`PowerXVideoHeadroom`) is one
+  row per deployment, because a video deployment has no interactivity axis to read the token
+  grid at; it uses the token formulas with the observed peak History records in place of P90.
+- Breakdown is the token Breakdown (`PowerChipCompare` → `PowerBreakdownPanel`): each GPU's bar
+  is its deployment nearest Compare At, stacked as the modeled parts on the measured GPU watts.
+  The GPU row of the parts list opens the deployment's per-GPU kJ per clip by role
+  (`PowerXVideoGpuSplit`).
+- Video Compare At (`i_vat`) reads on the X-Axis Metric's axis and step, has no presets, defaults
+  to the geometric middle of the covered span and clears when the axis changes.
+- Over Time (per-GPU traces) reads one deployment's artifact through `videoPowerTelemetry`,
+  chosen in a deployment select (`i_vpoint`, registry GPU order). It opens on the point pinned on
+  the chart, else the GPU count most GPUs ran on the first GPU in legend order
+  (`videoPowerDeployments`), as token Over Time opens on its most covered load.
+- The workload menu names workloads as `/vgx` does (`workloadMenuLabels`: by resolution unless
+  two share one). Run date and Compare history pick benchmark runs and are hidden; a benchmark
+  availability or workflow failure does not fail the video chart (`chartLoadState`).
 
 ## Article figure → share link
 
@@ -257,7 +388,7 @@ no longer offers power metrics. Append:
 
 | Figure | Content                                       | Parameters                                                                                                                                                                                                   |
 | ------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2      | H200 W/GPU, measured boundaries + rated lines | `&i_metric=y_measuredAvgPower&i_pcompare=boundaries` draws GPU Level Measured and All in Measured; the rated lines are on the timeline (`&i_metric=y_measuredPowerTimeline`, all-in switch `&i_ptutility=1`) |
+| 2      | H200 W/GPU, GPU / IT / Facility + rated lines | `&i_metric=y_measuredAvgPower&i_pcompare=boundaries` draws GPU Level Measured and All in Measured; the rated lines are on the timeline (`&i_metric=y_measuredPowerTimeline`, all-in switch `&i_ptutility=1`) |
 | 3      | H200 J/output token, all four boundaries      | `&i_metric=y_measuredJPerOutputToken&i_pcompare=all` (single boundary: the matching `…JPerOutputToken` key)                                                                                                  |
 | 3b     | H200 J/total token, all four boundaries       | `&i_metric=y_measuredJPerTotalToken&i_pcompare=all` (single boundary: the matching `…JPerTotalToken` key)                                                                                                    |
 | 4 / 5  | B200 vs B300, GB200 vs GB300 at fixed X       | `&i_metric=<measured key>&i_rulers=<x>` (Perf Ruler, T1)                                                                                                                                                     |
@@ -280,7 +411,7 @@ resolves their run/audit provenance automatically.
 metric without changing it. `boundaries` draws GPU Level Measured, All in Measured IT (no PUE)
 and All in Measured; `provisioned` (the PowerX Provisioned Bound toggle) draws GPU Level
 Measured and All in Provisioned only; `all` (share links only) adds both provisioned bounds
-to the measured three. `i_pcompare=breakdown` is the PowerX
+to the three boundaries. `i_pcompare=breakdown` is the PowerX
 Breakdown view (per-chip stacks at one interactivity) and overlays nothing. `utils/power-compare.ts` is the single source: `useChartData` and
 the `?unofficialrun=` processor (`processOverlayChartDataWithClipping`) both call
 `expandPowerCompareSeries`, which appends one clone per sibling to every base point — same
@@ -391,8 +522,8 @@ a sweep's points bunched at low interactivity stay readable. Each point gets a
 stacked bar, or a point on a stacked area, of its All in Measured W/GPU split by
 `deploymentBreakdownWatts` (see [system power](./powerx-system-power.md#per-point-breakdown)).
 The plot draws six layers, not twelve parts (`POWER_BANDS` and `powerBandsOf` in
-`utils/power-breakdown.ts`, in stack order): Measured GPU (`gpu`), Measured Grace CPU
-(`measuredCpu`, NVL72 with socket telemetry only), Server parts (`cpu`, `memory`, `nic`,
+`utils/power-breakdown.ts`, in stack order): Measured GPU (`gpu`), Measured CPU
+(`measuredCpu`, NVL72 Grace sockets or x86 RAPL packages with socket telemetry only), Server parts (`cpu`, `memory`, `nic`,
 `nvswitch`, `storage`, `other`), Fans + PSU loss (`fans`, `psuLoss`), Network share (`network`)
 and Facility overhead (`facility`, only when the facility is counted); an empty layer is left
 out. Layers step down in opacity of the hardware color like the Profit Estimator's stacked

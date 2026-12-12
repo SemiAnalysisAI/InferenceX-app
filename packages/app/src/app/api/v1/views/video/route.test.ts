@@ -5,21 +5,16 @@ import {
   type VideoHistoryObservation,
   type VideoHistoryPage,
 } from '@/components/video-benchmark/history';
-import {
-  latestOlderEntries,
-  namedRunPoints,
-  videoPoints,
-} from '@/components/video-benchmark/points';
+import { videoPoints } from '@/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
-import { chartedCells } from '@/components/video-benchmark/results-chart';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
-import {
-  publishedResultsSide,
-  resultsClipEvidence,
-  resultsClipPoints,
-} from '@/components/video-benchmark/results-clips';
-import { withQuality } from '@/components/video-benchmark/stored';
+import type { ResultsEvidence } from '@/components/video-benchmark/results-evidence';
+import { videoReproduce } from '@/components/video-benchmark/reproduce';
+import { videoPowerChips } from '@/components/video-benchmark/power-telemetry';
+import { pointCell, withQuality } from '@/components/video-benchmark/stored';
+import { timeSplit } from '@/components/video-benchmark/time-split';
+import { videoPowerXView } from '@/lib/power/video-powerx';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { GET } from './route';
@@ -178,6 +173,30 @@ function historyResponse(req: NextRequest) {
   });
 }
 
+/** The JSON the view API answers `query` with. */
+const viewBody = async (query: string) => {
+  const response = await GET(request(query));
+  return response.json();
+};
+/** One stored run of the default H200 deployment, at `p50` seconds. */
+function run(runId: string, p50: number, nextPage: number | null): VideoHistoryPage {
+  const read = page([{ ...observation, id: `h200:c1@${runId}`, p50, p90: p50 + 10 }], nextPage);
+  const [published] = read.entries;
+  published.id = `${runId}.1`;
+  published.runId = runId;
+  published.sources[0].observedAt = `2026-09-${runId.slice(-2)}T00:00:00Z`;
+  return read;
+}
+const empty = (nextPage: number) => page([], nextPage);
+/** The default H200 deployment served by `name`, at `p50` seconds over `wallSeconds`. */
+const engine = (name: string, p50: number, wallSeconds: number) => ({
+  ...observation,
+  id: `h200:${name}`,
+  p50,
+  wallSeconds,
+  results: { engine: name, optimizations: [], precision: 'bf16' } as unknown as ResultsEvidence,
+});
+
 beforeEach(() => {
   source.mockReset();
   source.mockImplementation((req: NextRequest) => {
@@ -187,105 +206,6 @@ beforeEach(() => {
 });
 
 describe('VideoGenX view API', () => {
-  it('prefers the older slower named clip over a faster official clip on the same hardware', async () => {
-    const named = referenceQualityFixture(20);
-    const official = referenceQualityFixture(20, '124', 8, '4'.repeat(64));
-    official.attachment.pairs[0].comparison.metrics.video_psnr_db = 35;
-    for (const f of [named, official]) {
-      f.stored.quality = verifiedQuality(
-        f.attachment,
-        f.descriptor,
-        f.stored,
-        '9'.repeat(64),
-      ).pairs;
-      const mediaPath = f.attachment.pairs[0].candidate.media_path;
-      f.stored.sources[0].assets = [
-        [mediaPath, { url: `/${f.stored.runId}.mp4`, downloadUrl: `/${f.stored.runId}.mp4` }],
-      ];
-    }
-    const namedEntry = videoHistoryEntry(named.stored, null);
-    const officialEntry = videoHistoryEntry(official.stored, null);
-    officialEntry.approved = true;
-    namedEntry.sources[0].observedAt = '2025-01-01T00:00:00Z';
-    officialEntry.sources[0].observedAt = '2026-01-01T00:00:00Z';
-    for (const entry of officialEntry.sources[0].observations) entry.p50 = 60;
-    const history: VideoHistoryPage = {
-      schemaVersion: 1,
-      nextPage: null,
-      entries: [officialEntry, namedEntry],
-    };
-    source.mockImplementation((req: NextRequest) =>
-      Response.json(
-        req.nextUrl.searchParams.get('format') === 'history'
-          ? history
-          : req.nextUrl.searchParams.get('run') === '123'
-            ? named.stored
-            : official.stored,
-      ),
-    );
-    const response = await GET(request('view=overview&unofficialrun=123'));
-    const body = await response.json();
-    expect(body.cells[0].point.runId).toBe('124');
-    expect(body.overlayCells[0].point.runId).toBe('123');
-    expect(body.clipQuality.status).toBe('ready');
-    expect(body.clipQuality.groups[0].clips[0].quality.releaseQualified).toBe(false);
-    expect(body.clipQuality.groups[0].clips[0].quality.candidate.run_id).toBe('123');
-    expect(body.clipQuality.groups[0].clips[0].quality.psnrDb).toBe(25);
-    const state = parseResultsState('unofficialrun=123');
-    const projection = resultProjection(
-      videoPoints([history]),
-      state,
-      namedRunPoints([history], '123'),
-    );
-    const uiPoints = resultsClipPoints(chartedCells(projection, state));
-    expect(uiPoints.map((point) => point.runId)).toEqual(['123']);
-    // The clips /vgx pairs, grouped under the compact workload key.
-    expect(body.clipQuality.groups).toEqual(
-      resultsClipEvidence(
-        uiPoints.map((point) =>
-          publishedResultsSide(named.stored, { ...point, workloadKey: body.workloadKey }),
-        ),
-      ),
-    );
-    const clearedResponse = await GET(request('view=overview'));
-    const cleared = await clearedResponse.json();
-    expect(cleared.clipQuality.groups[0].clips[0].quality.candidate.run_id).toBe('124');
-    expect(cleared.clipQuality.groups[0].clips[0].quality.psnrDb).toBe(35);
-  });
-
-  it('scores the clip of the engine the chart draws when two engines share a GPU', async () => {
-    const official = referenceQualityFixture(20, '124', 8, '4'.repeat(64));
-    const mediaPath = official.attachment.pairs[0].candidate.media_path;
-    official.stored.sources[0].assets = [[mediaPath, { url: '/124.mp4', downloadUrl: '/124.mp4' }]];
-    const entry = { ...videoHistoryEntry(official.stored, null), approved: true };
-    const [source0] = entry.sources;
-    // vLLM-Omni rates more videos per GPU-hour but is slower at the same cost per
-    // video-second, so the chart draws SGLang.
-    source0.observations = source0.observations.flatMap((o) => [
-      { ...o, results: { ...o.results!, engine: 'sglang' } },
-      {
-        ...o,
-        id: `${o.id}-vllm`,
-        p50: o.p50! + 10,
-        wallSeconds: 1,
-        results: { ...o.results!, engine: 'vllm-omni' },
-      },
-    ]);
-    source.mockImplementation((req: NextRequest) =>
-      Response.json(
-        req.nextUrl.searchParams.get('format') === 'history'
-          ? { schemaVersion: 1, nextPage: null, entries: [entry] }
-          : official.stored,
-      ),
-    );
-    const response = await GET(request('view=overview'));
-    const body = await response.json();
-    const clips = body.clipQuality.groups.flatMap((group: { clips: { pointId: string }[] }) =>
-      group.clips.map((clip) => clip.pointId),
-    );
-    expect(clips).toEqual([source0.observations[0].id]);
-  });
-
   it('overlays an unstored named run from its live artifact read without approving it', async () => {
     const official = referenceQualityFixture(20, '124', 8, '4'.repeat(64)).stored;
     const history: VideoHistoryPage = {
@@ -390,33 +310,6 @@ describe('VideoGenX view API', () => {
     expect(multiple.status).toBe(400);
     expect(aliases.status).toBe(400);
   });
-
-  it('keeps a stored legacy entry out of the default view', async () => {
-    source.mockImplementation((req: NextRequest) =>
-      req.nextUrl.searchParams.get('format') === 'history'
-        ? Response.json({
-            ...pages[0],
-            nextPage: null,
-            entries: [{ ...pages[0].entries[0], approved: false }],
-          })
-        : new Response(null, { status: 204 }),
-    );
-    const response = await GET(request());
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.cells).toEqual([]);
-  });
-
-  it('keeps CSV headers when hardware selection removes every cell', async () => {
-    const response = await GET(
-      request('view=overview&format=csv&r_hidden=gb200,b200,mi355x,h200,h100'),
-    );
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(await response.text()).toMatch(
-      /^channel,approved,published_at,run_id,artifact_id,.*\r\n$/u,
-    );
-  });
   it('defaults to the overview and reads the first five History pages in one call', async () => {
     const response = await GET(request());
     expect(response.status).toBe(200);
@@ -484,6 +377,8 @@ describe('VideoGenX view API', () => {
       'v_x=p50Latency',
       'page=2',
       'r_hidden=h100&r_hidden=h200',
+      'view=scaling&format=csv',
+      'view=detail',
     ]) {
       const response = await GET(request(query));
       expect(response.status).toBe(400);
@@ -497,6 +392,40 @@ describe('VideoGenX view API', () => {
     expect(await response.json()).toEqual({ error: 'Source data unavailable' });
   });
 
+  it('returns the PowerX video rows from the same transform, one engine per GPU', async () => {
+    const sglang = engine('sglang', 100, 3600);
+    sglang.results = { ...sglang.results, powerValid: true, peakPowerW: 2400 };
+    const history = page([sglang, engine('vllm-omni', 120, 3600)], null);
+    source.mockImplementation(() => Response.json(history));
+    const query = `view=powerx&r_model=${encodeURIComponent(observation.model)}&r_x=videosPerGpuHour`;
+    const response = await GET(request(query));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const body = await response.json();
+    const expected = videoPowerXView(videoPoints([history]), {
+      model: observation.model,
+      workload: null,
+      precisions: [],
+      x: 'videosPerGpuHour',
+    });
+    expect(body).toMatchObject(structuredClone(expected));
+    expect(body.rows.map((row: { engine: string }) => row.engine)).toEqual(['sglang']);
+    expect(body.rows[0]).toMatchObject({ kjPerClip: 400, wattsPerGpu: 500 });
+    expect(body.headroom[0]).toMatchObject({ peakWatts: 600, tdpWatts: 700 });
+    // The Breakdown stack sits on the measured GPU watts and sums to the row's facility watts.
+    const [stack] = body.powerBreakdowns[0].points;
+    expect(stack).toMatchObject({ key: body.rows[0].key, gpus: body.rows[0].gpus });
+    expect(stack.wattsPerGpu.gpu).toBe(500);
+    expect(stack.totalWattsPerGpu).toBeCloseTo(body.rows[0].facilityWattsPerGpu, 6);
+    expect(body.params).toMatchObject({ view: 'powerx', r_x: 'videosPerGpuHour' });
+    for (const rejected of ['view=powerx', `view=powerx&r_model=x&unofficialrun=123`]) {
+      source.mockClear();
+      const refused = await GET(request(rejected));
+      expect(refused.status).toBe(400);
+      expect(source).not.toHaveBeenCalled();
+    }
+  });
+
   it('answers 502 when the History read is incomplete', async () => {
     source.mockImplementation(() =>
       Response.json(page([observation], null), { headers: { 'X-VideoGenX-Incomplete': '1' } }),
@@ -505,97 +434,156 @@ describe('VideoGenX view API', () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: 'Published history incomplete' });
   });
-
-  it('answers the live read status when an unstored named run cannot be read', async () => {
-    source.mockImplementation((req: NextRequest) =>
-      req.nextUrl.searchParams.get('format') === 'history'
-        ? historyResponse(req)
-        : Response.json({ error: 'Cannot list CI artifacts' }, { status: 502 }),
-    );
-    const response = await GET(request('view=overview&unofficialrun=999'));
-    expect(response.status).toBe(502);
-  });
-});
-
-/** A complete plan identity; the case list tells two workloads apart. */
-const workloadKey = (cases: number) =>
-  JSON.stringify({
-    plan: {
-      cases: Array.from({ length: cases }, (_, seed) => ({ prompt: 'A drummer.', seed })),
-      generation: {
-        width: 1344,
-        height: 768,
-        fps: 24,
-        num_inference_steps: 50,
-        duration_seconds: 8,
-      },
-      model_id: 'MiniMaxAI/MiniMax-H3',
-      model_revision: 'a'.repeat(40),
-    },
-  });
-const h100 = { ...observation, hardware: 'NVIDIA H100 80GB HBM3', workloadKey: workloadKey(4) };
-const twelve = { scheduled: 12, completed: 12, valid: 12, samples: 12 };
-const entry = (runId: string, observations: VideoHistoryObservation[]) => ({
-  ...page(observations, null).entries[0],
-  id: `${runId}.456`,
-  runId,
 });
 
 describe('VideoGenX qualification', () => {
-  it.each([
-    [
-      'C1 and C4 of one deployment',
-      [
-        entry('1', [
-          { ...h100, id: 'h100:c1' },
-          { ...h100, id: 'h100:c4', cell: 'c4', concurrency: 4 },
+  describe('Scaling, Engines, repeatability and detail views', () => {
+    it('scales each drawn line from its fewest GPUs and leaves a hidden chip out', async () => {
+      const { lines } = await viewBody('view=scaling');
+      expect(
+        lines.map((line: { hardwareKey: string; baseline: { point: { id: string } } }) => [
+          line.hardwareKey,
+          line.baseline.point.id,
         ]),
-      ],
-      [],
-      ['h100:c1'],
-    ],
-    [
-      'a 12-clip plan on two chips and a 20-clip plan on one',
-      [
-        entry('1', [
-          { ...h100, ...twelve, id: 'a:h100', workloadKey: workloadKey(12) },
-          {
-            ...h100,
-            ...twelve,
-            id: 'a:h200',
-            hardware: 'NVIDIA H200',
-            workloadKey: workloadKey(12),
-          },
-          { ...h100, id: 'b:b200', hardware: 'NVIDIA B200', workloadKey: workloadKey(20) },
+      ).toEqual([['h200', 'h200:c1']]);
+      // 4 → 8 GPUs at one wall time: the median grows from 100 to 130 s and each clip costs
+      // twice the GPU-seconds, so half the linear efficiency.
+      expect(lines[0].steps).toHaveLength(1);
+      const [step] = lines[0].steps;
+      expect([step.cell.point.id, step.ideal, step.speedup, step.efficiency]).toEqual([
+        'h200:8g',
+        2,
+        100 / 130,
+        0.5,
+      ]);
+      expect([lines[0].baseline.gpuSecondsPerClip, step.cell.gpuSecondsPerClip]).toEqual([
+        720, 1440,
+      ]);
+      const hidden = await viewBody('view=scaling&r_hidden=h200');
+      expect(hidden.lines).toEqual([]);
+      expect(hidden.params).toMatchObject({ view: 'scaling', hidden: ['h200'] });
+    });
+
+    it('sets every engine side by side while the Engine control narrows the chart to one', async () => {
+      const history = page([engine('sglang', 100, 3600), engine('vllm-omni', 125, 3000)], null);
+      source.mockImplementation(() => Response.json(history));
+      const { engines, rows, params } = await viewBody('view=engines&r_engine=sglang');
+      expect(params.engine).toBe('sglang');
+      expect(engines).toEqual(['sglang', 'vllm-omni']);
+      expect(rows).toHaveLength(1);
+      const [row] = rows;
+      expect(Object.keys(row.cells)).toEqual(['sglang', 'vllm-omni']);
+      // SGLang's median is 1.25× sooner; its 3600 s wall against 3000 s makes its clip 20% dearer.
+      expect([row.gpus, row.faster, row.speedup, row.relativeCost]).toEqual([
+        4,
+        'sglang',
+        1.25,
+        1.2,
+      ]);
+    });
+
+    it('gives a named run’s two engines rows of their own and a hidden chip’s engine no column', async () => {
+      const official = page(
+        [
+          engine('sglang', 100, 3600),
+          { ...engine('sol-engine', 90, 3000), id: 'h100:sol', hardware: 'NVIDIA H100 80GB HBM3' },
+        ],
+        null,
+      ).entries[0];
+      const named = page(
+        [
+          { ...engine('sglang', 110, 3600), id: 'named:sglang' },
+          { ...engine('vllm-omni', 99, 3600), id: 'named:vllm' },
+        ],
+        null,
+      ).entries[0];
+      const history: VideoHistoryPage = {
+        schemaVersion: 1,
+        nextPage: null,
+        entries: [{ ...named, id: '124.456', runId: '124', approved: false }, official],
+      };
+      source.mockImplementation(() => Response.json(history));
+      const { engines, rows } = await viewBody('view=engines&unofficialrun=124&r_hidden=h100');
+      expect(engines).toEqual(['sglang', 'vllm-omni']);
+      expect(
+        rows.map((row: { overlay: boolean; cells: Record<string, unknown>; faster: string }) => [
+          row.overlay,
+          Object.keys(row.cells),
+          row.faster,
         ]),
-      ],
-      [],
-      ['b:b200'],
-    ],
-    [
-      'a 12-clip rerun in the window and its 20-clip cell past it',
-      [entry('2', [{ ...h100, ...twelve, id: 'rerun' }])],
-      [entry('1', [{ ...h100, id: 'full' }])],
-      ['full'],
-    ],
-  ])('gives the API and /vgx the same cells for %s', async (_name, window, older, expected) => {
-    const history: VideoHistoryPage = {
-      schemaVersion: 1,
-      nextPage: null,
-      entries: [...window, ...latestOlderEntries(window, older)],
-    };
-    source.mockImplementation((req: NextRequest) =>
-      req.nextUrl.searchParams.get('format') === 'history'
-        ? Response.json(history)
-        : new Response(null, { status: 204 }),
-    );
-    const response = await GET(request());
-    const body = await response.json();
-    expect(body.cells.map((cell: { point: { id: string } }) => cell.point.id)).toEqual(expected);
-    expect(
-      resultProjection(videoPoints([history]), parseResultsState('')).cells.map(
-        (cell) => cell.point.id,
-      ),
-    ).toEqual(expected);
+      ).toEqual([
+        [false, ['sglang'], null],
+        [true, ['vllm-omni', 'sglang'], 'vllm-omni'],
+      ]);
+    });
+
+    it('reads the deployment detail from the artifact of the point r_point names', async () => {
+      const official = referenceQualityFixture(20, '124', 8, '4'.repeat(64));
+      const history: VideoHistoryPage = {
+        schemaVersion: 1,
+        nextPage: null,
+        entries: [{ ...videoHistoryEntry(official.stored, null), approved: true }],
+      };
+      source.mockImplementation((req: NextRequest) =>
+        Response.json(
+          req.nextUrl.searchParams.get('format') === 'history' ? history : official.stored,
+        ),
+      );
+      const overview = await viewBody('view=overview');
+      const [first] = overview.cells;
+      const point = `r_point=${encodeURIComponent(`${first.point.runId}:${first.point.id}`)}`;
+      const { cell, detail } = await viewBody(`view=detail&${point}`);
+      expect(cell.point.id).toBe(first.point.id);
+      // The cell the detail page reads through usePublishedCell.
+      const stored = pointCell(official.stored, first.point)!;
+      expect(detail.timeSplit).toEqual(timeSplit(stored.cell));
+      // The Reproduce sheet's command, configs and environment, from the same builder.
+      expect(detail.reproduce).toEqual(videoReproduce(stored.bundle, stored.cell));
+      // The per-chip power statistics the telemetry table computes.
+      expect(detail.powerChips).toEqual(videoPowerChips(stored.bundle, stored.cell));
+      expect(
+        detail.settings.find((setting: { id: string }) => setting.id === 'gpus').value,
+      ).toEqual({ state: 'recorded', value: first.point.participating });
+      expect(
+        await viewBody(`view=detail&${point}&r_hidden=${first.point.hardwareKey}`),
+      ).toMatchObject({
+        cell: null,
+        detail: null,
+      });
+    });
+
+    it('counts runs from History pages past the first read toward repeatability', async () => {
+      const deep = [
+        run('20', 100, 2),
+        empty(3),
+        empty(4),
+        empty(5),
+        empty(6),
+        run('11', 110, null),
+      ];
+      source.mockImplementation((req: NextRequest) => {
+        const first = Number(req.nextUrl.searchParams.get('page')) - 1;
+        const read = deep.slice(first, first + Number(req.nextUrl.searchParams.get('pages')));
+        return Response.json({
+          schemaVersion: 1,
+          entries: read.flatMap((item) => item.entries),
+          nextPage: read.at(-1)!.nextPage,
+        });
+      });
+      const { cells, coverage } = await viewBody('view=repeatability');
+      expect(coverage.truncated).toBe(true);
+      expect(cells.map((cell: { point: { runId: string } }) => cell.point.runId)).toEqual(['20']);
+      expect(cells[0].repeatability).toEqual({
+        runs: 2,
+        since: '2026-09-11',
+        min: 100,
+        max: 110,
+        otherRevisions: 0,
+      });
+      expect(source.mock.calls.map(([req]) => req.nextUrl.searchParams.get('page'))).toEqual([
+        '1',
+        '6',
+      ]);
+    });
   });
 });

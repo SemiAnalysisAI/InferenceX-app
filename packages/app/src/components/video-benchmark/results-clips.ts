@@ -4,8 +4,8 @@ import type { VideoPoint } from './metrics';
 import { leadCell } from './deployment';
 import { RESULTS_HARDWARE } from './points';
 import type { ResultCell } from './results';
-import { servingCells } from './serving';
-import { storedBundle, type StoredArtifact } from './stored';
+import { deploymentSettings, gpuLayout } from './settings';
+import { manifestSources, type StoredArtifact } from './stored';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
 
 /**
@@ -16,7 +16,8 @@ export function resultsClipPoints(
   cells: readonly Pick<ResultCell, 'point' | 'overlay'>[],
 ): VideoPoint[] {
   return RESULTS_HARDWARE.flatMap((key) => {
-    const choices = cells.filter((cell) => cell.point.hardwareKey === key);
+    // A preview run publishes no clips.
+    const choices = cells.filter((cell) => cell.point.hardwareKey === key && !cell.point.preview);
     const namedPoints = choices.filter((cell) => cell.overlay).map((cell) => cell.point);
     const named = leadCell(namedPoints, key) ?? leadCell(namedPoints, key, { lossy: true });
     const lead =
@@ -42,21 +43,15 @@ export interface ResultsClipSide extends CompareSide {
   generationKey: string;
   quality: Map<string, ClipQuality>;
   unscored: Map<string, ClipUnscored>;
+  /** The CFG-parallel factor the cell's artifact records; null when unrecorded. */
+  cfg?: number | null;
 }
 
 export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
   const manifestSha = point.id.split(':')[0];
-  const sources = saved.sources.filter(
-    (source) =>
-      !source.kind &&
-      source.checksums.some(([path, sha]) => path === 'manifest.json' && sha === manifestSha),
-  );
+  const sources = manifestSources(saved, manifestSha);
   if (sources.length !== 1) throw new Error('Selected observation is not published');
-  const exact = { ...saved, sources };
-  const side = compareSide(exact, point);
-  const cellId = point.cell ?? `c${point.concurrency ?? 1}`;
-  const cell = servingCells(storedBundle(sources[0])).find((item) => item.id === cellId);
-  if (!cell) throw new Error('Selected cell is not published');
+  const { bundle, cell, ...side } = compareSide({ ...saved, sources }, point);
   const plan = at(cell.run, 'plan');
   const model = text(at(plan, 'model_id'));
   const revision = text(at(plan, 'model_revision'));
@@ -71,7 +66,7 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
         c.artifact_id === saved.artifact.id &&
         c.source_id === sources[0].id &&
         c.manifest_sha256 === manifestSha &&
-        c.cell_id === cellId &&
+        c.cell_id === cell.id &&
         c.slot_id === record.slotId &&
         c.case_id === record.caseId &&
         c.prompt === record.prompt &&
@@ -91,7 +86,7 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
       ({ candidate: c }) =>
         c.source_id === sources[0].id &&
         c.manifest_sha256 === manifestSha &&
-        c.cell_id === cellId &&
+        c.cell_id === cell.id &&
         c.slot_id === record.slotId,
     );
     if (listed) unscored.set(record.slotId, { reason: listed.reason, fields: listed.fields });
@@ -105,6 +100,7 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
     generationKey: identified ? (point.workloadKey ?? '') : '',
     quality,
     unscored,
+    cfg: gpuLayout(deploymentSettings(bundle, cell, point)).cfg,
   };
 }
 
@@ -223,22 +219,4 @@ export function resultsClipEvidence(sides: ResultsClipSide[]) {
       unscored: clip.unscored ?? null,
     })),
   }));
-}
-
-/** Absolute RGB difference at matched geometry. This display is not a PSNR measurement. */
-export function absoluteFrameDifference(
-  reference: Uint8ClampedArray,
-  candidate: Uint8ClampedArray,
-  gain = 4,
-): Uint8ClampedArray {
-  if (reference.length !== candidate.length || reference.length % 4 !== 0)
-    throw new Error('Frame geometry mismatch');
-  const output = new Uint8ClampedArray(reference.length);
-  for (let i = 0; i < output.length; i += 4) {
-    output[i] = Math.abs(reference[i] - candidate[i]) * gain;
-    output[i + 1] = Math.abs(reference[i + 1] - candidate[i + 1]) * gain;
-    output[i + 2] = Math.abs(reference[i + 2] - candidate[i + 2]) * gain;
-    output[i + 3] = 255;
-  }
-  return output;
 }

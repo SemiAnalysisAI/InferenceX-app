@@ -1,3 +1,5 @@
+import { CLIP_BASIS_FIELDS, POWER_BASIS_FIELDS } from '@/lib/power/power-basis';
+
 import { getMeasuredMetricConfig } from '../measured-metric-config';
 import type { PowerCompare } from '../types';
 import { powerCompareVariants } from '../utils/power-compare';
@@ -23,18 +25,19 @@ export const POWERX_VIEW_ANALYTICS_ID = {
   time: 'time',
 } as const satisfies Record<PowerXView, string>;
 
-/** The three measured boundaries the Boundary toggle names: GPU only, IT (no PUE), Facility. */
+/** The three boundaries the Boundary toggle names: GPU only, IT (no PUE), Facility. */
 type PowerXBoundary = 'gpu' | 'it' | 'system';
 /** Boundary on the Energy view: one boundary, or all three on one chart. */
 export type PowerXCount = PowerXBoundary | 'both';
 /** What one unit of energy is charged to on the Energy view. */
-export type EnergyPer = 'output' | 'input' | 'total' | 'query';
+export type EnergyPer = 'output' | 'input' | 'total' | 'active' | 'query' | 'clip';
 
 type BoundaryMetrics = Record<PowerXBoundary, string>;
 
 /**
- * The Energy view's metric for each Energy per unit and boundary. Total and output tokens have
- * IT and facility boundaries; input tokens and queries are GPU-only readings.
+ * The Energy view's metric for each Energy per unit and boundary. Total and output tokens and
+ * video clips have IT and facility boundaries; input tokens, AgentX active tokens and queries are
+ * GPU-only readings.
  */
 const ENERGY_METRICS = {
   total: {
@@ -48,7 +51,13 @@ const ENERGY_METRICS = {
     system: 'y_utilityModeledJPerOutputToken',
   },
   input: { gpu: 'y_measuredJPerInputToken' },
+  active: { gpu: 'y_measuredJPerActiveToken' },
   query: { gpu: 'y_measuredWhPerSuccessfulQuery' },
+  clip: {
+    gpu: 'y_measuredKjPerClip',
+    it: 'y_itModeledKjPerClip',
+    system: 'y_utilityModeledKjPerClip',
+  },
 } as const satisfies Record<EnergyPer, Partial<BoundaryMetrics> & Pick<BoundaryMetrics, 'gpu'>>;
 
 /**
@@ -92,7 +101,9 @@ export const POWER_PERCENT_TDP_METRIC = 'y_measuredPowerPercentTdp';
 export function energyPerFor(metric: string): EnergyPer {
   if (metric.endsWith('JPerInputToken')) return 'input';
   if (metric.endsWith('JPerTotalToken')) return 'total';
+  if (metric.endsWith('JPerActiveToken')) return 'active';
   if (metric.endsWith('PerSuccessfulQuery')) return 'query';
+  if (metric.endsWith('PerClip')) return 'clip';
   return 'output';
 }
 
@@ -135,7 +146,7 @@ export function powerXCountFor(metric: string, compare: PowerCompare): PowerXCou
 
 /**
  * The Boundary toggle (GPU only | IT (no PUE) | Facility | All) on the Energy and Power draw
- * views. All overlays the three measured boundaries on the view's own chart: GPU only solid,
+ * views. All overlays the three boundaries on the view's own chart: GPU only solid,
  * IT dashed and Facility dash-dot per chip.
  */
 export function selectPowerXCount(next: PowerXCount, current: PowerXSelection): PowerXSelection {
@@ -173,7 +184,7 @@ export function powerXRatedOn(compare: PowerCompare): boolean {
  * The Provisioned bound toggle in Chart Config. On draws exactly two lines per GPU config,
  * measured GPU power (solid) and the all-in provisioned bound (dashed), on the view's
  * GPU-only metric (`i_pcompare=provisioned`); the five-line `all` stays reachable from
- * share links only. Off returns to the single GPU-only series, or to the three measured
+ * share links only. Off returns to the single GPU-only series, or to the three
  * boundaries when a share link's `all` is turned off.
  */
 export function selectPowerXRated(on: boolean, current: PowerXSelection): PowerXSelection {
@@ -223,9 +234,9 @@ export function powerXShowsHeadroom(metric: string, compare: PowerCompare): bool
 
 /**
  * How many PowerX Chart Config controls are off their default, for the mobile
- * "More chart controls (N changed)" fold: Boundary (GPU only), Energy per (all tokens),
- * Show as (W per GPU), Power statistic (average) and Provisioned bound (off). The GPU
- * role is counted by the caller.
+ * "More chart controls (N changed)" fold: Boundary (GPU only), Energy per (all tokens, or
+ * per clip, video's only unit), Show as (W per GPU), Power statistic (average) and
+ * Provisioned bound (off). The GPU role is counted by the caller.
  */
 export function powerXChangedCount(selection: PowerXSelection): number {
   const view = powerXViewFor(selection.metric, selection.compare);
@@ -233,11 +244,42 @@ export function powerXChangedCount(selection: PowerXSelection): number {
   const config = getMeasuredMetricConfig(selection.metric);
   let changed = powerXCountFor(selection.metric, selection.compare) === 'gpu' ? 0 : 1;
   if (view === 'energy') {
-    if (energyPerFor(selection.metric) !== DEFAULT_ENERGY_PER) changed += 1;
+    const per = energyPerFor(selection.metric);
+    if (per !== DEFAULT_ENERGY_PER && per !== 'clip') changed += 1;
     if (powerXRatedOn(selection.compare)) changed += 1;
   } else {
     if (powerXShowAsFor(selection.metric) === 'tdp') changed += 1;
     if (config?.family === 'power' && config.statistic !== 'average') changed += 1;
   }
   return changed;
+}
+
+/**
+ * The selection a scenario kind can draw, at the same basis. Video energy is per clip and
+ * video rows carry no GPU role or P75/P90; a token scenario never draws the clip unit, so a
+ * clip metric opens per total token. The stored choice is kept, so switching back restores it.
+ */
+export function resolvePowerXScenarioKind(
+  selection: PowerXSelection,
+  kind: 'fixed-seq' | 'agentic' | 'video',
+): PowerXSelection {
+  const per = energyPerFor(selection.metric);
+  const config = getMeasuredMetricConfig(selection.metric);
+  if (kind !== 'video') {
+    if (per !== 'clip') return selection;
+    const field = config && POWER_BASIS_FIELDS[config.basis].joulesPerTotalToken;
+    return { metric: field ? `y_${field}` : POWERX_DEFAULT_METRIC, compare: selection.compare };
+  }
+  const view = powerXViewFor(selection.metric, selection.compare);
+  const compare = selection.compare === 'roles' ? 'none' : selection.compare;
+  if (view === 'breakdown')
+    return { metric: VIEW_METRICS.breakdown.gpu, compare: BREAKDOWN_COMPARE };
+  if (config && view === 'energy' && per !== 'clip') {
+    // The basis, not `powerXBoundaryFor`: that reads a rated bound as the Facility boundary.
+    return { metric: `y_${CLIP_BASIS_FIELDS[config.basis]}`, compare };
+  }
+  if (config?.family === 'power' && (config.statistic !== 'average' || config.scope !== 'all')) {
+    return { metric: VIEW_METRICS.power.gpu, compare: 'none' };
+  }
+  return compare === selection.compare ? selection : { metric: selection.metric, compare };
 }

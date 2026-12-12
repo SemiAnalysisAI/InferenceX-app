@@ -3,7 +3,8 @@ import {
   videoClipSourceKey,
   type VideoInitialData,
 } from '@/components/video-benchmark/initial-data';
-import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
+import { namedRunPoints } from '@/components/video-benchmark/points';
+import { dashboardPoints } from '@/components/video-benchmark/preview-points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
 import { chartedCells, stageOpenings } from '@/components/video-benchmark/results-chart';
 import {
@@ -12,7 +13,7 @@ import {
 } from '@/components/video-benchmark/results-clips';
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
 import { publishedHistoryPage, videoRunsRead } from './video-runs-read';
-import { videoStorageEnabled } from './video-storage';
+import { publishedVideoReadable } from './video-read-cache';
 
 export type VideoPageSearchParams = Record<string, string | string[] | undefined>;
 
@@ -29,9 +30,9 @@ export function videoPageState(params: VideoPageSearchParams) {
 export async function loadVideoPageData(params: VideoPageSearchParams): Promise<VideoInitialData> {
   const state = videoPageState(params);
   const initial: VideoInitialData = { state, history: null, sides: {} };
-  // A seed stops the client read, and without storage the transport has only an empty
-  // History; local fixture and replay data reach the browser through that client read.
-  if (!videoStorageEnabled()) return initial;
+  // A seed stops the client read, and without a published source the transport has only an
+  // empty History; local fixture and replay data reach the browser through that client read.
+  if (!publishedVideoReadable()) return initial;
 
   try {
     const historyResponse = await videoRunsRead({
@@ -45,7 +46,7 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
     const pages = [data];
     initial.history = { pages, replay: historyResponse.headers.get('x-videogenx-replay') === '1' };
     const projection = resultProjection(
-      videoPoints(pages),
+      dashboardPoints(pages),
       state,
       namedRunPoints(pages, state.unofficialRun),
     );

@@ -25,7 +25,7 @@ export const POWER_BASIS_LABELS: Record<PowerBasis, { en: string; zh: string }> 
 };
 
 /**
- * What the PowerX Count control calls the three measured boundaries (GPU only,
+ * What the PowerX Count control calls the three boundaries (GPU only,
  * IT without PUE, facility). The PowerX legend, line labels, tooltips, table and
  * CSV reuse these so one screen names a boundary one way; the rated bounds keep
  * their registry names.
@@ -53,7 +53,7 @@ export const POWER_BASIS_TAG_LABELS: Record<PowerBasisTag, { en: string; zh: str
 
 /** The pill's tooltip: the whole meaning of a tag, in one clause. */
 export const POWER_BASIS_TAG_TITLES: Record<PowerBasisTag, { en: string; zh: string }> = {
-  gpu: { en: 'GPU board power, measured by DCGM', zh: 'GPU 板卡功耗，由 DCGM 实测' },
+  gpu: { en: 'Measured GPU power', zh: 'GPU 实测功耗' },
   it: { en: 'GPU + modeled server, no PUE', zh: 'GPU + 模型估算的服务器功耗，不含 PUE' },
   facility: { en: 'IT × PUE', zh: 'IT × PUE' },
 };
@@ -123,6 +123,16 @@ export const POWER_BASIS_FIELDS: Record<
     joulesPerTotalToken: 'utilityModeledJPerTotalToken',
   },
 };
+
+/** Video energy per clip at each basis: the token boundaries, charged to a clip. */
+export const CLIP_BASIS_FIELDS = {
+  'gpu-measured': 'measuredKjPerClip',
+  'gpu-provisioned': 'gpuProvisionedKjPerClip',
+  'utility-provisioned': 'utilityProvisionedKjPerClip',
+  'it-modeled': 'itModeledKjPerClip',
+  'utility-modeled': 'utilityModeledKjPerClip',
+} as const satisfies Record<PowerBasis, keyof InferenceData>;
+export type ClipBasisField = (typeof CLIP_BASIS_FIELDS)[PowerBasis];
 
 export const isPositive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -236,7 +246,7 @@ export type PowerBasisChartFields = Partial<Pick<InferenceData, PowerBasisFieldK
 export function writePowerBasisChartFields(
   fields: PowerBasisChartFields,
   entry: PowerBasisEntry,
-  specs: { tdp?: number; power?: number },
+  specs: { tdp?: number | null; power?: number },
   request: Readonly<Partial<Record<PowerBasisFieldKey, true>>> | undefined,
 ): void {
   const all = request === undefined;

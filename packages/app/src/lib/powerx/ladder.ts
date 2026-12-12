@@ -1,6 +1,7 @@
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import { gpusPerMegawatt } from '@/lib/power/power-basis';
+import { OTHER_MODULE_POWER_W } from '@/lib/power/power_model/models/advanced/components/bianca/bianca';
 import type { SystemPowerCategory } from '@/lib/power/system-power-categories';
 import {
   estimateChassisPower,
@@ -56,8 +57,10 @@ export interface LadderSegment {
 /** The parts one board carries, kept adjacent at the start of the ladder. */
 export interface LadderBoard {
   categories: readonly LadderCategory[];
-  /** Watts per GPU of those parts. */
+  /** Watts per GPU of the board itself. */
   watts: number;
+  /** The board's watts per GPU in each of its categories; `other` holds more than the board's. */
+  parts: Readonly<Partial<Record<LadderCategory, number>>>;
 }
 
 export interface Ladder {
@@ -88,9 +91,15 @@ const MODELED_CATEGORIES = [
   'network',
 ] as const satisfies readonly LadderCategory[];
 
-const BIANCA_BOARD = ['gpu', 'cpu', 'memory'] as const satisfies readonly LadderCategory[];
+const BIANCA_BOARD = ['gpu', 'cpu', 'memory', 'other'] as const satisfies readonly LadderCategory[];
+/** The board's share of `other`, which also holds the rack's shelf controllers: two GPUs a board. */
+const BIANCA_OTHER_WATTS_PER_GPU = OTHER_MODULE_POWER_W / 2;
 
-const hardwareTdp = (hardware: LadderHardware): number => HW_REGISTRY[hardware].tdp;
+function hardwareTdp(hardware: LadderHardware): number {
+  const tdp = HW_REGISTRY[hardware].tdp;
+  if (tdp === null) throw new Error(`Ladder chip ${hardware} needs a verified TDP`);
+  return tdp;
+}
 
 /** Runs the pinned power model in its agentic state with the Grace socket modeled. */
 export function buildLadder(hardware: LadderHardware, gpuWatts: number): Ladder | null {
@@ -100,7 +109,7 @@ export function buildLadder(hardware: LadderHardware, gpuWatts: number): Ladder 
   const gpuCount = systemUnitGpuCount(hardware);
   const unit = isRackPowerHardware(hardware)
     ? estimateRackPower(hardware, gpuWatts, null, AGENTIC)
-    : estimateChassisPower(hardware, gpuWatts * gpuCount, AGENTIC);
+    : estimateChassisPower(hardware, gpuWatts * gpuCount, null, AGENTIC);
   if (!unit) return null;
   const perGpu = (watts: number) => watts / gpuCount;
   const boardCategories: readonly LadderCategory[] = isRackPowerHardware(hardware)
@@ -121,17 +130,23 @@ export function buildLadder(hardware: LadderHardware, gpuWatts: number): Ladder 
     { category: 'gpu', kind: 'measured', watts: perGpu(unit.breakdown.gpu) },
     ...modeled,
   ];
-  const boardSegments = segments.filter((segment) => boardCategories.includes(segment.category));
+  const boardParts = segments
+    .filter((segment) => boardCategories.includes(segment.category))
+    .map(({ category, watts }) => ({
+      category,
+      watts: category === 'other' ? Math.min(watts, BIANCA_OTHER_WATTS_PER_GPU) : watts,
+    }));
   const itWatts = perGpu(unit.itWatts);
   return {
     hardware,
     gpuWatts,
     segments,
     board:
-      boardSegments.length > 0
+      boardParts.length > 0
         ? {
-            categories: boardSegments.map((segment) => segment.category),
-            watts: boardSegments.reduce((sum, segment) => sum + segment.watts, 0),
+            categories: boardParts.map((part) => part.category),
+            watts: boardParts.reduce((sum, part) => sum + part.watts, 0),
+            parts: Object.fromEntries(boardParts.map((part) => [part.category, part.watts])),
           }
         : null,
     itWatts,

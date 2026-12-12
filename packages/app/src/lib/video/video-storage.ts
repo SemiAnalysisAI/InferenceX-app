@@ -1,7 +1,7 @@
 import { videoArtifactIdentity } from '@/components/video-benchmark/artifact-identity';
 import { head, list, put, BlobNotFoundError } from '@vercel/blob';
 import { archiveSources, type CIArtifact } from '@/components/video-benchmark/archive';
-import { at, loadBundle, sha256, text } from '@/components/video-benchmark/bundle';
+import { at, loadBundle, sha256, text, type Bundle } from '@/components/video-benchmark/bundle';
 import {
   storedBundle,
   storedFidelityBundle,
@@ -12,6 +12,11 @@ import {
 } from '@/components/video-benchmark/stored';
 import { servingCells } from '@/components/video-benchmark/serving';
 import {
+  QUALITY_ARTIFACTS,
+  qualityFamily,
+  type QualityArtifact,
+} from '@/components/video-benchmark/quality-family';
+import {
   isMediaProfile,
   MEDIA_PROFILES,
   type DerivedMedia,
@@ -21,10 +26,13 @@ import {
 export const PREFIX = 'h3-video-media/v1';
 export const videoStorageEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 const runPrefix = (runId: string) => `${PREFIX}/runs/${runId}/`;
+export const indexPath = (runId: string, artifact: CIArtifact) =>
+  `${runPrefix(runId)}${artifact.name}_${artifact.id}.json`;
 export const approvalPath = (runId: string, artifact: CIArtifact) =>
   `${PREFIX}/approvals/${runId}/${artifact.name}_${artifact.id}.json`;
-const qualityPath = (runId: string, artifact: CIArtifact) =>
-  `${PREFIX}/quality/${runId}/${artifact.name}_${artifact.id}.json`;
+/** Stored quality is keyed by artifact and family; h3-quality has no family suffix. */
+export const qualityPath = (runId: string, artifact: CIArtifact, family: QualityArtifact) =>
+  `${PREFIX}/quality/${runId}/${artifact.name}_${artifact.id}${family === 'h3-quality' ? '' : `.${family}`}.json`;
 const renditionsPrefix = `${PREFIX}/renditions/`;
 /** Content-addressed by the derived output, like every other stored object. */
 export const derivedMediaPath = (profile: MediaProfile, outputSha256: string) =>
@@ -62,6 +70,16 @@ export async function storedArtifacts(runId: string): Promise<CIArtifact[]> {
   return result;
 }
 
+export function servedIndex(result: StoredArtifact, runId: string, artifactId: number) {
+  if (result.storageVersion !== 1 || result.runId !== runId || result.artifact.id !== artifactId)
+    throw new Error('Stored artifact identity mismatch');
+  for (const source of result.sources)
+    source.texts = source.texts.filter(
+      ([path]) => path === 'report/index.html' || legacyTelemetry(path) || sourceSeal(path),
+    );
+  return result;
+}
+
 export async function readStoredArtifact(
   runId: string,
   artifact: CIArtifact,
@@ -70,33 +88,27 @@ export async function readStoredArtifact(
   try {
     let url = artifact.indexUrl;
     if (!url) {
-      const meta = await head(`${runPrefix(runId)}${artifact.name}_${artifact.id}.json`);
+      const meta = await head(indexPath(runId, artifact));
       url = meta.url;
     }
     const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error('Stored result unavailable');
-    const result: StoredArtifact = await response.json();
-    if (result.storageVersion !== 1 || result.runId !== runId || result.artifact.id !== artifact.id)
-      throw new Error('Stored artifact identity mismatch');
-    for (const source of result.sources)
-      source.texts = source.texts.filter(
-        ([path]) => path === 'report/index.html' || legacyTelemetry(path) || sourceSeal(path),
-      );
-    return result;
+    return servedIndex(await response.json(), runId, artifact.id);
   } catch (error) {
     if (error instanceof BlobNotFoundError) return null;
     throw error;
   }
 }
-/** The artifact's separately stored quality attachment, or null before one is published. */
+/** The artifact's stored attachment from this quality family, or null before one is published. */
 export async function readStoredQuality(
   runId: string,
   artifact: CIArtifact,
+  family: QualityArtifact,
 ): Promise<StoredQuality | null> {
   if (!videoStorageEnabled()) return null;
   let metadata: Awaited<ReturnType<typeof head>>;
   try {
-    metadata = await head(qualityPath(runId, artifact));
+    metadata = await head(qualityPath(runId, artifact, family));
   } catch (error) {
     if (error instanceof BlobNotFoundError) return null;
     throw error;
@@ -118,10 +130,16 @@ export async function readPublishedArtifact(
   runId: string,
   artifact: CIArtifact,
 ): Promise<{ saved: StoredArtifact | null; complete: boolean }> {
-  const [saved, quality] = await Promise.all([
+  const [saved, shared] = await Promise.all([
     readStoredArtifact(runId, artifact),
-    readStoredQuality(runId, artifact).catch(() => undefined),
+    readStoredQuality(runId, artifact, 'h3-quality').catch(() => undefined),
   ]);
+  // Only a result of another family waits for its index to pick its attachment.
+  const family = saved ? qualityFamily(saved) : 'h3-quality';
+  const quality =
+    family === 'h3-quality'
+      ? shared
+      : family && (await readStoredQuality(runId, artifact, family).catch(() => undefined));
   return {
     saved: saved && quality ? withQuality(saved, quality) : saved,
     complete: quality !== undefined,
@@ -134,15 +152,31 @@ export async function storeVideoQuality(
   quality: StoredQuality,
   signal: AbortSignal,
 ): Promise<StoredQuality> {
+  const family = QUALITY_ARTIFACTS.find((prefix) => quality.source.name.startsWith(`${prefix}-`));
+  if (!family) throw new Error('Unknown quality artifact family');
   await immutable(
-    qualityPath(quality.runId, artifact),
+    qualityPath(quality.runId, artifact, family),
     JSON.stringify(quality),
     'application/json',
     signal,
   );
-  const written = await readStoredQuality(quality.runId, artifact);
+  const written = await readStoredQuality(quality.runId, artifact, family);
   if (!written) throw new Error('Stored quality readback failed');
   return written;
+}
+
+export async function storeObjectOnce(
+  path: string,
+  body: () => Promise<Blob>,
+  contentType: string,
+  signal: AbortSignal,
+) {
+  try {
+    return await head(path);
+  } catch (error) {
+    if (!(error instanceof BlobNotFoundError)) throw error;
+  }
+  return immutable(path, await body(), contentType, signal);
 }
 
 /** Content-addressed like candidate media; downloads only when the object is not stored yet. */
@@ -152,15 +186,13 @@ export async function storeReferenceMedia(
   download: () => Promise<Blob>,
   signal: AbortSignal,
 ): Promise<string> {
-  const path = `${PREFIX}/objects/${mediaSha256}/${filename}`;
-  try {
-    const stored = await head(path);
-    return stored.url;
-  } catch (error) {
-    if (!(error instanceof BlobNotFoundError)) throw error;
-  }
-  const uploaded = await immutable(path, await download(), 'video/mp4', signal);
-  return uploaded.url;
+  const stored = await storeObjectOnce(
+    `${PREFIX}/objects/${mediaSha256}/${filename}`,
+    download,
+    'video/mp4',
+    signal,
+  );
+  return stored.url;
 }
 export async function immutable(
   path: string,
@@ -215,18 +247,17 @@ export interface VideoPublicationReceipt {
   sources: PublicationSource[];
 }
 
-/** The stored receipt as written, or null when the artifact has none. */
-async function receiptText(runId: string, artifact: CIArtifact): Promise<string | null> {
+export async function storedText(path: string): Promise<string | null> {
   let url: string;
   try {
-    const metadata = await head(approvalPath(runId, artifact));
+    const metadata = await head(path);
     url = metadata.url;
   } catch (error) {
     if (error instanceof BlobNotFoundError) return null;
     throw error;
   }
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error('Video publication receipt unavailable');
+  if (!response.ok) throw new Error(`Stored document ${path} unavailable`);
   return response.text();
 }
 
@@ -256,7 +287,7 @@ export async function readVideoPublication(
   saved: StoredArtifact,
 ): Promise<VideoPublicationReceipt | null> {
   if (!videoStorageEnabled()) return null;
-  const stored = await receiptText(runId, artifact);
+  const stored = await storedText(approvalPath(runId, artifact));
   if (stored === null) return null;
   const receipt: VideoPublicationReceipt = JSON.parse(stored);
   // A receipt approves only when it names a merge run.
@@ -276,8 +307,8 @@ export async function readVideoPublication(
 }
 
 /**
- * The one check of an already stored copy against a merge selection: its manifest, and its
- * SHA256SUMS by the content address it is stored under.
+ * The one check of an already stored copy before its approval: its manifest and its SHA256SUMS, by
+ * the content address it is stored under, against the merge selection, then its serving evidence.
  */
 export function requireSelectedSource(saved: StoredArtifact, selected: VideoPublicationSelection) {
   const seal = `/${PREFIX}/objects/${selected.sha256sumsSha256}/SHA256SUMS`;
@@ -287,29 +318,21 @@ export function requireSelectedSource(saved: StoredArtifact, selected: VideoPubl
     !saved.sources[0].assets.some(([path, { url }]) => path === 'SHA256SUMS' && url.endsWith(seal))
   )
     throw new Error('Stored source differs from the merge selection');
+  servingCells(storedBundle(saved.sources[0]));
 }
 
-/**
- * The only writer of an approval: a merge run approves the stored bundle that its selection
- * names, which the caller has checked against that selection. Serving evidence is validated here,
- * once. The first receipt wins: a repeat with the same merge run and selection reuses it, and any
- * other stored receipt refuses the approval.
- */
-export async function approveVideoPublication(
+export function publicationReceipt(
   saved: StoredArtifact,
   mergeRunId: string,
   { manifestSha256, sha256sumsSha256 }: VideoPublicationSelection,
-  signal: AbortSignal,
-): Promise<VideoPublicationReceipt> {
-  const { runId, artifact } = saved;
+): VideoPublicationReceipt {
   const bundle = storedBundle(saved.sources[0]);
-  servingCells(bundle);
-  const receipt: VideoPublicationReceipt = {
+  return {
     version: 2,
-    runId,
-    artifactId: artifact.id,
-    artifactName: artifact.name,
-    artifactDigest: artifact.digest ?? null,
+    runId: saved.runId,
+    artifactId: saved.artifact.id,
+    artifactName: saved.artifact.name,
+    artifactDigest: saved.artifact.digest ?? null,
     mergeRunId,
     selected: { manifestSha256, sha256sumsSha256 },
     sources: [
@@ -321,29 +344,45 @@ export async function approveVideoPublication(
       },
     ],
   };
+}
+
+/**
+ * The only writer of a Blob approval: a merge run approves the stored bundle that its selection
+ * names. The caller has checked that bundle against the selection and validated its serving
+ * evidence, in `storeVideoArtifact` or `requireSelectedSource`. The first receipt wins: a repeat
+ * with the same merge run and selection reuses it, and any other stored receipt refuses the
+ * approval.
+ */
+export async function approveVideoPublication(
+  saved: StoredArtifact,
+  mergeRunId: string,
+  selected: VideoPublicationSelection,
+  signal: AbortSignal,
+): Promise<VideoPublicationReceipt> {
+  const { runId, artifact } = saved;
+  const receipt = publicationReceipt(saved, mergeRunId, selected);
   const body = JSON.stringify(receipt);
-  const existing = await receiptText(runId, artifact);
+  const existing = await storedText(approvalPath(runId, artifact));
   if (existing === null) {
     await immutable(approvalPath(runId, artifact), body, 'application/json', signal);
     // A concurrent approval may have written first, so the stored bytes must be these.
-    if ((await receiptText(runId, artifact)) !== body)
+    if ((await storedText(approvalPath(runId, artifact))) !== body)
       throw new Error('Video publication receipt readback mismatch');
   } else if (existing !== body)
     throw new Error('Video publication already has a different merge identity');
   return receipt;
 }
 
-/**
- * Stores the one observation bundle a merge selection names. The ZIP is checked against the
- * selection here, before the first write.
- */
-export async function storeVideoArtifact(
-  runId: string,
+export interface VerifiedBundle {
+  id: string;
+  bundle: Bundle;
+}
+
+export async function verifySelectedBundle(
   artifact: CIArtifact,
   zip: Blob,
-  signal: AbortSignal,
   selected: VideoPublicationSelection,
-): Promise<StoredArtifact> {
+): Promise<VerifiedBundle> {
   const sources = await archiveSources(zip, artifact);
   if (sources.length !== 1) throw new Error('A merge selection names one observation bundle');
   const [source] = sources;
@@ -353,6 +392,20 @@ export async function storeVideoArtifact(
     (await sha256(bundle.files.get('SHA256SUMS')!)) !== selected.sha256sumsSha256
   )
     throw new Error('Bundle differs from the merge selection');
+  servingCells(bundle);
+  return { id: source.id, bundle };
+}
+
+export async function uploadedIndex(
+  runId: string,
+  artifact: CIArtifact,
+  { id, bundle }: VerifiedBundle,
+  upload: (
+    path: string,
+    body: Blob,
+    contentType: string,
+  ) => Promise<{ url: string; downloadUrl: string }>,
+): Promise<StoredArtifact> {
   const uploads = new Map<string, Promise<{ url: string; downloadUrl: string }>>();
   const assets: StoredSource['assets'] = [];
   const files = [...bundle.files];
@@ -361,35 +414,40 @@ export async function storeVideoArtifact(
       files.slice(start, start + 8).map(async ([path, body]) => {
         const hash = bundle.checksums.get(path) ?? (await sha256(body));
         const key = `${PREFIX}/objects/${hash}/${path.split('/').at(-1)}`;
-        let upload = uploads.get(key);
-        if (!upload) {
-          upload = immutable(
+        let stored = uploads.get(key);
+        if (!stored) {
+          stored = upload(
             key,
             body,
             path.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream',
-            signal,
           );
-          uploads.set(key, upload);
+          uploads.set(key, stored);
         }
-        const saved = await upload;
-        assets.push([path, { url: saved.url, downloadUrl: saved.downloadUrl }]);
+        const saved = await stored;
+        const asset: StoredSource['assets'][number] = [
+          path,
+          { url: saved.url, downloadUrl: saved.downloadUrl },
+        ];
+        return asset;
       }),
     );
-    const failed = batch.find((result) => result.status === 'rejected');
-    if (failed) throw failed.reason;
+    for (const result of batch) {
+      if (result.status === 'rejected') throw result.reason;
+      assets.push(result.value);
+    }
   }
   const texts: StoredSource['texts'] = [];
   for (const [path, body] of bundle.files) {
     if (path === 'report/index.html' || (!bundle.result && legacyTelemetry(path)))
       texts.push([path, await body.text()]);
   }
-  const result: StoredArtifact = {
+  return {
     storageVersion: 1,
     runId,
     artifact: { ...artifact, stored: true },
     sources: [
       {
-        id: source.id,
+        id,
         documents: [...bundle.documents],
         checksums: [...bundle.checksums],
         assets,
@@ -397,12 +455,26 @@ export async function storeVideoArtifact(
       },
     ],
   };
-  await immutable(
-    `${runPrefix(runId)}${artifact.name}_${artifact.id}.json`,
-    JSON.stringify(result),
-    'application/json',
-    signal,
+}
+
+/**
+ * Stores the one observation bundle a merge selection names. The ZIP is checked against the
+ * selection and its serving evidence is validated here, before the first write.
+ */
+export async function storeVideoArtifact(
+  runId: string,
+  artifact: CIArtifact,
+  zip: Blob,
+  signal: AbortSignal,
+  selected: VideoPublicationSelection,
+): Promise<StoredArtifact> {
+  const result = await uploadedIndex(
+    runId,
+    artifact,
+    await verifySelectedBundle(artifact, zip, selected),
+    (path, body, contentType) => immutable(path, body, contentType, signal),
   );
+  await immutable(indexPath(runId, artifact), JSON.stringify(result), 'application/json', signal);
   return result;
 }
 

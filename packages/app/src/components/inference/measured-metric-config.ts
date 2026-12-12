@@ -1,5 +1,6 @@
 import {
   POWER_BASES,
+  CLIP_BASIS_FIELDS,
   POWER_BASIS_FIELDS,
   POWER_QUANTITIES,
   type PowerBasis,
@@ -10,6 +11,8 @@ import type { MetricConfigKey } from './metric-registry';
 export type MeasuredMetricFamily = 'power' | 'energy';
 type MeasuredScope = 'all' | 'prefill' | 'decode';
 export type MeasuredPowerDisplay = 'watts' | 'tdp' | 'timeline';
+/** `active` counts the uncached prompt tokens plus the output tokens of an AgentX point. */
+export type MeasuredEnergyDenominator = 'input' | 'output' | 'total' | 'active' | 'query' | 'clip';
 
 export type MeasuredMetricConfig =
   | {
@@ -23,8 +26,8 @@ export type MeasuredMetricConfig =
       family: 'energy';
       basis: PowerBasis;
       scope: MeasuredScope;
-      denominator: 'input' | 'output' | 'total' | 'query';
-      unit: 'joules' | 'wattHours';
+      denominator: MeasuredEnergyDenominator;
+      unit: 'joules' | 'wattHours' | 'kilojoules';
     };
 
 export type MeasuredMetricConfigChange = Partial<{
@@ -33,8 +36,8 @@ export type MeasuredMetricConfigChange = Partial<{
   scope: MeasuredScope;
   statistic: 'average' | 'p75' | 'p90';
   display: MeasuredPowerDisplay;
-  denominator: 'input' | 'output' | 'total' | 'query';
-  unit: 'joules' | 'wattHours';
+  denominator: MeasuredEnergyDenominator;
+  unit: 'joules' | 'wattHours' | 'kilojoules';
 }>;
 
 export const MEASURED_METRIC_DEFAULTS = {
@@ -92,6 +95,10 @@ const MEASURED_METRIC_CONFIGS: readonly (readonly [MetricConfigKey, MeasuredMetr
     { family: 'energy', ...measured, scope: 'all', denominator: 'total', unit: 'joules' },
   ],
   [
+    'y_measuredJPerActiveToken',
+    { family: 'energy', ...measured, scope: 'all', denominator: 'active', unit: 'joules' },
+  ],
+  [
     'y_measuredPrefillJPerInputToken',
     { family: 'energy', ...measured, scope: 'prefill', denominator: 'input', unit: 'joules' },
   ],
@@ -107,11 +114,21 @@ const MEASURED_METRIC_CONFIGS: readonly (readonly [MetricConfigKey, MeasuredMetr
     'y_measuredWhPerSuccessfulQuery',
     { family: 'energy', ...measured, scope: 'all', denominator: 'query', unit: 'wattHours' },
   ],
+  [
+    'y_measuredKjPerClip',
+    { family: 'energy', ...measured, scope: 'all', denominator: 'clip', unit: 'kilojoules' },
+  ],
   ...POWER_BASES.filter((basis) => basis !== 'gpu-measured').flatMap((basis) =>
     POWER_QUANTITIES.flatMap((quantity): (readonly [MetricConfigKey, MeasuredMetricConfig])[] => {
       const field = POWER_BASIS_FIELDS[basis][quantity];
       return field ? [[`y_${field}`, { ...POWER_QUANTITY_CONFIGS[quantity], basis }]] : [];
     }),
+  ),
+  ...POWER_BASES.filter((basis) => basis !== 'gpu-measured').map(
+    (basis): readonly [MetricConfigKey, MeasuredMetricConfig] => [
+      `y_${CLIP_BASIS_FIELDS[basis]}`,
+      { family: 'energy', basis, scope: 'all', denominator: 'clip', unit: 'kilojoules' },
+    ],
   ),
 ];
 
@@ -177,7 +194,12 @@ export function changeMeasuredMetricConfig(
   ) {
     scope = 'all';
   }
-  const unit = denominator === 'query' ? (change.unit ?? config.unit) : 'joules';
+  const unit =
+    denominator === 'query'
+      ? (change.unit ?? config.unit)
+      : denominator === 'clip'
+        ? 'kilojoules'
+        : 'joules';
   return (
     MEASURED_METRIC_CONFIGS.find(
       ([, candidate]) =>

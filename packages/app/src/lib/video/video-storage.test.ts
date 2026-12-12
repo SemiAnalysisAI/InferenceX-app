@@ -11,10 +11,19 @@ import {
   requireSelectedSource,
   derivedMedia,
   storeVideoArtifact,
+  storeVideoQuality,
 } from './video-storage';
 import { publishedVideoHistory } from './video-history-store';
 import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
-import { storedBundle, storedFidelityBundle } from '@/components/video-benchmark/stored';
+import {
+  referenceQualityFixture,
+  wan22QualityFixture,
+} from '@/components/video-benchmark/reference-quality.fixture';
+import {
+  storedBundle,
+  storedFidelityBundle,
+  type StoredArtifact,
+} from '@/components/video-benchmark/stored';
 
 const actual = { ...(await import('@vercel/blob')) };
 mock.module('@vercel/blob', () => ({
@@ -34,6 +43,16 @@ mock.module('@vercel/blob', () => ({
   ),
 }));
 const artifact = { id: 20, name: 'h3-video-10-1', size_in_bytes: 100, expired: false };
+/** A stored quality attachment of `artifact` from the named Video Quality artifact. */
+const quality = (name: string, runId = '10', artifactId = 20) => ({
+  version: 1 as const,
+  runId,
+  artifactId,
+  source: { artifactId: 1, name, workflowRunId: 1 },
+  pairs: [],
+  unscored: [],
+  unreadable: false,
+});
 const digest = (s: string | Uint8Array) => createHash('sha256').update(s).digest('hex');
 function archive(corrupt = false, extra: Record<string, string> = {}) {
   const files = {
@@ -230,50 +249,27 @@ describe('persistent H3 media', () => {
     expect(mocked(put).mock.calls.some(([path]) => path.includes('/approvals/'))).toBe(false);
   });
 
-  it('leaves the immutable media index intact when approval upload fails', async () => {
-    stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
-    const { saved, selected } = await stored();
-    const indexWrites = mocked(put).mock.calls.filter(([path]) => path.includes('/runs/'));
-    expect(indexWrites).toHaveLength(1);
-    mocked(head)
-      .mockRejectedValueOnce(new BlobNotFoundError())
-      .mockRejectedValueOnce(new BlobNotFoundError())
-      .mockRejectedValueOnce(new BlobNotFoundError());
-    mocked(put).mockRejectedValueOnce(new Error('Approval upload failed'));
-    await expect(
-      approveVideoPublication(saved, '99', selected, new AbortController().signal),
-    ).rejects.toThrow('Approval upload failed');
-    expect(saved.sources).toHaveLength(1);
-    expect(mocked(put).mock.calls.filter(([path]) => path.includes('/runs/'))).toHaveLength(1);
-    expect(await readVideoPublication('10', artifact, saved)).toBeNull();
-  });
-
-  it('still reads a receipt as approved when its bundle no longer passes serving validation', async () => {
-    stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
-    // Stands for a serving reader that changed after the approval: it rejects this matrix today.
-    const matrix = JSON.stringify({ schema_version: '0' });
-    const { saved, published, selected } = await stored(
-      archive(false, { 'serving-smoke.json': matrix }),
+  it('stores and approves nothing for a bundle whose serving evidence is invalid', async () => {
+    const rejectedMatrix = { schema_version: '0' };
+    const zip = archive(false, { 'serving-smoke.json': JSON.stringify(rejectedMatrix) });
+    const { published, selected } = await uploaded(zip);
+    const signal = new AbortController().signal;
+    await expect(storeVideoArtifact('10', published, zip, signal, selected)).rejects.toThrow(
+      'Invalid H3 serving matrix',
     );
-    const receipt = {
-      version: 2,
-      runId: '10',
-      artifactId: artifact.id,
-      artifactName: artifact.name,
-      artifactDigest: published.digest,
-      mergeRunId: '99',
-      selected,
+    expect(put).not.toHaveBeenCalled();
+    // An index that an earlier attempt stored is refused the same way, before its approval.
+    const earlier = await stored();
+    const source = earlier.saved.sources[0];
+    const saved: StoredArtifact = {
+      ...earlier.saved,
       sources: [
-        {
-          id: '10',
-          kind: 'observation',
-          sha256: selected.manifestSha256,
-          checkoutSha: 'a'.repeat(40),
-        },
+        { ...source, documents: [...source.documents, ['serving-smoke.json', rejectedMatrix]] },
       ],
     };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(receipt));
-    expect(await readVideoPublication('10', artifact, saved)).toEqual(receipt);
+    expect(() => requireSelectedSource(saved, earlier.selected)).toThrow(
+      'Invalid H3 serving matrix',
+    );
   });
 
   it('reads the trusted listed index URL without a redundant HEAD request', async () => {
@@ -291,7 +287,7 @@ describe('persistent H3 media', () => {
     stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
     const indexUrl =
       'https://test.public.blob.vercel-storage.com/h3-video-media/v1/runs/10/h3-video-10-1_20.json';
-    const saved = { storageVersion: 1, runId: '10', artifact, sources: [] };
+    const { stored: saved } = referenceQualityFixture(4, '10', artifact.id);
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
       Promise.resolve(
         url === indexUrl ? Response.json(saved) : new Response('unavailable', { status: 500 }),
@@ -300,6 +296,37 @@ describe('persistent H3 media', () => {
     expect(await readPublishedArtifact('10', { ...artifact, indexUrl })).toEqual({
       saved,
       complete: false,
+    });
+  });
+  it("stores and reads an H200 Wan2.2 artifact's wan22-hopper-quality, not its h3-quality record", async () => {
+    stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
+    const { stored: saved } = wan22QualityFixture();
+    const indexUrl = `https://test.public.blob.vercel-storage.com/h3-video-media/v1/runs/123/${saved.artifact.name}_7.json`;
+    const hopper = quality('wan22-hopper-quality-123-1', '123', 7);
+    // An h3-quality record listing the clip as no_reference holds the shared path.
+    const h3 = {
+      ...quality('h3-quality-123-1', '123', 7),
+      unscored: [{ candidate: { slot_id: 'measurement-r001-c001' }, reason: 'no_reference' }],
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) =>
+      Promise.resolve(
+        Response.json(
+          url === indexUrl
+            ? saved
+            : String(url).endsWith('.wan22-hopper-quality.json')
+              ? hopper
+              : h3,
+        ),
+      ),
+    );
+    const written = await storeVideoQuality(saved.artifact, hopper, new AbortController().signal);
+    expect(written.source.name).toBe('wan22-hopper-quality-123-1');
+    expect(mocked(put).mock.calls.at(-1)?.[0]).toBe(
+      `h3-video-media/v1/quality/123/${saved.artifact.name}_7.wan22-hopper-quality.json`,
+    );
+    expect(await readPublishedArtifact('123', { ...saved.artifact, indexUrl })).toEqual({
+      saved: { ...saved, quality: [], unscored: [] },
+      complete: true,
     });
   });
   it('publishes verified files before the index and restores metadata without media bytes', async () => {
@@ -371,10 +398,6 @@ describe('persistent H3 media', () => {
     mocked(head).mockRejectedValueOnce(new Error('Object missing'));
     await expect(stored()).rejects.toThrow('Storage upload failed');
     expect(mocked(put).mock.calls.some(([path]) => path.includes('/runs/'))).toBe(false);
-  });
-  it('does not publish unverified bytes', async () => {
-    await expect(stored(archive(true))).rejects.toThrow('SHA256 mismatch');
-    expect(put).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,6 @@
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { useState } from 'react';
-import { parseStage, writeStage } from '@/components/video-benchmark/clip-stage';
+import { parseStage, stagePointKey, writeStage } from '@/components/video-benchmark/clip-stage';
 import type { VideoHistoryPage } from '@/components/video-benchmark/history';
 import type { VideoPoint } from '@/components/video-benchmark/metrics';
 import { qualifies, videoPoints } from '@/components/video-benchmark/points';
@@ -9,6 +9,7 @@ import type { ResultsEvidence } from '@/components/video-benchmark/results-evide
 import VideoResultsClips from '@/components/video-benchmark/VideoResultsClips';
 import history from '../fixtures/api/video-history.json';
 import { servingArtifact } from '../support/video-artifacts';
+import { pickCompare } from '../support/video-results';
 import { mountWithProviders } from '../support/test-utils';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
@@ -309,7 +310,7 @@ describe('Video results clip stage', () => {
   it('keeps one audible side, also across a prompt switch', () => {
     mountResultsClips(['b200', 'h100'], '/vgx');
     // Only take 1 has a reference; H100 has every take, so side b keeps a clip across the switch.
-    cy.get('[data-testid="video-results-against"]').select('h100');
+    pickCompare('video-results-against', stagePointKey(c1('h100')));
     expectAudio(null);
     speaker('a').click();
     expectAudio('a');
@@ -487,7 +488,7 @@ describe('Video results clip stage', () => {
     cy.get('[data-side="a"]').should('contain', 'H200');
     expectDifference((rgba) => expect(rgba).to.deep.equal([0, 0, 0, 255]));
     // Compared with H100 instead, the other side plays H100's clip of the same prompt.
-    cy.get('[data-testid="video-results-against"]').select('h100');
+    pickCompare('video-results-against', stagePointKey(c1('h100')));
     cy.get('@original-h100').then((url) => sideVideo('b').should('have.attr', 'src', url));
     expectDifference((rgba) => expect(rgba[0]).to.be.greaterThan(200));
   });
@@ -753,14 +754,16 @@ describe('Video results clip stage', () => {
       .find('video')
       .should('not.exist');
     readoutValue('psnr').should('have.text', '25 dB');
+    // Without a reference to show, the stage opens against H200; the reference is still offered.
+    pickCompare('video-results-against', 'reference');
     cy.get('[data-side="b"]').should('contain', 'No sealed reference pair for this clip.');
     cy.get('[data-testid="video-results-play"]').should('be.disabled');
   });
 
   it('reads out both sides against another GPU and names the unofficial one', () => {
     mountResultsClips(['b200', 'h100'], '/vgx', c1('b200').runId);
-    cy.get('[data-testid="video-results-against"]').select('h100');
-    cy.get(readout).should('have.attr', 'data-pair', 'hardware');
+    pickCompare('video-results-against', stagePointKey(c1('h100')));
+    cy.get(readout).should('have.attr', 'data-pair', 'deployment');
     // Speed leads, so no sixth cell strands on a second row.
     readoutOrder(['speed', 'psnr', 'wall', 'cost', 'energy']);
     cy.get(`${readout} [data-readout-side="b200"]`)

@@ -174,6 +174,12 @@ opens the full point details panel. Unofficial history points use compact hover 
 retaining the unofficial warning, branch identity and per-run color. These are
 presentation-only changes with no API or `inferencex-skills` contract changes.
 
+The scatter hover card layout is `scatterHoverCard` in `scatter-hover-card.ts`, kept out of
+`tooltip-shell.ts` so routes that draw only the compact card do not load it: an optional red
+notice and image, series and qualifiers, an optional context line, the two readings, the setup
+line, the chart's own rows and the `SCATTER_HOVER_HINT` hint. The inference scatter and the
+/vgx results chart both build their cards with it.
+
 Tooltips are built as HTML template literal strings, injected via D3's `.html()`. Using React elements would require:
 
 1. `ReactDOM.render()` inside a D3 event handler (breaks React's lifecycle)
@@ -202,6 +208,23 @@ unofficial points without changing data, API, or `inferencex-skills` contracts.
 ## Pareto Front Direction
 
 The metric registry declares whether higher or lower values are preferable. Chart definitions derive the concrete corner from that polarity and the chart's x-axis direction, which keeps the choice in data rather than rendering code.
+
+## Better-corner arrow
+
+Charts where both axes have a preferred direction draw a small **Better** chip (更优 on `/zh`)
+whose arrow points into the plot corner where both improve: the inference and PowerX scatter, GPU
+comparison, Historical frontier and VideoGenX results charts. `betterCornerLayer`
+(`lib/d3-chart/layers/better-corner.ts`) finds the corner through each scale's domain, so it
+lands where the Pareto shading does and stays put while zooming. Inference charts take the
+direction from the metric's roofline through `betterDirectionFor`. Power-draw metrics get no
+arrow, because measured power is demand rather than a score. Charts with only one preferred
+axis (time trends, bars) have no such corner and draw none. Official-preview and known-issue
+notes stack in the top-right corner, so they start below the arrow when it points there
+(`betterCornerTopInset`). The chip is filled with `--card` so gridlines do not cross it and
+tinted with `--foreground`, so it follows every theme; it has no outline, so it does not
+read as a button. It sits under the data,
+takes no pointer events and is part of PNG exports. It is presentation-only, applies equally
+to official data and unofficial overlays, and has no API or `inferencex-skills` parameter.
 
 ## Power curves and optimal filtering
 

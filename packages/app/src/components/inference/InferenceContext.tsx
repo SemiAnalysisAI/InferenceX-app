@@ -1,5 +1,6 @@
 'use client';
 
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import {
   type ReactNode,
   type SetStateAction,
@@ -128,6 +129,7 @@ import {
   type ExclusionConflictPolicy,
 } from '@/lib/benchmarks/exclusion';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import {
   isAgenticOnlyXAxisMode,
@@ -146,7 +148,12 @@ import {
 } from './utils/comparison-exclusion';
 import { resolveLabelState, serializeLabelState } from './utils/label-defaults';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './utils/model-defaults';
-import { powerXViewFor } from './powerx/powerx-views';
+import { powerXViewFor, resolvePowerXScenarioKind } from './powerx/powerx-views';
+import {
+  isVideoPowerXXMetric,
+  VIDEO_POWERX_DEFAULT_X,
+  type VideoPowerXXMetric,
+} from '@/lib/power/video-powerx-axis';
 import { usePowerXSurface } from './ui/powerx-surface';
 import { bestSeriesPerSku, skuColumns, withUnrankedSkus } from './utils/best-series-per-sku';
 import { resolveBenchmarkSeed } from './utils/benchmark-seed';
@@ -282,9 +289,34 @@ export function resolveEffectiveXAxisMode(
   scenarioResolved: boolean,
 ): XAxisMode {
   if (!scenarioResolved) return requestedMode;
+  // The video scenario has one chart; its own x axes swap on it, as agentic's modes do.
+  if (scenarioKind(scenario) === 'video') return 'e2e';
   return scenarioKind(scenario) === 'fixed-seq' && isAgenticOnlyXAxisMode(requestedMode)
     ? 'interactivity'
     : requestedMode;
+}
+
+/**
+ * The chart's loading and error state. Availability and workflow runs describe benchmark data;
+ * the video scenario charts VideoGenX History alone, so only its own read can fail or hold it.
+ */
+export function chartLoadState(
+  kind: 'fixed-seq' | 'agentic' | 'video',
+  state: {
+    availabilityError: string | null;
+    workflowError: string | null;
+    chartDataError: string | null;
+    loading: boolean;
+    refreshing: boolean;
+  },
+): { loading: boolean; refreshing: boolean; error: string | null } {
+  const availabilityError = kind === 'video' ? null : state.availabilityError;
+  const workflowError = kind === 'video' ? null : state.workflowError;
+  return {
+    loading: !availabilityError && state.loading,
+    refreshing: !availabilityError && state.refreshing,
+    error: availabilityError || workflowError || state.chartDataError,
+  };
 }
 
 export function resolveE2eXAxisMetric(
@@ -529,9 +561,17 @@ export function InferenceProvider({
   // The GPU role only exists on PowerX; elsewhere every chart reads all GPUs.
   const storedPowerRole: PowerXRole = powerXSurface ? powerRoleState : 'all';
   const powerRole: PowerXRole = powerRoleSplit ? storedPowerRole : 'all';
+  const selectedScenarioKind = scenarioKind(effectiveScenario);
   const effectivePowerSelection = useMemo(
-    () => resolvePowerXRole({ metric: storedYAxisMetric, compare: storedPowerCompare }, powerRole),
-    [storedYAxisMetric, storedPowerCompare, powerRole],
+    () =>
+      resolvePowerXRole(
+        resolvePowerXScenarioKind(
+          { metric: storedYAxisMetric, compare: storedPowerCompare },
+          selectedScenarioKind,
+        ),
+        powerRole,
+      ),
+    [storedYAxisMetric, storedPowerCompare, powerRole, selectedScenarioKind],
   );
   // What the charts draw: the stored choice, or the metric + compare a GPU role pins.
   const selectedYAxisMetric = effectivePowerSelection.metric;
@@ -597,6 +637,11 @@ export function InferenceProvider({
   }, []);
   // The Horace He Metric is hidden behind the feature gate; locked viewers always see the total basis.
   const tokenBasis: TokenBasis = featureGateUnlocked ? requestedTokenBasis : 'total';
+  const [requestedMemoryBasis, setMemoryBasis] = useState<MemoryBasis>('provisioned');
+  useEffect(() => {
+    setMemoryBasis(getUrlParam('i_mem') === 'by-use' ? 'by-use' : 'provisioned');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const selectedPercentile = 'p90';
   const selectedE2eXAxisMetric = resolveE2eXAxisMetric(
@@ -782,6 +827,30 @@ export function InferenceProvider({
     }),
   );
 
+  // Only AgentX points declare their offload pools, so the by-use basis applies there alone.
+  const memoryBasis: MemoryBasis =
+    effectiveScenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
+  const [videoXAxisMetric, setVideoXAxisMetric] = useState<VideoPowerXXMetric>(() => {
+    const value = getUrlParam('i_vx');
+    return isVideoPowerXXMetric(value) ? value : VIDEO_POWERX_DEFAULT_X;
+  });
+  const [requestedVideoWorkload, setVideoWorkload] = useState<string | null>(
+    () => getUrlParam('i_vwork') || null,
+  );
+  // A workload belongs to its model: leaving a video model drops its pick (and `i_vwork`).
+  const [videoWorkloadModel, setVideoWorkloadModel] = useState(selectedModel);
+  if (videoWorkloadModel !== selectedModel) {
+    setVideoWorkloadModel(selectedModel);
+    if (isVideoModelId(videoWorkloadModel) && requestedVideoWorkload !== null)
+      setVideoWorkload(null);
+  }
+  const videoChartSelection = useMemo(
+    () =>
+      selectedScenarioKind === 'video'
+        ? { x: videoXAxisMetric, workload: requestedVideoWorkload }
+        : null,
+    [selectedScenarioKind, videoXAxisMetric, requestedVideoWorkload],
+  );
   const {
     graphs,
     selectionPoints,
@@ -790,6 +859,8 @@ export function InferenceProvider({
     error: chartDataError,
     hardwareConfig,
     availableQuickFilters,
+    videoWorkloads,
+    videoWorkload,
   } = useChartData(
     selectedModel,
     effectiveScenario,
@@ -828,6 +899,15 @@ export function InferenceProvider({
     isActive && !scenarioResolved && !effectiveRunDate && !seedRows,
     chipBasis,
     selectedDrafter,
+    memoryBasis,
+    videoChartSelection,
+  );
+  const video = useMemo(
+    () =>
+      videoChartSelection
+        ? { x: videoChartSelection.x, workload: videoWorkload, workloads: videoWorkloads }
+        : null,
+    [videoChartSelection, videoWorkload, videoWorkloads],
   );
 
   const dbModelKeys = useMemo<string[]>(
@@ -1090,9 +1170,13 @@ export function InferenceProvider({
     usesTokenSalePricing(selectedYAxisMetric) &&
     tokenRevenuePriceSource === 'openrouter' &&
     openRouterPricingQuery.isLoading;
-  const loading = availabilityError ? false : chartDataLoading || openRouterPricingLoading;
-  const refreshing = !availabilityError && chartDataRefreshing;
-  const error = availabilityError || workflowError || chartDataError;
+  const { loading, refreshing, error } = chartLoadState(selectedScenarioKind, {
+    availabilityError,
+    workflowError,
+    chartDataError,
+    loading: chartDataLoading || openRouterPricingLoading,
+    refreshing: chartDataRefreshing,
+  });
 
   const perfRulerStore = usePerfRulerStoreValue(
     PERSISTED_PERF_RULER_CHART_ID,
@@ -1450,7 +1534,11 @@ export function InferenceProvider({
   const lastHwResetKeyRef = useRef('');
   const lastHwResetModelRef = useRef(selectedModel);
   // PowerX Energy per token opens without H200: its joules per token flatten every other chip.
-  const hideH200 = powerXSurface && powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
+  // Per clip it sits beside the others, so the video scenario shows it.
+  const hideH200 =
+    powerXSurface &&
+    selectedScenarioKind !== 'video' &&
+    powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
   const lastHideH200Ref = useRef(hideH200);
   const automaticHardware = useCallback(
     (hardware: Set<string>) => {
@@ -1731,6 +1819,7 @@ export function InferenceProvider({
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
+      i_mem: requestedMemoryBasis,
       i_gpus: selectedGPUs.join(','),
       i_dates: selectedDates.join(','),
       i_dstart: selectedDateRange.startDate,
@@ -1748,6 +1837,8 @@ export function InferenceProvider({
       i_xmetric: selectedXAxisMetric || '',
       i_e2e_xmetric: selectedE2eXAxisMetric || '',
       i_xmode: requestedXAxisMode === null ? '' : selectedXAxisMode,
+      i_vx: videoXAxisMetric,
+      i_vwork: requestedVideoWorkload ?? '',
       i_scale: scaleType,
       i_legend: isLegendExpanded ? '' : '0',
       i_advlabel: serializedLabelState.i_advlabel,
@@ -1778,8 +1869,11 @@ export function InferenceProvider({
       selectedE2eXAxisMetric,
       selectedXAxisMode,
       requestedXAxisMode,
+      videoXAxisMetric,
+      requestedVideoWorkload,
       fixedSequenceStatistic,
       tokenBasis,
+      requestedMemoryBasis,
       scaleType,
       selectedGPUs,
       selectedDates,
@@ -2015,7 +2109,9 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
+      memoryBasis,
       defaultXAxisMode,
+      video,
       scaleType,
       powerCompare,
       storedYAxisMetric,
@@ -2050,7 +2146,9 @@ export function InferenceProvider({
       selectedXAxisMode,
       fixedSequenceStatistic,
       tokenBasis,
+      memoryBasis,
       defaultXAxisMode,
+      video,
       scaleType,
       powerCompare,
       storedYAxisMetric,
@@ -2091,8 +2189,11 @@ export function InferenceProvider({
     setTokenRevenuePriceSource,
     setFixedSequenceStatistic,
     setTokenBasis,
+    setMemoryBasis,
     setSelectedXAxisMetric,
     setSelectedXAxisMode: handleSetXAxisMode,
+    setVideoXAxisMetric,
+    setVideoWorkload,
     setScaleType,
     setPowerCompare,
     setPowerRole,

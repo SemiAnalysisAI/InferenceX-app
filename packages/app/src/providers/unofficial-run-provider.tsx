@@ -65,12 +65,18 @@ function deleteUnofficialRunParams(searchParams: URLSearchParams): void {
   for (const key of keysToDelete) searchParams.delete(key);
 }
 
+/** A framework and spec method that an overlay's points ran. */
+export interface OverlayEngine {
+  framework: string;
+  specMethod?: string;
+}
+
 export interface AvailableModelScenario {
   model: Model;
   sequence: Scenario;
   precisions: string[];
-  /** Frameworks of the overlay's points, so a model split by engine can open the right graph. */
-  frameworks?: string[];
+  /** Engines of the overlay's points, so a model split by engine can open the right graph. */
+  engines?: OverlayEngine[];
 }
 
 export interface OverlayScopeInput {
@@ -141,6 +147,14 @@ export function useOverlayScopeReconciliation(input: OverlayScopeInput | null): 
   }, [input, reconcileOverlayScope]);
 }
 
+function overlayEngines(points: readonly InferenceData[]): OverlayEngine[] {
+  const engines = new Map<string, OverlayEngine>();
+  for (const { framework, spec_decoding: specMethod } of points) {
+    if (framework) engines.set(`${framework}|${specMethod}`, { framework, specMethod });
+  }
+  return [...engines.values()];
+}
+
 export function parseAvailableModelsAndScenarios(
   chartData: UnofficialChartData | null,
 ): AvailableModelScenario[] {
@@ -161,18 +175,11 @@ export function parseAvailableModelsAndScenarios(
     const points = [...(group?.e2e.data ?? []), ...(group?.interactivity.data ?? [])];
     const precisions = [...new Set(points.map((point) => point.precision))];
     if (!result.some((entry) => entry.model === model && entry.sequence === scenario)) {
-      // Only a model split by engine needs the overlay's frameworks to pick its graph.
-      const frameworks =
-        modelDrafterVariants(model).length > 0
-          ? [
-              ...new Set(
-                points.map((point) => point.framework).filter((fw): fw is string => Boolean(fw)),
-              ),
-            ]
-          : undefined;
+      // Only a model split by engine needs the overlay's engines to pick its graph.
+      const engines = modelDrafterVariants(model).length > 0 ? overlayEngines(points) : undefined;
       result.push(
-        frameworks
-          ? { model, sequence: scenario, precisions, frameworks }
+        engines
+          ? { model, sequence: scenario, precisions, engines }
           : { model, sequence: scenario, precisions },
       );
     }

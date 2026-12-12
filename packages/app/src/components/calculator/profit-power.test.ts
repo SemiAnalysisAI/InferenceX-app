@@ -106,6 +106,13 @@ const labels = {
   extrapolated: 'Full-chassis extrapolation',
 };
 
+const knot = (sourceRow: BenchmarkRow, interactivity: number, throughput: number) => ({
+  ...point,
+  sourceRow,
+  interactivity,
+  throughput,
+});
+
 const traySource = gb300DisaggRow();
 const trayPoint: GPUDataPoint = { ...point, sourceRow: traySource, hwKey: 'gb300_dynamo-sglang' };
 
@@ -542,6 +549,50 @@ describe('profit power basis preview', () => {
       extrapolated: true,
     });
     expect(modeledPowerAtTarget(bracket, 30)).toMatchObject({ extrapolated: false });
+  });
+
+  it('blends a partial x86 chassis with a RAPL-measured whole chassis on the modeled CPU', () => {
+    const partial = {
+      ...source,
+      decode_tp: 4,
+      prefill_tp: 4,
+      metrics: { ...source.metrics, avg_power_w: 500, avg_total_gpu_power_w: 2000 },
+    };
+    const rapl: BenchmarkRow = {
+      ...source,
+      power_audit: {
+        cpu: { sensor_kind: 'rapl_package', expected_sockets: 2, observed_sockets: 2 },
+      },
+      metrics: {
+        ...source.metrics,
+        cpu_power_valid: 1,
+        avg_cpu_socket_power_w: 210.25,
+        avg_total_cpu_power_w: 420.5,
+      },
+    };
+    const frontier = (whole: BenchmarkRow) => [
+      knot(partial, 20, 9000),
+      knot(partial, 40, 7000),
+      knot(whole, 50, 6500),
+      knot(whole, 80, 4000),
+    ];
+    const powerAt = (whole: BenchmarkRow, target: number) =>
+      modeledPowerAtTarget(
+        interpolateProfitForGPU(
+          frontier(whole),
+          target,
+          'interactivity_to_throughput',
+          'costh',
+          'modeled',
+        )!,
+        target,
+      );
+    expect(powerAt(rapl, 45)).toEqual(powerAt(source, 45));
+    expect(powerAt(rapl, 45)).toMatchObject({
+      extrapolated: true,
+      source: { topology: 'chassis', cpu: 'modeled' },
+    });
+    expect(powerAt(rapl, 50)).toMatchObject({ source: { cpu: 'measured' } });
   });
 
   it.each([

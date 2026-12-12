@@ -17,7 +17,7 @@ For detailed subsystem docs, see [docs/index.md](./docs/index.md). **MUST ALWAYS
 
 ## Contribution requirements
 
-> **PR and GitHub-issue titles & descriptions must be bilingual — include a Simplified Chinese version in addition to English.** Title format: `<English title> / <中文标题>` (keep bracket prefixes at the front untranslated). In PR and issue bodies and human-authored PR comments, keep English visible and put the Chinese in one collapsed `<details><summary>中文</summary>` section at the end; don't translate code blocks, logs, or stack traces — summarize around them. **Commit messages must include a Chinese translation too**: keep the subject line in English (conventional-commit style) and include the Chinese translation of the subject and key points in the commit body (e.g. a trailing `中文：<translation>` paragraph); squash-merge commits inherit the bilingual PR title, which satisfies the subject requirement automatically.
+> **PR and GitHub-issue titles & descriptions must be bilingual — include a Simplified Chinese version in addition to English.** Title format: `<English title> / <中文标题>` (keep bracket prefixes at the front untranslated). In PR and issue bodies and human-authored PR comments, keep English visible and put the Chinese in one collapsed `<details><summary>中文</summary>` section at the end; don't translate code blocks, logs, or stack traces — summarize around them. Commit messages stay English-only; squash-merge commits inherit the bilingual PR title.
 
 > **Translation quality bar:** write natural technical Chinese, not word-for-word machine translation (style reference: [`vllm-project/vllm-ascend` `README.zh.md`](https://github.com/vllm-project/vllm-ascend/blob/main/README.zh.md)). Preserve product names, hardware SKUs, framework/library names (Next.js, React Query, D3.js, Tailwind ...), flags, and code identifiers in English. Use parenthetical English clarification for acronyms on first use. Use the preferred renderings in the `docs/chinese-copy.md` terminology table, and 单节点/多节点 for single-node/multi-node. In first-party ML infrastructure UI and technical prose, keep established English technical terms and phrases that Chinese engineers normally use in English; decide from real industry usage and the surface, not from a closed list. `warmup`, `seed`, and `offload` are examples, not the whole category. Follow `docs/chinese-copy.md` for explanatory and quotation exceptions.
 
@@ -154,14 +154,20 @@ The Python file has a header comment explaining the pipeline and a `_cli()` entr
 
 ## Power Model — TS Port and Upstream Python MUST Stay in Sync
 
-`packages/app/src/lib/power/power_model/` is a file-for-file TypeScript port of the InferenceX [`power_model`](https://github.com/SemiAnalysisAI/InferenceX/tree/main/power_model) package (`power_model/src/power_model`): one `.ts` per `.py`, the same directory tree, and the same class, field and method names. `power-model.manifest.json` records the pinned upstream merge commit and every upstream module; `power-model.parity.json` holds that revision's own outputs for the catalog grid plus seeded random inputs. `power-model-parity.test.ts` fails on a missing or extra module and on any number outside a relative 1e-12 of the fixture, so the port cannot drift from its pin unnoticed. The dashboard never runs the Python package, so a merged upstream change is invisible to users until the companion app PR lands.
+`packages/app/src/lib/power/power_model/` is a file-for-file TypeScript port of the InferenceX [`power_model`](https://github.com/SemiAnalysisAI/InferenceX/tree/main/power_model) package (`power_model/src/power_model`): one `.ts` per `.py`, the same directory tree, and the same class, field and method names. Beside it:
+
+- `power-model.manifest.json` records the pinned upstream merge commit and every upstream module.
+- `power-model.parity.json` holds that revision's own outputs for the catalog grid plus seeded random inputs. `power-model-parity.test.ts` fails on a missing or extra module and on any number outside a relative 1e-12 of the fixture, so the port cannot drift from its pin unnoticed.
+- `power-validity-thresholds.json` copies InferenceX's `inferencex-e2e/infx/results/power/thresholds.json` at the same pin for the PowerX validity widget.
+
+The dashboard never runs the Python package, so a merged upstream change is invisible to users until the companion app PR lands.
 
 **Rule: every change to either side needs a companion PR on the other side, and each PR body links the other.** A missing companion PR is 🔴 BLOCKING on review in both repositories.
 
-- **Upstream change** (new system or component, profile value, validator, message text, workload state): land the InferenceX `power_model/` PR first. The companion app PR ports the same change with identical identifiers, bumps `REVISION` in `packages/app/scripts/generate-power-model-parity.py` to that merge commit, and regenerates the manifest and fixture with that script (Python 3.12 with pydantic, pointed at an InferenceX clone that contains the commit).
+- **Upstream change** (new system or component, profile value, validator, message text, workload state, `thresholds.json` value): land the InferenceX `power_model/` PR first. The companion app PR ports the same change with identical identifiers, bumps `REVISION` in `packages/app/scripts/generate-power-model-parity.py` to that merge commit, and regenerates the manifest, fixture and thresholds copy with that script (Python 3.12 with pydantic >= 2.12, pointed at an InferenceX clone that contains the commit).
 - **Port change that upstream needs too** (a bug found in the port, a missing rejection, a new field): open the InferenceX PR first, then follow the upstream-change route.
 - **Port-only change** is allowed only when it brings the port closer to the pinned upstream behaviour and needs no upstream edit, for example matching a pydantic rejection or Python's `%g` rounding. Cite the upstream lines it mirrors, cover the case in `power-model-validation.test.ts` or the parity generator, and keep the regenerated fixture byte-stable apart from the cases you added.
-- Never hand-edit `power-model.parity.json` or `power-model.manifest.json`; regenerate them.
+- Never hand-edit `power-model.parity.json`, `power-model.manifest.json` or `power-validity-thresholds.json`; regenerate them.
 
 ## Model Parameter Counts
 
@@ -202,6 +208,10 @@ Create `packages/app/content/blog/<slug>.mdx` and its required Simplified Chines
 ### Add a hardware results page
 
 Create `packages/app/content/hardware/<slug>.mdx` and its Chinese sibling `packages/app/content/hardware/zh/<slug>.mdx` in the same PR. The frontmatter schema is in [Blog](./docs/blog.md#hardware-results-pages). The `/hardware` index, sitemap, llms.txt, llms-full.txt, and OG image pick the page up automatically; the RSS feed stays blog-only.
+
+### Add a news entry
+
+Append an entry to `NEWS_ENTRIES` in `packages/app/src/lib/news/news.ts` with a unique, permanent `id`, the `date`, a `logo`, an optional `href`, and both `en` and `zh` copy. For a major optimization, set `compare` instead of `href` (model, precision, dashboard hardware keys, and the `before` and `after` snapshot dates) so the entry opens the before and after curves on the inference dashboard. `/news`, `/zh/news`, `/news/feed.xml`, the landing page Latest News card, and the sitemap pick it up. After the production promotion, `Warm After Deploy` posts it once to every Slack webhook in `NEWS_SLACK_WEBHOOK_URLS` (see [Deployment configuration](./docs/deployment-configuration.md#feature-variables)). Renaming an `id` posts the entry again.
 
 ### Write or update a whitepaper
 
