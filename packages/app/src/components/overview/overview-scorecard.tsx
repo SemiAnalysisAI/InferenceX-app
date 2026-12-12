@@ -757,7 +757,7 @@ export function MobileOverviewList({
         return (
           <li
             key={`${model.model}-${model.scenario}`}
-            className="min-w-0 border-b border-border/50 md:odd:border-r"
+            className="min-w-0 border-b border-border/50 md:odd:border-r md:odd:last:border-r-0"
           >
             <article
               data-testid="overview-mobile-model"
