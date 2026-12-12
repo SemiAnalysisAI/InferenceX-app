@@ -1,0 +1,45 @@
+import type { NewsEntry } from '../news';
+
+import { LOGO } from './logos';
+
+export const NEWS_2025_Q4: readonly NewsEntry[] = [
+  {
+    id: 'inferencemax-v1-launch',
+    date: '2025-10-09',
+    logo: LOGO.semianalysis,
+    href: '/blog/inferencemax-open-source-inference-benchmarking',
+    en: {
+      title: 'InferenceMAX v1 launches',
+      summary:
+        'InferenceMAX, now InferenceX, launches as an open-source benchmark that reruns inference workloads continuously as software improves. It covers GB200 NVL72, B200, H200, H100, MI355X, MI325X and MI300X on DeepSeek R1, gpt-oss 120B and Llama 3.3 70B, with perf per dollar, cost per million tokens and tokens per provisioned megawatt.',
+    },
+    zh: {
+      title: 'InferenceMAX v1 发布',
+      summary:
+        'InferenceMAX（现名 InferenceX）作为开源基准发布，随软件迭代持续重跑推理负载。覆盖 GB200 NVL72、B200、H200、H100、MI355X、MI325X 和 MI300X，测试模型为 DeepSeek R1、gpt-oss 120B 和 Llama 3.3 70B，并提供单位成本性能、每百万 token 成本以及每兆瓦供电的 token 产出。',
+    },
+  },
+  {
+    id: 'sglang-0-5-6-b200-dsr1',
+    date: '2025-12-31',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['b200_sglang'],
+      before: '2025-12-15',
+      after: '2025-12-31',
+    },
+    en: {
+      title: 'SGLang 0.5.6 speeds up DeepSeek R1 on B200 by up to 1.8x',
+      summary:
+        'Moving B200 from SGLang 0.5.5 to 0.5.6 raised DeepSeek R1 NVFP4 throughput on 8K/1K from 508 to 907 tok/s/GPU at concurrency 4, on the same 16 GPUs. Piecewise CUDA graphs, a unified event loop and JIT kernels drove the gain.',
+    },
+    zh: {
+      title: 'SGLang 0.5.6 让 B200 上的 DeepSeek R1 提速最高 1.8 倍',
+      summary:
+        'B200 从 SGLang 0.5.5 升级到 0.5.6 后，在同样 16 张 GPU 上，DeepSeek R1 NVFP4 在 8K/1K、并发 4 时的吞吐从每 GPU 508 tok/s 提升到 907 tok/s。提升来自分段 CUDA graph、统一事件循环和 JIT kernel。',
+    },
+  },
+];

@@ -54,6 +54,7 @@ describe('notifyNews', () => {
       webhooks: [A],
       store,
       post: (url) => Promise.resolve(void posts.push(url)),
+      today: '2026-11-03',
     });
     expect(posts).toEqual([]);
     expect(results).toEqual([{ webhook: webhookKey(A), seeded: 2, posted: [] }]);
@@ -68,6 +69,7 @@ describe('notifyNews', () => {
       webhooks: [A, B],
       store,
       post: (url, payload) => Promise.resolve(void posts.push([url, payload.text])),
+      today: '2026-11-03',
     });
     expect(results.map((r) => r.posted)).toEqual([['b', 'c'], ['b']]);
     const toA = posts.filter(([url]) => url === A).map(([, text]) => text);
@@ -87,6 +89,7 @@ describe('notifyNews', () => {
         url === A && payload.text.includes('y summary')
           ? Promise.reject(new Error('HTTP 500'))
           : Promise.resolve(),
+      today: '2026-11-02',
     });
     expect(results[0]).toEqual({
       webhook: webhookKey(A),
@@ -96,6 +99,26 @@ describe('notifyNews', () => {
     });
     expect(results[1].posted).toEqual(['x', 'y']);
     expect(sent.get(webhookKey(A))).toEqual(new Set(['old', 'x']));
+  });
+
+  it('marks backdated entries sent without posting them', async () => {
+    const { store, sent } = memoryStore({ [webhookKey(A)]: ['seen'] });
+    const posts: string[] = [];
+    const results = await notifyNews({
+      entries: [
+        entry('seen', '2026-12-01'),
+        entry('backfill', '2026-12-03'),
+        entry('recent', '2026-12-04'),
+        entry('today', '2026-12-11'),
+      ],
+      webhooks: [A],
+      store,
+      post: (_url, payload) => Promise.resolve(void posts.push(payload.text)),
+      today: '2026-12-11',
+    });
+    expect(results[0].posted).toEqual(['recent', 'today']);
+    expect(posts).toHaveLength(2);
+    expect(sent.get(webhookKey(A))).toEqual(new Set(['seen', 'backfill', 'recent', 'today']));
   });
 });
 

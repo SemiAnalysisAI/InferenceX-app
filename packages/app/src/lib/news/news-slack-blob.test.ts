@@ -55,6 +55,7 @@ describe('blobSentStore seeding', () => {
       webhooks: [WEBHOOK],
       store: blobSentStore,
       post,
+      today: '2026-11-04',
     });
     expect(first[0].error).toContain('failed');
 
@@ -64,6 +65,7 @@ describe('blobSentStore seeding', () => {
       webhooks: [WEBHOOK],
       store: blobSentStore,
       post,
+      today: '2026-11-04',
     });
     expect(second[0]).toMatchObject({ seeded: 3, posted: [] });
     expect(posted).toEqual([]);
@@ -73,6 +75,7 @@ describe('blobSentStore seeding', () => {
       webhooks: [WEBHOOK],
       store: blobSentStore,
       post,
+      today: '2026-11-04',
     });
     expect(third[0]).toMatchObject({ seeded: 0, posted: ['d'] });
     expect(posted).toHaveLength(1);
