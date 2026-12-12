@@ -55,7 +55,7 @@ export interface PowerReference {
   axis?: 'x';
   /**
    * `full`: the 100% line of a percentage axis. `peak`: a precision's model peak in TFLOP/s per
-   * NeuronCore. `window`: where the 1 chip legend means start.
+   * NeuronCore. `window`: where the 1 chip means start.
    */
   kind: 'full' | 'peak' | 'window';
   /** The precisions whose peak the line is; `peak` only. */
@@ -118,7 +118,7 @@ export function powerPeakPerNeuronCore(run: PowerRun): number {
 /**
  * The dotted lines. A percentage axis has its 100%. The throughput axis has each precision's
  * model peak, one line for the precisions that share it, shown while one of their series is. The
- * vertical line marks where the 1 chip legend means start.
+ * vertical line marks where the 1 chip means start.
  */
 export function powerReferences(
   series: readonly PowerSeries[],

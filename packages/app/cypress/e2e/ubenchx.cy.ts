@@ -590,6 +590,21 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.get('[role="listbox"] [role="group"]').first().should('contain', 'Memory');
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
+    // Eight views in five groups. Intra-LNC Communication is not one of them: Collectives draws
+    // its measurement as a world size and links to its page.
+    cy.get('[role="listbox"] [role="group"]').should('have.length', 5);
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
+        'HBM Bandwidth',
+        'PSUM and SBUF Bandwidth',
+        'Systolic Array Model',
+        'Matmul Performance',
+        'Power Throttling',
+        'Transcendental Functions',
+        'Collectives',
+        'UltraServer Topology',
+      ]);
+    });
     cy.get('body').type('{esc}');
     setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');

@@ -98,7 +98,7 @@ describe('Trainium3 power throttling view model', () => {
     ).toBe(1720);
   });
 
-  it('puts the mean of the settled samples in the legend: the overview value of the run', () => {
+  it('gives each run the mean of its settled samples: the overview value of the run', () => {
     for (const clock of POWER_CLOCKS) {
       for (const series of drawn('utilization_pct', clock)) {
         expect(series.samples).toBe(value(series.run.row, 'samples'));

@@ -1,7 +1,7 @@
 /**
- * The Trainium3 microbenchmark menu. It follows the order of the SemiAnalysis Trainium3 article
- * (Section 2: Microbenchmarks). This module holds no measurement data, so the hub can import it on
- * every uBenchX route.
+ * The Trainium3 microbenchmark views. They follow the order of the SemiAnalysis Trainium3 article
+ * (Section 2: Microbenchmarks), and the menu lists those not marked `unlisted`. This module holds
+ * no measurement data, so the hub can import it on every uBenchX route.
  */
 export const TRAINIUM3_TEST_GROUPS = [
   'memory',
@@ -20,12 +20,17 @@ export const TRAINIUM3_TESTS = [
   { slug: 'matmul-performance', group: 'tensorEngine' },
   { slug: 'power-throttling', group: 'tensorEngine' },
   { slug: 'transcendental-functions', group: 'transcendental' },
-  { slug: 'intra-lnc-communication', group: 'communication' },
+  { slug: 'intra-lnc-communication', group: 'communication', unlisted: true },
   { slug: 'collectives', group: 'communication' },
   { slug: 'topology', group: 'topology' },
 ] as const satisfies readonly {
   slug: string;
   group: Trainium3TestGroup;
+  /**
+   * Out of the menu. The page stays at its URL and its result stays in the API; another view
+   * links to it.
+   */
+  unlisted?: true;
 }[];
 
 export type Trainium3TestSlug = (typeof TRAINIUM3_TESTS)[number]['slug'];
@@ -34,12 +39,20 @@ export const TRAINIUM3_TEST_SLUGS: readonly Trainium3TestSlug[] = TRAINIUM3_TEST
   (test) => test.slug,
 );
 
-/** The view the hub's benchmark-set switcher opens when Trainium3 is chosen. */
-export const TRAINIUM3_DEFAULT_TEST: Trainium3TestSlug = TRAINIUM3_TESTS[0].slug;
+/**
+ * The views the menu of a page offers, in menu order: every listed view, and the page's own view
+ * when that one is unlisted, so the selector always names the page the reader is on.
+ */
+export function trainium3MenuTests(current?: Trainium3TestSlug) {
+  return TRAINIUM3_TESTS.filter((test) => !('unlisted' in test) || test.slug === current);
+}
+
+/** The view the hub's benchmark-set switcher opens when Trainium3 is chosen: the first of the menu. */
+export const TRAINIUM3_DEFAULT_TEST: Trainium3TestSlug = trainium3MenuTests()[0].slug;
 
 /**
- * Whether a view is in the menu. Views are added one by one, so a note that links to another view
- * checks this first instead of linking to a page that does not exist yet.
+ * Whether a view exists, listed in the menu or not. Views are added one by one, so a note that
+ * links to another view checks this first instead of linking to a page that does not exist yet.
  */
 export function hasTrainium3Test(slug: string): boolean {
   return TRAINIUM3_TEST_SLUGS.some((candidate) => candidate === slug);
