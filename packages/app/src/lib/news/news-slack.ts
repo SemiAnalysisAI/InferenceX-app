@@ -4,7 +4,7 @@ import { list, put } from '@vercel/blob';
 
 import { type NewsEntry, newsEntryUrl } from './news';
 
-const BLOB_PREFIX = 'news-slack/v1';
+const BLOB_PREFIX = 'news-slack/v2';
 const POST_TIMEOUT_MS = 10_000;
 
 export interface SentStore {
