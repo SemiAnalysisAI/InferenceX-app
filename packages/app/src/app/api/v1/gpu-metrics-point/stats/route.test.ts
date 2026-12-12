@@ -18,7 +18,11 @@ mock.module('@semianalysisai/inferencex-db/queries/gpu-metrics-revision', () => 
 mock.module('@semianalysisai/inferencex-db/queries/gpu-metrics', () => ({
   getGpuMetricsForPoint: vi.fn(),
 }));
+const powerSeries = {
+  ...(await import('@semianalysisai/inferencex-db/power-series/stored-power-series')),
+};
 mock.module('@semianalysisai/inferencex-db/power-series/stored-power-series', () => ({
+  ...powerSeries,
   storedPowerSeries: stored,
 }));
 mock.module('@/lib/cache/api-cache', () => ({
@@ -114,6 +118,40 @@ describe('GET /api/v1/gpu-metrics-point/stats', () => {
     expect(readCached).toHaveBeenCalledWith(7, 'rev-1');
   });
 
+  it('reads an AgentX window from the audit that names the nested validation path', async () => {
+    const source = 'power_validation_sweep_conc32.json';
+    const path = 'LOGS/agentic/conc_32/power_validation.json';
+    // Another concurrency of the same bundle shares the basename.
+    const other = 'LOGS/agentic/conc_8/power_validation.json';
+    const otherAudit = { source: other, window_start_unix: 1, window_end_unix: 2 };
+    readRevision.mockResolvedValue('rev-1');
+    readCached.mockResolvedValue({
+      series: [
+        {
+          artifactName: series.artifact,
+          sidecars: {
+            validations: {
+              'power_validation_sweep_conc8.json': { validation_path: other },
+              [source]: { validation_path: path },
+            },
+          },
+          powerAudits: [
+            otherAudit,
+            {
+              source: path,
+              window_start_unix: startMs / 1000 + 7,
+              window_end_unix: startMs / 1000 + 16,
+            },
+            otherAudit,
+          ],
+        },
+      ],
+    });
+    stored.mockReturnValue([{ ...series, source }]);
+    const body = await getBody('id=7');
+    expect(body.series[0].window).toEqual({ startSeconds: 7, endSeconds: 16 });
+  });
+
   it('scales to an NVL72 rack on request', async () => {
     readRevision.mockResolvedValue('rev-1');
     readCached.mockResolvedValue(payload);
@@ -169,6 +207,27 @@ describe('GET /api/v1/gpu-metrics-point/stats', () => {
     expect(noSeries.status).toBe(404);
     const noCsv = await GET(request('id=7&format=csv'));
     expect(noCsv.status).toBe(404);
+  });
+
+  it('returns 404 when the stored telemetry is incomplete and 500 for any other fault', async () => {
+    readRevision.mockResolvedValue('rev-1');
+    // A bundle stored with no validation and no audit cannot be cut into series.
+    readCached.mockResolvedValue({
+      series: [{ artifactName: series.artifact, sidecars: { validations: {} }, powerAudits: [] }],
+    });
+    stored.mockImplementation(powerSeries.storedPowerSeries);
+    // A role request still gets the plain body: the missing-pool message would be false here.
+    for (const query of ['id=7&role=decode', 'id=7&format=csv']) {
+      const response = await GET(request(query));
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'Not found' });
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stored.mockImplementation(() => {
+      throw new Error('unexpected');
+    });
+    const fault = await GET(request('id=7'));
+    expect(fault.status).toBe(500);
   });
 
   describe('GPU role pools', () => {
