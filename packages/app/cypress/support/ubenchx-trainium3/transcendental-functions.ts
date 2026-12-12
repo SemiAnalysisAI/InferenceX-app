@@ -1,12 +1,13 @@
 import {
+  chartLegend,
   chartPoint,
   chartPoints,
   chooseOption,
-  dismissStarModal,
   expectLegendSections,
+  expectView,
   legendLabel,
+  visitView,
   type LegendSection,
-  trainium3Path,
 } from './common';
 
 const SLUG = 'transcendental-functions';
@@ -72,24 +73,21 @@ function expectApiParity(metric: Metric) {
 export function transcendentalFunctionsTests() {
   describe('Trainium3 transcendental functions', () => {
     it('draws softmax exp and the activation functions on one graph, as the read-only API serves it', () => {
-      cy.visit(trainium3Path(SLUG), dismissStarModal);
+      visitView(SLUG);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
-        .invoke('attr', 'href')
-        .should('include', '/zh/ubx/trainium3/transcendental-functions');
-      cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Transcendental Functions');
+      expectView(SLUG, 'Transcendental Functions', [METRIC_SELECT]);
       // One graph: the only control is the Y-axis.
       cy.get('[data-testid="trainium3-transcendental-chart"]').should('not.exist');
       cy.get(`[data-testid="${METRIC_SELECT}"]`).should('contain', 'Elements per cycle');
-      cy.contains('h2', 'Transcendental function throughput on VectorE and ScalarE: 1 NeuronCore')
+      cy.contains('h3', 'Transcendental function throughput on VectorE and ScalarE: 1 NeuronCore')
         .should('be.visible')
         .and('contain', 'softmax exp on trn3n.48xlarge 2026-11-24')
         .and('contain', 'activation functions on trn3.48xlarge 2026-11-06');
 
       chartPoints(CHART).should('have.length', 40);
-      expectLegendSections(LEGEND);
+      expectLegendSections(CHART, LEGEND);
       // The second curve of each pair that overlaps is dashed.
-      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
+      cy.get(`${chartLegend(CHART)} [data-testid="legend-line-swatch"] line`).should(
         ($swatches) => {
           expect(
             [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
@@ -193,12 +191,12 @@ export function transcendentalFunctionsTests() {
     });
 
     it('switches the y axis to data-path utilization and to cycles per instruction', () => {
-      cy.visit(trainium3Path(SLUG), dismissStarModal);
+      visitView(SLUG);
       chartPoints(CHART).should('have.length', 40);
 
       chooseOption(METRIC_SELECT, 'Data-path utilization');
       cy.contains(
-        'h2',
+        'h3',
         'Data-path utilization of transcendental functions on VectorE and ScalarE: 1 NeuronCore',
       ).should('be.visible');
       cy.contains(`#${CHART} text`, 'Data-path utilization (%)').should('exist');
@@ -215,7 +213,7 @@ export function transcendentalFunctionsTests() {
 
       chooseOption(METRIC_SELECT, 'Cycles per instruction');
       cy.contains(
-        'h2',
+        'h3',
         'Cycles per instruction of transcendental functions on VectorE and ScalarE: 1 NeuronCore',
       ).should('be.visible');
       cy.contains(`#${CHART} text`, 'Cycles per instruction (start to start)').should('exist');
@@ -233,13 +231,13 @@ export function transcendentalFunctionsTests() {
     });
 
     it('hides a curve and its width line from the legend, and draws the chart on /zh', () => {
-      cy.visit(trainium3Path(SLUG), dismissStarModal);
+      visitView(SLUG);
       chartPoints(CHART).should('have.length', 40);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
 
       chartPoint(CHART, VECTOR_FP32, 4096).then(($point) => {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
-        cy.get(legendLabel(VECTOR_BF16)).click();
+        cy.get(legendLabel(CHART, VECTOR_BF16)).click();
         chartPoints(CHART, VECTOR_BF16).should('have.length', 0);
         chartPoints(CHART).should('have.length', 30);
         // The 512 line belongs to the hidden curve alone, so it goes with it.
@@ -251,10 +249,10 @@ export function transcendentalFunctionsTests() {
         });
       });
       // The 128 line serves two curves and stays while either is shown.
-      cy.get(legendLabel(SCALAR_FP32)).click();
+      cy.get(legendLabel(CHART, SCALAR_FP32)).click();
       chartPoints(CHART).should('have.length', 20);
       references().should('have.length', 2).and('contain', 'ScalarE FP32 width (model): 128/cycle');
-      cy.get(legendLabel(ACTIVATIONS)).click();
+      cy.get(legendLabel(CHART, ACTIVATIONS)).click();
       chartPoints(CHART).should('have.length', 10);
       references()
         .should('have.length', 1)
@@ -264,10 +262,10 @@ export function transcendentalFunctionsTests() {
       references().should('have.length', 3);
 
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
-      cy.visit(trainium3Path(SLUG, 'zh'), dismissStarModal);
+      visitView(SLUG, 'zh');
       cy.get(`[data-testid="${METRIC_SELECT}"]`).should('be.visible');
       chartPoints(CHART).should('have.length', 40);
-      cy.get('[data-testid="chart-legend"] li label').should('have.length', 4);
+      cy.get(`${chartLegend(CHART)} li label`).should('have.length', 4);
       references().should('have.length', 3);
     });
   });

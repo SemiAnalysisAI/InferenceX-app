@@ -11,9 +11,7 @@ import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -22,11 +20,10 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
-  TRAINIUM3_DEFAULT_TEST,
-  TRAINIUM3_TEST_GROUPS,
-  type Trainium3TestSlug,
-  trainium3MenuTests,
-  trainium3TestPath,
+  TRAINIUM3_DEFAULT_PAGE,
+  type Trainium3MenuSlug,
+  trainium3MenuEntries,
+  trainium3PagePath,
 } from './trainium3/tests';
 
 const STRINGS = {
@@ -42,22 +39,11 @@ const STRINGS = {
     memBwTitle: 'HBM Bandwidth',
     tpcSkylineTitle: 'TPC Skyline & SKU Configurations',
     coreProfilesTitle: 'Core Memory-Access Profiles',
-    trainium3Groups: {
-      memory: 'Memory',
-      compute: 'Compute',
-      communication: 'Communication',
-    },
-    trainium3Tests: {
-      'hbm-bandwidth': 'HBM Bandwidth',
-      'psum-sbuf-bandwidth': 'PSUM and SBUF Bandwidth',
-      'systolic-array': 'Systolic Array Model',
-      'matmul-performance': 'Matmul Performance',
-      'power-throttling': 'Power Throttling',
-      'transcendental-functions': 'Transcendental Functions',
+    trainium3Pages: {
+      'memory-bandwidth': 'Memory Bandwidth',
+      'compute-throughput': 'Compute Throughput',
+      'communication-bandwidth': 'Communication Bandwidth',
       'intra-lnc-communication': 'Intra-LNC Communication',
-      collectives: 'Collectives',
-      topology: 'UltraServer Topology',
-      heatmap: 'Heatmap',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -75,23 +61,12 @@ const STRINGS = {
     memBwTitle: 'HBM 带宽',
     tpcSkylineTitle: 'TPC Skyline 与 SKU 配置',
     coreProfilesTitle: '核心访存特征',
-    trainium3Groups: {
-      memory: '内存',
-      // zh pending: translated in the final pass.
-      compute: 'Compute',
-      communication: '通信',
-    },
-    trainium3Tests: {
-      'hbm-bandwidth': 'HBM 带宽',
-      'psum-sbuf-bandwidth': 'PSUM 与 SBUF 带宽',
-      'systolic-array': '脉动阵列模型',
-      'matmul-performance': 'Matmul 性能',
-      'power-throttling': '功耗降频',
-      'transcendental-functions': '超越函数',
+    trainium3Pages: {
+      // zh pending: the page names are translated in the final pass.
+      'memory-bandwidth': 'Memory Bandwidth',
+      'compute-throughput': 'Compute Throughput',
+      'communication-bandwidth': 'Communication Bandwidth',
       'intra-lnc-communication': 'LNC 内通信',
-      collectives: '集合通信',
-      topology: 'UltraServer 拓扑',
-      heatmap: '热力图',
     },
     // zh pending: English placeholders below until the final translation pass.
     set: 'Benchmark set',
@@ -116,12 +91,12 @@ export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];
  * in every language; the cross-hardware set is named by the hub's strings) and `path` the page the
  * switcher opens, without the locale prefix.
  *
- * Adding a set is one entry here plus that set's own test registry (see `trainium3/tests.ts`).
+ * Adding a set is one entry here plus that set's own registry of pages (see `trainium3/tests.ts`).
  * This module holds no measurement data, so every uBenchX route can load it.
  */
 export const UBENCHX_SETS = [
   { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
-  { key: 'trainium3', label: 'Trainium3', path: trainium3TestPath(TRAINIUM3_DEFAULT_TEST) },
+  { key: 'trainium3', label: 'Trainium3', path: trainium3PagePath(TRAINIUM3_DEFAULT_PAGE) },
 ] as const satisfies readonly { key: string; label?: string; path: string }[];
 
 export type UbenchxHardware = (typeof UBENCHX_SETS)[number]['key'];
@@ -134,7 +109,7 @@ type HubProps = {
   chartControls?: ReactNode;
 } & (
   | { hardware?: 'all'; current: UbenchxTestSlug }
-  | { hardware: 'trainium3'; current: Trainium3TestSlug }
+  | { hardware: 'trainium3'; current: Trainium3MenuSlug }
 );
 
 export function UbenchxHub({
@@ -149,7 +124,7 @@ export function UbenchxHub({
   const prefix = locale === 'zh' ? '/zh' : '';
   const currentTitle =
     hardware === 'trainium3'
-      ? t.trainium3Tests[current as Trainium3TestSlug]
+      ? t.trainium3Pages[current as Trainium3MenuSlug]
       : t[UBENCHX_TESTS.find((test) => test.slug === current)!.titleKey];
 
   return (
@@ -203,7 +178,7 @@ export function UbenchxHub({
                       track('ubenchx_test_selected', { test: value });
                       router.push(
                         hardware === 'trainium3'
-                          ? `${prefix}${trainium3TestPath(value as Trainium3TestSlug)}`
+                          ? `${prefix}${trainium3PagePath(value as Trainium3MenuSlug)}`
                           : `${prefix}/ubx/${value}`,
                       );
                     }}
@@ -217,21 +192,11 @@ export function UbenchxHub({
                     </SelectTrigger>
                     <SelectContent>
                       {hardware === 'trainium3'
-                        ? TRAINIUM3_TEST_GROUPS.map((group) => {
-                            const tests = trainium3MenuTests(current as Trainium3TestSlug).filter(
-                              (test) => test.group === group,
-                            );
-                            return tests.length === 0 ? null : (
-                              <SelectGroup key={group}>
-                                <SelectLabel>{t.trainium3Groups[group]}</SelectLabel>
-                                {tests.map((test) => (
-                                  <SelectItem key={test.slug} value={test.slug}>
-                                    {t.trainium3Tests[test.slug]}
-                                  </SelectItem>
-                                ))}
-                              </SelectGroup>
-                            );
-                          })
+                        ? trainium3MenuEntries(current as Trainium3MenuSlug).map((slug) => (
+                            <SelectItem key={slug} value={slug}>
+                              {t.trainium3Pages[slug]}
+                            </SelectItem>
+                          ))
                         : UBENCHX_TESTS.map((test) => (
                             <SelectItem key={test.slug} value={test.slug}>
                               {t[test.titleKey]}

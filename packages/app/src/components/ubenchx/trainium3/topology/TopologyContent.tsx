@@ -24,8 +24,8 @@ import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 
-import { UbenchxHub } from '../../UbenchxHub';
 import { Trn3Footer } from '../Trn3Footer';
+import { Trn3View } from '../Trn3View';
 import { SCENE_COLORS } from './colors';
 import { chipLabel, coreLabel, linkEnds } from './labels';
 import { measureLink } from './measure';
@@ -322,10 +322,7 @@ export function TopologyContent() {
   };
 
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      {/* The view's own controls are in the menu of the scene. */}
-      <UbenchxHub hardware="trainium3" current={TEST} />
-
+    <Trn3View test={TEST} label={t.aria}>
       <section>
         <figure className="relative min-w-0" data-testid={`${ID}-figure`}>
           <Card className="relative">
@@ -339,7 +336,7 @@ export function TopologyContent() {
               className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
             />
             <figcaption className="md:pr-24">
-              <Heading as="h2" level="card">
+              <Heading as="h3" level="card">
                 {t.title}
                 <HeadingQualifier>{t.qualifier}</HeadingQualifier>
               </Heading>
@@ -459,6 +456,6 @@ export function TopologyContent() {
           </Card>
         </figure>
       </section>
-    </div>
+    </Trn3View>
   );
 }

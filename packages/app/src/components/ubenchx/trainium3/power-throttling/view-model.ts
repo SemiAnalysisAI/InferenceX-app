@@ -18,6 +18,7 @@ import {
   powerRun,
   powerRunKey,
   type PowerClock,
+  type PowerPrecision,
   type PowerRun,
   type PowerScope,
 } from './result';
@@ -75,9 +76,18 @@ export interface PowerPoint {
   row: Trainium3Row;
 }
 
+/**
+ * The key of a precision's series on the graph. It is the same under both profiles, so a precision
+ * keeps its legend entry, its colour and its hidden state when the profile changes, and the chart
+ * can move its line from one profile's values to the other's.
+ */
+export const powerSeriesKey = (precision: PowerPrecision, scope: PowerScope) =>
+  `${precision}_${scope}`;
+
 export interface PowerSeries {
-  /** The series key of the API's `timeline` chart: `<precision>_<scope>_<clock>`. */
+  /** `powerSeriesKey` of the precision and the scope. */
   key: string;
+  /** The run drawn; `run.key` is its series key in the API's `timeline` chart. */
   run: PowerRun;
   /** The plotted columns of the run's rows: the line and the band's upper edge. */
   columns: Record<PowerLine, string>;
@@ -169,8 +179,9 @@ export function powerFigure(
     const averaged = rows.filter((row) => row.in_average === true);
     const mean = (column: string) =>
       averaged.reduce((sum, row) => sum + number(row, column), 0) / averaged.length;
+    const key = powerSeriesKey(run.precision, run.scope);
     return {
-      key: run.key,
+      key,
       run,
       columns,
       mean: { achieved: mean(columns.achieved), allowed: mean(columns.allowed) },
@@ -179,7 +190,7 @@ export function powerFigure(
         x: number(row, 'time_s'),
         y: number(row, columns.achieved),
         bandTo: number(row, columns.allowed),
-        seriesKey: run.key,
+        seriesKey: key,
         row,
       })),
     };

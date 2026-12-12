@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 
 import { GET } from '@/app/api/v1/views/ubenchx/route';
 
-import { TRAINIUM3_DEFAULT_TEST, trainium3TestPath } from './trainium3/tests';
+import { TRAINIUM3_DEFAULT_PAGE, trainium3PagePath } from './trainium3/tests';
 import { UBENCHX_DEFAULT_SET, UBENCHX_SETS, UBENCHX_TESTS } from './UbenchxHub';
 
 const APP_DIR = path.resolve(import.meta.dirname, '../../app');
@@ -17,14 +17,14 @@ describe('uBenchX benchmark sets', () => {
     for (const set of UBENCHX_SETS) expect(set.key).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
   });
 
-  it('opens each set on its first microbenchmark', () => {
+  it('opens each set on the first entry of its menu', () => {
     const paths = Object.fromEntries(UBENCHX_SETS.map((set) => [set.key, set.path]));
     expect(paths).toEqual({
       all: '/ubx/mem-bw',
-      trainium3: '/ubx/trainium3/hbm-bandwidth',
+      trainium3: '/ubx/trainium3/memory-bandwidth',
     });
     expect(paths.all).toBe(`/ubx/${UBENCHX_TESTS[0].slug}`);
-    expect(paths.trainium3).toBe(trainium3TestPath(TRAINIUM3_DEFAULT_TEST));
+    expect(paths.trainium3).toBe(trainium3PagePath(TRAINIUM3_DEFAULT_PAGE));
   });
 
   it('has an English and a Chinese page behind every set', () => {

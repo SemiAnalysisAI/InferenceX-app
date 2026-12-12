@@ -1,6 +1,6 @@
 # Trainium3 UltraServer topology
 
-`/ubx/trainium3/topology` and its `/zh` sibling show what it costs to move data between any two NeuronCores of one AWS Trainium3 UltraServer: a latency in cycles for a 512 B message and a rate in GB/s for a large one. The page is an interactive 3D model in which every node is a NeuronCore, with a selection panel. The read-only API returns the same result as `hardware=trainium3&test=topology`. The same measurements drawn as matrices are a view of their own, [Heatmap](./heatmap.md).
+`/ubx/trainium3/communication-bandwidth#topology` and its `/zh` sibling show what it costs to move data between any two NeuronCores of one AWS Trainium3 UltraServer: a latency in cycles for a 512 B message and a rate in GB/s for a large one. The page is an interactive 3D model in which every node is a NeuronCore, with a selection panel. The read-only API returns the same result as `hardware=trainium3&test=topology`. The same measurements drawn as matrices are a view of their own, [Heatmap](./heatmap.md).
 
 ## Source
 
@@ -67,7 +67,7 @@ The page and the API read one result module, `topology/result.ts`. It adds `late
 
 ## Presentation
 
-One card holds the scene, which takes the whole width of the card, with its legend under it. The page has no Chart config box: the controls of the view are in the scene's menu.
+One card holds the scene, which takes the whole width of the card, with its legend under it. The view has no Chart config box: the controls of the view are in the scene's menu.
 
 - **The scene** draws 512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks, with 1,088 links: 256 inside SEngines, 128 R links, 128 D2D links, 64 tray lines (two per tray), 224 switch-plane paths inside a node, 256 switch-plane paths between the nodes of a rack and 32 rack-to-rack cables. Switch trays are not drawn. Classes with no direct link (`diagonal`, the two-hop classes and the EFA classes) have no line; a dashed chord joins such a pair while it is selected.
 - **Class measurement.** A value measured for one mask is shown on every link or pair with that mask, and the panel says where it was measured.

@@ -362,6 +362,8 @@ export function MatmulChart({
             onExpandedChange={setLegendExpanded}
             legendItems={series.map((entry) => ({
               name: entry.key,
+              // A page draws several charts, and two of them may name a series alike.
+              idScope: chartId,
               label: entry.label,
               accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
               section: entry.section,
