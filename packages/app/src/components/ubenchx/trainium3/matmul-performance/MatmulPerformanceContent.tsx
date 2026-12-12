@@ -25,8 +25,9 @@ import {
   MATMUL_WORKLOADS,
   matmulChartId,
   matmulModelCurve,
+  matmulPageChart,
   matmulPeakRatios,
-  type MatmulModeKey,
+  type MatmulPageModeKey,
   type MatmulWorkload,
 } from './result';
 
@@ -40,22 +41,18 @@ const METRICS = [
 ] as const;
 type Metric = (typeof METRICS)[number];
 
-const UNTILED_DASH = '6 4';
-
 /**
- * A number format and array shape keeps one palette slot in every state. Untiled kernels, which
- * leave part of the array idle, share the hue of their row-tiled twin and are dashed.
+ * A number format and array shape keeps one palette slot in every state. The legend lists the
+ * three full-array modes, then the two MXFP8 row-tiled ones. The untiled Kp = 64 and Kp = 32
+ * kernels are not drawn (`MATMUL_PAGE_MODES`).
  */
-/** The legend lists the three full-array modes, then the MXFP8 row-tiling comparison. */
 type ModeSection = 'full-array' | 'row-tiling';
-const MODE_STYLE: Record<MatmulModeKey, { slot: number; dash?: string; section: ModeSection }> = {
+const MODE_STYLE: Record<MatmulPageModeKey, { slot: number; section: ModeSection }> = {
   bf16: { slot: 0, section: 'full-array' },
   fp8_double_row: { slot: 1, section: 'full-array' },
   mxfp8_full_array: { slot: 2, section: 'full-array' },
   mxfp8_kp64_tiled: { slot: 6, section: 'row-tiling' },
-  mxfp8_kp64_untiled: { slot: 6, dash: UNTILED_DASH, section: 'row-tiling' },
   mxfp8_kp32_tiled: { slot: 4, section: 'row-tiling' },
-  mxfp8_kp32_untiled: { slot: 4, dash: UNTILED_DASH, section: 'row-tiling' },
 };
 
 const N_TICKS = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
@@ -122,9 +119,7 @@ const STRINGS = {
       fp8_double_row: 'FP8 double-row (K=256)',
       mxfp8_full_array: 'MXFP8, full array (Kp=128, K=512)',
       mxfp8_kp64_tiled: 'MXFP8, 2 row tiles of Kp=64',
-      mxfp8_kp64_untiled: 'MXFP8, Kp=64 untiled',
       mxfp8_kp32_tiled: 'MXFP8, 4 row tiles of Kp=32',
-      mxfp8_kp32_untiled: 'MXFP8, Kp=32 untiled',
     },
     legendSections: { 'full-array': 'Full array', 'row-tiling': 'MXFP8 row tiling' },
     legendModes: {
@@ -132,9 +127,7 @@ const STRINGS = {
       fp8_double_row: 'FP8 double-row (K=256)',
       mxfp8_full_array: 'MXFP8 (Kp=128, K=512)',
       mxfp8_kp64_tiled: '2 row tiles of Kp=64',
-      mxfp8_kp64_untiled: 'Kp=64 untiled',
       mxfp8_kp32_tiled: '4 row tiles of Kp=32',
-      mxfp8_kp32_untiled: 'Kp=32 untiled',
     },
     workloadsShort: { alternating: 'alternating', 'back-to-back': 'back-to-back' },
     peakLine: (values: number, peak: string) =>
@@ -228,9 +221,7 @@ const STRINGS = {
       fp8_double_row: 'FP8 double-row（K=256）',
       mxfp8_full_array: 'MXFP8，整个阵列（Kp=128，K=512）',
       mxfp8_kp64_tiled: 'MXFP8，2 个 Kp=64 的 row tile',
-      mxfp8_kp64_untiled: 'MXFP8，Kp=64，不做 row tiling',
       mxfp8_kp32_tiled: 'MXFP8，4 个 Kp=32 的 row tile',
-      mxfp8_kp32_untiled: 'MXFP8，Kp=32，不做 row tiling',
     },
     // zh pending
     legendSections: { 'full-array': 'Full array', 'row-tiling': 'MXFP8 row tiling' },
@@ -240,9 +231,7 @@ const STRINGS = {
       fp8_double_row: 'FP8 double-row (K=256)',
       mxfp8_full_array: 'MXFP8 (Kp=128, K=512)',
       mxfp8_kp64_tiled: '2 row tiles of Kp=64',
-      mxfp8_kp64_untiled: 'Kp=64 untiled',
       mxfp8_kp32_tiled: '4 row tiles of Kp=32',
-      mxfp8_kp32_untiled: 'Kp=32 untiled',
     },
     workloadsShort: { alternating: '交替', 'back-to-back': '连续' },
     peakLine: (values: number, peak: string) => `每个 PE ${values} 个值时的峰值：${peak} TFLOP/s`,
@@ -298,20 +287,23 @@ export function MatmulPerformanceContent() {
   const [metric, setMetric] = useState<Metric>('throughput_tflops');
   const [workload, setWorkload] = useState<MatmulWorkload>('alternating');
 
-  // The page draws the sweep over N. The sweep over M stays in the read-only API.
-  const chart = trainium3Chart(MATMUL_PERFORMANCE_RESULT, matmulChartId('n', workload));
+  // The page draws the sweep over N, without the untiled Kp = 64 and Kp = 32 kernels. Those two
+  // series and the sweep over M stay in the read-only API.
+  const chart = useMemo(
+    () => matmulPageChart(trainium3Chart(MATMUL_PERFORMANCE_RESULT, matmulChartId('n', workload))),
+    [workload],
+  );
   const title = t.title(t.titles[metric], t.workloadTitles[workload]);
 
   const series = useMemo<Trn3Series[]>(
     () =>
       chart.series.map((entry) => {
-        const mode = entry.dimensions.mode as MatmulModeKey;
+        const mode = entry.dimensions.mode as MatmulPageModeKey;
         return {
           key: entry.key,
           label: t.legendModes[mode],
           section: t.legendSections[MODE_STYLE[mode].section],
           color: trainium3SeriesColor(MODE_STYLE[mode].slot, theme),
-          dash: MODE_STYLE[mode].dash,
           points: entry.rows.flatMap((row) => {
             // A row without a value for the metric has no point.
             const y = trainium3Number(row, metric);
@@ -361,7 +353,7 @@ export function MatmulPerformanceContent() {
   const tooltip = (point: Trn3Point, entry: Trn3Series): Trn3TooltipContent => {
     const { row } = point;
     const number = (column: string) => trainium3Number(row, column)!;
-    const mode = MODE_BY_KEY.get(entry.key as MatmulModeKey)!;
+    const mode = MODE_BY_KEY.get(entry.key as MatmulPageModeKey)!;
     const speedup = trainium3Number(row, 'speedup_over_bf16');
     const dropped = number('executions_dropped');
     const rethrottled = number('executions_rethrottled');
@@ -373,7 +365,7 @@ export function MatmulPerformanceContent() {
     ].join(' · ');
     return {
       title: t.tooltipTitle(count(point.x)),
-      subtitle: `${t.modes[mode.key]} · ${t.workloadsShort[workload]}`,
+      subtitle: `${t.modes[entry.key as MatmulPageModeKey]} · ${t.workloadsShort[workload]}`,
       metrics: [
         { label: t.throughput, value: `${rate(number('throughput_tflops'))} TFLOP/s` },
         {
