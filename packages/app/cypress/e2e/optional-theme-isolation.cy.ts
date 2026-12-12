@@ -61,6 +61,19 @@ const seo = (doc: Document) => [
 ];
 
 describe('optional themes stay off the default page', () => {
+  for (const retired of ['doom', 'halo']) {
+    it(`migrates a retired ${retired} preference to dark`, () => {
+      cy.visit('/', {
+        onBeforeLoad(win) {
+          win.localStorage.setItem('theme', retired);
+          saveMediaOptIns(win, false);
+        },
+      });
+      cy.get('html').should('have.class', 'dark').and('not.have.class', retired);
+      cy.window().should((win) => expect(win.localStorage.getItem('theme')).to.equal('dark'));
+    });
+  }
+
   for (const route of ['/', '/zh']) {
     it(`${route} migrates a retired kart preference and keeps the toggle usable`, () => {
       const requests: string[] = [];
