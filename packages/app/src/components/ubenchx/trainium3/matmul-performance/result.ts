@@ -46,6 +46,29 @@ export interface MatmulMode {
 
 export const MATMUL_MODES = data.extras.modes as readonly MatmulMode[];
 
+/**
+ * The modes the page draws. The untiled Kp = 64 and Kp = 32 kernels are measured too, and stay
+ * in the read-only API, where a row-tiled mode can be read against the untiled kernel of the same
+ * Kp; the page does not draw their lines.
+ */
+export const MATMUL_PAGE_MODES = [
+  'bf16',
+  'fp8_double_row',
+  'mxfp8_full_array',
+  'mxfp8_kp64_tiled',
+  'mxfp8_kp32_tiled',
+] as const satisfies readonly MatmulModeKey[];
+export type MatmulPageModeKey = (typeof MATMUL_PAGE_MODES)[number];
+
+/** A chart as the page draws it and exports it: the series of the drawn modes, in its order. */
+export function matmulPageChart(chart: Trainium3Chart): Trainium3Chart {
+  const drawn = new Set<string>(MATMUL_PAGE_MODES);
+  return {
+    ...chart,
+    series: chart.series.filter((series) => drawn.has(String(series.dimensions.mode))),
+  };
+}
+
 /** Cycles as `N + offset_cycles`: the article's systolic-array model, or a constant upstream fitted to BF16. */
 export interface MatmulModel {
   key: 'ii_model' | 'ii_fit' | 'latency_model' | 'latency_fit';

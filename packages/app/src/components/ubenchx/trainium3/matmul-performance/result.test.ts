@@ -6,10 +6,12 @@ import {
   MATMUL_HIGHLIGHTS,
   MATMUL_MODELS,
   MATMUL_MODES,
+  MATMUL_PAGE_MODES,
   MATMUL_PERFORMANCE_RESULT,
   matmulChartId,
   matmulModelCurve,
   matmulModelCycles,
+  matmulPageChart,
   matmulPeakRatios,
 } from './result';
 
@@ -621,5 +623,57 @@ describe('Trainium3 matmul performance result', () => {
     );
     expect(MATMUL_PERFORMANCE_RESULT.metadata.limitations).toHaveLength(7);
     expect(MATMUL_PERFORMANCE_RESULT.metadata.limitations[3]).toContain('MXFP4 has no N sweep');
+  });
+});
+
+/** The points a chart draws for a metric: its rows that hold a value. */
+const drawnPointCount = (chart: ReturnType<typeof matmulPageChart>, column = 'throughput_tflops') =>
+  chart.series.reduce(
+    (total, series) => total + series.rows.filter((row) => row[column] !== null).length,
+    0,
+  );
+
+describe('the modes the page draws', () => {
+  it('are every measured mode but the two untiled kernels', () => {
+    expect(MATMUL_PAGE_MODES).toEqual([
+      'bf16',
+      'fp8_double_row',
+      'mxfp8_full_array',
+      'mxfp8_kp64_tiled',
+      'mxfp8_kp32_tiled',
+    ]);
+    expect(
+      MATMUL_MODES.map((mode) => mode.key).filter(
+        (key) => !(MATMUL_PAGE_MODES as readonly string[]).includes(key),
+      ),
+    ).toEqual(['mxfp8_kp64_untiled', 'mxfp8_kp32_untiled']);
+  });
+
+  it('leave the untiled series out of the alternating chart and keep its other rows as they are', () => {
+    const full = trainium3Chart(MATMUL_PERFORMANCE_RESULT, matmulChartId('n', 'alternating'));
+    const page = matmulPageChart(full);
+    expect(page.series.map((series) => series.key)).toEqual([...MATMUL_PAGE_MODES]);
+    expect(drawnPointCount(full)).toBe(87);
+    expect(drawnPointCount(page)).toBe(61);
+    for (const series of page.series)
+      expect(series).toBe(full.series.find((entry) => entry.key === series.key)!);
+    // Everything but the series is the chart's own: axes, metrics and the three peaks.
+    expect({ ...page, series: full.series }).toEqual(full);
+    expect(page.references.map((reference) => reference.value)).toEqual([
+      78.6432, 157.2864, 314.5728,
+    ]);
+  });
+
+  it('change nothing in the back-to-back chart, which has no row-tiling kernels', () => {
+    const full = trainium3Chart(MATMUL_PERFORMANCE_RESULT, matmulChartId('n', 'back-to-back'));
+    const page = matmulPageChart(full);
+    expect(page.series).toEqual(full.series);
+    expect(drawnPointCount(page)).toBe(36);
+  });
+
+  it('keep the untiled series in the result the API serves', () => {
+    const served = trainium3Chart(MATMUL_PERFORMANCE_RESULT, matmulChartId('n', 'alternating'));
+    expect(served.series.map((series) => series.key)).toEqual(MATMUL_MODES.map((mode) => mode.key));
+    expect(MATMUL_HIGHLIGHTS.tiledIntervalRatio).toHaveLength(2);
   });
 });

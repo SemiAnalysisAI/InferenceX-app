@@ -1,6 +1,6 @@
 # Trainium3 matmul performance (Tensor Engine modes)
 
-`/ubx/trainium3/matmul-performance` and its `/zh` sibling show how fast one Trainium3 NeuronCore's Tensor Engine runs a matmul in each of its modes (BF16, FP8 double-row, MXFP8 on the full array, and MXFP8 on part of the array with and without row tiling) as the matmul gets wider, against each mode's theoretical peak.
+`/ubx/trainium3/matmul-performance` and its `/zh` sibling show how fast one Trainium3 NeuronCore's Tensor Engine runs a matmul in each of its modes (BF16, FP8 double-row, MXFP8 on the full array, and MXFP8 row-tiled at Kp = 64 and Kp = 32) as the matmul gets wider, against each mode's theoretical peak. The data also holds the untiled Kp = 64 and Kp = 32 kernels, which use part of the array; the page does not draw them and the read-only API returns them.
 
 ## Source
 
@@ -52,26 +52,26 @@ The M sweep keys step 1 on (N, M); no (N, M) pair repeats across its files.
 
 `result.ts` derives the rest, so the page and the API read the same numbers: `flop_utilization_pct` (throughput over the row's `peak_tflops`, the page's FLOP Utilization), `speedup_over_bf16` (throughput over BF16's at the same N and workload; null where BF16 has no point), `sustained_tflops` (`2 K M N` per sustained interval, from `sustained_ii_cycles` and the trace's clock), `executions_dropped`, `chip`, `source_file`, and the model values `ii_model_cycles` (N), `ii_fit_cycles` (N + 6), `latency_model_cycles` (N + 254) and `latency_fit_cycles` (N + 393).
 
-Point counts: 87 alternating and 36 back-to-back points over N; 15 back-to-back and 5 alternating points over M.
+Point counts: 87 alternating and 36 back-to-back points over N; 15 back-to-back and 5 alternating points over M. Of the 87 alternating points the page draws 61: the other 26 belong to the two untiled kernels (14 at Kp = 64, 12 at Kp = 32).
 
 ## Presentation
 
-One chart with two selectors. The page draws the sweep over N; the sweep over the stationary width M (BF16 only) is not drawn and stays in the API.
+One chart with two selectors. The page draws the sweep over N for five modes (`MATMUL_PAGE_MODES` in `result.ts`): BF16, FP8 double-row, MXFP8 on the full array, and MXFP8 row-tiled at Kp = 64 and Kp = 32. The two untiled kernels (`mxfp8_kp64_untiled`, `mxfp8_kp32_untiled`) and the sweep over the stationary width M (BF16 only) are not drawn and stay in the API.
 
 - **Y-axis**: throughput (TFLOP/s, default), FLOP Utilization (%, the throughput as a percentage of the mode's peak), initiation interval (cycles, log axis), latency (cycles, log axis). The speed-up over BF16 has no graph: it is a line of each point's tooltip and the API column `speedup_over_bf16`.
-- **Workload**: alternating (default; it carries all seven modes) or back-to-back (BF16, FP8 double-row and MXFP8 on the full array).
+- **Workload**: alternating (default; it carries all five drawn modes) or back-to-back (BF16, FP8 double-row and MXFP8 on the full array).
 
-Colour follows the number format and array shape, in a fixed palette slot in every state: BF16, FP8 double-row, MXFP8 full array, MXFP8 Kp = 64 and MXFP8 Kp = 32. The untiled Kp = 64 and Kp = 32 kernels share the hue of their row-tiled twins and are dashed, as in the upstream row-tiling figure. The legend lists the modes in two groups under small headings: `Full array` (BF16, FP8 double-row, MXFP8 at Kp = 128) and `MXFP8 row tiling` (the row-tiled kernels and their untiled twins); a point's tooltip gives the mode's full name.
+Colour follows the number format and array shape, in a fixed palette slot in every state: BF16, FP8 double-row, MXFP8 full array, MXFP8 Kp = 64 and MXFP8 Kp = 32. Every line is solid: the dashed lines of the upstream row-tiling figure are the untiled kernels, which the page leaves out. The legend lists the modes in two groups under small headings: `Full array` (BF16, FP8 double-row, MXFP8 at Kp = 128) and `MXFP8 row tiling` (the two row-tiled kernels); a point's tooltip gives the mode's full name.
 
 Dotted lines are models, not measurements:
 
-- Throughput: the three peaks, 128 x 128 PEs x 2 FLOP x 2.4 GHz x 1, 2 or 4 values per PE. A peak is drawn only while a mode that uses it is visible. For untiled Kp = 64 and Kp = 32 the ceiling is the busy share of the 4-value peak, which upstream does not draw.
+- Throughput: the three peaks, 128 x 128 PEs x 2 FLOP x 2.4 GHz x 1, 2 or 4 values per PE. A peak is drawn only while a mode that uses it is visible. In the API the untiled Kp = 64 and Kp = 32 rows carry the busy share of the 4-value peak as their `peak_tflops` (157.2864 and 78.6432).
 - FLOP Utilization: one line at 100%, each mode's own peak.
 - Initiation interval: N (the article's model) and N + 6 (upstream's fit). Latency: N + 254 (the article's systolic-array model) and N + 393 (upstream's fit). The fits are constants upstream chose for BF16, not regression outputs.
 
 A ringed point is one whose kept executions were re-throttled inside the burst: the plotted value is the full-rate window only, and the tooltip gives how many of the 1,024 matmuls ran at full rate and the sustained interval and throughput. BF16 alternating at N = 8 plots 13.74 TFLOP/s at full rate and sustains 7.86 TFLOP/s (80 cycles per matmul).
 
-Lines are straight segments between measured widths. Under the graph the page shows only the links to the source files; it has no notes and no methodology fold. What a reader needs beyond the tooltips is here and in the API's `metadata`: a full-rate value is a burst rate, and the sustained and MXFP4 results are on the Power Throttling view; the grey dotted lines are models (the Systolic Array Model view), not measurements; and on the alternating N sweep the N and N + 6 lines describe one instruction at a time, while a row-tiled mode's initiation interval is counted across its 2 or 4 tiles and so sits at about a half or a quarter of the untiled interval (1.99x to 2.09x and 3.55x to 4.43x in the data, `MATMUL_HIGHLIGHTS.tiledIntervalRatio`).
+Lines are straight segments between measured widths. Under the graph the page shows only the links to the source files; it has no notes and no methodology fold. What a reader needs beyond the tooltips is here and in the API's `metadata`: a full-rate value is a burst rate, and the sustained and MXFP4 results are on the Power Throttling view; the grey dotted lines are models (the Systolic Array Model view), not measurements; and on the alternating N sweep the N and N + 6 lines describe one instruction at a time, while a row-tiled mode's initiation interval is counted across its 2 or 4 tiles and so sits at about a half or a quarter of the untiled interval (1.99x to 2.09x and 3.55x to 4.43x in the data, `MATMUL_HIGHLIGHTS.tiledIntervalRatio`, computed from the API-only untiled series).
 
 `MatmulChart.tsx` is a copy of the shared Trainium3 line chart with these additions: reference lines that follow a function of x, references that are drawn only while a series they belong to is visible, power-of-two ticks on a log2 y axis, a choice of where a reference label sits, and x ticks thinned on narrow screens.
 
@@ -79,14 +79,15 @@ Lines are straight segments between measured widths. Under the graph the page sh
 
 - Y-axis, Workload and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=trainium3&test=matmul-performance` returns the four charts (`n-sweep-alternating`, `n-sweep-back-to-back`, `m-sweep-alternating`, `m-sweep-back-to-back`) with every measured and derived column, the `omitted-points` table and `extras` (`tensor_clock_ghz`, `burst_matmuls`, `modes`, `models`).
 - The two M-sweep charts (BF16 over the stationary width M: N = 128, 512 and 4,096 back-to-back, N = 512 alternating; 20 points) are API-only. The page has no X-axis selector and does not draw them.
+- The series `mxfp8_kp64_untiled` and `mxfp8_kp32_untiled` of `n-sweep-alternating` (26 points) are API-only. The page draws the series of `MATMUL_PAGE_MODES` through `matmulPageChart`, which filters the API's chart and changes no row, so a drawn point is the API row of the same series and N.
 - Every tooltip field is a column of the same row; `result.ts` computes the headline values from the rows (`MATMUL_HIGHLIGHTS`, pinned by the unit tests), and the generator words the MXFP8 slowdown limitation from the reduced points (a unit test compares it with `MATMUL_HIGHLIGHTS`).
-- The CSV export writes the rows of the chart on screen with the source file URLs.
+- The CSV export writes the rows of the chart on screen (the drawn modes) with the source file URLs.
 - No inference or unofficial-run overlay is involved: this is static microbenchmark evidence.
 
 ## Not included
 
 - MXFP4: the public data has no N sweep for it. It appears only in the full-chip benchmark shown in the Power Throttling view.
-- Row-tiled points limited by PSUM capacity, as upstream leaves them out: 4 row tiles at N = 2,048 and 4,096, and 2 row tiles at N = 4,096. T row tiles in flight need T PSUM destinations, and one [128, N] fp32 result takes N/512 of the 8 PSUM banks, so at these widths the tiles share destinations and run one after another. The untiled Kp = 32 kernel has no full-rate value at N = 2,048 and 4,096. All five are in the `omitted-points` table: the two PSUM-limited shapes that still have a full-rate window (2 row tiles at N = 4,096, 4 row tiles at N = 2,048) carry its throughput, interval and latency medians; the other three carry only the sustained interval, because their full-rate window is 1 to 3 matmuls and upstream reports no full-rate interval for fewer than 4.
+- Row-tiled points limited by PSUM capacity, as upstream leaves them out: 4 row tiles at N = 2,048 and 4,096, and 2 row tiles at N = 4,096. T row tiles in flight need T PSUM destinations, and one [128, N] fp32 result takes N/512 of the 8 PSUM banks, so at these widths the tiles share destinations and run one after another. The untiled Kp = 32 kernel, which is API-only, has no full-rate value at N = 2,048 and 4,096. All five are in the `omitted-points` table: the two PSUM-limited shapes that still have a full-rate window (2 row tiles at N = 4,096, 4 row tiles at N = 2,048) carry its throughput, interval and latency medians; the other three carry only the sustained interval, because their full-rate window is 1 to 3 matmuls and upstream reports no full-rate interval for fewer than 4.
 - Upstream's `eff` column (N over the interval in cycles): it exceeds 1 for row-tiled kernels, so the page uses throughput over peak instead.
 - LoadStationary duration and interval, and the load-to-matmul-end latency (`pair_lat_cycles`), which only some result files carry.
 - Chained (dependent) matmuls, other M for any mode but BF16, more than one NeuronCore, and sustained rates beyond the `sustained_ii_cycles` of re-throttled points.

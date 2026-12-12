@@ -1,4 +1,7 @@
-import { MATMUL_PERFORMANCE_RESULT } from '@/components/ubenchx/trainium3/matmul-performance/result';
+import {
+  MATMUL_PERFORMANCE_RESULT,
+  matmulPageChart,
+} from '@/components/ubenchx/trainium3/matmul-performance/result';
 
 import {
   chartPoint,
@@ -14,9 +17,12 @@ const SLUG = 'matmul-performance';
 const ALTERNATING = 'trainium3-matmul-n-sweep-alternating';
 const BACK_TO_BACK = 'trainium3-matmul-n-sweep-back-to-back';
 
-const chartOf = (id: string) => MATMUL_PERFORMANCE_RESULT.charts.find((chart) => chart.id === id)!;
+// The charts as the page draws them: without the untiled Kp = 64 and Kp = 32 kernels.
+const chartOf = (id: string) =>
+  matmulPageChart(MATMUL_PERFORMANCE_RESULT.charts.find((chart) => chart.id === id)!);
 const alternating = chartOf('n-sweep-alternating');
 const backToBack = chartOf('n-sweep-back-to-back');
+const UNTILED = ['mxfp8_kp64_untiled', 'mxfp8_kp32_untiled'];
 
 const pointCount = (chart: typeof alternating, column = 'throughput_tflops') =>
   chart.series.reduce(
@@ -43,7 +49,7 @@ const expectPlotted = ($point: JQuery<HTMLElement>, value: number) =>
 
 export function matmulPerformanceTests() {
   describe('Trainium3 matmul performance', () => {
-    it('draws all seven modes of the alternating workload with peaks and flags', () => {
+    it('draws five modes of the alternating workload with peaks and flags, and no untiled kernel', () => {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
       cy.get('link[rel="alternate"][hreflang="zh-CN"]')
@@ -55,28 +61,39 @@ export function matmulPerformanceTests() {
         'Tensor Engine matmul throughput by mode: alternating LoadStationary + MultiplyMoving',
       ).should('be.visible');
 
-      expect(pointCount(alternating)).to.eq(87);
-      chartPoints(ALTERNATING).should('have.length', 87);
+      expect(alternating.series.map((series) => series.key)).to.deep.eq([
+        'bf16',
+        'fp8_double_row',
+        'mxfp8_full_array',
+        'mxfp8_kp64_tiled',
+        'mxfp8_kp32_tiled',
+      ]);
+      expect(pointCount(alternating)).to.eq(61);
+      chartPoints(ALTERNATING).should('have.length', 61);
       for (const series of alternating.series)
         chartPoints(ALTERNATING, series.key).should('have.length', series.rows.length);
+      // The untiled Kp = 64 and Kp = 32 kernels have no line, no point and no legend entry.
+      for (const key of UNTILED) {
+        chartPoints(ALTERNATING, key).should('have.length', 0);
+        cy.get(legendLabel(key)).should('not.exist');
+      }
+      cy.get(`#${ALTERNATING} path[stroke-dasharray="6 4"]`).should('not.exist');
+      cy.get('[data-testid="chart-legend"]').should('not.contain', 'untiled');
       cy.get(`#${ALTERNATING} g.trn3-reference`)
         .should('have.length', 3)
         .and('contain', 'Peak at 1 value per PE: 78.6 TFLOP/s')
         .and('contain', 'Peak at 2 values per PE: 157.3 TFLOP/s')
         .and('contain', 'Peak at 4 values per PE: 314.6 TFLOP/s');
-      expect(flaggedCount(alternating)).to.eq(31);
-      cy.get(`#${ALTERNATING} circle.trn3-flag`).should('have.length', 31);
-      // The legend lists the full-array modes, then the MXFP8 row-tiling comparison.
+      expect(flaggedCount(alternating)).to.eq(14);
+      cy.get(`#${ALTERNATING} circle.trn3-flag`).should('have.length', 14);
+      // The legend lists the full-array modes, then the two MXFP8 row-tiled ones.
       expectLegendSections([
         ['Full array', ['BF16 (K=128)', 'FP8 double-row (K=256)', 'MXFP8 (Kp=128, K=512)']],
-        [
-          'MXFP8 row tiling',
-          ['2 row tiles of Kp=64', 'Kp=64 untiled', '4 row tiles of Kp=32', 'Kp=32 untiled'],
-        ],
+        ['MXFP8 row tiling', ['2 row tiles of Kp=64', '4 row tiles of Kp=32']],
       ]);
       cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"]').should(
         'have.length',
-        7,
+        5,
       );
 
       // BF16 at N = 8 plots the full-rate value and reports the rate it sustains.
@@ -123,7 +140,7 @@ export function matmulPerformanceTests() {
 
     it('switches workload and metric, and drops a hidden mode with its peak', () => {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
-      chartPoints(ALTERNATING).should('have.length', 87);
+      chartPoints(ALTERNATING).should('have.length', 61);
       chooseOption('trainium3-matmul-workload', 'Back-to-back, one stationary');
       cy.contains(
         'h2',
@@ -193,7 +210,7 @@ export function matmulPerformanceTests() {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       chooseOption('trainium3-matmul-metric', 'Initiation interval (cycles)');
       cy.contains('h2', 'Matmul initiation interval by mode: alternating').should('be.visible');
-      chartPoints(ALTERNATING).should('have.length', 87);
+      chartPoints(ALTERNATING).should('have.length', 61);
       cy.get(`#${ALTERNATING} g.trn3-reference`)
         .should('have.length', 2)
         .and('contain', 'Model: N')
@@ -231,7 +248,7 @@ export function matmulPerformanceTests() {
         ]);
       });
       cy.get('body').type('{esc}');
-      // The sweep over M is not drawn, and stays in the read-only API.
+      // The sweep over M and the two untiled kernels are not drawn, and stay in the read-only API.
       cy.request('/api/v1/views/ubenchx?hardware=trainium3&test=matmul-performance').then(
         ({ body }) => {
           expect(body.charts.map((chart: { id: string }) => chart.id)).to.deep.eq([
@@ -240,14 +257,30 @@ export function matmulPerformanceTests() {
             'm-sweep-alternating',
             'm-sweep-back-to-back',
           ]);
+          const served = body.charts[0].series as { key: string; rows: unknown[] }[];
+          expect(served.map((series) => series.key)).to.deep.eq([
+            'bf16',
+            'fp8_double_row',
+            'mxfp8_full_array',
+            'mxfp8_kp64_tiled',
+            'mxfp8_kp64_untiled',
+            'mxfp8_kp32_tiled',
+            'mxfp8_kp32_untiled',
+          ]);
+          // Every drawn series is the API's series of the same key, row for row.
+          for (const series of alternating.series)
+            expect(served.find((entry) => entry.key === series.key)!.rows).to.have.length(
+              series.rows.length,
+            );
+          expect(served.reduce((total, series) => total + series.rows.length, 0)).to.eq(87);
         },
       );
     });
 
     it('draws the chart on /zh', () => {
       cy.visit(trainium3Path(SLUG, 'zh'), dismissStarModal);
-      chartPoints(ALTERNATING).should('have.length', 87);
-      cy.get('[data-testid="chart-legend"] li label').should('have.length', 7);
+      chartPoints(ALTERNATING).should('have.length', 61);
+      cy.get('[data-testid="chart-legend"] li label').should('have.length', 5);
       cy.get(`#${ALTERNATING} g.trn3-reference`).should('have.length', 3);
       cy.get('[data-testid="trainium3-matmul-workload"]').should('be.visible');
     });
