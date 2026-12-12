@@ -73,29 +73,95 @@ export function selectedRuns(
   );
 }
 
-/** The drawn series of a selection: its sweeps that have at least one result. */
+/**
+ * What makes two sweeps of one collective the same job on the two switch trays: where the ranks
+ * are, where the buffers are and how the ranks are grouped.
+ */
+export function sweepKey(run: CollectiveRun): string {
+  return `${run.configuration}/${run.buffer}/${run.replica_groups}`;
+}
+
+/**
+ * The sweeps a selection draws, in legend order. With one switch tray: its sweeps that have a
+ * result. With both: only the jobs that have a result on both, so every line has its counterpart
+ * on the other tray; Trainium3n ran a subset of the Trainium3 jobs.
+ */
+export function drawnRuns(
+  result: Trainium3Result,
+  selection: CollectivesSelection,
+): CollectiveRun[] {
+  const measured = selectedRuns(result, selection).filter((run) => run.sizes_passed > 0);
+  return measured.filter((run) =>
+    selection.generations.every((generation) =>
+      measured.some(
+        (other) => other.generation === generation && sweepKey(other) === sweepKey(run),
+      ),
+    ),
+  );
+}
+
+/**
+ * The sweeps that have a result and are still not drawn, because another checked switch tray has
+ * none for the same job. Empty with one switch tray.
+ */
+export function leftOutRuns(
+  result: Trainium3Result,
+  selection: CollectivesSelection,
+): CollectiveRun[] {
+  const drawn = new Set(drawnRuns(result, selection).map((run) => run.series));
+  return selectedRuns(result, selection).filter(
+    (run) => run.sizes_passed > 0 && !drawn.has(run.series),
+  );
+}
+
+/**
+ * The comparisons a collective offers for the checked switch trays. One tray offers both. Two
+ * trays offer a comparison only while at least two of its jobs have a result on both; between two
+ * nodes Trainium3n ran the same-rack job alone, which leaves nothing to compare.
+ */
+export function collectiveComparisons(
+  result: Trainium3Result,
+  collective: Collective,
+  generations: readonly CollectiveGeneration[],
+): readonly CollectiveComparison[] {
+  if (generations.length < 2) return COLLECTIVE_COMPARISONS;
+  return COLLECTIVE_COMPARISONS.filter(
+    (comparison) =>
+      new Set(drawnRuns(result, { collective, comparison, generations }).map(sweepKey)).size > 1,
+  );
+}
+
+/** The comparison drawn: the reader's choice where it is offered, the first offered where not. */
+export function collectiveComparison(
+  result: Trainium3Result,
+  collective: Collective,
+  generations: readonly CollectiveGeneration[],
+  preferred: CollectiveComparison,
+): CollectiveComparison {
+  const offered = collectiveComparisons(result, collective, generations);
+  return offered.includes(preferred) ? preferred : (offered[0] ?? COLLECTIVE_COMPARISONS[0]);
+}
+
+/** The drawn series of a selection: one per drawn sweep. */
 export function collectivesSeries(
   result: Trainium3Result,
   selection: CollectivesSelection,
   metric: CollectiveMetric,
 ): CollectivesSeries[] {
   const chart = trainium3Chart(result, selection.collective);
-  return selectedRuns(result, selection).flatMap((run) => {
-    if (run.sizes_passed === 0) return [];
+  return drawnRuns(result, selection).map((run) => {
     const entry = chart.series.find((candidate) => candidate.key === run.series);
     if (!entry) throw new Error(`Trainium3 chart ${chart.id} has no series ${run.series}`);
-    return [
-      {
-        key: entry.key,
-        run,
-        points: entry.rows.map((row) => ({
-          x: trainium3Number(row, 'message_bytes')!,
-          y: trainium3Number(row, metric)!,
-          seriesKey: entry.key,
-          row,
-        })),
-      },
-    ];
+    return {
+      key: entry.key,
+      run,
+      points: entry.rows.map((row) => ({
+        x: trainium3Number(row, 'message_bytes')!,
+        y: trainium3Number(row, metric)!,
+        seriesKey: entry.key,
+        row,
+      })),
+    };
   });
 }
 
@@ -124,11 +190,7 @@ export function collectivesCsvTable(
   selection: CollectivesSelection,
 ): { headers: string[]; rows: Trainium3Cell[][] } {
   const chart = trainium3Chart(result, selection.collective);
-  const keys = new Set(
-    selectedRuns(result, selection)
-      .filter((run) => run.sizes_passed > 0)
-      .map((run) => run.series),
-  );
+  const keys = new Set(drawnRuns(result, selection).map((run) => run.series));
   return trainium3ChartTable({
     ...chart,
     series: chart.series.filter((series) => keys.has(series.key)),

@@ -12,7 +12,6 @@ import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
-import { Trn3CheckGroup } from '../Trn3CheckGroup';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
@@ -22,6 +21,7 @@ import {
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
 import { HBM_BANDWIDTH_RESULT } from './result';
 import {
@@ -64,7 +64,6 @@ const STRINGS = {
     scopeTooltip:
       'NeuronCore is 1 NeuronCore running alone. Chip is all eight NeuronCores of one Trainium3 running the same kernel at the same time. Select one or both. With both selected the graph draws memory bandwidth utilization (MBU), because 1 chip carries about eight times the GB/s of 1 NeuronCore.',
     scopeOptions: { 'one-neuroncore': 'NeuronCore', 'full-chip': 'Chip (8× NeuronCores)' },
-    lastScope: 'At least one scope stays selected',
     metric: 'Y-axis',
     metricTooltip:
       'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is AWS’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore. GB/s is offered with one scope selected.',
@@ -126,10 +125,10 @@ const STRINGS = {
         ' counts each byte twice (read and write) and times the whole kernel, so the two views are not comparable point for point.',
       scopes: {
         'one-neuroncore':
-          'The lines are 1 NeuronCore running alone, on NeuronCore 0. Tick Chip under Scope to add all eight NeuronCores running at once; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
+          'The lines are 1 NeuronCore running alone, on NeuronCore 0. Add Chip under Scope to draw all eight NeuronCores running at once as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
         'full-chip':
-          'The lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time, added up. Tick NeuronCore under Scope to add 1 NeuronCore running alone; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
-        both: 'Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time. Dashed lines are 1 NeuronCore running alone. With both scopes selected the y axis is MBU, because in GB/s 1 chip carries about eight times 1 NeuronCore; untick one scope to read GB/s. Click a legend entry to hide or show its series.',
+          'The lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time, added up. Add NeuronCore under Scope to draw 1 NeuronCore running alone as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
+        both: 'Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time. Dashed lines are 1 NeuronCore running alone. With both scopes selected the y axis is MBU, because in GB/s 1 chip carries about eight times 1 NeuronCore; remove one scope to read GB/s. Click a legend entry to hide or show its series.',
       },
       reference: {
         bandwidth_gbps: {
@@ -169,7 +168,6 @@ const STRINGS = {
     scopeTooltip:
       'NeuronCore is 1 NeuronCore running alone. Chip is all eight NeuronCores of one Trainium3 running the same kernel at the same time. Select one or both. With both selected the graph draws memory bandwidth utilization (MBU), because 1 chip carries about eight times the GB/s of 1 NeuronCore.',
     scopeOptions: { 'one-neuroncore': 'NeuronCore', 'full-chip': 'Chip (8× NeuronCores)' },
-    lastScope: 'At least one scope stays selected',
     metric: 'Y 轴',
     metricTooltip:
       'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is AWS’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore. GB/s is offered with one scope selected.',
@@ -229,10 +227,10 @@ const STRINGS = {
       copyAfter: '视图将每个字节计两次（读和写），并对整个 kernel 计时，因此两个视图不能逐点对比。',
       scopes: {
         'one-neuroncore':
-          'The lines are 1 NeuronCore running alone, on NeuronCore 0. Tick Chip under Scope to add all eight NeuronCores running at once; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
+          'The lines are 1 NeuronCore running alone, on NeuronCore 0. Add Chip under Scope to draw all eight NeuronCores running at once as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
         'full-chip':
-          'The lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time, added up. Tick NeuronCore under Scope to add 1 NeuronCore running alone; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
-        both: 'Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time. Dashed lines are 1 NeuronCore running alone. With both scopes selected the y axis is MBU, because in GB/s 1 chip carries about eight times 1 NeuronCore; untick one scope to read GB/s. Click a legend entry to hide or show its series.',
+          'The lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time, added up. Add NeuronCore under Scope to draw 1 NeuronCore running alone as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
+        both: 'Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time. Dashed lines are 1 NeuronCore running alone. With both scopes selected the y axis is MBU, because in GB/s 1 chip carries about eight times 1 NeuronCore; remove one scope to read GB/s. Click a legend entry to hide or show its series.',
       },
       reference: {
         bandwidth_gbps: {
@@ -270,7 +268,7 @@ export function HbmBandwidthContent() {
   const theme = useTrainium3Theme();
   const [direction, setDirection] = useState<HbmDirection>('load');
   const [scopes, setScopes] = useState<HbmScope[]>(['one-neuroncore']);
-  // The reader's own Y-axis choice. It comes back when a second scope, which forces MBU, is unticked.
+  // The reader's own Y-axis choice. It comes back when a second scope, which forces MBU, is removed.
   const [preferredMetric, setPreferredMetric] = useState<HbmMetric>('bandwidth_gbps');
   const metric = hbmMetric(scopes, preferredMetric);
   const selection = scopes.length > 1 ? 'both' : scopes[0];
@@ -367,18 +365,14 @@ export function HbmBandwidthContent() {
               test={TEST}
               control="memory_access"
             />
-            <Trn3CheckGroup
+            <Trn3MultiSelect
               id="trainium3-hbm-scope"
               label={t.scope}
               tooltip={t.scopeTooltip}
               values={scopes}
               options={HBM_SCOPES.map((value) => ({ value, label: t.scopeOptions[value] }))}
               onChange={setScopes}
-              lastCheckedHint={t.lastScope}
               hint={scopes.length > 1 ? t.metricHint : undefined}
-              stacked
-              // Beside Memory access and Y-axis, which stack in the first column.
-              className="sm:row-span-2"
               test={TEST}
               control="scope"
             />

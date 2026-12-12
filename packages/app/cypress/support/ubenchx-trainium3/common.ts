@@ -16,6 +16,26 @@ export function chooseOption(testId: string, label: string) {
   cy.get(`[data-testid="${testId}"]`).should('contain', label);
 }
 
+/** Asserts the selected options of a multi-select: one chip each, by label, in option order. */
+export function expectSelected(testId: string, labels: readonly string[]) {
+  cy.get(`[data-testid="${testId}"] [data-slot="select-chip"]`).should(($chips) => {
+    expect([...$chips].map((chip) => chip.textContent?.trim())).to.deep.eq(labels);
+  });
+}
+
+/** Opens a multi-select at its chevron, away from the remove buttons of its chips. */
+export function openMultiSelect(testId: string) {
+  cy.get(`[data-testid="${testId}"]`).click('right');
+  cy.get(`[data-testid="${testId}"]`).should('have.attr', 'aria-expanded', 'true');
+}
+
+/** Opens a multi-select and picks one option, which adds or removes it; the list then closes. */
+export function toggleMultiSelectOption(testId: string, value: string) {
+  openMultiSelect(testId);
+  cy.get(`[data-testid="${testId}-${value}"]`).click();
+  cy.get(`[data-testid="${testId}"]`).should('have.attr', 'aria-expanded', 'false');
+}
+
 interface PointDatum {
   seriesKey: string;
   x: number;

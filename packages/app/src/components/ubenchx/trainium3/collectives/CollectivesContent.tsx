@@ -14,7 +14,6 @@ import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
 import { hasTrainium3Test } from '../tests';
-import { Trn3CheckGroup } from '../Trn3CheckGroup';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
@@ -23,6 +22,7 @@ import {
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
 import {
   COLLECTIVE_GENERATIONS,
@@ -37,12 +37,15 @@ import {
   type CollectiveSoftware,
 } from './result';
 import {
-  COLLECTIVE_COMPARISONS,
   COLLECTIVE_METRICS,
+  collectiveComparison,
+  collectiveComparisons,
   collectivesCsvTable,
   collectivesSeries,
+  leftOutRuns,
   missingRuns,
   sizesWithoutResult,
+  sweepKey,
   type CollectiveComparison,
   type CollectiveMetric,
   type CollectivesSelection,
@@ -148,16 +151,17 @@ const STRINGS = {
     },
     tray: 'Switch tray',
     trayTooltip:
-      'Trainium3 is a trn3.48xlarge UltraServer with the Gen1 switch trays of the SemiAnalysis Trainium3 article: two switch planes in each rack. Trainium3n is a trn3n.48xlarge UltraServer with the Gen2 switch trays: its driver reports one switch plane. Check both to draw them on the same graph. Trainium3 lines are solid; Trainium3n lines are dashed, in the colour of the same job.',
+      'Trainium3 is a trn3.48xlarge UltraServer with the Gen1 switch trays of the SemiAnalysis Trainium3 article: two switch planes in each rack. Trainium3n is a trn3n.48xlarge UltraServer with the Gen2 switch trays: its driver reports one switch plane. Select both to draw them on the same graph: Trainium3 lines are solid and Trainium3n lines are dashed, in the colour of the same job. Trainium3n ran a subset of the Trainium3 jobs, so with both selected the graph keeps to the jobs both ran.',
     trays: {
       trainium3: 'Trainium3 (dual switch plane)',
       trainium3n: 'Trainium3n (single switch plane)',
     },
-    lastTray: 'One switch tray always stays checked',
     trayHints: {
       'world-size': 'Trainium3n has no run below one node.',
       'two-node-connection': 'Trainium3n has no cross-rack run.',
     },
+    bothTraysHint: (comparison: string, names: string) =>
+      `Both selected: ${comparison} only, with the jobs both ran: ${names}.`,
     metric: 'Y-axis',
     metricTooltip:
       'Bus bandwidth is the nccl-tests figure nccom-test reports: message size ÷ time × (n−1)/n, doubled for all-reduce. Latency is the average time of one collective, on a logarithmic axis.',
@@ -294,6 +298,8 @@ const STRINGS = {
     sentenceGap: ' ',
     noteGap: ' ',
     notRun: (generation: string, names: string) => `Not run on ${generation}: ${names}.`,
+    leftOut: (names: string) =>
+      `Both switch trays are selected, so the graph draws only the jobs with a result on both. Left out: ${names}.`,
     instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     notes: {
       definitions: {
@@ -368,16 +374,17 @@ const STRINGS = {
     },
     tray: 'Switch tray',
     trayTooltip:
-      'Trainium3 is a trn3.48xlarge UltraServer with the Gen1 switch trays of the SemiAnalysis Trainium3 article: two switch planes in each rack. Trainium3n is a trn3n.48xlarge UltraServer with the Gen2 switch trays: its driver reports one switch plane. Check both to draw them on the same graph. Trainium3 lines are solid; Trainium3n lines are dashed, in the colour of the same job.',
+      'Trainium3 is a trn3.48xlarge UltraServer with the Gen1 switch trays of the SemiAnalysis Trainium3 article: two switch planes in each rack. Trainium3n is a trn3n.48xlarge UltraServer with the Gen2 switch trays: its driver reports one switch plane. Select both to draw them on the same graph: Trainium3 lines are solid and Trainium3n lines are dashed, in the colour of the same job. Trainium3n ran a subset of the Trainium3 jobs, so with both selected the graph keeps to the jobs both ran.',
     trays: {
       trainium3: 'Trainium3 (dual switch plane)',
       trainium3n: 'Trainium3n (single switch plane)',
     },
-    lastTray: 'One switch tray always stays checked',
     trayHints: {
       'world-size': 'Trainium3n has no run below one node.',
       'two-node-connection': 'Trainium3n has no cross-rack run.',
     },
+    bothTraysHint: (comparison: string, names: string) =>
+      `Both selected: ${comparison} only, with the jobs both ran: ${names}.`,
     metric: 'Y 轴',
     metricTooltip:
       'Bus bandwidth is the nccl-tests figure nccom-test reports: message size ÷ time × (n−1)/n, doubled for all-reduce. Latency is the average time of one collective, on a logarithmic axis.',
@@ -514,6 +521,8 @@ const STRINGS = {
     sentenceGap: '',
     noteGap: ' ',
     notRun: (generation: string, names: string) => `Not run on ${generation}: ${names}.`,
+    leftOut: (names: string) =>
+      `Both switch trays are selected, so the graph draws only the jobs with a result on both. Left out: ${names}.`,
     instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     notes: {
       definitions: {
@@ -619,9 +628,19 @@ export function CollectivesContent() {
   const theme = useTrainium3Theme();
   const narrow = useIsMobileViewport();
   const [collective, setCollective] = useState<Collective>('all-gather');
-  const [comparison, setComparison] = useState<CollectiveComparison>('world-size');
+  // The comparison the reader asked for. With both switch trays selected only World size has
+  // jobs to compare on both, so the choice is kept for when one tray is removed again.
+  const [preferredComparison, setPreferredComparison] =
+    useState<CollectiveComparison>('world-size');
   const [generations, setGenerations] = useState(DEFAULT_GENERATIONS);
   const [metric, setMetric] = useState<CollectiveMetric>('bus_bandwidth_gbps');
+  const comparisons = collectiveComparisons(COLLECTIVES_RESULT, collective, generations);
+  const comparison = collectiveComparison(
+    COLLECTIVES_RESULT,
+    collective,
+    generations,
+    preferredComparison,
+  );
 
   const selection = useMemo<CollectivesSelection>(
     () => ({ collective, comparison, generations }),
@@ -635,6 +654,7 @@ export function CollectivesContent() {
   );
   const runByKey = useMemo(() => new Map(model.map((entry) => [entry.key, entry.run])), [model]);
   const missing = useMemo(() => missingRuns(COLLECTIVES_RESULT, selection), [selection]);
+  const leftOut = useMemo(() => leftOutRuns(COLLECTIVES_RESULT, selection), [selection]);
 
   const withGeneration = generations.length > 1;
   const series = useMemo<Trn3Series[]>(
@@ -658,7 +678,7 @@ export function CollectivesContent() {
     );
   }, [model, narrow]);
 
-  // What the caption names: the generations that have a line, not those merely checked.
+  // What the caption names: the generations that have a line, not those merely selected.
   const drawnGenerations = COLLECTIVE_GENERATIONS.filter((generation) =>
     model.some((entry) => entry.run.generation === generation),
   );
@@ -721,9 +741,11 @@ export function CollectivesContent() {
   }, [model, intraLnc, t]);
 
   // The runs of this state without a line: those that failed at every size, then those that do
-  // not exist, by generation.
+  // not exist, by generation. A job that only one of two selected trays ran is named once, by the
+  // sentence on what both trays leave out.
   const missingText = useMemo(() => {
     const failed = missing.filter((run) => run.status !== 'not_run');
+    const leftOutJobs = new Set(leftOut.map(sweepKey));
     const sentences = [
       ...(failed.length === 0
         ? []
@@ -736,7 +758,12 @@ export function CollectivesContent() {
           ]),
       ...COLLECTIVE_GENERATIONS.flatMap((generation) => {
         const names = missing
-          .filter((run) => run.status === 'not_run' && run.generation === generation)
+          .filter(
+            (run) =>
+              run.status === 'not_run' &&
+              run.generation === generation &&
+              !leftOutJobs.has(sweepKey(run)),
+          )
           .map((run) => runLabel(t, run, comparison, t.seriesNamesInSentence));
         return names.length === 0
           ? []
@@ -744,7 +771,19 @@ export function CollectivesContent() {
       }),
     ];
     return sentences.length === 0 ? undefined : sentences.join(t.noteGap);
-  }, [missing, comparison, withGeneration, t]);
+  }, [missing, leftOut, comparison, withGeneration, t]);
+
+  // The jobs both selected trays ran, as the hint under the control names them.
+  const sharedNames = t.list([
+    ...new Set(
+      model.map(
+        (entry) =>
+          (t.seriesNamesInSentence[comparison] as Partial<Record<CollectiveConfiguration, string>>)[
+            entry.run.configuration
+          ]!,
+      ),
+    ),
+  ]);
 
   // The all-to-all run over EFA with one rank per node, quoted in the note on that grouping.
   const efaGrouped = useMemo(() => {
@@ -884,6 +923,16 @@ export function CollectivesContent() {
             {missingText}
           </span>,
         ]),
+    // The lines one tray has and the other does not, which two selected trays leave out.
+    ...(leftOut.length === 0
+      ? []
+      : [
+          <span key="left-out" data-testid="trainium3-collectives-left-out">
+            {t.leftOut(
+              leftOut.map((run) => runName(t, run, comparison, true)).join(t.missingSeparator),
+            )}
+          </span>,
+        ]),
     // What the lines of this state cannot be compared with.
     ...(() => {
       const parts = [
@@ -933,24 +982,27 @@ export function CollectivesContent() {
               label={t.comparison}
               tooltip={t.comparisonTooltip}
               value={comparison}
-              options={COLLECTIVE_COMPARISONS.map((value) => ({
-                value,
-                label: t.comparisons[value],
-              }))}
-              onChange={setComparison}
+              options={comparisons.map((value) => ({ value, label: t.comparisons[value] }))}
+              onChange={setPreferredComparison}
               test={TEST}
               control="comparison"
             />
-            <Trn3CheckGroup
+            <Trn3MultiSelect
               id="trainium3-collectives-tray"
               label={t.tray}
               tooltip={t.trayTooltip}
               values={generations}
               options={COLLECTIVE_GENERATIONS.map((value) => ({ value, label: t.trays[value] }))}
               onChange={setGenerations}
-              lastCheckedHint={t.lastTray}
-              hint={generations.includes('trainium3n') ? t.trayHints[comparison] : undefined}
-              stacked
+              hint={
+                generations.length > 1
+                  ? t.bothTraysHint(t.comparisons[comparison], sharedNames)
+                  : generations.includes('trainium3n')
+                    ? t.trayHints[comparison]
+                    : undefined
+              }
+              // Both chips with their full names on one line.
+              className="sm:col-span-2"
               test={TEST}
               control="switch_tray"
             />
