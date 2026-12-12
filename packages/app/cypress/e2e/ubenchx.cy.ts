@@ -659,6 +659,33 @@ describe('Trainium3 microbenchmark set', () => {
     });
   });
 
+  it('keeps the section of an anchor in place while a view above it loads', () => {
+    cy.window().then((win) => {
+      win.location.href = 'about:blank';
+    });
+    // Power Throttling, above the section, fetches its timelines after the first paint and then
+    // grows. Scroll anchoring is switched off, as in a browser that has none, so only the page
+    // itself can keep the section where the anchor put it.
+    cy.visit('/ubx/trainium3/compute-throughput#transcendental-functions', {
+      onBeforeLoad(win) {
+        dismiss.onBeforeLoad(win);
+        new win.MutationObserver((_, observer) => {
+          if (!win.document.head) return;
+          const style = win.document.createElement('style');
+          style.textContent = '* { overflow-anchor: none !important; }';
+          win.document.head.append(style);
+          observer.disconnect();
+        }).observe(win.document, { childList: true, subtree: true });
+      },
+    });
+    cy.get('[data-testid="trainium3-power-throttling-pending"]').should('not.exist');
+    cy.get('section#power-throttling path.line-path').should('have.length.at.least', 1);
+    // 80 px under the top of the window: the section's scroll margin, below the site header.
+    cy.get('section#transcendental-functions').should(($section) => {
+      expect($section[0].getBoundingClientRect().top).to.be.within(72, 88);
+    });
+  });
+
   it('shows only the source links under a Trainium3 view: no notes and no methodology fold', () => {
     const pages = [
       ...TRAINIUM3_PAGES.map((page) => ({ slug: page.slug, views: trainium3PageTests(page.slug) })),
