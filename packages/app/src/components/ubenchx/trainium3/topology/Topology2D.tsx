@@ -213,7 +213,7 @@ function CoresLayer() {
 const Cores = memo(CoresLayer);
 
 /** The pointer's position in pixels from the schematic's top-left corner. */
-const pointOf = (event: PointerEvent<SVGSVGElement>) => {
+const pointOf = (event: PointerEvent<HTMLDivElement>) => {
   const box = event.currentTarget.getBoundingClientRect();
   return { x: event.clientX - box.left, y: event.clientY - box.top };
 };
@@ -281,7 +281,7 @@ export function Topology2D({
     onHover({ kind: 'core', core: next }, { x: onScreen.x - box.left, y: onScreen.y - box.top });
   };
 
-  const onKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step: Record<string, [number, number]> = {
       ArrowLeft: [-1, 0],
       ArrowRight: [1, 0],
@@ -345,11 +345,10 @@ export function Topology2D({
       );
     });
 
+  const viewBox = `0 0 ${LAYOUT.width} ${LAYOUT.height}`;
   return (
-    <svg
-      ref={svgRef}
-      viewBox={`0 0 ${LAYOUT.width} ${LAYOUT.height}`}
-      className="block h-full w-full select-none outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+    <div
+      className="relative h-full w-full select-none outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       role="img"
       aria-label={t.scene2d}
       tabIndex={0}
@@ -377,11 +376,23 @@ export function Topology2D({
         onHover(null, null);
       }}
     >
-      <title>{t.scene2d}</title>
-      <Frame rackLabel={t.rack} nodeLabel={t.node} switchGap={t.switchGap} />
-      <Links colorMode={colorMode} hidden={hidden} />
-      <Cores />
-      <g fill="none" strokeLinecap="round" pointerEvents="none">
+      <svg ref={svgRef} viewBox={viewBox} className="block h-full w-full" aria-hidden="true">
+        <Frame rackLabel={t.rack} nodeLabel={t.node} switchGap={t.switchGap} />
+        <Links colorMode={colorMode} hidden={hidden} />
+        <Cores />
+      </svg>
+      {/*
+        What the pointer and the selection raise is a second drawing on its own compositor layer.
+        Inside the first one, every change of the hovered mark made the browser paint all 1,088
+        links again.
+      */}
+      <svg
+        viewBox={viewBox}
+        className="pointer-events-none absolute inset-0 h-full w-full will-change-transform"
+        fill="none"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
         {chipOutline(hinted.chips, SCENE_COLORS.coreHover, 1)}
         {raised(hinted.links, 1.6, false)}
         {hinted.chord && (
@@ -407,7 +418,7 @@ export function Topology2D({
         )}
         {outline(selected.cores, SCENE_COLORS.coreSelected, 1.8)}
         {cursor !== null && outline(new Set([cursor]), SCENE_COLORS.highlight, 1.4)}
-      </g>
-    </svg>
+      </svg>
+    </div>
   );
 }
