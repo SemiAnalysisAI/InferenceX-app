@@ -1,6 +1,6 @@
 # Trainium3 power throttling (TensorE utilization under full-chip matmul)
 
-`/ubx/trainium3/power-throttling` and its `/zh` sibling show how much of the TensorE peak a Trainium3 delivers when its NeuronCores run matmuls continuously: one NeuronCore alone and all eight together (1 chip), for four precisions, at the 2.4 GHz TensorE clock and under the 2.0 GHz clock-limited profile. The page draws one profile at a time: for one scope and one profile, the four precisions, each as the line it achieved and the line the chip allowed, on one of three y axes (throughput, FLOP utilization against the 2.4 GHz peak, or normalized FLOP utilization against the peak at the profile's clock).
+`/ubx/trainium3/power-throttling` and its `/zh` sibling show how much of the TensorE peak a Trainium3 delivers when its NeuronCores run matmuls continuously: one NeuronCore alone and all eight together (1 chip), for four precisions, at the 2.4 GHz TensorE clock and under the 2.0 GHz clock-limited profile. The page draws one profile at a time: for one scope and one profile, the four precisions, each as the line it achieved with a shaded band above it up to what the chip allowed, on one of three y axes (throughput, FLOP utilization against the 2.4 GHz peak, or normalized FLOP utilization against the peak at the profile's clock).
 
 ## Source
 
@@ -58,13 +58,13 @@ One graph (`trainium3-power-throttling`) with three selectors. `view-model.ts` h
   - A percentage axis starts below the lowest utilization after the first 2 s, as upstream's does (`10 x floor(lowest / 10) - 5`: 55 for 1 chip), so the dip of the first two seconds runs out of the plot, and ends at 102. Its ticks are every 10 up to 100, or every 5 where the axis covers 20 points or less (1 NeuronCore, normalized).
   - The y range of a scope and y axis is the same under both profiles, so switching the profile does not move the axis and the two profiles compare by eye.
 - **Scope** (`trainium3-power-scope`): Chip (8x NeuronCores), the default, or NeuronCore, the same runs with one NeuronCore alone for 60 s. One NeuronCore alone is not throttled (allowed 99.2% in all eight runs), which is the control for the full-chip result.
-- **Series.** Eight 2 px lines: for each precision a solid line of what it achieved and a dashed line (`6 4`) of what the chip allowed, in one colour. Colour is the precision, the same for both profiles and both scopes; BF16, FP8 double-row and MXFP8 keep the colours they have on the Matmul Performance graph. The samples are 0.5 s apart, so the lines carry no markers; every sample still has a tooltip. A series key is `<run>_<achieved|allowed>`, where the run is the series key of the API's `timeline` chart.
-- **Legend.** Two small headings, Achieved and Allowed, each with the four precisions and their K (`BF16 (K=128)`, `FP8 double-row (K=256)`, `MXFP8 (K=512)`, `MXFP4 (K=512)`); an entry shows or hides one line. An entry carries no value.
+- **Series.** Four runs, one per precision: a 2 px line of what the run achieved, and above it a band filled up to what the chip allowed, with a thin upper edge. The band is the gap between what the chip allows and what the kernel uses. Colour is the precision, the same for the line and its band, for both profiles and both scopes; BF16, FP8 double-row and MXFP8 keep the colours they have on the Matmul Performance graph. The samples are 0.5 s apart, so the lines carry no markers; every sample still has a tooltip. A series key is the series key of the API's `timeline` chart.
+- **Legend.** One entry per precision with its K (`BF16 (K=128)`, `FP8 double-row (K=256)`, `MXFP8 (K=512)`, `MXFP4 (K=512)`) under a small heading that names the scope; an entry shows or hides the precision's line and band together. The allowed rate has no entry of its own: under the entries a key says that the line is what was achieved and the shaded region reaches up to what the chip allows. An entry carries no value.
 - **What is drawn.** A line stops where the profiler probe of its run starts (168 s and 48 s), as the published figure does, and the partial first sample of a one-NeuronCore run is left out. Both kinds of sample stay in the API and in the CSV export with their flags.
-- **Tooltip.** Time, precision, line, scope and profile; the sample's achieved and allowed values on all three y axes, the one on the graph first; the throttle level out of 255; the spread of the normalized utilization over the eight NeuronCores (1 chip); the means of the run's two lines over its `in_average` rows on the y axis of the graph; and the sources the profiler probe of that run named. A sample of the first 2 s says that the driver's level still includes idle time.
+- **Tooltip.** Time, precision, scope and profile; the sample's achieved and allowed values on all three y axes, the one on the graph first; the throttle level out of 255; the spread of the normalized utilization over the eight NeuronCores (1 chip); the run's achieved and allowed means over its `in_average` rows on the y axis of the graph; and the sources the profiler probe of that run named. A sample of the first 2 s says that the driver's level still includes idle time.
 - **Under the graph.** Only the links to the source files; the page has no notes and no methodology fold. The API's `metadata` and this page carry the rest: what utilization and the allowed rate are, what the probe names as the cause (power_3 for 87.1% to 99.1% of the probe in the four throttled runs), that power and temperature themselves were not measured, and where the public data differ from the article.
 
-An earlier version of this page drew both profiles side by side as two panels with a band and a direct label per run, after the published figure (`plot_mfu.py`). The shared chart (`Trn3LineChart.tsx`) keeps from it a fixed axis range and series without markers.
+An earlier version of this page drew both profiles side by side as two panels with a direct label per run, after the published figure (`plot_mfu.py`). The shared chart (`Trn3LineChart.tsx`) keeps from it the band per series (`bandTo` on a point), a fixed axis range, series without markers and a key under the legend.
 
 ## View/API coverage
 
@@ -72,10 +72,10 @@ An earlier version of this page drew both profiles side by side as two panels wi
 
 - Profile: presentation-only; it picks the `timeline` series whose `clock` dimension is `2400mhz` or `2000mhz`.
 - Scope: presentation-only; it picks the `timeline` series whose `scope` dimension is `eight-neuroncores` or `one-neuroncore`.
-- Y-axis: presentation-only; it picks two columns of every `timeline` row: `tflops` and `allowed_tflops`, `utilization_ref_pct` and `allowed_ref_pct`, or `utilization_pct` and `allowed_pct`. A point is drawn at `time_s`.
+- Y-axis: presentation-only; it picks two columns of every `timeline` row, the line and the upper edge of its band: `tflops` and `allowed_tflops`, `utilization_ref_pct` and `allowed_ref_pct`, or `utilization_pct` and `allowed_pct`. A point is drawn at `time_s`.
 - Legend toggles: presentation-only.
 - The lines leave out the rows with `probe_active` or `partial_interval`.
-- The tooltip's means are the means of the two plotted columns over the `timeline` rows with `in_average`; for the percentages these are the values of the run's `overview` row.
+- The tooltip's means are the means of those two columns over the `timeline` rows with `in_average`; for the percentages these are the values of the run's `overview` row.
 - Other tooltip fields are columns of the same rows or of the table `probe_sources`.
 - The CSV export writes every row of chart `timeline` (3,830 samples of the sixteen runs, whatever is on the graph) with the source file URLs.
 
