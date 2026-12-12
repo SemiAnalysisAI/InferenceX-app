@@ -211,7 +211,7 @@ Create `packages/app/content/hardware/<slug>.mdx` and its Chinese sibling `packa
 
 ### Add a news entry
 
-Append an entry to `NEWS_ENTRIES` in `packages/app/src/lib/news/news.ts` with a unique, permanent `id`, the `date`, a `logo`, an optional `href`, and both `en` and `zh` copy. For a major improvement, set `compare` instead of `href` (model, precision, dashboard hardware keys, and the `before` and `after` snapshot dates) so the entry opens the before and after curves on the inference dashboard. `/news`, `/zh/news`, `/news/feed.xml`, the landing page news ticker, and the sitemap pick it up. After the production promotion, `Warm After Deploy` posts it once to every Slack webhook in `NEWS_SLACK_WEBHOOK_URLS` (see [Deployment configuration](./docs/deployment-configuration.md#feature-variables)). Renaming an `id` posts the entry again.
+Append an entry to `NEWS_ENTRIES` in `packages/app/src/lib/news/news.ts` with a unique, permanent `id`, the `date`, a `logo`, an optional `href`, and both `en` and `zh` copy. For a major optimization, set `compare` instead of `href` (model, precision, dashboard hardware keys, and the `before` and `after` snapshot dates) so the entry opens the before and after curves on the inference dashboard. `/news`, `/zh/news`, `/news/feed.xml`, the landing page news ticker, and the sitemap pick it up. After the production promotion, `Warm After Deploy` posts it once to every Slack webhook in `NEWS_SLACK_WEBHOOK_URLS` (see [Deployment configuration](./docs/deployment-configuration.md#feature-variables)). Renaming an `id` posts the entry again.
 
 ### Write or update a whitepaper
 

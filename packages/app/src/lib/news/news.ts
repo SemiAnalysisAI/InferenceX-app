@@ -26,7 +26,7 @@ export interface NewsEntry {
   logo: string;
   /** Site path (`/infx/...`) or absolute URL the entry points to. */
   href?: string;
-  /** Major improvement. The entry links to its before and after curves instead of `href`. */
+  /** Major optimization. The entry links to its before and after curves instead of `href`. */
   compare?: NewsComparison;
   en: NewsCopy;
   zh: NewsCopy;

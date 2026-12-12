@@ -19,20 +19,20 @@ const STRINGS = {
   en: {
     title: 'News',
     intro:
-      'Important InferenceX updates, including new hardware, models, major improvements and results on the dashboard. Subscribe with the',
+      'Important InferenceX updates, including new hardware, models, major optimizations and results on the dashboard. Subscribe with the',
     feed: 'news RSS feed',
     open: 'Open',
     compare: 'Before vs after',
-    improvement: 'Improvement',
+    optimization: 'Optimization',
     empty: 'No news yet.',
   },
   zh: {
     title: '动态',
-    intro: 'InferenceX 的重要更新，包括仪表板上新增的硬件、模型、重大性能提升和结果。可通过',
+    intro: 'InferenceX 的重要更新，包括仪表板上新增的硬件、模型、重大性能优化和结果。可通过',
     feed: '动态 RSS 订阅源',
     open: '查看',
     compare: '前后对比',
-    improvement: '性能提升',
+    optimization: '性能优化',
     empty: '暂无动态。',
   },
 } as const;
@@ -100,7 +100,7 @@ function NewsRow({ entry, locale }: { entry: NewsEntry; locale: Locale }) {
             </time>
             {entry.compare && (
               <Badge variant="outline" className="border-brand/40 text-brand">
-                {t.improvement}
+                {t.optimization}
               </Badge>
             )}
           </span>
