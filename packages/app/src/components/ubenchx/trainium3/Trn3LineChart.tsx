@@ -27,6 +27,8 @@ export interface Trn3Point {
   seriesKey: string;
   /** A measurement that carries a caveat; drawn with a ring and explained in its tooltip. */
   flagged?: boolean;
+  /** The upper edge of the series' band at this point: the band is filled from `y` up to it. */
+  bandTo?: number;
   row: Trainium3Row;
 }
 
@@ -142,6 +144,7 @@ export function Trn3LineChart({
   instructions,
   height = 440,
   curve = 'monotone',
+  legendKey,
 }: {
   chartId: string;
   /** The Trainium3 test slug, for analytics. */
@@ -178,6 +181,8 @@ export function Trn3LineChart({
   height?: number;
   /** How a line joins its points: a smooth monotone curve, straight segments, or steps. */
   curve?: keyof typeof CURVES;
+  /** What the marks mean, under the legend's entries. */
+  legendKey?: ReactNode;
 }) {
   const locale = useLocale();
   const theme = useTrainium3Theme();
@@ -236,7 +241,9 @@ export function Trn3LineChart({
     const ticks = y.tickValues ? [...y.tickValues] : undefined;
     if (y.domain && y.scale === 'linear') return { domain: [y.domain[0], y.domain[1]], ticks };
     const values = [
-      ...visiblePoints.map((point) => point.y),
+      ...visiblePoints.flatMap((point) =>
+        point.bandTo === undefined ? [point.y] : [point.y, point.bandTo],
+      ),
       ...shownReferences.filter((r) => r.axis !== 'x').map((r) => r.value),
     ];
     const [min, max] = d3.extent(values);
@@ -386,8 +393,78 @@ export function Trn3LineChart({
     [series],
   );
 
-  // When a dash pattern carries meaning, every legend swatch is a line sample, not a dot.
-  const lineSwatches = series.some((entry) => entry.dash !== undefined);
+  // The bands: filled from a series' line up to its `bandTo` values, with a thin upper edge.
+  // They are kept as the first children of the plot, so they lie under every line and marker.
+  const bandLayer = useMemo<CustomLayerConfig>(() => {
+    const banded = visibleSeries
+      .map((entry) => ({
+        entry,
+        points: entry.points
+          .filter((point) => point.bandTo !== undefined)
+          .toSorted((a, b) => a.x - b.x),
+      }))
+      .filter((band) => band.points.length > 1);
+    type Band = (typeof banded)[number];
+    const draw = (
+      group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
+      yScale: Scale,
+    ) => {
+      const area = d3
+        .area<Trn3Point>()
+        .x((point) => xScale(point.x))
+        .y0((point) => yScale(point.y))
+        .y1((point) => yScale(point.bandTo!))
+        .curve(CURVES[curve]);
+      const edge = d3
+        .line<Trn3Point>()
+        .x((point) => xScale(point.x))
+        .y((point) => yScale(point.bandTo!))
+        .curve(CURVES[curve]);
+      const container = group
+        .selectAll<SVGGElement, null>('g.trn3-bands')
+        .data([null])
+        .join((enter) =>
+          enter
+            .insert('g', ':first-child')
+            .attr('class', 'trn3-bands')
+            .attr('pointer-events', 'none'),
+        );
+      const rows = container
+        .selectAll<SVGGElement, Band>('g.trn3-band')
+        .data(banded, (band) => band.entry.key)
+        .join((enter) => {
+          const row = enter.append('g').attr('class', 'trn3-band');
+          row.append('path').attr('class', 'trn3-band-fill').attr('stroke', 'none');
+          row.append('path').attr('class', 'trn3-band-edge').attr('fill', 'none');
+          return row;
+        })
+        .attr('data-band', (band) => band.entry.key);
+      rows
+        .select<SVGPathElement>('path.trn3-band-fill')
+        .attr('fill', (band) => band.entry.color)
+        .attr('fill-opacity', 0.26)
+        .attr('d', (band) => area(band.points));
+      rows
+        .select<SVGPathElement>('path.trn3-band-edge')
+        .attr('stroke', (band) => band.entry.color)
+        .attr('stroke-width', 1)
+        .attr('stroke-opacity', 0.8)
+        .attr('d', (band) => edge(band.points));
+    };
+    return {
+      type: 'custom',
+      key: `trn3-bands-${chartId}`,
+      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
+      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
+    };
+  }, [visibleSeries, curve, chartId]);
+
+  // When a dash pattern carries meaning, or a series is a line with a band, every legend swatch
+  // is a line sample, not a dot.
+  const lineSwatches = series.some(
+    (entry) => entry.dash !== undefined || entry.points.some((point) => point.bandTo !== undefined),
+  );
 
   const toggleSeries = (name: string) => {
     const next = new Set(hidden);
@@ -429,6 +506,7 @@ export function Trn3LineChart({
   };
   const layers: LayerConfig<Trn3Point>[] = [
     referenceLayer,
+    bandLayer,
     {
       type: 'line',
       key: `trn3-line-${chartId}`,
@@ -543,6 +621,7 @@ export function Trn3LineChart({
             onClick: toggleSeries,
           }))}
           onItemRemove={toggleSeries}
+          keyIndicators={legendKey}
           reset={{
             id: `${chartId}-reset-filter`,
             disabled: hidden.size === 0,

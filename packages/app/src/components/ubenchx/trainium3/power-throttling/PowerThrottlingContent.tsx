@@ -34,7 +34,6 @@ import {
   powerCsvTable,
   powerFigure,
   powerMetricIsPercent,
-  powerSeriesKey,
   powerXTicks,
   powerYTicks,
   type PowerMetric,
@@ -47,12 +46,10 @@ const CHIP: PowerScope = 'eight-neuroncores';
 const REFERENCE_CLOCK: PowerClock = '2400mhz';
 /** One x tick every this many seconds. */
 const TICK_STEP_S: Record<PowerScope, number> = { 'eight-neuroncores': 20, 'one-neuroncore': 10 };
-/** The allowed line of a precision: its achieved line's colour, dashed. */
-const ALLOWED_DASH = '6 4';
 
 /**
- * A precision keeps one colour for both of its lines, both profiles and both scopes; BF16, FP8
- * double-row and MXFP8 have the slots they have on the Matmul Performance graph.
+ * A precision keeps one colour for its line and its band, both profiles and both scopes; BF16,
+ * FP8 double-row and MXFP8 have the slots they have on the Matmul Performance graph.
  */
 const PRECISION_SLOT: Record<PowerPrecision, number> = {
   bf16: 0,
@@ -70,7 +67,7 @@ const number = (run: PowerRun, column: string) => trainium3Number(run.row, colum
 
 const STRINGS = {
   en: {
-    aria: 'Trainium3 power throttling chart: what each precision achieved and what the chip allowed over time, under the default profile or the clock-limited profile',
+    aria: 'Trainium3 power throttling chart: what each precision achieved over time, with a shaded region up to what the chip allowed, under the default profile or the clock-limited profile',
     profile: 'Profile',
     profileTooltip:
       'The power profile of the instance: the default one, with a 2.4 GHz Tensor Engine clock, or the clock-limited one, at 2.0 GHz.',
@@ -123,11 +120,12 @@ const STRINGS = {
       mxfp4: 'MXFP4',
     },
     scopeNames: { 'eight-neuroncores': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    lines: { achieved: 'Achieved', allowed: 'Allowed' },
     legend: (precision: string, k: string) => `${precision} (K=${k})`,
+    keyLine: 'Line: achieved',
+    keyBand: 'Shaded: up to what the chip allows',
     tooltipTitle: (time: string) => `${time} s`,
-    tooltipSubtitle: (precision: string, line: string, scope: string, profile: string) =>
-      `${precision} · ${line} · ${scope} · ${profile}`,
+    tooltipSubtitle: (precision: string, scope: string, profile: string) =>
+      `${precision} · ${scope} · ${profile}`,
     pairLabel: (name: string) => `${name}, achieved / allowed`,
     pair: (achieved: string, allowed: string) => `${achieved} / ${allowed}`,
     throughputValue: (value: string) => `${value} TFLOP/s`,
@@ -153,7 +151,7 @@ const STRINGS = {
   // English text for everything but a few unchanged strings until the one translation pass at
   // the end.
   zh: {
-    aria: 'Trainium3 power throttling chart: what each precision achieved and what the chip allowed over time, under the default profile or the clock-limited profile',
+    aria: 'Trainium3 power throttling chart: what each precision achieved over time, with a shaded region up to what the chip allowed, under the default profile or the clock-limited profile',
     profile: 'Profile',
     profileTooltip:
       'The power profile of the instance: the default one, with a 2.4 GHz Tensor Engine clock, or the clock-limited one, at 2.0 GHz.',
@@ -206,11 +204,12 @@ const STRINGS = {
       mxfp4: 'MXFP4',
     },
     scopeNames: { 'eight-neuroncores': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    lines: { achieved: 'Achieved', allowed: 'Allowed' },
     legend: (precision: string, k: string) => `${precision} (K=${k})`,
+    keyLine: 'Line: achieved',
+    keyBand: 'Shaded: up to what the chip allows',
     tooltipTitle: (time: string) => `${time} s`,
-    tooltipSubtitle: (precision: string, line: string, scope: string, profile: string) =>
-      `${precision} · ${line} · ${scope} · ${profile}`,
+    tooltipSubtitle: (precision: string, scope: string, profile: string) =>
+      `${precision} · ${scope} · ${profile}`,
     pairLabel: (name: string) => `${name}, achieved / allowed`,
     pair: (achieved: string, allowed: string) => `${achieved} / ${allowed}`,
     throughputValue: (value: string) => `${value} TFLOP/s`,
@@ -280,6 +279,30 @@ function TimelinesPending({
   );
 }
 
+/** What the marks mean, under the legend's entries: a line with a shaded region above it. */
+function MarkKey({ t }: { t: Strings }) {
+  return (
+    <div
+      className="mt-2 space-y-1 text-3xs leading-tight text-muted-foreground"
+      data-testid="trainium3-power-key"
+    >
+      <div className="flex items-center gap-2">
+        <svg width="24" height="10" viewBox="0 0 24 10" className="shrink-0" aria-hidden="true">
+          <line x1="1" y1="5" x2="23" y2="5" stroke="currentColor" strokeWidth="2.25" />
+        </svg>
+        <span>{t.keyLine}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <svg width="24" height="10" viewBox="0 0 24 10" className="shrink-0" aria-hidden="true">
+          <rect x="1" y="1" width="22" height="8" fill="currentColor" fillOpacity="0.26" />
+          <line x1="1" y1="1" x2="23" y2="1" stroke="currentColor" strokeWidth="1" />
+        </svg>
+        <span>{t.keyBand}</span>
+      </div>
+    </div>
+  );
+}
+
 function PowerChart({
   t,
   timeline,
@@ -309,14 +332,14 @@ function PowerChart({
       figure.series.map((entry) => ({
         key: entry.key,
         label: t.legend(t.precisions[entry.run.precision], String(number(entry.run, 'k'))),
-        section: t.lines[entry.line],
+        section: t.scopeNames[scope],
         color: trainium3SeriesColor(PRECISION_SLOT[entry.run.precision], theme),
-        dash: entry.line === 'allowed' ? ALLOWED_DASH : undefined,
         // Sampled every 0.5 s: markers would cover the line.
         marker: 'none',
+        // Every point carries the allowed value: the chart shades from the line up to it.
         points: entry.points,
       })),
-    [figure, theme, t],
+    [figure, scope, theme, t],
   );
 
   const xTicks = useMemo(() => powerXTicks(figure, TICK_STEP_S[scope]), [figure, scope]);
@@ -331,13 +354,11 @@ function PowerChart({
   const tooltip = (point: Trn3Point, drawn: Trn3Series): Trn3TooltipContent => {
     const { row } = point;
     const cell = (column: string) => trainium3Number(row, column)!;
-    const { run, line } = modelByKey.get(drawn.key)!;
-    const mean = (of: 'achieved' | 'allowed') => modelByKey.get(powerSeriesKey(run.key, of))!.mean;
+    const { run, mean } = modelByKey.get(drawn.key)!;
     return {
       title: t.tooltipTitle(cell('time_s').toFixed(1)),
       subtitle: t.tooltipSubtitle(
         t.precisions[run.precision],
-        t.lines[line],
         t.scopeNames[run.scope],
         t.profiles[run.clock],
       ),
@@ -366,7 +387,7 @@ function PowerChart({
             seconds(number(run, 'window_from_s')),
             seconds(number(run, 'window_to_s')),
           ),
-          value: pair(metric, mean('achieved'), mean('allowed')),
+          value: pair(metric, mean.achieved, mean.allowed),
         },
       ],
       // The sources are a long line, so they go where the card wraps its text.
@@ -410,6 +431,7 @@ function PowerChart({
       }}
       tooltip={tooltip}
       instructions={t.instructions}
+      legendKey={<MarkKey t={t} />}
       csv={() => ({
         ...powerCsvTable(timeline),
         notes: [t.csvNote, ...POWER_THROTTLING_RESULT.metadata.sources.map((source) => source.url)],

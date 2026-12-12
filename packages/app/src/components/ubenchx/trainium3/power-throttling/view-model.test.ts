@@ -20,7 +20,6 @@ import {
   powerFigure,
   powerMetricIsPercent,
   powerSampleDrawn,
-  powerSeriesKey,
   powerXTicks,
   powerYTicks,
   type PowerLine,
@@ -50,7 +49,7 @@ const FIGURES = POWER_VIEW_SCOPES.flatMap((scope) =>
   ),
 );
 
-/** One line's mean over the settled samples, to one decimal. */
+/** A run's achieved or allowed mean over the settled samples, to one decimal. */
 const mean = (
   scope: PowerScope,
   clock: PowerClock,
@@ -59,8 +58,8 @@ const mean = (
   line: PowerLine,
 ) =>
   figure(scope, clock, metric)
-    .series.find((series) => series.run.precision === precision && series.line === line)!
-    .mean.toFixed(1);
+    .series.find((series) => series.run.precision === precision)!
+    .mean[line].toFixed(1);
 
 /** The same for the whole chip. */
 const chipMean = (clock: PowerClock, metric: PowerMetric, precision: string, line: PowerLine) =>
@@ -77,7 +76,7 @@ describe('Trainium3 power throttling view model', () => {
     expect(POWER_VIEW_PROFILES).toBe(POWER_CLOCKS);
   });
 
-  it('offers three y axes, and each line of each is a column of the API rows', () => {
+  it('offers three y axes, and each plots two columns of the API rows', () => {
     expect(POWER_METRICS).toEqual([THROUGHPUT, UTILIZATION, NORMALIZED]);
     expect(POWER_LINES).toEqual(['achieved', 'allowed']);
     expect(POWER_METRIC_COLUMNS).toEqual({
@@ -97,38 +96,32 @@ describe('Trainium3 power throttling view model', () => {
       }
   });
 
-  it('draws the four precisions of one scope and profile: achieved first, then allowed', () => {
+  it('draws the four precisions of one scope and profile, keyed as the API keys their runs', () => {
     expect(FIGURES).toHaveLength(12);
     for (const drawn of FIGURES) {
       expect(drawn.series.map((series) => series.key)).toEqual(
-        POWER_LINES.flatMap((line) =>
-          POWER_PRECISIONS.map((precision) =>
-            powerSeriesKey(`${precision}_${drawn.scope}_${drawn.clock}`, line),
-          ),
-        ),
+        POWER_PRECISIONS.map((precision) => `${precision}_${drawn.scope}_${drawn.clock}`),
       );
-      expect(new Set(drawn.series.map((series) => series.key)).size).toBe(8);
       for (const series of drawn.series) {
+        expect(series.run.key).toBe(series.key);
         expect(series.run.scope).toBe(drawn.scope);
         expect(series.run.clock).toBe(drawn.clock);
-        expect(series.column).toBe(POWER_METRIC_COLUMNS[drawn.metric][series.line]);
+        expect(series.columns).toBe(POWER_METRIC_COLUMNS[drawn.metric]);
       }
     }
-    expect(powerSeriesKey('mxfp8_eight-neuroncores_2400mhz', 'allowed')).toBe(
-      'mxfp8_eight-neuroncores_2400mhz_allowed',
-    );
   });
 
-  it('plots columns of the API rows, one point per drawn sample, at its time', () => {
+  it('plots columns of the API rows: a line of what was achieved, a band up to what was allowed', () => {
     for (const drawn of FIGURES)
       for (const series of drawn.series) {
-        const rows = apiRows(series.run.key).filter(powerSampleDrawn);
+        const rows = apiRows(series.key).filter(powerSampleDrawn);
         expect(series.points).toHaveLength(rows.length);
         for (const [index, point] of series.points.entries()) {
           expect(point.row).toBe(rows[index]);
           expect(point.seriesKey).toBe(series.key);
           expect(point.x).toBe(value(rows[index], 'time_s'));
-          expect(point.y).toBe(value(rows[index], series.column));
+          expect(point.y).toBe(value(rows[index], series.columns.achieved));
+          expect(point.bandTo).toBe(value(rows[index], series.columns.allowed));
         }
       }
   });
@@ -137,7 +130,7 @@ describe('Trainium3 power throttling view model', () => {
     for (const drawn of FIGURES)
       for (const series of drawn.series) {
         const windowTo = value(series.run.row, 'window_to_s');
-        const all = apiRows(series.run.key);
+        const all = apiRows(series.key);
         // 1 chip: 335 sweeps before the probe at 168 s. 1 NeuronCore: every sample up to 48 s
         // but the first, which is partly idle time.
         const kept = all.filter((row) =>
@@ -158,44 +151,38 @@ describe('Trainium3 power throttling view model', () => {
     const core = figure(CORE, DEFAULT, THROUGHPUT);
     expect(core.span).toBe(48);
     // One run of 1 NeuronCore is a sample short.
-    expect(core.series.map((series) => series.points.length)).toEqual([
-      95, 95, 95, 94, 95, 95, 95, 94,
-    ]);
+    expect(core.series.map((series) => series.points.length)).toEqual([95, 95, 95, 94]);
     expect(core.series[2].points[0].x).toBe(0.886);
   });
 
-  it('keeps an achieved line at or under its allowed line once the throttle has settled', () => {
-    for (const drawn of FIGURES) {
-      const allowed = new Map(
-        drawn.series
-          .filter((series) => series.line === 'allowed')
-          .map((series) => [series.run.key, series]),
-      );
-      for (const series of drawn.series.filter((entry) => entry.line === 'achieved')) {
-        const limit = allowed.get(series.run.key)!;
-        expect(series.mean).toBeLessThan(limit.mean);
-        for (const [index, point] of series.points.entries())
-          if (point.row.in_average === true)
-            expect(point.y).toBeLessThanOrEqual(limit.points[index].y * 1.001);
-      }
-    }
-  });
-
-  it('takes a line’s mean over the settled samples: the overview values of the run', () => {
+  it('keeps a line at or under the top of its band once the throttle has settled', () => {
     for (const drawn of FIGURES)
       for (const series of drawn.series) {
-        const rows = apiRows(series.run.key)
+        expect(series.mean.achieved).toBeLessThan(series.mean.allowed);
+        for (const point of series.points)
+          if (point.row.in_average === true)
+            expect(point.y).toBeLessThanOrEqual(point.bandTo * 1.001);
+      }
+  });
+
+  it('takes a run’s means over the settled samples: the overview values of the run', () => {
+    for (const drawn of FIGURES)
+      for (const series of drawn.series) {
+        const rows = apiRows(series.key)
           .filter(powerSampleDrawn)
           .filter((row) => row.in_average === true);
         expect(series.samples).toBe(value(series.run.row, 'samples'));
         expect(rows).toHaveLength(series.samples);
-        expect(series.mean).toBeCloseTo(
-          rows.reduce((sum, row) => sum + value(row, series.column), 0) / rows.length,
-          9,
-        );
-        // A percentage's mean is the run's overview value of the same column.
-        if (powerMetricIsPercent(drawn.metric))
-          expect(series.mean).toBeCloseTo(value(series.run.row, series.column), 9);
+        for (const line of POWER_LINES) {
+          const column = series.columns[line];
+          expect(series.mean[line]).toBeCloseTo(
+            rows.reduce((sum, row) => sum + value(row, column), 0) / rows.length,
+            9,
+          );
+          // A percentage's mean is the run's overview value of the same column.
+          if (powerMetricIsPercent(drawn.metric))
+            expect(series.mean[line]).toBeCloseTo(value(series.run.row, column), 9);
+        }
       }
   });
 
@@ -245,10 +232,9 @@ describe('Trainium3 power throttling view model', () => {
     for (const scope of POWER_VIEW_SCOPES)
       for (const clock of POWER_VIEW_PROFILES)
         for (const series of figure(scope, clock, THROUGHPUT).series) {
-          if (series.line !== 'achieved') continue;
           const expected =
             (value(series.run.row, 'utilization_pct') / 100) * value(series.run.row, 'peak_tflops');
-          expect(Math.abs(series.mean / expected - 1)).toBeLessThan(0.002);
+          expect(Math.abs(series.mean.achieved / expected - 1)).toBeLessThan(0.002);
         }
   });
 
@@ -281,10 +267,10 @@ describe('Trainium3 power throttling view model', () => {
       const settled = drawn.series.flatMap((series) =>
         series.points.filter((point) => value(point.row, 'time_s') >= POWER_LEVEL_SETTLED_FROM_S),
       );
-      // Every settled sample of every line is inside the axis.
+      // Every settled sample is inside the axis: its line and the top of its band.
       for (const point of settled) {
         expect(point.y).toBeGreaterThan(drawn.yDomain[0]);
-        expect(point.y).toBeLessThan(drawn.yDomain[1]);
+        expect(point.bandTo).toBeLessThan(drawn.yDomain[1]);
       }
     }
   });

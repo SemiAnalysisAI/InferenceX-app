@@ -1,8 +1,8 @@
 /**
  * What the power-throttling graph draws. For one scope, one profile and one y axis: the four
- * precisions, each as the line it achieved and the line the chip allowed. Pure, and every plotted
- * value is a column of the result the read-only API returns, so the page, its tests and the API
- * cannot disagree.
+ * precisions, each as the line it achieved with a band above it up to what the chip allowed.
+ * Pure, and every plotted value is a column of the result the read-only API returns, so the page,
+ * its tests and the API cannot disagree.
  */
 import {
   trainium3ChartTable,
@@ -43,11 +43,14 @@ export const POWER_METRICS = [
 ] as const;
 export type PowerMetric = (typeof POWER_METRICS)[number];
 
-/** The two lines of a precision: what it reached, and what the chip's throttle let it reach. */
+/**
+ * The two quantities of a precision: what it reached, which is its line, and what the chip's
+ * throttle let it reach, which is the upper edge of the band above the line.
+ */
 export const POWER_LINES = ['achieved', 'allowed'] as const;
 export type PowerLine = (typeof POWER_LINES)[number];
 
-/** The column of the API's `timeline` rows that each line of each y axis plots. */
+/** The columns of the API's `timeline` rows that each y axis plots. */
 export const POWER_METRIC_COLUMNS = {
   throughput: { achieved: 'tflops', allowed: 'allowed_tflops' },
   'flop-utilization': { achieved: 'utilization_ref_pct', allowed: 'allowed_ref_pct' },
@@ -64,21 +67,23 @@ const THROUGHPUT_HEADROOM = 0.05;
 
 export interface PowerPoint {
   x: number;
+  /** What the run achieved. */
   y: number;
+  /** What the chip allowed: the upper edge of the run's band. */
+  bandTo: number;
   seriesKey: string;
   row: Trainium3Row;
 }
 
 export interface PowerSeries {
-  /** `<run>_<line>`, where the run is the series key of the API's `timeline` chart. */
+  /** The series key of the API's `timeline` chart: `<precision>_<scope>_<clock>`. */
   key: string;
   run: PowerRun;
-  line: PowerLine;
-  /** The plotted column of the run's rows. */
-  column: string;
-  /** The mean of the plotted column over the rows flagged `in_average`. */
-  mean: number;
-  /** How many rows that mean covers. */
+  /** The plotted columns of the run's rows: the line and the band's upper edge. */
+  columns: Record<PowerLine, string>;
+  /** The means of the two plotted columns over the rows flagged `in_average`. */
+  mean: Record<PowerLine, number>;
+  /** How many rows those means cover. */
   samples: number;
   points: PowerPoint[];
 }
@@ -89,7 +94,7 @@ export interface PowerFigure {
   metric: PowerMetric;
   /** How long the runs are drawn, in seconds: every run of the scope is drawn up to its probe. */
   span: number;
-  /** The four achieved lines, then the four allowed lines. */
+  /** The four precisions. */
   series: PowerSeries[];
   xDomain: [number, number];
   /** The same under both profiles, so that switching the profile does not move the axis. */
@@ -101,9 +106,6 @@ const number = (row: Trainium3Row, column: string): number => {
   if (value === null) throw new Error(`Trainium3 power throttling: a row has no ${column}`);
   return value;
 };
-
-/** The key of one line of one run. */
-export const powerSeriesKey = (run: string, line: PowerLine) => `${run}_${line}`;
 
 /**
  * Whether a sample is on the graph. A run is drawn up to its profiler probe, as the published
@@ -148,7 +150,7 @@ function powerYDomain(
   return [10 * Math.floor(lowest / 10) - 5, PERCENT_TOP];
 }
 
-/** The figure for one scope, profile and y axis: the four precisions, achieved and allowed. */
+/** The figure for one scope, profile and y axis: the four precisions, each a line with its band. */
 export function powerFigure(
   timeline: Trainium3Chart,
   scope: PowerScope,
@@ -160,29 +162,28 @@ export function powerFigure(
   if (spans.size !== 1)
     throw new Error(`Trainium3 power throttling: the ${scope} runs do not end at one time`);
   const [span] = spans;
+  const columns = POWER_METRIC_COLUMNS[metric];
 
-  const series = POWER_LINES.flatMap((line) =>
-    runs.map((run) => {
-      const key = powerSeriesKey(run.key, line);
-      const column = POWER_METRIC_COLUMNS[metric][line];
-      const rows = timelineRows(timeline, run);
-      const averaged = rows.filter((row) => row.in_average === true);
-      return {
-        key,
-        run,
-        line,
-        column,
-        mean: averaged.reduce((sum, row) => sum + number(row, column), 0) / averaged.length,
-        samples: averaged.length,
-        points: rows.map((row) => ({
-          x: number(row, 'time_s'),
-          y: number(row, column),
-          seriesKey: key,
-          row,
-        })),
-      };
-    }),
-  );
+  const series = runs.map((run) => {
+    const rows = timelineRows(timeline, run);
+    const averaged = rows.filter((row) => row.in_average === true);
+    const mean = (column: string) =>
+      averaged.reduce((sum, row) => sum + number(row, column), 0) / averaged.length;
+    return {
+      key: run.key,
+      run,
+      columns,
+      mean: { achieved: mean(columns.achieved), allowed: mean(columns.allowed) },
+      samples: averaged.length,
+      points: rows.map((row) => ({
+        x: number(row, 'time_s'),
+        y: number(row, columns.achieved),
+        bandTo: number(row, columns.allowed),
+        seriesKey: run.key,
+        row,
+      })),
+    };
+  });
 
   const pad = span * 0.012;
   return {
