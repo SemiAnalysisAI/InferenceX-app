@@ -11,9 +11,11 @@ import {
   CLIENT_PATHNAME_CHANGE_EVENT,
   isPageviewPathnameChange,
   navigateInApp,
+  navigateWithUrlState,
   replaceClientPathname,
   replaceRouterPathname,
 } from '@/lib/routing/client-navigation';
+import { readUrlParams } from '@/lib/routing/url-state';
 
 import type { MouseEvent } from 'react';
 
@@ -81,6 +83,30 @@ describe('navigateInApp', () => {
 
     expect(preventDefault).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe('navigateWithUrlState', () => {
+  beforeEach(() => {
+    stubGlobal('window', {
+      location: { pathname: '/news', search: '', origin: 'https://example.com' },
+    });
+  });
+
+  afterEach(() => {
+    unstubAllGlobals();
+  });
+
+  it("hands the destination's comparison dates to URL state before pushing", async () => {
+    const href = '/infx/inference?i_gpus=gb300_dynamo-vllm&i_dates=2026-10-16%2C2026-10-20';
+    const pushed = Promise.withResolvers<string | undefined>();
+    const router = { push: () => pushed.resolve(readUrlParams().i_dates) };
+    const { event, preventDefault } = makeEvent();
+
+    navigateWithUrlState(event, router, href);
+
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(await pushed.promise).toBe('2026-10-16,2026-10-20');
   });
 });
 

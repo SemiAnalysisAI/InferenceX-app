@@ -1,10 +1,10 @@
 import { ArrowRight, ChartSpline } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { NewsEntryLink } from '@/components/news/news-entry-link';
 import { NewsLogo } from '@/components/news/news-logo';
 import { Badge } from '@/components/ui/badge';
 import { Heading } from '@/components/ui/heading';
-import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import {
   READING_LINK_CLASS,
   READING_PAGE_CLASS,
@@ -55,9 +55,9 @@ function RowLink({
     'transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none',
   );
   return href.startsWith('/') ? (
-    <IntentPrefetchLink href={localePath(href, locale)} className={className}>
+    <NewsEntryLink href={localePath(href, locale)} className={className}>
       {children}
-    </IntentPrefetchLink>
+    </NewsEntryLink>
   ) : (
     <a href={href} className={className} target="_blank" rel="noopener noreferrer">
       {children}

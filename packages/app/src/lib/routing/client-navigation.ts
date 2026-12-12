@@ -121,12 +121,8 @@ export function pushRouterPathname(
   rewriteRouterPathname('pushState', target, dropParams, pageview);
 }
 
-export function navigateInApp(
-  event: MouseEvent<HTMLAnchorElement>,
-  router: RouterLike,
-  href: string,
-) {
-  if (
+function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return !(
     event.defaultPrevented ||
     event.button !== 0 ||
     event.metaKey ||
@@ -134,10 +130,30 @@ export function navigateInApp(
     event.shiftKey ||
     event.altKey ||
     event.currentTarget.target
-  ) {
-    return;
-  }
+  );
+}
 
+export function navigateInApp(
+  event: MouseEvent<HTMLAnchorElement>,
+  router: RouterLike,
+  href: string,
+) {
+  if (!isPlainClick(event)) return;
   event.preventDefault();
   router.push(href);
+}
+
+/** Hands `href`'s query to URL state first, since the destination renders before the address bar changes. */
+export function navigateWithUrlState(
+  event: MouseEvent<HTMLAnchorElement>,
+  router: RouterLike,
+  href: string,
+) {
+  if (!isPlainClick(event)) return;
+  event.preventDefault();
+  // Loaded on click so URL state stays out of the source page's first load.
+  void import('@/lib/routing/url-state').then(({ prepareNavigationUrlParams }) => {
+    prepareNavigationUrlParams(href);
+    router.push(href);
+  });
 }

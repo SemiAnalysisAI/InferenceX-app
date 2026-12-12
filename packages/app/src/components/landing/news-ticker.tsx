@@ -33,6 +33,7 @@ function TickerItem({
       <LandingTrackedLink
         href={external ? href : localePath(href, locale)}
         analyticsEvent="landing_news_item_clicked"
+        urlState={!external}
         tabIndex={duplicate ? -1 : undefined}
         {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
         className="group inline-flex items-center gap-2.5 text-sm whitespace-nowrap"
