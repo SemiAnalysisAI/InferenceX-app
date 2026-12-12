@@ -4,7 +4,7 @@ import { LOGO } from './logos';
 
 export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
-    id: 'inferencemax-v1-launch',
+    id: '2025-10-09-inferencemax-v1-launch',
     date: '2025-10-09',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -21,7 +21,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'sglang-0-5-6-b200-dsr1',
+    id: '2025-12-31-sglang-0-5-6-b200-dsr1',
     date: '2025-12-31',
     tag: 'optimization',
     logo: LOGO.sglang,

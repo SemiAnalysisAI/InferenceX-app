@@ -4,7 +4,7 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
-    id: 'simplified-chinese-site',
+    id: '2026-07-04-simplified-chinese-site',
     date: '2026-07-04',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -21,7 +21,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'vera-rubin-vs-gb200-article',
+    id: '2026-07-23-vera-rubin-vs-gb200-article',
     date: '2026-07-23',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -38,7 +38,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'kimi-k3-day-0',
+    id: '2026-07-29-kimi-k3-day-0',
     date: '2026-07-29',
     tag: 'new-model',
     logo: LOGO.kimi,
@@ -55,7 +55,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'glm-52-agentic',
+    id: '2026-08-07-glm-52-agentic',
     date: '2026-08-07',
     tag: 'new-model',
     logo: LOGO.zai,
@@ -72,7 +72,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'tilert-ultra-high-interactivity',
+    id: '2026-08-10-tilert-ultra-high-interactivity',
     date: '2026-08-10',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -89,7 +89,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'agentx-launch',
+    id: '2026-08-24-agentx-launch',
     date: '2026-08-24',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -106,7 +106,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'agentx-deep-dives',
+    id: '2026-08-25-agentx-deep-dives',
     date: '2026-08-25',
     tag: 'article',
     logo: LOGO.semianalysis,
@@ -123,7 +123,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'model-architecture-pages',
+    id: '2026-08-25-model-architecture-pages',
     date: '2026-08-25',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -140,7 +140,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'gpu-rankings',
+    id: '2026-08-26-gpu-rankings',
     date: '2026-08-26',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -157,7 +157,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'qwen38-flash-next',
+    id: '2026-08-27-qwen38-flash-next',
     date: '2026-08-27',
     tag: 'new-model',
     logo: LOGO.qwen,
@@ -174,7 +174,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'vera-rubin-nvl72-results',
+    id: '2026-07-01-vera-rubin-nvl72-results',
     date: '2026-07-01',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
@@ -191,7 +191,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'rtx-pro-6000-results',
+    id: '2026-07-30-rtx-pro-6000-results',
     date: '2026-07-30',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
@@ -208,7 +208,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'jalapeno-results',
+    id: '2026-08-17-jalapeno-results',
     date: '2026-08-17',
     tag: 'new-accelerator',
     logo: LOGO.openai,
@@ -225,7 +225,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'tpuv7-results',
+    id: '2026-08-26-tpuv7-results',
     date: '2026-08-26',
     tag: 'new-accelerator',
     logo: LOGO.google,
@@ -242,7 +242,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'deepseek-v41-flash',
+    id: '2026-09-11-deepseek-v41-flash',
     date: '2026-09-11',
     tag: 'new-model',
     logo: LOGO.deepseek,
@@ -259,7 +259,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'vera-rubin-agentic-results',
+    id: '2026-09-14-vera-rubin-agentic-results',
     date: '2026-09-14',
     tag: 'results',
     logo: LOGO.nvidia,
@@ -276,7 +276,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'first-token-limits',
+    id: '2026-09-18-first-token-limits',
     date: '2026-09-18',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -293,7 +293,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'engrams-article',
+    id: '2026-09-18-engrams-article',
     date: '2026-09-18',
     tag: 'article',
     logo: LOGO.semianalysis,
@@ -310,7 +310,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'glm-53-sparse-attention',
+    id: '2026-09-28-glm-53-sparse-attention',
     date: '2026-09-28',
     tag: 'article',
     logo: LOGO.zai,
@@ -327,7 +327,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'operatorx-launch',
+    id: '2026-09-26-operatorx-launch',
     date: '2026-09-26',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -344,7 +344,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mtp-qwen35-gb200-dynamo-sglang',
+    id: '2026-07-26-mtp-qwen35-gb200-dynamo-sglang',
     date: '2026-07-26',
     tag: 'optimization',
     logo: LOGO.sglang,
@@ -368,7 +368,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'eagle3-minimax-m3-gb300',
+    id: '2026-08-04-eagle3-minimax-m3-gb300',
     date: '2026-08-04',
     tag: 'optimization',
     logo: LOGO.vllm,
@@ -392,7 +392,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mtp-dsv4-pro-b200-dynamo-vllm',
+    id: '2026-08-07-mtp-dsv4-pro-b200-dynamo-vllm',
     date: '2026-08-07',
     tag: 'optimization',
     logo: LOGO.vllm,
@@ -416,7 +416,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'kimi-k3-b200-15x',
+    id: '2026-08-19-kimi-k3-b200',
     date: '2026-08-19',
     tag: 'optimization',
     logo: LOGO.vllm,
@@ -439,7 +439,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'sglang-0-5-18-qwen35-mi355x-agentic',
+    id: '2026-08-31-sglang-0-5-18-qwen35-mi355x-agentic',
     date: '2026-08-31',
     tag: 'optimization',
     logo: LOGO.sglang,
@@ -462,7 +462,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'dspark-dsv4-pro-mi355x',
+    id: '2026-09-17-dspark-dsv4-pro-mi355x',
     date: '2026-09-17',
     tag: 'optimization',
     logo: LOGO.amd,
