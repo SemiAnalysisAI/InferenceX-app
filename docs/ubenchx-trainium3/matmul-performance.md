@@ -56,20 +56,18 @@ Point counts: 87 alternating and 36 back-to-back points over N; 15 back-to-back 
 
 ## Presentation
 
-One chart with three selectors.
+One chart with two selectors. The page draws the sweep over N; the sweep over the stationary width M (BF16 only) is not drawn and stays in the API.
 
 - **Y-axis**: throughput (TFLOP/s, default), share of the mode's peak (%), speed-up over BF16, initiation interval (cycles, log axis), latency (cycles, log axis).
 - **Workload**: alternating (default; it carries all seven modes) or back-to-back (BF16, FP8 double-row and MXFP8 on the full array).
-- **X-axis**: N sweep (default) or M sweep. The M sweep is BF16 only, one line per N (128, 512, 4,096 back-to-back; 512 alternating), and has no speed-up metric.
 
-Colour follows the number format and array shape, in a fixed palette slot in every state: BF16, FP8 double-row, MXFP8 full array, MXFP8 Kp = 64 and MXFP8 Kp = 32. The untiled Kp = 64 and Kp = 32 kernels share the hue of their row-tiled twins and are dashed, as in the upstream row-tiling figure. In the M sweep every line keeps the BF16 colour and N is the dash pattern.
+Colour follows the number format and array shape, in a fixed palette slot in every state: BF16, FP8 double-row, MXFP8 full array, MXFP8 Kp = 64 and MXFP8 Kp = 32. The untiled Kp = 64 and Kp = 32 kernels share the hue of their row-tiled twins and are dashed, as in the upstream row-tiling figure.
 
 Dotted lines are models, not measurements:
 
 - Throughput: the three peaks, 128 x 128 PEs x 2 FLOP x 2.4 GHz x 1, 2 or 4 values per PE. A peak is drawn only while a mode that uses it is visible. For untiled Kp = 64 and Kp = 32 the ceiling is the busy share of the 4-value peak, which upstream does not draw.
 - Speed-up: 1x, 2x and 4x, the ratios of those peaks.
 - Initiation interval: N (the article's model) and N + 6 (upstream's fit). Latency: N + 254 (the article's systolic-array model) and N + 393 (upstream's fit). The fits are constants upstream chose for BF16, not regression outputs.
-- M sweep: the peak for M columns (0.6144 x M TFLOP/s, or 100% for the share metric), or the N + 6 and N + 393 values of each plotted N.
 
 A ringed point is one whose kept executions were re-throttled inside the burst: the plotted value is the full-rate window only, and the tooltip gives how many of the 1,024 matmuls ran at full rate and the sustained interval and throughput. BF16 alternating at N = 8 plots 13.74 TFLOP/s at full rate and sustains 7.86 TFLOP/s (80 cycles per matmul).
 
@@ -79,7 +77,8 @@ Lines are straight segments between measured widths. Under the graph the page sh
 
 ## View/API coverage
 
-- Y-axis, Workload, X-axis and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=trainium3&test=matmul-performance` returns the four charts (`n-sweep-alternating`, `n-sweep-back-to-back`, `m-sweep-alternating`, `m-sweep-back-to-back`) with every measured and derived column, the `omitted-points` table and `extras` (`tensor_clock_ghz`, `burst_matmuls`, `modes`, `models`).
+- Y-axis, Workload and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=trainium3&test=matmul-performance` returns the four charts (`n-sweep-alternating`, `n-sweep-back-to-back`, `m-sweep-alternating`, `m-sweep-back-to-back`) with every measured and derived column, the `omitted-points` table and `extras` (`tensor_clock_ghz`, `burst_matmuls`, `modes`, `models`).
+- The two M-sweep charts (BF16 over the stationary width M: N = 128, 512 and 4,096 back-to-back, N = 512 alternating; 20 points) are API-only. The page has no X-axis selector and does not draw them.
 - Every tooltip field is a column of the same row; `result.ts` computes the headline values from the rows (`MATMUL_HIGHLIGHTS`, pinned by the unit tests), and the generator words the MXFP8 slowdown limitation from the reduced points (a unit test compares it with `MATMUL_HIGHLIGHTS`).
 - The CSV export writes the rows of the chart on screen with the source file URLs.
 - No inference or unofficial-run overlay is involved: this is static microbenchmark evidence.
