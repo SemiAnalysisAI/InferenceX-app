@@ -5,7 +5,7 @@ import { NewsLogo } from '@/components/news/news-logo';
 import { Badge } from '@/components/ui/badge';
 import { Heading } from '@/components/ui/heading';
 import { formatBlogDate } from '@/lib/blog/blog';
-import { type Locale, localePath } from '@/lib/i18n/i18n';
+import { isZhPathname, type Locale, localePath } from '@/lib/i18n/i18n';
 import { NEWS_TAGS, type NewsEntry, newsEntryHref } from '@/lib/news/news';
 import { cn } from '@/lib/shared/utils';
 
@@ -31,7 +31,7 @@ function EntryTitle({
   if (!href) return title;
   return href.startsWith('/') ? (
     <NewsEntryLink
-      href={localePath(href, locale)}
+      href={isZhPathname(href) ? href : localePath(href, locale)}
       analyticsEvent={analyticsEvent}
       fullPageLoad={entry.compare !== undefined}
       className={STRETCHED_LINK_CLASS}

@@ -931,7 +931,7 @@ export const apiRouteCatalog = [
       en: 'Secret-protected operator action that posts new news entries to the Slack webhooks configured on the deployment; it is not a public application contract.',
       zh: '供运维人员使用的密钥保护操作，将新的动态条目推送到部署中配置的 Slack webhook；它不是公开应用契约。',
     },
-    sourceSha256: 'a0bc920983ed7a8f64430edba9def60260ddb88df76110f0e98160112c6ba508',
+    sourceSha256: '0067277ad1775f672980cdeef76ae1981d26eb94bf5761830bc9e0b0d6e035e7',
   },
   {
     source: 'src/app/api/v1/openrouter-pricing/route.ts',
