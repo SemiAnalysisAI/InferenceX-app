@@ -1616,7 +1616,7 @@ The page draws one graph with three controls. Memory access shows the `load_*` o
 
 Tensor Engine matmul speed per mode on one Trainium3 NeuronCore (LNC=1), from ten public CSVs pinned by commit and SHA-256.
 
-- Charts: `n-sweep-alternating` (7 modes, 87 points), `n-sweep-back-to-back` (3 modes, 36 points), `m-sweep-back-to-back` (BF16 at N = 128, 512, 4,096; 15 points), `m-sweep-alternating` (BF16 at N = 512; 5 points).
+- Charts: `n-sweep-alternating` (7 modes, 87 points), `n-sweep-back-to-back` (3 modes, 36 points), `m-sweep-back-to-back` (BF16 at N = 128, 512, 4,096; 15 points), `m-sweep-alternating` (BF16 at N = 512; 5 points). The page draws the two N sweeps, chosen by its Workload selector; the two M sweeps are returned by the API only. The page's Y-axis and Workload selectors and its legend toggles are presentation-only.
 - Modes (`series.key`): `bf16`, `fp8_double_row`, `mxfp8_full_array`, `mxfp8_kp64_tiled`, `mxfp8_kp64_untiled`, `mxfp8_kp32_tiled`, `mxfp8_kp32_untiled`. MXFP4 has no sweep here; it is only in the power-throttling test.
 - Measured metrics: `throughput_tflops` (TFLOP/s), `ii_cycles` and `latency_cycles` (cycles of the 2.4 GHz Tensor Engine clock), `ii_ns`, `latency_ns`. Derived: `peak_share_pct` (throughput over the row's `peak_tflops`), `speedup_over_bf16` (N sweeps; null where BF16 has no point at that N), `sustained_tflops`.
 - Every value is the median over the kept executions of one 1,024-matmul burst and covers the full-rate window only. `executions_profiled`, `executions_kept`, `executions_dropped` and `executions_superseded` say how many executions stand behind a point; `throughput_min_tflops` and `throughput_max_tflops` give their range.

@@ -18,7 +18,6 @@ import {
 import { Trn3Select } from '../Trn3Select';
 import { MatmulChart, type MatmulReference } from './MatmulChart';
 import {
-  MATMUL_AXES,
   MATMUL_BURST_MATMULS,
   MATMUL_MODELS,
   MATMUL_MODES,
@@ -27,7 +26,6 @@ import {
   matmulChartId,
   matmulModelCurve,
   matmulPeakRatios,
-  type MatmulAxis,
   type MatmulModeKey,
   type MatmulWorkload,
 } from './result';
@@ -59,15 +57,7 @@ const MODE_STYLE: Record<MatmulModeKey, { slot: number; dash?: string }> = {
   mxfp8_kp32_untiled: { slot: 4, dash: UNTILED_DASH },
 };
 
-/** The M sweep is BF16 only, so every line keeps the BF16 colour and N is the dash pattern. */
-const M_SWEEP_DASH: Record<string, string | undefined> = {
-  bf16_n128: UNTILED_DASH,
-  bf16_n512: undefined,
-  bf16_n4096: '10 3 2 3',
-};
-
 const N_TICKS = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
-const M_TICKS = [16, 32, 64, 96, 128];
 
 const count = (value: number) => value.toLocaleString('en-US');
 /** Three significant figures, with thousands separators. */
@@ -107,42 +97,21 @@ const STRINGS = {
       alternating: 'Alternating stationary',
       'back-to-back': 'Back-to-back, one stationary',
     },
-    axis: 'X-axis',
-    axisTooltip:
-      'N is the number of moving columns streamed per matmul; every mode was swept over N at M = 128. M is the stationary width; only BF16 was swept over it.',
-    axes: {
-      n: 'N sweep (moving columns)',
-      m: 'M sweep (stationary, BF16 only)',
-    },
     titles: {
-      n: {
-        throughput_tflops: 'Tensor Engine matmul throughput by mode',
-        peak_share_pct: 'Matmul throughput as a share of each mode’s peak',
-        speedup_over_bf16: 'Matmul speed-up over BF16 by mode',
-        ii_cycles: 'Matmul initiation interval by mode',
-        latency_cycles: 'Matmul latency by mode',
-      },
-      m: {
-        throughput_tflops: 'BF16 matmul throughput across the stationary width M',
-        peak_share_pct: 'BF16 matmul throughput as a share of the peak for M',
-        speedup_over_bf16: 'BF16 matmul throughput across the stationary width M',
-        ii_cycles: 'BF16 matmul initiation interval across the stationary width M',
-        latency_cycles: 'BF16 matmul latency across the stationary width M',
-      },
+      throughput_tflops: 'Tensor Engine matmul throughput by mode',
+      peak_share_pct: 'Matmul throughput as a share of each mode’s peak',
+      speedup_over_bf16: 'Matmul speed-up over BF16 by mode',
+      ii_cycles: 'Matmul initiation interval by mode',
+      latency_cycles: 'Matmul latency by mode',
     },
     workloadTitles: {
       alternating: 'alternating LoadStationary + MultiplyMoving',
       'back-to-back': 'back-to-back MultiplyMoving',
     },
     title: (metric: string, workload: string) => `${metric}: ${workload}`,
-    subtitles: {
-      n: 'trn3.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · one NeuronCore, LNC=1, M = 128 · 2026-11-10 to 2026-11-11',
-      m: 'trn3.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · one NeuronCore, LNC=1, K = 128 · 2026-11-10',
-    },
-    xLabels: {
-      n: 'N: moving columns per matmul',
-      m: 'M: stationary columns per matmul',
-    },
+    subtitle:
+      'trn3.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · one NeuronCore, LNC=1, M = 128 · 2026-11-10 to 2026-11-11',
+    xLabel: 'N: moving columns per matmul',
     yLabels: {
       throughput_tflops: 'Throughput (TFLOP/s)',
       peak_share_pct: 'Share of the mode’s peak throughput (%)',
@@ -159,12 +128,10 @@ const STRINGS = {
       mxfp8_kp32_tiled: 'MXFP8, 4 row tiles of Kp=32',
       mxfp8_kp32_untiled: 'MXFP8, Kp=32 untiled',
     },
-    mSeries: (n: string) => `BF16, N=${n}`,
     workloadsShort: { alternating: 'alternating', 'back-to-back': 'back-to-back' },
     peakLine: (values: number, peak: string) =>
       `Peak at ${values} ${values === 1 ? 'value' : 'values'} per PE: ${peak} TFLOP/s`,
     ownPeak: 'Each mode’s own peak: 100%',
-    mOwnPeak: 'Peak for M columns: 100%',
     ratioLine: (ratio: number) =>
       ratio === 1 ? '1× (BF16)' : `${ratio}× ceiling: ${ratio} values per PE`,
     modelLines: {
@@ -173,10 +140,7 @@ const STRINGS = {
       latency_model: 'Model: N + 254',
       latency_fit: 'Fit: N + 393',
     },
-    mPeakLine: 'Peak for M columns: 0.6144 × M TFLOP/s',
-    mFitLine: (formula: string, n: string, value: string) =>
-      `Fit ${formula} at N=${n}: ${value} cycles`,
-    tooltipTitle: { n: (value: string) => `N = ${value}`, m: (value: string) => `M = ${value}` },
+    tooltipTitle: (value: string) => `N = ${value}`,
     throughput: 'Throughput',
     shareOf: (peak: string) => `Share of the ${peak} TFLOP/s peak`,
     speedup: 'Speed-up over BF16',
@@ -230,42 +194,21 @@ const STRINGS = {
       alternating: '交替 stationary',
       'back-to-back': '连续运行，同一 stationary',
     },
-    axis: 'X 轴',
-    axisTooltip:
-      'N 是每次 matmul 流入的 moving 列数，所有模式都在 M = 128 下扫描了 N。M 是 stationary 的宽度，只有 BF16 扫描了 M。',
-    axes: {
-      n: '扫描 N（moving 列数）',
-      m: '扫描 M（stationary，仅 BF16）',
-    },
     titles: {
-      n: {
-        throughput_tflops: '不同模式下 Tensor Engine 的 matmul 吞吐量',
-        peak_share_pct: 'matmul 吞吐量占各模式峰值的比例',
-        speedup_over_bf16: '不同模式下 matmul 相对 BF16 的加速比',
-        ii_cycles: '不同模式下 matmul 的启动间隔',
-        latency_cycles: '不同模式下 matmul 的延迟',
-      },
-      m: {
-        throughput_tflops: 'BF16 matmul 吞吐量随 stationary 宽度 M 的变化',
-        peak_share_pct: 'BF16 matmul 吞吐量占对应 M 峰值的比例',
-        speedup_over_bf16: 'BF16 matmul 吞吐量随 stationary 宽度 M 的变化',
-        ii_cycles: 'BF16 matmul 启动间隔随 stationary 宽度 M 的变化',
-        latency_cycles: 'BF16 matmul 延迟随 stationary 宽度 M 的变化',
-      },
+      throughput_tflops: '不同模式下 Tensor Engine 的 matmul 吞吐量',
+      peak_share_pct: 'matmul 吞吐量占各模式峰值的比例',
+      speedup_over_bf16: '不同模式下 matmul 相对 BF16 的加速比',
+      ii_cycles: '不同模式下 matmul 的启动间隔',
+      latency_cycles: '不同模式下 matmul 的延迟',
     },
     workloadTitles: {
       alternating: '交替 LoadStationary + MultiplyMoving',
       'back-to-back': '连续 MultiplyMoving',
     },
     title: (metric: string, workload: string) => `${metric}：${workload}`,
-    subtitles: {
-      n: 'trn3.48xlarge，Trainium3 硅片修订版 v2 · Neuron SDK 2.33，NKI 0.7 · 单个 NeuronCore，LNC=1，M = 128 · 2026-11-10 至 2026-11-11',
-      m: 'trn3.48xlarge，Trainium3 硅片修订版 v2 · Neuron SDK 2.33，NKI 0.7 · 单个 NeuronCore，LNC=1，K = 128 · 2026-11-10',
-    },
-    xLabels: {
-      n: 'N：每次 matmul 的 moving 列数',
-      m: 'M：每次 matmul 的 stationary 列数',
-    },
+    subtitle:
+      'trn3.48xlarge，Trainium3 硅片修订版 v2 · Neuron SDK 2.33，NKI 0.7 · 单个 NeuronCore，LNC=1，M = 128 · 2026-11-10 至 2026-11-11',
+    xLabel: 'N：每次 matmul 的 moving 列数',
     yLabels: {
       throughput_tflops: '吞吐量（TFLOP/s）',
       peak_share_pct: '吞吐量占该模式峰值的比例（%）',
@@ -282,11 +225,9 @@ const STRINGS = {
       mxfp8_kp32_tiled: 'MXFP8，4 个 Kp=32 的 row tile',
       mxfp8_kp32_untiled: 'MXFP8，Kp=32，不做 row tiling',
     },
-    mSeries: (n: string) => `BF16，N=${n}`,
     workloadsShort: { alternating: '交替', 'back-to-back': '连续' },
     peakLine: (values: number, peak: string) => `每个 PE ${values} 个值时的峰值：${peak} TFLOP/s`,
     ownPeak: '各模式自身的峰值：100%',
-    mOwnPeak: 'M 列对应的峰值：100%',
     ratioLine: (ratio: number) =>
       ratio === 1 ? '1×（BF16）' : `${ratio}× 上限：每个 PE ${ratio} 个值`,
     modelLines: {
@@ -295,10 +236,7 @@ const STRINGS = {
       latency_model: '模型：N + 254',
       latency_fit: '拟合：N + 393',
     },
-    mPeakLine: 'M 列对应的峰值：0.6144 × M TFLOP/s',
-    mFitLine: (formula: string, n: string, value: string) =>
-      `N=${n} 时的拟合值 ${formula}：${value} 个周期`,
-    tooltipTitle: { n: (value: string) => `N = ${value}`, m: (value: string) => `M = ${value}` },
+    tooltipTitle: (value: string) => `N = ${value}`,
     throughput: '吞吐量',
     shareOf: (peak: string) => `占 ${peak} TFLOP/s 峰值的比例`,
     speedup: '相对 BF16 的加速比',
@@ -334,23 +272,17 @@ const STRINGS = {
 } as const;
 
 const MODE_BY_KEY = new Map(MATMUL_MODES.map((mode) => [mode.key, mode]));
-const BF16 = MODE_BY_KEY.get('bf16')!;
 
 export function MatmulPerformanceContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metricChoice, setMetric] = useState<Metric>('throughput_tflops');
+  const [metric, setMetric] = useState<Metric>('throughput_tflops');
   const [workload, setWorkload] = useState<MatmulWorkload>('alternating');
-  const [axis, setAxis] = useState<MatmulAxis>('n');
 
-  // BF16 is the only mode in the M sweep, so a speed-up over BF16 has nothing to show there.
-  const metrics: readonly Metric[] =
-    axis === 'n' ? METRICS : METRICS.filter((key) => key !== 'speedup_over_bf16');
-  const metric = metrics.includes(metricChoice) ? metricChoice : 'throughput_tflops';
-
-  const chart = trainium3Chart(MATMUL_PERFORMANCE_RESULT, matmulChartId(axis, workload));
-  const title = t.title(t.titles[axis][metric], t.workloadTitles[workload]);
+  // The page draws the sweep over N. The sweep over M stays in the read-only API.
+  const chart = trainium3Chart(MATMUL_PERFORMANCE_RESULT, matmulChartId('n', workload));
+  const title = t.title(t.titles[metric], t.workloadTitles[workload]);
 
   const series = useMemo<Trn3Series[]>(
     () =>
@@ -358,12 +290,9 @@ export function MatmulPerformanceContent() {
         const mode = entry.dimensions.mode as MatmulModeKey;
         return {
           key: entry.key,
-          label:
-            axis === 'n'
-              ? t.modes[mode]
-              : t.mSeries(count(Number(entry.dimensions.n_moving_columns))),
+          label: t.modes[mode],
           color: trainium3SeriesColor(MODE_STYLE[mode].slot, theme),
-          dash: axis === 'n' ? MODE_STYLE[mode].dash : M_SWEEP_DASH[entry.key],
+          dash: MODE_STYLE[mode].dash,
           points: entry.rows.flatMap((row) => {
             // A speed-up exists only where BF16 was measured at the same N: no point otherwise.
             const y = trainium3Number(row, metric);
@@ -381,38 +310,11 @@ export function MatmulPerformanceContent() {
           }),
         };
       }),
-    [chart, axis, metric, theme, t],
+    [chart, metric, theme, t],
   );
 
   const references = useMemo<MatmulReference[]>(() => {
-    if (metric === 'peak_share_pct')
-      return [{ key: 'own_peak', value: 100, label: axis === 'm' ? t.mOwnPeak : t.ownPeak }];
-    if (axis === 'm') {
-      const first = chart.series[0].rows;
-      if (metric === 'throughput_tflops')
-        return [
-          {
-            key: 'peak_for_m',
-            label: t.mPeakLine,
-            labelAt: 'end',
-            points: first.map((row) => ({
-              x: trainium3Number(row, 'm_stationary_columns')!,
-              y: trainium3Number(row, 'peak_tflops')!,
-            })),
-          },
-        ];
-      const fit = metric === 'ii_cycles' ? 'ii_fit' : 'latency_fit';
-      return chart.series.map((entry) => ({
-        key: `${fit}_${entry.key}`,
-        value: trainium3Number(entry.rows[0], `${fit}_cycles`)!,
-        label: t.mFitLine(
-          t.modelLines[fit].slice(t.modelLines[fit].indexOf('N')),
-          count(Number(entry.dimensions.n_moving_columns)),
-          cycles(trainium3Number(entry.rows[0], `${fit}_cycles`)!),
-        ),
-        seriesKeys: [entry.key],
-      }));
-    }
+    if (metric === 'peak_share_pct') return [{ key: 'own_peak', value: 100, label: t.ownPeak }];
     if (metric === 'throughput_tflops' || metric === 'speedup_over_bf16') {
       const ratios = matmulPeakRatios(chart);
       return chart.references.map((reference, index) => ({
@@ -437,12 +339,12 @@ export function MatmulPerformanceContent() {
       labelAt: model.key === 'ii_fit' ? ('end' as const) : ('start' as const),
       labelSide: model.key === 'ii_fit' ? ('above' as const) : ('below' as const),
     }));
-  }, [chart, axis, metric, t]);
+  }, [chart, metric, t]);
 
   const tooltip = (point: Trn3Point, entry: Trn3Series): Trn3TooltipContent => {
     const { row } = point;
     const number = (column: string) => trainium3Number(row, column)!;
-    const mode = axis === 'n' ? MODE_BY_KEY.get(entry.key as MatmulModeKey)! : BF16;
+    const mode = MODE_BY_KEY.get(entry.key as MatmulModeKey)!;
     const speedup = trainium3Number(row, 'speedup_over_bf16');
     const dropped = number('executions_dropped');
     const rethrottled = number('executions_rethrottled');
@@ -453,7 +355,7 @@ export function MatmulPerformanceContent() {
       ...(superseded > 0 ? [t.superseded(superseded)] : []),
     ].join(' · ');
     return {
-      title: t.tooltipTitle[axis](count(point.x)),
+      title: t.tooltipTitle(count(point.x)),
       subtitle: `${entry.label} · ${t.workloadsShort[workload]}`,
       metrics: [
         { label: t.throughput, value: `${rate(number('throughput_tflops'))} TFLOP/s` },
@@ -462,13 +364,13 @@ export function MatmulPerformanceContent() {
           value: percent(number('peak_share_pct')),
         },
         // BF16 against itself is 1 by definition, so its own tooltips leave the speed-up out.
-        ...(axis === 'n' && mode.key !== 'bf16'
-          ? [
+        ...(mode.key === 'bf16'
+          ? []
+          : [
               speedup === null
                 ? { label: t.noBf16, value: '–' }
                 : { label: t.speedup, value: times(speedup) },
-            ]
-          : []),
+            ]),
         {
           label: t.interval(rate(number('ii_ns'))),
           value: t.cyclesValue(cycles(number('ii_cycles'))),
@@ -540,7 +442,7 @@ export function MatmulPerformanceContent() {
               label={t.metric}
               tooltip={t.metricTooltip}
               value={metric}
-              options={metrics.map((value) => ({ value, label: t.metrics[value] }))}
+              options={METRICS.map((value) => ({ value, label: t.metrics[value] }))}
               onChange={setMetric}
               test={TEST}
               control="metric"
@@ -555,30 +457,16 @@ export function MatmulPerformanceContent() {
               test={TEST}
               control="workload"
             />
-            <Trn3Select
-              id="trainium3-matmul-axis"
-              label={t.axis}
-              tooltip={t.axisTooltip}
-              value={axis}
-              options={MATMUL_AXES.map((value) => ({ value, label: t.axes[value] }))}
-              onChange={setAxis}
-              test={TEST}
-              control="x_axis"
-            />
           </>
         }
       />
 
       <MatmulChart
-        key={`${axis}-${workload}-${metric}`}
+        key={`${workload}-${metric}`}
         chartId={`trainium3-matmul-${chart.id}`}
         test={TEST}
         series={series}
-        x={
-          axis === 'n'
-            ? { label: t.xLabels.n, scale: 'log', tickValues: N_TICKS, tickFormat: count }
-            : { label: t.xLabels.m, scale: 'linear', tickValues: M_TICKS, tickFormat: count }
-        }
+        x={{ label: t.xLabel, scale: 'log', tickValues: N_TICKS, tickFormat: count }}
         y={{
           label: t.yLabels[metric],
           scale: metric === 'ii_cycles' || metric === 'latency_cycles' ? 'log2' : 'linear',
@@ -599,7 +487,7 @@ export function MatmulPerformanceContent() {
           <div className="md:pr-24">
             <Heading as="h2" level="card">
               {title}
-              <HeadingQualifier>{t.subtitles[axis]}</HeadingQualifier>
+              <HeadingQualifier>{t.subtitle}</HeadingQualifier>
             </Heading>
           </div>
         }

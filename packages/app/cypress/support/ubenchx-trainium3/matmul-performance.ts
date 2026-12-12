@@ -12,12 +12,10 @@ import {
 const SLUG = 'matmul-performance';
 const ALTERNATING = 'trainium3-matmul-n-sweep-alternating';
 const BACK_TO_BACK = 'trainium3-matmul-n-sweep-back-to-back';
-const M_SWEEP = 'trainium3-matmul-m-sweep-back-to-back';
 
 const chartOf = (id: string) => MATMUL_PERFORMANCE_RESULT.charts.find((chart) => chart.id === id)!;
 const alternating = chartOf('n-sweep-alternating');
 const backToBack = chartOf('n-sweep-back-to-back');
-const mSweep = chartOf('m-sweep-back-to-back');
 
 const pointCount = (chart: typeof alternating, column = 'throughput_tflops') =>
   chart.series.reduce(
@@ -192,7 +190,7 @@ export function matmulPerformanceTests() {
         .and('contain', '766 / 905');
     });
 
-    it('sweeps BF16 over M and keeps the alternating initiation interval reachable', () => {
+    it('draws the initiation interval against its models, and has no M sweep', () => {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       chooseOption('trainium3-matmul-metric', 'Initiation interval (cycles)');
       cy.contains('h2', 'Matmul initiation interval by mode: alternating').should('be.visible');
@@ -215,52 +213,38 @@ export function matmulPerformanceTests() {
         .and('contain', 'Model N / fit N + 6')
         .and('contain', '1,024 / 1,030');
 
-      chooseOption('trainium3-matmul-metric', 'Speed-up over BF16 (×)');
+      // The page draws the sweep over N only: no X-axis control and no M-sweep graph, in either
+      // workload, and every Y-axis choice stays offered.
+      cy.get('[data-testid="trainium3-matmul-axis"]').should('not.exist');
+      cy.contains('label', 'X-axis').should('not.exist');
+      cy.get('[id^="trainium3-matmul-m-sweep"]').should('not.exist');
       chooseOption('trainium3-matmul-workload', 'Back-to-back, one stationary');
-      chooseOption('trainium3-matmul-axis', 'M sweep (stationary, BF16 only)');
-      // BF16 is the only mode over M, so the speed-up falls back to throughput and leaves the menu.
-      cy.get('[data-testid="trainium3-matmul-metric"]').should('contain', 'Throughput (TFLOP/s)');
-      cy.contains(
-        'h2',
-        'BF16 matmul throughput across the stationary width M: back-to-back MultiplyMoving',
-      ).should('be.visible');
-      expect(pointCount(mSweep)).to.eq(15);
-      chartPoints(M_SWEEP).should('have.length', 15);
-      for (const key of ['bf16_n128', 'bf16_n512', 'bf16_n4096'])
-        chartPoints(M_SWEEP, key).should('have.length', 5);
-      cy.get(legendLabel('bf16_n4096')).should('contain', 'BF16, N=4,096');
-      cy.get(`#${M_SWEEP} g.trn3-reference`)
-        .should('have.length', 1)
-        .and('contain', 'Peak for M columns: 0.6144 × M TFLOP/s');
+      cy.get(`#${BACK_TO_BACK}`).should('exist');
+      cy.get('[id^="trainium3-matmul-m-sweep"]').should('not.exist');
       cy.get('[data-testid="trainium3-matmul-metric"]').click();
       cy.get('[role="listbox"] [role="option"]').should(($options) => {
         expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
           'Throughput (TFLOP/s)',
           'Share of the mode’s peak (%)',
+          'Speed-up over BF16 (×)',
           'Initiation interval (cycles)',
           'Latency (cycles)',
         ]);
       });
-      cy.contains('[role="option"]', 'Initiation interval (cycles)').click();
-      cy.get(`#${M_SWEEP} g.trn3-reference`)
-        .should('have.length', 3)
-        .and('contain', 'Fit N + 6 at N=512: 518 cycles');
-      chartPoint(M_SWEEP, 'bf16_n512', 64).trigger('mouseenter', { force: true });
-      cy.get(`[data-chart-tooltip="${M_SWEEP}"]`)
-        .should('contain', 'M = 64')
-        .and('contain', 'BF16, N=512 · back-to-back')
-        .and('contain', '38.9 TFLOP/s')
-        .and('contain', 'Share of the 39.3 TFLOP/s peak')
-        .and('contain', '518 cycles')
-        .and('contain', 'K=128 · M=64 · N=512');
-      chooseOption('trainium3-matmul-metric', 'Share of the mode’s peak (%)');
-      chartPoints(M_SWEEP).should('have.length', 15);
-      cy.get(`#${M_SWEEP} g.trn3-reference`)
-        .should('have.length', 1)
-        .and('contain', 'Peak for M columns: 100%');
+      cy.get('body').type('{esc}');
+      // The sweep over M is not drawn, and stays in the read-only API.
+      cy.request('/api/v1/views/ubenchx?hardware=trainium3&test=matmul-performance').then(
+        ({ body }) => {
+          expect(body.charts.map((chart: { id: string }) => chart.id)).to.deep.eq([
+            'n-sweep-alternating',
+            'n-sweep-back-to-back',
+            'm-sweep-alternating',
+            'm-sweep-back-to-back',
+          ]);
+        },
+      );
     });
 
-    // Chinese copy is pending the translation pass: check only that the page draws the chart.
     it('draws the chart on /zh', () => {
       cy.visit(trainium3Path(SLUG, 'zh'), dismissStarModal);
       chartPoints(ALTERNATING).should('have.length', 87);
