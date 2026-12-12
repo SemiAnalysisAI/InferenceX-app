@@ -237,6 +237,15 @@ export function heatmapTests() {
       cy.get(`${MARKS} rect`).should('have.length', 3);
       leave();
       cy.get(TOOLTIP).should('contain', 'NC0 ↔ NC6');
+      // A cell on the diagonal has no values: with the keys on it, the pinned pair stays on show.
+      cy.get(SVG).focus();
+      cy.get(SVG).trigger('keydown', { key: 'ArrowDown' });
+      cy.get(SVG).trigger('keydown', { key: 'ArrowRight' });
+      cy.get(MATRIX).should('have.attr', 'data-active', '1-1');
+      cy.get(TOOLTIP).should('contain', 'NC0 ↔ NC6').and('contain', 'Click to unpin');
+      cy.get(`[data-testid="${ID}-matrix-readout"]`).should('have.text', '');
+      cy.get(SVG).blur();
+      cy.get(MATRIX).should('have.attr', 'data-active', 'none');
       // A click on the pinned cell lets it go.
       cy.get(cell(0, 6)).click({ force: true });
       cy.get(MATRIX).should('have.attr', 'data-pinned', 'none');
