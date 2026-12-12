@@ -221,7 +221,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: 'b57d4e85f26a5364c6dfce19445c1cca9b5262d174009e82cf90c5501adea71b',
+    sourceSha256: 'af79b36a241d739be68a7bae12ad26f002edf49278c2938f4b716e87daf09859',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1328,7 +1328,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/quickFilters.ts',
-    sourceSha256: 'bb4d1e289b1c07a169899836898b14750f496373e5f43ce7d81e90ef79ae372b',
+    sourceSha256: 'e1b984a878a66fb465af939017065cfc76d4590448ce553ed3992213d5e3e89f',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1756,7 +1756,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/tradeoff.ts',
-    sourceSha256: '9ea3811a506ab1ab6319ae88605fb911b7205acc02762058ad08382f7b11d5cd',
+    sourceSha256: 'f6773b9bff08e651b0c116cd74dc8a9e9a73aff1b4a0d3ffbd4a640bc0c225d8',
     reviewArea: {
       en: 'Video source metrics and GPU allocation evidence shared by history and API projections.',
       zh: '历史与 API 投影共用的视频来源指标及 GPU 分配证据。',
@@ -1780,10 +1780,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/points.ts',
-    sourceSha256: '154b3feb97a99aa222b6673d87115d1554af1649b644c96af05149477beb6cd2',
+    sourceSha256: 'f269664fc868e49b4887ebcdf6698eb1bdde75dc466781ec181f1d5bec5dd3d0',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/preview-points.ts',
+    sourceSha256: '6f2546331006e95cfba15e163988c3e9fa5622bdf063f26f1b33946f3da950d9',
+    reviewArea: {
+      en: 'VideoGenX InferenceX Official Preview points and the rule that joins them to approved History.',
+      zh: 'VideoGenX 的 InferenceX 官方预览数据点，以及把它们并入已批准 History 的规则。',
     },
   },
   {

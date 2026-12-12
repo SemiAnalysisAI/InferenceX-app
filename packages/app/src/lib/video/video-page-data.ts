@@ -3,7 +3,8 @@ import {
   videoClipSourceKey,
   type VideoInitialData,
 } from '@/components/video-benchmark/initial-data';
-import { namedRunPoints, videoPoints } from '@/components/video-benchmark/points';
+import { namedRunPoints } from '@/components/video-benchmark/points';
+import { dashboardPoints } from '@/components/video-benchmark/preview-points';
 import { parseResultsState, resultProjection } from '@/components/video-benchmark/results';
 import { chartedCells, stageOpenings } from '@/components/video-benchmark/results-chart';
 import {
@@ -45,7 +46,7 @@ export async function loadVideoPageData(params: VideoPageSearchParams): Promise<
     const pages = [data];
     initial.history = { pages, replay: historyResponse.headers.get('x-videogenx-replay') === '1' };
     const projection = resultProjection(
-      videoPoints(pages),
+      dashboardPoints(pages),
       state,
       namedRunPoints(pages, state.unofficialRun),
     );
