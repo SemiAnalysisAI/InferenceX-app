@@ -208,7 +208,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'jalapeno-vera-rubin-results',
+    id: 'jalapeno-results',
     date: '2026-08-17',
     tag: 'new-accelerator',
     logo: LOGO.openai,
