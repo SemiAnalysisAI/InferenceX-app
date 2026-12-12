@@ -27,7 +27,6 @@ function entry(id: string, date: string): NewsEntry {
   return {
     id,
     date,
-    kind: 'article',
     en: { title: id, summary: id },
     zh: { title: id, summary: id },
   };

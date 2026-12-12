@@ -1,63 +1,31 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'bun:test';
 
-import type { BlogPostMeta } from '@/lib/blog/blog';
+import { MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { articleNewsEntries, getAllNews, newsEntryUrl } from './news';
+import { getAllNews } from './news';
 
-function post(slug: string, title: string, subtitle: string, date = '2026-11-05'): BlogPostMeta {
-  return { slug, title, subtitle, date, readingTime: 1 };
-}
+const CONTENT = path.join(import.meta.dirname, '../../../content');
+const MODEL_SLUGS = new Set(Object.values(MODEL_REGISTRY).map((model) => model.slug));
 
-describe('articleNewsEntries', () => {
-  it('pairs each article with its own translation by slug', () => {
-    const entries = articleNewsEntries(
-      [post('a', 'Alpha', 'Alpha sub'), post('b', 'Beta', 'Beta sub')],
-      [post('b', '乙', '乙摘要'), post('a', '甲', '甲摘要')],
-    );
-    expect(entries).toEqual([
-      {
-        id: 'article-a',
-        date: '2026-11-05',
-        kind: 'article',
-        href: '/blog/a',
-        en: { title: 'Alpha', summary: 'Alpha sub' },
-        zh: { title: '甲', summary: '甲摘要' },
-      },
-      {
-        id: 'article-b',
-        date: '2026-11-05',
-        kind: 'article',
-        href: '/blog/b',
-        en: { title: 'Beta', summary: 'Beta sub' },
-        zh: { title: '乙', summary: '乙摘要' },
-      },
-    ]);
-  });
+describe('news entries', () => {
+  const entries = getAllNews();
 
-  it('uses the seo description over a long subtitle', () => {
-    const [entry] = articleNewsEntries(
-      [{ ...post('a', 'Alpha', 'x'.repeat(400)), seoDescription: 'Short' }],
-      [],
-    );
-    expect(entry.en.summary).toBe('Short');
-  });
-});
-
-describe('getAllNews', () => {
-  it('lists X posts and articles together, newest first', () => {
-    const entries = getAllNews();
-    const kinds = new Set(entries.map((entry) => entry.kind));
-    expect(kinds).toEqual(new Set(['article', 'x-post']));
-    const dates = entries.map((entry) => entry.date);
-    expect(dates).toEqual(dates.toSorted().toReversed());
+  it('use unique ids', () => {
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
   });
 
-  it('points article entries at the site and X posts at x.com', () => {
-    const entries = getAllNews();
-    const article = entries.find((entry) => entry.kind === 'article');
-    const xPost = entries.find((entry) => entry.kind === 'x-post');
-    expect(newsEntryUrl(article!)).toMatch(/^https:\/\/[^/]+\/blog\/[a-z0-9-]+$/u);
-    expect(newsEntryUrl(xPost!)).toMatch(/^https:\/\/x\.com\/SemiAnalysis_\/status\/\d+$/u);
+  it('link to models, articles and hardware pages that exist', () => {
+    const broken = entries.flatMap((entry) => {
+      const href = entry.href ?? '';
+      const model = /^\/infx\/inference\/(?<slug>[^/?#]+)/u.exec(href)?.groups?.slug;
+      if (model) return MODEL_SLUGS.has(model) ? [] : [href];
+      const page = /^\/(?<dir>blog|hardware)\/(?<slug>[^/?#]+)/u.exec(href)?.groups;
+      if (page) return existsSync(path.join(CONTENT, page.dir, `${page.slug}.mdx`)) ? [] : [href];
+      return [];
+    });
+    expect(broken).toEqual([]);
   });
 });

@@ -12,16 +12,8 @@ const TICKER_ENTRIES = 12;
 const SECONDS_PER_ENTRY = 7;
 
 const STRINGS = {
-  en: {
-    title: 'Latest News',
-    all: 'All news',
-    kind: { article: 'Article', 'x-post': 'X' },
-  },
-  zh: {
-    title: '最新动态',
-    all: '查看全部动态',
-    kind: { article: '文章', 'x-post': 'X' },
-  },
+  en: { title: 'Latest News', all: 'All news' },
+  zh: { title: '最新动态', all: '查看全部动态' },
 } as const;
 
 function TickerItem({
@@ -47,8 +39,9 @@ function TickerItem({
         <time dateTime={entry.date} className="text-muted-foreground tabular-nums">
           {formatBlogDate(entry.date, locale)}
         </time>
-        <span className="font-medium text-brand">{STRINGS[locale].kind[entry.kind]}</span>
-        <span className="text-foreground group-hover:underline">{entry[locale].title}</span>
+        <span className="font-medium text-foreground group-hover:underline">
+          {entry[locale].title}
+        </span>
       </LandingTrackedLink>
     </li>
   );

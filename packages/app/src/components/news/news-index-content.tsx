@@ -16,23 +16,21 @@ const STRINGS = {
     intro:
       'Important InferenceX updates: new hardware, models, and results on the dashboard. Subscribe with the',
     feed: 'news RSS feed',
-    kind: { article: 'Article', 'x-post': 'Post on X' },
-    open: { article: 'Read article', 'x-post': 'View on X' },
+    open: 'Open',
     empty: 'No news yet.',
   },
   zh: {
     title: '动态',
     intro: 'InferenceX 的重要更新：仪表板上新增的硬件、模型和结果。可通过',
     feed: '动态 RSS 订阅源',
-    kind: { article: '文章', 'x-post': 'X 帖子' },
-    open: { article: '阅读文章', 'x-post': '在 X 上查看' },
+    open: '查看',
     empty: '暂无动态。',
   },
 } as const;
 
 function EntryLink({ entry, locale }: { entry: NewsEntry; locale: Locale }) {
   if (!entry.href) return null;
-  const label = STRINGS[locale].open[entry.kind];
+  const label = STRINGS[locale].open;
   return entry.href.startsWith('/') ? (
     <IntentPrefetchLink href={localePath(entry.href, locale)} className={READING_LINK_CLASS}>
       {label}
@@ -70,11 +68,9 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
         <ol className="flex max-w-measure flex-col gap-8">
           {entries.map((entry) => (
             <li key={entry.id} id={entry.id} className="flex scroll-mt-24 flex-col gap-2">
-              <p className="text-sm text-muted-foreground">
-                <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
-                {' · '}
-                {t.kind[entry.kind]}
-              </p>
+              <time dateTime={entry.date} className="text-sm text-muted-foreground">
+                {formatBlogDate(entry.date, locale)}
+              </time>
               <Heading as="h2" level="section">
                 {entry[locale].title}
               </Heading>

@@ -13,7 +13,6 @@ function entry(id: string, date: string, title = id): NewsEntry {
   return {
     id,
     date,
-    kind: 'article',
     en: { title, summary: `${id} summary` },
     zh: { title, summary: `${id} 摘要` },
   };
