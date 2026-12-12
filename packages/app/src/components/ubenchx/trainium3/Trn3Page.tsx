@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 
 import { UbenchxHub } from '../UbenchxHub';
+import { Trn3AnchorHold } from './Trn3AnchorHold';
 import {
   type TRAINIUM3_PAGES,
   type TRAINIUM3_TESTS,
@@ -35,6 +36,7 @@ export function Trn3Shell({
         <div className="flex flex-col gap-10" data-testid={`trainium3-page-${current}`}>
           <UbenchxHub hardware="trainium3" current={current} />
           {children}
+          <Trn3AnchorHold />
         </div>
       </div>
     </main>
