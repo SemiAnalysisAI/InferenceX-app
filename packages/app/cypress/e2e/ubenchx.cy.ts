@@ -522,6 +522,11 @@ const assertSelectedSet = (set: 'all' | 'trainium3') =>
     ]);
   });
 
+/** Where the text of a menu row starts: the left edge of its box plus its left padding. */
+const textLeft = (element: Element) =>
+  element.getBoundingClientRect().left +
+  Number.parseFloat(element.ownerDocument.defaultView!.getComputedStyle(element).paddingLeft);
+
 describe('Trainium3 microbenchmark set', () => {
   it('opens from the benchmark-set switcher with its own grouped test menu and returns to cross-hardware', () => {
     cy.visit('/ubx/mem-bw', dismiss);
@@ -543,6 +548,25 @@ describe('Trainium3 microbenchmark set', () => {
     cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
     cy.get('@pushState').should('have.been.calledOnce');
     assertSelectedSet('trainium3');
+    // The Trainium3 button carries its maker's logo before the name; the logo is decoration, so
+    // the button is still named "Trainium3". The cross-hardware button has none.
+    setSegment('trainium3')
+      .should('have.text', 'Trainium3')
+      .find('img')
+      .filter(':visible')
+      .should('have.length', 1)
+      .and('have.attr', 'aria-hidden', 'true')
+      .should(($logo) => {
+        const logo = $logo[0] as HTMLImageElement;
+        // One file for a light surface and one for a dark one.
+        expect(logo.getAttribute('src')).to.match(/^\/logos\/aws(?:-dark)?\.svg$/u);
+        expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
+        // It stands to the left of the name.
+        const name = logo.ownerDocument.createRange();
+        name.selectNode([...logo.parentElement!.childNodes].find((node) => node.nodeType === 3)!);
+        expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
+      });
+    setSegment('all').find('img').should('not.exist');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
@@ -566,6 +590,12 @@ describe('Trainium3 microbenchmark set', () => {
         ],
         ['Communication', 'Collectives', 'UltraServer Topology', 'Heatmap'],
       ]);
+      // A view stands a step in from the name of its section.
+      for (const group of $groups) {
+        const title = textLeft(group.querySelector('[data-slot="select-label"]')!);
+        for (const option of group.querySelectorAll('[role="option"]'))
+          expect(textLeft(option) - title, option.textContent ?? '').to.be.within(6, 12);
+      }
     });
     cy.get('body').type('{esc}');
     setSegment('all').click();
