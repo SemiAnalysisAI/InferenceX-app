@@ -117,34 +117,24 @@ describe('Chart Section Tabs — E2E', () => {
     cy.window().then((win) => win.localStorage.removeItem('inferencex-feature-gate-konami-v1'));
   });
 
-  for (const [path, landing] of [
-    ['/pwx', '/'],
-    ['/zh/pwx', '/zh'],
-    ['/pwx/tutorial', '/'],
-    ['/zh/pwx/tutorial', '/zh'],
+  for (const [path, page] of [
+    ['/pwx', 'inference-chart-display'],
+    ['/zh/pwx', 'inference-chart-display'],
+    ['/pwx/tutorial', 'powerx-tutorial-article'],
+    ['/zh/pwx/tutorial', 'powerx-tutorial-article'],
   ] as const) {
-    it(`sends a locked visitor from ${path} to the landing page`, () => {
+    it(`opens ${path} for a visitor without the unlock key`, () => {
       cy.visit(path, {
         onBeforeLoad(win) {
           win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
           win.localStorage.removeItem('inferencex-feature-gate-konami-v1');
-          win.localStorage.setItem('inferencex-feature-gate', '1');
         },
       });
-      cy.location('pathname').should('eq', landing);
+      cy.get(`[data-testid="${page}"]`).should('exist');
+      cy.location('pathname').should('eq', path);
+      cy.get('[data-testid="tab-trigger-hidden"]').should('not.exist');
     });
   }
-
-  it('keeps PowerX open once the feature gate is unlocked', () => {
-    cy.visit('/pwx', {
-      onBeforeLoad(win) {
-        win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-        win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
-      },
-    });
-    cy.get('[data-testid="inference-chart-display"]').should('exist');
-    cy.location('pathname').should('eq', '/pwx');
-  });
 
   it('permanently redirects the retired PowerX page to the inference dashboard', () => {
     cy.request({ url: '/gpu-metrics?gm_runId=12345', followRedirect: false }).then((response) => {

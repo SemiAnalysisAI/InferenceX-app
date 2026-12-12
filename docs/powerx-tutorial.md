@@ -87,5 +87,6 @@ on the shared `components/tutorial/widget-chrome.tsx` (`WidgetFrame`, `Chips`) a
 with a layout in `widgets/index.ts`, add the `<Widget>` line to both `.mdx` files, and add it to
 the layout spec.
 
-Both pages stay `noindex` until the PowerX tab is indexable; flip
-`robots` in `lib/tutorial/tutorial-content.ts` and add the pair to the sitemap together.
+Both pages are indexed and listed in the sitemap because the PowerX tab is indexable:
+`tutorialIndexable` in `lib/tutorial/tutorial-content.ts` ties a guide's `robots` and its
+sitemap pair to its dashboard tab.

@@ -494,7 +494,7 @@ describe('GlobalFilterProvider video models', () => {
 
   beforeAll(() => loadVideoPowerX());
 
-  it('offers VideoGenX models only while PowerX offers them, under the video scenario', () => {
+  it('offers VideoGenX models only on PowerX to an unlocked visitor, under the video scenario', () => {
     mocks.videoHistory = videoHistory();
     mocks.pathname = '/infx/inference';
     mountProvider();
@@ -506,6 +506,11 @@ describe('GlobalFilterProvider video models', () => {
     mocks.pathname = '/zh/pwx';
     mocks.powerXPage = true;
     mountProvider();
+    expect(availabilitySnapshot?.availableModels).not.toContain(H3);
+    expect(mocks.videoHistoryEnabled).not.toHaveBeenCalled();
+
+    mocks.featureGateUnlocked = true;
+    act(() => rerenderProvider?.());
     expect(mocks.videoHistoryEnabled).toHaveBeenLastCalledWith(true);
     expect(availabilitySnapshot?.availableModels).toContain(H3);
 
@@ -516,6 +521,7 @@ describe('GlobalFilterProvider video models', () => {
 
   it('moves onto the video scenario and back when a video, then a token model is picked', () => {
     mocks.videoHistory = videoHistory();
+    mocks.featureGateUnlocked = true;
     mocks.pathname = '/pwx';
     mocks.powerXPage = true;
     mountProvider();
