@@ -54,12 +54,14 @@ One chart card with one graph and one selector in the "Chart config" panel.
 
 The graph draws four curves:
 
-| Legend entry                     | API chart and series                   | Run                        |
-| -------------------------------- | -------------------------------------- | -------------------------- |
-| `Softmax exp, VectorE (FP32 in)` | `softmax-bf16/exp_vector_softmax`      | trn3n.48xlarge, 2026-11-24 |
-| `Softmax exp, VectorE (BF16 in)` | `softmax-bf16/exp_vector_softmax_bf16` | trn3n.48xlarge, 2026-11-24 |
-| `Softmax exp, ScalarE (FP32 in)` | `softmax-bf16/exp_scalar_softmax`      | trn3n.48xlarge, 2026-11-24 |
-| `Activations, ScalarE (FP32 in)` | `activations-mean/act_mean`            | trn3.48xlarge, 2026-11-06  |
+| Legend heading | Legend entry            | API chart and series                   | Run                        |
+| -------------- | ----------------------- | -------------------------------------- | -------------------------- |
+| `VectorE`      | `Softmax exp (FP32 in)` | `softmax-bf16/exp_vector_softmax`      | trn3n.48xlarge, 2026-11-24 |
+| `VectorE`      | `Softmax exp (BF16 in)` | `softmax-bf16/exp_vector_softmax_bf16` | trn3n.48xlarge, 2026-11-24 |
+| `ScalarE`      | `Softmax exp (FP32 in)` | `softmax-bf16/exp_scalar_softmax`      | trn3n.48xlarge, 2026-11-24 |
+| `ScalarE`      | `Activations (FP32 in)` | `activations-mean/act_mean`            | trn3.48xlarge, 2026-11-06  |
+
+The legend groups the curves under the small heading of their engine. A point's tooltip gives the curve's full name, for example `Softmax exp, VectorE (FP32 in)`.
 
 The three softmax exp curves come from one run, the only one with BF16 input, so BF16 and FP32 input are compared like for like. The earlier FP32-only run (`softmax-fp32`) agrees with its repeats within one cycle; it and the six separate activation functions (`activations`) are not drawn, and stay in the API and the CSV export. The caption names the instance and date of each group of curves.
 

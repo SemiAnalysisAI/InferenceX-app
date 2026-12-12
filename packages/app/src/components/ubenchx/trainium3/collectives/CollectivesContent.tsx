@@ -225,7 +225,6 @@ const STRINGS = {
       },
     },
     worldSizeName: (name: string, ranks: string) => `${name} (${ranks} ranks)`,
-    generationName: (generation: string, name: string) => `${generation} ${name}`,
     groupedName: (name: string, ranks: string) => `${name}, ${ranks}-rank groups`,
     scopes: {
       lnc: '2 NeuronCores of 1 logical NeuronCore',
@@ -393,7 +392,6 @@ const STRINGS = {
       },
     },
     worldSizeName: (name: string, ranks: string) => `${name} (${ranks} ranks)`,
-    generationName: (generation: string, name: string) => `${generation} ${name}`,
     groupedName: (name: string, ranks: string) => `${name}, ${ranks}-rank groups`,
     scopes: {
       lnc: '2 NeuronCores of 1 logical NeuronCore',
@@ -457,14 +455,12 @@ type Strings = (typeof STRINGS)[keyof typeof STRINGS];
 
 const DEFAULT_GENERATIONS: readonly CollectiveGeneration[] = ['trainium3'];
 
-/** A run's name without its generation: a world size with its ranks, or a connection. */
-function runLabel(
-  t: Strings,
-  run: CollectiveRun,
-  comparison: CollectiveComparison,
-  names: Strings['seriesNames'] | Strings['seriesNamesInSentence'],
-): string {
-  const name = (names[comparison] as Partial<Record<CollectiveConfiguration, string>>)[
+/**
+ * The name of a run in the legend, under the heading of its generation: a world size with its
+ * ranks, or a connection.
+ */
+function runLabel(t: Strings, run: CollectiveRun, comparison: CollectiveComparison): string {
+  const name = (t.seriesNames[comparison] as Partial<Record<CollectiveConfiguration, string>>)[
     run.configuration
   ];
   if (name === undefined)
@@ -473,21 +469,6 @@ function runLabel(
   return run.replica_groups === 'one_rank_per_node'
     ? t.groupedName(sized, count(run.group_ranks))
     : sized;
-}
-
-/** The name of a run in the legend. */
-function runName(
-  t: Strings,
-  run: CollectiveRun,
-  comparison: CollectiveComparison,
-  withGeneration: boolean,
-): string {
-  return withGeneration
-    ? t.generationName(
-        t.generations[run.generation],
-        runLabel(t, run, comparison, t.seriesNamesInSentence),
-      )
-    : runLabel(t, run, comparison, t.seriesNames);
 }
 
 /** Trainium3n is dashed; a run with one rank per node is dotted. */
@@ -529,18 +510,18 @@ export function CollectivesContent() {
   );
   const runByKey = useMemo(() => new Map(model.map((entry) => [entry.key, entry.run])), [model]);
 
-  const withGeneration = generations.length > 1;
   const series = useMemo<Trn3Series[]>(
     () =>
       model.map((entry) => ({
         key: entry.key,
-        label: runName(t, entry.run, comparison, withGeneration),
+        label: runLabel(t, entry.run, comparison),
+        section: t.generations[entry.run.generation],
         color: trainium3SeriesColor(SLOT[entry.run.configuration], theme),
         dash: runDash(entry.run),
         marker: entry.run.replica_groups === 'one_rank_per_node' ? 'open' : undefined,
         points: entry.points,
       })),
-    [model, comparison, withGeneration, theme, t],
+    [model, comparison, theme, t],
   );
 
   const ticks = useMemo(() => {

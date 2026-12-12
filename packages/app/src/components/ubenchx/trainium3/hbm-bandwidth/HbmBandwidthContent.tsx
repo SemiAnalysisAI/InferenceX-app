@@ -87,7 +87,6 @@ const STRINGS = {
     directions: { load: 'Load (HBM → SBUF)', store: 'Store (SBUF → HBM)' },
     modes: { static: 'Static descriptors', hwdge: 'Hardware DGE', swdge: 'Software DGE' },
     scopeNames: { 'full-chip': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    legend: (mode: string, scope: string) => `${mode} (${scope})`,
     references: {
       'one-neuroncore': '1 NeuronCore’s share: 612.5 GB/s',
       'full-chip': 'Chip HBM (AWS): 4.9 TB/s',
@@ -152,7 +151,6 @@ const STRINGS = {
     directions: { load: 'Load（HBM → SBUF）', store: 'Store（SBUF → HBM）' },
     modes: { static: '静态描述符', hwdge: '硬件 DGE', swdge: '软件 DGE' },
     scopeNames: { 'full-chip': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    legend: (mode: string, scope: string) => `${mode} (${scope})`,
     references: {
       'one-neuroncore': '1 NeuronCore’s share: 612.5 GB/s',
       'full-chip': '整颗芯片的 HBM 带宽（AWS）：4.9 TB/s',
@@ -205,7 +203,8 @@ export function HbmBandwidthContent() {
     () =>
       model.map((entry) => ({
         key: entry.key,
-        label: t.legend(t.modes[entry.mode], t.scopeNames[entry.scope]),
+        label: t.modes[entry.mode],
+        section: t.scopeNames[entry.scope],
         color: trainium3SeriesColor(MODE_SLOT[entry.mode], theme),
         dash: scopes.length > 1 && entry.scope === 'one-neuroncore' ? NEURONCORE_DASH : undefined,
         points: entry.points,

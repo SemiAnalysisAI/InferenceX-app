@@ -86,7 +86,11 @@ const STRINGS = {
       'both-engines': 'both at once',
       'both-engines-combined': 'both at once',
     },
-    legend: (engine: string, condition: string) => `${engine} (${condition})`,
+    legendSections: {
+      'each-engine-alone': 'Each engine alone',
+      'both-engines': 'Both engines at once',
+      'both-engines-combined': 'Both engines at once',
+    },
     references: {
       engine_ceiling: (ceiling: string) => `Model ceiling, one engine: ${ceiling} B/cycle`,
       both_engines_ceiling: (ceiling: string) => `Model ceiling, both engines: ${ceiling} B/cycle`,
@@ -148,7 +152,11 @@ const STRINGS = {
       'both-engines': 'both at once',
       'both-engines-combined': 'both at once',
     },
-    legend: (engine: string, condition: string) => `${engine} (${condition})`,
+    legendSections: {
+      'each-engine-alone': 'Each engine alone',
+      'both-engines': 'Both engines at once',
+      'both-engines-combined': 'Both engines at once',
+    },
     references: {
       engine_ceiling: (ceiling: string) => `Model ceiling, one engine: ${ceiling} B/cycle`,
       both_engines_ceiling: (ceiling: string) => `Model ceiling, both engines: ${ceiling} B/cycle`,
@@ -195,7 +203,8 @@ export function PsumSbufBandwidthContent() {
     () =>
       model.map((entry) => ({
         key: entry.key,
-        label: t.legend(t.engines[entry.engine], t.conditions[entry.chart]),
+        label: t.engines[entry.engine],
+        section: t.legendSections[entry.chart],
         color: trainium3SeriesColor(ENGINE_SLOT[entry.engine], theme),
         dash: entry.chart === ALONE ? undefined : BOTH_AT_ONCE_DASH,
         marker: entry.chart === ALONE ? undefined : 'open',

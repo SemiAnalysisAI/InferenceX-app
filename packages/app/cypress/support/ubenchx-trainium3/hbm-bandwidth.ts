@@ -5,8 +5,10 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  expectLegendSections,
   expectSelected,
   legendLabel,
+  type LegendSection,
   openMultiSelect,
   toggleMultiSelectOption,
   trainium3Path,
@@ -27,13 +29,12 @@ const SCOPE_NAME: Record<Scope, string> = {
 };
 const MODES = ['static', 'hwdge', 'swdge'];
 const MODE_NAME = ['Static descriptors', 'Hardware DGE', 'Software DGE'];
-/** The legend of a scope selection: per descriptor mode, 1 NeuronCore before 1 chip. */
-const legend = (scopes: Scope[]) =>
-  MODE_NAME.flatMap((mode) =>
-    SCOPES.filter((scope) => scopes.includes(scope)).map(
-      (scope) => `${mode} (${SCOPE_NAME[scope]})`,
-    ),
-  );
+/**
+ * The legend of a scope selection: one group per scope, 1 NeuronCore before 1 chip, each headed
+ * by the scope and listing the three descriptor modes.
+ */
+const legend = (scopes: Scope[]): LegendSection[] =>
+  SCOPES.filter((scope) => scopes.includes(scope)).map((scope) => [SCOPE_NAME[scope], MODE_NAME]);
 const seriesKeys = (scope: Scope, direction: Direction) =>
   MODES.map((mode) => `${scope}/${direction}_${mode}`);
 
@@ -167,11 +168,7 @@ export function hbmBandwidthTests() {
         .should('be.visible')
         .and('contain', '1 NeuronCore 2026-11-04')
         .and('not.contain', '1 chip');
-      cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(
-          legend(['one-neuroncore']),
-        );
-      });
+      expectLegendSections(legend(['one-neuroncore']));
       // One scope alone is drawn solid.
       cy.get(`#${CHART} path[data-line-key="one-neuroncore/load_swdge"]`).should(
         'have.attr',
@@ -216,15 +213,13 @@ export function hbmBandwidthTests() {
         .should('be.visible')
         .and('contain', '1 NeuronCore 2026-11-04, 1 chip 2026-11-05');
       cy.contains(`#${CHART} text`, 'Memory bandwidth utilization (MBU, %)').should('exist');
-      cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(legend(SCOPES));
-      });
+      expectLegendSections(legend(SCOPES));
       // With both scopes drawn the scope is the line style: 1 NeuronCore dashed, 1 chip solid.
       cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
         ($swatches) => {
           expect(
             [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
-          ).to.deep.eq(['6 4', null, '6 4', null, '6 4', null]);
+          ).to.deep.eq(['6 4', '6 4', '6 4', null, null, null]);
         },
       );
       cy.get(`#${CHART} path[data-line-key="one-neuroncore/load_swdge"]`).should(
@@ -259,11 +254,7 @@ export function hbmBandwidthTests() {
         .should('be.visible')
         .and('contain', '1 chip 2026-11-05')
         .and('not.contain', '1 NeuronCore');
-      cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(
-          legend(['full-chip']),
-        );
-      });
+      expectLegendSections(legend(['full-chip']));
       expectApiParity('load', 'bandwidth_gbps', ['full-chip']);
       references().should('have.length', 1).and('have.text', 'Chip HBM (AWS): 4.9 TB/s');
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));

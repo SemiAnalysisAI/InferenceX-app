@@ -5,6 +5,7 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  expectLegendSections,
   legendLabel,
   trainium3Path,
 } from './common';
@@ -65,8 +66,14 @@ export function matmulPerformanceTests() {
         .and('contain', 'Peak at 4 values per PE: 314.6 TFLOP/s');
       expect(flaggedCount(alternating)).to.eq(31);
       cy.get(`#${ALTERNATING} circle.trn3-flag`).should('have.length', 31);
-      cy.get(legendLabel('mxfp8_kp32_tiled')).should('contain', 'MXFP8, 4 row tiles of Kp=32');
-      cy.get(legendLabel('mxfp8_kp32_untiled')).should('contain', 'MXFP8, Kp=32 untiled');
+      // The legend lists the full-array modes, then the MXFP8 row-tiling comparison.
+      expectLegendSections([
+        ['Full array', ['BF16 (K=128)', 'FP8 double-row (K=256)', 'MXFP8 (Kp=128, K=512)']],
+        [
+          'MXFP8 row tiling',
+          ['2 row tiles of Kp=64', 'Kp=64 untiled', '4 row tiles of Kp=32', 'Kp=32 untiled'],
+        ],
+      ]);
       cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"]').should(
         'have.length',
         7,
