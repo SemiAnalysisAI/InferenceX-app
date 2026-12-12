@@ -115,7 +115,7 @@ const derive: Trainium3Derivation['row'] = (row) => {
   const sustainedCycles = trainium3Number(row, 'sustained_ii_cycles');
   const source = dataset.sources[number(row, 'source_index')].path;
   return {
-    peak_share_pct: (number(row, 'throughput_tflops') / number(row, 'peak_tflops')) * 100,
+    flop_utilization_pct: (number(row, 'throughput_tflops') / number(row, 'peak_tflops')) * 100,
     // 2 K M N FLOPs per sustained interval, as upstream computes the full-rate value (parse.py:96).
     sustained_tflops:
       sustainedCycles === null
@@ -134,7 +134,7 @@ const derive: Trainium3Derivation['row'] = (row) => {
 };
 
 const SHARED_METRICS = [
-  { key: 'peak_share_pct', unit: '%' },
+  { key: 'flop_utilization_pct', unit: '%' },
   { key: 'sustained_tflops', unit: 'TFLOP/s' },
 ];
 

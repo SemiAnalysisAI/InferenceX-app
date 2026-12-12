@@ -112,7 +112,7 @@ describe('Trainium3 matmul performance result', () => {
       { key: 'latency_cycles', unit: 'cycles' },
       { key: 'ii_ns', unit: 'ns' },
       { key: 'latency_ns', unit: 'ns' },
-      { key: 'peak_share_pct', unit: '%', derived: true },
+      { key: 'flop_utilization_pct', unit: '%', derived: true },
       { key: 'sustained_tflops', unit: 'TFLOP/s', derived: true },
     ];
     for (const chart of [alternating, backToBack]) {
@@ -303,7 +303,7 @@ describe('Trainium3 matmul performance result', () => {
     expect(value(row, 'throughput_tflops')).toBeCloseTo(13.7406, 4);
     // 2 K M N FLOPs per sustained interval: 2 * 128 * 128 * 8 / (80.0 cycles / 2.4 GHz).
     expect(value(row, 'sustained_tflops')).toBeCloseTo(7.8644, 4);
-    expect(value(row, 'peak_share_pct')).toBeCloseTo(17.472, 3);
+    expect(value(row, 'flop_utilization_pct')).toBeCloseTo(17.472, 3);
   });
 
   it('measures every mode against its own peak', () => {
@@ -330,26 +330,25 @@ describe('Trainium3 matmul performance result', () => {
         for (const row of series.rows) {
           expect(row.peak_tflops).toBe(mode.peak_tflops);
           expect(row.k_contraction).toBe(mode.k_contraction);
-          expect(value(row, 'peak_share_pct')).toBeCloseTo(
+          expect(value(row, 'flop_utilization_pct')).toBeCloseTo(
             (value(row, 'throughput_tflops') / mode.peak_tflops) * 100,
             10,
           );
-          expect(value(row, 'peak_share_pct')).toBeLessThan(100);
+          expect(value(row, 'flop_utilization_pct')).toBeLessThan(100);
         }
       }
-    expect(value(rowAt(alternating, 'bf16', 64), 'peak_share_pct')).toBeCloseTo(91.4283, 4);
-    expect(value(rowAt(alternating, 'fp8_double_row', 16), 'peak_share_pct')).toBeCloseTo(
+    expect(value(rowAt(alternating, 'bf16', 64), 'flop_utilization_pct')).toBeCloseTo(91.4283, 4);
+    expect(value(rowAt(alternating, 'fp8_double_row', 16), 'flop_utilization_pct')).toBeCloseTo(
       8.9336,
       4,
     );
-    expect(value(rowAt(backToBack, 'mxfp8_full_array', 4096), 'peak_share_pct')).toBeCloseTo(
+    expect(value(rowAt(backToBack, 'mxfp8_full_array', 4096), 'flop_utilization_pct')).toBeCloseTo(
       86.4993,
       4,
     );
-    expect(value(rowAt(alternating, 'mxfp8_kp32_untiled', 1024), 'peak_share_pct')).toBeCloseTo(
-      93.0402,
-      4,
-    );
+    expect(
+      value(rowAt(alternating, 'mxfp8_kp32_untiled', 1024), 'flop_utilization_pct'),
+    ).toBeCloseTo(93.0402, 4);
   });
 
   it('gives a speed-up over BF16 only where BF16 was measured at the same N', () => {
@@ -585,7 +584,7 @@ describe('Trainium3 matmul performance result', () => {
           expect(row.executions_rethrottled).toBe(0);
         }
         // Throughput follows M: the share of the M-scaled peak moves by under 0.01 points over M.
-        const shares = series.rows.map((row) => value(row, 'peak_share_pct'));
+        const shares = series.rows.map((row) => value(row, 'flop_utilization_pct'));
         expect(Math.max(...shares) - Math.min(...shares)).toBeLessThan(0.01);
       }
     // The M = 128 point of each M sweep is the N-sweep point of the same shape.
