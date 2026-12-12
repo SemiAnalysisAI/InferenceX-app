@@ -34,9 +34,10 @@ export function Trn3Shell({
     <main className="relative">
       <div className="container mx-auto px-4 lg:px-8">
         <div className="flex flex-col gap-10" data-testid={`trainium3-page-${current}`}>
+          {/* First, so that it reads where the anchored section stands before a view draws. */}
+          <Trn3AnchorHold />
           <UbenchxHub hardware="trainium3" current={current} />
           {children}
-          <Trn3AnchorHold />
         </div>
       </div>
     </main>

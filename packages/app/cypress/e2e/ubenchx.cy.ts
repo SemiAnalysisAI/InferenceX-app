@@ -150,6 +150,20 @@ const dismiss = {
   },
 };
 
+/** Opens a page as a browser without scroll anchoring (Safari) lays it out. */
+const withoutScrollAnchoring = {
+  onBeforeLoad(win: Cypress.AUTWindow) {
+    dismiss.onBeforeLoad(win);
+    new win.MutationObserver((_, observer) => {
+      if (!win.document.head) return;
+      const style = win.document.createElement('style');
+      style.textContent = '* { overflow-anchor: none !important; }';
+      win.document.head.append(style);
+      observer.disconnect();
+    }).observe(win.document, { childList: true, subtree: true });
+  },
+};
+
 function assertProfileOrder() {
   cy.get('[data-testid="ascend-core-profiles"], [data-testid="sm-l2-heatmap"]').should(
     ($profiles) => {
@@ -660,29 +674,42 @@ describe('Trainium3 microbenchmark set', () => {
   });
 
   it('keeps the section of an anchor in place while a view above it loads', () => {
+    // Power Throttling, above the section, fetches its timelines after the first paint and then
+    // grows. First in this browser as it is.
     cy.window().then((win) => {
       win.location.href = 'about:blank';
     });
-    // Power Throttling, above the section, fetches its timelines after the first paint and then
-    // grows. Scroll anchoring is switched off, as in a browser that has none, so only the page
-    // itself can keep the section where the anchor put it.
-    cy.visit('/ubx/trainium3/compute-throughput#transcendental-functions', {
-      onBeforeLoad(win) {
-        dismiss.onBeforeLoad(win);
-        new win.MutationObserver((_, observer) => {
-          if (!win.document.head) return;
-          const style = win.document.createElement('style');
-          style.textContent = '* { overflow-anchor: none !important; }';
-          win.document.head.append(style);
-          observer.disconnect();
-        }).observe(win.document, { childList: true, subtree: true });
-      },
-    });
+    cy.visit('/ubx/trainium3/compute-throughput#transcendental-functions', dismiss);
     cy.get('[data-testid="trainium3-power-throttling-pending"]').should('not.exist');
     cy.get('section#power-throttling path.line-path').should('have.length.at.least', 1);
     // 80 px under the top of the window: the section's scroll margin, below the site header.
     cy.get('section#transcendental-functions').should(($section) => {
       expect($section[0].getBoundingClientRect().top).to.be.within(72, 88);
+    });
+
+    // Then with scroll anchoring switched off for every element, as in a browser that has none.
+    cy.window().then((win) => {
+      win.location.href = 'about:blank';
+    });
+    cy.visit('/ubx/trainium3/compute-throughput#transcendental-functions', withoutScrollAnchoring);
+    cy.get('[data-testid="trainium3-power-throttling-pending"]').should('not.exist');
+    cy.get('section#power-throttling path.line-path').should('have.length.at.least', 1);
+    cy.get('section#transcendental-functions').should(($section) => {
+      expect($section[0].getBoundingClientRect().top).to.be.within(72, 88);
+    });
+
+    // A scroll that raises no input event, as a drag of the scrollbar does: the section is not
+    // pulled back to its anchor, and it is held at its new place when the page grows above it.
+    cy.window().then((win) => {
+      win.scrollBy({ top: -300, behavior: 'instant' });
+    });
+    cy.get('section#transcendental-functions').should(($section) => {
+      expect($section[0].getBoundingClientRect().top).to.be.within(372, 388);
+    });
+    cy.get('section#systolic-array').invoke('css', 'padding-top', '120px');
+    cy.get('section#systolic-array').should('have.css', 'padding-top', '120px');
+    cy.get('section#transcendental-functions').should(($section) => {
+      expect($section[0].getBoundingClientRect().top).to.be.within(372, 388);
     });
   });
 
