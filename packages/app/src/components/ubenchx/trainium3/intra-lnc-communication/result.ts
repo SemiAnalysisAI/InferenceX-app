@@ -217,8 +217,8 @@ const FP32 = 'fp32_vs_bf16_latency_pct';
 const DROP = 'latency_over_32_byte_partition_ratio';
 
 /**
- * The figures the page's notes quote, computed here from the derived columns so the page and
- * the read-only API state the same numbers. `from` and `to` are x values of the span's chart.
+ * Headline figures of the result, computed here from the derived columns and served as
+ * `extras.summary` by the read-only API. `from` and `to` are x values of the span's chart.
  */
 export const INTRA_LNC_COMMUNICATION_SUMMARY = {
   gpsimd_speedup_at_512_bytes: span(...GPSIMD, 512),

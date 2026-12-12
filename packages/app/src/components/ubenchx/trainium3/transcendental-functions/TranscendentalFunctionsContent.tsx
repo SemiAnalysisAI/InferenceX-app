@@ -64,10 +64,6 @@ const rate = (value: number) => fixed(value, value >= 100 ? 0 : 1);
 const signedCycles = (value: number) =>
   Math.abs(value) < 0.05 ? '0.0' : `${value > 0 ? '+' : '-'}${fixed(Math.abs(value), 1)}`;
 
-/** The fixed overhead of upstream's linear fit of one series, to 0.1 cycle. */
-const fitOverhead = (chart: string, series: string) =>
-  fixed(trainium3Number(transcendentalFit(chart, series), 'overhead_cycles')!, 1);
-
 const STRINGS = {
   en: {
     aria: 'Trainium3 transcendental functions chart: softmax exp and activation functions by instruction width',
@@ -129,29 +125,6 @@ const STRINGS = {
     agreementWithin: (cycles: string) =>
       `The six functions differ by at most ${cycles} cycles at this fdim.`,
     instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
-    notes: {
-      definition:
-        'Each point is the start-to-start interval between consecutive instructions in a burst of 1,024; each instruction reads one [128, fdim] tile from SBUF and writes one back. Elements per cycle counts the input elements of all 128 partitions (lanes) of the engine. Time is measured on the device and converted to cycles at the engine clock recorded in each trace: 1.2 GHz for both VectorE and ScalarE.',
-      reference: {
-        throughput_elements_per_cycle:
-          'The dotted lines are each curve’s data-path width, a model and not a measurement: 256 (VectorE) and 128 (ScalarE) FP32 elements per cycle from the Trainium3 architecture guide, and 512 for BF16 on VectorE, taken as the same 1,024 bytes per cycle.',
-        datapath_utilization_pct:
-          'Data-path utilization divides each curve by its own data-path width, a model and not a measurement: 256 (VectorE) and 128 (ScalarE) FP32 elements per cycle from the Trainium3 architecture guide, and 512 for BF16 on VectorE, taken as the same 1,024 bytes per cycle. The dotted line marks 100%.',
-      },
-      findings: (softmaxOverhead: string, activationOverhead: string) =>
-        `VectorE holds a floor of about 56 cycles per instruction up to fdim 64 with FP32 input and up to fdim 128 with BF16 input, so BF16 input is no faster up to fdim 64. ScalarE shows no floor at any measured size: by the fit, softmax exp costs fdim + ${softmaxOverhead} cycles and an activation function fdim + ${activationOverhead} cycles, down to fdim 8.`,
-      drawn:
-        'The activation curve is the mean of silu, sigmoid, rsqrt, softplus, sqrt and tanh, which agree within 0.002 cycles per instruction. The three softmax exp curves are one run on trn3n.48xlarge, the only run with BF16 input; an earlier FP32-only run on trn3.48xlarge agrees with it within 1 cycle and is in the CSV export, not on the graph. Not in the public data: gelu, any function on the GpSimd engine, and ScalarE with BF16 input. Operands are already in SBUF, so these are engine issue rates, not memory-bound throughput.',
-    },
-    methodology: [
-      'Each kernel is one burst of 1,024 back-to-back instructions on one engine of a single NeuronCore (LNC=1). Every instruction reads one [128, fdim] tile from SBUF and writes one [128, fdim] tile to SBUF, so no HBM traffic is inside the burst: these are engine issue rates, not memory-bound throughput. fdim, the elements per partition per instruction, sweeps 8 to 4,096 in powers of two.',
-      'The softmax kernels compute exp(x − row max) and accumulate the row sum in the same instruction, with nisa.exponential on the Vector Engine (VectorE) and nisa.activation(nl.exp) on the Scalar Engine (ScalarE); the row max and the row sum stay FP32. The activation kernels run nisa.activation with silu, sigmoid, rsqrt, softplus, sqrt or tanh on ScalarE, with FP32 input and no scale, bias or reduction; silu writes BF16 and the other five write FP32.',
-      'Time comes from the on-device neuron-explorer profile, not from the host. Cycles per instruction is the start-to-start interval between consecutive instructions, (last start − first start) / 1,023, multiplied by the engine clock recorded in the trace: 1.2 GHz for both engines. It is an initiation interval, not the duration of one instruction. Elements per cycle is 128 × fdim input elements divided by that interval, for all 128 partitions of the engine.',
-      'Each point is the median of three profiled executions, the 4th, 8th and 12th of 12. The three differ by at most 0.023 cycles, so no error bars are drawn. The ScalarE bursts hold one extra ScalarE instruction inside the timed window; the VectorE bursts hold none.',
-      'The dotted lines are a model of each engine’s data-path width: 128 elements per cycle on ScalarE and 256 on VectorE for FP32, from the Trainium3 architecture guide, and 512 for BF16 on VectorE, taken as the same 1,024 bytes per cycle. The linear fit in the tooltip is the upstream report’s model, cycles = fixed overhead + fdim × cycles per element, fitted by least squares over fdim ≥ 256 (fdim ≥ 512 for the BF16 comparison); below that range it is an extrapolation. Its slopes are 1.000 cycle per element on ScalarE, 0.500 on VectorE with FP32 input and 0.250 with BF16 input: 1, 2 and 4 elements per partition per cycle.',
-      'FP32 softmax exp and the activation functions were measured on a trn3.48xlarge on 2026-11-06, and the BF16 comparison on a trn3n.48xlarge on 2026-11-24, both on NeuronCore 0 of revision-v2 silicon. The FP32 kernels repeated in the second run agree within 0.003 cycles on ScalarE and are 1.0 cycle faster on VectorE from fdim 256. Not measured: gelu, any function on the GpSimd engine, ScalarE with BF16 input, and activation functions on VectorE.',
-      'Inputs are constant tiles and results are not checked against a numerical reference. Upstream runs these kernels in its Neuron SDK 2.33 container image with NKI 0.7; the host driver, compiler, runtime and profiler versions of the two runs were not recorded, and chip-to-chip variation was not measured.',
-    ],
     csvNote: 'Trainium3 transcendental functions: softmax exp and activation functions',
   },
   zh: {
@@ -214,30 +187,6 @@ const STRINGS = {
     agreementExact: '在该 fdim 下，六个函数测得的间隔完全相同。',
     agreementWithin: (cycles: string) => `在该 fdim 下，六个函数之间最多相差 ${cycles} 个周期。`,
     instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
-    notes: {
-      definition:
-        '每个数据点是一组 1,024 条连续指令中相邻两条指令开始时刻的间隔；每条指令从 SBUF 读入一个 [128, fdim] 的 tile，再写回一个同样形状的 tile。每周期元素数统计的是引擎全部 128 个 partition（即 lane）处理的输入元素。时间在设备端测得，并按每份 trace 中记录的引擎时钟换算为周期数：VectorE 与 ScalarE 均为 1.2 GHz。',
-      // zh pending: English placeholders below until the final translation pass.
-      reference: {
-        throughput_elements_per_cycle:
-          'The dotted lines are each curve’s data-path width, a model and not a measurement: 256 (VectorE) and 128 (ScalarE) FP32 elements per cycle from the Trainium3 architecture guide, and 512 for BF16 on VectorE, taken as the same 1,024 bytes per cycle.',
-        datapath_utilization_pct:
-          'Data-path utilization divides each curve by its own data-path width, a model and not a measurement: 256 (VectorE) and 128 (ScalarE) FP32 elements per cycle from the Trainium3 architecture guide, and 512 for BF16 on VectorE, taken as the same 1,024 bytes per cycle. The dotted line marks 100%.',
-      },
-      findings: (softmaxOverhead: string, activationOverhead: string) =>
-        `VectorE holds a floor of about 56 cycles per instruction up to fdim 64 with FP32 input and up to fdim 128 with BF16 input, so BF16 input is no faster up to fdim 64. ScalarE shows no floor at any measured size: by the fit, softmax exp costs fdim + ${softmaxOverhead} cycles and an activation function fdim + ${activationOverhead} cycles, down to fdim 8.`,
-      drawn:
-        'The activation curve is the mean of silu, sigmoid, rsqrt, softplus, sqrt and tanh, which agree within 0.002 cycles per instruction. The three softmax exp curves are one run on trn3n.48xlarge, the only run with BF16 input; an earlier FP32-only run on trn3.48xlarge agrees with it within 1 cycle and is in the CSV export, not on the graph. Not in the public data: gelu, any function on the GpSimd engine, and ScalarE with BF16 input. Operands are already in SBUF, so these are engine issue rates, not memory-bound throughput.',
-    },
-    methodology: [
-      '每个 kernel 在单个 NeuronCore（LNC=1）的一个引擎上连续发出 1,024 条指令。每条指令从 SBUF 读入一个 [128, fdim] 的 tile，并向 SBUF 写回一个 [128, fdim] 的 tile；这组指令执行期间不访问 HBM，因此测得的是引擎的指令发射速率，而不是受内存限制的吞吐量。fdim 是每条指令在每个 partition 上处理的元素数，按 2 的幂从 8 取到 4,096。',
-      'Softmax kernel 在同一条指令内计算 exp(x − 行最大值) 并累加行和：Vector Engine（VectorE）使用 nisa.exponential，Scalar Engine（ScalarE）使用 nisa.activation(nl.exp)；行最大值与行和始终为 FP32。激活函数 kernel 在 ScalarE 上以 FP32 输入运行 nisa.activation，函数为 silu、sigmoid、rsqrt、softplus、sqrt 或 tanh，不带 scale、bias 或 reduction；silu 输出 BF16，其余五个输出 FP32。',
-      '时间取自设备端的 neuron-explorer profile，而不是主机侧计时。每条指令的周期数等于相邻指令开始时刻的间隔，即（最后一条的开始时刻 − 第一条的开始时刻）/ 1,023，再乘以 trace 中记录的引擎时钟频率：两个引擎均为 1.2 GHz。它是启动间隔（initiation interval），不是单条指令的执行时长。每周期元素数等于 128 × fdim 个输入元素除以该间隔，覆盖引擎的全部 128 个 partition。',
-      '每个数据点是三次被采样执行（12 次执行中的第 4、8、12 次）的中位数。三次之间最多相差 0.023 个周期，因此不绘制误差线。ScalarE 的计时窗口内多出一条 ScalarE 指令，VectorE 的计时窗口内没有额外指令。',
-      '水平虚线是各引擎数据通路宽度的模型值：FP32 下 ScalarE 为每周期 128 个元素、VectorE 为 256 个，取自 Trainium3 架构指南；VectorE 的 BF16 宽度按同样的每周期 1,024 字节折算为 512 个。提示框中的线性拟合沿用上游报告的模型，即周期数 = 固定开销 + fdim × 每个元素的周期数，对 fdim ≥ 256（BF16 对比图为 fdim ≥ 512）的数据点做最小二乘拟合；低于该范围时拟合值属于外推。拟合斜率在 ScalarE 上为每个元素 1.000 个周期，在 VectorE 上 FP32 输入为 0.500、BF16 输入为 0.250，即每个 partition 每周期处理 1、2、4 个元素。',
-      'FP32 输入的 softmax exp 和激活函数于 2026-11-06 在 trn3.48xlarge 上测量，BF16 对比于 2026-11-24 在 trn3n.48xlarge 上测量，两次均使用修订版 v2 硅片的 NeuronCore 0。第二次测量中重复的 FP32 kernel 在 ScalarE 上与第一次相差不超过 0.003 个周期，在 VectorE 上从 fdim 256 起快 1.0 个周期。未测量的项目包括：gelu、任何在 GpSimd 引擎上运行的函数、BF16 输入下的 ScalarE，以及 VectorE 上的激活函数。',
-      '输入是常数 tile，计算结果没有与数值参考结果比对。上游在其 Neuron SDK 2.33 容器镜像（NKI 0.7）中运行这些 kernel；两次测量所用的主机驱动、编译器、运行时和 profiler 版本均未记录，也没有测量不同芯片之间的差异。',
-    ],
     // zh pending: English placeholder until the final translation pass.
     csvNote: 'Trainium3 transcendental functions: softmax exp and activation functions',
   },
@@ -366,11 +315,6 @@ export function TranscendentalFunctionsContent() {
     };
   };
 
-  const findings = t.notes.findings(
-    fitOverhead('softmax-bf16', 'exp_scalar_softmax'),
-    fitOverhead('activations', 'act_silu'),
-  );
-
   return (
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
       <UbenchxHub
@@ -420,18 +364,7 @@ export function TranscendentalFunctionsContent() {
             </Heading>
           </div>
         }
-        footer={
-          <Trn3Footer
-            result={TRANSCENDENTAL_FUNCTIONS_RESULT}
-            notes={[
-              t.notes.definition,
-              // The cycles axis carries no reference line, so its note does not describe one.
-              metric === 'interval_cycles' ? findings : `${t.notes.reference[metric]} ${findings}`,
-              t.notes.drawn,
-            ]}
-            methodology={t.methodology}
-          />
-        }
+        footer={<Trn3Footer result={TRANSCENDENTAL_FUNCTIONS_RESULT} />}
       />
     </div>
   );

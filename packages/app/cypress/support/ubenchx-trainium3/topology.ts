@@ -138,11 +138,6 @@ export function topologyTests() {
       cy.get(SCHEMATIC).blur();
       cy.get(`[data-testid="${ID}-tooltip"]`).should('not.exist');
 
-      cy.get(`[data-testid="${ID}-notes"]`)
-        .should('contain', 'Every value is a class measurement, not a measurement of that link')
-        .and('contain', 'Do not compare or subtract across the two')
-        .and('contain', 'differs by up to 0.47%')
-        .and('contain', 'Trainium3n node heatmap has no public data');
       cy.get(`[data-testid="${ID}-sources"] a`)
         .should('have.length', 7)
         .first()

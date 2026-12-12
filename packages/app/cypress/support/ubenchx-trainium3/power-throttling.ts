@@ -192,27 +192,6 @@ export function powerThrottlingTests() {
       cy.contains(`#${CHART} text`, 'Seconds since the kernels started').should('exist');
       xTickLabels().should('deep.eq', ['0', '30', '60', '90', '120', '150']);
 
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'Solid lines are 1 chip: all eight NeuronCores of one Trainium3')
-        .and('contain', 'Dashed lines are 1 NeuronCore running alone for 60 s')
-        .and('contain', 'A line stops where the profiler probe of its run starts (168 s and 48 s)')
-        .and('contain', '90 to 168 s for 1 chip, 3 to 48 s for 1 NeuronCore')
-        .and('contain', '1 NeuronCore running alone is not throttled in any precision')
-        .and('contain', 'its allowed rate reads 99.2%')
-        .and(
-          'contain',
-          'BF16 keeps 97.7%, while FP8 double-row, MXFP4 and MXFP8 are throttled to 90.0%, 86.1% and 68.6%',
-        )
-        .and('contain', 'in the 4 throttled runs it names power_3 for 87.1% to 99.1% of the probe')
-        .and('contain', 'temp_0 for at most 2.8%')
-        .and('contain', 'Power and temperature themselves were not measured')
-        .and('contain', 'The article’s 68.6% and 84.5% for MXFP8 are the 1 chip means')
-        .and('contain', 'MXFP4 on 1 chip at 2.4 GHz is 86.1% in the public data');
-      cy.contains(`[data-testid="trainium3-${SLUG}-notes"] a`, 'Matmul Performance').should(
-        'have.attr',
-        'href',
-        '/ubx/trainium3/matmul-performance',
-      );
       cy.get(`[data-testid="trainium3-${SLUG}-sources"] a`)
         .should('have.length', 6)
         .first()
@@ -221,17 +200,6 @@ export function powerThrottlingTests() {
           'match',
           /InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\/full_chip_matmul\/results\/trn3n_48xlarge_rev2_2026-11-24_full_chip_cores\.csv$/u,
         );
-
-      cy.get(`[data-testid="trainium3-${SLUG}-methodology-toggle"]`).click();
-      cy.get(`[data-testid="trainium3-${SLUG}-methodology"]`)
-        .should(
-          'contain',
-          'The mean of a run is the mean of the sweeps from 90 s to 168 s (156 samples)',
-        )
-        .and('contain', 'mean from 3 s to 48 s (90 samples)')
-        .and('contain', 'The first sample of a one-NeuronCore run is not drawn either')
-        .and('contain', 'flagged probe_active and partial_interval')
-        .and('contain', 'A running, unthrottled NeuronCore reads level 253 of 255 (99.2%)');
     });
 
     it('switches the y axis to the allowed rate and to throughput, and the clock to 2.0 GHz', () => {
@@ -320,10 +288,6 @@ export function powerThrottlingTests() {
         'FP8 double-row peak: 131.1 TFLOP/s',
       );
       cy.get(reference('peak-mxfp8')).should('have.text', 'MXFP8 and MXFP4 peak: 262.1 TFLOP/s');
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'At 2.0 GHz only MXFP8 on the whole chip is throttled, to 84.5%')
-        .and('contain', '221.6 TFLOP/s per NeuronCore at 2.0 GHz and 215.9 at 2.4 GHz')
-        .and('not.contain', 'BF16 keeps 97.7%');
 
       chooseOption(METRIC, 'Tensor Engine utilization (MFU)');
       cy.contains('h2', 'Tensor Engine utilization (MFU) under sustained matmul at 2.0 GHz').should(

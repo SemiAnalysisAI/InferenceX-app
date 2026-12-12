@@ -1,22 +1,13 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { sourceLinkClassName } from '@/components/ui/result-context';
-import { localePath } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
-import {
-  trainium3Chart,
-  trainium3ChartTable,
-  trainium3Number,
-  type Trainium3Row,
-} from '../dataset';
+import { trainium3Chart, trainium3ChartTable, trainium3Number } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
-import { hasTrainium3Test } from '../tests';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   useTrainium3Theme,
@@ -29,7 +20,6 @@ import { MatmulChart, type MatmulReference } from './MatmulChart';
 import {
   MATMUL_AXES,
   MATMUL_BURST_MATMULS,
-  MATMUL_HIGHLIGHTS,
   MATMUL_MODELS,
   MATMUL_MODES,
   MATMUL_PERFORMANCE_RESULT,
@@ -43,9 +33,6 @@ import {
 } from './result';
 
 const TEST = 'matmul-performance';
-/** The notes point to the sustained rates only once that view is in the menu. */
-const THROTTLING_TEST = 'power-throttling';
-const HAS_THROTTLING_VIEW = hasTrainium3Test(THROTTLING_TEST);
 
 const METRICS = [
   'throughput_tflops',
@@ -96,7 +83,6 @@ const rate = (value: number) => {
 const peakRate = (value: number) => value.toFixed(1);
 const cycles = (value: number) => count(Math.round(value));
 const percent = (value: number) => `${value.toFixed(1)}%`;
-const wholePercent = (value: number) => `${Math.round(value)}%`;
 const times = (value: number) => `${value.toFixed(2)}×`;
 const span = (min: number, max: number, format: (value: number) => string) =>
   format(min) === format(max) ? format(min) : `${format(min)}–${format(max)}`;
@@ -223,38 +209,6 @@ const STRINGS = {
     warmup: (matmuls: number) => (matmuls === 0 ? 'no warmup' : `${matmuls} warmup matmuls`),
     superseded: (executions: number) => `re-run, replaces ${executions} earlier executions`,
     instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
-    notes: {
-      meaning:
-        'Full-rate values for one NeuronCore: each point is a burst of 1,024 independent matmuls with both operands already in SBUF, timed after the Tensor Engine’s start-up throttle released and before any re-throttle. They are not sustained or whole-chip rates.',
-      sustained: ' Those are in ',
-      throttlingLink: 'Power Throttling',
-      sustainedAfter: ', which is also the only view with MXFP4.',
-      mxfp4: ' The public data has no N sweep for MXFP4, so it is not in this chart.',
-      models:
-        'The grey dotted lines are models, not measurements. Each peak is 128 × 128 processing elements (PEs) × 2 FLOP × 2.4 GHz × 1, 2 or 4 values per PE. A latency of N + 254 cycles and an interval of N cycles come from the ',
-      systolicLink: 'Systolic Array Model',
-      modelsAfter: '; N + 393 and N + 6 are constants the benchmark authors fitted to BF16.',
-      tiledInterval:
-        ' Both interval lines describe one instruction at a time. A row-tiled mode issues 2 or 4 side by side and its interval is counted across all tiles, so it sits at about a half or a quarter of the untiled interval.',
-      flags: (fullRate: string, sustained: string, fullCycles: string, sustainedCycles: string) =>
-        `Ringed points held full rate for only part of the burst before the throttle came back; their tooltips give the sustained rate. BF16 at N = 8 plots ${fullRate} TFLOP/s (${fullCycles} cycles per matmul) but sustains ${sustained} TFLOP/s (${sustainedCycles} cycles). Row-tiled points whose results no longer fit in PSUM side by side are left out, as upstream does, because they measure PSUM capacity rather than tiling: 4 row tiles at N = 2,048 and 4,096, and 2 row tiles at N = 4,096. Untiled Kp=32 has no full-rate value at N = 2,048 or 4,096.`,
-      backToBack: (slow: string, deficit: string, alternating: string, overFit: string) =>
-        `MXFP8 at N ≥ 1,024 runs at ${slow} TFLOP/s back-to-back, ${deficit} below the alternating kernel at the same N (${alternating} TFLOP/s), with an interval about ${overFit} above N + 6. It is plotted as measured: the serial re-run reproduced it, no re-throttle was recorded, and upstream does not explain it. The row-tiling kernels were only run alternating, so they have no line here.`,
-      mSweep: {
-        alternating:
-          'Only BF16 was swept over the stationary width M, and the alternating sweep was run at N = 512 only. M sets how many of the 128 PE columns hold weights, so throughput and its peak scale with M while the interval and the latency stay flat.',
-        'back-to-back':
-          'Only BF16 was swept over the stationary width M. M sets how many of the 128 PE columns hold weights, so throughput and its peak scale with M while the interval and the latency stay flat. N = 512 is the published figure; N = 128 and N = 4,096 come from the same session.',
-      },
-    },
-    methodology: [
-      'Each point is one NKI kernel that issues a burst of 1,024 independent Tensor Engine matmuls on one NeuronCore (LNC=1) of a trn3.48xlarge, with K contraction rows, M stationary columns and N moving columns already in SBUF. Each result overwrites one of the PSUM tiles the kernel rotates through: 8 up to N = 512, down to one at N = 4,096. BF16 uses nisa.nc_matmul (K = 128). FP8 uses perf_mode=double_row (K = 256, two fp8 values per PE). MXFP8 uses nisa.nc_matmul_mx (K = 512, four values per PE). The row-tiling kernels run MXFP8 on Kp = 64 or 32 of the 128 partitions, either one instruction at a time (untiled) or as 2 or 4 instructions side by side (row tiles). An untiled kernel keeps only Kp of the 128 PE rows busy, so its ceiling is Kp/128 of the MXFP8 peak: 157.3 TFLOP/s at Kp = 64 and 78.6 TFLOP/s at Kp = 32, the same numbers as the FP8 and BF16 peaks.',
-      'Timing comes from the Neuron profiler’s per-instruction trace on the device. The initiation interval is the start-to-start time of consecutive matmul instructions and sets throughput; latency is one matmul’s start-to-end time. Both are converted to cycles of the 2.4 GHz Tensor Engine clock. Throughput is 2 × K × M × N FLOPs per initiation interval, so an FP8 or MXFP8 FLOP is an 8-bit multiply-accumulate. For row-tiled modes the interval is between consecutive instructions across all tiles, about (N + 6) divided by the number of tiles, while latency is still one instruction.',
-      'Back-to-back reuses one stationary tile. Alternating switches between two stationary tiles, so every matmul has its own LoadStationary; the moving tile is the same each time. Latency in the alternating workload is the MultiplyMoving alone.',
-      'Each kernel ran 12 times and every fourth execution was profiled. The engine starts a burst throttled. A profiled execution is kept only if the throttle released, and its values cover the full-rate window: the matmuls after the release and before any re-throttle. Each point is the median of the 2 or 3 executions kept. Where a shape was run again, the later result file replaces the earlier one. BF16 alternating at N = 8, FP8 alternating up to N = 128 and every MXFP8 kernel first ran 32 back-to-back N = 512 matmuls as a warmup to release the throttle; these are not counted.',
-      'BF16 and FP8 points ran on NeuronCore 0. Each MXFP8 full-array width ran on a different chip, 16 at once, and the noisy widths were run again one at a time; row-tiling points ran on chips 0, 4, 8 and 12. Dips such as the one at N = 384 are differences between single executions that were not run again.',
-      'The matmuls are independent, so the interval reflects pipelined issue with up to 13 matmuls in flight; a chain of dependent matmuls would pay the full latency each time. The trace does not record why the engine throttles. Results are not checked against a reference, input casts and MX quantization happen before the burst and are not timed, and driver and runtime package versions were not recorded.',
-    ],
     csvNote: (title: string) => `Trainium3 matmul performance, ${title}`,
   },
   zh: {
@@ -375,38 +329,6 @@ const STRINGS = {
     warmup: (matmuls: number) => (matmuls === 0 ? '无 warmup' : `warmup ${matmuls} 次 matmul`),
     superseded: (executions: number) => `重跑结果，替换此前的 ${executions} 次执行`,
     instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
-    notes: {
-      meaning:
-        '图中是单个 NeuronCore 的全速数值：每个点对应连续 1,024 次相互独立的 matmul，两个操作数都已在 SBUF 中，只统计 Tensor Engine 启动降频解除之后、再次降频之前的部分。这些数值不代表持续运行或整颗芯片的速率。',
-      sustained: '后者见',
-      throttlingLink: '功耗降频',
-      sustainedAfter: '视图，MXFP4 也只出现在该视图。',
-      mxfp4: '公开数据中没有 MXFP4 的 N 扫描，因此本图不包含 MXFP4。',
-      models:
-        '灰色点线是模型，不是实测值。各峰值等于 128 × 128 个处理单元（PE）× 2 FLOP × 2.4 GHz × 每个 PE 的 1、2 或 4 个值。延迟 N + 254 个周期和启动间隔 N 个周期来自',
-      systolicLink: '脉动阵列模型',
-      modelsAfter: '；N + 393 和 N + 6 是基准测试作者针对 BF16 选取的拟合常数。',
-      tiledInterval:
-        '这两条启动间隔线描述的是一次只执行一条指令的情况。row tiling 模式有 2 条或 4 条指令并排执行，启动间隔按所有 tile 上相邻的指令计算，因此约为不做 row tiling 时的二分之一或四分之一。',
-      flags: (fullRate: string, sustained: string, fullCycles: string, sustainedCycles: string) =>
-        `带圆环的数据点只在 burst 的前一部分保持全速，随后再次被降频，其提示框给出持续速率。BF16 在 N = 8 处绘制的是 ${fullRate} TFLOP/s（每次 matmul ${fullCycles} 个周期），持续速率为 ${sustained} TFLOP/s（${sustainedCycles} 个周期）。与上游一致，结果在 PSUM 中无法并排放下的 row tiling 数据点不绘制，因为它们测到的是 PSUM 容量而不是 tiling 本身：4 个 row tile 时的 N = 2,048 和 4,096，以及 2 个 row tile 时的 N = 4,096。不做 row tiling 的 Kp=32 在 N = 2,048 和 4,096 下没有全速数值。`,
-      backToBack: (slow: string, deficit: string, alternating: string, overFit: string) =>
-        `MXFP8 在 N ≥ 1,024 时的连续模式吞吐量为 ${slow} TFLOP/s，比同一 N 下的交替模式（${alternating} TFLOP/s）低 ${deficit}，启动间隔比 N + 6 高约 ${overFit}。图中按实测值绘制：逐个重跑得到相同结果，trace 中没有再次降频的记录，上游也未给出解释。row tiling 的 kernel 只在交替模式下运行过，因此这里没有对应曲线。`,
-      mSweep: {
-        alternating:
-          '只有 BF16 扫描了 stationary 宽度 M，交替模式只在 N = 512 下扫描。M 决定 128 个 PE 列中有多少列装载权重，因此吞吐量及其峰值随 M 成比例变化，启动间隔和延迟保持不变。',
-        'back-to-back':
-          '只有 BF16 扫描了 stationary 宽度 M。M 决定 128 个 PE 列中有多少列装载权重，因此吞吐量及其峰值随 M 成比例变化，启动间隔和延迟保持不变。N = 512 是文章发布的图，N = 128 和 N = 4,096 来自同一批运行。',
-      },
-    },
-    methodology: [
-      '每个数据点对应一个 NKI kernel，它在一台 trn3.48xlarge 的单个 NeuronCore（LNC=1）上连续发出 1,024 条相互独立的 Tensor Engine matmul 指令：K 为收缩维度的行数，M 为 stationary 列数，N 为 moving 列数，操作数都已在 SBUF 中。每个结果覆盖写入 kernel 轮流使用的 PSUM tile 之一，N ≤ 512 时有 8 个，到 N = 4,096 时只剩 1 个。BF16 使用 nisa.nc_matmul（K = 128）；FP8 使用 perf_mode=double_row（K = 256，每个 PE 两个 fp8 值）；MXFP8 使用 nisa.nc_matmul_mx（K = 512，每个 PE 四个值）。row tiling 的 kernel 让 MXFP8 只占用 128 个 partition 中的 Kp = 64 或 32 个，要么每次只运行一条指令（不做 row tiling），要么 2 条或 4 条指令并排运行（row tile）。不做 row tiling 的 kernel 只让 128 行 PE 中的 Kp 行工作，其上限是 MXFP8 峰值的 Kp/128：Kp = 64 时为 157.3 TFLOP/s，Kp = 32 时为 78.6 TFLOP/s，数值上分别等于 FP8 和 BF16 的峰值。',
-      '计时取自 Neuron profiler 在设备上记录的逐指令 trace。启动间隔是相邻两条 matmul 指令开始时刻之差，它决定吞吐量；延迟是一条 matmul 从开始到结束的时间。两者都换算为 2.4 GHz Tensor Engine 时钟的周期数。吞吐量等于每个启动间隔完成 2 × K × M × N 次 FLOP，因此 FP8 或 MXFP8 的一次 FLOP 是一次 8 位乘加。对 row tiling 模式，启动间隔是所有 tile 上相邻指令之间的间隔，约为 (N + 6) 除以 tile 数，延迟仍按单条指令计。',
-      '连续模式复用同一个 stationary tile。交替模式在两个 stationary tile 之间切换，因此每次 matmul 都有自己的 LoadStationary，moving tile 始终是同一个。交替模式下的延迟只统计 MultiplyMoving 本身。',
-      '每个 kernel 运行 12 次，每 4 次采样一次。每个 burst 开始时 Tensor Engine 处于降频状态。只有降频解除的采样执行才被保留，其数值覆盖全速窗口，即降频解除之后、再次降频之前的 matmul。每个数据点是保留下来的 2 或 3 次执行的中位数。同一形状重跑过时，后一份结果文件替换前一份。BF16 交替模式的 N = 8、FP8 交替模式中 N ≤ 128 的点以及所有 MXFP8 kernel，都先运行 32 次 N = 512 的连续 matmul 作为 warmup 来解除降频，这些 matmul 不计入结果。',
-      'BF16 和 FP8 的数据点在 NeuronCore 0 上运行。MXFP8 整个阵列的每个宽度在不同芯片上运行，16 颗芯片同时进行，噪声较大的宽度再逐个重跑；row tiling 的数据点在 0、4、8、12 号芯片上运行。N = 384 处这样的下凹是单次执行之间的差异，没有重跑确认。',
-      '这些 matmul 相互独立，因此启动间隔反映的是流水化发射，最多有 13 条 matmul 同时在执行；相互依赖的 matmul 链每次都要付出完整的延迟。trace 没有记录 Tensor Engine 降频的原因。结果没有与参考值比对，输入的类型转换和 MX 量化在 burst 之前完成、不计时，驱动和运行时软件包的版本也没有记录。',
-    ],
     csvNote: (title: string) => `Trainium3 matmul 性能，${title}`,
   },
 } as const;
@@ -606,29 +528,6 @@ export function MatmulPerformanceContent() {
     };
   };
 
-  // Only the alternating N sweep has row-tiled modes, and only the interval is counted across tiles.
-  const tiledIntervalNote = axis === 'n' && workload === 'alternating' && metric === 'ii_cycles';
-
-  const stateNote = (() => {
-    if (axis === 'm') return t.notes.mSweep[workload];
-    if (workload === 'alternating') {
-      const flagged = MATMUL_HIGHLIGHTS.bf16AlternatingN8 as Trainium3Row;
-      return t.notes.flags(
-        rate(trainium3Number(flagged, 'throughput_tflops')!),
-        rate(trainium3Number(flagged, 'sustained_tflops')!),
-        cycles(trainium3Number(flagged, 'ii_cycles')!),
-        cycles(trainium3Number(flagged, 'sustained_ii_cycles')!),
-      );
-    }
-    const slow = MATMUL_HIGHLIGHTS.mxfp8LargeN;
-    return t.notes.backToBack(
-      span(...slow.backToBackTflops, rate),
-      span(...slow.throughputDeficitPct, wholePercent),
-      span(...slow.alternatingTflops, rate),
-      span(...slow.intervalOverFitPct, wholePercent),
-    );
-  })();
-
   return (
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
       <UbenchxHub
@@ -704,42 +603,7 @@ export function MatmulPerformanceContent() {
             </Heading>
           </div>
         }
-        footer={
-          <Trn3Footer
-            result={MATMUL_PERFORMANCE_RESULT}
-            notes={[
-              <>
-                {t.notes.meaning}
-                {HAS_THROTTLING_VIEW && (
-                  <>
-                    {t.notes.sustained}
-                    <Link
-                      href={localePath(`/ubx/trainium3/${THROTTLING_TEST}`, locale)}
-                      className={sourceLinkClassName}
-                    >
-                      {t.notes.throttlingLink}
-                    </Link>
-                    {t.notes.sustainedAfter}
-                  </>
-                )}
-                {t.notes.mxfp4}
-              </>,
-              <>
-                {t.notes.models}
-                <Link
-                  href={localePath('/ubx/trainium3/systolic-array', locale)}
-                  className={sourceLinkClassName}
-                >
-                  {t.notes.systolicLink}
-                </Link>
-                {t.notes.modelsAfter}
-                {tiledIntervalNote && t.notes.tiledInterval}
-              </>,
-              stateNote,
-            ]}
-            methodology={t.methodology}
-          />
-        }
+        footer={<Trn3Footer result={MATMUL_PERFORMANCE_RESULT} />}
       />
     </div>
   );

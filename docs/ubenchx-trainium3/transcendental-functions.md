@@ -71,7 +71,7 @@ Reference lines are dotted and labelled as a model: 512 elements per cycle for V
 
 No point is flagged: every `(kernel, fdim)` has three complete profiled executions. No error bars are drawn, because the three executions differ by at most 0.023 cycles.
 
-The always-visible notes state which clock converts time to cycles, that the reference lines are a model, that VectorE holds about 56 cycles per instruction up to `fdim` 64 (128 with BF16 input) while ScalarE has no latency floor, which runs the curves come from, and that gelu, the GpSimd engine and ScalarE with BF16 input are not in the public data.
+Under the graph the page shows only the links to the source files; it has no notes and no methodology fold. The API's `metadata` and this page carry the rest: which clock converts time to cycles, that the reference lines are a model, that VectorE holds about 56 cycles per instruction up to `fdim` 64 (128 with BF16 input) while ScalarE has no latency floor, which runs the curves come from, and that gelu, the GpSimd engine and ScalarE with BF16 input are not in the public data.
 
 `view-model.ts` builds the drawn curves, the references and the CSV table from the result module; the page computes no displayed value itself.
 

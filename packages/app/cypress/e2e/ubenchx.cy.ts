@@ -1,4 +1,5 @@
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
+import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
 import { psumSbufBandwidthTests } from '../support/ubenchx-trainium3/psum-sbuf-bandwidth';
@@ -93,57 +94,12 @@ describe('uBenchX hub and test routes', () => {
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
   });
 
-  it('collapses methodology notes by default on every uBenchX test and expands them on click', () => {
+  it('collapses methodology notes by default on every cross-hardware uBenchX test and expands them on click', () => {
     const cases = [
       ['/ubx/mem-bw', 'ubenchx', 'triton.testing.do_bench'],
       ['/ubx/tpc-skyline', 'tpc-skyline', null],
       ['/ubx/core-memory-profiles', 'sm-l2', null],
       ['/ubx/core-memory-profiles', 'core-profile', 'Six passes are averaged'],
-      [
-        '/ubx/trainium3/hbm-bandwidth',
-        'trainium3-hbm-bandwidth',
-        'Hardware DGE generates them in a dedicated block at run time',
-      ],
-      [
-        '/ubx/trainium3/psum-sbuf-bandwidth',
-        'trainium3-psum-sbuf-bandwidth',
-        'GpSimd cannot access PSUM',
-      ],
-      [
-        '/ubx/trainium3/systolic-array',
-        'trainium3-systolic-array',
-        'The queue is skewed, each row starting one cycle after the row above',
-      ],
-      [
-        '/ubx/trainium3/matmul-performance',
-        'trainium3-matmul-performance',
-        'Each kernel ran 12 times and every fourth execution was profiled',
-      ],
-      [
-        '/ubx/trainium3/power-throttling',
-        'trainium3-power-throttling',
-        'Twelve seconds before the end of each run core 0 runs one profiled execution',
-      ],
-      [
-        '/ubx/trainium3/transcendental-functions',
-        'trainium3-transcendental-functions',
-        'It is an initiation interval, not the duration of one instruction',
-      ],
-      [
-        '/ubx/trainium3/intra-lnc-communication',
-        'trainium3-intra-lnc-communication',
-        'the 4th, 8th and 12th of 12 executions are profiled',
-      ],
-      [
-        '/ubx/trainium3/collectives',
-        'trainium3-collectives',
-        'Sizes follow the nccl-tests grid from 8 B to 4 GiB',
-      ],
-      [
-        '/ubx/trainium3/topology',
-        'trainium3-topology',
-        'the other pairs were reached with an LD_PRELOAD shim',
-      ],
     ] as const;
     for (const [path, testId, text] of cases) {
       cy.visit(path, dismissModal);
@@ -588,21 +544,26 @@ describe('Trainium3 microbenchmark set', () => {
     assertSelectedSet('trainium3');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
-    cy.get('[role="listbox"] [role="group"]').first().should('contain', 'Memory');
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
-    // Eight views in five groups. Intra-LNC Communication is not one of them: Collectives draws
-    // its measurement as a world size and links to its page.
-    cy.get('[role="listbox"] [role="group"]').should('have.length', 5);
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
-        'HBM Bandwidth',
-        'PSUM and SBUF Bandwidth',
-        'Systolic Array Model',
-        'Matmul Performance',
-        'Power Throttling',
-        'Transcendental Functions',
-        'Collectives',
-        'UltraServer Topology',
+    // Eight views in three sections: Memory, Compute (the tensor engine and the transcendental
+    // functions) and Communication (the collectives and the topology). Intra-LNC Communication is
+    // not one of them: Collectives draws its measurement as a world size.
+    cy.get('[role="listbox"] [role="group"]').should(($groups) => {
+      const menu = [...$groups].map((group) =>
+        [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
+          item.textContent?.trim(),
+        ),
+      );
+      expect(menu).to.deep.eq([
+        ['Memory', 'HBM Bandwidth', 'PSUM and SBUF Bandwidth'],
+        [
+          'Compute',
+          'Systolic Array Model',
+          'Matmul Performance',
+          'Power Throttling',
+          'Transcendental Functions',
+        ],
+        ['Communication', 'Collectives', 'UltraServer Topology'],
       ]);
     });
     cy.get('body').type('{esc}');
@@ -661,6 +622,32 @@ describe('Trainium3 microbenchmark set', () => {
   it('sends the bare Trainium3 path to its first microbenchmark', () => {
     cy.visit('/ubx/trainium3', dismiss);
     cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+  });
+
+  it('shows only the source links under a Trainium3 view: no notes and no methodology fold', () => {
+    for (const slug of TRAINIUM3_TEST_SLUGS) {
+      cy.visit(`/ubx/trainium3/${slug}`, dismiss);
+      const sources = `[data-testid="trainium3-${slug}-sources"]`;
+      if (slug === 'systolic-array') {
+        // A model has no source files, so nothing follows its diagram.
+        cy.get('[data-testid="systolic-readout"]').should('be.visible');
+        cy.get(sources).should('not.exist');
+      } else {
+        cy.get(sources)
+          .should('contain', 'Source data: ')
+          .find('a')
+          .should('have.length.at.least', 1)
+          .each(($link) => {
+            expect($link.attr('href')).to.match(
+              /^https:\/\/github\.com\/SemiAnalysisAI\/InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\//u,
+            );
+          });
+      }
+      // The topology heatmap keeps the reading notes beside its cells; they are not a footer.
+      cy.get('[data-testid$="-notes"]:not([data-testid$="-heatmap-notes"])').should('not.exist');
+      cy.get('[data-testid$="-methodology-toggle"]').should('not.exist');
+      cy.get('[data-testid$="-methodology"]').should('not.exist');
+    }
   });
 
   hbmBandwidthTests();

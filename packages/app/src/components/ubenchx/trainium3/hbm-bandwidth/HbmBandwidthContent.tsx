@@ -1,11 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { sourceLinkClassName } from '@/components/ui/result-context';
-import { localePath } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
@@ -117,45 +114,6 @@ const STRINGS = {
     partial: (share: string) =>
       `Partial capture: the trace holds ${share} of the burst, and the value covers that part only.`,
     instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
-    notes: {
-      definition:
-        'Burst throughput between HBM and the on-chip SBUF, with each byte counted once. ',
-      copyLink: 'HBM copy bandwidth',
-      copyAfter:
-        ' counts each byte twice (read and write) and times the whole kernel, so the two views are not comparable point for point.',
-      scopes: {
-        'one-neuroncore':
-          'The lines are 1 NeuronCore running alone, on NeuronCore 0. Add Chip under Scope to draw all eight NeuronCores running at once as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
-        'full-chip':
-          'The lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time, added up. Add NeuronCore under Scope to draw 1 NeuronCore running alone as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
-        both: 'Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time. Dashed lines are 1 NeuronCore running alone. With both scopes selected the y axis is MBU, because in GB/s 1 chip carries about eight times 1 NeuronCore; remove one scope to read GB/s. Click a legend entry to hide or show its series.',
-      },
-      reference: {
-        bandwidth_gbps: {
-          'one-neuroncore':
-            'The dotted line is a share of AWS’s specification, not a measured limit: one eighth (612.5 GB/s) of the 4.9 TB/s AWS gives for 1 chip.',
-          'full-chip':
-            'The dotted line is AWS’s specification for 1 chip (4.9 TB/s), not a measured limit.',
-        },
-        mbu_pct:
-          'MBU is each series’ bandwidth as a percentage of its own reference, which is a share of AWS’s specification and not a measured limit: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore. The dotted line marks 100%.',
-      },
-      partial: {
-        'one-neuroncore':
-          'The ringed point (the static store at 128 KiB) is a partial capture: the trace holds half of the burst, and the value covers that half.',
-        'full-chip':
-          'The ringed point (the static store at 128 KiB) is a partial capture: the trace holds half of the burst, and the value covers that half.',
-        both: 'The ringed points (static stores at 128 KiB, 1 chip and 1 NeuronCore) are partial captures: the trace holds half of the burst, and the value covers that half.',
-      },
-    },
-    methodology: [
-      'Each point is an NKI kernel that issues one burst of back-to-back dma_copy instructions, each moving a tile of 128 partitions of fp16 data: HBM to SBUF for load, SBUF to HBM for store. The message size is the bytes of one copy; a burst is 64 to 1,024 copies and moves 64 to 256 MiB.',
-      'The three descriptor modes differ only in where the DMA descriptors come from. Static descriptors are written to HBM before the kernel runs. Hardware DGE generates them in a dedicated block at run time. Software DGE generates them on the GpSimd engine at run time.',
-      'Bandwidth is the burst’s payload bytes divided by the time from its first DMA packet’s start to its last packet’s end, read from the Neuron profiler’s per-packet trace on the device. Idle gaps inside the burst count; kernel launch and setup do not. No host timing and no clock-cycle conversion is involved.',
-      'One NeuronCore is the median of 3 profiled executions on NeuronCore 0. The full chip is eight processes, one per NeuronCore, running the same kernel at the same time: each NeuronCore’s value is the median of 4 profiled executions and the eight are added, so the profiled executions are not one synchronized snapshot.',
-      'One NeuronCore’s 16 DMA engines carry about 38 GB/s each, about 611 GB/s together, so the one-NeuronCore curve may be limited by the engines rather than by HBM.',
-      'Measured on chip 0 of one trn3.48xlarge. Chip-to-chip variation was not measured for this benchmark, the copied data is not checked against a reference, and the exact compiler, runtime and driver builds were not recorded for these runs.',
-    ],
     csvNote: (access: string, scopes: string) => `Trainium3 HBM bandwidth: ${access}, ${scopes}`,
   },
   zh: {
@@ -221,43 +179,6 @@ const STRINGS = {
     partial: (share: string) =>
       `采集不完整：trace 只记录了突发传输的 ${share}，数值仅覆盖这一部分。`,
     instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
-    notes: {
-      definition: 'HBM 与片上 SBUF 之间的突发传输吞吐量，每个字节只计一次。',
-      copyLink: 'HBM 拷贝带宽',
-      copyAfter: '视图将每个字节计两次（读和写），并对整个 kernel 计时，因此两个视图不能逐点对比。',
-      scopes: {
-        'one-neuroncore':
-          'The lines are 1 NeuronCore running alone, on NeuronCore 0. Add Chip under Scope to draw all eight NeuronCores running at once as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
-        'full-chip':
-          'The lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time, added up. Add NeuronCore under Scope to draw 1 NeuronCore running alone as well; the y axis then becomes MBU. Click a legend entry to hide or show its series.',
-        both: 'Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel at the same time. Dashed lines are 1 NeuronCore running alone. With both scopes selected the y axis is MBU, because in GB/s 1 chip carries about eight times 1 NeuronCore; remove one scope to read GB/s. Click a legend entry to hide or show its series.',
-      },
-      reference: {
-        bandwidth_gbps: {
-          'one-neuroncore':
-            'The dotted line is a share of AWS’s specification, not a measured limit: one eighth (612.5 GB/s) of the 4.9 TB/s AWS gives for 1 chip.',
-          'full-chip':
-            'The dotted line is AWS’s specification for 1 chip (4.9 TB/s), not a measured limit.',
-        },
-        mbu_pct:
-          'MBU is each series’ bandwidth as a percentage of its own reference, which is a share of AWS’s specification and not a measured limit: 4.9 TB/s for 1 chip, and one eighth of it (612.5 GB/s) for 1 NeuronCore. The dotted line marks 100%.',
-      },
-      partial: {
-        'one-neuroncore':
-          'The ringed point (the static store at 128 KiB) is a partial capture: the trace holds half of the burst, and the value covers that half.',
-        'full-chip':
-          'The ringed point (the static store at 128 KiB) is a partial capture: the trace holds half of the burst, and the value covers that half.',
-        both: 'The ringed points (static stores at 128 KiB, 1 chip and 1 NeuronCore) are partial captures: the trace holds half of the burst, and the value covers that half.',
-      },
-    },
-    methodology: [
-      '每个数据点对应一个 NKI kernel，它连续发出一组 dma_copy 指令，每条指令搬运一个含 128 个 partition 的 fp16 tile：load 为 HBM 到 SBUF，store 为 SBUF 到 HBM。消息大小指单次拷贝的字节数；一次突发传输包含 64 至 1,024 次拷贝，共搬运 64 至 256 MiB。',
-      '三种描述符模式的区别只在于 DMA 描述符的来源。静态描述符在 kernel 运行前写入 HBM；硬件 DGE 在运行时由专用硬件模块生成；软件 DGE 在运行时由 GpSimd 引擎生成。',
-      '带宽等于突发传输的有效载荷字节数，除以第一个 DMA 包开始到最后一个 DMA 包结束之间的时间，时间取自 Neuron profiler 在设备上记录的逐包 trace。突发传输内部的空闲间隔计入，kernel 的启动和准备阶段不计入。全程不使用主机侧计时，也不做时钟周期换算。',
-      '单个 NeuronCore 的数值是 NeuronCore 0 上 3 次被采样执行的中位数。整颗芯片的数值来自八个进程（每个 NeuronCore 一个）同时运行同一 kernel：每个 NeuronCore 取 4 次被采样执行的中位数，再将八个值相加，因此这些被采样的执行并不是同一时刻的快照。',
-      '单个 NeuronCore 的 16 个 DMA 引擎每个约承载 38 GB/s，合计约 611 GB/s，因此单个 NeuronCore 的曲线可能受限于 DMA 引擎，而不是 HBM。',
-      '测量在一台 trn3.48xlarge 的 0 号芯片上完成。本项基准测试没有测量不同芯片之间的差异，没有将拷贝后的数据与参考值比对，也没有记录这些运行所用编译器、运行时和驱动的确切版本。',
-    ],
     csvNote: (access: string, scopes: string) => `Trainium3 HBM bandwidth: ${access}, ${scopes}`,
   },
 } as const;
@@ -304,7 +225,6 @@ export function HbmBandwidthContent() {
   );
 
   const sizes = useMemo(() => model[0].points.map((point) => point.x), [model]);
-  const hasPartialCapture = model.some((entry) => entry.points.some((point) => point.flagged));
 
   const tooltip = (point: Trn3Point, entry: Trn3Series): Trn3TooltipContent => {
     const { row } = point;
@@ -417,27 +337,7 @@ export function HbmBandwidthContent() {
             </Heading>
           </div>
         }
-        footer={
-          <Trn3Footer
-            result={HBM_BANDWIDTH_RESULT}
-            notes={[
-              <>
-                {t.notes.definition}
-                <Link href={localePath('/ubx/mem-bw', locale)} className={sourceLinkClassName}>
-                  {t.notes.copyLink}
-                </Link>
-                {t.notes.copyAfter}
-              </>,
-              t.notes.scopes[selection],
-              metric === 'mbu_pct'
-                ? t.notes.reference.mbu_pct
-                : t.notes.reference.bandwidth_gbps[scopes[0]],
-              // Only the direction that holds the ringed points explains them.
-              ...(hasPartialCapture ? [t.notes.partial[selection]] : []),
-            ]}
-            methodology={t.methodology}
-          />
-        }
+        footer={<Trn3Footer result={HBM_BANDWIDTH_RESULT} />}
       />
     </div>
   );

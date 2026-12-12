@@ -10,7 +10,6 @@ import {
 const SLUG = 'transcendental-functions';
 const CHART = 'trainium3-transcendental-functions';
 const METRIC_SELECT = 'trainium3-transcendental-metric';
-const NOTES = '[data-testid="trainium3-transcendental-functions-notes"]';
 const TOOLTIP = `[data-chart-tooltip="${CHART}"]`;
 const API = '/api/v1/views/ubenchx?hardware=trainium3&test=transcendental-functions';
 
@@ -177,20 +176,6 @@ export function transcendentalFunctionsTests() {
         .should('contain', '117.8 elements/cycle')
         .and('contain', 'The six functions measure the same interval at this fdim.');
 
-      cy.get(NOTES)
-        .should('contain', '1.2 GHz for both VectorE and ScalarE')
-        .and('contain', 'a model and not a measurement')
-        .and(
-          'contain',
-          'VectorE holds a floor of about 56 cycles per instruction up to fdim 64 with FP32 input and up to fdim 128 with BF16 input',
-        )
-        .and(
-          'contain',
-          'softmax exp costs fdim + 23.1 cycles and an activation function fdim + 22.1 cycles',
-        )
-        .and('contain', 'The activation curve is the mean of silu, sigmoid, rsqrt, softplus, sqrt')
-        .and('contain', 'an earlier FP32-only run on trn3.48xlarge agrees with it within 1 cycle')
-        .and('contain', 'Not in the public data: gelu, any function on the GpSimd engine');
       cy.get('[data-testid="trainium3-transcendental-functions-sources"] a')
         .should('have.length', 2)
         .then(($links) => {
@@ -224,10 +209,6 @@ export function transcendentalFunctionsTests() {
       chartPoint(CHART, VECTOR_BF16, 1024).should(($point) => {
         expect(drawnY($point).toFixed(1)).to.equal('90.7');
       });
-      cy.get(NOTES).should(
-        'contain',
-        'Data-path utilization divides each curve by its own data-path width',
-      );
 
       chooseOption(METRIC_SELECT, 'Cycles per instruction');
       cy.contains(
@@ -242,9 +223,6 @@ export function transcendentalFunctionsTests() {
       chartPoint(CHART, VECTOR_BF16, 128).should(($point) => {
         expect(drawnY($point).toFixed(1)).to.equal('55.9');
       });
-      cy.get(NOTES)
-        .should('not.contain', 'dotted line')
-        .and('contain', 'VectorE holds a floor of about 56 cycles per instruction');
 
       chooseOption(METRIC_SELECT, 'Elements per cycle');
       expectApiParity('throughput_elements_per_cycle');

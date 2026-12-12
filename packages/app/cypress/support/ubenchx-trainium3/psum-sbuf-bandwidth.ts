@@ -43,11 +43,6 @@ const cell = (key: string, bytes: number, column: string) => {
 };
 const one = (value: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-/** A column of one engine's row in the per-copy fit table. */
-const fit = (engine: string, column: string) =>
-  PSUM_SBUF_BANDWIDTH_RESULT.tables!.find((table) => table.id === 'per-copy-fit')!.rows.find(
-    (row) => row.engine === engine,
-  )![column] as number;
 
 const references = () => cy.get(`#${CHART} g.trn3-reference`);
 const reference = (key: string) => `#${CHART} g.trn3-reference[data-reference="${key}"]`;
@@ -207,18 +202,6 @@ export function psumSbufBandwidthTests() {
         '2 MiB',
       ]);
 
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'Solid lines with filled markers are one engine copying alone')
-        .and('contain', 'Dashed lines with open markers are both engines copying at once')
-        .and('contain', 'the largest change is ScalarE at 256 KiB: -0.21%')
-        .and('contain', 'model ceilings, not measurements')
-        .and('contain', 'No measured point reaches them')
-        .and('contain', '511.0 bytes per cycle for one engine (ScalarE alone at 2 MiB)')
-        .and('contain', '1,018.2 for both (1 MiB per engine)')
-        .and('contain', 'the sum of the two engines’ rates measured in the same run')
-        // The notes stay in cycle units: the GB/s equivalent is a tooltip and methodology value.
-        .and('not.contain', '614.4 GB/s');
-      cy.contains('a', 'HBM bandwidth').should('have.attr', 'href', '/ubx/trainium3/hbm-bandwidth');
       cy.get(`[data-testid="trainium3-${SLUG}-sources"] a`)
         .should('have.length', 2)
         .first()
@@ -227,19 +210,6 @@ export function psumSbufBandwidthTests() {
           'match',
           /InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\/trn3_psum_bw\/results\/trn3_48xlarge_rev2_2026-11-05_psum\.csv$/u,
         );
-
-      // The methodology states the fixed cost per copy that the public data give.
-      cy.get(`[data-testid="trainium3-${SLUG}-methodology-toggle"]`).click();
-      cy.get(`[data-testid="trainium3-${SLUG}-methodology"]`)
-        .should('contain', '8.2 cycles (6.8 ns) on ScalarE and 15.1 cycles (12.6 ns) on VectorE')
-        .and(
-          'contain',
-          `${one(fit('scalar', 'fixed_cycles'))} cycles (${one(fit('scalar', 'fixed_ns'))} ns) on ScalarE and ${one(fit('vector', 'fixed_cycles'))} cycles (${one(fit('vector', 'fixed_ns'))} ns) on VectorE`,
-        )
-        .and('contain', 'the intercept of a fit, not a directly timed quantity')
-        .and('contain', 'about 8 and 15 cycles')
-        .and('contain', 'or 614.4 GB/s at 1.2 GHz')
-        .and('contain', 'Memory bandwidth utilization (MBU) is a rate as a percentage');
     });
 
     it('switches the y axis to memory bandwidth utilization and to cycles per copy', () => {
@@ -269,10 +239,6 @@ export function psumSbufBandwidthTests() {
         .and('have.text', '100% MBU: the model ceiling')
         .and(($line) => expect(datum<{ value: number }>($line[0]).value).to.eq(100));
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(100, 120));
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'MBU is each series’ rate as a percentage of its own model ceiling')
-        .and('contain', '99.8% for one engine (ScalarE alone at 2 MiB)')
-        .and('contain', '99.4% for both (1 MiB per engine)');
       chartPoint(CHART, COMBINED, 32 * KIB).trigger('mouseenter', { force: true });
       cy.get(TOOLTIP)
         .should('contain', 'ScalarE + VectorE · both at once')
@@ -296,10 +262,6 @@ export function psumSbufBandwidthTests() {
       yTicks().should(($ticks) => {
         expect(tickValues($ticks)).to.deep.eq([100, 200, 500, 1000, 2000, 5000]);
       });
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'plus a fixed cost of about 8.2 cycles on ScalarE and 15.1 on VectorE')
-        .and('contain', 'the two engines’ sum is not drawn on this axis')
-        .and('not.contain', 'It is computed on this page');
       chartPoint(CHART, VECTOR_ALONE, 32 * KIB).trigger('mouseenter', { force: true });
       cy.get(TOOLTIP)
         .should('contain', 'VectorE · alone')

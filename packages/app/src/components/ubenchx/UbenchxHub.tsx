@@ -44,10 +44,8 @@ const STRINGS = {
     coreProfilesTitle: 'Core Memory-Access Profiles',
     trainium3Groups: {
       memory: 'Memory',
-      tensorEngine: 'Tensor Engine',
-      transcendental: 'Transcendental Functions',
+      compute: 'Compute',
       communication: 'Communication',
-      topology: 'Topology',
     },
     trainium3Tests: {
       'hbm-bandwidth': 'HBM Bandwidth',
@@ -78,10 +76,9 @@ const STRINGS = {
     coreProfilesTitle: '核心访存特征',
     trainium3Groups: {
       memory: '内存',
-      tensorEngine: 'Tensor Engine',
-      transcendental: '超越函数',
+      // zh pending: translated in the final pass.
+      compute: 'Compute',
       communication: '通信',
-      topology: '拓扑',
     },
     trainium3Tests: {
       'hbm-bandwidth': 'HBM 带宽',

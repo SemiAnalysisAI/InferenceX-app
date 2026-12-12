@@ -287,25 +287,6 @@ export const STRINGS = {
       'The article’s core-to-core figure was drawn from a newer run that is not published. This matrix is the public file, and differs from the article by up to 0.47%.',
     trainium3nNote:
       'The article also shows a node heatmap for Trainium3n (one switch plane). Its data is not public, so it is not shown here.',
-    notes: {
-      classMeasurement:
-        'Every value is a class measurement, not a measurement of that link. Upstream measured one or two placements per XOR offset of the two endpoints, and the value is shown on every pair with the same offset; the selection panel says where it was measured. Positions in the drawing are schematic, and switch trays are not drawn.',
-      separate:
-        'Numbers inside a chip and numbers between chips come from different experiments. Inside a chip: a profiled chain of nisa.sendrecv exchanges, and GB/s per NeuronCore pair at 2 MiB. Between chips: one nccom-test all_gather, and GB/s per chip with eight NeuronCore pairs at 64 MiB each. Do not compare or subtract across the two.',
-      article:
-        'The page shows the public result files. The article’s core-to-core matrix comes from a newer, unpublished run and differs by up to 0.47%. The article’s Trainium3n node heatmap has no public data and is not shown.',
-    },
-    methodology: [
-      'Measured on a trn3.48xlarge UltraServer: 2 racks × 2 nodes × 16 chips × 8 NeuronCores = 512 NeuronCores, with Gen1 switch trays and two switch planes per rack. Software: Neuron SDK 2.33, NKI 0.7, runtime 2.35.30. Dates: 2026-11-11 to 2026-11-13. Cycles are at the 1.2 GHz NeuronCore clock, a configured value: every time was measured in nanoseconds and multiplied by 1.2.',
-      'Inside a chip: nisa.sendrecv between two NeuronCores, default DMA engine. Latency is the slope of profiled device time against the length of a chain of 512 B exchanges. Bandwidth is GB/s per NeuronCore pair, per direction, at 2 MiB, and is still latency-bound. The stock runtime only pairs a NeuronCore with the other NeuronCore of its SEngine; the other pairs were reached with an LD_PRELOAD shim that swaps entries of the driver’s core map, leaving compiler, runtime and driver unchanged. One NeuronCore pair per offset was measured, on chip 0 of node 3.',
-      'Inside an SEngine the GPSIMD engine is faster at 512 B (858 cycles against 2,254), but it stops at 128 KiB and does not work across SEngines. The chip heatmap shows it on the same-SEngine cells above the diagonal, as the upstream figure does.',
-      'Between chips: an HBM all_gather between the same NeuronCore of two chips, as 2-rank groups. Latency is the median time of one 512 B operation reported by nccom-test (50 operations after 10 warm-up operations), with the runtime’s default algorithm: mesh, except ring for the other rack at the same slot and another chip index. Bandwidth is GB/s per chip, one direction, with all 8 NeuronCore pairs of the chip pair sending 64 MiB each: ring algorithm, or mesh for two-hop pairs.',
-      'The steady-state rates (385, 245, 112, 149 and 100 GB/s) were entered by hand upstream; their raw captures are not in the repository. 112 GB/s was measured on one two-hop offset and entered for all seven; 149 GB/s was measured on two same-plane offsets and entered for all eight; 149 and 100 GB/s come from runs whose outputs were not checked.',
-      'A second 512 B clock exists inside a node: a dependent chain of all_gathers under the profiler (6,943, about 5,817 and about 7,935 cycles for tray partner, same plane and two hops). It reads about 1,800 cycles higher than nccom-test and is shown in the panel as a separate field.',
-      'Between chips, every value is for equal core indices. Different core indices were measured only on three chip offsets of node 0; many of those pairings run only as a collective_permute, or do not run at all.',
-      'EFA classes describe what the stock runtime does for 2-rank groups, not the wiring: one group over all ranks stays on NeuronLink between nodes in the same slot. Routes depend on the SDK version.',
-      'Link budgets (512 GB/s tray link, 512 GB/s to the switch plane, 128 GB/s rack to rack, per chip) are design values from an earlier SemiAnalysis article, not measurements. Rack membership and node numbering come from the driver source. The order of trays, the side of each chip, the place of SEngines on a die and the cable port are not known.',
-    ],
     csvNote:
       'Trainium3 UltraServer topology: one row per drawn link, with the measurement of its class',
   },
@@ -587,25 +568,6 @@ export const STRINGS = {
       '文章中的核心间交换图取自一次尚未公开的较新运行。此处的矩阵来自公开文件，与文章相差最多 0.47%。',
     trainium3nNote:
       '文章还给出了 Trainium3n（单交换平面）的节点热力图。其数据未公开，因此此处不显示。',
-    notes: {
-      classMeasurement:
-        '每个数值都是类别测量值，而不是对该条链路本身的测量。上游对两端的每个 XOR 偏移只测量一到两个位置，数值用于偏移相同的每一对；选中项详情会说明测量位置。图中的位置仅为示意，交换托盘未绘制。',
-      separate:
-        '芯片内与芯片间的数值来自不同的实验。芯片内：在 profiler 下运行一串 nisa.sendrecv 交换，带宽是每对 NeuronCore 在 2 MiB 下的 GB/s。芯片间：nccom-test 的单次 all_gather，带宽是八对 NeuronCore 各发送 64 MiB 时每颗芯片的 GB/s。两者不能相互比较或相减。',
-      article:
-        '本页显示公开的结果文件。文章中的核心间矩阵来自一次未公开的较新运行，与本页相差最多 0.47%。文章中的 Trainium3n 节点热力图没有公开数据，因此不显示。',
-    },
-    methodology: [
-      '测量在一台 trn3.48xlarge UltraServer 上完成：2 个机柜 × 2 个节点 × 16 颗芯片 × 8 个 NeuronCore，共 512 个 NeuronCore，使用 Gen1 交换托盘，每个机柜有两个交换平面。软件：Neuron SDK 2.33、NKI 0.7、runtime 2.35.30。日期：2026-11-11 至 2026-11-13。周期数按 1.2 GHz 的 NeuronCore 时钟计算，该频率是配置值：所有时间均以纳秒测得，再乘以 1.2。',
-      '芯片内：两个 NeuronCore 之间的 nisa.sendrecv，使用默认 DMA 引擎。延迟是一串 512 B 交换的 profiler 设备时间随链长变化的斜率。带宽是每对 NeuronCore、单方向在 2 MiB 下的 GB/s，仍受延迟限制。原厂 runtime 只能把一个 NeuronCore 与同一 SEngine 的另一个 NeuronCore 配对；其余配对通过 LD_PRELOAD shim 交换驱动 core map 中的条目来实现，编译器、runtime 和驱动均未改动。每个偏移只测量一对 NeuronCore，位置是节点 3 的芯片 0。',
-      '在同一 SEngine 内，GPSIMD 引擎在 512 B 时更快（858 周期，对比 2,254 周期），但它最大只支持 128 KiB，也不能跨 SEngine 使用。与上游图表一致，芯片热力图在对角线上方的同 SEngine 单元格中显示 GPSIMD 的数值。',
-      '芯片间：两颗芯片上编号相同的 NeuronCore 之间以 2-rank 组运行 HBM all_gather。延迟是 nccom-test 报告的单次 512 B 操作的中位耗时（10 次 warmup 操作之后的 50 次操作），使用 runtime 的默认算法：一般为 Mesh，另一机柜相同槽位且芯片编号不同时为 Ring。带宽是每颗芯片、单方向的 GB/s，这对芯片的 8 对 NeuronCore 各发送 64 MiB：使用 Ring 算法，两跳配对使用 Mesh。',
-      '稳态速率（385、245、112、149 和 100 GB/s）由上游手工录入，其原始采集数据不在仓库中。112 GB/s 只在一个两跳偏移上测得，并沿用于全部七个两跳偏移；149 GB/s 在两个同平面偏移上测得，并沿用于全部八个；149 和 100 GB/s 来自未校验输出的运行。',
-      '节点内还有第二种 512 B 时钟：在 profiler 下运行的 all_gather 依赖链（同托盘、同平面、两跳分别为 6,943、约 5,817 和约 7,935 周期）。它比 nccom-test 的读数高约 1,800 周期，在详情面板中作为单独字段显示。',
-      '芯片间的所有数值都在核心编号相同的两端之间测得。核心编号不同的情况只在节点 0 的三个芯片偏移上测量过；其中许多配对只能以 collective_permute 运行，或根本无法运行。',
-      'EFA 类别描述的是原厂 runtime 对 2-rank 组的处理方式，而不是布线：覆盖全部 rank 的单个组在相同槽位的节点之间仍走 NeuronLink。路由取决于 SDK 版本。',
-      '链路预算（每颗芯片：托盘链路 512 GB/s，到交换平面 512 GB/s，机柜间 128 GB/s）是 SemiAnalysis 此前文章给出的设计值，并非实测。机柜归属和节点编号来自驱动源码。托盘的排列顺序、每颗芯片位于哪一侧、SEngine 在 die 上的位置以及线缆所用端口均未知。',
-    ],
     csvNote: 'Trainium3 UltraServer 拓扑：每条绘制的链路一行，附其类别的测量值',
   },
 } as const;
