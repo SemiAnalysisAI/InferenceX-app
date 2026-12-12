@@ -1,10 +1,8 @@
 /**
- * What the power-throttling graph draws: the figure of the article. For one scope, the four
- * precisions under the default profile and under the clock-limited profile, side by side on one
- * x axis and one y axis. A run is a line, its utilization (MFU), with a band above it up to the
- * rate the chip allows, both as a percentage of the Tensor Engine peak at the reference clock
- * (2.4 GHz), so that the two profiles are on one scale. Pure, and every plotted value is a column
- * of the result the read-only API returns, so the page, its tests and the API cannot disagree.
+ * What the power-throttling graph draws. For one scope, one profile and one y axis: the four
+ * precisions, each as the line it achieved and the line the chip allowed. Pure, and every plotted
+ * value is a column of the result the read-only API returns, so the page, its tests and the API
+ * cannot disagree.
  */
 import {
   trainium3ChartTable,
@@ -15,7 +13,6 @@ import {
 } from '../dataset';
 import {
   POWER_CLOCKS,
-  POWER_COLUMNS,
   POWER_LEVEL_SETTLED_FROM_S,
   POWER_PRECISIONS,
   powerRun,
@@ -31,57 +28,71 @@ export const POWER_VIEW_SCOPES = [
   'one-neuroncore',
 ] as const satisfies readonly PowerScope[];
 
-/** The plotted columns: both on the scale of the reference clock. */
-export const POWER_PLOTTED = POWER_COLUMNS['reference-clock'];
+/** The profiles the page offers: the default one (2.4 GHz), then the clock-limited one (2.0 GHz). */
+export const POWER_VIEW_PROFILES = POWER_CLOCKS;
 
-/** The space between two panels, as a share of a panel's time span. */
-const PANEL_GAP_SHARE = 0.07;
 /**
- * The top of the y axis: room above 100% for the label of an unthrottled run. 1 NeuronCore alone
- * is never throttled, so all four of a panel's labels stack above one allowed rate of 99.2% and
- * need more of it.
+ * The y axes the page offers. `flop-utilization` is against the Tensor Engine peak at the
+ * reference clock (2.4 GHz) under both profiles; `normalized-flop-utilization` is against the peak
+ * at the clock the profile runs at.
  */
-const Y_TOP_PCT: Record<PowerScope, number> = { 'eight-neuroncores': 104, 'one-neuroncore': 108 };
+export const POWER_METRICS = [
+  'throughput',
+  'flop-utilization',
+  'normalized-flop-utilization',
+] as const;
+export type PowerMetric = (typeof POWER_METRICS)[number];
 
-export interface PowerPanel {
-  clock: PowerClock;
-  /** Where the panel starts on the shared x axis: a sample is drawn at `offset + time_s`. */
-  offset: number;
-}
+/** The two lines of a precision: what it reached, and what the chip's throttle let it reach. */
+export const POWER_LINES = ['achieved', 'allowed'] as const;
+export type PowerLine = (typeof POWER_LINES)[number];
+
+/** The column of the API's `timeline` rows that each line of each y axis plots. */
+export const POWER_METRIC_COLUMNS = {
+  throughput: { achieved: 'tflops', allowed: 'allowed_tflops' },
+  'flop-utilization': { achieved: 'utilization_ref_pct', allowed: 'allowed_ref_pct' },
+  'normalized-flop-utilization': { achieved: 'utilization_pct', allowed: 'allowed_pct' },
+} as const satisfies Record<PowerMetric, Record<PowerLine, string>>;
+
+/** Whether a y axis is a percentage of a peak; the other one is TFLOP/s. */
+export const powerMetricIsPercent = (metric: PowerMetric) => metric !== 'throughput';
+
+/** The top of a percentage axis: a little room above 100%. */
+const PERCENT_TOP = 102;
+/** The room above the highest allowed throughput, as a share of it. */
+const THROUGHPUT_HEADROOM = 0.05;
 
 export interface PowerPoint {
   x: number;
-  /** Utilization (MFU) against the peak at the reference clock. */
   y: number;
-  /** The allowed rate on the same scale: the upper edge of the run's band. */
-  bandTo: number;
   seriesKey: string;
   row: Trainium3Row;
 }
 
 export interface PowerSeries {
-  /** The series key of the API's `timeline` chart: `<precision>_<scope>_<clock>`. */
+  /** `<run>_<line>`, where the run is the series key of the API's `timeline` chart. */
   key: string;
   run: PowerRun;
-  panel: PowerPanel;
-  /**
-   * The highest allowed rate over the rows flagged `in_average`, after the throttle has settled:
-   * where the run's label sits, as in the published figure (plot_mfu.py:98).
-   */
-  labelY: number;
-  /** How many rows the run's means cover. */
+  line: PowerLine;
+  /** The plotted column of the run's rows. */
+  column: string;
+  /** The mean of the plotted column over the rows flagged `in_average`. */
+  mean: number;
+  /** How many rows that mean covers. */
   samples: number;
   points: PowerPoint[];
 }
 
 export interface PowerFigure {
   scope: PowerScope;
-  /** How long a panel is, in seconds: every run of the scope is drawn up to its probe. */
+  clock: PowerClock;
+  metric: PowerMetric;
+  /** How long the runs are drawn, in seconds: every run of the scope is drawn up to its probe. */
   span: number;
-  panels: PowerPanel[];
-  /** Panel by panel, and in each the four precisions. */
+  /** The four achieved lines, then the four allowed lines. */
   series: PowerSeries[];
   xDomain: [number, number];
+  /** The same under both profiles, so that switching the profile does not move the axis. */
   yDomain: [number, number];
 }
 
@@ -90,6 +101,9 @@ const number = (row: Trainium3Row, column: string): number => {
   if (value === null) throw new Error(`Trainium3 power throttling: a row has no ${column}`);
   return value;
 };
+
+/** The key of one line of one run. */
+export const powerSeriesKey = (run: string, line: PowerLine) => `${run}_${line}`;
 
 /**
  * Whether a sample is on the graph. A run is drawn up to its profiler probe, as the published
@@ -102,84 +116,105 @@ export function powerSampleDrawn(row: Trainium3Row): boolean {
   return row.probe_active !== true && row.partial_interval !== true;
 }
 
-/** The figure for one scope: both profiles, the four precisions in each. */
-export function powerFigure(timeline: Trainium3Chart, scope: PowerScope): PowerFigure {
-  const runs = POWER_CLOCKS.flatMap((clock) =>
-    POWER_PRECISIONS.map((precision) => powerRun(powerRunKey(precision, scope, clock))),
+const timelineRows = (timeline: Trainium3Chart, run: PowerRun): Trainium3Row[] => {
+  const entry = timeline.series.find((candidate) => candidate.key === run.key);
+  if (!entry) throw new Error(`Trainium3 power throttling: no timeline for ${run.key}`);
+  return entry.rows.filter(powerSampleDrawn);
+};
+
+/** The y range of one scope and y axis, over the runs of both profiles. */
+function powerYDomain(
+  timeline: Trainium3Chart,
+  scope: PowerScope,
+  metric: PowerMetric,
+): [number, number] {
+  const columns = POWER_METRIC_COLUMNS[metric];
+  const rows = POWER_CLOCKS.flatMap((clock) =>
+    POWER_PRECISIONS.flatMap((precision) =>
+      timelineRows(timeline, powerRun(powerRunKey(precision, scope, clock))),
+    ),
   );
+  if (!powerMetricIsPercent(metric)) {
+    const highest = Math.max(...rows.map((row) => number(row, columns.allowed)));
+    return [0, highest * (1 + THROUGHPUT_HEADROOM)];
+  }
+  // A percentage axis starts below the lowest utilization once the throttle has settled, as
+  // upstream's does (plot_mfu.py:76-77): the dip of the first two seconds runs out of the plot.
+  const lowest = Math.min(
+    ...rows
+      .filter((row) => number(row, 'time_s') >= POWER_LEVEL_SETTLED_FROM_S)
+      .map((row) => number(row, columns.achieved)),
+  );
+  return [10 * Math.floor(lowest / 10) - 5, PERCENT_TOP];
+}
+
+/** The figure for one scope, profile and y axis: the four precisions, achieved and allowed. */
+export function powerFigure(
+  timeline: Trainium3Chart,
+  scope: PowerScope,
+  clock: PowerClock,
+  metric: PowerMetric,
+): PowerFigure {
+  const runs = POWER_PRECISIONS.map((precision) => powerRun(powerRunKey(precision, scope, clock)));
   const spans = new Set(runs.map((run) => number(run.row, 'window_to_s')));
   if (spans.size !== 1)
     throw new Error(`Trainium3 power throttling: the ${scope} runs do not end at one time`);
   const [span] = spans;
-  const gap = span * PANEL_GAP_SHARE;
-  const panels = POWER_CLOCKS.map((clock, index) => ({ clock, offset: index * (span + gap) }));
 
-  const series = runs.map((run) => {
-    const entry = timeline.series.find((candidate) => candidate.key === run.key);
-    if (!entry) throw new Error(`Trainium3 power throttling: no timeline for ${run.key}`);
-    const panel = panels.find((candidate) => candidate.clock === run.clock)!;
-    const rows = entry.rows.filter(powerSampleDrawn);
-    const averaged = rows.filter((row) => row.in_average === true);
-    return {
-      key: run.key,
-      run,
-      panel,
-      labelY: Math.max(...averaged.map((row) => number(row, POWER_PLOTTED.allowed))),
-      samples: averaged.length,
-      points: rows.map((row) => ({
-        x: panel.offset + number(row, 'time_s'),
-        y: number(row, POWER_PLOTTED.utilization),
-        bandTo: number(row, POWER_PLOTTED.allowed),
-        seriesKey: run.key,
-        row,
-      })),
-    };
-  });
-
-  // The y axis starts below the lowest utilization once the throttle has settled, as upstream's
-  // does (plot_mfu.py:76-77): the dip of the first two seconds runs out of the plot.
-  const lowest = Math.min(
-    ...series.flatMap((entry) =>
-      entry.points
-        .filter((point) => number(point.row, 'time_s') >= POWER_LEVEL_SETTLED_FROM_S)
-        .map((point) => point.y),
-    ),
+  const series = POWER_LINES.flatMap((line) =>
+    runs.map((run) => {
+      const key = powerSeriesKey(run.key, line);
+      const column = POWER_METRIC_COLUMNS[metric][line];
+      const rows = timelineRows(timeline, run);
+      const averaged = rows.filter((row) => row.in_average === true);
+      return {
+        key,
+        run,
+        line,
+        column,
+        mean: averaged.reduce((sum, row) => sum + number(row, column), 0) / averaged.length,
+        samples: averaged.length,
+        points: rows.map((row) => ({
+          x: number(row, 'time_s'),
+          y: number(row, column),
+          seriesKey: key,
+          row,
+        })),
+      };
+    }),
   );
+
   const pad = span * 0.012;
   return {
     scope,
+    clock,
+    metric,
     span,
-    panels,
     series,
-    xDomain: [-pad, panels.at(-1)!.offset + span + pad],
-    yDomain: [10 * Math.floor(lowest / 10) - 5, Y_TOP_PCT[scope]],
+    xDomain: [-pad, span + pad],
+    yDomain: powerYDomain(timeline, scope, metric),
   };
 }
 
-/** The y ticks: every 10% from the first ten above the axis' start to 100%. */
-export function powerYTicks(figure: PowerFigure): number[] {
+/**
+ * The y ticks of a percentage axis: every 10% up to 100%, or every 5% where the axis covers 20%
+ * or less. A throughput axis leaves its ticks to the chart.
+ */
+export function powerYTicks(figure: PowerFigure): number[] | undefined {
+  if (!powerMetricIsPercent(figure.metric)) return undefined;
+  const step = 100 - figure.yDomain[0] <= 20 ? 5 : 10;
   const ticks: number[] = [];
-  for (let tick = 10 * Math.ceil(figure.yDomain[0] / 10); tick <= 100; tick += 10) ticks.push(tick);
+  for (let tick = step * Math.ceil(figure.yDomain[0] / step); tick <= 100; tick += step)
+    ticks.push(tick);
   return ticks;
 }
 
-/** The x ticks: in every panel, one every `step` seconds from the start of its runs. */
+/** The x ticks: one every `step` seconds from the start of the runs. */
 export function powerXTicks(figure: PowerFigure, step: number): number[] {
-  return figure.panels.flatMap((panel) =>
-    Array.from(
-      { length: Math.floor(figure.span / step) + 1 },
-      (_, index) => panel.offset + index * step,
-    ),
-  );
+  return Array.from({ length: Math.floor(figure.span / step) + 1 }, (_, index) => index * step);
 }
 
-/** The seconds into its run that an x value stands for: the label of an x tick. */
-export function powerPanelTime(figure: PowerFigure, x: number): number {
-  const panel = figure.panels.findLast((candidate) => x >= candidate.offset) ?? figure.panels[0];
-  return x - panel.offset;
-}
-
-/** The CSV table: every sample of the sixteen runs, whatever the scope on the graph. */
+/** The CSV table: every sample of the sixteen runs, whatever is on the graph. */
 export function powerCsvTable(timeline: Trainium3Chart): {
   headers: string[];
   rows: Trainium3Cell[][];
