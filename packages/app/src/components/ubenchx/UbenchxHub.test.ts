@@ -48,6 +48,15 @@ describe('uBenchX benchmark sets', () => {
     expect(labels).toEqual([null, 'Trainium3']);
   });
 
+  it('puts its maker’s logo on the button of an accelerator set, and none on the cross-hardware one', () => {
+    const logos = UBENCHX_SETS.map((set) => ('logo' in set ? set.logo : null));
+    expect(logos).toEqual([null, { light: 'aws.svg', dark: 'aws-dark.svg' }]);
+    // Both files are the site's own.
+    for (const logo of logos)
+      for (const file of logo ? [logo.light, logo.dark] : [])
+        expect(existsSync(path.resolve(APP_DIR, '../../public/logos', file))).toBe(true);
+  });
+
   it('uses keys that the read-only API accepts as its hardware parameter', async () => {
     for (const set of UBENCHX_SETS) {
       const response = await GET(

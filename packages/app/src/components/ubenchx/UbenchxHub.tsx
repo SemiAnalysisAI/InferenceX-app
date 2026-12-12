@@ -121,13 +121,50 @@ export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];
  */
 export const UBENCHX_SETS = [
   { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
-  { key: 'trainium3', label: 'Trainium3', path: trainium3TestPath(TRAINIUM3_DEFAULT_TEST) },
-] as const satisfies readonly { key: string; label?: string; path: string }[];
+  {
+    key: 'trainium3',
+    label: 'Trainium3',
+    // The maker's logo stands before the name on the set's button: files under `/logos`, one
+    // for a light surface and one for a dark one.
+    logo: { light: 'aws.svg', dark: 'aws-dark.svg' },
+    path: trainium3TestPath(TRAINIUM3_DEFAULT_TEST),
+  },
+] as const satisfies readonly {
+  key: string;
+  label?: string;
+  logo?: { light: string; dark: string };
+  path: string;
+}[];
 
 export type UbenchxHardware = (typeof UBENCHX_SETS)[number]['key'];
 
 /** The set a hub shows when a page names none: the cross-hardware views. */
 export const UBENCHX_DEFAULT_SET = UBENCHX_SETS[0].key;
+
+const SET_LOGO_CLASS = 'h-4 w-auto shrink-0 object-contain';
+
+/**
+ * The maker's logo of an accelerator set. It is decoration: the button is named by its label.
+ * The two files are read straight from `/logos`, so the hub does not load the logo catalog.
+ */
+function SetLogo({ logo }: { logo: { light: string; dark: string } }) {
+  return (
+    <>
+      <img
+        src={`/logos/${logo.light}`}
+        alt=""
+        aria-hidden="true"
+        className={`inline-block dark:hidden ${SET_LOGO_CLASS}`}
+      />
+      <img
+        src={`/logos/${logo.dark}`}
+        alt=""
+        aria-hidden="true"
+        className={`hidden dark:inline-block ${SET_LOGO_CLASS}`}
+      />
+    </>
+  );
+}
 
 type HubProps = {
   controls?: ReactNode;
@@ -176,6 +213,7 @@ export function UbenchxHub({
               options={UBENCHX_SETS.map((set) => ({
                 value: set.key,
                 label: 'label' in set ? set.label : t.crossHardware,
+                icon: 'logo' in set ? <SetLogo logo={set.logo} /> : undefined,
                 testId: `ubenchx-set-${set.key}`,
               }))}
               onValueChange={(value) => {
@@ -225,7 +263,8 @@ export function UbenchxHub({
                               <SelectGroup key={group}>
                                 <SelectLabel>{t.trainium3Groups[group]}</SelectLabel>
                                 {tests.map((test) => (
-                                  <SelectItem key={test.slug} value={test.slug}>
+                                  // A view stands a step in from the name of its section.
+                                  <SelectItem key={test.slug} value={test.slug} className="pl-4">
                                     {t.trainium3Tests[test.slug]}
                                   </SelectItem>
                                 ))}
