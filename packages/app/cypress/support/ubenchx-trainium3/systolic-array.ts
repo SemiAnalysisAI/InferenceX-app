@@ -97,9 +97,16 @@ export function systolicArrayTests() {
 
       // The empty array: 16 dashed slots, the whole queue waiting, nothing in PSUM.
       assertFrame(5, 0);
-      cy.get(id('systolic-cycle')).should('have.text', 'Cycle: –/10');
-      cy.get(id('systolic-readout')).should('contain', 'The array is empty');
+      // The cycle counter is the one text under the drawing, and it announces each step.
+      cy.get(id('systolic-cycle'))
+        .should('have.text', 'Cycle: –/10')
+        .and('have.attr', 'role', 'status')
+        .and('have.attr', 'aria-live', 'polite');
       cy.get(id('systolic-show-all')).should('be.disabled');
+      // No description under the controls: neither a hint line nor a box that describes the step.
+      cy.get(id('systolic-hint')).should('not.exist');
+      cy.get(id('systolic-readout')).should('not.exist');
+      cy.get(id('systolic-show-all')).closest('[data-slot="card"]').find('p').should('not.exist');
       cy.get(id('systolic-x-2-1'))
         .should('have.attr', 'data-state', 'stored')
         .and('contain', '1,2');
@@ -120,10 +127,6 @@ export function systolicArrayTests() {
         .should('have.length', 1)
         .and('have.text', 'LoadStationary');
       cy.get(id('systolic-load-arrow')).should('have.attr', 'data-active', 'true');
-      cy.get(id('systolic-readout')).should(
-        'contain',
-        'drops into the PE at array row k, column i',
-      );
       cy.get(id('systolic-cycle')).should('have.text', 'Cycle: –/10');
 
       // Cycle 0: y[0][0] enters and the top-left PE starts z[0][0].
@@ -138,9 +141,7 @@ export function systolicArrayTests() {
       cy.get(id('systolic-instruction')).should('have.text', 'MultiplyMoving');
       cy.get(id('systolic-multiply-arrow')).should('have.attr', 'data-active', 'true');
       cy.get(id('systolic-cycle')).should('have.text', 'Cycle: 0/10');
-      cy.get(id('systolic-readout'))
-        .should('contain', 'Entered this cycle: y00.')
-        .and('contain', 'Nothing reaches PSUM yet');
+      cy.get('[data-testid^="systolic-z-"][data-fresh="true"]').should('have.length', 0);
 
       // Cycle 3: z[0][0] gets its fourth product in the bottom-left PE and is written.
       press('next', 3);
@@ -151,10 +152,7 @@ export function systolicArrayTests() {
         .and('have.attr', 'data-fresh', 'true');
       output(0, 1).should('have.attr', 'data-state', 'partial').and('have.attr', 'data-terms', '3');
       cy.get(id('systolic-wire-0')).should('have.attr', 'data-active', 'true');
-      cy.get(id('systolic-written-0-0')).should(
-        'have.text',
-        'z00 = xT00·y00 + xT01·y10 + xT02·y20 + xT03·y30',
-      );
+      cy.get('[data-testid^="systolic-z-"][data-fresh="true"]').should('have.length', 1);
 
       // Back one step: the write is undone.
       press('back');
@@ -166,12 +164,12 @@ export function systolicArrayTests() {
       // Cycle 6 writes one output per array column; Reset returns to the empty array.
       press('next', 4);
       assertFrame(5, 8);
-      cy.get('[data-testid^="systolic-written-"]').should('have.length', 4);
+      cy.get('[data-testid^="systolic-z-"][data-fresh="true"]').should('have.length', 4);
       press('reset');
       assertFrame(5, 0);
     });
 
-    it('isolates one output, jumps to its cycles, shows all again and plays', () => {
+    it('isolates one output, steps through its cycles, shows all again and plays', () => {
       cy.visit(trainium3Path('systolic-array'), dismissStarModal);
       assertFrame(5, 0);
       const timeline = systolicOutputTimeline(SYSTOLIC_ARRAY_MODELS[5], 1, 2);
@@ -180,37 +178,26 @@ export function systolicArrayTests() {
       output(1, 2).should('have.attr', 'aria-pressed', 'true');
       cy.get(id('systolic-selected-outline')).should('have.length', 1);
       cy.get(id('systolic-show-all')).should('be.enabled');
-      cy.get(id('systolic-readout'))
-        .should('contain', 'Isolating z12 = row 1 of xT · column 2 of y')
-        .and('contain', 'Written to PSUM row 1, column 2 at the end of cycle 6.')
-        .and('not.contain', '(written)');
-      cy.get('[data-testid^="systolic-jump-"]').should(($buttons) => {
-        expect([...$buttons].map((button) => button.textContent)).to.deep.eq(
-          timeline.products.map((product) => `cycle ${product.cycle}`),
-        );
-      });
-      cy.get('[data-testid^="systolic-term-"][data-status="upcoming"]').should('have.length', 4);
+      // Isolating an output draws no text about it.
+      cy.get(id('systolic-readout')).should('not.exist');
+      cy.get('[data-testid^="systolic-jump-"]').should('not.exist');
 
-      // Jump to the third product of z[1][2]: cycle 5, in the PE at row 2, column 1.
-      cy.get(id('systolic-jump-2')).should('have.text', 'cycle 5').click();
+      // Step to the third product of z[1][2]: cycle 5, in the PE at row 2, column 1.
+      expect(timeline.products.map((product) => product.cycle)).to.deep.eq([3, 4, 5, 6]);
+      press('next', timeline.products[2].step);
       assertFrame(5, timeline.products[2].step, { i: 1, j: 2 });
       diagram().should('have.attr', 'data-cycle', '5');
       pe(2, 1).should('have.attr', 'data-z', '1,2').and('have.attr', 'data-terms', '3');
-      cy.get(id('systolic-term-0')).should('have.attr', 'data-status', 'done');
-      cy.get(id('systolic-term-2'))
-        .should('have.attr', 'data-status', 'now')
-        .and('contain', 'row 2: + xT12·y22 (now)');
-      cy.get(id('systolic-term-3')).should('have.attr', 'data-status', 'upcoming');
       // Everything outside array column 1 is faded.
       pe(2, 1).find('rect').first().should('have.attr', 'opacity', '1');
       pe(2, 0).find('rect').first().should('have.attr', 'opacity', '0.1');
 
-      // The last jump is the cycle that writes it.
-      cy.get(id('systolic-jump-3')).click();
+      // The next cycle adds the last product and writes it.
+      press('next');
       // Four outputs are written in this cycle, but only the isolated one's wire stays lit.
       assertFrame(5, timeline.written.step, { i: 1, j: 2 });
       output(1, 2).should('have.attr', 'data-state', 'written');
-      cy.get(id('systolic-readout')).should('contain', 'at the end of cycle 6. (written)');
+      diagram().should('have.attr', 'data-cycle', '6');
       cy.get(id('systolic-wire-1')).should('have.attr', 'data-active', 'true');
       cy.get(id('systolic-wire-0')).should('have.attr', 'data-active', 'false');
 
@@ -218,7 +205,6 @@ export function systolicArrayTests() {
       assertFrame(5, timeline.written.step);
       output(1, 2).should('have.attr', 'aria-pressed', 'false');
       cy.get(id('systolic-show-all')).should('be.disabled');
-      cy.get(id('systolic-readout')).should('contain', 'Written to PSUM this cycle:');
       pe(2, 0).find('rect').first().should('have.attr', 'opacity', '1');
 
       // Clicking the isolated output again, or Esc, also shows everything.
@@ -378,7 +364,7 @@ export function systolicArrayTests() {
       assertFrame(5, 2);
       cy.get(id('systolic-instruction')).should('have.text', 'MultiplyMoving');
       output(0, 0).click();
-      cy.get(id('systolic-jump-3')).click();
+      press('next', 3);
       assertFrame(5, 5, { i: 0, j: 0 });
     });
   });

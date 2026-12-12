@@ -630,7 +630,7 @@ describe('Trainium3 microbenchmark set', () => {
       const sources = `[data-testid="trainium3-${slug}-sources"]`;
       if (slug === 'systolic-array') {
         // A model has no source files, so nothing follows its diagram.
-        cy.get('[data-testid="systolic-readout"]').should('be.visible');
+        cy.get('[data-testid="systolic-cycle"]').should('be.visible');
         cy.get(sources).should('not.exist');
       } else {
         cy.get(sources)

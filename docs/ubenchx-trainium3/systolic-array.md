@@ -29,12 +29,11 @@ The schedule has `steps + 2` frames: the empty array, LoadStationary, then one f
 
 ## Presentation
 
-One card holds the diagram, the controls and a step readout. Nothing follows them: the view has no notes, no methodology fold and, being a model, no source files to link.
+One card holds the diagram and, under it, the controls with a cycle counter. The card has no text description: no hint line, no box that describes the step, no notes, no methodology fold and, being a model, no source files to link.
 
 - **Diagram.** The stationary matrix (K by M) sits above the queue, the moving matrix (K by N) above the array, PSUM (M by N) below it. Cells are labelled with their index pair. x is green, y is orange, z is purple; `colors.ts` defines fill, outline, label and text colour per role for the light and the dark theme, and a unit test holds labels and text to 4.5:1 contrast and outlines to 3:1. The colours reach the drawing as CSS custom properties that the `dark:` variant switches, so the server-rendered page already has the right theme and does not repaint when it hydrates. Surfaces, lines and other text use theme tokens. A legend names the three roles.
-- **Controls.** Reset, Back, Next, Play or Pause, and Show all, with a cycle counter. Play advances one step every 1.7 s and stops on the last frame; pressed on the last frame it starts over from the empty array. The left and right arrow keys step back and forward, and Esc shows everything again. The arrow keys are left alone while focus is in a control that uses them itself, such as an open select.
-- **Isolating an output.** Clicking a z cell, in PSUM or in the array, fades everything that does not feed that output. The readout then lists its K products with a "cycle" button each, which jumps to the cycle that adds the product. Clicking the cell again, Show all or Esc ends it. The PSUM cells are buttons that take keyboard focus, and they stay mounted across steps so focus is not lost.
-- **Readout.** A live region states what the current step does: what entered, what each PE computes, and the full sum of every output written in this cycle.
+- **Controls.** Reset, Back, Next, Play or Pause, and Show all, with a cycle counter (`Cycle: 3/10`), which is also the live region that announces a step to a screen reader. Play advances one step every 1.7 s and stops on the last frame; pressed on the last frame it starts over from the empty array. The left and right arrow keys step back and forward, and Esc shows everything again. The arrow keys are left alone while focus is in a control that uses them itself, such as an open select.
+- **Isolating an output.** Clicking a z cell, in PSUM or in the array, fades everything that does not feed that output; stepping then shows its K products being added, one per cycle. Clicking the cell again, Show all or Esc ends it. The PSUM cells are buttons that take keyboard focus, and they stay mounted across steps so focus is not lost.
 - **Motion.** A cell that moved slides in from where it was, a new cell grows in and a cell that left fades out. Nothing plays on load. With `prefers-reduced-motion: reduce` every step, including the ones Play takes, is drawn in its final state at once.
 - **Size.** The drawing uses the chart type scale at its natural size and scales between 0.85 and 1.2 times of it with the card; narrower windows scroll it sideways, and a line under the drawing then says so. Its width depends on N, because the queue and both N-wide matrices grow.
 
@@ -43,7 +42,7 @@ One card holds the diagram, the controls and a step readout. Nothing follows the
 - `hardware=trainium3&test=systolic-array` returns `charts: []` and `extras.model`: `k`, `m`, `n`, `steps`, `stationary` and `schedule` for the page's default, N = 5. `extras.variants` holds the same model at N = 3 and N = 8.
 - **Moving columns (N)** changes which schedule is drawn. The API returns all three, so the control needs no parameter. The page animates the very objects that `result.ts` puts into `extras`, so it cannot draw a step the API does not return.
 - Reset, Back, Next, Play, the arrow keys, Show all and isolating an output are presentation-only: they choose a frame, or dim parts of it.
-- The cycle of each product and of each write shown in the readout is read from the schedule (`systolicOutputTimeline`), not recomputed in the view.
+- The page draws each frame of the schedule as it is and computes nothing from it. `systolicOutputTimeline` in `model.ts` reads the cycle of each product and of the write of one output off the schedule; the tests use it.
 - There is no CSV or image export: the view has no data series, and the schedule is available from the API.
 - No inference or unofficial-run overlay is involved.
 
@@ -59,12 +58,12 @@ The model explains the order of operations. It does not predict timing.
 ## Differences from the article
 
 - The article spells the second instruction "MovingMultiply (MM)". The page writes `MultiplyMoving`, the name in AWS's NKI documentation and in the owner's diagram (see Source).
-- `N + 254` on the page is the model's count for a 128 by 128 array, `N + (128 - 1) + (128 - 1)`. It is stated as a model, next to the link to the measured values when that view exists.
+- The model's count for a 128 by 128 array is `N + 254` cycles, `N + (128 - 1) + (128 - 1)`. The page does not state it; the tooltip of the N selector gives the drawn array's `N + 6`.
 
 ## Differences from the original diagram
 
-- The original builds a text readout in its script, but its page has no element to show it in, so no text appears. The port shows the readout.
+- The original builds a text readout in its script, but its page has no element to show it in, so no text appears. The port shows no readout either.
 - Pressing Play on the last frame resets the original's counter without redrawing, so the empty array is skipped. The port draws the empty array, then plays.
-- The port adds the N selector (the original is fixed at N = 5), keyboard focus on the PSUM cells, a live region, and index subscripts as markup instead of Unicode subscript characters, which stop at 4 in the original.
+- The port adds the N selector (the original is fixed at N = 5), keyboard focus on the PSUM cells, a live region on the cycle counter, and index subscripts as markup instead of Unicode subscript characters, which stop at 4 in the original.
 - Labels of cells that are faded because they are not due yet stay readable; the original fades the whole cell to 30%.
 - The two instruction arrows have more room, so the `LoadStationary` label no longer touches its arrowhead.
