@@ -1,6 +1,13 @@
+import { boundingSphere, selectionPoints3D } from '@/components/ubenchx/trainium3/topology/camera';
 import { rampColor } from '@/components/ubenchx/trainium3/topology/colors';
-import { TOPOLOGY_EXTRAS, topologyLinks } from '@/components/ubenchx/trainium3/topology/measure';
+import { buildLayout3D } from '@/components/ubenchx/trainium3/topology/layout';
+import {
+  TOPOLOGY_EXTRAS,
+  TOPOLOGY_STRUCTURE,
+  topologyLinks,
+} from '@/components/ubenchx/trainium3/topology/measure';
 import { LINK_CLASSES } from '@/components/ubenchx/trainium3/topology/structure';
+import type { Selection } from '@/components/ubenchx/trainium3/topology/view-model';
 
 import { chooseOption, dismissStarModal, trainium3Path } from './common';
 
@@ -11,6 +18,10 @@ const SCHEMATIC = `[data-testid="${ID}-schematic"]`;
 const HEATMAP = `[data-testid="${ID}-heatmap"]`;
 const MODEL = `[data-testid="${ID}-3d"]`;
 const CANVAS = `[data-testid="${ID}-canvas"]`;
+const MENU = `[data-testid="${ID}-menu"]`;
+const MENU_TOGGLE = `[data-testid="${ID}-menu-toggle"]`;
+const SETTINGS_TOGGLE = `[data-testid="${ID}-menu-settings-toggle"]`;
+const RETURN_VIEW = `[data-testid="${ID}-return-view"]`;
 
 const field = (name: string) => `[data-testid="${ID}-panel-${name}"]`;
 const API = '/api/v1/views/ubenchx?hardware=trainium3&test=topology';
@@ -42,6 +53,21 @@ const inBrowserWindow = (x: number, y: number) => {
   return { x: box.left + x * scale, y: box.top + y * scale };
 };
 
+/**
+ * Moves the real pointer of the test browser out of the page. Left over the page, it sends a move
+ * of its own whenever the page scrolls under it, and that move ends a hover the test began.
+ * Chromium only.
+ */
+const parkPointer = () =>
+  cy.wrap(null).then(() =>
+    Cypress.browser.family === 'chromium'
+      ? Cypress.automation('remote:debugger:protocol', {
+          command: 'Input.dispatchMouseEvent',
+          params: { type: 'mouseMoved', x: 1, y: 1 },
+        })
+      : null,
+  );
+
 /** The 3D model's own counters, written when its frame loop comes to rest. */
 const modelAtRest = () =>
   cy
@@ -52,6 +78,40 @@ const modelAtRest = () =>
       distance: Number($model.attr('data-distance')),
     }));
 
+/** Opens the menu of the scene, with its view settings unfolded. */
+const openSettings = () => {
+  cy.get(MENU_TOGGLE).then(($toggle) => {
+    if ($toggle.attr('aria-expanded') !== 'true') cy.wrap($toggle).click();
+  });
+  cy.get(SETTINGS_TOGGLE).then(($settings) => {
+    if ($settings.attr('aria-expanded') !== 'true') cy.wrap($settings).click();
+  });
+  cy.get(`[data-testid="${ID}-color"]`).should('be.visible');
+};
+
+const LAYOUT_3D = buildLayout3D(TOPOLOGY_STRUCTURE);
+/** Where the camera looks after it went to a selection: the middle of what the selection covers. */
+const focusOf = (selection: Selection) =>
+  boundingSphere(selectionPoints3D(LAYOUT_3D, selection)).center;
+/** Whether the model at rest looks at a point, to the two decimals its element reports. */
+const looksAt = ($model: JQuery, point: readonly number[]) => {
+  expect($model.attr('data-loop')).to.equal('idle');
+  const target = $model.attr('data-target')!.split(',').map(Number);
+  for (const axis of [0, 1, 2]) expect(target[axis]).to.be.closeTo(point[axis], 0.02);
+};
+
+/**
+ * Overrides the reduced-motion setting of the test browser through the DevTools protocol; an
+ * empty value gives the browser's own setting back. Chromium only.
+ */
+const emulateReducedMotion = (value: string) =>
+  cy.wrap(null).then(() =>
+    Cypress.automation('remote:debugger:protocol', {
+      command: 'Emulation.setEmulatedMedia',
+      params: { features: [{ name: 'prefers-reduced-motion', value }] },
+    }),
+  );
+
 /** The flat schematic stands in for the 3D model, so the tests can reach every mark in the DOM. */
 const visitSchematic = (locale: 'en' | 'zh' = 'en') => {
   cy.visit(`${trainium3Path('topology', locale)}?view=2d`, dismissStarModal);
@@ -60,6 +120,11 @@ const visitSchematic = (locale: 'en' | 'zh' = 'en') => {
 
 export function topologyTests() {
   describe('Trainium3 UltraServer topology', () => {
+    // One case lifts the browser's reduced-motion setting; no later case may inherit that.
+    afterEach(() => {
+      if (Cypress.browser.family === 'chromium') emulateReducedMotion('');
+    });
+
     it('draws the whole UltraServer and reads a link and a pair of NeuronCores', () => {
       visitSchematic();
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
@@ -97,6 +162,11 @@ export function topologyTests() {
       cy.get(SCHEMATIC).should('contain', 'Rack 0').and('contain', 'Node 3');
       cy.get(SCHEMATIC).should('contain', 'switch trays (not drawn)');
 
+      // The controls of the view are in the scene's menu, not in the hub's chart config.
+      cy.contains('legend', 'Chart config').should('not.exist');
+      cy.get(MENU).should('not.exist');
+      cy.get(MENU_TOGGLE).should('have.attr', 'aria-expanded', 'false').and('contain', 'Menu');
+      openSettings();
       cy.get(PANEL)
         .should('have.attr', 'data-selection', 'none')
         .and('contain', 'Selection details')
@@ -179,6 +249,7 @@ export function topologyTests() {
 
     it('recolours links by value, filters classes, and selects pairs from the heatmaps', () => {
       visitSchematic();
+      openSettings();
       cy.get(LEGEND).should('have.attr', 'data-color-mode', 'class');
       cy.get(`${LEGEND} input[type="checkbox"]`).should('have.length', 7).and('be.checked');
       cy.get(`[data-testid="${ID}-legend-scales"]`).should('not.exist');
@@ -232,6 +303,12 @@ export function topologyTests() {
       cy.get(`${SCHEMATIC} path.trn3-link`).should('have.length', 1088);
       cy.get(`[data-testid="${ID}-show"]`).should('contain', 'All link classes');
 
+      // The heatmaps are a section of their own under the topology, with their own selector.
+      cy.get(`[data-testid="${ID}-figure"] [data-testid="${ID}-matrix"]`).should('not.exist');
+      cy.get(`[data-testid="${ID}-heatmap-figure"] [data-testid="${ID}-matrix"]`).should(
+        'contain',
+        'One chip: 8 × 8 NeuronCores',
+      );
       // The chip heatmap: 8 x 8 without its diagonal; a cell selects that pair of NeuronCores.
       cy.contains('h2', 'Core to core inside one chip (nisa.sendrecv)').should('be.visible');
       cy.get(HEATMAP).should('have.attr', 'data-kind', 'chip');
@@ -271,6 +348,24 @@ export function topologyTests() {
       cy.get(field('latency')).should('contain', '5,497 cycles');
       cy.get(field('bandwidth')).should('contain', '100 GB/s per chip');
       cy.get(`${SCHEMATIC} [data-raised="cable:0-48"]`).should('exist');
+      // The outlines of the selected and the active cells are a second drawing over the matrix,
+      // on its own compositor layer: moving from cell to cell leaves the 4,032 cells as they are.
+      cy.get(`[data-testid="${ID}-heatmap-svg"]`).then(($matrix) => {
+        const changes: MutationRecord[] = [];
+        const observer = new MutationObserver((records) => changes.push(...records));
+        observer.observe($matrix[0], { subtree: true, childList: true, attributes: true });
+        cy.wrap($matrix).focus();
+        cy.wrap($matrix).trigger('keydown', { key: 'ArrowRight' });
+        cy.get(`[data-testid="${ID}-heatmap-marks"]`)
+          .should('have.css', 'will-change', 'transform')
+          .find('rect')
+          .should('have.length', 3)
+          .then(() => {
+            expect([...changes, ...observer.takeRecords()]).to.have.length(0);
+            observer.disconnect();
+          });
+        cy.wrap($matrix).blur();
+      });
 
       // Selecting a chip opens its own matrix.
       cy.get(`${SCHEMATIC} [data-chip="21"]`).click({ force: true });
@@ -294,6 +389,7 @@ export function topologyTests() {
       cy.window().then((win) => {
         const webgl = win.document.createElement('canvas').getContext('webgl2') !== null;
         const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        openSettings();
         if (!webgl) {
           // No WebGL 2 in this browser: the schematic stays, and the page says why.
           chooseOption(`${ID}-view`, '3D model');
@@ -325,12 +421,10 @@ export function topologyTests() {
         // Once the model is on screen the schematic is gone, and the panel is the same one.
         cy.get(SCHEMATIC).should('not.exist');
         cy.get(`[data-testid="${ID}-view"]`).should('contain', '3D model');
-        // Auto-rotation never runs under reduced motion.
-        cy.get(`[data-testid="${ID}-auto-rotate"]`).should(
-          'have.attr',
-          'aria-checked',
-          String(!reducedMotion),
-        );
+        // Auto-rotation is off until the reader asks for it, and unavailable under reduced motion.
+        cy.get(`[data-testid="${ID}-auto-rotate"]`)
+          .should('have.attr', 'aria-checked', 'false')
+          .and(reducedMotion ? 'be.disabled' : 'not.be.disabled');
         cy.get(`[data-testid="${ID}-instructions"]`).should('contain', 'Drag to rotate');
         cy.get(PANEL).should('contain', 'Select an element to see its details');
 
@@ -366,10 +460,40 @@ export function topologyTests() {
           false,
         );
       });
+      // Both drawings of the schematic have a compositor layer of their own, so a repaint of the
+      // page does not draw the links again. A mark under the pointer changes the second drawing
+      // only: the first, with all 1,088 links, stays as it is.
+      cy.get(`${SCHEMATIC} > svg`)
+        .should('have.length', 2)
+        .each(($svg) => {
+          expect($svg).to.have.css('will-change', 'transform');
+        });
+      parkPointer();
+      cy.get(`[data-testid="${ID}-schematic-drawing"]`).then(($drawing) => {
+        const changes: MutationRecord[] = [];
+        const observer = new MutationObserver((records) => changes.push(...records));
+        observer.observe($drawing[0], { subtree: true, childList: true, attributes: true });
+        const link = $drawing.find('path.trn3-link')[0];
+        const view = link.ownerDocument.defaultView!;
+        // A pointer move that arrives before the page has hydrated is lost, so the move is sent
+        // again on every retry until its mark is up.
+        cy.get(SCHEMATIC).should(($schematic) => {
+          link.dispatchEvent(new view.PointerEvent('pointermove', { bubbles: true }));
+          expect($schematic.find(`[data-raised="${link.dataset.link}"]`)).to.have.length(1);
+        });
+        cy.get(`${SCHEMATIC} [data-raised="${link.dataset.link}"]`).then(($raised) => {
+          expect($drawing[0].contains($raised[0])).to.equal(false);
+          expect([...changes, ...observer.takeRecords()]).to.have.length(0);
+          observer.disconnect();
+        });
+      });
+      cy.get(SCHEMATIC).trigger('pointerout', { force: true, scrollBehavior: false });
+      cy.get(`${SCHEMATIC} [data-raised]`).should('not.exist');
 
       cy.window().then((win) => {
         // Without WebGL 2 there is no model to test.
         if (win.document.createElement('canvas').getContext('webgl2') === null) return;
+        openSettings();
         chooseOption(`${ID}-view`, '3D model');
         cy.get(MODEL, { timeout: 30000 }).should('have.attr', 'data-ready', 'true');
         // Auto-rotate draws on purpose; everything below is about a model at rest.
@@ -479,15 +603,183 @@ export function topologyTests() {
             cy.window()
               .its('scrollY')
               .should('be.greaterThan', before + 100);
-            // Park the real pointer outside the page, so it hovers nothing in the cases that follow.
-            cy.wrap(null).then(() =>
-              Cypress.automation('remote:debugger:protocol', {
-                command: 'Input.dispatchMouseEvent',
-                params: { type: 'mouseMoved', x: 1, y: 1 },
-              }),
-            );
+            // It hovers nothing in the cases that follow.
+            parkPointer();
           });
         }
+      });
+    });
+
+    it('moves the camera to a selection, returns to the last view, and keeps the menu on the left', () => {
+      visitSchematic();
+      // The scene takes the full width of its card; the menu lies over its left side.
+      cy.get(`[data-testid="${ID}-scene"]`).then(($scene) => {
+        const scene = $scene[0].getBoundingClientRect();
+        const card = $scene.closest('[data-slot="card"]')[0].getBoundingClientRect();
+        expect(scene.width).to.be.greaterThan(card.width - 64);
+      });
+      cy.get(MENU).should('not.exist');
+      // A selection opens the menu on its details, with the view settings folded away.
+      cy.get(`${SCHEMATIC} [data-core="0"]`).click({ force: true });
+      cy.get(MENU).should('be.visible');
+      cy.get(MENU_TOGGLE).should('have.attr', 'aria-expanded', 'true');
+      cy.get(SETTINGS_TOGGLE).should('have.attr', 'aria-expanded', 'false');
+      cy.get(PANEL).should('have.attr', 'data-selection', 'core:0').and('be.visible');
+      cy.get(MENU).then(($menu) => {
+        const menu = $menu[0].getBoundingClientRect();
+        const scene = Cypress.$(`[data-testid="${ID}-scene"]`)[0].getBoundingClientRect();
+        expect(menu.left - scene.left).to.be.lessThan(24);
+        expect(menu.right).to.be.lessThan(scene.left + scene.width / 2);
+        // The schematic is drawn beside the menu, not under it.
+        expect(Cypress.$(SCHEMATIC)[0].getBoundingClientRect().left).to.be.at.least(menu.right);
+      });
+      // Clearing the selection closes a menu that the selection opened.
+      cy.get(field('clear')).click();
+      cy.get(MENU).should('not.exist');
+      // A menu the reader opened stays, with its settings unfolded.
+      cy.get(MENU_TOGGLE).click();
+      cy.get(SETTINGS_TOGGLE).should('have.attr', 'aria-expanded', 'true');
+      cy.get(`${SCHEMATIC} [data-core="0"]`).click({ force: true });
+      cy.get(field('clear')).click();
+      cy.get(MENU).should('be.visible');
+      // The camera controls act on the 3D model only.
+      cy.get(RETURN_VIEW).should('be.disabled').and('contain', 'Return to last view');
+      cy.get(`[data-testid="${ID}-zoom-to-selection"]`).should('be.disabled');
+
+      cy.window().then((win) => {
+        // Without WebGL 2 there is no camera to test.
+        if (win.document.createElement('canvas').getContext('webgl2') === null) return;
+        chooseOption(`${ID}-view`, '3D model');
+        cy.get(MODEL, { timeout: 30000 }).should('have.attr', 'data-ready', 'true');
+        cy.get(`[data-testid="${ID}-zoom-to-selection"]`).should(
+          'have.attr',
+          'aria-checked',
+          'true',
+        );
+        cy.get(RETURN_VIEW).should('be.disabled');
+
+        cy.get(MODEL)
+          .should('have.attr', 'data-loop', 'idle')
+          .then(($home) => {
+            const home = {
+              distance: Number($home.attr('data-distance')),
+              target: $home.attr('data-target')!.split(',').map(Number),
+            };
+            expect($home.attr('data-views')).to.equal('0');
+
+            // A pair from the heatmap: the camera goes to the two NeuronCores and comes close.
+            const first: Selection = { kind: 'pair', a: 0, b: 1 };
+            cy.get(`${HEATMAP} [data-cell="0-1"]`).click({ force: true });
+            cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-1');
+            cy.get(MODEL).should(($model) => {
+              looksAt($model, focusOf(first));
+              expect(Number($model.attr('data-distance'))).to.be.lessThan(home.distance / 3);
+              expect($model.attr('data-views')).to.equal('1');
+            });
+            cy.get(RETURN_VIEW).should('not.be.disabled');
+
+            // A second selection is a second view to return through.
+            const second: Selection = { kind: 'pair', a: 0, b: 6 };
+            cy.get(`${HEATMAP} [data-cell="0-6"]`).click({ force: true });
+            cy.get(MODEL).should(($model) => {
+              looksAt($model, focusOf(second));
+              expect($model.attr('data-views')).to.equal('2');
+            });
+
+            // Return to last view walks back: the first selection's view, then the overview.
+            cy.get(RETURN_VIEW).click();
+            cy.get(MODEL).should(($model) => {
+              looksAt($model, focusOf(first));
+              expect($model.attr('data-views')).to.equal('1');
+            });
+            // The selection stays; only the camera went back.
+            cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-6');
+            cy.get(RETURN_VIEW).click();
+            cy.get(MODEL).should(($model) => {
+              looksAt($model, home.target);
+              expect(Number($model.attr('data-distance'))).to.be.closeTo(home.distance, 0.02);
+              expect($model.attr('data-views')).to.equal('0');
+            });
+            cy.get(RETURN_VIEW).should('be.disabled');
+
+            // With "Zoom to selection" off, a selection leaves the camera where it is.
+            cy.get(SETTINGS_TOGGLE).then(($settings) => {
+              if ($settings.attr('aria-expanded') !== 'true') cy.wrap($settings).click();
+            });
+            cy.get(`[data-testid="${ID}-zoom-to-selection"]`).click();
+            cy.get(`[data-testid="${ID}-zoom-to-selection"]`).should(
+              'have.attr',
+              'aria-checked',
+              'false',
+            );
+            cy.get(`${HEATMAP} [data-cell="0-3"]`).click({ force: true });
+            cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-3');
+            // However far the menu's contents are scrolled, the camera buttons stay at its top.
+            cy.get(MENU).scrollTo('bottom', { ensureScrollable: false });
+            cy.get(MENU).then(($menu) => {
+              const menu = $menu[0].getBoundingClientRect();
+              const button = Cypress.$(RETURN_VIEW)[0].getBoundingClientRect();
+              expect($menu[0].scrollTop).to.be.greaterThan(0);
+              expect(button.top).to.be.at.least(menu.top);
+              expect(button.bottom).to.be.lessThan(menu.top + 60);
+            });
+            // eslint-disable-next-line cypress/no-unnecessary-waiting -- a camera that stays put shows nothing to wait for
+            cy.wait(500);
+            cy.get(MODEL).should(($model) => {
+              looksAt($model, home.target);
+              expect(Number($model.attr('data-distance'))).to.be.closeTo(home.distance, 0.02);
+              expect($model.attr('data-views')).to.equal('0');
+            });
+
+            // Switched on again, the next selection moves the camera; Reset view forgets the way back.
+            cy.get(`[data-testid="${ID}-zoom-to-selection"]`).click();
+            cy.get(`${HEATMAP} [data-cell="0-1"]`).click({ force: true });
+            cy.get(MODEL).should(($model) => {
+              looksAt($model, focusOf(first));
+              expect($model.attr('data-views')).to.equal('1');
+            });
+            cy.get(`[data-testid="${ID}-reset-view"]`).click();
+            cy.get(MODEL).should(($model) => {
+              looksAt($model, home.target);
+              expect(Number($model.attr('data-distance'))).to.be.closeTo(home.distance, 0.02);
+              expect($model.attr('data-views')).to.equal('0');
+            });
+            cy.get(RETURN_VIEW).should('be.disabled');
+          });
+      });
+    });
+
+    it('keeps the 3D model at rest until auto-rotate is switched on', () => {
+      // Chromium only: the DevTools protocol lifts the reduced-motion setting of the test browser.
+      if (Cypress.browser.family !== 'chromium') return;
+      emulateReducedMotion('no-preference');
+      cy.visit(trainium3Path('topology'), dismissStarModal);
+      cy.get(`[data-testid="${ID}-scene"]`).should('exist');
+      cy.window().then((win) => {
+        if (win.document.createElement('canvas').getContext('webgl2') === null) return;
+        // Without reduced motion the model is the default view, and it does not turn by itself.
+        cy.get(MODEL, { timeout: 30000 }).should('have.attr', 'data-ready', 'true');
+        cy.get(CANVAS).scrollIntoView({ offset: { top: -70, left: 0 } });
+        openSettings();
+        cy.get(`[data-testid="${ID}-auto-rotate"]`)
+          .should('have.attr', 'aria-checked', 'false')
+          .and('not.be.disabled');
+        modelAtRest().then((rest) => {
+          // eslint-disable-next-line cypress/no-unnecessary-waiting -- the absence of frames takes time to show
+          cy.wait(700);
+          modelAtRest().its('frames').should('eq', rest.frames);
+
+          // Switched on, it draws frame after frame; switched off, it comes to rest again.
+          cy.get(`[data-testid="${ID}-auto-rotate"]`).click();
+          cy.get(MODEL).should('have.attr', 'data-loop', 'running');
+          // eslint-disable-next-line cypress/no-unnecessary-waiting -- lets the model turn for a moment
+          cy.wait(600);
+          cy.get(MODEL).should('have.attr', 'data-loop', 'running');
+          cy.get(`[data-testid="${ID}-auto-rotate"]`).click();
+          modelAtRest()
+            .its('frames')
+            .should('be.greaterThan', rest.frames + 5);
+        });
       });
     });
 
@@ -538,6 +830,7 @@ export function topologyTests() {
       visitSchematic('zh');
       cy.get(`${SCHEMATIC} rect.trn3-core`).should('have.length', 512);
       cy.get(`${SCHEMATIC} path.trn3-link`).should('have.length', 1088);
+      cy.get(MENU_TOGGLE).click();
       cy.get(PANEL).should('be.visible');
       cy.get(`${HEATMAP} rect.trn3-heat-cell`).should('have.length', 56);
     });

@@ -6,14 +6,16 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 
+import { selectionPoints3D } from './camera';
 import { SCENE_COLORS } from './colors';
 import { buildLayout3D } from './layout';
 import { TOPOLOGY_STRUCTURE } from './measure';
 import { createScene3D, type Scene3D } from './scene3d';
 import { sameTarget, type SceneProps, type SceneTarget } from './scene-types';
-import { highlightOf, selectionClass, type Highlight } from './view-model';
+import { highlightOf, selectionClass, type Highlight, type Selection } from './view-model';
 
-const LABELS = buildLayout3D(TOPOLOGY_STRUCTURE).labels;
+const LAYOUT = buildLayout3D(TOPOLOGY_STRUCTURE);
+const LABELS = LAYOUT.labels;
 /** How long the hint about the zoom gesture stays after a plain wheel over the scene, in ms. */
 const WHEEL_HINT_MS = 2400;
 /** The camera's distance is multiplied by this for one press of a zoom button or key. */
@@ -29,8 +31,16 @@ const hoverHighlight = (target: SceneTarget | null): Highlight => ({
 
 export interface Topology3DProps extends SceneProps {
   autoRotate: boolean;
+  /** Whether the camera goes to each new selection. */
+  zoomToSelection: boolean;
+  /** Width in pixels that the menu covers at the left of the scene. */
+  inset: number;
   /** Changes when the reader asks for the home view. */
   resetSignal: number;
+  /** Changes when the reader asks for the view before the last zoom to a selection. */
+  returnSignal: number;
+  /** How many views the camera can return through. */
+  onViews: (count: number) => void;
   reducedMotion: boolean;
   /** The first frame is on screen. */
   onReady: () => void;
@@ -51,7 +61,11 @@ export function Topology3D({
   onPick,
   onHover,
   autoRotate,
+  zoomToSelection,
+  inset,
   resetSignal,
+  returnSignal,
+  onViews,
   reducedMotion,
   onReady,
   onUnavailable,
@@ -76,9 +90,11 @@ export function Topology3D({
     onHover,
     onReady,
     onUnavailable,
+    onViews,
     colorMode,
     hidden,
     autoRotate,
+    inset,
     label: t.scene3d,
   });
   useEffect(() => {
@@ -87,12 +103,16 @@ export function Topology3D({
       onHover,
       onReady,
       onUnavailable,
+      onViews,
       colorMode,
       hidden,
       autoRotate,
+      inset,
       label: t.scene3d,
     };
   });
+  /** The selection the camera last went to, or was told not to go to. */
+  const focused = useRef<Selection | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -120,6 +140,7 @@ export function Topology3D({
           window.clearTimeout(wheelHintTimer.current);
           wheelHintTimer.current = window.setTimeout(() => setWheelHint(false), WHEEL_HINT_MS);
         },
+        onViews: (count) => latest.current.onViews(count),
       });
     } catch {
       latest.current.onUnavailable();
@@ -131,9 +152,12 @@ export function Topology3D({
     scene.canvas.dataset.testid = 'trainium3-topology-canvas';
     scene.setLinks(latest.current.colorMode, latest.current.hidden);
     scene.setAutoRotate(latest.current.autoRotate);
+    scene.setInset(latest.current.inset);
     sceneRef.current = scene;
+    focused.current = null;
     return () => {
       sceneRef.current = null;
+      latest.current.onViews(0);
       setReady(false);
       window.clearTimeout(wheelHintTimer.current);
       setWheelHint(false);
@@ -164,12 +188,31 @@ export function Topology3D({
     sceneRef.current?.setAutoRotate(autoRotate);
   }, [autoRotate]);
 
+  useEffect(() => {
+    sceneRef.current?.setInset(inset);
+  }, [inset]);
+
+  // A new selection brings the camera to it. Switching the option on later does not move the
+  // camera to a selection that was already made. A rebuilt scene starts from its home view.
+  useEffect(() => {
+    if (focused.current === selection) return;
+    focused.current = selection;
+    if (selection && zoomToSelection) sceneRef.current?.focus(selectionPoints3D(LAYOUT, selection));
+  }, [selection, zoomToSelection, reducedMotion]);
+
   const lastReset = useRef(resetSignal);
   useEffect(() => {
     if (lastReset.current === resetSignal) return;
     lastReset.current = resetSignal;
     sceneRef.current?.resetView();
   }, [resetSignal]);
+
+  const lastReturn = useRef(returnSignal);
+  useEffect(() => {
+    if (lastReturn.current === returnSignal) return;
+    lastReturn.current = returnSignal;
+    sceneRef.current?.returnToLastView();
+  }, [returnSignal]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const scene = sceneRef.current;

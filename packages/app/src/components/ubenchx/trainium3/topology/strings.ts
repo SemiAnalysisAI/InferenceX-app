@@ -12,7 +12,7 @@ export const STRINGS = {
     },
     show: 'Show links',
     showTooltip:
-      'Which link classes are drawn. The legend beside the scene turns single classes on and off.',
+      'Which link classes are drawn. The legend under the scene turns single classes on and off.',
     showModes: {
       all: 'All link classes',
       core: 'Inside chips only',
@@ -25,7 +25,7 @@ export const STRINGS = {
     views: { '3d': '3D model', '2d': '2D schematic' },
     heatmap: 'Heatmap',
     heatmapTooltip:
-      'The matrix under the scene: the NeuronCores of one chip, the chips of one node, or all 64 chips of the UltraServer.',
+      'Which matrix is shown: the NeuronCores of one chip, the chips of one node, or all 64 chips of the UltraServer.',
     heatmaps: {
       chip: 'One chip: 8 × 8 NeuronCores',
       node: 'One node: 16 × 16 chips',
@@ -36,7 +36,14 @@ export const STRINGS = {
       'trn3.48xlarge UltraServer, 4 nodes, Gen1 switch trays · Neuron SDK 2.33, NKI 0.7, runtime 2.35.30 · 2026-11-11 to 2026-11-13',
     autoRotate: 'Auto-rotate',
     autoRotateTooltip:
-      'Slowly turns the 3D model while the pointer is outside it. Off when reduced motion is requested. Reset view returns the camera to its starting position.',
+      'Slowly turns the 3D model while the pointer is outside it and the page is not scrolling. Off by default, and unavailable when reduced motion is requested.',
+    menu: 'Menu',
+    menuSettings: 'View settings',
+    zoomToSelection: 'Zoom to selection',
+    zoomToSelectionTooltip:
+      'Moves the 3D camera to each element you select and brings it as close as its size allows. Switch it off to keep the whole UltraServer in view, for example to pick two NeuronCores that are far apart.',
+    returnView: 'Return to last view',
+    returnViewTooltip: 'Goes back to the view the camera had before it last moved to a selection.',
     listSeparator: ', ',
     sentenceSeparator: '; ',
     resetView: 'Reset view',
@@ -45,7 +52,7 @@ export const STRINGS = {
     scene2d:
       'Schematic of a Trainium3 UltraServer: 512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks, with the links between them',
     instructions3d:
-      'Drag to rotate, right-drag or Shift-drag to pan. Zoom with Ctrl + scroll (⌘ + scroll on a Mac), a pinch, or the + and − buttons; the plain wheel scrolls the page. Click a link, a chip, or one NeuronCore and then another.',
+      'Drag to rotate, right-drag or Shift-drag to pan. Zoom with Ctrl + scroll (⌘ + scroll on a Mac), a pinch, or the + and − buttons; the plain wheel scrolls the page. Click a link, a chip, or one NeuronCore and then another: the camera moves to what you select, and Return to last view in the menu takes it back.',
     wheelHint: 'Hold Ctrl (⌘ on a Mac) and scroll to zoom the model',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
@@ -304,7 +311,9 @@ export const STRINGS = {
       bandwidth: '带宽（GB/s）',
     },
     show: '显示的链路',
-    showTooltip: '选择绘制哪些链路类别。场景旁的图例可以单独开关某一类。',
+    // zh pending: English placeholder until the final translation pass.
+    showTooltip:
+      'Which link classes are drawn. The legend under the scene turns single classes on and off.',
     showModes: {
       all: '全部链路类别',
       core: '仅芯片内',
@@ -316,8 +325,9 @@ export const STRINGS = {
       '3D 模型，或同一结构的平面示意图。浏览器不支持 WebGL 或系统要求减少动态效果时，使用示意图。',
     views: { '3d': '3D 模型', '2d': '2D 示意图' },
     heatmap: '热力图',
+    // zh pending: English placeholder until the final translation pass.
     heatmapTooltip:
-      '场景下方的矩阵：一颗芯片的 NeuronCore、一个节点的芯片，或 UltraServer 的全部 64 颗芯片。',
+      'Which matrix is shown: the NeuronCores of one chip, the chips of one node, or all 64 chips of the UltraServer.',
     heatmaps: {
       chip: '单颗芯片：8 × 8 个 NeuronCore',
       node: '单个节点：16 × 16 颗芯片',
@@ -327,8 +337,16 @@ export const STRINGS = {
     qualifier:
       'trn3.48xlarge UltraServer，4 个节点，Gen1 交换托盘 · Neuron SDK 2.33，NKI 0.7，runtime 2.35.30 · 2026-11-11 至 2026-11-13',
     autoRotate: '自动旋转',
+    // zh pending: English placeholders for the next seven strings until the final translation pass.
     autoRotateTooltip:
-      '指针不在 3D 模型上时，模型会缓慢转动。系统要求减少动态效果时关闭。“重置视角”会把相机恢复到初始位置。',
+      'Slowly turns the 3D model while the pointer is outside it and the page is not scrolling. Off by default, and unavailable when reduced motion is requested.',
+    menu: 'Menu',
+    menuSettings: 'View settings',
+    zoomToSelection: 'Zoom to selection',
+    zoomToSelectionTooltip:
+      'Moves the 3D camera to each element you select and brings it as close as its size allows. Switch it off to keep the whole UltraServer in view, for example to pick two NeuronCores that are far apart.',
+    returnView: 'Return to last view',
+    returnViewTooltip: 'Goes back to the view the camera had before it last moved to a selection.',
     listSeparator: '，',
     sentenceSeparator: '；',
     resetView: '重置视角',
@@ -338,7 +356,7 @@ export const STRINGS = {
       'Trainium3 UltraServer 的示意图：512 个 NeuronCore 分布在 2 个机柜、4 个节点、32 个托盘的 64 颗芯片上，并画出它们之间的链路',
     // zh pending: English placeholders for the next four strings until the final translation pass.
     instructions3d:
-      'Drag to rotate, right-drag or Shift-drag to pan. Zoom with Ctrl + scroll (⌘ + scroll on a Mac), a pinch, or the + and − buttons; the plain wheel scrolls the page. Click a link, a chip, or one NeuronCore and then another.',
+      'Drag to rotate, right-drag or Shift-drag to pan. Zoom with Ctrl + scroll (⌘ + scroll on a Mac), a pinch, or the + and − buttons; the plain wheel scrolls the page. Click a link, a chip, or one NeuronCore and then another: the camera moves to what you select, and Return to last view in the menu takes it back.',
     wheelHint: 'Hold Ctrl (⌘ on a Mac) and scroll to zoom the model',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',

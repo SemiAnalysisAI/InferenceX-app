@@ -376,7 +376,18 @@ export function Topology2D({
         onHover(null, null);
       }}
     >
-      <svg ref={svgRef} viewBox={viewBox} className="block h-full w-full" aria-hidden="true">
+      {/*
+        The drawing has its own compositor layer too. While its 1,088 links were part of the page's
+        layer, every repaint of that layer within a few screens of the schematic (a footer link
+        changing colour under the pointer, say) drew them again.
+      */}
+      <svg
+        ref={svgRef}
+        viewBox={viewBox}
+        className="block h-full w-full will-change-transform"
+        aria-hidden="true"
+        data-testid="trainium3-topology-schematic-drawing"
+      >
         <Frame rackLabel={t.rack} nodeLabel={t.node} switchGap={t.switchGap} />
         <Links colorMode={colorMode} hidden={hidden} />
         <Cores />
