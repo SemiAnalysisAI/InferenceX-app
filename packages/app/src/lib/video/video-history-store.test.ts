@@ -332,7 +332,8 @@ describe('history projection version', () => {
       // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
       // Re-pinned after video model and results modules gained PowerX copy; entries read neither.
       // Re-pinned after the LLM model registry gained Amazon Ergo; video entries do not read it.
-      sources: 'c33b5a3ac6555828848e7dd6c84ab685b06976c715b188619d1333ece6752645',
+      // Re-pinned after the hardware lists gained Ascend 950PR, a preview-only chip no entry names.
+      sources: '91c8daf81846b306ea7a2f9a35320427f26b91d48ca7f91768e6a6d48d50ad7e',
     });
   });
 });

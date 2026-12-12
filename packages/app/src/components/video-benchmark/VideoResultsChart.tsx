@@ -32,6 +32,18 @@ import { ChartPointDetails, type ChartPointDetailsLink } from '@/components/ui/c
 import { EmptyState } from '@/components/ui/empty-state';
 import { UnplottedNote } from '@/components/ui/unplotted-note';
 import ChartNotices from '@/components/inference/ui/ChartNotices';
+import {
+  chartNoticeKey,
+  useDismissedChartNotices,
+} from '@/components/inference/hooks/use-dismissed-chart-notices';
+import {
+  createKnownIssueLayer,
+  type KnownIssueAnnotation,
+} from '@/components/inference/utils/knownIssueAnnotations';
+import {
+  OFFICIAL_PREVIEW_SERIES,
+  selectPreviewSeries,
+} from '@/components/ui/official-preview-notice';
 import { ChartCardSkeleton } from '@/components/ui/skeleton';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type {
@@ -41,7 +53,7 @@ import type {
   TooltipConfig,
 } from '@/lib/d3-chart/D3Chart/types';
 import { readableTextColor } from '@/lib/d3-chart/contrast-colors';
-import { betterCornerLayer } from '@/lib/d3-chart/layers/better-corner';
+import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import { axisLabelUnit, chartHoverCardImage } from '@/lib/d3-chart/tooltip-shell';
 import { SCATTER_HOVER_HINT, scatterHoverCard } from '@/lib/d3-chart/scatter-hover-card';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
@@ -891,6 +903,25 @@ function ResultsChart({
       ),
     [series, colorFor],
   );
+  // As AgentX: an official preview series gets the in-chart preview box with an arrow to it.
+  const { dismissed: dismissedNotices, dismiss: dismissNotice } = useDismissedChartNotices();
+  const previewAnnotations = useMemo<KnownIssueAnnotation[]>(() => {
+    const previews = plotted
+      .filter((point) => point.cell.point.preview && !point.overlay)
+      .map((point) => ({ hwKey: point.hardwareKey, x: point.x, y: point.y }));
+    return OFFICIAL_PREVIEW_SERIES.flatMap((config) => {
+      const selected = selectPreviewSeries(previews, config.baseGpuKeys);
+      if (selected === null) return [];
+      const copy = config.strings[locale];
+      const annotation: KnownIssueAnnotation = {
+        preview: { id: config.id, summary: copy.title, detail: copy.chartDetail },
+        label: hardwareLabel(selected.hwKey),
+        color: colorFor(selected.hwKey),
+        points: selected.points.map((point) => ({ x: point.x, y: point.y })),
+      };
+      return dismissedNotices.has(chartNoticeKey(annotation)) ? [] : [annotation];
+    });
+  }, [plotted, locale, colorFor, dismissedNotices]);
   const better = y.better === 'higher' ? 1 : -1;
   const pills = useMemo<SeriesPill[]>(
     () =>
@@ -1032,6 +1063,26 @@ function ResultsChart({
           if (root) drawMarks(root, { width, height }, marks.current, s);
         },
       },
+      createKnownIssueLayer(() => {
+        const root = getComputedStyle(document.documentElement);
+        const css = (name: string) => root.getPropertyValue(name).trim();
+        return {
+          chartId: VIDEO_RESULTS_CHART_ID,
+          annotations: previewAnnotations,
+          background: css('--background'),
+          foreground: css('--foreground'),
+          mutedForeground: css('--muted-foreground'),
+          topInset: betterCornerTopInset({
+            maximizeX: x.better === 'higher',
+            maximizeY: y.better === 'higher',
+          }),
+          onDismiss: (annotation) => {
+            track('video_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
+            dismissNotice(annotation);
+          },
+          dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+        };
+      }),
       betterCornerLayer(
         { maximizeX: x.better === 'higher', maximizeY: y.better === 'higher' },
         locale,
@@ -1050,6 +1101,8 @@ function ResultsChart({
       history,
       precisions,
       labelsRepeatX,
+      previewAnnotations,
+      dismissNotice,
     ],
   );
   const playing = clipLink?.playing ?? null,

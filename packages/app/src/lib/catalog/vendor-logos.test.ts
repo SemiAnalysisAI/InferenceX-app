@@ -82,6 +82,8 @@ describe('vendor logo icons', () => {
     for (const vendor of new Set(Object.values(GPU_VENDORS))) {
       // Jalapeño (OpenAI) only ever appears as a line label, never as a chip or bar.
       if (vendor === 'OpenAI') continue;
+      // Ascend 950PR (Huawei) has VideoGenX results only, and /vgx draws no vendor mark.
+      if (vendor === 'Huawei') continue;
       expect(getHwVendorLogo(vendor), vendor).toBeDefined();
       expect(VENDOR_MARK_HREFS[vendor], vendor).toBeDefined();
       expect(VENDOR_LOGO_ICONS[vendor], vendor).toBeDefined();

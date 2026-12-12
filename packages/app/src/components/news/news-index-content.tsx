@@ -1,46 +1,29 @@
+import { NewsRow } from '@/components/news/news-row';
 import { Heading } from '@/components/ui/heading';
-import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import {
   READING_LINK_CLASS,
   READING_PAGE_CLASS,
   READING_TOP_CLASS,
 } from '@/components/ui/reading-layout';
-import { formatBlogDate } from '@/lib/blog/blog';
-import { type Locale, localePath } from '@/lib/i18n/i18n';
-import { getAllNews, type NewsEntry } from '@/lib/news/news';
+import type { Locale } from '@/lib/i18n/i18n';
+import { getAllNews } from '@/lib/news/news';
 import { cn } from '@/lib/shared/utils';
 
 const STRINGS = {
   en: {
     title: 'News',
     intro:
-      'Important InferenceX updates: new hardware, models, and results on the dashboard. Subscribe with the',
+      'Important InferenceX updates, including new hardware, models, major optimizations and results on the dashboard. Subscribe with the',
     feed: 'news RSS feed',
-    open: 'Open',
     empty: 'No news yet.',
   },
   zh: {
     title: '动态',
-    intro: 'InferenceX 的重要更新：仪表板上新增的硬件、模型和结果。可通过',
+    intro: 'InferenceX 的重要更新，包括仪表板上新增的硬件、模型、重大性能优化和结果。可通过',
     feed: '动态 RSS 订阅源',
-    open: '查看',
     empty: '暂无动态。',
   },
 } as const;
-
-function EntryLink({ entry, locale }: { entry: NewsEntry; locale: Locale }) {
-  if (!entry.href) return null;
-  const label = STRINGS[locale].open;
-  return entry.href.startsWith('/') ? (
-    <IntentPrefetchLink href={localePath(entry.href, locale)} className={READING_LINK_CLASS}>
-      {label}
-    </IntentPrefetchLink>
-  ) : (
-    <a href={entry.href} className={READING_LINK_CLASS} target="_blank" rel="noopener noreferrer">
-      {label}
-    </a>
-  );
-}
 
 export function NewsIndexContent({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
@@ -65,17 +48,10 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
       {entries.length === 0 ? (
         <p className="text-base text-muted-foreground">{t.empty}</p>
       ) : (
-        <ol className="flex max-w-measure flex-col gap-8">
+        <ol className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card">
           {entries.map((entry) => (
-            <li key={entry.id} id={entry.id} className="flex scroll-mt-24 flex-col gap-2">
-              <time dateTime={entry.date} className="text-sm text-muted-foreground">
-                {formatBlogDate(entry.date, locale)}
-              </time>
-              <Heading as="h2" level="section">
-                {entry[locale].title}
-              </Heading>
-              <p className="text-base text-foreground">{entry[locale].summary}</p>
-              <EntryLink entry={entry} locale={locale} />
+            <li key={entry.id} id={entry.id} className="scroll-mt-24">
+              <NewsRow entry={entry} locale={locale} headingAs="h2" />
             </li>
           ))}
         </ol>

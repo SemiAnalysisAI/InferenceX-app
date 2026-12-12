@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { historyIncomplete, VIDEO_HISTORY_MAX_PAGES, type VideoHistoryPage } from './history';
-import { namedRunPoints, videoPoints } from './points';
+import { namedRunPoints } from './points';
+import { dashboardPoints } from './preview-points';
 import type { VideoHistoryData } from './initial-data';
 
 /** Where the named run's overlay comes from; `live` is an unstored run read from GitHub. */
@@ -63,7 +64,7 @@ export function useVideoPoints(
       });
     return () => controller.abort();
   }, [attempt, initial, pending]);
-  const points = useMemo(() => videoPoints(pages), [pages]);
+  const points = useMemo(() => dashboardPoints(pages), [pages]);
   // The dashboard's read keeps one latest source per deployment beyond its window, so the earlier
   // runs of a deployment are read after it, for repeatability only. A failed or partial read
   // leaves them unknown; they count only beside the read they followed, so a retry drops them.
@@ -88,7 +89,8 @@ export function useVideoPoints(
     return () => controller.abort();
   }, [last]);
   const published = useMemo(
-    () => (earlier && earlier.after === last ? videoPoints([...pages, ...earlier.pages]) : null),
+    () =>
+      earlier && earlier.after === last ? dashboardPoints([...pages, ...earlier.pages]) : null,
     [pages, earlier, last],
   );
   const storedNamed = useMemo(() => namedRunPoints(pages, runId), [pages, runId]);

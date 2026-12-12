@@ -16,13 +16,13 @@ export interface EngineLogo {
   marginEndEm?: number;
   /**
    * Draw the logo in the text color on colored line-label pills, where its brand colors would
-   * blend into the series color. Paths marked `hideInMono` are left out there.
+   * blend into the series color. A path's `monoOpacity` draws it as a tint of the text color there.
    */
   monoOnColor?: boolean;
   /** The logo is an icon drawn before the engine name, which stays as text. */
   leadingIcon?: boolean;
   /** Paths in paint order; a path without a fill takes the surrounding text color. */
-  paths: readonly { fill?: string; hideInMono?: boolean; d: string }[];
+  paths: readonly { fill?: string; monoOpacity?: number; d: string }[];
 }
 
 const LOGO_BY_TOKEN = new Map(ENGINE_LOGO_LIST.map((logo) => [logo.token, logo]));
@@ -190,17 +190,20 @@ export function drawEngineLogos(
     .attr('aria-hidden', 'true')
     .style('pointer-events', 'none');
   groups
-    .selectAll<SVGPathElement, EngineLogo['paths'][number]>('path')
+    .selectAll<SVGPathElement, { d: string; fill?: string; opacity?: number }>('path')
     .data((box) => {
       const mono = onColor && box.logo.monoOnColor === true;
-      return box.logo.paths
-        .filter((path) => !(mono && path.hideInMono))
-        .map((path) => ({ ...path, fill: mono ? undefined : path.fill }));
+      return box.logo.paths.map((path) => ({
+        d: path.d,
+        fill: mono ? undefined : path.fill,
+        opacity: mono ? path.monoOpacity : undefined,
+      }));
     })
     .join('path')
     .attr('fill-rule', 'evenodd')
     .attr('d', (path) => path.d)
-    .attr('fill', (path) => path.fill ?? letterFill);
+    .attr('fill', (path) => path.fill ?? letterFill)
+    .attr('fill-opacity', (path) => path.opacity ?? null);
   groups.attr('transform', ({ logo, x, centerY, fontSize }) => {
     const { minX, minY, height } = viewBoxSize(logo);
     const scale = (logo.heightEm * fontSize) / height;

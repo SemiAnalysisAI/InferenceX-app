@@ -5,7 +5,7 @@
 @import '../components/inference/utils/pinnedTooltip.css';
 @plugin '@tailwindcss/typography';
 
-@custom-variant dark (&:is(.dark *, .minecraft *, .csgo *, .gta *, .doom *, .halo *));
+@custom-variant dark (&:is(.dark *, .minecraft *, .csgo *, .gta *));
 @custom-variant minecraft (&:is(.minecraft *));
 /* A viewport too short for a tall figure, such as a phone held sideways. */
 @custom-variant short (@media (max-height: 480px));
@@ -51,7 +51,7 @@
   font-kerning: normal;
 }
 
-:is(.dark, .minecraft, .csgo, .gta, .doom, .halo) .inferencex-wave-wordmark {
+:is(.dark, .minecraft, .csgo, .gta) .inferencex-wave-wordmark {
   --wordmark-blue: #93c5fd;
 }
 
@@ -78,7 +78,7 @@
   --xmas-glow: 0.35;
 }
 
-:is(.dark, .minecraft, .csgo, .gta, .doom, .halo) .inferencex-xmas-wordmark {
+:is(.dark, .minecraft, .csgo, .gta) .inferencex-xmas-wordmark {
   --xmas-red: #f87171;
   --xmas-green: #4ade80;
   --xmas-gold: #fbbf24;
@@ -421,9 +421,7 @@ html[data-inferencex-embed] .autumn-leaves {
 
 .dark,
 .csgo,
-.gta,
-.doom,
-.halo {
+.gta {
   --background: #131416;
   --foreground: #eaebec;
   --card: #18191c;
@@ -465,37 +463,6 @@ html[data-inferencex-embed] .autumn-leaves {
   --overlay-run-5: oklch(0.7 0.22 330);
   --overlay-run-6: oklch(0.72 0.2 230);
   --overlay-run-7: oklch(0.78 0.18 60);
-}
-
-.doom,
-html[data-inferencex-skin].doom {
-  color-scheme: dark;
-  --uac-d: #f0784d;
-  --uac-sun: #ffc38a;
-  --uac-halo: #c95c37;
-  --uac-dim: #b8afa0;
-  --uac-rule: #585348;
-  --uac-metal: #333532;
-  --uac-panel: #222625;
-  --background: #171b1a;
-  --foreground: #eee9de;
-  --card: #252927;
-  --card-foreground: #eee9de;
-  --popover: #282b28;
-  --popover-foreground: #f4f0e5;
-  --primary: #f78d62;
-  --primary-foreground: #221a15;
-  --secondary: #3a403a;
-  --secondary-foreground: #f1e8d5;
-  --muted: #343a35;
-  --muted-foreground: #c2c3b7;
-  --accent: #46463a;
-  --accent-foreground: #fff3d9;
-  --destructive: #fa8d81;
-  --border: #5c5e51;
-  --input: #6a6a5b;
-  --ring: #ffc48a;
-  --radius: 0px;
 }
 
 .csgo {
@@ -573,38 +540,6 @@ html[data-inferencex-skin].doom {
   --overlay-run-5: #f078b4;
   --overlay-run-6: #4fd6d0;
   --overlay-run-7: #ffa357;
-}
-.halo {
-  --font-industry: 'Industry';
-  color-scheme: dark;
-  --background: #070d16;
-  --foreground: #e8f1f8;
-  --card: #0c1622;
-  --card-foreground: #e8f1f8;
-  --popover: #0b1520;
-  --popover-foreground: #e8f1f8;
-  --primary: #5ed1ff;
-  --primary-foreground: #04101a;
-  --secondary: #9fd356;
-  --secondary-foreground: #0a1404;
-  --muted: #182635;
-  --muted-foreground: #a9bccb;
-  --accent: #1c2d3e;
-  --accent-foreground: #e8f1f8;
-  --border: #3b5468;
-  --border-alt: #1d2d3c;
-  --input: #3b5468;
-  --ring: #5ed1ff;
-  --sidebar: #0c1622;
-  --sidebar-foreground: #e8f1f8;
-  --sidebar-primary: #5ed1ff;
-  --sidebar-primary-foreground: #04101a;
-  --sidebar-accent: #1c2d3e;
-  --sidebar-accent-foreground: #e8f1f8;
-  --sidebar-border: #3b5468;
-  --sidebar-ring: #5ed1ff;
-  --radius: 0.125rem;
-  --halo-menu: var(--font-industry), 'Industry', 'Arial Narrow', sans-serif;
 }
 .minecraft {
   --font-minecraft: 'Monocraft';
@@ -856,11 +791,7 @@ html[data-inferencex-skin].doom {
 .csgo .shiki,
 .csgo .shiki span,
 .gta .shiki,
-.gta .shiki span,
-.doom .shiki,
-.doom .shiki span,
-.halo .shiki,
-.halo .shiki span {
+.gta .shiki span {
   color: var(--shiki-dark);
   background-color: var(--shiki-dark-bg);
 }
@@ -952,8 +883,7 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
 
 .dark .splash-text,
 .minecraft .splash-text,
-.csgo .splash-text,
-.doom .splash-text {
+.csgo .splash-text {
   color: #ffff00;
   text-shadow: 2px 2px 0px #3f3f00;
 }
@@ -1381,6 +1311,6 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
 
 /* The Amazon model mark is a black "a" on transparent. On dark themes, flip it
    to white and rotate the hue back so the smile stays orange. */
-:is(.dark, .minecraft, .csgo, .gta, .doom, .halo) img[src$='/logos/amazon-color.svg'] {
+:is(.dark, .minecraft, .csgo, .gta) img[src$='/logos/amazon-color.svg'] {
   filter: invert(1) hue-rotate(180deg);
 }

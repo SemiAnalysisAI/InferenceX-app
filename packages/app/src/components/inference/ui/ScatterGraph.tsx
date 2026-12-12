@@ -30,6 +30,7 @@ import {
   fitPillSegments,
   parallelismLabelBoxes,
   pillObstacles,
+  pillTextWidth,
   pillWidthBudget,
   placeLineLabels,
   updateRenderedLineLabels,
@@ -233,6 +234,9 @@ import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
 } from '@/components/inference/utils/overflowContinuations';
+
+const measurePillText = (value: string, weight: string) =>
+  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), { whiteSpace: 'pre-wrap' });
 
 const PowerTelemetryDialog = dynamic(
   () =>
@@ -3056,14 +3060,11 @@ const ScatterGraph = React.memo(
               const fitted = fitPillSegments(
                 segments,
                 pillWidthBudget(ctx.width) - textX - 10,
-                (value, weight) =>
-                  measureTextWidth(value, chartFont(CHART_TYPE.lineLabel, weight), {
-                    whiteSpace: 'pre-wrap',
-                  }),
+                measurePillText,
               );
               // Translators can insert tspans without bound data; those match no key and exit.
               text
-                .selectAll<SVGTSpanElement, (typeof segments)[number] | undefined>('tspan')
+                .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
                 .data(fitted, (segment) => segment?.className ?? '')
                 .join('tspan')
                 .attr('class', (segment) => segment.className)
@@ -3075,14 +3076,13 @@ const ScatterGraph = React.memo(
               const maxLineWidth = ctx.width - textX - 10;
               let lineWidth = 0;
               text
-                .selectAll<SVGTSpanElement, (typeof segments)[number]>('tspan')
+                .selectAll<SVGTSpanElement, (typeof fitted)[number]>('tspan')
                 .each(function (segment) {
-                  const width = measureTextWidth(
-                    segment.text,
-                    chartFont(CHART_TYPE.lineLabel, segment.weight),
-                    { whiteSpace: 'pre-wrap' },
-                  );
-                  if (lineWidth > 0 && lineWidth + width > maxLineWidth) {
+                  const width = pillTextWidth(segment.text, segment.weight, measurePillText);
+                  if (
+                    lineWidth > 0 &&
+                    (segment.lineBreak === true || lineWidth + width > maxLineWidth)
+                  ) {
                     d3.select(this)
                       .attr('x', textX)
                       .attr('dy', CHART_TYPE.lineLabel + 3);

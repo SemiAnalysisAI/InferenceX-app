@@ -13,7 +13,14 @@ import { pointTopologyKey } from './topology-filter';
 
 export type { AvailableQuickFilters, DeploymentMode, PowerTier, QuickFilters, SpecMode };
 
-export const VENDOR_ORDER: readonly string[] = ['NVIDIA', 'AMD', 'OpenAI', 'Google', 'AWS'];
+export const VENDOR_ORDER: readonly string[] = [
+  'NVIDIA',
+  'AMD',
+  'OpenAI',
+  'Google',
+  'AWS',
+  'Huawei',
+];
 
 /** Display labels for vendor filter values whose label differs from the value. */
 const VENDOR_FILTER_LABELS: Readonly<Record<string, string>> = { AWS: 'Amazon' };

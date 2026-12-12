@@ -7,8 +7,6 @@ export type EasterEggTheme =
   | 'minecraft'
   | 'csgo'
   | 'gta'
-  | 'doom'
-  | 'halo'
   | 'orange-chicken'
   | 'excalidraw'
   | 'lego'
@@ -19,8 +17,6 @@ const themes: EasterEggTheme[] = [
   'minecraft',
   'csgo',
   'gta',
-  'doom',
-  'halo',
   'orange-chicken',
   'excalidraw',
   'lego',
