@@ -1,0 +1,16 @@
+export const LOGO = {
+  semianalysis: '/favicon-192.webp',
+  nvidia: '/logos/nvidia-color.svg',
+  google: '/logos/google-color.svg',
+  amazon: '/logos/amazon-color.svg',
+  huawei: '/logos/huawei-color.svg',
+  deepseek: '/logos/deepseek-color.svg',
+  kimi: '/logos/kimi-color.svg',
+  zai: '/logos/zai-color.svg',
+  vllm: '/logos/vllm.svg',
+  sglang: '/logos/sglang.webp',
+  amd: '/logos/amd-mark.svg',
+  qwen: '/logos/qwen-color.svg',
+  minimax: '/logos/minimax-color.svg',
+  meta: '/logos/meta-color.svg',
+} as const;
