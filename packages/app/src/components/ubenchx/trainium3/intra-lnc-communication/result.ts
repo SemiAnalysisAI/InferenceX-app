@@ -91,7 +91,7 @@ const derive =
     const x = trainium3Number(row, chart.x.key)!;
     const { dimensions, peakBandwidthX } = indexOf(chart.id, series.key);
     return {
-      // The point the legend quotes when the y axis is bandwidth.
+      // The highest bandwidth of the series, for readers of the API; the page does not quote it.
       peak_bandwidth: x === peakBandwidthX,
       // Timed from another DMA queue family than the rest of its method; the view rings it.
       queue_family_differs: row.dma_queue_family !== USUAL_QUEUE_FAMILY[dimensions.method],

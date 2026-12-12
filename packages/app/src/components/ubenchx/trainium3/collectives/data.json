@@ -36,12 +36,24 @@
       "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
       "path": "ubenchX/trn3_internode_cc/results/trn3n_48xlarge_rev2_2026-11-24_internode_cc.csv",
       "sha256": "ca0b3e68af881a8b797978bf8eac7485c2f4d382e48ac4e465fc33769b6eb05b"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/trn3_lnc_comm/results/trn3_48xlarge_rev2_2026-11-11_lnc2_comm.csv",
+      "sha256": "5f4d93eca6f81e6e214fb327ab504f205486ea3d763c937b713a2b043672989a"
+    },
+    {
+      "repository": "SemiAnalysisAI/InferenceX",
+      "commit": "4998be6aaa5d45258471178082ee7935ceb4fa60",
+      "path": "ubenchX/trn3_lnc_comm/results/trn3_48xlarge_rev2_2026-11-11_lnc2_comm_8_14MiB.csv",
+      "sha256": "31572155f8b0185af08fea54426e9975f8a88ef737271420afd348d1653c0141"
     }
   ],
   "run": {
     "tool": "nccom-test -r <ranks> -d bf16 -n 50 -w 10 --show-algorithm -b <first size> -e <last size> -f 2; SBUF runs add --sb2sb",
     "data": "bf16 at LNC=2: one rank is one logical NeuronCore made of two physical NeuronCores",
-    "scales": "chip = 4 ranks on one chip; node = 64 ranks; rack = 128 ranks on two nodes; server = 256 ranks on the four-node UltraServer",
+    "scales": "lnc = the 2 physical NeuronCores of one logical NeuronCore (all-gather only, NKI kernel); chip = 4 ranks on one chip; node = 64 ranks; rack = 128 ranks on two nodes; server = 256 ranks on the four-node UltraServer",
     "sizes": "8 B to 4 GiB in powers of two in HBM, plus 384 and 768 MiB at chip scale; all-gather, reduce-scatter and all-to-all start at one bf16 element per rank of a replica group; SBUF from 512 B to 4 MiB on one node and to 24 MiB on one chip",
     "trainium3_instance": "trn3.48xlarge, 4-node UltraServer (64 chips), silicon revision v2",
     "trainium3_build": "pre-release build, Neuron runtime 2.35+",
@@ -51,9 +63,12 @@
     "trainium3n_instance": "trn3n.48xlarge, 4-node UltraServer, UltraServer type Switch, one switch plane",
     "trainium3n_software": "driver 2.x.13454.0, runtime-lib 2.x.x.x-0e2bc2e43, collectives 2.x.x.x-5444a3e6f, tools 2.0.32995.0",
     "trainium3n_dates": "2026-11-24",
-    "trainium3n_nodes": "UltraServer indices: 1n = 2; 2n_rack = 2,3; 4n = 2,3,0,1"
+    "trainium3n_nodes": "UltraServer indices: 1n = 2; 2n_rack = 2,3; 4n = 2,3,0,1",
+    "intra_lnc_kernel": "nisa.sendrecv over the standard DMA (sr_dma), bf16 tiles of 128 partitions in SBUF, 64 operations back to back with the first 8 discarded, on one LNC=2 logical NeuronCore of a trn3.48xlarge (silicon revision v2)",
+    "intra_lnc_software": "Neuron SDK 2.33 container (torch-neuronx 2.14.0, sdk2.33.0), NKI 0.7; time from the neuron-explorer device profile",
+    "intra_lnc_dates": "2026-11-11"
   },
-  "method": "Each point is one nccom-test measurement of a collective on bf16 data at LNC=2, where a rank is one logical NeuronCore made of two physical NeuronCores and every NeuronCore of the job's chips belongs to a rank: 4 ranks on one chip (scale chip), 64 on one node (node), 128 on two nodes (rack) and 256 on the four-node UltraServer (server). configuration is upstream's name of the job: chip, 1n, 2n_rack (two nodes of one rack), 2n_cable and 2n_efa (two nodes in different racks, over the NeuronLink cable between peer nodes or over EFA between non-peers; both have scale rack) and 4n. buffer says where the buffers are: HBM, or SBUF with --sb2sb, which runs inside one node only. replica_groups is one_group (all ranks in one replica group) or one_rank_per_node (ranks i and i + 64 form a group, so 64 groups of 2 on two nodes). message_bytes follows nccom-test: output bytes for all-gather, input bytes for reduce-scatter, buffer bytes per rank for all-reduce and all-to-all. time_us is the tool's average time of one collective over 50 timed iterations after 10 warm-up iterations (time:avg(us)). algorithm_bandwidth_gbps is message_bytes divided by that time. bus_bandwidth_gbps is the tool's nccl-tests bus bandwidth: algorithm bandwidth times (n-1)/n, doubled for all-reduce, with n the ranks of one replica group. GB is 1e9 bytes. algorithm is the algorithm the collectives library chose at that size. Nothing is aggregated or recomputed: one row of an upstream CSV is one point. At chip scale the three intra-chip files are read in the listed order and a later file replaces an earlier one at the same collective, buffer and size, as upstream's intra-chip plot.py does; the table replaced-points keeps the replaced values. source_index is the position of a row's file in sources. peak_bus_bandwidth and lowest_time mark the first maximum and the first minimum of each series. The trainium3n_vs_trainium3 ratios divide the Trainium3n value by the Trainium3 value of the same configuration, buffer, replica grouping, collective and size. The table runs lists every sweep of both generations, including those that failed at every size (failed) and those that do not exist (not_run); the table sizes-without-result lists every requested size that has no measurement.",
+  "method": "Each point is one nccom-test measurement of a collective on bf16 data at LNC=2, where a rank is one logical NeuronCore made of two physical NeuronCores and every NeuronCore of the job's chips belongs to a rank: 4 ranks on one chip (scale chip), 64 on one node (node), 128 on two nodes (rack) and 256 on the four-node UltraServer (server). configuration is upstream's name of the job: chip, 1n, 2n_rack (two nodes of one rack), 2n_cable and 2n_efa (two nodes in different racks, over the NeuronLink cable between peer nodes or over EFA between non-peers; both have scale rack) and 4n. buffer says where the buffers are: HBM, or SBUF with --sb2sb, which runs inside one node only. replica_groups is one_group (all ranks in one replica group) or one_rank_per_node (ranks i and i + 64 form a group, so 64 groups of 2 on two nodes). message_bytes follows nccom-test: output bytes for all-gather, input bytes for reduce-scatter, buffer bytes per rank for all-reduce and all-to-all. time_us is the tool's average time of one collective over 50 timed iterations after 10 warm-up iterations (time:avg(us)). algorithm_bandwidth_gbps is message_bytes divided by that time. bus_bandwidth_gbps is the tool's nccl-tests bus bandwidth: algorithm bandwidth times (n-1)/n, doubled for all-reduce, with n the ranks of one replica group. GB is 1e9 bytes. algorithm is the algorithm the collectives library chose at that size. Nothing is aggregated or recomputed: one row of an upstream CSV is one point. At chip scale the three intra-chip files are read in the listed order and a later file replaces an earlier one at the same collective, buffer and size, as upstream's intra-chip plot.py does; the table replaced-points keeps the replaced values. source_index is the position of a row's file in sources. peak_bus_bandwidth and lowest_time mark the first maximum and the first minimum of each series. The trainium3n_vs_trainium3 ratios divide the Trainium3n value by the Trainium3 value of the same configuration, buffer, replica grouping, collective and size. The table runs lists every sweep of both generations, including those that failed at every size (failed) and those that do not exist (not_run); the table sizes-without-result lists every requested size that has no measurement. One series is not an nccom-test run: trainium3_lnc_sbuf of the all-gather chart (scale lnc, benchmark nki-sendrecv) is the NKI kernel nisa.sendrecv over the standard DMA between the 2 physical NeuronCores of one LNC=2 logical NeuronCore, read as a 2-rank all-gather; here a rank is one physical NeuronCore. Each core sends a bf16 tile held in SBUF and receives its peer's. message_bytes is twice the bytes one core sends, the output of that all-gather. bus_bandwidth_gbps is the median over 6 observations (2 cores by 3 profiled executions) of the bytes one core sends divided by the time per operation, which is output / time x (n-1)/n with n = 2; algorithm_bandwidth_gbps is twice that. time_us is the median interval between the ends of consecutive operations in the on-device profile, in a burst of 64 with the first 8 discarded. algorithm is sendrecv. These are the medians of the sendrecv chart of the intra-lnc-communication test. The runs table marks each sweep's tool in benchmark, and world_size_comparison and two_node_comparison say which sweeps the page's two comparisons draw: world size is one replica group of every rank with HBM buffers from one chip to the server, after the intra-LNC exchange; the two-node connection is the 128-rank job on two nodes of one rack, across racks over NeuronLink and across racks over EFA, with either replica grouping.",
   "limitations": [
     "Pre-release software: the algorithm chosen at each size, the sizes at which it changes and the largest SBUF size that runs are properties of these Neuron builds and can change with a release.",
     "Trainium3 and Trainium3n ran different pre-release Neuron builds on different UltraServers, so a difference between them combines hardware and software.",
@@ -69,542 +84,10 @@
     "The rack split and the peer pairs are read from the Neuron driver, not measured. The sizes of failed cross-node rows are reconstructed by upstream parse.py, not reported by the tool.",
     "efa_tx_gb is the largest per-node EFA transmit over a whole sweep; near zero means the sweep stayed on NeuronLink. It was not recorded for the chip-scale runs.",
     "The SemiAnalysis article's text describes a chip-scale plateau held to 4 GiB, all-gather on RDH from 4 MiB, the other collectives on Mesh at every size, SBUF reduce-scatter and all-to-all up to 24 MiB, and all-to-all over EFA at up to 8 GB/s. These public files show otherwise (7.23 GB/s over EFA); no public result file matches that text.",
-    "Not included: the six other intra-chip placements, the RDH channel-buffer sweep and the superseded Neuron SDK 2.33 runs."
+    "Not included: the six other intra-chip placements, the RDH channel-buffer sweep and the superseded Neuron SDK 2.33 runs.",
+    "The intra-LNC series is not on the same footing as the nccom-test series: it is an NKI kernel timed by the device profiler (a median steady-state time per operation in a burst), with the data in SBUF, on the Neuron SDK 2.33 container and not the pre-release build, and its largest size is 14 MiB per NeuronCore (28 MiB of output). nccom-test reports a host-side average per collective with the buffers in HBM. No intra-LNC run exists for the other three collectives in this chart family or on Trainium3n."
   ],
   "charts": [
-    {
-      "id": "all-reduce",
-      "x": {
-        "key": "message_bytes",
-        "unit": "B",
-        "scale": "log"
-      },
-      "metrics": [
-        {
-          "key": "bus_bandwidth_gbps",
-          "unit": "GB/s"
-        },
-        {
-          "key": "algorithm_bandwidth_gbps",
-          "unit": "GB/s"
-        },
-        {
-          "key": "time_us",
-          "unit": "µs"
-        }
-      ],
-      "dimensions": [
-        {
-          "key": "collective",
-          "values": ["all-reduce"]
-        },
-        {
-          "key": "generation",
-          "values": ["trainium3", "trainium3n"]
-        },
-        {
-          "key": "scale",
-          "values": ["chip", "node", "rack", "server"]
-        },
-        {
-          "key": "configuration",
-          "values": ["chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
-        },
-        {
-          "key": "buffer",
-          "values": ["hbm", "sbuf"]
-        },
-        {
-          "key": "replica_groups",
-          "values": ["one_group", "one_rank_per_node"]
-        }
-      ],
-      "references": [],
-      "columns": [
-        "message_bytes",
-        "bus_bandwidth_gbps",
-        "algorithm_bandwidth_gbps",
-        "time_us",
-        "algorithm",
-        "source_index"
-      ],
-      "series": [
-        {
-          "key": "trainium3_chip",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "chip",
-            "configuration": "chip",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.0030236068101704055, 0.002015737873446937, 3.97, "Mesh", 0],
-            [16, 0.006056491928462736, 0.004037661285641824, 3.96, "Mesh", 0],
-            [32, 0.01211917695639495, 0.0080794513042633, 3.96, "Mesh", 0],
-            [64, 0.022711706820254585, 0.015141137880169724, 4.23, "Mesh", 0],
-            [128, 0.04494045389858438, 0.02996030259905625, 4.27, "Mesh", 0],
-            [256, 0.08990331881379127, 0.05993554587586084, 4.27, "Mesh", 0],
-            [512, 0.1784218724771484, 0.1189479149847656, 4.3, "Mesh", 0],
-            [1024, 0.3558999216834808, 0.23726661445565386, 4.32, "Mesh", 0],
-            [2048, 0.692632884279353, 0.46175525618623536, 4.44, "Mesh", 0],
-            [4096, 1.368441215382491, 0.9122941435883273, 4.49, "Mesh", 0],
-            [8192, 2.7651822864511018, 1.843454857634068, 4.44, "Mesh", 0],
-            [16384, 5.4323127116471115, 3.621541807764741, 4.52, "Mesh", 0],
-            [32768, 10.672850805479737, 7.115233870319825, 4.61, "Mesh", 0],
-            [65536, 20.759014124213255, 13.839342749475504, 4.74, "Mesh", 0],
-            [131072, 39.797458207790555, 26.531638805193705, 4.94, "Mesh", 0],
-            [262144, 71.62971929469822, 47.75314619646548, 5.49, "Mesh", 0],
-            [524288, 123.33934269266874, 82.22622846177916, 6.38, "Mesh", 0],
-            [1048576, 195.67146743897024, 130.4476449593135, 8.04, "Mesh", 0],
-            [2097152, 275.9180594599573, 183.94537297330487, 11.4, "Mesh", 0],
-            [4194304, 356.68044207934565, 237.78696138623042, 17.64, "Mesh", 0],
-            [8388608, 420.97037981107883, 280.64691987405257, 29.89, "Mesh", 0],
-            [16777216, 462.4516614637581, 308.30110764250543, 54.42, "Mesh", 0],
-            [33554432, 491.07218436937103, 327.38145624624735, 102.49, "Mesh", 0],
-            [67108864, 505.17903722180904, 336.78602481453936, 199.26, "Mesh", 0],
-            [134217728, 386.5803446095779, 257.7202297397186, 520.79, "RDH", 0],
-            [268435456, 391.0625590255535, 260.70837268370235, 1029.64, "RDH", 0],
-            [402653184, 319.2240346770727, 212.81602311804846, 1892.02, "Ring", 1],
-            [536870912, 320.2376431632726, 213.4917621088484, 2514.71, "Ring", 1],
-            [805306368, 321.56431754727186, 214.37621169818124, 3756.51, "Ring", 1],
-            [1073741824, 320.8574214674527, 213.90494764496844, 5019.71, "Ring", 1],
-            [2147483648, 316.7895187249928, 211.19301248332852, 10168.35, "Ring", 1],
-            [4294967296, 317.3326534759276, 211.55510231728508, 20301.88, "Ring", 1]
-          ]
-        },
-        {
-          "key": "trainium3_chip_sbuf",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "chip",
-            "configuration": "chip",
-            "buffer": "sbuf",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [512, 0.17085536692747325, 0.11390357795164884, 4.5, "Mesh", 0],
-            [1024, 0.341896703123035, 0.22793113541535667, 4.49, "Mesh", 0],
-            [2048, 0.6840476829332107, 0.4560317886221405, 4.49, "Mesh", 0],
-            [4096, 1.3685204654395127, 0.9123469769596751, 4.49, "Mesh", 0],
-            [8192, 2.739203852005417, 1.8261359013369447, 4.49, "Mesh", 0],
-            [16384, 5.477742214455748, 3.6518281429704986, 4.49, "Mesh", 0],
-            [32768, 10.930074828494869, 7.286716552329913, 4.5, "Mesh", 0],
-            [65536, 21.196256845918327, 14.130837897278884, 4.64, "Mesh", 0],
-            [131072, 38.95673125506506, 25.971154170043373, 5.05, "Mesh", 0],
-            [262144, 67.29238738781137, 44.861591591874245, 5.84, "Mesh", 0],
-            [524288, 117.92405723822418, 78.61603815881612, 6.67, "Mesh", 0],
-            [1048576, 192.15105625027485, 128.1007041668499, 8.19, "Mesh", 0],
-            [2097152, 204.98429903448346, 136.6561993563223, 15.35, "Mesh", 1],
-            [4194304, 213.15181112547418, 142.1012074169828, 29.52, "Mesh", 0],
-            [6291456, 221.6275060745583, 147.75167071637222, 42.58, "Mesh", 1],
-            [8388608, 217.12157892648048, 144.7477192843203, 57.95, "Mesh", 1],
-            [12582912, 191.91695000149468, 127.9446333343298, 98.35, "Mesh", 1],
-            [16777216, 194.16813329597463, 129.44542219731642, 129.61, "Mesh", 1]
-          ]
-        },
-        {
-          "key": "trainium3_1n",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "node",
-            "configuration": "1n",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.0014493346260017878, 0.0007361699687628129, 10.87, "Mesh", 3],
-            [16, 0.0037738163189252167, 0.0019168590826286814, 8.35, "Mesh", 3],
-            [32, 0.008828736310477226, 0.004484437491036051, 7.14, "Mesh", 3],
-            [64, 0.01762666256543658, 0.008953225430063026, 7.15, "Mesh", 3],
-            [128, 0.03480021444596432, 0.017676299401124734, 7.24, "Mesh", 3],
-            [256, 0.0677803893531163, 0.03442813427459875, 7.44, "Mesh", 3],
-            [512, 0.13130092077945757, 0.06669253118956575, 7.68, "Mesh", 3],
-            [1024, 0.2420489969873319, 0.1229455222792797, 8.33, "Mesh", 3],
-            [2048, 0.45481726867396716, 0.2310182951994754, 8.87, "Mesh", 3],
-            [4096, 0.805634873455026, 0.4092113642946164, 10.01, "Mesh", 3],
-            [8192, 1.2891034297335897, 0.6547826944678551, 12.51, "Mesh", 3],
-            [16384, 2.3428274492167454, 1.19000759325295, 13.77, "Mesh", 3],
-            [32768, 4.6193978486337075, 2.346360812004423, 13.97, "Mesh", 3],
-            [65536, 8.817792995323147, 4.47887898175144, 14.63, "Mesh", 3],
-            [131072, 16.53813244111324, 8.400321239930536, 15.6, "Mesh", 3],
-            [262144, 28.898072733551007, 14.678386150375115, 17.86, "Mesh", 3],
-            [524288, 50.35023980207062, 25.574724978829522, 20.5, "Mesh", 3],
-            [1048576, 77.2597781348834, 39.24306190978205, 26.72, "Mesh", 3],
-            [2097152, 105.06138490006502, 53.36451296511239, 39.3, "Mesh", 3],
-            [4194304, 128.72664647502734, 65.38496328890277, 64.15, "Mesh", 3],
-            [8388608, 140.96939214616816, 71.60350077265684, 117.15, "Mesh", 3],
-            [16777216, 122.52366560957198, 62.234242849306405, 269.58, "Kangaring", 3],
-            [33554432, 217.88645343161085, 110.67248428272296, 303.19, "Kangaring", 3],
-            [67108864, 314.37369782758753, 159.68187826163177, 420.27, "Kangaring", 3],
-            [134217728, 410.52940588663796, 208.52287283130818, 643.66, "Kangaring", 3],
-            [268435456, 433.3195493882522, 220.09881873689, 1219.61, "Kangaring", 3],
-            [536870912, 442.8693180242056, 224.94949486943776, 2386.63, "Kangaring", 3],
-            [1073741824, 445.6666441610697, 226.37035893895603, 4743.3, "Kangaring", 3],
-            [2147483648, 445.040147335532, 226.05213832915913, 9499.95, "Kangaring", 3],
-            [4294967296, 446.47687649601204, 226.7819055217839, 18938.76, "Kangaring", 3]
-          ]
-        },
-        {
-          "key": "trainium3n_1n",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3n",
-            "scale": "node",
-            "configuration": "1n",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.002002017509311467, 0.0010168977825074118, 7.87, "Mesh", 5],
-            [16, 0.00400874590639634, 0.0020361883968997283, 7.86, "Mesh", 5],
-            [32, 0.008010795818920887, 0.004068975654055054, 7.86, "Mesh", 5],
-            [64, 0.014975001552467922, 0.007606349994904341, 8.41, "Mesh", 5],
-            [128, 0.029863889324959453, 0.015168959657122262, 8.44, "Mesh", 5],
-            [256, 0.05923020999254187, 0.030085186027957775, 8.51, "Mesh", 5],
-            [512, 0.11762989759897306, 0.0597485194153514, 8.57, "Mesh", 5],
-            [1024, 0.22663624380497913, 0.11511682225014813, 8.9, "Mesh", 5],
-            [2048, 0.4266309871108994, 0.2167014537706156, 9.45, "Mesh", 5],
-            [4096, 0.8392802461560879, 0.4263010774126161, 9.61, "Mesh", 5],
-            [8192, 1.6329813531448425, 0.8294508460418247, 9.88, "Mesh", 5],
-            [16384, 3.1344974003087276, 1.5921256636488774, 10.29, "Mesh", 5],
-            [32768, 5.708868670667294, 2.8997428168468793, 11.3, "Mesh", 5],
-            [65536, 10.20963696506743, 5.185847347335837, 12.64, "Mesh", 5],
-            [131072, 19.80142025742046, 10.057864257737377, 13.03, "Mesh", 5],
-            [262144, 37.2204816554985, 18.905641475808764, 13.87, "Mesh", 5],
-            [524288, 64.88507651710685, 32.95749918329237, 15.91, "Mesh", 5],
-            [1048576, 104.81742165213528, 53.240595124894114, 19.7, "Mesh", 5],
-            [2097152, 154.4554016531379, 78.4535373476256, 26.73, "Mesh", 5],
-            [4194304, 203.71995613070538, 103.47680311400909, 40.53, "Mesh", 5],
-            [8388608, 236.39856197943104, 120.07546005304434, 69.86, "Mesh", 5],
-            [16777216, 257.79992924874523, 130.94599580888647, 128.12, "Mesh", 5],
-            [33554432, 218.011680796954, 110.73609183337346, 303.01, "Kangaring", 5],
-            [67108864, 322.8268286690575, 163.9755320223784, 409.26, "Kangaring", 5],
-            [134217728, 478.8271807771441, 243.2138061090256, 551.85, "Kangaring", 5],
-            [268435456, 553.4615086199981, 281.1233059657133, 954.87, "Kangaring", 5],
-            [536870912, 556.4496387329722, 282.6410863405573, 1899.48, "Kangaring", 5],
-            [1073741824, 540.0710659823081, 274.32181129260096, 3914.17, "Kangaring", 5],
-            [2147483648, 538.6654460718571, 273.6078456238004, 7848.76, "Kangaring", 5],
-            [4294967296, 527.6827100276201, 268.0293130299023, 16024.24, "Kangaring", 5]
-          ]
-        },
-        {
-          "key": "trainium3_1n_sbuf",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "node",
-            "configuration": "1n",
-            "buffer": "sbuf",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [512, 0.02978401464713132, 0.015128388392193685, 33.84, "Mesh", 3],
-            [1024, 0.08170424890717148, 0.04150057087348393, 24.67, "Mesh", 3],
-            [2048, 0.20285503557863568, 0.10303747838914828, 19.88, "Mesh", 3],
-            [4096, 0.4947233667814678, 0.2512880593175709, 16.3, "Mesh", 3],
-            [8192, 1.1239580250146954, 0.5708993142931786, 14.35, "Mesh", 3],
-            [16384, 2.2031431083166564, 1.1190568169227462, 14.64, "Mesh", 3],
-            [32768, 4.380456130730766, 2.2249935902124527, 14.73, "Mesh", 3],
-            [65536, 8.65443514626723, 4.395903566357958, 14.91, "Mesh", 3],
-            [131072, 16.49463382911502, 8.378226706852073, 15.64, "Mesh", 3],
-            [262144, 28.93060596541064, 14.694910966557785, 17.84, "Mesh", 3],
-            [524288, 45.66601098045024, 23.19543414880012, 22.6, "Mesh", 3],
-            [1048576, 62.11847973554231, 31.55224367519609, 33.23, "Mesh", 3],
-            [2097152, 77.70024143251098, 39.4667892990532, 53.14, "Mesh", 3],
-            [4194304, 85.58152305563597, 43.469979964767475, 96.49, "Mesh", 3]
-          ]
-        },
-        {
-          "key": "trainium3n_1n_sbuf",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3n",
-            "scale": "node",
-            "configuration": "1n",
-            "buffer": "sbuf",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [512, 0.03741486916731524, 0.019004377989747426, 26.94, "Mesh", 5],
-            [1024, 0.10890151922784853, 0.05531505738557386, 18.51, "Mesh", 5],
-            [2048, 0.2854476709247464, 0.14498929316812514, 14.13, "Mesh", 5],
-            [4096, 0.6457654587201273, 0.3280078520483186, 12.49, "Mesh", 5],
-            [8192, 1.4058883013768442, 0.7141019943501431, 11.47, "Mesh", 5],
-            [16384, 2.587048775545989, 1.3140565209122483, 12.47, "Mesh", 5],
-            [32768, 5.172021402172827, 2.627058489992547, 12.47, "Mesh", 5],
-            [65536, 10.232811399234047, 5.197618488499833, 12.61, "Mesh", 5],
-            [131072, 19.82480399518416, 10.069741711839573, 13.02, "Mesh", 5],
-            [262144, 36.592649981185275, 18.586742847586173, 14.1, "Mesh", 5],
-            [524288, 63.45692208257832, 32.23208740702391, 16.27, "Mesh", 5],
-            [1048576, 97.26862183891609, 49.40628410865579, 21.22, "Mesh", 5],
-            [2097152, 131.91104058846685, 67.00243331477681, 31.3, "Mesh", 5],
-            [4194304, 160.9447929789931, 81.74973611631395, 51.31, "Mesh", 5]
-          ]
-        },
-        {
-          "key": "trainium3_2n_rack",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "rack",
-            "configuration": "2n_rack",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.0011225400146016383, 0.0005656894561772035, 14.14, "Mesh", 3],
-            [16, 0.0022703567904801794, 0.0011441168078010354, 13.98, "Mesh", 3],
-            [32, 0.004592886547712186, 0.002314525504358897, 13.83, "Mesh", 3],
-            [64, 0.009156752437430502, 0.004614426425161828, 13.87, "Mesh", 3],
-            [128, 0.018119149570313887, 0.009130910019685738, 14.02, "Mesh", 3],
-            [256, 0.03587387459814437, 0.01807817302583653, 14.16, "Mesh", 3],
-            [512, 0.07136302007458085, 0.0359624668092376, 14.24, "Mesh", 3],
-            [1024, 0.1407247075721575, 0.0709163880678589, 14.44, "Mesh", 3],
-            [2048, 0.2753634872458215, 0.13876585184041398, 14.76, "Mesh", 3],
-            [4096, 0.5052937768024977, 0.2546362339792114, 16.09, "Mesh", 3],
-            [8192, 0.9958273484104971, 0.5018342543171009, 16.32, "Mesh", 3],
-            [16384, 1.9687524993573404, 0.9921272437706282, 16.51, "Mesh", 3],
-            [32768, 3.8791539212961856, 1.954849220180755, 16.76, "Mesh", 3],
-            [65536, 7.611133220262543, 3.835531701549628, 17.09, "Mesh", 3],
-            [131072, 14.266250392177085, 7.189291536215224, 18.23, "Mesh", 3],
-            [262144, 25.493421939284342, 12.84707877255274, 20.4, "Mesh", 3],
-            [524288, 47.48475464734546, 23.929325176615034, 21.91, "Mesh", 3],
-            [1048576, 74.06321999298996, 37.32319747678234, 28.09, "Mesh", 3],
-            [2097152, 100.74095569559759, 50.767095783608234, 41.31, "Mesh", 3],
-            [4194304, 122.97468070762595, 61.971492640063474, 67.68, "Mesh", 3],
-            [8388608, 139.15811856090403, 70.1269258889595, 119.62, "Mesh", 3],
-            [16777216, 76.00204824883886, 38.300244786816435, 438.04, "Kangaring", 3],
-            [33554432, 141.38042723111215, 71.24682947079667, 470.96, "Kangaring", 3],
-            [67108864, 206.1921561218579, 103.90785820314099, 645.85, "Kangaring", 3],
-            [134217728, 358.28380396708224, 180.55246814089185, 743.37, "Kangaring", 3],
-            [268435456, 422.23784221793585, 212.78127481848736, 1261.56, "Kangaring", 3],
-            [536870912, 436.1955947778426, 219.81510288017265, 2442.38, "Kangaring", 3],
-            [1073741824, 444.95968276838545, 224.23165115887141, 4788.54, "Kangaring", 3],
-            [2147483648, 442.63590027435885, 223.0606111618816, 9627.35, "Kangaring", 3],
-            [4294967296, 444.4509786576847, 223.97529633143165, 19176.08, "Kangaring", 3]
-          ]
-        },
-        {
-          "key": "trainium3n_2n_rack",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3n",
-            "scale": "rack",
-            "configuration": "2n_rack",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.0019271010669861658, 0.0009711375455678316, 8.24, "Mesh", 5],
-            [16, 0.0038572347078155147, 0.0019438033173243539, 8.23, "Mesh", 5],
-            [32, 0.007714574853557381, 0.00388765976872183, 8.23, "Mesh", 5],
-            [64, 0.014963536505193147, 0.007540679813640641, 8.49, "Mesh", 5],
-            [128, 0.02978037922938726, 0.015007435202210902, 8.53, "Mesh", 5],
-            [256, 0.058380650893978855, 0.02942017052924919, 8.7, "Mesh", 5],
-            [512, 0.11563229314891824, 0.058271391823076904, 8.79, "Mesh", 5],
-            [1024, 0.22658890705751583, 0.11418653584000797, 8.97, "Mesh", 5],
-            [2048, 0.4332043138552729, 0.21830768572234224, 9.38, "Mesh", 5],
-            [4096, 0.8282741146712993, 0.41739797904695397, 9.81, "Mesh", 5],
-            [8192, 1.5912071027046992, 0.8018681462448878, 10.22, "Mesh", 5],
-            [16384, 2.9153747076313934, 1.4691652069953478, 11.15, "Mesh", 5],
-            [32768, 5.003437331109902, 2.521417237724675, 13.0, "Mesh", 5],
-            [65536, 9.438478441983895, 4.756398584936766, 13.78, "Mesh", 5],
-            [131072, 18.437678455628397, 9.291428513072578, 14.11, "Mesh", 5],
-            [262144, 35.318439036098, 17.79826849063206, 14.73, "Mesh", 5],
-            [524288, 62.82047728318392, 31.65756335530528, 16.56, "Mesh", 5],
-            [1048576, 102.74082432457777, 51.77490359663762, 20.25, "Mesh", 5],
-            [2097152, 151.65931286471155, 76.42674034127197, 27.44, "Mesh", 5],
-            [4194304, 199.20541335668835, 100.38697995927602, 41.78, "Mesh", 5],
-            [8388608, 236.177472441574, 119.01856878945462, 70.48, "Mesh", 5],
-            [16777216, 246.40906956571243, 124.17464922996531, 135.11, "Mesh", 5],
-            [33554432, 140.21252040415618, 70.65827799894484, 474.88, "Kangaring", 5],
-            [67108864, 206.36337547359625, 103.99414197094615, 645.31, "Kangaring", 5],
-            [134217728, 367.07648004542426, 184.98342301501694, 725.57, "Kangaring", 5],
-            [268435456, 535.9795553785361, 270.09993341910484, 993.84, "Kangaring", 5],
-            [536870912, 560.7718735918077, 282.59370007776135, 1899.8, "Kangaring", 5],
-            [1073741824, 560.0959171976077, 282.2530606350149, 3804.18, "Kangaring", 5],
-            [2147483648, 546.8173555445067, 275.56150200668054, 7793.12, "Kangaring", 5],
-            [4294967296, 546.7721309737494, 275.53871167181074, 15587.53, "Kangaring", 5]
-          ]
-        },
-        {
-          "key": "trainium3_2n_cable",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "rack",
-            "configuration": "2n_cable",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.0008245695160756524, 0.0004155310947152894, 19.25, "Hier", 3],
-            [16, 0.0016488723023948065, 0.0008309277744351781, 19.26, "Hier", 3],
-            [32, 0.003280740549035322, 0.0016532865758918157, 19.36, "Hier", 3],
-            [64, 0.0065335314935429534, 0.0032924883117066853, 19.44, "Hier", 3],
-            [128, 0.012851815687380343, 0.0064765055432467866, 19.76, "Hier", 3],
-            [256, 0.025715848886800046, 0.012959167942954354, 19.75, "Hier", 3],
-            [512, 0.05066315249222444, 0.025531037476396568, 20.05, "Hier", 3],
-            [1024, 0.09875109494475691, 0.04976433131074364, 20.58, "Hier", 3],
-            [2048, 0.18738915969676584, 0.09443233244561428, 21.69, "Hier", 3],
-            [4096, 0.37050962423877337, 0.18671351142741335, 21.94, "Hier", 3],
-            [8192, 0.7335571610187737, 0.3696666008283584, 22.16, "Hier", 3],
-            [16384, 1.4546248701195341, 0.7330393046271668, 22.35, "Hier", 3],
-            [32768, 2.8804908028693523, 1.4515859164066027, 22.57, "Hier", 3],
-            [65536, 5.506924270455462, 2.7751429394421225, 23.62, "Hier", 3],
-            [131072, 10.576696538025432, 5.329988806563997, 24.59, "Hier", 3],
-            [262144, 19.296573863596418, 9.724257695040714, 26.96, "Hier", 3],
-            [524288, 35.04392881948271, 17.659932633440103, 29.69, "Hier", 3],
-            [1048576, 57.549843605132544, 29.001495989988054, 36.16, "Hier", 3],
-            [2097152, 88.8340341368413, 44.76675736029797, 46.85, "Hier", 3],
-            [4194304, 123.29657685618429, 62.133708022014126, 67.5, "Hier", 3],
-            [8388608, 150.09327197608587, 75.63755438164958, 110.91, "Hier", 3],
-            [16777216, 170.01187312356458, 85.67527464494593, 195.82, "Hier", 3],
-            [33554432, 211.80466532309268, 106.73620929667662, 314.37, "Hier", 3],
-            [67108864, 279.66863153949174, 140.93537337423206, 476.17, "Hier", 3],
-            [134217728, 359.3760043333427, 181.10286832546402, 741.11, "Hier", 3],
-            [268435456, 389.7541416935148, 196.41153597153502, 1366.7, "Hier", 3],
-            [536870912, 401.88734250399955, 202.5259048839053, 2650.88, "Hier", 3],
-            [1073741824, 368.84034766284185, 185.87230118442423, 5776.77, "Hier", 3],
-            [2147483648, 369.59905829377493, 186.25464354961886, 11529.83, "Hier", 3],
-            [4294967296, 372.16900905810263, 187.5497368481777, 22900.42, "Hier", 3]
-          ]
-        },
-        {
-          "key": "trainium3_2n_efa",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "rack",
-            "configuration": "2n_efa",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 1.822416238839358e-5, 9.183829865017237e-6, 871.1, "Hier", 3],
-            [16, 1.3349103478920645e-5, 6.727107264967884e-6, 2378.44, "Hier", 3],
-            [32, 1.3856233688138216e-5, 6.98266894520351e-6, 4582.77, "Hier", 3],
-            [64, 5.791004319452199e-5, 2.9183013893302417e-5, 2193.06, "Hier", 3],
-            [128, 8.511341905493391e-5, 4.289180172847063e-5, 2984.25, "Hier", 3],
-            [256, 0.013161170339098858, 0.006632400800805724, 38.6, "Hier", 3],
-            [512, 0.000566501392017128, 0.0002854810164495763, 1793.46, "Hier", 3],
-            [1024, 0.00398486665015498, 0.002008121776456053, 509.93, "Hier", 3],
-            [2048, 0.0019965844245035374, 0.0010061527808521763, 2035.48, "Hier", 3],
-            [4096, 0.009299581492892988, 0.004686403272009065, 874.02, "Hier", 3],
-            [8192, 0.0036658028779321577, 0.0018473337337610873, 4434.5, "Hier", 3],
-            [16384, 0.012276548865622352, 0.00618660730236087, 2648.3, "Hier", 3],
-            [32768, 0.017802667530141033, 0.008971423007315167, 3652.49, "Hier", 3],
-            [65536, 0.01315498575902045, 0.006629284162026053, 9885.83, "Hier", 3],
-            [131072, 0.08574026915011372, 0.04320769468982109, 3033.53, "Hier", 3],
-            [262144, 0.10707767242651256, 0.05396040185273074, 4858.08, "Hier", 3],
-            [524288, 0.3787753414460145, 0.19087891222476322, 2746.7, "Hier", 3],
-            [1048576, 0.5125750975494617, 0.2583055609698075, 4059.44, "Hier", 3],
-            [2097152, 1.375761474200253, 0.6932971208568205, 3024.9, "Hier", 3],
-            [4194304, 3.9683681148287615, 1.9998075539294546, 2097.35, "Hier", 3],
-            [8388608, 4.734167909977418, 2.385722411327203, 3516.17, "Hier", 3],
-            [16777216, 19.964218980515668, 10.060708777582699, 1667.6, "Hier", 3],
-            [33554432, 13.966214361904271, 7.038092276865145, 4767.55, "Hier", 3],
-            [67108864, 32.22935615437736, 16.241565306142924, 4131.92, "Hier", 3],
-            [134217728, 47.39658795894539, 23.88489471946854, 5619.36, "Hier", 3],
-            [268435456, 255.16109730119985, 128.58511989981724, 2087.61, "Hier", 3],
-            [536870912, 165.92481050676378, 83.61565253884159, 6420.7, "Hier", 3],
-            [1073741824, 266.57943791510974, 134.33924430367736, 7992.76, "Hier", 3],
-            [2147483648, 267.34227875256266, 134.7236680327875, 15939.91, "Hier", 3],
-            [4294967296, 264.567087730432, 133.32514657281612, 32214.23, "Hier", 3]
-          ]
-        },
-        {
-          "key": "trainium3_4n",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3",
-            "scale": "server",
-            "configuration": "4n",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.000698758342391074, 0.00035074928559238223, 22.81, "Hier", 3],
-            [16, 0.001396788011335633, 0.0007011328056900433, 22.82, "Hier", 3],
-            [32, 0.002794123418800935, 0.0014025403827706653, 22.82, "Hier", 3],
-            [64, 0.005573540735530472, 0.002797698879011374, 22.88, "Hier", 3],
-            [128, 0.010812687201686688, 0.005427544948297632, 23.58, "Hier", 3],
-            [256, 0.0217441128089369, 0.010914691919780091, 23.45, "Hier", 3],
-            [512, 0.043079606658642175, 0.021624273146298816, 23.68, "Hier", 3],
-            [1024, 0.085729263852641, 0.04303272852210999, 23.8, "Hier", 3],
-            [2048, 0.1677020264075138, 0.08417984070651674, 24.33, "Hier", 3],
-            [4096, 0.31904436730587593, 0.1601477608437338, 25.58, "Hier", 3],
-            [8192, 0.635583382869371, 0.31903793336188035, 25.68, "Hier", 3],
-            [16384, 1.2578031728424632, 0.6313678671522953, 25.95, "Hier", 3],
-            [32768, 2.480898099458497, 1.245313555806618, 26.31, "Hier", 3],
-            [65536, 4.863715030108434, 2.4413942111916844, 26.84, "Hier", 3],
-            [131072, 9.25330313519757, 4.644795299236427, 28.22, "Hier", 3],
-            [262144, 17.11701848645484, 8.59207202457341, 30.51, "Hier", 3],
-            [524288, 32.00410362053595, 16.064804954621966, 32.64, "Hier", 3],
-            [1048576, 52.83999023601866, 26.52360294200152, 39.53, "Hier", 3],
-            [2097152, 78.9422682557155, 39.62592288914347, 52.92, "Hier", 3],
-            [4194304, 105.51685295247968, 52.96532226634274, 79.19, "Hier", 3],
-            [8388608, 128.09806089728866, 64.30020311707038, 130.46, "Hier", 3],
-            [16777216, 141.50570331886595, 71.03031382280331, 236.2, "Hier", 3],
-            [33554432, 132.96404702199177, 66.74273732868606, 502.74, "Hier", 3],
-            [67108864, 195.20374097781465, 97.98462292219716, 684.89, "Hier", 3],
-            [134217728, 333.4164457828898, 167.3619806282741, 801.96, "Hier", 3],
-            [268435456, 394.25220063890777, 197.8991438501184, 1356.43, "Hier", 3],
-            [536870912, 412.9878675491963, 207.30371390704758, 2589.78, "Hier", 3],
-            [1073741824, 423.9704242904581, 212.81652670266132, 5045.39, "Hier", 3],
-            [2147483648, 400.3328801683706, 200.95140651588798, 10686.58, "Hier", 3],
-            [4294967296, 403.22477108338, 202.40302234773586, 21219.88, "Hier", 3]
-          ]
-        },
-        {
-          "key": "trainium3n_4n",
-          "dimensions": {
-            "collective": "all-reduce",
-            "generation": "trainium3n",
-            "scale": "server",
-            "configuration": "4n",
-            "buffer": "hbm",
-            "replica_groups": "one_group"
-          },
-          "rows": [
-            [8, 0.0009093607833811499, 0.00045646345205014585, 17.53, "Hier", 5],
-            [16, 0.001819542769684011, 0.0009133391157629546, 17.52, "Hier", 5],
-            [32, 0.0036516599582481018, 0.0018329900966892433, 17.46, "Hier", 5],
-            [64, 0.007265726854989262, 0.003647109950739708, 17.55, "Hier", 5],
-            [128, 0.014393525305477772, 0.007224985251377078, 17.72, "Hier", 5],
-            [256, 0.02872747895799079, 0.014420067869109104, 17.75, "Hier", 5],
-            [512, 0.05736726413087512, 0.028796116897066727, 17.78, "Hier", 5],
-            [1024, 0.11443862117291462, 0.05744370003973753, 17.83, "Hier", 5],
-            [2048, 0.2233371947352413, 0.11210651343572897, 18.27, "Hier", 5],
-            [4096, 0.4081267935161795, 0.20486364537282734, 19.99, "Hier", 5],
-            [8192, 0.8047914711274569, 0.4039737580561352, 20.28, "Hier", 5],
-            [16384, 1.471160530515716, 0.7384648937490653, 22.19, "Hier", 5],
-            [32768, 2.889128301110551, 1.4502291080084335, 22.6, "Hier", 5],
-            [65536, 5.702343807476752, 2.8623529700275463, 22.9, "Hier", 5],
-            [131072, 11.089503057822132, 5.566495652553854, 23.55, "Hier", 5],
-            [262144, 21.620762640495645, 10.852774972484088, 24.15, "Hier", 5],
-            [524288, 40.03327877930082, 20.095136014707865, 26.09, "Hier", 5],
-            [1048576, 69.53725205343193, 34.90497357976191, 30.04, "Hier", 5],
-            [2097152, 111.30488690538716, 55.87068832897865, 37.54, "Hier", 5],
-            [4194304, 159.2963732928248, 79.96053247639833, 52.45, "Hier", 5],
-            [8388608, 203.91989164222267, 102.3597887459, 81.95, "Hier", 5],
-            [16777216, 231.76864658116847, 116.33877161721398, 144.21, "Hier", 5],
-            [33554432, 161.29454510338877, 80.9635363656226, 414.44, "Hier", 5],
-            [67108864, 195.50640002922844, 98.13654589702448, 683.83, "Hier", 5],
-            [134217728, 341.90097213666576, 171.62088013134596, 782.06, "Hier", 5],
-            [268435456, 492.83760489679787, 247.3851506932946, 1085.09, "Hier", 5],
-            [536870912, 523.069678392578, 262.5604660166666, 2044.75, "Hier", 5],
-            [1073741824, 525.1380943697051, 263.59872972283233, 4073.4, "Hier", 5],
-            [2147483648, 484.09469557185224, 242.99655307136112, 8837.51, "Hier", 5],
-            [4294967296, 489.007984571155, 245.46283147101116, 17497.42, "Hier", 5]
-          ]
-        }
-      ]
-    },
     {
       "id": "all-gather",
       "x": {
@@ -637,11 +120,11 @@
         },
         {
           "key": "scale",
-          "values": ["chip", "node", "rack", "server"]
+          "values": ["lnc", "chip", "node", "rack", "server"]
         },
         {
           "key": "configuration",
-          "values": ["chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
+          "values": ["lnc", "chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
         },
         {
           "key": "buffer",
@@ -650,6 +133,10 @@
         {
           "key": "replica_groups",
           "values": ["one_group", "one_rank_per_node"]
+        },
+        {
+          "key": "benchmark",
+          "values": ["nccom-test", "nki-sendrecv"]
         }
       ],
       "references": [],
@@ -663,6 +150,31 @@
       ],
       "series": [
         {
+          "key": "trainium3_lnc_sbuf",
+          "dimensions": {
+            "collective": "all-gather",
+            "generation": "trainium3",
+            "scale": "lnc",
+            "configuration": "lnc",
+            "buffer": "sbuf",
+            "replica_groups": "one_group",
+            "benchmark": "nki-sendrecv"
+          },
+          "rows": [
+            [1024, 0.27863947641367776, 0.5572789528273555, 1.8375, "sendrecv", 6],
+            [4096, 1.1206755097763272, 2.2413510195526545, 1.8275, "sendrecv", 6],
+            [16384, 4.611323514407408, 9.222647028814816, 1.7765, "sendrecv", 6],
+            [65536, 17.86215278046032, 35.72430556092064, 1.8345, "sendrecv", 6],
+            [262144, 67.86058061389477, 135.72116122778954, 1.9315, "sendrecv", 6],
+            [1048576, 202.70172804650298, 405.40345609300596, 2.5865, "sendrecv", 6],
+            [4194304, 407.9271094271575, 815.854218854315, 5.141, "sendrecv", 6],
+            [8388608, 490.73406545173077, 981.4681309034615, 8.547, "sendrecv", 6],
+            [16777216, 545.5295778950936, 1091.059155790187, 15.377, "sendrecv", 7],
+            [25165824, 566.0583967726593, 1132.1167935453186, 22.229, "sendrecv", 7],
+            [29360128, 572.400306160944, 1144.800612321888, 25.6465, "sendrecv", 7]
+          ]
+        },
+        {
           "key": "trainium3_chip",
           "dimensions": {
             "collective": "all-gather",
@@ -670,7 +182,8 @@
             "scale": "chip",
             "configuration": "chip",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [8, 0.0013571897125019795, 0.0018095862833359727, 4.42, "Mesh", 0],
@@ -715,7 +228,8 @@
             "scale": "chip",
             "configuration": "chip",
             "buffer": "sbuf",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [2048, 0.3281262517023152, 0.43750166893642023, 4.68, "Mesh", 0],
@@ -745,7 +259,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [128, 0.006253473570373276, 0.006352735055617296, 20.15, "Mesh", 3],
@@ -784,7 +299,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [128, 0.00809772101571691, 0.00822625626993464, 15.56, "Mesh", 5],
@@ -823,7 +339,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "sbuf",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [32768, 0.6784980857160728, 0.689267896600455, 47.54, "Mesh", 3],
@@ -844,7 +361,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "sbuf",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [32768, 1.3517465461606233, 1.3732028405441252, 23.86, "Mesh", 5],
@@ -865,7 +383,8 @@
             "scale": "rack",
             "configuration": "2n_rack",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.007985576327851492, 0.008048454881614103, 31.81, "Mesh", 3],
@@ -903,7 +422,8 @@
             "scale": "rack",
             "configuration": "2n_rack",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.012384711278104263, 0.012482228689742879, 20.51, "Mesh", 5],
@@ -941,7 +461,8 @@
             "scale": "rack",
             "configuration": "2n_cable",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.009796430169034764, 0.009873567414460235, 25.93, "Hier", 3],
@@ -979,7 +500,8 @@
             "scale": "rack",
             "configuration": "2n_efa",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.00012265322162734836, 0.00012361899502598888, 2070.88, "Hier", 3],
@@ -1017,7 +539,8 @@
             "scale": "server",
             "configuration": "4n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.017552321883814136, 0.01762115451865262, 29.06, "Hier", 3],
@@ -1054,7 +577,8 @@
             "scale": "server",
             "configuration": "4n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.018280396380152202, 0.018352084209093976, 27.9, "Hier", 5],
@@ -1081,6 +605,555 @@
             [1073741824, 605.8351857604091, 608.2110100182931, 1765.41, "Hier", 5],
             [2147483648, 601.2322480692162, 603.5900215910563, 3557.85, "Hier", 5],
             [4294967296, 604.2492348060232, 606.6188396483998, 7080.17, "Hier", 5]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "all-reduce",
+      "x": {
+        "key": "message_bytes",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "bus_bandwidth_gbps",
+          "unit": "GB/s"
+        },
+        {
+          "key": "algorithm_bandwidth_gbps",
+          "unit": "GB/s"
+        },
+        {
+          "key": "time_us",
+          "unit": "µs"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "collective",
+          "values": ["all-reduce"]
+        },
+        {
+          "key": "generation",
+          "values": ["trainium3", "trainium3n"]
+        },
+        {
+          "key": "scale",
+          "values": ["lnc", "chip", "node", "rack", "server"]
+        },
+        {
+          "key": "configuration",
+          "values": ["lnc", "chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
+        },
+        {
+          "key": "buffer",
+          "values": ["hbm", "sbuf"]
+        },
+        {
+          "key": "replica_groups",
+          "values": ["one_group", "one_rank_per_node"]
+        },
+        {
+          "key": "benchmark",
+          "values": ["nccom-test", "nki-sendrecv"]
+        }
+      ],
+      "references": [],
+      "columns": [
+        "message_bytes",
+        "bus_bandwidth_gbps",
+        "algorithm_bandwidth_gbps",
+        "time_us",
+        "algorithm",
+        "source_index"
+      ],
+      "series": [
+        {
+          "key": "trainium3_chip",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "chip",
+            "configuration": "chip",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.0030236068101704055, 0.002015737873446937, 3.97, "Mesh", 0],
+            [16, 0.006056491928462736, 0.004037661285641824, 3.96, "Mesh", 0],
+            [32, 0.01211917695639495, 0.0080794513042633, 3.96, "Mesh", 0],
+            [64, 0.022711706820254585, 0.015141137880169724, 4.23, "Mesh", 0],
+            [128, 0.04494045389858438, 0.02996030259905625, 4.27, "Mesh", 0],
+            [256, 0.08990331881379127, 0.05993554587586084, 4.27, "Mesh", 0],
+            [512, 0.1784218724771484, 0.1189479149847656, 4.3, "Mesh", 0],
+            [1024, 0.3558999216834808, 0.23726661445565386, 4.32, "Mesh", 0],
+            [2048, 0.692632884279353, 0.46175525618623536, 4.44, "Mesh", 0],
+            [4096, 1.368441215382491, 0.9122941435883273, 4.49, "Mesh", 0],
+            [8192, 2.7651822864511018, 1.843454857634068, 4.44, "Mesh", 0],
+            [16384, 5.4323127116471115, 3.621541807764741, 4.52, "Mesh", 0],
+            [32768, 10.672850805479737, 7.115233870319825, 4.61, "Mesh", 0],
+            [65536, 20.759014124213255, 13.839342749475504, 4.74, "Mesh", 0],
+            [131072, 39.797458207790555, 26.531638805193705, 4.94, "Mesh", 0],
+            [262144, 71.62971929469822, 47.75314619646548, 5.49, "Mesh", 0],
+            [524288, 123.33934269266874, 82.22622846177916, 6.38, "Mesh", 0],
+            [1048576, 195.67146743897024, 130.4476449593135, 8.04, "Mesh", 0],
+            [2097152, 275.9180594599573, 183.94537297330487, 11.4, "Mesh", 0],
+            [4194304, 356.68044207934565, 237.78696138623042, 17.64, "Mesh", 0],
+            [8388608, 420.97037981107883, 280.64691987405257, 29.89, "Mesh", 0],
+            [16777216, 462.4516614637581, 308.30110764250543, 54.42, "Mesh", 0],
+            [33554432, 491.07218436937103, 327.38145624624735, 102.49, "Mesh", 0],
+            [67108864, 505.17903722180904, 336.78602481453936, 199.26, "Mesh", 0],
+            [134217728, 386.5803446095779, 257.7202297397186, 520.79, "RDH", 0],
+            [268435456, 391.0625590255535, 260.70837268370235, 1029.64, "RDH", 0],
+            [402653184, 319.2240346770727, 212.81602311804846, 1892.02, "Ring", 1],
+            [536870912, 320.2376431632726, 213.4917621088484, 2514.71, "Ring", 1],
+            [805306368, 321.56431754727186, 214.37621169818124, 3756.51, "Ring", 1],
+            [1073741824, 320.8574214674527, 213.90494764496844, 5019.71, "Ring", 1],
+            [2147483648, 316.7895187249928, 211.19301248332852, 10168.35, "Ring", 1],
+            [4294967296, 317.3326534759276, 211.55510231728508, 20301.88, "Ring", 1]
+          ]
+        },
+        {
+          "key": "trainium3_chip_sbuf",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "chip",
+            "configuration": "chip",
+            "buffer": "sbuf",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [512, 0.17085536692747325, 0.11390357795164884, 4.5, "Mesh", 0],
+            [1024, 0.341896703123035, 0.22793113541535667, 4.49, "Mesh", 0],
+            [2048, 0.6840476829332107, 0.4560317886221405, 4.49, "Mesh", 0],
+            [4096, 1.3685204654395127, 0.9123469769596751, 4.49, "Mesh", 0],
+            [8192, 2.739203852005417, 1.8261359013369447, 4.49, "Mesh", 0],
+            [16384, 5.477742214455748, 3.6518281429704986, 4.49, "Mesh", 0],
+            [32768, 10.930074828494869, 7.286716552329913, 4.5, "Mesh", 0],
+            [65536, 21.196256845918327, 14.130837897278884, 4.64, "Mesh", 0],
+            [131072, 38.95673125506506, 25.971154170043373, 5.05, "Mesh", 0],
+            [262144, 67.29238738781137, 44.861591591874245, 5.84, "Mesh", 0],
+            [524288, 117.92405723822418, 78.61603815881612, 6.67, "Mesh", 0],
+            [1048576, 192.15105625027485, 128.1007041668499, 8.19, "Mesh", 0],
+            [2097152, 204.98429903448346, 136.6561993563223, 15.35, "Mesh", 1],
+            [4194304, 213.15181112547418, 142.1012074169828, 29.52, "Mesh", 0],
+            [6291456, 221.6275060745583, 147.75167071637222, 42.58, "Mesh", 1],
+            [8388608, 217.12157892648048, 144.7477192843203, 57.95, "Mesh", 1],
+            [12582912, 191.91695000149468, 127.9446333343298, 98.35, "Mesh", 1],
+            [16777216, 194.16813329597463, 129.44542219731642, 129.61, "Mesh", 1]
+          ]
+        },
+        {
+          "key": "trainium3_1n",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "node",
+            "configuration": "1n",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.0014493346260017878, 0.0007361699687628129, 10.87, "Mesh", 3],
+            [16, 0.0037738163189252167, 0.0019168590826286814, 8.35, "Mesh", 3],
+            [32, 0.008828736310477226, 0.004484437491036051, 7.14, "Mesh", 3],
+            [64, 0.01762666256543658, 0.008953225430063026, 7.15, "Mesh", 3],
+            [128, 0.03480021444596432, 0.017676299401124734, 7.24, "Mesh", 3],
+            [256, 0.0677803893531163, 0.03442813427459875, 7.44, "Mesh", 3],
+            [512, 0.13130092077945757, 0.06669253118956575, 7.68, "Mesh", 3],
+            [1024, 0.2420489969873319, 0.1229455222792797, 8.33, "Mesh", 3],
+            [2048, 0.45481726867396716, 0.2310182951994754, 8.87, "Mesh", 3],
+            [4096, 0.805634873455026, 0.4092113642946164, 10.01, "Mesh", 3],
+            [8192, 1.2891034297335897, 0.6547826944678551, 12.51, "Mesh", 3],
+            [16384, 2.3428274492167454, 1.19000759325295, 13.77, "Mesh", 3],
+            [32768, 4.6193978486337075, 2.346360812004423, 13.97, "Mesh", 3],
+            [65536, 8.817792995323147, 4.47887898175144, 14.63, "Mesh", 3],
+            [131072, 16.53813244111324, 8.400321239930536, 15.6, "Mesh", 3],
+            [262144, 28.898072733551007, 14.678386150375115, 17.86, "Mesh", 3],
+            [524288, 50.35023980207062, 25.574724978829522, 20.5, "Mesh", 3],
+            [1048576, 77.2597781348834, 39.24306190978205, 26.72, "Mesh", 3],
+            [2097152, 105.06138490006502, 53.36451296511239, 39.3, "Mesh", 3],
+            [4194304, 128.72664647502734, 65.38496328890277, 64.15, "Mesh", 3],
+            [8388608, 140.96939214616816, 71.60350077265684, 117.15, "Mesh", 3],
+            [16777216, 122.52366560957198, 62.234242849306405, 269.58, "Kangaring", 3],
+            [33554432, 217.88645343161085, 110.67248428272296, 303.19, "Kangaring", 3],
+            [67108864, 314.37369782758753, 159.68187826163177, 420.27, "Kangaring", 3],
+            [134217728, 410.52940588663796, 208.52287283130818, 643.66, "Kangaring", 3],
+            [268435456, 433.3195493882522, 220.09881873689, 1219.61, "Kangaring", 3],
+            [536870912, 442.8693180242056, 224.94949486943776, 2386.63, "Kangaring", 3],
+            [1073741824, 445.6666441610697, 226.37035893895603, 4743.3, "Kangaring", 3],
+            [2147483648, 445.040147335532, 226.05213832915913, 9499.95, "Kangaring", 3],
+            [4294967296, 446.47687649601204, 226.7819055217839, 18938.76, "Kangaring", 3]
+          ]
+        },
+        {
+          "key": "trainium3n_1n",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3n",
+            "scale": "node",
+            "configuration": "1n",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.002002017509311467, 0.0010168977825074118, 7.87, "Mesh", 5],
+            [16, 0.00400874590639634, 0.0020361883968997283, 7.86, "Mesh", 5],
+            [32, 0.008010795818920887, 0.004068975654055054, 7.86, "Mesh", 5],
+            [64, 0.014975001552467922, 0.007606349994904341, 8.41, "Mesh", 5],
+            [128, 0.029863889324959453, 0.015168959657122262, 8.44, "Mesh", 5],
+            [256, 0.05923020999254187, 0.030085186027957775, 8.51, "Mesh", 5],
+            [512, 0.11762989759897306, 0.0597485194153514, 8.57, "Mesh", 5],
+            [1024, 0.22663624380497913, 0.11511682225014813, 8.9, "Mesh", 5],
+            [2048, 0.4266309871108994, 0.2167014537706156, 9.45, "Mesh", 5],
+            [4096, 0.8392802461560879, 0.4263010774126161, 9.61, "Mesh", 5],
+            [8192, 1.6329813531448425, 0.8294508460418247, 9.88, "Mesh", 5],
+            [16384, 3.1344974003087276, 1.5921256636488774, 10.29, "Mesh", 5],
+            [32768, 5.708868670667294, 2.8997428168468793, 11.3, "Mesh", 5],
+            [65536, 10.20963696506743, 5.185847347335837, 12.64, "Mesh", 5],
+            [131072, 19.80142025742046, 10.057864257737377, 13.03, "Mesh", 5],
+            [262144, 37.2204816554985, 18.905641475808764, 13.87, "Mesh", 5],
+            [524288, 64.88507651710685, 32.95749918329237, 15.91, "Mesh", 5],
+            [1048576, 104.81742165213528, 53.240595124894114, 19.7, "Mesh", 5],
+            [2097152, 154.4554016531379, 78.4535373476256, 26.73, "Mesh", 5],
+            [4194304, 203.71995613070538, 103.47680311400909, 40.53, "Mesh", 5],
+            [8388608, 236.39856197943104, 120.07546005304434, 69.86, "Mesh", 5],
+            [16777216, 257.79992924874523, 130.94599580888647, 128.12, "Mesh", 5],
+            [33554432, 218.011680796954, 110.73609183337346, 303.01, "Kangaring", 5],
+            [67108864, 322.8268286690575, 163.9755320223784, 409.26, "Kangaring", 5],
+            [134217728, 478.8271807771441, 243.2138061090256, 551.85, "Kangaring", 5],
+            [268435456, 553.4615086199981, 281.1233059657133, 954.87, "Kangaring", 5],
+            [536870912, 556.4496387329722, 282.6410863405573, 1899.48, "Kangaring", 5],
+            [1073741824, 540.0710659823081, 274.32181129260096, 3914.17, "Kangaring", 5],
+            [2147483648, 538.6654460718571, 273.6078456238004, 7848.76, "Kangaring", 5],
+            [4294967296, 527.6827100276201, 268.0293130299023, 16024.24, "Kangaring", 5]
+          ]
+        },
+        {
+          "key": "trainium3_1n_sbuf",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "node",
+            "configuration": "1n",
+            "buffer": "sbuf",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [512, 0.02978401464713132, 0.015128388392193685, 33.84, "Mesh", 3],
+            [1024, 0.08170424890717148, 0.04150057087348393, 24.67, "Mesh", 3],
+            [2048, 0.20285503557863568, 0.10303747838914828, 19.88, "Mesh", 3],
+            [4096, 0.4947233667814678, 0.2512880593175709, 16.3, "Mesh", 3],
+            [8192, 1.1239580250146954, 0.5708993142931786, 14.35, "Mesh", 3],
+            [16384, 2.2031431083166564, 1.1190568169227462, 14.64, "Mesh", 3],
+            [32768, 4.380456130730766, 2.2249935902124527, 14.73, "Mesh", 3],
+            [65536, 8.65443514626723, 4.395903566357958, 14.91, "Mesh", 3],
+            [131072, 16.49463382911502, 8.378226706852073, 15.64, "Mesh", 3],
+            [262144, 28.93060596541064, 14.694910966557785, 17.84, "Mesh", 3],
+            [524288, 45.66601098045024, 23.19543414880012, 22.6, "Mesh", 3],
+            [1048576, 62.11847973554231, 31.55224367519609, 33.23, "Mesh", 3],
+            [2097152, 77.70024143251098, 39.4667892990532, 53.14, "Mesh", 3],
+            [4194304, 85.58152305563597, 43.469979964767475, 96.49, "Mesh", 3]
+          ]
+        },
+        {
+          "key": "trainium3n_1n_sbuf",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3n",
+            "scale": "node",
+            "configuration": "1n",
+            "buffer": "sbuf",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [512, 0.03741486916731524, 0.019004377989747426, 26.94, "Mesh", 5],
+            [1024, 0.10890151922784853, 0.05531505738557386, 18.51, "Mesh", 5],
+            [2048, 0.2854476709247464, 0.14498929316812514, 14.13, "Mesh", 5],
+            [4096, 0.6457654587201273, 0.3280078520483186, 12.49, "Mesh", 5],
+            [8192, 1.4058883013768442, 0.7141019943501431, 11.47, "Mesh", 5],
+            [16384, 2.587048775545989, 1.3140565209122483, 12.47, "Mesh", 5],
+            [32768, 5.172021402172827, 2.627058489992547, 12.47, "Mesh", 5],
+            [65536, 10.232811399234047, 5.197618488499833, 12.61, "Mesh", 5],
+            [131072, 19.82480399518416, 10.069741711839573, 13.02, "Mesh", 5],
+            [262144, 36.592649981185275, 18.586742847586173, 14.1, "Mesh", 5],
+            [524288, 63.45692208257832, 32.23208740702391, 16.27, "Mesh", 5],
+            [1048576, 97.26862183891609, 49.40628410865579, 21.22, "Mesh", 5],
+            [2097152, 131.91104058846685, 67.00243331477681, 31.3, "Mesh", 5],
+            [4194304, 160.9447929789931, 81.74973611631395, 51.31, "Mesh", 5]
+          ]
+        },
+        {
+          "key": "trainium3_2n_rack",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "rack",
+            "configuration": "2n_rack",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.0011225400146016383, 0.0005656894561772035, 14.14, "Mesh", 3],
+            [16, 0.0022703567904801794, 0.0011441168078010354, 13.98, "Mesh", 3],
+            [32, 0.004592886547712186, 0.002314525504358897, 13.83, "Mesh", 3],
+            [64, 0.009156752437430502, 0.004614426425161828, 13.87, "Mesh", 3],
+            [128, 0.018119149570313887, 0.009130910019685738, 14.02, "Mesh", 3],
+            [256, 0.03587387459814437, 0.01807817302583653, 14.16, "Mesh", 3],
+            [512, 0.07136302007458085, 0.0359624668092376, 14.24, "Mesh", 3],
+            [1024, 0.1407247075721575, 0.0709163880678589, 14.44, "Mesh", 3],
+            [2048, 0.2753634872458215, 0.13876585184041398, 14.76, "Mesh", 3],
+            [4096, 0.5052937768024977, 0.2546362339792114, 16.09, "Mesh", 3],
+            [8192, 0.9958273484104971, 0.5018342543171009, 16.32, "Mesh", 3],
+            [16384, 1.9687524993573404, 0.9921272437706282, 16.51, "Mesh", 3],
+            [32768, 3.8791539212961856, 1.954849220180755, 16.76, "Mesh", 3],
+            [65536, 7.611133220262543, 3.835531701549628, 17.09, "Mesh", 3],
+            [131072, 14.266250392177085, 7.189291536215224, 18.23, "Mesh", 3],
+            [262144, 25.493421939284342, 12.84707877255274, 20.4, "Mesh", 3],
+            [524288, 47.48475464734546, 23.929325176615034, 21.91, "Mesh", 3],
+            [1048576, 74.06321999298996, 37.32319747678234, 28.09, "Mesh", 3],
+            [2097152, 100.74095569559759, 50.767095783608234, 41.31, "Mesh", 3],
+            [4194304, 122.97468070762595, 61.971492640063474, 67.68, "Mesh", 3],
+            [8388608, 139.15811856090403, 70.1269258889595, 119.62, "Mesh", 3],
+            [16777216, 76.00204824883886, 38.300244786816435, 438.04, "Kangaring", 3],
+            [33554432, 141.38042723111215, 71.24682947079667, 470.96, "Kangaring", 3],
+            [67108864, 206.1921561218579, 103.90785820314099, 645.85, "Kangaring", 3],
+            [134217728, 358.28380396708224, 180.55246814089185, 743.37, "Kangaring", 3],
+            [268435456, 422.23784221793585, 212.78127481848736, 1261.56, "Kangaring", 3],
+            [536870912, 436.1955947778426, 219.81510288017265, 2442.38, "Kangaring", 3],
+            [1073741824, 444.95968276838545, 224.23165115887141, 4788.54, "Kangaring", 3],
+            [2147483648, 442.63590027435885, 223.0606111618816, 9627.35, "Kangaring", 3],
+            [4294967296, 444.4509786576847, 223.97529633143165, 19176.08, "Kangaring", 3]
+          ]
+        },
+        {
+          "key": "trainium3n_2n_rack",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3n",
+            "scale": "rack",
+            "configuration": "2n_rack",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.0019271010669861658, 0.0009711375455678316, 8.24, "Mesh", 5],
+            [16, 0.0038572347078155147, 0.0019438033173243539, 8.23, "Mesh", 5],
+            [32, 0.007714574853557381, 0.00388765976872183, 8.23, "Mesh", 5],
+            [64, 0.014963536505193147, 0.007540679813640641, 8.49, "Mesh", 5],
+            [128, 0.02978037922938726, 0.015007435202210902, 8.53, "Mesh", 5],
+            [256, 0.058380650893978855, 0.02942017052924919, 8.7, "Mesh", 5],
+            [512, 0.11563229314891824, 0.058271391823076904, 8.79, "Mesh", 5],
+            [1024, 0.22658890705751583, 0.11418653584000797, 8.97, "Mesh", 5],
+            [2048, 0.4332043138552729, 0.21830768572234224, 9.38, "Mesh", 5],
+            [4096, 0.8282741146712993, 0.41739797904695397, 9.81, "Mesh", 5],
+            [8192, 1.5912071027046992, 0.8018681462448878, 10.22, "Mesh", 5],
+            [16384, 2.9153747076313934, 1.4691652069953478, 11.15, "Mesh", 5],
+            [32768, 5.003437331109902, 2.521417237724675, 13.0, "Mesh", 5],
+            [65536, 9.438478441983895, 4.756398584936766, 13.78, "Mesh", 5],
+            [131072, 18.437678455628397, 9.291428513072578, 14.11, "Mesh", 5],
+            [262144, 35.318439036098, 17.79826849063206, 14.73, "Mesh", 5],
+            [524288, 62.82047728318392, 31.65756335530528, 16.56, "Mesh", 5],
+            [1048576, 102.74082432457777, 51.77490359663762, 20.25, "Mesh", 5],
+            [2097152, 151.65931286471155, 76.42674034127197, 27.44, "Mesh", 5],
+            [4194304, 199.20541335668835, 100.38697995927602, 41.78, "Mesh", 5],
+            [8388608, 236.177472441574, 119.01856878945462, 70.48, "Mesh", 5],
+            [16777216, 246.40906956571243, 124.17464922996531, 135.11, "Mesh", 5],
+            [33554432, 140.21252040415618, 70.65827799894484, 474.88, "Kangaring", 5],
+            [67108864, 206.36337547359625, 103.99414197094615, 645.31, "Kangaring", 5],
+            [134217728, 367.07648004542426, 184.98342301501694, 725.57, "Kangaring", 5],
+            [268435456, 535.9795553785361, 270.09993341910484, 993.84, "Kangaring", 5],
+            [536870912, 560.7718735918077, 282.59370007776135, 1899.8, "Kangaring", 5],
+            [1073741824, 560.0959171976077, 282.2530606350149, 3804.18, "Kangaring", 5],
+            [2147483648, 546.8173555445067, 275.56150200668054, 7793.12, "Kangaring", 5],
+            [4294967296, 546.7721309737494, 275.53871167181074, 15587.53, "Kangaring", 5]
+          ]
+        },
+        {
+          "key": "trainium3_2n_cable",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "rack",
+            "configuration": "2n_cable",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.0008245695160756524, 0.0004155310947152894, 19.25, "Hier", 3],
+            [16, 0.0016488723023948065, 0.0008309277744351781, 19.26, "Hier", 3],
+            [32, 0.003280740549035322, 0.0016532865758918157, 19.36, "Hier", 3],
+            [64, 0.0065335314935429534, 0.0032924883117066853, 19.44, "Hier", 3],
+            [128, 0.012851815687380343, 0.0064765055432467866, 19.76, "Hier", 3],
+            [256, 0.025715848886800046, 0.012959167942954354, 19.75, "Hier", 3],
+            [512, 0.05066315249222444, 0.025531037476396568, 20.05, "Hier", 3],
+            [1024, 0.09875109494475691, 0.04976433131074364, 20.58, "Hier", 3],
+            [2048, 0.18738915969676584, 0.09443233244561428, 21.69, "Hier", 3],
+            [4096, 0.37050962423877337, 0.18671351142741335, 21.94, "Hier", 3],
+            [8192, 0.7335571610187737, 0.3696666008283584, 22.16, "Hier", 3],
+            [16384, 1.4546248701195341, 0.7330393046271668, 22.35, "Hier", 3],
+            [32768, 2.8804908028693523, 1.4515859164066027, 22.57, "Hier", 3],
+            [65536, 5.506924270455462, 2.7751429394421225, 23.62, "Hier", 3],
+            [131072, 10.576696538025432, 5.329988806563997, 24.59, "Hier", 3],
+            [262144, 19.296573863596418, 9.724257695040714, 26.96, "Hier", 3],
+            [524288, 35.04392881948271, 17.659932633440103, 29.69, "Hier", 3],
+            [1048576, 57.549843605132544, 29.001495989988054, 36.16, "Hier", 3],
+            [2097152, 88.8340341368413, 44.76675736029797, 46.85, "Hier", 3],
+            [4194304, 123.29657685618429, 62.133708022014126, 67.5, "Hier", 3],
+            [8388608, 150.09327197608587, 75.63755438164958, 110.91, "Hier", 3],
+            [16777216, 170.01187312356458, 85.67527464494593, 195.82, "Hier", 3],
+            [33554432, 211.80466532309268, 106.73620929667662, 314.37, "Hier", 3],
+            [67108864, 279.66863153949174, 140.93537337423206, 476.17, "Hier", 3],
+            [134217728, 359.3760043333427, 181.10286832546402, 741.11, "Hier", 3],
+            [268435456, 389.7541416935148, 196.41153597153502, 1366.7, "Hier", 3],
+            [536870912, 401.88734250399955, 202.5259048839053, 2650.88, "Hier", 3],
+            [1073741824, 368.84034766284185, 185.87230118442423, 5776.77, "Hier", 3],
+            [2147483648, 369.59905829377493, 186.25464354961886, 11529.83, "Hier", 3],
+            [4294967296, 372.16900905810263, 187.5497368481777, 22900.42, "Hier", 3]
+          ]
+        },
+        {
+          "key": "trainium3_2n_efa",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "rack",
+            "configuration": "2n_efa",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 1.822416238839358e-5, 9.183829865017237e-6, 871.1, "Hier", 3],
+            [16, 1.3349103478920645e-5, 6.727107264967884e-6, 2378.44, "Hier", 3],
+            [32, 1.3856233688138216e-5, 6.98266894520351e-6, 4582.77, "Hier", 3],
+            [64, 5.791004319452199e-5, 2.9183013893302417e-5, 2193.06, "Hier", 3],
+            [128, 8.511341905493391e-5, 4.289180172847063e-5, 2984.25, "Hier", 3],
+            [256, 0.013161170339098858, 0.006632400800805724, 38.6, "Hier", 3],
+            [512, 0.000566501392017128, 0.0002854810164495763, 1793.46, "Hier", 3],
+            [1024, 0.00398486665015498, 0.002008121776456053, 509.93, "Hier", 3],
+            [2048, 0.0019965844245035374, 0.0010061527808521763, 2035.48, "Hier", 3],
+            [4096, 0.009299581492892988, 0.004686403272009065, 874.02, "Hier", 3],
+            [8192, 0.0036658028779321577, 0.0018473337337610873, 4434.5, "Hier", 3],
+            [16384, 0.012276548865622352, 0.00618660730236087, 2648.3, "Hier", 3],
+            [32768, 0.017802667530141033, 0.008971423007315167, 3652.49, "Hier", 3],
+            [65536, 0.01315498575902045, 0.006629284162026053, 9885.83, "Hier", 3],
+            [131072, 0.08574026915011372, 0.04320769468982109, 3033.53, "Hier", 3],
+            [262144, 0.10707767242651256, 0.05396040185273074, 4858.08, "Hier", 3],
+            [524288, 0.3787753414460145, 0.19087891222476322, 2746.7, "Hier", 3],
+            [1048576, 0.5125750975494617, 0.2583055609698075, 4059.44, "Hier", 3],
+            [2097152, 1.375761474200253, 0.6932971208568205, 3024.9, "Hier", 3],
+            [4194304, 3.9683681148287615, 1.9998075539294546, 2097.35, "Hier", 3],
+            [8388608, 4.734167909977418, 2.385722411327203, 3516.17, "Hier", 3],
+            [16777216, 19.964218980515668, 10.060708777582699, 1667.6, "Hier", 3],
+            [33554432, 13.966214361904271, 7.038092276865145, 4767.55, "Hier", 3],
+            [67108864, 32.22935615437736, 16.241565306142924, 4131.92, "Hier", 3],
+            [134217728, 47.39658795894539, 23.88489471946854, 5619.36, "Hier", 3],
+            [268435456, 255.16109730119985, 128.58511989981724, 2087.61, "Hier", 3],
+            [536870912, 165.92481050676378, 83.61565253884159, 6420.7, "Hier", 3],
+            [1073741824, 266.57943791510974, 134.33924430367736, 7992.76, "Hier", 3],
+            [2147483648, 267.34227875256266, 134.7236680327875, 15939.91, "Hier", 3],
+            [4294967296, 264.567087730432, 133.32514657281612, 32214.23, "Hier", 3]
+          ]
+        },
+        {
+          "key": "trainium3_4n",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3",
+            "scale": "server",
+            "configuration": "4n",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.000698758342391074, 0.00035074928559238223, 22.81, "Hier", 3],
+            [16, 0.001396788011335633, 0.0007011328056900433, 22.82, "Hier", 3],
+            [32, 0.002794123418800935, 0.0014025403827706653, 22.82, "Hier", 3],
+            [64, 0.005573540735530472, 0.002797698879011374, 22.88, "Hier", 3],
+            [128, 0.010812687201686688, 0.005427544948297632, 23.58, "Hier", 3],
+            [256, 0.0217441128089369, 0.010914691919780091, 23.45, "Hier", 3],
+            [512, 0.043079606658642175, 0.021624273146298816, 23.68, "Hier", 3],
+            [1024, 0.085729263852641, 0.04303272852210999, 23.8, "Hier", 3],
+            [2048, 0.1677020264075138, 0.08417984070651674, 24.33, "Hier", 3],
+            [4096, 0.31904436730587593, 0.1601477608437338, 25.58, "Hier", 3],
+            [8192, 0.635583382869371, 0.31903793336188035, 25.68, "Hier", 3],
+            [16384, 1.2578031728424632, 0.6313678671522953, 25.95, "Hier", 3],
+            [32768, 2.480898099458497, 1.245313555806618, 26.31, "Hier", 3],
+            [65536, 4.863715030108434, 2.4413942111916844, 26.84, "Hier", 3],
+            [131072, 9.25330313519757, 4.644795299236427, 28.22, "Hier", 3],
+            [262144, 17.11701848645484, 8.59207202457341, 30.51, "Hier", 3],
+            [524288, 32.00410362053595, 16.064804954621966, 32.64, "Hier", 3],
+            [1048576, 52.83999023601866, 26.52360294200152, 39.53, "Hier", 3],
+            [2097152, 78.9422682557155, 39.62592288914347, 52.92, "Hier", 3],
+            [4194304, 105.51685295247968, 52.96532226634274, 79.19, "Hier", 3],
+            [8388608, 128.09806089728866, 64.30020311707038, 130.46, "Hier", 3],
+            [16777216, 141.50570331886595, 71.03031382280331, 236.2, "Hier", 3],
+            [33554432, 132.96404702199177, 66.74273732868606, 502.74, "Hier", 3],
+            [67108864, 195.20374097781465, 97.98462292219716, 684.89, "Hier", 3],
+            [134217728, 333.4164457828898, 167.3619806282741, 801.96, "Hier", 3],
+            [268435456, 394.25220063890777, 197.8991438501184, 1356.43, "Hier", 3],
+            [536870912, 412.9878675491963, 207.30371390704758, 2589.78, "Hier", 3],
+            [1073741824, 423.9704242904581, 212.81652670266132, 5045.39, "Hier", 3],
+            [2147483648, 400.3328801683706, 200.95140651588798, 10686.58, "Hier", 3],
+            [4294967296, 403.22477108338, 202.40302234773586, 21219.88, "Hier", 3]
+          ]
+        },
+        {
+          "key": "trainium3n_4n",
+          "dimensions": {
+            "collective": "all-reduce",
+            "generation": "trainium3n",
+            "scale": "server",
+            "configuration": "4n",
+            "buffer": "hbm",
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
+          },
+          "rows": [
+            [8, 0.0009093607833811499, 0.00045646345205014585, 17.53, "Hier", 5],
+            [16, 0.001819542769684011, 0.0009133391157629546, 17.52, "Hier", 5],
+            [32, 0.0036516599582481018, 0.0018329900966892433, 17.46, "Hier", 5],
+            [64, 0.007265726854989262, 0.003647109950739708, 17.55, "Hier", 5],
+            [128, 0.014393525305477772, 0.007224985251377078, 17.72, "Hier", 5],
+            [256, 0.02872747895799079, 0.014420067869109104, 17.75, "Hier", 5],
+            [512, 0.05736726413087512, 0.028796116897066727, 17.78, "Hier", 5],
+            [1024, 0.11443862117291462, 0.05744370003973753, 17.83, "Hier", 5],
+            [2048, 0.2233371947352413, 0.11210651343572897, 18.27, "Hier", 5],
+            [4096, 0.4081267935161795, 0.20486364537282734, 19.99, "Hier", 5],
+            [8192, 0.8047914711274569, 0.4039737580561352, 20.28, "Hier", 5],
+            [16384, 1.471160530515716, 0.7384648937490653, 22.19, "Hier", 5],
+            [32768, 2.889128301110551, 1.4502291080084335, 22.6, "Hier", 5],
+            [65536, 5.702343807476752, 2.8623529700275463, 22.9, "Hier", 5],
+            [131072, 11.089503057822132, 5.566495652553854, 23.55, "Hier", 5],
+            [262144, 21.620762640495645, 10.852774972484088, 24.15, "Hier", 5],
+            [524288, 40.03327877930082, 20.095136014707865, 26.09, "Hier", 5],
+            [1048576, 69.53725205343193, 34.90497357976191, 30.04, "Hier", 5],
+            [2097152, 111.30488690538716, 55.87068832897865, 37.54, "Hier", 5],
+            [4194304, 159.2963732928248, 79.96053247639833, 52.45, "Hier", 5],
+            [8388608, 203.91989164222267, 102.3597887459, 81.95, "Hier", 5],
+            [16777216, 231.76864658116847, 116.33877161721398, 144.21, "Hier", 5],
+            [33554432, 161.29454510338877, 80.9635363656226, 414.44, "Hier", 5],
+            [67108864, 195.50640002922844, 98.13654589702448, 683.83, "Hier", 5],
+            [134217728, 341.90097213666576, 171.62088013134596, 782.06, "Hier", 5],
+            [268435456, 492.83760489679787, 247.3851506932946, 1085.09, "Hier", 5],
+            [536870912, 523.069678392578, 262.5604660166666, 2044.75, "Hier", 5],
+            [1073741824, 525.1380943697051, 263.59872972283233, 4073.4, "Hier", 5],
+            [2147483648, 484.09469557185224, 242.99655307136112, 8837.51, "Hier", 5],
+            [4294967296, 489.007984571155, 245.46283147101116, 17497.42, "Hier", 5]
           ]
         }
       ]
@@ -1117,11 +1190,11 @@
         },
         {
           "key": "scale",
-          "values": ["chip", "node", "rack", "server"]
+          "values": ["lnc", "chip", "node", "rack", "server"]
         },
         {
           "key": "configuration",
-          "values": ["chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
+          "values": ["lnc", "chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
         },
         {
           "key": "buffer",
@@ -1130,6 +1203,10 @@
         {
           "key": "replica_groups",
           "values": ["one_group", "one_rank_per_node"]
+        },
+        {
+          "key": "benchmark",
+          "values": ["nccom-test", "nki-sendrecv"]
         }
       ],
       "references": [],
@@ -1150,7 +1227,8 @@
             "scale": "chip",
             "configuration": "chip",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [8, 0.0010241468216883572, 0.0013655290955844762, 5.86, "Mesh", 0],
@@ -1195,7 +1273,8 @@
             "scale": "chip",
             "configuration": "chip",
             "buffer": "sbuf",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.028535218143940114, 0.038046957525253486, 13.46, "Mesh", 0],
@@ -1226,7 +1305,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [128, 0.012562504848809072, 0.012761909687679058, 10.03, "Mesh", 3],
@@ -1265,7 +1345,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [128, 0.012835414334305498, 0.013039151069770666, 9.82, "Mesh", 5],
@@ -1304,7 +1385,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "sbuf",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.025017696436965345, 0.025414802729615587, 20.15, "Mesh", 3],
@@ -1331,7 +1413,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "sbuf",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.02679735739641209, 0.02722271227572022, 18.81, "Mesh", 5],
@@ -1358,7 +1441,8 @@
             "scale": "rack",
             "configuration": "2n_rack",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.01804072028951894, 0.01818277320518444, 14.08, "Mesh", 3],
@@ -1396,7 +1480,8 @@
             "scale": "rack",
             "configuration": "2n_rack",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.01738064988597851, 0.017517505396891727, 14.61, "Mesh", 5],
@@ -1434,7 +1519,8 @@
             "scale": "rack",
             "configuration": "2n_cable",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.01397320179544297, 0.014083227006430709, 18.18, "Hier", 3],
@@ -1472,7 +1558,8 @@
             "scale": "rack",
             "configuration": "2n_efa",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 4.491112534490805e-5, 4.526475625313567e-5, 5655.61, "Hier", 3],
@@ -1510,7 +1597,8 @@
             "scale": "server",
             "configuration": "4n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.020036212938081877, 0.020114786322152786, 25.45, "Hier", 3],
@@ -1547,7 +1635,8 @@
             "scale": "server",
             "configuration": "4n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.02327799548559507, 0.023369281742401327, 21.91, "Hier", 5],
@@ -1610,11 +1699,11 @@
         },
         {
           "key": "scale",
-          "values": ["chip", "node", "rack", "server"]
+          "values": ["lnc", "chip", "node", "rack", "server"]
         },
         {
           "key": "configuration",
-          "values": ["chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
+          "values": ["lnc", "chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n"]
         },
         {
           "key": "buffer",
@@ -1623,6 +1712,10 @@
         {
           "key": "replica_groups",
           "values": ["one_group", "one_rank_per_node"]
+        },
+        {
+          "key": "benchmark",
+          "values": ["nccom-test", "nki-sendrecv"]
         }
       ],
       "references": [],
@@ -1643,7 +1736,8 @@
             "scale": "chip",
             "configuration": "chip",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [8, 0.0013505498426046704, 0.001800733123472894, 4.44, "Mesh", 0],
@@ -1688,7 +1782,8 @@
             "scale": "chip",
             "configuration": "chip",
             "buffer": "sbuf",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [512, 0.0863030924151044, 0.1150707898868058, 4.45, "Mesh", 2],
@@ -1719,7 +1814,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [128, 0.007687887479682251, 0.007809917439677207, 16.39, "Mesh", 3],
@@ -1758,7 +1854,8 @@
             "scale": "node",
             "configuration": "1n",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [128, 0.007779663265610902, 0.007903149984112663, 16.2, "Mesh", 5],
@@ -1797,7 +1894,8 @@
             "scale": "rack",
             "configuration": "2n_rack",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.010007310088852184, 0.01008610780608724, 25.38, "Mesh", 3],
@@ -1835,7 +1933,8 @@
             "scale": "rack",
             "configuration": "2n_rack",
             "buffer": "hbm",
-            "replica_groups": "one_group"
+            "replica_groups": "one_group",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [256, 0.012497871244879236, 0.012596279679878284, 20.32, "Mesh", 5],
@@ -1873,7 +1972,8 @@
             "scale": "rack",
             "configuration": "2n_rack",
             "buffer": "hbm",
-            "replica_groups": "one_rank_per_node"
+            "replica_groups": "one_rank_per_node",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [8, 0.0010860941762442355, 0.002172188352488471, 3.68, "Mesh", 4],
@@ -1916,7 +2016,8 @@
             "scale": "rack",
             "configuration": "2n_efa",
             "buffer": "hbm",
-            "replica_groups": "one_rank_per_node"
+            "replica_groups": "one_rank_per_node",
+            "benchmark": "nccom-test"
           },
           "rows": [
             [8, 0.00012840994747320873, 0.00025681989494641747, 31.15, "Mesh", 4],
@@ -1977,43 +2078,49 @@
         "timed_iterations",
         "warmup_iterations",
         "run_date",
-        "source_index"
+        "source_index",
+        "benchmark",
+        "world_size_comparison",
+        "two_node_comparison"
       ],
       "rows": [
         [
-          "all-reduce",
-          "trainium3_chip",
+          "all-gather",
+          "trainium3_lnc_sbuf",
           "trainium3",
-          "chip",
-          "chip",
-          "hbm",
+          "lnc",
+          "lnc",
+          "sbuf",
           "one_group",
           1,
-          4,
-          4,
+          2,
+          2,
           1,
           "ok",
-          32,
+          11,
           0,
-          8,
-          4294967296,
+          1024,
+          29360128,
           null,
-          50,
-          10,
-          "2026-11-19",
-          0
+          null,
+          null,
+          "2026-11-11",
+          6,
+          "nki-sendrecv",
+          true,
+          false
         ],
         [
-          "all-reduce",
-          "trainium3n_chip",
+          "all-gather",
+          "trainium3n_lnc_sbuf",
           "trainium3n",
-          "chip",
-          "chip",
-          "hbm",
+          "lnc",
+          "lnc",
+          "sbuf",
           "one_group",
           1,
-          4,
-          4,
+          2,
+          2,
           1,
           "not_run",
           0,
@@ -2024,329 +2131,10 @@
           null,
           null,
           null,
-          null
-        ],
-        [
-          "all-reduce",
-          "trainium3_chip_sbuf",
-          "trainium3",
-          "chip",
-          "chip",
-          "sbuf",
-          "one_group",
-          1,
-          4,
-          4,
-          1,
-          "partial",
-          18,
-          1,
-          512,
-          16777216,
           null,
-          50,
-          10,
-          "2026-11-19",
-          0
-        ],
-        [
-          "all-reduce",
-          "trainium3n_chip_sbuf",
-          "trainium3n",
-          "chip",
-          "chip",
-          "sbuf",
-          "one_group",
-          1,
-          4,
-          4,
-          1,
-          "not_run",
-          0,
-          0,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
-        [
-          "all-reduce",
-          "trainium3_1n",
-          "trainium3",
-          "node",
-          "1n",
-          "hbm",
-          "one_group",
-          1,
-          64,
-          64,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          0.0,
-          50,
-          10,
-          "2026-11-19",
-          3
-        ],
-        [
-          "all-reduce",
-          "trainium3n_1n",
-          "trainium3n",
-          "node",
-          "1n",
-          "hbm",
-          "one_group",
-          1,
-          64,
-          64,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          0.0,
-          50,
-          10,
-          "2026-11-24",
-          5
-        ],
-        [
-          "all-reduce",
-          "trainium3_1n_sbuf",
-          "trainium3",
-          "node",
-          "1n",
-          "sbuf",
-          "one_group",
-          1,
-          64,
-          64,
-          1,
-          "ok",
-          14,
-          0,
-          512,
-          4194304,
-          0.0,
-          50,
-          10,
-          "2026-11-19",
-          3
-        ],
-        [
-          "all-reduce",
-          "trainium3n_1n_sbuf",
-          "trainium3n",
-          "node",
-          "1n",
-          "sbuf",
-          "one_group",
-          1,
-          64,
-          64,
-          1,
-          "ok",
-          14,
-          0,
-          512,
-          4194304,
-          0.0,
-          50,
-          10,
-          "2026-11-24",
-          5
-        ],
-        [
-          "all-reduce",
-          "trainium3_2n_rack",
-          "trainium3",
-          "rack",
-          "2n_rack",
-          "hbm",
-          "one_group",
-          2,
-          128,
-          128,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          0.0,
-          50,
-          10,
-          "2026-11-19",
-          3
-        ],
-        [
-          "all-reduce",
-          "trainium3n_2n_rack",
-          "trainium3n",
-          "rack",
-          "2n_rack",
-          "hbm",
-          "one_group",
-          2,
-          128,
-          128,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          0.0,
-          50,
-          10,
-          "2026-11-24",
-          5
-        ],
-        [
-          "all-reduce",
-          "trainium3_2n_cable",
-          "trainium3",
-          "rack",
-          "2n_cable",
-          "hbm",
-          "one_group",
-          2,
-          128,
-          128,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          0.002,
-          50,
-          10,
-          "2026-11-19",
-          3
-        ],
-        [
-          "all-reduce",
-          "trainium3n_2n_cable",
-          "trainium3n",
-          "rack",
-          "2n_cable",
-          "hbm",
-          "one_group",
-          2,
-          128,
-          128,
-          1,
-          "not_run",
-          0,
-          0,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
-        [
-          "all-reduce",
-          "trainium3_2n_efa",
-          "trainium3",
-          "rack",
-          "2n_efa",
-          "hbm",
-          "one_group",
-          2,
-          128,
-          128,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          515.441,
-          50,
-          10,
-          "2026-11-19",
-          3
-        ],
-        [
-          "all-reduce",
-          "trainium3n_2n_efa",
-          "trainium3n",
-          "rack",
-          "2n_efa",
-          "hbm",
-          "one_group",
-          2,
-          128,
-          128,
-          1,
-          "not_run",
-          0,
-          0,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ],
-        [
-          "all-reduce",
-          "trainium3_4n",
-          "trainium3",
-          "server",
-          "4n",
-          "hbm",
-          "one_group",
-          4,
-          256,
-          256,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          0.002,
-          50,
-          10,
-          "2026-11-19",
-          3
-        ],
-        [
-          "all-reduce",
-          "trainium3n_4n",
-          "trainium3n",
-          "server",
-          "4n",
-          "hbm",
-          "one_group",
-          4,
-          256,
-          256,
-          1,
-          "ok",
-          30,
-          0,
-          8,
-          4294967296,
-          0.0,
-          50,
-          10,
-          "2026-11-24",
-          5
+          "nki-sendrecv",
+          true,
+          false
         ],
         [
           "all-gather",
@@ -2369,7 +2157,10 @@
           50,
           10,
           "2026-11-19",
-          0
+          0,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-gather",
@@ -2392,7 +2183,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-gather",
@@ -2415,7 +2209,10 @@
           50,
           10,
           "2026-11-19",
-          0
+          0,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-gather",
@@ -2438,7 +2235,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-gather",
@@ -2461,7 +2261,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-gather",
@@ -2484,7 +2287,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-gather",
@@ -2507,7 +2313,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-gather",
@@ -2530,7 +2339,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-gather",
@@ -2553,7 +2365,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          true
         ],
         [
           "all-gather",
@@ -2576,7 +2391,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          true
         ],
         [
           "all-gather",
@@ -2599,7 +2417,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-gather",
@@ -2622,7 +2443,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-gather",
@@ -2645,7 +2469,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-gather",
@@ -2668,7 +2495,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-gather",
@@ -2691,7 +2521,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-gather",
@@ -2714,7 +2547,426 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3_chip",
+          "trainium3",
+          "chip",
+          "chip",
+          "hbm",
+          "one_group",
+          1,
+          4,
+          4,
+          1,
+          "ok",
+          32,
+          0,
+          8,
+          4294967296,
+          null,
+          50,
+          10,
+          "2026-11-19",
+          0,
+          "nccom-test",
+          true,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3n_chip",
+          "trainium3n",
+          "chip",
+          "chip",
+          "hbm",
+          "one_group",
+          1,
+          4,
+          4,
+          1,
+          "not_run",
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "nccom-test",
+          true,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3_chip_sbuf",
+          "trainium3",
+          "chip",
+          "chip",
+          "sbuf",
+          "one_group",
+          1,
+          4,
+          4,
+          1,
+          "partial",
+          18,
+          1,
+          512,
+          16777216,
+          null,
+          50,
+          10,
+          "2026-11-19",
+          0,
+          "nccom-test",
+          false,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3n_chip_sbuf",
+          "trainium3n",
+          "chip",
+          "chip",
+          "sbuf",
+          "one_group",
+          1,
+          4,
+          4,
+          1,
+          "not_run",
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "nccom-test",
+          false,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3_1n",
+          "trainium3",
+          "node",
+          "1n",
+          "hbm",
+          "one_group",
+          1,
+          64,
+          64,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          0.0,
+          50,
+          10,
+          "2026-11-19",
+          3,
+          "nccom-test",
+          true,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3n_1n",
+          "trainium3n",
+          "node",
+          "1n",
+          "hbm",
+          "one_group",
+          1,
+          64,
+          64,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          0.0,
+          50,
+          10,
+          "2026-11-24",
+          5,
+          "nccom-test",
+          true,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3_1n_sbuf",
+          "trainium3",
+          "node",
+          "1n",
+          "sbuf",
+          "one_group",
+          1,
+          64,
+          64,
+          1,
+          "ok",
+          14,
+          0,
+          512,
+          4194304,
+          0.0,
+          50,
+          10,
+          "2026-11-19",
+          3,
+          "nccom-test",
+          false,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3n_1n_sbuf",
+          "trainium3n",
+          "node",
+          "1n",
+          "sbuf",
+          "one_group",
+          1,
+          64,
+          64,
+          1,
+          "ok",
+          14,
+          0,
+          512,
+          4194304,
+          0.0,
+          50,
+          10,
+          "2026-11-24",
+          5,
+          "nccom-test",
+          false,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3_2n_rack",
+          "trainium3",
+          "rack",
+          "2n_rack",
+          "hbm",
+          "one_group",
+          2,
+          128,
+          128,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          0.0,
+          50,
+          10,
+          "2026-11-19",
+          3,
+          "nccom-test",
+          true,
+          true
+        ],
+        [
+          "all-reduce",
+          "trainium3n_2n_rack",
+          "trainium3n",
+          "rack",
+          "2n_rack",
+          "hbm",
+          "one_group",
+          2,
+          128,
+          128,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          0.0,
+          50,
+          10,
+          "2026-11-24",
+          5,
+          "nccom-test",
+          true,
+          true
+        ],
+        [
+          "all-reduce",
+          "trainium3_2n_cable",
+          "trainium3",
+          "rack",
+          "2n_cable",
+          "hbm",
+          "one_group",
+          2,
+          128,
+          128,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          0.002,
+          50,
+          10,
+          "2026-11-19",
+          3,
+          "nccom-test",
+          false,
+          true
+        ],
+        [
+          "all-reduce",
+          "trainium3n_2n_cable",
+          "trainium3n",
+          "rack",
+          "2n_cable",
+          "hbm",
+          "one_group",
+          2,
+          128,
+          128,
+          1,
+          "not_run",
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "nccom-test",
+          false,
+          true
+        ],
+        [
+          "all-reduce",
+          "trainium3_2n_efa",
+          "trainium3",
+          "rack",
+          "2n_efa",
+          "hbm",
+          "one_group",
+          2,
+          128,
+          128,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          515.441,
+          50,
+          10,
+          "2026-11-19",
+          3,
+          "nccom-test",
+          false,
+          true
+        ],
+        [
+          "all-reduce",
+          "trainium3n_2n_efa",
+          "trainium3n",
+          "rack",
+          "2n_efa",
+          "hbm",
+          "one_group",
+          2,
+          128,
+          128,
+          1,
+          "not_run",
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "nccom-test",
+          false,
+          true
+        ],
+        [
+          "all-reduce",
+          "trainium3_4n",
+          "trainium3",
+          "server",
+          "4n",
+          "hbm",
+          "one_group",
+          4,
+          256,
+          256,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          0.002,
+          50,
+          10,
+          "2026-11-19",
+          3,
+          "nccom-test",
+          true,
+          false
+        ],
+        [
+          "all-reduce",
+          "trainium3n_4n",
+          "trainium3n",
+          "server",
+          "4n",
+          "hbm",
+          "one_group",
+          4,
+          256,
+          256,
+          1,
+          "ok",
+          30,
+          0,
+          8,
+          4294967296,
+          0.0,
+          50,
+          10,
+          "2026-11-24",
+          5,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "reduce-scatter",
@@ -2737,7 +2989,10 @@
           50,
           10,
           "2026-11-19",
-          0
+          0,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "reduce-scatter",
@@ -2760,7 +3015,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "reduce-scatter",
@@ -2783,7 +3041,10 @@
           50,
           10,
           "2026-11-19",
-          0
+          0,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "reduce-scatter",
@@ -2806,7 +3067,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "reduce-scatter",
@@ -2829,7 +3093,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "reduce-scatter",
@@ -2852,7 +3119,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "reduce-scatter",
@@ -2875,7 +3145,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "reduce-scatter",
@@ -2898,7 +3171,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "reduce-scatter",
@@ -2921,7 +3197,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          true
         ],
         [
           "reduce-scatter",
@@ -2944,7 +3223,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          true
         ],
         [
           "reduce-scatter",
@@ -2967,7 +3249,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "reduce-scatter",
@@ -2990,7 +3275,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "reduce-scatter",
@@ -3013,7 +3301,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "reduce-scatter",
@@ -3036,7 +3327,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "reduce-scatter",
@@ -3059,7 +3353,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "reduce-scatter",
@@ -3082,7 +3379,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-to-all",
@@ -3105,7 +3405,10 @@
           50,
           10,
           "2026-11-19",
-          0
+          0,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-to-all",
@@ -3128,7 +3431,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-to-all",
@@ -3151,7 +3457,10 @@
           50,
           10,
           "2026-11-20",
-          2
+          2,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-to-all",
@@ -3174,7 +3483,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-to-all",
@@ -3197,7 +3509,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-to-all",
@@ -3220,7 +3535,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-to-all",
@@ -3243,7 +3561,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-to-all",
@@ -3266,7 +3587,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-to-all",
@@ -3289,7 +3613,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          true
         ],
         [
           "all-to-all",
@@ -3312,7 +3639,10 @@
           50,
           10,
           "2026-11-24",
-          5
+          5,
+          "nccom-test",
+          true,
+          true
         ],
         [
           "all-to-all",
@@ -3335,7 +3665,10 @@
           50,
           10,
           "2026-11-20",
-          4
+          4,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3358,7 +3691,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3381,7 +3717,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3404,7 +3743,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3427,7 +3769,10 @@
           50,
           10,
           "2026-11-20",
-          4
+          4,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3450,7 +3795,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3473,7 +3821,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3496,7 +3847,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3519,7 +3873,10 @@
           50,
           10,
           "2026-11-20",
-          4
+          4,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3542,7 +3899,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          true
         ],
         [
           "all-to-all",
@@ -3565,7 +3925,10 @@
           50,
           10,
           "2026-11-19",
-          3
+          3,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-to-all",
@@ -3588,7 +3951,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          true,
+          false
         ],
         [
           "all-to-all",
@@ -3611,7 +3977,10 @@
           50,
           10,
           "2026-11-20",
-          4
+          4,
+          "nccom-test",
+          false,
+          false
         ],
         [
           "all-to-all",
@@ -3634,7 +4003,10 @@
           null,
           null,
           null,
-          null
+          null,
+          "nccom-test",
+          false,
+          false
         ]
       ]
     },
@@ -3794,6 +4166,12 @@
         "replaced_source_index"
       ],
       "rows": [
+        ["all-gather", "trainium3_chip", 536870912, 422.89247754695276, 1, 423.0725144916164, 0],
+        ["all-gather", "trainium3_chip", 1073741824, 421.5038267186085, 1, 421.41823861107514, 0],
+        ["all-gather", "trainium3_chip", 2147483648, 422.1120503747777, 1, 422.49900587866546, 0],
+        ["all-gather", "trainium3_chip", 4294967296, 320.74364333483754, 1, 320.59972016967515, 0],
+        ["all-gather", "trainium3_chip_sbuf", 2097152, 183.3716605080872, 1, 183.62416483474146, 0],
+        ["all-gather", "trainium3_chip_sbuf", 8388608, 259.9231193967048, 1, 259.4303049621161, 0],
         ["all-reduce", "trainium3_chip", 536870912, 320.2376431632726, 1, 320.5359876576033, 0],
         ["all-reduce", "trainium3_chip", 1073741824, 320.8574214674527, 1, 320.7784211389651, 0],
         ["all-reduce", "trainium3_chip", 2147483648, 316.7895187249928, 1, 316.26591179974776, 0],
@@ -3808,12 +4186,6 @@
           0
         ],
         ["all-reduce", "trainium3_chip_sbuf", 8388608, 217.12157892648048, 1, 217.7608085951656, 0],
-        ["all-gather", "trainium3_chip", 536870912, 422.89247754695276, 1, 423.0725144916164, 0],
-        ["all-gather", "trainium3_chip", 1073741824, 421.5038267186085, 1, 421.41823861107514, 0],
-        ["all-gather", "trainium3_chip", 2147483648, 422.1120503747777, 1, 422.49900587866546, 0],
-        ["all-gather", "trainium3_chip", 4294967296, 320.74364333483754, 1, 320.59972016967515, 0],
-        ["all-gather", "trainium3_chip_sbuf", 2097152, 183.3716605080872, 1, 183.62416483474146, 0],
-        ["all-gather", "trainium3_chip_sbuf", 8388608, 259.9231193967048, 1, 259.4303049621161, 0],
         ["reduce-scatter", "trainium3_chip", 536870912, 256.0345375365125, 1, 255.7906986051529, 0],
         [
           "reduce-scatter",
@@ -3911,12 +4283,31 @@
           "trainium3n",
           "2026-11-24",
           "Trainium3n: node, rack and server scale, one replica group; one-node SBUF"
+        ],
+        [
+          6,
+          "trn3_48xlarge_rev2_2026-11-11_lnc2_comm.csv",
+          "trainium3",
+          "2026-11-11",
+          "intra-LNC: nisa.sendrecv between the two NeuronCores of one logical NeuronCore, 512 B to 4 MiB per NeuronCore"
+        ],
+        [
+          7,
+          "trn3_48xlarge_rev2_2026-11-11_lnc2_comm_8_14MiB.csv",
+          "trainium3",
+          "2026-11-11",
+          "intra-LNC: the same kernel at 8, 12 and 14 MiB per NeuronCore"
         ]
       ]
     }
   ],
   "extras": {
     "scales": [
+      {
+        "scale": "lnc",
+        "ranks": 2,
+        "nodes": 1
+      },
       {
         "scale": "chip",
         "ranks": 4,
@@ -3953,6 +4344,13 @@
         "collectives": "2.x.x.x-5444a3e6f",
         "tools": "2.0.32995.0"
       }
+    },
+    "intra_lnc": {
+      "kernel": "nisa.sendrecv",
+      "software": "Neuron SDK 2.33 container, NKI 0.7",
+      "observations": 6,
+      "operations": 64,
+      "operations_discarded": 8
     }
   }
 }

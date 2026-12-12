@@ -313,14 +313,15 @@ export function intraLncCommunicationTests() {
       );
     });
 
-    it('switches the y axis to bandwidth with peak legends, and hides a series', () => {
+    it('switches the y axis to bandwidth, and hides a series', () => {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       const id = chartId('sendrecv');
       chartPoints(id).should('have.length', 16);
       chooseOption(METRIC, 'Bandwidth (GB/s)');
       cy.contains(`#${id} text`, 'Bandwidth per NeuronCore (GB/s)').should('exist');
-      cy.get(legendLabel('sr_dma_bf16')).should('have.text', 'Main DMA: 572 GB/s @ 14 MiB');
-      cy.get(legendLabel('sr_gpsimd_bf16')).should('have.text', 'GpSimd DMA: 21.1 GB/s @ 64 KiB');
+      // A legend entry names its series and quotes no value, whatever the y axis.
+      cy.get(legendLabel('sr_dma_bf16')).should('have.text', 'Main DMA');
+      cy.get(legendLabel('sr_gpsimd_bf16')).should('have.text', 'GpSimd DMA');
       chartPoint(id, 'sr_dma_bf16', 14 * MIB).should(($point) => {
         const { y } = ($point[0] as unknown as { __data__: { y: number } }).__data__;
         expect(y).to.equal(cell('sendrecv', 'sr_dma_bf16', 14 * MIB, 'bandwidth_gbps'));
@@ -334,21 +335,13 @@ export function intraLncCommunicationTests() {
       cy.get(`[data-testid="${id}-reset-filter"]`).click();
       chartPoints(id).should('have.length', 16);
 
-      // The metric stays when the comparison changes; per-partition charts say so in the legend.
+      // The metric stays when the comparison changes.
       chooseOption(COMPARISON, STATES[3].option);
-      cy.get(legendLabel('local_copy_bf16_512')).should(
-        'have.text',
-        '512 B message: 0.556 GB/s @ 512 B/partition',
-      );
-      cy.get(legendLabel('local_copy_bf16_2048')).should(
-        'have.text',
-        '2 KiB message: 2.14 GB/s @ 256 B/partition',
-      );
+      cy.get(`[data-testid="${METRIC}"]`).should('contain', 'Bandwidth (GB/s)');
+      cy.get(legendLabel('local_copy_bf16_512')).should('have.text', '512 B message');
+      cy.get(legendLabel('local_copy_bf16_2048')).should('have.text', '2 KiB message');
       chooseOption(COMPARISON, STATES[2].option);
-      cy.get(legendLabel('shm_barrier_bf16')).should(
-        'have.text',
-        'Shared HBM + core_barrier: 273 GB/s @ 12 MiB',
-      );
+      cy.get(legendLabel('shm_barrier_bf16')).should('have.text', 'Shared HBM + core_barrier');
       chooseOption(METRIC, 'Op latency (cycles)');
       cy.get(legendLabel('shm_barrier_bf16')).should('have.text', 'Shared HBM + core_barrier');
     });

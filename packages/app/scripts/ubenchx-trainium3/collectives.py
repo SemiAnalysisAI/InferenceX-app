@@ -1,4 +1,4 @@
-"""Builds the Trainium3 collectives dataset: four collectives from one chip to one UltraServer.
+"""Builds the Trainium3 collectives dataset: four collectives from one logical NeuronCore to one UltraServer.
 
     python3 packages/app/scripts/ubenchx-trainium3/collectives.py /path/to/InferenceX
     bun run fmt:fix
@@ -26,6 +26,15 @@ intra-chip CSV alone (internode plot.py:82-84); here the chip series is the intr
 reduction of all three files, so that the chip scale is one series in every state. And the one-node
 SBUF rows, which internode plot.py:81 drops, are kept as the SBUF series of the node scale.
 
+Intra-LNC (ubenchX/trn3_lnc_comm, the 2 physical NeuronCores of one LNC=2 logical NeuronCore):
+  the nisa.sendrecv kernel over the standard DMA (sr_dma, bf16) is read as a 2-rank all-gather and is
+  one series of the all-gather chart. It is not an nccom-test run. The rows are loaded and reduced by
+  intra_lnc_communication.py (median op_ns and median bw_GBps per size, lnc plot.py:37-39), so this
+  series and the sendrecv chart of the intra-LNC view hold the same medians.
+  bytes is "bytes per rank per operation" (lnc sweep.sh:16): message_bytes = 2 x bytes, the output of
+  a 2-rank all-gather; bus bandwidth = bw_GBps (bytes / op_ns = output / time x (n-1)/n, n = 2);
+  algorithm bandwidth = 2 x bw_GBps; time_us = op_ns / 1,000.
+
 Left out: the six other intra-chip placements, the RDH channel-buffer sweep (*_rdh.csv), the cycles
 column (time_us x 1,200, intrachip parse.py:48) and the Neuron SDK 2.33 files.
 """
@@ -33,6 +42,7 @@ column (time_us x 1,200, intrachip parse.py:48) and the Neuron SDK 2.33 files.
 import sys
 from pathlib import Path
 
+import intra_lnc_communication as lnc
 from common import check_clone, read_csv, source, write_dataset
 
 TEST = "collectives"
@@ -86,21 +96,62 @@ FILES = [
 ]
 CHIP_FILES = (0, 1, 2)
 INTERNODE_FILES = (3, 4, 5)
+# The two message-size sweeps of the intra-LNC family, by their key in intra_lnc_communication.py.
+LNC_FILES = {"comm": 6, "comm_8_14MiB": 7}
+LNC_HOLDS = {
+    "comm": "intra-LNC: nisa.sendrecv between the two NeuronCores of one logical NeuronCore, 512 B to 4 MiB per NeuronCore",
+    "comm_8_14MiB": "intra-LNC: the same kernel at 8, 12 and 14 MiB per NeuronCore",
+}
+LNC_RUN_DATE = "2026-11-11"
+for _key in LNC_FILES:
+    FILES.append(
+        {
+            "path": lnc.RESULTS[_key][0],
+            "sha256": lnc.RESULTS[_key][1],
+            "generation": "trainium3",
+            "run_date": LNC_RUN_DATE,
+            "holds": LNC_HOLDS[_key],
+        }
+    )
+# The kernel and data type of the intra-LNC series, and the sizes its sweeps hold: SIZES of lnc
+# sweep.sh:16, then the three sizes of the 8 to 14 MiB file.
+LNC_KERNEL, LNC_DTYPE = "sr_dma", "bf16"
+LNC_ALGORITHM = "sendrecv"
+LNC_SIZES = [512, 2048, 8192, 32768, 131072, 524288, 2097152, 4194304, 8388608, 12582912, 14680064]
+LNC_OBSERVATIONS = 6  # 2 physical NeuronCores x 3 profiled executions (lnc run_point.py:70-71)
 
-# Chart id -> (op name in the intra-chip CSVs, op name in the cross-node CSVs).
+# Chart id -> (op name in the intra-chip CSVs, op name in the cross-node CSVs), in the order of the
+# page's selector.
 COLLECTIVES = {
-    "all-reduce": ("all_reduce", "all_reduce"),
     "all-gather": ("all_gather", "all_gather"),
+    "all-reduce": ("all_reduce", "all_reduce"),
     "reduce-scatter": ("reduce_scatter", "reduce_scatter"),
     "all-to-all": ("all_to_all", "alltoall"),
 }
 GENERATIONS = ("trainium3", "trainium3n")
-SCALES = ("chip", "node", "rack", "server")
-# Upstream topology keys (internode sweep.sh:10), with the one-chip placement first.
-CONFIGURATIONS = ("chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n")
-SCALE_OF = {"chip": "chip", "1n": "node", "2n_rack": "rack", "2n_cable": "rack", "2n_efa": "rack", "4n": "server"}
-NODES = {"chip": 1, "1n": 1, "2n_rack": 2, "2n_cable": 2, "2n_efa": 2, "4n": 4}
-RANKS = {"chip": 4, "1n": 64, "2n_rack": 128, "2n_cable": 128, "2n_efa": 128, "4n": 256}
+SCALES = ("lnc", "chip", "node", "rack", "server")
+# Upstream topology keys (internode sweep.sh:10), after the one logical NeuronCore and the one-chip
+# placement.
+CONFIGURATIONS = ("lnc", "chip", "1n", "2n_rack", "2n_cable", "2n_efa", "4n")
+SCALE_OF = {
+    "lnc": "lnc",
+    "chip": "chip",
+    "1n": "node",
+    "2n_rack": "rack",
+    "2n_cable": "rack",
+    "2n_efa": "rack",
+    "4n": "server",
+}
+NODES = {"lnc": 1, "chip": 1, "1n": 1, "2n_rack": 2, "2n_cable": 2, "2n_efa": 2, "4n": 4}
+# At lnc a rank is one physical NeuronCore; from chip up it is one logical NeuronCore (two physical).
+RANKS = {"lnc": 2, "chip": 4, "1n": 64, "2n_rack": 128, "2n_cable": 128, "2n_efa": 128, "4n": 256}
+# What a run was measured with: the nccom-test tool, or the NKI sendrecv kernel under the profiler.
+BENCHMARKS = ("nccom-test", "nki-sendrecv")
+# The page's two comparisons. World size: one replica group of every rank, buffers in HBM, from one
+# chip to the server, behind the intra-LNC exchange. Two-node connection: the 128-rank jobs on two
+# nodes, with either replica grouping.
+WORLD_SIZE_CONFIGURATIONS = ("lnc", "chip", "1n", "2n_rack", "4n")
+TWO_NODE_CONFIGURATIONS = ("2n_rack", "2n_cable", "2n_efa")
 BUFFERS = ("hbm", "sbuf")
 GROUPINGS = ("one_group", "one_rank_per_node")
 ALGORITHMS = ("Mesh", "RDH", "Kangaring", "Hier", "Ring")
@@ -142,6 +193,9 @@ RUN_COLUMNS = [
     "warmup_iterations",
     "run_date",
     "source_index",
+    "benchmark",
+    "world_size_comparison",
+    "two_node_comparison",
 ]
 
 
@@ -222,6 +276,20 @@ def order(identity: tuple) -> tuple:
     )
 
 
+def benchmark(configuration: str) -> str:
+    return BENCHMARKS[1] if configuration == "lnc" else BENCHMARKS[0]
+
+
+def comparisons(configuration: str, buffer: str, grouping: str) -> list[bool]:
+    """Whether a run belongs to the page's world-size and two-node-connection comparisons."""
+    return [
+        grouping == "one_group"
+        and configuration in WORLD_SIZE_CONFIGURATIONS
+        and (buffer == "hbm" or configuration == "lnc"),
+        buffer == "hbm" and configuration in TWO_NODE_CONFIGURATIONS,
+    ]
+
+
 def point(row: dict, chart: str, group: int, index: int, where: str) -> list:
     size, time_us = int(row["bytes"]), float(row["time_us"])
     algbw, busbw = float(row["algbw_GBps"]), float(row["busbw_GBps"])
@@ -299,8 +367,44 @@ def read_internode(clone: Path, runs: dict) -> None:
                 raise SystemExit(f"{path}: status {row['status']}")
 
 
+def read_lnc(clone: Path, runs: dict) -> None:
+    """The intra-LNC exchange as the 2-rank series of the all-gather chart."""
+    chart, ranks = "all-gather", RANKS["lnc"]
+    run = Run(chart, "trainium3", "lnc", "sbuf", ranks)
+    rows = [
+        row
+        for key in LNC_FILES
+        for row in lnc.load(clone, key)
+        if (row["kernel"], row["dtype"]) == (LNC_KERNEL, LNC_DTYPE)
+    ]
+    index_of = {lnc.RESULTS[key][0].rsplit("/", 1)[1]: index for key, index in LNC_FILES.items()}
+    groups = lnc.grouped(rows, lambda row: row["bytes"])
+    if sorted(groups) != LNC_SIZES:
+        raise SystemExit(f"{run.key} {chart}: sizes {sorted(groups)}")
+    for size in LNC_SIZES:
+        # The medians of the intra-LNC view's own reduction (intra_lnc_communication.point).
+        reduced = dict(zip(lnc.COLUMNS, lnc.point(groups[size])))
+        files = {row["file"] for row in groups[size]}
+        if len(files) != 1 or reduced["observations"] != LNC_OBSERVATIONS:
+            raise SystemExit(f"{run.key} {chart} {size}: {sorted(files)}, {reduced['observations']} observations")
+        index = index_of[files.pop()]
+        output = ranks * size
+        busbw = reduced["bandwidth_gbps"]
+        algbw = busbw / bus_factor(chart, ranks)
+        time_us = reduced["latency_ns"] / 1e3
+        # A median of bytes / time against bytes over the median time: equal to within their spread.
+        if abs(output / time_us / 1e3 / algbw - 1) > 5e-3:
+            raise SystemExit(f"{run.key} {chart} {size}: bandwidth {busbw} is not bytes / time")
+        run.points[output] = [output, busbw, algbw, time_us, LNC_ALGORITHM, index]
+        run.sources.add(index)
+    runs[(chart, "trainium3", "lnc", "sbuf", ranks)] = run
+
+
 def without_result(run: Run) -> list[tuple[int, str]]:
     """Requested sizes of a run that have no measurement, with how the files record that."""
+    if run.configuration == "lnc":
+        # read_lnc checked the sizes against the sweep's list; every one has a result.
+        return []
     requested = requested_sizes(run.chart, run.configuration, run.buffer, run.group)
     sizes = sorted(run.points)
     if run.configuration == "chip":
@@ -340,11 +444,14 @@ def run_row(run: Run, missing: list) -> list:
         sizes[-1] if sizes else None,
         # The intra-chip CSVs have no EFA counter column.
         run.efa_tx_gb.pop() if run.efa_tx_gb else None,
-        TIMED_ITERATIONS,
-        WARMUP_ITERATIONS,
+        # The intra-LNC kernel is not an nccom-test run and has no timed and warm-up iterations.
+        None if run.configuration == "lnc" else TIMED_ITERATIONS,
+        None if run.configuration == "lnc" else WARMUP_ITERATIONS,
         dates.pop(),
         # The file a run starts in; an extension point names its own file in its row.
         min(run.sources),
+        benchmark(run.configuration),
+        *comparisons(run.configuration, run.buffer, run.grouping),
     ]
 
 
@@ -373,6 +480,8 @@ def not_run_row(chart: str, generation: str, configuration: str, buffer: str, gr
         None,
         None,
         None,
+        benchmark(configuration),
+        *comparisons(configuration, buffer, grouping),
     ]
 
 
@@ -381,7 +490,8 @@ def space(chart: str, runs: dict) -> list[tuple]:
 
     Every cell measured on either generation, plus SBUF buffers on one chip and on one node for
     every collective: SBUF-to-SBUF collectives run inside one node only (internode README.md:6-8),
-    and one-node SBUF all-to-all was not run (internode run.sh:41).
+    and one-node SBUF all-to-all was not run (internode run.sh:41). The intra-LNC cell exists for
+    all-gather only.
     """
     cells = {(run.configuration, run.buffer, run.grouping) for run in runs.values() if run.chart == chart}
     cells |= {("chip", "sbuf", "one_group"), ("1n", "sbuf", "one_group")}
@@ -392,10 +502,14 @@ def main() -> None:
     clone = Path(sys.argv[1]).resolve()
     check_clone(clone)
     sources = [source(clone, entry["path"], entry["sha256"]) for entry in FILES]
+    # The intra-LNC scripts whose lines the comments cite.
+    for name, sha256 in lnc.METHOD_FILES.items():
+        source(clone, f"{lnc.DIRECTORY}/{name}", sha256)
 
     runs: dict[tuple, Run] = {}
     replaced = read_chip(clone, runs)
     read_internode(clone, runs)
+    read_lnc(clone, runs)
 
     charts, run_rows, missing_rows = [], [], []
     for chart in COLLECTIVES:
@@ -423,6 +537,7 @@ def main() -> None:
                                 "configuration": configuration,
                                 "buffer": buffer,
                                 "replica_groups": grouping,
+                                "benchmark": benchmark(configuration),
                             },
                             "rows": [run.points[size] for size in sorted(run.points)],
                         }
@@ -443,6 +558,7 @@ def main() -> None:
                     {"key": "configuration", "values": list(CONFIGURATIONS)},
                     {"key": "buffer", "values": list(BUFFERS)},
                     {"key": "replica_groups", "values": list(GROUPINGS)},
+                    {"key": "benchmark", "values": list(BENCHMARKS)},
                 ],
                 "references": [],
                 "columns": COLUMNS,
@@ -464,7 +580,7 @@ def main() -> None:
         "run": {
             "tool": "nccom-test -r <ranks> -d bf16 -n 50 -w 10 --show-algorithm -b <first size> -e <last size> -f 2; SBUF runs add --sb2sb",
             "data": "bf16 at LNC=2: one rank is one logical NeuronCore made of two physical NeuronCores",
-            "scales": "chip = 4 ranks on one chip; node = 64 ranks; rack = 128 ranks on two nodes; server = 256 ranks on the four-node UltraServer",
+            "scales": "lnc = the 2 physical NeuronCores of one logical NeuronCore (all-gather only, NKI kernel); chip = 4 ranks on one chip; node = 64 ranks; rack = 128 ranks on two nodes; server = 256 ranks on the four-node UltraServer",
             "sizes": "8 B to 4 GiB in powers of two in HBM, plus 384 and 768 MiB at chip scale; all-gather, reduce-scatter and all-to-all start at one bf16 element per rank of a replica group; SBUF from 512 B to 4 MiB on one node and to 24 MiB on one chip",
             "trainium3_instance": "trn3.48xlarge, 4-node UltraServer (64 chips), silicon revision v2",
             "trainium3_build": "pre-release build, Neuron runtime 2.35+",
@@ -475,6 +591,9 @@ def main() -> None:
             "trainium3n_software": "driver 2.x.13454.0, runtime-lib 2.x.x.x-0e2bc2e43, collectives 2.x.x.x-5444a3e6f, tools 2.0.32995.0",
             "trainium3n_dates": "2026-11-24",
             "trainium3n_nodes": "UltraServer indices: 1n = 2; 2n_rack = 2,3; 4n = 2,3,0,1",
+            "intra_lnc_kernel": "nisa.sendrecv over the standard DMA (sr_dma), bf16 tiles of 128 partitions in SBUF, 64 operations back to back with the first 8 discarded, on one LNC=2 logical NeuronCore of a trn3.48xlarge (silicon revision v2)",
+            "intra_lnc_software": "Neuron SDK 2.33 container (torch-neuronx 2.14.0, sdk2.33.0), NKI 0.7; time from the neuron-explorer device profile",
+            "intra_lnc_dates": LNC_RUN_DATE,
         },
         "method": (
             "Each point is one nccom-test measurement of a collective on bf16 data at LNC=2, where a rank is one "
@@ -499,7 +618,21 @@ def main() -> None:
             "ratios divide the Trainium3n value by the Trainium3 value of the same configuration, buffer, replica "
             "grouping, collective and size. The table runs lists every sweep of both generations, including those "
             "that failed at every size (failed) and those that do not exist (not_run); the table "
-            "sizes-without-result lists every requested size that has no measurement."
+            "sizes-without-result lists every requested size that has no measurement. "
+            "One series is not an nccom-test run: trainium3_lnc_sbuf of the all-gather chart (scale lnc, benchmark "
+            "nki-sendrecv) is the NKI kernel nisa.sendrecv over the standard DMA between the 2 physical NeuronCores "
+            "of one LNC=2 logical NeuronCore, read as a 2-rank all-gather; here a rank is one physical NeuronCore. "
+            "Each core sends a bf16 tile held in SBUF and receives its peer's. message_bytes is twice the bytes one "
+            "core sends, the output of that all-gather. bus_bandwidth_gbps is the median over 6 observations (2 "
+            "cores by 3 profiled executions) of the bytes one core sends divided by the time per operation, which "
+            "is output / time x (n-1)/n with n = 2; algorithm_bandwidth_gbps is twice that. time_us is the median "
+            "interval between the ends of consecutive operations in the on-device profile, in a burst of 64 with "
+            "the first 8 discarded. algorithm is sendrecv. These are the medians of the sendrecv chart of the "
+            "intra-lnc-communication test. The runs table marks each sweep's tool in benchmark, and "
+            "world_size_comparison and two_node_comparison say which sweeps the page's two comparisons draw: world "
+            "size is one replica group of every rank with HBM buffers from one chip to the server, after the "
+            "intra-LNC exchange; the two-node connection is the 128-rank job on two nodes of one rack, across racks "
+            "over NeuronLink and across racks over EFA, with either replica grouping."
         ),
         "limitations": [
             "Pre-release software: the algorithm chosen at each size, the sizes at which it changes and the largest "
@@ -544,6 +677,12 @@ def main() -> None:
             "public result file matches that text.",
             "Not included: the six other intra-chip placements, the RDH channel-buffer sweep and the superseded "
             "Neuron SDK 2.33 runs.",
+            "The intra-LNC series is not on the same footing as the nccom-test series: it is an NKI kernel timed "
+            "by the device profiler (a median steady-state time per operation in a burst), with the data in SBUF, "
+            "on the Neuron SDK 2.33 container and not the pre-release build, and its largest size is 14 MiB per "
+            "NeuronCore (28 MiB of output). nccom-test reports a host-side average per collective with the "
+            "buffers in HBM. No intra-LNC run exists for the other three collectives in this chart family or on "
+            "Trainium3n.",
         ],
         "charts": charts,
         "tables": [
@@ -576,8 +715,9 @@ def main() -> None:
             },
         ],
         "extras": {
-            # The four scales of the page's Scale control, smallest first.
+            # The world sizes of the page, smallest first.
             "scales": [
+                {"scale": "lnc", "ranks": RANKS["lnc"], "nodes": NODES["lnc"]},
                 {"scale": "chip", "ranks": RANKS["chip"], "nodes": 1},
                 {"scale": "node", "ranks": RANKS["1n"], "nodes": NODES["1n"]},
                 {"scale": "rack", "ranks": RANKS["2n_rack"], "nodes": NODES["2n_rack"]},
@@ -598,6 +738,14 @@ def main() -> None:
                     "collectives": "2.x.x.x-5444a3e6f",
                     "tools": "2.0.32995.0",
                 },
+            },
+            # What the intra-LNC series was measured with, for the page's qualifier and tooltip.
+            "intra_lnc": {
+                "kernel": "nisa.sendrecv",
+                "software": "Neuron SDK 2.33 container, NKI 0.7",
+                "observations": LNC_OBSERVATIONS,
+                "operations": 64,
+                "operations_discarded": 8,
             },
         },
     }

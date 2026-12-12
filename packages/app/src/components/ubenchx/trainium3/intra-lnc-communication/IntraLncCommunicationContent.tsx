@@ -201,9 +201,6 @@ const STRINGS = {
       aligned: 'Multiple of 32 B',
       otherSizes: 'Other sizes',
     },
-    legendPeak: (name: string, bandwidth: string, size: string) =>
-      `${name}: ${bandwidth} GB/s @ ${size}`,
-    perPartition: (size: string) => `${size}/partition`,
     methods: {
       sr_dma: 'nisa.sendrecv over the main DMA',
       sr_gpsimd: 'nisa.sendrecv over GpSimd’s internal DMA (gpsimd_dma)',
@@ -338,9 +335,6 @@ const STRINGS = {
       aligned: '32 B 的整数倍',
       otherSizes: '其他大小',
     },
-    legendPeak: (name: string, bandwidth: string, size: string) =>
-      `${name}：${bandwidth} GB/s @ ${size}`,
-    perPartition: (size: string) => `${size}/partition`,
     methods: {
       sr_dma: '经主 DMA 的 nisa.sendrecv',
       sr_gpsimd: '经 GpSimd 内部 DMA（gpsimd_dma）的 nisa.sendrecv',
@@ -476,19 +470,10 @@ export function IntraLncCommunicationContent() {
     () =>
       DRAWN[comparison].map((drawn) => {
         const entry = chart.series.find((candidate) => candidate.key === drawn.key)!;
-        const name = t.series[drawn.name];
-        const peak = entry.rows.find((row) => row.peak_bandwidth === true)!;
-        const peakSize = formatBytes(trainium3Number(peak, chart.x.key)!);
         return {
           key: entry.key,
-          label:
-            metric === 'bandwidth_gbps'
-              ? t.legendPeak(
-                  name,
-                  gbps(trainium3Number(peak, 'bandwidth_gbps')!),
-                  perPartition ? t.perPartition(peakSize) : peakSize,
-                )
-              : name,
+          // A legend entry names its series and quotes no value.
+          label: t.series[drawn.name],
           color: drawn.strong
             ? LOCAL_COPY_STRONG[theme]
             : trainium3SeriesColor(METHOD_SLOT[drawn.method], theme),
@@ -502,7 +487,7 @@ export function IntraLncCommunicationContent() {
           })),
         };
       }),
-    [chart, comparison, metric, perPartition, theme, t],
+    [chart, comparison, metric, theme, t],
   );
 
   // A phone's width does not fit a label at every tick, so a narrow chart labels every other one.
