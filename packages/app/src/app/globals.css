@@ -1312,9 +1312,20 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   animation: news-ticker-scroll var(--news-ticker-duration) linear infinite;
 }
 
-.news-ticker:hover .news-ticker-track,
-.news-ticker:focus-within .news-ticker-track {
+.news-ticker:hover .news-ticker-track {
   animation-play-state: paused;
+}
+
+/* Keyboard focus gets the static row so the browser can scroll the focused link into view. */
+.news-ticker:has(:focus-visible) {
+  overflow-x: auto;
+  mask-image: none;
+}
+.news-ticker:has(:focus-visible) .news-ticker-track {
+  animation: none;
+}
+.news-ticker:has(:focus-visible) .news-ticker-track > [aria-hidden='true'] {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce), (hover: none) {

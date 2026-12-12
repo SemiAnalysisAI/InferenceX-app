@@ -39,7 +39,7 @@ function TickerItem({
         <time dateTime={entry.date} className="text-muted-foreground tabular-nums">
           {formatBlogDate(entry.date, locale)}
         </time>
-        <span className="font-medium text-foreground group-hover:underline">
+        <span className="font-medium text-foreground group-hover:underline group-focus-visible:underline">
           {entry[locale].title}
         </span>
       </LandingTrackedLink>
