@@ -527,7 +527,7 @@ describe('Trainium3 intra-LNC communication result', () => {
     expect(RESULT.metadata.limitations[4]).toContain('sit 13% to 19% above their neighbours');
   });
 
-  it('marks the highest bandwidth of every series for the legend', () => {
+  it('marks the highest bandwidth of every series', () => {
     for (const chart of RESULT.charts)
       for (const series of chart.series) {
         const peaks = series.rows.filter((row) => row.peak_bandwidth === true);

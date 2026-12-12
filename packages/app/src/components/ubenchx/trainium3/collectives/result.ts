@@ -2,20 +2,35 @@ import { buildTrainium3Result, parseTrainium3Dataset, type Trainium3Derivation }
 import data from './data.json';
 
 /** The four collectives; each is a chart of the result, in the order of the page's selector. */
-export const COLLECTIVES = ['all-reduce', 'all-gather', 'reduce-scatter', 'all-to-all'] as const;
+export const COLLECTIVES = ['all-gather', 'all-reduce', 'reduce-scatter', 'all-to-all'] as const;
 export type Collective = (typeof COLLECTIVES)[number];
 
-/** The size of the job, smallest first: 4, 64, 128 and 256 ranks. */
-export const COLLECTIVE_SCALES = ['chip', 'node', 'rack', 'server'] as const;
+/**
+ * The size of the job, smallest first: 2, 4, 64, 128 and 256 ranks. `lnc` is the two physical
+ * NeuronCores of one logical NeuronCore and exists for all-gather only.
+ */
+export const COLLECTIVE_SCALES = ['lnc', 'chip', 'node', 'rack', 'server'] as const;
 export type CollectiveScale = (typeof COLLECTIVE_SCALES)[number];
 
 export const COLLECTIVE_GENERATIONS = ['trainium3', 'trainium3n'] as const;
 export type CollectiveGeneration = (typeof COLLECTIVE_GENERATIONS)[number];
 
-/** Upstream's name of a job. `2n_cable` and `2n_efa` are the cross-rack paths of the rack scale. */
-export type CollectiveConfiguration = 'chip' | '1n' | '2n_rack' | '2n_cable' | '2n_efa' | '4n';
+/**
+ * Upstream's name of a job, after `lnc` for the intra-LNC exchange. `2n_cable` and `2n_efa` are
+ * the cross-rack connections of the two-node job.
+ */
+export type CollectiveConfiguration =
+  | 'lnc'
+  | 'chip'
+  | '1n'
+  | '2n_rack'
+  | '2n_cable'
+  | '2n_efa'
+  | '4n';
 export type CollectiveBuffer = 'hbm' | 'sbuf';
 export type CollectiveReplicaGroups = 'one_group' | 'one_rank_per_node';
+/** What measured a sweep: the nccom-test tool, or the NKI sendrecv kernel under the profiler. */
+export type CollectiveBenchmark = 'nccom-test' | 'nki-sendrecv';
 
 /** One nccom-test sweep: a row of the `runs` table. */
 export interface CollectiveRun {
@@ -46,6 +61,11 @@ export interface CollectiveRun {
   warmup_iterations: number | null;
   run_date: string | null;
   source_index: number | null;
+  benchmark: CollectiveBenchmark;
+  /** Drawn by the page's world-size comparison. */
+  world_size_comparison: boolean;
+  /** Drawn by the page's two-node-connection comparison. */
+  two_node_comparison: boolean;
 }
 
 export interface CollectiveSoftware {
@@ -60,6 +80,15 @@ export interface CollectiveScaleSize {
   scale: CollectiveScale;
   ranks: number;
   nodes: number;
+}
+
+/** What the intra-LNC series was measured with. */
+export interface CollectiveIntraLnc {
+  kernel: string;
+  software: string;
+  observations: number;
+  operations: number;
+  operations_discarded: number;
 }
 
 const dataset = parseTrainium3Dataset(data);
@@ -158,10 +187,14 @@ export const COLLECTIVES_RESULT = buildTrainium3Result(
 const extras = COLLECTIVES_RESULT.extras as {
   scales: readonly CollectiveScaleSize[];
   software: Record<CollectiveGeneration, CollectiveSoftware>;
+  intra_lnc: CollectiveIntraLnc;
 };
 
-/** Ranks and nodes of each scale, for the labels of the Scale control. */
+/** Ranks and nodes of each world size. */
 export const COLLECTIVES_SCALE_SIZES = extras.scales;
 
 /** Package versions of the two stacks, for the chart qualifier. */
 export const COLLECTIVES_SOFTWARE = extras.software;
+
+/** Kernel, software and sample counts of the intra-LNC series, for its qualifier and tooltip. */
+export const COLLECTIVES_INTRA_LNC = extras.intra_lnc;

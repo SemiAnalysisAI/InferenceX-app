@@ -107,7 +107,7 @@ Points are joined by straight segments; nothing is smoothed or interpolated. The
 
 The tile-shape state draws a dotted vertical line at 32 B per partition, where the slowdown ends, labelled as such and described in the note as an annotation. Its points with 2 and 4 partitions were timed from DMA queue family `qSyncSpillReload0-Q0` instead of `Q1`; they are ringed, their tooltips say so, and the note says they read higher than the points beside them.
 
-When the y axis is bandwidth, each legend entry reads `<name>: <peak bandwidth> GB/s @ <size>`, using the series' peak. The card title carries the build name, "Neuron SDK 2.33 build", and the qualifier carries the instance, silicon revision, LNC, data type, partitions, container and NKI versions and the run date. These runs predate the pre-release build that the collective views plot, and no later run of this family is public.
+A legend entry is the name of its series and quotes no value, on either y axis. The card title carries the build name, "Neuron SDK 2.33 build", and the qualifier carries the instance, silicon revision, LNC, data type, partitions, container and NKI versions and the run date. These runs predate the pre-release build that the collective views plot, and no later run of this family is public.
 
 A tooltip gives the message size, the method and data type, op latency in cycles with its range, the time per operation in nanoseconds, bandwidth, the tile as partitions by elements with the bytes per partition, the transfer window, the state's comparison value, the number of observations, the chip or chips, and the source files.
 
