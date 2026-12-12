@@ -5,6 +5,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import {
+  boundingSphere,
+  easeInOut,
+  focusView,
+  rememberView,
+  sameView,
+  travelView,
+  type View,
+} from './camera';
 import { classColor, SCENE_COLORS } from './colors';
 import {
   canDraw,
@@ -43,6 +52,11 @@ const IDLE_REPORT_MS = 200;
  * run out; these frames let it finish instead of resuming at the next input.
  */
 const SETTLE_FRAMES = 24;
+/** How long the camera takes to reach a selection or to return to a view, in milliseconds. */
+const TRAVEL_MS = 520;
+/** A selection is framed as if it were at least this large, in world units: about one chip. */
+const FOCUS_MIN_RADIUS = 2.6;
+const FOCUS_MARGIN = 1.3;
 
 const OPACITY: Record<LinkClass, number> = {
   seng: 1,
@@ -69,6 +83,8 @@ export interface Scene3DOptions {
   onReady: () => void;
   /** The reader turned the plain wheel over a resting scene: the page scrolls, the model does not zoom. */
   onPlainWheel: () => void;
+  /** How many views "Return to last view" can go back through changed. */
+  onViews: (count: number) => void;
 }
 
 export interface Scene3D {
@@ -81,6 +97,12 @@ export interface Scene3D {
     hintedChord: TopologyClass | null,
   ) => void;
   setAutoRotate: (enabled: boolean) => void;
+  /** Width in pixels that a panel covers at the left of the scene: views are centred beside it. */
+  setInset: (left: number) => void;
+  /** Moves the camera onto these points and as close as they allow, remembering where it was. */
+  focus: (points: readonly Vec3[]) => void;
+  /** Goes back to the view the camera had before the last `focus`. */
+  returnToLastView: () => void;
   resetView: () => void;
   /** Keyboard and button control: turn by radians, tilt by radians, or zoom by a factor. */
   nudge: (turn: number, tilt: number, zoom: number) => void;
@@ -350,7 +372,7 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   /** Places the camera so the whole UltraServer fits the canvas, a little above and to the side. */
   const frame = () => {
     const vertical = THREE.MathUtils.degToRad(FOV) / 2;
-    const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+    const horizontal = Math.atan(Math.tan(vertical) * freeAspect());
     // Room for the nearer rack at either end of the sway, and for the rack labels above.
     const halfWidth = layout.radius * 1.02;
     const halfHeight = layout.radius * 0.68;
@@ -371,6 +393,19 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   /** The page counts as scrolling until this time, on the `performance.now()` clock. */
   let scrollQuietAt = 0;
   let size = { width: 1, height: 1 };
+  let inset = 0;
+  /** Width over height of the part of the picture that no panel covers. */
+  function freeAspect() {
+    return Math.max(1, size.width - inset) / size.height;
+  }
+  /** Shifts the picture so that the camera's target sits in the middle of the free part. */
+  const project = () => {
+    camera.aspect = size.width / size.height;
+    if (inset > 0 && inset < size.width)
+      camera.setViewOffset(size.width, size.height, -inset / 2, 0, size.width, size.height);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  };
 
   const resize = () => {
     size = {
@@ -378,14 +413,56 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       height: Math.max(1, container.clientHeight),
     };
     renderer.setSize(size.width, size.height, false);
-    camera.aspect = size.width / size.height;
-    camera.updateProjectionMatrix();
+    project();
     if (!moved) {
       frame();
       swayHome = controls.getAzimuthalAngle();
     }
     dirty = true;
     requestFrame();
+  };
+
+  // ---- views: where the camera goes for a selection, and the way back --------------------------
+  const currentView = (): View => ({
+    position: [camera.position.x, camera.position.y, camera.position.z],
+    target: [controls.target.x, controls.target.y, controls.target.z],
+  });
+  const placeCamera = (view: View) => {
+    camera.position.set(...view.position);
+    controls.target.set(...view.target);
+    camera.lookAt(controls.target);
+  };
+  let history: View[] = [];
+  const setHistory = (next: View[]) => {
+    if (next.length !== history.length) options.onViews(next.length);
+    history = next;
+  };
+  let travel: { from: View; to: View; start: number } | null = null;
+  const travelTo = (to: View) => {
+    moved = true;
+    const from = currentView();
+    if (sameView(from, to)) return;
+    if (options.reducedMotion) {
+      travel = null;
+      placeCamera(to);
+      controls.update();
+      swayHome = controls.getAzimuthalAngle();
+    } else travel = { from, to, start: performance.now() };
+    dirty = true;
+    requestFrame();
+  };
+  /** Moves the camera along its way. Returns whether it is still travelling. */
+  const advanceTravel = () => {
+    if (!travel) return false;
+    const share = (performance.now() - travel.start) / TRAVEL_MS;
+    placeCamera(travelView(travel.from, travel.to, easeInOut(share)));
+    dirty = true;
+    if (share < 1) return true;
+    travel = null;
+    // OrbitControls takes the camera over again from where it now stands.
+    controls.update();
+    swayHome = controls.getAzimuthalAngle();
+    return false;
   };
 
   /** What each label last had written to its style: an unmoved label costs no DOM write. */
@@ -421,7 +498,7 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
     autoRotate,
     pointerInside,
     scrolling: performance.now() < scrollQuietAt,
-    travelling: false,
+    travelling: travel !== null,
     settling: settleFrames > 0,
   });
 
@@ -435,6 +512,11 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
     }
     container.dataset.frames = String(frames);
     container.dataset.distance = camera.position.distanceTo(controls.target).toFixed(2);
+    container.dataset.target = controls.target
+      .toArray()
+      .map((value) => value.toFixed(2))
+      .join(',');
+    container.dataset.views = String(history.length);
     container.dataset.loop = 'idle';
   };
 
@@ -455,8 +537,9 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   const tick = () => {
     frameId = 0;
     if (disposed) return;
+    if (!canDraw(loopState())) return;
+    const travelling = advanceTravel();
     const state = loopState();
-    if (!canDraw(state)) return;
     controls.autoRotate = sways(state);
     if (controls.autoRotate) {
       // Sway about the angle the reader last left the camera at, instead of turning all the way
@@ -467,7 +550,7 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       else if (offset < -SWAY) swayDirection = 1;
       controls.autoRotateSpeed = -swayDirection * SWAY_SPEED;
     }
-    if (!holdsStill(state)) {
+    if (!travelling && !holdsStill(state)) {
       if (settleFrames > 0) settleFrames -= 1;
       // A camera that moved raises `change`, which marks the scene dirty and restarts the count.
       controls.update();
@@ -481,6 +564,8 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
 
   controls.addEventListener('start', () => {
     moved = true;
+    // The reader's hand takes over from a camera on its way.
+    travel = null;
   });
   controls.addEventListener('end', () => {
     swayHome = controls.getAzimuthalAngle();
@@ -609,6 +694,7 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   const spherical = new THREE.Spherical();
   const nudge: Scene3D['nudge'] = (turn, tilt, zoom) => {
     moved = true;
+    travel = null;
     vector.copy(camera.position).sub(controls.target);
     spherical.setFromVector3(vector);
     spherical.theta += turn;
@@ -670,8 +756,42 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       swayHome = controls.getAzimuthalAngle();
       requestFrame();
     },
+    setInset: (left) => {
+      if (left === inset) return;
+      inset = left;
+      project();
+      if (!moved) {
+        frame();
+        swayHome = controls.getAzimuthalAngle();
+      }
+      dirty = true;
+      requestFrame();
+    },
+    focus: (points) => {
+      // The view to return to is where the camera stands, or where it was already heading.
+      const from = travel?.to ?? currentView();
+      const to = focusView(from, boundingSphere(points), {
+        fovDegrees: FOV,
+        aspect: freeAspect(),
+        minRadius: FOCUS_MIN_RADIUS,
+        margin: FOCUS_MARGIN,
+        minDistance: controls.minDistance,
+        maxDistance: controls.maxDistance,
+      });
+      if (sameView(from, to)) return;
+      setHistory(rememberView(history, from));
+      travelTo(to);
+    },
+    returnToLastView: () => {
+      const last = history.at(-1);
+      if (!last) return;
+      setHistory(history.slice(0, -1));
+      travelTo(last);
+    },
     resetView: () => {
       moved = false;
+      travel = null;
+      setHistory([]);
       controls.reset();
       frame();
       swayHome = controls.getAzimuthalAngle();

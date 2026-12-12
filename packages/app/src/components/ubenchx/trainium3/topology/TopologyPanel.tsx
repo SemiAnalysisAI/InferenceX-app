@@ -501,7 +501,7 @@ export function TopologyPanel({
 
   return (
     <aside
-      className="flex min-h-0 flex-col rounded-lg border border-border/60 bg-muted/30"
+      className="shrink-0 rounded-lg border border-border/60 bg-muted/30"
       aria-labelledby={`${PANEL}-title`}
       data-testid={PANEL}
       data-selection={selectionKey(selection)}
@@ -522,7 +522,7 @@ export function TopologyPanel({
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">{body}</div>
+      <div className="space-y-3 px-3 py-3">{body}</div>
     </aside>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { RotateCcw } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   useCallback,
@@ -17,9 +17,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
-import { Switch } from '@/components/ui/switch';
 import { useClientSearchParams } from '@/hooks/useClientSearch';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -43,9 +42,8 @@ import type { LinkClass } from './structure';
 import { Topology2D } from './Topology2D';
 import { TopologyHeatmap } from './TopologyHeatmap';
 import { RampLegend, TopologyLegend } from './TopologyLegend';
-import { TopologyPanel } from './TopologyPanel';
+import { TopologyMenu } from './TopologyMenu';
 import {
-  COLOR_MODES,
   contextChip,
   formatCycles,
   formatGbps,
@@ -54,19 +52,29 @@ import {
   pickTarget,
   selectionClass,
   selectionKey,
-  SHOW_MODES,
   showModeOf,
   topologyCsv,
   type ColorMode,
   type Selection,
-  type ShowMode,
   type ViewMode,
 } from './view-model';
 
 const TEST = 'topology';
 const ID = 'trainium3-topology';
-const VIEWS: readonly ViewMode[] = ['3d', '2d'];
 const HEATMAPS = Object.keys(HEATMAP_SIZE) as HeatmapKind[];
+/** From this width on the menu lies over the left of the scene; below it, under the scene. */
+const WIDE_QUERY = '(min-width: 1024px)';
+/** What the open menu covers at the left of a wide scene, in pixels: its 21rem and both margins. */
+const MENU_INSET = 360;
+/**
+ * The menu is closed, opened by the reader, or opened by a selection. One that a selection
+ * opened closes again when the selection is cleared, and shows the selection's details first,
+ * with the view settings folded away; one the reader opened stays, with its settings unfolded.
+ */
+interface MenuState {
+  state: 'closed' | 'open' | 'auto';
+  settings: boolean;
+}
 
 // three.js is fetched only when the 3D model is shown, never as part of the page's first load.
 const Topology3D = dynamic(() => import('./Topology3D').then((module) => module.Topology3D), {
@@ -171,7 +179,11 @@ function Model({
   ...props
 }: SceneProps & {
   autoRotate: boolean;
+  zoomToSelection: boolean;
+  inset: number;
   resetSignal: number;
+  returnSignal: number;
+  onViews: (count: number) => void;
   reducedMotion: boolean;
   onUnavailable: () => void;
   onReadyChange: (ready: boolean) => void;
@@ -191,8 +203,13 @@ export function TopologyContent() {
   const [heatmap, setHeatmap] = useState<HeatmapKind>('chip');
   const [selection, setSelection] = useState<Selection | null>(null);
   const [heatHover, setHeatHover] = useState<Selection | null>(null);
-  const [autoRotate, setAutoRotate] = useState(true);
+  // Auto-rotate is off until the reader asks for it: a model at rest draws nothing.
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [zoomToSelection, setZoomToSelection] = useState(true);
   const [resetSignal, setResetSignal] = useState(0);
+  const [returnSignal, setReturnSignal] = useState(0);
+  const [views, setViews] = useState(0);
+  const [menu, setMenu] = useState<MenuState>({ state: 'closed', settings: true });
   const [modelReady, setModelReady] = useState(false);
   const [modelFailed, setModelFailed] = useState(false);
 
@@ -223,6 +240,11 @@ export function TopologyContent() {
     setSelection(next);
     setHeatHover(null);
     tooltipRef.current?.show(null);
+    // The details of a selection are in the menu, so a selection opens it.
+    setMenu((current) => {
+      if (next) return current.state === 'closed' ? { state: 'auto', settings: false } : current;
+      return current.state === 'auto' ? { state: 'closed', settings: true } : current;
+    });
     // A selected chip opens its own matrix.
     if (next?.kind === 'chip') setHeatmap('chip');
     if (next)
@@ -243,22 +265,29 @@ export function TopologyContent() {
     [select],
   );
 
+  const menuOpen = menu.state !== 'closed';
+  const wide = useMediaQuery(WIDE_QUERY);
+  const inset = menuOpen && wide ? MENU_INSET : 0;
+  // The schematic is drawn beside the menu, so its positions start that far from the left edge.
+  const sceneLeft = modelShown ? 0 : inset;
+
   const onHover = useCallback(
     (target: SceneTarget | null, position: { x: number; y: number } | null) => {
       const box = viewportRef.current;
+      const x = position ? position.x + sceneLeft : 0;
       tooltipRef.current?.show(
         target && position && box
           ? {
               target,
-              x: position.x,
+              x,
               y: position.y,
-              flipX: position.x > box.clientWidth * 0.6,
+              flipX: x > box.clientWidth * 0.6,
               flipY: position.y > box.clientHeight * 0.6,
             }
           : null,
       );
     },
-    [],
+    [sceneLeft],
   );
 
   const onHeatHover = useCallback((next: Selection | null) => {
@@ -274,10 +303,6 @@ export function TopologyContent() {
     setHidden(next);
     track('ubenchx_legend_toggled', { test: TEST, series: name, enabled: !next.has(name) });
   };
-
-  const showMode = showModeOf(hidden);
-  const showOptions: ShowMode[] =
-    showMode === 'custom' ? [...SHOW_MODES, 'custom'] : [...SHOW_MODES];
 
   const scene: SceneProps = {
     t,
@@ -302,96 +327,8 @@ export function TopologyContent() {
 
   return (
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      <UbenchxHub
-        hardware="trainium3"
-        current={TEST}
-        chartControls={
-          <>
-            <Trn3Select
-              id={`${ID}-color`}
-              label={t.colorBy}
-              tooltip={t.colorByTooltip}
-              value={colorMode}
-              options={COLOR_MODES.map((value) => ({ value, label: t.colorModes[value] }))}
-              onChange={setColorMode}
-              test={TEST}
-              control="color_by"
-            />
-            <Trn3Select
-              id={`${ID}-show`}
-              label={t.show}
-              tooltip={t.showTooltip}
-              value={showMode}
-              options={showOptions.map((value) => ({ value, label: t.showModes[value] }))}
-              onChange={(value) => {
-                if (value !== 'custom') setHidden(hiddenFor(value));
-              }}
-              test={TEST}
-              control="show_links"
-            />
-            <Trn3Select
-              id={`${ID}-view`}
-              label={t.view}
-              tooltip={t.viewTooltip}
-              value={view}
-              options={VIEWS.map((value) => ({ value, label: t.views[value] }))}
-              onChange={(value) => {
-                setViewChoice(value);
-                setModelFailed(false);
-              }}
-              test={TEST}
-              control="view"
-            />
-            <Trn3Select
-              id={`${ID}-matrix`}
-              label={t.heatmap}
-              tooltip={t.heatmapTooltip}
-              value={heatmap}
-              options={HEATMAPS.map((value) => ({ value, label: t.heatmaps[value] }))}
-              onChange={setHeatmap}
-              test={TEST}
-              control="heatmap"
-            />
-            <div className="flex min-w-0 flex-col space-y-1.5 sm:col-span-2">
-              <LabelWithTooltip
-                htmlFor={`${ID}-auto-rotate`}
-                label={t.autoRotate}
-                tooltip={t.autoRotateTooltip}
-              />
-              <div className="flex min-h-9 flex-wrap items-center gap-3">
-                <Switch
-                  id={`${ID}-auto-rotate`}
-                  data-testid={`${ID}-auto-rotate`}
-                  checked={autoRotate && modelMounted && !reducedMotion}
-                  disabled={!modelMounted || reducedMotion}
-                  onCheckedChange={(enabled) => {
-                    setAutoRotate(enabled);
-                    track('ubenchx_control_changed', {
-                      test: TEST,
-                      control: 'auto_rotate',
-                      enabled,
-                    });
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  data-testid={`${ID}-reset-view`}
-                  disabled={!modelMounted}
-                  onClick={() => {
-                    setResetSignal((value) => value + 1);
-                    track('ubenchx_view_reset', { test: TEST });
-                  }}
-                >
-                  <RotateCcw />
-                  {t.resetView}
-                </Button>
-              </div>
-            </div>
-          </>
-        }
-      />
+      {/* The view's own controls are in the menu of the scene and in the heatmap section. */}
+      <UbenchxHub hardware="trainium3" current={TEST} />
 
       <section>
         <figure className="relative min-w-0" data-testid={`${ID}-figure`}>
@@ -412,23 +349,27 @@ export function TopologyContent() {
               </Heading>
             </figcaption>
 
-            <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-              <div className="min-w-0">
-                <div
-                  className="overflow-hidden rounded-lg"
-                  style={{ background: SCENE_COLORS.background }}
-                  id={ID}
-                  data-testid={`${ID}-scene`}
-                  data-view={modelShown ? '3d' : '2d'}
-                  data-color-mode={colorMode}
-                >
+            <div className="mt-4 min-w-0">
+              <div
+                className="overflow-hidden rounded-lg"
+                style={{ background: SCENE_COLORS.background }}
+                id={ID}
+                data-testid={`${ID}-scene`}
+                data-view={modelShown ? '3d' : '2d'}
+                data-color-mode={colorMode}
+              >
+                <div className="relative">
                   <div ref={viewportRef} className="relative h-80 sm:h-[34rem] lg:h-[38rem]">
                     {modelMounted && (
                       <div className="absolute inset-0">
                         <Model
                           {...scene}
                           autoRotate={autoRotate && !reducedMotion}
+                          zoomToSelection={zoomToSelection}
+                          inset={inset}
                           resetSignal={resetSignal}
+                          returnSignal={returnSignal}
+                          onViews={setViews}
                           reducedMotion={reducedMotion}
                           onUnavailable={() => setModelFailed(true)}
                           onReadyChange={setModelReady}
@@ -436,48 +377,86 @@ export function TopologyContent() {
                       </div>
                     )}
                     {!modelShown && (
-                      <div className="absolute inset-0">
+                      <div className="absolute inset-y-0 right-0" style={{ left: inset }}>
                         <Topology2D {...scene} />
                       </div>
                     )}
                     <SceneTooltip t={t} ref={tooltipRef} />
-                  </div>
-                  {notice && (
-                    <p
-                      className="px-3 py-2 text-xs leading-4"
-                      style={{
-                        color: SCENE_COLORS.label,
-                        borderTop: `1px solid ${SCENE_COLORS.chip}`,
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="absolute left-3 top-3 z-10"
+                      aria-expanded={menuOpen}
+                      aria-controls={`${ID}-menu`}
+                      data-testid={`${ID}-menu-toggle`}
+                      onClick={() => {
+                        setMenu({ state: menuOpen ? 'closed' : 'open', settings: true });
+                        track('ubenchx_topology_menu_toggled', { test: TEST, enabled: !menuOpen });
                       }}
-                      role="status"
-                      data-testid={`${ID}-notice`}
                     >
-                      {notice}
-                    </p>
+                      {menuOpen ? <X /> : <Menu />}
+                      {t.menu}
+                    </Button>
+                  </div>
+                  {menuOpen && (
+                    <TopologyMenu
+                      t={t}
+                      colorMode={colorMode}
+                      onColorMode={setColorMode}
+                      showMode={showModeOf(hidden)}
+                      onShowMode={(mode) => setHidden(hiddenFor(mode))}
+                      view={view}
+                      onView={(value) => {
+                        setViewChoice(value);
+                        setModelFailed(false);
+                      }}
+                      modelMounted={modelMounted}
+                      reducedMotion={reducedMotion}
+                      autoRotate={autoRotate}
+                      onAutoRotate={setAutoRotate}
+                      zoomToSelection={zoomToSelection}
+                      onZoomToSelection={setZoomToSelection}
+                      views={views}
+                      onReturn={() => setReturnSignal((value) => value + 1)}
+                      onReset={() => setResetSignal((value) => value + 1)}
+                      settingsOpen={menu.settings}
+                      onSettingsOpen={(settings) => setMenu({ ...menu, settings })}
+                      selection={selection}
+                      onSelect={onPanelSelect}
+                    />
                   )}
-                  <TopologyLegend
-                    t={t}
-                    colorMode={colorMode}
-                    hidden={hidden}
-                    onToggle={toggleClass}
-                    onReset={() => {
-                      setHidden(new Set());
-                      track('ubenchx_legend_filter_reset', { test: TEST });
+                </div>
+                {notice && (
+                  <p
+                    className="px-3 py-2 text-xs leading-4"
+                    style={{
+                      color: SCENE_COLORS.label,
+                      borderTop: `1px solid ${SCENE_COLORS.chip}`,
                     }}
-                  />
-                </div>
-                <p
-                  className="mt-2 text-xs leading-4 text-muted-foreground"
-                  data-testid={`${ID}-instructions`}
-                >
-                  {modelLoading ? t.loading3d : modelShown ? t.instructions3d : t.instructions2d}
-                </p>
+                    role="status"
+                    data-testid={`${ID}-notice`}
+                  >
+                    {notice}
+                  </p>
+                )}
+                <TopologyLegend
+                  t={t}
+                  colorMode={colorMode}
+                  hidden={hidden}
+                  onToggle={toggleClass}
+                  onReset={() => {
+                    setHidden(new Set());
+                    track('ubenchx_legend_filter_reset', { test: TEST });
+                  }}
+                />
               </div>
-              <div className="relative min-w-0">
-                <div className="flex min-h-0 flex-col lg:absolute lg:inset-0">
-                  <TopologyPanel t={t} selection={selection} onSelect={onPanelSelect} />
-                </div>
-              </div>
+              <p
+                className="mt-2 text-xs leading-4 text-muted-foreground"
+                data-testid={`${ID}-instructions`}
+              >
+                {modelLoading ? t.loading3d : modelShown ? t.instructions3d : t.instructions2d}
+              </p>
             </div>
 
             <Trn3Footer result={TOPOLOGY_RESULT} />
@@ -500,6 +479,18 @@ export function TopologyContent() {
                 </HeadingQualifier>
               </Heading>
             </figcaption>
+            <div className="mt-4 max-w-xs">
+              <Trn3Select
+                id={`${ID}-matrix`}
+                label={t.heatmap}
+                tooltip={t.heatmapTooltip}
+                value={heatmap}
+                options={HEATMAPS.map((value) => ({ value, label: t.heatmaps[value] }))}
+                onChange={setHeatmap}
+                test={TEST}
+                control="heatmap"
+              />
+            </div>
             <div className="mt-4 grid min-w-0 items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]">
               <TopologyHeatmap
                 key={heatmap}
