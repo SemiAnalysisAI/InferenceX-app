@@ -6,55 +6,65 @@ import {
   POWER_LEVEL_SETTLED_FROM_S,
   POWER_PRECISIONS,
   POWER_SCOPES,
+  type PowerClock,
   type PowerScope,
 } from './result';
 import { POWER_THROTTLING_FULL_RESULT } from './timelines';
 import {
-  POWER_PLOTTED,
+  POWER_LINES,
+  POWER_METRIC_COLUMNS,
+  POWER_METRICS,
+  POWER_VIEW_PROFILES,
   POWER_VIEW_SCOPES,
   powerCsvTable,
   powerFigure,
-  powerPanelTime,
+  powerMetricIsPercent,
   powerSampleDrawn,
+  powerSeriesKey,
   powerXTicks,
   powerYTicks,
+  type PowerLine,
+  type PowerMetric,
 } from './view-model';
 
 /** The chart the read-only API serves as `charts[id = timeline]`. */
 const timeline = trainium3Chart(POWER_THROTTLING_FULL_RESULT, 'timeline');
 
 const value = (row: Trainium3Row, column: string) => trainium3Number(row, column)!;
-const figure = (scope: PowerScope) => powerFigure(timeline, scope);
+const figure = (scope: PowerScope, clock: PowerClock, metric: PowerMetric) =>
+  powerFigure(timeline, scope, clock, metric);
 const apiRows = (key: string) => timeline.series.find((series) => series.key === key)!.rows;
-/** How many samples the figure of a scope draws, over its eight series. */
-/** The mean per-NeuronCore throughput of one run over the samples its label averages. */
-const meanThroughput = (key: string) => {
-  const rows = apiRows(key)
-    .filter(powerSampleDrawn)
-    .filter((row) => row.in_average === true);
-  return rows.reduce((sum, row) => sum + value(row, 'tflops_per_neuroncore'), 0) / rows.length;
-};
-const drawnSamples = (scope: PowerScope) =>
-  figure(scope).series.reduce((sum, series) => sum + series.points.length, 0);
-const entry = (key: string) => {
-  const scope = POWER_SCOPES.find((candidate) => key.includes(candidate))!;
-  return figure(scope).series.find((candidate) => candidate.key === key)!;
-};
-/** A run's means as the figure labels them, to one decimal. */
-const means = (key: string) => {
-  const { row } = entry(key).run;
-  return {
-    mfu: value(row, 'utilization_ref_pct').toFixed(1),
-    allowed: value(row, 'allowed_ref_pct').toFixed(1),
-    ownMfu: value(row, 'utilization_pct').toFixed(1),
-    ownAllowed: value(row, 'allowed_pct').toFixed(1),
-  };
-};
 
 const CHIP = 'eight-neuroncores';
 const CORE = 'one-neuroncore';
-const CHIP_MXFP8 = 'mxfp8_eight-neuroncores_2400mhz';
-const CORE_MXFP8 = 'mxfp8_one-neuroncore_2400mhz';
+const DEFAULT = '2400mhz';
+const LIMITED = '2000mhz';
+const THROUGHPUT = 'throughput';
+const UTILIZATION = 'flop-utilization';
+const NORMALIZED = 'normalized-flop-utilization';
+
+/** Every figure the three selectors can put on the graph. */
+const FIGURES = POWER_VIEW_SCOPES.flatMap((scope) =>
+  POWER_VIEW_PROFILES.flatMap((clock) =>
+    POWER_METRICS.map((metric) => figure(scope, clock, metric)),
+  ),
+);
+
+/** One line's mean over the settled samples, to one decimal. */
+const mean = (
+  scope: PowerScope,
+  clock: PowerClock,
+  metric: PowerMetric,
+  precision: string,
+  line: PowerLine,
+) =>
+  figure(scope, clock, metric)
+    .series.find((series) => series.run.precision === precision && series.line === line)!
+    .mean.toFixed(1);
+
+/** The same for the whole chip. */
+const chipMean = (clock: PowerClock, metric: PowerMetric, precision: string, line: PowerLine) =>
+  mean(CHIP, clock, metric, precision, line);
 
 describe('Trainium3 power throttling view model', () => {
   it('offers 1 chip first, as the article’s figure, and then 1 NeuronCore', () => {
@@ -62,87 +72,76 @@ describe('Trainium3 power throttling view model', () => {
     expect([...POWER_VIEW_SCOPES].toSorted()).toEqual([...POWER_SCOPES].toSorted());
   });
 
-  it('plots utilization with a band up to the allowed rate, both against the 2.4 GHz peak', () => {
-    expect(POWER_PLOTTED).toEqual({
-      utilization: 'utilization_ref_pct',
-      allowed: 'allowed_ref_pct',
+  it('offers the default profile first, then the clock-limited one', () => {
+    expect(POWER_VIEW_PROFILES).toEqual([DEFAULT, LIMITED]);
+    expect(POWER_VIEW_PROFILES).toBe(POWER_CLOCKS);
+  });
+
+  it('offers three y axes, and each line of each is a column of the API rows', () => {
+    expect(POWER_METRICS).toEqual([THROUGHPUT, UTILIZATION, NORMALIZED]);
+    expect(POWER_LINES).toEqual(['achieved', 'allowed']);
+    expect(POWER_METRIC_COLUMNS).toEqual({
+      throughput: { achieved: 'tflops', allowed: 'allowed_tflops' },
+      'flop-utilization': { achieved: 'utilization_ref_pct', allowed: 'allowed_ref_pct' },
+      'normalized-flop-utilization': { achieved: 'utilization_pct', allowed: 'allowed_pct' },
     });
-    // Both are columns of every row of the API's `timeline` chart.
-    for (const series of timeline.series)
-      for (const row of [series.rows[0], series.rows.at(-1)!]) {
-        expect(typeof row[POWER_PLOTTED.utilization]).toBe('number');
-        expect(typeof row[POWER_PLOTTED.allowed]).toBe('number');
+    expect(POWER_METRICS.map(powerMetricIsPercent)).toEqual([false, true, true]);
+    const served = new Set(timeline.metrics.map((metric) => metric.key));
+    for (const metric of POWER_METRICS)
+      for (const line of POWER_LINES) {
+        const column = POWER_METRIC_COLUMNS[metric][line];
+        expect(served.has(column)).toBe(true);
+        for (const series of timeline.series)
+          for (const row of [series.rows[0], series.rows.at(-1)!])
+            expect(typeof row[column]).toBe('number');
       }
   });
 
-  it('draws the four precisions of a scope under each profile: the default one first', () => {
-    for (const scope of POWER_VIEW_SCOPES) {
-      const drawn = figure(scope);
-      expect(drawn.scope).toBe(scope);
-      expect(drawn.panels.map((panel) => panel.clock)).toEqual([...POWER_CLOCKS]);
+  it('draws the four precisions of one scope and profile: achieved first, then allowed', () => {
+    expect(FIGURES).toHaveLength(12);
+    for (const drawn of FIGURES) {
       expect(drawn.series.map((series) => series.key)).toEqual(
-        POWER_CLOCKS.flatMap((clock) =>
-          POWER_PRECISIONS.map((precision) => `${precision}_${scope}_${clock}`),
+        POWER_LINES.flatMap((line) =>
+          POWER_PRECISIONS.map((precision) =>
+            powerSeriesKey(`${precision}_${drawn.scope}_${drawn.clock}`, line),
+          ),
         ),
       );
+      expect(new Set(drawn.series.map((series) => series.key)).size).toBe(8);
       for (const series of drawn.series) {
-        expect(series.run.scope).toBe(scope);
-        expect(series.panel.clock).toBe(series.run.clock);
+        expect(series.run.scope).toBe(drawn.scope);
+        expect(series.run.clock).toBe(drawn.clock);
+        expect(series.column).toBe(POWER_METRIC_COLUMNS[drawn.metric][series.line]);
       }
     }
-  });
-
-  it('sets the two panels side by side on one x axis, with a gap between them', () => {
-    const chip = figure(CHIP);
-    // A panel is as long as its runs are drawn: to the probe at 168 s.
-    expect(chip.span).toBe(168);
-    expect(chip.panels[0].offset).toBe(0);
-    expect(chip.panels[1].offset).toBeCloseTo(168 * 1.07, 9);
-    expect(chip.xDomain[0]).toBeLessThan(0);
-    expect(chip.xDomain[1]).toBeGreaterThan(chip.panels[1].offset + 168);
-    expect(chip.xDomain[1] - (chip.panels[1].offset + 168)).toBeCloseTo(-chip.xDomain[0], 9);
-    for (const series of chip.series) {
-      const xs = series.points.map((point) => point.x);
-      expect(Math.min(...xs)).toBeGreaterThan(series.panel.offset);
-      expect(Math.max(...xs)).toBeLessThan(series.panel.offset + chip.span);
-    }
-    // No sample of the first panel reaches into the gap.
-    const firstPanelEnd = Math.max(
-      ...chip.series
-        .filter((series) => series.panel.offset === 0)
-        .flatMap((series) => series.points.map((point) => point.x)),
+    expect(powerSeriesKey('mxfp8_eight-neuroncores_2400mhz', 'allowed')).toBe(
+      'mxfp8_eight-neuroncores_2400mhz_allowed',
     );
-    expect(firstPanelEnd).toBeLessThan(168);
-
-    const core = figure(CORE);
-    expect(core.span).toBe(48);
-    expect(core.panels[1].offset).toBeCloseTo(48 * 1.07, 9);
   });
 
-  it('plots columns of the API rows, one point per drawn sample, at its time in its panel', () => {
-    for (const scope of POWER_VIEW_SCOPES)
-      for (const series of figure(scope).series) {
-        const rows = apiRows(series.key).filter(powerSampleDrawn);
+  it('plots columns of the API rows, one point per drawn sample, at its time', () => {
+    for (const drawn of FIGURES)
+      for (const series of drawn.series) {
+        const rows = apiRows(series.run.key).filter(powerSampleDrawn);
         expect(series.points).toHaveLength(rows.length);
         for (const [index, point] of series.points.entries()) {
           expect(point.row).toBe(rows[index]);
           expect(point.seriesKey).toBe(series.key);
-          expect(point.x).toBe(series.panel.offset + value(rows[index], 'time_s'));
-          expect(point.y).toBe(value(rows[index], 'utilization_ref_pct'));
-          expect(point.bandTo).toBe(value(rows[index], 'allowed_ref_pct'));
+          expect(point.x).toBe(value(rows[index], 'time_s'));
+          expect(point.y).toBe(value(rows[index], series.column));
         }
       }
   });
 
   it('stops a line at its probe and leaves out the partial first sample', () => {
-    for (const scope of POWER_VIEW_SCOPES)
-      for (const series of figure(scope).series) {
+    for (const drawn of FIGURES)
+      for (const series of drawn.series) {
         const windowTo = value(series.run.row, 'window_to_s');
-        const all = apiRows(series.key);
+        const all = apiRows(series.run.key);
         // 1 chip: 335 sweeps before the probe at 168 s. 1 NeuronCore: every sample up to 48 s
         // but the first, which is partly idle time.
         const kept = all.filter((row) =>
-          scope === CHIP
+          drawn.scope === CHIP
             ? value(row, 'time_s') < windowTo
             : value(row, 'time_s') <= windowTo && row !== all[0],
         );
@@ -150,134 +149,175 @@ describe('Trainium3 power throttling view model', () => {
         expect(series.points.some((point) => point.row.probe_active === true)).toBe(false);
         expect(series.points.some((point) => point.row.partial_interval === true)).toBe(false);
       }
-    expect(entry(CHIP_MXFP8).points).toHaveLength(335);
-    expect(entry(CHIP_MXFP8).points[0].x).toBe(0.5);
-    expect(entry(CHIP_MXFP8).points.at(-1)!.x).toBe(167.521);
-    expect(entry(CORE_MXFP8).points).toHaveLength(95);
-    expect(entry(CORE_MXFP8).points[0].x).toBe(0.886);
-    // Eight series of 335 samples for 1 chip, and of 95 for 1 NeuronCore, less one where a run
-    // is short.
-    expect(drawnSamples(CHIP)).toBe(8 * 335);
-    expect(drawnSamples(CORE)).toBe(8 * 95 - 1);
+    const chip = figure(CHIP, DEFAULT, THROUGHPUT);
+    expect(chip.span).toBe(168);
+    for (const series of chip.series) expect(series.points).toHaveLength(335);
+    // MXFP8, the third precision.
+    expect(chip.series[2].points[0].x).toBe(0.5);
+    expect(chip.series[2].points.at(-1)!.x).toBe(167.521);
+    const core = figure(CORE, DEFAULT, THROUGHPUT);
+    expect(core.span).toBe(48);
+    // One run of 1 NeuronCore is a sample short.
+    expect(core.series.map((series) => series.points.length)).toEqual([
+      95, 95, 95, 94, 95, 95, 95, 94,
+    ]);
+    expect(core.series[2].points[0].x).toBe(0.886);
   });
 
-  it('labels a run with the means of its settled samples: the overview values of the run', () => {
-    for (const scope of POWER_VIEW_SCOPES)
-      for (const series of figure(scope).series) {
-        const rows = apiRows(series.key)
+  it('keeps an achieved line at or under its allowed line once the throttle has settled', () => {
+    for (const drawn of FIGURES) {
+      const allowed = new Map(
+        drawn.series
+          .filter((series) => series.line === 'allowed')
+          .map((series) => [series.run.key, series]),
+      );
+      for (const series of drawn.series.filter((entry) => entry.line === 'achieved')) {
+        const limit = allowed.get(series.run.key)!;
+        expect(series.mean).toBeLessThan(limit.mean);
+        for (const [index, point] of series.points.entries())
+          if (point.row.in_average === true)
+            expect(point.y).toBeLessThanOrEqual(limit.points[index].y * 1.001);
+      }
+    }
+  });
+
+  it('takes a line’s mean over the settled samples: the overview values of the run', () => {
+    for (const drawn of FIGURES)
+      for (const series of drawn.series) {
+        const rows = apiRows(series.run.key)
           .filter(powerSampleDrawn)
           .filter((row) => row.in_average === true);
         expect(series.samples).toBe(value(series.run.row, 'samples'));
         expect(rows).toHaveLength(series.samples);
-        const mean = (column: string) =>
-          rows.reduce((sum, row) => sum + value(row, column), 0) / rows.length;
-        // The label quotes the run's overview row, which is the mean of what the line plots.
-        for (const column of ['utilization_ref_pct', 'allowed_ref_pct'])
-          expect(mean(column)).toBeCloseTo(value(series.run.row, column), 9);
-        // The label sits above the highest point of the band in that window.
-        expect(series.labelY).toBe(Math.max(...rows.map((row) => value(row, 'allowed_ref_pct'))));
-        expect(series.labelY).toBeGreaterThanOrEqual(value(series.run.row, 'allowed_ref_pct'));
+        expect(series.mean).toBeCloseTo(
+          rows.reduce((sum, row) => sum + value(row, series.column), 0) / rows.length,
+          9,
+        );
+        // A percentage's mean is the run's overview value of the same column.
+        if (powerMetricIsPercent(drawn.metric))
+          expect(series.mean).toBeCloseTo(value(series.run.row, series.column), 9);
       }
   });
 
   it('gives the article’s numbers for the whole chip', () => {
     // Default profile: BF16 near the peak, FP8 double-row and MXFP4 around 90%, MXFP8 at 68.6%.
-    expect(means('bf16_eight-neuroncores_2400mhz')).toMatchObject({ mfu: '97.7', allowed: '99.2' });
-    expect(means('fp8-double-row_eight-neuroncores_2400mhz')).toMatchObject({
-      mfu: '90.0',
-      allowed: '91.4',
-    });
-    expect(means('mxfp4_eight-neuroncores_2400mhz')).toMatchObject({
-      mfu: '86.1',
-      allowed: '87.5',
-    });
-    expect(means(CHIP_MXFP8)).toMatchObject({ mfu: '68.6', allowed: '73.9' });
-    // At the reference clock a run's own scale is the axis' scale.
-    expect(means(CHIP_MXFP8).ownMfu).toBe(means(CHIP_MXFP8).mfu);
-    expect(means(CHIP_MXFP8).ownAllowed).toBe(means(CHIP_MXFP8).allowed);
+    expect(chipMean(DEFAULT, UTILIZATION, 'bf16', 'achieved')).toBe('97.7');
+    expect(chipMean(DEFAULT, UTILIZATION, 'bf16', 'allowed')).toBe('99.2');
+    expect(chipMean(DEFAULT, UTILIZATION, 'fp8-double-row', 'achieved')).toBe('90.0');
+    expect(chipMean(DEFAULT, UTILIZATION, 'fp8-double-row', 'allowed')).toBe('91.4');
+    expect(chipMean(DEFAULT, UTILIZATION, 'mxfp4', 'achieved')).toBe('86.1');
+    expect(chipMean(DEFAULT, UTILIZATION, 'mxfp4', 'allowed')).toBe('87.5');
+    expect(chipMean(DEFAULT, UTILIZATION, 'mxfp8', 'achieved')).toBe('68.6');
+    expect(chipMean(DEFAULT, UTILIZATION, 'mxfp8', 'allowed')).toBe('73.9');
+    // At the reference clock the two utilizations are one number.
+    for (const precision of POWER_PRECISIONS)
+      for (const line of POWER_LINES)
+        expect(chipMean(DEFAULT, NORMALIZED, precision, line)).toBe(
+          chipMean(DEFAULT, UTILIZATION, precision, line),
+        );
 
-    // Clock-limited profile: all but MXFP8 near the 2.0 GHz rate, at about 81.5% of the peak.
-    expect(means('bf16_eight-neuroncores_2000mhz')).toEqual({
-      mfu: '81.5',
-      allowed: '82.7',
-      ownMfu: '97.7',
-      ownAllowed: '99.2',
-    });
-    expect(means('fp8-double-row_eight-neuroncores_2000mhz')).toMatchObject({
-      mfu: '81.5',
-      ownMfu: '97.8',
-      ownAllowed: '99.2',
-    });
-    expect(means('mxfp4_eight-neuroncores_2000mhz')).toMatchObject({
-      mfu: '81.4',
-      ownMfu: '97.7',
-      ownAllowed: '99.2',
-    });
+    // Clock-limited profile: all but MXFP8 near the 2.0 GHz rate, at about 81.5% of the 2.4 GHz
+    // peak.
+    expect(chipMean(LIMITED, UTILIZATION, 'bf16', 'achieved')).toBe('81.5');
+    expect(chipMean(LIMITED, UTILIZATION, 'bf16', 'allowed')).toBe('82.7');
+    expect(chipMean(LIMITED, NORMALIZED, 'bf16', 'achieved')).toBe('97.7');
+    expect(chipMean(LIMITED, NORMALIZED, 'bf16', 'allowed')).toBe('99.2');
+    expect(chipMean(LIMITED, UTILIZATION, 'fp8-double-row', 'achieved')).toBe('81.5');
+    expect(chipMean(LIMITED, NORMALIZED, 'fp8-double-row', 'achieved')).toBe('97.8');
+    expect(chipMean(LIMITED, UTILIZATION, 'mxfp4', 'achieved')).toBe('81.4');
+    expect(chipMean(LIMITED, NORMALIZED, 'mxfp4', 'achieved')).toBe('97.7');
     // MXFP8 reaches 84.5% of the 2.0 GHz rate: 70.5% of the peak, above its 68.6% at 2.4 GHz.
-    expect(means('mxfp8_eight-neuroncores_2000mhz')).toEqual({
-      mfu: '70.5',
-      allowed: '76.1',
-      ownMfu: '84.5',
-      ownAllowed: '91.3',
-    });
+    expect(chipMean(LIMITED, UTILIZATION, 'mxfp8', 'achieved')).toBe('70.5');
+    expect(chipMean(LIMITED, UTILIZATION, 'mxfp8', 'allowed')).toBe('76.1');
+    expect(chipMean(LIMITED, NORMALIZED, 'mxfp8', 'achieved')).toBe('84.5');
+    expect(chipMean(LIMITED, NORMALIZED, 'mxfp8', 'allowed')).toBe('91.3');
   });
 
-  it('keeps throughput for the tooltip: the lower clock delivers more MXFP8 on the whole chip', () => {
-    expect(meanThroughput(CHIP_MXFP8).toFixed(1)).toBe('215.9');
-    expect(meanThroughput('mxfp8_eight-neuroncores_2000mhz').toFixed(1)).toBe('221.6');
+  it('plots throughput in TFLOP/s: the lower clock delivers more MXFP8 on the whole chip', () => {
+    expect(mean(CHIP, DEFAULT, THROUGHPUT, 'mxfp8', 'achieved')).toBe('1727.2');
+    expect(mean(CHIP, DEFAULT, THROUGHPUT, 'mxfp8', 'allowed')).toBe('1860.7');
+    expect(mean(CHIP, LIMITED, THROUGHPUT, 'mxfp8', 'achieved')).toBe('1773.0');
+    expect(mean(CHIP, LIMITED, THROUGHPUT, 'mxfp8', 'allowed')).toBe('1914.4');
+    // The other three precisions lose the share of the clock they give up.
+    expect(mean(CHIP, DEFAULT, THROUGHPUT, 'bf16', 'achieved')).toBe('614.8');
+    expect(mean(CHIP, LIMITED, THROUGHPUT, 'bf16', 'achieved')).toBe('512.5');
+    // Throughput is the utilization times the peak of the run, to within the counters' rounding.
+    for (const scope of POWER_VIEW_SCOPES)
+      for (const clock of POWER_VIEW_PROFILES)
+        for (const series of figure(scope, clock, THROUGHPUT).series) {
+          if (series.line !== 'achieved') continue;
+          const expected =
+            (value(series.run.row, 'utilization_pct') / 100) * value(series.run.row, 'peak_tflops');
+          expect(Math.abs(series.mean / expected - 1)).toBeLessThan(0.002);
+        }
   });
 
   it('shows that 1 NeuronCore alone is not throttled', () => {
-    for (const series of figure(CORE).series)
-      expect(value(series.run.row, 'allowed_pct').toFixed(1)).toBe('99.2');
-    expect(means(CORE_MXFP8)).toMatchObject({ mfu: '94.4', allowed: '99.2' });
+    for (const clock of POWER_VIEW_PROFILES)
+      for (const precision of POWER_PRECISIONS)
+        expect(mean(CORE, clock, NORMALIZED, precision, 'allowed')).toBe('99.2');
+    expect(mean(CORE, DEFAULT, UTILIZATION, 'mxfp8', 'achieved')).toBe('94.4');
+    expect(mean(CORE, DEFAULT, THROUGHPUT, 'mxfp8', 'achieved')).toBe('297.1');
+    expect(mean(CORE, DEFAULT, THROUGHPUT, 'mxfp8', 'allowed')).toBe('312.1');
   });
 
-  it('starts the y axis under the lowest settled utilization and ends it above 100%', () => {
-    // As the published figure: 55 for the whole chip, with ticks every 10 from 60 to 100.
-    expect(figure(CHIP).yDomain).toEqual([55, 104]);
-    // 1 NeuronCore: four labels stack above one allowed rate, so the axis leaves more room.
-    expect(figure(CORE).yDomain).toEqual([65, 108]);
-    expect(powerYTicks(figure(CHIP))).toEqual([60, 70, 80, 90, 100]);
-    for (const scope of POWER_VIEW_SCOPES) {
-      const drawn = figure(scope);
+  it('keeps one y axis under both profiles, so switching the profile does not move it', () => {
+    for (const scope of POWER_VIEW_SCOPES)
+      for (const metric of POWER_METRICS)
+        expect(figure(scope, DEFAULT, metric).yDomain).toEqual(
+          figure(scope, LIMITED, metric).yDomain,
+        );
+    // A percentage axis starts under the lowest settled utilization of either profile and ends
+    // a little above 100%.
+    expect(figure(CHIP, DEFAULT, UTILIZATION).yDomain).toEqual([55, 102]);
+    expect(figure(CHIP, DEFAULT, NORMALIZED).yDomain).toEqual([55, 102]);
+    expect(figure(CORE, DEFAULT, UTILIZATION).yDomain).toEqual([65, 102]);
+    expect(figure(CORE, DEFAULT, NORMALIZED).yDomain).toEqual([85, 102]);
+    // A throughput axis starts at zero and ends above the highest allowed rate.
+    expect(figure(CHIP, DEFAULT, THROUGHPUT).yDomain[0]).toBe(0);
+    expect(figure(CHIP, DEFAULT, THROUGHPUT).yDomain[1]).toBeCloseTo(2578.94, 2);
+    expect(figure(CORE, DEFAULT, THROUGHPUT).yDomain[1]).toBeCloseTo(327.71, 2);
+    for (const drawn of FIGURES) {
       const settled = drawn.series.flatMap((series) =>
         series.points.filter((point) => value(point.row, 'time_s') >= POWER_LEVEL_SETTLED_FROM_S),
       );
-      const lowest = Math.min(...settled.map((point) => point.y));
-      expect(drawn.yDomain[0]).toBeLessThanOrEqual(lowest - 5);
-      expect(drawn.yDomain[0]).toBeGreaterThan(lowest - 15);
-      // Every band and every label is inside the axis.
-      for (const point of settled) expect(point.bandTo).toBeLessThan(drawn.yDomain[1]);
-      for (const series of drawn.series) expect(series.labelY).toBeLessThan(drawn.yDomain[1]);
-      expect(powerYTicks(drawn).at(-1)).toBe(100);
-      expect(powerYTicks(drawn)[0]).toBeGreaterThanOrEqual(drawn.yDomain[0]);
+      // Every settled sample of every line is inside the axis.
+      for (const point of settled) {
+        expect(point.y).toBeGreaterThan(drawn.yDomain[0]);
+        expect(point.y).toBeLessThan(drawn.yDomain[1]);
+      }
     }
   });
 
-  it('ticks each panel from the start of its runs, and labels a tick with its own time', () => {
-    const chip = figure(CHIP);
-    const ticks = powerXTicks(chip, 20);
-    expect(ticks).toHaveLength(18);
-    expect(ticks.slice(0, 9)).toEqual([0, 20, 40, 60, 80, 100, 120, 140, 160]);
-    expect(ticks.map((tick) => Math.round(powerPanelTime(chip, tick) * 1e9) / 1e9)).toEqual([
-      0, 20, 40, 60, 80, 100, 120, 140, 160, 0, 20, 40, 60, 80, 100, 120, 140, 160,
-    ]);
-    // A sample of the second panel reads its own seconds.
-    const second = chip.series.find((series) => series.panel.offset > 0)!;
-    const point = second.points[10];
-    expect(powerPanelTime(chip, point.x)).toBeCloseTo(value(point.row, 'time_s'), 9);
+  it('ticks a percentage axis every 10%, or every 5% where it is short', () => {
+    expect(powerYTicks(figure(CHIP, DEFAULT, UTILIZATION))).toEqual([60, 70, 80, 90, 100]);
+    expect(powerYTicks(figure(CORE, LIMITED, UTILIZATION))).toEqual([70, 80, 90, 100]);
+    expect(powerYTicks(figure(CORE, DEFAULT, NORMALIZED))).toEqual([85, 90, 95, 100]);
+    // A throughput axis leaves its ticks to the chart.
+    expect(powerYTicks(figure(CHIP, DEFAULT, THROUGHPUT))).toBeUndefined();
+  });
 
-    const core = figure(CORE);
-    expect(powerXTicks(core, 10).map((tick) => Math.round(powerPanelTime(core, tick)))).toEqual([
-      0, 10, 20, 30, 40, 0, 10, 20, 30, 40,
-    ]);
+  it('starts the x axis just before the runs start and ticks it from zero', () => {
+    const chip = figure(CHIP, DEFAULT, THROUGHPUT);
+    expect(chip.xDomain[0]).toBeLessThan(0);
+    expect(chip.xDomain[1]).toBeGreaterThan(168);
+    expect(chip.xDomain[1] - 168).toBeCloseTo(-chip.xDomain[0], 9);
+    expect(powerXTicks(chip, 20)).toEqual([0, 20, 40, 60, 80, 100, 120, 140, 160]);
+    expect(powerXTicks(figure(CORE, LIMITED, NORMALIZED), 10)).toEqual([0, 10, 20, 30, 40]);
+    for (const drawn of FIGURES)
+      for (const series of drawn.series) {
+        const xs = series.points.map((point) => point.x);
+        expect(Math.min(...xs)).toBeGreaterThan(0);
+        expect(Math.max(...xs)).toBeLessThanOrEqual(drawn.span);
+      }
   });
 
   it('exports every sample of the sixteen runs, whatever is on the graph', () => {
     const table = powerCsvTable(timeline);
     expect(table.headers.slice(0, 5)).toEqual(['series', 'precision', 'scope', 'clock', 'time_s']);
     for (const column of [
+      'tflops',
+      'allowed_tflops',
       'utilization_ref_pct',
       'allowed_ref_pct',
       'utilization_pct',

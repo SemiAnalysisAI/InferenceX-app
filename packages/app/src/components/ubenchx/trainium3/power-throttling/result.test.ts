@@ -420,6 +420,7 @@ describe('Trainium3 power throttling timelines', () => {
       { key: 'utilization_ref_pct', unit: '%', derived: true },
       { key: 'allowed_ref_pct', unit: '%', derived: true },
       { key: 'tflops', unit: 'TFLOP/s', derived: true },
+      { key: 'allowed_tflops', unit: 'TFLOP/s', derived: true },
       { key: 'tflops_per_neuroncore', unit: 'TFLOP/s', derived: true },
     ]);
     const lengths = Object.fromEntries(
@@ -486,6 +487,10 @@ describe('Trainium3 power throttling timelines', () => {
         const share = value(entry.row, 'te_clock_ghz') / 2.4;
         expect(value(row, 'utilization_ref_pct')).toBe(value(row, 'utilization_pct') * share);
         expect(value(row, 'allowed_ref_pct')).toBe(value(row, 'allowed_pct') * share);
+        // The allowed throughput is the allowed share of the run's Tensor Engine peak.
+        expect(value(row, 'allowed_tflops')).toBe(
+          (value(row, 'allowed_pct') / 100) * value(entry.row, 'peak_tflops'),
+        );
       }
     expect(samples('mxfp8_eight-neuroncores_2400mhz')[40]).toMatchObject({
       time_s: 20.503,
@@ -509,6 +514,9 @@ describe('Trainium3 power throttling timelines', () => {
     expect(value(row, 'utilization_pct')).toBeCloseTo(67.2324, 9);
     expect(value(row, 'tflops')).toBeCloseTo(1691.945, 9);
     expect(value(row, 'tflops_per_neuroncore')).toBeCloseTo(1691.945 / 8, 9);
+    // 184.5 of 255 of the chip's 2,516.6 TFLOP/s peak.
+    expect(value(row, 'allowed_tflops')).toBeCloseTo((184.5 / 255) * 2516.5824, 9);
+    expect(value(row, 'allowed_tflops')).toBeGreaterThan(value(row, 'tflops'));
   });
 
   it('flags the partial first sample, the settling level and the probe', () => {

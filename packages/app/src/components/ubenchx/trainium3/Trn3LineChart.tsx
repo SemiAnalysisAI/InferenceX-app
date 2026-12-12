@@ -14,12 +14,9 @@ import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { isDarkTheme } from '@/lib/themes/themes';
-import { cn } from '@/lib/shared/utils';
-import { useResponsiveChartDimensions } from '@/hooks/useResponsiveChartDimensions';
 
 import type { Trainium3Row } from './dataset';
 import { coincidentTrainium3Points, insideTrainium3Plot } from './coincident';
-import { stackTrainium3Labels } from './end-labels';
 import { trainium3LegendName } from './legend-name';
 import { trainium3LogAxis } from './log-axis';
 import type { Trainium3Theme } from './palette';
@@ -30,26 +27,7 @@ export interface Trn3Point {
   seriesKey: string;
   /** A measurement that carries a caveat; drawn with a ring and explained in its tooltip. */
   flagged?: boolean;
-  /** The upper edge of the series' band at this point: the band is filled from `y` up to it. */
-  bandTo?: number;
   row: Trainium3Row;
-}
-
-/** A direct label at the right end of a series: its text, then a short line in its colour. */
-export interface Trn3EndLabel {
-  /** The y value the label sits above. */
-  y: number;
-  text: string;
-  /** Drawn in place of `text` where `text` is wider than the series' panel. */
-  short?: string;
-}
-
-/** A titled stretch of the x axis, for a chart that draws several conditions side by side. */
-export interface Trn3Panel {
-  key: string;
-  title: string;
-  from: number;
-  to: number;
 }
 
 export interface Trn3Series {
@@ -72,12 +50,6 @@ export interface Trn3Series {
    * dash pattern; every point still answers to the pointer and has its tooltip.
    */
   marker?: 'open' | 'none';
-  /**
-   * Series with the same group are one legend entry, that of the first of them, and are shown
-   * and hidden together: one quantity drawn in each panel of the chart.
-   */
-  group?: string;
-  endLabel?: Trn3EndLabel;
   points: readonly Trn3Point[];
 }
 
@@ -149,12 +121,6 @@ const MARKER_RADIUS = 4;
 const OPEN_MARKER_RADIUS = 6;
 /** The unpainted hover target of a point whose series draws no marker. */
 const UNMARKED_HIT_RADIUS = 4;
-/** A direct label: the gap above its series, one line of labels, and its line in the series colour. */
-const END_LABEL_GAP = 4;
-const END_LABEL_LINE = 13;
-const END_LABEL_SWATCH = 14;
-/** The name a series has in the legend and in the set of hidden entries. */
-const legendName = (entry: Trn3Series) => entry.group ?? entry.key;
 const PLOT_MARGIN = { top: 24, right: 20, bottom: 62, left: 78 };
 /**
  * How close, in pixels, another series' point must be to count as under the hovered one: within
@@ -176,9 +142,6 @@ export function Trn3LineChart({
   instructions,
   height = 440,
   curve = 'monotone',
-  panels,
-  legendKey,
-  scrollable,
 }: {
   chartId: string;
   /** The Trainium3 test slug, for analytics. */
@@ -215,30 +178,16 @@ export function Trn3LineChart({
   height?: number;
   /** How a line joins its points: a smooth monotone curve, straight segments, or steps. */
   curve?: keyof typeof CURVES;
-  /** Titled stretches of the x axis. Two or more are named inside the plot and set apart. */
-  panels?: readonly Trn3Panel[];
-  /** What the marks mean, under the legend's entries. */
-  legendKey?: ReactNode;
-  /**
-   * The least width the plot is drawn at, and the hint shown when it scrolls. The plot scrolls
-   * sideways wherever the chart has less room than that, at any screen size.
-   */
-  scrollable?: { minWidth: number; label: string };
 }) {
   const locale = useLocale();
   const theme = useTrainium3Theme();
-  // The room the chart has, measured outside the plot so that a plot held at its least width does
-  // not count as room.
-  const { dimensions: chartRoom, setContainerRef: setRoomRef } = useResponsiveChartDimensions();
-  const scrolls =
-    scrollable !== undefined && chartRoom.width > 0 && scrollable.minWidth > chartRoom.width;
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
 
   const seriesByKey = useMemo(() => new Map(series.map((entry) => [entry.key, entry])), [series]);
   const allPoints = useMemo(() => series.flatMap((entry) => entry.points), [series]);
   const visibleSeries = useMemo(
-    () => series.filter((entry) => !hidden.has(legendName(entry))),
+    () => series.filter((entry) => !hidden.has(entry.key)),
     [series, hidden],
   );
   const visiblePoints = useMemo(
@@ -287,9 +236,7 @@ export function Trn3LineChart({
     const ticks = y.tickValues ? [...y.tickValues] : undefined;
     if (y.domain && y.scale === 'linear') return { domain: [y.domain[0], y.domain[1]], ticks };
     const values = [
-      ...visiblePoints.flatMap((point) =>
-        point.bandTo === undefined ? [point.y] : [point.y, point.bandTo],
-      ),
+      ...visiblePoints.map((point) => point.y),
       ...shownReferences.filter((r) => r.axis !== 'x').map((r) => r.value),
     ];
     const [min, max] = d3.extent(values);
@@ -439,240 +386,9 @@ export function Trn3LineChart({
     [series],
   );
 
-  // The bands: filled from a series' line up to its `bandTo` values, with a thin upper edge.
-  // They are kept as the first children of the plot, so they lie under every line and marker.
-  const bandLayer = useMemo<CustomLayerConfig>(() => {
-    const banded = visibleSeries
-      .map((entry) => ({
-        entry,
-        points: entry.points
-          .filter((point) => point.bandTo !== undefined)
-          .toSorted((a, b) => a.x - b.x),
-      }))
-      .filter((band) => band.points.length > 1);
-    type Band = (typeof banded)[number];
-    const draw = (
-      group: d3.Selection<SVGGElement, unknown, null, undefined>,
-      xScale: Scale,
-      yScale: Scale,
-    ) => {
-      const area = d3
-        .area<Trn3Point>()
-        .x((point) => xScale(point.x))
-        .y0((point) => yScale(point.y))
-        .y1((point) => yScale(point.bandTo!))
-        .curve(CURVES[curve]);
-      const edge = d3
-        .line<Trn3Point>()
-        .x((point) => xScale(point.x))
-        .y((point) => yScale(point.bandTo!))
-        .curve(CURVES[curve]);
-      const container = group
-        .selectAll<SVGGElement, null>('g.trn3-bands')
-        .data([null])
-        .join((enter) =>
-          enter
-            .insert('g', ':first-child')
-            .attr('class', 'trn3-bands')
-            .attr('pointer-events', 'none'),
-        );
-      const rows = container
-        .selectAll<SVGGElement, Band>('g.trn3-band')
-        .data(banded, (band) => band.entry.key)
-        .join((enter) => {
-          const row = enter.append('g').attr('class', 'trn3-band');
-          row.append('path').attr('class', 'trn3-band-fill').attr('stroke', 'none');
-          row.append('path').attr('class', 'trn3-band-edge').attr('fill', 'none');
-          return row;
-        })
-        .attr('data-band', (band) => band.entry.key);
-      rows
-        .select<SVGPathElement>('path.trn3-band-fill')
-        .attr('fill', (band) => band.entry.color)
-        .attr('fill-opacity', 0.26)
-        .attr('d', (band) => area(band.points));
-      rows
-        .select<SVGPathElement>('path.trn3-band-edge')
-        .attr('stroke', (band) => band.entry.color)
-        .attr('stroke-width', 1)
-        .attr('stroke-opacity', 0.8)
-        .attr('d', (band) => edge(band.points));
-    };
-    return {
-      type: 'custom',
-      key: `trn3-bands-${chartId}`,
-      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
-      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
-    };
-  }, [visibleSeries, curve, chartId]);
+  // When a dash pattern carries meaning, every legend swatch is a line sample, not a dot.
+  const lineSwatches = series.some((entry) => entry.dash !== undefined);
 
-  // Two or more panels: a title at the top left of each, and a rule between neighbours.
-  const panelLayer = useMemo<CustomLayerConfig>(() => {
-    const titled = panels && panels.length > 1 ? panels : [];
-    const draw = (
-      group: d3.Selection<SVGGElement, unknown, null, undefined>,
-      xScale: Scale,
-      yScale: Scale,
-    ) => {
-      const [top, bottom] = [...yScale.range()].toSorted((a, b) => a - b);
-      const container = group
-        .selectAll<SVGGElement, null>('g.trn3-panels')
-        .data([null])
-        .join('g')
-        .attr('class', 'trn3-panels')
-        .attr('pointer-events', 'none');
-      const rows = container
-        .selectAll<SVGGElement, Trn3Panel>('g.trn3-panel')
-        .data(titled, (panel) => panel.key)
-        .join((enter) => {
-          const row = enter.append('g').attr('class', 'trn3-panel');
-          row.append('line').attr('stroke', 'var(--border)').attr('stroke-width', 1);
-          row
-            .append('text')
-            .attr('fill', 'var(--foreground)')
-            .attr('font-size', px(CHART_TYPE.annotation))
-            .attr('font-weight', 600)
-            .attr('paint-order', 'stroke')
-            .attr('stroke', 'var(--card)')
-            .attr('stroke-width', 3)
-            .attr('stroke-linejoin', 'round');
-          return row;
-        })
-        .attr('data-panel', (panel) => panel.key);
-      // The rule stands in the middle of the gap to the panel before; the first panel has none.
-      const ruleX = (panel: Trn3Panel) => {
-        const index = titled.indexOf(panel);
-        return index > 0 ? xScale((titled[index - 1].to + panel.from) / 2) : null;
-      };
-      rows
-        .select('line')
-        .attr('visibility', (panel) => (ruleX(panel) === null ? 'hidden' : 'visible'))
-        .attr('x1', (panel) => ruleX(panel) ?? 0)
-        .attr('x2', (panel) => ruleX(panel) ?? 0)
-        .attr('y1', top)
-        .attr('y2', bottom);
-      rows
-        .select('text')
-        .attr('x', (panel) => xScale(panel.from) + 6)
-        .attr('y', top + 12)
-        .text((panel) => panel.title);
-    };
-    return {
-      type: 'custom',
-      key: `trn3-panels-${chartId}`,
-      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
-      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
-    };
-  }, [panels, chartId]);
-
-  // The direct labels: right-aligned at the end of their series, above the place the series
-  // names, and moved apart where two of one panel would overlap.
-  const endLabelLayer = useMemo<CustomLayerConfig>(() => {
-    const labelled = visibleSeries.filter(
-      (entry) => entry.endLabel !== undefined && entry.points.length > 0,
-    );
-    const draw = (
-      group: d3.Selection<SVGGElement, unknown, null, undefined>,
-      xScale: Scale,
-      yScale: Scale,
-    ) => {
-      const container = group
-        .selectAll<SVGGElement, null>('g.trn3-end-labels')
-        .data([null])
-        .join('g')
-        .attr('class', 'trn3-end-labels')
-        .attr('pointer-events', 'none');
-      const rows = container
-        .selectAll<SVGGElement, Trn3Series>('g.trn3-end-label')
-        .data(labelled, (entry) => entry.key)
-        .join((enter) => {
-          const row = enter.append('g').attr('class', 'trn3-end-label');
-          row
-            .append('text')
-            .attr('text-anchor', 'end')
-            .attr('x', -(END_LABEL_SWATCH + 4))
-            .attr('fill', 'var(--foreground)')
-            .attr('font-size', px(CHART_TYPE.annotationSub))
-            .attr('font-weight', 600)
-            .attr('paint-order', 'stroke')
-            .attr('stroke', 'var(--card)')
-            .attr('stroke-width', 3)
-            .attr('stroke-linejoin', 'round');
-          row
-            .append('line')
-            .attr('x1', -END_LABEL_SWATCH)
-            .attr('x2', 0)
-            .attr('y1', -3.5)
-            .attr('y2', -3.5)
-            .attr('stroke-width', 3)
-            .attr('stroke-linecap', 'round');
-          return row;
-        })
-        .attr('data-end-label', (entry) => entry.key);
-      rows.select('line').attr('stroke', (entry) => entry.color);
-      const [plotLeft] = [...xScale.range()].toSorted((a, b) => a - b);
-      // The labels of a panel end at one place, the end of its longest line, so they stack as one
-      // column even when a run is a sample shorter than the others.
-      const spans = new Map(
-        labelled.map((entry) => {
-          const [first, last] = d3.extent(entry.points, (point) => point.x) as [number, number];
-          const panel = panels?.find(
-            (candidate) => first >= candidate.from && last <= candidate.to,
-          );
-          return [entry.key, { last, panel }] as const;
-        }),
-      );
-      const panelEnd = new Map<string, number>();
-      for (const { last, panel } of spans.values())
-        if (panel) panelEnd.set(panel.key, Math.max(panelEnd.get(panel.key) ?? last, last));
-      const anchors: { key: string; right: number; y: number }[] = [];
-      rows.each(function place(entry) {
-        const label = entry.endLabel!;
-        const { last, panel } = spans.get(entry.key)!;
-        const right = xScale(panel ? panelEnd.get(panel.key)! : last) - 4;
-        const room = right - (panel ? xScale(panel.from) : plotLeft) - END_LABEL_SWATCH - 12;
-        const text = d3.select(this).select<SVGTextElement>('text').text(label.text);
-        const node = text.node();
-        // Where the browser measures text, a label wider than its panel gives way to its short form.
-        const width =
-          node && typeof node.getComputedTextLength === 'function'
-            ? node.getComputedTextLength()
-            : 0;
-        if (label.short !== undefined && width > room) text.text(label.short);
-        anchors.push({ key: entry.key, right, y: yScale(label.y) - END_LABEL_GAP });
-      });
-      const baselines = stackTrainium3Labels(anchors, END_LABEL_LINE, Math.min(...yScale.range()));
-      const rightOf = new Map(anchors.map((anchor) => [anchor.key, anchor.right]));
-      rows.attr(
-        'transform',
-        (entry) => `translate(${rightOf.get(entry.key)},${baselines.get(entry.key)})`,
-      );
-    };
-    return {
-      type: 'custom',
-      key: `trn3-end-labels-${chartId}`,
-      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
-      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
-    };
-  }, [visibleSeries, panels, chartId]);
-
-  // When a dash pattern carries meaning, or a series is a line with a band, every legend swatch
-  // is a line sample, not a dot.
-  const lineSwatches = series.some(
-    (entry) => entry.dash !== undefined || entry.points.some((point) => point.bandTo !== undefined),
-  );
-  // One legend entry per series, or per group of series: the first of a group stands for it.
-  const legendSeries = useMemo(() => {
-    const seen = new Set<string>();
-    return series.filter((entry) => {
-      const name = legendName(entry);
-      if (seen.has(name)) return false;
-      seen.add(name);
-      return true;
-    });
-  }, [series]);
-
-  /** Shows or hides a legend entry: a series, or every series of a group. */
   const toggleSeries = (name: string) => {
     const next = new Set(hidden);
     if (!next.delete(name)) next.add(name);
@@ -713,7 +429,6 @@ export function Trn3LineChart({
   };
   const layers: LayerConfig<Trn3Point>[] = [
     referenceLayer,
-    bandLayer,
     {
       type: 'line',
       key: `trn3-line-${chartId}`,
@@ -728,8 +443,6 @@ export function Trn3LineChart({
     openMarkerLayer,
     pointLayer,
     flagLayer,
-    panelLayer,
-    endLabelLayer,
   ];
 
   const chart = (
@@ -744,7 +457,6 @@ export function Trn3LineChart({
       watermark="logo"
       grabCursor
       instructions={instructions}
-      scrollablePlot={scrollable && { ...scrollable, enabled: scrolls }}
       xScale={{ type: x.scale, domain: xDomain, nice: false }}
       yScale={{
         type: y.scale,
@@ -818,8 +530,8 @@ export function Trn3LineChart({
           disableActiveSort
           isLegendExpanded={legendExpanded}
           onExpandedChange={setLegendExpanded}
-          legendItems={legendSeries.map((entry) => ({
-            name: legendName(entry),
+          legendItems={series.map((entry) => ({
+            name: entry.key,
             label: entry.label,
             // The same label can stand under two headings; the heading tells them apart.
             accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
@@ -827,11 +539,10 @@ export function Trn3LineChart({
             color: entry.color,
             lineDasharray: entry.dash ?? 'none',
             forceLineSwatch: lineSwatches,
-            isActive: !hidden.has(legendName(entry)),
+            isActive: !hidden.has(entry.key),
             onClick: toggleSeries,
           }))}
           onItemRemove={toggleSeries}
-          keyIndicators={legendKey}
           reset={{
             id: `${chartId}-reset-filter`,
             disabled: hidden.size === 0,
@@ -862,24 +573,7 @@ export function Trn3LineChart({
           : undefined
       }
     >
-      {scrollable ? (
-        // `contain` keeps the plot's least width from widening the chart's own box, so the room
-        // measured here is the card's. While the plot scrolls, a sideways swipe on the drawing pans
-        // the scroller: the drawing itself only asks the browser for vertical panning.
-        <div
-          ref={setRoomRef}
-          data-testid={`${chartId}-room`}
-          data-scrolls={scrolls}
-          className={cn(
-            '[contain:inline-size]',
-            scrolls && '[&_[data-testid=d3-chart-svg]]:[touch-action:pan-x_pan-y]!',
-          )}
-        >
-          {chart}
-        </div>
-      ) : (
-        chart
-      )}
+      {chart}
     </ChartSection>
   );
 }

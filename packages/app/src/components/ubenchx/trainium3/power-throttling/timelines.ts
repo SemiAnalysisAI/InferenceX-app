@@ -31,14 +31,21 @@ const timelineRow: Trainium3Derivation['row'] = (row, series) => {
   const time = number('time_s');
   const windowTo = summary('window_to_s');
   const eight = run.scope === 'eight-neuroncores';
+  const percentages = powerPercentages(
+    number('duty'),
+    number('level_255'),
+    summary('te_clock_ghz'),
+  );
   return {
-    ...powerPercentages(number('duty'), number('level_255'), summary('te_clock_ghz')),
+    ...percentages,
     // The spread over the running NeuronCores of the same sweep.
     utilization_min_pct: powerPercentages(Math.min(...duties), 0, 0).utilization_pct,
     utilization_max_pct: powerPercentages(Math.max(...duties), 0, 0).utilization_pct,
     level_min_255: Math.min(...levels),
     level_max_255: Math.max(...levels),
     tflops,
+    // The throughput the throttle level allows: its share of the run's Tensor Engine peak.
+    allowed_tflops: (percentages.allowed_pct / 100) * summary('peak_tflops'),
     // The same throughput per running NeuronCore, so one NeuronCore and the chip share an axis.
     tflops_per_neuroncore: tflops / running.length,
     // The samples the overview bar averages: 90 s to the probe for eight NeuronCores
@@ -60,6 +67,7 @@ const DERIVATIONS: Record<string, Trainium3Derivation> = {
       { key: 'utilization_ref_pct', unit: '%' },
       { key: 'allowed_ref_pct', unit: '%' },
       { key: 'tflops', unit: 'TFLOP/s' },
+      { key: 'allowed_tflops', unit: 'TFLOP/s' },
       { key: 'tflops_per_neuroncore', unit: 'TFLOP/s' },
     ],
     row: timelineRow,
