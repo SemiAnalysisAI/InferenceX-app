@@ -7,6 +7,13 @@ import { linkPolyline3D, pairChord3D, type Box3, type Layout3D, type Vec3 } from
 import { firstCoreOfChip } from './structure';
 import { linkOf, type Selection } from './view-model';
 
+/**
+ * From the middle of the UltraServer to the camera of the home view: from the front, a little to
+ * the side and well above, so the boards show their tops and the upper node does not cover the
+ * lower one.
+ */
+export const HOME_DIRECTION: Vec3 = [0.36, 0.74, 1];
+
 /** A camera position and the point it looks at and turns around. */
 export interface View {
   position: Vec3;

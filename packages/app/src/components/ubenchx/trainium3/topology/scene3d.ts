@@ -9,6 +9,7 @@ import {
   boundingSphere,
   easeInOut,
   focusView,
+  HOME_DIRECTION,
   refitDirection,
   rememberView,
   sameView,
@@ -31,6 +32,9 @@ import {
   pairChord3D,
   pickSegment,
   SCENE,
+  seeThrough,
+  type Box3,
+  type SeeThrough,
   type Vec3,
 } from './layout';
 import { TOPOLOGY_STRUCTURE, topologyLinks } from './measure';
@@ -41,8 +45,6 @@ import { linkColor, type ColorMode, type Highlight } from './view-model';
 /** How close, in screen pixels, the pointer must come to a thin line to pick it. */
 const PICK_PIXELS = 7;
 const FOV = 32;
-/** From the middle of the UltraServer to the camera of the home view: a little above and to the side. */
-const HOME_DIRECTION: Vec3 = [0.34, 0.26, 1];
 /** The camera sways this far to each side of where the reader left it, in radians. */
 const SWAY = 0.36;
 const SWAY_SPEED = 0.55;
@@ -59,7 +61,11 @@ const SETTLE_FRAMES = 24;
 /** How long the camera takes to reach a selection or to return to a view, in milliseconds. */
 const TRAVEL_MS = 520;
 /** A selection is framed as if it were at least this large, in world units: about one chip. */
-const FOCUS_MIN_RADIUS = 2.6;
+const FOCUS_MIN_RADIUS = 3.2;
+/** How much of what stands over the selection is left: it is drawn see-through. */
+const FADED_OPACITY = 0.1;
+/** How much of a link that ends on a see-through chip is left. */
+const FADED_LINK = 0.12;
 const FOCUS_MARGIN = 1.3;
 
 const OPACITY: Record<LinkClass, number> = {
@@ -159,33 +165,88 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   // aiming a little below the middle keeps both inside the canvas.
   const center = new THREE.Vector3(layout.center[0], layout.center[1] - 0.3, layout.center[2]);
 
-  // ---- NeuronCores, chips and trays as instanced boxes -----------------------------------------
+  // ---- NeuronCores, SEngines, chips and boards as instanced boxes ------------------------------
+  // Every box is in two meshes, a solid one and a see-through one: it is drawn in one of them and
+  // has no size in the other. What stands over the selection can so go see-through box by box,
+  // while a selected component of the same node stays solid.
   const unitBox = keep(new THREE.BoxGeometry(1, 1, 1));
-  const solid = keep(new THREE.MeshLambertMaterial());
-  const cores = new THREE.InstancedMesh(unitBox, solid, layout.cores.length);
-  const placeCore = (id: number, scale: number) => {
-    const [x, y, z] = layout.cores[id];
-    matrix.makeScale(SCENE.core * scale, SCENE.coreHeight * scale, SCENE.core * scale);
-    matrix.setPosition(x, y, z);
-    cores.setMatrixAt(id, matrix);
+  const sengineColor = new THREE.Color(SCENE_COLORS.sengine);
+  const meshes = (material: THREE.Material) => {
+    const mesh = (count: number) => {
+      const item = new THREE.InstancedMesh(unitBox, material, count);
+      scene.add(item);
+      return item;
+    };
+    return {
+      boards: mesh(layout.boards.length),
+      chips: mesh(layout.chips.length),
+      sengines: mesh(layout.sengines.length),
+      cores: mesh(layout.cores.length),
+    };
   };
-  for (let id = 0; id < layout.cores.length; id++) {
-    placeCore(id, 1);
-    cores.setColorAt(id, color.set(SCENE_COLORS.core));
-  }
-  const boxes = (items: typeof layout.chips, fill: string) => {
-    const mesh = new THREE.InstancedMesh(unitBox, solid, items.length);
-    for (const [index, box] of items.entries()) {
-      matrix.makeScale(...box.size);
-      matrix.setPosition(...box.center);
-      mesh.setMatrixAt(index, matrix);
-      mesh.setColorAt(index, color.set(fill));
+  const solid = meshes(keep(new THREE.MeshLambertMaterial()));
+  const ghost = meshes(
+    keep(
+      new THREE.MeshLambertMaterial({
+        transparent: true,
+        opacity: FADED_OPACITY,
+        depthWrite: false,
+      }),
+    ),
+  );
+  type Kind = keyof typeof solid;
+  const boxMeshes = [...Object.values(solid), ...Object.values(ghost)];
+  /** What stands over the selection and is drawn see-through. */
+  let veil: SeeThrough = seeThrough(TOPOLOGY_STRUCTURE, { cores: [], chips: [] });
+  const veiled = (kind: Kind, id: number) => {
+    if (kind === 'cores') return veil.core(id);
+    if (kind === 'chips') return veil.chip(id);
+    // An SEngine plate goes with its chip, a board with its node.
+    return kind === 'sengines' ? veil.chip(id >> 2) : veil.nodes.includes(id);
+  };
+  /** Draws a box in the solid mesh or in the see-through one, and takes it out of the other. */
+  const put = (kind: Kind, id: number, at: Vec3, boxSize: Vec3, fill: THREE.Color | string) => {
+    const [shown, other] = veiled(kind, id)
+      ? [ghost[kind], solid[kind]]
+      : [solid[kind], ghost[kind]];
+    matrix.makeScale(...boxSize).setPosition(...at);
+    shown.setMatrixAt(id, matrix);
+    shown.setColorAt(id, color.set(fill));
+    matrix.makeScale(0, 0, 0).setPosition(...at);
+    other.setMatrixAt(id, matrix);
+  };
+  const placeCore = (id: number, scale: number, fill: string) =>
+    put(
+      'cores',
+      id,
+      layout.cores[id],
+      [SCENE.core * scale, SCENE.coreHeight * scale, SCENE.core * scale],
+      fill,
+    );
+  const paintChip = (id: number, fill: string) => {
+    put('chips', id, layout.chips[id].center, layout.chips[id].size, fill);
+    // The four SEngine plates of a marked chip are lit with it.
+    for (let plate = 4 * id; plate < 4 * id + 4; plate++) {
+      const box: Box3 = layout.sengines[plate];
+      put(
+        'sengines',
+        plate,
+        box.center,
+        box.size,
+        fill === SCENE_COLORS.chip ? sengineColor : color.set(fill).lerp(sengineColor, 0.35),
+      );
     }
-    return mesh;
   };
-  const chips = boxes(layout.chips, SCENE_COLORS.chip);
-  const trays = boxes(layout.trays, SCENE_COLORS.tray);
-  scene.add(trays, chips, cores);
+  /** Draws every box unmarked, each in the mesh the selection puts it in. */
+  const paintBoxes = () => {
+    for (const [id, box] of layout.boards.entries())
+      put('boards', id, box.center, box.size, SCENE_COLORS.tray);
+    for (let id = 0; id < layout.chips.length; id++) paintChip(id, SCENE_COLORS.chip);
+    for (let id = 0; id < layout.cores.length; id++) placeCore(id, 1, SCENE_COLORS.core);
+    // The meshes cache the sphere around their boxes, for culling and for picking.
+    for (const mesh of boxMeshes) mesh.boundingSphere = null;
+  };
+  paintBoxes();
 
   // ---- links as line segments, one object per class --------------------------------------------
   const segmentCount = polylines.reduce((sum, points) => sum + points.length - 1, 0);
@@ -214,7 +275,11 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
     }
     const geometry = keep(new THREE.BufferGeometry());
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    const colors = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
+    // Red, green, blue and how much of the link is left: a link over the selection is see-through.
+    const colors = new THREE.Float32BufferAttribute(
+      new Float32Array((positions.length / 3) * 4),
+      4,
+    );
     geometry.setAttribute('color', colors);
     const material = keep(
       new THREE.LineBasicMaterial({
@@ -280,21 +345,47 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   let mode: ColorMode = 'class';
   let hidden: ReadonlySet<LinkClass> = new Set();
   let marked: { cores: number[]; chips: number[] } = { cores: [], chips: [] };
+  /** The selection the see-through boxes and links were last worked out for. */
+  let veiledFor: Highlight | null = null;
+  /** The selected links: they keep their colour also where they end on a see-through chip. */
+  let raised: ReadonlySet<string> = new Set();
   let dirty = true;
 
-  const setLinks: Scene3D['setLinks'] = (nextMode, nextHidden) => {
-    mode = nextMode;
-    hidden = nextHidden;
+  container.dataset.faded = '';
+  /** Whether a link goes see-through with what stands over the selection: an end is on it. */
+  const linkFaded = (index: number) => {
+    const entry = links[index];
+    return (
+      veil.nodes.length > 0 &&
+      !raised.has(entry.id) &&
+      (veil.chip(entry.chips[0]) || veil.chip(entry.chips[1]))
+    );
+  };
+  const paintLinks = () => {
     for (const [name, { object, colors, spans }] of lines) {
       object.visible = !hidden.has(name);
+      // A class that is drawn solid needs blending while some of its links are see-through.
+      const material = object.material as THREE.LineBasicMaterial;
+      const blended = OPACITY[name] < 1 || veil.nodes.length > 0;
+      if (material.transparent !== blended) {
+        material.transparent = blended;
+        material.depthWrite = !blended;
+        material.needsUpdate = true;
+      }
       for (const [index, first, count] of spans) {
         color.set(linkColor(links[index], mode));
+        const left = linkFaded(index) ? FADED_LINK : 1;
         for (let vertex = first; vertex < first + count; vertex++)
-          colors.setXYZ(vertex, color.r, color.g, color.b);
+          colors.setXYZW(vertex, color.r, color.g, color.b, left);
       }
       colors.needsUpdate = true;
     }
     dirty = true;
+  };
+  const setLinks: Scene3D['setLinks'] = (nextMode, nextHidden) => {
+    mode = nextMode;
+    hidden = nextHidden;
+    paintLinks();
   };
 
   const linkIndex = new Map(links.map((entry, index) => [entry.id, index]));
@@ -325,25 +416,28 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   let drawnSelected: Drawn | null = null;
 
   const setHighlight: Scene3D['setHighlight'] = (selected, selectedChord, hinted, hintedChord) => {
-    for (const id of marked.cores) {
-      placeCore(id, 1);
-      cores.setColorAt(id, color.set(SCENE_COLORS.core));
+    if (selected === veiledFor) {
+      // Only the pointer moved: what it left goes back to unmarked.
+      for (const id of marked.cores) placeCore(id, 1, SCENE_COLORS.core);
+      for (const id of marked.chips) paintChip(id, SCENE_COLORS.chip);
+    } else {
+      // What stands over the selected components goes see-through; the pointer changes nothing.
+      const before = veil.nodes.length;
+      veiledFor = selected;
+      veil = seeThrough(TOPOLOGY_STRUCTURE, selected);
+      raised = selected.links;
+      container.dataset.faded = veil.nodes.join(',');
+      paintBoxes();
+      if (before > 0 || veil.nodes.length > 0) paintLinks();
     }
-    for (const id of marked.chips) chips.setColorAt(id, color.set(SCENE_COLORS.chip));
     marked = {
       cores: [...hinted.cores, ...selected.cores],
       chips: [...hinted.chips, ...selected.chips],
     };
-    for (const id of hinted.cores) {
-      placeCore(id, 1.25);
-      cores.setColorAt(id, color.set(SCENE_COLORS.coreHover));
-    }
-    for (const id of hinted.chips) chips.setColorAt(id, color.set(SCENE_COLORS.chipSelected));
-    for (const id of selected.cores) {
-      placeCore(id, 1.4);
-      cores.setColorAt(id, color.set(SCENE_COLORS.coreSelected));
-    }
-    for (const id of selected.chips) chips.setColorAt(id, color.set(SCENE_COLORS.chipSelected));
+    for (const id of hinted.cores) placeCore(id, 1.25, SCENE_COLORS.coreHover);
+    for (const id of hinted.chips) paintChip(id, SCENE_COLORS.chipSelected);
+    for (const id of selected.cores) placeCore(id, 1.4, SCENE_COLORS.coreSelected);
+    for (const id of selected.chips) paintChip(id, SCENE_COLORS.chipSelected);
     // A moving pointer changes only what is hinted: the selection's tubes are left as they are.
     drawnHinted = drawMarks(hintedMarks, drawnHinted, hinted, hintedChord, 0.045);
     drawnSelected = drawMarks(
@@ -353,9 +447,10 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       selectedChord,
       selected.links.size > 4 ? 0.05 : 0.085,
     );
-    cores.instanceMatrix.needsUpdate = true;
-    if (cores.instanceColor) cores.instanceColor.needsUpdate = true;
-    if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
+    for (const mesh of boxMeshes) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
     dirty = true;
   };
 
@@ -625,26 +720,42 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       -((clientY - box.top) / box.height) * 2 + 1,
     );
     raycaster.setFromCamera(pointer, camera);
-    const coreHit = raycaster.intersectObject(cores, false)[0];
-    if (coreHit?.instanceId !== undefined) return { kind: 'core', core: coreHit.instanceId };
     const { origin, direction } = raycaster.ray;
     // World size of one pixel at unit distance from the eye.
     const pixel = (2 * Math.tan(THREE.MathUtils.degToRad(FOV) / 2)) / box.height;
-    const line = pickSegment(
-      [origin.x, origin.y, origin.z],
-      [direction.x, direction.y, direction.z],
-      pickSegments,
-      pickOwners,
-      PICK_PIXELS * pixel,
-      (owner) => hidden.has(links[owner].class),
-    );
-    const chipHit = raycaster.intersectObject(chips, false)[0];
-    // A link lying on a chip wins over the chip; a chip in front of a far link wins over it.
-    if (line && (!chipHit || line.along <= chipHit.distance + 1)) {
-      return { kind: 'link', id: links[line.owner].id };
-    }
-    if (chipHit?.instanceId !== undefined) return { kind: 'chip', chip: chipHit.instanceId };
-    return null;
+    /** The nearest box of one kind that the ray meets, among the solid or the see-through ones. */
+    const nearest = (kind: 'cores' | 'chips' | 'boards', through: boolean) => {
+      const hit = raycaster.intersectObject((through ? ghost : solid)[kind], false)[0];
+      return hit?.instanceId === undefined ? null : { id: hit.instanceId, distance: hit.distance };
+    };
+    /** What the ray picks among the solid boxes and links, or among the see-through ones. */
+    const among = (through: boolean): SceneTarget | 'blocked' | null => {
+      // A board hides what is under it: nothing behind the nearest board can be picked.
+      const board = nearest('boards', through);
+      const limit = board ? board.distance : Infinity;
+      const core = nearest('cores', through);
+      if (core && core.distance <= limit) return { kind: 'core', core: core.id };
+      const chip = nearest('chips', through);
+      const line = pickSegment(
+        [origin.x, origin.y, origin.z],
+        [direction.x, direction.y, direction.z],
+        pickSegments,
+        pickOwners,
+        PICK_PIXELS * pixel,
+        (owner) => hidden.has(links[owner].class) || linkFaded(owner) !== through,
+      );
+      // A link lying on a chip wins over the chip; a chip in front of a far link wins over it.
+      if (line && line.along <= Math.min(limit, chip ? chip.distance : Infinity) + 1)
+        return { kind: 'link', id: links[line.owner].id };
+      if (chip && chip.distance <= limit) return { kind: 'chip', chip: chip.id };
+      return board ? 'blocked' : null;
+    };
+    // The solid boxes first: what stands see-through over the selection lets the pointer pass,
+    // and is picked only where nothing solid is behind it.
+    const front = among(false);
+    if (front) return front === 'blocked' ? null : front;
+    const through = among(true);
+    return through === 'blocked' ? null : through;
   };
 
   let pending: PointerEvent | null = null;
@@ -844,7 +955,7 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       controls.dispose();
       clearMarks(hintedMarks);
       clearMarks(selectedMarks);
-      for (const mesh of [cores, chips, trays]) mesh.dispose();
+      for (const mesh of boxMeshes) mesh.dispose();
       for (const item of disposables) item.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
