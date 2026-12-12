@@ -15,8 +15,6 @@ export interface SceneProps {
   /** Link classes the legend has switched off. */
   hidden: ReadonlySet<LinkClass>;
   selection: Selection | null;
-  /** A pair hovered in a heatmap, raised in the scene. */
-  externalHover: Selection | null;
   /** A click on a mark, or on empty space (`null`). */
   onPick: (target: SceneTarget | null) => void;
   /** The mark under the pointer and where it is, in pixels from the scene's top-left corner. */

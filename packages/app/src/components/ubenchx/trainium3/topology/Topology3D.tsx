@@ -57,7 +57,6 @@ export function Topology3D({
   colorMode,
   hidden,
   selection,
-  externalHover,
   onPick,
   onHover,
   autoRotate,
@@ -79,10 +78,7 @@ export function Topology3D({
   const wheelHintTimer = useRef(0);
 
   const selected = useMemo(() => highlightOf(selection), [selection]);
-  const hinted = useMemo(
-    () => (externalHover ? highlightOf(externalHover) : hoverHighlight(hovered)),
-    [externalHover, hovered],
-  );
+  const hinted = useMemo(() => hoverHighlight(hovered), [hovered]);
 
   // The scene is built once; it reads the latest callbacks and props through this ref.
   const latest = useRef({
@@ -174,15 +170,11 @@ export function Topology3D({
   }, [colorMode, hidden]);
 
   useEffect(() => {
-    sceneRef.current?.setHighlight(
-      selected,
-      selectionClass(selection),
-      hinted,
-      selectionClass(externalHover),
-    );
+    // What the pointer is on is one mark, never a pair, so the hint has no chord.
+    sceneRef.current?.setHighlight(selected, selectionClass(selection), hinted, null);
     // The colour mode and the scene's rebuild are dependencies: raised links take the colour of
     // their mode, and a rebuilt scene starts without any.
-  }, [selected, hinted, selection, externalHover, colorMode, reducedMotion]);
+  }, [selected, hinted, selection, colorMode, reducedMotion]);
 
   useEffect(() => {
     sceneRef.current?.setAutoRotate(autoRotate);

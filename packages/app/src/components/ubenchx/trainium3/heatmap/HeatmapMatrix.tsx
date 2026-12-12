@@ -1,10 +1,10 @@
 'use client';
 
-import { memo, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 
-import { rampColor, textOn } from './colors';
+import { rampColor, textOn } from '../topology/colors';
 import {
   coreMaskRow,
   GPSIMD_ROW,
@@ -13,17 +13,17 @@ import {
   TOPOLOGY_EXTRAS,
   type HeatmapCell,
   type HeatmapKind,
-} from './measure';
-import type { TopologyStrings } from './strings';
-import {
-  formatCycles,
-  formatGbps,
-  heatmapPairs,
-  heatmapSelection,
-  type Selection,
-} from './view-model';
+} from '../topology/measure';
+import type { TopologyStrings } from '../topology/strings';
+import { formatCycles, formatGbps } from '../topology/view-model';
 
-const HEATMAP = 'trainium3-topology-heatmap';
+const HEATMAP = 'trainium3-heatmap-matrix';
+
+/** A cell of a matrix by its row and column. */
+export interface HeatmapPin {
+  row: number;
+  column: number;
+}
 
 /** Cell size and axis margins of each heatmap, in SVG units. */
 const GEOMETRY: Record<HeatmapKind, { cell: number; left: number; top: number; group: number }> = {
@@ -268,50 +268,49 @@ function GridLayer({ t, kind }: { t: TopologyStrings; kind: HeatmapKind }) {
 const Grid = memo(GridLayer);
 
 /**
- * One of the three matrices behind the scene, drawn as upstream draws them: 512 B latency above
- * the diagonal and the large-message half below it. Hovering a cell raises the pair in the scene
- * and clicking selects it.
+ * One of the three matrices, drawn as upstream draws them: 512 B latency above the diagonal and
+ * the large-message half below it. A hovered cell shows its values; a click pins the cell, so its
+ * values stay while the pointer moves on, and a click on the pinned cell lets it go.
  */
-export function TopologyHeatmap({
+export function HeatmapMatrix({
   t,
   kind,
-  context,
-  selection,
-  onHover,
-  onSelect,
+  pinned,
+  onPin,
 }: {
   t: TopologyStrings;
   kind: HeatmapKind;
-  /** The chip (16 * node + chip) whose NeuronCores, or whose node's chips, the heatmap names. */
-  context: number;
-  selection: Selection | null;
-  onHover: (selection: Selection | null) => void;
-  onSelect: (selection: Selection) => void;
+  pinned: HeatmapPin | null;
+  onPin: (cell: HeatmapPin | null) => void;
 }) {
   const size = HEATMAP_SIZE[kind];
   const { cell: side, left, top } = GEOMETRY[kind];
   const width = left + size * side + EDGE;
   const height = top + size * side + EDGE;
   const svgRef = useRef<SVGSVGElement>(null);
-  const [active, setActive] = useState<{ row: number; column: number; keyboard: boolean } | null>(
-    null,
-  );
+  const [active, setActive] = useState<HeatmapPin | null>(null);
 
-  const marked = useMemo(() => heatmapPairs(kind, selection, context), [kind, selection, context]);
+  // Every chip has the same chip matrix and every node the same node matrix, so a row or a column
+  // is named by its place in the chip or the node; the UltraServer's chips need their node too.
+  const nameOf = (index: number) =>
+    kind === 'chip'
+      ? t.ncName(index)
+      : kind === 'node'
+        ? t.chipInNode(index)
+        : t.chipShort(index >> 4, index & 15);
 
-  const nameOf = (index: number) => {
-    if (kind === 'chip') return t.ncName(index);
-    const chip = kind === 'node' ? (context & ~15) + index : index;
-    return t.chipShort(chip >> 4, chip & 15);
-  };
-
-  const activate = (next: { row: number; column: number; keyboard: boolean } | null) => {
+  const activate = (next: HeatmapPin | null) => {
     if (active?.row === next?.row && active?.column === next?.column) return;
     setActive(next);
-    onHover(
-      next && next.row !== next.column
-        ? heatmapSelection(kind, next.row, next.column, context)
-        : null,
+  };
+
+  /** Pins a cell, or lets the pinned cell go when it is the one given. */
+  const toggle = (cell: HeatmapPin) => {
+    if (cell.row === cell.column) return;
+    onPin(
+      pinned?.row === cell.row && pinned.column === cell.column
+        ? null
+        : { row: cell.row, column: cell.column },
     );
   };
 
@@ -339,22 +338,28 @@ export function TopologyHeatmap({
       activate({
         row: clamp(from.row + step[event.key][0]),
         column: clamp(from.column + step[event.key][1]),
-        keyboard: true,
       });
     } else if ((event.key === 'Enter' || event.key === ' ') && active) {
       event.preventDefault();
-      if (active.row !== active.column)
-        onSelect(heatmapSelection(kind, active.row, active.column, context));
+      toggle(active);
     } else if (event.key === 'Escape') {
-      activate(null);
+      // The first Escape leaves the cell the keys are on; the next lets the pinned cell go.
+      if (active) activate(null);
+      else if (pinned) onPin(null);
     }
   };
 
-  const entry = active ? heatmapCell(kind, active.row, active.column) : null;
-  const title = active ? `${nameOf(active.row)} ↔ ${nameOf(active.column)}` : '';
+  // The values shown are those of the cell under the pointer or the keys, else the pinned one's.
+  const shown = active ?? pinned;
+  const entry = shown ? heatmapCell(kind, shown.row, shown.column) : null;
+  const title = shown ? `${nameOf(shown.row)} ↔ ${nameOf(shown.column)}` : '';
   const text = entry ? cellText(t, kind, entry) : [];
-  // The other half of the pair: the chip-to-chip rows hold both halves of one offset.
-  const mirror = entry && active ? heatmapCell(kind, active.column, active.row) : null;
+  const shownIsPinned =
+    shown !== null && pinned?.row === shown.row && pinned.column === shown.column;
+  // The other half of the pair, across the diagonal: a pinned cell and the screen-reader readout
+  // give both halves, the latency and the large-message one.
+  const mirror = entry && shown ? heatmapCell(kind, shown.column, shown.row) : null;
+  const both = mirror ? [...new Set([...text, ...cellText(t, kind, mirror)])] : text;
   const outline = (
     row: number,
     column: number,
@@ -373,11 +378,18 @@ export function TopologyHeatmap({
       strokeWidth={strokeWidth}
     />
   );
-  const tooltipLeft = active ? ((left + (active.column + 0.5) * side) / width) * 100 : 0;
-  const tooltipTop = active ? ((top + (active.row + 1) * side) / height) * 100 : 0;
+  const pinnedStroke = kind === 'ultraserver' ? 2.5 : 3.5;
+  const tooltipLeft = shown ? ((left + (shown.column + 0.5) * side) / width) * 100 : 0;
+  const tooltipTop = shown ? ((top + (shown.row + 1) * side) / height) * 100 : 0;
 
   return (
-    <div className="relative" data-testid={HEATMAP} data-kind={kind} data-context={context}>
+    <div
+      className="relative"
+      data-testid={HEATMAP}
+      data-kind={kind}
+      data-pinned={pinned ? `${pinned.row}-${pinned.column}` : 'none'}
+      data-active={active ? `${active.row}-${active.column}` : 'none'}
+    >
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
@@ -386,15 +398,11 @@ export function TopologyHeatmap({
         aria-label={t.heatmapAria[kind]}
         tabIndex={0}
         data-testid={`${HEATMAP}-svg`}
-        onPointerMove={(event) => {
-          const cell = cellAt(event);
-          activate(cell ? { ...cell, keyboard: false } : null);
-        }}
+        onPointerMove={(event) => activate(cellAt(event))}
         onPointerLeave={() => activate(null)}
         onClick={(event) => {
           const cell = cellAt(event);
-          if (cell && cell.row !== cell.column)
-            onSelect(heatmapSelection(kind, cell.row, cell.column, context));
+          if (cell) toggle(cell);
         }}
         onKeyDown={onKeyDown}
         onBlur={() => activate(null)}
@@ -403,7 +411,7 @@ export function TopologyHeatmap({
         <Grid t={t} kind={kind} />
       </svg>
       {/*
-        The outlines of the hovered and the selected cells are a second drawing on its own
+        The outlines of the hovered and the pinned cells are a second drawing on its own
         compositor layer. Inside the first one, every cell the pointer crossed made the browser
         paint the whole matrix again: up to 4,032 cells.
       */}
@@ -413,13 +421,14 @@ export function TopologyHeatmap({
         aria-hidden="true"
         data-testid={`${HEATMAP}-marks`}
       >
-        {marked.flatMap(([a, b]) => [
-          outline(a, b, `s${a}-${b}`, 'var(--primary)', kind === 'ultraserver' ? 2.5 : 3.5),
-          outline(b, a, `s${b}-${a}`, 'var(--primary)', kind === 'ultraserver' ? 2.5 : 3.5),
-        ])}
+        {/* A pinned pair is marked in both triangles: its latency and its large-message half. */}
+        {pinned && [
+          outline(pinned.row, pinned.column, 'pinned', 'var(--primary)', pinnedStroke),
+          outline(pinned.column, pinned.row, 'pinned-mirror', 'var(--primary)', pinnedStroke),
+        ]}
         {active && outline(active.row, active.column, 'active', 'var(--foreground)', 2)}
       </svg>
-      {active && entry && (
+      {shown && entry && (
         <div
           className="pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 rounded-md border border-border bg-popover p-2.5 text-xs leading-4 text-popover-foreground shadow-md"
           style={{
@@ -430,23 +439,16 @@ export function TopologyHeatmap({
         >
           <p className="font-semibold">{title}</p>
           <p className="text-muted-foreground">{t.classes[entry.class]}</p>
-          {text.map((line) => (
+          {(shownIsPinned ? both : text).map((line) => (
             <p key={line} className="mt-1 tabular-nums">
               {line}
             </p>
           ))}
-          <p className="mt-1 text-muted-foreground">{t.tooltipClick}</p>
+          <p className="mt-1 text-muted-foreground">{shownIsPinned ? t.cellUnpin : t.cellPin}</p>
         </div>
       )}
       <output className="sr-only" aria-live="polite" data-testid={`${HEATMAP}-readout`}>
-        {active && entry
-          ? [
-              title,
-              t.classes[entry.class],
-              ...text,
-              ...(mirror ? cellText(t, kind, mirror) : []),
-            ].join(t.sentenceSeparator)
-          : ''}
+        {active && entry ? [title, t.classes[entry.class], ...both].join(t.sentenceSeparator) : ''}
       </output>
     </div>
   );

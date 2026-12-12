@@ -241,26 +241,14 @@ const hoverHighlight = (target: SceneTarget | null): Highlight => ({
  * front, with a chip's two dies drawn as two rows. It is what renders first and wherever the 3D
  * model cannot or should not run.
  */
-export function Topology2D({
-  t,
-  colorMode,
-  hidden,
-  selection,
-  externalHover,
-  onPick,
-  onHover,
-}: SceneProps) {
+export function Topology2D({ t, colorMode, hidden, selection, onPick, onHover }: SceneProps) {
   const [hovered, setHovered] = useState<SceneTarget | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
 
   const selected = useMemo(() => highlightOf(selection), [selection]);
-  const hinted = useMemo(
-    () => (externalHover ? highlightOf(externalHover) : hoverHighlight(hovered)),
-    [externalHover, hovered],
-  );
+  const hinted = useMemo(() => hoverHighlight(hovered), [hovered]);
   const svgRef = useRef<SVGSVGElement>(null);
   const chordClass = selectionClass(selection);
-  const hintClass = selectionClass(externalHover);
 
   const moveCursor = (dx: number, dy: number) => {
     const [gx, gy] = gridOf(cursor ?? (selection?.kind === 'core' ? selection.core : 0));
@@ -406,14 +394,6 @@ export function Topology2D({
       >
         {chipOutline(hinted.chips, SCENE_COLORS.coreHover, 1)}
         {raised(hinted.links, 1.6, false)}
-        {hinted.chord && (
-          <path
-            d={pairChord2D(LAYOUT, hinted.chord[0], hinted.chord[1])}
-            stroke={classColor(hintClass ?? 'diagonal')}
-            strokeWidth={1.4}
-            strokeDasharray="4 3"
-          />
-        )}
         {outline(hinted.cores, SCENE_COLORS.coreHover, 1.2)}
         {chipOutline(selected.chips, SCENE_COLORS.coreSelected, 1.6)}
         {raised(selected.links, 2.4, true)}

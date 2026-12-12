@@ -1,4 +1,7 @@
-/** Every user-visible string of the topology view, in both languages. */
+/**
+ * Every user-visible string of the topology view and of the heatmap view, which draws the same
+ * result as matrices, in both languages.
+ */
 export const STRINGS = {
   en: {
     aria: 'Trainium3 UltraServer topology: latency and bandwidth between NeuronCores',
@@ -23,13 +26,15 @@ export const STRINGS = {
     viewTooltip:
       'The 3D model, or a flat schematic of the same structure. The schematic is used when WebGL is unavailable or reduced motion is requested.',
     views: { '3d': '3D model', '2d': '2D schematic' },
-    heatmap: 'Heatmap',
-    heatmapTooltip:
+    heatmapPageAria:
+      'Trainium3 heatmaps: latency and bandwidth between every two NeuronCores of a chip, and between every two chips of a node and of the UltraServer',
+    heatmapScope: 'Scope',
+    heatmapScopeTooltip:
       'Which matrix is shown: the NeuronCores of one chip, the chips of one node, or all 64 chips of the UltraServer.',
-    heatmaps: {
-      chip: 'One chip: 8 × 8 NeuronCores',
-      node: 'One node: 16 × 16 chips',
-      ultraserver: 'UltraServer: 64 × 64 chips',
+    heatmapScopes: {
+      chip: 'Chip (8 × 8 NeuronCores)',
+      node: 'Node (16 × 16 chips)',
+      ultraserver: 'UltraServer (64 × 64 chips)',
     },
     title: 'Trainium3 UltraServer topology: latency and bandwidth between any two NeuronCores',
     qualifier:
@@ -46,6 +51,7 @@ export const STRINGS = {
     returnViewTooltip: 'Goes back to the view the camera had before it last moved to a selection.',
     listSeparator: ', ',
     sentenceSeparator: '; ',
+    keySeparator: ': ',
     resetView: 'Reset view',
     scene3d:
       '3D model of a Trainium3 UltraServer: 512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks, with the links between them',
@@ -69,6 +75,7 @@ export const STRINGS = {
     coreName: (node: number, chip: number, core: number) => `Node ${node}, chip ${chip}, NC${core}`,
     chipName: (node: number, chip: number) => `Node ${node}, chip ${chip}`,
     chipShort: (node: number, chip: number) => `node ${node} · chip ${chip}`,
+    chipInNode: (chip: number) => `chip ${chip}`,
     sengineName: (first: number) => `SEngine {${first},${first + 1}}`,
     ncName: (core: number) => `NC${core}`,
     panelTitle: 'Selection details',
@@ -248,17 +255,29 @@ export const STRINGS = {
       node: 'Chip to chip in one node (HBM all_gather)',
       ultraserver: 'Chip to chip across the UltraServer (HBM all_gather)',
     },
-    heatmapCaptions: {
-      chip: 'Above the diagonal: cycles per 512 B exchange. Below: cycles per 2 MiB exchange, with GB/s per direction. One colour scale, in cycles, for both. Framed: no route on the stock runtime. One measurement per NeuronCore offset (NC0 with NCb on chip 0 of node 3; one 2 MiB value from chip 1), shown for every pair with that offset and for every chip.',
-      node: 'Above the diagonal: cycles per 512 B all_gather, timed by nccom-test. Below: GB/s per chip at 64 MiB per NeuronCore. Framed: two hops. Between the same NeuronCore of two chips. One measurement per chip offset: 512 B on nodes 1, 3 and 0; GB/s on node 0, median over 16 chips.',
-      ultraserver:
-        'Above the diagonal: cycles per 512 B all_gather, timed by nccom-test with outputs checked. Below: GB/s per chip at 64 MiB per NeuronCore. Hatched: the runtime used EFA. Framed: two hops. One measurement per offset of node and chip. Link budget (design values): 512 GB/s tray link, 512 GB/s to the switch plane, 128 GB/s rack to rack.',
+    heatmapKeyMarks: {
+      above: 'Above the diagonal',
+      below: 'Below the diagonal',
+      hatched: 'Hatched',
+      framed: 'Framed',
     },
-    heatmapContext: {
-      chip: (name: string) => `Shown for ${name}. Every chip has the same matrix.`,
-      node: (node: number) => `Shown for node ${node}. Every node has the same matrix.`,
-      ultraserver:
-        'Chips are numbered 16 × node + chip: nodes 0 and 1 are rack 0, nodes 2 and 3 rack 1.',
+    heatmapKeyTexts: {
+      chip: {
+        above: 'cycles per 512 B exchange',
+        below: 'cycles per 2 MiB exchange, with GB/s per direction',
+        framed: 'no route on the stock runtime',
+      },
+      node: {
+        above: 'cycles per 512 B all_gather',
+        below: 'GB/s per chip at 64 MiB per NeuronCore',
+        framed: 'two hops',
+      },
+      ultraserver: {
+        above: 'cycles per 512 B all_gather',
+        below: 'GB/s per chip at 64 MiB per NeuronCore',
+        hatched: 'the runtime used EFA',
+        framed: 'two hops',
+      },
     },
     heatmapAria: {
       chip: 'Heatmap of the 8 NeuronCores of one chip: latency and bandwidth of every pair',
@@ -267,7 +286,7 @@ export const STRINGS = {
         'Heatmap of the 64 chips of the UltraServer: latency and bandwidth of every pair',
     },
     heatmapInstructions:
-      'Hover a cell to highlight the pair in the scene; click to select it. Keyboard: arrow keys move, Enter selects.',
+      'Hover a cell for its values, click to pin them. Keyboard: arrow keys move, Enter pins.',
     axisNode: (node: number) => `node ${node}`,
     dieLabel: (die: number) => `die ${die} (driver)`,
     cellLabels: {
@@ -294,10 +313,10 @@ export const STRINGS = {
     tooltipLatency: 'Latency, 512 B',
     tooltipBandwidth: 'Bandwidth',
     tooltipClick: 'Click for details',
-    articleNote:
-      'The article’s core-to-core figure was drawn from a newer run that is not published. This matrix is the public file, and differs from the article by up to 0.47%.',
-    trainium3nNote:
-      'The article also shows a node heatmap for Trainium3n (one switch plane). Its data is not public, so it is not shown here.',
+    cellPin: 'Click to pin',
+    cellUnpin: 'Click to unpin',
+    heatmapCsvNote: (matrix: string) =>
+      `Trainium3 heatmap, ${matrix}: one row per cell, without the diagonal`,
     csvNote:
       'Trainium3 UltraServer topology: one row per drawn link, with the measurement of its class',
   },
@@ -325,14 +344,16 @@ export const STRINGS = {
     viewTooltip:
       '3D 模型，或同一结构的平面示意图。浏览器不支持 WebGL 或系统要求减少动态效果时，使用示意图。',
     views: { '3d': '3D 模型', '2d': '2D 示意图' },
-    heatmap: '热力图',
-    // zh pending: English placeholder until the final translation pass.
-    heatmapTooltip:
+    // zh pending: English placeholders until the final translation pass.
+    heatmapPageAria:
+      'Trainium3 heatmaps: latency and bandwidth between every two NeuronCores of a chip, and between every two chips of a node and of the UltraServer',
+    heatmapScope: 'Scope',
+    heatmapScopeTooltip:
       'Which matrix is shown: the NeuronCores of one chip, the chips of one node, or all 64 chips of the UltraServer.',
-    heatmaps: {
-      chip: '单颗芯片：8 × 8 个 NeuronCore',
-      node: '单个节点：16 × 16 颗芯片',
-      ultraserver: 'UltraServer：64 × 64 颗芯片',
+    heatmapScopes: {
+      chip: 'Chip (8 × 8 NeuronCores)',
+      node: 'Node (16 × 16 chips)',
+      ultraserver: 'UltraServer (64 × 64 chips)',
     },
     title: 'Trainium3 UltraServer 拓扑：任意两个 NeuronCore 之间的延迟与带宽',
     qualifier:
@@ -350,6 +371,7 @@ export const STRINGS = {
     returnViewTooltip: 'Goes back to the view the camera had before it last moved to a selection.',
     listSeparator: '，',
     sentenceSeparator: '；',
+    keySeparator: '：',
     resetView: '重置视角',
     scene3d:
       'Trainium3 UltraServer 的 3D 模型：512 个 NeuronCore 分布在 2 个机柜、4 个节点、32 个托盘的 64 颗芯片上，并画出它们之间的链路',
@@ -374,6 +396,7 @@ export const STRINGS = {
       `节点 ${node}，芯片 ${index}，NC${core}`,
     chipName: (node: number, index: number) => `节点 ${node}，芯片 ${index}`,
     chipShort: (node: number, index: number) => `节点 ${node} · 芯片 ${index}`,
+    chipInNode: (index: number) => `芯片 ${index}`,
     sengineName: (first: number) => `SEngine {${first},${first + 1}}`,
     ncName: (core: number) => `NC${core}`,
     panelTitle: '选中项详情',
@@ -548,24 +571,39 @@ export const STRINGS = {
       node: '单个节点内的芯片间通信（HBM all_gather）',
       ultraserver: '整台 UltraServer 的芯片间通信（HBM all_gather）',
     },
-    heatmapCaptions: {
-      chip: '对角线上方：每次 512 B 交换的周期数。下方：每次 2 MiB 交换的周期数及单方向 GB/s。两部分共用一套以周期数计的色阶。加框：原厂 runtime 下没有路由。每个 NeuronCore 偏移只测一次（节点 3 的芯片 0 上 NC0 与 NCb；有一个 2 MiB 数值来自芯片 1），数值用于该偏移下的每一对以及每一颗芯片。',
-      node: '对角线上方：每次 512 B all_gather 的周期数，由 nccom-test 计时。下方：每个 NeuronCore 发送 64 MiB 时每颗芯片的 GB/s。加框：两跳。两颗芯片上编号相同的 NeuronCore 之间测得。每个芯片偏移只测一次：512 B 在节点 1、3、0 上测得；GB/s 在节点 0 上测得，取 16 颗芯片的中位数。',
-      ultraserver:
-        '对角线上方：每次 512 B all_gather 的周期数，由 nccom-test 计时并校验输出。下方：每个 NeuronCore 发送 64 MiB 时每颗芯片的 GB/s。斜线填充：runtime 使用了 EFA。加框：两跳。每个节点与芯片偏移只测一次。链路预算（设计值）：托盘链路 512 GB/s，到交换平面 512 GB/s，机柜间 128 GB/s。',
+    // zh pending: English placeholders until the final translation pass.
+    heatmapKeyMarks: {
+      above: 'Above the diagonal',
+      below: 'Below the diagonal',
+      hatched: 'Hatched',
+      framed: 'Framed',
     },
-    heatmapContext: {
-      chip: (name: string) => `当前显示：${name}。每颗芯片的矩阵都相同。`,
-      node: (node: number) => `当前显示：节点 ${node}。每个节点的矩阵都相同。`,
-      ultraserver: '芯片编号为 16 × 节点 + 芯片：节点 0、1 属于机柜 0，节点 2、3 属于机柜 1。',
+    heatmapKeyTexts: {
+      chip: {
+        above: 'cycles per 512 B exchange',
+        below: 'cycles per 2 MiB exchange, with GB/s per direction',
+        framed: 'no route on the stock runtime',
+      },
+      node: {
+        above: 'cycles per 512 B all_gather',
+        below: 'GB/s per chip at 64 MiB per NeuronCore',
+        framed: 'two hops',
+      },
+      ultraserver: {
+        above: 'cycles per 512 B all_gather',
+        below: 'GB/s per chip at 64 MiB per NeuronCore',
+        hatched: 'the runtime used EFA',
+        framed: 'two hops',
+      },
     },
     heatmapAria: {
       chip: '单颗芯片 8 个 NeuronCore 的热力图：每一对的延迟与带宽',
       node: '单个节点 16 颗芯片的热力图：每一对的延迟与带宽',
       ultraserver: 'UltraServer 全部 64 颗芯片的热力图：每一对的延迟与带宽',
     },
+    // zh pending: English placeholder until the final translation pass.
     heatmapInstructions:
-      '悬停单元格可在场景中高亮对应的一对，点击即可选中。键盘：方向键移动，Enter 选中。',
+      'Hover a cell for its values, click to pin them. Keyboard: arrow keys move, Enter pins.',
     axisNode: (node: number) => `节点 ${node}`,
     dieLabel: (die: number) => `die ${die}（驱动编号）`,
     cellLabels: {
@@ -592,10 +630,11 @@ export const STRINGS = {
     tooltipLatency: '延迟，512 B',
     tooltipBandwidth: '带宽',
     tooltipClick: '点击查看详情',
-    articleNote:
-      '文章中的核心间交换图取自一次尚未公开的较新运行。此处的矩阵来自公开文件，与文章相差最多 0.47%。',
-    trainium3nNote:
-      '文章还给出了 Trainium3n（单交换平面）的节点热力图。其数据未公开，因此此处不显示。',
+    // zh pending: English placeholders until the final translation pass.
+    cellPin: 'Click to pin',
+    cellUnpin: 'Click to unpin',
+    heatmapCsvNote: (matrix: string) =>
+      `Trainium3 heatmap, ${matrix}: one row per cell, without the diagonal`,
     csvNote: 'Trainium3 UltraServer 拓扑：每条绘制的链路一行，附其类别的测量值',
   },
 } as const;

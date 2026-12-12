@@ -22,33 +22,26 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { replaceClientSearch } from '@/lib/routing/client-navigation';
 
 import { UbenchxHub } from '../../UbenchxHub';
 import { Trn3Footer } from '../Trn3Footer';
-import { Trn3Select } from '../Trn3Select';
 import { SCENE_COLORS } from './colors';
 import { chipLabel, coreLabel, linkEnds } from './labels';
-import {
-  HEATMAP_SIZE,
-  measureLink,
-  offScaleLatencyRange,
-  TOPOLOGY_EXTRAS,
-  type HeatmapKind,
-} from './measure';
+import { measureLink } from './measure';
 import { TOPOLOGY_RESULT } from './result';
 import type { SceneProps, SceneTarget } from './scene-types';
 import { STRINGS, type TopologyStrings } from './strings';
 import type { LinkClass } from './structure';
 import { Topology2D } from './Topology2D';
-import { TopologyHeatmap } from './TopologyHeatmap';
-import { RampLegend, TopologyLegend } from './TopologyLegend';
+import { TopologyLegend } from './TopologyLegend';
 import { TopologyMenu } from './TopologyMenu';
 import {
-  contextChip,
   formatCycles,
   formatGbps,
   hiddenFor,
   linkOf,
+  parseSelection,
   pickTarget,
   selectionClass,
   selectionKey,
@@ -61,7 +54,8 @@ import {
 
 const TEST = 'topology';
 const ID = 'trainium3-topology';
-const HEATMAPS = Object.keys(HEATMAP_SIZE) as HeatmapKind[];
+/** The parameter of the page's address that names the selection, as `selectionKey` writes it. */
+const SELECT_PARAM = 'select';
 /** From this width on the menu lies over the left of the scene; below it, under the scene. */
 const WIDE_QUERY = '(min-width: 1024px)';
 /** What the open menu covers at the left of a wide scene, in pixels: its 21rem and both margins. */
@@ -200,9 +194,7 @@ export function TopologyContent() {
   const [colorMode, setColorMode] = useState<ColorMode>('class');
   const [hidden, setHidden] = useState<ReadonlySet<LinkClass>>(() => new Set());
   const [viewChoice, setViewChoice] = useState<ViewMode | null>(null);
-  const [heatmap, setHeatmap] = useState<HeatmapKind>('chip');
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [heatHover, setHeatHover] = useState<Selection | null>(null);
   // Auto-rotate is off until the reader asks for it: a model at rest draws nothing.
   const [autoRotate, setAutoRotate] = useState(false);
   const [zoomToSelection, setZoomToSelection] = useState(true);
@@ -236,17 +228,25 @@ export function TopologyContent() {
         ? t.reducedMotion
         : null;
 
+  const selectionRef = useRef(selection);
   const select = useCallback((next: Selection | null, source: string) => {
+    selectionRef.current = next;
     setSelection(next);
-    setHeatHover(null);
     tooltipRef.current?.show(null);
+    // The selection is part of the page's address, so a link opens the view on it. A selection
+    // that came from the address is already there.
+    const search = new URLSearchParams(window.location.search);
+    const wanted = next ? selectionKey(next) : null;
+    if (source !== 'address' && search.get(SELECT_PARAM) !== wanted) {
+      if (wanted) search.set(SELECT_PARAM, wanted);
+      else search.delete(SELECT_PARAM);
+      replaceClientSearch(search);
+    }
     // The details of a selection are in the menu, so a selection opens it.
     setMenu((current) => {
       if (next) return current.state === 'closed' ? { state: 'auto', settings: false } : current;
       return current.state === 'auto' ? { state: 'closed', settings: true } : current;
     });
-    // A selected chip opens its own matrix.
-    if (next?.kind === 'chip') setHeatmap('chip');
     if (next)
       track('ubenchx_topology_selected', {
         test: TEST,
@@ -256,10 +256,14 @@ export function TopologyContent() {
       });
   }, []);
 
-  const selectionRef = useRef(selection);
+  // The address names the selection when the page opens with one, and when Back or Forward moves
+  // to another: `?select=pair:0-6`. Anything that is not a selection of this UltraServer is none.
+  const addressed = params.get(SELECT_PARAM);
   useEffect(() => {
-    selectionRef.current = selection;
-  }, [selection]);
+    const next = parseSelection(addressed);
+    if (selectionKey(next) !== selectionKey(selectionRef.current)) select(next, 'address');
+  }, [addressed, select]);
+
   const onPick = useCallback(
     (target: SceneTarget | null) => select(pickTarget(selectionRef.current, target), 'scene'),
     [select],
@@ -290,10 +294,6 @@ export function TopologyContent() {
     [sceneLeft],
   );
 
-  const onHeatHover = useCallback((next: Selection | null) => {
-    setHeatHover((current) => (selectionKey(current) === selectionKey(next) ? current : next));
-  }, []);
-  const onHeatSelect = useCallback((next: Selection) => select(next, 'heatmap'), [select]);
   const onPanelSelect = useCallback((next: Selection | null) => select(next, 'panel'), [select]);
 
   const toggleClass = (name: LinkClass) => {
@@ -309,14 +309,10 @@ export function TopologyContent() {
     colorMode,
     hidden,
     selection,
-    externalHover: heatHover,
     onPick,
     onHover,
   };
 
-  const context = contextChip(selection);
-  const scales = TOPOLOGY_EXTRAS.heatmap_scales;
-  const offScale = offScaleLatencyRange();
   const csv = () => {
     const table = topologyCsv();
     exportToCsv(`InferenceX_${ID}`, table.headers, table.rows, [
@@ -327,7 +323,7 @@ export function TopologyContent() {
 
   return (
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      {/* The view's own controls are in the menu of the scene and in the heatmap section. */}
+      {/* The view's own controls are in the menu of the scene. */}
       <UbenchxHub hardware="trainium3" current={TEST} />
 
       <section>
@@ -460,90 +456,6 @@ export function TopologyContent() {
             </div>
 
             <Trn3Footer result={TOPOLOGY_RESULT} />
-          </Card>
-        </figure>
-      </section>
-
-      <section>
-        <figure className="relative min-w-0" data-testid={`${ID}-heatmap-figure`}>
-          <Card>
-            <figcaption>
-              <Heading as="h2" level="card">
-                {t.heatmapTitles[heatmap]}
-                <HeadingQualifier>
-                  {heatmap === 'chip'
-                    ? t.heatmapContext.chip(chipLabel(t, context))
-                    : heatmap === 'node'
-                      ? t.heatmapContext.node(context >> 4)
-                      : t.heatmapContext.ultraserver}
-                </HeadingQualifier>
-              </Heading>
-            </figcaption>
-            <div className="mt-4 max-w-xs">
-              <Trn3Select
-                id={`${ID}-matrix`}
-                label={t.heatmap}
-                tooltip={t.heatmapTooltip}
-                value={heatmap}
-                options={HEATMAPS.map((value) => ({ value, label: t.heatmaps[value] }))}
-                onChange={setHeatmap}
-                test={TEST}
-                control="heatmap"
-              />
-            </div>
-            <div className="mt-4 grid min-w-0 items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]">
-              <TopologyHeatmap
-                key={heatmap}
-                t={t}
-                kind={heatmap}
-                context={context}
-                selection={selection}
-                onHover={onHeatHover}
-                onSelect={onHeatSelect}
-              />
-              <div className="min-w-0 space-y-3">
-                <div className="grid gap-3" data-testid={`${ID}-heatmap-scales`}>
-                  {heatmap === 'chip' ? (
-                    <RampLegend
-                      t={t}
-                      scale="core_latency_cycles"
-                      domain={scales.core_latency_cycles}
-                      title={t.heatmapScales.core_latency_cycles}
-                    />
-                  ) : (
-                    <>
-                      <RampLegend
-                        t={t}
-                        scale="chip_latency_cycles"
-                        domain={scales.chip_latency_cycles}
-                        title={t.heatmapScales.chip_latency_cycles}
-                        note={
-                          heatmap === 'ultraserver'
-                            ? t.offScale(formatCycles(offScale.min), formatCycles(offScale.max))
-                            : undefined
-                        }
-                      />
-                      <RampLegend
-                        t={t}
-                        scale="chip_bandwidth_gbps"
-                        domain={scales.chip_bandwidth_gbps}
-                        title={t.heatmapScales.chip_bandwidth_gbps}
-                      />
-                      <p className="text-xs leading-4 text-muted-foreground">{t.scaleSeparate}</p>
-                    </>
-                  )}
-                </div>
-                <div
-                  className="max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground"
-                  data-testid={`${ID}-heatmap-notes`}
-                >
-                  <p>{t.heatmapCaptions[heatmap]}</p>
-                  {heatmap === 'chip' && <p>{t.articleNote}</p>}
-                  {heatmap === 'node' && <p>{t.trainium3nNote}</p>}
-                  <p>{t.heatmapInstructions}</p>
-                </div>
-              </div>
-            </div>
           </Card>
         </figure>
       </section>
