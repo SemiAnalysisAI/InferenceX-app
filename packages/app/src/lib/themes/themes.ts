@@ -4,8 +4,6 @@ export const APP_THEMES = [
   'minecraft',
   'csgo',
   'gta',
-  'doom',
-  'halo',
   'orange-chicken',
   'excalidraw',
   'lego',
@@ -18,9 +16,9 @@ export function nextTheme(theme: string | undefined): string {
   return APP_THEMES[(APP_THEMES.indexOf(theme ?? '') + 1) % APP_THEMES.length];
 }
 
-const DARK_THEMES = new Set(['dark', 'minecraft', 'csgo', 'gta', 'doom', 'halo']);
+const DARK_THEMES = new Set(['dark', 'minecraft', 'csgo', 'gta']);
 
-const DARK_CHART_ALIASES = new Set(['csgo', 'gta', 'doom', 'halo']);
+const DARK_CHART_ALIASES = new Set(['csgo', 'gta']);
 
 const LIGHT_CHART_ALIASES = new Set([
   'excalidraw',
