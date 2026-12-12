@@ -2,21 +2,19 @@ import { describe, expect, it } from 'bun:test';
 
 import { classColor, rampColor } from './colors';
 import { measureLink, topologyLinks } from './measure';
-import { coreId, LINK_CLASSES, type LinkClass } from './structure';
+import { LINK_CLASSES, type LinkClass } from './structure';
 import {
-  contextChip,
   formatCount,
   formatCycles,
   formatGbps,
   formatPercent,
   formatTime,
-  heatmapPairs,
-  heatmapSelection,
   hiddenFor,
   highlightOf,
   linkColor,
   linkEndCores,
   linkOf,
+  parseSelection,
   pickTarget,
   scaleOf,
   sceneDomain,
@@ -150,49 +148,50 @@ describe('highlight', () => {
   });
 });
 
-describe('heatmaps', () => {
-  it('names the chip a heatmap is shown for', () => {
-    expect(contextChip(null)).toBe(0);
-    expect(contextChip({ kind: 'chip', chip: 21 })).toBe(21);
-    expect(contextChip({ kind: 'core', core: coreId(2, 5, 3) })).toBe(37);
-    expect(contextChip({ kind: 'pair', a: coreId(1, 0, 0), b: 5 })).toBe(16);
-    expect(contextChip({ kind: 'chips', a: 40, b: 3 })).toBe(40);
-    expect(contextChip({ kind: 'link', id: 'plane-rack:0-16' })).toBe(0);
+describe('a selection in the page address', () => {
+  it('reads back every kind of selection from its key', () => {
+    const selections: Selection[] = [
+      { kind: 'core', core: 0 },
+      { kind: 'core', core: 511 },
+      { kind: 'chip', chip: 63 },
+      { kind: 'pair', a: 0, b: 6 },
+      { kind: 'pair', a: 298, b: 301 },
+      { kind: 'chips', a: 0, b: 48 },
+      { kind: 'link', id: 'plane-rack:0-16' },
+      { kind: 'link', id: 'seng:0-1' },
+    ];
+    for (const selection of selections)
+      expect(parseSelection(selectionKey(selection))).toEqual(selection);
+    // Every drawn link has a key that reads back.
+    for (const entry of topologyLinks())
+      expect(parseSelection(`link:${entry.id}`)).toEqual({ kind: 'link', id: entry.id });
   });
 
-  it('turns a cell into a selection', () => {
-    expect(heatmapSelection('chip', 2, 5, 37)).toEqual({ kind: 'pair', a: 298, b: 301 });
-    // The node heatmap holds the chips of the context chip's node.
-    expect(heatmapSelection('node', 0, 3, 37)).toEqual({ kind: 'chips', a: 32, b: 35 });
-    expect(heatmapSelection('ultraserver', 17, 43, 37)).toEqual({ kind: 'chips', a: 17, b: 43 });
-  });
-
-  it('marks the cells a selection covers', () => {
-    expect(heatmapPairs('chip', null, 0)).toEqual([]);
-    expect(heatmapPairs('chip', { kind: 'core', core: 0 }, 0)).toEqual([]);
-    expect(heatmapPairs('chip', { kind: 'pair', a: 298, b: 301 }, 37)).toEqual([[2, 5]]);
-    // The same pair is outside another chip's matrix.
-    expect(heatmapPairs('chip', { kind: 'pair', a: 298, b: 301 }, 0)).toEqual([]);
-    expect(heatmapPairs('chip', { kind: 'link', id: 'seng:6-7' }, 0)).toEqual([[6, 7]]);
-    // An R link carries the four pairs between its two SEngines.
-    expect(heatmapPairs('chip', { kind: 'link', id: 'r:0-1' }, 0)).toEqual([
-      [0, 2],
-      [0, 3],
-      [1, 2],
-      [1, 3],
-    ]);
-    expect(heatmapPairs('chip', { kind: 'chips', a: 0, b: 1 }, 0)).toEqual([]);
-
-    expect(heatmapPairs('node', { kind: 'chips', a: 32, b: 35 }, 37)).toEqual([[0, 3]]);
-    expect(heatmapPairs('node', { kind: 'chips', a: 32, b: 35 }, 0)).toEqual([]);
-    expect(heatmapPairs('node', { kind: 'pair', a: 0, b: 13 }, 0)).toEqual([[0, 1]]);
-    expect(heatmapPairs('node', { kind: 'chips', a: 17, b: 43 }, 17)).toEqual([]);
-    expect(heatmapPairs('node', { kind: 'link', id: 'plane-node:0-2' }, 5)).toEqual([[0, 2]]);
-    expect(heatmapPairs('node', { kind: 'pair', a: 0, b: 1 }, 0)).toEqual([]);
-
-    expect(heatmapPairs('ultraserver', { kind: 'chips', a: 17, b: 43 }, 0)).toEqual([[17, 43]]);
-    expect(heatmapPairs('ultraserver', { kind: 'link', id: 'cable:0-48' }, 0)).toEqual([[0, 48]]);
-    expect(heatmapPairs('ultraserver', { kind: 'link', id: 'seng:0-1' }, 0)).toEqual([]);
+  it('takes nothing that is not a selection of this UltraServer', () => {
+    for (const key of [
+      null,
+      '',
+      'none',
+      'core',
+      'core:',
+      'core:512',
+      'core:-1',
+      'core:01',
+      'core:1.5',
+      'core:0-1',
+      'chip:64',
+      'pair:0',
+      'pair:0-0',
+      'pair:0-512',
+      'pair:0-1-2',
+      'chips:0-64',
+      'chips:7-7',
+      'link:nothing',
+      'link:',
+      'tray:0-1',
+      ':0',
+    ])
+      expect(parseSelection(key)).toBeNull();
   });
 });
 

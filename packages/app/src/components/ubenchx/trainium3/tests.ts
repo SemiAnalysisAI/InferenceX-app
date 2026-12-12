@@ -2,7 +2,7 @@
  * The Trainium3 microbenchmark views. They follow the order of the SemiAnalysis Trainium3 article
  * (Section 2: Microbenchmarks). The menu lists those not marked `unlisted` under three sections:
  * memory, compute (the tensor engine and the transcendental functions) and communication (the
- * collectives and the topology). This module holds no measurement data, so the hub can import it
+ * collectives, the topology and its heatmaps). This module holds no measurement data, so the hub can import it
  * on every uBenchX route.
  */
 export const TRAINIUM3_TEST_GROUPS = ['memory', 'compute', 'communication'] as const;
@@ -19,6 +19,7 @@ export const TRAINIUM3_TESTS = [
   { slug: 'intra-lnc-communication', group: 'communication', unlisted: true },
   { slug: 'collectives', group: 'communication' },
   { slug: 'topology', group: 'communication' },
+  { slug: 'heatmap', group: 'communication' },
 ] as const satisfies readonly {
   slug: string;
   group: Trainium3TestGroup;

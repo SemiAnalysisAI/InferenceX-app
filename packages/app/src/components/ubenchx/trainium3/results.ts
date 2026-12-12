@@ -8,6 +8,7 @@ import { TRANSCENDENTAL_FUNCTIONS_RESULT } from './transcendental-functions/resu
 import { INTRA_LNC_COMMUNICATION_RESULT } from './intra-lnc-communication/result';
 import { COLLECTIVES_RESULT } from './collectives/result';
 import { TOPOLOGY_RESULT } from './topology/result';
+import { HEATMAP_RESULT } from './heatmap/result';
 import type { Trainium3TestSlug } from './tests';
 
 /**
@@ -24,4 +25,5 @@ export const TRAINIUM3_RESULTS: Record<Trainium3TestSlug, Trainium3Result> = {
   'intra-lnc-communication': INTRA_LNC_COMMUNICATION_RESULT,
   collectives: COLLECTIVES_RESULT,
   topology: TOPOLOGY_RESULT,
+  heatmap: HEATMAP_RESULT,
 };

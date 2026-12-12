@@ -110,7 +110,7 @@ export function intraLncCommunicationTests() {
         .click();
       cy.get('[role="listbox"] [role="option"]').should(($options) => {
         const labels = [...$options].map((option) => option.textContent?.trim());
-        expect(labels).to.have.length(9);
+        expect(labels).to.have.length(10);
         expect(labels.slice(6, 8)).to.deep.eq(['Intra-LNC Communication', 'Collectives']);
       });
       cy.get('body').type('{esc}');

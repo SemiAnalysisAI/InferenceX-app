@@ -1,6 +1,6 @@
 # Trainium3 UltraServer topology
 
-`/ubx/trainium3/topology` and its `/zh` sibling show what it costs to move data between any two NeuronCores of one AWS Trainium3 UltraServer: a latency in cycles for a 512 B message and a rate in GB/s for a large one. The page is an interactive 3D model in which every node is a NeuronCore, with a selection panel and a heatmap under it. The read-only API returns the same result as `hardware=trainium3&test=topology`.
+`/ubx/trainium3/topology` and its `/zh` sibling show what it costs to move data between any two NeuronCores of one AWS Trainium3 UltraServer: a latency in cycles for a 512 B message and a rate in GB/s for a large one. The page is an interactive 3D model in which every node is a NeuronCore, with a selection panel. The read-only API returns the same result as `hardware=trainium3&test=topology`. The same measurements drawn as matrices are a view of their own, [Heatmap](./heatmap.md).
 
 ## Source
 
@@ -67,7 +67,7 @@ The page and the API read one result module, `topology/result.ts`. It adds `late
 
 ## Presentation
 
-One card holds the scene, which takes the whole width of the card, with its legend under it. A second card under it holds the heatmaps and their selector. The page has no Chart config box: the controls of the view are in the scene's menu.
+One card holds the scene, which takes the whole width of the card, with its legend under it. The page has no Chart config box: the controls of the view are in the scene's menu.
 
 - **The scene** draws 512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks, with 1,088 links: 256 inside SEngines, 128 R links, 128 D2D links, 64 tray lines (two per tray), 224 switch-plane paths inside a node, 256 switch-plane paths between the nodes of a rack and 32 rack-to-rack cables. Switch trays are not drawn. Classes with no direct link (`diagonal`, the two-hop classes and the EFA classes) have no line; a dashed chord joins such a pair while it is selected.
 - **Class measurement.** A value measured for one mask is shown on every link or pair with that mask, and the panel says where it was measured.
@@ -76,11 +76,11 @@ One card holds the scene, which takes the whole width of the card, with its lege
 - **Colour links by**: link class (seven colours), 512 B latency, or bandwidth. The value modes use two one-hue scales, one for links inside a chip and one for links between chips, because the two are different experiments.
 - **Show links**: all classes, inside chips only, or between chips only. The legend turns single classes on and off, and lists them in two titled groups: `Inside a chip` (same SEngine, R link, D2D link) and `Between chips` (tray link, the two switch-plane classes, rack-to-rack cable).
 - **Selection.** Clicking a link, a chip, or one NeuronCore and then another fills the panel in the menu: class, 512 B latency with its clock, bandwidth with its definition, the range in the class, the link budget, the other clock where it exists, and where the value was measured. The schematic can be driven from the keyboard.
-- **Heatmap**: the 8 × 8 NeuronCores of one chip, the 16 × 16 chips of one node, or all 64 × 64 chips. Latency is above the diagonal and bandwidth below. The selector is in the heatmap card. A cell selects its pair in the scene. EFA pairs are hatched and two-hop pairs are framed.
+- **Selection in the address.** The selection is the `select` parameter of the page's address, written as `selectionKey` writes it: `core:<id>`, `chip:<id>`, `pair:<a>-<b>`, `chips:<a>-<b>` or `link:<id>` (NeuronCore id = 128 × node + 8 × chip + core, chip id = 16 × node + chip). A link such as `/ubx/trainium3/topology?select=pair:0-6` opens the view on that pair, a selection made in the scene replaces the parameter, clearing removes it, and Back and Forward move between addressed selections. `parseSelection` (`view-model.ts`) checks every id against the structure; anything else selects nothing. Two chips that are not tray partners have no gesture in the scene, so `chips:<a>-<b>` is reached through the address, or as two NeuronCores with the same core index.
 - **Zoom to selection.** In the 3D model, a selection moves the camera in about half a second to the selected link, chip or NeuronCore, or to both ends of a pair, and as close as its size allows; the direction of view stays. Return to last view goes back one move at a time (the last 24 are kept), and Reset view returns to the opening view and forgets them. With reduced motion the camera is placed without the move. A drag that is still coasting when the move starts is ended first (`settleControls` in `camera.ts`), so its rest is not applied where the camera arrives. With the switch off, the camera stays where it is, which keeps the whole UltraServer in view for picking two NeuronCores that are far apart. The camera coming closer does not lower the number of draw calls: the model is a few merged meshes, and all of them are submitted from any distance. What it saves is the rasterising of the parts that fall outside the picture and the placing of the labels that do.
 - **Auto-rotate** is off when the page opens. While it turns an untouched home view, opening or closing the menu or resizing the window fits the model again from the angle the camera stands at (`refitDirection`), not from the opening angle. It, Zoom to selection, Return to last view and Reset view act on the 3D camera only.
 - **Camera.** Dragging turns the 3D model; right-drag or Shift-drag pans it. The plain wheel always scrolls the page and never zooms the model. Zoom with Ctrl + wheel (⌘ + wheel on a Mac), a trackpad pinch, the + and − buttons in the scene, or the + and − keys while the scene has focus. A hint names the gesture when the plain wheel is turned over a resting scene. The schematic has no zoom.
-- **Drawing on demand.** The 3D model draws a frame only when its camera, selection, colours or size change, and continuously only while auto-rotate turns it. It draws nothing off screen or in a hidden tab, and auto-rotate rests while the page scrolls. The marks raised by the pointer and the selection are separate layers in the schematic and the heatmap, so moving the pointer does not repaint the 1,088 links or the 4,032 cells. The schematic's own drawing is a layer too, so a repaint elsewhere on the page does not draw its links again. `data-loop`, `data-frames`, `data-distance`, `data-azimuth`, `data-polar`, `data-target` and `data-views` on the model's element report the frame loop and the camera to the tests.
+- **Drawing on demand.** The 3D model draws a frame only when its camera, selection, colours or size change, and continuously only while auto-rotate turns it. It draws nothing off screen or in a hidden tab, and auto-rotate rests while the page scrolls. The marks raised by the pointer and the selection are a separate layer in the schematic, so moving the pointer does not repaint the 1,088 links. The schematic's own drawing is a layer too, so a repaint elsewhere on the page does not draw its links again. `data-loop`, `data-frames`, `data-distance`, `data-azimuth`, `data-polar`, `data-target` and `data-views` on the model's element report the frame loop and the camera to the tests.
 - The CSV download has one row per drawn link, with the measurement of its class.
 
 Positions are schematic: rack membership and node numbering come from the driver source, but the order of trays, the side of each chip, the place of the SEngines on a die and the cable port are not known.
@@ -88,21 +88,21 @@ Positions are schematic: rack membership and node numbering come from the driver
 ## View/API coverage
 
 - `hardware=trainium3&test=topology` returns chart `core-pairs` (series `dma` with 7 rows and `gpsimd` with 1), chart `chip-pairs` (series `node-mask-0` to `node-mask-3`, 63 rows), table `classes` (12 rows), table `cross-chip-core-pairs` (9 rows) and `extras` (structure, clock, message sizes, link budgets, the rate with both links at once and the heatmap scales).
-- Every control is presentation-only: colour mode, shown classes, 3D or 2D, heatmap kind, the menu, zoom to selection, return to last view, reset view, auto-rotate, camera, legend toggles and the selection pick rows and columns of that one result.
+- Every control is presentation-only: colour mode, shown classes, 3D or 2D, the menu, zoom to selection, return to last view, reset view, auto-rotate, camera, legend toggles and the selection (in the scene or in the address) pick rows and columns of that one result.
 - The scene's layout (where a NeuronCore is drawn) is presentation and is not in the API; the structure counts and the id rule are in `extras.structure`.
 - No inference data or unofficial-run overlay is involved: this is static microbenchmark evidence.
 
 ## Not included
 
 - Switch trays, by the product owner's decision.
-- The article's Trainium3n node heatmap (Gen2 switch tray, one switch plane). No file upstream holds its values.
+- The heatmaps. They are the [Heatmap](./heatmap.md) view, `hardware=trainium3&test=heatmap`.
 - A per-link or per-chip spread. Upstream measured one or two placements per mask.
 - Per-NeuronCore shares of a chip-to-chip rate. They were not published as data.
 - Chip-to-chip values between different core indices as lines. They exist for three chip offsets of node 0 only and are in table `cross-chip-core-pairs` and in the panel.
 
 ## Differences from the article
 
-- The article's core-to-core figure was drawn from a newer run that is not published. 14 of its 15 cycle values and 5 of its 7 GB/s labels differ from `core-sendrecv-xseng.json`, by up to 0.47%. The page shows the public file and says so.
+- The article's core-to-core figure was drawn from a newer run that is not published. 14 of its 15 cycle values and 5 of its 7 GB/s labels differ from `core-sendrecv-xseng.json`, by up to 0.47%. The pages show the public file; the result's `limitations` say so.
 - The article's node figure reproduces exactly from the files (5,167, 4,058 and 6,108 to 6,113 cycles; 385, 245 and 112 GB/s).
 - The steady-state rates (385, 245, 112, 149 and 100 GB/s) were entered by hand upstream; their raw captures are not in the repository. 112 GB/s was measured on one two-hop offset and entered for all seven, and 149 GB/s on two same-plane offsets and entered for all eight. The page states this.
 - The link budgets (512, 512 and 128 GB/s per chip) are design values quoted from an earlier SemiAnalysis article, not measurements.

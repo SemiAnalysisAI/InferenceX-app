@@ -10,6 +10,7 @@ import { transcendentalFunctionsTests } from '../support/ubenchx-trainium3/trans
 import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-lnc-communication';
 import { collectivesTests } from '../support/ubenchx-trainium3/collectives';
 import { topologyTests } from '../support/ubenchx-trainium3/topology';
+import { heatmapTests } from '../support/ubenchx-trainium3/heatmap';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -545,9 +546,9 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
-    // Eight views in three sections: Memory, Compute (the tensor engine and the transcendental
-    // functions) and Communication (the collectives and the topology). Intra-LNC Communication is
-    // not one of them: Collectives draws its measurement as a world size.
+    // Nine views in three sections: Memory, Compute (the tensor engine and the transcendental
+    // functions) and Communication (the collectives, the topology and its heatmaps). Intra-LNC
+    // Communication is not one of them: Collectives draws its measurement as a world size.
     cy.get('[role="listbox"] [role="group"]').should(($groups) => {
       const menu = [...$groups].map((group) =>
         [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
@@ -563,7 +564,7 @@ describe('Trainium3 microbenchmark set', () => {
           'Power Throttling',
           'Transcendental Functions',
         ],
-        ['Communication', 'Collectives', 'UltraServer Topology'],
+        ['Communication', 'Collectives', 'UltraServer Topology', 'Heatmap'],
       ]);
     });
     cy.get('body').type('{esc}');
@@ -643,8 +644,7 @@ describe('Trainium3 microbenchmark set', () => {
             );
           });
       }
-      // The topology heatmap keeps the reading notes beside its cells; they are not a footer.
-      cy.get('[data-testid$="-notes"]:not([data-testid$="-heatmap-notes"])').should('not.exist');
+      cy.get('[data-testid$="-notes"]').should('not.exist');
       cy.get('[data-testid$="-methodology-toggle"]').should('not.exist');
       cy.get('[data-testid$="-methodology"]').should('not.exist');
     }
@@ -659,4 +659,5 @@ describe('Trainium3 microbenchmark set', () => {
   intraLncCommunicationTests();
   collectivesTests();
   topologyTests();
+  heatmapTests();
 });

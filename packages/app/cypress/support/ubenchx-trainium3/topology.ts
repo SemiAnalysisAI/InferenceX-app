@@ -15,7 +15,6 @@ const ID = 'trainium3-topology';
 const PANEL = `[data-testid="${ID}-panel"]`;
 const LEGEND = `[data-testid="${ID}-legend"]`;
 const SCHEMATIC = `[data-testid="${ID}-schematic"]`;
-const HEATMAP = `[data-testid="${ID}-heatmap"]`;
 const MODEL = `[data-testid="${ID}-3d"]`;
 const CANVAS = `[data-testid="${ID}-canvas"]`;
 const MENU = `[data-testid="${ID}-menu"]`;
@@ -111,6 +110,24 @@ const emulateReducedMotion = (value: string) =>
       params: { features: [{ name: 'prefers-reduced-motion', value }] },
     }),
   );
+
+/**
+ * Selects through the page's address, as a link to a selection or the Back button does. The model
+ * is a canvas, so a test cannot click a mark in it; the address reaches it all the same.
+ */
+const selectByAddress = (key: string) =>
+  cy.window().then((win) => {
+    const search = new URLSearchParams(win.location.search);
+    search.set('select', key);
+    // The History prototype's own method: the router's wrapper would start a navigation.
+    win.History.prototype.pushState.call(
+      win.history,
+      win.history.state,
+      '',
+      `${win.location.pathname}?${search}`,
+    );
+    win.dispatchEvent(new win.PopStateEvent('popstate'));
+  });
 
 /** The flat schematic stands in for the 3D model, so the tests can reach every mark in the DOM. */
 const visitSchematic = (locale: 'en' | 'zh' = 'en') => {
@@ -247,7 +264,7 @@ export function topologyTests() {
         );
     });
 
-    it('recolours links by value, filters classes, and selects pairs from the heatmaps', () => {
+    it('recolours links by value and filters classes', () => {
       visitSchematic();
       openSettings();
       cy.get(LEGEND).should('have.attr', 'data-color-mode', 'class');
@@ -303,79 +320,54 @@ export function topologyTests() {
       cy.get(`${SCHEMATIC} path.trn3-link`).should('have.length', 1088);
       cy.get(`[data-testid="${ID}-show"]`).should('contain', 'All link classes');
 
-      // The heatmaps are a section of their own under the topology, with their own selector.
-      cy.get(`[data-testid="${ID}-figure"] [data-testid="${ID}-matrix"]`).should('not.exist');
-      cy.get(`[data-testid="${ID}-heatmap-figure"] [data-testid="${ID}-matrix"]`).should(
-        'contain',
-        'One chip: 8 × 8 NeuronCores',
-      );
-      // The chip heatmap: 8 x 8 without its diagonal; a cell selects that pair of NeuronCores.
-      cy.contains('h2', 'Core to core inside one chip (nisa.sendrecv)').should('be.visible');
-      cy.get(HEATMAP).should('have.attr', 'data-kind', 'chip');
-      cy.get(`${HEATMAP} rect.trn3-heat-cell`).should('have.length', 56);
-      cy.get(`${HEATMAP} svg`)
-        .should('contain', '858')
-        .and('contain', 'GPSIMD')
-        .and('contain', '405 GB/s');
-      cy.get(`[data-testid="${ID}-heatmap-notes"]`).should(
-        'contain',
-        'differs from the article by up to 0.47%',
-      );
-      cy.get(`${HEATMAP} [data-cell="0-6"]`).click({ force: true });
-      cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-6');
+      // The heatmaps are a view of their own: this page is the scene alone.
+      cy.get(`[data-testid="${ID}-heatmap-figure"]`).should('not.exist');
+      cy.get('rect.trn3-heat-cell').should('not.exist');
+    });
+
+    it('opens on the selection its address names, and keeps the address in step', () => {
+      // A link to a pair of NeuronCores: the view opens with the pair selected and its details.
+      cy.visit(`${trainium3Path('topology')}?view=2d&select=pair:0-6`, dismissStarModal);
+      cy.get(SCHEMATIC).should('be.visible');
+      cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-6').and('be.visible');
       cy.get(field('class'))
         .should('have.attr', 'data-class', 'diagonal')
         .and('contain', 'No direct link: 2 hops inside the chip');
       cy.get(field('latency')).should('contain', '3,142 cycles');
       cy.get(`[data-testid="${ID}-chord"]`).should('exist');
 
-      chooseOption(`${ID}-matrix`, 'One node: 16 × 16 chips');
-      cy.contains('h2', 'Chip to chip in one node (HBM all_gather)').should('be.visible');
-      cy.get(`${HEATMAP} rect.trn3-heat-cell`).should('have.length', 240);
-      cy.get(`[data-testid="${ID}-heatmap-notes"]`).should('contain', 'Its data is not public');
-      cy.get(`[data-testid="${ID}-heatmap-scales"] [data-scale]`).should('have.length', 2);
-
-      chooseOption(`${ID}-matrix`, 'UltraServer: 64 × 64 chips');
-      cy.get(`${HEATMAP} rect.trn3-heat-cell`).should('have.length', 4032);
-      cy.get(`[data-testid="${ID}-heatmap-scales"]`).should(
-        'contain',
-        'EFA pairs (35,990–38,321 cycles) are beyond this scale.',
-      );
-      // Chip 0 of node 0 with chip 0 of node 3: the rack-to-rack cable.
-      cy.get(`${HEATMAP} [data-cell="0-48"]`).click({ force: true });
-      cy.get(PANEL).should('have.attr', 'data-selection', 'chips:0-48');
-      cy.get(field('class')).should('have.attr', 'data-class', 'cable');
-      cy.get(field('latency')).should('contain', '5,497 cycles');
-      cy.get(field('bandwidth')).should('contain', '100 GB/s per chip');
-      cy.get(`${SCHEMATIC} [data-raised="cable:0-48"]`).should('exist');
-      // The outlines of the selected and the active cells are a second drawing over the matrix,
-      // on its own compositor layer: moving from cell to cell leaves the 4,032 cells as they are.
-      cy.get(`[data-testid="${ID}-heatmap-svg"]`).then(($matrix) => {
-        const changes: MutationRecord[] = [];
-        const observer = new MutationObserver((records) => changes.push(...records));
-        observer.observe($matrix[0], { subtree: true, childList: true, attributes: true });
-        cy.wrap($matrix).focus();
-        cy.wrap($matrix).trigger('keydown', { key: 'ArrowRight' });
-        cy.get(`[data-testid="${ID}-heatmap-marks"]`)
-          .should('have.css', 'will-change', 'transform')
-          .find('rect')
-          .should('have.length', 3)
-          .then(() => {
-            expect([...changes, ...observer.takeRecords()]).to.have.length(0);
-            observer.disconnect();
-          });
-        cy.wrap($matrix).blur();
-      });
-
-      // Selecting a chip opens its own matrix.
+      // A selection made in the scene is written to the address, beside what was there.
       cy.get(`${SCHEMATIC} [data-chip="21"]`).click({ force: true });
       cy.get(PANEL)
         .should('have.attr', 'data-selection', 'chip:21')
         .and('contain', 'Node 1, chip 5');
       cy.get(field('both')).should('contain', '499 GB/s per chip, of a 1,024 GB/s budget');
-      cy.get(HEATMAP)
-        .should('have.attr', 'data-kind', 'chip')
-        .and('have.attr', 'data-context', '21');
+      cy.location('search').should((search) => {
+        const params = new URLSearchParams(search);
+        expect(params.get('select')).to.equal('chip:21');
+        expect(params.get('view')).to.equal('2d');
+      });
+      // Clearing the selection takes it out of the address, and closes the menu it opened.
+      cy.get(field('clear')).click();
+      cy.get(MENU).should('not.exist');
+      cy.location('search').should('equal', '?view=2d');
+
+      // Back and Forward move between selections: chip 0 of node 0 with chip 0 of node 3 is the
+      // rack-to-rack cable.
+      selectByAddress('chips:0-48');
+      cy.get(PANEL).should('have.attr', 'data-selection', 'chips:0-48');
+      cy.get(field('class')).should('have.attr', 'data-class', 'cable');
+      cy.get(field('latency')).should('contain', '5,497 cycles');
+      cy.get(field('bandwidth')).should('contain', '100 GB/s per chip');
+      cy.get(`${SCHEMATIC} [data-raised="cable:0-48"]`).should('exist');
+
+      // What is not a selection of this UltraServer selects nothing: the details close.
+      for (const key of ['core:512', 'pair:3-3', 'chips:0-64', 'link:nothing', 'everything']) {
+        selectByAddress('core:0');
+        cy.get(PANEL).should('have.attr', 'data-selection', 'core:0');
+        selectByAddress(key);
+        cy.get(MENU).should('not.exist');
+      }
     });
 
     it('opens the 3D model without console errors, and falls back to the schematic', () => {
@@ -428,8 +420,8 @@ export function topologyTests() {
         cy.get(`[data-testid="${ID}-instructions"]`).should('contain', 'Drag to rotate');
         cy.get(PANEL).should('contain', 'Select an element to see its details');
 
-        // A heatmap cell selects a pair while the model is shown.
-        cy.get(`${HEATMAP} [data-cell="0-1"]`).click({ force: true });
+        // A selection named by the address reaches the model.
+        selectByAddress('pair:0-1');
         cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-1');
         cy.get(field('class')).should('have.attr', 'data-class', 'seng');
 
@@ -562,7 +554,8 @@ export function topologyTests() {
         });
 
         // Off screen the model draws nothing, even when its selection changes; the change is
-        // drawn when it comes back.
+        // drawn when it comes back. A low window lets the page scroll the whole scene out of it.
+        cy.viewport(1280, 300);
         cy.get(`[data-testid="${ID}-figure"]`).scrollIntoView();
         modelAtRest().then((rest) => {
           cy.scrollTo('bottom');
@@ -572,7 +565,7 @@ export function topologyTests() {
           // The browser reports that the scene left the viewport a frame after the scroll.
           // eslint-disable-next-line cypress/no-unnecessary-waiting -- no element shows that report
           cy.wait(250);
-          cy.get(`${HEATMAP} [data-cell="0-1"]`).click({ force: true });
+          selectByAddress('pair:0-1');
           cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-1');
           // eslint-disable-next-line cypress/no-unnecessary-waiting -- the absence of frames takes time to show
           cy.wait(700);
@@ -585,6 +578,7 @@ export function topologyTests() {
             expect(Number($model.attr('data-frames'))).to.be.greaterThan(rest.frames);
           });
         });
+        cy.viewport(1280, 633);
 
         // A real wheel turn with the pointer on the model scrolls the page (Chromium only: the
         // DevTools protocol sends it through the browser's own input path).
@@ -674,9 +668,9 @@ export function topologyTests() {
               0.01,
             );
 
-            // A pair from the heatmap: the camera goes to the two NeuronCores and comes close.
+            // A pair of NeuronCores: the camera goes to the two and comes close.
             const first: Selection = { kind: 'pair', a: 0, b: 1 };
-            cy.get(`${HEATMAP} [data-cell="0-1"]`).click({ force: true });
+            selectByAddress('pair:0-1');
             cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-1');
             cy.get(MODEL).should(($model) => {
               looksAt($model, focusOf(first));
@@ -687,7 +681,7 @@ export function topologyTests() {
 
             // A second selection is a second view to return through.
             const second: Selection = { kind: 'pair', a: 0, b: 6 };
-            cy.get(`${HEATMAP} [data-cell="0-6"]`).click({ force: true });
+            selectByAddress('pair:0-6');
             cy.get(MODEL).should(($model) => {
               looksAt($model, focusOf(second));
               expect($model.attr('data-views')).to.equal('2');
@@ -719,7 +713,7 @@ export function topologyTests() {
               'aria-checked',
               'false',
             );
-            cy.get(`${HEATMAP} [data-cell="0-3"]`).click({ force: true });
+            selectByAddress('pair:0-3');
             cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-3');
             // However far the menu's contents are scrolled, the camera buttons stay at its top.
             cy.get(MENU).scrollTo('bottom', { ensureScrollable: false });
@@ -740,7 +734,7 @@ export function topologyTests() {
 
             // Switched on again, the next selection moves the camera; Reset view forgets the way back.
             cy.get(`[data-testid="${ID}-zoom-to-selection"]`).click();
-            cy.get(`${HEATMAP} [data-cell="0-1"]`).click({ force: true });
+            selectByAddress('pair:0-1');
             cy.get(MODEL).should(($model) => {
               looksAt($model, focusOf(first));
               expect($model.attr('data-views')).to.equal('1');
@@ -808,7 +802,10 @@ export function topologyTests() {
         const corePairs = rowsOf('core-pairs', 'dma');
         expect(corePairs).to.have.length(7);
         for (const row of corePairs) {
-          cy.get(`${HEATMAP} [data-cell="0-${row.core_mask}"]`).click({ force: true });
+          // One NeuronCore and then another make a pair.
+          cy.get(`${SCHEMATIC} [data-core="0"]`).click({ force: true });
+          cy.get(PANEL).should('have.attr', 'data-selection', 'core:0');
+          cy.get(`${SCHEMATIC} [data-core="${row.core_mask}"]`).click({ force: true });
           cy.get(PANEL).should('have.attr', 'data-selection', `pair:0-${row.core_mask}`);
           cy.get(field('class')).should('have.attr', 'data-class', row.class);
           cy.get(field('latency')).should('contain', `${cycles(row.latency_cycles)} cycles`);
@@ -819,11 +816,10 @@ export function topologyTests() {
         }
 
         // Between the chips of one node: chip 0 with chip c of node 0 is chip mask c, node mask 0.
-        chooseOption(`${ID}-matrix`, 'One node: 16 × 16 chips');
         const chipPairs = rowsOf('chip-pairs', 'node-mask-0');
         expect(chipPairs).to.have.length(15);
         for (const row of chipPairs) {
-          cy.get(`${HEATMAP} [data-cell="0-${row.chip_mask}"]`).click({ force: true });
+          selectByAddress(`chips:0-${row.chip_mask}`);
           cy.get(PANEL).should('have.attr', 'data-selection', `chips:0-${row.chip_mask}`);
           cy.get(field('class')).should('have.attr', 'data-class', row.class);
           cy.get(field('latency')).should('contain', `${cycles(row.latency_cycles)} cycles`);
@@ -839,7 +835,6 @@ export function topologyTests() {
       cy.get(`${SCHEMATIC} path.trn3-link`).should('have.length', 1088);
       cy.get(MENU_TOGGLE).click();
       cy.get(PANEL).should('be.visible');
-      cy.get(`${HEATMAP} rect.trn3-heat-cell`).should('have.length', 56);
     });
   });
 }

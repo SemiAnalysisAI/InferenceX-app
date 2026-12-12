@@ -66,15 +66,7 @@ describe('topology copy', () => {
     }
   });
 
-  it('quotes the link budgets and the structure from the dataset', () => {
-    const budget = TOPOLOGY_EXTRAS.link_budget;
-    expect([budget.tray_gbps, budget.plane_gbps, budget.cable_gbps]).toEqual([512, 512, 128]);
-    expect(en.heatmapCaptions.ultraserver).toContain(
-      '512 GB/s tray link, 512 GB/s to the switch plane, 128 GB/s rack to rack',
-    );
-    expect(zh.heatmapCaptions.ultraserver).toContain(
-      '托盘链路 512 GB/s，到交换平面 512 GB/s，机柜间 128 GB/s',
-    );
+  it('quotes the structure from the dataset', () => {
     const { structure } = TOPOLOGY_EXTRAS;
     expect(structure.racks * 2 * structure.chips_per_node * structure.cores_per_chip).toBe(512);
     expect(en.scene3d).toContain('512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks');
@@ -87,7 +79,6 @@ describe('topology copy', () => {
       ),
     );
     expect([...nodes].toSorted()).toEqual(['0', '1', '3']);
-    expect(en.heatmapCaptions.node).toContain('512 B on nodes 1, 3 and 0');
     // Every launch string has the `<job>@node<n>` form the panel translates.
     for (const row of CHIP_MASK_ROWS)
       for (const launch of row.latency_launches.split('; '))
@@ -112,12 +103,27 @@ describe('topology copy', () => {
     expect(TOPOLOGY_CLASS_ROWS.find((row) => row.class === 'tray')!.chip_pairs).toBe(32);
   });
 
-  it('says on the page what the numbers are not', () => {
-    for (const t of [en, zh]) {
-      expect(t.articleNote).toContain('0.47%');
-      expect(t.trainium3nNote).toContain('Trainium3n');
-    }
+  it('names the empty selection panel', () => {
     expect(en.panelEmpty).toBe('Select an element to see its details');
     expect(en.panelTitle).toBe('Selection details');
+  });
+
+  it('gives each heatmap a reading key for the marks it draws', () => {
+    for (const t of [en, zh]) {
+      // Only the UltraServer matrix has pairs that the runtime carried over EFA.
+      expect(Object.keys(t.heatmapKeyTexts.chip)).toEqual(['above', 'below', 'framed']);
+      expect(Object.keys(t.heatmapKeyTexts.node)).toEqual(['above', 'below', 'framed']);
+      expect(Object.keys(t.heatmapKeyTexts.ultraserver)).toEqual([
+        'above',
+        'below',
+        'hatched',
+        'framed',
+      ]);
+      expect(Object.keys(t.heatmapKeyMarks)).toEqual(['above', 'below', 'hatched', 'framed']);
+    }
+    expect(en.chipInNode(5)).toBe('chip 5');
+    expect(en.heatmapCsvNote(en.heatmapScopes.node)).toBe(
+      'Trainium3 heatmap, Node (16 × 16 chips): one row per cell, without the diagonal',
+    );
   });
 });

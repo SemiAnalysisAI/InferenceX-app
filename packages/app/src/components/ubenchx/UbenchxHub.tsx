@@ -57,6 +57,7 @@ const STRINGS = {
       'intra-lnc-communication': 'Intra-LNC Communication',
       collectives: 'Collectives',
       topology: 'UltraServer Topology',
+      heatmap: 'Heatmap',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -90,6 +91,7 @@ const STRINGS = {
       'intra-lnc-communication': 'LNC 内通信',
       collectives: '集合通信',
       topology: 'UltraServer 拓扑',
+      heatmap: '热力图',
     },
     // zh pending: English placeholders below until the final translation pass.
     set: 'Benchmark set',

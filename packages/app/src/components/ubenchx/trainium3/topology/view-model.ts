@@ -13,7 +13,6 @@ import {
   TOPOLOGY_EXTRAS,
   TOPOLOGY_STRUCTURE,
   topologyLinks,
-  type HeatmapKind,
   type Measurement,
 } from './measure';
 import {
@@ -53,6 +52,35 @@ export function selectionKey(selection: Selection | null): string {
   if (selection.kind === 'chip') return `chip:${selection.chip}`;
   if (selection.kind === 'link') return `link:${selection.id}`;
   return `${selection.kind}:${selection.a}-${selection.b}`;
+}
+
+const ID = /^(?:0|[1-9]\d{0,2})$/u;
+
+/**
+ * The selection a `selectionKey` names, or null for anything else. The key can come from the
+ * page's address (`?select=pair:0-6`), so every id is checked against the structure.
+ */
+export function parseSelection(key: string | null): Selection | null {
+  if (!key) return null;
+  const separator = key.indexOf(':');
+  if (separator < 1) return null;
+  const kind = key.slice(0, separator);
+  const rest = key.slice(separator + 1);
+  if (kind === 'link') return linkById.has(rest) ? { kind, id: rest } : null;
+  const ids = rest.split('-');
+  if (!ids.every((id) => ID.test(id))) return null;
+  const [a, b] = ids.map(Number);
+  const chips = TOPOLOGY_STRUCTURE.nodes * TOPOLOGY_STRUCTURE.chips_per_node;
+  const cores = chips * TOPOLOGY_STRUCTURE.cores_per_chip;
+  if (ids.length === 1) {
+    if (kind === 'core') return a < cores ? { kind, core: a } : null;
+    if (kind === 'chip') return a < chips ? { kind, chip: a } : null;
+    return null;
+  }
+  if (ids.length !== 2 || a === b) return null;
+  if (kind === 'pair') return a < cores && b < cores ? { kind, a, b } : null;
+  if (kind === 'chips') return a < chips && b < chips ? { kind, a, b } : null;
+  return null;
 }
 
 /**
@@ -112,7 +140,7 @@ export interface Highlight {
 
 const EMPTY: Highlight = { cores: new Set(), chips: new Set(), links: new Set(), chord: null };
 
-/** The marks a selection (or a hovered heatmap cell) raises in the scene. */
+/** The marks a selection raises in the scene. */
 export function highlightOf(selection: Selection | null): Highlight {
   if (!selection) return EMPTY;
   const links = topologyLinks();
@@ -173,71 +201,6 @@ export function selectionClass(selection: Selection | null): TopologyClass | nul
   if (selection.kind === 'chips')
     return pairClass(firstCoreOfChip(selection.a), firstCoreOfChip(selection.b));
   return null;
-}
-
-/** The chip a heatmap of one chip shows: the chip of the selection, or chip 0 of node 0. */
-export function contextChip(selection: Selection | null): number {
-  if (!selection) return 0;
-  if (selection.kind === 'chip') return selection.chip;
-  if (selection.kind === 'core') return selection.core >> 3;
-  if (selection.kind === 'pair') return selection.a >> 3;
-  if (selection.kind === 'chips') return selection.a;
-  return linkOf(selection.id).chips[0];
-}
-
-// ---- heatmaps ----------------------------------------------------------------------------------
-
-/**
- * What a heatmap cell selects. A chip heatmap holds the NeuronCores of the context chip, a node
- * heatmap the chips of the context chip's node, and the UltraServer heatmap all 64 chips.
- */
-export function heatmapSelection(
-  kind: HeatmapKind,
-  row: number,
-  column: number,
-  context: number,
-): Selection {
-  if (kind === 'chip') return { kind: 'pair', a: 8 * context + row, b: 8 * context + column };
-  const first = kind === 'node' ? context & ~15 : 0;
-  return { kind: 'chips', a: first + row, b: first + column };
-}
-
-/**
- * The cells of a heatmap that a selection covers, as unordered (row, column) pairs: the heatmap
- * marks both triangles. Empty when the selection is not a pair or lies outside the heatmap.
- */
-export function heatmapPairs(
-  kind: HeatmapKind,
-  selection: Selection | null,
-  context: number,
-): [number, number][] {
-  if (!selection || selection.kind === 'core' || selection.kind === 'chip') return [];
-  let cores: [number, number][] = [];
-  let chips: readonly [number, number];
-  if (selection.kind === 'pair') {
-    cores = [[selection.a, selection.b]];
-    chips = [selection.a >> 3, selection.b >> 3];
-  } else if (selection.kind === 'chips') {
-    chips = [selection.a, selection.b];
-  } else {
-    const entry = linkOf(selection.id);
-    ({ chips } = entry);
-    if (entry.endKind === 'core') cores = [[entry.a, entry.b]];
-    else if (entry.endKind === 'sengine' && chips[0] === chips[1])
-      // An R or D2D link carries the four pairs between the NeuronCores of its two SEngines.
-      cores = [0, 1].flatMap((i) =>
-        [0, 1].map((j): [number, number] => [2 * entry.a + i, 2 * entry.b + j]),
-      );
-  }
-  if (kind === 'chip')
-    return chips[0] === chips[1] && chips[0] === context
-      ? cores.map(([a, b]) => [a & 7, b & 7])
-      : [];
-  if (chips[0] === chips[1]) return [];
-  if (kind === 'ultraserver') return [[chips[0], chips[1]]];
-  return chips[0] >> 4 === chips[1] >> 4 && chips[0] >> 4 === context >> 4
-    ? [[chips[0] & 15, chips[1] & 15]]
-    : [];
 }
 
 // ---- which classes are drawn -------------------------------------------------------------------

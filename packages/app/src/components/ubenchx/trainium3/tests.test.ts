@@ -41,8 +41,8 @@ describe('Trainium3 test registry', () => {
       'power-throttling',
       'transcendental-functions',
     ]);
-    // The collectives and the topology.
-    expect(sectionOf('communication')).toEqual(['collectives', 'topology']);
+    // The collectives, the topology, and the topology's measurements as heatmaps.
+    expect(sectionOf('communication')).toEqual(['collectives', 'topology', 'heatmap']);
   });
 
   it('opens the first test of the menu by default', () => {
@@ -64,6 +64,7 @@ describe('Trainium3 test registry', () => {
       'transcendental-functions',
       'collectives',
       'topology',
+      'heatmap',
     ]);
     // The same menu on every listed page, whichever page it is drawn on.
     for (const slug of menu)

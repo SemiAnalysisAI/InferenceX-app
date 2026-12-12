@@ -1342,7 +1342,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/ubenchx/trainium3/results.ts',
-    sourceSha256: 'ed58f3be15752ee426f60a23b8f260fb2f3d46801517dec331f2b4ce7a13b4ec',
+    sourceSha256: 'c06a1a4ba92fbb484422cfcbbbd029e4c29b2b40b4348353083f1dfed5617602',
     reviewArea: {
       en: 'The Trainium3 microbenchmark results the uBenchX API serves for hardware=trainium3, one per test.',
       zh: 'uBenchX API 在 hardware=trainium3 时返回的 Trainium3 微基准测试结果，每个测试一项。',
