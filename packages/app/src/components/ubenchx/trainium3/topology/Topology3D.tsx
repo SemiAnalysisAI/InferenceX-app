@@ -1,6 +1,10 @@
 'use client';
 
+import { Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { track } from '@/lib/analytics/analytics';
 
 import { SCENE_COLORS } from './colors';
 import { buildLayout3D } from './layout';
@@ -10,6 +14,11 @@ import { sameTarget, type SceneProps, type SceneTarget } from './scene-types';
 import { highlightOf, selectionClass, type Highlight } from './view-model';
 
 const LABELS = buildLayout3D(TOPOLOGY_STRUCTURE).labels;
+/** How long the hint about the zoom gesture stays after a plain wheel over the scene, in ms. */
+const WHEEL_HINT_MS = 2400;
+/** The camera's distance is multiplied by this for one press of a zoom button or key. */
+const ZOOM_IN = 0.85;
+const ZOOM_OUT = 1.18;
 
 const hoverHighlight = (target: SceneTarget | null): Highlight => ({
   cores: new Set(target?.kind === 'core' ? [target.core] : []),
@@ -52,6 +61,8 @@ export function Topology3D({
   const sceneRef = useRef<Scene3D | null>(null);
   const [hovered, setHovered] = useState<SceneTarget | null>(null);
   const [ready, setReady] = useState(false);
+  const [wheelHint, setWheelHint] = useState(false);
+  const wheelHintTimer = useRef(0);
 
   const selected = useMemo(() => highlightOf(selection), [selection]);
   const hinted = useMemo(
@@ -104,6 +115,11 @@ export function Topology3D({
           setReady(true);
           latest.current.onReady();
         },
+        onPlainWheel: () => {
+          setWheelHint(true);
+          window.clearTimeout(wheelHintTimer.current);
+          wheelHintTimer.current = window.setTimeout(() => setWheelHint(false), WHEEL_HINT_MS);
+        },
       });
     } catch {
       latest.current.onUnavailable();
@@ -119,6 +135,8 @@ export function Topology3D({
     return () => {
       sceneRef.current = null;
       setReady(false);
+      window.clearTimeout(wheelHintTimer.current);
+      setWheelHint(false);
       scene.dispose();
     };
   }, [reducedMotion]);
@@ -162,9 +180,9 @@ export function Topology3D({
       ArrowRight: [turn, 0, 1],
       ArrowUp: [0, -turn, 1],
       ArrowDown: [0, turn, 1],
-      '+': [0, 0, 0.85],
-      '=': [0, 0, 0.85],
-      '-': [0, 0, 1.18],
+      '+': [0, 0, ZOOM_IN],
+      '=': [0, 0, ZOOM_IN],
+      '-': [0, 0, ZOOM_OUT],
     };
     if (moves[event.key]) {
       event.preventDefault();
@@ -175,6 +193,11 @@ export function Topology3D({
     } else if (event.key === 'Escape') {
       onPick(null);
     }
+  };
+
+  const zoom = (direction: 'in' | 'out') => {
+    sceneRef.current?.nudge(0, 0, direction === 'in' ? ZOOM_IN : ZOOM_OUT);
+    track('ubenchx_view_zoomed', { test: 'topology', direction });
   };
 
   return (
@@ -203,6 +226,40 @@ export function Topology3D({
             {label.kind === 'rack' ? t.rack(label.index) : t.node(label.index)}
           </span>
         ))}
+      </div>
+      {wheelHint && (
+        <p
+          className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-14"
+          data-testid="trainium3-topology-wheel-hint"
+        >
+          <span className="rounded-md bg-black/75 px-3 py-1.5 text-center text-xs font-medium text-white">
+            {t.wheelHint}
+          </span>
+        </p>
+      )}
+      <div className="absolute bottom-3 right-3 flex flex-col gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-xs"
+          aria-label={t.zoomIn}
+          title={t.zoomIn}
+          data-testid="trainium3-topology-zoom-in"
+          onClick={() => zoom('in')}
+        >
+          <Plus />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-xs"
+          aria-label={t.zoomOut}
+          title={t.zoomOut}
+          data-testid="trainium3-topology-zoom-out"
+          onClick={() => zoom('out')}
+        >
+          <Minus />
+        </Button>
       </div>
     </div>
   );

@@ -7,6 +7,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import { classColor, SCENE_COLORS } from './colors';
 import {
+  canDraw,
+  holdsStill,
+  keepsRunning,
+  sways,
+  wheelGesture,
+  type LoopState,
+} from './interaction';
+import {
   buildLayout3D,
   linkPolyline3D,
   pairChord3D,
@@ -25,6 +33,16 @@ const FOV = 32;
 /** The camera sways this far to each side of where the reader left it, in radians. */
 const SWAY = 0.36;
 const SWAY_SPEED = 0.55;
+/** The page counts as scrolling for this long after its last scroll event, in milliseconds. */
+const SCROLL_QUIET_MS = 160;
+/** The loop is reported as idle once no frame was drawn for this long, in milliseconds. */
+const IDLE_REPORT_MS = 200;
+/**
+ * Frames the loop keeps running after the camera last moved. OrbitControls reports a damped
+ * camera as unchanged as soon as one step falls under its threshold, although the motion has not
+ * run out; these frames let it finish instead of resuming at the next input.
+ */
+const SETTLE_FRAMES = 24;
 
 const OPACITY: Record<LinkClass, number> = {
   seng: 1,
@@ -49,6 +67,8 @@ export interface Scene3DOptions {
   onHover: (target: SceneTarget | null, position: { x: number; y: number } | null) => void;
   /** Called after the first frame is on screen. */
   onReady: () => void;
+  /** The reader turned the plain wheel over a resting scene: the page scrolls, the model does not zoom. */
+  onPlainWheel: () => void;
 }
 
 export interface Scene3D {
@@ -62,7 +82,7 @@ export interface Scene3D {
   ) => void;
   setAutoRotate: (enabled: boolean) => void;
   resetView: () => void;
-  /** Keyboard control: turn by radians, tilt by radians, or zoom by a factor. */
+  /** Keyboard and button control: turn by radians, tilt by radians, or zoom by a factor. */
   nudge: (turn: number, tilt: number, zoom: number) => void;
   dispose: () => void;
 }
@@ -70,6 +90,12 @@ export interface Scene3D {
 const color = new THREE.Color();
 const matrix = new THREE.Matrix4();
 const vector = new THREE.Vector3();
+
+/** Empties a group of raised marks. Their geometry goes; their materials belong to the scene. */
+const clearMarks = (group: THREE.Group) => {
+  for (const child of group.children) (child as THREE.Mesh | THREE.Line).geometry.dispose();
+  group.clear();
+};
 
 /** Keeps a lost WebGL context restorable instead of letting the browser discard it. */
 const onContextLost = (event: Event) => event.preventDefault();
@@ -178,41 +204,51 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   }
 
   // ---- raised marks: the selection and what the pointer is on ----------------------------------
-  const raised = new THREE.Group();
-  scene.add(raised);
-  const clearRaised = () => {
-    while (raised.children.length > 0) {
-      const child = raised.children[0];
-      raised.remove(child);
-      const mesh = child as THREE.Mesh | THREE.Line;
-      mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
+  // Their materials live as long as the scene. Disposing the material of the last raised mark
+  // deletes its shader program, and the next mark then compiles and links it again: tens of
+  // milliseconds of main-thread time for every link the pointer crosses.
+  const tubeMaterials = new Map<string, THREE.MeshBasicMaterial>();
+  const chordMaterials = new Map<string, THREE.LineDashedMaterial>();
+  const tubeMaterial = (fill: string) => {
+    let material = tubeMaterials.get(fill);
+    if (!material) {
+      material = keep(new THREE.MeshBasicMaterial({ color: fill }));
+      tubeMaterials.set(fill, material);
     }
+    return material;
   };
-  const tube = (points: readonly Vec3[], fill: string, radius: number) => {
+  const chordMaterial = (fill: string) => {
+    let material = chordMaterials.get(fill);
+    if (!material) {
+      material = keep(new THREE.LineDashedMaterial({ color: fill, dashSize: 0.42, gapSize: 0.3 }));
+      chordMaterials.set(fill, material);
+    }
+    return material;
+  };
+  const hintedMarks = new THREE.Group();
+  const selectedMarks = new THREE.Group();
+  scene.add(hintedMarks, selectedMarks);
+  const tube = (group: THREE.Group, points: readonly Vec3[], fill: string, radius: number) => {
     const path = new THREE.CatmullRomCurve3(
       points.map((point) => new THREE.Vector3(...point)),
       false,
       'catmullrom',
       0,
     );
-    raised.add(
+    group.add(
       new THREE.Mesh(
         new THREE.TubeGeometry(path, Math.max(1, (points.length - 1) * 2), radius, 6),
-        new THREE.MeshBasicMaterial({ color: fill }),
+        tubeMaterial(fill),
       ),
     );
   };
-  const chord = (pair: readonly [number, number], fill: string) => {
+  const chord = (group: THREE.Group, pair: readonly [number, number], fill: string) => {
     const geometry = new THREE.BufferGeometry().setFromPoints(
       pairChord3D(layout, pair[0], pair[1]).map((point) => new THREE.Vector3(...point)),
     );
-    const line = new THREE.Line(
-      geometry,
-      new THREE.LineDashedMaterial({ color: fill, dashSize: 0.42, gapSize: 0.3 }),
-    );
+    const line = new THREE.Line(geometry, chordMaterial(fill));
     line.computeLineDistances();
-    raised.add(line);
+    group.add(line);
   };
 
   let mode: ColorMode = 'class';
@@ -235,13 +271,39 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
     dirty = true;
   };
 
+  const linkIndex = new Map(links.map((entry, index) => [entry.id, index]));
+  interface Drawn {
+    highlight: Highlight;
+    chord: TopologyClass | null;
+    mode: ColorMode;
+  }
+  /** Rebuilds the raised links and the chord of one group, unless it already shows them. */
+  const drawMarks = (
+    group: THREE.Group,
+    drawn: Drawn | null,
+    highlight: Highlight,
+    chordClass: TopologyClass | null,
+    radius: number,
+  ): Drawn => {
+    if (drawn?.highlight === highlight && drawn.chord === chordClass && drawn.mode === mode)
+      return drawn;
+    clearMarks(group);
+    for (const id of highlight.links) {
+      const index = linkIndex.get(id)!;
+      tube(group, polylines[index], linkColor(links[index], mode), radius);
+    }
+    if (highlight.chord && chordClass) chord(group, highlight.chord, classColor(chordClass));
+    return { highlight, chord: chordClass, mode };
+  };
+  let drawnHinted: Drawn | null = null;
+  let drawnSelected: Drawn | null = null;
+
   const setHighlight: Scene3D['setHighlight'] = (selected, selectedChord, hinted, hintedChord) => {
     for (const id of marked.cores) {
       placeCore(id, 1);
       cores.setColorAt(id, color.set(SCENE_COLORS.core));
     }
     for (const id of marked.chips) chips.setColorAt(id, color.set(SCENE_COLORS.chip));
-    clearRaised();
     marked = {
       cores: [...hinted.cores, ...selected.cores],
       chips: [...hinted.chips, ...selected.chips],
@@ -256,17 +318,15 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       cores.setColorAt(id, color.set(SCENE_COLORS.coreSelected));
     }
     for (const id of selected.chips) chips.setColorAt(id, color.set(SCENE_COLORS.chipSelected));
-    const byId = new Map(links.map((entry, index) => [entry.id, index]));
-    for (const id of hinted.links) {
-      const index = byId.get(id)!;
-      tube(polylines[index], linkColor(links[index], mode), 0.045);
-    }
-    for (const id of selected.links) {
-      const index = byId.get(id)!;
-      tube(polylines[index], linkColor(links[index], mode), selected.links.size > 4 ? 0.05 : 0.085);
-    }
-    if (hinted.chord && hintedChord) chord(hinted.chord, classColor(hintedChord));
-    if (selected.chord && selectedChord) chord(selected.chord, classColor(selectedChord));
+    // A moving pointer changes only what is hinted: the selection's tubes are left as they are.
+    drawnHinted = drawMarks(hintedMarks, drawnHinted, hinted, hintedChord, 0.045);
+    drawnSelected = drawMarks(
+      selectedMarks,
+      drawnSelected,
+      selected,
+      selectedChord,
+      selected.links.size > 4 ? 0.05 : 0.085,
+    );
     cores.instanceMatrix.needsUpdate = true;
     if (cores.instanceColor) cores.instanceColor.needsUpdate = true;
     if (chips.instanceColor) chips.instanceColor.needsUpdate = true;
@@ -308,48 +368,96 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   let swayDirection = 1;
   let autoRotate = false;
   let pointerInside = false;
-  controls.addEventListener('start', () => {
-    moved = true;
-  });
-  controls.addEventListener('end', () => {
-    swayHome = controls.getAzimuthalAngle();
-  });
+  /** The page counts as scrolling until this time, on the `performance.now()` clock. */
+  let scrollQuietAt = 0;
+  let size = { width: 1, height: 1 };
 
   const resize = () => {
-    const width = Math.max(1, container.clientWidth);
-    const height = Math.max(1, container.clientHeight);
-    renderer.setSize(width, height, false);
-    camera.aspect = width / height;
+    size = {
+      width: Math.max(1, container.clientWidth),
+      height: Math.max(1, container.clientHeight),
+    };
+    renderer.setSize(size.width, size.height, false);
+    camera.aspect = size.width / size.height;
     camera.updateProjectionMatrix();
     if (!moved) {
       frame();
       swayHome = controls.getAzimuthalAngle();
     }
     dirty = true;
+    requestFrame();
   };
-  const observer = new ResizeObserver(resize);
-  observer.observe(container);
 
+  /** What each label last had written to its style: an unmoved label costs no DOM write. */
+  const placed = options.labels.map(() => ({ visible: false, transform: '' }));
   const placeLabels = () => {
-    const width = container.clientWidth;
-    const height = container.clientHeight;
-    for (const label of options.labels) {
+    for (const [index, label] of options.labels.entries()) {
       vector.set(...label.position).project(camera);
       const visible = vector.z < 1 && Math.abs(vector.x) < 1.1 && Math.abs(vector.y) < 1.1;
-      label.element.style.display = visible ? '' : 'none';
-      label.element.style.transform = `translate(-50%, -50%) translate(${((vector.x + 1) / 2) * width}px, ${((1 - vector.y) / 2) * height}px)`;
+      const transform = visible
+        ? `translate(-50%, -50%) translate(${(((vector.x + 1) / 2) * size.width).toFixed(1)}px, ${(((1 - vector.y) / 2) * size.height).toFixed(1)}px)`
+        : placed[index].transform;
+      if (placed[index].visible !== visible) label.element.style.display = visible ? '' : 'none';
+      if (placed[index].transform !== transform) label.element.style.transform = transform;
+      placed[index] = { visible, transform };
     }
   };
 
-  // ---- frame loop: runs only while the scene is on screen and the tab is visible ---------------
+  // ---- frame loop: draws on demand ---------------------------------------------------------------
+  // Nothing is scheduled while the scene rests. An input, a selection, a resize or the scene
+  // coming back on screen asks for one frame; only auto-rotate and a settling camera ask for the
+  // next one. See `interaction.ts` for the rules.
   let frameId = 0;
   let onScreen = true;
   let ready = false;
   let disposed = false;
+  let frames = 0;
+  let lastFrameAt = 0;
+  let reportTimer = 0;
+  let settleFrames = 0;
+  const loopState = (): LoopState => ({
+    onScreen,
+    tabHidden: document.hidden,
+    autoRotate,
+    pointerInside,
+    scrolling: performance.now() < scrollQuietAt,
+    travelling: false,
+    settling: settleFrames > 0,
+  });
+
+  /** Test hooks on the container, written when the loop starts and when it comes to rest. */
+  const report = () => {
+    reportTimer = 0;
+    if (disposed) return;
+    if (frameId || performance.now() - lastFrameAt < IDLE_REPORT_MS) {
+      reportTimer = window.setTimeout(report, IDLE_REPORT_MS);
+      return;
+    }
+    container.dataset.frames = String(frames);
+    container.dataset.distance = camera.position.distanceTo(controls.target).toFixed(2);
+    container.dataset.loop = 'idle';
+  };
+
+  const draw = () => {
+    dirty = false;
+    renderer.render(scene, camera);
+    placeLabels();
+    frames += 1;
+    lastFrameAt = performance.now();
+    if (container.dataset.loop !== 'running') container.dataset.loop = 'running';
+    reportTimer ||= window.setTimeout(report, IDLE_REPORT_MS);
+    if (!ready) {
+      ready = true;
+      options.onReady();
+    }
+  };
+
   const tick = () => {
     frameId = 0;
     if (disposed) return;
-    controls.autoRotate = autoRotate && !pointerInside;
+    const state = loopState();
+    if (!canDraw(state)) return;
+    controls.autoRotate = sways(state);
     if (controls.autoRotate) {
       // Sway about the angle the reader last left the camera at, instead of turning all the way
       // round: the racks are thin, and edge-on they cannot be read.
@@ -359,29 +467,44 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       else if (offset < -SWAY) swayDirection = 1;
       controls.autoRotateSpeed = -swayDirection * SWAY_SPEED;
     }
-    const changed = controls.update();
-    if (changed || dirty) {
-      dirty = false;
-      renderer.render(scene, camera);
-      placeLabels();
-      if (!ready) {
-        ready = true;
-        options.onReady();
-      }
+    if (!holdsStill(state)) {
+      if (settleFrames > 0) settleFrames -= 1;
+      // A camera that moved raises `change`, which marks the scene dirty and restarts the count.
+      controls.update();
     }
-    schedule();
+    if (dirty) draw();
+    if (keepsRunning(loopState())) requestFrame();
   };
-  const schedule = () => {
-    if (!frameId && onScreen && !document.hidden && !disposed)
-      frameId = requestAnimationFrame(tick);
-  };
+  function requestFrame() {
+    if (!frameId && !disposed && canDraw(loopState())) frameId = requestAnimationFrame(tick);
+  }
+
+  controls.addEventListener('start', () => {
+    moved = true;
+  });
+  controls.addEventListener('end', () => {
+    swayHome = controls.getAzimuthalAngle();
+  });
+  controls.addEventListener('change', () => {
+    dirty = true;
+    if (controls.enableDamping) settleFrames = SETTLE_FRAMES;
+    requestFrame();
+  });
+
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
   const visibility = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
-    schedule();
+    requestFrame();
   });
   visibility.observe(container);
-  const onVisibility = () => schedule();
+  const onVisibility = () => requestFrame();
   document.addEventListener('visibilitychange', onVisibility);
+  // Capture, so the scroll of any scroller on the page is seen, not only the window's.
+  const onScroll = () => {
+    scrollQuietAt = performance.now() + SCROLL_QUIET_MS;
+  };
+  window.addEventListener('scroll', onScroll, { passive: true, capture: true });
 
   // ---- picking ---------------------------------------------------------------------------------
   const raycaster = new THREE.Raycaster();
@@ -417,11 +540,22 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
 
   let pending: PointerEvent | null = null;
   let hoverFrame = 0;
+  let hoverTimer = 0;
   let down: { x: number; y: number } | null = null;
   let hovering = false;
   const flushHover = () => {
     hoverFrame = 0;
     if (!pending || disposed) return;
+    // While the page scrolls, the scene moves under a resting pointer and every frame would pick
+    // a new mark. The pick waits until the page has stopped.
+    const wait = scrollQuietAt - performance.now();
+    if (wait > 0) {
+      hoverTimer ||= window.setTimeout(() => {
+        hoverTimer = 0;
+        hoverFrame ||= requestAnimationFrame(flushHover);
+      }, wait + 10);
+      return;
+    }
     const event = pending;
     pending = null;
     const target = event.buttons === 0 ? pick(event.clientX, event.clientY) : null;
@@ -449,7 +583,7 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       hovering = false;
       options.onHover(null, null);
     }
-    schedule();
+    requestFrame();
   };
   const onPointerDown = (event: PointerEvent) => {
     down = { x: event.clientX, y: event.clientY };
@@ -487,27 +621,54 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
     camera.lookAt(controls.target);
     swayHome = spherical.theta;
     dirty = true;
-    schedule();
+    requestFrame();
   };
+
+  // ---- wheel -----------------------------------------------------------------------------------
+  // OrbitControls zooms on every wheel event and cancels it, so the page cannot scroll while the
+  // pointer is over the scene. This listener sits in front of it and keeps every wheel event from
+  // it: the plain wheel is left to the page, and only Ctrl or Cmd + wheel zooms. A trackpad pinch
+  // arrives as Ctrl + wheel without the key, in smaller steps.
+  let ctrlDown = false;
+  const onCtrl = (event: KeyboardEvent) => {
+    if (event.key === 'Control') ctrlDown = event.type === 'keydown';
+  };
+  const onBlur = () => {
+    ctrlDown = false;
+  };
+  const onWheel = (event: WheelEvent) => {
+    event.stopPropagation();
+    const gesture = wheelGesture(event, event.ctrlKey && !ctrlDown && !event.metaKey);
+    if (gesture.kind === 'scroll') {
+      // A wheel event that arrives while the page already moves is a reader scrolling past.
+      if (performance.now() >= scrollQuietAt) options.onPlainWheel();
+      return;
+    }
+    event.preventDefault();
+    nudge(0, 0, gesture.factor);
+  };
+  container.addEventListener('wheel', onWheel, { capture: true, passive: false });
+  window.addEventListener('keydown', onCtrl, { capture: true, passive: true });
+  window.addEventListener('keyup', onCtrl, { capture: true, passive: true });
+  window.addEventListener('blur', onBlur);
 
   setLinks('class', hidden);
   resize();
-  schedule();
 
   return {
     canvas,
     setLinks: (nextMode, nextHidden) => {
       setLinks(nextMode, nextHidden);
-      schedule();
+      requestFrame();
     },
     setHighlight: (...parameters) => {
       setHighlight(...parameters);
-      schedule();
+      requestFrame();
     },
     setAutoRotate: (enabled) => {
       autoRotate = enabled && !options.reducedMotion;
       swayHome = controls.getAzimuthalAngle();
-      schedule();
+      requestFrame();
     },
     resetView: () => {
       moved = false;
@@ -515,16 +676,23 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       frame();
       swayHome = controls.getAzimuthalAngle();
       dirty = true;
-      schedule();
+      requestFrame();
     },
     nudge,
     dispose: () => {
       disposed = true;
       if (frameId) cancelAnimationFrame(frameId);
       if (hoverFrame) cancelAnimationFrame(hoverFrame);
+      window.clearTimeout(hoverTimer);
+      window.clearTimeout(reportTimer);
       observer.disconnect();
       visibility.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('scroll', onScroll, { capture: true });
+      container.removeEventListener('wheel', onWheel, { capture: true });
+      window.removeEventListener('keydown', onCtrl, { capture: true });
+      window.removeEventListener('keyup', onCtrl, { capture: true });
+      window.removeEventListener('blur', onBlur);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerenter', onPointerEnter);
       canvas.removeEventListener('pointerleave', onPointerLeave);
@@ -532,7 +700,8 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
-      clearRaised();
+      clearMarks(hintedMarks);
+      clearMarks(selectedMarks);
       for (const mesh of [cores, chips, trays]) mesh.dispose();
       for (const item of disposables) item.dispose();
       renderer.dispose();

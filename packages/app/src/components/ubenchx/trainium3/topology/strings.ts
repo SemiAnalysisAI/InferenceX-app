@@ -45,7 +45,10 @@ export const STRINGS = {
     scene2d:
       'Schematic of a Trainium3 UltraServer: 512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks, with the links between them',
     instructions3d:
-      'Drag to rotate, scroll to zoom, right-drag or Shift-drag to pan. Click a link, a chip, or one NeuronCore and then another.',
+      'Drag to rotate, right-drag or Shift-drag to pan. Zoom with Ctrl + scroll (⌘ + scroll on a Mac), a pinch, or the + and − buttons; the plain wheel scrolls the page. Click a link, a chip, or one NeuronCore and then another.',
+    wheelHint: 'Hold Ctrl (⌘ on a Mac) and scroll to zoom the model',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
     instructions2d:
       'Click a link, a chip, or one NeuronCore and then another. Keyboard: arrow keys move between NeuronCores, Enter selects, C selects the chip, Esc clears.',
     loading3d: 'Loading the 3D model. Until it is ready, the schematic shows the same structure.',
@@ -333,8 +336,12 @@ export const STRINGS = {
       'Trainium3 UltraServer 的 3D 模型：512 个 NeuronCore 分布在 2 个机柜、4 个节点、32 个托盘的 64 颗芯片上，并画出它们之间的链路',
     scene2d:
       'Trainium3 UltraServer 的示意图：512 个 NeuronCore 分布在 2 个机柜、4 个节点、32 个托盘的 64 颗芯片上，并画出它们之间的链路',
+    // zh pending: English placeholders for the next four strings until the final translation pass.
     instructions3d:
-      '拖动旋转，滚轮缩放，右键拖动或按住 Shift 拖动平移。点击一条链路、一颗芯片，或先后点击两个 NeuronCore。',
+      'Drag to rotate, right-drag or Shift-drag to pan. Zoom with Ctrl + scroll (⌘ + scroll on a Mac), a pinch, or the + and − buttons; the plain wheel scrolls the page. Click a link, a chip, or one NeuronCore and then another.',
+    wheelHint: 'Hold Ctrl (⌘ on a Mac) and scroll to zoom the model',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
     instructions2d:
       '点击一条链路、一颗芯片，或先后点击两个 NeuronCore。键盘：方向键在 NeuronCore 间移动，Enter 选中，C 选中所在芯片，Esc 取消。',
     loading3d: '正在加载 3D 模型。加载完成前，示意图展示的是同一结构。',

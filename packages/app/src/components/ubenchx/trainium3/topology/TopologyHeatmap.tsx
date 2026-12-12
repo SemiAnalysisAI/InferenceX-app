@@ -401,13 +401,23 @@ export function TopologyHeatmap({
       >
         <title>{t.heatmapAria[kind]}</title>
         <Grid t={t} kind={kind} />
-        <g pointerEvents="none">
-          {marked.flatMap(([a, b]) => [
-            outline(a, b, `s${a}-${b}`, 'var(--primary)', kind === 'ultraserver' ? 2.5 : 3.5),
-            outline(b, a, `s${b}-${a}`, 'var(--primary)', kind === 'ultraserver' ? 2.5 : 3.5),
-          ])}
-          {active && outline(active.row, active.column, 'active', 'var(--foreground)', 2)}
-        </g>
+      </svg>
+      {/*
+        The outlines of the hovered and the selected cells are a second drawing on its own
+        compositor layer. Inside the first one, every cell the pointer crossed made the browser
+        paint the whole matrix again: up to 4,032 cells.
+      */}
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="pointer-events-none absolute inset-0 h-full w-full will-change-transform"
+        aria-hidden="true"
+        data-testid={`${HEATMAP}-marks`}
+      >
+        {marked.flatMap(([a, b]) => [
+          outline(a, b, `s${a}-${b}`, 'var(--primary)', kind === 'ultraserver' ? 2.5 : 3.5),
+          outline(b, a, `s${b}-${a}`, 'var(--primary)', kind === 'ultraserver' ? 2.5 : 3.5),
+        ])}
+        {active && outline(active.row, active.column, 'active', 'var(--foreground)', 2)}
       </svg>
       {active && entry && (
         <div

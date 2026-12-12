@@ -9,6 +9,8 @@ const PANEL = `[data-testid="${ID}-panel"]`;
 const LEGEND = `[data-testid="${ID}-legend"]`;
 const SCHEMATIC = `[data-testid="${ID}-schematic"]`;
 const HEATMAP = `[data-testid="${ID}-heatmap"]`;
+const MODEL = `[data-testid="${ID}-3d"]`;
+const CANVAS = `[data-testid="${ID}-canvas"]`;
 
 const field = (name: string) => `[data-testid="${ID}-panel-${name}"]`;
 const API = '/api/v1/views/ubenchx?hardware=trainium3&test=topology';
@@ -22,6 +24,33 @@ interface ApiChart {
   series: { key: string; rows: Record<string, number & string>[] }[];
 }
 const drawn = (name: string) => topologyLinks().filter((entry) => entry.class === name).length;
+
+/** A wheel event as a script can send it. It cannot scroll the page, but it can be cancelled. */
+const sendWheel = (target: Element, init: WheelEventInit) => {
+  const view = target.ownerDocument.defaultView!;
+  const event = new view.WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+};
+
+/** A point of the page under test, in the coordinates of the browser window that holds it. */
+const inBrowserWindow = (x: number, y: number) => {
+  // Cypress shows the page in a frame of its own window, scaled down when it does not fit.
+  const frame = window.top!.document.querySelector<HTMLIFrameElement>('iframe.aut-iframe')!;
+  const box = frame.getBoundingClientRect();
+  const scale = box.width / frame.offsetWidth;
+  return { x: box.left + x * scale, y: box.top + y * scale };
+};
+
+/** The 3D model's own counters, written when its frame loop comes to rest. */
+const modelAtRest = () =>
+  cy
+    .get(MODEL)
+    .should('have.attr', 'data-loop', 'idle')
+    .then(($model) => ({
+      frames: Number($model.attr('data-frames')),
+      distance: Number($model.attr('data-distance')),
+    }));
 
 /** The flat schematic stands in for the 3D model, so the tests can reach every mark in the DOM. */
 const visitSchematic = (locale: 'en' | 'zh' = 'en') => {
@@ -324,6 +353,141 @@ export function topologyTests() {
         );
         cy.get(`[data-testid="${ID}-reset-view"]`).should('not.be.disabled').click();
         cy.get('@consoleError').should('not.have.been.called');
+      });
+    });
+
+    it('leaves the plain wheel to the page, and draws the 3D model only when it changes', () => {
+      cy.viewport(1280, 633);
+      // The schematic has no wheel gesture at all: the page scrolls over it.
+      visitSchematic();
+      cy.get(SCHEMATIC).then(($schematic) => {
+        expect(sendWheel($schematic[0], { deltaY: 120 }).defaultPrevented).to.equal(false);
+        expect(sendWheel($schematic[0], { deltaY: 120, ctrlKey: true }).defaultPrevented).to.equal(
+          false,
+        );
+      });
+
+      cy.window().then((win) => {
+        // Without WebGL 2 there is no model to test.
+        if (win.document.createElement('canvas').getContext('webgl2') === null) return;
+        chooseOption(`${ID}-view`, '3D model');
+        cy.get(MODEL, { timeout: 30000 }).should('have.attr', 'data-ready', 'true');
+        // Auto-rotate draws on purpose; everything below is about a model at rest.
+        cy.get(`[data-testid="${ID}-auto-rotate"]`).then(($toggle) => {
+          if ($toggle.attr('aria-checked') === 'true') cy.wrap($toggle).click();
+        });
+        cy.get(CANVAS).scrollIntoView({ offset: { top: -70, left: 0 } });
+
+        // At rest the loop stops: no frame is drawn until something changes.
+        modelAtRest().then((rest) => {
+          // eslint-disable-next-line cypress/no-unnecessary-waiting -- the absence of frames takes time to show
+          cy.wait(700);
+          modelAtRest().its('frames').should('eq', rest.frames);
+
+          // The plain wheel is not cancelled, so the page scrolls, and the camera stays put.
+          cy.get(CANVAS).then(($canvas) => {
+            expect(sendWheel($canvas[0], { deltaY: 300 }).defaultPrevented).to.equal(false);
+          });
+          cy.get(`[data-testid="${ID}-wheel-hint"]`)
+            .should('be.visible')
+            .and('contain', 'Hold Ctrl (⌘ on a Mac) and scroll to zoom the model');
+          modelAtRest().should('deep.equal', rest);
+
+          // Cmd + wheel is cancelled and moves the camera: up is closer, by 0.95 ** 0.9 a notch.
+          cy.get(CANVAS).then(($canvas) => {
+            expect(
+              sendWheel($canvas[0], { deltaY: -300, metaKey: true }).defaultPrevented,
+            ).to.equal(true);
+          });
+          cy.get(MODEL).should(($model) => {
+            expect($model.attr('data-loop')).to.equal('idle');
+            expect(Number($model.attr('data-distance'))).to.be.closeTo(
+              rest.distance * 0.95 ** 2.7,
+              0.02,
+            );
+            expect(Number($model.attr('data-frames'))).to.be.greaterThan(rest.frames);
+          });
+          // Ctrl + wheel without the key held is a trackpad pinch: its small steps count tenfold.
+          cy.get(CANVAS).then(($canvas) => {
+            expect(sendWheel($canvas[0], { deltaY: 30, ctrlKey: true }).defaultPrevented).to.equal(
+              true,
+            );
+          });
+          cy.get(MODEL).should(($model) => {
+            expect($model.attr('data-loop')).to.equal('idle');
+            expect(Number($model.attr('data-distance'))).to.be.closeTo(rest.distance, 0.02);
+          });
+
+          // The zoom buttons and the keyboard do what the wheel used to do.
+          cy.get(`[data-testid="${ID}-zoom-in"]`).should('have.attr', 'aria-label', 'Zoom in');
+          cy.get(`[data-testid="${ID}-zoom-in"]`).click();
+          cy.get(MODEL).should(($model) => {
+            expect($model.attr('data-loop')).to.equal('idle');
+            expect(Number($model.attr('data-distance'))).to.be.closeTo(rest.distance * 0.85, 0.02);
+          });
+          cy.get(`[data-testid="${ID}-zoom-out"]`).click();
+          cy.get(CANVAS).focus();
+          cy.get(CANVAS).trigger('keydown', { key: '-' });
+          cy.get(MODEL).should(($model) => {
+            expect($model.attr('data-loop')).to.equal('idle');
+            expect(Number($model.attr('data-distance'))).to.be.closeTo(
+              rest.distance * 0.85 * 1.18 * 1.18,
+              0.05,
+            );
+          });
+        });
+
+        // Off screen the model draws nothing, even when its selection changes; the change is
+        // drawn when it comes back.
+        cy.get(`[data-testid="${ID}-figure"]`).scrollIntoView();
+        modelAtRest().then((rest) => {
+          cy.scrollTo('bottom');
+          cy.get(CANVAS).should(($canvas) => {
+            expect($canvas[0].getBoundingClientRect().bottom).to.be.lessThan(0);
+          });
+          // The browser reports that the scene left the viewport a frame after the scroll.
+          // eslint-disable-next-line cypress/no-unnecessary-waiting -- no element shows that report
+          cy.wait(250);
+          cy.get(`${HEATMAP} [data-cell="0-1"]`).click({ force: true });
+          cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-1');
+          // eslint-disable-next-line cypress/no-unnecessary-waiting -- the absence of frames takes time to show
+          cy.wait(700);
+          cy.get(MODEL)
+            .should('have.attr', 'data-loop', 'idle')
+            .and('have.attr', 'data-frames', String(rest.frames));
+          cy.get(CANVAS).scrollIntoView({ offset: { top: -70, left: 0 } });
+          cy.get(MODEL).should(($model) => {
+            expect($model.attr('data-loop')).to.equal('idle');
+            expect(Number($model.attr('data-frames'))).to.be.greaterThan(rest.frames);
+          });
+        });
+
+        // A real wheel turn with the pointer on the model scrolls the page (Chromium only: the
+        // DevTools protocol sends it through the browser's own input path).
+        if (Cypress.browser.family === 'chromium') {
+          cy.get(CANVAS).scrollIntoView({ offset: { top: -70, left: 0 } });
+          cy.get(CANVAS).then(($canvas) => {
+            const box = $canvas[0].getBoundingClientRect();
+            const point = inBrowserWindow(box.left + box.width / 2, box.top + box.height / 2);
+            const before = win.scrollY;
+            cy.wrap(null).then(() =>
+              Cypress.automation('remote:debugger:protocol', {
+                command: 'Input.dispatchMouseEvent',
+                params: { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 240 },
+              }),
+            );
+            cy.window()
+              .its('scrollY')
+              .should('be.greaterThan', before + 100);
+            // Park the real pointer outside the page, so it hovers nothing in the cases that follow.
+            cy.wrap(null).then(() =>
+              Cypress.automation('remote:debugger:protocol', {
+                command: 'Input.dispatchMouseEvent',
+                params: { type: 'mouseMoved', x: 1, y: 1 },
+              }),
+            );
+          });
+        }
       });
     });
 
