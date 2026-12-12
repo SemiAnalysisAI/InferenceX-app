@@ -1220,57 +1220,6 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   }
 }
 
-/* Landing news ticker: the track holds two copies of the items and slides by one copy. */
-@keyframes news-ticker-scroll {
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-.news-ticker {
-  overflow: clip;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 2rem,
-    #000 calc(100% - 2rem),
-    transparent
-  );
-}
-
-.news-ticker-track {
-  animation: news-ticker-scroll var(--news-ticker-duration) linear infinite;
-}
-
-.news-ticker:hover .news-ticker-track {
-  animation-play-state: paused;
-}
-
-/* Keyboard focus gets the static row so the browser can scroll the focused link into view. */
-.news-ticker:has(:focus-visible) {
-  overflow-x: auto;
-  mask-image: none;
-}
-.news-ticker:has(:focus-visible) .news-ticker-track {
-  animation: none;
-}
-.news-ticker:has(:focus-visible) .news-ticker-track > [aria-hidden='true'] {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce), (hover: none) {
-  .news-ticker {
-    overflow-x: auto;
-    mask-image: none;
-  }
-  .news-ticker-track {
-    animation: none;
-  }
-  .news-ticker-track > [aria-hidden='true'] {
-    display: none;
-  }
-}
-
 /* VideoGenX: a ring spreading from each playable chart point until the reader picks a clip. */
 @keyframes video-clip-pulse {
   0% {

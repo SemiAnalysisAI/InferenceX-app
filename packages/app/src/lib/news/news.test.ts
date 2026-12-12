@@ -8,6 +8,7 @@ import { MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { getAllNews } from './news';
 
 const CONTENT = path.join(import.meta.dirname, '../../../content');
+const PUBLIC = path.join(import.meta.dirname, '../../../public');
 const MODEL_SLUGS = new Set(Object.values(MODEL_REGISTRY).map((model) => model.slug));
 
 describe('news entries', () => {
@@ -27,5 +28,17 @@ describe('news entries', () => {
       return [];
     });
     expect(broken).toEqual([]);
+  });
+
+  it('show logos that exist', () => {
+    const missing = entries.filter((entry) => !existsSync(path.join(PUBLIC, entry.logo)));
+    expect(missing.map((entry) => entry.logo)).toEqual([]);
+  });
+
+  it('compare an earlier snapshot with one published by the entry date', () => {
+    const misordered = entries.filter(
+      ({ compare, date }) => compare && !(compare.before < compare.after && compare.after <= date),
+    );
+    expect(misordered.map((entry) => entry.id)).toEqual([]);
   });
 });
